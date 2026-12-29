@@ -1,31 +1,85 @@
-import { type ReactNode, type RefObject, useState } from 'react';
+import { type ReactNode, type Ref, type RefObject, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TextField } from '../../components/Field.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
+import { useKeysUp } from '../../components/keyboardWatch.ts';
 import type { ScreenReaderTarget } from '../../components/screenReaderFocus.ts';
 import { useShellLayout } from '../../components/settingsShell.ts';
 import { Sheet, SheetScrollView } from '../../components/Sheet.tsx';
-import { FocusedScreen } from '../../components/SummaryOverlays.tsx';
+import type { TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { WideButton } from '../addingGuests/AddingGuestsParts.tsx';
 import { FieldBox, LOOK } from '../coverEditor/CoverEditorKit.tsx';
+import type { SampleEvent } from '../events/EventsSample.ts';
 import { useArrival } from '../layerHooks.ts';
+import { EventNamed } from '../overviewStages/EventNamed.tsx';
 import { PillWords, Words, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
+import { LayerBody, useKeysAtFoot, useWholeWindow } from '../writeToGuests/WriteLayer.tsx';
 import { WhatsAppMark } from './GuestPageParts.tsx';
 import { useSpeech } from './GuestPageSpeech.tsx';
 import { story } from './guestPageWords.ts';
 
 type Opener = RefObject<ScreenReaderTarget | null>;
 const SECONDARY = tokens.colorInkSecondary;
+/** What stays in sight of the page over Tell, on a phone. */
+const OVER_TELL = 51;
+
+/** What a sheet asks, under the event it is about and read before it. An iPad on its side names the event in its sidebar. */
+function Asked({
+  title,
+  size,
+  event,
+  heading,
+  testID,
+}: {
+  title: string;
+  size: number;
+  event: SampleEvent;
+  heading?: Ref<TextHandle>;
+  testID: string;
+}) {
+  const { language } = useSpeech();
+  const named = useShellLayout() !== 'landscape';
+  const ids = { title: `${testID}.titled`, event: `${testID}.named` };
+
+  return (
+    <View
+      experimental_accessibilityOrder={named ? [ids.title, ids.event] : undefined}
+      style={styles.asked}
+    >
+      {named && (
+        <View nativeID={ids.event}>
+          <EventNamed event={event} language={language} testID={`${testID}.event`} />
+        </View>
+      )}
+      <View nativeID={ids.title}>
+        <Words
+          {...(heading != null && { ref: heading })}
+          size={size}
+          line={1.25}
+          weight="bold"
+          tracking={-0.01}
+          accessible
+          accessibilityRole="header"
+        >
+          {title}
+        </Words>
+      </View>
+    </View>
+  );
+}
 
 export function ReplaceAsk({
   name,
+  event,
   sending,
   onKeep,
   onReplace,
 }: {
   name: string;
+  event: SampleEvent;
   sending: boolean;
   onKeep: () => void;
   onReplace: () => void;
@@ -43,17 +97,13 @@ export function ReplaceAsk({
         testID="demo.guestPage.replace"
       >
         <ScrollView bounces={false} contentContainerStyle={styles.inside}>
-          <Words
-            ref={heading}
+          <Asked
+            title={t('guestList.replaceTitle', { name })}
             size={20}
-            line={1.25}
-            weight="bold"
-            tracking={-0.01}
-            accessible
-            accessibilityRole="header"
-          >
-            {t('guestList.replaceTitle', { name })}
-          </Words>
+            event={event}
+            heading={heading}
+            testID="demo.guestPage.replace"
+          />
           <Words size={15} line={1.45} ink={SECONDARY} accessible>
             {t('guestList.replaceLine')}
           </Words>
@@ -96,7 +146,7 @@ export function TellSheet({
 }: {
   open: boolean;
   name: string;
-  event: string;
+  event: SampleEvent;
   email: boolean;
   whatsApp: boolean;
   sending: boolean;
@@ -105,108 +155,39 @@ export function TellSheet({
   onClose: () => void;
 }) {
   const { t } = useSpeech();
+  const stacked = useStacked();
   const phone = useShellLayout() === 'phone';
-  const [note, setNote] = useState('');
+  const keysUp = useKeysUp();
   const mark = useMarkSize(15);
-  const title = t('tellGuests.tellName', { name });
-  const parts = (
-    <>
-      <View style={styles.block}>
-        <Words size={14} weight="semibold">
-          {t('tellGuests.sentBy')}
-        </Words>
-        <View style={styles.pills}>
-          {email && (
-            <Sent words={t('tellGuests.chipEmail', { count: 1 })}>
-              <Glyph name="mail" size={mark} ink={tokens.colorInk} weight={2.2} />
-            </Sent>
-          )}
-          {whatsApp && (
-            <Sent words={t('tellGuests.chipWhatsApp', { count: 1 })}>
-              <WhatsAppMark size={mark} ink={tokens.colorInk} />
-            </Sent>
-          )}
-        </View>
-      </View>
-      <View style={styles.block}>
-        <Words size={14} weight="semibold">
-          {t('tellGuests.message')}
-        </Words>
-        <View style={styles.message} testID="demo.guestPage.tell.message">
-          <Words size={15} line={1.45} accessible>
-            {story(t, 'newLink', { event })}
-          </Words>
-        </View>
-        <Words size={14} line={1.45} ink={SECONDARY} accessible>
-          {t('tellGuests.eachLanguage')}
-        </Words>
-      </View>
-      <FieldBox>
-        <View style={styles.block}>
-          <Words size={14} weight="semibold">
-            {t('tellGuests.noteForGuests')}
-          </Words>
-          <TextField
-            value={note}
-            onChangeText={setNote}
-            multiline
-            style={styles.note}
-            accessibilityLabel={t('tellGuests.noteForGuests')}
-            accessibilityHint={t('tellGuests.noteHint')}
-            testID="demo.guestPage.tell.note"
-          />
-          <Words size={14} line={1.45} ink={SECONDARY}>
-            {t('tellGuests.noteHint')}
-          </Words>
-        </View>
-      </FieldBox>
-    </>
-  );
+  const [note, setNote] = useState('');
+  const { top, bottom } = useSafeAreaInsets();
+  const keys = useKeysAtFoot();
+  const tall = useWholeWindow().height - top - OVER_TELL - Math.max(keys, bottom);
+  const over = stacked || (phone && !keysUp);
+  const label = story(t, 'noteFor', { name });
+  const help = story(t, 'noteHelp');
 
-  if (!phone)
-    return (
-      <FocusedScreen
-        open={open}
-        title={title}
-        cancelLabel={t('tellGuests.notNow')}
-        verb={{
-          label: t('tellGuests.send'),
-          on: !sending,
-          busy: sending,
-          onPress: onSend,
-          testID: 'demo.guestPage.tell.send',
-        }}
-        waits={sending}
-        onCancel={onClose}
-        cancelTestID="demo.guestPage.tell.notNow"
-        opener={opener}
-        gap={14}
+  const head = (
+    <View style={[styles.tellHead, phone && styles.tellHeadUnderHandle, stacked && styles.flush]}>
+      <Asked
+        title={t('tellGuests.tellName', { name })}
+        size={22}
+        event={event}
         testID="demo.guestPage.tell"
-      >
-        {parts}
-      </FocusedScreen>
-    );
-
-  return (
-    <Sheet
-      open={open}
-      onClose={onClose}
-      held={sending}
-      opener={opener}
-      testID="demo.guestPage.tell"
+      />
+    </View>
+  );
+  const foot = (
+    <View
+      style={[
+        styles.tellFoot,
+        !phone && styles.tellFootInCard,
+        keysUp && !stacked && styles.tellFootRuled,
+        stacked && styles.flush,
+        { flexDirection: over ? 'column-reverse' : 'row' },
+      ]}
     >
-      <SheetScrollView contentContainerStyle={styles.sheet}>
-        <Words size={22} line={1.2} weight="bold" accessible accessibilityRole="header">
-          {title}
-        </Words>
-        {parts}
-        <WideButton
-          label={t('tellGuests.send')}
-          kind="main"
-          sending={sending}
-          onPress={onSend}
-          testID="demo.guestPage.tell.send"
-        />
+      <View style={!over && styles.half}>
         <WideButton
           label={t('tellGuests.notNow')}
           kind="tint"
@@ -214,8 +195,90 @@ export function TellSheet({
           onPress={onClose}
           testID="demo.guestPage.tell.notNow"
         />
-      </SheetScrollView>
+      </View>
+      <View style={!over && styles.half}>
+        <WideButton
+          label={t('tellGuests.send')}
+          kind="main"
+          sending={sending}
+          onPress={onSend}
+          testID="demo.guestPage.tell.send"
+        />
+      </View>
+    </View>
+  );
+
+  return (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      scrimLabel={t('tellGuests.notNow')}
+      held={sending}
+      opener={opener}
+      testID="demo.guestPage.tell"
+    >
+      <View style={[styles.shrinks, phone && { height: tall }]}>
+        {!stacked && head}
+        <LayerBody foot={14} hugs={!phone} testID="demo.guestPage.tell.body">
+          <View style={styles.tellBody}>
+            {stacked && head}
+            <View style={styles.block}>
+              <Label>{t('tellGuests.sentBy')}</Label>
+              <View style={styles.pills}>
+                {email && (
+                  <Sent words={t('tellGuests.chipEmail', { count: 1 })}>
+                    <Glyph name="mail" size={mark} ink={tokens.colorInk} weight={2.2} />
+                  </Sent>
+                )}
+                {whatsApp && (
+                  <Sent words={t('tellGuests.chipWhatsApp', { count: 1 })}>
+                    <WhatsAppMark size={mark} ink={tokens.colorInk} />
+                  </Sent>
+                )}
+              </View>
+            </View>
+            <View style={styles.block}>
+              <Label>{t('tellGuests.message')}</Label>
+              <View style={styles.message} testID="demo.guestPage.tell.message">
+                <Words size={15} line={1.45} accessible>
+                  {story(t, 'newLink', { event: event.name })}
+                </Words>
+              </View>
+              <Words size={13} line={1.4} ink={SECONDARY} accessible>
+                {story(t, 'ownLanguage')}
+              </Words>
+            </View>
+            <FieldBox>
+              <View style={styles.block}>
+                <Label>{label}</Label>
+                <Words size={13} line={1.4} ink={SECONDARY} accessible>
+                  {help}
+                </Words>
+                <TextField
+                  value={note}
+                  onChangeText={setNote}
+                  multiline
+                  style={styles.note}
+                  accessibilityLabel={label}
+                  accessibilityHint={help}
+                  testID="demo.guestPage.tell.note"
+                />
+              </View>
+            </FieldBox>
+            {stacked && foot}
+          </View>
+        </LayerBody>
+        {!stacked && foot}
+      </View>
     </Sheet>
+  );
+}
+
+function Label({ children }: { children: string }) {
+  return (
+    <Words size={15} weight="bold">
+      {children}
+    </Words>
   );
 }
 
@@ -284,7 +347,23 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', gap: 10, paddingTop: 10 },
   actionsStacked: { flexDirection: 'column-reverse' },
   half: { flex: 1 },
+  asked: { gap: 5 },
   sheet: { gap: 14, padding: tokens.spaceXxl },
+  shrinks: { flexShrink: 1, minHeight: 0 },
+  tellHead: { paddingTop: 18, paddingHorizontal: tokens.spaceXxl, paddingBottom: 14 },
+  tellHeadUnderHandle: { paddingTop: 21 },
+  tellBody: { gap: 18, paddingHorizontal: tokens.spaceXxl },
+  tellFoot: {
+    gap: 10,
+    paddingTop: 9,
+    paddingHorizontal: tokens.spaceXxl,
+    paddingBottom: 9,
+    borderTopWidth: 1,
+    borderTopColor: tokens.colorCard,
+  },
+  flush: { paddingHorizontal: 0, paddingBottom: 0 },
+  tellFootInCard: { paddingBottom: 20 },
+  tellFootRuled: { borderTopColor: tokens.colorBorder },
   block: { gap: 7 },
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   pill: {
@@ -301,5 +380,5 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorInset,
   },
   message: { padding: 14, borderRadius: 14, backgroundColor: tokens.colorInset },
-  note: { minHeight: 52, maxHeight: 120 },
+  note: { minHeight: 62, maxHeight: 120, marginTop: 5 },
 });
