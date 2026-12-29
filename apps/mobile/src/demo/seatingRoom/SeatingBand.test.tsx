@@ -163,7 +163,7 @@ vi.mock('./SeatingRoomPlaces.tsx', async () => {
 vi.mock('./SeatingRoomTop.tsx', () => ({ Summary: () => null, Title: () => null }));
 vi.mock('./SeatingRoomTray.tsx', () => ({
   EveryoneSeated: () => null,
-  FoldedTray: () => null,
+  FoldedTray: () => <i data-testid="folded" />,
   FoundRow: () => null,
   Nobody: () => null,
   PartyRow: () => null,
@@ -205,6 +205,8 @@ const lay = (node: Element | null | undefined, height: number) => {
 };
 const layRow = (key: string, height: number) =>
   lay(host.querySelector(`[data-row="${key}"]`)?.firstElementChild, height);
+const layFolded = (height: number) =>
+  lay(host.querySelector('[data-testid="folded"]')?.parentElement, height);
 /** Where the band is, laid out as it is drawn anew. */
 const place = () => {
   const [band, ...more] = bands();
@@ -253,49 +255,60 @@ const opens = (state: StateKey, change: Partial<Floor> = {}) => {
 };
 const rows = () =>
   [...host.querySelectorAll<HTMLElement>('[data-row]')].map(({ dataset }) => dataset.row ?? '');
-const firstRow = () => rows().find((key) => /^(party|place)\./u.test(key)) ?? '';
+const people = () => rows().filter((key) => key.startsWith('party.'));
 
 describe('the offline band over Seating (sc-218616)', () => {
   it('stays while the first row fits over the fade, and is first in the list where it does not', () => {
-    opens('offline');
+    opens('offline', { tray: true });
     expect(place()).toBe('stays');
     const words = bands()[0]?.textContent;
+    const [first = ''] = people();
 
-    layRow(firstRow(), LEFT);
+    layRow(first, LEFT);
     expect(place()).toBe('stays');
-    layRow(firstRow(), LEFT + 1);
+    layRow(first, LEFT + 1);
     expect(place()).toBe('moves');
     expect(bands()[0]?.textContent).toBe(words);
     expect(host.querySelector('main')?.textContent?.startsWith(words ?? 'no words')).toBe(true);
 
-    layRow(firstRow(), LEFT);
+    layRow(first, LEFT);
     expect(place()).toBe('stays');
   });
 
+  it('goes by the card of people without a seat while it is folded', () => {
+    opens('offline', { tray: false });
+    layFolded(LEFT);
+    expect(place()).toBe('stays');
+    layFolded(LEFT + 1);
+
+    expect(place()).toBe('moves');
+  });
+
   it('is left alone by any row but the first', () => {
-    opens('offline');
-    layRow(firstRow(), LEFT);
-    layRow(rows().at(-2) ?? '', LEFT + 200);
+    opens('offline', { tray: true });
+    const [first = '', next = ''] = people();
+    layRow(first, LEFT);
+    layRow(next, LEFT + 200);
 
     expect(place()).toBe('stays');
   });
 
   it('works it out again for the row that comes first, though it was laid out before', () => {
-    const { filter } = startOf('offline', 'en').floor;
     opens('offline', { tray: true });
-    const [, next = ''] = rows().filter((key) => key.startsWith('party.'));
-    layRow(firstRow(), LEFT);
+    const [first = '', next = ''] = people();
+    layRow(first, LEFT);
     layRow(next, LEFT + 1);
     expect(place()).toBe('stays');
 
-    draw('offline', { tray: true, filter: { ...filter, search: 'e' } });
-    draw('offline', { tray: false });
-    const table = firstRow();
-    expect(table).toMatch(/^place\./u);
-    layRow(table, LEFT + 1);
+    const { floor } = startOf('offline', 'en');
+    const gone = first.replace('party.', '');
+    const plan = floor.plan && {
+      ...floor.plan,
+      guests: floor.plan.guests.filter(({ id }) => id !== gone),
+    };
+    draw('offline', { tray: true, plan });
+    expect(people()[0]).toBe(next);
     expect(place()).toBe('moves');
-    draw('offline', { tray: true });
-    expect(place()).toBe('stays');
   });
 
   it.each([
@@ -311,12 +324,20 @@ describe('the offline band over Seating (sc-218616)', () => {
     expect(place()).toBe('moves');
   });
 
+  it('leaves the folded card out of it where the plan has no table to seat anybody at', () => {
+    opens('offline', { plan: startOf('empty', 'en').floor.plan, tray: false });
+    lay(host.querySelector('[data-testid="first"]'), LEFT);
+    layFolded(LEFT + 200);
+
+    expect(place()).toBe('stays');
+  });
+
   it('is gone once online, and what was read stays where it was', () => {
-    opens('offline');
-    layRow(firstRow(), LEFT + 1);
+    opens('offline', { tray: false });
+    layFolded(LEFT + 1);
     expect(place()).toBe('moves');
     scroll.offset.current = 400;
-    draw('offline', { online: true });
+    draw('offline', { tray: false, online: true });
 
     expect(place()).toBe('none');
     expect(scroll.wentTo).toEqual([400 - BAND]);

@@ -27,7 +27,7 @@ import { useLayerScroll } from '../layerHooks.ts';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { type Act, type Floor, pickedNeeds } from './seatingRoomFlow.ts';
 import { useOverTabs } from './SeatingRoomFrame.tsx';
-import { type Item, type List, firstOf, keyOf, listOf } from './seatingRoomItems.ts';
+import { FOLDED, type Item, type List, firstOf, keyOf, listOf } from './seatingRoomItems.ts';
 import { NoPlanCard } from './SeatingRoomNoPlan.tsx';
 import { Segments, shared } from './SeatingRoomParts.tsx';
 import { RoomPicture } from './SeatingRoomPicture.tsx';
@@ -213,9 +213,7 @@ function PlanPage({
   });
 
   const body = useLayerScroll(scroll, { onTouched: () => letGo(), onScrolled: () => looks() });
-  const { band, onFirst, onRow } = useFirstUnderBand(
-    useMemo(() => firstOf(list.items), [list.items]),
-  );
+  const { band, onFirst, onRow } = useFirstUnderBand(firstOf(list.items, floor));
   useKeptAsBandGoes(band, body.offset, (y) => scroll.current?.scrollTo({ y, animated: false }));
   const places = useListPlaces(scroll, body.offset);
   const { frame, hold, viewOf, onPick, bring, toTables, isAway } = places;
@@ -445,7 +443,7 @@ function PlanPage({
                   <Summary plan={plan} counts={counts} views={views} />
                 </View>
                 <RoomPicture plan={plan} fits={lit} sizes={sizes} />
-                <View ref={hold('tray')} collapsable={false}>
+                <View ref={hold('tray')} collapsable={false} onLayout={onRow(FOLDED)}>
                   {floor.tray ? (
                     <TrayHead
                       tray={list.tray}

@@ -109,9 +109,12 @@ export function listOf(plan: SeatingPlan, floor: Floor): List {
 
 export const keyOf = (item: Item) => `${item.kind}.${item.key}`;
 
-/** The first row or card of the list, by its key. A plan with no table says itself which part of its card comes first. */
-export function firstOf(items: readonly Item[]): string | null {
-  const first = items.find(({ kind }) => kind !== 'result' && kind !== 'tabs' && kind !== 'add');
+export const FOLDED = 'tray';
 
-  return first == null || first.kind === 'noTables' ? null : keyOf(first);
+/** The first row or card of the list, by its key: with nobody's row out, the folded tray. A plan with no table says itself which part of its card comes first. */
+export function firstOf(items: readonly Item[], { tray }: Floor): string | null {
+  const first = items.find(({ kind }) => kind !== 'result' && kind !== 'tabs' && kind !== 'add');
+  if (first == null || first.kind === 'noTables') return null;
+
+  return tray ? keyOf(first) : FOLDED;
 }
