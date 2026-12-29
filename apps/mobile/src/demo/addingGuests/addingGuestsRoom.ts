@@ -22,8 +22,7 @@ export interface EventRoom {
   raised: { planAllowed: number; endsAt: string } | null;
   /** The lowest plan with room for more, and how many it allows. Null where none is named: a raised limit, or a plan with no limit. */
   lift: NonNullable<LimitWay['lift']> | null;
-  /** The most any event can have, whatever its plan. */
-  ceiling: number;
+  mostOnAnyPlan: number;
   mayChangePlan: boolean;
 }
 
@@ -34,14 +33,14 @@ interface After extends NonNullable<ReturnType<typeof planRoom>> {
 /** How an event stands with these added; nothing while its plan is far from full, and the ceiling only once it is passed. */
 export function roomAfter(room: EventRoom | null, adding: number): After | null {
   if (room == null) return null;
-  const { listed, allowed, ceiling } = room;
-  const past = batchCapacityOf(listed, adding, ceiling);
+  const { listed, allowed, mostOnAnyPlan } = room;
+  const past = batchCapacityOf(listed, adding, mostOnAnyPlan);
   if (past != null)
     return {
       by: 'ceiling',
       after: past.after,
-      allowed: ceiling,
-      room: ceiling - past.after,
+      allowed: mostOnAnyPlan,
+      room: mostOnAnyPlan - past.after,
       over: true,
     };
   const plan = planRoom({ allowed, people: listed }, adding);

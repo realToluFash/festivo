@@ -95,7 +95,7 @@ const FREE: Limits = {
   allowed: 100,
   raised: null,
   lift: { plan: 'solo', allowed: null },
-  ceiling: 10_000,
+  mostOnAnyPlan: 10_000,
   mayChangePlan: false,
 };
 
