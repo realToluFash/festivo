@@ -16,6 +16,8 @@ export interface Row extends Span {
 
 /** Layout is rounded to the screen’s own dots, so less than this is no cut. */
 const SLACK = 1;
+/** iOS moves a page this little for the whole of a caret to show, and only the blank at the top of a row goes. */
+export const NUDGE = 4;
 
 const endOf = ({ y, high }: Span) => y + high;
 export const rowOf = (at: string) => at.split('/')[0] ?? at;
@@ -67,8 +69,13 @@ export function wholesOf(rows: readonly Row[], room: number): readonly Span[] {
 /** The furthest down that shows all of it that can be shown: its start, or its end at the foot of a room it is taller than. */
 const heldAt = (one: Span, room: number) => Math.max(one.y, endOf(one) - room);
 
-export function cutByHead(wholes: readonly Span[], y: number, room: number): Span | null {
-  return wholes.find((one) => y > heldAt(one, room) + SLACK && y < endOf(one) - SLACK) ?? null;
+export function cutByHead(
+  wholes: readonly Span[],
+  y: number,
+  room: number,
+  slack = SLACK,
+): Span | null {
+  return wholes.find((one) => y > heldAt(one, room) + slack && y < endOf(one) - SLACK) ?? null;
 }
 
 export function within(one: Span, cut: Span): boolean {
@@ -80,7 +87,7 @@ export function restAt(
   wholes: readonly Span[],
   { y, room, foot, byHand }: { y: number; room: number; foot: number | null; byHand: boolean },
 ): number {
-  const cut = cutByHead(wholes, y, room);
+  const cut = cutByHead(wholes, y, room, foot == null ? SLACK : NUDGE);
   if (cut == null) return y;
   const back = heldAt(cut, room);
   const on = endOf(cut);

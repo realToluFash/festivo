@@ -173,6 +173,16 @@ describe('a control the head cuts', () => {
     expect(pressed.mock.calls).toEqual([['email']]);
   });
 
+  it('is pressed as ever where only the blank over it has gone', () => {
+    const presses = (y: number) => {
+      saw({ y });
+
+      return email.pointerEvents;
+    };
+
+    expect([61, 62].map(presses)).toEqual(['auto', 'none']);
+  });
+
   it('is brought whole into sight by the keyboard’s focus, and left where it is', () => {
     for (const y of [202, 57, 0]) {
       saw({ y });
@@ -204,6 +214,15 @@ describe('a control the head cuts', () => {
 });
 
 describe('where the page may rest', () => {
+  it('is at Message title when the last line typed just fits under it, as screen 170 has it', () => {
+    draw({ high: 115 });
+    saw({ room: 167 });
+
+    expect(rows.rests?.at(170, 'typing')).toBe(150);
+    saw({ room: 165 });
+    expect(rows.rests?.at(170, 'typing')).toBe(202);
+  });
+
   it('is at each row and at the message, for a drag to be let go to', () => {
     expect(rows.rests?.stops).toEqual([0, 57, 150, 202]);
     saw({ room: 60 });

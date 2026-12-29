@@ -8,13 +8,18 @@ import { useLayerScroll } from './layerHooks.ts';
 
 const shell = vi.hoisted(() => ({ layout: 'landscape' }));
 const scrollTo = vi.hoisted(() => vi.fn());
+const sight = vi.hoisted(() => ({ scroll: null as { current: ScrollViewInstance | null } | null }));
 vi.mock('react-native', () => ({
   Animated: {},
   Keyboard: { isVisible: () => false },
   PanResponder: {},
 }));
 vi.mock('../components/focusedFieldInSight.ts', () => ({
-  useFocusedFieldInSight: () => ({ scrolled: () => {}, touched: () => {} }),
+  useFocusedFieldInSight: (scroll: typeof sight.scroll) => {
+    sight.scroll = scroll;
+
+    return { scrolled: () => {}, touched: () => {} };
+  },
 }));
 vi.mock('../components/Screen.tsx', () => ({
   SETTLED_MS: 0,
@@ -30,9 +35,9 @@ const ROOM = { landscape: 500, portrait: 900 };
 let body: ReturnType<typeof useLayerScroll>;
 let root: ReturnType<typeof createRoot>;
 
-function Layer() {
+function Layer({ lands }: { lands?: (y: number) => number }) {
   const scroll = useRef({ scrollTo } as unknown as ScrollViewInstance);
-  const now = useLayerScroll(scroll, {});
+  const now = useLayerScroll(scroll, { lands });
   useLayoutEffect(() => {
     body = now;
   });
@@ -81,4 +86,11 @@ it('goes back to the last scroll when only the place changed', async () => {
   body.laidOut();
 
   expect(scrollTo).toHaveBeenLastCalledWith({ y: 71, animated: false });
+});
+
+it('ends a move that brings the field into sight where the page may rest', async () => {
+  await act(async () => root.render(<Layer lands={(y) => Math.ceil(y / 50) * 50} />));
+  sight.scroll?.current?.scrollTo({ y: 170, animated: true });
+
+  expect(scrollTo).toHaveBeenLastCalledWith({ y: 200, animated: true });
 });

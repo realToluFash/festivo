@@ -35,6 +35,7 @@ import { keptPlace } from './keptPlace.ts';
 import { popoverLeft } from './popoverLeft.ts';
 import { START_CLEAR, stepInto } from './stepInto.ts';
 import { type Rests, useRest } from './useRest.ts';
+import { NUDGE } from './wholeRows.ts';
 
 export const SHEET_TOP = 6;
 
@@ -203,6 +204,15 @@ export function LayerBody({
       rest.moved();
     },
     onFinger: (on, down) => rest.finger(on, down),
+    lands:
+      rests == null
+        ? undefined
+        : (asked) => {
+            const y = rests.at(asked, 'typing');
+            const { current } = body.offset;
+
+            return Math.abs(y - current) <= NUDGE ? current : y;
+          },
   });
   const rest = useRest(scroll, body.offset, rests);
 
@@ -280,9 +290,9 @@ export function LayerBody({
           body.laidOut();
           if (toEnd.current) scroll.current?.scrollToEnd({ animated: false });
           place.laidOut();
+          onSized?.(room, seen.current.content);
           body.resized();
           look();
-          onSized?.(room, seen.current.content);
           rest.moved('typing');
         }}
         {...body.handlers}

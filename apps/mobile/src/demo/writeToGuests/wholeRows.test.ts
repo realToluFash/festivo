@@ -97,6 +97,11 @@ describe('where the page comes to rest', () => {
     expect(rest(70, 400)).toBe(57);
   });
 
+  it('is where iOS moved it for the caret to show, while something is typed', () => {
+    expect([154, 155].map((y) => rest(y, 350))).toEqual([154, 150]);
+    expect([rest(154), rest(154, null, true)]).toEqual([150, 150]);
+  });
+
   it('is at the nearer edge of what a hand let go of', () => {
     expect([20, 40, 90, 110].map((y) => rest(y, null, true))).toEqual([0, 57, 57, 150]);
   });

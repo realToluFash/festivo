@@ -15,6 +15,7 @@ import type { Rests } from './useRest.ts';
 import {
   type Span,
   MESSAGE,
+  NUDGE,
   blankUnder,
   cutByHead,
   inPage,
@@ -78,7 +79,7 @@ export function useWholeRows({
   }, [on, foot]);
   const look = useCallback(() => {
     const { spans, wholes, y, room, content } = read();
-    const cut = cutByHead(wholes, y, room);
+    const cut = cutByHead(wholes, y, room, NUDGE);
     const last = wholes.at(-1);
     const next = {
       cut: [...spans]
@@ -147,7 +148,12 @@ export function useWholeRows({
   return { standing, rests, foot: foot + now.blank, clipped: now.clipped, saw };
 }
 
-const spanOf = ({ nativeEvent: { layout } }: LayoutChangeEvent): Span => ({
+/** What of a layout event is read. */
+export interface Laid {
+  nativeEvent: { layout: Pick<LayoutChangeEvent['nativeEvent']['layout'], 'y' | 'height'> };
+}
+
+const spanOf = ({ nativeEvent: { layout } }: Laid): Span => ({
   y: layout.y,
   high: layout.height,
 });
@@ -158,7 +164,7 @@ export function useWhole(row: string) {
   useLayoutEffect(() => () => forget(row), [forget, row]);
 
   return {
-    onLayout: (event: LayoutChangeEvent) => place(row, spanOf(event), false),
+    onLayout: (event: Laid) => place(row, spanOf(event), false),
     pointerEvents: cut.includes(row) ? 'none' : 'auto',
     collapsable: false,
   } as const;
@@ -171,14 +177,14 @@ export function useParts(row: string) {
 
   return {
     part: (way: string) => ({
-      onLayout: (event: LayoutChangeEvent) => place(`${row}/${way}`, spanOf(event), false),
+      onLayout: (event: Laid) => place(`${row}/${way}`, spanOf(event), false),
     }),
     control: (way: string, press: () => void) => {
       const at = `${row}/${way}`;
       const isCut = cut.includes(at);
 
       return {
-        onLayout: (event: LayoutChangeEvent) => place(at, spanOf(event), true),
+        onLayout: (event: Laid) => place(at, spanOf(event), true),
         pointerEvents: isCut ? 'none' : 'auto',
         onFocus: () => bring(at),
         onPress: isCut ? () => bring(at) : press,

@@ -113,6 +113,35 @@ function usePlaceByLayout(
   };
 }
 
+/** The same scroll, which ends each move it is asked for where `lands` says. */
+function useLanding(
+  scroll: RefObject<ScrollViewInstance | null>,
+  lands: ((y: number) => number) | undefined,
+): RefObject<ScrollViewInstance | null> {
+  const latest = useRef(lands);
+  useLayoutEffect(() => {
+    latest.current = lands;
+  }, [lands]);
+
+  return useMemo(
+    () => ({
+      get current() {
+        const view = scroll.current;
+        if (view == null) return null;
+        const scrollTo = ({ y, animated }: { y: number; animated: boolean }) =>
+          view.scrollTo({ y: latest.current?.(y) ?? y, animated });
+
+        return {
+          getInnerViewRef: () => view.getInnerViewRef(),
+          getNativeScrollRef: () => view.getNativeScrollRef(),
+          scrollTo,
+        } as unknown as ScrollViewInstance;
+      },
+    }),
+    [scroll],
+  );
+}
+
 /** A layer's scrolling body: the field being typed in stays above the keys, and a turn keeps the place. */
 export function useLayerScroll(
   scroll: RefObject<ScrollViewInstance | null>,
@@ -120,17 +149,26 @@ export function useLayerScroll(
     onTouched,
     onScrolled,
     onFinger,
+    lands,
   }: {
     onTouched?: (() => void) | undefined;
     onScrolled?: (y: number) => void;
     onFinger?: (on: 'touch' | 'drag', down: boolean) => void;
+    /** Where a move that brings the field into sight may end, if not just anywhere. */
+    lands?: ((y: number) => number) | undefined;
   },
 ) {
   const offset = useRef(0);
   const windowOrigin = useWindowOrigin();
   const origin = useRef(windowOrigin);
   const screenScroll = useBodyScreenScroll(scroll, offset, origin);
-  const sight = useFocusedFieldInSight(scroll, offset, origin, screenScroll.answeringNow);
+  const landing = useLanding(scroll, lands);
+  const sight = useFocusedFieldInSight(
+    lands == null ? scroll : landing,
+    offset,
+    origin,
+    screenScroll.answeringNow,
+  );
   const place = usePlaceByLayout(scroll, offset);
 
   useEffect(() => {
