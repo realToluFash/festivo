@@ -898,14 +898,16 @@ describe('Dismiss (99 to 106)', () => {
   });
 
   it('goes nowhere again when the list is drawn again', () => {
-    drawList('unsure-past');
-    pressAt(0);
+    drawList('unsure-next-day');
+    pressAt(1);
     wait(TAP_OVER_MS);
     const [action] = actions();
+    expect(moveScreenReaderFocus).toHaveBeenLastCalledWith(action);
     vi.mocked(moveScreenReaderFocus).mockClear();
     add('Ruth Example');
     wait(TAP_OVER_MS);
 
+    expect(notices()).toEqual([asks(NAMED)]);
     expect(actions()[0]).not.toBe(action);
     expect(page.said.slice(1)).toEqual(['Ruth Example added.']);
     expect(moveScreenReaderFocus).not.toHaveBeenCalledWith(actions()[0]);
@@ -949,7 +951,7 @@ describe('Dismiss (99 to 106)', () => {
     expect([list().empty, list().notices]).toEqual([true, null]);
   });
 
-  it('comes whole into view where the focus reaches it', () => {
+  it('comes whole into view where a keyboard’s focus reaches it', () => {
     drawList('unsure-past-offline');
     act(() => actions()[1]?.dispatchEvent(new FocusEvent('focusin', { bubbles: true })));
 
@@ -989,6 +991,34 @@ describe('the day after a save (99 to 106)', () => {
   it('has nothing left to say once Guests is left, and what can still be checked stays', () => {
     drawList('unsure-next-day');
     act(() => shell.toFront());
+
+    expect(notices()).toEqual([asks(NAMED)]);
+  });
+
+  it.each([
+    ['cancelled', () => press(`${FORM}.cancel`), 999],
+    ['added from', () => add('Ruth Example'), 1000],
+  ] as const)(
+    'has nothing left to say once Add guest is opened over Guests and %s',
+    (_name, closes, guests) => {
+      drawList('unsure-next-day');
+      plus();
+      closes();
+
+      expect(find(FORM)).toBeNull();
+      expect(notices()).toEqual([asks(NAMED)]);
+      expect(list().totals.guests).toBe(guests);
+    },
+  );
+
+  it.each([
+    ['cancelled', () => press(`${FORM}.cancel`)],
+    ['added from', () => add('Ruth Example')],
+  ] as const)('says nothing of a day that ended under Add guest, %s', (_name, closes) => {
+    drawList('unsure-guest-and-list');
+    plus();
+    act(() => keepVisit(laterOn(visitNow(), LONG_LIST.id, '2026-10-25T08:26:30Z')));
+    closes();
 
     expect(notices()).toEqual([asks(NAMED)]);
   });

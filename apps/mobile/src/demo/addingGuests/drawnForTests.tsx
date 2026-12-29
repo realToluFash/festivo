@@ -232,15 +232,25 @@ function List({
   renderItem,
   ListHeaderComponent,
   ListEmptyComponent,
+  style,
+  contentContainerStyle,
+  testID,
 }: {
   data: readonly unknown[];
   keyExtractor?: (item: unknown, index: number) => string;
   renderItem: (row: { item: unknown; index: number }) => ReactNode;
   ListHeaderComponent?: ReactNode;
   ListEmptyComponent?: ReactNode;
+  style?: unknown;
+  contentContainerStyle?: unknown;
+  testID?: string;
 }) {
   return (
-    <div>
+    <div
+      data-testid={testID}
+      data-under={flat(style).marginBottom}
+      data-foot={flat(contentContainerStyle).paddingBottom}
+    >
       {ListHeaderComponent}
       {data.length === 0 && ListEmptyComponent}
       {data.slice(0, ROWS).map((item, index) => (

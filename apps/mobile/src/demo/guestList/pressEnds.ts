@@ -27,6 +27,8 @@ export function usePressEnds(
 
   return {
     onLaid,
+    /** How far over the foot the list ends while a screen reader is on: VoiceOver scrolls what it goes to only as far as the list's own end. */
+    endsOver: fades && reader ? FOOT_FADE : 0,
     takesPress: ({ nativeEvent }: GestureResponderEvent) =>
       tapGoesOn() || (fades && !reader && nativeEvent.pageY >= ends.current - origin),
   };

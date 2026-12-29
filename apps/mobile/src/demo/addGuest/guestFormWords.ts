@@ -302,7 +302,6 @@ export function addedLine(t: Say, name: string, companions: number): string {
     : formSays(t, 'added', { name, count: companions });
 }
 
-/** Whose save nobody confirmed, and when it was sent. */
 /** One guest's save. It has no name once the app no longer holds it, and is then called by the way it was made. */
 export interface SentGuest {
   name: string | null;

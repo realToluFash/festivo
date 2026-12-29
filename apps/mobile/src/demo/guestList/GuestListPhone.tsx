@@ -835,6 +835,8 @@ export function PhoneList({
     if (!beside) room.current = kept.tall + controls;
   }, [beside, controls, kept.tall]);
   const press = usePressEnds(frame, !beside, props.tapGoesOn);
+  const ends = { marginBottom: press.endsOver };
+  const under = { paddingBottom: Math.max(0, foot - press.endsOver) };
   const closed = items.find(
     (item) =>
       item.kind === 'row' &&
@@ -980,7 +982,8 @@ export function PhoneList({
               />
             </View>
           }
-          contentContainerStyle={[styles.emptyPage, { paddingBottom: foot }]}
+          style={ends}
+          contentContainerStyle={[styles.emptyPage, under]}
           refreshControl={<RefreshControl {...props.pull} />}
           onScroll={({ nativeEvent }) => {
             offset.current = nativeEvent.contentOffset.y;
@@ -1165,7 +1168,8 @@ export function PhoneList({
               </View>
             ) : undefined
           }
-          contentContainerStyle={[styles.content, { paddingBottom: foot }]}
+          style={ends}
+          contentContainerStyle={[styles.content, under]}
           onScroll={({ nativeEvent }) => {
             offset.current = nativeEvent.contentOffset.y;
             if (scrolls.heard()) onTouched();

@@ -227,6 +227,11 @@ function addedOf({ key, draft: { fullName, companions } }: Sent): Added {
   return { guest: key, name: fullName.trim(), companions: companions.items.length };
 }
 
+/** A page over Guests leaves it as another tab does: what had only to be dismissed is gone on the way back. */
+function withoutPast(visit: Visit, event: string): Visit {
+  return withUnsure(visit, event, afterLeaving(unsureIn(visit, event)));
+}
+
 interface Opened {
   seen: Seen;
   toast: string | null;
@@ -318,7 +323,7 @@ function AddingPage({
 
   const reopen = useCallback(
     (next: Visit, place: Partial<ListPlace>, on: OpensOn | null) => {
-      keepVisit(next);
+      keepVisit(withoutPast(next, id));
       keepPlace(id, { ...(placeIn(next, id) ?? FROM_THE_TOP), ...place, at: null });
       setOpensOn(on);
       setAt('list');
@@ -351,7 +356,7 @@ function AddingPage({
         const now = visitNow();
         // Another link may have begun its own visit already, with saves this list never had.
         if (unsureIn(now, id) !== drawnUnsure.current) return;
-        keepVisit(withUnsure(now, id, afterLeaving(drawnUnsure.current)));
+        keepVisit(withoutPast(now, id));
       },
       [id],
     ),
@@ -447,6 +452,7 @@ function AddingPage({
 
   const go = (next: typeof at) => {
     Keyboard.dismiss();
+    keepVisit(withoutPast(visitNow(), id));
     setToast(null);
     setOpensOn(null);
     setMoved(true);
