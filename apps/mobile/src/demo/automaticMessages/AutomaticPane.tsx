@@ -9,6 +9,7 @@ import { ChannelsSheet } from './AutomaticChannels.tsx';
 import { AutomaticNotice } from './AutomaticNotice.tsx';
 import { OffDialog } from './AutomaticOff.tsx';
 import { PreviewSheet } from './AutomaticPreview.tsx';
+import { ReplyBySaved, SetReplyBy } from './AutomaticReplyBy.tsx';
 import { DeliveryRules } from './AutomaticRules.tsx';
 import { Timeline } from './AutomaticTimeline.tsx';
 import type { AutomaticPage } from './useAutomaticPage.ts';
@@ -70,6 +71,8 @@ export function AutomaticLayers({
 
   return (
     <>
+      {flow.dated && <ReplyBySaved setup={flow.live.setup} act={act} />}
+      {layer?.kind === 'replyBy' && <SetReplyBy layer={layer} setup={flow.live.setup} act={act} />}
       {layer?.kind === 'rules' && <DeliveryRules root={root} by={rulesLink} act={act} />}
       {layer?.kind === 'preview' && <PreviewSheet layer={layer} flow={flow} act={act} />}
       {layer?.kind === 'channels' && <ChannelsSheet layer={layer} flow={flow} act={act} />}
