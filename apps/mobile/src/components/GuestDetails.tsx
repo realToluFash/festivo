@@ -36,6 +36,7 @@ import { Glyph } from './Glyph.tsx';
 import { ChoseNote } from './GuestLanguage.tsx';
 import { GuestCover } from './GuestsCard.tsx';
 import { NeedsRows } from './GuestNeeds.tsx';
+import { GuestNotFound } from './GuestNotFound.tsx';
 import { receiptItems } from './GuestReceipts.tsx';
 import {
   type InvitationOffer,
@@ -177,7 +178,15 @@ export function GuestDetails({
         />
       </View>
     );
-  if (pane.kind === 'notFound') return <NotFound onBack={onBack} word={backWord} />;
+  if (pane.kind === 'notFound')
+    return (
+      <GuestNotFound
+        title={t('guestList.notFound')}
+        line={t('guestList.notFoundLine')}
+        back={backWord ?? t('guestList.backToGuests')}
+        onBack={onBack}
+      />
+    );
 
   const { guest } = pane;
   const locale = dateLocale();
@@ -783,27 +792,6 @@ function ValueRow({
   );
 }
 
-function NotFound({ onBack, word }: { onBack: () => void; word: string | undefined }) {
-  const { t } = useTranslation();
-  useReadOut(t('guestList.notFound'));
-
-  return (
-    <View style={styles.notFound} testID="guest.notFound">
-      <Text size={18} weight="bold" accessibilityRole="header">
-        {t('guestList.notFound')}
-      </Text>
-      <Text size={15} weight="medium" style={styles.secondary}>
-        {t('guestList.notFoundLine')}
-      </Text>
-      <TextAction
-        label={word ?? t('guestList.backToGuests')}
-        onPress={onBack}
-        testID="guest.notFound.back"
-      />
-    </View>
-  );
-}
-
 function GuestLoading() {
   const { t } = useTranslation();
   useReadOut(t('pending.loading'));
@@ -850,7 +838,6 @@ const styles = StyleSheet.create({
   saved: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
   savedMark: { paddingTop: 1 },
   savedWords: { flex: 1, minWidth: 0, lineHeight: 21 },
-  notFound: { gap: 6, paddingTop: tokens.spaceXs },
   sunkHead: { height: 28, width: '60%', borderRadius: 8, backgroundColor: tokens.colorNeutralFill },
   sunkRow: { height: 56, borderRadius: 12, backgroundColor: tokens.colorNeutralFill },
 });
