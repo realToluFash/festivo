@@ -1,0 +1,199 @@
+// @vitest-environment jsdom
+import { type ComponentProps, type ReactNode, act } from 'react';
+import { type Root, createRoot } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { Picking } from '../../components/MomentPick.tsx';
+import { shell } from '../addingGuests/drawnForTests.tsx';
+import type { Layout } from '../guestList/guestListRules.ts';
+import type { WriteFrame } from '../writeToGuests/WriteFrame.tsx';
+import type { MessagesList } from '../writeToGuests/WriteList.tsx';
+import type { Language } from '../writeToGuests/writeWords.ts';
+import { AutomaticScreen } from './AutomaticScreen.tsx';
+import type { StateKey } from './automaticStates.ts';
+
+const drawn = vi.hoisted(() => () => import('../addingGuests/drawnForTests.tsx'));
+const seen = vi.hoisted(() => ({ picks: '', focus: [] as string[], told: [] as string[] }));
+
+vi.mock('react-native', async () => ({
+  ...(await drawn()).REACT_NATIVE,
+  AccessibilityInfo: { isReduceMotionEnabled: () => Promise.resolve(false) },
+  Switch: () => null,
+}));
+vi.mock('react-native-svg', () => ({ default: () => null, Circle: () => null }));
+vi.mock('react-native-safe-area-context', async () => (await drawn()).SAFE_AREA);
+vi.mock('expo-router', async () => (await drawn()).ROUTER);
+vi.mock('../../components/Field.tsx', async () => (await drawn()).FIELD);
+vi.mock('../../components/Glyph.tsx', () => ({ Glyph: () => null }));
+vi.mock('../../components/ListPicker.tsx', () => ({ ListPicker: () => null }));
+vi.mock('../../components/MessageMarks.tsx', () => ({ MessageGlyph: () => null }));
+vi.mock('../../components/MomentPick.tsx', () => ({
+  pick: (picking: Picking) => picking.take({ ...picking.field, date: seen.picks }),
+  PickerLayer: () => null,
+  rememberOpener: () => undefined,
+}));
+vi.mock('../../components/ReadOut.tsx', async () => ({
+  ...(await drawn()).READ_OUT,
+  readOut: () => undefined,
+}));
+vi.mock('../../components/Screen.tsx', async () => (await drawn()).SCREEN);
+vi.mock('../../components/Summary.tsx', () => ({ TurningMark: () => null }));
+vi.mock('../../components/Text.tsx', async () => ({
+  TitleCap: (await import('react')).createContext(1),
+}));
+vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 0, tabBarFoot: () => 0 }));
+vi.mock('../../components/keyboardWatch.ts', () => ({}));
+vi.mock('../../components/screenReaderFocus.ts', () => ({
+  moveScreenReaderFocus: (view: HTMLElement | null) =>
+    seen.focus.push(view?.dataset.testid ?? view?.textContent ?? 'nothing'),
+}));
+vi.mock('../../components/settingsShell.ts', () => ({
+  useShell: () => ({ layout: shell.layout, tell: (words: string) => seen.told.push(words) }),
+  useShellLayout: () => shell.layout,
+}));
+vi.mock('../../layout/useLayout.ts', () => ({ useSideListWidth: () => 330 }));
+vi.mock('../../motion.ts', () => ({ glide: () => ({ start: () => {}, stop: () => {} }) }));
+vi.mock('../addingGuests/AddingGuestsColumn.tsx', () => ({
+  useFormColumn: () => ({ column: false, measure: null }),
+}));
+vi.mock('../coverEditor/CoverEditorKit.tsx', async () => (await drawn()).KIT);
+vi.mock('../events/Route.tsx', async () => (await drawn()).EVENTS_SHELL);
+vi.mock('../layerHooks.ts', () => ({
+  hiddenBehind: () => ({}),
+  useArrival: () => ({ current: null }),
+  useLayerScroll: () => ({ offset: { current: 0 }, handlers: {}, laidOut: () => undefined }),
+  useRise: () => 0,
+}));
+vi.mock('../overviewStages/StageMarks.tsx', async () => (await drawn()).MARKS);
+vi.mock('../WholeLine.tsx', async () => (await drawn()).WHOLE_LINE);
+vi.mock('../writeToGuests/WriteFrame.tsx', () => ({
+  useFoot: () => 110,
+  useGutter: () => 0,
+  WriteFrame: ({ children }: ComponentProps<typeof WriteFrame>) => children,
+}));
+vi.mock('../writeToGuests/WriteLayer.tsx', () => ({
+  LayerBody: ({ children }: { children: ReactNode }) => children,
+  useWholeWindow: () => ({ width: 393, height: 852 }),
+}));
+vi.mock('../writeToGuests/WriteList.tsx', () => ({
+  MessagesList: ({ automatic }: ComponentProps<typeof MessagesList>) => automatic,
+  OnMark: ({ word }: { word: string }) => word,
+}));
+vi.mock('./AutomaticInbox.tsx', () => ({ LaterInbox: () => null }));
+vi.mock('./AutomaticPreview.tsx', () => ({ PreviewSheet: () => null }));
+vi.mock('./AutomaticRules.tsx', () => ({ DeliveryRules: () => null }));
+
+const SET = 'demo.automatic.reminders.setDate';
+const SHEET = 'demo.replyBy';
+const SAVE_MS = 900;
+
+let host: HTMLElement;
+let root: Root;
+
+const find = (testID: string) => host.querySelector<HTMLElement>(`[data-testid="${testID}"]`);
+const press = (...testIDs: string[]) =>
+  testIDs.forEach((testID) => {
+    const view = find(testID);
+    if (view == null) throw new Error(`${testID} is not on the page`);
+    act(() => view.click());
+  });
+const wait = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
+const open = (state: StateKey, layout: Layout = 'phone', language: Language = 'en') => {
+  shell.layout = layout;
+  act(() => root.render(<AutomaticScreen key={state} state={state} language={language} />));
+};
+const rail = () => find('demo.automatic.rail')?.textContent;
+
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.useFakeTimers();
+  Object.assign(seen, { picks: '2026-11-04', focus: [], told: [] });
+  host = document.body.appendChild(document.createElement('div'));
+  root = createRoot(host);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  vi.useRealTimers();
+  Object.assign(shell, { layout: 'phone', systemBack: [] });
+  vi.unstubAllGlobals();
+});
+
+describe.each(['phone', 'landscape', 'portrait'] as const)(
+  'Set a reply-by date on the timeline, %s (AM-03)',
+  (layout) => {
+    it('gives the reminders back, says so, and goes to the heading of Reminders to answer', async () => {
+      open('timeline', layout);
+      const dated = rail();
+      open('needs-a-date', layout);
+      expect(rail()).toMatch(/^No reply-by date/u);
+      press(SET, `${SHEET}.date`, `${SHEET}.save`);
+      expect([find(SHEET) != null, rail()?.startsWith('No reply-by date')]).toEqual([true, true]);
+      await wait(SAVE_MS);
+
+      expect([find(SHEET), find(SET), rail()]).toEqual([null, null, dated]);
+      expect(find('demo.automatic.dated')?.textContent).toBe(
+        'Saved. Replies close on Wednesday 4 November at 23:59, London time.',
+      );
+      await wait(0);
+      expect(seen.focus.at(-1)).toBe('Reminders to answer');
+      expect(seen.told).toEqual([]);
+    });
+
+    it('leaves the timeline as it was after a cancel, and goes back to its button', async () => {
+      open('needs-a-date', layout);
+      const before = rail();
+      press(SET, `${SHEET}.date`, `${SHEET}.back`, `${SHEET}.discard.confirm`);
+      await wait(0);
+
+      expect([find(SHEET), rail(), find('demo.automatic.dated')]).toEqual([null, before, null]);
+      expect(seen.focus.at(-1)).toBe(SET);
+    });
+
+    it('answers Back with the sheet’s own question, and only then leaves the sheet', async () => {
+      open('reply-by-chosen', layout);
+      const systemBack = () => act(() => void shell.systemBack.at(-1)?.());
+      systemBack();
+      expect(find(`${SHEET}.discard`)).not.toBeNull();
+      systemBack();
+      expect([find(`${SHEET}.discard`), find(SHEET) != null]).toEqual([null, true]);
+      press(`${SHEET}.back`, `${SHEET}.discard.confirm`);
+      await wait(0);
+
+      expect([find(SHEET), find(SET) != null]).toEqual([null, true]);
+    });
+  },
+);
+
+describe('a save of the date that fails', () => {
+  it('leaves the timeline alone and keeps the day in the sheet', async () => {
+    open('reply-by-saves-slowly');
+    const before = rail();
+    press(`${SHEET}.save`);
+    await wait(4000);
+
+    expect(find(`${SHEET}.failed`)?.textContent).toBe(
+      'Not saved. Your changes are still here. Try again.',
+    );
+    expect([find(`${SHEET}.date`)?.textContent, rail()]).toEqual(['Wed, 4 Nov 2026', before]);
+    press(`${SHEET}.save`);
+    await wait(4000);
+    expect([find(SHEET), find('demo.automatic.dated') != null]).toEqual([null, true]);
+  });
+});
+
+it('gives somebody who may not edit Reply by the sentence and no way in (board 24)', () => {
+  open('needs-a-date-text');
+
+  expect(rail()).toContain('A reply-by date is needed to turn on reminders.');
+  expect(find(SET)).toBeNull();
+});
+
+it('names the saved day in the language of the page', () => {
+  open('reply-by-saved', 'phone', 'fr');
+
+  expect(find('demo.automatic.dated')?.textContent).toBe(
+    'Enregistré. Les réponses seront closes le mercredi 4 novembre à 23:59, heure de Londres.',
+  );
+});

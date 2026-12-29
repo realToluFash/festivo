@@ -146,6 +146,10 @@ vi.mock('../overviewStages/StageMarks.tsx', () => ({
 vi.mock('../automaticMessages/AutomaticPreview.tsx', () => ({
   PreviewSheet: () => <div data-testid="preview" />,
 }));
+vi.mock('../automaticMessages/AutomaticReplyBy.tsx', () => ({
+  ReplyBySaved: () => null,
+  SetReplyBy: () => null,
+}));
 vi.mock('../automaticMessages/AutomaticRules.tsx', () => ({
   DeliveryRules: () => <div data-testid="rules" />,
 }));

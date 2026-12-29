@@ -193,6 +193,7 @@ vi.mock('./AutomaticNotice.tsx', () => ({
   ),
 }));
 vi.mock('./AutomaticPreview.tsx', () => ({ PreviewSheet: () => <div data-testid="preview" /> }));
+vi.mock('./AutomaticReplyBy.tsx', () => ({ ReplyBySaved: () => null, SetReplyBy: () => null }));
 vi.mock('./AutomaticRules.tsx', () => ({ DeliveryRules: () => <div data-testid="rules" /> }));
 vi.mock('./AutomaticSaving.tsx', () => ({
   SavingLine: ({ saving, follows, testID, children }: ComponentProps<typeof SavingLine>) => (
