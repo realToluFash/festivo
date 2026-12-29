@@ -41,6 +41,7 @@ import {
   needsLine,
   nextKey,
   placeWords,
+  removedLine,
   settled,
 } from './repeatingListRules.ts';
 
@@ -191,6 +192,7 @@ export function RepeatingListScreen({ kind, state }: { kind: ListKind; state: Li
                 draft={hosts}
                 onDraft={setHosts}
                 nameOf={hostName}
+                removedWords={(host) => removedLine('hosts', host.name)}
                 addLabel="Add a host"
                 onAdd={() => {
                   const key = nextKey(hosts);
@@ -242,6 +244,7 @@ export function RepeatingListScreen({ kind, state }: { kind: ListKind; state: Li
                 draft={companions}
                 onDraft={setCompanions}
                 nameOf={companionName}
+                removedWords={(companion) => removedLine('companions', companion.name)}
                 addLabel="Add a companion"
                 onAdd={() => {
                   const key = nextKey(companions);
@@ -252,7 +255,6 @@ export function RepeatingListScreen({ kind, state }: { kind: ListKind; state: Li
                 }}
                 most={COMPANIONS_MOST}
                 mostWords={`${COMPANIONS_MOST} companions is the most one guest can bring.`}
-                onDragging={setDragging}
                 renderItem={(companion, at) => {
                   const shown = companionName(companion, at);
                   const open = openNeeds.has(companion.key);
