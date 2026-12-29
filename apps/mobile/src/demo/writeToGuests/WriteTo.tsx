@@ -38,7 +38,7 @@ import {
   WideButton,
 } from './WriteParts.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
-import { type Act, type Flow, nextSavedId } from './writeFlow.ts';
+import { type Act, type Flow, nameAlone, nextSavedId } from './writeFlow.ts';
 import { conditionLine, conditionsOfSaved, guestCount, presetWord } from './writeLines.ts';
 import {
   type Condition,
@@ -93,7 +93,7 @@ export function ToPicker({
   const { bottom } = useSafeAreaInsets();
   const { people, saved } = flow;
   const [picked, setPicked] = useState(flow.written.to);
-  const [choosing, setChoosing] = useState(startsChoosing != null);
+  const [choosing, setChoosing] = useState(startsChoosing != null || nameAlone(flow) != null);
   const [ticked, setTicked] = useState<readonly string[]>(
     flow.written.to.kind === 'chosen' ? flow.written.to.ids : [],
   );

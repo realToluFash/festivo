@@ -46,6 +46,7 @@ import {
   stateOf,
 } from './guestListRules.ts';
 import { useListWords } from './GuestListSpeech.tsx';
+import { NotRepliedLine } from './NotRepliedLine.tsx';
 import type { ListWords } from './guestListWords.ts';
 import { placeOf } from './grownRows.ts';
 import type { Shape } from './rowHeights.ts';
@@ -407,6 +408,11 @@ function Table({ props, upright }: { props: ListProps; upright: boolean }) {
         </View>
       )}
       <View key={stage} style={styles.searchRoom} onLayout={place('search')} />
+      {props.notReplied != null && (
+        <View style={styles.notReplied}>
+          <NotRepliedLine notReplied={props.notReplied} size={16} />
+        </View>
+      )}
       {second && (
         <View style={styles.second}>
           {props.reminder != null && (
@@ -439,7 +445,7 @@ function Table({ props, upright }: { props: ListProps; upright: boolean }) {
         </View>
       )}
       <View
-        key={`${stage}.${second}.${view.narrowed}.${props.reminder != null}.${props.onChangedAgain != null}.${props.notices == null ? 0 : noticed}`}
+        key={`${stage}.${second}.${view.narrowed}.${props.reminder != null}.${props.notReplied != null}.${props.onChangedAgain != null}.${props.notices == null ? 0 : noticed}`}
         style={some ? styles.namesRoom : styles.noNames}
         onLayout={place('names')}
       />
@@ -572,6 +578,7 @@ const styles = StyleSheet.create({
   summary: { alignSelf: 'stretch' },
   draft: { marginTop: tokens.spaceLg },
   searchRoom: { height: SEARCH, marginTop: tokens.spaceXl },
+  notReplied: { marginTop: tokens.spaceLg },
   second: {
     minHeight: 48,
     flexDirection: 'row',

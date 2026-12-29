@@ -11,6 +11,7 @@ import { type Condition, type To, EVERYONE } from './writeRules.ts';
 import {
   type EventFacts,
   ADDED,
+  ASKS,
   BALANCE,
   CHOSEN,
   EVENT,
@@ -85,6 +86,16 @@ export const BOARD_OF = {
   'later-long-name': '62',
   'edit-offline': null,
   'walk-in': null,
+  'one-guest': null,
+  'one-guest-check': null,
+  'one-guest-long-name': null,
+  'two-guests': null,
+} as const;
+/** Drawn with a guest’s page, by its numbers (sc-190519). */
+export const DRAWN_THERE = {
+  'one-guest': '47, 48, 50 and 51',
+  'one-guest-check': '49',
+  'two-guests': '56',
 } as const;
 /** Drawn again since: once the event was named on them, and once the credits said what they cover. */
 export const DRAWN_AGAIN = {
@@ -218,6 +229,11 @@ const UNFINISHED: Draft = {
 };
 const FIRST: Draft = { id: 'draft-1', written: SHUTTLES };
 const TICKED: To = { kind: 'chosen', ids: CHOSEN };
+const asking = (...ids: readonly string[]): Written => ({
+  ...FRESH,
+  to: { kind: 'chosen', ids },
+  wire: ASKS,
+});
 
 const LONGEST: Start = {
   ...BASE,
@@ -375,6 +391,18 @@ export const STARTS: Readonly<Record<StateKey, () => Start>> = {
     ...BASE,
     flow: checking({ channels: ['email', 'sms'] }, { sheet: 'when' }),
     event: LONG_NAME,
+  }),
+  'one-guest': () => ({ ...BASE, flow: composing(asking('abimbola-lawal')), typing: true }),
+  'one-guest-check': () => ({ ...BASE, flow: checking(asking('abimbola-lawal')) }),
+  'one-guest-long-name': () => ({
+    ...BASE,
+    flow: composing(asking('chief-mrs-folasade-okonkwo-williams')),
+    typing: true,
+  }),
+  'two-guests': () => ({
+    ...BASE,
+    flow: composing(asking('abimbola-lawal', 'abena-owusu')),
+    typing: true,
   }),
   'walk-in': () => ({
     ...BASE,

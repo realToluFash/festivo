@@ -37,11 +37,11 @@ const BOARDS: Readonly<Record<StateKey, readonly [title: string, what: string]>>
   'link-reported': ['Their link was reported', 'The notice carries Replace link… (board 10)'],
   'replace-link': [
     'Replace link asks first',
-    'Then the sheet that offers to send the new one (board 11)',
+    'Then the sheet that offers to send the new one (board 11, screen 32)',
   ],
   'link-replaced': [
     'After the link is replaced',
-    'Said in Invitation, with the old link’s end (board 12)',
+    'Said in Invitation, with the old link’s end (board 12, screen 36)',
   ],
   'replies-closed': [
     'Replies have closed',
@@ -88,10 +88,64 @@ const BOARDS: Readonly<Record<StateKey, readonly [title: string, what: string]>>
   'not-replaced': ['The link was not replaced', 'Replace link… works the second time (board 29)'],
   draft: ['In a draft event', 'Edit and Replace link alone (board 31)'],
   'closed-view': ['Replies closed, for a member who can view', 'Said, with nothing to press'],
-  'record-reply': ['Record a reply', 'The app’s own form'],
+  'record-reply': [
+    'Record a reply',
+    'Coming asks whether Adanna Nwosu comes too, straight under the reply (screen 38)',
+  ],
   'mark-invited': ['Mark as invited', 'The app’s own sheet'],
   agree: ['Record their agreement to WhatsApp', 'The app’s own form'],
-  tell: ['Send the new link', 'The app’s own sheet, for this guest alone'],
+  tell: [
+    'Send the new link',
+    'The note’s help stands over its box, and stays in sight as it is typed in (screens 33 and 34)',
+  ],
+  'tell-left': [
+    'After Not now',
+    'The link is replaced, and nobody has the new one until it is sent (screen 35)',
+  ],
+  'not-replaced-offline': [
+    'The link was not replaced, offline',
+    'The band’s Try again reads the page and never replaces the link by itself (screen 37)',
+  ],
+  'record-answer-needed': [
+    'Record a reply: coming, one answer needed',
+    'A place that was only held starts without an answer (screens 39 and 43)',
+  ],
+  'record-all-answered': [
+    'Record a reply: everybody answered',
+    'The line under the bar says who a Save would record as coming (screens 40, 45 and 46)',
+  ],
+  'record-not-chosen': [
+    'Record a reply: saved with nothing chosen',
+    'Nothing is saved, and focus goes to the first question (screen 41)',
+  ],
+  'record-place-refused': [
+    'Record a reply: saved with a place unanswered',
+    'Its question and both its choices come into sight (screen 42)',
+  ],
+  'record-alone': ['Record a reply: a guest alone', 'Four presses, as before (screen 44)'],
+  'record-place-unnamed': [
+    'Record a reply: a place with no name',
+    'Whose place it is stands on a line of its own over the question (screen 57)',
+  ],
+  'record-two-unnamed': [
+    'Record a reply: two places with no name',
+    'Told apart by their number, in the words and when they are read out',
+  ],
+  'record-household': [
+    'Record a reply: a household',
+    'Its ticks are as they were, and what a reply counts as is said after them',
+  ],
+  'record-they-replied': [
+    'Record a reply: their own reply came first',
+    'Save finds it and asks before it replaces theirs; Keep their reply changes nothing',
+  ],
+  'day-not-seated': [
+    'On the day: coming, not seated yet',
+    'The notice carries Record a reply, and nothing reopens (screen 53)',
+  ],
+  'day-seated': ['On the day: seated', 'The table and seat under their reply (screen 54)'],
+  'day-no-reply': ['On the day: no reply', 'A seat is not owed yet, so no alert (screen 55)'],
+  'day-not-coming': ['On the day: not coming', 'No seat line and no Seat row (screen 58)'],
 };
 
 export const GUEST_PAGE_BOARDS: readonly GuestPageBoard[] = STATE_KEYS.map((key) => {

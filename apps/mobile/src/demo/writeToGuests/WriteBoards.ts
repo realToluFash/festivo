@@ -1,4 +1,11 @@
-import { BOARD_OF, DRAWN_AGAIN, type StateKey, STATE_KEYS, stateHref } from './writeStates.ts';
+import {
+  BOARD_OF,
+  DRAWN_AGAIN,
+  DRAWN_THERE,
+  type StateKey,
+  STATE_KEYS,
+  stateHref,
+} from './writeStates.ts';
 
 const SAYS: Readonly<Record<StateKey, readonly [title: string, what: string]>> = {
   messages: ['Messages', 'Write to guests on a phone, New on an iPad, over the conversations'],
@@ -45,7 +52,7 @@ const SAYS: Readonly<Record<StateKey, readonly [title: string, what: string]>> =
   'check-whatsapp-alone': ['The check, WhatsApp alone', 'Six credits for those who agreed'],
   'both-paid': ['SMS and WhatsApp as well', 'All three ticked in the box'],
   whatsapp: ['WhatsApp alone', 'Only those who agreed to it are told'],
-  'check-one': ['The check, one guest', 'To one selected guest'],
+  'check-one': ['The check, one guest', 'Names the one guest who was ticked'],
   'later-paid': ['When it goes, with SMS', 'Credits are worked out when it goes'],
   'scheduled-paid': ['Scheduled, with SMS', 'The same line on its page'],
   edit: [
@@ -71,6 +78,16 @@ const SAYS: Readonly<Record<StateKey, readonly [title: string, what: string]>> =
     'Editing with no connection',
     'The first Save is refused, and the next one goes (not drawn)',
   ],
+  'one-guest': [
+    'To one guest',
+    'Their name with Change, and in the bar while the keyboard hides To; Change ticks another',
+  ],
+  'one-guest-check': ['The check, to one guest', 'Their name over the question'],
+  'one-guest-long-name': [
+    'To one guest, a long name',
+    'The whole name, on as many lines as it takes (not drawn)',
+  ],
+  'two-guests': ['To two guests', 'Choose guests and the count again'],
   'walk-in': [
     'An event with a walk-in',
     'Counted in the totals, with no page to write to (not drawn)',
@@ -87,11 +104,13 @@ export const WRITE_BOARDS: readonly WriteBoard[] = STATE_KEYS.map((state) => {
   const [title, what] = SAYS[state];
   const board = BOARD_OF[state];
   const again = Object.entries(DRAWN_AGAIN).find(([key]) => key === state)?.[1];
+  const there = Object.entries(DRAWN_THERE).find(([key]) => key === state)?.[1];
   const drawn = again == null ? `board ${Number(board)}` : `boards ${Number(board)} and ${again}`;
+  const where = there == null ? null : `on a guest’s page, ${there}`;
 
   return {
     title,
-    what: board == null ? what : `${what} (${drawn})`,
+    what: board != null ? `${what} (${drawn})` : where == null ? what : `${what} (${where})`,
     href: stateHref(state),
   };
 });

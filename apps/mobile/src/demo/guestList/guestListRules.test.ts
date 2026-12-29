@@ -20,6 +20,7 @@ import {
   initialsOf,
   isHeldMatch,
   menuLines,
+  notRepliedOf,
   pressedAfterNarrowing,
   reminderCount,
   rowAtLine,
@@ -32,6 +33,7 @@ import {
   totalsOf,
   viewOf,
 } from './guestListRules.ts';
+import { SORTED } from './guestListSample.ts';
 
 function companion(id: string, name: string | null = null, allergies: string[] = []): Companion {
   return { id, name, allergies };
@@ -370,6 +372,42 @@ describe('Prepare reminder', () => {
     expect(capabilitiesOf('viewer', 'planning').sending.member).toBe(false);
     expect(capabilitiesOf('manager', 'draft').sending.event).toBe(false);
     expect(capabilitiesOf('manager', 'day').sending.event).toBe(true);
+  });
+});
+
+describe('whom the No reply group is waiting for', () => {
+  const asked = (guests: readonly Guest[], typed = '') =>
+    notRepliedOf(viewOf(guests, 'noReply', typed), guests);
+
+  it('counts the companions held behind those guests, and nobody else’s', () => {
+    const away = { ...companion('c'), away: true as const };
+    const guests = [
+      guest('Ada', 'noReply', [companion('a'), companion('b')]),
+      guest('Bola', 'noReply', [away]),
+      guest('Chi', 'maybe', [companion('d')]),
+      guest('Dayo', 'noReply', [companion('e')], { invited: false }),
+    ];
+
+    expect(asked(guests)).toEqual({ havent: 4, haventGuests: 2, haventCompanions: 2 });
+  });
+
+  it('takes a guest and the companions they hold from the figures once they reply', () => {
+    const one = SORTED.find((each) => stateOf(each) === 'noReply' && each.companions.length === 1);
+    const replied = SORTED.map((each) =>
+      each === one ? { ...each, reply: 'coming' as const } : each,
+    );
+
+    expect(asked(SORTED)).toEqual({ havent: 230, haventGuests: 214, haventCompanions: 16 });
+    expect(asked(replied)).toEqual({ havent: 228, haventGuests: 213, haventCompanions: 15 });
+    expect(reminderCount(viewOf(replied, 'noReply', ''), countsOf(replied), CAN_SEND)).toBe(213);
+  });
+
+  it('is said of nobody with a search, another filter, or everybody’s answer in', () => {
+    const replied = SORTED.filter((one) => stateOf(one) !== 'noReply');
+
+    expect(asked(SORTED, 'a')).toBeNull();
+    expect(notRepliedOf(viewOf(SORTED, 'all', ''), SORTED)).toBeNull();
+    expect(asked(replied)).toBeNull();
   });
 });
 
