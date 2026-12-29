@@ -306,6 +306,18 @@ describe('To, for a message prepared offline (sc-190518, GL-05)', () => {
     },
   );
 
+  it.each([
+    ['offline', '09:36', 'Count as of 09:36'],
+    ['on a connection', null, '64 guests'],
+  ] as const)('is read out once, by the button, %s', (_when, asOf, words) => {
+    draw(flowOf('written'), 'en', asOf);
+    const speakers = [...host.querySelectorAll<HTMLElement>('[aria-label]')].filter((one) =>
+      one.getAttribute('aria-label')?.includes(words),
+    );
+
+    expect(speakers.map((one) => one.dataset.testid)).toEqual(['demo.write.to']);
+  });
+
   it('is the count alone on a connection, and for guests chosen one by one', () => {
     draw(flowOf('written'));
     expect([find(COUNT)?.textContent, find(HELP)]).toEqual(['64 guests', null]);
