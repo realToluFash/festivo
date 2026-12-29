@@ -1,0 +1,25 @@
+# sc-5034 qa6: Seating read on ${ORIENT}, the API stops, Overview is opened and Seating again: the plan last opened reads offline. Holds the API offline through batch/helper.js and brings it back up when it ends. Vars: METRO_URL, EV, ORIENT.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.print\.open' }, timeout: 40000 }
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=offline
+- openLink: ${METRO_URL}/--/events/${EV}
+- extendedWaitUntil: { notVisible: { id: 'seating\.print\.open' }, timeout: 20000 }
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: 'Offline · as of.*', timeout: 90000 }
+- waitForAnimationToEnd
+- takeScreenshot: reopened-offline
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=up

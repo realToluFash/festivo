@@ -1,0 +1,40 @@
+# sc-34107 (qa6): a paused tray at the Grill's Heading here, then in Table 2's view on Floor. Needs ${METRO_URL}, ${EVENT}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT}/station
+- extendedWaitUntil:
+    visible:
+      text: 'Grill.*'
+    timeout: 20000
+- tapOn: 'Grill.*'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      text: 'Heading here.*'
+    timeout: 20000
+- takeScreenshot: station-0
+- scroll
+- waitForAnimationToEnd
+- assertVisible: 'Heading here.*'
+- takeScreenshot: station-1
+- openLink: ${METRO_URL}/--/events/${EVENT}/floor
+- extendedWaitUntil:
+    visible:
+      text: 'Floor'
+    timeout: 20000
+- tapOn: 'Floor'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      text: 'Table 2.*'
+    timeout: 20000
+- tapOn: 'Table 2.*'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      text: '.*plates.*'
+    timeout: 20000
+- takeScreenshot: floor-table-0
+- scroll
+- assertNotVisible: 'Loading.*'
+- takeScreenshot: floor-table-1

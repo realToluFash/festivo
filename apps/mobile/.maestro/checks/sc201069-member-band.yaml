@@ -1,0 +1,40 @@
+# sc-201069: Settings > Members > a removable member turned by TURN (portrait or landscape), page at the top: before, with and after the Offline band, then < Members returns to the list. The band clears by itself (no Try again tap: it can land on the bell the band uncovers). Android only: the turn does nothing on iOS. The member's row must be on screen without a scroll, so not a phone on its side. Vars: METRO_URL, HELPER_URL, TURN, MID, BACK (members.back, or frame.back on a phone).
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- runScript: { file: ../batch/helper.js, env: { ASK: '/${TURN}' } }
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/settings/members
+- extendedWaitUntil: { visible: { id: 'members.row.${MID}' }, timeout: 60000 }
+- waitForAnimationToEnd
+- tapOn: { id: 'members.row.${MID}' }
+- extendedWaitUntil: { visible: { id: 'members.remove' }, timeout: 8000, optional: true }
+- runFlow:
+    when: { visible: { id: 'members.row.${MID}' } }
+    commands:
+      - tapOn: { id: 'members.row.${MID}' }
+- extendedWaitUntil: { visible: { id: '${BACK}' }, timeout: 15000 }
+- extendedWaitUntil: { visible: { id: 'members.remove' }, timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: member-product-before
+- runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=paused' } }
+- tapOn: { id: 'members.remove' }
+- extendedWaitUntil: { visible: { id: 'members.remove.keep' }, timeout: 60000 }
+- takeScreenshot: member-product-ask
+- tapOn: { id: 'members.remove.keep' }
+- waitForAnimationToEnd
+- assertVisible: { id: 'offline.band' }
+- takeScreenshot: member-product-band
+- runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=up' } }
+- extendedWaitUntil: { notVisible: { id: 'offline.band' }, timeout: 60000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'members.remove' }
+- takeScreenshot: member-product-cleared
+- tapOn: { id: '${BACK}' }
+- extendedWaitUntil: { visible: { id: 'members.row.${MID}' }, timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: member-product-list

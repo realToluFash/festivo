@@ -1,0 +1,25 @@
+# sc-125896: an opened message's frames while it pushes, with no assert between them, so a long conversation can be seen opening at its last message. Needs ${METRO_URL}, ${ORIENT}, ${EV}, ${MSG}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.${MSG}'
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'messages.row.${MSG}'
+- assertVisible:
+    id: 'messages.conversation.back'
+- takeScreenshot: frame1
+- assertVisible:
+    id: 'messages.conversation.back'
+- takeScreenshot: frame2
+- assertVisible:
+    id: 'messages.conversation.back'
+- takeScreenshot: frame3
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages.conversation.back'
+- takeScreenshot: settled

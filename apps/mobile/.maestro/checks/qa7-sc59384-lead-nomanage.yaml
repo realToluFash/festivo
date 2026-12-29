@@ -1,0 +1,16 @@
+# sc-59384: on ${EVENT_ID} (Chicken run out), signed in as Can work the floor (no service.manage): Next with the held guests, and Service with no run-out alert and no way to the choice panel. Shots tagged ${L}. Needs ${METRO_URL}, ${EVENT_ID}, ${L}, ${ORIENT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}/floor?tab=service
+- extendedWaitUntil: { visible: { id: 'service.tab.next|next.*|service.room' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil: { visible: { id: '.*' }, timeout: 5000 }
+- takeScreenshot: going-${L}-runOutNoManage-product
+- assertNotVisible: { id: 'going.choose.*' }
+- assertNotVisible: { id: 'runOut.panel' }
+- scroll
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: '.*' }, timeout: 5000 }
+- takeScreenshot: going-${L}-runOutNoManage-scrolled-product
+- assertNotVisible: { id: 'going.choose.*' }

@@ -1,0 +1,15 @@
+# sc-149967 (tablet): Settings › Account's add-email step, typed and not yet sent, for a tap timed by hand. Vars: METRO_URL.
+appId: host.exp.Exponent
+---
+- runFlow: ../open-settings.yaml
+- tapOn: { id: 'settings.account' }
+- extendedWaitUntil: { visible: '{{t:account.title}}', timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'account.email.add' }, direction: DOWN, centerElement: true }
+- assertVisible: { id: 'account.email.add' }
+- takeScreenshot: addemail-tablandscape-account
+- tapOn: { id: 'account.email.add' }
+- extendedWaitUntil: { visible: { id: 'account.email.add.field' }, timeout: 10000 }
+- tapOn: { id: 'account.email.add.field' }
+- inputRandomEmail
+- assertVisible: { id: 'account.email.add.submit' }
+- takeScreenshot: addemail-tablandscape-typed

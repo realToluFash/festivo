@@ -1,0 +1,32 @@
+# sc-59384: the app demo's kitchen-station, every run-out state, one screenshot each (tagged ${L}), for the side-by-side pairs. Needs ${METRO_URL}, ${L}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/kitchen-station?state=runOutLines
+- extendedWaitUntil: { visible: { id: 'station\..*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: kitchen-station-${L}-runOutLines-demo
+- openLink: ${METRO_URL}/--/demo/kitchen-station?state=runOutConfirm
+- extendedWaitUntil: { visible: { id: 'station\..*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: kitchen-station-${L}-runOutConfirm-demo
+- openLink: ${METRO_URL}/--/demo/kitchen-station?state=runOut
+- extendedWaitUntil: { visible: { id: 'station\..*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: kitchen-station-${L}-runOut-demo
+- openLink: ${METRO_URL}/--/demo/kitchen-station?state=runOutTaken
+- extendedWaitUntil: { visible: { id: 'station\..*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: kitchen-station-${L}-runOutTaken-demo
+- openLink: ${METRO_URL}/--/demo/kitchen-station?state=runOutFaced
+- extendedWaitUntil: { visible: { id: 'station\..*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: kitchen-station-${L}-runOutFaced-demo
+- openLink: ${METRO_URL}/--/demo/kitchen-station?state=runOutOffline
+- extendedWaitUntil: { visible: { id: 'station\..*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: kitchen-station-${L}-runOutOffline-demo
+- openLink: ${METRO_URL}/--/demo/kitchen-station?state=runOutEarlier
+- extendedWaitUntil: { visible: { id: 'station\..*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: kitchen-station-${L}-runOutEarlier-demo

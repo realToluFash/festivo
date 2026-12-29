@@ -1,0 +1,51 @@
+# sc-177001 (qa3): a phone held sideways, keys up, New message's check open; the fixed one-line band leaves the check, Change it and the composer reachable by scrolling. EV is a live event with guests.
+appId: host.exp.Exponent
+onFlowComplete:
+  - setOrientation: PORTRAIT
+---
+- setOrientation: LANDSCAPE_LEFT
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 90000
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.subject
+    timeout: 10000
+- tapOn:
+    id: messages.subject
+- inputText: 'Doors open'
+- tapOn:
+    id: messages.body
+- inputText: 'Gates open at five.'
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: messages.send
+    direction: DOWN
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.to
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: side-check-product
+- scrollUntilVisible:
+    element:
+      id: messages.check.change
+    direction: DOWN
+- assertVisible:
+    id: messages.check.to
+- takeScreenshot: side-check-change-product
+- scrollUntilVisible:
+    element:
+      id: messages.body
+    direction: DOWN
+- assertVisible:
+    id: messages.check.to
+- takeScreenshot: side-composer-product

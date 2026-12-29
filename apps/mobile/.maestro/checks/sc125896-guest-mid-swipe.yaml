@@ -1,0 +1,34 @@
+# sc-125896: on a phone, a ListAndPage page (a guest opened from Guests), an iOS edge swipe released part way springs back with no error. ${EV} event, ${GUEST_ID} the guest.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- extendedWaitUntil:
+    visible:
+      id: 'guests.row.${GUEST_ID}'
+    timeout: 30000
+- tapOn:
+    id: 'guests.row.${GUEST_ID}'
+- extendedWaitUntil:
+    visible:
+      id: 'guest.${GUEST_ID}'
+    timeout: 15000
+- waitForAnimationToEnd
+- swipe:
+    start: 1%, 50%
+    end: 30%, 50%
+    duration: 1500
+- waitForAnimationToEnd
+- assertNotVisible: 'Uncaught Error.*'
+- assertVisible:
+    id: 'guest.${GUEST_ID}'
+- takeScreenshot: guest-partial-settled
+- swipe:
+    start: 1%, 50%
+    end: 85%, 50%
+    duration: 600
+- extendedWaitUntil:
+    visible:
+      id: 'guests.row.${GUEST_ID}'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: guest-full-swiped

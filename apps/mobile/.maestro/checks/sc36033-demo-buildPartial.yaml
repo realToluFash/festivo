@@ -1,0 +1,11 @@
+# Needs ${METRO_URL}, ${L}.
+# sc-36033: the design demo's section queue, state buildPartial, on the phone, for the side-by-side pair.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/queue?state=buildPartial
+- extendedWaitUntil: { visible: { id: queue.sheet }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: demo-${L}-buildPartial-top
+- scroll
+- assertVisible: { id: queue.sheet }
+- takeScreenshot: demo-${L}-buildPartial-foot

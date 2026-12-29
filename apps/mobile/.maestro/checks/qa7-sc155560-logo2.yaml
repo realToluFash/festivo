@@ -1,0 +1,15 @@
+# sc-155560 regression (sc-141232): the logo brought above Create event; a tap on it picks nothing. Run `keys on --se` first.
+appId: host.exp.Exponent
+---
+- runFlow: qa7-sc155560/at-rest.yaml
+- swipe: { start: '187,330', end: '187,110', duration: 2000 }
+- evalScript: ${(function(){var t=Date.now()+800;while(Date.now()<t){}return 0})()}
+- swipe: { start: '187,330', end: '187,110', duration: 2000 }
+- evalScript: ${(function(){var t=Date.now()+1000;while(Date.now()<t){}return 0})()}
+- assertVisible: { id: 'eventForm.venue.credit.logo' }
+- takeScreenshot: before-tap
+- tapOn: { id: 'eventForm.venue.credit.logo' }
+- evalScript: ${(function(){var t=Date.now()+1500;while(Date.now()<t){}return 0})()}
+- assertVisible: { id: 'eventForm.venue.suggestion.Hoxton Market' }
+- assertVisible: { text: 'Hoxton', id: 'eventForm.venue.address' }
+- takeScreenshot: logo-tapped

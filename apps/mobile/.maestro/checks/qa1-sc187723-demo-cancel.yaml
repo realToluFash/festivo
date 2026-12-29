@@ -1,0 +1,14 @@
+# sc-187723 qa1: the Seating demo's Floor plan (state ${STATE}) on iPad ${ORIENT} (${L}): the choice open, then its Cancel, for the after-Cancel pair. Vars: METRO_URL, ORIENT, L, STATE.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=${STATE}
+- extendedWaitUntil: { visible: { id: 'seating\.choices.*|seating\.party\..*' }, timeout: 40000 }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'seating\.pop\.cancel' }, timeout: 10000 }
+- tapOn: { id: 'seating\.pop\.cancel' }
+- waitForAnimationToEnd
+- assertNotVisible: { id: 'seating\.pop\.cancel' }
+- assertVisible: { id: 'seating\.party\..*' }
+- takeScreenshot: demo-${STATE}-cancelled-${L}
+- setOrientation: PORTRAIT

@@ -1,0 +1,23 @@
+# sc-184897: Add guest past the plan's people per event on the iPad, then turned to landscape with the refusal dialog open: the lift line naming the plan stays whole beside the title and the plan guidance. Upright first, because the side-on keyboard covers the form's save. Needs ${METRO_URL}, ${EVENT_ID} an event at its limit.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}?area=guests
+- extendedWaitUntil: { visible: { id: 'guests.add' }, timeout: 30000 }
+- tapOn: { id: 'guests.add' }
+- extendedWaitUntil: { visible: { id: 'guest.form.fullName' }, timeout: 15000 }
+- tapOn: { id: 'guest.form.fullName' }
+- inputText: 'Folake Adeyemi'
+- scrollUntilVisible: { element: { id: 'guest.form.save' }, direction: DOWN, timeout: 5000 }
+- tapOn: { id: 'guest.form.save' }
+- extendedWaitUntil: { visible: { id: 'guest.form.limit.title' }, timeout: 15000 }
+- setOrientation: LANDSCAPE_LEFT
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertVisible: { id: 'guest.form.limit.title' }
+- takeScreenshot: side
+- scrollUntilVisible: { element: { id: 'guest.form.limit.back' }, direction: DOWN, timeout: 5000 }
+- assertVisible: { id: 'guest.form.limit.back' }
+- takeScreenshot: side-end
+- tapOn: { id: 'guest.form.limit.back' }
+- setOrientation: PORTRAIT

@@ -1,0 +1,50 @@
+# sc-4027 retest: ${SEATED}'s Change picks them on the List, then Seat here on ${TABLE} moves them alone, then Undo.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- extendedWaitUntil:
+    visible:
+      id: 'guests\.row\.${SEATED}'
+    timeout: 40000
+- tapOn:
+    id: 'guests\.row\.${SEATED}'
+- extendedWaitUntil:
+    visible:
+      id: 'guest\.seat\.change'
+    timeout: 20000
+- assertVisible:
+    id: 'guest\.seat\.change'
+- takeScreenshot: details
+- tapOn:
+    id: 'guest\.seat\.change'
+- extendedWaitUntil:
+    visible:
+      id: 'seating\.bar'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: change-picked
+- assertNotVisible:
+    id: 'seating\.sheet\.close'
+- scrollUntilVisible:
+    element:
+      id: 'seating\.act\.${TABLE}'
+    direction: DOWN
+    centerElement: true
+- assertVisible:
+    id: 'seating\.act\.${TABLE}'
+- takeScreenshot: change-rows
+- tapOn:
+    id: 'seating\.act\.${TABLE}'
+- extendedWaitUntil:
+    visible:
+      id: 'seating\.bar\.undo'
+    timeout: 10000
+- takeScreenshot: moved
+- tapOn:
+    id: 'seating\.bar\.undo'
+- extendedWaitUntil:
+    notVisible:
+      id: 'seating\.bar\.undo'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: undone
