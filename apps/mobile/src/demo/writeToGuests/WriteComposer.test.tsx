@@ -407,6 +407,44 @@ describe('who it goes to, under the title', () => {
     expect(find(WHO)?.textContent).not.toContain('as of');
   });
 
+  it.each([
+    ['en', 'To Coming · 64 guests · as of 09:36', 'To: Coming, 64 guests. Count as of 09:36.'],
+    [
+      'es',
+      'Para: Viene · 64 invitados · actualizado: 09:36',
+      'Para: Viene, 64 invitados. Recuento actualizado a las 09:36.',
+    ],
+    [
+      'fr',
+      'À\u00a0: Vient · 64 invités · mis à jour à 09:36',
+      'À: Vient, 64 invités. Décompte mis à jour à 09:36.',
+    ],
+    [
+      'pt',
+      'Para: Vem · 64 convidados · atualizado: 09:36',
+      'Para: Vem, 64 convidados. Contagem atualizada às 09:36.',
+    ],
+  ] as const)(
+    'has the same time in an edit as To, which says it aloud, %s',
+    (language, bar, to) => {
+      device.keysUp = true;
+      draw(flowOf('edit'), language, '09:36');
+      scrollTo(200);
+
+      expect(find(WHO)?.textContent).toBe(bar.replaceAll(' · ', '·'));
+      expect(said('demo.write.to.saved')).toBe(to);
+    },
+  );
+
+  it('has the time in an edit to a filter’s guests, and none for guests who were ticked', () => {
+    const filter = { kind: 'filter', conditions: [{ type: 'hasMobile' }] } as const;
+    draw(flowOf('edit', { to: filter }), 'en', '09:36');
+    expect(said('demo.write.to.saved')).toMatch(/ guests\. Count as of 09:36\.$/);
+    draw(flowOf('edit', { to: { kind: 'chosen', ids: CHOSEN } }), 'en', '09:36');
+
+    expect(said('demo.write.to.saved')).toBe('To 3 selected guests');
+  });
+
   it('is there in an edit too, and never on an iPad', () => {
     device.keysUp = true;
     draw(flowOf('edit'));

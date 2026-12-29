@@ -2,8 +2,9 @@ import type { RefObject } from 'react';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { useShellLayout } from '../../components/settingsShell.ts';
+import { FOOT_FADE } from '../guestList/footFade.ts';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
-import { FOOT_FADE, useFoot, useGutter } from '../writeToGuests/WriteFrame.tsx';
+import { useFoot, useGutter } from '../writeToGuests/WriteFrame.tsx';
 import { ChannelsSheet } from './AutomaticChannels.tsx';
 import { AutomaticNotice } from './AutomaticNotice.tsx';
 import { OffDialog } from './AutomaticOff.tsx';

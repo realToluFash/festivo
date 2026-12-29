@@ -10,6 +10,7 @@ import {
 import type { TFunction } from 'i18next';
 
 import { conditionWords } from '../../kit/whoWords.ts';
+import { hourOf } from '../guestList/guestListRules.ts';
 import type { Message, Written } from './writeFlow.ts';
 import {
   type Channel,
@@ -90,7 +91,7 @@ export function countLine(
 ): { shown: readonly string[]; said: string } {
   const guests = guestCount(t, count);
   if (asOf == null) return { shown: [guests], said: guests };
-  const values = { guestCount: guests, time: asOf };
+  const values = { guestCount: guests, time: hourOf(asOf) };
 
   return {
     shown: story(t, 'countedAt', values).split(DOT),
@@ -272,7 +273,7 @@ export function explanation(
           ),
         });
 
-  return `${t('eventMessages.goesOnPage')} ${told}`;
+  return `${alone ? story(t, 'goesOnTheirPage') : t('eventMessages.goesOnPage')} ${told}`;
 }
 
 export interface CheckRow {
@@ -305,6 +306,7 @@ export function checkRows(
   { plan }: Check,
   channels: readonly Channel[],
   excluded: Excluded,
+  alone = false,
 ): readonly CheckRow[] {
   const { t, locale } = speech;
   if (channels.length === 0) return [];
@@ -314,7 +316,11 @@ export function checkRows(
       : [];
   if (!channels.includes('sms') && !channels.includes('whatsapp'))
     return [
-      counted('email', story(t, 'pageAndEmail', { count: plan.email.length }), null),
+      counted(
+        'email',
+        story(t, alone ? 'theirPageAndEmail' : 'pageAndEmail', { count: plan.email.length }),
+        null,
+      ),
       ...pageOnly,
     ];
   const figure = new Intl.NumberFormat(locale);

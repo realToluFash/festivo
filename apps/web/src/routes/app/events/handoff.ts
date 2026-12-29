@@ -7,6 +7,7 @@ import { api } from '../../../api.ts';
 import type { NavArea } from '../../../components/eventSideAreas.ts';
 import { PHONE_WIDTH, usePhoneWidth } from '../../../phoneWidth.ts';
 import { canOn } from '../../../session.ts';
+import { savedListOf } from './seatFromListArrival.ts';
 
 export type HandoffPage =
   { kind: 'new' } | { kind: 'event'; eventId: string; area: NavArea | null; needs: string | null };
@@ -57,6 +58,10 @@ export function handoffPage(pathname: string): HandoffPage | null {
   if (importing != null)
     return { kind: 'event', eventId: importing, area: 'guests', needs: 'guests.manage' };
 
+  const seatList = matchPath('/app/events/:eventId/seating/list', pathname)?.params.eventId;
+  if (seatList != null)
+    return { kind: 'event', eventId: seatList, area: 'seating', needs: 'seating.manage' };
+
   const picks = matchPath('/app/events/:eventId/menu/picks', pathname)?.params.eventId;
   if (picks != null) return { kind: 'event', eventId: picks, area: 'menu', needs: PAGE_NEEDS.menu };
 
@@ -101,6 +106,17 @@ function phoneNow(): boolean {
   return window.matchMedia(PHONE_WIDTH).matches;
 }
 
+/** Seating opened by a list's save shows its result and Undo at any width (sc-218868). The list is forgotten once shown, so a reload or a later visit hands over. */
+function bringsSavedList(pathname: string): boolean {
+  const eventId = matchPath('/app/events/:eventId/seating', pathname)?.params.eventId;
+
+  return eventId != null && savedListOf(eventId) != null;
+}
+
+function opensNarrow(pathname: string): boolean {
+  return phoneNow() && !bringsSavedList(pathname);
+}
+
 type Read =
   | { key: string; kind: 'loading' }
   | { key: string; kind: 'read'; name: string; permissions: readonly string[] }
@@ -113,14 +129,14 @@ export function useHandoff(
   enabled: boolean,
 ): { handoff: Handoff; showAnyway: () => void } {
   const narrow = usePhoneWidth();
-  const [opened, setOpened] = useState(() => ({ pathname, narrow: phoneNow() }));
+  const [opened, setOpened] = useState(() => ({ pathname, narrow: opensNarrow(pathname) }));
   const [anyway, setAnyway] = useState(shownAnyway);
   const page = handoffPage(pathname);
   const eventId = page?.kind === 'event' ? page.eventId : null;
   const key = `${organisationId ?? ''}:${eventId ?? ''}`;
   const [read, setRead] = useState<Read | null>(null);
 
-  if (opened.pathname !== pathname) setOpened({ pathname, narrow: phoneNow() });
+  if (opened.pathname !== pathname) setOpened({ pathname, narrow: opensNarrow(pathname) });
   else if (opened.narrow && !narrow) setOpened({ pathname, narrow: false });
 
   const wanted = enabled && page != null && opened.narrow && narrow && !anyway;

@@ -39,6 +39,7 @@ vi.mock('react-native-safe-area-context', () => ({
 vi.mock('../../components/Glyph.tsx', () => ({ Glyph: () => null }));
 vi.mock('../../components/ReadOut.tsx', () => ({ useReadOut: () => undefined }));
 vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 60, tabBarFoot: () => 0 }));
+vi.mock('../OfflineBandBox.tsx', () => ({ OfflineBandBox: () => null }));
 vi.mock('../assistant/AssistantState.tsx', () => ({
   AssistantProvider: ({ start, children }: ComponentProps<typeof AssistantProvider>) => {
     frame.in = start.titleIn;
