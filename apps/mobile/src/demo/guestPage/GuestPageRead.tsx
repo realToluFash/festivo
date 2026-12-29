@@ -1,5 +1,5 @@
 import type { RefObject } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { type LayoutChangeEvent, StyleSheet, View } from 'react-native';
 
 import { useReadOut } from '../../components/ReadOut.tsx';
 import type { TextHandle } from '../../components/Text.tsx';
@@ -62,10 +62,12 @@ export function NoGuest({
   gone,
   heading,
   onPress,
+  onWay,
 }: {
   gone: boolean;
   heading: RefObject<TextHandle | null>;
   onPress: () => void;
+  onWay: (event: LayoutChangeEvent) => void;
 }) {
   const { t } = useSpeech();
   const disc = useMarkSize(64);
@@ -101,12 +103,14 @@ export function NoGuest({
           {line}
         </Words>
       </View>
-      <WideButton
-        label={t(gone ? 'guestList.backToGuests' : 'frame.tryAgain')}
-        kind={gone ? 'tint' : 'main'}
-        onPress={onPress}
-        testID={gone ? 'demo.guestPage.gone.back' : 'demo.guestPage.failed.retry'}
-      />
+      <View onLayout={onWay}>
+        <WideButton
+          label={t(gone ? 'guestList.backToGuests' : 'frame.tryAgain')}
+          kind={gone ? 'tint' : 'main'}
+          onPress={onPress}
+          testID={gone ? 'demo.guestPage.gone.back' : 'demo.guestPage.failed.retry'}
+        />
+      </View>
     </View>
   );
 }

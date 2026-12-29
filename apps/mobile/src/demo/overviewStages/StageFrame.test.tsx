@@ -3,9 +3,12 @@ import { type ComponentProps, type ReactNode, type Ref, act, useContext } from '
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { OfflineBandBox } from '../OfflineBandBox.tsx';
 import { NeedsCard } from './StageCards.tsx';
+import { StageCover } from './StageCover.tsx';
 import { StageFrame } from './StageFrame.tsx';
 import { MainAction } from './StageMarks.tsx';
+import { nameLeaves } from './overviewStagesFit.ts';
 import { shownSample, staged, TOLD } from './overviewStagesSample.ts';
 
 type Edges = readonly [top: number, bottom: number];
@@ -87,6 +90,7 @@ vi.mock('../../components/Text.tsx', async () => {
 });
 vi.mock('../../components/Title.tsx', async () => ({
   PageTitleDrawn: (await import('react')).createContext(undefined),
+  usePageTitleDrawn: () => undefined,
   useDrawnWidths: () => ({ ready: true, widest: () => 0, measure: null }),
   useTitleCap: () => ({ cap: 43, onDrawn: undefined }),
 }));
@@ -96,6 +100,17 @@ vi.mock('../events/EventFrame.tsx', () => ({
   MoreSheet: () => null,
 }));
 vi.mock('../pagePattern/PagePatternParts.tsx', () => ({ ActionsMenu: () => null }));
+vi.mock('../OfflineBandBox.tsx', async () => {
+  const { View } = await import('react-native');
+
+  return {
+    OfflineBandBox: ({ words, onFitted, testID }: ComponentProps<typeof OfflineBandBox>) => (
+      <View onLayout={({ nativeEvent }) => onFitted?.(nativeEvent.layout.height)} testID={testID}>
+        {words}
+      </View>
+    ),
+  };
+});
 vi.mock('../settings/Frame.tsx', () => ({
   Landscape: ({ children }: { children: ReactNode }) => children,
 }));
@@ -171,6 +186,7 @@ function draw(change: Partial<ComponentProps<typeof StageFrame>> = {}, told = TO
         fromTop={fromTop}
         {...change}
       >
+        {change.children}
         <Cards live={fromTop > 0} />
       </StageFrame>,
     ),
@@ -179,9 +195,11 @@ function draw(change: Partial<ComponentProps<typeof StageFrame>> = {}, told = TO
 
 type Handler = (event: { nativeEvent: object }) => void;
 const props = (testID: string) => phone.drawn[testID] ?? {};
-const lay = (testID: string, height: number) =>
+const lay = (testID: string, height: number, y = 0) =>
   act(() =>
-    (props(testID).onLayout as Handler)({ nativeEvent: { layout: { x: 0, width: 360, height } } }),
+    (props(testID).onLayout as Handler)({
+      nativeEvent: { layout: { x: 0, y, width: 360, height } },
+    }),
   );
 const scroll = (y: number) =>
   act(() =>
@@ -456,5 +474,101 @@ describe('where the page opens, and where it goes once the event is live (sc-190
     await laidOut();
 
     expect(phone.wentTo).toEqual([0]);
+  });
+});
+
+describe('the offline band over the Overview (sc-218616)', () => {
+  const BAND = 240;
+  const BAND_ID = 'demo.overviewStages.offline';
+  const ROOM = 591;
+  const FIRST = 'demo.overviewStages.first';
+  const drawDay = (
+    layout: 'phone' | 'portrait' | 'landscape' = 'phone',
+    offlineAsOf: string | null = '18:07',
+  ) => {
+    const told = { ...TOLD.dayOffline, offlineAsOf };
+    phone.layout = layout;
+    draw({ children: <StageCover event={staged(told)} layout={layout} /> }, told);
+  };
+  const bands = () => [...host.querySelectorAll(`[data-testid="${BAND_ID}"]`)];
+  const place = () => {
+    const [band, ...more] = bands();
+    if (band == null || more.length > 0) return bands().length;
+    lay(BAND_ID, BAND);
+
+    return bands()[0]?.closest(`[data-testid="${FIRST}"]`) == null ? 'stays' : 'moves';
+  };
+  const first = (height: number) => {
+    lay('demo.overviewStages.cover.words', height - 60, 20);
+    lay('demo.overviewStages.cover.stands', 40, height - 20);
+  };
+
+  it('stays while the name and the stage’s line are seen whole over the fade, and says the same where it moves', () => {
+    drawDay();
+    lay('demo.bandRoom', ROOM);
+    first(ROOM - BAND - 112);
+    expect(place()).toBe('stays');
+    const words = bands()[0]?.textContent;
+
+    first(ROOM - BAND - 111);
+    expect(place()).toBe('moves');
+    expect(bands()[0]?.textContent).toBe(words);
+    expect(host.querySelector(`[data-testid="${FIRST}"]`)?.firstElementChild?.textContent).toBe(
+      words,
+    );
+
+    first(ROOM - BAND - 112);
+    expect(place()).toBe('stays');
+  });
+
+  it.each(['portrait', 'landscape'] as const)(
+    'stays to the foot of an iPad in %s, which has no fade',
+    (layout) => {
+      const seenWhole = (height: number) =>
+        layout === 'portrait' ? first(height) : lay('demo.overviewStages.cover.across', height);
+      drawDay(layout);
+      lay('demo.bandRoom', ROOM);
+      seenWhole(ROOM - BAND);
+      expect(place()).toBe('stays');
+      seenWhole(ROOM - BAND + 1);
+
+      expect(place()).toBe('moves');
+    },
+  );
+
+  it('is not moved by a message at the foot of the page', () => {
+    drawDay();
+    lay('demo.bandRoom', ROOM);
+    first(ROOM - BAND - 112);
+    const told = TOLD.dayOffline;
+    draw({ barTop: 300, children: <StageCover event={staged(told)} layout="phone" /> }, told);
+
+    expect(place()).toBe('stays');
+  });
+
+  it('puts the name under the bar only once the cover’s own has gone up after the band', () => {
+    drawDay();
+    lay('demo.bandRoom', ROOM);
+    lay(LINE, 44);
+    lay(UNDER, ROOM);
+    first(ROOM);
+    expect(place()).toBe('moves');
+
+    scroll(BAND + nameLeaves(1).after);
+    expect(seen()).toBe(false);
+    scroll(BAND + nameLeaves(1).after + 1);
+    expect(seen()).toBe(true);
+  });
+
+  it('is gone once a Try again gets through, and what was read stays where it was', () => {
+    drawDay();
+    lay('demo.bandRoom', ROOM);
+    first(ROOM);
+    expect(place()).toBe('moves');
+    scroll(BAND + 40);
+    drawDay('phone', null);
+
+    expect(place()).toBe(0);
+    expect(phone.wentTo).toEqual([40]);
   });
 });
