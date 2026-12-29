@@ -463,7 +463,13 @@ function Row({
   );
 }
 
-function LeftOutList({ leftOut }: { leftOut: FloorCard['leftOut'] }) {
+function LeftOutList({
+  leftOut,
+  system,
+}: {
+  leftOut: FloorCard['leftOut'];
+  system: MeasurementSystem;
+}) {
   const { t } = useTranslation();
 
   if (leftOut.length === 0) return null;
@@ -472,7 +478,7 @@ function LeftOutList({ leftOut }: { leftOut: FloorCard['leftOut'] }) {
       <h4 className="sa-sub">{t('floorAssist.leftOut', { count: leftOut.length })}</h4>
       <ul>
         {leftOut.map((one, at) => {
-          const { name, what } = leftOutWords(t, one);
+          const { name, what } = leftOutWords(t, currentLocale(), system, one);
 
           return (
             <li key={at}>
@@ -550,7 +556,7 @@ export function FloorCardView({
           ))}
         </ul>
       )}
-      <LeftOutList leftOut={leftOut} />
+      <LeftOutList leftOut={leftOut} system={system} />
     </section>
   );
 }

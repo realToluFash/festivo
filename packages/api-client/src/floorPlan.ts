@@ -52,6 +52,9 @@ export interface RoomLeftOut {
   kind: TableShape | RoomFeatureKind | null;
   label: string;
   seats: number;
+  /** Both 0 where its size was not worked out. */
+  widthCm: number;
+  lengthCm: number;
   reason: string;
 }
 
@@ -135,6 +138,8 @@ function asLeftOut(raw: unknown): RoomLeftOut | null {
     kind: isTableShape(part.kind) || isFeatureKind(part.kind) ? part.kind : null,
     label: textOf(part.label),
     seats: countOf(part.seats),
+    widthCm: countOf(part.widthCm),
+    lengthCm: countOf(part.lengthCm),
     reason: raw.reason,
   };
 }

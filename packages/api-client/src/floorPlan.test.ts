@@ -50,8 +50,24 @@ describe('the room a floor plan proposes', () => {
     );
 
     expect(room?.leftOut).toEqual([
-      { item: 'table', kind: null, label: 'Lounge', seats: 8, reason: 'its shape' },
-      { item: 'table', kind: null, label: '', seats: 0, reason: 'it was incomplete' },
+      {
+        item: 'table',
+        kind: null,
+        label: 'Lounge',
+        seats: 8,
+        widthCm: 0,
+        lengthCm: 0,
+        reason: 'its shape',
+      },
+      {
+        item: 'table',
+        kind: null,
+        label: '',
+        seats: 0,
+        widthCm: 0,
+        lengthCm: 0,
+        reason: 'it was incomplete',
+      },
     ]);
   });
 

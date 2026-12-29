@@ -76,7 +76,24 @@ const EXIT: RoomPart = {
 const ROOM: ProposedRoom = {
   parts: [table('a', 'Table 4', 'Table 1'), table('b', 'Table 5'), EXIT],
   leftOut: [
-    { item: 'table', kind: null, label: 'Lounge', seats: 8, reason: 'the room editor has none' },
+    {
+      item: 'table',
+      kind: null,
+      label: 'Lounge',
+      seats: 8,
+      widthCm: 0,
+      lengthCm: 0,
+      reason: 'the room editor has none',
+    },
+    {
+      item: 'feature',
+      kind: 'bar',
+      label: '',
+      seats: 0,
+      widthCm: 300,
+      lengthCm: 80,
+      reason: 'it falls outside the room',
+    },
   ],
   charged: { credits: 40, creditsLeft: 200 },
 };

@@ -46,7 +46,7 @@ final readonly class ReadItem
     /** @param array<string, string> $parameters */
     public function leftOut(string $reason, array $parameters = []): LeftOut
     {
-        return LeftOut::seen($this->item, $this->kind, $this->label, $this->seats, $reason, $parameters);
+        return LeftOut::seen($this->item, $this->kind, $this->label, $this->seats, $reason, $parameters, $this->size);
     }
 
     /** @return array<string, mixed> `planLabel` is empty unless the plan's own label was replaced */

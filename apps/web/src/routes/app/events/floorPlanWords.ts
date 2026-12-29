@@ -46,6 +46,19 @@ export function partName(t: TFunction, part: RoomPart): string {
     : part.name;
 }
 
+function sizeWords(
+  t: TFunction,
+  locale: string,
+  system: MeasurementSystem,
+  widthCm: number,
+  lengthCm: number,
+): string {
+  return t('seating.featureSize', {
+    width: lengthWords(t, locale, widthCm, system, { hundredths: true }),
+    featureLength: lengthWords(t, locale, lengthCm, system, { hundredths: true }),
+  });
+}
+
 export function partLine(
   t: TFunction,
   locale: string,
@@ -58,10 +71,7 @@ export function partLine(
       seats: t('seating.countSeats', { count: part.seats }),
     });
   if (part.kind === 'exit') return t('floorAssist.fromDoor');
-  const size = t('seating.featureSize', {
-    width: lengthWords(t, locale, part.widthCm, system),
-    featureLength: lengthWords(t, locale, part.lengthCm, system),
-  });
+  const size = sizeWords(t, locale, system, part.widthCm, part.lengthCm);
 
   return part.kind === 'area'
     ? t('floorAssist.areaOf', { area: t(FEATURE_KIND_WORDS.area), size })
@@ -80,15 +90,26 @@ export function planCallsWords(t: TFunction, part: RoomPart): string | null {
   );
 }
 
-/** What the plan shows, for a thing left out: its name, or its kind where it wrote none, and its shape and seats. */
+/** What the plan shows, for a thing left out: its name, or its kind where it wrote none, then its shape and seats, or a feature's size. */
 export function leftOutWords(
   t: TFunction,
+  locale: string,
+  system: MeasurementSystem,
   one: RoomLeftOut,
 ): { name: string; what: string | null } {
+  const size =
+    one.widthCm > 0 && one.lengthCm > 0
+      ? sizeWords(t, locale, system, one.widthCm, one.lengthCm)
+      : null;
+
   if (one.item === 'feature') {
     const kind = t(FEATURE_KIND_WORDS[(one.kind ?? 'area') as keyof typeof FEATURE_KIND_WORDS]);
+    if (one.label === '') return { name: kind, what: size };
 
-    return one.label === '' ? { name: kind, what: null } : { name: one.label, what: kind };
+    return {
+      name: one.label,
+      what: size == null ? kind : t('floorAssist.areaOf', { area: kind, size }),
+    };
   }
   const shape = t(SHAPE_WORDS[one.kind ?? ''] ?? 'floorAssist.anotherShape');
   const seats = one.seats > 0 ? t('seating.countSeats', { count: one.seats }) : null;

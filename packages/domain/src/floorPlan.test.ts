@@ -53,7 +53,20 @@ describe('a floor plan’s proposal', () => {
     expect(isNothingSeen(room([]))).toBe(true);
     expect(
       isNothingSeen(
-        room([], [{ item: 'table', kind: null, label: 'Lounge', seats: 8, reason: 'its shape' }]),
+        room(
+          [],
+          [
+            {
+              item: 'table',
+              kind: null,
+              label: 'Lounge',
+              seats: 8,
+              widthCm: 0,
+              lengthCm: 0,
+              reason: 'its shape',
+            },
+          ],
+        ),
       ),
     ).toBe(false);
   });

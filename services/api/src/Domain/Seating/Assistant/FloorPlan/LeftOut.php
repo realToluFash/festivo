@@ -27,11 +27,12 @@ final readonly class LeftOut
     /**
      * What the plan shows, for the line that says why it was left out.
      *
-     * @param array<string, string> $parameters
+     * @param array<string, string>                                  $parameters
+     * @param array{widthCm: int, lengthCm: int, rotation: int}|null $size
      */
-    public static function seen(string $item, string $kind, string $label, int $seats, string $reason, array $parameters = []): self
+    public static function seen(string $item, string $kind, string $label, int $seats, string $reason, array $parameters = [], ?array $size = null): self
     {
-        return new self(['item' => $item, 'kind' => $kind, 'label' => $label, 'seats' => $seats], $reason, $parameters);
+        return new self(['item' => $item, 'kind' => $kind, 'label' => $label, 'seats' => $seats, 'widthCm' => $size['widthCm'] ?? 0, 'lengthCm' => $size['lengthCm'] ?? 0], $reason, $parameters);
     }
 
     /** @return array{part: mixed, reason: string, parameters: array<string, string>} */

@@ -50,11 +50,13 @@ final readonly class PlanReader
         $label = NameNormaliser::name($drawn['label'] ?? '');
         $shape = 'square' === $drawn['shape'] || 'oval' === $drawn['shape'] ? TableShape::Rectangular : TableShape::tryFrom($drawn['shape']);
 
+        $counted = Iter\first(Vec\filter([$drawn['seatsWritten'] ?? 0, $drawn['chairsDrawn'] ?? 0], static fn (int $count): bool => $count > 0));
+
         if (null === $shape) {
-            return LeftOut::seen(ReadItem::TABLE, '', $label, 0, LeftOut::SHAPE);
+            return LeftOut::seen(ReadItem::TABLE, '', $label, $counted ?? 0, LeftOut::SHAPE);
         }
 
-        $seats = Iter\first(Vec\filter([$drawn['seatsWritten'] ?? 0, $drawn['chairsDrawn'] ?? 0], static fn (int $count): bool => $count > 0)) ?? $shape->defaults()['seats'];
+        $seats = $counted ?? $shape->defaults()['seats'];
 
         if ($seats > SeatingTable::SEATS_MAXIMUM) {
             return LeftOut::seen(ReadItem::TABLE, $shape->value, $label, $seats, LeftOut::SEATS, ['{n}' => (string) $seats]);
@@ -70,7 +72,7 @@ final readonly class PlanReader
             $locale = $this->translator->getLocale();
             [$smallest, $largest] = $system->writtenWithin(SeatingTable::SIZE_MINIMUM_CM, SeatingTable::SIZE_MAXIMUM_CM, $locale);
 
-            return LeftOut::seen(ReadItem::TABLE, $shape->value, $label, $seats, LeftOut::SIDE, ['{side}' => $system->written($broken, $locale), '{min}' => $smallest, '{max}' => $largest]);
+            return LeftOut::seen(ReadItem::TABLE, $shape->value, $label, $seats, LeftOut::SIDE, ['{side}' => $system->written($broken, $locale), '{min}' => $smallest, '{max}' => $largest], $size);
         }
 
         [$x, $y] = $scale->centre((float) $drawn['x'], (float) $drawn['y']);

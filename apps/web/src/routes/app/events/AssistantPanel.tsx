@@ -1838,91 +1838,93 @@ function Panel({
         )}
         {empty && offer != null && <SeatInstead offer={offer} />}
         {seating && manage && plan == null && lent.bridge != null && <FloorSizeFirst />}
-        <ol className="ap-talk" aria-label={t('assistant.title')}>
-          {turns.map((turn, at) => (
-            <TurnView
-              key={at}
-              at={at}
-              newest={pending == null && at === turns.length - 1}
-              turn={turn}
-              scope={scope}
-              unseen={unseen}
-              again={
-                againAt(turns, at, pending, full)
-                  ? {
-                      ask: () => ask(turn.question, true),
-                      heldBy: online && heldFor <= 0 ? null : noticeId,
-                    }
-                  : null
-              }
-              seats={
-                seating && turn.seats != null
-                  ? { card: turn.seats, plan, acts: actsOn(turn.seats) }
-                  : null
-              }
-              message={
-                turn.message == null
-                  ? null
-                  : { card: turn.message, typed: typedIn(held), acts: draftActs(turn.message) }
-              }
-              run={
-                schedule && turn.run != null
-                  ? { card: turn.run, reader, itemsMaximum, acts: runActsOn(turn.run) }
-                  : null
-              }
-              budget={
-                budget != null && turn.budget != null
-                  ? {
-                      card: turn.budget,
-                      eventType: budget.type,
-                      zone: budget.timeZone,
-                      acts: budgetActsOn(turn.budget),
-                    }
-                  : null
-              }
-              floor={
-                seating && turn.floor != null
-                  ? {
-                      card: turn.floor,
-                      system: lent.system,
-                      acts: floorFlow.actsOn(turn.floor),
-                    }
-                  : null
-              }
-              cost={
-                turn.cost == null ? null : { card: turn.cost, lines: sharedBudget?.lines ?? null }
-              }
-            />
-          ))}
-          {pending != null && (
-            <li className="ap-turn" data-newest={turns.length} data-newest-end="">
-              <Question text={pending} />
-              {working != null && (
-                <p className="ap-working">
-                  <span className="ap-dots" aria-hidden="true">
-                    <span />
-                    <span />
-                    <span />
-                  </span>
-                  {working}
-                </p>
-              )}
-              {written !== '' && (
-                <div className="ap-answer" aria-busy="true">
-                  {answerBlocks(written, scope).map((block, at) => (
-                    <BlockView
-                      key={at}
-                      block={block}
-                      scope={scope}
-                      names={writtenNames}
-                      unseen={unseen}
-                    />
-                  ))}
-                </div>
-              )}
-            </li>
-          )}
-        </ol>
+        {!empty && (
+          <ol className="ap-talk" aria-label={t('assistant.title')}>
+            {turns.map((turn, at) => (
+              <TurnView
+                key={at}
+                at={at}
+                newest={pending == null && at === turns.length - 1}
+                turn={turn}
+                scope={scope}
+                unseen={unseen}
+                again={
+                  againAt(turns, at, pending, full)
+                    ? {
+                        ask: () => ask(turn.question, true),
+                        heldBy: online && heldFor <= 0 ? null : noticeId,
+                      }
+                    : null
+                }
+                seats={
+                  seating && turn.seats != null
+                    ? { card: turn.seats, plan, acts: actsOn(turn.seats) }
+                    : null
+                }
+                message={
+                  turn.message == null
+                    ? null
+                    : { card: turn.message, typed: typedIn(held), acts: draftActs(turn.message) }
+                }
+                run={
+                  schedule && turn.run != null
+                    ? { card: turn.run, reader, itemsMaximum, acts: runActsOn(turn.run) }
+                    : null
+                }
+                budget={
+                  budget != null && turn.budget != null
+                    ? {
+                        card: turn.budget,
+                        eventType: budget.type,
+                        zone: budget.timeZone,
+                        acts: budgetActsOn(turn.budget),
+                      }
+                    : null
+                }
+                floor={
+                  seating && turn.floor != null
+                    ? {
+                        card: turn.floor,
+                        system: lent.system,
+                        acts: floorFlow.actsOn(turn.floor),
+                      }
+                    : null
+                }
+                cost={
+                  turn.cost == null ? null : { card: turn.cost, lines: sharedBudget?.lines ?? null }
+                }
+              />
+            ))}
+            {pending != null && (
+              <li className="ap-turn" data-newest={turns.length} data-newest-end="">
+                <Question text={pending} />
+                {working != null && (
+                  <p className="ap-working">
+                    <span className="ap-dots" aria-hidden="true">
+                      <span />
+                      <span />
+                      <span />
+                    </span>
+                    {working}
+                  </p>
+                )}
+                {written !== '' && (
+                  <div className="ap-answer" aria-busy="true">
+                    {answerBlocks(written, scope).map((block, at) => (
+                      <BlockView
+                        key={at}
+                        block={block}
+                        scope={scope}
+                        names={writtenNames}
+                        unseen={unseen}
+                      />
+                    ))}
+                  </div>
+                )}
+              </li>
+            )}
+          </ol>
+        )}
         {floorCardOpen && floorFlow.credits != null && (
           <FloorAskCard
             flow={floorFlow}
