@@ -49,9 +49,8 @@ internal class TabCycle(
   private val skippedStopId: String? = null,
 ) {
   fun move(root: View, focused: View?, event: KeyEvent): Boolean {
-    if (focused == null || event.keyCode != KeyEvent.KEYCODE_TAB || event.action != KeyEvent.ACTION_DOWN) return false
-    val backward = event.hasModifiers(KeyEvent.META_SHIFT_ON)
-    if (!backward && !event.hasNoModifiers()) return false
+    if (focused == null) return false
+    val direction = event.tabDirection() ?: return false
 
     val page = ReactFindViewUtil.findView(root, pageId) ?: return false
     val bar = ReactFindViewUtil.findView(root, barId) ?: return false
@@ -63,7 +62,7 @@ internal class TabCycle(
     val at = stops.indexOf(focused)
     if (at < 0 || stops.size < 2) return false
 
-    val step = if (backward) -1 else 1
+    val step = if (direction == View.FOCUS_BACKWARD) -1 else 1
     return stops[Math.floorMod(at + step, stops.size)].requestFocus()
   }
 
