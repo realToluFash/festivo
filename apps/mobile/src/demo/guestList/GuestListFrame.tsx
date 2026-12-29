@@ -22,7 +22,7 @@ import { Landscape } from '../settings/Frame.tsx';
 import type { Layout } from './guestListRules.ts';
 import { useListWords } from './GuestListSpeech.tsx';
 
-const FOOT_FADE = 112;
+export const FOOT_FADE = 112;
 
 export function sideOf(layout: Layout): number {
   return layout === 'phone' ? tokens.spaceXxl : tokens.space5xl;
