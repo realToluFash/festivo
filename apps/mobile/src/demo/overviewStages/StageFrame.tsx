@@ -1,5 +1,13 @@
 import { type Href, router, useFocusEffect } from 'expo-router';
-import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import {
   Pressable,
   ScrollView,
@@ -27,32 +35,19 @@ import { ActionsMenu } from '../pagePattern/PagePatternParts.tsx';
 import { Landscape } from '../settings/Frame.tsx';
 import { AreaStrip } from './AreaStrip.tsx';
 import type { Open } from './StageCards.tsx';
-import {
-  BarWords,
-  Dots,
-  MainAction,
-  Mark,
-  Words,
-  useMarkSize,
-  useTextScale,
-} from './StageMarks.tsx';
+import { StageLine } from './StageLine.tsx';
+import { BarWords, Dots, MainAction, Mark, useTextScale } from './StageMarks.tsx';
 import {
   NAME_AS_TITLE,
   NO_ROOM_KEPT,
   PAGE_TOP,
   capUnderName,
   entryScroll,
+  lineIsHeld,
   nameLeaves,
-  pinnedGrowth,
   roomKept,
 } from './overviewStagesFit.ts';
-import {
-  EVENTS_HREF,
-  LARGER_TEXT,
-  type PageAction,
-  type Reader,
-  pageActions,
-} from './overviewStagesRules.ts';
+import { EVENTS_HREF, type PageAction, type Reader, pageActions } from './overviewStagesRules.ts';
 import type { StageSample } from './overviewStagesSample.ts';
 import { BOARD, JEWELS } from './overviewStagesTokens.ts';
 import { placeKept } from './placeKept.ts';
@@ -94,7 +89,7 @@ export interface StageFrameProps {
   /** The dark bar, and how far up from the page's foot its top stands: the page ends above it. */
   bar: ReactNode;
   barTop: number | null;
-  /** Counts the times the page has become another stage's: each shows it from its top. */
+  /** Counts the times the page has become another stage's: each shows it from its top, or as far down as Send invitations needs to be in view. */
   fromTop: number;
   children: ReactNode;
 }
@@ -133,13 +128,20 @@ export function StageFrame({
   const { fontScale } = useWindowDimensions();
   const main = useRef<ViewInstance | null>(null);
   const heading = useRef<ViewInstance | null>(null);
+  const invite = useRef<ViewInstance | null>(null);
   const fade = useRef<ViewInstance | null>(null);
   const under = useRef<ViewInstance | null>(null);
+  const first = useRef<ViewInstance | null>(null);
+  const line = useRef<ViewInstance | null>(null);
   const sized = useRef(false);
   const placed = useRef(atEnd);
+  const brought = useRef(true);
+  const at = useRef(0);
   const [spot] = useState(placeKept);
-  const line = useLine();
+  const [tall, setTall] = useState<{ line: number | null; page: number }>({ line: null, page: 0 });
   const leaves = nameLeaves(useTextScale());
+  const named = phone && covered;
+  const pinned = tall.line != null && lineIsHeld(tall.line, tall.page - (reach ?? FOOT_FADE));
   const title = useTitleCap(`overviewStages|${event.name}`, NAME_AS_TITLE);
   const cap = capUnderName(fontScale, title.cap);
 
@@ -158,30 +160,56 @@ export function StageFrame({
     return () => clearTimeout(later);
   }, [atEnd]);
 
-  useEffect(() => {
-    if (fromTop > 0) scroll.current?.scrollTo({ y: 0, animated: false });
+  useLayoutEffect(() => {
+    if (fromTop === 0) return;
+    brought.current = false;
+    scroll.current?.scrollTo({ y: 0, animated: false });
   }, [fromTop]);
 
+  /** How far down the page comes to show `row` with `head` still in view, every edge read by one measure as it stands with the page at its top, wherever that is now. */
+  const downTo = async (row: ViewInstance, head: ViewInstance) => {
+    const [top, start, foot, name] = [under.current, first.current, fade.current, line.current];
+    if (scroll.current == null || top == null || start == null || foot == null) return null;
+    if (named && name == null) return null;
+    const [page, content, footFade, shown, button, card] = await Promise.all([
+      edges(top),
+      edges(start),
+      edges(foot),
+      edges(name ?? top),
+      edges(row),
+      edges(head),
+    ]);
+    if (button.bottom === button.top) return null;
+    const up = page.top + PAGE_TOP - content.top;
+
+    return entryScroll({
+      bottom: button.bottom + up,
+      heading: card.top + up,
+      fade: footFade.top,
+      ceiling: page.top,
+      line:
+        named && lineIsHeld(shown.bottom, footFade.top)
+          ? { ...leaves, tall: shown.bottom - shown.top }
+          : null,
+    });
+  };
   const place = () => {
-    const [action, page, foot, top] = [main.current, scroll.current, fade.current, under.current];
-    if (!phone || placed.current || !sized.current) return;
-    // A measure answers inside the button's own ref, before the scroll view has one: placing then would count as done with nothing scrolled.
-    if (action == null || page == null || foot == null || top == null) return;
-    void Promise.all([action, heading.current ?? action, foot, top].map(edges)).then(
-      ([button, head, footFade, room]) => {
-        if (placed.current || button == null || button.bottom === button.top) return;
-        if (head == null || footFade == null || room == null) return;
-        placed.current = true;
-        const y = entryScroll({
-          bottom: button.bottom,
-          heading: head.top,
-          fade: footFade.top,
-          ceiling: room.top,
-          line: covered ? { ...leaves, tall: line.tall } : null,
-        });
-        if (y > 0) page.scrollTo({ y, animated: false });
-      },
-    );
+    const action = main.current;
+    if (!phone || placed.current || !sized.current || action == null) return;
+    void downTo(action, heading.current ?? action).then((y) => {
+      if (placed.current || y == null) return;
+      placed.current = true;
+      if (y > 0) scroll.current?.scrollTo({ y, animated: false });
+    });
+  };
+  const bring = () => {
+    const row = invite.current;
+    if (!phone || brought.current || row == null) return;
+    void downTo(row, row).then((y) => {
+      if (brought.current || y == null) return;
+      brought.current = true;
+      if (y > 0) scroll.current?.scrollTo({ y, animated: false });
+    });
   };
   const onMain = {
     action: (node: ViewInstance | null) => {
@@ -190,6 +218,9 @@ export function StageFrame({
     },
     heading: (node: ViewInstance | null) => {
       heading.current = node;
+    },
+    invite: (node: ViewInstance | null) => {
+      invite.current = node;
     },
   };
 
@@ -222,7 +253,15 @@ export function StageFrame({
       )}
       <PageTitleDrawn.Provider value={title.onDrawn}>
         <TitleCap.Provider value={cap}>
-          <View ref={under} collapsable={false} style={styles.grow}>
+          <View
+            ref={under}
+            collapsable={false}
+            style={styles.grow}
+            onLayout={({ nativeEvent }) =>
+              setTall((was) => ({ ...was, page: nativeEvent.layout.height }))
+            }
+            testID="demo.overviewStages.under"
+          >
             <ScrollView
               ref={scroll}
               style={styles.grow}
@@ -233,7 +272,8 @@ export function StageFrame({
               }}
               onScroll={({ nativeEvent }) => {
                 spot.scrolled(nativeEvent.contentOffset.y, nativeEvent.layoutMeasurement.width);
-                setPast(nativeEvent.contentOffset.y > leaves.after);
+                at.current = nativeEvent.contentOffset.y;
+                setPast(at.current > leaves.after);
               }}
               onLayout={({ nativeEvent }) =>
                 spot.laidOut(nativeEvent.layout.width, nativeEvent.layout.height)
@@ -242,19 +282,31 @@ export function StageFrame({
               onTouchStart={() => {
                 spot.touched();
                 placed.current = true;
+                brought.current = true;
               }}
               onContentSizeChange={(_width, tall) => {
                 spot.grew(tall);
                 sized.current = true;
+                setPast(at.current > leaves.after);
                 place();
+                bring();
               }}
               scrollEventThrottle={16}
               showsVerticalScrollIndicator={false}
               testID="demo.overviewStages.page"
             >
-              <MainAction.Provider value={onMain}>{children}</MainAction.Provider>
+              <View ref={first} collapsable={false} testID="demo.overviewStages.first">
+                <MainAction.Provider value={onMain}>{children}</MainAction.Provider>
+              </View>
             </ScrollView>
-            {phone && covered && past && <CoverLine event={event} />}
+            {named && (
+              <StageLine
+                ref={line}
+                event={event}
+                seen={past && pinned}
+                onTall={(height) => setTall((was) => ({ ...was, line: height }))}
+              />
+            )}
           </View>
         </TitleCap.Provider>
       </PageTitleDrawn.Provider>
@@ -443,51 +495,6 @@ function RoundButton({
   );
 }
 
-function useLine(): { most: number; tall: number } {
-  const most = pinnedGrowth(useTextScale(), LARGER_TEXT);
-  const grown = useMarkSize(tokens.sizeHit);
-
-  return { most, tall: most === 1 ? tokens.sizeHit : grown };
-}
-
-function CoverLine({ event }: { event: StageSample }) {
-  const words = event.pills.slice(0, event.stage === 'day' ? 1 : 2).map((pill) => pill.word);
-
-  const { most, tall: height } = useLine();
-  const tile = useMarkSize(24);
-  const mark = most === 1 ? 24 : tile;
-
-  return (
-    <View
-      style={[styles.line, { height }]}
-      accessible
-      accessibilityLabel={[event.name, ...words].join(', ')}
-      testID="demo.overviewStages.line"
-    >
-      <View style={[styles.lineMark, { width: mark, height: mark }]} />
-      <Words
-        size={15}
-        weight="bold"
-        numberOfLines={1}
-        maxFontSizeMultiplier={most}
-        style={styles.lineName}
-      >
-        {event.name}
-      </Words>
-      <Words
-        size={13}
-        weight="medium"
-        ink={tokens.colorInkSecondary}
-        numberOfLines={1}
-        maxFontSizeMultiplier={most}
-        style={styles.lineWords}
-      >
-        {words.join(' · ')}
-      </Words>
-    </View>
-  );
-}
-
 function OfflineBand({ asOf, side, onRetry }: { asOf: string; side: number; onRetry: () => void }) {
   const words = `Offline · as of ${asOf}`;
 
@@ -565,26 +572,6 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     backgroundColor: tokens.colorCard,
   },
-  line: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    top: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: tokens.spaceMd,
-    paddingHorizontal: tokens.spaceXxl,
-    borderBottomWidth: 1,
-    borderBottomColor: tokens.colorBorder,
-    backgroundColor: BOARD.colorPage,
-  },
-  lineMark: {
-    borderRadius: tokens.radiusSmall,
-    backgroundColor: tokens.coverParty,
-    backgroundImage: BOARD.coverMark,
-  },
-  lineName: { flex: 1, minWidth: 0 },
-  lineWords: { flexShrink: 0 },
   band: {
     minHeight: 48,
     flexDirection: 'row',
