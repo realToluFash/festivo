@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Animated, ScrollView, StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Animated, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
@@ -7,6 +7,7 @@ import { useReadOut } from '../../components/ReadOut.tsx';
 import { useShellLayout } from '../../components/settingsShell.ts';
 import { glide } from '../../motion.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { MoreFade } from '../automaticMessages/AutomaticParts.tsx';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { PillWords, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
@@ -18,6 +19,12 @@ import type { Leaving } from './addingGuestsRules.ts';
 import type { Source } from './addingGuestsStates.ts';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
 import { story } from './addingGuestsWords.ts';
+
+/** The empty end of the question, under its last button. */
+const ENDS = 17;
+const SIDE = 20;
+const WIDEST = 400;
+const UNDER_STATUS = 12;
 
 interface Way {
   label: string;
@@ -42,16 +49,45 @@ export function Ask({
   testID: string;
 }) {
   const heading = useArrival(false);
+  const stacked = useStacked();
+  const insets = useSafeAreaInsets();
+  const { width: across } = useWindowDimensions();
+  const at = useRef({ offset: 0, room: 0, content: 0 });
+  const [under, setUnder] = useState(false);
+  /** Its two ways on are under its lower edge until it is scrolled to them, and the edge says so. */
+  const see = (next: Partial<typeof at.current>) => {
+    Object.assign(at.current, next);
+    const { offset, room, content } = at.current;
+    setUnder(stacked && offset + room + ENDS < content);
+  };
 
   return (
-    <View style={[StyleSheet.absoluteFill, styles.scrim]}>
+    <View
+      style={[
+        StyleSheet.absoluteFill,
+        styles.scrim,
+        stacked && [styles.scrimWhole, { paddingTop: insets.top + UNDER_STATUS }],
+      ]}
+    >
       <View
-        style={[styles.dialog, { width }]}
+        style={[
+          styles.dialog,
+          { width },
+          stacked && [styles.whole, { width: Math.min(WIDEST, across - 2 * SIDE) }],
+        ]}
         accessibilityViewIsModal
         onAccessibilityEscape={keep.onPress}
         testID={testID}
       >
-        <ScrollView bounces={false} contentContainerStyle={styles.inside}>
+        <ScrollView
+          bounces={false}
+          contentContainerStyle={styles.inside}
+          scrollEventThrottle={16}
+          onScroll={({ nativeEvent }) => see({ offset: nativeEvent.contentOffset.y })}
+          onLayout={({ nativeEvent }) => see({ room: nativeEvent.layout.height })}
+          onContentSizeChange={(_width, content) => see({ content })}
+          testID={`${testID}.body`}
+        >
           <Wording
             ref={heading}
             size={20}
@@ -71,6 +107,16 @@ export function Ask({
             <WideButton kind="tint" {...other} />
           </View>
         </ScrollView>
+        {stacked && (
+          <View
+            style={[StyleSheet.absoluteFill, !under && styles.inView]}
+            pointerEvents="none"
+            testID={`${testID}.under`}
+          >
+            <MoreFade on="card" shown />
+            <View style={styles.shade} />
+          </View>
+        )}
       </View>
     </View>
   );
@@ -174,6 +220,17 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: tokens.spaceXxl,
     backgroundColor: tokens.scrimDialog,
+  },
+  scrimWhole: { paddingHorizontal: 0, paddingBottom: 20 },
+  whole: { maxHeight: '100%' },
+  inView: { opacity: 0 },
+  shade: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 16,
+    backgroundImage: 'linear-gradient(180deg, rgba(13,13,18,0) 0%, rgba(13,13,18,0.18) 100%)',
   },
   dialog: {
     maxWidth: '100%',

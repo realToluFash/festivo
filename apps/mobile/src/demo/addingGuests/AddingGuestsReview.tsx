@@ -28,7 +28,14 @@ import { useOwnerAsk } from '../messages/useOwnerAsk.ts';
 import { NoteLine } from '../automaticMessages/AutomaticParts.tsx';
 import { Helper, KitMark, Notice, jewelled } from '../coverEditor/CoverEditorKit.tsx';
 import { WholeLine } from '../WholeLine.tsx';
-import { Chevron, Mark, Words, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
+import {
+  Chevron,
+  Mark,
+  Words,
+  useMarkSize,
+  useStacked,
+  useTextScale,
+} from '../overviewStages/StageMarks.tsx';
 import { JEWELS } from '../overviewStages/overviewStagesTokens.ts';
 import { useArrival } from '../layerHooks.ts';
 import { NextButton, useReviewColumn } from './AddingGuestsColumn.tsx';
@@ -727,6 +734,9 @@ function ReviewFoot({
   );
 }
 
+const ROOM_MARK = 14;
+const ROOM_MARK_GROWS = 3;
+
 /** One line at Add: marked while there are too many, and plain once they fit. */
 function RoomLine({
   over,
@@ -737,7 +747,7 @@ function RoomLine({
   words: string;
   style: StyleProp<ViewStyle>;
 }) {
-  const mark = useMarkSize(14);
+  const mark = Math.round(ROOM_MARK * Math.min(useTextScale(), ROOM_MARK_GROWS));
   const ink = over ? JEWELS.topaz[0] : tokens.colorInk;
 
   return (
@@ -753,7 +763,7 @@ function RoomLine({
         testID="demo.addingGuests.review.room"
       >
         {over && (
-          <View style={{ width: mark + 6, height: mark }}>
+          <View style={{ width: Math.round(mark * 1.3), height: mark }}>
             <Mark name="warn" size={mark} ink={ink} weight={2.2} />
           </View>
         )}

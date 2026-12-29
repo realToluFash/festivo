@@ -48,6 +48,7 @@ vi.mock('../../components/focusedFieldInSight.ts', async () => (await drawn()).I
 vi.mock('../../components/keyboardWatch.ts', () => ({ useKeysUp: () => false }));
 vi.mock('../../components/screenReaderFocus.ts', () => ({ moveScreenReaderFocus: vi.fn() }));
 vi.mock('../../components/settingsShell.ts', async () => (await drawn()).SHELL);
+vi.mock('../automaticMessages/AutomaticParts.tsx', async () => (await drawn()).AUTOMATIC);
 vi.mock('../coverEditor/CoverEditorKit.tsx', async () => (await drawn()).KIT);
 vi.mock('../events/Route.tsx', async () => (await drawn()).EVENTS_SHELL);
 vi.mock('../guestList/GuestListParts.tsx', async () => (await drawn()).LIST_PARTS);

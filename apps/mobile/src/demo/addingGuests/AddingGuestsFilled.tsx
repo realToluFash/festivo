@@ -19,6 +19,7 @@ const TEXT = 15;
 const LABEL = 14;
 const SIDE = 16;
 const SIDE_ABOVE = 9;
+const BUTTON_SIDE = 18;
 const MARK = 36;
 const GAP = 12;
 
@@ -76,7 +77,7 @@ export function FilledNotice({
   const longest = Math.max(
     0,
     ...widths.map((width = 0, at) =>
-      at < read.length ? width : (width * LABEL) / TEXT + 2 * SIDE,
+      at < read.length ? width : (width * LABEL) / TEXT + 2 * BUTTON_SIDE,
     ),
   );
   const above = stacked && wide > 0 && longest > wide - 2 * SIDE - MARK - GAP;
@@ -98,13 +99,7 @@ export function FilledNotice({
       accessibilityState={{ disabled: action.busy === true, busy: action.busy === true }}
       testID={action.testID}
     >
-      <PillWords
-        size={LABEL}
-        line={1.2}
-        weight="semibold"
-        ink={JEWELS[jewel][0]}
-        style={stacked && styles.centred}
-      >
+      <PillWords size={LABEL} line={1.2} weight="semibold" ink={JEWELS[jewel][0]}>
         {action.label}
       </PillWords>
     </Pressable>
@@ -211,10 +206,9 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     backgroundColor: tokens.colorCard,
   },
-  fills: { alignSelf: 'stretch' },
+  fills: { alignSelf: 'stretch', paddingHorizontal: BUTTON_SIDE, borderRadius: 26 },
   leads: { marginTop: 8, marginBottom: 10 },
   ends: { marginTop: 10 },
   busy: { opacity: 0.72 },
   pressed: { opacity: tokens.opacityPressed },
-  centred: { textAlign: 'center' },
 });

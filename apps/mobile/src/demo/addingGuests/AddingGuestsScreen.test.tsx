@@ -58,6 +58,7 @@ vi.mock('../../components/focusedFieldInSight.ts', async () => (await drawn()).I
 vi.mock('../../components/keyboardWatch.ts', () => ({ useKeysUp: () => false }));
 vi.mock('../../components/screenReaderFocus.ts', () => ({ moveScreenReaderFocus: vi.fn() }));
 vi.mock('../../components/settingsShell.ts', async () => (await drawn()).SHELL);
+vi.mock('../automaticMessages/AutomaticParts.tsx', async () => (await drawn()).AUTOMATIC);
 vi.mock('../coverEditor/CoverEditorKit.tsx', async () => (await drawn()).KIT);
 vi.mock('../events/Route.tsx', async () => (await drawn()).EVENTS_SHELL);
 vi.mock('../guestList/GuestListParts.tsx', async () => (await drawn()).LIST_PARTS);
@@ -128,7 +129,7 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers();
   shell.systemBack.length = 0;
-  shell.bottom = 0;
+  Object.assign(shell, { bottom: 0, stacked: false, body: { room: 0, content: 0 } });
   landings.length = 0;
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
@@ -542,5 +543,36 @@ describe('more people than the plan has room for (AG-06)', () => {
     add();
 
     expect([find('review'), people()]).toEqual([null, 100]);
+  });
+});
+
+describe('a question taller than its screen (86 to 89)', () => {
+  const EDGE = 'demo.addingGuests.leave.under';
+  const edgeSeen = () => get(EDGE).dataset.unseen === 'false';
+
+  it('marks its lower edge until both its buttons are in view', () => {
+    Object.assign(shell, { stacked: true, body: { room: 615, content: 1301 } });
+    draw('leave-next');
+    const body = get('demo.addingGuests.leave.body');
+    const scrollTo = (y: number) =>
+      act(() => {
+        body.scrollTop = y;
+        body.dispatchEvent(new Event('scroll'));
+      });
+    expect(edgeSeen()).toBe(true);
+    scrollTo(500);
+    expect(edgeSeen()).toBe(true);
+    scrollTo(686);
+    expect(edgeSeen()).toBe(false);
+    scrollTo(0);
+
+    expect(edgeSeen()).toBe(true);
+  });
+
+  it('leaves it clear where it all fits', () => {
+    Object.assign(shell, { stacked: true, body: { room: 1056, content: 1056 } });
+    draw('leave-next', 'portrait');
+
+    expect(edgeSeen()).toBe(false);
   });
 });
