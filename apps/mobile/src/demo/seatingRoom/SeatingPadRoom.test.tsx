@@ -4,9 +4,10 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { type Pad, type Step, padOf } from './seatingPad.ts';
+import type { ItemLook } from './SeatingPadDrawing.tsx';
 import { SeatingPadRoom } from './SeatingPadRoom.tsx';
 import { padPlayed } from './seatingPadStates.ts';
-import { TOP, WEDDING } from './seatingRoomSample.ts';
+import { TOP, WEDDING, guestId, table } from './seatingRoomSample.ts';
 import { SpeechProvider } from './SeatingRoomSpeech.tsx';
 import { floorOf } from './seatingRoomStates.ts';
 import type { Language } from './seatingRoomWords.ts';
@@ -66,11 +67,18 @@ vi.mock('../../components/Title.tsx', () => ({
 }));
 vi.mock('../overviewStages/StageMarks.tsx', () => ({ useTextScale: () => 1 }));
 vi.mock('./SeatingPadDrawing.tsx', () => ({
-  ChairRing: () => null,
+  ChairRing: ({ space }: { space: boolean }) => (
+    <i data-testid="ring">{space ? 'square' : 'round'}</i>
+  ),
   ChosenFrame: ({ item }: { item: { one: { id: string } } }) => (
     <i data-testid="frame">{item.one.id}</i>
   ),
-  ItemPicture: () => null,
+  ItemPicture: ({ item, look }: { item: { one: { name: string } }; look: ItemLook }) =>
+    look.spaces.map((seat) => (
+      <i key={seat} data-testid="space">
+        {`${item.one.name}, ${seat}, ${look.chairs[seat - 1]}, ${look.initials?.[seat - 1]}`}
+      </i>
+    )),
   ItemWords: ({ count, wide }: { count: string; wide: number | null }) => (
     <i data-testid="count">{`${count}: ${wide}`}</i>
   ),
@@ -93,14 +101,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function drawn(pad: Pad, language: Language = 'en') {
+function drawn(pad: Pad, language: Language = 'en', s = 0.4) {
   act(() =>
     root.render(
       <SpeechProvider language={language}>
         <SeatingPadRoom
           pad={pad}
           plan={pad.floor.plan!}
-          view={{ s: 0.4, ox: 0, oy: 0 }}
+          view={{ s, ox: 0, oy: 0 }}
           size={{ w: 1180, h: 820 }}
           over={null}
           hold={() => () => undefined}
@@ -115,7 +123,13 @@ function drawn(pad: Pad, language: Language = 'en') {
   const found = (id: string) =>
     [...host.querySelectorAll(`[data-testid="${id}"]`)].map(({ textContent }) => textContent);
 
-  return { framed: found('frame'), handles: found('handles').length, counts: found('count') };
+  return {
+    framed: found('frame'),
+    handles: found('handles').length,
+    counts: found('count'),
+    spaces: found('space'),
+    rings: found('ring'),
+  };
 }
 
 const TAP: Step = { pad: 'tapPlace', placeId: TOP };
@@ -148,4 +162,24 @@ it('gives each table the width of its own count, measured in the language in use
   const { counts } = drawn(padOf(floorOf(WEDDING)), 'fr');
 
   expect(counts).toEqual(expect.arrayContaining(['10 sur 10: 45', '8 sur 10: 40']));
+});
+
+it('draws a chair made a wheelchair space, free or taken, without its guest’s initials', () => {
+  const chair = { kind: 'table', id: table(3), seat: 10 } as const;
+  const made = padPlayed(
+    padOf(floorOf(WEDDING)),
+    { pad: 'tapChair', chair },
+    { pad: 'space', chair },
+  );
+  expect(drawn(made, 'en', 0.8)).toMatchObject({
+    spaces: ['Table 3, 10, empty, null'],
+    rings: ['square'],
+  });
+
+  const seated = padPlayed(
+    made,
+    { act: 'pick', guestId: guestId('Amaka Eze') },
+    { act: 'seatAt', chair },
+  );
+  expect(drawn(seated, 'en', 0.8).spaces).toEqual(['Table 3, 10, taken, null']);
 });

@@ -17,6 +17,7 @@ import { COUNT, type Handle, NAME, looseWords, tableWords } from './seatingPadLa
 import { featureBox } from './seatingRoomFloor.ts';
 import { HOLDS_INITIALS, chairSpots, chairsDrawn } from './seatingRoomSight.ts';
 import { type Language, landmarkName } from './seatingRoomWords.ts';
+import { SpaceShape } from './SeatingSpaceMark.tsx';
 
 const BOLD = 'InstrumentSans-Bold';
 const SEMIBOLD = 'InstrumentSans-SemiBold';
@@ -33,7 +34,20 @@ export const hidden = {
 
 export type ChairLook = 'taken' | 'held' | 'empty' | 'unusable' | 'target';
 
-function Chair({ x, y, r, look }: { x: number; y: number; r: number; look: ChairLook }) {
+function Chair({
+  x,
+  y,
+  r,
+  look,
+  space,
+}: {
+  x: number;
+  y: number;
+  r: number;
+  look: ChairLook;
+  space: boolean;
+}) {
+  if (space) return <SpaceShape x={x} y={y} side={2 * r + 2} look={look} />;
   if (look === 'taken') return <Circle cx={x} cy={y} r={r} fill={tokens.seatTaken} />;
   if (look === 'target')
     return (
@@ -107,6 +121,8 @@ function Chair({ x, y, r, look }: { x: number; y: number; r: number; look: Chair
 export interface ItemLook {
   ink: string;
   chairs: readonly ChairLook[];
+  /** The seats that are wheelchair spaces. */
+  spaces: readonly number[];
   /** In seat order, while a chair is wide enough to be read. */
   initials: readonly (string | null)[] | null;
   faded: boolean;
@@ -138,7 +154,14 @@ export const ItemPicture = memo(
           {item.kind === 'table' && <TableTop item={item} s={s} ink={look.ink} />}
           {(item.kind !== 'table' || chairsDrawn(s)) &&
             spots.map(({ seat, x, y }, index) => (
-              <Chair key={seat} x={x} y={y} r={r} look={look.chairs[index] ?? 'empty'} />
+              <Chair
+                key={seat}
+                x={x}
+                y={y}
+                r={r}
+                look={look.chairs[index] ?? 'empty'}
+                space={look.spaces.includes(seat)}
+              />
             ))}
         </G>
       </Svg>
@@ -368,7 +391,21 @@ const RING = 2.5;
 const RING_OFF = 6;
 const RING_OFF_FAR = 3;
 
-export function ChairRing({ x, y, r, s }: { x: number; y: number; r: number; s: number }) {
+const SQUARE_CORNER = 0.23;
+
+export function ChairRing({
+  x,
+  y,
+  r,
+  s,
+  space,
+}: {
+  x: number;
+  y: number;
+  r: number;
+  s: number;
+  space: boolean;
+}) {
   const off = s >= 0.5 ? RING_OFF : RING_OFF_FAR;
   const side = 2 * (r + off) + RING;
 
@@ -381,7 +418,7 @@ export function ChairRing({ x, y, r, s }: { x: number; y: number; r: number; s: 
           top: y - side / 2,
           width: side,
           height: side,
-          borderRadius: side / 2,
+          borderRadius: side * (space ? SQUARE_CORNER : 0.5),
         },
       ]}
     />

@@ -26,24 +26,31 @@ export function seatedAtPlace(plan: SeatingPlan, id: string): Seated {
   return known.get(id) ?? NOBODY;
 }
 
+export function spacesOf(item: FloorItem): readonly number[] {
+  return item.kind === 'table' ? item.one.wheelchairSpaces : [];
+}
+
 /** An item's chairs in seat order, each with who is in it. */
 export function chairsIn(
   plan: SeatingPlan,
   item: FloorItem,
-): { seat: number; state: ChairState; guest: SeatingGuest | null }[] {
+): { seat: number; state: ChairState; guest: SeatingGuest | null; space: boolean }[] {
   const seated = seatedAtPlace(plan, item.one.id);
   const usable = new Set(usableChairs(item));
+  const spaces = spacesOf(item);
 
   return chairPlaces(item).map(({ seat }) => {
     const guest = seated.get(seat) ?? null;
-    if (guest != null) return { seat, state: guest.fullName == null ? 'held' : 'taken', guest };
+    const space = spaces.includes(seat);
+    if (guest != null)
+      return { seat, state: guest.fullName == null ? 'held' : 'taken', guest, space };
 
-    return { seat, state: usable.has(seat) ? 'empty' : 'unusable', guest };
+    return { seat, state: usable.has(seat) ? 'empty' : 'unusable', guest, space };
   });
 }
 
 export function initialsIn(plan: SeatingPlan, item: FloorItem): (string | null)[] {
-  return chairsIn(plan, item).map(({ guest }) =>
-    guest?.fullName == null ? null : initialsOf(guest.fullName),
+  return chairsIn(plan, item).map(({ guest, space }) =>
+    guest?.fullName == null || space ? null : initialsOf(guest.fullName),
   );
 }

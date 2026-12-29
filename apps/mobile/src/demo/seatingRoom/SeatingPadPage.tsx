@@ -150,7 +150,7 @@ export function SeatingPadPage({ state }: { state: string | undefined }) {
     <View style={styles.fill}>
       <View style={styles.fill} {...hiddenBehind(covered)}>
         <SeatingPadFrame onElse={onElse}>
-          <Canvas start={start} pad={pad} sizes={sizes} act={act} onElse={onElse} />
+          <Canvas start={start} pad={pad} sizes={sizes} act={act} />
         </SeatingPadFrame>
       </View>
       {starting != null && (
@@ -186,7 +186,6 @@ interface CanvasProps {
   pad: Pad;
   sizes: Sizes;
   act: (step: Step) => void;
-  onElse: (what: string) => void;
 }
 
 /** All that is left under the page's top bar, measured before anything is placed on it. */
@@ -244,7 +243,7 @@ interface PlanProps extends CanvasProps {
   upright: boolean;
 }
 
-function PlanCanvas({ start, pad, plan, size, box, upright, sizes, act, onElse }: PlanProps) {
+function PlanCanvas({ start, pad, plan, size, box, upright, sizes, act }: PlanProps) {
   const speech = useSpeech();
   const scale = useTextScale();
   const { floor, view: seen, open, chosen, placing, sight, settings } = pad;
@@ -544,7 +543,6 @@ function PlanCanvas({ start, pad, plan, size, box, upright, sizes, act, onElse }
                   : underRow(target, LIST_POPOVER, popover, bounds)
           }
           act={act}
-          onElse={onElse}
         />
       )}
       {open?.kind === 'chair' && (
@@ -556,7 +554,6 @@ function PlanCanvas({ start, pad, plan, size, box, upright, sizes, act, onElse }
           bounds={bounds}
           chair={open.chair}
           act={act}
-          onElse={onElse}
         />
       )}
       {carried != null && (
@@ -574,7 +571,6 @@ function OpenChair({
   bounds,
   chair,
   act,
-  onElse,
 }: {
   pad: Pad;
   plan: SeatingPlan;
@@ -583,7 +579,6 @@ function OpenChair({
   bounds: Bounds;
   chair: { kind: 'table' | 'row' | 'seat'; id: string; seat: number };
   act: (step: Step) => void;
-  onElse: (what: string) => void;
 }) {
   const row = rowOf(plan, chair.id);
   if (row == null) return null;
@@ -608,7 +603,6 @@ function OpenChair({
           : besideChair(at, at.outward, popover, bounds);
       }}
       act={act}
-      onElse={onElse}
     />
   );
 }

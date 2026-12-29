@@ -41,6 +41,7 @@ export const ENGLISH = {
   showSeat: 'Show seat',
   showSeatOf: 'Show seat, {{name}}',
   reviewSeats: 'Review seats',
+  spaceLine: 'Wheelchair space · {{state}}',
   currentSeats: 'Current seats',
   offGuestList: 'No longer on the guest list',
   foundAt: '{{name}} is at {{place}}.',
@@ -278,6 +279,11 @@ export function asideWords(t: Say, held: number, unusable: number): string | nul
   ].filter((part) => part != null);
 
   return parts.length === 0 ? null : parts.join(' · ');
+}
+
+/** What a seat is or who is in it, after whether it is a wheelchair space. */
+export function spaceWords(t: Say, space: boolean, state: string): string {
+  return space ? story(t, 'spaceLine', { state }) : state;
 }
 
 export const NEED_WORDS: Record<SavedNeed, string> = {

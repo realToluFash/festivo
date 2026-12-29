@@ -47,7 +47,7 @@ import { UNDER_BAR } from './seatingPadBeside.ts';
 import { handleOf, pictureBox, turnsRound } from './seatingPadFrame.ts';
 import { COUNT, type Handle, clearGrabs, grabsOf, labelBox } from './seatingPadLabels.ts';
 import { chairSaid, placeSaid } from './seatingPadSaid.ts';
-import { chairsIn, initialsIn } from './seatingRoomChairs.ts';
+import { chairsIn, initialsIn, spacesOf } from './seatingRoomChairs.ts';
 import type { Spot } from './seatingRoomFloor.ts';
 import { chairsOf, rowsOf } from './seatingRoomRows.ts';
 import { type Hit, INITIALS_FROM, chairSpots, chairsPress, middleAt } from './seatingRoomSight.ts';
@@ -345,7 +345,13 @@ export function SeatingPadRoom({
 
                 return spot == null ? null : (
                   <OnItem key={`${id}.${seat}`} place={place} item={row.item} view={view} turns>
-                    <ChairRing x={spot.x} y={spot.y} r={r} s={view.s} />
+                    <ChairRing
+                      x={spot.x}
+                      y={spot.y}
+                      r={r}
+                      s={view.s}
+                      space={spacesOf(row.item).includes(seat)}
+                    />
                   </OnItem>
                 );
               })}
@@ -460,6 +466,7 @@ function looksOf(
     chairs: chairsIn(plan, item).map(({ state }) =>
       state === 'empty' && offers.has(id) ? 'target' : state,
     ),
+    spaces: spacesOf(item),
     initials: s >= INITIALS_FROM ? initialsIn(plan, item) : null,
     faded: !lit.has(id),
   }));

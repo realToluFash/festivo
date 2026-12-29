@@ -89,6 +89,7 @@ export type PadAct =
   | { pad: 'tapFloor' }
   | { pad: 'seatAGuest'; chair: SeatingChair }
   | { pad: 'mark'; chair: SeatingChair }
+  | { pad: 'space'; chair: SeatingChair }
   | { pad: 'page'; page: ItemPage }
   | { pad: 'add'; what: TableShape | 'row' | 'seat' }
   | { pad: 'putAt'; at: Spot | null }
@@ -281,6 +282,17 @@ function marksChair(pad: Pad, { id, seat }: SeatingChair): Pad {
   });
 }
 
+function turnsSpace(pad: Pad, { id, seat }: SeatingChair): Pad {
+  const table = pad.floor.plan?.tables.find((one) => one.id === id);
+  if (table == null) return pad;
+  const spaces = table.wheelchairSpaces;
+  const wheelchairSpaces = spaces.includes(seat)
+    ? spaces.filter((one) => one !== seat)
+    : [...spaces, seat];
+
+  return saves(pad, { kind: 'table', id, changes: { wheelchairSpaces } });
+}
+
 function saves(pad: Pad, save: PadSave): Pad {
   if (!canChange(pad)) return pad;
   const failed = pad.settings?.failed ?? null;
@@ -444,6 +456,8 @@ function onPad(pad: Pad, act: PadAct): Pad {
       return chairFirst(pad, act.chair);
     case 'mark':
       return marksChair(pad, act.chair);
+    case 'space':
+      return turnsSpace(pad, act.chair);
     case 'tapFloor':
       return {
         ...pad,
