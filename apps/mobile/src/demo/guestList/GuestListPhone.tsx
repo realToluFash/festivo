@@ -4,7 +4,6 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useReducer,
   useRef,
   useState,
 } from 'react';
@@ -14,7 +13,6 @@ import {
   type LayoutChangeEvent,
   Pressable,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   type TextInputInstance,
   View,
@@ -23,6 +21,7 @@ import {
 } from 'react-native';
 
 import { Glyph } from '../../components/Glyph.tsx';
+import { useScreenReaderOn } from '../../components/screenReaderFocus.ts';
 import {
   type Anchor,
   anchorUnder,
@@ -43,6 +42,7 @@ import {
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { useBandPlace } from './BandPlace.tsx';
 import { EventKept, useEventKept } from './EventKept.tsx';
+import { FOOT_FADE } from './footFade.ts';
 import {
   AllergyChip,
   Avatar,
@@ -99,8 +99,9 @@ import { type Holding, type Scrolls, holdingOf, scrollsOf, standsOf } from './ho
 import { useNarrowedTop } from './narrowedTop.ts';
 import { type TakesPress, usePressEnds } from './pressEnds.ts';
 import { type Returned, useReturnsToRow } from './returnsToRow.ts';
-import { type Shape, type Shaped, guessedAt, rowHeightsOf } from './rowHeights.ts';
-import { type Lands, useLanding } from './useLanding.ts';
+import { type Shape, type Shaped, closedRow, guessedAt, rowHeightsOf } from './rowHeights.ts';
+import { type Lands, type Reveals, useLanding } from './useLanding.ts';
+import { useRowTall } from './useRowTall.ts';
 
 const SECONDARY = tokens.colorInkSecondary;
 const PINNED = 56;
@@ -142,7 +143,9 @@ export interface ListProps {
   returned: Returned | null;
   onChangedAgain: (() => void) | null;
   /** What was added to the list or could not be, over its rows. */
-  notices?: ((lands: Lands) => ReactNode) | null | undefined;
+  notices?: ((lands: Lands, reveals: Reveals) => ReactNode) | null | undefined;
+  /** Whether a press is the rest of a repeated tap whose first dismissed a notice: nothing on the list takes it. */
+  tapGoesOn: () => boolean;
   onTyped: (typed: string) => void;
   onChoice: (choice: Choice) => void;
   onFold: (row: Found, open: boolean) => void;
@@ -163,6 +166,7 @@ export function Filter({
   grows = false,
   startsOpen,
   asked,
+  focusable,
   onChoice,
   testID,
 }: {
@@ -175,6 +179,7 @@ export function Filter({
   startsOpen: boolean;
   /** Counts the times something else asked for the menu: the totals and the bar open it too. */
   asked: number;
+  focusable?: boolean;
   onChoice: (choice: Choice) => void;
   testID: string;
 }) {
@@ -206,6 +211,7 @@ export function Filter({
         onPress={open}
         opener={opener}
         grows={grows}
+        focusable={focusable}
         testID={testID}
       />
       <FilterMenu
@@ -429,7 +435,6 @@ export function GuestRow({
   caps,
   lit,
   marked,
-  narrow = false,
   first,
   last,
   anchor,
@@ -443,8 +448,6 @@ export function GuestRow({
   caps: Capabilities;
   lit: boolean;
   marked: string | null;
-  /** Beside a guest's page, where from the accessibility sizes a fold has the line under the name. */
-  narrow?: boolean;
   first: boolean;
   last: boolean;
   anchor?: RefObject<ViewInstance | null> | undefined;
@@ -459,7 +462,7 @@ export function GuestRow({
   const allergies = caps.readsNeeds ? allergyWords(guest.allergies) : [];
   const rich = says || allergies.length > 0 || guest.group != null;
   const folds = caps.folds && guest.companions.length > 0;
-  const under = useStacked() && narrow;
+  const under = useStacked();
   const filled = folds && hasFilledFold(guest, caps.readsNeeds);
   const besideName = folds && !filled && !under;
   const fold = folds && (
@@ -607,6 +610,7 @@ type Item =
   | (Shaped & { kind: 'heading'; section: number })
   | (Shaped & { kind: 'row'; section: number; row: Found; first: boolean; last: boolean });
 
+const NO_ITEMS: readonly Item[] = [];
 const LIST_TOP = tokens.spaceSm;
 const KEPT_ABOVE = 2;
 const TALL = { heading: 52, plain: 57, chips: 65.5, fold: 33, opened: 58, alone: 80 };
@@ -721,7 +725,7 @@ function PinnedLine({
       <View
         style={[styles.pinnedHeading, stacked && styles.pinnedHeadingStacked]}
         onLayout={widthOf('heading')}
-        accessible
+        accessible={shows}
         accessibilityRole="header"
         accessibilityLabel={
           heading != null
@@ -742,7 +746,12 @@ function PinnedLine({
         style={[styles.pinnedControls, stacked && styles.pinnedControlsStacked]}
         onLayout={widthOf('controls')}
       >
-        <RoundControl label={WORDS.find} onPress={onSearch} testID="demo.guestList.pinned.search">
+        <RoundControl
+          label={WORDS.find}
+          onPress={onSearch}
+          focusable={shows}
+          testID="demo.guestList.pinned.search"
+        >
           <Glyph name="search" size={20} ink={tokens.colorInk} weight={2.2} />
         </RoundControl>
         <Filter
@@ -754,6 +763,7 @@ function PinnedLine({
           align="end"
           startsOpen={false}
           asked={0}
+          focusable={shows}
           onChoice={props.onChoice}
           testID="demo.guestList.pinned.filter"
         />
@@ -761,6 +771,7 @@ function PinnedLine({
           <PlusButton
             size={44}
             onPress={() => props.onElse(WORDS.add)}
+            focusable={shows}
             testID="demo.guestList.pinned.add"
           />
         )}
@@ -807,35 +818,45 @@ export function PhoneList({
             says,
             foldOpen(row, view.choice, pressed, inHandGuest === row.guest.id),
             caps,
-            beside && large,
+            large,
           ),
         scale,
       ),
-    [view, sections, says, pressed, inHandGuest, caps, scale, beside, large],
+    [view, sections, says, pressed, inHandGuest, caps, scale, large],
   );
   const [heights] = useState(() => rowHeightsOf(LIST_TOP));
   const frame = useRef<ViewInstance>(null);
   const target = useRef<ViewInstance | null>(null);
   const offset = useRef(0);
+  useEffect(() => {
+    offset.current = 0;
+  }, [props.empty]);
   const room = useRef(beside ? 0 : PINNED);
   const tall = useRef(0);
-  const kept = useEventKept(props.event, {
+  const rows = items.filter((item) => item.kind === 'row');
+  const first =
+    rows.find(({ row }) => !foldOpen(row, view.choice, pressed, inHandGuest === row.guest.id)) ??
+    rows[0];
+  const firstRow = useRowTall(
+    heights,
+    first && closedRow(first.key, shapeOf(first.row, says, false, caps, large), scale),
+    scale,
+  );
+  const reader = useScreenReaderOn();
+  // A screen reader scrolls what it goes back up to only as far as the list's own top, where the event would lie over it.
+  const namedOver = !beside && reader ? null : props.event;
+  const kept = useEventKept(namedOver, {
     above: KEPT_ABOVE,
     controls,
-    foot,
-    row: TALL.chips,
+    foot: Math.max(foot, FOOT_FADE),
+    row: firstRow.tall,
   });
   useEffect(() => {
     if (!beside) room.current = kept.tall + controls;
   }, [beside, controls, kept.tall]);
-  const press = usePressEnds(frame, !beside);
-  const closed = items.find(
-    (item) =>
-      item.kind === 'row' &&
-      !foldOpen(item.row, view.choice, pressed, inHandGuest === item.row.guest.id),
-  );
-  const [, onClosedMeasured] = useReducer((times: number) => times + 1, 0);
-  const closedTall = closed == null ? 0 : heights.tall(closed, scale);
+  const press = usePressEnds(frame, !beside, props.tapGoesOn);
+  const ends = { marginBottom: press.endsOver };
+  const under = { paddingBottom: Math.max(0, foot - press.endsOver) };
   const [tallest, setTallest] = useState({ scale, tall: controls });
   const onControls = useCallback(
     (tall: number) => {
@@ -844,7 +865,7 @@ export function PhoneList({
     },
     [scale],
   );
-  const band = useBandPlace(beside ? null : tallest.tall + foot + closedTall);
+  const band = useBandPlace(beside ? null : tallest.tall + foot + firstRow.tall);
   const moving = band.moving != null && <View style={styles.movingBand}>{band.moving}</View>;
   const [scrolls] = useState(scrollsOf);
   const [returning] = useState(holdingOf);
@@ -884,7 +905,7 @@ export function PhoneList({
     (guest) => items.findIndex((item) => item.kind === 'row' && item.row.guest.id === guest),
     field,
   );
-  const landing = useLanding(list, placing, () => kept.tall);
+  const landing = useLanding(list, placing, () => kept.tall, beside ? 0 : FOOT_FADE);
   const onTouched = () => {
     starts.onTouched();
     backTouched();
@@ -933,40 +954,60 @@ export function PhoneList({
 
   if (props.empty)
     return (
-      <ScrollView
-        style={styles.grow}
-        contentContainerStyle={[styles.emptyPage, { paddingBottom: foot }]}
-        refreshControl={<RefreshControl {...props.pull} />}
-        showsVerticalScrollIndicator={false}
-      >
-        {moving}
-        <GuestsTitle
-          phone
-          size={28}
-          refreshing={props.refreshing}
-          titleRef={props.titleRef}
-          event={props.event}
-          end={
-            caps.adds && (
-              <PlusButton
-                size={48}
-                onPress={() => props.onElse(WORDS.add)}
-                testID="demo.guestList.plus"
+      <View key="nobody" ref={frame} style={styles.grow} onLayout={press.onLaid}>
+        <FlatList
+          ref={list}
+          data={NO_ITEMS}
+          renderItem={() => null}
+          ListHeaderComponent={
+            <View onStartShouldSetResponderCapture={press.takesPress}>
+              {moving}
+              <GuestsTitle
+                phone
+                size={28}
+                refreshing={props.refreshing}
+                titleRef={props.titleRef}
+                event={props.event}
+                end={
+                  caps.adds && (
+                    <PlusButton
+                      size={48}
+                      onPress={() => props.onElse(WORDS.add)}
+                      testID="demo.guestList.plus"
+                    />
+                  )
+                }
               />
-            )
+              {props.notices?.(landing.lands, landing.reveals)}
+              <EmptyCard
+                wide={false}
+                compact={props.notices != null}
+                adds={caps.adds}
+                onWay={(way) =>
+                  props.onElse(
+                    way === 'add'
+                      ? WORDS.add
+                      : way === 'contacts'
+                        ? WORDS.fromContacts
+                        : WORDS.paste,
+                  )
+                }
+              />
+            </View>
           }
+          style={ends}
+          contentContainerStyle={[styles.emptyPage, under]}
+          refreshControl={<RefreshControl {...props.pull} />}
+          onScroll={({ nativeEvent }) => {
+            offset.current = nativeEvent.contentOffset.y;
+            if (scrolls.heard()) onTouched();
+          }}
+          scrollEventThrottle={16}
+          onScrollBeginDrag={onTouched}
+          showsVerticalScrollIndicator={false}
+          testID="demo.guestList.nobody"
         />
-        {props.notices?.(landing.lands)}
-        <EmptyCard
-          wide={false}
-          adds={caps.adds}
-          onWay={(way) =>
-            props.onElse(
-              way === 'add' ? WORDS.add : way === 'contacts' ? WORDS.fromContacts : WORDS.paste,
-            )
-          }
-        />
-      </ScrollView>
+      </View>
     );
 
   const clears = clearsOf(view);
@@ -1022,7 +1063,7 @@ export function PhoneList({
       </View>
       {clears.filter && <View style={styles.countUnder}>{count}</View>}
       {props.onChangedAgain != null && <ChangedFailed onRetry={props.onChangedAgain} />}
-      {props.notices?.(landing.lands)}
+      {props.notices?.(landing.lands, landing.reveals)}
       {stage === 'draft' && (
         <View style={styles.draft}>
           <DraftCard
@@ -1073,6 +1114,7 @@ export function PhoneList({
         }}
       >
         <FlatList
+          removeClippedSubviews={false}
           ref={list}
           data={items}
           keyExtractor={(item) => item.key}
@@ -1085,7 +1127,7 @@ export function PhoneList({
               takesPress={press.takesPress}
               onLayout={({ nativeEvent: { layout } }) => {
                 heights.measured(item, layout.height, layout.width, scale);
-                if (item.key === closed?.key) onClosedMeasured();
+                firstRow.onMeasured();
               }}
             >
               {item.kind === 'heading' ? (
@@ -1120,7 +1162,6 @@ export function PhoneList({
                   marked={
                     inHand != null && inHand.guest === item.row.guest.id ? inHand.companion : null
                   }
-                  narrow={beside}
                   first={item.first}
                   last={item.last}
                   anchor={item.key === opensAt.key ? target : undefined}
@@ -1140,7 +1181,8 @@ export function PhoneList({
               </View>
             ) : undefined
           }
-          contentContainerStyle={[styles.content, { paddingBottom: foot }]}
+          style={ends}
+          contentContainerStyle={[styles.content, under]}
           onScroll={({ nativeEvent }) => {
             offset.current = nativeEvent.contentOffset.y;
             if (scrolls.heard()) onTouched();
@@ -1184,7 +1226,7 @@ export function PhoneList({
           />
         )}
         {moved && kept.tall > 0 && (
-          <EventKept event={props.event} above={KEPT_ABOVE} side={tokens.spaceXxl} />
+          <EventKept event={namedOver} above={KEPT_ABOVE} side={tokens.spaceXxl} />
         )}
       </View>
     </View>

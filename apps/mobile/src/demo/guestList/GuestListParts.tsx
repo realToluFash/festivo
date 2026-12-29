@@ -32,6 +32,7 @@ import {
   useTextScale,
 } from '../overviewStages/StageMarks.tsx';
 import { BOARD, jewelFill } from '../overviewStages/overviewStagesTokens.ts';
+import { WholeLine } from '../WholeLine.tsx';
 import { menuWidth } from './grownRows.ts';
 import { FittedWords, NameWords } from './WholeNames.tsx';
 import {
@@ -112,7 +113,15 @@ export function RowPress({
   );
 }
 
-export function Avatar({ name, size = 36 }: { name: string; size?: number }) {
+export function Avatar({
+  name,
+  size = 36,
+  letters = Math.round(size * 0.36),
+}: {
+  name: string;
+  size?: number;
+  letters?: number;
+}) {
   return (
     <View
       style={[styles.avatar, { width: size, height: size, borderRadius: size / 2 }]}
@@ -120,7 +129,7 @@ export function Avatar({ name, size = 36 }: { name: string; size?: number }) {
       importantForAccessibility="no-hide-descendants"
     >
       <Words
-        size={Math.round(size * 0.36)}
+        size={letters}
         line={1}
         weight="bold"
         ink={tokens.colorInkOnDark}
@@ -463,10 +472,12 @@ export function SearchField({
 export function PlusButton({
   size,
   onPress,
+  focusable = true,
   testID,
 }: {
   size: number;
   onPress: () => void;
+  focusable?: boolean | undefined;
   testID: string;
 }) {
   const { WORDS } = useListWords();
@@ -478,6 +489,8 @@ export function PlusButton({
         { width: size, height: size, borderRadius: size / 2 },
         pressed && styles.pressed,
       ]}
+      accessible={focusable}
+      focusable={focusable}
       accessibilityRole="button"
       accessibilityLabel={WORDS.add}
       testID={testID}
@@ -492,6 +505,7 @@ export function FilterPill({
   said,
   open,
   onPress,
+  focusable = true,
   opener,
   grows = false,
   testID,
@@ -500,6 +514,7 @@ export function FilterPill({
   said: string;
   open: boolean;
   onPress: () => void;
+  focusable?: boolean | undefined;
   opener: RefObject<ViewInstance | null>;
   /** Its words take a second line before they leave the screen. */
   grows?: boolean;
@@ -518,6 +533,8 @@ export function FilterPill({
         open && styles.pillOpen,
         pressed && styles.pressed,
       ]}
+      accessible={focusable}
+      focusable={focusable}
       accessibilityRole="button"
       accessibilityLabel={`${WORDS.show}: ${said}`}
       accessibilityState={{ expanded: open }}
@@ -952,10 +969,13 @@ function Ghost({ bar, end, faded }: { bar: number; end: string; faded: boolean }
 /** No guests yet, as Adding guests draws it. A member who cannot add is told only that nobody is here. */
 export function EmptyCard({
   wide,
+  compact = false,
   adds,
   onWay,
 }: {
   wide: boolean;
+  /** Under a notice on a phone, so that Add guest is above the tab bar as the page opens. */
+  compact?: boolean;
   adds: boolean;
   onWay: (way: 'add' | 'contacts' | 'paste') => void;
 }) {
@@ -964,13 +984,14 @@ export function EmptyCard({
   const small = useMarkSize(14);
   const scale = Math.max(1, useTextScale());
   const measure = { maxWidth: EMPTY_MEASURE * scale };
-  const stacked = useStacked() || (!wide && scale > 1);
+  const largest = useStacked();
+  const stacked = largest || (!wide && scale > 1);
   const way = [styles.way, stacked ? styles.wayStacked : styles.wayBeside];
 
   return (
     <View style={[styles.empty, wide && styles.emptyWide]} testID="demo.guestList.empty">
       <View style={styles.emptyCard}>
-        <GuestsPicture width={wide ? 195 : 166} />
+        <GuestsPicture width={wide ? 195 : compact ? 97 : 166} />
         <Words
           size={20}
           line={1.25}
@@ -981,14 +1002,26 @@ export function EmptyCard({
         >
           {WORDS.emptyTitle}
         </Words>
-        <Words
-          size={15}
-          line={1.45}
-          ink={SECONDARY}
-          style={[styles.centred, styles.emptyLine, measure]}
-        >
-          {WORDS.emptyLine}
-        </Words>
+        {largest ? (
+          <WholeLine
+            size={15}
+            line={1.45}
+            ink={SECONDARY}
+            centred
+            style={[styles.emptyLine, styles.emptyLineWhole]}
+          >
+            {WORDS.emptyLine}
+          </WholeLine>
+        ) : (
+          <Words
+            size={15}
+            line={1.45}
+            ink={SECONDARY}
+            style={[styles.centred, styles.emptyLine, measure]}
+          >
+            {WORDS.emptyLine}
+          </Words>
+        )}
         {adds && (
           <View
             style={[
@@ -1062,12 +1095,14 @@ export function RoundControl({
   label,
   size = 44,
   onPress,
+  focusable = true,
   testID,
   children,
 }: {
   label: string;
   size?: number;
   onPress: () => void;
+  focusable?: boolean | undefined;
   testID: string;
   children: ReactNode;
 }) {
@@ -1079,6 +1114,8 @@ export function RoundControl({
         { width: size, height: size, borderRadius: size / 2 },
         pressed && styles.pressed,
       ]}
+      accessible={focusable}
+      focusable={focusable}
       accessibilityRole="button"
       accessibilityLabel={label}
       testID={testID}
@@ -1299,6 +1336,7 @@ const styles = StyleSheet.create({
   },
   emptyTitle: { marginTop: 12 },
   emptyLine: { marginTop: 6 },
+  emptyLineWhole: { alignSelf: 'stretch' },
   emptyActions: { alignSelf: 'stretch', marginTop: 18, alignItems: 'stretch' },
   emptyActionsWide: { alignSelf: 'center', maxWidth: '100%' },
   ways: { flexDirection: 'row', alignItems: 'stretch', gap: 10, marginTop: 10 },

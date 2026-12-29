@@ -27,15 +27,10 @@ import { ScreenScroll } from '../../components/Screen.tsx';
 import { useShellLayout } from '../../components/settingsShell.ts';
 import type { TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
+import { Behind } from '../Behind.tsx';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
 import type { SampleEvent } from '../events/EventsSample.ts';
-import {
-  hiddenBehind,
-  useArrival,
-  useLayerScroll,
-  usePullToClose,
-  useRise,
-} from '../layerHooks.ts';
+import { useArrival, useLayerScroll, usePullToClose, useRise } from '../layerHooks.ts';
 import { EventNamed } from '../overviewStages/EventNamed.tsx';
 import { PillWords, Words, useStacked } from '../overviewStages/StageMarks.tsx';
 import { WholeLine } from '../WholeLine.tsx';
@@ -287,6 +282,7 @@ export function LayerBody({
 }) {
   const scroll = useRef<ScrollViewInstance>(null);
   const phone = useShellLayout() === 'phone';
+  const keysUp = useKeysUp();
   const gutter = useGutter();
   const { bottom } = useSafeAreaInsets();
   const { height: tall } = useWindowDimensions();
@@ -377,7 +373,10 @@ export function LayerBody({
       >
         <ScreenScroll.Provider value={screenScroll}>{children}</ScreenScroll.Provider>
       </ScrollView>
-      {fades && more && <View style={[styles.fade, styles.fadeEnd]} pointerEvents="none" />}
+      {/* Over the keys the edge is where the field being typed in, or its reason, comes to rest. */}
+      {fades && more && !keysUp && (
+        <View style={[styles.fade, styles.fadeEnd]} pointerEvents="none" />
+      )}
     </>
   );
 }
@@ -453,10 +452,10 @@ export function Layer({
   };
 
   return (
-    <View
+    <Behind
+      covered={covered || away}
       style={[StyleSheet.absoluteFill, !phone && styles.scrim, away && styles.away]}
       pointerEvents={away ? 'none' : 'auto'}
-      {...hiddenBehind(covered || away)}
     >
       <UnderKeys />
       <KeyboardAvoidingView style={styles.fill} behavior="padding">
@@ -480,7 +479,7 @@ export function Layer({
           </Animated.View>
         </View>
       </KeyboardAvoidingView>
-    </View>
+    </Behind>
   );
 }
 
@@ -496,9 +495,9 @@ function UnderKeys() {
 function Asked({ ask, children }: { ask: ReactNode; children: ReactNode }) {
   return (
     <>
-      <View style={styles.fill} {...hiddenBehind(ask != null)}>
+      <Behind covered={ask != null} style={styles.fill}>
         {children}
-      </View>
+      </Behind>
       {ask}
     </>
   );
@@ -601,6 +600,7 @@ export function SmallSheet({
         style={StyleSheet.absoluteFill}
         onPress={onClose}
         accessible={false}
+        focusable={false}
         testID={`${testID}.outside`}
       />
       <Animated.View

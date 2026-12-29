@@ -21,7 +21,7 @@ import type {
   Totals,
   View,
 } from './guestListRules.ts';
-import { allergicCompanions, hourOf, standingOf, stateOf } from './guestListRules.ts';
+import { allergicCompanions, hourOf, onEarlierDay, standingOf, stateOf } from './guestListRules.ts';
 
 /** sc-202234's Guests copy. Everything else is read from the app's catalogue. */
 const STORY = {
@@ -45,6 +45,8 @@ const STORY = {
     clearFilter: 'Clear filter',
     status: 'Status',
     valueSaid: '{{name}}: {{value}}',
+    foldSaid: '{{name}}: {{companions}}',
+    foldSaidAllergic: '{{name}}: {{companions}}, {{allergic}}',
     opens: 'Opens guest details for {{name}}.',
     bar: 'Replies from invited guests. Coming: {{coming, number}}. Not sure yet: {{maybe, number}}. No reply: {{noReply, number}}. Not coming: {{notComing, number}}. Total invited: {{invited, number}}. Opens the filter.',
   },
@@ -73,6 +75,8 @@ const STORY = {
     clearFilter: 'Borrar el filtro',
     status: 'Estado',
     valueSaid: '{{name}}: {{value}}',
+    foldSaid: '{{name}}: {{companions}}',
+    foldSaidAllergic: '{{name}}: {{companions}}, {{allergic}}',
     opens: 'Abre la ficha de {{name}}.',
     bar: 'Respuestas de los invitados. Viene: {{coming, number}}. Por confirmar: {{maybe, number}}. Sin respuesta: {{noReply, number}}. No viene: {{notComing, number}}. Total con invitación: {{invited, number}}. Abre el filtro.',
   },
@@ -101,6 +105,8 @@ const STORY = {
     clearFilter: 'Effacer le filtre',
     status: 'Statut',
     valueSaid: '{{name}} : {{value}}',
+    foldSaid: '{{name}} : {{companions}}',
+    foldSaidAllergic: '{{name}} : {{companions}}, {{allergic}}',
     opens: 'Ouvre la fiche de {{name}}.',
     bar: 'Réponses des invités. Vient : {{coming, number}}. À confirmer : {{maybe, number}}. Sans réponse : {{noReply, number}}. Ne vient pas : {{notComing, number}}. Total avec invitation : {{invited, number}}. Ouvre le filtre.',
   },
@@ -128,6 +134,8 @@ const STORY = {
     clearFilter: 'Limpar o filtro',
     status: 'Estado',
     valueSaid: '{{name}}: {{value}}',
+    foldSaid: '{{name}}: {{companions}}',
+    foldSaidAllergic: '{{name}}: {{companions}}, {{allergic}}',
     opens: 'Abre a ficha de {{name}}.',
     bar: 'Respostas dos convidados. Vem: {{coming, number}}. Por confirmar: {{maybe, number}}. Sem resposta: {{noReply, number}}. Não vem: {{notComing, number}}. Total com convite: {{invited, number}}. Abre o filtro.',
   },
@@ -261,7 +269,7 @@ function wordsIn(language: Language) {
     companionName,
     opensGuest,
     offlineWords: (asOf: string): string =>
-      asOf.includes('T')
+      onEarlierDay(asOf)
         ? t('offline.asOfDay', { day: formatDay(asOf, LOCALE[language]), time: hourOf(asOf) })
         : t('offline.asOf', { time: asOf }),
 
@@ -306,14 +314,16 @@ function wordsIn(language: Language) {
         .filter((part) => part != null)
         .join(' · '),
 
-    /** The fold's name aloud; whether it is open is its state, said apart. */
-    foldSaid: (guest: Guest, readsNeeds: boolean): string =>
-      [
-        t('guestList.countCompanions', { count: guest.companions.length }),
-        allergicOf(guest, readsNeeds),
-      ]
-        .filter((part) => part != null)
-        .join(', '),
+    /** The fold's name aloud, whose it is first; whether it is open is its state, said apart. */
+    foldSaid: (guest: Guest, readsNeeds: boolean): string => {
+      const { name } = guest;
+      const companions = t('guestList.countCompanions', { count: guest.companions.length });
+      const allergic = allergicOf(guest, readsNeeds);
+
+      return allergic == null
+        ? own('foldSaid', { name, companions })
+        : own('foldSaidAllergic', { name, companions, allergic });
+    },
 
     companionSaid: (guest: Guest, companion: Companion, readsNeeds: boolean): string => {
       const standing = standingOf(guest, companion);

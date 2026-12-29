@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { focusedField } from '../../components/focusedField.ts';
 import type { SampleEvent } from '../events/EventsSample.ts';
+import type { Within } from '../guestList/GuestListScreen.tsx';
 import type { Layout } from '../guestList/guestListRules.ts';
 import { listWords } from '../guestList/guestListWords.ts';
 import type { Landing, Lands } from '../guestList/useLanding.ts';
@@ -26,11 +27,12 @@ import type { EventRoom } from './addingGuestsRoom.ts';
 import type { Judged, Saving } from './addingGuestsRules.ts';
 import type { StateKey } from './addingGuestsStates.ts';
 import { speechIn } from './addingGuestsWords.ts';
-import { shell } from './drawnForTests.tsx';
+import { NO_LIST, shell } from './drawnForTests.tsx';
 
 const { WORDS } = listWords('en');
 
 const heard = vi.hoisted(() => [] as (string | null)[]);
+const keys = vi.hoisted(() => ({ up: false }));
 const { LANDS, landings } = vi.hoisted(() => {
   const landings: Landing[] = [];
   const LANDS: Lands = (landing, then) => {
@@ -44,6 +46,7 @@ const { LANDS, landings } = vi.hoisted(() => {
 });
 const drawn = vi.hoisted(() => () => import('./drawnForTests.tsx'));
 
+vi.mock('../Behind.tsx', () => import('../behindForTests.tsx'));
 vi.mock('react-native', async () => (await drawn()).REACT_NATIVE);
 vi.mock('react-native-safe-area-context', async () => (await drawn()).SAFE_AREA);
 vi.mock('expo-router', async () => (await drawn()).ROUTER);
@@ -70,7 +73,7 @@ vi.mock('../../components/Title.tsx', async () => (await drawn()).TITLE);
 vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 0, tabBarFoot: () => 0 }));
 vi.mock('../../components/backToField.ts', () => ({ backToField: () => undefined }));
 vi.mock('../../components/focusedFieldInSight.ts', async () => (await drawn()).IN_SIGHT);
-vi.mock('../../components/keyboardWatch.ts', () => ({ useKeysUp: () => false }));
+vi.mock('../../components/keyboardWatch.ts', () => ({ useKeysUp: () => keys.up }));
 vi.mock('../../components/screenReaderFocus.ts', () => ({ moveScreenReaderFocus: vi.fn() }));
 vi.mock('../../components/settingsShell.ts', async () => (await drawn()).SHELL);
 vi.mock('../automaticMessages/AutomaticParts.tsx', async () => (await drawn()).AUTOMATIC);
@@ -84,13 +87,13 @@ vi.mock('../guestPage/GuestPageScreen.tsx', () => ({
     notices,
   }: {
     ways: Readonly<Record<string, () => void>>;
-    notices: ((lands: Lands) => ReactNode) | null;
+    notices: Within['notices'];
   }) => (
     <>
       {Object.entries(ways).map(([way, open]) => (
         <button key={way} data-testid={way} onClick={open} />
       ))}
-      {notices?.(LANDS)}
+      {notices?.(LANDS, () => undefined, NO_LIST)}
     </>
   ),
   GuestsShell: ({ children }: { children: ReactNode }) => children,
@@ -148,6 +151,7 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers();
   shell.systemBack.length = 0;
+  keys.up = false;
   Object.assign(shell, { bottom: 0, stacked: false, body: { room: 0, content: 0 } });
   landings.length = 0;
   heard.length = 0;
@@ -396,6 +400,25 @@ describe('the end of a body with no foot under it', () => {
 
     expect(get('body').dataset.foot).toBe(String(clear));
   });
+
+  it('fades while there is more, and not over the keys, where the field being typed in comes to rest', () => {
+    Object.assign(shell, { layout: 'phone', body: { room: 300, content: 900 } });
+    const drawn = () => {
+      act(() =>
+        root.render(
+          <LayerBody foot={24} fades testID="body">
+            {null}
+          </LayerBody>,
+        ),
+      );
+
+      return get('body').nextElementSibling != null;
+    };
+    expect(drawn()).toBe(true);
+
+    keys.up = true;
+    expect(drawn()).toBe(false);
+  });
 });
 
 describe('a pick reviewed 250 at a time (AG-04)', () => {
@@ -502,13 +525,15 @@ describe('a save left without an answer (AG-03)', () => {
     press('review.cancel');
     press(DISCARD);
     expect(get(UNSURE).textContent).toBe(
-      'Soirely could not confirm a save.5 guests from contacts, sent at 09:41.Check now',
+      'Soirely could not confirm a save.5 guests from contacts, sent at\u00a009:41.Check now',
     );
     press(ACT);
     press(ACT);
     expect([get(ACT).textContent, onList()]).toEqual(['Checking…', 1000]);
     answer();
-    expect(get(UNSURE).textContent).toMatch(/Checked at 09:41\. Still unconfirmed\.Check again$/u);
+    expect(get(UNSURE).textContent).toMatch(
+      /Checked at\u00a009:41\. Still unconfirmed\.Check again$/u,
+    );
     press(ACT);
     answer();
 
@@ -562,7 +587,7 @@ describe('a save left without an answer (AG-03)', () => {
     answer();
 
     expect(all()).toHaveLength(1);
-    expect(get(UNSURE).textContent).toMatch(/from a pasted list, sent at 09:20/u);
+    expect(get(UNSURE).textContent).toMatch(/from a pasted list, sent at\u00a009:20/u);
   });
 
   it('has a button for each that says which save it asks about (AG-12)', () => {
@@ -572,8 +597,8 @@ describe('a save left without an answer (AG-03)', () => {
     );
 
     expect(names).toEqual([
-      'Check now. 5 guests from contacts, sent at 09:32.',
-      'Check now. 6 guests from a pasted list, sent at 09:20.',
+      'Check now, 5 guests from contacts, sent at 09:32',
+      'Check now, 6 guests from a pasted list, sent at 09:20',
     ]);
   });
 

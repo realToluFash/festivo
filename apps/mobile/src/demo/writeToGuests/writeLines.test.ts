@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   barLine,
+  runOn,
   cancelQuestion,
   channelNames,
   chipWord,
@@ -182,7 +183,7 @@ describe('a scheduled message in the box', () => {
 
 describe('the line under the title while To is out of sight', () => {
   const under = (to: To, count: number) =>
-    each((language) => barLine(speechIn(language).t, to, SAVED, count).join(' · '));
+    each((language) => barLine(speechIn(language), to, SAVED, count).join(' · '));
   const ticked: To = { kind: 'chosen', ids: CHOSEN };
 
   it('says a named audience with its count, and All guests short', () => {
@@ -205,7 +206,7 @@ describe('the line under the title while To is out of sight', () => {
   it('keeps the count of a saved audience with a dot in its name', () => {
     const lagos = { ...SAVED[0]!, id: 'lagos', name: 'Family · Lagos' };
 
-    expect(barLine(en.t, { kind: 'saved', id: 'lagos' }, [lagos], 9)).toEqual([
+    expect(barLine(en, { kind: 'saved', id: 'lagos' }, [lagos], 9)).toEqual([
       'To Family · Lagos',
       '9 guests',
     ]);
@@ -213,9 +214,7 @@ describe('the line under the title while To is out of sight', () => {
 
   it('says when a count that cannot be made again was made, and nothing where none is shown', () => {
     const offline = (to: To, count: number) =>
-      each((language) =>
-        barLine(speechIn(language).t, to, SAVED, count, null, '09:36').join(' · '),
-      );
+      each((language) => barLine(speechIn(language), to, SAVED, count, null, '09:36').join(' · '));
 
     expect(offline(COMING, 64)).toEqual([
       'To Coming · 64 guests · as of 09:36',
@@ -226,6 +225,23 @@ describe('the line under the title while To is out of sight', () => {
     expect(offline(FILTER, 31)[0]).toBe('To 31 matching guests · as of 09:36');
     expect(offline(ticked, 3)[0]).toBe('To 3 selected guests');
     expect(offline({ kind: 'filter', conditions: [] }, 0)[0]).toBe('To filtered guests');
+  });
+
+  it('says the day of a count made on an earlier one, and runs on where it cannot fit a line', () => {
+    const read = '2026-10-23T23:58';
+    const offline = (to: To, count: number) =>
+      each((language) =>
+        runOn(barLine(speechIn(language), to, SAVED, count, null, read), read).join(' / '),
+      );
+
+    expect(offline(COMING, 64)).toEqual([
+      `To Coming · 64 guests ·${NB}as of Friday 23${NB}Oct at${NB}23:58`,
+      `Para: Viene · 64 invitados ·${NB}actualizado: viernes, 23${NB}oct, 23:58`,
+      `À${NB}: Vient · 64 invités ·${NB}mis à jour le vendredi 23${NB}oct. à${NB}23:58`,
+      `Para: Vem · 64 convidados ·${NB}atualizado: sexta-feira, 23/10, 23:58`,
+    ]);
+    expect(offline(ticked, 3)[0]).toBe('To 3 selected guests');
+    expect(runOn(['64 guests', 'as of 09:36'], '09:36')).toEqual(['64 guests', 'as of 09:36']);
   });
 
   it('counts chosen guests and a filter’s, and says a filter alone until it has a condition', () => {

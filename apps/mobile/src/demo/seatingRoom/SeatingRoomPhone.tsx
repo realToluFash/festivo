@@ -359,6 +359,7 @@ function PlanPage({
     <View ref={frame} collapsable={false} style={shared.fill} onLayout={onRoom}>
       <ScreenScroll.Provider value={body.screenScroll}>
         <FlatList
+          removeClippedSubviews={false}
           renderScrollComponent={(props) => <HeldScroll {...props} held={scroll} />}
           data={list.items}
           keyExtractor={(item) => `${item.kind}.${item.key}`}

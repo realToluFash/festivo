@@ -1,13 +1,15 @@
 import type { PickedPerson } from '@soirely/domain';
 import { useFocusEffect } from 'expo-router';
 import { Keyboard, StyleSheet, View } from 'react-native';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { useShell } from '../../components/settingsShell.ts';
 import { useSystemBack } from '../../components/useSystemBack.ts';
+import { Behind } from '../Behind.tsx';
 import { EventsShell } from '../events/Route.tsx';
 import { type Sent, joined, newSubmission } from '../addGuest/guestFormRules.ts';
+import { BEFORE } from '../addGuest/guestFormSample.ts';
 import { type FormStart, startOf as blank } from '../addGuest/guestFormStates.ts';
 import { addedLine } from '../addGuest/guestFormWords.ts';
 import {
@@ -23,7 +25,7 @@ import { SORTED } from '../guestList/guestListSample.ts';
 import { listWords } from '../guestList/guestListWords.ts';
 import { longListAt } from '../guestList/longList.ts';
 import type { Lands } from '../guestList/useLanding.ts';
-import type { Shows } from '../guestList/GuestListScreen.tsx';
+import type { Dismissing, Shows } from '../guestList/GuestListScreen.tsx';
 import { Guests } from '../guestPage/GuestPageScreen.tsx';
 import { SpeechProvider as GuestSpeech } from '../guestPage/GuestPageSpeech.tsx';
 import { VIEWER_LOOKING } from '../overviewStages/overviewStagesSample.ts';
@@ -40,10 +42,9 @@ import {
   useVisit,
   visitNow,
 } from '../overviewStages/overviewStagesVisit.ts';
-import { hiddenBehind } from '../layerHooks.ts';
 import { AddedToast, LeaveAsk } from './AddingGuestsAsk.tsx';
 import { AddGuestForm } from './AddingGuestsForm.tsx';
-import { restIn, unsureIn, withRest, withUnsure } from './addingGuestsKept.ts';
+import { laterOn, restIn, unsureIn, withRest, withUnsure } from './addingGuestsKept.ts';
 import { fullAt, fullGuests, roomOf } from './addingGuestsNaming.ts';
 import { type Added, OnList, type OpensOn } from './AddingGuestsOnList.tsx';
 import { ChoosePeople, NumberSheet, PickerStandIn } from './AddingGuestsPicks.tsx';
@@ -77,7 +78,13 @@ import {
   withAnother,
   withFunmi,
 } from './addingGuestsSample.ts';
-import { type AddingStart, STARTS, type StateKey, type UnsureStart } from './addingGuestsStates.ts';
+import {
+  type AddingStart,
+  STARTS,
+  type StateKey,
+  type UnsureGuestStart,
+  type UnsureStart,
+} from './addingGuestsStates.ts';
 import type { Language, Say } from './addingGuestsWords.ts';
 import { SpeechProvider, useSpeech } from './AddingGuestsSpeech.tsx';
 import {
@@ -85,9 +92,12 @@ import {
   type Asked,
   type Unsure,
   type UnsureBatch,
+  afterLeaving,
   answeredAs,
   asked,
   keyOf,
+  leftAt,
+  turnedBy,
   without,
 } from './addingGuestsUnsure.ts';
 import { draftOf, useReview } from './useReview.ts';
@@ -97,7 +107,8 @@ const FROM_THE_TOP: ListPlace = { choice: 'all', typed: '', pressed: new Map(), 
 
 export function AddingGuestsScreen({ state, language }: { state: StateKey; language: Language }) {
   const start = STARTS[state];
-  const wedding = start.funmi ? withFunmi() : SORTED;
+  const one = start.unsure.some((save) => 'draft' in save);
+  const wedding = start.funmi ? withFunmi() : one ? BEFORE : SORTED;
   const before = start.event === 'wedding' ? wedding : fullGuests(start.event);
 
   return (
@@ -194,12 +205,19 @@ function savedBefore(before: readonly Guest[], { people, from }: Part) {
 }
 
 function unsureOf(
-  { text, held, ...start }: UnsureStart,
+  save: UnsureStart | UnsureGuestStart,
   at: number,
+  id: string,
   guests: readonly Guest[],
-): UnsureBatch {
+): Unsure {
+  if ('draft' in save) {
+    const { draft, ...asked } = save;
+
+    return { ...asked, sent: newSubmission(id, draft), named: true };
+  }
+  const { text, people, held, ...start } = save;
   const listed = listedOf(guests);
-  const draft = draftOf(start.source, text, listed);
+  const draft = draftOf(start.source, text, listed, people);
   const batch = batchOf(judged(draft.reading.rows, listed), `unsure.${at}`);
 
   return { ...start, batch, draft: held ? draft : null };
@@ -207,6 +225,11 @@ function unsureOf(
 
 function addedOf({ key, draft: { fullName, companions } }: Sent): Added {
   return { guest: key, name: fullName.trim(), companions: companions.items.length };
+}
+
+/** A page over Guests leaves it as another tab does: what had only to be dismissed is gone on the way back. */
+function withoutPast(visit: Visit, event: string): Visit {
+  return withUnsure(visit, event, afterLeaving(unsureIn(visit, event)));
 }
 
 interface Opened {
@@ -218,12 +241,15 @@ interface Opened {
 function openedAt(
   t: Say,
   start: AddingStart,
-  { draft, added, left }: FormStart,
+  { draft, added, left, reopened }: FormStart,
   before: readonly Guest[],
 ): Opened {
-  const { stage, member } = startOf(start.list, 'phone');
-  const at = start.event === 'wedding' ? longListAt(stage, member) : fullAt(start.event);
-  const { id } = at.told.event;
+  const { stage, member, offlineAsOf } = startOf(start.list, 'phone');
+  const own =
+    start.event === 'wedding' ? longListAt(stage, member, offlineAsOf) : fullAt(start.event);
+  const { id } = own.told.event;
+  const now = start.now ?? own.told.now;
+  const at = { ...own, told: { ...own.told, now } };
   const picked = start.picked ?? start.review;
   if (picked != null && picked.from > 0) {
     const { guests, rest, added: count } = savedBefore(before, picked);
@@ -235,7 +261,8 @@ function openedAt(
     };
   }
   if (start.unsure.length > 0) {
-    const unsure = start.unsure.map((one, nth) => unsureOf(one, nth, before));
+    const sent = start.unsure.map((one, nth) => unsureOf(one, nth, id, before));
+    const unsure = turnedBy(sent, now);
 
     return {
       seen: startVisit(at, before, (visit) => withUnsure(visit, id, unsure)),
@@ -245,7 +272,8 @@ function openedAt(
   }
   const sent = newSubmission(id, draft);
   const after = (visit: Visit) => {
-    if (left != null) return withUnsure(visit, id, [{ ...left, sent }]);
+    if (left != null)
+      return withUnsure(visit, id, turnedBy([{ ...left, sent, named: !reopened }], now));
 
     return added == null ? visit : joined(t, visit, sent);
   };
@@ -283,18 +311,21 @@ function AddingPage({
   const [moved, setMoved] = useState(false);
   const [replacing, setReplacing] = useState<readonly PickedPerson[] | null>(null);
   const rest = restIn(visit, id);
-  const unsure = unsureIn(visit, id);
+  const [pageOver, setPageOver] = useState(false);
+  const kept = unsureIn(visit, id);
+  const unsure = pageOver ? afterLeaving(kept) : kept;
   const [opensOn, setOpensOn] = useState<OpensOn | null>(
     rest != null && start.at === 'list' ? 'rest' : null,
   );
   const [left, setLeft] = useState<string | null>(null);
+  const [next, setNext] = useState<{ save: string } | null>(null);
   const listed = useMemo(() => listedOf(guests), [guests]);
 
   useReadOut(added == null ? null : addedLine(t, added.name, added.companions), { answer: added });
 
   const reopen = useCallback(
     (next: Visit, place: Partial<ListPlace>, on: OpensOn | null) => {
-      keepVisit(next);
+      keepVisit(withoutPast(next, id));
       keepPlace(id, { ...(placeIn(next, id) ?? FROM_THE_TOP), ...place, at: null });
       setOpensOn(on);
       setAt('list');
@@ -317,6 +348,36 @@ function AddingPage({
     }, [id, first]),
   );
   useFocusEffect(useCallback(() => () => setAdded(null), []));
+  const drawnUnsure = useRef(kept);
+  useEffect(() => {
+    drawnUnsure.current = kept;
+  });
+  useEffect(() => {
+    if (pageOver) keepVisit(withUnsure(visitNow(), id, afterLeaving(kept)));
+  }, [id, kept, pageOver]);
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        const now = visitNow();
+        // Another link may have begun its own visit already, with saves this list never had.
+        if (unsureIn(now, id) !== drawnUnsure.current) return;
+        keepVisit(withoutPast(now, id));
+      },
+      [id],
+    ),
+  );
+  useFocusEffect(
+    useCallback(() => {
+      const from = visitNow().now ?? '';
+      const waits = start.passes
+        .filter(({ now }) => now > from)
+        .map(({ after, now }) => setTimeout(() => keepVisit(laterOn(visitNow(), id, now)), after));
+
+      return () => {
+        for (const wait of waits) clearTimeout(wait);
+      };
+    }, [id, start]),
+  );
   const onBatch = useCallback(
     (batch: Batch, part: Part | null) => {
       const count = batch.rows.length;
@@ -396,6 +457,7 @@ function AddingPage({
 
   const go = (next: typeof at) => {
     Keyboard.dismiss();
+    keepVisit(withoutPast(visitNow(), id));
     setToast(null);
     setOpensOn(null);
     setMoved(true);
@@ -463,7 +525,7 @@ function AddingPage({
   };
   const leaveForm = (sent: Sent | null) => {
     toList();
-    if (sent != null) leaveUnsure((now) => ({ ...now, sent }));
+    if (sent != null) leaveUnsure((now) => ({ ...now, sent, named: true }));
   };
   const leave = () => {
     setAsking(false);
@@ -494,15 +556,28 @@ function AddingPage({
     else toList();
   };
   useSystemBack(picking || replacing != null || (at !== 'list' && at !== 'form'), back);
-  const onList = (lands: Lands, shows: Shows) => (
+  const onDismiss = (one: Unsure, { onDismissed, toHeading }: Dismissing) => {
+    const now = visitNow();
+    const was = unsureIn(now, id);
+    const save = leftAt(was, keyOf(one));
+    onDismissed();
+    keepVisit(withUnsure(now, id, without(was, keyOf(one))));
+    setNext(save == null ? null : { save });
+    if (save == null) toHeading();
+  };
+  const onList = (lands: Lands, shows: Shows, dismissing: Dismissing) => (
     <OnList
       added={added}
       rest={rest}
       lands={lands}
       opensOn={opensOn}
       unsure={unsure}
+      empty={guests.length === 0}
       left={left}
       onLeftRead={() => setLeft(null)}
+      dismissing={dismissing}
+      next={next}
+      onDismiss={(one) => onDismiss(one, dismissing)}
       onLanded={() => setOpensOn(null)}
       onShow={({ guest }) => {
         setAdded(null);
@@ -523,7 +598,7 @@ function AddingPage({
 
   return (
     <View style={styles.fill}>
-      <View style={styles.fill} {...hiddenBehind(listCovered)}>
+      <Behind covered={listCovered} style={styles.fill}>
         <GuestSpeech language={language}>
           <Guests
             key={list.id}
@@ -531,6 +606,7 @@ function AddingPage({
             list={list.start}
             filter={list.filter}
             covered={listCovered}
+            onPageOver={setPageOver}
             ways={{
               [WORDS.add]: write,
               [WORDS.fromContacts]: pick,
@@ -539,7 +615,7 @@ function AddingPage({
             notices={added == null && rest == null && unsure.length === 0 ? null : onList}
           />
         </GuestSpeech>
-      </View>
+      </Behind>
       {writing != null && (
         <AddGuestForm
           start={writing}

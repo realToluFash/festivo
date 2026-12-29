@@ -96,7 +96,7 @@ export function FormPage({
         testID={testID}
       />
       {marked && <RefusedNotice marked={marked} pinned testID={testID} />}
-      <LayerBody handle={body} foot={foot} testID={`${testID}.body`}>
+      <LayerBody handle={body} foot={foot} fades={column && !docked} testID={`${testID}.body`}>
         <View style={styles.cards}>
           {column && (
             <PageTitle event={event} ref={headRef ?? null} testID={testID}>

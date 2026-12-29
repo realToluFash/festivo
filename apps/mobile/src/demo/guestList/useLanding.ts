@@ -13,6 +13,9 @@ export interface Landing {
 /** Brings a notice to the list's top, and only where the list as it opens would hide some of it. Gives back what stops it. */
 export type Lands = (landing: Landing, then: () => void) => () => void;
 
+/** Scrolls as far as it takes to have all of a notice's button clear of the list's ends, wherever the list has been taken since it opened. Gives back what stops it. */
+export type Reveals = (landing: Landing) => () => void;
+
 const DRAWS_MS = 350;
 const SETTLES_MS = 160;
 const LOOKS = 4;
@@ -23,7 +26,9 @@ export function useLanding(
   { frame, offset, foot, scrolls }: Placing,
   /** How much of the top stays covered while the list's own head is there. */
   covered: () => number,
-): { lands: Lands; onTouched: () => void } {
+  /** How much of its foot is seen only through a fade. */
+  fades = 0,
+): { lands: Lands; reveals: Reveals; onTouched: () => void } {
   const touched = useRef(false);
   const over = useRef(covered);
   useEffect(() => {
@@ -69,6 +74,34 @@ export function useLanding(
     },
     [foot, frame, list, offset, scrolls],
   );
+  const reveals = useCallback<Reveals>(
+    ({ notice, through }) => {
+      const wait = setTimeout(
+        () =>
+          notice.current?.measureInWindow((_x, top) =>
+            through.current?.measureInWindow((_throughX, throughTop, _throughWide, throughTall) =>
+              frame.current?.measureInWindow((_frameX, frameTop, _frameWide, frameTall) => {
+                const under =
+                  throughTop + throughTall + CLEAR - (frameTop + frameTall - Math.max(foot, fades));
+                const start = frameTop + over.current() + CLEAR;
+                const by =
+                  under > 0 ? under : throughTop < start ? Math.max(top - start, under) : 0;
+                if (by === 0) return;
+                scrolls.asked();
+                list.current?.scrollToOffset({
+                  offset: Math.max(0, offset.current + by),
+                  animated: false,
+                });
+              }),
+            ),
+          ),
+        SETTLES_MS,
+      );
 
-  return { lands, onTouched };
+      return () => clearTimeout(wait);
+    },
+    [fades, foot, frame, list, offset, scrolls],
+  );
+
+  return { lands, reveals, onTouched };
 }

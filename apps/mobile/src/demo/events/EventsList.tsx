@@ -864,7 +864,7 @@ function GuestTile({
       onPress={onPress}
       accessibilityRole="togglebutton"
       accessibilityState={{ checked: on }}
-      accessibilityLabel={`${name}, ${figure}, ${line}, ${G.tileOpens[id]}`}
+      accessibilityLabel={G.tileReads[id](figure, line)}
       testID={`events.guests.${id}`}
     >
       <View style={styles.tileName}>

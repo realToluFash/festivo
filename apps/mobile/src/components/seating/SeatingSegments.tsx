@@ -38,6 +38,8 @@ export function SeatingSegments<K extends string>({
         { borderRadius: radius },
       ]}
       accessibilityRole="tablist"
+      // Android would read the box itself, which has no words, as "Tab List, null"; its tabs are still read.
+      importantForAccessibility="no"
     >
       {items.map(({ key, label, icon }) => {
         const lit = key === on;

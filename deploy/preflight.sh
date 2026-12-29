@@ -16,7 +16,7 @@ fail() { printf 'FAIL  %s\n' "$1"; failed=1; }
 optional=" PHP_MEMORY_LIMIT PHP_BUILD_MEMORY_LIMIT EXPO_ACCESS_TOKEN MINIMUM_APP_VERSION_IOS MINIMUM_APP_VERSION_ANDROID TERMS_EFFECTIVE_DATE PHONE_CODES_SMS_CLOSED_COUNTRIES EVENT_SMS_CLOSED_COUNTRIES PADDLE_REVIEW_ACCOUNT_IDS ENTERPRISE_OFFER_LAST_START SOIRELY_SCHEME CORS_EXPO_WEB_ORIGIN RP_HOST SOIRELY_ANDROID_CERT_SHA256 SOIRELY_APPLE_APP_ID DEPLOY_KIND INBOX_HOST INBOX_PASSWORD AXIOM_TOKEN OAUTH_GOOGLE_APP_CLIENT_ID PADDLE_API_BASE PADDLE_API_KEY PADDLE_WEBHOOK_SECRET PADDLE_CLIENT_TOKEN "
 
 # The channels a QA deploy (DEPLOY_KIND=qa) may leave off, by leaving their keys empty (sc-127942).
-channels="mail webhook:MAIL_WEBHOOK_SECRET MAIL_WEBHOOK_ALLOWED_RANGES
+channels="mail provider:MAIL_EVENTS_TOPIC_ARN MAIL_INBOUND_TOPIC_ARN MAIL_INBOUND_BUCKET
 storage:STORAGE_ENDPOINT STORAGE_PUBLIC_ENDPOINT STORAGE_KEY STORAGE_SECRET STORAGE_BUCKET_PRIVATE STORAGE_BUCKET_PUBLIC STORAGE_REGION
 SMS:SMS_CODES_ACCOUNT_SID SMS_CODES_API_KEY_SID SMS_CODES_API_KEY_SECRET SMS_CODES_AUTH_TOKEN SMS_CODES_FROM SMS_EVENTS_ACCOUNT_SID SMS_EVENTS_API_KEY_SID SMS_EVENTS_API_KEY_SECRET SMS_EVENTS_AUTH_TOKEN SMS_EVENTS_FROM SMS_ALPHANUMERIC_SENDERS
 WhatsApp:WHATSAPP_PHONE_NUMBER_ID WHATSAPP_ACCESS_TOKEN WHATSAPP_APP_SECRET WHATSAPP_BUSINESS_ACCOUNT_ID WHATSAPP_PORTFOLIO_NUMBERS
@@ -29,7 +29,7 @@ the list of Soirely's own organisations:SOIRELY_OWN_ORGANISATIONS"
 
 # Values generated per environment, which must never come from the repository.
 secrets="APP_SECRET MERCURE_PUBLISHER_KEY MERCURE_SUBSCRIBER_KEY JWT_PASSPHRASE TWO_FACTOR_KEY GUEST_COMPLAINT_KEY
-POSTGRES_PASSWORD REDIS_PASSWORD INBOX_PASSWORD MAIL_WEBHOOK_SECRET MAIL_INBOUND_SECRET STORAGE_SECRET SMS_CODES_API_KEY_SECRET SMS_CODES_AUTH_TOKEN SMS_EVENTS_API_KEY_SECRET SMS_EVENTS_AUTH_TOKEN
+POSTGRES_PASSWORD REDIS_PASSWORD INBOX_PASSWORD STORAGE_SECRET SMS_CODES_API_KEY_SECRET SMS_CODES_AUTH_TOKEN SMS_EVENTS_API_KEY_SECRET SMS_EVENTS_AUTH_TOKEN
 WHATSAPP_ACCESS_TOKEN WHATSAPP_WEBHOOK_VERIFY_TOKEN WHATSAPP_APP_SECRET VAPID_PRIVATE_KEY
 OAUTH_GOOGLE_WEB_CLIENT_SECRET OAUTH_APPLE_WEB_PRIVATE_KEY ASSISTANT_API_KEY AXIOM_TOKEN PADDLE_API_KEY PADDLE_WEBHOOK_SECRET"
 
@@ -283,96 +283,28 @@ elif [ -n "${JOURNALD_CONFIG_FILE:-}" ] || command -v systemd-analyze >/dev/null
   fail "the journal's configuration could not be read (systemd-analyze cat-config systemd/journald.conf printed nothing): the deploy cannot tell how long lines are kept"
 fi
 
-# Prints a number's lowest $2 bits.
-to_bits() {
-  local i out=""
-  for (( i = $2 - 1; i >= 0; i-- )); do out+=$(( ($1 >> i) & 1 )); done
-  printf '%s' "$out"
+# Mail goes through Amazon SES in Ireland, and the API trusts only what SNS signs for the two topics
+# named here (sc-218916). A QA deploy sends to Mailpit and may leave all three empty.
+mail_ok=1 mail_set=0
+mail_is() {
+  local value
+  value="$(value_of "$1")"
+  [ -z "$value" ] && return
+  mail_set=$(( mail_set + 1 ))
+  [[ "$value" =~ $2 ]] || { fail "$1 is not $3"; mail_ok=0; }
 }
-
-# Prints an IPv4 or IPv6 address as its 32 or 128 bits, or nothing.
-bits_of() {
-  local ip="$1" out="" part head tail fill i v4 h=() t=() groups=()
-  if [[ "$ip" =~ ^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})$ ]]; then
-    for part in "${BASH_REMATCH[@]:1}"; do
-      (( 10#$part <= 255 )) || return
-      out+="$(to_bits $(( 10#$part )) 8)"
-    done
-    printf '%s' "$out"
-    return
-  fi
-  [[ "$ip" == *:* && "$ip" != *::*::* ]] || return
-  if [[ "$ip" =~ ^(.*:)([0-9]+\.[0-9.]+)$ ]]; then
-    head="${BASH_REMATCH[1]}"
-    v4="$(bits_of "${BASH_REMATCH[2]}")"
-    [ -n "$v4" ] || return
-    ip="$head$(printf '%x:%x' $(( 2#${v4:0:16} )) $(( 2#${v4:16} )))"
-  fi
-  [[ "$ip" == :* && "$ip" != ::* ]] && return
-  [[ "$ip" == *: && "$ip" != *:: ]] && return
-  if [[ "$ip" == *::* ]]; then
-    head="${ip%%::*}" tail="${ip#*::}"
-    [ -n "$head" ] && IFS=: read -ra h <<<"$head"
-    [ -n "$tail" ] && IFS=: read -ra t <<<"$tail"
-    fill=$(( 8 - ${#h[@]} - ${#t[@]} ))
-    (( fill >= 1 )) || return
-  else
-    IFS=: read -ra h <<<"$ip"
-    fill=0
-    (( ${#h[@]} == 8 )) || return
-  fi
-  groups=("${h[@]}")
-  for (( i = 0; i < fill; i++ )); do groups+=(0); done
-  groups+=("${t[@]}")
-  for part in "${groups[@]}"; do
-    [[ "$part" =~ ^[0-9a-fA-F]{1,4}$ ]] || return
-    out+="$(to_bits $(( 16#$part )) 16)"
-  done
-  printf '%s' "$out"
-}
-
-# Not globally reachable, from IANA's special-purpose registries (RFC 6890, RFC 8190);
-# IPv6 must also lie in global unicast, 2000::/3 (RFC 4291).
-ipv4_unreachable="0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12 192.0.0.0/24
-192.0.2.0/24 192.168.0.0/16 198.18.0.0/15 198.51.100.0/24 203.0.113.0/24 224.0.0.0/4 240.0.0.0/4"
-ipv6_unreachable="2001::/23 2001:db8::/32 2002::/16 3fff::/20"
-
-# Succeeds when the item is an address or range, every address of which an internet caller can come from.
-reachable_range() {
-  local bits len=32 blocked block prefix list="$ipv4_unreachable"
-  bits="$(bits_of "${1%%/*}")"
-  [ -n "$bits" ] || return 1
-  (( ${#bits} == 128 )) && len=128 list="$ipv6_unreachable"
-  if [[ "$1" == */* ]]; then
-    [[ "${1#*/}" =~ ^[0-9]{1,3}$ ]] && (( 10#${1#*/} <= len )) || return 1
-    len=$(( 10#${1#*/} ))
-  fi
-  (( ${#bits} == 128 )) && { (( len >= 3 )) && [ "${bits:0:3}" = 001 ] || return 1; }
-  for blocked in $list; do
-    block="$(bits_of "${blocked%/*}")" prefix="${blocked#*/}"
-    (( len < prefix )) && prefix=$len
-    [ "${bits:0:prefix}" = "${block:0:prefix}" ] && return 1
-  done
-  return 0
-}
-
-items=0 refused=()
-IFS=, read -ra ranges <<<"$(value_of MAIL_WEBHOOK_ALLOWED_RANGES)"
-for range in "${ranges[@]}"; do
-  range="${range#"${range%%[![:space:]]*}"}"
-  range="${range%"${range##*[![:space:]]}"}"
-  [ -z "$range" ] && continue
-  items=$(( items + 1 ))
-  reachable_range "$range" || refused+=("$range")
-done
-if [ "$items" = 0 ] && [ "$qa" = 1 ]; then
-  ok "MAIL_WEBHOOK_ALLOWED_RANGES is empty: no webhook is accepted (QA)"
-elif [ "$items" = 0 ]; then
-  fail "MAIL_WEBHOOK_ALLOWED_RANGES holds no range: set the provider's published ranges"
-elif [ "${#refused[@]}" != 0 ]; then
-  fail "MAIL_WEBHOOK_ALLOWED_RANGES holds ${refused[*]}: not an address or range, or not one an internet caller comes from, so the API would refuse every webhook; set the provider's published ranges"
-else
-  ok "MAIL_WEBHOOK_ALLOWED_RANGES holds only ranges an internet caller comes from"
+mail_is MAIL_EVENTS_TOPIC_ARN '^arn:aws:sns:eu-west-1:[0-9]{12}:[A-Za-z0-9_-]+$' "an SNS topic in eu-west-1 (arn:aws:sns:eu-west-1:<account>:<topic>), so every delivery report would be refused"
+mail_is MAIL_INBOUND_TOPIC_ARN '^arn:aws:sns:eu-west-1:[0-9]{12}:[A-Za-z0-9_-]+$' "an SNS topic in eu-west-1 (arn:aws:sns:eu-west-1:<account>:<topic>), so every guest's reply would be refused"
+if [ "$mail_set" != 0 ] && [ "$(value_of MAIL_EVENTS_TOPIC_ARN)" = "$(value_of MAIL_INBOUND_TOPIC_ARN)" ]; then
+  fail "MAIL_EVENTS_TOPIC_ARN and MAIL_INBOUND_TOPIC_ARN are the same topic"; mail_ok=0
+fi
+if [ "$qa" = 0 ] && ! [[ "$(value_of MAILER_DSN)" =~ ^ses\+api://[^:@/]+:[^:@/]+@default(\?region=eu-west-1)?$ ]]; then
+  fail "MAILER_DSN is not SES in eu-west-1 (ses+api://<access key id>:<secret, URL-encoded>@default)"; mail_ok=0
+fi
+if [ "$mail_ok" = 1 ] && [ "$mail_set" = 0 ]; then
+  ok "the mail provider's topics are empty: no webhook is accepted"
+elif [ "$mail_ok" = 1 ]; then
+  ok "mail goes through, and is reported by, Amazon SES in eu-west-1"
 fi
 
 # The backup container's own file: the bucket's write-only credentials, and the

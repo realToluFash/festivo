@@ -6,8 +6,8 @@ import { type TextHandle, TitleCap } from '../../components/Text.tsx';
 import { titleSize } from '../../layout/textSize.ts';
 import { useSideListWidth } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { Behind } from '../Behind.tsx';
 import { EventsShell } from '../events/Route.tsx';
-import { hiddenBehind } from '../layerHooks.ts';
 import { TOLD, VIEWER_LOOKING, shownSample } from '../overviewStages/overviewStagesSample.ts';
 import { WriteFrame, useFoot } from '../writeToGuests/WriteFrame.tsx';
 import { type ListActs, MessagesList } from '../writeToGuests/WriteList.tsx';
@@ -72,7 +72,7 @@ function Page({ start }: { start: Start }) {
 
   return (
     <View ref={root} style={styles.fill} collapsable={false}>
-      <View style={styles.fill} {...hiddenBehind(covered)}>
+      <Behind covered={covered} style={styles.fill}>
         <WriteFrame
           area="messages"
           shown={shown}
@@ -84,14 +84,14 @@ function Page({ start }: { start: Start }) {
           onElse={onElse}
         >
           <View style={styles.columns}>
-            <View
+            <Behind
+              covered={over}
               style={[
                 phone ? styles.fill : { width: listWidth },
                 layout === 'portrait' && styles.listUpright,
                 over && styles.behind,
               ]}
               pointerEvents={over ? 'none' : 'auto'}
-              {...hiddenBehind(over)}
             >
               <MessagesList
                 flow={list.flow}
@@ -116,7 +116,7 @@ function Page({ start }: { start: Start }) {
                 newRef={write}
               />
               {!phone && <FootFade height={foot} />}
-            </View>
+            </Behind>
             {timeline && (
               <View style={[styles.fill, !phone && styles.pane]}>
                 <AutomaticPane automatic={automatic} onElse={onElse} />
@@ -124,7 +124,7 @@ function Page({ start }: { start: Start }) {
             )}
           </View>
         </WriteFrame>
-      </View>
+      </Behind>
       <AutomaticLayers automatic={automatic} root={root} />
     </View>
   );

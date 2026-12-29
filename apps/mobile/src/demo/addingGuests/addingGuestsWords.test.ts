@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import type { Match, Summary } from './addingGuestsRules.ts';
-import type { UnsureBatch } from './addingGuestsUnsure.ts';
+import { EMPTY_DRAFT, type GuestDraft } from '../addGuest/guestFormRules.ts';
+import type { Unsure, UnsureBatch, UnsureGuest } from './addingGuestsUnsure.ts';
 import {
   LANGUAGES,
   type Language,
   STORY_WORDS,
   addLabel,
+  calledAs,
   entryOf,
   introOf,
   noticeOf,
@@ -308,7 +310,36 @@ describe('a save nobody confirmed (AG-03)', () => {
     );
   });
 
-  it('names the save each button is for, by itself, in every language (AG-12)', () => {
+  it('says a save is past its day with what it was and when, and lets it be dismissed', () => {
+    expect(LANGUAGES.map((language) => said({ stands: 'expired' }, language))).toEqual([
+      [
+        'Soirely could not confirm this save.',
+        '5 guests from contacts, sent at 09:32.',
+        'Check the guest list before adding anyone again.',
+        'Dismiss',
+      ],
+      [
+        'Soirely no ha podido confirmar si se han guardado los datos.',
+        '5 invitados de sus contactos. Envío a las 09:32.',
+        'Compruebe la lista de invitados antes de volver a añadir a nadie.',
+        'Descartar',
+      ],
+      [
+        'Soirely n’a pas pu confirmer cet ajout.',
+        '5 invités issus des contacts. Envoi à 09:32.',
+        'Vérifiez la liste des invités avant d’ajouter à nouveau qui que ce soit.',
+        'Écarter',
+      ],
+      [
+        'A Soirely não conseguiu confirmar se os dados foram guardados.',
+        '5 convidados dos contactos. Envio às 09:32.',
+        'Consulte a lista de convidados antes de voltar a adicionar alguém.',
+        'Dispensar',
+      ],
+    ]);
+  });
+
+  it('names the save each button is for, by itself (AG-12)', () => {
     const button = (one: Partial<UnsureBatch>, language: Language = 'en') =>
       unsureWords(speechIn(language).t, language, { ...lost, ...one }).said;
     const six = { rows: Array.from({ length: 6 }) as typeof rows, key: 'b' };
@@ -319,18 +350,147 @@ describe('a save nobody confirmed (AG-03)', () => {
       button({ checkedAt: '2026-10-24T08:38:00Z' }),
       button({ stands: 'checking' }),
       button({ stands: 'notSaved', draft: {} as UnsureBatch['draft'] }),
+      button({ stands: 'expired' }),
     ]).toEqual([
-      'Check now. 5 guests from contacts, sent at 09:32.',
-      'Check now. 6 guests from a pasted list, sent at 09:20.',
-      'Check again. 5 guests from contacts, sent at 09:32.',
-      'Checking… 5 guests from contacts, sent at 09:32.',
-      'Review again. Those 5 guests were not added. From contacts, sent at 09:32. Nothing was saved.',
+      'Check now, 5 guests from contacts, sent at 09:32',
+      'Check now, 6 guests from a pasted list, sent at 09:20',
+      'Check again, 5 guests from contacts, sent at 09:32',
+      'Checking…, 5 guests from contacts, sent at 09:32',
+      'Review again, 5 guests from contacts, sent at 09:32',
+      'Dismiss, 5 guests from contacts, sent at 09:32',
     ]);
-    for (const language of LANGUAGES) {
-      const { action, said } = unsureWords(speechIn(language).t, language, lost);
-      expect(said.startsWith(`${action}. 5 `)).toBe(true);
-    }
   });
+
+  const NBS = '\u202f';
+  const inWords = {
+    en: ['Check now', 'Check again', 'Dismiss'],
+    es: ['Comprobar ahora', 'Volver a comprobar', 'Descartar'],
+    fr: ['Vérifier maintenant', 'Vérifier à nouveau', 'Écarter'],
+    pt: ['Verificar agora', 'Voltar a verificar', 'Dispensar'],
+  } as const;
+  const COUNTED = {
+    en: [
+      '1 guest from contacts, sent at 09:32',
+      '2 guests from a pasted list, sent at 09:32',
+      '1,000,000 guests from a pasted list, sent at 09:32',
+      'Add guest, no companions, sent at 09:32',
+      'Add guest, 1 companion, sent at 09:32',
+      'Add guest, 2 companions, sent at 09:32',
+      'Add guest, 1,000,000 companions, sent at 09:32',
+      'Kelechi Nwosu, sent at 09:32',
+      'Kelechi Nwosu and 1 companion, sent at 09:32',
+      'Kelechi Nwosu and 2 companions, sent at 09:32',
+      'Kelechi Nwosu and 1,000,000 companions, sent at 09:32',
+    ],
+    es: [
+      '1 invitado de sus contactos, envío a las 09:32',
+      '2 invitados de una lista pegada, envío a las 09:32',
+      '1.000.000 de invitados de una lista pegada, envío a las 09:32',
+      'Añadir invitado, sin acompañantes, envío a las 09:32',
+      'Añadir invitado, 1 acompañante, envío a las 09:32',
+      'Añadir invitado, 2 acompañantes, envío a las 09:32',
+      'Añadir invitado, 1.000.000 de acompañantes, envío a las 09:32',
+      'Kelechi Nwosu, envío a las 09:32',
+      'Kelechi Nwosu y 1 acompañante, envío a las 09:32',
+      'Kelechi Nwosu y 2 acompañantes, envío a las 09:32',
+      'Kelechi Nwosu y 1.000.000 de acompañantes, envío a las 09:32',
+    ],
+    fr: [
+      '1 invité issu des contacts, envoi à 09:32',
+      '2 invités issus d’une liste collée, envoi à 09:32',
+      `1${NBS}000${NBS}000 d’invités issus d’une liste collée, envoi à 09:32`,
+      'Ajouter un invité, sans accompagnant, envoi à 09:32',
+      'Ajouter un invité, 1 accompagnant, envoi à 09:32',
+      'Ajouter un invité, 2 accompagnants, envoi à 09:32',
+      `Ajouter un invité, 1${NBS}000${NBS}000 d’accompagnants, envoi à 09:32`,
+      'Kelechi Nwosu, envoi à 09:32',
+      'Kelechi Nwosu et 1 accompagnant, envoi à 09:32',
+      'Kelechi Nwosu et 2 accompagnants, envoi à 09:32',
+      `Kelechi Nwosu et 1${NBS}000${NBS}000 d’accompagnants, envoi à 09:32`,
+    ],
+    pt: [
+      '1 convidado dos contactos, envio às 09:32',
+      '2 convidados de uma lista colada, envio às 09:32',
+      `1${NB}000${NB}000 de convidados de uma lista colada, envio às 09:32`,
+      'Adicionar convidado, sem acompanhantes, hora de envio: 09:32',
+      'Adicionar convidado, 1 acompanhante, hora de envio: 09:32',
+      'Adicionar convidado, 2 acompanhantes, hora de envio: 09:32',
+      `Adicionar convidado, 1${NB}000${NB}000 de acompanhantes, hora de envio: 09:32`,
+      'Kelechi Nwosu, envio às 09:32',
+      'Kelechi Nwosu e 1 acompanhante, envio às 09:32',
+      'Kelechi Nwosu e 2 acompanhantes, envio às 09:32',
+      `Kelechi Nwosu e 1${NB}000${NB}000 de acompanhantes, envio às 09:32`,
+    ],
+  } as const;
+  const STANDS = [
+    { stands: 'unsure', checkedAt: null },
+    { stands: 'unsure', checkedAt: '2026-10-24T08:38:00Z' },
+    { stands: 'expired', checkedAt: null },
+  ] as const;
+
+  it.each(LANGUAGES)(
+    'calls every button by its word, a comma, and its own save, at each count, in %s',
+    (language) => {
+      const { t } = speechIn(language);
+      const of = (length: number) => ({ key: 'a', rows: Array.from({ length }) as typeof rows });
+      const guest = (length: number, named: boolean): UnsureGuest => {
+        const { batch: _batch, source: _source, draft: _draft, ...asked } = lost;
+        const items = Array.from({ length }) as GuestDraft['companions']['items'];
+        const draft = { ...EMPTY_DRAFT, fullName: ' Kelechi Nwosu ' };
+
+        return {
+          ...asked,
+          named,
+          sent: {
+            event: 'wedding',
+            key: 'a',
+            draft: { ...draft, companions: { ...draft.companions, items } },
+          },
+        };
+      };
+      const all: readonly Unsure[] = [
+        { ...lost, batch: of(1) },
+        { ...lost, batch: of(2), source: 'pasted' },
+        { ...lost, batch: of(1_000_000), source: 'pasted' },
+        ...[false, true].flatMap((named) =>
+          [0, 1, 2, 1_000_000].map((companions) => guest(companions, named)),
+        ),
+      ];
+
+      STANDS.forEach((stands, at) =>
+        expect(all.map((one) => unsureWords(t, language, { ...one, ...stands }).said)).toEqual(
+          COUNTED[language].map((which) => `${inWords[language][at]}, ${which}`),
+        ),
+      );
+    },
+  );
+
+  it.each([
+    ['en', 'Dismiss, 3 guests from contacts, sent at 09:32', 'notice', 'of'],
+    ['es', 'Descartar, 3 invitados de sus contactos, envío a las 09:32', 'aviso', 'de'],
+    ['fr', 'Écarter, 3 invités issus des contacts, envoi à 09:32', 'avis', 'sur'],
+    ['pt', 'Dispensar, 3 convidados dos contactos, envio às 09:32', 'aviso', 'de'],
+  ] as const)(
+    'says which of the buttons called the same each one is, and nothing where one is not, in %s',
+    (language, name, notice, of) => {
+      const three = { key: 'a', rows: Array.from({ length: 3 }) as typeof rows };
+      const past: Unsure = { ...lost, batch: three, stands: 'expired' };
+      const later: Unsure = { ...past, sentAt: '2026-10-24T08:33:00Z' };
+      const { t } = speechIn(language);
+      const called = (...all: Unsure[]) => calledAs(t, language, all);
+      const which = (position: number, total: number) =>
+        `${name}, ${notice} ${position} ${of} ${total}`;
+
+      expect(called(past)).toEqual([name]);
+      expect(called(past, later)).toEqual([name, name.replace('09:32', '09:33')]);
+      expect(called(past, later, past)).toEqual([
+        which(1, 2),
+        name.replace('09:32', '09:33'),
+        which(2, 2),
+      ]);
+      expect(called(past, past, past)).toEqual([which(1, 3), which(2, 3), which(3, 3)]);
+    },
+  );
 
   it('gives the hour as each language writes it', () => {
     expect(LANGUAGES.map((language) => said({}, language)[1])).toEqual([

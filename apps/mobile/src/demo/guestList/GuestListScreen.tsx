@@ -69,13 +69,16 @@ import {
 import { named } from './guestListSample.ts';
 import { ListSpeech, useListWords } from './GuestListSpeech.tsx';
 import { longListAt } from './longList.ts';
+import { repeatedTap } from './repeatedTap.ts';
 import type { Returned } from './returnsToRow.ts';
-import type { Lands } from './useLanding.ts';
+import type { Lands, Reveals } from './useLanding.ts';
 
 const NOBODY: readonly Guest[] = [];
 const ROWS_ABOVE = 3;
 /** How long a read takes here to answer, so its waiting can be seen. */
 const ANSWERS_MS = 1200;
+/** Long enough for a notice to have gone from the page. */
+const GOES_MS = 160;
 
 /** Making live sends nothing here: the offer to send invitations is Make live's own, and not this list's. */
 const SENDS_NOTHING: Reach = {
@@ -89,6 +92,16 @@ const SENDS_NOTHING: Reach = {
 
 /** Brings a guest's own row to the reader, open, or reads the list again where they are off it. */
 export type Shows = (guest: string) => void;
+
+/** What the list has for a notice that can be dismissed: the next moves up under the same finger. */
+export interface Dismissing {
+  reveals: Reveals;
+  /** The rest of a repeated tap reaches nothing on the list from here. */
+  onDismissed: () => void;
+  tapGoesOn: () => boolean;
+  /** Where the focus goes once no notice is left. */
+  toHeading: () => void;
+}
 
 export interface OpenGuest {
   guest: Guest;
@@ -112,8 +125,10 @@ export interface Within {
   /** Left out, the visit's own list of the event's guests. */
   guests?: readonly Guest[];
   ways: Readonly<Record<string, () => void>>;
-  notices?: ((lands: Lands, shows: Shows) => ReactNode) | null;
+  notices?: ((lands: Lands, shows: Shows, dismissing: Dismissing) => ReactNode) | null;
   language: Language;
+  /** Told whether a guest's page has the list's place, which it has not beside it. */
+  onPageOver?: ((over: boolean) => void) | undefined;
   /** The guest's own page in place of the stand-in, and the bar's … for the guest whose page is under it. */
   page?: {
     draw: (open: OpenGuest) => ReactNode;
@@ -188,6 +203,8 @@ function ListPage({ within, seen = null, filter = null, covered = false }: PageP
   const title = useRef<TextHandle>(null);
   const answer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const changedAnswer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const gone = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [tap] = useState(repeatedTap);
   const ask = useCallback(
     (then?: () => void) => {
       if (answer.current != null) clearTimeout(answer.current);
@@ -228,6 +245,7 @@ function ListPage({ within, seen = null, filter = null, covered = false }: PageP
     () => () => {
       if (answer.current != null) clearTimeout(answer.current);
       if (changedAnswer.current != null) clearTimeout(changedAnswer.current);
+      if (gone.current != null) clearTimeout(gone.current);
     },
     [],
   );
@@ -307,6 +325,10 @@ function ListPage({ within, seen = null, filter = null, covered = false }: PageP
     if (one.companions.length > 0) setPressed((was) => new Map(was).set(guest, true));
     setReturned({ guest, leads: true });
   };
+  const toHeading = () => {
+    if (gone.current != null) clearTimeout(gone.current);
+    gone.current = setTimeout(() => moveScreenReaderFocus(title.current), GOES_MS);
+  };
   const { notices } = within;
 
   const phone = layout === 'phone';
@@ -334,7 +356,17 @@ function ListPage({ within, seen = null, filter = null, covered = false }: PageP
     pull,
     titleRef: title,
     returned,
-    notices: notices == null ? null : (lands) => notices(lands, shows),
+    notices:
+      notices == null
+        ? null
+        : (lands, reveals) =>
+            notices(lands, shows, {
+              reveals,
+              onDismissed: tap.began,
+              tapGoesOn: tap.goesOn,
+              toHeading,
+            }),
+    tapGoesOn: tap.goesOn,
     onChangedAgain: changed.fails > 0 && !changed.reading ? askChangedAgain : null,
     onTyped: (next: string) => {
       setTyped(next);
@@ -360,6 +392,9 @@ function ListPage({ within, seen = null, filter = null, covered = false }: PageP
 
   const pane = layout === 'landscape' && open != null;
   const alone = pane && fromNinthStep(fontScale);
+  const pageOver = open != null && (!pane || alone);
+  const { onPageOver } = within;
+  useEffect(() => onPageOver?.(pageOver), [onPageOver, pageOver]);
   const outside =
     open != null && pane && !alone && guests.includes(open) && rowOf(view, open.id) == null;
   const foot = phone ? phoneFoot(insets.bottom) : tokens.space6xl;

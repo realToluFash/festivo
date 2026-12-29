@@ -27,7 +27,6 @@ import {
   movedTo,
   movesOf,
   removedAt,
-  removedLine,
   reorders,
   shiftOf,
   swipeOffset,
@@ -47,14 +46,15 @@ export interface RepeatingListProps<T extends Keyed> {
   draft: ListDraft<T>;
   onDraft: (next: ListDraft<T>) => void;
   nameOf: (item: T, at: number) => string;
-  /** What the Undo strip says and a screen reader hears, when the form has words of its own. */
-  removedWords?: (item: T, name: string) => string;
+  /** What the Undo strip says and a screen reader hears. */
+  removedWords: (item: T) => string;
   renderItem: (item: T, at: number) => ReactNode;
   addLabel: string;
   onAdd: () => void;
   most: number;
   mostWords: string;
-  onDragging: (dragging: boolean) => void;
+  /** Left out, the list keeps its order: no handle, no dragging and no moves. */
+  onDragging?: (dragging: boolean) => void;
   testID: string;
 }
 
@@ -65,7 +65,7 @@ interface Drag {
   span: number;
 }
 
-/** sc-190504's shared repeating list: one section card, rows with a handle, a remove icon and an iOS swipe, the add row last and Undo under the card. */
+/** sc-190504's shared repeating list: one section card, rows with a remove icon, an iOS swipe and, where order matters, a handle, the add row last and Undo under the card. */
 export function RepeatingList<T extends Keyed>({
   heading,
   lead,
@@ -74,7 +74,7 @@ export function RepeatingList<T extends Keyed>({
   draft,
   onDraft,
   nameOf,
-  removedWords = (_, name) => removedLine(name),
+  removedWords,
   renderItem,
   addLabel,
   onAdd,
@@ -88,7 +88,7 @@ export function RepeatingList<T extends Keyed>({
   const [drag, setDrag] = useState<Drag | null>(null);
   const boxes = useRef(new Map<number, RowBox>());
   const count = draft.items.length;
-  const handles = reorders(count);
+  const handles = onDragging != null && reorders(count);
   const removedName = draft.removed?.name ?? null;
 
   const remove = (at: number) => {
@@ -98,7 +98,7 @@ export function RepeatingList<T extends Keyed>({
     setOpenKey(null);
     setMovesKey(null);
     onDraft(removedAt(draft, at, name));
-    readOut(`${removedWords(item, name)} Undo is under the list.`);
+    readOut(`${removedWords(item)} Undo is under the list.`);
   };
 
   const move = (from: number, to: number) => {
@@ -162,7 +162,7 @@ export function RepeatingList<T extends Keyed>({
                   setOpenKey(null);
                   setMovesKey(null);
                   setDrag({ key: item.key, from: at, target: at, span: span(item.key) });
-                  onDragging(true);
+                  onDragging?.(true);
                 }}
                 onDragMove={(dy) => {
                   const target = dragTarget(at, dy, rowsInOrder());
@@ -173,7 +173,7 @@ export function RepeatingList<T extends Keyed>({
                 onDragEnd={(dy) => {
                   const target = dragTarget(at, dy, rowsInOrder());
                   setDrag(null);
-                  onDragging(false);
+                  onDragging?.(false);
                   if (target !== at) move(at, target);
                 }}
                 testID={`${testID}.row.${at}`}
@@ -200,7 +200,7 @@ export function RepeatingList<T extends Keyed>({
       {draft.removed != null && removedName != null && (
         <View style={styles.undo} testID={`${testID}.undo`}>
           <Text size={tokens.typeSmall.size} weight="medium" style={styles.grow}>
-            {removedWords(draft.removed.item, removedName)}
+            {removedWords(draft.removed.item)}
           </Text>
           <TextAction
             label="Undo"

@@ -10,12 +10,17 @@ const BOARDS: readonly (readonly [StateKey, string, string])[] = [
   [
     'top',
     'The top of the list',
-    'Both totals over the reply bar, which opens the filter; by reply on a phone, one table by name on an iPad (boards 1, 17 and 16)',
+    'Both totals over the reply bar, which opens the filter; by reply on a phone, one table by name on an iPad (boards 1, 17 and 16). At the accessibility sizes the event’s line keeps the text size chosen, over the title (screens 11, 12 and 14)',
   ],
   [
     'scrolled',
     'Scrolled',
     'One line stays on a phone, with the section and its count; on an iPad Find a guest, the filter and the column names stay (boards 2, 27 and 43)',
+  ],
+  [
+    'scrolledClosed',
+    'Scrolled to a closed row',
+    'The event’s line stays over the heading only where the first closed row, as tall as it is, is whole over the fade: at the first accessibility size on a small phone and not at the largest; turn it or change the text size and it is chosen again (screens 16 and 17, a small phone, and 15, an upright iPad)',
   ],
   ['end', 'The end of the list', 'The last guest clears the tab bar (board 3, a phone)'],
   [

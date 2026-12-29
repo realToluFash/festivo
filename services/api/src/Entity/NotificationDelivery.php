@@ -127,6 +127,11 @@ class NotificationDelivery
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $providerReportedAt = null;
 
+    /** Set by the first soft bounce reported on it, so the same report again counts once (sc-218916). */
+    // @mago-expect analysis:unused-property MailWebhook owns this field through DBAL.
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $softBouncedAt = null;
+
     /** The email address it went to, fixed when it was queued, so a later correction never rewrites where it went (sc-3942). */
     #[ORM\Column(type: Types::STRING, length: 254, nullable: true)]
     private ?string $address = null;
