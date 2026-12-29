@@ -170,7 +170,10 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
     if (outcome === 'failed' || outcome === 'renamed') return outcome;
     setFromTop((times) => times + 1);
     if (outcome === 'made') tell(WORDS.madeLive);
-    if (outcome === 'blocked') setBlocked((times) => times + 1);
+    if (outcome === 'blocked') {
+      askOpener.current = null;
+      setBlocked((times) => times + 1);
+    }
 
     return outcome;
   });

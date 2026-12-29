@@ -205,9 +205,13 @@ describe('a draft that is no longer as it was asked about (sc-190512)', () => {
     '%s goes back to what it needs, in view and focused, with no toast',
     (state, step) => {
       open(state);
+      act(() => question().onKeep());
+      act(() => frame().open('makeLive', makeLive));
+      expect(question().opener.current).toBe(makeLive);
       confirm();
 
       expect(question().ask.at).toBe('closed');
+      expect(question().opener.current).toBeNull();
       expect([frame().event.stage, frame().event.setUp?.step]).toEqual(['setup', step]);
       expect([frame().fromTop, drawn.tells, drawn.focused]).toEqual([1, [], []]);
       settle();
