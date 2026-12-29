@@ -222,6 +222,20 @@ describe('a row, aloud', () => {
   });
 });
 
+it.each([
+  ['en', 'Offline · as of 09:36', 'Offline · as of Friday 23 Oct at 23:58'],
+  ['es', 'Sin conexión · actualizado: 09:36', 'Sin conexión · actualizado: viernes, 23 oct, 23:58'],
+  ['fr', 'Hors ligne · mis à jour à 09:36', 'Hors ligne · mis à jour le vendredi 23 oct. à 23:58'],
+  ['pt', 'Sem ligação · atualizado: 09:36', 'Sem ligação · atualizado: sexta-feira, 23/10, 23:58'],
+] as const)(
+  'says the day the list was read when it was not today (%s)',
+  (language, today, earlier) => {
+    const { offlineWords } = listWords(language);
+
+    expect([offlineWords('09:36'), offlineWords('2026-10-23T23:58')]).toEqual([today, earlier]);
+  },
+);
+
 describe('a draft’s guests', () => {
   it('keep their companions’ places, with no reply, name or need given yet', () => {
     const draft = asDraft([guest('Jamal Idris'), guest('Dr Emeka Nwosu')]);

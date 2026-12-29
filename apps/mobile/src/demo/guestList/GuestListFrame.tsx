@@ -16,13 +16,14 @@ import { AREA_WORDS } from '../events/EventsWords.ts';
 import { AreaStrip } from '../overviewStages/AreaStrip.tsx';
 import { BarWords, Dots, Mark } from '../overviewStages/StageMarks.tsx';
 import { EVENTS_HREF } from '../overviewStages/overviewStagesRules.ts';
-import { BOARD, JEWELS, jewelFill } from '../overviewStages/overviewStagesTokens.ts';
+import { BOARD, jewelFill } from '../overviewStages/overviewStagesTokens.ts';
 import { useAssistantWord } from '../overviewStages/useAssistantWord.ts';
+import { OfflineBandBox } from '../OfflineBandBox.tsx';
 import { Landscape } from '../settings/Frame.tsx';
 import type { Layout } from './guestListRules.ts';
+import { UnderBand, useBandFitted } from './BandPlace.tsx';
 import { useListWords } from './GuestListSpeech.tsx';
-
-export const FOOT_FADE = 112;
+import { FOOT_FADE } from './footFade.ts';
 
 export function sideOf(layout: Layout): number {
   return layout === 'phone' ? tokens.spaceXxl : tokens.space5xl;
@@ -85,7 +86,7 @@ function Framed({
   dots,
   children,
 }: FrameProps) {
-  const { WORDS } = useListWords();
+  const { WORDS, offlineWords } = useListWords();
   const word = useFrameWord();
   const insets = useSafeAreaInsets();
   const [more, setMore] = useState(false);
@@ -93,6 +94,7 @@ function Framed({
   const phone = layout === 'phone';
   const landscape = layout === 'landscape';
   const side = sideOf(layout);
+  useReadOut(offlineAsOf == null ? null : offlineWords(offlineAsOf));
   const onArea = (area: AreaKey) => {
     if (area === 'guests') backToList?.();
     else onElse(AREA_WORDS[area]);
@@ -193,8 +195,14 @@ function Framed({
       {layout === 'portrait' && (
         <AreaStrip chosen="guests" word={word} onArea={onArea} testID="demo.guestList.area" />
       )}
-      {offlineAsOf != null && <OfflineBand asOf={offlineAsOf} side={side} onRetry={onRetry} />}
-      <View style={styles.grow}>{children}</View>
+      <UnderBand
+        covered={backToList != null}
+        band={
+          offlineAsOf == null ? null : <Band asOf={offlineAsOf} side={side} onRetry={onRetry} />
+        }
+      >
+        {children}
+      </UnderBand>
       {phone && (
         <>
           <View style={styles.fade} pointerEvents="none" />
@@ -247,48 +255,39 @@ function Framed({
   );
 }
 
-export function OfflineBand({
-  asOf,
-  side,
-  onRetry,
-}: {
+interface BandProps {
   asOf: string;
   side: number;
   onRetry: () => void;
-}) {
+}
+
+/** The band, read out as it comes. */
+export function OfflineBand(props: BandProps) {
+  const { offlineWords } = useListWords();
+  useReadOut(offlineWords(props.asOf));
+
+  return <Band {...props} />;
+}
+
+function Band({ asOf, side, onRetry }: BandProps) {
   const { offlineWords, WORDS } = useListWords();
   const words = offlineWords(asOf);
-
-  useReadOut(words);
+  const onFitted = useBandFitted();
 
   return (
     <View style={[styles.bandRoom, { paddingHorizontal: side }]}>
-      <View style={styles.band} testID="demo.guestList.offline">
-        <Glyph name="wifiOff" size={16} ink={tokens.colorInkOnDark} weight={2.4} />
-        <BarWords
-          size={14}
-          weight="semibold"
-          ink={tokens.colorInkOnDark}
-          figures
-          accessible
-          style={styles.grow}
-        >
-          {words}
-        </BarWords>
-        <Pressable
-          onPress={onRetry}
-          style={({ pressed }) => [styles.bandTarget, pressed && styles.pressed]}
-          accessibilityRole="button"
-          accessibilityLabel={WORDS.tryAgain}
-          testID="demo.guestList.offline.retry"
-        >
-          <View style={styles.bandPill}>
-            <BarWords size={14} weight="semibold" ink={JEWELS.topaz[0]}>
-              {WORDS.tryAgain}
-            </BarWords>
-          </View>
-        </Pressable>
-      </View>
+      <OfflineBandBox
+        words={words}
+        retry={WORDS.tryAgain}
+        start={tokens.spacePillEnd}
+        end={tokens.spaceXs}
+        pillPadding={tokens.spacePillEnd}
+        least={tokens.sizeHit}
+        style={styles.band}
+        onFitted={(tall) => onFitted(tall + tokens.spaceXs)}
+        onRetry={onRetry}
+        testID="demo.guestList.offline"
+      />
     </View>
   );
 }
@@ -352,24 +351,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
   },
   bandRoom: { paddingBottom: tokens.spaceXs },
-  band: {
-    minHeight: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: tokens.spaceSm,
-    paddingLeft: tokens.spacePillEnd,
-    paddingRight: tokens.spaceXs,
-    borderRadius: 14,
-    backgroundImage: BOARD.bandFill,
-  },
-  bandTarget: { minHeight: tokens.sizeHit, justifyContent: 'center' },
-  bandPill: {
-    minHeight: 32,
-    justifyContent: 'center',
-    paddingHorizontal: tokens.spacePillEnd,
-    borderRadius: tokens.spaceXl,
-    backgroundColor: tokens.colorCard,
-  },
+  band: { borderRadius: 14, backgroundImage: BOARD.bandFill },
   fade: {
     position: 'absolute',
     left: 0,

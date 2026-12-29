@@ -162,7 +162,6 @@ vi.mock('../overviewStages/StageMarks.tsx', () => ({
   useTextScale: () => 1,
 }));
 vi.mock('../writeToGuests/WriteFrame.tsx', () => ({
-  FOOT_FADE: 112,
   useFoot: () => 110,
   useGutter: () => 0,
   WriteFrame: ({ children, backToList }: ComponentProps<typeof WriteFrame>) => (

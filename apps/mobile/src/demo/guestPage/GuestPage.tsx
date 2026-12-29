@@ -20,7 +20,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { WideButton } from '../addingGuests/AddingGuestsParts.tsx';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
 import type { SampleEvent } from '../events/EventsSample.ts';
-import { FOOT_FADE } from '../guestList/GuestListFrame.tsx';
+import { FOOT_FADE } from '../guestList/footFade.ts';
 import type { OpenGuest } from '../guestList/GuestListScreen.tsx';
 import { AllergyChip, Avatar, ReplyMark } from '../guestList/GuestListParts.tsx';
 import { hiddenBehind } from '../layerHooks.ts';

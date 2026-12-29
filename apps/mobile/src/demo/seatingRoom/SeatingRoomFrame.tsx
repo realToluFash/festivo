@@ -25,6 +25,7 @@ import { EVENTS_HREF } from '../overviewStages/overviewStagesRules.ts';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { EventNamed } from '../overviewStages/EventNamed.tsx';
 import { useAssistantWord } from '../overviewStages/useAssistantWord.ts';
+import { BrokenAtDot } from '../OfflineBandBox.tsx';
 import { TWICE } from './SeatingRoomBar.tsx';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
 import { SeatingInEvent, useToArea, useTold } from './seatingInEvent.ts';
@@ -188,16 +189,7 @@ function OfflineBand() {
         <AtFirstLine on words={14 * Math.min(1, TWICE / scale)} mark={mark}>
           <Mark name="wifiOff" size={mark} ink={tokens.colorInkOnDark} weight={2.4} />
         </AtFirstLine>
-        <Words
-          size={14}
-          weight="semibold"
-          ink={tokens.colorInkOnDark}
-          figures
-          maxFontSizeMultiplier={TWICE}
-          style={styles.words}
-        >
-          {since}
-        </Words>
+        <BrokenAtDot words={since} maxFontSizeMultiplier={TWICE} />
       </View>
       <Words
         size={13}
@@ -218,7 +210,6 @@ const styles = StyleSheet.create({
   grow: { flex: 1, minHeight: 0 },
   page: { flex: 1, minWidth: 0, backgroundColor: BOARD.colorPage },
   pressed: { opacity: tokens.opacityPressed },
-  words: { flexShrink: 1 },
   bar: {
     height: 56,
     flexDirection: 'row',

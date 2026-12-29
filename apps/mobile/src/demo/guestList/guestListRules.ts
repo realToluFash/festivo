@@ -262,6 +262,30 @@ export function reminderCount(view: View, counts: Counts, sending: Sending): num
   return offered ? counts.noReply : null;
 }
 
+export interface NotReplied {
+  havent: number;
+  haventGuests: number;
+  haventCompanions: number;
+}
+
+/** Everybody the No reply group is waiting for, a companion held behind such a guest included. The reminder goes to the guests alone. */
+export function notRepliedOf(view: View, guests: readonly Guest[]): NotReplied | null {
+  if (view.choice !== 'noReply' || view.typed.trim() !== '') return null;
+  const waiting = guests.filter((guest) => inChoice(guest, 'noReply'));
+  if (waiting.length === 0) return null;
+  const haventCompanions = waiting.reduce(
+    (sum, guest) =>
+      sum + guest.companions.filter((one) => standingOf(guest, one) === 'held').length,
+    0,
+  );
+
+  return {
+    havent: waiting.length + haventCompanions,
+    haventGuests: waiting.length,
+    haventCompanions,
+  };
+}
+
 export function allergicCompanions(guest: Guest): number {
   return guest.companions.filter((one) => one.allergies.length > 0).length;
 }
@@ -329,6 +353,7 @@ export const STATE_KEYS = [
   'draft',
   'day',
   'offline',
+  'offlineEarlier',
   'remindOffline',
   'remindReturns',
   'remindFails',
@@ -433,6 +458,7 @@ export const STARTS: Record<StateKey, Start> = {
   draft: { ...START, stage: 'draft' },
   day: { ...START, stage: 'day' },
   offline: { ...START, offlineAsOf: '09:36' },
+  offlineEarlier: { ...START, offlineAsOf: '2026-10-23T23:58' },
   remindOffline: remindedOffline(false, 0),
   remindReturns: remindedOffline(true, 0),
   remindFails: remindedOffline(false, 1),
@@ -457,6 +483,10 @@ export const STARTS: Record<StateKey, Start> = {
   allInvited: { ...START, allInvited: true },
   sameName: { ...START, typed: 'tunde bakare' },
 };
+
+export function hourOf(asOf: string): string {
+  return asOf.slice(-'09:36'.length);
+}
 
 /** An event's own list, for who the visit's reader is there and at the stage the event is in. */
 export function startFor({ event, now, reader, offlineAsOf, largerText }: Told): Start {

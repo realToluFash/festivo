@@ -29,7 +29,6 @@ vi.mock('../../components/screenReaderFocus.ts', () => ({ moveScreenReaderFocus:
 vi.mock('../addingGuests/AddingGuestsParts.tsx', () => ({
   WideButton: ({ testID }: { testID: string }) => <button data-testid={testID} />,
 }));
-vi.mock('../guestList/GuestListFrame.tsx', () => ({ FOOT_FADE: 112 }));
 vi.mock('../guestList/GuestListParts.tsx', () => ({
   AllergyChip: () => null,
   Avatar: () => null,

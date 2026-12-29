@@ -18,7 +18,7 @@ import { EventLine } from './WriteEvent.tsx';
 import { type BodyHandle, LayerBody, Over } from './WriteLayer.tsx';
 import { Card, HelpLine, LinkButton, MessageMark, WideButton } from './WriteParts.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
-import { type Act, type Flow, checkFor, writtenTo } from './writeFlow.ts';
+import { type Act, type Flow, checkFor, nameAlone, writtenTo } from './writeFlow.ts';
 import {
   type CheckRow,
   checkRows,
@@ -83,10 +83,12 @@ export function CheckSheet({
   const { written, scheduled } = flow;
   const { channels } = written;
   const check = checkFor(flow);
-  const rows = checkRows(speech, check, channels, excludedFrom(writtenTo(flow), channels));
   const credits = creditWords(speech, check, channels);
   const paid = channels.some((channel) => channel !== 'email');
-  const context = contextLine(t, written, flow.saved);
+  const one = nameAlone(flow);
+  const excluded = excludedFrom(writtenTo(flow), channels);
+  const rows = checkRows(speech, check, channels, excluded, one != null);
+  const context = contextLine(t, written, flow.saved, one);
   const at = scheduled?.goesAt ?? null;
   const close = () => act({ do: 'edit' });
   const change = t(at == null ? 'eventMessages.changeIt' : 'eventMessages.keepScheduled');
@@ -172,7 +174,7 @@ export function CheckSheet({
             ]}
           >
             {at == null
-              ? explanation(speech, channels, check)
+              ? explanation(speech, channels, check, one != null)
               : t('eventMessages.goesNowInstead', {
                   date: laterDate(speech, at),
                   time: laterTime(speech, at),

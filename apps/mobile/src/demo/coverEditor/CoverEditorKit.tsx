@@ -1,4 +1,12 @@
-import { type ReactNode, type Ref, type RefObject, useCallback, useEffect, useRef } from 'react';
+import {
+  type ReactNode,
+  type Ref,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import {
   Pressable,
   type ScrollViewInstance,
@@ -18,7 +26,8 @@ import { SETTLED_MS } from '../../components/intoView.ts';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { useFocusOnAnswer } from '../../components/Screen.tsx';
 import { TurningMark } from '../../components/Summary.tsx';
-import type { TextHandle, TextProps } from '../../components/Text.tsx';
+import { Text, type TextHandle, type TextProps } from '../../components/Text.tsx';
+import { useWholeWords } from '../../components/Title.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { AtFirstLine, Words, useStacked, useTextScale } from '../overviewStages/StageMarks.tsx';
 import { JEWELS, type Jewel } from '../overviewStages/overviewStagesTokens.ts';
@@ -221,6 +230,59 @@ const NOTICE = {
 
 export type NoticeKind = keyof typeof NOTICE;
 
+/** A notice's words with its mark standing in their first line. They step down together rather than break inside one. */
+function LeadWords({
+  words,
+  mark,
+  wordsRef,
+  readRef,
+  onLines,
+}: {
+  words: string;
+  mark: ReactNode;
+  wordsRef?: Ref<ViewInstance> | undefined;
+  readRef: Ref<TextHandle>;
+  onLines?: TextProps['onTextLayout'];
+}) {
+  const scale = useTextScale();
+  const [room, setRoom] = useState(0);
+  const whole = useWholeWords(NOTICE_TEXT, NOTICE_TEXT * scale, [words], {
+    weight: 'semibold',
+    line: LEAD_LINE,
+    room,
+  });
+  const { lineHeight, ...draw } = whole.draw;
+
+  return (
+    <View
+      ref={wordsRef}
+      onLayout={(event) => setRoom(event.nativeEvent.layout.width)}
+      style={styles.noticeWords}
+    >
+      {whole.measure}
+      <Text
+        // A new size mounts a new Text, so iOS never draws one size in the box laid out for another.
+        key={whole.drawn}
+        ref={readRef}
+        {...draw}
+        lineAsDrawn
+        weight="semibold"
+        accessible
+        accessibilityLabel={words}
+        onTextLayout={(event) => {
+          onLines?.(event);
+          whole.lines(event.nativeEvent.lines);
+        }}
+        style={[styles.leadWords, { lineHeight }, whole.pending && styles.unfitted]}
+      >
+        <View style={styles.leadRoom} />
+        {words}
+      </Text>
+      <View style={[styles.leadMark, { height: whole.drawn * LEAD_LINE }]}>{mark}</View>
+    </View>
+  );
+}
+
 /** A notice filled with its jewel: its mark, the sentence under a title where it has one, and its own ways out. */
 export function Notice({
   kind,
@@ -270,7 +332,6 @@ export function Notice({
   const { jewel, glyph } = NOTICE[kind];
   const Line = whole ? WholeLine : Words;
   const fills = useStacked() && whole;
-  const scale = useTextScale();
   const labelled = (second = false) => {
     const ink = second ? tokens.colorInkOnDark : deep;
 
@@ -296,23 +357,7 @@ export function Notice({
         style={[styles.notice, jewelled(jewel, 24, 0.22), styles.noticeGlow(deep)]}
         testID={testID}
       >
-        <View ref={wordsRef} style={styles.noticeWords}>
-          <Words
-            ref={read}
-            size={NOTICE_TEXT}
-            line={LEAD_LINE}
-            weight="semibold"
-            ink={tokens.colorInkOnDark}
-            accessible
-            accessibilityLabel={words}
-            onTextLayout={onLines}
-            style={styles.leadWords}
-          >
-            <View style={styles.leadRoom} />
-            {words}
-          </Words>
-          <View style={[styles.leadMark, { height: NOTICE_TEXT * LEAD_LINE * scale }]}>{mark}</View>
-        </View>
+        <LeadWords words={words} mark={mark} wordsRef={wordsRef} readRef={read} onLines={onLines} />
       </View>
     );
 
@@ -631,7 +676,8 @@ const styles = {
     },
     leadRoom: { width: 48, height: 1 },
     /** A height of whole pixels can be rounded to one fewer, and iOS then drops the last line; this one is always rounded up. */
-    leadWords: { paddingBottom: 0.1 },
+    leadWords: { paddingBottom: 0.1, color: tokens.colorInkOnDark },
+    unfitted: { opacity: 0 },
     leadMark: { position: 'absolute', left: 0, top: 0, justifyContent: 'center' },
     noticeMark: {
       width: 36,

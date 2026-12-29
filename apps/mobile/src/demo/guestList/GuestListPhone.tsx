@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
 } from 'react';
@@ -40,6 +41,7 @@ import {
   useTextScale,
 } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
+import { useBandPlace } from './BandPlace.tsx';
 import { EventKept, useEventKept } from './EventKept.tsx';
 import {
   AllergyChip,
@@ -77,6 +79,7 @@ import {
   type Guest,
   type GuestState,
   type MenuLine,
+  type NotReplied,
   STATES,
   type Section,
   type Stage,
@@ -90,9 +93,11 @@ import {
   stateOf,
 } from './guestListRules.ts';
 import { useListWords } from './GuestListSpeech.tsx';
+import { NotRepliedLine } from './NotRepliedLine.tsx';
 import { CountedWords, NameWords, PinnedWords } from './WholeNames.tsx';
 import { type Holding, type Scrolls, holdingOf, scrollsOf, standsOf } from './holds.ts';
 import { useNarrowedTop } from './narrowedTop.ts';
+import { type TakesPress, usePressEnds } from './pressEnds.ts';
 import { type Returned, useReturnsToRow } from './returnsToRow.ts';
 import { type Shape, type Shaped, guessedAt, rowHeightsOf } from './rowHeights.ts';
 import { type Lands, useLanding } from './useLanding.ts';
@@ -124,6 +129,7 @@ export interface ListProps {
   pressed: ReadonlyMap<string, boolean>;
   inHand: InHand | null;
   reminder: number | null;
+  notReplied: NotReplied | null;
   /** Counts the times the list was narrowed or cleared: each shows it from its top. */
   resets: number;
   menuStartsOpen: boolean;
@@ -575,11 +581,13 @@ function Drawn({
   section,
   count,
   onLayout,
+  takesPress,
   children,
 }: {
   section: number;
   count: (section: number, by: number) => void;
   onLayout: (event: LayoutChangeEvent) => void;
+  takesPress: TakesPress;
   children: ReactNode;
 }) {
   useEffect(() => {
@@ -588,7 +596,11 @@ function Drawn({
     return () => count(section, -1);
   }, [count, section]);
 
-  return <View onLayout={onLayout}>{children}</View>;
+  return (
+    <View onLayout={onLayout} onStartShouldSetResponderCapture={takesPress}>
+      {children}
+    </View>
+  );
 }
 
 type Item =
@@ -816,6 +828,24 @@ export function PhoneList({
   useEffect(() => {
     if (!beside) room.current = kept.tall + controls;
   }, [beside, controls, kept.tall]);
+  const press = usePressEnds(frame, !beside);
+  const closed = items.find(
+    (item) =>
+      item.kind === 'row' &&
+      !foldOpen(item.row, view.choice, pressed, inHandGuest === item.row.guest.id),
+  );
+  const [, onClosedMeasured] = useReducer((times: number) => times + 1, 0);
+  const closedTall = closed == null ? 0 : heights.tall(closed, scale);
+  const [tallest, setTallest] = useState({ scale, tall: controls });
+  const onControls = useCallback(
+    (tall: number) => {
+      setControls(tall);
+      setTallest((was) => (was.scale === scale && was.tall >= tall ? was : { scale, tall }));
+    },
+    [scale],
+  );
+  const band = useBandPlace(beside ? null : tallest.tall + foot + closedTall);
+  const moving = band.moving != null && <View style={styles.movingBand}>{band.moving}</View>;
   const [scrolls] = useState(scrollsOf);
   const [returning] = useState(holdingOf);
   const placing = useMemo(
@@ -909,6 +939,7 @@ export function PhoneList({
         refreshControl={<RefreshControl {...props.pull} />}
         showsVerticalScrollIndicator={false}
       >
+        {moving}
         <GuestsTitle
           phone
           size={28}
@@ -947,7 +978,9 @@ export function PhoneList({
         setHead(nativeEvent.layout.height);
         if (!beside) heights.headed(nativeEvent.layout.height);
       }}
+      onStartShouldSetResponderCapture={press.takesPress}
     >
+      {moving}
       <GuestsTitle
         phone={!beside}
         size={28}
@@ -999,6 +1032,11 @@ export function PhoneList({
           />
         </View>
       )}
+      {props.notReplied != null && (
+        <View style={styles.notReplied}>
+          <NotRepliedLine notReplied={props.notReplied} size={15} />
+        </View>
+      )}
       {props.reminder != null && (
         <View style={styles.action}>
           <ReminderButton
@@ -1026,7 +1064,14 @@ export function PhoneList({
   return (
     <View style={styles.grow}>
       {beside && <View style={styles.headBeside}>{top}</View>}
-      <View ref={frame} style={styles.grow} onLayout={kept.onFrame}>
+      <View
+        ref={frame}
+        style={styles.grow}
+        onLayout={(event) => {
+          kept.onFrame(event);
+          press.onLaid();
+        }}
+      >
         <FlatList
           ref={list}
           data={items}
@@ -1037,9 +1082,11 @@ export function PhoneList({
               key={scale}
               section={item.section}
               count={drawn.count}
-              onLayout={({ nativeEvent: { layout } }) =>
-                heights.measured(item, layout.height, layout.width, scale)
-              }
+              takesPress={press.takesPress}
+              onLayout={({ nativeEvent: { layout } }) => {
+                heights.measured(item, layout.height, layout.width, scale);
+                if (item.key === closed?.key) onClosedMeasured();
+              }}
             >
               {item.kind === 'heading' ? (
                 <View
@@ -1088,7 +1135,9 @@ export function PhoneList({
           ListHeaderComponent={beside ? undefined : top}
           ListEmptyComponent={
             view.narrowed ? (
-              <NoMatch view={view} onTyped={props.onTyped} onChoice={props.onChoice} />
+              <View onStartShouldSetResponderCapture={press.takesPress}>
+                <NoMatch view={view} onTyped={props.onTyped} onChoice={props.onChoice} />
+              </View>
             ) : undefined
           }
           contentContainerStyle={[styles.content, { paddingBottom: foot }]}
@@ -1099,7 +1148,7 @@ export function PhoneList({
             const stands = at == null ? [] : items.slice(at, at + 2);
             if (!beside) props.onPlace(stands.find((item) => item.kind === 'row')?.key ?? null);
             setPast(!beside && head > 0 && nativeEvent.contentOffset.y >= head - kept.tall);
-            setMoved(nativeEvent.contentOffset.y >= LIST_TOP - KEPT_ABOVE);
+            setMoved(nativeEvent.contentOffset.y >= band.tall + LIST_TOP - KEPT_ABOVE);
             settle(stands[0]?.section ?? null);
           }}
           scrollEventThrottle={16}
@@ -1126,7 +1175,7 @@ export function PhoneList({
             shows={past}
             section={sections?.[current] ?? null}
             props={props}
-            onTall={setControls}
+            onTall={onControls}
             onSearch={() => {
               onTouched();
               list.current?.scrollToOffset({ offset: 0, animated: true });
@@ -1166,6 +1215,7 @@ const styles = StyleSheet.create({
   },
   filterWraps: { justifyContent: 'flex-start', columnGap: 12, rowGap: 6 },
   countUnder: { paddingBottom: tokens.spaceXxs },
+  notReplied: { marginTop: tokens.spaceXs },
   action: { marginTop: tokens.spaceMd, marginBottom: tokens.spaceHair },
   heading: { minHeight: 52, justifyContent: 'center', paddingTop: 8, paddingHorizontal: 4 },
   headingWords: { flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -1260,5 +1310,10 @@ const styles = StyleSheet.create({
   },
   pinnedControlsStacked: { alignSelf: 'flex-end' },
   unseen: { opacity: 0 },
+  movingBand: {
+    marginTop: -LIST_TOP,
+    marginHorizontal: -tokens.spaceXxl,
+    marginBottom: LIST_TOP,
+  },
   emptyPage: { paddingTop: tokens.spaceSm, paddingHorizontal: tokens.spaceXxl },
 });

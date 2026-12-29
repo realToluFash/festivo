@@ -17,6 +17,7 @@ import type { Lands } from './useLanding.ts';
 const FRAME = 640;
 const ROW_AT = 500;
 const NOTICE_AT = 900;
+const BAND_TALL = 290;
 
 /** How tall the views say they are, by name; the rest are as tall as the list's own frame. */
 const laid = vi.hoisted(() => ({
@@ -25,23 +26,44 @@ const laid = vi.hoisted(() => ({
   movedTo: null as number | null,
   keys: null as number | null,
   fieldAt: 0,
+  ends: 60,
+  origin: 0,
+  reader: false,
+  takesPress: null as ((at: object) => boolean) | null,
   /** The last rows are drawn as well as the first, which a list always keeps. */
   atEnd: false,
 }));
 const drawn = vi.hoisted(() => () => import('../addingGuests/drawnForTests.tsx'));
 const measured = vi.hoisted(() => async () => {
-  const { useEffect } = await import('react');
+  const { isValidElement, useEffect } = await import('react');
   const { Drawn } = await drawn();
+  const guestIn = (children: ReactNode) =>
+    isValidElement<{ row?: { guest: { id: string } } }>(children)
+      ? children.props.row?.guest.id
+      : undefined;
 
-  return function Laid({ onLayout, ...props }: ComponentProps<typeof Drawn>) {
-    const height = laid.tall[props.testID ?? ''] ?? laid.frame;
+  return function Laid({
+    onLayout,
+    onStartShouldSetResponderCapture: takes,
+    ...props
+  }: ComponentProps<typeof Drawn> & {
+    onStartShouldSetResponderCapture?: (at: object) => boolean;
+  }) {
+    const height = laid.tall[props.testID ?? guestIn(props.children) ?? ''] ?? laid.frame;
     useEffect(() => {
       onLayout?.({ nativeEvent: { layout: { width: 375, height, x: 0, y: 0 } } } as never);
       // The handler is new on every draw, and only another height is news.
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [height]);
 
-    return <Drawn {...props} />;
+    if (takes == null) return <Drawn {...props} />;
+    laid.takesPress = takes;
+
+    return (
+      <div data-takes>
+        <Drawn {...props} />
+      </div>
+    );
   };
 });
 
@@ -100,7 +122,10 @@ vi.mock('../../components/ReadOut.tsx', async () => (await drawn()).READ_OUT);
 vi.mock('../../components/Refreshing.tsx', () => ({
   Refreshing: ({ words }: { words: string }) => <p>{words}</p>,
 }));
-vi.mock('../../components/Screen.tsx', async () => (await drawn()).SCREEN);
+vi.mock('../../components/Screen.tsx', async () => ({
+  ...(await drawn()).SCREEN,
+  useWindowOrigin: () => laid.origin,
+}));
 vi.mock('../../components/SummaryOverlays.tsx', () => ({
   AnchoredMenu: () => null,
   anchorUnder: () => null,
@@ -123,7 +148,10 @@ vi.mock('../../components/keyboardWatch.ts', () => ({
   useKeysUp: () => false,
   useWindowKeysCover: () => 0,
 }));
-vi.mock('../../components/screenReaderFocus.ts', () => ({ moveScreenReaderFocus: vi.fn() }));
+vi.mock('../../components/screenReaderFocus.ts', () => ({
+  moveScreenReaderFocus: vi.fn(),
+  useScreenReaderOn: () => laid.reader,
+}));
 vi.mock('../../components/settingsShell.ts', async () => (await drawn()).SHELL);
 vi.mock('../events/MakeLiveAsk.tsx', () => ({
   useMakeLive: () => ({ s: null }),
@@ -137,11 +165,31 @@ vi.mock('./GuestListGuest.tsx', () => ({ GuestStandIn: () => null }));
 vi.mock('../layerHooks.ts', () => ({
   hiddenBehind: (covered: boolean) => ({ accessibilityElementsHidden: covered }),
 }));
-vi.mock('./GuestListFrame.tsx', () => ({
-  phoneFoot: () => 0,
-  sideOf: () => 0,
-  GuestListFrame: ({ children }: { children: ReactNode }) => children,
-}));
+vi.mock('./GuestListFrame.tsx', async () => {
+  const { UnderBand, useBandFitted } = await import('./BandPlace.tsx');
+  const Band = () => {
+    const onFitted = useBandFitted();
+    useEffect(() => onFitted(BAND_TALL), [onFitted]);
+
+    return <b data-testid="band" />;
+  };
+
+  return {
+    phoneFoot: () => 0,
+    sideOf: () => 0,
+    GuestListFrame: ({
+      offlineAsOf,
+      children,
+    }: {
+      offlineAsOf: string | null;
+      children: ReactNode;
+    }) => (
+      <UnderBand band={offlineAsOf == null ? null : <Band />} covered={false}>
+        {children}
+      </UnderBand>
+    ),
+  };
+});
 
 const LINE = 'demo.guestList.event';
 const KEPT = 'demo.guestList.kept';
@@ -170,7 +218,7 @@ beforeEach(() => {
         return;
       }
       const row = this.dataset.testid?.startsWith('demo.guestList.row.') === true;
-      measured(0, row ? ROW_AT : 0, 375, 60);
+      measured(0, row ? ROW_AT : laid.origin, 375, row ? 60 : laid.ends);
     },
     isFocused(this: HTMLElement) {
       return document.activeElement === this;
@@ -180,6 +228,10 @@ beforeEach(() => {
     movedTo: null,
     keys: null,
     fieldAt: 0,
+    ends: 60,
+    origin: 0,
+    reader: false,
+    takesPress: null,
     atEnd: false,
     frame: FRAME,
     tall: { [LINE]: 18, [PINNED]: 56 },
@@ -201,6 +253,7 @@ const draw = (
   language: Language = 'en',
   at: string | null = null,
   notices: ComponentProps<typeof GuestListPage>['within']['notices'] = null,
+  guests = SORTED,
 ) => {
   const start = startOf(state, layout);
   shell.layout = layout;
@@ -209,7 +262,7 @@ const draw = (
       <GuestListPage
         within={{
           start: { ...start, at: at ?? start.at },
-          guests: SORTED,
+          guests,
           ways: {},
           language,
           notices,
@@ -362,17 +415,62 @@ describe('the event once the guest list has moved on (sc-190518)', () => {
   });
 });
 
-describe('typing in Find a guest with the keyboard up (sc-190518)', () => {
-  const types = (typed: string) => {
-    const field = [...host.querySelectorAll<HTMLInputElement>('input')].at(-1);
-    if (field == null) throw new Error('no field to type in');
-    act(() => field.focus());
-    act(() => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, typed);
-      field.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-  };
+const types = (typed: string) => {
+  const field = [...host.querySelectorAll<HTMLInputElement>('input')].at(-1);
+  if (field == null) throw new Error('no field to type in');
+  act(() => field.focus());
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, typed);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+};
 
+describe('a row under the tab bar of a phone (sc-190518)', () => {
+  const takes = (pageY: number) => laid.takesPress?.({ nativeEvent: { pageY } });
+
+  beforeEach(() => {
+    laid.ends = FRAME;
+  });
+
+  it('leaves the list itself to scroll, and takes the press of every row and of the head', () => {
+    draw('noReply', 'phone');
+    const under = (one: Element | undefined) => one?.closest('[data-takes]') != null;
+    const rows = [...host.querySelectorAll('[data-testid^="demo.guestList.guest."]')];
+
+    expect(rows.length).toBeGreaterThan(2);
+    expect(rows.every(under)).toBe(true);
+    expect(all('demo.guestList.reminder').every(under)).toBe(true);
+    expect(all('list').some(under)).toBe(false);
+  });
+
+  it('is not pressed from where the fade begins, and is above it', () => {
+    draw('noReply', 'phone');
+
+    expect([takes(FRAME - 113), takes(FRAME - 112), takes(FRAME - 1)]).toEqual([false, true, true]);
+  });
+
+  it('is not pressed from the same place on Android, which measures from under the status bar', () => {
+    laid.origin = -24;
+    draw('noReply', 'phone');
+
+    expect([takes(FRAME - 113), takes(FRAME - 112)]).toEqual([false, true]);
+  });
+
+  it('is still opened by a screen reader, which presses the middle of the row', () => {
+    laid.reader = true;
+    draw('noReply', 'phone');
+
+    expect(takes(FRAME - 1)).toBe(false);
+  });
+
+  it('is pressed to the foot of the list beside a guest on an iPad, which has no tab bar', () => {
+    draw('guest', 'landscape');
+
+    expect(takes(FRAME - 1)).toBe(false);
+  });
+});
+
+describe('typing in Find a guest with the keyboard up (sc-190518)', () => {
   it.each([
     ['top', 'portrait'],
     ['top', 'landscape'],
@@ -406,4 +504,36 @@ describe('typing in Find a guest with the keyboard up (sc-190518)', () => {
       expect(laid.movedTo).toBe(100 + 700 + 48 + 8 - 830);
     },
   );
+});
+
+describe('the offline band over a list that is narrowed (sc-190518)', () => {
+  // A search adds the reply to a row with no chips, which lays it out again.
+  const guests = SORTED.filter(
+    ({ reply, group, companions }) =>
+      reply === 'coming' && group != null && companions.length === 0,
+  ).slice(0, 2);
+  const [first, second] = guests;
+  if (first == null || second == null) throw new Error('no two rows to narrow between');
+  const SHORT = 60;
+  const TALLER = 160;
+  const inList = () => host.querySelector('[data-testid="list"] [data-testid="band"]') != null;
+
+  it.each([
+    ['moves with the list for a taller', SHORT, TALLER],
+    ['stays over the list for a shorter', TALLER, SHORT],
+  ])('%s first row that was drawn already', (_does, before, after) => {
+    laid.tall = {
+      [LINE]: 18,
+      [PINNED]: 56,
+      [first.id]: before,
+      [second.id]: after,
+    };
+    laid.frame = BAND_TALL + 56 + (SHORT + TALLER) / 2;
+    draw('offline', 'phone', 'en', null, null, guests);
+    expect([all('band').length, inList()]).toEqual([1, before === TALLER]);
+
+    types(second.name);
+    expect(all(`demo.guestList.row.${first.id}`)).toEqual([]);
+    expect([all('band').length, inList()]).toEqual([1, after === TALLER]);
+  });
 });
