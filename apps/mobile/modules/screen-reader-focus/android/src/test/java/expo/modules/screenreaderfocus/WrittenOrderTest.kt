@@ -6,6 +6,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import androidx.core.view.children
 import expo.modules.core.ModuleRegistry
 import expo.modules.kotlin.AppContext
 import expo.modules.kotlin.ModulesProvider
@@ -29,7 +30,7 @@ class WrittenOrderTest {
   }
   private val root = FrameLayout(activity).also(activity::setContentView)
   private val filter = stop("filter", root, 0, 0, 100, 40)
-  private val tabBar = stop("tab bar", root, 0, 440, 400, 40)
+  private val tabBar = stop("tab bar", root, 0, 600, 400, 40)
 
   @Test
   fun `Android takes Show all before the row it overlaps without a written order`() {
@@ -60,17 +61,28 @@ class WrittenOrderTest {
     assertEquals(ORDER.reversed(), walk(from = tabBar, presses = ORDER.size - 1, KeyEvent.META_SHIFT_ON))
   }
 
+  @Test
+  fun `Tab goes from one group's Show all to the next group's heading and back`() {
+    fill(written())
+    fill(written(), top = 264, named = "declined ")
+
+    val declined = listOf("heading", "guest 1", "guest 2", "Show all").map { "declined $it" }
+    val both = ORDER.dropLast(1) + declined + "tab bar"
+    assertEquals(both, walk(from = filter, presses = both.size - 1))
+    assertEquals(both.reversed(), walk(from = tabBar, presses = both.size - 1, KeyEvent.META_SHIFT_ON))
+  }
+
   private fun written() = WrittenOrderView(
     activity,
     AppContext(modules, ModuleRegistry(emptyList(), emptyList()), WeakReference(null)),
   )
 
-  private fun fill(group: ViewGroup, lastIndent: Int = 0) {
-    root.addView(group, place(0, 60, 400, 260))
-    stop("heading", group, 0, 0, 400, 40)
-    stop("guest 1", group, 0, 41, 400, 60)
-    stop("guest 2", group, lastIndent, 102, 400 - lastIndent, 60)
-    stop("Show all", group, 0, 161, 100, 44)
+  private fun fill(group: ViewGroup, lastIndent: Int = 0, top: Int = 60, named: String = "") {
+    root.addView(group, place(0, top, 400, 205))
+    stop("${named}heading", group, 0, 0, 400, 40)
+    stop("${named}guest 1", group, 0, 41, 400, 60)
+    stop("${named}guest 2", group, lastIndent, 102, 400 - lastIndent, 60)
+    stop("${named}Show all", group, 0, 161, 100, 44)
   }
 
   private fun walk(from: View, presses: Int, modifiers: Int = 0): List<String> {
@@ -112,14 +124,14 @@ class WrittenOrderTest {
   private fun layOut() {
     root.measure(
       View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY),
-      View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY),
+      View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY),
     )
-    root.layout(0, 0, 400, 480)
-    val group = root.getChildAt(root.childCount - 1) as ViewGroup
-    for (index in 0 until group.childCount) {
-      val child = group.getChildAt(index)
-      val at = child.layoutParams as ViewGroup.MarginLayoutParams
-      child.layout(at.leftMargin, at.topMargin, at.leftMargin + at.width, at.topMargin + at.height)
+    root.layout(0, 0, 400, 640)
+    for (group in root.children.filterIsInstance<ViewGroup>()) {
+      for (child in group.children) {
+        val at = child.layoutParams as ViewGroup.MarginLayoutParams
+        child.layout(at.leftMargin, at.topMargin, at.leftMargin + at.width, at.topMargin + at.height)
+      }
     }
   }
 
