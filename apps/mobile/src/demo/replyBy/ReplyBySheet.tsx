@@ -229,7 +229,7 @@ export function ReplyBySheet({
   );
 }
 
-/** The day as a box to press. With none chosen it is the same box with nothing in it. */
+/** The day as a box to press. With none chosen it is the same box with a hint of what goes in it. */
 function DayBox({
   ref,
   speech,
@@ -247,7 +247,7 @@ function DayBox({
 }) {
   const { t } = speech;
   const mark = useMarkSize(18);
-  const words = day == null ? '' : fieldDay(speech, day);
+  const chosen = day == null ? null : fieldDay(speech, day);
 
   return (
     <Pressable
@@ -260,13 +260,19 @@ function DayBox({
         pressed && styles.pressed,
       ]}
       accessibilityRole="button"
-      accessibilityLabel={`${t('replyBy.label')}, ${words === '' ? t('eventForm.notChosen') : words}`}
+      accessibilityLabel={`${t('replyBy.label')}, ${chosen ?? t('eventForm.notChosen')}`}
       {...(error != null && { accessibilityHint: error })}
       accessibilityState={{ disabled: off }}
       testID={`${ID}.date`}
     >
-      <Words size={17} line={1.3} figures style={styles.day}>
-        {words}
+      <Words
+        size={17}
+        line={1.3}
+        ink={chosen == null || off ? tokens.colorInkSecondary : tokens.colorInk}
+        figures
+        style={styles.day}
+      >
+        {chosen ?? t('eventForm.date')}
       </Words>
       <KitMark name="calendar" size={mark} ink={tokens.colorInkSecondary} weight={2} />
     </Pressable>

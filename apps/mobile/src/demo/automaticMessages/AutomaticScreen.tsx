@@ -11,6 +11,7 @@ import { EventsShell } from '../events/Route.tsx';
 import { TOLD, VIEWER_LOOKING, shownSample } from '../overviewStages/overviewStagesSample.ts';
 import { WriteFrame, useFoot } from '../writeToGuests/WriteFrame.tsx';
 import { type ListActs, MessagesList } from '../writeToGuests/WriteList.tsx';
+import { useSpeech } from '../writeToGuests/WriteSpeech.tsx';
 import { STARTS as MESSAGES_STARTS } from '../writeToGuests/writeStates.ts';
 import { inboxOf, peopleOf, tabOf } from './automaticInbox.ts';
 import { LaterInbox } from './AutomaticInbox.tsx';
@@ -29,7 +30,7 @@ export function AutomaticScreen({ state, language }: { state: StateKey; language
   const looking = start.setup.may.manage ? {} : { looking: VIEWER_LOOKING };
 
   return (
-    <AutomaticSpeech language={language}>
+    <AutomaticSpeech language={language} event={start.event}>
       <EventsShell {...looking}>
         <TitleCap.Provider value={titleSize(TITLE, fontScale)}>
           <Page start={start} />
@@ -52,7 +53,11 @@ function Page({ start }: { start: Start }) {
   const foot = useFoot();
   const listWidth = useSideListWidth(layout === 'portrait' ? 320 : 330);
   const told = TOLD[setup.live ? 'planning' : 'setup'];
-  const shown = useMemo(() => shownSample(told), [told]);
+  const { name } = useSpeech().event;
+  const shown = useMemo(
+    () => shownSample({ ...told, event: { ...told.event, name } }),
+    [told, name],
+  );
   const now = useMemo(() => new Date(setup.now), [setup.now]);
   const list = useMemo(() => {
     const from = MESSAGES_STARTS[tabOf(setup)]();

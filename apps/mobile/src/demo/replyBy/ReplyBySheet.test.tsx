@@ -172,7 +172,7 @@ describe('Reply by with no date yet (sc-190521)', () => {
   it('shows an empty field, what a date does, and nothing to save', () => {
     draw();
 
-    expect([words('date'), at('date')?.ariaLabel]).toEqual(['', 'Reply by, Not chosen']);
+    expect([words('date'), at('date')?.ariaLabel]).toEqual(['Date', 'Reply by, Not chosen']);
     expect(words('hint')).toBe(
       'Replies close at the end of this day, 23:59 London time. Leave it empty and replies stay open until the event starts.',
     );
@@ -338,7 +338,7 @@ describe('a day that closes replies', () => {
     draw({ event: KEPT });
     press('remove');
     expect([words('date'), at('remove'), at('preview'), seen.focus]).toEqual([
-      '',
+      'Date',
       null,
       null,
       ['demo.replyBy.date'],
