@@ -86,13 +86,13 @@ import {
   type StyleProp,
   StyleSheet,
   type TextInputInstance,
-  useWindowDimensions,
   View,
   type ViewInstance,
   type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useWindowDimensions } from '../../layout/useWindowDimensions.ts';
 import { api } from '../../api.ts';
 import { ConversationListRow } from './ConversationListRow.tsx';
 import { conversationScrollsWhole } from './conversationScrollRules.ts';

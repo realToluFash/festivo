@@ -1,6 +1,6 @@
 import { type ReactNode } from 'react';
-import { useWindowDimensions } from 'react-native';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import {
   CAPSULE_LABEL,
   capsuleWidth,

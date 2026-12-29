@@ -18,15 +18,10 @@ import {
 } from '@soirely/domain';
 import { randomUUID } from 'expo-crypto';
 import { type RefObject, useMemo, useRef, useState } from 'react';
-import {
-  StyleSheet,
-  type TextInputInstance,
-  View,
-  type ViewInstance,
-  useWindowDimensions,
-} from 'react-native';
+import { StyleSheet, type TextInputInstance, View, type ViewInstance } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { api } from '../api.ts';
 import { currentLocale, dateLocale } from '../i18n/index.ts';
 import {

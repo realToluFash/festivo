@@ -12,16 +12,10 @@ import {
   tileNoneOf,
 } from '@soirely/domain';
 import { useContext, useState } from 'react';
-import {
-  Pressable,
-  type StyleProp,
-  StyleSheet,
-  type TextStyle,
-  View,
-  useWindowDimensions,
-} from 'react-native';
+import { Pressable, type StyleProp, StyleSheet, type TextStyle, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { dateLocale } from '../i18n/index.ts';
 import type { HomeLoad } from '../eventsRead.ts';
 import { summaryWords } from '../kit/eventsHome.ts';

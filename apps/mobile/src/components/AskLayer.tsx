@@ -5,11 +5,11 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { type GoesTo, leaveQuestion } from './backToField.ts';
 import { Glyph } from './Glyph.tsx';
 import { holdKeysUnderLayer } from './keyboardWatch.ts';

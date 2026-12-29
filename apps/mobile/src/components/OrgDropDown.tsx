@@ -15,9 +15,9 @@ import {
   type TextInputInstance,
   View,
   type ViewInstance,
-  useWindowDimensions,
 } from 'react-native';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { dateLocale } from '../i18n/index.ts';
 import {
   CELL_GAP,

@@ -6,12 +6,12 @@ import {
   Pressable,
   type StyleProp,
   StyleSheet,
-  useWindowDimensions,
   View,
   type ViewInstance,
   type ViewStyle,
 } from 'react-native';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { Text, TitleCap } from './Text.tsx';
 import {
   type BackSizing,
