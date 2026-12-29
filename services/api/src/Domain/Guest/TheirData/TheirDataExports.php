@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Guest\TheirData;
 
 use App\Audit\Auditor;
+use App\Deletion\DeletionRecorder;
 use App\Domain\Guest\TheirData\Model\CoveredRecord;
 use App\Domain\Guest\TheirData\Model\RequestStart;
 use App\Domain\Messaging\GuestMessages\GuestSuppressions;
@@ -16,6 +17,7 @@ use App\Entity\User;
 use App\Enum\Actor;
 use App\Enum\ErrorCode;
 use App\Enum\Permission;
+use App\Enum\RecordedDeletionKind;
 use App\Http\Access\Interfaces\MembershipDirectoryInterface;
 use App\Http\AfterResponse;
 use App\Http\Exception\ApiException;
@@ -50,6 +52,7 @@ final readonly class TheirDataExports
         private PreparedFiles $preparedFiles,
         private GuestSuppressions $guestSuppressions,
         private MembershipDirectoryInterface $membershipDirectory,
+        private DeletionRecorder $deletionRecorder,
         private Auditor $auditor,
         private EntityManagerInterface $entityManager,
         private AfterResponse $afterResponse,
@@ -116,19 +119,20 @@ final readonly class TheirDataExports
             return;
         }
 
-        $key = Str\format('%s%s/%s-%d.zip', self::PREFIX, $export->getOrganisation()->getId()->toRfc4122(), $export->getId()->toRfc4122(), $export->getAttempts());
+        $attempt = $export->getAttempts();
+        $key = Str\format('%s%s/%s-%d.zip', self::PREFIX, $export->getOrganisation()->getId()->toRfc4122(), $export->getId()->toRfc4122(), $attempt);
 
         try {
             $this->preparedFiles->keepAt($key, self::CONTENT_TYPE, fn (string $path) => $this->theirDataArchive->write($export->getOrganisation(), $export->getRecordIds(), $path));
         } catch (Throwable $e) {
-            $this->logger->error('A guest data export failed to prepare.', ['export' => $export->getId()->toRfc4122(), 'attempt' => $export->getAttempts(), 'exception' => $e::class]);
+            $this->logger->error('A guest data export failed to prepare.', ['export' => $export->getId()->toRfc4122(), 'attempt' => $attempt, 'exception' => $e::class]);
             $this->guestDataExportRepository->claimFailed($export, $this->clock->now());
 
             return;
         }
 
-        if (!$this->guestDataExportRepository->claimReady($export, $key, $this->clock->now())) {
-            $this->preparedFiles->discard($key);
+        if (!$this->guestDataExportRepository->claimReady($export, $attempt, $key, $this->clock->now())) {
+            $this->preparedFiles->discardUnfinished($key);
         }
     }
 
@@ -175,14 +179,24 @@ final readonly class TheirDataExports
 
         $file = $this->preparedFiles->fetched($export, 'their_data.export_used');
 
-        if (!$this->guestDataExportRepository->claimDownload($export, $this->clock->now())) {
+        $claimed = $this->entityManager->wrapInTransaction(function () use ($organisation, $export, $by): bool {
+            $now = $this->clock->now();
+
+            if (!$this->guestDataExportRepository->claimDownload($export, $now)) {
+                return false;
+            }
+
+            $this->deletionRecorder->deleted(RecordedDeletionKind::GuestDataExport, [$export->getId()], $now, $by->getId());
+            $this->auditor->record(self::DOWNLOADED, self::SUBJECT, $organisation->getId(), Actor::User, $by->getId(), $by->getName(), [
+                'guestRecords' => [null, Iter\count($export->getRecordIds())],
+            ]);
+
+            return true;
+        });
+
+        if (!$claimed) {
             throw new ApiException(ErrorCode::ExportUsed, 'their_data.export_used');
         }
-
-        $this->auditor->record(self::DOWNLOADED, self::SUBJECT, $organisation->getId(), Actor::User, $by->getId(), $by->getName(), [
-            'guestRecords' => [null, Iter\count($export->getRecordIds())],
-        ]);
-        $this->entityManager->flush();
 
         return new DownloadedArchive(Str\format('Their data %s.zip', $export->getAskedAt()->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d')), $file);
     }

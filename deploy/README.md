@@ -385,6 +385,7 @@ logged by its key at error level, and the rest are discarded as usual. It covers
 | A team invitation erased unaccepted, with its emails (sc-206888)   | `deletions/`         | `app:replay-deletions`         |
 | A worker taken off an event's staff list (sc-207430)               | `deletions/`         | `app:replay-deletions`         |
 | An **Export all data** archive once downloaded (sc-209171)         | `deletions/`         | `app:replay-deletions`         |
+| A guest's **Export their data** ZIP once downloaded (sc-218116)    | `deletions/`         | `app:replay-deletions`         |
 | A guest erased on request or by retention (sc-30193, sc-30194)     | `guest-erasures/`    | `app:replay-guest-erasures`    |
 | An event's staffing, service or door names (sc-210692)             | `staffing-erasures/` | `app:replay-staffing-erasures` |
 
@@ -393,6 +394,10 @@ organisation, an event or a guest is deleted again at its original time, so its 
 deadline, its purge and its erasure are the ones it had. One that support restored, or a host
 put back with Undo, stays put back, which is why the replay runs before any prune. An entry
 for something the backup does not hold is skipped.
+
+`app:replay-guest-erasures` also ends every **Export their data** ZIP covering a guest it erases
+(sc-218116), so its link is refused before the API reopens. Its file goes at the next
+`app:prune-prepared-exports`.
 
 A deletion reaches the bucket as soon as it has been answered. One the bucket refused waits in
 `unsent_deletions`, and the scheduler tries it again every five minutes

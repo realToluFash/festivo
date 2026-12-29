@@ -229,6 +229,7 @@ function wordsIn(language: Language) {
   };
 
   return {
+    language,
     WORDS,
     COLUMNS,
     STANDING,
