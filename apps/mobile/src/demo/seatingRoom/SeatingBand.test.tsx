@@ -12,7 +12,7 @@ import { sizesIn, speechIn } from './seatingRoomWords.ts';
 
 const { laidOut, scroll } = vi.hoisted(() => ({
   laidOut: new WeakMap<Element, (event: object) => void>(),
-  scroll: { offset: { current: 0 }, wentTo: [] as number[] },
+  scroll: { offset: { current: 0 }, wentTo: [] as number[], scale: 1 },
 }));
 
 vi.mock('react-native', async () => {
@@ -126,7 +126,7 @@ vi.mock('../overviewStages/StageMarks.tsx', async () => {
     Mark: () => null,
     Words: View,
     useMarkSize: (size: number) => size,
-    useTextScale: () => 1,
+    useTextScale: () => scroll.scale,
   };
 });
 vi.mock('../overviewStages/useAssistantWord.ts', () => ({
@@ -188,7 +188,7 @@ let root: Root;
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   scroll.offset.current = 0;
-  scroll.wentTo = [];
+  Object.assign(scroll, { wentTo: [], scale: 1 });
   host = document.createElement('div');
   root = createRoot(host);
 });
@@ -199,12 +199,12 @@ afterEach(() => {
 });
 
 const bands = () => [...host.querySelectorAll('[data-testid="demo.seatingRoom.offline"]')];
-const lay = (node: Element | null | undefined, height: number) => {
+const lay = (node: Element | null | undefined, height: number, width = 335) => {
   if (node == null) throw new Error('Nothing to lay out.');
-  act(() => laidOut.get(node)?.({ nativeEvent: { layout: { width: 375, height } } }));
+  act(() => laidOut.get(node)?.({ nativeEvent: { layout: { width, height } } }));
 };
-const layRow = (key: string, height: number) =>
-  lay(host.querySelector(`[data-row="${key}"]`)?.firstElementChild, height);
+const layRow = (key: string, height: number, width?: number) =>
+  lay(host.querySelector(`[data-row="${key}"]`)?.firstElementChild, height, width);
 const layFolded = (height: number) =>
   lay(host.querySelector('[data-testid="folded"]')?.parentElement, height);
 /** Where the band is, laid out as it is drawn anew. */
@@ -256,6 +256,11 @@ const opens = (state: StateKey, change: Partial<Floor> = {}) => {
 const rows = () =>
   [...host.querySelectorAll<HTMLElement>('[data-row]')].map(({ dataset }) => dataset.row ?? '');
 const people = () => rows().filter((key) => key.startsWith('party.'));
+const without = (party: string) => {
+  const { plan } = startOf('offline', 'en').floor;
+
+  return plan && { ...plan, guests: plan.guests.filter(({ id }) => `party.${id}` !== party) };
+};
 
 describe('the offline band over Seating (sc-218616)', () => {
   it('stays while the first row fits over the fade, and is first in the list where it does not', () => {
@@ -300,15 +305,40 @@ describe('the offline band over Seating (sc-218616)', () => {
     layRow(next, LEFT + 1);
     expect(place()).toBe('stays');
 
-    const { floor } = startOf('offline', 'en');
-    const gone = first.replace('party.', '');
-    const plan = floor.plan && {
-      ...floor.plan,
-      guests: floor.plan.guests.filter(({ id }) => id !== gone),
-    };
-    draw('offline', { tray: true, plan });
+    draw('offline', { tray: true, plan: without(first) });
     expect(people()[0]).toBe(next);
     expect(place()).toBe('moves');
+  });
+
+  it('is not brought back over what is read by the tray or by who comes first in it', () => {
+    opens('offline', { tray: false });
+    layFolded(LEFT + 1);
+    expect(place()).toBe('moves');
+
+    draw('offline', { tray: true });
+    const [first = ''] = people();
+    layRow(first, 60);
+    expect(place()).toBe('moves');
+    draw('offline', { tray: true, plan: without(first) });
+    layRow(people()[0] ?? '', 60);
+    expect(place()).toBe('moves');
+  });
+
+  it.each([
+    ['another text size', () => Object.assign(scroll, { scale: 2 }), undefined],
+    ['a turn', () => undefined, 627],
+  ])('works it out again after %s', (_, changes, width) => {
+    opens('offline', { tray: false });
+    layFolded(LEFT + 1);
+    draw('offline', { tray: true });
+    const [first = ''] = people();
+    layRow(first, LEFT);
+    expect(place()).toBe('moves');
+
+    changes();
+    draw('offline', { tray: true });
+    layRow(first, LEFT, width);
+    expect(place()).toBe('stays');
   });
 
   it.each([

@@ -20,14 +20,22 @@ import type { TextHandle } from '../../components/Text.tsx';
 import { fitting } from '../../kit/seatingActs.ts';
 import { type ListTab, tabRows } from '../../kit/seatingList.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { BandFirst, useBandPlace, useKeptAsBandGoes } from '../BandPlace.tsx';
+import { BandFirst, useKeptAsBandGoes } from '../BandPlace.tsx';
 import { LOOK, Notice } from '../coverEditor/CoverEditorKit.tsx';
 import { FOOT_FADE } from '../guestList/footFade.ts';
 import { useLayerScroll } from '../layerHooks.ts';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { type Act, type Floor, pickedNeeds } from './seatingRoomFlow.ts';
 import { useOverTabs } from './SeatingRoomFrame.tsx';
-import { FOLDED, type Item, type List, firstOf, keyOf, listOf } from './seatingRoomItems.ts';
+import {
+  ACTION,
+  FOLDED,
+  type Item,
+  type List,
+  firstOf,
+  keyOf,
+  listOf,
+} from './seatingRoomItems.ts';
 import { NoPlanCard } from './SeatingRoomNoPlan.tsx';
 import { Segments, shared } from './SeatingRoomParts.tsx';
 import { RoomPicture } from './SeatingRoomPicture.tsx';
@@ -46,6 +54,7 @@ import {
   ResultHeading,
   TrayHead,
 } from './SeatingRoomTray.tsx';
+import { useFirstUnderBand } from './useFirstUnderBand.ts';
 import { type Sizes, story, tied } from './seatingRoomWords.ts';
 import { EDGE_FADE, TABS_SPACE, useListPlaces, useOpensAt } from './useListPlaces.ts';
 
@@ -89,30 +98,11 @@ export function SeatingRoomPhone(props: PageProps) {
   );
 }
 
-function useFirstUnderBand(firstRow: string | null = null) {
-  const [first, setFirst] = useState<number | null>(null);
-  const talls = useRef(new Map<string, number>());
-  const onFirst = useCallback(
-    ({ nativeEvent }: LayoutChangeEvent) => setFirst(nativeEvent.layout.height),
-    [],
-  );
-  const onRow = (row: string) => (event: LayoutChangeEvent) => {
-    talls.current.set(row, event.nativeEvent.layout.height);
-    if (row === firstRow) onFirst(event);
-  };
-  useEffect(() => {
-    const tall = firstRow == null ? undefined : talls.current.get(firstRow);
-    if (tall != null) setFirst(tall);
-  }, [firstRow]);
-
-  return { band: useBandPlace(first == null ? null : first + FOOT_FADE), onFirst, onRow };
-}
-
 function NoPlanPage({ floor, act, titleRef }: PageProps) {
   const { t } = useSpeech();
   const foot = useOverTabs();
   const { reading } = floor;
-  const { band, onFirst } = useFirstUnderBand();
+  const { band, onRow } = useFirstUnderBand(ACTION);
 
   return (
     <>
@@ -143,7 +133,7 @@ function NoPlanPage({ floor, act, titleRef }: PageProps) {
               <NoPlanCard
                 starts={floor.may.manageSeating}
                 onStart={() => act({ act: 'startPlan' })}
-                onFirst={onFirst}
+                onFirst={onRow(ACTION)}
               />
             )}
           </>
@@ -213,7 +203,7 @@ function PlanPage({
   });
 
   const body = useLayerScroll(scroll, { onTouched: () => letGo(), onScrolled: () => looks() });
-  const { band, onFirst, onRow } = useFirstUnderBand(firstOf(list.items, floor));
+  const { band, onRow } = useFirstUnderBand(firstOf(list.items, floor));
   useKeptAsBandGoes(band, body.offset, (y) => scroll.current?.scrollTo({ y, animated: false }));
   const places = useListPlaces(scroll, body.offset);
   const { frame, hold, viewOf, onPick, bring, toTables, isAway } = places;
@@ -384,7 +374,7 @@ function PlanPage({
             <NoTables
               ref={hold('add')}
               onAdd={may.manageSeating ? () => opens('add', { act: 'openAdd' }) : null}
-              onFirst={onFirst}
+              onFirst={onRow(ACTION)}
             />
           </View>
         );
@@ -443,7 +433,11 @@ function PlanPage({
                   <Summary plan={plan} counts={counts} views={views} />
                 </View>
                 <RoomPicture plan={plan} fits={lit} sizes={sizes} />
-                <View ref={hold('tray')} collapsable={false} onLayout={onRow(FOLDED)}>
+                <View
+                  ref={hold('tray')}
+                  collapsable={false}
+                  onLayout={onRow(floor.tray ? 'head' : FOLDED)}
+                >
                   {floor.tray ? (
                     <TrayHead
                       tray={list.tray}
