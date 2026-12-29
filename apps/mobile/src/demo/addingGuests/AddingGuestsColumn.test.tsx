@@ -590,6 +590,24 @@ describe('more people than the plan has room for (AG-06)', () => {
     expect(find(`${SHEET}.back`)).not.toBeNull();
   });
 
+  it.each([
+    ['no-room', true],
+    ['no-room-billing', true],
+    ['no-room-raised', false],
+    ['no-room-ceiling', false],
+  ] as const)(
+    'names the plan with room only where it is the plan that is full: %s',
+    (state, named) => {
+      const line = 'Solo has no limit on people per event.';
+      draw(state);
+      expect(get(LIMIT).textContent.includes(line)).toBe(named);
+      press(`${REVIEW}.add`);
+      answer();
+
+      expect(get(SHEET).textContent.includes(line)).toBe(named);
+    },
+  );
+
   it('says until when a raised limit lasts, in Not added too', () => {
     draw('no-room-raised');
     expect(find(ASK)).not.toBeNull();

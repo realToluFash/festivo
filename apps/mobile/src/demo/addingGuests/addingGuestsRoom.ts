@@ -1,4 +1,11 @@
-import { batchCapacityOf, peopleCeilingWords, peopleLimitWords, planRoom } from '@soirely/domain';
+import {
+  type PlanWay as LimitWay,
+  batchCapacityOf,
+  limitLiftLine,
+  peopleCeilingWords,
+  peopleLimitWords,
+  planRoom,
+} from '@soirely/domain';
 
 import type { NoticeLine } from './AddingGuestsFilled.tsx';
 import type { Summary } from './addingGuestsRules.ts';
@@ -13,6 +20,8 @@ export interface EventRoom {
   allowed: number | null;
   /** While Soirely support has raised the limit: what the plan allows after that. */
   raised: { planAllowed: number; endsAt: string } | null;
+  /** The lowest plan with room for more, and how many it allows. Null where none is named: a raised limit, or a plan with no limit. */
+  lift: NonNullable<LimitWay['lift']> | null;
   /** The most any event can have, whatever its plan. */
   ceiling: number;
   mayChangePlan: boolean;
@@ -49,9 +58,15 @@ type PlanWay = 'ask' | 'inApp' | null;
 
 function limitOf(
   t: Say,
-  { plan, raised, mayChangePlan }: EventRoom,
+  { plan, raised, lift, mayChangePlan }: EventRoom,
   { by, after, allowed }: After,
-): { title: string; raised: string | null; figure: string; way: PlanWay } {
+): {
+  title: string;
+  raised: string | null;
+  figure: string;
+  lift: string | null;
+  way: PlanWay;
+} {
   const until = raised && { ...raised, until: story(t, 'raisedUntil') };
   const words =
     by === 'ceiling'
@@ -62,6 +77,10 @@ function limitOf(
   return {
     ...words,
     figure: words.figure.replaceAll(' ·', '\u00a0·'),
+    lift:
+      by === 'ceiling' || lift == null
+        ? null
+        : limitLiftLine({ limit: 'guests_per_event', lift }, t),
     way: by === 'ceiling' ? null : planWay,
   };
 }
@@ -71,7 +90,7 @@ export function limitWords(
   room: EventRoom,
   after: After,
 ): { title: string; lines: NoticeLine[]; way: PlanWay } {
-  const { title, raised, figure, way } = limitOf(t, room, after);
+  const { title, raised, figure, lift, way } = limitOf(t, room, after);
   const { event, listed } = room;
 
   return {
@@ -82,6 +101,7 @@ export function limitWords(
       { words: figure },
       { words: t('fromContacts.makeRoom', { event, listed, count: missing(after) }), as: 'apart' },
       ...waysToMakeRoom(t).map((words) => ({ words, as: 'point' as const })),
+      ...(lift == null ? [] : [{ words: lift, as: 'apart' as const }]),
       ...(way === 'inApp' ? [{ words: t('limitReached.inApp'), as: 'apart' as const }] : []),
     ],
   };
