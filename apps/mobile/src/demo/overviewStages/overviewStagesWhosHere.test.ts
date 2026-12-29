@@ -10,6 +10,7 @@ import { coverPanelOf } from './overviewStagesPanel.ts';
 import {
   DESTINATIONS,
   STAGE_STATES,
+  type StageState,
   cover,
   staffFacts,
   staffHere,
@@ -19,6 +20,7 @@ import {
 import { TOLD } from './overviewStagesSample.ts';
 import {
   GROUP_JEWEL,
+  ONE_PANE_STATES,
   STANDINGS,
   WHOS_STATES,
   holdsRoster,
@@ -27,6 +29,7 @@ import {
   standingCounts,
   stationRows,
   switchHeard,
+  whosAtOf,
   whosHereHref,
   whosHereStateHref,
   whosHereView,
@@ -318,10 +321,26 @@ describe('Who’s here for the wedding, as boards 101 to 103 draw it', () => {
     expect(whosHereStateHref('dayVacated')).toBe(
       '/demo/overview-stages-whos-here?state=dayVacated',
     );
-    for (const state of WHOS_STATES) {
-      expect(holdsRoster(TOLD[state])).toBe(true);
+    const onePane: readonly StageState[] = ONE_PANE_STATES;
+    for (const state of WHOS_STATES) expect(holdsRoster(TOLD[state])).toBe(true);
+    for (const state of WHOS_STATES.filter((one) => !onePane.includes(one)))
       expect(hrefs.filter((href) => href === whosHereStateHref(state))).toHaveLength(1);
-    }
+    expect(
+      hrefs.filter((href) =>
+        onePane.some((state) => href.startsWith(`${whosHereStateHref(state)}&`)),
+      ),
+    ).toEqual([
+      whosHereStateHref('dayLongLate', { view: 'people' }),
+      whosHereStateHref('dayNarrow', { view: 'people' }),
+      whosHereStateHref('dayNarrow', { view: 'people', at: 'cover' }),
+      whosHereStateHref('dayCoverOpen', { view: 'people' }),
+      whosHereStateHref('dayCoverLong', { view: 'people', at: 'end' }),
+      whosHereStateHref('dayNarrowCoverOffline', { view: 'people', at: 'end' }),
+    ]);
+    expect(whosHereStateHref('day', { view: 'people', at: 'cover' })).toBe(
+      '/demo/overview-stages-whos-here?state=day&view=people&at=cover',
+    );
+    expect(['cover', 'end', 'top', undefined].map(whosAtOf)).toEqual(['cover', 'end', null, null]);
     expect(source('StageWhosHere.tsx')).toContain('seen={fresh ? { ...seen, bar: null } : seen}');
   });
 

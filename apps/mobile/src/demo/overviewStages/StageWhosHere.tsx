@@ -15,6 +15,7 @@ import { useReadOut } from '../../components/ReadOut.tsx';
 import { TitleCap } from '../../components/Text.tsx';
 import { MeasuredWords, Title, useTitleCap } from '../../components/Title.tsx';
 import { tabBarFoot } from '../../components/TodayCover.tsx';
+import { useLayout } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { W } from '../whosHere/WhosHereModel.ts';
 import { useCovering, useVisitEvent } from './StageCovering.tsx';
@@ -38,6 +39,7 @@ import {
   hrefOf,
   timeWords,
 } from './overviewStagesRules.ts';
+import { COVERING, NARROWED } from './overviewStagesSample.ts';
 import { BOARD, JEWELS, type Jewel, jewelFill } from './overviewStagesTokens.ts';
 import { type Seen, arrive } from './overviewStagesVisit.ts';
 import {
@@ -54,6 +56,7 @@ import {
   filterCounts,
   holdsRoster,
   listsOf,
+  type WhosAt,
   type WhosView,
   padGroups,
   peopleOf,
@@ -63,7 +66,7 @@ import {
 } from './overviewStagesWhosHere.ts';
 import { useCountsFit } from './useCountsFit.ts';
 import { useStationFit } from './useStationFit.ts';
-import { useWhosWindow } from './useWhosWindow.ts';
+import { Narrowed, useWhosWindow } from './useWhosWindow.ts';
 
 const SECONDARY = tokens.colorInkSecondary;
 const HEED = JEWELS.topaz[0];
@@ -71,38 +74,64 @@ const NEED = JEWELS.ruby[0];
 
 type Go = (to: Destination) => void;
 
-/** Who's here for the event the Overview shows, from the same roster the visit keeps: the phone's Stations view, and on an iPad people beside stations, or one of the two behind a switch when it is upright. */
-export function WhosHereScreen({
-  state,
-  event,
-  view,
-}: {
+interface Opened {
   state: StageState;
   event: string | null;
   view: WhosView;
-}) {
-  return <Arrived key={`${state}:${event ?? ''}`} state={state} event={event} view={view} />;
+  at: WhosAt | null;
 }
 
-function Arrived({
-  state,
-  event,
-  view,
-}: {
-  state: StageState;
-  event: string | null;
-  view: WhosView;
-}) {
+/** Who's here for the event the Overview shows, from the same roster the visit keeps: the phone's Stations view, and on an iPad people beside stations, or one of the two behind a switch when it is upright. */
+export function WhosHereScreen(opened: Opened) {
+  const { state, event, view, at } = opened;
+
+  return (
+    <InNarrowWindow state={state}>
+      <Arrived key={[state, event, view, at].join(':')} {...opened} />
+    </InNarrowWindow>
+  );
+}
+
+/** An iPad draws a narrow window's states in one of that width, over the app's grey, as beside another app. */
+function InNarrowWindow({ state, children }: { state: StageState; children: ReactNode }) {
+  const across = NARROWED[state] ?? null;
+  if (useLayout().kind === 'phone' || across == null) return children;
+
+  return (
+    <Narrowed.Provider value={across}>
+      <View style={styles.outside}>
+        <View style={[styles.grow, { width: across }]}>{children}</View>
+      </View>
+    </Narrowed.Provider>
+  );
+}
+
+function Arrived({ state, event, view, at }: Opened) {
   const [{ seen, fresh }] = useState(() => arrive(state, event));
 
   return holdsRoster(seen.told) ? (
-    <Page seen={fresh ? { ...seen, bar: null } : seen} first={view} />
+    <Page
+      seen={fresh ? { ...seen, bar: null } : seen}
+      first={view}
+      at={fresh ? at : null}
+      start={fresh ? (COVERING[state] ?? null) : null}
+    />
   ) : (
     <StageDestination to="whosHere" />
   );
 }
 
-function Page({ seen, first }: { seen: Seen; first: WhosView }) {
+function Page({
+  seen,
+  first,
+  at,
+  start,
+}: {
+  seen: Seen;
+  first: WhosView;
+  at: WhosAt | null;
+  start: Parameters<typeof useCovering>[0]['start'];
+}) {
   const { kind, page } = useWhosWindow();
   const onePane = page === 'onePane';
   const insets = useSafeAreaInsets();
@@ -113,9 +142,10 @@ function Page({ seen, first }: { seen: Seen; first: WhosView }) {
     setTold,
     bar,
     setBar,
-    start: null,
+    start,
     onBarGone: () => setBarHeight(0),
     fills: onePane,
+    atEnd: at === 'end',
   });
   const [view, setView] = useState(first);
   const [filter, setFilter] = useState<Filter>('everyone');
@@ -159,7 +189,7 @@ function Page({ seen, first }: { seen: Seen; first: WhosView }) {
             onView={setView}
             filter={filter}
             onFilter={setFilter}
-            opensAt={null}
+            opensAt={at}
             room={bar == null || barHeight === 0 ? 0 : barBottom + barHeight}
             onTitle={title.onDrawn}
             onBack={back}
@@ -1165,6 +1195,7 @@ const FADE = 44;
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: BOARD.colorPage },
+  outside: { flex: 1, alignItems: 'center', backgroundColor: tokens.colorBorder },
   grow: { flex: 1, minWidth: 0 },
   shrinks: { flexShrink: 1, minWidth: 0 },
   pressed: { opacity: 0.7 },

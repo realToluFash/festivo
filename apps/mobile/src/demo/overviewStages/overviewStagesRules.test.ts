@@ -96,6 +96,7 @@ import {
   wentLive,
 } from './overviewStagesSample.ts';
 import { begun, eventOf, kept, toldFor } from './overviewStagesVisit.ts';
+import { ONE_PANE_STATES } from './overviewStagesWhosHere.ts';
 
 const WEDDING = {
   draft: false,
@@ -1337,7 +1338,9 @@ describe('what a row opens, and the demo’s list', () => {
       ),
     );
 
-    for (const state of STAGE_STATES) expect(hrefs).toContain(stagesHref(state));
+    const elsewhere: readonly StageState[] = ONE_PANE_STATES;
+    for (const state of STAGE_STATES.filter((one) => !elsewhere.includes(one)))
+      expect(hrefs).toContain(stagesHref(state));
     expect(new Set(hrefs).size).toBe(hrefs.length);
     expect([...named].sort((one, other) => one - other)).toEqual([
       ...Array.from({ length: 76 }, (_, index) => index + 1),

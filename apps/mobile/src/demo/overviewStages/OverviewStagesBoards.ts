@@ -212,6 +212,56 @@ export const OVERVIEW_STAGES_BOARDS: readonly OverviewStagesBoard[] = [
     href: whosHereStateHref('daySameAll'),
   },
   {
+    title: 'Who’s here on an iPad at the accessibility text sizes, People',
+    what: 'Set the iPad’s text to an accessibility size first. One pane at a time behind People and Stations, whichever way up the iPad is; the bar keeps Hours worked and Someone’s at the door on as many rows as they need, and the four filters stand four, two or one to a row as they fit (screens 138, 142, 143 and 145)',
+    href: whosHereStateHref('day', { view: 'people' }),
+  },
+  {
+    title: 'Who’s here on an iPad at the accessibility text sizes, Ngozi Eze’s actions',
+    what: 'The same page scrolled until Call and Cover are clear of the fade. While the fade is over any part of them they take no press, and a drag there scrolls (screen 139)',
+    href: whosHereStateHref('day', { view: 'people', at: 'cover' }),
+  },
+  {
+    title: 'Who’s here on an iPad at the accessibility text sizes, Stations',
+    what: 'Bar with nobody on it, and Cover under its words (screens 140 and 144)',
+    href: whosHereStateHref('day', { view: 'stations' }),
+  },
+  {
+    title: 'Who’s here on an iPad at the accessibility text sizes, offline',
+    what: 'Not live under the title; Cover is off with its reason beside it, or under it where both do not fit on one row (screen 141)',
+    href: whosHereStateHref('dayOffline', { view: 'stations' }),
+  },
+  {
+    title: 'Who’s here on an iPad at the accessibility text sizes, a longer name',
+    what: 'Adesewa Oluwadamilola Adeyemi-Balogun is late, the name whole beside its initials (screen 146)',
+    href: whosHereStateHref('dayLongLate', { view: 'people' }),
+  },
+  {
+    title: 'Who’s here in a narrow window of an iPad, at the accessibility text sizes',
+    what: 'The page in a window 507 points wide, as beside another app: Staff and the event’s name stay in the bar, and the two actions lead the page and scroll away with it (screen 147). On a phone it is the phone’s page',
+    href: whosHereStateHref('dayNarrow', { view: 'people' }),
+  },
+  {
+    title: 'Who’s here in a narrow window of an iPad, Ngozi Eze’s actions',
+    what: 'The narrow window scrolled until Call and Cover are clear of the fade, with the two actions gone from view (screen 148)',
+    href: whosHereStateHref('dayNarrow', { view: 'people', at: 'cover' }),
+  },
+  {
+    title: 'Who’s here on an iPad at the accessibility text sizes, Cover open',
+    what: 'Cover takes the whole window, with Cancel where the bar stood and Ifeoma Nduka chosen. Below those sizes it opens beside the roster as before (screen 149)',
+    href: whosHereStateHref('dayCoverOpen', { view: 'people' }),
+  },
+  {
+    title: 'Who’s here on an iPad at the accessibility text sizes, the end of Cover',
+    what: 'The longer name chosen: what the move does to both stations, then the move, at the end of the same scroll (screens 150 and 151)',
+    href: whosHereStateHref('dayCoverLong', { view: 'people', at: 'end' }),
+  },
+  {
+    title: 'Who’s here in a narrow window of an iPad, the connection lost in Cover',
+    what: 'The person stays chosen and both stations still say what the move would do; the move is off, with Needs a connection to move anyone under it (screen 175)',
+    href: whosHereStateHref('dayNarrowCoverOffline', { view: 'people', at: 'end' }),
+  },
+  {
     title: 'On the day, a station left empty and an Undo that came too late',
     what: 'It opens as after the move; somebody else has since moved Bisi Okon again, so Undo is refused, Hot kitchen stays empty and Bar is empty again: Nobody on 2 stations, still one kind',
     href: stagesHref('dayVacatedStale'),

@@ -360,7 +360,16 @@ export function whosHereView(to: Destination, phone: boolean, told: Told): WhosV
   return to === 'whosHere' && !phone ? 'people' : null;
 }
 
-/** The states this page has its own link for, each a fresh start: the boards' state, the roster before any move, and the three with people of one name. */
+/** The states only this page draws, for an iPad at the accessibility sizes. */
+export const ONE_PANE_STATES = [
+  'dayLongLate',
+  'dayCoverOpen',
+  'dayCoverLong',
+  'dayNarrow',
+  'dayNarrowCoverOffline',
+] as const;
+
+/** The states this page has its own link for, each a fresh start: the boards' state, the roster before any move, the three with people of one name, and an iPad's at the accessibility sizes. */
 export const WHOS_STATES = [
   'dayVacated',
   'day',
@@ -368,13 +377,27 @@ export const WHOS_STATES = [
   'daySameName',
   'dayCoverNames',
   'daySameAll',
+  ...ONE_PANE_STATES,
 ] as const;
 
 /** Where a link opens this page: Cover's button clear of the fade, or the end of what is open. */
 export type WhosAt = 'cover' | 'end';
 
-export function whosHereStateHref(state: StageState): string {
-  return `/demo/overview-stages-whos-here?state=${state}`;
+export function whosAtOf(at: string | undefined): WhosAt | null {
+  return at === 'cover' || at === 'end' ? at : null;
+}
+
+export function whosHereStateHref(
+  state: StageState,
+  { view, at }: { view?: WhosView; at?: WhosAt } = {},
+): string {
+  return [
+    `/demo/overview-stages-whos-here?state=${state}`,
+    view == null ? null : `view=${view}`,
+    at == null ? null : `at=${at}`,
+  ]
+    .filter((part) => part != null)
+    .join('&');
 }
 
 export function whosHereHref(event: string, view: WhosView): string {

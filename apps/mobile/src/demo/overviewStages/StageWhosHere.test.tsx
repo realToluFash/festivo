@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { W } from '../whosHere/WhosHereModel.ts';
 import { WhosHereScreen } from './StageWhosHere.tsx';
 import { type StageState, WORDS } from './overviewStagesRules.ts';
+import { visitNow } from './overviewStagesVisit.ts';
 
 const at = vi.hoisted(() => ({
   fontScale: 3.571,
@@ -169,7 +170,7 @@ let host: HTMLElement;
 let root: Root;
 let shown: { state: StageState; view: 'people' | 'stations' };
 
-const draw = () => act(() => root.render(<WhosHereScreen {...shown} event={null} />));
+const draw = () => act(() => root.render(<WhosHereScreen {...shown} event={null} at={null} />));
 const open = (state: StageState, view: 'people' | 'stations' = 'people') => {
   shown = { state, view };
   draw();
@@ -254,6 +255,10 @@ describe('Who’s here on an iPad from the first accessibility size on (sc-19051
     expect(within()).toEqual([true, true]);
     expect(page()?.contains(find('demo.whosHere.back'))).toBe(false);
     expect(page()?.textContent?.startsWith(`${W.hoursWorked}${W.door}${W.title}`)).toBe(true);
+
+    at.kind = 'tabletPortrait';
+    open('dayNarrow');
+    expect(within()).toEqual([true, true]);
   });
 
   it('says a station has nobody under the person due on it, and only while it has', () => {
@@ -349,5 +354,22 @@ describe('Cover from Who’s here on an iPad (sc-190512)', () => {
     expect(places).not.toContain(-1);
     expect(places).toEqual([...places].sort((one, other) => one - other));
     expect(scroll?.contains(find('demo.overviewStages.cover.cancel'))).toBe(false);
+  });
+
+  it('keeps the person and what the move would do with no connection, and sends nothing', () => {
+    at.kind = 'tabletPortrait';
+    open('dayNarrowCoverOffline');
+    const move = find('demo.overviewStages.cover.move') as HTMLButtonElement;
+    const { staff } = Object.values(visitNow().events)[0]?.told ?? {};
+
+    expect(find('demo.overviewStages.cover.who.chidi')?.getAttribute('data-on')).toBe('true');
+    expect(host.textContent).toContain('Unstaffed');
+    expect(host.textContent).toContain('Garden room');
+    expect(move.disabled).toBe(true);
+    expect(move.getAttribute('aria-label')).toBe(
+      `Move Adesewa Oluwadamilola Adeyemi-Balogun to Bar. ${WORDS.needsConnection}`,
+    );
+    press('demo.overviewStages.cover.move');
+    expect(Object.values(visitNow().events)[0]?.told.staff).toBe(staff);
   });
 });
