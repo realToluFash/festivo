@@ -1,22 +1,29 @@
 import type { GuestDetails } from '@soirely/api-client';
 
 import type { Start } from '../guestList/guestListRules.ts';
-import type { Phase, Stands } from './guestPageRules.ts';
+import { TOLD } from '../overviewStages/overviewStagesSample.ts';
+import { type Phase, type Seat, type Stands, sinceStart } from './guestPageRules.ts';
 import {
   ADDED,
+  ABIMBOLA,
   AFTER_CLOSE,
   BISI,
   CAMILLE,
   EMEKA,
+  FEMI,
   FOLASADE,
   HOST,
   INES,
   JAMAL,
+  ON_THE_DAY,
   REPLY_BY,
   SOPHIE,
   TODAY,
   repliedByPhone,
+  repliesNotComing,
+  withAnotherPlace,
 } from './guestPageSample.ts';
+import type { RecordStart } from './recordRules.ts';
 
 export const STATE_KEYS = [
   'top',
@@ -62,6 +69,21 @@ export const STATE_KEYS = [
   'mark-invited',
   'agree',
   'tell',
+  'tell-left',
+  'not-replaced-offline',
+  'record-answer-needed',
+  'record-all-answered',
+  'record-not-chosen',
+  'record-place-refused',
+  'record-alone',
+  'record-place-unnamed',
+  'record-two-unnamed',
+  'record-household',
+  'record-they-replied',
+  'day-not-seated',
+  'day-seated',
+  'day-no-reply',
+  'day-not-coming',
 ] as const;
 export type StateKey = (typeof STATE_KEYS)[number];
 
@@ -80,9 +102,11 @@ export type Over =
 export type Said =
   | 'saved'
   | 'recorded'
+  | 'linkReplaced'
   | 'unmarked'
   | 'unmarkFailed'
   | 'notReplaced'
+  | 'notReplacedOffline'
   | 'notReopened'
   | 'notCopied'
   | 'offline';
@@ -95,6 +119,8 @@ export interface PageStart {
   member: Member;
   phase: Phase;
   closed: boolean;
+  /** When the page is read, where that is not the boards' own day. */
+  clock: string | null;
   read: Read;
   reported: boolean;
   offlineAsOf: string | null;
@@ -103,6 +129,10 @@ export interface PageStart {
   further: boolean;
   largerText: boolean;
   told: (guest: GuestDetails) => GuestDetails;
+  seat: Seat | null;
+  record: RecordStart;
+  /** What reaches their record while Record a reply is open. */
+  arrives: ((guest: GuestDetails) => GuestDetails) | null;
 }
 
 const AT: Readonly<Record<string, string>> = {
@@ -124,6 +154,7 @@ function on(guest: string, part: Partial<PageStart> = {}): PageStart {
     member: 'manager',
     phase: 'live',
     closed: false,
+    clock: null,
     read: 'read',
     reported: false,
     offlineAsOf: null,
@@ -132,6 +163,9 @@ function on(guest: string, part: Partial<PageStart> = {}): PageStart {
     further: false,
     largerText: false,
     told: (told) => told,
+    seat: null,
+    record: {},
+    arrives: null,
     ...part,
   };
 }
@@ -148,6 +182,11 @@ const relinkedToday = (guest: GuestDetails): GuestDetails => ({
   ...guest,
   linkReplacement: { at: TODAY, notice: 'unsent' },
 });
+
+const onTheDay = (guest: string, part: Partial<PageStart> = {}): PageStart =>
+  on(guest, { closed: true, clock: ON_THE_DAY, ...part });
+const recording = (guest: string, record: RecordStart, part: Partial<PageStart> = {}): PageStart =>
+  on(guest, { over: 'record', record, ...part });
 
 const receiptBounced = (guest: GuestDetails): GuestDetails => ({
   ...guest,
@@ -215,7 +254,34 @@ export const STARTS: Record<StateKey, PageStart> = {
   'mark-invited': on(BISI, { over: 'mark' }),
   agree: on(EMEKA, { over: 'agree' }),
   tell: on(INES, { over: 'tell', told: relinkedToday }),
+  'tell-left': on(INES, { said: 'linkReplaced', told: relinkedToday }),
+  'not-replaced-offline': on(INES, { offlineAsOf: '09:36', said: 'notReplacedOffline' }),
+  'record-answer-needed': recording(EMEKA, { answer: 'coming' }),
+  'record-all-answered': recording(EMEKA, {
+    answer: 'coming',
+    how: 'phone',
+    companions: ['coming'],
+  }),
+  'record-not-chosen': recording(EMEKA, { tried: true }),
+  'record-place-refused': recording(EMEKA, { answer: 'coming', how: 'phone', tried: true }),
+  'record-alone': recording(ABIMBOLA, { answer: 'coming', how: 'phone' }),
+  'record-place-unnamed': recording(FEMI, { answer: 'coming', how: 'inPerson', tried: true }),
+  'record-two-unnamed': recording(FEMI, { answer: 'coming' }, { told: withAnotherPlace }),
+  'record-household': recording(SOPHIE, { answer: 'coming' }),
+  'record-they-replied': recording(
+    EMEKA,
+    { answer: 'coming', how: 'phone', companions: ['coming'] },
+    { arrives: repliesNotComing },
+  ),
+  'day-not-seated': onTheDay(INES),
+  'day-seated': onTheDay(INES, { seat: { table: 'Table 5', seat: 2, section: 'Near the stage' } }),
+  'day-no-reply': onTheDay(EMEKA),
+  'day-not-coming': onTheDay(CAMILLE),
 };
+
+export function clockOf({ clock, closed }: PageStart): string {
+  return clock ?? (closed ? AFTER_CLOSE : TODAY);
+}
 
 export function standsOf(start: PageStart): Stands {
   return {
@@ -225,6 +291,7 @@ export function standsOf(start: PageStart): Stands {
     phase: start.phase,
     replyBy: REPLY_BY,
     closedOn: start.closed ? REPLY_BY : null,
+    ...sinceStart(TOLD.planning.event, clockOf(start)),
   };
 }
 
