@@ -4,11 +4,13 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { coverPills } from '../overviewStages/overviewStagesRules.ts';
-import { shownSample, wentLive } from '../overviewStages/overviewStagesSample.ts';
+import { retried, shownSample, wentLive } from '../overviewStages/overviewStagesSample.ts';
 import {
   begun,
+  begunAt,
   eventOf,
   keepVisit,
+  kept,
   listGuests,
   listedIn,
   visitNow,
@@ -35,6 +37,7 @@ const drawn = vi.hoisted(() => ({
   record: null as ComponentProps<typeof RecordSheet> | null,
   fontScale: 1,
   beside: 0,
+  toFront: null as (() => void) | null,
 }));
 
 vi.mock('react-native', () => ({
@@ -44,11 +47,19 @@ vi.mock('react-native', () => ({
   View: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   useWindowDimensions: () => ({ fontScale: drawn.fontScale }),
 }));
-vi.mock('expo-router', () => ({
-  router: { push: (href: string) => (drawn.href = href) },
-  useFocusEffect: () => undefined,
-  useNavigation: () => ({}),
-}));
+vi.mock('expo-router', async () => {
+  const { useEffect } = await import('react');
+
+  return {
+    router: { push: (href: string) => (drawn.href = href) },
+    useFocusEffect: (run: () => void) =>
+      useEffect(() => {
+        drawn.toFront = run;
+        run();
+      }, [run]),
+    useNavigation: () => ({}),
+  };
+});
 vi.mock('../../components/Screen.tsx', () => ({ SETTLED_MS: 0 }));
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
@@ -456,6 +467,47 @@ describe('a guest’s page, opened from the list (sc-190519)', () => {
     act(() => page().onAction('reopenFirst', null));
     act(() => vi.runAllTimers());
     expect(page().guest).toMatchObject({ id: guest.id, repliesReopened: { by: 'Folake Adeyemi' } });
+  });
+
+  it('is offline while the visit is, whichever page changed that', () => {
+    keepVisit(begun('dayOffline'));
+    link(WEDDING);
+    const offline = told();
+    act(() => keepVisit(kept(visitNow(), WEDDING, { told: retried(offline) })));
+    expect(seen().frame.offlineAsOf).toBeNull();
+    act(() => keepVisit(begun('dayOffline')));
+
+    expect(seen().frame.offlineAsOf).toBe(offline.offlineAsOf);
+  });
+
+  it.each(['phone', 'portrait', 'landscape'] as const)(
+    'reads again from its own offline link, once another demo has begun the visit elsewhere, %s',
+    (layout) => {
+      drawn.layout = layout;
+      act(() => root.render(<GuestPageScreen state="offline" language="en" />));
+      const { id } = page().open.guest;
+      expect(seen().frame.offlineAsOf).toBe('09:36');
+      act(() => keepVisit(begun('dayLarge')));
+      expect(visitNow().events[LONG_LIST.id]).toBeUndefined();
+
+      act(() => drawn.toFront?.());
+      expect([page().open.guest.id, seen().frame.offlineAsOf]).toEqual([id, '09:36']);
+      act(() => seen().frame.onRetry());
+      act(() => vi.runAllTimers());
+      expect(seen().frame.offlineAsOf).toBeNull();
+      expect(visitNow().events[LONG_LIST.id]?.told.offlineAsOf).toBeNull();
+
+      act(() => drawn.toFront?.());
+      expect(seen().frame.offlineAsOf).toBeNull();
+    },
+  );
+
+  it('opens again as its own state, once another link has begun its event as another', () => {
+    act(() => root.render(<GuestPageScreen state="draft" language="en" />));
+    act(() => keepVisit(begunAt(longListAt('planning', 'manager'))));
+    act(() => drawn.toFront?.());
+
+    expect(seen().frame.shown.status).toBe('draft');
   });
 
   it('opens on the long list too, with a page of its own for each guest', () => {

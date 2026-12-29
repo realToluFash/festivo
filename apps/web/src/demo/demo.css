@@ -803,6 +803,10 @@
   align-self: flex-start;
 }
 
+.demo-asides > .demo-aside .demo-link {
+  text-decoration: underline;
+}
+
 .demo-steps {
   display: flex;
   flex-direction: column;

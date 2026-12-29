@@ -5,7 +5,7 @@ import type { Rest } from '../addingGuests/addingGuestsRest.ts';
 import type { Unsure } from '../addingGuests/addingGuestsUnsure.ts';
 import type { Guests } from '../events/GuestCounts.ts';
 import { guestsAlone, guestsFrom, peopleOf, seatsFrom } from '../guestList/eventGuests.ts';
-import { type Guest, type ListPlace, stateOf } from '../guestList/guestListRules.ts';
+import { type Guest, type ListPlace, startFor, stateOf } from '../guestList/guestListRules.ts';
 import { type Seats, planFor, seatsAt, withGuests } from '../seatingRoom/eventPlan.ts';
 import { type Desk, deskOf } from '../seatingRoom/seatingRoomRules.ts';
 import type { Room, RoomTable } from '../service/ServiceRoomModel.ts';
@@ -109,6 +109,11 @@ export function opened(visit: Visit, id: string): Visit {
   const first = listedIn(visit).find((one) => one.told.event.id === id);
 
   return first == null ? visit : { ...visit, events: { ...visit.events, [id]: first } };
+}
+
+/** What an event is begun as, and nothing done on it changes: another answer is another visit to it. */
+export function begunAs({ state, told }: Seen): string {
+  return `${state} ${startFor(told).member}`;
 }
 
 export function readerOf(visit: Visit): Reader | null {
