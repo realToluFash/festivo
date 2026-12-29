@@ -164,6 +164,7 @@ final readonly class GuestErasures
         $replayed = 0;
 
         foreach ($this->erasureRecords->kept() as $record) {
+            $this->guestDataExportRepository->endCovering($record['guests'], $this->clock->now());
             $this->replay($record['guests'], $record['events']);
 
             if ($record['wholeEvents']) {
