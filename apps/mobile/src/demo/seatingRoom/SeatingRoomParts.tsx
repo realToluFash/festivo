@@ -9,13 +9,13 @@ import {
   useWindowDimensions,
 } from 'react-native';
 
-import { TextField } from '../../components/Field.tsx';
 import { useFocusedFieldWatch } from '../../components/focusedField.ts';
 import { Glyph } from '../../components/Glyph.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { type SeatIconName, SeatIcon } from '../../components/seating/SeatingMarks.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { type KitGlyph, KitMark, LOOK, jewelled } from '../coverEditor/CoverEditorKit.tsx';
+import { HintedField } from '../HintedField.tsx';
 import {
   AtFirstLine,
   Mark,
@@ -372,7 +372,7 @@ export function SearchField({
       accessibilityRole="search"
     >
       <Glyph name="search" size={18} ink={INK2} weight={2.2} />
-      <TextField
+      <HintedField
         ref={field}
         value={value}
         onChangeText={onChange}
@@ -381,8 +381,9 @@ export function SearchField({
           onFocus();
         }}
         onBlur={() => setFocused(false)}
-        placeholder={t('seating.searchByName')}
-        placeholderTextColor={INK2}
+        hint={t('seating.searchByName')}
+        size={size}
+        ink={INK2}
         autoCorrect={false}
         autoCapitalize="none"
         returnKeyType="search"
@@ -629,8 +630,6 @@ const styles = StyleSheet.create({
     borderColor: tokens.colorAccent,
   },
   searchInput: {
-    flex: 1,
-    minWidth: 0,
     minHeight: 40,
     paddingHorizontal: 0,
     paddingVertical: 0,

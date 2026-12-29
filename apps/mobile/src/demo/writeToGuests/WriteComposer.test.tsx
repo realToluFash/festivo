@@ -81,6 +81,7 @@ vi.mock('../coverEditor/CoverEditorKit.tsx', () => ({
     <p data-testid={testID}>{words}</p>
   ),
 }));
+vi.mock('../FieldHint.tsx', () => ({ FieldHint: () => null }));
 vi.mock('../overviewStages/StageMarks.tsx', () => ({
   AtFirstLine: Drawn,
   PillWords: Drawn,
@@ -120,7 +121,6 @@ vi.mock('./WriteLayer.tsx', () => ({
 vi.mock('./WriteParts.tsx', () => ({
   BarPill: Pressed,
   ErrorLine: () => null,
-  FieldHint: () => null,
   HelpLine: ({ words }: { words: string }) => <p data-testid="editing">{words}</p>,
   RULE: '',
   SheetBar: ({ title, under, end }: { title: string; under: ReactNode; end: ReactNode }) => (
