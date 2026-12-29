@@ -35,6 +35,7 @@ import {
 import { proposedPlaceSaid } from '../../kit/seatingProposed.ts';
 import { placeName, placeOccupancySaid } from '../../kit/seatingWords.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { useScreenReaderOn } from '../screenReaderFocus.ts';
 import { Text } from '../Text.tsx';
 import { NO_RING, RoomDrawing, chairWords } from './SeatingRoomDrawing.tsx';
 import {
@@ -168,6 +169,7 @@ export function SeatingRoomSurface({
   overlaps,
   arranging,
   picking,
+  placing,
   grid,
   system,
   touch,
@@ -186,6 +188,8 @@ export function SeatingRoomSurface({
   overlaps: readonly string[];
   arranging: boolean;
   picking: boolean;
+  /** A table is waiting for a tap on the floor to say where it goes. */
+  placing: boolean;
   /** The step things snap to, in cm, or null with Snap to grid off. */
   grid: number | null;
   system: MeasurementSystem;
@@ -200,6 +204,7 @@ export function SeatingRoomSurface({
   const { t } = useTranslation();
   const locale = dateLocale();
   const proposed = useProposedSeats();
+  const readerOn = useScreenReaderOn();
   const [resize, setResize] = useState<Resize | null>(null);
   const [lifted, setLifted] = useState<string | null>(null);
   const [settled, setSettled] = useState(0);
@@ -330,6 +335,8 @@ export function SeatingRoomSurface({
       <GestureDetector gesture={gesture}>
         <Animated.View style={StyleSheet.absoluteFill} collapsable={false}>
           <Pressable
+            // TalkBack goes to the last view a finger lands on, and the floor behind the caption would send it to the whole plan.
+            pointerEvents={readerOn && !placing ? 'none' : 'auto'}
             style={StyleSheet.absoluteFill}
             onPress={(e) =>
               touch.onTapFloor(toRoom(view, e.nativeEvent.locationX, e.nativeEvent.locationY))

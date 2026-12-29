@@ -78,6 +78,7 @@ const render = (
   width = 800,
   rows: readonly ListRow[] = [],
   rings: Record<string, readonly ColleagueRing[]> = {},
+  placing = false,
 ) =>
   act(async () => {
     root.render(
@@ -93,6 +94,7 @@ const render = (
         overlaps: [],
         arranging: false,
         picking: false,
+        placing,
         grid: null,
         system: 'metric',
         touch: { onView: () => undefined } as never,
@@ -267,6 +269,17 @@ describe('the room caption as it is drawn (sc-208108)', () => {
       accessibilityRole: 'header',
       accessibilityLabel: 'Main hall',
     });
+  });
+
+  it.each([
+    ['hidden from explore by touch with a screen reader on', true, false, 'none'],
+    ['that takes the tap that places a table with one on', true, true, 'auto'],
+    ['that takes taps without one', false, false, 'auto'],
+  ])('over a floor %s (sc-216425)', async (_, reader, placing, touch) => {
+    native.reader = reader;
+    await render(caption, VIEW, 800, [], {}, placing);
+
+    expect(find('seating.floor')?.dataset.touch).toBe(touch);
   });
 
   it('over a floor that is no target for a screen reader (sc-216425)', async () => {
