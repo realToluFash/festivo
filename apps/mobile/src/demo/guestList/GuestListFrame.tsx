@@ -7,7 +7,9 @@ import { Glyph } from '../../components/Glyph.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
 import { tokens } from '../../theme/tokens.ts';
-import { EventBar, EventSidebar, MoreSheet } from '../events/EventFrame.tsx';
+import { AssistantProvider } from '../assistant/AssistantState.tsx';
+import { startOf } from '../assistant/assistantModel.ts';
+import { EventBar, EventSidebar, MoreSheet, useFrameWord } from '../events/EventFrame.tsx';
 import type { Shown } from '../events/EventsModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
 import { AREA_WORDS } from '../events/EventsWords.ts';
@@ -62,7 +64,17 @@ export interface FrameProps {
   children: ReactNode;
 }
 
-export function GuestListFrame({
+export function GuestListFrame(props: FrameProps) {
+  const { language } = useListWords();
+
+  return (
+    <AssistantProvider start={{ ...startOf('titleGuests'), titleIn: language }}>
+      <Framed {...props} />
+    </AssistantProvider>
+  );
+}
+
+function Framed({
   layout,
   shown,
   now,
@@ -76,6 +88,7 @@ export function GuestListFrame({
   children,
 }: FrameProps) {
   const { WORDS, offlineWords } = useListWords();
+  const word = useFrameWord();
   const insets = useSafeAreaInsets();
   const [more, setMore] = useState(false);
   const { worded, widthOf } = useAssistantWord();
@@ -105,12 +118,12 @@ export function GuestListFrame({
               onLayout={widthOf('back')}
               style={({ pressed }) => [styles.back, pressed && styles.pressed]}
               accessibilityRole="button"
-              accessibilityLabel={backToList == null ? 'Back to Events' : 'Back to Guests'}
+              accessibilityLabel={backToList == null ? word('backToEvents') : WORDS.backToGuests}
               testID="demo.guestList.back"
             >
               <Glyph name="back" size={20} ink={tokens.colorInk} weight={2.4} />
               <BarWords size={15} weight="semibold">
-                {backToList == null ? 'Events' : WORDS.title}
+                {backToList == null ? word('events') : WORDS.title}
               </BarWords>
             </Pressable>
           )}
@@ -138,20 +151,20 @@ export function GuestListFrame({
             )}
             <Pressable
               key={worded ? 'word' : 'mark'}
-              onPress={() => onElse('Assistant')}
+              onPress={() => onElse(WORDS.assistant)}
               onLayout={worded ? widthOf('word') : undefined}
               style={({ pressed }) => [
                 worded ? styles.assistant : styles.round,
                 pressed && styles.pressed,
               ]}
               accessibilityRole="button"
-              accessibilityLabel="Assistant"
+              accessibilityLabel={WORDS.assistant}
               testID="demo.guestList.assistant"
             >
               <Mark name="star" size={18} ink={tokens.colorInk} />
               {worded && (
                 <BarWords size={14} weight="semibold">
-                  Assistant
+                  {WORDS.assistant}
                 </BarWords>
               )}
             </Pressable>
@@ -169,10 +182,10 @@ export function GuestListFrame({
               dots
             )}
             <Pressable
-              onPress={() => onElse('Notifications')}
+              onPress={() => onElse(WORDS.bell)}
               style={({ pressed }) => [styles.round, pressed && styles.pressed]}
               accessibilityRole="button"
-              accessibilityLabel="Notifications"
+              accessibilityLabel={WORDS.bell}
               testID="demo.guestList.bell"
             >
               <Glyph name="bell" size={19} ink={tokens.colorInk} />
@@ -181,7 +194,7 @@ export function GuestListFrame({
         </View>
       </View>
       {layout === 'portrait' && (
-        <AreaStrip chosen="guests" onArea={onArea} testID="demo.guestList.area" />
+        <AreaStrip chosen="guests" word={word} onArea={onArea} testID="demo.guestList.area" />
       )}
       <UnderBand
         covered={backToList != null}
@@ -229,7 +242,12 @@ export function GuestListFrame({
           badge={null}
           without={undefined}
           loading={false}
-          behind={EVENTS_BEHIND}
+          behind={{
+            ...EVENTS_BEHIND,
+            name: word('events'),
+            short: word('events'),
+            heard: word('backToEvents'),
+          }}
         />
       }
     >
