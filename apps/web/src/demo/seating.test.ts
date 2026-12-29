@@ -49,6 +49,7 @@ import {
   nearestFree,
   nextName,
   overlap,
+  overlapsCorners,
   percentOf,
   percentWritten,
   planCounts,
@@ -63,6 +64,7 @@ import {
   readingOrder,
   reshaped,
   sampleItems,
+  turn,
   samplePlan,
   sampleTray,
   unsureLeft,
@@ -405,6 +407,55 @@ describe('moving and overlapping (sc-5028)', () => {
     expect([tx, ty]).toEqual([1200, 990]);
     expect(keepsClear(placed, [one])).toBe(true);
     expect(keepsClear({ ...placed, x: 1260, y: 900 }, [one])).toBe(false);
+  });
+
+  it('measures an outline as it measures a table of the same shape', () => {
+    const items = sampleItems();
+    const box = { ...items.find((item) => item.kind === 'rect')!, rot: 30 };
+    const [ex, ey] = extent(box);
+    const outlineAt = (x: number, y: number) =>
+      (
+        [
+          [-ex, -ey],
+          [ex, -ey],
+          [ex, ey],
+          [-ex, ey],
+        ] as const
+      ).map((corner) => {
+        const [cx, cy] = turn(corner, box.rot);
+
+        return [x + cx, y + cy] as const;
+      });
+    const seen = new Set<boolean>();
+
+    for (const item of items)
+      for (let x = item.x - 400; x <= item.x + 400; x += 37)
+        for (let y = item.y - 400; y <= item.y + 400; y += 37) {
+          const both = overlap(item, { ...box, x, y });
+
+          seen.add(both);
+          expect(overlapsCorners(item, outlineAt(x, y)), `${item.name} ${x} ${y}`).toBe(both);
+        }
+    expect(seen.size).toBe(2);
+  });
+
+  it('takes a round table as its exact circle beside an outline', () => {
+    const round = sampleItems().find((item) => item.kind === 'round')!;
+    const [r] = extent(round);
+    const wallAt = (gap: number) => {
+      const x = round.x + r + gap;
+
+      return [
+        [x, round.y - 10],
+        [x + 20, round.y - 10],
+        [x + 20, round.y + 10],
+        [x, round.y + 10],
+      ] as const;
+    };
+
+    expect(overlapsCorners(round, wallAt(-1.1))).toBe(true);
+    expect(overlapsCorners(round, wallAt(-0.9))).toBe(false);
+    expect(overlapsCorners(round, wallAt(-r - 5))).toBe(true);
   });
 
   it('falls back to no overlap when nothing keeps the clearance', () => {

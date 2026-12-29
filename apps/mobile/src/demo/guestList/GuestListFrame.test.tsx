@@ -16,18 +16,25 @@ interface DrawnProps {
   children?: ReactNode;
   accessibilityLabel?: string;
   testID?: string;
+  onPress?: () => void;
 }
 
-const frame = vi.hoisted(() => ({ in: null as string | null }));
+const frame = vi.hoisted(() => ({
+  in: null as string | null,
+  went: [] as string[],
+  back: null as (() => void) | null,
+}));
 const { Drawn } = vi.hoisted(() => ({
-  Drawn: ({ children, accessibilityLabel, testID }: DrawnProps) => (
-    <div data-testid={testID} aria-label={accessibilityLabel}>
+  Drawn: ({ children, accessibilityLabel, testID, onPress }: DrawnProps) => (
+    <div data-testid={testID} aria-label={accessibilityLabel} onClick={onPress}>
       {children}
     </div>
   ),
 }));
 
-vi.mock('expo-router', () => ({ router: { dismissTo: () => undefined } }));
+vi.mock('expo-router', () => ({
+  router: { dismissTo: (href: string) => void frame.went.push(href) },
+}));
 vi.mock('react-native', () => ({
   Pressable: Drawn,
   StyleSheet: { create: (styles: unknown) => styles },
@@ -37,6 +44,11 @@ vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0 }),
 }));
 vi.mock('../../components/Glyph.tsx', () => ({ Glyph: () => null }));
+vi.mock('../../components/useSystemBack.ts', () => ({
+  useSystemBack: (active: boolean, onBack: () => void) => {
+    frame.back = active ? onBack : null;
+  },
+}));
 vi.mock('../../components/ReadOut.tsx', () => ({ useReadOut: () => undefined }));
 vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 60, tabBarFoot: () => 0 }));
 vi.mock('../OfflineBandBox.tsx', () => ({ OfflineBandBox: () => null }));
@@ -97,7 +109,12 @@ const BELL: Record<Language, string> = {
   pt: 'Notificações',
 };
 
-function draw(layout: FrameProps['layout'], language: Language) {
+function draw(
+  layout: FrameProps['layout'],
+  language: Language,
+  backToList: FrameProps['backToList'] = null,
+  covered = false,
+) {
   act(() =>
     root.render(
       <ListSpeech language={language}>
@@ -106,7 +123,8 @@ function draw(layout: FrameProps['layout'], language: Language) {
           shown={shownSample(longListAt('planning', 'manager').told)}
           now={new Date('2026-08-31T09:41:00Z')}
           offlineAsOf={null}
-          backToList={null}
+          backToList={backToList}
+          covered={covered}
           onAdd={null}
           addSunk={false}
         >
@@ -135,3 +153,24 @@ it.each(LANGUAGES)(
     expect(labelOf('demo.guestList.back')).toBe(`${language}.backToEvents`);
   },
 );
+
+it.each([
+  ['Events', null, ['/demo/overview-stages-events']],
+  ['the list, from a guest’s page over it', () => void frame.went.push('the list'), ['the list']],
+] as const)('goes by Android’s Back where the bar’s Back goes: %s (OV-44)', (_, over, to) => {
+  frame.went = [];
+  draw('phone', 'en', over);
+  act(() => frame.back?.());
+  expect(frame.went).toEqual(to);
+  act(() => host.querySelector<HTMLElement>('[data-testid="demo.guestList.back"]')?.click());
+
+  expect(frame.went).toEqual([...to, ...to]);
+});
+
+it('leaves Android’s Back to what stands over the whole list (OV-44)', () => {
+  draw('phone', 'en', null, true);
+  expect(frame.back).toBeNull();
+  draw('phone', 'en');
+
+  expect(frame.back).not.toBeNull();
+});

@@ -9,6 +9,7 @@ import { laterOn } from '../addingGuests/addingGuestsKept.ts';
 import type { StateKey as ListState } from '../addingGuests/addingGuestsStates.ts';
 import { LANGUAGES, type Language } from '../addingGuests/addingGuestsWords.ts';
 import { shell } from '../addingGuests/drawnForTests.tsx';
+import type { FrameProps } from '../guestList/GuestListFrame.tsx';
 import type { ListProps } from '../guestList/GuestListPhone.tsx';
 import type { Layout } from '../guestList/guestListRules.ts';
 import { listWords } from '../guestList/guestListWords.ts';
@@ -34,6 +35,7 @@ const page = vi.hoisted(() => {
     landings: [] as Landing[],
     revealed: [] as Landing[],
     said: [] as string[],
+    toEvents: 0,
   };
 
   return Object.assign(now, {
@@ -115,11 +117,22 @@ vi.mock('../addingGuests/AddingGuestsPicks.tsx', () => ({
   PickerStandIn: () => null,
 }));
 vi.mock('../addingGuests/AddingGuestsReview.tsx', () => ({ Review: () => null }));
-vi.mock('../guestList/GuestListFrame.tsx', async () => ({
-  phoneFoot: () => 0,
-  sideOf: () => 0,
-  GuestListFrame: (await drawn()).Drawn,
-}));
+vi.mock('../guestList/GuestListFrame.tsx', async () => {
+  const { Drawn } = await drawn();
+  const { useSystemBack } = await import('../../components/useSystemBack.ts');
+
+  return {
+    phoneFoot: () => 0,
+    sideOf: () => 0,
+    GuestListFrame: ({ covered, children }: Pick<FrameProps, 'covered' | 'children'>) => {
+      useSystemBack(!covered, () => {
+        page.toEvents += 1;
+      });
+
+      return <Drawn>{children}</Drawn>;
+    },
+  };
+});
 vi.mock('../guestList/GuestListGuest.tsx', () => ({ GuestStandIn: () => null }));
 vi.mock('../guestList/GuestListParts.tsx', async () => (await drawn()).LIST_PARTS);
 vi.mock('../guestList/GuestListRead.tsx', () => ({ NotRead: () => null }));
@@ -182,7 +195,7 @@ beforeEach(() => {
   vi.mocked(moveScreenReaderFocus).mockClear();
   shell.systemBack.length = 0;
   Object.assign(shell, { layout: 'phone', stacked: false, textScale: 1, room: 0 });
-  Object.assign(page, { list: null, landings: [], revealed: [], said: [] });
+  Object.assign(page, { list: null, landings: [], revealed: [], said: [], toEvents: 0 });
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
 });
@@ -621,6 +634,32 @@ describe('a save left before it was confirmed (AD-03)', () => {
     expect(get(UNSURE).textContent).toContain(
       'Kelechi Nwosu and 2 companions ·\u00a0Sent at 09:32',
     );
+  });
+});
+
+describe('Android’s Back with the form over the list (OV-44)', () => {
+  const systemBack = () => act(() => void shell.systemBack.at(-1)?.());
+
+  it.each([
+    ['the visit is as it was', () => undefined],
+    ['another demo has begun its own', () => keepVisit(begun('setup'))],
+  ])('asks about a guest typed in as the page comes back where %s', (_, meanwhile) => {
+    draw('blank');
+    type('Ruth Example');
+    act(meanwhile);
+    act(() => shell.toFront());
+    systemBack();
+
+    expect(find(ASK)).not.toBeNull();
+    expect(page.toEvents).toBe(0);
+  });
+
+  it('goes to Events again once the form is closed', () => {
+    draw('blank');
+    press(`${FORM}.cancel`);
+    systemBack();
+
+    expect(page.toEvents).toBe(1);
   });
 });
 

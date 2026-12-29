@@ -9,6 +9,7 @@ import {
   agreed,
   columnsOf,
   invited,
+  linkSent,
   markedOf,
   menuOf,
   nextStep,
@@ -19,8 +20,10 @@ import {
   relinked,
   reopened,
   seatHelp,
+  seatSaidOf,
   sectionsOf,
   shortcutOf,
+  sinceStart,
   unmarkFailure,
 } from './guestPageRules.ts';
 import {
@@ -193,6 +196,137 @@ describe('the notices', () => {
     expect(noticesOf(guest(INES), MANAGER, true)).toEqual([{ kind: 'reported' }]);
     expect(offers(menuOf(guest(INES), MANAGER), 'replace')).toBe(true);
     expect(noticesOf(guest(INES), VIEWER, true)).toEqual([]);
+  });
+});
+
+describe('on the day (sc-190519)', () => {
+  const LONDON = { startsAt: '2026-11-05T18:00:00Z', timeZone: 'Europe/London' };
+  const LAGOS = { startsAt: '2026-11-05T23:30:00Z', timeZone: 'Africa/Lagos' };
+  const STARTED: Stands = { ...CLOSED, onDay: true, startedOn: '2026-11-05' };
+  const VIEWING: Stands = {
+    ...VIEWER,
+    closedOn: '2026-11-04',
+    onDay: true,
+    startedOn: '2026-11-05',
+  };
+  const noReply = guest(EMEKA);
+  const coming = guest(INES);
+  const SEAT = { table: 'Table 5', seat: 2, section: null };
+
+  it('begins with the first day where the event is, and starts at its own hour', () => {
+    expect(sinceStart(LONDON, '2026-11-04T23:59:59Z')).toEqual({});
+    expect(sinceStart(LONDON, '2026-11-05T00:00:00Z')).toEqual({ onDay: true });
+    expect(sinceStart(LONDON, '2026-11-05T17:59:59Z')).toEqual({ onDay: true });
+    expect(sinceStart(LONDON, '2026-11-05T18:00:00Z')).toEqual({
+      onDay: true,
+      startedOn: '2026-11-05',
+    });
+  });
+
+  it('takes the day from the event’s time zone, not from the reader’s', () => {
+    expect(sinceStart(LAGOS, '2026-11-05T22:59:59Z')).toEqual({});
+    expect(sinceStart(LAGOS, '2026-11-05T23:00:00Z')).toEqual({ onDay: true });
+    expect(sinceStart(LAGOS, '2026-11-05T23:30:00Z')).toEqual({
+      onDay: true,
+      startedOn: '2026-11-06',
+    });
+    expect(sinceStart({ ...LAGOS, startsAt: null }, '2026-11-06T00:00:00Z')).toEqual({});
+  });
+
+  it('still reopens replies on the first day, until the event starts', () => {
+    const morning: Stands = { ...CLOSED, onDay: true };
+
+    expect(nextStep(noReply, morning)).toBe('reopenFirst');
+    expect(offers(menuOf(coming, morning), 'reopenChange')).toBe(true);
+  });
+
+  it.each([
+    ['nobody has answered', noReply],
+    ['they are coming', coming],
+    ['they are not coming', guest(CAMILLE)],
+  ])('has the notice record a reply once it starts, and nothing else: %s', (_, who) => {
+    expect(noticesOf(who, STARTED, false)).toEqual([
+      { kind: 'closed', on: '2026-11-04', fix: 'record' },
+    ]);
+    expect(shortcutOf(who, STARTED)).toBeNull();
+    expect(offers(menuOf(who, STARTED), 'record')).toBe(true);
+    expect(offers(menuOf(who, STARTED), 'reopenFirst')).toBe(false);
+    expect(offers(menuOf(who, STARTED), 'reopenChange')).toBe(false);
+  });
+
+  it('closes a reply that was reopened, and an event with no deadline, from the day it starts', () => {
+    const again = reopened(noReply, HOST, AT);
+    const undated: Stands = { ...MANAGER, onDay: true, startedOn: '2026-11-05' };
+    const closed = [{ kind: 'closed', on: '2026-11-05', fix: 'record' }];
+
+    expect(noticesOf(again, STARTED, false)).toEqual(closed);
+    expect(noticesOf(noReply, undated, false)).toEqual(closed);
+    expect(shortcutOf(again, STARTED)).toBeNull();
+    expect(noticesOf(again, { ...CLOSED, onDay: true }, false)).toMatchObject([
+      { kind: 'reopened' },
+    ]);
+  });
+
+  it('only says so to a member who cannot record, and while the event is paused', () => {
+    const closed = [{ kind: 'closed', on: '2026-11-04', fix: null }];
+
+    expect(noticesOf(noReply, VIEWING, false)).toEqual(closed);
+    expect(noticesOf(noReply, { ...STARTED, phase: 'paused' }, false)).toEqual(closed);
+    expect(offers(menuOf(noReply, { ...STARTED, phase: 'paused' }), 'record')).toBe(false);
+  });
+
+  it('says of a guest’s seat only what is owed from the first day on', () => {
+    expect(seatSaidOf(coming, CLOSED, null)).toBeNull();
+    expect(seatSaidOf(coming, STARTED, null)).toBe('missing');
+    expect(seatSaidOf(coming, STARTED, SEAT)).toBe('seated');
+    expect(seatSaidOf(noReply, STARTED, null)).toBe('waiting');
+    expect(seatSaidOf(guest(FOLASADE), STARTED, null)).toBe('waiting');
+    expect(seatSaidOf(coming, { ...STARTED, unplanned: true }, null)).toBeNull();
+  });
+
+  it('says it to a member who can only look', () => {
+    expect(seatSaidOf(coming, VIEWING, null)).toBe('missing');
+  });
+
+  it('takes the seat line and the Seat row away with a decline', () => {
+    const declined = recorded(
+      coming,
+      { answer: 'notComing', how: 'phone', companions: new Set(), holder: true },
+      HOST,
+      AT,
+    );
+
+    expect(sectionsOf(coming, STARTED, { conversation: false })).toContain('seat');
+    expect(seatSaidOf(declined, STARTED, SEAT)).toBeNull();
+    expect(sectionsOf(declined, STARTED, { conversation: false })).not.toContain('seat');
+  });
+
+  it('owes no seat to a household’s holder who stays away while others come', () => {
+    const household = guest(SOPHIE);
+    const away = recorded(
+      household,
+      {
+        answer: 'coming',
+        how: 'phone',
+        companions: new Set(household.companions.map(({ id }) => id)),
+        holder: false,
+      },
+      HOST,
+      AT,
+    );
+
+    expect(seatSaidOf(away, STARTED, null)).toBeNull();
+    expect(sectionsOf(away, STARTED, { conversation: false })).not.toContain('seat');
+  });
+});
+
+describe('a new link (sc-190519)', () => {
+  it('is no longer unsent once it is on its way, and an old one is left alone', () => {
+    const replaced = relinked(guest(INES), AT);
+
+    expect(replaced.linkReplacement).toEqual({ at: AT, notice: 'unsent' });
+    expect(linkSent(replaced).linkReplacement).toEqual({ at: AT, notice: 'pending' });
+    expect(linkSent(guest(INES))).toEqual(guest(INES));
   });
 });
 

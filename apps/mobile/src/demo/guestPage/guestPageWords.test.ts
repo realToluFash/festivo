@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 
 import { LANGUAGES, type Language } from '../addingGuests/addingGuestsWords.ts';
 import { named } from '../guestList/guestListSample.ts';
-import { type Stands, agreed, menuOf, recorded, relinked } from './guestPageRules.ts';
+import { type Stands, agreed, linkSent, menuOf, recorded, relinked } from './guestPageRules.ts';
 import {
   BISI,
   CAMILLE,
@@ -30,6 +30,7 @@ import {
   conversationWords,
   heldLine,
   invitationWords,
+  linkReplacedWords,
   needsRows,
   replyRows,
   speechIn,
@@ -264,12 +265,63 @@ describe('the words of the guest’s page', () => {
     ]);
   });
 
-  it('says a link was replaced and that the old one no longer works', () => {
-    expect(read(invitationWords(EN, relinked(guest(INES), TODAY), LIVE, ZONE).rows)[1]).toEqual([
+  it('says a link was replaced, that the old one no longer works, and whether the new one was sent', () => {
+    const replaced = relinked(guest(INES), TODAY);
+    const row = (one: GuestDetails) => read(invitationWords(EN, one, LIVE, ZONE).rows)[1];
+
+    expect(row(replaced)).toEqual([
       'Link replaced',
       '24 Oct',
-      'The old link no longer works.',
+      'The old link no longer works. Soirely has not sent the new link yet.',
     ]);
+    expect(row(linkSent(replaced))?.[2]).toBe(
+      `The old link no longer works. ${EN.t('guestList.linkReplacementNotice.pending')}`,
+    );
+  });
+
+  it('says after Not now that nobody has the new link, for as long as that is so', () => {
+    const { linkReplacement } = relinked(guest(INES), TODAY);
+    const left = (language: Language) => linkReplacedWords(speechIn(language).t, linkReplacement);
+
+    expect(left('en')).toEqual({
+      title: 'Link replaced',
+      line: 'Soirely has not sent the new link yet.',
+    });
+    expect(left('es')).toEqual({
+      title: 'Enlace sustituido',
+      line: 'Soirely aún no ha enviado el nuevo enlace.',
+    });
+    expect(left('fr')).toEqual({
+      title: 'Lien remplacé',
+      line: 'Soirely n’a pas encore envoyé le nouveau lien.',
+    });
+    expect(left('pt')).toEqual({
+      title: 'Ligação substituída',
+      line: 'A Soirely ainda não enviou a nova ligação.',
+    });
+    expect(linkReplacedWords(EN.t, linkSent(relinked(guest(INES), TODAY)).linkReplacement)).toEqual(
+      { title: 'Link replaced' },
+    );
+  });
+
+  it('labels a note for one guest by name, and says where it is shown', () => {
+    expect(
+      LANGUAGES.map((language) => story(speechIn(language).t, 'noteFor', { name: INES })),
+    ).toEqual([
+      'Note for Inês Duarte',
+      'Nota para Inês Duarte',
+      'Mot pour Inês Duarte',
+      'Nota para Inês Duarte',
+    ]);
+    expect(story(EN.t, 'noteHelp')).toBe(
+      'Shown on their page, in Messages. Never sent by email, text or WhatsApp.',
+    );
+    expect(story(EN.t, 'ownLanguage')).toBe(
+      'The guest receives this message in their own language.',
+    );
+    expect(story(EN.t, 'notReplacedOffline')).toBe(
+      'Link not replaced. The old link still works. Replace it when you are back online.',
+    );
   });
 
   it('says how a guest came to be invited', () => {
@@ -300,7 +352,7 @@ describe('the words of the guest’s page', () => {
 
   it('says when replies closed, and what reopening them lets this guest do', () => {
     const day = formatWallDay(REPLY_BY, 'en-GB', true);
-    const closed = (fix: 'reopenFirst' | 'reopenChange' | null) =>
+    const closed = (fix: 'reopenFirst' | 'reopenChange' | 'record' | null) =>
       standingWords(EN, { kind: 'closed', on: REPLY_BY, fix }, EMEKA, ZONE).title;
 
     expect(closed('reopenFirst')).toBe(
@@ -310,6 +362,7 @@ describe('the words of the guest’s page', () => {
       `Replies closed on ${day}. Reopen replies to let this guest change their reply.`,
     );
     expect(closed(null)).toBe(`Replies closed on ${day}.`);
+    expect(closed('record')).toBe(`Replies closed on ${day}.`);
     expect(
       standingWords(EN, { kind: 'reopened', by: HOST, at: '2026-11-05T09:41:00Z' }, EMEKA, ZONE)
         .title,

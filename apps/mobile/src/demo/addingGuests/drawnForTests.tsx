@@ -23,6 +23,8 @@ export const shell = {
   textScale: 1,
   /** How wide each view says it is; at 0 none does. */
   room: 0,
+  /** How tall a view says it is, by its test ID. */
+  tall: {} as Record<string, number>,
   /** What a body has room for, and how tall what is in it is. */
   body: { room: 0, content: 0 },
   systemBack: [] as (() => boolean)[],
@@ -82,11 +84,13 @@ export function Drawn({
   ...props
 }: DrawnProps) {
   const { room } = shell;
+  const height = shell.tall[props.testID ?? ''];
   useEffect(() => {
-    if (room > 0) onLayout?.({ nativeEvent: { layout: { width: room } } });
-    // The handler is new on every draw, and only another width is news.
+    if (room > 0 || height != null)
+      onLayout?.({ nativeEvent: { layout: { width: room, ...(height != null && { height }) } } });
+    // The handler is new on every draw, and only another size is news.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [room]);
+  }, [room, height]);
 
   return (
     <div

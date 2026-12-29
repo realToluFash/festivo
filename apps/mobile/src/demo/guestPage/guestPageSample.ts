@@ -22,6 +22,8 @@ export const HOST = 'Folake Adeyemi';
 /** The clock of the boards: the Saturday they open on, and the day after replies close. */
 export const TODAY = '2026-10-24T09:41:00+01:00';
 export const AFTER_CLOSE = '2026-11-05T09:41:00Z';
+/** The wedding's second day. */
+export const ON_THE_DAY = '2026-11-06T09:41:00Z';
 
 export const INES = 'Inês Duarte';
 export const EMEKA = 'Dr Emeka Nwosu';
@@ -30,6 +32,8 @@ export const BISI = 'Bisi Adewale';
 export const FOLASADE = 'Chief Mrs Folasade Okonkwo-Williams';
 export const SOPHIE = 'Sophie Laurent';
 export const CAMILLE = 'Camille Dubois';
+export const ABIMBOLA = 'Abimbola Lawal';
+export const FEMI = 'Femi Oyelaran';
 const ISABEL = 'Isabel Carvalho';
 /** The boards draw these two with no way to reach them. */
 const NO_CONTACT = [BISI, ISABEL];
@@ -296,6 +300,24 @@ export function repliedByPhone(guest: GuestDetails): GuestDetails {
     ...rest,
     replyRecorded: { by: HOST, how: 'phone' },
     replyReceipts: [received(day(12, '16:20'))],
+  };
+}
+
+export function repliesNotComing(guest: GuestDetails): GuestDetails {
+  return {
+    ...guest,
+    reply: 'notComing',
+    repliedAt: TODAY,
+    fromEmailLink: true,
+    companions: guest.companions.map((one) => ({ ...one, state: 'notComing', coming: false })),
+  };
+}
+
+/** Nobody on the list has two places without a name. */
+export function withAnotherPlace(guest: GuestDetails): GuestDetails {
+  return {
+    ...guest,
+    companions: guest.companions.flatMap((one) => [one, { ...one, id: `${one.id}.another` }]),
   };
 }
 

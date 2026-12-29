@@ -129,6 +129,9 @@ import { AssistantButton, AssistantProvider } from './AssistantPanel.tsx';
 import { startOf } from './assistantPanel.ts';
 import { ProposedBanner, SeatAside } from './SeatAssist.tsx';
 import { seatStateOf, tableProposedWords } from './seatAssist.ts';
+import { ClearProposalAsk, FloorAside, ProposedLayer } from './FloorPlan.tsx';
+import { undoneThings } from './floorPlan.ts';
+import { floorSeedOf, floorStateOf } from './floorPlanSeed.ts';
 import { ASKER, seatSeedOf } from './seatAssistSeed.ts';
 import { Ask, CardStep, Mark, OnCard, Says } from '../components/SettingsParts.tsx';
 import { useSwitcherStart } from './switcher.ts';
@@ -169,6 +172,9 @@ function SeatingAt({
   const state = seatingStateOf(raw);
   const [seat] = useState(() => {
     const one = seatStateOf(raw);
+    const floor = floorStateOf(raw);
+
+    if (floor != null) return { ui: floorSeedOf(floor), start: ASKER };
 
     if (state === 'companionsLeft') return { ui: seedOf(state), start: ASKER };
     return one == null ? null : seatSeedOf(one);
@@ -219,12 +225,16 @@ function SeatingAt({
             : (tell, covered) =>
                 api == null ? null : (
                   <SeatingContext value={api}>
-                    <SeatAside
-                      start={seat.start}
-                      eventName={event.name}
-                      tell={tell}
-                      inert={covered}
-                    />
+                    {seat.ui.floor == null ? (
+                      <SeatAside
+                        start={seat.start}
+                        eventName={event.name}
+                        tell={tell}
+                        inert={covered}
+                      />
+                    ) : (
+                      <FloorAside eventName={event.name} tell={tell} inert={covered} />
+                    )}
                   </SeatingContext>
                 )
         }
@@ -2480,7 +2490,12 @@ function Seating({
                     ? { left: bannerBox.x0, top: bannerBox.y0, bottom: bannerBox.y1 }
                     : null
                 }
-                under={<FeatureLayer s={s} ox={ox} oy={oy} toCm={toCm} />}
+                under={
+                  <>
+                    <FeatureLayer s={s} ox={ox} oy={oy} toCm={toCm} />
+                    <ProposedLayer s={s} ox={ox} oy={oy} />
+                  </>
+                }
                 onFloor={onFloor}
                 onFloorMouse={(event) => {
                   if (spaceHeld.current) event.preventDefault();
@@ -2809,6 +2824,16 @@ function slotUndo(ui: Ui, set: SeatingApi['set']): void {
   }
   if (ui.undo?.list != null) {
     set((now) => (now.undo?.list == null ? now : undoneUi(now, now.undo, now.undo.list)));
+    return;
+  }
+  if (ui.undo?.floor != null) {
+    set((now) => ({
+      ...undoneThings(now),
+      bar: { kind: 'undo', words: SW.undone },
+      hover: null,
+      save: 'saving',
+      spoken: '',
+    }));
     return;
   }
   const back = ui.undo?.chosen ?? [];
@@ -3329,6 +3354,7 @@ function Asking() {
   const keep = () => set((now) => ({ ...now, asking: null }));
 
   if (asking.kind === 'deleteLayout') return <LayoutAsk id={asking.id} />;
+  if (asking.kind === 'clearProposal') return <ClearProposalAsk />;
   if (asking.kind === 'deletePlan')
     return (
       <Ask

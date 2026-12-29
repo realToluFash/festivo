@@ -4,7 +4,7 @@ import { wallDay } from '@soirely/domain';
 import type { Guest } from '../guestList/guestListRules.ts';
 import { TOLD, type Told } from '../overviewStages/overviewStagesSample.ts';
 import { type Visit, guestsIn, relisted, seatsIn } from '../overviewStages/overviewStagesVisit.ts';
-import type { Seat, Stands } from './guestPageRules.ts';
+import { type Seat, type Stands, sinceStart } from './guestPageRules.ts';
 import { SEATS, detailsOf, listedAs } from './guestPageSample.ts';
 
 /** What a guest's page says of them: as it was left, or as the event began. */
@@ -60,6 +60,7 @@ export function standsIn(
     phase: event.status === 'draft' ? 'draft' : 'live',
     replyBy,
     closedOn: replyBy != null && replyBy < today ? replyBy : null,
+    ...sinceStart(event, now),
     ...(unseated == null && !listOnly ? { unplanned: true as const } : {}),
   };
 }
