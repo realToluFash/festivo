@@ -56,7 +56,8 @@ import {
   zoomsIn,
   zoomsOut,
 } from './coverEditorRules.ts';
-import { ACTION_LABEL, BLUR_LINE, EDITOR_LINE, W } from './coverEditorWords.ts';
+import { ACTION_LABEL, BLUR_LINE, EDITOR_LINE } from './coverEditorWords.ts';
+import { useCoverWords } from './CoverSpeech.tsx';
 
 const SIDE = 20;
 const LAYER_CLEAR = 30;
@@ -148,6 +149,7 @@ function Body({
   across,
   foot,
 }: CropEditorProps & { across: number; foot: number }) {
+  const W = useCoverWords();
   const phone = device === 'phone';
   const large = atAccessibilitySizes(useTextScale());
   const photo = PHOTOS[editor.photo];
@@ -376,6 +378,7 @@ function ZoomRow({
   onFraming: (framing: Framing) => void;
   onHold: (from: number | null) => void;
 }) {
+  const W = useCoverWords();
   const [across, setAcross] = useState(0);
   const held = useRef<{ x: number; share: number } | null>(null);
   const latest = useRef(framing);
@@ -455,6 +458,7 @@ function Stage({
   onHold: (from: number | null) => void;
   hidden: boolean;
 }) {
+  const W = useCoverWords();
   const [box, setBox] = useState({ across: 0, down: 0 });
   const [down, setDown] = useState(false);
   const [touched, setTouched] = useState(false);

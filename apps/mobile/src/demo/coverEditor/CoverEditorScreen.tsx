@@ -1,5 +1,5 @@
 import { type Href, router } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -25,7 +25,7 @@ import { AboutPage, NewEventForm } from './CoverBehind.tsx';
 import { LOOK, PillButton } from './CoverEditorKit.tsx';
 import { CoverPartBody, type PartActions } from './CoverPart.tsx';
 import { CropEditor } from './CropEditor.tsx';
-import { EditorBar } from './EditorBar.tsx';
+import { BarTitle, EditorBar } from './EditorBar.tsx';
 import {
   type CoverState,
   type Device,
@@ -59,12 +59,14 @@ import {
   saveAnswered,
   PART_BAR,
   saveFails,
+  saysWhatGuestsLose,
   showsStale,
   startOf,
   uploadAnswer,
   uploadAnswered,
 } from './coverEditorRules.ts';
-import { W } from './coverEditorWords.ts';
+import type { Language } from '../writeToGuests/writeWords.ts';
+import { CoverSpeech, useCoverWords } from './CoverSpeech.tsx';
 import { PartScroll, partSight } from './PartScroll.tsx';
 import { PartWindow } from './PartWindow.tsx';
 
@@ -77,14 +79,17 @@ export interface CoverEditorProps {
   atEnd: boolean;
   hands: PhotoKey;
   fails: Partial<Record<Step, number>>;
+  language: Language;
 }
 
 export function CoverEditorScreen(props: CoverEditorProps) {
-  const { state, atEnd, hands, fails } = props;
+  const { state, atEnd, hands, fails, language } = props;
 
   return (
     <EventsShell key={`${state}|${atEnd}|${hands}|${JSON.stringify(fails)}`}>
-      <Demo {...props} />
+      <CoverSpeech language={language}>
+        <Demo {...props} />
+      </CoverSpeech>
     </EventsShell>
   );
 }
@@ -95,6 +100,7 @@ interface Shown {
 }
 
 function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
+  const W = useCoverWords();
   const start = STATES[state];
   const shell = useShell();
   const device: Device =
@@ -114,7 +120,26 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const slow = useRef(true);
   const coverRow = useRef<ViewInstance>(null);
-  const heading = useRef<TextHandle>(null);
+  const barTitle = useRef<TextHandle>(null);
+  const pageTitle = useRef<TextHandle>(null);
+  const warned = useRef<TextHandle>(null);
+  // At the accessibility sizes a phone's title is in the page, above the warning a link opens at: focus there would scroll the warning away.
+  const stacked = useStacked();
+  const [opensOn, setOpensOn] = useState(() =>
+    device === 'phone' && stacked && !atEnd && saysWhatGuestsLose(flow) && !notSaved(flow)
+      ? flow.shown
+      : null,
+  );
+  if (opensOn != null && (flow.shown !== opensOn || !saysWhatGuestsLose(flow))) setOpensOn(null);
+  const heading = useMemo<RefObject<TextHandle | null>>(
+    () => ({
+      get current() {
+        return warned.current ?? pageTitle.current ?? barTitle.current;
+      },
+    }),
+    [],
+  );
+  const [titleInPage, setTitleInPage] = useState<number | null>(null);
   const change = (next: (flow: Flow) => Flow) =>
     setShown((was) => {
       const flow = next(was.flow);
@@ -238,6 +263,7 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
     );
 
   const changed = partChanged(flow);
+  const warning = guestWarning(flow);
   const cancelPart = () => {
     if (changed) setLeaving(true);
     else change(partCancelled);
@@ -268,12 +294,12 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
         bar={
           <EditorBar
             title={W.title}
-            titleRef={heading}
+            titleRef={barTitle}
             verb={{
               label: partVerb(flow) === 'use' ? W.use : W.save,
               on: changed,
               busy: flow.saving == null ? null : W.saving,
-              hint: guestWarning(flow) == null ? undefined : W.noViewer,
+              hint: warning == null ? undefined : W.noViewer,
               onPress: () => {
                 putKeysAway();
                 change(save);
@@ -283,6 +309,7 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
             waits={flow.saving != null}
             least={PART_BAR}
             onCancel={cancelPart}
+            onTitleGoes={device === 'phone' && warning != null ? setTitleInPage : undefined}
             testID="demo.coverEditor.part"
           />
         }
@@ -329,7 +356,7 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
               body={body}
               phone={device === 'phone'}
               atEnd={atEnd && flow === asLinked}
-              warning={guestWarning(flow)}
+              warning={warning}
               broughtRef={brought}
               failed={notSaved(flow)}
               noticed={flow.noticed}
@@ -337,11 +364,19 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
             >
               <CoverPartBody
                 flow={flow}
+                title={
+                  titleInPage != null && (
+                    <BarTitle ref={pageTitle} size={titleInPage}>
+                      {W.title}
+                    </BarTitle>
+                  )
+                }
                 actions={actions}
                 chooseRef={chooseRef}
                 replaceRef={replaceRef}
                 adjustRef={adjustRef}
                 sight={sight}
+                opensOn={opensOn == null ? undefined : warned}
                 answer={flow.noticed === asLinked.noticed ? undefined : flow.noticed}
               />
             </PartScroll>
@@ -375,6 +410,7 @@ function EventPage({
   onCover: () => void;
   onElse: () => void;
 }) {
+  const W = useCoverWords();
   const shell = useShell();
   const insets = useSafeAreaInsets();
   const [toastTall, setToastTall] = useState(0);
@@ -501,6 +537,7 @@ function FormHost({
 
 /** Cancel after a move or a zoom, in the app's words: the way back first, then Discard. */
 function DiscardAsk({ onKeep, onDiscard }: { onKeep: () => void; onDiscard: () => void }) {
+  const W = useCoverWords();
   const heading = useRef<TextHandle>(null);
   const stacked = useStacked();
 
