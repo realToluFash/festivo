@@ -752,6 +752,118 @@ describe('leaving a save nobody confirmed with contacts still to review (AG-09)'
 
     expect([find(LEAVE), find(UNSURE) != null]).toEqual([null, true]);
   });
+
+  describe('with the first answer coming late', () => {
+    const opened = () => {
+      draw('leave-late');
+
+      return get(LEAVE);
+    };
+
+    it('leaves the open question as it is, and Keep reviewing then goes on to the 62, once', () => {
+      const question = opened();
+      const said = question.textContent;
+      wait(LATE_MS);
+      expect([find(LEAVE), question.textContent, onList()]).toEqual([question, said, 1000]);
+      twice(KEEP);
+      press(`${REST}.next`);
+
+      expect([find('review'), onList()]).toEqual([null, 1249]);
+      expect(get(`${REST}.next`).textContent).toBe('Review the next 62');
+      letGo();
+      press(`${REST}.next`);
+      expect(get('review').dataset).toMatchObject({ from: '250', at: 'review' });
+      wait(LATE_MS);
+      expect(onList()).toBe(1249);
+    });
+
+    it('says how many were added after Return to Guests, once, and lets the 62 go', () => {
+      opened();
+      wait(LATE_MS);
+      twice(DISCARD);
+
+      expect(get(TOAST).textContent).toBe('249 guests added');
+      expect([find('review'), find(REST), find(UNSURE), onList()]).toEqual([
+        null,
+        null,
+        null,
+        1249,
+      ]);
+      wait(LATE_MS);
+      expect([find(TOAST), onList()]).toEqual([null, 1249]);
+    });
+
+    it('goes on to the 62 where the answer comes just after Keep reviewing', () => {
+      opened();
+      wait(LATE_MS - 100);
+      press(KEEP);
+      expect(get('review').dataset.at).toBe('unconfirmed');
+      wait(100);
+
+      expect([find('review'), onList()]).toEqual([null, 1249]);
+      expect(get(`${REST}.next`).textContent).toBe('Review the next 62');
+    });
+
+    it('takes the notice for the count where it comes just after Return to Guests', () => {
+      opened();
+      wait(LATE_MS - 100);
+      press(DISCARD);
+      expect(find(UNSURE)).not.toBeNull();
+      wait(100);
+
+      expect(get(TOAST).textContent).toBe('249 guests added');
+      expect([find('review'), find(REST), find(UNSURE), onList()]).toEqual([
+        null,
+        null,
+        null,
+        1249,
+      ]);
+    });
+
+    it('waits for the list to say it where a guest is being written', () => {
+      opened();
+      press(DISCARD);
+      letGo();
+      press(WORDS.add);
+      wait(LATE_MS);
+      expect(find(TOAST)).toBeNull();
+      press(`${FORM}.cancel`);
+      expect(get(TOAST).textContent).toBe('249 guests added');
+      wait(LATE_MS);
+
+      expect(find(TOAST)).toBeNull();
+    });
+
+    it('adds nobody twice after a check or a retry has found them', () => {
+      opened();
+      press(KEEP);
+      letGo();
+      press('review.add');
+      wait(LATE_MS - 1000);
+
+      expect([onList(), find(REST) != null]).toEqual([1249, true]);
+      wait(LATE_MS);
+      expect([onList(), find(TOAST), find(REST) != null]).toEqual([1249, null, true]);
+    });
+
+    it('comes to the review by pressing alone, with a retry and with none', () => {
+      draw('many-late');
+      press('review.add');
+      wait(2000);
+      asks('review.cancel');
+      expect(get(LEAVE).textContent).toContain(WAITING);
+      press(KEEP);
+      letGo();
+      press('review.add');
+      wait(2000);
+      press('review.return');
+      wait(20_000);
+      expect(get(LEAVE).textContent).toContain(WAITING);
+      press(DISCARD);
+
+      expect([onList(), get(TOAST).textContent]).toEqual([1249, '249 guests added']);
+    });
+  });
 });
 
 describe('the question about them on an iPad at the accessibility sizes (163 to 165)', () => {

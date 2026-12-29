@@ -131,6 +131,15 @@ it.each([
   expect([find(LEAVE), readerOn()]).toEqual([null, get(wayOut)]);
 });
 
+it('leaves the focus on the open question as the late answer comes', () => {
+  draw('leave-late');
+  const before = went.reader.length;
+  act(() => vi.advanceTimersByTime(20_000));
+
+  expect(went.reader).toHaveLength(before);
+  expect(readerOn()?.textContent).toBe('Leave this review?');
+});
+
 it('gives an iPad’s keyboard back to it, and not a phone’s', () => {
   draw('many-unconfirmed');
   press(CANCEL);

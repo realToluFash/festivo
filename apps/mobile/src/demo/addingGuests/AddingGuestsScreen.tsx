@@ -101,6 +101,7 @@ import {
   turnedBy,
   without,
 } from './addingGuestsUnsure.ts';
+import { useLateAnswer } from './useLateAnswer.ts';
 import { draftOf, useReview } from './useReview.ts';
 
 const NOBODY: readonly Guest[] = [];
@@ -308,6 +309,7 @@ function AddingPage({
   const [picking, setPicking] = useState(start.picking || start.review?.over === 'picker');
   const [asking, setAsking] = useState(start.review?.over === 'leave');
   const [tap] = useState(repeatedTap);
+  const answeredWhileAsked = useRef(false);
   const [toast, setToast] = useState(first.toast);
   const [added, setAdded] = useState(first.added);
   const [moved, setMoved] = useState(false);
@@ -456,18 +458,39 @@ function AddingPage({
   );
   const reviewing = useReview(start.review, listed, replyTo, onBatch);
   const { review, saving, all, summary } = reviewing;
+  const onLeftConfirmed = (batch: Batch) => {
+    const now = visitNow();
+    const all = unsureIn(now, id);
+    const one = all.find((save) => 'batch' in save && save.batch === batch);
+    if (one == null) return;
+    keepVisit(withUnsure(now, id, asked(all, batch.key)));
+    onAnswer({ ...one, answers: ['saved'] });
+  };
+  useLateAnswer(
+    start.review?.late ?? null,
+    saving.at === 'unconfirmed' ? saving.batch : null,
+    (batch) => {
+      if (saving.at === 'review' || saving.batch !== batch) onLeftConfirmed(batch);
+      else if (asking) answeredWhileAsked.current = true;
+      else reviewing.onConfirmed();
+    },
+  );
 
+  /** What a save came to is said on the list, so away from it the words wait. */
+  const clearToast = () => {
+    if (at === 'list') setToast(null);
+  };
   const go = (next: typeof at) => {
     Keyboard.dismiss();
     keepVisit(withoutPast(visitNow(), id));
-    setToast(null);
+    clearToast();
     setOpensOn(null);
     setMoved(true);
     setAt(next);
   };
   const pick = () => {
     Keyboard.dismiss();
-    setToast(null);
+    clearToast();
     setOpensOn(null);
     setPicking(true);
   };
@@ -531,23 +554,27 @@ function AddingPage({
   };
   /** A choice about a save nobody confirmed is made once: the rest of a repeated tap reaches nothing in the question as it opens, nor behind it as it goes. */
   const chosen = () => {
-    if (tap.goesOn()) return false;
+    if (tap.goesOn()) return null;
     if (how === 'unconfirmed') tap.began();
+    const saved = answeredWhileAsked.current;
+    answeredWhileAsked.current = false;
     setAsking(false);
 
-    return true;
+    return { saved };
   };
   const keepReviewing = () => {
-    chosen();
+    if (chosen()?.saved === true) reviewing.onConfirmed();
   };
   const leave = () => {
-    if (!chosen()) return;
+    const choice = chosen();
+    if (choice == null) return;
     if (part != null) letRestGo();
     reviewing.close();
     go(leftFor(how, from));
     if (saving.at !== 'unconfirmed' || review == null) return;
     const { batch } = saving;
-    leaveUnsure((now) => ({ ...now, batch, source: review.source, draft: review }));
+    if (choice.saved) onBatch(batch, null);
+    else leaveUnsure((now) => ({ ...now, batch, source: review.source, draft: review }));
   };
   const askToLeave = () => {
     if (how === 'wait' || tap.goesOn()) return;

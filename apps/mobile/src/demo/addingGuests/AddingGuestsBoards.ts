@@ -115,6 +115,10 @@ const BOARDS: Readonly<Record<StateKey, readonly [title: string, what: string]>>
     '312 picked, the first 250 ready',
     'Add 249 guests, and the guest list says who is still to review (boards 16 and 75)',
   ],
+  'many-late': [
+    '312 picked, and an answer that comes late',
+    'Add finds nothing out, and Add again leaves only Return to Guests; the first save’s own answer comes 20 seconds after it was not confirmed, whatever is then open (no board)',
+  ],
   'many-unconfirmed': [
     'The first 250 of 312, not confirmed',
     'Cancel says 62 are still to review; Add again has the save confirmed, and the 62 come next (behind board 152)',
@@ -135,6 +139,10 @@ const BOARDS: Readonly<Record<StateKey, readonly [title: string, what: string]>>
   'leave-none-waiting': [
     'Leaving with nobody still to review',
     '250 picked: the question is as it was (board 155)',
+  ],
+  'leave-late': [
+    'An answer that comes with the question open',
+    'It comes after 12 seconds and changes nothing in view: Keep reviewing then goes on to the next 62, and Return to Guests says 249 were added (no board)',
   ],
   rest: [
     'The first review saved',
