@@ -8661,6 +8661,57 @@ describe('the header and toolbar at 40rem and under (sc-218861)', () => {
     }
   });
 
+  it('keeps the canvas as it is from Saved to Saving…, where only Saving… would wrap the tools', async () => {
+    const rule = cssRule('.st-save[data-other]::after', TOOLS);
+    expect(rule).toContain('content: attr(data-other);');
+    expect(rule).toMatch(/height: 0;[\s\S]+visibility: hidden;/u);
+
+    signedIn();
+    const measured = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        if (!this.classList.contains('st-top-right')) return new DOMRect();
+        const save = this.querySelector<HTMLElement>('.st-save');
+        const held = Math.max(save?.textContent.length ?? 0, save?.dataset.other?.length ?? 0);
+
+        return new DOMRect(0, 0, 276, held >= 'Saving…'.length ? 104 : 52);
+      });
+
+    try {
+      let answer = () => {};
+      const answered = new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      await onSeating({
+        'GET /api/events/ev_1/seating-plan': () => seating(withTables(table())),
+        'PATCH /api/events/ev_1/seating-plan/furniture': async () => {
+          await answered;
+          return seating(withTables(table({ xCm: 1210, version: 2 })));
+        },
+      });
+      await chooseTable('Table 1, round, 0 of 10 seats taken');
+      const classes = () => document.querySelector('.st-canvas')?.className;
+      const saved = classes();
+      expect(saved).toContain('is-tools-wrapped');
+
+      fireEvent.keyDown(document.querySelector('[data-table="t1"]')!, { key: 'ArrowRight' });
+      await screen.findByText('Saving…');
+      expect(classes()).toBe(saved);
+
+      answer();
+      await screen.findByText('Saved');
+      expect(classes()).toBe(saved);
+    } finally {
+      measured.mockRestore();
+    }
+  });
+
+  it('leaves the Print panel the foot of the room on Tables and List, which have no zoom bar', () => {
+    expect(cssRule('.st-canvas:not(.is-plan) .st-print', TOOLS)).toContain(
+      'max-height: calc(100cqh - var(--stUnderTools) - 14px);',
+    );
+  });
+
   it.each(['Floor plan', 'Tables', 'List'])(
     'reaches the views before Print, as they are drawn, on %s',
     async (view) => {

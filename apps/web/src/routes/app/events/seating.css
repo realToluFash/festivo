@@ -2807,6 +2807,28 @@
     white-space: normal;
   }
 
+  /* Saved and Saving… each hold the width of the wider, so an edit never moves the tools between one row and two, nor the room's height with them. */
+  .st-save[data-other] {
+    display: grid;
+    grid-template-columns: 1fr 15px auto;
+    row-gap: 0;
+    white-space: nowrap;
+  }
+
+  .st-save[data-other] > :first-child {
+    grid-column: 2;
+    justify-self: center;
+  }
+
+  .st-save[data-other]::after {
+    grid-column: 1 / -1;
+    height: 0;
+    padding-left: 29px;
+    overflow: hidden;
+    visibility: hidden;
+    content: attr(data-other);
+  }
+
   .st-canvas {
     --stUnderTools: 118px;
   }
@@ -2827,6 +2849,11 @@
   .st-print {
     top: calc(var(--stUnderTools) - 2px);
     max-height: calc(100cqh - var(--stUnderTools) - 138px);
+  }
+
+  /* Only the Floor plan has the zoom bar at the foot to stay clear of. */
+  .st-canvas:not(.is-plan) .st-print {
+    max-height: calc(100cqh - var(--stUnderTools) - 14px);
   }
 
   .st-float.st-pop.is-move-all {
