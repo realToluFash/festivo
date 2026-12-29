@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Glyph } from '../../components/Glyph.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
+import { useSystemBack } from '../../components/useSystemBack.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { startOf } from '../assistant/assistantModel.ts';
 import { AssistantProvider } from '../assistant/AssistantState.tsx';
@@ -58,6 +59,10 @@ export function SeatingRoomFrame(props: FrameProps) {
   );
 }
 
+function toEvents(): void {
+  router.dismissTo(EVENTS_HREF as Href);
+}
+
 /** The way back, the assistant, the page's actions and the bell. On an iPad on its side the sidebar has the way back. */
 export function PageBar({
   goesBack = true,
@@ -69,11 +74,12 @@ export function PageBar({
   const { t } = useSpeech();
   const { worded, widthOf } = useAssistantWord();
   const word = useFrameWord();
+  useSystemBack(true, toEvents);
 
   return (
     <View style={styles.bar} onLayout={widthOf('bar')}>
       <Pressable
-        onPress={() => router.dismissTo(EVENTS_HREF as Href)}
+        onPress={toEvents}
         onLayout={widthOf('back')}
         style={({ pressed }) => [styles.back, !goesBack && styles.gone, pressed && styles.pressed]}
         accessibilityRole="button"
