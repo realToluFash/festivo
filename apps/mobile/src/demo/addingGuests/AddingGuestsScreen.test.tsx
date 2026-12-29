@@ -658,6 +658,7 @@ describe('leaving a save nobody confirmed with contacts still to review (AG-09)'
       enter();
     });
   };
+
   const asks = (opener: string) => {
     press(opener);
     letGo();

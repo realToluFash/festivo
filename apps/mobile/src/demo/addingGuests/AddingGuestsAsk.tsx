@@ -306,7 +306,6 @@ const styles = StyleSheet.create({
     boxShadow: LOOK.layer,
   },
   inside: { gap: 8, padding: 20, paddingBottom: 16 },
-  /** In the flow of a box of no height it would be given none. */
   apart: { position: 'absolute' },
   actions: { gap: 8, paddingTop: 8 },
   toast: {

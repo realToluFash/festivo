@@ -7,7 +7,7 @@ import { SORTED } from '../guestList/guestListSample.ts';
 import { fullAt, fullGuests, roomOf } from './addingGuestsNaming.ts';
 import { Review } from './AddingGuestsReview.tsx';
 import { listedOf } from './addingGuestsRules.ts';
-import { STARTS } from './addingGuestsStates.ts';
+import { STARTS, type StateKey } from './addingGuestsStates.ts';
 import { SpeechProvider } from './AddingGuestsSpeech.tsx';
 import type { Drawn } from './drawnForTests.tsx';
 import { useReview } from './useReview.ts';
@@ -72,9 +72,9 @@ vi.mock('../WholeLine.tsx', async () => (await drawn()).WHOLE_LINE);
 const LISTED = listedOf(SORTED);
 const NAMING = roomOf(fullAt('naming').told.event, fullGuests('naming'));
 
-function Reviewing({ limited }: { limited: boolean }) {
+function Reviewing({ limited, state }: { limited: boolean; state: StateKey }) {
   const { review, onUse, openPicked, openPasted, openAgain, close, ...rest } = useReview(
-    STARTS['no-room'].review,
+    STARTS[state].review,
     LISTED,
     () => 'saved',
     () => undefined,
@@ -118,15 +118,18 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** Only one column has the way to the end over its rows. */
-function isOneColumn(limited: boolean): boolean {
+const draw = (state: StateKey, limited: boolean) =>
   act(() =>
     root.render(
       <SpeechProvider language="en">
-        <Reviewing limited={limited} />
+        <Reviewing limited={limited} state={state} />
       </SpeechProvider>,
     ),
   );
+
+/** Only one column has the way to the end over its rows. */
+function isOneColumn(limited: boolean): boolean {
+  draw('no-room', limited);
 
   return host.querySelector('[data-testid="demo.addingGuests.review.skip"]') != null;
 }
@@ -149,4 +152,13 @@ it('measures the count of people where the plan has no limit', () => {
   Object.assign(high, { fix: 300, short: 0, count: 473 });
 
   expect(isOneColumn(false)).toBe(true);
+});
+
+it('keeps the height of a locked row’s heading, whose badge would lie over the name', () => {
+  draw('many-no-retry', false);
+  const headings = [...host.querySelectorAll<HTMLElement>('[data-basis]')].filter(
+    ({ textContent }) => textContent === '4 of 250Name on guest list',
+  );
+
+  expect(headings.map(({ dataset }) => dataset.basis)).toEqual(['auto']);
 });
