@@ -183,6 +183,14 @@ describe('a save of the date that fails', () => {
   });
 });
 
+it('counts who has not replied from this event’s own guests, with whoever they bring', () => {
+  open('reply-by-now');
+
+  expect(find(`${SHEET}.close`)?.textContent).toContain(
+    '26 haven’t replied (21 guests and 5 companions).',
+  );
+});
+
 it('gives somebody who may not edit Reply by the sentence and no way in (board 24)', () => {
   open('needs-a-date-text');
 
