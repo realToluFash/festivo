@@ -259,6 +259,16 @@ describe('the room caption as it is drawn (sc-208108)', () => {
     expect((layer?.firstElementChild as HTMLElement).dataset.touch).toBe(touch);
   });
 
+  it('as a heading Android gives its own focus, not the plan around it (sc-216425)', async () => {
+    await render(caption);
+
+    expect(drawn.get('seating.roomCaption')).toMatchObject({
+      accessible: true,
+      accessibilityRole: 'header',
+      accessibilityLabel: 'Main hall',
+    });
+  });
+
   it('over a floor that is no target for a screen reader (sc-216425)', async () => {
     await render(caption);
 

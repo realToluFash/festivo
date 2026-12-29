@@ -131,6 +131,7 @@ function Caption({ caption, v, width }: { caption: RoomCaption; v: RoomView; wid
     <Text
       size={12.5}
       weight="semibold"
+      accessible
       accessibilityRole="header"
       accessibilityLabel={caption.said}
       numberOfLines={row == null ? 1 : undefined}
