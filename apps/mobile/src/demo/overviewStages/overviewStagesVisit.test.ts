@@ -215,6 +215,26 @@ describe('a visit keeps its work, by event', () => {
     expect(roomAsLeft(seed, tablesOf(arrived(visit, 'dayMeal', null).visit, WEDDING))).toBe(seed);
   });
 
+  it('keeps two weddings on one date apart as each is opened, left and opened again (sc-190512)', () => {
+    const TOBE = eventOf('setupTobe');
+    const both = ['Adaeze & Tunde’s wedding', 'Adaeze & Tobe’s wedding'];
+    const tunde = arrived(NO_VISIT, 'setup', null);
+    const tobe = arrived(tunde.visit, 'setup', TOBE);
+    const edited = kept(tobe.visit, TOBE, { told: wentLive(tobe.seen.told) });
+    const back = arrived(edited, 'setup', DRAFT);
+    const again = arrived(back.visit, 'setup', TOBE);
+
+    expect([tunde, tobe, back, again].map(({ seen }) => seen.told.event.name)).toEqual([
+      ...both,
+      ...both,
+    ]);
+    expect([names(tunde.visit), names(begun('setupTobe'))]).toEqual([both, both.toReversed()]);
+    expect([back, again].map(({ seen }) => seen.told.event.status)).toEqual(['draft', 'live']);
+    expect(
+      new Set([DRAFT, TOBE].map((id) => again.visit.events[id]?.told.event.startsAt)).size,
+    ).toBe(1);
+  });
+
   it('lists the visit’s events at its one minute, each as it was left', () => {
     const { told, bar } = coveredBar();
     const day = kept(begun('day'), WEDDING, { told, bar });

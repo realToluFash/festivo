@@ -18,7 +18,7 @@ const DOORS: readonly Door[] = ['people', 'about', 'settings'];
 export const OVERVIEW_STAGES_BOARDS: readonly OverviewStagesBoard[] = [
   {
     title: 'Setting up',
-    what: 'A draft with nothing missing: Ready to go live, what can wait, and Make live, which moves this draft to Planning (boards 1, 6 and 10)',
+    what: 'A draft with nothing missing: Ready to go live, what can wait, and Make live, which moves this draft to Planning; its name is held under the bar while 240 points of the page still scroll in view (boards 1, 6, 10, 111 and 115)',
     href: stagesHref('setup'),
   },
   {
@@ -47,13 +47,33 @@ export const OVERVIEW_STAGES_BOARDS: readonly OverviewStagesBoard[] = [
     href: stagesHref('setupEndedAsked'),
   },
   {
+    title: 'Setting up, a second wedding on the same dates',
+    what: 'Adaeze & Tobe’s draft; Events lists Adaeze & Tunde’s beside it, so each can be opened, left and opened again',
+    href: stagesHref('setupTobe'),
+  },
+  {
+    title: 'Setting up, a name with a word wider than its line',
+    what: 'A made-up name. At the largest text a tall phone holds the line, and the long word alone breaks inside (board 116)',
+    href: stagesHref('setupLongWord'),
+  },
+  {
+    title: 'Setting up, in a window 360 by 563',
+    what: 'On a phone, at 200% text: 240 points of the page are left under the name, so it is held as the page scrolls (board 108)',
+    href: stagesHref('setup563'),
+  },
+  {
+    title: 'Setting up, in a window 360 by 562',
+    what: 'On a phone, at 200% text: 239 points would be left, so the name scrolls away with the cover and is read again at the top (boards 109 and 110)',
+    href: stagesHref('setup562'),
+  },
+  {
     title: 'Planning',
     what: 'Messages, the one warning, which opens Reply by, and the two tasks finished on the web (boards 2, 7 and 11)',
     href: stagesHref('planning'),
   },
   {
     title: 'Planning, scrolled to the end',
-    what: 'On a phone the cover’s one line stays under the bar; This event is the last card (board 3)',
+    what: 'On a phone the event’s name and where it stands stay under the bar; This event is the last card (board 3)',
     href: stagesHref('planning', true),
   },
   {
@@ -243,12 +263,12 @@ export const OVERVIEW_STAGES_BOARDS: readonly OverviewStagesBoard[] = [
   },
   {
     title: 'A long name, with larger text',
-    what: 'Text at 135% or your own size if larger; the whole name, and the figures as rows (boards 19, 35 and 51)',
+    what: 'Text at 135% or your own size if larger; the whole name, and the figures as rows (boards 19, 35, 51, 107, 112, 113 and 114)',
     href: stagesHref('longName'),
   },
   {
     title: 'A long name, with larger text, at the end',
-    what: 'One line of the cover stays under the bar; This event is the last card (boards 60 and 61)',
+    what: 'On a phone the whole name stays under the bar where it leaves room; This event is the last card (boards 60 and 61)',
     href: stagesHref('longName', true),
   },
   {

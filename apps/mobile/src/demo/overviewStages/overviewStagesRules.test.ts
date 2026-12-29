@@ -1341,6 +1341,7 @@ describe('what a row opens, and the demo’s list', () => {
     expect([...named].sort((one, other) => one - other)).toEqual([
       ...Array.from({ length: 76 }, (_, index) => index + 1),
       ...Array.from({ length: 23 }, (_, index) => index + 81),
+      ...Array.from({ length: 10 }, (_, index) => index + 107),
     ]);
     for (const door of DOORS) {
       expect(hrefs).toContain(doorHref(door, 'planning'));
