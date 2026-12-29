@@ -1,8 +1,6 @@
 import type { EventBudget } from '@soirely/api-client';
-import type { TFunction } from 'i18next';
 
 import { fromMinor } from '../routes/app/events/payersArea.ts';
-import { figureGroups } from '../routes/app/events/exactMoney.ts';
 import { type CostLine, CURRENCY, amounts, totals } from './budget.ts';
 import { type DemoGroup, budgetAt } from './budgetSample.ts';
 
@@ -84,31 +82,6 @@ export function longQuote(cost: LongCost): string {
   const lines = LONG_LINES[cost];
 
   return written(cost === 'nine' ? totals(lines).settled : amounts(lines[0] as CostLine).settled);
-}
-
-const LOW = '\u0001';
-const HIGH = '\u0002';
-
-/** A range in its two pieces, each amount with the joining word before it; anything else whole. */
-export function piecesOf(t: TFunction, figure: string): string[] {
-  const words = t('budget.range', { low: LOW, high: HIGH });
-  const between = words.slice(words.indexOf(LOW) + 1, words.indexOf(HIGH));
-  const at = figure.indexOf(between);
-
-  return at < 0 ? [figure] : [figure.slice(0, at), figure.slice(at).trimStart()];
-}
-
-/** Where a piece may break when it is too wide even at the smallest size: after a group separator. */
-export const partsOf = (piece: string): string[] => figureGroups(piece);
-
-const BANDS = [12, 15, 18, 22, 30] as const;
-
-/** The Design table's row for the longest piece; longAmounts.css has each row's widths. */
-export function bandOf(pieces: readonly string[]): string {
-  const longest = Math.max(...pieces.map((piece) => [...piece].length));
-  const band = BANDS.find((most) => longest <= most);
-
-  return band == null ? 'is-over' : `is-${band}`;
 }
 
 export function longCostsAt(state: string): string {

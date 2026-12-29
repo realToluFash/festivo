@@ -22,6 +22,7 @@ import { dateLocale } from '../../../i18n/index.ts';
 import { meshFor } from '../../../mesh.ts';
 import { can, useSession } from '../../../session.ts';
 import { minorMoney, wholeMoney } from './budgetArea.ts';
+import { CardFigure } from './BudgetParts.tsx';
 import { AmendInPlace } from './QuoteForms.tsx';
 import {
   DUE_NEXT,
@@ -621,7 +622,7 @@ export function VendorPage({
           {contact !== '' && <li className="desk-glass">{contact}</li>}
         </ul>
         <OnCard>{t('quotes.quoted')}</OnCard>
-        <p className="bt-figure">{wholeMoney(quote.quote.amount, currency, locale)}</p>
+        <CardFigure figure={wholeMoney(quote.quote.amount, currency, locale)} />
         <OnCard>
           {t('quotes.quotedOn', {
             day: shortDay(quote.quote.quotedOn, locale),

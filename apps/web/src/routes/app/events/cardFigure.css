@@ -1,0 +1,87 @@
+/* The amount's size comes from its longest piece's length and the width of this line, never the card's, which keeps room for the confetti (sc-215667). */
+.bt-figure {
+  container: bt-figure / inline-size;
+}
+
+.bt-figure-size {
+  display: block;
+  font: 700 24px/1.1 var(--fontFamily);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.bt-figure-size,
+.bt-figure-size span {
+  overflow-wrap: normal;
+}
+
+.bt-figure-piece {
+  display: inline-block;
+  max-width: 100%;
+}
+
+.bt-figure-group {
+  white-space: nowrap;
+}
+
+@container bt-figure (width >= 177px) {
+  .bt-figure-size.is-12 {
+    font-size: 26px;
+  }
+}
+
+@container bt-figure (width >= 223px) {
+  .bt-figure-size.is-15 {
+    font-size: 26px;
+  }
+}
+
+@container bt-figure (width >= 261px) {
+  .bt-figure-size.is-18 {
+    font-size: 26px;
+  }
+}
+
+@container bt-figure (width >= 314px) {
+  .bt-figure-size.is-22 {
+    font-size: 26px;
+  }
+}
+
+@container bt-figure (width >= 418px) {
+  .bt-figure-size.is-30 {
+    font-size: 26px;
+  }
+}
+
+@media (width > 720px) {
+  @container bt-figure (width >= 245px) {
+    .bt-figure-size.is-12 {
+      font-size: 36px;
+    }
+  }
+
+  @container bt-figure (width >= 309px) {
+    .bt-figure-size.is-15 {
+      font-size: 36px;
+    }
+  }
+
+  @container bt-figure (width >= 362px) {
+    .bt-figure-size.is-18 {
+      font-size: 36px;
+    }
+  }
+
+  @container bt-figure (width >= 434px) {
+    .bt-figure-size.is-22 {
+      font-size: 36px;
+    }
+  }
+
+  @container bt-figure (width >= 578px) {
+    .bt-figure-size.is-30 {
+      font-size: 36px;
+    }
+  }
+}
