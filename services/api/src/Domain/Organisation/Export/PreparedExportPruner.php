@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Domain\Organisation\Export;
 
+use App\Domain\Guest\TheirData\TheirDataExports;
 use App\Domain\Organisation\AuditLog\AuditExports;
 use App\Domain\Organisation\Export\Model\PrunedFiles;
 use App\Repository\AuditExportRepository;
+use App\Repository\GuestDataExportRepository;
 use App\Repository\HeldExportFiles;
 use App\Repository\OrganisationExportRepository;
 use App\Storage\ObjectStore;
@@ -14,12 +16,13 @@ use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
-/** Deletes each prepared audit log and organisation export nobody may download any more, found by listing the store, so one a refused deletion, a stopped try or a restore left behind goes too (sc-209171). */
+/** Deletes each prepared audit log, organisation and guest data export nobody may download any more, found by listing the store, so one a refused deletion, a stopped try or a restore left behind goes too (sc-209171). */
 final readonly class PreparedExportPruner
 {
     public function __construct(
         private AuditExportRepository $auditExportRepository,
         private OrganisationExportRepository $organisationExportRepository,
+        private GuestDataExportRepository $guestDataExportRepository,
         private ObjectStore $objectStore,
         private ClockInterface $clock,
         private LoggerInterface $logger,
@@ -34,6 +37,11 @@ final readonly class PreparedExportPruner
     public function organisationExports(): PrunedFiles
     {
         return $this->prune(OrganisationExports::PREFIX, fn (): HeldExportFiles => $this->organisationExportRepository->findHeldFiles($this->clock->now()));
+    }
+
+    public function guestDataExports(): PrunedFiles
+    {
+        return $this->prune(TheirDataExports::PREFIX, fn (): HeldExportFiles => $this->guestDataExportRepository->findHeldFiles($this->clock->now()));
     }
 
     /** @param callable(): HeldExportFiles $held */

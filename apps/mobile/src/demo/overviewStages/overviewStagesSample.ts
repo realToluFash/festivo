@@ -163,6 +163,21 @@ const DRAFT: SampleEvent = {
   arrivalNote: null,
 };
 
+const TOBES_DRAFT: SampleEvent = {
+  ...DRAFT,
+  id: 'overview-stages-draft-tobe',
+  name: 'Adaeze & Tobe’s wedding',
+  hosts: ['Adaeze Nwankwo', 'Tobe Nwankwo'],
+};
+
+const LONG_WORD_DRAFT: SampleEvent = {
+  ...DRAFT,
+  id: 'overview-stages-draft-birthday',
+  name: 'Oluwadamilare’s birthday',
+  type: 'birthday',
+  hosts: ['Oluwadamilare Ojo'],
+};
+
 /** By its id, as its name can be changed. */
 export function isTheWedding({ id }: SampleEvent): boolean {
   return id === WEDDING.id || id === DRAFT.id;
@@ -488,7 +503,7 @@ export function notGuestsOf({ event, staff }: Told): ReadonlySet<string> {
 
   return new Set([
     ...event.hosts,
-    ...(isTheWedding(event) ? WEDDING.hosts : []),
+    ...(isTheWedding(event) || event.id === TOBES_DRAFT.id ? WEDDING.hosts : []),
     ...team.map((one) => one.name),
   ]);
 }
@@ -500,6 +515,10 @@ export const TOLD: Record<StageState, Told> = {
   setupEndedNoHost: { ...SETUP, event: { ...DRAFT, ...ENDED, hosts: [] } },
   setupEndedView: { ...SETUP, event: { ...DRAFT, ...ENDED }, reader: VIEWER },
   setupEndedAsked: { ...SETUP, event: { ...DRAFT, ...ENDED } },
+  setupTobe: { ...SETUP, event: TOBES_DRAFT },
+  setupLongWord: { ...SETUP, event: LONG_WORD_DRAFT },
+  setupNameKept: { ...SETUP, event: { ...DRAFT } },
+  setupNameGoes: { ...SETUP, event: { ...DRAFT } },
   planning: PLANNING,
   planningInOrder: { ...PLANNING, replyBy: '2026-11-01' },
   planningStatic: { ...PLANNING, reader: DATE_KEEPER },
@@ -589,7 +608,23 @@ export const BARS: Partial<Record<StageState, BarStart>> = {
 export const OPENS_ALL: readonly StageState[] = ['dayAll'];
 
 /** The sample's events as a list of events has them, each by the state that is its own page; one is listed beside another only where both stand at the same minute. */
-export const LISTED: readonly StageState[] = ['day', 'dayLarge', 'small'];
+export const LISTED: readonly StageState[] = ['day', 'dayLarge', 'small', 'setup', 'setupTobe'];
+
+export interface PhoneWindow {
+  width: number;
+  height: number;
+  /** What the status bar takes of it. */
+  top: number;
+  textScale: number;
+}
+
+const SHORT_WINDOW = { width: 360, top: 24, textScale: 2 } as const;
+
+/** The states a phone draws in a window of a set size with text at a set size. It is told nothing else: the page measures the window as it measures a whole phone. The two are 2 points apart, as an iPhone and an Android phone measure the same name up to a point apart. */
+export const WINDOWS: Partial<Record<StageState, PhoneWindow>> = {
+  setupNameKept: { ...SHORT_WINDOW, height: 564 },
+  setupNameGoes: { ...SHORT_WINDOW, height: 562 },
+};
 
 /** The states that open with Cover's sheet already open, on a station and with somebody chosen. */
 export const COVERING: Partial<Record<StageState, { station: string; chosen: string }>> = {

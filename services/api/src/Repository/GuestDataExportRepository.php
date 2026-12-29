@@ -84,12 +84,26 @@ final class GuestDataExportRepository extends ServiceEntityRepository
             SQL, $at, ['before' => $triedBefore]);
     }
 
-    public function claimReady(GuestDataExport $export, string $archiveKey, DateTimeImmutable $at): bool
+    /** False when it is finished or ended already, or a later try took over, since the prune may delete an earlier try's file at any moment. */
+    public function claimReady(GuestDataExport $export, int $attempt, string $archiveKey, DateTimeImmutable $at): bool
     {
         return $this->claim($export, <<<'SQL'
             UPDATE guest_data_exports SET status = :ready, archive_key = :key, ready_at = :at, updated_at = :at
-            WHERE id = :id AND status = :preparing AND ended_at IS NULL
-            SQL, $at, ['key' => $archiveKey, 'ready' => OrganisationExportStatus::Ready->value]);
+            WHERE id = :id AND status = :preparing AND ended_at IS NULL AND attempts = :attempt
+            SQL, $at, ['key' => $archiveKey, 'attempt' => $attempt, 'ready' => OrganisationExportStatus::Ready->value]);
+    }
+
+    /** Read in one statement, so an export turning ready is seen as preparing or as ready and never as neither. */
+    public function findHeldFiles(DateTimeImmutable $now): HeldExportFiles
+    {
+        return HeldExportFiles::fromRows($this->getEntityManager()->getConnection()->fetchAllAssociative(
+            <<<'SQL'
+                SELECT id, status, attempts, archive_key AS file_key FROM guest_data_exports
+                WHERE ended_at IS NULL AND (status = :preparing OR (status = :ready AND downloaded_at IS NULL AND ready_at > :readyAfter))
+                SQL,
+            ['preparing' => OrganisationExportStatus::Preparing->value, 'ready' => OrganisationExportStatus::Ready->value, 'readyAfter' => $now->sub(new DateInterval(GuestDataExport::LINK_LIFETIME))],
+            ['readyAfter' => Types::DATETIME_IMMUTABLE],
+        ));
     }
 
     public function claimFailed(GuestDataExport $export, DateTimeImmutable $at): bool
@@ -107,6 +121,25 @@ final class GuestDataExportRepository extends ServiceEntityRepository
             UPDATE guest_data_exports SET downloaded_at = :at, updated_at = :at
             WHERE id = :id AND downloaded_at IS NULL AND ended_at IS NULL
             SQL, $at);
+    }
+
+    /**
+     * One the backup holds still preparing is ended too, or it would be prepared and offered a second time.
+     *
+     * @param non-empty-list<string> $ids
+     *
+     * @return int how many were not used already
+     */
+    public function markUsed(array $ids, DateTimeImmutable $at): int
+    {
+        return Type\int()->coerce($this->getEntityManager()->getConnection()->executeStatement(
+            <<<'SQL'
+                UPDATE guest_data_exports SET downloaded_at = :at, ended_at = COALESCE(ended_at, :at), updated_at = :at
+                WHERE id IN (:ids) AND downloaded_at IS NULL
+                SQL,
+            ['at' => $at, 'ids' => $ids],
+            ['at' => Types::DATETIME_IMMUTABLE, 'ids' => ArrayParameterType::STRING],
+        ));
     }
 
     /**

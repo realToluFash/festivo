@@ -26,6 +26,8 @@ export interface CostLine {
   rate: number | null;
   /** sc-163895: the sample menu a From the menu line reads. */
   menu?: MenuSampleKey;
+  /** An event of its own size (sc-215667); the wedding's counts otherwise. */
+  heads?: { settled: number; ifAll: number };
   /** The Staff line once the event's staff pay is erased: it counts nothing. */
   erased?: true;
 }
@@ -60,7 +62,7 @@ export function lineState(line: CostLine): LineState {
 export function quantities(line: CostLine): { settled: number; ifAll: number } {
   switch (line.basis) {
     case 'perHead':
-      return { settled: HEADS.coming, ifAll: HEADS.ifAllCome };
+      return line.heads ?? { settled: HEADS.coming, ifAll: HEADS.ifAllCome };
     case 'perTable':
       return { settled: TABLES, ifAll: TABLES };
     case 'perDay':
