@@ -308,6 +308,30 @@ describe('a save nobody confirmed (AG-03)', () => {
     );
   });
 
+  it('names the save each button is for, by itself, in every language (AG-12)', () => {
+    const button = (one: Partial<UnsureBatch>, language: Language = 'en') =>
+      unsureWords(speechIn(language).t, language, { ...lost, ...one }).said;
+    const six = { rows: Array.from({ length: 6 }) as typeof rows, key: 'b' };
+
+    expect([
+      button({}),
+      button({ batch: six, source: 'pasted', sentAt: '2026-10-24T08:20:00Z' }),
+      button({ checkedAt: '2026-10-24T08:38:00Z' }),
+      button({ stands: 'checking' }),
+      button({ stands: 'notSaved', draft: {} as UnsureBatch['draft'] }),
+    ]).toEqual([
+      'Check now. 5 guests from contacts, sent at 09:32.',
+      'Check now. 6 guests from a pasted list, sent at 09:20.',
+      'Check again. 5 guests from contacts, sent at 09:32.',
+      'Checking… 5 guests from contacts, sent at 09:32.',
+      'Review again. Those 5 guests were not added. From contacts, sent at 09:32. Nothing was saved.',
+    ]);
+    for (const language of LANGUAGES) {
+      const { action, said } = unsureWords(speechIn(language).t, language, lost);
+      expect(said.startsWith(`${action}. 5 `)).toBe(true);
+    }
+  });
+
   it('gives the hour as each language writes it', () => {
     expect(LANGUAGES.map((language) => said({}, language)[1])).toEqual([
       '5 guests from contacts, sent at 09:32.',

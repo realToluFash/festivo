@@ -207,7 +207,7 @@ function NotConfirmed({
 
 /** A save whose answer never came, whatever was in it: asked about here until something is known. */
 export function UnsureNotice({
-  words: { title, lines, action },
+  words: { title, lines, action, said },
   stands,
   asked,
   isNew,
@@ -254,7 +254,7 @@ export function UnsureNotice({
       kind={failed ? 'fail' : 'heed'}
       title={title}
       lines={lines.map((words) => ({ words }))}
-      action={{ label: action, busy: checking, onPress, testID: `${testID}.action` }}
+      action={{ label: action, said, busy: checking, onPress, testID: `${testID}.action` }}
       actionRef={through}
       place={phone ? 'ends' : 'beside'}
       ref={notice}
