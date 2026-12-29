@@ -104,8 +104,10 @@ describe('a fold’s words', () => {
   it('counts companions, and those with an allergy once each', () => {
     expect(foldWords(guest('Adebayo Ogunlesi'), true)).toBe('+1');
     expect(foldWords(guest('Jamal Idris'), true)).toBe('+2 · 1 with an allergy');
-    expect(foldSaid(guest('Jamal Idris'), true)).toBe('2 companions, 1 with an allergy');
-    expect(foldSaid(guest('Adebayo Ogunlesi'), true)).toBe('1 companion');
+    expect(foldSaid(guest('Jamal Idris'), true)).toBe(
+      'Jamal Idris: 2 companions, 1 with an allergy',
+    );
+    expect(foldSaid(guest('Adebayo Ogunlesi'), true)).toBe('Adebayo Ogunlesi: 1 companion');
   });
 
   it('counts a companion with two allergies once, and says allergies for two companions', () => {
@@ -118,12 +120,12 @@ describe('a fold’s words', () => {
 
     expect(foldWords(first, true)).toBe('+1 · 1 with an allergy');
     expect(foldWords(two, true)).toBe('+2 · 2 with allergies');
-    expect(foldSaid(two, true)).toBe('2 companions, 2 with allergies');
+    expect(foldSaid(two, true)).toBe('Jamal Idris: 2 companions, 2 with allergies');
   });
 
   it('says no allergy to a member who reads no needs', () => {
     expect(foldWords(guest('Jamal Idris'), false)).toBe('+2');
-    expect(foldSaid(guest('Jamal Idris'), false)).toBe('2 companions');
+    expect(foldSaid(guest('Jamal Idris'), false)).toBe('Jamal Idris: 2 companions');
   });
 
   it('says a companion found alone, and whose guest they are', () => {
@@ -285,6 +287,27 @@ describe('where a state opens', () => {
     expect(foldOpen(row, 'all', new Map([[row.guest.id, false]]), true)).toBe(false);
   });
 });
+
+it.each([
+  ['en', 'Adebayo Ogunlesi: 1 companion', 'Jamal Idris: 2 companions', ', 1 with an allergy'],
+  ['es', 'Adebayo Ogunlesi: 1 acompañante', 'Jamal Idris: 2 acompañantes', ', 1 con alergia'],
+  [
+    'fr',
+    'Adebayo Ogunlesi\u00a0: 1 accompagnant',
+    'Jamal Idris\u00a0: 2 accompagnants',
+    ', dont 1 avec une allergie',
+  ],
+  ['pt', 'Adebayo Ogunlesi: 1 acompanhante', 'Jamal Idris: 2 acompanhantes', ', 1 com alergia'],
+] as const)(
+  'says whose companions a fold holds before how many, and their allergies only to who reads them (%s)',
+  (language, one, two, allergic) => {
+    const words = listWords(language);
+    const folds = [guest('Adebayo Ogunlesi'), guest('Jamal Idris')];
+
+    expect(folds.map((of) => words.foldSaid(of, true))).toEqual([one, `${two}${allergic}`]);
+    expect(folds.map((of) => words.foldSaid(of, false))).toEqual([one, two]);
+  },
+);
 
 describe('the list in the other languages (sc-202234)', () => {
   const jamal = guest('Jamal Idris');
