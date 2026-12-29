@@ -7,7 +7,6 @@ namespace App\Tests\Functional\Messaging;
 use App\Domain\Messaging\Conversations\EventReplyAddresses;
 use App\Domain\Messaging\Conversations\InboundRecorder;
 use App\Domain\Messaging\Conversations\Model\InboundMatch;
-use App\Domain\Messaging\Conversations\RawReplyEraser;
 use App\Domain\Messaging\GuestMessages\GuestMessageNotice;
 use App\Domain\Messaging\GuestMessages\GuestSuppressions;
 use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
@@ -46,16 +45,23 @@ use DateInterval;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
+use Monolog\Handler\TestHandler;
+use Monolog\Level;
+use Monolog\Logger;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
 use Psl\Dict;
+use Psl\File;
 use Psl\Json;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 use SensitiveParameter;
+use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Mime\Email;
 
@@ -433,6 +439,7 @@ final class GuestConversationsTest extends ApiTestCase
         self::assertSame(200, $this->noticeOf('m-1'));
 
         self::assertSame(1, $this->inboundCount());
+        $bucket->deletes = true;
         $this->assertGoneWithinSevenDays($bucket);
         self::assertSame(1, $this->inboundCount(), 'the conversation keeps the reply');
     }
@@ -449,14 +456,45 @@ final class GuestConversationsTest extends ApiTestCase
         $this->assertGoneWithinSevenDays($bucket);
     }
 
+    #[Test]
+    public function rawRepliesAreErasedEveryHour(): void
+    {
+        self::assertContains(
+            '7 * * * * php /app/bin/console app:mail:erase-raw-replies --no-interaction',
+            Str\split(File\read(__DIR__ . '/../../../config/crontab'), "\n"),
+        );
+    }
+
+    #[Test]
+    public function anErasureTheBucketRefusesFailsAndLogsTheErrorOpsLookFor(): void
+    {
+        $bucket = $this->bucketWith('m-1');
+        $bucket->deletes = false;
+        $logs = new TestHandler();
+        self::serviceById('logger', Logger::class)->pushHandler($logs);
+        self::mockTime(new DateTimeImmutable('2026-11-27T14:20:00+00:00'));
+
+        self::assertSame(Command::FAILURE, $this->eraseRawReplies()->getStatusCode());
+        self::assertTrue($logs->hasRecordThatContains("Guests' raw replies due for deletion are still held", Level::Error));
+        self::assertCount(1, $bucket->held);
+    }
+
+    private function eraseRawReplies(): CommandTester
+    {
+        $tester = new CommandTester(new Application(self::$kernel ?? self::bootKernel())->find('app:mail:erase-raw-replies'));
+        $tester->execute([]);
+
+        return $tester;
+    }
+
     private function assertGoneWithinSevenDays(HeldInboundMail $bucket): void
     {
-        $eraser = self::service(RawReplyEraser::class);
-
         self::mockTime(new DateTimeImmutable('2026-11-27T13:19:59+00:00'));
-        self::assertSame(0, $eraser->eraseDue(), 'ops can still read it');
+        self::assertStringContainsString('Erased 0 raw replies.', $this->eraseRawReplies()->getDisplay(), 'ops can still read it');
         self::mockTime(new DateTimeImmutable('2026-11-27T14:20:00+00:00'));
-        self::assertSame(1, $eraser->eraseDue());
+        $run = $this->eraseRawReplies();
+        self::assertSame(Command::SUCCESS, $run->getStatusCode());
+        self::assertStringContainsString('Erased 1 raw replies.', $run->getDisplay());
         self::assertSame([], $bucket->held);
     }
 

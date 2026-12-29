@@ -49,6 +49,10 @@ final class HeldInboundMail implements InboundMailStoreInterface
 
     public function deleteReceivedBefore(DateTimeImmutable $moment): int
     {
+        if (!$this->deletes) {
+            throw new MailProviderUnavailable('Not now.');
+        }
+
         $before = Iter\count($this->held);
         $this->held = Dict\filter($this->held, static fn (array $mail): bool => $mail['received'] >= $moment);
 
