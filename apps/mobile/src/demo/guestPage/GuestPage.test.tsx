@@ -1,17 +1,20 @@
 // @vitest-environment jsdom
 import type { GuestDetails } from '@soirely/api-client';
-import { type ComponentProps, act } from 'react';
+import { type ComponentProps, act, useEffect } from 'react';
+import { View } from 'react-native';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { LANGUAGES, type Language } from '../addingGuests/addingGuestsWords.ts';
 import { heardInOrder, shell } from '../addingGuests/drawnForTests.tsx';
+import { UnderBand, useBandFitted } from '../BandPlace.tsx';
 import { eventNamed } from '../overviewStages/eventNamed.ts';
 import { TOLD } from '../overviewStages/overviewStagesSample.ts';
 import { GuestPage } from './GuestPage.tsx';
 import type { NoticeCard } from './GuestPageParts.tsx';
 import { type Seat, type Stands, linkSent, relinked } from './guestPageRules.ts';
 import { CAMILLE, EMEKA, INES, LISTED, TODAY, detailsOf } from './guestPageSample.ts';
+import type { NoGuest } from './GuestPageRead.tsx';
 import { SpeechProvider } from './GuestPageSpeech.tsx';
 import type { Read, Said } from './guestPageStates.ts';
 
@@ -54,7 +57,12 @@ vi.mock('./GuestPageParts.tsx', async () => ({
 }));
 vi.mock('./GuestPageRead.tsx', () => ({
   LoadingGuest: () => <p>loading</p>,
-  NoGuest: ({ gone }: { gone: boolean }) => <p>{gone ? 'gone' : 'failed'}</p>,
+  NoGuest: ({ gone, onWay }: Pick<ComponentProps<typeof NoGuest>, 'gone' | 'onWay'>) => (
+    <>
+      <p>{gone ? 'gone' : 'failed'}</p>
+      <View onLayout={onWay} testID="way" />
+    </>
+  ),
 }));
 
 const WEDDING = TOLD.planning.event;
@@ -84,6 +92,15 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const BAND = 290;
+
+function Band({ since }: { since: string }) {
+  const onFitted = useBandFitted();
+  useEffect(() => onFitted(BAND), [onFitted]);
+
+  return <b>{`Offline · as of ${since}`}</b>;
+}
+
 const draw = ({
   language = 'en',
   event = WEDDING,
@@ -96,6 +113,7 @@ const draw = ({
   told = (guest) => guest,
   seat = null,
   stands = STANDS,
+  offlineAsOf = null,
 }: {
   language?: Language;
   event?: typeof WEDDING;
@@ -108,38 +126,41 @@ const draw = ({
   told?: (guest: GuestDetails) => GuestDetails;
   seat?: Seat | null;
   stands?: Stands;
+  offlineAsOf?: string | null;
 } = {}) => {
   const listed = LISTED.find((one) => one.name === name);
   if (listed == null) throw new Error(`${name} is not on the list.`);
   act(() =>
     root.render(
       <SpeechProvider language={language}>
-        <GuestPage
-          event={event}
-          open={{
-            guest: listed,
-            companion: null,
-            press: {},
-            pane,
-            alone,
-            outside: false,
-            side: 0,
-            foot: 0,
-            onClose: () => undefined,
-          }}
-          upright={upright}
-          guest={told(detailsOf(listed))}
-          seat={seat}
-          stands={stands}
-          reported={false}
-          visit={{ guest: listed.id, read, over: null, said }}
-          further={false}
-          refs={{ dots: NOBODY, name: NOBODY }}
-          onAction={() => undefined}
-          onOver={() => undefined}
-          onRetry={() => undefined}
-          onLeft={() => undefined}
-        />
+        <UnderBand band={offlineAsOf == null ? null : <Band since={offlineAsOf} />} covered>
+          <GuestPage
+            event={event}
+            open={{
+              guest: listed,
+              companion: null,
+              press: {},
+              pane,
+              alone,
+              outside: false,
+              side: 0,
+              foot: 0,
+              onClose: () => undefined,
+            }}
+            upright={upright}
+            guest={told(detailsOf(listed))}
+            seat={seat}
+            stands={stands}
+            reported={false}
+            visit={{ guest: listed.id, read, over: null, said }}
+            further={false}
+            refs={{ dots: NOBODY, name: NOBODY }}
+            onAction={() => undefined}
+            onOver={() => undefined}
+            onRetry={() => undefined}
+            onLeft={() => undefined}
+          />
+        </UnderBand>
       </SpeechProvider>,
     ),
   );
@@ -190,19 +211,18 @@ describe('the event a guest’s page is about (sc-190518)', () => {
 });
 
 const at = (testID: string) => host.querySelector<HTMLElement>(`[data-testid="${testID}"]`);
+const scrolled = (y: number) => {
+  const page = at('demo.guestPage');
+  if (page == null) throw new Error('The page is not drawn.');
+  act(() => {
+    page.scrollTop = y;
+    page.dispatchEvent(new Event('scroll'));
+  });
+};
+const KEPT = 'demo.guestPage.kept';
+const seen = () => at(KEPT)?.dataset.unseen === 'false';
 
 describe('whose page it is, further down (sc-190519)', () => {
-  const scrolled = (y: number) => {
-    const page = at('demo.guestPage');
-    if (page == null) throw new Error('The page is not drawn.');
-    act(() => {
-      page.scrollTop = y;
-      page.dispatchEvent(new Event('scroll'));
-    });
-  };
-
-  const KEPT = 'demo.guestPage.kept';
-  const seen = () => at(KEPT)?.dataset.unseen === 'false';
   const sized = (page: number, kept: number) => {
     Object.assign(shell.body, { room: page, content: 2000 });
     shell.tall = { [KEPT]: kept };
@@ -329,5 +349,95 @@ describe('a link that was replaced, or was not (sc-190519)', () => {
       'Link not replaced. The old link still works. Replace it when you are back online.',
     );
     expect(notice?.querySelector('button')).toBeNull();
+  });
+});
+
+describe('the offline band over a guest’s page (sc-218616)', () => {
+  const ROOM = 591;
+  const FADE = 112;
+  const REPLY = 'demo.guestPage.status.reply';
+  const parts = (first: number) => {
+    shell.tall = {
+      'demo.bandRoom': ROOM,
+      'demo.guestPage.whose': first - 80,
+      'demo.guestPage.status': 60,
+      [REPLY]: 30,
+      'demo.guestPage.bar': 64,
+      [KEPT]: 48,
+      way: first,
+    };
+    shell.down = { 'demo.guestPage.whose': 6, 'demo.guestPage.status': first - 38, [REPLY]: 14 };
+  };
+  const place = () => {
+    const bands = [...host.querySelectorAll('b')];
+
+    return bands.length !== 1
+      ? bands.length
+      : at('demo.guestPage')?.contains(bands[0] ?? null)
+        ? 'moves'
+        : 'stays';
+  };
+  const opened = (first: number, change: Parameters<typeof draw>[0] = {}) => {
+    act(() => root.render(null));
+    parts(first);
+    draw({ offlineAsOf: '09:36', ...change });
+
+    return place();
+  };
+
+  beforeEach(() => {
+    Object.assign(shell.body, { room: ROOM, content: 2000 });
+    shell.wentTo = [];
+  });
+  afterEach(() => {
+    Object.assign(shell.body, { room: 0, content: 0 });
+    Object.assign(shell, { tall: {}, down: {} });
+  });
+
+  it.each([
+    ['a phone, over its fade', FADE, {}],
+    ['an upright iPad, which has none', 0, { upright: true }],
+    [
+      'an iPad on its side with the list folded away, under its bar',
+      64,
+      { pane: true, alone: true },
+    ],
+    ['a phone where the guest could not be read, for the way back', FADE, { read: 'failed' }],
+  ] as const)('stays while the name and the reply are seen whole on %s', (_, taken, change) => {
+    expect(opened(ROOM - BAND - taken, change)).toBe('stays');
+    expect(opened(ROOM - BAND - taken + 1, change)).toBe('moves');
+    expect(host.querySelector('[data-testid="demo.guestPage"] b')?.textContent).toBe(
+      'Offline · as of 09:36',
+    );
+    expect(opened(ROOM - BAND - taken, change)).toBe('stays');
+  });
+
+  it('stays over an iPad’s list and the guest beside it', () => {
+    expect(opened(ROOM, { pane: true })).toBe('stays');
+  });
+
+  it('says the same time while it moves, and after a Try again that failed', () => {
+    expect(opened(ROOM)).toBe('moves');
+    draw({ offlineAsOf: '09:36' });
+
+    expect(place()).toBe('moves');
+    expect(host.querySelector('b')?.textContent).toBe('Offline · as of 09:36');
+  });
+
+  it('names the guest under the bar only once their name has gone up after the band', () => {
+    opened(ROOM);
+    scrolled(BAND);
+    expect(seen()).toBe(false);
+    scrolled(BAND + 1);
+    expect(seen()).toBe(true);
+  });
+
+  it('leaves what was read where it was once a Try again gets through', () => {
+    opened(ROOM);
+    scrolled(BAND + 40);
+    draw({ offlineAsOf: null });
+
+    expect(place()).toBe(0);
+    expect(shell.wentTo).toEqual([40]);
   });
 });
