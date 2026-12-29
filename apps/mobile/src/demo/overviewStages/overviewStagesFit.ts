@@ -74,6 +74,23 @@ export function stationFit({
   };
 }
 
+export const COUNT_CELL = { left: 10, right: 6, rule: 1 } as const;
+
+export function countsStack({
+  card,
+  word,
+  counts,
+}: {
+  card: number;
+  word: number;
+  counts: number;
+}): boolean {
+  const { left, right, rule } = COUNT_CELL;
+  const taken = counts * (left + right) + (counts - 1) * rule;
+
+  return card > 0 && Math.ceil(word) > (card - taken) / counts;
+}
+
 export const PAGE_TOP = tokens.spaceSm;
 export const COVER_TOP = tokens.spaceXl;
 export const COVER_NAME = { size: 24, line: 1.15 } as const;
