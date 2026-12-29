@@ -124,6 +124,25 @@ final class GuestDataExportRepository extends ServiceEntityRepository
     }
 
     /**
+     * One the backup holds still preparing is ended too, or it would be prepared and offered a second time.
+     *
+     * @param non-empty-list<string> $ids
+     *
+     * @return int how many were not used already
+     */
+    public function markUsed(array $ids, DateTimeImmutable $at): int
+    {
+        return Type\int()->coerce($this->getEntityManager()->getConnection()->executeStatement(
+            <<<'SQL'
+                UPDATE guest_data_exports SET downloaded_at = :at, ended_at = COALESCE(ended_at, :at), updated_at = :at
+                WHERE id IN (:ids) AND downloaded_at IS NULL
+                SQL,
+            ['at' => $at, 'ids' => $ids],
+            ['at' => Types::DATETIME_IMMUTABLE, 'ids' => ArrayParameterType::STRING],
+        ));
+    }
+
+    /**
      * @param array<string, mixed>                     $parameters
      * @param array<string, string|ArrayParameterType> $types
      *

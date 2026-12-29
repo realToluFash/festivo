@@ -457,23 +457,73 @@ final class PreparedExportPruneTest extends ApiTestCase
         self::assertSame([], $this->store->keptUnder(TheirDataExports::PREFIX));
     }
 
+    /** @return iterable<string, array{bool}> */
+    public static function endingsAfterTheBackup(): iterable
+    {
+        yield 'used' => [false];
+        yield 'a covered guest erased' => [true];
+    }
+
     #[Test]
-    public function aGuestDataExportARestoreBringsBackLiveEndsWithItsGuestsErasureReplayedAndItsFileGoes(): void
+    #[DataProvider('endingsAfterTheBackup')]
+    public function aGuestDataExportEndedAfterTheBackupStaysEndedThroughEachRestoreAndALiveOneDownloadsOnce(bool $erased): void
     {
         $guest = $this->guest();
         $export = $this->readyGuestData($guest);
+        $live = $this->readyGuestData($this->guest('other@example.com'));
+        $this->backUpGuestData();
         $this->s3->refusing = true;
-        $this->post($this->orgPath() . '/their-data/erasures', ['guest' => $guest, 'records' => [$guest]]);
-        self::assertResponseStatusCodeSame(202);
+
+        if ($erased) {
+            $this->post($this->orgPath() . '/their-data/erasures', ['guest' => $guest, 'records' => [$guest]]);
+            self::assertResponseStatusCodeSame(202);
+        } else {
+            $this->downloadGuestData($export);
+            self::assertResponseStatusCodeSame(200);
+        }
+
+        foreach (['first', 'second'] as $restore) {
+            $this->restoreGuestData();
+            self::assertEquals(new PrunedFiles(kept: 2), $this->pruner()->guestDataExports(), $restore . ' restore: the backup has both live');
+
+            $this->replayRecords();
+
+            $this->downloadGuestData($export);
+            $this->assertRefused(ErrorCode::ExportUsed);
+            self::assertEquals(new PrunedFiles(kept: 1, refused: 1), $this->pruner()->guestDataExports());
+        }
+
         $this->s3->refusing = false;
-        self::em()->getConnection()->executeStatement('UPDATE guest_data_exports SET ended_at = NULL');
-        self::em()->clear();
-        self::assertEquals(new PrunedFiles(kept: 1), $this->pruner()->guestDataExports());
-
-        self::service(GuestErasures::class)->replayKept();
-
+        self::assertEquals(new PrunedFiles(deleted: 1, kept: 1), $this->pruner()->guestDataExports());
+        self::assertSame([$live->getFileKey()], $this->store->keptUnder(TheirDataExports::PREFIX));
         $this->downloadGuestData($export);
         $this->assertRefused(ErrorCode::ExportUsed);
+
+        self::mockTime(new DateTimeImmutable('2026-10-18T13:19:59+00:00'));
+        $this->downloadGuestData($live);
+        self::assertResponseStatusCodeSame(200);
+        $this->downloadGuestData($live);
+        $this->assertRefused(ErrorCode::ExportUsed);
+    }
+
+    #[Test]
+    public function aGuestDataExportStillPreparingInTheBackupAndUsedSinceIsNotPreparedAgain(): void
+    {
+        $export = $this->preparingGuestData();
+        $key = $this->guestDataKey($export, 1);
+        $this->store->keep($key, 'finished after the backup', 'application/zip');
+        $this->backUpGuestData();
+        self::assertTrue(self::service(GuestDataExportRepository::class)->claimReady($export, 1, $key, new DateTimeImmutable(self::AT)));
+        $this->downloadGuestData($export);
+        self::assertResponseStatusCodeSame(200);
+        $this->restoreGuestData();
+
+        $this->replayRecords();
+        self::mockTime(new DateTimeImmutable('2026-10-17T13:25:00+00:00'));
+        self::service(TheirDataExports::class)->prepareDue();
+
+        $this->downloadGuestData($export);
+        self::assertResponseStatusCodeSame(409);
         self::assertEquals(new PrunedFiles(deleted: 1), $this->pruner()->guestDataExports());
         self::assertSame([], $this->store->keptUnder(TheirDataExports::PREFIX));
     }
@@ -569,11 +619,11 @@ final class PreparedExportPruneTest extends ApiTestCase
         return $export;
     }
 
-    private function guest(): string
+    private function guest(string $email = 'guest@example.com'): string
     {
         $event = $this->post($this->orgPath() . '/events', ['name' => "Amara & Tobi's wedding", 'type' => 'wedding', 'startsAt' => '2030-11-14T16:00', 'endsAt' => '2030-11-15T02:00', 'timeZone' => 'Africa/Lagos', 'currency' => 'NGN']);
         self::assertResponseStatusCodeSame(201);
-        $guest = $this->post('/api/events/' . self::idOf($event, 'event') . '/guests', ['fullName' => 'Synthetic Guest', 'email' => 'guest@example.com', 'mobile' => ['countryCode' => 'NG', 'number' => ''], 'companions' => []]);
+        $guest = $this->post('/api/events/' . self::idOf($event, 'event') . '/guests', ['fullName' => 'Synthetic Guest', 'email' => $email, 'mobile' => ['countryCode' => 'NG', 'number' => ''], 'companions' => []]);
         self::assertResponseStatusCodeSame(201);
 
         return self::idOf($guest, 'guest');
@@ -588,6 +638,29 @@ final class PreparedExportPruneTest extends ApiTestCase
         self::assertSame(OrganisationExportStatus::Ready, $export->getStatus());
 
         return $export;
+    }
+
+    private function backUpGuestData(): void
+    {
+        self::em()->getConnection()->executeStatement('CREATE TEMPORARY TABLE backup_exports ON COMMIT DROP AS SELECT * FROM guest_data_exports');
+        self::em()->getConnection()->executeStatement('CREATE TEMPORARY TABLE backup_guests ON COMMIT DROP AS SELECT id, full_name, email, link_token, check_in_code FROM guests');
+    }
+
+    private function restoreGuestData(): void
+    {
+        $db = self::em()->getConnection();
+        $db->executeStatement('DELETE FROM guest_data_exports');
+        $db->executeStatement('INSERT INTO guest_data_exports SELECT * FROM backup_exports');
+        $db->executeStatement('UPDATE guests SET erased_at = NULL, full_name = b.full_name, email = b.email, link_token = b.link_token, check_in_code = b.check_in_code FROM backup_guests b WHERE b.id = guests.id');
+        $db->executeStatement('DELETE FROM unsent_deletions');
+        self::em()->clear();
+    }
+
+    private function replayRecords(): void
+    {
+        self::service(DeletionReplay::class)->run();
+        self::service(GuestErasures::class)->replayKept();
+        self::em()->clear();
     }
 
     private function preparingGuestData(int $attempts = 1): GuestDataExport
