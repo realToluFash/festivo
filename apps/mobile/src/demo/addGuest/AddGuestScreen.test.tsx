@@ -697,6 +697,19 @@ describe('at the accessibility sizes', () => {
     expect(get(`${FORM}.body`).contains(get(`${FORM}.add`))).toBe(false);
   });
 
+  it('has each name whole, on as many lines as it takes, and no other field (AD-06)', () => {
+    const grow = () =>
+      ['name', 'greet', 'email', 'number'].map((field) => get(`${FORM}.${field}`).dataset.grows);
+    draw('filled');
+    expect(grow()).toEqual(['false', 'false', 'false', 'false']);
+    shell.stacked = true;
+    draw('nameEdited');
+    expect(grow()).toEqual(['true', 'true', 'false', 'false']);
+    draw('companion');
+
+    expect(get(`${SHEET}.name`).dataset.grows).toBe('true');
+  });
+
   it('says beside the box what one line of a placeholder would cut', () => {
     shell.stacked = true;
     draw('companionBlank');

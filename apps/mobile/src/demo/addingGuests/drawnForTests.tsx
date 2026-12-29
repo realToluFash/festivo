@@ -51,6 +51,7 @@ interface TypedProps {
   ref?: Ref<HTMLInputElement>;
   value: string;
   wrong?: boolean;
+  grows?: number | true;
   placeholder?: string;
   onChangeText: (typed: string) => void;
   onFocus?: FocusEventHandler;
@@ -111,6 +112,7 @@ export function Typed({
   ref,
   value,
   wrong,
+  grows,
   placeholder,
   onChangeText,
   onFocus,
@@ -122,6 +124,7 @@ export function Typed({
       ref={ref}
       data-testid={testID}
       data-wrong={wrong}
+      data-grows={grows === true}
       placeholder={placeholder}
       value={value}
       onChange={(event) => onChangeText(event.target.value)}

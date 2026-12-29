@@ -380,11 +380,16 @@ export function Counter({ words }: { words: string }) {
   );
 }
 
+/** As tall as its lines, all of them in sight, and Return still ends it. */
+const WRAPS = { grows: true, scrollEnabled: false, submitBehavior: 'blurAndSubmit' } as const;
+
 export function Box({
   label,
   required = false,
   error = null,
+  isName = false,
   fieldRef,
+  onChangeText,
   testID,
   ...rest
 }: Pick<
@@ -402,6 +407,8 @@ export function Box({
   label: string;
   required?: boolean;
   error?: string | null;
+  /** Read whole at the accessibility sizes, however many lines it takes. */
+  isName?: boolean;
   fieldRef?: RefObject<TextInputInstance | null>;
   testID: string;
 }) {
@@ -416,6 +423,8 @@ export function Box({
     <View ref={box} {...watch} {...(!stacked && UNWATCHED)}>
       <TextField
         {...rest}
+        {...(isName && stacked && WRAPS)}
+        onChangeText={(typed) => onChangeText?.(isName ? typed.replace(/[\r\n]+/gu, ' ') : typed)}
         ref={fieldRef}
         wrong={error != null}
         placeholderTextColor={tokens.colorInkSecondary}

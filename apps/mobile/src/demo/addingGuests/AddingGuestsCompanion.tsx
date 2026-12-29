@@ -97,6 +97,7 @@ export function CompanionSheet({
           >
             <Box
               label={label}
+              isName
               value={edit.name}
               placeholder={stacked ? '' : listedAs}
               error={marked.lineOf('fullName')}
