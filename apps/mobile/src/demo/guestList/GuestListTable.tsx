@@ -5,7 +5,6 @@ import {
   Platform,
   Pressable,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   View,
   type ViewInstance,
@@ -53,6 +52,7 @@ import type { Shape } from './rowHeights.ts';
 import { LIST_TOP, useTabletList } from './useTabletList.ts';
 
 const SECONDARY = tokens.colorInkSecondary;
+const NOBODY: readonly Found[] = [];
 const SEARCH = 48;
 const PIN_TOP = 8;
 const PIN_FOOT = 10;
@@ -330,14 +330,15 @@ function Table({ props, upright }: { props: ListProps; upright: boolean }) {
   }, [kept.tall]);
   const { list, y, scale, frame, target, heights, shaped, opensAt, scrolled, ...placed } =
     useTabletList(props, upright, shapeOf, room, () => kept.tall + PINNED, true);
-  const { Cell: TurnedCell, back, field, lands, onTouched, onSized } = placed;
+  const { Cell: TurnedCell, back, field, lands, reveals, onTouched, onSized } = placed;
   const [noticed, setNoticed] = useState(0);
-  const drawnAnew = useRef(props.resets);
+  const drawn = `${props.resets}.${props.empty}`;
+  const drawnAnew = useRef(drawn);
   useEffect(() => {
-    if (drawnAnew.current === props.resets) return;
-    drawnAnew.current = props.resets;
+    if (drawnAnew.current === drawn) return;
+    drawnAnew.current = drawn;
     scrolled.atTop();
-  }, [scrolled, props.resets]);
+  }, [scrolled, drawn]);
   const grown = scale >= 1.2;
   const shares = useMemo(() => sharesOf(upright, caps, grown), [upright, caps, grown]);
   const second = props.reminder != null || stage === 'day' || view.narrowed;
@@ -345,29 +346,44 @@ function Table({ props, upright }: { props: ListProps; upright: boolean }) {
 
   if (props.empty)
     return (
-      <ScrollView
-        style={styles.grow}
-        contentContainerStyle={styles.content}
-        refreshControl={<RefreshControl {...props.pull} />}
-      >
-        <GuestsTitle
-          phone={false}
-          size={34}
-          refreshing={props.refreshing}
-          titleRef={props.titleRef}
-          event={props.event}
-        />
-        {props.notices?.(lands)}
-        <EmptyCard
-          wide
-          adds={caps.adds}
-          onWay={(way) =>
-            props.onElse(
-              way === 'add' ? WORDS.add : way === 'contacts' ? WORDS.fromContacts : WORDS.paste,
-            )
+      <View key="nobody" ref={frame} style={styles.grow}>
+        <Animated.FlatList
+          ref={list as never}
+          data={NOBODY}
+          renderItem={() => null}
+          ListHeaderComponent={
+            <View onStartShouldSetResponderCapture={props.tapGoesOn}>
+              <GuestsTitle
+                phone={false}
+                size={34}
+                refreshing={props.refreshing}
+                titleRef={props.titleRef}
+                event={props.event}
+              />
+              {props.notices?.(lands, reveals)}
+              <EmptyCard
+                wide
+                adds={caps.adds}
+                onWay={(way) =>
+                  props.onElse(
+                    way === 'add'
+                      ? WORDS.add
+                      : way === 'contacts'
+                        ? WORDS.fromContacts
+                        : WORDS.paste,
+                  )
+                }
+              />
+            </View>
           }
+          contentContainerStyle={styles.content}
+          refreshControl={<RefreshControl {...props.pull} />}
+          onScroll={scrolled.onScroll}
+          scrollEventThrottle={16}
+          onScrollBeginDrag={onTouched}
+          testID="demo.guestList.nobody"
         />
-      </ScrollView>
+      </View>
     );
 
   const place =
@@ -383,6 +399,7 @@ function Table({ props, upright }: { props: ListProps; upright: boolean }) {
   const head = (
     <View
       onLayout={({ nativeEvent }: LayoutChangeEvent) => heights.headed(nativeEvent.layout.height)}
+      onStartShouldSetResponderCapture={props.tapGoesOn}
     >
       <GuestsTitle
         phone={false}
@@ -441,7 +458,7 @@ function Table({ props, upright }: { props: ListProps; upright: boolean }) {
       {props.onChangedAgain != null && <ChangedFailed onRetry={props.onChangedAgain} />}
       {props.notices != null && (
         <View onLayout={({ nativeEvent }) => setNoticed(nativeEvent.layout.height)}>
-          {props.notices(lands)}
+          {props.notices(lands, reveals)}
         </View>
       )}
       <View
@@ -455,6 +472,7 @@ function Table({ props, upright }: { props: ListProps; upright: boolean }) {
   return (
     <View ref={frame} style={styles.grow} onLayout={kept.onFrame}>
       <Animated.FlatList
+        removeClippedSubviews={false}
         key={props.resets}
         ref={list as never}
         data={view.rows as Found[]}
@@ -463,6 +481,7 @@ function Table({ props, upright }: { props: ListProps; upright: boolean }) {
         renderItem={({ item, index }: { item: Found; index: number }) => (
           <View
             key={scale}
+            onStartShouldSetResponderCapture={props.tapGoesOn}
             onLayout={({ nativeEvent: { layout } }: LayoutChangeEvent) => {
               const row = shaped[index];
               if (row != null) heights.measured(row, layout.height, layout.width, scale);
@@ -485,7 +504,9 @@ function Table({ props, upright }: { props: ListProps; upright: boolean }) {
         ListHeaderComponent={head}
         ListEmptyComponent={
           view.narrowed ? (
-            <NoMatch view={view} onTyped={props.onTyped} onChoice={props.onChoice} />
+            <View onStartShouldSetResponderCapture={props.tapGoesOn}>
+              <NoMatch view={view} onTyped={props.onTyped} onChoice={props.onChoice} />
+            </View>
           ) : undefined
         }
         contentContainerStyle={styles.content}

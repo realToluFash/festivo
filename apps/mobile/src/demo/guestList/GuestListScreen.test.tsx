@@ -46,6 +46,7 @@ const drawn = vi.hoisted(() => ({
 
 const aloud = vi.hoisted((): string[] => []);
 
+vi.mock('../Behind.tsx', () => import('../behindForTests.tsx'));
 vi.mock('react-native', () => ({
   BackHandler: { addEventListener: () => ({ remove: () => undefined }) },
   Keyboard: { dismiss: () => undefined },

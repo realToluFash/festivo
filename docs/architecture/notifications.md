@@ -168,7 +168,8 @@ between is handled as they are then.
 - **At least once, said honestly.** The unique idempotency key stops a second delivery row.
   A worker that dies between the provider accepting and the row being marked can send
   twice; the delivery id is passed as the provider's idempotency key where it takes one.
-  SMTP takes none, so it is the email's `Message-ID`. Neither push provider takes one, so
+  Email has none: SMTP carries the id as the `Message-ID`, and SES writes its own over that,
+  so a double send reaches the reader as two emails. Neither push provider takes one, so
   the type's `collapseKey()` goes as theirs (below): a retry replaces the message it
   repeats, and a double send stays possible.
 - **A push steps aside for an earlier one in its thread.** For a type with a `thread()`, a
@@ -283,28 +284,38 @@ The prod crontab runs it hourly, at a quarter past.
 
 ## The mail provider's webhook
 
-`POST /api/webhooks/mail` takes the provider's reports (sc-4332). Postmark signs nothing, so
-the request needs the basic-auth credentials in `MAIL_WEBHOOK_SECRET` (`user:password`) and
-a client address inside `MAIL_WEBHOOK_ALLOWED_RANGES` (CIDRs, commas); either unset refuses
-every report with a 401. The email carries its delivery id as Postmark metadata (a
-`MetadataHeader`, which the Postmark transport sends as `Metadata.delivery` and Postmark
-returns the same way), and goes on one of three message streams, Account, Notifications or
-Guests (`MailStream`, sc-557, `docs/ops/mail-credentials.md`). Delivered, Bounced (hard bounces only) and
-Complained go on the delivery's `provider_report`, whose status stays Sent, and a milder
-report never replaces a worse one. A hard bounce or a complaint adds the address to
-`email_suppressions`: from then on a non-security email to it is recorded Cancelled with
-`address suppressed` and never handed to the provider, while security mail (codes,
-recovery, new device, two-factor) still goes. The list keeps no address, only its keyed
-hash (`EmailAddressHash`: HMAC-SHA256 of the address lowercased and trimmed, under
-`GUEST_COMPLAINT_KEY`, sc-93044, sc-93364). That key is never rotated, because a new value
-un-stops every address on the list and nothing holds the addresses to hash again; a new
-`APP_SECRET` leaves the list as it was. Locally, POST
-Postmark's JSON with the stack's credentials to stand in for the provider.
+`POST /api/webhooks/mail` takes the reports of Amazon SES (sc-4332, sc-218916), which publishes them
+to an SNS topic. The API takes a message only when SNS signed it, with a certificate of its own, for
+the topic in `MAIL_EVENTS_TOPIC_ARN` (`SnsGate`); anything else, or an unset topic, is a 401 and
+changes nothing. Each email goes on one of three configuration sets, Account, Notifications or Guests
+(`MailStream`, sc-557, `docs/ops/mail-credentials.md`), with its delivery id as its one SES
+tag. SES returns the tag on every event, and the delivery says whose it is and which organisation's. A
+report that names no delivery Soirely has, or another address than the one it kept, changes nothing.
 
-A refusal at the send itself needs no report. Symfony's Postmark API transport only dispatches
-an event for an inactive recipient (error 406) and returns as if it had sent, so
-`PostmarkRefusalListener` throws it, as the SMTP transport does (sc-217356): a guest's message
-is Not sent with `provider_blocked` at once, and any other email retries.
+Delivered, Bounced (hard bounces, or the third soft one in a row) and Complained go on the delivery's
+`provider_report`, whose status stays Sent, and a milder report never replaces a worse one. The same
+report again changes nothing: a soft bounce is counted once per delivery (`soft_bounced_at`).
+
+A hard bounce, or a complaint about a member's email, adds the address to `email_suppressions`: from
+then on a non-security email to it is recorded Cancelled with `address suppressed` and never handed
+to the provider, while security mail (codes, recovery, new device, two-factor) still goes. The list
+keeps no address, only its keyed hash (`EmailAddressHash`: HMAC-SHA256 of the address lowercased and
+trimmed, under `GUEST_COMPLAINT_KEY`, sc-93044, sc-93364). That key is never rotated, because a new
+value un-stops every address on the list and nothing holds the addresses to hash again; a new
+`APP_SECRET` leaves the list as it was. **A guest's complaint stops the one organisation only**
+(`guest_suppressions`, sc-3942): another organisation may still write to that address.
+
+These lists are the only ones Soirely uses: SES's own account-level list is off on every route, and no
+SES tenant is used. Amazon's global list cannot be turned off. When it holds the address, SES takes the
+email and reports a bounce saying so: that delivery becomes Failed with `provider_blocked`, Not sent
+for a guest, is not retried, and adds nothing to Soirely's lists.
+
+A guest's reply waits in a bucket until `POST /api/webhooks/mail/inbound` has recorded it, then its raw
+mail is deleted. `app:mail:erase-raw-replies` deletes, every hour, whatever is six days old, so no raw
+copy outlives seven days (`docs/ops/mail-credentials.md`).
+
+Locally, `node .qa/bin/qa-env.mjs mail-delivered` stands in for SES, signing with a key that only the
+`dev` and `test` environments trust.
 
 ## How long an account email is kept
 
@@ -315,7 +326,7 @@ night, 28 days after the send ended: sent, failed, cancelled, superseded or too 
 UK GDPR Art. 5(1)(e)). That is two days inside the 30-day limit, so one failed night still leaves
 a run in time. The count is from `finished_at`, which a provider's report never moves, and one
 still waiting or being retried is kept. A report that arrives after the erasure finds no delivery
-and writes none; the address's suppression is still recorded. An invitation's copies go with the
+and changes nothing, the address's suppression included. An invitation's copies go with the
 invitation if that is sooner (`docs/architecture/database.md`).
 
 A caller that must send something once, ever, cannot rely on the idempotency key past those 28

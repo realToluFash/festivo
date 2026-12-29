@@ -27,7 +27,8 @@ import { fullWindow } from '../../components/messages/conversationScrollRules.ts
 import { ScreenScroll } from '../../components/Screen.tsx';
 import { useShellLayout } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { hiddenBehind, TURNED_MS, useLayerScroll, usePullToClose, useRise } from '../layerHooks.ts';
+import { Behind } from '../Behind.tsx';
+import { TURNED_MS, useLayerScroll, usePullToClose, useRise } from '../layerHooks.ts';
 import { useStacked } from '../overviewStages/StageMarks.tsx';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
 import { keptPlace } from './keptPlace.ts';
@@ -399,15 +400,16 @@ export function Over({
   const lifted = form !== 'page' && (phone || (form === 'panel' && layout === 'portrait'));
 
   return (
-    <View
+    <Behind
+      covered={covered}
       style={[StyleSheet.absoluteFill, (phone || form === 'panel') && styles.scrim]}
-      {...hiddenBehind(covered)}
       testID={testID}
     >
       <Pressable
         style={StyleSheet.absoluteFill}
         onPress={onClose}
         accessible={false}
+        focusable={false}
         testID={`${testID}.outside`}
       />
       <Riser rise={rise}>
@@ -433,7 +435,7 @@ export function Over({
           </View>
         </View>
       </Riser>
-    </View>
+    </Behind>
   );
 }
 

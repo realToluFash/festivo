@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import type { TextHandle } from '../../components/Text.tsx';
 import { useMeasuredAt } from '../../components/Title.tsx';
-import { wordsIn } from '../../layout/textSize.ts';
+import { fitWidest, wordsIn } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { KitMark, jewelled } from '../coverEditor/CoverEditorKit.tsx';
 import { PillWords, Words, useStacked, useTextScale } from '../overviewStages/StageMarks.tsx';
@@ -39,10 +39,11 @@ export interface NoticeAction {
   /** Pressed, and waiting for its answer. */
   busy?: boolean;
   onPress: () => void;
+  onFocus?: () => void;
   testID: string;
 }
 
-/** A notice as long as it needs to be, none of it set smaller. Where a word is wider than the room beside the mark, the mark stands over the words and they have the whole width. */
+/** A notice as long as it needs to be. Where a word is wider than the room beside the mark, the mark stands over the words and they have the whole width; only a line with a word wider than that is set smaller, so that no word breaks. */
 export function FilledNotice({
   kind,
   title,
@@ -85,16 +86,23 @@ export function FilledNotice({
     ),
   );
   const above = stacked && wide > 0 && longest > wide - 2 * SIDE - MARK - GAP;
+  const sizeOf = (line: string) => {
+    if (!above) return TEXT;
+    const widest = wordsIn([line]).map((word) => widths[read.indexOf(word)] ?? 0);
+
+    return fitWidest(TEXT, TEXT * scale, Math.max(0, ...widest), wide - 2 * SIDE_ABOVE) / scale;
+  };
   const beside = place === 'beside' && !stacked;
 
   const button = action != null && (
     <Pressable
       ref={actionRef}
       onPress={action.busy ? undefined : action.onPress}
+      onFocus={action.onFocus}
       style={({ pressed }) => [
         styles.action,
         stacked && [styles.round, { paddingHorizontal: buttonSide }],
-        !beside && (place === 'leads' ? styles.leads : styles.ends),
+        beside ? styles.besides : place === 'leads' ? styles.leads : styles.ends,
         action.busy && styles.busy,
         pressed && !action.busy && styles.pressed,
       ]}
@@ -122,13 +130,13 @@ export function FilledNotice({
       testID={testID}
     >
       {stacked && measure}
-      <View style={[styles.mark, beside && styles.markLevel]}>
+      <View style={styles.mark}>
         <KitMark name={glyph} size={20} ink={tokens.colorInkOnDark} weight={2.4} />
       </View>
       <View style={above ? styles.under : styles.words}>
         <Words
           ref={titleRef ?? null}
-          size={TEXT}
+          size={sizeOf(title)}
           line={1.35}
           weight="bold"
           ink={tokens.colorInkOnDark}
@@ -148,12 +156,12 @@ export function FilledNotice({
             style={[styles.line, as != null && styles[as]]}
           >
             {as === 'point' && (
-              <Words size={TEXT} line={1.4} weight="bold" ink={tokens.colorInkOnDark}>
+              <Words size={sizeOf(line)} line={1.4} weight="bold" ink={tokens.colorInkOnDark}>
                 ·
               </Words>
             )}
             <Words
-              size={TEXT}
+              size={sizeOf(line)}
               line={1.4}
               weight="medium"
               ink={tokens.colorInkOnDark}
@@ -193,7 +201,6 @@ const styles = StyleSheet.create({
     borderRadius: 11,
     backgroundColor: 'rgba(255,255,255,0.2)',
   },
-  markLevel: { alignSelf: 'flex-start' },
   words: { flex: 1, minWidth: 0, minHeight: MARK, justifyContent: 'center' },
   under: { minWidth: 0 },
   grow: { flex: 1, minWidth: 0 },
@@ -211,6 +218,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
   },
   round: { borderRadius: 26 },
+  besides: { alignSelf: 'center' },
   leads: { marginTop: 8, marginBottom: 10 },
   ends: { marginTop: 10 },
   busy: { opacity: 0.72 },

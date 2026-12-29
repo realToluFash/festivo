@@ -27,6 +27,7 @@ const drawn = vi.hoisted(() => ({
   listCovered: null as boolean | null,
 }));
 
+vi.mock('../Behind.tsx', () => import('../behindForTests.tsx'));
 vi.mock('react-native', () => ({
   StyleSheet: { create: (styles: unknown) => styles },
   View: ({ children }: { children: ReactNode }) => <div>{children}</div>,

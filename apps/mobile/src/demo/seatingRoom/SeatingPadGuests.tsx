@@ -331,6 +331,7 @@ export function SeatingPadGuests({
       {!grown && tools}
       {!grown && (upright ? <Rule /> : !typing && undecided)}
       <FlatList
+        removeClippedSubviews={false}
         ref={list}
         {...kept}
         data={rows}

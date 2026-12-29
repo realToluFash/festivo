@@ -14,7 +14,6 @@ use App\Enum\NotificationChannel;
 use Psl\Str;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Symfony\Component\Mailer\Bridge\Postmark\Transport\MessageStreamHeader;
 use Symfony\Component\Mailer\MailerInterface;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email;
@@ -79,7 +78,7 @@ final readonly class DeletionNoticeSender
             ->subject($subject)
             ->text(self::plain($paragraphs))
             ->html(self::html($notice->locale, $subject, $paragraphs));
-        $email->getHeaders()->add(new MessageStreamHeader(MailStream::Account->value));
+        $email->getHeaders()->addTextHeader(MailStream::HEADER, MailStream::Account->value);
         $this->mailer->send($email);
     }
 

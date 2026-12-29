@@ -337,7 +337,7 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
   }, [controls, kept.tall]);
   const { list, y, scale, frame, target, heights, shaped, opensAt, scrolled, ...placed } =
     useTabletList(props, upright, shapeOf, room, () => room.current, false);
-  const { Cell, back, field, lands, onTouched, onSized } = placed;
+  const { Cell, back, field, lands, reveals, onTouched, onSized } = placed;
   const [asked, setAsked] = useState(0);
   const [wide, setWide] = useState({ page: 0, names: 0, find: 0 });
   const [searchFoot, setSearchFoot] = useState(0);
@@ -405,6 +405,7 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
       grows
       startsOpen={!pinned && props.menuStartsOpen}
       asked={pinned ? 0 : asked}
+      focusable={!pinned || past}
       onChoice={props.onChoice}
       testID={pinned ? 'demo.guestList.pinned.filter' : 'demo.guestList.filter'}
     />
@@ -413,6 +414,7 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
   const head = (
     <View
       onLayout={({ nativeEvent }: LayoutChangeEvent) => heights.headed(nativeEvent.layout.height)}
+      onStartShouldSetResponderCapture={props.tapGoesOn}
     >
       <GuestsTitle
         phone={false}
@@ -497,7 +499,7 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
         </View>
       )}
       {props.onChangedAgain != null && <ChangedFailed onRetry={props.onChangedAgain} />}
-      {props.notices?.(lands)}
+      {props.notices?.(lands, reveals)}
       <View style={styles.rowsBelow} />
     </View>
   );
@@ -512,6 +514,7 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
       }}
     >
       <Animated.FlatList
+        removeClippedSubviews={false}
         ref={list as never}
         data={view.rows as Found[]}
         keyExtractor={(row: Found) => row.guest.id}
@@ -519,6 +522,7 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
         renderItem={({ item, index }: { item: Found; index: number }) => (
           <View
             key={scale}
+            onStartShouldSetResponderCapture={props.tapGoesOn}
             onLayout={({ nativeEvent: { layout } }: LayoutChangeEvent) => {
               const row = shaped[index];
               if (row != null) heights.measured(row, layout.height, layout.width, scale);
@@ -547,7 +551,9 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
         ListHeaderComponent={head}
         ListEmptyComponent={
           view.narrowed ? (
-            <NoMatch view={view} onTyped={props.onTyped} onChoice={props.onChoice} />
+            <View onStartShouldSetResponderCapture={props.tapGoesOn}>
+              <NoMatch view={view} onTyped={props.onTyped} onChoice={props.onChoice} />
+            </View>
           ) : undefined
         }
         contentContainerStyle={styles.content}
@@ -577,6 +583,7 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
             label={WORDS.find}
             size={ROUND}
             onPress={findAgain}
+            focusable={past}
             testID="demo.guestList.pinned.search"
           >
             <Glyph name="search" size={20} ink={tokens.colorInk} weight={2.2} />
@@ -589,7 +596,7 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
               size={15}
               ink={SECONDARY}
               figures
-              accessible
+              accessible={countPast}
               testID="demo.guestList.pinned.shown"
             >
               {shownWords(view.shown, totals.guests)}

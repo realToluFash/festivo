@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace App\Enum;
 
-/** Postmark's message streams, each with a suppression list of its own, so a complaint about a notice or an invitation never stops a sign-in code (sc-557). The values are the stream ids made on the Postmark server. */
+/** Which kind of email it is, so a complaint about a notice or an invitation never stops a sign-in code (sc-557). The values are the names of the SES configuration sets (docs/ops/mail-credentials.md). */
 enum MailStream: string
 {
+    /** The header an email names its stream by. The SES transport takes it off. */
+    public const string HEADER = 'X-Soirely-Stream';
+
     case Account = 'account';
     case Notifications = 'notifications';
     case Guests = 'guests';

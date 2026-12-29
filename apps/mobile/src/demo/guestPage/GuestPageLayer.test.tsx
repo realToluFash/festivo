@@ -13,6 +13,7 @@ import { SpeechProvider } from './GuestPageSpeech.tsx';
 const drawn = vi.hoisted(() => () => import('../addingGuests/drawnForTests.tsx'));
 const seen = vi.hoisted(() => ({ column: false, more: null as ((more: boolean) => void) | null }));
 
+vi.mock('../Behind.tsx', () => import('../behindForTests.tsx'));
 vi.mock('react-native', async () => (await drawn()).REACT_NATIVE);
 vi.mock('react-native-safe-area-context', async () => (await drawn()).SAFE_AREA);
 vi.mock('../../components/intoView.ts', () => ({ SETTLED_MS: 0 }));

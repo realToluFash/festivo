@@ -7,45 +7,45 @@ namespace App\Tests\Functional\Messaging;
 use App\Domain\Messaging\Controller\MailWebhookController;
 use App\Domain\Messaging\EmailAddressHash;
 use App\Domain\Messaging\EmailSuppressions;
-use App\Domain\Messaging\Webhook\MailProviderGate;
+use App\Domain\Messaging\Interfaces\SnsEndpointInterface;
 use App\Domain\Messaging\Webhook\MailWebhook;
+use App\Domain\Messaging\Webhook\SnsGate;
 use App\Domain\User\Mail\UserMailer;
 use App\Enum\AccountMail;
 use App\Tests\ApiTestCase;
+use App\Tests\Fixtures\Ses\SesEvent;
+use App\Tests\Fixtures\Ses\SnsPost;
 use Doctrine\DBAL\Connection;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
-use Psl\Json;
-use Psl\Str;
 use Psl\Type;
 use Symfony\Component\HttpFoundation\Request;
 
 final class MailWebhookTest extends ApiTestCase
 {
-    private const string RANGES = '127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16';
-
     #[Test]
-    public function aDeliveryReportIsRecordedOnItsDelivery(): void
+    public function aDeliveryIsRecordedOnItsDelivery(): void
     {
         $delivery = $this->sentTo('ada@example.test');
 
-        $this->report(['RecordType' => 'Delivery', 'Recipient' => 'ada@example.test', 'Metadata' => ['delivery' => $delivery]]);
+        $this->report(SesEvent::delivery($delivery, 'ada@example.test'));
 
         self::assertResponseStatusCodeSame(200);
         self::assertSame(['sent', 'delivered'], $this->state($delivery));
         self::assertNotNull(self::connection()->fetchOne('SELECT provider_reported_at FROM notification_deliveries WHERE id = :id', ['id' => $delivery]));
-        self::assertFalse(self::service(EmailSuppressions::class)->isSuppressed('ada@example.test'));
+        self::assertFalse(self::isSuppressed('ada@example.test'));
     }
 
     #[Test]
-    public function aHardBounceIsRecordedAndSuppressesTheAddress(): void
+    public function aHardBounceIsRecordedWithItsCodeAndSuppressesTheAddress(): void
     {
         $delivery = $this->sentTo('ada@example.test');
 
-        $this->report(['RecordType' => 'Bounce', 'Type' => 'HardBounce', 'Email' => 'Ada@example.test', 'Metadata' => ['delivery' => $delivery]]);
+        $this->report(SesEvent::bounce($delivery, 'Ada@example.test', at: 'forwarded@elsewhere.test'));
 
         self::assertResponseStatusCodeSame(200);
         self::assertSame(['sent', 'bounced'], $this->state($delivery));
-        self::assertTrue(self::service(EmailSuppressions::class)->isSuppressed('ada@example.test'));
+        self::assertSame('5.1.1', self::connection()->fetchOne('SELECT provider_code FROM notification_deliveries WHERE id = :id', ['id' => $delivery]));
         self::assertSame([self::service(EmailAddressHash::class)->of('ada@example.test')], self::connection()->fetchFirstColumn('SELECT address_hash FROM email_suppressions'));
     }
 
@@ -54,81 +54,119 @@ final class MailWebhookTest extends ApiTestCase
     {
         $delivery = $this->sentTo('ada@example.test');
 
-        $this->report(['RecordType' => 'SpamComplaint', 'Email' => 'ada@example.test', 'Metadata' => ['delivery' => $delivery]]);
-        $this->report(['RecordType' => 'Delivery', 'Recipient' => 'ada@example.test', 'Metadata' => ['delivery' => $delivery]]);
+        $this->report(SesEvent::complaint($delivery, 'ada@example.test'));
+        $this->report(SesEvent::delivery($delivery, 'ada@example.test'));
 
         self::assertSame(['sent', 'complained'], $this->state($delivery));
-        self::assertTrue(self::service(EmailSuppressions::class)->isSuppressed('ada@example.test'));
+        self::assertTrue(self::isSuppressed('ada@example.test'));
     }
 
     #[Test]
-    public function aSoftBounceChangesNothing(): void
+    public function theSameReportAgainChangesNothing(): void
     {
         $delivery = $this->sentTo('ada@example.test');
+        $bounce = SesEvent::bounce($delivery, 'ada@example.test');
+        $this->report($bounce);
+        self::service(EmailSuppressions::class)->lift('ada@example.test');
+        $before = self::rows();
 
-        $this->report(['RecordType' => 'Bounce', 'Type' => 'SoftBounce', 'Email' => 'ada@example.test', 'Metadata' => ['delivery' => $delivery]]);
+        $this->report($bounce);
 
         self::assertResponseStatusCodeSame(200);
-        self::assertSame(['sent', null], $this->state($delivery));
-        self::assertFalse(self::service(EmailSuppressions::class)->isSuppressed('ada@example.test'));
+        self::assertSame($before, self::rows());
+        self::assertFalse(self::isSuppressed('ada@example.test'), 'an address proved since is not stopped again');
     }
 
     #[Test]
-    public function wrongCredentialsAreRefusedAndChangeNothing(): void
+    public function aSoftBounceReportedThreeTimesCountsOnce(): void
     {
         $delivery = $this->sentTo('ada@example.test');
 
-        $this->report(['RecordType' => 'Bounce', 'Type' => 'HardBounce', 'Email' => 'ada@example.test', 'Metadata' => ['delivery' => $delivery]], credentials: 'postmark:guessed');
-        self::assertResponseStatusCodeSame(401);
-        $this->report(['RecordType' => 'Bounce', 'Type' => 'HardBounce', 'Email' => 'ada@example.test', 'Metadata' => ['delivery' => $delivery]], credentials: null);
-        self::assertResponseStatusCodeSame(401);
-
-        self::assertSame(['sent', null], $this->state($delivery));
-        self::assertFalse(self::service(EmailSuppressions::class)->isSuppressed('ada@example.test'));
-    }
-
-    #[Test]
-    public function anAddressOutsideTheRangesIsRefusedAndChangesNothing(): void
-    {
-        $delivery = $this->sentTo('ada@example.test');
-
-        $this->report(['RecordType' => 'Bounce', 'Type' => 'HardBounce', 'Email' => 'ada@example.test', 'Metadata' => ['delivery' => $delivery]], from: '203.0.113.9');
-
-        self::assertResponseStatusCodeSame(401);
-        self::assertSame(['sent', null], $this->state($delivery));
-        self::assertFalse(self::service(EmailSuppressions::class)->isSuppressed('ada@example.test'));
-    }
-
-    #[Test]
-    public function anUnsetSecretOrUnsetRangesRefuseEveryReport(): void
-    {
-        $delivery = $this->sentTo('ada@example.test');
-        $bounce = Json\encode(['RecordType' => 'Bounce', 'Type' => 'HardBounce', 'Email' => 'ada@example.test', 'Metadata' => ['delivery' => $delivery]]);
-
-        foreach ([['', self::RANGES], [self::secret(), ''], ['', '']] as [$secret, $ranges]) {
-            $request = Request::create('/api/webhooks/mail', 'POST', server: ['REMOTE_ADDR' => '127.0.0.1', 'PHP_AUTH_USER' => 'postmark', 'PHP_AUTH_PW' => ''], content: $bounce);
-            $response = new MailWebhookController(self::service(MailWebhook::class), new MailProviderGate($ranges, 'test'), $secret)->report($request);
-            self::assertSame(401, $response->getStatusCode());
+        for ($time = 1; $time <= 3; ++$time) {
+            $this->report(SesEvent::bounce($delivery, 'ada@example.test', type: 'Transient', subType: 'MailboxFull'));
+            self::assertResponseStatusCodeSame(200);
         }
 
         self::assertSame(['sent', null], $this->state($delivery));
-        self::assertFalse(self::service(EmailSuppressions::class)->isSuppressed('ada@example.test'));
+        self::assertSame(1, self::connection()->fetchOne('SELECT in_a_row FROM email_soft_bounces'));
+        self::assertFalse(self::isSuppressed('ada@example.test'));
     }
 
     #[Test]
-    public function plainHttpIsRefusedOutsideDevelopmentAndTests(): void
+    public function aRefusalReportedAgainRepairsADeliveryLeftSent(): void
     {
         $delivery = $this->sentTo('ada@example.test');
-        $bounce = Json\encode(['RecordType' => 'Bounce', 'Type' => 'HardBounce', 'Email' => 'ada@example.test', 'Metadata' => ['delivery' => $delivery]]);
-        [$user, $password] = Str\split(self::secret(), ':', 2);
-        $controller = new MailWebhookController(self::service(MailWebhook::class), new MailProviderGate(self::RANGES, 'prod'), self::secret());
-        $at = static fn (string $scheme): Request => Request::create($scheme . '://api.example.test/api/webhooks/mail', 'POST', server: ['REMOTE_ADDR' => '127.0.0.1', 'PHP_AUTH_USER' => $user, 'PHP_AUTH_PW' => $password], content: $bounce);
+        self::connection()->executeStatement("UPDATE notification_deliveries SET not_sent_reason = 'provider_blocked' WHERE id = :id", ['id' => $delivery]);
 
-        self::assertSame(401, $controller->report($at('http'))->getStatusCode());
+        $this->report(SesEvent::bounce($delivery, 'ada@example.test', subType: 'Suppressed'));
+
+        self::assertSame(['failed', null], $this->state($delivery));
+    }
+
+    /** @return iterable<string, array{array<string, mixed>}> */
+    public static function mismatched(): iterable
+    {
+        yield 'a delivery nobody made' => [SesEvent::bounce('0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b', 'ada@example.test')];
+        yield 'no delivery id' => [SesEvent::bounce('ada', 'ada@example.test')];
+    }
+
+    /** @param array<string, mixed> $event */
+    #[Test]
+    #[DataProvider('mismatched')]
+    public function aReportThatMatchesNoDeliveryTouchesNothing(array $event): void
+    {
+        $this->sentTo('ada@example.test');
+        $before = self::rows();
+
+        $this->report($event);
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame($before, self::rows());
+        self::assertSame(0, self::connection()->fetchOne('SELECT COUNT(*) FROM email_suppressions'));
+    }
+
+    /** @return iterable<string, array{array<string, string>}> */
+    public static function forgeries(): iterable
+    {
+        yield 'a body changed since' => [['Message' => '{}']];
+        yield 'another signature' => [['Signature' => 'bm90IGl0']];
+        yield 'a signature that is not base64' => [['Signature' => '***']];
+        yield 'the older, SHA-1 signature' => [['SignatureVersion' => '1']];
+        yield "somebody else's certificate" => [['SigningCertURL' => 'https://sns.eu-west-1.amazonaws.com.evil.test/SimpleNotificationService-0.pem']];
+        yield 'another type' => [['Type' => 'Other']];
+    }
+
+    /** @param array<string, string> $changed */
+    #[Test]
+    #[DataProvider('forgeries')]
+    public function whatSnsDidNotSignIsRefusedAndChangesNothing(array $changed): void
+    {
+        $delivery = $this->sentTo('ada@example.test');
+
+        $this->post(SnsPost::notification(SesEvent::bounce($delivery, 'ada@example.test'), SnsPost::EVENTS, $changed));
+
+        self::assertResponseStatusCodeSame(401);
         self::assertSame(['sent', null], $this->state($delivery));
+        self::assertFalse(self::isSuppressed('ada@example.test'));
+    }
 
-        self::assertSame(200, $controller->report($at('https'))->getStatusCode());
-        self::assertSame(['sent', 'bounced'], $this->state($delivery));
+    #[Test]
+    public function anotherTopicAnUnsetTopicAndPlainWordsAreRefused(): void
+    {
+        $delivery = $this->sentTo('ada@example.test');
+        $bounce = SesEvent::bounce($delivery, 'ada@example.test');
+
+        $this->post(SnsPost::notification($bounce, SnsPost::INBOUND));
+        self::assertResponseStatusCodeSame(401);
+        $this->post('hello');
+        self::assertResponseStatusCodeSame(401);
+
+        $controller = new MailWebhookController(self::service(SnsGate::class), self::service(SnsEndpointInterface::class), self::service(MailWebhook::class), '');
+        foreach ([SnsPost::EVENTS, ''] as $topic) {
+            self::assertSame(401, $controller->report(Request::create('/api/webhooks/mail', 'POST', content: SnsPost::notification($bounce, $topic)))->getStatusCode());
+        }
+
+        self::assertSame(['sent', null], $this->state($delivery));
     }
 
     private function sentTo(string $address): string
@@ -139,17 +177,15 @@ final class MailWebhookTest extends ApiTestCase
         return Type\string()->coerce(self::connection()->fetchOne("SELECT id FROM notification_deliveries WHERE status = 'sent' ORDER BY created_at DESC LIMIT 1"));
     }
 
-    /** @param array<string, mixed> $report */
-    private function report(array $report, ?string $credentials = '', string $from = '127.0.0.1'): void
+    /** @param array<string, mixed> $event */
+    private function report(array $event): void
     {
-        $credentials = '' === $credentials ? self::secret() : $credentials;
-        $server = ['REMOTE_ADDR' => $from, 'CONTENT_TYPE' => 'application/json'];
+        $this->post(SnsPost::notification($event, SnsPost::EVENTS));
+    }
 
-        if (null !== $credentials) {
-            $server['HTTP_AUTHORIZATION'] = 'Basic ' . \base64_encode($credentials);
-        }
-
-        $this->client->request('POST', '/api/webhooks/mail', server: $server, content: Json\encode($report));
+    private function post(string $content): void
+    {
+        $this->client->request('POST', '/api/webhooks/mail', server: ['CONTENT_TYPE' => 'text/plain; charset=UTF-8'], content: $content);
     }
 
     /** @return array{?string, ?string} its status and the provider's report */
@@ -162,10 +198,15 @@ final class MailWebhookTest extends ApiTestCase
         return [$row['status'], $row['provider_report']];
     }
 
-    /** The stack's own, as the fixture would send it. */
-    private static function secret(): string
+    /** @return list<array<string, mixed>> */
+    private static function rows(): array
     {
-        return Type\string()->coerce($_SERVER['MAIL_WEBHOOK_SECRET'] ?? null);
+        return self::connection()->fetchAllAssociative('SELECT * FROM notification_deliveries ORDER BY id');
+    }
+
+    private static function isSuppressed(string $address): bool
+    {
+        return self::service(EmailSuppressions::class)->isSuppressed($address);
     }
 
     private static function connection(): Connection

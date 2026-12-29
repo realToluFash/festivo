@@ -84,6 +84,7 @@ export function SeatingPadList({
 
   return (
     <FlatList
+      removeClippedSubviews={false}
       ref={list}
       onContentSizeChange={toEnd}
       onScrollBeginDrag={() => {
