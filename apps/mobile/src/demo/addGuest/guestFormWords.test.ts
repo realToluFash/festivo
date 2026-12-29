@@ -19,7 +19,7 @@ const { t } = speechIn('en');
 describe('the words of the form', () => {
   it('has every line in all four languages, with the third plural outside English', () => {
     const inEnglish = Object.keys(SETTLED.en);
-    const keys = [...inEnglish, 'missing_many', 'added_many'].sort();
+    const keys = [...inEnglish, 'missing_many', 'added_many', 'leftWith_many'].sort();
 
     for (const language of ['es', 'fr', 'pt'] as const)
       expect(Object.keys(SETTLED[language]).sort()).toEqual(keys);
@@ -32,6 +32,7 @@ describe('the words of the form', () => {
           count: 2,
           nth: 2,
           name: 'Ada',
+          time: '09:32',
           fields: ['Email'],
         }),
       ))

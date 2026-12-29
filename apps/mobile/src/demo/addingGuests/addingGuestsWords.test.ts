@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { Match, Summary } from './addingGuestsRules.ts';
-import type { Unsure } from './addingGuestsUnsure.ts';
+import type { UnsureBatch } from './addingGuestsUnsure.ts';
 import {
   LANGUAGES,
   type Language,
@@ -263,8 +263,8 @@ describe('a pick longer than one review (AG-04)', () => {
 });
 
 describe('a save nobody confirmed (AG-03)', () => {
-  const rows = Array.from({ length: 5 }) as Unsure['batch']['rows'];
-  const lost: Unsure = {
+  const rows = Array.from({ length: 5 }) as UnsureBatch['batch']['rows'];
+  const lost: UnsureBatch = {
     batch: { key: 'a', rows },
     source: 'contacts',
     sentAt: '2026-10-24T08:32:00Z',
@@ -273,7 +273,7 @@ describe('a save nobody confirmed (AG-03)', () => {
     draft: null,
     answers: [],
   };
-  const said = (one: Partial<Unsure>, language: Language = 'en') => {
+  const said = (one: Partial<UnsureBatch>, language: Language = 'en') => {
     const { title, lines, action } = unsureWords(speechIn(language).t, language, {
       ...lost,
       ...one,
@@ -303,7 +303,9 @@ describe('a save nobody confirmed (AG-03)', () => {
       'From contacts, sent at 09:32. Nothing was saved.',
       'Add guest',
     ]);
-    expect(said({ stands: 'notSaved', draft: {} as Unsure['draft'] }).at(-1)).toBe('Review again');
+    expect(said({ stands: 'notSaved', draft: {} as UnsureBatch['draft'] }).at(-1)).toBe(
+      'Review again',
+    );
   });
 
   it('gives the hour as each language writes it', () => {

@@ -63,7 +63,8 @@ export function useGuestForm({
   guests: readonly Guest[];
   unasked: () => Reply;
   onAdded: (sent: Sent) => void;
-  onLeft: () => void;
+  /** Left, with the save nobody confirmed where there is one. */
+  onLeft: (unconfirmed: Sent | null) => void;
 }) {
   const { t, countryName } = useSpeech();
   const [draft, setDraft] = useState(start.draft);
@@ -121,7 +122,7 @@ export function useGuestForm({
   };
   const cancel = () => {
     const how = leaving(save, draft);
-    if (how === 'close') onLeft();
+    if (how === 'close') onLeft(null);
     else if (how !== 'wait') openOver(how === 'discard' ? 'discard' : 'leaving');
   };
 
@@ -171,7 +172,7 @@ export function useGuestForm({
     removeCompanion: (at: number) => put({ companions: companionRemoved(draft.companions, at) }),
     undo: () => put({ companions: undone(draft.companions) }),
     cancel,
-    leave: onLeft,
+    leave: () => onLeft(save.at === 'unknown' ? save.sent : null),
     back: () => {
       if (over != null) setOver(null);
       else if (companion != null) cancelCompanion();
