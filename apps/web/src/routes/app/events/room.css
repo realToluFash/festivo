@@ -73,6 +73,10 @@
   .sf .rk-views {
     padding-inline: 0;
   }
+
+  .sr-room .rk-card:not(.sr-section) {
+    padding: var(--spaceXl);
+  }
 }
 
 .rk-card {
@@ -682,9 +686,10 @@
   height: 520px;
 }
 
-/* sc-215199: a name keeps to one line up to 7rem, and State has the room it asks for before Section and On it do. A cell's width only asks, so where the six columns are short of room a state wraps at its spaces and List stays inside its card. */
+/* sc-215199: beside the second column a name keeps to one line up to 7rem or its longest word, and State has the room it asks for before Section and On it do. A cell's width only asks, so where the six columns are short of room a state wraps at its spaces and List stays inside its card. */
 .sr-table .sr-row-button {
   width: max-content;
+  min-width: min-content;
   max-width: 7rem;
 }
 
@@ -722,11 +727,10 @@
   .sr-room :is(span, strong, button, li, p, h2, h3) {
     overflow-wrap: break-word;
   }
-}
 
-@media (width <= 40rem) {
-  .sr-room .rk-card:not(.sr-section) {
-    padding: var(--spaceXl);
+  .sr-table .sr-row-button {
+    width: auto;
+    max-width: none;
   }
 }
 
@@ -800,7 +804,7 @@
 
   .sr-table .sr-row-button {
     flex: 1;
-    max-width: none;
+    min-width: 0;
     font: var(--typeRowTitle);
   }
 

@@ -5,6 +5,7 @@ import { cssRule, mediaBlock, stylesheet } from '../../../test-styles.ts';
 const SHEET = stylesheet(import.meta.dirname, 'room.css');
 const ONE_COLUMN = containerBlock('(width < 58.5rem)');
 const BLOCKS = containerBlock('(width < 40rem)');
+const NARROW_WINDOW = mediaBlock('(width <= 40rem)', SHEET);
 const TWO_BY_TWO = containerBlock('(33rem <= width < 40rem)');
 
 function containerBlock(query: string): string {
@@ -57,8 +58,15 @@ describe('Service’s Plan, List and panel where two columns do not fit (sc-2151
     expect(name).toContain('width: max-content;');
     expect(name).toContain('max-width: 7rem;');
     expect(cssRule('.sr-table th:nth-child(4)', SHEET)).toContain('width: 10.875rem;');
-    expect(cssRule('.sr-table .sr-row-button', BLOCKS)).toContain('max-width: none;');
+    expect(cssRule('.sr-table .sr-row-button', ONE_COLUMN)).toMatch(
+      /width: auto;\s+max-width: none;/u,
+    );
     expect(SHEET).not.toMatch(/\.sr-table[^{}]*\{[^}]*white-space: nowrap;/u);
+  });
+
+  it('never makes a name’s button narrower than its longest word, except in a block', () => {
+    expect(cssRule('.sr-table .sr-row-button', SHEET)).toContain('min-width: min-content;');
+    expect(cssRule('.sr-table .sr-row-button', BLOCKS)).toContain('min-width: 0;');
   });
 
   it('keeps Close whole and on one line beside a long table name', () => {
@@ -69,7 +77,7 @@ describe('Service’s Plan, List and panel where two columns do not fit (sc-2151
   });
 
   it('gives the cards the demo’s 16 px up to a 640 px window, and the reason’s error the demo’s space', () => {
-    expect(cssRule('.sr-room .rk-card:not(.sr-section)', SHEET)).toContain(
+    expect(cssRule('.sr-room .rk-card:not(.sr-section)', NARROW_WINDOW)).toContain(
       'padding: var(--spaceXl);',
     );
     expect(cssRule('.sr-decline .field-error', SHEET)).toContain('margin-block: 1em;');
