@@ -1,0 +1,54 @@
+# sc-87600: Today failed (the proxy refuses the events with 500): Search, the bell, Events and Today's own tab, Try again failing then succeeding, then a pick in the switcher with the 500 on. Needs ${ORG} (id of an organisation the signed-in user belongs to, not the one Today opens on) and ${OTHER_ORG} (id of a different one from ${ORG}, the one Today opens on will do, with an event this week), ${QA_API_URL} to be `node scripts/qa-slow-proxy.mjs --target <api url> --path '^/api/orgs/[^/]+/events$' --delay 0` and ${METRO_URL}; the check switches the proxy itself.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript: { file: sc87600/mode.js, env: { MODE: 'off' } }
+---
+- runScript: { file: sc87600/mode.js, env: { MODE: 'status:500' } }
+- openLink: ${METRO_URL}/--/
+- runFlow: sc87600/away.yaml
+- extendedWaitUntil: { visible: '{{t:eventsScreen.failedLoad}}', timeout: 30000 }
+- takeScreenshot: away-failed
+- tapOn: { id: 'today.search' }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { notVisible: { id: 'today.retry' }, timeout: 5000 }
+- takeScreenshot: search
+- tapOn: { id: 'search.cancel' }
+- extendedWaitUntil: { visible: '{{t:eventsScreen.failedLoad}}', timeout: 30000 }
+- tapOn: '{{t:notifications.bell}}.*'
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { notVisible: { id: 'today.retry' }, timeout: 5000 }
+- takeScreenshot: bell
+- tapOn: { point: '15%,8%' }
+- extendedWaitUntil: { visible: '{{t:eventsScreen.failedLoad}}', timeout: 30000 }
+- tapOn: { id: 'tab-events' }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { notVisible: { id: 'today.retry' }, timeout: 5000 }
+- takeScreenshot: events-tab
+- tapOn: { point: '17%,94%' }
+- extendedWaitUntil: { visible: '{{t:eventsScreen.failedLoad}}', timeout: 30000 }
+- tapOn: { id: 'tab-today' }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: 'today.retry' }
+- takeScreenshot: today-tab
+- tapOn: { id: 'today.retry' }
+- extendedWaitUntil: { visible: '{{t:eventsScreen.failedLoad}}', timeout: 30000 }
+- takeScreenshot: retry-fails
+- runScript: { file: sc87600/mode.js, env: { MODE: 'off' } }
+- tapOn: { id: 'today.retry' }
+- extendedWaitUntil: { visible: '{{t:todayScreen.thisWeek}}', timeout: 30000 }
+- takeScreenshot: retry-loads
+- runScript: { file: sc87600/mode.js, env: { MODE: 'status:500' } }
+- tapOn: { id: 'home.switchOrganisation' }
+- extendedWaitUntil: { visible: { id: 'switcher.heading' }, timeout: 15000 }
+- tapOn: { id: 'switcher.tile.${ORG}' }
+- extendedWaitUntil: { visible: '{{t:eventsScreen.failedLoad}}', timeout: 30000 }
+- takeScreenshot: picked-failed
+- runScript: { file: sc87600/mode.js, env: { MODE: 'delay:6000' } }
+- tapOn: { id: 'home.switchOrganisation' }
+- extendedWaitUntil: { visible: { id: 'switcher.heading' }, timeout: 15000 }
+- tapOn: { id: 'switcher.tile.${OTHER_ORG}' }
+- extendedWaitUntil: { visible: '{{t:pending.loading}}', timeout: 10000 }
+- takeScreenshot: picked-loading
+- extendedWaitUntil: { visible: '{{t:todayScreen.thisWeek}}', timeout: 30000 }
+- takeScreenshot: picked-loaded
+- runScript: { file: sc87600/mode.js, env: { MODE: 'off' } }

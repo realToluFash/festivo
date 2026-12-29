@@ -1,0 +1,167 @@
+/* What it costs on Reports (sc-106): the card in place of the coming panel, Budget's range card, then the table, each row a 44 px way into Budget. */
+.wic {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceLg);
+}
+
+.wic-title {
+  margin: 0;
+  color: var(--colorInk);
+  font: 700 19px/1.3 var(--fontFamily);
+}
+
+.wic-range .bud-card {
+  min-height: 150px;
+}
+
+.wic-after {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+}
+
+.wic-pairs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--spaceMd);
+  margin: 0;
+}
+
+.wic-pair {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 16px;
+  border-radius: var(--radiusRow);
+  background: var(--colorInset);
+}
+
+.wic-pair dt,
+.wic-pair-sub {
+  color: var(--colorInkSecondary);
+  font: 500 13px/1.4 var(--fontFamily);
+}
+
+.wic-pair dd {
+  margin: 0;
+}
+
+.wic-pair-figure {
+  color: var(--colorInk);
+  font: 700 22px/1.2 var(--fontFamily);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.wic-table {
+  display: flex;
+  flex-direction: column;
+}
+
+.wic-head,
+.wic-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) repeat(3, minmax(0, 1fr)) 16px;
+  align-items: center;
+  column-gap: var(--spaceMd);
+}
+
+.wic-head {
+  padding: 0 12px 6px;
+  border-bottom: 1px solid var(--colorBorder);
+  color: var(--colorInkSecondary);
+  font: 600 13px/1.4 var(--fontFamily);
+}
+
+.wic-head > span:not(:first-child) {
+  text-align: right;
+}
+
+.wic-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wic-rows > li {
+  border-bottom: 1px solid var(--colorBorder);
+}
+
+.wic-row {
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: var(--radiusRow);
+  color: var(--colorInk);
+  font: 500 15px/1.4 var(--fontFamily);
+  text-decoration: none;
+}
+
+a.wic-row:hover {
+  background: var(--colorInset);
+}
+
+a.wic-row:focus-visible {
+  outline: 2px solid var(--colorAccent);
+  outline-offset: -2px;
+}
+
+.wic-row.is-total {
+  font-weight: 700;
+}
+
+.wic-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.wic-name-line {
+  color: var(--colorInkSecondary);
+  font: 500 13px/1.4 var(--fontFamily);
+}
+
+.wic-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  min-width: 0;
+  text-align: right;
+}
+
+.wic-cell.is-span {
+  grid-column: span 2;
+}
+
+.wic-figure {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.wic-count,
+.wic-quiet {
+  color: var(--colorInkSecondary);
+  font: 500 13px/1.4 var(--fontFamily);
+}
+
+.wic-cell .bud-mark-word {
+  justify-content: flex-end;
+}
+
+.wic-chev {
+  color: var(--colorInkSecondary);
+}
+
+.wic-sub {
+  margin: var(--spaceLg) 0 0;
+  padding: 0 12px 6px;
+  border-bottom: 1px solid var(--colorBorder);
+  color: var(--colorInkSecondary);
+  font: 600 13px/1.4 var(--fontFamily);
+}
+
+.wic-foot {
+  display: flex;
+}

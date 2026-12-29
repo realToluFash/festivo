@@ -1,0 +1,18 @@
+# sc-12923: the design demo's Staff area with the reminder card in state STATE, at ORIENT: the top, then the card scrolled into view.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=staff&shift=${SHIFT}
+- extendedWaitUntil: { visible: 'Reminder the day before', timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 5000 }
+- takeScreenshot: top-${STATE}
+- scrollUntilVisible:
+    {
+      element: { text: 'Reminder the day before' },
+      direction: DOWN,
+      timeout: 30000,
+      centerElement: true,
+    }
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil: { visible: 'Reminder the day before', timeout: 10000 }
+- takeScreenshot: card-${STATE}

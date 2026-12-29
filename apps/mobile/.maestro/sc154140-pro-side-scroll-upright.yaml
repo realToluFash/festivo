@@ -1,0 +1,22 @@
+# sc-154140: door code's event step on a phone on its side, signed out, keys up on Mobile number: scroll down to Send code, then turn upright. Needs METRO_URL and CODE. Screenshots: side-keys-number, side-scrolled, side-scrolled-later, upright-after-side-scroll.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- openLink: ${METRO_URL}/--/d/${CODE}
+- extendedWaitUntil: { visible: { id: 'redeem.name.field' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- tapOn: { id: 'redeem.name.field' }
+- inputText: 'Ade Bayo'
+- pressKey: Enter
+- waitForAnimationToEnd: { timeout: 2000 }
+- inputText: '7400123456'
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: side-keys-number
+- swipe: { start: '15%,36%', end: '15%,2%', duration: 350 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: side-scrolled
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: side-scrolled-later
+- setOrientation: PORTRAIT
+- waitForAnimationToEnd: { timeout: 5000 }
+- takeScreenshot: upright-after-side-scroll

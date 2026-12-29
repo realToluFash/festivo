@@ -1,0 +1,81 @@
+# sc-1361: Next of ${EV} at the table: All served, a flagged guest ${P2} ticked by name, then Send back on ${P3}: Cancel, then Not right.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil:
+    visible:
+      id: 'next.inHand'
+    timeout: 40000
+- scrollUntilVisible:
+    element:
+      id: 'next.allServed'
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: 'next.allServed'
+- extendedWaitUntil:
+    visible:
+      id: 'next.servedLine'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: allserved
+- scrollUntilVisible:
+    element:
+      id: 'floor.undo'
+    direction: UP
+    timeout: 20000
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: allserved-top
+- scrollUntilVisible:
+    element:
+      id: 'next.tick.${P2}'
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: 'next.tick.${P2}'
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: ticked
+- scrollUntilVisible:
+    element:
+      id: 'next.sendBack.${P3}'
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: 'next.sendBack.${P3}'
+- extendedWaitUntil:
+    visible:
+      id: 'next.reasons.${P3}'
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: 'next.keep.${P3}'
+    direction: DOWN
+    timeout: 20000
+- assertVisible:
+    id: 'next.reasons.${P3}'
+- takeScreenshot: reasons
+- tapOn:
+    id: 'next.keep.${P3}'
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: 'next.reasons.${P3}'
+- takeScreenshot: cancelled
+- tapOn:
+    id: 'next.sendBack.${P3}'
+- extendedWaitUntil:
+    visible:
+      id: 'next.reason.${P3}.notRight'
+    timeout: 20000
+- tapOn:
+    id: 'next.reason.${P3}.notRight'
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: sentback-1
+- scroll
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: sentback-2

@@ -1,0 +1,52 @@
+# sc-177723 phone: on ${EV}'s Seating, the seated lead's two companions as one row ${PARTY}: short table ${SHORT} offers Seat just, Undo, then table ${ROOM} seats both and the row leaves. L names the layout.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.without' }, timeout: 40000 }
+- tapOn: { id: 'seating\.without' }
+- extendedWaitUntil: { visible: { id: 'seating\.party\.${PARTY}' }, timeout: 10000 }
+- tapOn: { id: 'seating\.party\.${PARTY}' }
+- scrollUntilVisible:
+    {
+      element: { id: 'seating\.act\.${SHORT}' },
+      direction: DOWN,
+      timeout: 20000,
+      centerElement: true,
+    }
+- tapOn: { id: 'seating\.act\.${SHORT}' }
+- extendedWaitUntil: { visible: '{{t:seating.seatJust}}', timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: short-${L}
+- tapOn: '{{t:seating.seatJust}}'
+- extendedWaitUntil: { visible: { id: 'seating\.bar\.undo' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: seatjust-${L}
+- scrollUntilVisible: { element: { id: 'seating\.without' }, direction: UP, timeout: 20000 }
+- assertVisible: { id: 'seating\.without' }
+- takeScreenshot: seatjust-fold-${L}
+- scrollUntilVisible: { element: { id: 'seating\.bar\.undo' }, direction: DOWN, timeout: 20000 }
+- tapOn: { id: 'seating\.bar\.undo' }
+- extendedWaitUntil: { notVisible: { id: 'seating\.bar\.undo' }, timeout: 10000 }
+- scrollUntilVisible: { element: { id: 'seating\.without' }, direction: UP, timeout: 20000 }
+- runFlow:
+    when:
+      notVisible: { id: 'seating\.party\.${PARTY}' }
+    commands:
+      - tapOn: { id: 'seating\.without' }
+- extendedWaitUntil: { visible: { id: 'seating\.party\.${PARTY}' }, timeout: 10000 }
+- takeScreenshot: undone-${L}
+- tapOn: { id: 'seating\.party\.${PARTY}' }
+- scrollUntilVisible:
+    {
+      element: { id: 'seating\.act\.${ROOM}' },
+      direction: DOWN,
+      timeout: 20000,
+      centerElement: true,
+    }
+- tapOn: { id: 'seating\.act\.${ROOM}' }
+- extendedWaitUntil: { visible: { id: 'seating\.bar\.undo' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: together-${L}
+- scrollUntilVisible: { element: { id: 'seating\.tray' }, direction: UP, timeout: 20000 }
+- assertNotVisible: { id: 'seating\.party\.${PARTY}' }
+- takeScreenshot: together-fold-${L}

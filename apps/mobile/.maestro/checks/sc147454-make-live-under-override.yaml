@@ -1,0 +1,22 @@
+# sc-147454: ${EVENT}, a draft with a host, is made live from its card; the screenshot shows Live, or the plan-limit refusal when the organisation's live events (with any support override) are used up. Vars: METRO_URL, EVENT, NAME (screenshot name).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT}
+- extendedWaitUntil:
+    visible:
+      id: 'events.card.step'
+    timeout: 30000
+- tapOn:
+    id: 'events.card.step'
+- extendedWaitUntil:
+    visible:
+      id: 'events.makeLive.confirm'
+    timeout: 15000
+- tapOn:
+    id: 'events.makeLive.confirm'
+- extendedWaitUntil:
+    notVisible:
+      id: 'events.makeLive.confirm'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: ${NAME}

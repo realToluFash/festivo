@@ -1,0 +1,31 @@
+.desk-box.zone-field {
+  position: relative;
+  padding: 0;
+}
+
+.zone-field .zone-open {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 44px 0 var(--spaceXl);
+  border: 0;
+  border-radius: inherit;
+  outline: none;
+  background: none;
+  color: var(--colorInk);
+  font: 500 16px/1.2 var(--fontFamily);
+  text-align: start;
+  cursor: pointer;
+}
+
+.zone-field .zone-open span {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.desk-box.zone-field > svg {
+  position: absolute;
+  right: var(--spaceLg);
+  pointer-events: none;
+  color: var(--colorInkSecondary);
+}
