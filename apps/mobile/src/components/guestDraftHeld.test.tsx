@@ -196,6 +196,7 @@ vi.mock('./SummaryRows.tsx', () => ({
   RowList: () => null,
 }));
 vi.mock('./seating/GuestSeat.tsx', () => none('GuestSeat'));
+vi.mock('./WrittenOrder.tsx', async () => ({ WrittenOrder: (await import('react-native')).View }));
 
 const ada = {
   id: 'g1',

@@ -134,6 +134,7 @@ import { GuestSeat } from './seating/GuestSeat.tsx';
 import type { ToastAction } from './Toast.tsx';
 import { useLeaveAsk } from './useLeaveAsk.ts';
 import { useSystemBack } from './useSystemBack.ts';
+import { WrittenOrder } from './WrittenOrder.tsx';
 
 /** How often the list is read again while open with no live line to the hub: changes from others show within 10 seconds. */
 const READ_AGAIN_MS = 10_000;
@@ -1600,7 +1601,11 @@ function GuestRows({
       ) : (
         view.groups.map((group) => (
           // Collapsed, Android draws it as a box beside its rows and Tab takes them out of order (sc-213938).
-          <View key={group.standing} collapsable={false} testID={`guests.group.${group.standing}`}>
+          <WrittenOrder
+            key={group.standing}
+            collapsable={false}
+            testID={`guests.group.${group.standing}`}
+          >
             <GroupHead word={t(REPLY_KEY[group.standing])} count={group.count} />
             <RowList items={group.rows.map(({ person, indent }) => row(person, indent))} />
             {group.collapsed && (
@@ -1611,7 +1616,7 @@ function GuestRows({
                 testID={`guests.showAll.${group.standing}`}
               />
             )}
-          </View>
+          </WrittenOrder>
         ))
       )}
     </View>
