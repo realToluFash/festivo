@@ -18,7 +18,7 @@ describe('the cover sheet’s words', () => {
       'May look blurry at this zoom.',
       'Puede verse borrosa con este zoom.',
       'Risque de flou à ce niveau de zoom.',
-      'Pode parecer desfocada com este zoom.',
+      'Risco de desfocagem com este zoom.',
     ]);
     expect(LANGUAGES.map((language) => coverWordsIn(language).small)).toEqual([
       'This photo is small, so it may look blurry.',
