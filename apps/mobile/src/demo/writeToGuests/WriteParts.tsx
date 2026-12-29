@@ -10,7 +10,6 @@ import {
 
 import { MessageGlyph } from '../../components/MessageMarks.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
-import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { type KitGlyph, KitMark, LOOK, jewelled } from '../coverEditor/CoverEditorKit.tsx';
 import {
@@ -279,14 +278,16 @@ export function HelpLine({
   words,
   glyph,
   size = 13,
+  glyphSize = 14,
   testID,
 }: {
   words: string;
   glyph?: HelpGlyph;
   size?: number;
+  glyphSize?: number;
   testID?: string;
 }) {
-  const mark = useMarkSize(14);
+  const mark = useMarkSize(glyphSize);
 
   return (
     <View style={styles.help} testID={testID}>
@@ -322,6 +323,8 @@ export interface BarProps {
   titled?: boolean;
   /** For a title a host wrote, which its own field has whole. */
   titleLines?: number;
+  /** A line under the title for the eye alone: what it says is on the page. */
+  under?: ReactNode;
   back: string;
   onBack: () => void;
   end?: ReactNode;
@@ -336,6 +339,7 @@ export function SheetBar({
   titleRef,
   titled = true,
   titleLines,
+  under,
   back,
   onBack,
   end,
@@ -346,10 +350,12 @@ export function SheetBar({
   const [side, setSide] = useState(0);
   const even = side > 0 && !stacked && [styles.sideEven, { minWidth: side }];
   const wider = (width: number) => setSide((was) => Math.max(was, Math.ceil(width)));
-  const heading = (
+  const close = under != null && !stacked;
+  const words = (
     <PillWords
       ref={titleRef}
       size={17}
+      line={close ? 1.2 : 1.3}
       weight="bold"
       accessible
       accessibilityRole="header"
@@ -360,6 +366,17 @@ export function SheetBar({
       {title}
     </PillWords>
   );
+  const heading =
+    under === undefined ? (
+      words
+    ) : (
+      <View style={[styles.shrink, !stacked && styles.barTitles, close && styles.barClose]}>
+        {words}
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          {under}
+        </View>
+      </View>
+    );
 
   return (
     <View style={{ paddingHorizontal: gutter }}>
@@ -385,28 +402,6 @@ export function SheetBar({
   );
 }
 
-/** What an empty field asks for, on the field's own line: iOS sets its own a few points low once the text grows. */
-export function FieldHint({ size, ink, words }: { size: number; ink: string; words: string }) {
-  return (
-    <View
-      style={styles.fieldHint}
-      pointerEvents="none"
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-    >
-      <Text
-        size={size}
-        maxFontSizeMultiplier={1}
-        numberOfLines={1}
-        accessible={false}
-        style={{ color: ink }}
-      >
-        {words}
-      </Text>
-    </View>
-  );
-}
-
 /** Between two rows of a card, from the words to the card's own padding. */
 export function Between({ inset, end = 16 }: { inset: number; end?: number }) {
   return (
@@ -417,7 +412,6 @@ export function Between({ inset, end = 16 }: { inset: number; end?: number }) {
 }
 
 const styles = StyleSheet.create({
-  fieldHint: { ...StyleSheet.absoluteFill, justifyContent: 'center' },
   pressed: { opacity: tokens.opacityPressed },
   shrink: { flexShrink: 1, minWidth: 0 },
   card: {
@@ -474,6 +468,8 @@ const styles = StyleSheet.create({
   barRow: { minHeight: 55, flexDirection: 'row', alignItems: 'center', gap: 8 },
   barWraps: { flexWrap: 'wrap', rowGap: 4 },
   barTitle: { flexShrink: 1, textAlign: 'center' },
+  barTitles: { alignItems: 'center' },
+  barClose: { marginVertical: 4 },
   /** Android draws a centred line it has cut a little wider than its box, and clips its first letter. */
   barTitleCut: { paddingHorizontal: 6 },
   barUnder: { paddingBottom: 12 },

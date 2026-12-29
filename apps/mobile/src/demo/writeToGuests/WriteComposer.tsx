@@ -12,11 +12,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TextField } from '../../components/Field.tsx';
 import { MessageGlyph } from '../../components/MessageMarks.tsx';
 import type { TextHandle } from '../../components/Text.tsx';
-import { putKeysAway } from '../../components/keyboardWatch.ts';
+import { putKeysAway, useKeysUp } from '../../components/keyboardWatch.ts';
 import { useWindowOrigin } from '../../components/Screen.tsx';
 import { useShellLayout } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { FieldBox, KitMark } from '../coverEditor/CoverEditorKit.tsx';
+import { FieldBox, KitMark, Notice } from '../coverEditor/CoverEditorKit.tsx';
+import { FieldHint } from '../FieldHint.tsx';
 import {
   AtFirstLine,
   PillWords,
@@ -25,13 +26,16 @@ import {
   useStacked,
   useTextScale,
 } from '../overviewStages/StageMarks.tsx';
-import { MessageField } from './WriteField.tsx';
-import { LayerBody, useKeysAtFoot, useWholeWindow } from './WriteLayer.tsx';
-import { BarPill, ErrorLine, FieldHint, HelpLine, RULE, SheetBar, TickBox } from './WriteParts.tsx';
+import { Facts } from './WriteFacts.tsx';
+import { MessageField, lineOf } from './WriteField.tsx';
+import { type BodyHandle, LayerBody, useKeysAtFoot, useWholeWindow } from './WriteLayer.tsx';
+import { BarPill, ErrorLine, HelpLine, RULE, SheetBar, TickBox } from './WriteParts.tsx';
 import { MessagePreview } from './WritePreview.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
 import { type Act, type Flow, maySend, writtenTo } from './writeFlow.ts';
 import {
+  barLine,
+  channelNames,
   channelWord,
   chipWord,
   deliveryLine,
@@ -39,6 +43,7 @@ import {
   laterDate,
   laterTime,
   plannedLines,
+  toLine,
 } from './writeLines.ts';
 import {
   type Channel,
@@ -52,15 +57,14 @@ import { story } from './writeWords.ts';
 
 const INK2 = tokens.colorInkSecondary;
 const SIDE = 20;
+const UNDER_WORDS = 11;
+const LINES_IN_SIGHT = 2;
 /** Up to this much, larger words stay on one line of the box; past it the box is mostly one field. */
 const FIELD_MOST = 2;
 
-export interface Openers {
-  chipRef: RefObject<ViewInstance | null>;
-  insertRef: RefObject<ViewInstance | null>;
-  sendRef: RefObject<ViewInstance | null>;
-  asRef: RefObject<ViewInstance | null>;
-}
+export type Openers = Readonly<
+  Record<'chipRef' | 'insertRef' | 'whenRef' | 'sendRef' | 'asRef', RefObject<ViewInstance | null>>
+>;
 
 /** The box a message is written in: a sheet's inside on a phone, the pane beside the list on an iPad. */
 export function Composer({
@@ -70,6 +74,7 @@ export function Composer({
   chipRef,
   toRef,
   insertRef,
+  whenRef,
   sendRef,
   asRef,
   bodyRef,
@@ -95,15 +100,30 @@ export function Composer({
   const origin = useWindowOrigin();
   const [short, setShort] = useState(0);
   const box = useRef<ViewInstance>(null);
+  const content = useRef<BodyHandle>(null);
+  const notice = useRef<ViewInstance>(null);
+  const keysUp = useKeysUp();
   const phone = useShellLayout() === 'phone';
   const keys = useKeysAtFoot(phone ? 0 : short);
-  const { written, previewing, scheduled, problem } = flow;
+  const { written, previewing, scheduled, problem, sheet } = flow;
   const mark = useMarkSize(18);
   const ready = maySend(written);
   const send = scheduled == null ? t('eventMessages.send') : t('eventMessages.save');
-  const sheet = (which: 'to' | 'insert') => {
+  const refused = flow.refused && sheet == null && scheduled != null;
+  const open = (which: 'to' | 'insert' | 'when') => {
     putKeysAway();
     act({ do: 'sheet', sheet: which });
+  };
+  const who = barLine(t, written.to, flow.saved, writtenTo(flow).length);
+  const place = useRef({ y: 0, toRow: 0, toLine: Infinity });
+  const [toGone, setToGone] = useState(false);
+  const fit = `${who.join()} ${size}`;
+  const [unfit, setUnfit] = useState<string | null>(null);
+  const naming = phone && keysUp && toGone && !previewing && unfit !== fit;
+  const placed = (part: Partial<typeof place.current>) => {
+    Object.assign(place.current, part);
+    const { y, toRow, toLine } = place.current;
+    setToGone(y >= toRow + toLine);
   };
   const go = () => {
     putKeysAway();
@@ -116,6 +136,9 @@ export function Composer({
 
     return () => clearTimeout(wait);
   }, [typing, bodyRef]);
+  useEffect(() => {
+    if (refused) content.current?.show(notice.current);
+  }, [refused, flow.refusals]);
 
   return (
     <View
@@ -138,6 +161,19 @@ export function Composer({
         }
         titleRef={titleRef}
         titleLines={2}
+        under={
+          naming ? (
+            <Facts
+              facts={who}
+              size={13}
+              line={1.3}
+              ink={INK2}
+              figures
+              centred
+              testID="demo.write.bar.who"
+            />
+          ) : null
+        }
         back={previewing ? t('eventMessages.edit') : t('eventBudget.mark.close')}
         onBack={() => {
           if (previewing) {
@@ -161,11 +197,20 @@ export function Composer({
         {previewing && <MessagePreview flow={flow} act={act} asRef={asRef} />}
       </View>
       <View style={[styles.grow, previewing && styles.gone]}>
-        <LayerBody foot={12} testID="demo.write.composer.body">
+        <LayerBody
+          handle={content}
+          foot={12}
+          onScrolled={(y) => placed({ y })}
+          onSized={(room) => {
+            if (naming && room < LINES_IN_SIGHT * lineOf(size)) setUnfit(fit);
+          }}
+          testID="demo.write.composer.body"
+        >
           {scheduled?.goesAt != null && (
             <Row>
               <HelpLine
                 glyph="clock"
+                glyphSize={16}
                 size={14}
                 words={t('eventMessages.editing', {
                   date: laterDate(speech, scheduled.goesAt),
@@ -174,8 +219,30 @@ export function Composer({
               />
             </Row>
           )}
-          <View ref={toRef} collapsable={false}>
-            <ToRow flow={flow} chipRef={chipRef} onPress={() => sheet('to')} />
+          {refused && (
+            <View key={flow.refusals} ref={notice} collapsable={false} style={styles.refused}>
+              <Notice
+                kind="fail"
+                words={t('eventMessages.notSavedOffline')}
+                testID="demo.write.edit.refused"
+              />
+            </View>
+          )}
+          <View
+            ref={toRef}
+            collapsable={false}
+            onLayout={({ nativeEvent }) => placed({ toRow: nativeEvent.layout.y })}
+          >
+            {scheduled == null ? (
+              <ToRow
+                flow={flow}
+                chipRef={chipRef}
+                onPress={() => open('to')}
+                onLine={(toLine) => placed({ toLine })}
+              />
+            ) : (
+              <SavedTo flow={flow} onLine={(toLine) => placed({ toLine })} />
+            )}
           </View>
           <ByRow flow={flow} act={act} />
           <Row>
@@ -217,7 +284,7 @@ export function Composer({
         <View style={[styles.foot, { paddingBottom: keys > 0 ? 0 : Math.max(bottom - 14, 4) }]}>
           <Pressable
             ref={insertRef}
-            onPress={() => sheet('insert')}
+            onPress={() => open('insert')}
             style={({ pressed }) => [styles.tool, pressed && styles.pressed]}
             accessibilityRole="button"
             accessibilityLabel={t('eventMessages.insert')}
@@ -255,6 +322,27 @@ export function Composer({
               {t('eventMessages.preview')}
             </PillWords>
           </Pressable>
+          {scheduled != null && (
+            <Pressable
+              ref={whenRef}
+              onPress={() => open('when')}
+              style={({ pressed }) => [styles.tool, pressed && styles.pressed]}
+              accessibilityRole="button"
+              accessibilityLabel={t('eventMessages.changeWhen')}
+              testID="demo.write.changeWhen"
+            >
+              <MessageGlyph name="clock" size={mark} ink={tokens.colorAccent} weight={2.1} />
+              <PillWords
+                size={15}
+                line={1.25}
+                weight="semibold"
+                ink={tokens.colorAccent}
+                style={styles.shrink}
+              >
+                {t('eventMessages.changeWhen')}
+              </PillWords>
+            </Pressable>
+          )}
         </View>
       </View>
     </View>
@@ -273,24 +361,31 @@ function ToRow({
   flow,
   chipRef,
   onPress,
+  onLine,
 }: {
   flow: Flow;
   chipRef: RefObject<ViewInstance | null>;
   onPress: () => void;
+  onLine: (ends: number) => void;
 }) {
   const { t } = useSpeech();
   const stacked = useStacked();
   const mark = useMarkSize(16);
-  const { written, problem, sheet, saved } = flow;
+  const { written, problem, saved } = flow;
   const count = writtenTo(flow).length;
-  const open = sheet === 'to';
+  const open = flow.sheet === 'to';
   const word = chipWord(t, written.to, saved);
   const counted = hasNoConditionYet(written.to) ? null : guestCount(t, count);
   const all = written.to.kind === 'preset' && written.to.preset === 'all';
 
   return (
     <Row>
-      <View style={[styles.line, stacked && styles.lineStacked]}>
+      <View
+        onLayout={({ nativeEvent: { layout } }) =>
+          onLine(layout.y + layout.height - (stacked ? 0 : UNDER_WORDS))
+        }
+        style={[styles.line, stacked && styles.lineStacked]}
+      >
         <Words size={15} line={1.3} ink={INK2}>
           {t('eventMessages.to')}
         </Words>
@@ -344,6 +439,61 @@ function ToRow({
   );
 }
 
+/** Fixed once a message is scheduled. An audience with no name of its own is a phrase that begins with To. */
+function SavedTo({ flow, onLine }: { flow: Flow; onLine: (ends: number) => void }) {
+  const { t } = useSpeech();
+  const { to } = flow.written;
+  const named = to.kind === 'preset' || to.kind === 'saved';
+  const phrase = toLine(t, to, flow.saved);
+  const count = guestCount(t, writtenTo(flow).length);
+  const counted = to.kind === 'filter' ? [count] : [];
+
+  return (
+    <Row>
+      <Fixed
+        label={named ? t('eventMessages.to') : null}
+        facts={named ? [chipWord(t, to, flow.saved), count] : [phrase.shown, ...counted]}
+        {...(named ? {} : { said: [phrase.said, ...counted].join('. ') })}
+        onLine={onLine}
+        testID="demo.write.to.saved"
+      />
+    </Row>
+  );
+}
+
+function Fixed({
+  label,
+  facts,
+  said = `${label ?? ''}: ${facts.join(', ')}`,
+  onLine,
+  testID,
+}: {
+  label: string | null;
+  facts: readonly string[];
+  said?: string;
+  onLine?: (ends: number) => void;
+  testID: string;
+}) {
+  const stacked = useStacked();
+
+  return (
+    <View
+      onLayout={({ nativeEvent: { layout } }) => onLine?.(layout.y + layout.height)}
+      style={[styles.fixed, stacked && styles.lineStacked]}
+      accessible
+      accessibilityLabel={said}
+      testID={testID}
+    >
+      {label != null && (
+        <Words size={15} line={1.3} ink={INK2}>
+          {label}
+        </Words>
+      )}
+      <Facts facts={facts} size={16} line={1.3} weight="semibold" figures />
+    </View>
+  );
+}
+
 function ByRow({ flow, act }: { flow: Flow; act: (one: Act) => void }) {
   const speech = useSpeech();
   const { t } = speech;
@@ -369,42 +519,50 @@ function ByRow({ flow, act }: { flow: Flow; act: (one: Act) => void }) {
 
   return (
     <Row>
-      <View style={[styles.line, styles.wraps, stacked && styles.lineStacked]}>
-        <Words size={15} line={1.3} ink={INK2}>
-          {story(t, 'by')}
-        </Words>
-        {CHANNELS.map((channel) => {
-          const on = channels.includes(channel);
+      {flow.scheduled != null ? (
+        <Fixed
+          label={story(t, 'by')}
+          facts={[channelNames(speech, channels)]}
+          testID="demo.write.by.saved"
+        />
+      ) : (
+        <View style={[styles.line, styles.wraps, stacked && styles.lineStacked]}>
+          <Words size={15} line={1.3} ink={INK2}>
+            {story(t, 'by')}
+          </Words>
+          {CHANNELS.map((channel) => {
+            const on = channels.includes(channel);
 
-          return (
-            <Pressable
-              key={channel}
-              onPress={() => press(channel)}
-              hitSlop={{ top: 2, bottom: 2 }}
-              style={({ pressed }) => [
-                styles.channel,
-                on && styles.channelOn,
-                pressed && styles.pressed,
-              ]}
-              accessibilityRole="checkbox"
-              accessibilityLabel={channelWord(t, channel)}
-              accessibilityState={{ checked: on }}
-              testID={`demo.write.by.${channel}`}
-            >
-              <TickBox on={on} small />
-              <PillWords
-                size={14}
-                line={1.25}
-                weight="semibold"
-                ink={on ? tokens.colorAccent : tokens.colorInk}
+            return (
+              <Pressable
+                key={channel}
+                onPress={() => press(channel)}
+                hitSlop={{ top: 2, bottom: 2 }}
+                style={({ pressed }) => [
+                  styles.channel,
+                  on && styles.channelOn,
+                  pressed && styles.pressed,
+                ]}
+                accessibilityRole="checkbox"
+                accessibilityLabel={channelWord(t, channel)}
+                accessibilityState={{ checked: on }}
+                testID={`demo.write.by.${channel}`}
               >
-                {channelWord(t, channel)}
-              </PillWords>
-            </Pressable>
-          );
-        })}
-      </View>
-      <View style={styles.delivery}>
+                <TickBox on={on} small />
+                <PillWords
+                  size={14}
+                  line={1.25}
+                  weight="semibold"
+                  ink={on ? tokens.colorAccent : tokens.colorInk}
+                >
+                  {channelWord(t, channel)}
+                </PillWords>
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
+      <View style={[styles.delivery, flow.scheduled != null && styles.deliveryFixed]}>
         <AtFirstLine on words={14} line={1.4} mark={mark}>
           <MessageGlyph name="page" size={mark} ink={tokens.colorInk} weight={2.1} />
         </AtFirstLine>
@@ -496,6 +654,8 @@ const styles = StyleSheet.create({
   line: { minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: 10 },
   wraps: { flexWrap: 'wrap' },
   lineStacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 6 },
+  fixed: { minHeight: 27, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  refused: { paddingTop: 10, paddingHorizontal: SIDE },
   chip: {
     minHeight: 36,
     flexShrink: 1,
@@ -526,6 +686,7 @@ const styles = StyleSheet.create({
   },
   channelOn: { borderColor: '#DBD4FC', backgroundColor: tokens.colorAccentTint },
   delivery: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginTop: 7 },
+  deliveryFixed: { marginTop: 9.5, marginBottom: 2 },
   title: {
     minHeight: 38,
     paddingVertical: 4,
