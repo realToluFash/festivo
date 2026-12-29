@@ -21,7 +21,7 @@ use Symfony\Component\Mailer\Transport\AbstractTransport;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Message;
 
-/** Sends each email on its stream's configuration set, tagged with its delivery's id and nothing that names a person (sc-218916). */
+/** Sends each email on its stream's configuration set, tagged with its delivery's id (sc-218916). Ours rather than Symfony's bridge, which sends an email that names no set, and puts SES's own words, which can name the address, in the failure a delivery keeps. */
 final class SesTransport extends AbstractTransport
 {
     public function __construct(

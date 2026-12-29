@@ -109,9 +109,11 @@ The API takes a message only when SNS's signature is right, the certificate is S
 eu-west-1 and the topic is the one configured. Anything else gets a 401 and changes nothing. SNS
 does not retry a 401. A 503 or no answer it retries for about a minute by default, less than a deploy
 can take, so on **both** topics' subscriptions set a delivery policy that spreads the retries over an
-hour, the longest SNS allows, and a dead-letter queue (SQS) for what outlasts it. A notice names the
-sender and subject of a guest's reply, so the queue is in eu-west-1, private and encrypted, and keeps a
-message **5 days** (`MessageRetentionPeriod` 432000), inside the seven a raw reply may be held:
+hour, the longest SNS allows, and a dead-letter queue (SQS) for what outlasts it. A notice
+holds the sender, subject and reply address of a guest's mail, so the queue is in eu-west-1, private
+and encrypted, and keeps a message **5 days** (`MessageRetentionPeriod` 432000). SQS counts from when
+the message reached the queue, at most about an hour after SES received the mail, so it is gone inside
+the seven days:
 
 ```sh
 aws sns set-subscription-attributes --region eu-west-1 --subscription-arn <arn> \

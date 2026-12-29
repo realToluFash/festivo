@@ -168,7 +168,8 @@ between is handled as they are then.
 - **At least once, said honestly.** The unique idempotency key stops a second delivery row.
   A worker that dies between the provider accepting and the row being marked can send
   twice; the delivery id is passed as the provider's idempotency key where it takes one.
-  SMTP takes none, so it is the email's `Message-ID`. Neither push provider takes one, so
+  Email has none: SMTP carries the id as the `Message-ID`, and SES writes its own over that,
+  so a double send reaches the reader as two emails. Neither push provider takes one, so
   the type's `collapseKey()` goes as theirs (below): a retry replaces the message it
   repeats, and a double send stays possible.
 - **A push steps aside for an earlier one in its thread.** For a type with a `thread()`, a

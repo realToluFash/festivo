@@ -19,7 +19,7 @@ use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email;
 use Symfony\Component\Uid\Uuid;
 
-/** SMTP takes no idempotency key, so the delivery id is the Message-ID: a second send of one delivery is the same message to the receiving end. */
+/** Neither SMTP nor SES takes an idempotency key. The delivery id is the Message-ID over SMTP, but SES writes its own over it, so a send retried after a timeout can reach the reader twice. */
 final readonly class EmailSender implements ChannelSenderInterface
 {
     public function __construct(

@@ -505,6 +505,9 @@ when@test:
                 $mailer: '@Symfony\Component\Mailer\MailerInterface'
                 $mailFrom: '%env(MAIL_FROM)%'
                 $memberEmailHtml: '@App\Domain\Messaging\Mail\MemberEmailHtml'
+        App\Tests\Double\Messaging\HeldInboundMail:
+            public: true
+        App\Domain\Messaging\Interfaces\InboundMailStoreInterface: '@App\Tests\Double\Messaging\HeldInboundMail'
         App\Tests\Double\Messaging\RecordingEmailSender:
             public: true
             autoconfigure: true

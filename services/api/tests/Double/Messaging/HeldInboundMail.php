@@ -17,10 +17,16 @@ final class HeldInboundMail implements InboundMailStoreInterface
     /** @var array<string, array{raw: string, received: DateTimeImmutable}> */
     public array $held = [];
 
+    public bool $reads = true;
+
     public bool $deletes = true;
 
     public function read(string $key)
     {
+        if (!$this->reads) {
+            throw new MailProviderUnavailable('Not now.');
+        }
+
         if (!isset($this->held[$key])) {
             return null;
         }

@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Messaging;
 
 use App\Domain\Messaging\Conversations\EventReplyAddresses;
-use App\Domain\Messaging\Conversations\InboundMailReceiver;
-use App\Domain\Messaging\Conversations\InboundReceiver;
 use App\Domain\Messaging\Conversations\InboundRecorder;
 use App\Domain\Messaging\Conversations\Model\InboundMatch;
 use App\Domain\Messaging\Conversations\RawReplyEraser;
@@ -56,8 +54,6 @@ use Psl\Json;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
-use Psr\Clock\ClockInterface;
-use Psr\Log\NullLogger;
 use SensitiveParameter;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\HttpFoundation\Request;
@@ -391,29 +387,50 @@ final class GuestConversationsTest extends ApiTestCase
     }
 
     #[Test]
-    public function aRecordedReplysRawMailIsDeletedAndASecondNoticeChangesNothing(): void
+    public function aReplyLeftInTheBucketIsRecordedOnceAndItsRawMailDeleted(): void
     {
         $guest = $this->add('Emeka Nwosu', 'emeka@example.test');
         $bucket = $this->bucketWith('m-1');
-        $receiver = $this->receiverOn($bucket);
-        $notice = SesReceipt::stored('m-1', $this->replyAddress(), 'm-1');
 
-        $receiver->receive($notice);
+        self::assertSame(200, $this->noticeOf('m-1'));
         self::assertSame([], $bucket->held);
-        $receiver->receive($notice);
+        self::assertSame(200, $this->noticeOf('m-1'), 'SNS is not made to try again for mail already gone');
 
         self::assertSame(1, $this->inboundCount());
         self::assertSame(['Is there parking?'], Vec\map($this->items($guest), static fn (array $item): mixed => $item['text']));
     }
 
     #[Test]
-    public function aRawReplyThatCouldNotBeDeletedIsRecordedOnceAndGoneWithinSevenDays(): void
+    public function aReplyTheBucketCannotGiveYetIsAskedForAgain(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+        $bucket = $this->bucketWith('m-1');
+        $bucket->reads = false;
+
+        self::assertSame(503, $this->noticeOf('m-1'));
+        self::assertSame(0, $this->inboundCount());
+
+        $bucket->reads = true;
+        self::assertSame(200, $this->noticeOf('m-1'));
+        self::assertSame(1, $this->inboundCount());
+    }
+
+    #[Test]
+    public function aNoticeOfMailAlreadyGoneIsAnsweredAndRecordsNothing(): void
+    {
+        self::assertSame(200, $this->noticeOf('m-1'));
+        self::assertSame(0, $this->inboundCount());
+    }
+
+    #[Test]
+    public function rawMailThatCouldNotBeDeletedIsRecordedOnceAndGoneWithinSevenDays(): void
     {
         $this->add('Emeka Nwosu', 'emeka@example.test');
         $bucket = $this->bucketWith('m-1');
         $bucket->deletes = false;
 
-        $this->receiverOn($bucket)->receive(SesReceipt::stored('m-1', $this->replyAddress(), 'm-1'));
+        self::assertSame(200, $this->noticeOf('m-1'));
+        self::assertSame(200, $this->noticeOf('m-1'));
 
         self::assertSame(1, $this->inboundCount());
         $this->assertGoneWithinSevenDays($bucket);
@@ -426,7 +443,7 @@ final class GuestConversationsTest extends ApiTestCase
         $this->add('Emeka Nwosu', 'emeka@example.test');
         $bucket = $this->bucketWith('m-1');
 
-        $this->receiverOn($bucket)->receive(SesReceipt::stored('m-1', $this->replyAddress(), 'm-1', 'FAIL'));
+        self::assertSame(200, $this->noticeOf('m-1', 'FAIL'));
 
         self::assertSame(0, $this->inboundCount());
         $this->assertGoneWithinSevenDays($bucket);
@@ -434,7 +451,7 @@ final class GuestConversationsTest extends ApiTestCase
 
     private function assertGoneWithinSevenDays(HeldInboundMail $bucket): void
     {
-        $eraser = new RawReplyEraser($bucket, self::service(ClockInterface::class));
+        $eraser = self::service(RawReplyEraser::class);
 
         self::mockTime(new DateTimeImmutable('2026-11-27T13:19:59+00:00'));
         self::assertSame(0, $eraser->eraseDue(), 'ops can still read it');
@@ -445,16 +462,19 @@ final class GuestConversationsTest extends ApiTestCase
 
     private function bucketWith(string $key): HeldInboundMail
     {
-        $bucket = new HeldInboundMail();
+        $bucket = self::service(HeldInboundMail::class);
         $raw = new Email()->from('emeka@example.test')->to($this->replyAddress())->subject('Re: The wedding')->text('Is there parking?')->toString();
         $bucket->held[$key] = ['raw' => $raw, 'received' => new DateTimeImmutable('2026-11-21T13:20:00+00:00')];
 
         return $bucket;
     }
 
-    private function receiverOn(HeldInboundMail $bucket): InboundMailReceiver
+    /** @return int the answer to SES's notice of a mail it left in the bucket */
+    private function noticeOf(string $key, string $spam = 'PASS'): int
     {
-        return new InboundMailReceiver(self::service(EventReplyAddresses::class), $bucket, self::service(InboundReceiver::class), new NullLogger());
+        $this->client->request('POST', '/api/webhooks/mail/inbound', server: ['CONTENT_TYPE' => 'text/plain; charset=UTF-8'], content: SnsPost::notification(SesReceipt::stored($key, $this->replyAddress(), $key, $spam), SnsPost::INBOUND));
+
+        return $this->statusCode();
     }
 
     /** @return iterable<string, array{string, string, int}> */
