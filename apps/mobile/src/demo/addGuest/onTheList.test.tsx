@@ -36,11 +36,14 @@ const page = vi.hoisted(() => {
     revealed: [] as Landing[],
     said: [] as string[],
     toEvents: 0,
+    drawsFor: 0,
   };
 
   return Object.assign(now, {
     draws: (props: ListProps) => {
       now.list = props;
+      if (now.drawsFor > 0) vi.setSystemTime(Date.now() + now.drawsFor);
+      now.drawsFor = 0;
     },
   });
 });
@@ -1004,7 +1007,20 @@ describe('Dismiss (99 to 106)', () => {
     expect(notices()).toEqual([]);
   });
 
-  it('counts a tap the list itself takes, as it moves to the next notice', () => {
+  it('counts the rest of the tap from when the list is drawn without the notice (AD-13)', () => {
+    drawList('unsure-past');
+    page.drawsFor = 400;
+    pressAt(0);
+    wait(280);
+    pressAt(0);
+    expect(notices()).toEqual([past(CONTACTS)]);
+
+    wait(TAP_OVER_MS);
+    pressAt(0);
+    expect(notices()).toEqual([]);
+  });
+
+  it('counts a tap that lands between two notices', () => {
     drawList('unsure-past');
     pressAt(0);
     wait(380);
