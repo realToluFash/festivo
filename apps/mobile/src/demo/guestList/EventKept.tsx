@@ -5,13 +5,12 @@ import type { SampleEvent } from '../events/EventsSample.ts';
 import { hiddenBehind } from '../layerHooks.ts';
 import { EventNamed } from '../overviewStages/EventNamed.tsx';
 import { useTextScale } from '../overviewStages/StageMarks.tsx';
-import { staysUnderBar } from '../overviewStages/eventNamed.ts';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { useListWords } from './GuestListSpeech.tsx';
 
 const ONE_LINE = 13 * 1.35;
 
-/** How much of a list's top its event takes as the list moves under it: none where that and what else stays there would leave less than a closed row (sc-190512, #217033). */
+/** How much of a list's top its event takes as the list moves under it: none where that and what else stays there would leave less than a whole closed row over the foot (sc-190512, #217033). */
 export function useEventKept(
   event: SampleEvent | null,
   {
@@ -25,8 +24,7 @@ export function useEventKept(
   const [frame, setFrame] = useState<number | null>(null);
   const [line, setLine] = useState(ONE_LINE * scale);
   const tall = above + line;
-  const kept =
-    event != null && (frame == null || staysUnderBar(tall, frame - controls - foot, scale, row));
+  const kept = event != null && (frame == null || frame - controls - foot - tall >= row);
   const onFrame = useCallback(
     ({ nativeEvent }: LayoutChangeEvent) => setFrame(nativeEvent.layout.height),
     [],

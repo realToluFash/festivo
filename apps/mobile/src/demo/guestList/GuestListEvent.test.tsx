@@ -15,14 +15,18 @@ import { longListAt } from './longList.ts';
 import type { Lands } from './useLanding.ts';
 
 const FRAME = 640;
+const ROW = 66;
+const FADE = 112;
 const ROW_AT = 500;
 const NOTICE_AT = 900;
 const BAND_TALL = 290;
 
-/** How tall the views say they are, by name; the rest are as tall as the list's own frame. */
+/** How tall the views say they are, by name; other rows are as tall as `row`, and the rest as the list's own frame. */
 const laid = vi.hoisted(() => ({
   tall: {} as Record<string, number>,
   frame: 0,
+  row: 0,
+  wide: 0,
   movedTo: null as number | null,
   keys: null as number | null,
   fieldAt: 0,
@@ -49,12 +53,15 @@ const measured = vi.hoisted(() => async () => {
   }: ComponentProps<typeof Drawn> & {
     onStartShouldSetResponderCapture?: (at: object) => boolean;
   }) {
-    const height = laid.tall[props.testID ?? guestIn(props.children) ?? ''] ?? laid.frame;
+    const guest = guestIn(props.children);
+    const other = guest == null ? laid.frame : laid.row;
+    const height = laid.tall[props.testID ?? guest ?? ''] ?? other;
+    const width = laid.wide;
     useEffect(() => {
-      onLayout?.({ nativeEvent: { layout: { width: 375, height, x: 0, y: 0 } } } as never);
-      // The handler is new on every draw, and only another height is news.
+      onLayout?.({ nativeEvent: { layout: { width, height, x: 0, y: 0 } } } as never);
+      // The handler is new on every draw, and only another size is news.
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [height]);
+    }, [width, height]);
 
     if (takes == null) return <Drawn {...props} />;
     laid.takesPress = takes;
@@ -234,6 +241,8 @@ beforeEach(() => {
     takesPress: null,
     atEnd: false,
     frame: FRAME,
+    row: ROW,
+    wide: 375,
     tall: { [LINE]: 18, [PINNED]: 56 },
   });
   host = document.body.appendChild(document.createElement('div'));
@@ -389,10 +398,11 @@ describe('the event once the guest list has moved on (sc-190518)', () => {
     expect(says(HEADING)[0]).toContain('Not yet invited');
   });
 
-  it('goes with the title on a phone where it would leave less than one closed row', () => {
+  it('goes with the title on a phone where the first closed row, as tall as it is, would reach the fade', () => {
     shell.textScale = LARGEST;
     laid.tall = { [LINE]: 189, [PINNED]: 145 };
-    const leaves = 2 + 189 + 145 + Math.ceil(65.5 * LARGEST);
+    laid.row = 296;
+    const leaves = 2 + 189 + 145 + 296 + FADE;
     laid.frame = leaves;
     draw('top', 'phone');
     scrolledTo(leaves);
@@ -405,14 +415,66 @@ describe('the event once the guest list has moved on (sc-190518)', () => {
     expect(all(PINNED)[0]?.dataset.unseen).toBe('false');
   });
 
-  it.each([1, LARGEST])('goes with the title on a short upright iPad, text ×%d', (scale) => {
-    shell.textScale = scale;
-    laid.frame = 180;
-    draw('top', 'portrait');
+  it.each([
+    ['portrait', 1, 2 + 18 + 66 + 44],
+    ['portrait', LARGEST, 8 + 18 + 56],
+  ] as const)(
+    'goes with the title on a short upright iPad where that row would not be whole, %s, text ×%d',
+    (layout, scale, covered) => {
+      shell.textScale = scale;
+      laid.row = 296;
+      laid.frame = covered + 296;
+      draw('top', layout);
+      expect(says(KEPT)).toEqual(says(LINE));
 
-    expect(all(KEPT)).toEqual([]);
-    expect(says(LINE)).toHaveLength(1);
+      laid.frame -= 1;
+      draw('top', layout);
+      expect(all(KEPT)).toEqual([]);
+      expect(says(LINE)).toHaveLength(1);
+    },
+  );
+
+  it.each([
+    ['phone', 'scrolled', 2 + 18 + 56 + FADE],
+    ['portrait', 'view', 2 + 18 + 66 + 44],
+  ] as const)('is not sent away by an open row standing first, on %s', (layout, state, covered) => {
+    const open = SORTED.find((one) => one.name === startOf(state, layout).opened[0]);
+    if (open == null) throw new Error('nobody is open');
+    laid.tall[open.id] = 500;
+    laid.frame = covered + ROW;
+    draw(state, layout, 'en', null, null, [open, ...SORTED.filter((one) => one !== open)]);
+    scrolledTo(FRAME);
+
+    expect(all(`demo.guestList.fold.${open.id}`)[0]?.dataset.expanded).toBe('true');
+    expect(says(KEPT)).toEqual(says(LINE));
   });
+
+  it.each([
+    ['phone', 2 + 18 + 56 + FADE],
+    ['portrait', 2 + 18 + 66 + 44],
+  ] as const)(
+    'is chosen again from the new heights with the page open, as it turns and as the text changes, on %s',
+    (layout, covered) => {
+      const holds = () => says(KEPT).length === 1;
+      laid.frame = covered + 200;
+      draw('top', layout);
+      scrolledTo(FRAME);
+      expect(holds()).toBe(true);
+
+      Object.assign(laid, { wide: 320, row: 201 });
+      draw('top', layout);
+      expect(holds()).toBe(false);
+
+      Object.assign(laid, { wide: 375, row: 200 });
+      draw('top', layout);
+      expect(holds()).toBe(true);
+
+      shell.textScale = 1.2;
+      laid.row = 201;
+      draw('top', layout);
+      expect(holds()).toBe(false);
+    },
+  );
 });
 
 const types = (typed: string) => {
@@ -537,3 +599,19 @@ describe('the offline band over a list that is narrowed (sc-190518)', () => {
     expect([all('band').length, inList()]).toEqual([1, after === TALLER]);
   });
 });
+
+it.each([
+  [1, 'Adebayo OgunlesiWork+1'],
+  [1.786, 'Adebayo Ogunlesi+1Work'],
+  [LARGEST, 'Adebayo Ogunlesi+1Work'],
+])(
+  'gives a name its whole line on a phone from the accessibility sizes, with the +1 under it, text ×%d',
+  (scale, reads) => {
+    shell.textScale = scale;
+    const adebayo = SORTED.find((one) => one.name === 'Adebayo Ogunlesi');
+    if (adebayo == null) throw new Error('Adebayo Ogunlesi is not in the sample');
+    draw('top', 'phone', 'en', null, null, [adebayo]);
+
+    expect(says(`demo.guestList.row.${adebayo.id}`)[0]).toContain(reads);
+  },
+);

@@ -15,7 +15,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { hiddenBehind } from '../layerHooks.ts';
 import { AtFirstLine, Words } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
-import { EventKept, restsAt, useEventKept } from './EventKept.tsx';
+import { EventKept, restsAt } from './EventKept.tsx';
 import {
   AllergyChip,
   Avatar,
@@ -326,18 +326,13 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
   const makeLive = useRef<ViewInstance>(null);
   const shown = useRef<ViewInstance | null>(null);
   const [controls, setControls] = useState(PIN_TOP + ROUND + PIN_FOOT);
-  const kept = useEventKept(props.event, {
-    above: LIST_TOP,
-    controls,
-    row: TALL.row + TALL.value,
-  });
-  const room = useRef(controls);
-  useEffect(() => {
-    room.current = kept.tall + controls;
-  }, [controls, kept.tall]);
-  const { list, y, scale, frame, target, heights, shaped, opensAt, scrolled, ...placed } =
-    useTabletList(props, upright, shapeOf, room, () => room.current, false);
-  const { Cell, back, field, lands, onTouched, onSized } = placed;
+  const { list, y, scale, frame, target, room, kept, opensAt, scrolled, ...placed } = useTabletList(
+    props,
+    upright,
+    shapeOf,
+    { above: LIST_TOP, controls, field: false },
+  );
+  const { Cell, back, field, lands, onTouched, onSized, headed, layout, onRow } = placed;
   const [asked, setAsked] = useState(0);
   const [wide, setWide] = useState({ page: 0, names: 0, find: 0 });
   const [searchFoot, setSearchFoot] = useState(0);
@@ -366,7 +361,7 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
     });
 
     return () => y.removeListener(heard);
-  }, [y, searchFoot, countFoot]);
+  }, [y, room, searchFoot, countFoot]);
   useEffect(() => {
     if (unfolded == null) return undefined;
     const wait = setTimeout(
@@ -388,7 +383,7 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
     );
 
     return () => clearTimeout(wait);
-  }, [frame, insets.bottom, list, scrolled, unfolded]);
+  }, [frame, insets.bottom, list, room, scrolled, unfolded]);
 
   const findAgain = () => {
     onTouched();
@@ -411,9 +406,7 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
   );
 
   const head = (
-    <View
-      onLayout={({ nativeEvent }: LayoutChangeEvent) => heights.headed(nativeEvent.layout.height)}
-    >
+    <View onLayout={({ nativeEvent }: LayoutChangeEvent) => headed(nativeEvent.layout.height)}>
       <GuestsTitle
         phone={false}
         size={34}
@@ -515,14 +508,11 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
         ref={list as never}
         data={view.rows as Found[]}
         keyExtractor={(row: Found) => row.guest.id}
-        getItemLayout={(_: unknown, index: number) => heights.layout(shaped, index)}
+        getItemLayout={(_: unknown, index: number) => layout(index)}
         renderItem={({ item, index }: { item: Found; index: number }) => (
           <View
             key={scale}
-            onLayout={({ nativeEvent: { layout } }: LayoutChangeEvent) => {
-              const row = shaped[index];
-              if (row != null) heights.measured(row, layout.height, layout.width, scale);
-            }}
+            onLayout={({ nativeEvent }: LayoutChangeEvent) => onRow(index, nativeEvent.layout)}
           >
             <GrownRow
               row={item}
