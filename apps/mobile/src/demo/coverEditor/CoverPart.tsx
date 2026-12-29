@@ -1,6 +1,7 @@
 import { type ReactNode, type RefObject, useState } from 'react';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 
+import type { TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { Words, useStacked } from '../overviewStages/StageMarks.tsx';
 import { CoverFrame } from './CoverArt.tsx';
@@ -17,6 +18,7 @@ import {
 import {
   DESCRIBE_MOST,
   type Flow,
+  footOfWords,
   hasPhoto,
   isDraft,
   lineHeard,
@@ -147,12 +149,17 @@ function PhotoControls({
   );
 }
 
+function keep(place: RefObject<number | null>, foot: number | null) {
+  place.current = foot;
+}
+
 /** Cover photo's column: what is said at its top, the frame, what is said about the pick, then one card of controls. */
 export function CoverPartBody({
   flow,
   title,
   actions,
   sight,
+  opensOn,
   answer,
   chooseRef,
   replaceRef,
@@ -164,6 +171,8 @@ export function CoverPartBody({
   actions: PartActions;
   replaceRef: RefObject<ViewInstance | null>;
   sight: PartSight;
+  /** Set while the window opened on the warning: it takes a screen reader's focus there, which reads it, so it is not read out too. */
+  opensOn: RefObject<TextHandle | null> | undefined;
   /** The save the line at its top answers, once one was made here. */
   answer: number | undefined;
 }) {
@@ -233,6 +242,9 @@ export function CoverPartBody({
           words={flow.shown === 'removed' ? W.noViewer : `${W.noViewer} ${W.onWeb}`}
           wordsRef={sight.sentence}
           leads={stacked}
+          quiet={opensOn != null}
+          readRef={opensOn}
+          onLines={({ nativeEvent }) => keep(sight.needed, footOfWords(nativeEvent.lines, W.loses))}
           testID="demo.coverEditor.part.loses"
         />
       )}

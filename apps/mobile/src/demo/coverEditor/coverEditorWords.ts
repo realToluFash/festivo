@@ -9,6 +9,7 @@ const NEW = {
   help: 'Pinch or use the zoom controls. Drag or use the arrows to frame the photo.',
   opening: 'Opening the photo…',
   noViewer: 'After you save, guests can’t open the whole picture from their invitation.',
+  loses: 'After you save, guests can’t open the whole picture',
   onWeb: 'To keep sharing the whole card, replace it in Cover on the Soirely website.',
   preview: 'Preview',
   unsaved: 'Not saved yet',
@@ -62,12 +63,13 @@ export type CoverWords = Readonly<Record<keyof typeof APP | keyof typeof NEW, st
 /** sc-206890. The other new words are still English in these languages. */
 const STORY: Record<
   Exclude<Language, 'en'>,
-  Pick<CoverWords, 'preview' | 'unsaved' | 'noViewer' | 'onWeb'>
+  Pick<CoverWords, 'preview' | 'unsaved' | 'noViewer' | 'loses' | 'onWeb'>
 > = {
   es: {
     preview: 'Vista previa',
     unsaved: 'Sin guardar',
     noViewer: 'Si guarda, los invitados no podrán abrir la foto entera desde su invitación.',
+    loses: 'Si guarda, los invitados no podrán abrir la foto entera',
     onWeb:
       'Para seguir compartiendo la tarjeta entera, sustitúyala en la sección «Portada» de la web de Soirely.',
   },
@@ -75,6 +77,7 @@ const STORY: Record<
     preview: 'Aperçu',
     unsaved: 'Non enregistrée',
     noViewer: 'Si vous enregistrez, la photo entière ne s’ouvre plus depuis l’invitation.',
+    loses: 'Si vous enregistrez, la photo entière ne s’ouvre plus',
     onWeb:
       'Pour continuer à partager la carte entière, remplacez-la dans la rubrique «\u00a0Image de couverture\u00a0» du site Soirely.',
   },
@@ -82,6 +85,7 @@ const STORY: Record<
     preview: 'Pré-visualização',
     unsaved: 'Por guardar',
     noViewer: 'Ao guardar, o convite já não abre a fotografia inteira.',
+    loses: 'Ao guardar, o convite já não abre a fotografia inteira',
     onWeb:
       'Para continuar a partilhar o cartão inteiro, substitua-o na secção «Capa» do site da Soirely.',
   },

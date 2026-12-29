@@ -28,6 +28,15 @@ interface Pressed {
 interface PartProps {
   children: (body: null) => ReactNode;
   over: { layer: ReactNode } | null;
+  bar: ReactNode;
+  heading: { current: HTMLElement | null };
+}
+
+interface Said {
+  actions?: Pressed[];
+  readRef?: unknown;
+  quiet?: boolean;
+  testID: string;
 }
 
 interface Crop {
@@ -43,6 +52,9 @@ const drawn = vi.hoisted(() => ({
   form: null as FormProps | null,
   focused: null as string | null,
   crop: null as Crop | null,
+  stacked: false,
+  heading: null as { current: HTMLElement | null } | null,
+  quiet: false,
 }));
 
 vi.mock('react-native', () => ({
@@ -100,7 +112,7 @@ vi.mock('../events/Route.tsx', () => ({
 }));
 vi.mock('../overviewStages/StageMarks.tsx', () => ({
   Words: ({ children }: { children: ReactNode }) => <span>{children}</span>,
-  useStacked: () => false,
+  useStacked: () => drawn.stacked,
 }));
 vi.mock('../overviewStages/StageToast.tsx', () => ({ StageToast: () => null }));
 vi.mock('../settings/Frame.tsx', () => ({
@@ -138,8 +150,18 @@ vi.mock('./CoverEditorKit.tsx', () => {
     DescribeField: () => null,
     Hair: () => null,
     Helper: () => null,
-    Notice: ({ actions = [] }: { actions?: Pressed[] }) =>
-      actions.map((action) => <PillButton key={action.testID} {...action} />),
+    Notice: ({ actions = [], readRef, quiet = false, testID }: Said) => {
+      if (testID === 'demo.coverEditor.part.loses') drawn.quiet = quiet;
+
+      return (
+        <>
+          <p ref={readRef as never} data-testid={testID} />
+          {actions.map((action) => (
+            <PillButton key={action.testID} {...action} />
+          ))}
+        </>
+      );
+    },
     SwitchRow: () => null,
     UnsavedMark: () => null,
   };
@@ -151,18 +173,28 @@ vi.mock('./CropEditor.tsx', () => ({
     return <div data-testid="crop" />;
   },
 }));
-vi.mock('./EditorBar.tsx', () => ({ EditorBar: () => null }));
+vi.mock('./EditorBar.tsx', () => ({
+  EditorBar: ({ titleRef }: { titleRef: unknown }) => (
+    <h1 ref={titleRef as never} data-testid="title" />
+  ),
+  BarTitle: () => null,
+}));
 vi.mock('./PartScroll.tsx', () => ({
   PartScroll: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   partSight: () => ({}),
 }));
 vi.mock('./PartWindow.tsx', () => ({
-  PartWindow: ({ children, over }: PartProps) => (
-    <>
-      {children(null)}
-      {over?.layer}
-    </>
-  ),
+  PartWindow: ({ children, over, bar, heading }: PartProps) => {
+    drawn.heading = heading;
+
+    return (
+      <>
+        {bar}
+        {children(null)}
+        {over?.layer}
+      </>
+    );
+  },
 }));
 
 const CLOSER: Framing = { zoom: 2.4, x: 0, y: 0 };
@@ -175,6 +207,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   drawn.backs = [];
   drawn.focused = null;
+  drawn.stacked = false;
   host = document.createElement('div');
   root = createRoot(host);
 });
@@ -300,3 +333,32 @@ describe.each(['phone', 'landscape', 'portrait'])(
     });
   },
 );
+
+describe('where a screen reader starts on Cover photo (sc-190510)', () => {
+  const starts = () => drawn.heading?.current?.dataset.testid;
+
+  it.each<CoverState>(['cardRemoved', 'replaced'])(
+    'is the warning, read once, on a phone at the accessibility sizes: %s',
+    (state) => {
+      drawn.stacked = true;
+      draw(state, 'phone');
+      expect([starts(), drawn.quiet]).toEqual(['demo.coverEditor.part.loses', true]);
+    },
+  );
+
+  it('is the title everywhere else', () => {
+    draw('cardRemoved', 'phone');
+    expect([starts(), drawn.quiet]).toEqual(['title', false]);
+    act(() => root.unmount());
+    root = createRoot(host);
+    drawn.stacked = true;
+    draw('cardRemoved', 'portrait');
+    expect([starts(), drawn.quiet]).toEqual(['title', false]);
+  });
+
+  it('is the title where a failed save’s line stands above the warning', () => {
+    drawn.stacked = true;
+    draw('cardRemovedNotSaved', 'phone');
+    expect(starts()).toBe('title');
+  });
+});

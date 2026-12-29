@@ -18,7 +18,7 @@ import { SETTLED_MS } from '../../components/intoView.ts';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { useFocusOnAnswer } from '../../components/Screen.tsx';
 import { TurningMark } from '../../components/Summary.tsx';
-import type { TextHandle } from '../../components/Text.tsx';
+import type { TextHandle, TextProps } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { AtFirstLine, Words, useStacked, useTextScale } from '../overviewStages/StageMarks.tsx';
 import { JEWELS, type Jewel } from '../overviewStages/overviewStagesTokens.ts';
@@ -233,6 +233,8 @@ export function Notice({
   quiet = false,
   whole = false,
   leads = false,
+  readRef,
+  onLines,
   testID,
 }: {
   kind: NoticeKind;
@@ -259,6 +261,10 @@ export function Notice({
   whole?: boolean;
   /** Its mark stands in the first line and the words run the notice's whole width under it. */
   leads?: boolean;
+  /** Holds the words, for a window that gives them a screen reader's focus as it opens. */
+  readRef?: RefObject<TextHandle | null> | undefined;
+  /** The lines the words are laid out in, where its mark leads. */
+  onLines?: TextProps['onTextLayout'];
   testID: string;
 }) {
   const { jewel, glyph } = NOTICE[kind];
@@ -275,7 +281,7 @@ export function Notice({
     .filter((part) => part != null)
     .join(' ');
   useReadOut(answer === undefined && !quiet ? said : null, { interrupts: kind === 'fail' });
-  const { shown, read } = useFocusOnAnswer<TextHandle>(quiet ? undefined : answer);
+  const { shown, read } = useFocusOnAnswer<TextHandle>(quiet ? undefined : answer, readRef);
 
   const mark = (
     <View style={styles.noticeMark}>
@@ -299,6 +305,7 @@ export function Notice({
             ink={tokens.colorInkOnDark}
             accessible
             accessibilityLabel={words}
+            onTextLayout={onLines}
           >
             <View style={styles.leadRoom} />
             {words}
