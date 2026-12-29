@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
 import { __setSessionState, type Session } from '../../session.ts';
+import { cssRule } from '../../test-styles.ts';
 import { routes } from '../index.tsx';
 
 const SIGNED_IN: Session = {
@@ -61,7 +62,7 @@ function routedAt(path: string) {
   return router;
 }
 
-function answering(answers: Record<string, (body: unknown) => Response>) {
+function answering(answers: Record<string, (body: unknown) => Response | Promise<Response>>) {
   const sent: { method: string; path: string; body: unknown }[] = [];
 
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
@@ -437,6 +438,61 @@ describe('check your messages', () => {
         screen.getByRole('heading', { level: 1, name: 'Change your mobile number' }),
       ).toBeDefined(),
     );
+  });
+});
+
+describe('the sign-up code screen beside its demo (sc-201615, qa2 #217512)', () => {
+  const opened = async () => {
+    answering({
+      'GET /api/auth/me': () => json(account()),
+      'GET /api/auth/verify/phone/resend': () => json({ cooldownSeconds: 0 }),
+    });
+    at('/verify-phone?from=onboarding');
+
+    return screen.findByRole('button', { name: 'Carry on without it' });
+  };
+
+  it('underlines "Carry on without it", as "Change it" is', async () => {
+    const carryOn = await opened();
+
+    expect(carryOn.matches('.auth-asides .link-button')).toBe(true);
+    expect(cssRule('.auth-column .auth-asides .link-button')).toContain(
+      'text-decoration: underline;',
+    );
+  });
+
+  it('keeps the status line a WhatsApp failure fills in the page, with no gap while it is empty', async () => {
+    await opened();
+
+    expect(document.querySelector(".auth-heading > [role='status']:empty")).not.toBeNull();
+    expect(cssRule(".auth-heading > [role='status']:empty")).toContain('position: absolute;');
+  });
+
+  it('leaves the code field unfocused as it arrives, and as the route comes in after it', async () => {
+    let routed = (): void => {};
+    const waited = new Promise<void>((go) => {
+      routed = go;
+    });
+    answering({
+      'GET /api/auth/me': () => json(account()),
+      'GET /api/auth/verify/phone/resend': async () => {
+        await waited;
+        return json({
+          cooldownSeconds: 40,
+          codeState: 'live',
+          route: 'whatsapp',
+          textAvailable: false,
+        });
+      },
+    });
+    at('/verify-phone?from=onboarding');
+    await screen.findByLabelText('Code from the text');
+    expect(document.activeElement).toBe(document.body);
+
+    routed();
+
+    await screen.findByLabelText('Code from WhatsApp');
+    expect(document.activeElement).toBe(document.body);
   });
 });
 
