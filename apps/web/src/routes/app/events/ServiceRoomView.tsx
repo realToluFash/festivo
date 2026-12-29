@@ -1098,6 +1098,12 @@ function Panel({
     return () => box?.removeEventListener('keydown', press);
   }, [onClose]);
 
+  const onItLine =
+    table.people.length === 0
+      ? t('service.floor.onItNobody', { section })
+      : t('service.floor.onIt', { section, people: peopleOf(table.people) });
+  const [onItWord = ''] = onItLine.split(' · ', 1);
+
   const owedLine = (plate: ServicePlateRead) => {
     const last = plate.sentBack.at(-1);
 
@@ -1317,9 +1323,8 @@ function Panel({
       )}
 
       <p className="sr-on-it">
-        {table.people.length === 0
-          ? t('service.floor.onItNobody', { section })
-          : t('service.floor.onIt', { section, people: peopleOf(table.people) })}
+        <strong>{onItWord}</strong>
+        {onItLine.slice(onItWord.length)}
       </p>
     </aside>
   );

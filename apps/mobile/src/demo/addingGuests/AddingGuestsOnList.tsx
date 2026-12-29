@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { moveThenSay, useReadOut } from '../../components/ReadOut.tsx';
@@ -304,15 +305,18 @@ export function UnsureNotice({
       unsaid();
     };
   }, [takesFocus, taken, notice, through]);
-  useEffect(() => {
-    if (!checking) return undefined;
-    const back = setTimeout(
-      () => answer.current(),
-      opensOn && !asked ? CHECKING_SHOWS_MS : ANSWERS_MS,
-    );
+  // Every page of the event still open behind this one draws the notice too, and only the first answer is news.
+  useFocusEffect(
+    useCallback(() => {
+      if (!checking) return undefined;
+      const back = setTimeout(
+        () => answer.current(),
+        opensOn && !asked ? CHECKING_SHOWS_MS : ANSWERS_MS,
+      );
 
-    return () => clearTimeout(back);
-  }, [checking, opensOn, asked]);
+      return () => clearTimeout(back);
+    }, [checking, opensOn, asked]),
+  );
 
   return (
     <FilledNotice
