@@ -200,6 +200,7 @@ export function CoverPartBody({
           kind="heed"
           title={W.staleTitle}
           words={`${W.stale} ${W.onWeb}`}
+          whole
           actions={[
             {
               label: W.replace,

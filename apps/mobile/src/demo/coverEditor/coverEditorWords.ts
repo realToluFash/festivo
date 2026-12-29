@@ -64,6 +64,9 @@ const APP = {
   saved: 'eventEdit.saved',
   defaultCover: 'eventPage.defaultCover',
   yourPhoto: 'eventPage.yourPhoto',
+  showingTop: 'eventCover.showing_top',
+  showingMiddle: 'eventCover.showing_middle',
+  showingBottom: 'eventCover.showing_bottom',
   notSaved: 'eventCover.notSaved',
   notUploaded: 'eventCover.uploadFailed',
 } as const;

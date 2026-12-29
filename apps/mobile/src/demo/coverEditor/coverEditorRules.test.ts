@@ -784,7 +784,7 @@ describe('Remove photo and a cover saved earlier', () => {
     expect(partChanged(typed)).toBe(true);
     expect(coverToSave(typed).cover).toEqual({ kind: 'whole', photo: 'tall', position: 30 });
     expect(savedOnce(typed).saved.described).toBe('The two of them under the arch');
-    expect(coverRowLine(older.saved)).toBe('Showing the top of the photo');
+    expect(coverRowLine(older.saved)).toBe('showingTop');
     expect(showsSwitch(older)).toBe(true);
   });
 
@@ -855,7 +855,7 @@ describe('a picture guests can open', () => {
     expect(showsSwitch(went)).toBe(false);
     expect(showsStale(went)).toBe(false);
     expect(coverRowLine(went.saved)).toBeNull();
-    expect(coverRowLine(sharedCard)).toBe('Guests can open the whole picture');
+    expect(coverRowLine(sharedCard)).toBe('whole');
   });
 });
 
