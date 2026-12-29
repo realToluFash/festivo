@@ -411,18 +411,39 @@ export function undoGone(ui: Ui): Ui {
   return undoOffered(ui) ? { ...ui, undo: null, bar: null } : ui;
 }
 
-/** The server's answer to the file sent: the sample's proposal, charged as it arrives. */
+function leftOutNow(plan: Plan, thing: Thing): LeftOut | null {
+  const on =
+    thing.what === 'table'
+      ? plan.items.find((item) => overlap(item, thing.item))?.name
+      : (plan.features ?? []).some((one) => one.id === thing.feature.id)
+        ? thingName(thing)
+        : undefined;
+
+  return on == null
+    ? null
+    : {
+        name: thingName(thing),
+        what: thingLine(thing),
+        reason: `it overlaps ${on}, already in the room`,
+      };
+}
+
+/** The server's answer to the file sent: the sample's proposal without what the room already holds, charged as it arrives. */
 export function arrived(ui: Ui, file: PlanFile): Ui {
   const floor = ui.floor;
 
   if (floor == null) return ui;
+  const rows = sampleRows().filter((row) => leftOutNow(ui.plan, row.thing) == null);
+  const over = sampleRows().flatMap((row) => leftOutNow(ui.plan, row.thing) ?? []);
+  const charged = rows.length === 0 ? 0 : PRICE;
+
   return {
     ...ui,
     floor: {
       ...floor,
       step: { at: 'proposed' },
-      credits: floor.credits - PRICE,
-      proposal: { file, rows: sampleRows(), leftOut: SAMPLE_LEFT_OUT, charged: PRICE },
+      credits: floor.credits - charged,
+      proposal: { file, rows, leftOut: [...over, ...SAMPLE_LEFT_OUT], charged },
     },
   };
 }

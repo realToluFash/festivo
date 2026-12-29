@@ -56,6 +56,23 @@ describe('the room proposed from a floor plan (sc-3996)', () => {
     expect(ui.floor?.proposal?.leftOut).toEqual(SAMPLE_LEFT_OUT);
   });
 
+  it('leaves out what the room already holds when the same plan is sent again', () => {
+    const some = arrived(undoGone(acceptThings(proposed(), ['p1', 'p9'])), GOOD);
+
+    expect(rowsOf(some).map((row) => row.id)).not.toContain('p1');
+    expect(rowsOf(some)).toHaveLength(12);
+    expect(some.floor?.proposal?.leftOut[0]?.reason).toBe(
+      'it overlaps Table 4, already in the room',
+    );
+
+    const all = undoGone(acceptThings(proposed(), null));
+    const again = arrived(all, GOOD);
+
+    expect(rowsOf(again)).toEqual([]);
+    expect(again.floor?.proposal?.charged).toBe(0);
+    expect(again.floor?.credits).toBe(all.floor?.credits);
+  });
+
   it('accepts one table and one feature, leaving the rest proposed', () => {
     const ui = acceptThings(acceptThings(proposed(), ['p9']), ['p1']);
 

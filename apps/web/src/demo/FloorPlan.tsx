@@ -476,7 +476,7 @@ function LeftOutList({ leftOut, fr }: { leftOut: readonly LeftOut[]; fr: boolean
       </h4>
       <ul>
         {leftOut.map((one) => (
-          <li key={one.name}>
+          <li key={`${one.name} ${one.reason}`}>
             <span className="sa-who">{one.name}</span>
             {!fr && <span className="sa-count">{one.what}</span>}
             <span className="sa-reason">
