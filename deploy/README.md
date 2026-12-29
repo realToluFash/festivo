@@ -28,7 +28,10 @@ deploy/deploy.sh <sha>
 1. Refuses a commit that is not on `origin/main`, then checks it out.
 2. Runs `deploy/preflight.sh`, which prints one line per check below and stops the
    deploy on any `FAIL`. It changes nothing, so it can be run alone at any time.
-3. Builds the API and web images from that commit, tagged with it.
+3. Builds the API, web and render images from that commit, tagged with it; or, with
+   `DEPLOY_REGISTRY` set in `.env`, pulls the ones the Images workflow pushed for that
+   commit and builds nothing but the backup. Rolling back is `deploy/deploy.sh <previous sha>`:
+   its tag is still in the registry.
 4. **Runs the migrations against the new image while the old API still serves**, so the
    new code never serves a schema it does not know. A failed migration stops the deploy
    with the old containers still running.

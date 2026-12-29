@@ -39,7 +39,16 @@ if [ "$("$here/preflight.sh" --backup)" = on ]; then
   built+=(backup)
 fi
 
-"${compose[@]}" build "${built[@]}"
+# With DEPLOY_REGISTRY in .env (e.g. ghcr.io/<owner>/), api, web and render are the images CI
+# built from this commit and nothing of them is built here; unset, they are built on this host.
+registry="$(sed -n 's/^DEPLOY_REGISTRY=//p' "$here/.env" | tail -n1)"
+if [ -n "$registry" ]; then
+  export DEPLOY_REGISTRY="$registry"
+  "${compose[@]}" pull api web render
+  built=()
+  if [ "$("$here/preflight.sh" --backup)" = on ]; then built=(backup); fi
+fi
+[ "${#built[@]}" -eq 0 ] || "${compose[@]}" build "${built[@]}"
 "${compose[@]}" up -d --wait postgres redis mercure
 "${compose[@]}" run --rm --no-deps api \
   php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration

@@ -2,8 +2,8 @@
 #
 # Run only through deploy/deploy.sh, which reads deploy/.env (never committed),
 # runs the pre-flight and the migrations first, and names the commit it deploys.
-# The images are built on the server from the checked-out commit, so what runs is
-# exactly that commit.
+# The images are built on the server from the checked-out commit, or, when DEPLOY_REGISTRY
+# is set, pulled from the registry where CI built them from that same commit (sc-219422).
 
 name: soirely
 
@@ -146,7 +146,7 @@ services:
       target: prod
       args:
         PHP_BUILD_MEMORY_LIMIT: ${PHP_BUILD_MEMORY_LIMIT:-512M}
-    image: soirely-api:${DEPLOY_SHA:?}
+    image: ${DEPLOY_REGISTRY:-}soirely-api:${DEPLOY_SHA:?}
     env_file: ${DEPLOY_ENV_FILE:-.env}
     environment:
       <<: *api-environment
@@ -171,7 +171,7 @@ services:
     restart: unless-stopped
 
   notification-worker:
-    image: soirely-api:${DEPLOY_SHA:?}
+    image: ${DEPLOY_REGISTRY:-}soirely-api:${DEPLOY_SHA:?}
     env_file: ${DEPLOY_ENV_FILE:-.env}
     environment:
       <<: *api-environment
@@ -204,7 +204,7 @@ services:
 
   # Beats on each service topic while service is on (sc-4028), so a station's strip knows it is connected.
   service-heartbeat:
-    image: soirely-api:${DEPLOY_SHA:?}
+    image: ${DEPLOY_REGISTRY:-}soirely-api:${DEPLOY_SHA:?}
     env_file: ${DEPLOY_ENV_FILE:-.env}
     environment:
       <<: *api-environment
@@ -236,7 +236,7 @@ services:
 
   # Every line of services/api/config/crontab, the alerting checks among them.
   scheduler:
-    image: soirely-api:${DEPLOY_SHA:?}
+    image: ${DEPLOY_REGISTRY:-}soirely-api:${DEPLOY_SHA:?}
     env_file: ${DEPLOY_ENV_FILE:-.env}
     environment:
       <<: *api-environment
@@ -326,7 +326,7 @@ services:
   render:
     build:
       context: ../services/render
-    image: soirely-render:${DEPLOY_SHA:?}
+    image: ${DEPLOY_REGISTRY:-}soirely-render:${DEPLOY_SHA:?}
     mem_limit: 1g
     cpus: 1
     healthcheck:
@@ -348,7 +348,7 @@ services:
       context: ..
       dockerfile: apps/web/Dockerfile
       target: serve
-    image: soirely-web:${DEPLOY_SHA:?}
+    image: ${DEPLOY_REGISTRY:-}soirely-web:${DEPLOY_SHA:?}
     environment:
       SOIRELY_API_URL: https://${API_HOST}
       SOIRELY_MERCURE_URL: https://${API_HOST}/.well-known/mercure
