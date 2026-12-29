@@ -22,6 +22,8 @@ import { PassingBar, StayingBar } from './SeatingRoomBar.tsx';
 import { SeatingRoomFrame, useOverTabs } from './SeatingRoomFrame.tsx';
 import { CurrentSeats } from './SeatingRoomCurrent.tsx';
 import { heldChairs } from './seatingRoomItems.ts';
+import { PickedNeeds } from './SeatingRoomNeeds.tsx';
+import { pickedNeeds } from './seatingRoomFlow.ts';
 import { SeatingRoomPhone } from './SeatingRoomPhone.tsx';
 import { rowOf } from './seatingRoomRows.ts';
 import { SeatsSheet } from './SeatingRoomSeats.tsx';
@@ -87,7 +89,8 @@ function PhonePage({ state }: { state: StateKey }) {
   const { start, floor, act } = useSeatingDesk(state, speech.language);
   const { plan, sheet, swap, short, said, failed, picked, chair, asked } = floor;
   const sizes = useMemo(() => sizesIn(speech, floor.system), [speech, floor.system]);
-  const bar = useMemo(() => barOf(speech, floor), [speech, floor]);
+  const [needsAway, setNeedsAway] = useState(false);
+  const bar = useMemo(() => barOf(speech, floor, needsAway), [speech, floor, needsAway]);
   const [barTall, setBarTall] = useState(ONE_LINE);
   const titleRef = useRef<TextHandle>(null);
   const openedBy = useRef<ViewInstance>(null);
@@ -110,8 +113,8 @@ function PhonePage({ state }: { state: StateKey }) {
       busy,
       saving,
       bottom,
-      onPress: (press: BarPress) => {
-        if (press === 'review' && !covered) onOpened(null);
+      onPress: (press: BarPress, by: ViewInstance | null) => {
+        if ((press === 'review' && !covered) || press === 'needs') onOpened(by);
         act({ act: press });
       },
       onTall: setBarTall,
@@ -153,6 +156,7 @@ function PhonePage({ state }: { state: StateKey }) {
             onRoom={onRoom}
             titleRef={titleRef}
             onOpened={onOpened}
+            onNeedsAway={setNeedsAway}
           />
           {overPage && stays && barAt(overTabs)}
         </SeatingRoomFrame>
@@ -177,6 +181,7 @@ function PhonePage({ state }: { state: StateKey }) {
       {sheet?.kind === 'current' && plan != null && (
         <CurrentSeats plan={plan} people={sheet.people} act={act} />
       )}
+      {sheet?.kind === 'needs' && <PickedNeeds cues={pickedNeeds(floor)} act={act} />}
       {overPage && !stays && barAt(overTabs)}
       {swap != null && plan != null && (
         <SwapAsk

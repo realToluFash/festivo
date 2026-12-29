@@ -16,7 +16,7 @@ import {
 } from './seatingRoomWords.ts';
 import { rowOf } from './seatingRoomRows.ts';
 
-export type BarPress = 'cancel' | 'undo' | 'review' | 'retry';
+export type BarPress = 'cancel' | 'undo' | 'review' | 'retry' | 'needs';
 
 export interface Bar {
   /** A prompt or a failed save keeps a space of its own over the tabs; a result floats, and goes by itself. */
@@ -137,10 +137,12 @@ function pressFor(said: Said): BarPress[] {
   return 'moves' in said ? ['undo'] : [];
 }
 
-export function barOf(speech: Speech, floor: Floor): Bar | null {
+/** `needsAway` while what the picked party needs has gone out of sight, on a phone alone. */
+export function barOf(speech: Speech, floor: Floor, needsAway = false): Bar | null {
   const { t } = speech;
   const { plan, failed, said, chair, picked } = floor;
   if (plan == null) return null;
+  const callsBack: BarPress[] = needsAway && picked != null ? ['needs', 'cancel'] : ['cancel'];
   if (failed?.save.kind === 'seat') {
     const { placement } = failed.save;
     const { guestId, placeId, chair: seat, alone } = placement;
@@ -166,7 +168,7 @@ export function barOf(speech: Speech, floor: Floor): Bar | null {
       stays: holds,
       words: saidWords(speech, plan, said),
       detail: null,
-      presses: holds ? ['cancel'] : pressFor(said),
+      presses: holds ? callsBack : pressFor(said),
     };
   }
   if (chair != null)
@@ -180,18 +182,19 @@ export function barOf(speech: Speech, floor: Floor): Bar | null {
 
   return party == null
     ? null
-    : { stays: true, words: promptFor(t, party), detail: null, presses: ['cancel'] };
+    : { stays: true, words: promptFor(t, party), detail: null, presses: callsBack };
 }
 
 export function pressWords(t: Say, press: BarPress): string {
   if (press === 'review') return story(t, 'reviewSeats');
+  if (press === 'needs') return story(t, 'showNeeds');
 
   return t({ cancel: 'seating.cancel', undo: 'seating.undo', retry: 'seating.tryAgain' }[press]);
 }
 
-/** Cancel waits for a save on its way, and what is sent for a connection too. A look at the seats waits for neither. */
+/** Cancel and a look at the needs wait for a save on its way, and what is sent for a connection too. A look at the seats waits for neither. */
 export function pressWaits(press: string, { busy, saving }: { busy: boolean; saving: boolean }) {
   if (press === 'review') return false;
 
-  return press === 'cancel' ? saving : busy;
+  return press === 'cancel' || press === 'needs' ? saving : busy;
 }

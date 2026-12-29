@@ -1,7 +1,15 @@
 import type { SeatingGuest, SeatingPlan } from '@soirely/api-client';
 import { type WaitingParty, partyTitle, seatingName } from '@soirely/domain';
 import { memo } from 'react';
-import { Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
+import {
+  Pressable,
+  ScrollView,
+  type StyleProp,
+  StyleSheet,
+  View,
+  type ViewInstance,
+  type ViewStyle,
+} from 'react-native';
 import type { Ref } from 'react';
 
 import { Glyph } from '../../components/Glyph.tsx';
@@ -287,6 +295,7 @@ interface PartyRowProps {
   party: WaitingParty;
   picked: boolean;
   cues: readonly AccessCue[];
+  needsRef: Ref<ViewInstance>;
   last: boolean;
   /** Not there to press: offline, or for somebody who may only look. */
   still: boolean;
@@ -298,6 +307,7 @@ export const PartyRow = memo(function PartyRow({
   party,
   picked,
   cues,
+  needsRef,
   last,
   still,
   onPick,
@@ -336,43 +346,57 @@ export const PartyRow = memo(function PartyRow({
         </View>
         {picked && <TickDisc />}
       </Pressable>
-      {picked && cues.length > 0 && <Needs cues={cues} />}
+      {picked && cues.length > 0 && <Needs ref={needsRef} cues={cues} />}
       {!last && <Rule inset={picked ? 0 : stacked ? 15 : 64} />}
     </Slice>
   );
 });
 
-export function Needs({ cues }: { cues: readonly AccessCue[] }) {
+export function Needs({ cues, ref }: { cues: readonly AccessCue[]; ref?: Ref<ViewInstance> }) {
   const { t } = useSpeech();
-  const mark = useMarkSize(14);
 
   return (
-    <View style={styles.needs} testID="demo.seatingRoom.needs">
+    <View ref={ref} collapsable={false} style={styles.needs} testID="demo.seatingRoom.needs">
       <Words size={13} weight="semibold" ink={INK2} accessible>
         {t('seating.needsOf')}
       </Words>
-      {cues.map(({ guest, needs }) => {
-        const name = seatingName(t, guest);
-        const words = needs.map((need) => t(NEED_WORDS[need]));
+      {cues.map((cue) => (
+        <PersonsNeeds key={cue.guest.id} cue={cue} size={13} />
+      ))}
+    </View>
+  );
+}
 
-        return (
-          <View key={guest.id} accessible accessibilityLabel={`${name}, ${words.join(', ')}`}>
-            <Words size={13} weight="semibold">
-              {name}
-            </Words>
-            {words.map((need) => (
-              <View key={need} style={styles.need}>
-                <AtFirstLine on words={13} mark={mark}>
-                  <Mark name="flag" size={mark} ink={INK2} weight={2.2} />
-                </AtFirstLine>
-                <Words size={13} style={shared.shrink}>
-                  {need}
-                </Words>
-              </View>
-            ))}
-          </View>
-        );
-      })}
+/** What one person needs, under their name. */
+export function PersonsNeeds({
+  cue,
+  size,
+  style,
+}: {
+  cue: AccessCue;
+  size: 13 | 15;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const { t } = useSpeech();
+  const mark = useMarkSize(size + 1);
+  const name = seatingName(t, cue.guest);
+  const words = cue.needs.map((need) => t(NEED_WORDS[need]));
+
+  return (
+    <View style={style} accessible accessibilityLabel={`${name}, ${words.join(', ')}`}>
+      <Words size={size} weight="semibold">
+        {name}
+      </Words>
+      {words.map((need) => (
+        <View key={need} style={styles.need}>
+          <AtFirstLine on words={size} mark={mark}>
+            <Mark name="flag" size={mark} ink={INK2} weight={2.2} />
+          </AtFirstLine>
+          <Words size={size} style={shared.shrink}>
+            {need}
+          </Words>
+        </View>
+      ))}
     </View>
   );
 }

@@ -275,6 +275,29 @@ export function scrollForPick({
   return y === offset ? null : y;
 }
 
+/** A resting place moved so that no row's actions stand half under the List's soft lower edge: on, while what stays at the top still does, or else back. */
+export function restsClear({
+  y,
+  most,
+  clear,
+  foot,
+  actions,
+}: {
+  y: number;
+  /** As far as it may go on. */
+  most: number;
+  /** How far down the List its soft edge starts, and how far down it ends. */
+  clear: number;
+  foot: number;
+  actions: readonly Band[];
+}): number {
+  const cut = actions.find(({ top, bottom }) => bottom > y + clear && top < y + foot);
+  if (cut == null) return y;
+  const on = cut.bottom - clear;
+
+  return on <= most ? on : Math.max(0, cut.top - foot);
+}
+
 export interface Placement {
   guestId: string;
   placeId: string;

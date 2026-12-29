@@ -41,6 +41,7 @@ export const ENGLISH = {
   showSeat: 'Show seat',
   showSeatOf: 'Show seat, {{name}}',
   reviewSeats: 'Review seats',
+  showNeeds: 'Show needs',
   spaceLine: 'Wheelchair space · {{state}}',
   currentSeats: 'Current seats',
   offGuestList: 'No longer on the guest list',

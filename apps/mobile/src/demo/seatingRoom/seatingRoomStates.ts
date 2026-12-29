@@ -30,7 +30,8 @@ import {
 import { type Language, sizesIn, speechIn, tableNamed } from './seatingRoomWords.ts';
 import { rowsOf } from './seatingRoomRows.ts';
 
-export type OpensAt = 'top' | 'tray' | 'tabs' | 'end';
+/** `past`: at the tables, on past their filters. */
+export type OpensAt = 'top' | 'tray' | 'tabs' | 'past' | 'end';
 
 export interface Start {
   floor: Floor;

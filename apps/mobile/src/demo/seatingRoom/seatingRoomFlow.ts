@@ -6,11 +6,12 @@ import type {
   SeatingPlan,
   TableShape,
 } from '@soirely/api-client';
-import { type TrayFilter, guestOf } from '@soirely/domain';
+import { type TrayFilter, guestOf, pickedParty } from '@soirely/domain';
 
 import { type ListRow, type ListTab, openingTab } from '../../kit/seatingList.ts';
 import { toggledUnusable } from '../../kit/seatingActs.ts';
 import {
+  type AccessCue,
   type Answer,
   type Desk,
   type Placement,
@@ -19,6 +20,7 @@ import {
   type RoomDraft,
   type RoomRead,
   type SavedNeeds,
+  accessCues,
   deskOf,
   done,
   isListed,
@@ -83,7 +85,8 @@ export type Sheet =
     }
   | { kind: 'add'; failed: Sent | null; noFit: boolean }
   | { kind: 'seats'; placeId: string; shown: SeatingChair | null; chosen: number | null }
-  | { kind: 'current'; people: readonly SeatingGuest[]; over: string | null };
+  | { kind: 'current'; people: readonly SeatingGuest[]; over: string | null }
+  | { kind: 'needs' };
 
 export interface Short {
   placement: Placement;
@@ -152,6 +155,7 @@ export type Act =
   | { act: 'notJust' }
   | { act: 'undo' }
   | { act: 'review' }
+  | { act: 'needs' }
   | { act: 'retry' }
   | { act: 'cancel' }
   | { act: 'close' }
@@ -339,6 +343,19 @@ function reviews(floor: Floor): Floor {
   });
 }
 
+/** What the picked party needs, for somebody who may see it. */
+export function pickedNeeds({ plan, picked, needs, may }: Floor): AccessCue[] {
+  const party = plan == null ? null : pickedParty(plan, picked);
+
+  return party == null ? [] : accessCues(party, needs, may);
+}
+
+function stillAsked(floor: Floor): Floor {
+  const over = floor.sheet?.kind === 'needs' && pickedNeeds(floor).length === 0;
+
+  return over ? { ...floor, sheet: null } : floor;
+}
+
 /** Back to the table whose seats it was opened over, while that table is still there. */
 function closes(floor: Floor): Floor {
   const { plan, sheet } = floor;
@@ -464,6 +481,8 @@ export function acted(floor: Floor, act: Act): Floor {
     }
     case 'review':
       return reviews(floor);
+    case 'needs':
+      return pickedNeeds(floor).length === 0 ? floor : { ...floor, sheet: { kind: 'needs' } };
     case 'retry':
       return retries(floor);
     case 'cancel':
@@ -473,7 +492,9 @@ export function acted(floor: Floor, act: Act): Floor {
     case 'heard':
       return { ...floor, said: null };
     case 'online':
-      return act.online ? refreshed({ ...floor, online: true }) : { ...floor, online: false };
+      return act.online
+        ? stillAsked(refreshed({ ...floor, online: true }))
+        : { ...floor, online: false };
     case 'read':
       return { ...floor, reading: 'loading' };
     case 'loaded':
