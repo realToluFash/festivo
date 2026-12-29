@@ -275,17 +275,24 @@ export function railOf(setup: Setup): RailEntry[] {
     why: setup.live && message === 'reminders' && needsReplyBy(setup) ? 'noReplyBy' : 'noUpcoming',
   }));
 
+  const sends = points.map((point, at): RailEntry => ({
+    kind: 'send',
+    point,
+    carriesCard: carriers.includes(point),
+    next: at === 0,
+  }));
+  const closesAt = repliesCloseAt(setup);
+  const closes: RailEntry[] =
+    setup.replyBy != null && closesAt > nowOf(setup)
+      ? [{ kind: 'marker', marker: 'repliesClose', day: setup.replyBy }]
+      : [];
+  const before = points.filter(({ at }) => at < closesAt).length;
+
   return [
     ...undated,
-    ...points.map((point, at): RailEntry => ({
-      kind: 'send',
-      point,
-      carriesCard: carriers.includes(point),
-      next: at === 0,
-    })),
-    ...(setup.replyBy != null && repliesCloseAt(setup) > nowOf(setup)
-      ? [{ kind: 'marker' as const, marker: 'repliesClose' as const, day: setup.replyBy }]
-      : []),
+    ...sends.slice(0, before),
+    ...closes,
+    ...sends.slice(before),
     { kind: 'marker', marker: 'event', day: eventDay(setup) },
   ];
 }
