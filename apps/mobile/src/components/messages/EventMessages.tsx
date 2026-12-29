@@ -4485,7 +4485,7 @@ export function EventMessages({
     const reachedLine =
       open.kind === 'reached' && shown != null ? reachedHeaderLine(t, shown, zone, locale) : line;
     const reachedHead = phone ? (
-      <View>
+      <View style={styles.reachedPhone}>
         <View style={styles.reachedTop}>
           <Back
             label={backLabel}
@@ -6156,6 +6156,7 @@ const styles = StyleSheet.create({
   sentHead: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceMd },
   gap: { gap: tokens.spaceMd },
   start: { alignSelf: 'flex-start' },
+  reachedPhone: { gap: tokens.spaceXl },
   reachedTop: { minHeight: 48, flexDirection: 'row', alignItems: 'center' },
   reachedTitle: { gap: tokens.spaceXxs },
   reachedPane: { gap: tokens.spaceSm },
