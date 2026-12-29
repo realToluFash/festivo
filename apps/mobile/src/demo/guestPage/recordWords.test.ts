@@ -111,15 +111,17 @@ describe('the words of Record a reply’s places (sc-202234)', () => {
 });
 
 describe('what a Save does, before and after the start (sc-190519)', () => {
+  const LINK = { en: 'link', es: 'enlace', fr: 'lien', pt: 'ligação' } as const;
+
   it.each(LANGUAGES)(
-    'drops only the last sentence of each line after the start in %s',
+    'promises a change from their link only before the start in %s',
     (language) => {
       const before = savedWords(t(language), 'Inês Duarte', false);
       const after = savedWords(t(language), 'Inês Duarte', true);
 
       for (const line of ['foot', 'replaces'] as const) {
-        expect(before[line].startsWith(`${after[line]} `)).toBe(true);
-        expect(before[line].slice(after[line].length + 1)).toMatch(/^[^.]+\.$/u);
+        expect(before[line]).toContain(LINK[language]);
+        expect(after[line]).not.toContain(LINK[language]);
       }
     },
   );
