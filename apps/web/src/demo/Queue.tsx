@@ -71,6 +71,13 @@ export function QueuePage() {
 
 function Queue({ name }: { name: QueueStateName }) {
   const [state, setState] = useState(() => seed(name));
+  const startAgain = useRef<HTMLButtonElement>(null);
+
+  function step(): void {
+    const next = advance(state);
+    setState(next);
+    if (next.step != null && STEP_LABEL[next.step] === '') startAgain.current?.focus();
+  }
 
   return (
     <div className="queue-page">
@@ -134,16 +141,20 @@ function Queue({ name }: { name: QueueStateName }) {
           Try it · the board’s own switches, not in the product
         </h2>
         <div className="queue-demo-buttons">
-          {state.step != null && STEP_LABEL[state.step] !== '' && (
-            <button
-              className="button demo-dense"
-              type="button"
-              onClick={() => setState(advance(state))}
-            >
-              {STEP_LABEL[state.step]}
-            </button>
-          )}
-          <button className="button demo-dense" type="button" onClick={() => setState(seed(name))}>
+          {state.step != null &&
+            (STEP_LABEL[state.step] === '' ? (
+              <p className="queue-meta">That was the last step.</p>
+            ) : (
+              <button className="button demo-dense" type="button" onClick={step}>
+                {STEP_LABEL[state.step]}
+              </button>
+            ))}
+          <button
+            ref={startAgain}
+            className="button demo-dense"
+            type="button"
+            onClick={() => setState(seed(name))}
+          >
             Start again
           </button>
           <button

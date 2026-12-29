@@ -237,6 +237,8 @@ describe('before Start service', () => {
     const first = advance(elsewhere);
     expect(person(first, 'A')).toBe('Next: Table 2');
     expect(lineAt(first, 'Table 2')).toBe('0 of 8 served · 8 to serve');
+    expect(first.places['Table 5']?.flag).toBe('1 nut allergy');
+    expect(first.places['Row C']?.flag).toBe('2 vegan');
   });
 
   it('says Nobody left to serve once served, and on a later course with nothing here', () => {
@@ -246,6 +248,8 @@ describe('before Start service', () => {
     const later = advance(served);
     expect(person(later, 'A')).toBe('Nobody left to serve');
     expect(lineAt(later, 'Table 2')).toBe('');
+    for (const name of later.queues.A)
+      expect(tagsFor(later, 'A', name).map((t) => t.label)).toEqual(['Served']);
     expect(advance(later)).toBe(later);
   });
 

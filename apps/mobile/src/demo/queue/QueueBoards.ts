@@ -18,7 +18,10 @@ const LEAD: Record<QueueStateName, readonly [string, string]> = {
   orderElsewhere: ['First order in another section', 'Section B is serving; Kunle’s name alone'],
   firstOrder: ['The section’s first order', 'Kunle’s line starts: Next: Table 2'],
   allServed: ['Section all served', 'Now it reads Nobody left to serve'],
-  laterCourse: ['A later course, nothing here', 'No counts, and still Nobody left to serve'],
+  laterCourse: [
+    'A later course, nothing here',
+    'Served stays, no counts, still Nobody left to serve',
+  ],
   nobodyDue: ['Nobody due at a table', 'Table 2 has no line; Table 10 reads 1 owed'],
   moved: ['Queue after Bring forward', 'Table 4 first, focus kept on it'],
   oneTable: ['Queue · one table', 'Section C: no Bring forward, Move up or Move down'],

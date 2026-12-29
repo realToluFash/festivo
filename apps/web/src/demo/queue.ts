@@ -17,6 +17,7 @@ export interface Place {
   owedAt: string;
   flag: string;
   trayOf: string;
+  servedEarlier: boolean;
 }
 
 export interface Section {
@@ -81,6 +82,7 @@ function place(
     owedAt: '',
     flag: '',
     trayOf: '',
+    servedEarlier: false,
     ...more,
   };
 }
@@ -204,7 +206,7 @@ export function upNext(s: QueueState, id: SectionId): string | null {
 }
 
 export function isServed(p: Place): boolean {
-  return p.total > 0 && p.served >= p.total;
+  return p.total > 0 ? p.served >= p.total : p.servedEarlier;
 }
 
 export function waiterSections(s: QueueState): SectionId[] {
@@ -550,6 +552,7 @@ const NOTHING_DUE = {
   owedAt: '',
   trayOf: '',
   flag: '',
+  servedEarlier: false,
 } as const;
 
 function inSection(s: QueueState, id: SectionId, change: (p: Place) => Partial<Place>): void {
@@ -562,8 +565,8 @@ function inSection(s: QueueState, id: SectionId, change: (p: Place) => Partial<P
 function firstOrder(s: QueueState, id: SectionId): void {
   s.ordered.push(id);
   inSection(s, id, (p) => {
-    const due = sectionOf(id).places.find((x) => x.name === p.name)?.total ?? 0;
-    return { ...NOTHING_DUE, total: due, toServe: due };
+    const { total = 0, flag = '' } = sectionOf(id).places.find((x) => x.name === p.name) ?? {};
+    return { ...NOTHING_DUE, total, toServe: total, flag };
   });
 }
 
@@ -588,7 +591,7 @@ export function advance(s0: QueueState): QueueState {
     inSection(s, 'A', (p) => ({ ...NOTHING_DUE, served: p.total, total: p.total }));
   if (to === 'later') {
     s.course = 'Dessert';
-    inSection(s, 'A', () => NOTHING_DUE);
+    inSection(s, 'A', (p) => ({ ...NOTHING_DUE, servedEarlier: isServed(p) }));
   }
   return s;
 }

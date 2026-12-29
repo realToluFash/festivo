@@ -112,6 +112,8 @@ describe('/demo/queue (sc-36033)', () => {
     expect(onIt()).toBe('On itKAKunle AjayiNobody left to serve');
     step('Next course, no orders in Section A');
     expect(onIt()).toBe('On itKAKunle AjayiNobody left to serve');
+    expect(screen.getByText('That was the last step.')).toBeTruthy();
+    expect(document.activeElement).toBe(button('Start again'));
     expect(placed()).toBeTruthy();
   });
 
