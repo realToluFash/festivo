@@ -31,6 +31,25 @@ describe('New’s unconfirmed send, on the page (sc-203546)', () => {
     );
   });
 
+  it('sends or schedules a draft once, however quickly it is pressed again', () => {
+    for (const press of [
+      between('const send = (written', 'const cancelUnconfirmed ='),
+      between('const scheduleNew = (at', 'const editWrite ='),
+    ]) {
+      const taken = press.indexOf('if (!takesPress(takenDraft, draft)) return;');
+
+      expect(taken).toBeGreaterThan(-1);
+      expect(taken).toBeLessThan(press.indexOf('sendKey('));
+      expect(taken).toBeLessThan(press.indexOf('messageRequest('));
+    }
+    expect(between('const openLater = (', 'const laterRefused =')).toContain(
+      'takenDraft.current === draft) return;',
+    );
+    expect(page).toMatch(
+      /currentDraft\.current = draft;\s*takenDraft\.current = null;\s*\}, \[draft\]\);/u,
+    );
+  });
+
   it('says the first status behind the move to Check status, in the app and the demo', () => {
     expect(read('./useUnconfirmedSend.ts')).toMatch(
       /moment === 'appeared'\s*\? moveThenSay\(unsureLine\(unsure, t\), toStatus\)/u,

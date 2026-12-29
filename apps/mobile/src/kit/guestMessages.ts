@@ -326,6 +326,14 @@ type FollowUpDraft = {
     | { kind: 'check'; channels: readonly GuestMessageChannel[]; going?: Going | undefined };
 };
 
+/** False for a second press on a draft already taken: a press can come before the render that greys Send. */
+export function takesPress<Draft>(taken: { current: Draft | null }, draft: Draft): boolean {
+  if (taken.current === draft) return false;
+  taken.current = draft;
+
+  return true;
+}
+
 export function confirmCheckedFollowUp<Draft extends FollowUpDraft>(
   draft: Draft | null,
   confirmed: { current: Draft | null },

@@ -144,6 +144,7 @@ import {
   messageRequest,
   sendFailed,
   sendProblem,
+  takesPress,
   refusalWords,
   answering,
   WAITING,
@@ -713,8 +714,10 @@ export function EventMessages({
   const [draft, setDraft] = useState<Draft | null>(null);
   const currentDraft = useRef(draft);
   const confirmedFollowUp = useRef<Draft | null>(null);
+  const takenDraft = useRef<Draft | null>(null);
   useLayoutEffect(() => {
     currentDraft.current = draft;
+    takenDraft.current = null;
   }, [draft]);
   const [reminder, setReminder] = useState<Reminder>(null);
   const [remindedOf, setRemindedOf] = useState<string | null>(null);
@@ -2117,6 +2120,8 @@ export function EventMessages({
     if (draft == null || waits(draft.step)) return;
     const follows = draft.follows?.id ?? null;
     if (follows != null && followRecipients === 0) return;
+    if (!takesPress(takenDraft, draft)) return;
+    setLater((was) => (was?.for === 'new' ? null : was));
 
     const beforeSend = cancelledChecks.current.get(follows ?? '') ?? 0;
     key.current = sendKey(
@@ -2620,13 +2625,15 @@ export function EventMessages({
     editing?.id === one.id && one.state !== 'scheduled' ? editing.was : one;
   const shown = conversation == null ? null : asShown(conversation);
 
-  const openLater = (forWhat: 'new' | 'edit', at: string | null) =>
+  const openLater = (forWhat: 'new' | 'edit', at: string | null) => {
+    if (forWhat === 'new' && draft != null && takenDraft.current === draft) return;
     setLater({
       for: forWhat,
       at: at ?? laterFirst(endsAt, serverClock.now().getTime()),
       refused: null,
       busy: false,
     });
+  };
 
   const laterRefused = (error: unknown): boolean => {
     const said =
@@ -2650,6 +2657,7 @@ export function EventMessages({
 
       return;
     }
+    if (!takesPress(takenDraft, draft)) return;
     const beforeSend = cancelledChecks.current.get(follows ?? '') ?? 0;
     key.current = sendKey(
       draft.request ?? (follows == null ? null : key.current),
