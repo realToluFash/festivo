@@ -7,7 +7,6 @@ namespace App\Domain\Messaging\Interfaces;
 use App\Domain\Messaging\Exception\MailProviderUnavailable;
 use DateTimeImmutable;
 
-/** Where the mail provider leaves the mail it received. */
 interface InboundMailStoreInterface
 {
     /**
