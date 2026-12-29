@@ -28,7 +28,7 @@ import { useAssistantWord } from '../overviewStages/useAssistantWord.ts';
 import { Landscape } from '../settings/Frame.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
 
-const FOOT_FADE = 112;
+export const FOOT_FADE = 112;
 const PAGE_ACTIONS = 'Page actions';
 
 export type Area = Extract<AreaKey, 'messages' | 'guests'>;
@@ -117,7 +117,7 @@ function Framed({
     }),
     [shell, ask],
   );
-  usePreventRemove(holds, () => ask(NOWHERE));
+  usePreventRemove(holds, ({ repeat }) => ask(repeat));
   const toArea = (next: AreaKey) => {
     const way = ways[AREA_WORDS[next]];
     if (next === 'messages' || next === 'guests') ask(() => onArea(next));

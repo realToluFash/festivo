@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Composer } from './WriteComposer.tsx';
 import { SpeechProvider } from './WriteSpeech.tsx';
-import type { Act, Flow } from './writeFlow.ts';
+import { type Act, type Flow, writtenTo } from './writeFlow.ts';
 import { CHOSEN } from './writeSample.ts';
 import { COMING, type StateKey, STARTS } from './writeStates.ts';
 import type { Language } from './writeWords.ts';
@@ -81,6 +81,7 @@ vi.mock('../coverEditor/CoverEditorKit.tsx', () => ({
     <p data-testid={testID}>{words}</p>
   ),
 }));
+vi.mock('../FieldHint.tsx', () => ({ FieldHint: () => null }));
 vi.mock('../overviewStages/StageMarks.tsx', () => ({
   AtFirstLine: Drawn,
   PillWords: Drawn,
@@ -120,7 +121,6 @@ vi.mock('./WriteLayer.tsx', () => ({
 vi.mock('./WriteParts.tsx', () => ({
   BarPill: Pressed,
   ErrorLine: () => null,
-  FieldHint: () => null,
   HelpLine: ({ words }: { words: string }) => <p data-testid="editing">{words}</p>,
   RULE: '',
   SheetBar: ({ title, under, end }: { title: string; under: ReactNode; end: ReactNode }) => (
@@ -209,12 +209,26 @@ describe('the box of a scheduled message', () => {
     ]);
   });
 
-  it('says chosen and filtered guests by the phrase that has their number or their conditions', () => {
+  it('says chosen guests by the phrase that has their number, and a filter’s conditions with its count', () => {
     draw(flowOf('edit', { to: { kind: 'chosen', ids: CHOSEN } }));
     expect(find('demo.write.to.saved')?.textContent).toBe('To 3 selected guests');
-    draw(flowOf('edit', { to: { kind: 'filter', conditions: [{ type: 'hasMobile' }] } }));
+    expect(said('demo.write.to.saved')).toBe('To 3 selected guests');
+    const filtered = flowOf('edit', {
+      to: {
+        kind: 'filter',
+        conditions: [{ type: 'inGroup', groupId: 'bride' }, { type: 'hasMobile' }],
+      },
+    });
+    const count = writtenTo(filtered).length;
+    draw(filtered);
 
-    expect(find('demo.write.to.saved')?.textContent).toBe('To guests matching Has a mobile number');
+    expect(count).toBeGreaterThan(1);
+    expect(find('demo.write.to.saved')?.textContent).toBe(
+      `To guests matching Is in group: Bride’s side · Has a mobile number·${count} guests`,
+    );
+    expect(said('demo.write.to.saved')).toBe(
+      `To guests matching Is in group: Bride’s side. Has a mobile number. ${count} guests`,
+    );
   });
 
   it('has Change when beside Insert and Preview, which a new message has not', () => {

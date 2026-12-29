@@ -136,7 +136,7 @@ export function toLine(t: Say, to: To, saved: readonly Saved[]): Line {
   return paused(t('eventMessages.toAudience', { audience: chipWord(t, to, saved) }));
 }
 
-/** Under the box's title while To is out of sight: short enough for a phone's bar. Its parts, as it may take two lines. */
+/** Under the box's title while To is out of sight: short enough for a phone's bar. Its count is a part of its own, as it may take two lines. */
 export function barLine(t: Say, to: To, saved: readonly Saved[], count: number): readonly string[] {
   const guests = guestCount(t, count);
   if (to.kind === 'chosen') return [story(t, 'toTicked', { count })];
@@ -147,7 +147,9 @@ export function barLine(t: Say, to: To, saved: readonly Saved[], count: number):
       ? story(t, 'toAll', { guestCount: guests })
       : story(t, 'toNamed', { audience: chipWord(t, to, saved), guestCount: guests });
 
-  return words.split(DOT);
+  const at = words.lastIndexOf(DOT);
+
+  return [words.slice(0, at), words.slice(at + DOT.length)];
 }
 
 /** Over the check's heading. A title of spaces is no title. */

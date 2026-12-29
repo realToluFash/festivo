@@ -8,7 +8,7 @@ import {
   type ViewInstance,
 } from 'react-native';
 
-import { TextField } from '../../components/Field.tsx';
+import { useDrawnSize } from '../../components/Field.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
 import { putKeysAway, putKeysDownThen } from '../../components/keyboardWatch.ts';
 import type { ScreenReaderTarget } from '../../components/screenReaderFocus.ts';
@@ -21,6 +21,7 @@ import {
 } from '../../components/SummaryOverlays.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { FieldBox, Helper, KitMark, Notice } from '../coverEditor/CoverEditorKit.tsx';
+import { HintedField } from '../HintedField.tsx';
 import { PillWords, Words, useMarkSize, useTextScale } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { ErrorLine } from '../writeToGuests/WriteParts.tsx';
@@ -45,6 +46,7 @@ const PILLS_TALLER = 26;
 const UPRIGHT_FOOT = 36;
 /** Side by side, the two labels and their marks still have room at this size of text. */
 const BESIDE_UP_TO = 1.2;
+const TYPED = 17;
 const HINTED = { width: 2400, length: 1800 } as const;
 const SIDES: readonly Side[] = ['width', 'length'];
 
@@ -312,10 +314,11 @@ export function SizeField({
   testID: string;
 }) {
   const [focused, setFocused] = useState(false);
+  const { scale } = useDrawnSize(styles.input, undefined);
 
   return (
     <View style={[styles.box, focused && styles.boxFocused, wrong && styles.boxWrong]}>
-      <TextField
+      <HintedField
         ref={ref}
         value={value}
         onChangeText={onChange}
@@ -323,8 +326,10 @@ export function SizeField({
         onBlur={() => setFocused(false)}
         submitting={held}
         wrong={wrong}
-        placeholder={placeholder}
-        placeholderTextColor={INK2}
+        hint={placeholder}
+        size={TYPED * scale}
+        ink={INK2}
+        figures
         autoCorrect={false}
         keyboardType={numeric ? 'numbers-and-punctuation' : 'default'}
         returnKeyType="done"
@@ -466,14 +471,12 @@ const styles = StyleSheet.create({
   boxFocused: { borderWidth: 2, borderColor: tokens.colorAccent, paddingHorizontal: 11 },
   boxWrong: { borderWidth: 1.5, borderColor: tokens.colorBroken, paddingHorizontal: 11.5 },
   input: {
-    flex: 1,
-    minWidth: 0,
     minHeight: 44,
     paddingHorizontal: 0,
     paddingVertical: 0,
     borderWidth: 0,
     backgroundColor: 'transparent',
-    fontSize: 17,
+    fontSize: TYPED,
     fontVariant: ['tabular-nums'],
     color: tokens.colorInk,
   },

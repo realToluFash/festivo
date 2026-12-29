@@ -67,6 +67,8 @@ import {
   formPlaces,
   headingLine,
   holderOf,
+  isLongStart,
+  isNextDay,
   itemsOn,
   lastsCell,
   lastsHelp,
@@ -1273,7 +1275,15 @@ function PlaceTable({
                     <MoveCell one={one} move={move} />
                   </td>
                 )}
-                <td className="ro-starts">
+                <td
+                  className={[
+                    'ro-starts',
+                    isNextDay(one) && 'is-next-day',
+                    isLongStart(startsCell(one, reader, t)) && 'is-long',
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                >
                   {startsCell(one, reader, t)}
                   {dropWords(one.id)}
                 </td>

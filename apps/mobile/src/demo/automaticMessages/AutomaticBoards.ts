@@ -1,4 +1,4 @@
-import { BOARD_OF, type StateKey, STATE_KEYS, stateHref } from './automaticStates.ts';
+import { BOARD_OF, REDRAWN, type StateKey, STATE_KEYS, stateHref } from './automaticStates.ts';
 
 const SAYS: Readonly<Record<StateKey, readonly [title: string, what: string]>> = {
   messages: ['Messages', 'Each automatic message with its state, and the way in'],
@@ -50,6 +50,54 @@ const SAYS: Readonly<Record<StateKey, readonly [title: string, what: string]>> =
   'preview-rules': ['The preview, delivery rules open', 'This message’s own paragraph'],
   'channels-not-saved': ['Channels, a save that failed', 'The next press goes through'],
   'switch-not-saved': ['A switch that did not save', 'The next press goes through'],
+  'paid-not-saved': ['A paid change that did not save', 'Channels closed: its card says so'],
+  'paid-not-saved-channels': [
+    'A paid change that did not save, Channels open',
+    'The next press goes through',
+  ],
+  'paid-not-saved-in-sight': [
+    'A paid save fails with its card in sight',
+    'After a moment, the timeline brings the line over the tabs',
+  ],
+  'paid-not-saved-scrolled-away': [
+    'A paid save fails with its card out of sight',
+    'After a moment, a brief notice; nothing moves',
+  ],
+  'paid-not-saved-on-messages': [
+    'A paid save fails back on Messages',
+    'After a moment, the same brief notice',
+  ],
+  'three-not-saved': ['Three paid changes that did not save', 'A line for each, on its own card'],
+  'three-not-saved-channels': [
+    'Three that did not save, Channels open',
+    'Each switch as it is saved, and the next press goes through',
+  ],
+  'one-tried-again': ['One of the three tried again', 'Saved, and its line alone has gone'],
+  'text-alone-texts-on': [
+    'A guest only a text reaches, texts on',
+    'Before you come goes to 63, that guest with them',
+  ],
+  'text-alone-texts-off': [
+    'The same guest, texts off',
+    'It goes to 62, wherever the figure is said',
+  ],
+  'whatsapp-tried-first': [
+    'Three that did not save, WhatsApp tried first',
+    'Its line has gone, and SMS would use fewer credits',
+  ],
+  'retry-on-its-way': [
+    'A retry on its way',
+    'For six seconds; the lines stay until it saves, and pressing does nothing',
+  ],
+  'retry-not-saved': [
+    'A retry that fails again',
+    'After six seconds Saving… goes and both lines stay (not drawn)',
+  ],
+  'two-still-not-saved': ['Two of the three still to try', 'Channels closed'],
+  'paid-saves-slowly': [
+    'Paid changes that save slowly',
+    'Each takes six seconds and is lost the first time: close Channels, scroll or leave meanwhile (not drawn)',
+  ],
   'not-saved-again': [
     'Offline: it fails again',
     'Every switch and every preview is refused, and nothing changes (not drawn)',
@@ -77,10 +125,12 @@ export interface AutomaticBoard {
 export const AUTOMATIC_BOARDS: readonly AutomaticBoard[] = STATE_KEYS.map((state) => {
   const [title, what] = SAYS[state];
   const board = BOARD_OF[state];
+  const again = REDRAWN[state];
+  const drawn = again == null ? `board ${Number(board)}` : `boards ${Number(board)} and ${again}`;
 
   return {
     title,
-    what: board == null ? what : `${what} (board ${Number(board)})`,
+    what: board == null ? what : `${what} (${drawn})`,
     href: stateHref(state),
   };
 });

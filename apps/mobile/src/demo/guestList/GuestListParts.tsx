@@ -14,7 +14,6 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
 
-import { TextField } from '../../components/Field.tsx';
 import { useFocusedFieldWatch } from '../../components/focusedField.ts';
 import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import type { ScreenReaderTarget } from '../../components/screenReaderFocus.ts';
@@ -22,6 +21,7 @@ import { useShellLayout } from '../../components/settingsShell.ts';
 import { type Anchor, AnchoredMenu } from '../../components/SummaryOverlays.tsx';
 import { titleWithInkRoom } from '../../components/titleWidth.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { HintedField } from '../HintedField.tsx';
 import {
   AtFirstLine,
   BarWords,
@@ -427,14 +427,15 @@ export function SearchField({
       testID="demo.guestList.search"
     >
       <Glyph name="search" size={20} ink={SECONDARY} weight={2.2} />
-      <TextField
+      <HintedField
         ref={field}
         value={value}
         onChangeText={onChange}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
-        placeholder={WORDS.find}
-        placeholderTextColor={SECONDARY}
+        hint={WORDS.find}
+        size={17 * scale}
+        ink={SECONDARY}
         autoCorrect={false}
         autoCapitalize="none"
         returnKeyType="search"
@@ -1189,8 +1190,6 @@ const styles = StyleSheet.create({
     paddingRight: 9.5,
   },
   searchInput: {
-    flex: 1,
-    minWidth: 0,
     minHeight: 44,
     paddingHorizontal: 0,
     paddingVertical: 0,

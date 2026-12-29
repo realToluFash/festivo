@@ -83,7 +83,7 @@ vi.mock('../../components/SummaryOverlays.tsx', () => ({
     return props.children;
   },
 }));
-vi.mock('../../components/Field.tsx', () => ({ TextField: () => null }));
+vi.mock('../HintedField.tsx', () => ({ HintedField: () => null }));
 vi.mock('../../components/focusedField.ts', () => ({ useFocusedFieldWatch: () => undefined }));
 vi.mock('../../components/Glyph.tsx', () => ({ Glyph: () => null }));
 vi.mock('../../components/settingsShell.ts', () => ({ useShellLayout: () => 'phone' }));

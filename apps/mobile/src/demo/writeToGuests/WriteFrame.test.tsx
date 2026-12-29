@@ -12,7 +12,7 @@ import { SpeechProvider } from './WriteSpeech.tsx';
 const app = vi.hoisted(() => ({
   went: [] as string[],
   held: false,
-  swipe: () => undefined as void,
+  swipe: (_stopped: { repeat: () => void }) => undefined as void,
 }));
 const { Drawn, Pressed } = vi.hoisted(() => {
   interface DrawnProps {
@@ -33,7 +33,7 @@ const { Drawn, Pressed } = vi.hoisted(() => {
 
 vi.mock('expo-router', () => ({
   router: { dismissTo: () => app.went.push('Events') },
-  usePreventRemove: (held: boolean, onSwipe: () => void) => {
+  usePreventRemove: (held: boolean, onSwipe: typeof app.swipe) => {
     app.held = held;
     app.swipe = onSwipe;
   },
@@ -187,10 +187,12 @@ it('has the app’s band over the list and the message while offline, and no lon
   expect(band()).toBe(false);
 });
 
-it('stops iOS’s swipe back for the same question', () => {
-  let asked = 0;
-  draw({ holds: true, ask: () => (asked += 1) });
-  act(() => app.swipe());
+it('stops iOS’s swipe back for the same question, which lets it leave later', () => {
+  const asked: (() => void)[] = [];
+  draw({ holds: true, ask: (one) => asked.push(one) });
+  act(() => app.swipe({ repeat: go('off the page') }));
+  expect([app.held, app.went, asked.length]).toEqual([true, [], 1]);
+  asked[0]?.();
 
-  expect([app.held, asked]).toEqual([true, 1]);
+  expect(app.went).toEqual(['off the page']);
 });

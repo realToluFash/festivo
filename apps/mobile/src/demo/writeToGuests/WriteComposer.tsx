@@ -17,6 +17,7 @@ import { useWindowOrigin } from '../../components/Screen.tsx';
 import { useShellLayout } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { FieldBox, KitMark, Notice } from '../coverEditor/CoverEditorKit.tsx';
+import { FieldHint } from '../FieldHint.tsx';
 import {
   AtFirstLine,
   PillWords,
@@ -28,7 +29,7 @@ import {
 import { Facts } from './WriteFacts.tsx';
 import { MessageField, lineOf } from './WriteField.tsx';
 import { type BodyHandle, LayerBody, useKeysAtFoot, useWholeWindow } from './WriteLayer.tsx';
-import { BarPill, ErrorLine, FieldHint, HelpLine, RULE, SheetBar, TickBox } from './WriteParts.tsx';
+import { BarPill, ErrorLine, HelpLine, RULE, SheetBar, TickBox } from './WriteParts.tsx';
 import { MessagePreview } from './WritePreview.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
 import { type Act, type Flow, maySend, writtenTo } from './writeFlow.ts';
@@ -464,17 +465,15 @@ function SavedTo({ flow, onLine }: { flow: Flow; onLine: (ends: number) => void 
   const { to } = flow.written;
   const named = to.kind === 'preset' || to.kind === 'saved';
   const phrase = toLine(t, to, flow.saved);
+  const count = guestCount(t, writtenTo(flow).length);
+  const counted = to.kind === 'filter' ? [count] : [];
 
   return (
     <Row>
       <Fixed
         label={named ? t('eventMessages.to') : null}
-        facts={
-          named
-            ? [chipWord(t, to, flow.saved), guestCount(t, writtenTo(flow).length)]
-            : [phrase.shown]
-        }
-        {...(named ? {} : { said: phrase.said })}
+        facts={named ? [chipWord(t, to, flow.saved), count] : [phrase.shown, ...counted]}
+        {...(named ? {} : { said: [phrase.said, ...counted].join('. ') })}
         onLine={onLine}
         testID="demo.write.to.saved"
       />
