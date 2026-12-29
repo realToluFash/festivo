@@ -214,6 +214,7 @@ final class PlanChangeTest extends ApiTestCase
         $this->signIn($this->owner);
 
         self::assertTrue($this->enquire()['sent']);
+        $this->assertPlanChangeAudit('organisation.plan_enquiry_sent', [$from->value, 'enterprise']);
 
         $adds = Vec\filter($this->enquiryLines(), static fn (string $line): bool => Str\starts_with($line, 'Adds'));
         self::assertCount(1, $adds);
