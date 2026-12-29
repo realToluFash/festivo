@@ -879,7 +879,7 @@
     "front_page_card.title": "La liste d’invités qui reste à jour",
     "front_page_card.description": "Les invités répondent sur leur propre page, ce qui vous évite de ressaisir leurs réponses.",
     "pricing_card.title": "Tarifs de Soirely",
-    "pricing_card.description": "Choisissez votre pays pour connaître le prix des forfaits et savoir comment la TVA s’applique.",
+    "pricing_card.description": "Choisissez votre pays pour voir le prix des forfaits et la TVA applicable.",
     "account.former_member": "Ancien membre",
     "account.being_deleted": "Ce compte est en cours de suppression. Il sera supprimé au plus tard le {date}.",
     "account.no_account": "Aucun compte Soirely n’utilise ces identifiants pour se connecter.",
