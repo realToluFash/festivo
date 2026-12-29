@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
 } from 'react';
@@ -39,6 +40,7 @@ import {
   useTextScale,
 } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
+import { useBandPlace } from './BandPlace.tsx';
 import { EventKept, useEventKept } from './EventKept.tsx';
 import {
   AllergyChip,
@@ -833,6 +835,23 @@ export function PhoneList({
     if (!beside) room.current = kept.tall + controls;
   }, [beside, controls, kept.tall]);
   const press = usePressEnds(frame, !beside, props.tapGoesOn);
+  const closed = items.find(
+    (item) =>
+      item.kind === 'row' &&
+      !foldOpen(item.row, view.choice, pressed, inHandGuest === item.row.guest.id),
+  );
+  const [, onClosedMeasured] = useReducer((times: number) => times + 1, 0);
+  const closedTall = closed == null ? 0 : heights.tall(closed, scale);
+  const [tallest, setTallest] = useState({ scale, tall: controls });
+  const onControls = useCallback(
+    (tall: number) => {
+      setControls(tall);
+      setTallest((was) => (was.scale === scale && was.tall >= tall ? was : { scale, tall }));
+    },
+    [scale],
+  );
+  const band = useBandPlace(beside ? null : tallest.tall + foot + closedTall);
+  const moving = band.moving != null && <View style={styles.movingBand}>{band.moving}</View>;
   const [scrolls] = useState(scrollsOf);
   const [returning] = useState(holdingOf);
   const placing = useMemo(
@@ -927,6 +946,7 @@ export function PhoneList({
           renderItem={() => null}
           ListHeaderComponent={
             <View onStartShouldSetResponderCapture={press.takesPress}>
+              {moving}
               <GuestsTitle
                 phone
                 size={28}
@@ -985,6 +1005,7 @@ export function PhoneList({
       }}
       onStartShouldSetResponderCapture={press.takesPress}
     >
+      {moving}
       <GuestsTitle
         phone={!beside}
         size={28}
@@ -1087,9 +1108,10 @@ export function PhoneList({
               section={item.section}
               count={drawn.count}
               takesPress={press.takesPress}
-              onLayout={({ nativeEvent: { layout } }) =>
-                heights.measured(item, layout.height, layout.width, scale)
-              }
+              onLayout={({ nativeEvent: { layout } }) => {
+                heights.measured(item, layout.height, layout.width, scale);
+                if (item.key === closed?.key) onClosedMeasured();
+              }}
             >
               {item.kind === 'heading' ? (
                 <View
@@ -1151,7 +1173,7 @@ export function PhoneList({
             const stands = at == null ? [] : items.slice(at, at + 2);
             if (!beside) props.onPlace(stands.find((item) => item.kind === 'row')?.key ?? null);
             setPast(!beside && head > 0 && nativeEvent.contentOffset.y >= head - kept.tall);
-            setMoved(nativeEvent.contentOffset.y >= LIST_TOP - KEPT_ABOVE);
+            setMoved(nativeEvent.contentOffset.y >= band.tall + LIST_TOP - KEPT_ABOVE);
             settle(stands[0]?.section ?? null);
           }}
           scrollEventThrottle={16}
@@ -1178,7 +1200,7 @@ export function PhoneList({
             shows={past}
             section={sections?.[current] ?? null}
             props={props}
-            onTall={setControls}
+            onTall={onControls}
             onSearch={() => {
               onTouched();
               list.current?.scrollToOffset({ offset: 0, animated: true });
@@ -1313,5 +1335,10 @@ const styles = StyleSheet.create({
   },
   pinnedControlsStacked: { alignSelf: 'flex-end' },
   unseen: { opacity: 0 },
+  movingBand: {
+    marginTop: -LIST_TOP,
+    marginHorizontal: -tokens.spaceXxl,
+    marginBottom: LIST_TOP,
+  },
   emptyPage: { paddingTop: tokens.spaceSm, paddingHorizontal: tokens.spaceXxl },
 });

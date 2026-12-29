@@ -31,6 +31,7 @@ import { EventBar, EventSidebar, MoreSheet } from '../events/EventFrame.tsx';
 import type { Shown } from '../events/EventsModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
 import { AREA_WORDS } from '../events/EventsWords.ts';
+import { OfflineBandBox } from '../OfflineBandBox.tsx';
 import { ActionsMenu } from '../pagePattern/PagePatternParts.tsx';
 import { Landscape } from '../settings/Frame.tsx';
 import { AreaStrip } from './AreaStrip.tsx';
@@ -50,7 +51,7 @@ import {
 } from './overviewStagesFit.ts';
 import { EVENTS_HREF, type PageAction, type Reader, pageActions } from './overviewStagesRules.ts';
 import type { StageSample } from './overviewStagesSample.ts';
-import { BOARD, JEWELS } from './overviewStagesTokens.ts';
+import { BOARD } from './overviewStagesTokens.ts';
 import { placeKept } from './placeKept.ts';
 import { useAssistantWord } from './useAssistantWord.ts';
 
@@ -502,32 +503,17 @@ function OfflineBand({ asOf, side, onRetry }: { asOf: string; side: number; onRe
   useReadOut(words);
 
   return (
-    <View style={[styles.band, { paddingHorizontal: side }]} testID="demo.overviewStages.offline">
-      <Glyph name="wifiOff" size={16} ink={tokens.colorInkOnDark} weight={2.4} />
-      <BarWords
-        size={14}
-        weight="semibold"
-        ink={tokens.colorInkOnDark}
-        figures
-        accessible
-        style={styles.grow}
-      >
-        {words}
-      </BarWords>
-      <Pressable
-        onPress={onRetry}
-        style={({ pressed }) => [styles.bandTarget, pressed && styles.pressed]}
-        accessibilityRole="button"
-        accessibilityLabel="Try again"
-        testID="demo.overviewStages.offline.retry"
-      >
-        <View style={styles.bandPill}>
-          <BarWords size={14} weight="semibold" ink={JEWELS.topaz[0]}>
-            Try again
-          </BarWords>
-        </View>
-      </Pressable>
-    </View>
+    <OfflineBandBox
+      words={words}
+      retry="Try again"
+      start={side}
+      end={side}
+      pillPadding={tokens.spaceLg}
+      least={48}
+      style={styles.band}
+      onRetry={onRetry}
+      testID="demo.overviewStages.offline"
+    />
   );
 }
 
@@ -573,22 +559,7 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     backgroundColor: tokens.colorCard,
   },
-  band: {
-    minHeight: 48,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: tokens.spaceSm,
-    paddingVertical: tokens.spaceHair,
-    backgroundImage: BOARD.bandFill,
-  },
-  bandTarget: { minHeight: tokens.sizeHit, justifyContent: 'center' },
-  bandPill: {
-    minHeight: 32,
-    justifyContent: 'center',
-    paddingHorizontal: tokens.spaceLg,
-    borderRadius: tokens.spaceXl,
-    backgroundColor: tokens.colorCard,
-  },
+  band: { backgroundImage: BOARD.bandFill },
   fade: {
     position: 'absolute',
     left: 0,

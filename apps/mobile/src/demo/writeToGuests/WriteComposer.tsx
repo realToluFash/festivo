@@ -51,7 +51,6 @@ import {
   chipWord,
   countLine,
   deliveryLine,
-  guestCount,
   laterDate,
   laterTime,
   plannedLines,
@@ -308,7 +307,7 @@ export function Composer({
                 onLine={(toLine) => placed({ toLine })}
               />
             ) : (
-              <SavedTo flow={flow} onLine={(toLine) => placed({ toLine })} />
+              <SavedTo flow={flow} asOf={asOf} onLine={(toLine) => placed({ toLine })} />
             )}
           </View>
           <ByRow flow={flow} act={act} />
@@ -578,20 +577,33 @@ function ToRow({
 }
 
 /** Fixed once a message is scheduled. An audience with no name of its own is a phrase that begins with To. */
-function SavedTo({ flow, onLine }: { flow: Flow; onLine: (ends: number) => void }) {
+function SavedTo({
+  flow,
+  asOf,
+  onLine,
+}: {
+  flow: Flow;
+  asOf: string | null;
+  onLine: (ends: number) => void;
+}) {
   const { t } = useSpeech();
   const { to } = flow.written;
   const named = to.kind === 'preset' || to.kind === 'saved';
   const phrase = toLine(t, to, flow.saved, nameAlone(flow));
-  const count = guestCount(t, writtenTo(flow).length);
-  const counted = to.kind === 'filter' ? [count] : [];
+  const count = countLine(t, writtenTo(flow).length, asOf);
+  const word = chipWord(t, to, flow.saved);
+  const filtered = to.kind === 'filter';
 
   return (
     <Row>
       <Fixed
         label={named ? t('eventMessages.to') : null}
-        facts={named ? [chipWord(t, to, flow.saved), count] : [phrase.shown, ...counted]}
-        {...(named ? {} : { said: [phrase.said, ...counted].join('. ') })}
+        facts={[named ? word : phrase.shown, ...(named || filtered ? count.shown : [])]}
+        said={
+          named
+            ? `${t('eventMessages.to')}: ${word}, ${count.said}`
+            : [phrase.said, ...(filtered ? [count.said] : [])].join('. ')
+        }
         onLine={onLine}
         testID="demo.write.to.saved"
       />

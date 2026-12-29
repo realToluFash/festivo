@@ -31,6 +31,8 @@ const STORY = {
     onTheirPage: 'The message appears on their page.',
     onTheirPageWith: 'The message appears on their page, with a notice by {{channels}}.',
     allScope: 'All guests can include guests who are not coming or have not been invited yet.',
+    goesOnTheirPage: 'Your message goes on their page.',
+    theirPageAndEmail: 'Page and email · {{count, number}}',
     pageAndEmail: 'Page and email · {{count, number}}',
     pageOnly: 'Page only · {{count, number}}',
     pageOnlyAlone: 'Page only',
@@ -90,6 +92,8 @@ const STORY = {
     onTheirPageWith: 'El mensaje aparece en su página, con un aviso por {{channels}}.',
     allScope:
       '«Todos los invitados» puede incluir a personas que no vienen o a las que aún no se ha invitado.',
+    goesOnTheirPage: 'El mensaje aparece en su página.',
+    theirPageAndEmail: 'En su página y por correo electrónico · {{count, number}}',
     pageAndEmail: 'En su página y por correo electrónico · {{count, number}}',
     pageOnly: 'Solo en su página · {{count, number}}',
     pageOnlyAlone: 'Solo en su página',
@@ -162,6 +166,8 @@ const STORY = {
     onTheirPageWith: 'Le message s’affiche sur sa page, avec une notification par {{channels}}.',
     allScope:
       '«\u00a0Tous les invités\u00a0» peut inclure des personnes qui ne viennent pas ou qui n’ont pas encore été invitées.',
+    goesOnTheirPage: 'Votre message s’affiche sur sa page.',
+    theirPageAndEmail: 'Sur sa page et par e-mail · {{count, number}}',
     pageAndEmail: 'Sur leur page et par e-mail · {{count, number}}',
     pageOnly: 'Uniquement sur leur page · {{count, number}}',
     pageOnlyAlone: 'Uniquement sur leur page',
@@ -233,6 +239,8 @@ const STORY = {
     onTheirPageWith: 'A mensagem aparece na sua página, com um aviso por {{channels}}.',
     allScope:
       '«Todos os convidados» pode incluir pessoas que não vêm ou que ainda não foram convidadas.',
+    goesOnTheirPage: 'A mensagem aparece na sua página.',
+    theirPageAndEmail: 'Na sua página e por e-mail · {{count, number}}',
     pageAndEmail: 'Na página de cada um e por e-mail · {{count, number}}',
     pageOnly: 'Só na página de cada um · {{count, number}}',
     pageOnlyAlone: 'Só na página de cada um',

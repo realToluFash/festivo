@@ -18,6 +18,7 @@ import { EventBar, EventSidebar, MoreSheet, useFrameWord } from '../events/Event
 import type { Shown } from '../events/EventsModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
 import { AREA_WORDS } from '../events/EventsWords.ts';
+import { FOOT_FADE } from '../guestList/footFade.ts';
 import { OfflineBand } from '../guestList/GuestListFrame.tsx';
 import { ListSpeech } from '../guestList/GuestListSpeech.tsx';
 import { AreaStrip } from '../overviewStages/AreaStrip.tsx';
@@ -28,7 +29,6 @@ import { useAssistantWord } from '../overviewStages/useAssistantWord.ts';
 import { Landscape } from '../settings/Frame.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
 
-export const FOOT_FADE = 112;
 const PAGE_ACTIONS = 'Page actions';
 
 export type Area = Extract<AreaKey, 'messages' | 'guests'>;

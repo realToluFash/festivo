@@ -1,6 +1,7 @@
 import { type RefObject, useCallback, useRef } from 'react';
 import type { GestureResponderEvent, ViewInstance } from 'react-native';
 
+import { useWindowOrigin } from '../../components/Screen.tsx';
 import { useScreenReaderOn } from '../../components/screenReaderFocus.ts';
 import { FOOT_FADE } from './footFade.ts';
 
@@ -15,6 +16,7 @@ export function usePressEnds(
 ) {
   const ends = useRef(Infinity);
   const reader = useScreenReaderOn();
+  const origin = useWindowOrigin();
   const onLaid = useCallback(
     () =>
       frame.current?.measureInWindow((_x, top, _wide, tall) => {
@@ -26,6 +28,6 @@ export function usePressEnds(
   return {
     onLaid,
     takesPress: ({ nativeEvent }: GestureResponderEvent) =>
-      tapGoesOn() || (fades && !reader && nativeEvent.pageY >= ends.current),
+      tapGoesOn() || (fades && !reader && nativeEvent.pageY >= ends.current - origin),
   };
 }
