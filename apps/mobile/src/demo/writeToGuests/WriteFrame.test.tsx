@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { type Shell, ShellContext } from '../../components/settingsShell.ts';
 import type { EventSidebar } from '../events/EventFrame.tsx';
+import type { OfflineBandBox } from '../OfflineBandBox.tsx';
 import type { AreaStrip } from '../overviewStages/AreaStrip.tsx';
 import { WriteFrame } from './WriteFrame.tsx';
 import { SpeechProvider } from './WriteSpeech.tsx';
@@ -68,6 +69,14 @@ vi.mock('../events/EventFrame.tsx', () => ({
   },
   MoreSheet: () => null,
   useFrameWord: () => (key: string) => key,
+}));
+vi.mock('../OfflineBandBox.tsx', () => ({
+  OfflineBandBox: ({ words, testID, onRetry }: ComponentProps<typeof OfflineBandBox>) => (
+    <>
+      {words}
+      <button data-testid={`${testID}.retry`} onClick={onRetry} />
+    </>
+  ),
 }));
 vi.mock('../overviewStages/AreaStrip.tsx', () => ({
   AreaStrip: ({ onArea }: ComponentProps<typeof AreaStrip>) => (

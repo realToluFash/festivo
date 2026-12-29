@@ -3,6 +3,7 @@ import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import en from '../../../i18n/locales/en.json';
+import { PHONE_WIDTH } from '../../../phoneWidth.ts';
 import { type Session, __setSessionState } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
 import { routes } from '../../index.tsx';
@@ -478,5 +479,134 @@ describe('Seat from a list (sc-214481)', () => {
     await paste('Table 5\nKemi Ade');
     expect(screen.queryByText(/^Kemi Ade: /u)).toBeNull();
     expect(title()).toBe('Check the tables');
+  });
+});
+
+describe('Seat from a list in a narrow window (sc-218868)', () => {
+  const SAID = 'Seated 4 guests at 2 tables. 2 lines left out.';
+  const ANYWAY = 'Show this page anyway';
+  let phone = true;
+  const widthChanged = new Set<() => void>();
+
+  function resize(toPhone: boolean): void {
+    phone = toPhone;
+    act(() => widthChanged.forEach((listener) => listener()));
+  }
+
+  const saving = (): Record<string, Answer> => {
+    let saved = false;
+
+    return {
+      [`GET ${PLAN}`]: () => json({ seating: seating(saved ? SEATED : PARTY) }),
+      [SEAT]: () => {
+        saved = true;
+        return json({ seating: seating(SEATED), moves: MOVES, apart: false });
+      },
+      [UNDO]: () => json({ seating: seating(), moves: MOVES, stayed: [], changed: [] }),
+    };
+  };
+
+  async function resultAndUndo() {
+    const said = await screen.findByText(SAID);
+    await waitFor(() => expect(document.activeElement).toBe(said));
+    expect(button(ANYWAY)).toBeNull();
+    await act(async () =>
+      fireEvent.click(
+        within(said.closest('.st-bar') as HTMLElement).getByRole('button', { name: 'Undo' }),
+      ),
+    );
+    expect(await screen.findByText('Undone. 4 people are back where they were.')).toBeTruthy();
+  }
+
+  beforeEach(() => {
+    phone = true;
+    widthChanged.clear();
+    window.sessionStorage.clear();
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query) =>
+        ({
+          get matches() {
+            return query === PHONE_WIDTH && phone;
+          },
+          media: query,
+          addEventListener: (_: string, listener: () => void) => widthChanged.add(listener),
+          removeEventListener: (_: string, listener: () => void) => widthChanged.delete(listener),
+        }) as never,
+    );
+  });
+  afterEach(() => window.sessionStorage.clear());
+
+  it('hands over as Seating does, with none of the list on the page or read', async () => {
+    const { sent } = await open();
+    const heading = await screen.findByRole('heading', { level: 1, name: EVENT.name });
+
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+    expect(heading.id).toBe('content');
+    expect(document.querySelector('.ho-area')?.textContent).toBe('Seating');
+    expect(within(screen.getByRole('main')).getAllByRole('button')).toEqual([button(ANYWAY)]);
+    expect(screen.queryByLabelText('The table list')).toBeNull();
+    expect(sent.some((one) => one.line === `GET ${PLAN}`)).toBe(false);
+  });
+
+  it('opens the list in a window that widens', async () => {
+    await open();
+    await screen.findByRole('button', { name: ANYWAY });
+    resize(false);
+
+    expect(await box()).toBeTruthy();
+  });
+
+  it('shows the result and Undo after Show this page anyway', async () => {
+    const { router } = await open(saving());
+    await screen.findByRole('button', { name: ANYWAY });
+    press(ANYWAY);
+    await settleExample();
+    await act(async () => press('Seat 4 guests'));
+    await waitFor(() => expect(router.state.location.pathname).toBe(SEATING));
+
+    await resultAndUndo();
+  });
+
+  it('keeps the review when narrowed, returns to the result, and hands over the next page', async () => {
+    phone = false;
+    const { router } = await open(saving());
+    await settleExample();
+    resize(true);
+    expect(title()).toBe('Check the tables');
+    await act(async () => press('Seat 4 guests'));
+    await waitFor(() => expect(router.state.location.pathname).toBe(SEATING));
+
+    await resultAndUndo();
+    expect(window.sessionStorage.getItem('soirely.showPageAnyway')).toBeNull();
+
+    await act(() => router.navigate('/app/events/ev_1'));
+    expect(await screen.findByRole('button', { name: ANYWAY })).toBeTruthy();
+
+    await act(() => router.navigate(SEATING));
+    expect(await screen.findByRole('button', { name: ANYWAY })).toBeTruthy();
+    expect(document.querySelector('.ho-area')?.textContent).toBe('Seating');
+  });
+
+  it('hands over at Seating when closed without saving', async () => {
+    phone = false;
+    const { router, posts } = await open();
+    await box();
+    resize(true);
+    press('Close');
+    await waitFor(() => expect(router.state.location.pathname).toBe(SEATING));
+
+    expect(await screen.findByRole('button', { name: ANYWAY })).toBeTruthy();
+    expect(posts()).toHaveLength(0);
+  });
+
+  it('refuses whoever cannot seat guests, with no handoff', async () => {
+    const { sent } = await open(
+      {},
+      { permissions: OWNER_PERMISSIONS.filter((one) => one !== 'seating.manage') },
+    );
+
+    expect(await screen.findByRole('heading', { name: 'This page does not exist' })).toBeTruthy();
+    expect(button(ANYWAY)).toBeNull();
+    expect(sent.some((one) => one.line === `GET ${PLAN}`)).toBe(false);
   });
 });

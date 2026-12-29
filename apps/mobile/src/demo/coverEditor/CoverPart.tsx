@@ -189,6 +189,7 @@ export function CoverPartBody({
         <Notice
           kind="fail"
           words={W[flow.line]}
+          whole
           answer={answer}
           quiet={lineHeard(flow)}
           testID="demo.coverEditor.part.line"
@@ -199,6 +200,7 @@ export function CoverPartBody({
           kind="heed"
           title={W.staleTitle}
           words={`${W.stale} ${W.onWeb}`}
+          whole
           actions={[
             {
               label: W.replace,
@@ -235,7 +237,9 @@ export function CoverPartBody({
           </View>
         )}
       </Measured>
-      {notOpened && <Notice kind="fail" words={W.notOpened} testID="demo.coverEditor.part.line" />}
+      {notOpened && (
+        <Notice kind="fail" words={W.notOpened} whole testID="demo.coverEditor.part.line" />
+      )}
       {loses && (
         <Notice
           kind="heed"
@@ -307,7 +311,7 @@ export function NewEventCover({
       <>
         {flow.line === 'notOpened' && (
           <View style={styles.formLine}>
-            <Notice kind="fail" words={W.notOpened} testID="demo.coverEditor.part.line" />
+            <Notice kind="fail" words={W.notOpened} whole testID="demo.coverEditor.part.line" />
           </View>
         )}
         <View style={[styles.formTop, stacked && styles.formTopStacked]}>
