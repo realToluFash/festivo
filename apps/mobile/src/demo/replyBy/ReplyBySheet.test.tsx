@@ -396,10 +396,23 @@ describe('what heads it', () => {
     expect(heardInOrder(host)).toEqual(['Cancel', 'Reply by', NAMED, 'Save']);
   });
 
-  it('leaves the event to the menu on an iPad on its side', () => {
-    draw({ layout: 'landscape' });
+  it.each([false, true])(
+    'shows the event in the menu alone on an iPad on its side, and says it once with the title (AM-03)',
+    (column) => {
+      seen.column = column;
+      draw({ layout: 'landscape' });
 
-    expect(host.textContent).not.toContain(NAMED);
+      expect(host.textContent).not.toContain(NAMED);
+      expect(host.querySelectorAll(`[aria-label="Reply by, ${NAMED}"]`)).toHaveLength(1);
+      expect(host.querySelectorAll(`[aria-label*="${NAMED}"]`)).toHaveLength(1);
+    },
+  );
+
+  it.each(['phone', 'portrait'] as const)('says the title alone under the event, %s', (layout) => {
+    draw({ layout });
+
+    expect(host.querySelector('[aria-label="Reply by"]')).not.toBeNull();
+    expect(host.querySelector(`[aria-label*="${NAMED}"]`)).toBeNull();
   });
 
   it('keeps the day, the question and the field through a turn', () => {

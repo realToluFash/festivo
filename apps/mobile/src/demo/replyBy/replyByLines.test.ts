@@ -8,6 +8,7 @@ import {
   hintLine,
   quoteLine,
   savedLine,
+  savedNotice,
   startDayOf,
   todayOf,
 } from './replyByLines.ts';
@@ -113,6 +114,20 @@ describe('Reply by’s words (sc-190515, sc-190521)', () => {
     expect(
       inEach((speech) => quoteLine(speech, '2026-11-04').replace(/[^“”«»\u00a0]/gu, '')),
     ).toEqual(['“”', '«»', `«${NB}${NB}»`, '«»']);
+  });
+});
+
+describe('the saved line as a notice in the page', () => {
+  it('has its first sentence as the title and the rest under it, in every language', () => {
+    const notices = inEach((speech) => savedNotice(savedLine(speech, '2026-11-04', EVENT)));
+
+    expect(notices.map(({ title }) => title)).toEqual([
+      'Saved',
+      'Se ha guardado',
+      'Enregistré',
+      'Guardado',
+    ]);
+    for (const { line } of notices) expect(line).toMatch(/^\p{Lu}.*23:59.*\.$/u);
   });
 });
 

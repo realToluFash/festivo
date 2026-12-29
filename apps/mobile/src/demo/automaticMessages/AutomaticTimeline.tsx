@@ -23,6 +23,7 @@ import { sendTime, warningWords } from './automaticLines.ts';
 import { type Warning, warningsOf } from './automaticPaid.ts';
 import { type Hold, INK2, NoteLine } from './AutomaticParts.tsx';
 import { Rail } from './AutomaticRail.tsx';
+import { ReplyBySaved } from './AutomaticReplyBy.tsx';
 import { useWords } from './AutomaticSpeech.tsx';
 import { story } from './automaticWords.ts';
 
@@ -166,6 +167,7 @@ export function Timeline({
           </View>
         )}
         <View style={styles.below}>
+          {flow.dated && <ReplyBySaved setup={setup} />}
           {!setup.live && <NoteLine testID="demo.automatic.draft">{story(t, 'whenLive')}</NoteLine>}
           {warningsOf(setup).map((warning) => (
             <CreditsNotice

@@ -1,12 +1,10 @@
-import { useCallback } from 'react';
-
-import { AddedToast } from '../addingGuests/AddingGuestsAsk.tsx';
-import { type NoReply, savedLine } from '../replyBy/replyByLines.ts';
+import { FilledNotice } from '../addingGuests/AddingGuestsFilled.tsx';
+import { type NoReply, savedNotice } from '../replyBy/replyByLines.ts';
 import { ReplyBySheet } from '../replyBy/ReplyBySheet.tsx';
-import { speechIn } from '../replyBy/replyByWords.ts';
 import { eventLine } from '../writeToGuests/writeLines.ts';
 import { useSpeech } from '../writeToGuests/WriteSpeech.tsx';
 import type { Act, Layer } from './automaticFlow.ts';
+import { dateSavedWords } from './automaticLines.ts';
 import type { Guest, Setup } from './automaticRules.ts';
 import { useWords } from './AutomaticSpeech.tsx';
 
@@ -52,15 +50,17 @@ export function SetReplyBy({
   );
 }
 
-export function ReplyBySaved({ setup, act }: { setup: Setup; act: (one: Act) => void }) {
+/** The date just saved, over the timeline until the page is left. The page says it as the sheet goes. */
+export function ReplyBySaved({ setup }: { setup: Setup }) {
   const { language } = useWords();
-  const gone = useCallback(() => act({ do: 'dateSaid' }), [act]);
-  const { event, replyBy, now } = setup;
+  const { title, line } = savedNotice(dateSavedWords(language, setup));
 
   return (
-    <AddedToast
-      words={savedLine(speechIn(language), replyBy, { zone: event.zone, now })}
-      onGone={gone}
+    <FilledNotice
+      kind="done"
+      title={title}
+      lines={[{ words: line }]}
+      place="ends"
       testID="demo.automatic.dated"
     />
   );

@@ -1,5 +1,7 @@
 import { formatWallClock, formatWallDay } from '@soirely/domain';
 
+import { savedLine } from '../replyBy/replyByLines.ts';
+import { speechIn } from '../replyBy/replyByWords.ts';
 import { TEXT_CLOSES, TEXT_OPENS } from './automaticPreview.ts';
 import {
   type Estimate,
@@ -18,7 +20,7 @@ import {
   type Switch,
   type Timing,
 } from './automaticRules.ts';
-import { type Say, type Speech, type StoryKey, story } from './automaticWords.ts';
+import { type Language, type Say, type Speech, type StoryKey, story } from './automaticWords.ts';
 
 const NAME: Readonly<Record<Switch, string>> = {
   reminders: 'eventMessages.automatic.reminders',
@@ -164,3 +166,7 @@ export function landedSaid(t: Say, key: Switch, on: boolean, trouble: Trouble | 
 
   return trouble == null ? now : `${troubleWords(t, trouble)} ${now}`;
 }
+
+/** What the page says once Reply by is saved from here. */
+export const dateSavedWords = (language: Language, { event, replyBy, now }: Setup): string =>
+  savedLine(speechIn(language), replyBy, { zone: event.zone, now });
