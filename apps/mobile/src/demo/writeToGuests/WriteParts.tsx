@@ -10,7 +10,6 @@ import {
 
 import { MessageGlyph } from '../../components/MessageMarks.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
-import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { type KitGlyph, KitMark, LOOK, jewelled } from '../coverEditor/CoverEditorKit.tsx';
 import {
@@ -385,28 +384,6 @@ export function SheetBar({
   );
 }
 
-/** What an empty field asks for, on the field's own line: iOS sets its own a few points low once the text grows. */
-export function FieldHint({ size, ink, words }: { size: number; ink: string; words: string }) {
-  return (
-    <View
-      style={styles.fieldHint}
-      pointerEvents="none"
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-    >
-      <Text
-        size={size}
-        maxFontSizeMultiplier={1}
-        numberOfLines={1}
-        accessible={false}
-        style={{ color: ink }}
-      >
-        {words}
-      </Text>
-    </View>
-  );
-}
-
 /** Between two rows of a card, from the words to the card's own padding. */
 export function Between({ inset, end = 16 }: { inset: number; end?: number }) {
   return (
@@ -417,7 +394,6 @@ export function Between({ inset, end = 16 }: { inset: number; end?: number }) {
 }
 
 const styles = StyleSheet.create({
-  fieldHint: { ...StyleSheet.absoluteFill, justifyContent: 'center' },
   pressed: { opacity: tokens.opacityPressed },
   shrink: { flexShrink: 1, minWidth: 0 },
   card: {
