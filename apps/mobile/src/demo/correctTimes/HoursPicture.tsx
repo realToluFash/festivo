@@ -28,11 +28,11 @@ const ARCS = [
   ['M116.8 118.1A48 48 0 0 1 86.1 91.5', BLUE],
 ] as const;
 
-export function ClockPicture() {
+export function ClockPicture({ width = 166, height = 89 }: { width?: number; height?: number }) {
   return (
     <Svg
-      width={166}
-      height={89}
+      width={width}
+      height={height}
       viewBox="0 0 260 140"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"

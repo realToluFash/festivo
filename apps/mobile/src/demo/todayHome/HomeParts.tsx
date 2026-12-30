@@ -29,7 +29,7 @@ export function EventMark({
   side,
   round,
 }: {
-  event: HomeEvent;
+  event: Pick<HomeEvent, 'colours'>;
   side: number;
   round: number;
 }) {
