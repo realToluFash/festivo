@@ -501,6 +501,16 @@ describe('Dates', () => {
     });
   });
 
+  it('keeps the zone search in reach, and in use, over the list it changes', () => {
+    drawState('zone');
+    const field = at('zone.search');
+    expect(field?.closest('main')).toBeNull();
+    type('zone.search', 'par');
+
+    expect(at('zone.search')).toBe(field);
+    expect(at('zone.of.Europe/Paris')).not.toBeNull();
+  });
+
   it('keeps the zone where the list is closed without a choice', () => {
     draw('dates');
     press('dates.zone');
