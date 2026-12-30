@@ -396,7 +396,8 @@ describe('who a sent message reached', () => {
     press('back');
     await wait(0);
 
-    expect([find(RECEIPT), find(CARD), inSight(CARD)]).toEqual([null, timeline, true]);
+    expect(find(CARD)).toBe(timeline);
+    expect([find(RECEIPT), inSight(CARD)]).toEqual([null, true]);
     expect(device.focus).toEqual([expect.stringContaining('Who it reached')]);
   });
 
