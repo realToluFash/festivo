@@ -12,6 +12,12 @@ it.each([
   'automaticMessages/AutomaticParts.tsx',
   'automaticMessages/AutomaticSummary.tsx',
   'automaticMessages/AutomaticTimeline.tsx',
+  'calendar/CalendarFirst.tsx',
+  'calendar/CalendarParts.tsx',
+  'calendar/CalendarRow.tsx',
+  'calendar/CalendarTools.tsx',
+  'calendar/CalendarTop.tsx',
+  'calendar/CalendarWeek.tsx',
   'coverEditor/CoverEditorKit.tsx',
   'guestList/GuestListParts.tsx',
   'guestList/GuestListPhone.tsx',
@@ -41,9 +47,12 @@ it.each([
   expect(source(file)).toMatch(/(?:ref=\{|const whole = )useWholeRow\(\w*\)/u);
 });
 
-it('lets what falls between the tabs through to such a page (sc-190505)', () => {
-  const bar = source('events/EventFrame.tsx');
+it.each(['calendar/CalendarTop.tsx', 'events/EventFrame.tsx'])(
+  'lets what falls between the tabs through to such a page (sc-190505): %s',
+  (file) => {
+    const bar = source(file);
 
-  expect(bar).toContain('const goesOn = useTouchesGoOn();');
-  expect(bar).toContain("pointerEvents={goesOn ? 'box-none' : 'auto'}");
-});
+    expect(bar).toContain('const goesOn = useTouchesGoOn();');
+    expect(bar).toContain("pointerEvents={goesOn ? 'box-none' : 'auto'}");
+  },
+);
