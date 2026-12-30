@@ -246,8 +246,10 @@ describe('one part, changed and saved', () => {
     expect(off('save')).toBe(true);
     type('name.field', RENAMED);
     expect(off('save')).toBe(false);
-    press('save');
-    press('save');
+    act(() => {
+      at('save')?.click();
+      at('save')?.click();
+    });
     answer();
 
     expect(saves).toHaveBeenCalledTimes(1);
@@ -276,6 +278,7 @@ describe('one part, changed and saved', () => {
     press('outside');
     press('back');
     expect(closed).toHaveBeenCalledTimes(1);
+    expect(seen.keysDown).toBe(1);
     press('discard.keep');
     expect(at('name.field')?.value).toBe(RENAMED);
     act(() => void shell.systemBack.at(-1)?.());
@@ -287,6 +290,8 @@ describe('one part, changed and saved', () => {
     draw('name', { opens: { draft: { name: RENAMED } } });
     press('save');
     press('back');
+    press('outside');
+    act(() => void shell.systemBack.at(-1)?.());
 
     expect(at('discard')).toBeNull();
     expect(closed).not.toHaveBeenCalled();
@@ -358,6 +363,7 @@ describe('a save that does not go through', () => {
     answer();
     expect(off('save')).toBe(true);
     press('notice.latest');
+    expect(at('latest')).not.toBeNull();
     press('latest.keep');
     expect(says()).toContain('Fri, 6 Nov 2026');
     press('notice.latest');
@@ -494,6 +500,7 @@ describe('Dates', () => {
     press('sooner.keep');
     expect(saves).not.toHaveBeenCalled();
     press('save');
+    expect(at('sooner')).not.toBeNull();
     press('sooner.confirm');
     answer();
 
@@ -535,10 +542,20 @@ describe('Venue', () => {
     });
   });
 
+  it('offers no zone for a venue in the event’s own', () => {
+    draw('venue');
+    type('venue.address', 'ash');
+    press('venue.suggestion.1');
+
+    expect(at('venue.name')?.value).toBe('The Ashcombe Rooms');
+    expect(at('venue.zone')).toBeNull();
+  });
+
   it('takes any address while there is no lookup', () => {
     drawState('venue-down');
 
     expect(at('venue.down')).not.toBeNull();
+    type('venue.address', 'ash');
     expect(at('venue.suggestion.0')).toBeNull();
   });
 });
@@ -618,6 +635,17 @@ describe('Reply by', () => {
 
     expect(at('notice')).toBeNull();
     expect(at('demo.replyBy.date')?.textContent).toBe('Wed, 4 Nov 2026');
+  });
+
+  it('reads its date and opens nothing once it may not be changed', () => {
+    draw('replyBy', { opens: { replyBy: { day: '2026-11-01' } }, saves: ['forbidden'] });
+    press('demo.replyBy.save');
+    press('demo.replyBy.close.confirm');
+    answer();
+
+    expect(at('demo.replyBy.date')?.textContent).toBe('Sun, 1 Nov 2026');
+    press('demo.replyBy.date');
+    expect(seen.opensOn).toEqual([]);
   });
 
   it('asks before Back to Events throws the date away', () => {
