@@ -329,7 +329,7 @@ export function stationOf(state: Stations, personId: string): Station | undefine
 }
 
 export function personById(personId: string): Person {
-  return [...ROSTER, LONG_LEAD].find((one) => one.id === personId) as Person;
+  return [...ROSTER, LONG_LEAD, ...DATED_ROSTER].find((one) => one.id === personId) as Person;
 }
 
 export function rosterOf(state: Stations): readonly Person[] {
@@ -496,6 +496,16 @@ export const LONG_LEAD = person(
   '00:00',
 );
 
+const datedId = (id: string) => `${id}Dated`;
+
+/** The roster on an event longer than 24 hours, where a shift names its days. */
+export const DATED_ROSTER: readonly Person[] = ROSTER.map((one) => ({
+  ...one,
+  id: datedId(one.id),
+  from: `Fri 6 Nov, ${one.from}`,
+  to: one.to <= one.from ? `Sat 7 Nov, ${one.to}` : one.to,
+}));
+
 const place = (id: string, name: string, people: string[] = [], lead: string | null = null) =>
   ({ id, name, kind: 'place', tables: 0, people, lead }) satisfies Station;
 const section = (
@@ -592,6 +602,22 @@ function longLead(): Stations {
   };
 }
 
+function datedShift(): Stations {
+  const all = base();
+  const dated = (id: string | null) => (id == null ? null : datedId(id));
+
+  return {
+    ...all,
+    floor: dated(all.floor),
+    roster: DATED_ROSTER,
+    stations: all.stations.map((one) => ({
+      ...one,
+      people: one.people.map(datedId),
+      lead: dated(one.lead),
+    })),
+  };
+}
+
 function withoutStaff(): Stations {
   const all = base();
 
@@ -617,6 +643,12 @@ const STATES = {
       name: 'A lead with a name of 50 characters',
       note: 'At 320 px the Lead badge goes under the name whole.',
       state: longLead(),
+    }),
+  datedShift: () =>
+    start({
+      name: 'Shifts that name their days',
+      note: 'An event longer than 24 hours. At 320 px the time goes under the name, and one too long for the row wraps inside it.',
+      state: datedShift(),
     }),
   tonight: () =>
     start({
@@ -818,6 +850,7 @@ export const STATIONS_PAGES: readonly { name: string; states: readonly DemoLink[
       [
         'populated',
         'longLead',
+        'datedShift',
         'people',
         'readOnly',
         'noFloorLead',
