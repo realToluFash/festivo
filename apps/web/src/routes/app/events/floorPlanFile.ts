@@ -99,31 +99,83 @@ async function opened(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
   return text;
 }
 
-const pagesIn = (objects: string) => objects.match(/\/Type\s*\/Page(?![A-Za-z])/gu)?.length ?? 0;
+const isPage = (body: string) => /\/Type\s*\/Page(?![A-Za-z])/u.test(body);
 
-/** Counted from the page objects as PdfPages in services/api counts them: 0 for an encrypted file, or one with none to find. */
+const lastReference = (text: string, key: string) =>
+  [...text.matchAll(new RegExp(`/${key}\\s+(\\d{1,10})\\s+\\d{1,5}\\s+R\\b`, 'gu'))].at(-1)?.[1];
+
+/** What an object stream holds: pairs of a number and an offset, then the objects from `/First` on (ISO 32000-1, 7.5.7). */
+function packedIn(dictionary: string, text: string): [number, string][] {
+  const first = Number(/\/First\s+(\d{1,10})/u.exec(dictionary)?.[1] ?? Number.NaN);
+
+  if (Number.isNaN(first)) return [];
+  const pairs = [...text.slice(0, first).matchAll(/(\d{1,10})\s+(\d{1,10})/gu)];
+
+  return pairs.map((pair, index) => {
+    const next = pairs[index + 1];
+
+    return [
+      Number(pair[1]),
+      text.slice(first + Number(pair[2]), next == null ? undefined : first + Number(next[2])),
+    ];
+  });
+}
+
+/** An edited file keeps the old copy of what changed and appends the new (ISO 32000-1, 7.5.6): only what the last catalogue still leads to is a page. */
+function pagesInTree(objects: ReadonlyMap<number, string>, root: number): number {
+  const waiting = [Number(lastReference(objects.get(root) ?? '', 'Pages') ?? Number.NaN)];
+  const seen = new Set<number>();
+  let pages = 0;
+
+  for (let number = waiting.pop(); number != null; number = waiting.pop()) {
+    const body = objects.get(number);
+
+    if (body == null || seen.has(number)) continue;
+    seen.add(number);
+    if (isPage(body)) {
+      pages += 1;
+      continue;
+    }
+    const kids = /\/Kids\s*\[([^\]]*)\]/u.exec(body)?.[1] ?? '';
+
+    for (const kid of kids.matchAll(/(\d{1,10})\s+\d{1,5}\s+R\b/gu)) waiting.push(Number(kid[1]));
+  }
+  return pages;
+}
+
+/** Counted from the page tree as PdfPages in services/api counts it: 0 for an encrypted file, or one with no page to find. */
 async function pagesOf(bytes: Uint8Array<ArrayBuffer>): Promise<number> {
   const text = latin(bytes);
   if (/\/Encrypt\b/u.test(text)) return 0;
-  let pages = 0;
-  let plain = '';
+  const objects = new Map<number, string>();
+  let root: string | undefined;
   let at = 0;
 
-  for (let start = text.indexOf('stream'); start !== -1; start = text.indexOf('stream', at)) {
-    const head = text.slice(at, start);
-    const end = text.indexOf('endstream', start);
+  for (;;) {
+    const start = text.indexOf('stream', at);
+    const head = text.slice(at, start === -1 ? undefined : start);
 
-    plain += head;
+    root = lastReference(head, 'Root') ?? root;
+    for (const one of head.matchAll(/(\d{1,10})\s+\d{1,5}\s+obj\b(.*?)(?:endobj|$)/gsu))
+      objects.set(Number(one[1]), one[2] ?? '');
+
+    const end = start === -1 ? -1 : text.indexOf('endstream', start);
     if (end === -1) break;
-    if (/\/Type\s*\/ObjStm\b/u.test(head.slice(Math.max(0, head.lastIndexOf('obj'))))) {
+
+    const dictionary = head.slice(Math.max(0, head.lastIndexOf('obj')));
+
+    if (/\/Type\s*\/ObjStm\b/u.test(dictionary)) {
       const from =
         start + 6 + (/^[\r\n]*/u.exec(text.slice(start + 6, start + 10))?.[0] ?? '').length;
+      const held = await opened(bytes.slice(from, end));
 
-      pages += pagesIn(await opened(bytes.slice(from, end)));
+      for (const [number, body] of packedIn(dictionary, held)) objects.set(number, body);
     }
     at = end + 9;
   }
-  return pages + pagesIn(plain + text.slice(at));
+
+  const inTree = root == null ? 0 : pagesInTree(objects, Number(root));
+  return inTree === 0 ? [...objects.values()].filter(isPage).length : inTree;
 }
 
 export async function readFloorFile(file: File): Promise<PickedFile> {

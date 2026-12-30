@@ -76,7 +76,7 @@ describe('a floor plan chosen in the panel', () => {
 
   it('counts a PDF’s pages, those inside a compressed object stream included', async () => {
     const page = '<< /Type /Page /Parent 1 0 R >>';
-    const packed = new Uint8Array(deflateSync(`${page} ${page}`));
+    const packed = new Uint8Array(deflateSync(`5 0 6 ${page.length + 1} ${page} ${page}`));
     const one = await readFloorFile(
       file(
         'one.pdf',
@@ -86,7 +86,7 @@ describe('a floor plan chosen in the panel', () => {
     const three = await readFloorFile(
       file(
         'pack.pdf',
-        `%PDF-1.7\n3 0 obj ${page} endobj 4 0 obj << /Type /ObjStm /N 2 >> stream\r\n`,
+        `%PDF-1.7\n3 0 obj ${page} endobj 4 0 obj << /Type /ObjStm /N 2 /First ${`5 0 6 ${page.length + 1} `.length} >> stream\r\n`,
         packed,
         '\nendstream endobj',
       ),
@@ -94,6 +94,21 @@ describe('a floor plan chosen in the panel', () => {
 
     expect([one.pages, refusalOfFile(one)]).toEqual([1, null]);
     expect([three.pages, refusalOfFile(three)]).toEqual([3, 'pages']);
+  });
+
+  it('counts a one-page PDF that was edited and saved as one page', async () => {
+    const saved =
+      '%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj ' +
+      '2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj ' +
+      '3 0 obj << /Type /Page /Parent 2 0 R >> endobj trailer << /Root 1 0 R >>\n';
+    const marked = `${saved}3 0 obj << /Type /Page /Parent 2 0 R /Annots [4 0 R] >> endobj trailer << /Root 1 0 R >>`;
+    const replaced =
+      `${saved}2 0 obj << /Type /Pages /Kids [5 0 R] /Count 1 >> endobj ` +
+      '5 0 obj << /Type /Page /Parent 2 0 R >> endobj trailer << /Root 1 0 R >>';
+    const added = replaced.replace('[5 0 R]', '[3 0 R 5 0 R]');
+    const pages = async (pdf: string) => (await readFloorFile(file('plan.pdf', pdf))).pages;
+
+    expect(await Promise.all([saved, marked, replaced, added].map(pages))).toEqual([1, 1, 1, 2]);
   });
 
   it('refuses an encrypted PDF as a type it cannot read', async () => {
