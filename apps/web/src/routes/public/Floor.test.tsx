@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
 import { __setSessionState } from '../../session.ts';
+import { cssRule, stylesheet } from '../../test-styles.ts';
 import { tokens } from '../../tokens.ts';
 import { routes } from '../index.tsx';
 
@@ -290,6 +291,43 @@ describe('Floor in the browser (sc-4021)', () => {
     await screen.findAllByText('Waiting to send');
     await waitFor(() => expect(JSON.stringify({ ...localStorage })).toContain('dropped'));
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('holds the page only while Send back is open, not while its copy leaves (sc-216357)', () => {
+    const sheet = stylesheet(import.meta.dirname, 'floor.css');
+
+    expect(cssRule('html:has(.flr-sheet:not([inert]))', sheet)).toContain('overflow: hidden;');
+    expect(cssRule('.flr-sheet', sheet)).toContain('overscroll-behavior: contain;');
+  });
+
+  it('gives focus back without scrolling on Cancel, Escape and a tap outside, and scrolls to the heading once sent (sc-216357)', async () => {
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: /^Table 10,/ }));
+    const opener = screen.getByRole('button', { name: 'Send back' });
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    const dismissals = [
+      () => press('Cancel'),
+      () => fireEvent.keyDown(document, { key: 'Escape' }),
+      () => fireEvent.click(document.querySelector('.flr-scrim')!),
+    ];
+
+    for (const dismiss of dismissals) {
+      fireEvent.click(opener);
+      focus.mockClear();
+      dismiss();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(document.activeElement).toBe(opener);
+      expect(focus).toHaveBeenLastCalledWith({ preventScroll: true });
+    }
+
+    fireEvent.click(opener);
+    const sheet = within(screen.getByRole('dialog'));
+    fireEvent.click(sheet.getByRole('radio', { name: /Wrong dish/ }));
+    focus.mockClear();
+    fireEvent.click(sheet.getByRole('button', { name: 'Send back' }));
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Table 10' }));
+    expect(focus).toHaveBeenLastCalledWith(undefined);
+    await waitFor(() => expect(sent.join()).toContain('wrongDish'));
   });
 
   it('writes an unnamed dish in sentence case only inside a sentence', async () => {

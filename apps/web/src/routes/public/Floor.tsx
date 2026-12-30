@@ -292,9 +292,9 @@ function Floor({ eventId }: { eventId: string }) {
     answering.clear();
     setOpen(key);
   };
-  const closeSheet = (to: HTMLElement | null) => {
+  const closeSheet = (to: HTMLElement | null, options?: FocusOptions) => {
     setSending(null);
-    to?.focus();
+    to?.focus(options);
   };
 
   const undoLine = (
@@ -400,7 +400,7 @@ function Floor({ eventId }: { eventId: string }) {
         <SendBackSheet
           sending={sending}
           lead={read.floorLead}
-          onCancel={() => closeSheet(opener.current)}
+          onCancel={() => closeSheet(opener.current, { preventScroll: true })}
           onSend={(reason) => {
             made(
               { kind: 'sendBack', plateId: sending.plate.id, reason },
