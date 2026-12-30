@@ -1,0 +1,238 @@
+import type { HoursRow } from '@soirely/api-client';
+import { describe, expect, it } from 'vitest';
+
+import {
+  clockedWords,
+  scheduledWords,
+  summaryLines,
+  timesProblem,
+  trailWords,
+  typedOf,
+} from '../../kit/staffHours.ts';
+import { hoursWords } from '../../kit/shiftClock.ts';
+import { speechIn } from '../replyBy/replyByWords.ts';
+import { LANGUAGES } from '../writeToGuests/writeWords.ts';
+import { CORRECT_TIMES_BOARDS } from './HoursBoards.ts';
+import {
+  type Sheet,
+  answered,
+  correctsRow,
+  latestRead,
+  leavingAsks,
+  outWaits,
+  saveIsOn,
+  sheetFor,
+} from './hoursFlow.ts';
+import {
+  clockedOut,
+  corrected,
+  hoursOf,
+  rowsAfter,
+  rowsDuring,
+  rowsOverTwoDays,
+} from './hoursSample.ts';
+import { STARTS, STATE_KEYS, stateKeyOf } from './hoursStates.ts';
+import { recordedLines, shiftLine, withItsWord, wordsIn } from './hoursWords.ts';
+
+const EN = speechIn('en');
+const AFTER = hoursOf(rowsAfter(), { live: false });
+const DURING = hoursOf(rowsDuring(), { live: true });
+const [CHIDI, NGOZI, TARIQ] = AFTER.rows as [HoursRow, HoursRow, HoursRow];
+const [CHIDI_ON, NGOZI_ON] = DURING.rows as [HoursRow, HoursRow];
+const typing = (row: HoursRow, typed: Partial<Sheet['draft']> = {}): Sheet => {
+  const sheet = sheetFor(row.shiftId, row);
+
+  return { ...sheet, draft: { ...sheet.draft, ...typed } };
+};
+const factsOf = (row: HoursRow, live = false) => [
+  scheduledWords(EN.t, row, EN.locale),
+  clockedWords(EN.t, row, live, EN.locale),
+  hoursWords(EN.t, row.workedMinutes),
+];
+
+describe('the event’s hours, as the boards have them (sc-190515)', () => {
+  it('adds up what was worked, what is assumed and who was not there', () => {
+    expect(summaryLines(EN.t, AFTER.summary)).toEqual({
+      head: '11 h 43 min of 16 h 30 min scheduled',
+      rest: 'of which 6 h 25 min assumed (not clocked out) · 1 shift with no attendance recorded',
+    });
+    expect(factsOf(CHIDI)).toEqual(['18:00 to 23:00 · 5 h', 'In 17:52 · Out 23:10', '5 h 18 min']);
+    expect(factsOf(NGOZI)).toEqual([
+      '17:00 to 23:30 · 6 h 30 min',
+      'In 17:05 · No clock-out',
+      '6 h 25 min',
+    ]);
+    expect(factsOf(TARIQ)).toEqual(['16:00 to 21:00 · 5 h', 'No clock-in', '0 h']);
+  });
+
+  it('keeps each number with its word', () => {
+    expect(withItsWord('dont 6 h 25 min estimées · 1 service sans pointage')).toBe(
+      'dont 6\u00a0h 25\u00a0min estimées · 1\u00a0service sans pointage',
+    );
+  });
+
+  it('counts who is at work while shifts are on, and assumes nothing', () => {
+    expect([DURING.summary.clockedIn, DURING.summary.total]).toEqual([2, 3]);
+    expect(DURING.summary.assumedMinutes).toBe(0);
+    expect(DURING.rows.map(({ stillOn }) => stillOn)).toEqual([true, true, false]);
+  });
+
+  it('says what a time was corrected from, by whom and when', () => {
+    const saved = corrected(AFTER, NGOZI, typedOf(typing(NGOZI, { outTime: '23:10' }).draft));
+    const [, now] = saved.rows as [HoursRow, HoursRow];
+
+    expect(factsOf(now).slice(1)).toEqual(['In 17:05 · Out 23:10', '6 h 5 min']);
+    expect(trailWords(EN.t, now, EN.locale)).toEqual([
+      'Out 23:10 · corrected from no clock-out by Folake Adeyemi, Friday 09:40',
+    ]);
+    expect(summaryLines(EN.t, saved.summary)).toEqual({
+      head: '11 h 23 min of 16 h 30 min scheduled',
+      rest: '1 shift with no attendance recorded',
+    });
+  });
+
+  it('forgets a correction that is put back to what was recorded', () => {
+    const once = corrected(AFTER, CHIDI, typedOf(typing(CHIDI, { inTime: '18:00' }).draft));
+    const [changed] = once.rows as [HoursRow];
+    const back = corrected(once, changed, typedOf(typing(changed, { inTime: '17:52' }).draft));
+
+    expect(changed.corrections).toHaveLength(1);
+    expect(back.rows[0]?.corrections).toEqual([]);
+  });
+
+  it('keeps somebody on shift when only their start is corrected', () => {
+    const saved = corrected(DURING, NGOZI_ON, typedOf(typing(NGOZI_ON, { inTime: '17:00' }).draft));
+
+    expect(saved.rows[1]).toMatchObject({ stillOn: true, clockedOutAt: null, live: 'in' });
+    expect(saved.summary.clockedIn).toBe(2);
+  });
+});
+
+describe('when a correction can be saved, and when leaving asks', () => {
+  it('has nothing to save until a time differs from the one saved', () => {
+    expect(saveIsOn(typing(CHIDI), CHIDI)).toBe(false);
+    expect(saveIsOn(typing(CHIDI, { inTime: '18:00' }), CHIDI)).toBe(true);
+  });
+
+  it('can record the scheduled end that was only counted, and asks nothing on the way out', () => {
+    expect(correctsRow(typing(NGOZI).draft, NGOZI)).toBe(true);
+    expect(saveIsOn(typing(NGOZI), NGOZI)).toBe(true);
+    expect(leavingAsks(typing(NGOZI))).toBeNull();
+  });
+
+  it('answers a time that is not right by showing it', () => {
+    expect(saveIsOn(typing(CHIDI, { outTime: '' }), CHIDI)).toBe(true);
+  });
+
+  it('asks before a change is lost', () => {
+    expect(leavingAsks(typing(CHIDI))).toBeNull();
+    expect(leavingAsks(typing(CHIDI, { outDate: '2026-11-06' }))).toBe('discard');
+  });
+
+  it('can try again only a save that is known not to have happened', () => {
+    const sheet = typing(CHIDI, { inTime: '18:00' });
+    const after = (answer: Parameters<typeof answered>[1]) => answered(sheet, answer);
+
+    expect(saveIsOn(after('notSaved'), CHIDI)).toBe(true);
+    expect(saveIsOn(after('unconfirmed'), CHIDI)).toBe(false);
+    expect(saveIsOn(after('ownShift'), CHIDI)).toBe(false);
+    expect(saveIsOn({ ...sheet, save: 'onItsWay' }, CHIDI)).toBe(false);
+  });
+
+  it('asks about a save that may have happened even with nothing changed since', () => {
+    expect(leavingAsks(answered(typing(NGOZI), 'unconfirmed'))).toBe('leave');
+  });
+});
+
+describe('a clock-out recorded while the sheet is open', () => {
+  const [now] = clockedOut(DURING, CHIDI_ON).rows as [HoursRow];
+  const refused = answered(typing(CHIDI_ON, { inTime: '18:00', outTime: '20:00' }), 'clockedOut');
+
+  it('takes the clock-out off the sheet and keeps the clock-in, with nothing to save', () => {
+    expect(refused.draft).toMatchObject({ inTime: '18:00', outTime: '' });
+    expect([outWaits(refused), saveIsOn(refused, CHIDI_ON)]).toEqual([true, false]);
+  });
+
+  it('fills in the recorded clock-out once it is read, and Save is on again', () => {
+    const read = latestRead(refused, now);
+
+    expect(read.draft).toEqual({
+      inDate: '2026-11-05',
+      inTime: '18:00',
+      outDate: '2026-11-05',
+      outTime: '19:38',
+    });
+    expect([outWaits(read), saveIsOn(read, now)]).toEqual([false, true]);
+  });
+
+  it('leaves Save off where the clock-in is the one saved, or comes after the clock-out', () => {
+    const alike = latestRead(answered(typing(CHIDI_ON), 'clockedOut'), now);
+    const late = latestRead(answered(typing(CHIDI_ON, { inTime: '19:40' }), 'clockedOut'), now);
+
+    expect(saveIsOn(alike, now)).toBe(false);
+    expect(timesProblem(late.draft, now.stillOn)).toEqual({ field: 'out', problem: 'order' });
+    expect(saveIsOn(late, now)).toBe(false);
+  });
+});
+
+describe('the words of a correction', () => {
+  it('gives the day under the name, and both days where the end is on another', () => {
+    const [before, on] = rowsOverTwoDays() as [HoursRow, HoursRow];
+
+    expect(shiftLine(EN, on)).toBe('Bar · Thu 5 Nov, 17:00 to 23:30');
+    expect(shiftLine(EN, before)).toBe('Bar · Wed 4 Nov, 18:00 to Thu 5 Nov, 00:30');
+  });
+
+  it('says what was recorded, and that a time recorded since is not known yet', () => {
+    expect(recordedLines(EN, NGOZI, false)).toEqual({
+      in: 'Recorded 17:05',
+      out: 'Not recorded, counted to 23:30',
+    });
+    expect(recordedLines(EN, CHIDI_ON, false).out).toBe('Not recorded');
+    expect(recordedLines(EN, CHIDI_ON, true)).toEqual({
+      in: 'Recorded 17:52',
+      out: 'Recorded. Time unavailable.',
+    });
+  });
+
+  it('has every sentence in each language, and none of them alike', () => {
+    const keys = Object.keys(wordsIn('en')) as (keyof ReturnType<typeof wordsIn>)[];
+    for (const key of keys)
+      expect(new Set(LANGUAGES.map((language) => wordsIn(language)[key])).size, key).toBe(4);
+  });
+});
+
+describe('the states by link', () => {
+  it('opens each as it is named, and any other name on the page', () => {
+    expect(STATE_KEYS.map((key) => stateKeyOf(key))).toEqual(STATE_KEYS);
+    expect(stateKeyOf('nowhere')).toBe('page');
+    expect(CORRECT_TIMES_BOARDS.map(({ state }) => state)).toEqual(STATE_KEYS);
+  });
+
+  it('begins each afresh, on a shift that is on its page', () => {
+    for (const key of STATE_KEYS) {
+      const start = STARTS[key]();
+      const { sheet, hours } = start;
+      expect(start, key).not.toBe(STARTS[key]());
+      if (sheet != null)
+        expect(
+          hours.rows.some(({ shiftId }) => shiftId === sheet.key),
+          key,
+        ).toBe(true);
+    }
+  });
+
+  it('refuses the field each refusal is about', () => {
+    const problemAt = (key: 'refused' | 'no-start' | 'end-before-start' | 'over-a-day') => {
+      const { sheet, hours } = STARTS[key]();
+      const row = hours.rows.find(({ shiftId }) => shiftId === sheet?.key);
+
+      return sheet && row && timesProblem(sheet.draft, row.stillOn);
+    };
+
+    expect(problemAt('refused')).toEqual({ field: 'out', problem: 'outBlank' });
+    expect(problemAt('no-start')).toEqual({ field: 'in', problem: 'inBlank' });
+    expect(problemAt('end-before-start')).toEqual({ field: 'out', problem: 'order' });
+    expect(problemAt('over-a-day')).toEqual({ field: 'out', problem: 'long' });
+  });
+});

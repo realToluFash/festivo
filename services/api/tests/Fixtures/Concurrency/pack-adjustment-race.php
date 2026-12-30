@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 // For UsageRaceTest, in its own process. "buy <organisation id> <transaction>" pays for a pack of 1,000 credits; "hold <organisation id>" reserves one SMS and prints its id.
 // "adjust <event> <adjustment> <action> <transaction>" hears Paddle say the whole payment was adjusted, and prints applied or what stopped it; "hand-off <reservation id>" prints handed or stopped.
+// "start <event> <type> <organisation id>" hears Paddle start a Solo subscription for it, and prints started.
 
 use App\Domain\Billing\Credits\PackPayments;
 use App\Domain\Billing\Meter\Model\MeteredUse;
@@ -64,6 +65,24 @@ if ('hold' === $arguments[1]) {
 
 if ('hand-off' === $arguments[1]) {
     IO\write($meter->handOff(Uuid::fromString($arguments[2])) ? 'handed' : 'stopped');
+
+    exit(0);
+}
+
+if ('start' === $arguments[1]) {
+    Type\instance_of(PaddleEvents::class)->coerce($container->get(PaddleEvents::class))->receive([
+        'event_id' => $arguments[2],
+        'event_type' => $arguments[3],
+        'occurred_at' => $now->format(\DATE_ATOM),
+        'data' => [
+            'id' => 'sub_' . $arguments[4],
+            'status' => 'active',
+            'custom_data' => ['organisation_id' => $arguments[4], 'plan' => 'solo'],
+            'billing_cycle' => ['interval' => 'month', 'frequency' => 1],
+            'current_billing_period' => ['starts_at' => $now->format(\DATE_ATOM), 'ends_at' => $now->modify('+1 month')->format(\DATE_ATOM)],
+        ],
+    ]);
+    IO\write('started');
 
     exit(0);
 }

@@ -240,7 +240,8 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
   older than the subscription's `provider_updated_at`, it changes nothing; otherwise each kind
   that changes writes one history line with the event id as who and the provider's time as
   when, and a partial unique index on (`actor_label`, `kind`) holds that to once per event.
-  A renewal moves only the period end; only `subscription.created` sets the period start.
+  A renewal moves only the period end. The period start moves with `subscription.created`, or with
+  whichever event first starts a paid plan from Free, as Paddle delivers in any order (sc-220349).
 - A completed transaction finds its account by its own subscription, or the organisation in
   its `custom_data`, never by Paddle customer: one founder's email is the customer of every
   organisation they found. A refund (`adjustment.*`) changes no subscription; a
@@ -351,6 +352,19 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
   first, then what was bought. What a month left unused
   lapses when it ends, never more than the account has free beyond what pending sends hold, so a
   send already set aside is never left short.
+- **A plan that ends before its month does** (a cancellation at once, days without payment, an
+  Enterprise trial running out, or a contract's term ending with none to take over) cuts that month to what
+  Free includes, less what the month already used: `IncludedCredits::planEnded`, in the transaction
+  that moves the subscription to Free, writes the difference as a `lapsed` line
+  (`lapsed/<grant>/<id>`). Unlike a month that runs out, it also takes the credits of messages not
+  yet handed over, which wait for credits as they do after a pack's refund (sc-201663).
+- **A paid plan that starts from Free** (a checkout Paddle confirms, or a contract's first day) starts
+  a month of its own then: `IncludedCredits::planStarted`, in the transaction that starts the plan,
+  lapses what the open month had free, gives the plan's whole monthly allowance from the
+  subscription's plans version and releases what waits for credits (sc-220349). What pending sends
+  hold stays in the old month, which pays for them. A trial, a renewal and a change between paid
+  plans start none. A contract signed after another ended can start at the moment Free's month did:
+  it takes that month's row over, so its `included` line is `included/<grant>/<id>`.
 - **Packs** are the catalogue's `unit_costs.packs`, smallest first, each priced in every
   currency the catalogue sells in. `GET /billing/credits` gives them with the account's currency
   (none where plans are not sold and the plan is Free). `POST /billing/credit-packs` opens
@@ -497,3 +511,21 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
   what the end was worked out from.
 - `app.notice_coverage` is empty until Legal records Paddle's general process on sc-134204, so an
   EU or EEA purchase with no evidence of its own runs to the outside limit.
+
+## Built, sc-220506: a plan bought while read-only
+
+- An organisation on Free can still be read-only from an ended contract's overdue invoice. A plan
+  it buys is active once Soirely holds both the subscription and a payment of that same
+  subscription, in either order: `ProviderStates::apply()` reads the invoice list for a payment
+  taken since `read_only_since`, and `paid()` covers the payment arriving second. A completed
+  payment holds the subscription's row, so the two handled at once never miss each other.
+- Once Paddle bills the organisation, the old contract's invoices no longer set its standing or
+  its banner (`ContractStanding`). The invoice stays owed and listed, and its emails still go
+  every 7 days, without the read-only words or the day-31 email (sc-220552). A contract still to
+  start keeps the warning: its invoice restricts from its first day, or day 31 if later.
+- A plan whose first payment is unconfirmed leaves the organisation read-only and the emails
+  saying so. Paying the old invoice in that state does not restore access, because
+  `ContractStanding::settle()` stops once the source is Paddle. The plan's own payment does.
+- `app:billing:end-read-only` asks Paddle for a payment since `read_only_since` before anything
+  else, on any day of the 30. With one, the organisation takes the standing Paddle holds and
+  nothing is cancelled; when Paddle cannot be read, nothing is cancelled that night.

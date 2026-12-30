@@ -42,6 +42,7 @@ const { Drawn, Pressed } = vi.hoisted(() => {
 vi.mock('../Behind.tsx', () => import('../behindForTests.tsx'));
 vi.mock('react-native', () => ({
   Animated: { View: Drawn },
+  Platform: { OS: 'ios' },
   ScrollView: Drawn,
   StyleSheet: { create: (styles: unknown) => styles, absoluteFill: {} },
   TextInput: { State: { currentlyFocusedInput: () => null } },

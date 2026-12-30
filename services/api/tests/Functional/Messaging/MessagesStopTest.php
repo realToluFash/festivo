@@ -308,6 +308,7 @@ final class MessagesStopTest extends ApiTestCase
         $this->work();
 
         self::assertSame([['cancelled', 'messages_stopped']], $this->outcomesOf('mail.invitation'));
+        self::assertSame('messages stopped', self::service(Connection::class)->fetchOne('SELECT last_error FROM notification_deliveries WHERE type = :type', ['type' => 'mail.invitation']));
         self::assertSame([], Vec\filter(self::getMailerMessages(), static fn (object $message): bool => $message instanceof Email && 'kemi@example.test' === $message->getTo()[0]->getAddress()));
     }
 

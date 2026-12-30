@@ -6,6 +6,7 @@ import { expect, it } from 'vitest';
 const source = (file: string) => readFileSync(join(import.meta.dirname, file), 'utf8');
 
 it.each([
+  'OfflineBandBox.tsx',
   'addingGuests/AddingGuestsFilled.tsx',
   'addingGuests/AddingGuestsParts.tsx',
   'automaticMessages/AutomaticCard.tsx',
@@ -33,7 +34,9 @@ it.each([
   const [, bare = ''] = /import \{([^}]*)\} from 'react-native';/u.exec(source(file)) ?? [];
 
   expect(bare).not.toMatch(/\bPressable\b/u);
-  expect(source(file)).toMatch(/import \{[^}]*\bPressable\b[^}]*\} from '\.\.\/pressedRow\.tsx';/u);
+  expect(source(file)).toMatch(
+    /import \{[^}]*\bPressable\b[^}]*\} from '\.\.?\/pressedRow\.tsx';/u,
+  );
 });
 
 it.each([

@@ -12,15 +12,23 @@ import {
 } from '../overviewStages/overviewStagesVisit.ts';
 import { type Flow, type Guests, reduce, shut, startFlow } from './writeFlow.ts';
 import type { Person, To } from './writeRules.ts';
+import type { StateKey } from './writeStates.ts';
 import { BALANCE, type EventFacts, GROUPS, byName } from './writeSample.ts';
 
 /** Whom a reminder asks: everybody who has not replied, or the one guest whose page it is sent from. */
 export const NOT_REPLIED = 'noReply';
 
-export function writeHref(id: string, asked: string | null, language: string): string {
+export function writeHref(
+  id: string,
+  asked: string | null,
+  language: string,
+  /** Opens with that state’s words typed. */
+  typed: StateKey | null = null,
+): string {
   const to = asked == null ? '' : `&to=${encodeURIComponent(asked)}`;
+  const state = typed == null ? '' : `&state=${typed}`;
 
-  return `/demo/write-to-guests?event=${encodeURIComponent(id)}${to}&words=${language}`;
+  return `/demo/write-to-guests?event=${encodeURIComponent(id)}${to}${state}&words=${language}`;
 }
 
 /** Messages, from the event's other areas: its box once something was written in it. The conversations an event has are not drawn, so until then it is explained. */
@@ -83,7 +91,7 @@ function readIn(visit: Visit, id: string): Guests {
 }
 
 /** The event's messages as they were left, with a blank one open where a reminder was asked for. */
-export function flowIn(visit: Visit, id: string, asked: string | null): Flow {
+export function flowIn(visit: Visit, id: string, asked: string | null, wire = ''): Flow {
   const flow = startFlow({
     ...readIn(visit, id),
     saved: [],
@@ -97,7 +105,7 @@ export function flowIn(visit: Visit, id: string, asked: string | null): Flow {
       : { kind: 'chosen', ids: [asked] };
 
   return {
-    ...reduce(reduce(flow, { do: 'new' }), { do: 'write', part: { to } }),
+    ...reduce(reduce(flow, { do: 'new' }), { do: 'write', part: { to, wire } }),
     page: { kind: 'compose', asked: true },
   };
 }
@@ -113,9 +121,9 @@ export interface Box {
 }
 
 /** An event's box, for as long as its page is open. One opened over it keeps the event's messages from then on; this one is past, and is opened again when it is gone back to. */
-export function openBox(event: string, asked: string | null): Box {
+export function openBox(event: string, asked: string | null, wire?: string): Box {
   const seen = openEvent(event);
-  const flow = flowIn(visitNow(), event, asked);
+  const flow = flowIn(visitNow(), event, asked, wire);
   const readFrom = (visit: Visit) => [
     visit.events[event]?.told,
     guestsIn(visit, event),

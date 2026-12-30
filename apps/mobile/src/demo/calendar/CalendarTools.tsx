@@ -48,7 +48,7 @@ export function TitleRow({
     <PillButton
       ref={subscribeRef}
       label={phone ? story('subscribe') : t('calendarFeed.open')}
-      said={t('calendarFeed.open')}
+      says={t('calendarFeed.open')}
       glyph="calendar"
       tight
       most={DOUBLED}

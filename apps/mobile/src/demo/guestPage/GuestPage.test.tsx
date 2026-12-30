@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import type { GuestDetails } from '@soirely/api-client';
-import { type ComponentProps, act, useEffect } from 'react';
+import { type ComponentProps, type Ref, act, useEffect } from 'react';
 import { View } from 'react-native';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { LANGUAGES, type Language } from '../addingGuests/addingGuestsWords.ts';
+import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { TitleCap } from '../../components/Text.tsx';
 import { heardInOrder, shell, touchIsKept } from '../addingGuests/drawnForTests.tsx';
 import { UnderBand, useBandFitted } from '../BandPlace.tsx';
@@ -13,6 +14,7 @@ import { PhoneFoot, TabFade } from '../phoneFoot.tsx';
 import { eventNamed } from '../overviewStages/eventNamed.ts';
 import { TOLD } from '../overviewStages/overviewStagesSample.ts';
 import { GuestPage } from './GuestPage.tsx';
+import type { PageCard } from './GuestPageCards.tsx';
 import type { NoticeCard } from './GuestPageParts.tsx';
 import { type Seat, type Stands, linkSent, relinked } from './guestPageRules.ts';
 import { CAMILLE, EMEKA, INES, LISTED, TODAY, detailsOf } from './guestPageSample.ts';
@@ -21,6 +23,7 @@ import { SpeechProvider } from './GuestPageSpeech.tsx';
 import type { Read, Said } from './guestPageStates.ts';
 
 const drawn = vi.hoisted(() => () => import('../addingGuests/drawnForTests.tsx'));
+const aloud = vi.hoisted<(string | null)[]>(() => []);
 const caps = vi.hoisted(() => new Map<string | undefined, number | null>());
 
 vi.mock('react-native', async () => (await drawn()).REACT_NATIVE);
@@ -29,7 +32,10 @@ vi.mock('../../components/Text.tsx', async () => {
 
   return { TitleCap: createContext(null) };
 });
-vi.mock('../../components/ReadOut.tsx', async () => (await drawn()).READ_OUT);
+vi.mock('../../components/ReadOut.tsx', async () => ({
+  ...(await drawn()).READ_OUT,
+  useReadOut: (words: string | null) => aloud.push(words),
+}));
 vi.mock('../../components/Screen.tsx', async () => (await drawn()).SCREEN);
 vi.mock('../../components/screenReaderFocus.ts', () => ({
   moveScreenReaderFocus: vi.fn(),
@@ -63,12 +69,21 @@ vi.mock('../overviewStages/StageMarks.tsx', async () => {
     },
   };
 });
-vi.mock('./GuestPageCards.tsx', () => ({ PageCard: () => null, markOf: () => 'coming' }));
+vi.mock('./GuestPageCards.tsx', () => ({
+  PageCard: ({ section, changed, from, marked }: ComponentProps<typeof PageCard>) =>
+    section === 'invitation' ? (
+      <i ref={changed as Ref<HTMLElement>} data-testid={section} />
+    ) : (
+      section === 'companions' &&
+      from != null && <i ref={marked as Ref<HTMLElement>} data-testid="companion" />
+    ),
+  markOf: () => 'coming',
+}));
 vi.mock('./GuestPageMenu.tsx', () => ({ PaneBar: () => null }));
 vi.mock('./GuestPageParts.tsx', async () => ({
   FittedWords: (await drawn()).Drawn,
-  NoticeCard: ({ title, line, fix, beside, testID }: ComponentProps<typeof NoticeCard>) => (
-    <p data-testid={testID} data-beside={beside}>
+  NoticeCard: ({ title, aloud, line, fix, beside, testID }: ComponentProps<typeof NoticeCard>) => (
+    <p data-testid={testID} data-beside={beside} aria-label={aloud}>
       {[title, line].filter((part) => part != null).join(' / ')}
       {fix != null && <button data-testid={fix.testID}>{fix.label}</button>}
     </p>
@@ -137,6 +152,8 @@ const draw = ({
   offlineAsOf = null,
   cap = null,
   foot = null,
+  companion = null,
+  press = {},
 }: {
   language?: Language;
   event?: typeof WEDDING;
@@ -152,6 +169,8 @@ const draw = ({
   offlineAsOf?: string | null;
   cap?: number | null;
   foot?: number | null;
+  companion?: string | null;
+  press?: object;
 } = {}) => {
   const listed = LISTED.find((one) => one.name === name);
   if (listed == null) throw new Error(`${name} is not on the list.`);
@@ -165,8 +184,8 @@ const draw = ({
                 event={event}
                 open={{
                   guest: listed,
-                  companion: null,
-                  press: {},
+                  companion,
+                  press,
                   pane,
                   alone,
                   outside: false,
@@ -178,6 +197,7 @@ const draw = ({
                 guest={told(detailsOf(listed))}
                 seat={seat}
                 stands={stands}
+                offline={offlineAsOf != null}
                 reported={false}
                 visit={{ guest: listed.id, read, over: null, said }}
                 further={false}
@@ -456,6 +476,135 @@ describe('a link that was replaced, or was not (sc-190519)', () => {
       'Link not replaced. The old link still works. Replace it when you are back online.',
     );
     expect(notice?.querySelector('button')).toBeNull();
+  });
+});
+
+describe('a link that could not be replaced, once the page is read again (sc-190519)', () => {
+  const ways = [
+    ['a phone', {}, 'In ‘Actions for this guest’ (…), choose ‘Replace link…’.'],
+    [
+      'an upright iPad',
+      { upright: true },
+      'In ‘Actions for this guest’ (…), choose ‘Replace link…’.',
+    ],
+    ['an iPad on its side', { pane: true }, 'In the guest’s ‘Actions’, choose ‘Replace link…’.'],
+  ] as const;
+  const KEPT = 'Link not replaced. The old link still works.';
+  const VIEWS: Stands = { ...STANDS, manages: false, messages: false, seats: false };
+  const notice = () => at('demo.guestPage.notDone');
+  const focused = vi.mocked(moveScreenReaderFocus);
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    focused.mockClear();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each(ways)(
+    'says where Replace link is, with nothing of its own to press, on %s',
+    (_, how, way) => {
+      draw({ name: INES, said: 'linkKept', ...how });
+
+      expect(notice()?.textContent).toBe(`${KEPT} ${way}`);
+      const spoken = `${KEPT} ${way.replace(' (…)', '')}`;
+      expect([notice()?.getAttribute('aria-label'), aloud.at(-1)]).toEqual([spoken, spoken]);
+      expect(notice()?.querySelector('button')).toBeNull();
+    },
+  );
+
+  it.each(['draft', 'live', 'paused'] as const)('says it in every phase, %s', (phase) => {
+    draw({ name: INES, said: 'linkKept', stands: { ...STANDS, phase } });
+
+    expect(notice()?.textContent).toContain('choose ‘Replace link…’');
+  });
+
+  it.each(ways)('says the status alone to somebody who may only view, on %s', (_, how) => {
+    draw({ name: INES, said: 'linkKept', stands: VIEWS, ...how });
+
+    expect(notice()?.textContent).toBe(KEPT);
+  });
+
+  describe('where another link is in use', () => {
+    const ROOM = 600;
+    const CARD = { top: 900, height: 200 };
+    const ROW = { top: 700, height: 100 };
+    const toSee = ({ top, height }: typeof CARD) => top + height + 16 - ROOM;
+    const goes = (change: Parameters<typeof draw>[0]) => {
+      shell.wentTo = [];
+      draw({ name: INES, ...change });
+      act(() => vi.runAllTimers());
+
+      return [...new Set(shell.wentTo)];
+    };
+
+    beforeEach(() => {
+      Object.assign(HTMLElement.prototype, {
+        measureInWindow(this: HTMLElement, tell: (...at: number[]) => void) {
+          const { top, height } =
+            this === at('companion')
+              ? ROW
+              : this.firstElementChild === at('invitation')
+                ? CARD
+                : { top: 0, height: ROOM };
+          tell(0, top, 375, height);
+        },
+      });
+      shell.body = { room: ROOM, content: 1500 };
+    });
+
+    it('has no notice: Invitation comes into view, and focus goes to the row that says so', () => {
+      goes({ said: 'notReplacedOffline', offlineAsOf: '09:36' });
+      focused.mockClear();
+
+      expect(goes({ said: 'linkChanged' })).toEqual([toSee(CARD)]);
+      expect(notice()).toBeNull();
+      expect(focused.mock.calls).toEqual([[at('invitation')]]);
+    });
+
+    it.each([
+      ['a companion', 'companion'],
+      ['the guest', null],
+    ])('stays there once the next action is pressed, on a page opened from %s', (_, companion) => {
+      const opened = { companion, press: {} };
+      expect(goes(opened)).toEqual(companion == null ? [] : [toSee(ROW)]);
+      expect(goes({ ...opened, said: 'linkChanged' })).toEqual([toSee(CARD)]);
+
+      expect(goes(opened)).toEqual([]);
+      expect(goes({ ...opened, said: 'linkChanged' })).toEqual([toSee(CARD)]);
+    });
+
+    it('comes to the companion again for a new press', () => {
+      const companion = 'companion';
+      goes({ companion, said: 'linkChanged' });
+
+      expect(goes({ companion, press: {} })).toEqual([toSee(ROW)]);
+    });
+
+    it('comes to a companion pressed while the link is still said, and stays there', () => {
+      const pressed = { companion: 'companion', press: {} };
+      goes({ said: 'linkChanged' });
+
+      expect(goes({ ...pressed, said: 'linkChanged' })).toEqual([toSee(ROW)]);
+      expect(goes({ ...pressed, press: {}, said: 'linkChanged' })).toEqual([toSee(ROW)]);
+      expect(goes({ companion: null, said: 'linkChanged' })).toEqual([toSee(CARD)]);
+      expect(goes({ ...pressed, said: 'linkChanged' })).toEqual([toSee(ROW)]);
+      expect(goes(pressed)).toEqual([]);
+    });
+  });
+
+  it.each([
+    ['linkKept', STANDS],
+    ['linkChanged', VIEWS],
+  ] as const)('has focus go to the guest’s name otherwise, %s', (said, stands) => {
+    draw({ name: INES, said: 'notReplacedOffline', offlineAsOf: '09:36' });
+    act(() => vi.runAllTimers());
+    focused.mockClear();
+    draw({ name: INES, said, stands });
+    act(() => vi.runAllTimers());
+
+    expect(focused.mock.calls).toEqual([[NOBODY.current]]);
   });
 });
 

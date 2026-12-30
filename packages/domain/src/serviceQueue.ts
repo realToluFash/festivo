@@ -20,6 +20,8 @@ export interface QueueBoardSection {
   id: string;
   name: string;
   version: number;
+  /** An order was created at one of its tables this service, of any course. */
+  ordered: boolean;
   places: QueuePlaceRead[];
   people: QueuePerson[];
 }
@@ -61,7 +63,8 @@ export type QueueTag =
 export type OnItLine =
   | { kind: 'serving'; table: string; plates: number }
   | { kind: 'next'; table: string }
-  | { kind: 'none' };
+  | { kind: 'none' }
+  | { kind: 'notYet' };
 
 /** A read that lands after a move's answer keeps the newer order of any section it is behind on. */
 export function newerBoard(was: QueueBoardRead | null, read: QueueBoardRead): QueueBoardRead {
@@ -130,6 +133,7 @@ export function pickedAgain(picked: readonly string[], key: string): string[] {
 }
 
 export function onItLine(section: QueueBoardSection, person: QueuePerson): OnItLine {
+  if (!section.ordered) return { kind: 'notYet' };
   if (person.tray != null) return { kind: 'serving', ...person.tray };
   const next = sectionNext(section);
 

@@ -1,6 +1,5 @@
 import { type ComponentProps, type ReactNode, useState } from 'react';
 import {
-  Pressable,
   type StyleProp,
   StyleSheet,
   View,
@@ -14,6 +13,7 @@ import { tokens } from '../theme/tokens.ts';
 import { BAND_WORDS, type BandFit, bandFit, bandPieces } from './bandFit.ts';
 import { Grown, Words } from './overviewStages/StageMarks.tsx';
 import { JEWELS } from './overviewStages/overviewStagesTokens.ts';
+import { Pressable } from './pressedRow.tsx';
 import { WholeLine } from './WholeLine.tsx';
 
 const { size, line, gap } = BAND_WORDS;

@@ -133,7 +133,7 @@ export function jewelled(jewel: Jewel, glow: number, light = 0.24): ViewStyle {
 
 export function PillButton({
   label,
-  said = label,
+  says = label,
   kind = 'secondary',
   glyph,
   tight = false,
@@ -146,8 +146,8 @@ export function PillButton({
   testID,
 }: {
   label: string;
-  /** Its name aloud, where the label is a short form of it. */
-  said?: string;
+  /** Heard in place of the label, where many on a page share it. */
+  says?: string;
   kind?: 'primary' | 'secondary';
   glyph?: KitGlyph;
   tight?: boolean;
@@ -182,7 +182,7 @@ export function PillButton({
         (pressed || off) && styles.pressed,
       ]}
       accessibilityRole="button"
-      accessibilityLabel={said}
+      accessibilityLabel={says}
       accessibilityState={off ? { disabled: true } : undefined}
       testID={testID}
     >

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Billing;
 
 use App\Domain\User\Mail\UserMailer;
+use App\Enum\PaymentTerms;
 use App\Tests\FunctionalTestCase;
 use Closure;
 use Doctrine\DBAL\Connection;
@@ -18,6 +19,7 @@ use Psl\Json;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
+use Symfony\Component\Uid\Uuid;
 
 /** sc-3929: two organisations on one billing account reserving its last credits at the same moment, each in its own process: one is held, the other refused. */
 final class UsageRaceTest extends FunctionalTestCase
@@ -27,6 +29,8 @@ final class UsageRaceTest extends FunctionalTestCase
     private const string RESERVE = __DIR__ . '/../../Fixtures/Concurrency/usage-race.php';
 
     private const string HAND_OFF = __DIR__ . '/../../Fixtures/Concurrency/usage-handoff-race.php';
+
+    private const string CONSOLE = __DIR__ . '/../../../bin/console';
 
     private const string ADJUST = __DIR__ . '/../../Fixtures/Concurrency/pack-adjustment-race.php';
 
@@ -184,6 +188,81 @@ final class UsageRaceTest extends FunctionalTestCase
         self::assertSame($refundFirst ? ['applied', 'stopped'] : ['handed', 'applied'], $answers);
         self::assertSame($refundFirst ? [0, 0] : [62, 62], $this->balanceAndHeld());
         self::assertSame($refundFirst, null !== self::em()->getConnection()->fetchOne('SELECT unfunded_at FROM usage_reservations WHERE id = ?', [$hold]));
+    }
+
+    /** sc-201663: a month due while its plan's end has the account waits, then begins with what Free includes. */
+    #[Test]
+    public function aMonthRenewedWhileItsPlanEndsBeginsWithFreesCredits(): void
+    {
+        $out = \shell_exec(\escapeshellcmd('php ' . self::SETUP) . ' 2>/dev/null');
+        $this->made = Type\shape(['userId' => Type\string(), 'address' => Type\string(), 'organisations' => Type\vec(Type\string()), 'accounts' => Type\vec(Type\string())])->coerce(Json\decode((string) $out));
+        $elsewhere = DriverManager::getConnection(self::em()->getConnection()->getParams());
+        $elsewhere->executeStatement("UPDATE subscriptions SET plan = 'agency' WHERE organisation_id = ?", [$this->organisationId()]);
+        $elsewhere->beginTransaction();
+        $elsewhere->executeQuery('SELECT 1 FROM billing_accounts WHERE id = ? FOR UPDATE', [$this->accountId()]);
+
+        $renewal = self::startOn(self::CONSOLE, 'app:credits:renew-included', '--env=test');
+        self::untilWaiting($elsewhere, 1);
+
+        $elsewhere->executeStatement("UPDATE subscriptions SET plan = 'free' WHERE organisation_id = ?", [$this->organisationId()]);
+        $elsewhere->commit();
+        $elsewhere->close();
+        self::answer($renewal);
+
+        self::assertSame([50], self::em()->getConnection()->fetchFirstColumn('SELECT amount FROM included_credit_grants WHERE organisation_id = ?', [$this->organisationId()]));
+    }
+
+    /** sc-220349: two events of one activation and the minute's renewal, together: one opening grant, whichever has the account first. */
+    #[Test]
+    #[TestWith([true, [['included', 50], ['lapsed', -50], ['included', 500]]])]
+    #[TestWith([false, [['included', 500]]])]
+    public function aPlanStartingTwiceBesideTheRenewalOpensOneMonth(bool $renewalFirst, array $lines): void
+    {
+        $out = \shell_exec(\escapeshellcmd('php ' . self::SETUP) . ' 2>/dev/null');
+        $this->made = Type\shape(['userId' => Type\string(), 'address' => Type\string(), 'organisations' => Type\vec(Type\string()), 'accounts' => Type\vec(Type\string())])->coerce(Json\decode((string) $out));
+        $renewal = static fn (): array => self::startOn(self::CONSOLE, 'app:credits:renew-included', '--env=test');
+        $created = fn (): array => self::startOn(self::ADJUST, 'start', $this->transaction() . '.1', 'subscription.created', $this->organisationId());
+        $activated = fn (): array => self::startOn(self::ADJUST, 'start', $this->transaction() . '.2', 'subscription.activated', $this->organisationId());
+
+        $answers = $renewalFirst ? $this->whileTheAccountIsLocked($renewal, $created, $activated) : $this->whileTheAccountIsLocked($created, $activated, $renewal);
+
+        self::assertCount(2, Vec\filter($answers, static fn (string $answer): bool => 'started' === $answer));
+        self::assertSame($lines, self::em()->getConnection()->fetchAllNumeric('SELECT kind, credits FROM credit_ledger_entries WHERE organisation_id = ? ORDER BY id', [$this->organisationId()]));
+        self::assertSame(1, self::em()->getConnection()->fetchOne('SELECT count(*) FROM included_credit_grants WHERE organisation_id = ? AND lapsed_at IS NULL', [$this->organisationId()]));
+    }
+
+    /** sc-220341: a term replaced (or started and ended) by someone else while the contracts run waits for its subscription is left as it now is. */
+    #[Test]
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function aTermDoneWithWhileTheContractsRunWaitsIsLeftAsItIs(bool $ending): void
+    {
+        $out = \shell_exec(\escapeshellcmd('php ' . self::SETUP) . ' 2>/dev/null');
+        $this->made = Type\shape(['userId' => Type\string(), 'address' => Type\string(), 'organisations' => Type\vec(Type\string()), 'accounts' => Type\vec(Type\string())])->coerce(Json\decode((string) $out));
+        $plan = $ending ? 'enterprise' : 'free';
+        $elsewhere = DriverManager::getConnection(self::em()->getConnection()->getParams());
+        $elsewhere->executeStatement('UPDATE subscriptions SET plan = ? WHERE organisation_id = ?', [$plan, $this->organisationId()]);
+        $elsewhere->executeStatement(
+            <<<'SQL'
+                INSERT INTO contracts (id, organisation_id, billing_account_id, catalogue_version_id, starts_on, ends_on, price, currency, payment_terms, billing_contacts, agent_id, agent_name, reason, started_at, created_at, updated_at)
+                SELECT gen_random_uuid(), organisation_id, billing_account_id, catalogue_version_id, CURRENT_DATE - 60, CURRENT_DATE + CAST(:last AS integer), 249000, 'EUR', :terms, '[]', :agent, 'Ana Lima', 'Agreed.', CAST(:started AS timestamp), now(), now()
+                FROM subscriptions WHERE organisation_id = :organisation
+                SQL,
+            ['last' => $ending ? -5 : 300, 'terms' => PaymentTerms::Net30->value, 'agent' => Uuid::v7()->toRfc4122(), 'started' => $ending ? '2026-01-01 00:00:00' : null, 'organisation' => $this->organisationId()],
+        );
+        $elsewhere->beginTransaction();
+        $elsewhere->executeQuery('SELECT 1 FROM subscriptions WHERE organisation_id = ? FOR UPDATE', [$this->organisationId()]);
+
+        $run = self::startOn(self::CONSOLE, 'app:billing:contracts', '--env=test');
+        self::untilWaiting($elsewhere, 1);
+
+        $elsewhere->executeStatement('UPDATE contracts SET started_at = now(), ended_at = now() WHERE organisation_id = ?', [$this->organisationId()]);
+        $elsewhere->commit();
+        $elsewhere->close();
+        self::assertSame('Contracts run.', self::answer($run));
+
+        self::assertSame($plan, self::em()->getConnection()->fetchOne('SELECT plan FROM subscriptions WHERE organisation_id = ?', [$this->organisationId()]));
+        self::assertSame(0, self::em()->getConnection()->fetchOne('SELECT count(*) FROM subscription_changes c JOIN subscriptions s ON s.id = c.subscription_id WHERE s.organisation_id = ?', [$this->organisationId()]));
     }
 
     /** A pack of 1,000 credits on an account with no others. */

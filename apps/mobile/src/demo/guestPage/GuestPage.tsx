@@ -56,6 +56,7 @@ import {
   columnsOf,
   menuOf,
   noticesOf,
+  offers,
   seatSaidOf,
   sectionsOf,
   shortcutOf,
@@ -67,6 +68,7 @@ import {
   type Notice,
   type Speech,
   actionWords,
+  linkKeptWords,
   linkReplacedWords,
   needsRows,
   seatWords,
@@ -110,6 +112,7 @@ export function GuestPage({
   guest,
   seat,
   stands,
+  offline,
   reported,
   visit,
   further,
@@ -125,6 +128,7 @@ export function GuestPage({
   guest: GuestDetails;
   seat: Seat | null;
   stands: Stands;
+  offline: boolean;
   reported: boolean;
   visit: Visit;
   further: boolean;
@@ -136,12 +140,17 @@ export function GuestPage({
 }) {
   const scroll = useRef<ScrollViewInstance>(null);
   const marked = useRef<ViewInstance>(null);
+  const invitation = useRef<ViewInstance>(null);
+  const link = useRef<ViewInstance>(null);
   const [startsFurther] = useState(further && !upright);
   const read = visit.read === 'read';
   const endsOver = useEndsOver();
-  const page = usePlaceOnPage(scroll, marked, {
+  const { said } = visit;
+  const changed = read && said === 'linkChanged' && stands.manages;
+  const brought = useBrought(changed, open.companion != null && read ? open.press : null);
+  const page = usePlaceOnPage(scroll, brought.link ? invitation : marked, {
     further: startsFurther && read,
-    brings: open.companion != null && read ? open.press : null,
+    brings: brought.by,
     upright,
     foot: open.foot - endsOver,
   });
@@ -165,7 +174,6 @@ export function GuestPage({
   );
   useKeptAsBandGoes(band, page.offset, (y) => scroll.current?.scrollTo({ y, animated: false }));
   const passes = () => setPassed(page.offset.current > header.current + band.tall);
-  const { said } = visit;
   const { language } = useSpeech();
   const room = useRoom();
   const gap = room(17);
@@ -176,17 +184,18 @@ export function GuestPage({
   const { name } = refs;
   useEffect(() => {
     if (covered || visit.read === 'loading') return undefined;
-    const move = setTimeout(() => moveScreenReaderFocus(name.current), SETTLED_MS);
+    const move = setTimeout(() => moveScreenReaderFocus(link.current ?? name.current), SETTLED_MS);
 
     return () => clearTimeout(move);
-  }, [covered, name, visit.read]);
+  }, [covered, name, visit.read, offline]);
   const notices = noticesOf(guest, stands, reported)
     .map(({ kind }) => kind)
     .join(' ');
   const was = useRef({ said, notices });
   useEffect(() => {
     const { current } = was;
-    if ((said != null && said !== current.said) || notices !== current.notices) toTop();
+    const speaks = said != null && said !== 'linkChanged' && said !== current.said;
+    if (speaks || notices !== current.notices) toTop();
     was.current = { said, notices };
   }, [said, notices, toTop]);
 
@@ -290,6 +299,7 @@ export function GuestPage({
               menu={menu}
               said={said}
               fills={!open.pane && !upright}
+              pane={open.pane}
               upright={upright}
               onAction={onAction}
             />
@@ -310,7 +320,12 @@ export function GuestPage({
                   {column
                     .filter((section) => section !== 'conversation' || !sections.includes('seat'))
                     .map((section) => (
-                      <View key={section} onLayout={page.onSection(section, at)}>
+                      <View
+                        key={section}
+                        ref={section === 'invitation' ? invitation : undefined}
+                        collapsable={false}
+                        onLayout={page.onSection(section, at)}
+                      >
                         <PageCard
                           section={section}
                           guest={guest}
@@ -319,6 +334,7 @@ export function GuestPage({
                           conversation={conversation}
                           from={open.companion}
                           marked={marked}
+                          changed={changed ? link : undefined}
                           onSeat={(from) => onOver('seat', from)}
                           onConversation={(from) => onOver('conversation', from)}
                         />
@@ -341,6 +357,18 @@ export function GuestPage({
       )}
     </View>
   );
+}
+
+/** What the page last came to, kept once a changed link is no longer said, so that a press already answered is not answered again. */
+function useBrought(changed: boolean, press: object | null): { link: boolean; by: object | null } {
+  const next = (link: boolean) => ({ changed, press, link, by: link ? {} : press });
+  const [brought, setBrought] = useState(() => next(changed));
+  if (changed === brought.changed && press === brought.press) return brought;
+  const link = changed && (!brought.changed || press == null);
+  const now = link || press !== brought.press ? next(link) : { ...brought, changed };
+  setBrought(now);
+
+  return now;
 }
 
 /** As tall as the kept words are drawn, so the page under them has the screen at the largest text. */
@@ -547,13 +575,20 @@ const FAILED: Readonly<Partial<Record<Said, string>>> = {
   offline: 'guestList.offlineRefused',
 };
 
-function failureOf(speech: Speech, said: Said | null, menu: Menu): string | null {
-  if (said === 'unmarkFailed') return unmarkFailureWords(speech.t, menu);
-  if (said === 'notReplacedOffline') return story(speech.t, 'notReplacedOffline');
+function failureOf(
+  { t }: Speech,
+  said: Said | null,
+  menu: Menu,
+  pane: boolean,
+): { title: string; aloud?: string } | null {
+  if (said === 'unmarkFailed') return { title: unmarkFailureWords(t, menu) };
+  if (said === 'notReplacedOffline') return { title: story(t, 'notReplacedOffline') };
+  if (said === 'linkKept')
+    return linkKeptWords(t, offers(menu, 'replace') ? (pane ? 'pane' : 'menu') : null);
 
   const key = said == null ? undefined : FAILED[said];
 
-  return key == null ? null : speech.t(key);
+  return key == null ? null : { title: t(key) };
 }
 
 const LOOKS: Record<Standing['kind'], NoticeLook> = {
@@ -569,6 +604,7 @@ function Notices({
   menu,
   said,
   fills,
+  pane,
   upright,
   onAction,
 }: {
@@ -578,6 +614,7 @@ function Notices({
   menu: Menu;
   said: Said | null;
   fills: boolean;
+  pane: boolean;
   upright: boolean;
   onAction: Act;
 }) {
@@ -586,9 +623,9 @@ function Notices({
   const own = useRef<ViewInstance>(null);
   const room = useRoom();
   const step = shortcutOf(guest, stands);
-  const failure = failureOf(speech, said, menu);
+  const failure = failureOf(speech, said, menu, pane);
   const standing = noticesOf(guest, stands, reported);
-  useReadOut(failure);
+  useReadOut(failure?.aloud ?? failure?.title ?? null);
   if (step == null && failure == null && standing.length === 0) return null;
 
   return (
@@ -605,9 +642,7 @@ function Notices({
           />
         </View>
       )}
-      {failure != null && (
-        <NoticeCard look="ruby" title={failure} testID="demo.guestPage.notDone" />
-      )}
+      {failure != null && <NoticeCard look="ruby" {...failure} testID="demo.guestPage.notDone" />}
       {standing.map((one) => {
         const fix = one.kind === 'reported' ? 'replace' : one.kind === 'closed' ? one.fix : null;
 

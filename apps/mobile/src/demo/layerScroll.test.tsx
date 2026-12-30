@@ -8,13 +8,19 @@ import { useLayerScroll } from './layerHooks.ts';
 
 const shell = vi.hoisted(() => ({ layout: 'landscape' }));
 const scrollTo = vi.hoisted(() => vi.fn());
+const lookAgain = vi.hoisted(() => vi.fn());
+const sight = vi.hoisted(() => ({ scroll: null as { current: ScrollViewInstance | null } | null }));
 vi.mock('react-native', () => ({
   Animated: {},
   Keyboard: { isVisible: () => false },
   PanResponder: {},
 }));
 vi.mock('../components/focusedFieldInSight.ts', () => ({
-  useFocusedFieldInSight: () => ({ scrolled: () => {}, touched: () => {} }),
+  useFocusedFieldInSight: (scroll: typeof sight.scroll) => {
+    sight.scroll = scroll;
+
+    return { scrolled: () => {}, touched: () => {}, glided: () => {}, resized: lookAgain };
+  },
 }));
 vi.mock('../components/Screen.tsx', () => ({
   SETTLED_MS: 0,
@@ -30,9 +36,9 @@ const ROOM = { landscape: 500, portrait: 900 };
 let body: ReturnType<typeof useLayerScroll>;
 let root: ReturnType<typeof createRoot>;
 
-function Layer() {
+function Layer({ lands }: { lands?: (y: number) => number }) {
   const scroll = useRef({ scrollTo } as unknown as ScrollViewInstance);
-  const now = useLayerScroll(scroll, {});
+  const now = useLayerScroll(scroll, { lands });
   useLayoutEffect(() => {
     body = now;
   });
@@ -53,6 +59,7 @@ beforeEach(async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers();
   scrollTo.mockClear();
+  lookAgain.mockClear();
   root = createRoot(document.createElement('div'));
   await turn('landscape');
 });
@@ -81,4 +88,53 @@ it('goes back to the last scroll when only the place changed', async () => {
   body.laidOut();
 
   expect(scrollTo).toHaveBeenLastCalledWith({ y: 71, animated: false });
+});
+
+it('ends a move that brings the field into sight where the page may rest', async () => {
+  await act(async () => root.render(<Layer lands={(y) => Math.ceil(y / 50) * 50} />));
+  sight.scroll?.current?.scrollTo({ y: 170, animated: true });
+
+  expect(scrollTo).toHaveBeenLastCalledWith({ y: 200, animated: true });
+});
+
+const bring = (to: number, ends: number) => {
+  sight.scroll?.current?.scrollTo({ y: to, animated: true });
+  if (ends !== body.offset.current) scrolled(ends, ROOM.landscape);
+};
+
+it('looks again once a glide to the field ends, as the page may have ended sooner then', () => {
+  bring(153, 142);
+  expect(lookAgain).not.toHaveBeenCalled();
+
+  body.handlers.onMomentumScrollEnd();
+  expect(lookAgain).toHaveBeenCalledTimes(1);
+
+  body.handlers.onMomentumScrollEnd();
+  expect(lookAgain).toHaveBeenCalledTimes(1);
+});
+
+it('waits for the end of its own glide, not of the one that stopped for it', () => {
+  sight.scroll?.current?.scrollTo({ y: 153, animated: true });
+  body.handlers.onMomentumScrollEnd();
+  expect(lookAgain).not.toHaveBeenCalled();
+
+  scrolled(142, ROOM.landscape);
+  body.handlers.onMomentumScrollEnd();
+  expect(lookAgain).toHaveBeenCalledTimes(1);
+});
+
+it('stops looking where the glide could go no further', () => {
+  scrolled(142, ROOM.landscape);
+  bring(153, 142);
+  body.handlers.onMomentumScrollEnd();
+
+  expect(lookAgain).not.toHaveBeenCalled();
+});
+
+it('leaves the page where a finger stopped the glide', () => {
+  bring(153, 60);
+  body.handlers.onTouchStart();
+  body.handlers.onMomentumScrollEnd();
+
+  expect(lookAgain).not.toHaveBeenCalled();
 });

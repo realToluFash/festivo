@@ -1,11 +1,21 @@
 import { MESSAGE_MAXIMUM, SUBJECT_MAXIMUM } from '@soirely/domain';
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  type RefObject,
+  type Ref,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import {
   Pressable,
   StyleSheet,
+  type StyleProp,
   type TextInputInstance,
   View,
   type ViewInstance,
+  type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -32,6 +42,7 @@ import {
 import { Wording } from '../WholeLine.tsx';
 import { EventLine } from './WriteEvent.tsx';
 import { Facts } from './WriteFacts.tsx';
+import { CaretBox } from './CaretBox.tsx';
 import { MessageField, lineOf } from './WriteField.tsx';
 import { type BodyHandle, LayerBody, useKeysAtFoot, useWholeWindow } from './WriteLayer.tsx';
 import {
@@ -46,6 +57,8 @@ import {
 } from './WriteParts.tsx';
 import { MessagePreview } from './WritePreview.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
+import { Rows, useBring, useParts, useWhole, useWholeRows } from './useWholeRows.ts';
+import { MESSAGE, MESSAGE_CARET } from './wholeRows.ts';
 import { type Act, type Flow, maySend, nameAlone, writtenTo } from './writeFlow.ts';
 import {
   barLine,
@@ -60,6 +73,7 @@ import {
   plannedLines,
   toLine,
   toOne,
+  unbroken,
 } from './writeLines.ts';
 import {
   type Channel,
@@ -73,7 +87,6 @@ import { story } from './writeWords.ts';
 
 const INK2 = tokens.colorInkSecondary;
 const SIDE = 20;
-const UNDER_WORDS = 13;
 const LINES_IN_SIGHT = 2;
 /** Up to this much, larger words stay on one line of the box; past it the box is mostly one field. */
 const FIELD_MOST = 2;
@@ -136,20 +149,19 @@ export function Composer({
   };
   const one = nameAlone(flow);
   const who = barLine(speech, written.to, flow.saved, writtenTo(flow).length, one, asOf);
-  const wideWho = one != null || (asOf != null && who.length > 1);
+  const wideWho = !phone || one != null || (asOf != null && who.length > 1);
   const named = layout !== 'landscape';
-  const place = useRef({ y: 0, toRow: 0, toLine: Infinity });
-  const [toGone, setToGone] = useState(false);
-  const fit = `${who.join()} ${size}`;
+  const typedIn = useCallback(
+    () => (bodyRef.current?.isFocused() ? MESSAGE_CARET : 'title'),
+    [bodyRef],
+  );
+  const reader = useScreenReaderOn();
+  const fit = `${who.join()} ${size} ${layout} ${keys}`;
+  const rows = useWholeRows({ on: !phone, foot: 12, page: content, typedIn, reader, fit });
+  const [caretAt, setCaretAt] = useState<number | null>(null);
   const [unfit, setUnfit] = useState<string | null>(null);
   // One that came and went would move the page, and Android would then bring the message back into sight and a screen reader with it.
-  const reader = useScreenReaderOn();
-  const naming = phone && keysUp && (toGone || reader) && !previewing && unfit !== fit;
-  const placed = (part: Partial<typeof place.current>) => {
-    Object.assign(place.current, part);
-    const { y, toRow, toLine } = place.current;
-    setToGone(y >= toRow + toLine);
-  };
+  const naming = keysUp && (rows.clipped || reader) && !previewing && unfit !== fit;
   const clear = phone ? bottom - 14 : bottom;
   const footUnder = keys > 0 ? Math.max(0, clear - keys) : Math.max(clear, 4);
   const go = () => {
@@ -258,100 +270,93 @@ export function Composer({
       <View style={[styles.grow, previewing && styles.gone]}>
         <LayerBody
           handle={content}
-          foot={12}
-          onScrolled={(y) => placed({ y })}
+          foot={rows.foot}
+          rests={rows.rests}
+          onScrolled={(y) => rows.saw({ y })}
           onSized={(room) => {
+            rows.sized(room, naming);
             if (naming && room < LINES_IN_SIGHT * lineOf(size)) setUnfit(fit);
           }}
           testID="demo.write.composer.body"
         >
-          {named && stacked && (
-            <View style={styles.eventInside}>
-              <EventLine />
-            </View>
-          )}
-          {scheduled?.goesAt != null && (
-            <Row>
-              <HelpLine
-                glyph="clock"
-                glyphSize={16}
-                size={14}
-                words={t('eventMessages.editing', {
-                  date: laterDate(speech, scheduled.goesAt),
-                  time: laterTime(speech, scheduled.goesAt),
-                })}
-              />
-            </Row>
-          )}
-          {refused && (
-            <View key={flow.refusals} ref={notice} collapsable={false} style={styles.refused}>
-              <Notice
-                kind="fail"
-                words={t('eventMessages.notSavedOffline')}
-                testID="demo.write.edit.refused"
-              />
-            </View>
-          )}
-          <View
-            ref={toRef}
-            collapsable={false}
-            onLayout={({ nativeEvent }) => placed({ toRow: nativeEvent.layout.y })}
-          >
-            {scheduled == null && one != null ? (
-              <ToOne
-                name={one}
-                changeRef={chipRef}
-                onChange={() => open('to')}
-                onLine={(toLine) => placed({ toLine })}
-              />
-            ) : scheduled == null ? (
-              <ToRow
-                flow={flow}
-                asOf={asOf}
-                chipRef={chipRef}
-                onPress={() => open('to')}
-                onLine={(toLine) => placed({ toLine })}
-              />
-            ) : (
-              <SavedTo flow={flow} asOf={asOf} onLine={(toLine) => placed({ toLine })} />
+          <Rows.Provider value={rows.standing}>
+            {named && stacked && (
+              <Row at="event" style={styles.eventInside}>
+                <EventLine />
+              </Row>
             )}
-          </View>
-          <ByRow flow={flow} act={act} />
-          <Row>
-            <FieldBox>
-              <TitleField flow={flow} act={act} stacked={stacked} bodyRef={bodyRef} />
-              {problem === 'title' && (
-                <ErrorLine
-                  words={story(t, 'titleTooLong', { count: SUBJECT_MAXIMUM })}
-                  testID="demo.write.title.error"
+            {scheduled?.goesAt != null && (
+              <Row at="editing">
+                <HelpLine
+                  glyph="clock"
+                  glyphSize={16}
+                  size={14}
+                  words={t('eventMessages.editing', {
+                    date: laterDate(speech, scheduled.goesAt),
+                    time: laterTime(speech, scheduled.goesAt),
+                  })}
                 />
+              </Row>
+            )}
+            {refused && (
+              <Row key={flow.refusals} at="refused" ref={notice} style={styles.refused}>
+                <Notice
+                  kind="fail"
+                  words={t('eventMessages.notSavedOffline')}
+                  testID="demo.write.edit.refused"
+                />
+              </Row>
+            )}
+            <Row at="to" ref={toRef}>
+              {scheduled == null && one != null ? (
+                <ToOne name={one} changeRef={chipRef} onChange={() => open('to')} />
+              ) : scheduled == null ? (
+                <ToRow flow={flow} asOf={asOf} chipRef={chipRef} onPress={() => open('to')} />
+              ) : (
+                <SavedTo flow={flow} asOf={asOf} />
               )}
-            </FieldBox>
-          </Row>
-          <Pressable
-            onPress={() => bodyRef.current?.focus()}
-            accessible={false}
-            focusable={false}
-            style={styles.body}
-          >
-            <FieldBox>
-              <MessageField
+            </Row>
+            <Row at="by">
+              <By flow={flow} act={act} />
+            </Row>
+            <Row at="title">
+              <FieldBox>
+                <TitleField flow={flow} act={act} stacked={stacked} bodyRef={bodyRef} />
+                {problem === 'title' && (
+                  <ErrorLine
+                    words={story(t, 'titleTooLong', { count: SUBJECT_MAXIMUM })}
+                    testID="demo.write.title.error"
+                  />
+                )}
+              </FieldBox>
+            </Row>
+            <Body onPress={() => bodyRef.current?.focus()}>
+              <CaretBox
                 t={t}
                 wire={written.wire}
-                wrong={problem === 'message'}
+                at={caretAt}
                 size={size}
-                fieldRef={bodyRef}
-                caretRef={caretRef}
-                onWire={(wire) => act({ do: 'write', part: { wire } })}
-              />
-              {problem === 'message' && (
-                <ErrorLine
-                  words={t('eventMessages.messageTooLong', { count: MESSAGE_MAXIMUM })}
-                  testID="demo.write.body.error"
+                wrong={problem === 'message'}
+              >
+                <MessageField
+                  t={t}
+                  wire={written.wire}
+                  wrong={problem === 'message'}
+                  size={size}
+                  fieldRef={bodyRef}
+                  caretRef={caretRef}
+                  onCaret={setCaretAt}
+                  onWire={(wire) => act({ do: 'write', part: { wire } })}
                 />
-              )}
-            </FieldBox>
-          </Pressable>
+                {problem === 'message' && (
+                  <ErrorLine
+                    words={t('eventMessages.messageTooLong', { count: MESSAGE_MAXIMUM })}
+                    testID="demo.write.body.error"
+                  />
+                )}
+              </CaretBox>
+            </Body>
+          </Rows.Provider>
         </LayerBody>
         <View style={styles.rule} />
         <View style={[styles.foot, { paddingBottom: footUnder }]} testID="demo.write.tools">
@@ -426,56 +431,85 @@ function useFieldSize(): number {
   return 17 * Math.min(useTextScale(), FIELD_MOST);
 }
 
-function Row({ children }: { children: ReactNode }) {
-  return <View style={styles.row}>{children}</View>;
+function Row({
+  at,
+  ref,
+  style = styles.row,
+  children,
+}: {
+  at: string;
+  ref?: Ref<ViewInstance>;
+  style?: StyleProp<ViewStyle>;
+  children: ReactNode;
+}) {
+  return (
+    <View {...useWhole(at)} {...(ref != null && { ref })} style={style}>
+      {children}
+    </View>
+  );
 }
 
+function Body({ onPress, children }: { onPress: () => void; children: ReactNode }) {
+  const { onLayout } = useWhole(MESSAGE);
+
+  return (
+    <Pressable
+      onPress={onPress}
+      onLayout={onLayout}
+      accessible={false}
+      focusable={false}
+      style={styles.body}
+    >
+      {children}
+    </Pressable>
+  );
+}
+
+/** One control for a screen reader, as the pill of a group is: who it goes to is in the name of what changes it. */
 function ToOne({
   name,
   changeRef,
   onChange,
-  onLine,
 }: {
   name: string;
   changeRef: RefObject<ViewInstance | null>;
   onChange: () => void;
-  onLine: (ends: number) => void;
 }) {
   const { t } = useSpeech();
   const stacked = useStacked();
+  const { part, control } = useParts('to');
+  const { onPress, onFocus, ...change } = control('line/change', onChange);
   const first = 17 * 1.3 * useTextScale();
 
   return (
-    <Row>
+    <View {...part('line')} style={stacked ? [styles.line, styles.lineStacked] : styles.oneLine}>
       <View
-        onLayout={({ nativeEvent: { layout } }) =>
-          onLine(layout.y + layout.height - (stacked ? 0 : UNDER_WORDS))
-        }
-        style={stacked ? [styles.line, styles.lineStacked] : styles.oneLine}
+        {...part('line/one')}
+        style={stacked ? styles.oneStacked : [styles.one, styles.grow]}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        testID="demo.write.to.one"
       >
-        <View
-          style={stacked ? styles.oneStacked : [styles.one, styles.grow]}
-          accessible
-          accessibilityLabel={toOne(t, name)}
-          testID="demo.write.to.one"
-        >
-          <Words size={15} line={1.3} ink={INK2} style={!stacked && styles.whole}>
-            {t('eventMessages.to')}
-          </Words>
-          <Wording size={17} line={1.3} weight="semibold" style={!stacked && styles.shrink}>
+        <Words size={15} line={1.3} ink={INK2} style={!stacked && styles.whole}>
+          {t('eventMessages.to')}
+        </Words>
+        <View {...part('line/one/who')} style={!stacked && styles.shrink}>
+          <Wording size={17} line={1.3} weight="semibold">
             {name}
           </Wording>
         </View>
-        <View style={stacked ? styles.change : [styles.atFirst, { height: first }]}>
-          <LinkButton
-            ref={changeRef}
-            label={t('eventMessages.change')}
-            onPress={onChange}
-            testID="demo.write.to.change"
-          />
-        </View>
       </View>
-    </Row>
+      <View {...change} style={stacked ? styles.change : [styles.atFirst, { height: first }]}>
+        <LinkButton
+          ref={changeRef}
+          label={t('eventMessages.change')}
+          spoken={`${toOne(t, name)}, ${t('eventMessages.change')}`}
+          onPress={onPress}
+          onFocus={onFocus}
+          testID="demo.write.to.change"
+        />
+      </View>
+    </View>
   );
 }
 
@@ -501,15 +535,14 @@ function ToRow({
   asOf,
   chipRef,
   onPress,
-  onLine,
 }: {
   flow: Flow;
   asOf: string | null;
   chipRef: RefObject<ViewInstance | null>;
   onPress: () => void;
-  onLine: (ends: number) => void;
 }) {
   const speech = useSpeech();
+  const { part, control } = useParts('to');
   const { t } = speech;
   const stacked = useStacked();
   const mark = useMarkSize(16);
@@ -525,11 +558,9 @@ function ToRow({
   const dated = !stacked && counted != null && stale != null && onEarlierDay(stale);
 
   return (
-    <Row>
+    <>
       <View
-        onLayout={({ nativeEvent: { layout } }) =>
-          onLine(layout.y + layout.height - (stacked ? 0 : UNDER_WORDS))
-        }
+        {...part('line')}
         style={[styles.line, stacked && styles.lineStacked, dated && styles.wraps]}
       >
         <Words size={15} line={1.3} ink={INK2} style={!stacked && styles.whole}>
@@ -537,7 +568,7 @@ function ToRow({
         </Words>
         <Pressable
           ref={chipRef}
-          onPress={onPress}
+          {...control('line/chip', onPress)}
           style={({ pressed }) => [
             styles.shrink,
             dated && styles.besideTo,
@@ -549,16 +580,12 @@ function ToRow({
           accessibilityState={{ expanded: open }}
           testID="demo.write.to"
         >
-          <View style={styles.chip}>
-            <PillWords
-              size={15}
-              line={1.25}
-              weight="semibold"
-              ink={tokens.colorAccent}
-              style={styles.shrink}
-            >
-              {word}
-            </PillWords>
+          <View {...part('line/chip/pill')} style={styles.chip}>
+            <View {...part('line/chip/pill/who')} style={styles.shrink}>
+              <PillWords size={15} line={1.25} weight="semibold" ink={tokens.colorAccent}>
+                {word}
+              </PillWords>
+            </View>
             <KitMark
               name={open ? 'up' : 'down'}
               size={mark}
@@ -568,7 +595,7 @@ function ToRow({
           </View>
         </Pressable>
         {counted != null && (
-          <View style={[styles.shrink, dated && styles.givesWay]}>
+          <View {...part('line/who')} style={[styles.shrink, dated && styles.givesWay]}>
             <Facts
               facts={runOn(counted.shown, stale)}
               size={14}
@@ -605,20 +632,12 @@ function ToRow({
           testID="demo.write.to.error"
         />
       )}
-    </Row>
+    </>
   );
 }
 
 /** Fixed once a message is scheduled. An audience with no name of its own is a phrase that begins with To. */
-function SavedTo({
-  flow,
-  asOf,
-  onLine,
-}: {
-  flow: Flow;
-  asOf: string | null;
-  onLine: (ends: number) => void;
-}) {
+function SavedTo({ flow, asOf }: { flow: Flow; asOf: string | null }) {
   const speech = useSpeech();
   const { t } = speech;
   const { to } = flow.written;
@@ -633,39 +652,35 @@ function SavedTo({
   useCountedAgain(asOf, named || filtered, said);
 
   return (
-    <Row>
-      <Fixed
-        label={named ? t('eventMessages.to') : null}
-        facts={[
-          named ? word : phrase.shown,
-          ...(named || filtered ? runOn(count.shown, asOf) : []),
-        ]}
-        said={said}
-        onLine={onLine}
-        testID="demo.write.to.saved"
-      />
-    </Row>
+    <Fixed
+      row="to"
+      label={named ? t('eventMessages.to') : null}
+      facts={[named ? word : phrase.shown, ...(named || filtered ? runOn(count.shown, asOf) : [])]}
+      said={said}
+      testID="demo.write.to.saved"
+    />
   );
 }
 
 function Fixed({
+  row,
   label,
   facts,
   said = `${label ?? ''}: ${facts.join(', ')}`,
-  onLine,
   testID,
 }: {
+  row: 'to' | 'by';
   label: string | null;
   facts: readonly string[];
   said?: string;
-  onLine?: (ends: number) => void;
   testID: string;
 }) {
   const stacked = useStacked();
+  const { part } = useParts(row);
 
   return (
     <View
-      onLayout={({ nativeEvent: { layout } }) => onLine?.(layout.y + layout.height)}
+      {...part('line')}
       style={[styles.fixed, stacked && styles.lineStacked]}
       accessible
       accessibilityLabel={said}
@@ -676,16 +691,19 @@ function Fixed({
           {label}
         </Words>
       )}
-      <Facts facts={facts} size={16} line={1.3} weight="semibold" figures />
+      <View {...part(row === 'to' ? 'line/who' : 'line/how')} style={styles.shrink}>
+        <Facts facts={facts} size={16} line={1.3} weight="semibold" figures />
+      </View>
     </View>
   );
 }
 
-function ByRow({ flow, act }: { flow: Flow; act: (one: Act) => void }) {
+function By({ flow, act }: { flow: Flow; act: (one: Act) => void }) {
   const speech = useSpeech();
   const { t } = speech;
   const stacked = useStacked();
   const mark = useMarkSize(16);
+  const { part, control } = useParts('by');
   const { channels } = flow.written;
   const audience = writtenTo(flow);
   const planned = plannedLines(
@@ -694,6 +712,7 @@ function ByRow({ flow, act }: { flow: Flow; act: (one: Act) => void }) {
     channels,
     excludedFrom(audience, channels),
   );
+  const reaches = deliveryLine(speech, channels, nameAlone(flow) != null);
   const press = (channel: Channel) =>
     act({
       do: 'write',
@@ -705,15 +724,16 @@ function ByRow({ flow, act }: { flow: Flow; act: (one: Act) => void }) {
     });
 
   return (
-    <Row>
+    <>
       {flow.scheduled != null ? (
         <Fixed
+          row="by"
           label={story(t, 'by')}
           facts={[channelNames(speech, channels)]}
           testID="demo.write.by.saved"
         />
       ) : (
-        <View style={[styles.line, styles.wraps, stacked && styles.lineStacked]}>
+        <View {...part('line')} style={[styles.line, styles.wraps, stacked && styles.lineStacked]}>
           <Words size={15} line={1.3} ink={INK2}>
             {story(t, 'by')}
           </Words>
@@ -723,7 +743,7 @@ function ByRow({ flow, act }: { flow: Flow; act: (one: Act) => void }) {
             return (
               <Pressable
                 key={channel}
-                onPress={() => press(channel)}
+                {...control(`line/${channel}`, () => press(channel))}
                 hitSlop={{ top: 2, bottom: 2 }}
                 style={({ pressed }) => [
                   styles.channel,
@@ -754,8 +774,15 @@ function ByRow({ flow, act }: { flow: Flow; act: (one: Act) => void }) {
           <MessageGlyph name="page" size={mark} ink={tokens.colorInk} weight={2.1} />
         </AtFirstLine>
         <View style={styles.grow}>
-          <Words size={14} line={1.4} weight="semibold" accessible testID="demo.write.delivery">
-            {deliveryLine(speech, channels, nameAlone(flow) != null)}
+          <Words
+            size={14}
+            line={1.4}
+            weight="semibold"
+            accessible
+            accessibilityLabel={reaches}
+            testID="demo.write.delivery"
+          >
+            {unbroken(reaches)}
           </Words>
           {planned.map((line) => (
             <Words
@@ -772,7 +799,7 @@ function ByRow({ flow, act }: { flow: Flow; act: (one: Act) => void }) {
           ))}
         </View>
       </View>
-    </Row>
+    </>
   );
 }
 
@@ -790,6 +817,7 @@ function TitleField({
   const { t } = useSpeech();
   const field = useRef<TextInputInstance>(null);
   const size = useFieldSize();
+  const bring = useBring('title');
   const empty = flow.written.title === '';
 
   return (
@@ -815,6 +843,7 @@ function TitleField({
           returnKeyType="next"
           submitBehavior="submit"
           onSubmitEditing={() => bodyRef.current?.focus()}
+          onFocus={bring}
           allowFontScaling={false}
           accessibilityLabel={`${story(t, 'title')}, ${t('eventForm.optional')}`}
           style={[styles.title, { fontSize: size }, !empty && styles.titleWritten]}

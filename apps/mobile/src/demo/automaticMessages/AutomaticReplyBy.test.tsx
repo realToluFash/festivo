@@ -19,6 +19,7 @@ const seen = vi.hoisted(() => ({
   /** What is said and where focus goes, in order. */
   heard: [] as string[],
   focus: [] as string[],
+  keys: [] as string[],
   told: [] as string[],
 }));
 
@@ -59,6 +60,7 @@ vi.mock('../../components/keyboardWatch.ts', () => ({}));
 vi.mock('../../components/screenReaderFocus.ts', () => ({
   moveScreenReaderFocus: (view: HTMLElement | null) =>
     seen.focus.push(view?.dataset.testid ?? view?.textContent ?? 'nothing'),
+  moveTabletKeys: (view: HTMLElement | null) => seen.keys.push(view?.dataset.testid ?? ''),
   useScreenReaderOn: () => shell.reader,
 }));
 vi.mock('../../components/settingsShell.ts', () => ({
@@ -139,7 +141,7 @@ const saved = () => {
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers();
-  Object.assign(seen, { picks: '2026-11-04', heard: [], focus: [], told: [] });
+  Object.assign(seen, { picks: '2026-11-04', heard: [], focus: [], keys: [], told: [] });
   // Where the notice is on the page is measured in AutomaticNotSaved.test.tsx.
   Object.assign(HTMLElement.prototype, { measureInWindow: () => undefined });
   host = document.body.appendChild(document.createElement('div'));
@@ -188,6 +190,7 @@ describe.each(['phone', 'landscape', 'portrait'] as const)(
 
       expect([find(SHEET), rail(), find(SAVED)]).toEqual([null, before, null]);
       expect([seen.focus.at(-1), seen.heard]).toEqual([SET, []]);
+      expect(seen.keys.at(-1)).toBe(layout === 'phone' ? undefined : SET);
     });
 
     it('answers Back with the sheet’s own question, and only then leaves the sheet', async () => {
@@ -223,16 +226,17 @@ describe('a save of the date that fails', () => {
 });
 
 describe('the event over the page (screens 194 to 197)', () => {
-  const NAMED = /^Adaeze & Tunde’s wedding · Thu.5.Nov$/u;
+  const NAMED = /^Adaeze & Tunde’s wedding\u00a0· Thu.5.Nov$/u;
   const inList = () => host.querySelector('aside')?.textContent ?? '';
 
-  it('stands over the timeline on a phone, and is read after its title', () => {
+  it('stands over the timeline and the list on a phone, and is read after its title', () => {
     open('reply-by-saved');
 
     expect(find('demo.automatic.timeline')?.textContent).toMatch(/^Adaeze.*Nov.*Saved/u);
     const [title, event] = heardInOrder(host);
-    expect([title, inList()]).toEqual(['Automatic messages', '']);
+    expect(title).toBe('Automatic messages');
     expect(event).toMatch(NAMED);
+    expect(inList()).toMatch(NAMED);
   });
 
   it('stands over the list on an upright iPad, and in the menu alone on its side', () => {
@@ -246,7 +250,7 @@ describe('the event over the page (screens 194 to 197)', () => {
 
   it('is the long name wherever the event is named', () => {
     open('reply-by-long-name');
-    const long = 'Adaeze & Tunde’s traditional wedding and thanksgiving · Thu';
+    const long = 'Adaeze & Tunde’s traditional wedding and thanksgiving\u00a0· Thu';
 
     expect(find(SHEET)?.textContent).toContain(long);
     expect(find('demo.automatic.timeline')?.textContent).toContain(long);
