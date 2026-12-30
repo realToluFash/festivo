@@ -536,6 +536,8 @@ describe('Venue', () => {
     expect(seen.keysDown).toBeGreaterThan(0);
     press('venue.zone.use');
     expect(at('venue.zone')).toBeNull();
+    act(() => vi.advanceTimersByTime(100));
+    expect(seen.focus.at(-1)).toBe(`${ID}venue.address`);
     press('save');
     answer();
 
@@ -565,6 +567,8 @@ describe('Venue', () => {
 
     expect(at('venue.name')?.value).toBe('The Ashcombe Rooms');
     expect(at('venue.zone')).toBeNull();
+    act(() => vi.advanceTimersByTime(100));
+    expect(seen.focus.at(-1)).toBe(`${ID}venue.address`);
   });
 
   it('takes any address while there is no lookup', () => {

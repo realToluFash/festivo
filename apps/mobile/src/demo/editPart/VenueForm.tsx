@@ -13,6 +13,7 @@ import { fieldListed, fieldUnlisted, holdPicks, picksHeld } from '../../componen
 import { GOOGLE_MAPS_LOGO } from '../../components/googleMapsLogo.ts';
 import { putKeysAway } from '../../components/keyboardWatch.ts';
 import { useReadOut } from '../../components/ReadOut.tsx';
+import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { KitMark, LOOK } from '../coverEditor/CoverEditorKit.tsx';
 import { suggestionsFor } from '../events/EventsModel.ts';
@@ -73,12 +74,17 @@ export function VenueForm({
     if (box?.isFocused() === true) fieldListed(box, first.current, fresh);
   }, [found]);
 
+  /** What was pressed is gone, so a screen reader goes on from the address. */
+  const toAddress = () => setTimeout(() => moveScreenReaderFocus(field.current), SHOWN_MS);
   const choose = (one: Suggestion) => {
     if (picksHeld()) return;
     onDraft({ venue: one.name, address: one.address });
     setChosen(true);
     putKeysAway();
-    if (one.timeZone === zone) return;
+    if (one.timeZone === zone) {
+      toAddress();
+      return;
+    }
     setOffered(one.timeZone);
     setTimeout(() => show(offer.current), SHOWN_MS);
   };
@@ -137,8 +143,12 @@ export function VenueForm({
               onUse={() => {
                 onDraft({ zone: offered });
                 setOffered(null);
+                toAddress();
               }}
-              onKeep={() => setOffered(null)}
+              onKeep={() => {
+                setOffered(null);
+                toAddress();
+              }}
               speech={speech}
               testID={`${ID}.zone`}
             />
