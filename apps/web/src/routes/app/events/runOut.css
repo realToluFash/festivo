@@ -64,6 +64,10 @@
   outline-offset: 2px;
 }
 
+.rout-title > svg {
+  flex: none;
+}
+
 .rout-close {
   display: inline-flex;
   flex: none;
