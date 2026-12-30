@@ -567,9 +567,9 @@ describe('a message', () => {
   });
 
   it('names the event and its first day, on its own clock, with the day in one piece', () => {
-    const day = (language: Language) => eventLine(speechIn(language)).split(' · ')[1];
+    const day = (language: Language) => eventLine(speechIn(language)).split(`${NB}· `)[1];
 
-    expect(eventLine(en)).toBe(`Adaeze & Tunde’s wedding · Thu${NB}5${NB}Nov`);
+    expect(eventLine(en)).toBe(`Adaeze & Tunde’s wedding${NB}· Thu${NB}5${NB}Nov`);
     expect(LANGUAGES.map(day).every((one) => one != null && !one.includes(' '))).toBe(true);
     expect(eventLine({ ...en, event: { ...en.event, zone: 'Pacific/Auckland' } })).toContain(
       `Fri${NB}6${NB}Nov`,

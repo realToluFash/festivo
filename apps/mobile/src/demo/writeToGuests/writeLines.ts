@@ -464,11 +464,11 @@ export function laterDate({ locale, event }: Speech, at: string): string {
   return formatEventDate(at, event.zone, locale, false);
 }
 
-/** The event a sheet or a question is about: its name and first day, the day never split. */
+/** The event a sheet or a question is about: its name and first day, the day never split and the dot never first on a line. */
 export function eventLine(speech: Speech): string {
   const { name, startsAt } = speech.event;
 
-  return `${name} · ${laterDate(speech, startsAt).replaceAll(' ', '\u00a0')}`;
+  return `${name}\u00a0· ${laterDate(speech, startsAt).replaceAll(' ', '\u00a0')}`;
 }
 
 export function laterTime({ locale, event }: Speech, at: string): string {

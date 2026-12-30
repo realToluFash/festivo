@@ -579,7 +579,7 @@ it('is not sent to its top by a press on a sheet’s Close, which is under an iP
 });
 
 describe('the event over a question that covers its page (boards 51, 60 and 61)', () => {
-  const EVENT = 'Adaeze & Tunde’s wedding · Thu\u00a05\u00a0Nov';
+  const EVENT = 'Adaeze & Tunde’s wedding\u00a0· Thu\u00a05\u00a0Nov';
 
   it.each(['turning-off', 'turning-off-before', 'turning-off-requested'] as const)(
     'names it over the question in %s, but on an iPad on its side',

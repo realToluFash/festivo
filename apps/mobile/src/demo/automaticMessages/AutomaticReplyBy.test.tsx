@@ -223,7 +223,7 @@ describe('a save of the date that fails', () => {
 });
 
 describe('the event over the page (screens 194 to 197)', () => {
-  const NAMED = /^Adaeze & Tunde’s wedding · Thu.5.Nov$/u;
+  const NAMED = /^Adaeze & Tunde’s wedding\u00a0· Thu.5.Nov$/u;
   const inList = () => host.querySelector('aside')?.textContent ?? '';
 
   it('stands over the timeline and the list on a phone, and is read after its title', () => {
@@ -247,7 +247,7 @@ describe('the event over the page (screens 194 to 197)', () => {
 
   it('is the long name wherever the event is named', () => {
     open('reply-by-long-name');
-    const long = 'Adaeze & Tunde’s traditional wedding and thanksgiving · Thu';
+    const long = 'Adaeze & Tunde’s traditional wedding and thanksgiving\u00a0· Thu';
 
     expect(find(SHEET)?.textContent).toContain(long);
     expect(find('demo.automatic.timeline')?.textContent).toContain(long);

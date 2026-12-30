@@ -855,7 +855,7 @@ it('never breaks e-mail at its hyphen where it says how guests are told', () => 
 });
 
 describe('the head and the foot of the box', () => {
-  const NAMED = 'Adaeze & Tunde’s wedding · Thu\u00a05\u00a0Nov';
+  const NAMED = 'Adaeze & Tunde’s wedding\u00a0· Thu\u00a05\u00a0Nov';
 
   it('names the event over the title on a phone and an upright iPad, not on its side', () => {
     const named = (layout: typeof device.layout) => {
