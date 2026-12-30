@@ -4,6 +4,7 @@ import { formatWallDay, wallOfZoned } from '@soirely/domain';
 import { hoursWords } from '../../kit/shiftClock.ts';
 import { type TimesDraft, recordedHints } from '../../kit/staffHours.ts';
 import { clockAt } from '../../kit/myNight.ts';
+import { filled } from '../editPart/partWords.ts';
 import { RECOVERY_WORDS } from '../hoursRecovery/recoveryWords.ts';
 import { longDay } from '../replyBy/replyByLines.ts';
 import type { Speech } from '../replyBy/replyByWords.ts';
@@ -119,9 +120,6 @@ export function dayHeading(speech: Speech, day: string): string {
 
   return `${words.charAt(0).toLocaleUpperCase(speech.locale)}${words.slice(1)}`;
 }
-
-const filled = (words: string, values: Readonly<Record<string, string>>) =>
-  words.replace(/\{\{(\w+)\}\}/gu, (_, name: string) => values[name] ?? '');
 
 /** The Hours worked detail, ending in how many days the shifts start on where that is more than one. */
 export function detailWords(
