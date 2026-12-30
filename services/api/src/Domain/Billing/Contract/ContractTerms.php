@@ -81,7 +81,8 @@ final readonly class ContractTerms
         $wasFree = Plan::Free === $subscription->getPlan();
         $by = ChangedBy::staff($contract->getAgentName(), $contract->getReason());
         $effects = Plan::Enterprise === $subscription->getPlan() ? null : $this->planChangeEffects->of($subscription, Plan::Enterprise, $by)[1];
-        $card = SubscriptionSource::Paddle === $subscription->getSource() && SubscriptionStatus::Cancelled !== $subscription->getStatus() ? $subscription->getExternalRef() : null;
+        $billed = SubscriptionSource::Paddle === $subscription->getSource() && SubscriptionStatus::Cancelled !== $subscription->getStatus();
+        $card = $billed || null !== $subscription->getUnconfirmedPurchase() ? $subscription->getExternalRef() : null;
 
         $this->subscriptionChanger->moveOntoTerm(
             $subscription,
@@ -97,6 +98,7 @@ final readonly class ContractTerms
                 $this->enterpriseTrials->replace($organisation);
 
                 if (null !== $card) {
+                    $subscription->setUnconfirmedPurchase(null);
                     $cancel = new ContractCardCancel($contract, $card, $now);
                     $this->entityManager->persist($cancel);
                     $this->contractCardInvoices->cancelUnpaid($cancel);

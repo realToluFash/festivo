@@ -57,6 +57,10 @@ describe('the Run view Today opens (sc-203809)', () => {
         'crowdedFolded',
         'starting',
         'twoLive',
+        'threeLive',
+        'twoLiveLong',
+        'twoLiveOffline',
+        'otherEnding',
         'nextTomorrow',
       ]),
     );

@@ -271,6 +271,26 @@ export function cardWords(card: Card, now: Date, speech: Speech) {
   };
 }
 
+/** What is live beside the one that leads Now: by its name, or counted where there are more. */
+export function alsoLiveWords(others: readonly HomeEvent[], { story }: Speech) {
+  const [event] = others;
+  const count = others.length;
+  if (event != null && count === 1)
+    return {
+      event,
+      over: story('alsoLive.over'),
+      words: event.name,
+      said: story('alsoLive.said', { event: event.name }),
+    };
+
+  return {
+    event: null,
+    over: null,
+    words: story('alsoLive.count', { count }),
+    said: story('alsoLive.countSaid', { count }),
+  };
+}
+
 export interface ArrivedWords {
   count: string;
   of: string | null;
