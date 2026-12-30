@@ -351,6 +351,11 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
   first, then what was bought. What a month left unused
   lapses when it ends, never more than the account has free beyond what pending sends hold, so a
   send already set aside is never left short.
+- **A plan that ends before its month does** (a cancellation at once, or days without payment) cuts
+  that month to what Free includes, less what the month already used: `IncludedCredits::planEnded`,
+  in the transaction that moves the subscription to Free, writes the difference as a `lapsed` line
+  (`lapsed/<grant>/<id>`). Unlike a month that runs out, it also takes the credits of messages not
+  yet handed over, which wait for credits as they do after a pack's refund (sc-201663).
 - **Packs** are the catalogue's `unit_costs.packs`, smallest first, each priced in every
   currency the catalogue sells in. `GET /billing/credits` gives them with the account's currency
   (none where plans are not sold and the plan is Free). `POST /billing/credit-packs` opens

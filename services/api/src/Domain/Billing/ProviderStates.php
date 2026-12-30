@@ -6,6 +6,7 @@ namespace App\Domain\Billing;
 
 use App\Audit\Auditor;
 use App\Domain\Billing\Catalogue\Catalogue;
+use App\Domain\Billing\Credits\IncludedCredits;
 use App\Domain\Billing\Model\ChangedBy;
 use App\Domain\Billing\Model\SubscriptionState;
 use App\Domain\Billing\PlanChange\ScheduledChanges;
@@ -26,6 +27,7 @@ final readonly class ProviderStates
         private ClockInterface $clock,
         private Catalogue $catalogue,
         private Auditor $auditor,
+        private IncludedCredits $includedCredits,
     ) {
     }
 
@@ -54,7 +56,7 @@ final readonly class ProviderStates
         $schedulesSolo = Plan::Solo !== $scheduled && Plan::Solo === $state->scheduledPlan;
         $keepsAgency = Plan::Solo === $scheduled && null === $state->scheduledPlan && Plan::Agency === $plan;
 
-        return $this->subscriptionChanger->apply($subscription, $state, $by, function () use ($subscription, $by, $schedulesSolo, $keepsAgency, $planEffects, $statusEffects): void {
+        return $this->subscriptionChanger->apply($subscription, $state, $by, function () use ($subscription, $state, $by, $schedulesSolo, $keepsAgency, $planEffects, $statusEffects): void {
             if ($schedulesSolo || $keepsAgency) {
                 $this->auditor->record(
                     $schedulesSolo ? ScheduledChanges::SCHEDULED : ScheduledChanges::UNDONE,
@@ -73,6 +75,10 @@ final readonly class ProviderStates
 
             if (null !== $statusEffects) {
                 $statusEffects();
+            }
+
+            if (SubscriptionStatus::Cancelled === $state->status) {
+                $this->includedCredits->planEnded($subscription);
             }
         }, $purchase);
     }

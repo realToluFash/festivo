@@ -330,7 +330,7 @@ final readonly class UsageMeter
             $reservation->setReleasedAt($this->now());
             $reservation->setUnfundedAt($this->now());
             $this->entityManager->flush();
-            $this->logger->info('A usage reservation lost its credits to a refund or a reversal, and its message waits for others.', ['reservationId' => $id]);
+            $this->logger->info('A usage reservation lost its credits to a refund, a reversal or the end of its plan, and its message waits for others.', ['reservationId' => $id]);
         }
     }
 
