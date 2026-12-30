@@ -16,6 +16,7 @@ import { rereadOrganisations } from '../signedIn.ts';
 import { dayWords } from '../kit/todayMoment.ts';
 import { tokens } from '../theme/tokens.ts';
 import { Glyph, type GlyphName } from './Glyph.tsx';
+import { heardOnly } from './heardOnly.ts';
 import { useReadOut } from './ReadOut.tsx';
 import { Text } from './Text.tsx';
 import { TextAction } from './SummaryRows.tsx';
@@ -117,7 +118,7 @@ export function EventNeedsCard({
   return (
     <View testID="event.needsYou">
       <View
-        accessible
+        {...heardOnly()}
         accessibilityRole="header"
         accessibilityLabel={heading}
         testID="event.needsYou.heading"
