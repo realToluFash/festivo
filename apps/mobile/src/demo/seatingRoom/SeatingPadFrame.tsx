@@ -1,4 +1,3 @@
-import { type Href, router } from 'expo-router';
 import { type ReactNode, useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,10 +7,9 @@ import { tokens } from '../../theme/tokens.ts';
 import { startOf } from '../assistant/assistantModel.ts';
 import { AssistantProvider } from '../assistant/AssistantState.tsx';
 import { EventSidebar, useFrameWord } from '../events/EventFrame.tsx';
-import { eventsBehind } from '../eventsHome/eventsBehind.ts';
 import { AreaStrip } from '../overviewStages/AreaStrip.tsx';
 import { EventNamed } from '../overviewStages/EventNamed.tsx';
-import { EVENTS_HREF } from '../overviewStages/overviewStagesRules.ts';
+import { toEvents } from '../overviewStages/toEvents.ts';
 import { shownSample } from '../overviewStages/overviewStagesSample.ts';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { Landscape } from '../settings/Frame.tsx';
@@ -64,9 +62,7 @@ function Framed({ onElse, children }: FrameProps) {
             short: word('events'),
             heard: word('backToEvents'),
             screen: 'events',
-            onPress: () => {
-              if (!eventsBehind.goBack()) router.dismissTo(EVENTS_HREF as Href);
-            },
+            onPress: toEvents,
           }}
         />
       }

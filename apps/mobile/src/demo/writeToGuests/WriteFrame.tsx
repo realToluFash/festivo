@@ -1,4 +1,4 @@
-import { type Href, router, usePreventRemove } from 'expo-router';
+import { usePreventRemove } from 'expo-router';
 import { type ReactNode, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -19,13 +19,12 @@ import { EventBar, EventSidebar, MoreSheet, useFrameWord } from '../events/Event
 import type { Shown } from '../events/EventsModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
 import { AREA_WORDS } from '../events/EventsWords.ts';
-import { eventsBehind } from '../eventsHome/eventsBehind.ts';
 import { FOOT_FADE } from '../guestList/footFade.ts';
 import { OfflineBand } from '../guestList/GuestListFrame.tsx';
 import { ListSpeech } from '../guestList/GuestListSpeech.tsx';
 import { AreaStrip } from '../overviewStages/AreaStrip.tsx';
 import { BarWords, Dots, Mark } from '../overviewStages/StageMarks.tsx';
-import { EVENTS_HREF } from '../overviewStages/overviewStagesRules.ts';
+import { toEvents } from '../overviewStages/toEvents.ts';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { useAssistantWord } from '../overviewStages/useAssistantWord.ts';
 import { PhoneFoot, TabFade } from '../phoneFoot.tsx';
@@ -52,10 +51,6 @@ export function useFoot(): number {
 const NO_WAYS = {};
 const NOWHERE = () => undefined;
 const atOnce = (way: () => void) => way();
-
-function toEvents(): void {
-  if (!eventsBehind.goBack()) router.dismissTo(EVENTS_HREF as Href);
-}
 
 interface FrameProps {
   area: Area;

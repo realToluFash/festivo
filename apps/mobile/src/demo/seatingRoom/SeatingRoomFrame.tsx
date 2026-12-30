@@ -1,4 +1,3 @@
-import { type Href, router } from 'expo-router';
 import { type ReactNode, useContext, useState } from 'react';
 import { type LayoutChangeEvent, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -22,10 +21,9 @@ import {
   useMarkSize,
   useTextScale,
 } from '../overviewStages/StageMarks.tsx';
-import { EVENTS_HREF } from '../overviewStages/overviewStagesRules.ts';
+import { toEvents } from '../overviewStages/toEvents.ts';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { EventNamed } from '../overviewStages/EventNamed.tsx';
-import { eventsBehind } from '../eventsHome/eventsBehind.ts';
 import { useAssistantWord } from '../overviewStages/useAssistantWord.ts';
 import { UnderBand, useBandFitted } from '../BandPlace.tsx';
 import { FOOT_FADE } from '../guestList/footFade.ts';
@@ -65,10 +63,6 @@ export function SeatingRoomFrame(props: FrameProps) {
       </PhoneFoot>
     </AssistantProvider>
   );
-}
-
-function toEvents(): void {
-  if (!eventsBehind.goBack()) router.dismissTo(EVENTS_HREF as Href);
 }
 
 /** The way back, the assistant, the page's actions and the bell. On an iPad on its side the sidebar has the way back. */
