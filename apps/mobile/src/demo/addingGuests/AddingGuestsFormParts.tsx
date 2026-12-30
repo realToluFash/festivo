@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { useSendingWords } from '../../components/ReadOut.tsx';
 import { useShellLayout } from '../../components/settingsShell.ts';
+import type { TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { KitMark, jewelled } from '../coverEditor/CoverEditorKit.tsx';
 import {
@@ -58,16 +59,19 @@ export function PlainCard({
 export function FormHeading({
   glyph,
   title,
+  titleRef,
   end,
 }: {
   glyph: StageGlyph;
   title: string;
+  titleRef?: Ref<TextHandle> | undefined;
   end?: ReactNode;
 }) {
   const stacked = useStacked();
   const tile = <Tile glyph={glyph} colour={BOARD.colorGuests} />;
   const words = (
     <Wording
+      {...(titleRef != null && { ref: titleRef })}
       size={17}
       weight="bold"
       accessible
