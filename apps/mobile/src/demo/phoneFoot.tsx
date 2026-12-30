@@ -96,7 +96,7 @@ interface Band {
   bottom: number;
 }
 
-function bandOf(view: ViewInstance | null): Band | null {
+export function bandOf(view: ViewInstance | null): Band | null {
   let band: Band | null = null;
   view?.measureInWindow((_x, top, _wide, tall) => {
     if (tall > 0) band = { top, bottom: top + tall };

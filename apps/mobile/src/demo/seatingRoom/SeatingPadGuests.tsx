@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 
 import { putKeysAway } from '../../components/keyboardWatch.ts';
+import { tokens } from '../../theme/tokens.ts';
 import { useArrival } from '../layerHooks.ts';
 import type { Pad, Step } from './seatingPad.ts';
 import { type Block, type PartyItem, inColumns } from './seatingPadColumns.ts';
@@ -18,7 +19,7 @@ import { Everyone, FoundRow, GuestRow, ResultHeading } from './SeatingPadGuestRo
 import { PadPanel, PanelHead } from './SeatingPadPanel.tsx';
 import { PadWords, usePadGrown } from './SeatingPadWords.tsx';
 import { type Item, keyOf, trayItems } from './seatingRoomItems.ts';
-import { NobodyFound } from './SeatingRoomNobody.tsx';
+import { NOBODY_BLANK, NobodyFound } from './SeatingRoomNobody.tsx';
 import { INK2, Rule, SearchField, SwitchLine, shared } from './SeatingRoomParts.tsx';
 import { accessCues, trayOf } from './seatingRoomRules.ts';
 import { GROUP_ORDER } from './seatingRoomSample.ts';
@@ -27,6 +28,7 @@ import { useSpeech } from './SeatingRoomSpeech.tsx';
 import { GroupChip } from './SeatingRoomTray.tsx';
 import { story } from './seatingRoomWords.ts';
 import type { GuestDrag } from './useGuestDrag.ts';
+import { useAnswerOverKeys } from './useAnswerOverKeys.ts';
 import { usePlaceKept } from './usePlaceKept.ts';
 import { useSearchAnswer } from './useSearchAnswer.ts';
 
@@ -98,7 +100,27 @@ export function SeatingPadGuests({
   const title = finding ? story(t, 'findGuest') : t('seating.withoutSeat');
   const total = t('seating.trayCount', { n: tray.coming });
   const still = !may.manageSeating || !online;
-  const { answer, field, answersAt, include, tapGoesOn } = useSearchAnswer(filter, items, act);
+  const { answer, field, answersAt, included, include, tapGoesOn } = useSearchAnswer(
+    filter,
+    items,
+    act,
+  );
+  /** Nobody's row, or the first found once those left out are included: the keyboard would stand over either beside the room. */
+  const brought = items.findIndex(({ kind }) => kind !== 'result');
+  const nobody = items[brought]?.kind === 'nobody';
+  const brings = typing && !upright && !grown && finding && (nobody || included);
+  const {
+    frame,
+    head: switches,
+    answer: found,
+    rest,
+    scrolls,
+  } = useAnswerOverKeys(
+    list,
+    brings ? `${nobody ? 'nobody' : 'found'}.${String(filter.unsure)}` : null,
+    tall,
+    nobody ? NOBODY_BLANK : null,
+  );
   const onPick = useCallback(
     (guestId: string | null) => {
       putKeysAway();
@@ -128,7 +150,7 @@ export function SeatingPadGuests({
     />
   );
 
-  const render = ({ item, index }: { item: Item | Block; index: number }) => {
+  const row = ({ item, index }: { item: Item | Block; index: number }) => {
     switch (item.kind) {
       case 'block': {
         const follows = rows[index - 1]?.kind === 'block';
@@ -179,6 +201,15 @@ export function SeatingPadGuests({
         return null;
     }
   };
+
+  const render = (one: { item: Item | Block; index: number }) =>
+    brings && one.index === brought ? (
+      <View ref={found} collapsable={false}>
+        {row(one)}
+      </View>
+    ) : (
+      row(one)
+    );
 
   const chips = !finding && tray.groups.length > 0;
   const unsure = (
@@ -312,7 +343,12 @@ export function SeatingPadGuests({
       <Rule />
     </View>
   ) : (
-    !upright && typing && undecided
+    !upright &&
+    typing && (
+      <View ref={switches} collapsable={false} style={styles.over}>
+        {undecided}
+      </View>
+    )
   );
 
   return (
@@ -328,13 +364,20 @@ export function SeatingPadGuests({
       {!grown && tools}
       {!grown && (upright ? <Rule /> : !typing && undecided)}
       {/* All of the list: a press on what it leaves empty would put the keyboard away. */}
-      <View style={styles.list} onStartShouldSetResponderCapture={tapGoesOn}>
+      <View
+        ref={frame}
+        collapsable={false}
+        style={styles.list}
+        onStartShouldSetResponderCapture={tapGoesOn}
+      >
         <FlatList
           removeClippedSubviews={false}
           ref={list}
           {...kept}
           data={rows}
           {...(above && { ListHeaderComponent: above })}
+          {...(rest.holds && { stickyHeaderIndices: [0] })}
+          {...scrolls}
           {...(pages && { snapToInterval: page })}
           keyExtractor={(item) => `${item.kind}.${item.key}`}
           renderItem={render}
@@ -343,7 +386,7 @@ export function SeatingPadGuests({
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           onLayout={({ nativeEvent }) => setTall(nativeEvent.layout.height)}
-          contentContainerStyle={{ paddingBottom: Math.max(FOOT + keys, under) }}
+          contentContainerStyle={{ paddingBottom: Math.max(FOOT + keys, under, rest.foot) }}
           testID="demo.seatingPad.guests.list"
         />
       </View>
@@ -375,6 +418,7 @@ const styles = StyleSheet.create({
   more: { paddingHorizontal: 16, paddingBottom: 12 },
   moreAside: { flexShrink: 1, marginLeft: 8, paddingRight: 16 },
   list: { flex: 1 },
+  over: { backgroundColor: tokens.colorCard },
   block: { flexDirection: 'row' },
   column: { flex: 1, minWidth: 0 },
 });

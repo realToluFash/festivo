@@ -145,7 +145,10 @@ vi.mock('../../components/Text.tsx', async () => ({
 }));
 vi.mock('../../components/Glyph.tsx', () => ({ Glyph: () => null }));
 vi.mock('../../components/focusedField.ts', () => ({ useFocusedFieldWatch: () => ({}) }));
-vi.mock('../../components/keyboardWatch.ts', () => ({ putKeysAway: () => undefined }));
+vi.mock('../../components/keyboardWatch.ts', () => ({
+  useKeyboardTopAhead: () => null,
+  putKeysAway: () => undefined,
+}));
 vi.mock('../../components/seating/SeatingMarks.tsx', () => ({ SeatIcon: () => null }));
 vi.mock('../../reducedMotion.ts', () => ({ useReducedMotion: () => false }));
 vi.mock('../BandPlace.tsx', () => ({
