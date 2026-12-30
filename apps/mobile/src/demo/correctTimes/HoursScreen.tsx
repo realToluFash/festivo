@@ -29,6 +29,7 @@ import { HoursNotice } from './HoursNotice.tsx';
 import { ClockPicture } from './HoursPicture.tsx';
 import { EVENT } from './hoursSample.ts';
 import { STARTS, type StateKey } from './hoursStates.ts';
+import { withItsWord } from './hoursWords.ts';
 import { type Hours, useHours } from './useHours.ts';
 
 const COLUMN = 1040;
@@ -220,7 +221,8 @@ function Shifts({
             ? t('staffHours.liveAt', { time: clockAt(hours.now, locale) })
             : t('staffHours.worked')
         }
-        {...lines}
+        head={lines.head}
+        rest={lines.rest == null ? null : withItsWord(lines.rest)}
       />
       {!hours.canCorrect && (
         <NoticeCard look="slate" title={t('staffHours.readOnly')} testID="demo.hours.readOnly" />

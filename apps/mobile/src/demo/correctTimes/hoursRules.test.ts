@@ -32,7 +32,7 @@ import {
   rowsOverTwoDays,
 } from './hoursSample.ts';
 import { STARTS, STATE_KEYS, stateKeyOf } from './hoursStates.ts';
-import { recordedLines, shiftLine, wordsIn } from './hoursWords.ts';
+import { recordedLines, shiftLine, withItsWord, wordsIn } from './hoursWords.ts';
 
 const EN = speechIn('en');
 const AFTER = hoursOf(rowsAfter(), { live: false });
@@ -63,6 +63,12 @@ describe('the event’s hours, as the boards have them (sc-190515)', () => {
       '6 h 25 min',
     ]);
     expect(factsOf(TARIQ)).toEqual(['16:00 to 21:00 · 5 h', 'No clock-in', '0 h']);
+  });
+
+  it('keeps each number with its word', () => {
+    expect(withItsWord('dont 6 h 25 min estimées · 1 service sans pointage')).toBe(
+      'dont 6\u00a0h 25\u00a0min estimées · 1\u00a0service sans pointage',
+    );
   });
 
   it('counts who is at work while shifts are on, and assumes nothing', () => {

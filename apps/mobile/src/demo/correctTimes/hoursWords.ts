@@ -54,6 +54,9 @@ export function wordsIn(language: Language) {
   };
 }
 
+/** No line ends on a number whose word starts the next. */
+export const withItsWord = (words: string) => words.replace(/(\d) (?=\p{L})/gu, '$1\u00a0');
+
 export function shiftLine({ t, locale }: Speech, row: HoursRow): string {
   const dayOf = (at: string) => wallOfZoned(at).slice(0, 10);
   const whole = (at: string) => `${formatWallDay(dayOf(at), locale)}, ${clockAt(at, locale)}`;
