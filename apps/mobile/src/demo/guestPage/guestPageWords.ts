@@ -80,6 +80,9 @@ const STORY = {
     newLink: 'Your hosts have sent you a new link for {{event}}. Your old link no longer works.',
     notReplacedOffline:
       'Link not replaced. The old link still works. Replace it when you are back online.',
+    linkKept: 'Link not replaced. The old link still works.',
+    replaceInMenu: 'In ‘{{menu}}’{{mark}}, choose ‘{{action}}’.',
+    replaceInPane: 'In the guest’s ‘{{menu}}’, choose ‘{{action}}’.',
     noteFor: 'Note for {{name}}',
     noteHelp: 'Shown on their page, in Messages. Never sent by email, text or WhatsApp.',
     ownLanguage: 'The guest receives this message in their own language.',
@@ -126,6 +129,9 @@ const STORY = {
       'Sus anfitriones le han enviado un nuevo enlace para {{event}}. El anterior ya no funciona.',
     notReplacedOffline:
       'El enlace no se ha sustituido. El anterior sigue funcionando. Sustitúyalo cuando vuelva a tener conexión.',
+    linkKept: 'El enlace no se ha sustituido. El anterior sigue funcionando.',
+    replaceInMenu: 'En «{{menu}}»{{mark}}, elija «{{action}}».',
+    replaceInPane: 'En «{{menu}}» de su ficha, elija «{{action}}».',
     noteFor: 'Nota para {{name}}',
     noteHelp:
       'Se muestra en su página, en Mensajes. Nunca se envía por correo electrónico, SMS ni WhatsApp.',
@@ -174,6 +180,9 @@ const STORY = {
       'Vos hôtes vous ont envoyé un nouveau lien pour {{event}}. L’ancien lien ne fonctionne plus.',
     notReplacedOffline:
       'Le lien n’a pas été remplacé. L’ancien fonctionne toujours. Remplacez-le quand vous serez de nouveau en ligne.',
+    linkKept: 'Le lien n’a pas été remplacé. L’ancien fonctionne toujours.',
+    replaceInMenu: 'Dans «\u00a0{{menu}}\u00a0»{{mark}}, choisissez «\u00a0{{action}}\u00a0».',
+    replaceInPane: 'Dans «\u00a0{{menu}}\u00a0» sur sa fiche, choisissez «\u00a0{{action}}\u00a0».',
     noteFor: 'Mot pour {{name}}',
     noteHelp: 'Affiché sur sa page, dans Messages. Jamais envoyé par e-mail, SMS ni WhatsApp.',
     ownLanguage: 'Ce message est envoyé dans la langue de la personne invitée.',
@@ -220,6 +229,9 @@ const STORY = {
       'Os seus anfitriões enviaram-lhe uma nova ligação para {{event}}. A anterior já não funciona.',
     notReplacedOffline:
       'Não foi possível substituir a ligação. A anterior continua a funcionar. Substitua-a quando voltar a ter ligação à Internet.',
+    linkKept: 'Não foi possível substituir a ligação. A anterior continua a funcionar.',
+    replaceInMenu: 'Em «{{menu}}»{{mark}}, escolha «{{action}}».',
+    replaceInPane: 'Em «{{menu}}» na ficha, escolha «{{action}}».',
     noteFor: 'Nota para {{name}}',
     noteHelp: 'Aparece na sua página, em Mensagens. Nunca é enviada por e-mail, SMS nem WhatsApp.',
     ownLanguage: 'A mensagem é enviada no idioma de quem a recebe.',
@@ -478,6 +490,23 @@ export function linkReplacedWords(t: Say, link: GuestDetails['linkReplacement'])
     title: story(t, 'linkReplaced'),
     ...(link?.notice === 'unsent' ? { line: newLinkWords(t, link) } : {}),
   };
+}
+
+/** The old link still works, and where to replace it from while the reader may. The menu’s own mark is shown beside its name and not said. */
+export function linkKeptWords(
+  t: Say,
+  way: 'menu' | 'pane' | null,
+): { title: string; aloud: string } {
+  const kept = story(t, 'linkKept');
+  if (way == null) return { title: kept, aloud: kept };
+  const from = (mark: string) =>
+    story(t, way === 'pane' ? 'replaceInPane' : 'replaceInMenu', {
+      menu: story(t, way === 'pane' ? 'actions' : 'guestActions'),
+      mark,
+      action: actionWords(t, 'replace'),
+    });
+
+  return { title: `${kept} ${from(' (…)')}`, aloud: `${kept} ${from('')}` };
 }
 
 export interface InvitationWords {

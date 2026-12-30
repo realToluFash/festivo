@@ -71,6 +71,13 @@ export const STATE_KEYS = [
   'tell',
   'tell-left',
   'not-replaced-offline',
+  'link-kept',
+  'link-kept-view',
+  'link-changed',
+  'link-kept-draft',
+  'try-link-kept',
+  'try-link-kept-view',
+  'try-link-changed',
   'record-answer-needed',
   'record-all-answered',
   'record-not-chosen',
@@ -107,9 +114,14 @@ export type Said =
   | 'unmarkFailed'
   | 'notReplaced'
   | 'notReplacedOffline'
+  | 'linkKept'
+  | 'linkChanged'
   | 'notReopened'
   | 'notCopied'
   | 'offline';
+
+/** What the page finds of a link that could not be replaced, once it is read again. */
+export type Found = 'sameLink' | 'mayOnlyView' | 'newLink';
 
 export interface PageStart {
   guest: string;
@@ -124,6 +136,8 @@ export interface PageStart {
   read: Read;
   reported: boolean;
   offlineAsOf: string | null;
+  /** How many reads fail before it is found. */
+  again: { finds: Found; fails: number; done: boolean } | null;
   over: Over | null;
   said: Said | null;
   further: boolean;
@@ -158,6 +172,7 @@ function on(guest: string, part: Partial<PageStart> = {}): PageStart {
     read: 'read',
     reported: false,
     offlineAsOf: null,
+    again: null,
     over: null,
     said: null,
     further: false,
@@ -187,6 +202,11 @@ const onTheDay = (guest: string, part: Partial<PageStart> = {}): PageStart =>
   on(guest, { closed: true, clock: ON_THE_DAY, ...part });
 const recording = (guest: string, record: RecordStart, part: Partial<PageStart> = {}): PageStart =>
   on(guest, { over: 'record', record, ...part });
+
+const notReplaced = (again: PageStart['again'], part: Partial<PageStart> = {}): PageStart =>
+  on(INES, { offlineAsOf: '09:36', said: 'notReplacedOffline', again, ...part });
+const readAgain = (finds: Found): PageStart['again'] => ({ finds, fails: 0, done: true });
+const failsOnce = (finds: Found): PageStart['again'] => ({ finds, fails: 1, done: false });
 
 const receiptBounced = (guest: GuestDetails): GuestDetails => ({
   ...guest,
@@ -255,7 +275,14 @@ export const STARTS: Record<StateKey, PageStart> = {
   agree: on(EMEKA, { over: 'agree' }),
   tell: on(INES, { over: 'tell', told: relinkedToday }),
   'tell-left': on(INES, { said: 'linkReplaced', told: relinkedToday }),
-  'not-replaced-offline': on(INES, { offlineAsOf: '09:36', said: 'notReplacedOffline' }),
+  'not-replaced-offline': notReplaced(null),
+  'link-kept': notReplaced(readAgain('sameLink')),
+  'link-kept-view': notReplaced(readAgain('mayOnlyView')),
+  'link-changed': notReplaced(readAgain('newLink')),
+  'link-kept-draft': notReplaced(readAgain('sameLink'), { phase: 'draft' }),
+  'try-link-kept': notReplaced(failsOnce('sameLink')),
+  'try-link-kept-view': notReplaced(failsOnce('mayOnlyView')),
+  'try-link-changed': notReplaced(failsOnce('newLink')),
   'record-answer-needed': recording(EMEKA, { answer: 'coming' }),
   'record-all-answered': recording(EMEKA, {
     answer: 'coming',
@@ -278,6 +305,13 @@ export const STARTS: Record<StateKey, PageStart> = {
   'day-no-reply': onTheDay(EMEKA),
   'day-not-coming': onTheDay(CAMILLE),
 };
+
+/** What is said of a link that could not be replaced: the way back online until the page is read again, then what is true of the link. */
+export function saidNow(said: Said | null, offline: boolean, changed: boolean): Said | null {
+  if (said !== 'notReplacedOffline' || offline) return said;
+
+  return changed ? 'linkChanged' : 'linkKept';
+}
 
 export function clockOf({ clock, closed }: PageStart): string {
   return clock ?? (closed ? AFTER_CLOSE : TODAY);

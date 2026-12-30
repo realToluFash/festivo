@@ -29,7 +29,7 @@ import {
   startOf,
 } from '../guestList/guestListRules.ts';
 import { named } from '../guestList/guestListSample.ts';
-import { longListAt } from '../guestList/longList.ts';
+import { LONG_LIST, longListAt } from '../guestList/longList.ts';
 import { Grown } from '../overviewStages/StageMarks.tsx';
 import { capUnderName } from '../overviewStages/overviewStagesFit.ts';
 import { largerTextGrowth } from '../overviewStages/overviewStagesRules.ts';
@@ -40,6 +40,7 @@ import {
   guestsIn,
   keepVisit,
   startVisit,
+  triedAgain,
   useVisit,
   visitNow,
 } from '../overviewStages/overviewStagesVisit.ts';
@@ -61,7 +62,7 @@ import {
   relinked,
   reopened,
 } from './guestPageRules.ts';
-import { HOST, LISTED } from './guestPageSample.ts';
+import { HOST, LISTED, detailsOf } from './guestPageSample.ts';
 import { ReplaceAsk, StandInSheet, TellSheet } from './GuestPageSheets.tsx';
 import { SpeechProvider, useSpeech } from './GuestPageSpeech.tsx';
 import {
@@ -71,10 +72,11 @@ import {
   type StateKey,
   clockOf,
   listStartOf,
+  saidNow,
   standsOf,
 } from './guestPageStates.ts';
 import { actionWords, story } from './guestPageWords.ts';
-import { changedIn, detailsIn, seatIn, standsIn } from './guestsKept.ts';
+import { changedIn, detailsIn, foundIn, seatIn, standsIn } from './guestsKept.ts';
 
 /** How long a send takes here to answer, so its waiting can be seen. */
 const ANSWERS_MS = 900;
@@ -113,14 +115,31 @@ function PageState({ start }: { start: PageStart }) {
     if (first == null) throw new Error(`${start.guest} is not on the list`);
     const gone = start.read === 'gone' ? first : null;
     const list = listStartOf(start, startOf('top', layout));
-    const long = longListAt(list.stage, list.member, list.offlineAsOf);
+    const { again } = start;
+    const event = LONG_LIST.id;
     const seen = startVisit(
-      long,
+      longListAt(
+        list.stage,
+        list.member,
+        list.offlineAsOf,
+        again == null
+          ? undefined
+          : {
+              alone: false,
+              fails: again.fails,
+              finds: (visit) => foundIn(visit, event, first.id, again.finds),
+            },
+      ),
       listed.filter((guest) => guest !== gone),
-      (visit) => changedIn(visit, long.told.event.id, first.id, start.told),
-    );
+      (visit) => {
+        const told = changedIn(visit, event, first.id, start.told);
 
-    return { seen, list, page: { start, first, gone } };
+        return again?.done ? triedAgain(told, event) : told;
+      },
+    );
+    const link = linkOf(start.told(detailsOf(first, start.phase === 'draft')));
+
+    return { seen, list, page: { start, first, gone, link } };
   };
   const [opened, setOpened] = useState(() => ({ round: 0, ...open() }));
   const reopen = useRef(open);
@@ -154,7 +173,21 @@ const OPENS = {
 
 type ListPage = NonNullable<Within['page']>;
 
-const visiting = (guest: string): Visit => ({ guest, read: 'read', over: null, said: null });
+/** When a guest’s link was last replaced, which tells one link from the next. */
+const linkOf = (guest: GuestDetails): string | null => guest.linkReplacement?.at ?? null;
+
+/** `link` is the one a replacement that failed left in use. */
+interface Visiting extends Visit {
+  link: string | null;
+}
+
+const visiting = (guest: string): Visiting => ({
+  guest,
+  read: 'read',
+  over: null,
+  said: null,
+  link: null,
+});
 
 /** A list of guests with each one's own page: an event's as the visit has it, or a state of the boards. What is done on a page is kept in the visit, where the list, the Overview and Events all read it. */
 export function Guests({
@@ -174,7 +207,7 @@ export function Guests({
   ways?: Within['ways'];
   notices?: Within['notices'];
   onPageOver?: Within['onPageOver'];
-  page?: { start: PageStart; first: Guest; gone: Guest | null } | null;
+  page?: { start: PageStart; first: Guest; gone: Guest | null; link: string | null } | null;
   /** A demo's own page or sheet stands over the list. */
   covered?: boolean;
 }) {
@@ -191,14 +224,21 @@ export function Guests({
   const start = page?.start ?? null;
   const gone = page?.gone ?? null;
   const stands = useMemo(
-    () => (start == null ? standsIn(told, seen.listOnly) : standsOf(start)),
+    () =>
+      start == null
+        ? standsIn(told, seen.listOnly)
+        : standsOf(
+            start.member === 'manager' && !told.reader.edits
+              ? { ...start, member: 'viewer' }
+              : start,
+          ),
     [start, told, seen.listOnly],
   );
   const now = start == null ? told.now : clockOf(start);
   const [reported, setReported] = useState<ReadonlySet<string>>(
     () => new Set(page?.start.reported ? [page.first.id] : []),
   );
-  const [visit, setVisit] = useState<Visit>(() =>
+  const [visit, setVisit] = useState<Visiting>(() =>
     page == null
       ? visiting('')
       : {
@@ -206,6 +246,7 @@ export function Guests({
           read: page.start.read,
           over: page.start.over,
           said: page.start.said,
+          link: page.link,
         },
   );
   const [sending, setSending] = useState(false);
@@ -253,9 +294,9 @@ export function Guests({
   };
 
   const visitOf = (id: string) => (visit.guest === id ? visit : visiting(id));
-  const put = (id: string, part: Partial<Visit>) =>
+  const put = (id: string, part: Partial<Visiting>) =>
     setVisit((was) => ({ ...(was.guest === id ? was : visiting(id)), ...part }));
-  const landed = (id: string, part: Partial<Visit>) =>
+  const landed = (id: string, part: Partial<Visiting>) =>
     setVisit((was) => (was.guest === id ? { ...was, ...part } : was));
   const change = (id: string, to: (guest: GuestDetails) => GuestDetails) =>
     keepVisit(changedIn(visitNow(), event, id, to));
@@ -365,6 +406,7 @@ export function Guests({
     const { id } = open.guest;
     const details = detailsFor(id);
     if (details == null) return null;
+    const shown = visitOf(id);
 
     return (
       <TitleCap.Provider key={id} value={cap}>
@@ -375,8 +417,9 @@ export function Guests({
           guest={details}
           seat={seatOf(open.guest)}
           stands={stands}
+          offline={offline}
           reported={reported.has(id)}
-          visit={visitOf(id)}
+          visit={{ ...shown, said: saidNow(shown.said, offline, linkOf(details) !== shown.link) }}
           further={start?.further === true && id === page?.first.id}
           refs={{ dots, name }}
           onAction={act(id)}
@@ -522,7 +565,12 @@ export function Guests({
                       setReported((was) => new Set([...was].filter((id) => id !== at)));
                       show(at, 'tell', dots.current);
                     },
-                    () => landed(at, { over: null, said: 'notReplacedOffline' }),
+                    () =>
+                      landed(at, {
+                        over: null,
+                        said: 'notReplacedOffline',
+                        link: linkOf(guest),
+                      }),
                   )
                 }
               />
