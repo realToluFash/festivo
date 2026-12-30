@@ -1,0 +1,10 @@
+/* `scrollbar-gutter` keeps the page from shifting sideways where the scrollbar takes room. */
+html:has(.fsb-sheet:not([inert])) {
+  overflow: hidden;
+  overscroll-behavior: none;
+  scrollbar-gutter: stable;
+}
+
+.fsb-sheet {
+  overscroll-behavior: contain;
+}
