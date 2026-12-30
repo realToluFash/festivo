@@ -7,6 +7,7 @@ namespace App\Domain\Billing\Credits;
 use App\Domain\Billing\Catalogue\Catalogue;
 use App\Domain\Billing\Entitlements;
 use App\Domain\Billing\Meter\Exception\BeforeTheFirstPeriod;
+use App\Domain\Billing\Meter\Model\SubscriptionPeriod;
 use App\Domain\Billing\Meter\SubscriptionPeriods;
 use App\Domain\Billing\Meter\UsageMeter;
 use App\Entity\Subscription;
@@ -36,6 +37,7 @@ final readonly class IncludedCredits
         private UsageMeter $usageMeter,
         private Catalogue $catalogue,
         private Entitlements $entitlements,
+        private HeldForCredits $heldForCredits,
         private ClockInterface $clock,
         private LoggerInterface $logger,
     ) {
@@ -151,19 +153,8 @@ final readonly class IncludedCredits
             $balance = $this->lockAccount($account);
             $promised = $this->usageMeter->spokenFor($account);
             $available = $balance['credit_balance'] - $promised;
-            $open = Type\vec(Type\shape(['id' => Type\string(), 'organisation_id' => Type\string(), 'amount' => Type\int(), 'used' => Type\int()]))->coerce($connection->fetchAllAssociative(
-                <<<'SQL'
-                    SELECT id, organisation_id, amount, used
-                    FROM included_credit_grants
-                    WHERE billing_account_id = :account AND lapsed_at IS NULL AND period_start <= :now AND period_end > :now AND used < amount
-                    ORDER BY period_end, id
-                    FOR UPDATE
-                    SQL,
-                ['account' => $account->toRfc4122(), 'now' => $now],
-                ['now' => Types::DATETIME_IMMUTABLE],
-            ));
 
-            foreach ($open as $grant) {
+            foreach ($this->openMonths($account, $now) as $grant) {
                 // What is on its way settles from the account's open months in this order, whichever organisation sent it.
                 $settling = Math\minva($promised, $grant['amount'] - $grant['used']);
                 $promised -= $settling;
@@ -182,6 +173,93 @@ final readonly class IncludedCredits
 
             $this->usageMeter->unfund($account);
         });
+    }
+
+    /** A paid plan bought from Free starts a month of its own with all its credits, and what the month before it had free lapses (sc-220349). Call it once, in the transaction that starts the plan, with the subscription's row locked. */
+    public function planStarted(Subscription $subscription): void
+    {
+        $now = $this->now();
+        $account = $subscription->getBillingAccount()->getId();
+        $organisation = $subscription->getOrganisation()->getId();
+        $month = SubscriptionPeriod::containing($subscription->getPeriodStart(), $now);
+        $amount = $this->catalogue->plansVersion($subscription->getCatalogueVersion()->getId())->plan($subscription->getPlan())->limit(CatalogueLimit::Credits)->allowance->amount ?? 0;
+
+        $this->entityManager->getConnection()->transactional(function () use ($now, $account, $organisation, $month, $amount): void {
+            $this->closeMonthsBefore($month, $account, $organisation, $now);
+
+            // A contract signed the day after another ended starts at the very moment Free's month did, and takes that month over.
+            $grant = Type\string()->coerce($this->entityManager->getConnection()->fetchOne(
+                <<<'SQL'
+                    INSERT INTO included_credit_grants AS held (id, billing_account_id, organisation_id, period_start, period_end, amount, used)
+                    VALUES (:id, :account, :organisation, :start, :end, :amount, 0)
+                    ON CONFLICT (organisation_id, period_start) DO UPDATE
+                    SET amount = held.amount + EXCLUDED.amount, period_end = EXCLUDED.period_end, lapsed_at = NULL
+                    RETURNING id
+                    SQL,
+                [
+                    'id' => Uuid::v7()->toRfc4122(),
+                    'account' => $account->toRfc4122(),
+                    'organisation' => $organisation->toRfc4122(),
+                    'start' => $month->start,
+                    'end' => $month->end,
+                    'amount' => $amount,
+                ],
+                ['start' => Types::DATETIME_IMMUTABLE, 'end' => Types::DATETIME_IMMUTABLE],
+            ));
+
+            if ($amount > 0) {
+                $this->creditLedger->write($account, $organisation, CreditLedgerKind::Included, $amount, 'included/' . $grant . '/' . Uuid::v7()->toRfc4122(), $now);
+                $this->heldForCredits->release($account);
+            }
+
+            $this->logger->info('A paid plan started its own month of included credits.', ['grantId' => $grant, 'amount' => $amount]);
+        });
+    }
+
+    /** What pending sends hold stays in the old month, which pays for them as it would have; with nothing held it lapses now. */
+    private function closeMonthsBefore(SubscriptionPeriod $month, Uuid $account, Uuid $organisation, DateTimeImmutable $now): void
+    {
+        $balance = $this->lockAccount($account);
+        $promised = $balance['credits_held'];
+        $available = $balance['credit_balance'] - $promised;
+
+        foreach ($this->openMonths($account, $now) as $grant) {
+            $settling = Math\minva($promised, $grant['amount'] - $grant['used']);
+            $promised -= $settling;
+
+            if ($grant['organisation_id'] !== $organisation->toRfc4122()) {
+                continue;
+            }
+
+            $taken = Math\maxva(0, Math\minva($grant['amount'] - $grant['used'] - $settling, $available));
+            $available -= $taken;
+            // Never open past the new month, or it would stand in for the one after it.
+            $this->entityManager->getConnection()->executeStatement(
+                'UPDATE included_credit_grants SET amount = :amount, period_end = LEAST(period_end, :end), lapsed_at = :lapsed WHERE id = :id',
+                ['amount' => $grant['used'] + $settling, 'end' => $month->end, 'lapsed' => 0 === $settling ? $now : null, 'id' => $grant['id']],
+                ['end' => Types::DATETIME_IMMUTABLE, 'lapsed' => Types::DATETIME_IMMUTABLE],
+            );
+
+            if ($taken > 0) {
+                $this->creditLedger->write($account, $organisation, CreditLedgerKind::Lapsed, -$taken, 'lapsed/' . $grant['id'] . '/' . Uuid::v7()->toRfc4122(), $now);
+            }
+        }
+    }
+
+    /** @return list<array{id: string, organisation_id: string, amount: int, used: int}> the account's months under way, in the order sends spend them */
+    private function openMonths(Uuid $account, DateTimeImmutable $now): array
+    {
+        return Type\vec(Type\shape(['id' => Type\string(), 'organisation_id' => Type\string(), 'amount' => Type\int(), 'used' => Type\int()]))->coerce($this->entityManager->getConnection()->fetchAllAssociative(
+            <<<'SQL'
+                SELECT id, organisation_id, amount, used
+                FROM included_credit_grants
+                WHERE billing_account_id = :account AND lapsed_at IS NULL AND period_start <= :now AND period_end > :now
+                ORDER BY period_end, id
+                FOR UPDATE
+                SQL,
+            ['account' => $account->toRfc4122(), 'now' => $now],
+            ['now' => Types::DATETIME_IMMUTABLE],
+        ));
     }
 
     private function lapse(string $grantId, DateTimeImmutable $now): void

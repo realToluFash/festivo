@@ -248,6 +248,7 @@ export function EditPart({
         verb={{
           label: t('eventEdit.savePart'),
           busyLabel: flow.waits === 'save' ? t('eventEdit.saving') : undefined,
+          saving: t('eventEdit.saving'),
           off: !savesOn(flow, changed),
           onPress: save,
         }}

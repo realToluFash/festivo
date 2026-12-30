@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Messaging;
 
 use App\Deletion\Pruner;
+use App\Domain\Billing\Credits\IncludedCredits;
 use App\Domain\Billing\Credits\PackPayments;
 use App\Domain\Billing\Meter\Command\ReleaseExpiredReservationsCommand;
 use App\Domain\Billing\Meter\Model\MeteredUse;
 use App\Domain\Billing\Meter\UsageMeter;
+use App\Domain\Billing\Model\ChangedBy;
+use App\Domain\Billing\SubscriptionChanger;
 use App\Domain\Messaging\Backoff;
 use App\Domain\Messaging\EmailSuppressions;
 use App\Domain\Messaging\GuestMessages\GuestMessageAttempts;
@@ -41,9 +44,12 @@ use App\Enum\MailProviderReport;
 use App\Enum\MembershipStatus;
 use App\Enum\NotificationAudienceKind;
 use App\Enum\Permission;
+use App\Enum\Plan;
 use App\Enum\SeededRole;
+use App\Enum\SubscriptionSource;
 use App\Enum\UsageKind;
 use App\Http\ClosedAttempts;
+use App\Repository\SubscriptionRepository;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\AnsweringTextMessageSender;
 use App\Tests\Double\Billing\ScriptedSmsPriceList;
@@ -646,6 +652,29 @@ final class GuestMessagesTest extends ApiTestCase
 
         self::assertCount(2, self::service(RecordingTextMessageSender::class)->sent);
         self::assertSame([['Emeka Nwosu', 'sent', null], ['Ngozi Eze', 'sent', null]], $this->states($id));
+    }
+
+    #[Test]
+    public function textsHeldForCreditsGoInTheOrderHeldAsSoonAsAPaidPlanStarts(): void
+    {
+        $this->textedGuests(['Emeka Nwosu' => '+2348031234567', 'Ngozi Eze' => '+2348037654321']);
+        $this->setCredits(0);
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['sms']])['id']);
+        $this->work();
+        self::assertSame(['credits', 'credits'], Vec\map($this->deliveries($id), static fn (array $row): mixed => $row['held']));
+
+        $subscription = self::service(SubscriptionRepository::class)->findCurrentOf($this->organisation->getId());
+        self::service(SubscriptionChanger::class)->changePlan(
+            $subscription,
+            Plan::Enterprise,
+            SubscriptionSource::Invoice,
+            ChangedBy::staff('Ada at Soirely', 'Signed'),
+            static fn () => self::service(IncludedCredits::class)->planStarted($subscription),
+        );
+        $this->work();
+
+        self::assertSame(['+2348031234567', '+2348037654321'], Vec\map(self::service(RecordingTextMessageSender::class)->sent, static fn (array $text): string => $text['to']));
+        self::assertSame([], $this->waiting());
     }
 
     #[Test]

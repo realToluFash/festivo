@@ -7,7 +7,7 @@ import { Facts } from './WriteFacts.tsx';
 import { BarPill, SheetBar, WideButton, pressRound } from './WriteParts.tsx';
 
 type Told = (event: { nativeEvent: { layout: { y: number; width: number } } }) => void;
-type Lines = (event: { nativeEvent: { lines: { text: string; width: number }[] } }) => void;
+type Lines = (event: { nativeEvent: { lines: readonly string[] } }) => void;
 const laid = vi.hoisted(() => ({ out: [] as Told[], stacked: false, title: null as Lines | null }));
 const { Drawn } = vi.hoisted(() => ({
   Drawn: ({
@@ -36,7 +36,10 @@ const { Drawn } = vi.hoisted(() => ({
     const styles = [typeof style === 'function' ? style({ pressed: false }) : style]
       .flat(Infinity)
       .filter(Boolean) as (CSSProperties & { paddingVertical?: number; marginVertical?: number })[];
-    const { opacity, minHeight, paddingVertical, marginVertical } = Object.assign({}, ...styles);
+    const { opacity, minHeight, minWidth, paddingVertical, marginVertical } = Object.assign(
+      {},
+      ...styles,
+    );
 
     return (
       <div
@@ -46,6 +49,7 @@ const { Drawn } = vi.hoisted(() => ({
         data-id={rest.nativeID}
         data-touch={rest.pointerEvents}
         data-order={rest.experimental_accessibilityOrder?.join(' ')}
+        data-least={minWidth}
         data-room={[minHeight, paddingVertical, marginVertical].join(' ')}
         style={{ opacity }}
       >
@@ -69,6 +73,10 @@ vi.mock('../coverEditor/CoverEditorKit.tsx', () => ({
   LOOK: {},
   jewelled: () => ({}),
 }));
+vi.mock('../Measured.tsx', () => ({
+  Measured: ({ children }: { children: ReactNode }) => <aside>{children}</aside>,
+}));
+vi.mock('../SteadyWords.tsx', () => ({ SteadyWords: () => null }));
 vi.mock('../overviewStages/StageMarks.tsx', () => ({
   AtFirstLine: Drawn,
   Hairline: () => null,
@@ -115,30 +123,6 @@ it('keeps the line under a bar’s title from the screen reader, which has it in
 
   expect(host.querySelector('[aria-hidden="true"] [data-testid="who"]')).not.toBeNull();
   expect(host.querySelector('[aria-hidden="true"]')?.textContent).toBe('To Coming');
-});
-
-it.each([
-  [['Date limite ', 'de réponse'], 'AnnulerDate limite de réponseEnregistrer'],
-  [['Date limite de rép', 'onse'], 'AnnulerEnregistrerDate limite de réponse'],
-  [['Date ', 'limite ', 'de réponse'], 'AnnulerEnregistrerDate limite de réponse'],
-])('gives a title a line of its own once a word is cut or it takes three: %s', (lines, reads) => {
-  act(() =>
-    root.render(
-      <SheetBar
-        title="Date limite de réponse"
-        back="Annuler"
-        onBack={() => undefined}
-        end={<p>Enregistrer</p>}
-        stacked={false}
-        gutter={20}
-        testID="bar"
-      />,
-    ),
-  );
-  const drawn = { lines: lines.map((text) => ({ text, width: 90 })) };
-  act(() => laid.title?.({ nativeEvent: drawn }));
-
-  expect(host.textContent).toBe(reads);
 });
 
 it('leaves out the dot where the second fact goes to a line of its own', () => {
@@ -201,13 +185,55 @@ it('has the event over the title, out of the way of a press, and read after it',
   );
 
   expect(read).toEqual(['Close', 'New message', 'The event', 'Send']);
-  expect(host.textContent).toBe('The eventCloseNew messageSend');
+  expect(host.textContent).toBe('The eventNewmessageCloseNew messageSend');
   expect(host.querySelector<HTMLElement>('[data-touch="none"]')?.textContent).toBe('The event');
   draw(false);
   expect([host.querySelector('[data-order]'), host.querySelector('[data-touch]')]).toEqual([
     null,
     null,
   ]);
+});
+
+it('stands its title in the middle, then beside it, then under the sides, as its words need', () => {
+  act(() =>
+    root.render(
+      <SheetBar
+        title="Date limite"
+        back="Annuler"
+        onBack={() => undefined}
+        end={<p>Enregistrement…</p>}
+        stacked={false}
+        gutter={20}
+        testID="bar"
+      />,
+    ),
+  );
+  const lay = (...widths: number[]) =>
+    widths.forEach((width, at) =>
+      act(() => laid.out.at(at - widths.length)?.({ nativeEvent: { layout: { y: 0, width } } })),
+    );
+  const sides = () =>
+    ['backs', 'ends'].map(
+      (id) => host.querySelector<HTMLElement>(`[data-id="bar.${id}"]`)?.dataset['least'],
+    );
+  const beside = () => {
+    const title = host.querySelector('[data-id="bar.titled"]');
+
+    return title?.parentElement === host.querySelector('[data-id="bar.ends"]')?.parentElement;
+  };
+  lay(45, 373, 62, 154);
+  expect([sides(), beside()]).toEqual([['154', '154'], true]);
+  lay(45, 335, 62, 154);
+  expect([sides(), beside()]).toEqual([[undefined, undefined], true]);
+  lay(61, 335, 84, 183);
+  expect([sides(), beside()]).toEqual([[undefined, undefined], false]);
+  lay(45, 335, 62, 154);
+  const takes = (...lines: string[]) => act(() => laid.title?.({ nativeEvent: { lines } }));
+  takes('Date', 'limite');
+  expect(beside()).toBe(true);
+  takes('Date', 'lim', 'ite');
+
+  expect(beside()).toBe(false);
 });
 
 it('gives a bar’s 36 high pill 44 to press, and no more room in its row', () => {

@@ -91,6 +91,7 @@ vi.mock('../../components/Screen.tsx', async () => ({
 vi.mock('../../components/screenReaderFocus.ts', () => ({
   moveScreenReaderFocus: (view: HTMLElement | null) =>
     device.focus.push(view?.dataset.testid ?? view?.textContent ?? 'nothing'),
+  moveTabletKeys: () => undefined,
   useScreenReaderOn: () => false,
 }));
 vi.mock('../../components/ReadOut.tsx', () => ({ readOut: () => undefined }));

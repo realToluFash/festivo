@@ -182,6 +182,7 @@ export function ReplyBySheet({
         verb={{
           label: t('eventEdit.savePart'),
           busyLabel: saving === 'onItsWay' ? t('eventEdit.saving') : undefined,
+          saving: t('eventEdit.saving'),
           off: !changed || refused != null,
           onPress: save,
         }}

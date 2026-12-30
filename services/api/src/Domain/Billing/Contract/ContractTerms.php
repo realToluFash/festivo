@@ -78,6 +78,7 @@ final readonly class ContractTerms
         $organisation = $contract->getOrganisation();
         $timezone = $organisation->getTimezone();
         $replaced = $this->contractRepository->findRunningOf($organisation->getId());
+        $wasFree = Plan::Free === $subscription->getPlan();
         $by = ChangedBy::staff($contract->getAgentName(), $contract->getReason());
         $effects = Plan::Enterprise === $subscription->getPlan() ? null : $this->planChangeEffects->of($subscription, Plan::Enterprise, $by)[1];
         $card = SubscriptionSource::Paddle === $subscription->getSource() && SubscriptionStatus::Cancelled !== $subscription->getStatus() ? $subscription->getExternalRef() : null;
@@ -90,7 +91,7 @@ final readonly class ContractTerms
             ContractCalendar::startOf($contract->getStartsOn(), $timezone),
             ContractCalendar::startOf($contract->getEndsOn()->modify('+1 day'), $timezone),
             $by,
-            function () use ($contract, $replaced, $effects, $organisation, $card, $by): void {
+            function () use ($contract, $subscription, $wasFree, $replaced, $effects, $organisation, $card, $by): void {
                 $now = $this->clock->now();
                 $contract->setStartedAt($now);
                 $this->enterpriseTrials->replace($organisation);
@@ -112,6 +113,10 @@ final readonly class ContractTerms
 
                 if (null !== $effects) {
                     $effects();
+                }
+
+                if ($wasFree) {
+                    $this->includedCredits->planStarted($subscription);
                 }
 
                 if (null !== $card) {

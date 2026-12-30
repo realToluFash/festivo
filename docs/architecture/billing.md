@@ -240,7 +240,8 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
   older than the subscription's `provider_updated_at`, it changes nothing; otherwise each kind
   that changes writes one history line with the event id as who and the provider's time as
   when, and a partial unique index on (`actor_label`, `kind`) holds that to once per event.
-  A renewal moves only the period end; only `subscription.created` sets the period start.
+  A renewal moves only the period end. The period start moves with `subscription.created`, or with
+  whichever event first starts a paid plan from Free, as Paddle delivers in any order (sc-220349).
 - A completed transaction finds its account by its own subscription, or the organisation in
   its `custom_data`, never by Paddle customer: one founder's email is the customer of every
   organisation they found. A refund (`adjustment.*`) changes no subscription; a
@@ -357,6 +358,13 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
   that moves the subscription to Free, writes the difference as a `lapsed` line
   (`lapsed/<grant>/<id>`). Unlike a month that runs out, it also takes the credits of messages not
   yet handed over, which wait for credits as they do after a pack's refund (sc-201663).
+- **A paid plan that starts from Free** (a checkout Paddle confirms, or a contract's first day) starts
+  a month of its own then: `IncludedCredits::planStarted`, in the transaction that starts the plan,
+  lapses what the open month had free, gives the plan's whole monthly allowance from the
+  subscription's plans version and releases what waits for credits (sc-220349). What pending sends
+  hold stays in the old month, which pays for them. A trial, a renewal and a change between paid
+  plans start none. A contract signed after another ended can start at the moment Free's month did:
+  it takes that month's row over, so its `included` line is `included/<grant>/<id>`.
 - **Packs** are the catalogue's `unit_costs.packs`, smallest first, each priced in every
   currency the catalogue sells in. `GET /billing/credits` gives them with the account's currency
   (none where plans are not sold and the plan is Free). `POST /billing/credit-packs` opens

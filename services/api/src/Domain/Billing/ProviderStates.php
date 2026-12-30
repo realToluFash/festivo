@@ -33,6 +33,9 @@ final readonly class ProviderStates
 
     public function apply(Subscription $subscription, SubscriptionState $state, ChangedBy $by): bool
     {
+        // The hold below is for a subscription that resumes, and one that starts from Free gets its credits under it.
+        $starts = Plan::Free === $subscription->getPlan() && SubscriptionStatus::Active === $state->status;
+
         // A resumed subscription is `active` before its charge is paid, and `past_due` once it fails.
         if (SubscriptionStatus::ReadOnly === $subscription->getStatus() && (SubscriptionStatus::Active === $state->status || SubscriptionStatus::PastDue === $state->status)) {
             $state = $state->withStatus(SubscriptionStatus::ReadOnly);
@@ -56,7 +59,9 @@ final readonly class ProviderStates
         $schedulesSolo = Plan::Solo !== $scheduled && Plan::Solo === $state->scheduledPlan;
         $keepsAgency = Plan::Solo === $scheduled && null === $state->scheduledPlan && Plan::Agency === $plan;
 
-        return $this->subscriptionChanger->apply($subscription, $state, $by, function () use ($subscription, $state, $by, $schedulesSolo, $keepsAgency, $planEffects, $statusEffects): void {
+        $opensMonth = $starts && null !== $purchase;
+
+        return $this->subscriptionChanger->apply($subscription, $state, $by, function () use ($subscription, $state, $by, $schedulesSolo, $keepsAgency, $opensMonth, $planEffects, $statusEffects): void {
             if ($schedulesSolo || $keepsAgency) {
                 $this->auditor->record(
                     $schedulesSolo ? ScheduledChanges::SCHEDULED : ScheduledChanges::UNDONE,
@@ -75,6 +80,10 @@ final readonly class ProviderStates
 
             if (null !== $statusEffects) {
                 $statusEffects();
+            }
+
+            if ($opensMonth) {
+                $this->includedCredits->planStarted($subscription);
             }
 
             if (SubscriptionStatus::Cancelled === $state->status) {
