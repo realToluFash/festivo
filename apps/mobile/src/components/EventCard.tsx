@@ -206,6 +206,7 @@ function CardFoot({
   onStep,
   stepRef,
   sending,
+  unseen = false,
   testID,
 }: {
   step: CardStep;
@@ -213,6 +214,7 @@ function CardFoot({
   onStep: (step: Extract<CardStep, { kind: 'button' }>) => void;
   stepRef: Ref<ViewInstance> | undefined;
   sending: string | null;
+  unseen?: boolean;
   testID: string;
 }) {
   const { t } = useTranslation();
@@ -226,6 +228,7 @@ function CardFoot({
           onStep={() => undefined}
           stepRef={undefined}
           sending={null}
+          unseen
           testID={`${testID}.unseen`}
         />
       </View>
@@ -277,6 +280,7 @@ function CardFoot({
           busyLabel={sending}
           busy={sending != null}
           onPress={() => onStep(step)}
+          unseen={unseen}
           testID={`${testID}.step`}
         />
       )}

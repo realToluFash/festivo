@@ -82,6 +82,12 @@ const NEXT: CardStep = {
   you: false,
   overdue: false,
 };
+const DUPLICATE = {
+  kind: 'button',
+  line: 'Over',
+  label: 'Duplicate',
+  action: 'duplicate',
+} as const satisfies CardStep;
 const STATIC = [
   'todayScreen.today, 30',
   'eventsScreen.moreDays',
@@ -158,5 +164,23 @@ describe("Overview's static words are TalkBack's alone on Android (sc-222021)", 
 
     for (const view of [...STATIC.map(labelled), heading()])
       expect(view).toMatchObject({ accessible: true });
+  });
+});
+
+describe("the card's step button (sc-222021)", () => {
+  it('is no stop where it only keeps its room', () => {
+    drawCard({ kind: 'none', keeps: DUPLICATE });
+
+    expect(native.pressables).toEqual([
+      expect.objectContaining({ testID: 'card.unseen.step', accessible: false, focusable: false }),
+    ]);
+  });
+
+  it('stays a stop where it is shown', () => {
+    drawCard(DUPLICATE);
+
+    expect(native.pressables).toEqual([
+      expect.objectContaining({ testID: 'card.step', accessible: true, focusable: true }),
+    ]);
   });
 });
