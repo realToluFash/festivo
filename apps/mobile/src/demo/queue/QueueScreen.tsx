@@ -19,12 +19,15 @@ import {
   OFFLINE_LINE,
   type QueueState,
   SECTIONS,
+  STEP_LABEL,
   type SectionId,
+  advance,
   buildWords,
   cancelBuild,
   conflictLine,
   drawn,
   goOnline,
+  heard,
   move,
   onIt,
   pick,
@@ -148,6 +151,7 @@ function QueueLead({ start }: { start: ReturnType<typeof queueStateOf> }) {
           </>
         )}
         <DemoOnly title="Demo only: the board’s switches">
+          {!phone && <NextStep s={s} onStep={setS} />}
           <SecondaryButton
             label="Start again"
             onPress={() => setS(seed(start))}
@@ -178,9 +182,29 @@ function QueueLead({ start }: { start: ReturnType<typeof queueStateOf> }) {
           testID="queue.sheet"
         >
           {titled}
+          {s.step != null && (
+            <View style={styles.stepSheet}>
+              <DemoOnly title="Demo only: what happens next">
+                <NextStep s={s} onStep={setS} />
+              </DemoOnly>
+            </View>
+          )}
         </Sheet>
       )}
     </View>
+  );
+}
+
+function NextStep({ s, onStep }: { s: QueueState; onStep: (next: QueueState) => void }) {
+  if (s.step == null) return null;
+  const label = STEP_LABEL[s.step];
+
+  return label === '' ? (
+    <Text size={14} style={styles.secondary}>
+      That was the last step.
+    </Text>
+  ) : (
+    <SecondaryButton label={label} onPress={() => onStep(advance(s))} testID="queue.demo.step" />
   );
 }
 
@@ -191,7 +215,7 @@ function Header({ s }: { s: QueueState }) {
         Service
       </Text>
       <Text size={15} weight="medium" style={styles.secondary}>
-        Mains · Adaeze & Tunde’s wedding
+        {s.course} · Adaeze & Tunde’s wedding
       </Text>
       <View style={styles.status}>
         <View style={[styles.dot, !s.online && styles.dotOff]} />
@@ -289,9 +313,11 @@ function QueuePanel({
             <Text size={15} weight="semibold">
               {person.name}
             </Text>
-            <Text size={14} style={styles.secondary}>
-              {person.line}
-            </Text>
+            {person.line !== '' && (
+              <Text size={14} style={styles.secondary}>
+                {person.line}
+              </Text>
+            )}
           </View>
         </View>
       ))}
@@ -329,6 +355,7 @@ function QueuePanel({
               const p = s.places[name];
               if (p == null) return null;
               const tags = tagsFor(s, id, name);
+              const line = placeLine(p);
               return (
                 <View
                   key={name}
@@ -336,11 +363,7 @@ function QueuePanel({
                   testID={`queue.row.${name}`}
                 >
                   <PlaceNumber n={i + 1} next={name === next} />
-                  <View
-                    accessible
-                    accessibilityLabel={`${i + 1} of ${q.length}. ${name}. ${placeLine(p)}${tags.length > 0 ? `. ${tags.map((t) => t.label).join('. ')}` : ''}${p.flag !== '' ? `. ${p.flag}` : ''}`}
-                    style={styles.rowText}
-                  >
+                  <View accessible accessibilityLabel={heard(s, id, name)} style={styles.rowText}>
                     <Text size={16} weight="semibold">
                       {name}
                     </Text>
@@ -351,9 +374,11 @@ function QueuePanel({
                         ))}
                       </View>
                     )}
-                    <Text size={14} style={styles.secondary}>
-                      {placeLine(p)}
-                    </Text>
+                    {line !== '' && (
+                      <Text size={14} style={styles.secondary}>
+                        {line}
+                      </Text>
+                    )}
                     {p.flag !== '' && <FlagLine flag={p.flag} />}
                   </View>
                   {q.length > 1 && (
@@ -448,7 +473,7 @@ function Build({
               <Text size={16} weight="semibold">
                 {name}
               </Text>
-              {p != null && (
+              {p != null && placeLine(p) !== '' && (
                 <Text size={14} style={styles.secondary}>
                   {placeLine(p)}
                 </Text>
@@ -524,6 +549,7 @@ const styles = StyleSheet.create({
   },
   titled: { gap: tokens.spaceSm, paddingBottom: tokens.spaceLg },
   titledSheet: { padding: tokens.spaceXxl, paddingTop: 27, paddingBottom: tokens.spaceXxl },
+  stepSheet: { paddingHorizontal: tokens.spaceXxl, paddingBottom: tokens.spaceXxl },
   queue: { gap: tokens.spaceSm, marginTop: tokens.spaceMd },
   queueHead: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   grow: { flex: 1 },
