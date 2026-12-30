@@ -4867,6 +4867,8 @@ export function EventMessages({
     page != null &&
     (open?.kind === 'message' || open?.kind === 'reached' || open?.kind === 'person');
   const underPushed = pushedOpen ? (givingWay == null ? null : newPage) : page;
+  const newBoxAtRest = newDraft != null && !keysUp && (previewing == null || people == null);
+  const pageFoot = newBoxAtRest ? tokens.spaceXs : tokens.spaceMd;
   const checkGaveWay = () =>
     setOpen((was) =>
       was?.kind === 'message' && was.check != null ? { ...was, check: undefined } : was,
@@ -4918,9 +4920,7 @@ export function EventMessages({
         {insertMenu}
         {whenItGoes}
         {underPushed != null ? (
-          <View style={[styles.fill, { paddingBottom: underTabs + tokens.spaceMd }]}>
-            {underPushed}
-          </View>
+          <View style={[styles.fill, { paddingBottom: underTabs + pageFoot }]}>{underPushed}</View>
         ) : (
           <View
             style={styles.fill}
