@@ -260,18 +260,18 @@ final readonly class SeatingRules
         return '' === $name ? null : $name;
     }
 
-    /** Each refusal beside its own field: each side from 30 cm to the room's, turned in 15° steps. */
-    public function featureLayout(int $widthCm, int $lengthCm, int $rotation, SeatingPlan $plan, MeasurementSystem $system): void
+    /** Each refusal beside its own field: each side from 30 cm to the most given, turned in 15° steps. */
+    public function featureLayout(int $widthCm, int $lengthCm, int $rotation, int $widestCm, int $longestCm, MeasurementSystem $system): void
     {
         $violations = [];
         $sides = [
-            'widthCm' => [$widthCm, $plan->getWidthCm(), 'validation.seating_feature_width_between'],
-            'lengthCm' => [$lengthCm, $plan->getLengthCm(), 'validation.seating_feature_length_between'],
+            'widthCm' => [$widthCm, $widestCm, 'validation.seating_feature_width_between'],
+            'lengthCm' => [$lengthCm, $longestCm, 'validation.seating_feature_length_between'],
         ];
 
-        foreach ($sides as $path => [$side, $room, $key]) {
-            if ($side < SeatingFeature::SIZE_MINIMUM_CM || $side > $room) {
-                [$smallest, $largest] = $system->writtenWithin(SeatingFeature::SIZE_MINIMUM_CM, $room, $this->translator->getLocale());
+        foreach ($sides as $path => [$side, $most, $key]) {
+            if ($side < SeatingFeature::SIZE_MINIMUM_CM || $side > $most) {
+                [$smallest, $largest] = $system->writtenWithin(SeatingFeature::SIZE_MINIMUM_CM, $most, $this->translator->getLocale());
                 $violations[] = $this->violation($path, $key, ['{min}' => $smallest, '{max}' => $largest]);
             }
         }

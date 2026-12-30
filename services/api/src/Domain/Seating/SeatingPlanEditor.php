@@ -1064,7 +1064,7 @@ final readonly class SeatingPlanEditor
         $rotation = $fields['rotation'] ?? $feature->getRotation();
 
         try {
-            $this->seatingRules->featureLayout($widthCm, $lengthCm, $rotation, $plan, $system);
+            $this->seatingRules->featureLayout($widthCm, $lengthCm, $rotation, $plan->getWidthCm(), $plan->getLengthCm(), $system);
         } catch (ApiException $refused) {
             return self::under($path, $refused);
         }

@@ -121,7 +121,9 @@ final readonly class ProposedRoomAccepter
      * @param list<SeatingTable> $tables */
     private function refusal(FloorBody $body, ProposedItem $one, SeatingPlan $plan, array $present, array $tables, DateTimeImmutable $proposedAt): ?string
     {
-        if (!RoomFloor::stands($body, $plan)) {
+        $tooBig = !$one->isTable && ($one->widthCm > $plan->getWidthCm() || $one->lengthCm > $plan->getLengthCm());
+
+        if ($tooBig || !RoomFloor::stands($body, $plan)) {
             return $this->translator->trans('seating.proposed_outside');
         }
 
@@ -164,7 +166,7 @@ final readonly class ProposedRoomAccepter
         $kind = RoomFeatureKind::tryFrom($one->kind) ?? throw self::unknown();
         $shape = FeatureShape::tryFrom($one->shape) ?? throw self::unknown();
         $name = $this->seatingRules->featureName($kind, $one->name);
-        $this->seatingRules->featureLayout($one->widthCm, $one->lengthCm, $one->rotation, $plan, SeatingPlanEditor::systemOf($event));
+        $this->seatingRules->featureLayout($one->widthCm, $one->lengthCm, $one->rotation, SeatingPlan::SIDE_MAXIMUM_CM, SeatingPlan::SIDE_MAXIMUM_CM, SeatingPlanEditor::systemOf($event));
 
         return [
             FloorBody::feature($shape, $one->widthCm, $one->lengthCm, $one->rotation, $one->xCm, $one->yCm),

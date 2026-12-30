@@ -174,6 +174,27 @@ final class AssistantFloorPlanTest extends ApiTestCase
     }
 
     #[Test]
+    public function aStageTooWideForARoomMadeNarrowerIsRefusedAloneAndTheTableBesideItIsAdded(): void
+    {
+        [$table, $stage] = $this->proposed(self::pdf(self::room(
+            [[...self::ROUND, 'x' => 500, 'y' => 700]],
+            [['kind' => 'stage', 'shape' => 'rectangle', 'x' => 1000, 'y' => 100, 'width' => 2000, 'height' => 200, 'name' => '']],
+        )))['parts'];
+        self::assertSame(['stage', 2000], [$stage['kind'], $stage['widthCm']]);
+        self::em()->getConnection()->executeStatement('UPDATE seating_plans SET width_cm = 1900');
+        self::em()->clear();
+
+        $answer = $this->accept([$stage, $table]);
+
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame([$table['key']], Vec\map($answer['added'], static fn (array $item): string => $item['key']));
+        self::assertSame([['key' => $stage['key'], 'reason' => 'It would now fall outside the room.']], $answer['refused']);
+
+        $this->accept([[...$stage, 'widthCm' => 50_001]]);
+        self::assertSame(422, $this->statusCode(), 'wider than any room is not a room that changed');
+    }
+
+    #[Test]
     public function whatBreaksARuleOfTheRoomIsLeftOutWithItsReason(): void
     {
         $this->tableAt('round', 'Table 1', 1000, 600);
