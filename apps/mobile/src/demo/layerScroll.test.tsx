@@ -8,6 +8,7 @@ import { useLayerScroll } from './layerHooks.ts';
 
 const shell = vi.hoisted(() => ({ layout: 'landscape' }));
 const scrollTo = vi.hoisted(() => vi.fn());
+const lookAgain = vi.hoisted(() => vi.fn());
 const sight = vi.hoisted(() => ({ scroll: null as { current: ScrollViewInstance | null } | null }));
 vi.mock('react-native', () => ({
   Animated: {},
@@ -18,7 +19,7 @@ vi.mock('../components/focusedFieldInSight.ts', () => ({
   useFocusedFieldInSight: (scroll: typeof sight.scroll) => {
     sight.scroll = scroll;
 
-    return { scrolled: () => {}, touched: () => {} };
+    return { scrolled: () => {}, touched: () => {}, glided: () => {}, resized: lookAgain };
   },
 }));
 vi.mock('../components/Screen.tsx', () => ({
@@ -58,6 +59,7 @@ beforeEach(async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers();
   scrollTo.mockClear();
+  lookAgain.mockClear();
   root = createRoot(document.createElement('div'));
   await turn('landscape');
 });
@@ -93,4 +95,46 @@ it('ends a move that brings the field into sight where the page may rest', async
   sight.scroll?.current?.scrollTo({ y: 170, animated: true });
 
   expect(scrollTo).toHaveBeenLastCalledWith({ y: 200, animated: true });
+});
+
+const bring = (to: number, ends: number) => {
+  sight.scroll?.current?.scrollTo({ y: to, animated: true });
+  if (ends !== body.offset.current) scrolled(ends, ROOM.landscape);
+};
+
+it('looks again once a glide to the field ends, as the page may have ended sooner then', () => {
+  bring(153, 142);
+  expect(lookAgain).not.toHaveBeenCalled();
+
+  body.handlers.onMomentumScrollEnd();
+  expect(lookAgain).toHaveBeenCalledTimes(1);
+
+  body.handlers.onMomentumScrollEnd();
+  expect(lookAgain).toHaveBeenCalledTimes(1);
+});
+
+it('waits for the end of its own glide, not of the one that stopped for it', () => {
+  sight.scroll?.current?.scrollTo({ y: 153, animated: true });
+  body.handlers.onMomentumScrollEnd();
+  expect(lookAgain).not.toHaveBeenCalled();
+
+  scrolled(142, ROOM.landscape);
+  body.handlers.onMomentumScrollEnd();
+  expect(lookAgain).toHaveBeenCalledTimes(1);
+});
+
+it('stops looking where the glide could go no further', () => {
+  scrolled(142, ROOM.landscape);
+  bring(153, 142);
+  body.handlers.onMomentumScrollEnd();
+
+  expect(lookAgain).not.toHaveBeenCalled();
+});
+
+it('leaves the page where a finger stopped the glide', () => {
+  bring(153, 60);
+  body.handlers.onTouchStart();
+  body.handlers.onMomentumScrollEnd();
+
+  expect(lookAgain).not.toHaveBeenCalled();
 });

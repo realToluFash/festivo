@@ -1,4 +1,12 @@
-import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { Animated, Keyboard, PanResponder, type ScrollViewInstance } from 'react-native';
 
 import { useFocusedFieldInSight } from '../components/focusedFieldInSight.ts';
@@ -113,10 +121,11 @@ function usePlaceByLayout(
   };
 }
 
-/** The same scroll, which ends each move it is asked for where `lands` says. */
+/** The same scroll, which ends each move it is asked for where `lands` says, and tells of it. */
 function useLanding(
   scroll: RefObject<ScrollViewInstance | null>,
   lands: ((y: number) => number) | undefined,
+  onAsked: () => void,
 ): RefObject<ScrollViewInstance | null> {
   const latest = useRef(lands);
   useLayoutEffect(() => {
@@ -128,8 +137,10 @@ function useLanding(
       get current() {
         const view = scroll.current;
         if (view == null) return null;
-        const scrollTo = ({ y, animated }: { y: number; animated: boolean }) =>
+        const scrollTo = ({ y, animated }: { y: number; animated: boolean }) => {
+          onAsked();
           view.scrollTo({ y: latest.current?.(y) ?? y, animated });
+        };
 
         return {
           getInnerViewRef: () => view.getInnerViewRef(),
@@ -138,7 +149,7 @@ function useLanding(
         } as unknown as ScrollViewInstance;
       },
     }),
-    [scroll],
+    [scroll, onAsked],
   );
 }
 
@@ -162,13 +173,12 @@ export function useLayerScroll(
   const windowOrigin = useWindowOrigin();
   const origin = useRef(windowOrigin);
   const screenScroll = useBodyScreenScroll(scroll, offset, origin);
-  const landing = useLanding(scroll, lands);
-  const sight = useFocusedFieldInSight(
-    lands == null ? scroll : landing,
-    offset,
-    origin,
-    screenScroll.answeringNow,
-  );
+  const askedFrom = useRef<number | null>(null);
+  const onAsked = useCallback(() => {
+    askedFrom.current = offset.current;
+  }, []);
+  const landing = useLanding(scroll, lands, onAsked);
+  const sight = useFocusedFieldInSight(landing, offset, origin, screenScroll.answeringNow);
   const place = usePlaceByLayout(scroll, offset);
 
   useEffect(() => {
@@ -197,6 +207,7 @@ export function useLayerScroll(
         onScrolled?.(offset.current);
       },
       onTouchStart: () => {
+        askedFrom.current = null;
         onTouched?.();
         place.touched();
         sight.touched(true);
@@ -219,7 +230,14 @@ export function useLayerScroll(
         onFinger?.('drag', false);
       },
       onMomentumScrollBegin: () => sight.glided(true),
-      onMomentumScrollEnd: () => sight.glided(false),
+      onMomentumScrollEnd: () => {
+        sight.glided(false);
+        // As a glide begins, iOS tells of the end of the one it stops.
+        if (askedFrom.current == null || askedFrom.current === offset.current) return;
+        askedFrom.current = null;
+        // It goes no lower than the page went then, which may still have been making room for the keys.
+        sight.resized();
+      },
     },
   };
 }
