@@ -18,6 +18,7 @@ const drawn = vi.hoisted(() => ({
   form: null as unknown,
   covered: false,
   said: [] as string[],
+  line: '',
   focus: [] as unknown[],
   href: null as string | null,
   blur: () => {},
@@ -49,7 +50,13 @@ vi.mock('../../components/screenReaderFocus.ts', () => ({
   moveKeysBack: (view: unknown) => drawn.focus.push(view),
 }));
 vi.mock('../../components/settingsShell.ts', () => ({
-  useShell: () => ({ layout: 'phone', tell: (words: string) => drawn.said.push(words) }),
+  useShell: () => ({
+    layout: 'phone',
+    tell: (words: string) => {
+      drawn.line = words;
+      if (words !== '') drawn.said.push(words);
+    },
+  }),
 }));
 vi.mock('../addingGuests/AddingGuestsFilled.tsx', () => ({
   FilledNotice: ({ title, lines }: { title: string; lines: { words: string }[] }) => (
@@ -94,7 +101,15 @@ let root: Root;
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  Object.assign(drawn, { page: null, form: null, covered: false, said: [], focus: [], href: null });
+  Object.assign(drawn, {
+    page: null,
+    form: null,
+    covered: false,
+    said: [],
+    line: '',
+    focus: [],
+    href: null,
+  });
   host = document.createElement('div');
   root = createRoot(host);
 });
@@ -157,6 +172,20 @@ describe('the forms behind This event (sc-190512)', () => {
     });
   });
 
+  it('says a part was saved until another opens, and no more after that one is left', () => {
+    draw('planning');
+    press('about-name');
+    save((last) => last);
+    settle();
+    expect(drawn.line).toBe('Saved');
+    press('about-type');
+    expect(drawn.line).toBe('');
+    act(() => form().onClose());
+    settle();
+
+    expect(drawn.line).toBe('');
+  });
+
   it('gives a member who only views no form, and the People page no team to change', () => {
     draw('canView');
 
@@ -201,6 +230,18 @@ describe('Reply by, saved (sc-190515)', () => {
     save((last) => ({ ...last, replyBy: '2026-10-30' }));
 
     expect(dated()).toBe(FRIDAY);
+  });
+
+  it('is said until another form opens, and no more after that one is left', () => {
+    draw('planning');
+    press('about-reply-by');
+    save((last) => ({ ...last, replyBy: '2026-10-30' }));
+    press('about-venue');
+    expect(dated()).toBeNull();
+    act(() => form().onClose());
+    settle();
+
+    expect(dated()).toBeNull();
   });
 
   it('can be set again once it was removed', () => {
