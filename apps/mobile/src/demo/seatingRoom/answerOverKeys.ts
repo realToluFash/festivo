@@ -4,10 +4,10 @@ export interface Answer {
   head: number;
   top: number;
   ends: number;
-  /** Of nobody's row, blank over its line and under its button. Null for somebody found. */
-  blank: number | null;
-  /** Where each line over somebody found begins, in order: a list at rest cuts none of them. */
-  starts?: readonly number[];
+  /** Of its row, blank over its words and under them. */
+  blank: number;
+  /** Where each line over somebody found begins, in order: a list at rest cuts none of them. Null for nobody. */
+  starts: readonly number[] | null;
 }
 
 export interface Rest {
@@ -24,17 +24,21 @@ const CLEAR = 8;
 export function restOver(
   tall: number,
   keys: number,
-  { head, top, ends, blank, starts = [] }: Answer,
+  { head, top, ends, blank, starts }: Answer,
 ): Rest {
   const room = tall - keys;
-  const under = ends - (blank ?? 0) + CLEAR;
+  const under = ends - blank + CLEAR;
   const at = (offset: number, holds: boolean): Rest => ({
     offset,
     holds,
     foot: Math.max(0, offset + tall - ends),
   });
   if (under <= room) return at(0, false);
-  if (blank == null) return at(starts.find((start) => start >= under - room) ?? top, false);
+  if (starts != null) {
+    const whole = Math.min(Math.max(top, under - room), top + blank);
+
+    return at(starts.find((start) => start >= under - room) ?? whole, false);
+  }
   const over = head + under - top - room;
   if (over <= blank) return at(top - head + Math.max(0, over), true);
 

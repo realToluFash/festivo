@@ -14,7 +14,8 @@ export function useAnswerOverKeys(
   list: RefObject<FlatList | null>,
   kind: string | null,
   tall: number,
-  blank: number | null,
+  blank: number,
+  found: boolean,
 ) {
   const keysTop = useKeyboardTopAhead();
   const reduced = useReducedMotion();
@@ -48,17 +49,19 @@ export function useAnswerOverKeys(
           top: row.top + down,
           ends: row.bottom + down,
           blank,
-          starts: [
-            ...(line == null ? [] : [line.top - over.top]),
-            headEnds,
-            ...(counts == null ? [] : [counts.top + down]),
-          ],
+          starts: found
+            ? [
+                ...(line == null ? [] : [line.top - over.top]),
+                headEnds,
+                ...(counts == null ? [] : [counts.top + down]),
+              ]
+            : null,
         }),
       );
     }, LAID_OUT_MS);
 
     return () => clearTimeout(wait);
-  }, [kind, tall, keysTop, blank]);
+  }, [kind, tall, keysTop, blank, found]);
   useEffect(() => {
     if (rest == null || moved.current) return;
     list.current?.scrollToOffset({ offset: rest.offset, animated: !reduced });

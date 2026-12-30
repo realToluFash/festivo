@@ -31,7 +31,13 @@ let root: Root;
 let offset = 0;
 
 function Panel({ kind, row }: Seen) {
-  const brought = useAnswerOverKeys(listAt, kind, 620, kind === NOBODY.kind ? 20 : null);
+  const brought = useAnswerOverKeys(
+    listAt,
+    kind,
+    620,
+    kind === NOBODY.kind ? 20 : 7,
+    kind !== NOBODY.kind,
+  );
   const { frame, head, more, heading, answer } = brought;
   useImperativeHandle(now, () => brought);
   const band = ([top, bottom]: readonly [number, number]) => ({ top, bottom }) as never;

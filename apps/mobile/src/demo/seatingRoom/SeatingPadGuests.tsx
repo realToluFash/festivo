@@ -15,7 +15,13 @@ import { tokens } from '../../theme/tokens.ts';
 import { useArrival } from '../layerHooks.ts';
 import type { Pad, Step } from './seatingPad.ts';
 import { type Block, type PartyItem, inColumns } from './seatingPadColumns.ts';
-import { Everyone, FoundRow, GuestRow, ResultHeading } from './SeatingPadGuestRows.tsx';
+import {
+  Everyone,
+  FoundRow,
+  GUEST_BLANK,
+  GuestRow,
+  ResultHeading,
+} from './SeatingPadGuestRows.tsx';
 import { PadPanel, PanelHead } from './SeatingPadPanel.tsx';
 import { PadWords, usePadGrown } from './SeatingPadWords.tsx';
 import { type Item, keyOf, trayItems } from './seatingRoomItems.ts';
@@ -121,7 +127,8 @@ export function SeatingPadGuests({
     list,
     brings ? `${first.key}.${String(filter.unsure)}` : null,
     tall,
-    nobody ? NOBODY_BLANK : null,
+    nobody ? NOBODY_BLANK : GUEST_BLANK,
+    !nobody,
   );
   const onPick = useCallback(
     (guestId: string | null) => {
