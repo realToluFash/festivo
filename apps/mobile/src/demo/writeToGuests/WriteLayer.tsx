@@ -167,6 +167,7 @@ export function LayerBody({
   children: ReactNode;
   testID?: string;
 }) {
+  const phone = useShellLayout() === 'phone';
   const scroll = useRef<ScrollViewInstance>(null);
   const toEnd = useRef(startsAtEnd);
   const blank = Math.max(1, foot - FOOT_KEPT);
@@ -253,6 +254,8 @@ export function LayerBody({
         showsVerticalScrollIndicator={shows && Platform.OS === 'android'}
         persistentScrollbar={shows}
         scrollEventThrottle={16}
+        // On an iPad, iOS takes a press in a sheet's bar for its own way to the top.
+        scrollsToTop={phone}
         bounces={!hugs}
         onContentSizeChange={(_, content) => {
           seen.current.content = content;
@@ -308,6 +311,7 @@ function useStand(
   keys: number,
   most: number,
   tall: boolean,
+  dialog: number,
 ): (ViewStyle | false)[] {
   const layout = useShellLayout();
   const insets = useSafeAreaInsets();
@@ -326,8 +330,8 @@ function useStand(
       : [
           styles.dialog,
           {
-            width: DIALOG,
-            marginHorizontal: (width - DIALOG) / 2,
+            width: dialog,
+            marginHorizontal: (width - dialog) / 2,
             maxHeight: height - keys - insets.top - insets.bottom - 2 * EDGE,
           },
         ];
@@ -371,6 +375,7 @@ export function Over({
   drop = 0,
   most = Infinity,
   tall = false,
+  dialog = DIALOG,
   white = false,
   covered = false,
   onClose,
@@ -383,6 +388,8 @@ export function Over({
   drop?: number;
   most?: number;
   tall?: boolean;
+  /** How wide a panel is on an upright iPad. */
+  dialog?: number;
   white?: boolean;
   covered?: boolean;
   onClose: () => void;
@@ -394,7 +401,7 @@ export function Over({
   const phone = layout === 'phone';
   const { height } = useWholeWindow();
   const keys = useKeysAtFoot();
-  const box = useStand(form, at, drop, keys, most, tall);
+  const box = useStand(form, at, drop, keys, most, tall, dialog);
   const rise = useRise(phone ? height / 2 : tokens.motionRise);
   const pull = usePullToClose(rise, phone, onClose);
   const lifted = form !== 'page' && (phone || (form === 'panel' && layout === 'portrait'));

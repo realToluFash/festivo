@@ -506,20 +506,22 @@ function Row({
         {row.seat != null && <p className="ci-seat">{row.seat}</p>}
         <p className="ci-reply">
           <ReplyMark reply={row.reply} size={16} />
-          {t(REPLY_KEY[row.reply])}
+          <span className="ci-line">{t(REPLY_KEY[row.reply])}</span>
         </p>
         {row.arrival != null && (
           <p className="ci-here">
             <Glyph name="tick" size={16} weight={3} />
-            {row.arrival.by == null
-              ? t('checkIn.arrivedAt', { time: clock(row.arrival.at) })
-              : t('checkIn.arrivedAtBy', { time: clock(row.arrival.at), name: row.arrival.by })}
+            <span className="ci-line">
+              {row.arrival.by == null
+                ? t('checkIn.arrivedAt', { time: clock(row.arrival.at) })
+                : t('checkIn.arrivedAtBy', { time: clock(row.arrival.at), name: row.arrival.by })}
+            </span>
           </p>
         )}
         {failed && (
           <p className="ci-failed">
             <Glyph name="alert" size={16} weight={2.2} />
-            {t('checkIn.notRecorded')}
+            <span className="ci-line">{t('checkIn.notRecorded')}</span>
           </p>
         )}
       </div>
