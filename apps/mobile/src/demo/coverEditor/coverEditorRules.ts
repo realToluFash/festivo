@@ -702,6 +702,17 @@ export function warningRest(
   return held(least > at.preview.top - WARNING_GAP ? highest : least);
 }
 
+/** After the page has turned, the least it has to move for a warning that was in view to be read again; null while it still can be. */
+export function warningKept(
+  { lines, needsTo = lines.foot }: Pick<WarningAt, 'lines' | 'needsTo'>,
+  { offset, room }: { offset: number; room: number },
+): number | null {
+  if (offset > lines.top) return lines.top;
+  if (offset + room >= needsTo) return null;
+
+  return Math.min(Math.ceil(needsTo - room), lines.top);
+}
+
 export function partChanged(flow: Flow): boolean {
   return (
     isDraft(flow) ||
