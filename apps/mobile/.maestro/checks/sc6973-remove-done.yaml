@@ -1,0 +1,68 @@
+# sc-6973: removing a member who leads events, handing them to another member, and the outcome on the member's page. Needs MEMBER_ID and TAKER_ID. Changes data: the member is removed. The harness holds the API while Confirm is pending, to picture the busy step, through batch/helper.js.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- openLink: ${METRO_URL}/--/settings/members
+- extendedWaitUntil:
+    visible:
+      id: 'members.row.${MEMBER_ID}'
+    timeout: 30000
+- tapOn:
+    id: 'members.row.${MEMBER_ID}'
+- extendedWaitUntil:
+    visible:
+      id: 'members.remove'
+    timeout: 20000
+- tapOn:
+    id: 'members.remove'
+- extendedWaitUntil:
+    visible:
+      id: 'members.remove.ask.taker'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: ask-one
+- tapOn:
+    id: 'members.remove.ask.taker'
+- extendedWaitUntil:
+    visible:
+      id: 'members.remove.ask.menu'
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: menu
+- tapOn:
+    id: 'members.remove.ask.menu.${TAKER_ID}'
+- extendedWaitUntil:
+    notVisible:
+      id: 'members.remove.ask.menu'
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: picked
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=paused
+- tapOn:
+    id: 'members.remove.confirm'
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=held-1
+- takeScreenshot: busy
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=up
+- extendedWaitUntil:
+    notVisible:
+      id: 'members.remove.ask.taker'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: outcome

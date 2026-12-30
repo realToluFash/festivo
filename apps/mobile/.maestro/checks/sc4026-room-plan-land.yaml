@@ -1,0 +1,56 @@
+# sc-4026: ${EVENT_ID}'s Service on a tablet in landscape: Plan top, the Key, then ${TABLE_KEY}'s panel.
+appId: host.exp.Exponent
+---
+- evalScript: "${http.get(HELPER_URL + '/landscape').body}"
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}/floor
+- extendedWaitUntil:
+    visible:
+      id: 'service.tab.service'
+    timeout: 30000
+- tapOn:
+    id: 'service.tab.service'
+- extendedWaitUntil:
+    visible:
+      id: 'room'
+    timeout: 30000
+- tapOn:
+    id: 'room.view.plan'
+- extendedWaitUntil:
+    visible:
+      id: 'room.plan'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: plan
+- scrollUntilVisible:
+    element:
+      text: 'KEY'
+    timeout: 15000
+- scroll
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      text: 'Flagged: .*'
+    timeout: 5000
+- takeScreenshot: plan-key
+- scrollUntilVisible:
+    element:
+      id: 'room.tile.${TABLE_KEY}'
+    direction: UP
+    timeout: 15000
+- tapOn:
+    id: 'room.tile.${TABLE_KEY}'
+- extendedWaitUntil:
+    visible:
+      id: 'room.panel.${TABLE_KEY}'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: panel
+- tapOn:
+    id: 'room.view.list'
+- extendedWaitUntil:
+    visible:
+      id: 'room.list'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: list

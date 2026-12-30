@@ -1,0 +1,76 @@
+# sc-3963: the app demo's Messages at some of the states the story names, at ${ORIENT}, one screenshot each named <state>-${LAYOUT}-demo. Needs ${METRO_URL}, ${ORIENT}, ${LAYOUT}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=later
+- waitForAnimationToEnd: { timeout: 8000 }
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=later
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 9000
+    optional: true
+- extendedWaitUntil: { visible: { id: 'messages.when.go' }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: later-${LAYOUT}-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=scheduled
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 9000
+    optional: true
+- extendedWaitUntil:
+    { visible: { id: 'messages\.(sched\..*|nobody|closed|saveScheduled)' }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: scheduled-${LAYOUT}-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=scheduledEdit
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 9000
+    optional: true
+- extendedWaitUntil:
+    { visible: { id: 'messages\.(sched\..*|nobody|closed|saveScheduled)' }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: scheduledEdit-${LAYOUT}-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=sendNow
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 9000
+    optional: true
+- extendedWaitUntil:
+    { visible: { id: 'messages\.(sched\..*|nobody|closed|saveScheduled)' }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: sendNow-${LAYOUT}-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=cancelAsk
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 9000
+    optional: true
+- extendedWaitUntil:
+    { visible: { id: 'messages\.(sched\..*|nobody|closed|saveScheduled)' }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: cancelAsk-${LAYOUT}-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=scheduledCancelled
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 9000
+    optional: true
+- extendedWaitUntil:
+    { visible: { id: 'messages\.(sched\..*|nobody|closed|saveScheduled)' }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: scheduledCancelled-${LAYOUT}-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=editConflict
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 9000
+    optional: true
+- extendedWaitUntil: { visible: { id: 'messages.refusedSave' }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: editConflict-${LAYOUT}-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=editSent
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 9000
+    optional: true
+- extendedWaitUntil: { visible: { id: 'messages.refusedSave' }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: editSent-${LAYOUT}-demo

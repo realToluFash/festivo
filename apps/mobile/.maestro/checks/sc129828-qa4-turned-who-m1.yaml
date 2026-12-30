@@ -1,0 +1,8 @@
+# sc-129828: Who it reached for the seeded message ${M1} of event ${EV}, the device turned by the harness to ${TURN} (/portrait or /landscape).
+appId: host.exp.Exponent
+---
+- runFlow:
+    file: sc129828/who-reached.yaml
+    env:
+      MSG: ${M1}
+      SHOT: m1

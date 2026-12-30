@@ -1,0 +1,556 @@
+// @vitest-environment jsdom
+import { type ReactNode, type Ref, act, useImperativeHandle } from 'react';
+import { type Root, createRoot } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { FilterProps } from './EventsFilter.tsx';
+import type { StateName } from './eventsHomeStates.ts';
+import { EventsHomeScreen } from './EventsHomeScreen.tsx';
+
+interface Drawn {
+  children?: ReactNode;
+  testID?: string;
+  accessibilityLabel?: string;
+  accessibilityState?: { selected?: boolean; disabled?: boolean };
+  onPress?: () => void;
+  onLayout?: (event: object) => void;
+  disabled?: boolean;
+}
+type Scrolled = { nativeEvent: { contentOffset: { y: number }; layoutMeasurement: object } };
+
+const page = vi.hoisted(() => ({
+  layout: 'phone',
+  place: { id: 'org-ire-events', name: 'Ire Events', role: 'Owner' } as {
+    id: string;
+    name: string;
+    role: string;
+  } | null,
+  went: [] as (number | 'end')[],
+  laid: {} as Record<string, (event: object) => void>,
+  scroll: (_event: Scrolled) => undefined as void,
+  pull: undefined as (() => void) | undefined,
+  retry: () => undefined as void,
+  said: [] as string[],
+  focused: vi.fn(),
+  opened: vi.fn(),
+  filter: null as FilterProps | null,
+}));
+
+vi.mock('react-native', () => {
+  const View = ({ children, testID, onLayout }: Drawn) => {
+    if (testID != null && onLayout != null) page.laid[testID.split('.').at(-1) ?? ''] = onLayout;
+
+    return <div data-testid={testID}>{children}</div>;
+  };
+
+  return {
+    Keyboard: { dismiss: () => undefined, addListener: () => ({ remove: () => undefined }) },
+    Platform: { OS: 'ios' },
+    RefreshControl: ({ onRefresh }: { onRefresh: () => void }) => {
+      page.pull = onRefresh;
+
+      return null;
+    },
+    StyleSheet: { create: (styles: unknown) => styles, absoluteFill: {} },
+    View,
+    useWindowDimensions: () => ({ fontScale: 1 }),
+  };
+});
+vi.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 34, left: 0, right: 0 }),
+}));
+vi.mock('../../components/eventsSearchKeyboard.ts', () => ({
+  useKeysOn: () => false,
+  useSearchAtTop: () => null,
+}));
+vi.mock('../../components/focusedField.ts', () => ({ useFocusedFieldWatch: () => ({}) }));
+vi.mock('../../components/Glyph.tsx', () => ({ Glyph: () => null }));
+vi.mock('../../components/intoView.ts', () => ({ SETTLED_MS: 50 }));
+vi.mock('../../components/ReadOut.tsx', async () => {
+  const { useEffect } = await import('react');
+
+  return {
+    useReadOut: (words: string | null) =>
+      useEffect(() => {
+        if (words != null) page.said.push(words);
+      }, [words]),
+  };
+});
+vi.mock('../../components/screenReaderFocus.ts', () => ({ moveScreenReaderFocus: page.focused }));
+vi.mock('../../components/settingsShell.ts', () => ({
+  useShell: () => ({ layout: page.layout, tell: () => undefined }),
+}));
+vi.mock('../../components/SummaryOverlays.tsx', () => ({
+  anchorUnder: (_node: object, then: (at: object) => void) =>
+    then({ x: 0, y: 0, width: 90, height: 48, top: 0 }),
+}));
+vi.mock('../../components/SwitchedNotice.tsx', () => ({ SwitchedNotice: () => null }));
+vi.mock('../../components/Text.tsx', async () => ({
+  Text: ({ children }: Drawn) => <span>{children}</span>,
+  TitleCap: (await import('react')).createContext<number | null>(null),
+}));
+vi.mock('../../components/Title.tsx', () => ({ MeasuredWords: () => null }));
+vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 64, tabBarFoot: () => 20 }));
+vi.mock('../../reducedMotion.ts', () => ({ useReducedMotion: () => true }));
+vi.mock('../BandPlace.tsx', () => ({
+  BandFirst: () => null,
+  BandOver: ({ over, children }: { over: { staying: ReactNode }; children: ReactNode }) => (
+    <>
+      {over.staying}
+      {children}
+    </>
+  ),
+  useBandFitted: () => () => undefined,
+  useBandNeeds: () => undefined,
+  useBandOver: (band: ReactNode) => ({ staying: band, first: null }),
+}));
+vi.mock('../Behind.tsx', () => ({ Behind: ({ children }: Drawn) => children }));
+vi.mock('../correctTimes/HoursPicture.tsx', () => ({ ClockPicture: () => null }));
+vi.mock('../coverEditor/CoverEditorKit.tsx', () => ({
+  PillButton: ({ label, onPress, testID }: { label: string } & Drawn) => (
+    <button data-testid={testID} onClick={onPress}>
+      {label}
+    </button>
+  ),
+  jewelled: () => ({}),
+}));
+vi.mock('../events/NewEvent.tsx', () => ({
+  NewEventScreen: ({ open }: { open: boolean }) => open && <i data-testid="newEvent" />,
+}));
+vi.mock('../HintedField.tsx', () => ({
+  HintedField: ({
+    value,
+    editable,
+    onChangeText,
+    onSubmitEditing,
+  }: {
+    value: string;
+    editable: boolean;
+    onChangeText: (typed: string) => void;
+    onSubmitEditing: () => void;
+  }) => (
+    <input
+      value={value}
+      disabled={!editable}
+      onInput={({ currentTarget }) => onChangeText(currentTarget.value)}
+      onChange={() => undefined}
+      onKeyDown={onSubmitEditing}
+    />
+  ),
+}));
+vi.mock('../menuSettles.ts', () => ({ openOnceSettled: () => () => undefined }));
+vi.mock('../OfflineBandBox.tsx', () => ({
+  OfflineBandBox: ({ words, onRetry }: { words: string; onRetry: () => void }) => {
+    page.retry = onRetry;
+
+    return <p data-testid="band">{words}</p>;
+  },
+}));
+vi.mock('../OrgSwitcher.tsx', () => ({ useCurrentPlace: () => page.place }));
+vi.mock('../overviewStages/StageCover.tsx', () => ({ CoverShapes: () => null }));
+vi.mock('../overviewStages/StageMarks.tsx', () => {
+  const Words = ({ children, testID }: Drawn) => <span data-testid={testID}>{children}</span>;
+
+  return {
+    AtFirstLine: ({ children }: Drawn) => children,
+    Chevron: () => null,
+    Hairline: () => null,
+    JewelDisc: () => null,
+    PillWords: Words,
+    Words,
+    useMarkSize: (size: number) => size,
+    useStacked: () => false,
+  };
+});
+vi.mock('../phoneFoot.tsx', () => ({
+  FootScroll: ({
+    ref,
+    children,
+    onScroll,
+    refreshControl,
+  }: {
+    ref: Ref<object>;
+    children: ReactNode;
+    onScroll: typeof page.scroll;
+    refreshControl?: ReactNode;
+  }) => {
+    useImperativeHandle(ref, () => ({
+      scrollTo: ({ y }: { y: number }) => page.went.push(y),
+      scrollToEnd: () => page.went.push('end'),
+      getNativeScrollRef: () => null,
+    }));
+    page.scroll = onScroll;
+
+    return (
+      <main>
+        {refreshControl}
+        {children}
+      </main>
+    );
+  },
+  PhoneFoot: ({ children }: Drawn) => children,
+  TabFade: () => null,
+}));
+vi.mock('../pressedRow.tsx', () => ({
+  Pressable: ({ children, testID, accessibilityLabel, accessibilityState, ...rest }: Drawn) => (
+    <button
+      data-testid={testID}
+      aria-label={accessibilityLabel}
+      aria-selected={accessibilityState?.selected}
+      disabled={rest.disabled === true}
+      onClick={rest.onPress}
+    >
+      {children}
+    </button>
+  ),
+  useWholeRow: () => () => undefined,
+}));
+vi.mock('../settings/Frame.tsx', () => ({
+  Landscape: ({ sidebar, children }: Drawn & { sidebar: ReactNode }) => [
+    <nav key="side">{sidebar}</nav>,
+    children,
+  ],
+}));
+vi.mock('../todayHome/HomeFirst.tsx', () => ({ NoEventsYet: () => <i data-testid="none" /> }));
+vi.mock('../todayHome/homePlaces.ts', () => ({ BESIDE: 'side.' }));
+vi.mock('../todayHome/HomeParts.tsx', () => ({
+  EventMark: () => null,
+  StatePill: ({ children }: Drawn) => <em>{children}</em>,
+  across: () => ({}),
+}));
+vi.mock('../todayHome/HomeSide.tsx', () => ({
+  PageSide: ({ names }: { names: readonly { id: string; name: string }[] }) =>
+    names.map(({ id, name }) => <p key={id}>{name}</p>),
+}));
+vi.mock('../todayHome/useTodayClock.ts', () => ({ useTodayClock: (at: string) => new Date(at) }));
+vi.mock('../TopBars.tsx', () => ({
+  PhoneTabs: () => null,
+  PhoneTop: ({ title }: { title: string | null }) => <h1>{title}</h1>,
+  TopBell: () => null,
+  UprightTop: () => null,
+}));
+vi.mock('../WholeLine.tsx', () => ({
+  WholeLine: ({ children }: Drawn) => <span>{children}</span>,
+  Wording: ({ children, testID }: Drawn) => <strong data-testid={testID}>{children}</strong>,
+}));
+vi.mock('./EventsFilter.tsx', () => ({
+  FilterMenu: (props: FilterProps & { at: object | null }) => {
+    page.filter = props.at == null ? null : props;
+
+    return null;
+  },
+  FilterSheet: (props: FilterProps) => {
+    page.filter = props;
+
+    return <i data-testid="sheet" />;
+  },
+}));
+vi.mock('./eventsPlaces.ts', () => ({
+  useEventsPlaces: () => ({
+    nodes: new Map(),
+    from: () => () => undefined,
+    event: page.opened,
+    replies: page.opened,
+    step: page.opened,
+    enquiries: page.opened,
+  }),
+}));
+
+const box = document.createElement('div');
+let root: Root;
+
+const drawn = (name: string) =>
+  box.querySelector<HTMLElement>(
+    `[data-testid="demo.eventsHome.${name}"], [data-testid="${name}"]`,
+  );
+const words = (name: string) => drawn(name)?.textContent ?? null;
+const rows = () =>
+  box.querySelectorAll('[data-testid^="demo.eventsHome.row."][data-testid$=".open"]');
+const draw = (state: StateName, holds = true) =>
+  act(() => root.render(<EventsHomeScreen state={state} language="en" holds={holds} />));
+const press = (name: string) => act(() => drawn(name)?.click());
+const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+const types = (typed: string) =>
+  act(() => {
+    const field = box.querySelector('input');
+    if (field == null) throw new Error('no field');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, typed);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+const scrolls = (y: number) =>
+  act(() =>
+    page.scroll({ nativeEvent: { contentOffset: { y }, layoutMeasurement: { width: 375 } } }),
+  );
+
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.useFakeTimers();
+  Object.assign(page, {
+    layout: 'phone',
+    place: { id: 'org-ire-events', name: 'Ire Events', role: 'Owner' },
+    went: [],
+    laid: {},
+    pull: undefined,
+    said: [],
+    filter: null,
+  });
+  page.focused.mockClear();
+  page.opened.mockClear();
+  root = createRoot(box);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe('the tabs of Events (sc-204075)', () => {
+  it('comes back to each at the place it was left', () => {
+    draw('upcomingTab');
+    scrolls(420);
+    press('tab.past');
+    expect(page.went.at(-1)).toBe(420);
+    expect(drawn('tab.past')?.getAttribute('aria-selected')).toBe('true');
+    scrolls(900);
+    press('tab.upcoming');
+    expect(page.went.at(-1)).toBe(420);
+    scrolls(420);
+    press('tab.past');
+    expect(page.went.at(-1)).toBe(900);
+  });
+
+  it('puts a chosen tile’s events in their place, and brings them back', () => {
+    draw('upcomingTab');
+    press('tile.replied');
+    expect(drawn('tabs')).toBeNull();
+    expect(rows().length).toBeGreaterThan(0);
+    press('tile.clear');
+    expect(drawn('tabs')).not.toBeNull();
+  });
+
+  it('goes to the drafts from an Upcoming that holds nothing', () => {
+    draw('upcomingDraft');
+    expect(words('viewDrafts')).toBe('View 1 draft');
+    press('viewDrafts');
+    expect(drawn('tab.drafts')?.getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('says what the totals count wherever they may be read as the list’s own', () => {
+    draw('upcomingTab');
+    expect(drawn('scope')).toBeNull();
+    press('tab.past');
+    expect(words('scope')).toBe('Guest totals across active events');
+    press('tab.upcoming');
+    expect(drawn('scope')).toBeNull();
+  });
+});
+
+describe('the end of Past (sc-204075)', () => {
+  it('shows the rest of them, and says so', () => {
+    draw('pastFirstTen');
+    expect(rows()).toHaveLength(10);
+    press('more');
+    expect(rows()).toHaveLength(10);
+    wait(700);
+    expect(rows()).toHaveLength(13);
+    expect(page.said).toContain('3 more finished events shown.');
+  });
+
+  it('keeps the ten where the rest do not load, until they do', () => {
+    draw('moreFailsOnce');
+    press('more');
+    wait(700);
+    expect(rows()).toHaveLength(10);
+    expect(drawn('more.failed')).not.toBeNull();
+    press('more');
+    wait(700);
+    expect(rows()).toHaveLength(13);
+    expect(drawn('more.failed')).toBeNull();
+  });
+});
+
+describe('searching Events (sc-204075)', () => {
+  it('waits for a pause in the typing, and not for one after Search is pressed', () => {
+    draw('upcomingTab');
+    types('villa');
+    expect(drawn('tabs')).not.toBeNull();
+    wait(299);
+    expect(drawn('tabs')).not.toBeNull();
+    wait(1);
+    expect(drawn('tabs')).toBeNull();
+    expect(words('summary')).toBe('1\u00a0match across all events');
+    expect(page.said).toContain('1 match across all events');
+
+    press('search.clear');
+    expect(drawn('tabs')).not.toBeNull();
+
+    types('lucia');
+    act(() =>
+      box.querySelector('input')?.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true })),
+    );
+    expect(drawn('tabs')).toBeNull();
+  });
+
+  it('clears each of the two alone where nothing matches', () => {
+    draw('nothingMatches');
+    expect(drawn('noMatch')).not.toBeNull();
+    press('noMatch.search');
+    expect(box.querySelector('input')?.value).toBe('');
+
+    act(() => root.unmount());
+    root = createRoot(box);
+    draw('nothingMatches');
+    press('noMatch.filters');
+    expect(box.querySelector('input')?.value).not.toBe('');
+  });
+
+  it('applies the filter as it is chosen, and gives the focus back to its button', () => {
+    draw('upcomingTab');
+    press('filter');
+    expect(drawn('sheet')).not.toBeNull();
+    const { filters, onFilters, onClose } = page.filter ?? {};
+    if (filters == null) throw new Error('no filter');
+    act(() => onFilters?.({ ...filters, types: ['wedding'] }));
+    expect(drawn('tabs')).toBeNull();
+    expect(drawn('clearFilters')).not.toBeNull();
+
+    act(() => onClose?.());
+    expect(drawn('sheet')).toBeNull();
+    wait(50);
+    expect(page.focused).toHaveBeenCalledOnce();
+    press('clearFilters');
+    expect(drawn('tabs')).not.toBeNull();
+  });
+});
+
+describe('Events with no connection (sc-204075)', () => {
+  it('gives the list and each cue its own time, and keeps search and the filter waiting', () => {
+    draw('offlineTwo');
+    expect(words('band')).toBe('Offline · as of 19:02');
+    expect(words('cue.evt-wed-4.old')).toContain('19:11');
+    expect(words('cue.evt-halden-dinner-1.old')).toContain('19:12');
+    expect(words('searchOff')).toBe('Search and filters need a connection.');
+    expect(box.querySelector('input')?.disabled).toBe(true);
+    expect(drawn('filter')?.hasAttribute('disabled')).toBe(true);
+  });
+
+  it('lets the list back before the cues, each line going with its own read', () => {
+    draw('offlineTwo');
+    act(() => page.retry());
+    expect(drawn('band')).not.toBeNull();
+    wait(900);
+    expect(drawn('band')).toBeNull();
+    expect(drawn('searchOff')).toBeNull();
+    expect(drawn('cue.evt-wed-4.old')).not.toBeNull();
+    wait(8000);
+    expect(drawn('cue.evt-wed-4.old')).toBeNull();
+    expect(drawn('cue.evt-halden-dinner-1.old')).toBeNull();
+    expect(page.focused).toHaveBeenCalledOnce();
+  });
+
+  it('lets the cues back before the list, which keeps its band', () => {
+    draw('offlineCuesFirst');
+    act(() => page.retry());
+    wait(900);
+    expect(drawn('cue.evt-wed-4.old')).toBeNull();
+    expect(drawn('band')).not.toBeNull();
+    wait(6100);
+    expect(drawn('band')).toBeNull();
+  });
+
+  it('is read again by a pull too, which leaves the focus alone', () => {
+    draw('offlineTwo');
+    act(() => page.pull?.());
+    wait(5000);
+    expect(drawn('band')).toBeNull();
+    expect(page.focused).not.toHaveBeenCalled();
+  });
+
+  it.each(['phone', 'portrait'])('closes an open filter for good when it goes, on %s', (layout) => {
+    page.layout = layout;
+    draw('goesOffline');
+    press('filter');
+    expect(page.filter).not.toBeNull();
+    page.filter = null;
+    wait(15_000);
+    expect(drawn('band')).not.toBeNull();
+    expect(drawn('sheet')).toBeNull();
+
+    act(() => page.retry());
+    wait(10_000);
+    expect(drawn('band')).toBeNull();
+    expect(drawn('sheet')).toBeNull();
+    expect(page.filter).toBeNull();
+  });
+
+  it('fails the next of Past while it lasts', () => {
+    draw('noConnection');
+    press('tab.past');
+    press('more');
+    wait(700);
+    expect(drawn('more.failed')).not.toBeNull();
+  });
+});
+
+describe('Events before there are any (sc-204075)', () => {
+  it('asks who may create by the role in the organisation that is open', () => {
+    draw('firstEvent');
+    expect(drawn('first')).not.toBeNull();
+    expect(drawn('new')).not.toBeNull();
+
+    if (page.place != null) page.place.role = 'Member';
+    draw('firstEvent');
+    expect(drawn('first')).toBeNull();
+    expect(drawn('new')).toBeNull();
+    expect(drawn('none')).not.toBeNull();
+
+    act(() => root.unmount());
+    root = createRoot(box);
+    page.place = null;
+    draw('givenNone');
+    expect(drawn('none')).not.toBeNull();
+  });
+
+  it('is the same in an organisation with no events of its own', () => {
+    draw('upcomingTab', false);
+    expect(drawn('first')).not.toBeNull();
+    press('first.create');
+    expect(drawn('newEvent')).not.toBeNull();
+  });
+
+  it('loads on Try again where the list did not', () => {
+    draw('listFailed');
+    expect(drawn('totals')).toBeNull();
+    press('failed.retry');
+    expect(drawn('loading')).not.toBeNull();
+    wait(900);
+    expect(drawn('tabs')).not.toBeNull();
+  });
+});
+
+describe('Events on an iPad (sc-204075)', () => {
+  it('lists what is ahead beside the page, on its side and upright', () => {
+    page.layout = 'landscape';
+    draw('upcomingTab');
+    expect(box.querySelectorAll('nav p').length).toBeGreaterThan(2);
+
+    act(() => root.unmount());
+    root = createRoot(box);
+    draw('listFailed');
+    expect(box.querySelectorAll('nav p')).toHaveLength(0);
+  });
+
+  it('opens the filter as a menu, and never while the list’s band shows', () => {
+    page.layout = 'portrait';
+    draw('upcomingTab');
+    press('filter');
+    expect(page.filter).not.toBeNull();
+    expect(drawn('sheet')).toBeNull();
+
+    act(() => root.unmount());
+    root = createRoot(box);
+    draw('noConnection');
+    press('filter');
+    expect(page.filter).toBeNull();
+  });
+});

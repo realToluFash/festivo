@@ -1,0 +1,6 @@
+# sc-160678: sc160678-demo in landscape; L is land.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- runFlow: sc160678-demo.yaml
+- setOrientation: PORTRAIT

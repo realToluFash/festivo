@@ -1,0 +1,20 @@
+# sc-3974: the day's automatic send row in ${EV_LIVE}'s Messages, then opened, at ${ORIENT}; ${DAY} is its day; shots tagged ${LAYOUT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/${EV_LIVE}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.automatic.${DAY}'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: messages-${LAYOUT}-automaticSent-product
+- tapOn:
+    id: 'messages.row.automatic.${DAY}'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.autoSent'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: messages-${LAYOUT}-automaticSentOpen-product

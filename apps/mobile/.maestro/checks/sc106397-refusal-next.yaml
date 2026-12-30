@@ -1,0 +1,51 @@
+# sc-106397: service started on EVENT, then ended behind the open confirmation (${HELPER_URL}, /service); Next course is refused with refusalNext. Waits 6 s on sc106397.settle.never, an id nothing draws, so the screen finishes its read before the state changes.
+appId: host.exp.Exponent
+---
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: '/service?change=reset&event=${EVENT}'
+- openLink: ${METRO_URL}/--/events/${EVENT}/floor
+- extendedWaitUntil:
+    visible:
+      id: 'service.tab.service'
+    timeout: 30000
+- tapOn:
+    id: 'service.tab.service'
+- extendedWaitUntil:
+    visible:
+      id: 'service.start'
+    timeout: 20000
+- tapOn:
+    id: 'service.start'
+- extendedWaitUntil:
+    visible:
+      id: 'service.fire'
+    timeout: 20000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'service.next'
+- extendedWaitUntil:
+    visible:
+      id: 'service.confirm.go'
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: 'sc106397.settle.never'
+    timeout: 6000
+    optional: true
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: '/service?change=end&event=${EVENT}'
+- tapOn:
+    id: 'service.confirm.go'
+- extendedWaitUntil:
+    visible:
+      id: 'service.refusal'
+    timeout: 20000
+- extendedWaitUntil:
+    visible: '{{t:service.run.refusalNext}}'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: refusal-next

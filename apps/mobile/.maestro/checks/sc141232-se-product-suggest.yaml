@@ -1,0 +1,25 @@
+# sc-141232: Hoxton typed on the product's New event; asserts a suggestion and Google's credit are laid out, then pictures them. Read the picture for the credit clear of the Create event bar (sc-155423).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/new
+- extendedWaitUntil:
+    visible:
+      id: 'eventForm.name'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'eventForm.venue.address'
+    direction: DOWN
+- tapOn:
+    id: 'eventForm.venue.address'
+- assertVisible:
+    id: 'eventForm.venue.address'
+- takeScreenshot: se-product-address-focused
+- inputText: Hoxton
+- extendedWaitUntil:
+    visible:
+      id: 'eventForm.venue.suggestion.Hoxton Square'
+    timeout: 15000
+- assertVisible:
+    id: 'eventForm.venue.credit.logo'
+- takeScreenshot: se-product-suggestions
