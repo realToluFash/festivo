@@ -276,6 +276,35 @@ it.each([true, false])(
   },
 );
 
+it.each([true, false])(
+  'brings back a warning that a turn itself brought into view (laid out first: %s)',
+  async (laidOutFirst) => {
+    const page = openWarned();
+    await page.opens(0, 500);
+    await page.turns(600, laidOutFirst);
+    expect(drawn.scrollTo).not.toHaveBeenCalled();
+
+    await page.turns(500, laidOutFirst);
+    expect(drawn.scrollTo.mock.lastCall).toEqual([{ y: 80, animated: false }]);
+  },
+);
+
+it.each([true, false])(
+  'brings the warning back when there is room again after a turn too short for it (laid out first: %s)',
+  async (laidOutFirst) => {
+    const page = openWarned();
+    await page.opens(0, 600);
+    await page.turns(100, laidOutFirst);
+    expect(drawn.scrollTo.mock.lastCall).toEqual([{ y: SENTENCE[0], animated: false }]);
+
+    await page.scrolls(SENTENCE[0]!);
+    drawn.scrollTo.mockClear();
+    page.grows(900);
+    await page.turns(600, laidOutFirst);
+    expect(drawn.scrollTo.mock.lastCall).toEqual([{ y: 460, animated: false }]);
+  },
+);
+
 it('leaves the page where it is after a turn that cuts nothing', async () => {
   const page = openWarned();
   await page.opens(0, 700);

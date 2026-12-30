@@ -702,15 +702,15 @@ export function warningRest(
   return held(least > at.preview.top - WARNING_GAP ? highest : least);
 }
 
-/** After the page has turned, the least it has to move for a warning that was in view to be read again; null while it still can be. */
+/** After the page has turned, the least it has to move for a warning that was in view to be read again; null while it still can be, or once the page shows all of it there is room for. */
 export function warningKept(
   { lines, needsTo = lines.foot }: Pick<WarningAt, 'lines' | 'needsTo'>,
   { offset, room }: { offset: number; room: number },
 ): number | null {
-  if (offset > lines.top) return lines.top;
-  if (offset + room >= needsTo) return null;
+  if (offset <= lines.top && offset + room >= needsTo) return null;
+  const rest = offset > lines.top ? lines.top : Math.min(Math.ceil(needsTo - room), lines.top);
 
-  return Math.min(Math.ceil(needsTo - room), lines.top);
+  return Math.abs(rest - offset) < 1 ? null : rest;
 }
 
 export function partChanged(flow: Flow): boolean {

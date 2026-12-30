@@ -240,7 +240,6 @@ export function PartScroll({
   useEffect(() => {
     if (turnedAt.current === width) return undefined;
     turnedAt.current = width;
-    clearTimeout(rests.current);
     const errorLeads = latest.current.failed && (screen?.offset.current ?? 0) <= topAt.current;
     if (!inView.current || errorLeads) return undefined;
     owed.current = { glides: false, to: null, keeps: true };
