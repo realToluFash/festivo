@@ -1,15 +1,9 @@
 import type { KitchenCopy, OrganisationEvent } from '@soirely/api-client';
 import { type RefObject, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  Platform,
-  Pressable,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-  type ViewInstance,
-} from 'react-native';
+import { Platform, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { dateLocale } from '../i18n/index.ts';
 import {
   attemptWords,

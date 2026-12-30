@@ -172,7 +172,7 @@ describe('Reply by with no date yet (sc-190521)', () => {
   it('shows an empty field, what a date does, and nothing to save', () => {
     draw();
 
-    expect([words('date'), at('date')?.ariaLabel]).toEqual(['', 'Reply by, Not chosen']);
+    expect([words('date'), at('date')?.ariaLabel]).toEqual(['Date', 'Reply by, Not chosen']);
     expect(words('hint')).toBe(
       'Replies close at the end of this day, 23:59 London time. Leave it empty and replies stay open until the event starts.',
     );
@@ -338,7 +338,7 @@ describe('a day that closes replies', () => {
     draw({ event: KEPT });
     press('remove');
     expect([words('date'), at('remove'), at('preview'), seen.focus]).toEqual([
-      '',
+      'Date',
       null,
       null,
       ['demo.replyBy.date'],
@@ -396,10 +396,23 @@ describe('what heads it', () => {
     expect(heardInOrder(host)).toEqual(['Cancel', 'Reply by', NAMED, 'Save']);
   });
 
-  it('leaves the event to the menu on an iPad on its side', () => {
-    draw({ layout: 'landscape' });
+  it.each([false, true])(
+    'shows the event in the menu alone on an iPad on its side, and says it once with the title (AM-03)',
+    (column) => {
+      seen.column = column;
+      draw({ layout: 'landscape' });
 
-    expect(host.textContent).not.toContain(NAMED);
+      expect(host.textContent).not.toContain(NAMED);
+      expect(host.querySelectorAll(`[aria-label="Reply by, ${NAMED}"]`)).toHaveLength(1);
+      expect(host.querySelectorAll(`[aria-label*="${NAMED}"]`)).toHaveLength(1);
+    },
+  );
+
+  it.each(['phone', 'portrait'] as const)('says the title alone under the event, %s', (layout) => {
+    draw({ layout });
+
+    expect(host.querySelector('[aria-label="Reply by"]')).not.toBeNull();
+    expect(host.querySelector(`[aria-label*="${NAMED}"]`)).toBeNull();
   });
 
   it('keeps the day, the question and the field through a turn', () => {

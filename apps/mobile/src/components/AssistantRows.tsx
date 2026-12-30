@@ -1,5 +1,11 @@
-import type { ReactNode } from 'react';
-import { StyleSheet, View, type LayoutChangeEvent, type ViewStyle } from 'react-native';
+import type { ReactNode, RefObject } from 'react';
+import {
+  StyleSheet,
+  View,
+  type LayoutChangeEvent,
+  type ViewInstance,
+  type ViewStyle,
+} from 'react-native';
 
 import { actionsUnder } from '../layout/titleFit.ts';
 import { tokens } from '../theme/tokens.ts';
@@ -35,6 +41,7 @@ export function AssistantRows({
   assistant,
   measureAssistant,
   inset,
+  assistantBox,
   onAssistantWidth,
 }: {
   under: boolean;
@@ -43,6 +50,7 @@ export function AssistantRows({
   assistant: ReactNode;
   measureAssistant: ReactNode;
   inset?: ViewStyle;
+  assistantBox?: RefObject<ViewInstance | null>;
   onAssistantWidth: (event: LayoutChangeEvent) => void;
 }) {
   return (
@@ -53,7 +61,7 @@ export function AssistantRows({
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
       >
-        <View style={styles.natural} onLayout={onAssistantWidth}>
+        <View ref={assistantBox} style={styles.natural} onLayout={onAssistantWidth}>
           {measureAssistant}
         </View>
       </View>

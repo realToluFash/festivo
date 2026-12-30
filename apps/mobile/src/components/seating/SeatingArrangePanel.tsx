@@ -25,11 +25,11 @@ import {
   Pressable,
   StyleSheet,
   type TextInputInstance,
-  useWindowDimensions,
   View,
   type ViewInstance,
 } from 'react-native';
 
+import { useWindowDimensions } from '../../layout/useWindowDimensions.ts';
 import { api } from '../../api.ts';
 import { dateLocale } from '../../i18n/index.ts';
 import { SETTLED_MS } from '../../kit/keyboard.ts';

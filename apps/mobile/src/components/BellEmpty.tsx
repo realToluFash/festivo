@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { atAccessibilitySizes, piecesIn } from '../layout/textSize.ts';
 import { tokens } from '../theme/tokens.ts';
 import {

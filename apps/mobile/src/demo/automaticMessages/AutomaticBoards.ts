@@ -121,19 +121,20 @@ const SAYS: Readonly<Record<StateKey, readonly [title: string, what: string]>> =
     'A guest who reads French',
     'The message in their language, the screen in the host’s (not drawn)',
   ],
-  'reply-by': ['Reply by, no day chosen', 'Opened from Set a reply-by date (not drawn)'],
+  'reply-by': ['Reply by, no day chosen', 'Opened from Set a reply-by date'],
   'reply-by-chosen': ['Reply by, a day chosen', 'What guests will read, and Save ready'],
-  'reply-by-refused': [
-    'Reply by, a day too late',
-    'The event’s first day is refused at the field (not drawn)',
-  ],
+  'reply-by-refused': ['Reply by, a day too late', 'The event’s first day is refused at the field'],
   'reply-by-now': ['Reply by, a day gone by', 'Replies would close now, so it asks first'],
   'reply-by-not-saved': ['Reply by, a save that failed', 'The next press goes through'],
   'reply-by-discard': ['Reply by, left with a change', 'Keep editing, or discard it'],
-  'reply-by-saved': ['Reply by, just saved', 'The timeline has its reminders back'],
   'reply-by-saves-slowly': [
     'Reply by, a slow save',
-    'Press Save: Saving… for four seconds, lost the first time (not drawn)',
+    'Press Save: Saving… for four seconds, lost the first time',
+  ],
+  'reply-by-saved': ['Reply by, just saved', 'The timeline has its reminders back'],
+  'reply-by-long-name': [
+    'Reply by, a long event name',
+    'Press Save, and read the page at the largest text (not drawn)',
   ],
 };
 

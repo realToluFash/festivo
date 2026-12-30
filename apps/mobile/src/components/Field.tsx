@@ -22,12 +22,12 @@ import {
   type StyleProp,
   type TextInputProps,
   type TextStyle,
-  useWindowDimensions,
   View,
   type ViewInstance,
 } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import {
   codeProps,
   drawnAgain,

@@ -17,13 +17,13 @@ import {
   Pressable,
   StyleSheet,
   type StyleProp,
-  useWindowDimensions,
   View,
   type ViewStyle,
   type ViewInstance,
 } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { addressRuns, atWithItsLastCharacter, isLoneAt } from '../kit/addressBreaks.ts';
 import { TapPressable } from './TapPressable.tsx';
 import { Text, type TextProps } from './Text.tsx';

@@ -54,6 +54,30 @@ describe('the words of the review', () => {
     for (const language of LANGUAGES) expect(keys(language)).toEqual(keys('en'));
   });
 
+  it('says who a review that is left lets go, in each number’s own form', () => {
+    const said = (count: number) =>
+      inEach((language) => story(speechIn(language).t, 'leaveWaiting', { count }));
+
+    expect(said(1)).toEqual([
+      'If you leave, 1 contact still to review will be removed from your selection.',
+      'Si sale, se quitará de la selección 1 contacto pendiente de revisar.',
+      'Si vous quittez, 1 contact restant à vérifier sera retiré de votre sélection.',
+      'Se sair, 1 contacto por rever será retirado da seleção.',
+    ]);
+    expect(said(62)).toEqual([
+      'If you leave, 62 contacts still to review will be removed from your selection.',
+      'Si sale, se quitarán de la selección 62 contactos pendientes de revisar.',
+      'Si vous quittez, 62 contacts restant à vérifier seront retirés de votre sélection.',
+      'Se sair, 62 contactos por rever serão retirados da seleção.',
+    ]);
+    expect(said(1_000_000).map((words) => words.replace(/[\u00a0\u202f]/gu, ' '))).toEqual([
+      'If you leave, 1,000,000 contacts still to review will be removed from your selection.',
+      'Si sale, se quitarán de la selección 1.000.000 de contactos pendientes de revisar.',
+      'Si vous quittez, 1 000 000 de contacts restant à vérifier seront retirés de votre sélection.',
+      'Se sair, 1 000 000 de contactos por rever serão retirados da seleção.',
+    ]);
+  });
+
   it('opens with how many were picked and what adds them', () => {
     expect(inEach((language) => introOf(speechIn(language).t, 'contacts', 6, 5))).toEqual([
       '6 people from your contacts. Nothing is added until you tap ‘Add 5 guests’.',

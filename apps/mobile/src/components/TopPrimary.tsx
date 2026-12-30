@@ -7,9 +7,9 @@ import {
   type TextStyle,
   View,
   type ViewInstance,
-  useWindowDimensions,
 } from 'react-native';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { labelFits, rowRoom } from '../layout/titleFit.ts';
 import { titleSize } from '../layout/textSize.ts';
 import { tokens } from '../theme/tokens.ts';

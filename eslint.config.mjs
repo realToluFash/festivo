@@ -162,6 +162,25 @@ export default [
     },
   },
   {
+    files: ['apps/mobile/{src,app}/**/*.{ts,tsx}'],
+    ignores: ['apps/mobile/src/layout/**', '**/demo/**', '**/*.test.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: 'react-native',
+              importNames: ['useWindowDimensions'],
+              message:
+                "Import useWindowDimensions from src/layout/useWindowDimensions.ts. React Native's own redraws the covered screens on a turn (sc-217280).",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // The mapper, the file that documents the rule, and the tests that hold
     // them all have to name the thing they are about.
     files: [

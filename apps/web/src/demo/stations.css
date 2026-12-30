@@ -100,11 +100,13 @@ a.sn-tab:hover {
 }
 
 @media (width <= 720px) {
-  .sn-floor {
+  .sn-floor,
+  .sn .sn-card-top {
     flex-wrap: wrap;
   }
 
-  .sn-floor > .sn-card-names {
+  .sn-floor > .sn-card-names,
+  .sn .sn-card-top > .sn-card-names {
     flex-basis: 12rem;
   }
 }

@@ -60,7 +60,7 @@ export interface Flow {
 
 export type Act =
   | { do: 'open' | 'messages' | 'rules' | 'close' | 'fold' | 'again' | 'back' | 'told' }
-  | { do: 'setDate' | 'dateLands' | 'dateSaid' }
+  | { do: 'setDate' | 'dateLands' }
   | { do: 'saveDate'; day: string | null }
   | { do: 'press'; key: Switch }
   | { do: 'settle'; key: Switch; seen?: boolean }
@@ -176,7 +176,7 @@ function step(was: Flow, act: Act): Flow {
     case 'open':
       return { ...flow, screen: 'timeline' };
     case 'messages':
-      return { ...flow, screen: 'messages', layer: null, live: answer(live, false) };
+      return { ...flow, screen: 'messages', layer: null, dated: false, live: answer(live, false) };
     case 'rules':
       return { ...flow, layer: { kind: 'rules' } };
     case 'close':
@@ -191,8 +191,6 @@ function step(was: Flow, act: Act): Flow {
         : flow;
     case 'dateLands':
       return landDate(flow);
-    case 'dateSaid':
-      return { ...flow, dated: false };
     case 'press':
       return withLive(flow, press(live, act.key));
     case 'answer':
@@ -235,7 +233,9 @@ function step(was: Flow, act: Act): Flow {
 function stepBack(flow: Flow): Flow {
   if (flow.live.asking != null) return { ...flow, live: answer(flow.live, false) };
 
-  return flow.layer == null ? { ...flow, screen: 'messages' } : { ...flow, layer: null };
+  return flow.layer == null
+    ? { ...flow, screen: 'messages', dated: false }
+    : { ...flow, layer: null };
 }
 
 /** The timeline is worked out from the setup, so the date is all that changes. */

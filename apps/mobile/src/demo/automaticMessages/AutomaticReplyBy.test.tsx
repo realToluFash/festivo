@@ -4,7 +4,7 @@ import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Picking } from '../../components/MomentPick.tsx';
-import { shell } from '../addingGuests/drawnForTests.tsx';
+import { heardInOrder, shell } from '../addingGuests/drawnForTests.tsx';
 import type { Layout } from '../guestList/guestListRules.ts';
 import type { WriteFrame } from '../writeToGuests/WriteFrame.tsx';
 import type { MessagesList } from '../writeToGuests/WriteList.tsx';
@@ -13,7 +13,13 @@ import { AutomaticScreen } from './AutomaticScreen.tsx';
 import type { StateKey } from './automaticStates.ts';
 
 const drawn = vi.hoisted(() => () => import('../addingGuests/drawnForTests.tsx'));
-const seen = vi.hoisted(() => ({ picks: '', focus: [] as string[], told: [] as string[] }));
+const seen = vi.hoisted(() => ({
+  picks: '',
+  /** What is said and where focus goes, in order. */
+  heard: [] as string[],
+  focus: [] as string[],
+  told: [] as string[],
+}));
 
 vi.mock('react-native', async () => ({
   ...(await drawn()).REACT_NATIVE,
@@ -34,6 +40,12 @@ vi.mock('../../components/MomentPick.tsx', () => ({
 }));
 vi.mock('../../components/ReadOut.tsx', async () => ({
   ...(await drawn()).READ_OUT,
+  moveThenSay: (words: string, move: () => void) => {
+    seen.heard.push(words);
+    setTimeout(move);
+
+    return () => undefined;
+  },
   readOut: () => undefined,
 }));
 vi.mock('../../components/Screen.tsx', async () => (await drawn()).SCREEN);
@@ -77,7 +89,12 @@ vi.mock('../writeToGuests/WriteLayer.tsx', () => ({
   useWholeWindow: () => ({ width: 393, height: 852 }),
 }));
 vi.mock('../writeToGuests/WriteList.tsx', () => ({
-  MessagesList: ({ automatic }: ComponentProps<typeof MessagesList>) => automatic,
+  MessagesList: ({ named, automatic }: ComponentProps<typeof MessagesList>) => (
+    <>
+      <aside>{named}</aside>
+      {automatic}
+    </>
+  ),
   OnMark: ({ word }: { word: string }) => word,
 }));
 vi.mock('./AutomaticInbox.tsx', () => ({ LaterInbox: () => null }));
@@ -104,11 +121,20 @@ const open = (state: StateKey, layout: Layout = 'phone', language: Language = 'e
   act(() => root.render(<AutomaticScreen key={state} state={state} language={language} />));
 };
 const rail = () => find('demo.automatic.rail')?.textContent;
+const SAVED = 'demo.automatic.dated';
+/** The notice's title and what is under it. */
+const saved = () => {
+  const title = find(`${SAVED}.title`)?.textContent ?? '';
+
+  return [title, find(SAVED)?.textContent?.slice(title.length)];
+};
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers();
-  Object.assign(seen, { picks: '2026-11-04', focus: [], told: [] });
+  Object.assign(seen, { picks: '2026-11-04', heard: [], focus: [], told: [] });
+  // Where the notice is on the page is measured in AutomaticNotSaved.test.tsx.
+  Object.assign(HTMLElement.prototype, { measureInWindow: () => undefined });
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
 });
@@ -118,6 +144,7 @@ afterEach(() => {
   host.remove();
   vi.useRealTimers();
   Object.assign(shell, { layout: 'phone', systemBack: [] });
+  Reflect.deleteProperty(HTMLElement.prototype, 'measureInWindow');
   vi.unstubAllGlobals();
 });
 
@@ -134,11 +161,15 @@ describe.each(['phone', 'landscape', 'portrait'] as const)(
       await wait(SAVE_MS);
 
       expect([find(SHEET), find(SET), rail()]).toEqual([null, null, dated]);
-      expect(find('demo.automatic.dated')?.textContent).toBe(
-        'Saved. Replies close on Wednesday 4 November at 23:59, London time.',
-      );
+      expect(saved()).toEqual([
+        'Saved',
+        'Replies close on Wednesday 4 November at 23:59, London time.',
+      ]);
       await wait(0);
       expect(seen.focus.at(-1)).toBe('Reminders to answer');
+      expect(seen.heard).toEqual([
+        'Saved. Replies close on Wednesday 4 November at 23:59, London time.',
+      ]);
       expect(seen.told).toEqual([]);
     });
 
@@ -148,8 +179,8 @@ describe.each(['phone', 'landscape', 'portrait'] as const)(
       press(SET, `${SHEET}.date`, `${SHEET}.back`, `${SHEET}.discard.confirm`);
       await wait(0);
 
-      expect([find(SHEET), rail(), find('demo.automatic.dated')]).toEqual([null, before, null]);
-      expect(seen.focus.at(-1)).toBe(SET);
+      expect([find(SHEET), rail(), find(SAVED)]).toEqual([null, before, null]);
+      expect([seen.focus.at(-1), seen.heard]).toEqual([SET, []]);
     });
 
     it('answers Back with the sheet’s own question, and only then leaves the sheet', async () => {
@@ -180,8 +211,51 @@ describe('a save of the date that fails', () => {
     expect([find(`${SHEET}.date`)?.textContent, rail()]).toEqual(['Wed, 4 Nov 2026', before]);
     press(`${SHEET}.save`);
     await wait(4000);
-    expect([find(SHEET), find('demo.automatic.dated') != null]).toEqual([null, true]);
+    expect([find(SHEET), find(SAVED) != null]).toEqual([null, true]);
   });
+});
+
+describe('the event over the page (screens 194 to 197)', () => {
+  const NAMED = /^Adaeze & Tunde’s wedding · Thu.5.Nov$/u;
+  const inList = () => host.querySelector('aside')?.textContent ?? '';
+
+  it('stands over the timeline on a phone, and is read after its title', () => {
+    open('reply-by-saved');
+
+    expect(find('demo.automatic.timeline')?.textContent).toMatch(/^Adaeze.*Nov.*Saved/u);
+    const [title, event] = heardInOrder(host);
+    expect([title, inList()]).toEqual(['Automatic messages', '']);
+    expect(event).toMatch(NAMED);
+  });
+
+  it('stands over the list on an upright iPad, and in the menu alone on its side', () => {
+    open('reply-by-saved', 'portrait');
+    expect(inList()).toMatch(NAMED);
+    expect(find('demo.automatic.timeline')?.textContent).not.toContain('Adaeze');
+
+    open('reply-by-saved', 'landscape');
+    expect(host.textContent).not.toContain('Adaeze');
+  });
+
+  it('is the long name wherever the event is named', () => {
+    open('reply-by-long-name');
+    const long = 'Adaeze & Tunde’s traditional wedding and thanksgiving · Thu';
+
+    expect(find(SHEET)?.textContent).toContain(long);
+    expect(find('demo.automatic.timeline')?.textContent).toContain(long);
+  });
+});
+
+it('leaves the notice in the page until the page is left', async () => {
+  open('reply-by-chosen');
+  press(`${SHEET}.save`);
+  await wait(SAVE_MS);
+  await wait(60_000);
+  expect(find(SAVED)).not.toBeNull();
+
+  act(() => void shell.systemBack.at(-1)?.());
+  press('demo.automatic.summary');
+  expect([rail() != null, find(SAVED)]).toEqual([true, null]);
 });
 
 it('counts who has not replied from this event’s own guests, with whoever they bring', () => {
@@ -202,7 +276,8 @@ it('gives somebody who may not edit Reply by the sentence and no way in (board 2
 it('names the saved day in the language of the page', () => {
   open('reply-by-saved', 'phone', 'fr');
 
-  expect(find('demo.automatic.dated')?.textContent).toBe(
-    'Enregistré. Les réponses seront closes le mercredi 4 novembre à 23:59, heure de Londres.',
-  );
+  expect(saved()).toEqual([
+    'Enregistré',
+    'Les réponses seront closes le mercredi 4 novembre à 23:59, heure de Londres.',
+  ]);
 });

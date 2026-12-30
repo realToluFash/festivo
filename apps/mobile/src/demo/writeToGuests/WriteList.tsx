@@ -94,6 +94,10 @@ export interface ListActs {
   onMakeLive: () => void;
 }
 
+const TITLE_ID = 'demo.write.title';
+const EVENT_ID = 'demo.write.event';
+const NEW_ID = 'demo.write.start';
+
 export function MessagesList({
   flow,
   stage,
@@ -105,6 +109,7 @@ export function MessagesList({
   acts,
   automatic,
   inbox,
+  named,
   titleRef,
   newRef,
 }: {
@@ -122,6 +127,8 @@ export function MessagesList({
   automatic: ReactNode;
   /** The conversations of a later day, in place of this day's. */
   inbox?: ReactNode;
+  /** The event, over the list's title. */
+  named?: ReactNode;
   titleRef: Ref<TextHandle>;
   newRef: Ref<ViewInstance>;
 }) {
@@ -145,6 +152,7 @@ export function MessagesList({
   const side = phone ? tokens.spaceXxl : 16;
   const live = stage === 'planning';
   const begun = conversations || flow.messages.length > 0;
+  const starts = live && sends && begun;
   const waiting = heldNotices(flow);
   const counting = flow.messages.filter((one) => one.state === 'counting');
   const scheduled = flow.messages.filter((one) => one.state === 'scheduled');
@@ -167,47 +175,64 @@ export function MessagesList({
   return (
     <View style={styles.grow}>
       <View
-        style={[
-          styles.head,
-          stacked && styles.headStacked,
-          { paddingHorizontal: side },
-          pinned && styles.headPinned,
-        ]}
+        experimental_accessibilityOrder={
+          named == null ? undefined : [TITLE_ID, EVENT_ID, ...(starts ? [NEW_ID] : [])]
+        }
       >
-        <PillWords
-          ref={titleRef}
-          size={pinned ? 18 : phone ? 28 : 26}
-          line={1.15}
-          weight="bold"
-          tracking={pinned ? -0.01 : -0.03}
-          accessible
-          accessibilityRole="header"
-          accessibilityLabel={t('eventNav.messages')}
-          style={stacked ? styles.shrink : styles.whole}
-        >
-          {t('eventNav.messages')}
-        </PillWords>
-        {live && sends && begun && (
-          <Pressable
-            ref={newRef}
-            onPress={acts.onNew}
-            style={({ pressed }) => [styles.new, jewelled('violet', 14), pressed && styles.pressed]}
-            accessibilityRole="button"
-            accessibilityLabel={start.label}
-            testID="demo.write.new"
-          >
-            <KitMark name={start.glyph} size={18} ink={tokens.colorInkOnDark} weight={2.4} />
-            <PillWords
-              size={15}
-              line={1.2}
-              weight="semibold"
-              ink={tokens.colorInkOnDark}
-              style={styles.shrink}
-            >
-              {start.label}
-            </PillWords>
-          </Pressable>
+        {named != null && (
+          <View nativeID={EVENT_ID} style={{ paddingHorizontal: side }}>
+            {named}
+          </View>
         )}
+        <View
+          style={[
+            styles.head,
+            stacked && styles.headStacked,
+            { paddingHorizontal: side },
+            pinned && styles.headPinned,
+          ]}
+        >
+          <PillWords
+            ref={titleRef}
+            nativeID={TITLE_ID}
+            size={pinned ? 18 : phone ? 28 : 26}
+            line={1.15}
+            weight="bold"
+            tracking={pinned ? -0.01 : -0.03}
+            accessible
+            accessibilityRole="header"
+            accessibilityLabel={t('eventNav.messages')}
+            style={stacked ? styles.shrink : styles.whole}
+          >
+            {t('eventNav.messages')}
+          </PillWords>
+          {starts && (
+            <Pressable
+              ref={newRef}
+              nativeID={NEW_ID}
+              onPress={acts.onNew}
+              style={({ pressed }) => [
+                styles.new,
+                jewelled('violet', 14),
+                pressed && styles.pressed,
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel={start.label}
+              testID="demo.write.new"
+            >
+              <KitMark name={start.glyph} size={18} ink={tokens.colorInkOnDark} weight={2.4} />
+              <PillWords
+                size={15}
+                line={1.2}
+                weight="semibold"
+                ink={tokens.colorInkOnDark}
+                style={styles.shrink}
+              >
+                {start.label}
+              </PillWords>
+            </Pressable>
+          )}
+        </View>
       </View>
       <ScrollView
         ref={scroll}
