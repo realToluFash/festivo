@@ -28,6 +28,8 @@ const ROW_LEAST = NAV_LEAST - 1;
 
 export interface PillVerb {
   label: string;
+  /** Heard in place of the label. */
+  says?: string | undefined;
   /** The least the pill is across, where its word needs less. */
   least?: number;
   on: boolean;
@@ -81,6 +83,7 @@ export function EditorBar({
   least,
   onCancel,
   onTitleGoes,
+  beside,
   hidden = false,
   testID,
 }: {
@@ -97,6 +100,8 @@ export function EditorBar({
   onCancel: () => void;
   /** Takes the title, at the size given, while the bar needs three rows; null once the bar has it back. */
   onTitleGoes?: ((size: number | null) => void) | undefined;
+  /** Stands at the end of Cancel's row while the bar needs three rows, where there is room for it. */
+  beside?: { across: number; drawn: ReactNode } | null | undefined;
   hidden?: boolean;
   testID: string;
 }) {
@@ -190,7 +195,7 @@ export function EditorBar({
       disabled={!verb.on || turns}
       style={({ pressed }) => [styles.pillTarget, side, pressed && styles.pressed]}
       accessibilityRole="button"
-      accessibilityLabel={sendingName(Platform.OS, verb.label, verb.busy ?? undefined)}
+      accessibilityLabel={sendingName(Platform.OS, verb.says ?? verb.label, verb.busy ?? undefined)}
       accessibilityHint={verb.hint}
       accessibilityState={{ disabled: !verb.on || turns, busy: turns }}
       testID={verb.testID}
@@ -247,7 +252,10 @@ export function EditorBar({
     ),
     stacked: (
       <>
-        <View style={styles.row}>{cancels}</View>
+        <View style={[styles.row, styles.apart]}>
+          {cancels}
+          {beside != null && cancel + BESIDE + beside.across <= width - 2 * SIDE && beside.drawn}
+        </View>
         {goes == null ? (
           <View style={styles.titleBetween} pointerEvents="none">
             {event}
