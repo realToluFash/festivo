@@ -359,7 +359,7 @@ export function SwitchLine({
         {/* Android's keyboard stops on a switch that is on offer, though its row is the one that is pressed. */}
         <Switch
           value={on}
-          disabled={Platform.OS === 'android'}
+          {...(Platform.OS === 'android' ? { thumbColor: tokens.colorCard, disabled: true } : {})}
           trackColor={{ true: tokens.colorAccent, false: tokens.colorBorder }}
         />
       </View>

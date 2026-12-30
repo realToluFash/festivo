@@ -6,6 +6,7 @@ import { useShellLayout } from '../../components/settingsShell.ts';
 import type { TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { KitMark, jewelled } from '../coverEditor/CoverEditorKit.tsx';
+import { hiddenBehind } from '../layerHooks.ts';
 import {
   Mark,
   PillWords,
@@ -142,6 +143,15 @@ export function BarVerb({
       accessibilityState={{ disabled: waits, busy }}
       testID={testID}
     >
+      {!stacked && turns != null && (
+        <View style={styles.verbRoom} pointerEvents="none" {...hiddenBehind(true)}>
+          {turns.all.map((one) => (
+            <PillWords key={one} {...look}>
+              {one}
+            </PillWords>
+          ))}
+        </View>
+      )}
       <View style={[styles.verb, waits ? styles.verbOff : jewelled('violet', 14)]}>
         {stacked && turns != null && turns.wide > 0 ? (
           <SteadyWords
@@ -293,6 +303,8 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: 18,
   },
+  /** The width of its widest words, at no height. */
+  verbRoom: { height: 0, overflow: 'hidden', paddingHorizontal: 16 },
   verbOff: { backgroundColor: tokens.colorNeutralFill },
   choice: {
     minHeight: 48,

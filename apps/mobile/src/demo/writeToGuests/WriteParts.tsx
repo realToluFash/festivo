@@ -12,6 +12,7 @@ import { MessageGlyph } from '../../components/MessageMarks.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { type KitGlyph, KitMark, LOOK, jewelled } from '../coverEditor/CoverEditorKit.tsx';
+import { Measured } from '../Measured.tsx';
 import {
   AtFirstLine,
   Hairline,
@@ -379,7 +380,11 @@ export function SheetBar({
   testID,
 }: BarProps) {
   const [side, setSide] = useState(0);
-  const even = side > 0 && !stacked && [styles.sideEven, { minWidth: side }];
+  const [row, setRow] = useState(0);
+  const [longest, setLongest] = useState(0);
+  // As iOS's own bar does: a title that cannot stand in the middle with its words whole stands in what is left.
+  const middle = row === 0 || 2 * (side + styles.barRow.gap) + longest <= row;
+  const even = side > 0 && middle && !stacked && [styles.sideEven, { minWidth: side }];
   const wider = (width: number) => setSide((was) => Math.max(was, Math.ceil(width)));
   const close = under != null && !stacked;
   const ids = {
@@ -436,7 +441,28 @@ export function SheetBar({
           {event}
         </View>
       )}
-      <View style={[styles.barRow, stacked && styles.barWraps]}>
+      {titled && !stacked && titleLines == null && (
+        <Measured>
+          {title.split(' ').map((word, at) => (
+            <View
+              key={`${at}|${word}`}
+              style={styles.barWord}
+              onLayout={({ nativeEvent }) => {
+                const width = Math.ceil(nativeEvent.layout.width);
+                setLongest((was) => Math.max(was, width));
+              }}
+            >
+              <PillWords size={17} line={1.3} weight="bold">
+                {word}
+              </PillWords>
+            </View>
+          ))}
+        </Measured>
+      )}
+      <View
+        onLayout={(event) => setRow(event.nativeEvent.layout.width)}
+        style={[styles.barRow, stacked && styles.barWraps]}
+      >
         <View nativeID={ids.back} style={[styles.side, even]}>
           <View onLayout={(event) => wider(event.nativeEvent.layout.width)}>
             <LinkButton
@@ -526,6 +552,7 @@ const styles = StyleSheet.create({
   barNamed: { marginBottom: -8 },
   barUnderEvent: { marginVertical: 8 },
   barRow: { minHeight: 55, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  barWord: { alignSelf: 'flex-start' },
   barWraps: { flexWrap: 'wrap', rowGap: 4 },
   barTitle: { flexShrink: 1, textAlign: 'center' },
   barTitles: { alignItems: 'center' },

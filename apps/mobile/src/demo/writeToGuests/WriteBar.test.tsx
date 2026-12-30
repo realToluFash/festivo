@@ -32,7 +32,10 @@ const { Drawn } = vi.hoisted(() => ({
     const styles = [typeof style === 'function' ? style({ pressed: false }) : style]
       .flat(Infinity)
       .filter(Boolean) as (CSSProperties & { paddingVertical?: number; marginVertical?: number })[];
-    const { opacity, minHeight, paddingVertical, marginVertical } = Object.assign({}, ...styles);
+    const { opacity, minHeight, minWidth, paddingVertical, marginVertical } = Object.assign(
+      {},
+      ...styles,
+    );
 
     return (
       <div
@@ -42,6 +45,7 @@ const { Drawn } = vi.hoisted(() => ({
         data-id={rest.nativeID}
         data-touch={rest.pointerEvents}
         data-order={rest.experimental_accessibilityOrder?.join(' ')}
+        data-least={minWidth}
         data-room={[minHeight, paddingVertical, marginVertical].join(' ')}
         style={{ opacity }}
       >
@@ -64,6 +68,9 @@ vi.mock('../coverEditor/CoverEditorKit.tsx', () => ({
   KitMark: () => null,
   LOOK: {},
   jewelled: () => ({}),
+}));
+vi.mock('../Measured.tsx', () => ({
+  Measured: ({ children }: { children: ReactNode }) => <aside>{children}</aside>,
 }));
 vi.mock('../SteadyWords.tsx', () => ({ SteadyWords: () => null }));
 vi.mock('../overviewStages/StageMarks.tsx', () => ({
@@ -171,13 +178,42 @@ it('has the event over the title, out of the way of a press, and read after it',
   );
 
   expect(read).toEqual(['Close', 'New message', 'The event', 'Send']);
-  expect(host.textContent).toBe('The eventCloseNew messageSend');
+  expect(host.textContent).toBe('The eventNewmessageCloseNew messageSend');
   expect(host.querySelector<HTMLElement>('[data-touch="none"]')?.textContent).toBe('The event');
   draw(false);
   expect([host.querySelector('[data-order]'), host.querySelector('[data-touch]')]).toEqual([
     null,
     null,
   ]);
+});
+
+it('stands its title in the middle until a word of it would break there', () => {
+  act(() =>
+    root.render(
+      <SheetBar
+        title="Date limite"
+        back="Annuler"
+        onBack={() => undefined}
+        end={<p>Enregistrement…</p>}
+        stacked={false}
+        gutter={20}
+        testID="bar"
+      />,
+    ),
+  );
+  const lay = (...widths: number[]) =>
+    widths.forEach((width, at) =>
+      act(() => laid.out.at(at - widths.length)?.({ nativeEvent: { layout: { y: 0, width } } })),
+    );
+  const sides = () =>
+    ['backs', 'ends'].map(
+      (id) => host.querySelector<HTMLElement>(`[data-id="bar.${id}"]`)?.dataset['least'],
+    );
+  lay(38, 45, 373, 62, 154);
+  expect(sides()).toEqual(['154', '154']);
+  lay(38, 45, 335, 62, 154);
+
+  expect(sides()).toEqual([undefined, undefined]);
 });
 
 it('gives a bar’s 36 high pill 44 to press, and no more room in its row', () => {

@@ -31,7 +31,12 @@ export function SteadyWords({
   const at = (words: string) => `${fontScale}|${room}|${words}`;
 
   return (
-    <View style={{ minHeight: Math.max(...all.map((words) => highs[at(words)] ?? 0)) }}>
+    <View
+      style={{
+        justifyContent: 'center',
+        minHeight: Math.max(...all.map((words) => highs[at(words)] ?? 0)),
+      }}
+    >
       <Measured>
         {all.map((words) => (
           <View
