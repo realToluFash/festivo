@@ -1,5 +1,5 @@
 import type { ReactNode, Ref } from 'react';
-import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
+import { Platform, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { useSendingWords } from '../../components/ReadOut.tsx';
 import { useShellLayout } from '../../components/settingsShell.ts';
@@ -291,7 +291,7 @@ const styles = StyleSheet.create({
   fields: { gap: 20, paddingTop: 15 },
   fieldsPad: { gap: 18 },
   verbArea: {
-    minHeight: 44,
+    minHeight: Platform.OS === 'android' ? 48 : 44,
     minWidth: 44,
     alignItems: 'flex-end',
     justifyContent: 'center',

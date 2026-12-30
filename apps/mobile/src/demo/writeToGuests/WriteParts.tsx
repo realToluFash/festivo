@@ -473,6 +473,7 @@ export function SheetBar({
               weight="regular"
               off={waits}
               onPress={onBack}
+              style={styles.barBack}
               testID={`${testID}.back`}
             />
           </View>
@@ -554,6 +555,7 @@ const styles = StyleSheet.create({
   barNamed: { marginBottom: -8 },
   barUnderEvent: { marginVertical: 8 },
   barRow: { minHeight: 55, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  barBack: { minHeight: Platform.OS === 'android' ? 48 : 44 },
   barLongest: { alignSelf: 'flex-start' },
   barWraps: { flexWrap: 'wrap', rowGap: 4 },
   barMiddle: { alignContent: 'center' },
