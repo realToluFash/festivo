@@ -8,12 +8,15 @@ use App\Domain\Billing\Credits\CreditLedger;
 use App\Domain\Billing\Credits\IncludedCredits;
 use App\Domain\Billing\Meter\Model\MeteredUse;
 use App\Domain\Billing\Meter\UsageMeter;
+use App\Domain\Billing\Model\ChangedBy;
+use App\Domain\Billing\SubscriptionChanger;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
 use App\Entity\Organisation;
 use App\Entity\User;
 use App\Enum\CreditLedgerKind;
 use App\Enum\Plan;
+use App\Enum\SubscriptionStatus;
 use App\Enum\UsageKind;
 use App\Repository\SubscriptionRepository;
 use App\Repository\UserRepository;
@@ -123,6 +126,35 @@ final class OpeningCreditsTest extends ApiTestCase
         self::assertSame([['included', 50], ['lapsed', -50], ['included', 1500], ['used', -200]], $this->ledger());
         $this->bringUpToDateAt('2027-03-10T10:00:00Z');
         self::assertSame(1500, $this->balance(), 'the month is counted from the activation');
+    }
+
+    /** An Enterprise contract that ended with an invoice long overdue leaves Free read-only. */
+    #[Test]
+    public function aPlanBoughtFromFreeWhileReadOnlyOpensItsMonthOnceAndIsActiveWhenPaid(): void
+    {
+        self::service(SubscriptionChanger::class)->changeStatus(
+            self::service(SubscriptionRepository::class)->findCurrentOf($this->organisation->getId()),
+            SubscriptionStatus::ReadOnly,
+            ChangedBy::system('test', 'An invoice on the contract is more than 30 days overdue.'),
+        );
+        $opened = [['included', 50], ['lapsed', -50], ['included', 500]];
+
+        self::mockTime(new DateTimeImmutable('2027-02-10T10:00:00Z'));
+        $this->starts(Plan::Solo);
+        self::assertSame([Plan::Solo, SubscriptionStatus::ReadOnly], $this->planAndStatus());
+        self::assertSame($opened, $this->ledger());
+
+        $this->post(['event_id' => 'evt_paid', 'event_type' => 'transaction.completed', 'occurred_at' => Clock\now()->format(\DATE_ATOM), 'data' => [
+            'id' => 'txn_1',
+            'status' => 'completed',
+            'origin' => 'web',
+            'subscription_id' => 'sub_1',
+            'custom_data' => ['organisation_id' => $this->organisation->getId()->toRfc4122(), 'plan' => Plan::Solo->value],
+            'payments' => [],
+        ]]);
+        $this->starts(Plan::Solo, type: 'subscription.updated');
+        self::assertSame([Plan::Solo, SubscriptionStatus::Active], $this->planAndStatus());
+        self::assertSame($opened, $this->ledger());
     }
 
     #[Test]
@@ -250,6 +282,14 @@ final class OpeningCreditsTest extends ApiTestCase
     private function account(): Uuid
     {
         return self::service(SubscriptionRepository::class)->findCurrentOf($this->organisation->getId())->getBillingAccount()->getId();
+    }
+
+    /** @return array{0: Plan, 1: SubscriptionStatus} */
+    private function planAndStatus(): array
+    {
+        $subscription = self::service(SubscriptionRepository::class)->findCurrentOf($this->organisation->getId());
+
+        return [$subscription->getPlan(), $subscription->getStatus()];
     }
 
     private function balance(): int
