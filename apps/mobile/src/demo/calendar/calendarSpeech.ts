@@ -15,71 +15,11 @@ import pt from '../../i18n/locales/pt.json';
 import { firstOf } from '../../kit/calendar.ts';
 import type { Language } from '../addingGuests/addingGuestsWords.ts';
 import { LOCALE as DATES } from '../overviewStages/eventNamed.ts';
+import { STORY } from './calendarStory.ts';
 import type { Counts, Hidden, Phase, Row, Show } from './dayRules.ts';
 
 export { LOCALE as DATES } from '../overviewStages/eventNamed.ts';
 export { type Language, languageOf } from '../addingGuests/addingGuestsWords.ts';
-
-/** The words the Calendar's boards add. What has no translation yet is said in English in every language. */
-const STORY = {
-  en: {
-    subscribe: 'Subscribe',
-    published: 'Published',
-    noEvents: 'No events',
-    noEventsOnDay: 'No events on this day.',
-    milestones_one: '{{count, number}} milestone',
-    milestones_other: '{{count, number}} milestones',
-    consultations_one: '{{count, number}} consultation',
-    consultations_other: '{{count, number}} consultations',
-    needsYou_one: '{{count, number}} needs you',
-    needsYou_other: '{{count, number}} need you',
-    late: '{{count, number}} overdue',
-    others_one: '{{count, number}} other milestone',
-    others_other: '{{count, number}} other milestones',
-    milestonesHidden: 'Milestones are hidden.',
-    othersHidden: 'Events and other milestones are hidden.',
-    meetingsHidden: 'Consultations are also hidden.',
-    eventsLeftOut_one: '{{count, number}} event is hidden.',
-    eventsLeftOut_other: '{{count, number}} events are hidden.',
-    milestonesLeftOut_one: '{{count, number}} milestone is hidden.',
-    milestonesLeftOut_other: '{{count, number}} milestones are hidden.',
-    meetingsLeftOut_one: '{{count, number}} consultation is hidden.',
-    meetingsLeftOut_other: '{{count, number}} consultations are hidden.',
-    nextOn: 'Next: {{date}}',
-    failed: 'The calendar did not load. Check your connection and try again.',
-    yesterday: 'yesterday',
-    fromTo: '{{from}} to {{to}}',
-    seeItHere: 'See it here on its days, with its milestones.',
-    memberTitle: 'No events yet',
-    memberLine:
-      'An owner can create an event or give you access to one in {{organisation}}. Events you can access will appear here.',
-    showNote: 'Show changes this page only. The link always carries the same things.',
-    moreBelow: 'More below',
-  },
-  es: {
-    subscribe: es.calendarFeed.open,
-    published: 'Publicado',
-    failed: es.calendar.failed,
-    yesterday: 'hace 1 día',
-    fromTo: 'de {{from}} a {{to}}',
-    moreBelow: 'Bajar',
-  },
-  fr: {
-    subscribe: fr.calendarFeed.open,
-    published: 'Publié',
-    failed: fr.calendar.failed,
-    yesterday: 'il y a 1 jour',
-    fromTo: 'de {{from}} à {{to}}',
-    moreBelow: 'Défiler vers le bas',
-  },
-  pt: {
-    subscribe: pt.calendarFeed.open,
-    published: 'Publicado',
-    failed: pt.calendar.failed,
-    yesterday: 'há 1 dia',
-    moreBelow: 'Descer',
-  },
-} as const;
 
 type Base<Key> = Key extends `${infer Name}_${'one' | 'other'}` ? Name : Key;
 export type StoryKey = Base<keyof typeof STORY.en>;

@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
 import { BUSY, type Diary, LAGOS, LONDON, NEW_YORK, ONE_PAUSED, USUAL } from './calendarSample.ts';
-import { type Language, cellAloud, hiddenHere, rowTitle, speechIn } from './calendarSpeech.ts';
+import {
+  type Language,
+  cellAloud,
+  farOff,
+  hiddenHere,
+  hiddenSaid,
+  rowTitle,
+  speechIn,
+} from './calendarSpeech.ts';
+import { STORY } from './calendarStory.ts';
 import { type Show, countsOf, daysOf, sharedNames } from './dayRules.ts';
 import { type RowWords, rowWords } from './rowWords.ts';
 
@@ -210,5 +219,45 @@ describe('what is hidden, under the toolbar', () => {
     expect(hiddenHere('needs', true, speech)).toBe(
       'Events and other milestones are hidden. Consultations are also hidden.',
     );
+  });
+});
+
+describe('the Calendar in Spanish, French and Portuguese', () => {
+  const OTHERS = ['es', 'fr', 'pt'] as const;
+  const plain = (words: string) => words.replace(/\s/gu, ' ');
+
+  it('has every line of its own in each of them', () => {
+    const familyOf = (key: string) => key.replace(/_(one|other|many)$/u, '');
+    const english = new Set(Object.keys(STORY.en).map(familyOf));
+
+    for (const language of OTHERS) {
+      const own = new Set(Object.keys(STORY[language]).map(familyOf));
+      expect([...english].filter((key) => !own.has(key))).toEqual(
+        // Portuguese has each hour's own article instead.
+        language === 'pt' ? ['fromTo'] : [],
+      );
+    }
+  });
+
+  it('counts one, two and a million by each language’s own rule', () => {
+    const counts = [1, 2, 1_000_000];
+    const hidden = (language: Language) =>
+      counts.map((events) =>
+        plain(hiddenSaid({ events, milestones: 0, meetings: 0 }, speechIn(language))),
+      );
+
+    expect(OTHERS.map(hidden)).toEqual([
+      ['Se oculta 1 evento.', 'Se ocultan 2 eventos.', 'Se ocultan 1.000.000 de eventos.'],
+      ['1 événement masqué.', '2 événements masqués.', '1 000 000 d’événements masqués.'],
+      ['1 evento oculto.', '2 eventos ocultos.', '1 000 000 de eventos ocultos.'],
+    ]);
+  });
+
+  it('says yesterday in a word', () => {
+    expect(OTHERS.map((language) => farOff(-1, speechIn(language)))).toEqual([
+      'ayer',
+      'hier',
+      'ontem',
+    ]);
   });
 });
