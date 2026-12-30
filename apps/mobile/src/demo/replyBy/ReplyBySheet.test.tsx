@@ -31,7 +31,7 @@ vi.mock('../../components/ListPicker.tsx', () => ({ ListPicker: () => null }));
 vi.mock('../../components/MessageMarks.tsx', () => ({ MessageGlyph: () => null }));
 vi.mock('../../components/MomentPick.tsx', () => ({
   pick: (picking: Picking, hold: (picking: Picking) => void) => {
-    seen.opensOn.push(picking.field.date);
+    seen.opensOn.push(picking.field.date || (picking.opensOn?.date ?? ''));
     hold(picking);
   },
   PickerLayer: ({ picking, onClose }: { picking: Picking; onClose: () => void }) => (

@@ -1,6 +1,6 @@
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { formatEventDate, formatWallClock, formatWallDay } from '@soirely/domain';
-import { type Ref, useEffect, useState } from 'react';
+import { type Ref, useEffect, useRef, useState } from 'react';
 import {
   Platform,
   Pressable,
@@ -11,9 +11,11 @@ import {
   type ViewInstance,
 } from 'react-native';
 
+import { DayChoiceView } from '../../modules/day-choice/index.ts';
 import { BOX_FIELD, BOX_FIELD_LIT } from './boxField.ts';
 import { fieldStyles, focusEdge, TextField, type TextFieldProps, useDrawnSize } from './Field.tsx';
 import { grownIn } from './grownField.ts';
+import { bothRefs } from './Screen.tsx';
 import { moveScreenReaderFocus, type ScreenReaderTarget } from './screenReaderFocus.ts';
 import { TapPressable } from './TapPressable.tsx';
 import { Text } from './Text.tsx';
@@ -28,20 +30,25 @@ export interface Picking {
   title: string;
   mode: 'date' | 'time';
   field: { date: string; time: string };
+  /** Where an empty field's picker opens. The field itself stays empty, so closing the calendar with no day chosen leaves it so (sc-221458). */
+  opensOn?: { date: string; time: string };
   take: (next: { date: string; time: string }) => void;
 }
+
+const opening = ({ field, opensOn = field }: Picking) => (field.date === '' ? opensOn : field);
 
 /** Android's own dialog; on iOS the layer below, drawn in the window that is up. */
 export function pick(picking: Picking, hold: (picking: Picking) => void): void {
   if (Platform.OS === 'android') {
+    const from = opening(picking);
     DateTimePickerAndroid.open({
-      value: pickerValue(picking.field.date, picking.field.time, new Date()),
+      value: pickerValue(from.date, from.time, new Date()),
       mode: picking.mode,
       is24Hour: true,
       timeZoneName: 'UTC',
       onChange: (event, picked) => {
         if (event.type === 'set' && picked != null)
-          picking.take(pickedInto(picking.mode, picked, picking.field));
+          picking.take(pickedInto(picking.mode, picked, from));
       },
     });
     return;
@@ -67,13 +74,30 @@ export function PickerLayer({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const [held, setHeld] = useState(() =>
-    pickerValue(picking.field.date, picking.field.time, new Date()),
-  );
+  const from = opening(picking);
+  const [held, setHeld] = useState(() => pickerValue(from.date, from.time, new Date()));
+  const [chosen, setChosen] = useState(false);
+  const next = pickedInto(picking.mode, held, from);
+  const keeps = picking.mode === 'time' || chosen || next.date === picking.field.date;
   const done = () => {
-    picking.take(pickedInto(picking.mode, held, picking.field));
+    picking.take(next);
     onClose();
   };
+  const dismiss = keeps ? done : onClose;
+  const calendar = (
+    <DateTimePicker
+      value={held}
+      mode={picking.mode}
+      display={picking.mode === 'date' ? 'inline' : 'spinner'}
+      timeZoneName="UTC"
+      locale={locale}
+      onChange={(_event, picked) => {
+        if (picked == null) return;
+        setHeld(picked);
+        if (DayChoiceView == null) setChosen(true);
+      }}
+    />
+  );
 
   useEffect(
     () => () => {
@@ -89,27 +113,24 @@ export function PickerLayer({
     <View
       style={[StyleSheet.absoluteFill, styles.scrim]}
       accessibilityViewIsModal
-      onAccessibilityEscape={done}
+      onAccessibilityEscape={dismiss}
     >
       <Pressable
         style={StyleSheet.absoluteFill}
-        onPress={done}
-        onAccessibilityTap={done}
+        onPress={dismiss}
+        onAccessibilityTap={dismiss}
         accessibilityRole="button"
-        accessibilityLabel={t('eventForm.pickerDone')}
+        accessibilityLabel={t(keeps ? 'eventForm.pickerDone' : 'toast.close')}
       />
       <View style={styles.card}>
         <Text size={18} weight="bold" accessibilityRole="header">
           {picking.title}
         </Text>
-        <DateTimePicker
-          value={held}
-          mode={picking.mode}
-          display={picking.mode === 'date' ? 'inline' : 'spinner'}
-          timeZoneName="UTC"
-          locale={locale}
-          onChange={(_event, picked) => picked != null && setHeld(picked)}
-        />
+        {picking.mode === 'time' || DayChoiceView == null ? (
+          calendar
+        ) : (
+          <DayChoiceView onChooseDay={() => setChosen(true)}>{calendar}</DayChoiceView>
+        )}
         <Pill label={t('eventForm.pickerDone')} onPress={done} testID="events.pick.done" />
       </View>
     </View>
@@ -152,6 +173,7 @@ export function MomentBox({
   testID?: string;
 }) {
   const { t } = useTranslation();
+  const own = useRef<ViewInstance>(null);
   const Press = tapOnly ? TapPressable : Pressable;
   const words =
     value === ''
@@ -167,8 +189,11 @@ export function MomentBox({
 
   return (
     <Press
-      ref={ref}
-      onPress={onPress}
+      ref={bothRefs(own, ref)}
+      onPress={() => {
+        rememberOpener(own);
+        onPress();
+      }}
       style={({ pressed }) => [
         styles.box,
         {

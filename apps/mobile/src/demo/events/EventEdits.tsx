@@ -51,7 +51,7 @@ import { currencyMatches } from '../../components/currencyMatches.ts';
 import { EventNotice } from '../../components/EventNotice.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { GlyphMark } from '../../components/StatusMark.tsx';
-import { MomentBox, type Picking, pick } from '../../components/MomentPick.tsx';
+import { MomentBox, type Picking, pick, rememberOpener } from '../../components/MomentPick.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import {
   type ScreenReaderTarget,
@@ -439,7 +439,8 @@ function ReplyByEdit(edit: EditProps) {
     if (ask == null) done();
     else setAsking(ask);
   };
-  const choose = () =>
+  const choose = () => {
+    rememberOpener(box);
     pick(
       {
         title: W.replyBy,
@@ -452,6 +453,7 @@ function ReplyByEdit(edit: EditProps) {
       },
       setPicking,
     );
+  };
   const remove = () => {
     setValue('');
     setTried(false);
