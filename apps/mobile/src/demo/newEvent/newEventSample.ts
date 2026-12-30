@@ -1,14 +1,9 @@
 import { CURRENCY_CODES, type EventType } from '@soirely/domain';
 
 import type { Places } from '../editPart/VenueForm.tsx';
-import type { Draft } from '../editPart/partRules.ts';
+import { type Draft, listed } from '../editPart/partRules.ts';
 import { EVENT_ENQUIRIES, MEMBERS, filledFrom } from '../enquiries/EnquiryToEventModel.ts';
 import { type SampleEvent, SIX_HOSTS, type Suggestion } from '../events/EventsSample.ts';
-import {
-  type Host,
-  type ListDraft,
-  draftOf as listOf,
-} from '../repeatingList/repeatingListRules.ts';
 import { SAMPLE } from '../samples.ts';
 
 export const TODAY = '2026-10-24';
@@ -19,9 +14,6 @@ const LAGOS = 'Africa/Lagos';
 
 /** What a new event starts with, out of the organisation's settings. */
 export const ORG = { name: SAMPLE.organisation, zone: LONDON, currency: 'GBP' } as const;
-
-export const listed = (names: readonly string[]): ListDraft<Host> =>
-  listOf(names.map((name, at) => ({ key: at + 1, name })));
 
 export const BLANK: Draft = {
   name: '',

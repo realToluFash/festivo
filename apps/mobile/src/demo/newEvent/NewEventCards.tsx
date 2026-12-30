@@ -14,11 +14,10 @@ import {
   useSentToBox,
 } from '../editPart/PartFields.tsx';
 import type { FormProps } from '../editPart/partForm.ts';
-import { currenciesFound, typeWords } from '../editPart/partLines.ts';
+import { currencyShown, typeWords } from '../editPart/partLines.ts';
 import type { Field } from '../editPart/partRules.ts';
 import { useStacked } from '../overviewStages/StageMarks.tsx';
 import { PickBox } from '../replyBy/PickBox.tsx';
-import type { Speech } from '../replyBy/replyByWords.ts';
 import { Wording } from '../WholeLine.tsx';
 import { ErrorLine, HelpLine, LinkButton } from '../writeToGuests/WriteParts.tsx';
 
@@ -90,13 +89,6 @@ export function TypeField({ draft, ...props }: FieldProps) {
   );
 }
 
-/** The currency's own name in the reader's language, as its list has it. */
-function currencyShown(speech: Speech, code: string): string | null {
-  if (code === '') return null;
-
-  return currenciesFound(speech, code, '').shown.find((one) => one.code === code)?.name ?? code;
-}
-
 export function ZoneCard({
   form,
   filledFrom,
@@ -125,7 +117,7 @@ export function ZoneCard({
         field="currency"
         label={t('eventForm.currency')}
         hint={t('eventForm.currency')}
-        shown={currencyShown(form.speech, form.draft.currency)}
+        shown={currencyShown(form.speech, form.draft.currency) || null}
         help={filledFrom}
         onOpen={onCurrency}
         testID={`${testID}.currency`}

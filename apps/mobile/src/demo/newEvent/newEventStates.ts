@@ -1,8 +1,8 @@
-import type { Draft } from '../editPart/partRules.ts';
+import { type Draft, listed } from '../editPart/partRules.ts';
 import { SIX_HOSTS } from '../events/EventsSample.ts';
 import type { Wall } from '../events/startOffsets.ts';
 import { removedAt } from '../repeatingList/repeatingListRules.ts';
-import { FILLED, LAGOS_VENUE, inFull, listed } from './newEventSample.ts';
+import { FILLED, LAGOS_VENUE, inFull } from './newEventSample.ts';
 
 export const CARDS = ['about', 'when', 'venue', 'hosts', 'lead', 'cover', 'zone'] as const;
 export type CardKey = (typeof CARDS)[number];

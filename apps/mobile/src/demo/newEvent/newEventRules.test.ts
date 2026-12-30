@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { Draft } from '../editPart/partRules.ts';
+import { type Draft, listed } from '../editPart/partRules.ts';
 import type { Language } from '../replyBy/replyByWords.ts';
 import {
   createdFrom,
@@ -11,7 +11,7 @@ import {
   summaryOf,
   wrongsOf,
 } from './newEventRules.ts';
-import { BLANK, FILLED, PLACES, enquired, inFull, LAGOS_VENUE, listed } from './newEventSample.ts';
+import { BLANK, FILLED, PLACES, enquired, inFull, LAGOS_VENUE } from './newEventSample.ts';
 import { newEventSpeech } from './newEventWords.ts';
 
 const en = newEventSpeech('en');

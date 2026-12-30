@@ -38,6 +38,9 @@ export interface Draft extends EventDraft {
   currency: string;
 }
 
+export const listed = (names: readonly string[]): ListDraft<Host> =>
+  listOf(names.map((name, at) => ({ key: at + 1, name })));
+
 export function draftOf(event: SampleEvent): Draft {
   const start = wallOf(event.startsAt, event.timeZone);
   const end = wallOf(event.endsAt, event.timeZone);
@@ -53,7 +56,7 @@ export function draftOf(event: SampleEvent): Draft {
     venue: event.venue?.name ?? '',
     address: event.venue?.address ?? '',
     note: event.arrivalNote ?? '',
-    hosts: listOf(event.hosts.map((name, at) => ({ key: at + 1, name }))),
+    hosts: listed(event.hosts),
     currency: event.currency,
   };
 }
