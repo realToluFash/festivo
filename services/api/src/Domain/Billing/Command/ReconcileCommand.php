@@ -68,6 +68,8 @@ final readonly class ReconcileCommand
         return match (true) {
             null !== $held && SubscriptionStatus::Cancelled === $held->status && Iter\contains([SubscriptionSource::Manual, SubscriptionSource::Invoice], $subscription->getSource()) => null,
             null === $held => 'the provider holds no such subscription',
+            // Held until its payment is confirmed, so it differs from Free on purpose (sc-220799).
+            null !== $subscription->getUnconfirmedPurchase() => null,
             $held->plan !== $subscription->getPlan() => Str\format('plan %s here, %s there', $subscription->getPlan()->value, $held->plan->value),
             $held->status !== $subscription->getStatus() => Str\format('status %s here, %s there', $subscription->getStatus()->value, $held->status->value),
             null !== $held->periodEnd && $held->periodEnd->getTimestamp() !== $subscription->getPeriodEnd()?->getTimestamp() => 'the period end differs',

@@ -7,6 +7,7 @@ namespace App\Domain\Billing\Command;
 use App\Domain\Billing\Interfaces\PaymentProviderInterface;
 use App\Domain\Billing\Model\ChangedBy;
 use App\Domain\Billing\Model\SubscriptionState;
+use App\Domain\Billing\Model\UnconfirmedPurchase;
 use App\Domain\Billing\ProviderStates;
 use App\Domain\Billing\StatusChangeEffects;
 use App\Entity\Subscription;
@@ -27,7 +28,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\Uid\Uuid;
 use Throwable;
 
-/** Daily: an organisation read-only for the catalogue's days moves to Free, with sc-581's switch-off and email. Nothing is deleted (sc-3937). One the provider has been paid for since is active again instead, and never cancelled (sc-220506). */
+/** Daily: an organisation read-only for the catalogue's days moves to Free, with sc-581's switch-off and email. Nothing is deleted (sc-3937). One the provider has been paid for since is active again instead, and never cancelled (sc-220506). A purchase never paid for is cancelled at the provider, and the organisation stays as it is (sc-220799). */
 #[AsCommand(name: 'app:billing:end-read-only', description: 'Move each organisation read-only past its time to Free')]
 final readonly class EndReadOnlyCommand
 {
@@ -49,7 +50,7 @@ final readonly class EndReadOnlyCommand
         $now = $this->clock->now();
         $moved = 0;
 
-        foreach (Vec\map($this->subscriptionRepository->findReadOnly(), static fn (Subscription $subscription): Uuid => $subscription->getId()) as $id) {
+        foreach (Vec\map($this->subscriptionRepository->findAwaitingPayment(), static fn (Subscription $subscription): Uuid => $subscription->getId()) as $id) {
             try {
                 $moved += $this->settle($id, $now) ? 1 : 0;
             } catch (Throwable $exception) {
@@ -78,6 +79,15 @@ final readonly class EndReadOnlyCommand
 
         // The webhook may have moved it since the list was read, while the provider was asked about another.
         $this->entityManager->refresh($subscription);
+        $label = Str\format('app:billing:end-read-only:%s:%s', $id->toRfc4122(), $now->format('Y-m-d'));
+        $held = UnconfirmedPurchase::of($subscription);
+
+        if (null !== $held) {
+            $this->settlePurchase($subscription, $held, $label, $now);
+
+            return false;
+        }
+
         $since = $subscription->getReadOnlySince();
         $freeAt = $this->statusChangeEffects->freeAt($subscription);
 
@@ -85,8 +95,6 @@ final readonly class EndReadOnlyCommand
         if (SubscriptionStatus::ReadOnly !== $subscription->getStatus() || null === $since || null === $freeAt || null !== $this->contractRepository->findRunningOf($subscription->getOrganisation()->getId())) {
             return false;
         }
-
-        $label = Str\format('app:billing:end-read-only:%s:%s', $id->toRfc4122(), $now->format('Y-m-d'));
 
         if ($this->paymentProvider->paidSince($subscription, $since)) {
             $this->restore($subscription, $this->paymentProvider->subscriptionState($subscription), $label);
@@ -98,15 +106,35 @@ final readonly class EndReadOnlyCommand
             return false;
         }
 
+        return $this->cancel($subscription, ChangedBy::system($label, 'Read-only for the catalogue\'s days without payment.'));
+    }
+
+    private function settlePurchase(Subscription $subscription, UnconfirmedPurchase $held, string $label, DateTimeImmutable $now): void
+    {
+        if ($this->paymentProvider->paidSince($subscription, $held->since)) {
+            $this->restore($subscription, $this->paymentProvider->subscriptionState($subscription), $label);
+
+            return;
+        }
+
+        $endsAt = $this->statusChangeEffects->purchaseEndsAt($held);
+
+        if (null !== $endsAt && $endsAt <= $now) {
+            $this->cancel($subscription, ChangedBy::system($label, 'Bought and never paid for.'));
+        }
+    }
+
+    private function cancel(Subscription $subscription, ChangedBy $by): bool
+    {
         $state = null === $subscription->getExternalRef() ? null : $this->paymentProvider->cancelNow($subscription);
 
         if (null === $state) {
-            $this->logger->critical(Str\format('Billing: read-only subscription %s has no provider state to cancel; support is to move it by hand.', $id->toRfc4122()));
+            $this->logger->critical(Str\format('Billing: subscription %s has no provider state to cancel; support is to move it by hand.', $subscription->getId()->toRfc4122()));
 
             return false;
         }
 
-        return $this->providerStates->apply($subscription, $state, ChangedBy::system($label, 'Read-only for the catalogue\'s days without payment.'));
+        return $this->providerStates->apply($subscription, $state, $by);
     }
 
     /** A renewal that failed after the payment is then past due or read-only from today, not from the old date. */

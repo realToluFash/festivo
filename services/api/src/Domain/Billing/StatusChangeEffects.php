@@ -7,6 +7,7 @@ namespace App\Domain\Billing;
 use App\Audit\Auditor;
 use App\Domain\Billing\Catalogue\Catalogue;
 use App\Domain\Billing\Model\ChangedBy;
+use App\Domain\Billing\Model\UnconfirmedPurchase;
 use App\Domain\Messaging\Model\Audience;
 use App\Domain\Messaging\Model\Trigger;
 use App\Domain\Messaging\NotificationScheduler;
@@ -79,6 +80,14 @@ final readonly class StatusChangeEffects
         $terms = $this->catalogue->inForce()->plan($subscription->getPlan())->nonPayment;
 
         return null === $terms ? null : $pastDueSince->modify(Str\format('+%d days', $terms->retryDays));
+    }
+
+    /** When a purchase nobody paid for is cancelled at the provider: the days its plan would be read-only for, from the day it was bought. */
+    public function purchaseEndsAt(UnconfirmedPurchase $purchase): ?DateTimeImmutable
+    {
+        $terms = $this->catalogue->inForce()->plan($purchase->state->plan)->nonPayment;
+
+        return null === $terms ? null : $purchase->boughtAt->modify(Str\format('+%d days', $terms->readOnlyDays));
     }
 
     /** When a read-only organisation moves to Free. */
