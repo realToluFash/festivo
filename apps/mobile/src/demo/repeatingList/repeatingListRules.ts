@@ -102,6 +102,41 @@ export function settled<T extends Keyed>(draft: ListDraft<T>): ListDraft<T> {
   return { ...draft, removed: null };
 }
 
+/** What the list says of its own accord. Null stands where a language has no approved words for it yet. */
+export interface ListWords {
+  undo: string;
+  undoNamed: (name: string) => string;
+  undoBelow: string | null;
+  back: ((name: string) => string) | null;
+  moved: (name: string, place: number, count: number) => string;
+  moveUp: string | null;
+  moveDown: string | null;
+  moveUpNamed: (name: string) => string;
+  moveDownNamed: (name: string) => string;
+  reorder: (name: string, place: number, count: number) => string;
+  reorderHint: string | null;
+  remove: string;
+  removeNamed: (name: string) => string;
+  keep: (name: string) => string;
+}
+
+export const LIST_WORDS: ListWords = {
+  undo: 'Undo',
+  undoNamed: (name) => `Undo removing ${name}`,
+  undoBelow: 'Undo is under the list.',
+  back: (name) => `${name} is back`,
+  moved: (name, place, count) => `${name} moved to ${place} of ${count}`,
+  moveUp: 'Move up',
+  moveDown: 'Move down',
+  moveUpNamed: (name) => `Move ${name} up`,
+  moveDownNamed: (name) => `Move ${name} down`,
+  reorder: (name, place, count) => `Reorder ${name}, ${place} of ${count}`,
+  reorderHint: 'Drag to move, or double tap for Move up and Move down.',
+  remove: 'Remove',
+  removeNamed: (name) => `Remove ${name}`,
+  keep: (name) => `Keep ${name}`,
+};
+
 export const reorders = (count: number): boolean => count >= 2;
 
 export function movesOf(at: number, count: number): { up: boolean; down: boolean } {
