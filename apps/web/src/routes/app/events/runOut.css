@@ -227,6 +227,7 @@
 }
 
 .rout-now > svg {
+  flex: none;
   color: var(--colorAccentText);
 }
 
