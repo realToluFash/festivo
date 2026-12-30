@@ -46,8 +46,8 @@ const ROW_GAP = 1;
 const FIELD_HIGH = 48;
 
 export interface RepeatingListProps<T extends Keyed> {
-  /** Left out where the page's own title says what the list is. */
-  heading?: string;
+  /** Left out where the page's own title says what the list is. Words are drawn as the list draws them. */
+  heading?: ReactNode;
   /** Before the heading: a card's icon tile. */
   lead?: ReactNode;
   help?: string;
@@ -73,6 +73,8 @@ export interface RepeatingListProps<T extends Keyed> {
   off?: boolean;
   /** How far down its row each field begins. Given, the list is drawn as the parts of an event are (sc-190515): the marks beside the field, not beside its label. */
   fieldAt?: number | undefined;
+  /** The row whose moves are open from the start. */
+  movesFrom?: number | undefined;
   testID: string;
 }
 
@@ -104,10 +106,11 @@ export function RepeatingList<T extends Keyed>({
   lastStays,
   off = false,
   fieldAt,
+  movesFrom,
   testID,
 }: RepeatingListProps<T>) {
   const [openKey, setOpenKey] = useState<number | null>(null);
-  const [movesKey, setMovesKey] = useState<number | null>(null);
+  const [movesKey, setMovesKey] = useState<number | null>(movesFrom ?? null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const boxes = useRef(new Map<number, RowBox>());
   const count = draft.items.length;
@@ -147,8 +150,13 @@ export function RepeatingList<T extends Keyed>({
 
   return (
     <View style={styles.list}>
-      <Shell style={drawn ? styles.partCard : styles.card} testID={testID}>
-        {heading != null && (
+      <Shell
+        style={drawn ? [styles.partCard, heading != null && styles.headed] : styles.card}
+        testID={testID}
+      >
+        {typeof heading !== 'string' ? (
+          heading
+        ) : (
           <View style={[styles.head, lead != null && styles.headLed]}>
             {lead}
             <Text size={CARD_HEADING} weight="bold" accessibilityRole="header" style={styles.grow}>
@@ -712,6 +720,7 @@ const styles = StyleSheet.create({
   none: { paddingVertical: tokens.spaceSm },
   stays: { paddingBottom: 8 },
   partCard: { paddingTop: 8, paddingHorizontal: 15, paddingBottom: 6 },
+  headed: { paddingTop: 14 },
   rule: { backgroundColor: LOOK.hair },
   handleDrawn: { marginLeft: -12, marginRight: -8 },
   removeDrawn: { marginRight: -10 },
