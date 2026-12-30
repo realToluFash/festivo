@@ -22,18 +22,20 @@ const STRIPS = [
   [20, ROSE, 36, 104, 62],
 ] as const;
 
+const BOX = { width: 260, height: 140 };
+
 const ARCS = [
   ['M87.6 49.5A48 48 0 0 1 112 27.5', GOLD],
   ['M152.5 29.6A48 48 0 0 1 177.5 65.3', ROSE],
   ['M116.8 118.1A48 48 0 0 1 86.1 91.5', BLUE],
 ] as const;
 
-export function ClockPicture({ width = 166, height = 89 }: { width?: number; height?: number }) {
+export function ClockPicture({ width }: { width: number }) {
   return (
     <Svg
       width={width}
-      height={height}
-      viewBox="0 0 260 140"
+      height={Math.round((width * BOX.height) / BOX.width)}
+      viewBox={`0 0 ${BOX.width} ${BOX.height}`}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >

@@ -64,7 +64,7 @@ function EmptyCard({
 
   return (
     <WhiteCard style={styles.empty} testID={testID}>
-      {!big && <ClockPicture width={260} height={140} />}
+      {!big && <ClockPicture width={260} />}
       <View style={styles.emptyTitle}>
         <CentredTitle size={20}>{title}</CentredTitle>
       </View>
