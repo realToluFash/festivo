@@ -7,10 +7,11 @@ import {
   useRef,
   useState,
 } from 'react';
-import { Pressable, type PressableProps, StyleSheet, View, type ViewInstance } from 'react-native';
+import { type PressableProps, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { Glyph } from '../../components/Glyph.tsx';
 import { tokens } from '../../theme/tokens.ts';
+import { Pressable, useWholeRow } from '../pressedRow.tsx';
 import {
   DottedParts,
   AtFirstLine,
@@ -334,6 +335,7 @@ function NeedLine({
   coverRef: RefObject<ViewInstance | null>;
 }) {
   const place = useContext(MainAction);
+  const whole = useWholeRow();
   const under = useStacked();
   const indent = useMarkSize(28) + tokens.spaceLg;
   const arrow = useMarkSize(15);
@@ -408,7 +410,7 @@ function NeedLine({
 
   return (
     <>
-      <View style={under ? styles.needUnder : styles.needBeside}>
+      <View ref={whole} collapsable={false} style={under ? styles.needUnder : styles.needBeside}>
         <View style={under ? null : styles.wordsBeside}>{words}</View>
         <Pressable
           ref={coverRef}
