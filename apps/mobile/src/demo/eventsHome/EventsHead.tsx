@@ -20,7 +20,7 @@ import { TopBell } from '../TopBars.tsx';
 import { Wording } from '../WholeLine.tsx';
 import type { Tab, Tile, Totals } from './eventsHomeRules.ts';
 import { TAB_WORDS, searchOffWords, settled, tileWords } from './eventsHomeWords.ts';
-import { FilledPill, RAISED, TextAction, numbersHeld, useWidest } from './EventsParts.tsx';
+import { FilledPill, RAISED, TextAction, useWidest, wordsHeld } from './EventsParts.tsx';
 
 const TABS = ['upcoming', 'drafts', 'past'] as const satisfies readonly Tab[];
 
@@ -70,7 +70,7 @@ export function TitleRow({
             accessible
             testID="demo.eventsHome.summary"
           >
-            {numbersHeld(summary)}
+            {wordsHeld(summary)}
           </Words>
         )}
       </View>
@@ -542,7 +542,7 @@ export function ShownHead({
           style={big ? null : styles.grow}
           testID={`${testID}.words`}
         >
-          {numbersHeld(words)}
+          {wordsHeld(words)}
         </Words>
       )}
       {action != null && (

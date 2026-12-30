@@ -29,7 +29,7 @@ import {
   tagOf,
 } from './eventsHomeWords.ts';
 import type { Goes } from './eventsPlaces.ts';
-import { RowsCard, TextAction, numbersHeld, useWidest } from './EventsParts.tsx';
+import { RowsCard, TextAction, useWidest, wordsHeld } from './EventsParts.tsx';
 
 /** The event's mark and the gap after it, under which its step and its guests start. */
 const INSET = 60;
@@ -113,7 +113,7 @@ function StepLine({
           figures
           style={styles.shrink}
         >
-          {numbersHeld(row)}
+          {wordsHeld(row)}
         </Words>
       </View>
     );
@@ -139,7 +139,7 @@ function StepLine({
           <Glyph name="user" size={user} ink={tokens.colorAccent} weight={2.3} />
         </AtFirstLine>
         <Words size={14.5} weight="semibold" ink={tokens.colorAccent} figures style={styles.shrink}>
-          {`${numbersHeld(row)}\u00a0`}
+          {`${wordsHeld(row)}\u00a0`}
           <View style={[styles.after, { width: arrow, height: arrow }]}>
             <Glyph name="arrow" size={arrow} ink={tokens.colorAccent} weight={2.4} />
           </View>
@@ -243,13 +243,13 @@ export function EventsRow({
           </View>
           <Words size={13.5} line={1.4} ink={tokens.colorInkSecondary}>
             {query == null ? (
-              numbersHeld(days)
+              wordsHeld(days)
             ) : (
               <Words size={13.5} line={1.4} weight="semibold">
-                {numbersHeld(days)}
+                {wordsHeld(days)}
               </Words>
             )}
-            {' · '}
+            {'\u00a0· '}
             {query == null || venue == null
               ? place
               : piecesOf(venue, query).map(({ words, match }, index) =>
