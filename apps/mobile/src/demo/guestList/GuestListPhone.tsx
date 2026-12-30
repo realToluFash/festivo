@@ -42,6 +42,7 @@ import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { useBandPlace, useKeptAsBandGoes } from '../BandPlace.tsx';
 import { type TakesPress, usePressEnds } from '../phoneFoot.tsx';
 import { Pressable } from '../pressedRow.tsx';
+import { CheckInButton } from './CheckInButton.tsx';
 import { EventKept, useEventKept } from './EventKept.tsx';
 import { FOOT_FADE } from './footFade.ts';
 import {
@@ -51,7 +52,6 @@ import {
   CompanionLines,
   DraftCard,
   EmptyCard,
-  FilledButton,
   FilterMenu,
   FilterPill,
   Fold,
@@ -1100,13 +1100,7 @@ export function PhoneList({
       )}
       {stage === 'day' && (
         <View style={styles.action}>
-          <FilledButton
-            label={WORDS.checkIn}
-            glyph="tick"
-            full
-            onPress={() => props.onElse(WORDS.checkIn)}
-            testID="demo.guestList.checkIn"
-          />
+          <CheckInButton full onElse={props.onElse} />
         </View>
       )}
     </View>
