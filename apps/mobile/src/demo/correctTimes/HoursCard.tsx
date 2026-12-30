@@ -6,7 +6,7 @@ import { Glyph } from '../../components/Glyph.tsx';
 import { ShapeMark } from '../../components/StatusMark.tsx';
 import { clockAt } from '../../kit/myNight.ts';
 import { hoursWords } from '../../kit/shiftClock.ts';
-import { clockedWords, markWords, scheduledWords, trailWords } from '../../kit/staffHours.ts';
+import { clockedWords, markWords, trailWords } from '../../kit/staffHours.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { FormHeading, PlainCard } from '../addingGuests/AddingGuestsFormParts.tsx';
 import { LOOK, PillButton } from '../coverEditor/CoverEditorKit.tsx';
@@ -15,6 +15,7 @@ import { AtFirstLine, Words, useMarkSize, useStacked } from '../overviewStages/S
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import type { Speech } from '../replyBy/replyByWords.ts';
 import { Wording } from '../WholeLine.tsx';
+import { scheduledLine } from './hoursWords.ts';
 
 const INK2 = tokens.colorInkSecondary;
 
@@ -24,9 +25,11 @@ interface Fact {
   strong?: boolean;
 }
 
-function factsOf({ t, locale }: Speech, row: HoursRow, live: boolean): Fact[] {
+function factsOf(speech: Speech, row: HoursRow, live: boolean): Fact[] {
+  const { t, locale } = speech;
+
   return [
-    { label: t('staffHours.scheduled'), value: scheduledWords(t, row, locale) },
+    { label: t('staffHours.scheduled'), value: scheduledLine(speech, row) },
     { label: t('staffHours.clocked'), value: clockedWords(t, row, live, locale) },
     ...(live
       ? []
@@ -46,6 +49,7 @@ export function HoursCard({
   across,
   speech,
   opener,
+  correctSays,
   onCorrect,
 }: {
   row: HoursRow;
@@ -54,6 +58,7 @@ export function HoursCard({
   across: 'wide' | 'tight' | null;
   speech: Speech;
   opener: RefObject<ViewInstance | null>;
+  correctSays: string;
   /** Null for somebody who may only look. */
   onCorrect: (() => void) | null;
 }) {
@@ -75,7 +80,7 @@ export function HoursCard({
           <PillButton
             ref={opener}
             label={t('staffHours.correct')}
-            says={t('staffHours.correctLabel', { name: row.name })}
+            says={correctSays}
             glyph="edit"
             onPress={onCorrect}
             testID={`${id}.correct`}
@@ -222,6 +227,14 @@ function StateLine({ row, live, speech }: { row: HoursRow; live: boolean; speech
   );
 }
 
+export function DayHeading({ children }: { children: string }) {
+  return (
+    <Wording size={14} line={1.25} weight="bold" ink={INK2} heading style={styles.day}>
+      {children}
+    </Wording>
+  );
+}
+
 export function SummaryCard({
   title,
   head,
@@ -272,6 +285,7 @@ export function LoadingCards({
 const styles = StyleSheet.create({
   shrink: { flexShrink: 1, minWidth: 0 },
   own: { flexBasis: '100%' },
+  day: { marginTop: 4, marginHorizontal: 4, marginBottom: -6 },
   card: {
     borderWidth: 1,
     borderColor: LOOK.hair,

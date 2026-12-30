@@ -26,6 +26,7 @@ const SAYS: Readonly<Record<StateKey, readonly [title: string, what: string]>> =
   'end-before-start': ['The end before the start', 'Refused at its Time'],
   'over-a-day': ['More than 24 hours', 'Refused at the finish’s Date'],
   'never-confirmed': ['Hours, no save confirmed', 'Correct any shift and lose the answer'],
+  'on-two-days': ['Shifts on two days', 'Each day over its shifts, and Chidi Okeke on both'],
   'two-days': ['One person, two shifts', 'And your own, which somebody else has to correct'],
   'the-day-before': ['A shift past midnight', 'Both its days under the name'],
   'own-shift': ['Your own shift', 'Refused, with nothing to try again'],

@@ -29,10 +29,21 @@ import {
   hoursOf,
   rowsAfter,
   rowsDuring,
+  rowsOnFridayToo,
   rowsOverTwoDays,
 } from './hoursSample.ts';
 import { STARTS, STATE_KEYS, stateKeyOf } from './hoursStates.ts';
-import { recordedLines, shiftLine, withItsWord, wordsIn } from './hoursWords.ts';
+import {
+  correctSaid,
+  dayHeading,
+  daysOf,
+  detailWords,
+  recordedLines,
+  scheduledLine,
+  shiftLine,
+  withItsWord,
+  wordsIn,
+} from './hoursWords.ts';
 
 const EN = speechIn('en');
 const AFTER = hoursOf(rowsAfter(), { live: false });
@@ -172,6 +183,83 @@ describe('a clock-out recorded while the sheet is open', () => {
     expect(saveIsOn(alike, now)).toBe(false);
     expect(timesProblem(late.draft, now.stillOn)).toEqual({ field: 'out', problem: 'order' });
     expect(saveIsOn(late, now)).toBe(false);
+  });
+});
+
+describe('shifts on more than one day (54)', () => {
+  const FRIDAY_TOO = hoursOf(rowsOnFridayToo(), { live: false });
+  const plain = (words: string | null) => words?.replaceAll('\u00a0', ' ');
+  const inEach = <T>(said: (speech: ReturnType<typeof speechIn>) => T) =>
+    LANGUAGES.map((language) => said(speechIn(language)));
+
+  it('puts each shift under the day it starts on, the earliest day first', () => {
+    const days = daysOf([...FRIDAY_TOO.rows].reverse());
+
+    expect(days.map(({ day, rows }) => [day, rows.length])).toEqual([
+      ['2026-11-05', 3],
+      ['2026-11-06', 1],
+    ]);
+    expect(daysOf(rowsOverTwoDays()).map(({ rows }) => rows.length)).toEqual([1, 2]);
+    expect(daysOf([])).toEqual([]);
+    expect(inEach((speech) => dayHeading(speech, '2026-11-05'))).toEqual([
+      'Thursday 5 November',
+      'Jueves, 5 de noviembre',
+      'Jeudi 5 novembre',
+      'Quinta-feira, 5 de novembro',
+    ]);
+  });
+
+  it('keeps one total, and ends it with how many days they start on', () => {
+    const { head, rest } = summaryLines(EN.t, FRIDAY_TOO.summary);
+
+    expect(head).toBe('16 h 50 min of 21 h 30 min scheduled');
+    expect(plain(detailWords(EN, rest, 2))).toBe(
+      'of which 6 h 25 min assumed (not clocked out) · 1 shift with no attendance recorded · shifts on 2 days',
+    );
+    expect(detailWords(EN, null, 1)).toBeNull();
+    expect(inEach((speech) => plain(detailWords(speech, null, 2)))).toEqual([
+      'shifts on 2 days',
+      'turnos en 2 días',
+      'services sur 2 jours',
+      'turnos em 2 dias',
+    ]);
+  });
+
+  it('counts a Friday correction on Friday and in the total', () => {
+    const friday = FRIDAY_TOO.rows[3] as HoursRow;
+    const saved = corrected(
+      FRIDAY_TOO,
+      friday,
+      typedOf(typing(friday, { outTime: '17:12' }).draft),
+    );
+
+    expect(hoursWords(EN.t, saved.rows[3]?.workedMinutes ?? 0)).toBe('5 h 17 min');
+    expect(saved.rows[0]).toEqual(FRIDAY_TOO.rows[0]);
+    expect(summaryLines(EN.t, saved.summary).head).toBe('17 h of 21 h 30 min scheduled');
+  });
+
+  it('names a shift by its day and hours for somebody with another one, and nobody else', () => {
+    const { rows } = FRIDAY_TOO;
+    const chidi = rows[3] as HoursRow;
+
+    expect(rows.map((row) => correctSaid(EN, row, rows))).toEqual([
+      'Correct times, Chidi Okeke, Thursday 5 November, 18:00 to 23:00',
+      'Correct times, Ngozi Eze',
+      'Correct times, Tariq Hassan',
+      'Correct times, Chidi Okeke, Friday 6 November, 12:00 to 17:00',
+    ]);
+    expect(inEach((speech) => correctSaid(speech, chidi, rows)).slice(1)).toEqual([
+      'Corregir horas, Chidi Okeke, viernes, 6 de noviembre, de 12:00 a 17:00',
+      'Corriger les heures, Chidi Okeke, vendredi 6 novembre, de 12:00 à 17:00',
+      'Corrigir horas, Chidi Okeke, sexta-feira, 6 de novembro, das 12:00 às 17:00',
+    ]);
+  });
+
+  it('names the next day beside the end of a shift that runs past midnight', () => {
+    const [before, on] = rowsOverTwoDays() as [HoursRow, HoursRow];
+
+    expect(scheduledLine(EN, before)).toBe('18:00 to Thu 5 Nov, 00:30 · 6 h 30 min');
+    expect(scheduledLine(EN, on)).toBe(scheduledWords(EN.t, on, EN.locale));
   });
 });
 

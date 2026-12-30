@@ -701,6 +701,34 @@ describe('a save that cannot be tried again (49 and its close-ups)', () => {
     expect(words(`${SHEET}.discard`)).toContain('Discard your change?');
   });
 
+  it('puts each day over its shifts, and goes back to the shift that was corrected', () => {
+    const friday = 'demo.hours.chidi.2026-11-06';
+    draw('on-two-days');
+    const page = host.textContent ?? '';
+    const places = ['Thursday 5 November', 'Tariq Hassan', 'Friday 6 November'].map((part) =>
+      page.indexOf(part),
+    );
+
+    expect(places).toEqual([...places].sort((one, other) => one - other));
+    expect(places).not.toContain(-1);
+    expect(at(`${friday}.correct`)?.ariaLabel).toContain('Friday 6 November, 12:00 to 17:00');
+
+    press(`${friday}.correct`);
+    expect(at(SHEET)?.textContent).toContain('Fri 6 Nov, 12:00 to 17:00');
+    type('out', '17:12');
+    save();
+    answer();
+
+    expect(words(friday)).toContain('5 h 17 min');
+    expect(seen.focus.at(-1)).toBe(`${friday}.correct`);
+  });
+
+  it('has no day over its shifts where they all start on one', () => {
+    draw('page');
+
+    expect(host.textContent).not.toContain('Thursday 5 November');
+  });
+
   it('tells one person’s two shifts apart', () => {
     draw('two-days');
     press('demo.hours.ngozi.2026-11-04.correct');
