@@ -30,6 +30,7 @@ import {
   useStacked,
 } from './StageMarks.tsx';
 import { StageToast } from './StageToast.tsx';
+import { WhosHereOnePane } from './StageWhosHereOnePane.tsx';
 import { COUNT_CELL, STATION_ROW, capUnderName } from './overviewStagesFit.ts';
 import {
   type Destination,
@@ -38,10 +39,13 @@ import {
   hrefOf,
   timeWords,
 } from './overviewStagesRules.ts';
+import { COVERING, NARROWED } from './overviewStagesSample.ts';
 import { BOARD, JEWELS, type Jewel, jewelFill } from './overviewStagesTokens.ts';
 import { type Seen, arrive } from './overviewStagesVisit.ts';
 import {
-  type PadGroup,
+  FILTERS,
+  type Filter,
+  GROUP_JEWEL,
   type People,
   type PersonRow,
   STANDINGS,
@@ -49,7 +53,10 @@ import {
   type Standing,
   type StationRow,
   WHOS_WORDS,
+  filterCounts,
   holdsRoster,
+  listsOf,
+  type WhosAt,
   type WhosView,
   padGroups,
   peopleOf,
@@ -59,6 +66,7 @@ import {
 } from './overviewStagesWhosHere.ts';
 import { useCountsFit } from './useCountsFit.ts';
 import { useStationFit } from './useStationFit.ts';
+import { Narrowed, useWhosWindow } from './useWhosWindow.ts';
 
 const SECONDARY = tokens.colorInkSecondary;
 const HEED = JEWELS.topaz[0];
@@ -66,43 +74,81 @@ const NEED = JEWELS.ruby[0];
 
 type Go = (to: Destination) => void;
 
-/** Who's here for the event the Overview shows, from the same roster the visit keeps: the phone's Stations view, and on an iPad people beside stations, or one of the two behind a switch when it is upright. */
-export function WhosHereScreen({
-  state,
-  event,
-  view,
-}: {
+interface Opened {
   state: StageState;
   event: string | null;
   view: WhosView;
-}) {
-  return <Arrived key={`${state}:${event ?? ''}`} state={state} event={event} view={view} />;
+  at: WhosAt | null;
 }
 
-function Arrived({
-  state,
-  event,
-  view,
-}: {
-  state: StageState;
-  event: string | null;
-  view: WhosView;
-}) {
+/** Who's here for the event the Overview shows, from the same roster the visit keeps: the phone's Stations view, and on an iPad people beside stations, or one of the two behind a switch when it is upright. */
+export function WhosHereScreen(opened: Opened) {
+  const { state, event, view, at } = opened;
+
+  return (
+    <InNarrowWindow state={state}>
+      <Arrived key={[state, event, view, at].join(':')} {...opened} />
+    </InNarrowWindow>
+  );
+}
+
+/** An iPad draws a narrow window's states in one of that width, over the app's grey, as beside another app. */
+function InNarrowWindow({ state, children }: { state: StageState; children: ReactNode }) {
+  const across = NARROWED[state] ?? null;
+  if (useLayout().kind === 'phone' || across == null) return children;
+
+  return (
+    <Narrowed.Provider value={across}>
+      <View style={styles.outside}>
+        <View style={[styles.grow, { width: across }]}>{children}</View>
+      </View>
+    </Narrowed.Provider>
+  );
+}
+
+function Arrived({ state, event, view, at }: Opened) {
   const [{ seen, fresh }] = useState(() => arrive(state, event));
 
   return holdsRoster(seen.told) ? (
-    <Page seen={fresh ? { ...seen, bar: null } : seen} first={view} />
+    <Page
+      seen={fresh ? { ...seen, bar: null } : seen}
+      first={view}
+      at={fresh ? at : null}
+      start={fresh ? (COVERING[state] ?? null) : null}
+    />
   ) : (
     <StageDestination to="whosHere" />
   );
 }
 
-function Page({ seen, first }: { seen: Seen; first: WhosView }) {
-  const { kind } = useLayout();
+function Page({
+  seen,
+  first,
+  at,
+  start,
+}: {
+  seen: Seen;
+  first: WhosView;
+  at: WhosAt | null;
+  start: Parameters<typeof useCovering>[0]['start'];
+}) {
+  const { kind, page } = useWhosWindow();
+  const onePane = page === 'onePane';
   const insets = useSafeAreaInsets();
   const { told, setTold, bar, setBar } = useVisitEvent(seen);
-  const covering = useCovering({ told, setTold, bar, setBar, start: null });
+  const [barHeight, setBarHeight] = useState(0);
+  const covering = useCovering({
+    told,
+    setTold,
+    bar,
+    setBar,
+    start,
+    onBarGone: () => setBarHeight(0),
+    fills: onePane,
+    atEnd: at === 'end',
+  });
   const [view, setView] = useState(first);
+  const [filter, setFilter] = useState<Filter>('everyone');
   const { fontScale } = useWindowDimensions();
   const title = useTitleCap(`overviewStages.whosHere|${kind}`, TITLE);
   const zone = told.event.timeZone;
@@ -115,7 +161,7 @@ function Page({ seen, first }: { seen: Seen; first: WhosView }) {
     () => peopleOf(told.staff, told.now, zone, covers),
     [told.staff, told.now, zone, covers],
   );
-  const phone = kind === 'phone';
+  const phone = page === 'phone';
   const offline = told.offlineAsOf != null;
   const live = offline ? null : W.live(timeWords(told.now, zone));
   const notice = told.offlineAsOf != null && (
@@ -127,11 +173,30 @@ function Page({ seen, first }: { seen: Seen; first: WhosView }) {
     else router.replace(`/demo/overview-stages?event=${encodeURIComponent(told.event.id)}` as Href);
   };
   const foot = tabBarFoot(insets.bottom);
+  const barBottom = phone ? foot + NAV + tokens.spaceLg : Math.max(insets.bottom, tokens.space3xl);
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]} testID="demo.whosHere">
       <TitleCap.Provider value={capUnderName(fontScale, title.cap)}>
-        {phone ? (
+        {onePane ? (
+          <WhosHereOnePane
+            name={told.event.name}
+            live={live}
+            stale={told.offlineAsOf == null ? null : W.stale(told.offlineAsOf)}
+            rows={rows}
+            people={people}
+            view={view}
+            onView={setView}
+            filter={filter}
+            onFilter={setFilter}
+            opensAt={at}
+            room={bar == null || barHeight === 0 ? 0 : barBottom + barHeight}
+            onTitle={title.onDrawn}
+            onBack={back}
+            onCover={covering.onCover}
+            go={go}
+          />
+        ) : phone ? (
           <Phone
             name={told.event.name}
             live={live}
@@ -155,6 +220,8 @@ function Page({ seen, first }: { seen: Seen; first: WhosView }) {
             people={people}
             view={view}
             onView={setView}
+            filter={filter}
+            onFilter={setFilter}
             onTitle={title.onDrawn}
             onBack={back}
             onCover={covering.onCover}
@@ -168,9 +235,9 @@ function Page({ seen, first }: { seen: Seen; first: WhosView }) {
           {...(bar.heard == null ? {} : { heard: bar.heard })}
           onUndo={bar.move == null ? null : covering.undo}
           onClose={covering.closeBar}
-          onHeight={() => undefined}
-          bottom={phone ? foot + NAV + tokens.spaceLg : Math.max(insets.bottom, tokens.space3xl)}
-          wide={!phone}
+          onHeight={setBarHeight}
+          bottom={barBottom}
+          wide={kind !== 'phone'}
         />
       )}
       {covering.panel}
@@ -724,28 +791,6 @@ function Chip({
   );
 }
 
-type Filter = 'everyone' | keyof People;
-
-const FILTERS: readonly { key: Filter; words: string; jewel: Jewel | null }[] = [
-  { key: 'everyone', words: WHOS_WORDS.everyone, jewel: null },
-  { key: 'notHere', words: WHOS_WORDS.notHere, jewel: 'topaz' },
-  { key: 'missed', words: WHOS_WORDS.didnt, jewel: 'slate' },
-  { key: 'here', words: WHOS_WORDS.here, jewel: 'emerald' },
-];
-
-const LISTS: readonly { key: keyof People; words: string }[] = [
-  { key: 'notHere', words: WHOS_WORDS.notHere },
-  { key: 'missed', words: WHOS_WORDS.didnt },
-  { key: 'here', words: WHOS_WORDS.here },
-];
-
-const GROUP_JEWEL: Record<PadGroup, Jewel | null> = {
-  nobody: 'ruby',
-  missing: 'topaz',
-  staffed: null,
-  none: null,
-};
-
 function Pad({
   side,
   name,
@@ -756,6 +801,8 @@ function Pad({
   people,
   view,
   onView,
+  filter,
+  onFilter,
   onTitle,
   onBack,
   onCover,
@@ -770,21 +817,16 @@ function Pad({
   people: People;
   view: WhosView;
   onView: (view: WhosView) => void;
+  filter: Filter;
+  onFilter: (filter: Filter) => void;
   onTitle: (size: number) => void;
   onBack: () => void;
   onCover: (station: string) => void;
   go: Go;
 }) {
-  const [filter, setFilter] = useState<Filter>('everyone');
   const groups = padGroups(rows);
   const nobody = groups.find((group) => group.key === 'nobody')?.rows.length ?? 0;
-  const everyone = people.notHere.length + people.missed.length + people.here.length;
-  const sizes: Record<Filter, number> = {
-    everyone,
-    notHere: people.notHere.length,
-    missed: people.missed.length,
-    here: people.here.length,
-  };
+  const sizes = filterCounts(people);
   const head = (
     <View style={styles.padHead}>
       <View style={styles.padTitle}>
@@ -820,7 +862,7 @@ function Pad({
         {FILTERS.map((one) => (
           <Pressable
             key={one.key}
-            onPress={() => setFilter(one.key)}
+            onPress={() => onFilter(one.key)}
             style={[styles.segment, filter === one.key && styles.segmentOn]}
             accessibilityRole="radio"
             accessibilityState={{ checked: filter === one.key }}
@@ -834,11 +876,9 @@ function Pad({
           </Pressable>
         ))}
       </View>
-      {LISTS.filter(
-        (list) => (filter === 'everyone' || filter === list.key) && people[list.key].length > 0,
-      ).map((list) => (
-        <Card key={list.key} title={list.words} count={people[list.key].length} jewel={null}>
-          {people[list.key].map((person, index) => (
+      {listsOf(people, filter).map((list) => (
+        <Card key={list.key} title={list.title} count={list.people.length} jewel={null}>
+          {list.people.map((person, index) => (
             <View key={person.id}>
               {index > 0 && <Hairline inset={AVATAR + 12} />}
               <Person person={person} offline={offline} onCover={onCover} go={go} />
@@ -1155,6 +1195,7 @@ const FADE = 44;
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: BOARD.colorPage },
+  outside: { flex: 1, alignItems: 'center', backgroundColor: tokens.colorBorder },
   grow: { flex: 1, minWidth: 0 },
   shrinks: { flexShrink: 1, minWidth: 0 },
   pressed: { opacity: 0.7 },

@@ -1,7 +1,7 @@
 import { type ComponentProps, type ReactNode, type Ref, useState } from 'react';
 import {
+  type LayoutChangeEvent,
   Platform,
-  Pressable,
   type StyleProp,
   StyleSheet,
   View,
@@ -13,6 +13,7 @@ import { MessageGlyph } from '../../components/MessageMarks.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { type KitGlyph, KitMark, LOOK, jewelled } from '../coverEditor/CoverEditorKit.tsx';
+import { Measured } from '../Measured.tsx';
 import {
   AtFirstLine,
   Hairline,
@@ -20,7 +21,12 @@ import {
   PillWords,
   Words,
   useMarkSize,
+  useStacked,
+  useTextScale,
 } from '../overviewStages/StageMarks.tsx';
+import { Pressable } from '../pressedRow.tsx';
+import { SteadyWords, type Turns } from '../SteadyWords.tsx';
+import { WholeLine } from '../WholeLine.tsx';
 import { type CheckRow, unbroken } from './writeLines.ts';
 
 export const RULE = '#E3E3EA';
@@ -65,6 +71,8 @@ export function WideButton({
   tall = false,
   low = false,
   shares = false,
+  turns,
+  dim,
   onPress,
   onFocus,
   ref,
@@ -78,6 +86,10 @@ export function WideButton({
   low?: boolean;
   /** Half of a row it has with another. */
   shares?: boolean;
+  /** All it says in turn, and the width there is for the button. */
+  turns?: Turns;
+  /** What it was pressed for is on its way or done: it keeps its colour this faint, and does not answer. */
+  dim?: number | undefined;
   onPress: () => void;
   onFocus?: () => void;
   ref?: Ref<ViewInstance>;
@@ -86,13 +98,16 @@ export function WideButton({
   const ink = BUTTON[kind];
   const mark = useMarkSize(18);
   const off = kind === 'off';
+  const rests = off || dim != null;
+  const stacked = useStacked();
+  const look = { size: hugs || low ? 15 : 16, line: 1.25, weight: 'semibold', ink } as const;
 
   return (
     <Pressable
       ref={ref}
       onPress={onPress}
       onFocus={onFocus}
-      disabled={off}
+      disabled={rests}
       style={({ pressed }) => [
         styles.button,
         tall && styles.buttonTall,
@@ -102,23 +117,33 @@ export function WideButton({
         kind === 'main' && jewelled('violet', 18),
         kind === 'tint' && styles.buttonTint,
         off && styles.buttonOff,
+        dim != null && { opacity: dim },
         pressed && styles.pressed,
       ]}
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ disabled: off }}
+      accessibilityState={{ disabled: rests }}
       testID={testID}
     >
       {glyph != null && <KitMark name={glyph} size={mark} ink={ink} weight={2.2} />}
-      <PillWords
-        size={hugs || low ? 15 : 16}
-        line={1.25}
-        weight="semibold"
-        ink={ink}
-        style={styles.buttonWords}
-      >
-        {unbroken(label)}
-      </PillWords>
+      {stacked && turns != null && turns.wide > 0 ? (
+        <SteadyWords
+          {...look}
+          centred
+          all={turns.all}
+          room={turns.wide - 2 * styles.button.paddingHorizontal}
+        >
+          {label}
+        </SteadyWords>
+      ) : stacked && !hugs && glyph == null ? (
+        <WholeLine {...look} centred accessible={false} style={styles.buttonWhole}>
+          {unbroken(label)}
+        </WholeLine>
+      ) : (
+        <PillWords {...look} style={styles.buttonWords}>
+          {unbroken(label)}
+        </PillWords>
+      )}
     </Pressable>
   );
 }
@@ -329,6 +354,8 @@ export function SectionWord({ children, count }: { children: string; count?: str
 
 export interface BarProps {
   title: string;
+  /** The title aloud, where it also says what is not on screen. */
+  titleSaid?: string;
   titleRef?: ComponentProps<typeof Words>['ref'];
   /** False where the title is the first line of what scrolls. */
   titled?: boolean;
@@ -337,7 +364,9 @@ export interface BarProps {
   event?: ReactNode;
   /** A line under the title for the eye alone: what it says is on the page. */
   under?: ReactNode;
-  back: string;
+  /** Null where there is no way back, and one end closes it. */
+  back: string | null;
+  backRef?: Ref<ViewInstance>;
   onBack: () => void;
   /** No way back while a save is on its way. */
   waits?: boolean;
@@ -347,25 +376,46 @@ export interface BarProps {
   testID: string;
 }
 
-/** Both ends take the wider one's width, except where the title has a line of its own. There, an end that does not fit beside the other goes under it. */
+/** Both ends take the wider one's width, except where the title has a line of its own, as it does once they leave it no room for a word or for two lines. There, an end that does not fit beside the other goes under it. */
 export function SheetBar({
   title,
+  titleSaid = title,
   titleRef,
   titled = true,
   titleLines,
   event,
   under,
   back,
+  backRef,
   onBack,
   waits = false,
   end,
-  stacked,
+  stacked: large,
   gutter,
   testID,
 }: BarProps) {
-  const [side, setSide] = useState(0);
-  const even = side > 0 && !stacked && [styles.sideEven, { minWidth: side }];
-  const wider = (width: number) => setSide((was) => Math.max(was, Math.ceil(width)));
+  const scale = useTextScale();
+  const [widest, setWidest] = useState({ back: { scale, width: 0 }, end: { scale, width: 0 } });
+  const [row, setRow] = useState(0);
+  const [longest, setLongest] = useState(0);
+  const [tallAt, setTallAt] = useState<string | null>(null);
+  const drawnAt = `${title}|${scale}`;
+  const wide = { back: widest.back.width, end: widest.end.width };
+  const side = Math.max(wide.back, wide.end);
+  const holds = (sides: number) => row === 0 || sides + 2 * styles.barRow.gap + longest <= row;
+  // Whole words come first: a title leaves the middle for what the two sides leave it, as in iOS's own bar, and goes under them where that would break a word or take three lines.
+  const stacked = large || tallAt === drawnAt || !holds(wide.back + wide.end);
+  const even = side > 0 && holds(2 * side) && !stacked && [styles.sideEven, { minWidth: side }];
+  const wider = (which: keyof typeof wide) => (event: LayoutChangeEvent) => {
+    const width = Math.ceil(event.nativeEvent.layout.width);
+    setWidest((was) => ({
+      ...was,
+      [which]: {
+        scale,
+        width: was[which].scale === scale ? Math.max(was[which].width, width) : width,
+      },
+    }));
+  };
   const close = under != null && !stacked;
   const ids = {
     back: `${testID}.backs`,
@@ -383,9 +433,16 @@ export function SheetBar({
       weight="bold"
       accessible
       accessibilityRole="header"
-      accessibilityLabel={title}
+      accessibilityLabel={titleSaid}
       numberOfLines={titleLines}
-      style={[styles.barTitle, titleLines != null && styles.barTitleCut]}
+      onTextLayout={({ nativeEvent }) => {
+        if (nativeEvent.lines.length > 2) setTallAt(drawnAt);
+      }}
+      style={[
+        styles.barTitle,
+        titleLines != null && styles.barTitleCut,
+        named && under === undefined && !stacked && styles.barUnderEvent,
+      ]}
     >
       {title}
     </PillWords>
@@ -421,22 +478,43 @@ export function SheetBar({
           {event}
         </View>
       )}
-      <View style={[styles.barRow, stacked && styles.barWraps]}>
+      {titled && !large && (
+        <Measured>
+          <View
+            style={styles.barLongest}
+            onLayout={(event) => setLongest(Math.ceil(event.nativeEvent.layout.width))}
+          >
+            {title.split(' ').map((word, at) => (
+              <PillWords key={`${at}|${word}`} size={17} line={1.3} weight="bold">
+                {word}
+              </PillWords>
+            ))}
+          </View>
+        </Measured>
+      )}
+      <View
+        onLayout={(event) => setRow(event.nativeEvent.layout.width)}
+        style={[styles.barRow, stacked && styles.barWraps, !large && styles.barMiddle]}
+      >
         <View nativeID={ids.back} style={[styles.side, even]}>
-          <View onLayout={(event) => wider(event.nativeEvent.layout.width)}>
-            <LinkButton
-              label={back}
-              size={17}
-              weight="regular"
-              off={waits}
-              onPress={onBack}
-              testID={`${testID}.back`}
-            />
+          <View onLayout={wider('back')}>
+            {back != null && (
+              <LinkButton
+                {...(backRef && { ref: backRef })}
+                label={back}
+                size={17}
+                weight="regular"
+                off={waits}
+                onPress={onBack}
+                style={styles.barBack}
+                testID={`${testID}.back`}
+              />
+            )}
           </View>
         </View>
         {titled && !stacked && heading}
         <View nativeID={ids.end} style={[styles.side, styles.sideEnd, even]}>
-          <View onLayout={(event) => wider(event.nativeEvent.layout.width)}>{end}</View>
+          <View onLayout={wider('end')}>{end}</View>
         </View>
       </View>
       {titled && stacked && <View style={styles.barUnder}>{heading}</View>}
@@ -480,6 +558,7 @@ const styles = StyleSheet.create({
   buttonTint: { backgroundColor: tokens.colorAccentTint },
   buttonOff: { backgroundColor: '#EDEDF2' },
   buttonWords: { flexShrink: 1, textAlign: 'center' },
+  buttonWhole: { flex: 1, minWidth: 0 },
   round: PRESS_ROUND,
   barPill: {
     minHeight: 36,
@@ -511,7 +590,10 @@ const styles = StyleSheet.create({
   barNamed: { marginBottom: -8 },
   barUnderEvent: { marginVertical: 8 },
   barRow: { minHeight: 55, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  barBack: { minHeight: Platform.OS === 'android' ? 48 : 44 },
+  barLongest: { alignSelf: 'flex-start' },
   barWraps: { flexWrap: 'wrap', rowGap: 4 },
+  barMiddle: { alignContent: 'center' },
   barTitle: { flexShrink: 1, textAlign: 'center' },
   barTitles: { alignItems: 'center' },
   barClose: { marginVertical: 4 },

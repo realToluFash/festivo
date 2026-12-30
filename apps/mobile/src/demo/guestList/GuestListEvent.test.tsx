@@ -30,6 +30,7 @@ const ROW_AT = 500;
 const NOTICE_AT = 900;
 const BAND_TALL = 290;
 const PINNED_TALL = 56;
+const FADE_ID = 'fade';
 
 /** How tall the views say they are, by name; other rows are as tall as `row`, and the rest as the list's own frame. */
 const laid = vi.hoisted(() => ({
@@ -76,7 +77,8 @@ const measured = vi.hoisted(() => async () => {
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [width, height]);
 
-    if (takes == null) return <Drawn {...props} />;
+    // The one around the whole list only counts a tap, and takes none.
+    if (takes == null || props.testID === 'demo.guestList.behind') return <Drawn {...props} />;
     laid.takesPress = takes;
     laid.took.push(takes);
 
@@ -183,10 +185,7 @@ vi.mock('../../components/screenReaderFocus.ts', () => ({
   useScreenReaderOn: () => laid.reader,
 }));
 vi.mock('../../components/settingsShell.ts', async () => (await drawn()).SHELL);
-vi.mock('../events/MakeLiveAsk.tsx', () => ({
-  useMakeLive: () => ({ s: null }),
-  MakeLiveAsk: () => null,
-}));
+vi.mock('../makeLiveQuestion/MakeLiveQuestion.tsx', () => ({ MakeLiveQuestion: () => null }));
 vi.mock('../overviewStages/StageMarks.tsx', async () => ({
   ...(await drawn()).MARKS,
   Words: await measured(),
@@ -196,7 +195,8 @@ vi.mock('../layerHooks.ts', () => ({
   hiddenBehind: (covered: boolean) => ({ accessibilityElementsHidden: covered }),
 }));
 vi.mock('./GuestListFrame.tsx', async () => {
-  const { UnderBand, useBandFitted } = await import('./BandPlace.tsx');
+  const { UnderBand, useBandFitted } = await import('../BandPlace.tsx');
+  const { PhoneFoot, TabFade } = await import('../phoneFoot.tsx');
   const Band = () => {
     const onFitted = useBandFitted();
     useEffect(() => onFitted(BAND_TALL), [onFitted]);
@@ -208,15 +208,20 @@ vi.mock('./GuestListFrame.tsx', async () => {
     phoneFoot: () => 0,
     sideOf: () => 0,
     GuestListFrame: ({
+      layout,
       offlineAsOf,
       children,
     }: {
+      layout: Layout;
       offlineAsOf: string | null;
       children: ReactNode;
     }) => (
-      <UnderBand band={offlineAsOf == null ? null : <Band />} covered={false}>
-        {children}
-      </UnderBand>
+      <PhoneFoot tall={layout === 'phone' ? FADE : null}>
+        <UnderBand band={offlineAsOf == null ? null : <Band />} covered={false}>
+          {children}
+        </UnderBand>
+        <TabFade testID={FADE_ID} />
+      </PhoneFoot>
     ),
   };
 });
@@ -245,6 +250,11 @@ beforeEach(() => {
     measureInWindow(this: HTMLElement, measured: (...at: number[]) => void) {
       if (this instanceof HTMLInputElement) {
         measured(0, laid.fieldAt, 300, 48);
+
+        return;
+      }
+      if (this.dataset.testid === FADE_ID) {
+        measured(0, laid.origin + laid.ends - FADE, 375, FADE);
 
         return;
       }
@@ -727,7 +737,7 @@ describe('a notice dismissed over a guest list (sc-217228)', () => {
       expect(rows.length).toBeGreaterThan(1);
       for (const row of rows) expect(row.closest('[data-takes]')).not.toBeNull();
       expect(laid.took.map((takes) => takes(press))).not.toContain(true);
-      act(() => list?.onDismissed());
+      act(() => list?.onMoved());
       expect(laid.took.map((takes) => takes(press))).not.toContain(false);
       vi.advanceTimersByTime(500);
       expect(laid.took.map((takes) => takes(press))).not.toContain(true);
@@ -794,6 +804,13 @@ describe('the offline band over a list that is narrowed (sc-190518)', () => {
   const SHORT = 60;
   const TALLER = 160;
   const inList = () => host.querySelector('[data-testid="list"] [data-testid="band"]') != null;
+  const backOnline = () =>
+    act(() => {
+      const now = visitNow();
+      const told = now.events[WEDDING.id]?.told;
+      if (told == null) throw new Error('no event to be back online for');
+      keepVisit(kept(now, WEDDING.id, { told: { ...told, offlineAsOf: null } }));
+    });
 
   it.each([
     ['moves with the list for a taller', SHORT, TALLER],
@@ -841,6 +858,39 @@ describe('the offline band over a list that is narrowed (sc-190518)', () => {
 
     expect([all('band').length, inList()]).toEqual([1, moves]);
     expect(all('notice')).toHaveLength(1);
+  });
+
+  it.each([
+    ['keeps the row being read where it was', 700, 700 - BAND_TALL],
+    ['goes to its top from within the band', 100, 0],
+    ['is left at its top', 0, null],
+  ])('and once the connection is back, the list %s', (_does, from, to) => {
+    laid.row = 500;
+    laid.frame = BAND_TALL + PINNED_TALL + 40;
+    draw('offline', 'phone', 'en', null, null, SORTED);
+    expect(inList()).toBe(true);
+    scrolledTo(from);
+    laid.movedTo = null;
+    backOnline();
+
+    expect(all('band')).toEqual([]);
+    expect(laid.movedTo).toBe(to);
+  });
+
+  it.each(
+    (['portrait', 'landscape'] as const).flatMap((layout) =>
+      [1, LARGEST].map((scale) => [layout, scale] as const),
+    ),
+  )('keeps the row being read on an iPad too, %s, text ×%d', (layout, scale) => {
+    shell.textScale = scale;
+    draw('offline', layout);
+    expect([all('band').length, inList()]).toEqual([1, false]);
+    scrolledTo(700);
+    laid.movedTo = null;
+    backOnline();
+
+    expect(all('band')).toEqual([]);
+    expect(laid.movedTo).toBe(700 - BAND_TALL);
   });
 });
 

@@ -2,7 +2,9 @@ import {
   type FocusEventHandler,
   type ReactNode,
   type Ref,
+  act,
   createContext,
+  useContext,
   useEffect,
   useImperativeHandle,
   useRef,
@@ -13,24 +15,38 @@ import type { Layout } from '../guestList/guestListRules.ts';
 import { stacks } from '../overviewStages/overviewStagesFit.ts';
 
 const fronts = new Set<() => void>();
+/** Whether the page this is drawn on stands behind another. */
+export const PageBehind = createContext(false);
 
 /** What the parts of a phone are to a test that draws a whole screen in jsdom: each view a `div`, each field an `input`. */
 export const shell = {
   layout: 'phone' as Layout,
+  window: { width: 375, height: 812 },
   /** The room a phone's own bar takes at the foot. */
   bottom: 0,
   stacked: false,
+  /** Whether a screen reader is on. */
+  reader: false,
   textScale: 1,
   /** How wide each view says it is; at 0 none does. */
   room: 0,
   /** How tall a view says it is, by its test ID. */
   tall: {} as Record<string, number>,
+  /** How far down its parent a view says it is, by its test ID. */
+  down: {} as Record<string, number>,
   /** What a body has room for, and how tall what is in it is. */
   body: { room: 0, content: 0 },
+  wentTo: [] as number[],
   systemBack: [] as (() => boolean)[],
   /** The page comes in front again, from behind another. */
   toFront: () => fronts.forEach((again) => again()),
 };
+
+interface Touched {
+  nativeEvent: { pageY?: number };
+  target?: EventTarget;
+  currentTarget?: EventTarget;
+}
 
 interface DrawnProps {
   children?: ReactNode;
@@ -44,13 +60,19 @@ interface DrawnProps {
   accessibilityElementsHidden?: boolean;
   accessibilityViewIsModal?: boolean;
   accessibilityLabel?: string;
+  accessibilityHint?: string | undefined;
   experimental_accessibilityOrder?: readonly string[] | undefined;
   nativeID?: string;
   accessibilityState?: { checked?: boolean; expanded?: boolean };
+  onPressIn?: () => void;
+  onPressOut?: () => void;
   onPress?: () => void;
   onFocus?: () => void;
   onBlur?: () => void;
-  onLayout?: (event: { nativeEvent: { layout: { width: number; height?: number } } }) => void;
+  onStartShouldSetResponderCapture?: (event: Touched) => boolean;
+  onLayout?: (event: {
+    nativeEvent: { layout: { y?: number; width: number; height?: number } };
+  }) => void;
   testID?: string;
 }
 
@@ -86,12 +108,17 @@ export function Drawn({
 }: DrawnProps) {
   const { room } = shell;
   const height = shell.tall[props.testID ?? ''];
+  const y = shell.down[props.testID ?? ''];
   useEffect(() => {
     if (room > 0 || height != null)
-      onLayout?.({ nativeEvent: { layout: { width: room, ...(height != null && { height }) } } });
+      onLayout?.({
+        nativeEvent: {
+          layout: { width: room, ...(y != null && { y }), ...(height != null && { height }) },
+        },
+      });
     // The handler is new on every draw, and only another size is news.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [room, height]);
+  }, [room, height, y]);
 
   return (
     <div
@@ -101,6 +128,8 @@ export function Drawn({
       data-unseen={flat(style).opacity === 0}
       data-pointers={props.pointerEvents}
       data-foot={flat(props.contentContainerStyle).paddingBottom}
+      data-lift={flat(style).paddingBottom}
+      data-most={flat(style).maxHeight}
       data-over={flat(style).marginTop}
       data-under={flat(style).marginBottom}
       data-set={flat(style).alignSelf}
@@ -114,10 +143,32 @@ export function Drawn({
       data-expanded={accessibilityState?.expanded}
       data-disabled={disabled}
       data-focusable={props.focusable}
+      data-wide={flat(style).width}
+      data-position={flat(style).position}
+      data-basis={flat(style).flexBasis}
       aria-label={props.accessibilityLabel}
+      aria-description={props.accessibilityHint}
+      onClickCapture={(event) => {
+        if (props.onStartShouldSetResponderCapture?.({ nativeEvent: {} }) === true)
+          event.stopPropagation();
+      }}
+      onMouseDown={props.onPressIn}
+      onMouseUp={props.onPressOut}
       onClick={disabled ? undefined : onPress}
+      onKeyDown={({ key }) => {
+        if (key === 'Enter' && !disabled) onPress?.();
+      }}
       onFocus={props.onFocus}
       onBlur={props.onBlur}
+      onTouchStartCapture={(event) => {
+        const { nativeEvent, target, currentTarget } = event;
+        const touched = {
+          nativeEvent: nativeEvent as Touched['nativeEvent'],
+          target,
+          currentTarget,
+        };
+        if (props.onStartShouldSetResponderCapture?.(touched) === true) event.stopPropagation();
+      }}
     >
       {children}
     </div>
@@ -158,12 +209,17 @@ interface ScrollsProps extends DrawnProps {
 function Scrolls({ ref, onScroll, onContentSizeChange, onLayout, ...props }: ScrollsProps) {
   const drawn = useRef<HTMLDivElement>(null);
   const { room, content } = shell.body;
+  const told = useRef(onScroll);
+  useEffect(() => {
+    told.current = onScroll;
+  });
   useEffect(() => {
     const view = drawn.current;
     if (view == null || room === 0) return undefined;
     onLayout?.({ nativeEvent: { layout: { width: 0, height: room } } });
     onContentSizeChange?.(0, content);
-    const scrolled = () => onScroll?.({ nativeEvent: { contentOffset: { y: view.scrollTop } } });
+    const scrolled = () =>
+      told.current?.({ nativeEvent: { contentOffset: { y: view.scrollTop } } });
     view.addEventListener('scroll', scrolled);
 
     return () => view.removeEventListener('scroll', scrolled);
@@ -172,7 +228,7 @@ function Scrolls({ ref, onScroll, onContentSizeChange, onLayout, ...props }: Scr
   }, [room, content]);
   useImperativeHandle(ref, () =>
     Object.assign(drawn.current as HTMLDivElement, {
-      scrollTo: () => undefined,
+      scrollTo: ({ y }: { y: number }) => shell.wentTo.push(y),
       getInnerViewRef: () => null,
       getNativeScrollRef: () => null,
     }),
@@ -206,6 +262,14 @@ function Notice({
   );
 }
 
+/** What a part of the page says, without what is hidden from a screen reader. */
+export function heardOf(part: Element | null): string | null {
+  const copy = part?.cloneNode(true) as Element | undefined;
+  copy?.querySelectorAll('[data-unheard="true"]').forEach((one) => one.remove());
+
+  return copy?.textContent ?? null;
+}
+
 /** The words a screen reader meets, in turn, where one part of a page gives it an order. iOS never looks again for a place that was not there, so that is an error. */
 export function heardInOrder(host: HTMLElement): string[] {
   const [ordered, ...others] = [...host.querySelectorAll<HTMLElement>('[data-order]')];
@@ -216,8 +280,26 @@ export function heardInOrder(host: HTMLElement): string[] {
     const place = ordered.querySelector(`[data-named="${id}"]`);
     if (place == null) throw new Error(`${id} is not on the page.`);
 
-    return place.textContent === '' ? [] : [place.textContent];
+    const heard = heardOf(place) ?? '';
+
+    return heard === '' ? [] : [heard];
   });
+}
+
+/** Whether a touch so far down the window is kept from `view`, by a part of the page around it. */
+export function touchIsKept(view: Element, pageY: number): boolean {
+  let kept = true;
+  const reached = () => {
+    kept = false;
+  };
+  view.addEventListener('touchstart', reached);
+  act(
+    () =>
+      void view.dispatchEvent(Object.assign(new Event('touchstart', { bubbles: true }), { pageY })),
+  );
+  view.removeEventListener('touchstart', reached);
+
+  return kept;
 }
 
 const nothing = () => undefined;
@@ -225,7 +307,7 @@ const nothing = () => undefined;
 /** For a list drawn as no more than its notices. */
 export const NO_LIST: Dismissing = {
   reveals: () => nothing,
-  onDismissed: nothing,
+  onMoved: nothing,
   tapGoesOn: () => false,
   toHeading: nothing,
 };
@@ -302,7 +384,7 @@ export const REACT_NATIVE = {
   ScrollView: Scrolls,
   StyleSheet: { create: (styles: unknown) => styles, absoluteFill: {} },
   View: Drawn,
-  useWindowDimensions: () => ({ width: 375, height: 812, fontScale: shell.textScale }),
+  useWindowDimensions: () => ({ ...shell.window, fontScale: shell.textScale }),
 };
 
 export const SAFE_AREA = {
@@ -310,8 +392,10 @@ export const SAFE_AREA = {
 };
 
 export const ROUTER = {
-  useFocusEffect: (run: () => undefined | (() => void)) =>
+  useFocusEffect: (run: () => undefined | (() => void)) => {
+    const behind = useContext(PageBehind);
     useEffect(() => {
+      if (behind) return undefined;
       let left = run();
       const again = () => {
         left?.();
@@ -323,7 +407,8 @@ export const ROUTER = {
         fronts.delete(again);
         left?.();
       };
-    }, [run]),
+    }, [behind, run]);
+  },
 };
 
 export const FIELD = {
@@ -342,6 +427,7 @@ export const READ_OUT = {
 
     return nothing;
   },
+  readOut: () => nothing,
   useReadOut: nothing,
   useSendingWords: nothing,
 };
@@ -369,6 +455,10 @@ const LETTER = 6;
 export const TITLE = {
   useMeasuredAt: (_size: number, words: readonly string[]) => ({
     widths: words.map((word) => word.length * LETTER),
+    measure: null,
+  }),
+  useDrawnWidths: () => ({
+    widest: (words: string) => words.length * LETTER,
     measure: null,
   }),
 };
@@ -403,7 +493,11 @@ export const MARKS = {
 
 const Chip = ({ word }: { word: string }) => <span>{word}</span>;
 
-export const WHOLE_LINE = { WholeLine: Drawn, Wording: Drawn };
+const Line = ({ label, ...props }: DrawnProps & { label?: string }) => (
+  <Drawn {...props} {...(label != null && { accessibilityLabel: label })} />
+);
+
+export const WHOLE_LINE = { WholeLine: Line, Wording: Line };
 
 export const AUTOMATIC = { MoreFade: () => null, NoteLine: Drawn };
 

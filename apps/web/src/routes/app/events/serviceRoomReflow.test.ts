@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { cssRule, mediaBlock, stylesheet } from '../../../test-styles.ts';
 
 const SHEET = stylesheet(import.meta.dirname, 'room.css');
-const SQUEEZED = containerBlock('(width < 67.5rem)');
 const ONE_COLUMN = containerBlock('(width < 58.5rem)');
 const BLOCKS = containerBlock('(width < 40rem)');
+const NARROW_WINDOW = mediaBlock('(width <= 40rem)', SHEET);
 const TWO_BY_TWO = containerBlock('(33rem <= width < 40rem)');
 
 function containerBlock(query: string): string {
@@ -13,10 +13,9 @@ function containerBlock(query: string): string {
 }
 
 describe('Service’s Plan, List and panel where two columns do not fit (sc-215199)', () => {
-  it('measures the room, not the window, and switches at 67.5rem, 58.5rem, 40rem and 33rem only', () => {
+  it('measures the room, not the window, and switches at 58.5rem, 40rem and 33rem only', () => {
     expect(cssRule('.sr-fit', SHEET)).toContain('container: sr-room / inline-size;');
     expect(SHEET.match(/@container [^{]+(?= \{)/gu)).toEqual([
-      '@container sr-room (width < 67.5rem)',
       '@container sr-room (width < 58.5rem)',
       '@container sr-room (width < 40rem)',
       '@container sr-room (33rem <= width < 40rem)',
@@ -54,13 +53,39 @@ describe('Service’s Plan, List and panel where two columns do not fit (sc-2151
     expect(cssRule('.sr-table tbody td > :is(span, .sr-cell)', BLOCKS)).toContain('min-width: 0;');
   });
 
-  it('wraps a long table name or state at its spaces wherever the table is squeezed, and not at 1440', () => {
-    const lines = '.sr-table .sr-row-button,\n  .sr-table .sr-state';
-    expect(cssRule(lines, SQUEEZED)).toContain('white-space: normal;');
-    expect(SHEET.match(/white-space: normal;/gu)).toHaveLength(1);
-    expect(cssRule('.sr-table .sr-row-button,\n.sr-table .sr-state', SHEET)).toContain(
-      'white-space: nowrap;',
+  it('keeps a name to one line up to 7rem and asks for a state’s line, so a long one wraps inside the card', () => {
+    const name = cssRule('.sr-table .sr-row-button', SHEET);
+    expect(name).toContain('width: max-content;');
+    expect(name).toContain('max-width: 7rem;');
+    expect(cssRule('.sr-table th:nth-child(4)', SHEET)).toContain('width: 10.6875rem;');
+    expect(cssRule('.sr-table .sr-row-button', ONE_COLUMN)).toMatch(
+      /width: auto;\s+max-width: none;/u,
     );
+    expect(SHEET).not.toMatch(/\.sr-table[^{}]*\{[^}]*white-space: nowrap;/u);
+  });
+
+  it('never makes a name’s button narrower than its longest word, except in a block', () => {
+    expect(cssRule('.sr-table .sr-row-button', SHEET)).toContain('min-width: min-content;');
+    expect(cssRule('.sr-table .sr-row-button', BLOCKS)).toContain('min-width: 0;');
+  });
+
+  it('breaks a long name inside its tile on Plan, and keeps the covers beside it whole', () => {
+    expect(cssRule('.sr-tile-head > strong', SHEET)).toContain('min-width: 0;');
+    expect(cssRule('.sr-tile-head > .rk-meta', SHEET)).toContain('flex: none;');
+  });
+
+  it('keeps Close whole and on one line beside a long table name', () => {
+    expect(cssRule('.sr-panel-words', SHEET)).toContain('min-width: 0;');
+    const close = cssRule('.sr-panel-head > .button', SHEET);
+    expect(close).toContain('flex: none;');
+    expect(close).toContain('white-space: nowrap;');
+  });
+
+  it('gives the cards the demo’s 16 px up to a 640 px window, and the reason’s error the demo’s space', () => {
+    expect(cssRule('.sr-room .rk-card:not(.sr-section)', NARROW_WINDOW)).toContain(
+      'padding: var(--spaceXl);',
+    );
+    expect(cssRule('.sr-decline .field-error', SHEET)).toContain('margin-block: 1em;');
   });
 
   it('hides the headings that do not sort from sight only', () => {

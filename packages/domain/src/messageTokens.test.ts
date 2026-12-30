@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { firstAndLastDay } from './calendar.ts';
 import {
   type MessageSegment,
   fillMessage,
@@ -15,17 +16,9 @@ import {
 
 const SENT = new Date('2026-11-21T13:20:00Z');
 const ZONE = 'Africa/Lagos';
-const ONE_DAY = {
-  startsAt: '2026-11-14T16:00:00Z',
-  endsAt: '2026-11-14T21:00:00Z',
-  timeZone: ZONE,
-};
-const DAYS = { startsAt: '2026-11-13T16:00:00Z', endsAt: '2026-11-15T20:00:00Z', timeZone: ZONE };
-const NEXT_YEAR = {
-  startsAt: '2027-11-13T16:00:00Z',
-  endsAt: '2027-11-13T22:00:00Z',
-  timeZone: ZONE,
-};
+const ONE_DAY = { firstDay: '2026-11-14', lastDay: '2026-11-14', timeZone: ZONE };
+const DAYS = { firstDay: '2026-11-13', lastDay: '2026-11-15', timeZone: ZONE };
+const NEXT_YEAR = { firstDay: '2027-11-13', lastDay: '2027-11-13', timeZone: ZONE };
 
 const segments: MessageSegment[] = [
   { kind: 'text', text: 'Dear ' },
@@ -105,19 +98,36 @@ describe('{date}, in the guest’s language', () => {
     expect(tokenDate(NEXT_YEAR, locale, SENT)).toBe(another);
   });
 
-  it('is the day in the event’s zone, not the reader’s', () => {
-    const lateInLagos = {
-      startsAt: '2026-11-14T22:30:00Z',
-      endsAt: '2026-11-14T22:45:00Z',
-      timeZone: ZONE,
-    };
+  const london = (endsAt: string | null) => {
+    const event = { startsAt: '2027-06-12T16:00:00+01:00', endsAt, timeZone: 'Europe/London' };
 
-    expect(tokenDate(lateInLagos, 'en', SENT)).toBe('Saturday, Nov 14');
+    return { ...firstAndLastDay(event), timeZone: event.timeZone };
+  };
+  const JUNE = new Date('2027-05-01T10:00:00Z');
+
+  it.each([
+    ['en', 'Saturday, Jun 12\u2009–\u2009Sunday, Jun 13', 'Saturday, Jun 12'],
+    ['es', 'sábado, 12 jun\u2009–\u2009domingo, 13 jun', 'sábado, 12 jun'],
+    ['fr', 'samedi 12\u2009–\u2009dimanche 13 juin', 'samedi 12 juin'],
+    ['pt', 'sábado, 12 de jun.\u2009–\u2009domingo, 13 de jun.', 'sábado, 12 de jun.'],
+  ])(
+    'counts an end at midnight through the day before, in %s (sc-220073)',
+    (locale, range, one) => {
+      expect(tokenDate(london('2027-06-14T00:00:00+01:00'), locale, JUNE)).toBe(range);
+      expect(tokenDate(london('2027-06-13T00:00:00+01:00'), locale, JUNE)).toBe(one);
+      expect(tokenDate(london(null), locale, JUNE)).toBe(one);
+    },
+  );
+
+  it('counts the new day from a minute past midnight', () => {
+    expect(tokenDate(london('2027-06-14T00:01:00+01:00'), 'en', JUNE)).toBe(
+      'Saturday, Jun 12\u2009–\u2009Monday, Jun 14',
+    );
   });
 });
 
 describe('the message filled in for one guest', () => {
-  const event = { name: 'Amara & Tobi’s wedding', hosts: ['Funmi', 'Tayo', 'Kemi'], ...ONE_DAY };
+  const event = { name: 'Amara & Tobi’s wedding', hosts: ['Funmi', 'Tayo', 'Kemi'] };
 
   it.each([
     ['en', 'Funmi, Tayo and Kemi'],
@@ -125,7 +135,13 @@ describe('the message filled in for one guest', () => {
     ['fr', 'Funmi, Tayo et Kemi'],
     ['pt', 'Funmi, Tayo e Kemi'],
   ])('fills every token in %s, and leaves typed braces as typed', (locale, hosts) => {
-    const values = tokenValues({ fullName: 'Bisi Adewale', greetAs: null }, event, locale, SENT);
+    const values = tokenValues(
+      { fullName: 'Bisi Adewale', greetAs: null },
+      event,
+      ONE_DAY,
+      locale,
+      SENT,
+    );
 
     expect(values.hosts).toBe(hosts);
     expect(values.event).toBe('Amara & Tobi’s wedding');
@@ -135,14 +151,20 @@ describe('the message filled in for one guest', () => {
   });
 
   it('gives markup in a name back as text, for the page to escape', () => {
-    const values = tokenValues({ fullName: 'X', greetAs: '<b>Bisi</b>' }, event, 'en', SENT);
+    const values = tokenValues(
+      { fullName: 'X', greetAs: '<b>Bisi</b>' },
+      event,
+      ONE_DAY,
+      'en',
+      SENT,
+    );
 
     expect(fillMessage([{ kind: 'token', token: 'greeting' }], values)).toBe('<b>Bisi</b>');
   });
 
   it('sends a message with no tokens exactly as written', () => {
     const typed = 'Dinner at seven.\n\nCome hungry!';
-    const values = tokenValues({ fullName: 'X' }, event, 'en', SENT);
+    const values = tokenValues({ fullName: 'X' }, event, ONE_DAY, 'en', SENT);
 
     expect(fillMessage(messageSegments(messageWire([{ kind: 'text', text: typed }])), values)).toBe(
       typed,

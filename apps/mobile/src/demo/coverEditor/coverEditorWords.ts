@@ -32,6 +32,8 @@ const NEW = {
   notOpened: 'That photo could not be opened. Choose another.',
   notPrepared: 'The photo could not be prepared. Try again.',
   notSavedFirst: 'The cover photo could not be saved. Try again.',
+  toEvent: 'Go to the event name and date',
+  toCrop: 'Back to crop controls',
 } as const;
 
 /** The words the app already has, by their key in its catalogue. */
@@ -104,6 +106,8 @@ const STORY: Record<Exclude<Language, 'en'>, Record<keyof typeof NEW, string>> =
     notOpened: 'No se ha podido abrir esta foto. Elija otra.',
     notPrepared: 'No se ha podido preparar la foto. Vuelva a intentarlo.',
     notSavedFirst: 'No se ha podido guardar la foto de portada. Vuelva a intentarlo.',
+    toEvent: 'Ir al nombre y la fecha del evento',
+    toCrop: 'Volver a los controles de recorte',
   },
   fr: {
     editor: 'Recadrer',
@@ -134,6 +138,8 @@ const STORY: Record<Exclude<Language, 'en'>, Record<keyof typeof NEW, string>> =
     notOpened: 'La photo n’a pas pu être ouverte. Choisissez-en une autre.',
     notPrepared: 'La photo n’a pas pu être préparée. Réessayez.',
     notSavedFirst: 'La photo de couverture n’a pas pu être enregistrée. Réessayez.',
+    toEvent: 'Aller au nom et à la date de l’événement',
+    toCrop: 'Revenir aux commandes de recadrage',
   },
   pt: {
     editor: 'Recortar',
@@ -156,7 +162,7 @@ const STORY: Record<Exclude<Language, 'en'>, Record<keyof typeof NEW, string>> =
     moveLeft: 'Mover para a esquerda',
     moveRight: 'Mover para a direita',
     small: 'A fotografia é pequena e pode parecer desfocada.',
-    zoom: 'Pode parecer desfocada com este zoom.',
+    zoom: 'Risco de desfocagem com este zoom.',
     theCover: 'Capa',
     theCrop: 'Capa, fotografia recortada',
     theCard: 'Capa, cartão de convite',
@@ -164,6 +170,8 @@ const STORY: Record<Exclude<Language, 'en'>, Record<keyof typeof NEW, string>> =
     notOpened: 'Não foi possível abrir esta fotografia. Escolha outra.',
     notPrepared: 'Não foi possível preparar a fotografia. Tente novamente.',
     notSavedFirst: 'Não foi possível guardar a fotografia de capa. Tente novamente.',
+    toEvent: 'Ir para o nome e a data do evento',
+    toCrop: 'Voltar aos controlos de recorte',
   },
 };
 

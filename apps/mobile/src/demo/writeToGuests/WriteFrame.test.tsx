@@ -7,12 +7,15 @@ import { type Shell, ShellContext } from '../../components/settingsShell.ts';
 import type { EventSidebar } from '../events/EventFrame.tsx';
 import type { OfflineBandBox } from '../OfflineBandBox.tsx';
 import type { AreaStrip } from '../overviewStages/AreaStrip.tsx';
+import type { PhoneFoot } from '../phoneFoot.tsx';
 import { WriteFrame } from './WriteFrame.tsx';
 import { SpeechProvider } from './WriteSpeech.tsx';
 
 const app = vi.hoisted(() => ({
   went: [] as string[],
   held: false,
+  /** How far up its foot is given to the page to fade; null for none. */
+  foot: undefined as number | null | undefined,
   back: () => undefined as void,
   swipe: (_stopped: { repeat: () => void }) => undefined as void,
 }));
@@ -55,8 +58,19 @@ vi.mock('../../components/useSystemBack.ts', () => ({
   },
 }));
 vi.mock('../../components/ReadOut.tsx', () => ({ useReadOut: () => undefined }));
+vi.mock('../../components/Text.tsx', async () => ({
+  TitleCap: (await import('react')).createContext<number | null>(null),
+}));
 vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 60, tabBarFoot: () => 0 }));
 vi.mock('../../layout/useLayout.ts', () => ({ useLayout: () => ({ kind: 'tabletPortrait' }) }));
+vi.mock('../phoneFoot.tsx', () => ({
+  PhoneFoot: ({ tall, children }: ComponentProps<typeof PhoneFoot>) => {
+    app.foot = tall;
+
+    return children;
+  },
+  TabFade: () => <i data-testid="fade" />,
+}));
 vi.mock('../assistant/AssistantState.tsx', () => ({ AssistantProvider: Drawn }));
 vi.mock('../assistant/assistantModel.ts', () => ({ startOf: () => ({}) }));
 vi.mock('../events/EventFrame.tsx', () => ({
@@ -119,10 +133,10 @@ const SHELL = {
   toSettings: go('Settings'),
   openSection: (section: string) => go(section)(),
 } as unknown as Shell;
-const draw = (part: Partial<ComponentProps<typeof WriteFrame>>) =>
+const draw = (part: Partial<ComponentProps<typeof WriteFrame>>, layout = SHELL.layout) =>
   act(() =>
     root.render(
-      <ShellContext.Provider value={SHELL}>
+      <ShellContext.Provider value={{ ...SHELL, layout }}>
         <SpeechProvider language="en">
           <WriteFrame
             area="messages"
@@ -225,4 +239,14 @@ it('stops iOS’s swipe back for the same question, which lets it leave later', 
   asked[0]?.();
 
   expect(app.went).toEqual(['off the page']);
+});
+
+it.each([
+  ['phone', 112, true],
+  ['portrait', null, false],
+  ['landscape', null, false],
+] as const)('fades the page’s foot under the tabs on a phone alone: %s', (layout, foot, fades) => {
+  draw({}, layout);
+
+  expect([app.foot, host.querySelector('[data-testid="fade"]') != null]).toEqual([foot, fades]);
 });

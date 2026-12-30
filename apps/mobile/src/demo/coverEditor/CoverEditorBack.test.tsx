@@ -44,7 +44,13 @@ interface Laid {
 interface Bar {
   titleRef: unknown;
   named?: (centred: boolean) => ReactNode;
+  verb: { label: string; says?: string };
   onTitleGoes?: (size: number | null) => void;
+}
+
+interface Scroll {
+  children: ReactNode;
+  onNameGoes?: (gone: boolean) => void;
 }
 
 interface Said {
@@ -75,6 +81,8 @@ const drawn = vi.hoisted(() => ({
   topAt: null as { current: number } | null,
   titleGoes: undefined as ((size: number | null) => void) | undefined,
   named: undefined as Bar['named'],
+  verb: null as Bar['verb'] | null,
+  nameGoes: undefined as ((gone: boolean) => void) | undefined,
   laid: {} as Record<string, Laid['onLayout']>,
 }));
 
@@ -201,16 +209,21 @@ vi.mock('./CropEditor.tsx', () => ({
   },
 }));
 vi.mock('./EditorBar.tsx', () => ({
-  EditorBar: ({ titleRef, named, onTitleGoes }: Bar) => {
+  EditorBar: ({ titleRef, named, verb, onTitleGoes }: Bar) => {
     drawn.titleGoes = onTitleGoes;
     drawn.named = named;
+    drawn.verb = verb;
 
     return <h1 ref={titleRef as never} data-testid="title" />;
   },
   BarTitle: () => null,
 }));
 vi.mock('./PartScroll.tsx', () => ({
-  PartScroll: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  PartScroll: ({ children, onNameGoes }: Scroll) => {
+    drawn.nameGoes = onNameGoes;
+
+    return <div>{children}</div>;
+  },
   partSight: () => ({}),
 }));
 vi.mock('./PartWindow.tsx', () => ({
@@ -242,6 +255,8 @@ beforeEach(() => {
   drawn.helpers = {};
   drawn.form = null;
   drawn.named = undefined;
+  drawn.verb = null;
+  drawn.nameGoes = undefined;
   host = document.createElement('div');
   root = createRoot(host);
 });
@@ -409,6 +424,25 @@ describe('the event’s name on Cover photo (sc-190510)', () => {
     draw('cardRemoved', 'landscape');
     expect(on('title')).toBe(true);
     expect(drawn.named).toBeUndefined();
+  });
+});
+
+describe('what Save on Cover photo says (sc-190510)', () => {
+  it('is the event’s name too, only while the title is in the page and the name has gone', () => {
+    const titleGoes = (size: number | null) => act(() => drawn.titleGoes?.(size));
+    const nameGoes = (gone: boolean) => act(() => drawn.nameGoes?.(gone));
+    draw('cardRemoved', 'phone');
+    expect(drawn.verb?.label).toBe('Save');
+    expect(drawn.verb?.says).toBeUndefined();
+    nameGoes(true);
+    expect(drawn.verb?.says).toBeUndefined();
+    titleGoes(28);
+    expect(drawn.verb?.says).toBe('Save. Adaeze & Tunde’s wedding');
+    nameGoes(false);
+    expect(drawn.verb?.says).toBeUndefined();
+    nameGoes(true);
+    titleGoes(null);
+    expect(drawn.verb?.says).toBeUndefined();
   });
 });
 

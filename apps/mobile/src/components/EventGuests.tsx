@@ -53,13 +53,13 @@ import {
   RefreshControl,
   StyleSheet,
   View,
-  useWindowDimensions,
   type TextInputInstance,
   type ViewInstance,
 } from 'react-native';
 import { setStringAsync } from 'expo-clipboard';
 import { useTranslation } from 'react-i18next';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { api } from '../api.ts';
 import { followReadingAgain } from '../followTopic.ts';
 import { ExportPanel, ExportSheet } from './GuestExport.tsx';
@@ -189,6 +189,8 @@ export interface GuestsTop {
   exports: (() => void) | null;
   back: (() => void) | null;
   toSearch: boolean;
+  /** Whether the page in front is a guest's, and whether their details are on it yet: a first load and a failed one keep no room for Refreshing… (sc-215926). */
+  guest: 'loaded' | 'notLoaded' | null;
   /** Add guest waits with its draft, and ‹ goes back to it (sc-202199). */
   holdsDraft: boolean;
   /** On a tablet on its side with no list to show: Export and the + keep their room, as Sunk shapes while the list is read and unseen once it is empty or failed, so Assistant does not move whichever way the read ends (sc-200735). */
@@ -206,6 +208,7 @@ export function EventGuests({
   phase,
   now,
   heading,
+  refreshLine,
   addRef,
   exportRef,
   onTop,
@@ -233,6 +236,8 @@ export function EventGuests({
   phase: EventPhase | null;
   now: Date;
   heading: ReactNode;
+  /** Refreshing…'s own line over a loaded guest's details, where it has no room beside Back (sc-215926). */
+  refreshLine: ReactNode;
   /** The frame's Add guest, where focus goes back once the form closes. */
   addRef: RefObject<ViewInstance | null>;
   /** The frame's Export, where focus goes back once the dialog closes. */
@@ -780,6 +785,8 @@ export function EventGuests({
   const leavesFromGuest = draft == null && leave != null && open != null && open === opening;
   const guestBack = draft != null ? backToDraft : leavesFromGuest ? leaveGuest : closeGuest;
   const back = pasted != null && draft == null ? closeWhose : guestBack;
+  const guestLoaded = pane.kind === 'guest' ? 'loaded' : 'notLoaded';
+  const guestShown = guestInFront && pasted == null ? guestLoaded : null;
   const listShown = loaded && !empty;
   const unlisted = load.kind === 'loading' ? 'sunk' : 'unseen';
   const held = listShown || kind !== 'tabletLandscape' ? null : unlisted;
@@ -798,10 +805,23 @@ export function EventGuests({
       exports: exports ? openExport : null,
       back: guestInFront ? back : null,
       toSearch: guestInFront && leavesFromGuest,
+      guest: guestShown,
       holdsDraft: draft != null,
       held,
     });
-  }, [onTop, adds, add, exports, openExport, guestInFront, back, leavesFromGuest, draft, held]);
+  }, [
+    onTop,
+    adds,
+    add,
+    exports,
+    openExport,
+    guestInFront,
+    back,
+    leavesFromGuest,
+    guestShown,
+    draft,
+    held,
+  ]);
   useLayoutEffect(
     () => () =>
       onTop({
@@ -809,6 +829,7 @@ export function EventGuests({
         exports: null,
         back: null,
         toSearch: false,
+        guest: null,
         holdsDraft: false,
         held: null,
       }),
@@ -1130,7 +1151,10 @@ export function EventGuests({
               {page}
             </>
           ) : (
-            page
+            <>
+              {guestShown === 'loaded' && refreshLine}
+              {page}
+            </>
           )
         }
         pageKey={exporting && docked ? 'export' : pasted != null ? 'paste' : (open ?? '')}

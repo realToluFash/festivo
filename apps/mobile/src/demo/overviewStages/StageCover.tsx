@@ -9,6 +9,8 @@ import type { CoverLayout } from '../../components/TodayCover.tsx';
 import { titleSize } from '../../layout/textSize.ts';
 import { useAccessibilitySizes } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { useBandNeeds } from '../BandPlace.tsx';
+import { useLaid } from '../useLaid.ts';
 import { DotKept } from './DotKept.tsx';
 import { useMarkSize, useTextScale, Words } from './StageMarks.tsx';
 import { COVER_NAME, COVER_TOP, NAME_AS_TITLE, coverName, onOneLine } from './overviewStagesFit.ts';
@@ -61,6 +63,31 @@ function shapeStyle({ round, flatSide, sun, bar, seen, ...box }: Shape): ViewSty
   };
 }
 
+/** The shapes behind a cover's words, under the shade that keeps the words clear of them. */
+export function CoverShapes({
+  look,
+  shade,
+}: {
+  look: keyof typeof SHAPES;
+  /** A shade of its own, for colours the drawn one leaves white unread on. */
+  shade?: string;
+}) {
+  return (
+    <>
+      {SHAPES[look].map((shape, index) => (
+        <View key={index} style={shapeStyle(shape)} />
+      ))}
+      <View
+        style={[
+          styles.shade,
+          look === 'across' && styles.shadeAcross,
+          shade != null && { backgroundImage: shade },
+        ]}
+      />
+    </>
+  );
+}
+
 const ON_COVER = tokens.colorInkOnDark;
 
 /** The cover says the whole name, however long: nothing is cut. A phone on the day keeps to the name and its status; date, time and venue are a press away, in About this event. */
@@ -70,7 +97,6 @@ export function StageCover({ event, layout }: { event: StageSample; layout: Cove
   const phone = layout === 'phone';
   const across = layout === 'landscape' && !stacked;
   const day = event.stage === 'day';
-  const shapes = SHAPES[across ? 'across' : phone && day ? 'day' : 'tall'];
   const when = event.when.split(' · ');
   const place = [when.join(onOneLine(' · ')), event.venue]
     .filter((part) => part != null)
@@ -79,6 +105,14 @@ export function StageCover({ event, layout }: { event: StageSample; layout: Cove
   const { fontScale } = useWindowDimensions();
   const drawn = usePageTitleDrawn();
   const [room, setRoom] = useState(0);
+  const [laid, onLaid] = useLaid<'words' | 'stands' | 'across'>();
+  useBandNeeds(
+    across
+      ? (laid.across?.height ?? null)
+      : laid.words == null || laid.stands == null
+        ? null
+        : laid.stands.y + laid.stands.height - laid.words.y,
+  );
   const name = asTitle ? (
     <TitleCap.Provider value={titleSize(NAME_AS_TITLE, fontScale)}>
       <CappedWholeWords
@@ -110,7 +144,11 @@ export function StageCover({ event, layout }: { event: StageSample; layout: Cove
     </Words>
   );
   const pills = (
-    <View style={[styles.pills, across && styles.pillsAcross]}>
+    <View
+      style={[styles.pills, across && styles.pillsAcross]}
+      onLayout={onLaid('stands')}
+      testID="demo.overviewStages.cover.stands"
+    >
       {event.pills.map((pill) => (
         <CoverPill key={pill.word} pill={pill} />
       ))}
@@ -144,13 +182,14 @@ export function StageCover({ event, layout }: { event: StageSample; layout: Cove
         ]}
         testID="demo.overviewStages.cover"
       >
-        {shapes.map((shape, index) => (
-          <View key={index} style={shapeStyle(shape)} />
-        ))}
-        <View style={[styles.shade, across && styles.shadeAcross]} />
+        <CoverShapes look={across ? 'across' : phone && day ? 'day' : 'tall'} />
         {across ? (
           <>
-            <View style={[styles.lineAcross, styles.clear]}>
+            <View
+              style={[styles.lineAcross, styles.clear]}
+              onLayout={onLaid('across')}
+              testID="demo.overviewStages.cover.across"
+            >
               {name}
               {pills}
             </View>
@@ -160,7 +199,10 @@ export function StageCover({ event, layout }: { event: StageSample; layout: Cove
           <>
             <View
               style={styles.words}
-              onLayout={({ nativeEvent }) => setRoom(nativeEvent.layout.width)}
+              onLayout={(event) => {
+                setRoom(event.nativeEvent.layout.width);
+                onLaid('words')(event);
+              }}
               testID="demo.overviewStages.cover.words"
             >
               {name}

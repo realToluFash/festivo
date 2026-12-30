@@ -1,7 +1,6 @@
 import { callingCode, countryChoices } from '@soirely/domain';
 import { type ReactNode, type Ref, type RefObject, useMemo, useRef, useState } from 'react';
 import {
-  Pressable,
   type StyleProp,
   StyleSheet,
   type TextInputInstance,
@@ -27,6 +26,7 @@ import {
   useStacked,
   useTextScale,
 } from '../overviewStages/StageMarks.tsx';
+import { Pressable } from '../pressedRow.tsx';
 import { WholeLine, Wording } from '../WholeLine.tsx';
 import type { Jewel } from '../overviewStages/overviewStagesTokens.ts';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
@@ -75,6 +75,7 @@ export function WideButton({
   hugs = false,
   onPress,
   spoken = label,
+  hint,
   style,
   ref,
   testID,
@@ -87,6 +88,7 @@ export function WideButton({
   hugs?: boolean;
   onPress: () => void;
   spoken?: string;
+  hint?: string | undefined;
   style?: StyleProp<ViewStyle>;
   ref?: RefObject<ViewInstance | null> | undefined;
   testID: string;
@@ -112,6 +114,7 @@ export function WideButton({
       ]}
       accessibilityRole="button"
       accessibilityLabel={spoken}
+      accessibilityHint={hint}
       accessibilityState={{ disabled: off, busy: sending }}
       testID={testID}
     >
@@ -396,6 +399,8 @@ export function Box({
   isName = false,
   fieldRef,
   onChangeText,
+  onFocus,
+  onBlur,
   testID,
   ...rest
 }: Pick<
@@ -424,12 +429,24 @@ export function Box({
   // With its label and its reason a field can be taller than the room over the keys, and the reason's end would then be kept in view, not what is typed.
   const watch = useFocusedFieldWatch(box);
   const stacked = useStacked();
+  const [typing, setTyping] = useState(false);
+  const [wraps, setWraps] = useState(stacked);
+  // An iPhone's field for one line is another view than its field for many: as the text size changes, the one being typed in stays until it is left.
+  if (!typing && wraps !== stacked) setWraps(stacked);
 
   return (
     <View ref={box} {...watch} {...(!stacked && UNWATCHED)}>
       <TextField
         {...rest}
-        {...(isName && stacked && WRAPS)}
+        {...(isName && wraps && WRAPS)}
+        onFocus={(event) => {
+          setTyping(true);
+          onFocus?.(event);
+        }}
+        onBlur={(event) => {
+          setTyping(false);
+          onBlur?.(event);
+        }}
         onChangeText={(typed) => onChangeText?.(isName ? typed.replace(/[\r\n]+/gu, ' ') : typed)}
         ref={fieldRef}
         wrong={error != null}

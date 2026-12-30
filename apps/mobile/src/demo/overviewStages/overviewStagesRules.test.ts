@@ -81,7 +81,6 @@ import {
   whenWords,
 } from './overviewStagesRules.ts';
 import {
-  ASKED,
   BARS,
   DATE_KEEPER,
   MANAGER,
@@ -96,6 +95,7 @@ import {
   wentLive,
 } from './overviewStagesSample.ts';
 import { begun, eventOf, kept, toldFor } from './overviewStagesVisit.ts';
+import { ONE_PANE_STATES } from './overviewStagesWhosHere.ts';
 
 const WEDDING = {
   draft: false,
@@ -524,7 +524,6 @@ describe('Setting up', () => {
       ]);
       expect(seen.people.line).toBe('Hosts · Adaeze Obi');
     }
-    expect(ASKED).toEqual({ setupEndedAsked: 'makeLiveEndPassed' });
     expect(SAMPLES.setupEndedAsked.setUp).toEqual(SAMPLES.setupEnded.setUp);
   });
 
@@ -1337,12 +1336,15 @@ describe('what a row opens, and the demo’s list', () => {
       ),
     );
 
-    for (const state of STAGE_STATES) expect(hrefs).toContain(stagesHref(state));
+    const elsewhere: readonly StageState[] = ONE_PANE_STATES;
+    for (const state of STAGE_STATES.filter((one) => !elsewhere.includes(one)))
+      expect(hrefs).toContain(stagesHref(state));
     expect(new Set(hrefs).size).toBe(hrefs.length);
     expect([...named].sort((one, other) => one - other)).toEqual([
       ...Array.from({ length: 76 }, (_, index) => index + 1),
       ...Array.from({ length: 23 }, (_, index) => index + 81),
-      ...Array.from({ length: 10 }, (_, index) => index + 107),
+      ...Array.from({ length: 20 }, (_, index) => index + 107),
+      ...[128, 129, 130, 131, 133, 134, 135],
     ]);
     for (const door of DOORS) {
       expect(hrefs).toContain(doorHref(door, 'planning'));
@@ -1528,7 +1530,7 @@ describe('the page at rest, and at the accessibility sizes', () => {
     const frame = source('StageFrame.tsx');
 
     expect(frame).toContain('roomKept(kept.loads === loads ? kept.room : NO_ROOM_KEPT, asked)');
-    expect(frame).toContain('paddingBottom: held,');
+    expect(frame).toContain('foot={held}');
     expect(frame).toContain('onScrollBeginDrag={() => setKept({ loads, room: NO_ROOM_KEPT })}');
     expect(frame).toContain('() => () => setKept((was) => ({ ...was, room: NO_ROOM_KEPT }))');
     expect(frame.match(/NO_ROOM_KEPT/g)).toHaveLength(4);

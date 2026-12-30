@@ -73,6 +73,10 @@
   .sf .rk-views {
     padding-inline: 0;
   }
+
+  .sr-room .rk-card:not(.sr-section) {
+    padding: var(--spaceXl);
+  }
 }
 
 .rk-card {
@@ -314,6 +318,14 @@
   width: 100%;
 }
 
+.sr-tile-head > strong {
+  min-width: 0;
+}
+
+.sr-tile-head > .rk-meta {
+  flex: none;
+}
+
 .sr-state,
 .sr-extra {
   display: inline-flex;
@@ -483,6 +495,12 @@
   flex-direction: column;
   align-items: flex-start;
   gap: var(--spaceXs);
+  min-width: 0;
+}
+
+.sr-panel-head > .button {
+  flex: none;
+  white-space: nowrap;
 }
 
 .sr-part {
@@ -542,6 +560,11 @@
   flex-direction: column;
   gap: var(--spaceSm);
   margin-top: var(--spaceXs);
+}
+
+/* The demo's space, which .desk takes from every paragraph. */
+.sr-decline .field-error {
+  margin-block: 1em;
 }
 
 .sr-reason {
@@ -671,9 +694,15 @@
   height: 520px;
 }
 
-.sr-table .sr-row-button,
-.sr-table .sr-state {
-  white-space: nowrap;
+/* sc-215199: beside the second column a name keeps to one line up to 7rem or its longest word, and State has the room it asks for before Section and On it do. A cell's width only asks, so where the six columns are short of room a state wraps at its spaces and List stays inside its card. */
+.sr-table .sr-row-button {
+  width: max-content;
+  min-width: min-content;
+  max-width: 7rem;
+}
+
+.sr-table th:nth-child(4) {
+  width: 10.6875rem;
 }
 
 .sr-fit {
@@ -686,14 +715,6 @@
 
 .sr-table :is(span, button) {
   overflow-wrap: inherit;
-}
-
-/* sc-215199: at a 1440 window the room is wider than this, and a name or a state keeps to one line. */
-@container sr-room (width < 67.5rem) {
-  .sr-table .sr-row-button,
-  .sr-table .sr-state {
-    white-space: normal;
-  }
 }
 
 /* sc-215199: the room's own width decides. From 58.5rem List's six columns fit beside the second column in all four languages; under 40rem its rows are blocks. */
@@ -711,12 +732,13 @@
     scroll-margin-top: var(--spaceXl);
   }
 
-  .sr-panel-words {
-    min-width: 0;
-  }
-
   .sr-room :is(span, strong, button, li, p, h2, h3) {
     overflow-wrap: break-word;
+  }
+
+  .sr-table .sr-row-button {
+    width: auto;
+    max-width: none;
   }
 }
 
@@ -790,6 +812,7 @@
 
   .sr-table .sr-row-button {
     flex: 1;
+    min-width: 0;
     font: var(--typeRowTitle);
   }
 

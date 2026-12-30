@@ -11,17 +11,22 @@ import {
 } from 'react-native';
 
 import { putKeysAway } from '../../components/keyboardWatch.ts';
-import { useReadOut } from '../../components/ReadOut.tsx';
+import { tokens } from '../../theme/tokens.ts';
 import { useArrival } from '../layerHooks.ts';
-import { Words } from '../overviewStages/StageMarks.tsx';
 import type { Pad, Step } from './seatingPad.ts';
 import { type Block, type PartyItem, inColumns } from './seatingPadColumns.ts';
-import { Everyone, FoundRow, GuestRow, ResultHeading } from './SeatingPadGuestRows.tsx';
+import {
+  Everyone,
+  FoundRow,
+  GUEST_BLANK,
+  GuestRow,
+  ResultHeading,
+} from './SeatingPadGuestRows.tsx';
 import { PadPanel, PanelHead } from './SeatingPadPanel.tsx';
 import { PadWords, usePadGrown } from './SeatingPadWords.tsx';
-import { type Item, trayItems } from './seatingRoomItems.ts';
+import { type Item, keyOf, trayItems } from './seatingRoomItems.ts';
+import { NOBODY_BLANK, NobodyFound } from './SeatingRoomNobody.tsx';
 import { INK2, Rule, SearchField, SwitchLine, shared } from './SeatingRoomParts.tsx';
-import { resultWords } from './SeatingRoomPhone.tsx';
 import { accessCues, trayOf } from './seatingRoomRules.ts';
 import { GROUP_ORDER } from './seatingRoomSample.ts';
 import { TRAY } from './seatingRoomSight.ts';
@@ -29,7 +34,9 @@ import { useSpeech } from './SeatingRoomSpeech.tsx';
 import { GroupChip } from './SeatingRoomTray.tsx';
 import { story } from './seatingRoomWords.ts';
 import type { GuestDrag } from './useGuestDrag.ts';
+import { useAnswerOverKeys } from './useAnswerOverKeys.ts';
 import { usePlaceKept } from './usePlaceKept.ts';
+import { useSearchAnswer } from './useSearchAnswer.ts';
 
 const NO_CUES: readonly never[] = [];
 
@@ -44,6 +51,8 @@ interface GuestsProps {
   /** What the keyboard takes of the panel's foot while a name is typed in it. */
   keys: number;
   opensAtEnd: boolean;
+  /** The search opens with the keyboard up. */
+  searches: boolean;
   /** The seats of a change that was refused stand over it. */
   covered: boolean;
   style: StyleProp<ViewStyle>;
@@ -59,6 +68,7 @@ export function SeatingPadGuests({
   upright,
   keys,
   opensAtEnd,
+  searches,
   covered,
   style,
 }: GuestsProps) {
@@ -99,7 +109,27 @@ export function SeatingPadGuests({
   const title = finding ? story(t, 'findGuest') : t('seating.withoutSeat');
   const total = t('seating.trayCount', { n: tray.coming });
   const still = !may.manageSeating || !online;
-  useReadOut(finding ? resultWords(t, items) : null, { afterTyping: filter.search });
+  const { answer, field, answersAt, include, tapGoesOn } = useSearchAnswer(filter, items, act);
+  /** Nobody's row, or the first found: the keyboard would stand over either beside the room. */
+  const brought = items.findIndex(({ kind }) => kind !== 'result');
+  const first = items[brought];
+  const nobody = first?.kind === 'nobody';
+  const brings = typing && !upright && !grown && finding && first != null;
+  const {
+    frame,
+    head: switches,
+    more: moreLine,
+    heading: counted,
+    answer: found,
+    rest,
+    scrolls,
+  } = useAnswerOverKeys(
+    list,
+    brings ? `${first.key}.${String(filter.unsure)}` : null,
+    tall,
+    nobody ? NOBODY_BLANK : GUEST_BLANK,
+    !nobody,
+  );
   const onPick = useCallback(
     (guestId: string | null) => {
       putKeysAway();
@@ -129,7 +159,7 @@ export function SeatingPadGuests({
     />
   );
 
-  const render = ({ item, index }: { item: Item | Block; index: number }) => {
+  const row = ({ item, index }: { item: Item | Block; index: number }) => {
     switch (item.kind) {
       case 'block': {
         const follows = rows[index - 1]?.kind === 'block';
@@ -156,6 +186,7 @@ export function SeatingPadGuests({
               count: item.count,
             })}
             alone={item.count === 0}
+            ref={keyOf(item) === answersAt ? answer : undefined}
           />
         );
       case 'found':
@@ -172,16 +203,24 @@ export function SeatingPadGuests({
       case 'party':
         return guestRow(item, index > 0 && rows[index - 1]?.kind === 'party');
       case 'nobody':
-        return (
-          <Words size={15} line={1.45} ink={INK2} accessible style={styles.nobody}>
-            {story(t, 'nobodyMatches')}
-          </Words>
-        );
+        return <NobodyFound widens={item.widens} onWiden={include} />;
       case 'everyone':
         return <Everyone plan={plan} />;
       default:
         return null;
     }
+  };
+
+  const render = (one: { item: Item | Block; index: number }) => {
+    const at = brings ? { [brought - 1]: counted, [brought]: found }[one.index] : undefined;
+
+    return at == null ? (
+      row(one)
+    ) : (
+      <View ref={at} collapsable={false}>
+        {row(one)}
+      </View>
+    );
   };
 
   const chips = !finding && tray.groups.length > 0;
@@ -203,7 +242,7 @@ export function SeatingPadGuests({
   );
   const more = filter.unsure && (
     // The room is a view's: words beside a list in a column give up their own lines to it.
-    <View style={wide ? styles.moreAside : styles.more}>
+    <View ref={moreLine} collapsable={false} style={wide ? styles.moreAside : styles.more}>
       <PadWords size={13} line={1.3} ink={INK2} figures accessible>
         {t('seating.moreUnsure', { count: tray.undecided })}
       </PadWords>
@@ -255,6 +294,8 @@ export function SeatingPadGuests({
       >
         <SearchField
           value={filter.search}
+          opens={searches}
+          fieldRef={field}
           onChange={(search) => act({ act: 'filter', filter: { search } })}
           onFocus={() => undefined}
         />
@@ -315,7 +356,12 @@ export function SeatingPadGuests({
       <Rule />
     </View>
   ) : (
-    !upright && typing && undecided
+    !upright &&
+    typing && (
+      <View ref={switches} collapsable={false} style={styles.over}>
+        {undecided}
+      </View>
+    )
   );
 
   return (
@@ -330,23 +376,33 @@ export function SeatingPadGuests({
     >
       {!grown && tools}
       {!grown && (upright ? <Rule /> : !typing && undecided)}
-      <FlatList
-        removeClippedSubviews={false}
-        ref={list}
-        {...kept}
-        data={rows}
-        {...(above && { ListHeaderComponent: above })}
-        {...(pages && { snapToInterval: page })}
-        keyExtractor={(item) => `${item.kind}.${item.key}`}
-        renderItem={render}
-        initialNumToRender={paged ? BLOCKS_FIRST : ROWS_FIRST}
-        windowSize={9}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        onLayout={({ nativeEvent }) => setTall(nativeEvent.layout.height)}
-        contentContainerStyle={{ paddingBottom: Math.max(FOOT + keys, under) }}
-        testID="demo.seatingPad.guests.list"
-      />
+      {/* All of the list: a press on what it leaves empty would put the keyboard away. */}
+      <View
+        ref={frame}
+        collapsable={false}
+        style={styles.list}
+        onStartShouldSetResponderCapture={tapGoesOn}
+      >
+        <FlatList
+          removeClippedSubviews={false}
+          ref={list}
+          {...kept}
+          data={rows}
+          {...(above && { ListHeaderComponent: above })}
+          {...(rest.holds && { stickyHeaderIndices: [0] })}
+          {...scrolls}
+          {...(pages && { snapToInterval: page })}
+          keyExtractor={(item) => `${item.kind}.${item.key}`}
+          renderItem={render}
+          initialNumToRender={paged ? BLOCKS_FIRST : ROWS_FIRST}
+          windowSize={9}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          onLayout={({ nativeEvent }) => setTall(nativeEvent.layout.height)}
+          contentContainerStyle={{ paddingBottom: Math.max(FOOT + keys, under, rest.foot) }}
+          testID="demo.seatingPad.guests.list"
+        />
+      </View>
     </PadPanel>
   );
 }
@@ -374,7 +430,8 @@ const styles = StyleSheet.create({
   chipsBeside: { gap: 8, paddingRight: 16 },
   more: { paddingHorizontal: 16, paddingBottom: 12 },
   moreAside: { flexShrink: 1, marginLeft: 8, paddingRight: 16 },
+  list: { flex: 1 },
+  over: { backgroundColor: tokens.colorCard },
   block: { flexDirection: 'row' },
   column: { flex: 1, minWidth: 0 },
-  nobody: { paddingVertical: 28, paddingHorizontal: 24, textAlign: 'center' },
 });

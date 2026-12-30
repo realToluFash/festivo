@@ -1,6 +1,5 @@
 import { type ComponentProps, type ReactNode, useState } from 'react';
 import {
-  Pressable,
   type StyleProp,
   StyleSheet,
   View,
@@ -14,6 +13,7 @@ import { tokens } from '../theme/tokens.ts';
 import { BAND_WORDS, type BandFit, bandFit, bandPieces } from './bandFit.ts';
 import { Grown, Words } from './overviewStages/StageMarks.tsx';
 import { JEWELS } from './overviewStages/overviewStagesTokens.ts';
+import { Pressable } from './pressedRow.tsx';
 import { WholeLine } from './WholeLine.tsx';
 
 const { size, line, gap } = BAND_WORDS;
@@ -28,6 +28,8 @@ function useWidths(texts: readonly string[]) {
   const keyOf = (text: string) => `${fontScale}|${text}`;
 
   return {
+    // A phone may lay the words out at another size before the page is told of it: they are drawn anew once it is, and measured under it.
+    anew: fontScale,
     widthOf: (text: string) => (text === '' ? 0 : widths[keyOf(text)]),
     onWidth: (text: string, width: number) =>
       setWidths((last) => (last[keyOf(text)] === width ? last : { ...last, [keyOf(text)]: width })),
@@ -44,6 +46,7 @@ export function OfflineBandBox({
   pillPadding,
   least,
   style,
+  drawn: drawnStates = false,
   onFitted,
   onRetry,
   testID,
@@ -55,15 +58,19 @@ export function OfflineBandBox({
   pillPadding: number;
   least: number;
   style: StyleProp<ViewStyle>;
+  /** Try again pressed and in focus as the Events boards draw them; faded, and with the platform's own ring, otherwise. */
+  drawn?: boolean;
   onFitted?: (tall: number) => void;
   onRetry: () => void;
   testID: string;
 }) {
   const { fontScale } = useWindowDimensions();
   const [band, setBand] = useState(0);
+  const [focused, setFocused] = useState(false);
+  const [pressing, setPressing] = useState(false);
   const pieces = bandPieces(words);
   const { whole, status, update } = pieces;
-  const { widthOf, onWidth, texts } = useWidths([whole, status, update, retry]);
+  const { anew, widthOf, onWidth, texts } = useWidths([whole, status, update, retry]);
   const mark = Math.round(BAND_WORDS.mark * fontScale);
   const measured = [whole, status, update, retry].map(widthOf);
   const [wide, statusWide, updateWide, retryWide] = measured;
@@ -99,6 +106,7 @@ export function OfflineBandBox({
         testID={testID}
       >
         <MeasuredWords
+          key={anew}
           words={texts}
           size={size}
           weight="semibold"
@@ -149,13 +157,24 @@ export function OfflineBandBox({
             style={({ pressed }) => [
               styles.target,
               under ? styles.targetUnder : { marginTop: middle - target / 2 },
-              pressed && styles.pressed,
+              pressed && !drawnStates && styles.pressed,
             ]}
+            onPressIn={() => setPressing(true)}
+            onPressOut={() => setPressing(false)}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
             accessibilityRole="button"
             accessibilityLabel={retry}
             testID={`${testID}.retry`}
           >
-            <View style={[styles.pill, { minHeight: pill, paddingHorizontal: pillPadding }]}>
+            <View
+              style={[
+                styles.pill,
+                { minHeight: pill, paddingHorizontal: pillPadding },
+                drawnStates && pressing && styles.pillPressed,
+                drawnStates && focused && styles.pillFocused,
+              ]}
+            >
               {fit.pillWraps ? (
                 <WholeLine
                   size={size}
@@ -216,34 +235,42 @@ function UnderWords({
   );
 }
 
-/** Words on one line, or broken before their dot where they need two. */
-export function BrokenAtDot({
+/** Words on one line, or broken before their dot where they need two, and whether that is measured yet. */
+export function useBrokenAtDot({
   words,
   ...look
-}: Omit<ComponentProps<typeof Words>, 'children' | 'size' | 'style'> & { words: string }) {
+}: Omit<ComponentProps<typeof Words>, 'children' | 'size' | 'style'> & { words: string }): {
+  fitted: boolean;
+  drawn: ReactNode;
+} {
   const [room, setRoom] = useState(0);
   const { whole, status, update } = bandPieces(words);
-  const { widthOf, onWidth, texts } = useWidths([whole]);
+  const { anew, widthOf, onWidth, texts } = useWidths([whole]);
   const wide = widthOf(whole);
+  const fitted = update === '' || (room > 0 && wide != null);
   const broken = update !== '' && room > 0 && wide != null && Math.ceil(wide) > room;
 
-  return (
-    <View style={styles.grow} onLayout={(event) => setRoom(event.nativeEvent.layout.width)}>
-      <MeasuredWords
-        words={texts}
-        size={size}
-        weight="semibold"
-        style={styles.figures}
-        maxFontSizeMultiplier={look.maxFontSizeMultiplier}
-        onWidth={onWidth}
-      />
-      {(broken ? [status, update] : [whole]).map((part) => (
-        <Words key={part} {...LOOK} {...look}>
-          {part}
-        </Words>
-      ))}
-    </View>
-  );
+  return {
+    fitted,
+    drawn: (
+      <View style={styles.grow} onLayout={(event) => setRoom(event.nativeEvent.layout.width)}>
+        <MeasuredWords
+          key={anew}
+          words={texts}
+          size={size}
+          weight="semibold"
+          style={styles.figures}
+          maxFontSizeMultiplier={look.maxFontSizeMultiplier}
+          onWidth={onWidth}
+        />
+        {(broken ? [status, update] : [whole]).map((part) => (
+          <Words key={part} {...LOOK} {...look}>
+            {part}
+          </Words>
+        ))}
+      </View>
+    ),
+  };
 }
 
 const styles = StyleSheet.create({
@@ -261,4 +288,6 @@ const styles = StyleSheet.create({
     borderRadius: tokens.radiusPill,
     backgroundColor: tokens.colorCard,
   },
+  pillPressed: { backgroundColor: '#F3E3DC', boxShadow: 'inset 0 0 0 1.5px rgba(168,58,6,0.45)' },
+  pillFocused: { boxShadow: '0 0 0 2px #1C1915, 0 0 0 4px #FFFFFF' },
 });

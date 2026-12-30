@@ -1,16 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import {
-  PixelRatio,
-  Platform,
-  Pressable,
-  StyleSheet,
-  View,
-  useWindowDimensions,
-} from 'react-native';
+import { PixelRatio, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import {
   BAND_GAP,
   BAND_MARK,

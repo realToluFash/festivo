@@ -19,7 +19,6 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { TextField } from '../../components/Field.tsx';
 import { useWindowOrigin } from '../../components/Screen.tsx';
 import { useFocusedFieldInSight } from '../../components/focusedFieldInSight.ts';
 import { useKeysUp } from '../../components/keyboardWatch.ts';
@@ -29,6 +28,7 @@ import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { PaneBell, useBellInPane } from '../events/EventFrame.tsx';
 import { AtFirstLine, BarWords, Words, useStacked } from '../overviewStages/StageMarks.tsx';
+import { DrawnField } from '../DrawnField.tsx';
 import { CoverThumb } from './CoverArt.tsx';
 import { FieldBox, Helper, type KitGlyph, KitMark, LOOK, PillButton } from './CoverEditorKit.tsx';
 import { type CropOpeners, NewEventCover, type PartActions } from './CoverPart.tsx';
@@ -42,7 +42,16 @@ const END_SETTLES_MS = 400;
 const WIDE_TOP = 8;
 const AT_COVER_MS = 1200;
 
-function Heading({ glyph, title, aside }: { glyph: KitGlyph; title: string; aside?: string }) {
+/** What a card of New event is headed by. */
+export function Heading({
+  glyph,
+  title,
+  aside,
+}: {
+  glyph: KitGlyph;
+  title: string;
+  aside?: string;
+}) {
   const stacked = useStacked();
 
   return (
@@ -445,13 +454,14 @@ function Typed({
     <View style={styles.field}>
       <FieldBox>
         <Label required={required}>{label}</Label>
-        <TextField
+        <DrawnField
+          across={12}
           value={value}
           onChangeText={setValue}
           multiline={rows > 1}
           maxLength={most}
           accessibilityLabel={label}
-          style={[styles.box, rows > 1 && { minHeight: rows * 22 + 26, textAlignVertical: 'top' }]}
+          style={rows > 1 && { minHeight: rows * 22 + 26, textAlignVertical: 'top' }}
           testID={testID}
         />
       </FieldBox>
@@ -541,11 +551,11 @@ function Host({ name, onElse, testID }: { name: string; onElse: () => void; test
       <View style={styles.shrink}>
         <FieldBox>
           <Label required>Host’s name</Label>
-          <TextField
+          <DrawnField
+            across={12}
             value={value}
             onChangeText={setValue}
             accessibilityLabel="Host’s name"
-            style={styles.box}
             testID={testID}
           />
         </FieldBox>

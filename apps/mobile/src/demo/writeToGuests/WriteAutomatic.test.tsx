@@ -86,10 +86,13 @@ vi.mock('react-native-safe-area-context', () => ({
 vi.mock('../../components/Screen.tsx', async () => ({
   SETTLED_MS: 0,
   ScreenScroll: (await import('react')).createContext(null),
+  useWindowOrigin: () => 0,
 }));
 vi.mock('../../components/screenReaderFocus.ts', () => ({
   moveScreenReaderFocus: (view: HTMLElement | null) =>
     device.focus.push(view?.dataset.testid ?? view?.textContent ?? 'nothing'),
+  moveTabletKeys: () => undefined,
+  useScreenReaderOn: () => false,
 }));
 vi.mock('../../components/ReadOut.tsx', () => ({ readOut: () => undefined }));
 vi.mock('../../components/keyboardWatch.ts', () => ({ putKeysAway: () => undefined }));

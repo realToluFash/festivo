@@ -1,5 +1,7 @@
 import type { Opens, Saving } from '../replyBy/ReplyBySheet.tsx';
 import type { Channel } from '../writeToGuests/writeRules.ts';
+import type { EventFacts } from '../writeToGuests/writeSample.ts';
+import { LONG_NAME } from '../writeToGuests/writeStates.ts';
 import type { Live, Trouble } from './automaticPaid.ts';
 import type { Guest, Message, Paid, Setup, Switch, Went } from './automaticRules.ts';
 import {
@@ -80,14 +82,21 @@ export const BOARD_OF = {
   'channels-not-allowed': null,
   'switch-event-state': null,
   'preview-in-french': null,
-  'reply-by': null,
+  'reply-by': '194',
   'reply-by-chosen': null,
-  'reply-by-refused': null,
+  'reply-by-refused': '195',
   'reply-by-now': null,
   'reply-by-not-saved': null,
   'reply-by-discard': null,
-  'reply-by-saved': null,
-  'reply-by-saves-slowly': null,
+  'reply-by-saves-slowly': '196',
+  'reply-by-saved': '197',
+  'reply-by-long-name': null,
+  'closed-at-once': null,
+  'closed-view-only': null,
+  'reply-by-reopens': null,
+  'closed-at-once-off': null,
+  'reply-by-reopens-off': null,
+  'before-sent-to-all': null,
 } as const;
 
 /** Boards drawn again since, for the two upright layouts or, in a draft, for an iPad. */
@@ -96,6 +105,8 @@ export const REDRAWN: Readonly<Partial<Record<keyof typeof BOARD_OF, string>>> =
   draft: '52',
   'turning-off-before': '60',
   'turning-off-requested': '61',
+  'before-sent': '210',
+  'off-at-once': '211',
 };
 
 /** What is drawn on Event forms' boards (sc-190515), not on these. */
@@ -104,7 +115,6 @@ export const EVENT_FORMS_BOARD_OF: Readonly<Partial<Record<keyof typeof BOARD_OF
   'reply-by-now': '46',
   'reply-by-not-saved': '26',
   'reply-by-discard': '32',
-  'reply-by-saved': 'close-up d',
 };
 
 export type StateKey = keyof typeof BOARD_OF;
@@ -142,6 +152,8 @@ export interface Start {
   saveMs?: number;
   /** A reply-by date was saved just before. */
   dated?: true;
+  /** An event with another name than the sample's. */
+  event?: EventFacts;
   /** The first save of a reply-by date does not come through. */
   losesDate?: true;
   /** Where Channels was closed from: a phone's timeline at its end, or no further than Before you come's own row. */
@@ -238,8 +250,21 @@ const EVENT_MORNING: With = {
   ],
 };
 
+const EVERYBODY_REACHED: With = {
+  ...EVENT_MORNING,
+  changes: {
+    ...EVENT_MORNING.changes,
+    ...each(
+      idsWhere(({ email, mobile }) => email == null && !mobile),
+      { email: 'guest@example.com' },
+    ),
+  },
+};
+
 const FIRST_DAY = '2026-11-05';
 const YESTERDAY = '2026-10-23';
+const CLOSED_AT_ONCE: With = { replyBy: YESTERDAY, closedAtOnce: '2026-10-24' };
+const CLOSED_AND_OFF: With = { ...CLOSED_AT_ONCE, switches: { reminders: false } };
 
 const PAID: readonly Paid[] = ['remindersSms', 'remindersWhatsApp', 'beforeTexts'];
 const BEFORE_LOST: Partial<Start> = { troubles: { beforeTexts: 'notSaved' }, place: 'end' };
@@ -420,6 +445,15 @@ export const STARTS: Readonly<Record<StateKey, () => Start>> = {
       { sheet: { kind: 'replyBy', opens: { day: REPLY_BY }, saving: 'failed' } },
     ),
   'reply-by-discard': () => replyBy({ day: REPLY_BY, shows: 'discard' }),
-  'reply-by-saved': () => at({}, { dated: true }),
   'reply-by-saves-slowly': () => replyBy({ day: REPLY_BY }, { losesDate: true, saveMs: 4000 }),
+  'reply-by-saved': () => at({}, { dated: true }),
+  'reply-by-long-name': () => replyBy({ day: REPLY_BY }, { event: LONG_NAME }),
+  'closed-at-once': () => at(CLOSED_AT_ONCE),
+  'closed-view-only': () => at({ ...EVENT_MORNING, may: { manage: false, editReplyBy: false } }),
+  'reply-by-reopens': () =>
+    at(CLOSED_AT_ONCE, { sheet: { kind: 'replyBy', opens: { day: REPLY_BY } } }),
+  'closed-at-once-off': () => at(CLOSED_AND_OFF),
+  'reply-by-reopens-off': () =>
+    at(CLOSED_AND_OFF, { sheet: { kind: 'replyBy', opens: { day: REPLY_BY } } }),
+  'before-sent-to-all': () => at(EVERYBODY_REACHED),
 };

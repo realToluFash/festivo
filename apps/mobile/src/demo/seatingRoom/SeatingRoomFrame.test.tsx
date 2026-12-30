@@ -33,12 +33,16 @@ vi.mock('react-native', () => ({
 vi.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0 }) }));
 vi.mock('../../components/Glyph.tsx', () => ({ Glyph: () => null }));
 vi.mock('../../components/ReadOut.tsx', () => ({ useReadOut: () => undefined }));
+vi.mock('../../components/Text.tsx', async () => ({
+  TitleCap: (await import('react')).createContext<number | null>(null),
+}));
 vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 60, tabBarFoot: () => 0 }));
 vi.mock('../../components/useSystemBack.ts', () => ({
   useSystemBack: (active: boolean, onBack: () => void) => {
     if (active) app.back = onBack;
   },
 }));
+vi.mock('../phoneFoot.tsx', () => ({ PhoneFoot: Box }));
 vi.mock('../assistant/AssistantState.tsx', () => ({ AssistantProvider: Box }));
 vi.mock('../assistant/assistantModel.ts', () => ({ startOf: () => ({}) }));
 vi.mock('../coverEditor/CoverEditorKit.tsx', () => ({ jewelled: () => ({}) }));
@@ -56,7 +60,7 @@ vi.mock('../overviewStages/StageMarks.tsx', () => ({
 vi.mock('../overviewStages/useAssistantWord.ts', () => ({
   useAssistantWord: () => ({ worded: true, widthOf: () => undefined }),
 }));
-vi.mock('../OfflineBandBox.tsx', () => ({ BrokenAtDot: () => null }));
+vi.mock('../OfflineBandBox.tsx', () => ({ useBrokenAtDot: () => ({ fitted: true, drawn: null }) }));
 vi.mock('./SeatingRoomBar.tsx', () => ({ TWICE: 2 }));
 vi.mock('./seatingInEvent.ts', () => ({
   SeatingInEvent: Box,

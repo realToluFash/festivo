@@ -8,16 +8,10 @@ import {
 } from '@soirely/domain';
 import { type Ref, type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-  type ViewInstance,
-  useWindowDimensions,
-} from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { api } from '../api.ts';
 import { EXPORT_TYPES, exportToShare } from '../kit/guestExport.ts';
 import { writeToShare } from '../kit/sharedFile.ts';

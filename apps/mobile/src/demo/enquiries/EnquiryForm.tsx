@@ -16,7 +16,7 @@ import { NoteBox, SelectBox, TypeChoices } from '../../components/EventEdits.tsx
 import { Field, TextField, focusChecked } from '../../components/Field.tsx';
 import { Legend, SheetBody, SheetLayer } from '../../components/FormLayers.tsx';
 import { useFocusedFieldInSight } from '../../components/focusedFieldInSight.ts';
-import { type Picking, PickerLayer, pick } from '../../components/MomentPick.tsx';
+import { type Picking, PickerLayer, pick, rememberOpener } from '../../components/MomentPick.tsx';
 import { Notice } from '../../components/Notice.tsx';
 import {
   type ScreenReaderTarget,
@@ -420,18 +420,20 @@ export function EnquiryForm({
             }
             placeholder={W.chooseDate}
             wrong={shown.date != null}
-            onPress={() =>
-              !busy &&
+            onPress={() => {
+              if (busy) return;
+              rememberOpener(dateRef);
               pick(
                 {
                   title: W.date,
                   mode: 'date',
-                  field: { date: typed.date === '' ? TODAY : typed.date, time: '12:00' },
+                  field: { date: typed.date, time: '12:00' },
+                  opensOn: { date: TODAY, time: '12:00' },
                   take: (next) => change({ date: next.date }),
                 },
                 setPicking,
-              )
-            }
+              );
+            }}
             testID="enquiry.form.date"
           />
         </Field>

@@ -39,6 +39,8 @@ export const ENGLISH = {
   seatedGroup: 'Seated · {{count, number}}',
   notSeatedGroup: 'Not seated yet · {{count, number}}',
   nobodyMatches: 'Nobody matches this search.',
+  nobodyComing: 'Nobody who is coming matches this search.',
+  includeUnsure: 'Include Not sure yet and No reply',
   showSeat: 'Show seat',
   showSeatOf: 'Show seat, {{name}}',
   reviewSeats: 'Review seats',
@@ -144,6 +146,10 @@ export function story(t: Say, key: StoryKey, values?: Record<string, unknown>): 
   const path: string = `seatingRoom.${key}`;
 
   return String(t(path, values ?? {}));
+}
+
+export function nobodyFound(t: Say, widens: boolean): string {
+  return story(t, widens ? 'nobodyComing' : 'nobodyMatches');
 }
 
 export interface Speech {

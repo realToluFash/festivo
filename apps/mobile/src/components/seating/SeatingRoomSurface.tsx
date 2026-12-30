@@ -8,10 +8,11 @@ import {
 import { type FloorItem, isRoundShape } from '@soirely/domain';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated from 'react-native-reanimated';
 
+import { useWindowDimensions } from '../../layout/useWindowDimensions.ts';
 import { SeatingPlanHoldView } from '../../../modules/seating-plan-hold/index.ts';
 import { dateLocale } from '../../i18n/index.ts';
 import { fieldText, sizeText, withOne } from '../../kit/seatingArrange.ts';
@@ -336,6 +337,14 @@ export function SeatingRoomSurface({
   const ghost = lifted == null ? undefined : rowOf(lifted);
   const from = { x: view.ox, y: view.oy };
 
+  // TalkBack focuses the last thing drawn under the finger. VoiceOver opens a table by tapping its middle, so there the card stays beneath.
+  const captionLast = useScreenReaderOn() && Platform.OS === 'android';
+  const roomCaption = caption != null && (
+    <OnCorner live={live} from={from}>
+      <Caption caption={caption} v={view} width={width} />
+    </OnCorner>
+  );
+
   const surface = (
     <GestureHandlerRootView style={styles.fill} testID="seating.roomSurface">
       <GestureDetector gesture={gesture}>
@@ -383,11 +392,7 @@ export function SeatingRoomSurface({
               />
             </RoomLayer>
           </View>
-          {caption != null && (
-            <OnCorner live={live} from={from}>
-              <Caption caption={caption} v={view} width={width} />
-            </OnCorner>
-          )}
+          {!captionLast && roomCaption}
           <RoomLayer live={live} room={plan}>
             {placed.map((row, i) => {
               const { width: w, height: h } = itemTarget(row.item, view);
@@ -465,6 +470,7 @@ export function SeatingRoomSurface({
               />
             )}
           </RoomLayer>
+          {captionLast && roomCaption}
           {(ghost != null || resize != null) && (
             <DragTip
               live={live}

@@ -458,6 +458,7 @@ function PlanCanvas({ start, pad, plan, size, box, upright, sizes, act }: PlanPr
           upright={upright}
           keys={upright ? typing : Math.max(0, typing - PANEL_EDGE)}
           opensAtEnd={start.start.opensAt === 'end'}
+          searches={start.start.typing === 'search'}
           covered={current != null}
           style={
             upright

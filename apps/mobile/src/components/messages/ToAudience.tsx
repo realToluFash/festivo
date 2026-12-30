@@ -30,9 +30,9 @@ import {
   type TextInputInstance,
   View,
   type ViewInstance,
-  useWindowDimensions,
 } from 'react-native';
 
+import { useWindowDimensions } from '../../layout/useWindowDimensions.ts';
 import { api } from '../../api.ts';
 import { currentLocale } from '../../i18n/index.ts';
 import { useFieldRefusal } from '../../kit/fieldRefusal.ts';

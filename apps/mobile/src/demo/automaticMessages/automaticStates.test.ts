@@ -8,11 +8,14 @@ import { BASE, GUESTS } from './automaticSample.ts';
 import { BOARD_OF, REDRAWN, STARTS, STATE_KEYS, stateHref, stateKeyOf } from './automaticStates.ts';
 
 describe('the states', () => {
-  it('has one for each of the 63 boards, and none for the two retired', () => {
-    const numbers = Array.from({ length: 65 }, (_, at) => String(at + 1).padStart(2, '0'));
+  it('has one for each of the 69 boards, and none for the two retired', () => {
+    const numbers = [
+      ...Array.from({ length: 65 }, (_, at) => String(at + 1).padStart(2, '0')),
+      ...['194', '195', '196', '197'],
+    ];
     const again = Object.values(REDRAWN);
 
-    expect(again).toEqual(['51', '52', '60', '61']);
+    expect(again).toEqual(['51', '52', '60', '61', '210', '211']);
     expect(Object.values(BOARD_OF).filter((board) => board != null)).toEqual(
       numbers.filter((one) => !['04', '05', ...again].includes(one)),
     );

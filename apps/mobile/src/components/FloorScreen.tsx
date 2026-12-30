@@ -49,11 +49,11 @@ import {
   StyleSheet,
   View,
   type ViewInstance,
-  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, Path, Pattern, Rect } from 'react-native-svg';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { dateLocale } from '../i18n/index.ts';
 import { blockName } from '../kit/blockName.ts';
 import { flagWords } from '../kit/flagWords.ts';

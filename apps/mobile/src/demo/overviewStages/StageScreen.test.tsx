@@ -58,8 +58,13 @@ vi.mock('../../components/settingsShell.ts', () => ({
 vi.mock('../events/Route.tsx', () => ({
   EventsShell: ({ children }: { children: ReactNode }) => children,
 }));
-vi.mock('../events/EventEdits.tsx', () => ({ EditScreen: () => null }));
-vi.mock('../events/MakeLiveAsk.tsx', () => ({ MakeLiveAsk: () => null, useMakeLive: () => ({}) }));
+vi.mock('../Behind.tsx', () => ({
+  Behind: ({ children }: { children: ReactNode }) => children,
+}));
+vi.mock('./StageForms.tsx', () => ({
+  useEventForms: () => ({ openForm: () => undefined, forms: null, covered: false, fromTop: 0 }),
+}));
+vi.mock('../makeLiveQuestion/MakeLiveQuestion.tsx', () => ({ MakeLiveQuestion: () => null }));
 vi.mock('../../components/ReadOut.tsx', () => ({}));
 vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 0, tabBarFoot: () => 0 }));
 vi.mock('./StageCards.tsx', () => ({}));

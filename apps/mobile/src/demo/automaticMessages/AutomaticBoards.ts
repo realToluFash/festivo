@@ -27,7 +27,7 @@ const SAYS: Readonly<Record<StateKey, readonly [title: string, what: string]>> =
   'view-only': ['View only', 'Whether each is on, with nothing to turn'],
   rules: ['Delivery rules', 'Under the words that open them'],
   'few-credits': ['Not enough credits', 'Named on the page, on its card and in its row'],
-  'before-sent': ['After Before you come has gone', 'The morning of the event'],
+  'before-sent': ['After Before you come has gone', 'The event’s morning: the day replies closed'],
   meals: ['A meal date of its own', 'Two reasons on one day are counted once'],
   requested: ['A requested follow-up', 'On the day that guest asked for'],
   'requested-off': ['A requested follow-up, reminders off', 'It still goes'],
@@ -51,7 +51,7 @@ const SAYS: Readonly<Record<StateKey, readonly [title: string, what: string]>> =
   'turning-off-before': ['Turning off Before you come', 'One send, and what stays on'],
   'turning-off-alone': ['Turning off, the other already off', 'Nothing is said to stay on'],
   'turning-off-requested': ['Turning off, a requested follow-up', 'The one that still goes'],
-  'off-at-once': ['Nothing waiting, off at once', 'With no question'],
+  'off-at-once': ['Nothing waiting, off at once', 'With no question, and the day replies closed'],
   'meals-with-replies': ['A course that closes with replies', 'Two reasons on one day'],
   'preview-sms': ['Reminders to answer by SMS', 'Its private links left out'],
   'preview-rules': ['The preview, delivery rules open', 'This message’s own paragraph'],
@@ -121,19 +121,44 @@ const SAYS: Readonly<Record<StateKey, readonly [title: string, what: string]>> =
     'A guest who reads French',
     'The message in their language, the screen in the host’s (not drawn)',
   ],
-  'reply-by': ['Reply by, no day chosen', 'Opened from Set a reply-by date (not drawn)'],
+  'reply-by': ['Reply by, no day chosen', 'Opened from Set a reply-by date'],
   'reply-by-chosen': ['Reply by, a day chosen', 'What guests will read, and Save ready'],
-  'reply-by-refused': [
-    'Reply by, a day too late',
-    'The event’s first day is refused at the field (not drawn)',
-  ],
+  'reply-by-refused': ['Reply by, a day too late', 'The event’s first day is refused at the field'],
   'reply-by-now': ['Reply by, a day gone by', 'Replies would close now, so it asks first'],
   'reply-by-not-saved': ['Reply by, a save that failed', 'The next press goes through'],
   'reply-by-discard': ['Reply by, left with a change', 'Keep editing, or discard it'],
-  'reply-by-saved': ['Reply by, just saved', 'The timeline has its reminders back'],
   'reply-by-saves-slowly': [
     'Reply by, a slow save',
-    'Press Save: Saving… for four seconds, lost the first time (not drawn)',
+    'Press Save: Saving… for four seconds, lost the first time',
+  ],
+  'reply-by-saved': ['Reply by, just saved', 'The timeline has its reminders back'],
+  'reply-by-long-name': [
+    'Reply by, a long event name',
+    'Press Save, and read the page at the largest text (not drawn)',
+  ],
+  'closed-at-once': [
+    'Replies closed at once',
+    'The day they were closed, not the day that was chosen (not drawn)',
+  ],
+  'closed-view-only': [
+    'Replies closed, view only',
+    'The same line for a member who turns nothing (not drawn)',
+  ],
+  'reply-by-reopens': [
+    'Replies opened again',
+    'Press Save: a later date takes the line away (not drawn)',
+  ],
+  'closed-at-once-off': [
+    'Replies closed at once, reminders off',
+    'The same day whether they are on or off (not drawn)',
+  ],
+  'reply-by-reopens-off': [
+    'Replies opened again, reminders off',
+    'Press Save: the line goes, and reminders stay off (not drawn)',
+  ],
+  'before-sent-to-all': [
+    'After it has reached everybody',
+    'The same line, over Reached 66 of 66 (not drawn)',
   ],
 };
 

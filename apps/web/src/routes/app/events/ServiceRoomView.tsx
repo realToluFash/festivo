@@ -526,6 +526,7 @@ function Room({
           <HowItsGoing
             eventId={eventId}
             online={online}
+            started={started}
             onTeam={read.manage ? team : undefined}
             giveFirst={giveFirst}
             onGiveOpened={() => setGiveFirst(null)}
@@ -537,26 +538,24 @@ function Room({
               openPanel(alert.table, alert.kind === 'request' ? alert.request : null);
             }}
             queue={
-              read.manage && started
+              read.manage && phase !== 'ended'
                 ? {
                     selected: queueSection,
                     sections: queues.map((one) => one.section.id),
                     onSelect: setQueueChosen,
-                    panel: (
+                    renderPanel: (withList) => (
                       <SectionQueues
                         eventId={eventId}
                         online={online}
-                        selected={queueSection}
-                        withList={false}
+                        selected={queueChosen}
+                        onSelect={setQueueChosen}
+                        withList={withList}
                       />
                     ),
                   }
                 : undefined
             }
           />
-          {read.manage && !started && (
-            <SectionQueues eventId={eventId} online={online} selected={null} withList />
-          )}
         </>
       ) : (
         <div className="sr-fit">
@@ -1098,6 +1097,12 @@ function Panel({
     return () => box?.removeEventListener('keydown', press);
   }, [onClose]);
 
+  const onItLine =
+    table.people.length === 0
+      ? t('service.floor.onItNobody', { section })
+      : t('service.floor.onIt', { section, people: peopleOf(table.people) });
+  const [onItWord = ''] = onItLine.split(' · ', 1);
+
   const owedLine = (plate: ServicePlateRead) => {
     const last = plate.sentBack.at(-1);
 
@@ -1317,9 +1322,8 @@ function Panel({
       )}
 
       <p className="sr-on-it">
-        {table.people.length === 0
-          ? t('service.floor.onItNobody', { section })
-          : t('service.floor.onIt', { section, people: peopleOf(table.people) })}
+        <strong>{onItWord}</strong>
+        {onItLine.slice(onItWord.length)}
       </p>
     </aside>
   );

@@ -1,4 +1,4 @@
-import { type Href, router, usePreventRemove } from 'expo-router';
+import { usePreventRemove } from 'expo-router';
 import { type ReactNode, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -24,9 +24,10 @@ import { OfflineBand } from '../guestList/GuestListFrame.tsx';
 import { ListSpeech } from '../guestList/GuestListSpeech.tsx';
 import { AreaStrip } from '../overviewStages/AreaStrip.tsx';
 import { BarWords, Dots, Mark } from '../overviewStages/StageMarks.tsx';
-import { EVENTS_HREF } from '../overviewStages/overviewStagesRules.ts';
+import { toEvents } from '../overviewStages/toEvents.ts';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { useAssistantWord } from '../overviewStages/useAssistantWord.ts';
+import { PhoneFoot, TabFade } from '../phoneFoot.tsx';
 import { Landscape } from '../settings/Frame.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
 
@@ -50,10 +51,6 @@ export function useFoot(): number {
 const NO_WAYS = {};
 const NOWHERE = () => undefined;
 const atOnce = (way: () => void) => way();
-
-function toEvents(): void {
-  router.dismissTo(EVENTS_HREF as Href);
-}
 
 interface FrameProps {
   area: Area;
@@ -138,7 +135,7 @@ function Framed({
         };
   useSystemBack(true, behind.go);
 
-  const page = (
+  const drawn = (
     <View style={styles.page}>
       <View
         style={{
@@ -220,7 +217,7 @@ function Framed({
       <View style={styles.grow}>{children}</View>
       {phone && (
         <>
-          <View style={styles.fade} pointerEvents="none" />
+          <TabFade />
           <EventBar
             bottom={tabBarFoot(insets.bottom)}
             at={AREA_WORDS[area]}
@@ -238,6 +235,7 @@ function Framed({
       )}
     </View>
   );
+  const page = <PhoneFoot tall={phone ? FOOT_FADE : null}>{drawn}</PhoneFoot>;
 
   if (phone) return page;
 
@@ -317,13 +315,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: 22,
     backgroundColor: tokens.colorCard,
-  },
-  fade: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: FOOT_FADE,
-    backgroundImage: BOARD.footFade,
   },
 });

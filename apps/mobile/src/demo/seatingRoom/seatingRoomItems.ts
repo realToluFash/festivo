@@ -6,12 +6,13 @@ import type { Floor } from './seatingRoomFlow.ts';
 import { type Tray, findGuests, trayOf } from './seatingRoomRules.ts';
 import { GROUP_ORDER } from './seatingRoomSample.ts';
 import { rowsOf } from './seatingRoomRows.ts';
+import { type Speech, nobodyFound, story } from './seatingRoomWords.ts';
 
 export type Item =
   | { kind: 'result'; key: string; side: 'seated' | 'waiting'; count: number; last: boolean }
   | { kind: 'found'; key: string; guest: SeatingGuest; ends: boolean }
   | { kind: 'party'; key: string; party: WaitingParty; last: boolean }
-  | { kind: 'nobody'; key: string }
+  | { kind: 'nobody'; key: string; widens: boolean }
   | { kind: 'everyone'; key: string; last: boolean }
   | { kind: 'tabs'; key: string }
   | { kind: 'place'; key: string; row: ListRow; first: boolean; last: boolean }
@@ -69,7 +70,7 @@ export function trayItems(plan: SeatingPlan, { filter }: Floor, tray: Tray): Ite
       last: found.waiting.length === 0 && !none,
     },
     ...parties(found.waiting),
-    ...(none ? [{ kind: 'nobody', key: 'nobody' } as const] : []),
+    ...(none ? [{ kind: 'nobody', key: 'nobody', widens: !filter.unsure } as const] : []),
   ];
 }
 
@@ -105,4 +106,37 @@ export function listOf(plan: SeatingPlan, floor: Floor): List {
     items: [...above, ...placeItems(rows, floor)],
     tabsAt: above.length,
   };
+}
+
+export const keyOf = (item: Item) => `${item.kind}.${item.key}`;
+
+/** What a search found, as it is read out. */
+export function resultWords(t: Speech['t'], items: readonly Item[]): string | null {
+  const said = items.flatMap((item) =>
+    item.kind === 'result'
+      ? [story(t, item.side === 'seated' ? 'seatedGroup' : 'notSeatedGroup', { count: item.count })]
+      : item.kind === 'nobody'
+        ? [nobodyFound(t, item.widens)]
+        : [],
+  );
+
+  return said.length === 0 ? null : said.join('. ');
+}
+
+/** The first heading with somebody under it, by its key. */
+export function answerOf(items: readonly Item[]): string | null {
+  const answer = items.find((item) => item.kind === 'result' && item.count > 0);
+
+  return answer == null ? null : keyOf(answer);
+}
+
+export const FOLDED = 'tray';
+export const ACTION = 'action';
+
+/** The first row or card of the list, by its key: with nobody's row out, the folded tray. A plan with no table has what can be done about it. */
+export function firstOf(items: readonly Item[], { tray }: Floor): string {
+  const first = items.find(({ kind }) => kind !== 'result' && kind !== 'tabs' && kind !== 'add');
+  if (first == null || first.kind === 'noTables') return ACTION;
+
+  return tray ? keyOf(first) : FOLDED;
 }

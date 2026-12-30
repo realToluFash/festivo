@@ -126,7 +126,10 @@ vi.mock('../../components/keyboardWatch.ts', () => ({
   useKeysUp: () => false,
   useWindowKeysCover: () => 0,
 }));
-vi.mock('../../components/screenReaderFocus.ts', () => ({ moveScreenReaderFocus: vi.fn() }));
+vi.mock('../../components/screenReaderFocus.ts', () => ({
+  moveScreenReaderFocus: vi.fn(),
+  useScreenReaderOn: () => false,
+}));
 vi.mock('../../components/settingsShell.ts', () => ({
   useShell: () => ({ layout: window.layout, tell: () => undefined }),
   useShellLayout: () => window.layout,

@@ -1,4 +1,3 @@
-import { type Href, router } from 'expo-router';
 import { type ReactNode, useContext, useState } from 'react';
 import { type LayoutChangeEvent, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -22,11 +21,14 @@ import {
   useMarkSize,
   useTextScale,
 } from '../overviewStages/StageMarks.tsx';
-import { EVENTS_HREF } from '../overviewStages/overviewStagesRules.ts';
+import { toEvents } from '../overviewStages/toEvents.ts';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { EventNamed } from '../overviewStages/EventNamed.tsx';
 import { useAssistantWord } from '../overviewStages/useAssistantWord.ts';
-import { BrokenAtDot } from '../OfflineBandBox.tsx';
+import { UnderBand, useBandFitted } from '../BandPlace.tsx';
+import { FOOT_FADE } from '../guestList/footFade.ts';
+import { useBrokenAtDot } from '../OfflineBandBox.tsx';
+import { PhoneFoot } from '../phoneFoot.tsx';
 import { TWICE } from './SeatingRoomBar.tsx';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
 import { SeatingInEvent, useToArea, useTold } from './seatingInEvent.ts';
@@ -44,6 +46,8 @@ interface FrameProps {
   /** The event stands under the bar, over a list that has gone past its title. */
   named: boolean;
   onNamed: (event: LayoutChangeEvent) => void;
+  /** Its foot fades under the tabs. A prompt that stays there has the list end over it instead. */
+  fades: boolean;
   onElse: (what: string) => void;
   children: ReactNode;
 }
@@ -54,13 +58,11 @@ export function SeatingRoomFrame(props: FrameProps) {
 
   return (
     <AssistantProvider start={{ ...startOf('titleMessages'), area: 'seating', titleIn: language }}>
-      <Framed {...props} />
+      <PhoneFoot tall={props.fades ? FOOT_FADE : 0}>
+        <Framed {...props} />
+      </PhoneFoot>
     </AssistantProvider>
   );
-}
-
-function toEvents(): void {
-  router.dismissTo(EVENTS_HREF as Href);
 }
 
 /** The way back, the assistant, the page's actions and the bell. On an iPad on its side the sidebar has the way back. */
@@ -140,24 +142,27 @@ function Framed({ offline, named, onNamed, onElse, children }: FrameProps) {
   const reader = useContext(SeatingInEvent)?.told.reader;
   const toArea = useToArea(onElse);
   const { event } = useTold();
-  const { language } = useSpeech();
+  const speech = useSpeech();
+  const { heard } = offlineWords(speech);
+  useReadOut(offline ? heard : null);
 
   return (
     <View style={styles.page}>
       <View style={{ paddingTop: insets.top, paddingHorizontal: tokens.spaceXxl }}>
         <PageBar onElse={onElse} />
       </View>
-      {offline && <OfflineBand />}
-      {named && (
-        <EventNamed
-          event={event}
-          language={language}
-          style={styles.named}
-          onLayout={onNamed}
-          testID="demo.seatingRoom.event"
-        />
-      )}
-      <View style={styles.grow}>{children}</View>
+      <UnderBand band={offline ? <OfflineBand /> : null} covered={false}>
+        {named && (
+          <EventNamed
+            event={event}
+            language={speech.language}
+            style={styles.named}
+            onLayout={onNamed}
+            testID="demo.seatingRoom.event"
+          />
+        )}
+        <View style={styles.grow}>{children}</View>
+      </UnderBand>
       <EventBar
         bottom={tabBarFoot(insets.bottom)}
         at={W.more}
@@ -175,27 +180,36 @@ function Framed({ offline, named, onNamed, onElse, children }: FrameProps) {
   );
 }
 
+function offlineWords(speech: ReturnType<typeof useSpeech>) {
+  const since = lastSeen(speech);
+  const line = speech.t('seating.changesNeedConnection');
+
+  return { since, line, heard: `${since}. ${line}` };
+}
+
 function OfflineBand() {
-  const speech = useSpeech();
-  const { t } = speech;
+  const { since, line, heard } = offlineWords(useSpeech());
   const mark = useMarkSize(16);
   const scale = useTextScale();
-  const since = lastSeen(speech);
-  const line = t('seating.changesNeedConnection');
-  useReadOut(`${since}. ${line}`);
+  const onFitted = useBandFitted();
+  const { fitted, drawn } = useBrokenAtDot({ words: since, maxFontSizeMultiplier: TWICE });
 
   return (
     <View
+      key={fitted ? 'fitted' : 'unmeasured'}
+      onLayout={({ nativeEvent }) => {
+        if (fitted) onFitted(nativeEvent.layout.height);
+      }}
       style={[styles.band, jewelled('topaz', 0)]}
       accessible
-      accessibilityLabel={`${since}. ${line}`}
+      accessibilityLabel={heard}
       testID="demo.seatingRoom.offline"
     >
       <View style={styles.bandLine}>
         <AtFirstLine on words={14 * Math.min(1, TWICE / scale)} mark={mark}>
           <Mark name="wifiOff" size={mark} ink={tokens.colorInkOnDark} weight={2.4} />
         </AtFirstLine>
-        <BrokenAtDot words={since} maxFontSizeMultiplier={TWICE} />
+        {drawn}
       </View>
       <Words
         size={13}

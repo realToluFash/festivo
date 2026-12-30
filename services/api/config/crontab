@@ -13,7 +13,7 @@
 38 3 * * * php /app/bin/console app:prune-staffing-records --no-interaction
 40 3 * * * php /app/bin/console app:prune-notification-items --no-interaction
 45 3 * * * php /app/bin/console app:prune-audit-entries --no-interaction
-48 3 * * * php /app/bin/console app:erase-member-failure-reasons --no-interaction
+48 3 * * * php /app/bin/console app:erase-email-failure-reasons --no-interaction
 50 3 * * * php /app/bin/console app:erase-staff-contacts --no-interaction
 51 3 * * * php /app/bin/console app:erase-staff-notice-links --no-interaction
 52 3 * * * php /app/bin/console app:erase-assistant-text --no-interaction

@@ -5,7 +5,6 @@ import {
   type LayoutChangeEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
-  ScrollView,
   type ScrollViewInstance,
   StyleSheet,
   View,
@@ -18,12 +17,14 @@ import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { type TextHandle, TitleCap } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { WideButton } from '../addingGuests/AddingGuestsParts.tsx';
+import { BandFirst, useBandPlace, useKeptAsBandGoes } from '../BandPlace.tsx';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
 import type { SampleEvent } from '../events/EventsSample.ts';
 import { FOOT_FADE } from '../guestList/footFade.ts';
 import type { OpenGuest } from '../guestList/GuestListScreen.tsx';
 import { AllergyChip, Avatar, ReplyMark } from '../guestList/GuestListParts.tsx';
 import { hiddenBehind } from '../layerHooks.ts';
+import { useLaid } from '../useLaid.ts';
 import { EventNamed } from '../overviewStages/EventNamed.tsx';
 import {
   AtFirstLine,
@@ -35,6 +36,7 @@ import {
 } from '../overviewStages/StageMarks.tsx';
 import { lineIsHeld } from '../overviewStages/overviewStagesFit.ts';
 import { BOARD, jewelFill } from '../overviewStages/overviewStagesTokens.ts';
+import { FootScroll, useEndsOver } from '../phoneFoot.tsx';
 import { PageCard, markOf } from './GuestPageCards.tsx';
 import { PaneBar } from './GuestPageMenu.tsx';
 import {
@@ -54,6 +56,7 @@ import {
   columnsOf,
   menuOf,
   noticesOf,
+  offers,
   seatSaidOf,
   sectionsOf,
   shortcutOf,
@@ -65,6 +68,7 @@ import {
   type Notice,
   type Speech,
   actionWords,
+  linkKeptWords,
   linkReplacedWords,
   needsRows,
   seatWords,
@@ -79,6 +83,7 @@ const PAGE_TOP = 4;
 
 const EVENT_ID = 'demo.guestPage.named';
 const SAID_ID = 'demo.guestPage.done';
+type Part = 'bar' | 'name' | 'stands' | 'reply' | 'way';
 const NAME_ID = 'demo.guestPage.titled';
 const STATUS_ID = 'demo.guestPage.stands';
 const BODY_ID = 'demo.guestPage.body';
@@ -107,6 +112,7 @@ export function GuestPage({
   guest,
   seat,
   stands,
+  offline,
   reported,
   visit,
   further,
@@ -122,6 +128,7 @@ export function GuestPage({
   guest: GuestDetails;
   seat: Seat | null;
   stands: Stands;
+  offline: boolean;
   reported: boolean;
   visit: Visit;
   further: boolean;
@@ -133,23 +140,40 @@ export function GuestPage({
 }) {
   const scroll = useRef<ScrollViewInstance>(null);
   const marked = useRef<ViewInstance>(null);
+  const invitation = useRef<ViewInstance>(null);
+  const link = useRef<ViewInstance>(null);
   const [startsFurther] = useState(further && !upright);
   const read = visit.read === 'read';
-  const page = usePlaceOnPage(scroll, marked, {
+  const endsOver = useEndsOver();
+  const { said } = visit;
+  const changed = read && said === 'linkChanged' && stands.manages;
+  const brought = useBrought(changed, open.companion != null && read ? open.press : null);
+  const page = usePlaceOnPage(scroll, brought.link ? invitation : marked, {
     further: startsFurther && read,
-    brings: open.companion != null && read ? open.press : null,
+    brings: brought.by,
     upright,
-    foot: open.foot,
+    foot: open.foot - endsOver,
   });
   const conversation = CONVERSATIONS[guest.fullName] ?? null;
   const sections = sectionsOf(guest, stands, { conversation: conversation != null });
   const menu = menuOf(guest, stands);
   const [passed, setPassed] = useState(false);
   const [tall, setTall] = useState({ kept: 0, page: 0 });
-  const held = lineIsHeld(tall.kept, tall.page - (upright ? 0 : FOOT_FADE));
+  const held = lineIsHeld(tall.kept, tall.page - (upright ? 0 : FOOT_FADE - endsOver));
   const header = useRef(0);
   const { toTop, forgets, scrolling } = page;
-  const { said } = visit;
+  const [laid, onLaid] = useLaid<Part>();
+  const { name: named, stands: under, reply, way } = laid;
+  const first = !read
+    ? way?.height
+    : named && under && reply && under.y + reply.y + reply.height - named.y;
+  const taken = open.pane ? (laid.bar?.height ?? 0) : upright ? 0 : FOOT_FADE;
+  const band = useBandPlace(
+    first == null || (open.pane && !open.alone) ? null : first + taken,
+    'over',
+  );
+  useKeptAsBandGoes(band, page.offset, (y) => scroll.current?.scrollTo({ y, animated: false }));
+  const passes = () => setPassed(page.offset.current > header.current + band.tall);
   const { language } = useSpeech();
   const room = useRoom();
   const gap = room(17);
@@ -160,42 +184,44 @@ export function GuestPage({
   const { name } = refs;
   useEffect(() => {
     if (covered || visit.read === 'loading') return undefined;
-    const move = setTimeout(() => moveScreenReaderFocus(name.current), SETTLED_MS);
+    const move = setTimeout(() => moveScreenReaderFocus(link.current ?? name.current), SETTLED_MS);
 
     return () => clearTimeout(move);
-  }, [covered, name, visit.read]);
+  }, [covered, name, visit.read, offline]);
   const notices = noticesOf(guest, stands, reported)
     .map(({ kind }) => kind)
     .join(' ');
   const was = useRef({ said, notices });
   useEffect(() => {
     const { current } = was;
-    if ((said != null && said !== current.said) || notices !== current.notices) toTop();
+    const speaks = said != null && said !== 'linkChanged' && said !== current.said;
+    if (speaks || notices !== current.notices) toTop();
     was.current = { said, notices };
   }, [said, notices, toTop]);
 
   return (
     <View style={styles.grow}>
       {open.pane && (
-        <PaneBar
-          alone={open.alone}
-          outside={open.outside}
-          guest={guest.fullName}
-          passed={read && passed}
-          side={open.side}
-          opener={refs.dots}
-          open={visit.over === 'menu'}
-          onClose={open.onClose}
-          onActions={read && menu.length > 0 ? () => onOver('menu', refs.dots.current) : null}
-        />
+        <View onLayout={onLaid('bar')} testID="demo.guestPage.bar">
+          <PaneBar
+            alone={open.alone}
+            outside={open.outside}
+            guest={guest.fullName}
+            passed={read && passed}
+            side={open.side}
+            opener={refs.dots}
+            open={visit.over === 'menu'}
+            onClose={open.onClose}
+            onActions={read && menu.length > 0 ? () => onOver('menu', refs.dots.current) : null}
+          />
+        </View>
       )}
-      <ScrollView
+      <FootScroll
         ref={scroll}
+        foot={open.foot}
+        covered={() => (held && !open.pane ? tall.kept : 0)}
         style={styles.grow}
-        contentContainerStyle={[
-          styles.page,
-          { paddingHorizontal: open.side, paddingBottom: open.foot },
-        ]}
+        contentContainerStyle={[styles.page, { paddingHorizontal: open.side }]}
         showsVerticalScrollIndicator={false}
         testID="demo.guestPage"
         {...scrolling}
@@ -206,9 +232,14 @@ export function GuestPage({
         }}
         onScroll={(event: NativeSyntheticEvent<NativeScrollEvent>) => {
           scrolling.onScroll(event);
-          setPassed(event.nativeEvent.contentOffset.y > header.current);
+          passes();
+        }}
+        onContentSizeChange={(width: number, height: number) => {
+          scrolling.onContentSizeChange(width, height);
+          passes();
         }}
       >
+        <BandFirst band={band} above={PAGE_TOP} side={open.side} />
         <View
           key={read ? 'read' : 'nobody'}
           experimental_accessibilityOrder={read ? READS : READS_NOBODY}
@@ -229,6 +260,7 @@ export function GuestPage({
                   gone={visit.read === 'gone'}
                   heading={refs.name}
                   onPress={visit.read === 'gone' ? open.onClose : onRetry}
+                  onWay={onLaid('way')}
                 />
               )}
             </View>
@@ -251,6 +283,7 @@ export function GuestPage({
                   phone={!open.pane && !upright}
                   upright={upright}
                   heading={refs.name}
+                  onLaid={onLaid}
                 />
               </View>
             </>
@@ -266,6 +299,7 @@ export function GuestPage({
               menu={menu}
               said={said}
               fills={!open.pane && !upright}
+              pane={open.pane}
               upright={upright}
               onAction={onAction}
             />
@@ -286,7 +320,12 @@ export function GuestPage({
                   {column
                     .filter((section) => section !== 'conversation' || !sections.includes('seat'))
                     .map((section) => (
-                      <View key={section} onLayout={page.onSection(section, at)}>
+                      <View
+                        key={section}
+                        ref={section === 'invitation' ? invitation : undefined}
+                        collapsable={false}
+                        onLayout={page.onSection(section, at)}
+                      >
                         <PageCard
                           section={section}
                           guest={guest}
@@ -295,6 +334,7 @@ export function GuestPage({
                           conversation={conversation}
                           from={open.companion}
                           marked={marked}
+                          changed={changed ? link : undefined}
                           onSeat={(from) => onOver('seat', from)}
                           onConversation={(from) => onOver('conversation', from)}
                         />
@@ -305,7 +345,7 @@ export function GuestPage({
             </View>
           </>
         )}
-      </ScrollView>
+      </FootScroll>
       {!open.pane && read && (
         <WhoKept
           name={guest.fullName}
@@ -317,6 +357,18 @@ export function GuestPage({
       )}
     </View>
   );
+}
+
+/** What the page last came to, kept once a changed link is no longer said, so that a press already answered is not answered again. */
+function useBrought(changed: boolean, press: object | null): { link: boolean; by: object | null } {
+  const next = (link: boolean) => ({ changed, press, link, by: link ? {} : press });
+  const [brought, setBrought] = useState(() => next(changed));
+  if (changed === brought.changed && press === brought.press) return brought;
+  const link = changed && (!brought.changed || press == null);
+  const now = link || press !== brought.press ? next(link) : { ...brought, changed };
+  setBrought(now);
+
+  return now;
 }
 
 /** As tall as the kept words are drawn, so the page under them has the screen at the largest text. */
@@ -366,6 +418,7 @@ function Who({
   phone,
   upright,
   heading,
+  onLaid,
 }: {
   guest: GuestDetails;
   stands: Stands;
@@ -373,6 +426,7 @@ function Who({
   phone: boolean;
   upright: boolean;
   heading: RefObject<TextHandle | null>;
+  onLaid: (part: Part) => (event: LayoutChangeEvent) => void;
 }) {
   const { t } = useSpeech();
   const reply = shownReply(guest);
@@ -390,7 +444,7 @@ function Who({
     <View style={over ? styles.whoUnder : [styles.who, { gap: room(14) }]}>
       <Avatar name={guest.fullName} {...(over ? SMALL : { size: avatar })} />
       <View style={over ? styles.underWords : [styles.whoWords, { minHeight: avatar }]}>
-        <View nativeID={NAME_ID}>
+        <View nativeID={NAME_ID} onLayout={onLaid('name')} testID="demo.guestPage.whose">
           <FittedWords
             ref={heading}
             size={upright ? 28 : 24}
@@ -407,11 +461,16 @@ function Who({
         <View
           nativeID={STATUS_ID}
           style={styles.standing}
+          onLayout={onLaid('stands')}
           accessible
           accessibilityLabel={place == null ? word : sentences([word, place])}
           testID="demo.guestPage.status"
         >
-          <View style={styles.status}>
+          <View
+            style={styles.status}
+            onLayout={onLaid('reply')}
+            testID="demo.guestPage.status.reply"
+          >
             <ReplyMark standing={markOf(reply)} size={18} />
             <PillWords size={16} line={1.25} weight="semibold" style={styles.shrink}>
               {word}
@@ -516,13 +575,20 @@ const FAILED: Readonly<Partial<Record<Said, string>>> = {
   offline: 'guestList.offlineRefused',
 };
 
-function failureOf(speech: Speech, said: Said | null, menu: Menu): string | null {
-  if (said === 'unmarkFailed') return unmarkFailureWords(speech.t, menu);
-  if (said === 'notReplacedOffline') return story(speech.t, 'notReplacedOffline');
+function failureOf(
+  { t }: Speech,
+  said: Said | null,
+  menu: Menu,
+  pane: boolean,
+): { title: string; aloud?: string } | null {
+  if (said === 'unmarkFailed') return { title: unmarkFailureWords(t, menu) };
+  if (said === 'notReplacedOffline') return { title: story(t, 'notReplacedOffline') };
+  if (said === 'linkKept')
+    return linkKeptWords(t, offers(menu, 'replace') ? (pane ? 'pane' : 'menu') : null);
 
   const key = said == null ? undefined : FAILED[said];
 
-  return key == null ? null : speech.t(key);
+  return key == null ? null : { title: t(key) };
 }
 
 const LOOKS: Record<Standing['kind'], NoticeLook> = {
@@ -538,6 +604,7 @@ function Notices({
   menu,
   said,
   fills,
+  pane,
   upright,
   onAction,
 }: {
@@ -547,6 +614,7 @@ function Notices({
   menu: Menu;
   said: Said | null;
   fills: boolean;
+  pane: boolean;
   upright: boolean;
   onAction: Act;
 }) {
@@ -555,9 +623,9 @@ function Notices({
   const own = useRef<ViewInstance>(null);
   const room = useRoom();
   const step = shortcutOf(guest, stands);
-  const failure = failureOf(speech, said, menu);
+  const failure = failureOf(speech, said, menu, pane);
   const standing = noticesOf(guest, stands, reported);
-  useReadOut(failure);
+  useReadOut(failure?.aloud ?? failure?.title ?? null);
   if (step == null && failure == null && standing.length === 0) return null;
 
   return (
@@ -574,9 +642,7 @@ function Notices({
           />
         </View>
       )}
-      {failure != null && (
-        <NoticeCard look="ruby" title={failure} testID="demo.guestPage.notDone" />
-      )}
+      {failure != null && <NoticeCard look="ruby" {...failure} testID="demo.guestPage.notDone" />}
       {standing.map((one) => {
         const fix = one.kind === 'reported' ? 'replace' : one.kind === 'closed' ? one.fix : null;
 

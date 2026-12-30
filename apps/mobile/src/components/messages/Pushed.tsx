@@ -1,6 +1,7 @@
 import { type ReactNode, useLayoutEffect, useState } from 'react';
-import { Animated, Easing, StyleSheet, useWindowDimensions } from 'react-native';
+import { Animated, Easing, StyleSheet } from 'react-native';
 
+import { useWindowDimensions } from '../../layout/useWindowDimensions.ts';
 import { useReducedMotionSetting } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { PushFinished } from './pushFinished.ts';
@@ -8,19 +9,32 @@ import { PushFinished } from './pushFinished.ts';
 interface PushedProps {
   children: ReactNode;
   drag?: Animated.Value | undefined;
+  /** Drawn at once where the page under it stood, with no slide or fade; read as it mounts. */
+  inPlace?: boolean;
+  /** On screen, so what it covers may change unseen. */
+  onDrawn?: () => void;
 }
 
 export function Pushed(props: PushedProps) {
   const reduced = useReducedMotionSetting();
+  const [inPlace] = useState(props.inPlace === true);
 
-  return reduced == null ? null : <PagePush {...props} reduced={reduced} />;
+  return reduced == null && !inPlace ? null : (
+    <PagePush {...props} inPlace={inPlace} reduced={reduced ?? false} />
+  );
 }
 
-function PagePush({ children, drag, reduced }: PushedProps & { reduced: boolean }) {
+function PagePush({
+  children,
+  drag,
+  inPlace = false,
+  onDrawn,
+  reduced,
+}: PushedProps & { reduced: boolean }) {
   const { width } = useWindowDimensions();
-  const [shift] = useState(() => new Animated.Value(reduced ? 0 : width));
-  const [shown] = useState(() => new Animated.Value(reduced ? 0 : 1));
-  const [finished, setFinished] = useState(false);
+  const [shift] = useState(() => new Animated.Value(reduced || inPlace ? 0 : width));
+  const [shown] = useState(() => new Animated.Value(reduced && !inPlace ? 0 : 1));
+  const [finished, setFinished] = useState(inPlace);
 
   useLayoutEffect(() => {
     if (finished) return;
@@ -45,6 +59,7 @@ function PagePush({ children, drag, reduced }: PushedProps & { reduced: boolean 
 
   return (
     <Animated.View
+      onLayout={onDrawn}
       style={[
         styles.pushed,
         {

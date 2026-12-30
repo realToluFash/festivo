@@ -38,7 +38,17 @@ const BOARDS: Readonly<Record<PadKey, readonly [title: string, what: string]>> =
   landmarks: ['Landmarks near tables', 'Each name keeps clear of the tables'],
   'dragging-chair': ['A guest carried over a chair', 'The chair under the name is ringed'],
   'list-end': ['List, scrolled to its end', 'The last table opened'],
-  nobody: ['A search that finds nobody', 'The search can be cleared'],
+  'nobody-coming': [
+    'A search, nobody who is coming',
+    'Include Not sure yet and No reply turns the switch on',
+  ],
+  'nobody-coming-keyboard': [
+    'Nobody who is coming, the keyboard open',
+    'On its side: the answer stands over the keys, and a row of the sidebar they cut takes no press',
+  ],
+  'unsure-included': ['Not sure yet and No reply included', 'A quick second tap opens nobody'],
+  nobody: ['A search that finds nobody at all', 'The search can be cleared'],
+  'no-reply-included': ['Somebody who has not replied, found', 'The row says No reply'],
   both: ['A search, seated and not seated', 'Two groups, each with its count'],
   'seat-lost': [
     'The found guest has no seat now',
@@ -76,6 +86,10 @@ const BOARDS: Readonly<Record<PadKey, readonly [title: string, what: string]>> =
     'The pick is let go, and the room shows who is there now',
   ],
   view: ['For a member who can view', 'Nothing moves, and nobody is seated'],
+  'view-nobody-coming': [
+    'Nobody who is coming, for a member who can view',
+    'The search can include the others, and no row is pressed',
+  ],
   'view-seat': ['Show seat, for a member who can view', 'And no pick'],
   offline: ['Offline', 'The plan as last loaded'],
   empty: ['The plan, empty', 'Add is in the bar above'],
@@ -100,6 +114,7 @@ const SHORT: Record<string, string> = {
   SeatingRefinedPlan: 'refined plan',
   SeatingOpenPoints: 'open points',
   SeatingOpenPointsMore: 'open points',
+  SeatingEmptySearch: 'empty search',
 };
 
 function drawnAs(state: PadKey): string {

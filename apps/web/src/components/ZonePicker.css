@@ -1,13 +1,17 @@
+/* The box grows with a zone that wraps, so its offset never leaves the border (sc-220501). */
 .desk-box.zone-field {
   position: relative;
+  height: auto;
+  min-height: 52px;
   padding: 0;
 }
 
-.zone-field .zone-open {
+.desk-box.zone-field .zone-open {
   flex: 1;
+  align-self: stretch;
   min-width: 0;
-  height: 100%;
-  padding: 0 44px 0 var(--spaceXl);
+  height: auto;
+  padding: var(--spaceXs) 44px var(--spaceXs) var(--spaceXl);
   border: 0;
   border-radius: inherit;
   outline: none;

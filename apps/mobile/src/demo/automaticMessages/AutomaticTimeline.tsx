@@ -1,8 +1,6 @@
 import { type RefObject, useImperativeHandle, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
-  Pressable,
-  ScrollView,
   type ScrollViewInstance,
   StyleSheet,
   View,
@@ -17,14 +15,21 @@ import { tokens } from '../../theme/tokens.ts';
 import { KitMark, Notice } from '../coverEditor/CoverEditorKit.tsx';
 import { useLayerScroll } from '../layerHooks.ts';
 import { PillWords, Words, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
+import { FootScroll, useEndsOver } from '../phoneFoot.tsx';
+import { Pressable } from '../pressedRow.tsx';
+import { EventLine } from '../writeToGuests/WriteEvent.tsx';
 import { HelpLine } from '../writeToGuests/WriteParts.tsx';
 import type { Act, Flow } from './automaticFlow.ts';
 import { sendTime, warningWords } from './automaticLines.ts';
 import { type Warning, warningsOf } from './automaticPaid.ts';
 import { type Hold, INK2, NoteLine } from './AutomaticParts.tsx';
 import { Rail } from './AutomaticRail.tsx';
+import { ReplyBySaved } from './AutomaticReplyBy.tsx';
 import { useWords } from './AutomaticSpeech.tsx';
 import { story } from './automaticWords.ts';
+
+const TITLE_ID = 'demo.automatic.title';
+const EVENT_ID = 'demo.automatic.event';
 
 export type Where = 'above' | 'on' | 'below';
 
@@ -35,6 +40,8 @@ export interface Scroller {
   finds: (row: { y: number; height: number }, then: (where: Where) => void) => void;
   /** Goes on only where not all of `line` is over the tabs, and then until its card ends over them, never past the line's first words. */
   show: (line: ViewInstance, card: ViewInstance, glides: boolean) => void;
+  /** Moves by the least that has all of a notice in sight, or its first words where it is taller than the page. */
+  shows: (notice: ViewInstance) => void;
   /** To the page's end, or as near it as keeps a line's first words in sight. */
   toEnd: (line: ViewInstance) => void;
 }
@@ -74,15 +81,18 @@ export function Timeline({
   const scroll = useRef<ScrollViewInstance>(null);
   const tall = useRef(0);
   const body = useLayerScroll(scroll, {});
+  const endsOver = useEndsOver();
   const { setup } = flow.live;
 
   const by = (down: number, animated = false) => {
     if (Math.abs(down) < 1) return;
     scroll.current?.scrollTo({ y: Math.max(0, body.offset.current + down), animated });
   };
+  const glide = (down: number) =>
+    void AccessibilityInfo.isReduceMotionEnabled().then((still) => by(down, !still));
   const inWindow = (then: (top: number, floor: number) => void) =>
     (scroll.current as unknown as ViewInstance | null)?.measureInWindow((_x, top, _wide, room) =>
-      then(top, top + room - inset.foot),
+      then(top, top + room + endsOver - inset.foot),
     );
 
   useImperativeHandle(scroller, () => ({
@@ -102,28 +112,34 @@ export function Timeline({
             const least = glides ? over : cardY + cardHeight + inset.clear - floor;
             const down = Math.min(least, y - top - LINE_KEPT);
             if (!glides) by(down);
-            else void AccessibilityInfo.isReduceMotionEnabled().then((still) => by(down, !still));
+            else glide(down);
           });
+        }),
+      ),
+    shows: (notice) =>
+      inWindow((top, floor) =>
+        notice.measureInWindow((_x, y, _wide, height) => {
+          const over = y - top - LINE_KEPT;
+          const under = y + height + LINE_KEPT - (floor + inset.foot - inset.fade);
+          if (over < 0) glide(over);
+          else if (under > 0) glide(Math.min(over, under));
         }),
       ),
     toEnd: (line) =>
       inWindow((top, floor) =>
         line.measureInWindow((_x, y) => {
-          const room = floor + inset.foot - top;
+          const room = floor + inset.foot - endsOver - top;
           by(Math.min(tall.current - room - body.offset.current, y - top - LINE_KEPT));
         }),
       ),
   }));
 
   return (
-    <ScrollView
+    <FootScroll
       ref={scroll}
+      foot={inset.foot}
       style={styles.grow}
-      contentContainerStyle={{
-        paddingTop: inset.top,
-        paddingHorizontal: inset.side,
-        paddingBottom: inset.foot,
-      }}
+      contentContainerStyle={{ paddingTop: inset.top, paddingHorizontal: inset.side }}
       showsVerticalScrollIndicator={false}
       scrollEventThrottle={16}
       // On an iPad, iOS takes a press on a sheet's Close for its own way to the top, after it has closed.
@@ -141,18 +157,25 @@ export function Timeline({
       testID="demo.automatic.timeline"
     >
       <ScreenScroll.Provider value={body.screenScroll}>
-        <View style={styles.title}>
-          <Words
-            ref={titleRef}
-            size={size}
-            line={1.1}
-            weight="bold"
-            tracking={-0.02}
-            accessible
-            accessibilityRole="header"
-          >
-            {t('eventMessages.automatic.heading')}
-          </Words>
+        <View experimental_accessibilityOrder={phone ? [TITLE_ID, EVENT_ID] : undefined}>
+          {phone && (
+            <View nativeID={EVENT_ID}>
+              <EventLine />
+            </View>
+          )}
+          <View nativeID={TITLE_ID} style={styles.title}>
+            <Words
+              ref={titleRef}
+              size={size}
+              line={1.1}
+              weight="bold"
+              tracking={-0.02}
+              accessible
+              accessibilityRole="header"
+            >
+              {t('eventMessages.automatic.heading')}
+            </Words>
+          </View>
         </View>
         <View style={[styles.under, stacked && styles.underStacked]}>
           <Words size={15} ink={INK2} figures accessible style={styles.shrink}>
@@ -166,6 +189,7 @@ export function Timeline({
           </View>
         )}
         <View style={styles.below}>
+          {flow.dated && <ReplyBySaved setup={setup} hold={hold} />}
           {!setup.live && <NoteLine testID="demo.automatic.draft">{story(t, 'whenLive')}</NoteLine>}
           {warningsOf(setup).map((warning) => (
             <CreditsNotice
@@ -187,7 +211,7 @@ export function Timeline({
           )}
         </View>
       </ScreenScroll.Provider>
-    </ScrollView>
+    </FootScroll>
   );
 }
 

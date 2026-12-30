@@ -42,8 +42,8 @@ export const OVERVIEW_STAGES_BOARDS: readonly OverviewStagesBoard[] = [
     href: stagesHref('setupEndedView'),
   },
   {
-    title: 'Setting up, the end has passed: Make live refused',
-    what: 'The app’s refusal, as Make live gives it anywhere else once a draft’s end has passed; Change dates opens the dates of this same draft',
+    title: 'Make live, the end passed meanwhile',
+    what: 'The question has closed on Setting up as it is now, with Needed to go live in view and focused, the app’s sentence and Change dates (board 135)',
     href: stagesHref('setupEndedAsked'),
   },
   {
@@ -65,6 +65,86 @@ export const OVERVIEW_STAGES_BOARDS: readonly OverviewStagesBoard[] = [
     title: 'Setting up, the name let go below 240 points',
     what: 'In a window 2 points shorter: 238 or 239 would be left, so the name scrolls away with the cover and is read again at the top (boards 109 and 110)',
     href: stagesHref('setupNameGoes'),
+  },
+  {
+    title: 'Make live, the question',
+    what: 'Make live filled and first, Not yet under it; no press counts until the question has settled with focus on its title. At the largest text it scrolls on a phone and widens on an iPad until all of it is in view (boards 117, 118, 119, 120, 123 and 124)',
+    href: stagesHref('makeLive'),
+  },
+  {
+    title: 'Make live, the question at its end',
+    what: 'At the largest text on a small iPhone: both buttons whole and the shade gone (board 121)',
+    href: stagesHref('makeLive', true),
+  },
+  {
+    title: 'Make live, at 200% on a 360 by 640 phone',
+    what: 'On a phone, in a window of that size: Make live is under the faded edge, and a press or a drag there shows the end and starts nothing (board 122)',
+    href: stagesHref('makeLive200'),
+  },
+  {
+    title: 'Make live, at 200%, at its end',
+    what: 'Both buttons whole; a new press makes the event live (board 131)',
+    href: stagesHref('makeLive200', true),
+  },
+  {
+    title: 'Make live, a word wider than the line',
+    what: 'At the largest text the title steps down to keep the word whole; the sentence keeps the chosen size (board 128)',
+    href: stagesHref('makeLiveLongWord'),
+  },
+  {
+    title: 'Make live, being made live',
+    what: 'The turning mark where Make live was, nothing moved; no button, Back or Escape answers. It stays for eight seconds, then the event is live (board 125)',
+    href: stagesHref('makeLiveMaking200'),
+  },
+  {
+    title: 'Make live, a first try that fails',
+    what: 'Press Make live: the app’s line comes over the buttons, which stay where they were. A new press makes the event live',
+    href: stagesHref('makeLiveFails'),
+  },
+  {
+    title: 'Make live, not made live',
+    what: 'At 200% on a 360 by 640 phone, as a failed try leaves it (board 126)',
+    href: stagesHref('makeLiveFailed200'),
+  },
+  {
+    title: 'Make live, renamed while it is asked',
+    what: 'Press Make live: it stays a draft, and the question is back at its top with the new name. A new press makes it live',
+    href: stagesHref('makeLiveRenames'),
+  },
+  {
+    title: 'Make live, renamed meanwhile',
+    what: 'At 200% on a 360 by 640 phone, back at its top with the new name (board 133)',
+    href: stagesHref('makeLiveRenamed200'),
+  },
+  {
+    title: 'Make live, made live by somebody else while it is asked',
+    what: 'Press Make live: the app’s message comes in its place, with Close alone, over the live page',
+    href: stagesHref('makeLiveTaken'),
+  },
+  {
+    title: 'Make live, made live by somebody else',
+    what: 'The app’s message over the live page; Close shows it (board 129)',
+    href: stagesHref('makeLiveByOther'),
+  },
+  {
+    title: 'Make live, made live by somebody else, at 200%',
+    what: 'The same message on a 360 by 640 phone (board 130)',
+    href: stagesHref('makeLiveByOther200'),
+  },
+  {
+    title: 'Make live, its last host removed while it is asked',
+    what: 'Press Make live: the question closes on Setting up as it is now, with Needed to go live in view and focused and nothing more said',
+    href: stagesHref('makeLiveHostGoes'),
+  },
+  {
+    title: 'Make live, the last host removed meanwhile',
+    what: 'Setting up as the question leaves it: No hosts yet, and Add a host (board 134)',
+    href: stagesHref('makeLiveHostGone'),
+  },
+  {
+    title: 'Make live, its end passes while it is asked',
+    what: 'Press Make live: the question closes on Setting up as it is now, with the app’s sentence and Change dates',
+    href: stagesHref('makeLiveEnds'),
   },
   {
     title: 'Planning',
@@ -210,6 +290,56 @@ export const OVERVIEW_STAGES_BOARDS: readonly OverviewStagesBoard[] = [
     title: 'Who’s here, two people of one name, one job and one station',
     what: 'Main hall opened names Wale Akande (Waiter, person 1 of 2) and Wale Akande (Waiter, person 2 of 2)',
     href: whosHereStateHref('daySameAll'),
+  },
+  {
+    title: 'Who’s here on an iPad at the accessibility text sizes, People',
+    what: 'Set the iPad’s text to an accessibility size first. One pane at a time behind People and Stations, whichever way up the iPad is; the bar keeps Hours worked and Someone’s at the door on as many rows as they need, and the four filters stand four, two or one to a row as they fit (screens 138, 142, 143 and 145)',
+    href: whosHereStateHref('day', { view: 'people' }),
+  },
+  {
+    title: 'Who’s here on an iPad at the accessibility text sizes, Ngozi Eze’s actions',
+    what: 'The same page scrolled until Call and Cover are clear of the fade. While the fade is over any part of them they take no press, and a drag there scrolls (screen 139)',
+    href: whosHereStateHref('day', { view: 'people', at: 'cover' }),
+  },
+  {
+    title: 'Who’s here on an iPad at the accessibility text sizes, Stations',
+    what: 'Bar with nobody on it, and Cover under its words (screens 140 and 144)',
+    href: whosHereStateHref('day', { view: 'stations' }),
+  },
+  {
+    title: 'Who’s here on an iPad at the accessibility text sizes, offline',
+    what: 'Not live under the title; Cover is off with its reason beside it, or under it where both do not fit on one row (screen 141)',
+    href: whosHereStateHref('dayOffline', { view: 'stations' }),
+  },
+  {
+    title: 'Who’s here on an iPad at the accessibility text sizes, a longer name',
+    what: 'Adesewa Oluwadamilola Adeyemi-Balogun is late, the name whole beside its initials (screen 146)',
+    href: whosHereStateHref('dayLongLate', { view: 'people' }),
+  },
+  {
+    title: 'Who’s here in a narrow window of an iPad, at the accessibility text sizes',
+    what: 'The page in a window 507 points wide, as beside another app: Staff and the event’s name stay in the bar, and the two actions lead the page and scroll away with it (screen 147). On a phone it is the phone’s page',
+    href: whosHereStateHref('dayNarrow', { view: 'people' }),
+  },
+  {
+    title: 'Who’s here in a narrow window of an iPad, Ngozi Eze’s actions',
+    what: 'The narrow window scrolled until Call and Cover are clear of the fade, with the two actions gone from view (screen 148)',
+    href: whosHereStateHref('dayNarrow', { view: 'people', at: 'cover' }),
+  },
+  {
+    title: 'Who’s here on an iPad at the accessibility text sizes, Cover open',
+    what: 'Cover takes the whole window, with Cancel where the bar stood and Ifeoma Nduka chosen. Below those sizes it opens beside the roster as before (screen 149)',
+    href: whosHereStateHref('dayCoverOpen', { view: 'people' }),
+  },
+  {
+    title: 'Who’s here on an iPad at the accessibility text sizes, the end of Cover',
+    what: 'The longer name chosen: what the move does to both stations, then the move, at the end of the same scroll (screens 150 and 151)',
+    href: whosHereStateHref('dayCoverLong', { view: 'people', at: 'end' }),
+  },
+  {
+    title: 'Who’s here in a narrow window of an iPad, the connection lost in Cover',
+    what: 'Not live and when it was last updated, above Everyone else here; the person stays chosen and both stations still say what the move would do; the move is off, with Needs a connection to move anyone under it (screen 175)',
+    href: whosHereStateHref('dayNarrowCoverOffline', { view: 'people', at: 'end' }),
   },
   {
     title: 'On the day, a station left empty and an Undo that came too late',

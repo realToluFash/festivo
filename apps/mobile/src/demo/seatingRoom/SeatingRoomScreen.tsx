@@ -142,6 +142,7 @@ function PhonePage({ state }: { state: StateKey }) {
           offline={!floor.online && floor.reading === 'ready'}
           named={held}
           onNamed={onTall}
+          fades={!(overPage && stays)}
           onElse={onElse}
         >
           <SeatingRoomPhone

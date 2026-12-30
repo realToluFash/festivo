@@ -50,8 +50,12 @@ vi.mock('../../components/useSystemBack.ts', () => ({
   },
 }));
 vi.mock('../../components/ReadOut.tsx', () => ({ useReadOut: () => undefined }));
+vi.mock('../../components/Text.tsx', async () => ({
+  TitleCap: (await import('react')).createContext<number | null>(null),
+}));
 vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 60, tabBarFoot: () => 0 }));
 vi.mock('../OfflineBandBox.tsx', () => ({ OfflineBandBox: () => null }));
+vi.mock('../phoneFoot.tsx', () => ({ PhoneFoot: Drawn, TabFade: () => null }));
 vi.mock('../assistant/AssistantState.tsx', () => ({
   AssistantProvider: ({ start, children }: ComponentProps<typeof AssistantProvider>) => {
     frame.in = start.titleIn;

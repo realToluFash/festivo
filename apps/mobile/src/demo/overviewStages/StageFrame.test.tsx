@@ -1,11 +1,15 @@
 // @vitest-environment jsdom
 import { type ComponentProps, type ReactNode, type Ref, act, useContext } from 'react';
+import type { ViewInstance } from 'react-native';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { OfflineBandBox } from '../OfflineBandBox.tsx';
 import { NeedsCard } from './StageCards.tsx';
+import { StageCover } from './StageCover.tsx';
 import { StageFrame } from './StageFrame.tsx';
 import { MainAction } from './StageMarks.tsx';
+import { nameLeaves } from './overviewStagesFit.ts';
 import { shownSample, staged, TOLD } from './overviewStagesSample.ts';
 
 type Edges = readonly [top: number, bottom: number];
@@ -13,16 +17,25 @@ type Edges = readonly [top: number, bottom: number];
 const phone = vi.hoisted(() => ({
   layout: 'phone',
   scale: 1,
+  reader: false,
   edges: {} as Record<string, readonly [number, number]>,
   drawn: {} as Record<string, Record<string, unknown>>,
   texts: [] as Record<string, unknown>[],
   hidden: [] as (string | null)[],
+  takes: null as ((event: object) => boolean) | null,
+  focused: null as ((event: object) => void) | null,
   wentTo: [] as number[],
 }));
 
 vi.mock('react-native', () => {
   const keep = (testID: string | undefined, props: Record<string, unknown>) => {
     if (testID != null) phone.drawn[testID] = props;
+    const { onStartShouldSetResponderCapture: takes, onFocus: focused } = props as {
+      onStartShouldSetResponderCapture?: (event: object) => boolean;
+      onFocus?: (event: object) => void;
+    };
+    if (takes != null) phone.takes = takes;
+    if (focused != null) phone.focused = focused;
   };
   const Box = ({
     children,
@@ -68,6 +81,10 @@ vi.mock('expo-router', () => ({ router: {}, useFocusEffect: () => undefined }));
 vi.mock('expo-localization', () => ({ getLocales: () => [{ languageTag: 'en-GB' }] }));
 vi.mock('../../components/Glyph.tsx', () => ({ Glyph: () => null }));
 vi.mock('../../components/ReadOut.tsx', () => ({ useReadOut: () => undefined }));
+vi.mock('../../components/Screen.tsx', () => ({ useWindowOrigin: () => 0 }));
+vi.mock('../../components/screenReaderFocus.ts', () => ({
+  useScreenReaderOn: () => phone.reader,
+}));
 vi.mock('../../components/Summary.tsx', () => ({}));
 vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 64, tabBarFoot: () => 12 }));
 vi.mock('../../components/settingsShell.ts', () => ({
@@ -87,6 +104,7 @@ vi.mock('../../components/Text.tsx', async () => {
 });
 vi.mock('../../components/Title.tsx', async () => ({
   PageTitleDrawn: (await import('react')).createContext(undefined),
+  usePageTitleDrawn: () => undefined,
   useDrawnWidths: () => ({ ready: true, widest: () => 0, measure: null }),
   useTitleCap: () => ({ cap: 43, onDrawn: undefined }),
 }));
@@ -96,6 +114,17 @@ vi.mock('../events/EventFrame.tsx', () => ({
   MoreSheet: () => null,
 }));
 vi.mock('../pagePattern/PagePatternParts.tsx', () => ({ ActionsMenu: () => null }));
+vi.mock('../OfflineBandBox.tsx', async () => {
+  const { View } = await import('react-native');
+
+  return {
+    OfflineBandBox: ({ words, onFitted, testID }: ComponentProps<typeof OfflineBandBox>) => (
+      <View onLayout={({ nativeEvent }) => onFitted?.(nativeEvent.layout.height)} testID={testID}>
+        {words}
+      </View>
+    ),
+  };
+});
 vi.mock('../settings/Frame.tsx', () => ({
   Landscape: ({ children }: { children: ReactNode }) => children,
 }));
@@ -120,7 +149,16 @@ const edgesOf = (node: Element): Edges => {
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  Object.assign(phone, { layout: 'phone', scale: 1, edges: {}, drawn: {}, texts: [], wentTo: [] });
+  Object.assign(phone, {
+    layout: 'phone',
+    scale: 1,
+    reader: false,
+    edges: {},
+    drawn: {},
+    texts: [],
+    wentTo: [],
+    takes: null,
+  });
   Object.assign(HTMLElement.prototype, {
     measureInWindow(this: HTMLElement, tell: (...box: number[]) => void) {
       const [top, bottom] = edgesOf(this);
@@ -146,10 +184,13 @@ function Cards({ live }: { live: boolean }) {
   ) : (
     <>
       <div ref={place?.heading as Ref<HTMLDivElement>} data-testid="heading" />
+      <div ref={place?.needed as Ref<HTMLDivElement>} data-testid="needed" />
       <div ref={place?.action as Ref<HTMLDivElement>} data-testid="row" />
     </>
   );
 }
+
+const needed = { current: null as ViewInstance | null };
 
 function draw(change: Partial<ComponentProps<typeof StageFrame>> = {}, told = TOLD.setup) {
   const { fromTop = 0 } = change;
@@ -169,9 +210,11 @@ function draw(change: Partial<ComponentProps<typeof StageFrame>> = {}, told = TO
         bar={null}
         barTop={null}
         fromTop={fromTop}
+        neededRef={needed}
         {...change}
       >
-        <Cards live={fromTop > 0} />
+        {change.children}
+        <Cards live={staged(told).stage === 'planning'} />
       </StageFrame>,
     ),
   );
@@ -179,9 +222,11 @@ function draw(change: Partial<ComponentProps<typeof StageFrame>> = {}, told = TO
 
 type Handler = (event: { nativeEvent: object }) => void;
 const props = (testID: string) => phone.drawn[testID] ?? {};
-const lay = (testID: string, height: number) =>
+const lay = (testID: string, height: number, y = 0) =>
   act(() =>
-    (props(testID).onLayout as Handler)({ nativeEvent: { layout: { x: 0, width: 360, height } } }),
+    (props(testID).onLayout as Handler)({
+      nativeEvent: { layout: { x: 0, y, width: 360, height } },
+    }),
   );
 const scroll = (y: number) =>
   act(() =>
@@ -201,6 +246,52 @@ const flat = (style: unknown): Record<string, unknown> =>
     : ((style || {}) as Record<string, unknown>);
 const seen = () => LINE in phone.drawn && flat(props(LINE).style).opacity !== 0;
 const under = (window: number) => window - 24 - 56;
+
+describe('the foot of the page (sc-190505)', () => {
+  const takes = (pageY: number) => phone.takes?.({ nativeEvent: { pageY } });
+
+  it('takes a touch from its fade down on a phone, wherever that is now', () => {
+    phone.edges = { [FADE]: [528, 640] };
+    draw();
+    expect([takes(527), takes(528)]).toEqual([false, true]);
+    phone.edges = { [FADE]: [464, 640] };
+
+    expect([takes(463), takes(464)]).toEqual([false, true]);
+  });
+
+  it('ends over its fade for a screen reader, and over a message’s bar where it has one', () => {
+    phone.reader = true;
+    draw();
+    expect(flat(props(PAGE).style).marginBottom).toBe(112);
+    draw({ barTop: 150 });
+
+    expect(flat(props(PAGE).style).marginBottom).toBe(150 + 6);
+  });
+
+  it('keeps what a keyboard goes to clear of the name held under the bar', () => {
+    vi.useFakeTimers();
+    draw();
+    lay(LINE, 44);
+    lay(UNDER, under(640));
+    phone.edges = { [FADE]: [528, 640], [PAGE]: [80, 640] };
+    const target = document.createElement('div');
+    Object.assign(target, {
+      measureInWindow: (tell: (...box: number[]) => void) => tell(0, 300, 360, 900),
+    });
+    phone.focused?.({ target });
+    vi.advanceTimersByTime(400);
+    vi.useRealTimers();
+
+    expect(phone.wentTo).toEqual([300 - 80 - 44 - 8]);
+  });
+
+  it.each(['portrait', 'landscape'])('is a page like any other on an iPad, %s', (layout) => {
+    Object.assign(phone, { layout, reader: true });
+    draw();
+
+    expect([phone.takes, flat(props(PAGE).style).marginBottom]).toEqual([null, undefined]);
+  });
+});
 
 describe('the event’s name under the bar (sc-190512)', () => {
   it('is held with 240 points left to scroll in view, and scrolls away with the cover at 239', () => {
@@ -385,6 +476,34 @@ describe('where the page opens, and where it goes once the event is live (sc-190
     expect(phone.wentTo).toEqual([0]);
   });
 
+  it('brings Needed to go live into view, with its way on, for a draft that turns out unable to go live', async () => {
+    page(640, 75, [420, 460], [672, 780]);
+    phone.edges.needed = [470, 490];
+    draw();
+    await laidOut();
+    phone.wentTo = [];
+    expect(needed.current).toBe(host.querySelector('[data-testid="needed"]'));
+    draw({ fromTop: 1 }, TOLD.setupNoHost);
+    await act(() => Promise.resolve());
+    expect(phone.wentTo).toEqual([0, 260]);
+
+    phone.wentTo = [];
+    phone.edges.row = [972, 1080];
+    draw({ fromTop: 2 }, TOLD.setupNoHost);
+    await laidOut();
+    expect(phone.wentTo).toEqual([0, 315]);
+  });
+
+  it('opens there by a link, and brings it into view on an iPad too', async () => {
+    phone.layout = 'portrait';
+    page(640, 0, [420, 460], [672, 780]);
+    phone.edges.needed = [470, 490];
+    draw({ fromTop: 1 }, TOLD.setupNoHost);
+    await laidOut();
+
+    expect(phone.wentTo).toEqual([0, 148]);
+  });
+
   it.each([
     ['planningUnsent', { invite: expect.stringMatching(/^Send invitations/u) as string }],
     ['planningStatic', {}],
@@ -401,6 +520,7 @@ describe('where the page opens, and where it goes once the event is live (sc-190
             action: place('action'),
             heading: place('heading'),
             invite: place('invite'),
+            needed: place('needed'),
           }}
         >
           <NeedsCard
@@ -456,5 +576,101 @@ describe('where the page opens, and where it goes once the event is live (sc-190
     await laidOut();
 
     expect(phone.wentTo).toEqual([0]);
+  });
+});
+
+describe('the offline band over the Overview (sc-218616)', () => {
+  const BAND = 240;
+  const BAND_ID = 'demo.overviewStages.offline';
+  const ROOM = 591;
+  const FIRST = 'demo.overviewStages.first';
+  const drawDay = (
+    layout: 'phone' | 'portrait' | 'landscape' = 'phone',
+    offlineAsOf: string | null = '18:07',
+  ) => {
+    const told = { ...TOLD.dayOffline, offlineAsOf };
+    phone.layout = layout;
+    draw({ children: <StageCover event={staged(told)} layout={layout} /> }, told);
+  };
+  const bands = () => [...host.querySelectorAll(`[data-testid="${BAND_ID}"]`)];
+  const place = () => {
+    const [band, ...more] = bands();
+    if (band == null || more.length > 0) return bands().length;
+    lay(BAND_ID, BAND);
+
+    return bands()[0]?.closest(`[data-testid="${FIRST}"]`) == null ? 'stays' : 'moves';
+  };
+  const first = (height: number) => {
+    lay('demo.overviewStages.cover.words', height - 60, 20);
+    lay('demo.overviewStages.cover.stands', 40, height - 20);
+  };
+
+  it('stays while the name and the stage’s line are seen whole over the fade, and says the same where it moves', () => {
+    drawDay();
+    lay('demo.bandRoom', ROOM);
+    first(ROOM - BAND - 112);
+    expect(place()).toBe('stays');
+    const words = bands()[0]?.textContent;
+
+    first(ROOM - BAND - 111);
+    expect(place()).toBe('moves');
+    expect(bands()[0]?.textContent).toBe(words);
+    expect(host.querySelector(`[data-testid="${FIRST}"]`)?.firstElementChild?.textContent).toBe(
+      words,
+    );
+
+    first(ROOM - BAND - 112);
+    expect(place()).toBe('stays');
+  });
+
+  it.each(['portrait', 'landscape'] as const)(
+    'stays to the foot of an iPad in %s, which has no fade',
+    (layout) => {
+      const seenWhole = (height: number) =>
+        layout === 'portrait' ? first(height) : lay('demo.overviewStages.cover.across', height);
+      drawDay(layout);
+      lay('demo.bandRoom', ROOM);
+      seenWhole(ROOM - BAND);
+      expect(place()).toBe('stays');
+      seenWhole(ROOM - BAND + 1);
+
+      expect(place()).toBe('moves');
+    },
+  );
+
+  it('is not moved by a message at the foot of the page', () => {
+    drawDay();
+    lay('demo.bandRoom', ROOM);
+    first(ROOM - BAND - 112);
+    const told = TOLD.dayOffline;
+    draw({ barTop: 300, children: <StageCover event={staged(told)} layout="phone" /> }, told);
+
+    expect(place()).toBe('stays');
+  });
+
+  it('puts the name under the bar only once the cover’s own has gone up after the band', () => {
+    drawDay();
+    lay('demo.bandRoom', ROOM);
+    lay(LINE, 44);
+    lay(UNDER, ROOM);
+    first(ROOM);
+    expect(place()).toBe('moves');
+
+    scroll(BAND + nameLeaves(1).after);
+    expect(seen()).toBe(false);
+    scroll(BAND + nameLeaves(1).after + 1);
+    expect(seen()).toBe(true);
+  });
+
+  it('is gone once a Try again gets through, and what was read stays where it was', () => {
+    drawDay();
+    lay('demo.bandRoom', ROOM);
+    first(ROOM);
+    expect(place()).toBe('moves');
+    scroll(BAND + 40);
+    drawDay('phone', null);
+
+    expect(place()).toBe(0);
+    expect(phone.wentTo).toEqual([40]);
   });
 });

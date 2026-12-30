@@ -7,7 +7,7 @@ import { RowWords } from '../components/SettingsParts.tsx';
 import { LayersContext, useDeskDialog } from '../layers.ts';
 import { heldZoneName, pickerRows, ZONE_LISTS, ZONE_WORDS, type ZoneLanguage } from './zoneRows.ts';
 import '../components/GeneralParts.css';
-import './zonePicker.css';
+import '../components/ZonePicker.css';
 
 export interface ZonePickerProps {
   /** The dialog under it, to go back to; with none, the picker is the first layer and is cancelled. */

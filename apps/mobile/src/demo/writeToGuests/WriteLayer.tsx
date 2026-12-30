@@ -12,7 +12,6 @@ import {
   Keyboard,
   Platform,
   Pressable,
-  ScrollView,
   type ScrollViewInstance,
   StyleSheet,
   View,
@@ -30,10 +29,13 @@ import { tokens } from '../../theme/tokens.ts';
 import { Behind } from '../Behind.tsx';
 import { TURNED_MS, useLayerScroll, usePullToClose, useRise } from '../layerHooks.ts';
 import { useStacked } from '../overviewStages/StageMarks.tsx';
+import { FootScroll } from '../phoneFoot.tsx';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
 import { keptPlace } from './keptPlace.ts';
 import { popoverLeft } from './popoverLeft.ts';
 import { START_CLEAR, stepInto } from './stepInto.ts';
+import { type Rests, useRest } from './useRest.ts';
+import { NUDGE } from './wholeRows.ts';
 
 export const SHEET_TOP = 6;
 
@@ -105,8 +107,9 @@ const FOOT_KEPT = 25;
 
 export interface BodyHandle {
   toEnd: () => void;
+  glideTo: (y: number) => void;
   /** Scrolls as stepInto has it. */
-  show: (view: ViewInstance | null) => void;
+  show: (view: ViewInstance | null, glides?: boolean) => void;
   /** Scrolls until `view` ends just over the body's end, whatever is in sight already. */
   endAt: (view: ViewInstance | null, glides: boolean) => void;
   /** Where `form` is too tall to show from `field` down, rests the field at the body's top until something is typed: left alone, the form's foot is shown and the field is not. */
@@ -153,6 +156,8 @@ export function LayerBody({
   onMore,
   onSized,
   onScrolled,
+  still = false,
+  rests,
   children,
   testID,
 }: {
@@ -164,9 +169,14 @@ export function LayerBody({
   onMore?: (more: boolean) => void;
   onSized?: (room: number, content: number) => void;
   onScrolled?: (y: number) => void;
+  /** Something in it is being dragged. */
+  still?: boolean;
+  /** Where it may come to rest, if not just anywhere. */
+  rests?: Rests | undefined;
   children: ReactNode;
   testID?: string;
 }) {
+  const phone = useShellLayout() === 'phone';
   const scroll = useRef<ScrollViewInstance>(null);
   const toEnd = useRef(startsAtEnd);
   const blank = Math.max(1, foot - FOOT_KEPT);
@@ -195,11 +205,24 @@ export function LayerBody({
       down.setValue(y);
       look();
       onScrolled?.(y);
+      rest.moved();
     },
+    onFinger: (on, down) => rest.finger(on, down),
+    lands:
+      rests == null
+        ? undefined
+        : (asked) => {
+            const y = rests.at(asked, 'typing');
+            const { current } = body.offset;
+
+            return Math.abs(y - current) <= NUDGE ? current : y;
+          },
   });
+  const rest = useRest(scroll, body.offset, rests);
 
   useImperativeHandle(handle, () => ({
     toEnd: () => scroll.current?.scrollToEnd({ animated: true }),
+    glideTo: (y) => scroll.current?.scrollTo({ y, animated: true }),
     showRefused: (field, form) => {
       const all = scroll.current as unknown as ViewInstance | null;
       all?.measureInWindow((_x, top, _wide, room) => {
@@ -231,13 +254,13 @@ export function LayerBody({
         });
       });
     },
-    show: (view) => {
+    show: (view, glides = true) => {
       const all = scroll.current as unknown as ViewInstance | null;
       all?.measureInWindow((_x, top, _wide, room) => {
         view?.measureInWindow((_left, y, _width, high) => {
           const by = stepInto({ y, high }, { y: top, high: room });
           if (by === 0) return;
-          scroll.current?.scrollTo({ y: Math.max(0, body.offset.current + by), animated: true });
+          scroll.current?.scrollTo({ y: Math.max(0, body.offset.current + by), animated: glides });
         });
       });
     },
@@ -245,14 +268,17 @@ export function LayerBody({
 
   return (
     <>
-      <ScrollView
+      <FootScroll
         ref={scroll}
+        foot={foot}
         style={hugs ? styles.shrink : styles.fill}
-        contentContainerStyle={{ paddingBottom: foot }}
         keyboardShouldPersistTaps="handled"
+        scrollEnabled={!still}
         showsVerticalScrollIndicator={shows && Platform.OS === 'android'}
         persistentScrollbar={shows}
         scrollEventThrottle={16}
+        // On an iPad, iOS takes a press in a sheet's bar for its own way to the top.
+        scrollsToTop={phone}
         bounces={!hugs}
         onContentSizeChange={(_, content) => {
           seen.current.content = content;
@@ -262,6 +288,7 @@ export function LayerBody({
           place.laidOut();
           look();
           if (seen.current.laid) onSized?.(seen.current.room, content);
+          rest.moved('typing');
         }}
         onLayout={(event) => {
           const { y, height: room } = event.nativeEvent.layout;
@@ -270,11 +297,14 @@ export function LayerBody({
           body.laidOut();
           if (toEnd.current) scroll.current?.scrollToEnd({ animated: false });
           place.laidOut();
+          onSized?.(room, seen.current.content);
           body.resized();
           look();
-          onSized?.(room, seen.current.content);
+          rest.moved('typing');
         }}
         {...body.handlers}
+        {...(rests != null &&
+          rests.stops.length > 0 && { snapToOffsets: [...rests.stops], snapToEnd: false })}
         // Dragged by hand it stays where it was left until something is typed: a line that comes or goes over it would bring the cursor back. Not with the keys down: nothing would let the hold go as they rise, and they would cover the field.
         onScrollBeginDrag={() => {
           body.handlers.onScrollBeginDrag();
@@ -283,7 +313,7 @@ export function LayerBody({
         testID={testID}
       >
         <ScreenScroll.Provider value={body.screenScroll}>{children}</ScreenScroll.Provider>
-      </ScrollView>
+      </FootScroll>
       {shows && Platform.OS !== 'android' && <StayingBar at={bar} blank={blank} down={down} />}
     </>
   );
@@ -299,7 +329,8 @@ const OVER_TOOLS = 72;
 const TYPED_IN = 340;
 const READ_LARGE = 640;
 
-export type Form = 'page' | 'popover' | 'menu' | 'panel';
+/** A panel docks at the side of an iPad on its side; one in the `middle` stays over the dialog that opened it. */
+export type Form = 'page' | 'popover' | 'menu' | 'panel' | 'middle';
 
 function useStand(
   form: Form,
@@ -308,6 +339,7 @@ function useStand(
   keys: number,
   most: number,
   tall: boolean,
+  dialog: number,
 ): (ViewStyle | false)[] {
   const layout = useShellLayout();
   const insets = useSafeAreaInsets();
@@ -317,17 +349,18 @@ function useStand(
   if (form === 'page') return [styles.sheet, styles.fill, { marginTop: top }];
   if (layout === 'phone') {
     const room = height - top - keys;
+    const high = form === 'middle' ? Math.min(most, room) : room;
 
-    return [styles.sheet, { maxHeight: room }, tall && { height: room }];
+    return [styles.sheet, { maxHeight: room }, tall && { height: high }];
   }
-  if (form === 'panel')
-    return layout === 'landscape'
+  if (form === 'panel' || form === 'middle')
+    return layout === 'landscape' && form === 'panel'
       ? [styles.dock, { width: DOCK, paddingTop: insets.top }]
       : [
           styles.dialog,
           {
-            width: DIALOG,
-            marginHorizontal: (width - DIALOG) / 2,
+            width: dialog,
+            marginHorizontal: (width - dialog) / 2,
             maxHeight: height - keys - insets.top - insets.bottom - 2 * EDGE,
           },
         ];
@@ -371,7 +404,9 @@ export function Over({
   drop = 0,
   most = Infinity,
   tall = false,
+  dialog = DIALOG,
   white = false,
+  grabbed = true,
   covered = false,
   onClose,
   head,
@@ -383,7 +418,11 @@ export function Over({
   drop?: number;
   most?: number;
   tall?: boolean;
+  /** How wide a panel is on an upright iPad. */
+  dialog?: number;
   white?: boolean;
+  /** False where a phone's sheet is drawn with no handle over its title. */
+  grabbed?: boolean;
   covered?: boolean;
   onClose: () => void;
   head?: ReactNode;
@@ -394,15 +433,19 @@ export function Over({
   const phone = layout === 'phone';
   const { height } = useWholeWindow();
   const keys = useKeysAtFoot();
-  const box = useStand(form, at, drop, keys, most, tall);
+  const box = useStand(form, at, drop, keys, most, tall, dialog);
   const rise = useRise(phone ? height / 2 : tokens.motionRise);
   const pull = usePullToClose(rise, phone, onClose);
-  const lifted = form !== 'page' && (phone || (form === 'panel' && layout === 'portrait'));
+  const inMiddle = !phone && (form === 'middle' || (form === 'panel' && layout === 'portrait'));
+  const lifted = form !== 'page' && (phone || inMiddle);
 
   return (
     <Behind
       covered={covered}
-      style={[StyleSheet.absoluteFill, (phone || form === 'panel') && styles.scrim]}
+      style={[
+        StyleSheet.absoluteFill,
+        (phone || form === 'panel' || form === 'middle') && styles.scrim,
+      ]}
       testID={testID}
     >
       <Pressable
@@ -417,7 +460,7 @@ export function Over({
           style={[
             styles.fill,
             phone && styles.docked,
-            form === 'panel' && layout === 'portrait' && styles.centred,
+            inMiddle && styles.centred,
             lifted && { paddingBottom: keys },
           ]}
           pointerEvents="box-none"
@@ -428,7 +471,7 @@ export function Over({
             onAccessibilityEscape={onClose}
           >
             <View {...pull}>
-              <Handle />
+              {grabbed && <Handle />}
               {head}
             </View>
             {children}

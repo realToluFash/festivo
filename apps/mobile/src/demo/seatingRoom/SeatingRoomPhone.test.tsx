@@ -28,6 +28,12 @@ vi.mock('../../components/Screen.tsx', async () => {
   return { ScreenScroll: createContext(null), bothRefs: () => null };
 });
 vi.mock('../../components/keyboardWatch.ts', () => ({ putKeysAway: () => undefined }));
+vi.mock('../../components/screenReaderFocus.ts', () => ({
+  moveScreenReaderFocus: () => undefined,
+}));
+vi.mock('../../components/Text.tsx', async () => ({
+  TitleCap: (await import('react')).createContext<number | null>(null),
+}));
 vi.mock('../coverEditor/CoverEditorKit.tsx', () => ({ LOOK: {}, Notice: () => null }));
 vi.mock('../layerHooks.ts', () => ({
   useLayerScroll: (_: unknown, { onScrolled }: { onScrolled: () => void }) => {
@@ -36,6 +42,8 @@ vi.mock('../layerHooks.ts', () => ({
     return { offset: { current: 0 }, handlers: {}, laidOut: vi.fn(), resized: vi.fn() };
   },
 }));
+vi.mock('../phoneFoot.tsx', () => ({ FootScroll: () => null, TabFade: () => null }));
+vi.mock('../overviewStages/StageMarks.tsx', () => ({ useTextScale: () => 1 }));
 vi.mock('./SeatingRoomBar.tsx', () => ({ useResultRoom: () => 0 }));
 vi.mock('./SeatingRoomFrame.tsx', () => ({ useOverTabs: () => 0 }));
 vi.mock('./SeatingRoomNoPlan.tsx', () => ({ NoPlanCard: () => null }));

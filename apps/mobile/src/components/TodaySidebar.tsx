@@ -18,10 +18,10 @@ import {
   StyleSheet,
   View,
   type ViewInstance,
-  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { Brand } from './Brand.tsx';
 import {
   CARD_THUMB,
@@ -36,6 +36,7 @@ import {
 import { SIDEBAR_WIDTH } from '../layout/textSize.ts';
 import { useNameLines } from '../layout/useLayout.ts';
 import { Text } from './Text.tsx';
+import { heardOnly } from './heardOnly.ts';
 import { tokens } from '../theme/tokens.ts';
 import { EventMesh, eventColour } from './EventMesh.tsx';
 import { EventThumb } from './EventThumb.tsx';
@@ -172,7 +173,7 @@ export function SidebarHead({
   return (
     <>
       <View style={styles.logo}>
-        <Brand lockup height={24} />
+        <Brand lockup height={24} tabStop={false} />
       </View>
       {org && (children ?? <SidebarOrg />)}
       {(search ?? shell.search) && (
@@ -392,7 +393,7 @@ function SidebarCardWords({ event, tags }: { event: Shown; tags: readonly string
   return (
     <View
       style={styles.eventCard}
-      accessible
+      {...heardOnly()}
       accessibilityLabel={`${event.name}. ${tags.join(', ')}`}
       testID="event.side.card"
     >

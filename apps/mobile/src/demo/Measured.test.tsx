@@ -19,7 +19,7 @@ vi.mock('./layerHooks.ts', () => ({
   hiddenBehind: (covered: boolean) => ({ accessibilityElementsHidden: covered }),
 }));
 
-it('cuts all it holds as one view, which Android then gives no keyboard focus (sc-190522, WG-11)', () => {
+it('cuts all it holds as one view for Android’s keyboard focus, and leaves it its own height (WG-11, AD-14)', () => {
   const root = createRoot(document.createElement('div'));
   act(() => root.render(<Measured>Cancel</Measured>));
 
@@ -30,7 +30,7 @@ it('cuts all it holds as one view, which Android then gives no keyboard focus (s
       accessibilityElementsHidden: true,
       style: { height: 0, opacity: 0 },
     },
-    { collapsable: false },
+    { collapsable: false, style: { position: 'absolute', left: 0, right: 0, top: 0 } },
   ]);
   act(() => root.unmount());
 });

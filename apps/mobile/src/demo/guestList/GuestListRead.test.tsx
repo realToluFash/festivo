@@ -31,6 +31,7 @@ vi.mock('../../components/Glyph.tsx', () => ({ Glyph: () => null }));
 vi.mock('../../components/ReadOut.tsx', () => ({ useReadOut: () => undefined }));
 vi.mock('../../components/Refreshing.tsx', () => ({ Refreshing: () => null }));
 vi.mock('../../components/SummaryRows.tsx', () => ({ TextAction: () => null }));
+vi.mock('../phoneFoot.tsx', () => ({ FootScroll: () => null }));
 vi.mock('./GuestListParts.tsx', () => ({ LOOK: {} }));
 
 let root: Root;

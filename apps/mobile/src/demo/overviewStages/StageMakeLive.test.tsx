@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
-import { type ComponentProps, type ReactNode, type RefObject, act, useEffect, useRef } from 'react';
+import { type ComponentProps, type ReactNode, type RefObject, act, useEffect } from 'react';
 import type { ViewInstance } from 'react-native';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { MAKING_MS } from '../events/MakeLive.ts';
+import type { MakeLiveQuestion } from '../makeLiveQuestion/MakeLiveQuestion.tsx';
+import { MAKING_SEEN_MS } from '../makeLiveQuestion/useMakeLiveQuestion.ts';
 import type { StageFrame } from './StageFrame.tsx';
 import { OverviewStagesScreen } from './StageScreen.tsx';
 import { type StageState, WORDS } from './overviewStagesRules.ts';
@@ -12,7 +15,8 @@ const drawn = vi.hoisted(() => ({
   frame: null as unknown,
   frames: 0,
   tells: [] as string[],
-  focusBack: [] as unknown[],
+  focused: [] as unknown[],
+  question: null as unknown,
 }));
 
 vi.mock('expo-router', () => ({
@@ -22,88 +26,40 @@ vi.mock('expo-router', () => ({
 }));
 vi.mock('expo-localization', () => ({ getLocales: () => [{ languageTag: 'en-GB' }] }));
 vi.mock('react-native', () => ({
-  Keyboard: { addListener: () => ({ remove: () => undefined }) },
-  Modal: ({
-    visible,
-    onRequestClose,
-    children,
-  }: {
-    visible: boolean;
-    onRequestClose: () => void;
-    children: ReactNode;
-  }) =>
-    visible && (
-      <div data-testid="question">
-        <button data-testid="systemBack" onClick={onRequestClose} />
-        {children}
-      </div>
-    ),
-  Platform: { OS: 'android' },
-  Pressable: () => null,
   StyleSheet: { create: (styles: unknown) => styles },
   View: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
-  useWindowDimensions: () => ({ fontScale: 3.571 }),
+  useWindowDimensions: () => ({ width: 393, height: 852, fontScale: 1 }),
 }));
-vi.mock('react-native-safe-area-context', () => ({
+vi.mock('react-native-safe-area-context', async () => ({
+  SafeAreaInsetsContext: (await import('react')).createContext(null),
   useSafeAreaInsets: () => ({ top: 20, bottom: 0 }),
 }));
 vi.mock('../../components/settingsShell.ts', () => ({
   useShell: () => ({ layout: 'phone', tell: (words: string) => drawn.tells.push(words) }),
   useShellLayout: () => 'phone',
 }));
-vi.mock('../../components/EscapeAsBack.tsx', () => ({ EscapeAsBack: () => null }));
-vi.mock('../../components/EventField.tsx', () => ({}));
-vi.mock('../../components/Glyph.tsx', () => ({}));
-vi.mock('../../components/MomentPick.tsx', () => ({}));
 vi.mock('../../components/ReadOut.tsx', () => ({}));
-vi.mock('../../components/Screen.tsx', () => ({ SETTLED_MS: 0 }));
-vi.mock('../../components/screenReaderFocus.ts', () => ({}));
-vi.mock('../../components/SecurityTwoFactor.tsx', () => ({}));
-vi.mock('../../components/Sheet.tsx', () => ({
-  SilentWindowName: () => null,
-  useFocusBack: (open: boolean, opener: RefObject<unknown>) => {
-    const was = useRef(open);
-    useEffect(() => {
-      if (was.current && !open) drawn.focusBack.push(opener.current);
-      was.current = open;
-    }, [open, opener]);
-  },
-  useWindowTurn: (shown: boolean) => ({ shown, gone: () => undefined }),
+vi.mock('../../components/Screen.tsx', () => ({ SETTLED_MS: 500 }));
+vi.mock('../../components/screenReaderFocus.ts', () => ({
+  moveKeysBack: (view: unknown) => drawn.focused.push(view),
 }));
-vi.mock('../../components/Summary.tsx', () => ({
-  ASK_WIDTH: 340,
-  AskLayer: ({
-    title,
-    keep,
-    confirm,
-    onKeep,
-    onConfirm,
-  }: {
-    title: string;
-    keep: { label: string };
-    confirm: { label: string };
-    onKeep: () => void;
-    onConfirm: () => void;
-  }) => (
-    <>
-      <h1>{title}</h1>
-      <button onClick={onKeep}>{keep.label}</button>
-      <button onClick={onConfirm}>{confirm.label}</button>
-    </>
-  ),
-}));
-vi.mock('../../components/Text.tsx', () => ({}));
 vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 64, tabBarFoot: () => 12 }));
-vi.mock('../../openSheets.ts', () => ({ useOpenSheet: () => undefined }));
-vi.mock('../../reducedMotion.ts', () => ({ useReducedMotion: () => true }));
-vi.mock('../../updateRequired.ts', () => ({ useModalOpen: (open: boolean) => open }));
-vi.mock('../events/EventEdits.tsx', () => ({ EditScreen: () => null }));
+vi.mock('../Behind.tsx', () => ({
+  Behind: ({ children }: { children: ReactNode }) => children,
+}));
+vi.mock('./StageForms.tsx', () => ({
+  useEventForms: () => ({ openForm: () => undefined, forms: null, covered: false, fromTop: 0 }),
+}));
 vi.mock('../events/Route.tsx', () => ({
   EventsShell: ({ children }: { children: ReactNode }) => children,
 }));
-vi.mock('../messages/SoirelyStopParts.tsx', () => ({}));
-vi.mock('../messages/WaitBlock.tsx', () => ({}));
-vi.mock('../messages/WhatsAppParts.tsx', () => ({}));
+vi.mock('../makeLiveQuestion/MakeLiveQuestion.tsx', () => ({
+  MakeLiveQuestion: (props: ComponentProps<typeof MakeLiveQuestion>) => {
+    drawn.question = props;
+
+    return null;
+  },
+}));
 vi.mock('./StageCards.tsx', () => ({}));
 vi.mock('./StageCover.tsx', () => ({}));
 vi.mock('./StageCovering.tsx', async () => {
@@ -123,10 +79,14 @@ vi.mock('./StageMarks.tsx', async () => ({ Grown: (await import('react')).create
 vi.mock('./StageToast.tsx', () => ({}));
 vi.mock('./StageFrame.tsx', () => ({
   StageFrame: function Frame(props: ComponentProps<typeof StageFrame>) {
-    drawn.frame = props;
+    const { neededRef } = props;
+    useEffect(() => {
+      drawn.frame = props;
+    });
     useEffect(() => {
       drawn.frames += 1;
-    }, []);
+      (neededRef as RefObject<unknown>).current = 'Needed to go live';
+    }, [neededRef]);
 
     return null;
   },
@@ -138,7 +98,7 @@ let host: HTMLElement;
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers();
-  Object.assign(drawn, { frame: null, frames: 0, tells: [], focusBack: [] });
+  Object.assign(drawn, { frame: null, frames: 0, tells: [], focused: [], question: null });
   host = document.createElement('div');
   root = createRoot(host);
 });
@@ -150,57 +110,162 @@ afterEach(() => {
 });
 
 const frame = () => drawn.frame as ComponentProps<typeof StageFrame>;
+const question = () => drawn.question as ComponentProps<typeof MakeLiveQuestion>;
 const makeLive = { called: 'Make live' } as unknown as ViewInstance;
+const open = (state: StageState, atEnd = false) =>
+  act(() => root.render(<OverviewStagesScreen state={state} atEnd={atEnd} event={null} />));
 const ask = (state: StageState) => {
-  act(() => root.render(<OverviewStagesScreen state={state} atEnd={false} event={null} />));
+  open(state);
   act(() => frame().open('makeLive', makeLive));
 };
-const press = (words: string) =>
-  act(() => {
-    const button = [...host.querySelectorAll('button')].find(
-      (one) => one.textContent === words || one.dataset.testid === words,
-    );
-    if (button == null) throw new Error(`There is no ${words} to press.`);
-    button.click();
-  });
-const question = () => host.querySelector('h1')?.textContent ?? null;
+const confirm = () => {
+  act(() => question().onConfirm());
+  expect(question().ask.at).toBe('making');
+  act(() => void vi.advanceTimersByTime(MAKING_MS));
+};
+const settle = () => act(() => void vi.advanceTimersByTime(500));
 
 describe('Make live’s question (sc-190512)', () => {
   it.each([
-    ['setup', 'Make Adaeze & Tunde’s wedding live?'],
-    ['setupTobe', 'Make Adaeze & Tobe’s wedding live?'],
-    ['setupLongWord', 'Make Oluwadamilare’s birthday live?'],
-  ] as const)('names %s’s event in full', (state, title) => {
+    ['setup', 'Adaeze & Tunde’s wedding'],
+    ['setupTobe', 'Adaeze & Tobe’s wedding'],
+    ['setupLongWord', 'Oluwadamilare’s birthday'],
+  ] as const)('is asked of %s’s event', (state, name) => {
+    open(state);
+    expect(question().ask.at).toBe('closed');
     ask(state);
 
-    expect(question()).toBe(title);
+    expect([question().ask.at, question().name]).toEqual(['asking', name]);
+    expect(question().opener.current).toBe(makeLive);
   });
 
-  it.each(['Not yet', 'systemBack'])(
-    '%s goes back to the same draft, at the same place, with focus on what opened it',
-    (way) => {
-      ask('setup');
-      const before = frame().event;
-      press(way);
+  it('goes back to the same draft at the same place', () => {
+    ask('setup');
+    const before = frame().event;
+    act(() => question().onKeep());
 
-      expect(question()).toBeNull();
-      expect(frame().event).toBe(before);
-      expect([frame().fromTop, drawn.frames, drawn.tells]).toEqual([0, 1, []]);
-      expect(drawn.focusBack).toEqual([makeLive]);
-    },
-  );
+    expect(question().ask.at).toBe('closed');
+    expect(frame().event).toBe(before);
+    expect([frame().fromTop, drawn.frames, drawn.tells]).toEqual([0, 1, []]);
+  });
 
   it('publishes that event alone, says so, and has the page bring Send invitations into view', () => {
     ask('setupTobe');
-    press('Make live');
+    act(() => question().onConfirm());
     expect(frame().fromTop).toBe(0);
-    act(() => void vi.runAllTimers());
+    act(() => void vi.advanceTimersByTime(MAKING_MS));
 
-    expect([question(), frame().fromTop, drawn.tells]).toEqual([null, 1, [WORDS.madeLive]]);
+    expect([question().ask.at, frame().fromTop, drawn.tells]).toEqual([
+      'closed',
+      1,
+      [WORDS.madeLive],
+    ]);
     expect([frame().event.name, frame().event.stage]).toEqual([
       'Adaeze & Tobe’s wedding',
       'planning',
     ]);
     expect(frame().event.needs.rows[0]?.key).toBe('invite');
+  });
+});
+
+describe('a draft that is no longer as it was asked about (sc-190512)', () => {
+  it('stays a draft after a try that fails, and goes live at the next', () => {
+    open('makeLiveFails');
+    confirm();
+    expect([question().ask.at, frame().event.stage, drawn.tells]).toEqual(['failed', 'setup', []]);
+    confirm();
+    expect([question().ask.at, frame().event.stage]).toEqual(['closed', 'planning']);
+  });
+
+  it('is asked about again under its new name before anything is made live', () => {
+    open('makeLiveRenames');
+    const { ask: before, name } = question();
+    confirm();
+    expect(question().name).toBe('Adaeze & Tunde’s white wedding');
+    expect(question().name).not.toBe(name);
+    expect(question().ask).not.toEqual(before);
+    expect([question().ask.at, frame().event.stage, drawn.tells]).toEqual(['asking', 'setup', []]);
+    confirm();
+    expect([question().ask.at, frame().event.stage]).toEqual(['closed', 'planning']);
+  });
+
+  it('is shown live behind the app’s message where somebody else made it so', () => {
+    open('makeLiveTaken');
+    confirm();
+    expect([question().ask.at, frame().event.stage, drawn.tells]).toEqual([
+      'changed',
+      'planning',
+      [],
+    ]);
+    act(() => question().onKeep());
+    settle();
+    expect([question().ask.at, frame().event.stage]).toEqual(['closed', 'planning']);
+    expect(drawn.focused).toEqual([]);
+  });
+
+  it.each([
+    ['makeLiveHostGoes', 'addHost'],
+    ['makeLiveEnds', 'changeDates'],
+  ] as const)(
+    '%s goes back to what it needs, in view and focused, with no toast',
+    (state, step) => {
+      open(state);
+      act(() => question().onKeep());
+      act(() => frame().open('makeLive', makeLive));
+      expect(question().opener.current).toBe(makeLive);
+      confirm();
+
+      expect(question().ask.at).toBe('closed');
+      expect(question().opener.current).toBeNull();
+      expect([frame().event.stage, frame().event.setUp?.step]).toEqual(['setup', step]);
+      expect([frame().fromTop, drawn.tells, drawn.focused]).toEqual([1, [], []]);
+      settle();
+      expect(drawn.focused).toEqual(['Needed to go live']);
+    },
+  );
+});
+
+describe('a link to the question', () => {
+  it.each([
+    ['makeLive', 'asking'],
+    ['makeLiveMaking200', 'making'],
+    ['makeLiveFailed200', 'failed'],
+    ['makeLiveRenamed200', 'asking'],
+    ['makeLiveByOther', 'changed'],
+    ['setup', 'closed'],
+  ] as const)('%s opens it %s', (state, at) => {
+    open(state);
+
+    expect(question().ask.at).toBe(at);
+  });
+
+  it.each(['makeLiveHostGone', 'setupEndedAsked'] as const)(
+    '%s opens where the question has closed on what the draft needs',
+    (state) => {
+      open(state);
+      settle();
+
+      expect([question().ask.at, frame().fromTop, drawn.tells]).toEqual(['closed', 1, []]);
+      expect(drawn.focused).toEqual(['Needed to go live']);
+    },
+  );
+
+  it('at its end opens the question there, and not the page', () => {
+    open('makeLive', true);
+    expect([question().atEnd, frame().atEnd]).toEqual([true, false]);
+    open('setup', true);
+    expect([question().ask.at, frame().atEnd]).toEqual(['closed', true]);
+  });
+
+  it('keeps Making live… long enough to be looked at, and then answers', () => {
+    open('makeLiveMaking200');
+    act(() => question().onKeep());
+    act(() => question().onConfirm());
+    act(() => void vi.advanceTimersByTime(MAKING_SEEN_MS - 1));
+    expect(question().ask.at).toBe('making');
+    act(() => void vi.advanceTimersByTime(1));
+
+    expect([question().ask.at, frame().event.stage]).toEqual(['closed', 'planning']);
+    expect(drawn.tells).toEqual([WORDS.madeLive]);
   });
 });

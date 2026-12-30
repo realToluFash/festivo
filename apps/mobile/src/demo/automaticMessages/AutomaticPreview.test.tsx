@@ -48,6 +48,9 @@ vi.mock('./AutomaticSheet.tsx', () => ({
     return children;
   },
 }));
+vi.mock('../writeToGuests/WriteSpeech.tsx', () => ({
+  useSpeech: () => ({ event: { name: 'Adaeze & Tunde’s wedding' } }),
+}));
 vi.mock('./AutomaticSpeech.tsx', () => ({ useWords: () => ({ t: (key: string) => key }) }));
 
 let host: HTMLElement;

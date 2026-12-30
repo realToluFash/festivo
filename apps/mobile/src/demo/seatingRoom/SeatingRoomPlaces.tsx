@@ -1,6 +1,6 @@
 import type { SeatingPlan } from '@soirely/api-client';
 import { memo } from 'react';
-import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
+import { type LayoutChangeEvent, StyleSheet, View, type ViewInstance } from 'react-native';
 import type { Ref } from 'react';
 
 import { SECTION_INK, SeatIcon, ShapeTile } from '../../components/seating/SeatingMarks.tsx';
@@ -22,6 +22,7 @@ import {
   useStacked,
   useTextScale,
 } from '../overviewStages/StageMarks.tsx';
+import { Pressable } from '../pressedRow.tsx';
 import { INK2, Pill, Rule, Slice, WideAction, shared } from './SeatingRoomParts.tsx';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
 import { asideWords, shortLine, story, tied } from './seatingRoomWords.ts';
@@ -218,7 +219,15 @@ export function AddTableRow({
 }
 
 /** A plan with a room and no table in it. Somebody who may only look reads the heading alone. */
-export function NoTables({ onAdd, ref }: { onAdd: (() => void) | null; ref: Ref<ViewInstance> }) {
+export function NoTables({
+  onAdd,
+  onFirst,
+  ref,
+}: {
+  onAdd: (() => void) | null;
+  onFirst: (event: LayoutChangeEvent) => void;
+  ref: Ref<ViewInstance>;
+}) {
   const { t } = useSpeech();
   const side = useMarkSize(48);
   const mark = useMarkSize(24);
@@ -234,6 +243,7 @@ export function NoTables({ onAdd, ref }: { onAdd: (() => void) | null; ref: Ref<
         accessible
         accessibilityRole="header"
         style={shared.centred}
+        onLayout={onAdd == null ? onFirst : undefined}
       >
         {story(t, 'noTables')}
       </Words>
@@ -244,6 +254,7 @@ export function NoTables({ onAdd, ref }: { onAdd: (() => void) | null; ref: Ref<
           glyph="plus"
           label={t('seating.addTable')}
           onPress={onAdd}
+          onLayout={onFirst}
           testID="demo.seatingRoom.addTable"
         />
       )}

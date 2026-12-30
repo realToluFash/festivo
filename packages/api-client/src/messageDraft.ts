@@ -48,17 +48,6 @@ export function dayIn(at: Date, timeZone: string): string {
   }).format(at);
 }
 
-/** The event's first and last days where it happens; an end at midnight does not touch the new date (sc-98). */
-export function firstAndLastDay(event: { startsAt: string; endsAt: string; timeZone: string }): {
-  firstDay: string;
-  lastDay: string;
-} {
-  const firstDay = dayIn(new Date(event.startsAt), event.timeZone);
-  const lastDay = dayIn(new Date(Date.parse(event.endsAt) - 1), event.timeZone);
-
-  return { firstDay, lastDay: lastDay < firstDay ? firstDay : lastDay };
-}
-
 /** A reminder before the first day while anyone has not replied; a thank-you from the last day on. */
 export function draftChips(said: ChipsIn): DraftChip[] {
   if (!said.manage || !said.draftingOn || said.closed) return [];

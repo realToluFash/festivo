@@ -31,7 +31,6 @@ import {
   type ScrollViewInstance,
   type StyleProp,
   StyleSheet,
-  useWindowDimensions,
   View,
   type ViewInstance,
   type ViewStyle,
@@ -40,6 +39,7 @@ import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area
 import Svg, { Path } from 'react-native-svg';
 import { useTranslation } from 'react-i18next';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { askToDelete } from '../deletionAsked.ts';
 import { api } from '../api.ts';
 import { useTermsInForce } from '../termsInForce.ts';
@@ -77,7 +77,7 @@ import {
   switcherOutside,
 } from '../kit/outsideEvent.ts';
 import { leaveThen } from '../leaveHeld.ts';
-import { frameTitleSize } from '../layout/textSize.ts';
+import { SIDEBAR_WIDTH, frameTitleSize } from '../layout/textSize.ts';
 import { backScale } from '../layout/focusedHeader.ts';
 import {
   type LayoutKind,
@@ -153,6 +153,7 @@ import { BodyTop, SETTLED_MS, useFocusOnAnswer, useWindowOrigin } from './Screen
 import { moveScreenReaderFocus, type ScreenReaderTarget } from './screenReaderFocus.ts';
 import { type TextHandle, Text, TitleCap } from './Text.tsx';
 import { titleAtTop } from '../kit/shownTitles.ts';
+import { UnofferedFocus } from './UnofferedFocus.tsx';
 import { useShownTitle } from './useShownTitle.ts';
 import { PageTitleDrawn, Title, useTitleCap } from './Title.tsx';
 import { RefreshingTitle, type TitleRefresh } from './Refreshing.tsx';
@@ -2309,42 +2310,41 @@ function FrameSidebar({
           />
         ));
 
+  // The pill mounts after Back on a cold open, and Android would give Back the focus and Tab would miss the pill (sc-217674).
+  const column = (
+    <SidebarColumn listing={!inEvent}>
+      <SidebarHead>
+        {named != null && outside == null && (
+          <OrgPill organisation={named} waiting={waiting} onSwitch={onSwitch} sidebar ref={pill} />
+        )}
+      </SidebarHead>
+      {inEvent && outside == null && (
+        <SidebarBack
+          label={up?.label ?? t('todayScreen.tab.events')}
+          heard={up?.label ?? t('eventsScreen.backToEvents')}
+          onPress={up?.onPress ?? (() => goTo('events'))}
+          testID="frame.side.back"
+        />
+      )}
+      {inEvent && card != null && <SidebarEventCard event={card.event} now={card.now} />}
+      <SidebarPlaces>{places}</SidebarPlaces>
+      {inEvent ? <View style={styles.fill} /> : <SidebarEvents events={events} />}
+      <SidebarFoot
+        onTab={tabs.onTab}
+        at={inEvent ? null : tabs.at}
+        person={person}
+        settingsID={TAB_IDS.Settings}
+        settings={outside == null}
+        onPerson={outside != null ? () => setYou(true) : undefined}
+        personRef={outside != null ? youOpener : undefined}
+      />
+    </SidebarColumn>
+  );
+
   return (
     <TodayShellProvider value={shell}>
       <TitleCap.Provider value={inEvent && large ? cap : null}>
-        <SidebarColumn listing={!inEvent}>
-          <SidebarHead>
-            {named != null && outside == null && (
-              <OrgPill
-                organisation={named}
-                waiting={waiting}
-                onSwitch={onSwitch}
-                sidebar
-                ref={pill}
-              />
-            )}
-          </SidebarHead>
-          {inEvent && outside == null && (
-            <SidebarBack
-              label={up?.label ?? t('todayScreen.tab.events')}
-              heard={up?.label ?? t('eventsScreen.backToEvents')}
-              onPress={up?.onPress ?? (() => goTo('events'))}
-              testID="frame.side.back"
-            />
-          )}
-          {inEvent && card != null && <SidebarEventCard event={card.event} now={card.now} />}
-          <SidebarPlaces>{places}</SidebarPlaces>
-          {inEvent ? <View style={styles.fill} /> : <SidebarEvents events={events} />}
-          <SidebarFoot
-            onTab={tabs.onTab}
-            at={inEvent ? null : tabs.at}
-            person={person}
-            settingsID={TAB_IDS.Settings}
-            settings={outside == null}
-            onPerson={outside != null ? () => setYou(true) : undefined}
-            personRef={outside != null ? youOpener : undefined}
-          />
-        </SidebarColumn>
+        {inEvent ? <UnofferedFocus style={styles.eventSide}>{column}</UnofferedFocus> : column}
         {outside != null && (
           <OutsideYouSheet
             here={outside}
@@ -2441,6 +2441,7 @@ const styles = StyleSheet.create({
   besideRow: { flexDirection: 'row' },
   body: { flex: 1, minHeight: 0 },
   fill: { flex: 1 },
+  eventSide: { width: SIDEBAR_WIDTH, flexDirection: 'row' },
   titled: { gap: tokens.spaceXxs, flexShrink: 1 },
   shrink: { flexShrink: 1, minWidth: 0 },
   secondaryInk: { color: tokens.colorInkSecondary },

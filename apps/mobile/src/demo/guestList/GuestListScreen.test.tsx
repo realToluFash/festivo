@@ -3,6 +3,7 @@ import { type ComponentProps, type ReactNode, act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { coverPills } from '../overviewStages/overviewStagesRules.ts';
 import { retried, shownSample, wentLive } from '../overviewStages/overviewStagesSample.ts';
 import {
@@ -16,6 +17,8 @@ import {
   triedAgain,
   visitNow,
 } from '../overviewStages/overviewStagesVisit.ts';
+import type { MakeLiveQuestion } from '../makeLiveQuestion/MakeLiveQuestion.tsx';
+import type { Ask, Outcome } from '../makeLiveQuestion/makeLiveQuestionRules.ts';
 import type { GuestPage } from '../guestPage/GuestPage.tsx';
 import type { RecordSheet } from '../guestPage/GuestPageRecord.tsx';
 import { menuOf, sectionsOf } from '../guestPage/guestPageRules.ts';
@@ -35,6 +38,7 @@ const drawn = vi.hoisted(() => ({
   saw: null as ((list: ListProps) => void) | null,
   href: null as string | null,
   page: null as ComponentProps<typeof GuestPage> | null,
+  question: null as ComponentProps<typeof MakeLiveQuestion> | null,
   record: null as ComponentProps<typeof RecordSheet> | null,
   fontScale: 1,
   beside: 0,
@@ -80,19 +84,25 @@ vi.mock('../../offline.ts', () => ({ usePullToRefresh: () => ({}) }));
 vi.mock('../events/Route.tsx', () => ({
   EventsShell: ({ children }: { children: ReactNode }) => children,
 }));
-vi.mock('../events/MakeLiveAsk.tsx', () => ({
-  useMakeLive: (_state: string | null, _reach: unknown, onLive: (host: null) => void) => ({
-    s: null,
+vi.mock('../makeLiveQuestion/useMakeLiveQuestion.ts', () => ({
+  useMakeLiveQuestion: (ask: Ask, makes: () => Outcome) => ({
+    ask,
     open: () => undefined,
     keep: () => undefined,
-    confirm: () => onLive(null),
+    confirm: makes,
   }),
-  MakeLiveAsk: ({ onKeep, onConfirm }: { onKeep: () => void; onConfirm: () => void }) => (
-    <>
-      <button data-testid="notYet" onClick={onKeep} />
-      <button data-testid="yes" onClick={onConfirm} />
-    </>
-  ),
+}));
+vi.mock('../makeLiveQuestion/MakeLiveQuestion.tsx', () => ({
+  MakeLiveQuestion: (props: ComponentProps<typeof MakeLiveQuestion>) => {
+    drawn.question = props;
+
+    return (
+      <>
+        <button data-testid="notYet" onClick={props.onKeep} />
+        <button data-testid="yes" onClick={props.onConfirm} />
+      </>
+    );
+  },
 }));
 vi.mock('../overviewStages/StageMarks.tsx', async () => {
   const { createContext } = await import('react');
@@ -251,6 +261,36 @@ describe('Make live on the guest list (sc-190518)', () => {
     expect(after.frame.shown).toBe(before.frame.shown);
     expect([after.list.stage, after.list.totals]).toEqual(['draft', before.list.totals]);
   });
+});
+
+describe('a link to Make live’s question (sc-190512)', () => {
+  const WINDOW = { width: 360, height: 640, textScale: 2 };
+
+  it.each([
+    ['draft', 'phone', 'closed', false, null],
+    ['draftAsked', 'phone', 'asking', false, null],
+    ['draftAskedEnd', 'phone', 'asking', true, null],
+    ['draftAsked200', 'phone', 'asking', false, WINDOW],
+    ['draftAsked200End', 'phone', 'asking', true, WINDOW],
+    ['draftAsked200', 'portrait', 'asking', false, null],
+  ] as const)(
+    '%s on %s opens it %s, in the link’s language',
+    (state, layout, at, atEnd, drawnIn) => {
+      drawn.layout = layout;
+      act(() =>
+        root.render(<GuestListRoute state={state} event={null} filter={null} language="fr" />),
+      );
+
+      expect(drawn.question?.ask.at).toBe(at);
+      expect(drawn.question).toMatchObject({
+        atEnd,
+        language: 'fr',
+        name: seen().frame.shown.name,
+      });
+      if (drawnIn == null) expect(drawn.question?.drawnIn).toBeNull();
+      else expect(drawn.question?.drawnIn).toMatchObject(drawnIn);
+    },
+  );
 });
 
 describe('an event’s own list, opened and gone back to (sc-190518)', () => {
@@ -573,6 +613,79 @@ describe('a guest’s page, opened from the list (sc-190519)', () => {
       expect(seen().frame.offlineAsOf).toBeNull();
     },
   );
+
+  describe('after a guest’s link could not be replaced', () => {
+    const again = () => {
+      act(() => seen().frame.onRetry());
+      act(() => vi.runAllTimers());
+    };
+    const now = () => ({
+      offline: seen().frame.offlineAsOf,
+      said: page().visit.said,
+      link: page().guest.linkReplacement?.notice,
+      manages: page().stands.manages,
+      adds: seen().frame.onAdd != null,
+    });
+    const FAILED = { offline: '09:36', said: 'notReplacedOffline', link: undefined, manages: true };
+
+    it.each([
+      ['try-link-kept', { said: 'linkKept', link: undefined, manages: true, adds: true }],
+      ['try-link-kept-view', { said: 'linkKept', link: undefined, manages: false, adds: false }],
+      ['try-link-changed', { said: 'linkChanged', link: 'unsent', manages: true, adds: true }],
+    ] as const)('says what is true of it only once a read goes through, %s', (state, found) => {
+      drawn.layout = 'landscape';
+      act(() => root.render(<GuestPageScreen state={state} language="en" />));
+      expect(now()).toMatchObject(FAILED);
+      again();
+      expect(now()).toMatchObject(FAILED);
+      again();
+
+      expect(now()).toEqual({ offline: null, ...found });
+    });
+
+    it.each([
+      ['link-kept', 'linkKept', true],
+      ['link-kept-draft', 'linkKept', true],
+      ['link-kept-view', 'linkKept', false],
+      ['link-changed', 'linkChanged', true],
+    ] as const)('opens as it stands then, %s', (state, said, manages) => {
+      act(() => root.render(<GuestPageScreen state={state} language="en" />));
+
+      expect(now()).toMatchObject({ offline: null, said, manages });
+    });
+
+    it('says nothing on another guest’s page opened before the answer, nor back on theirs', () => {
+      drawn.layout = 'landscape';
+      act(() => root.render(<GuestPageScreen state="not-replaced-offline" language="en" />));
+      const { guest: theirs } = page().open;
+      act(() => seen().frame.onRetry());
+      act(() => page().onLeft(theirs.id));
+      opens((one) => one.name === 'Dr Emeka Nwosu');
+      act(() => vi.runAllTimers());
+      expect(now()).toMatchObject({ offline: null, said: null });
+      act(() => page().onLeft(page().open.guest.id));
+      opens((one) => one.id === theirs.id);
+
+      expect(now()).toMatchObject({ offline: null, said: null });
+    });
+
+    it('stays as it was found once the page is come back to', () => {
+      act(() => root.render(<GuestPageScreen state="try-link-kept-view" language="en" />));
+      again();
+      again();
+      act(() => drawn.toFront?.());
+
+      expect(now()).toMatchObject({ offline: null, said: 'linkKept', manages: false });
+    });
+
+    it('leaves the screen reader on the page that is open, and not on the list’s title behind it', () => {
+      vi.mocked(moveScreenReaderFocus).mockClear();
+      act(() => root.render(<GuestPageScreen state="not-replaced-offline" language="en" />));
+      again();
+
+      expect(moveScreenReaderFocus).not.toHaveBeenCalled();
+    });
+  });
 
   it('opens again as its own state, once another link has begun its event as another', () => {
     act(() => root.render(<GuestPageScreen state="draft" language="en" />));

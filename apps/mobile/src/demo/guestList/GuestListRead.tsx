@@ -1,5 +1,5 @@
 import type { ReactNode, Ref } from 'react';
-import { type LayoutChangeEvent, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { type LayoutChangeEvent, RefreshControl, StyleSheet, View } from 'react-native';
 
 import { Glyph } from '../../components/Glyph.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
@@ -12,6 +12,8 @@ import type { SampleEvent } from '../events/EventsSample.ts';
 import { EventNamed } from '../overviewStages/EventNamed.tsx';
 import { AtFirstLine, Words, useStacked, useTextScale } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
+import { FootScroll } from '../phoneFoot.tsx';
+import { usePressedRow } from '../pressedRow.tsx';
 import { LOOK } from './GuestListParts.tsx';
 import { useListWords } from './GuestListSpeech.tsx';
 import { NameWords } from './WholeNames.tsx';
@@ -160,9 +162,10 @@ export function NotRead({
   event: SampleEvent | null;
 }) {
   return (
-    <ScrollView
+    <FootScroll
+      foot={foot}
       style={styles.page}
-      contentContainerStyle={[styles.content, { paddingHorizontal: side, paddingBottom: foot }]}
+      contentContainerStyle={[styles.content, { paddingHorizontal: side }]}
       refreshControl={<RefreshControl {...pull} />}
       showsVerticalScrollIndicator={false}
       testID="demo.guestList.notRead"
@@ -175,7 +178,7 @@ export function NotRead({
         event={event}
       />
       {failed ? <Failed onRetry={onRetry} /> : <Loading phone={phone} />}
-    </ScrollView>
+    </FootScroll>
   );
 }
 
@@ -194,7 +197,12 @@ function Failed({ onRetry }: { onRetry: () => void }) {
       <Words size={15} weight="medium" accessible ink={tokens.colorInkSecondary}>
         {WORDS.loadFailedLine}
       </Words>
-      <TextAction label={WORDS.tryAgain} onPress={onRetry} testID="demo.guestList.failed.retry" />
+      <TextAction
+        ref={usePressedRow()}
+        label={WORDS.tryAgain}
+        onPress={onRetry}
+        testID="demo.guestList.failed.retry"
+      />
     </View>
   );
 }
@@ -220,6 +228,7 @@ export function ChangedFailed({ onRetry }: { onRetry: () => void }) {
         </Words>
       </View>
       <TextAction
+        ref={usePressedRow()}
         label={WORDS.tryAgain}
         glyph="refresh"
         onPress={onRetry}

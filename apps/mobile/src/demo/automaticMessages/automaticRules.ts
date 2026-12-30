@@ -60,6 +60,8 @@ export interface Setup {
   event: { startsAt: string; zone: string; language: Language };
   live: boolean;
   replyBy: string | null;
+  /** The day a planner closed replies at once, which is not the day they chose. */
+  closedAtOnce?: string;
   /** When each course's meal choices close; null closes with replies. */
   courses: readonly (string | null)[];
   guests: readonly Guest[];
@@ -264,6 +266,21 @@ function repliesCloseAt({ event, replyBy }: Setup): number {
   return replyBy == null
     ? Number.NaN
     : (resolvedInstant(addDays(replyBy, 1), '00:00', event.zone) ?? Number.NaN);
+}
+
+/** The day replies closed, where the event is live and no later date has opened them again. */
+export function repliesClosedOn(setup: Setup): string | null {
+  return setup.live && repliesCloseAt(setup) <= nowOf(setup)
+    ? (setup.closedAtOnce ?? setup.replyBy)
+    : null;
+}
+
+export function withReplyBy({ closedAtOnce: _, ...setup }: Setup, replyBy: string | null): Setup {
+  const next = { ...setup, replyBy };
+
+  return repliesClosedOn({ ...next, live: true }) == null
+    ? next
+    : { ...next, closedAtOnce: wallDay(setup.now, setup.event.zone) };
 }
 
 export function railOf(setup: Setup): RailEntry[] {

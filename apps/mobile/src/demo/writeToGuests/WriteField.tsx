@@ -1,7 +1,16 @@
-import { type RefObject, useEffect, useLayoutEffect, useRef } from 'react';
+import {
+  type ReactNode,
+  type RefObject,
+  useDeferredValue,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { StyleSheet, type TextInputInstance } from 'react-native';
 
 import { TextField } from '../../components/Field.tsx';
+import { fieldTyped } from '../../components/focusedField.ts';
 import { Text } from '../../components/Text.tsx';
 import {
   type TokenNames,
@@ -16,6 +25,7 @@ import {
 import { tokens } from '../../theme/tokens.ts';
 import type { Say } from './writeWords.ts';
 
+export const FIELD_BLANK = 4;
 export const lineOf = (size: number) => size * 1.5;
 
 export function tokenNames(t: Say): TokenNames {
@@ -41,6 +51,25 @@ export function piecesOf(text: string, names: TokenNames): { text: string; token
   return pieces;
 }
 
+/** A field's text with its tokens marked. */
+export function tokenRuns(text: string, names: TokenNames, size: number): ReactNode[] {
+  return piecesOf(text, names).map((piece, index) =>
+    piece.token ? (
+      <Text
+        key={index}
+        size={size}
+        weight="semibold"
+        maxFontSizeMultiplier={1}
+        style={styles.token}
+      >
+        {piece.text}
+      </Text>
+    ) : (
+      piece.text
+    ),
+  );
+}
+
 /** The app's Message field on these boards: typed text and the tokens only Insert makes, each one run taken whole. */
 export function MessageField({
   t,
@@ -49,6 +78,7 @@ export function MessageField({
   size,
   fieldRef,
   caretRef,
+  onCaret,
   onWire,
 }: {
   t: Say;
@@ -58,12 +88,17 @@ export function MessageField({
   fieldRef: RefObject<TextInputInstance | null>;
   /** Where Insert puts a token, and where the caret goes once one is in. */
   caretRef: RefObject<{ at: number; next: number | null }>;
+  onCaret: (at: number) => void;
   onWire: (wire: string) => void;
 }) {
   const names = tokenNames(t);
   const text = fieldOfWire(wire, names);
   const latest = useRef(text);
   const backspace = useRef(false);
+  // Counted, not compared by the words: words that go and come back at once are measured again too.
+  const [change, setChange] = useState({ text, count: 0 });
+  if (change.text !== text) setChange({ text, count: change.count + 1 });
+  const measured = useDeferredValue(change.count);
   const hint = fieldHint(
     text,
     names,
@@ -101,6 +136,7 @@ export function MessageField({
         backspace.current = false;
         latest.current = kept.text;
         if (kept.text !== typed) caretRef.current = { at: kept.caret, next: kept.caret };
+        fieldTyped();
         onWire(fieldWire(kept.text, names));
       }}
       onSelectionChange={(event) => {
@@ -109,25 +145,16 @@ export function MessageField({
         const to = outsideToken(latest.current, end, names);
         if (at !== start || to !== end) fieldRef.current?.setSelection(at, to);
         caretRef.current = { ...caretRef.current, at: to };
+        onCaret(to);
       }}
-      style={[styles.field, { fontSize: size, lineHeight: lineOf(size) }]}
+      style={[
+        styles.field,
+        { fontSize: size, lineHeight: lineOf(size) },
+        measured !== change.count && styles.toMeasure,
+      ]}
       testID="demo.write.body"
     >
-      {piecesOf(text, names).map((piece, index) =>
-        piece.token ? (
-          <Text
-            key={index}
-            size={size}
-            weight="semibold"
-            maxFontSizeMultiplier={1}
-            style={styles.token}
-          >
-            {piece.text}
-          </Text>
-        ) : (
-          piece.text
-        ),
-      )}
+      {tokenRuns(text, names, size)}
     </TextField>
   );
 }
@@ -135,12 +162,14 @@ export function MessageField({
 const styles = StyleSheet.create({
   field: {
     minHeight: 44,
-    paddingVertical: 4,
+    paddingVertical: FIELD_BLANK,
     paddingHorizontal: 0,
     borderWidth: 0,
     borderRadius: 0,
     backgroundColor: 'transparent',
     textAlignVertical: 'top',
   },
+  // iOS measures a field by the words it had before the ones it is given, so of two letters at once the second can start a line there is no room for. A height no words reach, put on and taken off, has it measured again.
+  toMeasure: { maxHeight: 100_000 },
   token: { color: tokens.colorAccentText, backgroundColor: tokens.colorAccentTint },
 });

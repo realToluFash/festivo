@@ -90,9 +90,29 @@ const BOARDS: readonly (readonly [StateKey, string, string])[] = [
     'Both totals, all 1,000 not yet invited, and Make live, which asks first and sends nothing (boards 10, 37 and 53)',
   ],
   [
+    'draftAsked',
+    'Make live asked',
+    'The question opens at its top; at the largest text on a small iPhone it scrolls, and a word wider than its line breaks where its language breaks it (the Event overview’s board 136 is part way down, in French)',
+  ],
+  [
+    'draftAskedEnd',
+    'Make live asked, at its end',
+    'Both buttons whole and the shade gone (the Event overview’s board 137, in French at the largest text)',
+  ],
+  [
+    'draftAsked200',
+    'Make live asked, at 200% on a 360 by 640 phone',
+    'On a phone, in a window of that size: Make live is under the faded edge, and a press there shows the end and starts nothing (the Event overview’s board 127, in French)',
+  ],
+  [
+    'draftAsked200End',
+    'Make live asked, at 200% on a 360 by 640 phone, at its end',
+    'Both buttons whole; a new press makes the event live (the Event overview’s board 132, in French)',
+  ],
+  [
     'day',
     'On the day',
-    'Open check-in stands first. The door is not in this demo: pressed, it says so and the list stays (boards 11, 38 and 54)',
+    'Open check-in stands first. The door is not in this demo: a line beside it says so before a press, and the list stays (boards 11, 38 and 54)',
   ],
   ['offline', 'Offline', 'The app’s band, with Try again (boards 12, 39, 55, 106a, 106b and 106c)'],
   [
@@ -198,6 +218,10 @@ const TRANSLATED: readonly StateKey[] = [
   'offline',
   'offlineEarlier',
   'remindOffline',
+  'draftAsked',
+  'draftAskedEnd',
+  'draftAsked200',
+  'draftAsked200End',
 ];
 const LANGUAGES = [
   ['es', 'Spanish'],

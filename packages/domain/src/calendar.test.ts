@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  firstAndLastDay,
   agendaDays,
   calendarDays,
   type CalendarEvent,
@@ -326,5 +327,21 @@ describe('Consultations on the Calendar (sc-31228)', () => {
       'consultation',
       'milestone',
     ]);
+  });
+});
+
+describe('firstAndLastDay', () => {
+  it.each([
+    ['2027-06-14T00:00:00+01:00', '2027-06-13'],
+    ['2027-06-13T23:00:00Z', '2027-06-13'],
+    ['2027-06-13T00:00:00+01:00', '2027-06-12'],
+    ['2027-06-14T00:01:00+01:00', '2027-06-14'],
+    ['2027-06-13T23:01:00Z', '2027-06-14'],
+    ['2027-06-14T15:00:00+01:00', '2027-06-14'],
+    [null, '2027-06-12'],
+  ])('an event that ends %s has its last day on %s where it happens', (endsAt, lastDay) => {
+    expect(
+      firstAndLastDay({ startsAt: '2027-06-12T15:00:00Z', endsAt, timeZone: 'Europe/London' }),
+    ).toEqual({ firstDay: '2027-06-12', lastDay });
   });
 });

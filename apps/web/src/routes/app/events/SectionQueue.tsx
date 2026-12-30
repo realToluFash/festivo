@@ -62,21 +62,22 @@ interface Building {
 const BUILD = '#qu-build';
 const FIRST_PICK = '.qu-pick';
 
-/** A section's Queue on Service (sc-36033): the order its trays reach its tables, set by a lead with service.manage. How it's going's Sections card picks the section; before service starts, when that card is not drawn, the queue lists the sections itself. */
+/** A section's Queue on Service (sc-36033): the order its trays reach its tables, set by a lead with service.manage. How it's going's Sections card picks the section; while that card is not drawn, as before service starts, the queue lists the sections itself. One mount goes from one to the other, so an open queue and one being built stay as they are. */
 export function SectionQueues({
   eventId,
   online,
   selected,
+  onSelect,
   withList,
 }: {
   eventId: string;
   online: boolean;
   selected: string | null;
+  onSelect: (section: string) => void;
   withList: boolean;
 }) {
   const { t } = useTranslation();
   const { seen, readAgain, answered } = useQueueBoard(eventId);
-  const [chosen, setChosen] = useState<string | null>(null);
   const [shownSection, setShownSection] = useState<string | null>(null);
   const [build, setBuild] = useState<Building | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -100,7 +101,7 @@ export function SectionQueues({
   if (seen.kind !== 'shown' || seen.read.sections.length === 0) return null;
   const { sections } = seen.read;
   const section =
-    sections.find((one) => one.id === (withList ? chosen : selected)) ??
+    sections.find((one) => one.id === selected) ??
     sections.find((one) => one.places.length > 0) ??
     sections[0];
   if (section == null) return null;
@@ -139,7 +140,7 @@ export function SectionQueues({
   }
 
   function choose(id: string): void {
-    setChosen(id);
+    onSelect(id);
     if (notice?.kind !== 'offline') setNotice(null);
   }
 
@@ -346,17 +347,21 @@ function OnIt({ section, name }: { section: QueueBoardSection; name: string }) {
           </span>
         </div>
       ) : (
-        section.people.map((person) => (
-          <div key={person.id} className="qu-person">
-            <span className="qu-initials" aria-hidden="true">
-              {initialsOf(person.name)}
-            </span>
-            <span className="qu-person-words">
-              <strong>{person.name}</strong>
-              <span className="qu-meta">{onItWords(t, section, onItLine(section, person))}</span>
-            </span>
-          </div>
-        ))
+        section.people.map((person) => {
+          const line = onItWords(t, section, onItLine(section, person));
+
+          return (
+            <div key={person.id} className="qu-person">
+              <span className="qu-initials" aria-hidden="true">
+                {initialsOf(person.name)}
+              </span>
+              <span className="qu-person-words">
+                <strong>{person.name}</strong>
+                {line !== '' && <span className="qu-meta">{line}</span>}
+              </span>
+            </div>
+          );
+        })
       )}
     </section>
   );

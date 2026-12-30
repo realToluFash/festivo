@@ -1,4 +1,3 @@
-import { type Href, router } from 'expo-router';
 import { type ReactNode, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -16,13 +15,14 @@ import type { AreaKey } from '../events/EventsSample.ts';
 import { AREA_WORDS } from '../events/EventsWords.ts';
 import { AreaStrip } from '../overviewStages/AreaStrip.tsx';
 import { BarWords, Dots, Mark } from '../overviewStages/StageMarks.tsx';
-import { EVENTS_HREF } from '../overviewStages/overviewStagesRules.ts';
+import { toEvents } from '../overviewStages/toEvents.ts';
 import { BOARD, jewelFill } from '../overviewStages/overviewStagesTokens.ts';
 import { useAssistantWord } from '../overviewStages/useAssistantWord.ts';
+import { UnderBand, useBandFitted } from '../BandPlace.tsx';
 import { OfflineBandBox } from '../OfflineBandBox.tsx';
+import { PhoneFoot, TabFade } from '../phoneFoot.tsx';
 import { Landscape } from '../settings/Frame.tsx';
 import type { Layout } from './guestListRules.ts';
-import { UnderBand, useBandFitted } from './BandPlace.tsx';
 import { useListWords } from './GuestListSpeech.tsx';
 import { FOOT_FADE } from './footFade.ts';
 
@@ -32,10 +32,6 @@ export function sideOf(layout: Layout): number {
 
 export function phoneFoot(bottomInset: number): number {
   return tabBarFoot(bottomInset) + PHONE_TAB_BAR + tokens.spaceXl;
-}
-
-function toEvents(): void {
-  router.dismissTo(EVENTS_HREF as Href);
 }
 
 export const EVENTS_BEHIND = {
@@ -105,7 +101,7 @@ function Framed({
     else onElse(AREA_WORDS[area]);
   };
 
-  const page = (
+  const drawn = (
     <View style={styles.page}>
       <View
         style={{
@@ -210,7 +206,7 @@ function Framed({
       </UnderBand>
       {phone && (
         <>
-          <View style={styles.fade} pointerEvents="none" />
+          <TabFade />
           <EventBar
             bottom={tabBarFoot(insets.bottom)}
             at={AREA_WORDS.guests}
@@ -228,6 +224,7 @@ function Framed({
       )}
     </View>
   );
+  const page = <PhoneFoot tall={phone ? FOOT_FADE : null}>{drawn}</PhoneFoot>;
 
   if (phone) return page;
 
@@ -357,12 +354,4 @@ const styles = StyleSheet.create({
   },
   bandRoom: { paddingBottom: tokens.spaceXs },
   band: { borderRadius: 14, backgroundImage: BOARD.bandFill },
-  fade: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: FOOT_FADE,
-    backgroundImage: BOARD.footFade,
-  },
 });
