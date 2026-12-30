@@ -57,7 +57,7 @@ describe('Service’s Plan, List and panel where two columns do not fit (sc-2151
     const name = cssRule('.sr-table .sr-row-button', SHEET);
     expect(name).toContain('width: max-content;');
     expect(name).toContain('max-width: 7rem;');
-    expect(cssRule('.sr-table th:nth-child(4)', SHEET)).toContain('width: 10.875rem;');
+    expect(cssRule('.sr-table th:nth-child(4)', SHEET)).toContain('width: 10.6875rem;');
     expect(cssRule('.sr-table .sr-row-button', ONE_COLUMN)).toMatch(
       /width: auto;\s+max-width: none;/u,
     );
@@ -67,6 +67,11 @@ describe('Service’s Plan, List and panel where two columns do not fit (sc-2151
   it('never makes a name’s button narrower than its longest word, except in a block', () => {
     expect(cssRule('.sr-table .sr-row-button', SHEET)).toContain('min-width: min-content;');
     expect(cssRule('.sr-table .sr-row-button', BLOCKS)).toContain('min-width: 0;');
+  });
+
+  it('breaks a long name inside its tile on Plan, and keeps the covers beside it whole', () => {
+    expect(cssRule('.sr-tile-head > strong', SHEET)).toContain('min-width: 0;');
+    expect(cssRule('.sr-tile-head > .rk-meta', SHEET)).toContain('flex: none;');
   });
 
   it('keeps Close whole and on one line beside a long table name', () => {
