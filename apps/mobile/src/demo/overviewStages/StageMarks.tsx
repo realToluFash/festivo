@@ -114,6 +114,7 @@ export function Words({
   ink = tokens.colorInk,
   figures = false,
   tracking = 0,
+  accessible = false,
   style,
   ...rest
 }: Omit<TextProps, 'size' | 'style' | 'wholeLines'> & {
@@ -130,7 +131,8 @@ export function Words({
     <Text
       size={size * grown}
       wholeLines={line}
-      accessible={false}
+      // An Android text marked for the screen reader is a stop for the keyboard too, and TalkBack reads it unmarked.
+      accessible={accessible && Platform.OS !== 'android'}
       style={[
         { color: ink },
         figures && styles.figures,
