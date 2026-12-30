@@ -136,6 +136,19 @@ describe('what each board holds', () => {
     expect(new Set(seated.map(({ seat }) => seat?.id))).toEqual(new Set([ROW, SINGLE]));
   });
 
+  it.each<[PadKey, number, boolean]>([
+    ['nobody-coming', 0, false],
+    ['unsure-included', 2, true],
+    ['nobody', 0, true],
+    ['no-reply-included', 1, true],
+    ['view-nobody-coming', 0, false],
+  ])('%s finds this many without a seat, with the switch as drawn', (state, waiting, on) => {
+    const { search, unsure } = padAt(state).floor.filter;
+    const found = findGuests(planAt(state), search, unsure);
+
+    expect([found?.seated, found?.waitingPeople, unsure]).toEqual([[], waiting, on]);
+  });
+
   it('lets nobody who may only view pick a guest', () => {
     const pads = PAD_KEYS.filter(padLooksOnly).map(padAt);
 

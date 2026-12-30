@@ -12,7 +12,6 @@ import {
   type ViewInstance,
 } from 'react-native';
 
-import { useReadOut } from '../../components/ReadOut.tsx';
 import { ScreenScroll, bothRefs } from '../../components/Screen.tsx';
 import { putKeysAway } from '../../components/keyboardWatch.ts';
 import type { TextHandle } from '../../components/Text.tsx';
@@ -55,6 +54,7 @@ import {
 import { useFirstUnderBand } from './useFirstUnderBand.ts';
 import { type Sizes, story, tied } from './seatingRoomWords.ts';
 import { EDGE_FADE, TABS_SPACE, useListPlaces, useOpensAt } from './useListPlaces.ts';
+import { useSearchAnswer } from './useSearchAnswer.ts';
 
 const TABS: readonly (readonly [ListTab, string])[] = [
   ['space', 'seating.listWithSpace'],
@@ -151,21 +151,6 @@ function NoPlanPage({ floor, act, titleRef }: PageProps) {
   );
 }
 
-export function resultWords(
-  t: ReturnType<typeof useSpeech>['t'],
-  items: readonly Item[],
-): string | null {
-  const said = items.flatMap((item) =>
-    item.kind === 'result'
-      ? [story(t, item.side === 'seated' ? 'seatedGroup' : 'notSeatedGroup', { count: item.count })]
-      : item.kind === 'nobody'
-        ? [story(t, 'nobodyMatches')]
-        : [],
-  );
-
-  return said.length === 0 ? null : said.join('. ');
-}
-
 function PlanPage({
   start,
   floor,
@@ -201,9 +186,7 @@ function PlanPage({
   const room = useResultRoom(passes);
   const still = !may.manageSeating || !online;
   const views = !may.manageSeating && !may.manageGuests;
-  useReadOut(filter.search.trim() === '' ? null : resultWords(t, list.items), {
-    afterTyping: filter.search,
-  });
+  const { answer, field, answersAt, include, tapGoesOn } = useSearchAnswer(filter, list.items, act);
 
   const body = useLayerScroll(scroll, {
     onTouched: () => letGo(),
@@ -215,7 +198,7 @@ function PlanPage({
   const { band, onRow, scrolled } = useFirstUnderBand(firstOf(list.items, floor), body.offset);
   useKeptAsBandGoes(band, body.offset, (y) => scroll.current?.scrollTo({ y, animated: false }));
   const places = useListPlaces(scroll, body.offset);
-  const { frame, hold, viewOf, onPick, bring, toTables, isAway } = places;
+  const { frame, hold, viewOf, onPick, bring, toTables, isAway, isCut } = places;
   const bringsTable = useCallback(
     (guestId: string, rows: List['rows']) => {
       const target = pickedParty(plan, guestId);
@@ -300,6 +283,7 @@ function PlanPage({
             })}
             alone={item.count === 0}
             last={item.last}
+            ref={keyOf(item) === answersAt ? answer : undefined}
           />
         );
       case 'found':
@@ -329,7 +313,7 @@ function PlanPage({
         );
       }
       case 'nobody':
-        return <Nobody />;
+        return <Nobody widens={item.widens} onWiden={include} />;
       case 'everyone':
         return <EveryoneSeated counts={counts} last={item.last} />;
       case 'tabs':
@@ -405,7 +389,11 @@ function PlanPage({
           )}
           data={list.items}
           keyExtractor={keyOf}
-          renderItem={(row) => <View onLayout={onRow(keyOf(row.item))}>{render(row)}</View>}
+          renderItem={(row) => (
+            <View onLayout={onRow(keyOf(row.item))} onStartShouldSetResponderCapture={tapGoesOn}>
+              {render(row)}
+            </View>
+          )}
           initialNumToRender={opensDeep ? list.tabsAt + ROWS_FIRST : ROWS_FIRST}
           maxToRenderPerBatch={ROWS_FIRST}
           windowSize={11}
@@ -464,6 +452,10 @@ function PlanPage({
                         bring('search');
                       }}
                       searchRef={hold('search')}
+                      fieldRef={field}
+                      searches={start.typing === 'search'}
+                      unsureRef={hold('unsure')}
+                      unsureIsCut={() => isCut('unsure')}
                     />
                   ) : (
                     <FoldedTray tray={list.tray} onOpen={() => act({ act: 'tray', open: true })} />

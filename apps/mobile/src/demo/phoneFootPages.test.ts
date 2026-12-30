@@ -34,6 +34,7 @@ it.each([
   'automaticMessages/AutomaticCard.tsx',
   'automaticMessages/AutomaticParts.tsx',
   'overviewStages/StageCards.tsx',
+  'seatingRoom/SeatingRoomNobody.tsx',
   'seatingRoom/SeatingRoomParts.tsx',
   'seatingRoom/SeatingRoomTray.tsx',
 ])('has the words beside what is pressed come into sight with it (sc-190505): %s', (file) => {

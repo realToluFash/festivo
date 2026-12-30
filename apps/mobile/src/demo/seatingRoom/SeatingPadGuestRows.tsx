@@ -1,11 +1,12 @@
 import type { SeatingGuest, SeatingPlan } from '@soirely/api-client';
 import { type WaitingParty, partyTitle, pickedParty, seatingName } from '@soirely/domain';
-import { memo } from 'react';
+import { type Ref, memo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 
 import { Glyph } from '../../components/Glyph.tsx';
+import type { TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { KitMark, LOOK } from '../coverEditor/CoverEditorKit.tsx';
 import { Avatar } from '../guestList/GuestListParts.tsx';
@@ -25,10 +26,19 @@ const NAMES_AT = 64;
 const FROM_EDGE = 16;
 const EDGE = 12;
 
-export function ResultHeading({ words, alone }: { words: string; alone: boolean }) {
+export function ResultHeading({
+  words,
+  alone,
+  ref,
+}: {
+  words: string;
+  alone: boolean;
+  ref?: Ref<TextHandle> | undefined;
+}) {
   return (
     <>
       <Words
+        ref={ref}
         size={13}
         line={1.2}
         weight="semibold"

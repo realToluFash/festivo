@@ -18,7 +18,7 @@ const { laidOut, scroll } = vi.hoisted(() => ({
     scale: 1,
     lands: () => undefined as void,
     page: null as ((event: object) => void) | null,
-    takes: null as ((event: object) => boolean) | null,
+    takes: [] as ((event: object) => boolean)[],
     under: undefined as number | undefined,
     reader: false,
   },
@@ -41,7 +41,7 @@ vi.mock('react-native', async () => {
     pointerEvents?: string;
     testID?: string;
   }) => {
-    if (takes != null) scroll.takes = takes;
+    if (takes != null) scroll.takes.push(takes);
 
     return (
       <div
@@ -134,6 +134,7 @@ vi.mock('../../components/Text.tsx', async () => ({
 }));
 vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 60, tabBarFoot: () => 0 }));
 vi.mock('../../components/screenReaderFocus.ts', () => ({
+  moveScreenReaderFocus: () => undefined,
   useScreenReaderOn: () => scroll.reader,
 }));
 vi.mock('../../components/keyboardWatch.ts', () => ({ putKeysAway: () => undefined }));
@@ -236,7 +237,7 @@ let root: Root;
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   scroll.offset.current = 0;
-  Object.assign(scroll, { wentTo: [], scale: 1, page: null, takes: null, reader: false });
+  Object.assign(scroll, { wentTo: [], scale: 1, page: null, takes: [], reader: false });
   host = document.createElement('div');
   root = createRoot(host);
 });
@@ -466,7 +467,7 @@ describe('the offline band over Seating (sc-218616)', () => {
 
 describe('the foot of Seating (sc-190505)', () => {
   const FADE_AT = 740;
-  const takes = (pageY: number) => scroll.takes?.({ nativeEvent: { pageY } });
+  const takes = (pageY: number) => scroll.takes.some((asks) => asks({ nativeEvent: { pageY } }));
 
   beforeEach(() => {
     Object.assign(HTMLElement.prototype, {
