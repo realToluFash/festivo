@@ -212,7 +212,6 @@ export function rowTitle(row: Row, t: TFunction): string {
   }
 }
 
-/** What an open day holds, count by count, of what the choice in Show lets it show. */
 export function countsSaid(
   { events, meetings, milestones, needs }: Counts,
   show: Show,
