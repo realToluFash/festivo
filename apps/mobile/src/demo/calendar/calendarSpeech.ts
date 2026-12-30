@@ -77,7 +77,6 @@ const STORY = {
     published: 'Publicado',
     failed: pt.calendar.failed,
     yesterday: 'há 1 dia',
-    fromTo: 'das {{from}} às {{to}}',
     moreBelow: 'Descer',
   },
 } as const;
@@ -279,6 +278,13 @@ export function cellAloud(
   ].join(', ');
 }
 
+/** Portuguese has one o'clock in the singular, "da 01:30 às 03:00", and each end agrees by itself. */
+export const ptFrom = (at: string) => `${at.startsWith('01') ? 'da' : 'das'} ${at}`;
+export const ptTo = (at: string) => `${at.startsWith('01') ? 'à' : 'às'} ${at}`;
+
+const hoursSaid = (from: string, to: string, { story, language }: Speech) =>
+  language === 'pt' ? `${ptFrom(from)} ${ptTo(to)}` : story('fromTo', { from, to });
+
 /** The hour as a row names it: a clock, a one-day booking's two, All day, or the date itself. */
 export function rowHours(row: Row, speech: Speech): string {
   if (row.clock == null)
@@ -287,6 +293,6 @@ export function rowHours(row: Row, speech: Speech): string {
       : dayAloud(row.day, speech.language);
 
   return row.kind === 'event' && row.until != null
-    ? speech.story('fromTo', { from: row.clock, to: row.until })
+    ? hoursSaid(row.clock, row.until, speech)
     : row.clock;
 }

@@ -155,6 +155,26 @@ describe('a reader on another clock', () => {
     },
   );
 
+  it('says one o’clock in the singular in Portuguese, at either end by itself', () => {
+    const [party] = USUAL.events.filter(({ startsAt }) => startsAt.startsWith('2026-11-28'));
+    if (party == null) throw new Error('The sample has no booking on 28 November.');
+    const event = { ...party, startsAt: '2026-11-28T01:30:00Z', endsAt: '2026-11-28T03:00:00Z' };
+    const { aloud } = said('2026-11-28', 0, {
+      diary: { ...USUAL, events: [event], milestones: [], meetings: [] },
+      reader: 'Atlantic/Azores',
+      language: 'pt',
+    });
+
+    expect(aloud).toContain('Sábado, 28 de novembro, da 01:30 às 03:00.');
+  });
+
+  it('says the year of another year aloud, as it shows it', () => {
+    const { yours, aloud } = said('2026-11-28', 0, { reader: NEW_YORK, today: '2025-12-30' });
+
+    expect(yours?.words).toContain('28 Nov 2026');
+    expect(aloud).toContain('Saturday, 28 November 2026, 18:30 to 23:30.');
+  });
+
   it('has no line for a day with no hour, nor on the same clock', () => {
     expect(said('2026-11-06', 0, { reader: NEW_YORK }).yours).toBeNull();
     expect(said('2026-10-24', 0, { reader: NEW_YORK }).yours).toBeNull();

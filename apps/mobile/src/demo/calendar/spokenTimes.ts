@@ -1,7 +1,7 @@
 import { eventFormat, formatEventClock, formatWallDay, wallDay } from '@soirely/domain';
 
 import { zoneName } from '../clock.ts';
-import { DATES, type Language } from './calendarSpeech.ts';
+import { DATES, type Language, ptFrom, ptTo } from './calendarSpeech.ts';
 import type { Row } from './dayRules.ts';
 
 /** The hours of a row where it happens, and whose they are to be told in as well. */
@@ -63,16 +63,17 @@ const LINES: Record<
       `du ${day} à ${from} au ${lastDay} à ${until} (votre heure locale)`,
   },
   pt: {
-    moment: (day, at) => `${day}, às ${at} (no seu fuso horário)`,
-    oneDay: ({ day, from, until }) => `${day}, das ${from} às ${until} (no seu fuso horário)`,
+    moment: (day, at) => `${day}, ${ptTo(at)} (no seu fuso horário)`,
+    oneDay: ({ day, from, until }) =>
+      `${day}, ${ptFrom(from)} ${ptTo(until)} (no seu fuso horário)`,
     twoDays: ({ day, from, lastDay, until }) =>
-      `de ${day}, às ${from} a ${lastDay}, às ${until} (no seu fuso horário)`,
+      `de ${day}, ${ptTo(from)} a ${lastDay}, ${ptTo(until)} (no seu fuso horário)`,
   },
 };
 
 type End = 'starts' | 'ends' | null;
 
-/** The same lines aloud (sc-205767, #219397). One end of a longer booking and a moment of its own are proposals in English, and put together from the others elsewhere. */
+/** The same lines aloud (sc-205767, #219397 and #219446). */
 const ALOUD: Record<
   Language,
   {
@@ -112,7 +113,7 @@ const ALOUD: Record<
   },
   pt: {
     yours: 'No seu fuso horário',
-    hours: ({ day, from, until }) => `${day}, das ${from} às ${until}`,
+    hours: ({ day, from, until }) => `${day}, ${ptFrom(from)} ${ptTo(until)}`,
     oneDay: ({ day, from, until }) => `${day}. Início, ${from}. Fim, ${until}`,
     twoDays: ({ day, from, lastDay, until }) =>
       `Início, ${day}, ${from}. Fim, ${lastDay}, ${until}`,
@@ -183,7 +184,7 @@ const capital = (words: string) => `${words.charAt(0).toLocaleUpperCase()}${word
 
 /** Both clocks aloud, each date with its weekday and month in full: the hours where it happens first, then the reader's. */
 export function clocksAloud(
-  { zone, reader, from, until, end }: TwoClocks,
+  { zone, reader, from, until, end, year }: TwoClocks,
   language: Language,
 ): string {
   const dated = (day: string) =>
@@ -191,6 +192,7 @@ export function clocksAloud(
       weekday: 'long',
       day: 'numeric',
       month: 'long',
+      ...(!day.startsWith(year) && { year: 'numeric' }),
       timeZone: 'UTC',
     }).format(new Date(`${day}T00:00:00Z`));
   const there = spanIn(zone, from, until ?? from, dated);
