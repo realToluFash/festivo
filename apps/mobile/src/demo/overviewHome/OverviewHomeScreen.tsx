@@ -20,6 +20,7 @@ import {
   TapRow,
 } from '../pagePattern/PagePatternParts.tsx';
 import { PatternPage } from '../pagePattern/PagePatternScreen.tsx';
+import { andList } from '../whosHere/WhosHereModel.ts';
 import { CoverBanner, LinkCard, ManageRow, Prose } from './OverviewHomeParts.tsx';
 import {
   type Destination,
@@ -373,7 +374,7 @@ function peopleCards({ event, listed, edits }: PageShown, ways: Ways): Halves {
           edits={edits}
           glyph="user"
           label="Hosts"
-          value={event.hosts.length === 0 ? 'No hosts yet' : event.hosts.join(' and ')}
+          value={event.hosts.length === 0 ? 'No hosts yet' : andList(event.hosts)}
           to="people-hosts"
           ways={ways}
           testID="demo.overviewHome.people.hosts"

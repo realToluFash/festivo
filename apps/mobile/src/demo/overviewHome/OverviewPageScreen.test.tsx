@@ -80,3 +80,15 @@ it('says what was saved under the page’s name, before its cards (sc-190515)', 
 
   expect(host.textContent).toMatch(/^About this event.*?Saved.*When and where/su);
 });
+
+it('lists three hosts as one sentence (sc-190515)', () => {
+  const { event, ...rest } = pageShownOf(TOLD.planning);
+  const hosts = ['Tunde Bakare', 'Adaeze Obi', 'Chief Obi'];
+  act(() =>
+    root.render(
+      <OverviewPageScreen page="people" shown={{ ...rest, event: { ...event, hosts } }} />,
+    ),
+  );
+
+  expect(host.textContent).toContain('Tunde Bakare, Adaeze Obi and Chief Obi');
+});
