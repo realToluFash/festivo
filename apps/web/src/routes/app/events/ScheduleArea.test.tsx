@@ -3220,8 +3220,17 @@ describe('The item table at 320 px (sc-216033)', () => {
     expect(cssRule('.ro-fit:has(.ro-mark) .ro-table .ro-starts', small)).toContain('width: 56px');
     expect(cssRule('.ro-fit:has(.ro-mark)', small)).toContain('--roStarts: 56px');
     expect(cssRule('.ro-fit:has(.ro-starts.is-long)', small)).toContain('--roStarts: 75px');
-    expect(
-      cssRule('.ro-fit:has(.ro-mark):has(.ro-starts.is-long) .ro-table .ro-starts', small),
-    ).toContain('width: 75px');
+  });
+
+  it('takes a long weekday’s room on the running day from the padding, not from the pill, under 24rem', () => {
+    const long = '.ro-fit:has(.ro-mark):has(.ro-starts.is-long)';
+    expect(cssRule(long, small)).toContain('--roStarts: 71px');
+    expect(cssRule(`${long} .ro-table .ro-starts`, small)).toContain('width: 71px');
+    expect(cssRule(`${long} .ro-table .ro-starts`, small)).toContain(
+      'padding-right: var(--spaceXs)',
+    );
+    expect(cssRule(`${long} .ro-table tbody .ro-handle`, small)).toContain(
+      'padding-right: var(--spaceXxs)',
+    );
   });
 });

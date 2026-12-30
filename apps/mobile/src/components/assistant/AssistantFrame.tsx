@@ -10,10 +10,10 @@ import {
   Pressable,
   StyleSheet,
   View,
-  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useWindowDimensions } from '../../layout/useWindowDimensions.ts';
 import { PANEL_WIDTH } from '../../kit/assistantTalk.ts';
 import type { EventPlace } from '../../kit/eventNav.ts';
 import { useLayout } from '../../layout/useLayout.ts';

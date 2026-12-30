@@ -49,8 +49,7 @@ export function AutomaticCard({
   const control = controlOf(setup, message);
   const trouble = live.troubles[message];
   const { waiting, short, next, saved, sent } = cardOf(setup, message);
-  const open = layer != null && layer.kind !== 'rules' && layer.message === message;
-  const setDate = story(t, 'setReplyBy');
+  const open = layer != null && 'message' in layer && layer.message === message;
   const who = t('eventMessages.whoItReached');
   const id = `demo.automatic.${message}`;
 
@@ -58,6 +57,7 @@ export function AutomaticCard({
     <Card style={[styles.card, open && styles.open]} testID={id}>
       <View style={[styles.head, stacked && styles.headStacked]}>
         <Words
+          ref={hold(`${message}.heading`)}
           size={17}
           weight="bold"
           tracking={-0.01}
@@ -158,11 +158,12 @@ export function AutomaticCard({
       {control === 'setDate' && (
         <View style={styles.setDate}>
           <WideButton
-            label={setDate}
+            ref={hold('reminders.setDate')}
+            label={story(t, 'setReplyBy')}
             kind="main"
             glyph="calendar"
             hugs
-            onPress={() => onElse(setDate)}
+            onPress={() => act({ do: 'setDate' })}
             testID={`${id}.setDate`}
           />
         </View>

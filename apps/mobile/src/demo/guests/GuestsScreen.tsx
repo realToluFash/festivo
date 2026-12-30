@@ -18,6 +18,7 @@ import {
   type ScreenReaderTarget,
   moveScreenReaderFocus,
 } from '../../components/screenReaderFocus.ts';
+import { KeptRefreshing } from '../../components/Refreshing.tsx';
 import { Text, type TextHandle } from '../../components/Text.tsx';
 import { dateLocale } from '../../i18n/index.ts';
 import { recordOffered } from '../../kit/replyBy.ts';
@@ -79,6 +80,7 @@ import {
   filterWord,
   inViewOf,
   refreshingAt,
+  guestReloadOf,
   draftNoticeOf,
   guestsHeaderIn,
   titleActionsOf,
@@ -232,6 +234,17 @@ export function GuestsScreen({
       testID="guests.refreshing"
     />
   ) : null;
+  const reload = layout === 'phone' ? guestReloadOf(state) : null;
+  const reloadWord = reload?.locale === 'pt' ? portuguese : t;
+  const [reloadBeside, setReloadBeside] = useState(false);
+  const guestReload =
+    reload == null ? null : (
+      <KeptRefreshing
+        words={reloadWord('eventsScreen.refreshing')}
+        testID="guest.refreshing"
+        showing={reload.showing}
+      />
+    );
   const confirmed = useMemo(() => confirmedOf(state), [state]);
   const [guests, setGuests] = useState(() => withConfirmed(opening.guests, confirmed));
   const [added, setAdded] = useState(opening.added);
@@ -968,6 +981,7 @@ export function GuestsScreen({
     </>
   );
 
+  const pageReload = whose == null && guest != null && guestPhase === 'ok' ? guestReload : null;
   const band = offline && <OfflineBand onRetry={() => setOffline(false)} />;
 
   if (layout === 'landscape')
@@ -1036,7 +1050,10 @@ export function GuestsScreen({
             ? { label: W.guests, onPress: closeWhose }
             : page != null
               ? held == null
-                ? { label: W.guests, onPress: closeGuest }
+                ? {
+                    label: reload?.locale === 'pt' ? portuguese('eventNav.guests') : W.guests,
+                    onPress: closeGuest,
+                  }
                 : { label: W.addGuest, onPress: backToForm }
               : null
         }
@@ -1052,7 +1069,9 @@ export function GuestsScreen({
         besideBack={
           refreshing != null && layout === 'phone' && whose == null && page == null
             ? { node: refreshing, onPlaced: setBesideBack }
-            : undefined
+            : pageReload != null
+              ? { node: pageReload, onPlaced: setReloadBeside }
+              : undefined
         }
         overlay={overlays}
       >
@@ -1064,14 +1083,21 @@ export function GuestsScreen({
             {whose}
           </>
         ) : (
-          (page ?? (
-            <>
-              {band && (
-                <View style={layout === 'phone' ? styles.bandPhone : styles.bandWide}>{band}</View>
-              )}
-              {list}
-            </>
-          ))
+          <>
+            {pageReload != null && !reloadBeside && (
+              <View testID="guest.refreshingLine">{pageReload}</View>
+            )}
+            {page ?? (
+              <>
+                {band && (
+                  <View style={layout === 'phone' ? styles.bandPhone : styles.bandWide}>
+                    {band}
+                  </View>
+                )}
+                {list}
+              </>
+            )}
+          </>
         )}
       </EventFrame>
       {addForm}

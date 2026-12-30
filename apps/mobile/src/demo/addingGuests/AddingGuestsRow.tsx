@@ -270,10 +270,16 @@ function ShutRow({ heading, ...props }: RowProps & { heading: RefObject<TextHand
   );
 }
 
-function Heading({ one, count, heading }: RowProps & { heading?: RefObject<TextHandle | null> }) {
+function Heading({
+  one,
+  count,
+  frozen,
+  heading,
+}: RowProps & { heading?: RefObject<TextHandle | null> }) {
   const { t, countryName } = useSpeech();
   const { row, match, fix, place } = one;
   const lines = problemLines(t, one.problems, countryName, row.country);
+  const whole = useStacked() || frozen;
   const pill = match == null ? null : match.kind === 'list' ? story(t, 'onList') : story(t, 'same');
   const said = [
     t('fromContacts.rowSays', { name: row.name.trim(), index: place, count }),
@@ -288,7 +294,7 @@ function Heading({ one, count, heading }: RowProps & { heading?: RefObject<TextH
   ].filter((part) => part != null);
 
   return (
-    <View style={[styles.headingWords, useStacked() && styles.headingWhole]}>
+    <View style={[styles.headingWords, whole && styles.headingWhole]}>
       <Words
         ref={heading ?? null}
         size={13}
@@ -624,7 +630,7 @@ const styles = StyleSheet.create({
     columnGap: 8,
     rowGap: 4,
   },
-  // It must not shrink: Yoga takes an only child that grows and shrinks as 0 wide, and then nothing wraps.
+  // Yoga takes an only child that grows and shrinks as 0 wide, and then nothing wraps. In a frozen row's column it would be 0 tall.
   headingWhole: { flexBasis: 'auto', flexShrink: 0, maxWidth: '100%' },
   shutBy: { minHeight: 44, justifyContent: 'center', marginLeft: 10 },
   match: { gap: 4, paddingBottom: 6 },

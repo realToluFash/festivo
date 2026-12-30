@@ -1,10 +1,11 @@
 import { type Account, type Provider, ProviderCancelled } from '@soirely/api-client';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Platform, Pressable, StyleSheet, useWindowDimensions } from 'react-native';
+import { Platform, Pressable, StyleSheet } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import Svg, { Path } from 'react-native-svg';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { type SsoRequiredStep, ssoRequiredRefusal } from '../kit/redeem.ts';
 import { signInRoute } from '../kit/signInRules.ts';
 import { isSignupClosed } from '../signupClosed.ts';

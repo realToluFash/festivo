@@ -1,5 +1,6 @@
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
+import { useWindowDimensions } from '../../layout/useWindowDimensions.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Pill } from '../SettingsParts.tsx';
 

@@ -2,7 +2,27 @@ import type { QueueStateName } from './QueueModel.ts';
 
 const LEAD: Record<QueueStateName, readonly [string, string]> = {
   populated: ['Queue', 'Up next, Kunle’s tray, Served and owed, numbered 1 to 6'],
-  beforeStart: ['Queue before Start service', 'Nothing fired, nothing to serve; the queue set now'],
+  beforeStart: [
+    'Queue before Start service',
+    'Tables and people by name alone; walk on from here to a later course',
+  ],
+  beforeNobody: [
+    'Before Start service · nobody on it',
+    'Section C still says to put someone on it',
+  ],
+  beforeBuild: [
+    'Before Start service · building',
+    'Start service elsewhere keeps the placed table',
+  ],
+  justStarted: ['Just after Start service', 'No orders yet: Kunle’s name alone'],
+  orderElsewhere: ['First order in another section', 'Section B is serving; Kunle’s name alone'],
+  firstOrder: ['The section’s first order', 'Kunle’s line starts: Next: Table 2'],
+  allServed: ['Section all served', 'Now it reads Nobody left to serve'],
+  laterCourse: [
+    'A later course, nothing here',
+    'Served stays, no counts, still Nobody left to serve',
+  ],
+  nobodyDue: ['Nobody due at a table', 'Table 2 has no line; Table 10 reads 1 owed'],
   moved: ['Queue after Bring forward', 'Table 4 first, focus kept on it'],
   oneTable: ['Queue · one table', 'Section C: no Bring forward, Move up or Move down'],
   noTables: ['No tables', 'Section E has no Queue'],

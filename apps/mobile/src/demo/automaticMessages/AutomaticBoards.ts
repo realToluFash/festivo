@@ -1,4 +1,11 @@
-import { BOARD_OF, REDRAWN, type StateKey, STATE_KEYS, stateHref } from './automaticStates.ts';
+import {
+  BOARD_OF,
+  EVENT_FORMS_BOARD_OF,
+  REDRAWN,
+  type StateKey,
+  STATE_KEYS,
+  stateHref,
+} from './automaticStates.ts';
 
 const SAYS: Readonly<Record<StateKey, readonly [title: string, what: string]>> = {
   messages: ['Messages', 'Each automatic message with its state, and the way in'],
@@ -114,6 +121,21 @@ const SAYS: Readonly<Record<StateKey, readonly [title: string, what: string]>> =
     'A guest who reads French',
     'The message in their language, the screen in the host’s (not drawn)',
   ],
+  'reply-by': ['Reply by, no day chosen', 'Opened from Set a reply-by date'],
+  'reply-by-chosen': ['Reply by, a day chosen', 'What guests will read, and Save ready'],
+  'reply-by-refused': ['Reply by, a day too late', 'The event’s first day is refused at the field'],
+  'reply-by-now': ['Reply by, a day gone by', 'Replies would close now, so it asks first'],
+  'reply-by-not-saved': ['Reply by, a save that failed', 'The next press goes through'],
+  'reply-by-discard': ['Reply by, left with a change', 'Keep editing, or discard it'],
+  'reply-by-saves-slowly': [
+    'Reply by, a slow save',
+    'Press Save: Saving… for four seconds, lost the first time',
+  ],
+  'reply-by-saved': ['Reply by, just saved', 'The timeline has its reminders back'],
+  'reply-by-long-name': [
+    'Reply by, a long event name',
+    'Press Save, and read the page at the largest text (not drawn)',
+  ],
 };
 
 export interface AutomaticBoard {
@@ -125,12 +147,18 @@ export interface AutomaticBoard {
 export const AUTOMATIC_BOARDS: readonly AutomaticBoard[] = STATE_KEYS.map((state) => {
   const [title, what] = SAYS[state];
   const board = BOARD_OF[state];
+  const forms = EVENT_FORMS_BOARD_OF[state];
   const again = REDRAWN[state];
   const drawn = again == null ? `board ${Number(board)}` : `boards ${Number(board)} and ${again}`;
 
   return {
     title,
-    what: board == null ? what : `${what} (${drawn})`,
+    what:
+      forms != null
+        ? `${what} (Event forms, ${forms})`
+        : board == null
+          ? what
+          : `${what} (${drawn})`,
     href: stateHref(state),
   };
 });

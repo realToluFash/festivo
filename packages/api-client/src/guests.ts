@@ -1,4 +1,8 @@
-import { LINK_REPLACEMENT_NOTICES, type LinkReplacementNotice } from '@soirely/domain';
+import {
+  type TokenDays,
+  LINK_REPLACEMENT_NOTICES,
+  type LinkReplacementNotice,
+} from '@soirely/domain';
 
 import type { EventCover } from './client.ts';
 import type { DeliveryState, NotSentReason } from './guestMessages.ts';
@@ -596,6 +600,8 @@ export interface GuestPageHostMessage {
   kind: 'message' | 'answer' | 'invitation' | 'change';
   text: string;
   lines: Record<string, string[]>;
+  /** The event's days when it went, which its {date} keeps; null from an API that does not say. */
+  eventDays?: TokenDays | null;
 }
 
 export interface GuestPageSentMessage {

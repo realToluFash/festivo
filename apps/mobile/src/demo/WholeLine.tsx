@@ -24,7 +24,9 @@ export function WholeLine({
   centred = false,
   accessible = true,
   heading = false,
+  label,
   room: given,
+  onDrawn,
   style,
   ref,
   children,
@@ -38,8 +40,12 @@ export function WholeLine({
   centred?: boolean;
   accessible?: boolean;
   heading?: boolean;
+  /** The line aloud, where it also says what is not on screen. */
+  label?: string;
   /** The width it has, where its own box is only as wide as its words. */
   room?: number;
+  /** Told the size its words are drawn at, for a mark that stands in their first line. */
+  onDrawn?: (size: number) => void;
   style?: StyleProp<ViewStyle>;
   ref?: Ref<TextHandle>;
   children: string;
@@ -47,7 +53,11 @@ export function WholeLine({
   const { fontScale } = useWindowDimensions();
   const [wide, setWide] = useState(0);
   const start = size * fontScale;
-  const said = heading ? ({ accessible, accessibilityRole: 'header' } as const) : { accessible };
+  const said = {
+    accessible,
+    ...(heading && ({ accessibilityRole: 'header' } as const)),
+    ...(label != null && { accessibilityLabel: label }),
+  };
 
   return (
     <View style={style} onLayout={(event) => setWide(event.nativeEvent.layout.width)}>
@@ -67,6 +77,7 @@ export function WholeLine({
           room={given ?? wide}
           line={line}
           weight={weight}
+          onDrawn={onDrawn}
           {...said}
           style={[{ color: ink }, figures && styles.figures, centred && styles.centred]}
         >
@@ -81,12 +92,16 @@ export function WholeLine({
 export function Wording({
   accessible = false,
   heading = false,
+  label,
   tracking = 0,
   style,
   ...look
 }: Omit<ComponentProps<typeof WholeLine>, 'least' | 'centred' | 'room'> & { tracking?: number }) {
   const stacked = useStacked();
-  if (stacked) return <WholeLine {...look} {...{ accessible, heading, style }} />;
+  if (stacked)
+    return (
+      <WholeLine {...look} {...{ accessible, heading, style }} {...(label != null && { label })} />
+    );
 
   return (
     <Words
@@ -94,6 +109,7 @@ export function Wording({
       tracking={tracking}
       accessible={accessible}
       {...(heading && { accessibilityRole: 'header' })}
+      {...(label != null && { accessibilityLabel: label })}
       style={style}
     />
   );

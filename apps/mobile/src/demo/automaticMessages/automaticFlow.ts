@@ -1,3 +1,4 @@
+import type { Opens, Saving } from '../replyBy/ReplyBySheet.tsx';
 import type { Channel } from '../writeToGuests/writeRules.ts';
 import {
   type Live,
@@ -19,6 +20,7 @@ import type { Start } from './automaticStates.ts';
 
 export type Layer =
   | { kind: 'rules' }
+  | { kind: 'replyBy'; opens?: Opens | undefined; saving: Saving; day: string | null }
   | { kind: 'preview'; message: Message; channel: Channel | null; read: Load; rules: boolean }
   | {
       kind: 'channels';
@@ -48,12 +50,18 @@ export interface Flow {
   landed: Landed | null;
   /** The options that did not save where the planner could not see it, the first still to be told of first. */
   untold: readonly Paid[];
+  /** The page says that the reply-by date was saved. */
+  dated: boolean;
+  /** The next save of the reply-by date does not come through. */
+  losesDate: boolean;
   /** Never goes back, so that an answer to an earlier read is not taken for this one's. */
   reads: number;
 }
 
 export type Act =
   | { do: 'open' | 'messages' | 'rules' | 'close' | 'fold' | 'again' | 'back' | 'told' }
+  | { do: 'setDate' | 'dateLands' }
+  | { do: 'saveDate'; day: string | null }
   | { do: 'press'; key: Switch }
   | { do: 'settle'; key: Switch; seen?: boolean }
   | { do: 'answer'; off: boolean }
@@ -67,6 +75,8 @@ export const HELD = 'held';
 
 function opened({ setup, sheet }: Start): Layer | null {
   if (sheet == null || sheet.kind === 'rules') return sheet;
+  if (sheet.kind === 'replyBy')
+    return { kind: 'replyBy', opens: sheet.opens, saving: sheet.saving ?? 'none', day: null };
   const { message } = sheet;
   if (sheet.kind === 'channels') return channelsOf(setup, message, sheet.kept);
 
@@ -78,6 +88,8 @@ function opened({ setup, sheet }: Start): Layer | null {
     rules: sheet.rules === true,
   };
 }
+
+const REPLY_BY: Layer = { kind: 'replyBy', saving: 'none', day: null };
 
 const channelsOf = (setup: Live['setup'], message: Message, kept = {}): Layer => ({
   kind: 'channels',
@@ -97,6 +109,8 @@ export function startFlow(start: Start): Flow {
     layer: opened(start),
     landed: null,
     untold: [],
+    dated: start.dated === true,
+    losesDate: start.losesDate === true,
     reads: 0,
   };
 }
@@ -128,7 +142,14 @@ function reads(flow: Flow, message: Message, channel: Channel | null, rules: boo
   };
 }
 
-const LEAVES: readonly Act['do'][] = ['messages', 'back', 'rules', 'preview', 'channels'];
+const LEAVES: readonly Act['do'][] = [
+  'messages',
+  'back',
+  'rules',
+  'preview',
+  'channels',
+  'setDate',
+];
 
 function withRoomKept(flow: Flow, had: Live['troubles']): Flow {
   const { layer, live } = flow;
@@ -155,13 +176,21 @@ function step(was: Flow, act: Act): Flow {
     case 'open':
       return { ...flow, screen: 'timeline' };
     case 'messages':
-      return { ...flow, screen: 'messages', layer: null, live: answer(live, false) };
+      return { ...flow, screen: 'messages', layer: null, dated: false, live: answer(live, false) };
     case 'rules':
       return { ...flow, layer: { kind: 'rules' } };
     case 'close':
       return { ...flow, layer: null };
     case 'back':
       return stepBack(flow);
+    case 'setDate':
+      return { ...flow, layer: REPLY_BY, dated: false };
+    case 'saveDate':
+      return layer?.kind === 'replyBy' && layer.saving !== 'onItsWay'
+        ? { ...flow, layer: { ...layer, saving: 'onItsWay', day: act.day } }
+        : flow;
+    case 'dateLands':
+      return landDate(flow);
     case 'press':
       return withLive(flow, press(live, act.key));
     case 'answer':
@@ -204,7 +233,24 @@ function step(was: Flow, act: Act): Flow {
 function stepBack(flow: Flow): Flow {
   if (flow.live.asking != null) return { ...flow, live: answer(flow.live, false) };
 
-  return flow.layer == null ? { ...flow, screen: 'messages' } : { ...flow, layer: null };
+  return flow.layer == null
+    ? { ...flow, screen: 'messages', dated: false }
+    : { ...flow, layer: null };
+}
+
+/** The timeline is worked out from the setup, so the date is all that changes. */
+function landDate(flow: Flow): Flow {
+  const { live, layer } = flow;
+  if (layer?.kind !== 'replyBy' || layer.saving !== 'onItsWay') return flow;
+  if (flow.losesDate || !live.setup.connected)
+    return { ...flow, losesDate: false, layer: { ...layer, saving: 'failed' } };
+
+  return {
+    ...flow,
+    layer: null,
+    dated: true,
+    live: { ...live, setup: { ...live.setup, replyBy: layer.day } },
+  };
 }
 
 /** Its own Channels says it in the row that was pressed. */

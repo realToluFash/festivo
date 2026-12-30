@@ -1,13 +1,10 @@
-import { type ReactNode, type RefObject, useCallback, useEffect, useRef } from 'react';
+import { type ReactNode, type RefObject, useEffect, useRef } from 'react';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { focusChecked } from '../../components/Field.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
-import {
-  type ScreenReaderTarget,
-  moveScreenReaderFocus,
-} from '../../components/screenReaderFocus.ts';
+import type { ScreenReaderTarget } from '../../components/screenReaderFocus.ts';
 import { useShellLayout } from '../../components/settingsShell.ts';
 import type { TextHandle } from '../../components/Text.tsx';
 import { useSystemBack } from '../../components/useSystemBack.ts';
@@ -28,6 +25,7 @@ import { NeedsCard } from './AddingGuestsNeeds.tsx';
 import { NotSaved } from './AddingGuestsNotices.tsx';
 import { PhoneEdge, Standing, WhatYouSent } from './AddingGuestsSent.tsx';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
+import { useReturns } from './useReturns.ts';
 
 const FORM = 'demo.addingGuests.form';
 const EDGE = 72;
@@ -229,27 +227,6 @@ function OpensAt({
       {children}
     </View>
   );
-}
-
-/** The screen reader goes to the title as the form arrives, and back to what opened a sheet as the sheet goes. */
-function useReturns(covered: boolean) {
-  const title = useRef<TextHandle>(null);
-  const from = useRef<ScreenReaderTarget | null>(null);
-  const onFrom = useCallback((view: ScreenReaderTarget | null) => {
-    from.current = view;
-  }, []);
-
-  useEffect(() => {
-    if (covered) return undefined;
-    const move = setTimeout(() => {
-      moveScreenReaderFocus(from.current ?? title.current);
-      from.current = null;
-    }, SETTLED_MS);
-
-    return () => clearTimeout(move);
-  }, [covered]);
-
-  return { title, onFrom };
 }
 
 const styles = StyleSheet.create({

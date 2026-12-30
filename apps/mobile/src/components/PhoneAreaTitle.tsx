@@ -1,6 +1,6 @@
 import type { Ref } from 'react';
-import { useWindowDimensions } from 'react-native';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { frameTitleSize } from '../layout/textSize.ts';
 import { tokens } from '../theme/tokens.ts';
 import type { TextHandle } from './Text.tsx';

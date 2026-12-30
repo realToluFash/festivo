@@ -14,9 +14,9 @@ import {
   StyleSheet,
   type TextStyle,
   View,
-  useWindowDimensions,
 } from 'react-native';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { type WeightName } from '../theme/fonts.ts';
 import {
   atAccessibilitySizes,

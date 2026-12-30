@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WriteFrame } from '../writeToGuests/WriteFrame.tsx';
 import type { MessagesList } from '../writeToGuests/WriteList.tsx';
 import type { AutomaticNotice } from './AutomaticNotice.tsx';
+import type { ReplyBySaved } from './AutomaticReplyBy.tsx';
 import type { SavingLine } from './AutomaticSaving.tsx';
 import { AutomaticScreen } from './AutomaticScreen.tsx';
 import type { AutomaticSheet } from './AutomaticSheet.tsx';
@@ -29,6 +30,7 @@ const device = vi.hoisted(() => ({
   stacked: false,
   places: {} as Record<string, Place>,
   scrolls: [] as { y: number; animated: boolean }[],
+  offset: 0,
   said: [] as string[],
   focus: [] as string[],
 }));
@@ -149,7 +151,11 @@ vi.mock('../events/Route.tsx', () => ({ EventsShell: Drawn }));
 vi.mock('../layerHooks.ts', () => ({
   hiddenBehind: () => ({}),
   useArrival: () => ({ current: null }),
-  useLayerScroll: () => ({ offset: { current: 0 }, handlers: {}, laidOut: () => undefined }),
+  useLayerScroll: () => ({
+    offset: { current: device.offset },
+    handlers: {},
+    laidOut: () => undefined,
+  }),
   useRise: () => 0,
 }));
 vi.mock('../overviewStages/StageMarks.tsx', () => ({
@@ -194,6 +200,12 @@ vi.mock('./AutomaticNotice.tsx', () => ({
   ),
 }));
 vi.mock('./AutomaticPreview.tsx', () => ({ PreviewSheet: () => <div data-testid="preview" /> }));
+vi.mock('./AutomaticReplyBy.tsx', () => ({
+  ReplyBySaved: ({ hold }: ComponentProps<typeof ReplyBySaved>) => (
+    <Drawn ref={hold('saved')} testID="saved" />
+  ),
+  SetReplyBy: () => null,
+}));
 vi.mock('./AutomaticRules.tsx', () => ({ DeliveryRules: () => <div data-testid="rules" /> }));
 vi.mock('./AutomaticSaving.tsx', () => ({
   SavingLine: ({ saving, follows, testID, children }: ComponentProps<typeof SavingLine>) => (
@@ -259,6 +271,7 @@ beforeEach(() => {
   Object.assign(device, {
     still: false,
     stacked: false,
+    offset: 0,
     places: {},
     scrolls: [],
     said: [],
@@ -591,5 +604,20 @@ describe('a draft’s sentence (board 52)', () => {
     press('back');
 
     expect(inList()).toEqual([true, true]);
+  });
+});
+
+describe('a reply-by date just saved (AM-03)', () => {
+  it.each([
+    ['in sight', { y: 300, height: 90 }, []],
+    ['under the tabs', { y: 640, height: 150 }, [558]],
+    ['taller than the page', { y: 500, height: 800 }, [877]],
+    ['above the page', { y: -200, height: 90 }, [177]],
+  ])('moves the timeline by the least that shows its notice, %s', async (_, place, downs) => {
+    Object.assign(device, { places: { saved: place }, offset: 500 });
+    open('reply-by-saved');
+    await wait(1);
+
+    expect(device.scrolls.map(({ y }) => y)).toEqual(downs);
   });
 });

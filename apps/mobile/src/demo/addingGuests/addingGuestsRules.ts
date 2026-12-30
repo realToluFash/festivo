@@ -283,6 +283,35 @@ export function landsAt(
   return tops.find((top) => foot - top <= room) ?? (toFoot ? foot - room : tops.at(-1)) ?? null;
 }
 
+const ASK_SIDE = 20;
+const ASK_WIDE = 400;
+const ASK_STEP = 120;
+
+/** What a question can be wide in a window `across` wide, least first. */
+export function askWidths(across: number): readonly [number, ...number[]] {
+  const most = across - 2 * ASK_SIDE;
+  if (most <= ASK_WIDE) return [most];
+  const from = Math.floor(ASK_WIDE / ASK_STEP) + 1;
+  const steps = Array.from(
+    { length: Math.max(0, Math.ceil(most / ASK_STEP) - from) },
+    (_unused, at) => (from + at) * ASK_STEP,
+  );
+
+  return [ASK_WIDE, ...steps, most];
+}
+
+/** The least of them at which the question stands whole in `room`, by how tall each was laid out, and the first where none does. Null until enough of them are. */
+export function askWidth(
+  widths: readonly [number, ...number[]],
+  tall: Readonly<Record<number, number>>,
+  room: number,
+): number | null {
+  const at = widths.find((width) => (tall[width] ?? 0) <= room);
+  if (at == null) return widths[0];
+
+  return tall[at] == null ? null : at;
+}
+
 export type RowEnd = 'next' | 'skip' | null;
 
 export interface Fixing {

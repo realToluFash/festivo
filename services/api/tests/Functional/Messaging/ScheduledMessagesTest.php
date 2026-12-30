@@ -24,7 +24,9 @@ use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use Psl\Dict;
 use Psl\Json;
+use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
@@ -87,6 +89,32 @@ final class ScheduledMessagesTest extends ApiTestCase
         self::assertSame(1, $this->deliveryCount());
         self::assertSame('sent', $this->shown($this->id($sent))['state']);
         self::assertSame(1, $this->shown($this->id($sent))['check']['toldByEmail'] ?? null);
+    }
+
+    /** @return iterable<string, array{string, string, string, string}> */
+    public static function ends(): iterable
+    {
+        yield 'midnight counts through the day before' => ['Europe/London', '2027-06-12 16:00:00', '2027-06-14 00:00:00', '2027-06-13'];
+        yield 'midnight after one day is that day' => ['Europe/London', '2027-06-12 16:00:00', '2027-06-13 00:00:00', '2027-06-12'];
+        yield 'a minute past midnight counts the new day' => ['Europe/London', '2027-06-12 16:00:00', '2027-06-14 00:01:00', '2027-06-14'];
+        yield 'the first instant of a day whose clocks skip midnight' => ['America/Santiago', '2027-09-03 18:00:00', '2027-09-05 01:00:00', '2027-09-04'];
+    }
+
+    /** sc-220073 */
+    #[Test]
+    #[DataProvider('ends')]
+    public function aSentMessageKeepsTheDaysItsEventHadWhenItWent(string $zone, string $startsAt, string $endsAt, string $lastDay): void
+    {
+        $guest = $this->add('Emeka Nwosu', 'emeka@example.test');
+        $this->moveEvent('Africa/Lagos', '2027-06-01 16:00:00', '2027-06-01 23:00:00');
+        $waiting = $this->id($this->send(['audience' => 'all', 'message' => 'Later.', 'goes' => 'countdown']));
+        $this->moveEvent($zone, $startsAt, $endsAt);
+        $atOnce = $this->id($this->send(['audience' => 'all', 'message' => 'Now.']));
+        $this->at('2026-11-21T13:21:00+00:00');
+        $this->moveEvent('Africa/Lagos', '2027-10-01 16:00:00', '2027-10-03 12:00:00');
+
+        $days = ['firstDay' => new DateTimeImmutable($startsAt)->format('Y-m-d'), 'lastDay' => $lastDay, 'timeZone' => $zone];
+        self::assertEquals([$waiting => $days, $atOnce => $days], $this->daysOnPage($guest));
     }
 
     /** sc-134137: the ten seconds run from when the host's page shows the countdown, however long Soirely's answer took to reach it. */
@@ -826,6 +854,26 @@ final class ScheduledMessagesTest extends ApiTestCase
         self::assertSame(200, $this->statusCode(), Json\encode($started));
 
         return Type\string()->coerce($started['sendsAt'] ?? null);
+    }
+
+    private function moveEvent(string $zone, string $startsAt, string $endsAt): void
+    {
+        self::service(Connection::class)->executeStatement(
+            "UPDATE events SET time_zone = :zone, starts_at = :starts, ends_at = :ends, starts_at_utc = (CAST(:starts AS timestamp) AT TIME ZONE :zone) AT TIME ZONE 'UTC', ends_at_utc = (CAST(:ends AS timestamp) AT TIME ZONE :zone) AT TIME ZONE 'UTC' WHERE id = :id",
+            ['zone' => $zone, 'starts' => $startsAt, 'ends' => $endsAt, 'id' => $this->eventId],
+        );
+        self::em()->clear();
+    }
+
+    /** @return array<string, mixed> */
+    private function daysOnPage(string $guest): array
+    {
+        $link = $this->as($this->owner, 'GET', '/api/events/' . $this->eventId . '/guests/' . $guest . '/link');
+        $this->client->jsonRequest('POST', '/api/guest-links/page', ['token' => Str\after(Type\string()->coerce($link['url'] ?? null), '/i/')]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $entries = Type\vec(Type\shape(['id' => Type\string(), 'eventDays' => Type\mixed()], true))->coerce($this->last()['hostMessages'] ?? null);
+
+        return Dict\from_entries(Vec\map($entries, static fn (array $entry): array => [$entry['id'], $entry['eventDays']]));
     }
 
     private function pause(): void

@@ -6,11 +6,11 @@ import {
   type StyleProp,
   StyleSheet,
   type TextStyle,
-  useWindowDimensions,
   View,
   type ViewStyle,
 } from 'react-native';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import type { ScreenReaderTarget } from './screenReaderFocus.ts';
 import { Text, type TextHandle, TitleCap } from './Text.tsx';
 import { CappedWholeWords, MeasuredWords, MenuWords } from './Title.tsx';

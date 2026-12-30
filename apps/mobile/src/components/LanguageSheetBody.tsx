@@ -1,8 +1,9 @@
 import { LOCALES } from '@soirely/domain';
 import { type ReactNode, useState } from 'react';
-import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { doneGap, doneUnder, lineInList } from '../layout/languageSheet.ts';
 import { titleSize, wordsIn } from '../layout/textSize.ts';
 import { tokens } from '../theme/tokens.ts';

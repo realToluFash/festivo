@@ -232,7 +232,7 @@ const editing = (message: Message, written: Written, more: Partial<Flow> = {}): 
   messages: [message],
   ...more,
 });
-const LONG_NAME: EventFacts = {
+export const LONG_NAME: EventFacts = {
   ...EVENT,
   name: 'Adaeze & Tunde’s traditional wedding and thanksgiving',
 };

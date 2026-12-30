@@ -254,6 +254,48 @@ describe("a guest's own link", () => {
     expect(await screen.findByText('First message')).toBeTruthy();
     expect(screen.queryByRole('textbox', { name: /Write to Amara and Tobi/u })).toBeNull();
   });
+
+  it('keeps the date a message was sent with after the event moves, and leaves typed braces (sc-220073)', async () => {
+    const event = {
+      ...PAGE.event,
+      startsAt: '2027-06-19T16:00:00+01:00',
+      endsAt: '2027-06-21T00:00:00+01:00',
+      timeZone: 'Europe/London',
+    };
+    const text = 'On \uE000date\uE001, not {date}';
+    const eventDays = {
+      firstDay: '2027-06-12',
+      lastDay: '2027-06-13',
+      timeZone: 'Europe/London',
+    };
+    const at = '2027-05-01T10:00:00Z';
+
+    api({
+      '/api/guest-links/page': [
+        {
+          status: 200,
+          body: {
+            ...PAGE,
+            event,
+            hostMessages: [
+              { id: 'kept', at, kind: 'message', text, eventDays },
+              { id: 'unsaid', at, kind: 'message', text },
+            ],
+          },
+        },
+      ],
+    });
+    open();
+
+    const messages = await screen.findByRole('region', { name: 'Messages' });
+    expect(
+      Array.from(messages.querySelectorAll('.gp-bubble'), (entry) => entry.textContent),
+    ).toEqual([
+      'On Saturday, Jun 12\u2009–\u2009Sunday, Jun 13, not {date}',
+      'On Saturday, Jun 19\u2009–\u2009Sunday, Jun 20, not {date}',
+    ]);
+  });
+
   it('keeps the draft when the hosts disable writing after the page opens', async () => {
     api({
       '/api/guest-links/page': [
