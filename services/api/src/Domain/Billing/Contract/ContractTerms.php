@@ -4,17 +4,21 @@ declare(strict_types=1);
 
 namespace App\Domain\Billing\Contract;
 
+use App\Domain\Billing\Credits\IncludedCredits;
+use App\Domain\Billing\Entitlements;
 use App\Domain\Billing\Model\ChangedBy;
 use App\Domain\Billing\SubscriptionChanger;
 use App\Domain\Billing\Trial\EnterpriseTrials;
 use App\Domain\Organisation\Plan\PlanChangeEffects;
 use App\Entity\Contract;
 use App\Entity\ContractCardCancel;
+use App\Entity\Subscription;
 use App\Enum\Plan;
 use App\Enum\SubscriptionSource;
 use App\Enum\SubscriptionStatus;
 use App\Repository\ContractRepository;
 use App\Repository\SubscriptionRepository;
+use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Str;
 use Psr\Clock\ClockInterface;
@@ -30,6 +34,8 @@ final readonly class ContractTerms
         private EnterpriseTrials $enterpriseTrials,
         private ContractStanding $contractStanding,
         private ContractCardInvoices $contractCardInvoices,
+        private IncludedCredits $includedCredits,
+        private Entitlements $entitlements,
         private EntityManagerInterface $entityManager,
         private ClockInterface $clock,
     ) {
@@ -39,9 +45,27 @@ final readonly class ContractTerms
     public function start(Contract $contract): void
     {
         $organisation = $contract->getOrganisation();
+
+        $this->entityManager->wrapInTransaction(function () use ($contract, $organisation): void {
+            $subscription = $this->subscriptionRepository->findCurrentOf($organisation->getId());
+            $this->entityManager->refresh($subscription, LockMode::PESSIMISTIC_WRITE);
+            $this->entityManager->refresh($contract);
+
+            // The save and the hourly run can both start it: the second finds it started.
+            if (null === $contract->getStartedAt()) {
+                $this->startLocked($contract, $subscription);
+            }
+        });
+
+        $this->entitlements->forget($organisation->getId());
+    }
+
+    private function startLocked(Contract $contract, Subscription $subscription): void
+    {
+        $organisation = $contract->getOrganisation();
         $timezone = $organisation->getTimezone();
         $replaced = $this->contractRepository->findRunningOf($organisation->getId());
-        $subscription = $this->subscriptionRepository->findCurrentOf($organisation->getId());
+        $wasFree = Plan::Free === $subscription->getPlan();
         $by = ChangedBy::staff($contract->getAgentName(), $contract->getReason());
         $effects = Plan::Enterprise === $subscription->getPlan() ? null : $this->planChangeEffects->of($subscription, Plan::Enterprise, $by)[1];
         $card = SubscriptionSource::Paddle === $subscription->getSource() && SubscriptionStatus::Cancelled !== $subscription->getStatus() ? $subscription->getExternalRef() : null;
@@ -54,7 +78,7 @@ final readonly class ContractTerms
             ContractCalendar::startOf($contract->getStartsOn(), $timezone),
             ContractCalendar::startOf($contract->getEndsOn()->modify('+1 day'), $timezone),
             $by,
-            function () use ($contract, $replaced, $effects, $organisation, $card, $by): void {
+            function () use ($contract, $subscription, $wasFree, $replaced, $effects, $organisation, $card, $by): void {
                 $now = $this->clock->now();
                 $contract->setStartedAt($now);
                 $this->enterpriseTrials->replace($organisation);
@@ -76,6 +100,10 @@ final readonly class ContractTerms
 
                 if (null !== $effects) {
                     $effects();
+                }
+
+                if ($wasFree) {
+                    $this->includedCredits->planStarted($subscription);
                 }
 
                 if (null !== $card) {

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Billing;
 
 use App\Domain\Billing\Contract\Command\RunContractsCommand;
+use App\Domain\Billing\Credits\IncludedCredits;
 use App\Domain\Billing\FirstUsSubscriptionAlert;
 use App\Domain\Billing\Pricing\FoundingOffer;
 use App\Domain\Organisation\Members\MembershipMachine;
@@ -1224,6 +1225,58 @@ final class ContractTest extends ApiTestCase
             ['finance@ire.events', 'Ìrè Events’s Enterprise contract ends in 30 days'],
             ['support@soirely.com', 'Ìrè Events’s Enterprise contract ends in 30 days'],
         ], Vec\sort($this->mails('mail.contract_renewal')));
+    }
+
+    #[Test]
+    public function aFutureContractLeavesFreesCreditsUntilItsFirstDayAndThenGivesEnterprisesOnce(): void
+    {
+        $included = self::service(IncludedCredits::class);
+        $included->bringUpToDate();
+        $this->paddle(...self::issued('txn_1', '249000'));
+        $this->as($this->staff, 'POST', $this->contractsPath(), $this->form());
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame([['included', 50]], $this->credits());
+
+        $this->at('2026-10-01T04:05:00Z');
+        $this->at('2026-10-01T05:05:00Z');
+        $included->bringUpToDate();
+        self::assertSame([['included', 50], ['lapsed', -50], ['included', 3000]], $this->credits());
+
+        self::mockTime(new DateTimeImmutable('2026-10-30T14:00:00Z'));
+        $included->bringUpToDate();
+        self::assertCount(3, $this->credits(), 'the month Free had begun gives nothing');
+        self::mockTime(new DateTimeImmutable('2026-11-01T04:00:00Z'));
+        $included->bringUpToDate();
+        self::assertSame([['lapsed', -3000], ['included', 3000]], Vec\slice($this->credits(), 3));
+    }
+
+    #[Test]
+    public function aContractSignedTheDayAnotherEndedTakesOverTheMonthFreeStartedAtTheSameMoment(): void
+    {
+        $included = self::service(IncludedCredits::class);
+        $this->started();
+        $this->at('2027-10-01T04:00:00Z');
+        $included->bringUpToDate();
+        $before = $this->credits();
+        self::assertSame(['included', 50], Iter\last($before));
+
+        self::mockTime(new DateTimeImmutable('2027-10-01T14:00:00Z'));
+        $this->paddle(['data' => [['id' => 'add_1', 'country_code' => 'US']]], self::issued('txn_2', '249000')[4]);
+        $this->as($this->staff, 'POST', $this->contractsPath(), $this->form(['startsOn' => '2027-10-01', 'endsOn' => '2028-09-30']));
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame(Plan::Enterprise, $this->subscription()->getPlan());
+        $included->bringUpToDate();
+        self::assertSame([...$before, ['lapsed', -50], ['included', 3000]], $this->credits());
+
+        self::mockTime(new DateTimeImmutable('2027-11-01T04:00:00Z'));
+        $included->bringUpToDate();
+        self::assertSame([...$before, ['lapsed', -50], ['included', 3000], ['lapsed', -3000], ['included', 3000]], $this->credits());
+    }
+
+    /** @return list<array{0: string, 1: int}> */
+    private function credits(): array
+    {
+        return Type\vec(Type\shape([0 => Type\string(), 1 => Type\int()]))->coerce(self::connection()->fetchAllNumeric('SELECT kind, credits FROM credit_ledger_entries ORDER BY id'));
     }
 
     private function started(): void

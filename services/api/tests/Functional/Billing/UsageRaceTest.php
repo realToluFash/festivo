@@ -210,6 +210,25 @@ final class UsageRaceTest extends FunctionalTestCase
         self::assertSame([50], self::em()->getConnection()->fetchFirstColumn('SELECT amount FROM included_credit_grants WHERE organisation_id = ?', [$this->organisationId()]));
     }
 
+    /** sc-220349: two events of one activation and the minute's renewal, together: one opening grant, whichever has the account first. */
+    #[Test]
+    #[TestWith([true, [['included', 50], ['lapsed', -50], ['included', 500]]])]
+    #[TestWith([false, [['included', 500]]])]
+    public function aPlanStartingTwiceBesideTheRenewalOpensOneMonth(bool $renewalFirst, array $lines): void
+    {
+        $out = \shell_exec(\escapeshellcmd('php ' . self::SETUP) . ' 2>/dev/null');
+        $this->made = Type\shape(['userId' => Type\string(), 'address' => Type\string(), 'organisations' => Type\vec(Type\string()), 'accounts' => Type\vec(Type\string())])->coerce(Json\decode((string) $out));
+        $renewal = static fn (): array => self::startOn(self::CONSOLE, 'app:credits:renew-included', '--env=test');
+        $created = fn (): array => self::startOn(self::ADJUST, 'start', $this->transaction() . '.1', 'subscription.created', $this->organisationId());
+        $activated = fn (): array => self::startOn(self::ADJUST, 'start', $this->transaction() . '.2', 'subscription.activated', $this->organisationId());
+
+        $answers = $renewalFirst ? $this->whileTheAccountIsLocked($renewal, $created, $activated) : $this->whileTheAccountIsLocked($created, $activated, $renewal);
+
+        self::assertCount(2, Vec\filter($answers, static fn (string $answer): bool => 'started' === $answer));
+        self::assertSame($lines, self::em()->getConnection()->fetchAllNumeric('SELECT kind, credits FROM credit_ledger_entries WHERE organisation_id = ? ORDER BY id', [$this->organisationId()]));
+        self::assertSame(1, self::em()->getConnection()->fetchOne('SELECT count(*) FROM included_credit_grants WHERE organisation_id = ? AND lapsed_at IS NULL', [$this->organisationId()]));
+    }
+
     /** A pack of 1,000 credits on an account with no others. */
     private function buyPack(): void
     {

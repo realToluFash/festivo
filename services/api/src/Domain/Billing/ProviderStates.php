@@ -56,7 +56,9 @@ final readonly class ProviderStates
         $schedulesSolo = Plan::Solo !== $scheduled && Plan::Solo === $state->scheduledPlan;
         $keepsAgency = Plan::Solo === $scheduled && null === $state->scheduledPlan && Plan::Agency === $plan;
 
-        return $this->subscriptionChanger->apply($subscription, $state, $by, function () use ($subscription, $state, $by, $schedulesSolo, $keepsAgency, $planEffects, $statusEffects): void {
+        $starts = Plan::Free === $current && null !== $purchase && SubscriptionStatus::Active === $state->status;
+
+        return $this->subscriptionChanger->apply($subscription, $state, $by, function () use ($subscription, $state, $by, $schedulesSolo, $keepsAgency, $starts, $planEffects, $statusEffects): void {
             if ($schedulesSolo || $keepsAgency) {
                 $this->auditor->record(
                     $schedulesSolo ? ScheduledChanges::SCHEDULED : ScheduledChanges::UNDONE,
@@ -75,6 +77,10 @@ final readonly class ProviderStates
 
             if (null !== $statusEffects) {
                 $statusEffects();
+            }
+
+            if ($starts) {
+                $this->includedCredits->planStarted($subscription);
             }
 
             if (SubscriptionStatus::Cancelled === $state->status) {
