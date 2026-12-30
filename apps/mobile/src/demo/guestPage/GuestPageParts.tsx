@@ -1,12 +1,5 @@
 import { type ComponentProps, type ReactNode, type Ref, useRef } from 'react';
-import {
-  Platform,
-  Pressable,
-  StyleSheet,
-  View,
-  type ViewInstance,
-  useWindowDimensions,
-} from 'react-native';
+import { Platform, StyleSheet, View, type ViewInstance, useWindowDimensions } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
 import { TitleCap } from '../../components/Text.tsx';
@@ -27,6 +20,7 @@ import {
   useTextScale,
 } from '../overviewStages/StageMarks.tsx';
 import { BOARD, JEWELS, jewelFill } from '../overviewStages/overviewStagesTokens.ts';
+import { Pressable } from '../pressedRow.tsx';
 import { Wording } from '../WholeLine.tsx';
 import type { Action } from './guestPageRules.ts';
 import type { Row } from './guestPageWords.ts';

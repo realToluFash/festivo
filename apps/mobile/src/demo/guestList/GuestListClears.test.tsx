@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from 'react';
+import { type ReactNode, act } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -78,11 +78,17 @@ vi.mock('./GuestListGuest.tsx', () => ({
   ),
 }));
 vi.mock('../layerHooks.ts', () => ({ hiddenBehind: () => ({}) }));
-vi.mock('./GuestListFrame.tsx', () => ({
-  phoneFoot: () => device.foot,
-  sideOf: () => 0,
-  GuestListFrame: ({ children }: { children: unknown }) => children,
-}));
+vi.mock('./GuestListFrame.tsx', async () => {
+  const { PhoneFoot } = await import('../phoneFoot.tsx');
+
+  return {
+    phoneFoot: () => device.foot,
+    sideOf: () => 0,
+    GuestListFrame: ({ layout, children }: { layout: Layout; children: ReactNode }) => (
+      <PhoneFoot tall={layout === 'phone' ? FOOT_FADE : null}>{children}</PhoneFoot>
+    ),
+  };
+});
 
 const FIRST_ACCESSIBILITY_SIZE = 1.786;
 const LARGEST = 3.571;

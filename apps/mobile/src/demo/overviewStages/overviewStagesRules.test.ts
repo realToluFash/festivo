@@ -1530,7 +1530,7 @@ describe('the page at rest, and at the accessibility sizes', () => {
     const frame = source('StageFrame.tsx');
 
     expect(frame).toContain('roomKept(kept.loads === loads ? kept.room : NO_ROOM_KEPT, asked)');
-    expect(frame).toContain('paddingBottom: held,');
+    expect(frame).toContain('foot={held}');
     expect(frame).toContain('onScrollBeginDrag={() => setKept({ loads, room: NO_ROOM_KEPT })}');
     expect(frame).toContain('() => () => setKept((was) => ({ ...was, room: NO_ROOM_KEPT }))');
     expect(frame.match(/NO_ROOM_KEPT/g)).toHaveLength(4);

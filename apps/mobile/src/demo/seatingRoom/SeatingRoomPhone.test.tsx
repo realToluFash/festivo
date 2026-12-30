@@ -42,6 +42,7 @@ vi.mock('../layerHooks.ts', () => ({
     return { offset: { current: 0 }, handlers: {}, laidOut: vi.fn(), resized: vi.fn() };
   },
 }));
+vi.mock('../phoneFoot.tsx', () => ({ FootScroll: () => null, TabFade: () => null }));
 vi.mock('../overviewStages/StageMarks.tsx', () => ({ useTextScale: () => 1 }));
 vi.mock('./SeatingRoomBar.tsx', () => ({ useResultRoom: () => 0 }));
 vi.mock('./SeatingRoomFrame.tsx', () => ({ useOverTabs: () => 0 }));

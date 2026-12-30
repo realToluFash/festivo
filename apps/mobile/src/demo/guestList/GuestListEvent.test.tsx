@@ -30,6 +30,7 @@ const ROW_AT = 500;
 const NOTICE_AT = 900;
 const BAND_TALL = 290;
 const PINNED_TALL = 56;
+const FADE_ID = 'fade';
 
 /** How tall the views say they are, by name; other rows are as tall as `row`, and the rest as the list's own frame. */
 const laid = vi.hoisted(() => ({
@@ -195,6 +196,7 @@ vi.mock('../layerHooks.ts', () => ({
 }));
 vi.mock('./GuestListFrame.tsx', async () => {
   const { UnderBand, useBandFitted } = await import('../BandPlace.tsx');
+  const { PhoneFoot, TabFade } = await import('../phoneFoot.tsx');
   const Band = () => {
     const onFitted = useBandFitted();
     useEffect(() => onFitted(BAND_TALL), [onFitted]);
@@ -206,15 +208,20 @@ vi.mock('./GuestListFrame.tsx', async () => {
     phoneFoot: () => 0,
     sideOf: () => 0,
     GuestListFrame: ({
+      layout,
       offlineAsOf,
       children,
     }: {
+      layout: Layout;
       offlineAsOf: string | null;
       children: ReactNode;
     }) => (
-      <UnderBand band={offlineAsOf == null ? null : <Band />} covered={false}>
-        {children}
-      </UnderBand>
+      <PhoneFoot tall={layout === 'phone' ? FADE : null}>
+        <UnderBand band={offlineAsOf == null ? null : <Band />} covered={false}>
+          {children}
+        </UnderBand>
+        <TabFade testID={FADE_ID} />
+      </PhoneFoot>
     ),
   };
 });
@@ -243,6 +250,11 @@ beforeEach(() => {
     measureInWindow(this: HTMLElement, measured: (...at: number[]) => void) {
       if (this instanceof HTMLInputElement) {
         measured(0, laid.fieldAt, 300, 48);
+
+        return;
+      }
+      if (this.dataset.testid === FADE_ID) {
+        measured(0, laid.origin + laid.ends - FADE, 375, FADE);
 
         return;
       }

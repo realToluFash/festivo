@@ -27,7 +27,9 @@ import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { EventNamed } from '../overviewStages/EventNamed.tsx';
 import { useAssistantWord } from '../overviewStages/useAssistantWord.ts';
 import { UnderBand, useBandFitted } from '../BandPlace.tsx';
+import { FOOT_FADE } from '../guestList/footFade.ts';
 import { useBrokenAtDot } from '../OfflineBandBox.tsx';
+import { PhoneFoot } from '../phoneFoot.tsx';
 import { TWICE } from './SeatingRoomBar.tsx';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
 import { SeatingInEvent, useToArea, useTold } from './seatingInEvent.ts';
@@ -45,6 +47,8 @@ interface FrameProps {
   /** The event stands under the bar, over a list that has gone past its title. */
   named: boolean;
   onNamed: (event: LayoutChangeEvent) => void;
+  /** Its foot fades under the tabs. A prompt that stays there has the list end over it instead. */
+  fades: boolean;
   onElse: (what: string) => void;
   children: ReactNode;
 }
@@ -55,7 +59,9 @@ export function SeatingRoomFrame(props: FrameProps) {
 
   return (
     <AssistantProvider start={{ ...startOf('titleMessages'), area: 'seating', titleIn: language }}>
-      <Framed {...props} />
+      <PhoneFoot tall={props.fades ? FOOT_FADE : 0}>
+        <Framed {...props} />
+      </PhoneFoot>
     </AssistantProvider>
   );
 }

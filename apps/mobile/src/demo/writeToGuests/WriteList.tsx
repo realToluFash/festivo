@@ -1,12 +1,5 @@
 import { type ReactNode, type Ref, useEffect, useRef, useState } from 'react';
-import {
-  Pressable,
-  ScrollView,
-  type ScrollViewInstance,
-  StyleSheet,
-  View,
-  type ViewInstance,
-} from 'react-native';
+import { type ScrollViewInstance, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { MessageGlyph } from '../../components/MessageMarks.tsx';
@@ -26,6 +19,8 @@ import {
   useStacked,
 } from '../overviewStages/StageMarks.tsx';
 import { jewelFill } from '../overviewStages/overviewStagesTokens.ts';
+import { FootScroll } from '../phoneFoot.tsx';
+import { Pressable } from '../pressedRow.tsx';
 import { useFoot } from './WriteFrame.tsx';
 import { useWholeWindow } from './WriteLayer.tsx';
 import { Card, HelpLine, SectionWord, WideButton } from './WriteParts.tsx';
@@ -234,10 +229,11 @@ export function MessagesList({
           )}
         </View>
       </View>
-      <ScrollView
+      <FootScroll
         ref={scroll}
+        foot={foot}
         style={styles.grow}
-        contentContainerStyle={{ paddingHorizontal: side, paddingBottom: foot }}
+        contentContainerStyle={{ paddingHorizontal: side }}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         scrollEventThrottle={16}
@@ -395,7 +391,7 @@ export function MessagesList({
             )}
           </View>
         )}
-      </ScrollView>
+      </FootScroll>
     </View>
   );
 }
