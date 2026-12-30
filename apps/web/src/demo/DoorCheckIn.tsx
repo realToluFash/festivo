@@ -6,6 +6,7 @@ import { Glyph } from '../components/Glyph.tsx';
 import { StaleBand } from '../components/OfflineBand.tsx';
 import { Toast } from '../components/Toast.tsx';
 import { useDialogKeys } from '../dialogFocus.ts';
+import { langOf } from './cueLinks.ts';
 import { DOOR_EVENT } from './doorCode.ts';
 import { MyNightAt } from './MyNight.tsx';
 import { PUBLIC } from './deleteAccount.ts';
@@ -31,6 +32,7 @@ import {
   jobOf,
   meOf,
   nameProblem,
+  rowWords,
   sameName,
   seatOf,
   seatingOf,
@@ -46,12 +48,15 @@ import './redeem.css';
 
 const LIVE_AFTER = 2500;
 
+type RowWords = ReturnType<typeof rowWords>;
+
 /** Check-in in the browser for door staff from a staff link or a door code (sc-28230): signed out of the app, 390 first, one centred 480 column wider. */
 export function DoorCheckIn() {
   const [params] = useSearchParams();
   const state = checkInStateOf(params.get('state'));
   const holder = holderOf(params.get('holder'));
   const seating = seatingOf(params.get('seats'));
+  const words = rowWords(langOf(params.get('lang')));
 
   return (
     <CheckInAt
@@ -59,6 +64,7 @@ export function DoorCheckIn() {
       start={checkInStart(state, holder)}
       holder={holder}
       seating={seating}
+      words={words}
     />
   );
 }
@@ -67,10 +73,12 @@ function CheckInAt({
   start,
   holder,
   seating,
+  words,
 }: {
   start: CheckInStart;
   holder: Holder;
   seating: Seating;
+  words: RowWords;
 }) {
   if (start.signedOut) return <NotSignedIn />;
   if (start.gone === 'level_view')
@@ -86,7 +94,7 @@ function CheckInAt({
     );
   if (start.gone != null) return <LinkPage gone={start.gone} />;
 
-  return <CheckInPage start={start} holder={holder} seating={seating} />;
+  return <CheckInPage start={start} holder={holder} seating={seating} words={words} />;
 }
 
 function Bar({ back }: { back: { to: string; words: string } | null }) {
@@ -127,10 +135,12 @@ function CheckInPage({
   start,
   holder,
   seating,
+  words,
 }: {
   start: CheckInStart;
   holder: Holder;
   seating: Seating;
+  words: RowWords;
 }) {
   const me = meOf(holder);
   const [people, setPeople] = useState(start.people);
@@ -276,6 +286,7 @@ function CheckInPage({
                   one={one}
                   name={shownName(one, people)}
                   seat={seatOf(one.id, seating)}
+                  words={words}
                   open={open && !one.erased}
                   failed={failed === one.id}
                   fresh={fresh.includes(one.id)}
@@ -368,6 +379,7 @@ function Row({
   one,
   name,
   seat,
+  words,
   open,
   failed,
   fresh,
@@ -377,6 +389,7 @@ function Row({
   one: DoorPerson;
   name: string;
   seat: string | null;
+  words: RowWords;
   open: boolean;
   failed: boolean;
   fresh: boolean;
@@ -393,20 +406,20 @@ function Row({
       <div className="ci-who">
         <p className="ci-name">{name}</p>
         {seat != null && <p className="ci-seat">{seat}</p>}
-        <p className="ci-reply">
+        <p className="ci-reply" lang={words.lang}>
           <ReplyMark reply={one.reply} size={16} />
-          {CW.reply[one.reply]}
+          <span className="ci-line">{words.reply(one.reply)}</span>
         </p>
         {here && (
-          <p className="ci-here">
+          <p className="ci-here" lang={words.lang}>
             <Glyph name="tick" size={16} weight={3} />
-            {CW.arrivedAt(one.arrivedAt ?? '', one.by)}
+            <span className="ci-line">{words.arrivedAt(one.arrivedAt ?? '', one.by)}</span>
           </p>
         )}
         {failed && (
-          <p className="ci-failed">
+          <p className="ci-failed" lang={words.lang}>
             <Glyph name="alert" size={16} weight={2.2} />
-            {CW.notRecorded}
+            <span className="ci-line">{words.notRecorded}</span>
           </p>
         )}
       </div>
@@ -415,19 +428,21 @@ function Row({
           <button
             type="button"
             className="ci-secondary"
-            aria-label={CW.undoName(name)}
+            lang={words.lang}
+            aria-label={words.undoName(name)}
             onClick={onUndo}
           >
-            {CW.undo}
+            {words.undo}
           </button>
         ) : (
           <button
             type="button"
             className="ci-primary is-row"
-            aria-label={CW.arriveName(name)}
+            lang={words.lang}
+            aria-label={words.arriveName(name)}
             onClick={onArrive}
           >
-            {CW.arrived}
+            {words.arrived}
           </button>
         ))}
     </li>
