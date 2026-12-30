@@ -13,6 +13,7 @@ import {
   taxed,
 } from './comparePlans.ts';
 import { count } from './credits.ts';
+import { CEILING } from './eventCeiling.ts';
 import { size } from './planBillingA.ts';
 import { type CountryRow, rowOf } from './countryRows.ts';
 import { tieredPlan } from './priceTier.ts';
@@ -177,12 +178,9 @@ export const NAMED_PLANS: Readonly<Partial<Record<PlanKey, string>>> = {
   agency: 'Agency',
 };
 
-/** The ceiling every event has, whatever its plan (sc-202137). */
-const EVENT_CEILING = 10_000;
-
 export function limitText(plan: PlanKey, key: LimitKey, locale: string): string | null {
   const own = CATALOGUE[plan].limits[key];
-  const amount = key === 'peoplePerEvent' && own === 'unlimited' ? EVENT_CEILING : own;
+  const amount = key === 'peoplePerEvent' && own === 'unlimited' ? CEILING : own;
   if (amount === 'unlimited') return null;
   if (key === 'storageGb') return size(amount * 1e9, locale);
 
