@@ -111,8 +111,17 @@ final readonly class EndReadOnlyCommand
 
     private function settlePurchase(Subscription $subscription, UnconfirmedPurchase $held, string $label, DateTimeImmutable $now): void
     {
+        $state = $this->paymentProvider->subscriptionState($subscription);
+
+        // Its webhook was lost, and the provider refuses to cancel it a second time.
+        if (SubscriptionStatus::Cancelled === $state?->status) {
+            $this->providerStates->apply($subscription, $state, ChangedBy::system($label, 'The provider ended a purchase never paid for.'));
+
+            return;
+        }
+
         if ($this->paymentProvider->paidSince($subscription, $held->since)) {
-            $this->restore($subscription, $this->paymentProvider->subscriptionState($subscription), $label);
+            $this->restore($subscription, $state, $label);
 
             return;
         }

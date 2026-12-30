@@ -540,5 +540,8 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
 - When Paddle ends it, the purchase is forgotten and the organisation stays as its invoices leave
   it. `app:billing:end-read-only` asks Paddle about each held purchase nightly, starts one that was
   paid, and cancels one unpaid for the plan's read-only days counted from the day it was bought.
-- While one is held, a second checkout and a trial are refused, and `app:billing:reconcile` passes
-  it. A contract's term that starts over it cancels it as it would a card subscription (sc-170199).
+- While one is held, a second checkout, a trial, Pay separately and `app:set-plan` are refused. A
+  join waits (`due_at` null) as a past-due one does, and is carried out at the next run if the
+  purchase ends unpaid. `app:billing:reconcile` passes a held purchase unless Paddle has ended it,
+  which it reports and `app:billing:end-read-only` then forgets.
+  A contract's term that starts over it cancels it as it would a card subscription (sc-170199).
