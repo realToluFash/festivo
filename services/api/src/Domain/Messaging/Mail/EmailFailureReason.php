@@ -2,17 +2,19 @@
 
 declare(strict_types=1);
 
-namespace App\Domain\Messaging\MemberNotices;
+namespace App\Domain\Messaging\Mail;
 
+use App\Domain\Messaging\MessagesStop;
 use App\Domain\Messaging\NotificationWorker;
+use App\Enum\NotificationAudienceKind;
 use Psl\Dict;
 use Psl\Iter;
 use Psl\Str;
 use Psl\Vec;
 use Throwable;
 
-/** Everything a member email's delivery may keep of why it failed: a provider's own text can name an address (UK GDPR Art. 5(1)(c), sc-217316). */
-final readonly class MemberEmailFailureReason
+/** Everything the delivery of a member's or an account email may keep of why it failed: a provider's own text can name an address (UK GDPR Art. 5(1)(c), sc-217316, sc-220698). */
+final readonly class EmailFailureReason
 {
     /** Any failure with no code, or with one that is not listed here. */
     public const string UNSPECIFIED = 'delivery failed';
@@ -26,9 +28,10 @@ final readonly class MemberEmailFailureReason
     /** SMTP reply codes (RFC 5321, RFC 4954). */
     private const array SMTP_CODES = [421, 450, 451, 452, 454, 500, 501, 502, 503, 504, 530, 534, 535, 538, 550, 551, 552, 553, 554, 555];
 
-    /** The worker's own words for a member email it did not hand over. */
+    /** The worker's own words for one it did not hand over. */
     private const array WORKER_REASONS = [
         NotificationWorker::SUPPRESSED,
+        MessagesStop::OUTCOME,
         'No email address.',
         'code expired',
         'no longer due',
@@ -38,6 +41,12 @@ final readonly class MemberEmailFailureReason
         'too late',
         'unregistered type',
     ];
+
+    /** @return non-empty-list<string> whose email it covers */
+    public static function recipientKinds(): array
+    {
+        return [NotificationAudienceKind::Member->value, NotificationAudienceKind::Person->value];
+    }
 
     public static function of(Throwable $failure): string
     {
