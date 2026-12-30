@@ -361,10 +361,11 @@ export function GuestPage({
 
 /** What the page last came to, kept once a changed link is no longer said, so that a press already answered is not answered again. */
 function useBrought(changed: boolean, press: object | null): { link: boolean; by: object | null } {
-  const next = () => ({ changed, press, link: changed, by: changed ? {} : press });
-  const [brought, setBrought] = useState(next);
+  const next = (link: boolean) => ({ changed, press, link, by: link ? {} : press });
+  const [brought, setBrought] = useState(() => next(changed));
   if (changed === brought.changed && press === brought.press) return brought;
-  const now = changed || press !== brought.press ? next() : { ...brought, changed };
+  const link = changed && (!brought.changed || press == null);
+  const now = link || press !== brought.press ? next(link) : { ...brought, changed };
   setBrought(now);
 
   return now;

@@ -527,6 +527,17 @@ describe('a link that could not be replaced, once the page is read again (sc-190
 
       expect(goes({ companion, press: {} })).toEqual([toSee(ROW)]);
     });
+
+    it('comes to a companion pressed while the link is still said, and stays there', () => {
+      const pressed = { companion: 'companion', press: {} };
+      goes({ said: 'linkChanged' });
+
+      expect(goes({ ...pressed, said: 'linkChanged' })).toEqual([toSee(ROW)]);
+      expect(goes({ ...pressed, press: {}, said: 'linkChanged' })).toEqual([toSee(ROW)]);
+      expect(goes({ companion: null, said: 'linkChanged' })).toEqual([toSee(CARD)]);
+      expect(goes({ ...pressed, said: 'linkChanged' })).toEqual([toSee(ROW)]);
+      expect(goes(pressed)).toEqual([]);
+    });
   });
 
   it.each([
