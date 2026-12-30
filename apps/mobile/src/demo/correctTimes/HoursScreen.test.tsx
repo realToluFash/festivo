@@ -128,7 +128,9 @@ vi.mock('../../components/ReadOut.tsx', async () => {
   };
 });
 vi.mock('../../components/Screen.tsx', async () => (await drawn()).SCREEN);
-vi.mock('../../components/keyboardWatch.ts', () => ({}));
+vi.mock('../../components/keyboardWatch.ts', () => ({
+  putKeysAway: () => (document.activeElement as HTMLElement).blur(),
+}));
 vi.mock('../../components/screenReaderFocus.ts', () => ({
   moveScreenReaderFocus: (view: HTMLElement | null) =>
     seen.focus.push(view?.dataset.testid ?? view?.textContent ?? ''),
@@ -570,7 +572,9 @@ describe('a shift that is still on (40, 41, 50 to 52)', () => {
 
   it('fills the clock-out in once it is read, keeps the clock-in, and saves both', () => {
     draw('latest-not-loaded');
+    field('in').focus();
     press(`${SHEET}.notice.latest`);
+    expect(document.activeElement).toBe(document.body);
     answer();
 
     expect([field('in').value, field('out').value, field('out').disabled]).toEqual([

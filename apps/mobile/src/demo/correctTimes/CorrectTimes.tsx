@@ -2,6 +2,7 @@ import type { HoursRow } from '@soirely/api-client';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, type TextInputInstance, View, type ViewInstance } from 'react-native';
 
+import { putKeysAway } from '../../components/keyboardWatch.ts';
 import { SETTLED_MS } from '../../components/intoView.ts';
 import { type Picking, PickerLayer, pick, rememberOpener } from '../../components/MomentPick.tsx';
 import { readOut, sayThenMove } from '../../components/ReadOut.tsx';
@@ -217,7 +218,10 @@ function SaveNotice({ state, sheet, speech }: { state: Hours; sheet: Sheet; spee
       alike
       fix={{
         label: t('eventEdit.showLatest'),
-        onPress: state.showLatest,
+        onPress: () => {
+          putKeysAway();
+          state.showLatest();
+        },
         off: sheet.reading,
         testID: `${testID}.latest`,
       }}
