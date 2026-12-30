@@ -41,6 +41,8 @@ export interface Landing {
   focuses: boolean;
   /** Pressed for, rather than where Agenda happens to open. */
   asked: boolean;
+  /** A link's own opening: near the end of the list its day stands under what comes before it. */
+  opening?: true;
 }
 
 const same = (a: CalendarMonth, b: CalendarMonth) => monthKey(a) === monthKey(b);
@@ -63,6 +65,7 @@ export function useCalendar(state: StateName, speech: Speech, place: Place | nul
     day: start.at === firstOf(month) ? null : start.at,
     focuses: start.show === 'needs',
     asked: start.at != null,
+    opening: true,
   }));
   const [load, setLoad] = useState<Answer>(start.calendar);
   const [held, setHeld] = useState(start.calendar === 'waits');

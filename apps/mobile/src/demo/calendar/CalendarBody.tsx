@@ -149,6 +149,7 @@ export function CalendarBody({
           blocks={blocks}
           from={atTop ? null : lands}
           focuses={landing.focuses}
+          opening={landing.opening ?? false}
           head={whole ? tools : null}
           foot={clear}
           side={side}

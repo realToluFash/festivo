@@ -135,7 +135,12 @@ describe('going through the months', () => {
     open('december');
     press(() => held.toToday());
     expect(held.month).toEqual({ year: 2026, month: 10 });
-    expect(held.landing).toMatchObject({ day: '2026-10-24', asked: true });
+    expect(held.landing).toEqual({
+      month: { year: 2026, month: 10 },
+      day: '2026-10-24',
+      focuses: false,
+      asked: true,
+    });
     expect(held.weeks[held.topWeek]).toBe('2026-10-19');
   });
 });

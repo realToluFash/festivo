@@ -36,12 +36,15 @@ export function useAgendaPlace({
   blocks,
   from,
   focuses,
+  opening = false,
   onMonth,
   ref,
 }: {
   blocks: readonly Block[];
   from: string | null;
   focuses: boolean;
+  /** Makes no room under the list for where it opens. */
+  opening?: boolean;
   onMonth: (month: CalendarMonth) => void;
   ref: RefObject<AgendaHandle | null>;
 }) {
@@ -55,6 +58,7 @@ export function useAgendaPlace({
   const waits = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [tail, setTail] = useState(0);
   const under = useRef(0);
+  const stands = useRef(!opening);
   const listed = useRef(blocks);
   useLayoutEffect(() => {
     listed.current = blocks;
@@ -77,7 +81,7 @@ export function useAgendaPlace({
   };
   const goTo = (y: number, animated: boolean) => {
     const needs = roomUnder(y);
-    if (needs > under.current) {
+    if (stands.current && needs > under.current) {
       moved.current = { y, until: Date.now() + ARRIVES_MS };
       makeRoom(needs);
 
@@ -105,6 +109,7 @@ export function useAgendaPlace({
   useImperativeHandle(ref, () => ({
     land: (key, { animated, focuses: takes }) => {
       kept.current = { key, into: 0 };
+      stands.current = true;
       const block = listed.current.find((one) => one.key === key);
       const y = block == null ? undefined : placeOf(block);
       if (y == null) settle();

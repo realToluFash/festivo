@@ -43,11 +43,18 @@ const ref = createRef<AgendaHandle>() as { current: AgendaHandle | null };
 let root: Root;
 let list: ReturnType<typeof useAgendaPlace>;
 
-function List({ blocks = LIST, from = null }: { blocks?: Block[]; from?: string | null }) {
+interface Opens {
+  blocks?: Block[];
+  from?: string | null;
+  opening?: boolean;
+}
+
+function List({ blocks = LIST, from = null, opening = false }: Opens) {
   const place = useAgendaPlace({
     blocks,
     from,
     focuses: from != null,
+    opening,
     onMonth: ({ month }) => months.push(month),
     ref,
   });
@@ -83,7 +90,7 @@ afterEach(() => {
   focused.length = 0;
 });
 
-function open(props: { blocks?: Block[]; from?: string | null } = {}) {
+function open(props: Opens = {}) {
   act(() => root.render(<List {...props} />));
   list.scroll.current = {
     scrollTo: ({ y }: { y: number }) => {
@@ -145,6 +152,14 @@ it('makes room under a short end of the list, so that a day there stands at the 
   scrolls(100);
   act(() => list.onMomentumScrollEnd());
   expect(list.tail).toBe(0);
+});
+
+it('opens at a day near its end with what comes before it over it, until a press asks for one', () => {
+  open({ from: '2026-11-05', opening: true });
+  lay(PLACES, 900);
+  expect([list.tail, went]).toEqual([0, [500]]);
+  act(() => ref.current?.land('2026-11-05', { animated: true, focuses: false }));
+  expect(list.tail).toBe(240);
 });
 
 it('does not take its own way to a month for the reader’s', () => {

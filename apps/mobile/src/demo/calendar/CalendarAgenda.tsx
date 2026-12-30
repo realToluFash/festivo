@@ -21,6 +21,8 @@ export interface AgendaProps {
   from: string | null;
   /** A screen reader starts on the block it opens at. */
   focuses: boolean;
+  /** Opened by a link: a place near the list’s end has no room made under it. */
+  opening: boolean;
   /** The page's head, where it scrolls away with the list. */
   head: ReactNode;
   foot: number;
@@ -81,6 +83,7 @@ export function CalendarAgenda({
   blocks,
   from,
   focuses,
+  opening,
   head,
   foot,
   side,
@@ -99,6 +102,7 @@ export function CalendarAgenda({
     blocks,
     from,
     focuses,
+    opening,
     onMonth,
     ref,
   });
