@@ -80,7 +80,7 @@ final readonly class QueueBoard
 
         return [
             'phase' => $phase->value,
-            'sections' => Vec\map($this->seatingSectionRepository->findInPlan($plan), function (SeatingSection $section) use ($orders, $kept, $place, $accountOf, $carrying): array {
+            'sections' => Vec\map($this->seatingSectionRepository->findInPlan($plan), function (SeatingSection $section) use ($orders, $kept, $place, $atTable, $accountOf, $carrying): array {
                 $id = $section->getId()->toRfc4122();
                 $queue = $kept[$id] ?? null;
 
@@ -88,6 +88,7 @@ final readonly class QueueBoard
                     'id' => $id,
                     'name' => $section->getName(),
                     'version' => $queue?->getVersion() ?? 0,
+                    'ordered' => Iter\any($orders[$id] ?? [], static fn (ServingTable $table): bool => Iter\any($atTable[$table->key] ?? [], static fn (ServicePlate $plate): bool => $plate->isOrder())),
                     'places' => Vec\map($orders[$id] ?? [], $place),
                     'people' => Vec\map($this->serviceTables->onSection($section), static function (StaffMember $person) use ($accountOf, $carrying): array {
                         $account = $accountOf($person);
