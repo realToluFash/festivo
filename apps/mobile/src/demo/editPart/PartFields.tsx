@@ -196,6 +196,7 @@ export function TypedField({
           ref={own}
           value={value}
           onChangeText={onChange}
+          placeholderTextColor={INK2}
           wrong={error != null}
           submitting={hold === 'held'}
           editable={hold !== 'locked'}
