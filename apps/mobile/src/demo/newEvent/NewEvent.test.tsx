@@ -119,7 +119,15 @@ vi.mock('../../components/focusedField.ts', () => ({
   holdPicks: () => undefined,
   picksHeld: () => false,
 }));
-vi.mock('../../components/keyboardWatch.ts', () => ({ putKeysAway: () => (seen.keysDown += 1) }));
+vi.mock('../../components/keyboardWatch.ts', () => ({
+  putKeysAway: () => (seen.keysDown += 1),
+  putKeysDownThen: (then: () => void) => {
+    seen.keysDown += 1;
+    then();
+
+    return () => undefined;
+  },
+}));
 vi.mock('../../components/screenReaderFocus.ts', () => {
   const at = (view: HTMLElement | null) => view?.dataset.testid ?? '';
 
@@ -418,6 +426,20 @@ describe('a refused press', () => {
     goesThrough();
 
     expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['phone', []],
+    ['landscape', ['demo.newEvent.type']],
+  ] as const)('puts the keyboard away for a box, and not for a field, on a %s', (layout, keys) => {
+    shell.layout = layout;
+    draw('empty');
+    create();
+    expect([seen.keysDown, seen.keys]).toEqual([0, []]);
+    type('name.field', NAME);
+    create();
+
+    expect([seen.keysDown, seen.keys]).toEqual([1, keys]);
   });
 
   it('is put right, and then the event is created', () => {

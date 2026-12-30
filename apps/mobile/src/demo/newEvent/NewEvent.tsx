@@ -2,7 +2,7 @@ import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'rea
 import { I18nextProvider } from 'react-i18next';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 
-import { putKeysAway } from '../../components/keyboardWatch.ts';
+import { putKeysAway, putKeysDownThen } from '../../components/keyboardWatch.ts';
 import { type Picking, PickerLayer, pick, rememberOpener } from '../../components/MomentPick.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
 import { moveTabletKeys } from '../../components/screenReaderFocus.ts';
@@ -177,6 +177,16 @@ function Page({ start, language, opener }: NewEventProps) {
   const opened = useSpotAt(opens.at, body);
 
   const [event] = useState(() => (opens.looks ? NEW_EVENT : savedAs('venue', draft, NEW_EVENT)));
+  const showing = useRef<() => void>(() => undefined);
+  useEffect(() => () => showing.current(), []);
+  /** A box has no use for the keyboard, and with it up there is not the room to keep the summary in sight as well. */
+  const toBox = (box: ViewInstance | null) => {
+    showing.current();
+    showing.current = putKeysDownThen(() => {
+      body.current?.show(box);
+      if (!phone) moveTabletKeys(box);
+    }, SETTLED_MS);
+  };
   const form: FormProps = {
     event,
     draft,
@@ -187,6 +197,7 @@ function Page({ start, language, opener }: NewEventProps) {
     show: (view) => body.current?.show(view),
     speech,
   };
+  const boxes: FormProps = { ...form, show: toBox };
   const opensList =
     (which: Listed['which']): OpensList =>
     (from) => {
@@ -207,12 +218,12 @@ function Page({ start, language, opener }: NewEventProps) {
     <>
       <Spot card="about" opened={opened}>
         <NameForm {...form} heading={<Heading glyph="info" title={t('eventForm.aboutHeading')} />}>
-          <TypeField {...form} onOpen={opensList('type')} testID={`${ID}.type`} />
+          <TypeField {...boxes} onOpen={opensList('type')} testID={`${ID}.type`} />
         </NameForm>
       </Spot>
       <Spot card="when" opened={opened}>
         <DatesForm
-          {...form}
+          {...boxes}
           replyMoves={null}
           ended={false}
           onMoment={(next, from) => {
@@ -287,7 +298,7 @@ function Page({ start, language, opener }: NewEventProps) {
       </Spot>
       <Spot card="zone" opened={opened}>
         <ZoneCard
-          form={form}
+          form={boxes}
           filledFrom={
             draft.currency !== made.first.blank.currency
               ? undefined
