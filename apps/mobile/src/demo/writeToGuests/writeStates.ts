@@ -99,6 +99,7 @@ export const BOARD_OF = {
   'typing-chosen': null,
   'typing-matching': null,
   'typing-offline': null,
+  'typing-still-offline': null,
   unsent: null,
   'unsent-titled': null,
   'unsent-long-name': null,
@@ -168,6 +169,8 @@ export interface Start {
   atEnd?: boolean;
   /** When its guests were last counted: it opens with no connection. */
   offlineAsOf?: string;
+  /** How many times Try again finds none before it does. */
+  fails?: number;
 }
 
 export const COMING: To = { kind: 'preset', preset: 'coming' };
@@ -461,6 +464,7 @@ export const STARTS: Readonly<Record<StateKey, () => Start>> = {
     ...keysUp({ to: { kind: 'preset', preset: 'noReply' } }, { refusals: Number.MAX_SAFE_INTEGER }),
     offlineAsOf: '2026-10-23T23:58',
   }),
+  'typing-still-offline': () => ({ ...STARTS['typing-offline'](), fails: 2 }),
   'walk-in': () => ({
     ...BASE,
     flow: composing(FRESH, {

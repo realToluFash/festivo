@@ -106,6 +106,10 @@ const SAYS: Readonly<Record<StateKey, readonly [title: string, what: string]>> =
     'Typing with no connection',
     'The day and time of the count, until Try again counts them',
   ],
+  'typing-still-offline': [
+    'Typing, and still no connection',
+    'Two tries find none and say so; the third counts the guests (not drawn)',
+  ],
   unsent: [
     'Not sent yet, no title',
     'The row names its one guest and shows how the message starts',

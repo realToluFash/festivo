@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react';
+import { type ComponentProps, type ReactNode, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -257,24 +257,22 @@ function Framed({
   );
 }
 
-interface BandProps {
-  asOf: string;
-  side: number;
-  onRetry: () => void;
-}
+type BandProps = Pick<
+  ComponentProps<typeof OfflineBandBox>,
+  'most' | 'busy' | 'statusRef' | 'held' | 'onFitted' | 'onRetry'
+> & { asOf: string; side: number; testID?: string };
 
-/** The band, read out as it comes. */
-export function OfflineBand(props: BandProps) {
-  const { offlineWords } = useListWords();
-  useReadOut(offlineWords(props.asOf));
-
-  return <Band {...props} />;
-}
-
-function Band({ asOf, side, onRetry }: BandProps) {
+export function Band({
+  asOf,
+  side,
+  onFitted: onMeasured,
+  testID = 'demo.guestList.offline',
+  ...band
+}: BandProps) {
   const { offlineWords, WORDS } = useListWords();
   const words = offlineWords(asOf);
-  const onFitted = useBandFitted();
+  const onPlaced = useBandFitted();
+  const onFitted = onMeasured ?? onPlaced;
 
   return (
     <View style={[styles.bandRoom, { paddingHorizontal: side }]}>
@@ -286,9 +284,9 @@ function Band({ asOf, side, onRetry }: BandProps) {
         pillPadding={tokens.spacePillEnd}
         least={tokens.sizeHit}
         style={styles.band}
-        onFitted={(tall) => onFitted(tall + tokens.spaceXs)}
-        onRetry={onRetry}
-        testID="demo.guestList.offline"
+        {...band}
+        onFitted={(tall, rows) => onFitted(tall + tokens.spaceXs, rows)}
+        testID={testID}
       />
     </View>
   );

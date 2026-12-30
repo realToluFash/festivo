@@ -7,6 +7,8 @@ export interface Span {
 export type Spans = ReadonlyMap<string, Span>;
 
 export const MESSAGE = 'message';
+/** The offline band, where the page has it. */
+export const BAND = 'band';
 export const MESSAGE_CARET = `${MESSAGE}/box/caret`;
 const WHO_IT_IS_TO = '/who';
 
@@ -78,6 +80,21 @@ export function cutByHead(
   slack = SLACK,
 ): Span | null {
   return wholes.find((one) => y > heldAt(one, room) + slack && y < endOf(one) - SLACK) ?? null;
+}
+
+/** The first that starts in sight and ends under the foot. One the page is at the top of stays: without it nothing would be in sight. */
+export function cutByFoot(wholes: readonly Span[], y: number, room: number): Span | null {
+  const foot = y + room;
+
+  return (
+    wholes.find(
+      (one) => one.y > Math.max(0, y) + SLACK && one.y < foot && endOf(one) > foot + SLACK,
+    ) ?? null
+  );
+}
+
+export function isPast(one: Span | undefined, y: number): boolean {
+  return one != null && endOf(one) <= y + SLACK;
 }
 
 export function isInSight(one: Span, y: number, room: number, slack = SLACK): boolean {

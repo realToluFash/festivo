@@ -11,6 +11,10 @@ import type { PhoneFoot } from '../phoneFoot.tsx';
 import { WriteFrame } from './WriteFrame.tsx';
 import { SpeechProvider } from './WriteSpeech.tsx';
 
+interface DrawnChildren {
+  children?: ReactNode;
+}
+
 const app = vi.hoisted(() => ({
   went: [] as string[],
   held: false,
@@ -97,6 +101,9 @@ vi.mock('../OfflineBandBox.tsx', () => ({
       <button data-testid={`${testID}.retry`} onClick={onRetry} />
     </>
   ),
+}));
+vi.mock('../Measured.tsx', () => ({
+  Measured: ({ children }: DrawnChildren) => <div data-testid="measured">{children}</div>,
 }));
 vi.mock('../overviewStages/AreaStrip.tsx', () => ({
   AreaStrip: ({ onArea }: ComponentProps<typeof AreaStrip>) => (

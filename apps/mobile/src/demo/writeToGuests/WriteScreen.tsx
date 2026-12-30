@@ -79,6 +79,7 @@ import {
 } from './writeFlow.ts';
 import { laterDate, laterTime } from './writeLines.ts';
 import type { EventFacts } from './writeSample.ts';
+import { type Retry, useTriesAgain } from './useTriesAgain.ts';
 import { type Start, type StateKey, STARTS } from './writeStates.ts';
 import type { Language } from './writeWords.ts';
 
@@ -97,7 +98,7 @@ export interface About {
   told: Told;
   /** Its guests, once they have been read again with a message open. */
   counted: Guests | null;
-  tryAgain: () => void;
+  retry: Retry;
   facts: EventFacts;
   ways: Readonly<Record<string, () => void>>;
   leave: () => void;
@@ -188,10 +189,19 @@ function Page({ start, about }: { start: Start; about: About | null }) {
   const told = about?.told ?? TOLD[start.stage === 'draft' ? 'setup' : 'planning'];
   const [lost, setLost] = useState(start.offlineAsOf ?? null);
   const asOf = told.offlineAsOf ?? lost;
-  const countAgain = () => {
-    setLost(null);
-    act({ do: 'counted', guests: { people: flow.people, added: flow.added, refusals: 0 } });
-  };
+  const fails = useRef(start.fails ?? 0);
+  const sampled = useTriesAgain({
+    finds: () => {
+      fails.current -= 1;
+      if (fails.current >= 0) return false;
+      setLost(null);
+      act({ do: 'counted', guests: { people: flow.people, added: flow.added, refusals: 0 } });
+
+      return true;
+    },
+    language: speech.language,
+  });
+  const retry = about?.retry ?? sampled;
   const onFlow = about?.onFlow;
   useEffect(() => onFlow?.(flow), [flow, onFlow]);
   const counted = about?.counted;
@@ -353,6 +363,7 @@ function Page({ start, about }: { start: Start; about: About | null }) {
       flow={flow}
       act={go}
       asOf={asOf}
+      retry={retry}
       typing={box.typing}
       chipRef={chipRef}
       toRef={toRef}
@@ -385,7 +396,8 @@ function Page({ start, about }: { start: Start; about: About | null }) {
           leave={about?.leave}
           ways={about?.ways}
           offlineAsOf={asOf}
-          onRetry={about?.tryAgain ?? countAgain}
+          onRetry={retry.again}
+          busy={retry.busy}
           holds={holds}
           ask={ask}
           onArea={(next) => {

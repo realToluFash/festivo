@@ -9,6 +9,7 @@ import {
   useState,
 } from 'react';
 import {
+  type LayoutChangeEvent,
   Pressable,
   StyleSheet,
   type StyleProp,
@@ -24,13 +25,16 @@ import { MessageGlyph } from '../../components/MessageMarks.tsx';
 import type { TextHandle } from '../../components/Text.tsx';
 import { putKeysAway, useKeysUp } from '../../components/keyboardWatch.ts';
 import { readOut } from '../../components/ReadOut.tsx';
-import { useScreenReaderOn } from '../../components/screenReaderFocus.ts';
-import { useWindowOrigin } from '../../components/Screen.tsx';
+import { moveScreenReaderFocus, useScreenReaderOn } from '../../components/screenReaderFocus.ts';
+import { SETTLED_MS, useWindowOrigin } from '../../components/Screen.tsx';
 import { useShellLayout } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { bandHeights } from '../bandFit.ts';
+import { useBandPlace } from '../BandPlace.tsx';
 import { FieldBox, KitMark, Notice } from '../coverEditor/CoverEditorKit.tsx';
 import { FieldHint } from '../FieldHint.tsx';
 import { onEarlierDay } from '../guestList/guestListRules.ts';
+import { Measured } from '../Measured.tsx';
 import {
   AtFirstLine,
   PillWords,
@@ -47,6 +51,7 @@ import { MessageField, lineOf } from './WriteField.tsx';
 import { type BodyHandle, LayerBody, useKeysAtFoot, useWholeWindow } from './WriteLayer.tsx';
 import {
   BarPill,
+  BarTitle,
   ErrorLine,
   HelpLine,
   LinkButton,
@@ -57,6 +62,9 @@ import {
 } from './WriteParts.tsx';
 import { MessagePreview } from './WritePreview.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
+import { BandRow, ToBand } from './WriteToBand.tsx';
+import { FIELD_MOST, LINES_IN_SIGHT, keptOverKeys } from './composerFit.ts';
+import type { Retry } from './useTriesAgain.ts';
 import { Rows, useBring, useParts, useWhole, useWholeRows } from './useWholeRows.ts';
 import { MESSAGE, MESSAGE_CARET } from './wholeRows.ts';
 import { type Act, type Flow, maySend, nameAlone, writtenTo } from './writeFlow.ts';
@@ -87,9 +95,6 @@ import { story } from './writeWords.ts';
 
 const INK2 = tokens.colorInkSecondary;
 const SIDE = 20;
-const LINES_IN_SIGHT = 2;
-/** Up to this much, larger words stay on one line of the box; past it the box is mostly one field. */
-const FIELD_MOST = 2;
 
 export type Openers = Readonly<
   Record<'chipRef' | 'insertRef' | 'whenRef' | 'sendRef' | 'asRef', RefObject<ViewInstance | null>>
@@ -100,6 +105,7 @@ export function Composer({
   flow,
   act,
   asOf,
+  retry,
   typing,
   chipRef,
   toRef,
@@ -116,6 +122,7 @@ export function Composer({
   act: (one: Act) => void;
   /** When its guests were last counted, while there is no connection to count them again. */
   asOf: string | null;
+  retry: Retry;
   typing: boolean;
   toRef: RefObject<ViewInstance | null>;
   bodyRef: RefObject<TextInputInstance | null>;
@@ -130,14 +137,15 @@ export function Composer({
   const { bottom } = useSafeAreaInsets();
   const { height } = useWholeWindow();
   const origin = useWindowOrigin();
-  const [short, setShort] = useState(0);
+  const [short, setShort] = useState({ now: 0, still: 0 });
   const box = useRef<ViewInstance>(null);
   const content = useRef<BodyHandle>(null);
   const notice = useRef<ViewInstance>(null);
   const keysUp = useKeysUp();
   const layout = useShellLayout();
   const phone = layout === 'phone';
-  const keys = useKeysAtFoot(phone ? 0 : short);
+  const cover = useKeysAtFoot();
+  const keys = Math.max(0, cover - (phone ? 0 : short.now));
   const { written, previewing, scheduled, problem, sheet } = flow;
   const mark = useMarkSize(18);
   const ready = maySend(written);
@@ -156,8 +164,40 @@ export function Composer({
     [bodyRef],
   );
   const reader = useScreenReaderOn();
-  const fit = `${who.join()} ${size} ${layout} ${keys}`;
-  const rows = useWholeRows({ on: !phone, foot: 12, page: content, typedIn, reader, fit });
+  const [begunOffline, setBegunOffline] = useState(asOf != null);
+  if (asOf != null && !begunOffline) setBegunOffline(true);
+  // Kept once it is online again, or Send would move as Try again works.
+  const apart = !phone && stacked && begunOffline;
+  const [tall, setTall] = useState({ bar: 0, tools: 0, title: 0 });
+  const tallOf = (which: keyof typeof tall) => (event: LayoutChangeEvent) => {
+    const { height: high } = event.nativeEvent.layout;
+    setTall((was) => (was[which] === high ? was : { ...was, [which]: high }));
+  };
+  const line = lineOf(size);
+  // Android's window has given the keys their room by now, and the page is measured as it was before.
+  const overStill = Math.max(0, cover - short.still);
+  const band = useBandPlace(
+    !phone && begunOffline ? keptOverKeys({ ...tall, line, keys: overStill }) : null,
+    'under',
+    apart ? tall.title : 0,
+  );
+  const inPage = asOf != null && band.moving != null;
+  const status = useRef<ViewInstance>(null);
+  const bandHigh = useRef(0);
+  const onBandHigh = useCallback((high: number) => {
+    content.current?.shift(high - bandHigh.current);
+    bandHigh.current = high;
+  }, []);
+  const fit = `${who.join()} ${size} ${layout} ${keys} ${band.spared} ${inPage}`;
+  const rows = useWholeRows({
+    on: !phone,
+    footCuts: apart && asOf != null,
+    foot: 12,
+    page: content,
+    typedIn,
+    reader,
+    fit,
+  });
   const [caretAt, setCaretAt] = useState<number | null>(null);
   const [unfit, setUnfit] = useState<string | null>(null);
   // One that came and went would move the page, and Android would then bring the message back into sight and a screen reader with it.
@@ -178,62 +218,78 @@ export function Composer({
   useEffect(() => {
     if (refused) content.current?.show(notice.current);
   }, [refused, flow.refusals]);
+  const toBand = () => {
+    content.current?.toTop();
+    setTimeout(() => moveScreenReaderFocus(status.current), SETTLED_MS);
+  };
+  const title = previewing
+    ? t('eventMessages.preview')
+    : isBlank(written.title) || scheduled == null
+      ? t('eventMessages.newMessage')
+      : written.title;
 
   return (
     <View
       ref={box}
       onLayout={() =>
-        box.current?.measureInWindow((_x, y, _width, tall) =>
-          setShort(height - (y - origin) - tall),
-        )
+        box.current?.measureInWindow((_x, y, _width, high) => {
+          const now = height - (y - origin) - high;
+          setShort((was) => ({ now, still: keysUp ? was.still : now }));
+        })
       }
       style={[styles.box, { paddingBottom: keys }]}
       testID="demo.write.composer"
     >
-      <SheetBar
-        title={
-          previewing
-            ? t('eventMessages.preview')
-            : isBlank(written.title) || scheduled == null
-              ? t('eventMessages.newMessage')
-              : written.title
-        }
-        titleRef={titleRef}
-        titleLines={2}
-        event={
-          named && !stacked && <EventLine style={[styles.event, { paddingTop: phone ? 2 : 10 }]} />
-        }
-        under={
-          naming && !wideWho ? (
-            <Facts
-              facts={who}
-              size={13}
-              line={1.3}
-              ink={INK2}
-              figures
-              centred
-              testID="demo.write.bar.who"
-            />
-          ) : null
-        }
-        back={previewing ? t('eventMessages.edit') : t('eventBudget.mark.close')}
-        onBack={() => {
-          if (previewing) {
-            act({ do: 'preview', on: false });
-            return;
+      {apart && (
+        <TitleRow title={title} titleRef={titleRef} shown={band.spared} onLaid={tallOf('title')} />
+      )}
+      <View onLayout={tallOf('bar')}>
+        <SheetBar
+          title={title}
+          titleRef={titleRef}
+          titled={!apart}
+          middle={
+            apart && inPage && rows.bandPast && !previewing ? (
+              <ToBand asOf={asOf} onPress={toBand} />
+            ) : undefined
           }
-          putKeysAway();
-          onClose();
-        }}
-        end={
-          <View ref={sendRef} collapsable={false}>
-            <BarPill label={send} off={!ready} onPress={go} testID="demo.write.send" />
-          </View>
-        }
-        stacked={stacked}
-        gutter={SIDE}
-        testID="demo.write.composer"
-      />
+          titleLines={2}
+          event={
+            named &&
+            !stacked && <EventLine style={[styles.event, { paddingTop: phone ? 2 : 10 }]} />
+          }
+          under={
+            naming && !wideWho ? (
+              <Facts
+                facts={who}
+                size={13}
+                line={1.3}
+                ink={INK2}
+                figures
+                centred
+                testID="demo.write.bar.who"
+              />
+            ) : null
+          }
+          back={previewing ? t('eventMessages.edit') : t('eventBudget.mark.close')}
+          onBack={() => {
+            if (previewing) {
+              act({ do: 'preview', on: false });
+              return;
+            }
+            putKeysAway();
+            onClose();
+          }}
+          end={
+            <View ref={sendRef} collapsable={false}>
+              <BarPill label={send} off={!ready} onPress={go} testID="demo.write.send" />
+            </View>
+          }
+          stacked={stacked}
+          gutter={SIDE}
+          testID="demo.write.composer"
+        />
+      </View>
       {naming && wideWho && (
         <View
           style={styles.barOne}
@@ -268,98 +324,120 @@ export function Composer({
         {previewing && <MessagePreview flow={flow} act={act} asRef={asRef} />}
       </View>
       <View style={[styles.grow, previewing && styles.gone]}>
-        <LayerBody
-          handle={content}
-          foot={rows.foot}
-          rests={rows.rests}
-          onScrolled={(y) => rows.saw({ y })}
-          onSized={(room) => {
-            rows.sized(room, naming);
-            if (naming && room < LINES_IN_SIGHT * lineOf(size)) setUnfit(fit);
-          }}
-          testID="demo.write.composer.body"
-        >
-          <Rows.Provider value={rows.standing}>
-            {named && stacked && (
-              <Row at="event" style={styles.eventInside}>
-                <EventLine />
-              </Row>
-            )}
-            {scheduled?.goesAt != null && (
-              <Row at="editing">
-                <HelpLine
-                  glyph="clock"
-                  glyphSize={16}
-                  size={14}
-                  words={t('eventMessages.editing', {
-                    date: laterDate(speech, scheduled.goesAt),
-                    time: laterTime(speech, scheduled.goesAt),
-                  })}
+        <View style={styles.grow}>
+          <LayerBody
+            handle={content}
+            foot={rows.foot}
+            rests={rows.rests}
+            onScrolled={(y) => rows.saw({ y })}
+            onSized={(room) => {
+              rows.sized(room, naming);
+              if (naming && room < LINES_IN_SIGHT * line) setUnfit(fit);
+            }}
+            testID="demo.write.composer.body"
+          >
+            <Rows.Provider value={rows.standing}>
+              {inPage && (
+                <BandRow
+                  asOf={asOf}
+                  side={SIDE}
+                  retry={retry}
+                  statusRef={status}
+                  onHigh={onBandHigh}
                 />
-              </Row>
-            )}
-            {refused && (
-              <Row key={flow.refusals} at="refused" ref={notice} style={styles.refused}>
-                <Notice
-                  kind="fail"
-                  words={t('eventMessages.notSavedOffline')}
-                  testID="demo.write.edit.refused"
-                />
-              </Row>
-            )}
-            <Row at="to" ref={toRef}>
-              {scheduled == null && one != null ? (
-                <ToOne name={one} changeRef={chipRef} onChange={() => open('to')} />
-              ) : scheduled == null ? (
-                <ToRow flow={flow} asOf={asOf} chipRef={chipRef} onPress={() => open('to')} />
-              ) : (
-                <SavedTo flow={flow} asOf={asOf} />
               )}
-            </Row>
-            <Row at="by">
-              <By flow={flow} act={act} />
-            </Row>
-            <Row at="title">
-              <FieldBox>
-                <TitleField flow={flow} act={act} stacked={stacked} bodyRef={bodyRef} />
-                {problem === 'title' && (
-                  <ErrorLine
-                    words={story(t, 'titleTooLong', { count: SUBJECT_MAXIMUM })}
-                    testID="demo.write.title.error"
+              {named && stacked && (
+                <Row at="event" style={styles.eventInside}>
+                  <EventLine />
+                </Row>
+              )}
+              {scheduled?.goesAt != null && (
+                <Row at="editing">
+                  <HelpLine
+                    glyph="clock"
+                    glyphSize={16}
+                    size={14}
+                    words={t('eventMessages.editing', {
+                      date: laterDate(speech, scheduled.goesAt),
+                      time: laterTime(speech, scheduled.goesAt),
+                    })}
                   />
+                </Row>
+              )}
+              {refused && (
+                <Row key={flow.refusals} at="refused" ref={notice} style={styles.refused}>
+                  <Notice
+                    kind="fail"
+                    words={t('eventMessages.notSavedOffline')}
+                    testID="demo.write.edit.refused"
+                  />
+                </Row>
+              )}
+              <Row at="to" ref={toRef}>
+                {scheduled == null && one != null ? (
+                  <ToOne name={one} changeRef={chipRef} onChange={() => open('to')} />
+                ) : scheduled == null ? (
+                  <ToRow flow={flow} asOf={asOf} chipRef={chipRef} onPress={() => open('to')} />
+                ) : (
+                  <SavedTo flow={flow} asOf={asOf} />
                 )}
-              </FieldBox>
-            </Row>
-            <Body onPress={() => bodyRef.current?.focus()}>
-              <CaretBox
-                t={t}
-                wire={written.wire}
-                at={caretAt}
-                size={size}
-                wrong={problem === 'message'}
-              >
-                <MessageField
+              </Row>
+              <Row at="by">
+                <By flow={flow} act={act} />
+              </Row>
+              <Row at="title">
+                <FieldBox>
+                  <TitleField flow={flow} act={act} stacked={stacked} bodyRef={bodyRef} />
+                  {problem === 'title' && (
+                    <ErrorLine
+                      words={story(t, 'titleTooLong', { count: SUBJECT_MAXIMUM })}
+                      testID="demo.write.title.error"
+                    />
+                  )}
+                </FieldBox>
+              </Row>
+              <Body onPress={() => bodyRef.current?.focus()}>
+                <CaretBox
                   t={t}
                   wire={written.wire}
-                  wrong={problem === 'message'}
+                  at={caretAt}
                   size={size}
-                  fieldRef={bodyRef}
-                  caretRef={caretRef}
-                  onCaret={setCaretAt}
-                  onWire={(wire) => act({ do: 'write', part: { wire } })}
-                />
-                {problem === 'message' && (
-                  <ErrorLine
-                    words={t('eventMessages.messageTooLong', { count: MESSAGE_MAXIMUM })}
-                    testID="demo.write.body.error"
+                  wrong={problem === 'message'}
+                >
+                  <MessageField
+                    t={t}
+                    wire={written.wire}
+                    wrong={problem === 'message'}
+                    size={size}
+                    fieldRef={bodyRef}
+                    caretRef={caretRef}
+                    onCaret={setCaretAt}
+                    onWire={(wire) => act({ do: 'write', part: { wire } })}
                   />
-                )}
-              </CaretBox>
-            </Body>
-          </Rows.Provider>
-        </LayerBody>
+                  {problem === 'message' && (
+                    <ErrorLine
+                      words={t('eventMessages.messageTooLong', { count: MESSAGE_MAXIMUM })}
+                      testID="demo.write.body.error"
+                    />
+                  )}
+                </CaretBox>
+              </Body>
+            </Rows.Provider>
+          </LayerBody>
+          {rows.cover > 0 && (
+            <View
+              style={[styles.cover, { height: rows.cover }]}
+              pointerEvents="none"
+              testID="demo.write.cover"
+            />
+          )}
+        </View>
         <View style={styles.rule} />
-        <View style={[styles.foot, { paddingBottom: footUnder }]} testID="demo.write.tools">
+        <View
+          onLayout={tallOf('tools')}
+          style={[styles.foot, { paddingBottom: footUnder }]}
+          testID="demo.write.tools"
+        >
           <Pressable
             ref={insertRef}
             onPress={() => open('insert')}
@@ -424,6 +502,40 @@ export function Composer({
         </View>
       </View>
     </View>
+  );
+}
+
+/** The title over Close and Send, as tall as the band on one row, so that Send stays where it is as one takes the other's place. Where nothing leaves it room it is only heard. */
+function TitleRow({
+  title,
+  titleRef,
+  shown,
+  onLaid,
+}: {
+  title: string;
+  titleRef: RefObject<TextHandle | null>;
+  shown: boolean;
+  onLaid: (event: LayoutChangeEvent) => void;
+}) {
+  const scale = Math.min(useTextScale(), FIELD_MOST);
+  const high = 2 * bandHeights(scale, tokens.sizeHit).middle + tokens.spaceXs;
+  const row = [styles.titleRow, { minHeight: high }];
+
+  return (
+    <>
+      <Measured>
+        <View style={row} onLayout={onLaid}>
+          <BarTitle titleLines={2} line={1.3}>
+            {title}
+          </BarTitle>
+        </View>
+      </Measured>
+      <View style={shown ? row : styles.heard}>
+        <BarTitle titleRef={titleRef} titleLines={2} line={1.3}>
+          {title}
+        </BarTitle>
+      </View>
+    </>
   );
 }
 
@@ -864,6 +976,15 @@ const styles = StyleSheet.create({
   pressed: { opacity: tokens.opacityPressed },
   box: { flex: 1, minWidth: 0, backgroundColor: tokens.colorCard },
   rule: { height: 1, backgroundColor: RULE },
+  titleRow: { justifyContent: 'center', paddingVertical: 4, paddingHorizontal: SIDE },
+  heard: { position: 'absolute', top: 0, left: 0, width: 1, height: 1, overflow: 'hidden' },
+  cover: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: tokens.colorCard,
+  },
   row: {
     paddingVertical: 10,
     paddingHorizontal: SIDE,

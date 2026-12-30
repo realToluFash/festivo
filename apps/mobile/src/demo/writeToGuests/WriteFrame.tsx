@@ -1,9 +1,10 @@
 import { usePreventRemove } from 'expo-router';
-import { type ReactNode, useMemo, useState } from 'react';
+import { type ComponentProps, type ReactNode, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Glyph } from '../../components/Glyph.tsx';
+import { useReadOut } from '../../components/ReadOut.tsx';
 import {
   type Shell,
   ShellContext,
@@ -15,13 +16,16 @@ import { useSystemBack } from '../../components/useSystemBack.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { startOf } from '../assistant/assistantModel.ts';
 import { AssistantProvider } from '../assistant/AssistantState.tsx';
+import { BandOver, type Steps, useBandOver } from '../BandPlace.tsx';
 import { EventBar, EventSidebar, MoreSheet, useFrameWord } from '../events/EventFrame.tsx';
 import type { Shown } from '../events/EventsModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
 import { AREA_WORDS } from '../events/EventsWords.ts';
 import { FOOT_FADE } from '../guestList/footFade.ts';
-import { OfflineBand } from '../guestList/GuestListFrame.tsx';
+import { Band } from '../guestList/GuestListFrame.tsx';
 import { ListSpeech } from '../guestList/GuestListSpeech.tsx';
+import { listWords } from '../guestList/guestListWords.ts';
+import { Measured } from '../Measured.tsx';
 import { AreaStrip } from '../overviewStages/AreaStrip.tsx';
 import { BarWords, Dots, Mark } from '../overviewStages/StageMarks.tsx';
 import { toEvents } from '../overviewStages/toEvents.ts';
@@ -30,6 +34,7 @@ import { useAssistantWord } from '../overviewStages/useAssistantWord.ts';
 import { PhoneFoot, TabFade } from '../phoneFoot.tsx';
 import { Landscape } from '../settings/Frame.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
+import { FIELD_MOST, smallBand } from './composerFit.ts';
 
 const PAGE_ACTIONS = 'Page actions';
 
@@ -64,6 +69,8 @@ interface FrameProps {
   ways?: Readonly<Record<string, () => void>> | undefined;
   offlineAsOf?: string | null;
   onRetry?: (() => void) | undefined;
+  /** A Try again is out. */
+  busy?: boolean;
   onArea: (area: Area) => void;
   onElse: (what: string) => void;
   /** While `holds`, every way off the page is handed to `ask` in place of being taken. */
@@ -91,6 +98,7 @@ function Framed({
   ways = NO_WAYS,
   offlineAsOf = null,
   onRetry = NOWHERE,
+  busy = false,
   onArea,
   onElse,
   holds = false,
@@ -134,6 +142,14 @@ function Framed({
           go: backToList,
         };
   useSystemBack(true, behind.go);
+  useReadOut(offlineAsOf == null ? null : listWords(language).offlineWords(offlineAsOf));
+  const { band, steps, measured } = useSteps(
+    offlineAsOf == null
+      ? null
+      : { asOf: offlineAsOf, side: layout === 'portrait' ? tokens.space3xl : side, busy, onRetry },
+    !phone,
+  );
+  const over = useBandOver(band, { steps });
 
   const drawn = (
     <View style={styles.page}>
@@ -205,16 +221,12 @@ function Framed({
       <View style={layout !== 'portrait' && styles.gone}>
         <AreaStrip chosen={area} word={word} onArea={toArea} testID="demo.write.area" />
       </View>
-      {offlineAsOf != null && (
-        <ListSpeech language={language}>
-          <OfflineBand
-            asOf={offlineAsOf}
-            side={layout === 'portrait' ? tokens.space3xl : side}
-            onRetry={onRetry}
-          />
-        </ListSpeech>
-      )}
-      <View style={styles.grow}>{children}</View>
+      <ListSpeech language={language}>
+        {measured}
+        <BandOver over={over}>
+          <View style={styles.grow}>{children}</View>
+        </BandOver>
+      </ListSpeech>
       {phone && (
         <>
           <TabFade />
@@ -271,6 +283,36 @@ function Framed({
       {page}
     </Landscape>
   );
+}
+
+/** The band as it is over the page, and beside a box that is typed in as small as that box’s own words: each is measured there, wherever it stands. */
+function useSteps(props: ComponentProps<typeof Band> | null, pane: boolean) {
+  const [tall, setTall] = useState({ full: 0, small: 0 });
+  const band = props == null ? null : <Band {...props} />;
+  if (props == null || !pane) return { band, steps: undefined, measured: null };
+  const smaller = <Band {...props} most={FIELD_MOST} />;
+  const steps: Steps | undefined =
+    tall.full > 0 && tall.small > 0 ? { ...tall, smaller } : undefined;
+
+  return {
+    band,
+    steps,
+    measured: (
+      <Measured>
+        <Band
+          {...props}
+          onFitted={(full) => setTall((was) => ({ ...was, full }))}
+          testID="demo.write.band.full"
+        />
+        <Band
+          {...props}
+          most={FIELD_MOST}
+          onFitted={(small, rows) => setTall((was) => ({ ...was, small: smallBand(small, rows) }))}
+          testID="demo.write.band.small"
+        />
+      </Measured>
+    ),
+  };
 }
 
 const styles = StyleSheet.create({

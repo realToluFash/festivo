@@ -1,7 +1,19 @@
+import { tokens } from '../theme/tokens.ts';
+
 export const BAND_WORDS = { size: 14, line: 1.3, mark: 16, gap: 8, pill: 32 } as const;
 
+const PILL_LINE = 1.4;
 const DOT = ' · ';
 const HANGING = / (at|à) (?=\d)/gu;
+
+/** A line of the band, its Try again, and how far down the band the middle of both is on one row. */
+export function bandHeights(scale: number, least: number) {
+  const { size, line } = BAND_WORDS;
+  const drawn = size * line * scale;
+  const pill = Math.max(BAND_WORDS.pill, drawn * PILL_LINE);
+
+  return { drawn, pill, middle: Math.max(least / 2, pill / 2 + tokens.spaceXxs) };
+}
 
 export interface BandPieces {
   whole: string;
@@ -25,6 +37,13 @@ export interface BandFit {
   whole: boolean;
   status: boolean;
   pillWraps: boolean;
+}
+
+/** How many rows it takes, Try again under the words being one of its own. */
+export function bandRows({ place, whole, status }: BandFit): number {
+  if (place !== 'under') return place === 'line' ? 1 : 2;
+
+  return whole ? 2 : status ? 3 : 4;
 }
 
 /** Try again stays beside the words while they take two lines at most, and goes under them past that. */

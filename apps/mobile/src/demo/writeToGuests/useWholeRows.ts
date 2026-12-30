@@ -16,12 +16,15 @@ import type { BodyHandle } from './WriteLayer.tsx';
 import type { Rests } from './useRest.ts';
 import {
   type Span,
+  BAND,
   MESSAGE,
   NUDGE,
   blankUnder,
+  cutByFoot,
   cutByHead,
   inPage,
   isInSight,
+  isPast,
   lastInSight,
   restAt,
   rowOf,
@@ -50,10 +53,11 @@ export const Rows = createContext<Standing>({
 });
 
 const READER_LOOKS_MS = 250;
-const NOTHING = { cut: '', clipped: false, blank: 0, stops: '' };
+const NOTHING = { cut: '', clipped: false, blank: 0, stops: '', cover: 0, bandPast: false };
 
 export function useWholeRows({
   on,
+  footCuts = false,
   foot,
   page,
   typedIn,
@@ -61,6 +65,8 @@ export function useWholeRows({
   fit,
 }: {
   on: boolean;
+  /** The foot of the page cuts a row as its head does. */
+  footCuts?: boolean;
   /** The blank that is under the message whatever it holds. */
   foot: number;
   page: RefObject<BodyHandle | null>;
@@ -75,6 +81,7 @@ export function useWholeRows({
   const held = useRef<string | null>(null);
   const brought = useRef<string | null>(null);
   const seen = useRef({ y: 0, room: 0 });
+  const moving = useRef(false);
   const bare = useRef({ fit: '', room: 0 });
   const fitNow = useRef(fit);
   useLayoutEffect(() => {
@@ -96,11 +103,12 @@ export function useWholeRows({
   }, [on, foot]);
   const look = useCallback(() => {
     const { spans, wholes, y, room, content } = read();
-    const cut = cutByHead(wholes, y, room, NUDGE);
+    const under = footCuts ? cutByFoot(wholes, y, room) : null;
+    const cuts = [cutByHead(wholes, y, room, NUDGE), under].filter((one) => one != null);
     const last = wholes.at(-1);
     const next = {
       cut: [...spans]
-        .filter(([, one]) => cut != null && within(one, cut))
+        .filter(([, one]) => cuts.some((cut) => within(one, cut)))
         .map(([at]) => at)
         .join(' '),
       // By the room without the line, which would otherwise cut the words that it stands in for.
@@ -110,11 +118,14 @@ export function useWholeRows({
         last == null || wholes.some(({ high }) => high > room)
           ? ''
           : [...wholes.map((one) => one.y), last.y + last.high].join(' '),
+      cover: under == null || moving.current ? 0 : y + room - under.y,
+      bandPast: isPast(spans.get(BAND), y),
     };
     setNow((was) => (JSON.stringify(was) === JSON.stringify(next) ? was : next));
-  }, [read]);
+  }, [read, footCuts]);
   const saw = useCallback(
     (part: Partial<typeof seen.current>) => {
+      if (part.y != null && part.y !== seen.current.y) moving.current = true;
       Object.assign(seen.current, part);
       look();
     },
@@ -215,15 +226,30 @@ export function useWholeRows({
               const row = spans.get(rowOf(held.current ?? ''));
               const scrolled = reader && by == null && !(row != null && y > row.y);
               const kept = scrolled ? lastInSight(wholes, y, room) : typed;
+              const lands = restAt(wholes, { y, room, foot: kept, byHand: by === 'hand' });
+              if (moving.current && Math.abs(lands - y) <= 1) {
+                moving.current = false;
+                look();
+              }
 
-              return restAt(wholes, { y, room, foot: kept, byHand: by === 'hand' });
+              return lands;
             },
           }
         : undefined,
-    [on, read, now.stops, typedIn, reader],
+    [on, read, look, now.stops, typedIn, reader],
   );
 
-  return { standing, rests, foot: foot + now.blank, clipped: now.clipped, saw, sized };
+  return {
+    standing,
+    rests,
+    foot: foot + now.blank,
+    clipped: now.clipped,
+    /** How much of the foot shows a cut row, once the page is still. */
+    cover: now.cover,
+    bandPast: now.bandPast,
+    saw,
+    sized,
+  };
 }
 
 export interface Laid {
