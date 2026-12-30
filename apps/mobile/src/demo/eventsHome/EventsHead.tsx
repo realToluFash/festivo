@@ -128,7 +128,7 @@ export function EnquiriesRow({
       accessibilityLabel={label}
       testID="demo.eventsHome.enquiries"
     >
-      <Glyph name="chat" size={chat} ink={tokens.colorInkSecondary} weight={2.1} />
+      <Glyph name="request" size={chat} ink={tokens.colorInkSecondary} weight={2.1} />
       <Wording size={17} weight="semibold" style={styles.grow}>
         {label}
       </Wording>
@@ -233,7 +233,6 @@ export function GuestTotals({
   );
 }
 
-const FIELD_AROUND = 2 * tokens.spacePillEnd + 18 + tokens.spaceMd;
 const FIELD_EDGE = 2;
 
 function SearchField({
@@ -261,16 +260,14 @@ function SearchField({
   const watch = useFocusedFieldWatch(box);
   const mark = useMarkSize(18);
   const hint = t('eventsSearch.label');
-  const { widest, measure } = useWidest([hint], 16, 'regular');
 
   return (
     <View
       ref={box}
       {...watch}
-      style={[styles.fieldRoom, { flexBasis: FIELD_AROUND + (widest ?? 0) }, off && styles.off]}
+      style={[styles.fieldRoom, off && styles.off]}
       testID="demo.eventsHome.search"
     >
-      {measure}
       <View style={[styles.field, focused && !off && styles.fieldFocused]}>
         <Pressable
           onPress={() => field.current?.focus()}
@@ -321,7 +318,11 @@ function SearchField({
   );
 }
 
-/** Search and the filter. The filter goes under the field where the field would have no room for its own hint. */
+const CLEAR = tokens.sizeHit - tokens.spaceMd;
+const FIELD_SIDES = 2 * tokens.spacePillEnd + tokens.spaceMd + CLEAR;
+const FILTER_SIDES = tokens.spacePillEnd + tokens.spaceLg + 2 * tokens.spaceSm;
+
+/** Search and the filter, which goes under the field where the field would lose its own hint or the button that clears it. */
 export function SearchRow({
   typed,
   words,
@@ -358,10 +359,21 @@ export function SearchRow({
   const down = useMarkSize(16);
   const info = useMarkSize(16);
   const ink = chosen ? tokens.colorAccent : tokens.colorInkSecondary;
+  const [row, setRow] = useState(0);
+  const hint = useWidest([speech.t('eventsSearch.label')], 16, 'regular');
+  const says = useWidest([words], 15, 'semibold');
+  const least = FIELD_SIDES + filter + (hint.widest ?? 0) + tokens.spaceSm;
+  const under =
+    says.widest != null && row > 0 && least + FILTER_SIDES + filter + down + says.widest > row;
 
   return (
-    <View style={styles.searchPart}>
-      <View style={styles.searchRow}>
+    <View
+      style={styles.searchPart}
+      onLayout={({ nativeEvent }) => setRow(nativeEvent.layout.width)}
+    >
+      {hint.measure}
+      {says.measure}
+      <View style={[styles.searchRow, under && styles.searchUnder]}>
         <SearchField {...{ typed, off, speech, field, box, onTyped, onSearch, onClear }} />
         <Pressable
           ref={filterRef}
@@ -369,6 +381,7 @@ export function SearchRow({
           disabled={off}
           style={({ pressed }) => [
             styles.filter,
+            under && styles.filterUnder,
             chosen && styles.filterOn,
             off ? styles.off : pressed && styles.pressed,
           ]}
@@ -583,7 +596,8 @@ const styles = StyleSheet.create({
   tileOn: { backgroundColor: tokens.colorAccentTint, boxShadow: 'none' },
   tileName: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs },
   searchPart: { gap: tokens.spaceSm },
-  searchRow: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
+  searchRow: { flexDirection: 'row', gap: tokens.spaceSm },
+  searchUnder: { flexDirection: 'column' },
   fieldRoom: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
   field: {
     flexGrow: 1,
@@ -600,7 +614,8 @@ const styles = StyleSheet.create({
   fieldFocused: { borderColor: tokens.colorAccent },
   input: {
     minHeight: tokens.sizeHit,
-    padding: 0,
+    paddingVertical: 0,
+    paddingHorizontal: 0,
     borderWidth: 0,
     color: tokens.colorInk,
     backgroundColor: 'transparent',
@@ -621,6 +636,7 @@ const styles = StyleSheet.create({
     borderRadius: 11,
     backgroundColor: tokens.colorNeutralFill,
   },
+  filterUnder: { alignSelf: 'flex-start' },
   filter: {
     minHeight: 48,
     maxWidth: '100%',

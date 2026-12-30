@@ -74,6 +74,7 @@ import {
   homeOf,
   hostsOf,
   pageOf,
+  repliesOf,
   resultsOf,
   rowStepOf,
   stepOf,
@@ -103,6 +104,7 @@ const SEARCH_PAUSE_MS = 300;
 const MORE_MS = 700;
 const MENU_AFTER_MS = 400;
 const NONE: readonly ListEvent[] = [];
+const REPLIES_ALONE = { cue: null, cueOld: null, step: null, countOld: null };
 /** What the band leaves of the page under it, or it goes first in the page. */
 const LEFT_UNDER_BAND = 200;
 
@@ -144,6 +146,7 @@ export function EventsHomeScreen({
   const page = useRef<ViewInstance>(null);
   const title = useRef<ViewInstance>(null);
   const newButton = useRef<ViewInstance>(null);
+  const createButton = useRef<ViewInstance>(null);
   const field = useRef<TextInputInstance>(null);
   const searchBox = useRef<ViewInstance>(null);
   const filterButton = useRef<ViewInstance>(null);
@@ -188,7 +191,7 @@ export function EventsHomeScreen({
   const [menuAt, setMenuAt] = useState<Anchor | null>(null);
   const [menu, setMenu] = useState({ times: 0, level: start.filterAt[held] ?? 'top' });
   const [typedDates, setTypedDates] = useState(start.typedDates);
-  const [making, setMaking] = useState({ times: 0, open: false });
+  const [making, setMaking] = useState({ times: 0, open: false, first: false });
 
   useEffect(() => {
     if (typed === searched) return undefined;
@@ -306,7 +309,8 @@ export function EventsHomeScreen({
     setFilterLevel(null);
     setTimeout(() => moveScreenReaderFocus(filterButton.current), SETTLED_MS);
   };
-  const openNew = () => setMaking(({ times }) => ({ times: times + 1, open: true }));
+  const openNew = (first: boolean) =>
+    setMaking(({ times }) => ({ times: times + 1, open: true, first }));
   const connected = offline == null;
   useEffect(() => {
     if (more !== 'loads') return undefined;
@@ -348,6 +352,14 @@ export function EventsHomeScreen({
   const row = (event: Listed) => (
     <EventsRow event={event} on={onPage(event, false)} among="tab" {...shown} />
   );
+  const counted = (event: Listed) => (
+    <EventsRow
+      event={event}
+      on={{ ...REPLIES_ALONE, figures: repliesOf(event, can) }}
+      among="tab"
+      {...shown}
+    />
+  );
 
   const tabList = () => {
     const all = home[tab];
@@ -370,11 +382,9 @@ export function EventsHomeScreen({
         {all.length === 0 && (
           <EmptyTab
             tab={tab}
-            wide={!phone}
             speech={speech}
             action={
-              tab === 'upcoming' &&
-              drafts > 0 && (
+              tab !== 'upcoming' || drafts === 0 ? null : (
                 <PillButton
                   label={viewDraftsWords(drafts)}
                   kind="primary"
@@ -418,10 +428,10 @@ export function EventsHomeScreen({
           testID="demo.eventsHome.tile.clear"
         />
         {found.length === 0 ? (
-          <EmptyTile tile={chosen} wide={!phone} speech={speech} />
+          <EmptyTile tile={chosen} speech={speech} />
         ) : (
           <RowsCard items={found} testID="demo.eventsHome.rows">
-            {row}
+            {counted}
           </RowsCard>
         )}
       </>
@@ -560,14 +570,19 @@ export function EventsHomeScreen({
                 creates={can.create}
                 titleRef={title}
                 newRef={newButton}
-                onNew={openNew}
+                onNew={() => openNew(false)}
               />
             </View>
             {load === 'loading' && <ListLoading speech={speech} />}
             {load === 'failed' && <ListFailed speech={speech} onRetry={asked.tryAgain} />}
             {none &&
               (can.create ? (
-                <FirstCard wide={!phone} speech={speech} createRef={newButton} onCreate={openNew} />
+                <FirstCard
+                  wide={!phone}
+                  speech={speech}
+                  createRef={createButton}
+                  onCreate={() => openNew(true)}
+                />
               ) : (
                 <NoEventsYet organisation={place?.name ?? ''} speech={speech} />
               ))}
@@ -620,8 +635,8 @@ export function EventsHomeScreen({
       open={making.open}
       start={null}
       locale={locale}
-      opener={newButton}
-      onClose={() => setMaking(({ times }) => ({ times, open: false }))}
+      opener={making.first ? createButton : newButton}
+      onClose={() => setMaking((was) => ({ ...was, open: false }))}
     />
   );
   const sheet = phone && filterLevel != null && !off;

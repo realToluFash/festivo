@@ -99,7 +99,7 @@ const AT_FIELD = { opensAt: { phone: 'field', upright: 'top', onItsSide: 'top' }
 const AT_TABS = { opensAt: { phone: 'tabs', upright: 'top', onItsSide: 'top' } } as const;
 const MOVED_UP = { opensAt: { phone: 'tabs', upright: 'top', onItsSide: 'tabs' } } as const;
 const AT_END = { opensAt: anywhere('end') } as const;
-const AT_STEPS = { opensAt: { phone: 'tabs', upright: 'top', onItsSide: 'end' } } as const;
+const AT_STEPS = { opensAt: { phone: 'end', upright: 'top', onItsSide: 'end' } } as const;
 
 const filters = (some: Partial<EventsFilters>): EventsFilters => ({
   ...NO_EVENTS_FILTERS,

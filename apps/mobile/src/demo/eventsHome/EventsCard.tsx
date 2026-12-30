@@ -205,7 +205,7 @@ function Foot({
       {(owned || step.late) && (
         <View style={styles.owners}>
           {owned && <OwnerPill glyph="user">{you}</OwnerPill>}
-          {step.late && <OwnerPill glyph="alert">{late}</OwnerPill>}
+          {step.late && <OwnerPill glyph="warn">{late}</OwnerPill>}
         </View>
       )}
       <Wording size={15.5} weight="bold" ink={ON} figures>

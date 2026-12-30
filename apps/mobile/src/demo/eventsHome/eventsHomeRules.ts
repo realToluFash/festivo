@@ -218,18 +218,25 @@ export type Figures =
   | { kind: 'arrived'; arrived: number }
   | { kind: 'replies'; coming: number; waiting: number };
 
-export function figuresOf(event: Listed, known: number | null, can: Can): Figures | null {
-  const { people, phase } = event;
+/** The replies alone, which a chosen tile's rows give for an event under way too: the tile counts them. */
+export function repliesOf({ people, phase }: Listed, can: Can): Figures | null {
   if (people == null || !can.guests || phase === 'draft' || phase === 'finished') return null;
   const { invited, coming, waiting } = people;
-  if (phase === 'happening_now') {
+
+  return invited > 0 ? { kind: 'replies', coming, waiting } : null;
+}
+
+export function figuresOf(event: Listed, known: number | null, can: Can): Figures | null {
+  const { people, phase } = event;
+  if (phase === 'happening_now' && people != null && can.guests) {
+    const { coming } = people;
     if (known == null) return null;
     const arrived = event.arrivals.findLast(([at]) => Date.parse(at) <= known)?.[1] ?? 0;
     if (coming > 0) return { kind: 'arrivedOf', arrived, coming };
     if (arrived > 0) return { kind: 'arrived', arrived };
   }
 
-  return invited > 0 ? { kind: 'replies', coming, waiting } : null;
+  return repliesOf(event, can);
 }
 
 export type Tile = 'invited' | 'replied';

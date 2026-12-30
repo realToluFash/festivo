@@ -336,7 +336,9 @@ export const shownWords = (tile: Tile, shown: number, total: number, { t }: Spee
   t(tile === 'invited' ? 'eventsScreen.tileInvitedShown' : 'eventsScreen.tileRepliedShown', {
     shown,
     total,
-  });
+  }).replace(/ (?=[^·]*$)/gu, (space, at: number, words: string) =>
+    words.slice(0, at).endsWith('·') ? space : '\u00a0',
+  );
 
 export const TAB_WORDS: Record<Tab, string> = {
   upcoming: 'eventsScreen.tabUpcoming',

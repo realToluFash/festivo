@@ -356,7 +356,7 @@ function Between({
         >
           {wrong != null && (
             <AtFirstLine on words={13.5} line={1.35} mark={alert}>
-              <Glyph name="alert" size={alert} ink={tokens.colorBrokenText} weight={2.4} />
+              <Glyph name="warn" size={alert} ink={tokens.colorBrokenText} weight={2.4} />
             </AtFirstLine>
           )}
           <View style={styles.stillWords}>

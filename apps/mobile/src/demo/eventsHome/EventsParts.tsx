@@ -34,7 +34,7 @@ export function useWidest(
     widest: known.length < words.length ? null : Math.ceil(Math.max(0, ...known)),
     measure: (
       <MeasuredWords
-        key={fontScale}
+        key={`${fontScale}|${size}|${weight}`}
         words={words}
         size={size}
         weight={weight}

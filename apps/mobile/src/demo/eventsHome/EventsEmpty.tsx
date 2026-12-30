@@ -52,13 +52,11 @@ function CentredTitle({ size, children }: { size: number; children: string }) {
 function EmptyCard({
   title,
   line,
-  wide,
   action,
   testID,
 }: {
   title: string;
   line: string;
-  wide: boolean;
   action?: ReactNode;
   testID: string;
 }) {
@@ -66,7 +64,7 @@ function EmptyCard({
 
   return (
     <WhiteCard style={styles.empty} testID={testID}>
-      {!big && (wide ? <ClockPicture width={195} height={105} /> : <ClockPicture />)}
+      {!big && <ClockPicture width={260} height={140} />}
       <View style={styles.emptyTitle}>
         <CentredTitle size={20}>{title}</CentredTitle>
       </View>
@@ -92,12 +90,10 @@ const TAB_EMPTY = {
 
 export function EmptyTab({
   tab,
-  wide,
   speech: { t },
   action,
 }: {
   tab: Tab;
-  wide: boolean;
   speech: Speech;
   action?: ReactNode;
 }) {
@@ -107,7 +103,7 @@ export function EmptyTab({
     <EmptyCard
       title={t(title)}
       line={t(line)}
-      {...{ wide, action }}
+      action={action}
       testID={`demo.eventsHome.empty.${tab}`}
     />
   );
@@ -118,25 +114,10 @@ const TILE_EMPTY = {
   replied: ['eventsScreen.tileNoneRepliedTitle', 'eventsScreen.tileNoneRepliedLine'],
 } as const satisfies Record<Tile, readonly [string, string]>;
 
-export function EmptyTile({
-  tile,
-  wide,
-  speech: { t },
-}: {
-  tile: Tile;
-  wide: boolean;
-  speech: Speech;
-}) {
+export function EmptyTile({ tile, speech: { t } }: { tile: Tile; speech: Speech }) {
   const [title, line] = TILE_EMPTY[tile];
 
-  return (
-    <EmptyCard
-      title={t(title)}
-      line={t(line)}
-      wide={wide}
-      testID={`demo.eventsHome.emptyTile.${tile}`}
-    />
-  );
+  return <EmptyCard title={t(title)} line={t(line)} testID={`demo.eventsHome.emptyTile.${tile}`} />;
 }
 
 export function NothingMatches({
@@ -293,7 +274,7 @@ export function RubyNote({ words, testID }: { words: string; testID: string }) {
       accessibilityLabel={words}
       testID={testID}
     >
-      <Glyph name="alert" size={mark} ink={ON} weight={2.4} />
+      <Glyph name="warn" size={mark} ink={ON} weight={2.4} />
       <Wording
         size={15}
         line={1.4}

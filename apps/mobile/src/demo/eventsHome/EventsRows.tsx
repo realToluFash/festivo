@@ -40,12 +40,14 @@ function StepLine({
   event,
   step,
   now,
+  wide,
   speech,
   goes,
 }: {
   event: Listed;
   step: Step;
   now: Date;
+  wide: boolean;
   speech: Speech;
   goes: Goes;
 }) {
@@ -55,12 +57,14 @@ function StepLine({
   const testID = `demo.eventsHome.step.${event.id}`;
   if (step.kind !== 'next') {
     const { line, action } = guideWords(step, speech);
+    const beside = wide && !big;
 
     return (
       <View
         style={[
           styles.guide,
-          big ? styles.stacked : action == null && styles.guideAlone,
+          !beside && styles.stacked,
+          action == null && styles.guideAlone,
           { paddingLeft: big ? 0 : INSET },
         ]}
       >
@@ -70,7 +74,7 @@ function StepLine({
           weight="medium"
           ink={tokens.colorInkSecondary}
           accessible
-          style={!big && styles.guideWords}
+          style={beside && styles.guideWords}
           testID={testID}
         >
           {line}
@@ -135,11 +139,11 @@ function StepLine({
           <Glyph name="user" size={user} ink={tokens.colorAccent} weight={2.3} />
         </AtFirstLine>
         <Words size={14.5} weight="semibold" ink={tokens.colorAccent} figures style={styles.shrink}>
-          {row}
+          {`${row}\u00a0`}
+          <View style={[styles.after, { width: arrow, height: arrow }]}>
+            <Glyph name="arrow" size={arrow} ink={tokens.colorAccent} weight={2.4} />
+          </View>
         </Words>
-        <AtFirstLine on words={14.5} mark={arrow}>
-          <Glyph name="arrow" size={arrow} ink={tokens.colorAccent} weight={2.4} />
-        </AtFirstLine>
       </Pressable>
     </View>
   );
@@ -237,11 +241,11 @@ export function EventsRow({
             )}
             {tag != null && <StatePill tone={TONE[tag.kind]}>{tag.words}</StatePill>}
           </View>
-          <Words size={13.5} line={1.4} ink={tokens.colorInkSecondary} figures>
+          <Words size={13.5} line={1.4} ink={tokens.colorInkSecondary}>
             {query == null ? (
               days
             ) : (
-              <Words size={13.5} line={1.4} weight="semibold" figures>
+              <Words size={13.5} line={1.4} weight="semibold">
                 {days}
               </Words>
             )}
@@ -275,7 +279,7 @@ export function EventsRow({
           <CueLines {...{ cue, event, now, speech }} asOf={cueOld} look="row" />
         </View>
       ) : (
-        step != null && <StepLine {...{ event, step, now, speech, goes }} />
+        step != null && <StepLine {...{ event, step, now, wide, speech, goes }} />
       )}
       {figures != null && (
         <EventFigures {...{ event, figures, now, speech, goes, inset }} old={countOld} />
@@ -365,14 +369,15 @@ const styles = StyleSheet.create({
     gap: tokens.spaceXs,
     paddingVertical: 11,
   },
+  /** Drawn 2 under the line the words stand on. */
+  after: { transform: [{ translateY: 2 }] },
   guide: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     alignItems: 'center',
     columnGap: tokens.spaceXl,
   },
   guideAlone: { paddingBottom: tokens.spaceLg },
-  guideWords: { flexGrow: 1, flexShrink: 1, flexBasis: 200, minWidth: 0 },
+  guideWords: { flex: 1, minWidth: 0 },
   group: {
     flexDirection: 'row',
     alignItems: 'baseline',
