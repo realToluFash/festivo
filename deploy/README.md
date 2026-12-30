@@ -501,17 +501,21 @@ Before pruning, Ops collects 2 and 3 from every server. If any environment's run
 
 A deploy with `DEPLOY_REGISTRY` set that cannot pull an image exits naming the image and changes nothing; it never falls back to a host build. Rollback is `deploy/deploy.sh <older published sha>`.
 
+### Publishing images
+
+The Images workflow runs only by hand: **Actions → Images → Run workflow**, or `gh workflow run images.yml -f sha=<full 40-character sha>`. A push, merge or schedule publishes nothing. Its first job rejects, before anything is built or pushed, a `sha` that is not 40 lowercase hex characters, is not a commit, or is not an ancestor of `origin/main`. Then it builds the api, web and render images from that commit and pushes them tagged with it; the digests are in the run summary. GitHub only lists a manually run workflow once its file is on the default branch, so it cannot be run from this PR's branch. **Publishing stays off until the account allowances and revised forecast are on sc-219422 and any projected new paid cost has the owner's approval.**
+
 ### Usage forecast (30 Dec 2026, estimated; nothing published)
 
 Assumptions, from the repository and a local image listing, not from a publish:
 
-- **Pushes to main**: 4,008 first-parent commits in the last 30 days (1,384 in the last 14), about 100 a day, so about 3,000 a month. The workflow runs on every one.
+- **Pushes to main**: 4,008 first-parent commits in the last 30 days (1,384 in the last 14), about 100 a day, so about 3,000 a month. The workflow does not run on them: it runs only when Ops starts it for a chosen SHA, so this is the volume it would have had on every push.
 - **CI time per push**: three parallel jobs. Warm layer cache (gha): about 3 to 4 job-minutes in all; cold (a composer.lock or Dockerfile change, where PHP extensions compile for about 2 minutes): about 9. Taking 4 as typical, **about 12,000 job-minutes a month**, up to about 27,000 if every push were cold. These are guesses from the PR workflow's comments; no timing of this workflow exists yet.
 - **Compressed size per set**: local uncompressed sizes are api 1.86 GB, render 1.07 GB, web 94 MB (the api figure is the `latest` tag, which may be the dev target). Compressed at about 0.4 of that: api about 0.75 GB, render about 0.45 GB, web about 0.04 GB, so **about 1.2 GB a set**.
 - **Retained storage**: 3 newest complete sets plus a running and a previous SHA per environment. With 3 environments that is up to 9 sets: **about 11 GB with no layer sharing, 3 to 5 GB with it** (base and vendor layers repeat between SHAs).
 - **Churn**: about 3,000 sets pushed a month. A daily prune is needed, or storage grows by up to about 3.6 TB a month before sharing.
 
-Reading: at 100 pushes a day, building on every main push needs about 12,000 minutes a month, several times the 2,000 to 3,000 a private repository usually includes (to be confirmed against the account). Recommendation, for the owner: build when a deploy is wanted (a manually run workflow for a chosen SHA), or at most on a schedule, instead of on every push. At 5 builds a month the CI minutes are negligible and retention is the same 3 to 5 GB.
+Expected use: about 5 manually selected builds a month (one per deploy Ops is asked for), so **about 20 to 45 CI job-minutes a month** (4 warm to 9 cold job-minutes each) and the same 3 to 5 GB retained. For comparison, at 100 pushes a day, building on every main push would need about 12,000 minutes a month, several times the 2,000 to 3,000 a private repository usually includes (to be confirmed against the account). Decided (pm, 30 Dec 2026): manual dispatch for a chosen SHA, no push or schedule trigger.
 
 Still to add: the account's included CI minutes and registry storage (owner to supply or grant billing read access), then measured minutes, compressed sizes and the revised estimate after the approved QA publish.
 

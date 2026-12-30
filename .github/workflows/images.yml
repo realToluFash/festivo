@@ -1,15 +1,21 @@
-# Builds the API, web and render images once from a merged main commit and pushes
-# them to GitHub's registry, tagged with the commit (sc-219422). deploy/deploy.sh
-# pulls that tag when DEPLOY_REGISTRY is set, and builds nothing on the server.
+# Builds the API, web and render images once from a commit on origin/main and pushes
+# them to GitHub's registry, tagged with the commit (sc-219422). It runs only when
+# Ops starts it by hand with a full SHA: no push, merge or schedule publishes.
+# deploy/deploy.sh pulls that tag when DEPLOY_REGISTRY is set, and builds nothing
+# on the server.
 
 name: Images
 
 on:
-  push:
-    branches: [main]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Full 40-character commit SHA on origin/main
+        required: true
+        type: string
 
 concurrency:
-  group: images-${{ github.sha }}
+  group: images-${{ inputs.sha }}
   cancel-in-progress: false
 
 permissions:
@@ -17,7 +23,30 @@ permissions:
   packages: write
 
 jobs:
+  verify:
+    name: SHA is on origin/main
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Reject a SHA outside origin/main
+        env:
+          SHA: ${{ inputs.sha }}
+        run: |
+          if ! [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::sha must be a full 40-character lowercase commit SHA"; exit 1
+          fi
+          git cat-file -e "$SHA^{commit}" 2>/dev/null \
+            || { echo "::error::$SHA is not a commit of this repository"; exit 1; }
+          git merge-base --is-ancestor "$SHA" origin/main \
+            || { echo "::error::$SHA is not on origin/main; nothing was built or published"; exit 1; }
+
   push:
+    needs: verify
     name: ${{ matrix.image }}
     runs-on: ubuntu-latest
     strategy:
@@ -38,6 +67,8 @@ jobs:
             target: ''
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sha }}
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
@@ -53,8 +84,8 @@ jobs:
           file: ${{ matrix.file }}
           target: ${{ matrix.target }}
           push: true
-          tags: ghcr.io/${{ env.OWNER }}/${{ matrix.image }}:${{ github.sha }}
+          tags: ghcr.io/${{ env.OWNER }}/${{ matrix.image }}:${{ inputs.sha }}
           cache-from: type=gha,scope=${{ matrix.image }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}
       - name: Record the digest
-        run: echo "${{ matrix.image }} ${{ github.sha }} ${{ steps.push.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"
+        run: echo "${{ matrix.image }} ${{ inputs.sha }} ${{ steps.push.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"
