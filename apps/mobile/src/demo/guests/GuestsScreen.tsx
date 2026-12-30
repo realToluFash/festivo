@@ -18,6 +18,7 @@ import {
   type ScreenReaderTarget,
   moveScreenReaderFocus,
 } from '../../components/screenReaderFocus.ts';
+import { KeptRefreshing } from '../../components/Refreshing.tsx';
 import { Text, type TextHandle } from '../../components/Text.tsx';
 import { dateLocale } from '../../i18n/index.ts';
 import { recordOffered } from '../../kit/replyBy.ts';
@@ -87,7 +88,7 @@ import {
   chooseChanged,
 } from './GuestsModel.ts';
 import { confirmedOf, withConfirmed } from './AddCheck.ts';
-import { KeptRefreshing, RefreshingWords } from './RefreshingWords.tsx';
+import { RefreshingWords } from './RefreshingWords.tsx';
 import { changesSince, lastLooked, takeLook } from './ChangedSince.ts';
 import { ExportButton, ExportPanel, ExportSheet, ShareStandIn } from './GuestExport.tsx';
 import {
