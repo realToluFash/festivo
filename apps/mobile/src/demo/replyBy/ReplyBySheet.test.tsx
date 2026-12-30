@@ -20,6 +20,7 @@ const seen = vi.hoisted(() => ({
   focus: [] as string[],
   shown: [] as string[],
   covered: false,
+  keys: 0,
 }));
 
 vi.mock('react-native', async () => (await drawn()).REACT_NATIVE);
@@ -94,6 +95,7 @@ vi.mock('../writeToGuests/WriteLayer.tsx', () => ({
 
     return <main>{children}</main>;
   },
+  useKeysAtFoot: () => seen.keys,
   useWholeWindow: () => ({ width: 393, height: 852 }),
 }));
 
@@ -155,7 +157,15 @@ beforeEach(() => {
   vi.useFakeTimers();
   saved.mockReset();
   closed.mockReset();
-  Object.assign(seen, { column: false, opensOn: [], said: [], sending: [], focus: [], shown: [] });
+  Object.assign(seen, {
+    column: false,
+    opensOn: [],
+    said: [],
+    sending: [],
+    focus: [],
+    shown: [],
+    keys: 0,
+  });
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
 });
@@ -353,17 +363,18 @@ describe('leaving it', () => {
   const ways = [
     ['Cancel', () => press('back')],
     ['Back', systemBack],
+    ['The dimmed page', () => press('outside')],
   ] as const;
 
   it.each(ways)('%s closes it with nothing changed', (_way, leave) => {
-    draw({ event: KEPT });
+    draw({ event: KEPT, layout: 'landscape' });
     leave();
 
     expect([closed.mock.calls.length, saved.mock.calls]).toEqual([1, []]);
   });
 
   it.each(ways)('%s asks first once the day is another one', (_way, leave) => {
-    draw();
+    draw({ layout: 'portrait' });
     choose('2026-11-04');
     leave();
     expect(words('discard')).toBe(
@@ -385,6 +396,23 @@ describe('leaving it', () => {
     systemBack();
 
     expect([at('close'), closed.mock.calls, saved.mock.calls]).toEqual([null, [], []]);
+  });
+});
+
+describe('the room it has', () => {
+  const box = () =>
+    host.querySelector<HTMLElement>('[data-testid="demo.replyBy"] main')?.parentElement;
+
+  it('ends over the keys on a phone, and stands over them on an iPad', () => {
+    draw();
+    expect(at('outside')).toBeNull();
+    seen.keys = 336;
+    draw();
+    expect(box()?.dataset.lift).toBe('336');
+    draw({ layout: 'landscape' });
+
+    expect(box()?.dataset.most).toBe(String(852 - 336 - 2 * 24));
+    expect(box()?.parentElement?.dataset.lift).toBe('336');
   });
 });
 

@@ -117,6 +117,8 @@ export function Drawn({
       data-unseen={flat(style).opacity === 0}
       data-pointers={props.pointerEvents}
       data-foot={flat(props.contentContainerStyle).paddingBottom}
+      data-lift={flat(style).paddingBottom}
+      data-most={flat(style).maxHeight}
       data-over={flat(style).marginTop}
       data-under={flat(style).marginBottom}
       data-set={flat(style).alignSelf}

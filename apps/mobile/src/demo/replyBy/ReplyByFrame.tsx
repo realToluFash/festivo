@@ -1,5 +1,5 @@
 import { type ReactNode, type RefObject, useRef, useState } from 'react';
-import { Animated, StyleSheet, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useSendingWords } from '../../components/ReadOut.tsx';
@@ -14,7 +14,12 @@ import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
 import { useArrival, useRise } from '../layerHooks.ts';
 import { Words, useStacked } from '../overviewStages/StageMarks.tsx';
 import { Wording } from '../WholeLine.tsx';
-import { type BodyHandle, LayerBody, useWholeWindow } from '../writeToGuests/WriteLayer.tsx';
+import {
+  type BodyHandle,
+  LayerBody,
+  useKeysAtFoot,
+  useWholeWindow,
+} from '../writeToGuests/WriteLayer.tsx';
 import { SheetBar, WideButton } from '../writeToGuests/WriteParts.tsx';
 
 const SIDE = 20;
@@ -57,6 +62,7 @@ export function ReplyByFrame({
   const phone = layout === 'phone';
   const insets = useSafeAreaInsets();
   const { width, height } = useWholeWindow();
+  const keys = useKeysAtFoot();
   const stacked = useStacked();
   const heading = useArrival(over === 'question');
   const unseen = useRef<TextHandle>(null);
@@ -98,6 +104,7 @@ export function ReplyByFrame({
   );
   const { column, measure } = useFormColumn(bar(false, true), false);
   useSendingWords(column ? verb.busyLabel : undefined);
+  const foot = layout === 'portrait' ? 28 : 24;
 
   return (
     <Behind
@@ -105,65 +112,82 @@ export function ReplyByFrame({
       style={[StyleSheet.absoluteFill, !phone && styles.scrim]}
       testID={testID}
     >
-      <View style={[styles.fill, !phone && styles.centred]}>
-        <Animated.View
-          style={[
-            styles.page,
-            phone
-              ? [styles.fill, { paddingTop: insets.top }]
-              : [
-                  styles.dialog,
-                  {
-                    width: Math.min(DIALOG, width - 2 * EDGE),
-                    maxHeight: height - insets.top - insets.bottom - 2 * EDGE,
-                    paddingTop: layout === 'portrait' ? 13 : 0,
-                  },
-                ],
-            { transform: [{ translateY: rise }] },
-          ]}
-          accessibilityViewIsModal={over == null}
-          onAccessibilityEscape={onCancel}
+      {!phone && (
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={onCancel}
+          accessible={false}
+          focusable={false}
+          testID={`${testID}.outside`}
+        />
+      )}
+      {/* What slides holds its size while the keys move, as WriteLayer's Riser has it. */}
+      <Animated.View
+        style={[StyleSheet.absoluteFill, { transform: [{ translateY: rise }] }]}
+        pointerEvents="box-none"
+      >
+        <View
+          style={[styles.fill, !phone && [styles.centred, { paddingBottom: keys }]]}
+          pointerEvents="box-none"
         >
-          {measure}
-          {bar(true, !column)}
-          <LayerBody
-            handle={body}
-            hugs={!phone}
-            foot={phone ? insets.bottom + 24 : layout === 'portrait' ? 28 : 24}
-            onMore={setMore}
-            testID={`${testID}.body`}
+          <View
+            style={[
+              styles.page,
+              phone
+                ? [styles.fill, { paddingTop: insets.top, paddingBottom: keys }]
+                : [
+                    styles.dialog,
+                    {
+                      width: Math.min(DIALOG, width - 2 * EDGE),
+                      maxHeight: height - keys - insets.top - insets.bottom - 2 * EDGE,
+                      paddingTop: layout === 'portrait' ? 13 : 0,
+                    },
+                  ],
+            ]}
+            accessibilityViewIsModal={over == null}
+            onAccessibilityEscape={onCancel}
           >
-            <View style={styles.body}>
-              {column && (
-                <View style={styles.heads}>
-                  {named}
-                  <Wording
-                    ref={heading}
-                    size={17}
-                    line={1.35}
-                    weight="bold"
-                    accessible
-                    heading
-                    label={said}
-                  >
-                    {title}
-                  </Wording>
-                </View>
-              )}
-              {children}
-              {column && (
-                <WideButton
-                  label={verb.busyLabel ?? verb.label}
-                  kind={verb.off || waits ? 'off' : 'main'}
-                  onPress={verb.onPress}
-                  testID={`${testID}.save`}
-                />
-              )}
-            </View>
-          </LayerBody>
-          <MoreFade on="page" shown={more} />
-        </Animated.View>
-      </View>
+            {measure}
+            {bar(true, !column)}
+            <LayerBody
+              handle={body}
+              hugs={!phone}
+              foot={phone && keys === 0 ? insets.bottom + 24 : foot}
+              onMore={setMore}
+              testID={`${testID}.body`}
+            >
+              <View style={styles.body}>
+                {column && (
+                  <View style={styles.heads}>
+                    {named}
+                    <Wording
+                      ref={heading}
+                      size={17}
+                      line={1.35}
+                      weight="bold"
+                      accessible
+                      heading
+                      label={said}
+                    >
+                      {title}
+                    </Wording>
+                  </View>
+                )}
+                {children}
+                {column && (
+                  <WideButton
+                    label={verb.busyLabel ?? verb.label}
+                    kind={verb.off || waits ? 'off' : 'main'}
+                    onPress={verb.onPress}
+                    testID={`${testID}.save`}
+                  />
+                )}
+              </View>
+            </LayerBody>
+            <MoreFade on="page" shown={more && keys === 0} />
+          </View>
+        </View>
+      </Animated.View>
     </Behind>
   );
 }
