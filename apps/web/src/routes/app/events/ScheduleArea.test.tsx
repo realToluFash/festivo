@@ -3197,20 +3197,20 @@ describe('The item table at 320 px (sc-216033)', () => {
     }
   });
 
-  const phone = mediaBlock(
-    '(width <= 40rem)',
-    SCHEDULE_CSS.slice(SCHEDULE_CSS.lastIndexOf('@media (width <= 40rem)')),
+  const folded = mediaBlock(
+    '(width <= 720px)',
+    SCHEDULE_CSS.slice(SCHEDULE_CSS.lastIndexOf('@media (width <= 720px)')),
   );
   const small = mediaBlock('(width <= 24rem)', SCHEDULE_CSS);
 
   it('wraps a pill between words, and takes the columns beside Item from a word’s cap', () => {
-    expect(cssRule('.ro-pill', phone)).toContain('white-space: normal');
-    expect(cssRule('.ro-fit', phone)).toMatch(
+    expect(cssRule('.ro-pill', folded)).toContain('white-space: normal');
+    expect(cssRule('.ro-fit', folded)).toMatch(
       /--roWordCap: [^;]*var\(--roStarts\)[^;]*var\(--roHandle\)/u,
     );
-    expect(cssRule('.ro-fit:has(.ro-handle)', phone)).toContain('--roHandle: calc(');
-    expect(cssRule('.ro-fit:has(.is-next-day)', phone)).toContain('--roStarts: 92px');
-    expect(cssRule('.ro-fit:has(.is-next-day.is-long)', phone)).toContain('--roStarts: 118px');
+    expect(cssRule('.ro-fit:has(.ro-handle)', folded)).toContain('--roHandle: calc(');
+    expect(cssRule('.ro-fit:has(.is-next-day)', folded)).toContain('--roStarts: 92px');
+    expect(cssRule('.ro-fit:has(.is-next-day.is-long)', folded)).toContain('--roStarts: 118px');
   });
 
   it('stands a weekday above its time, and the night’s words under their mark, under 24rem', () => {
@@ -3232,6 +3232,39 @@ describe('The item table at 320 px (sc-216033)', () => {
     expect(cssRule(`${long} .ro-table tbody .ro-handle`, small)).toContain(
       'padding-right: var(--spaceXxs)',
     );
+  });
+});
+
+describe('Long rows inside the card from 641 to 720 px (sc-220062)', () => {
+  const folded = mediaBlock(
+    '(width <= 720px)',
+    SCHEDULE_CSS.slice(SCHEDULE_CSS.lastIndexOf('@media (width <= 720px)')),
+  );
+  const phone = mediaBlock(
+    '(width <= 40rem)',
+    SCHEDULE_CSS.slice(SCHEDULE_CSS.lastIndexOf('@media (width <= 40rem)')),
+  );
+
+  it('takes Move’s word from a pill’s cap, and only its button at 40rem', () => {
+    expect(cssRule('.ro-fit:has(.ro-handle)', folded)).toContain('var(--roGrip)');
+    expect(cssRule('.ro-fit', folded)).toContain('--roGrip: 94px');
+    expect(cssRule('.ro-fit', folded)).toContain('--roGripPad: var(--spaceXs)');
+    expect(cssRule('.ro-fit', phone)).toContain('--roGrip: var(--sizeHit)');
+  });
+
+  it('sets the phone’s button after the 720 px word, so the later rule wins', () => {
+    const word = SCHEDULE_CSS.indexOf('--roGrip: 94px');
+    expect(word).toBeGreaterThan(-1);
+    expect(SCHEDULE_CSS.indexOf('--roGrip: var(--sizeHit)')).toBeGreaterThan(word);
+  });
+
+  it('tightens Move up to 41rem only, on a day with a course, and leaves the lit row’s bar clear', () => {
+    const tight = mediaBlock('(40rem < width <= 41rem)', SCHEDULE_CSS);
+    expect(cssRule('.ro-fit:has(.ro-course)', tight)).toContain('--roGrip: 83px');
+    expect(cssRule('.ro-fit:has(.ro-course)', tight)).toContain('--roGripPad: 3px');
+    expect(cssRule('.ro-fit:has(.ro-course) .ro-handle', tight)).toContain('padding-left: 3px');
+    expect(cssRule('.ro-fit:has(.ro-course) .ro-grip', tight)).toContain('padding-inline: 3px');
+    expect(cssRule('.ro-table tr.is-lit td:first-child', SCHEDULE_CSS)).toContain('inset 3px 0 0');
   });
 });
 
