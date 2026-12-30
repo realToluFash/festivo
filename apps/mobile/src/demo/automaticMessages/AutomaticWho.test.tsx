@@ -430,6 +430,29 @@ describe('who a sent message reached', () => {
     expect(words(`${RECEIPT}`)).toContain('Not reached · 1');
   });
 
+  it('opens at its rule where the link to that was pressed, and only then', () => {
+    open('who-rule');
+    expect(device.scrolls).toEqual([-1]);
+    press('back', ROW);
+
+    expect(device.scrolls).toEqual([-1]);
+  });
+
+  it.each([
+    ['is all in sight', 300, 180, []],
+    ['is under the tabs', 480, 300, [450 - 110 - 26]],
+    ['is taller than what is in sight', 480, 900, [480 - 110 - 8]],
+  ] as const)(
+    'goes on to a guest only as far as it has to: what can be done %s',
+    (_, y, height, scrolls) => {
+      device.places[`${RECEIPT}.listHead`] = { y: y - 30, height: 50 };
+      device.places[`${RECEIPT}.group.noEmail`] = { y, height };
+      open('who-address-added');
+
+      expect(device.scrolls).toEqual(scrolls);
+    },
+  );
+
   it('goes to its rule, and takes the screen reader there', async () => {
     open('who');
     press(`${RECEIPT}.rule`);

@@ -10,6 +10,7 @@ import {
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { SETTLED_MS, ScreenScroll } from '../../components/Screen.tsx';
 import { useShellLayout } from '../../components/settingsShell.ts';
+import type { TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { Behind } from '../Behind.tsx';
 import { KitMark, LOOK } from '../coverEditor/CoverEditorKit.tsx';
@@ -138,15 +139,15 @@ function Receipt({
   const body = useLayerScroll(scroll, {});
   const list = useRef<ViewInstance>(null);
   const first = useRef<ViewInstance>(null);
-  const rule = useRef<ViewInstance>(null);
-  const by = (down: number, animated = false) =>
-    scroll.current?.scrollTo({ y: Math.max(0, body.offset.current + down), animated });
+  const rule = useRef<TextHandle>(null);
+  const by = (down: number) =>
+    scroll.current?.scrollTo({ y: Math.max(0, body.offset.current + down), animated: false });
 
   const onLaidOut = () => {
     const to = placeRef.current;
     placeRef.current = undefined;
     if (to === 'end') scroll.current?.scrollToEnd({ animated: false });
-    if (to === 'guest') toGuest({ scroll, list, first, foot: room }, by);
+    if (to === 'guest') toGuest(scroll, list, first, room, by);
   };
   const toRule = () => {
     void AccessibilityInfo.isReduceMotionEnabled().then((still) =>
@@ -186,7 +187,7 @@ function Receipt({
             onMessage={() => onElse(page.title)}
           />
           <Sum page={page} />
-          <View ref={list} collapsable={false}>
+          <View ref={list} collapsable={false} testID="demo.automatic.who.listHead">
             <ListHead who={who} page={page} act={act} hold={hold} />
           </View>
           <View style={styles.groups}>
@@ -196,7 +197,12 @@ function Receipt({
               </Words>
             )}
             {page.groups.map(({ group, words, count, guests }, at) => (
-              <View key={group} ref={at === 0 ? first : undefined} collapsable={false}>
+              <View
+                key={group}
+                ref={at === 0 ? first : undefined}
+                collapsable={false}
+                testID={`demo.automatic.who.group.${group}`}
+              >
                 <Words
                   size={15}
                   weight="bold"
@@ -223,7 +229,7 @@ function Receipt({
           {who.receipt === 'before' && (
             <View style={styles.rule}>
               <Words
-                ref={rule as never}
+                ref={rule}
                 size={16}
                 weight="bold"
                 accessible
@@ -247,17 +253,10 @@ function Receipt({
 
 /** Goes on only where what can be done for the first guest is not all in sight, and never past their name. */
 function toGuest(
-  {
-    scroll,
-    list,
-    first,
-    foot,
-  }: {
-    scroll: RefObject<ScrollViewInstance | null>;
-    list: RefObject<ViewInstance | null>;
-    first: RefObject<ViewInstance | null>;
-    foot: number;
-  },
+  scroll: RefObject<ScrollViewInstance | null>,
+  list: RefObject<ViewInstance | null>,
+  first: RefObject<ViewInstance | null>,
+  foot: number,
   by: (down: number) => void,
 ) {
   (scroll.current as unknown as ViewInstance | null)?.measureInWindow((_x, top, _w, room) =>
