@@ -15,13 +15,17 @@ import { story } from './automaticWords.ts';
 
 /** What a page leaves over a line it goes to. */
 export const LINE_KEPT = 8;
-const PANE = { paddingTop: 24, paddingHorizontal: 40, maxWidth: 640 };
+const PANE = {
+  landscape: { paddingTop: 24, paddingHorizontal: 40, maxWidth: 640 },
+  portrait: { paddingTop: 20, paddingHorizontal: 24 },
+};
 
 /** Round a page of Who it reached: a phone's own gutter, or a column in the pane beside the list. */
 export function useWhoInset(top: number) {
   const gutter = useGutter();
+  const layout = useShellLayout();
 
-  return useShellLayout() === 'phone' ? { paddingTop: top, paddingHorizontal: gutter } : PANE;
+  return layout === 'phone' ? { paddingTop: top, paddingHorizontal: gutter } : PANE[layout];
 }
 
 /** What the receipt is of. A message the planner wrote is named by the way back to it beside the list, and by its own title on a phone. */
