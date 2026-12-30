@@ -7,6 +7,7 @@ import {
   wallDay,
 } from '@soirely/domain';
 
+import { READER_ZONE, dayNow } from '../todayHome/todayHomeRules.ts';
 import type { Language, Speech } from '../todayHome/todayHomeSpeech.ts';
 import { datesOf, hourAt, shortDay, whenAt } from '../todayHome/todayHomeSpeech.ts';
 import {
@@ -14,13 +15,11 @@ import {
   type Figures,
   type Home,
   type Listed,
-  READER_ZONE,
   type Results,
   type Step,
   type Tab,
   type Tile,
   type Totals,
-  dayOf,
   daysAway,
 } from './eventsHomeRules.ts';
 import type { ListEvent } from './eventsHomeSample.ts';
@@ -177,7 +176,7 @@ export function tagOf(event: Listed, among: 'tab' | 'results', speech: Speech): 
 
 export function cardTags(event: Listed, now: Date, speech: Speech): Tag[] {
   const on = event.phase === 'happening_now';
-  const day = on ? dayOf(event, now) : null;
+  const day = on ? dayNow(event, now) : null;
   const beside = on
     ? day == null
       ? null

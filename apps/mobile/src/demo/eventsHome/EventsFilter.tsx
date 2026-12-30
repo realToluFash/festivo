@@ -36,11 +36,12 @@ import {
   useStacked,
 } from '../overviewStages/StageMarks.tsx';
 import { Pressable } from '../pressedRow.tsx';
+import { READER_ZONE } from '../todayHome/todayHomeRules.ts';
 import { type Speech, shortDay } from '../todayHome/todayHomeSpeech.ts';
 import { Wording } from '../WholeLine.tsx';
 import { LayerBody, Over } from '../writeToGuests/WriteLayer.tsx';
 import { BarPill, SheetBar } from '../writeToGuests/WriteParts.tsx';
-import { type RangeFault, READER_ZONE, rangeFault } from './eventsHomeRules.ts';
+import { type RangeFault, rangeFault } from './eventsHomeRules.ts';
 import type { Level } from './eventsHomeStates.ts';
 import { backwardsWords, filterWords, stillWords } from './eventsHomeWords.ts';
 import { RAISED, TextAction, useWidest } from './EventsParts.tsx';

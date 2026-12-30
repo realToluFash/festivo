@@ -39,7 +39,7 @@ import { Landscape } from '../settings/Frame.tsx';
 import { NoEventsYet } from '../todayHome/HomeFirst.tsx';
 import { BESIDE } from '../todayHome/homePlaces.ts';
 import { PageSide } from '../todayHome/HomeSide.tsx';
-import { homeSpot, useStaysPut } from '../todayHome/staysPut.ts';
+import { homeSpot, topInWindow, useStaysPut } from '../todayHome/staysPut.ts';
 import { type Language, speechIn } from '../todayHome/todayHomeSpeech.ts';
 import { useTodayClock } from '../todayHome/useTodayClock.ts';
 import { PhoneTabs, PhoneTop, UprightTop } from '../TopBars.tsx';
@@ -253,7 +253,10 @@ export function EventsHomeScreen({
           : typeof opensAt === 'object'
             ? goes.nodes.get(`event.${opensAt.row}`)
             : null;
-    const [top, frame] = [topOf(node), topOf(scroll.current?.getNativeScrollRef() ?? null)];
+    const [top, frame] = [
+      topInWindow(node),
+      topInWindow(scroll.current?.getNativeScrollRef() ?? null),
+    ];
 
     return top == null || frame == null ? null : Math.max(0, top - frame + at.current - PLACED_AT);
   };
@@ -702,15 +705,6 @@ export function EventsHomeScreen({
       {newEvent}
     </TitleCap.Provider>
   );
-}
-
-function topOf(node: ViewInstance | null | undefined): number | null {
-  let top: number | null = null;
-  node?.measureInWindow((_x, y, _wide, high) => {
-    if (high > 0) top = y;
-  });
-
-  return top;
 }
 
 function BandLeaves() {

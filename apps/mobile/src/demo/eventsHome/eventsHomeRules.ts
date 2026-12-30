@@ -18,10 +18,11 @@ import {
   zonedAt,
 } from '@soirely/domain';
 
+import { folded } from '../events/EventsModel.ts';
+import { READER_ZONE, TASKS, dayNow } from '../todayHome/todayHomeRules.ts';
 import type { DeadlineKind, RunItem } from '../todayHome/todayHomeSample.ts';
 import type { ListEvent } from './eventsHomeSample.ts';
 
-export const READER_ZONE = 'Europe/London';
 export const PAST_PAGE = 10;
 
 export interface Can {
@@ -62,13 +63,6 @@ const daysTo = (at: string, zone: string, now: Date) =>
 
 export const daysAway = (event: ListEvent, now: Date) => daysTo(event.startsAt, event.zone, now);
 
-export function dayOf(event: ListEvent, now: Date): { day: number; total: number } | null {
-  const first = wallDay(event.startsAt, event.zone);
-  const total = daysBetween(first, wallDay(event.endsAt, event.zone)) + 1;
-
-  return total === 1 ? null : { day: daysBetween(first, wallDay(now, event.zone)) + 1, total };
-}
-
 export function tileDays(event: ListEvent): string[] {
   const first = wallDay(event.startsAt, event.zone);
   const total = daysBetween(first, wallDay(event.endsAt, event.zone)) + 1;
@@ -77,8 +71,6 @@ export function tileDays(event: ListEvent): string[] {
     ? []
     : Array.from({ length: total }, (_, index) => addDays(first, index));
 }
-
-const YOURS: ReadonlySet<DeadlineKind> = new Set(['shareTables', 'finalNumbers', 'kitchenChanges']);
 
 export const AREA: Partial<Record<DeadlineKind, string>> = {
   shareTables: 'seating',
@@ -138,14 +130,16 @@ function entriesOf(event: ListEvent, can: Can): Entry[] {
     ...event.due.map(({ kind, at, timed }) =>
       entry(
         at,
-        { of: 'due', kind, yours: YOURS.has(kind) },
+        { of: 'due', kind, yours: TASKS.has(kind) },
         timed === true,
-        YOURS.has(kind) ? 'you' : 'event',
+        TASKS.has(kind) ? 'you' : 'event',
       ),
     ),
     entry(event.startsAt, { of: 'start' }),
     ...(can.runs ? items.map(({ planned, title }) => entry(planned, { of: 'item', title })) : []),
-    ...(dayOf(event, new Date(event.startsAt)) == null ? [] : [entry(event.endsAt, { of: 'end' })]),
+    ...(dayNow(event, new Date(event.startsAt)) == null
+      ? []
+      : [entry(event.endsAt, { of: 'end' })]),
   ];
 }
 
@@ -269,13 +263,6 @@ export const eventsOfTile = ({ upcoming }: Home, tile: Tile): Listed[] =>
     (event) => counted(event) && (tile === 'invited' || (event.people?.waiting ?? 0) > 0),
   );
 
-const foldedLetter = (letter: string) =>
-  letter === '’' || letter === '‘'
-    ? "'"
-    : (letter.normalize('NFD')[0]?.toLocaleLowerCase('en')[0] ?? letter);
-
-const folded = (text: string) => [...text].map(foldedLetter);
-
 export interface Piece {
   words: string;
   match: boolean;
@@ -283,7 +270,11 @@ export interface Piece {
 
 /** A name in pieces, its matches apart, in its own spelling: lucia finds Lucía. */
 export function piecesOf(text: string, query: string): Piece[] {
-  const [letters, among, sought] = [[...text], folded(text), folded(query.trim())];
+  const [letters, among, sought] = [
+    [...text],
+    [...text].map(folded),
+    [...query.trim()].map(folded),
+  ];
   const pieces: Piece[] = [];
   const add = (from: number, to: number, match: boolean) => {
     if (to > from) pieces.push({ words: letters.slice(from, to).join(''), match });
