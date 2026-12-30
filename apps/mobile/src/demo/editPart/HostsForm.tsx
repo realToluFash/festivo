@@ -4,7 +4,7 @@ import { StyleSheet, type TextInputInstance, View } from 'react-native';
 
 import { focusNewField } from '../../components/Field.tsx';
 import { RepeatingList } from '../repeatingList/RepeatingList.tsx';
-import { type Host, added, nextKey, removedLine } from '../repeatingList/repeatingListRules.ts';
+import { type Host, added, hostRemovedLine, nextKey } from '../repeatingList/repeatingListRules.ts';
 import type { Speech } from '../replyBy/replyByWords.ts';
 import { FIELD_GAP, TypedField } from './PartFields.tsx';
 import type { FormProps } from './partForm.ts';
@@ -24,12 +24,6 @@ function fieldLabel({ t, language }: Speech, at: number, count: number) {
   }
 
   return { label: 'Host’s name', says: `Host’s name, ${at + 1} of ${count}` };
-}
-
-function goneLine({ t, language }: Speech, typed: string, called: string): string {
-  if (language === 'en') return removedLine('hosts', typed);
-
-  return `${t('eventHosts.removed', { name: called })}.`;
 }
 
 export function HostsForm({
@@ -59,11 +53,7 @@ export function HostsForm({
       draft={hosts}
       onDraft={(next) => onDraft({ hosts: next })}
       nameOf={nameOf}
-      removedWords={(one) => {
-        const at = hosts.items.indexOf(one);
-
-        return goneLine(speech, one.name, at < 0 ? (hosts.removed?.name ?? '') : nameOf(one, at));
-      }}
+      removedWords={(one) => hostRemovedLine(speech.language, one.name)}
       renderItem={(one, at) => (
         <View style={styles.row}>
           <TypedField

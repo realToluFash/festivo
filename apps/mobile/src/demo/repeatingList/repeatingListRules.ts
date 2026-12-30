@@ -1,3 +1,5 @@
+import type { Language } from '../writeToGuests/writeWords.ts';
+
 export type ListKind = 'hosts' | 'companions';
 export type ListState = 'empty' | 'one' | 'many' | 'full';
 
@@ -83,6 +85,19 @@ const UNNAMED_REMOVED: Record<ListKind, string> = {
 
 export const removedLine = (kind: ListKind, name: string): string =>
   name.trim() === '' ? UNNAMED_REMOVED[kind] : `${name.trim()} removed.`;
+
+const HOST_REMOVED: Record<Exclude<Language, 'en'>, { named: string; blank: string }> = {
+  es: { named: 'Se ha quitado a {{name}}.', blank: 'Se ha quitado un anfitrión.' },
+  fr: { named: 'Vous avez retiré {{name}}.', blank: 'Vous avez retiré un hôte.' },
+  pt: { named: 'Removeu {{name}}.', blank: 'Removeu um anfitrião.' },
+};
+
+export function hostRemovedLine(language: Language, name: string): string {
+  if (language === 'en') return removedLine('hosts', name);
+  const { named, blank } = HOST_REMOVED[language];
+
+  return name.trim() === '' ? blank : named.replace('{{name}}', () => name.trim());
+}
 
 export function movedTo<T extends Keyed>(
   draft: ListDraft<T>,
