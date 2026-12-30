@@ -172,7 +172,7 @@ export function SidebarHead({
   return (
     <>
       <View style={styles.logo}>
-        <Brand lockup height={24} />
+        <Brand lockup height={24} tabStop={false} />
       </View>
       {org && (children ?? <SidebarOrg />)}
       {(search ?? shell.search) && (

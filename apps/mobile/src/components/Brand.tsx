@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 import Svg, { G, Path } from 'react-native-svg';
 
 import { logo } from '../theme/logo.ts';
@@ -24,12 +24,15 @@ function SymbolShapes({ ink }: { ink: string }) {
 export function Brand({
   lockup = false,
   header = false,
+  tabStop = true,
   ink = tokens.colorInk,
   testID,
   ...size
 }: BrandSize & {
   lockup?: boolean;
   header?: boolean;
+  /** Android's Tab stops on whatever is `accessible`. False leaves the name to TalkBack alone (sc-217674). */
+  tabStop?: boolean;
   /** White on a cover; ink everywhere else. */
   ink?: string;
   testID?: string;
@@ -38,10 +41,12 @@ export function Brand({
   const box = lockup ? logo.lockup.viewBox : logo.wordmark.viewBox;
   const { width, height } = brandSize(lockup, size);
   const { symbol, word } = logo.lockup;
+  const read =
+    tabStop || Platform.OS !== 'android' ? { accessible: true } : { screenReaderFocusable: true };
 
   return (
     <View
-      accessible
+      {...read}
       accessibilityLabel={t('app.name')}
       accessibilityRole={header ? 'header' : undefined}
       style={{ width, height }}
