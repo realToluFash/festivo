@@ -14,12 +14,15 @@ export function useAnswerOverKeys(
   list: RefObject<FlatList | null>,
   kind: string | null,
   tall: number,
-  blank: number | null,
+  blank: number,
+  found: boolean,
 ) {
   const keysTop = useKeyboardTopAhead();
   const reduced = useReducedMotion();
   const frame = useRef<ViewInstance>(null);
   const head = useRef<ViewInstance>(null);
+  const more = useRef<ViewInstance>(null);
+  const heading = useRef<ViewInstance>(null);
   const answer = useRef<ViewInstance>(null);
   const offset = useRef(0);
   const moved = useRef(false);
@@ -32,23 +35,33 @@ export function useAnswerOverKeys(
   useEffect(() => {
     if (kind == null) return undefined;
     const wait = setTimeout(() => {
-      const [page, over, row] = [frame, head, answer].map(({ current }) => bandOf(current));
+      const [page, over, line, counts, row] = [frame, head, more, heading, answer].map(
+        ({ current }) => bandOf(current),
+      );
       if (moved.current || page == null || over == null || row == null) return;
       const down = offset.current - page.top;
+      const headEnds = over.bottom - over.top;
       const covered = keysTop == null ? 0 : Math.max(0, page.bottom - keysTop);
 
       setRest(
         restOver(tall, covered, {
-          head: over.bottom - over.top,
+          head: headEnds,
           top: row.top + down,
           ends: row.bottom + down,
           blank,
+          starts: found
+            ? [
+                ...(line == null ? [] : [line.top - over.top]),
+                headEnds,
+                ...(counts == null ? [] : [counts.top + down]),
+              ]
+            : null,
         }),
       );
     }, LAID_OUT_MS);
 
     return () => clearTimeout(wait);
-  }, [kind, tall, keysTop, blank]);
+  }, [kind, tall, keysTop, blank, found]);
   useEffect(() => {
     if (rest == null || moved.current) return;
     list.current?.scrollToOffset({ offset: rest.offset, animated: !reduced });
@@ -57,6 +70,8 @@ export function useAnswerOverKeys(
   return {
     frame,
     head,
+    more,
+    heading,
     answer,
     rest: rest ?? TOP,
     scrolls: {
