@@ -147,6 +147,8 @@ export function onItWords(t: TFunction, section: QueueBoardSection, line: OnItLi
       return t('service.queue.next', { table: keyName(t, section, line.table) });
     case 'none':
       return t('service.queue.nobodyLeft');
+    case 'notYet':
+      return '';
   }
 }
 

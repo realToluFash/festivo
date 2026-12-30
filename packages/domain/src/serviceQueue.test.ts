@@ -39,7 +39,7 @@ function place(key: string, extra: Partial<QueuePlaceRead> = {}): QueuePlaceRead
 }
 
 function section(places: QueuePlaceRead[]): QueueBoardSection {
-  return { id: 'B', name: 'Section B', version: 0, places, people: [] };
+  return { id: 'B', name: 'Section B', version: 0, ordered: true, places, people: [] };
 }
 
 describe('the queue’s controls', () => {
@@ -105,6 +105,18 @@ describe('the queue’s tags', () => {
     });
     expect(onItLine(s, person)).toEqual({ kind: 'next', table: 'Table 2' });
     expect(onItLine(section([place('Table 2')]), person)).toEqual({ kind: 'none' });
+  });
+
+  it('keeps a person a name alone until the section’s first order, a tray from elsewhere and a section with no tables included (sc-215894)', () => {
+    const person = { id: 'p', name: 'Kunle Ajayi', user: 'u', tray: null };
+    const quiet = { ...section([place('Table 2')]), ordered: false };
+
+    expect(onItLine(quiet, person)).toEqual({ kind: 'notYet' });
+    expect(onItLine({ ...quiet, places: [] }, person)).toEqual({ kind: 'notYet' });
+    expect(onItLine(quiet, { ...person, tray: { table: 'Table 9', plates: 2 } })).toEqual({
+      kind: 'notYet',
+    });
+    expect(onItLine({ ...quiet, ordered: true }, person)).toEqual({ kind: 'none' });
   });
 
   it('names the oldest owed table first, then the queue’s order, while Up next keeps the queue’s order', () => {
