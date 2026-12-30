@@ -108,11 +108,7 @@ function ViewSwitch({
   const big = useStacked();
 
   return (
-    <View
-      style={[styles.switch, whole && styles.switchWhole]}
-      accessibilityRole="radiogroup"
-      accessibilityLabel={t('calendar.view')}
-    >
+    <View style={[styles.switch, whole && styles.switchWhole]} accessibilityRole="radiogroup">
       {(['month', 'agenda'] as const).map((one) => {
         const on = one === view;
 
