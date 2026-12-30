@@ -264,6 +264,9 @@ describe('a step somebody has to take (sc-204075)', () => {
   it('leads to it for a reader who can edit', () => {
     const event = drawRow('upcomingTab', 'evt-ireti-2');
     expect(step()?.tagName).toBe('BUTTON');
+    expect(step()?.getAttribute('aria-label')).toBe(
+      'Next up: Give final numbers to the kitchen. Thu 22 Oct. Opens this step in Ireti at 40.',
+    );
     act(() => step()?.click());
     expect(goes.step).toHaveBeenCalledWith(event, expect.any(Object), 'act.evt-ireti-2');
   });

@@ -18,6 +18,7 @@ import {
   totalsOf,
 } from './eventsHomeRules.ts';
 import { type StateName, startOf } from './eventsHomeStates.ts';
+import { EVENTS_STORY } from './eventsHomeStory.ts';
 import {
   arrivedWords,
   awayWords,
@@ -451,6 +452,13 @@ describe('Past in tens', () => {
 });
 
 describe('the words in each language', () => {
+  it.each(LANGUAGES)('has every phrase English has, and only a plural more (%s)', (language) => {
+    const english = Object.keys(EVENTS_STORY.en);
+    const said = Object.keys(EVENTS_STORY[language]);
+    expect(english.filter((key) => !said.includes(key))).toEqual([]);
+    expect(said.filter((key) => !english.includes(key) && !key.endsWith('_many'))).toEqual([]);
+  });
+
   it('has the page’s own in all four', () => {
     expect(read('nowAndNext', speechIn('es')).card.slice(0, 2)).toEqual([
       'Ahora · Welcome drinks · hasta las 19:00',
