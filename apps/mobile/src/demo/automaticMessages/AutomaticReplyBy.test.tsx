@@ -226,13 +226,14 @@ describe('the event over the page (screens 194 to 197)', () => {
   const NAMED = /^Adaeze & Tunde’s wedding · Thu.5.Nov$/u;
   const inList = () => host.querySelector('aside')?.textContent ?? '';
 
-  it('stands over the timeline on a phone, and is read after its title', () => {
+  it('stands over the timeline and the list on a phone, and is read after its title', () => {
     open('reply-by-saved');
 
     expect(find('demo.automatic.timeline')?.textContent).toMatch(/^Adaeze.*Nov.*Saved/u);
     const [title, event] = heardInOrder(host);
-    expect([title, inList()]).toEqual(['Automatic messages', '']);
+    expect(title).toBe('Automatic messages');
     expect(event).toMatch(NAMED);
+    expect(inList()).toMatch(NAMED);
   });
 
   it('stands over the list on an upright iPad, and in the menu alone on its side', () => {

@@ -22,6 +22,7 @@ import { jewelFill } from '../overviewStages/overviewStagesTokens.ts';
 import { FootScroll } from '../phoneFoot.tsx';
 import { Pressable } from '../pressedRow.tsx';
 import { useFoot } from './WriteFrame.tsx';
+import { useHeadRoom } from './useHeadRoom.ts';
 import { useWholeWindow } from './WriteLayer.tsx';
 import { Card, HelpLine, SectionWord, WideButton } from './WriteParts.tsx';
 import { BubblesPicture } from './WritePicture.tsx';
@@ -143,6 +144,7 @@ export function MessagesList({
   const phone = layout === 'phone';
   const stacked = useStacked();
   const foot = useFoot();
+  const room = useHeadRoom(named != null, foot);
   const scroll = useRef<ScrollViewInstance>(null);
   const placed = useRef(!scrolled);
   const [pinned, setPinned] = useState(scrolled);
@@ -175,68 +177,71 @@ export function MessagesList({
     return () => clearTimeout(wait);
   }, []);
 
-  return (
-    <View style={styles.grow}>
-      <View
-        experimental_accessibilityOrder={
-          named == null ? undefined : [TITLE_ID, EVENT_ID, ...(starts ? [NEW_ID] : [])]
-        }
-      >
-        {named != null && (
-          <View nativeID={EVENT_ID} style={{ paddingHorizontal: side }}>
-            {named}
-          </View>
-        )}
-        <View
-          style={[
-            styles.head,
-            stacked && styles.headStacked,
-            { paddingHorizontal: side },
-            pinned && styles.headPinned,
-          ]}
-        >
-          <PillWords
-            ref={titleRef}
-            nativeID={TITLE_ID}
-            size={pinned ? 18 : phone ? 28 : 26}
-            line={1.15}
-            weight="bold"
-            tracking={pinned ? -0.01 : -0.03}
-            accessible
-            accessibilityRole="header"
-            accessibilityLabel={t('eventNav.messages')}
-            style={stacked ? styles.shrink : styles.whole}
-          >
-            {t('eventNav.messages')}
-          </PillWords>
-          {starts && (
-            <Pressable
-              ref={newRef}
-              nativeID={NEW_ID}
-              onPress={acts.onNew}
-              style={({ pressed }) => [
-                styles.new,
-                jewelled('violet', 14),
-                pressed && styles.pressed,
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel={start.label}
-              testID="demo.write.new"
-            >
-              <KitMark name={start.glyph} size={18} ink={tokens.colorInkOnDark} weight={2.4} />
-              <PillWords
-                size={15}
-                line={1.2}
-                weight="semibold"
-                ink={tokens.colorInkOnDark}
-                style={styles.shrink}
-              >
-                {start.label}
-              </PillWords>
-            </Pressable>
-          )}
+  const inset = room.stays ? side : 0;
+  const pins = pinned && room.stays;
+  const head = (
+    <View
+      onLayout={room.onHead}
+      experimental_accessibilityOrder={
+        named == null ? undefined : [TITLE_ID, EVENT_ID, ...(starts ? [NEW_ID] : [])]
+      }
+    >
+      {named != null && (
+        <View nativeID={EVENT_ID} style={{ paddingHorizontal: inset }}>
+          {named}
         </View>
+      )}
+      <View
+        style={[
+          styles.head,
+          stacked && styles.headStacked,
+          { paddingHorizontal: inset },
+          pins && styles.headPinned,
+        ]}
+      >
+        <PillWords
+          ref={titleRef}
+          nativeID={TITLE_ID}
+          size={pins ? 18 : phone ? 28 : 26}
+          line={1.15}
+          weight="bold"
+          tracking={pins ? -0.01 : -0.03}
+          accessible
+          accessibilityRole="header"
+          accessibilityLabel={t('eventNav.messages')}
+          style={stacked ? styles.shrink : styles.whole}
+        >
+          {t('eventNav.messages')}
+        </PillWords>
+        {starts && (
+          <Pressable
+            ref={newRef}
+            nativeID={NEW_ID}
+            onPress={acts.onNew}
+            style={({ pressed }) => [styles.new, jewelled('violet', 14), pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel={start.label}
+            testID="demo.write.new"
+          >
+            <KitMark name={start.glyph} size={18} ink={tokens.colorInkOnDark} weight={2.4} />
+            <PillWords
+              size={15}
+              line={1.2}
+              weight="semibold"
+              ink={tokens.colorInkOnDark}
+              style={styles.shrink}
+            >
+              {start.label}
+            </PillWords>
+          </Pressable>
+        )}
       </View>
+    </View>
+  );
+
+  return (
+    <View style={styles.grow} onLayout={room.onFrame}>
+      {room.stays && head}
       <FootScroll
         ref={scroll}
         foot={foot}
@@ -253,6 +258,7 @@ export function MessagesList({
         {...body.handlers}
         testID="demo.write.list"
       >
+        {!room.stays && head}
         <Words size={15} line={1.35} weight="semibold" figures accessible>
           {totalsLine(t, totalsOf(flow.people))}
         </Words>
