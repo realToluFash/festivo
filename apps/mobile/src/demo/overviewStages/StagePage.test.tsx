@@ -1,36 +1,81 @@
 // @vitest-environment jsdom
-import type { ComponentProps, ReactNode } from 'react';
-import { act } from 'react';
+import { type ComponentProps, type ReactNode, act, useEffect } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { EditScreen } from '../events/EventEdits.tsx';
+import type { EditPart, PartProps } from '../editPart/EditPart.tsx';
+import { serverOf } from '../editPart/partFlow.ts';
+import { latestOf, refusedNow } from '../editPart/partLatest.ts';
 import type { OverviewPageScreen } from '../overviewHome/OverviewHomeScreen.tsx';
+import type { FormsStart } from './StageForms.tsx';
 import { StagePage } from './StagePage.tsx';
 import type { StageState } from './overviewStagesRules.ts';
-import { TOLD } from './overviewStagesSample.ts';
-import { arrive, eventOf, listedIn, visitNow } from './overviewStagesVisit.ts';
+import { TOLD, type Told } from './overviewStagesSample.ts';
+import { arrive, arriveAs, eventOf, listedIn, visitNow } from './overviewStagesVisit.ts';
 
 const drawn = vi.hoisted(() => ({
   page: null as unknown,
   form: null as unknown,
-  tells: [] as string[],
+  covered: false,
+  said: [] as string[],
+  focus: [] as unknown[],
   href: null as string | null,
+  blur: () => {},
 }));
 
+vi.mock('react-native', () => ({ StyleSheet: { create: (styles: unknown) => styles } }));
 vi.mock('expo-router', () => ({
-  router: { push: (href: string) => (drawn.href = href) },
+  router: {
+    push: (href: string) => (drawn.href = href),
+    dismissTo: (href: string) => (drawn.href = href),
+  },
+  useFocusEffect: (run: () => () => void) => {
+    useEffect(() => {
+      drawn.blur = run();
+    }, [run]);
+  },
 }));
-vi.mock('expo-localization', () => ({ getLocales: () => [{ languageTag: 'en-GB' }] }));
+vi.mock('../../components/keyboardWatch.ts', () => ({ putKeysAway: () => undefined }));
+vi.mock('../../components/ReadOut.tsx', () => ({
+  sayThenMove: (words: string, move: () => void) => {
+    drawn.said.push(words);
+    move();
+
+    return () => undefined;
+  },
+}));
+vi.mock('../../components/Screen.tsx', () => ({ SETTLED_MS: 300 }));
+vi.mock('../../components/screenReaderFocus.ts', () => ({
+  moveKeysBack: (view: unknown) => drawn.focus.push(view),
+}));
 vi.mock('../../components/settingsShell.ts', () => ({
-  useShell: () => ({ layout: 'phone', tell: (words: string) => drawn.tells.push(words) }),
+  useShell: () => ({ layout: 'phone', tell: (words: string) => drawn.said.push(words) }),
+}));
+vi.mock('../addingGuests/AddingGuestsFilled.tsx', () => ({
+  FilledNotice: ({ title, lines }: { title: string; lines: { words: string }[] }) => (
+    <p>{[title, ...lines.map(({ words }) => words)].join(' | ')}</p>
+  ),
+}));
+vi.mock('../Behind.tsx', () => ({
+  Behind: ({ covered, children }: { covered: boolean; children: ReactNode }) => {
+    drawn.covered = covered;
+
+    return children;
+  },
 }));
 vi.mock('../events/Route.tsx', () => ({
   EventsShell: ({ children }: { children: ReactNode }) => children,
 }));
-vi.mock('../events/EventEdits.tsx', () => ({
-  EditScreen: (props: ComponentProps<typeof EditScreen>) => {
-    drawn.form = props.open ? props : null;
+vi.mock('../editPart/EditPart.tsx', () => ({
+  EditPart: (props: ComponentProps<typeof EditPart>) => {
+    drawn.form = props;
+
+    return null;
+  },
+}));
+vi.mock('../editPart/EditReplyBy.tsx', () => ({
+  EditReplyBy: (props: PartProps) => {
+    drawn.form = { ...props, part: 'replyBy' };
 
     return null;
   },
@@ -39,31 +84,39 @@ vi.mock('../overviewHome/OverviewHomeScreen.tsx', () => ({
   OverviewPageScreen: (props: ComponentProps<typeof OverviewPageScreen>) => {
     drawn.page = props;
 
-    return null;
+    return <main>{props.notice}</main>;
   },
 }));
 
+let host: HTMLElement;
 let root: Root;
 
 beforeEach(() => {
+  vi.useFakeTimers();
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  Object.assign(drawn, { page: null, form: null, tells: [], href: null });
-  root = createRoot(document.createElement('div'));
+  Object.assign(drawn, { page: null, form: null, covered: false, said: [], focus: [], href: null });
+  host = document.createElement('div');
+  root = createRoot(host);
 });
 
 afterEach(() => {
   act(() => root.unmount());
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
 const page = () => drawn.page as ComponentProps<typeof OverviewPageScreen>;
-const form = () => drawn.form as ComponentProps<typeof EditScreen>;
-const draw = (state: StageState) => {
-  arrive(state, null);
-  act(() => root.render(<StagePage page="about" state={state} />));
+const form = () => drawn.form as PartProps & { part: string };
+const draw = (state: StageState, forms?: FormsStart) => {
+  if (forms == null) arrive(state, null);
+  act(() => root.render(<StagePage page="about" state={state} {...(forms && { forms })} />));
 };
-const press = (row: keyof NonNullable<ReturnType<typeof page>['ways']>) =>
-  act(() => page().ways?.[row]?.(null));
+const row = { isConnected: true } as never;
+const press = (way: keyof NonNullable<ReturnType<typeof page>['ways']>, from = row) =>
+  act(() => page().ways?.[way]?.(from));
+const save = (change: (last: Told) => Told) => act(() => form().onSaved(change));
+const settle = () => act(() => vi.advanceTimersByTime(400));
+const dated = () => host.querySelector('p')?.textContent ?? null;
 
 describe('the forms behind This event (sc-190512)', () => {
   it.each([
@@ -75,21 +128,25 @@ describe('the forms behind This event (sc-190512)', () => {
     ['about-name', 'name'],
     ['about-type', 'type'],
     ['about-currency', 'currency'],
-  ] as const)('opens from %s: %s', (row, part) => {
+  ] as const)('opens from %s: %s', (way, part) => {
     draw('planning');
-    press(row);
+    expect(drawn.covered).toBe(false);
+    press(way);
 
-    expect([form().part, form().event.id]).toEqual([part, eventOf('planning')]);
+    expect([form().part, form().told.event.id]).toEqual([part, eventOf('planning')]);
+    expect(drawn.covered).toBe(true);
   });
 
   it('says what was saved on the page, on Events and on the Overview, and changes nothing else', () => {
     draw('planning');
     const { guests, unseated } = TOLD.planning;
     press('about-name');
-    act(() => form().onSaved({ ...form().event, name: 'Adaeze & Tunde, at last' }));
+    save((last) => ({ ...last, event: { ...last.event, name: 'Adaeze & Tunde, at last' } }));
+    settle();
 
-    expect(drawn.form).toBeNull();
-    expect(drawn.tells).toEqual(['Saved']);
+    expect(drawn.covered).toBe(false);
+    expect(drawn.said).toEqual(['Saved']);
+    expect(drawn.focus).toEqual([row]);
     expect(page().shown.event.name).toBe('Adaeze & Tunde, at last');
     expect(page().shown.event.team).toHaveLength(5);
     const left = listedIn(visitNow()).find(({ told }) => told.event.id === eventOf('planning'));
@@ -100,21 +157,12 @@ describe('the forms behind This event (sc-190512)', () => {
     });
   });
 
-  it('moves the reply date alone', () => {
-    draw('planning');
-    press('about-reply-by');
-    act(() => form().onReplyBy?.('2026-10-30'));
-
-    expect(page().shown.event.replyBy).toBe('Fri 30 Oct');
-    expect(visitNow().events[eventOf('planning')]?.told.event).toBe(TOLD.planning.event);
-  });
-
   it('gives a member who only views no form, and the People page no team to change', () => {
     draw('canView');
 
     expect(page().shown.edits).toBe(false);
-    for (const row of ['allDates', 'about-venue', 'people-hosts'] as const)
-      expect(page().ways?.[row]).toBeUndefined();
+    for (const way of ['allDates', 'about-venue', 'people-hosts'] as const)
+      expect(page().ways?.[way]).toBeUndefined();
     press('people-team');
     expect(drawn.href).toBe('/demo/overview-stages-to?what=people');
   });
@@ -126,4 +174,80 @@ describe('the forms behind This event (sc-190512)', () => {
     expect(page().shown.event.name).toBe(TOLD.small.event.name);
     expect(visitNow().events[eventOf('small')]).toBeDefined();
   });
+});
+
+describe('Reply by, saved (sc-190515)', () => {
+  const FRIDAY = 'Saved | Replies close on Friday 30 October at 23:59, London time.';
+
+  it('moves the reply date alone, and says so on the page until it is left', () => {
+    draw('planning');
+    press('about-reply-by');
+    save((last) => ({ ...last, replyBy: '2026-10-30' }));
+    expect(dated()).toBe(FRIDAY);
+    expect(page().fromTop).toBe(1);
+    settle();
+
+    expect(page().shown.event.replyBy).toBe('Fri 30 Oct');
+    expect(visitNow().events[eventOf('planning')]?.told.event).toBe(TOLD.planning.event);
+    expect(drawn.said).toEqual([FRIDAY.replace(' | ', '. ')]);
+    expect(drawn.focus).toEqual([row]);
+    act(() => drawn.blur());
+    expect(dated()).toBeNull();
+  });
+
+  it('says it for a start that took Reply by with it', () => {
+    draw('planning');
+    press('allDates');
+    save((last) => ({ ...last, replyBy: '2026-10-30' }));
+
+    expect(dated()).toBe(FRIDAY);
+  });
+
+  it('can be set again once it was removed', () => {
+    draw('planning');
+    press('about-reply-by');
+    save((last) => ({ ...last, replyBy: null }));
+
+    expect(dated()).toBe('Saved | Replies stay open until the event starts.');
+    expect(page().shown.event.replyBy).toBe('Replies stay open until the event starts');
+  });
+});
+
+describe('an event whose dates are past changing (sc-190515)', () => {
+  it.each([
+    [refusedNow('ended'), 'This event is over, so its start, end and time zone can’t be changed.'],
+    [
+      latestOf('calledOff'),
+      'This event was called off, so its start, end and time zone can’t be changed.',
+    ],
+  ])('says why on their row', (change, words) => {
+    arriveAs('planning', change);
+    act(() => root.render(<StagePage page="about" state="planning" />));
+
+    expect(page().shown.locked).toBe(words);
+  });
+
+  it('sends the reader to the row once its form has closed on it', () => {
+    draw('planning');
+    const locked = { isConnected: true };
+    Object.assign(page().datesRef as object, { current: locked });
+    press('allDates', { isConnected: false } as never);
+    act(() => form().onTold(refusedNow('ended')));
+    act(() => form().onClose());
+    settle();
+
+    expect(page().shown.locked).toBeTruthy();
+    expect(drawn.focus).toEqual([locked]);
+  });
+});
+
+it('opens as its link has it, and leaves for this demo’s Events', () => {
+  arrive('planning', null);
+  const server = serverOf(['gone']);
+  draw('planning', { language: 'fr', server, part: 'type', opens: { search: 'x' }, dated: false });
+
+  expect(form()).toMatchObject({ part: 'type', language: 'fr', opens: { search: 'x' } });
+  expect(form().server).toBe(server);
+  act(() => form().onEvents());
+  expect(drawn.href).toBe('/demo/overview-stages-events');
 });

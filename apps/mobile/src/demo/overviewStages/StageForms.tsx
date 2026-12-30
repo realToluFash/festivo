@@ -1,63 +1,151 @@
-import { formattingLocale } from '@soirely/domain';
-import { getLocales } from 'expo-localization';
-import { type ReactNode, useRef, useState } from 'react';
+import { type Href, router, useFocusEffect } from 'expo-router';
+import {
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import type { ViewInstance } from 'react-native';
 
+import { putKeysAway } from '../../components/keyboardWatch.ts';
+import { sayThenMove } from '../../components/ReadOut.tsx';
+import { SETTLED_MS } from '../../components/Screen.tsx';
+import { moveKeysBack } from '../../components/screenReaderFocus.ts';
 import { useShell } from '../../components/settingsShell.ts';
-import { EditScreen } from '../events/EventEdits.tsx';
-import type { EditPart } from '../events/EventsModel.ts';
-import type { SampleEvent } from '../events/EventsSample.ts';
-import { replyBySaved } from '../events/ReplyBy.ts';
-import { WORDS } from './overviewStagesRules.ts';
-import { type Told, owedOf } from './overviewStagesSample.ts';
+import { FilledNotice } from '../addingGuests/AddingGuestsFilled.tsx';
+import { type Change, EditPart, type PartProps } from '../editPart/EditPart.tsx';
+import { EditReplyBy } from '../editPart/EditReplyBy.tsx';
+import { type Server, serverOf } from '../editPart/partFlow.ts';
+import type { Part } from '../editPart/partRules.ts';
+import type { Opens } from '../editPart/partStates.ts';
+import { savedLine, savedNotice } from '../replyBy/replyByLines.ts';
+import { type Language, speechIn } from '../replyBy/replyByWords.ts';
+import { EVENTS_HREF } from './overviewStagesRules.ts';
+import type { Told } from './overviewStagesSample.ts';
 
-export type OpenForm = (part: EditPart, from: ViewInstance | null) => void;
+export type FormPart = Part | 'replyBy';
+export type OpenForm = (part: FormPart, from: ViewInstance | null) => void;
+
+/** How a link of the forms' own opens them. Without one every save is taken. */
+export interface FormsStart {
+  language: Language;
+  server: Server;
+  part: FormPart | null;
+  opens?: Opens | undefined;
+  dated: boolean;
+}
+
+export interface EventForms {
+  openForm: OpenForm;
+  forms: ReactNode;
+  covered: boolean;
+  /** Reply by, just saved. The page says it until it is left. */
+  dated: ReactNode;
+  fromTop: number;
+  /** The Dates row, where it has locked behind its own form. */
+  datesRef: RefObject<ViewInstance | null>;
+}
+
+const datedWords = (told: Told, language: Language): string =>
+  savedLine(speechIn(language), told.replyBy, { zone: told.event.timeZone, now: told.now });
 
 /** An event's forms, over whichever of its pages opened them. */
 export function useEventForms(
   told: Told,
-  setTold: (change: (last: Told) => Told) => void,
-): { openForm: OpenForm; forms: ReactNode } {
+  setTold: (change: Change) => void,
+  start?: FormsStart,
+): EventForms {
   const { tell } = useShell();
+  const language = start?.language ?? 'en';
+  const server = useMemo(() => start?.server ?? serverOf(), [start?.server]);
+  const [form, setForm] = useState<{ part: FormPart; opens?: Opens | undefined } | null>(
+    start?.part == null ? null : { part: start.part, opens: start.opens },
+  );
+  const [dated, setDated] = useState(() =>
+    start?.dated === true ? datedWords(told, language) : null,
+  );
+  const [fromTop, setFromTop] = useState(0);
   const opener = useRef<ViewInstance | null>(null);
-  const [form, setForm] = useState<{ part: EditPart; round: number; open: boolean } | null>(null);
-  const locale = formattingLocale('en', getLocales()[0]?.languageTag);
-  const now = new Date(told.now);
+  const datesRef = useRef<ViewInstance>(null);
+  const settling = useRef(() => {});
+  useEffect(() => () => settling.current(), []);
+  useFocusEffect(useCallback(() => () => setDated(null), []));
 
   const openForm: OpenForm = (part, from) => {
+    settling.current();
     opener.current = from;
-    setForm((last) => ({ part, round: (last?.round ?? 0) + 1, open: true }));
+    setForm({ part });
   };
-  const close = () => setForm((last) => (last == null ? null : { ...last, open: false }));
-  const saved = (next: SampleEvent, moved?: string) => {
-    setTold((last) => ({ ...last, event: next, replyBy: moved ?? last.replyBy }));
-    close();
-    tell(moved == null ? WORDS.saved : replyBySaved(moved, next.timeZone, locale, now));
+  const close = (words: string | null = null) => {
+    putKeysAway();
+    setForm(null);
+    settling.current();
+    const back = () => {
+      const from = opener.current;
+      moveKeysBack(from?.isConnected === true ? from : datesRef.current);
+    };
+    let unsaid = () => {};
+    const settled = setTimeout(() => {
+      if (words == null) back();
+      else unsaid = sayThenMove(words, back);
+    }, SETTLED_MS);
+    settling.current = () => {
+      clearTimeout(settled);
+      unsaid();
+    };
   };
-  const savedReplyBy = (date: string | null) => {
-    setTold((last) => ({ ...last, replyBy: date }));
-    close();
-    tell(replyBySaved(date, told.event.timeZone, locale, now));
+  const onSaved = (change: Change) => {
+    const next = change(told);
+    setTold(change);
+    if (form?.part !== 'replyBy' && next.replyBy === told.replyBy) {
+      close();
+      tell(speechIn(language).t('eventEdit.saved'));
+      return;
+    }
+    const words = datedWords(next, language);
+    setDated(words);
+    setFromTop((times) => times + 1);
+    close(words);
+  };
+  const shared: PartProps = {
+    told,
+    language,
+    server,
+    opens: form?.opens,
+    onTold: setTold,
+    onSaved,
+    onClose: () => close(),
+    onEvents: () => router.dismissTo(EVENTS_HREF as Href),
   };
 
   return {
     openForm,
-    forms: form != null && (
-      <EditScreen
-        key={`${form.part}:${form.round}`}
-        part={form.part}
-        open={form.open}
-        event={told.event}
-        start={null}
-        locale={locale}
-        opener={opener}
-        onClose={close}
-        onSaved={saved}
-        replyBy={told.replyBy}
-        noReply={owedOf(told.guests)}
-        now={now}
-        onReplyBy={savedReplyBy}
-      />
-    ),
+    forms:
+      form == null ? null : form.part === 'replyBy' ? (
+        <EditReplyBy {...shared} />
+      ) : (
+        <EditPart part={form.part} {...shared} />
+      ),
+    covered: form != null,
+    dated: dated != null && <Dated words={dated} />,
+    fromTop,
+    datesRef,
   };
+}
+
+function Dated({ words }: { words: string }) {
+  const { title, line } = savedNotice(words);
+
+  return (
+    <FilledNotice
+      kind="done"
+      title={title}
+      lines={[{ words: line }]}
+      place="ends"
+      testID="demo.editPart.dated"
+    />
+  );
 }

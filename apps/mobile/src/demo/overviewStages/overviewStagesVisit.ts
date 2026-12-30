@@ -386,6 +386,12 @@ export function arrive(state: StageState, event: string | null): { seen: Seen; f
   return { seen, fresh };
 }
 
+/** Starts the visit again at a state, with its event changed from the first. */
+export function arriveAs(state: StageState, change: (told: Told) => Told): void {
+  const seen = sampleOf(state);
+  visit = begunAt({ ...seen, told: change(seen.told) });
+}
+
 function onVisit(heard: () => void): () => void {
   listeners.add(heard);
 
