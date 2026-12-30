@@ -5,6 +5,7 @@ import {
   type OrganisationEvent,
 } from '@soirely/api-client';
 import {
+  firstAndLastDay,
   INSERTABLE_TOKENS,
   type MessageSegment,
   type MessageToken,
@@ -572,6 +573,7 @@ function Filled({
   const values = tokenValues(
     { fullName: guest.name, greetAs: guest.greetAs },
     event,
+    { ...firstAndLastDay(event), timeZone: event.timeZone },
     guest.language,
     now,
   );

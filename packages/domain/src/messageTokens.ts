@@ -1,4 +1,4 @@
-import { notThisYear } from './eventsHome.ts';
+import { dayDate, wallDay } from './calendar.ts';
 import { hostsLine } from './hosts.ts';
 import { visibleLength } from './visibleText.ts';
 
@@ -95,28 +95,34 @@ const DATE_FIELDS: Intl.DateTimeFormatOptions = {
   day: 'numeric',
 };
 
-/** {date}: the event's day, or CLDR's range of its days, in its own zone with no time; with the year when its first day is not in the year it is sent. */
+/** The event's days in its own zone, as the preview reads them now or as a message kept them when it went (sc-220073). */
+export interface TokenDays {
+  firstDay: string;
+  lastDay: string;
+  timeZone: string;
+}
+
+/** {date}: the event's day, or CLDR's range of its days, with no time; with the year when its first day is not in the year it is sent. */
 export function tokenDate(
-  event: { startsAt: string; endsAt: string; timeZone: string },
+  { firstDay, lastDay, timeZone }: TokenDays,
   locale: string,
   sentAt: Date,
 ): string {
-  const { startsAt, endsAt, timeZone } = event;
+  const thisYear = wallDay(sentAt, timeZone).slice(0, 4);
   const format = new Intl.DateTimeFormat(locale, {
     ...DATE_FIELDS,
-    ...(notThisYear(timeZone, sentAt, startsAt) ? { year: 'numeric' } : {}),
-    timeZone,
+    ...(firstDay.slice(0, 4) === thisYear ? {} : { year: 'numeric' }),
+    timeZone: 'UTC',
   });
-  const day = new Intl.DateTimeFormat('en-CA', { dateStyle: 'short', timeZone });
-  const start = new Date(startsAt);
-  const end = new Date(endsAt);
+  const first = dayDate(firstDay);
+  const last = dayDate(lastDay);
 
-  if (day.format(start) === day.format(end)) return format.format(start);
+  if (firstDay === lastDay) return format.format(first);
 
   // Hermes has no formatRange; the guest's page and the web do.
   return typeof format.formatRange === 'function'
-    ? format.formatRange(start, end)
-    : `${format.format(start)} – ${format.format(end)}`;
+    ? format.formatRange(first, last)
+    : `${format.format(first)} – ${format.format(last)}`;
 }
 
 export interface TokenValues {
@@ -128,20 +134,15 @@ export interface TokenValues {
 
 export function tokenValues(
   guest: { fullName: string | null; greetAs?: string | null },
-  event: {
-    name: string;
-    startsAt: string;
-    endsAt: string;
-    timeZone: string;
-    hosts: readonly string[];
-  },
+  event: { name: string; hosts: readonly string[] },
+  days: TokenDays,
   locale: string,
   sentAt: Date,
 ): TokenValues {
   return {
     greeting: greetingOf(guest),
     event: event.name,
-    date: tokenDate(event, locale, sentAt),
+    date: tokenDate(days, locale, sentAt),
     hosts: hostsLine(event.hosts, locale),
   };
 }
