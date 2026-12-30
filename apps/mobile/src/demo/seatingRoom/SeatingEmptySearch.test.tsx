@@ -20,7 +20,12 @@ const heard = vi.hoisted(() => ({
   place: null as string | null,
   blank: 0,
 }));
-const laid = vi.hoisted(() => ({ tops: new Map<string, readonly [number, number]>() }));
+const laid = vi.hoisted(() => ({
+  /** By what a view holds, as a selector from it. */
+  tops: new Map<string, readonly [top: number, tall: number]>(),
+  keysTop: null as number | null,
+  sent: [] as number[],
+}));
 
 vi.mock('react-native', () => {
   interface Props {
@@ -39,7 +44,7 @@ vi.mock('react-native', () => {
     useImperativeHandle(ref, () => ({
       measureInWindow: (then: (...rect: number[]) => void) => {
         const id = [...laid.tops.keys()].find(
-          (key) => box.current?.querySelector(`:scope > [data-testid="${key}"]`) != null,
+          (key) => box.current?.querySelector(`:scope > ${key}`) != null,
         );
         const [top, tall] = laid.tops.get(id ?? 'frame') ?? [0, 0];
         then(0, top, 0, tall);
@@ -83,24 +88,40 @@ vi.mock('react-native', () => {
     renderItem,
     ListHeaderComponent,
     testID,
+    ref,
+    onLayout,
+    onScroll,
   }: {
     testID?: string;
+    ref?: Ref<unknown>;
+    onLayout?: (event: object) => void;
+    onScroll?: (event: object) => void;
     data: readonly unknown[];
     renderItem: (one: { item: unknown; index: number }) => ReactNode;
     ListHeaderComponent?: ReactNode;
-  }) => (
-    <div
-      data-testid={testID}
-      onClick={({ target, currentTarget }) => {
-        if (target === currentTarget) heard.blank += 1;
-      }}
-    >
-      {ListHeaderComponent}
-      {data.map((item, index) => (
-        <section key={index}>{renderItem({ item, index })}</section>
-      ))}
-    </div>
-  );
+  }) => {
+    useImperativeHandle(ref, () => ({
+      scrollToOffset: ({ offset: y }: { offset: number }) => {
+        laid.sent.push(y);
+        onScroll?.({ nativeEvent: { contentOffset: { x: 0, y } } });
+      },
+    }));
+
+    return (
+      <div
+        data-testid={testID}
+        onClick={({ target, currentTarget }) => {
+          if (target === currentTarget) heard.blank += 1;
+        }}
+        onDoubleClick={() => onLayout?.({ nativeEvent: { layout: { height: 620 } } })}
+      >
+        {ListHeaderComponent}
+        {data.map((item, index) => (
+          <section key={index}>{renderItem({ item, index })}</section>
+        ))}
+      </div>
+    );
+  };
 
   return {
     Animated: { View },
@@ -146,7 +167,7 @@ vi.mock('../../components/Text.tsx', async () => ({
 vi.mock('../../components/Glyph.tsx', () => ({ Glyph: () => null }));
 vi.mock('../../components/focusedField.ts', () => ({ useFocusedFieldWatch: () => ({}) }));
 vi.mock('../../components/keyboardWatch.ts', () => ({
-  useKeyboardTopAhead: () => null,
+  useKeyboardTopAhead: () => laid.keysTop,
   putKeysAway: () => undefined,
 }));
 vi.mock('../../components/seating/SeatingMarks.tsx', () => ({ SeatIcon: () => null }));
@@ -272,8 +293,18 @@ function Phone({ state }: { state: 'plan' | 'view' }) {
   );
 }
 
-function Pad({ state }: { state: 'plan' | 'view' }) {
-  const { pad, act: press } = useSeatingPad(state === 'plan' ? 'room' : state, speechIn('en'));
+function Pad({
+  state,
+  keys = 0,
+}: {
+  state: 'plan' | 'view' | 'nobody-coming-keyboard';
+  keys?: number;
+}) {
+  const {
+    start,
+    pad,
+    act: press,
+  } = useSeatingPad(state === 'plan' ? 'room' : state, speechIn('en'));
 
   return pad.floor.tray ? (
     <SeatingPadGuests
@@ -283,8 +314,9 @@ function Pad({ state }: { state: 'plan' | 'view' }) {
       drag={{} as GuestDrag}
       carriedId={null}
       upright={false}
-      keys={0}
+      keys={keys}
       opensAtEnd={false}
+      searches={start.start.typing === 'search'}
       covered={false}
       style={null}
     />
@@ -322,6 +354,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   Object.assign(heard, { typed: null, moved: [], place: null, blank: 0 });
   laid.tops.clear();
+  Object.assign(laid, { keysTop: null, sent: [] });
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -541,10 +574,61 @@ describe('the blank under what an iPad’s list found (sc-190524)', () => {
   });
 });
 
+describe('an iPad’s list on its side with the keyboard up (sc-190524)', () => {
+  const LIST = 'demo.seatingPad.guests.list';
+  const LIST_TOP = 218;
+  const KEYS = 440;
+  const row = `demo.seatingPad.guest.${guestId(NEEDS_LEAD)}`;
+  const draws = (state: 'plan' | 'nobody-coming-keyboard') => {
+    laid.keysTop = LIST_TOP + 620 - KEYS;
+    act(() =>
+      root.render(
+        <SpeechProvider language="en">
+          <Pad state={state} keys={KEYS} />
+        </SpeechProvider>,
+      ),
+    );
+  };
+  const settles = () => act(() => vi.advanceTimersByTime(100));
+  /** Where all of it stands once the list is `down` its rows. */
+  const stands = (down: number) =>
+    laid.tops
+      .set(`[data-testid="${LIST}"]`, [LIST_TOP, 620])
+      .set('[data-testid="demo.seatingPad.unsure"]', [LIST_TOP - down, 56])
+      .set(`div > [data-testid="${NOBODY}"]`, [LIST_TOP - down + 138, 155])
+      .set(`div > div > div > [data-testid="${row}"]`, [LIST_TOP - down + 138, 61]);
+
+  it('is sent to where nobody’s row, then whoever Include found, stands over the keys', () => {
+    draws('plan');
+    press('tray');
+    stands(0);
+    act(() => {
+      at(LIST)?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    });
+    types('Williams');
+    settles();
+    expect(laid.sent).toEqual([101]);
+
+    stands(101);
+    press(INCLUDE);
+    expect(at(row)).not.toBeNull();
+    settles();
+    expect(laid.sent).toEqual([101, 27]);
+  });
+
+  it('opens on that search with the keyboard in it, from the demo’s own state', () => {
+    draws('nobody-coming-keyboard');
+    act(() => vi.advanceTimersByTime(1000));
+
+    expect(at(INCLUDE)).not.toBeNull();
+    expect(document.activeElement).toBe(at(SEARCH));
+  });
+});
+
 describe('the switch under a phone’s bar (sc-190524)', () => {
   const UNSURE = 'demo.seatingRoom.unsure';
   const pressedAt = (top: number) => {
-    laid.tops.set('frame', [68, 599]).set(UNSURE, [top, 52]);
+    laid.tops.set('frame', [68, 599]).set(`[data-testid="${UNSURE}"]`, [top, 52]);
     press(UNSURE);
 
     return at(UNSURE)?.getAttribute('aria-checked');

@@ -263,6 +263,13 @@ const DRAWN = {
     }),
   ],
   'nobody-coming': [['SeatingEmptySearch', '176, 179'], () => found('Williams')],
+  'nobody-coming-keyboard': [
+    ['SeatingEmptySearch', 209],
+    (language) => ({
+      pad: found('Williams'),
+      more: { start: { ...startOf('no-plan', language), typing: 'search' } },
+    }),
+  ],
   'unsure-included': [
     ['SeatingEmptySearch', '177, 180'],
     () => padPlayed(found('Williams'), INCLUDE),

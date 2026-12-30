@@ -45,6 +45,8 @@ interface GuestsProps {
   /** What the keyboard takes of the panel's foot while a name is typed in it. */
   keys: number;
   opensAtEnd: boolean;
+  /** The search opens with the keyboard up. */
+  searches: boolean;
   /** The seats of a change that was refused stand over it. */
   covered: boolean;
   style: StyleProp<ViewStyle>;
@@ -60,6 +62,7 @@ export function SeatingPadGuests({
   upright,
   keys,
   opensAtEnd,
+  searches,
   covered,
   style,
 }: GuestsProps) {
@@ -282,6 +285,7 @@ export function SeatingPadGuests({
       >
         <SearchField
           value={filter.search}
+          opens={searches}
           fieldRef={field}
           onChange={(search) => act({ act: 'filter', filter: { search } })}
           onFocus={() => undefined}

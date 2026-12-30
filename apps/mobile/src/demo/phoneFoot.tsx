@@ -91,7 +91,7 @@ export function useEndsOver(): number {
   return useScreenReaderOn() ? tall : 0;
 }
 
-interface Band {
+export interface Band {
   top: number;
   bottom: number;
 }
@@ -105,7 +105,7 @@ export function bandOf(view: ViewInstance | null): Band | null {
   return band;
 }
 
-function* outFrom(
+export function* outFrom(
   target: number | ViewInstance | undefined,
   page?: number | ViewInstance,
 ): Generator<ViewInstance> {
