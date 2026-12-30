@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 import { cssRule, mediaBlock, stylesheet } from '../test-styles.ts';
+import { LONG_LEAD } from './stations.ts';
 
 const tested = config();
 
@@ -182,5 +183,23 @@ describe('Stations at 400% zoom (sc-213934)', () => {
     const narrow = mediaBlock('(width <= 720px)', stylesheet(import.meta.dirname, 'stations.css'));
     expect(cssRule('.sn .sn-card-top', narrow)).toContain('flex-wrap: wrap;');
     expect(cssRule('.sn .sn-card-top > .sn-card-names', narrow)).toContain('flex-basis: 12rem;');
+  });
+});
+
+describe('The Lead badge on a narrow row (sc-221302)', () => {
+  it('names the badge once, on the lead’s row alone, for a name of 50 characters', async () => {
+    await open('longLead');
+    expect(LONG_LEAD.name).toHaveLength(50);
+    const row = screen.getAllByText(LONG_LEAD.name)[0]?.closest('li');
+    expect(row?.querySelector('.sn-lead')?.textContent).toBe('Lead');
+    const other = screen.getAllByText('Yinka Hassan')[0]?.closest('li');
+    expect(other?.querySelector('.sn-lead')).toBeNull();
+  });
+
+  it('wraps the badge under the name whole, never inside its word', () => {
+    const sheet = stylesheet(import.meta.dirname, 'stations.css');
+    expect(cssRule('.sn-person', sheet)).toContain('flex-wrap: wrap;');
+    expect(cssRule('.sn-person', sheet)).toContain('max-width: 100%;');
+    expect(cssRule('.sn-lead', sheet)).toContain('white-space: nowrap;');
   });
 });

@@ -67,7 +67,7 @@ import {
 import { Field, TextField, focusChecked } from './Field.tsx';
 import { Legend, SheetBody, SheetLayer } from './FormLayers.tsx';
 import { useFocusedFieldInSight } from './focusedFieldInSight.ts';
-import { type Picking, PickerLayer, pick } from './MomentPick.tsx';
+import { type Picking, PickerLayer, pick, rememberOpener } from './MomentPick.tsx';
 import { Notice } from './Notice.tsx';
 import { PhoneCountryRow } from './PhoneCountryRow.tsx';
 import { useSendingWords } from './ReadOut.tsx';
@@ -568,18 +568,20 @@ export function EnquiryFormScreen({
             }
             placeholder={t('enquiries.form.chooseDate')}
             wrong={shown.date != null}
-            onPress={() =>
-              !busy &&
+            onPress={() => {
+              if (busy) return;
+              rememberOpener(dateRef);
               pick(
                 {
                   title: t('enquiries.form.date'),
                   mode: 'date',
-                  field: { date: typed.date === '' ? today : typed.date, time: '12:00' },
+                  field: { date: typed.date, time: '12:00' },
+                  opensOn: { date: today, time: '12:00' },
                   take: (next) => change({ date: next.date }, ['date']),
                 },
                 setPicking,
-              )
-            }
+              );
+            }}
             testID="enquiry.form.date"
           />
         </Field>

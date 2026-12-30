@@ -73,7 +73,9 @@ import { FOCUSED_HEADER_BOARDS } from '../../src/demo/focusedHeader/FocusedHeade
 import { SIGN_OUT_SIZE_BOARDS } from '../../src/demo/signOutSize/SignOutSizeBoards.ts';
 import { PAGE_PATTERN_BOARDS } from '../../src/demo/pagePattern/PagePatternBoards.ts';
 import { OVERVIEW_HOME_BOARDS } from '../../src/demo/overviewHome/OverviewHomeBoards.ts';
+import { EDIT_PART_BOARDS } from '../../src/demo/editPart/EditPartBoards.ts';
 import { OVERVIEW_STAGES_BOARDS } from '../../src/demo/overviewStages/OverviewStagesBoards.ts';
+import { EVENTS_HOME_BOARDS } from '../../src/demo/eventsHome/EventsHomeBoards.ts';
 import { TODAY_HOME_BOARDS } from '../../src/demo/todayHome/TodayHomeBoards.ts';
 import { COVER_CHOICE_BOARDS } from '../../src/demo/coverChoice/CoverChoiceBoards.ts';
 import { COVER_EDITOR_BOARDS } from '../../src/demo/coverEditor/CoverEditorBoards.ts';
@@ -111,7 +113,7 @@ import {
   BAND_HOLDS_BOARDS,
 } from '../../src/demo/bandHolds/BandHoldsBoards.ts';
 import { HELD_REFRESH_BOARDS } from '../../src/demo/settings/heldRefresh.ts';
-import { CALENDAR_ORG_BOARDS } from '../../src/demo/calendar/CalendarOrgs.ts';
+import { CALENDAR_BOARDS } from '../../src/demo/calendar/calendarStates.ts';
 import { CALENDAR_HEADER_BOARDS } from '../../src/demo/calendarHeader/CalendarHeaderBoards.ts';
 import { SWITCHER_BOARDS } from '../../src/demo/OrgSwitcherBoards.ts';
 import { GOOGLE_BOARDS } from '../../src/demo/googleChooser/googleChooser.ts';
@@ -3688,6 +3690,22 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     })),
   },
   {
+    page: '190493 · App presentation uplift · The Events list (sc-204075) · phone, tablet portrait and landscape',
+    boards: EVENTS_HOME_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: '190493 · App presentation uplift · Editing one part of an event (sc-190515) · phone, tablet portrait and landscape',
+    boards: EDIT_PART_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
     page: '190493 · App presentation uplift · Today (sc-203809) · phone, tablet portrait and landscape',
     boards: TODAY_HOME_BOARDS.map(({ title, what, href }) => ({
       title,
@@ -4188,139 +4206,10 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     page: 'Guests · A Summary first',
     boards: GUESTS_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
-  {
-    page: 'Calendar · A Weeks as lanes',
-    boards: [
-      {
-        title: 'Calendar',
-        what: 'Month, this week, events and milestones',
-        href: '/demo/calendar?state=populated',
-      },
-      {
-        title: 'Calendar · Agenda',
-        what: 'A list of days, landing on today',
-        href: '/demo/calendar?state=agenda',
-      },
-      {
-        title: 'Calendar · the Show menu',
-        what: 'Events only, chosen',
-        href: '/demo/calendar?state=showMenu',
-      },
-      {
-        title: 'Calendar · events only',
-        what: 'No milestones',
-        href: '/demo/calendar?state=eventsOnly',
-      },
-      {
-        title: 'Calendar · a busy day',
-        what: 'Sat, Nov 14 open, +2 more',
-        href: '/demo/calendar?state=busyDay',
-      },
-      {
-        title: 'Calendar · the month’s edge',
-        what: 'A reunion runs into December',
-        href: '/demo/calendar?state=monthEdge',
-      },
-      {
-        title: 'Calendar · another time zone',
-        what: 'Sat, Oct 10 open',
-        href: '/demo/calendar?state=otherZone',
-      },
-      {
-        title: 'Calendar · an empty month',
-        what: 'February 2027',
-        href: '/demo/calendar?state=emptyMonth',
-      },
-      {
-        title: 'Calendar · no events',
-        what: 'The first run, Subscribe kept',
-        href: '/demo/calendar?state=none',
-      },
-      {
-        title: 'Calendar · loading',
-        what: 'The weeks in Sunk',
-        href: '/demo/calendar?state=loading',
-      },
-      {
-        title: 'Calendar · failed',
-        what: 'Could not load, Try again',
-        href: '/demo/calendar?state=failed',
-      },
-      {
-        title: 'Calendar · Subscribe',
-        what: 'Your private link',
-        href: '/demo/calendar?state=subscribe',
-      },
-      {
-        title: 'Calendar · copy refused',
-        what: 'Press and hold the link',
-        href: '/demo/calendar?state=subscribeRefused',
-      },
-      {
-        title: 'Calendar · no calendar app',
-        what: 'Open in calendar app, nothing opened it',
-        href: '/demo/calendar?state=subscribeNoApp',
-      },
-      {
-        title: 'Calendar · reset your link?',
-        what: 'Reset link, or keep it',
-        href: '/demo/calendar?state=resetLink',
-      },
-    ],
-  },
-  {
-    page: 'Calendar · Only what needs you',
-    boards: [
-      {
-        title: 'Calendar · the Show menu',
-        what: 'Only what needs you, chosen',
-        href: '/demo/calendar?state=needsMenu',
-      },
-      {
-        title: 'Calendar · only what needs you',
-        what: 'Overdue on Nov 2 and 3, +1 more on Nov 4',
-        href: '/demo/calendar?state=needsMonth',
-      },
-      {
-        title: 'Calendar · today open',
-        what: 'Confirm the cake overdue, then the band',
-        href: '/demo/calendar?state=needsDay',
-      },
-      {
-        title: 'Calendar · Agenda',
-        what: 'Landing on today, Nov 2 overdue above',
-        href: '/demo/calendar?state=needsAgenda',
-      },
-      {
-        title: 'Calendar · a month with nothing for you',
-        what: 'December 2026',
-        href: '/demo/calendar?state=needsEmptyMonth',
-      },
-      {
-        title: 'Calendar · a day with nothing for you',
-        what: 'Sat, Nov 14 open, two events',
-        href: '/demo/calendar?state=needsEmptyDay',
-      },
-      {
-        title: 'Calendar · a reader who can only view',
-        what: 'Nothing needs you in November',
-        href: '/demo/calendar?state=needsReadOnly',
-      },
-      {
-        title: 'Calendar · Agenda, nothing today',
-        what: 'Today lands on Wed, Nov 4',
-        href: '/demo/calendar?state=needsTodayEmpty',
-      },
-    ],
-  },
-  {
-    page: 'Calendar · Show stays with only consultations (sc-205036)',
-    boards: CALENDAR_ORG_BOARDS.map(({ title, what, href }) => ({
-      title,
-      what,
-      href: href as Href,
-    })),
-  },
+  ...CALENDAR_BOARDS.map(({ page, boards }) => ({
+    page,
+    boards: boards.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  })),
   {
     page: 'Sign-in',
     boards: [

@@ -27,6 +27,8 @@ export interface SampleEvent {
   dateShort: string;
   starts: string;
   ends: string | null;
+  /** Its first and last moments, where it runs over more than one day. */
+  when?: string | undefined;
   venue: string | null;
   address: string | null;
   countdown: string | null;
@@ -343,6 +345,8 @@ export interface PageShown {
   event: SampleEvent;
   /** Guests on the list of an event that has invited nobody yet; null where there are none to count. */
   listed: number | null;
+  /** Why the dates can no longer be changed, once the event is over or called off. Reply by goes with them. */
+  locked?: string | null;
   /** Whether the reader edits the event: otherwise its details are read, not pressed. */
   edits: boolean;
   /** What Manage offers this reader; with nothing to offer the card is left out. */

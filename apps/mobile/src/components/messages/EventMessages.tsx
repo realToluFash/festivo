@@ -402,6 +402,8 @@ type Open =
       openedOnCancel?: boolean;
       countdownFocus?: string | undefined;
       newCountdown?: GuestMessageDetails | undefined;
+      /** New's check, kept on a phone's screen until this message's page is drawn over it (sc-203546). */
+      check?: Draft | undefined;
       resend?: { id: string; channels: GuestMessageChannel[] } | undefined;
     }
   /** Who it reached of one message, `of` the conversation it is in. */
@@ -475,6 +477,8 @@ const NEW_DRAFT: Draft = {
 
 /** The check greyed while Soirely answers its Send to {count} people. */
 const waits = (step: Step) => step.kind === 'check' && answering(step.going);
+
+const ignoreNavBottom = () => undefined;
 
 const unsureOf = (draft: Draft | null) =>
   draft?.step.kind === 'check' ? draft.step.going?.unsure : undefined;
@@ -856,6 +860,8 @@ export function EventMessages({
   const key = useRef<SendKey | null>(null);
   const headRef = useRef<TextHandle>(null);
   const checkRef = useRef<TextHandle>(null);
+  // The record's title takes headRef while the check is still mounted, whose later unmount would clear it.
+  const givingWayHeadRef = useRef<TextHandle>(null);
   const confirmRef = useRef<ViewInstance>(null);
   const focusHandoff = useRef<string>(null);
   useEffect(
@@ -933,18 +939,19 @@ export function EventMessages({
   const phoneLandscape = phoneOnItsSide({ phone, ...frame });
   const paneSide = kind === 'tabletLandscape' ? 28 : 24;
   const [asks] = useState(latestAsks);
-  const writingTo = draft?.written.to ?? ALL_GUESTS;
+  const givingWay = open?.kind === 'message' ? open.check : undefined;
+  const newDraft = open?.kind === 'new' ? draft : (givingWay ?? null);
+  const writtenNow = (givingWay ?? draft)?.written;
+  const writingTo = writtenNow?.to ?? ALL_GUESTS;
   const textsReach = useTextsReach(
     event.id,
     writingTo,
-    draft != null && open?.kind === 'new',
-    draft?.written.channels ?? [],
+    newDraft != null,
+    writtenNow?.channels ?? [],
   );
   const counted = useAudienceMatch(
     event.id,
-    draft != null && open?.kind === 'new' && writingTo.kind === 'conditions'
-      ? writingTo.conditions
-      : null,
+    newDraft != null && writingTo.kind === 'conditions' ? writingTo.conditions : null,
     offline == null,
   );
   const groups = groupsOf(book, counted.match?.conditions ?? []);
@@ -1494,7 +1501,7 @@ export function EventMessages({
       ? ''
       : `${open.kind}.${open.kind === 'person' ? open.key : (openId ?? sentDay ?? '')}`;
   const latestBack = useRef(back);
-  const ownBar = phone && open?.kind === 'new';
+  const ownBar = phone && (open?.kind === 'new' || givingWay != null);
 
   useEffect(() => {
     latestBack.current = back;
@@ -2011,6 +2018,7 @@ export function EventMessages({
         openedOnCancel: counts,
         countdownFocus,
         newCountdown: countdown,
+        check: phone ? (currentDraft.current ?? undefined) : undefined,
       });
       if (countdownFocus == null) {
         setTimeout(() => moveScreenReaderFocus(cancelRefOf(id).current), SETTLED_MS);
@@ -3269,7 +3277,7 @@ export function EventMessages({
                 id: first.id,
                 nativeID: messageRowFocusId(row.id),
                 title: messageTitle(t, first),
-                titleLines: first.kind === 'change' ? 0 : 1,
+                titleLines: first.kind === 'change' || first.state === 'sent' ? 0 : 1,
                 ...(unconfirmedPreview ?? shownAt(counting, heard)),
                 ref,
                 selected,
@@ -3784,6 +3792,97 @@ export function EventMessages({
     />
   );
 
+  const newPage =
+    newDraft == null ? null : (
+      <NewPage
+        key={newDraft.rowId}
+        phone={phone}
+        landscape={kind === 'tabletLandscape'}
+        offline={offline}
+        onBack={() => latestBack.current?.()}
+        backLabel={backLabel}
+        onNavBottom={givingWay == null ? setNavBottom : ignoreNavBottom}
+        draft={newDraft}
+        picks={picks}
+        onPicks={setPicks}
+        counts={counts}
+        limits={limits}
+        headRef={givingWay == null ? headRef : givingWayHeadRef}
+        checkRef={checkRef}
+        confirmRef={confirmRef}
+        chipRef={chipRef}
+        sendRef={sendRef}
+        subjectRef={subjectRef}
+        bodyRef={bodyRef}
+        focusMessageRef={focusMessageRef}
+        insertRef={insertRef}
+        previewOff={previewOff}
+        preview={
+          previewing == null || people == null ? null : (
+            <MessagePreview
+              event={event}
+              people={people}
+              previewing={previewing}
+              subject={newDraft.written.subject}
+              wire={newDraft.written.message}
+              now={now}
+              columns={kind === 'tabletLandscape'}
+              phone={phone}
+              onChoose={(who) =>
+                setPreviewing((was) => (was == null ? was : previewChosen(was, who)))
+              }
+              onRetry={offline == null ? retryPreview : null}
+              onAnswer={onAnswer}
+            />
+          )
+        }
+        onEdit={editAgain}
+        onWrite={write}
+        onCaret={(at) => {
+          caret.current = at;
+        }}
+        onInsert={openInsert}
+        onPreview={openPreview}
+        onSend={check}
+        stopped={stopLine}
+        onSendPreviewed={() => {
+          editAgain();
+          check();
+        }}
+        onGo={(without) => send(newDraft.written, without)}
+        onChannels={tick}
+        reach={textsReach}
+        billing={organisation != null && roleHolds(organisation, 'billing.manage')}
+        event={event}
+        onLater={() => openLater('new', null)}
+        laterRef={laterRef}
+        onCheckStatus={checkStatus}
+        statusRef={statusRef}
+        onChangeIt={changeIt}
+        miniTo={chip(newDraft.written.to)}
+        refusals={composerRefusals}
+        sendRefusals={sendRefusals}
+        to={{
+          chip: chip(newDraft.written.to),
+          refused: toRefused,
+          refusals: toRefusals,
+          picker: {
+            eventId: event.id,
+            book,
+            groups,
+            guests,
+            counted,
+            unloaded,
+            trying,
+            addresses: roleHolds(event, 'guests.manage'),
+            onBook: setBook,
+            onChooseNone: chooseNone,
+            onRetry: tryAgain,
+          },
+        }}
+      />
+    );
+
   let page = null;
 
   if (open?.kind === 'automatic')
@@ -3901,7 +4000,7 @@ export function EventMessages({
           billing={billing}
           closed={closedWords}
           head={header}
-          bottom={phone ? Math.max(insets.bottom, tokens.spaceLg) : tokens.spaceLg}
+          bottom={phone ? Math.max(insets.bottom, tokens.spaceLg) : 0}
           gutter={phone ? tokens.spaceXxl : 0}
           onChanged={again}
           onResend={(channels) => setOpen({ ...open, resend: channels })}
@@ -3936,96 +4035,7 @@ export function EventMessages({
           )}
         </ScrollView>
       );
-  } else if (open?.kind === 'new' && draft != null)
-    page = (
-      <NewPage
-        key={draft.rowId}
-        phone={phone}
-        landscape={kind === 'tabletLandscape'}
-        offline={offline}
-        onBack={() => latestBack.current?.()}
-        backLabel={backLabel}
-        onNavBottom={setNavBottom}
-        draft={draft}
-        picks={picks}
-        onPicks={setPicks}
-        counts={counts}
-        limits={limits}
-        headRef={headRef}
-        checkRef={checkRef}
-        confirmRef={confirmRef}
-        chipRef={chipRef}
-        sendRef={sendRef}
-        subjectRef={subjectRef}
-        bodyRef={bodyRef}
-        focusMessageRef={focusMessageRef}
-        insertRef={insertRef}
-        previewOff={previewOff}
-        preview={
-          previewing == null || people == null ? null : (
-            <MessagePreview
-              event={event}
-              people={people}
-              previewing={previewing}
-              subject={draft.written.subject}
-              wire={draft.written.message}
-              now={now}
-              columns={kind === 'tabletLandscape'}
-              phone={phone}
-              onChoose={(who) =>
-                setPreviewing((was) => (was == null ? was : previewChosen(was, who)))
-              }
-              onRetry={offline == null ? retryPreview : null}
-              onAnswer={onAnswer}
-            />
-          )
-        }
-        onEdit={editAgain}
-        onWrite={write}
-        onCaret={(at) => {
-          caret.current = at;
-        }}
-        onInsert={openInsert}
-        onPreview={openPreview}
-        onSend={check}
-        stopped={stopLine}
-        onSendPreviewed={() => {
-          editAgain();
-          check();
-        }}
-        onGo={(without) => send(draft.written, without)}
-        onChannels={tick}
-        reach={textsReach}
-        billing={organisation != null && roleHolds(organisation, 'billing.manage')}
-        event={event}
-        onLater={() => openLater('new', null)}
-        laterRef={laterRef}
-        onCheckStatus={checkStatus}
-        statusRef={statusRef}
-        onChangeIt={changeIt}
-        miniTo={chip(draft.written.to)}
-        refusals={composerRefusals}
-        sendRefusals={sendRefusals}
-        to={{
-          chip: chip(draft.written.to),
-          refused: toRefused,
-          refusals: toRefusals,
-          picker: {
-            eventId: event.id,
-            book,
-            groups,
-            guests,
-            counted,
-            unloaded,
-            trying,
-            addresses: roleHolds(event, 'guests.manage'),
-            onBook: setBook,
-            onChooseNone: chooseNone,
-            onRetry: tryAgain,
-          },
-        }}
-      />
-    );
+  } else if (open?.kind === 'new' && newPage != null) page = newPage;
   else if (open?.kind === 'person')
     page = (
       <PersonConversation
@@ -4499,6 +4509,7 @@ export function EventMessages({
             size={26}
             weight="bold"
             accessibilityRole="header"
+            style={styles.reachedName}
           >
             {title}
           </Text>
@@ -4548,7 +4559,7 @@ export function EventMessages({
               closed={closedWords}
               head={reachedHead}
               headRef={phone && !noRecipientsLeft ? undefined : headRef}
-              bottom={phone ? Math.max(insets.bottom, tokens.spaceLg) : tokens.spaceLg}
+              bottom={phone ? Math.max(insets.bottom, tokens.spaceLg) : 0}
               gutter={phone ? tokens.spaceXxl : 0}
               onChanged={again}
               onResend={(channels) =>
@@ -4855,6 +4866,13 @@ export function EventMessages({
     phone &&
     page != null &&
     (open?.kind === 'message' || open?.kind === 'reached' || open?.kind === 'person');
+  const underPushed = pushedOpen ? (givingWay == null ? null : newPage) : page;
+  const newBoxAtRest = newDraft != null && !keysUp && (previewing == null || people == null);
+  const pageFoot = newBoxAtRest ? tokens.spaceXs : tokens.spaceMd;
+  const checkGaveWay = () =>
+    setOpen((was) =>
+      was?.kind === 'message' && was.check != null ? { ...was, check: undefined } : was,
+    );
   const toast =
     told != null ? (
       <View
@@ -4880,7 +4898,12 @@ export function EventMessages({
       </View>
     ) : null;
   const pushed = pushedOpen ? (
-    <Pushed key={openId} drag={swipe.taking ? swipe.shift : undefined}>
+    <Pushed
+      key={openId}
+      drag={swipe.taking ? swipe.shift : undefined}
+      inPlace={givingWay != null}
+      onDrawn={checkGaveWay}
+    >
       {page}
       {focusPushedHeading && arrived !== '' && (
         <PushedConversationFocus key={arrived} move={focusOnArrival} />
@@ -4896,8 +4919,8 @@ export function EventMessages({
       <Screen edges={bodyEdges(kind)} scroll={false} contentStyle={styles.bare}>
         {insertMenu}
         {whenItGoes}
-        {page != null && !pushedOpen ? (
-          <View style={[styles.fill, { paddingBottom: underTabs + tokens.spaceMd }]}>{page}</View>
+        {underPushed != null ? (
+          <View style={[styles.fill, { paddingBottom: underTabs + pageFoot }]}>{underPushed}</View>
         ) : (
           <View
             style={styles.fill}
@@ -6159,6 +6182,7 @@ const styles = StyleSheet.create({
   reachedPhone: { gap: tokens.spaceXl },
   reachedTop: { minHeight: 48, flexDirection: 'row', alignItems: 'center' },
   reachedTitle: { gap: tokens.spaceXxs },
+  reachedName: { letterSpacing: -0.5, lineHeight: 26 * 1.15 },
   reachedPane: { gap: tokens.spaceSm },
   secondary: { color: tokens.colorInkSecondary },
   middle: { textAlign: 'center' },

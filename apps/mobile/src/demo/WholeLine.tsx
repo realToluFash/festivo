@@ -92,15 +92,20 @@ export function WholeLine({
 export function Wording({
   accessible = false,
   heading = false,
+  centred = false,
   label,
   tracking = 0,
   style,
   ...look
-}: Omit<ComponentProps<typeof WholeLine>, 'least' | 'centred' | 'room'> & { tracking?: number }) {
+}: Omit<ComponentProps<typeof WholeLine>, 'least' | 'room'> & { tracking?: number }) {
   const stacked = useStacked();
   if (stacked)
     return (
-      <WholeLine {...look} {...{ accessible, heading, style }} {...(label != null && { label })} />
+      <WholeLine
+        {...look}
+        {...{ accessible, heading, centred, style }}
+        {...(label != null && { label })}
+      />
     );
 
   return (
@@ -110,7 +115,7 @@ export function Wording({
       accessible={accessible}
       {...(heading && { accessibilityRole: 'header' })}
       {...(label != null && { accessibilityLabel: label })}
-      style={style}
+      style={[style, centred && styles.centred]}
     />
   );
 }

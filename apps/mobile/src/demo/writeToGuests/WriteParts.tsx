@@ -26,6 +26,7 @@ import {
 } from '../overviewStages/StageMarks.tsx';
 import { Pressable } from '../pressedRow.tsx';
 import { SteadyWords, type Turns } from '../SteadyWords.tsx';
+import { WholeLine } from '../WholeLine.tsx';
 import { type CheckRow, unbroken } from './writeLines.ts';
 
 export const RULE = '#E3E3EA';
@@ -129,6 +130,10 @@ export function WideButton({
         >
           {label}
         </SteadyWords>
+      ) : stacked && !hugs && glyph == null ? (
+        <WholeLine {...look} centred accessible={false} style={styles.buttonWhole}>
+          {unbroken(label)}
+        </WholeLine>
       ) : (
         <PillWords {...look} style={styles.buttonWords}>
           {unbroken(label)}
@@ -354,7 +359,8 @@ export interface BarProps {
   event?: ReactNode;
   /** A line under the title for the eye alone: what it says is on the page. */
   under?: ReactNode;
-  back: string;
+  /** Null where there is no way back, and one end closes it. */
+  back: string | null;
   onBack: () => void;
   /** No way back while a save is on its way. */
   waits?: boolean;
@@ -364,7 +370,7 @@ export interface BarProps {
   testID: string;
 }
 
-/** Both ends take the wider one's width, except where the title has a line of its own. There, an end that does not fit beside the other goes under it. */
+/** Both ends take the wider one's width, except where the title has a line of its own, as it does once they leave it no room for a word or for two lines. There, an end that does not fit beside the other goes under it. */
 export function SheetBar({
   title,
   titleSaid = title,
@@ -485,15 +491,17 @@ export function SheetBar({
       >
         <View nativeID={ids.back} style={[styles.side, even]}>
           <View onLayout={wider('back')}>
-            <LinkButton
-              label={back}
-              size={17}
-              weight="regular"
-              off={waits}
-              onPress={onBack}
-              style={styles.barBack}
-              testID={`${testID}.back`}
-            />
+            {back != null && (
+              <LinkButton
+                label={back}
+                size={17}
+                weight="regular"
+                off={waits}
+                onPress={onBack}
+                style={styles.barBack}
+                testID={`${testID}.back`}
+              />
+            )}
           </View>
         </View>
         {titled && !stacked && heading}
@@ -542,6 +550,7 @@ const styles = StyleSheet.create({
   buttonTint: { backgroundColor: tokens.colorAccentTint },
   buttonOff: { backgroundColor: '#EDEDF2' },
   buttonWords: { flexShrink: 1, textAlign: 'center' },
+  buttonWhole: { flex: 1, minWidth: 0 },
   round: PRESS_ROUND,
   barPill: {
     minHeight: 36,

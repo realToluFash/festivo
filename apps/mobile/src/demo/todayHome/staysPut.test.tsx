@@ -134,7 +134,7 @@ describe('an iPad that is turned (sc-203809)', () => {
     spot.moves((to) => went.push(to));
     spot.coverEnds(300);
     spot.laidOut(800, 600);
-    spot.grew(2000);
+    spot.grew(800, 2000);
     spot.scrolled(y, 800);
     spot.coverEnds(240);
     spot.laidOut(1100, 500);

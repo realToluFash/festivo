@@ -1,5 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { type ReactNode, useCallback, useMemo, useState } from 'react';
+import { I18nextProvider } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -13,9 +14,10 @@ import { useCoverStatusBar } from '../Welcome.tsx';
 import { layoutOf } from '../../components/settingsShell.ts';
 import { settingsHref } from '../settings/Route.tsx';
 import { lookingAs } from '../settings/sample.ts';
-import { calendarStateOf } from './CalendarModel.ts';
-import { CalendarPage } from './CalendarPage.tsx';
-import { placesOf } from './CalendarOrgs.ts';
+import { placesOf } from './calendarPlaces.ts';
+import { CalendarScreen } from './CalendarScreen.tsx';
+import { languageOf, speechIn } from './calendarSpeech.ts';
+import { stateNamed } from './calendarStates.ts';
 import { type Shell, ShellContext, type ShellSection } from '../../components/settingsShell.ts';
 import { PageToast } from '../../components/Summary.tsx';
 
@@ -87,19 +89,26 @@ export function CalendarShell({
   );
 }
 
-/** /demo/calendar: weeks as lanes, with ?state= for each of its states. */
+/** /demo/calendar, with ?state= for each of its states and ?words= for their language. */
 export function CalendarRoute() {
-  const params = useLocalSearchParams<{ state?: string; switcher?: string }>();
-  const state = calendarStateOf(params.state);
+  const params = useLocalSearchParams<{
+    state?: string;
+    words?: string;
+    switcher?: string;
+    n?: string;
+  }>();
+  const state = stateNamed(params.state);
+  const language = languageOf(params.words);
 
   return (
-    <CalendarShell
-      key={`${state ?? ''}:${params.switcher ?? ''}`}
-      switcher={params.switcher}
-      places={placesOf(state)}
+    <I18nextProvider
+      key={`${state}.${language}.${params.switcher ?? ''}.${params.n ?? ''}`}
+      i18n={speechIn(language).i18n}
     >
-      <CalendarPage state={state} />
-    </CalendarShell>
+      <CalendarShell switcher={params.switcher} places={placesOf(state)}>
+        <CalendarScreen state={state} language={language} />
+      </CalendarShell>
+    </I18nextProvider>
   );
 }
 

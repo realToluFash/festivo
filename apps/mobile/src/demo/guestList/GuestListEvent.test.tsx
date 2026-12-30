@@ -804,6 +804,13 @@ describe('the offline band over a list that is narrowed (sc-190518)', () => {
   const SHORT = 60;
   const TALLER = 160;
   const inList = () => host.querySelector('[data-testid="list"] [data-testid="band"]') != null;
+  const backOnline = () =>
+    act(() => {
+      const now = visitNow();
+      const told = now.events[WEDDING.id]?.told;
+      if (told == null) throw new Error('no event to be back online for');
+      keepVisit(kept(now, WEDDING.id, { told: { ...told, offlineAsOf: null } }));
+    });
 
   it.each([
     ['moves with the list for a taller', SHORT, TALLER],
@@ -864,15 +871,26 @@ describe('the offline band over a list that is narrowed (sc-190518)', () => {
     expect(inList()).toBe(true);
     scrolledTo(from);
     laid.movedTo = null;
-    act(() => {
-      const now = visitNow();
-      const told = now.events[WEDDING.id]?.told;
-      if (told == null) throw new Error('no event to be back online for');
-      keepVisit(kept(now, WEDDING.id, { told: { ...told, offlineAsOf: null } }));
-    });
+    backOnline();
 
     expect(all('band')).toEqual([]);
     expect(laid.movedTo).toBe(to);
+  });
+
+  it.each(
+    (['portrait', 'landscape'] as const).flatMap((layout) =>
+      [1, LARGEST].map((scale) => [layout, scale] as const),
+    ),
+  )('keeps the row being read on an iPad too, %s, text ×%d', (layout, scale) => {
+    shell.textScale = scale;
+    draw('offline', layout);
+    expect([all('band').length, inList()]).toEqual([1, false]);
+    scrolledTo(700);
+    laid.movedTo = null;
+    backOnline();
+
+    expect(all('band')).toEqual([]);
+    expect(laid.movedTo).toBe(700 - BAND_TALL);
   });
 });
 

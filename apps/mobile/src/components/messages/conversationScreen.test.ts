@@ -24,7 +24,9 @@ const followUpPage = messages.slice(
 
 describe('An opened message on its own screen (sc-125896)', () => {
   it('leaves the frame’s header, list and tab bar as they were under it on a phone, as ux has it on #129742', () => {
-    expect(messages).toContain("const ownBar = phone && open?.kind === 'new';");
+    expect(messages).toContain(
+      "const ownBar = phone && (open?.kind === 'new' || givingWay != null);",
+    );
   });
 
   it('is laid over the whole frame, as the demo’s EventFrame overlay, and goes with Back', () => {
@@ -130,9 +132,12 @@ describe('An opened message on its own screen (sc-125896)', () => {
 
   it('is pushed over the list, which stays mounted and silent under it', () => {
     expect(messages).toMatch(
-      /const pushed = pushedOpen \? \(\s*<Pushed key=\{openId\} drag=\{swipe\.taking \? swipe\.shift : undefined\}>\s*\{page\}/,
+      /const pushed = pushedOpen \? \(\s*<Pushed\s+key=\{openId\}\s+drag=\{swipe\.taking \? swipe\.shift : undefined\}\s+inPlace=\{givingWay != null\}\s+onDrawn=\{checkGaveWay\}\s*>\s*\{page\}/,
     );
-    expect(messages).toContain('{page != null && !pushedOpen ? (');
+    expect(messages).toContain(
+      'const underPushed = pushedOpen ? (givingWay == null ? null : newPage) : page;',
+    );
+    expect(messages).toContain('{underPushed != null ? (');
     expect(messages).toContain(
       "importantForAccessibility={pushedOpen ? 'no-hide-descendants' : 'auto'}",
     );
@@ -334,10 +339,18 @@ describe('Who it reached on a phone (sc-3966, ux #131070)', () => {
       /<View style=\{styles\.reachedPhone\}>\s*<View style=\{styles\.reachedTop\}>/,
     );
     expect(messages).toContain('reachedPhone: { gap: tokens.spaceXl },');
+    expect(reached).toMatch(/style=\{styles\.reachedName\}\s*>\s*\{title\}/);
+    expect(messages).toContain('reachedName: { letterSpacing: -0.5, lineHeight: 26 * 1.15 },');
     expect(reached.indexOf('styles.reachedTop')).toBeLessThan(
       reached.indexOf('styles.reachedTitle'),
     );
     expect(reached.indexOf('styles.reachedTitle')).toBeLessThan(reached.indexOf('{reachedLine}'));
+  });
+
+  it('leaves the room under Resend to the tablet’s pane, as the demo does', () => {
+    expect(
+      messages.match(/bottom=\{phone \? Math\.max\(insets\.bottom, tokens\.spaceLg\) : 0\}/g),
+    ).toHaveLength(2);
   });
 
   it('shows the sent metadata in every layout’s Who it reached header regardless of who is left', () => {

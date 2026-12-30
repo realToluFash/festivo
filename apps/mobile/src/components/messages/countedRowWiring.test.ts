@@ -40,9 +40,9 @@ const { MessageListRow } = await import('./MessageListRow.tsx');
 const page = readFileSync(join('src', 'components', 'messages', 'EventMessages.tsx'), 'utf8');
 const row = readFileSync(join('src', 'components', 'messages', 'MessageListRow.tsx'), 'utf8');
 
-it('allows the full Change title to wrap in the Messages list', () => {
+it('lets a Change title and a sent message’s title wrap in the Messages list, and holds an unsent one to a line', () => {
   expect(page).toMatch(
-    /title: messageTitle\(t, first\),\s*titleLines: first\.kind === 'change' \? 0 : 1,/,
+    /title: messageTitle\(t, first\),\s*titleLines: first\.kind === 'change' \|\| first\.state === 'sent' \? 0 : 1,/,
   );
 });
 

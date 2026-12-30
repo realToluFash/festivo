@@ -384,6 +384,11 @@
     scrollbar-width: none;
   }
 
+  /* New event's time zone sits above its currency, each the form's width, so a city and its offset are not squeezed into half of it (sc-220501). */
+  .ev-new-form .ev-new-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   /* The strip clips, so the ring draws inside the tab rather than 4 px past it. */
   .ev.fits-phone [id^='ev-tab-'].ev-tab:focus-visible {
     outline-offset: -2px;
