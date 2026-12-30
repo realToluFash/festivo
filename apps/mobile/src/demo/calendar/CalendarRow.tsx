@@ -77,9 +77,11 @@ function Hour({ row, reading }: { row: Row; reading: Reading }) {
     );
   if (row.kind === 'event')
     return (
-      <Words {...look} style={[{ width }, styles.close]}>
-        {speech.t('todayScreen.allDay').replace(' ', '\n')}
-      </Words>
+      <View style={{ width }}>
+        <Words {...look} style={styles.close}>
+          {speech.t('todayScreen.allDay').replace(' ', '\n')}
+        </Words>
+      </View>
     );
 
   return (
