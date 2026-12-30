@@ -118,17 +118,18 @@ export function DatesForm({
     setEndChosen(true);
     setLeft({ endMoved: null, changed: moved.changed });
   };
-  const opensOn = (moment: Moment): Wall => {
-    const { date, time } = moment === 'ends' && ends.date !== '' ? ends : starts;
-
-    return { date: date || (among?.today ?? date), time };
-  };
+  /** A day chosen alone leaves its time not chosen. */
+  const opensOn = (mode: Picking['mode']): Wall => ({
+    date: starts.date || (among?.today ?? ''),
+    time: mode === 'time' ? starts.time : '',
+  });
   const pick = (moment: Moment, mode: Picking['mode'], from: Opener) =>
     onMoment(
       {
         title: timesIn(speech, draft.zone),
         mode,
-        field: opensOn(moment),
+        field: moment === 'starts' ? starts : ends,
+        opensOn: opensOn(mode),
         take: moment === 'starts' ? takeStart : takeEnd,
       },
       from,

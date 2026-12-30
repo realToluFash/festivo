@@ -8,11 +8,11 @@ import {
   useContext,
   useImperativeHandle,
   useRef,
+  useState,
 } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { Picking } from '../../components/MomentPick.tsx';
 import type { Shell } from '../../components/settingsShell.ts';
 import { shell } from '../addingGuests/drawnForTests.tsx';
 import type { PartActions } from '../coverEditor/CoverPart.tsx';
@@ -26,7 +26,7 @@ import { CREATING_MS, LINGERS_MS, OPENING_MS } from './useNewEvent.ts';
 
 const drawn = vi.hoisted(() => () => import('../addingGuests/drawnForTests.tsx'));
 const seen = vi.hoisted(() => ({
-  picks: { date: '', time: '' },
+  choose: (_: Date) => undefined as void,
   opensOn: [] as string[],
   said: [] as (string | null)[],
   focus: [] as string[],
@@ -72,22 +72,39 @@ vi.mock('../../components/Field.tsx', async () => {
 });
 vi.mock('../../components/ListPicker.tsx', () => ({ ListPicker: () => null }));
 vi.mock('../../components/MessageMarks.tsx', () => ({ MessageGlyph: () => null }));
-vi.mock('../../components/MomentPick.tsx', () => ({
-  pick: (picking: Picking, hold: (picking: Picking) => void) => {
-    seen.opensOn.push(`${picking.mode} ${picking.field.date} ${picking.field.time}`);
-    hold(picking);
+vi.mock('@react-native-community/datetimepicker', () => ({
+  default: function Calendar({
+    value,
+    mode,
+    onChange,
+  }: {
+    value: Date;
+    mode: string;
+    onChange: (event: unknown, picked: Date) => void;
+  }) {
+    useState(() => seen.opensOn.push(`${mode} ${value.toISOString().slice(0, 16)}`));
+    seen.choose = (picked) => onChange({}, picked);
+
+    return null;
   },
-  PickerLayer: ({ picking, onClose }: { picking: Picking; onClose: () => void }) => (
-    <button
-      data-testid="done"
-      onClick={() => {
-        picking.take({ ...picking.field, [picking.mode]: seen.picks[picking.mode] });
-        onClose();
-      }}
-    />
-  ),
-  rememberOpener: () => undefined,
+  DateTimePickerAndroid: {},
 }));
+vi.mock('../../../modules/day-choice/index.ts', () => ({ DayChoiceView: null }));
+vi.mock('react-i18next', async (original) => {
+  const words = { t: (key: string) => key };
+
+  return { ...(await original<object>()), useTranslation: () => words };
+});
+vi.mock('../../components/SettingsParts.tsx', async () => {
+  const { Pressable } = (await drawn()).REACT_NATIVE;
+
+  return {
+    Pill: ({ label, ...pill }: { label: string; onPress: () => void; testID: string }) => (
+      <Pressable {...pill} accessibilityLabel={label} />
+    ),
+  };
+});
+vi.mock('../../components/Title.tsx', () => ({ CappedWholeWords: () => null }));
 vi.mock('../../components/ReadOut.tsx', async () => {
   const { useEffect } = await import('react');
   const say = (words: string | null | undefined) => {
@@ -240,6 +257,7 @@ vi.mock('../writeToGuests/WriteLayer.tsx', () => ({
 
 const NAME = 'Adaeze & Tunde’s wedding';
 const LEFT_BY = 'demo.newEvent.leaving';
+const HINT = 'Type at least 3 characters to see suggestions.';
 
 let host: HTMLElement;
 let root: Root;
@@ -281,11 +299,13 @@ const type = (id: string, words: string) =>
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, words);
     field.dispatchEvent(new Event('input', { bubbles: true }));
   });
-const pick = (id: string, picks: Partial<typeof seen.picks>) => {
-  seen.picks = { date: '', time: '', ...picks };
-  click(part(`dates.${id}`));
-  loose('done');
+const openPicker = (id: string) => click(part(`dates.${id}`));
+const pick = (id: string, { date = '2026-01-01', time = '12:00' }) => {
+  openPicker(id);
+  act(() => seen.choose(new Date(`${date}T${time}:00Z`)));
+  loose('events.pick.done');
 };
+const scrim = () => host.querySelector<HTMLElement>('[data-modal="true"] > [aria-label]');
 const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
 const create = () => press('create');
 const goesThrough = () => {
@@ -325,7 +345,11 @@ describe('from an empty form to the event', () => {
     pick('starts.date', { date: '2026-11-05' });
     pick('starts.time', { time: '18:00' });
     pick('ends.time', { time: '23:30' });
-    expect(seen.opensOn).toEqual(['date 2026-10-24 ', 'time 2026-11-05 ', 'time 2026-11-05 ']);
+    expect(seen.opensOn).toEqual([
+      'date 2026-10-24T12:00',
+      'time 2026-11-05T12:00',
+      'time 2026-11-05T12:00',
+    ]);
     create();
     expect(at('create')?.textContent).toBe('Creating…');
     expect(seen.said).toContain('Creating…');
@@ -446,8 +470,11 @@ describe('a refused press', () => {
     draw('refused-end-host');
     expect(at('summary')?.textContent).toContain('Ends, Host 2.');
     pick('ends.date', { date: '2026-11-07' });
-    expect(at('summary')?.textContent).toContain('Host 2.');
+    expect(chosen('dates.ends.date')).toContain('2026');
+    expect(chosen('dates.ends.time')).toBe('Ends, Time, Not chosen');
+    expect(at('summary')?.textContent).toBe('2 required fields are missingEnds, Host 2.');
     pick('ends.time', { time: '15:00' });
+    expect(at('summary')?.textContent).toBe('1 required field is missingHost 2.');
     type('hosts.name.2', 'Tunde Bakare');
     expect(at('summary')).toBeNull();
     create();
@@ -491,6 +518,38 @@ describe('a refused press', () => {
   ])('is told in %s', (language, title) => {
     draw('refused', { language });
     expect(at('summary')?.textContent).toContain(title);
+  });
+});
+
+describe('a calendar closed with no day chosen', () => {
+  const dates = () =>
+    ['starts.date', 'starts.time', 'ends.date', 'ends.time'].map((id) => chosen(`dates.${id}`));
+
+  it.each<[string, StateKey, string]>([
+    ['starts.date', 'empty', 'date 2026-10-24T12:00'],
+    ['ends.date', 'empty', 'date 2026-10-24T12:00'],
+    ['ends.date', 'refused-end-host', 'date 2026-11-05T12:00'],
+  ])('leaves %s as it was, from %s', (id, state, opensOn) => {
+    draw(state);
+    const was = [dates(), at('summary')?.textContent, seen.prevents];
+    expect(chosen(`dates.${id}`)).toContain('Not chosen');
+    openPicker(id);
+    expect(seen.opensOn).toEqual([opensOn]);
+    expect(scrim()?.getAttribute('aria-label')).toBe('toast.close');
+    click(scrim());
+
+    expect(scrim()).toBeNull();
+    expect([dates(), at('summary')?.textContent, seen.prevents]).toEqual(was);
+  });
+
+  it('keeps a day that was chosen', () => {
+    draw('empty');
+    openPicker('starts.date');
+    act(() => seen.choose(new Date('2026-11-05T12:00:00Z')));
+    click(scrim());
+
+    expect(chosen('dates.starts.date')).toContain('2026');
+    expect(chosen('dates.starts.time')).toBe('Starts, Time, Not chosen');
   });
 });
 
@@ -603,6 +662,18 @@ describe('a venue in another time zone', () => {
       timeZone: 'Europe/London',
       venue: { address: '18 Admiralty Way, Lekki, Lagos' },
     });
+  });
+
+  it('is no longer asked about once the Time zone card has it', () => {
+    choose();
+    expect(part('venue.zone')).not.toBeNull();
+    expect(says()).not.toContain(HINT);
+    press('zone.zone');
+    click(at('demo.editPart.zone.of.Africa/Lagos'));
+
+    expect(says()).toContain('When Times in Lagos');
+    expect(part('venue.zone')).toBeNull();
+    expect(says()).toContain(HINT);
   });
 
   it('moves a time its clocks skip, whichever way the zone is chosen', () => {

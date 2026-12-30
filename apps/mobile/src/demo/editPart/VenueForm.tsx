@@ -65,6 +65,7 @@ export function VenueForm({
   const { address, zone } = draft;
   const [chosen, setChosen] = useState(address === (event.venue?.address ?? '') || offers != null);
   const [offered, setOffered] = useState(offers);
+  const asked = offered === zone ? null : offered;
   const field = useRef<TextInputInstance>(null);
   const offer = useRef<ViewInstance>(null);
   const found = useMemo(
@@ -144,7 +145,7 @@ export function VenueForm({
               <HelpLine words={missing} glyph="warn" testID={`${ID}.down`} />
             ) : below != null ? (
               <HelpLine words={below} testID={`${ID}.below`} />
-            ) : offered != null ? undefined : (
+            ) : asked != null ? undefined : (
               t('eventForm.venueAddressHint')
             )
           }
@@ -155,14 +156,14 @@ export function VenueForm({
           testID={`${ID}.address`}
         />
         {found.length > 0 && <Suggestions found={found} first={first} onChoose={choose} />}
-        {offered != null && (
+        {asked != null && (
           <View ref={offer} collapsable={false} style={styles.offer}>
             <ZoneOffer
-              venue={offered}
+              venue={asked}
               zone={zone}
               off={hold !== 'none'}
               onUse={() => {
-                onDraft({ zone: offered });
+                onDraft({ zone: asked });
                 setOffered(null);
                 toAddress();
               }}
