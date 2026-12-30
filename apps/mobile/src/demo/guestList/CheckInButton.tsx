@@ -7,7 +7,6 @@ import { useListWords } from './GuestListSpeech.tsx';
 
 export const STOPS_HERE = 'Check-in is not part of this demo.';
 
-/** The door has no demo yet, so the button says before a press that it leads nowhere (sc-190518, GL-11). */
 export function CheckInButton({ full, onElse }: { full: boolean; onElse: (what: string) => void }) {
   const { WORDS } = useListWords();
 
