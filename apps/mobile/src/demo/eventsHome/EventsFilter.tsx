@@ -564,7 +564,8 @@ function useFilter({ filters, level, typed, hosts, now, speech, onFilters }: Fil
       {
         title: speech.t(`eventsSearch.${end}`),
         mode: 'date',
-        field: { date: dates[end] === '' ? today : dates[end], time: '12:00' },
+        field: { date: dates[end], time: '12:00' },
+        opensOn: { date: today, time: '12:00' },
         take: ({ date }) => put({ ...dates, [end]: date }),
       },
       setPicking,
