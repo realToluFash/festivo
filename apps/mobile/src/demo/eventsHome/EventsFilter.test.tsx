@@ -14,6 +14,8 @@ interface Drawn {
   accessibilityLabel?: string;
   accessibilityState?: { checked?: boolean };
   onPress?: () => void;
+  onLayout?: (event: { nativeEvent: { layout: { width: number } } }) => void;
+  style?: unknown;
 }
 interface Pick {
   field: { date: string };
@@ -24,11 +26,17 @@ const seen = vi.hoisted(() => ({
   pick: null as Pick | null,
   said: [] as string[],
   focused: vi.fn(),
+  widest: 60,
+  days: {} as Drawn,
 }));
 
 vi.mock('react-native', () => ({
   StyleSheet: { create: (styles: unknown) => styles },
-  View: ({ children, testID }: Drawn) => <div data-testid={testID}>{children}</div>,
+  View: ({ children, ...rest }: Drawn) => {
+    if (rest.testID?.endsWith('filter.days') === true) seen.days = rest;
+
+    return <div data-testid={rest.testID}>{children}</div>;
+  },
 }));
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 34, left: 0, right: 0 }),
@@ -113,6 +121,7 @@ vi.mock('../writeToGuests/WriteParts.tsx', () => ({
 }));
 vi.mock('./EventsParts.tsx', () => ({
   RAISED: '',
+  useWidest: () => ({ widest: seen.widest, measure: null }),
   TextAction: ({ label, onPress, testID }: { label: string } & Drawn) => (
     <button data-testid={testID} onClick={onPress}>
       {label}
@@ -223,6 +232,23 @@ describe('Between dates (sc-204075)', () => {
     expect(held.when).toEqual({ kind: 'any' });
     chooses('to', '2026-11-01');
     expect(held.when).toEqual({ kind: 'between', from: '2026-11-01', to: '2026-11-01' });
+  });
+
+  it.each([
+    [60, false],
+    [120, true],
+  ])('puts To under From where a date %d wide would break (%s)', (widest, under) => {
+    seen.widest = widest;
+    draw({
+      starts: NO_EVENTS_FILTERS,
+      level: 'when',
+      typed: { from: '2026-11-15', to: '2026-11-20' },
+    });
+    act(() => seen.days.onLayout?.({ nativeEvent: { layout: { width: 240 } } }));
+    expect([seen.days.style].flat()).toEqual([
+      expect.objectContaining({ flexDirection: 'row' }),
+      under && { flexDirection: 'column' },
+    ]);
   });
 
   it('gives way to a preset', () => {

@@ -43,7 +43,7 @@ import { BarPill, SheetBar } from '../writeToGuests/WriteParts.tsx';
 import { type RangeFault, READER_ZONE, rangeFault } from './eventsHomeRules.ts';
 import type { Level } from './eventsHomeStates.ts';
 import { backwardsWords, filterWords, stillWords } from './eventsHomeWords.ts';
-import { RAISED, TextAction } from './EventsParts.tsx';
+import { RAISED, TextAction, useWidest } from './EventsParts.tsx';
 
 type Down = Exclude<Level, 'top'>;
 
@@ -242,33 +242,35 @@ function PickRow({
   );
 }
 
+const DAY = 14.5;
+const DAY_MARK = 15;
+const DAY_SIDES = 2 * tokens.spaceSm + tokens.spaceXxs;
+
 function DayBox({
   label,
-  day,
-  today,
+  words,
+  none,
+  whole,
   bad,
   line,
-  speech,
   onPress,
   placed,
   testID,
 }: {
   label: string;
-  day: string;
-  today: string;
+  words: string;
+  none: boolean;
+  whole: boolean;
   bad: boolean;
   line: string | null;
-  speech: Speech;
   onPress: () => void;
   placed: RefObject<ViewInstance | null>;
   testID: string;
 }) {
-  const mark = useMarkSize(15);
-  const none = day === '';
-  const words = none ? speech.t('eventForm.notChosen') : shortDay(day, today, speech);
+  const mark = useMarkSize(DAY_MARK);
 
   return (
-    <View style={[styles.day, useStacked() && styles.dayWhole]}>
+    <View style={[styles.day, whole && styles.dayWhole]}>
       <Words size={13} weight="semibold" ink={tokens.colorInkSecondary}>
         {label}
       </Words>
@@ -285,7 +287,7 @@ function DayBox({
       >
         <Glyph name="calendar" size={mark} ink={tokens.colorInkSecondary} weight={2.1} />
         <Wording
-          size={14.5}
+          size={DAY}
           line={1.25}
           weight="semibold"
           ink={none ? tokens.colorInkSecondary : tokens.colorInk}
@@ -299,7 +301,7 @@ function DayBox({
   );
 }
 
-/** From and To, and under them what is wrong with the two and what goes on applying until they are right. */
+/** From and To, side by side while each date is whole there, and under them what is wrong with the two and what goes on applying until they are right. */
 function Between({
   dates,
   fault,
@@ -324,11 +326,22 @@ function Between({
   const wrong = fault === 'backwards' ? backwardsWords() : null;
   const still = fault == null ? null : stillWords(applied, now, speech);
   useReadOut(wrong == null ? null : `${wrong} ${still}`);
-  const box = { dates, today, speech };
+  const [row, setRow] = useState(0);
+  const mark = useMarkSize(DAY_MARK);
+  const words = (day: string) =>
+    day === '' ? t('eventForm.notChosen') : shortDay(day, today, speech);
+  const { widest, measure } = useWidest([words(dates.from), words(dates.to)], DAY, 'semibold');
+  const each = (row - tokens.spaceMd) / 2;
+  const under = big || (row > 0 && widest != null && DAY_SIDES + mark + widest > each);
 
   return (
     <View style={styles.between} testID="demo.eventsHome.filter.dates">
-      <View style={[styles.days, big && styles.daysStacked]}>
+      {measure}
+      <View
+        style={[styles.days, under && styles.daysStacked]}
+        onLayout={({ nativeEvent }) => setRow(nativeEvent.layout.width)}
+        testID="demo.eventsHome.filter.days"
+      >
         {(['from', 'to'] as const).map((end) => {
           const opener = end === 'from' ? from : to;
 
@@ -336,8 +349,9 @@ function Between({
             <DayBox
               key={end}
               label={t(`eventsSearch.${end}`)}
-              day={box.dates[end]}
-              {...{ today, speech }}
+              words={words(dates[end])}
+              none={dates[end] === ''}
+              whole={under}
               bad={end === 'to' && wrong != null}
               line={end === 'to' ? wrong : null}
               placed={opener}
@@ -748,9 +762,9 @@ const styles = StyleSheet.create({
     minHeight: tokens.sizeHit,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: tokens.spaceXs,
+    gap: tokens.spaceXxs,
     paddingVertical: tokens.spaceXxs,
-    paddingHorizontal: tokens.spaceMd,
+    paddingHorizontal: tokens.spaceSm,
     borderRadius: 12,
     backgroundColor: tokens.colorNeutralFill,
   },
