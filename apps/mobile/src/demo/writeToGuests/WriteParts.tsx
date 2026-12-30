@@ -1,5 +1,6 @@
 import { type ComponentProps, type ReactNode, type Ref, useState } from 'react';
 import {
+  type LayoutChangeEvent,
   Platform,
   type StyleProp,
   StyleSheet,
@@ -375,17 +376,22 @@ export function SheetBar({
   onBack,
   waits = false,
   end,
-  stacked,
+  stacked: large,
   gutter,
   testID,
 }: BarProps) {
-  const [side, setSide] = useState(0);
+  const [wide, setWide] = useState({ back: 0, end: 0 });
   const [row, setRow] = useState(0);
   const [longest, setLongest] = useState(0);
-  // As iOS's own bar does: a title that cannot stand in the middle with its words whole stands in what is left.
-  const middle = row === 0 || 2 * (side + styles.barRow.gap) + longest <= row;
-  const even = side > 0 && middle && !stacked && [styles.sideEven, { minWidth: side }];
-  const wider = (width: number) => setSide((was) => Math.max(was, Math.ceil(width)));
+  const side = Math.max(wide.back, wide.end);
+  const holds = (sides: number) => row === 0 || sides + 2 * styles.barRow.gap + longest <= row;
+  // Whole words come first: a title leaves the middle for what the two sides leave it, as in iOS's own bar, and then goes under them.
+  const stacked = large || !holds(wide.back + wide.end);
+  const even = side > 0 && holds(2 * side) && !stacked && [styles.sideEven, { minWidth: side }];
+  const wider = (which: keyof typeof wide) => (event: LayoutChangeEvent) => {
+    const width = Math.ceil(event.nativeEvent.layout.width);
+    setWide((was) => ({ ...was, [which]: Math.max(was[which], width) }));
+  };
   const close = under != null && !stacked;
   const ids = {
     back: `${testID}.backs`,
@@ -441,22 +447,18 @@ export function SheetBar({
           {event}
         </View>
       )}
-      {titled && !stacked && titleLines == null && (
+      {titled && !large && titleLines == null && (
         <Measured>
-          {title.split(' ').map((word, at) => (
-            <View
-              key={`${at}|${word}`}
-              style={styles.barWord}
-              onLayout={({ nativeEvent }) => {
-                const width = Math.ceil(nativeEvent.layout.width);
-                setLongest((was) => Math.max(was, width));
-              }}
-            >
-              <PillWords size={17} line={1.3} weight="bold">
+          <View
+            style={styles.barLongest}
+            onLayout={(event) => setLongest(Math.ceil(event.nativeEvent.layout.width))}
+          >
+            {title.split(' ').map((word, at) => (
+              <PillWords key={`${at}|${word}`} size={17} line={1.3} weight="bold">
                 {word}
               </PillWords>
-            </View>
-          ))}
+            ))}
+          </View>
         </Measured>
       )}
       <View
@@ -464,7 +466,7 @@ export function SheetBar({
         style={[styles.barRow, stacked && styles.barWraps]}
       >
         <View nativeID={ids.back} style={[styles.side, even]}>
-          <View onLayout={(event) => wider(event.nativeEvent.layout.width)}>
+          <View onLayout={wider('back')}>
             <LinkButton
               label={back}
               size={17}
@@ -477,7 +479,7 @@ export function SheetBar({
         </View>
         {titled && !stacked && heading}
         <View nativeID={ids.end} style={[styles.side, styles.sideEnd, even]}>
-          <View onLayout={(event) => wider(event.nativeEvent.layout.width)}>{end}</View>
+          <View onLayout={wider('end')}>{end}</View>
         </View>
       </View>
       {titled && stacked && <View style={styles.barUnder}>{heading}</View>}
@@ -552,7 +554,7 @@ const styles = StyleSheet.create({
   barNamed: { marginBottom: -8 },
   barUnderEvent: { marginVertical: 8 },
   barRow: { minHeight: 55, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  barWord: { alignSelf: 'flex-start' },
+  barLongest: { alignSelf: 'flex-start' },
   barWraps: { flexWrap: 'wrap', rowGap: 4 },
   barTitle: { flexShrink: 1, textAlign: 'center' },
   barTitles: { alignItems: 'center' },

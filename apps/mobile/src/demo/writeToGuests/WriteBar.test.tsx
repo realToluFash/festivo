@@ -187,7 +187,7 @@ it('has the event over the title, out of the way of a press, and read after it',
   ]);
 });
 
-it('stands its title in the middle until a word of it would break there', () => {
+it('stands its title in the middle, then beside it, then under the sides, as its words need', () => {
   act(() =>
     root.render(
       <SheetBar
@@ -209,11 +209,18 @@ it('stands its title in the middle until a word of it would break there', () => 
     ['backs', 'ends'].map(
       (id) => host.querySelector<HTMLElement>(`[data-id="bar.${id}"]`)?.dataset['least'],
     );
-  lay(38, 45, 373, 62, 154);
-  expect(sides()).toEqual(['154', '154']);
-  lay(38, 45, 335, 62, 154);
+  const beside = () => {
+    const title = host.querySelector('[data-id="bar.titled"]');
 
-  expect(sides()).toEqual([undefined, undefined]);
+    return title?.parentElement === host.querySelector('[data-id="bar.ends"]')?.parentElement;
+  };
+  lay(45, 373, 62, 154);
+  expect([sides(), beside()]).toEqual([['154', '154'], true]);
+  lay(45, 335, 62, 154);
+  expect([sides(), beside()]).toEqual([[undefined, undefined], true]);
+  lay(61, 335, 84, 183);
+
+  expect([sides(), beside()]).toEqual([[undefined, undefined], false]);
 });
 
 it('gives a bar’s 36 high pill 44 to press, and no more room in its row', () => {
