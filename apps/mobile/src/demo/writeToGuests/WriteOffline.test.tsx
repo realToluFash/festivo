@@ -166,10 +166,12 @@ const typed = (left: number, page: Drawing = {}) => {
   return stands();
 };
 const find = (testID: string) => host.querySelector<HTMLElement>(`[data-testid="${testID}"]`);
+const titleStands = (row: HTMLElement | null) =>
+  row == null ? 'in the bar' : row.dataset.wide == null ? 'shown' : 'heard';
 const stands = () => ({
   over: find('band')?.textContent ?? null,
   inPage: find('demo.write.band') != null,
-  title: find('demo.write.titled')?.dataset.wide == null ? 'shown' : 'heard',
+  title: titleStands(find('demo.write.titled')),
 });
 const body = () => {
   const view = find('demo.write.composer.body');
@@ -367,6 +369,17 @@ describe('Try again of a band that is in the page (WG-13)', () => {
     draw({ busy: true });
 
     expect(retry()?.dataset.busy).toBe('true');
+  });
+
+  it('takes no press while the foot cuts it either, and none of it is seen there', () => {
+    shell.down = { 'demo.write.band': 100 };
+    typed(0);
+    expect(retry()?.dataset.touch).toBe('none');
+    expect(find('demo.write.cover')).not.toBeNull();
+    shell.body.room = 300;
+    draw({ busy: true });
+
+    expect(find('demo.write.cover')).toBeNull();
   });
 
   it('leaves what is read where it is as the band comes and goes over it', () => {

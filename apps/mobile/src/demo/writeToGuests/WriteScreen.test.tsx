@@ -303,11 +303,11 @@ describe('a message with the keyboard up', () => {
   it('says each try that finds no connection once, and keeps the draft and the time (WG-13)', () => {
     open('typing-still-offline');
     const before = seen.box?.flow;
-    act(() => {
-      seen.retry();
-      seen.retry();
-    });
-    answered();
+    act(() => seen.retry());
+    act(() => vi.advanceTimersByTime(1100));
+    act(() => seen.retry());
+    act(() => vi.advanceTimersByTime(100));
+    expect(seen.heard).toEqual(['Still offline']);
     answered();
     expect(seen.heard).toEqual(['Still offline']);
     expect(lost()).toEqual(['2026-10-23T23:58', false]);
