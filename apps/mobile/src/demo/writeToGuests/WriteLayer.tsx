@@ -315,7 +315,7 @@ function useStand(
   drop: number,
   keys: number,
   most: number,
-  tall: boolean | number,
+  tall: boolean,
   dialog: number,
 ): (ViewStyle | false)[] {
   const layout = useShellLayout();
@@ -326,10 +326,9 @@ function useStand(
   if (form === 'page') return [styles.sheet, styles.fill, { marginTop: top }];
   if (layout === 'phone') {
     const room = height - top - keys;
+    const high = form === 'middle' ? Math.min(most, room) : room;
 
-    const high = typeof tall === 'number' ? Math.min(tall, room) : room;
-
-    return [styles.sheet, { maxHeight: room }, tall !== false && { height: high }];
+    return [styles.sheet, { maxHeight: room }, tall && { height: high }];
   }
   if (form === 'panel' || form === 'middle')
     return layout === 'landscape' && form === 'panel'
@@ -394,8 +393,7 @@ export function Over({
   at?: Spot | null;
   drop?: number;
   most?: number;
-  /** As tall as a phone has room for, or this tall where there is room for more. */
-  tall?: boolean | number;
+  tall?: boolean;
   /** How wide a panel is on an upright iPad. */
   dialog?: number;
   white?: boolean;

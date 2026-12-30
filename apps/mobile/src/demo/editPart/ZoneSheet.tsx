@@ -98,7 +98,8 @@ export function ZoneSheet({
     <Over
       form="middle"
       dialog={WIDE}
-      tall={LOW * Math.max(1, scale)}
+      tall
+      most={LOW * Math.max(1, scale)}
       onClose={onClose}
       head={
         <>
