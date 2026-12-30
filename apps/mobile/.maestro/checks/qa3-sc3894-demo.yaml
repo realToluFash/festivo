@@ -1,0 +1,80 @@
+# sc-3894 (qa3): the app demo's night in each move_ state and read_only at ORIENT, one screenshot each, for the side-by-side with the product. P prefixes the screenshots.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/night?state=move_places
+- extendedWaitUntil: { visible: 'Move: .*|{{t:runView.back}}', timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: ${P}-move_places
+- openLink: ${METRO_URL}/--/demo/night?state=move_changes
+- extendedWaitUntil: { visible: 'Move: .*|{{t:runView.back}}', timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: ${P}-move_changes
+- openLink: ${METRO_URL}/--/demo/night?state=move_collision
+- extendedWaitUntil: { visible: 'Move: .*|{{t:runView.back}}', timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: ${P}-move_collision
+- openLink: ${METRO_URL}/--/demo/night?state=move_stale_next
+- extendedWaitUntil: { visible: 'Move: .*|{{t:runView.back}}', timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: ${P}-move_stale_next
+- openLink: ${METRO_URL}/--/demo/night?state=move_stale
+- extendedWaitUntil: { visible: 'Move: .*|{{t:runView.back}}', timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: ${P}-move_stale
+- openLink: ${METRO_URL}/--/demo/night?state=move_gone_next
+- extendedWaitUntil: { visible: 'Move: .*|{{t:runView.back}}', timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: ${P}-move_gone_next
+- openLink: ${METRO_URL}/--/demo/night?state=move_gone
+- extendedWaitUntil: { visible: 'Move: .*|{{t:runView.back}}', timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: ${P}-move_gone
+- openLink: ${METRO_URL}/--/demo/night?state=move_none_left
+- extendedWaitUntil: { visible: 'Move: .*|{{t:runView.back}}', timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: ${P}-move_none_left
+- openLink: ${METRO_URL}/--/demo/night?state=move_deleted_next
+- extendedWaitUntil: { visible: 'Move: .*|{{t:runView.back}}', timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: ${P}-move_deleted_next
+- openLink: ${METRO_URL}/--/demo/night?state=move_deleted
+- extendedWaitUntil: { visible: 'Move: .*|{{t:runView.back}}', timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: ${P}-move_deleted
+- openLink: ${METRO_URL}/--/demo/night?state=move_offline_next
+- extendedWaitUntil: { visible: 'Move: .*|{{t:runView.back}}', timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: ${P}-move_offline_next
+- openLink: ${METRO_URL}/--/demo/night?state=move_offline
+- extendedWaitUntil: { visible: 'Move: .*|{{t:runView.back}}', timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: ${P}-move_offline
+- openLink: ${METRO_URL}/--/demo/night?state=move_no_times
+- extendedWaitUntil: { visible: 'Move: .*|{{t:runView.back}}', timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: ${P}-move_no_times
+- openLink: ${METRO_URL}/--/demo/night?state=move_outside
+- extendedWaitUntil: { visible: 'Move: .*|{{t:runView.back}}', timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: ${P}-move_outside
+- openLink: ${METRO_URL}/--/demo/night?state=move_moved
+- extendedWaitUntil: { visible: 'Move: .*|{{t:runView.back}}', timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: ${P}-move_moved
+- openLink: ${METRO_URL}/--/demo/night?state=move_undo_refused
+- extendedWaitUntil: { visible: 'Move: .*|{{t:runView.back}}', timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: ${P}-move_undo_refused
+- openLink: ${METRO_URL}/--/demo/night?state=move_undo_deleted
+- extendedWaitUntil: { visible: 'Move: .*|{{t:runView.back}}', timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: ${P}-move_undo_deleted
+- openLink: ${METRO_URL}/--/demo/night?state=move_undo_offline
+- extendedWaitUntil: { visible: 'Move: .*|{{t:runView.back}}', timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: ${P}-move_undo_offline
+- openLink: ${METRO_URL}/--/demo/night?state=read_only
+- extendedWaitUntil: { visible: 'Move: .*|{{t:runView.back}}', timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: ${P}-read_only

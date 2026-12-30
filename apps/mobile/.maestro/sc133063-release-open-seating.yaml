@@ -1,0 +1,10 @@
+# sc-133063, release build: signed in as EMAIL, ${EV}'s Seating opened on the Floor plan, left there for timed returns from the background.
+appId: com.soirely.app
+---
+- runFlow: release-sign-in.yaml
+- openLink: soirely://events/${EV}?area=seating
+- extendedWaitUntil:
+    visible:
+      id: 'seating.roomSurface'
+    timeout: 60000
+- takeScreenshot: release-tablet-seating

@@ -1,0 +1,60 @@
+# sc-191235: the conversation text-size demo at ${QUERY}: where it lands, the top, then the end with a draft typed and the keyboard dismissed. Needs ${QUERY}, ${SHOT}, ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/demo/conversation-text-size?${QUERY}
+- extendedWaitUntil:
+    visible:
+      id: 'demo.conversationTextSize.scroll'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: ${SHOT}-landing-demo
+- repeat:
+    times: 25
+    commands:
+      - swipe:
+          start: 50%, 15%
+          end: 50%, 90%
+          duration: 150
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'demo.conversationTextSize.back'
+    timeout: 5000
+- takeScreenshot: ${SHOT}-top-demo
+- scrollUntilVisible:
+    element:
+      id: 'demo.conversationTextSize.answer'
+    direction: DOWN
+    timeout: 90000
+- tapOn:
+    id: 'demo.conversationTextSize.answer'
+- inputText: 'Draft kept'
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - swipe:
+          start: 50%, 25%
+          end: 50%, 85%
+          duration: 500
+- scrollUntilVisible:
+    element:
+      id: 'demo.conversationTextSize.answer'
+    direction: DOWN
+    timeout: 60000
+- swipe:
+    start: 50%, 75%
+    end: 50%, 30%
+    duration: 500
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: 'Draft kept'
+    timeout: 5000
+- takeScreenshot: ${SHOT}-end-demo

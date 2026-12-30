@@ -1,0 +1,53 @@
+# sc-165763 (qa2): a cut-off turn's Try again that gets no stream leaves the input as it was.
+# Needs apps/mobile/.maestro/support/assistant-proxy/proxy.mjs
+# (PROXY_STATE set) on PROXY, with the emulator's API port reversed to it
+# (adb reverse tcp:28080 tcp:28290): GET PROXY/__next?m=<mode> makes the next chat answer
+# cut (a stream cut part way), down (no connection), busy, refused, failed, unavailable, or
+# nothing (the real API). Vars: ORIENT, EVENT, PROXY, MODE (busy, refused, failed, down),
+# TYPED (ASCII: Maestro types no diacritics on Android).
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT}
+- extendedWaitUntil: { visible: { id: 'assistant.button' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- tapOn: { id: 'assistant.button' }
+- extendedWaitUntil: { visible: { id: 'assistant.input' }, timeout: 15000 }
+- runFlow:
+    when: { visible: { id: 'assistant.startAgain' } }
+    commands:
+      - tapOn: { id: 'assistant.startAgain' }
+- evalScript: ${http.get(PROXY + '/__next?m=cut')}
+- tapOn: { id: 'assistant.input' }
+- inputText: '!long'
+- hideKeyboard
+- tapOn: { id: 'assistant.ask' }
+- extendedWaitUntil: { visible: { id: 'assistant.cutOff.tryAgain' }, timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- takeScreenshot: ${MODE}-1-cut-off
+# Empty input, refused
+- evalScript: ${http.get(PROXY + '/__next?m=' + MODE)}
+- tapOn: { id: 'assistant.cutOff.tryAgain' }
+- extendedWaitUntil: { visible: { id: 'assistant.notice' }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: 'assistant.cutOff.tryAgain', enabled: true }
+- assertNotVisible: { id: 'assistant.tryAgain' }
+- assertNotVisible: { text: '!long', id: 'assistant.input' }
+- takeScreenshot: ${MODE}-2-empty-refused
+# Typed input, refused
+- tapOn: { id: 'assistant.input' }
+- inputText: ${TYPED}
+- hideKeyboard
+- evalScript: ${http.get(PROXY + '/__next?m=' + MODE)}
+- tapOn: { id: 'assistant.cutOff.tryAgain' }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: 'assistant.input', text: '${TYPED}' }
+- takeScreenshot: ${MODE}-3-typed-refused
+- assertVisible: { id: 'assistant.cutOff.tryAgain', enabled: true }
+- assertNotVisible: { id: 'assistant.tryAgain' }
+# Goes through: one new turn below, the input still holds only what was typed
+- tapOn: { id: 'assistant.cutOff.tryAgain' }
+- extendedWaitUntil: { notVisible: { id: 'assistant.stop' }, timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: 'assistant.input', text: '${TYPED}' }
+- takeScreenshot: ${MODE}-4-through
