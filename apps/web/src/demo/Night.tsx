@@ -359,7 +359,9 @@ function NightBody({
 
   const words = crumbWords(locale);
   /** sc-220063: opened by the switch on the running Schedule at 320 px, the switch goes back to it. */
-  const from = useSearchParams()[0].get('from');
+  const [params] = useSearchParams();
+  const from = params.get('from');
+  const asked = params.get('locale');
 
   return (
     <div className="desk-page ev-page gs mn rv nt">
@@ -383,7 +385,12 @@ function NightBody({
             </ol>
           </nav>
           <nav className="nt-switch" aria-label={words.views}>
-            <Link to={from === 'narrowNight' ? scheduleAt(from, `locale=${locale}`) : scheduleAt()}>
+            <Link
+              to={scheduleAt(
+                from === 'narrowNight' ? from : undefined,
+                asked == null ? '' : `locale=${asked}`,
+              )}
+            >
               {words.title}
             </Link>
             <span aria-current="page">{words.run}</span>

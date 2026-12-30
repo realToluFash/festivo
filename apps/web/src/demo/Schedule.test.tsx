@@ -945,7 +945,8 @@ describe('Long rows inside the card from 641 to 720 px (sc-220062)', () => {
       SHEET.slice(SHEET.lastIndexOf('@media (width <= 720px)')),
     );
     expect(cssRule('.ro-fit:has(.ro-handle)', folded)).toContain('var(--roGrip)');
-    expect(cssRule('.ro-fit', folded)).toContain('--roGrip: 94px');
+    const worded = mediaBlock('(40rem < width <= 720px)', SHEET);
+    expect(cssRule('.ro-fit', worded)).toContain('--roGrip: 86px');
     expect(cssRule('.ro-fit', PHONE)).toContain('--roGrip: var(--sizeHit)');
   });
 });
