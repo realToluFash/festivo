@@ -121,6 +121,8 @@ export interface Within {
   language: Language;
   /** Told whether a guest's page has the list's place, which it has not beside it. */
   onPageOver?: ((over: boolean) => void) | undefined;
+  /** Told as the list has been read again, which a list still offline has not. */
+  onRead?: (() => void) | undefined;
   /** The guest's own page in place of the stand-in, and the bar's … for the guest whose page is under it. */
   page?: {
     draw: (open: OpenGuest) => ReactNode;
@@ -206,6 +208,7 @@ function ListPage({ within, seen = null, filter = null, covered = false }: PageP
     // Until the list is drawn as it now stands, a tap lands on the button that has gone and is never heard: the rest of it is counted from here.
     if (moved > 0) tap.began();
   }, [moved, tap]);
+  const { onRead } = within;
   const ask = useCallback(
     (then?: () => void) => {
       if (answer.current != null) clearTimeout(answer.current);
@@ -214,11 +217,13 @@ function ListPage({ within, seen = null, filter = null, covered = false }: PageP
         const still = visitNow().events[id]?.told.offlineAsOf;
         setRead('read');
         setRefreshing(false);
-        if (still == null) then?.();
-        else readOut(offlineWords(still));
+        if (still == null) {
+          onRead?.();
+          then?.();
+        } else readOut(offlineWords(still));
       }, ANSWERS_MS);
     },
-    [id, offlineWords],
+    [id, offlineWords, onRead],
   );
   const refresh = useCallback(() => {
     setRefreshing(true);

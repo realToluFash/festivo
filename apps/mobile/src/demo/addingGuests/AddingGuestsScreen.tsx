@@ -101,6 +101,7 @@ import {
   turnedBy,
   without,
 } from './addingGuestsUnsure.ts';
+import { useCheckAnswers } from './useCheckAnswers.ts';
 import { useLateAnswer } from './useLateAnswer.ts';
 import { draftOf, useReview } from './useReview.ts';
 
@@ -399,13 +400,28 @@ function AddingPage({
     },
     [id, reopen, setLeft, t],
   );
+  /** Saves found too late for their notice: their guests come with the next read of the list. */
+  const unread = useRef<Unsure[]>([]);
+  const onRead = useCallback(() => {
+    for (const one of unread.current.splice(0)) {
+      const now = visitNow();
+      keepVisit(
+        'sent' in one
+          ? joined(t, now, one.sent)
+          : relisted(now, id, received(guestsIn(now, id) ?? NOBODY, one.batch)),
+      );
+    }
+  }, [id, t]);
   const onAnswer = useCallback(
-    (one: Unsure) => {
+    (one: Unsure, answer: Answer) => {
       const now = visitNow();
       const was = unsureIn(now, id);
-      const answer = one.answers[0] ?? 'saved';
       const next = answeredAs(was, keyOf(one), answer, now.now ?? '');
-      if (next === was) return;
+      if (next === was) {
+        if (answer === 'saved') unread.current.push(one);
+
+        return;
+      }
       const told = withUnsure(now, id, next);
       if (answer !== 'saved') {
         keepVisit(told);
@@ -465,8 +481,9 @@ function AddingPage({
     const one = all.find((save) => 'batch' in save && save.batch === batch);
     if (one == null) return;
     keepVisit(withUnsure(now, id, asked(all, batch.key)));
-    onAnswer({ ...one, answers: ['saved'] });
+    onAnswer(one, 'saved');
   };
+  useCheckAnswers(kept, onAnswer);
   useLateAnswer(
     start.review?.late ?? null,
     saving.at === 'unconfirmed' ? saving.batch : null,
@@ -630,7 +647,6 @@ function AddingPage({
       onCheck={(one) =>
         keepVisit(withUnsure(visitNow(), id, asked(unsureIn(visitNow(), id), keyOf(one))))
       }
-      onAnswer={onAnswer}
       onAgain={reviewAgain}
       onAdd={(one) => {
         keepVisit(withUnsure(visitNow(), id, without(unsure, keyOf(one))));
@@ -650,6 +666,7 @@ function AddingPage({
             filter={list.filter}
             covered={listCovered}
             onPageOver={setPageOver}
+            onRead={onRead}
             ways={{
               [WORDS.add]: write,
               [WORDS.fromContacts]: pick,

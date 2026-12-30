@@ -17,10 +17,6 @@ import { type ReadAt, type Unsure, type UnsureBatch, keyOf, sentOn } from './add
 import { type ToldAs, restWords, toldAs } from './addingGuestsWords.ts';
 import { syllabled } from './syllables.ts';
 
-/** Long enough for Checking to be seen, and longer where the link opens on it. */
-const ANSWERS_MS = 1600;
-const CHECKING_SHOWS_MS = 12000;
-
 export interface Added {
   guest: string;
   name: string;
@@ -182,7 +178,6 @@ interface UnsureWays {
   next: { save: string } | null;
   onDismiss: (one: Unsure) => void;
   onCheck: (one: Unsure) => void;
-  onAnswer: (one: Unsure) => void;
   onAgain: (one: UnsureBatch) => void;
   onAdd: (one: Unsure) => void;
 }
@@ -228,7 +223,6 @@ function NotConfirmed({
   next,
   onDismiss,
   onCheck,
-  onAnswer,
   onAgain,
   onAdd,
 }: { one: Unsure; words: ToldAs; sameDay: boolean } & Landed & UnsureWays) {
@@ -262,7 +256,6 @@ function NotConfirmed({
         else if ('sent' in one || one.draft == null) onAdd(one);
         else onAgain(one);
       }}
-      onAnswer={() => onAnswer(one)}
       testID="demo.addingGuests.unsure"
     />
   );
@@ -279,7 +272,6 @@ export function UnsureNotice({
   dismissing,
   takesFocus,
   onPress,
-  onAnswer,
   testID,
 }: {
   words: ToldAs;
@@ -290,7 +282,6 @@ export function UnsureNotice({
   /** New each time the focus comes to its action, with its words read out: a list drawn again brings it nowhere. */
   takesFocus: object | null;
   onPress: () => void;
-  onAnswer: () => void;
   testID: string;
 } & Landed) {
   const layout = useShellLayout();
@@ -301,11 +292,9 @@ export function UnsureNotice({
   const past = stands === 'expired';
   const checking = stands === 'checking';
   const failed = stands === 'notSaved';
-  const [opened] = useState({ checking, checkedAt, past });
+  const [opened] = useState({ past });
   const [taken] = useState(takesFocus);
-  const answer = useRef(onAnswer);
-  const waits = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const pressedPast = useRef<boolean | null>(null);
+  const pressed = useRef<{ past: boolean } | null>(null);
   const now = useRef({ whole, dismissing });
   // What is said is settled as the save comes to stand otherwise: another day in its words, or another notice gone, is not news.
   const comesTo = `${stands} ${checkedAt}`;
@@ -318,7 +307,6 @@ export function UnsureNotice({
     answer: told,
   });
   useEffect(() => {
-    answer.current = onAnswer;
     now.current = { whole, dismissing };
   });
   useEffect(() => {
@@ -346,24 +334,12 @@ export function UnsureNotice({
       unsaid();
     };
   }, [takesFocus, taken, notice, through]);
-  // Every page of the event still open behind this one draws the notice too, and only the first answer is news.
-  useFocusEffect(
-    useCallback(() => {
-      if (!checking) return;
-      waits.current = setTimeout(
-        () => answer.current(),
-        opened.checking && opened.checkedAt === checkedAt ? CHECKING_SHOWS_MS : ANSWERS_MS,
-      );
-    }, [checking, checkedAt, opened]),
-  );
-  // An answer still out as the day ends comes all the same, and changes nothing.
   useFocusEffect(
     useCallback(() => {
       inFront.current = true;
 
       return () => {
         inFront.current = false;
-        clearTimeout(waits.current);
       };
     }, []),
   );
@@ -378,12 +354,19 @@ export function UnsureNotice({
         said: called,
         busy: checking,
         onPressIn: () => {
-          pressedPast.current = past;
+          pressed.current = { past };
+        },
+        // Heard before the press it ends, which still has to know where it began.
+        onPressOut: () => {
+          const ended = pressed.current;
+          setTimeout(() => {
+            if (pressed.current === ended) pressed.current = null;
+          });
         },
         // A press held as the day ended was not on Dismiss.
         onPress: () => {
-          const began = pressedPast.current ?? past;
-          pressedPast.current = null;
+          const began = pressed.current?.past ?? past;
+          pressed.current = null;
           if (began === past) onPress();
         },
         onFocus: () => {

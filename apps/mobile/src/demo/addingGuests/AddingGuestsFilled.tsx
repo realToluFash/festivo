@@ -50,6 +50,7 @@ export interface NoticeAction {
   /** Pressed, and waiting for its answer. */
   busy?: boolean;
   onPressIn?: () => void;
+  onPressOut?: () => void;
   onPress: () => void;
   onFocus?: () => void;
   testID: string;
@@ -131,6 +132,7 @@ export function FilledNotice({
     <Pressable
       ref={actionRef}
       onPressIn={action.onPressIn}
+      onPressOut={action.onPressOut}
       onPress={action.busy ? undefined : action.onPress}
       onFocus={action.onFocus}
       style={({ pressed }) => [

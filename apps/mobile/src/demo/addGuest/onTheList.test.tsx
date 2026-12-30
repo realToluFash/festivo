@@ -59,7 +59,9 @@ vi.mock('expo-router', async () => ({
   useNavigation: () => ({}),
 }));
 vi.mock('../../motion.ts', () => ({ glide: () => ({ start: () => {}, stop: () => {} }) }));
-vi.mock('../../offline.ts', () => ({ usePullToRefresh: () => ({}) }));
+vi.mock('../../offline.ts', () => ({
+  usePullToRefresh: (_on: boolean, onRefresh: () => void) => ({ refreshing: false, onRefresh }),
+}));
 vi.mock('../../reducedMotion.ts', () => ({ useReducedMotion: () => true }));
 vi.mock('../../components/Field.tsx', async () => (await drawn()).FIELD);
 vi.mock('../../components/Glyph.tsx', () => ({ Glyph: () => null }));
@@ -1330,6 +1332,80 @@ describe('a save read on another day than it was sent (AD-08)', () => {
     ]);
   });
 
+  describe.each([
+    ['guest', 1, 'Kelechi Nwosu'],
+    ['list', 5, null],
+  ] as const)('an answer that comes once the day is up, to a %s', (whose, added, name) => {
+    const other = () => visitNow().unsure[LONG_LIST.id]?.[0];
+    const everybody = () => guestsIn(visitNow(), LONG_LIST.id) ?? [];
+    const refreshed = async () => {
+      act(() => list().pull.onRefresh());
+      await settled(ANSWER_MS);
+    };
+
+    it.each([
+      ['cutoff', 'saved', added],
+      ['cutoff', 'refused', 0],
+      ['cutoff', 'unknown', 0],
+      ['late', 'saved', added],
+      ['late', 'refused', 0],
+      ['late', 'unknown', 0],
+    ] as const)('changes nothing at the %s, %s, until a refresh', async (when, answer, joins) => {
+      drawList(`day-${when}-${whose}-${answer}`);
+      const beside = other();
+      const before = everybody();
+      await settled(11_950);
+      const up = notices();
+      const { unsure } = visitNow();
+      const heard = [...page.said];
+      const moves = vi.mocked(moveScreenReaderFocus).mock.calls.length;
+      expect(up[1]).toMatch(/could not confirm this save\..*Dismiss$/u);
+      await settled(OPENED_WAIT_MS);
+
+      expect(notices()).toEqual(up);
+      expect(visitNow().unsure).toBe(unsure);
+      expect(other()).toBe(beside);
+      expect(everybody()).toBe(before);
+      expect(page.said).toEqual(heard);
+      expect(moveScreenReaderFocus).toHaveBeenCalledTimes(moves);
+
+      await refreshed();
+      await refreshed();
+      expect(everybody()).toHaveLength(before.length + joins);
+      if (name != null) expect(called(name)).toHaveLength(joins);
+      expect(notices()).toEqual(up);
+    });
+
+    it.each([
+      ['saved', added],
+      ['refused', 0],
+      ['unknown', 0],
+    ] as const)('brings no dismissed notice back, %s', async (answer, joins) => {
+      drawList(`day-late-${whose}-${answer}`);
+      const beside = other();
+      const before = everybody();
+      await settled(4_000);
+      await settled(TAP_OVER_MS);
+      pressAt(1);
+      await settled(TAP_OVER_MS);
+      const left = notices();
+      const heard = [...page.said];
+      const moves = vi.mocked(moveScreenReaderFocus).mock.calls.length;
+      expect(left).toHaveLength(1);
+      await settled(OPENED_WAIT_MS);
+
+      expect(notices()).toEqual(left);
+      expect(visitNow().unsure[LONG_LIST.id]).toEqual([beside]);
+      expect(everybody()).toBe(before);
+      expect(page.said).toEqual(heard);
+      expect(moveScreenReaderFocus).toHaveBeenCalledTimes(moves);
+
+      await refreshed();
+      expect(everybody()).toHaveLength(before.length + joins);
+      expect(notices()).toEqual(left);
+    });
+  });
+
   it('moves the screen reader from the check that has gone to the whole notice, once', async () => {
     drawList('day-longest-ends');
     page.holds = actions()[0] ?? null;
@@ -1375,6 +1451,30 @@ describe('a save read on another day than it was sent (AD-08)', () => {
     pressDown();
     pressAt(0);
     expect(notices()).toEqual([]);
+  });
+
+  it('is dismissed by the first press with no touch, after a touch on Checking came to nothing', async () => {
+    drawList('day-check-out');
+    pressDown();
+    act(() => void actions()[0]?.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })));
+    pressAt(0);
+    await settled(8_000);
+    wait(TAP_OVER_MS);
+    pressAt(0);
+
+    expect(notices()).toEqual([]);
+  });
+
+  it('is not dismissed by a press held from Checking as the day ended', async () => {
+    drawList('day-check-out');
+    await settled(7_000);
+    pressDown();
+    await settled(1_000);
+    wait(TAP_OVER_MS);
+    act(() => void actions()[0]?.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })));
+    pressAt(0);
+
+    expect(notices()).toHaveLength(1);
   });
 
   it('is not dismissed by the rest of a repeated tap, nor is the next one reached', async () => {

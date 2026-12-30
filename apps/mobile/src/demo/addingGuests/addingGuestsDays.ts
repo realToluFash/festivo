@@ -1,6 +1,7 @@
 import { OLUWAKEMI, OLUWAKEMI_AND_TWELVE, TWO_ALLERGIES } from '../addGuest/guestFormSample.ts';
 import { PASTED_TWELVE } from './addingGuestsSample.ts';
 import type { AddingStart, UnsureGuestStart, UnsureStart } from './addingGuestsStates.ts';
+import type { Answer } from './addingGuestsUnsure.ts';
 import { UNSURE_BEFORE, UNSURE_KELECHI, UNSURE_PASTED } from './unsureSaves.ts';
 
 /** A list with a save nobody confirmed, at a minute that shows what its words make of the day it was sent. */
@@ -41,6 +42,48 @@ const AT = {
 const FORWARD: UnsureStart = { ...FROM_LIST, sentAt: '2026-03-28T23:30:00Z' };
 const BACK: UnsureStart = { ...FROM_LIST, sentAt: '2026-10-24T23:15:00Z' };
 const refused = { stands: 'notSaved' } as const;
+
+/** The minute each check comes back in: as the 24 hours end, or after them with time to dismiss its notice first. */
+const COMES = {
+  cutoff: {
+    at: 'at the cutoff',
+    passes: [{ after: 11_900, now: AT.sun0925 }],
+    how: 'The day ends as the answer comes, about twelve seconds in',
+  },
+  late: {
+    at: 'too late',
+    passes: [
+      { after: 4_000, now: AT.sun0925 },
+      { after: 11_000, now: AT.sun0926 },
+    ],
+    how: 'The day ends after four seconds and the answer comes at twelve, whether or not Dismiss is pressed before it',
+  },
+} as const;
+const CAME_TO: Readonly<Record<Answer, readonly [title: string, what: string]>> = {
+  unknown: ['still unconfirmed', 'a refresh adds nobody'],
+  saved: ['found saved', 'only a refresh of the list shows who was added'],
+  notSaved: ['found not saved', 'a refresh adds nobody'],
+};
+const SENT_TODAY = '2026-10-25T07:40:00Z';
+/** The save asked about, and another beside it that can still be checked. */
+const ASKED = {
+  guest: ['One guest', GUEST, { ...FROM_LIST, sentAt: SENT_TODAY }],
+  list: ['A list', FROM_LIST, { ...GUEST, sentAt: SENT_TODAY }],
+} as const;
+
+function cameBack(whose: keyof typeof ASKED, answer: Answer, when: keyof typeof COMES): DayStart {
+  const [who, save, other] = ASKED[whose];
+  const { at, passes, how } = COMES[when];
+  const [title, after] = CAME_TO[answer];
+
+  return {
+    title: `${who}, ${title} ${at}`,
+    what: `${how}: nothing on the page changes, and ${after} (boards 234 and 235)`,
+    now: AT.sun0924,
+    passes,
+    unsure: [other, { ...save, stands: 'checking', checkedAt: AT.sun0910, answers: [answer] }],
+  };
+}
 
 const LAGOS_DAYS = {
   'day-list': {
@@ -166,6 +209,18 @@ const LAGOS_DAYS = {
     ],
     unsure: [{ ...GUEST, stands: 'checking', checkedAt: AT.sun0910, answers: ['unknown'] }],
   },
+  'day-cutoff-guest-unknown': cameBack('guest', 'unknown', 'cutoff'),
+  'day-cutoff-guest-saved': cameBack('guest', 'saved', 'cutoff'),
+  'day-cutoff-guest-refused': cameBack('guest', 'notSaved', 'cutoff'),
+  'day-cutoff-list-unknown': cameBack('list', 'unknown', 'cutoff'),
+  'day-cutoff-list-saved': cameBack('list', 'saved', 'cutoff'),
+  'day-cutoff-list-refused': cameBack('list', 'notSaved', 'cutoff'),
+  'day-late-guest-unknown': cameBack('guest', 'unknown', 'late'),
+  'day-late-guest-saved': cameBack('guest', 'saved', 'late'),
+  'day-late-guest-refused': cameBack('guest', 'notSaved', 'late'),
+  'day-late-list-unknown': cameBack('list', 'unknown', 'late'),
+  'day-late-list-saved': cameBack('list', 'saved', 'late'),
+  'day-late-list-refused': cameBack('list', 'notSaved', 'late'),
   'day-longest': {
     title: 'The longest line, checked at 09:24',
     what: 'For the largest text: a word wider than its line breaks at a syllable (boards 204 to 207, 228 to 230 and 237)',
