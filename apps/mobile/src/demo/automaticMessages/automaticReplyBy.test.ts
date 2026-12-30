@@ -122,6 +122,9 @@ describe('replies closed, seen later (210 and 211)', () => {
       'closed-at-once',
       'closed-view-only',
       'reply-by-reopens',
+      'closed-at-once-off',
+      'reply-by-reopens-off',
+      'before-sent-to-all',
     ]);
   });
 
@@ -157,6 +160,18 @@ describe('replies closed, seen later (210 and 211)', () => {
 
     expect(repliesClosedOn(setup)).toBeNull();
     expect(setup).toEqual(STARTS.timeline().setup);
+  });
+
+  it('keeps the day as reminders are turned on again, and leaves them off as replies open', () => {
+    const on = at(
+      'closed-at-once-off',
+      { do: 'press', key: 'reminders' },
+      { do: 'settle', key: 'reminders' },
+    ).live.setup;
+    const open = at('reply-by-reopens-off', SAVE, LANDS).live.setup;
+
+    expect([on.switches.reminders, repliesClosedOn(on)]).toEqual([true, '2026-10-24']);
+    expect([open.switches.reminders, repliesClosedOn(open)]).toEqual([false, null]);
   });
 
   it('says it in the app’s own sentence', () => {

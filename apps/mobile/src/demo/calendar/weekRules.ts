@@ -1,4 +1,11 @@
-import { type CalendarMonth, addDays, dayDate, monthOfDay, shiftMonth } from '@soirely/domain';
+import {
+  type CalendarMonth,
+  addDays,
+  dayDate,
+  daysBetween,
+  monthOfDay,
+  shiftMonth,
+} from '@soirely/domain';
 
 import { REACH_MONTHS, firstOf } from '../../kit/calendar.ts';
 import type { CalEvent } from './calendarSample.ts';
@@ -9,7 +16,6 @@ import {
   type MilestoneRow,
   type Row,
   countsOf,
-  daysBetween,
   lateBy,
 } from './dayRules.ts';
 

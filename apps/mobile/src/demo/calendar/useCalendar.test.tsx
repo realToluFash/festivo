@@ -192,6 +192,17 @@ describe('another organisation', () => {
     expect(held.none).toBe(false);
   });
 
+  it('opens Agenda again at the month scrolled to, and lists it', () => {
+    open('agenda');
+    after(700);
+    press(() => held.seen({ year: 2026, month: 12 }));
+    open('agenda', 1);
+    after(900);
+    expect(held.month).toEqual({ year: 2026, month: 12 });
+    expect(held.landing).toMatchObject({ month: held.month, day: null });
+    expect(held.blocks.map(monthOfBlock)).toContainEqual(held.month);
+  });
+
   it('has nothing yet in one the reader sees nothing of', () => {
     open('month');
     open('month', 2);

@@ -22,12 +22,14 @@ import {
 import { TitleCap } from '../../components/Text.tsx';
 import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
 import { useSystemBack } from '../../components/useSystemBack.ts';
+import { monthKey } from '../../kit/calendar.ts';
 import { titleSize } from '../../layout/textSize.ts';
 import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Behind } from '../Behind.tsx';
 import { Notice, PillButton } from '../coverEditor/CoverEditorKit.tsx';
 import { eventHref } from '../events/EventsModel.ts';
+import { sampleEvent } from '../events/EventsSample.ts';
 import { withFrom } from '../events/opener.ts';
 import { overviewNow } from '../overviewStages/overviewWay.ts';
 import { newEventFrom } from '../newEvent/newEventStates.ts';
@@ -38,7 +40,7 @@ import { PhoneFoot, TabFade } from '../phoneFoot.tsx';
 import { Landscape } from '../settings/Frame.tsx';
 import { PhoneTabs, PhoneTop, TopBell, UprightTop } from '../TopBars.tsx';
 import { useLeftAt } from '../useLeftAt.ts';
-import { landingOn } from './agendaRules.ts';
+import { landingOn, monthOfBlock } from './agendaRules.ts';
 import { CalendarBody } from './CalendarBody.tsx';
 import { DayLayer } from './CalendarDay.tsx';
 import type { MonthHandle } from './CalendarMonth.tsx';
@@ -56,7 +58,7 @@ import type { StateName, SubscribeAt } from './calendarStates.ts';
 import { CalendarSubscribe, type Feed, feedOf } from './CalendarSubscribe.tsx';
 import { EmptyLine, HiddenLine, ShowMenu, TitleRow, Toolbar } from './CalendarTools.tsx';
 import type { Row } from './dayRules.ts';
-import type { AgendaHandle } from './useAgendaPlace.ts';
+import type { AgendaHandle, AgendaPlace } from './useAgendaPlace.ts';
 import { useCalendar } from './useCalendar.ts';
 import { WEEK_LOOKS, monthAtTop, weekPlan } from './weekRules.ts';
 
@@ -116,6 +118,7 @@ export function CalendarScreen({ state, language }: { state: StateName; language
   const subscribeRef = useRef<ViewInstance>(null);
   const grid = useRef<MonthHandle | null>(null);
   const agenda = useRef<AgendaHandle | null>(null);
+  const leftRef = useRef<AgendaPlace | null>(null);
   const cells = useRef(new Map<string, ViewInstance>());
 
   const side = phone ? tokens.spaceXxl : tokens.space5xl;
@@ -154,12 +157,20 @@ export function CalendarScreen({ state, language }: { state: StateName; language
   }, [start.menu]);
 
   const lands = landing.day ?? landingOn(landing.month, days, show, today, now);
+  const [oldest] = calendar.blocks;
+  const atTop =
+    whole &&
+    !landing.asked &&
+    !landing.focuses &&
+    oldest != null &&
+    monthKey(monthOfBlock(oldest)) === monthKey(month);
   const placed = useRef(landing);
   useEffect(() => {
     if (placed.current === landing) return;
     placed.current = landing;
-    agenda.current?.land(lands, { animated: !reduced, focuses: landing.focuses });
-  }, [landing, lands, reduced]);
+    leftRef.current = null;
+    if (!atTop) agenda.current?.land(lands, { animated: !reduced, focuses: landing.focuses });
+  }, [landing, lands, reduced, atTop]);
 
   const focusLater = (on: () => ViewInstance | null) =>
     setTimeout(() => (phone ? moveScreenReaderFocus : moveKeysBack)(on()), SETTLED_MS);
@@ -265,20 +276,25 @@ export function CalendarScreen({ state, language }: { state: StateName; language
     open == null || view !== 'month' || !ready || first
       ? null
       : { day: open, rows: days.get(open) ?? [], hidden: calendar.hiddenOf(open) };
-  const answers = {
-    reading,
-    onOpen: (row: Row) => router.push(hrefOf(row, now) as Href),
-    onShowAll: showAll,
-    onClose: closeDay,
+  const openEvent = ({ id, name }: { id: string; name: string }, href: string) => {
+    if (sampleEvent(id) == null) tell(`The demo has no page for ${name}.`);
+    else router.push(href as Href);
   };
+  const openRow = (row: Row) => {
+    const href = hrefOf(row, now);
+    if (row.kind === 'meeting') router.push(href as Href);
+    else openEvent(row.kind === 'event' ? row.event : row.milestone.event, href);
+  };
+  const answers = { reading, onOpen: openRow, onShowAll: showAll, onClose: closeDay };
 
   const over = subscribed != null || (day != null && !landscape);
   const split = view === 'month' && !whole && ready && !first;
   const shown = (
     <View style={[styles.grow, styles.page, landscape && styles.fromTop]} onLayout={tall(setBody)}>
       <CalendarBody
-        {...{ calendar, speech, layout, whole, tools, skin, plans, lands, foot, day }}
-        {...{ grid, agenda, onNode, onSeen }}
+        {...{ calendar, speech, layout, whole, tools, skin, plans, foot, day }}
+        from={atTop ? null : lands}
+        {...{ grid, agenda, leftRef, onNode, onSeen }}
         dayAnswers={answers}
         bar={bar}
         side={side}
@@ -313,7 +329,7 @@ export function CalendarScreen({ state, language }: { state: StateName; language
               events={besideOf(calendar.diary, now)}
               onEvent={(id) => {
                 const event = calendar.diary.events.find((one) => one.id === id);
-                if (event != null) router.push(eventWay(event, now) as Href);
+                if (event != null) openEvent(event, eventWay(event, now));
               }}
               uprightTop={landscape ? undefined : <UprightTop at="Calendar" />}
             >

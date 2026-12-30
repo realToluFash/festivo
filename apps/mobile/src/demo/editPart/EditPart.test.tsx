@@ -404,6 +404,44 @@ describe('a save that does not go through', () => {
     expect(off('save')).toBe(true);
   });
 
+  it('says no refusal again over the latest once it was put right', () => {
+    draw('dates', { saves: ['changed'], reads: ['moved'] });
+    pick('dates.ends.date', { date: '2026-11-04' });
+    const refusal = at('dates.ends.error')?.textContent;
+    press('save');
+    pick('dates.ends.date', { date: '2026-11-08' });
+    press('save');
+    answer();
+    expect(at('notice')).not.toBeNull();
+    press('notice.latest');
+    press('latest.confirm');
+    Object.assign(seen, { said: [], focus: [] });
+    // In steps, so the version is drawn before the reader is moved.
+    for (let step = 0; step < 20; step += 1) act(() => vi.advanceTimersByTime(50));
+
+    expect(at('notice')).toBeNull();
+    expect(refusal).toBeTruthy();
+    expect(seen.said).not.toContain(refusal);
+    expect(seen.focus).toEqual([`${ID}dates.starts.date`]);
+  });
+
+  it.each([
+    ['type', 'type.party'],
+    ['currency', 'currency.EUR'],
+  ] as const)('sends the reader to the search over the latest %s', (part, row) => {
+    draw(part, { saves: ['changed'], reads: ['moved'] });
+    press(row);
+    press('save');
+    answer();
+    press('notice.latest');
+    press('latest.confirm');
+    seen.focus = [];
+    answer();
+
+    expect(at('notice')).toBeNull();
+    expect(seen.focus).toEqual([`${ID}${part}.search`]);
+  });
+
   it.each(['over', 'calledOff'] as const)(
     'closes Dates to its row where the latest is an event that is %s',
     (latest) => {

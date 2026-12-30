@@ -161,7 +161,7 @@ function LineOf({
       key={kind}
       style={[
         styles.count,
-        index > 0 && { marginLeft: tight ? 3 : 5 },
+        index > 0 && { marginLeft: skin.wide ? 7 : tight ? 3 : 5 },
         tight && styles.countTight,
         skin.big && styles.countBig,
       ]}
