@@ -3,11 +3,13 @@ import { StyleSheet, View } from 'react-native';
 import { tokens } from '../../theme/tokens.ts';
 import { Words, useStacked } from '../overviewStages/StageMarks.tsx';
 import { Pressable, useWholeRow } from '../pressedRow.tsx';
+import { useUnbroken } from '../writeToGuests/WriteList.tsx';
 import { Card, WideButton } from '../writeToGuests/WriteParts.tsx';
 import type { Act, Flow } from './automaticFlow.ts';
 import {
   channelsSaid,
   closedWords,
+  dayWords,
   nameOf,
   nextWords,
   previewSaid,
@@ -45,6 +47,12 @@ export function AutomaticCard({
   const speech = useWords();
   const { t } = speech;
   const stacked = useStacked();
+  const unbroken = useUnbroken();
+  const dayHeld = (words: string, day: string) => {
+    const date = dayWords(speech, day);
+
+    return words.replace(date, unbroken(date));
+  };
   const { live, layer } = flow;
   const { setup } = live;
   const name = nameOf(t, message);
@@ -82,6 +90,7 @@ export function AutomaticCard({
             style={styles.switch}
             accessibilityRole="switch"
             accessibilityLabel={switchSaid(t, message, trouble)}
+            accessibilityHint={closed == null ? undefined : closedWords(speech, closed)}
             accessibilityState={{
               checked: shownOn(live, message),
               busy: live.saving[message] != null || live.waiting === message,
@@ -122,7 +131,7 @@ export function AutomaticCard({
       )}
       {closed != null && (
         <FactLine glyph="info" testID={`${id}.closed`}>
-          {closedWords(speech, closed)}
+          {dayHeld(closedWords(speech, closed), closed)}
         </FactLine>
       )}
       {unsavedOf(live, message).map((paid) => (
@@ -143,22 +152,24 @@ export function AutomaticCard({
       )}
       {short != null && (
         <FactLine glyph="warn" strong>
-          {summaryWords(speech, { kind: 'short', day: short })}
+          {dayHeld(summaryWords(speech, { kind: 'short', day: short }), short)}
         </FactLine>
       )}
-      {next != null && <FactLine glyph="clock">{nextWords(speech, next)}</FactLine>}
+      {next != null && (
+        <FactLine glyph="clock">{dayHeld(nextWords(speech, next), next.day)}</FactLine>
+      )}
       {saved.map((ask) => (
         <FactLine key={ask.day} glyph="clock">
-          {savedWords(speech, ask)}
+          {dayHeld(savedWords(speech, ask), ask.day)}
         </FactLine>
       ))}
       {sent != null && (
         <>
           <FactLine glyph="tick" strong>
-            {sentWords(speech, sent)}
+            {dayHeld(sentWords(speech, sent), sent.day)}
           </FactLine>
           <LinkRow
-            words={reachWords(t, sent)}
+            words={reachWords(t, sent).replace(/\d.*\d/u, unbroken)}
             link={who}
             spoken={`${who}, ${name}`}
             onPress={() => onElse(who)}
