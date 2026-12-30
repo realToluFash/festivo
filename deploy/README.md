@@ -488,3 +488,17 @@ Each line of sc-1612, ticked on the first deploy:
 - [ ] The storage smoke test in `docs/ops/storage-credentials.md` passes.
 - [ ] `deploy/backup/bucket.sh` has made the backup bucket, and its settings print back as above.
 - [ ] After the first night, `docker compose -p soirely logs backup` shows the backup and the 06:00 check finding it.
+
+## Image retention (sc-219422)
+
+The registry keeps, per image (soirely-api, soirely-web, soirely-render), the tags of:
+
+1. the three newest main commits whose api, web and render are all published (a complete set);
+2. every environment's running SHA (`git rev-parse HEAD` in the deploy checkout on each server, or `docker inspect` the api container's image tag);
+3. every environment's previous verified healthy SHA (the SHA of the deploy before the current one that passed its health check; `git reflog` in the checkout lists them).
+
+Before pruning, Ops collects 2 and 3 from every server. If any environment's running or previous SHA cannot be read, **no pruning that run**. Everything else is deletable, a whole set at a time (all three images of a SHA), oldest first. After a prune, `docker manifest inspect ghcr.io/<owner>/soirely-api:<protected sha>` (and web, render) must still succeed for each protected SHA.
+
+A deploy with `DEPLOY_REGISTRY` set that cannot pull an image exits naming the image and changes nothing; it never falls back to a host build. Rollback is `deploy/deploy.sh <older published sha>`.
+
+Before enabling publishing: record the account's CI minutes and GHCR storage allowances and the expected monthly usage (including retained images) on sc-219422, and get the owner's approval for any new paid cost. The QA deploy needs the owner's go-ahead noted in the PR.

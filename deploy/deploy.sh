@@ -44,7 +44,10 @@ fi
 registry="$(sed -n 's/^DEPLOY_REGISTRY=//p' "$here/.env" | tail -n1)"
 if [ -n "$registry" ]; then
   export DEPLOY_REGISTRY="$registry"
-  "${compose[@]}" pull api web render
+  # A failed pull stops here, before any migration or container change, so what serves keeps serving.
+  for image in api web render; do
+    "${compose[@]}" pull "$image" || { echo "Pull of the $image image for $sha failed; nothing was changed and nothing was built here." >&2; exit 1; }
+  done
   built=()
   if [ "$("$here/preflight.sh" --backup)" = on ]; then built=(backup); fi
 fi
