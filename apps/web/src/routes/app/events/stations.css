@@ -118,7 +118,7 @@
   font: 600 14px/1.3 var(--fontFamily);
 }
 
-/* No nowrap here, unlike the demo: past 24 hours a shift names both its days, which can be wider than a row at 320 px. */
+/* No nowrap here: past 24 hours a shift names both its days, which can be wider than a row at 320 px. */
 .sn-time {
   color: var(--colorInkSecondary);
   font: 500 13px/1.3 var(--fontFamily);
