@@ -11,11 +11,13 @@ import {
   sheetFor,
 } from './hoursFlow.ts';
 import {
+  SATURDAY_MORNING,
   clockedOut,
   corrected,
   hoursOf,
   rowsAfter,
   rowsDuring,
+  rowsOnFridayToo,
   rowsOverTwoDays,
   rowsWithRemoved,
 } from './hoursSample.ts';
@@ -145,6 +147,8 @@ export const STARTS = {
     after({
       answers: { [CHIDI]: ['unconfirmed'], [NGOZI]: ['unconfirmed'], [TARIQ]: ['unconfirmed'] },
     }),
+  'on-two-days': () =>
+    after({ hours: hoursOf(rowsOnFridayToo(), { live: false, now: SATURDAY_MORNING }) }),
   'two-days': overTwoDays,
   'the-day-before': () => opened(overTwoDays(), 'ngozi.2026-11-04'),
   'own-shift': () =>

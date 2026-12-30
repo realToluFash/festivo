@@ -51,6 +51,6 @@ describe('A chip tapped with the keys up on a phone (sc-126757, ux’s #131510)'
     expect(hook).toContain('if (got != null && got.key !== key) setGot(null);');
     expect(hook).toContain('channels: [...PAID]');
     expect(ticks).toContain("const PAID: readonly GuestMessageChannel[] = ['sms', 'whatsapp'];");
-    expect(between(messages, 'useTextsReach(', ');')).toContain('draft?.written.channels ?? [],');
+    expect(between(messages, 'useTextsReach(', ');')).toContain('writtenNow?.channels ?? [],');
   });
 });

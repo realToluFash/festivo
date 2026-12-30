@@ -1,4 +1,4 @@
-import { type Href, router, useFocusEffect } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import {
   type ReactNode,
   type RefObject,
@@ -56,7 +56,8 @@ import {
   nameLeaves,
   roomKept,
 } from './overviewStagesFit.ts';
-import { EVENTS_HREF, type PageAction, type Reader, pageActions } from './overviewStagesRules.ts';
+import { type PageAction, type Reader, pageActions } from './overviewStagesRules.ts';
+import { toEvents } from './toEvents.ts';
 import type { StageSample } from './overviewStagesSample.ts';
 import { BOARD } from './overviewStagesTokens.ts';
 import { placeKept } from './placeKept.ts';
@@ -397,10 +398,6 @@ export function StageFrame({
       {page}
     </Landscape>
   );
-}
-
-function toEvents(): void {
-  router.dismissTo(EVENTS_HREF as Href);
 }
 
 const EVENTS_BEHIND = {

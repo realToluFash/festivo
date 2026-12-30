@@ -142,6 +142,7 @@ export function PillButton({
   off = false,
   wide = false,
   tall = false,
+  most = Number.POSITIVE_INFINITY,
   onPress,
   ref,
   testID,
@@ -156,6 +157,8 @@ export function PillButton({
   wide?: boolean;
   /** As tall as the main button it sits under. */
   tall?: boolean;
+  /** How far its words grow, beside a title that stops growing there. */
+  most?: number;
   onPress: () => void;
   ref?: RefObject<ViewInstance | null>;
   testID: string;
@@ -189,7 +192,7 @@ export function PillButton({
       {stacked ? (
         <WholeWords
           size={size}
-          start={size * scale}
+          start={size * Math.min(scale, most)}
           line={1.2}
           weight="semibold"
           accessible={false}
@@ -242,6 +245,7 @@ export function useBarFlash(
 const NOTICE = {
   fail: { jewel: 'ruby', glyph: 'x' },
   heed: { jewel: 'topaz', glyph: 'warn' },
+  done: { jewel: 'emerald', glyph: 'tick' },
 } as const;
 
 export type NoticeKind = keyof typeof NOTICE;

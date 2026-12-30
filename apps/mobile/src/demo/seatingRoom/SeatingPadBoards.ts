@@ -42,6 +42,10 @@ const BOARDS: Readonly<Record<PadKey, readonly [title: string, what: string]>> =
     'A search, nobody who is coming',
     'Include Not sure yet and No reply turns the switch on',
   ],
+  'nobody-coming-keyboard': [
+    'Nobody who is coming, the keyboard open',
+    'On its side: the answer stands over the keys, and a row of the sidebar they cut takes no press',
+  ],
   'unsure-included': ['Not sure yet and No reply included', 'A quick second tap opens nobody'],
   nobody: ['A search that finds nobody at all', 'The search can be cleared'],
   'no-reply-included': ['Somebody who has not replied, found', 'The row says No reply'],

@@ -6,11 +6,13 @@ export const EVENT = 'Adaeze & Tunde’s wedding';
 export const YOU = 'Folake Adeyemi';
 const TIME_ZONE = 'Europe/London';
 const THURSDAY = '2026-11-05';
+const FRIDAY = '2026-11-06';
 
 /** The event is in London in November, where the clock is UTC's. */
 const zoned = (wall: string) => `${wall}:00+00:00`;
 
-const NOW = { after: zoned('2026-11-06T09:40'), during: zoned(`${THURSDAY}T19:40`) } as const;
+const NOW = { after: zoned(`${FRIDAY}T09:40`), during: zoned(`${THURSDAY}T19:40`) } as const;
+export const SATURDAY_MORNING = zoned('2026-11-07T09:41');
 
 const minutesFrom = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / 60_000;
 
@@ -95,6 +97,19 @@ export const rowsAfter = (): HoursRow[] => [
   shiftRow(TARIQ, false),
 ];
 
+/** Chidi came back on the Friday. */
+export const rowsOnFridayToo = (): HoursRow[] => [
+  ...rowsAfter(),
+  shiftRow(
+    {
+      ...CHIDI,
+      times: [`${FRIDAY}T12:00`, `${FRIDAY}T17:00`],
+      clocked: [`${FRIDAY}T11:55`, `${FRIDAY}T17:02`],
+    },
+    false,
+  ),
+];
+
 /** Chidi was taken off the roster after working. */
 export const rowsWithRemoved = (): HoursRow[] =>
   rowsAfter().map((row) => ({ ...row, removed: row.staffId === CHIDI.staff }));
@@ -130,13 +145,17 @@ export const rowsOverTwoDays = (): HoursRow[] => [
 
 export function hoursOf(
   rows: HoursRow[],
-  { live, canCorrect = true }: { live: boolean; canCorrect?: boolean },
+  {
+    live,
+    canCorrect = true,
+    now = live ? NOW.during : NOW.after,
+  }: { live: boolean; canCorrect?: boolean; now?: string },
 ): StaffHours {
   const sum = (part: (row: HoursRow) => number) => rows.reduce((all, row) => all + part(row), 0);
 
   return {
     timeZone: TIME_ZONE,
-    now: live ? NOW.during : NOW.after,
+    now,
     live,
     canCorrect,
     rows,

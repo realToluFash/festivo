@@ -318,6 +318,14 @@
   width: 100%;
 }
 
+.sr-tile-head > strong {
+  min-width: 0;
+}
+
+.sr-tile-head > .rk-meta {
+  flex: none;
+}
+
 .sr-state,
 .sr-extra {
   display: inline-flex;
@@ -694,7 +702,7 @@
 }
 
 .sr-table th:nth-child(4) {
-  width: 10.875rem;
+  width: 10.6875rem;
 }
 
 .sr-fit {

@@ -161,6 +161,7 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
   const [titleInPage, setTitleInPage] = useState<number | null>(null);
   // A save that failed brings the page to its title, with the event just over it, so the error is in sight.
   const titleAt = useRef(0);
+  const [nameGone, setNameGone] = useState(false);
   useLayoutEffect(() => {
     if (titleInPage == null) titleAt.current = 0;
   }, [titleInPage]);
@@ -288,6 +289,7 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
     );
 
   const changed = partChanged(flow);
+  const verb = partVerb(flow) === 'use' ? W.use : W.save;
   const warning = guestWarning(flow);
   const cancelPart = () => {
     if (changed) setLeaving(true);
@@ -334,7 +336,8 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
             titleRef={barTitle}
             named={named}
             verb={{
-              label: partVerb(flow) === 'use' ? W.use : W.save,
+              label: verb,
+              says: titleInPage != null && nameGone ? `${verb}. ${WEDDING.name}` : undefined,
               on: changed,
               busy: flow.saving == null ? null : W.saving,
               hint: warning == null ? undefined : W.noViewer,
@@ -400,6 +403,7 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
               failed={notSaved(flow)}
               noticed={flow.noticed}
               topAt={titleAt}
+              onNameGoes={setNameGone}
               sight={sight}
             >
               <CoverPartBody
