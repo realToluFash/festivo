@@ -301,7 +301,8 @@ export function NewEventScreen({
       {
         title: city == null ? W.starts : say.timesIn(city),
         mode,
-        field: typed.start.date === '' ? { date: '2027-03-13', time: '18:00' } : typed.start,
+        field: typed.start,
+        opensOn: { date: '2027-03-13', time: '18:00' },
         take: (next) => {
           const before = draftOf(typed);
           const after = startMoved(
@@ -326,12 +327,8 @@ export function NewEventScreen({
       {
         title: city == null ? W.ends : say.timesIn(city),
         mode,
-        field:
-          typed.end.date === ''
-            ? typed.start.date === ''
-              ? { date: '2027-03-13', time: '23:00' }
-              : typed.start
-            : typed.end,
+        field: typed.end,
+        opensOn: typed.start.date === '' ? { date: '2027-03-13', time: '23:00' } : typed.start,
         take: (next) => {
           assistant?.touch('end');
           change({ end: next });

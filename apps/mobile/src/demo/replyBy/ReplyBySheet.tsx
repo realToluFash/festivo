@@ -1,7 +1,7 @@
 import { replyByCheck } from '@soirely/domain';
-import { type Ref, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { I18nextProvider } from 'react-i18next';
-import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
+import { StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { type Picking, PickerLayer, pick, rememberOpener } from '../../components/MomentPick.tsx';
 import { sayThenMove } from '../../components/ReadOut.tsx';
@@ -9,10 +9,11 @@ import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { useSystemBack } from '../../components/useSystemBack.ts';
 import { CLOSES_AT } from '../../kit/replyBy.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { KitMark, LOOK, Notice } from '../coverEditor/CoverEditorKit.tsx';
-import { Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
+import { LOOK, Notice } from '../coverEditor/CoverEditorKit.tsx';
+import { Words } from '../overviewStages/StageMarks.tsx';
 import type { BodyHandle } from '../writeToGuests/WriteLayer.tsx';
 import { Card, ErrorLine, HelpLine, LinkButton } from '../writeToGuests/WriteParts.tsx';
+import { PickBox } from './PickBox.tsx';
 import { ReplyByFrame } from './ReplyByFrame.tsx';
 import {
   type ReplyByEvent,
@@ -25,7 +26,7 @@ import {
   todayOf,
 } from './replyByLines.ts';
 import { ReplyByQuestion } from './ReplyByQuestion.tsx';
-import { type Language, type Speech, speechIn, story } from './replyByWords.ts';
+import { type Language, speechIn, story } from './replyByWords.ts';
 
 const ID = 'demo.replyBy';
 
@@ -38,12 +39,33 @@ export interface Opens {
   shows?: 'refused' | 'close' | 'discard';
 }
 
+/** A save the event itself refused. Its owner says why over the card, and answers what that offers. */
+export interface Refused {
+  notice: ReactNode;
+  /** The card reads as it stands, and opens nothing. */
+  locks: boolean;
+  /** The latest version is being read. */
+  waits: boolean;
+  /** The sheet is asked to leave while the latest version is being read. */
+  onLeave: () => void;
+  question: {
+    title: string;
+    line: string;
+    keep: string;
+    confirm: string;
+    onKeep: () => void;
+    onConfirm: () => void;
+  } | null;
+}
+
 /** An event's Reply by: the last day a guest can answer, in the event's own zone. */
 export function ReplyBySheet({
   event,
   language,
   saving,
   opens,
+  refused = null,
+  inMenu,
   onSave,
   onClose,
 }: {
@@ -51,6 +73,9 @@ export function ReplyBySheet({
   language: Language;
   saving: Saving;
   opens?: Opens | undefined;
+  refused?: Refused | null;
+  /** As ReplyByFrame has it. */
+  inMenu?: boolean;
   /** The day that is saved, or null where replies stay open until the event starts. */
   onSave: (day: string | null) => void;
   onClose: () => void;
@@ -70,7 +95,9 @@ export function ReplyBySheet({
   const hush = useRef(() => {});
   const sent = useRef(false);
   const [removed, setRemoved] = useState(0);
-  const waits = saving === 'onItsWay';
+  const waits = saving === 'onItsWay' || refused?.waits === true;
+  const locked = refused?.locks === true;
+  const told = saving === 'failed' || refused != null;
   const today = todayOf(event);
   const check = replyByCheck({
     next: day,
@@ -80,6 +107,7 @@ export function ReplyBySheet({
     havent: haventOf(noReply),
   });
   const changed = day !== saved;
+  const chosen = day == null ? null : fieldDay(speech, day);
   const error = tried && check === 'tooLate' ? t('replyBy.notBefore') : null;
   const previews = day != null && day >= today && check !== 'tooLate';
   const closes =
@@ -102,11 +130,11 @@ export function ReplyBySheet({
   }, [removed]);
   useEffect(() => {
     sent.current = saving === 'onItsWay';
-    if (saving !== 'failed') return undefined;
+    if (!told) return undefined;
     const shown = setTimeout(() => body.current?.show(notice.current), 80);
 
     return () => clearTimeout(shown);
-  }, [saving]);
+  }, [saving, told]);
 
   const take = (next: string | null) => {
     hush.current();
@@ -130,10 +158,13 @@ export function ReplyBySheet({
     }
   };
   const back = () => {
-    if (question != null) setQuestion(null);
-    else if (waits) return;
-    else if (changed) setQuestion('discard');
-    else onClose();
+    if (refused?.question != null) refused.question.onKeep();
+    else if (question != null) setQuestion(null);
+    else if (saving !== 'onItsWay') {
+      if (refused?.waits === true) refused.onLeave();
+      if (changed) setQuestion('discard');
+      else onClose();
+    }
   };
   const choose = () => {
     rememberOpener(box);
@@ -141,7 +172,8 @@ export function ReplyBySheet({
       {
         title: t('replyBy.label'),
         mode: 'date',
-        field: { date: day ?? today, time: CLOSES_AT },
+        field: { date: day ?? '', time: CLOSES_AT },
+        opensOn: { date: today, time: CLOSES_AT },
         take: ({ date }) => take(date),
       },
       setPicking,
@@ -154,16 +186,23 @@ export function ReplyBySheet({
       <ReplyByFrame
         title={t('replyBy.label')}
         event={event.named}
+        {...(inMenu != null && { inMenu })}
         cancel={t('eventEdit.cancel')}
         verb={{
           label: t('eventEdit.savePart'),
-          busyLabel: waits ? t('eventEdit.saving') : undefined,
+          busyLabel: saving === 'onItsWay' ? t('eventEdit.saving') : undefined,
           saving: t('eventEdit.saving'),
-          off: !changed,
+          off: !changed || refused != null,
           onPress: save,
         }}
         onCancel={back}
-        over={asked != null ? 'question' : picking != null ? 'picker' : null}
+        over={
+          asked != null || refused?.question != null
+            ? 'question'
+            : picking != null
+              ? 'picker'
+              : null
+        }
         body={body}
         testID={ID}
       >
@@ -172,11 +211,27 @@ export function ReplyBySheet({
             <Notice kind="fail" whole words={t('eventEdit.notSaved')} testID={`${ID}.failed`} />
           </View>
         )}
+        {refused != null && (
+          <View ref={notice} collapsable={false}>
+            {refused.notice}
+          </View>
+        )}
         <Card style={styles.card}>
           <Words size={15} line={1.3} weight="semibold" accessible>
             {t('replyBy.label')}
           </Words>
-          <DayBox ref={box} speech={speech} day={day} error={error} off={waits} onPress={choose} />
+          <PickBox
+            ref={box}
+            says={`${t('replyBy.label')}, ${chosen ?? t('eventForm.notChosen')}`}
+            shown={chosen}
+            hint={t('eventForm.date')}
+            glyph="calendar"
+            error={error}
+            off={waits || locked}
+            greys={waits}
+            onPress={choose}
+            testID={`${ID}.date`}
+          />
           {error == null ? (
             <HelpLine words={hintLine(speech, zone)} testID={`${ID}.hint`} />
           ) : (
@@ -185,7 +240,7 @@ export function ReplyBySheet({
           {day != null && (
             <LinkButton
               label={t('replyBy.remove')}
-              off={waits}
+              off={waits || locked}
               onPress={() => {
                 take(null);
                 setRemoved((count) => count + 1);
@@ -217,6 +272,9 @@ export function ReplyBySheet({
       {picking != null && (
         <PickerLayer picking={picking} locale={locale} onClose={() => setPicking(null)} />
       )}
+      {refused?.question != null && (
+        <ReplyByQuestion {...refused.question} testID={`${ID}.latest`} />
+      )}
       {asked != null && (
         <ReplyByQuestion
           key={question}
@@ -230,73 +288,8 @@ export function ReplyBySheet({
   );
 }
 
-/** The day as a box to press. With none chosen it is the same box with a hint of what goes in it. */
-function DayBox({
-  ref,
-  speech,
-  day,
-  error,
-  off,
-  onPress,
-}: {
-  ref: Ref<ViewInstance>;
-  speech: Speech;
-  day: string | null;
-  error: string | null;
-  off: boolean;
-  onPress: () => void;
-}) {
-  const { t } = speech;
-  const mark = useMarkSize(18);
-  const chosen = day == null ? null : fieldDay(speech, day);
-
-  return (
-    <Pressable
-      ref={ref}
-      onPress={onPress}
-      disabled={off}
-      style={({ pressed }) => [
-        styles.box,
-        error != null && styles.boxWrong,
-        pressed && styles.pressed,
-      ]}
-      accessibilityRole="button"
-      accessibilityLabel={`${t('replyBy.label')}, ${chosen ?? t('eventForm.notChosen')}`}
-      {...(error != null && { accessibilityHint: error })}
-      accessibilityState={{ disabled: off }}
-      testID={`${ID}.date`}
-    >
-      <Words
-        size={17}
-        line={1.3}
-        ink={chosen == null || off ? tokens.colorInkSecondary : tokens.colorInk}
-        figures
-        style={styles.day}
-      >
-        {chosen ?? t('eventForm.date')}
-      </Words>
-      <KitMark name="calendar" size={mark} ink={tokens.colorInkSecondary} weight={2} />
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
-  pressed: { opacity: tokens.opacityPressed },
   card: { gap: 6, paddingTop: 15, paddingHorizontal: 15, paddingBottom: 17 },
-  box: {
-    minHeight: 48,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingVertical: 8,
-    paddingHorizontal: 13,
-    borderWidth: 1,
-    borderColor: tokens.colorFieldBorder,
-    borderRadius: tokens.radiusField,
-    backgroundColor: tokens.colorCard,
-  },
-  boxWrong: { borderWidth: 2, paddingHorizontal: 12, borderColor: tokens.colorBroken },
-  day: { flex: 1, minWidth: 0 },
   remove: { marginTop: 6 },
   preview: { gap: 7, marginTop: 1 },
   quote: {
