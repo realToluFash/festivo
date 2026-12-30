@@ -132,7 +132,7 @@ export function TodayHomeScreen({
     );
   useEffect(() => spot.moves((y) => scroll.current?.scrollTo({ y, animated: false })), [spot]);
 
-  const opensAt = start.opensAt[phone ? 'phone' : 'pad'];
+  const opensAt = start.opensAt[phone ? 'phone' : landscape ? 'onItsSide' : 'upright'];
   const target = () => {
     const top = opensAt === 'week' ? cards.current.week : cards.current.cards;
 

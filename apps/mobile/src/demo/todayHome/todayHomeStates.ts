@@ -19,12 +19,13 @@ import {
 
 /** Where the page stands as a state opens: at its top, with a phone's week or an iPad's cards at the top of the room, or at its end. */
 export type OpensAt = 'top' | 'week' | 'cards' | 'end';
+export type Held = 'phone' | 'upright' | 'onItsSide';
 
 export interface Start {
   /** The hour where the events are. The demo's clock runs on from it. */
   at: string;
   events: readonly HomeEvent[];
-  opensAt: { phone: OpensAt; pad: OpensAt };
+  opensAt: Record<Held, OpensAt>;
   /** When the page was last read, for a phone with no connection. */
   asOf: string | null;
   who: { name: string; role: Place['role'] };
@@ -35,14 +36,14 @@ const HOST = { name: 'Folake', role: 'Owner' } as const;
 const from = (at: string, events: readonly HomeEvent[], rest: Partial<Start> = {}): Start => ({
   at,
   events,
-  opensAt: { phone: 'top', pad: 'top' },
+  opensAt: { phone: 'top', upright: 'top', onItsSide: 'top' },
   asOf: null,
   who: HOST,
   ...rest,
 });
 
-const FOLDED = { opensAt: { phone: 'week', pad: 'cards' } } as const;
-const AT_WEEK = { opensAt: { phone: 'week', pad: 'top' } } as const;
+const FOLDED = { opensAt: { phone: 'week', upright: 'cards', onItsSide: 'cards' } } as const;
+const AT_WEEK = { opensAt: { phone: 'week', upright: 'top', onItsSide: 'top' } } as const;
 
 const ON = eveningRun([['18:00']]);
 const LONG = eveningRun([['18:00']], { '18:00': LONG_CUE });
@@ -52,7 +53,7 @@ const BETWEEN = eveningRun([['18:00', '19:00']]);
 export const STATES = {
   planning: from('2026-10-24T09:41:00+01:00', PLANNING),
   planningAfternoon: from('2026-10-24T14:05:00+01:00', PLANNING, {
-    opensAt: { phone: 'week', pad: 'end' },
+    opensAt: { phone: 'week', upright: 'top', onItsSide: 'end' },
   }),
   planningNight: from('2026-10-24T23:40:00+01:00', PLANNING),
   eventDay: from('2026-11-05T09:41:00Z', weddingDay(0, eveningRun([]))),

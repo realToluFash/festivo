@@ -226,7 +226,7 @@ describe('Today as it is scrolled (sc-203809)', () => {
     expect(page.went).toEqual([]);
   });
 
-  it('opens an iPad on its cards under the folded line, and a planning day at its end', () => {
+  it('opens an iPad on its cards under the folded line, and a planning day at its end on its side alone', () => {
     page.layout = 'landscape';
     draw('foldedNow');
     lays('cards', 330);
@@ -237,6 +237,13 @@ describe('Today as it is scrolled (sc-203809)', () => {
     draw('planningAfternoon');
     act(() => page.grew());
     expect(page.went.at(-1)).toBe('end');
+
+    act(() => root.unmount());
+    root = createRoot(box);
+    Object.assign(page, { layout: 'tabletPortrait', went: [] });
+    draw('planningAfternoon');
+    act(() => page.grew());
+    expect(page.went).toEqual([]);
   });
 });
 
