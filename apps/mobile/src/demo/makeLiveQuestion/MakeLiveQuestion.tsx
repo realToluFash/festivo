@@ -8,6 +8,7 @@ import {
   useState,
 } from 'react';
 import {
+  AppState,
   Modal,
   Platform,
   Pressable,
@@ -20,6 +21,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { EscapeAsBackView } from '../../../modules/escape-as-back/index.ts';
 import { EscapeAsBack } from '../../components/EscapeAsBack.tsx';
 import { useReadOut, useSendingWords } from '../../components/ReadOut.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
@@ -81,6 +83,16 @@ export interface QuestionWindow {
   y: number;
 }
 
+/** Expo Go has no EscapeAsBack: there Android takes the window down on Escape and says nothing, and the page under it has the focus again. */
+function useClosedUnheard(shown: boolean, onClosed: () => void) {
+  useEffect(() => {
+    if (!shown || Platform.OS !== 'android' || EscapeAsBackView != null) return undefined;
+    const back = AppState.addEventListener('focus', onClosed);
+
+    return () => back.remove();
+  }, [shown, onClosed]);
+}
+
 /** Make live's question, over everything and in a window of its own. */
 export function MakeLiveQuestion({
   ask,
@@ -109,6 +121,7 @@ export function MakeLiveQuestion({
 
   useFocusBack(open, opener);
   useOpenSheet(open, onKeep, ask.at === 'making');
+  useClosedUnheard(shown, onKeep);
 
   return (
     <Modal

@@ -52,6 +52,8 @@ const drawn = vi.hoisted(() => ({
   content: 0,
   reading: false,
   held: null as string | null,
+  escapes: null as object | null,
+  pageFocused: null as (() => void) | null,
 }));
 
 vi.mock('react-native', async () => {
@@ -88,6 +90,13 @@ vi.mock('react-native', async () => {
         setValue = () => undefined;
       },
     },
+    AppState: {
+      addEventListener: (_focus: 'focus', heard: () => void) => {
+        drawn.pageFocused = heard;
+
+        return { remove: () => (drawn.pageFocused = null) };
+      },
+    },
     Modal: (props: Given) => {
       drawn.given.set('window', props);
 
@@ -104,6 +113,11 @@ vi.mock('react-native', async () => {
   };
 });
 vi.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 24 }) }));
+vi.mock('../../../modules/escape-as-back/index.ts', () => ({
+  get EscapeAsBackView() {
+    return drawn.escapes;
+  },
+}));
 vi.mock('../../components/EscapeAsBack.tsx', () => ({ EscapeAsBack: () => null }));
 vi.mock('../../components/ReadOut.tsx', () => {
   const useSays = (words: string | null | undefined) =>
@@ -286,7 +300,14 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers();
   drawn.given.clear();
-  Object.assign(drawn, { focused: [], focusBack: [], said: [], reading: false, held: null });
+  Object.assign(drawn, {
+    focused: [],
+    focusBack: [],
+    said: [],
+    reading: false,
+    held: null,
+    escapes: null,
+  });
   Object.assign(drawn, { down: 640, offset: 0, room: 0, content: 0 });
   asked = 0;
   answers = [];
@@ -662,6 +683,24 @@ describe('the ways back', () => {
     expect(isThere('window')).toBe(false);
     expect(drawn.focusBack).toEqual([{ called: 'Make live' }]);
     expect(await requests()).toBe(0);
+  });
+
+  it('Escape in Expo Go closes it, where only the page’s own focus tells, and it opens again', async () => {
+    asks();
+    await settles();
+    act(() => drawn.pageFocused?.());
+    expect(isThere('window')).toBe(false);
+    expect(drawn.pageFocused).toBeNull();
+
+    asks();
+    expect(isThere('window')).toBe(true);
+  });
+
+  it('leaves the page’s focus alone in a build that hears Escape', async () => {
+    drawn.escapes = {};
+    asks();
+    await settles();
+    expect(drawn.pageFocused).toBeNull();
   });
 
   it.each(WAYS)('%s does nothing while the event is being made live', async (_way, goes) => {
