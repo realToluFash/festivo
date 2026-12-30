@@ -87,6 +87,7 @@ vi.mock('react-native', () => {
     data,
     renderItem,
     ListHeaderComponent,
+    stickyHeaderIndices,
     testID,
     ref,
     onLayout,
@@ -99,6 +100,7 @@ vi.mock('react-native', () => {
     data: readonly unknown[];
     renderItem: (one: { item: unknown; index: number }) => ReactNode;
     ListHeaderComponent?: ReactNode;
+    stickyHeaderIndices?: readonly number[];
   }) => {
     useImperativeHandle(ref, () => ({
       scrollToOffset: ({ offset: y }: { offset: number }) => {
@@ -110,6 +112,7 @@ vi.mock('react-native', () => {
     return (
       <div
         data-testid={testID}
+        data-sticks={stickyHeaderIndices?.join()}
         onClick={({ target, currentTarget }) => {
           if (target === currentTarget) heard.blank += 1;
         }}
@@ -608,12 +611,14 @@ describe('an iPad’s list on its side with the keyboard up (sc-190524)', () => 
     types('Williams');
     settles();
     expect(laid.sent).toEqual([101]);
+    expect(at(LIST)?.dataset.sticks).toBe('0');
 
     stands(101);
     press(INCLUDE);
     expect(at(row)).not.toBeNull();
     settles();
     expect(laid.sent).toEqual([101, 27]);
+    expect(at(LIST)?.dataset.sticks).toBeUndefined();
   });
 
   it('opens on that search with the keyboard in it, from the demo’s own state', () => {

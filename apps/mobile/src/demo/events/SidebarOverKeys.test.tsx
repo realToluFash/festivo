@@ -36,6 +36,7 @@ const ipad = vi.hoisted(() => ({
   scroll: {} as Record<string, unknown>,
   takes: new WeakMap<Element, (event: object) => boolean>(),
   presses: new WeakMap<Element, () => void>(),
+  styles: new WeakMap<Element, unknown>(),
 }));
 
 vi.mock('react-native', () => {
@@ -43,6 +44,7 @@ vi.mock('react-native', () => {
     <div
       ref={(node) => {
         const { onPress, onStartShouldSetResponderCapture: takes } = props;
+        if (node != null) ipad.styles.set(node, props.style);
         if (node != null && takes != null) ipad.takes.set(node, takes);
         if (node != null && onPress != null) ipad.presses.set(node, onPress);
         if (typeof ref === 'function') ref(node);
@@ -287,10 +289,16 @@ describe('an event’s sidebar with the keyboard up (sc-190524)', () => {
 
   it('scrolls its last row over the keys, with its foot where it was', () => {
     const room = () => Object.assign({}, ...[ipad.scroll['contentContainerStyle']].flat(9));
+    const column = () => {
+      const inner = named('event.side').firstElementChild;
+
+      return Object.assign({}, ...[inner && ipad.styles.get(inner)].flat(9));
+    };
     draw(null);
     expect(room()).toMatchObject({ paddingBottom: 0 });
     draw(KEYS_TOP);
     expect(room()).toMatchObject({ paddingBottom: WINDOW - KEYS_TOP });
+    expect(column()).toMatchObject({ minHeight: WINDOW });
   });
 
   it('brings a row a keyboard’s focus goes to whole over the keys, and moves for no other', () => {
