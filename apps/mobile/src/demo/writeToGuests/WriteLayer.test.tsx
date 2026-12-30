@@ -32,7 +32,7 @@ vi.mock('../../components/Screen.tsx', async () => {
 });
 vi.mock('../../components/Text.tsx', () => ({}));
 vi.mock('../../components/keyboardWatch.ts', () => ({}));
-vi.mock('../../components/settingsShell.ts', () => ({}));
+vi.mock('../../components/settingsShell.ts', () => ({ useShellLayout: () => 'landscape' }));
 vi.mock('../../layout/useLayout.ts', () => ({}));
 vi.mock('../Behind.tsx', () => ({}));
 vi.mock('../coverEditor/CoverEditorKit.tsx', () => ({ LOOK: {} }));
