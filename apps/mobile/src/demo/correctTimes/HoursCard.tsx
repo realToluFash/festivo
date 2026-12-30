@@ -10,7 +10,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { FormHeading, PlainCard } from '../addingGuests/AddingGuestsFormParts.tsx';
 import { LOOK, PillButton } from '../coverEditor/CoverEditorKit.tsx';
 import { Pair, Rule, said } from '../guestPage/GuestPageParts.tsx';
-import { AtFirstLine, Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
+import { AtFirstLine, Words, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import type { Speech } from '../replyBy/replyByWords.ts';
 import { Wording } from '../WholeLine.tsx';
@@ -57,6 +57,7 @@ export function HoursCard({
   onCorrect: (() => void) | null;
 }) {
   const { t, locale } = speech;
+  const stacked = useStacked();
   const facts = factsOf(speech, row, live);
   const id = `demo.hours.${row.shiftId}`;
   const under = (
@@ -125,7 +126,7 @@ export function HoursCard({
           glyph="user"
           title={row.name}
           end={
-            <Wording size={15} ink={INK2} accessible>
+            <Wording size={15} ink={INK2} accessible style={stacked && styles.own}>
               {row.job}
             </Wording>
           }
@@ -248,6 +249,7 @@ export function LoadingCards({
 
 const styles = StyleSheet.create({
   shrink: { flexShrink: 1, minWidth: 0 },
+  own: { flexBasis: '100%' },
   card: {
     borderWidth: 1,
     borderColor: LOOK.hair,

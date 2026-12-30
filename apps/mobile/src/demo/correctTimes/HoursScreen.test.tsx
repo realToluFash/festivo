@@ -666,7 +666,19 @@ describe('what the sheet makes room for', () => {
   });
 });
 
-describe('Correct times at the largest text', () => {
+describe('at the larger text sizes', () => {
+  it('gives a role a line of its own under the name, where beside it it would shrink', () => {
+    const basisOf = () =>
+      [...(at('demo.hours.page')?.querySelectorAll<HTMLElement>('div') ?? [])].find(
+        ({ textContent, dataset }) => textContent === 'Waiter' && dataset.basis != null,
+      )?.dataset.basis;
+    draw('page');
+    expect(basisOf()).toBeUndefined();
+    shell.stacked = true;
+    draw('page');
+    expect(basisOf()).toBe('100%');
+  });
+
   it('has Save once, at the end of what scrolls, where its bar has no room for it', () => {
     seen.column = true;
     draw('correct');
