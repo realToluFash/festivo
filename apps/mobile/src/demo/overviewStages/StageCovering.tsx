@@ -12,7 +12,7 @@ import {
 import type { ViewInstance } from 'react-native';
 
 import { useAnnounce } from '../../components/ReadOut.tsx';
-import { refusedWords, undoneWords } from '../whosHere/WhosHereModel.ts';
+import { W, refusedWords, undoneWords } from '../whosHere/WhosHereModel.ts';
 import { type CoverProps, StageCoverPanel } from './StageCoverPanel.tsx';
 import { StageCoverWindow } from './StageCoverWindow.tsx';
 import { type CoverPanel, coverChanges, coverPanelOf, moveWords } from './overviewStagesPanel.ts';
@@ -162,7 +162,12 @@ export function useCovering({
     };
 
     return whole ? (
-      <StageCoverWindow key={round} {...props} atEnd={atEnd && round === 0} />
+      <StageCoverWindow
+        key={round}
+        {...props}
+        stale={told.offlineAsOf == null ? null : W.stale(told.offlineAsOf)}
+        atEnd={atEnd && round === 0}
+      />
     ) : (
       <StageCoverPanel key={round} {...props} />
     );

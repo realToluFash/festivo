@@ -338,7 +338,7 @@ export const OVERVIEW_STAGES_BOARDS: readonly OverviewStagesBoard[] = [
   },
   {
     title: 'Who’s here in a narrow window of an iPad, the connection lost in Cover',
-    what: 'The person stays chosen and both stations still say what the move would do; the move is off, with Needs a connection to move anyone under it (screen 175)',
+    what: 'Not live and when it was last updated, above Everyone else here; the person stays chosen and both stations still say what the move would do; the move is off, with Needs a connection to move anyone under it (screen 175)',
     href: whosHereStateHref('dayNarrowCoverOffline', { view: 'people', at: 'end' }),
   },
   {

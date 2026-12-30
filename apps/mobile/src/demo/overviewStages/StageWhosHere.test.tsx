@@ -14,12 +14,16 @@ const at = vi.hoisted(() => ({
   tablet: true,
   reader: false,
   focusBack: [] as unknown[],
+  said: [] as string[],
+  scrolledTo: 0,
 }));
 
 type Laid = { nativeEvent: object };
 interface Held extends HTMLElement {
   laid?: ((event: Laid) => void) | undefined;
   takes?: ((event: Laid) => boolean) | undefined;
+  scrolls?: ((event: Laid) => void) | undefined;
+  sized?: ((width: number, height: number) => void) | undefined;
   measureInWindow?: (told: (x: number, y: number, wide: number, tall: number) => void) => void;
 }
 
@@ -48,6 +52,8 @@ vi.mock('react-native', async () => {
     accessibilityState?: { checked?: boolean; selected?: boolean };
     accessibilityViewIsModal?: boolean;
     onLayout?: (event: Laid) => void;
+    onScroll?: (event: Laid) => void;
+    onContentSizeChange?: (width: number, height: number) => void;
     onStartShouldSetResponderCapture?: (event: Laid) => boolean;
     ref?: ((node: unknown) => void) | { current: unknown } | null;
   };
@@ -60,7 +66,12 @@ vi.mock('react-native', async () => {
     const { ref } = props;
     const held = useCallback(
       (node: Held | null) => {
-        if (node != null) node.measureInWindow = (told) => told(0, FRAME.top, 1194, FRAME.tall);
+        if (node != null) {
+          node.measureInWindow = (told) => told(0, FRAME.top, 1194, FRAME.tall);
+          node.scrollTo = ((to: { y: number }) => {
+            at.scrolledTo = to.y;
+          }) as typeof node.scrollTo;
+        }
         if (typeof ref === 'function') ref(node);
         else if (ref != null) ref.current = node;
       },
@@ -73,6 +84,8 @@ vi.mock('react-native', async () => {
           held(node);
           if (node != null) {
             node.laid = props.onLayout;
+            node.scrolls = props.onScroll;
+            node.sized = props.onContentSizeChange;
             node.takes = props.onStartShouldSetResponderCapture;
           }
         }}
@@ -108,7 +121,9 @@ vi.mock('../../components/EscapeAsBack.tsx', () => ({ EscapeAsBack: () => null }
 vi.mock('../../components/Glyph.tsx', () => ({ Glyph: () => null }));
 vi.mock('../../components/ReadOut.tsx', () => ({
   useAnnounce: () => () => undefined,
-  useReadOut: () => undefined,
+  useReadOut: (words: string | null) => {
+    if (words != null && !at.said.includes(words)) at.said.push(words);
+  },
 }));
 vi.mock('../../components/Screen.tsx', () => ({ useWindowOrigin: () => 0 }));
 vi.mock('../../components/screenReaderFocus.ts', () => ({ useScreenReaderOn: () => at.reader }));
@@ -136,12 +151,18 @@ vi.mock('../../components/Text.tsx', async () => ({
     children,
     testID,
     accessibilityElementsHidden,
+    maxFontSizeMultiplier,
   }: {
     children: ReactNode;
     testID?: string;
     accessibilityElementsHidden?: boolean;
+    maxFontSizeMultiplier?: number;
   }) => (
-    <span data-testid={testID} aria-hidden={accessibilityElementsHidden}>
+    <span
+      data-testid={testID}
+      data-most={maxFontSizeMultiplier}
+      aria-hidden={accessibilityElementsHidden}
+    >
       {children}
     </span>
   ),
@@ -196,6 +217,8 @@ beforeEach(() => {
     tablet: true,
     reader: false,
     focusBack: [],
+    said: [],
+    scrolledTo: 0,
   });
   host = document.createElement('div');
   root = createRoot(host);
@@ -246,6 +269,128 @@ describe('Who’s here on an iPad from the first accessibility size on (sc-19051
     draw();
     expect(pane()).toEqual(['stations']);
     expect(page()).toBe(before);
+  });
+
+  it('grows a person’s initials to half their disc and no further', () => {
+    open('day');
+    const initials = [...host.querySelectorAll('span')].find((one) => one.textContent === 'NE');
+
+    expect(14 * Number(initials?.getAttribute('data-most'))).toBeCloseTo(20);
+  });
+
+  describe('turned', () => {
+    const ACROSS = { width: 1194, tall: 560, head: 700, row: 260 };
+    const UPRIGHT = { width: 834, tall: 1000, head: 845, row: 330 };
+    type Way = typeof ACROSS;
+    const all = (kind: 'card' | 'row', within: ParentNode | null | undefined) => [
+      ...(within?.querySelectorAll<Held>(`[data-testid^="demo.whosHere.${kind}."]`) ?? []),
+    ];
+    const HEADING = 60;
+    const rowsOf = (way: Way) => {
+      let y = way.head;
+
+      return all('card', page()).map((card) => {
+        const top = y;
+        const rows = all('row', card).map((row, index) => ({
+          row,
+          y: HEADING + index * way.row,
+          id: row.dataset['testid']?.replace('demo.whosHere.row.', ''),
+        }));
+        y += HEADING + rows.length * way.row + 12;
+
+        return { card, top, rows, height: y - top - 12 };
+      });
+    };
+    const tallOf = (way: Way) => {
+      const last = rowsOf(way).at(-1);
+
+      return (last?.top ?? 0) + (last?.height ?? 0) + 96;
+    };
+    const layOut = (way: Way) =>
+      act(() => {
+        const cut = Math.min(at.scrolledTo, Math.max(0, tallOf(way) - way.tall));
+        at.scrolledTo = cut;
+        scrolled(cut, way);
+        for (const { card, top, rows, height } of rowsOf(way)) {
+          for (const { row, y } of rows)
+            row.laid?.({ nativeEvent: { layout: { y, width: way.width - 90, height: way.row } } });
+          card.laid?.({ nativeEvent: { layout: { y: top, width: way.width - 56, height } } });
+        }
+        page()?.laid?.({ nativeEvent: { layout: { width: way.width, height: way.tall } } });
+        page()?.sized?.(way.width, tallOf(way));
+        vi.runAllTimers();
+      });
+    const scrolled = (y: number, way: Way) =>
+      page()?.scrolls?.({
+        nativeEvent: { contentOffset: { y }, layoutMeasurement: { width: way.width } },
+      });
+    const scrollTo = (y: number, way: Way) => {
+      at.scrolledTo = y;
+      act(() => scrolled(y, way));
+    };
+    const places = (way: Way) =>
+      rowsOf(way).flatMap(({ top, rows }) => rows.map(({ id, y }) => ({ id, top: top + y })));
+    const atTop = (way: Way) => places(way).find((one) => one.top + way.row > at.scrolledTo)?.id;
+    const inView = (way: Way) =>
+      places(way)
+        .filter((one) => one.top + way.row > at.scrolledTo && one.top < at.scrolledTo + way.tall)
+        .map((one) => one.id);
+    const turn = (way: Way) => {
+      at.kind = way === UPRIGHT ? 'tabletPortrait' : 'tabletLandscape';
+      draw();
+      layOut(way);
+    };
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it.each(['people', 'stations'] as const)(
+      'keeps the one at the top of %s there, both ways, though what is above has grown',
+      (view) => {
+        open('day', view);
+        layOut(ACROSS);
+        const [, second] = places(ACROSS);
+        const y = (second?.top ?? 0) + 26;
+        scrollTo(y, ACROSS);
+
+        turn(UPRIGHT);
+        expect(atTop(UPRIGHT)).toBe(second?.id);
+        turn(ACROSS);
+        expect(at.scrolledTo).toBe(y);
+      },
+    );
+
+    it('has the last person in view upright, and where they were once turned back', () => {
+      open('day');
+      layOut(ACROSS);
+      const last = places(ACROSS).at(-1);
+      const y = tallOf(ACROSS) - ACROSS.tall;
+      scrollTo(y, ACROSS);
+      expect(inView(ACROSS)).toContain(last?.id);
+
+      turn(UPRIGHT);
+      expect(inView(UPRIGHT)).toContain(last?.id);
+      turn(ACROSS);
+      expect(at.scrolledTo).toBe(y);
+    });
+
+    it('goes by the list a filter left, not the one before it', () => {
+      open('day');
+      layOut(ACROSS);
+      scrollTo((places(ACROSS).at(-1)?.top ?? 0) + 5, ACROSS);
+      turn(UPRIGHT);
+      press('demo.whosHere.filter.here');
+      layOut(UPRIGHT);
+      const [first] = places(UPRIGHT);
+      scrollTo((first?.top ?? 0) + 10, UPRIGHT);
+      turn(ACROSS);
+
+      expect(atTop(ACROSS)).toBe(first?.id);
+    });
   });
 
   it('keeps the two actions in the bar, and leads the page with them in a narrow window alone', () => {
@@ -412,6 +557,11 @@ describe('Cover from Who’s here on an iPad (sc-190512)', () => {
     expect(find('demo.overviewStages.cover.who.chidi')?.getAttribute('data-on')).toBe('true');
     expect(host.textContent).toContain('Unstaffed');
     expect(host.textContent).toContain('Garden room');
+    const read = find('demo.overviewStages.cover.page')?.textContent ?? '';
+    const notice = read.indexOf(W.stale('18:12'));
+    expect(notice).toBeGreaterThan(-1);
+    expect(notice).toBeLessThan(read.indexOf('Everyone else here'));
+    expect(at.said).toEqual([W.stale('18:12')]);
     expect(move.disabled).toBe(true);
     expect(move.getAttribute('aria-label')).toBe(
       `Move Adesewa Oluwadamilola Adeyemi-Balogun to Bar. ${WORDS.needsConnection}`,

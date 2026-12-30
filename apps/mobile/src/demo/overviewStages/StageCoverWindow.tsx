@@ -29,6 +29,7 @@ import { useModalOpen } from '../../updateRequired.ts';
 import { W } from '../whosHere/WhosHereModel.ts';
 import { useTitleTakesFocus } from '../windowOfItsOwn.ts';
 import { AtFirstLine, DottedParts, Hairline, Mark, Words } from './StageMarks.tsx';
+import { StageNotLive } from './StageNotLive.tsx';
 import type { CoverProps } from './StageCoverPanel.tsx';
 import { capUnderName } from './overviewStagesFit.ts';
 import { type Candidate, type Change, PANEL_WORDS, type Standing } from './overviewStagesPanel.ts';
@@ -58,12 +59,13 @@ export function StageCoverWindow({
   changes,
   move,
   connected,
+  stale,
   opener,
   atEnd,
   onChoose,
   onMove,
   onClose,
-}: CoverProps & { atEnd: boolean }) {
+}: CoverProps & { stale: string | null; atEnd: boolean }) {
   const { across, edge } = useWhosWindow();
   const { fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -90,7 +92,6 @@ export function StageCoverWindow({
 
   useOpenSheet(open, onClose);
   useFocusBack(open, opener);
-  useReadOut(open && !connected ? WORDS.needsConnection : null);
   useReadOut(open && unchosen ? W.choose(panel.station) : null);
   useEffect(() => {
     if (!atEnd) return undefined;
@@ -159,6 +160,13 @@ export function StageCoverWindow({
               <View accessible accessibilityLabel={panel.line}>
                 <DottedParts parts={panel.line.split(' · ')} size={15} line={1.3} />
               </View>
+              {stale != null && (
+                <StageNotLive
+                  words={stale}
+                  style={styles.stale}
+                  testID="demo.overviewStages.cover.notLive"
+                />
+              )}
               <Group words={PANEL_WORDS.everyoneElse}>
                 <View accessibilityRole="radiogroup">
                   {panel.candidates.map((one, index) => (
@@ -384,6 +392,7 @@ const styles = StyleSheet.create({
   bar: { minHeight: 56, flexDirection: 'row', alignItems: 'center' },
   cancel: { minWidth: 44, minHeight: 44, paddingVertical: 10, justifyContent: 'center' },
   page: { paddingBottom: 96 },
+  stale: { marginTop: 12 },
   groupWord: { marginTop: 12, paddingHorizontal: 4 },
   card: {
     marginTop: 6,

@@ -1,4 +1,11 @@
-import { type ReactNode, type RefObject, useEffect, useRef } from 'react';
+import {
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import {
   Pressable,
   ScrollView,
@@ -12,10 +19,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { Title } from '../../components/Title.tsx';
-import { wordsIn } from '../../layout/textSize.ts';
+import { capInDisc, wordsIn } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { W } from '../whosHere/WhosHereModel.ts';
 import { AtFirstLine, DottedParts, Hairline, Mark, Words } from './StageMarks.tsx';
+import { StageNotLive } from './StageNotLive.tsx';
 import {
   BAR_GAP,
   SWITCH,
@@ -43,6 +51,7 @@ import {
   padGroups,
   switchHeard,
 } from './overviewStagesWhosHere.ts';
+import { type RowKept, rowKept } from './rowKept.ts';
 import { useBeside } from './useBeside.ts';
 import { UnderFade, useFadedFoot, usePressClear } from './usePressClear.ts';
 import { useWhosWindow } from './useWhosWindow.ts';
@@ -52,6 +61,7 @@ const SECONDARY = tokens.colorInkSecondary;
 const HEED = JEWELS.topaz[0];
 const TITLE = 28;
 const AVATAR = 40;
+const INITIALS = 14;
 const LINE = 1.3;
 const FADE = 28;
 const ROOM = 28;
@@ -118,6 +128,10 @@ export function WhosHereOnePane({
     view === 'people'
       ? people.notHere.find((one) => one.cover != null)?.id
       : rows.find((row) => row.cover)?.station;
+  const [spot] = useState(rowKept);
+  useReadOut(stale);
+  useEffect(() => spot.moves((y) => page.current?.scrollTo({ y, animated: false })), [spot]);
+  useEffect(() => spot.relisted(), [spot, view, filter]);
   useOpensClear({ on: opensAt === 'cover', page, frame, cover, fade });
 
   const actions = (
@@ -166,6 +180,15 @@ export function WhosHereOnePane({
               sides,
               { paddingBottom: room > 0 ? room + ROOM : FOOT },
             ]}
+            onScroll={({ nativeEvent }) =>
+              spot.scrolled(nativeEvent.contentOffset.y, nativeEvent.layoutMeasurement.width)
+            }
+            onLayout={({ nativeEvent }) =>
+              spot.laidOut(nativeEvent.layout.width, nativeEvent.layout.height)
+            }
+            onContentSizeChange={(_width, tall) => spot.grew(tall)}
+            onTouchStart={spot.touched}
+            scrollEventThrottle={16}
             testID="demo.whosHere.onePane"
           >
             {narrow && actions}
@@ -182,7 +205,7 @@ export function WhosHereOnePane({
               </Title>
               {live != null && <Live words={live} />}
             </View>
-            {stale != null && <NotLive words={stale} />}
+            {stale != null && <StageNotLive words={stale} testID="demo.whosHere.notLive" />}
             <Search onPress={() => go('staffSearch')} />
             <Switch view={view} onView={onView} notHere={people.notHere.length} nobody={nobody} />
             {view === 'people' && (
@@ -191,6 +214,8 @@ export function WhosHereOnePane({
                 {listsOf(people, filter).map((list) => (
                   <Card
                     key={list.key}
+                    id={list.key}
+                    spot={spot}
                     title={list.title}
                     count={list.people.length}
                     jewel={null}
@@ -214,6 +239,8 @@ export function WhosHereOnePane({
               groups.map((group) => (
                 <Card
                   key={group.key}
+                  id={group.key}
+                  spot={spot}
                   title={group.title}
                   count={group.rows.length}
                   jewel={GROUP_JEWEL[group.key]}
@@ -324,28 +351,6 @@ function Live({ words }: { words: string }) {
       </AtFirstLine>
       <Words size={14} ink={SECONDARY} figures style={styles.shrinks}>
         {words}
-      </Words>
-    </View>
-  );
-}
-
-function NotLive({ words }: { words: string }) {
-  const mark = useBeside(13)(1.1);
-  useReadOut(words);
-
-  return (
-    <View
-      style={[styles.notLive, jewelFill('topaz')]}
-      accessible
-      accessibilityRole="text"
-      accessibilityLabel={words}
-      testID="demo.whosHere.notLive"
-    >
-      <AtFirstLine on words={13} mark={mark}>
-        <Glyph name="wifiOff" size={mark} ink={tokens.colorCard} weight={2.6} />
-      </AtFirstLine>
-      <Words size={13} weight="semibold" ink={tokens.colorCard} figures style={styles.shrinks}>
-        {unitsKept(words)}
       </Words>
     </View>
   );
@@ -565,20 +570,30 @@ function Figure({ size, count, ink }: { size: number; count: number; ink: string
 }
 
 function Card({
+  id,
+  spot,
   title,
   count,
   jewel,
   inset = 0,
   children,
 }: {
+  id: string;
+  spot: RowKept;
   title: string;
   count: number;
   jewel: Jewel | null;
   inset?: number;
-  children: readonly ReactNode[];
+  children: readonly ReactElement[];
 }) {
+  useEffect(() => () => spot.cardGone(id), [spot, id]);
+
   return (
-    <View style={styles.card}>
+    <View
+      style={styles.card}
+      onLayout={({ nativeEvent }) => spot.cardLaid(id, nativeEvent.layout)}
+      testID={`demo.whosHere.card.${id}`}
+    >
       <View style={styles.cardHead}>
         <Words size={15} weight="bold" accessible accessibilityRole="header" style={styles.shrinks}>
           {title}
@@ -586,11 +601,35 @@ function Card({
         <Chip count={count} jewel={jewel} />
       </View>
       {children.map((child, index) => (
-        <View key={index} style={styles.row}>
+        <CardRow key={child.key} id={String(child.key)} card={id} spot={spot}>
           {index > 0 && <Hairline inset={inset} />}
           {child}
-        </View>
+        </CardRow>
       ))}
+    </View>
+  );
+}
+
+function CardRow({
+  id,
+  card,
+  spot,
+  children,
+}: {
+  id: string;
+  card: string;
+  spot: RowKept;
+  children: ReactNode;
+}) {
+  useEffect(() => () => spot.rowGone(id), [spot, id]);
+
+  return (
+    <View
+      style={styles.row}
+      onLayout={({ nativeEvent }) => spot.rowLaid(id, { ...nativeEvent.layout, card })}
+      testID={`demo.whosHere.row.${id}`}
+    >
+      {children}
     </View>
   );
 }
@@ -735,10 +774,10 @@ function Person({
       <AtFirstLine on words={16} mark={AVATAR}>
         <View style={[styles.avatar, jewelFill('violet')]}>
           <Words
-            size={14}
+            size={INITIALS}
             weight="bold"
             ink={tokens.colorCard}
-            maxFontSizeMultiplier={1}
+            maxFontSizeMultiplier={capInDisc(AVATAR, INITIALS)}
             importantForAccessibility="no"
           >
             {person.initials}
@@ -909,14 +948,6 @@ const styles = StyleSheet.create({
   title: { letterSpacing: -0.56 },
   live: { maxWidth: '100%', flexDirection: 'row', alignItems: 'flex-start', gap: 16 },
   liveDot: { backgroundColor: BOARD.colorDone },
-  notLive: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 12,
-    paddingVertical: 9,
-    paddingHorizontal: 16,
-    borderRadius: 14,
-  },
   search: {
     minHeight: 44,
     flexDirection: 'row',
