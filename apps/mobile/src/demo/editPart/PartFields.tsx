@@ -13,9 +13,10 @@ import {
 import { TextField, type TextFieldProps } from '../../components/Field.tsx';
 import { readOut, sayThenMove } from '../../components/ReadOut.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
+import { useShellLayout } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { FieldBox, KitMark, LOOK } from '../coverEditor/CoverEditorKit.tsx';
-import { Words, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
+import { Words, useMarkSize, useStacked, useTextScale } from '../overviewStages/StageMarks.tsx';
 import { PickBox } from '../replyBy/PickBox.tsx';
 import { fieldDay } from '../replyBy/replyByLines.ts';
 import type { Speech } from '../replyBy/replyByWords.ts';
@@ -208,6 +209,8 @@ export function TypedField({
 const NARROW = 380;
 /** On a narrow phone every day of the year keeps to one line beside it. */
 const TIME_WIDE = { narrow: 96, usual: 108 };
+/** On a phone a day written in figures alone would break beside a time from here. */
+const APART_FROM = 1.3;
 
 export function MomentBoxes({
   field,
@@ -236,7 +239,9 @@ export function MomentBoxes({
   testID: string;
 } & Pick<FormProps, 'sent' | 'show' | 'speech'>) {
   const { t } = speech;
-  const stacked = useStacked();
+  const phone = useShellLayout() === 'phone';
+  const large = useTextScale() > APART_FROM;
+  const stacked = useStacked() || (phone && large);
   const { width } = useWindowDimensions();
   const wide = useMarkSize(width < NARROW ? TIME_WIDE.narrow : TIME_WIDE.usual);
   const to = field === 'ends' ? sentTo(sent, 'ends', false) : sent?.field === 'first' ? sent : null;
