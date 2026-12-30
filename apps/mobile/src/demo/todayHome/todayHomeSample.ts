@@ -103,6 +103,14 @@ export const openEvening = event(
   { place: 'Ire Events studio, London', now: ['#8A1C7C', '#A31C55'] },
 );
 
+const bookLaunch = event(
+  'evt-book-launch-1',
+  'Nkem’s book launch',
+  ['#0A7F5E', '#35B98A'],
+  ['2026-11-05T17:30:00Z', '2026-11-05T21:30:00Z'],
+  { guests: { coming: 60, replied: 1, arrived: 23 } },
+);
+
 const day = (kind: DeadlineKind, on: string): Deadline => ({
   kind,
   at: on < '2026-10-25' ? `${on}T23:59:59+01:00` : `${on}T23:59:59Z`,
@@ -237,15 +245,25 @@ export const weddingDay = (arrived: number, run?: readonly RunItem[]): HomeEvent
   ...WEDDING_DAY,
 ];
 
-export const TWO_LIVE = [
+const OTHER_LIVE = {
+  startsAt: '2026-11-05T18:00:00Z',
+  endsAt: '2026-11-05T21:00:00Z',
+  guests: { coming: 0, replied: 0, arrived: 37 },
+};
+
+const besideTheWedding = (...others: HomeEvent[]) => [
   ...weddingDay(41, eveningRun([['18:00']])).slice(0, 1),
-  openEvening({
-    startsAt: '2026-11-05T18:00:00Z',
-    endsAt: '2026-11-05T21:00:00Z',
-    guests: { coming: 0, replied: 0, arrived: 37 },
-  }),
+  ...others,
   ...WEDDING_DAY.slice(1),
 ];
+
+export const TWO_LIVE = besideTheWedding(openEvening(OTHER_LIVE));
+
+export const TWO_LIVE_LONG = besideTheWedding(
+  openEvening({ ...OTHER_LIVE, name: 'Ire Events open evening at the Garden Pavilion, Ikoyi' }),
+);
+
+export const THREE_LIVE = besideTheWedding(bookLaunch(), openEvening(OTHER_LIVE));
 
 /** Names, a title and counts as long as they come: what the page has to fit. */
 export const CROWDED = [

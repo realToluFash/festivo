@@ -6,7 +6,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { AtFirstLine, Words, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { Pressable } from '../pressedRow.tsx';
-import { EventMark } from './HomeParts.tsx';
+import { EventMark, unheard } from './HomeParts.tsx';
 import type { Panel } from './todayHomeRules.ts';
 import type { Speech } from './todayHomeSpeech.ts';
 import { foldedWords } from './todayHomeWords.ts';
@@ -16,8 +16,9 @@ const CUE_LINES = 2;
 /** It stays in sight as the page scrolls, so its words stop at twice their size; the panel it leads back to has them larger. */
 const GROWS_TO = 2;
 
-/** Now, once its panel has gone up: held under the bar, and a press goes back up to it. */
+/** Now, once its panel has gone `up`: held under the bar, and a press goes back up to it. Until then it is there unseen, for its height. */
 export function HomeFolded({
+  up,
   panel,
   now,
   phone,
@@ -26,6 +27,7 @@ export function HomeFolded({
   onPress,
   ref,
 }: {
+  up: boolean;
   panel: Panel;
   now: Date;
   phone: boolean;
@@ -59,12 +61,16 @@ export function HomeFolded({
           { paddingHorizontal: phone ? tokens.spaceXxl : tokens.space5xl },
           big && styles.fromTop,
           pressed && styles.pressed,
+          !up && styles.unseen,
         ]}
+        pointerEvents={up ? 'auto' : 'none'}
+        focusable={up}
+        {...(!up && unheard)}
         onLayout={({ nativeEvent }) => onTall(nativeEvent.layout.height)}
-        accessible
+        accessible={up}
         accessibilityRole="button"
         accessibilityLabel={said}
-        testID="demo.todayHome.folded"
+        testID={up ? 'demo.todayHome.folded' : undefined}
       >
         <AtFirstLine on={big} words={name == null ? CUE : 12.5} line={1.35} mark={mark}>
           <View style={styles.marks}>
@@ -114,6 +120,7 @@ const styles = StyleSheet.create({
     backgroundColor: BOARD.colorPage,
   },
   fromTop: { alignItems: 'flex-start' },
+  unseen: { opacity: 0 },
   marks: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: tokens.colorBroken },
   words: { flex: 1, minWidth: 0, gap: 1 },

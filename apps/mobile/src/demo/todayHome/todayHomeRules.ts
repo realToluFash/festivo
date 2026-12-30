@@ -53,8 +53,18 @@ export const dayNow = (event: Dated, now: Date) => dayOf(event, wallDay(now, eve
 const byStart = (a: HomeEvent, b: HomeEvent) =>
   Date.parse(a.startsAt) - Date.parse(b.startsAt) || a.name.localeCompare(b.name);
 
+const liveOf = (events: readonly HomeEvent[], now: Date) =>
+  events.filter((event) => isLive(event, now)).sort(byStart);
+
 export const leadOf = (events: readonly HomeEvent[], now: Date): HomeEvent | null =>
-  events.filter((event) => isLive(event, now)).sort(byStart)[0] ?? null;
+  liveOf(events, now)[0] ?? null;
+
+export const alsoLiveOf = (events: readonly HomeEvent[], now: Date): HomeEvent[] =>
+  liveOf(events, now).slice(1);
+
+/** What leaves Your events between two hours. */
+export const endingBy = (events: readonly HomeEvent[], now: Date, to: Date): HomeEvent[] =>
+  events.filter((event) => !over(event, now) && over(event, to));
 
 export type Group = 'overdue' | 'soon' | 'later';
 

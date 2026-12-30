@@ -137,13 +137,19 @@ function AppsOwn() {
   );
 }
 
-const draw = (children: ReactNode, tall: number | null = TALL, covered = 0) =>
+const draw = (
+  children: ReactNode,
+  tall: number | null = TALL,
+  covered = 0,
+  tapGoesOn?: () => boolean,
+) =>
   act(() =>
     root.render(
       <PhoneFoot tall={tall}>
         <FootScroll
           foot={130}
           covered={() => covered}
+          {...(tapGoesOn != null && { tapGoesOn })}
           style={{ flex: 1 }}
           contentContainerStyle={{ paddingTop: 4, gap: 12 }}
           testID="page"
@@ -175,6 +181,15 @@ const stands = (name: string, top: number, tall: number) => {
 };
 
 describe('a touch at the foot of a phone’s page (sc-190505)', () => {
+  it('answers nothing in the page while a press before it is still taking the page somewhere', () => {
+    let going = true;
+    draw(<Row name="row" />, TALL, 0, () => going);
+    stands('row', 100, 60);
+    expect(tap('row', 120)).toEqual([]);
+    going = false;
+    expect(tap('row', 120)).toEqual(['row']);
+  });
+
   it('opens a row to the fade’s drawn edge, and nothing from there down', () => {
     draw([<Row key="over" name="over" />, <Row key="under" name="under" />]);
     stands('over', FADE_AT - 66, 66);
