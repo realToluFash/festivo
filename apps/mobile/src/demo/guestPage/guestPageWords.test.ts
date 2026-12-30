@@ -30,6 +30,7 @@ import {
   conversationWords,
   heldLine,
   invitationWords,
+  linkKeptWords,
   linkReplacedWords,
   needsRows,
   replyRows,
@@ -302,6 +303,40 @@ describe('the words of the guest’s page', () => {
     expect(linkReplacedWords(EN.t, linkSent(relinked(guest(INES), TODAY)).linkReplacement)).toEqual(
       { title: 'Link replaced' },
     );
+  });
+
+  it('says the old link still works, and where Replace link is while it can be pressed', () => {
+    const kept = (way: Parameters<typeof linkKeptWords>[1]) =>
+      LANGUAGES.map((language) => linkKeptWords(speechIn(language).t, way));
+    const STATUS = [
+      'Link not replaced. The old link still works.',
+      'El enlace no se ha sustituido. El anterior sigue funcionando.',
+      'Le lien n’a pas été remplacé. L’ancien fonctionne toujours.',
+      'Não foi possível substituir a ligação. A anterior continua a funcionar.',
+    ];
+    const whole = (ways: readonly string[]) => ways.map((way, at) => `${STATUS[at]} ${way}`);
+    const MENU = [
+      'In ‘Actions for this guest’ (…), choose ‘Replace link…’.',
+      'En «Acciones para esta persona invitada» (…), elija «Sustituir enlace…».',
+      `Dans «${NB}Actions pour cette personne invitée${NB}» (…), choisissez «${NB}Remplacer le lien…${NB}».`,
+      'Em «Ações para este convidado» (…), escolha «Substituir ligação…».',
+    ];
+    const PANE = [
+      'In the guest’s ‘Actions’, choose ‘Replace link…’.',
+      'En «Acciones» de su ficha, elija «Sustituir enlace…».',
+      `Dans «${NB}Actions${NB}» sur sa fiche, choisissez «${NB}Remplacer le lien…${NB}».`,
+      'Em «Ações» na ficha, escolha «Substituir ligação…».',
+    ];
+
+    expect(kept(null).map(({ title, aloud }) => [title, aloud])).toEqual(
+      STATUS.map((words) => [words, words]),
+    );
+    expect(kept('menu').map(({ title }) => title)).toEqual(whole(MENU));
+    expect(kept('menu').map(({ aloud }) => aloud)).toEqual(
+      whole(MENU.map((words) => words.replace(' (…)', ''))),
+    );
+    expect(kept('pane').map(({ title }) => title)).toEqual(whole(PANE));
+    expect(kept('pane').map(({ aloud }) => aloud)).toEqual(whole(PANE));
   });
 
   it('labels a note for one guest by name, and says where it is shown', () => {

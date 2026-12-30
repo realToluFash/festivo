@@ -64,6 +64,7 @@ import {
   rowAt,
   rowOf,
   sectionsOf,
+  startFor,
   totalsOf,
   viewOf,
 } from './guestListRules.ts';
@@ -187,6 +188,10 @@ function ListPage({ within, seen = null, filter = null, covered = false }: PageP
 
     return { guest: guest.id, companion: companion?.id ?? null };
   });
+  const openNow = useRef(inHand);
+  useEffect(() => {
+    openNow.current = inHand;
+  }, [inHand]);
   const [read, setRead] = useState(start.read);
   const [refreshing, setRefreshing] = useState(start.refreshing);
   const [changed, setChanged] = useState({ fails: start.changedFails, reading: false });
@@ -222,7 +227,9 @@ function ListPage({ within, seen = null, filter = null, covered = false }: PageP
   const askAgain = () => {
     if (read === 'read') setRefreshing(true);
     else setRead('loading');
-    ask(() => moveScreenReaderFocus(title.current));
+    ask(() => {
+      if (openNow.current == null) moveScreenReaderFocus(title.current);
+    });
   };
   const askChangedAgain = () => {
     const fails = changed.fails - 1;
@@ -249,7 +256,8 @@ function ListPage({ within, seen = null, filter = null, covered = false }: PageP
   const opensOver = useOpensOver();
   const askOpener = useRef<ViewInstance | null>(null);
 
-  const caps = useMemo(() => capabilitiesOf(start.member, stage), [start.member, stage]);
+  const { member } = startFor(told);
+  const caps = useMemo(() => capabilitiesOf(member, stage), [member, stage]);
   const totals = useMemo(() => totalsOf(guests), [guests]);
   const counts = useMemo(() => countsOf(guests), [guests]);
   const lines = useMemo(() => menuLines(counts, choice), [counts, choice]);
