@@ -1,12 +1,23 @@
+import type { ReactNode } from 'react';
+
 import { Group, PartCard, TypedField } from './PartFields.tsx';
 import type { FormProps } from './partForm.ts';
 import { nameCount, onOneLine } from './partLines.ts';
 
 const ID = 'demo.editPart.name';
 
-export function NameForm({ draft, onDraft, errorAt, hold, sent, speech }: FormProps) {
+export function NameForm({
+  draft,
+  onDraft,
+  errorAt,
+  hold,
+  sent,
+  speech,
+  heading,
+  children,
+}: FormProps & { heading?: ReactNode; children?: ReactNode }) {
   return (
-    <PartCard testID={ID}>
+    <PartCard heading={heading} testID={ID}>
       <Group>
         <TypedField
           field="name"
@@ -26,6 +37,7 @@ export function NameForm({ draft, onDraft, errorAt, hold, sent, speech }: FormPr
           testID={`${ID}.field`}
         />
       </Group>
+      {children}
     </PartCard>
   );
 }

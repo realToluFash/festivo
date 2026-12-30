@@ -2,16 +2,11 @@ import { SIX_HOSTS } from '../events/EventsSample.ts';
 import type { Wall } from '../events/startOffsets.ts';
 import type { StageState } from '../overviewStages/overviewStagesRules.ts';
 import type { Told } from '../overviewStages/overviewStagesSample.ts';
-import {
-  type Host,
-  type ListDraft,
-  draftOf as listOf,
-  removedAt,
-} from '../repeatingList/repeatingListRules.ts';
+import { removedAt } from '../repeatingList/repeatingListRules.ts';
 import type { Opens as ReplyByOpens } from '../replyBy/ReplyBySheet.tsx';
 import type { Answer, Flow, Latest, Refusal } from './partFlow.ts';
 import { latestOf, refusedNow } from './partLatest.ts';
-import type { Draft, Part } from './partRules.ts';
+import { type Draft, type Part, listed } from './partRules.ts';
 
 /** A form part-way through already, for a state that opens there. */
 export interface Opens {
@@ -54,8 +49,6 @@ const people = (more: Partial<Start> = {}): Start => ({
 const hosted =
   (names: readonly string[]) =>
   (last: Told): Told => ({ ...last, event: { ...last.event, hosts: names } });
-const listed = (names: readonly string[]): ListDraft<Host> =>
-  listOf(names.map((name, at) => ({ key: at + 1, name })));
 const refused = (refusal: Refusal, notRead = false) => ({
   flow: { refusal, notRead },
 });

@@ -4,14 +4,18 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Billing;
 
+use App\Domain\Billing\Account\BillingAccountMoves;
 use App\Domain\Billing\Command\EndReadOnlyCommand;
+use App\Domain\Billing\Command\ReconcileCommand;
 use App\Domain\Billing\Contract\Command\RunContractsCommand;
 use App\Domain\Billing\Contract\ContractTerms;
 use App\Domain\Billing\Credits\IncludedCredits;
+use App\Domain\Billing\Entitlements;
 use App\Domain\Billing\FirstUsSubscriptionAlert;
 use App\Domain\Billing\Pricing\FoundingOffer;
 use App\Domain\Organisation\Members\MembershipMachine;
 use App\Domain\Organisation\OrganisationFounder;
+use App\Domain\Organisation\Plan\PlanChanger;
 use App\Domain\User\UserRegistrar;
 use App\Entity\Contract;
 use App\Entity\Event;
@@ -1370,11 +1374,11 @@ final class ContractTest extends ApiTestCase
         $this->deliver($this->planEvent(Plan::Solo));
         self::assertSame(SubscriptionStatus::ReadOnly, $this->subscription()->getStatus());
         $payment = $this->planPayment('evt_plan_paid', Plan::Solo);
-        $sent = $this->paddle(['data' => [$payment['data']]], ['data' => $this->planEvent(Plan::Solo)['data']]);
+        $sent = $this->paddle(['data' => $this->planEvent(Plan::Solo)['data']], ['data' => [$payment['data']]]);
 
         $this->endReadOnly();
 
-        self::assertSame(['GET /transactions?subscription_id=sub_new&status=paid,completed&per_page=30', 'GET /subscriptions/sub_new'], Vec\map($sent->value, static fn (array $asked): string => $asked[0]));
+        self::assertSame(['GET /subscriptions/sub_new', 'GET /transactions?subscription_id=sub_new&status=paid,completed&per_page=30'], Vec\map($sent->value, static fn (array $asked): string => $asked[0]));
         $this->assertActiveOn(Plan::Solo);
         $this->deliver($payment);
         $this->assertActiveOn(Plan::Solo);
@@ -1406,7 +1410,7 @@ final class ContractTest extends ApiTestCase
         self::em()->clear();
         $paid = ['data' => [$this->planPayment('evt_plan_paid', Plan::Solo)['data']]];
         $held = ['data' => $this->planEvent(Plan::Solo)['data']];
-        $this->paddle($paid, $held, $paid, $held);
+        $this->paddle($held, $paid, $paid, $held);
         $before = self::service(BeforeStatement::class);
         $before->statement = 'INSERT INTO subscription_changes';
         $failed = false;
@@ -1429,7 +1433,7 @@ final class ContractTest extends ApiTestCase
         $this->deliver($this->planEvent(Plan::Solo));
         $held = $this->planEvent(Plan::Solo)['data'];
         self::assertIsArray($held);
-        $this->paddle(['data' => [$this->planPayment('evt_plan_paid', Plan::Solo)['data']]], ['data' => ['status' => 'past_due', ...Dict\diff_by_key($held, ['status' => true])]]);
+        $this->paddle(['data' => ['status' => 'past_due', ...Dict\diff_by_key($held, ['status' => true])]], ['data' => [$this->planPayment('evt_plan_paid', Plan::Solo)['data']]]);
 
         $this->endReadOnly();
 
@@ -1438,7 +1442,7 @@ final class ContractTest extends ApiTestCase
     }
 
     #[Test]
-    public function theCleanupStillCancelsAPlanWhoseOnlyTransactionsAreOldRefundedOrFree(): void
+    public function aMonthAfterThePurchaseTheCleanupCancelsAPlanWhoseOnlyTransactionsAreOldRefundedOrFree(): void
     {
         $this->freeAndReadOnly();
         $this->deliver($this->planEvent(Plan::Solo));
@@ -1447,12 +1451,368 @@ final class ContractTest extends ApiTestCase
         $methodSaved = ['origin' => 'subscription_payment_method_change', 'status' => 'completed', 'billed_at' => '2027-10-02T12:00:00Z'];
         $held = $this->planEvent(Plan::Solo)['data'];
         self::assertIsArray($held);
-        $sent = $this->paddle(['data' => [$old, $refunded, $methodSaved]], ['data' => ['status' => 'canceled', ...Dict\diff_by_key($held, ['status' => true])]]);
+        $transactions = ['data' => [$old, $refunded, $methodSaved]];
+        $sent = $this->paddle(['data' => $held], $transactions, ['data' => $held], $transactions, ['data' => ['status' => 'canceled', ...Dict\diff_by_key($held, ['status' => true])]]);
+
+        $this->endReadOnly();
+        self::assertCount(2, $sent->value, 'bought the day before, it is only asked about');
+
+        $this->endReadOnly('2027-11-02T03:59:00Z');
+        self::assertSame('POST /subscriptions/sub_new/cancel', $sent->value[4][0]);
+        self::assertSame([Plan::Free, SubscriptionStatus::ReadOnly, null], [$this->subscription()->getPlan(), $this->subscription()->getStatus(), $this->subscription()->getExternalRef()], 'the contract\'s invoice is still owed');
+    }
+
+    /** @return iterable<string, array{Plan}> */
+    public static function plansBought(): iterable
+    {
+        yield 'Solo' => [Plan::Solo];
+        yield 'Agency' => [Plan::Agency];
+    }
+
+    #[Test]
+    #[DataProvider('plansBought')]
+    public function payingTheContractsInvoiceDuringAnUnpaidCheckoutRestoresFreeAndThePlanStartsWithItsOwnPayment(Plan $plan): void
+    {
+        $this->freeAndReadOnly();
+        self::service(IncludedCredits::class)->bringUpToDate();
+        $credits = $this->credits();
+        $months = $this->creditMonths();
+        $this->deliver($this->planEvent($plan));
+        $this->assertHeld(SubscriptionStatus::ReadOnly);
+
+        $paid = $this->invoiceEvent('evt_contract_paid', 'transaction.paid', '2027-10-02T12:00:40Z', 'paid', '0');
+        $this->deliver($paid);
+        $this->deliver($paid);
+        $this->deliver($this->planEvent($plan, 'evt_plan_updated', 'subscription.updated', '2027-10-02T12:00:50Z'));
+
+        $this->assertHeld(SubscriptionStatus::Active);
+        self::assertSame(['Paid', 0], [Str\capitalize((string) $this->listedAndOwed()[0]), $this->listedAndOwed()[1]]);
+        self::assertSame([$credits, $months], [$this->credits(), $this->creditMonths()]);
+        $this->as($this->owner, 'GET', $this->orgPath() . '/billing/plan');
+        self::assertSame(['free', 'active', null], [$this->last()['plan'] ?? null, $this->last()['status'] ?? null, $this->last()['periodEnd'] ?? null]);
+        self::assertNull($this->organisationJson('/api/orgs')['overdueInvoice']);
+        self::assertSame(Plan::Free, self::service(Entitlements::class)->of($this->organisation->getId())->terms->plan);
+
+        $this->deliver($this->planPayment('evt_plan_paid', $plan));
+
+        $this->assertActiveOn($plan);
+        self::assertNull($this->subscription()->getUnconfirmedPurchase());
+        self::assertSame($plan, self::service(Entitlements::class)->of($this->organisation->getId())->terms->plan);
+        self::assertCount(Iter\count($months) + 1, $this->creditMonths(), 'the plan opens one month of its own');
+        self::assertSame(201, $this->savedEvent());
+    }
+
+    #[Test]
+    public function aCheckoutThatFailsOrIsAbandonedAfterTheInvoiceIsPaidLeavesFreeWithItsAccess(): void
+    {
+        $this->freeAndReadOnly();
+        $this->deliver($this->planEvent(Plan::Solo));
+        $this->deliver($this->invoiceEvent('evt_contract_paid', 'transaction.paid', '2027-10-02T12:00:40Z', 'paid', '0'));
+        $held = $this->planEvent(Plan::Solo)['data'];
+        self::assertIsArray($held);
+        $cancelled = ['status' => 'canceled', ...Dict\diff_by_key($held, ['status' => true])];
+        $sent = $this->paddle(['data' => $held], ['data' => []], ['data' => $held], ['data' => []], ['data' => $cancelled]);
+
+        $this->endReadOnly();
+        $this->assertHeld(SubscriptionStatus::Active);
+
+        $this->endReadOnly('2027-11-02T03:59:00Z');
+        self::assertSame('POST /subscriptions/sub_new/cancel', $sent->value[4][0]);
+        $this->deliver(['data' => $cancelled, ...Dict\diff_by_key($this->planEvent(Plan::Solo, 'evt_plan_ended', 'subscription.canceled', '2027-11-02T04:00:00Z'), ['data' => true])]);
+
+        $subscription = $this->subscription();
+        self::assertSame([Plan::Free, SubscriptionStatus::Active, null, null], [$subscription->getPlan(), $subscription->getStatus(), $subscription->getExternalRef(), $subscription->getUnconfirmedPurchase()]);
+        self::assertSame(201, $this->savedEvent());
+    }
+
+    #[Test]
+    public function aCheckoutPaddleEndsWhileTheInvoiceIsStillDueLeavesReadOnly(): void
+    {
+        $this->freeAndReadOnly();
+        $this->deliver($this->planEvent(Plan::Solo));
+        $ended = $this->planEvent(Plan::Solo, 'evt_plan_ended', 'subscription.canceled', '2027-10-02T12:00:30Z');
+        $held = $ended['data'];
+        self::assertIsArray($held);
+        $cancelled = ['status' => 'canceled', ...Dict\diff_by_key($held, ['status' => true])];
+
+        foreach (['evt_plan_ended', 'evt_plan_ended_updated'] as $id) {
+            $this->deliver(['event_id' => $id, 'data' => $cancelled, ...Dict\diff_by_key($ended, ['event_id' => true, 'data' => true])]);
+            self::assertSame([Plan::Free, SubscriptionStatus::ReadOnly], [$this->subscription()->getPlan(), $this->subscription()->getStatus()], $id);
+            self::assertSame(403, $this->savedEvent(), $id);
+        }
+    }
+
+    #[Test]
+    public function withTwoInvoicesOverdueDuringAnUnpaidCheckoutOnlyTheLastPaymentRestoresAccess(): void
+    {
+        $this->freeAndReadOnly();
+        self::connection()->executeStatement("INSERT INTO contract_invoices (id, contract_id, provider_ref, total, owed, currency, issued_at, due_on, created_at, updated_at) SELECT gen_random_uuid(), contract_id, 'txn_2', total, owed, currency, issued_at, due_on, created_at, updated_at FROM contract_invoices");
+        $this->deliver($this->invoiceEvent('evt_second_due', 'transaction.billed', '2027-10-02T12:00:05Z', 'billed', '249000', 'txn_2'));
+        $this->deliver($this->planEvent(Plan::Solo));
+
+        $this->deliver($this->invoiceEvent('evt_first_paid', 'transaction.paid', '2027-10-02T12:00:30Z', 'paid', '0'));
+        $this->assertHeld(SubscriptionStatus::ReadOnly);
+        self::assertSame(403, $this->savedEvent());
+        self::assertNotNull($this->organisationJson('/api/orgs')['overdueInvoice']);
+
+        $this->deliver($this->invoiceEvent('evt_second_paid', 'transaction.paid', '2027-10-02T12:00:40Z', 'paid', '0', 'txn_2'));
+        $this->assertHeld(SubscriptionStatus::Active);
+        self::assertSame(201, $this->savedEvent());
+    }
+
+    #[Test]
+    public function aPaymentOlderThanTheLastWordOfThePurchaseStillStartsThePlan(): void
+    {
+        $this->freeAndReadOnly();
+        $this->deliver($this->planEvent(Plan::Solo));
+        $this->deliver($this->planEvent(Plan::Solo, 'evt_plan_updated', 'subscription.updated', '2027-10-02T12:00:30Z'));
+
+        $this->deliver($this->planPayment('evt_plan_paid', Plan::Solo));
+
+        $this->assertActiveOn(Plan::Solo);
+    }
+
+    #[Test]
+    public function whileItsPaymentIsUnconfirmedASecondCheckoutIsRefusedAndTheReconciliationReportsNothing(): void
+    {
+        $this->freeAndReadOnly();
+        $this->deliver($this->planEvent(Plan::Solo));
+        $this->as($this->owner, 'POST', $this->orgPath() . '/billing/checkout', ['plan' => 'agency', 'interval' => 'month']);
+        self::assertSame([409, 'https://soirely.com/errors/plan_change_unavailable'], [$this->statusCode(), $this->last()['type'] ?? null]);
+
+        $this->paddle(['data' => $this->planEvent(Plan::Solo)['data']], ['data' => [], 'meta' => ['pagination' => ['next' => null, 'has_more' => false]]]);
+        $output = new BufferedOutput();
+        self::service(ReconcileCommand::class)(new SymfonyStyle(new ArrayInput([]), $output));
+        self::assertStringContainsString('0 differences', $output->fetch());
+    }
+
+    #[Test]
+    public function aContractThatStartsOverAnUnpaidPurchaseHasItCancelledAndItsLatePaymentChangesNothing(): void
+    {
+        $this->freeAndReadOnly();
+        $this->deliver($this->planEvent(Plan::Solo));
+        $this->paddle(['data' => [['id' => 'add_1', 'country_code' => 'US']]], self::issued('txn_2', '249000')[4]);
+        $this->as($this->staff, 'POST', $this->contractsPath(), $this->form(['startsOn' => '2027-10-02', 'endsOn' => '2028-10-01']));
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        self::em()->clear();
+
+        self::assertSame([Plan::Enterprise, null], [$this->subscription()->getPlan(), $this->subscription()->getUnconfirmedPurchase()]);
+        self::assertSame(['sub_new'], self::connection()->fetchFirstColumn('SELECT subscription_ref FROM contract_card_cancels'));
+        $this->deliver($this->planPayment('evt_plan_paid', Plan::Solo));
+        self::assertSame(Plan::Enterprise, $this->subscription()->getPlan());
+    }
+
+    #[Test]
+    public function aPaymentOfTheOtherInvoiceHandledAtTheSameMomentStillLiftsReadOnly(): void
+    {
+        $this->freeAndReadOnly();
+        self::connection()->executeStatement("INSERT INTO contract_invoices (id, contract_id, provider_ref, total, owed, currency, issued_at, due_on, created_at, updated_at) SELECT gen_random_uuid(), contract_id, 'txn_2', total, owed, currency, issued_at, due_on, created_at, updated_at FROM contract_invoices");
+        $this->deliver($this->invoiceEvent('evt_second_due', 'transaction.billed', '2027-10-02T12:00:05Z', 'billed', '249000', 'txn_2'));
+        $otherPaid = false;
+        $before = self::service(BeforeStatement::class);
+        $before->statement = 'SELECT t0.id AS id_1, t0.plan AS';
+        $before->ending = ' FOR UPDATE';
+        $before->happens = static function () use (&$otherPaid): void {
+            $otherPaid = 1 === self::connection()->executeStatement("UPDATE invoices SET status = 'paid' WHERE provider_ref = 'txn_2' AND status = 'due'");
+        };
+
+        $this->deliver($this->invoiceEvent('evt_first_paid', 'transaction.paid', '2027-10-02T12:00:30Z', 'paid', '0'));
+
+        self::assertTrue($otherPaid, 'the other payment was stored while this one waited for the subscription');
+        self::assertSame(SubscriptionStatus::Active, $this->subscription()->getStatus());
+    }
+
+    /** @return iterable<string, array{bool}> */
+    public static function invoicesDuringACheckout(): iterable
+    {
+        yield 'the invoice still due' => [false];
+        yield 'the invoice paid' => [true];
+    }
+
+    #[Test]
+    #[DataProvider('invoicesDuringACheckout')]
+    public function joiningAnAccountWhileAPurchaseIsUnpaidWaitsForItsPaymentAndPaddleIsToldOnce(bool $invoicePaid): void
+    {
+        $here = $this->heldBesideAPayingAccount($invoicePaid);
+        $own = $this->accountOf($this->organisation->getId());
+
+        $this->as($this->owner, 'POST', '/api/orgs/' . $here->toRfc4122() . '/billing/account/organisations', ['organisationId' => $this->organisation->getId()->toRfc4122()]);
+        self::assertSame([201, ['kind' => 'joinsOpen']], [$this->statusCode(), $this->last()['line'] ?? null]);
+        $sent = $this->paddle();
+        self::assertSame(0, self::service(BillingAccountMoves::class)->carryOutDue());
+        self::assertSame([[], $own], [$sent->value, $this->accountOf($this->organisation->getId())]);
+
+        $this->deliver($this->planPayment('evt_plan_paid', Plan::Solo));
+        $this->assertActiveOn(Plan::Solo);
+        $sent = $this->paddle(['data' => [['id' => 'add_1', 'country_code' => 'US']]], ['data' => []]);
+        self::assertSame(0, self::service(BillingAccountMoves::class)->carryOutDue());
+        self::service(BillingAccountMoves::class)->carryOutDue();
+        self::assertSame(['PATCH /subscriptions/sub_new'], Vec\filter(Vec\map($sent->value, static fn (array $asked): string => $asked[0]), static fn (string $asked): bool => Str\starts_with($asked, 'PATCH')));
+        self::assertSame($own, $this->accountOf($this->organisation->getId()), 'until its renewal');
+
+        self::mockTime(new DateTimeImmutable('2027-11-02T12:00:00Z'));
+        self::assertSame(1, self::service(BillingAccountMoves::class)->carryOutDue());
+        self::assertSame($this->accountOf($here), $this->accountOf($this->organisation->getId()));
+    }
+
+    #[Test]
+    public function aJoinWaitingOnAPurchaseThatEndsUnpaidIsCarriedOutThoughTheInvoiceIsStillDue(): void
+    {
+        $here = $this->heldBesideAPayingAccount(false);
+        $this->as($this->owner, 'POST', '/api/orgs/' . $here->toRfc4122() . '/billing/account/organisations', ['organisationId' => $this->organisation->getId()->toRfc4122()]);
+        $this->endPurchase();
+        $sent = $this->paddle();
+
+        self::assertSame(0, self::service(BillingAccountMoves::class)->carryOutDue());
+        self::assertSame(1, self::service(BillingAccountMoves::class)->carryOutDue());
+
+        self::assertSame([], $sent->value);
+        self::assertSame($this->accountOf($here), $this->accountOf($this->organisation->getId()));
+    }
+
+    #[Test]
+    #[DataProvider('invoicesDuringACheckout')]
+    public function payingSeparatelyWhileAPurchaseIsUnpaidIsNotOfferedAndIsRefusedUntilItEnds(bool $invoicePaid): void
+    {
+        $here = $this->heldBesideAPayingAccount($invoicePaid);
+        $shared = $this->accountOf($here);
+        self::connection()->executeStatement('UPDATE subscriptions SET billing_account_id = ? WHERE organisation_id = ?', [$shared, $this->organisation->getId()->toRfc4122()]);
+        self::em()->clear();
+        $path = '/api/orgs/' . $here->toRfc4122() . '/billing/account/organisations';
+        $leave = $path . '/' . $this->organisation->getId()->toRfc4122() . '/leave';
+        $offered = fn (): array => Vec\sort(Vec\map(
+            Type\shape(['organisations' => Type\vec(Type\shape(['action' => Type\nullable(Type\string())], true))], true)->coerce($this->as($this->owner, 'GET', $path))['organisations'],
+            static fn (array $row): string => $row['action'] ?? 'none',
+        ));
+
+        self::assertSame(['none', 'paySeparately'], $offered());
+        $this->as($this->owner, 'POST', $leave);
+        self::assertSame([409, 'https://soirely.com/errors/plan_change_unavailable'], [$this->statusCode(), $this->last()['type'] ?? null]);
+        self::assertSame($shared, $this->accountOf($this->organisation->getId()));
+
+        $this->endPurchase();
+        self::assertSame(['paySeparately', 'paySeparately'], $offered());
+        $this->as($this->owner, 'POST', $leave);
+        self::assertSame(200, $this->statusCode());
+        self::assertNotSame($shared, $this->accountOf($this->organisation->getId()));
+    }
+
+    #[Test]
+    public function payingSeparatelyIsRefusedWhenThePurchaseIsPaidJustBeforeTheLock(): void
+    {
+        $here = $this->heldBesideAPayingAccount(true);
+        $shared = $this->accountOf($here);
+        $organisation = $this->organisation->getId()->toRfc4122();
+        self::connection()->executeStatement('UPDATE subscriptions SET billing_account_id = ? WHERE organisation_id = ?', [$shared, $organisation]);
+        self::em()->clear();
+        $sent = $this->paddle();
+        $paid = false;
+        $before = self::service(BeforeStatement::class);
+        $before->statement = 'SELECT t0.id AS id_1, t0.plan AS';
+        $before->ending = ' FOR UPDATE';
+        $before->happens = static function () use (&$paid, $organisation): void {
+            $paid = 1 === self::connection()->executeStatement("UPDATE subscriptions SET plan = 'solo', unconfirmed_purchase = NULL WHERE organisation_id = ? AND plan = 'free'", [$organisation]);
+        };
+
+        $this->as($this->owner, 'POST', '/api/orgs/' . $here->toRfc4122() . '/billing/account/organisations/' . $organisation . '/leave');
+
+        self::assertTrue($paid, 'the payment was stored between the plan being read and the lock');
+        self::assertSame([409, 'https://soirely.com/errors/plan_change_unavailable'], [$this->statusCode(), $this->last()['type'] ?? null]);
+        self::assertSame([$shared, []], [$this->accountOf($this->organisation->getId()), $sent->value]);
+    }
+
+    #[Test]
+    public function aPurchasePaddleEndedUnheardIsReportedAndForgottenByTheCleanupWithoutCancellingItAgain(): void
+    {
+        $this->freeAndReadOnly();
+        $this->deliver($this->planEvent(Plan::Solo));
+        $held = $this->planEvent(Plan::Solo)['data'];
+        self::assertIsArray($held);
+        $cancelled = ['data' => ['status' => 'canceled', ...Dict\diff_by_key($held, ['status' => true])]];
+        $sent = $this->paddle($cancelled, ['data' => [], 'meta' => ['pagination' => ['next' => null, 'has_more' => false]]], $cancelled);
+        $output = new BufferedOutput();
+        self::service(ReconcileCommand::class)(new SymfonyStyle(new ArrayInput([]), $output));
+        self::assertStringContainsString('1 differences', $output->fetch());
 
         $this->endReadOnly();
 
-        self::assertSame('POST /subscriptions/sub_new/cancel', $sent->value[1][0]);
-        self::assertSame([Plan::Free, SubscriptionStatus::Cancelled], [$this->subscription()->getPlan(), $this->subscription()->getStatus()]);
+        self::assertSame('GET /subscriptions/sub_new', $sent->value[2][0]);
+        self::assertCount(3, $sent->value);
+        $subscription = $this->subscription();
+        self::assertSame([Plan::Free, SubscriptionStatus::ReadOnly, null, null], [$subscription->getPlan(), $subscription->getStatus(), $subscription->getExternalRef(), $subscription->getUnconfirmedPurchase()]);
+    }
+
+    #[Test]
+    public function staffCannotSetAPlanByHandOverAnUnpaidPurchaseUntilItEnds(): void
+    {
+        $this->freeAndReadOnly();
+        $this->deliver($this->planEvent(Plan::Solo));
+        $set = fn (): array => self::service(PlanChanger::class)->change($this->subscription()->getOrganisation(), Plan::Enterprise, 'Ada at Soirely', 'Signed the order form');
+
+        try {
+            $set();
+            self::fail('It was set over the purchase.');
+        } catch (RuntimeException $refused) {
+            self::assertStringContainsString('waiting for its first payment', $refused->getMessage());
+        }
+
+        $this->assertHeld(SubscriptionStatus::ReadOnly);
+        $this->endPurchase();
+        $set();
+        self::assertSame(Plan::Enterprise, $this->subscription()->getPlan());
+    }
+
+    /** @return Uuid another organisation of the same owner, whose account has a payment method */
+    private function heldBesideAPayingAccount(bool $invoicePaid): Uuid
+    {
+        $this->freeAndReadOnly();
+        $here = self::service(OrganisationFounder::class)->found(self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no owner'), 'Àṣẹ Studio', 'US', 'America/New_York')->getId();
+        self::em()->flush();
+        self::connection()->executeStatement("UPDATE billing_accounts SET payment_method_type = 'card', provider_customer_ref = 'ctm_here' WHERE id = ?", [$this->accountOf($here)]);
+        self::em()->clear();
+        $this->deliver($this->planEvent(Plan::Solo));
+
+        if ($invoicePaid) {
+            $this->deliver($this->invoiceEvent('evt_contract_paid', 'transaction.paid', '2027-10-02T12:00:15Z', 'paid', '0'));
+        }
+
+        $this->assertHeld($invoicePaid ? SubscriptionStatus::Active : SubscriptionStatus::ReadOnly);
+
+        return $here;
+    }
+
+    private function endPurchase(): void
+    {
+        $ended = $this->planEvent(Plan::Solo, 'evt_plan_ended', 'subscription.canceled', '2027-10-02T12:00:30Z');
+        $held = $ended['data'];
+        self::assertIsArray($held);
+        $this->deliver(['data' => ['status' => 'canceled', ...Dict\diff_by_key($held, ['status' => true])], ...Dict\diff_by_key($ended, ['data' => true])]);
+        self::assertNull($this->subscription()->getUnconfirmedPurchase());
+    }
+
+    private function accountOf(Uuid $organisation): string
+    {
+        return Type\string()->coerce(self::connection()->fetchOne('SELECT billing_account_id FROM subscriptions WHERE organisation_id = ?', [$organisation->toRfc4122()]));
+    }
+
+    private function assertHeld(SubscriptionStatus $status): void
+    {
+        $subscription = $this->subscription();
+        self::assertSame([Plan::Free, $status, 'sub_new'], [$subscription->getPlan(), $subscription->getStatus(), $subscription->getExternalRef()]);
+        self::assertNotNull($subscription->getUnconfirmedPurchase());
+    }
+
+    private function savedEvent(): int
+    {
+        $this->as($this->owner, 'POST', $this->orgPath() . '/events', $this->newEvent());
+
+        return $this->statusCode();
+    }
+
+    /** @return list<list<mixed>> */
+    private function creditMonths(): array
+    {
+        return self::connection()->fetchAllNumeric('SELECT period_start, period_end, amount, used FROM included_credit_grants ORDER BY period_start, id');
     }
 
     #[Test]
@@ -1465,7 +1825,6 @@ final class ContractTest extends ApiTestCase
             'a payment that names no subscription' => $this->planPayment('evt_unmatched', Plan::Solo, null),
             'a payment method saved at no charge' => $this->planPayment('evt_method', Plan::Solo, origin: 'subscription_payment_method_change'),
             'the subscription sent again' => $this->planEvent(Plan::Solo, 'evt_plan_updated', 'subscription.updated', '2027-10-02T12:00:30Z'),
-            'the contract\'s invoice paid' => $this->invoiceEvent('evt_contract_paid', 'transaction.paid', '2027-10-02T12:00:40Z', 'paid', '0'),
         ];
 
         foreach ($steps as $after => $event) {
@@ -1699,9 +2058,9 @@ final class ContractTest extends ApiTestCase
         self::assertSame(403, $this->statusCode());
     }
 
-    private function endReadOnly(): void
+    private function endReadOnly(string $at = '2027-10-03T03:59:00Z'): void
     {
-        self::mockTime(new DateTimeImmutable('2027-10-03T03:59:00Z'));
+        self::mockTime(new DateTimeImmutable($at));
         $command = self::service(EndReadOnlyCommand::class);
         self::assertSame(0, $command(new SymfonyStyle(new ArrayInput([]), new BufferedOutput())));
         self::em()->clear();

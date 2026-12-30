@@ -315,6 +315,13 @@ final readonly class BillingAccountMoves
 
         if (Plan::Free === $leaving->getPlan()) {
             $this->entityManager->wrapInTransaction(function () use ($leaving, $side, $user, $account, $now): void {
+                $this->entityManager->refresh($leaving, LockMode::PESSIMISTIC_WRITE);
+
+                // Held or just paid, a purchase is billed by the provider to the account it would leave (sc-220799).
+                if (null !== $leaving->getUnconfirmedPurchase() || Plan::Free !== $leaving->getPlan()) {
+                    throw new ApiException(ErrorCode::PlanChangeUnavailable, 'billing.plan_change_unavailable');
+                }
+
                 $this->carryOut($leaving, $this->ownAccountFor($leaving), ChangedBy::member($user->getId()), $now);
                 $this->record(self::LEAVE_CHOSEN, self::LEAVE_CHOSEN_HERE, $leaving->getOrganisation(), $side, $user);
                 $this->tell(MoveNotice::Left, $leaving, $account, null);
@@ -390,7 +397,7 @@ final readonly class BillingAccountMoves
             $subscription = $move->getSubscription();
 
             if (null === $move->getDueAt()) {
-                if (!self::open($subscription)) {
+                if (self::joinsNow($subscription) || !self::open($subscription)) {
                     $this->settled($move);
                 }
 
@@ -635,11 +642,11 @@ final readonly class BillingAccountMoves
 
     private static function joinsNow(Subscription $subscription): bool
     {
-        return Plan::Free === $subscription->getPlan() || null === $subscription->getPeriodEnd();
+        return null === $subscription->getUnconfirmedPurchase() && (Plan::Free === $subscription->getPlan() || null === $subscription->getPeriodEnd());
     }
 
     private static function open(Subscription $subscription): bool
     {
-        return SubscriptionStatus::PastDue === $subscription->getStatus() || SubscriptionStatus::ReadOnly === $subscription->getStatus();
+        return null !== $subscription->getUnconfirmedPurchase() || SubscriptionStatus::PastDue === $subscription->getStatus() || SubscriptionStatus::ReadOnly === $subscription->getStatus();
     }
 }

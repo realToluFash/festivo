@@ -17,7 +17,7 @@ import {
 import type { Speech } from '../todayHome/todayHomeSpeech.ts';
 import { WholeLine, Wording } from '../WholeLine.tsx';
 import { type Tab, type Tile, PAST_PAGE } from './eventsHomeRules.ts';
-import { footWords, noMatchWords, showMoreWords } from './eventsHomeWords.ts';
+import { footWords, noMatchWords, story } from './eventsHomeWords.ts';
 import { FilledPill, WhiteCard } from './EventsParts.tsx';
 
 const ON = tokens.colorInkOnDark;
@@ -304,7 +304,9 @@ export function TabFoot({
       {more > 0 && (
         <View style={styles.centre}>
           <PillButton
-            label={busy ? t('eventsScreen.showingMore') : showMoreWords(more)}
+            label={
+              busy ? t('eventsScreen.showingMore') : story('showMore', speech, { count: more })
+            }
             off={busy}
             onPress={onMore}
             testID="demo.eventsHome.more"

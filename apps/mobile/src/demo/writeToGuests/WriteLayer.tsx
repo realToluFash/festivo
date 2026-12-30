@@ -420,6 +420,7 @@ export function Over({
   tall = false,
   dialog = DIALOG,
   white = false,
+  grabbed = true,
   covered = false,
   onClose,
   head,
@@ -434,6 +435,8 @@ export function Over({
   /** How wide a panel is on an upright iPad. */
   dialog?: number;
   white?: boolean;
+  /** False where a phone's sheet is drawn with no handle over its title. */
+  grabbed?: boolean;
   covered?: boolean;
   onClose: () => void;
   head?: ReactNode;
@@ -482,7 +485,7 @@ export function Over({
             onAccessibilityEscape={onClose}
           >
             <View {...pull}>
-              <Handle />
+              {grabbed && <Handle />}
               {head}
             </View>
             {children}
