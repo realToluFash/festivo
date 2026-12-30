@@ -26,6 +26,8 @@ const WIDE = 440;
 const LOW = 420;
 /** The drawn sheet's body: it holds its size while a search leaves it one row. */
 const TALL = 282;
+/** Of it, the search and the room round it. */
+const SEARCH = 64;
 const ID = 'demo.editPart.zone';
 
 /** The event's Time zone, over the part it belongs to: open at the zone it has, and closed by another. */
@@ -74,11 +76,23 @@ export function ZoneSheet({
     true,
   );
   useEffect(() => {
-    if (startTyped !== '') return undefined;
+    if (typed !== '') return undefined;
     const laidOut = setTimeout(() => body.current?.show(chosen.current, false), 0);
 
     return () => clearTimeout(laidOut);
-  }, [startTyped]);
+  }, [typed]);
+  const search = (
+    <PartSearch
+      label={t('orgGeneral.searchTimezone')}
+      typed={typed}
+      onTyped={(next) => {
+        setMore(false);
+        setTyped(next);
+      }}
+      speech={speech}
+      testID={`${ID}.search`}
+    />
+  );
 
   return (
     <Over
@@ -99,35 +113,35 @@ export function ZoneSheet({
             gutter={SIDE}
             testID={ID}
           />
+          {!column && <View style={styles.search}>{search}</View>}
         </>
       }
       testID={ID}
     >
+      {/* What is found starts from the top of the list again. */}
       <LayerBody
+        key={column ? '' : typed}
         handle={body}
         hugs={!phone}
         foot={phone && keys === 0 ? bottom + FOOT : FOOT}
         onMore={setMore}
         testID={`${ID}.body`}
       >
-        <View style={[styles.body, !phone && styles.holds]}>
+        <View style={[styles.body, column ? styles.bodyWhole : !phone && styles.holds]}>
           {column && (
             <Wording ref={heading} size={17} line={1.35} weight="bold" accessible heading>
               {title}
             </Wording>
           )}
-          <PartSearch
-            label={t('orgGeneral.searchTimezone')}
-            typed={typed}
-            onTyped={setTyped}
-            speech={speech}
-            testID={`${ID}.search`}
-          />
+          {column && search}
           {none != null ? (
             <NothingFound
               words={none}
               clear={t('eventsSearch.clearSearch')}
-              onClear={() => setTyped('')}
+              onClear={() => {
+                setMore(false);
+                setTyped('');
+              }}
               testID={`${ID}.none`}
             />
           ) : (
@@ -149,6 +163,8 @@ export function ZoneSheet({
 }
 
 const styles = StyleSheet.create({
-  body: { gap: 12, paddingTop: 8, paddingHorizontal: SIDE },
-  holds: { minHeight: TALL - FOOT },
+  search: { paddingTop: 8, paddingBottom: 12, paddingHorizontal: SIDE },
+  body: { gap: 12, paddingHorizontal: SIDE },
+  bodyWhole: { paddingTop: 8 },
+  holds: { minHeight: TALL - FOOT - SEARCH },
 });
