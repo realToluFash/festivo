@@ -9,7 +9,7 @@ import {
   panelOf,
   stripOf,
 } from './todayHomeRules.ts';
-import { type HomeEvent, WEDDING_NIGHT } from './todayHomeSample.ts';
+import { type HomeEvent, WEDDING_NIGHT, openEvening, party, wedding } from './todayHomeSample.ts';
 import { type Language, speechIn } from './todayHomeSpeech.ts';
 import { STATES, type StateName } from './todayHomeStates.ts';
 import {
@@ -19,6 +19,7 @@ import {
   dayHeadWords,
   foldedWords,
   greetingWords,
+  helloWords,
   needWords,
   nextUpWords,
   panelWords,
@@ -102,6 +103,23 @@ describe('the greeting (sc-203809)', () => {
   ])('says %s as it is drawn', (name, words) => {
     expect(greeting(name)).toEqual(words);
   });
+
+  it('gives a day a week off its date, as its weekday would be read as today’s', () => {
+    const now = new Date('2026-10-24T09:41:00+01:00');
+    const starts = (startsAt: string, endsAt: string) =>
+      greetingWords([party({ startsAt, endsAt })], now, 'Folake', EN).next;
+
+    expect(starts('2026-10-31T19:00:00Z', '2026-10-31T23:00:00Z')).toBe(
+      'Ire Events end-of-year party starts on Sat 31 Oct.',
+    );
+    expect(starts('2026-10-30T19:00:00Z', '2026-10-30T23:00:00Z')).toBe(
+      'Ire Events end-of-year party starts on Friday.',
+    );
+  });
+
+  it('welcomes somebody with no events yet, whatever the hour', () => {
+    expect(helloWords(new Date('2026-10-24T09:41:00+01:00'), 'Efe', true, EN)).toBe('Welcome, Efe');
+  });
 });
 
 describe('what needs you, in words (sc-203809)', () => {
@@ -171,6 +189,41 @@ describe('the agenda, in words (sc-203809)', () => {
     expect(rows('live', 1).rows[0]?.when).toEqual(['All day']);
   });
 
+  it('says a passed row that is automatic is, and dates one that has no hour', () => {
+    const { now } = opened('planning');
+    const row = {
+      key: 'one',
+      event: party(),
+      kind: 'repliesClose',
+      day: '2026-10-24',
+      at: '2026-10-24T08:00:00+01:00',
+      automatic: true,
+      passed: true,
+      dayOf: null,
+    } as const;
+
+    expect(rowWords(row, now, EN).said).toBe(
+      '08:00. Replies close. Ire Events end-of-year party. Automatic. The scheduled time has passed.',
+    );
+    expect(rowWords({ ...row, at: null }, now, EN).said).toMatch(/^Sat 24 Oct\. Replies close/u);
+    expect(rowWords({ ...row, kind: 'continues', at: null }, now, EN).said).toMatch(/^All day\. /u);
+    expect(rowWords({ ...row, day: '2027-01-02', at: null }, now, EN).said).toMatch(
+      /^Sat 2 Jan 2027\. /u,
+    );
+  });
+
+  it('reads each day of the strip with the day of the event it is, and no day after its last', () => {
+    const { events, now } = opened('live');
+    const { days, bars } = stripOf(agendaOf(events, now), now);
+
+    expect(days.slice(0, 4).map((day, index) => stripDayWords(day, index, bars, EN).said)).toEqual([
+      'Today 5, Adaeze & Tunde’s wedding, day 1 of 3',
+      'Fri 6, Adaeze & Tunde’s wedding, day 2 of 3',
+      'Sat 7, Adaeze & Tunde’s wedding, day 3 of 3',
+      'Sun 8',
+    ]);
+  });
+
   it('reads a day of the strip the same before and after an event of several ends', () => {
     const { events, now } = opened('lastDayEnded');
     const before = new Date('2026-11-07T14:00:00Z');
@@ -194,6 +247,12 @@ describe('the agenda, in words (sc-203809)', () => {
     expect(bar('live')).toEqual([{ name: 'Adaeze & Tunde’s wedding', count: 'day 1 of 3' }]);
     expect(bar('allDone')).toEqual([{ name: null, count: 'Day 2 of 3' }]);
     expect(bar('lastDayEnded')).toEqual([{ name: null, count: null }]);
+    const now = new Date('2026-11-03T09:41:00Z');
+    const [ahead] = stripOf(agendaOf([wedding()], now), now).bars;
+    expect(ahead && barWords(ahead, EN)).toEqual({
+      name: 'Adaeze & Tunde’s wedding',
+      count: '3 days',
+    });
   });
 
   it('offers what is next up after an empty week', () => {
@@ -249,6 +308,18 @@ describe('your events, in words (sc-203809)', () => {
     expect(cards(name)).toEqual(words);
   });
 
+  it('counts down to today and tomorrow in words', () => {
+    const count = (at: string) => {
+      const [card] = cardsOf([openEvening()], new Date(at));
+
+      return card && cardWords(card, new Date(at), EN).count;
+    };
+
+    expect(count('2026-11-14T09:41:00Z')).toBe('Today');
+    expect(count('2026-11-13T09:41:00Z')).toBe('Tomorrow');
+    expect(count('2026-11-12T09:41:00Z')).toBe('In 2 days');
+  });
+
   it('parts the count from what it is of, in each language', () => {
     const drawn = LANGUAGES.map((language) => {
       const line = { kind: 'arrivedOf', arrived: 1, coming: 1118 } as const;
@@ -263,6 +334,10 @@ describe('your events, in words (sc-203809)', () => {
       '1 sur 1\u202f118 arrivée',
       '1 de 1118 chegada',
     ]);
+    expect(arrivedWords({ kind: 'arrivedOf', arrived: 118, coming: 118 }, EN)).toMatchObject({
+      count: '118',
+      of: 'of 118',
+    });
     expect(arrivedWords({ kind: 'arrived', arrived: 37 }, speechIn('es'))).toEqual({
       count: '37',
       of: null,
@@ -315,6 +390,33 @@ describe('now, in words (sc-203809)', () => {
       title: 'Ire Events open evening',
       ends: 'Ends today at 21:00',
       opens: 'Open the event',
+    });
+  });
+
+  it('says the day an event with no run of show ends, where that is not today', () => {
+    const ends = (endsAt: string) => {
+      const now = new Date('2026-11-14T19:05:00Z');
+      const held = panelOf([openEvening({ endsAt })], now);
+
+      return held && panelWords(held, now, EN).ends;
+    };
+
+    expect(ends('2026-11-15T01:00:00Z')).toBe('Ends tomorrow, Sun 15 Nov at 01:00');
+    expect(ends('2026-11-16T11:00:00Z')).toBe('Ends Mon 16 Nov at 11:00');
+  });
+
+  it('gives both hours of a cue tomorrow in the middle of a sentence', () => {
+    const now = new Date('2026-11-05T23:40:00Z');
+    const held = panelOf(WEDDING_NIGHT, now);
+    const next = {
+      title: 'Carriages',
+      planned: '2026-11-06T00:20:00Z',
+      expected: '2026-11-06T00:35:00Z',
+    };
+
+    expect(held && panelWords({ ...held, next }, now, EN).next).toMatchObject({
+      planned: 'Planned tomorrow, 00:20,',
+      about: 'tomorrow at about 00:35',
     });
   });
 
