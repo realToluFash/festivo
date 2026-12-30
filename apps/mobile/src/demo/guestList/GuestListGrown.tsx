@@ -15,13 +15,13 @@ import { tokens } from '../../theme/tokens.ts';
 import { hiddenBehind } from '../layerHooks.ts';
 import { AtFirstLine, Words } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
+import { CheckInButton } from './CheckInButton.tsx';
 import { EventKept, restsAt } from './EventKept.tsx';
 import {
   AllergyChip,
   Avatar,
   CountLine,
   DraftCard,
-  FilledButton,
   Fold,
   NeedTag,
   NoMatch,
@@ -464,15 +464,7 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
             setCountFoot(layout.y + layout.height)
           }
         >
-          {stage === 'day' && (
-            <FilledButton
-              label={WORDS.checkIn}
-              glyph="tick"
-              full={false}
-              onPress={() => props.onElse(WORDS.checkIn)}
-              testID="demo.guestList.checkIn"
-            />
-          )}
+          {stage === 'day' && <CheckInButton full={false} onElse={props.onElse} />}
           {view.narrowed && (
             <CountLine view={view} guests={totals.guests} wraps onChoice={props.onChoice} />
           )}
