@@ -65,7 +65,9 @@ vi.mock('../coverEditor/CoverEditorKit.tsx', () => ({
   LOOK: {},
   jewelled: () => ({}),
 }));
+vi.mock('../SteadyWords.tsx', () => ({ SteadyWords: () => null }));
 vi.mock('../overviewStages/StageMarks.tsx', () => ({
+  useStacked: () => false,
   AtFirstLine: Drawn,
   Hairline: () => null,
   Mark: () => null,

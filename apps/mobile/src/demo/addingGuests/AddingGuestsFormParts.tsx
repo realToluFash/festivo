@@ -15,6 +15,7 @@ import {
   useStacked,
 } from '../overviewStages/StageMarks.tsx';
 import { BOARD, jewelFill } from '../overviewStages/overviewStagesTokens.ts';
+import { SteadyWords, type Turns } from '../SteadyWords.tsx';
 import { WholeLine, Wording } from '../WholeLine.tsx';
 import { Card, QUIET } from './AddingGuestsParts.tsx';
 
@@ -105,6 +106,7 @@ export function FormHeading({
 export function BarVerb({
   label,
   busyLabel,
+  turns,
   off = false,
   onPress,
   testID,
@@ -112,6 +114,8 @@ export function BarVerb({
   label: string;
   /** While its save is on its way. */
   busyLabel?: string | undefined;
+  /** All it says in turn, and the width there is for the button. */
+  turns?: Turns;
   off?: boolean;
   onPress: () => void;
   testID: string;
@@ -119,6 +123,13 @@ export function BarVerb({
   const busy = busyLabel != null;
   const waits = off || busy;
   const words = busyLabel ?? label;
+  const stacked = useStacked();
+  const look = {
+    size: 15,
+    line: 1.2,
+    weight: 'semibold',
+    ink: waits ? tokens.colorInkSecondary : tokens.colorInkOnDark,
+  } as const;
   useSendingWords(busyLabel);
 
   return (
@@ -132,14 +143,17 @@ export function BarVerb({
       testID={testID}
     >
       <View style={[styles.verb, waits ? styles.verbOff : jewelled('violet', 14)]}>
-        <PillWords
-          size={15}
-          line={1.2}
-          weight="semibold"
-          ink={waits ? tokens.colorInkSecondary : tokens.colorInkOnDark}
-        >
-          {words}
-        </PillWords>
+        {stacked && turns != null && turns.wide > 0 ? (
+          <SteadyWords
+            {...look}
+            all={turns.all}
+            room={turns.wide - 2 * styles.verb.paddingHorizontal}
+          >
+            {words}
+          </SteadyWords>
+        ) : (
+          <PillWords {...look}>{words}</PillWords>
+        )}
       </View>
     </Pressable>
   );

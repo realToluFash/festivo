@@ -19,8 +19,10 @@ import {
   PillWords,
   Words,
   useMarkSize,
+  useStacked,
 } from '../overviewStages/StageMarks.tsx';
 import { Pressable } from '../pressedRow.tsx';
+import { SteadyWords, type Turns } from '../SteadyWords.tsx';
 import { type CheckRow, unbroken } from './writeLines.ts';
 
 export const RULE = '#E3E3EA';
@@ -65,6 +67,7 @@ export function WideButton({
   tall = false,
   low = false,
   shares = false,
+  turns,
   onPress,
   onFocus,
   ref,
@@ -78,6 +81,8 @@ export function WideButton({
   low?: boolean;
   /** Half of a row it has with another. */
   shares?: boolean;
+  /** All it says in turn, and the width there is for the button. */
+  turns?: Turns;
   onPress: () => void;
   onFocus?: () => void;
   ref?: Ref<ViewInstance>;
@@ -86,6 +91,8 @@ export function WideButton({
   const ink = BUTTON[kind];
   const mark = useMarkSize(18);
   const off = kind === 'off';
+  const stacked = useStacked();
+  const look = { size: hugs || low ? 15 : 16, line: 1.25, weight: 'semibold', ink } as const;
 
   return (
     <Pressable
@@ -110,15 +117,20 @@ export function WideButton({
       testID={testID}
     >
       {glyph != null && <KitMark name={glyph} size={mark} ink={ink} weight={2.2} />}
-      <PillWords
-        size={hugs || low ? 15 : 16}
-        line={1.25}
-        weight="semibold"
-        ink={ink}
-        style={styles.buttonWords}
-      >
-        {unbroken(label)}
-      </PillWords>
+      {stacked && turns != null && turns.wide > 0 ? (
+        <SteadyWords
+          {...look}
+          centred
+          all={turns.all}
+          room={turns.wide - 2 * styles.button.paddingHorizontal}
+        >
+          {label}
+        </SteadyWords>
+      ) : (
+        <PillWords {...look} style={styles.buttonWords}>
+          {unbroken(label)}
+        </PillWords>
+      )}
     </Pressable>
   );
 }

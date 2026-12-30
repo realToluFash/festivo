@@ -26,6 +26,8 @@ export interface Verb {
   label: string;
   /** What it says while its save is on its way. */
   busyLabel: string | undefined;
+  /** The same words before then, for the room they will need. */
+  saving: string;
   off: boolean;
   onPress: () => void;
 }
@@ -63,6 +65,8 @@ export function ReplyByFrame({
   const rise = useRise(phone ? height : tokens.motionRise);
   const [more, setMore] = useState(false);
   const waits = verb.busyLabel != null;
+  const page = phone ? width : Math.min(DIALOG, width - 2 * EDGE);
+  const turns = { all: [verb.label, verb.saving], wide: page - 2 * SIDE };
   // An iPad on its side shows the event in the menu, out of a screen reader's reach behind the layer.
   const beside = layout === 'landscape';
   const said = beside ? `${title}, ${event}` : title;
@@ -85,6 +89,7 @@ export function ReplyByFrame({
         whole && (
           <BarVerb
             {...verb}
+            turns={turns}
             busyLabel={seen ? verb.busyLabel : undefined}
             onPress={seen ? verb.onPress : NOTHING}
             testID={seen ? `${testID}.save` : `${testID}.measured.save`}
@@ -114,7 +119,7 @@ export function ReplyByFrame({
               : [
                   styles.dialog,
                   {
-                    width: Math.min(DIALOG, width - 2 * EDGE),
+                    width: page,
                     maxHeight: height - insets.top - insets.bottom - 2 * EDGE,
                     paddingTop: layout === 'portrait' ? 13 : 0,
                   },
@@ -154,6 +159,7 @@ export function ReplyByFrame({
               {column && (
                 <WideButton
                   label={verb.busyLabel ?? verb.label}
+                  turns={turns}
                   kind={verb.off || waits ? 'off' : 'main'}
                   onPress={verb.onPress}
                   testID={`${testID}.save`}

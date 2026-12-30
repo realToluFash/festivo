@@ -1,5 +1,6 @@
 import { type ReactNode, type Ref, type RefObject, useEffect, useRef, useState } from 'react';
 import {
+  Platform,
   type LayoutChangeEvent,
   StyleSheet,
   Switch,
@@ -355,7 +356,12 @@ export function SwitchLine({
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
       >
-        <Switch value={on} trackColor={{ true: tokens.colorAccent, false: tokens.colorBorder }} />
+        {/* Android's keyboard stops on a switch that is on offer, though its row is the one that is pressed. */}
+        <Switch
+          value={on}
+          disabled={Platform.OS === 'android'}
+          trackColor={{ true: tokens.colorAccent, false: tokens.colorBorder }}
+        />
       </View>
     </Pressable>
   );

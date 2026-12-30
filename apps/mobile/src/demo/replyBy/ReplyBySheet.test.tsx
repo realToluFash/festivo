@@ -85,6 +85,9 @@ vi.mock('../layerHooks.ts', async () => ({
   useRise: () => 0,
 }));
 vi.mock('../overviewStages/StageMarks.tsx', async () => (await drawn()).MARKS);
+vi.mock('../Measured.tsx', () => ({
+  Measured: ({ children }: { children: ReactNode }) => <aside>{children}</aside>,
+}));
 vi.mock('../WholeLine.tsx', async () => (await drawn()).WHOLE_LINE);
 vi.mock('../writeToGuests/WriteLayer.tsx', () => ({
   LayerBody: ({ handle, children }: { handle?: Ref<unknown>; children: ReactNode }) => {
@@ -432,12 +435,18 @@ describe('what heads it', () => {
     shell.stacked = true;
     draw({ opens: { day: '2026-11-04' } });
 
+    const room = () => at('save')?.querySelector('aside')?.textContent;
+    expect(room()).toBe('SaveSaving…');
     const page = host.querySelector('main')?.textContent;
     expect(page).toMatch(/^Adaeze.*Reply by.*Save$/u);
     expect(host.textContent?.replace(page ?? '', '')).toBe('Cancel');
     press('save');
     draw({ saving: 'onItsWay' });
-    expect([words('save'), off('save'), seen.sending]).toEqual(['Saving…', true, ['Saving…']]);
+    expect([words('save')?.replace(room() ?? '', ''), off('save'), seen.sending]).toEqual([
+      'Saving…',
+      true,
+      ['Saving…'],
+    ]);
   });
 
   it.each([
