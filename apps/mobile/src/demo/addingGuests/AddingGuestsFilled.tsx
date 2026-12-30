@@ -1,5 +1,5 @@
 import { type Ref, useState } from 'react';
-import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
+import { StyleSheet, View, type ViewInstance } from 'react-native';
 
 import type { TextHandle } from '../../components/Text.tsx';
 import { useMeasuredAt } from '../../components/Title.tsx';
@@ -8,6 +8,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { KitMark, jewelled } from '../coverEditor/CoverEditorKit.tsx';
 import { PillWords, Words, useStacked, useTextScale } from '../overviewStages/StageMarks.tsx';
 import { JEWELS } from '../overviewStages/overviewStagesTokens.ts';
+import { Pressable } from '../pressedRow.tsx';
 
 const KIND = {
   done: { jewel: 'emerald', glyph: 'tick' },

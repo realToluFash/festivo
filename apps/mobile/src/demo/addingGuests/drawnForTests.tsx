@@ -2,6 +2,7 @@ import {
   type FocusEventHandler,
   type ReactNode,
   type Ref,
+  act,
   createContext,
   useContext,
   useEffect,
@@ -23,6 +24,8 @@ export const shell = {
   /** The room a phone's own bar takes at the foot. */
   bottom: 0,
   stacked: false,
+  /** Whether a screen reader is on. */
+  reader: false,
   textScale: 1,
   /** How wide each view says it is; at 0 none does. */
   room: 0,
@@ -37,6 +40,12 @@ export const shell = {
   /** The page comes in front again, from behind another. */
   toFront: () => fronts.forEach((again) => again()),
 };
+
+interface Touched {
+  nativeEvent: { pageY?: number };
+  target: EventTarget;
+  currentTarget: EventTarget;
+}
 
 interface DrawnProps {
   children?: ReactNode;
@@ -56,7 +65,7 @@ interface DrawnProps {
   onPress?: () => void;
   onFocus?: () => void;
   onBlur?: () => void;
-  onStartShouldSetResponderCapture?: (event: { nativeEvent: object }) => boolean;
+  onStartShouldSetResponderCapture?: (event: Touched) => boolean;
   onLayout?: (event: {
     nativeEvent: { layout: { y?: number; width: number; height?: number } };
   }) => void;
@@ -133,8 +142,13 @@ export function Drawn({
       onFocus={props.onFocus}
       onBlur={props.onBlur}
       onTouchStartCapture={(event) => {
-        if (props.onStartShouldSetResponderCapture?.({ nativeEvent: {} }) === true)
-          event.stopPropagation();
+        const { nativeEvent, target, currentTarget } = event;
+        const touched = {
+          nativeEvent: nativeEvent as Touched['nativeEvent'],
+          target,
+          currentTarget,
+        };
+        if (props.onStartShouldSetResponderCapture?.(touched) === true) event.stopPropagation();
       }}
     >
       {children}
@@ -241,6 +255,22 @@ export function heardInOrder(host: HTMLElement): string[] {
 
     return place.textContent === '' ? [] : [place.textContent];
   });
+}
+
+/** Whether a touch so far down the window is kept from `view`, by a part of the page around it. */
+export function touchIsKept(view: Element, pageY: number): boolean {
+  let kept = true;
+  const reached = () => {
+    kept = false;
+  };
+  view.addEventListener('touchstart', reached);
+  act(
+    () =>
+      void view.dispatchEvent(Object.assign(new Event('touchstart', { bubbles: true }), { pageY })),
+  );
+  view.removeEventListener('touchstart', reached);
+
+  return kept;
 }
 
 const nothing = () => undefined;
