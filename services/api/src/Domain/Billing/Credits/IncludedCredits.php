@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Billing\Credits;
 
 use App\Domain\Billing\Catalogue\Catalogue;
+use App\Domain\Billing\Entitlements;
 use App\Domain\Billing\Meter\Exception\BeforeTheFirstPeriod;
 use App\Domain\Billing\Meter\SubscriptionPeriods;
 use App\Domain\Billing\Meter\UsageMeter;
@@ -34,6 +35,7 @@ final readonly class IncludedCredits
         private CreditLedger $creditLedger,
         private UsageMeter $usageMeter,
         private Catalogue $catalogue,
+        private Entitlements $entitlements,
         private ClockInterface $clock,
         private LoggerInterface $logger,
     ) {
@@ -90,19 +92,22 @@ final readonly class IncludedCredits
     public function renew(Subscription $subscription, ?DateTimeImmutable $at = null): bool
     {
         $now = $at ?? $this->now();
-
-        try {
-            $inForce = $this->subscriptionPeriods->containing($subscription, $now);
-        } catch (BeforeTheFirstPeriod) {
-            return false;
-        }
-
-        $amount = $inForce->terms->limit(CatalogueLimit::Credits)->allowance->amount ?? 0;
         $account = $subscription->getBillingAccount();
         $organisation = $subscription->getOrganisation();
 
-        return $this->entityManager->getConnection()->transactional(function () use ($account, $organisation, $inForce, $amount, $now): bool {
+        return $this->entityManager->getConnection()->transactional(function () use ($subscription, $account, $organisation, $now): bool {
             $this->lockAccount($account->getId());
+            // Read under the lock: a plan that ended while this waited for it left no month to cut, and its entitlement can still be cached.
+            $this->entityManager->refresh($subscription);
+            $this->entitlements->forget($organisation->getId());
+
+            try {
+                $inForce = $this->subscriptionPeriods->containing($subscription, $now);
+            } catch (BeforeTheFirstPeriod) {
+                return false;
+            }
+
+            $amount = $inForce->terms->limit(CatalogueLimit::Credits)->allowance->amount ?? 0;
             $id = Uuid::v7();
             $made = $this->entityManager->getConnection()->executeStatement(
                 <<<'SQL'

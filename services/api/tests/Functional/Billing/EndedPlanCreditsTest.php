@@ -6,6 +6,7 @@ namespace App\Tests\Functional\Billing;
 
 use App\Domain\Billing\Credits\CreditLedger;
 use App\Domain\Billing\Credits\IncludedCredits;
+use App\Domain\Billing\Entitlements;
 use App\Domain\Billing\Meter\Exception\ReservationRefused;
 use App\Domain\Billing\Meter\Model\MeteredUse;
 use App\Domain\Billing\Meter\UsageMeter;
@@ -22,6 +23,7 @@ use App\Tests\ApiTestCase;
 use App\Tests\Traits\OnboardsAccounts;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use Psl\Json;
 use Psl\Type;
 use Symfony\Component\Clock;
@@ -120,18 +122,49 @@ final class EndedPlanCreditsTest extends ApiTestCase
     }
 
     #[Test]
+    public function aTextHandedOverIsPaidFromTheEndedMonthAndNotFromThePack(): void
+    {
+        $this->use(100);
+        $this->bought(1000);
+        $meter = self::service(UsageMeter::class);
+        $sms = new MeteredUse(UsageKind::Sms, 1, 'NG');
+        $gone = $meter->reserve($this->organisation->getId(), $sms);
+        $meter->handOff($gone->reservationId);
+
+        self::mockTime(new DateTimeImmutable('2027-02-05T10:00:00Z'));
+        $this->subscription('subscription.canceled', 'canceled');
+        self::assertSame(1000 + $gone->creditsPerUnit, $this->balance());
+
+        $meter->settle($gone->reservationId, 'delivery', $sms);
+        self::assertSame(1000, $this->balance());
+    }
+
+    #[Test]
+    #[TestWith(['2027-02-03T09:00:00Z', 1112, 1050], 'its month ends later, so the text settles from the ended plan\'s')]
+    #[TestWith(['2027-01-20T09:00:00Z', 1062, 1000], 'its month ends sooner, so the text settles from that first')]
+    public function aTextAnotherOrganisationHandedOverLeavesThePackAloneToo(string $founded, int $left, int $settled): void
+    {
+        $this->use(100);
+        $this->bought(1000);
+        $second = $this->pooled($founded);
+        $meter = self::service(UsageMeter::class);
+        $sms = new MeteredUse(UsageKind::Sms, 1, 'NG');
+        $gone = $meter->reserve($second->getId(), $sms);
+        $meter->handOff($gone->reservationId);
+        self::assertSame(62, $gone->creditsPerUnit);
+
+        self::mockTime(new DateTimeImmutable('2027-02-05T10:00:00Z'));
+        $this->subscription('subscription.canceled', 'canceled');
+        self::assertSame($left, $this->balance());
+
+        $meter->settle($gone->reservationId, 'delivery', $sms);
+        self::assertSame($settled, $this->balance());
+    }
+
+    #[Test]
     public function anotherOrganisationOnTheAccountKeepsItsOwnMonth(): void
     {
-        $owner = self::service(UserRepository::class)->find($this->owner->getId());
-        self::assertNotNull($owner);
-        $second = self::service(OrganisationFounder::class)->found($owner, 'Ire Weddings', 'GB', 'Europe/London');
-        self::em()->flush();
-        self::em()->getConnection()->executeStatement(
-            'UPDATE subscriptions SET billing_account_id = ? WHERE organisation_id = ?',
-            [$this->account()->toRfc4122(), $second->getId()->toRfc4122()],
-        );
-        self::em()->clear();
-        self::service(IncludedCredits::class)->bringUpToDate();
+        $this->pooled('2027-02-03T09:00:00Z');
         self::assertSame(1550, $this->balance());
 
         self::mockTime(new DateTimeImmutable('2027-02-05T10:00:00Z'));
@@ -151,6 +184,18 @@ final class EndedPlanCreditsTest extends ApiTestCase
         $this->subscription('subscription.canceled', 'canceled');
 
         self::assertSame([['included', 1500], ['lapsed', -1500], ['included', 1500], ['lapsed', -1450]], $this->ledger());
+    }
+
+    #[Test]
+    public function aMonthBegunAfterThePlanEndedIsFreesWhateverIsStillCached(): void
+    {
+        self::service(Entitlements::class)->of($this->organisation->getId());
+        self::em()->getConnection()->executeStatement('UPDATE subscriptions SET plan = ? WHERE organisation_id = ?', [Plan::Free->value, $this->organisation->getId()->toRfc4122()]);
+
+        self::mockTime(new DateTimeImmutable('2027-02-28T09:00:30Z'));
+        self::service(IncludedCredits::class)->bringUpToDate();
+
+        self::assertSame(50, $this->balance());
     }
 
     #[Test]
@@ -176,6 +221,25 @@ final class EndedPlanCreditsTest extends ApiTestCase
 
         self::assertResponseStatusCodeSame(200);
         self::em()->clear();
+    }
+
+    /** A second organisation the same account pays for, founded at `$at`, with its own month begun by 4 February. */
+    private function pooled(string $at): Organisation
+    {
+        self::mockTime(new DateTimeImmutable($at));
+        $owner = self::service(UserRepository::class)->find($this->owner->getId());
+        self::assertNotNull($owner);
+        $second = self::service(OrganisationFounder::class)->found($owner, 'Ire Weddings', 'GB', 'Europe/London');
+        self::em()->flush();
+        self::em()->getConnection()->executeStatement(
+            'UPDATE subscriptions SET billing_account_id = ? WHERE organisation_id = ?',
+            [$this->account()->toRfc4122(), $second->getId()->toRfc4122()],
+        );
+        self::em()->clear();
+        self::mockTime(new DateTimeImmutable('2027-02-04T09:00:00Z'));
+        self::service(IncludedCredits::class)->bringUpToDate();
+
+        return $second;
     }
 
     private function use(int $credits): void

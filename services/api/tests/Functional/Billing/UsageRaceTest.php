@@ -28,6 +28,8 @@ final class UsageRaceTest extends FunctionalTestCase
 
     private const string HAND_OFF = __DIR__ . '/../../Fixtures/Concurrency/usage-handoff-race.php';
 
+    private const string CONSOLE = __DIR__ . '/../../../bin/console';
+
     private const string ADJUST = __DIR__ . '/../../Fixtures/Concurrency/pack-adjustment-race.php';
 
     /** @var ?array{userId: string, address: string, organisations: list<string>, accounts: list<string>} */
@@ -184,6 +186,28 @@ final class UsageRaceTest extends FunctionalTestCase
         self::assertSame($refundFirst ? ['applied', 'stopped'] : ['handed', 'applied'], $answers);
         self::assertSame($refundFirst ? [0, 0] : [62, 62], $this->balanceAndHeld());
         self::assertSame($refundFirst, null !== self::em()->getConnection()->fetchOne('SELECT unfunded_at FROM usage_reservations WHERE id = ?', [$hold]));
+    }
+
+    /** sc-201663: a month due while its plan's end has the account waits, then begins with what Free includes. */
+    #[Test]
+    public function aMonthRenewedWhileItsPlanEndsBeginsWithFreesCredits(): void
+    {
+        $out = \shell_exec(\escapeshellcmd('php ' . self::SETUP) . ' 2>/dev/null');
+        $this->made = Type\shape(['userId' => Type\string(), 'address' => Type\string(), 'organisations' => Type\vec(Type\string()), 'accounts' => Type\vec(Type\string())])->coerce(Json\decode((string) $out));
+        $elsewhere = DriverManager::getConnection(self::em()->getConnection()->getParams());
+        $elsewhere->executeStatement("UPDATE subscriptions SET plan = 'agency' WHERE organisation_id = ?", [$this->organisationId()]);
+        $elsewhere->beginTransaction();
+        $elsewhere->executeQuery('SELECT 1 FROM billing_accounts WHERE id = ? FOR UPDATE', [$this->accountId()]);
+
+        $renewal = self::startOn(self::CONSOLE, 'app:credits:renew-included', '--env=test');
+        self::untilWaiting($elsewhere, 1);
+
+        $elsewhere->executeStatement("UPDATE subscriptions SET plan = 'free' WHERE organisation_id = ?", [$this->organisationId()]);
+        $elsewhere->commit();
+        $elsewhere->close();
+        self::answer($renewal);
+
+        self::assertSame([50], self::em()->getConnection()->fetchFirstColumn('SELECT amount FROM included_credit_grants WHERE organisation_id = ?', [$this->organisationId()]));
     }
 
     /** A pack of 1,000 credits on an account with no others. */
