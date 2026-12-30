@@ -47,19 +47,13 @@ final readonly class ContractStanding
         ));
     }
 
-    /** Whether an unpaid invoice of its contract restricts it, now or once 30 days overdue. A plan bought while read-only takes over only once paid for, and until then the read-only is older than the plan (sc-220552). */
+    /** Whether an unpaid invoice of its contract restricts it, now or once 30 days overdue. A plan bought while read-only takes over only once paid for (sc-220552, sc-220799). */
     public function isSetByInvoices(Organisation $organisation): bool
     {
         $subscription = $this->subscriptionRepository->findCurrentOf($organisation->getId());
         $this->entityManager->refresh($subscription);
 
-        if (SubscriptionSource::Paddle !== $subscription->getSource()) {
-            return true;
-        }
-
-        $since = $subscription->getReadOnlySince();
-
-        return null !== $since && $since < $subscription->getPeriodStart();
+        return SubscriptionSource::Paddle !== $subscription->getSource();
     }
 
     /**

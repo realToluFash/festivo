@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { type ReactNode, act, useContext } from 'react';
+import { type ReactNode, act, useContext, useEffect } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -15,7 +15,11 @@ interface Drawn {
   children?: ReactNode;
   testID?: string;
   accessibilityLabel?: string;
+  accessible?: boolean;
+  accessibilityElementsHidden?: boolean;
+  pointerEvents?: string;
   onPress?: () => void;
+  onLayout?: (event: object) => void;
 }
 
 const device = vi.hoisted(() => ({ stacked: false }));
@@ -49,16 +53,29 @@ vi.mock('../overviewStages/StageMarks.tsx', () => ({
   useStacked: () => device.stacked,
 }));
 vi.mock('../pressedRow.tsx', () => ({
-  Pressable: ({ children, testID, accessibilityLabel, onPress }: Drawn) => (
-    <button data-testid={testID} aria-label={accessibilityLabel} onClick={onPress}>
-      {children}
-    </button>
-  ),
+  Pressable: ({ children, testID, onLayout, ...press }: Drawn) => {
+    useEffect(() => onLayout?.({ nativeEvent: { layout: { height: 181 } } }));
+
+    return (
+      <button
+        data-testid={testID}
+        aria-label={press.accessibilityLabel}
+        aria-hidden={press.accessible === false || press.accessibilityElementsHidden === true}
+        data-takes={press.pointerEvents}
+        onClick={press.onPress}
+      >
+        {children}
+      </button>
+    );
+  },
 }));
 vi.mock('../WholeLine.tsx', () => ({
   Wording: ({ children }: Drawn) => <strong>{children}</strong>,
 }));
-vi.mock('./HomeParts.tsx', () => ({ EventMark: () => null, unheard: {} }));
+vi.mock('./HomeParts.tsx', () => ({
+  EventMark: () => null,
+  unheard: { accessibilityElementsHidden: true },
+}));
 
 const speech = speechIn('en');
 const went = vi.fn();
@@ -154,15 +171,14 @@ describe('what is on now (sc-203809)', () => {
 });
 
 describe('the same, folded under the bar (sc-203809)', () => {
-  const fold = (state: StateName) => {
+  const onTall = vi.fn();
+  const fold = (state: StateName, up = true) => {
     const now = new Date(STATES[state].at);
     const panel = panelOf(STATES[state].events, now);
     if (panel == null) throw new Error(`Nothing is on in ${state}.`);
     const onPress = () => went('up');
     act(() =>
-      root.render(
-        <HomeFolded {...{ panel, now, phone: true, speech, onPress }} onTall={() => undefined} />,
-      ),
+      root.render(<HomeFolded {...{ up, panel, now, phone: true, speech, onPress, onTall }} />),
     );
   };
 
@@ -178,6 +194,18 @@ describe('the same, folded under the bar (sc-203809)', () => {
   it('stops its words at twice the size of its cue, since it stays in sight', () => {
     fold('foldedNow');
     expect(drawn('folded')?.querySelector('span')?.dataset['cap']).toBe('30');
+  });
+
+  it('is there unseen before that for its height alone', () => {
+    fold('foldedNow', false);
+    expect(onTall).toHaveBeenLastCalledWith(181);
+    expect(drawn('folded')).toBeNull();
+    const line = box.querySelector('button');
+    expect([line?.ariaHidden, line?.dataset['takes']]).toEqual(['true', 'none']);
+
+    fold('foldedNow');
+    expect(drawn('folded')?.ariaHidden).toBe('false');
+    expect(drawn('folded')?.dataset['takes']).toBe('auto');
   });
 
   it('goes back up, and says all of itself first', () => {
