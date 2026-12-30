@@ -138,6 +138,7 @@ vi.mock('./WriteQueue.tsx', () => ({ WaitingPage: () => null }));
 vi.mock('./WriteToast.tsx', () => ({ BackInTheBox: () => null }));
 vi.mock('./WriteTo.tsx', () => ({ ToPicker: () => null }));
 vi.mock('./WriteWhen.tsx', () => ({ WhenSheet: () => null }));
+vi.mock('./WriteEvent.tsx', () => ({ EventLine: () => null }));
 vi.mock('./WriteFrame.tsx', () => ({
   useFoot: () => 0,
   useGutter: () => 0,
