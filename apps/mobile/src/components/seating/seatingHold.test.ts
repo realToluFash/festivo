@@ -25,7 +25,7 @@ const draw = (kind: string, props: Props) => {
 const host = (props: Props) => draw('view', props);
 const pressable = (props: Props) => draw('pressable', props);
 
-const native = vi.hoisted(() => ({ holds: false, reader: false }));
+const native = vi.hoisted(() => ({ holds: false, reader: false, os: 'ios' }));
 
 vi.mock('../../../modules/seating-plan-hold/index.ts', () => ({
   get SeatingPlanHoldView() {
@@ -43,7 +43,11 @@ vi.mock(
 vi.mock('react-native-worklets', async () => (await import('./seatingGestureFakes.ts')).worklets);
 vi.mock('react-native', () => ({
   PixelRatio: { get: () => 2, roundToNearestPixel: Math.round },
-  Platform: { OS: 'ios' },
+  Platform: {
+    get OS() {
+      return native.os;
+    },
+  },
   Pressable: pressable,
   View: host,
   StyleSheet: { create: (styles: unknown) => styles, absoluteFill: {} },
@@ -111,6 +115,7 @@ beforeEach(async () => {
   forgetGestures();
   native.holds = false;
   native.reader = false;
+  native.os = 'ios';
   page = document.createElement('div');
   root = createRoot(page);
   await render();
@@ -227,6 +232,21 @@ describe('the room caption as it is drawn (sc-208108)', () => {
     expect(at).toBeGreaterThan(words('AO'));
     expect(at).toBeGreaterThan(words('Table 8'));
     expect(target).toBeGreaterThan(at);
+  });
+
+  it.each([
+    ['over the tables for TalkBack', 'android', true, true],
+    ['under them on Android without it', 'android', false, false],
+    ['under them for VoiceOver', 'ios', true, false],
+  ])('%s, where its card covers one (sc-216425)', async (_, os, reader, over) => {
+    native.os = os;
+    native.reader = reader;
+    await render(caption, { s: 0.25, ox: 60, oy: 40 }, 412, rows);
+    const ids = [...page.querySelectorAll<HTMLElement>('div')].map((one) => one.dataset.testid);
+    const at = ids.indexOf('seating.captionTouch');
+
+    expect(ids.filter((id) => id === 'seating.captionTouch')).toHaveLength(1);
+    expect(at > ids.indexOf('seating.item.table-8')).toBe(over);
   });
 
   const find = (id: string) => page.querySelector<HTMLElement>(`[data-testid="${id}"]`);
