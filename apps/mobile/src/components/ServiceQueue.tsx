@@ -203,6 +203,8 @@ export function ServiceQueue({
       onBuild={() => {
         if (!online) announce(t('service.queue.offline'));
         setPanel((was) => startBuild(was, section, online));
+        if (online && section.id !== picked)
+          onSection(section.id, rows.current.get(section.id) ?? null);
       }}
       onPick={(key) => setPanel((was) => pickPlace(was, key))}
       onSave={() => void save(section)}

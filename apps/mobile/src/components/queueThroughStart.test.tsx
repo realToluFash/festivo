@@ -200,3 +200,41 @@ it.each([
     await act(async () => root.unmount());
   },
 );
+
+it('picks the section a build starts in, so the Sections card and the Queue name the same one (sc-215894)', async () => {
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  const at = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+  const press = (id: string) => act(async () => at(id)?.click());
+  const picked: string[] = [];
+  const draw = () =>
+    act(async () =>
+      root.render(
+        <ServiceQueue
+          eventId="e1"
+          manage
+          online
+          layout="landscape"
+          section={picked.at(-1) ?? null}
+          onSection={(id) => picked.push(id)}
+          withList={false}
+        />,
+      ),
+    );
+  const [a, b] = board().sections;
+  queue.board = { ...board(), sections: [{ ...a, places: [] }, b] };
+
+  await draw();
+  await press('queue.build');
+  expect(picked).toEqual(['b']);
+
+  queue.board = board();
+  await draw();
+  expect(at('queue.pick.Table 3')).not.toBeNull();
+  await press('queue.cancel');
+  await press('queue.build');
+
+  expect(at('queue.pick.Table 3')).not.toBeNull();
+  expect(picked).toEqual(['b']);
+  await act(async () => root.unmount());
+});
