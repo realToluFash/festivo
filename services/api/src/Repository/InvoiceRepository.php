@@ -8,7 +8,9 @@ use App\Entity\BillingAccount;
 use App\Entity\Invoice;
 use App\Enum\InvoiceStatus;
 use App\Enum\Plan;
+use DateTimeImmutable;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Component\Uid\Uuid;
 
@@ -76,6 +78,24 @@ final class InvoiceRepository extends ServiceEntityRepository
             ->addOrderBy('i.id', 'ASC')
             ->getQuery()
             ->getResult();
+    }
+
+    /** Whether a payment of the subscription, not refunded, was taken at or after `$since`; a payment method saved at no charge is not one. */
+    public function isPaidSince(string $subscriptionRef, DateTimeImmutable $since): bool
+    {
+        return 0 < (int) $this->createQueryBuilder('i')
+            ->select('COUNT(i.id)')
+            ->andWhere('i.subscriptionRef = :subscription')
+            ->andWhere('i.contract = false')
+            ->andWhere('i.status = :paid')
+            ->andWhere('i.origin IS NULL OR i.origin != :methodChange')
+            ->andWhere('COALESCE(i.paidAt, i.issuedAt) >= :since')
+            ->setParameter('subscription', $subscriptionRef)
+            ->setParameter('paid', InvoiceStatus::Paid->value)
+            ->setParameter('methodChange', 'subscription_payment_method_change')
+            ->setParameter('since', $since, Types::DATETIME_IMMUTABLE)
+            ->getQuery()
+            ->getSingleScalarResult();
     }
 
     public function countOrganisationsOn(BillingAccount $account): int
