@@ -266,6 +266,9 @@ function dated(day: string, { language, locale }: Speech, options: Intl.DateTime
   return language === 'en' ? words.replaceAll(',', '') : words;
 }
 
+/** Portuguese writes its short weekday in full, which a column has no room for. */
+const ABBREVIATED = 4;
+
 const SHORT: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short' };
 
 export const longDay = (day: string, speech: Speech) =>
@@ -282,10 +285,14 @@ export const shortDay = (day: string, today: string, speech: Speech) =>
     ...(day.slice(0, 4) !== today.slice(0, 4) && { year: 'numeric' }),
   });
 
-export const dayInTwo = (day: string, speech: Speech): readonly [string, string] => [
-  dated(day, speech, { weekday: 'short' }),
-  dated(day, speech, { day: 'numeric', month: 'short' }),
-];
+export function dayInTwo(day: string, speech: Speech): readonly [string, string] {
+  const weekday = dated(day, speech, { weekday: 'short' });
+
+  return [
+    weekday.length > ABBREVIATED ? shortWeekday(day, speech) : weekday,
+    dated(day, speech, { day: 'numeric', month: 'short' }),
+  ];
+}
 
 export function datesOf(
   event: { startsAt: string; endsAt: string; zone: string },

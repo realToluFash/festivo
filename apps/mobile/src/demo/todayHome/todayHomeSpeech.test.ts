@@ -58,7 +58,12 @@ describe('the words Today says (sc-203809)', () => {
       'sábado, 24 de outubro',
     ]);
     expect(inEach((speech) => shortDay('2027-01-09', TODAY, speech))[0]).toBe('Sat 9 Jan 2027');
-    expect(inEach((speech) => dayInTwo(TODAY, speech).join('/'))[0]).toBe('Sat/24 Oct');
+    expect(inEach((speech) => dayInTwo(TODAY, speech).join(' '))).toEqual([
+      'Sat 24 Oct',
+      'sáb 24 oct',
+      'sam. 24 oct.',
+      'sáb 24/10',
+    ]);
     expect(inEach((speech) => shortWeekday(TODAY, speech))).toEqual(['Sat', 'sáb', 'sam', 'sáb']);
   });
 
