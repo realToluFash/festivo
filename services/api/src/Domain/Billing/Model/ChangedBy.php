@@ -41,4 +41,10 @@ final readonly class ChangedBy
     {
         return new self(Actor::System, null, $eventId, null, $at);
     }
+
+    /** The same, at `$at` where its own time is earlier. */
+    public function notBefore(DateTimeImmutable $at): self
+    {
+        return null === $this->at || $this->at >= $at ? $this : new self($this->actorType, $this->actorId, $this->actorLabel, $this->reason, $at);
+    }
 }

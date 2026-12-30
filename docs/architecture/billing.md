@@ -524,8 +524,24 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
   every 7 days, without the read-only words or the day-31 email (sc-220552). A contract still to
   start keeps the warning: its invoice restricts from its first day, or day 31 if later.
 - A plan whose first payment is unconfirmed leaves the organisation read-only and the emails
-  saying so. Paying the old invoice in that state does not restore access, because
-  `ContractStanding::settle()` stops once the source is Paddle. The plan's own payment does.
+  saying so (sc-220799, below).
 - `app:billing:end-read-only` asks Paddle for a payment since `read_only_since` before anything
   else, on any day of the 30. With one, the organisation takes the standing Paddle holds and
   nothing is cancelled; when Paddle cannot be read, nothing is cancelled that night.
+
+## Built, sc-220799: a purchase waits beside Free for its payment
+
+- A plan bought while Free is read-only does not start with Paddle's subscription event. The
+  subscription links to it (`external_ref`) and keeps what Paddle said in `unconfirmed_purchase`;
+  its plan, source, status, period and credits stay Free's. The contract's invoices therefore still
+  set the standing, and paying the last overdue one restores access on Free.
+- The purchase's own payment starts it: plan, price, period and the month of credits, in one
+  transaction. That holds whether or not the invoice was paid first.
+- When Paddle ends it, the purchase is forgotten and the organisation stays as its invoices leave
+  it. `app:billing:end-read-only` asks Paddle about each held purchase nightly, starts one that was
+  paid, and cancels one unpaid for the plan's read-only days counted from the day it was bought.
+- While one is held, a second checkout, a trial, Pay separately and `app:set-plan` are refused. A
+  join waits (`due_at` null) as a past-due one does, and is carried out at the next run if the
+  purchase ends unpaid. `app:billing:reconcile` passes a held purchase unless Paddle has ended it,
+  which it reports and `app:billing:end-read-only` then forgets.
+  A contract's term that starts over it cancels it as it would a card subscription (sc-170199).
