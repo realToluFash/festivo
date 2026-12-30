@@ -59,6 +59,16 @@ describe('door staff check guests in from a browser (sc-28230)', () => {
     expect(screen.getByRole('button', { name: `Arrived: ${ADAEZE}` })).toBeDefined();
   });
 
+  it('shows the row’s buttons in French, after the name in the page', SLOW, async () => {
+    await open('/demo/check-in?state=arrived&lang=fr');
+
+    const undo = screen.getByRole('button', { name: `Annuler l’arrivée, ${ADAEZE}` });
+    const name = screen.getByText(ADAEZE);
+
+    expect(undo.textContent).toBe('Annuler l’arrivée');
+    expect(name.compareDocumentPosition(undo)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
   it('offers a walk-in when nobody matches, and checks the name first', SLOW, async () => {
     await open('/demo/check-in?state=no_match');
 
@@ -195,7 +205,7 @@ describe('door staff check guests in from a browser (sc-28230)', () => {
       cleanup();
 
       await open('/demo/check-in?state=all_erased');
-      expect(screen.getAllByText('Erased guest')).toHaveLength(14);
+      expect(screen.getAllByText('Erased guest')).toHaveLength(15);
       expect(screen.getByText('Arrived at 19:38')).toBeDefined();
       expect(screen.getByText('4 of 7 arrived')).toBeDefined();
       expect(screen.queryByRole('button', { name: /arriv/i })).toBeNull();
