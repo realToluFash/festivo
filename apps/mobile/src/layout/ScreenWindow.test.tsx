@@ -70,12 +70,23 @@ function page(name: string): ReactNode {
   return pages.get(name);
 }
 
-function show(names: string[]) {
-  const { width, height } = device.size;
+// One object per frame, as the provider keeps its own until the frame changes.
+type Frame = { x: number; y: number; width: number; height: number };
+const frames = new Map<string, Frame>();
+function frameAt(width: number, height: number): Frame {
+  const key = `${width}x${height}`;
+  const frame = frames.get(key) ?? { x: 0, y: 0, width, height };
+  frames.set(key, frame);
+
+  return frame;
+}
+
+function show(names: string[], frame: { width: number; height: number } = device.size) {
+  const { width, height } = frame;
   const routes = names.map((name) => ({ key: name, name }));
   device.stack = { index: names.length - 1, routes };
   root.render(
-    <SafeAreaFrameContext value={{ x: 0, y: 0, width, height }}>
+    <SafeAreaFrameContext value={frameAt(width, height)}>
       <SafeAreaInsetsContext
         value={{ top: 24, bottom: 24, left: width > height ? 52 : 0, right: 0 }}
       >
@@ -150,4 +161,31 @@ it('holds nothing on a tablet', () => {
   turn(['today', 'events'], 1280, 800);
 
   expect(host.querySelector('#today')?.textContent).toBe('1280');
+});
+
+it('draws a turn once, when the margins arrive after the window size', () => {
+  act(() => show(['today']));
+  draws.mockClear();
+  act(() => device.turn(867, 411));
+  expect(draws).not.toHaveBeenCalled();
+
+  act(() => show(['today'], { width: 914, height: 411 }));
+  expect(draws.mock.calls).toEqual([['today', 867]]);
+});
+
+it('draws at once when the frame arrives before the window size', () => {
+  act(() => show(['today']));
+  act(() => show(['today'], { width: 914, height: 411 }));
+  draws.mockClear();
+  act(() => device.turn(867, 411));
+
+  expect(draws.mock.calls).toEqual([['today', 867]]);
+});
+
+it('takes a new size that is not a turn at once', () => {
+  act(() => show(['today']));
+  act(() => device.turn(411, 600));
+
+  expect(draws).toHaveBeenLastCalledWith('today', 411);
+  expect(draws).toHaveBeenCalledTimes(2);
 });
