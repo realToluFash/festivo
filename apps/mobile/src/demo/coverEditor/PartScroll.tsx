@@ -9,7 +9,14 @@ import {
   useRef,
   useState,
 } from 'react';
-import { type HostInstance, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
+import {
+  type HostInstance,
+  ScrollView,
+  StyleSheet,
+  View,
+  type ViewInstance,
+  useWindowDimensions,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SETTLED_MS } from '../../components/intoView.ts';
@@ -26,7 +33,7 @@ import {
   type Sizes,
   useBarFlash,
 } from './CoverEditorKit.tsx';
-import { type Span, bringsWarning, warningRest } from './coverEditorRules.ts';
+import { type Span, bringsWarning, warningKept, warningRest } from './coverEditorRules.ts';
 
 const OVER = 8;
 const UNDER = 24;
@@ -99,12 +106,16 @@ export function PartScroll({
   const scale = useTextScale();
   const stacked = useStacked();
   const foot = phone ? insets.bottom : 0;
+  const { width } = useWindowDimensions();
   // Reduce Motion is known only a moment after the page mounts, so a move under way reads these here: as dependencies they would cut it short.
   const latest = useRef({ reduced, scale, stacked, foot, failed, atEnd });
   const sizes = useRef<Sizes>({ box: 0, content: 0 });
   const { flash, measured: resized } = useBarFlash(screen?.ref, sizes);
-  const owed = useRef<{ glides: boolean; to: number | null } | null>(null);
+  const owed = useRef<{ glides: boolean; to: number | null; keeps?: true } | null>(null);
   const open = useRef(false);
+  const inView = useRef(false);
+  const rests = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const turnedAt = useRef(width);
   const [end, setEnd] = useState(0);
   const [more, setMore] = useState(false);
 
@@ -136,56 +147,78 @@ export function PartScroll({
     onNameGoes?.(topAt.current > 0 && (screen?.offset.current ?? 0) > OVER);
   }, [screen, foot, topAt, onNameGoes]);
 
+  /** Where the warning stands on the page, and what of the page is in view. */
+  const read = useCallback(async () => {
+    const within = screen?.ref.current?.getInnerViewRef();
+    if (screen == null || within == null) return null;
+    const [preview, mark, words] = await Promise.all([
+      spanOf(sight.preview.current, within),
+      spanOf(sight.mark.current, within),
+      spanOf(sight.sentence.current, within),
+    ]);
+    const { box, content } = sizes.current;
+    const { scale, stacked, foot } = latest.current;
+    if (preview == null || mark == null || words == null || box === 0) return null;
+    const needed = sight.needed.current;
+    const most = Math.max(0, content - box);
+
+    return {
+      at: {
+        preview,
+        mark,
+        lines: stacked
+          ? { top: words.top - NOTICE_PAD, foot: words.foot + NOTICE_PAD }
+          : { top: words.top, foot: Math.min(words.foot, words.top + 2 * NOTICE_ROW * scale) },
+        needsTo: needed == null ? undefined : words.top + needed,
+      },
+      view: {
+        offset: Math.min(screen.offset.current, most),
+        room: box - Math.max(FADE, foot),
+        most,
+        leads: stacked,
+      },
+    };
+  }, [screen, sight]);
+
+  const comesToRest = useCallback(() => {
+    clearTimeout(rests.current);
+    rests.current = setTimeout(() => {
+      void read().then((found) => {
+        inView.current = found != null && warningKept(found.at, found.view) == null;
+      });
+    }, SETTLED_MS);
+  }, [read]);
+  useEffect(() => () => clearTimeout(rests.current), []);
+
   const bring = useCallback(
     async (settled: boolean) => {
+      if (owed.current == null) return;
+      const found = await read();
       const view = screen?.ref.current;
-      const within = view?.getInnerViewRef();
-      if (screen == null || view == null || within == null || owed.current == null) return;
-      const [preview, mark, words] = await Promise.all([
-        spanOf(sight.preview.current, within),
-        spanOf(sight.mark.current, within),
-        spanOf(sight.sentence.current, within),
-      ]);
-      const { box, content } = sizes.current;
-      const { reduced, scale, stacked, foot } = latest.current;
       const owes = owed.current;
-      if (owes == null || preview == null || mark == null || words == null || box === 0) return;
-      const needed = sight.needed.current;
+      if (found == null || owes == null || screen == null || view == null) return;
+      const { reduced, stacked } = latest.current;
       // Not laid out yet: the page may be right where it is, so it waits for the settled look.
-      if (stacked && needed == null && !settled) return;
-      const most = Math.max(0, content - box);
-      const to = warningRest(
-        {
-          preview,
-          mark,
-          lines: stacked
-            ? { top: words.top - NOTICE_PAD, foot: words.foot + NOTICE_PAD }
-            : { top: words.top, foot: Math.min(words.foot, words.top + 2 * NOTICE_ROW * scale) },
-          needsTo: needed == null ? undefined : words.top + needed,
-        },
-        {
-          offset: Math.min(screen.offset.current, most),
-          room: box - Math.max(FADE, foot),
-          most,
-          leads: stacked,
-        },
-      );
+      if (stacked && found.at.needsTo == null && !settled) return;
+      const to = (owes.keeps ? warningKept : warningRest)(found.at, found.view);
       if (settled) owed.current = null;
       if (to == null || (to === owes.to && !settled)) return;
       owes.to = to;
       view.scrollTo({ y: to, animated: owes.glides && !reduced && !screen.jumps.current });
     },
-    [screen, sight],
+    [screen, read],
   );
 
   useEffect(() => {
     if (screen == null) return;
     screen.scrolled.add(look);
+    screen.scrolled.add(comesToRest);
 
     return () => {
       screen.scrolled.delete(look);
+      screen.scrolled.delete(comesToRest);
     };
-  }, [screen, look]);
+  }, [screen, look, comesToRest]);
 
   useEffect(() => {
     const { failed, atEnd } = latest.current;
@@ -203,11 +236,27 @@ export function PartScroll({
     return () => clearTimeout(settles);
   }, [warning, broughtRef, bring, flash]);
 
+  // Said once as it came; a turn only brings its words back, and leaves a failed save its place at the top.
+  useEffect(() => {
+    if (turnedAt.current === width) return undefined;
+    turnedAt.current = width;
+    const errorLeads = latest.current.failed && (screen?.offset.current ?? 0) <= topAt.current;
+    if (!inView.current || errorLeads) return undefined;
+    owed.current = { glides: false, to: null, keeps: true };
+    void bring(false);
+    const settles = setTimeout(() => {
+      void bring(true).then(comesToRest);
+    }, SETTLED_MS);
+
+    return () => clearTimeout(settles);
+  }, [width, screen, topAt, bring, comesToRest]);
+
   const measured = (part: Partial<Sizes>) => {
     resized(part);
     const { box, content } = sizes.current;
     if (atEnd && box > 0) setEnd(Math.max(0, content - box));
     look();
+    comesToRest();
     void bring(false);
   };
 
