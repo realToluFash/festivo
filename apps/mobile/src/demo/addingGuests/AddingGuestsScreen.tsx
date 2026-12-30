@@ -213,9 +213,9 @@ function unsureOf(
   guests: readonly Guest[],
 ): Unsure {
   if ('draft' in save) {
-    const { draft, ...asked } = save;
+    const { draft, reopened, ...asked } = save;
 
-    return { ...asked, sent: newSubmission(id, draft), named: true };
+    return { ...asked, sent: newSubmission(id, draft), named: reopened !== true };
   }
   const { text, people, held, ...start } = save;
   const listed = listedOf(guests);
@@ -251,7 +251,8 @@ function openedAt(
     start.event === 'wedding' ? longListAt(stage, member, offlineAsOf) : fullAt(start.event);
   const { id } = own.told.event;
   const now = start.now ?? own.told.now;
-  const at = { ...own, told: { ...own.told, now } };
+  const event = { ...own.told.event, ...(start.timeZone && { timeZone: start.timeZone }) };
+  const at = { ...own, told: { ...own.told, now, event } };
   const picked = start.picked ?? start.review;
   if (picked != null && picked.from > 0) {
     const { guests, rest, added: count } = savedBefore(before, picked);

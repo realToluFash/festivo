@@ -1195,6 +1195,206 @@ describe('the day after a save (99 to 106)', () => {
   });
 });
 
+describe('a save read on another day than it was sent (AD-08)', () => {
+  const shown = () => notices().map((one) => one?.replace(/^.*?(?:save|added)\./u, ''));
+  const names = () => actions().map((one) => one.getAttribute('aria-label'));
+  const GUIDE = 'Check the guest list before adding anyone again.';
+  const GUEST = 'Add guest · 2 companions · Sent';
+  const DR = 'Dr. Oluwakemi Adebola Adebayo and 2 companions';
+  const whole = () => find(`${UNSURE}.whole`);
+  const pressDown = () =>
+    act(() => void actions()[0]?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })));
+
+  it.each([
+    [
+      'day-list',
+      [
+        '5 guests from contacts, sent yesterday at 09:25.Checked at 09:24. Still unconfirmed.Check again',
+      ],
+    ],
+    ['day-list-unchecked', ['5 guests from contacts, sent yesterday at 09:25.Check now']],
+    ['day-list-date', [`5 guests from contacts, sent on 24 Oct 2026 at 09:25.${GUIDE}Dismiss`]],
+    ['day-guest-sent', ['Kelechi Nwosu and 2 companions · Sent at 09:25Check now']],
+    ['day-guest-midnight', ['Kelechi Nwosu and 2 companions · Sent yesterday at 09:25Check now']],
+    [
+      'day-guest-checked',
+      [
+        'Kelechi Nwosu and 2 companions · Sent yesterday at 09:25Checked at 09:10. Still unconfirmed.Check again',
+      ],
+    ],
+    ['day-guest-reopened', [`${GUEST} yesterday at 09:25Check now`]],
+    ['day-guest-up', [`${GUEST} yesterday at 09:25${GUIDE}Dismiss`]],
+    ['day-guest-date', [`${GUEST} on 24 Oct 2026 at 09:25${GUIDE}Dismiss`]],
+    ['day-forward', ['5 guests from contacts, sent yesterday at 23:30.Check now']],
+    ['day-forward-date', ['5 guests from contacts, sent on 28 Mar 2026 at 23:30.Check now']],
+    ['day-forward-up', [`5 guests from contacts, sent on 28 Mar 2026 at 23:30.${GUIDE}Dismiss`]],
+    ['day-back', ['5 guests from contacts, sent at 00:15.Check now']],
+    ['day-back-up', [`5 guests from contacts, sent at 00:15.${GUIDE}Dismiss`]],
+    [
+      'day-elsewhere',
+      [
+        '5 guests from contacts, sent yesterday at 09:25.Checked at 00:30. Still unconfirmed.Check again',
+      ],
+    ],
+    ['day-pasted-sent', ['12 guests from a pasted list, sent at 09:38.Check now']],
+    [
+      'day-pasted',
+      [
+        '12 guests from a pasted list, sent yesterday at 09:38.Checked at 09:24. Still unconfirmed.Check again',
+      ],
+    ],
+    [
+      'day-pasted-date',
+      [`12 guests from a pasted list, sent on 24 Oct 2026 at 09:38.${GUIDE}Dismiss`],
+    ],
+    [
+      'day-longest-date',
+      [`Add guest · 12 companions · Sent on 28 Sept 2026 at 09:25${GUIDE}Dismiss`],
+    ],
+    [
+      'day-two',
+      [
+        '5 guests from contacts, sent at 08:40.Check now',
+        '5 guests from contacts, sent yesterday at 09:25.Check now',
+      ],
+    ],
+    [
+      'day-two-past',
+      [
+        '5 guests from contacts, sent at 09:25.Check now',
+        `5 guests from contacts, sent yesterday at 09:25.${GUIDE}Dismiss`,
+      ],
+    ],
+  ] as const)('has each as it is drawn: %s', (state, drawn) => {
+    drawList(state);
+
+    expect(shown()).toEqual(drawn);
+  });
+
+  it('names each button by its own save, and numbers none that differ', () => {
+    const read = (state: ListState) => {
+      drawList(state);
+
+      return names();
+    };
+
+    expect((['day-two', 'day-two-past'] as const).map(read)).toEqual([
+      [
+        'Check now, 5 guests from contacts, sent at 08:40',
+        'Check now, 5 guests from contacts, sent yesterday at 09:25',
+      ],
+      [
+        'Check now, 5 guests from contacts, sent at 09:25',
+        'Dismiss, 5 guests from contacts, sent yesterday at 09:25',
+      ],
+    ]);
+    expect(
+      (['day-refused-sent', 'day-refused', 'day-refused-pasted', 'day-refused-guest'] as const).map(
+        read,
+      ),
+    ).toEqual([
+      ['Review again, 5 guests from contacts, sent at 09:25'],
+      ['Review again, 5 guests from contacts, sent yesterday at 09:25'],
+      ['Review again, 12 guests from a pasted list, sent yesterday at 09:38'],
+      ['Add guest, Kelechi Nwosu, sent yesterday at 09:25'],
+    ]);
+  });
+
+  it('turns its words at each midnight and says nothing of it', async () => {
+    drawList('day-guest-follows');
+    await settled(6_000);
+    expect(shown()).toEqual(['Kelechi Nwosu and 2 companions · Sent yesterday at 09:25Check now']);
+    expect(page.said).toEqual([]);
+    await settled(6_000);
+    expect(page.said).toHaveLength(1);
+    await settled(6_000);
+
+    expect(shown()).toEqual([`${GUEST} on 24 Oct 2026 at 09:25${GUIDE}Dismiss`]);
+    expect(page.said).toHaveLength(1);
+  });
+
+  it('lets the name, the last check and the check go at once, and a late answer changes nothing', async () => {
+    drawList('day-check-out');
+    expect(shown()[0]).toContain('Checked at 09:10. Still unconfirmed.Checking…');
+    await settled(8_000);
+    const up = [`${GUEST} yesterday at 09:25${GUIDE}Dismiss`];
+    expect(shown()).toEqual(up);
+    expect(host.innerHTML).not.toMatch(/Kelechi|09:10/u);
+    const { unsure } = visitNow();
+    await settled(OPENED_WAIT_MS);
+
+    expect(shown()).toEqual(up);
+    expect(visitNow().unsure).toBe(unsure);
+    expect(page.said).toEqual([
+      'Soirely could not confirm this save. Add guest, 2 companions, sent yesterday at 09:25. Check the guest list before adding anyone again.',
+    ]);
+  });
+
+  it('moves the screen reader from the check that has gone to the whole notice, once', async () => {
+    drawList('day-longest-ends');
+    page.holds = actions()[0] ?? null;
+    await settled(11_000);
+
+    expect(vi.mocked(moveScreenReaderFocus).mock.calls).toEqual([[whole()]]);
+    expect(whole()?.getAttribute('aria-label')).toBe(
+      'Soirely could not confirm this save. Add guest, 2 companions, sent yesterday at 09:25. Check the guest list before adding anyone again.',
+    );
+    expect(page.said).toEqual([]);
+    act(() => keepVisit(laterOn(visitNow(), LONG_LIST.id, '2026-10-25T23:00:00Z')));
+    await settled(1_000);
+    expect(shown()[0]).toContain('Sent on 24 Oct 2026 at 09:25');
+    expect(moveScreenReaderFocus).toHaveBeenCalledTimes(1);
+  });
+
+  it('says one thing for the save it checked, and leaves the focus where it is', async () => {
+    drawList('day-longest-again');
+    const [button] = actions();
+    pressAt(0);
+    await settled(ANSWER_MS);
+
+    expect(shown()).toEqual([
+      `${DR} · Sent yesterday at 09:25Checked at 09:24. Still unconfirmed.Check again`,
+    ]);
+    expect(page.said).toEqual(['Checking…', `${DR}, sent yesterday at 09:25. Still unconfirmed.`]);
+    expect(actions()[0]).toBe(button);
+    expect(moveScreenReaderFocus).not.toHaveBeenCalled();
+    expect([page.landings, page.revealed]).toEqual([[], []]);
+  });
+
+  it('is not dismissed by a press that began on Check now', async () => {
+    drawList('day-guest-follows');
+    await settled(11_000);
+    pressDown();
+    await settled(1_000);
+    expect(actions()[0]?.textContent).toBe('Dismiss');
+    wait(TAP_OVER_MS);
+    pressAt(0);
+    expect(notices()).toHaveLength(1);
+
+    wait(TAP_OVER_MS);
+    pressDown();
+    pressAt(0);
+    expect(notices()).toEqual([]);
+  });
+
+  it('is not dismissed by the rest of a repeated tap, nor is the next one reached', async () => {
+    drawList('day-two');
+    const later = (now: string) => act(() => keepVisit(laterOn(visitNow(), LONG_LIST.id, now)));
+    later('2026-10-26T07:40:00Z');
+    await settled(100);
+    pressAt(0);
+    pressAt(0);
+    expect(notices()).toHaveLength(2);
+
+    wait(TAP_OVER_MS);
+    pressAt(0);
+    pressAt(0);
+    expect(shown()).toEqual([
+      `5 guests from contacts, sent on 24 Oct 2026 at 09:25.${GUIDE}Dismiss`,
+    ]);
+  });
+});
+
 describe('Add guest after the app was opened again (101, 101a, 101b)', () => {
   it.each([
     [
