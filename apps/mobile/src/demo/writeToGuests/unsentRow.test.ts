@@ -160,12 +160,31 @@ describe('how much of it is heard', () => {
   });
 
   it.each([
-    ['a comma', `Doors open at half past one, ${letters(90)}`, 'Doors open at half past one…'],
-    ['a semicolon', `Doors open at one; ${letters(90)}`, 'Doors open at one…'],
-    ['a French colon', `À savoir\u00A0: ${letters(90)}`, 'À savoir…'],
-    ['the last of them', `One, two; three: ${letters(90)}`, 'One, two; three…'],
+    ['a comma', `${letters(40)}, ${letters(90)}`, `${letters(40)}…`],
+    ['a semicolon', `${letters(44)}; ${letters(90)}`, `${letters(44)}…`],
+    ['a French colon', `${letters(40)}\u00A0: ${letters(90)}`, `${letters(40)}…`],
+    [
+      'the last of them',
+      `One, ${letters(40)}; three: ${letters(90)}`,
+      `One, ${letters(40)}; three…`,
+    ],
   ])('ends at %s in place of a sentence too long', (_, text, words) => {
     expect(heard(text)).toBe(words);
+  });
+
+  it('goes on past a pause that comes before 40 characters, to the last whole word', () => {
+    const after39 = heard(`${letters(39)}, ${letters(90)}`);
+    expect(after39.startsWith(`${letters(39)}, abcdefghi`)).toBe(true);
+    expect(after39).toMatch(/abcdefghi…$/u);
+    expect(visibleLength(after39)).toBeLessThanOrEqual(80);
+
+    const { asks } = BEGUN;
+    const greeted = heard(
+      `Greeting, ${asks.slice(0, 1).toLowerCase()}${asks.slice(1).replace('. You', ' and you')}`,
+    );
+    expect(greeted).toBe(
+      'Greeting, we would love to know whether you can join us and you can reply from…',
+    );
   });
 
   it('takes no pause and no end from inside a word', () => {

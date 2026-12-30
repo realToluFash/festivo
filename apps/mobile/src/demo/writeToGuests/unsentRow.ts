@@ -5,6 +5,8 @@ import { type Language, type Say, type Speech, story } from './writeWords.ts';
 
 /** As many characters as a listener is read before who the message is to, the ellipsis one of them. */
 const MOST = 80;
+/** A pause sooner than this would leave too little of the message to know it by. */
+const LEAST = 40;
 const ELLIPSIS = '…';
 
 /** The start of a message on one line, its fields by the names the composer gives them. */
@@ -41,8 +43,9 @@ function firstSentence(text: string, language: Language): string {
   return text;
 }
 
-function lastCut(text: string, places: RegExp): string | null {
+function lastCut(text: string, places: RegExp, least = 0): string | null {
   const cuts = [...upToVisible(text, MOST + 1).matchAll(places)]
+    .filter(({ index }) => visibleLength(text.slice(0, index)) >= least)
     .map(({ index }) => text.slice(0, index).replace(TRAILING, ''))
     .filter((words) => /[\p{L}\p{N}]/u.test(words) && fits(words + ELLIPSIS));
 
@@ -67,7 +70,7 @@ export function heardOf({ t, language }: Pick<Speech, 't' | 'language'>, text: s
 
   return fits(sentence)
     ? sentence
-    : (lastCut(text, PAUSES) ?? lastCut(text, GAPS) ?? inItsPlace(t, text));
+    : (lastCut(text, PAUSES, LEAST) ?? lastCut(text, GAPS) ?? inItsPlace(t, text));
 }
 
 export interface UnsentRow {
