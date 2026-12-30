@@ -17,19 +17,30 @@ interface Drawn {
   weight?: string;
   accessibilityLabel?: string;
   onPress?: () => void;
+  onLayout?: (event: { nativeEvent: { layout: { width: number } } }) => void;
 }
 
-const device = vi.hoisted(() => ({ said: [] as string[] }));
+const ROW = 303;
+const device = vi.hoisted(() => ({ said: [] as string[], wide: 0 }));
 
-vi.mock('react-native', () => ({
-  StyleSheet: { create: (styles: unknown) => styles },
-  View: ({ children, testID, accessibilityLabel }: Drawn) => (
-    <div data-testid={testID} aria-label={accessibilityLabel}>
-      {children}
-    </div>
-  ),
-  useWindowDimensions: () => ({ fontScale: 1 }),
-}));
+vi.mock('react-native', async () => {
+  const { useLayoutEffect, useRef } = await import('react');
+
+  return {
+    StyleSheet: { create: (styles: unknown) => styles },
+    View: ({ children, testID, accessibilityLabel, onLayout }: Drawn) => {
+      const laid = useRef(onLayout);
+      useLayoutEffect(() => laid.current?.({ nativeEvent: { layout: { width: ROW } } }), []);
+
+      return (
+        <div data-testid={testID} aria-label={accessibilityLabel}>
+          {children}
+        </div>
+      );
+    },
+    useWindowDimensions: () => ({ fontScale: 1 }),
+  };
+});
 vi.mock('../../components/Glyph.tsx', () => ({ Glyph: () => null }));
 vi.mock('../../components/ReadOut.tsx', async () => {
   const { useEffect } = await import('react');
@@ -41,7 +52,23 @@ vi.mock('../../components/ReadOut.tsx', async () => {
       }, [words]),
   };
 });
-vi.mock('../../components/Title.tsx', () => ({ MeasuredWords: () => null }));
+vi.mock('../../components/Title.tsx', async () => {
+  const { useLayoutEffect } = await import('react');
+
+  return {
+    MeasuredWords: ({
+      words,
+      onWidth,
+    }: {
+      words: readonly string[];
+      onWidth: (word: string, width: number) => void;
+    }) => {
+      useLayoutEffect(() => words.forEach((word) => onWidth(word, device.wide)));
+
+      return null;
+    },
+  };
+});
 vi.mock('../coverEditor/CoverEditorKit.tsx', () => ({ jewelled: () => ({}) }));
 vi.mock('../overviewStages/StageCover.tsx', () => ({ CoverShapes: () => null }));
 vi.mock('../overviewStages/StageMarks.tsx', () => {
@@ -161,6 +188,7 @@ const bold = () =>
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   device.said = [];
+  device.wide = 0;
   Object.values(goes).forEach(
     (way) => typeof way === 'function' && vi.isMockFunction(way) && way.mockClear(),
   );
@@ -169,6 +197,21 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   vi.unstubAllGlobals();
+});
+
+describe('the replies under a row (sc-204075)', () => {
+  const line = () => drawn('replies.evt-wed-4')?.textContent;
+
+  it('have a dot between them on one line, and none where each has a line of its own', () => {
+    drawRow('upcomingTab', 'evt-wed-4');
+    expect(line()).toBe('96 coming·21 haven’t replied');
+
+    act(() => root.unmount());
+    root = createRoot(box);
+    device.wide = ROW;
+    drawRow('upcomingTab', 'evt-wed-4');
+    expect(line()).toBe('96 coming21 haven’t replied');
+  });
 });
 
 describe('a row a search finds (sc-204075)', () => {
