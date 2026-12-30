@@ -310,6 +310,17 @@ export function frameAcross(photo: Photo, surface: number): number {
   return Math.floor(fits / 8) * 8;
 }
 
+/** Between the parts of the column under the photo. */
+export const COLUMN_GAP = 8;
+
+/** Whether the first line of the words from `top` to `foot` is out of view, or under the fade, with their column at its top. */
+export function startsOut(
+  { top, foot, first }: { top: number; foot: number; first: number },
+  { room, fade }: { room: number; fade: number },
+): boolean {
+  return room > 0 && foot > room && top + first > room - fade;
+}
+
 const STAGE_CLEAR = 16;
 
 /** The least the dark surface is: the whole frame, and a strip of the photo above and under it. */

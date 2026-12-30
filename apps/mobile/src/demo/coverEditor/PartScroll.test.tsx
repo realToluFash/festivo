@@ -88,9 +88,24 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const open = ({ failed, atEnd }: { failed: boolean; atEnd: boolean }) => {
+const open = ({
+  failed,
+  atEnd,
+  title = TITLE,
+  onNameGoes,
+}: {
+  failed: boolean;
+  atEnd: boolean;
+  title?: number;
+  onNameGoes?: (gone: boolean) => void;
+}) => {
   const ref = { current: null };
-  const screen = { ref, offset: { current: 0 }, scrolled: new Set(), jumps: { current: false } };
+  const screen = {
+    ref,
+    offset: { current: 0 },
+    scrolled: new Set<() => void>(),
+    jumps: { current: false },
+  };
   act(() =>
     root.render(
       <ScreenScroll.Provider value={screen as never}>
@@ -101,7 +116,8 @@ const open = ({ failed, atEnd }: { failed: boolean; atEnd: boolean }) => {
           broughtRef={{ current: null }}
           failed={failed}
           noticed={0}
-          topAt={{ current: TITLE }}
+          topAt={{ current: title }}
+          onNameGoes={onNameGoes}
           sight={partSight()}
           body={{ ref }}
         >
@@ -115,6 +131,11 @@ const open = ({ failed, atEnd }: { failed: boolean; atEnd: boolean }) => {
     drawn.content?.(0, PAGE);
   });
   act(() => vi.advanceTimersByTime(SETTLED_MS));
+
+  return (offset: number) => {
+    screen.offset.current = offset;
+    act(() => screen.scrolled.forEach((scrolled) => scrolled()));
+  };
 };
 
 it('opens a save that failed at its title (sc-190510)', () => {
@@ -132,4 +153,24 @@ it('stays at its top with no failed save (sc-190510)', () => {
   open({ failed: false, atEnd: false });
   expect(drawn.rests).toBe(0);
   expect(drawn.scrollTo).not.toHaveBeenCalled();
+});
+
+it('tells when the event’s name over a title on the page starts above what is in view (sc-190510)', () => {
+  const told = vi.fn();
+  const scrollTo = open({ failed: false, atEnd: false, onNameGoes: told });
+  expect(told.mock.lastCall).toEqual([false]);
+
+  scrollTo(9);
+  expect(told.mock.lastCall).toEqual([true]);
+
+  scrollTo(8);
+  expect(told.mock.lastCall).toEqual([false]);
+});
+
+it('has no name to lose while the bar holds the title (sc-190510)', () => {
+  const told = vi.fn();
+  const scrollTo = open({ failed: false, atEnd: false, title: 0, onNameGoes: told });
+  scrollTo(400);
+
+  expect(told.mock.calls.flat()).not.toContain(true);
 });
