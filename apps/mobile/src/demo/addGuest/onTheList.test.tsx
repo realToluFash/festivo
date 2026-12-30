@@ -1404,6 +1404,55 @@ describe('a save read on another day than it was sent (AD-08)', () => {
       expect(everybody()).toHaveLength(before.length + joins);
       expect(notices()).toEqual(left);
     });
+
+    const pages = (state: ListState, front: ReactNode) =>
+      act(() =>
+        root.render(
+          <>
+            <PageBehind.Provider value={front != null}>
+              <AddingGuestsScreen state={state} language="en" />
+            </PageBehind.Provider>
+            {front}
+          </>,
+        ),
+      );
+
+    it.each([
+      ['its day up', false],
+      ['its notice dismissed', true],
+    ])('is still waited for once Guests is left and come back to, %s', async (_name, dismisses) => {
+      const state = `day-late-${whose}-saved` as const;
+      pages(state, null);
+      const before = everybody();
+      await settled(4_000);
+      if (dismisses) {
+        await settled(TAP_OVER_MS);
+        pressAt(1);
+      }
+      pages(state, <div />);
+      await settled(OPENED_WAIT_MS);
+      pages(state, null);
+      expect(notices()).toHaveLength(1);
+      await settled(OPENED_WAIT_MS);
+      expect(everybody()).toBe(before);
+
+      await refreshed();
+      await refreshed();
+      expect(everybody()).toHaveLength(before.length + added);
+      expect(notices()).toHaveLength(1);
+    });
+
+    it('stays with the visit it was asked in', async () => {
+      const state = `day-late-${whose}-saved` as const;
+      pages(state, null);
+      await settled(OPENED_WAIT_MS);
+      pages(state, <AddingGuestsScreen state="top" language="en" />);
+      const begunAgain = everybody();
+      pages(state, null);
+      await refreshed();
+
+      expect(everybody()).toEqual(begunAgain);
+    });
   });
 
   it('moves the screen reader from the check that has gone to the whole notice, once', async () => {

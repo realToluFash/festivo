@@ -45,7 +45,15 @@ import {
 } from '../overviewStages/overviewStagesVisit.ts';
 import { AddedToast, LeaveAsk } from './AddingGuestsAsk.tsx';
 import { AddGuestForm } from './AddingGuestsForm.tsx';
-import { laterOn, restIn, unsureIn, withRest, withUnsure } from './addingGuestsKept.ts';
+import {
+  laterOn,
+  restIn,
+  unreadIn,
+  unsureIn,
+  withRest,
+  withUnread,
+  withUnsure,
+} from './addingGuestsKept.ts';
 import { fullAt, fullGuests, roomOf } from './addingGuestsNaming.ts';
 import { type Added, OnList, type OpensOn } from './AddingGuestsOnList.tsx';
 import { ChoosePeople, NumberSheet, PickerStandIn } from './AddingGuestsPicks.tsx';
@@ -400,10 +408,11 @@ function AddingPage({
     },
     [id, reopen, setLeft, t],
   );
-  /** Saves found too late for their notice: their guests come with the next read of the list. */
-  const unread = useRef<Unsure[]>([]);
   const onRead = useCallback(() => {
-    for (const one of unread.current.splice(0)) {
+    const found = unreadIn(visitNow(), id);
+    if (found.length === 0) return;
+    keepVisit(withUnread(visitNow(), id, []));
+    for (const one of found) {
       const now = visitNow();
       keepVisit(
         'sent' in one
@@ -418,7 +427,7 @@ function AddingPage({
       const was = unsureIn(now, id);
       const next = answeredAs(was, keyOf(one), answer, now.now ?? '');
       if (next === was) {
-        if (answer === 'saved') unread.current.push(one);
+        if (answer === 'saved') keepVisit(withUnread(now, id, [...unreadIn(now, id), one]));
 
         return;
       }
@@ -483,7 +492,7 @@ function AddingPage({
     keepVisit(withUnsure(now, id, asked(all, batch.key)));
     onAnswer(one, 'saved');
   };
-  useCheckAnswers(kept, onAnswer);
+  useCheckAnswers(id, onAnswer);
   useLateAnswer(
     start.review?.late ?? null,
     saving.at === 'unconfirmed' ? saving.batch : null,
