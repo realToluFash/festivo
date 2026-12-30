@@ -1,0 +1,12 @@
+# sc-107455: sign the pending single sign-on account out so the next batch can sign in
+appId: host.exp.Exponent
+---
+- runFlow:
+    when:
+      visible: '{{t:devices.signOut}}'
+    commands:
+      - tapOn: '{{t:devices.signOut}}'
+- extendedWaitUntil:
+    visible:
+      id: welcome.email
+    timeout: 20000

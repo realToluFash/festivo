@@ -1,0 +1,15 @@
+# sc-169216: the app demo's Audit log row and detail for an override ending on its date, for the pair beside the product.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/settings/data-and-control/audit-log
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil: { visible: 'Audit log', timeout: 30000 }
+- takeScreenshot: demo-audit-top
+- scrollUntilVisible: { element: '.*An override for .* ended.*', timeout: 30000 }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: '.*An override for .* ended.*', timeout: 5000 }
+- takeScreenshot: demo-audit-lapsed-list
+- openLink: ${METRO_URL}/--/demo/settings/data-and-control/audit-log?state=detail_override_ended
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil: { visible: '.*Live events: 4 → 2.*', timeout: 30000 }
+- takeScreenshot: demo-audit-lapsed-detail

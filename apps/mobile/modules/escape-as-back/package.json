@@ -1,0 +1,6 @@
+{
+  "name": "escape-as-back",
+  "version": "0.0.0",
+  "private": true,
+  "main": "index.ts"
+}

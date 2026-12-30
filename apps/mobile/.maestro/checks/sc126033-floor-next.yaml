@@ -1,0 +1,48 @@
+# sc-126033: on ${EV}'s service, a guest's diet worded as the meal on the Floor list and on Next.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil:
+    visible:
+      id: 'service.tab.floor'
+    timeout: 40000
+- tapOn:
+    id: 'service.tab.floor'
+- extendedWaitUntil:
+    visible:
+      id: 'floor.list'
+    timeout: 20000
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'floor.list'
+- takeScreenshot: floor-1
+- scroll
+- assertVisible:
+    id: 'floor.list'
+- takeScreenshot: floor-2
+- scroll
+- assertVisible:
+    id: 'floor.list'
+- takeScreenshot: floor-3
+- tapOn:
+    id: 'service.tab.next'
+- extendedWaitUntil:
+    visible:
+      id: 'service.tab.next'
+    timeout: 20000
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: next-1
+- scroll
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: next-2
+- scroll
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: next-3
+- scroll
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: next-4

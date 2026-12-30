@@ -1,0 +1,22 @@
+# sc-120901: on Floor for ${EV}, Table 1's Add request in the account's language (LASTQ: index of the last quick word): the quick words group label and each quick word's screen reader name ("Use {{words}}") translated, the staff's words unchanged, no key path, and Add request still reachable at the foot. L names the layout. QUICK is the group label and USE the screen reader name in the run's language, passed per run as `-e QUICK=… -e USE=…` (an unset one matches nothing useful, so set both); USE goes into the regex whole and holds the staff's word, so it must be regex-safe, a plain-letter word.
+appId: host.exp.Exponent
+---
+- evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'floor.row.(Table )?1' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'floor.row.(Table )?1' }
+- extendedWaitUntil: { visible: { id: floor.requests }, timeout: 15000 }
+- scrollUntilVisible: { element: { id: floor.requests.add }, timeout: 15000 }
+- tapOn: { id: floor.requests.add }
+- extendedWaitUntil: { visible: { id: floor.requests.form }, timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- scrollUntilVisible: { element: { id: 'floor.requests.quick.${LASTQ}' }, timeout: 10000 }
+- assertVisible: { text: '${QUICK}' }
+- assertVisible: { text: '${USE}' }
+- assertNotVisible: { text: '.*(service\.floor|\{\{words\}\}).*' }
+- takeScreenshot: quick-${L}
+- scrollUntilVisible: { element: { id: floor.requests.send }, timeout: 10000 }
+- assertVisible: { id: floor.requests.send }
+- takeScreenshot: quick-${L}-foot

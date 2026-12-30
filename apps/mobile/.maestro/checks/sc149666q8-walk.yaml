@@ -1,0 +1,109 @@
+# sc-149666 retest: from the switcher, step 2's search and list, Ready to create it? and Back, then Create organisation and Now working in.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/
+- tapOn:
+    id: 'tab-today|frame.home'
+    optional: true
+- tapOn:
+    id: 'frame.organisation|home.switchOrganisation'
+- extendedWaitUntil:
+    visible:
+      id: 'switcher.heading'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+- scrollUntilVisible:
+    element:
+      id: 'switcher.tile.create'
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: 'switcher.tile.create'
+- extendedWaitUntil:
+    visible:
+      id: 'createWalk.name'
+- inputText: Walked
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn:
+    id: 'createWalk.primary'
+- extendedWaitUntil:
+    visible:
+      id: 'createWalk.search'
+    timeout: 5000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: step2
+- tapOn:
+    id: 'createWalk.search'
+- inputText: N
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertVisible:
+    id: 'createWalk.countries'
+- takeScreenshot: search-typed
+- eraseText: 5
+- waitForAnimationToEnd:
+    timeout: 3000
+- swipe:
+    from:
+      id: 'createWalk.countries'
+    direction: UP
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertNotVisible:
+    id: 'createWalk.discard'
+- assertVisible:
+    id: 'createWalk.countries'
+- takeScreenshot: list-up
+- swipe:
+    from:
+      id: 'createWalk.countries'
+    direction: DOWN
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertNotVisible:
+    id: 'createWalk.discard'
+- assertVisible:
+    id: 'createWalk.countries'
+- takeScreenshot: list-down
+- tapOn:
+    id: 'createWalk.search'
+- inputText: Portugal
+- tapOn:
+    id: 'createWalk.country.PT'
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn:
+    id: 'createWalk.primary'
+- extendedWaitUntil:
+    visible: '{{t:createOrganisation.readyTitle}}'
+    timeout: 5000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: step3
+- tapOn:
+    id: 'createWalk.back'
+- extendedWaitUntil:
+    visible:
+      id: 'createWalk.search'
+    timeout: 5000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: step2-back
+- tapOn:
+    id: 'createWalk.primary'
+- extendedWaitUntil:
+    visible: '{{t:createOrganisation.readyTitle}}'
+    timeout: 5000
+- waitForAnimationToEnd:
+    timeout: 2000
+- tapOn:
+    id: 'createWalk.primary'
+- extendedWaitUntil:
+    visible: 'Now working in Walked\.'
+    timeout: 15000
+- takeScreenshot: created
+- assertNotVisible:
+    id: 'createWalk'

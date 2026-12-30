@@ -1,0 +1,69 @@
+# sc-121414 (iPad landscape, the detail beside the log): a billing status change on the audit log and on its entry's detail, in the account's language.
+# Needs ${CANCELLED}, ${READ_ONLY} and ${PAST_DUE} (the ids of this run's own entries, as in README) and: signed in as the owner of an Enterprise organisation named "… Gathering Co." whose log holds organisation.subscription_status_changed entries (past due, read-only, cancelled).
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/settings/data-and-control/audit-log
+- extendedWaitUntil:
+    visible:
+      id: 'audit.filter.type'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: log-top
+- scrollUntilVisible:
+    element: '.*(billing status|estado de facturación|statut de facturation|estado de faturação).*'
+    timeout: 30000
+- waitForAnimationToEnd
+- assertVisible: '.*(billing status|estado de facturación|statut de facturation|estado de faturação).*'
+- takeScreenshot: log-billing
+- assertNotVisible: '.*(audit\.(what|value)\.|auditLog\.|past_due|read_only|subscription_status).*'
+- scrollUntilVisible:
+    element:
+      id: 'audit.entry.${CANCELLED}'
+    timeout: 30000
+- tapOn:
+    id: 'audit.entry.${CANCELLED}'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'audit.detail.changes'
+    timeout: 15000
+- takeScreenshot: entry-cancelled
+- assertNotVisible: '.*(audit\.(what|value)\.|auditLog\.|past_due|read_only|subscription_status).*'
+- tapOn:
+    id: 'audit.entry.done'
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'audit.entry.${READ_ONLY}'
+    timeout: 30000
+- tapOn:
+    id: 'audit.entry.${READ_ONLY}'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'audit.detail.changes'
+    timeout: 15000
+- takeScreenshot: entry-read-only
+- assertNotVisible: '.*(audit\.(what|value)\.|auditLog\.|past_due|read_only|subscription_status).*'
+- tapOn:
+    id: 'audit.entry.done'
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'audit.entry.${PAST_DUE}'
+    timeout: 30000
+- tapOn:
+    id: 'audit.entry.${PAST_DUE}'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'audit.detail.changes'
+    timeout: 15000
+- takeScreenshot: entry-past-due
+- assertNotVisible: '.*(audit\.(what|value)\.|auditLog\.|past_due|read_only|subscription_status).*'
+- tapOn:
+    id: 'audit.entry.done'
+- waitForAnimationToEnd
+- setOrientation: PORTRAIT

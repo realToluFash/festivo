@@ -1,0 +1,41 @@
+# sc-172033 on the Android phone (Soirely_QA_Phone, 360 × 640 dp): a one-line follow-up sent with the keys still up opens the check with Change it on screen, without a scroll. QA3 #180587 saw it open out of view in 6 of 16 tries. EV is an event with a sent message FIRST.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${FIRST}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+      text: '{{t:eventMessages.writeFollowUp}}'
+    timeout: 90000
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.mini
+    text: '{{t:eventMessages.writeFollowUp}}'
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- inputText: 'Run two follow'
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.send
+- takeScreenshot: followUp-oneLine-keysUp-${LAYOUT}-product
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check
+    timeout: 20000
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.check.change
+- takeScreenshot: followUp-oneLine-check-keysUp-${LAYOUT}-product
+- tapOn:
+    id: messages.check.change
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: messages.check
+- assertVisible:
+    id: messages.send
