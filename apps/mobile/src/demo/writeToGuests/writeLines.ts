@@ -544,13 +544,21 @@ function joinedTo(to: Line, parts: readonly string[]): Line {
   return { shown: [to.shown, ...parts].join(DOT), said: [to.said, ...parts].join('. ') };
 }
 
-export function draftLine(t: Say, written: Written, people: number, saved: readonly Saved[]): Line {
+export function draftLine(
+  { t, locale }: Read,
+  written: Written,
+  people: number,
+  saved: readonly Saved[],
+  alone: string | null = null,
+): Line {
   const unsent = t('eventMessages.notSentYet');
+  const to = alone == null ? rowTo(t, written.to, saved) : paused(toOne(t, alone));
+  const count = alone == null && !hasNoConditionYet(written.to) ? [guestCount(t, people)] : [];
 
-  return joinedTo(
-    rowTo(t, written.to, saved),
-    hasNoConditionYet(written.to) ? [unsent] : [guestCount(t, people), unsent],
-  );
+  return {
+    shown: [to.shown, ...count, unsent].join(DOT),
+    said: `${[to.said, ...count].join(', ')}. ${unsent.charAt(0).toLocaleUpperCase(locale)}${unsent.slice(1)}.`,
+  };
 }
 
 export function titleOr(t: Say, title: string): string {

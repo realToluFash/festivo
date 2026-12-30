@@ -26,10 +26,18 @@ import { useWholeWindow } from './WriteLayer.tsx';
 import { Card, HelpLine, SectionWord, WideButton } from './WriteParts.tsx';
 import { BubblesPicture } from './WritePicture.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
-import { type Flow, type Message, doneMessages, heldNotices, writtenTo } from './writeFlow.ts';
+import {
+  type Flow,
+  type Message,
+  doneMessages,
+  heldNotices,
+  nameAlone,
+  writtenTo,
+} from './writeFlow.ts';
 import { draftLine, laterTime, rowTo, titleOr, totalsLine } from './writeLines.ts';
 import { MISSED_INVITATION } from './writeSample.ts';
 import { type Say, story } from './writeWords.ts';
+import { unsentRow } from './unsentRow.ts';
 import { invitationReach, totalsOf } from './writeRules.ts';
 
 const INK2 = tokens.colorInkSecondary;
@@ -256,12 +264,15 @@ export function MessagesList({
         {automatic}
         {inbox}
         {flow.drafts.map((draft) => {
-          const title = titleOr(t, draft.written.title);
+          const { people, saved } = flow;
+          const { written } = draft;
+          const { title, opens, heard } = unsentRow(speech, written.title, written.wire);
           const line = draftLine(
-            t,
-            draft.written,
-            writtenTo(flow, draft.written).length,
-            flow.saved,
+            speech,
+            written,
+            writtenTo(flow, written).length,
+            saved,
+            nameAlone({ people, written }),
           );
 
           return (
@@ -269,8 +280,10 @@ export function MessagesList({
               <Row
                 disc="edit"
                 title={title}
+                titleLines={opens ? 2 : undefined}
                 line={line.shown.replace(unsent, unbroken(unsent))}
-                said={`${title}. ${line.said}`}
+                lineWhole
+                said={`${heard} ${line.said}`}
                 chosen={selected === draft.id}
                 onPress={() => acts.onDraft(draft.id)}
                 testID={`demo.write.${draft.id}`}
@@ -501,9 +514,11 @@ export function Row({
   unknown = false,
   disc,
   title,
+  titleLines,
   bold = false,
   when,
   line,
+  lineWhole = false,
   said,
   pill,
   chevron = false,
@@ -515,9 +530,12 @@ export function Row({
   unknown?: boolean;
   disc?: DiscGlyph;
   title: string;
+  /** However large the text; without it a title takes one line, and all it needs at larger text. */
+  titleLines?: number | undefined;
   bold?: boolean;
   when?: string | undefined;
   line: string;
+  lineWhole?: boolean;
   said?: string;
   pill?: string | undefined;
   chevron?: boolean;
@@ -573,7 +591,7 @@ export function Row({
             size={17}
             line={1.3}
             weight={bold ? 'semibold' : 'medium'}
-            numberOfLines={stacked ? undefined : disc === 'coin' ? 2 : 1}
+            numberOfLines={titleLines ?? (stacked ? undefined : disc === 'coin' ? 2 : 1)}
             style={styles.shrink}
           >
             {title}
@@ -585,7 +603,7 @@ export function Row({
             size={15}
             line={1.35}
             ink={INK2}
-            numberOfLines={stacked ? undefined : wraps ? 2 : 1}
+            numberOfLines={stacked || lineWhole ? undefined : wraps ? 2 : 1}
             style={styles.shrink}
           >
             {line}

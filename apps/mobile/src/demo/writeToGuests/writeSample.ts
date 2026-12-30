@@ -286,6 +286,20 @@ const JOIN_US =
   ', we would love to know whether you can join us. You can reply from your invitation';
 const A_MINUTE = `${JOIN_US}, and it takes a minute. If your plans have changed since we wrote, tell us that too: the kitchen needs final numbers by Thursday, and a late yes is easier than an empty chair.`;
 export const ASKS = asks(`${JOIN_US}.`);
+/** Messages begun and closed, as their rows are drawn (sc-190522). */
+export const BEGUN = {
+  asks: 'We would love to know whether you can join us. You can reply from your invitation, and it takes a minute. If your plans have changed since we wrote, tell us that too.',
+  kitchen:
+    'The kitchen needs final numbers by Thursday, so please tell us by then whether you and your guest are coming. A late yes is easier than an empty chair, and we have kept your place at the family table.',
+  shuttle:
+    'The shuttle from the hotel now leaves at 16:15, a quarter of an hour later than we first wrote.',
+  greets: asks(`${JOIN_US}, and it takes a minute.`),
+  greetingAlone: asks(''),
+  link: 'https://www.example.com/maps/the-ashcombe-rooms/car-park-and-shuttle-stop?from=the-hotel&day=thursday is where the shuttle stops.',
+  address:
+    'the-wedding-breakfast-and-shuttle-desk-of-the-ashcombe-rooms.reception@events.guest-services.example.com answers until noon.',
+  longWord: `${'Wrenfieldsquareandashcomberooms'.repeat(3)} is where we meet.`,
+} as const;
 /** Four lines in the box of an iPad on its side, and five of one held upright. */
 export const ASKS_MORE = asks(A_MINUTE);
 /** Seventeen lines on an upright iPad. */
