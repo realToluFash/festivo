@@ -42,6 +42,8 @@ export function NobodyFound({ widens, onWiden }: NobodyProps) {
   );
 }
 
+export const NOBODY_BLANK = 20;
+
 const styles = StyleSheet.create({
-  nobody: { alignItems: 'center', gap: 12, paddingVertical: 20, paddingHorizontal: 16 },
+  nobody: { alignItems: 'center', gap: 12, paddingVertical: NOBODY_BLANK, paddingHorizontal: 16 },
 });
