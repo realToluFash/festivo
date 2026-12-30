@@ -25,6 +25,8 @@ type Page = 'under' | 'over';
 interface Band {
   moving: ReactNode;
   tall: number;
+  /** What it takes over the page's scroll while it stays there. */
+  over: number;
   offline: boolean;
 }
 
@@ -36,7 +38,7 @@ interface Place extends Band {
   cap: number | null;
 }
 
-const NONE: Band = { moving: null, tall: 0, offline: false };
+const NONE: Band = { moving: null, tall: 0, over: 0, offline: false };
 const PlaceKept = createContext<Place>({
   ...NONE,
   at: 'under',
@@ -98,6 +100,7 @@ export function useBandOver(
   const now: Band = {
     moving: stays ? null : band,
     tall: stays ? 0 : tall,
+    over: stays && band != null ? tall : 0,
     offline: band != null,
   };
 
@@ -150,15 +153,15 @@ export function useBandNeeds(needs: number | null, page: Page = 'under'): void {
 }
 
 export function useBandPlace(needs: number | null, page: Page = 'under'): Band {
-  const { moving, tall, offline, at } = useContext(PlaceKept);
+  const { moving, tall, over, offline, at } = useContext(PlaceKept);
   useBandNeeds(needs, page);
 
-  return at === page ? { moving, tall, offline } : { ...NONE, offline };
+  return at === page ? { moving, tall, over, offline } : { ...NONE, over, offline };
 }
 
-/** Once online, the band leaves the page's scroll and all under it comes up by its height: what was read stays where it was, or the page is at its top. */
+/** Once online, the band goes, from the page's scroll or from over it, and all under it comes up by its height: what was read stays where it was, or the page is at its top. */
 export function useKeptAsBandGoes(
-  { moving, tall, offline }: Band,
+  { moving, tall, over, offline }: Band,
   offset: RefObject<number>,
   scrollTo: (y: number) => void,
 ): void {
@@ -171,10 +174,10 @@ export function useKeptAsBandGoes(
   });
   useLayoutEffect(() => {
     const gone = was.current;
-    was.current = moves ? tall : 0;
+    was.current = moves ? tall : over;
     if (!offline && gone > 0 && offset.current > 0)
       goes.current(Math.max(0, offset.current - gone));
-  }, [moves, tall, offline, offset]);
+  }, [moves, tall, over, offline, offset]);
 }
 
 export function BandFirst({

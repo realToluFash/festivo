@@ -306,11 +306,11 @@ describe('Who’s here on an iPad from the first accessibility size on (sc-19051
 
       return (last?.top ?? 0) + (last?.height ?? 0) + 96;
     };
-    const layOut = (way: Way) =>
+    const layOut = (way: Way, heard = true) =>
       act(() => {
         const cut = Math.min(at.scrolledTo, Math.max(0, tallOf(way) - way.tall));
         at.scrolledTo = cut;
-        scrolled(cut, way);
+        if (heard) scrolled(cut, way);
         for (const { card, top, rows, height } of rowsOf(way)) {
           for (const { row, y } of rows)
             row.laid?.({ nativeEvent: { layout: { y, width: way.width - 90, height: way.row } } });
@@ -378,6 +378,57 @@ describe('Who’s here on an iPad from the first accessibility size on (sc-19051
       expect(at.scrolledTo).toBe(y);
     });
 
+    it.each([
+      ['people', UPRIGHT, ACROSS],
+      ['people', ACROSS, UPRIGHT],
+      ['stations', UPRIGHT, ACROSS],
+      ['stations', ACROSS, UPRIGHT],
+    ] as const)(
+      'stays at the end of %s on the first turn, and on the next',
+      (view, first, next) => {
+        at.kind = first === UPRIGHT ? 'tabletPortrait' : 'tabletLandscape';
+        open('day', view);
+        layOut(first);
+        const lastTwo = places(first).slice(-2);
+        scrollTo(tallOf(first) - first.tall, first);
+
+        for (const way of [next, first, next]) {
+          turn(way);
+          expect(at.scrolledTo).toBe(tallOf(way) - way.tall);
+          expect(inView(way)).toEqual(expect.arrayContaining(lastTwo.map((one) => one.id)));
+        }
+      },
+    );
+
+    it.each([
+      ['upright', UPRIGHT, ACROSS],
+      ['on its side', ACROSS, UPRIGHT],
+    ])('stays at the end of a list cut to two by a filter, first read %s', (_, first, next) => {
+      at.kind = first === UPRIGHT ? 'tabletPortrait' : 'tabletLandscape';
+      open('day');
+      press('demo.whosHere.filter.notHere');
+      layOut(first);
+      expect(places(first)).toHaveLength(2);
+      const end = tallOf(first) - first.tall;
+      scrollTo(end, first);
+
+      for (const way of [next, first, next]) {
+        turn(way);
+        expect(at.scrolledTo).toBe(tallOf(way) - way.tall);
+      }
+    });
+
+    it('goes by the row again once the page is moved off its end', () => {
+      open('day', 'stations');
+      layOut(UPRIGHT);
+      scrollTo(tallOf(UPRIGHT) - UPRIGHT.tall, UPRIGHT);
+      const [, second] = places(UPRIGHT);
+      scrollTo((second?.top ?? 0) + 26, UPRIGHT);
+      turn(ACROSS);
+
+      expect(atTop(ACROSS)).toBe(second?.id);
+    });
+
     it('goes by the list a filter left, not the one before it', () => {
       open('day');
       layOut(ACROSS);
@@ -391,6 +442,53 @@ describe('Who’s here on an iPad from the first accessibility size on (sc-19051
 
       expect(atTop(ACROSS)).toBe(first?.id);
     });
+
+    it.each([
+      ['filter.everyone', 'upright', UPRIGHT, ACROSS],
+      ['filter.everyone', 'on its side', ACROSS, UPRIGHT],
+      ['view.stations', 'upright', UPRIGHT, ACROSS],
+      ['view.stations', 'on its side', ACROSS, UPRIGHT],
+    ])(
+      'keeps the row at the top when %s has made the list longer than its end, first read %s',
+      (change, _, first, next) => {
+        at.kind = first === UPRIGHT ? 'tabletPortrait' : 'tabletLandscape';
+        open('day');
+        press('demo.whosHere.filter.notHere');
+        layOut(first);
+        scrollTo(tallOf(first) - first.tall, first);
+        const stood = at.scrolledTo;
+        press(`demo.whosHere.${change}`);
+        layOut(first, false);
+        expect(at.scrolledTo).toBe(stood);
+        expect(stood).toBeLessThan(tallOf(first) - first.tall - 1);
+        const top = atTop(first);
+
+        turn(next);
+        expect(top).toBeDefined();
+        expect(atTop(next)).toBe(top);
+      },
+    );
+
+    it.each([
+      ['upright', 'a scroll', true, UPRIGHT, ACROSS],
+      ['upright', 'no scroll', false, UPRIGHT, ACROSS],
+      ['on its side', 'a scroll', true, ACROSS, UPRIGHT],
+      ['on its side', 'no scroll', false, ACROSS, UPRIGHT],
+    ])(
+      'stays at the end a shorter list has brought the page to, first read %s, %s heard',
+      (_, __, heard, first, next) => {
+        at.kind = first === UPRIGHT ? 'tabletPortrait' : 'tabletLandscape';
+        open('day');
+        layOut(first);
+        scrollTo(tallOf(first) - first.tall, first);
+        press('demo.whosHere.filter.notHere');
+        layOut(first, heard);
+        expect(at.scrolledTo).toBe(tallOf(first) - first.tall);
+
+        turn(next);
+        expect(at.scrolledTo).toBe(tallOf(next) - next.tall);
+      },
+    );
 
     const SHORT = { ...UPRIGHT, tall: 500 };
     it.each([

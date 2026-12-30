@@ -211,7 +211,8 @@ describe('the Messages tab', () => {
     expect(line('before-sent', 'before').line).toEqual({
       kind: 'sent',
       day: '2026-11-04',
-      count: 65,
+      reached: 65,
+      total: 66,
     });
   });
 });
@@ -219,6 +220,7 @@ describe('the Messages tab', () => {
 describe('who a send reached', () => {
   it('is 65 of 66 for Before you come (boards 19 and 43)', () => {
     expect(beforeSent(setup('before-sent'))).toEqual({ day: '2026-11-04', reached: 65, total: 66 });
+    expect(beforeSent(setup('before-sent-to-all'))).toMatchObject({ reached: 66, total: 66 });
   });
 
   it('leaves out the guest no channel reaches', () => {

@@ -259,6 +259,31 @@ describe('what a row leads to (sc-204075)', () => {
   });
 });
 
+describe('a step somebody has to take (sc-204075)', () => {
+  const step = () => drawn('step.evt-ireti-2');
+
+  it('leads to it for a reader who can edit', () => {
+    const event = drawRow('upcomingTab', 'evt-ireti-2');
+    expect(step()?.tagName).toBe('BUTTON');
+    act(() => step()?.click());
+    expect(goes.step).toHaveBeenCalledWith(event, expect.any(Object), 'act.evt-ireti-2');
+  });
+
+  it('is words alone for a reader who can only view, and still says it is overdue', () => {
+    drawRow('draftsViewed', 'evt-ireti-2');
+    expect(step()?.tagName).toBe('DIV');
+    expect(step()?.getAttribute('aria-label')).toBe(
+      'Next up: Give final numbers to the kitchen · Thu 22 Oct',
+    );
+    expect(box.querySelector('em')?.textContent).toBe('Overdue');
+  });
+
+  it('is still named as You on the card of a reader who can only view', () => {
+    drawCard('draftsViewed');
+    expect(drawn('card.step')?.getAttribute('aria-label')).toMatch(/^You\. Overdue\. Next up: /u);
+  });
+});
+
 describe('what a draft waits for (sc-204075)', () => {
   it('stands beside its button, and over it where that would leave the words too narrow', () => {
     device.button = 130;

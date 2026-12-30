@@ -179,7 +179,7 @@ export function countsSaid(
   ];
 }
 
-/** Under the toolbar: the kinds a choice in Show leaves out of the page, consultations where the organisation has any. */
+/** Under the toolbar: the kinds a choice in Show leaves out of the page, consultations where the month has any. */
 export function hiddenHere(show: Show, meetings: boolean, { story }: Speech): string | null {
   if (show === 'all') return null;
   const kinds = story(show === 'events' ? 'milestonesHidden' : 'othersHidden');

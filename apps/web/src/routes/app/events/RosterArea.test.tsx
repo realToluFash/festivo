@@ -2518,6 +2518,17 @@ describe('Texting each person their own link (sc-77904)', () => {
   });
 });
 
+/** Read as the next focus lands: jsdom, unlike a browser, moves the selection to whatever takes focus. */
+function caretsLeftIn(from: Node | null): () => number[] {
+  const seen: number[] = [];
+  window.getSelection()?.collapse(from);
+  document.addEventListener('focusin', () => seen.push(window.getSelection()?.rangeCount ?? 0), {
+    once: true,
+  });
+
+  return () => seen;
+}
+
 describe('The Roster once the event’s staffing is erased (sc-206777)', () => {
   it('says who worked was erased, never that nobody is on the staff, and adds nobody', async () => {
     signedIn();
@@ -2590,10 +2601,12 @@ describe('The Roster once the event’s staffing is erased (sc-206777)', () => {
       expect(live.map((one) => one.textContent)).toEqual([]);
       const closes = within(refused).getAllByRole('button', { name: 'Close' });
       expect(within(refused).getAllByRole('button')).toEqual(closes);
+      const carets = caretsLeftIn(refused.parentElement);
       fireEvent.click(closes.at(-1) as HTMLElement);
 
       const heading = await screen.findByRole('heading', { name: 'Staff details were erased' });
       await waitFor(() => expect(document.activeElement).toBe(heading));
+      expect(carets()).toEqual([0]);
       expect(document.body.textContent).not.toMatch(/Kunle Ajayi|Funmi Bakare/u);
       expect(sent.filter((one) => /^(POST|PUT|PATCH) .*\/staff/u.test(one.line))).toHaveLength(1);
     },
@@ -2813,8 +2826,10 @@ describe('The staffing erased while the Roster is open (sc-213640)', () => {
 
       await roster.reconnect(GONE);
       expect(within(panel(way)).getByRole('alert')).toBe(notice);
+      const carets = caretsLeftIn(panel(way).parentElement);
       fireEvent.click(closeButton);
       await erasedWithFocus();
+      expect(carets()).toEqual([0]);
       expect(roster.saves()).toHaveLength(1);
     },
   );

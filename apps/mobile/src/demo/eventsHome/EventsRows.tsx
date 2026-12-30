@@ -93,58 +93,64 @@ function StepLine({
     );
   }
   const { row } = nextWords(event, step, now, speech);
-  const own = step.next.of === 'due' && step.next.yours;
-  if (!own)
-    return (
-      <View
-        style={[styles.plain, { paddingLeft: big ? 0 : INSET }]}
-        accessible
-        accessibilityLabel={row}
-        testID={testID}
-      >
-        <AtFirstLine on words={13.5} line={1.35} mark={clock}>
-          <Glyph name="clock" size={clock} ink={tokens.colorInkSecondary} weight={2.2} />
-        </AtFirstLine>
-        <Words
-          size={13.5}
-          line={1.35}
-          weight="medium"
-          ink={tokens.colorInkSecondary}
-          figures
-          style={styles.shrink}
-        >
-          {wordsHeld(row)}
-        </Words>
-      </View>
-    );
+  const links = step.acts && step.next.of === 'due' && step.next.yours;
   const late = step.late ? speech.t('timeline.overdue') : null;
 
   return (
-    <View style={[styles.own, { paddingLeft: big ? 0 : INSET }]}>
+    <View style={[styles.next, { paddingLeft: big ? 0 : INSET }]}>
       {late != null && (
         <View style={styles.late} accessible accessibilityLabel={late}>
           <StatePill tone="soon">{late}</StatePill>
         </View>
       )}
-      <Pressable
-        ref={goes.from(key)}
-        onPress={() => goes.step(event, step, key)}
-        style={({ pressed }) => [styles.link, pressed && styles.pressed]}
-        accessible
-        accessibilityRole="button"
-        accessibilityLabel={opensInWords(row, event)}
-        testID={testID}
-      >
-        <AtFirstLine on words={14.5} mark={user}>
-          <Glyph name="user" size={user} ink={tokens.colorAccent} weight={2.3} />
-        </AtFirstLine>
-        <Words size={14.5} weight="semibold" ink={tokens.colorAccent} figures style={styles.shrink}>
-          {`${wordsHeld(row)}\u00a0`}
-          <View style={[styles.after, { width: arrow, height: arrow }]}>
-            <Glyph name="arrow" size={arrow} ink={tokens.colorAccent} weight={2.4} />
-          </View>
-        </Words>
-      </Pressable>
+      {links ? (
+        <Pressable
+          ref={goes.from(key)}
+          onPress={() => goes.step(event, step, key)}
+          style={({ pressed }) => [styles.link, pressed && styles.pressed]}
+          accessible
+          accessibilityRole="button"
+          accessibilityLabel={opensInWords(row, event)}
+          testID={testID}
+        >
+          <AtFirstLine on words={14.5} mark={user}>
+            <Glyph name="user" size={user} ink={tokens.colorAccent} weight={2.3} />
+          </AtFirstLine>
+          <Words
+            size={14.5}
+            weight="semibold"
+            ink={tokens.colorAccent}
+            figures
+            style={styles.shrink}
+          >
+            {`${wordsHeld(row)}\u00a0`}
+            <View style={[styles.after, { width: arrow, height: arrow }]}>
+              <Glyph name="arrow" size={arrow} ink={tokens.colorAccent} weight={2.4} />
+            </View>
+          </Words>
+        </Pressable>
+      ) : (
+        <View
+          style={[styles.plain, late != null && styles.underLate]}
+          accessible
+          accessibilityLabel={row}
+          testID={testID}
+        >
+          <AtFirstLine on words={13.5} line={1.35} mark={clock}>
+            <Glyph name="clock" size={clock} ink={tokens.colorInkSecondary} weight={2.2} />
+          </AtFirstLine>
+          <Words
+            size={13.5}
+            line={1.35}
+            weight="medium"
+            ink={tokens.colorInkSecondary}
+            figures
+            style={styles.shrink}
+          >
+            {wordsHeld(row)}
+          </Words>
+        </View>
+      )}
     </View>
   );
 }
@@ -354,12 +360,14 @@ const styles = StyleSheet.create({
   },
   lastLine: { paddingBottom: tokens.spaceLg },
   plain: {
+    maxWidth: '100%',
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: tokens.spaceXs,
     paddingBottom: tokens.spaceLg,
   },
-  own: { alignItems: 'flex-start' },
+  underLate: { paddingTop: tokens.spaceXs },
+  next: { alignItems: 'flex-start' },
   late: { maxWidth: '100%', paddingTop: tokens.spaceHair },
   link: {
     minHeight: tokens.sizeHit,
