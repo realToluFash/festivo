@@ -1,0 +1,602 @@
+// @vitest-environment jsdom
+import {
+  type ComponentProps,
+  type ReactNode,
+  type Ref,
+  act,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+} from 'react';
+import { type Root, createRoot } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { WriteFrame } from '../writeToGuests/WriteFrame.tsx';
+import type { MessagesList } from '../writeToGuests/WriteList.tsx';
+import type { WideButton } from '../writeToGuests/WriteParts.tsx';
+import { AutomaticScreen } from './AutomaticScreen.tsx';
+import type { AutomaticSheet } from './AutomaticSheet.tsx';
+import { STARTS, STATE_KEYS, type StateKey } from './automaticStates.ts';
+import type { Language } from './automaticWords.ts';
+
+const device = vi.hoisted(() => ({
+  layout: 'phone' as 'phone' | 'landscape' | 'portrait',
+  places: {} as Record<string, { y: number; height: number }>,
+  scrolls: [] as number[],
+  offset: 0,
+  said: [] as string[],
+  focus: [] as string[],
+  told: [] as string[],
+}));
+const { Drawn, Pressed } = vi.hoisted(() => {
+  interface DrawnProps {
+    children?: ReactNode;
+    ref?: Ref<unknown>;
+    style?: unknown;
+    testID?: string;
+    label?: string;
+    disabled?: boolean;
+    onLayout?: (event: {
+      nativeEvent: { layout: { y: number; width: number; height: number } };
+    }) => void;
+    onPress?: () => void;
+    onPressIn?: () => void;
+    onPressOut?: () => void;
+    accessibilityLabel?: string;
+    accessibilityRole?: string;
+    accessibilityElementsHidden?: boolean;
+    accessibilityState?: { checked?: boolean; selected?: boolean };
+  }
+  const flat = (style: unknown): Record<string, unknown> =>
+    Array.isArray(style)
+      ? Object.assign({}, ...style.map(flat))
+      : ((style || {}) as Record<string, unknown>);
+  const placed = (ref: Ref<unknown> | undefined) => (view: HTMLElement | null) => {
+    if (view != null)
+      Object.assign(view, {
+        measureInWindow: (at: (x: number, y: number, wide: number, height: number) => void) => {
+          const { y, height } = device.places[view.dataset.testid ?? ''] ?? { y: 0, height: 0 };
+          at(0, y, 393, height);
+        },
+      });
+    if (typeof ref === 'function') ref(view);
+    else if (ref != null) ref.current = view;
+  };
+  /** Each view is as tall as its words are long, a point a letter. */
+  const Drawn = ({
+    children,
+    ref,
+    testID,
+    style,
+    onLayout,
+    accessibilityLabel,
+    ...rest
+  }: DrawnProps) => {
+    const own = useRef<HTMLDivElement>(null);
+    const told = useRef(-1);
+    useLayoutEffect(() => {
+      const height = own.current?.textContent?.length ?? 0;
+      if (told.current === height) return;
+      told.current = height;
+      onLayout?.({ nativeEvent: { layout: { y: 0, width: 353, height } } });
+    });
+
+    return (
+      <div
+        ref={(view) => {
+          own.current = view;
+          placed(ref)(view);
+        }}
+        data-testid={testID}
+        data-least={flat(style).minHeight as number}
+        data-clear={flat(style).paddingRight as number}
+        data-unheard={rest.accessibilityElementsHidden}
+        role={rest.accessibilityRole}
+        aria-label={accessibilityLabel}
+      >
+        {children}
+      </div>
+    );
+  };
+  const Pressed = ({ children, ref, testID, label, disabled = false, ...rest }: DrawnProps) => (
+    <button
+      ref={placed(ref)}
+      data-testid={testID}
+      disabled={disabled}
+      onMouseDown={rest.onPressIn}
+      onMouseUp={rest.onPressOut}
+      onClick={rest.onPress}
+      aria-label={rest.accessibilityLabel}
+      aria-checked={rest.accessibilityState?.checked}
+      aria-selected={rest.accessibilityState?.selected}
+    >
+      {label ?? children}
+    </button>
+  );
+
+  return { Drawn, Pressed };
+});
+
+vi.mock('../Behind.tsx', () => import('../behindForTests.tsx'));
+vi.mock('react-native', () => ({
+  AccessibilityInfo: { isReduceMotionEnabled: () => Promise.resolve(true) },
+  Animated: { View: Drawn },
+  Platform: { OS: 'ios' },
+  Pressable: Pressed,
+  ScrollView: ({
+    ref,
+    children,
+    testID,
+    onContentSizeChange,
+  }: {
+    ref: Ref<unknown>;
+    children: ReactNode;
+    testID: string;
+    onContentSizeChange?: () => void;
+  }) => {
+    useImperativeHandle(ref, () => ({
+      measureInWindow: (at: (x: number, y: number, wide: number, height: number) => void) =>
+        at(0, 110, 393, 742),
+      scrollTo: ({ y }: { y: number }) => device.scrolls.push(y),
+      scrollToEnd: () => device.scrolls.push(-1),
+    }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    useEffect(() => onContentSizeChange?.(), []);
+
+    return <div data-testid={testID}>{children}</div>;
+  },
+  StyleSheet: { create: (styles: unknown) => styles },
+  Switch: () => null,
+  View: Drawn,
+  useWindowDimensions: () => ({ width: 393, height: 852, fontScale: 1 }),
+}));
+vi.mock('react-native-svg', () => ({ default: () => null, Circle: () => null, Path: () => null }));
+vi.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0 }),
+}));
+vi.mock('../../components/Screen.tsx', async () => ({
+  SETTLED_MS: 0,
+  ScreenScroll: (await import('react')).createContext(null),
+  useWindowOrigin: () => 0,
+}));
+vi.mock('../../components/screenReaderFocus.ts', () => ({
+  moveScreenReaderFocus: (view: HTMLElement | null) =>
+    device.focus.push(view?.textContent || (view?.dataset.testid ?? 'title')),
+  moveTabletKeys: () => undefined,
+  useScreenReaderOn: () => false,
+}));
+vi.mock('../../components/ReadOut.tsx', () => ({
+  readOut: (words: string) => void device.said.push(words),
+  moveThenSay: (words: string, move: () => void) => {
+    move();
+    device.said.push(words);
+  },
+}));
+vi.mock('../../components/MessageMarks.tsx', () => ({
+  DeliveryMark: () => null,
+  MessageGlyph: () => null,
+}));
+vi.mock('../../components/Summary.tsx', () => ({ TurningMark: () => null }));
+vi.mock('../../components/settingsShell.ts', () => ({
+  useShell: () => ({ layout: device.layout, tell: (words: string) => device.told.push(words) }),
+  useShellLayout: () => device.layout,
+}));
+vi.mock('../../components/Text.tsx', async () => ({
+  TitleCap: (await import('react')).createContext(1),
+}));
+vi.mock('../../components/useSystemBack.ts', () => ({ useSystemBack: () => undefined }));
+vi.mock('../../layout/useLayout.ts', () => ({ useSideListWidth: () => 330 }));
+vi.mock('../coverEditor/CoverEditorKit.tsx', () => ({
+  KitMark: () => null,
+  LOOK: {},
+  Notice: Drawn,
+}));
+vi.mock('../events/Route.tsx', () => ({ EventsShell: Drawn }));
+vi.mock('../guestList/GuestListParts.tsx', () => ({ Avatar: () => null }));
+vi.mock('../layerHooks.ts', () => ({
+  hiddenBehind: (covered: boolean) => (covered ? { accessibilityElementsHidden: true } : {}),
+  useArrival: () => ({ current: null }),
+  useLayerScroll: () => ({
+    offset: { current: device.offset },
+    handlers: {},
+    laidOut: () => undefined,
+  }),
+  useRise: () => 0,
+}));
+vi.mock('../overviewStages/StageMarks.tsx', () => ({
+  AtFirstLine: Drawn,
+  Chevron: () => null,
+  Hairline: () => null,
+  JewelDisc: () => null,
+  Mark: () => null,
+  PillWords: Drawn,
+  Words: Drawn,
+  useMarkSize: (size: number) => size,
+  useStacked: () => false,
+  useTextScale: () => 1,
+}));
+vi.mock('../writeToGuests/WriteEvent.tsx', () => ({ EventLine: () => null }));
+vi.mock('../writeToGuests/WriteFrame.tsx', () => ({
+  useFoot: () => 110,
+  useGutter: () => 20,
+  WriteFrame: ({
+    children,
+    backToList,
+    backWords,
+    alone,
+    over,
+  }: ComponentProps<typeof WriteFrame>) => (
+    <div data-testid="frame" data-alone={alone === true && device.layout === 'phone'}>
+      {backToList != null && (
+        <button data-testid="back" aria-label={backWords?.said} onClick={backToList}>
+          {backWords?.name ?? 'Messages'}
+        </button>
+      )}
+      {children}
+      {device.layout === 'phone' && over?.children}
+    </div>
+  ),
+}));
+vi.mock('../writeToGuests/WriteLayer.tsx', () => ({
+  LayerBody: Drawn,
+  useWholeWindow: () => ({ width: 393, height: 852 }),
+}));
+vi.mock('../writeToGuests/WriteList.tsx', () => ({
+  Listed: Drawn,
+  MessagesList: ({ automatic, inbox }: ComponentProps<typeof MessagesList>) => (
+    <div data-testid="list">
+      {automatic}
+      {inbox}
+    </div>
+  ),
+  OnMark: ({ word }: { word: string }) => word,
+  Row: ({ title, line, chosen, ...rest }: { title: string; line: string; chosen?: boolean }) => (
+    <Pressed {...rest} accessibilityState={{ selected: chosen === true }}>
+      {title} {line}
+    </Pressed>
+  ),
+  Section: Drawn,
+  useUnbroken: () => (words: string) => words,
+}));
+vi.mock('../writeToGuests/WriteParts.tsx', () => ({
+  Card: Drawn,
+  HelpLine: ({ words }: { words: string }) => words,
+  LinkButton: Pressed,
+  PRESS_ROUND: {},
+  TickBox: () => null,
+  WideButton: ({ kind, spoken, ...rest }: ComponentProps<typeof WideButton>) => (
+    <span data-kind={kind}>
+      <Pressed {...(rest as object)} accessibilityLabel={spoken as string} />
+    </span>
+  ),
+}));
+vi.mock('./AutomaticNotice.tsx', () => ({ AutomaticNotice: () => null }));
+vi.mock('./AutomaticPreview.tsx', () => ({ PreviewSheet: () => null }));
+vi.mock('./AutomaticReplyBy.tsx', () => ({ ReplyBySaved: () => null, SetReplyBy: () => null }));
+vi.mock('./AutomaticRules.tsx', () => ({ DeliveryRules: () => null }));
+vi.mock('./AutomaticSaving.tsx', () => ({ SavingLine: Drawn }));
+vi.mock('./AutomaticSheet.tsx', () => ({
+  AutomaticSheet: ({ title, children, onClose }: ComponentProps<typeof AutomaticSheet>) => (
+    <div role="dialog" aria-label={title}>
+      <button data-testid="close" onClick={onClose} />
+      {children}
+    </div>
+  ),
+}));
+
+const SAVED_MS = 900;
+const COUNTED_MS = 700;
+const ABIODUN = 'demo.automatic.who.guest.abiodun-salako';
+const CARD = 'demo.automatic.before';
+const ROW = 'demo.automatic.inbox.before.2026-11-04';
+const RECEIPT = 'demo.automatic.who';
+const REVIEW = 'demo.automatic.resend';
+const SEND = `${REVIEW}.send`;
+const NOTICE = `${REVIEW}.notice`;
+const WHO_STATES = STATE_KEYS.filter((key) => STARTS[key]().who != null);
+
+let host: HTMLElement;
+let root: Root;
+
+const find = (testID: string) => host.querySelector<HTMLElement>(`[data-testid="${testID}"]`);
+const there = (testID: string) => {
+  const view = find(testID);
+  if (view == null) throw new Error(`${testID} is not on the page`);
+
+  return view;
+};
+/** What a planner reads there, without what is laid out only to be measured. */
+const words = (testID: string) => {
+  const copy = there(testID).cloneNode(true) as HTMLElement;
+  copy.querySelectorAll('[data-unheard="true"]').forEach((one) => one.remove());
+
+  return (copy.textContent ?? '').replaceAll('\u00a0', ' ');
+};
+const inSight = (testID: string) => find(testID)?.closest('[data-unheard="true"]') === null;
+const press = (...testIDs: string[]) =>
+  testIDs.forEach((testID) => act(() => there(testID).click()));
+const touch = (testID: string, kind: 'mousedown' | 'mouseup') =>
+  act(() => void there(testID).dispatchEvent(new MouseEvent(kind, { bubbles: true })));
+const wait = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
+const open = (
+  state: StateKey,
+  layout: typeof device.layout = 'phone',
+  language: Language = 'en',
+) => {
+  device.layout = layout;
+  act(() =>
+    root.render(<AutomaticScreen key={`${state}.${language}`} state={state} language={language} />),
+  );
+};
+const guests = () =>
+  [...host.querySelectorAll<HTMLElement>('[data-testid^="demo.automatic.who.guest."]')].map(
+    ({ dataset }) => dataset.testid?.split('.').at(-1),
+  );
+
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.useFakeTimers();
+  Object.assign(device, { places: {}, scrolls: [], offset: 0, said: [], focus: [], told: [] });
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe('who a sent message reached', () => {
+  it.each(['phone', 'landscape', 'portrait'] as const)(
+    'opens from its row in Messages, on a %s, and goes back to that row or to the list',
+    (layout) => {
+      open('before-sent', layout);
+      if (layout === 'phone') press('back');
+      press(ROW);
+      expect(words(RECEIPT)).toContain('Reached 65 of 66');
+      expect(inSight('list')).toBe(layout !== 'phone');
+      expect(there(ROW).ariaSelected).toBe(String(layout !== 'phone'));
+      if (layout !== 'phone') return;
+      press('back');
+
+      expect([find(RECEIPT), inSight('list')]).toEqual([null, true]);
+    },
+  );
+
+  it('takes the screen reader to its title, and back to the row', async () => {
+    open('before-sent');
+    press('back');
+    await wait(0);
+    device.focus.length = 0;
+    press(ROW);
+    await wait(0);
+    press('back');
+    await wait(0);
+
+    expect(device.focus).toEqual([
+      'Automatic · Before you come',
+      expect.stringContaining('Automatic · Before you come'),
+    ]);
+  });
+
+  it('opens from its card over the timeline, which keeps its place under it', async () => {
+    open('before-sent');
+    const timeline = there(CARD);
+    press(`${CARD}.who`);
+    expect([there('back').textContent, there('back').ariaLabel]).toEqual([
+      'Back',
+      'Back, Automatic messages',
+    ]);
+    expect(inSight(CARD)).toBe(false);
+    device.focus.length = 0;
+    press('back');
+    await wait(0);
+
+    expect([find(RECEIPT), find(CARD), inSight(CARD)]).toEqual([null, timeline, true]);
+    expect(device.focus).toEqual([expect.stringContaining('Who it reached')]);
+  });
+
+  it.each(WHO_STATES)('has one filled button at most, from the link to %s', (state) => {
+    open(state);
+    const main = [...host.querySelectorAll<HTMLElement>('[data-kind="main"]')].filter(
+      (one) => one.closest('[data-unheard="true"]') == null,
+    );
+    const nobody = ['who', 'who-rule', 'who-filter', 'who-long-name', 'who-from-card'];
+
+    expect(main.length).toBeLessThanOrEqual(1);
+    if (nobody.includes(state)) expect(find(`${RECEIPT}.resend`)).toBeNull();
+  });
+
+  it('has a phone to itself with only its way back, where the planner wrote the message', () => {
+    open('who-written');
+
+    expect(there('frame').dataset.alone).toBe('true');
+    expect([there('back').textContent, there('back').ariaLabel]).toEqual(['Back', 'Back']);
+    expect(words(RECEIPT)).toContain('Not reached · 1');
+  });
+
+  it('shows the group that is picked in Filter, and closes it', () => {
+    open('who-filter');
+    expect(there(`${RECEIPT}.filter.everyone`).ariaChecked).toBe('true');
+    press(`${RECEIPT}.filter.notReached`);
+
+    expect(find(`${RECEIPT}.filter.everyone`)).toBeNull();
+    expect(guests()).toEqual(['abiodun-salako']);
+    expect(words(`${RECEIPT}`)).toContain('Not reached · 1');
+  });
+
+  it('goes to its rule, and takes the screen reader there', async () => {
+    open('who');
+    press(`${RECEIPT}.rule`);
+    await wait(0);
+
+    expect([device.scrolls, device.focus]).toEqual([[-1], ['When it goes']]);
+  });
+
+  it('only says why there is no Send to a member who may not', () => {
+    open('who-view-only');
+
+    expect(find(`${RECEIPT}.resend`)).toBeNull();
+    expect(words(`${RECEIPT}.readOnly`)).toBe('Only someone who can change Messages can send.');
+    expect(host.querySelector('[data-testid*="markTold"], [data-testid*=".add"]')).toBeNull();
+  });
+});
+
+describe('a guest’s own send', () => {
+  const NAMED = 'Send to Abiodun Salako again';
+  const inRow = () => [...there(ABIODUN).querySelectorAll('button')].map((one) => one.textContent);
+
+  it('is the only send while it is offered, over Not now, with what came of it under both', async () => {
+    open('who-refuses');
+    expect(inRow()).toEqual([NAMED, 'Not now']);
+    expect(find(`${RECEIPT}.resend`)).toBeNull();
+    press(`${RECEIPT}.send`);
+    await wait(SAVED_MS);
+
+    expect(inRow()).toEqual([NAMED, 'Not now']);
+    const refusal = there(`${RECEIPT}.refused`);
+    const notNow = there(`${RECEIPT}.notNow`);
+    expect(notNow.compareDocumentPosition(refusal)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect([device.said, device.focus]).toEqual([
+      ['Not sent. Abiodun Salako is still not reached. Try again.'],
+      [],
+    ]);
+  });
+
+  it('leaves nothing to press where Not now stood, and gives the way to a resend', () => {
+    open('who-address-added');
+    press(`${RECEIPT}.notNow`);
+
+    expect(inRow()).toEqual(['Add a phone number', 'Mark as told in person']);
+    expect(there(`${RECEIPT}.markTold.abiodun-salako`).parentElement?.dataset.clear).toBe('78');
+    expect(there(`${RECEIPT}.resend`).textContent).toBe('Review resend options');
+  });
+
+  it('says once that it went, with the screen reader on the guest', async () => {
+    open('who-address-added');
+    press(`${RECEIPT}.send`);
+    await wait(SAVED_MS);
+
+    expect(device.said).toEqual(['Sent to Abiodun Salako.']);
+    expect(device.focus).toEqual(['Abiodun Salako']);
+    expect(words(ABIODUN)).toContain('Email · Sent · 09:44');
+  });
+
+  it('changes and says nothing once its page is left', async () => {
+    open('who-refuses');
+    press(`${RECEIPT}.send`, 'back');
+    device.focus.length = 0;
+    await wait(2 * SAVED_MS);
+
+    expect(device.said).toEqual([]);
+    expect(find(RECEIPT)).toBeNull();
+  });
+});
+
+describe('the review of a resend', () => {
+  const by = (channel: string) => `${REVIEW}.by.${channel}`;
+  const rooms = () =>
+    [...there(`${REVIEW}.card`).children]
+      .filter((one) => one.querySelector('[data-unheard="true"]') != null)
+      .map((one) => ({
+        least: Number((one as HTMLElement).dataset.least),
+        has: [...one.children].at(-1)?.textContent?.length ?? 0,
+      }));
+
+  it.each(['resend', 'resend-long-name'] as const)(
+    'keeps Send where it is in %s whichever channels are ticked',
+    async (state) => {
+      open(state);
+      const at = rooms().map(({ least }) => least);
+      expect(at).toHaveLength(2);
+      for (const channel of ['sms', 'whatsapp', 'email', 'sms', 'whatsapp', 'sms']) {
+        if (!(there(by(channel)) as HTMLButtonElement).disabled) press(by(channel));
+        await wait(COUNTED_MS);
+        expect(rooms().map(({ least }) => least)).toEqual(at);
+        for (const { least, has } of rooms()) expect(has).toBeLessThanOrEqual(least);
+      }
+    },
+  );
+
+  it('drops a Send that overlaps a count, or is held across it', async () => {
+    open('resend');
+    press(by('sms'), SEND);
+    await wait(COUNTED_MS);
+    press(by('sms'));
+    touch(SEND, 'mousedown');
+    await wait(COUNTED_MS);
+    press(SEND);
+    touch(SEND, 'mouseup');
+    await wait(COUNTED_MS + SAVED_MS);
+    expect([inSight(REVIEW), device.said]).toEqual([true, []]);
+    touch(SEND, 'mousedown');
+    press(SEND);
+    await wait(SAVED_MS);
+
+    expect([find(REVIEW), device.said.length]).toEqual([null, 1]);
+  });
+
+  it.each([
+    ['resend-people-change', 'The recipient list has changed.', /\(new\)|no longer included/u],
+    ['resend-cost-changes', 'The cost has changed.', /\(was \d+\)/u],
+    ['resend-both-change', 'The recipient list and the cost have changed.', /\(was \d+\)/u],
+  ] as const)(
+    'sends nothing in %s, says so once with the focus where it was, and waits for a fresh press',
+    async (state, notice, answer) => {
+      device.offset = 0;
+      open(state);
+      expect(find(NOTICE)).toBeNull();
+      press(SEND);
+      expect((there(by('sms')) as HTMLButtonElement).disabled).toBe(true);
+      await wait(SAVED_MS);
+      expect(words(NOTICE)).toContain(`${notice} Nothing was sent.`);
+      expect(words(`${REVIEW}.card`)).toMatch(answer);
+      expect([device.said, device.focus]).toEqual([[words(NOTICE)], []]);
+      await wait(2 * SAVED_MS);
+      expect(device.said).toHaveLength(1);
+      press(SEND);
+      await wait(SAVED_MS);
+
+      expect(find(REVIEW)).toBeNull();
+      expect(device.said).toHaveLength(2);
+    },
+  );
+
+  it('goes up by the height of the notice, and back down as that goes', async () => {
+    device.places[`${REVIEW}.lift`] = { y: 210, height: 39 };
+    open('resend-people-change');
+    press(SEND);
+    await wait(SAVED_MS);
+    expect(device.scrolls).toEqual([49]);
+    device.offset = 49;
+    press(by('sms'));
+    await wait(COUNTED_MS);
+
+    expect([find(NOTICE), device.scrolls]).toEqual([null, [49, 0]]);
+  });
+
+  it('goes no further than the notice where larger text has that above what is in sight', async () => {
+    device.offset = 400;
+    device.places[`${REVIEW}.lift`] = { y: 60, height: 90 };
+    open('resend-people-change');
+    press(SEND);
+    await wait(SAVED_MS);
+
+    expect(device.scrolls).toEqual([400 + 60 - 110 - 8]);
+  });
+
+  it('gives the rest of the names on See all, and goes back with nothing sent', () => {
+    open('resend-by-email');
+    const names = () => words(`${REVIEW}.card`).match(/ · No email/gu)?.length;
+    expect(names()).toBe(2);
+    press(`${REVIEW}.all`);
+    expect(names()).toBe(3);
+    press(`${REVIEW}.change`);
+
+    expect([find(REVIEW), inSight(RECEIPT), device.said]).toEqual([null, true, []]);
+  });
+});

@@ -113,7 +113,13 @@ export function ResendReview({
             {t('eventMessages.who.notReached', { count: says.people.length + says.left.length })}
           </Words>
           {found != null && (
-            <View ref={notice} collapsable={false} onLayout={onNotice} style={styles.notice}>
+            <View
+              ref={notice}
+              collapsable={false}
+              onLayout={onNotice}
+              style={styles.notice}
+              testID="demo.automatic.resend.lift"
+            >
               <Refused words={foundWords(t, found)} testID="demo.automatic.resend.notice" />
             </View>
           )}

@@ -194,7 +194,7 @@ function backOf(t: Say, { receipt, from }: Who): { name: string; said: string } 
 
   return from === 'messages'
     ? undefined
-    : { name, said: story(t, 'backAloud', { destination: t('eventMessages.automatic.title') }) };
+    : { name, said: story(t, 'backAloud', { destination: t('eventMessages.automatic.heading') }) };
 }
 
 const styles = StyleSheet.create({
