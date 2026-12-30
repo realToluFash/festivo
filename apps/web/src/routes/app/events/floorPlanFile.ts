@@ -36,7 +36,6 @@ function kindOf(head: Uint8Array): FloorFileKind | null {
   return /^ftyp(?:hei[cmsx]|hev[cmsx]|mif1|msf1)$/u.test(text.slice(4)) ? 'HEIC' : null;
 }
 
-/** The frame header names the size, after any number of other segments (ITU-T T.81, B.2.2). */
 function jpegSize(view: DataView) {
   let at = 2;
 
