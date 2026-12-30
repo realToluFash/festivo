@@ -6,6 +6,7 @@ import {
   followNumberLocales,
   followPluralLocales,
   followValueStops,
+  formatEventShortDay,
   listFormat,
 } from '@soirely/domain';
 import { type i18n, createInstance } from 'i18next';
@@ -21,7 +22,14 @@ import type { ListEntry, Match, Problems, RemoveSaid, Row, Summary } from './add
 import { type Part, type Rest, nextIn, spanOf, waitingIn } from './addingGuestsRest.ts';
 import { ORG_COUNTRY } from './addingGuestsRules.ts';
 import type { Source } from './addingGuestsStates.ts';
-import type { Unsure, UnsureBatch, UnsureGuest } from './addingGuestsUnsure.ts';
+import {
+  type ReadAt,
+  type SentDay,
+  type Unsure,
+  type UnsureBatch,
+  type UnsureGuest,
+  sentOn,
+} from './addingGuestsUnsure.ts';
 
 export const LANGUAGES = ['en', 'es', 'fr', 'pt'] as const;
 export type Language = (typeof LANGUAGES)[number];
@@ -103,27 +111,33 @@ const STORY = {
     noRoomLeft: 'No room left on your plan after these.',
     raisedUntil: 'Friday 18 Dec at 23:59 GMT',
     lost: 'Soirely could not confirm a save.',
+    whenToday: 'at {{time}}',
+    whenYesterday: 'yesterday at {{time}}',
+    whenBefore: 'on {{date}} at {{time}}',
     checkedAt: 'Checked at {{time}}. Still unconfirmed.',
+    checkedSaid: '{{summary}}. Still unconfirmed.',
     checkNow: 'Check now',
     checkAgain: 'Check again',
     checking: 'Checking…',
-    contactsNotSaved: 'From contacts, sent at {{time}}. Nothing was saved.',
-    pastedNotSaved: 'From a pasted list, sent at {{time}}. Nothing was saved.',
+    contactsNotSaved: 'From contacts, sent {{when}}. Nothing was saved.',
+    pastedNotSaved: 'From a pasted list, sent {{when}}. Nothing was saved.',
     reviewAgain: 'Review again',
-    contactsSent_one: '{{count, number}} guest from contacts, sent at {{time}}.',
-    contactsSent_other: '{{count, number}} guests from contacts, sent at {{time}}.',
-    pastedSent_one: '{{count, number}} guest from a pasted list, sent at {{time}}.',
-    pastedSent_other: '{{count, number}} guests from a pasted list, sent at {{time}}.',
+    contactsSent_one: '{{count, number}} guest from contacts, sent {{when}}.',
+    contactsSent_other: '{{count, number}} guests from contacts, sent {{when}}.',
+    pastedSent_one: '{{count, number}} guest from a pasted list, sent {{when}}.',
+    pastedSent_other: '{{count, number}} guests from a pasted list, sent {{when}}.',
     notAdded_one: 'That guest was not added.',
     notAdded_other: 'Those {{count, number}} guests were not added.',
     dayUp: 'Soirely could not confirm this save.',
     dayUpLine: 'Check the guest list before adding anyone again.',
     dismiss: 'Dismiss',
+    dayUpSaid: '{{title}} {{summary}}. {{guidance}}',
+    actionSaid: '{{action}}, {{summary}}',
     matchingSaid: '{{baseLabel}}, notice {{position, number}} of {{total, number}}',
-    contactsSaid_one: '{{action}}, {{count, number}} guest from contacts, sent at {{time}}',
-    contactsSaid_other: '{{action}}, {{count, number}} guests from contacts, sent at {{time}}',
-    pastedSaid_one: '{{action}}, {{count, number}} guest from a pasted list, sent at {{time}}',
-    pastedSaid_other: '{{action}}, {{count, number}} guests from a pasted list, sent at {{time}}',
+    contactsSaid_one: '{{count, number}} guest from contacts, sent {{when}}',
+    contactsSaid_other: '{{count, number}} guests from contacts, sent {{when}}',
+    pastedSaid_one: '{{count, number}} guest from a pasted list, sent {{when}}',
+    pastedSaid_other: '{{count, number}} guests from a pasted list, sent {{when}}',
   },
   es: {
     include: 'Incluir de todos modos',
@@ -206,38 +220,38 @@ const STORY = {
     noRoomLeft: 'Si las añade, no quedarán plazas en su plan.',
     raisedUntil: 'viernes, 18 dic a las 23:59 GMT',
     lost: 'Soirely no ha podido confirmar si se han guardado los datos.',
+    whenToday: 'a las {{time}}',
+    whenYesterday: 'ayer a las {{time}}',
+    whenBefore: 'el {{date}} a las {{time}}',
     checkedAt: 'Comprobado a las {{time}}. El guardado sigue sin confirmarse.',
+    checkedSaid: '{{summary}}. El guardado sigue sin confirmarse.',
     checkNow: 'Comprobar ahora',
     checkAgain: 'Volver a comprobar',
     checking: 'Comprobando…',
-    contactsNotSaved: 'Envío desde sus contactos a las {{time}}. No se ha guardado nada.',
-    pastedNotSaved: 'Envío desde una lista pegada a las {{time}}. No se ha guardado nada.',
+    contactsNotSaved: 'Envío desde sus contactos {{when}}. No se ha guardado nada.',
+    pastedNotSaved: 'Envío desde una lista pegada {{when}}. No se ha guardado nada.',
     reviewAgain: 'Revisar de nuevo',
-    contactsSent_one: '{{count, number}} invitado de sus contactos. Envío a las {{time}}.',
-    contactsSent_many: '{{count, number}} de invitados de sus contactos. Envío a las {{time}}.',
-    contactsSent_other: '{{count, number}} invitados de sus contactos. Envío a las {{time}}.',
-    pastedSent_one: '{{count, number}} invitado de una lista pegada. Envío a las {{time}}.',
-    pastedSent_many: '{{count, number}} de invitados de una lista pegada. Envío a las {{time}}.',
-    pastedSent_other: '{{count, number}} invitados de una lista pegada. Envío a las {{time}}.',
+    contactsSent_one: '{{count, number}} invitado de sus contactos. Envío {{when}}.',
+    contactsSent_many: '{{count, number}} de invitados de sus contactos. Envío {{when}}.',
+    contactsSent_other: '{{count, number}} invitados de sus contactos. Envío {{when}}.',
+    pastedSent_one: '{{count, number}} invitado de una lista pegada. Envío {{when}}.',
+    pastedSent_many: '{{count, number}} de invitados de una lista pegada. Envío {{when}}.',
+    pastedSent_other: '{{count, number}} invitados de una lista pegada. Envío {{when}}.',
     notAdded_one: 'No se ha añadido a ese invitado.',
     notAdded_many: 'No se ha añadido a nadie de ese envío ({{count, number}}).',
     notAdded_other: 'No se ha añadido a esos {{count, number}} invitados.',
     dayUp: 'Soirely no ha podido confirmar si se han guardado los datos.',
     dayUpLine: 'Compruebe la lista de invitados antes de volver a añadir a nadie.',
     dismiss: 'Descartar',
+    dayUpSaid: '{{title}} {{summary}}. {{guidance}}',
+    actionSaid: '{{action}}, {{summary}}',
     matchingSaid: '{{baseLabel}}, aviso {{position, number}} de {{total, number}}',
-    contactsSaid_one:
-      '{{action}}, {{count, number}} invitado de sus contactos, envío a las {{time}}',
-    contactsSaid_many:
-      '{{action}}, {{count, number}} de invitados de sus contactos, envío a las {{time}}',
-    contactsSaid_other:
-      '{{action}}, {{count, number}} invitados de sus contactos, envío a las {{time}}',
-    pastedSaid_one:
-      '{{action}}, {{count, number}} invitado de una lista pegada, envío a las {{time}}',
-    pastedSaid_many:
-      '{{action}}, {{count, number}} de invitados de una lista pegada, envío a las {{time}}',
-    pastedSaid_other:
-      '{{action}}, {{count, number}} invitados de una lista pegada, envío a las {{time}}',
+    contactsSaid_one: '{{count, number}} invitado de sus contactos, envío {{when}}',
+    contactsSaid_many: '{{count, number}} de invitados de sus contactos, envío {{when}}',
+    contactsSaid_other: '{{count, number}} invitados de sus contactos, envío {{when}}',
+    pastedSaid_one: '{{count, number}} invitado de una lista pegada, envío {{when}}',
+    pastedSaid_many: '{{count, number}} de invitados de una lista pegada, envío {{when}}',
+    pastedSaid_other: '{{count, number}} invitados de una lista pegada, envío {{when}}',
   },
   fr: {
     include: 'Inclure quand même',
@@ -321,37 +335,38 @@ const STORY = {
     noRoomLeft: 'Après cet ajout, il ne restera aucune place dans votre forfait.',
     raisedUntil: 'vendredi 18 déc. à 23:59 GMT',
     lost: 'Soirely n’a pas pu confirmer un ajout.',
+    whenToday: 'à {{time}}',
+    whenYesterday: 'hier à {{time}}',
+    whenBefore: 'le {{date}} à {{time}}',
     checkedAt: 'Vérification à {{time}}. L’ajout reste à confirmer.',
+    checkedSaid: '{{summary}}. L’ajout reste à confirmer.',
     checkNow: 'Vérifier maintenant',
     checkAgain: 'Vérifier à nouveau',
     checking: 'Vérification…',
-    contactsNotSaved: 'Envoi depuis les contacts à {{time}}. Rien n’a été ajouté.',
-    pastedNotSaved: 'Envoi depuis une liste collée à {{time}}. Rien n’a été ajouté.',
+    contactsNotSaved: 'Envoi depuis les contacts {{when}}. Rien n’a été ajouté.',
+    pastedNotSaved: 'Envoi depuis une liste collée {{when}}. Rien n’a été ajouté.',
     reviewAgain: 'Reprendre la vérification',
-    contactsSent_one: '{{count, number}} invité issu des contacts. Envoi à {{time}}.',
-    contactsSent_many: '{{count, number}} d’invités issus des contacts. Envoi à {{time}}.',
-    contactsSent_other: '{{count, number}} invités issus des contacts. Envoi à {{time}}.',
-    pastedSent_one: '{{count, number}} invité issu d’une liste collée. Envoi à {{time}}.',
-    pastedSent_many: '{{count, number}} d’invités issus d’une liste collée. Envoi à {{time}}.',
-    pastedSent_other: '{{count, number}} invités issus d’une liste collée. Envoi à {{time}}.',
+    contactsSent_one: '{{count, number}} invité issu des contacts. Envoi {{when}}.',
+    contactsSent_many: '{{count, number}} d’invités issus des contacts. Envoi {{when}}.',
+    contactsSent_other: '{{count, number}} invités issus des contacts. Envoi {{when}}.',
+    pastedSent_one: '{{count, number}} invité issu d’une liste collée. Envoi {{when}}.',
+    pastedSent_many: '{{count, number}} d’invités issus d’une liste collée. Envoi {{when}}.',
+    pastedSent_other: '{{count, number}} invités issus d’une liste collée. Envoi {{when}}.',
     notAdded_one: 'Cet invité n’a pas été ajouté.',
     notAdded_many: 'Aucun invité de cet envoi n’a été ajouté ({{count, number}}).',
     notAdded_other: 'Ces {{count, number}} invités n’ont pas été ajoutés.',
     dayUp: 'Soirely n’a pas pu confirmer cet ajout.',
     dayUpLine: 'Vérifiez la liste des invités avant d’ajouter à nouveau qui que ce soit.',
     dismiss: 'Écarter',
+    dayUpSaid: '{{title}} {{summary}}. {{guidance}}',
+    actionSaid: '{{action}}, {{summary}}',
     matchingSaid: '{{baseLabel}}, avis {{position, number}} sur {{total, number}}',
-    contactsSaid_one: '{{action}}, {{count, number}} invité issu des contacts, envoi à {{time}}',
-    contactsSaid_many:
-      '{{action}}, {{count, number}} d’invités issus des contacts, envoi à {{time}}',
-    contactsSaid_other:
-      '{{action}}, {{count, number}} invités issus des contacts, envoi à {{time}}',
-    pastedSaid_one:
-      '{{action}}, {{count, number}} invité issu d’une liste collée, envoi à {{time}}',
-    pastedSaid_many:
-      '{{action}}, {{count, number}} d’invités issus d’une liste collée, envoi à {{time}}',
-    pastedSaid_other:
-      '{{action}}, {{count, number}} invités issus d’une liste collée, envoi à {{time}}',
+    contactsSaid_one: '{{count, number}} invité issu des contacts, envoi {{when}}',
+    contactsSaid_many: '{{count, number}} d’invités issus des contacts, envoi {{when}}',
+    contactsSaid_other: '{{count, number}} invités issus des contacts, envoi {{when}}',
+    pastedSaid_one: '{{count, number}} invité issu d’une liste collée, envoi {{when}}',
+    pastedSaid_many: '{{count, number}} d’invités issus d’une liste collée, envoi {{when}}',
+    pastedSaid_other: '{{count, number}} invités issus d’une liste collée, envoi {{when}}',
   },
   pt: {
     include: 'Incluir na mesma',
@@ -430,36 +445,38 @@ const STORY = {
     noRoomLeft: 'Se as adicionar, não ficarão lugares no seu plano.',
     raisedUntil: 'sexta-feira, 18/12 às 23:59 GMT',
     lost: 'A Soirely não conseguiu confirmar se os dados foram guardados.',
+    whenToday: 'às {{time}}',
+    whenYesterday: 'ontem às {{time}}',
+    whenBefore: 'em {{date}} às {{time}}',
     checkedAt: 'Verificação às {{time}}. Ainda não há confirmação.',
+    checkedSaid: '{{summary}}. Ainda não há confirmação.',
     checkNow: 'Verificar agora',
     checkAgain: 'Voltar a verificar',
     checking: 'A verificar…',
-    contactsNotSaved: 'Envio a partir dos contactos às {{time}}. Não foi guardado nada.',
-    pastedNotSaved: 'Envio a partir de uma lista colada às {{time}}. Não foi guardado nada.',
+    contactsNotSaved: 'Envio a partir dos contactos {{when}}. Não foi guardado nada.',
+    pastedNotSaved: 'Envio a partir de uma lista colada {{when}}. Não foi guardado nada.',
     reviewAgain: 'Voltar a rever',
-    contactsSent_one: '{{count, number}} convidado dos contactos. Envio às {{time}}.',
-    contactsSent_many: '{{count, number}} de convidados dos contactos. Envio às {{time}}.',
-    contactsSent_other: '{{count, number}} convidados dos contactos. Envio às {{time}}.',
-    pastedSent_one: '{{count, number}} convidado de uma lista colada. Envio às {{time}}.',
-    pastedSent_many: '{{count, number}} de convidados de uma lista colada. Envio às {{time}}.',
-    pastedSent_other: '{{count, number}} convidados de uma lista colada. Envio às {{time}}.',
+    contactsSent_one: '{{count, number}} convidado dos contactos. Envio {{when}}.',
+    contactsSent_many: '{{count, number}} de convidados dos contactos. Envio {{when}}.',
+    contactsSent_other: '{{count, number}} convidados dos contactos. Envio {{when}}.',
+    pastedSent_one: '{{count, number}} convidado de uma lista colada. Envio {{when}}.',
+    pastedSent_many: '{{count, number}} de convidados de uma lista colada. Envio {{when}}.',
+    pastedSent_other: '{{count, number}} convidados de uma lista colada. Envio {{when}}.',
     notAdded_one: 'Esse convidado não foi adicionado.',
     notAdded_many: 'Não foi adicionado ninguém desse envio ({{count, number}}).',
     notAdded_other: 'Esses {{count, number}} convidados não foram adicionados.',
     dayUp: 'A Soirely não conseguiu confirmar se os dados foram guardados.',
     dayUpLine: 'Consulte a lista de convidados antes de voltar a adicionar alguém.',
     dismiss: 'Dispensar',
+    dayUpSaid: '{{title}} {{summary}}. {{guidance}}',
+    actionSaid: '{{action}}, {{summary}}',
     matchingSaid: '{{baseLabel}}, aviso {{position, number}} de {{total, number}}',
-    contactsSaid_one: '{{action}}, {{count, number}} convidado dos contactos, envio às {{time}}',
-    contactsSaid_many:
-      '{{action}}, {{count, number}} de convidados dos contactos, envio às {{time}}',
-    contactsSaid_other: '{{action}}, {{count, number}} convidados dos contactos, envio às {{time}}',
-    pastedSaid_one:
-      '{{action}}, {{count, number}} convidado de uma lista colada, envio às {{time}}',
-    pastedSaid_many:
-      '{{action}}, {{count, number}} de convidados de uma lista colada, envio às {{time}}',
-    pastedSaid_other:
-      '{{action}}, {{count, number}} convidados de uma lista colada, envio às {{time}}',
+    contactsSaid_one: '{{count, number}} convidado dos contactos, envio {{when}}',
+    contactsSaid_many: '{{count, number}} de convidados dos contactos, envio {{when}}',
+    contactsSaid_other: '{{count, number}} convidados dos contactos, envio {{when}}',
+    pastedSaid_one: '{{count, number}} convidado de uma lista colada, envio {{when}}',
+    pastedSaid_many: '{{count, number}} de convidados de uma lista colada, envio {{when}}',
+    pastedSaid_other: '{{count, number}} convidados de uma lista colada, envio {{when}}',
   },
 } as const;
 
@@ -594,39 +611,46 @@ const REGION: Readonly<Record<Language, string>> = {
   fr: 'fr-FR',
   pt: 'pt-PT',
 };
-const WHERE = 'Europe/London';
+const WHEN = { today: 'whenToday', yesterday: 'whenYesterday', before: 'whenBefore' } as const;
+
+/** When a save was sent, by the event's calendar and clock. */
+export interface SentWhen {
+  day: SentDay;
+  time: string;
+  when: string;
+}
 
 interface UnsureSaid {
   /** What was sent, and when. */
   sent: string;
-  /** What a button about it is called: its own word, then what was sent and when. */
-  said: (action: string) => string;
+  /** The same, as it is said aloud. */
+  summary: string;
   refused: NoticeWords & { lines: string[] };
 }
 
-function batchSaid(t: Say, { batch, source, draft }: UnsureBatch, time: string): UnsureSaid {
+function batchSaid(t: Say, { batch, source, draft }: UnsureBatch, { when }: SentWhen): UnsureSaid {
   const count = batch.rows.length;
   const pasted = source === 'pasted';
 
   return {
-    sent: story(t, pasted ? 'pastedSent' : 'contactsSent', { count, time }),
-    said: (action) => story(t, pasted ? 'pastedSaid' : 'contactsSaid', { action, count, time }),
+    sent: story(t, pasted ? 'pastedSent' : 'contactsSent', { count, when }),
+    summary: story(t, pasted ? 'pastedSaid' : 'contactsSaid', { count, when }),
     refused: {
       title: story(t, 'notAdded', { count }),
-      lines: [story(t, pasted ? 'pastedNotSaved' : 'contactsNotSaved', { time })],
+      lines: [story(t, pasted ? 'pastedNotSaved' : 'contactsNotSaved', { when })],
       action: draft == null ? t('guestList.addGuest') : story(t, 'reviewAgain'),
     },
   };
 }
 
-function guestSaid(t: Say, { sent: { draft }, named }: UnsureGuest, time: string): UnsureSaid {
+function guestSaid(t: Say, { sent: { draft }, named }: UnsureGuest, when: SentWhen): UnsureSaid {
   const name = named ? draft.fullName.trim() : null;
-  const guest = { name, companions: draft.companions.items.length, time };
+  const guest = { name, companions: draft.companions.items.length, ...when };
   const sent = sentLine(t, guest);
 
   return {
     sent,
-    said: (action) => sentSaid(t, action, guest),
+    summary: sentSaid(t, guest),
     refused: {
       ...(name == null
         ? {
@@ -635,62 +659,90 @@ function guestSaid(t: Say, { sent: { draft }, named }: UnsureGuest, time: string
           }
         : {
             title: formSays(t, 'notAdded', { name }),
-            lines: [formSays(t, 'nothingSaved', { time })],
+            lines: [formSays(t, 'nothingSaved', { when: when.when })],
           }),
       action: t('guestList.addGuest'),
     },
   };
 }
 
-/** A save nobody confirmed: which it was, and what is known of it. */
-export function unsureWords(
-  t: Say,
-  language: Language,
-  one: Unsure,
-): NoticeWords & { lines: string[]; said: string } {
-  const { sentAt, checkedAt, stands } = one;
-  const timeOf = (at: string) => writtenTime(at, REGION[language], WHERE);
-  const time = timeOf(sentAt);
-  const { sent, said, refused } = 'sent' in one ? guestSaid(t, one, time) : batchSaid(t, one, time);
-  if (stands === 'notSaved') return { ...refused, said: said(refused.action) };
-  if (stands === 'expired') {
-    const action = story(t, 'dismiss');
+export interface UnsureWords extends NoticeWords {
+  lines: string[];
+  /** Which save it is, as it is said aloud. */
+  summary: string;
+}
 
+/** A save nobody confirmed: which it was, and what is known of it. */
+export function unsureWords(t: Say, language: Language, one: Unsure, at: ReadAt): UnsureWords {
+  const { sentAt, checkedAt, stands } = one;
+  const locale = REGION[language];
+  const time = writtenTime(sentAt, locale, at.timeZone);
+  const date = formatEventShortDay(sentAt, at.timeZone, locale, true);
+  const whenOn = (day: SentDay) => ({ day, time, when: story(t, WHEN[day], { time, date }) });
+  const saidOn = (day: SentDay) =>
+    'sent' in one ? guestSaid(t, one, whenOn(day)) : batchSaid(t, one, whenOn(day));
+  const { sent, summary, refused } = saidOn(sentOn(one, at));
+  // Approved with its day in English alone so far (sc-217228).
+  if (stands === 'notSaved')
+    return { ...refused, summary: language === 'en' ? summary : saidOn('today').summary };
+  if (stands === 'expired')
     return {
       title: story(t, 'dayUp'),
       lines: [sent, story(t, 'dayUpLine')],
-      action,
-      said: said(action),
+      action: story(t, 'dismiss'),
+      summary,
     };
-  }
   const checks = checkedAt == null ? 'checkNow' : 'checkAgain';
-  const action = story(t, stands === 'checking' ? 'checking' : checks);
 
   return {
     title: story(t, 'lost'),
     lines: [
       sent,
-      ...(checkedAt == null ? [] : [story(t, 'checkedAt', { time: timeOf(checkedAt) })]),
+      ...(checkedAt == null
+        ? []
+        : [story(t, 'checkedAt', { time: writtenTime(checkedAt, locale, at.timeZone) })]),
     ],
-    action,
-    said: said(action),
+    action: story(t, stands === 'checking' ? 'checking' : checks),
+    summary,
   };
 }
 
-/** What the button of each notice is called, as they stand: those that would be called the same say which of them each is. */
-export function calledAs(t: Say, language: Language, all: readonly Unsure[]): string[] {
-  const names = all.map((one) => unsureWords(t, language, one).said);
+export interface ToldAs extends UnsureWords {
+  /** What its button is called. */
+  called: string;
+  /** Said once a check has found nothing more. */
+  checked: string;
+  /** The whole of it, read out as one. */
+  whole: string;
+}
 
-  return names.map((baseLabel, at) => {
-    const same = names.flatMap((name, nth) => (name === baseLabel ? [nth] : []));
+/** Each notice's words, as they stand together: those whose buttons would be called the same say which of them each is. */
+export function toldAs(t: Say, language: Language, all: readonly Unsure[], at: ReadAt): ToldAs[] {
+  const told = all.map((one) => unsureWords(t, language, one, at));
+  const nameOf = ({ action, summary }: UnsureWords) => story(t, 'actionSaid', { action, summary });
+  const names = told.map(nameOf);
 
-    return same.length === 1
-      ? baseLabel
-      : story(t, 'matchingSaid', {
-          baseLabel,
-          position: same.indexOf(at) + 1,
-          total: same.length,
-        });
+  return told.map((words, nth) => {
+    const { title, lines, summary } = words;
+    const same = names.flatMap((name, other) => (name === names[nth] ? [other] : []));
+    const which =
+      same.length === 1
+        ? summary
+        : story(t, 'matchingSaid', {
+            baseLabel: summary,
+            position: same.indexOf(nth) + 1,
+            total: same.length,
+          });
+
+    return {
+      ...words,
+      called: nameOf({ ...words, summary: which }),
+      checked: story(t, 'checkedSaid', { summary: which }),
+      whole:
+        all[nth]?.stands === 'expired'
+          ? story(t, 'dayUpSaid', { title, summary, guidance: story(t, 'dayUpLine') })
+          : [title, ...lines].join(' '),
+    };
   });
 }
 

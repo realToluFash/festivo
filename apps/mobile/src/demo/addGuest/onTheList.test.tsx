@@ -35,6 +35,8 @@ const page = vi.hoisted(() => {
     landings: [] as Landing[],
     revealed: [] as Landing[],
     said: [] as string[],
+    /** What the screen reader is on. */
+    holds: null as HTMLElement | null,
     toEvents: 0,
     drawsFor: 0,
   };
@@ -76,6 +78,11 @@ vi.mock('../../components/ReadOut.tsx', async () => {
 
       return () => clearTimeout(wait);
     },
+    readOut: (words: string) => {
+      page.said.push(words);
+
+      return () => undefined;
+    },
     useReadOut: (
       words: string | null,
       { quietAtMount = false, answer }: { quietAtMount?: boolean; answer?: unknown } = {},
@@ -100,7 +107,10 @@ vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 0, tabBarFoot
 vi.mock('../../components/backToField.ts', () => ({ backToField: () => undefined }));
 vi.mock('../../components/focusedFieldInSight.ts', async () => (await drawn()).IN_SIGHT);
 vi.mock('../../components/keyboardWatch.ts', () => ({ useKeysUp: () => false }));
-vi.mock('../../components/screenReaderFocus.ts', () => ({ moveScreenReaderFocus: vi.fn() }));
+vi.mock('../../components/screenReaderFocus.ts', () => ({
+  moveScreenReaderFocus: vi.fn(),
+  screenReaderHolds: async (view: HTMLElement | null) => view != null && view === page.holds,
+}));
 vi.mock('../../components/settingsShell.ts', async () => (await drawn()).SHELL);
 vi.mock('../automaticMessages/AutomaticParts.tsx', async () => (await drawn()).AUTOMATIC);
 vi.mock('../coverEditor/CoverEditorKit.tsx', async () => (await drawn()).KIT);
@@ -196,7 +206,14 @@ beforeEach(() => {
   vi.mocked(moveScreenReaderFocus).mockClear();
   shell.systemBack.length = 0;
   Object.assign(shell, { layout: 'phone', stacked: false, textScale: 1, room: 0 });
-  Object.assign(page, { list: null, landings: [], revealed: [], said: [], toEvents: 0 });
+  Object.assign(page, {
+    list: null,
+    landings: [],
+    revealed: [],
+    said: [],
+    holds: null,
+    toEvents: 0,
+  });
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
 });
@@ -240,6 +257,8 @@ const press = (testID: string) => act(() => get(testID).click());
 const touch = (testID: string) =>
   act(() => void get(testID).dispatchEvent(new Event('touchstart', { bubbles: true })));
 const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+/** The same, with what the phone answers about its screen reader. */
+const settled = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
 const spaced = (words: string) => words.replaceAll('\u00a0', ' ');
 const wordsOf = (testID: string) => get(testID).textContent?.replaceAll('\u00a0', ' ');
 const stands = () => ({ choice: list().view.choice, typed: list().view.typed });
@@ -465,7 +484,7 @@ describe('a save left before it was confirmed (AD-03)', () => {
     );
     expect(host.textContent).not.toMatch(/Auntie|example\.com|7700|Obinna|band/u);
     expect(page.said).toEqual([
-      'Soirely could not confirm a save. Kelechi Nwosu and 2 companions ·\u00a0Sent\u00a0at\u00a009:41',
+      'Soirely could not confirm a save. Kelechi Nwosu and 2 companions · Sent at 09:41',
     ]);
     expect(page.landings).toHaveLength(1);
     expect(list().totals).toEqual(BEFORE);
@@ -670,7 +689,7 @@ describe('a save left before it was confirmed (AD-03)', () => {
     draw('left');
 
     expect(get(UNSURE).textContent).toContain(
-      'Kelechi Nwosu and 2 companions ·\u00a0Sent at 09:32',
+      'Kelechi Nwosu and 2 companions ·\u00a0Sent at\u00a009:32',
     );
   });
 });
@@ -764,8 +783,10 @@ const drawList = (state: ListState, language: Language = 'en', layout: Layout = 
     ),
   );
 };
+const yesterday = (words: string) => words.replace(/(?<=[Ss]ent )at/u, 'yesterday at');
+/** Every save whose day is up in these states was sent the day before. */
 const past = (summary: string) =>
-  `Soirely could not confirm this save.${summary}Check the guest list before adding anyone again.Dismiss`;
+  `Soirely could not confirm this save.${yesterday(summary)}Check the guest list before adding anyone again.Dismiss`;
 const asks = (summary: string) => `Soirely could not confirm a save.${summary}Check now`;
 const PASTED = '12 guests from a pasted list, sent at 09:38.';
 const CONTACTS = '5 guests from contacts, sent at 09:32.';
@@ -783,7 +804,7 @@ describe('two saves nobody confirmed, on one list (99 to 106)', () => {
     ['unsure-empty-guest-and-list', [asks(NAMED), asks(BEFORE_THAT)], 0],
     ['unsure-empty-guest-and-list-past', [past(NAMELESS), past(BEFORE_THAT)], 0],
     ['unsure-empty-past-one', [past(BEFORE_THAT)], 0],
-    ['unsure-next-day', [asks(NAMED), past(BEFORE_THAT)], 999],
+    ['unsure-next-day', [asks(yesterday(NAMED)), past(BEFORE_THAT)], 999],
     ['unsure-past-offline', [past(PASTED), past(CONTACTS)], 1000],
   ] as const)('has each as it is drawn: %s', (state, drawn, guests) => {
     for (const layout of ['phone', 'portrait', 'landscape'] as const) {
@@ -824,13 +845,13 @@ describe('two saves nobody confirmed, on one list (99 to 106)', () => {
   });
 
   it.each([
-    ['en', 'sent at 09:25.', 'sent at\u00a009:25.'],
-    ['es', 'Envío a las 09:25.', 'Envío a\u00a0las\u00a009:25.'],
-    ['fr', 'Envoi à 09:25.', 'Envoi à\u00a009:25.'],
-    ['pt', 'Envio às 09:25.', 'Envio às\u00a009:25.'],
+    ['en', 'sent yesterday at\u00a009:25.', 'sent yesterday at\u00a009:25.'],
+    ['es', 'Envío ayer a las\u00a009:25.', 'Envío ayer a\u00a0las\u00a009:25.'],
+    ['fr', 'Envoi hier à\u00a009:25.', 'Envoi hier à\u00a009:25.'],
+    ['pt', 'Envio ontem às\u00a009:25.', 'Envio ontem às\u00a009:25.'],
   ] as const)(
-    'never leaves the hour on a line alone but at the accessibility sizes, in %s',
-    (language, loose, kept) => {
+    'never leaves the hour on a line alone, whatever the size of the text, in %s',
+    (language, grown, kept) => {
       drawList('unsure-guest-and-list-past', language);
       const batch = () => [...host.querySelectorAll(`[data-testid="${UNSURE}"]`)][1]?.textContent;
       expect(batch()).toContain(kept);
@@ -838,7 +859,7 @@ describe('two saves nobody confirmed, on one list (99 to 106)', () => {
       shell.stacked = true;
       drawList('unsure-guest-and-list-past', language);
 
-      expect(batch()).toContain(loose);
+      expect(batch()).toContain(grown);
     },
   );
 
@@ -852,8 +873,8 @@ describe('two saves nobody confirmed, on one list (99 to 106)', () => {
       'Check now, 5 guests from contacts, sent at 09:25',
     ]);
     expect(actions().map((one) => one.getAttribute('aria-label'))).toEqual([
-      'Dismiss, Add guest, 2 companions, sent at 09:32',
-      'Dismiss, 5 guests from contacts, sent at 09:25',
+      'Dismiss, Add guest, 2 companions, sent yesterday at 09:32',
+      'Dismiss, 5 guests from contacts, sent yesterday at 09:25',
     ]);
   });
 
@@ -941,13 +962,13 @@ describe('Dismiss (99 to 106)', () => {
       'the first, then the other',
       0,
       past(CONTACTS),
-      'Dismiss, 5 guests from contacts, sent at 09:32',
+      'Dismiss, 5 guests from contacts, sent yesterday at 09:32',
     ],
     [
       'the last, then the other',
       1,
       past(PASTED),
-      'Dismiss, 12 guests from a pasted list, sent at 09:38',
+      'Dismiss, 12 guests from a pasted list, sent yesterday at 09:38',
     ],
   ])('takes its own away and goes to the one that is left: %s', (_order, at, left, name) => {
     drawList('unsure-past');
@@ -984,7 +1005,7 @@ describe('Dismiss (99 to 106)', () => {
     add('Ruth Example');
     wait(TAP_OVER_MS);
 
-    expect(notices()).toEqual([asks(NAMED)]);
+    expect(notices()).toEqual([asks(yesterday(NAMED))]);
     expect(actions()[0]).not.toBe(action);
     expect(page.said.slice(1)).toEqual(['Ruth Example added.']);
     expect(moveScreenReaderFocus).not.toHaveBeenCalledWith(actions()[0]);
@@ -1041,7 +1062,7 @@ describe('Dismiss (99 to 106)', () => {
     act(() => keepVisit(laterOn(visitNow(), LONG_LIST.id, '2026-10-24T08:26:30Z')));
     pressAt(1);
     pressAt(0);
-    expect(notices()).toEqual([asks(NAMED)]);
+    expect(notices()).toEqual([asks(yesterday(NAMED))]);
 
     wait(TAP_OVER_MS);
     pressAt(0);
@@ -1066,21 +1087,23 @@ describe('Dismiss (99 to 106)', () => {
 });
 
 describe('the day after a save (99 to 106)', () => {
-  it('turns each on its own minute while Guests is open, a check under way or not', () => {
+  it('turns each on its own minute while Guests is open, a check under way or not', async () => {
     drawList('unsure-day-passes');
     expect(actions().map((one) => one.textContent)).toEqual(['Check now', 'Checking…']);
-    wait(8_000);
-    expect(notices()).toEqual([asks(NAMED), past(BEFORE_THAT)]);
-    expect(page.said.map(spaced)).toEqual([
-      'Soirely could not confirm this save. 5 guests from contacts, sent at 09:25. Check the guest list before adding anyone again.',
+    await settled(8_000);
+    expect(notices()).toEqual([asks(yesterday(NAMED)), past(BEFORE_THAT)]);
+    expect(page.said).toEqual([
+      'Soirely could not confirm this save. 5 guests from contacts, sent yesterday at 09:25. Check the guest list before adding anyone again.',
     ]);
-    wait(OPENED_WAIT_MS - 8_000);
-    expect(notices()).toEqual([asks(NAMED), past(BEFORE_THAT)]);
+    await settled(OPENED_WAIT_MS - 8_000);
+    expect(notices()).toEqual([asks(yesterday(NAMED)), past(BEFORE_THAT)]);
 
-    wait(20_000 - OPENED_WAIT_MS);
+    await settled(20_000 - OPENED_WAIT_MS);
     expect(notices()).toEqual([past(NAMELESS), past(BEFORE_THAT)]);
     expect(host.innerHTML).not.toContain('Kelechi');
-    expect(page.said.at(-1)?.replaceAll('\u00a0', ' ')).toContain(NAMELESS);
+    expect(page.said.slice(1)).toEqual([
+      'Soirely could not confirm this save. Add guest, 2 companions, sent yesterday at 09:32. Check the guest list before adding anyone again.',
+    ]);
     expect(list().totals.guests).toBe(999);
   });
 
@@ -1098,7 +1121,7 @@ describe('the day after a save (99 to 106)', () => {
     drawList('unsure-next-day');
     act(() => shell.toFront());
 
-    expect(notices()).toEqual([asks(NAMED)]);
+    expect(notices()).toEqual([asks(yesterday(NAMED))]);
   });
 
   it.each([
@@ -1112,7 +1135,7 @@ describe('the day after a save (99 to 106)', () => {
       closes();
 
       expect(find(FORM)).toBeNull();
-      expect(notices()).toEqual([asks(NAMED)]);
+      expect(notices()).toEqual([asks(yesterday(NAMED))]);
       expect(list().totals.guests).toBe(guests);
     },
   );
@@ -1126,7 +1149,7 @@ describe('the day after a save (99 to 106)', () => {
     act(() => keepVisit(laterOn(visitNow(), LONG_LIST.id, '2026-10-25T08:26:30Z')));
     closes();
 
-    expect(notices()).toEqual([asks(NAMED)]);
+    expect(notices()).toEqual([asks(yesterday(NAMED))]);
   });
 
   const openGuest = () => {
@@ -1137,10 +1160,10 @@ describe('the day after a save (99 to 106)', () => {
   const systemBack = () => act(() => void shell.systemBack.at(-1)?.());
 
   it.each([
-    ['phone', 1, [asks(NAMED)]],
-    ['portrait', 1, [asks(NAMED)]],
-    ['landscape', 2, [asks(NAMED)]],
-    ['landscape', 1, [asks(NAMED), past(BEFORE_THAT)]],
+    ['phone', 1, [asks(yesterday(NAMED))]],
+    ['portrait', 1, [asks(yesterday(NAMED))]],
+    ['landscape', 2, [asks(yesterday(NAMED))]],
+    ['landscape', 1, [asks(yesterday(NAMED)), past(BEFORE_THAT)]],
   ] as const)(
     'has nothing left to say once a guest’s page took the list’s place, and stays where it stood beside: %s, text ×%d',
     (layout, scale, left) => {
@@ -1160,7 +1183,7 @@ describe('the day after a save (99 to 106)', () => {
     act(() => keepVisit(laterOn(visitNow(), LONG_LIST.id, '2026-10-25T08:26:30Z')));
     systemBack();
 
-    expect(notices()).toEqual([asks(NAMED)]);
+    expect(notices()).toEqual([asks(yesterday(NAMED))]);
     expect(page.said).toEqual([]);
   });
 
@@ -1218,26 +1241,32 @@ describe('Add guest after the app was opened again (101, 101a, 101b)', () => {
     shell.stacked = true;
     draw('leftReopenedOne');
 
-    expect(get(UNSURE).textContent).toContain('Add guest ·\u00a01 companion ·\u00a0Sent at 09:32');
+    expect(get(UNSURE).textContent).toContain(
+      'Add guest ·\u00a01 companion ·\u00a0Sent at\u00a009:32',
+    );
   });
 
-  it('sets a line smaller only where a word in it is wider than the whole notice', () => {
-    const sizes = () =>
+  it('breaks a word wider than its line at a syllable, and keeps every line its size', () => {
+    const lines = () =>
       [...get(UNSURE).querySelectorAll<HTMLElement>('[data-size]')].map((one) => [
-        one.textContent?.replaceAll('\u00a0', ' '),
+        one.textContent,
         Number(one.dataset.size),
       ]);
-    Object.assign(shell, { textScale: 2, room: 78 });
+    const SENT = 'Add guest ·\u00a02\u00a0companions ·\u00a0Sent\u00a0at\u00a009:32';
+    Object.assign(shell, { textScale: 2, stacked: true, room: 78 });
     draw('leftReopened');
-    expect(sizes().map(([, size]) => size)).toEqual([15, 15, 14]);
+    expect(lines()).toEqual([
+      ['Soirely could not confirm a save.', 15],
+      [SENT.replaceAll(/(?<!·)\u00a0(?!0)/gu, ' '), 15],
+      ['Check now', 14],
+    ]);
     act(() => root.render(null));
-    shell.room = 70;
+    shell.room = 77;
     draw('leftReopened');
 
-    expect(sizes()).toEqual([
-      ['Soirely could not confirm a save.', 15],
-      ['Add guest · 2 companions · Sent at 09:32', 13],
-      ['Check now', 14],
+    expect(lines()[1]).toEqual([
+      'Add guest ·\u00a02 compan\u00adions ·\u00a0Sent at\u00a009:32',
+      15,
     ]);
   });
 

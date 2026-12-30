@@ -2,13 +2,12 @@ import { describe, expect, it } from 'vitest';
 
 import type { Match, Summary } from './addingGuestsRules.ts';
 import { EMPTY_DRAFT, type GuestDraft } from '../addGuest/guestFormRules.ts';
-import type { Unsure, UnsureBatch, UnsureGuest } from './addingGuestsUnsure.ts';
+import type { ReadAt, Unsure, UnsureBatch, UnsureGuest } from './addingGuestsUnsure.ts';
 import {
   LANGUAGES,
   type Language,
   STORY_WORDS,
   addLabel,
-  calledAs,
   entryOf,
   introOf,
   noticeOf,
@@ -21,7 +20,7 @@ import {
   speechIn,
   story,
   summaryLine,
-  unsureWords,
+  toldAs,
 } from './addingGuestsWords.ts';
 
 const NB = '\u00a0';
@@ -299,14 +298,17 @@ describe('a save nobody confirmed (AG-03)', () => {
     draft: null,
     answers: [],
   };
-  const said = (one: Partial<UnsureBatch>, language: Language = 'en') => {
-    const { title, lines, action } = unsureWords(speechIn(language).t, language, {
-      ...lost,
-      ...one,
-    });
-
-    return [title, ...lines, action];
-  };
+  const SAME_DAY: ReadAt = { now: '2026-10-24T09:00:00Z', timeZone: 'Europe/London' };
+  const told = (language: Language, ...all: Unsure[]) =>
+    toldAs(speechIn(language).t, language, all, SAME_DAY);
+  const calledIn = (language: Language, ...all: Unsure[]) =>
+    told(language, ...all).map(({ called }) => called);
+  const said = (one: Partial<UnsureBatch>, language: Language = 'en') =>
+    told(language, { ...lost, ...one }).flatMap(({ title, lines, action }) => [
+      title,
+      ...lines,
+      action,
+    ]);
 
   it('says what was sent and when, and when it was last looked for', () => {
     expect(said({})).toEqual([
@@ -364,8 +366,7 @@ describe('a save nobody confirmed (AG-03)', () => {
   });
 
   it('names the save each button is for, by itself (AG-12)', () => {
-    const button = (one: Partial<UnsureBatch>, language: Language = 'en') =>
-      unsureWords(speechIn(language).t, language, { ...lost, ...one }).said;
+    const button = (one: Partial<UnsureBatch>) => calledIn('en', { ...lost, ...one })[0];
     const six = { rows: Array.from({ length: 6 }) as typeof rows, key: 'b' };
 
     expect([
@@ -455,7 +456,6 @@ describe('a save nobody confirmed (AG-03)', () => {
   it.each(LANGUAGES)(
     'calls every button by its word, a comma, and its own save, at each count, in %s',
     (language) => {
-      const { t } = speechIn(language);
       const of = (length: number) => ({ key: 'a', rows: Array.from({ length }) as typeof rows });
       const guest = (length: number, named: boolean): UnsureGuest => {
         const { batch: _batch, source: _source, draft: _draft, ...asked } = lost;
@@ -482,7 +482,7 @@ describe('a save nobody confirmed (AG-03)', () => {
       ];
 
       STANDS.forEach((stands, at) =>
-        expect(all.map((one) => unsureWords(t, language, { ...one, ...stands }).said)).toEqual(
+        expect(all.flatMap((one) => calledIn(language, { ...one, ...stands }))).toEqual(
           COUNTED[language].map((which) => `${inWords[language][at]}, ${which}`),
         ),
       );
@@ -500,8 +500,7 @@ describe('a save nobody confirmed (AG-03)', () => {
       const three = { key: 'a', rows: Array.from({ length: 3 }) as typeof rows };
       const past: Unsure = { ...lost, batch: three, stands: 'expired' };
       const later: Unsure = { ...past, sentAt: '2026-10-24T08:33:00Z' };
-      const { t } = speechIn(language);
-      const called = (...all: Unsure[]) => calledAs(t, language, all);
+      const called = (...all: Unsure[]) => calledIn(language, ...all);
       const which = (position: number, total: number) =>
         `${name}, ${notice} ${position} ${of} ${total}`;
 
@@ -515,6 +514,124 @@ describe('a save nobody confirmed (AG-03)', () => {
       expect(called(past, past, past)).toEqual([which(1, 3), which(2, 3), which(3, 3)]);
     },
   );
+
+  it.each([
+    [
+      '2026-10-24T20:00:00Z',
+      [
+        ['Sent at 09:25', 'sent at 09:25'],
+        ['Envío a las 09:25', 'envío a las 09:25'],
+        ['Envoi à 09:25', 'envoi à 09:25'],
+        ['Envio às 09:25', 'envio às 09:25', 'Hora de envio: 09:25', 'hora de envio: 09:25'],
+      ],
+    ],
+    [
+      '2026-10-24T23:00:00Z',
+      [
+        ['Sent yesterday at 09:25', 'sent yesterday at 09:25'],
+        ['Envío ayer a las 09:25', 'envío ayer a las 09:25'],
+        ['Envoi hier à 09:25', 'envoi hier à 09:25'],
+        ['Envio ontem às 09:25', 'envio ontem às 09:25'],
+      ],
+    ],
+    [
+      '2026-10-25T23:00:00Z',
+      [
+        ['Sent on 24 Oct 2026 at 09:25', 'sent on 24 Oct 2026 at 09:25'],
+        ['Envío el 24 oct 2026 a las 09:25', 'envío el 24 oct 2026 a las 09:25'],
+        ['Envoi le 24 oct. 2026 à 09:25', 'envoi le 24 oct. 2026 à 09:25'],
+        ['Envio em 24/10/2026 às 09:25', 'envio em 24/10/2026 às 09:25'],
+      ],
+    ],
+  ] as const)('says the day of the send by the event’s clock: %s', (now, sends) => {
+    const at = { now, timeZone: 'Africa/Lagos' };
+    const { batch: _batch, source: _source, draft: _draft, ...was } = lost;
+    const one = { ...was, sentAt: '2026-10-24T08:25:00Z', checkedAt: '2026-10-24T23:10:00Z' };
+    const draft = { ...EMPTY_DRAFT, fullName: 'Kelechi Nwosu' };
+    const kelechi = { ...one, named: true, sent: { event: 'wedding', key: 'a', draft } };
+    const rows = { batch: { key: 'b', rows: Array.from({ length: 5 }) as typeof lost.batch.rows } };
+    const list: Unsure = { ...one, ...rows, source: 'contacts', draft: null };
+
+    LANGUAGES.forEach((language, nth) => {
+      const [sent, said, sentAlone = sent, saidAlone = said] = sends[nth] ?? [];
+      const all = [list, kelechi, { ...kelechi, named: false }];
+      const told = toldAs(speechIn(language).t, language, all, at);
+      const lines = told.map(({ lines: [first] }) => first);
+
+      expect(lines[0]).toContain(`${language === 'en' ? said : sent}.`);
+      expect(lines[1]).toBe(`Kelechi Nwosu · ${sent}`);
+      expect(lines[2]?.endsWith(` · ${sentAlone}`)).toBe(true);
+      expect(told.map(({ called }) => called.endsWith(`, ${said}`))).toEqual([
+        true,
+        true,
+        said === saidAlone,
+      ]);
+      expect(told[2]?.called.endsWith(`, ${saidAlone}`)).toBe(true);
+      expect(told.map(({ lines: [, checked] }) => checked?.includes(' 00:10.'))).toEqual([
+        true,
+        true,
+        true,
+      ]);
+    });
+  });
+
+  it('names a refusal’s button with its day in English, and as before in the others', () => {
+    const next = { now: '2026-10-25T09:00:00Z', timeZone: 'Europe/London' };
+    const refused = { ...lost, stands: 'notSaved', draft: {} as UnsureBatch['draft'] } as const;
+    const each = LANGUAGES.map(
+      (language) => toldAs(speechIn(language).t, language, [refused], next)[0],
+    );
+
+    expect(each.map((one) => one?.called)).toEqual([
+      'Review again, 5 guests from contacts, sent yesterday at 09:32',
+      'Revisar de nuevo, 5 invitados de sus contactos, envío a las 09:32',
+      'Reprendre la vérification, 5 invités issus des contacts, envoi à 09:32',
+      'Voltar a rever, 5 convidados dos contactos, envio às 09:32',
+    ]);
+    expect(each.map((one) => one?.lines[0])).toEqual([
+      'From contacts, sent yesterday at 09:32. Nothing was saved.',
+      'Envío desde sus contactos ayer a las 09:32. No se ha guardado nada.',
+      'Envoi depuis les contacts hier à 09:32. Rien n’a été ajouté.',
+      'Envio a partir dos contactos ontem às 09:32. Não foi guardado nada.',
+    ]);
+  });
+
+  it('says one thing of a check that found nothing, and one as the day ends', () => {
+    const draft = {
+      ...EMPTY_DRAFT,
+      fullName: 'Dr. Oluwakemi Adebola Adebayo',
+      companions: { ...EMPTY_DRAFT.companions, items: Array.from({ length: 2 }) as never[] },
+    };
+    const { batch: _batch, source: _source, draft: _draft, ...was } = lost;
+    const one = { ...was, sentAt: '2026-10-24T08:25:00Z', sent: { event: 'e', key: 'a', draft } };
+    const at = { now: '2026-10-25T08:26:00Z', timeZone: 'Europe/London' };
+    const heard = (language: Language) => {
+      const { t } = speechIn(language);
+      const [checked] = toldAs(t, language, [{ ...one, named: true }], at);
+      const [up] = toldAs(t, language, [{ ...one, named: false, stands: 'expired' }], at);
+
+      return [checked?.checked, up?.whole];
+    };
+
+    expect(LANGUAGES.map(heard)).toEqual([
+      [
+        'Dr. Oluwakemi Adebola Adebayo and 2 companions, sent yesterday at 09:25. Still unconfirmed.',
+        'Soirely could not confirm this save. Add guest, 2 companions, sent yesterday at 09:25. Check the guest list before adding anyone again.',
+      ],
+      [
+        'Dr. Oluwakemi Adebola Adebayo y 2 acompañantes, envío ayer a las 09:25. El guardado sigue sin confirmarse.',
+        'Soirely no ha podido confirmar si se han guardado los datos. Añadir invitado, 2 acompañantes, envío ayer a las 09:25. Compruebe la lista de invitados antes de volver a añadir a nadie.',
+      ],
+      [
+        'Dr. Oluwakemi Adebola Adebayo et 2 accompagnants, envoi hier à 09:25. L’ajout reste à confirmer.',
+        'Soirely n’a pas pu confirmer cet ajout. Ajouter un invité, 2 accompagnants, envoi hier à 09:25. Vérifiez la liste des invités avant d’ajouter à nouveau qui que ce soit.',
+      ],
+      [
+        'Dr. Oluwakemi Adebola Adebayo e 2 acompanhantes, envio ontem às 09:25. Ainda não há confirmação.',
+        'A Soirely não conseguiu confirmar se os dados foram guardados. Adicionar convidado, 2 acompanhantes, envio ontem às 09:25. Consulte a lista de convidados antes de voltar a adicionar alguém.',
+      ],
+    ]);
+  });
 
   it('gives the hour as each language writes it', () => {
     expect(LANGUAGES.map((language) => said({}, language)[1])).toEqual([

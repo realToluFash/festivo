@@ -85,11 +85,11 @@ const GOES_MS = 160;
 /** Brings a guest's own row to the reader, open, or reads the list again where they are off it. */
 export type Shows = (guest: string) => void;
 
-/** What the list has for a notice that can be dismissed: the next moves up under the same finger. */
+/** What the list has for a notice that can be dismissed, or turns by itself: another moves up under the same finger. */
 export interface Dismissing {
   reveals: Reveals;
   /** The rest of a repeated tap reaches nothing on the list from here. */
-  onDismissed: () => void;
+  onMoved: () => void;
   tapGoesOn: () => boolean;
   /** Where the focus goes once no notice is left. */
   toHeading: () => void;
@@ -201,11 +201,11 @@ function ListPage({ within, seen = null, filter = null, covered = false }: PageP
   const changedAnswer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const gone = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [tap] = useState(repeatedTap);
-  const [dismissed, setDismissed] = useState(0);
+  const [moved, setMoved] = useState(0);
   useEffect(() => {
-    // Until the list is drawn without the notice, a tap lands on the button that has gone and is never heard: the rest of it is counted from here.
-    if (dismissed > 0) tap.began();
-  }, [dismissed, tap]);
+    // Until the list is drawn as it now stands, a tap lands on the button that has gone and is never heard: the rest of it is counted from here.
+    if (moved > 0) tap.began();
+  }, [moved, tap]);
   const ask = useCallback(
     (then?: () => void) => {
       if (answer.current != null) clearTimeout(answer.current);
@@ -368,9 +368,9 @@ function ListPage({ within, seen = null, filter = null, covered = false }: PageP
         : (lands, reveals) =>
             notices(lands, shows, {
               reveals,
-              onDismissed: () => {
+              onMoved: () => {
                 tap.began();
-                setDismissed((times) => times + 1);
+                setMoved((times) => times + 1);
               },
               tapGoesOn: tap.goesOn,
               toHeading,

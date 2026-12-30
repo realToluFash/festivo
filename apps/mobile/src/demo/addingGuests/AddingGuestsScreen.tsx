@@ -438,7 +438,7 @@ function AddingPage({
       visitNow().events[id]?.told.offlineAsOf == null ? 'saved' : 'unsent',
     [id],
   );
-  const { event } = (visit.events[id] ?? first.seen).told;
+  const { event, now } = (visit.events[id] ?? first.seen).told;
   const room = useMemo(() => roomOf(event, guests), [event, guests]);
   const toTake = useRef(start.taken);
   const replyTo = useCallback(
@@ -597,11 +597,11 @@ function AddingPage({
     else toList();
   };
   useSystemBack(picking || replacing != null || (at !== 'list' && at !== 'form'), back);
-  const onDismiss = (one: Unsure, { onDismissed, toHeading }: Dismissing) => {
+  const onDismiss = (one: Unsure, { onMoved, toHeading }: Dismissing) => {
     const now = visitNow();
     const was = unsureIn(now, id);
     const save = leftAt(was, keyOf(one));
-    onDismissed();
+    onMoved();
     keepVisit(withUnsure(now, id, without(was, keyOf(one))));
     setNext(save == null ? null : { save });
     if (save == null) toHeading();
@@ -613,6 +613,7 @@ function AddingPage({
       lands={lands}
       opensOn={opensOn}
       unsure={unsure}
+      readAt={{ now, timeZone: event.timeZone }}
       empty={guests.length === 0}
       left={left}
       onLeftRead={() => setLeft(null)}

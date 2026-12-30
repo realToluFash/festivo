@@ -1,12 +1,19 @@
-import { type Ref, useState } from 'react';
+import { type Ref, useContext, useState } from 'react';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 
 import type { TextHandle } from '../../components/Text.tsx';
-import { useMeasuredAt } from '../../components/Title.tsx';
+import { useDrawnWidths, useMeasuredAt } from '../../components/Title.tsx';
 import { fitWidest, wordsIn } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { KitMark, jewelled } from '../coverEditor/CoverEditorKit.tsx';
-import { PillWords, Words, useStacked, useTextScale } from '../overviewStages/StageMarks.tsx';
+import { hiddenBehind } from '../layerHooks.ts';
+import {
+  Grown,
+  PillWords,
+  Words,
+  useStacked,
+  useTextScale,
+} from '../overviewStages/StageMarks.tsx';
 import { JEWELS } from '../overviewStages/overviewStagesTokens.ts';
 import { Pressable } from '../pressedRow.tsx';
 
@@ -24,6 +31,9 @@ const BUTTON_SIDE = { first: 14, larger: 18 };
 const LARGER_FROM = 2;
 const MARK = 36;
 const GAP = 12;
+/** A word as a line wraps it: a no-break space keeps its two sides one. */
+const WORD = /[\S\u00a0\u2007\u202f]+/gu;
+const READ_AS_ONE = { ...hiddenBehind(true), pointerEvents: 'none' } as const;
 
 export interface NoticeLine {
   words: string;
@@ -39,12 +49,13 @@ export interface NoticeAction {
   said?: string;
   /** Pressed, and waiting for its answer. */
   busy?: boolean;
+  onPressIn?: () => void;
   onPress: () => void;
   onFocus?: () => void;
   testID: string;
 }
 
-/** A notice as long as it needs to be. Where a word is wider than the room beside the mark, the mark stands over the words and they have the whole width; only a line with a word wider than that is set smaller, so that no word breaks. */
+/** A notice as long as it needs to be. Where a word is wider than the room beside the mark, the mark stands over the words and they have the whole width; only a line with a word wider than that is set smaller, so that no word breaks, or keeps its size and breaks the word where it may. */
 export function FilledNotice({
   kind,
   title,
@@ -52,6 +63,9 @@ export function FilledNotice({
   action,
   actionRef,
   place,
+  breaks,
+  whole,
+  wholeRef,
   titleRef,
   ref,
   testID,
@@ -63,6 +77,11 @@ export function FilledNotice({
   actionRef?: Ref<ViewInstance>;
   /** Straight after the title, at the end, or at the end of the row while the text is not at an accessibility size. */
   place: 'leads' | 'ends' | 'beside';
+  /** A word wider than its line, with where it may break. */
+  breaks?: (word: string) => string;
+  /** All its words, where a screen reader meets them as one, beside its button. */
+  whole?: string;
+  wholeRef?: Ref<ViewInstance>;
   titleRef?: Ref<TextHandle>;
   ref?: Ref<ViewInstance>;
   testID: string;
@@ -70,6 +89,7 @@ export function FilledNotice({
   const { jewel, glyph } = KIND[kind];
   const stacked = useStacked();
   const scale = useTextScale();
+  const grown = useContext(Grown);
   const [wide, setWide] = useState(0);
   const read = wordsIn([title, ...lines.map((line) => line.words)]);
   const pressed = action == null ? [] : wordsIn([action.label]);
@@ -79,6 +99,12 @@ export function FilledNotice({
     undefined,
     'bold',
   );
+  const drawn = useDrawnWidths(
+    stacked && breaks != null ? lines.map((line) => line.words) : [],
+    TEXT * grown,
+    TEXT * scale,
+    { weight: 'medium' },
+  );
   const buttonSide = scale < LARGER_FROM ? BUTTON_SIDE.first : BUTTON_SIDE.larger;
   const longest = Math.max(
     0,
@@ -87,17 +113,24 @@ export function FilledNotice({
     ),
   );
   const above = stacked && wide > 0 && longest > wide - 2 * SIDE - MARK - GAP;
+  const room = wide - 2 * SIDE_ABOVE;
+  const boldOf = (word: string) => widths[[...read, ...pressed].indexOf(word)] ?? 0;
   const sizeOf = (line: string) => {
-    if (!above) return TEXT;
-    const widest = wordsIn([line]).map((word) => widths[read.indexOf(word)] ?? 0);
+    if (!above || breaks != null) return TEXT;
 
-    return fitWidest(TEXT, TEXT * scale, Math.max(0, ...widest), wide - 2 * SIDE_ABOVE) / scale;
+    return fitWidest(TEXT, TEXT * scale, Math.max(0, ...wordsIn([line]).map(boldOf)), room) / scale;
   };
+  const broken = (line: string, widthOf: (word: string) => number, within = room) =>
+    above && breaks != null
+      ? line.replace(WORD, (word) => (widthOf(word) > within ? breaks(word) : word))
+      : line;
+  const over = whole == null ? {} : READ_AS_ONE;
   const beside = place === 'beside' && !stacked;
 
   const button = action != null && (
     <Pressable
       ref={actionRef}
+      onPressIn={action.onPressIn}
       onPress={action.busy ? undefined : action.onPress}
       onFocus={action.onFocus}
       style={({ pressed }) => [
@@ -113,7 +146,7 @@ export function FilledNotice({
       testID={action.testID}
     >
       <PillWords size={LABEL} line={1.2} weight="semibold" ink={JEWELS[jewel][0]}>
-        {action.label}
+        {broken(action.label, (word) => (boldOf(word) * LABEL) / TEXT, room - 2 * buttonSide)}
       </PillWords>
     </Pressable>
   );
@@ -131,22 +164,34 @@ export function FilledNotice({
       testID={testID}
     >
       {stacked && measure}
+      {stacked && drawn.measure}
+      {whole != null && (
+        <View
+          ref={wholeRef}
+          style={StyleSheet.absoluteFill}
+          accessible
+          accessibilityLabel={whole}
+          testID={`${testID}.whole`}
+        />
+      )}
       <View style={styles.mark}>
         <KitMark name={glyph} size={20} ink={tokens.colorInkOnDark} weight={2.4} />
       </View>
       <View style={above ? styles.under : styles.words}>
-        <Words
-          ref={titleRef ?? null}
-          size={sizeOf(title)}
-          line={1.35}
-          weight="bold"
-          ink={tokens.colorInkOnDark}
-          figures
-          accessible
-          testID={`${testID}.title`}
-        >
-          {title}
-        </Words>
+        <View {...over}>
+          <Words
+            ref={titleRef ?? null}
+            size={sizeOf(title)}
+            line={1.35}
+            weight="bold"
+            ink={tokens.colorInkOnDark}
+            figures
+            accessible={whole == null}
+            testID={`${testID}.title`}
+          >
+            {broken(title, boldOf)}
+          </Words>
+        </View>
         {place === 'leads' && button}
         {lines.map(({ words: line, as, ref: at }) => (
           <View
@@ -155,6 +200,7 @@ export function FilledNotice({
             accessible={at != null}
             accessibilityLabel={at == null ? undefined : line}
             style={[styles.line, as != null && styles[as]]}
+            {...over}
           >
             {as === 'point' && (
               <Words size={sizeOf(line)} line={1.4} weight="bold" ink={tokens.colorInkOnDark}>
@@ -167,10 +213,10 @@ export function FilledNotice({
               weight="medium"
               ink={tokens.colorInkOnDark}
               figures
-              accessible={at == null}
+              accessible={at == null && whole == null}
               style={styles.grow}
             >
-              {line}
+              {broken(line, drawn.widest)}
             </Words>
           </View>
         ))}
