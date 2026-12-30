@@ -123,11 +123,9 @@ export function resultWords(t: Speech['t'], items: readonly Item[]): string | nu
   return said.length === 0 ? null : said.join('. ');
 }
 
-/** The first heading with somebody under it, or the line that says nobody, by its key. */
+/** The first heading with somebody under it, by its key. */
 export function answerOf(items: readonly Item[]): string | null {
-  const answer =
-    items.find((item) => item.kind === 'result' && item.count > 0) ??
-    items.find(({ kind }) => kind === 'nobody');
+  const answer = items.find((item) => item.kind === 'result' && item.count > 0);
 
   return answer == null ? null : keyOf(answer);
 }

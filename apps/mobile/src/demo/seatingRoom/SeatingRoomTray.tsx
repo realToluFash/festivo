@@ -1,11 +1,12 @@
 import type { SeatingGuest, SeatingPlan } from '@soirely/api-client';
 import { type WaitingParty, partyTitle, seatingName } from '@soirely/domain';
-import { type Ref, memo } from 'react';
+import { type Ref, type RefObject, memo } from 'react';
 import {
   Pressable,
   ScrollView,
   type StyleProp,
   StyleSheet,
+  type TextInputInstance,
   View,
   type ViewInstance,
   type ViewStyle,
@@ -93,6 +94,7 @@ export interface TrayHeadProps {
   /** The keyboard is coming up, over whatever stands low on the page. */
   onSearching: () => void;
   searchRef: Ref<ViewInstance>;
+  fieldRef: RefObject<TextInputInstance | null>;
   /** The search opens with the keyboard up. */
   searches: boolean;
   onUnsure: (on: boolean) => void;
@@ -110,6 +112,7 @@ export function TrayHead({
   onSearch,
   onSearching,
   searchRef,
+  fieldRef,
   searches,
   onUnsure,
   unsureRef,
@@ -161,7 +164,13 @@ export function TrayHead({
         </Words>
       )}
       <View ref={searchRef} style={styles.search} collapsable={false}>
-        <SearchField value={search} opens={searches} onChange={onSearch} onFocus={onSearching} />
+        <SearchField
+          value={search}
+          opens={searches}
+          {...{ fieldRef }}
+          onChange={onSearch}
+          onFocus={onSearching}
+        />
       </View>
       {!finding && tray.groups.length > 0 && (
         <ScrollView

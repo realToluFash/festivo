@@ -1,4 +1,4 @@
-import { type ReactNode, type Ref, useEffect, useRef, useState } from 'react';
+import { type ReactNode, type Ref, type RefObject, useEffect, useRef, useState } from 'react';
 import {
   type LayoutChangeEvent,
   Pressable,
@@ -366,19 +366,22 @@ const SEARCH_MOST = 1.8;
 export function SearchField({
   value,
   opens = false,
+  fieldRef,
   onChange,
   onFocus,
 }: {
   value: string;
   /** With the keyboard up. */
   opens?: boolean;
+  fieldRef?: RefObject<TextInputInstance | null>;
   onChange: (typed: string) => void;
   onFocus: () => void;
 }) {
   const { t } = useSpeech();
   const [focused, setFocused] = useState(false);
   const box = useRef<ViewInstance>(null);
-  const field = useRef<TextInputInstance>(null);
+  const own = useRef<TextInputInstance>(null);
+  const field = fieldRef ?? own;
   const watch = useFocusedFieldWatch(box);
   const size = 16 * Math.min(useTextScale(), SEARCH_MOST);
   const lit = focused || value !== '';
@@ -388,7 +391,7 @@ export function SearchField({
     const wait = setTimeout(() => field.current?.focus(), SETTLED_MS);
 
     return () => clearTimeout(wait);
-  }, [opens]);
+  }, [field, opens]);
 
   return (
     <View

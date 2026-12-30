@@ -191,7 +191,7 @@ function PlanPage({
   const room = useResultRoom(passes);
   const still = !may.manageSeating || !online;
   const views = !may.manageSeating && !may.manageGuests;
-  const { answer, answersAt, include, tapGoesOn } = useSearchAnswer(filter, list.items, act);
+  const { answer, field, answersAt, include, tapGoesOn } = useSearchAnswer(filter, list.items, act);
 
   const body = useLayerScroll(scroll, {
     onTouched: () => letGo(),
@@ -318,7 +318,7 @@ function PlanPage({
         );
       }
       case 'nobody':
-        return <Nobody widens={item.widens} onWiden={include} wordsRef={answer} />;
+        return <Nobody widens={item.widens} onWiden={include} />;
       case 'everyone':
         return <EveryoneSeated counts={counts} last={item.last} />;
       case 'tabs':
@@ -454,6 +454,7 @@ function PlanPage({
                         bring('search');
                       }}
                       searchRef={hold('search')}
+                      fieldRef={field}
                       searches={start.typing === 'search'}
                       unsureRef={hold('unsure')}
                       unsureIsCut={() => isCut('unsure')}

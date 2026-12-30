@@ -98,7 +98,7 @@ export function SeatingPadGuests({
   const title = finding ? story(t, 'findGuest') : t('seating.withoutSeat');
   const total = t('seating.trayCount', { n: tray.coming });
   const still = !may.manageSeating || !online;
-  const { answer, answersAt, include, tapGoesOn } = useSearchAnswer(filter, items, act);
+  const { answer, field, answersAt, include, tapGoesOn } = useSearchAnswer(filter, items, act);
   const onPick = useCallback(
     (guestId: string | null) => {
       putKeysAway();
@@ -172,7 +172,7 @@ export function SeatingPadGuests({
       case 'party':
         return guestRow(item, index > 0 && rows[index - 1]?.kind === 'party');
       case 'nobody':
-        return <NobodyFound widens={item.widens} onWiden={include} wordsRef={answer} />;
+        return <NobodyFound widens={item.widens} onWiden={include} />;
       case 'everyone':
         return <Everyone plan={plan} />;
       default:
@@ -251,6 +251,7 @@ export function SeatingPadGuests({
       >
         <SearchField
           value={filter.search}
+          fieldRef={field}
           onChange={(search) => act({ act: 'filter', filter: { search } })}
           onFocus={() => undefined}
         />

@@ -130,7 +130,7 @@ vi.mock('../../components/ReadOut.tsx', () => ({
 }));
 vi.mock('../../components/screenReaderFocus.ts', () => ({
   moveScreenReaderFocus: (on: HTMLElement | null) => {
-    heard.place = on?.textContent ?? null;
+    heard.place = on?.textContent || (on?.dataset.testid ?? null);
   },
 }));
 vi.mock('../../components/Screen.tsx', async () => ({
@@ -153,15 +153,18 @@ vi.mock('../BandPlace.tsx', () => ({
 }));
 vi.mock('../HintedField.tsx', () => ({
   HintedField: ({
+    ref,
     value,
     onChangeText,
     testID,
   }: {
+    ref: Ref<HTMLInputElement>;
     value: string;
     onChangeText: (typed: string) => void;
     testID: string;
   }) => (
     <input
+      ref={ref}
       value={value}
       data-testid={testID}
       onChange={(event) => onChangeText(event.target.value)}
@@ -420,13 +423,13 @@ describe.each(DEVICES)('Nobody who is coming matches, on %s (sc-190524)', (_, De
     expect(heard.typed).toBe('Seated · 0. Not seated yet · 2');
   });
 
-  it('takes a reader to the line that says nobody when the switch finds nobody either', () => {
+  it('takes a reader back to the search when the switch finds nobody either', () => {
     opens();
     types('Xavier');
     press(INCLUDE);
     heard.moved[0]?.move();
 
-    expect(heard.place).toBe('Nobody matches this search.');
+    expect(heard.place).toBe('demo.seatingRoom.search');
   });
 
   it('leaves a reader on the switch when it is pressed itself', () => {

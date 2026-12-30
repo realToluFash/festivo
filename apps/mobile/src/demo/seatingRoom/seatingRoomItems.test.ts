@@ -41,12 +41,12 @@ describe('what the page lists', () => {
     ]);
   });
 
-  it('answers a search at its first heading with somebody under it, or where it says nobody', () => {
+  it('answers a search at its first heading with somebody under it, and nowhere when there is none', () => {
     const answers = (['both', 'unsure-included', 'nobody', 'picked'] as const).map((state) =>
       answerOf(listAt(state).items),
     );
 
-    expect(answers).toEqual(['result.seated', 'result.waiting', 'nobody.nobody', null]);
+    expect(answers).toEqual(['result.seated', 'result.waiting', null, null]);
   });
 
   it('closes each card on its last row', () => {
