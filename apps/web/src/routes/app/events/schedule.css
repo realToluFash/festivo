@@ -1051,6 +1051,20 @@
     flex-wrap: wrap;
   }
 
+  /* The switch stands under the trail, as it does on the Run of show, so no word of either breaks (sc-220063). */
+  .ro .ev-crumb-row:has(.nt-switch) {
+    flex-wrap: wrap;
+    row-gap: var(--spaceMd);
+  }
+
+  .ro .ev-crumb-row:has(.nt-switch) .ev-crumb {
+    flex: 1 0 100%;
+  }
+
+  .ro .ev-crumb-row .nt-switch {
+    margin-inline-start: 0;
+  }
+
   .ro-top {
     display: contents;
   }

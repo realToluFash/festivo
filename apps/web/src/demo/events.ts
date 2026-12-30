@@ -1757,6 +1757,10 @@ export const EVENTS_PAGES: readonly { name: string; states: readonly DemoLink[] 
         to: '/demo/events/new?state=zoneVenue',
         name: 'The venue’s zone in a spelling the list lacks: its city alone (sc-125903)',
       },
+      {
+        to: '/demo/events/new?state=zoneLong',
+        name: 'A long city in Time zone, whole at 320 px beside London in Filled (sc-220501)',
+      },
     ],
   },
   {

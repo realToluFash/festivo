@@ -3259,3 +3259,14 @@ describe('Long rows inside the card from 641 to 720 px (sc-220062)', () => {
     expect(cssRule('.ro-table tr.is-lit td:first-child', SCHEDULE_CSS)).toContain('inset 3px 0 0');
   });
 });
+
+describe('The running day’s trail and switch at 320 px (sc-220063)', () => {
+  it('stands the switch under the trail, at the left edge and its own width', () => {
+    const phone = mediaBlock('(width <= 40rem)', SCHEDULE_CSS);
+    const row = '.ro .ev-crumb-row:has(.nt-switch)';
+    expect(cssRule('.ro .ev-crumb ol', phone)).toContain('flex-wrap: wrap');
+    expect(cssRule(row, phone)).toContain('flex-wrap: wrap');
+    expect(cssRule(`${row} .ev-crumb`, phone)).toContain('flex: 1 0 100%');
+    expect(cssRule('.ro .ev-crumb-row .nt-switch', phone)).toContain('margin-inline-start: 0');
+  });
+});
