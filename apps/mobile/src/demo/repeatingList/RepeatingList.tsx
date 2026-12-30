@@ -133,7 +133,7 @@ export function RepeatingList<T extends Keyed>({
     setOpenKey(null);
     setMovesKey(null);
     onDraft(removedAt(draft, at, name));
-    readOut([removedWords(item), words.undoBelow].filter((part) => part != null).join(' '));
+    readOut(`${removedWords(item)} ${words.undoBelow}`);
   };
 
   const move = (from: number, to: number) => {
@@ -263,7 +263,7 @@ export function RepeatingList<T extends Keyed>({
           off={off}
           onUndo={() => {
             onDraft(undone(draft));
-            if (words.back != null) readOut(words.back(removedName));
+            readOut(words.back(removedName));
           }}
           testID={`${testID}.undo`}
         />
@@ -504,7 +504,7 @@ function ListRow({
               accessible
               accessibilityRole="button"
               accessibilityLabel={words.reorder(name, at + 1, count)}
-              {...(words.reorderHint != null && { accessibilityHint: words.reorderHint })}
+              accessibilityHint={words.reorderHint}
               accessibilityState={{ expanded: movesOpen, disabled: off }}
               accessibilityActions={off ? [] : [{ name: 'activate' }, ...actions]}
               onAccessibilityAction={onAction}
@@ -537,7 +537,7 @@ function ListRow({
           <View style={styles.moves} testID={`${testID}.moves`}>
             {moves.up && (
               <TextAction
-                label={words.moveUp ?? words.moveUpNamed(name)}
+                label={words.moveUp}
                 glyph="arrowUp"
                 accessibilityLabel={words.moveUpNamed(name)}
                 onPress={() => onMove(at - 1)}
@@ -546,7 +546,7 @@ function ListRow({
             )}
             {moves.down && (
               <TextAction
-                label={words.moveDown ?? words.moveDownNamed(name)}
+                label={words.moveDown}
                 glyph="down"
                 accessibilityLabel={words.moveDownNamed(name)}
                 onPress={() => onMove(at + 1)}

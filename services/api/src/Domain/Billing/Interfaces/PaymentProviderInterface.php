@@ -78,6 +78,9 @@ interface PaymentProviderInterface
 
     public function subscriptionState(Subscription $subscription): ?SubscriptionState;
 
+    /** Whether the provider has taken a payment of the subscription, not refunded, at or after `$since` (sc-220506). */
+    public function paidSince(Subscription $subscription, DateTimeImmutable $since): bool;
+
     /** @return list<string> the events the provider gave up delivering after its last retry */
     public function undeliveredEvents(): array;
 

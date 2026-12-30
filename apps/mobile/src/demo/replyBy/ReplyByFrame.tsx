@@ -47,6 +47,7 @@ export function ReplyByFrame({
   over,
   body,
   still = false,
+  inMenu = true,
   children,
   testID,
 }: {
@@ -60,6 +61,8 @@ export function ReplyByFrame({
   body: RefObject<BodyHandle | null>;
   /** Something in it is being dragged. */
   still?: boolean;
+  /** On an iPad on its side the page behind has the event in its menu. */
+  inMenu?: boolean;
   children: ReactNode;
   testID: string;
 }) {
@@ -76,8 +79,8 @@ export function ReplyByFrame({
   const waits = verb.busyLabel != null;
   const page = phone ? width : Math.min(DIALOG, width - 2 * EDGE);
   const turns = { all: [verb.label, verb.saving], wide: page - 2 * SIDE };
-  // An iPad on its side shows the event in the menu, out of a screen reader's reach behind the layer.
-  const beside = layout === 'landscape';
+  // Behind the layer the menu is out of a screen reader's reach, so the title says the event.
+  const beside = layout === 'landscape' && inMenu;
   const said = beside ? `${title}, ${event}` : title;
   const named = !beside && (
     <Words size={13} line={1.35} ink={tokens.colorInkSecondary} figures accessible>
@@ -148,7 +151,7 @@ export function ReplyByFrame({
                     {
                       width: page,
                       maxHeight: height - keys - insets.top - insets.bottom - 2 * EDGE,
-                      paddingTop: layout === 'portrait' ? 13 : 0,
+                      paddingTop: beside ? 0 : 13,
                     },
                   ],
             ]}

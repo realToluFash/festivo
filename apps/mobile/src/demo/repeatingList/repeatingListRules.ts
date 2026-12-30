@@ -117,19 +117,19 @@ export function settled<T extends Keyed>(draft: ListDraft<T>): ListDraft<T> {
   return { ...draft, removed: null };
 }
 
-/** What the list says of its own accord. Null stands where a language has no approved words for it yet. */
+/** What the list says of its own accord. */
 export interface ListWords {
   undo: string;
   undoNamed: (name: string) => string;
-  undoBelow: string | null;
-  back: ((name: string) => string) | null;
+  undoBelow: string;
+  back: (name: string) => string;
   moved: (name: string, place: number, count: number) => string;
-  moveUp: string | null;
-  moveDown: string | null;
+  moveUp: string;
+  moveDown: string;
   moveUpNamed: (name: string) => string;
   moveDownNamed: (name: string) => string;
   reorder: (name: string, place: number, count: number) => string;
-  reorderHint: string | null;
+  reorderHint: string;
   remove: string;
   removeNamed: (name: string) => string;
   keep: (name: string) => string;

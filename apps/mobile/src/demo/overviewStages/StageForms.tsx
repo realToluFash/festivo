@@ -42,7 +42,7 @@ export interface EventForms {
   openForm: OpenForm;
   forms: ReactNode;
   covered: boolean;
-  /** Reply by, just saved. The page says it until it is left. */
+  /** Reply by, just saved. The page says it until it is left or another form opens. */
   dated: ReactNode;
   fromTop: number;
   /** The Dates row, where it has locked behind its own form. */
@@ -76,6 +76,8 @@ export function useEventForms(
 
   const openForm: OpenForm = (part, from) => {
     settling.current();
+    setDated(null);
+    tell('');
     opener.current = from;
     setForm({ part });
   };

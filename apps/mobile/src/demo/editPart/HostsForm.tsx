@@ -3,9 +3,9 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { StyleSheet, type TextInputInstance, View } from 'react-native';
 
 import { focusNewField } from '../../components/Field.tsx';
+import { hostSaid } from '../repeatingList/hostWords.ts';
 import { RepeatingList } from '../repeatingList/RepeatingList.tsx';
 import { type Host, added, hostRemovedLine, nextKey } from '../repeatingList/repeatingListRules.ts';
-import type { Speech } from '../replyBy/replyByWords.ts';
 import { FIELD_GAP, TypedField } from './PartFields.tsx';
 import type { FormProps } from './partForm.ts';
 import { onOneLine } from './partLines.ts';
@@ -14,17 +14,6 @@ import { listWords } from './partWords.ts';
 const ID = 'demo.editPart.hosts';
 /** A name's label at ordinary text, until it has been measured. */
 const LABEL = 22;
-
-/** The app has its field's words in one language, so the others name the row by its place. */
-function fieldLabel({ t, language }: Speech, at: number, count: number) {
-  if (language !== 'en') {
-    const label = t('eventHosts.label', { position: at + 1 });
-
-    return { label, says: label };
-  }
-
-  return { label: 'Host’s name', says: `Host’s name, ${at + 1} of ${count}` };
-}
 
 export function HostsForm({
   event,
@@ -43,7 +32,7 @@ export function HostsForm({
   heading?: ReactNode;
   movesFrom?: number | undefined;
 }) {
-  const { t } = speech;
+  const { t, language } = speech;
   const { hosts } = draft;
   const count = hosts.items.length;
   const stays = keepsLastHost(event, count);
@@ -53,7 +42,7 @@ export function HostsForm({
   const field = useRef<TextInputInstance>(null);
   useEffect(() => (fresh == null ? undefined : focusNewField(field.current)), [fresh]);
   const nameOf = (one: Host, at: number) =>
-    hostNameOf(one.name) || fieldLabel(speech, at, count).says;
+    hostNameOf(one.name) || t('eventHosts.label', { position: at + 1 });
 
   return (
     <RepeatingList
@@ -62,17 +51,18 @@ export function HostsForm({
       draft={hosts}
       onDraft={(next) => onDraft({ hosts: next })}
       nameOf={nameOf}
-      removedWords={(one) => hostRemovedLine(speech.language, one.name)}
+      removedWords={(one) => hostRemovedLine(language, one.name)}
       renderItem={(one, at) => (
         <View style={styles.row}>
           <TypedField
             field={`host${one.key}`}
             first={at === 0}
             sent={sent}
-            {...fieldLabel(speech, at, count)}
+            label={hostSaid(language, 'label')}
+            says={hostSaid(language, 'field', { position: at + 1, count })}
             required={count > 1}
             bare={bare}
-            {...(heading != null && { placeholder: fieldLabel(speech, at, count).label })}
+            {...(heading != null && { placeholder: hostSaid(language, 'label') })}
             onLabel={setLabel}
             value={one.name}
             onChange={(typed) =>

@@ -619,6 +619,7 @@ describe('Hosted by', () => {
 
   it('says who went in the reader’s own language, with a name or without', () => {
     draw('hosts', { language: 'fr' });
+    expect(host.textContent).toContain('Nom de l’hôte');
     press('hosts.row.1.remove');
     expect(at('hosts.undo')?.textContent).toContain('Vous avez retiré Tunde Bakare.');
     press('hosts.add');
@@ -734,6 +735,16 @@ describe('in the reader’s language', () => {
     expect(says()).not.toContain('Wedding');
   });
 });
+
+it.each(['dates', 'replyBy'] as const)(
+  'names the event over %s on an iPad on its side, whose page has no menu',
+  (part) => {
+    Object.assign(shell, { layout: 'landscape' });
+    draw(part);
+
+    expect(host.textContent).toMatch(/Tunde’s\swedding\s·\sThu\s5\sNov/u);
+  },
+);
 
 it.each([
   ['phone', 1.235, true],

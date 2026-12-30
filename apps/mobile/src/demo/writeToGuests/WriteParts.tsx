@@ -429,7 +429,11 @@ export function SheetBar({
       onTextLayout={({ nativeEvent }) => {
         if (nativeEvent.lines.length > 2) setTallAt(drawnAt);
       }}
-      style={[styles.barTitle, titleLines != null && styles.barTitleCut]}
+      style={[
+        styles.barTitle,
+        titleLines != null && styles.barTitleCut,
+        named && under === undefined && !stacked && styles.barUnderEvent,
+      ]}
     >
       {title}
     </PillWords>

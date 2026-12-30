@@ -67,6 +67,7 @@ export function EditReplyBy({
         now: told.now,
       }}
       language={language}
+      inMenu={false}
       saving={flow.waits === 'save' ? 'onItsWay' : refusal === 'notSaved' ? 'failed' : 'none'}
       opens={version === 0 ? opens?.replyBy : undefined}
       refused={

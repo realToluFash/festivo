@@ -15,9 +15,10 @@ use App\Domain\Organisation\Plan\PlanChanger;
 use App\Entity\Subscription;
 use App\Enum\Plan;
 use App\Enum\SubscriptionStatus;
+use App\Repository\InvoiceRepository;
 use Psr\Clock\ClockInterface;
 
-/** A provider's word on a subscription: a plan change it brings has the same effects as one by staff (sc-581, sc-3935), and a change in whether it is paid is audited and emailed (sc-3937). A read-only subscription becomes active only through `paid`. */
+/** A provider's word on a subscription: a plan change it brings has the same effects as one by staff (sc-581, sc-3935), and a change in whether it is paid is audited and emailed (sc-3937). A read-only subscription becomes active only once a payment of its own is confirmed, whichever of the two Paddle delivers first (sc-220506). */
 final readonly class ProviderStates
 {
     public function __construct(
@@ -28,6 +29,7 @@ final readonly class ProviderStates
         private Catalogue $catalogue,
         private Auditor $auditor,
         private IncludedCredits $includedCredits,
+        private InvoiceRepository $invoiceRepository,
     ) {
     }
 
@@ -37,7 +39,9 @@ final readonly class ProviderStates
         $starts = Plan::Free === $subscription->getPlan() && SubscriptionStatus::Active === $state->status;
 
         // A resumed subscription is `active` before its charge is paid, and `past_due` once it fails.
-        if (SubscriptionStatus::ReadOnly === $subscription->getStatus() && (SubscriptionStatus::Active === $state->status || SubscriptionStatus::PastDue === $state->status)) {
+        if (SubscriptionStatus::ReadOnly === $subscription->getStatus()
+            && (SubscriptionStatus::PastDue === $state->status || (SubscriptionStatus::Active === $state->status && !$this->isPaid($subscription, $state)))
+        ) {
             $state = $state->withStatus(SubscriptionStatus::ReadOnly);
         }
 
@@ -109,5 +113,12 @@ final readonly class ProviderStates
         );
 
         return true;
+    }
+
+    private function isPaid(Subscription $subscription, SubscriptionState $state): bool
+    {
+        $since = $subscription->getReadOnlySince();
+
+        return null !== $since && $this->invoiceRepository->isPaidSince($state->externalRef, $since);
     }
 }
