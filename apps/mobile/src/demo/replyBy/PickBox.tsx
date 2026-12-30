@@ -9,7 +9,8 @@ import {
 
 import { tokens } from '../../theme/tokens.ts';
 import { type KitGlyph, KitMark } from '../coverEditor/CoverEditorKit.tsx';
-import { Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
+import { useMarkSize } from '../overviewStages/StageMarks.tsx';
+import { Wording } from '../WholeLine.tsx';
 
 /** A day, a time or a choice as a box to press. With none chosen it is the same box with a hint of what goes in it. */
 export function PickBox({
@@ -57,7 +58,7 @@ export function PickBox({
       accessibilityState={{ disabled: off }}
       testID={testID}
     >
-      <Words
+      <Wording
         size={17}
         line={1.3}
         ink={shown == null || greys ? tokens.colorInkSecondary : tokens.colorInk}
@@ -65,7 +66,7 @@ export function PickBox({
         style={styles.shown}
       >
         {shown ?? hint}
-      </Words>
+      </Wording>
       <KitMark name={glyph} size={mark} ink={tokens.colorInkSecondary} weight={2} />
     </Pressable>
   );
@@ -77,14 +78,14 @@ const styles = StyleSheet.create({
     minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
     paddingVertical: 8,
-    paddingHorizontal: 13,
+    paddingHorizontal: 12,
     borderWidth: 1,
     borderColor: tokens.colorFieldBorder,
     borderRadius: tokens.radiusField,
     backgroundColor: tokens.colorCard,
   },
-  boxWrong: { borderWidth: 2, paddingHorizontal: 12, borderColor: tokens.colorBroken },
+  boxWrong: { borderWidth: 2, paddingHorizontal: 11, borderColor: tokens.colorBroken },
   shown: { flex: 1, minWidth: 0 },
 });
