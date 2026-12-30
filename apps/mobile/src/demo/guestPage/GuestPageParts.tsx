@@ -48,7 +48,7 @@ const HEADING_AS_TITLE = 20;
 /** Called with what was pressed, for the focus to come back to. */
 export type Press = (from: ViewInstance | null) => void;
 /** The boards' blue notice; no scheme has it yet. */
-const SAPPHIRE = ['#1F45B8', '#2A62E8'] as const;
+export const SAPPHIRE = ['#1F45B8', '#2A62E8'] as const;
 
 export function Card({
   children,
@@ -307,6 +307,7 @@ export function NoticeCard({
   alike = false,
   fix = null,
   beside = false,
+  children,
   testID,
 }: {
   look: NoticeLook;
@@ -317,6 +318,7 @@ export function NoticeCard({
   fix?: { label: string; onPress: Press; off?: boolean; testID: string } | null;
   /** The button beside the words, or under them where a language leaves them too little room. */
   beside?: boolean;
+  children?: ReactNode;
   testID: string;
 }) {
   const { glyph, ink, ...fill } = NOTICE[look];
@@ -382,6 +384,7 @@ export function NoticeCard({
           )}
         </View>
         {button}
+        {children}
       </View>
     </View>
   );
