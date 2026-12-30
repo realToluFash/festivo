@@ -3,7 +3,6 @@ import { type ReactNode, type RefObject, useMemo } from 'react';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { monthKey } from '../../kit/calendar.ts';
 import { useShell } from '../../components/settingsShell.ts';
 import type { CoverLayout } from '../../components/TodayCover.tsx';
 import { tokens } from '../../theme/tokens.ts';
@@ -12,7 +11,6 @@ import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { FootScroll } from '../phoneFoot.tsx';
 import { NoEventsYet } from '../todayHome/HomeFirst.tsx';
 import { speechIn as todayIn } from '../todayHome/todayHomeSpeech.ts';
-import { monthOfBlock } from './agendaRules.ts';
 import { CalendarAgenda } from './CalendarAgenda.tsx';
 import { type DayHeld, DayPanel, type DayProps } from './CalendarDay.tsx';
 import { MonthKey } from './CalendarMarks.tsx';
@@ -35,8 +33,8 @@ export interface BodyProps {
   tools: ReactNode;
   skin: WeekSkin;
   plans: readonly WeekPlan[];
-  /** Where Agenda opens. */
-  lands: string;
+  /** Where Agenda opens, or null for the page's own top. */
+  from: string | null;
   /** The last week in sight. */
   foot: number;
   day: DayHeld | null;
@@ -65,7 +63,7 @@ export function CalendarBody({
   tools,
   skin,
   plans,
-  lands,
+  from,
   foot,
   day,
   dayAnswers,
@@ -139,13 +137,6 @@ export function CalendarBody({
       ),
     );
   const { landing, blocks } = calendar;
-  const [oldest] = blocks;
-  const atTop =
-    whole &&
-    !landing.asked &&
-    !landing.focuses &&
-    oldest != null &&
-    monthKey(monthOfBlock(oldest)) === monthKey(month);
   if (view === 'agenda')
     return (
       <View style={styles.grow}>
@@ -155,7 +146,7 @@ export function CalendarBody({
           ref={agenda}
           leftRef={leftRef}
           blocks={blocks}
-          from={atTop ? null : lands}
+          from={from}
           focuses={landing.focuses}
           opening={landing.opening ?? false}
           head={whole ? tools : null}
@@ -172,7 +163,8 @@ export function CalendarBody({
         {!phone && <View style={styles.padFade} pointerEvents="none" />}
       </View>
     );
-  const instead = layout === 'landscape' && big && day != null;
+  const narrowed = layout === 'landscape' && day != null;
+  const instead = narrowed && big;
   if (whole && !instead)
     return page(
       <>
@@ -180,6 +172,7 @@ export function CalendarBody({
         {key}
       </>,
     );
+  const keyGap = big ? tokens.spaceMd : phone ? tokens.spaceLg : narrowed ? 14 : tokens.spaceXl;
   const ends = phone
     ? bar + tokens.spaceLg
     : Math.max(tokens.space4xl, insets.bottom + tokens.spaceSm);
@@ -191,13 +184,11 @@ export function CalendarBody({
         <DayPanel key={open} whole {...day} {...dayAnswers} />
       ) : (
         <View style={styles.across}>
-          <View style={[styles.grow, styles.column]}>
+          <View style={[styles.grow, styles.column, { gap: keyGap }]}>
             <MonthGrid ref={grid} {...held} plans={plans} from={topWeek} onSeen={onSeen} />
             {key}
           </View>
-          {layout === 'landscape' && day != null && (
-            <DayPanel key={open} whole={false} {...day} {...dayAnswers} />
-          )}
+          {narrowed && <DayPanel key={open} whole={false} {...day} {...dayAnswers} />}
         </View>
       )}
     </View>
@@ -213,7 +204,7 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: tokens.spaceXl,
   },
-  column: { alignSelf: 'stretch', gap: tokens.spaceMd },
+  column: { alignSelf: 'stretch' },
   padFade: {
     position: 'absolute',
     left: 0,

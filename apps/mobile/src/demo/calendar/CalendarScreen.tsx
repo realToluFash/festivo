@@ -22,6 +22,7 @@ import {
 import { TitleCap } from '../../components/Text.tsx';
 import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
 import { useSystemBack } from '../../components/useSystemBack.ts';
+import { monthKey } from '../../kit/calendar.ts';
 import { titleSize } from '../../layout/textSize.ts';
 import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
@@ -36,7 +37,7 @@ import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { PhoneFoot, TabFade } from '../phoneFoot.tsx';
 import { Landscape } from '../settings/Frame.tsx';
 import { PhoneTabs, PhoneTop, TopBell, UprightTop } from '../TopBars.tsx';
-import { landingOn } from './agendaRules.ts';
+import { landingOn, monthOfBlock } from './agendaRules.ts';
 import { CalendarBody } from './CalendarBody.tsx';
 import { DayLayer } from './CalendarDay.tsx';
 import type { MonthHandle } from './CalendarMonth.tsx';
@@ -155,13 +156,20 @@ export function CalendarScreen({ state, language }: { state: StateName; language
   }, [start.menu]);
 
   const lands = landing.day ?? landingOn(landing.month, days, show, today, now);
+  const [oldest] = calendar.blocks;
+  const atTop =
+    whole &&
+    !landing.asked &&
+    !landing.focuses &&
+    oldest != null &&
+    monthKey(monthOfBlock(oldest)) === monthKey(month);
   const placed = useRef(landing);
   useEffect(() => {
     if (placed.current === landing) return;
     placed.current = landing;
     leftRef.current = null;
-    agenda.current?.land(lands, { animated: !reduced, focuses: landing.focuses });
-  }, [landing, lands, reduced]);
+    if (!atTop) agenda.current?.land(lands, { animated: !reduced, focuses: landing.focuses });
+  }, [landing, lands, reduced, atTop]);
 
   const focusLater = (on: () => ViewInstance | null) =>
     setTimeout(() => (phone ? moveScreenReaderFocus : moveKeysBack)(on()), SETTLED_MS);
@@ -279,7 +287,8 @@ export function CalendarScreen({ state, language }: { state: StateName; language
   const shown = (
     <View style={[styles.grow, styles.page, landscape && styles.fromTop]} onLayout={tall(setBody)}>
       <CalendarBody
-        {...{ calendar, speech, layout, whole, tools, skin, plans, lands, foot, day }}
+        {...{ calendar, speech, layout, whole, tools, skin, plans, foot, day }}
+        from={atTop ? null : lands}
         {...{ grid, agenda, leftRef, onNode, onSeen }}
         dayAnswers={answers}
         bar={bar}

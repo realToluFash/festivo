@@ -7,7 +7,8 @@ import { CalendarScreen } from './CalendarScreen.tsx';
 import type { StateName } from './calendarStates.ts';
 import type { Row } from './dayRules.ts';
 
-const shell = vi.hoisted(() => ({ layout: 'phone' }));
+const shell = vi.hoisted(() => ({ layout: 'phone', short: false }));
+const landed = vi.hoisted(() => [] as string[]);
 const reader = vi.hoisted(() => [] as unknown[]);
 const keys = vi.hoisted(() => [] as unknown[]);
 const went = vi.hoisted(() => [] as string[]);
@@ -17,7 +18,13 @@ vi.mock('react-native', () => ({
   AppState: { addEventListener: () => ({ remove: () => undefined }) },
   Platform: { OS: 'ios' },
   StyleSheet: { create: (styles: unknown) => styles },
-  View: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  View: ({ children, onLayout }: { children: ReactNode; onLayout?: (event: object) => void }) => {
+    useLayoutEffect(() => {
+      if (shell.short) onLayout?.({ nativeEvent: { layout: { height: 300 } } });
+    });
+
+    return <div>{children}</div>;
+  },
   useWindowDimensions: () => ({ width: 393, height: 852, fontScale: 1 }),
 }));
 vi.mock('expo-router', () => ({ router: { push: (href: string) => went.push(href) } }));
@@ -111,13 +118,17 @@ vi.mock('./CalendarBody.tsx', () => ({
     tools,
     calendar,
     grid,
+    agenda,
+    from,
     day,
     dayAnswers,
     layout,
   }: {
     tools: ReactNode;
-    calendar: { openDay: (day: string) => void };
+    calendar: { view: string; openDay: (day: string) => void };
     grid: RefObject<unknown>;
+    agenda: RefObject<unknown>;
+    from: string | null;
     day: { day: string; rows: readonly Row[] } | null;
     dayAnswers: Answers;
     layout: string;
@@ -125,6 +136,11 @@ vi.mock('./CalendarBody.tsx', () => ({
     <>
       {tools}
       <Named heldRef={grid} name={{ toWeek: () => undefined, dayAt: (at: string) => at }} />
+      {calendar.view === 'agenda' && (
+        <article data-from={from ?? 'top'}>
+          <Named heldRef={agenda} name={{ land: (day: string) => landed.push(day) }} />
+        </article>
+      )}
       {['2026-10-30', '2026-11-02', '2026-11-05'].map((at) => (
         <Button key={at} id={at} onPress={() => calendar.openDay(at)} />
       ))}
@@ -152,10 +168,17 @@ vi.mock('./CalendarTools.tsx', () => ({
       <Button id="subscribe" onPress={props.onSubscribe} />
     </>
   ),
-  Toolbar: ({ month, showRef }: { month: string; showRef: RefObject<unknown> }) => (
+  Toolbar: (props: {
+    month: string;
+    showRef: RefObject<unknown>;
+    onView: (view: string) => void;
+    onToday: Press;
+  }) => (
     <h2>
-      <Named heldRef={showRef} name="Show" />
-      {month}
+      <Named heldRef={props.showRef} name="Show" />
+      <Button id="agenda" onPress={() => props.onView('agenda')} />
+      <Button id="today" onPress={props.onToday} />
+      {props.month}
     </h2>
   ),
 }));
@@ -179,6 +202,7 @@ const press = (id: string) =>
   });
 const settles = () => act(() => vi.advanceTimersByTime(400));
 const dayOpen = () => box.querySelector('[data-day]')?.getAttribute('data-day') ?? null;
+const agendaFrom = () => box.querySelector('article')?.dataset.from;
 const covered = () => box.querySelector('main')?.dataset.covered;
 
 beforeEach(() => {
@@ -191,7 +215,8 @@ afterEach(() => {
   act(() => root.unmount());
   vi.useRealTimers();
   vi.unstubAllGlobals();
-  for (const list of [reader, keys, went, told]) list.length = 0;
+  for (const list of [reader, keys, went, told, landed]) list.length = 0;
+  shell.short = false;
 });
 
 it('covers the page with an open day, and gives the reader back to its cell', () => {
@@ -264,4 +289,19 @@ it('gives the reader back to Subscribe when its sheet closes', () => {
   press('feed.close');
   settles();
   expect([covered(), reader]).toEqual(['false', ['Subscribe']]);
+});
+
+it('keeps the page at its top when Agenda is pressed where the tools scroll with the list', () => {
+  shell.short = true;
+  open('month');
+  press('agenda');
+  expect([agendaFrom(), landed]).toEqual(['top', []]);
+  press('today');
+  expect(landed).toEqual(['2026-10-24']);
+});
+
+it('goes to today when Agenda is pressed where the tools stay', () => {
+  open('month');
+  press('agenda');
+  expect([agendaFrom(), landed]).toEqual(['2026-10-24', ['2026-10-24']]);
 });
