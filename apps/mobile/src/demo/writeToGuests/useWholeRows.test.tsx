@@ -53,9 +53,10 @@ function Name() {
 }
 
 function Chip() {
-  const { part } = useParts('to');
+  const { part, control } = useParts('to');
   useLayoutEffect(() => {
     part('line').onLayout(at(10, 36));
+    control('line/chip', () => undefined).onLayout(at(0, 8));
     part('line/who').onLayout(at(9, 18));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -422,6 +423,15 @@ describe('a page whose foot cuts as its head does (WG-13)', () => {
     act(() => void rows.rests?.at(0, 'hand'));
 
     expect(rows.cover).toBe(120 - 57);
+  });
+
+  it('is left at the words of a row that is taller than it, and shows none that it cuts', () => {
+    draw({ footCuts: true, chip: true });
+    saw({ room: 30 });
+    expect([rows.cover, rows.rests?.at(15, 'hand')]).toEqual([30 - 19, 19]);
+    draw({ chip: true });
+
+    expect([rows.cover, rows.rests?.at(15, 'hand')]).toEqual([0, 15]);
   });
 
   it('covers nothing where the last row in sight is whole, or with that not asked', () => {

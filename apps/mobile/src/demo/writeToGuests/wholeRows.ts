@@ -11,6 +11,8 @@ export const MESSAGE = 'message';
 export const BAND = 'band';
 export const MESSAGE_CARET = `${MESSAGE}/box/caret`;
 const WHO_IT_IS_TO = '/who';
+/** When its count is taken again. */
+export const RECOUNTS = 'recounts';
 
 export interface Row extends Span {
   parts: readonly Span[];
@@ -31,14 +33,19 @@ export function inPage(places: Spans): Spans {
   return new Map([...places].map(([at, { high }]) => [at, { y: topOf(at.split('/')), high }]));
 }
 
-export function rowsIn(spans: Spans, controls: ReadonlySet<string>): readonly Row[] {
+export function rowsIn(
+  spans: Spans,
+  controls: ReadonlySet<string>,
+  atWords = false,
+): readonly Row[] {
+  const isPart = (at: string) =>
+    controls.has(at) || (atWords && (at.endsWith(WHO_IT_IS_TO) || at.endsWith(RECOUNTS)));
+
   return [...spans]
     .filter(([at]) => rowOf(at) === at && at !== MESSAGE)
     .map(([row, span]) => ({
       ...span,
-      parts: [...spans].flatMap(([at, part]) =>
-        controls.has(at) && rowOf(at) === row ? [part] : [],
-      ),
+      parts: [...spans].flatMap(([at, part]) => (isPart(at) && rowOf(at) === row ? [part] : [])),
     }))
     .sort((one, other) => one.y - other.y);
 }

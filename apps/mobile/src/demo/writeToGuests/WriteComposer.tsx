@@ -66,7 +66,7 @@ import { BandRow, ToBand } from './WriteToBand.tsx';
 import { FIELD_MOST, LINES_IN_SIGHT, keptOverKeys } from './composerFit.ts';
 import type { Retry } from './useTriesAgain.ts';
 import { Rows, useBring, useParts, useWhole, useWholeRows } from './useWholeRows.ts';
-import { MESSAGE, MESSAGE_CARET } from './wholeRows.ts';
+import { MESSAGE, MESSAGE_CARET, RECOUNTS } from './wholeRows.ts';
 import { type Act, type Flow, maySend, nameAlone, writtenTo } from './writeFlow.ts';
 import {
   barLine,
@@ -735,6 +735,7 @@ function ToRow({
       </View>
       {counted != null && stale != null && (
         <Words
+          {...part(RECOUNTS)}
           size={13}
           line={1.4}
           ink={INK2}

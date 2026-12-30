@@ -59,6 +59,17 @@ describe('where the views stand', () => {
       { y: 57, high: 93, parts: [{ y: 67, high: 43 }] },
     ]);
   });
+
+  it('has who a row is to and when it is counted again among them where a page is left at words', () => {
+    const spans = inPage(new Map([...places, ['to/recounts', { y: 46, high: 11 }]]));
+    const parts = (atWords?: boolean) => rowsIn(spans, new Set(), atWords)[0]?.parts;
+
+    expect(parts()).toEqual([]);
+    expect(parts(true)).toEqual([
+      { y: 17.5, high: 22 },
+      { y: 46, high: 11 },
+    ]);
+  });
 });
 
 describe('what the head cuts', () => {

@@ -65,7 +65,7 @@ export function useWholeRows({
   fit,
 }: {
   on: boolean;
-  /** The foot of the page cuts a row as its head does. */
+  /** The foot of the page cuts a row as its head does, and one taller than the page is left at its words too. */
   footCuts?: boolean;
   /** The blank that is under the message whatever it holds. */
   foot: number;
@@ -97,10 +97,10 @@ export function useWholeRows({
       spans,
       y,
       room,
-      wholes: on && room > 0 ? wholesOf(rowsIn(spans, controls.current), room) : [],
+      wholes: on && room > 0 ? wholesOf(rowsIn(spans, controls.current, footCuts), room) : [],
       content: message == null ? 0 : message.y + message.high + foot,
     };
-  }, [on, foot]);
+  }, [on, foot, footCuts]);
   const look = useCallback(() => {
     const { spans, wholes, y, room, content } = read();
     const under = footCuts ? cutByFoot(wholes, y, room) : null;
