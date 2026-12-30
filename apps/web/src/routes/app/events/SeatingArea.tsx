@@ -595,23 +595,23 @@ function measureChooseBottom(node: HTMLDivElement, setBottom: (bottom: number) =
   if (canvas != null && box.height > 0) setBottom(Math.round(box.bottom - canvas.top));
 }
 
-/** The select bar's bottom in the canvas, kept while the bar is away so the opening view does not jump (sc-115089), and while `saving`, whose longer words can step the bar down for a moment. */
-function useChooseBottom(saving: boolean): [(node: HTMLDivElement | null) => void, number | null] {
+/** The select bar's bottom in the canvas, kept while the bar is away so the opening view does not jump (sc-115089), and while `held`: a change being saved or tried again, whose longer words can step the bar down for a moment. */
+function useChooseBottom(held: boolean): [(node: HTMLDivElement | null) => void, number | null] {
   const [node, setNode] = useState<HTMLDivElement | null>(null);
   const [bottom, setBottom] = useState<number | null>(null);
 
   // The tools above can move the bar without resizing it, so no observer sees it: measure after every render (sc-218861).
   useLayoutEffect(() => {
-    if (node != null && !saving) measureChooseBottom(node, setBottom);
+    if (node != null && !held) measureChooseBottom(node, setBottom);
   });
 
   useLayoutEffect(() => {
-    if (node == null || saving || typeof ResizeObserver === 'undefined') return;
+    if (node == null || held || typeof ResizeObserver === 'undefined') return;
     const watch = new ResizeObserver(() => measureChooseBottom(node, setBottom));
 
     watch.observe(node);
     return () => watch.disconnect();
-  }, [node, saving]);
+  }, [node, held]);
 
   return [setNode, bottom];
 }
@@ -880,7 +880,7 @@ function Plan({
   const layouts = !readOnly && !fromOutside;
   const locale = currentLocale();
   const [save, setSave] = useState<SaveState>('saved');
-  const [placeChoose, chooseBottom] = useChooseBottom(save === 'saving');
+  const [placeChoose, chooseBottom] = useChooseBottom(save === 'saving' || save === 'retrying');
   const empty =
     plan == null || plan.counts.tables + plan.counts.rows + plan.counts.singleSeats === 0;
   const reserveChooseSpace = !readOnly && !empty;

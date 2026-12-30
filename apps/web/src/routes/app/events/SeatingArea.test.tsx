@@ -8755,14 +8755,18 @@ describe('the header and toolbar at 40rem and under (sc-218861)', () => {
       }
     });
 
-    it('holds the caption while Saving… alone steps the bar down', async () => {
+    it.each([
+      { said: 'Saving…', refusals: 0 },
+      { said: 'Couldn’t save. Trying again…', refusals: 1 },
+    ])('holds the caption while $said alone steps the bar down', async ({ said, refusals }) => {
       signedIn();
       const measured = drawnWith((words) => ({
-        width: words === 'Saving…' ? 700 : 276,
+        width: words === said ? 700 : 276,
         height: 52,
       }));
 
       try {
+        let refused = 0;
         let answer = () => {};
         const answered = new Promise<void>((resolve) => {
           answer = resolve;
@@ -8770,6 +8774,10 @@ describe('the header and toolbar at 40rem and under (sc-218861)', () => {
         await onSeating({
           'GET /api/events/ev_1/seating-plan': () => seating(withTables(table())),
           'PATCH /api/events/ev_1/seating-plan/furniture': async () => {
+            if (refused < refusals) {
+              refused += 1;
+              return problem('internal', 503);
+            }
             await answered;
             return seating(withTables(table({ xCm: 1210, version: 2 })));
           },
@@ -8786,12 +8794,12 @@ describe('the header and toolbar at 40rem and under (sc-218861)', () => {
         });
         fireEvent.pointerMove(room, { ...at, clientX: 133, clientY: 117 });
         fireEvent.pointerUp(room, { ...at, clientX: 133, clientY: 117 });
-        await screen.findByText('Saving…');
+        await screen.findByText(said);
         expect(document.querySelector('.st-canvas.is-row-down')).not.toBeNull();
         expect(captionY()).toBe(fitted);
 
         answer();
-        await screen.findByText('Saved');
+        await screen.findByText('Saved', {}, { timeout: 4000 });
         expect(captionY()).toBe(fitted);
       } finally {
         measured.mockRestore();
