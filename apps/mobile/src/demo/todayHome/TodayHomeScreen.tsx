@@ -161,7 +161,7 @@ export function TodayHomeScreen({
   };
 
   const none = events.length === 0;
-  const creates = place?.role !== 'Member' && start.who.role !== 'Member';
+  const creates = (place?.role ?? start.who.role) !== 'Member';
   const { name } = start.who;
   const greeting = none
     ? {
