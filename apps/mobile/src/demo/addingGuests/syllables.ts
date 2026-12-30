@@ -1,6 +1,7 @@
 import type { Language } from './addingGuestsWords.ts';
 
-const SOFT_HYPHEN = '\u00ad';
+/** Not a soft hyphen: iOS breaks a word that has one by its own rules, elsewhere in it. */
+const LINE_ENDS = '-\n';
 
 /** Where the linguist lets a word break that is wider than a whole line (#221031 on sc-217228). */
 const BREAKS: Readonly<Record<Language, readonly string[]>> = {
@@ -10,7 +11,7 @@ const BREAKS: Readonly<Record<Language, readonly string[]>> = {
   pt: ['acompa|nhante', 'confir|mação', 'verifi|cação', 'conse|guiu'],
 };
 
-/** The word with a hyphen that shows only where a line ends in it, or as it is where no break is agreed. */
+/** A word too wide for any line, ended where it may be, or as it is where no break is agreed. */
 export function syllabled(language: Language, word: string): string {
   const lower = word.toLocaleLowerCase(language);
   for (const one of BREAKS[language]) {
@@ -18,7 +19,7 @@ export function syllabled(language: Language, word: string): string {
     if (at === -1) continue;
     const end = at + one.indexOf('|');
 
-    return `${word.slice(0, end)}${SOFT_HYPHEN}${word.slice(end)}`;
+    return `${word.slice(0, end)}${LINE_ENDS}${word.slice(end)}`;
   }
 
   return word;

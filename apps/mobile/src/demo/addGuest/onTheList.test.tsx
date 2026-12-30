@@ -1464,10 +1464,7 @@ describe('Add guest after the app was opened again (101, 101a, 101b)', () => {
     shell.room = 77;
     draw('leftReopened');
 
-    expect(lines()[1]).toEqual([
-      'Add guest ·\u00a02 compan\u00adions ·\u00a0Sent at\u00a009:32',
-      15,
-    ]);
+    expect(lines()[1]).toEqual(['Add guest ·\u00a02 compan-\nions ·\u00a0Sent at\u00a009:32', 15]);
   });
 
   it('is asked about as any other, and is on the list by name once it is found', () => {

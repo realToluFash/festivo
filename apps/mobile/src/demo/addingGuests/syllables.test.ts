@@ -18,7 +18,7 @@ describe('a word wider than its line', () => {
     ['pt', 'verificação', 'verifi-cação'],
     ['pt', 'conseguiu', 'conse-guiu'],
   ] as const)('breaks where it was agreed to, in %s: %s', (language, word, broken) => {
-    expect(syllabled(language, word)).toBe(broken.replace('-', '\u00ad'));
+    expect(syllabled(language, word)).toBe(broken.replace('-', '-\n'));
   });
 
   it.each([
