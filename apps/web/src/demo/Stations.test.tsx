@@ -202,4 +202,17 @@ describe('The Lead badge on a narrow row (sc-221302)', () => {
     expect(cssRule('.sn-person', sheet)).toContain('max-width: 100%;');
     expect(cssRule('.sn-lead', sheet)).toContain('white-space: nowrap;');
   });
+
+  it('names both days of a shift past midnight, and lets that time wrap inside its row', async () => {
+    await open('datedShift');
+    const row = screen.getAllByText('Ronke Alade')[0]?.closest('li');
+    expect(row?.querySelector('.sn-time')?.textContent).toBe(
+      'Fri 6 Nov, 16:00 to Sat 7 Nov, 00:00',
+    );
+    expect(row?.querySelector('.sn-lead')?.textContent).toBe('Lead');
+    const sheet = stylesheet(import.meta.dirname, 'stations.css');
+    const time = cssRule('.sn-time', sheet);
+    expect(time).toContain('font-variant-numeric: tabular-nums;');
+    expect(time).not.toContain('nowrap');
+  });
 });

@@ -8,8 +8,8 @@ import {
 } from '@soirely/domain';
 
 import { READER_ZONE, dayNow } from '../todayHome/todayHomeRules.ts';
-import type { Language, Speech } from '../todayHome/todayHomeSpeech.ts';
-import { datesOf, hourAt, shortDay, whenAt } from '../todayHome/todayHomeSpeech.ts';
+import type { Leaves, Speech } from '../todayHome/todayHomeSpeech.ts';
+import { datesOf, hourAt, midSentence, shortDay, whenAt } from '../todayHome/todayHomeSpeech.ts';
 import {
   type Cue,
   type Figures,
@@ -23,83 +23,22 @@ import {
   daysAway,
 } from './eventsHomeRules.ts';
 import type { ListEvent } from './eventsHomeSample.ts';
+import type { EVENTS_STORY } from './eventsHomeStory.ts';
 
-const SETTLED = {
-  en: {
-    scope: 'Guest totals across active events',
-    invited: 'People invited',
-    invitedSaid: 'People invited, {figure}. {line}. Shows events with invited guests.',
-    paused: 'Guests cannot reply or change anything until the event resumes.',
-    stillUsing: 'Still using {when}.',
-    noDates: 'No date filter applied.',
-    arrivalsAsOf: 'Arrivals as of {time}',
-    arrivalsAsOfDay: 'Arrivals as of {day} at {time}',
-  },
-  es: {
-    scope: 'Totales de invitados en eventos activos',
-    invited: 'Personas invitadas',
-    invitedSaid: 'Personas invitadas, {figure}. {line}. Muestra los eventos con invitaciones.',
-    paused: 'Los invitados no pueden responder ni cambiar nada hasta que se reanude el evento.',
-    stillUsing: 'Se mantiene el filtro: {when}.',
-    noDates: 'Sin filtro de fechas.',
-    arrivalsAsOf: 'Llegadas hasta {time}',
-    arrivalsAsOfDay: 'Llegadas hasta el {day}, {time}',
-  },
-  fr: {
-    scope: 'Totaux d’invités pour les événements actifs',
-    invited: 'Personnes invitées',
-    invitedSaid: 'Personnes invitées, {figure}. {line}. Affiche les événements avec invitations.',
-    paused: 'Les invités ne peuvent ni répondre ni rien modifier jusqu’à la reprise.',
-    stillUsing: 'Filtre conservé\u00a0: {when}.',
-    noDates: 'Aucun filtre de date.',
-    arrivalsAsOf: 'Arrivées jusqu’à {time}',
-    arrivalsAsOfDay: 'Arrivées jusqu’au {day} à {time}',
-  },
-  pt: {
-    scope: 'Totais de convidados em eventos ativos',
-    invited: 'Pessoas convidadas',
-    invitedSaid: 'Pessoas convidadas, {figure}. {line}. Mostra os eventos com convites.',
-    paused: 'Os convidados não podem responder nem alterar nada até o evento ser retomado.',
-    stillUsing: 'Mantém-se o filtro: {when}.',
-    noDates: 'Sem filtro de datas.',
-    arrivalsAsOf: 'Chegadas até {time}',
-    arrivalsAsOfDay: 'Chegadas até {day}, {time}',
-  },
-} as const satisfies Record<Language, Record<string, string>>;
+/** The list's own words, that the app does not have yet. */
+export const story = (
+  key: Leaves<(typeof EVENTS_STORY)['en']>,
+  { t }: Speech,
+  values: Record<string, unknown> = {},
+): string => t(`eventsDemo.${key}`, values);
 
-/** The linguist has not written these in the other three languages, so every language reads the English. */
-const ENGLISH = {
-  searchOff: 'Search and filters need a connection.',
-  backwards: 'To must be on or after From.',
-  matches: (count: number) => `${count} ${count === 1 ? 'match' : 'matches'} across all events`,
-  types: (count: number) => `${count} ${count === 1 ? 'type' : 'types'}`,
-  hosts: (count: number) => `${count} ${count === 1 ? 'host' : 'hosts'}`,
-  viewDrafts: (count: number) => `View ${count} ${count === 1 ? 'draft' : 'drafts'}`,
-  opensIn: (step: string, event: string) => `${step}. Opens it in ${event}`,
-  showMore: (count: number) => `Show ${count} more`,
-  showing: (shown: number, total: number) =>
-    `Showing ${shown}\u00a0of\u00a0${total} · Sorted by date`,
-  calledOff: (planned: string, on: string) => `Planned for ${planned} · Called off on ${on}`,
-};
+export const matchesWords = ({ count }: Results, speech: Speech) =>
+  story('matches', speech, { count });
 
-type Settled = keyof (typeof SETTLED)['en'];
-
-export const settled = (
-  key: Settled,
-  { language }: Speech,
-  values: Readonly<Record<string, string>> = {},
-): string =>
-  SETTLED[language][key].replace(/\{(\w+)\}/g, (_all, name: string) => values[name] ?? '');
-
-export const searchOffWords = () => ENGLISH.searchOff;
-export const backwardsWords = () => ENGLISH.backwards;
-export const matchesWords = ({ count }: Results) => ENGLISH.matches(count);
-export const viewDraftsWords = (count: number) => ENGLISH.viewDrafts(count);
-export const opensInWords = (step: string, { name }: ListEvent) => ENGLISH.opensIn(step, name);
-export const showMoreWords = (count: number) => ENGLISH.showMore(count);
-
-export function footWords(shown: number, total: number, { t }: Speech): string {
-  return shown < total ? ENGLISH.showing(shown, total) : t('eventsScreen.footer', { count: total });
+export function footWords(shown: number, total: number, speech: Speech): string {
+  return shown < total
+    ? story('showing', speech, { shown, total })
+    : speech.t('eventsScreen.footer', { count: total });
 }
 
 const spelled = (at: string, zone: string, { language, locale }: Speech, withYear: boolean) => {
@@ -112,10 +51,10 @@ export function daysWords(event: ListEvent, now: Date, speech: Speech): string {
   const { concludedAt, startsAt, endsAt, zone } = event;
   const today = wallDay(now, zone);
   if (concludedAt != null)
-    return ENGLISH.calledOff(
-      datesOf(event, today, speech),
-      shortDay(wallDay(concludedAt, zone), today, speech),
-    );
+    return story('calledOff', speech, {
+      planned: midSentence(datesOf(event, today, speech), speech),
+      cancelled: shortDay(wallDay(concludedAt, zone), today, speech),
+    });
   const days = eventDayWords(
     { status: event.status, startsAt, endsAt, timeZone: zone, concludedAt },
     now,
@@ -193,42 +132,43 @@ export interface StepWords {
   title: string;
   when: string;
   row: string;
+  /** Of a row that opens it. */
+  said: string;
 }
 
 type NextStep = Extract<Step, { kind: 'next' }>;
 
 export function nextWords(event: Listed, step: NextStep, now: Date, speech: Speech): StepWords {
-  const { t, story } = speech;
+  const { t } = speech;
   const { next, at, days, timed } = step;
   const today = wallDay(now, event.zone);
-  const title = t('eventsScreen.nextUp', {
-    title:
-      next.of === 'due'
-        ? story(`kind.${next.kind}`)
-        : next.of === 'item'
-          ? next.title
-          : t(next.of === 'start' ? 'todayScreen.starts' : 'todayScreen.ends', {
-              name: event.name,
-            }),
-  });
+  const what =
+    next.of === 'due'
+      ? speech.story(`kind.${next.kind}`)
+      : next.of === 'item'
+        ? next.title
+        : t(next.of === 'start' ? 'todayScreen.starts' : 'todayScreen.ends', { name: event.name });
+  const title = t('eventsScreen.nextUp', { title: what });
   const date = shortDay(wallDay(at, event.zone), today, speech);
   const { time } = hourAt(at, event.zone, speech);
   const far = farWords(days, speech);
+  const on = days === 0 ? far : date;
 
   return {
     title,
     when: t('todayScreen.dateAndHowFar', {
-      date: timed ? story('dayAt', { date, time }) : date,
+      date: timed ? speech.story('dayAt', { date, time }) : date,
       far,
     }),
-    row: `${title} · ${days === 0 ? far : date}`,
+    row: `${title} · ${on}`,
+    said: story('opensStep', speech, { step: what, when: on, event: event.name }),
   };
 }
 
 export function guideWords(step: Exclude<Step, NextStep>, speech: Speech) {
   const { t } = speech;
   if (step.kind === 'paused')
-    return { line: settled('paused', speech), action: step.acts ? t('eventPause.resume') : null };
+    return { line: story('paused', speech), action: step.acts ? t('eventPause.resume') : null };
   if (!step.ended)
     return {
       line: t('eventLive.guestsBlocked'),
@@ -242,7 +182,7 @@ export function guideWords(step: Exclude<Step, NextStep>, speech: Speech) {
 }
 
 export function cueLines(cue: Cue, event: Listed, now: Date, speech: Speech): string[] {
-  const { t, story } = speech;
+  const { t } = speech;
   const { zone } = event;
   const lines: string[] = [];
   if (cue.now != null) {
@@ -258,7 +198,9 @@ export function cueLines(cue: Cue, event: Listed, now: Date, speech: Speech): st
   }
   if (cue.next != null) {
     const { title, at, days } = cue.next;
-    lines.push(`${story('nextUnder', { title })} · ${whenAt(at, { zone, days, now }, speech)}`);
+    lines.push(
+      `${speech.story('nextUnder', { title })} · ${whenAt(at, { zone, days, now }, speech)}`,
+    );
   }
 
   return lines;
@@ -290,8 +232,8 @@ export function countAsOfWords(at: number, event: Listed, now: Date, speech: Spe
   } = kept(at, event.zone, now, speech);
 
   return day == null
-    ? settled('arrivalsAsOf', speech, { time })
-    : settled('arrivalsAsOfDay', speech, { day, time });
+    ? story('arrivalsAsOf', speech, { time })
+    : story('arrivalsAsOfDay', speech, { day, time });
 }
 
 export function arrivedWords(
@@ -322,12 +264,12 @@ export function tileWords(tile: Tile, totals: Totals, speech: Speech): TileWords
     tile === 'invited' ? comingWords(totals.coming, speech) : waitingWords(totals.waiting, speech);
 
   return {
-    name: tile === 'invited' ? settled('invited', speech) : t('eventsScreen.tileReplied'),
+    name: tile === 'invited' ? story('invited', speech) : t('eventsScreen.tileReplied'),
     figure,
     line,
     said:
       tile === 'invited'
-        ? settled('invitedSaid', speech, { figure, line })
+        ? story('invitedSaid', speech, { figure, line })
         : t('eventsScreen.tileRepliedReads', { figure, line }),
   };
 }
@@ -359,17 +301,17 @@ export function summaryWords({ on, upcoming, drafts }: Home, speech: Speech): st
   return parts.length === 0 ? null : parts.join(' · ');
 }
 
-export function groupsWords({ groups }: Results, { t, locale }: Speech): string | null {
+export function groupsWords({ groups }: Results, speech: Speech): string | null {
   if (groups.length < 2) return null;
-  const figure = new Intl.NumberFormat(locale);
 
   return groups
-    .map(({ tab, events: { length } }) =>
+    .map(({ tab, events: { length: count } }) =>
       tab === 'past'
-        ? `${figure.format(length)} ${t('eventsScreen.tabPast').toLocaleLowerCase(locale)}`
-        : t(tab === 'upcoming' ? 'eventsScreen.summaryUpcoming' : 'eventsScreen.summaryDrafts', {
-            count: length,
-          }),
+        ? story('pastFound', speech, { count })
+        : speech.t(
+            tab === 'upcoming' ? 'eventsScreen.summaryUpcoming' : 'eventsScreen.summaryDrafts',
+            { count },
+          ),
     )
     .join(' · ');
 }
@@ -406,9 +348,9 @@ export function filterWords(filters: EventsFilters, now: Date, speech: Speech): 
   const dates = whenWords(when, now, speech);
   const chosen = when.kind === 'any' ? [] : [dates];
   const button = [
-    ...(types.length > 0 ? [ENGLISH.types(types.length)] : []),
+    ...(types.length > 0 ? [story('types', speech, { count: types.length })] : []),
     ...chosen,
-    ...(hosts.length > 0 ? [ENGLISH.hosts(hosts.length)] : []),
+    ...(hosts.length > 0 ? [story('hosts', speech, { count: hosts.length })] : []),
   ];
   const all = [...names, ...chosen, ...hosts];
 
@@ -446,5 +388,5 @@ export function noMatchWords(
 
 export const stillWords = (applied: EventsWhen, now: Date, speech: Speech): string =>
   applied.kind === 'any'
-    ? settled('noDates', speech)
-    : settled('stillUsing', speech, { when: whenWords(applied, now, speech) });
+    ? story('noDates', speech)
+    : story('stillUsing', speech, { when: whenWords(applied, now, speech) });
