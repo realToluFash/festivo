@@ -92,7 +92,46 @@ export function resendWords(speech: Speech, audience: Audience, found: Found | n
   };
 }
 
-/** All the review can say while its channels are ticked and unticked, for whom it is about now. */
+const CHANGED = [1, 2] as const;
+
+/** What the last check can leave of a review: guests no longer in it, and as many who can be told by now. */
+function changedForms(speech: Speech, audience: Audience): ResendWords[] {
+  const { ticked, people, left, uses, after } = audience;
+  const by: Channel = ticked.includes('sms') ? 'sms' : (ticked[0] ?? 'email');
+  const now = uses + (by === 'email' ? 0 : 1);
+  const longest = <One extends { name: string }>(those: readonly One[]) =>
+    [...those].sort((a, b) => b.name.length - a.name.length);
+
+  return CHANGED.flatMap((many) =>
+    [longest(people), longest(people).reverse()].flatMap((from) => {
+      const removed = from.slice(0, many);
+      const added = longest(left).slice(0, many);
+      const told = [
+        ...people.filter((one) => !removed.includes(one)),
+        ...added.map(({ id, name }) => ({ id, name, by: [by], unsure: false })),
+      ];
+      if (told.length === 0) return [];
+
+      return resendWords(
+        speech,
+        {
+          ticked,
+          people: told,
+          left: left.filter((one) => !added.includes(one)),
+          uses: now,
+          after,
+        },
+        {
+          added: added.map(({ name }) => name),
+          removed: removed.map(({ name }) => name),
+          was: now === uses ? null : uses,
+        },
+      );
+    }),
+  );
+}
+
+/** All the review can say of whom it is about as it opens: by any of the channels, and once the last check has found other people. */
 export function formsOf(speech: Speech, setup: Setup, receipt: Receipt): ResendWords[] {
   const sent = sentOf(setup, receipt);
   if (sent == null) return [];
@@ -100,9 +139,13 @@ export function formsOf(speech: Speech, setup: Setup, receipt: Receipt): ResendW
     (sets, channel) => [...sets, ...sets.map((ticked) => [...ticked, channel])],
     [[]],
   );
-
-  return every
+  const forms = every
     .map((ticked) => audienceOf(setup, sent, ticked))
     .filter(({ people }) => people.length > 0)
-    .map((audience) => resendWords(speech, audience, null));
+    .flatMap((audience) => [
+      resendWords(speech, audience, null),
+      ...changedForms(speech, audience),
+    ]);
+
+  return [...new Map(forms.map((form) => [JSON.stringify(form), form])).values()];
 }

@@ -546,6 +546,27 @@ describe('the review of a resend', () => {
     },
   );
 
+  it.each(
+    (['resend-people-change', 'resend-cost-changes', 'resend-both-change'] as const).flatMap(
+      (state) => (['en', 'es', 'fr', 'pt'] as const).map((language) => [state, language] as const),
+    ),
+  )('has room from the start for what the last check leaves in %s, in %s', async (state, words) => {
+    open(state, 'phone', words);
+    const at = rooms().map(({ least }) => least);
+    const measured = () =>
+      [...there(`${REVIEW}.card`).querySelectorAll('[data-unheard="true"]')].map(
+        (one) => one.textContent,
+      );
+    const taken = measured();
+    press(SEND);
+    await wait(SAVED_MS);
+    expect(find(NOTICE)).not.toBeNull();
+    expect(measured()).toEqual(taken);
+
+    expect(rooms().map(({ least }) => least)).toEqual(at);
+    for (const { least, has } of rooms()) expect(has).toBeLessThanOrEqual(least);
+  });
+
   it('drops a Send that overlaps a count, or is held across it', async () => {
     open('resend');
     press(by('sms'), SEND);

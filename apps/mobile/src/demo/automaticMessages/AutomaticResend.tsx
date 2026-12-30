@@ -234,7 +234,9 @@ function Review({
   const { says, found, ticked, waits, saying, namesAll } = resend;
   const { receipt } = who;
   const words = resendWords(speech, says, found);
-  const forms = useMemo(() => formsOf(speech, setup, receipt), [speech, setup, receipt]);
+  // Taken once: a room that grew with what the last check found would move Send under the finger.
+  const [opened] = useState(setup);
+  const forms = useMemo(() => formsOf(speech, opened, receipt), [speech, opened, receipt]);
   const pressedOn = useRef<number | null>(null);
   const checking = waits?.for === 'check';
   const send = () =>
