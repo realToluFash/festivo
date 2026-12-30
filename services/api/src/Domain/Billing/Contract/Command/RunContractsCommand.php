@@ -12,6 +12,7 @@ use App\Domain\Billing\Contract\Interfaces\InvoiceProviderInterface;
 use App\Domain\Billing\Contract\Mail\ContractMailer;
 use App\Domain\Billing\Contract\UnkeptSaves;
 use App\Domain\Billing\Model\ChangedBy;
+use App\Entity\ContractInvoice;
 use App\Entity\Organisation;
 use App\Enum\SubscriptionStatus;
 use App\Repository\ContractInvoiceRepository;
@@ -95,10 +96,8 @@ final readonly class RunContractsCommand
 
             $this->safely(Str\format('invoice %s', $invoice->getId()->toRfc4122()), function () use ($invoice, $organisation, $now): void {
                 $days = ContractCalendar::daysBetween($invoice->getDueOn(), ContractCalendar::today($now, $organisation->getTimezone()));
-                $scheduled = self::scheduledDay($days);
-                $emailed = $invoice->getEmailedOnDay();
 
-                if (null === $scheduled || (null !== $emailed && $scheduled <= $emailed)) {
+                if (!self::isEmailDue($invoice, $days, $this->contractStanding->isSetByInvoices($organisation))) {
                     return;
                 }
 
@@ -110,16 +109,18 @@ final readonly class RunContractsCommand
                     return;
                 }
 
-                $this->entityManager->wrapInTransaction(function () use ($invoice, $pdf, $days): void {
-                    // A webhook may have paid or cancelled it while the PDF was fetched.
-                    if (!$this->contractInvoiceRepository->isDue($invoice)) {
+                $this->entityManager->wrapInTransaction(function () use ($invoice, $organisation, $pdf, $days): void {
+                    $restricts = $this->contractStanding->isSetByInvoices($organisation);
+
+                    // A webhook may have paid or cancelled it, or started a paid plan, while the PDF was fetched.
+                    if (!$this->contractInvoiceRepository->isDue($invoice) || !self::isEmailDue($invoice, $days, $restricts)) {
                         return;
                     }
 
                     if (0 === $days) {
                         $this->contractMailer->dueToday($invoice, $pdf);
                     } else {
-                        $this->contractMailer->overdue($invoice, $pdf, $days);
+                        $this->contractMailer->overdue($invoice, $pdf, $days, $restricts);
                     }
 
                     $invoice->setEmailedOnDay($days);
@@ -153,8 +154,16 @@ final readonly class RunContractsCommand
         };
     }
 
-    /** The latest day of the schedule (due today, every 7 days after, and the first read-only day) on or before this one: an email held past its day goes late, worded for the day it goes, until the next one is due. */
-    private static function scheduledDay(int $days): ?int
+    private static function isEmailDue(ContractInvoice $invoice, int $days, bool $restricts): bool
+    {
+        $scheduled = self::scheduledDay($days, $restricts);
+        $emailed = $invoice->getEmailedOnDay();
+
+        return null !== $scheduled && (null === $emailed || $scheduled > $emailed);
+    }
+
+    /** The latest day of the schedule (due today, every 7 days after, and the first read-only day where the invoice restricts) on or before this one: an email held past its day goes late, worded for the day it goes, until the next one is due. */
+    private static function scheduledDay(int $days, bool $restricts): ?int
     {
         if ($days < 0) {
             return null;
@@ -162,7 +171,7 @@ final readonly class RunContractsCommand
 
         $weekly = $days - ($days % ContractCalendar::REMINDER_EVERY_DAYS);
 
-        return $days > ContractCalendar::READ_ONLY_AFTER_DAYS ? Math\maxva($weekly, ContractCalendar::READ_ONLY_AFTER_DAYS + 1) : $weekly;
+        return $restricts && $days > ContractCalendar::READ_ONLY_AFTER_DAYS ? Math\maxva($weekly, ContractCalendar::READ_ONLY_AFTER_DAYS + 1) : $weekly;
     }
 
     /** One contract failing leaves the others to run, and the next hour tries it again. */

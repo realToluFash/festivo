@@ -2,16 +2,15 @@
 
 declare(strict_types=1);
 
-namespace App\Domain\Messaging\MemberNotices;
+namespace App\Domain\Messaging\Mail;
 
-use App\Enum\NotificationAudienceKind;
 use App\Enum\NotificationChannel;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Psl\Type;
 
-/** A record written before sc-217316, or restored from a backup that holds one. Only the reason changes: a retry and what counts as sent read the rest. */
-final readonly class MemberFailureReasonEraser
+/** A record written before sc-217316 or sc-220698, or restored from a backup that holds one. Only the reason changes: a retry and what counts as sent read the rest. */
+final readonly class EmailFailureReasonEraser
 {
     public function __construct(
         private Connection $connection,
@@ -24,17 +23,17 @@ final readonly class MemberFailureReasonEraser
             <<<'SQL'
                 UPDATE notification_deliveries
                 SET    last_error = :unspecified
-                WHERE  recipient_kind = :member
+                WHERE  recipient_kind IN (:kinds)
                   AND  channel = :email
                   AND  last_error NOT IN (:allowed)
                 SQL,
             [
-                'unspecified' => MemberEmailFailureReason::UNSPECIFIED,
-                'member' => NotificationAudienceKind::Member->value,
+                'unspecified' => EmailFailureReason::UNSPECIFIED,
+                'kinds' => EmailFailureReason::recipientKinds(),
                 'email' => NotificationChannel::Email->value,
-                'allowed' => MemberEmailFailureReason::all(),
+                'allowed' => EmailFailureReason::all(),
             ],
-            ['allowed' => ArrayParameterType::STRING],
+            ['kinds' => ArrayParameterType::STRING, 'allowed' => ArrayParameterType::STRING],
         ));
     }
 }

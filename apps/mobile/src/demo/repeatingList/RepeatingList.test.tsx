@@ -9,7 +9,17 @@ import { type Host, LIST_WORDS, type ListDraft, draftOf, removedAt } from './rep
 const drawn = vi.hoisted(() => () => import('../addingGuests/drawnForTests.tsx'));
 const heard = vi.hoisted(() => [] as string[]);
 
-vi.mock('react-native', async () => (await drawn()).REACT_NATIVE);
+type Pan = Partial<Record<'onPanResponderRelease', (event: null, move: { dy: number }) => void>>;
+const pans = vi.hoisted(() => [] as Pan[]);
+vi.mock('react-native', async () => ({
+  ...(await drawn()).REACT_NATIVE,
+  PanResponder: {
+    create: (pan: Pan) => {
+      pans.push(pan);
+      return { panHandlers: {} };
+    },
+  },
+}));
 vi.mock('react-native-safe-area-context', async () => (await drawn()).SAFE_AREA);
 vi.mock('react-native-svg', () => ({
   default: () => null,
@@ -24,9 +34,19 @@ vi.mock('../../components/SummaryRows.tsx', async () => {
   const { Pressable } = (await drawn()).REACT_NATIVE;
 
   return {
-    TextAction: ({ label, off, ...rest }: { label: string; off?: boolean }) => (
+    TextAction: ({
+      label,
+      off,
+      glyph,
+      ...rest
+    }: {
+      label: string;
+      off?: boolean;
+      glyph?: string;
+    }) => (
       <Pressable disabled={off === true} {...rest}>
         {label}
+        {glyph != null && <i title={glyph} />}
       </Pressable>
     ),
   };
@@ -167,6 +187,19 @@ describe.each([
     expect(at('add')).toBeNull();
     expect(at('most')?.textContent).toBe('Six at most');
   });
+});
+
+it.each([
+  ['with marks as it was', {}, ['arrowUp', 'down']],
+  ['in words alone beside the fields', { fieldAt: 28 }, [undefined, undefined]],
+])('offers a row’s moves %s', (_, look, marks) => {
+  pans.length = 0;
+  draw(THREE, look);
+  // Each row makes its swipe, then its handle.
+  act(() => pans[3]?.onPanResponderRelease?.(null, { dy: 0 }));
+  const moves = [at('row.1.moveUp'), at('row.1.moveDown')];
+  expect(moves.map((one) => one?.textContent)).toEqual(['Move up', 'Move down']);
+  expect(moves.map((one) => one?.querySelector('i')?.title)).toEqual(marks);
 });
 
 it('stands without a heading where its page has said what it is', () => {

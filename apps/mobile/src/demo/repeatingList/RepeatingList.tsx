@@ -538,7 +538,7 @@ function ListRow({
             {moves.up && (
               <TextAction
                 label={words.moveUp}
-                glyph="arrowUp"
+                {...(!drawn && { glyph: 'arrowUp' })}
                 accessibilityLabel={words.moveUpNamed(name)}
                 onPress={() => onMove(at - 1)}
                 testID={`${testID}.moveUp`}
@@ -547,7 +547,7 @@ function ListRow({
             {moves.down && (
               <TextAction
                 label={words.moveDown}
-                glyph="down"
+                {...(!drawn && { glyph: 'down' })}
                 accessibilityLabel={words.moveDownNamed(name)}
                 onPress={() => onMove(at + 1)}
                 testID={`${testID}.moveDown`}

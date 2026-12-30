@@ -72,7 +72,7 @@ final class AccountMailTest extends MessagingTestCase
     }
 
     #[Test]
-    public function aSendThatKeepsFailingIsRecordedFailedWithTheProvidersReasonAfterFiveAttempts(): void
+    public function aSendThatKeepsFailingIsRecordedFailedAfterFiveAttempts(): void
     {
         self::sender()->failuresLeft = 5;
         self::queue(AccountMail::Ownership, 'kemi@example.test', 'en', 'ownershipTransferred.subject', ['Body.']);
@@ -84,7 +84,7 @@ final class AccountMailTest extends MessagingTestCase
 
         self::assertSame(5, self::sender()->calls);
         self::assertSame('failed', self::scalar('SELECT status FROM notification_deliveries'));
-        self::assertStringContainsString('550 the provider said no', Type\string()->coerce(self::scalar('SELECT last_error FROM notification_deliveries')));
+        self::assertSame('delivery failed', self::scalar('SELECT last_error FROM notification_deliveries'));
     }
 
     #[Test]

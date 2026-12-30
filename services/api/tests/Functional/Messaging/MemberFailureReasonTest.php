@@ -9,8 +9,8 @@ use App\Domain\Budget\Reminder\PaymentReminders;
 use App\Domain\Enquiry\Consultation\ConsultationNotice;
 use App\Domain\Enquiry\Consultation\ConsultationReminder;
 use App\Domain\Messaging\Channel\EmailSender;
+use App\Domain\Messaging\Mail\EmailFailureReason;
 use App\Domain\Messaging\Mail\MemberEmailHtml;
-use App\Domain\Messaging\MemberNotices\MemberEmailFailureReason;
 use App\Domain\Messaging\Model\Audience;
 use App\Domain\Messaging\Model\Trigger;
 use App\Domain\User\Mail\UserMailer;
@@ -269,7 +269,7 @@ final class MemberFailureReasonTest extends MessagingTestCase
             "UPDATE notification_deliveries SET status = 'failed', attempts = 5, finished_at = '2026-11-01 09:00:00' WHERE type = :type AND channel = 'email'",
             ['type' => PaymentReminder::NAME],
         );
-        self::connection()->executeStatement("UPDATE notification_deliveries SET recipient_kind = 'person' WHERE type = :type AND recipient_id = :owner AND channel = 'email'", ['type' => PaymentReminder::NAME, 'owner' => $this->owner->getId()->toRfc4122()]);
+        self::connection()->executeStatement("UPDATE notification_deliveries SET recipient_kind = 'guest' WHERE type = :type AND recipient_id = :owner AND channel = 'email'", ['type' => PaymentReminder::NAME, 'owner' => $this->owner->getId()->toRfc4122()]);
         $before = self::allButTheReason();
 
         $upgrade ? self::migrate() : self::assertSame('Replaced 2 failure reasons.', self::erase());
@@ -278,7 +278,7 @@ final class MemberFailureReasonTest extends MessagingTestCase
         self::assertSame([['failed', 5, 'delivery failed']], $this->leadersEmail(PaymentReminder::NAME));
         self::assertSame([['pending', 1, 'delivery failed']], $this->leadersEmail(ConsultationReminder::NAME));
         self::assertSame([['pending', 1, 'provider 406']], $this->leadersEmail(ConsultationNotice::NAME));
-        self::assertSame(self::OLD_REASON, self::scalar("SELECT last_error FROM notification_deliveries WHERE recipient_kind = 'person' AND type = :type", ['type' => PaymentReminder::NAME]), 'an account email is not a member notice');
+        self::assertSame(self::OLD_REASON, self::scalar("SELECT last_error FROM notification_deliveries WHERE recipient_kind = 'guest' AND type = :type", ['type' => PaymentReminder::NAME]), 'an email to a guest is not covered');
 
         $first = self::connection()->fetchAllAssociative('SELECT * FROM notification_deliveries ORDER BY id');
         $upgrade ? self::migrate() : self::assertSame('Replaced 0 failure reasons.', self::erase());
@@ -306,7 +306,7 @@ final class MemberFailureReasonTest extends MessagingTestCase
         self::sender()->failuresLeft = 100;
         self::runUntilIdle();
 
-        foreach (MemberEmailFailureReason::all() as $reason) {
+        foreach (EmailFailureReason::all() as $reason) {
             self::reason(ConsultationNotice::NAME, $reason);
             self::erase();
             self::assertSame([['pending', 1, $reason]], $this->leadersEmail(ConsultationNotice::NAME));
@@ -317,7 +317,7 @@ final class MemberFailureReasonTest extends MessagingTestCase
     public function theJobRunsEveryDay(): void
     {
         self::assertContains(
-            '48 3 * * * php /app/bin/console app:erase-member-failure-reasons --no-interaction',
+            '48 3 * * * php /app/bin/console app:erase-email-failure-reasons --no-interaction',
             Str\split(File\read(__DIR__ . '/../../../config/crontab'), "\n"),
         );
     }
@@ -393,7 +393,7 @@ final class MemberFailureReasonTest extends MessagingTestCase
 
     private static function erase(): string
     {
-        $tester = new CommandTester(new Application(self::$kernel ?? self::bootKernel())->find('app:erase-member-failure-reasons'));
+        $tester = new CommandTester(new Application(self::$kernel ?? self::bootKernel())->find('app:erase-email-failure-reasons'));
         self::assertSame(Command::SUCCESS, $tester->execute([]));
 
         return Str\trim($tester->getDisplay());
