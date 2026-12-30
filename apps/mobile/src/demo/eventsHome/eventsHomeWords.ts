@@ -76,6 +76,7 @@ const ENGLISH = {
   types: (count: number) => `${count} ${count === 1 ? 'type' : 'types'}`,
   hosts: (count: number) => `${count} ${count === 1 ? 'host' : 'hosts'}`,
   viewDrafts: (count: number) => `View ${count} ${count === 1 ? 'draft' : 'drafts'}`,
+  opensIn: (step: string, event: string) => `${step}. Opens it in ${event}`,
   showMore: (count: number) => `Show ${count} more`,
   showing: (shown: number, total: number) => `Showing ${shown} of ${total} · Sorted by date`,
   calledOff: (planned: string, on: string) => `Planned for ${planned} · Called off on ${on}`,
@@ -94,6 +95,7 @@ export const searchOffWords = () => ENGLISH.searchOff;
 export const backwardsWords = () => ENGLISH.backwards;
 export const matchesWords = ({ count }: Results) => ENGLISH.matches(count);
 export const viewDraftsWords = (count: number) => ENGLISH.viewDrafts(count);
+export const opensInWords = (step: string, { name }: ListEvent) => ENGLISH.opensIn(step, name);
 export const showMoreWords = (count: number) => ENGLISH.showMore(count);
 
 export function footWords(shown: number, total: number, { t }: Speech): string {
