@@ -1,3 +1,7 @@
+import { REPLY_KEY } from '@soirely/domain';
+import i18next from 'i18next';
+
+import type { CueLang } from './cueLinks.ts';
 import { BAR, DOOR_EVENT } from './doorCode.ts';
 import type { Reply } from './guests.ts';
 import { type Night, nightOf } from './myNight.ts';
@@ -28,6 +32,7 @@ export const CHECK_IN_STATES = [
   'searching',
   'companions',
   'arrived',
+  'long_word',
   'undone',
   'no_match',
   'walk_in',
@@ -106,22 +111,8 @@ export const CW = {
   count: (arrived: number, expected: number) => `${arrived} of ${expected} arrived`,
   search: 'Search by name',
   clear: 'Clear search',
-  reply: {
-    coming: 'Coming',
-    notSure: 'Not sure yet',
-    notComing: 'Not coming',
-    held: 'Held',
-    noReply: 'No reply',
-    walkIn: 'Walk-in',
-  } satisfies Record<DoorReply, string>,
   guestOf: (host: string) => `Guest of ${host}`,
-  arrived: 'Arrived',
   erased: 'Erased guest',
-  arrivedAt: (time: string, who: string | null) =>
-    who == null ? `Arrived at ${time}` : `Arrived at ${time} · ${who}`,
-  arriveName: (name: string) => `Arrived: ${name}`,
-  undo: 'Undo arrival',
-  undoName: (name: string) => `Undo arrival: ${name}`,
   undone: 'Arrival undone',
   announced: (name: string, time: string) => `${name} arrived at ${time}.`,
   notRecorded: 'Not recorded. Try again.',
@@ -171,6 +162,23 @@ export const CW = {
   noSeat: 'No seat yet',
 } as const;
 
+/** A row's own words as the product says them. `?lang=` shows its longest buttons (sc-216306); the rest of the page stays in English. */
+export function rowWords(lang: CueLang) {
+  const t = i18next.getFixedT(lang);
+
+  return {
+    lang,
+    reply: (reply: DoorReply) => t(REPLY_KEY[reply === 'notSure' ? 'maybe' : reply]),
+    arrived: t('checkIn.arrived'),
+    arrivedAt: (time: string, name: string | null) =>
+      name == null ? t('checkIn.arrivedAt', { time }) : t('checkIn.arrivedAtBy', { time, name }),
+    arriveName: (name: string) => t('checkIn.arrivedFor', { name }),
+    undo: t('checkIn.undo'),
+    undoName: (name: string) => t('checkIn.undoFor', { name }),
+    notRecorded: t('checkIn.notRecorded'),
+  };
+}
+
 /** Taken seats, in sc-4022's words with the host's own names and the table's saved chair (sc-202680); Tunde and Zainab have none saved. The held companions, the unseated and walk-ins read No seat yet. */
 const SEATS: Readonly<Record<string, string>> = {
   adaeze: 'Row C, seat 14 · Upper balcony east',
@@ -214,7 +222,11 @@ export const PEOPLE: readonly DoorPerson[] = [
   person('tunde', 'Tunde Bakare', 'coming'),
   person('yetunde', 'Yetúndé Adébáyọ̀', 'noReply'),
   person('zainab', 'Zainab Sani-Bello', 'coming'),
+  person('woods', 'Zainab Woods', 'noReply'),
 ];
+
+/** One word wider than a phone's row, typed without its spaces. */
+export const LONG_WORD = 'OluwadamilolaAdebayoOgunbanjoWilliams';
 
 const WALKED_IN: DoorPerson = {
   id: 'walkin-1',
@@ -398,6 +410,12 @@ export function checkInStart(state: CheckInState, holder: Holder): CheckInStart 
         people: arrive(start.people, 'adaeze', NOW, me),
         said: CW.announced(adaeze, NOW),
       };
+    case 'long_word':
+      return {
+        ...start,
+        people: start.people.map((one) => (one.id === 'ngozi' ? { ...one, name: LONG_WORD } : one)),
+        typed: LONG_WORD,
+      };
     case 'undone':
       return {
         ...start,
@@ -517,6 +535,11 @@ export const CHECK_IN_PAGES: readonly { name: string; states: readonly DemoLink[
       at('searching', 'Searching “okon ada”'),
       at('companions', 'A guest and a named companion, in seats 7 and 8 at Table 4'),
       at('arrived', 'Arrived, announced'),
+      at('long_word', 'A name of one word wider than the row (sc-216306)'),
+      {
+        to: '/demo/check-in?state=list&lang=fr',
+        name: 'The rows in French, the longest buttons; also lang=es and lang=pt (sc-216306)',
+      },
       at('undone', 'Arrival undone'),
       at('not_recorded', 'Not recorded'),
       at('live', 'Another device’s arrival, not announced'),

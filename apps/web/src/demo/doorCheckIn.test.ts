@@ -127,6 +127,18 @@ describe('check-in in the browser (sc-28230)', () => {
     expect(shownPeople(mixed, 'folasade').map((one) => one.id)).toEqual(['folasade']);
   });
 
+  it('moves the button under the words when they have no room beside it (sc-216306)', () => {
+    const sheet = stylesheet(import.meta.dirname, 'doorCheckIn.css');
+    const words = cssRule('.ci-who', sheet);
+
+    expect(cssRule('.ci-row', sheet)).toContain('flex-wrap: wrap;');
+    expect(words).toContain('flex: 9999 1 auto;');
+    expect(words).toContain('width: min-content;');
+    expect(words).toContain('min-width: min(120px, 100%);');
+    expect(cssRule('.ci-name', sheet)).toContain('overflow-wrap: break-word;');
+    expect(PEOPLE.map((one) => one.name)).toContain('Zainab Woods');
+  });
+
   it('keeps the walk-in sheet inside the visible page while the browser bars show (sc-211832)', () => {
     const sheet = cssRule('.ci-sheet', stylesheet(import.meta.dirname, 'doorCheckIn.css'));
 
