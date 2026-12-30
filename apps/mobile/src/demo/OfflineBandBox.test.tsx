@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { type ReactNode, act, createContext, useEffect, useRef } from 'react';
+import { type ReactNode, type Ref, act, createContext, useEffect, useRef } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { OfflineBandBox, useBrokenAtDot } from './OfflineBandBox.tsx';
+import { isPressedRow } from './pressedRow.tsx';
 
 interface Box {
   onLayout?: (event: { nativeEvent: { layout: { width: number; height: number } } }) => void;
@@ -18,8 +19,8 @@ const LINE = vi.hoisted(() => 30);
 const drawn = vi.hoisted(() => ({ wide: 353, scale: 1, laysOut: () => undefined as void }));
 
 vi.mock('react-native', () => ({
-  Pressable: ({ children, onPress, testID }: Box) => (
-    <button data-testid={testID} onClick={onPress}>
+  Pressable: ({ children, onPress, testID, ref }: Box & { ref?: Ref<HTMLButtonElement> }) => (
+    <button ref={ref} data-testid={testID} onClick={onPress}>
       {children}
     </button>
   ),
@@ -140,6 +141,7 @@ it('says its words once, whole, apart from Try again, which works wherever it st
     ]);
     const button = host.querySelector<HTMLElement>('[data-testid="band.retry"]');
     expect(said[0]?.contains(button)).toBe(false);
+    expect(button != null && isPressedRow(button)).toBe(true);
     act(() => button?.click());
   }
 

@@ -1,7 +1,6 @@
 import { type ComponentProps, type ReactNode, type Ref, useState } from 'react';
 import {
   Platform,
-  Pressable,
   type StyleProp,
   StyleSheet,
   View,
@@ -21,6 +20,7 @@ import {
   Words,
   useMarkSize,
 } from '../overviewStages/StageMarks.tsx';
+import { Pressable } from '../pressedRow.tsx';
 import { type CheckRow, unbroken } from './writeLines.ts';
 
 export const RULE = '#E3E3EA';

@@ -10,6 +10,7 @@ import {
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { PhoneFoot } from '../phoneFoot.tsx';
 import type { WriteFrame } from '../writeToGuests/WriteFrame.tsx';
 import type { MessagesList } from '../writeToGuests/WriteList.tsx';
 import type { AutomaticNotice } from './AutomaticNotice.tsx';
@@ -28,6 +29,8 @@ const device = vi.hoisted(() => ({
   layout: 'phone' as 'phone' | 'landscape' | 'portrait',
   still: false,
   stacked: false,
+  /** A screen reader is on: the page ends over the fade. */
+  reader: false,
   places: {} as Record<string, Place>,
   scrolls: [] as { y: number; animated: boolean }[],
   offset: 0,
@@ -100,10 +103,10 @@ vi.mock('react-native', () => ({
   }) => {
     useImperativeHandle(ref, () => ({
       measureInWindow: (at: (x: number, y: number, wide: number, height: number) => void) =>
-        at(0, 115, 393, 737),
+        at(0, 115, 393, device.reader ? 737 - 112 : 737),
       scrollTo: (to: { y: number; animated: boolean }) => device.scrolls.push(to),
     }));
-    useEffect(() => onContentSizeChange(393, 900));
+    useEffect(() => onContentSizeChange(393, device.reader ? 900 - 112 : 900));
 
     return (
       <div data-testid={testID} data-to-top={scrollsToTop}>
@@ -123,10 +126,12 @@ vi.mock('react-native-safe-area-context', () => ({
 vi.mock('../../components/Screen.tsx', async () => ({
   SETTLED_MS: 0,
   ScreenScroll: (await import('react')).createContext(null),
+  useWindowOrigin: () => 0,
 }));
 vi.mock('../../components/screenReaderFocus.ts', () => ({
   moveScreenReaderFocus: (view: HTMLElement | null) =>
     device.focus.push(view?.dataset.testid ?? 'title'),
+  useScreenReaderOn: () => device.reader,
 }));
 vi.mock('../../components/ReadOut.tsx', () => ({
   readOut: (words: string) => device.said.push(words),
@@ -172,10 +177,10 @@ vi.mock('../writeToGuests/WriteFrame.tsx', () => ({
   useFoot: () => 110,
   useGutter: () => 0,
   WriteFrame: ({ children, backToList }: ComponentProps<typeof WriteFrame>) => (
-    <>
+    <PhoneFoot tall={device.layout === 'phone' ? 112 : null}>
       {backToList != null && <button data-testid="back" onClick={backToList} />}
       {children}
-    </>
+    </PhoneFoot>
   ),
 }));
 vi.mock('../writeToGuests/WriteLayer.tsx', () => ({
@@ -271,6 +276,7 @@ beforeEach(() => {
   Object.assign(device, {
     still: false,
     stacked: false,
+    reader: false,
     offset: 0,
     places: {},
     scrolls: [],
@@ -542,6 +548,16 @@ describe('where a state’s timeline stands as it opens', () => {
     open('paid-not-saved-in-sight');
 
     expect(device.scrolls).toEqual([{ y: 745 + 44 + 8 - 742, animated: false }]);
+  });
+
+  it('is the same where the page ends over the fade for a screen reader', () => {
+    device.reader = true;
+    device.places = IN_SIGHT;
+    open('paid-not-saved');
+    device.places = UNDER_THE_TABS;
+    open('paid-not-saved-in-sight');
+
+    expect(device.scrolls.map(({ y }) => y)).toEqual([900 - 737, 745 + 44 + 8 - 742]);
   });
 
   it('is at its top in every state that was there before', () => {

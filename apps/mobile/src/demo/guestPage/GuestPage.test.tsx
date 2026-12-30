@@ -8,8 +8,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LANGUAGES, type Language } from '../addingGuests/addingGuestsWords.ts';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { TitleCap } from '../../components/Text.tsx';
-import { heardInOrder, shell } from '../addingGuests/drawnForTests.tsx';
+import { heardInOrder, shell, touchIsKept } from '../addingGuests/drawnForTests.tsx';
 import { UnderBand, useBandFitted } from '../BandPlace.tsx';
+import { PhoneFoot, TabFade } from '../phoneFoot.tsx';
 import { eventNamed } from '../overviewStages/eventNamed.ts';
 import { TOLD } from '../overviewStages/overviewStagesSample.ts';
 import { GuestPage } from './GuestPage.tsx';
@@ -36,7 +37,10 @@ vi.mock('../../components/ReadOut.tsx', async () => ({
   useReadOut: (words: string | null) => aloud.push(words),
 }));
 vi.mock('../../components/Screen.tsx', async () => (await drawn()).SCREEN);
-vi.mock('../../components/screenReaderFocus.ts', () => ({ moveScreenReaderFocus: vi.fn() }));
+vi.mock('../../components/screenReaderFocus.ts', () => ({
+  moveScreenReaderFocus: vi.fn(),
+  useScreenReaderOn: () => shell.reader,
+}));
 vi.mock('../addingGuests/AddingGuestsParts.tsx', () => ({
   WideButton: ({ testID }: { testID: string }) => <button data-testid={testID} />,
 }));
@@ -147,6 +151,7 @@ const draw = ({
   stands = STANDS,
   offlineAsOf = null,
   cap = null,
+  foot = null,
   companion = null,
   press = {},
 }: {
@@ -163,6 +168,7 @@ const draw = ({
   stands?: Stands;
   offlineAsOf?: string | null;
   cap?: number | null;
+  foot?: number | null;
   companion?: string | null;
   press?: object;
 } = {}) => {
@@ -173,33 +179,36 @@ const draw = ({
       <SpeechProvider language={language}>
         <UnderBand band={offlineAsOf == null ? null : <Band since={offlineAsOf} />} covered>
           <TitleCap.Provider value={cap}>
-            <GuestPage
-              event={event}
-              open={{
-                guest: listed,
-                companion,
-                press,
-                pane,
-                alone,
-                outside: false,
-                side: 0,
-                foot: 0,
-                onClose: () => undefined,
-              }}
-              upright={upright}
-              guest={told(detailsOf(listed))}
-              seat={seat}
-              stands={stands}
-              offline={offlineAsOf != null}
-              reported={false}
-              visit={{ guest: listed.id, read, over: null, said }}
-              further={false}
-              refs={{ dots: NOBODY, name: NOBODY }}
-              onAction={() => undefined}
-              onOver={() => undefined}
-              onRetry={() => undefined}
-              onLeft={() => undefined}
-            />
+            <PhoneFoot tall={foot}>
+              <GuestPage
+                event={event}
+                open={{
+                  guest: listed,
+                  companion,
+                  press,
+                  pane,
+                  alone,
+                  outside: false,
+                  side: 0,
+                  foot: 0,
+                  onClose: () => undefined,
+                }}
+                upright={upright}
+                guest={told(detailsOf(listed))}
+                seat={seat}
+                stands={stands}
+                offline={offlineAsOf != null}
+                reported={false}
+                visit={{ guest: listed.id, read, over: null, said }}
+                further={false}
+                refs={{ dots: NOBODY, name: NOBODY }}
+                onAction={() => undefined}
+                onOver={() => undefined}
+                onRetry={() => undefined}
+                onLeft={() => undefined}
+              />
+              <TabFade testID="fade" />
+            </PhoneFoot>
           </TitleCap.Provider>
         </UnderBand>
       </SpeechProvider>,
@@ -270,6 +279,38 @@ const scrolled = (y: number) => {
 const KEPT = 'demo.guestPage.kept';
 const seen = () => at(KEPT)?.dataset.unseen === 'false';
 
+describe('the foot of a guest’s page (sc-190505)', () => {
+  const FADE_AT = 700;
+
+  beforeEach(() => {
+    Object.assign(HTMLElement.prototype, {
+      measureInWindow(this: HTMLElement, tell: (...at: number[]) => void) {
+        tell(0, this.dataset.testid === 'fade' ? FADE_AT : 0, 375, 112);
+      },
+    });
+  });
+  afterEach(() => {
+    shell.reader = false;
+    Reflect.deleteProperty(HTMLElement.prototype, 'measureInWindow');
+  });
+  const kept = (pageY: number) => touchIsKept(at('demo.guestPage.name') ?? host, pageY);
+
+  it('keeps a touch from its rows from the fade down, on a phone alone', () => {
+    draw({ foot: 112 });
+    expect([kept(FADE_AT - 1), kept(FADE_AT)]).toEqual([false, true]);
+    draw();
+
+    expect(kept(FADE_AT)).toBe(false);
+  });
+
+  it('ends over the fade for a screen reader', () => {
+    shell.reader = true;
+    draw({ foot: 112 });
+
+    expect(at('demo.guestPage')?.dataset.under).toBe('112');
+  });
+});
+
 describe('the initials beside a guest’s name (sc-190519)', () => {
   afterEach(() => {
     shell.textScale = 1;
@@ -336,6 +377,19 @@ describe('whose page it is, further down (sc-190519)', () => {
     draw({ name: INES, upright });
     scrolled(400);
     expect(seen()).toBe(false);
+  });
+
+  it.each([
+    [90, true],
+    [91, false],
+  ])('stays by the same rule where the page ends over the fade: %d points tall', (kept, stays) => {
+    shell.reader = true;
+    sized(240 + 90, kept);
+    draw({ name: INES, foot: 112 });
+    scrolled(400);
+    shell.reader = false;
+
+    expect(seen()).toBe(stays);
   });
 
   it('is left to the pane’s own bar on an iPad on its side', () => {

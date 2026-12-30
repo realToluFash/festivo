@@ -1,7 +1,8 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { tokens } from '../../theme/tokens.ts';
 import { Words, useStacked } from '../overviewStages/StageMarks.tsx';
+import { Pressable, useWholeRow } from '../pressedRow.tsx';
 import { Card, WideButton } from '../writeToGuests/WriteParts.tsx';
 import type { Act, Flow } from './automaticFlow.ts';
 import {
@@ -55,7 +56,11 @@ export function AutomaticCard({
 
   return (
     <Card style={[styles.card, open && styles.open]} testID={id}>
-      <View style={[styles.head, stacked && styles.headStacked]}>
+      <View
+        ref={useWholeRow()}
+        collapsable={false}
+        style={[styles.head, stacked && styles.headStacked]}
+      >
         <Words
           ref={hold(`${message}.heading`)}
           size={17}

@@ -1,7 +1,8 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { Glyph } from '../../components/Glyph.tsx';
 import { tokens } from '../../theme/tokens.ts';
+import { Pressable } from '../pressedRow.tsx';
 import { PlainCard } from './StageCards.tsx';
 import {
   Chevron,

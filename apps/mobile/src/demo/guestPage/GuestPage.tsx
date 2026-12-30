@@ -5,7 +5,6 @@ import {
   type LayoutChangeEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
-  ScrollView,
   type ScrollViewInstance,
   StyleSheet,
   View,
@@ -37,6 +36,7 @@ import {
 } from '../overviewStages/StageMarks.tsx';
 import { lineIsHeld } from '../overviewStages/overviewStagesFit.ts';
 import { BOARD, jewelFill } from '../overviewStages/overviewStagesTokens.ts';
+import { FootScroll, useEndsOver } from '../phoneFoot.tsx';
 import { PageCard, markOf } from './GuestPageCards.tsx';
 import { PaneBar } from './GuestPageMenu.tsx';
 import {
@@ -144,6 +144,7 @@ export function GuestPage({
   const link = useRef<ViewInstance>(null);
   const [startsFurther] = useState(further && !upright);
   const read = visit.read === 'read';
+  const endsOver = useEndsOver();
   const { said } = visit;
   const changed = read && said === 'linkChanged' && stands.manages;
   const brought = useBrought(changed, open.companion != null && read ? open.press : null);
@@ -151,14 +152,14 @@ export function GuestPage({
     further: startsFurther && read,
     brings: brought.by,
     upright,
-    foot: open.foot,
+    foot: open.foot - endsOver,
   });
   const conversation = CONVERSATIONS[guest.fullName] ?? null;
   const sections = sectionsOf(guest, stands, { conversation: conversation != null });
   const menu = menuOf(guest, stands);
   const [passed, setPassed] = useState(false);
   const [tall, setTall] = useState({ kept: 0, page: 0 });
-  const held = lineIsHeld(tall.kept, tall.page - (upright ? 0 : FOOT_FADE));
+  const held = lineIsHeld(tall.kept, tall.page - (upright ? 0 : FOOT_FADE - endsOver));
   const header = useRef(0);
   const { toTop, forgets, scrolling } = page;
   const [laid, onLaid] = useLaid<Part>();
@@ -215,13 +216,12 @@ export function GuestPage({
           />
         </View>
       )}
-      <ScrollView
+      <FootScroll
         ref={scroll}
+        foot={open.foot}
+        covered={() => (held && !open.pane ? tall.kept : 0)}
         style={styles.grow}
-        contentContainerStyle={[
-          styles.page,
-          { paddingHorizontal: open.side, paddingBottom: open.foot },
-        ]}
+        contentContainerStyle={[styles.page, { paddingHorizontal: open.side }]}
         showsVerticalScrollIndicator={false}
         testID="demo.guestPage"
         {...scrolling}
@@ -345,7 +345,7 @@ export function GuestPage({
             </View>
           </>
         )}
-      </ScrollView>
+      </FootScroll>
       {!open.pane && read && (
         <WhoKept
           name={guest.fullName}

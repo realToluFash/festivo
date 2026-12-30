@@ -5,7 +5,6 @@ import {
   FlatList,
   type LayoutChangeEvent,
   RefreshControl,
-  ScrollView,
   type ScrollViewInstance,
   type ScrollViewProps,
   StyleSheet,
@@ -21,9 +20,8 @@ import { type ListTab, tabRows } from '../../kit/seatingList.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { BandFirst, useKeptAsBandGoes } from '../BandPlace.tsx';
 import { LOOK, Notice } from '../coverEditor/CoverEditorKit.tsx';
-import { FOOT_FADE } from '../guestList/footFade.ts';
 import { useLayerScroll } from '../layerHooks.ts';
-import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
+import { FootScroll, TabFade } from '../phoneFoot.tsx';
 import { type Act, type Floor, pickedNeeds } from './seatingRoomFlow.ts';
 import { useOverTabs } from './SeatingRoomFrame.tsx';
 import {
@@ -109,13 +107,14 @@ function NoPlanPage({ floor, act, titleRef }: PageProps) {
 
   return (
     <>
-      <ScrollView
+      <FootScroll
         ref={scroll}
+        foot={foot + tokens.spaceXxl}
         onScroll={({ nativeEvent }) => {
           offset.current = nativeEvent.contentOffset.y;
         }}
         scrollEventThrottle={16}
-        contentContainerStyle={[styles.page, { paddingBottom: foot + tokens.spaceXxl }]}
+        contentContainerStyle={styles.page}
         testID="demo.seatingRoom.page"
       >
         <BandFirst band={band} above={PAGE_TOP} side={tokens.spaceXxl} gap={PAGE_GAP} />
@@ -146,14 +145,10 @@ function NoPlanPage({ floor, act, titleRef }: PageProps) {
             )}
           </>
         )}
-      </ScrollView>
-      <FootFade />
+      </FootScroll>
+      <TabFade />
     </>
   );
-}
-
-function FootFade() {
-  return <View style={styles.footFade} pointerEvents="none" />;
 }
 
 function PlanPage({
@@ -385,7 +380,13 @@ function PlanPage({
       <ScreenScroll.Provider value={body.screenScroll}>
         <FlatList
           removeClippedSubviews={false}
-          renderScrollComponent={(props) => <HeldScroll {...props} held={scroll} />}
+          renderScrollComponent={(props) => (
+            <HeldScroll
+              {...props}
+              held={scroll}
+              foot={stays ? EDGE_FADE + tokens.spaceSm : overTabs + tokens.spaceXxl + room}
+            />
+          )}
           data={list.items}
           keyExtractor={keyOf}
           renderItem={(row) => (
@@ -422,10 +423,7 @@ function PlanPage({
               tintColor={tokens.colorAccent}
             />
           }
-          contentContainerStyle={{
-            paddingHorizontal: tokens.spaceXxl,
-            paddingBottom: stays ? EDGE_FADE + tokens.spaceSm : overTabs + tokens.spaceXxl + room,
-          }}
+          contentContainerStyle={styles.list}
           ListHeaderComponent={
             <>
               <BandFirst band={band} above={0} side={tokens.spaceXxl} />
@@ -469,7 +467,7 @@ function PlanPage({
           testID="demo.seatingRoom.page"
         />
       </ScreenScroll.Provider>
-      {stays ? <View style={styles.edge} pointerEvents="none" /> : <FootFade />}
+      {stays ? <View style={styles.edge} pointerEvents="none" /> : <TabFade />}
     </View>
   );
 }
@@ -481,9 +479,10 @@ function HeldScroll({
   ...props
 }: ScrollViewProps & {
   held: RefObject<ScrollViewInstance | null>;
+  foot: number;
   ref?: Ref<ScrollViewInstance>;
 }) {
-  return <ScrollView {...props} ref={bothRefs(held, ref)} />;
+  return <FootScroll {...props} ref={bothRefs(held, ref)} />;
 }
 
 const PICK_SETTLES_MS = 350;
@@ -491,6 +490,7 @@ const NO_CUES: readonly never[] = [];
 
 const styles = StyleSheet.create({
   page: { gap: PAGE_GAP, paddingTop: PAGE_TOP, paddingHorizontal: tokens.spaceXxl },
+  list: { paddingHorizontal: tokens.spaceXxl },
   header: { gap: 12, paddingTop: 4 },
   heading: { gap: 4 },
   tabs: { paddingVertical: TABS_SPACE },
@@ -502,13 +502,5 @@ const styles = StyleSheet.create({
     bottom: 0,
     height: EDGE_FADE,
     backgroundImage: LOOK.foot,
-  },
-  footFade: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: FOOT_FADE,
-    backgroundImage: BOARD.footFade,
   },
 });
