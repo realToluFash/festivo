@@ -22,6 +22,7 @@ import { SpeechProvider } from './GuestPageSpeech.tsx';
 import type { Read, Said } from './guestPageStates.ts';
 
 const drawn = vi.hoisted(() => () => import('../addingGuests/drawnForTests.tsx'));
+const aloud = vi.hoisted<(string | null)[]>(() => []);
 const caps = vi.hoisted(() => new Map<string | undefined, number | null>());
 
 vi.mock('react-native', async () => (await drawn()).REACT_NATIVE);
@@ -30,7 +31,10 @@ vi.mock('../../components/Text.tsx', async () => {
 
   return { TitleCap: createContext(null) };
 });
-vi.mock('../../components/ReadOut.tsx', async () => (await drawn()).READ_OUT);
+vi.mock('../../components/ReadOut.tsx', async () => ({
+  ...(await drawn()).READ_OUT,
+  useReadOut: (words: string | null) => aloud.push(words),
+}));
 vi.mock('../../components/Screen.tsx', async () => (await drawn()).SCREEN);
 vi.mock('../../components/screenReaderFocus.ts', () => ({ moveScreenReaderFocus: vi.fn() }));
 vi.mock('../addingGuests/AddingGuestsParts.tsx', () => ({
@@ -441,7 +445,8 @@ describe('a link that could not be replaced, once the page is read again (sc-190
       draw({ name: INES, said: 'linkKept', ...how });
 
       expect(notice()?.textContent).toBe(`${KEPT} ${way}`);
-      expect(notice()?.getAttribute('aria-label')).toBe(`${KEPT} ${way.replace(' (…)', '')}`);
+      const spoken = `${KEPT} ${way.replace(' (…)', '')}`;
+      expect([notice()?.getAttribute('aria-label'), aloud.at(-1)]).toEqual([spoken, spoken]);
       expect(notice()?.querySelector('button')).toBeNull();
     },
   );
