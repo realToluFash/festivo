@@ -647,7 +647,7 @@ const STATES = {
   datedShift: () =>
     start({
       name: 'Shifts that name their days',
-      note: 'An event longer than 24 hours. At 320 px the time goes under the name, and one too long for the row wraps inside it.',
+      note: 'An event longer than 24 hours. At 320 px these times fit on one line under the name. A longer one, as in Portuguese, wraps inside the row.',
       state: datedShift(),
     }),
   tonight: () =>

@@ -211,6 +211,8 @@ describe('The Lead badge on a narrow row (sc-221302)', () => {
     );
     expect(row?.querySelector('.sn-lead')?.textContent).toBe('Lead');
     const sheet = stylesheet(import.meta.dirname, 'stations.css');
-    expect(cssRule('.sn-time', sheet)).not.toContain('nowrap');
+    const time = cssRule('.sn-time', sheet);
+    expect(time).toContain('font-variant-numeric: tabular-nums;');
+    expect(time).not.toContain('nowrap');
   });
 });
