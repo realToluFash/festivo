@@ -10,6 +10,12 @@ import type { Act } from './seatingRoomFlow.ts';
 import { type Item, answerOf, resultWords } from './seatingRoomItems.ts';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
 
+/** What Include was pressed for, and the words said for it once they are known: any others are read as usual. */
+interface Answered {
+  search: string;
+  words?: string | null;
+}
+
 /** What a search found, said once: after a pause in the typing, or as those left out are included, when a reader goes on from the answer, or from the search if there is none. */
 export function useSearchAnswer(
   { search, unsure }: TrayFilter,
@@ -22,9 +28,13 @@ export function useSearchAnswer(
   const field = useRef<TextInputInstance>(null);
   const latest = useRef(words);
   const [tap] = useState(repeatedTap);
-  const [includedFor, setIncludedFor] = useState<string | null>(null);
-  if (includedFor != null && (includedFor !== search || !unsure)) setIncludedFor(null);
-  const included = includedFor != null;
+  const [answered, setAnswered] = useState<Answered | null>(null);
+  if (answered != null) {
+    if (answered.search !== search || !unsure) setAnswered(null);
+    else if (answered.words === undefined) setAnswered({ search, words });
+    else if (answered.words !== words) setAnswered(null);
+  }
+  const included = answered != null;
 
   useReadOut(included ? null : words, { afterTyping: search });
   useEffect(() => {
@@ -44,7 +54,7 @@ export function useSearchAnswer(
     answersAt: answerOf(items),
     include: () => {
       tap.began();
-      setIncludedFor(search);
+      setAnswered({ search });
       act({ act: 'filter', filter: { unsure: true } });
     },
     tapGoesOn: tap.goesOn,

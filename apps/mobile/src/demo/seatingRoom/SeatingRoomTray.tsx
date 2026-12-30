@@ -99,7 +99,7 @@ export interface TrayHeadProps {
   searches: boolean;
   onUnsure: (on: boolean) => void;
   unsureRef: Ref<ViewInstance>;
-  /** Too little of the switch is left under the bar to press it. */
+  /** Some of the switch's row is under the bar, so it takes no press. */
   unsureIsCut: () => boolean;
   onGroups: (groups: string[]) => void;
 }

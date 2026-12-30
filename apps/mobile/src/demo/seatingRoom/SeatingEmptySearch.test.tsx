@@ -5,10 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SeatingPadGuests } from './SeatingPadGuests.tsx';
 import { SeatingRoomPhone } from './SeatingRoomPhone.tsx';
+import type { Item } from './seatingRoomItems.ts';
 import { guestId, NEEDS_LEAD } from './seatingRoomSample.ts';
 import { SpeechProvider } from './SeatingRoomSpeech.tsx';
 import { sizesIn, speechIn } from './seatingRoomWords.ts';
 import type { GuestDrag } from './useGuestDrag.ts';
+import { useSearchAnswer } from './useSearchAnswer.ts';
 import { useSeatingDesk } from './useSeatingDesk.ts';
 import { useSeatingPad } from './useSeatingPad.ts';
 
@@ -473,6 +475,45 @@ describe.each(DEVICES)('Nobody who is coming matches, on %s (sc-190524)', (_, De
   });
 });
 
+describe('what is said once those left out are included (sc-190524)', () => {
+  const totals = (seated: number, waiting: number): Item[] => [
+    { kind: 'result', key: 'seated', side: 'seated', count: seated, last: false },
+    { kind: 'result', key: 'waiting', side: 'waiting', count: waiting, last: true },
+  ];
+  function Answer({ items, unsure }: { items: readonly Item[]; unsure: boolean }) {
+    const { include } = useSearchAnswer(
+      { search: 'Williams', unsure, groups: [] },
+      items,
+      () => undefined,
+    );
+
+    return <button data-testid={INCLUDE} onClick={include} />;
+  }
+  const shows = (items: readonly Item[], unsure = true) =>
+    root.render(
+      <SpeechProvider language="en">
+        <Answer items={items} unsure={unsure} />
+      </SpeechProvider>,
+    );
+
+  it('holds back only the totals said for the press, and reads any that come after', () => {
+    act(() => shows(totals(0, 0), false));
+    act(() => {
+      at(INCLUDE)?.click();
+      shows(totals(0, 2));
+    });
+    expect(heard.moved.map(({ words }) => words)).toEqual(['Seated · 0. Not seated yet · 2']);
+    expect(heard.typed).toBeNull();
+
+    act(() => shows(totals(1, 0)));
+    expect(heard.typed).toBe('Seated · 1. Not seated yet · 0');
+
+    act(() => shows(totals(0, 2)));
+    expect(heard.typed).toBe('Seated · 0. Not seated yet · 2');
+    expect(heard.moved).toHaveLength(1);
+  });
+});
+
 describe('the blank under what an iPad’s list found (sc-190524)', () => {
   const LIST = 'demo.seatingPad.guests.list';
 
@@ -506,7 +547,7 @@ describe('the switch under a phone’s bar (sc-190524)', () => {
     return at(UNSURE)?.getAttribute('aria-checked');
   };
 
-  it('takes no press where only its edge is left, and does where it can be read', () => {
+  it('takes no press while any of its row is covered, and does once the row is whole', () => {
     act(() =>
       root.render(
         <SpeechProvider language="en">
@@ -517,7 +558,9 @@ describe('the switch under a phone’s bar (sc-190524)', () => {
     press('demo.seatingRoom.tray');
 
     expect(pressedAt(68 - 44)).toBe('false');
-    expect(pressedAt(68 - 20)).toBe('true');
+    expect(pressedAt(68 - 20)).toBe('false');
+    expect(pressedAt(68 - 2)).toBe('false');
+    expect(pressedAt(68)).toBe('true');
     expect(pressedAt(200)).toBe('false');
   });
 });

@@ -156,12 +156,12 @@ export function useListPlaces(
     [],
   );
 
-  /** Whether the bar covers the middle of something, so what still shows of it is only an edge. Views are measured at once, so a press can be answered by it. */
+  /** Whether the bar covers any part of something. Views are measured at once, so a press can be answered by it. */
   const isCut = useCallback((key: string) => {
     let cut = false;
     bandOf(frame.current, (seen) =>
       bandOf(views.current.get(key), (band) => {
-        cut = seen != null && band != null && (band.top + band.bottom) / 2 < seen.top;
+        cut = seen != null && band != null && band.top < seen.top - 1;
       }),
     );
 
