@@ -1,7 +1,6 @@
 import { type ReactNode, type Ref, useRef, useState } from 'react';
 import {
   type LayoutChangeEvent,
-  Pressable,
   StyleSheet,
   Switch,
   type TextInputInstance,
@@ -27,6 +26,7 @@ import {
   useTextScale,
 } from '../overviewStages/StageMarks.tsx';
 import { BOARD, tileFill } from '../overviewStages/overviewStagesTokens.ts';
+import { Pressable, useWholeRow } from '../pressedRow.tsx';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
 
 export const INK2 = tokens.colorInkSecondary;
@@ -224,7 +224,7 @@ export function Slice({
 }) {
   return (
     <View
-      ref={ref}
+      ref={useWholeRow(ref)}
       collapsable={false}
       style={[styles.slice, first && styles.sliceFirst, last && styles.sliceLast]}
       testID={testID}
