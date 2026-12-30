@@ -42,7 +42,16 @@ const END_SETTLES_MS = 400;
 const WIDE_TOP = 8;
 const AT_COVER_MS = 1200;
 
-function Heading({ glyph, title, aside }: { glyph: KitGlyph; title: string; aside?: string }) {
+/** What a card of New event is headed by. */
+export function Heading({
+  glyph,
+  title,
+  aside,
+}: {
+  glyph: KitGlyph;
+  title: string;
+  aside?: string;
+}) {
   const stacked = useStacked();
 
   return (

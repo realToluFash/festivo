@@ -6,6 +6,7 @@ import {
   currencyChoices,
   eventNameLength,
   foldedName,
+  heldCurrencyLabel,
 } from '@soirely/domain';
 
 import { currencyMatches } from '../../components/currencyMatches.ts';
@@ -42,14 +43,17 @@ export function typesFound(speech: Speech, typed: string): readonly EventType[] 
   return EVENT_TYPES.filter((type) => foldedName(typeWords(speech, type)).includes(sought));
 }
 
+const retired =
+  ({ t }: Speech) =>
+  (code: string) =>
+    `${code} · ${t('eventEdit.currencyRetired')}`;
+
+export const currencyShown = (speech: Speech, code: string): string =>
+  heldCurrencyLabel(code, speech.locale, retired(speech));
+
 /** The saved currency leads, whichever is chosen. */
 export function currenciesFound(speech: Speech, saved: string, typed: string) {
-  const { locale, t } = speech;
-  const offered = currencyChoices(
-    saved,
-    locale,
-    (code) => `${code} · ${t('eventEdit.currencyRetired')}`,
-  );
+  const offered = currencyChoices(saved, speech.locale, retired(speech));
   const leads = ({ code }: { code: string }) => code === saved;
 
   return currencyMatches(
