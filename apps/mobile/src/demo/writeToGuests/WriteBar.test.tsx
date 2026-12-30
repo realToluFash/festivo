@@ -7,7 +7,7 @@ import { Facts } from './WriteFacts.tsx';
 import { BarPill, SheetBar, WideButton, pressRound } from './WriteParts.tsx';
 
 type Told = (event: { nativeEvent: { layout: { y: number; width: number } } }) => void;
-const laid = vi.hoisted(() => ({ out: [] as Told[] }));
+const laid = vi.hoisted(() => ({ out: [] as Told[], stacked: false }));
 const { Drawn } = vi.hoisted(() => ({
   Drawn: ({
     children,
@@ -72,7 +72,11 @@ vi.mock('../overviewStages/StageMarks.tsx', () => ({
   PillWords: Drawn,
   Words: Drawn,
   useMarkSize: (size: number) => size,
+  useStacked: () => laid.stacked,
   useTextScale: () => 1,
+}));
+vi.mock('../WholeLine.tsx', () => ({
+  WholeLine: ({ children }: { children: string }) => <q>{children}</q>,
 }));
 
 let host: HTMLElement;
@@ -80,7 +84,7 @@ let root: Root;
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  laid.out = [];
+  Object.assign(laid, { out: [], stacked: false });
   host = document.createElement('div');
   root = createRoot(host);
 });
@@ -199,4 +203,19 @@ it('never breaks a wide button’s word at its hyphen, and says it as written', 
 
   expect(button?.textContent).toBe('Envoyer par e-\u2060mail uniquement');
   expect(button?.getAttribute('aria-label')).toBe(label);
+});
+
+it.each([
+  [false, null],
+  [true, 'Continuar a editar'],
+])('steps a wide button’s words down whole from the first accessibility size: %s', (on, whole) => {
+  laid.stacked = on;
+  act(() =>
+    root.render(
+      <WideButton label="Continuar a editar" kind="main" onPress={() => undefined} testID="only" />,
+    ),
+  );
+
+  expect(host.textContent).toBe('Continuar a editar');
+  expect(host.querySelector('q')?.textContent ?? null).toBe(whole);
 });

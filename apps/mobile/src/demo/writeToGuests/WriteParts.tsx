@@ -20,7 +20,9 @@ import {
   PillWords,
   Words,
   useMarkSize,
+  useStacked,
 } from '../overviewStages/StageMarks.tsx';
+import { WholeLine } from '../WholeLine.tsx';
 import { type CheckRow, unbroken } from './writeLines.ts';
 
 export const RULE = '#E3E3EA';
@@ -86,6 +88,7 @@ export function WideButton({
   const ink = BUTTON[kind];
   const mark = useMarkSize(18);
   const off = kind === 'off';
+  const stacked = useStacked();
 
   return (
     <Pressable
@@ -110,15 +113,29 @@ export function WideButton({
       testID={testID}
     >
       {glyph != null && <KitMark name={glyph} size={mark} ink={ink} weight={2.2} />}
-      <PillWords
-        size={hugs || low ? 15 : 16}
-        line={1.25}
-        weight="semibold"
-        ink={ink}
-        style={styles.buttonWords}
-      >
-        {unbroken(label)}
-      </PillWords>
+      {stacked && !hugs && glyph == null ? (
+        <WholeLine
+          size={low ? 15 : 16}
+          line={1.25}
+          weight="semibold"
+          ink={ink}
+          centred
+          accessible={false}
+          style={styles.buttonWhole}
+        >
+          {unbroken(label)}
+        </WholeLine>
+      ) : (
+        <PillWords
+          size={hugs || low ? 15 : 16}
+          line={1.25}
+          weight="semibold"
+          ink={ink}
+          style={styles.buttonWords}
+        >
+          {unbroken(label)}
+        </PillWords>
+      )}
     </Pressable>
   );
 }
@@ -483,6 +500,7 @@ const styles = StyleSheet.create({
   buttonTint: { backgroundColor: tokens.colorAccentTint },
   buttonOff: { backgroundColor: '#EDEDF2' },
   buttonWords: { flexShrink: 1, textAlign: 'center' },
+  buttonWhole: { flex: 1, minWidth: 0 },
   round: PRESS_ROUND,
   barPill: {
     minHeight: 36,
