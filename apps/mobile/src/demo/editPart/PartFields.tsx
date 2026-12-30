@@ -38,7 +38,6 @@ export function PartCard({
   testID,
 }: {
   dim?: boolean;
-  /** Where its form has other cards. */
   heading?: ReactNode;
   children: ReactNode;
   testID?: string;
@@ -101,7 +100,6 @@ export function LabelRow({
 export const sentTo = (sent: Sent | null, field: Field, first = false) =>
   sent != null && (sent.field === field || (first && sent.field === 'first')) ? sent : null;
 
-/** A box is reached by the screen reader as a field is by the cursor. */
 export function useSentToBox(
   to: Sent | null,
   box: RefObject<ViewInstance | null>,
@@ -257,10 +255,8 @@ export function MomentBoxes({
 }: {
   field: 'starts' | 'ends';
   label: string;
-  /** Empty until it is chosen, on a new event. */
   at: { date: string; time: string };
   error?: string | null;
-  /** Which of the two the error is about. */
   wrong?: Readonly<Record<'date' | 'time', boolean>>;
   hold: Hold;
   dateBox: RefObject<ViewInstance | null>;

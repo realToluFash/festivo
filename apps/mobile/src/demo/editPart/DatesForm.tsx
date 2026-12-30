@@ -50,7 +50,6 @@ type Opener = RefObject<ViewInstance | null>;
 /** On a new event, as one card of several: the time zone has a card of its own, and nothing is chosen yet. */
 export interface AmongCards {
   heading: ReactNode;
-  /** The day an empty calendar opens on. */
   today: string;
   /** Kept by the form, as the other card's time zone changes it too. */
   left: readonly [DatesLeft, Dispatch<SetStateAction<DatesLeft>>];
