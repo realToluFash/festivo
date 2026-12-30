@@ -1,5 +1,7 @@
+import type { Ref } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import type { TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import {
   AtFirstLine,
@@ -92,11 +94,13 @@ export function HomeEvents({
   now,
   speech,
   opens,
+  titleRef,
 }: {
   events: readonly HomeEvent[];
   now: Date;
   speech: Speech;
   opens: Opens;
+  titleRef?: Ref<TextHandle>;
 }) {
   const { t } = speech;
 
@@ -105,6 +109,7 @@ export function HomeEvents({
       <CardHeading
         glyph="events"
         title={t('todayScreen.yourEvents')}
+        titleRef={titleRef}
         end={
           <CardLink
             label={t('todayScreen.allEvents')}

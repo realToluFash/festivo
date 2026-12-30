@@ -13,7 +13,7 @@ import { useReadOut } from '../../components/ReadOut.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { useShell } from '../../components/settingsShell.ts';
 import { SwitchedNotice } from '../../components/SwitchedNotice.tsx';
-import { TitleCap } from '../../components/Text.tsx';
+import { type TextHandle, TitleCap } from '../../components/Text.tsx';
 import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
 import { titleSize } from '../../layout/textSize.ts';
 import { useReducedMotion } from '../../reducedMotion.ts';
@@ -22,9 +22,10 @@ import { BandFirst, BandOver, useBandFitted, useBandOver } from '../BandPlace.ts
 import { OfflineBandBox } from '../OfflineBandBox.tsx';
 import { useCurrentPlace } from '../OrgSwitcher.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
-import { FootScroll, PhoneFoot, TabFade } from '../phoneFoot.tsx';
+import { FootScroll, PhoneFoot, TabFade, bandOf } from '../phoneFoot.tsx';
 import { Landscape } from '../settings/Frame.tsx';
 import { PhoneTabs, PhoneTop, TopBell, UprightTop } from '../TopBars.tsx';
+import { HomeAlso } from './HomeAlso.tsx';
 import { HomeEvents } from './HomeEvents.tsx';
 import { FirstSteps, NoEventsYet } from './HomeFirst.tsx';
 import { HomeFolded } from './HomeFolded.tsx';
@@ -35,11 +36,12 @@ import { BESIDE, useHomePlaces } from './homePlaces.ts';
 import { HomeSide } from './HomeSide.tsx';
 import { HomeWeek } from './HomeWeek.tsx';
 import { homeSpot, useStaysPut } from './staysPut.ts';
-import { needsOf, panelOf, todayAt } from './todayHomeRules.ts';
+import { alsoLiveOf, needsOf, panelOf, todayAt } from './todayHomeRules.ts';
 import type { HomeEvent } from './todayHomeSample.ts';
 import { type Language, longDay, speechIn } from './todayHomeSpeech.ts';
 import { STATES, type StateName } from './todayHomeStates.ts';
 import { asOfWords, greetingWords, helloWords } from './todayHomeWords.ts';
+import { useJump } from './useJump.ts';
 import { useTodayClock } from './useTodayClock.ts';
 
 const PHONE_FADE = 112;
@@ -79,6 +81,8 @@ export function TodayHomeScreen({
   const scroll = useRef<ScrollViewInstance>(null);
   const under = useRef<ViewInstance>(null);
   const title = useRef<ViewInstance>(null);
+  const yoursCard = useRef<ViewInstance>(null);
+  const yoursTitle = useRef<TextHandle>(null);
   const at = useRef(0);
   const cards = useRef({ week: 0, cards: 0 });
   const placing = useRef(true);
@@ -155,7 +159,29 @@ export function TodayHomeScreen({
   }, []);
   const [tall, setTall] = useState(0);
 
+  const jump = useJump({ at, smooth: !reduced, scrollTo });
+  /** Your events under the folded line, or as far on as it takes for `event` to stand whole over the fade. */
+  const yoursAt = (event: ViewInstance | null) => {
+    const [frame, card, row] = [under.current, yoursCard.current, event].map(bandOf);
+    if (frame == null || card == null) return null;
+    const from = frame.top + foldedTall.current + PAGE_TOP;
+    const until = frame.bottom - PHONE_FADE - PAGE_TOP;
+    const on = row == null ? 0 : Math.min(row.bottom - until, row.top - from);
+
+    return Math.max(0, at.current + Math.max(card.top - from, on));
+  };
+  const others = phone ? alsoLiveOf(events, now) : NONE;
+  const toOthers = () => {
+    const [only, more] = others;
+    const row = () =>
+      only == null || more != null ? null : (opens.nodes.get(`event.${only.id}`) ?? null);
+    jump.go({
+      to: () => yoursAt(row()),
+      lands: () => moveScreenReaderFocus(row() ?? yoursTitle.current),
+    });
+  };
   const toTop = () => {
+    if (jump.isGoing()) return;
     scrollTo(0, !reduced);
     setTimeout(() => moveScreenReaderFocus(title.current), SETTLED_MS);
   };
@@ -183,7 +209,7 @@ export function TodayHomeScreen({
     </View>
   );
   const needs = <HomeNeeds needs={needsOf(events, now)} {...shown} />;
-  const yours = <HomeEvents events={events} {...shown} />;
+  const yours = <HomeEvents events={events} titleRef={yoursTitle} {...shown} />;
 
   const foot = phone
     ? tabBarFoot(insets.bottom) + PHONE_TAB_BAR + tokens.sizeHit
@@ -203,9 +229,9 @@ export function TodayHomeScreen({
           onLayout={({ nativeEvent }) => setTall(nativeEvent.layout.height)}
           testID="demo.todayHome.under"
         >
-          {panel != null && up && (
+          {panel != null && (
             <HomeFolded
-              {...{ panel, now, phone, speech }}
+              {...{ up, panel, now, phone, speech }}
               onTall={(folded) => {
                 foldedTall.current = folded;
                 bring();
@@ -217,6 +243,7 @@ export function TodayHomeScreen({
             ref={scroll}
             foot={foot}
             covered={covered}
+            tapGoesOn={jump.isGoing}
             style={styles.grow}
             contentContainerStyle={{
               paddingTop: PAGE_TOP,
@@ -236,6 +263,7 @@ export function TodayHomeScreen({
               placing.current = false;
               spot.touched();
             }}
+            onScrollBeginDrag={jump.stop}
             onContentSizeChange={(width, height) => {
               spot.grew(width, height);
               bring();
@@ -246,6 +274,7 @@ export function TodayHomeScreen({
           >
             <BandFirst band={band} above={PAGE_TOP} side={side} gap={gap} />
             <SwitchedNotice />
+            {others.length > 0 && <HomeAlso others={others} speech={speech} onPress={toOthers} />}
             <View
               onLayout={({ nativeEvent: { layout: laid } }) => {
                 spot.coverEnds(laid.y + laid.height);
@@ -269,7 +298,9 @@ export function TodayHomeScreen({
               <>
                 {needs}
                 {week}
-                {yours}
+                <View ref={yoursCard} collapsable={false}>
+                  {yours}
+                </View>
               </>
             ) : (
               <View

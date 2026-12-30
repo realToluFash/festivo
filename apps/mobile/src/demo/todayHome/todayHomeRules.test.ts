@@ -4,6 +4,7 @@ import {
   type AgendaRow,
   agendaDone,
   agendaOf,
+  alsoLiveOf,
   cardsOf,
   daysOff,
   groupsOf,
@@ -383,6 +384,30 @@ describe('your events (sc-203809)', () => {
 
     expect(card([nobody], now)).toEqual([['open', 'live', 'replies 0 0.4']]);
     expect(panelOf([nobody], now)?.arrivals).toBeNull();
+  });
+});
+
+describe('what is live beside the event that leads (sc-203809)', () => {
+  const also = (name: StateName) => {
+    const { events, now } = opened(name);
+
+    return alsoLiveOf(events, now).map(shortName);
+  };
+
+  it('is every other live event, in the order they stand in Your events', () => {
+    expect(also('live')).toEqual([]);
+    expect(also('twoLive')).toEqual(['open']);
+    expect(also('threeLive')).toEqual(['book', 'open']);
+  });
+
+  it('goes as the other event ends, and by name where two start together', () => {
+    const { events } = STATES.twoLive;
+    expect(alsoLiveOf(events, new Date('2026-11-05T20:59:59Z')).map(shortName)).toEqual(['open']);
+    expect(alsoLiveOf(events, new Date('2026-11-05T21:00:00Z'))).toEqual([]);
+
+    const held = { startsAt: '2026-11-05T17:00:00Z', endsAt: '2026-11-05T21:00:00Z' };
+    const tied = [openEvening(held), wedding()];
+    expect(alsoLiveOf(tied, new Date('2026-11-05T18:12:00Z')).map(shortName)).toEqual(['open']);
   });
 });
 
