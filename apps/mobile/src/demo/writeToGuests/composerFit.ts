@@ -13,12 +13,12 @@ export function keptOverKeys({
   line,
   keys,
 }: {
-  bar: number;
-  tools: number;
+  bar: number | null;
+  tools: number | null;
   line: number;
   keys: number;
 }): number | null {
-  return bar === 0 || tools === 0 ? null : bar + tools + RULES + LINES_IN_SIGHT * line + keys;
+  return bar == null || tools == null ? null : bar + tools + RULES + LINES_IN_SIGHT * line + keys;
 }
 
 /** How tall the band is over the page at its smaller size, or more than there ever is. */

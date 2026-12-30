@@ -112,6 +112,8 @@ const TITLE = 65;
 const FULL = 166;
 const SMALL = 101;
 const again = vi.fn();
+/** How far over the window's foot the box ends. */
+const under = { box: 0 };
 
 let host: HTMLElement;
 let root: Root;
@@ -191,7 +193,7 @@ beforeEach(() => {
   again.mockClear();
   Object.assign(HTMLElement.prototype, {
     measureInWindow(this: HTMLElement, tell: (...box: number[]) => void) {
-      tell(0, 0, 630, shell.window.height);
+      tell(0, 0, 630, shell.window.height - under.box);
     },
   });
   Object.assign(shell, {
@@ -202,12 +204,14 @@ beforeEach(() => {
     wentTo: [],
     tall: {
       'demo.write.bar': 67,
-      'demo.write.tools': 56,
+      'demo.write.tools': 0,
+      'demo.write.preview': 56,
       'demo.write.titled.laid': TITLE,
       'demo.write.band': 158,
     },
-    down: { 'demo.write.band': 0 },
+    down: { 'demo.write.band': 0, 'demo.write.preview': 0 },
   });
+  under.box = 0;
   keys.cover = 427;
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
@@ -217,6 +221,7 @@ afterEach(() => {
   act(() => root.unmount());
   host.remove();
   Object.assign(shell, {
+    reader: false,
     layout: 'phone',
     window: { width: 375, height: 812 },
     textScale: 1,
@@ -264,6 +269,29 @@ describe('what a new message keeps over the keyboard, offline at the largest tex
     shell.layout = 'portrait';
 
     expect(typed(FULL + TITLE)).toEqual({ over: 'whole', inPage: false, title: 'shown' });
+  });
+
+  it('counts what is under the box in the window it is in, though the keyboard was up before', () => {
+    under.box = 21;
+    shell.tall['demo.write.composer'] = 716;
+    expect(typed(SMALL - 21).inPage).toBe(false);
+    expect(typed(SMALL - 22).inPage).toBe(true);
+    under.box = 0;
+    shell.tall['demo.write.composer'] = 1024;
+    shell.window = { width: 834, height: 1194 };
+    shell.layout = 'portrait';
+
+    expect(typed(SMALL - 1).inPage).toBe(true);
+    expect(typed(SMALL).inPage).toBe(false);
+  });
+
+  it('says who it goes to over the message only where the title has its room too', () => {
+    shell.reader = true;
+    typed(SMALL + TITLE);
+    expect(find('demo.write.bar.who')).not.toBeNull();
+    typed(SMALL + TITLE - 1);
+
+    expect(find('demo.write.bar.who')).toBeNull();
   });
 
   it('gives the title the row the band leaves as Try again works, so that Send stays', () => {
@@ -372,7 +400,7 @@ describe('Try again of a band that is in the page (WG-13)', () => {
   });
 
   it('takes no press while the foot cuts it either, and none of it is seen there', () => {
-    shell.down = { 'demo.write.band': 100 };
+    shell.down['demo.write.band'] = 100;
     typed(0);
     expect(retry()?.dataset.touch).toBe('none');
     expect(find('demo.write.cover')).not.toBeNull();

@@ -10,10 +10,9 @@ it('keeps Close and Send, two whole lines, and Insert and Preview over the keybo
 });
 
 it('asks for nothing before both are measured', () => {
-  expect([{ bar: 0 }, { tools: 0 }].map((part) => keptOverKeys({ ...LARGEST, ...part }))).toEqual([
-    null,
-    null,
-  ]);
+  expect(
+    [{ bar: null }, { tools: null }].map((part) => keptOverKeys({ ...LARGEST, ...part })),
+  ).toEqual([null, null]);
 });
 
 it('keeps a band over the page on one row or two, and never on three', () => {

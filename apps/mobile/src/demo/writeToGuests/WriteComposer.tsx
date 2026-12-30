@@ -96,6 +96,13 @@ import { story } from './writeWords.ts';
 const INK2 = tokens.colorInkSecondary;
 const SIDE = 20;
 
+interface Tall {
+  bar: number | null;
+  /** To the end of the last. */
+  tools: number | null;
+  title: number;
+}
+
 export type Openers = Readonly<
   Record<'chipRef' | 'insertRef' | 'whenRef' | 'sendRef' | 'asRef', RefObject<ViewInstance | null>>
 >;
@@ -137,7 +144,7 @@ export function Composer({
   const { bottom } = useSafeAreaInsets();
   const { height } = useWholeWindow();
   const origin = useWindowOrigin();
-  const [short, setShort] = useState({ now: 0, still: 0 });
+  const [short, setShort] = useState({ now: 0, still: 0, of: 0 });
   const box = useRef<ViewInstance>(null);
   const content = useRef<BodyHandle>(null);
   const notice = useRef<ViewInstance>(null);
@@ -168,16 +175,23 @@ export function Composer({
   if (asOf != null && !begunOffline) setBegunOffline(true);
   // Kept once it is online again, or Send would move as Try again works.
   const apart = !phone && stacked && begunOffline;
-  const [tall, setTall] = useState({ bar: 0, tools: 0, title: 0 });
-  const tallOf = (which: keyof typeof tall) => (event: LayoutChangeEvent) => {
-    const { height: high } = event.nativeEvent.layout;
+  const [tall, setTall] = useState<Tall>({ bar: null, tools: null, title: 0 });
+  const tallIs = (which: keyof Tall, high: number) =>
     setTall((was) => (was[which] === high ? was : { ...was, [which]: high }));
+  const tallOf = (which: keyof Tall) => (event: LayoutChangeEvent) =>
+    tallIs(which, event.nativeEvent.layout.height);
+  // Their row is squeezed to nothing where the keyboard leaves it no room.
+  const onLastTool = (event: LayoutChangeEvent) => {
+    const { y, height: high } = event.nativeEvent.layout;
+    tallIs('tools', y + high);
   };
   const line = lineOf(size);
+  const clear = phone ? bottom - 14 : bottom;
+  const footUnder = keys > 0 ? Math.max(0, clear - keys) : Math.max(clear, 4);
   // Android's window has given the keys their room by now, and the page is measured as it was before.
   const overStill = Math.max(0, cover - short.still);
   const band = useBandPlace(
-    !phone && begunOffline ? keptOverKeys({ ...tall, line, keys: overStill }) : null,
+    !phone && begunOffline ? keptOverKeys({ ...tall, line, keys: overStill + footUnder }) : null,
     'under',
     apart ? tall.title : 0,
   );
@@ -201,9 +215,7 @@ export function Composer({
   const [caretAt, setCaretAt] = useState<number | null>(null);
   const [unfit, setUnfit] = useState<string | null>(null);
   // One that came and went would move the page, and Android would then bring the message back into sight and a screen reader with it.
-  const naming = keysUp && (rows.clipped || reader) && !previewing && unfit !== fit;
-  const clear = phone ? bottom - 14 : bottom;
-  const footUnder = keys > 0 ? Math.max(0, clear - keys) : Math.max(clear, 4);
+  const naming = keysUp && band.spared && (rows.clipped || reader) && !previewing && unfit !== fit;
   const go = () => {
     putKeysAway();
     act({ do: scheduled == null ? 'send' : 'keep' });
@@ -234,7 +246,11 @@ export function Composer({
       onLayout={() =>
         box.current?.measureInWindow((_x, y, _width, high) => {
           const now = height - (y - origin) - high;
-          setShort((was) => ({ now, still: keysUp ? was.still : now }));
+          setShort((was) => ({
+            now,
+            still: keysUp && was.of === height ? was.still : now,
+            of: height,
+          }));
         })
       }
       style={[styles.box, { paddingBottom: keys }]}
@@ -433,11 +449,7 @@ export function Composer({
           )}
         </View>
         <View style={styles.rule} />
-        <View
-          onLayout={tallOf('tools')}
-          style={[styles.foot, { paddingBottom: footUnder }]}
-          testID="demo.write.tools"
-        >
+        <View style={[styles.foot, { paddingBottom: footUnder }]} testID="demo.write.tools">
           <Pressable
             ref={insertRef}
             onPress={() => open('insert')}
@@ -456,6 +468,7 @@ export function Composer({
               putKeysAway();
               act({ do: 'preview', on: true });
             }}
+            onLayout={scheduled == null ? onLastTool : undefined}
             disabled={!ready}
             style={({ pressed }) => [styles.tool, pressed && styles.pressed]}
             accessibilityRole="button"
@@ -482,6 +495,7 @@ export function Composer({
             <Pressable
               ref={whenRef}
               onPress={() => open('when')}
+              onLayout={onLastTool}
               style={({ pressed }) => [styles.tool, pressed && styles.pressed]}
               accessibilityRole="button"
               accessibilityLabel={t('eventMessages.changeWhen')}
