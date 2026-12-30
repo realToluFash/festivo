@@ -19,7 +19,7 @@ interface Drawn {
   style?: unknown;
 }
 
-const device = vi.hoisted(() => ({ stacked: false }));
+const device = vi.hoisted(() => ({ stacked: false, scale: 1 }));
 
 vi.mock('react-native', () => {
   const flat = (style: unknown): object =>
@@ -32,6 +32,7 @@ vi.mock('react-native', () => {
         data-testid={testID}
         aria-label={accessibilityLabel}
         data-wide={(flat(style) as { width?: unknown }).width}
+        data-least={(flat(style) as { minWidth?: unknown }).minWidth}
       >
         {children}
       </div>
@@ -64,7 +65,7 @@ vi.mock('../overviewStages/StageMarks.tsx', () => ({
   Words: ({ children }: Drawn) => <span>{children}</span>,
   useMarkSize: (size: number) => size,
   useStacked: () => device.stacked,
-  useTextScale: () => 1,
+  useTextScale: () => device.scale,
 }));
 vi.mock('../pressedRow.tsx', () => ({
   Pressable: ({ children, testID, accessibilityLabel, onPress }: Drawn) => (
@@ -117,7 +118,7 @@ function draw(state: StateName, Card: 'needs' | 'week' | 'events') {
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  device.stacked = false;
+  Object.assign(device, { stacked: false, scale: 1 });
   went.mockClear();
   root = createRoot(box);
 });
@@ -139,6 +140,14 @@ describe('what needs you (sc-203809)', () => {
     expect(rows).toHaveLength(4);
     act(() => rows[2]?.click());
     expect(went).toHaveBeenLastCalledWith('need', 'evt-wed-4.finalNumbers');
+  });
+
+  it('keeps its count round, as wide as the words are tall', () => {
+    draw('planning', 'needs');
+    expect(box.querySelector('header [data-least]')?.getAttribute('data-least')).toBe('22');
+    device.scale = 3.571;
+    draw('planning', 'needs');
+    expect(box.querySelector('header [data-least]')?.getAttribute('data-least')).toBe('54');
   });
 
   it('says so where nothing does', () => {

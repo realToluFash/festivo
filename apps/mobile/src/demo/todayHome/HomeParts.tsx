@@ -3,7 +3,13 @@ import { StyleSheet, View } from 'react-native';
 
 import { Glyph } from '../../components/Glyph.tsx';
 import { tokens } from '../../theme/tokens.ts';
-import { AtFirstLine, Words, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
+import {
+  AtFirstLine,
+  Words,
+  useMarkSize,
+  useStacked,
+  useTextScale,
+} from '../overviewStages/StageMarks.tsx';
 import { BOARD, type Jewel, jewelFill } from '../overviewStages/overviewStagesTokens.ts';
 import { Pressable } from '../pressedRow.tsx';
 import type { HomeEvent } from './todayHomeSample.ts';
@@ -104,15 +110,19 @@ export function StatePill({ tone, children }: { tone: keyof typeof TONES; childr
   );
 }
 
+const COUNT = { size: 12.5, line: 1.2 };
+
+/** A count in a disc: as wide as it is tall at any text size. */
 export function CountBadge({ count, jewel }: { count: number; jewel: Jewel }) {
-  const side = useMarkSize(22);
+  const { size, line } = COUNT;
+  const side = Math.max(useMarkSize(22), Math.ceil(size * line * useTextScale()));
 
   return (
     <View
       {...unheard}
       style={[styles.badge, { minWidth: side, minHeight: side }, jewelFill(jewel)]}
     >
-      <Words size={12.5} line={1.2} weight="bold" ink={tokens.colorInkOnDark} figures>
+      <Words {...COUNT} weight="bold" ink={tokens.colorInkOnDark} figures>
         {String(count)}
       </Words>
     </View>
