@@ -8,6 +8,7 @@ use App\Integrations\Ses\SesTransportFactory;
 use Psl\Encoding\Base64;
 use Psl\Json;
 use Psl\Type;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\Mailer\Envelope;
@@ -27,14 +28,14 @@ final class SesMailer implements MailerInterface
     private readonly TransportInterface $transport;
 
     /** @param list<MockResponse> $answers */
-    public function __construct(private array $answers = [])
+    public function __construct(private array $answers = [], ?LoggerInterface $logger = null)
     {
         $client = new MockHttpClient(function (string $method, string $url, array $options): MockResponse {
             $this->sent[] = self::read($url, Type\string()->coerce($options['body']));
 
             return \array_shift($this->answers) ?? new MockResponse('{"MessageId":"0102018f-example-000000"}');
         });
-        $this->transport = new SesTransportFactory(null, $client)->create(Dsn::fromString(self::DSN));
+        $this->transport = new SesTransportFactory(null, $client, $logger)->create(Dsn::fromString(self::DSN));
     }
 
     public function send(RawMessage $message, ?Envelope $envelope = null): void

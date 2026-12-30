@@ -8,7 +8,12 @@ import { BarPill, SheetBar, WideButton, pressRound } from './WriteParts.tsx';
 
 type Told = (event: { nativeEvent: { layout: { y: number; width: number } } }) => void;
 type Lines = (event: { nativeEvent: { lines: readonly string[] } }) => void;
-const laid = vi.hoisted(() => ({ out: [] as Told[], title: null as Lines | null, scale: 1 }));
+const laid = vi.hoisted(() => ({
+  out: [] as Told[],
+  stacked: false,
+  title: null as Lines | null,
+  scale: 1,
+}));
 const { Drawn } = vi.hoisted(() => ({
   Drawn: ({
     children,
@@ -78,14 +83,17 @@ vi.mock('../Measured.tsx', () => ({
 }));
 vi.mock('../SteadyWords.tsx', () => ({ SteadyWords: () => null }));
 vi.mock('../overviewStages/StageMarks.tsx', () => ({
-  useStacked: () => false,
   AtFirstLine: Drawn,
   Hairline: () => null,
   Mark: () => null,
   PillWords: Drawn,
   Words: Drawn,
   useMarkSize: (size: number) => size,
+  useStacked: () => laid.stacked,
   useTextScale: () => laid.scale,
+}));
+vi.mock('../WholeLine.tsx', () => ({
+  WholeLine: ({ children }: { children: string }) => <q>{children}</q>,
 }));
 
 let host: HTMLElement;
@@ -93,8 +101,7 @@ let root: Root;
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  laid.out = [];
-  laid.scale = 1;
+  Object.assign(laid, { out: [], stacked: false, scale: 1 });
   host = document.createElement('div');
   root = createRoot(host);
 });
@@ -318,4 +325,19 @@ it('never breaks a wide button’s word at its hyphen, and says it as written', 
 
   expect(button?.textContent).toBe('Envoyer par e-\u2060mail uniquement');
   expect(button?.getAttribute('aria-label')).toBe(label);
+});
+
+it.each([
+  [false, null],
+  [true, 'Continuar a editar'],
+])('steps a wide button’s words down whole from the first accessibility size: %s', (on, whole) => {
+  laid.stacked = on;
+  act(() =>
+    root.render(
+      <WideButton label="Continuar a editar" kind="main" onPress={() => undefined} testID="only" />,
+    ),
+  );
+
+  expect(host.textContent).toBe('Continuar a editar');
+  expect(host.querySelector('q')?.textContent ?? null).toBe(whole);
 });

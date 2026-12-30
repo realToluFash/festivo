@@ -3269,7 +3269,7 @@ export function EventMessages({
                 id: first.id,
                 nativeID: messageRowFocusId(row.id),
                 title: messageTitle(t, first),
-                titleLines: first.kind === 'change' ? 0 : 1,
+                titleLines: first.kind === 'change' || first.state === 'sent' ? 0 : 1,
                 ...(unconfirmedPreview ?? shownAt(counting, heard)),
                 ref,
                 selected,
@@ -3901,7 +3901,7 @@ export function EventMessages({
           billing={billing}
           closed={closedWords}
           head={header}
-          bottom={phone ? Math.max(insets.bottom, tokens.spaceLg) : tokens.spaceLg}
+          bottom={phone ? Math.max(insets.bottom, tokens.spaceLg) : 0}
           gutter={phone ? tokens.spaceXxl : 0}
           onChanged={again}
           onResend={(channels) => setOpen({ ...open, resend: channels })}
@@ -4499,6 +4499,7 @@ export function EventMessages({
             size={26}
             weight="bold"
             accessibilityRole="header"
+            style={styles.reachedName}
           >
             {title}
           </Text>
@@ -4548,7 +4549,7 @@ export function EventMessages({
               closed={closedWords}
               head={reachedHead}
               headRef={phone && !noRecipientsLeft ? undefined : headRef}
-              bottom={phone ? Math.max(insets.bottom, tokens.spaceLg) : tokens.spaceLg}
+              bottom={phone ? Math.max(insets.bottom, tokens.spaceLg) : 0}
               gutter={phone ? tokens.spaceXxl : 0}
               onChanged={again}
               onResend={(channels) =>
@@ -6159,6 +6160,7 @@ const styles = StyleSheet.create({
   reachedPhone: { gap: tokens.spaceXl },
   reachedTop: { minHeight: 48, flexDirection: 'row', alignItems: 'center' },
   reachedTitle: { gap: tokens.spaceXxs },
+  reachedName: { letterSpacing: -0.5, lineHeight: 26 * 1.15 },
   reachedPane: { gap: tokens.spaceSm },
   secondary: { color: tokens.colorInkSecondary },
   middle: { textAlign: 'center' },

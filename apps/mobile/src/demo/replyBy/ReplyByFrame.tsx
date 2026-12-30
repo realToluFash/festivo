@@ -1,5 +1,5 @@
 import { type ReactNode, type RefObject, useRef, useState } from 'react';
-import { Animated, StyleSheet, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useSendingWords } from '../../components/ReadOut.tsx';
@@ -14,7 +14,12 @@ import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
 import { useArrival, useRise } from '../layerHooks.ts';
 import { Words, useStacked } from '../overviewStages/StageMarks.tsx';
 import { Wording } from '../WholeLine.tsx';
-import { type BodyHandle, LayerBody, useWholeWindow } from '../writeToGuests/WriteLayer.tsx';
+import {
+  type BodyHandle,
+  LayerBody,
+  useKeysAtFoot,
+  useWholeWindow,
+} from '../writeToGuests/WriteLayer.tsx';
 import { SheetBar, WideButton } from '../writeToGuests/WriteParts.tsx';
 
 const SIDE = 20;
@@ -41,6 +46,8 @@ export function ReplyByFrame({
   onCancel,
   over,
   body,
+  still = false,
+  inMenu = true,
   children,
   testID,
 }: {
@@ -52,6 +59,10 @@ export function ReplyByFrame({
   /** The screen reader comes back to the title from a question, and to the field from the picker. */
   over: 'question' | 'picker' | null;
   body: RefObject<BodyHandle | null>;
+  /** Something in it is being dragged. */
+  still?: boolean;
+  /** On an iPad on its side the page behind has the event in its menu. */
+  inMenu?: boolean;
   children: ReactNode;
   testID: string;
 }) {
@@ -59,6 +70,7 @@ export function ReplyByFrame({
   const phone = layout === 'phone';
   const insets = useSafeAreaInsets();
   const { width, height } = useWholeWindow();
+  const keys = useKeysAtFoot();
   const stacked = useStacked();
   const heading = useArrival(over === 'question');
   const unseen = useRef<TextHandle>(null);
@@ -67,8 +79,8 @@ export function ReplyByFrame({
   const waits = verb.busyLabel != null;
   const page = phone ? width : Math.min(DIALOG, width - 2 * EDGE);
   const turns = { all: [verb.label, verb.saving], wide: page - 2 * SIDE };
-  // An iPad on its side shows the event in the menu, out of a screen reader's reach behind the layer.
-  const beside = layout === 'landscape';
+  // Behind the layer the menu is out of a screen reader's reach, so the title says the event.
+  const beside = layout === 'landscape' && inMenu;
   const said = beside ? `${title}, ${event}` : title;
   const named = !beside && (
     <Words size={13} line={1.35} ink={tokens.colorInkSecondary} figures accessible>
@@ -103,6 +115,7 @@ export function ReplyByFrame({
   );
   const { column, measure } = useFormColumn(bar(false, true), false);
   useSendingWords(column ? verb.busyLabel : undefined);
+  const foot = layout === 'portrait' ? 28 : 24;
 
   return (
     <Behind
@@ -110,66 +123,84 @@ export function ReplyByFrame({
       style={[StyleSheet.absoluteFill, !phone && styles.scrim]}
       testID={testID}
     >
-      <View style={[styles.fill, !phone && styles.centred]}>
-        <Animated.View
-          style={[
-            styles.page,
-            phone
-              ? [styles.fill, { paddingTop: insets.top }]
-              : [
-                  styles.dialog,
-                  {
-                    width: page,
-                    maxHeight: height - insets.top - insets.bottom - 2 * EDGE,
-                    paddingTop: layout === 'portrait' ? 13 : 0,
-                  },
-                ],
-            { transform: [{ translateY: rise }] },
-          ]}
-          accessibilityViewIsModal={over == null}
-          onAccessibilityEscape={onCancel}
+      {!phone && (
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={onCancel}
+          accessible={false}
+          focusable={false}
+          testID={`${testID}.outside`}
+        />
+      )}
+      {/* What slides holds its size while the keys move, as WriteLayer's Riser has it. */}
+      <Animated.View
+        style={[StyleSheet.absoluteFill, { transform: [{ translateY: rise }] }]}
+        pointerEvents="box-none"
+      >
+        <View
+          style={[styles.fill, !phone && [styles.centred, { paddingBottom: keys }]]}
+          pointerEvents="box-none"
         >
-          {measure}
-          {bar(true, !column)}
-          <LayerBody
-            handle={body}
-            hugs={!phone}
-            foot={phone ? insets.bottom + 24 : layout === 'portrait' ? 28 : 24}
-            onMore={setMore}
-            testID={`${testID}.body`}
+          <View
+            style={[
+              styles.page,
+              phone
+                ? [styles.fill, { paddingTop: insets.top, paddingBottom: keys }]
+                : [
+                    styles.dialog,
+                    {
+                      width: page,
+                      maxHeight: height - keys - insets.top - insets.bottom - 2 * EDGE,
+                      paddingTop: beside ? 0 : 13,
+                    },
+                  ],
+            ]}
+            accessibilityViewIsModal={over == null}
+            onAccessibilityEscape={onCancel}
           >
-            <View style={styles.body}>
-              {column && (
-                <View style={styles.heads}>
-                  {named}
-                  <Wording
-                    ref={heading}
-                    size={17}
-                    line={1.35}
-                    weight="bold"
-                    accessible
-                    heading
-                    label={said}
-                  >
-                    {title}
-                  </Wording>
-                </View>
-              )}
-              {children}
-              {column && (
-                <WideButton
-                  label={verb.busyLabel ?? verb.label}
-                  turns={turns}
-                  kind={verb.off || waits ? 'off' : 'main'}
-                  onPress={verb.onPress}
-                  testID={`${testID}.save`}
-                />
-              )}
-            </View>
-          </LayerBody>
-          <MoreFade on="page" shown={more} />
-        </Animated.View>
-      </View>
+            {measure}
+            {bar(true, !column)}
+            <LayerBody
+              handle={body}
+              hugs={!phone}
+              foot={phone && keys === 0 ? insets.bottom + 24 : foot}
+              onMore={setMore}
+              still={still}
+              testID={`${testID}.body`}
+            >
+              <View style={styles.body}>
+                {column && (
+                  <View style={styles.heads}>
+                    {named}
+                    <Wording
+                      ref={heading}
+                      size={17}
+                      line={1.35}
+                      weight="bold"
+                      accessible
+                      heading
+                      label={said}
+                    >
+                      {title}
+                    </Wording>
+                  </View>
+                )}
+                {children}
+                {column && (
+                  <WideButton
+                    label={verb.busyLabel ?? verb.label}
+                    turns={turns}
+                    kind={verb.off || waits ? 'off' : 'main'}
+                    onPress={verb.onPress}
+                    testID={`${testID}.save`}
+                  />
+                )}
+              </View>
+            </LayerBody>
+            <MoreFade on="page" shown={more && keys === 0} />
+          </View>
+        </View>
+      </Animated.View>
     </Behind>
   );
 }

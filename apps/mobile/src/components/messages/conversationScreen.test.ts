@@ -334,10 +334,18 @@ describe('Who it reached on a phone (sc-3966, ux #131070)', () => {
       /<View style=\{styles\.reachedPhone\}>\s*<View style=\{styles\.reachedTop\}>/,
     );
     expect(messages).toContain('reachedPhone: { gap: tokens.spaceXl },');
+    expect(reached).toMatch(/style=\{styles\.reachedName\}\s*>\s*\{title\}/);
+    expect(messages).toContain('reachedName: { letterSpacing: -0.5, lineHeight: 26 * 1.15 },');
     expect(reached.indexOf('styles.reachedTop')).toBeLessThan(
       reached.indexOf('styles.reachedTitle'),
     );
     expect(reached.indexOf('styles.reachedTitle')).toBeLessThan(reached.indexOf('{reachedLine}'));
+  });
+
+  it('leaves the room under Resend to the tablet’s pane, as the demo does', () => {
+    expect(
+      messages.match(/bottom=\{phone \? Math\.max\(insets\.bottom, tokens\.spaceLg\) : 0\}/g),
+    ).toHaveLength(2);
   });
 
   it('shows the sent metadata in every layout’s Who it reached header regardless of who is left', () => {
