@@ -16,6 +16,7 @@ const heard = vi.hoisted(() => ({
   typed: null as string | null,
   moved: [] as { words: string; move: () => void }[],
   place: null as string | null,
+  blank: 0,
 }));
 const laid = vi.hoisted(() => ({ tops: new Map<string, readonly [number, number]>() }));
 
@@ -79,17 +80,24 @@ vi.mock('react-native', () => {
     data,
     renderItem,
     ListHeaderComponent,
+    testID,
   }: {
+    testID?: string;
     data: readonly unknown[];
     renderItem: (one: { item: unknown; index: number }) => ReactNode;
     ListHeaderComponent?: ReactNode;
   }) => (
-    <>
+    <div
+      data-testid={testID}
+      onClick={({ target, currentTarget }) => {
+        if (target === currentTarget) heard.blank += 1;
+      }}
+    >
       {ListHeaderComponent}
       {data.map((item, index) => (
         <section key={index}>{renderItem({ item, index })}</section>
       ))}
-    </>
+    </div>
   );
 
   return {
@@ -304,7 +312,7 @@ let root: Root;
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers();
-  Object.assign(heard, { typed: null, moved: [], place: null });
+  Object.assign(heard, { typed: null, moved: [], place: null, blank: 0 });
   laid.tops.clear();
   host = document.createElement('div');
   document.body.append(host);
@@ -459,6 +467,30 @@ describe.each(DEVICES)('Nobody who is coming matches, on %s (sc-190524)', (_, De
       true,
       null,
     ]);
+  });
+});
+
+describe('the blank under what an iPad’s list found (sc-190524)', () => {
+  const LIST = 'demo.seatingPad.guests.list';
+
+  it('takes no more of a quick tap, which would put the keyboard away, and answers the next', () => {
+    act(() =>
+      root.render(
+        <SpeechProvider language="en">
+          <Pad state="plan" />
+        </SpeechProvider>,
+      ),
+    );
+    press('tray');
+    types('Williams');
+    press(INCLUDE);
+    vi.advanceTimersByTime(80);
+    press(LIST);
+    expect(heard.blank).toBe(0);
+
+    vi.advanceTimersByTime(600);
+    press(LIST);
+    expect(heard.blank).toBe(1);
   });
 });
 
