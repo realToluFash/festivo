@@ -26,7 +26,7 @@ export function EditReplyBy({
   const { event, replyBy } = told;
   const [version, setVersion] = useState(0);
   const [asks, setAsks] = useState<'latest' | 'events' | null>(null);
-  const { flow, send, readLatest } = usePart({
+  const { flow, send, readLatest, stopReading } = usePart({
     part: 'replyBy',
     server,
     onRefused: (refusal) => onTold(refusedNow(refusal)),
@@ -85,6 +85,7 @@ export function EditReplyBy({
               ),
               locks: locks(flow),
               waits: flow.waits === 'latest',
+              onLeave: stopReading,
               question:
                 asks == null
                   ? null

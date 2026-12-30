@@ -22,6 +22,11 @@ it.each([
   'seatingRoom/SeatingRoomParts.tsx',
   'seatingRoom/SeatingRoomPlaces.tsx',
   'seatingRoom/SeatingRoomTray.tsx',
+  'todayHome/HomeEvents.tsx',
+  'todayHome/HomeNeeds.tsx',
+  'todayHome/HomeNow.tsx',
+  'todayHome/HomeParts.tsx',
+  'todayHome/HomeWeek.tsx',
   'writeToGuests/WriteList.tsx',
   'writeToGuests/WriteParts.tsx',
 ])('has every row a phone’s page presses known at its foot (sc-190505): %s', (file) => {
@@ -44,9 +49,12 @@ it.each([
   expect(source(file)).toMatch(/(?:ref=\{|const whole = )useWholeRow\(\w*\)/u);
 });
 
-it('lets what falls between the tabs through to such a page (sc-190505)', () => {
-  const bar = source('events/EventFrame.tsx');
+it.each(['TopBars.tsx', 'events/EventFrame.tsx'])(
+  'lets what falls between the tabs through to such a page (sc-190505): %s',
+  (file) => {
+    const bar = source(file);
 
-  expect(bar).toContain('const goesOn = useTouchesGoOn();');
-  expect(bar).toContain("pointerEvents={goesOn ? 'box-none' : 'auto'}");
-});
+    expect(bar).toContain('const goesOn = useTouchesGoOn();');
+    expect(bar).toContain("pointerEvents={goesOn ? 'box-none' : 'auto'}");
+  },
+);

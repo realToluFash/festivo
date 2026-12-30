@@ -38,6 +38,8 @@ export function PartNotice({
   testID: string;
 }) {
   const { t } = speech;
+  const notRead = flow.notRead ? said(speech, 'notRead') : null;
+  useReadOut(notRead, { interrupts: true, quietAtMount: true });
 
   switch (flow.refusal) {
     case null:
@@ -50,7 +52,7 @@ export function PartNotice({
           look="ruby"
           urgent
           title={t('eventEdit.changedElsewhere')}
-          line={flow.notRead ? said(speech, 'notRead') : undefined}
+          line={notRead ?? undefined}
           alike
           fix={{
             label: t('eventEdit.showLatest'),

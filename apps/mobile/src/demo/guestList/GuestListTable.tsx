@@ -14,6 +14,7 @@ import { stacksOnTablet } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Words, useTextScale } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
+import { CheckInButton } from './CheckInButton.tsx';
 import { EventKept, restsAt } from './EventKept.tsx';
 import {
   AllergyChip,
@@ -21,7 +22,6 @@ import {
   CountLine,
   DraftCard,
   EmptyCard,
-  FilledButton,
   Fold,
   LOOK,
   NeedTag,
@@ -446,15 +446,7 @@ function Table({ props, upright }: { props: ListProps; upright: boolean }) {
               opener={reminder}
             />
           )}
-          {stage === 'day' && (
-            <FilledButton
-              label={WORDS.checkIn}
-              glyph="tick"
-              full={false}
-              onPress={() => props.onElse(WORDS.checkIn)}
-              testID="demo.guestList.checkIn"
-            />
-          )}
+          {stage === 'day' && <CheckInButton full={false} onElse={props.onElse} />}
           <View style={styles.grow} />
           {view.narrowed && (
             <CountLine view={view} guests={totals.guests} onChoice={props.onChoice} />

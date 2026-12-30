@@ -34,7 +34,7 @@ export const BOLD_TEXT_SCREENS: readonly BoldTextBoard[] = [
   {
     title: 'Home · Today, as an organiser',
     what: 'Lines in SemiBold under titles in Bold',
-    href: '/demo/today',
+    href: '/demo/today?moment=plan',
   },
   { title: 'Settings', what: 'The list and your account', href: '/demo/settings' },
   {

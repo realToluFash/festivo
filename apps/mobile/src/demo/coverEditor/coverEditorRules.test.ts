@@ -440,9 +440,9 @@ describe('the keyboard', () => {
 
   it('is told of every field, or Android leaves the one typed in under it', () => {
     for (const name of ['CoverBehind.tsx', 'CoverEditorKit.tsx']) {
-      const fields = source(name).match(/<TextField\b/gu) ?? [];
+      const fields = source(name).match(/<DrawnField\b/gu) ?? [];
       const boxed =
-        source(name).match(/<FieldBox>\s*<(Label|Words|Wording)\b[^<]*<\/\1>\s*<TextField\b/gu) ??
+        source(name).match(/<FieldBox>\s*<(Label|Words|Wording)\b[^<]*<\/\1>\s*<DrawnField\b/gu) ??
         [];
 
       expect(fields.length).toBeGreaterThan(0);
