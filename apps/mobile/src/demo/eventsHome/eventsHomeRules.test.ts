@@ -550,8 +550,8 @@ describe('the words in each language', () => {
         'Prévu\u00a0: sam. 27 juin · Annulé le lun. 22 juin',
       ],
       [
-        'Previsto: de sexta, 25 até domingo, 27/09 · Cancelado a quarta, 9/09',
-        'Previsto: sábado, 27/06 · Cancelado a segunda, 22/06',
+        'Previsto: de sexta, 25 até domingo, 27/09 · Cancelado: quarta, 9/09',
+        'Previsto: sábado, 27/06 · Cancelado: segunda, 22/06',
       ],
     ]);
   });

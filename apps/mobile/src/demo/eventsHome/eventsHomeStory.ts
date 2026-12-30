@@ -110,7 +110,7 @@ export const EVENTS_STORY = {
     pastFound_one: '{{count, number}} anterior',
     pastFound_other: '{{count, number}} anteriores',
     pastFound_many: '{{count, number}} anteriores',
-    calledOff: 'Previsto: {{planned}} · Cancelado a {{cancelled}}',
+    calledOff: 'Previsto: {{planned}} · Cancelado: {{cancelled}}',
     backwards: 'A data final não pode ser anterior à inicial.',
     viewDrafts_one: 'Ver {{count, number}} rascunho',
     viewDrafts_other: 'Ver {{count, number}} rascunhos',
