@@ -38,6 +38,8 @@ export interface Stations {
   courses: readonly CourseRow[];
   dishedAt: Readonly<Record<string, string>>;
   walk: readonly string[];
+  /** Tonight's roster where it is not the sample's own. */
+  roster?: readonly Person[];
 }
 
 export type Panel =
@@ -327,7 +329,11 @@ export function stationOf(state: Stations, personId: string): Station | undefine
 }
 
 export function personById(personId: string): Person {
-  return ROSTER.find((one) => one.id === personId) as Person;
+  return [...ROSTER, LONG_LEAD].find((one) => one.id === personId) as Person;
+}
+
+export function rosterOf(state: Stations): readonly Person[] {
+  return state.roster ?? ROSTER;
 }
 
 export function shiftOf(person: Person): string {
@@ -422,7 +428,7 @@ export function setLead(state: Stations, stationId: string, personId: string | n
 }
 
 export function noStation(state: Stations): Person[] {
-  return ROSTER.filter((one) => stationOf(state, one.id) == null);
+  return rosterOf(state).filter((one) => stationOf(state, one.id) == null);
 }
 
 export function noStationLine(state: Stations): string {
@@ -480,6 +486,15 @@ export const ROSTER: readonly Person[] = [
   person('sade', 'Sade Lawal', 'Bar', '16:00', '01:00'),
   person('bola', 'Bola Ajayi', 'Bar', '16:00', '01:00'),
 ];
+
+/** A name of 50 characters, for the narrowest row a lead's name and badge share (sc-221302). */
+export const LONG_LEAD = person(
+  'ronkeLong',
+  'Ronke Oluwafunmilayo Adebayo-Ogunlesi Alade-Bakare',
+  'Pass',
+  '16:00',
+  '00:00',
+);
 
 const place = (id: string, name: string, people: string[] = [], lead: string | null = null) =>
   ({ id, name, kind: 'place', tables: 0, people, lead }) satisfies Station;
@@ -565,6 +580,18 @@ function start(o: Partial<StationsStart> & Pick<StationsStart, 'name' | 'note'>)
   };
 }
 
+function longLead(): Stations {
+  const all = base();
+
+  return {
+    ...all,
+    roster: ROSTER.map((one) => (one.id === 'ronke' ? LONG_LEAD : one)),
+    stations: all.stations.map((one) =>
+      one.id === PASS ? { ...one, people: [LONG_LEAD.id, 'yinka'], lead: LONG_LEAD.id } : one,
+    ),
+  };
+}
+
 function withoutStaff(): Stations {
   const all = base();
 
@@ -584,6 +611,12 @@ const STATES = {
     start({
       name: 'Populated',
       note: 'Places with the Pass first, sections with their table count, who is on each, and what each station serves.',
+    }),
+  longLead: () =>
+    start({
+      name: 'A lead with a name of 50 characters',
+      note: 'At 320 px the Lead badge goes under the name whole.',
+      state: longLead(),
     }),
   tonight: () =>
     start({
@@ -784,6 +817,7 @@ export const STATIONS_PAGES: readonly { name: string; states: readonly DemoLink[
     states: (
       [
         'populated',
+        'longLead',
         'people',
         'readOnly',
         'noFloorLead',
