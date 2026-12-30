@@ -19,6 +19,7 @@ import { Confetti, type Piece } from './Cover.tsx';
 import { EventMesh, eventColour } from './EventMesh.tsx';
 import { Glyph } from './Glyph.tsx';
 import { Fill, PhotoFill, hidden } from './EventThumb.tsx';
+import { heardOnly } from './heardOnly.ts';
 import { CardSays, GlassTag, OnCard, StepButton, SummaryCard } from './Summary.tsx';
 import { Text, type TextHandle } from './Text.tsx';
 import type { CoverLayout } from './TodayCover.tsx';
@@ -158,7 +159,7 @@ function DayTiles({ event, now, locale }: { event: Shown; now: Date; locale: str
           <View
             key={tile.key}
             style={[styles.tile, styles.tileGap]}
-            accessible
+            {...heardOnly()}
             accessibilityLabel={t('eventsScreen.moreDays', { count: tile.hidden })}
           >
             <View style={[StyleSheet.absoluteFill, styles.tileGlass]} />
@@ -170,7 +171,7 @@ function DayTiles({ event, now, locale }: { event: Shown; now: Date; locale: str
           <View
             key={tile.key}
             style={[styles.tile, tile.today && styles.tileToday]}
-            accessible
+            {...heardOnly()}
             accessibilityLabel={
               tile.today ? `${today}, ${tile.day}` : `${tile.weekday} ${tile.day}`
             }
@@ -235,7 +236,7 @@ function CardFoot({
       <View
         style={styles.foot}
         pointerEvents="none"
-        accessible
+        {...heardOnly()}
         accessibilityLabel={[
           ...(step.you ? [t('timeline.owner_you')] : []),
           ...(step.overdue ? [t('timeline.overdue')] : []),
