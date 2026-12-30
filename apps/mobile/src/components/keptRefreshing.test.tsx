@@ -90,3 +90,9 @@ it('is seen, turning and read while it shows', () => {
   });
   expect(run.start).toHaveBeenCalledOnce();
 });
+
+it('shows the words it is handed, as the demo hands it Portuguese', () => {
+  act(() => root.render(<KeptRefreshing testID="reload" showing words="A atualizar…" />));
+
+  expect(host.textContent).toBe('A atualizar…');
+});
