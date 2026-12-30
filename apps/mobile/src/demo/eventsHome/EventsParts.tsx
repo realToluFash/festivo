@@ -46,6 +46,11 @@ export function useWidest(
   };
 }
 
+/** A number and the word after it on one line, as "7 Nov" and "2 upcoming" are. */
+export function numbersHeld(words: string): string {
+  return words.replace(/(\d) /gu, '$1\u00a0');
+}
+
 /** An action in words alone, 44 points tall. */
 export function TextAction({
   label,

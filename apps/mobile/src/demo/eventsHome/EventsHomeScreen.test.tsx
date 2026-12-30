@@ -378,7 +378,7 @@ describe('searching Events (sc-204075)', () => {
     expect(drawn('tabs')).not.toBeNull();
     wait(1);
     expect(drawn('tabs')).toBeNull();
-    expect(words('summary')).toBe('1 match across all events');
+    expect(words('summary')).toBe('1\u00a0match across all events');
     expect(page.said).toContain('1 match across all events');
 
     press('search.clear');

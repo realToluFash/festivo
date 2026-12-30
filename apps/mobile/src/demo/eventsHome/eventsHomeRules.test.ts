@@ -442,7 +442,7 @@ describe('Past in tens', () => {
     expect(pageOf(23, 10)).toEqual({ shown: 10, more: 10 });
     expect(pageOf(11, 10)).toEqual({ shown: 10, more: 1 });
     expect(pageOf(10, 10)).toEqual({ shown: 10, more: 0 });
-    expect(footWords(10, 13, en)).toBe('Showing 10 of 13 · Sorted by date');
+    expect(footWords(10, 13, en)).toBe('Showing 10\u00a0of\u00a013 · Sorted by date');
     expect(footWords(13, 13, en)).toBe('13 events · Sorted by date');
     expect(startOf('morePast').events.filter(({ status }) => status === 'ended')).toHaveLength(23);
   });

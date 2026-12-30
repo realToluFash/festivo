@@ -78,7 +78,8 @@ const ENGLISH = {
   viewDrafts: (count: number) => `View ${count} ${count === 1 ? 'draft' : 'drafts'}`,
   opensIn: (step: string, event: string) => `${step}. Opens it in ${event}`,
   showMore: (count: number) => `Show ${count} more`,
-  showing: (shown: number, total: number) => `Showing ${shown} of ${total} · Sorted by date`,
+  showing: (shown: number, total: number) =>
+    `Showing ${shown}\u00a0of\u00a0${total} · Sorted by date`,
   calledOff: (planned: string, on: string) => `Planned for ${planned} · Called off on ${on}`,
 };
 

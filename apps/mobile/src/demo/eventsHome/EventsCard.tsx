@@ -30,7 +30,7 @@ import {
   placeWords,
 } from './eventsHomeWords.ts';
 import type { Goes } from './eventsPlaces.ts';
-import { WhitePill } from './EventsParts.tsx';
+import { WhitePill, numbersHeld } from './EventsParts.tsx';
 
 const ON = tokens.colorInkOnDark;
 /** The tiles only repeat the dates, so they stop growing here. */
@@ -267,7 +267,7 @@ export function EventsCard({
         {event.name}
       </Wording>
       <Words size={14.5} line={1.4} weight="medium" ink={ON} figures>
-        {`${days} · ${place}`}
+        {`${numbersHeld(days)} · ${place}`}
       </Words>
     </Pressable>
   );

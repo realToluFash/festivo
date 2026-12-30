@@ -20,7 +20,7 @@ import { TopBell } from '../TopBars.tsx';
 import { Wording } from '../WholeLine.tsx';
 import type { Tab, Tile, Totals } from './eventsHomeRules.ts';
 import { TAB_WORDS, searchOffWords, settled, tileWords } from './eventsHomeWords.ts';
-import { FilledPill, RAISED, TextAction, useWidest } from './EventsParts.tsx';
+import { FilledPill, RAISED, TextAction, numbersHeld, useWidest } from './EventsParts.tsx';
 
 const TABS = ['upcoming', 'drafts', 'past'] as const satisfies readonly Tab[];
 
@@ -70,7 +70,7 @@ export function TitleRow({
             accessible
             testID="demo.eventsHome.summary"
           >
-            {summary}
+            {numbersHeld(summary)}
           </Words>
         )}
       </View>
@@ -237,6 +237,7 @@ const FIELD_EDGE = 2;
 
 function SearchField({
   typed,
+  size,
   off,
   speech,
   field,
@@ -246,6 +247,8 @@ function SearchField({
   onClear,
 }: {
   typed: string;
+  /** Of its words, before the reader's text size. */
+  size: number;
   off: boolean;
   speech: Speech;
   field: RefObject<TextInputInstance | null>;
@@ -288,14 +291,14 @@ function SearchField({
           onBlur={() => setFocused(false)}
           editable={!off}
           hint={hint}
-          size={16 * fontScale}
+          size={size * fontScale}
           ink={tokens.colorInkSecondary}
           autoCorrect={false}
           spellCheck={false}
           autoCapitalize="none"
           returnKeyType="search"
           allowFontScaling={false}
-          style={[styles.input, { fontSize: 16 * fontScale }]}
+          style={[styles.input, { fontSize: size * fontScale }]}
           accessibilityLabel={hint}
           testID="demo.eventsHome.search.field"
         />
@@ -318,11 +321,11 @@ function SearchField({
   );
 }
 
-const CLEAR = tokens.sizeHit - tokens.spaceMd;
-const FIELD_SIDES = 2 * tokens.spacePillEnd + tokens.spaceMd + CLEAR;
+const HINT = 16;
+const FIELD_SIDES = 2 * tokens.spacePillEnd + tokens.spaceMd;
 const FILTER_SIDES = tokens.spacePillEnd + tokens.spaceLg + 2 * tokens.spaceSm;
 
-/** Search and the filter, which goes under the field where the field would lose its own hint or the button that clears it. */
+/** Search and the filter, which goes under the field where the field would lose its own hint. In a field that is still too narrow the hint steps down. */
 export function SearchRow({
   typed,
   words,
@@ -360,11 +363,13 @@ export function SearchRow({
   const info = useMarkSize(16);
   const ink = chosen ? tokens.colorAccent : tokens.colorInkSecondary;
   const [row, setRow] = useState(0);
-  const hint = useWidest([speech.t('eventsSearch.label')], 16, 'regular');
+  const hint = useWidest([speech.t('eventsSearch.label')], HINT, 'regular');
   const says = useWidest([words], 15, 'semibold');
   const least = FIELD_SIDES + filter + (hint.widest ?? 0) + tokens.spaceSm;
   const under =
     says.widest != null && row > 0 && least + FILTER_SIDES + filter + down + says.widest > row;
+  const room = row - FIELD_SIDES - filter;
+  const size = under && hint.widest != null ? HINT * Math.min(1, room / hint.widest) : HINT;
 
   return (
     <View
@@ -374,7 +379,7 @@ export function SearchRow({
       {hint.measure}
       {says.measure}
       <View style={[styles.searchRow, under && styles.searchUnder]}>
-        <SearchField {...{ typed, off, speech, field, box, onTyped, onSearch, onClear }} />
+        <SearchField {...{ typed, size, off, speech, field, box, onTyped, onSearch, onClear }} />
         <Pressable
           ref={filterRef}
           onPress={onFilter}
@@ -537,7 +542,7 @@ export function ShownHead({
           style={big ? null : styles.grow}
           testID={`${testID}.words`}
         >
-          {words}
+          {numbersHeld(words)}
         </Words>
       )}
       {action != null && (
