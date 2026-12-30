@@ -13,6 +13,7 @@ import {
   useStacked,
 } from '../overviewStages/StageMarks.tsx';
 import { Pressable } from '../pressedRow.tsx';
+import { Wording } from '../WholeLine.tsx';
 import { nameOf, summaryWords } from './automaticLines.ts';
 import { type Summary, summaryOf } from './automaticPaid.ts';
 import { HEED, INK2, StateWord } from './AutomaticParts.tsx';
@@ -78,9 +79,9 @@ export function AutomaticSummary({
     .map((part) => part.replace(/\.$/u, '').replaceAll(' · ', ', '))
     .join('. ');
   const named = (
-    <Words size={17} weight="bold" tracking={-0.01} style={!stacked && styles.grow}>
+    <Wording size={17} weight="bold" tracking={-0.01} style={!stacked && styles.grow}>
       {heading}
-    </Words>
+    </Wording>
   );
 
   return (
@@ -137,7 +138,7 @@ function Row({
       {!first && <Hairline />}
       <View style={[styles.row, stacked && styles.rowStacked]}>
         <View style={[styles.words, stacked ? styles.wide : styles.grow]}>
-          <Words size={17}>{name}</Words>
+          <Wording size={17}>{name}</Wording>
           {lines.map(({ words, short }) => (
             <View key={words} style={styles.line}>
               {short && (

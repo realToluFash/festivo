@@ -1,11 +1,12 @@
 import type { ReactNode, Ref } from 'react';
-import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
+import { Platform, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { useSendingWords } from '../../components/ReadOut.tsx';
 import { useShellLayout } from '../../components/settingsShell.ts';
 import type { TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { KitMark, jewelled } from '../coverEditor/CoverEditorKit.tsx';
+import { hiddenBehind } from '../layerHooks.ts';
 import {
   Mark,
   PillWords,
@@ -15,6 +16,7 @@ import {
   useStacked,
 } from '../overviewStages/StageMarks.tsx';
 import { BOARD, jewelFill } from '../overviewStages/overviewStagesTokens.ts';
+import { SteadyWords, type Turns } from '../SteadyWords.tsx';
 import { WholeLine, Wording } from '../WholeLine.tsx';
 import { Card, QUIET } from './AddingGuestsParts.tsx';
 
@@ -105,6 +107,7 @@ export function FormHeading({
 export function BarVerb({
   label,
   busyLabel,
+  turns,
   off = false,
   onPress,
   testID,
@@ -112,6 +115,8 @@ export function BarVerb({
   label: string;
   /** While its save is on its way. */
   busyLabel?: string | undefined;
+  /** All it says in turn, and the width there is for the button. */
+  turns?: Turns;
   off?: boolean;
   onPress: () => void;
   testID: string;
@@ -119,6 +124,13 @@ export function BarVerb({
   const busy = busyLabel != null;
   const waits = off || busy;
   const words = busyLabel ?? label;
+  const stacked = useStacked();
+  const look = {
+    size: 15,
+    line: 1.2,
+    weight: 'semibold',
+    ink: waits ? tokens.colorInkSecondary : tokens.colorInkOnDark,
+  } as const;
   useSendingWords(busyLabel);
 
   return (
@@ -131,15 +143,27 @@ export function BarVerb({
       accessibilityState={{ disabled: waits, busy }}
       testID={testID}
     >
+      {!stacked && turns != null && (
+        <View style={styles.verbRoom} pointerEvents="none" {...hiddenBehind(true)}>
+          {turns.all.map((one) => (
+            <PillWords key={one} {...look}>
+              {one}
+            </PillWords>
+          ))}
+        </View>
+      )}
       <View style={[styles.verb, waits ? styles.verbOff : jewelled('violet', 14)]}>
-        <PillWords
-          size={15}
-          line={1.2}
-          weight="semibold"
-          ink={waits ? tokens.colorInkSecondary : tokens.colorInkOnDark}
-        >
-          {words}
-        </PillWords>
+        {stacked && turns != null && turns.wide > 0 ? (
+          <SteadyWords
+            {...look}
+            all={turns.all}
+            room={turns.wide - 2 * styles.verb.paddingHorizontal}
+          >
+            {words}
+          </SteadyWords>
+        ) : (
+          <PillWords {...look}>{words}</PillWords>
+        )}
       </View>
     </Pressable>
   );
@@ -267,7 +291,7 @@ const styles = StyleSheet.create({
   fields: { gap: 20, paddingTop: 15 },
   fieldsPad: { gap: 18 },
   verbArea: {
-    minHeight: 44,
+    minHeight: Platform.OS === 'android' ? 48 : 44,
     minWidth: 44,
     alignItems: 'flex-end',
     justifyContent: 'center',
@@ -279,6 +303,8 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: 18,
   },
+  /** The width of its widest words, at no height. */
+  verbRoom: { height: 0, overflow: 'hidden', paddingHorizontal: 16 },
   verbOff: { backgroundColor: tokens.colorNeutralFill },
   choice: {
     minHeight: 48,
