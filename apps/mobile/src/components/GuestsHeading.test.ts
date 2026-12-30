@@ -260,6 +260,7 @@ function Guests() {
     event,
     phase: null,
     now: NOW,
+    refreshLine: null,
     heading: createElement(
       Fragment,
       null,

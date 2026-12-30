@@ -262,6 +262,7 @@ async function viewFromTheWarning() {
         phase={null}
         now={NOW}
         heading={null}
+        refreshLine={null}
         addRef={ref}
         exportRef={ref}
         onTop={(next) => {
@@ -408,5 +409,68 @@ describe('Add guest held under the guest its warning opened (sc-202199)', () => 
     await act(async () => leaveThen(nothing));
     expect(find('edit')).toBeNull();
     expect(find('ask')).not.toBeNull();
+  });
+});
+
+describe('the room Refreshing… keeps over a guest’s details (sc-215926)', () => {
+  const open = () =>
+    act(async () =>
+      root.render(
+        <EventGuests
+          event={event}
+          phase={null}
+          now={NOW}
+          opens="g1"
+          heading={null}
+          refreshLine={<hr data-testid="line" />}
+          addRef={ref}
+          exportRef={ref}
+          onTop={(next) => {
+            top = next;
+          }}
+          onOffline={nothing}
+          onEventChange={nothing}
+          onEventStale={onEventStale}
+          offerLink={() => Promise.resolve()}
+          tell={nothing}
+          withdrawAction={nothing}
+          onRemind={onRemind}
+          onShown={nothing}
+        />,
+      ),
+    );
+
+  it('is above the details once they load, and gone back on the list', async () => {
+    await open();
+
+    expect(details()?.pane).toBe('guest');
+    expect(top?.guest).toBe('loaded');
+    expect(find('line')?.nextElementSibling).toBe(find('details'));
+
+    await act(async () => top?.back?.());
+    expect(top?.guest).toBeNull();
+    expect(find('line')).toBeNull();
+  });
+
+  it.each([
+    ['loading', () => new Promise<never>(() => {})],
+    ['failed', () => Promise.reject(refusal(500))],
+    ['notFound', () => Promise.reject(refusal(404))],
+  ] as const)('is not kept while the page is %s', async (pane, read) => {
+    reads.guest.mockImplementation(read);
+    await open();
+
+    expect(details()?.pane).toBe(pane);
+    expect(top?.guest).toBe('notLoaded');
+    expect(find('line')).toBeNull();
+  });
+
+  it('is not kept on a tablet on its side, where the guest is beside the list', async () => {
+    layout.kind = 'tabletLandscape';
+    await open();
+
+    expect(details()?.pane).toBe('guest');
+    expect(top?.guest).toBeNull();
+    expect(find('line')).toBeNull();
   });
 });
