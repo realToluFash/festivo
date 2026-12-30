@@ -2,6 +2,7 @@ import type { ComponentProps } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useReadOut } from '../../components/ReadOut.tsx';
+import { useShellLayout } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { cityOf } from '../enquiries/TellClientModel.ts';
 import { NoticeCard, SAPPHIRE } from '../guestPage/GuestPageParts.tsx';
@@ -108,6 +109,7 @@ export function ZoneOffer({
   speech: Speech;
   testID: string;
 }) {
+  const phone = useShellLayout() === 'phone';
   const theirs = cityTime(speech, venue);
   const ways = [
     { key: 'use', label: said(speech, 'useZone', { cityTime: theirs }), onPress: onUse },
@@ -128,7 +130,7 @@ export function ZoneOffer({
       line={said(speech, 'zoneLine')}
       testID={testID}
     >
-      <View style={styles.ways}>
+      <View style={[styles.ways, !phone && styles.waysBeside]}>
         {ways.map(({ key, label, onPress }) => (
           <Pressable
             key={key}
@@ -160,6 +162,7 @@ const styles = StyleSheet.create({
   shrink: { flexShrink: 1 },
   pressed: { opacity: tokens.opacityPressed },
   ways: { alignItems: 'flex-start', gap: 8 },
+  waysBeside: { flexDirection: 'row', flexWrap: 'wrap' },
   way: {
     minHeight: 44,
     maxWidth: '100%',
