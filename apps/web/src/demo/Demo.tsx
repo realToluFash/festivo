@@ -214,6 +214,8 @@ import { PEOPLE_PAGES } from './people.ts';
 import { Redeem } from './Redeem.tsx';
 import { DoorCheckIn, ShiftPage } from './DoorCheckIn.tsx';
 import { CHECK_IN_PAGES } from './doorCheckIn.ts';
+import { FloorSendBack } from './FloorSendBack.tsx';
+import { FLOOR_SEND_BACK_PAGES } from './floorSendBack.ts';
 import { MyNight, MyNightFloor } from './MyNight.tsx';
 import { MY_NIGHT_PAGES } from './myNight.ts';
 import { CantMakeIt } from './CantMakeIt.tsx';
@@ -510,6 +512,7 @@ export default function Demo() {
       <Route path="people" element={<People />} />
       <Route path="redeem" element={<Redeem />} />
       <Route path="shift-clock" element={<ShiftClockPage />} />
+      <Route path="floor" element={<FloorSendBack />} />
       <Route path="check-in" element={<DoorCheckIn />} />
       <Route path="check-in/shift" element={<ShiftPage />} />
       <Route path="staff-sign-in" element={<StaffSignIn />} />
@@ -895,6 +898,8 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
           <BoardPages pages={FIRE_PAGES} />
           <h3>How service went, read from Overview once service has ended (sc-4029) · desktop</h3>
           <BoardPages pages={HSW_PAGES} />
+          <h3>Floor in a phone browser, Send back open (sc-216357) · phone</h3>
+          <BoardPages pages={FLOOR_SEND_BACK_PAGES} />
         </DemoPage>
 
         <DemoPage id="81" title="81 · Budget and costs">
@@ -1193,7 +1198,16 @@ function KeepQuery({ to }: { to: string }) {
 
 const QUEUE_WHAT: Record<QueueStateName, string> = {
   populated: 'Section A: Table 10’s owed plate first, Table 5 up next',
-  beforeStart: 'Before Start service: the queue can be set now',
+  beforeStart: 'Before Start service: tables and people by name alone; walk on to a later course',
+  beforeNobody: 'Before Start service, nobody on Section C',
+  beforeBuild: 'Before Start service, building: Start service elsewhere keeps the placed table',
+  justStarted: 'Just after Start service, no orders yet: Kunle’s name alone',
+  orderElsewhere: 'Section B has its first order, Section A none: Kunle’s name alone',
+  firstOrder: 'Section A’s first order: Kunle’s line starts',
+  allServed: 'Section A all served: Nobody left to serve',
+  laterCourse:
+    'A later course with no orders in Section A: Served stays, no counts, still Nobody left to serve',
+  nobodyDue: 'Nobody due at Table 2, no line; Table 10 reads 1 owed',
   moved: 'After Bring forward on Table 4',
   oneTable: 'Section C has one table: no controls, no Build the queue',
   noTables: 'Section E has no tables',

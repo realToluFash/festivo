@@ -94,7 +94,7 @@ import { useTableSharing } from './seating/useTableSharing.ts';
 import { useConversationCounts } from './messages/useConversationCounts.ts';
 import { EventMessages, type PageBack } from './messages/EventMessages.tsx';
 import { EventNotFound, EventsFailed, OutsideNotFound, usePhaseOf } from './Events.tsx';
-import { Refreshing } from './Refreshing.tsx';
+import { KeptRefreshing, Refreshing } from './Refreshing.tsx';
 import { EventStrip } from './EventStrip.tsx';
 import { PhoneAreaTitle } from './PhoneAreaTitle.tsx';
 import { StaffRosterList } from './staff/StaffRosterList.tsx';
@@ -220,6 +220,7 @@ export function EventScreen({
     exports: null,
     back: null,
     toSearch: false,
+    guest: null,
     holdsDraft: false,
     held: null,
   });
@@ -654,14 +655,22 @@ export function EventScreen({
       </Text>
     ) : undefined;
   const guestBack = guests ? guestsTop.back : null;
+  const guestPage = phone && guests && guestsTop.guest != null;
   const overviewBack = area === 'overview' && backs && top.frameBack != null && !bare;
   const besideBackRow = backRow({
     phone,
     guestsList: guests && guestBack == null,
+    guestPage,
     seating,
     cardNamed,
     overview: overviewGivesWay(kind, overviewBack),
   });
+  const keptRefreshing = guestPage ? (
+    <KeptRefreshing
+      testID="events.page.refreshing"
+      showing={refreshingNow && guestsTop.guest === 'loaded'}
+    />
+  ) : null;
   const ownLine =
     besideBackRow === 'givingWay' && refreshingBesideBack === false && refreshingNow ? (
       <Refreshing testID="events.page.refreshing" wraps />
@@ -735,7 +744,7 @@ export function EventScreen({
       offline={guests ? (guestsOffline.stale ?? opened.stale) : ownOffline ? null : opened.stale}
       besideBack={
         besideBackRow === 'givingWay'
-          ? { status: refreshing, onPlaced: setRefreshingBesideBack }
+          ? { status: keptRefreshing ?? refreshing, onPlaced: setRefreshingBesideBack }
           : besideBackRow === 'beside'
             ? refreshing
             : undefined
@@ -795,6 +804,7 @@ export function EventScreen({
           onRemind={remind}
           onShown={guestShown}
           onTop={setGuestsTop}
+          refreshLine={refreshingBesideBack === false ? keptRefreshing : null}
           heading={
             <>
               <GuestsHeading

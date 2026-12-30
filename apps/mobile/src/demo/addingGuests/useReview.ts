@@ -148,6 +148,11 @@ export function useReview(
   const replies = useRef<Reply[]>([...(start?.replies ?? [])]);
   const [startsAdding] = useState(start?.saving === 'adding');
   const saved = useRef<(batch: Batch) => void>(() => {});
+  const [finish] = useState(() => (batch: Batch) => {
+    setSaving(REVIEWING);
+    setReview(null);
+    saved.current(batch);
+  });
 
   useEffect(() => {
     saved.current = (batch) => onSaved(batch, review?.part ?? null);
@@ -159,17 +164,14 @@ export function useReview(
     const answer = setTimeout(
       () => {
         const reply = replies.current.shift() ?? unasked(saving.batch);
-        if (reply === 'saved') {
-          setSaving(REVIEWING);
-          setReview(null);
-          saved.current(saving.batch);
-        } else setSaving(answered(saving, reply));
+        if (reply === 'saved') finish(saving.batch);
+        else setSaving(answered(saving, reply));
       },
       first ? ADDING_SHOWS_MS : ANSWERS_MS,
     );
 
     return () => clearTimeout(answer);
-  }, [saving, startsAdding, unasked]);
+  }, [saving, startsAdding, unasked, finish]);
 
   const open = (review: Pick<InReview, 'source' | 'reading' | 'part'>) => {
     opened.current += 1;
@@ -211,7 +213,14 @@ export function useReview(
     openPasted: (text: string) => begin({ source: 'pasted', text }),
     /** The rows of a save that was never made, as they were sent. */
     openAgain: ({ source, reading }: InReview) => open({ source, reading, part: null }),
-    close: () => setReview(null),
+    close: () => {
+      setSaving(REVIEWING);
+      setReview(null);
+    },
+    /** The save in hand was made after all. */
+    onConfirmed: () => {
+      if (saving.at !== 'review') finish(saving.batch);
+    },
     onRow: (key: string, next: Partial<Omit<Row, 'key'>>) =>
       change((was) => changed(was, key, next, listed)),
     onRemove: (key: string) =>

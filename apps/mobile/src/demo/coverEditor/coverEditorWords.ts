@@ -156,7 +156,7 @@ const STORY: Record<Exclude<Language, 'en'>, Record<keyof typeof NEW, string>> =
     moveLeft: 'Mover para a esquerda',
     moveRight: 'Mover para a direita',
     small: 'A fotografia é pequena e pode parecer desfocada.',
-    zoom: 'Pode parecer desfocada com este zoom.',
+    zoom: 'Risco de desfocagem com este zoom.',
     theCover: 'Capa',
     theCrop: 'Capa, fotografia recortada',
     theCard: 'Capa, cartão de convite',

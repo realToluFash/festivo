@@ -8,6 +8,7 @@ import {
   codePoints,
   GUEST_PAGE_MESSAGE_MAXIMUM,
   fillMessage,
+  firstAndLastDay,
   formatEventClock,
   hasTokens,
   messageSegments,
@@ -148,7 +149,8 @@ function GuestMessageHistory({ page, hosts, token }: GuestHostMessagesProps) {
       segments,
       tokenValues(
         page.guest,
-        { ...page.event, endsAt: page.event.endsAt ?? page.event.startsAt },
+        page.event,
+        message.eventDays ?? { ...firstAndLastDay(page.event), timeZone: page.event.timeZone },
         locale,
         new Date(message.at),
       ),

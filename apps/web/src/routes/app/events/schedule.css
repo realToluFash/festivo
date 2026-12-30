@@ -1293,7 +1293,16 @@
     padding-right: var(--spaceSm);
   }
 
+  .ro-fit:has(.ro-mark):has(.ro-starts.is-long) {
+    --roStarts: 71px;
+  }
+
   .ro-fit:has(.ro-mark):has(.ro-starts.is-long) .ro-table .ro-starts {
-    width: 75px;
+    width: 71px;
+    padding-right: var(--spaceXs);
+  }
+
+  .ro-fit:has(.ro-mark):has(.ro-starts.is-long) .ro-table tbody .ro-handle {
+    padding-right: var(--spaceXxs);
   }
 }

@@ -76,6 +76,7 @@ interface BarProps {
   /** Which event it is about, over the title and read after it. It goes with the title. */
   event?: SampleEvent | undefined;
   onCancel: () => void;
+  cancelRef?: RefObject<ViewInstance | null>;
   end?: ReactNode;
   ruled?: boolean;
   /** Inside a small sheet, whose sides are a phone's in every layout. */
@@ -89,6 +90,7 @@ export function Bar({
   titleRef,
   event,
   onCancel,
+  cancelRef,
   end,
   ruled = false,
   small = false,
@@ -132,6 +134,7 @@ export function Bar({
       {!stacked && named}
       <View style={[styles.barRow, stacked && styles.barWraps]}>
         <Pressable
+          {...(cancelRef && { ref: cancelRef })}
           nativeID={ids.cancel}
           onPress={onCancel}
           disabled={waits}
