@@ -617,6 +617,16 @@ describe('Hosted by', () => {
     expect(at('hosts.name.3')?.value).toBe('Ngozi Obi');
   });
 
+  it('says who went in the reader’s own language, with a name or without', () => {
+    draw('hosts', { language: 'fr' });
+    press('hosts.row.1.remove');
+    expect(at('hosts.undo')?.textContent).toContain('Vous avez retiré Tunde Bakare.');
+    press('hosts.add');
+    press('hosts.row.1.remove');
+
+    expect(at('hosts.undo')?.textContent).toContain('Vous avez retiré un hôte.');
+  });
+
   it('has no more than six', () => {
     drawState('hosts-six');
 
