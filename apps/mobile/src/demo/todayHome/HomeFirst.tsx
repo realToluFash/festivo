@@ -1,8 +1,8 @@
 import { Fragment } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
 
 import { tokens } from '../../theme/tokens.ts';
+import { ClockPicture } from '../correctTimes/HoursPicture.tsx';
 import { PillButton } from '../coverEditor/CoverEditorKit.tsx';
 import {
   AtFirstLine,
@@ -13,16 +13,10 @@ import {
   useMarkSize,
   useStacked,
 } from '../overviewStages/StageMarks.tsx';
-import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { Wording } from '../WholeLine.tsx';
-import { unheard } from './HomeParts.tsx';
 import type { Speech } from './todayHomeSpeech.ts';
 
 const STEPS = ['name', 'place', 'live'] as const;
-/** The board's own ends of the picture's small shapes. */
-const ROSE = '#D96C8A';
-const SKY = '#3B7DD8';
-const LILAC = '#8B6CD6';
 
 function Step({ step, number, speech }: { step: string; number: string; speech: Speech }) {
   const big = useStacked();
@@ -93,67 +87,6 @@ export function FirstSteps({ speech, onCreate }: { speech: Speech; onCreate: () 
   );
 }
 
-const half = (side: number) =>
-  `M${-side / 2} ${side / 4}A${side / 2} ${side / 2} 0 0 1 ${side / 2} ${side / 4}Z`;
-
-const PIECES = [
-  [44, 28, 'half', 22, -18, BOARD.colorSun],
-  [214, 22, 'bar', 24, 24, LILAC],
-  [236, 70, 'half', 16, 200, ROSE],
-  [222, 118, 'bar', 22, -40, BOARD.colorSun],
-  [36, 104, 'bar', 20, 62, ROSE],
-  [20, 62, 'half', 14, -70, SKY],
-  [66, 128, 'half', 16, 150, LILAC],
-] as const;
-
-const ARCS = [
-  ['M87.6 49.5A48 48 0 0 1 112 27.5', BOARD.colorSun],
-  ['M152.5 29.6A48 48 0 0 1 177.5 65.3', ROSE],
-  ['M116.8 118.1A48 48 0 0 1 86.2 91.5', SKY],
-] as const;
-
-function NoEventsPicture() {
-  return (
-    <Svg width={260} height={140} viewBox="0 0 260 140" {...unheard}>
-      <Circle cx={130} cy={72} r={60} fill={tokens.colorAccentTint} />
-      {PIECES.map(([x, y, shape, side, turn, fill]) => (
-        <G key={`${x}.${y}`} transform={`translate(${x} ${y}) rotate(${turn})`}>
-          {shape === 'half' ? (
-            <Path d={half(side)} fill={fill} />
-          ) : (
-            <Rect x={-side / 2} y={-4} width={side} height={8} rx={4} fill={fill} />
-          )}
-        </G>
-      ))}
-      {ARCS.map(([d, stroke]) => (
-        <Path key={d} d={d} fill="none" stroke={stroke} strokeWidth={5} strokeLinecap="round" />
-      ))}
-      <Circle cx={130} cy={76} r={38} fill="rgba(90,61,240,0.16)" />
-      <Circle
-        cx={130}
-        cy={72}
-        r={36}
-        fill={tokens.colorCard}
-        stroke={tokens.colorAccent}
-        strokeWidth={5}
-      />
-      {[0, 90, 180, 270].map((turn) => (
-        <G key={turn} transform={`rotate(${turn} 130 72)`}>
-          <Rect x={128.5} y={43} width={3} height={7} rx={1.5} fill="#DBD4FC" />
-        </G>
-      ))}
-      <Path
-        d="M130 72V54M130 72L150 82"
-        fill="none"
-        stroke={tokens.colorInk}
-        strokeWidth={4}
-        strokeLinecap="round"
-      />
-      <Circle cx={130} cy={72} r={4.5} fill={ROSE} />
-    </Svg>
-  );
-}
-
 /** Nothing yet, for somebody who may not create an event: who can, and where theirs will be. */
 export function NoEventsYet({ organisation, speech }: { organisation: string; speech: Speech }) {
   const big = useStacked();
@@ -161,7 +94,7 @@ export function NoEventsYet({ organisation, speech }: { organisation: string; sp
 
   return (
     <View style={styles.none} testID="demo.todayHome.noEvents">
-      {!big && <NoEventsPicture />}
+      {!big && <ClockPicture width={260} />}
       <Wording
         size={20}
         line={1.25}

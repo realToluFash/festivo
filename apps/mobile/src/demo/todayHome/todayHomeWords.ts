@@ -323,26 +323,40 @@ export interface CueWords {
   about: string | null;
 }
 
+function aboutWords(
+  at: string,
+  days: number,
+  { zone }: HomeEvent,
+  now: Date,
+  speech: Speech,
+): string {
+  const hour = hourAt(at, zone, speech);
+  if (days <= 0) return speech.story('about', hour);
+  if (days === TOMORROW) return speech.story('aboutTomorrow', hour);
+  const date = shortDay(wallDay(at, zone), wallDay(now, zone), speech);
+
+  return speech.story('aboutOn', { date, ...hour });
+}
+
 function cueWords(cue: Cue, event: HomeEvent, now: Date, speech: Speech): CueWords {
   const { story, locale } = speech;
   const placed = (at: string) => ({ zone: event.zone, days: daysOff(at, event, now), now });
   const said = (at: string) => whenAt(at, placed(at), speech);
   if (!isMoved(cue))
     return { title: cue.title, when: said(cue.expected), planned: null, about: null };
-  const tomorrow = (at: string) => daysOff(at, event, now) === TOMORROW;
+  const plannedIn = daysOff(cue.planned, event, now);
+  const expectedIn = daysOff(cue.expected, event, now);
   const first = said(cue.planned);
-  const planned = tomorrow(cue.planned)
-    ? `${first.charAt(0).toLocaleLowerCase(locale)}${first.slice(1)}`
-    : first;
+  const planned =
+    plannedIn === TOMORROW
+      ? `${first.charAt(0).toLocaleLowerCase(locale)}${first.slice(1)}`
+      : first;
 
   return {
     title: cue.title,
     when: said(cue.expected),
-    planned: story('plannedAt', { time: planned }),
-    about: story(
-      tomorrow(cue.expected) ? 'aboutTomorrow' : 'about',
-      hourAt(cue.expected, event.zone, speech),
-    ),
+    planned: story(plannedIn > 0 ? 'plannedOn' : 'plannedAt', { time: planned }),
+    about: aboutWords(cue.expected, expectedIn, event, now, speech),
   };
 }
 

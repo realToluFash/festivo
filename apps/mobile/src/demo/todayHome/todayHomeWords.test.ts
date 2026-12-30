@@ -420,6 +420,31 @@ describe('now, in words (sc-203809)', () => {
     });
   });
 
+  it('dates each hour of a cue beyond tomorrow, in each language', () => {
+    const now = new Date('2026-11-05T18:12:00Z');
+    const held = panelOf(WEDDING_NIGHT, now);
+    const said = (planned: string, expected: string) =>
+      LANGUAGES.map((language) => {
+        const next = { title: 'Brunch', planned, expected };
+        const words = held && panelWords({ ...held, next }, now, speechIn(language)).next;
+
+        return `${words?.planned} ${words?.about}`;
+      });
+
+    expect(said('2026-11-08T10:00:00Z', '2026-11-08T10:12:00Z')).toEqual([
+      'Planned Sun 8 Nov, 10:00, Sun 8 Nov at about 10:12',
+      'Hora prevista: dom, 8 nov, 10:00; dom, 8 nov, hacia las 10:12',
+      'Prévu dim. 8 nov., 10:00, dim. 8 nov. vers 10:12',
+      'Hora prevista: domingo, 8/11, 10:00; domingo, 8/11, por volta das 10:12',
+    ]);
+    expect(said('2026-11-06T23:55:00Z', '2026-11-07T01:15:00Z')).toEqual([
+      'Planned tomorrow, 23:55, Sat 7 Nov at about 01:15',
+      'Hora prevista: mañana, 23:55; sáb, 7 nov, hacia la 01:15',
+      'Prévu demain, 23:55, sam. 7 nov. vers 01:15',
+      'Hora prevista: amanhã, 23:55; sábado, 7/11, por volta da 01:15',
+    ]);
+  });
+
   it('puts a cue after midnight on tomorrow, until it is that day', () => {
     const planned = LANGUAGES.map((language) => {
       const { next } = panel('nextTomorrow', language).words;

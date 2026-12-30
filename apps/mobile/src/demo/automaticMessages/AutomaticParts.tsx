@@ -18,12 +18,14 @@ import {
   Words,
   useMarkSize,
   useStacked,
+  useTextScale,
 } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { Pressable, useWholeRow } from '../pressedRow.tsx';
 import { OnMark } from '../writeToGuests/WriteList.tsx';
 import type { Message, Paid, State } from './automaticRules.ts';
 import { useWords } from './AutomaticSpeech.tsx';
+import { longestWordAt } from './longestWord.ts';
 
 export const INK2 = tokens.colorInkSecondary;
 export const HEED = tokens.colorAttentionText;
@@ -93,6 +95,7 @@ export function LinkRow({
   testID: string;
 }) {
   const stacked = useStacked();
+  const scale = useTextScale();
   const mark = useMarkSize(16);
 
   return (
@@ -101,7 +104,13 @@ export function LinkRow({
       collapsable={false}
       style={[styles.row, stacked && styles.rowStacked]}
     >
-      <Words size={15} ink={INK2} figures accessible style={!stacked && styles.grow}>
+      <Words
+        size={15}
+        ink={INK2}
+        figures
+        accessible
+        style={!stacked && [styles.grow, { minWidth: longestWordAt(15 * scale, words) }]}
+      >
         {words}
       </Words>
       <Pressable
@@ -261,8 +270,14 @@ const styles = StyleSheet.create({
   blocked: { opacity: 0.4 },
   state: { flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: 6 },
   ring: { borderWidth: 2, borderColor: BOARD.colorReplyGrey },
-  row: { minHeight: 44, flexDirection: 'row', alignItems: 'center', columnGap: 12 },
-  rowStacked: { flexDirection: 'column', alignItems: 'flex-start' },
+  row: {
+    minHeight: 44,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: 12,
+  },
+  rowStacked: { flexDirection: 'column', flexWrap: 'nowrap', alignItems: 'flex-start' },
   link: {
     minHeight: 44,
     maxWidth: '100%',

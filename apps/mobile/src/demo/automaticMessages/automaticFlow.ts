@@ -15,7 +15,7 @@ import {
   warningsOf,
 } from './automaticPaid.ts';
 import { type Load, arrived, asksFor } from './automaticPreview.ts';
-import type { Message, Paid, Switch } from './automaticRules.ts';
+import { type Message, type Paid, type Switch, withReplyBy } from './automaticRules.ts';
 import type { Start } from './automaticStates.ts';
 
 export type Layer =
@@ -249,7 +249,7 @@ function landDate(flow: Flow): Flow {
     ...flow,
     layer: null,
     dated: true,
-    live: { ...live, setup: { ...live.setup, replyBy: layer.day } },
+    live: { ...live, setup: withReplyBy(live.setup, layer.day) },
   };
 }
 
