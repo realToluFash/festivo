@@ -378,6 +378,39 @@ describe('Who’s here on an iPad from the first accessibility size on (sc-19051
       expect(at.scrolledTo).toBe(y);
     });
 
+    it.each([
+      ['people', UPRIGHT, ACROSS],
+      ['people', ACROSS, UPRIGHT],
+      ['stations', UPRIGHT, ACROSS],
+      ['stations', ACROSS, UPRIGHT],
+    ] as const)(
+      'stays at the end of %s on the first turn, and on the next',
+      (view, first, next) => {
+        at.kind = first === UPRIGHT ? 'tabletPortrait' : 'tabletLandscape';
+        open('day', view);
+        layOut(first);
+        const lastTwo = places(first).slice(-2);
+        scrollTo(tallOf(first) - first.tall, first);
+
+        for (const way of [next, first, next]) {
+          turn(way);
+          expect(at.scrolledTo).toBe(tallOf(way) - way.tall);
+          expect(inView(way)).toEqual(expect.arrayContaining(lastTwo.map((one) => one.id)));
+        }
+      },
+    );
+
+    it('goes by the row again once the page is moved off its end', () => {
+      open('day', 'stations');
+      layOut(UPRIGHT);
+      scrollTo(tallOf(UPRIGHT) - UPRIGHT.tall, UPRIGHT);
+      const [, second] = places(UPRIGHT);
+      scrollTo((second?.top ?? 0) + 26, UPRIGHT);
+      turn(ACROSS);
+
+      expect(atTop(ACROSS)).toBe(second?.id);
+    });
+
     it('goes by the list a filter left, not the one before it', () => {
       open('day');
       layOut(ACROSS);
