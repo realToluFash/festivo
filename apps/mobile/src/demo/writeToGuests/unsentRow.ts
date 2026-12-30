@@ -18,12 +18,19 @@ export function openingOf(t: Say, wire: string): string {
     .trim();
 }
 
-/** Titles and initials, whose full stop ends no sentence. */
+/** Titles, places and initials, whose full stop ends no sentence. */
 const SHORT: Readonly<Record<Language, RegExp>> = {
-  en: /(?:^|[\s(])(?:mrs?|ms|dr|prof|rev|st|\p{L})\.$/iu,
-  es: /(?:^|[\s(])(?:sra?|sres|srta|dra?|dña|prof|\p{L})\.$/iu,
-  fr: /(?:^|[\s(])(?:mm|dr|pr|\p{L})\.$/iu,
-  pt: /(?:^|[\s(])(?:sra?|srs|dra?|prof|exmo|exma|\p{L})\.$/iu,
+  en: /(?:^|[\s(])(?:mrs?|ms|messrs|drs?|prof|revd?|hon|engr|barr|pst|alh|capt|sgt|lt|st|mt|vs|e\.g|i\.e|\p{L})\.$/iu,
+  es: /(?:^|[\s(])(?:sras?|sres|srtas?|dra?s?|dres|dña|profa?|lic|ing|arq|mons|excm[oa]|ilm[oa]|st[oa]|avda?|pl?za|pl|ctra|urb|edif|p\.\s?ej|\p{L})\.$/iu,
+  fr: /(?:^|[\s(])(?:mm|mr|mmes?|mlles?|drs?|prs?|prof|mgr|ste?|av|bd|boul|pl|rte|p\.\s?ex|\p{L})\.$/iu,
+  pt: /(?:^|[\s(])(?:sras?|srs|srtas?|dra?s?|profa?s?|eng|arq|exm[oa]s?|ilm[oa]s?|st[oa]|av|pç|trav|estr|lg|p\.\s?ex|\p{L})\.$/iu,
+};
+/** Short only before a figure: "No. 12" goes on, and "No. We moved it." does not. */
+const COUNTS: Readonly<Record<Language, RegExp>> = {
+  en: /(?:^|[\s(])(?:[Nn]os?|[Tt]el|[Ee]xt|[Aa]pt|[Rr]m|[Aa]pprox|pp|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec|Mon|Tues?|Wed|Thu(?:rs?)?|Fri|Sat|Sun)\.$/u,
+  es: /(?:^|[\s(])(?:no|n[úu]ms?|nros?|tel|tfno|aprox|págs?|ene|feb|abr|jun|jul|ago|sept?|oct|nov|dic|lun|mié|jue|vie|sáb|dom)\.$/iu,
+  fr: /(?:^|[\s(])(?:nos?|tél|env|janv|févr|avr|juil|sept|oct|nov|déc|lun|ven|sam|dim)\.$/iu,
+  pt: /(?:^|[\s(])(?:nos?|n[úu]m|tel|telem|aprox|págs?|jan|fev|abr|jun|jul|ago|set|out|nov|dez|seg|sáb)\.$/iu,
 };
 const ENDS = /([.!?…]+)[”"’')\]]*(?:[ \u00A0\u202F]?»)?(?=\s|$)/gu;
 const PAUSES = /[,;:](?=\s)/gu;
@@ -35,8 +42,13 @@ const fits = (words: string) => visibleLength(words) <= MOST;
 function firstSentence(text: string, language: Language): string {
   for (const { 0: end, 1: mark = '', index } of text.matchAll(ENDS)) {
     const upTo = text.slice(0, index + end.length);
-    const goesOn = /[.…]$/u.test(mark) && /^\s+\p{Ll}/u.test(text.slice(upTo.length));
-    const short = mark === '.' && (SHORT[language].test(upTo) || !/\p{L}/u.test(upTo));
+    const after = text.slice(upTo.length);
+    const goesOn = /[.…]$/u.test(mark) && /^\s+\p{Ll}/u.test(after);
+    const short =
+      mark === '.' &&
+      (SHORT[language].test(upTo) ||
+        (/^\s+\p{N}/u.test(after) && COUNTS[language].test(upTo)) ||
+        !/\p{L}/u.test(upTo));
     if (!goesOn && !short) return upTo;
   }
 
@@ -54,7 +66,8 @@ function lastCut(text: string, places: RegExp, least = 0): string | null {
 
 /** What stands in for a first word too long to be read whole. */
 function inItsPlace(t: Say, text: string): string {
-  const word = (text.split(/\s/u)[0] ?? '').replace(/^[(["'“«<]+/u, '');
+  const first = text.split(/\s/u).find((one) => /[\p{L}\p{N}]/u.test(one)) ?? '';
+  const word = first.replace(/^[^\p{L}\p{N}]+/u, '');
   if (/^(?:https?:\/\/|www\.)|^[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+(?:[/?#]|:\d)/iu.test(word))
     return story(t, 'aLink');
 

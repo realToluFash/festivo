@@ -638,7 +638,7 @@ export function OnMark({ word }: { word: string }) {
 }
 
 /** The room a phone needs for the picture at its full size with the button clear of the tabs. */
-const ALL_IN_SIGHT = 690;
+const ALL_IN_SIGHT = 708;
 
 export function StartCard({
   live,

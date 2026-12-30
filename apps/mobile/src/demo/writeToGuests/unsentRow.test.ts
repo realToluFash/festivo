@@ -203,6 +203,50 @@ describe('how much of it is heard', () => {
     expect(heard(`${sentence}${MORE}`, language)).toBe(sentence.trim());
   });
 
+  it.each([
+    ['en', 'Meet at St. Mary’s with Messrs. Cole and Bello. '],
+    ['es', 'Nos vemos en la Avda. Mayor. '],
+    ['es', 'Las Sras. Bello y Ruiz le esperan. '],
+    ['fr', 'Rendez-vous au 12, av. Foch. '],
+    ['pt', 'A Srta. Reis espera por si na Av. Central. '],
+  ] as const)('does not end a sentence at a short word before a name: %s, %s', (language, said) => {
+    expect(heard(`${said}${MORE}`, language)).toBe(said.trim());
+  });
+
+  it.each([
+    ['en', 'The bus is No. 12 from the hotel. '],
+    ['en', 'We meet on Sat. 12 Dec. 2026 at the gate. '],
+    ['es', 'El autobús es el núm. 12 del hotel. '],
+    ['fr', 'Le bus est le no. 12 de l’hôtel. '],
+    ['pt', 'O autocarro é o núm. 12 do hotel. '],
+  ] as const)(
+    'does not end a sentence at a short word before a figure: %s, %s',
+    (language, said) => {
+      expect(heard(`${said}${MORE}`, language)).toBe(said.trim());
+    },
+  );
+
+  it.each([
+    ['Ends 17:40.', '2 buses leave after it.'],
+    ['We waited in the sun.', '2 buses came.'],
+    ['Still on Friday, you ask, and no.', 'We moved it.'],
+  ])('ends a sentence at a full stop that is one: %s', (said, next) => {
+    expect(heard(`${said} ${next} ${MORE}`)).toBe(said);
+  });
+
+  it.each([
+    ['🎉 https://www.example.com/', 'A link.'],
+    ['- https://www.example.com/', 'A link.'],
+    ['🎉https://www.example.com/', 'A link.'],
+    ['🎉 someone@example.com', 'An email address.'],
+    ['🎉 ', 'A long word.'],
+  ])('looks past what is no word for the first word: %s', (start, words) => {
+    const long = 'a'.repeat(90);
+    expect(heard(start.includes('@') ? start.replace('someone', long) : `${start}${long}`)).toBe(
+      words,
+    );
+  });
+
   it('reads on past dots that end no sentence', () => {
     expect(heard(`Well… we moved it by an hour. ${MORE}`)).toBe('Well… we moved it by an hour.');
     expect(heard(`1. Bring a coat. ${MORE}`)).toBe('1. Bring a coat.');
