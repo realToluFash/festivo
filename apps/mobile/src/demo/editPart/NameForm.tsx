@@ -1,6 +1,6 @@
 import { Group, PartCard, TypedField } from './PartFields.tsx';
 import type { FormProps } from './partForm.ts';
-import { nameCount } from './partLines.ts';
+import { nameCount, onOneLine } from './partLines.ts';
 
 const ID = 'demo.editPart.name';
 
@@ -15,7 +15,7 @@ export function NameForm({ draft, onDraft, errorAt, hold, sent, speech }: FormPr
           label={speech.t('eventForm.name')}
           required
           value={draft.name}
-          onChange={(typed) => onDraft({ name: typed.replace(/[\r\n]+/gu, ' ') })}
+          onChange={(typed) => onDraft({ name: onOneLine(typed) })}
           error={errorAt('name')}
           count={nameCount(speech, draft.name)}
           hold={hold}

@@ -8,6 +8,7 @@ import { type Host, added, nextKey, removedLine } from '../repeatingList/repeati
 import type { Speech } from '../replyBy/replyByWords.ts';
 import { FIELD_GAP, TypedField } from './PartFields.tsx';
 import type { FormProps } from './partForm.ts';
+import { onOneLine } from './partLines.ts';
 import { listWords } from './partWords.ts';
 
 const ID = 'demo.editPart.hosts';
@@ -79,7 +80,7 @@ export function HostsForm({
                 hosts: {
                   ...hosts,
                   items: hosts.items.map((other) =>
-                    other.key === one.key ? { ...other, name: typed } : other,
+                    other.key === one.key ? { ...other, name: onOneLine(typed) } : other,
                   ),
                 },
               })

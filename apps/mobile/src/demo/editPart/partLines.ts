@@ -15,6 +15,9 @@ import type { Language, Speech } from '../replyBy/replyByWords.ts';
 import { ZONE_LISTS, heldZoneName } from '../zoneRow/zoneRows.ts';
 import type { Draft } from './partRules.ts';
 
+/** A field that grows with its words takes no break of its own, as one pasted has. */
+export const onOneLine = (typed: string): string => typed.replace(/[\r\n]+/gu, ' ');
+
 /** The sample has no Spanish list of zones, so Spanish reads the English one. */
 export const zonesIn = (language: Language): readonly ZoneRow[] =>
   ZONE_LISTS[language === 'es' ? 'en' : language];

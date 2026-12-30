@@ -23,6 +23,7 @@ import { Wording } from '../WholeLine.tsx';
 import { HelpLine } from '../writeToGuests/WriteParts.tsx';
 import { Group, PartCard, TypedField } from './PartFields.tsx';
 import type { FormProps } from './partForm.ts';
+import { onOneLine } from './partLines.ts';
 import { ZoneOffer } from './PartNotice.tsx';
 
 const ID = 'demo.editPart.venue';
@@ -99,8 +100,9 @@ export function VenueForm({
           first
           label={t('eventForm.venueName')}
           value={draft.venue}
-          onChange={(venue) => onDraft({ venue })}
+          onChange={(typed) => onDraft({ venue: onOneLine(typed) })}
           error={errorAt('venue')}
+          grows
           autoCorrect={false}
           returnKeyType="next"
           onSubmitEditing={() => field.current?.focus()}
@@ -116,7 +118,7 @@ export function VenueForm({
           label={t('eventForm.venueAddress')}
           value={address}
           onChange={(typed) => {
-            onDraft({ address: typed });
+            onDraft({ address: onOneLine(typed) });
             setChosen(false);
             setOffered(null);
           }}
@@ -130,7 +132,10 @@ export function VenueForm({
               t('eventForm.venueAddressHint')
             )
           }
+          grows
           autoCorrect={false}
+          returnKeyType="done"
+          submitBehavior="blurAndSubmit"
           testID={`${ID}.address`}
         />
         {found.length > 0 && <Suggestions found={found} first={first} onChoose={choose} />}

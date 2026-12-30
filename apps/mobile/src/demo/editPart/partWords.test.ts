@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { type Language, speechIn } from '../replyBy/replyByWords.ts';
-import { zoneShown } from './partLines.ts';
+import { onOneLine, zoneShown } from './partLines.ts';
 import { draftOf } from './partRules.ts';
 import { STORY_WORDS, type StoryKey, cityTime, listWords, said } from './partWords.ts';
 import { TOLD } from '../overviewStages/overviewStagesSample.ts';
@@ -48,4 +48,8 @@ it('says how far the zone is from UTC on the day the event starts', () => {
   expect(zoneShown(speechIn('en'), { ...draft, startDate: '2027-06-05' })).toBe(
     'London (UTC+01:00)',
   );
+});
+
+it('takes what is pasted into a name or an address as one line', () => {
+  expect(onOneLine('14 Wrenfield Square\r\nLondon\n\nW1')).toBe('14 Wrenfield Square London W1');
 });
