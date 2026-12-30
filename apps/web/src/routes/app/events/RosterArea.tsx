@@ -235,6 +235,11 @@ export function StaffRefused({ event }: { event: OrganisationEvent }) {
   );
 }
 
+/** The caret a refused form's field leaves in the Roster would land on the heading as Close takes the Roster away, and Orca then says nothing of the focus that follows (sc-221243). */
+function dropCaret(): void {
+  window.getSelection()?.removeAllRanges();
+}
+
 /** /app/events/:id/staff (sc-3906): the Roster on the event's Staff page, as its demo draws it at a desk. */
 export function RosterArea({
   event,
@@ -309,12 +314,14 @@ export function RosterArea({
   /** The page behind a refused save is out of date: what stands now takes its place. */
   async function closeRefused() {
     const latest = await api.staffPlan(event.id).catch(() => null);
+    dropCaret();
     setLost(null);
     setLoad(latest == null ? { kind: 'failed' } : { kind: 'loaded', plan: latest });
     focusWhenFree(() => document.getElementById(latest == null ? TITLE : STAFFING_ERASED));
   }
 
   function closeLost() {
+    dropCaret();
     setLost(null);
     handOver(() => document.getElementById(STAFFING_ERASED));
   }
