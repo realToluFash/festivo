@@ -95,7 +95,7 @@ export function scheduledLine(speech: Speech, row: HoursRow): string {
       start: clockAt(row.startsAt, locale),
       end: endWords(speech, row),
     }),
-    hours: hoursWords(t, row.scheduledMinutes),
+    hours: hoursWords(t, row.scheduledMinutes).replaceAll(' ', '\u00a0'),
   });
 }
 

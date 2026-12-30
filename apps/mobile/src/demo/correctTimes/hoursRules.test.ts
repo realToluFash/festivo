@@ -258,8 +258,8 @@ describe('shifts on more than one day (54)', () => {
   it('names the next day beside the end of a shift that runs past midnight', () => {
     const [before, on] = rowsOverTwoDays() as [HoursRow, HoursRow];
 
-    expect(scheduledLine(EN, before)).toBe('18:00 to Thu 5 Nov, 00:30 · 6 h 30 min');
-    expect(scheduledLine(EN, on)).toBe(scheduledWords(EN.t, on, EN.locale));
+    expect(scheduledLine(EN, before)).toBe('18:00 to Thu 5 Nov, 00:30 · 6\u00a0h\u00a030\u00a0min');
+    expect(plain(scheduledLine(EN, on))).toBe(scheduledWords(EN.t, on, EN.locale));
   });
 });
 

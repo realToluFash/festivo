@@ -286,7 +286,7 @@ const draw = (
   act(() => root.render(<HoursScreen key={state} state={state} language={language} />));
 };
 const at = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
-const words = (id: string) => at(id)?.textContent ?? null;
+const words = (id: string) => at(id)?.textContent?.replaceAll('\u00a0', ' ') ?? null;
 const press = (...ids: string[]) =>
   ids.forEach((id) => {
     const view = at(id);

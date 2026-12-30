@@ -29,7 +29,7 @@ import { HoursNotice } from './HoursNotice.tsx';
 import { ClockPicture } from './HoursPicture.tsx';
 import { EVENT } from './hoursSample.ts';
 import { STARTS, type StateKey } from './hoursStates.ts';
-import { correctSaid, dayHeading, daysOf, detailWords } from './hoursWords.ts';
+import { correctSaid, dayHeading, daysOf, detailWords, withItsWord } from './hoursWords.ts';
 import { type Hours, useHours } from './useHours.ts';
 
 const COLUMN = 1040;
@@ -222,7 +222,7 @@ function Shifts({
             ? t('staffHours.liveAt', { time: clockAt(hours.now, locale) })
             : t('staffHours.worked')
         }
-        head={lines.head}
+        head={withItsWord(lines.head)}
         rest={live ? null : detailWords(speech, lines.rest, days.length)}
       />
       {!hours.canCorrect && (
