@@ -25,7 +25,6 @@ const ARRIVES_MS = 700;
 const NEAR = 2;
 
 export interface AgendaHandle {
-  /** Brings a day, or a month's line, to the top. */
   land: (key: string, how: { animated: boolean; focuses: boolean }) => void;
 }
 
