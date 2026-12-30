@@ -7,7 +7,7 @@ import type { Picking } from '../../components/MomentPick.tsx';
 import { heardInOrder, shell } from '../addingGuests/drawnForTests.tsx';
 import type { Layout } from '../guestList/guestListRules.ts';
 import type { ReplyByEvent } from './replyByLines.ts';
-import { type Opens, ReplyBySheet, type Saving } from './ReplyBySheet.tsx';
+import { type Opens, type Refused, ReplyBySheet, type Saving } from './ReplyBySheet.tsx';
 import type { Language } from './replyByWords.ts';
 
 const drawn = vi.hoisted(() => () => import('../addingGuests/drawnForTests.tsx'));
@@ -121,18 +121,24 @@ const draw = ({
   language = 'en',
   saving = 'none',
   opens,
+  refused = null,
   layout = 'phone',
 }: {
   event?: ReplyByEvent;
   language?: Language;
   saving?: Saving;
   opens?: Opens;
+  refused?: Refused | null;
   layout?: Layout;
 } = {}) => {
   shell.layout = layout;
   act(() =>
     root.render(
-      <ReplyBySheet {...{ event, language, saving, opens }} onSave={saved} onClose={closed} />,
+      <ReplyBySheet
+        {...{ event, language, saving, opens, refused }}
+        onSave={saved}
+        onClose={closed}
+      />,
     ),
   );
 };
@@ -258,6 +264,44 @@ describe('a keyboard while something is over the sheet', () => {
     see();
 
     expect(covered).toEqual([false, true, false, true, false]);
+  });
+});
+
+describe('a save the event itself refused (sc-190515)', () => {
+  const REFUSED: Refused = { notice: 'Why', locks: false, waits: false, question: null };
+  const refuse = (refused: Partial<Refused> = {}) =>
+    draw({ opens: { day: '2026-11-04' }, refused: { ...REFUSED, ...refused } });
+
+  it('says why in sight, keeps the day, and rests Save', () => {
+    refuse();
+    act(() => vi.advanceTimersByTime(100));
+
+    expect(seen.shown).toEqual(['Why']);
+    expect([words('date'), off('date'), off('save')]).toEqual(['Wed, 4 Nov 2026', false, true]);
+  });
+
+  it.each(['locks', 'waits'] as const)(
+    'opens nothing where it %s, and can still be left',
+    (key) => {
+      refuse({ [key]: true });
+      expect([off('date'), off('remove')]).toEqual([true, true]);
+      press('back');
+
+      expect(at('discard')).not.toBeNull();
+    },
+  );
+
+  it('asks its owner’s question over the sheet, and answers Back with what changes nothing', () => {
+    const onKeep = vi.fn();
+    const ways = { keep: 'Keep', confirm: 'Show', onKeep, onConfirm: vi.fn() };
+    refuse({ question: { title: 'Show the latest?', line: '', ...ways } });
+    expect(seen.covered).toBe(true);
+    systemBack();
+    expect(onKeep).toHaveBeenCalledTimes(1);
+    press('latest.confirm');
+
+    expect(ways.onConfirm).toHaveBeenCalledTimes(1);
+    expect([at('discard'), closed.mock.calls]).toEqual([null, []]);
   });
 });
 
