@@ -74,6 +74,7 @@ import { SIGN_OUT_SIZE_BOARDS } from '../../src/demo/signOutSize/SignOutSizeBoar
 import { PAGE_PATTERN_BOARDS } from '../../src/demo/pagePattern/PagePatternBoards.ts';
 import { OVERVIEW_HOME_BOARDS } from '../../src/demo/overviewHome/OverviewHomeBoards.ts';
 import { EDIT_PART_BOARDS } from '../../src/demo/editPart/EditPartBoards.ts';
+import { NEW_EVENT_BOARDS } from '../../src/demo/newEvent/NewEventBoards.ts';
 import { OVERVIEW_STAGES_BOARDS } from '../../src/demo/overviewStages/OverviewStagesBoards.ts';
 import { EVENTS_HOME_BOARDS } from '../../src/demo/eventsHome/EventsHomeBoards.ts';
 import { TODAY_HOME_BOARDS } from '../../src/demo/todayHome/TodayHomeBoards.ts';
@@ -3684,6 +3685,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: '190493 · App presentation uplift · The event overview as a short home with three pages (sc-190512) · phone, tablet portrait and landscape',
     boards: OVERVIEW_HOME_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: '190493 · App presentation uplift · New event as its own screen (sc-190509) · phone, tablet portrait and landscape',
+    boards: NEW_EVENT_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,

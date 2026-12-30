@@ -39,6 +39,7 @@ export const NEW_EVENT_STATES = [
   'photoSendLost',
   'zonePicker',
   'zoneVenue',
+  'zoneLong',
   'whole',
   'wholeSmall',
 ] as const;
@@ -180,6 +181,9 @@ export const MOVED: NewTyped = {
 /** A venue's zone as Google's Time Zone API spells it, a link the time zone list does not carry (sc-125903). */
 export const VENUE_SPELLING = 'Asia/Calcutta';
 
+/** A city long enough that its name and offset may wrap in Time zone at 320 px (sc-220501). */
+export const LONG_ZONE = 'America/Argentina/Buenos_Aires';
+
 export function typedFor(state: NewEventState | null): NewTyped {
   switch (state) {
     case null:
@@ -204,6 +208,8 @@ export function typedFor(state: NewEventState | null): NewTyped {
       };
     case 'zoneVenue':
       return { ...FILLED, timeZone: VENUE_SPELLING };
+    case 'zoneLong':
+      return { ...FILLED, timeZone: LONG_ZONE };
     default:
       return FILLED;
   }
