@@ -1,0 +1,24 @@
+# sc-133431: pick A on Today, then open LINK (a path after /--/), and screenshot what it shows. Pass LINK, ORIENT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/
+- extendedWaitUntil:
+    visible:
+      id: 'home.switchOrganisation'
+    timeout: 20000
+- tapOn:
+    id: 'home.switchOrganisation'
+- tapOn:
+    text: '${ORG_A}'
+    index: 0
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/${LINK}
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'sc133431.never'
+    timeout: 6000
+    optional: true
+- takeScreenshot: shown

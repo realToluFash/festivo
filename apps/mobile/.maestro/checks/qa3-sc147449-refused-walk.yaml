@@ -1,0 +1,74 @@
+# sc-147449 (qa3): with a proposal pending and TABLE changed by a colleague, press TABLE's Accept (refused), Accept all, close: the bar and Review on the refused row. Pass EVENT, TABLE, SHOT.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=seating
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 40000
+- tapOn:
+    id: assistant.button
+- extendedWaitUntil:
+    visible:
+      id: seat.card
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: seat.accept.${TABLE}
+    direction: DOWN
+    centerElement: true
+    speed: 40
+    timeout: 60000
+- tapOn:
+    id: seat.accept.${TABLE}
+- extendedWaitUntil:
+    visible:
+      id: seat.changed.${TABLE}
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: ${SHOT}-refused
+- scrollUntilVisible:
+    element:
+      id: seat.acceptAll
+    direction: DOWN
+    centerElement: true
+    speed: 40
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertVisible:
+    id: seat.acceptAll
+- takeScreenshot: ${SHOT}-acceptall-count
+- tapOn:
+    id: seat.acceptAll
+- scrollUntilVisible:
+    element:
+      id: seat.undo
+    direction: DOWN
+    centerElement: true
+    speed: 40
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertVisible:
+    id: seat.done
+- takeScreenshot: ${SHOT}-receipt
+- tapOn:
+    id: assistant.close
+- extendedWaitUntil:
+    visible:
+      id: seat.bar
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: ${SHOT}-bar
+- tapOn:
+    id: seat.review
+- extendedWaitUntil:
+    visible:
+      id: seat.row.${TABLE}
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: ${SHOT}-review

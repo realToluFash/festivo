@@ -1,0 +1,59 @@
+# sc-31228 (qa6): a booking saved from an out-of-date page. Opens Book a consultation on ENQ (an Open enquiry of ORG), chooses a date later this month, closes the enquiry as Lost through the API, then books. Pass ENQ, ORG and DAY (a day of this month still to come, as the picker names it, e.g. '28').
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/enquiries/${ENQ}
+- extendedWaitUntil:
+    visible:
+      id: 'enquiry\..*'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: consultations.book
+    direction: DOWN
+    centerElement: true
+- waitForAnimationToEnd
+- assertVisible:
+    id: consultations.book
+- takeScreenshot: before-book
+- tapOn:
+    id: consultations.book
+- extendedWaitUntil:
+    visible:
+      id: consultations.form.go
+    timeout: 10000
+- tapOn:
+    id: consultations.form.date
+- waitForAnimationToEnd
+- tapOn: '.*\b${DAY}\b.*'
+- tapOn:
+    id: events.pick.done
+- tapOn:
+    id: consultations.form.time
+- waitForAnimationToEnd
+- tapOn:
+    id: events.pick.done
+- waitForAnimationToEnd
+- assertVisible:
+    id: consultations.form.go
+- takeScreenshot: form-filled
+- runScript:
+    file: sc31228-close-lost.js
+- assertTrue: ${output.closed == 200}
+- tapOn:
+    id: consultations.form.go
+- extendedWaitUntil:
+    visible: '{{t:enquiries.consultations.notOpen}}'
+    timeout: 15000
+- waitForAnimationToEnd
+- assertVisible:
+    id: frame.back
+- assertVisible:
+    id: enquiry.lost
+- takeScreenshot: not-open
+- swipe:
+    start: 50%, 30%
+    end: 50%, 80%
+    duration: 600
+- waitForAnimationToEnd
+- assertVisible: '{{t:enquiries.consultations.notOpen}}'
+- takeScreenshot: not-open-scrolled-up

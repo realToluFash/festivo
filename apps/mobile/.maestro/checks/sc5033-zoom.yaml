@@ -1,0 +1,53 @@
+# sc-5033: on ${EV}'s Floor plan in ${ORIENT}: at Fit no chair is a target; Zoom in, step by step, makes chair ${TABLE}.1 one at 150%; Zoom out drops it; Fit the room, from 65% on the Soirely QA iPad on its side (LANDSCAPE_LEFT) and 57% on the Android QA tablet on its side, EV with a 24 m × 18 m room; upright, run sc5033-zoom-upright.yaml. A percent matches en, es, fr and pt, the space before % in es, fr and pt being a no-break one. Vars: METRO_URL, EV, ORIENT, TABLE.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runFlow:
+    when:
+      true: ${ORIENT != 'PORTRAIT'}
+    commands:
+      - runScript:
+          file: ../batch/helper.js
+          env:
+            ASK: /landscape # setOrientation alone leaves the Android QA tablet upright (qa7, #142491)
+      - waitForAnimationToEnd:
+          timeout: 3000
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.roomSurface' }, timeout: 40000 }
+- tapOn: { id: 'seating\.fit' }
+- waitForAnimationToEnd
+- assertNotVisible: { id: 'seating\.chair\.${TABLE}\.1' }
+- takeScreenshot: fit
+- tapOn: { id: 'seating\.zoomIn' }
+- assertVisible: 'Zoom (?:al |à |a )?67.?%'
+- tapOn: { id: 'seating\.zoomIn' }
+- assertVisible: 'Zoom (?:al |à |a )?75.?%'
+- tapOn: { id: 'seating\.zoomIn' }
+- assertVisible: 'Zoom (?:al |à |a )?100.?%'
+- assertNotVisible: { id: 'seating\.chair\.${TABLE}\.1' }
+- takeScreenshot: at100
+- tapOn: { id: 'seating\.zoomIn' }
+- assertVisible: 'Zoom (?:al |à |a )?150.?%'
+- extendedWaitUntil: { visible: { id: 'seating\.chair\.${TABLE}\.1' }, timeout: 5000 }
+- waitForAnimationToEnd
+- takeScreenshot: at150
+- tapOn: { id: 'seating\.zoomIn' }
+- assertVisible: 'Zoom (?:al |à |a )?200.?%'
+- waitForAnimationToEnd
+- takeScreenshot: at200
+- tapOn: { id: 'seating\.zoomOut' }
+- tapOn: { id: 'seating\.zoomOut' }
+- assertVisible: 'Zoom (?:al |à |a )?100.?%'
+- assertNotVisible: { id: 'seating\.chair\.${TABLE}\.1' }
+- tapOn: { id: 'seating\.fit' }
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertVisible: 'Zoom (?:al |à |a )?65.?%'
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible: 'Zoom (?:al |à |a )?57.?%'
+- takeScreenshot: fit-again

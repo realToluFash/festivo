@@ -1,0 +1,16 @@
+# sc-89255: the Menu at its top, from wherever it was left.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}?area=menu
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'menu.kitchenSheet'
+    direction: UP
+    timeout: 30000
+- swipe:
+    start: 50%, 30%
+    end: 50%, 85%
+    duration: 400
+- waitForAnimationToEnd
+- takeScreenshot: top

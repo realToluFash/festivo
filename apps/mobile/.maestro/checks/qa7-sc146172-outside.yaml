@@ -1,0 +1,28 @@
+# sc-146172: flag lines outside a table's sheet: Floor's list (the n flagged line), Next and Service, at the device's text size. Vars: METRO_URL, EV.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: 'service.tab.floor' }, timeout: 40000 }
+- tapOn: { id: 'service.tab.floor' }
+- extendedWaitUntil: { visible: { id: 'floor.list' }, timeout: 20000 }
+- waitForAnimationToEnd
+- takeScreenshot: a-list
+- scrollUntilVisible:
+    { element: { id: 'floor.row.Table 2' }, direction: DOWN, timeout: 20000, centerElement: true }
+- assertVisible: { id: 'floor.row.Table 2' }
+- takeScreenshot: b-list-table2
+- tapOn: { id: 'service.tab.next' }
+- waitForAnimationToEnd
+- assertVisible: { id: 'service.tab.next' }
+- takeScreenshot: c-next
+- scroll
+- assertVisible: { id: 'service.tab.next' }
+- takeScreenshot: c-next-2
+- tapOn: { id: 'service.tab.service' }
+- waitForAnimationToEnd
+- assertVisible: { id: 'service.tab.service' }
+- takeScreenshot: d-service
+- scroll
+- assertVisible: { id: 'service.tab.service' }
+- takeScreenshot: d-service-2
