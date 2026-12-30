@@ -77,7 +77,8 @@ export function EventsShell({
   const insets = useSafeAreaInsets();
   const back = reachBack(useLocalSearchParams<{ reach?: string }>().reach);
   const [told, setTold] = useState(start);
-  const tell = useCallback<Tell>((words) => setTold(words), []);
+  /** No words take the last ones away. */
+  const tell = useCallback<Tell>((words) => setTold(words || undefined), []);
 
   useCoverStatusBar('dark', false);
 

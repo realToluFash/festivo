@@ -63,6 +63,7 @@ export function PatternPage({
   menu,
   children,
   scrollTo,
+  fromTop = 0,
 }: {
   back: string;
   onActions?: (() => void) | undefined;
@@ -71,6 +72,8 @@ export function PatternPage({
   menu?: ReactNode;
   children: (side: number, tablet: boolean) => ReactNode;
   scrollTo?: number | undefined;
+  /** Counts the times the page has something to say at its top. */
+  fromTop?: number;
 }) {
   const insets = useSafeAreaInsets();
   const tablet = useLayout().kind !== 'phone';
@@ -83,6 +86,9 @@ export function PatternPage({
     if (scrollTo != null && scrollTo > 0)
       scroll.current?.scrollTo({ y: scrollTo, animated: false });
   }, [scrollTo]);
+  useEffect(() => {
+    if (fromTop > 0) scroll.current?.scrollTo({ y: 0, animated: false });
+  }, [fromTop]);
 
   return (
     <View style={[styles.page, { paddingTop: insets.top }]}>

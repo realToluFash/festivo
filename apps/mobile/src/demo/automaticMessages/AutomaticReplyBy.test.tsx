@@ -95,6 +95,7 @@ vi.mock('../writeToGuests/WriteFrame.tsx', () => ({
 }));
 vi.mock('../writeToGuests/WriteLayer.tsx', () => ({
   LayerBody: ({ children }: { children: ReactNode }) => children,
+  useKeysAtFoot: () => 0,
   useWholeWindow: () => ({ width: 393, height: 852 }),
 }));
 vi.mock('../writeToGuests/WriteList.tsx', () => ({
