@@ -147,7 +147,11 @@ export function TypedField({
   const mine = useRef<TextInputInstance>(null);
   const own = fieldRef ?? mine;
   const to = sentTo(sent, field, first);
+  const last = useRef(sent);
   useEffect(() => {
+    // A row brought back by Undo is not sent there again.
+    if (sent === last.current) return undefined;
+    last.current = sent;
     if (to == null) return undefined;
     if (to.words == null) {
       moveScreenReaderFocus(own.current);
@@ -156,7 +160,7 @@ export function TypedField({
     own.current?.focus();
 
     return readOut(to.words, { interrupts: true });
-  }, [to, own]);
+  }, [sent, to, own]);
 
   return (
     <>

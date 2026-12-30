@@ -626,6 +626,18 @@ describe('Hosted by', () => {
     expect(at('hosts.name.3.error')?.textContent).toBe('Enter a name or remove this host.');
   });
 
+  it('leaves the reader where Undo is when a refused row comes back', () => {
+    draw('hosts');
+    press('hosts.add');
+    press('save');
+    press('hosts.row.2.remove');
+    act(() => (document.activeElement as HTMLElement | null)?.blur());
+    press('hosts.undo.action');
+
+    expect(at('hosts.name.3')).not.toBeNull();
+    expect(document.activeElement).not.toBe(at('hosts.name.3'));
+  });
+
   it('says what a draft with no host needs', () => {
     drawState('hosts-none');
 
