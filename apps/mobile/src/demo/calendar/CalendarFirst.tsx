@@ -3,7 +3,7 @@ import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
 
 import { Glyph } from '../../components/Glyph.tsx';
 import { tokens } from '../../theme/tokens.ts';
-import { Words, useStacked } from '../overviewStages/StageMarks.tsx';
+import { AtFirstLine, Words, useStacked } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { Pressable } from '../pressedRow.tsx';
 import { Wording } from '../WholeLine.tsx';
@@ -23,6 +23,7 @@ export function FirstEvent({
   speech: Speech;
   onCreate: () => void;
 }) {
+  const big = useStacked();
   const steps = [
     t('eventsScreen.firstRunStepName'),
     t('eventsScreen.firstRunStepDefaults'),
@@ -51,21 +52,23 @@ export function FirstEvent({
         {steps.map((step, index) => (
           <View
             key={step}
-            style={styles.step}
+            style={[styles.step, big && styles.stepBig]}
             accessible
             accessibilityLabel={`${index + 1}. ${step}`}
           >
-            <View style={styles.disc}>
-              <Words
-                size={14}
-                line={1}
-                weight="bold"
-                ink={tokens.colorInkOnDark}
-                allowFontScaling={false}
-              >
-                {String(index + 1)}
-              </Words>
-            </View>
+            <AtFirstLine on={big} words={15.5} line={1.4} mark={STEP}>
+              <View style={styles.disc}>
+                <Words
+                  size={14}
+                  line={1}
+                  weight="bold"
+                  ink={tokens.colorInkOnDark}
+                  allowFontScaling={false}
+                >
+                  {String(index + 1)}
+                </Words>
+              </View>
+            </AtFirstLine>
             <Words
               size={15.5}
               line={1.4}
@@ -231,6 +234,7 @@ const styles = StyleSheet.create({
   firstTitle: { marginBottom: tokens.spaceXs },
   steps: { gap: tokens.spaceHair },
   step: { minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: tokens.spaceLg },
+  stepBig: { alignItems: 'flex-start' },
   disc: {
     width: STEP,
     height: STEP,
