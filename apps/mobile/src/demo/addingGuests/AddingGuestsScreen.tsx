@@ -45,7 +45,15 @@ import {
 } from '../overviewStages/overviewStagesVisit.ts';
 import { AddedToast, LeaveAsk } from './AddingGuestsAsk.tsx';
 import { AddGuestForm } from './AddingGuestsForm.tsx';
-import { laterOn, restIn, unsureIn, withRest, withUnsure } from './addingGuestsKept.ts';
+import {
+  laterOn,
+  restIn,
+  unreadIn,
+  unsureIn,
+  withRest,
+  withUnread,
+  withUnsure,
+} from './addingGuestsKept.ts';
 import { fullAt, fullGuests, roomOf } from './addingGuestsNaming.ts';
 import { type Added, OnList, type OpensOn } from './AddingGuestsOnList.tsx';
 import { ChoosePeople, NumberSheet, PickerStandIn } from './AddingGuestsPicks.tsx';
@@ -101,6 +109,7 @@ import {
   turnedBy,
   without,
 } from './addingGuestsUnsure.ts';
+import { useCheckAnswers } from './useCheckAnswers.ts';
 import { useLateAnswer } from './useLateAnswer.ts';
 import { draftOf, useReview } from './useReview.ts';
 
@@ -213,9 +222,9 @@ function unsureOf(
   guests: readonly Guest[],
 ): Unsure {
   if ('draft' in save) {
-    const { draft, ...asked } = save;
+    const { draft, reopened, ...asked } = save;
 
-    return { ...asked, sent: newSubmission(id, draft), named: true };
+    return { ...asked, sent: newSubmission(id, draft), named: reopened !== true };
   }
   const { text, people, held, ...start } = save;
   const listed = listedOf(guests);
@@ -251,7 +260,8 @@ function openedAt(
     start.event === 'wedding' ? longListAt(stage, member, offlineAsOf) : fullAt(start.event);
   const { id } = own.told.event;
   const now = start.now ?? own.told.now;
-  const at = { ...own, told: { ...own.told, now } };
+  const event = { ...own.told.event, ...(start.timeZone && { timeZone: start.timeZone }) };
+  const at = { ...own, told: { ...own.told, now, event } };
   const picked = start.picked ?? start.review;
   if (picked != null && picked.from > 0) {
     const { guests, rest, added: count } = savedBefore(before, picked);
@@ -398,13 +408,29 @@ function AddingPage({
     },
     [id, reopen, setLeft, t],
   );
+  const onRead = useCallback(() => {
+    const found = unreadIn(visitNow(), id);
+    if (found.length === 0) return;
+    keepVisit(withUnread(visitNow(), id, []));
+    for (const one of found) {
+      const now = visitNow();
+      keepVisit(
+        'sent' in one
+          ? joined(t, now, one.sent)
+          : relisted(now, id, received(guestsIn(now, id) ?? NOBODY, one.batch)),
+      );
+    }
+  }, [id, t]);
   const onAnswer = useCallback(
-    (one: Unsure) => {
+    (one: Unsure, answer: Answer) => {
       const now = visitNow();
       const was = unsureIn(now, id);
-      const answer = one.answers[0] ?? 'saved';
       const next = answeredAs(was, keyOf(one), answer, now.now ?? '');
-      if (next === was) return;
+      if (next === was) {
+        if (answer === 'saved') keepVisit(withUnread(now, id, [...unreadIn(now, id), one]));
+
+        return;
+      }
       const told = withUnsure(now, id, next);
       if (answer !== 'saved') {
         keepVisit(told);
@@ -438,7 +464,7 @@ function AddingPage({
       visitNow().events[id]?.told.offlineAsOf == null ? 'saved' : 'unsent',
     [id],
   );
-  const { event } = (visit.events[id] ?? first.seen).told;
+  const { event, now } = (visit.events[id] ?? first.seen).told;
   const room = useMemo(() => roomOf(event, guests), [event, guests]);
   const toTake = useRef(start.taken);
   const replyTo = useCallback(
@@ -464,8 +490,9 @@ function AddingPage({
     const one = all.find((save) => 'batch' in save && save.batch === batch);
     if (one == null) return;
     keepVisit(withUnsure(now, id, asked(all, batch.key)));
-    onAnswer({ ...one, answers: ['saved'] });
+    onAnswer(one, 'saved');
   };
+  useCheckAnswers(id, onAnswer);
   useLateAnswer(
     start.review?.late ?? null,
     saving.at === 'unconfirmed' ? saving.batch : null,
@@ -597,11 +624,11 @@ function AddingPage({
     else toList();
   };
   useSystemBack(picking || replacing != null || (at !== 'list' && at !== 'form'), back);
-  const onDismiss = (one: Unsure, { onDismissed, toHeading }: Dismissing) => {
+  const onDismiss = (one: Unsure, { onMoved, toHeading }: Dismissing) => {
     const now = visitNow();
     const was = unsureIn(now, id);
     const save = leftAt(was, keyOf(one));
-    onDismissed();
+    onMoved();
     keepVisit(withUnsure(now, id, without(was, keyOf(one))));
     setNext(save == null ? null : { save });
     if (save == null) toHeading();
@@ -613,6 +640,7 @@ function AddingPage({
       lands={lands}
       opensOn={opensOn}
       unsure={unsure}
+      readAt={{ now, timeZone: event.timeZone }}
       empty={guests.length === 0}
       left={left}
       onLeftRead={() => setLeft(null)}
@@ -628,7 +656,6 @@ function AddingPage({
       onCheck={(one) =>
         keepVisit(withUnsure(visitNow(), id, asked(unsureIn(visitNow(), id), keyOf(one))))
       }
-      onAnswer={onAnswer}
       onAgain={reviewAgain}
       onAdd={(one) => {
         keepVisit(withUnsure(visitNow(), id, without(unsure, keyOf(one))));
@@ -648,6 +675,7 @@ function AddingPage({
             filter={list.filter}
             covered={listCovered}
             onPageOver={setPageOver}
+            onRead={onRead}
             ways={{
               [WORDS.add]: write,
               [WORDS.fromContacts]: pick,

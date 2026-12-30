@@ -96,7 +96,7 @@ final readonly class CheckoutController
         }
 
         // A checkout starts a subscription: one already billed is changed in place, or it would be billed twice (sc-3935).
-        if ($this->contracts->isSelfServe($subscription) && SubscriptionStatus::Cancelled !== $subscription->getStatus()) {
+        if (null !== $subscription->getUnconfirmedPurchase() || ($this->contracts->isSelfServe($subscription) && SubscriptionStatus::Cancelled !== $subscription->getStatus())) {
             throw new ApiException(ErrorCode::PlanChangeUnavailable, 'billing.plan_change_unavailable');
         }
 

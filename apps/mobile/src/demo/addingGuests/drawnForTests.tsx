@@ -64,6 +64,8 @@ interface DrawnProps {
   experimental_accessibilityOrder?: readonly string[] | undefined;
   nativeID?: string;
   accessibilityState?: { checked?: boolean; expanded?: boolean };
+  onPressIn?: (event: object) => void;
+  onPressOut?: () => void;
   onPress?: (event: object) => void;
   onFocus?: () => void;
   onBlur?: () => void;
@@ -150,6 +152,8 @@ export function Drawn({
         if (props.onStartShouldSetResponderCapture?.({ nativeEvent: {} }) === true)
           event.stopPropagation();
       }}
+      onMouseDown={props.onPressIn}
+      onMouseUp={props.onPressOut}
       onClick={disabled ? undefined : onPress}
       onKeyDown={(event) => {
         if (event.key === 'Enter' && !disabled) onPress?.(event);
@@ -303,7 +307,7 @@ const nothing = () => undefined;
 /** For a list drawn as no more than its notices. */
 export const NO_LIST: Dismissing = {
   reveals: () => nothing,
-  onDismissed: nothing,
+  onMoved: nothing,
   tapGoesOn: () => false,
   toHeading: nothing,
 };
@@ -423,6 +427,7 @@ export const READ_OUT = {
 
     return nothing;
   },
+  readOut: () => nothing,
   useReadOut: nothing,
   useSendingWords: nothing,
 };
@@ -450,6 +455,10 @@ const LETTER = 6;
 export const TITLE = {
   useMeasuredAt: (_size: number, words: readonly string[]) => ({
     widths: words.map((word) => word.length * LETTER),
+    measure: null,
+  }),
+  useDrawnWidths: () => ({
+    widest: (words: string) => words.length * LETTER,
     measure: null,
   }),
 };
