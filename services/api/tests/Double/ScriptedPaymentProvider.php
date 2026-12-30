@@ -42,6 +42,7 @@ final class ScriptedPaymentProvider implements PaymentProviderInterface
         /** The tax, in percent, the provider adds to a price shown. */
         public int $taxPercent = 10,
         public ?string $pdf = 'https://paddle.test/invoices/inv.pdf',
+        public bool $paid = false,
     ) {
     }
 
@@ -130,6 +131,11 @@ final class ScriptedPaymentProvider implements PaymentProviderInterface
     public function subscriptionState(Subscription $subscription): ?SubscriptionState
     {
         return $this->held;
+    }
+
+    public function paidSince(Subscription $subscription, DateTimeImmutable $since): bool
+    {
+        return $this->paid;
     }
 
     public function undeliveredEvents(): array
