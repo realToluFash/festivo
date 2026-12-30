@@ -17,8 +17,6 @@ export interface DemoOpens {
   events?: (() => void) | undefined;
   calendar?: (() => void) | undefined;
   event?: ((key: EventKey) => void) | undefined;
-  /** Any event the page lists, by its id. */
-  anyEvent?: ((id: string) => void) | undefined;
   search?: (() => void) | undefined;
 }
 
@@ -39,8 +37,7 @@ export function demoShell(tell: (words: string) => void, drawn: DemoOpens = {}):
       const named = opens.to === 'event' || opens.to === 'runOfShow';
       const key = named ? eventKeyOf(opens.id) : undefined;
 
-      if (opens.to === 'event' && drawn.anyEvent != null) drawn.anyEvent(opens.id);
-      else if (opens.to === 'events' && drawn.events != null) drawn.events();
+      if (opens.to === 'events' && drawn.events != null) drawn.events();
       else if (opens.to === 'calendar' && drawn.calendar != null) drawn.calendar();
       else if (opens.to === 'search' && drawn.search != null) drawn.search();
       else if (key != null && drawn.event != null) drawn.event(key);

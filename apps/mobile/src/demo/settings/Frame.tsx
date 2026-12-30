@@ -80,7 +80,7 @@ export function Landscape({
   /** False drops the sidebar's Search row, as a member paused in the organisation in use has none (sc-82858). */
   search?: boolean;
   events?: readonly ShownEvent[] | undefined;
-  /** Opens one of them; a page without it says that an event has its own design. */
+  /** Opens one of them; the older event page does where a page gives none. */
   onEvent?: ((id: string) => void) | undefined;
   /** The role under the person's name, where the organisation in use gives another (sc-205036). */
   role?: string | undefined;
@@ -94,7 +94,6 @@ export function Landscape({
   const fromNone = useWayBackToNone();
   const { fontScale } = useWindowDimensions();
   const columnWidth = useSideListWidth(SETTINGS_LIST_WIDTH);
-  const drawn = { search: () => openSearch(shell.looking.role), anyEvent: onEvent };
   // The product's frame caps its Settings column under the page title's size, as everything under it (sc-67338).
   const columns = (
     <>
@@ -114,13 +113,14 @@ export function Landscape({
         (fromNone == null && (
           <TodayShellProvider
             value={{
-              ...demoShell(shell.tell, drawn),
+              ...demoShell(shell.tell, { search: () => openSearch(shell.looking.role) }),
               search,
               person: role == null ? shell.looking : { ...shell.looking, role },
             }}
           >
             <DemoSidebar
               events={events}
+              onEvent={onEvent}
               onTab={shell.onTab}
               at={at}
               onPerson={() => shell.openSection('account')}
