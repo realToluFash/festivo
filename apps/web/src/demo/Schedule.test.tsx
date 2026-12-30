@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -892,18 +892,18 @@ describe('The item table at 320 px (sc-216033)', () => {
     expect(marked.map((one) => one.textContent)).toEqual(['Sat 00:30']);
   });
 
-  const phone = mediaBlock(
-    '(width <= 40rem)',
-    SHEET.slice(SHEET.lastIndexOf('@media (width <= 40rem)')),
+  const folded = mediaBlock(
+    '(width <= 720px)',
+    SHEET.slice(SHEET.lastIndexOf('@media (width <= 720px)')),
   );
   const small = mediaBlock('(width <= 24rem)', SHEET);
 
   it('wraps a pill between words, and takes the columns beside Item from a word’s cap', () => {
-    expect(cssRule('.ro-pill', phone)).toContain('white-space: normal');
-    const cap = cssRule('.ro-fit', phone);
+    expect(cssRule('.ro-pill', folded)).toContain('white-space: normal');
+    const cap = cssRule('.ro-fit', folded);
     expect(cap).toMatch(/--roWordCap: [^;]*var\(--roStarts\)[^;]*var\(--roHandle\)/u);
-    expect(cssRule('.ro-fit:has(.ro-handle)', phone)).toContain('--roHandle: calc(');
-    expect(cssRule('.ro-fit:has(.is-next-day)', phone)).toContain('--roStarts: 92px');
+    expect(cssRule('.ro-fit:has(.ro-handle)', folded)).toContain('--roHandle: calc(');
+    expect(cssRule('.ro-fit:has(.is-next-day)', folded)).toContain('--roStarts: 92px');
   });
 
   it('stands a weekday above its time, and the night’s words under their mark, under 24rem', () => {
@@ -912,5 +912,72 @@ describe('The item table at 320 px (sc-216033)', () => {
     expect(cssRule('.ro-mark', small)).toContain('flex-direction: column');
     expect(cssRule('.ro-fit:has(.ro-mark) .ro-table .ro-starts', small)).toContain('width: 56px');
     expect(cssRule('.ro-fit:has(.ro-mark)', small)).toContain('--roStarts: 56px');
+  });
+});
+
+const PHONE = mediaBlock(
+  '(width <= 40rem)',
+  SHEET.slice(SHEET.lastIndexOf('@media (width <= 40rem)')),
+);
+
+describe('Long rows inside the card from 641 to 720 px (sc-220062)', () => {
+  it.each([
+    ['es-ES', 'Mover'],
+    ['fr-FR', 'Déplacer'],
+    ['pt-BR', 'Mover'],
+  ])('writes Move in %s, and leaves it out for a reader', SLOW, async (locale, move) => {
+    await open('card', `&locale=${locale}`);
+    expect([...document.querySelectorAll('.ro-grip-word')].map((one) => one.textContent)).toEqual([
+      move,
+      move,
+      move,
+      move,
+    ]);
+    cleanup();
+    await open('cardReadOnly', `&locale=${locale}`);
+    expect(document.querySelectorAll('.ro-table tbody tr')).toHaveLength(4);
+    expect(document.querySelectorAll('.ro-grip')).toHaveLength(0);
+  });
+
+  it('takes Move’s word from a pill’s cap, and only its button at 40rem', () => {
+    const folded = mediaBlock(
+      '(width <= 720px)',
+      SHEET.slice(SHEET.lastIndexOf('@media (width <= 720px)')),
+    );
+    expect(cssRule('.ro-fit:has(.ro-handle)', folded)).toContain('var(--roGrip)');
+    expect(cssRule('.ro-fit', folded)).toContain('--roGrip: 94px');
+    expect(cssRule('.ro-fit', PHONE)).toContain('--roGrip: var(--sizeHit)');
+  });
+});
+
+describe('The running day’s trail and switch at 320 px (sc-220063)', () => {
+  it.each([
+    ['en-GB', 'Events', 'Schedule', 'Run of show'],
+    ['es-ES', 'Eventos', 'Programa', 'Escaleta'],
+    ['fr-FR', 'Événements', 'Programme', 'Déroulé'],
+    ['pt-BR', 'Eventos', 'Programa', 'Alinhamento'],
+  ])(
+    'shows both in %s, and the switch goes there and back',
+    SLOW,
+    async (locale, events, title, run) => {
+      await open('narrowNight', `&locale=${locale}`);
+      const shown = () => document.querySelector('.nt-switch [aria-current="page"]')?.textContent;
+      const crumb = document.querySelector('.ev-crumb') as HTMLElement;
+      expect(within(crumb).getByRole('link', { name: events })).toBeDefined();
+      expect(crumb.querySelector('[aria-current="page"]')?.textContent).toBe(title);
+      expect(shown()).toBe(title);
+      fireEvent.click(screen.getByRole('link', { name: run }));
+      await waitFor(() => expect(shown()).toBe(run));
+      const views = document.querySelector('.nt-switch') as HTMLElement;
+      fireEvent.click(within(views).getByRole('link', { name: title }));
+      await waitFor(() => expect(shown()).toBe(title));
+    },
+  );
+
+  it('stands the switch under the trail', () => {
+    expect(cssRule('.ro .ev-crumb-row:has(.nt-switch)', PHONE)).toContain('flex-wrap: wrap');
+    expect(cssRule('.ro .ev-crumb-row:has(.nt-switch) .ev-crumb', PHONE)).toContain(
+      'flex: 1 0 100%',
+    );
   });
 });
