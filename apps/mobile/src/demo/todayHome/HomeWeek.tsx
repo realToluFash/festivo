@@ -14,6 +14,7 @@ import {
   Words,
   useMarkSize,
   useStacked,
+  useTextScale,
 } from '../overviewStages/StageMarks.tsx';
 import { BOARD, jewelFill } from '../overviewStages/overviewStagesTokens.ts';
 import { Pressable } from '../pressedRow.tsx';
@@ -41,6 +42,9 @@ const DAY_LABEL_LEAST = 9;
 const TIME_COLUMN = 52;
 /** A long word may run this far into the room before the rule. */
 const TIME_RUNS_ON = 4;
+/** Between a name and its day, half of it before the dot. */
+const DOT_ROOM = 12;
+const DOT_GROWS = 3;
 const LABELS = new Map<string, number>();
 
 function Strip({
@@ -187,12 +191,13 @@ function DayHead({
   speech: Speech;
   opens: Opens;
 }) {
+  const big = useStacked();
   const { name, rest } = dayHeadWords(day, now, speech);
 
   return (
     <View
       ref={opens.from(`day.${day.day}`)}
-      style={styles.head}
+      style={big ? styles.headStacked : styles.head}
       accessible
       accessibilityRole="header"
       accessibilityLabel={`${name}, ${rest}`}
@@ -206,8 +211,34 @@ function DayHead({
         {name}
       </Words>
       <Words size={13} ink={SECONDARY} figures style={styles.shrink}>
-        {`· ${rest}`}
+        {big ? rest : `· ${rest}`}
       </Words>
+    </View>
+  );
+}
+
+/** Whose row it is, and which of its days. Where the day goes to the next line its dot is left out of sight. */
+function Whose({ event, dayOf }: { event: string; dayOf: string | null }) {
+  const lead = Math.round(DOT_ROOM * Math.min(Math.max(useTextScale(), 1), DOT_GROWS));
+  const words = { size: 13, line: 1.35, ink: SECONDARY } as const;
+
+  return (
+    <View style={styles.whose}>
+      <View style={[styles.wraps, { marginLeft: -lead }]}>
+        <View style={[styles.whole, { paddingLeft: lead }]}>
+          <Words {...words}>{event}</Words>
+        </View>
+        {dayOf != null && (
+          <View style={[styles.whole, { paddingLeft: lead }]}>
+            <Words {...words} weight="semibold" style={[styles.dayDot, { left: lead / 2 }]}>
+              ·
+            </Words>
+            <Words {...words} weight="semibold" figures>
+              {dayOf}
+            </Words>
+          </View>
+        )}
+      </View>
     </View>
   );
 }
@@ -258,29 +289,7 @@ function Item({
           {automatic != null && <StatePill tone="plain">{automatic}</StatePill>}
           {passed != null && <StatePill tone="plain">{passed}</StatePill>}
         </View>
-        <View style={[styles.whose, big && styles.wraps]}>
-          <Words
-            size={13}
-            line={1.35}
-            ink={SECONDARY}
-            {...(!big && { numberOfLines: 2 })}
-            style={big ? styles.whole : styles.shrink}
-          >
-            {event}
-          </Words>
-          {dayOf != null && (
-            <Words
-              size={13}
-              line={1.35}
-              weight="semibold"
-              ink={SECONDARY}
-              figures
-              style={!big && styles.fixed}
-            >
-              {`· ${dayOf}`}
-            </Words>
-          )}
-        </View>
+        <Whose event={event} dayOf={dayOf} />
       </View>
     </View>
   );
@@ -419,10 +428,11 @@ const styles = StyleSheet.create({
   head: {
     flexDirection: 'row',
     alignItems: 'baseline',
-    gap: tokens.spaceXs,
+    columnGap: tokens.spaceXs,
     paddingTop: tokens.spaceMd,
     paddingBottom: tokens.spaceHair,
   },
+  headStacked: { paddingTop: tokens.spaceMd, paddingBottom: tokens.spaceHair },
   item: {
     minHeight: 48,
     flexDirection: 'row',
@@ -438,13 +448,9 @@ const styles = StyleSheet.create({
     columnGap: tokens.spaceSm,
     rowGap: tokens.spaceHair,
   },
-  whose: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: tokens.spaceXs,
-    paddingBottom: tokens.spaceHair,
-  },
-  wraps: { flexWrap: 'wrap' },
+  whose: { overflow: 'hidden', paddingBottom: tokens.spaceHair },
+  wraps: { flexDirection: 'row', flexWrap: 'wrap' },
+  dayDot: { position: 'absolute', top: 0 },
   next: {
     minHeight: 60,
     flexDirection: 'row',

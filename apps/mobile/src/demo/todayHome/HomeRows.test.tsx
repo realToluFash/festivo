@@ -64,6 +64,7 @@ vi.mock('../overviewStages/StageMarks.tsx', () => ({
   Words: ({ children }: Drawn) => <span>{children}</span>,
   useMarkSize: (size: number) => size,
   useStacked: () => device.stacked,
+  useTextScale: () => 1,
 }));
 vi.mock('../pressedRow.tsx', () => ({
   Pressable: ({ children, testID, accessibilityLabel, onPress }: Drawn) => (
