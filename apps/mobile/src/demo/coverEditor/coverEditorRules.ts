@@ -707,7 +707,9 @@ export function warningKept(
   { lines, needsTo = lines.foot }: Pick<WarningAt, 'lines' | 'needsTo'>,
   { offset, room }: { offset: number; room: number },
 ): number | null {
-  if (offset <= lines.top && offset + room >= needsTo) return null;
+  // `warningRest` leaves the page up to a rounded LEAD_GAP above words there is no room for.
+  const atLead = offset > lines.top - LEAD_GAP - 1;
+  if (offset <= lines.top && (atLead || offset + room >= needsTo)) return null;
   const rest = offset > lines.top ? lines.top : Math.min(Math.ceil(needsTo - room), lines.top);
 
   return Math.abs(rest - offset) < 1 ? null : rest;

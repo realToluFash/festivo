@@ -305,6 +305,19 @@ it.each([true, false])(
   },
 );
 
+it.each([true, false])(
+  'brings back a warning that first came in a box too short for it (laid out first: %s)',
+  async (laidOutFirst) => {
+    const page = openWarned();
+    await page.opens(0, 100);
+    await page.scrolls(SENTENCE[0]! - 3);
+    page.grows(900);
+    await page.turns(600, laidOutFirst);
+
+    expect(drawn.scrollTo.mock.lastCall).toEqual([{ y: 460, animated: false }]);
+  },
+);
+
 it('leaves the page where it is after a turn that cuts nothing', async () => {
   const page = openWarned();
   await page.opens(0, 700);

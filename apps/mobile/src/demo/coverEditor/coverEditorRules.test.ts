@@ -991,6 +991,9 @@ describe('the sentence about what guests lose, in sight', () => {
     expect(warningKept(at, { offset: 420, room: 100 })).toBeNull();
     expect(warningKept(at, { offset: 419.5, room: 100 })).toBeNull();
     expect(warningKept(at, { offset: 420.5, room: 100 })).toBeNull();
+    expect(warningKept(at, { offset: 417, room: 100 })).toBeNull();
+    expect(warningKept(at, { offset: 417, room: 162 })).toBeNull();
+    expect(warningKept(at, { offset: 416, room: 100 })).toBe(420);
     expect(warningKept({ lines: at.lines }, { offset: 0, room: 600 })).toBe(120);
   });
 
