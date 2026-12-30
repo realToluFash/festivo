@@ -526,6 +526,7 @@ function Room({
           <HowItsGoing
             eventId={eventId}
             online={online}
+            started={started}
             onTeam={read.manage ? team : undefined}
             giveFirst={giveFirst}
             onGiveOpened={() => setGiveFirst(null)}
@@ -537,26 +538,24 @@ function Room({
               openPanel(alert.table, alert.kind === 'request' ? alert.request : null);
             }}
             queue={
-              read.manage && started
+              read.manage && phase !== 'ended'
                 ? {
                     selected: queueSection,
                     sections: queues.map((one) => one.section.id),
                     onSelect: setQueueChosen,
-                    panel: (
+                    renderPanel: (withList) => (
                       <SectionQueues
                         eventId={eventId}
                         online={online}
-                        selected={queueSection}
-                        withList={false}
+                        selected={queueChosen}
+                        onSelect={setQueueChosen}
+                        withList={withList}
                       />
                     ),
                   }
                 : undefined
             }
           />
-          {read.manage && !started && (
-            <SectionQueues eventId={eventId} online={online} selected={null} withList />
-          )}
         </>
       ) : (
         <div className="sr-fit">

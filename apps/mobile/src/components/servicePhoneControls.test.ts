@@ -85,7 +85,7 @@ it('draws the same section controls with an unsectioned table, in order before a
         eventId: 'event',
         freshness: { state: 'connected', asOf: new Date(0) },
         wide: false,
-        queue: { selected: null, onSelect: vi.fn(), panel: null },
+        queue: { selected: null, onSelect: vi.fn(), renderPanel: () => null },
         onGoToTable: vi.fn(),
       }),
     );

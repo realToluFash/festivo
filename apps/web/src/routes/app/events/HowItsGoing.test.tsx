@@ -405,7 +405,12 @@ describe('How it’s going (sc-34107)', () => {
         online
         onGoToTable={vi.fn()}
         onChoose={vi.fn()}
-        queue={{ selected: 'a', sections: ['a', 'c'], onSelect, panel: <p>The queue</p> }}
+        queue={{
+          selected: 'a',
+          sections: ['a', 'c'],
+          onSelect,
+          renderPanel: () => <p>The queue</p>,
+        }}
       />,
     );
 
@@ -548,7 +553,12 @@ describe('How it’s going in a narrow desk window (sc-156471)', () => {
         online
         onGoToTable={vi.fn()}
         onChoose={vi.fn()}
-        queue={{ sections: ['a'], selected: 'a', onSelect: vi.fn(), panel: <p>Panel</p> }}
+        queue={{
+          sections: ['a'],
+          selected: 'a',
+          onSelect: vi.fn(),
+          renderPanel: () => <p>Panel</p>,
+        }}
       />,
     );
     const cards = [...container.querySelector('.hg-grid')!.children].map(

@@ -571,11 +571,12 @@ function Room({
           testID="service.room"
         >
           {top}
-          {manage && room.phase === 'on' && (
+          {manage && (
             <ServiceGoing
               eventId={eventId}
               freshness={freshness}
               wide={false}
+              started={room.phase === 'on'}
               onGoToTable={(alert) => onGoToTable(alert.table)}
               onTeam={onTeam}
               queue={{
@@ -584,27 +585,30 @@ function Room({
                   queueOpener.current = row;
                   setQueueSheet(section);
                 },
-                panel: (
+                onRow: (section, row) => {
+                  if (section === queueSheet) queueOpener.current = row;
+                },
+                renderPanel: (withList) => (
                   <ServiceQueue
                     eventId={eventId}
                     manage={manage}
                     online={online}
                     layout="phone"
-                    picked={{
-                      section: queueSheet,
-                      sheet: {
-                        open: queueSheet != null,
-                        onClose: () => setQueueSheet(null),
-                        opener: queueOpener,
-                      },
+                    section={queueSheet}
+                    onSection={(section, row) => {
+                      queueOpener.current = row;
+                      setQueueSheet(section);
+                    }}
+                    withList={withList}
+                    sheet={{
+                      open: queueSheet != null,
+                      onClose: () => setQueueSheet(null),
+                      opener: queueOpener,
                     }}
                   />
                 ),
               }}
             />
-          )}
-          {manage && room.phase !== 'on' && (
-            <ServiceQueue eventId={eventId} manage={manage} online={online} layout="phone" />
           )}
         </ScrollView>
       )}

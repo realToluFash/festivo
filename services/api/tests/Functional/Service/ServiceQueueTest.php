@@ -11,6 +11,7 @@ use App\Domain\Staff\Model\StaffDetails;
 use App\Domain\Staff\StaffRoster;
 use App\Entity\AuditEntry;
 use App\Entity\Event;
+use App\Entity\MenuCourse;
 use App\Entity\SeatingPlan;
 use App\Entity\SeatingRow;
 use App\Entity\SeatingSeat;
@@ -236,6 +237,39 @@ final class ServiceQueueTest extends ServiceTestCase
         $table1 = Iter\search($places, fn (array $one): bool => $one['key'] === $this->tableKey()) ?? self::fail('no Table 1');
         self::assertSame([0, true], [$table1['toServe'], $table1['served']]);
         self::assertSame(['Table 10', 'Table 1', 'Table 2'], $this->names(), 'a table that has had the course keeps its place');
+    }
+
+    #[Test]
+    public function aSectionIsOrderedFromItsOwnFirstOrderAndStaysSoOnALaterCourse(): void
+    {
+        $this->plan = self::em()->find(SeatingPlan::class, $this->plan->getId()) ?? self::fail('no plan');
+        $other = new SeatingSection($this->plan, 'Section B', NameNormaliser::key('Section B'), SectionColour::Purple, null);
+        self::em()->persist($other);
+        $table7 = $this->tableIn($other, 'Table 7');
+        $this->event = self::em()->find(Event::class, $this->event->getId()) ?? self::fail('no event');
+        $this->owner = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no owner');
+        $this->seat('Zainab Bello', $table7, 1);
+        self::em()->flush();
+        self::assertFalse($this->board()['ordered'], 'before Start service');
+
+        $this->started(self::em()->find(MenuCourse::class, $this->course->getId()));
+        self::assertFalse($this->board()['ordered'], 'on, with no course fired');
+
+        $this->arrive('Zainab Bello');
+        $this->fire(null, $table7);
+        self::assertFalse($this->board()['ordered'], 'another section’s first order');
+
+        $this->arrive('Adaeze Obi');
+        $this->fire();
+        self::assertTrue($this->board()['ordered'], 'its own first order');
+
+        $dessert = new MenuCourse(self::em()->find(Event::class, $this->event->getId()) ?? self::fail('no event'), 'Dessert', null, 1);
+        self::em()->persist($dessert);
+        $this->started()->setCourse($dessert, new DateTimeImmutable('2027-03-06T20:00:00Z'));
+        self::em()->flush();
+        $board = $this->board();
+        self::assertTrue($board['ordered'], 'a later course with no order here');
+        self::assertSame(0, Type\shape(['due' => Type\int()], true)->coerce(Type\vec(Type\mixed_dict())->coerce($board['places'])[0]['course'])['due']);
     }
 
     #[Test]
