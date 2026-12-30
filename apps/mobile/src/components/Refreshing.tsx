@@ -96,6 +96,19 @@ export function Refreshing({
   );
 }
 
+/** Refreshing… whose room is kept while nothing reloads, unseen and unheard, so what is under it never moves (sc-215926). */
+export function KeptRefreshing({ testID, showing }: { testID: string; showing: boolean }) {
+  return (
+    <View
+      style={!showing && styles.idle}
+      accessibilityElementsHidden={!showing}
+      importantForAccessibility={showing ? 'auto' : 'no-hide-descendants'}
+    >
+      <Refreshing testID={testID} wraps active={showing} />
+    </View>
+  );
+}
+
 export interface TitleRefresh {
   visible: boolean;
   testID: string;
