@@ -310,6 +310,17 @@ export function frameAcross(photo: Photo, surface: number): number {
   return Math.floor(fits / 8) * 8;
 }
 
+/** Between the parts of the column under the photo. */
+export const COLUMN_GAP = 8;
+
+/** Whether the first line of the words from `top` to `foot` is out of view, or under the fade, with their column at its top. */
+export function startsOut(
+  { top, foot, first }: { top: number; foot: number; first: number },
+  { room, fade }: { room: number; fade: number },
+): boolean {
+  return room > 0 && foot > room && top + first > room - fade;
+}
+
 const STAGE_CLEAR = 16;
 
 /** The least the dark surface is: the whole frame, and a strip of the photo above and under it. */
@@ -889,7 +900,7 @@ export const STATES: Record<CoverState, StateStart> = {
   open: {
     board: '03',
     title: 'The editor, as it opens',
-    what: 'A photo 4032 by 3024, centred and filling the frame; drag, pinch, the rail and the arrows. At the accessibility sizes on a phone the event’s line is the last thing under the photo (screens 20, 22 and 23)',
+    what: 'A photo 4032 by 3024, centred and filling the frame; drag, pinch, the rail and the arrows. At the accessibility sizes on a phone the event’s line is the last thing under the photo (screens 20, 22 and 23), and a button beside Cancel leads to it and back (231 to 233)',
     group: 'path',
     host: 'event',
     flow: inEditor(flowOf(NO_COVER), 'wide', FILLED),

@@ -3691,16 +3691,16 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     })),
   },
   {
-    page: '190493 · App presentation uplift · The Events list (sc-204075) · phone, tablet portrait and landscape',
-    boards: EVENTS_HOME_BOARDS.map(({ title, what, href }) => ({
+    page: '190493 · App presentation uplift · New event as its own screen (sc-190509) · phone, tablet portrait and landscape',
+    boards: NEW_EVENT_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,
     })),
   },
   {
-    page: '190493 · App presentation uplift · New event as its own screen (sc-190509) · phone, tablet portrait and landscape',
-    boards: NEW_EVENT_BOARDS.map(({ title, what, href }) => ({
+    page: '190493 · App presentation uplift · The Events list (sc-204075) · phone, tablet portrait and landscape',
+    boards: EVENTS_HOME_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,
