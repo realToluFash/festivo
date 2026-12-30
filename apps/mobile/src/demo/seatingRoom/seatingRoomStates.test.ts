@@ -212,6 +212,12 @@ describe('what each board counts', () => {
     );
   });
 
+  it('opens with the keyboard up at the search on a small phone, and over no other', () => {
+    const typing = STATE_KEYS.filter((state) => startOf(state, 'en').typing === 'search');
+
+    expect(typing).toEqual(['nobody-coming-keyboard']);
+  });
+
   it('shows each need with its person, and to nobody without both permissions', () => {
     const cues = ({ plan, needs, may }: Floor) => {
       const lead = guestOf(plan!, guestId('Chief Mrs Folasade Okonkwo-Williams'))!;

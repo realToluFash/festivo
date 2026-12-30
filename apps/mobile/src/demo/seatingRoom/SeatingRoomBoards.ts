@@ -73,6 +73,10 @@ const BOARDS: Readonly<Record<StateKey, readonly [title: string, what: string]>>
   ],
   'unsure-included': ['Not sure yet and No reply included', 'A quick second tap opens nobody'],
   nobody: ['A search that finds nobody at all', 'The search can be cleared'],
+  'nobody-coming-keyboard': [
+    'Nobody who is coming, the keyboard open',
+    'For a small phone: the edge of the switch under the bar takes no press',
+  ],
   'no-reply-included': ['Somebody who has not replied, found', 'The row says No reply'],
   both: ['A search, seated and not seated', 'Two groups, each with its count'],
   'seat-lost': [

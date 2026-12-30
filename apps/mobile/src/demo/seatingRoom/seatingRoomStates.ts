@@ -38,7 +38,7 @@ export interface Start {
   floor: Floor;
   opensAt: OpensAt;
   presetsOpen: boolean;
-  typing: Side | null;
+  typing: Side | 'search' | null;
   /** With a sheet over the page there is nothing to pull, so its connection comes back by itself. */
   returnsAfterMs: number | null;
 }
@@ -343,6 +343,11 @@ const DRAWN = {
     'tray',
   ],
   nobody: [['SeatingEmptySearch', 184], () => found(wedding(), 'Xavier', true), 'tray'],
+  'nobody-coming-keyboard': [
+    ['SeatingEmptySearch', 185],
+    () => found(wedding(), 'Williams'),
+    'tray',
+  ],
   'no-reply-included': [null, () => played(found(wedding(), 'Nadia'), INCLUDE), 'tray'],
   both: [['SeatingRefinedPhone', 9], () => found(wedding(), 'Obi'), 'tray'],
   'seat-lost': [
@@ -487,9 +492,10 @@ export function looksOnly(state: StateKey): boolean {
   return LOOKS_ONLY.includes(state);
 }
 
-const TYPING: Partial<Record<StateKey, Side>> = {
+const TYPING: Partial<Record<StateKey, Side | 'search'>> = {
   'size-edited': 'length',
   'start-keyboard': 'length',
+  'nobody-coming-keyboard': 'search',
 };
 
 export function startOf(state: StateKey, language: Language): Start {

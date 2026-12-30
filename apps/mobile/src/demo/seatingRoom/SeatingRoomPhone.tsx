@@ -203,7 +203,7 @@ function PlanPage({
   const { band, onRow, scrolled } = useFirstUnderBand(firstOf(list.items, floor), body.offset);
   useKeptAsBandGoes(band, body.offset, (y) => scroll.current?.scrollTo({ y, animated: false }));
   const places = useListPlaces(scroll, body.offset);
-  const { frame, hold, viewOf, onPick, bring, toTables, isAway } = places;
+  const { frame, hold, viewOf, onPick, bring, toTables, isAway, isCut } = places;
   const bringsTable = useCallback(
     (guestId: string, rows: List['rows']) => {
       const target = pickedParty(plan, guestId);
@@ -454,6 +454,9 @@ function PlanPage({
                         bring('search');
                       }}
                       searchRef={hold('search')}
+                      searches={start.typing === 'search'}
+                      unsureRef={hold('unsure')}
+                      unsureIsCut={() => isCut('unsure')}
                     />
                   ) : (
                     <FoldedTray tray={list.tray} onOpen={() => act({ act: 'tray', open: true })} />

@@ -1,4 +1,4 @@
-import { type ReactNode, type Ref, useRef, useState } from 'react';
+import { type ReactNode, type Ref, useEffect, useRef, useState } from 'react';
 import {
   type LayoutChangeEvent,
   Pressable,
@@ -14,6 +14,7 @@ import { useFocusedFieldWatch } from '../../components/focusedField.ts';
 import { Glyph } from '../../components/Glyph.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { type SeatIconName, SeatIcon } from '../../components/seating/SeatingMarks.tsx';
+import { SETTLED_MS } from '../../kit/keyboard.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { type KitGlyph, KitMark, LOOK, jewelled } from '../coverEditor/CoverEditorKit.tsx';
 import { HintedField } from '../HintedField.tsx';
@@ -364,10 +365,13 @@ const SEARCH_MOST = 1.8;
 
 export function SearchField({
   value,
+  opens = false,
   onChange,
   onFocus,
 }: {
   value: string;
+  /** With the keyboard up. */
+  opens?: boolean;
   onChange: (typed: string) => void;
   onFocus: () => void;
 }) {
@@ -378,6 +382,13 @@ export function SearchField({
   const watch = useFocusedFieldWatch(box);
   const size = 16 * Math.min(useTextScale(), SEARCH_MOST);
   const lit = focused || value !== '';
+
+  useEffect(() => {
+    if (!opens) return undefined;
+    const wait = setTimeout(() => field.current?.focus(), SETTLED_MS);
+
+    return () => clearTimeout(wait);
+  }, [opens]);
 
   return (
     <View

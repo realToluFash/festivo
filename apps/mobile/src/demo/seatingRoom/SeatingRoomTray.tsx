@@ -93,7 +93,12 @@ export interface TrayHeadProps {
   /** The keyboard is coming up, over whatever stands low on the page. */
   onSearching: () => void;
   searchRef: Ref<ViewInstance>;
+  /** The search opens with the keyboard up. */
+  searches: boolean;
   onUnsure: (on: boolean) => void;
+  unsureRef: Ref<ViewInstance>;
+  /** Too little of the switch is left under the bar to press it. */
+  unsureIsCut: () => boolean;
   onGroups: (groups: string[]) => void;
 }
 
@@ -105,7 +110,10 @@ export function TrayHead({
   onSearch,
   onSearching,
   searchRef,
+  searches,
   onUnsure,
+  unsureRef,
+  unsureIsCut,
   onGroups,
 }: TrayHeadProps) {
   const { t } = useSpeech();
@@ -139,19 +147,21 @@ export function TrayHead({
         </Words>
         <Glyph name="up" size={chevron} ink={INK2} weight={2.2} />
       </Pressable>
-      <SwitchLine
-        label={t('seating.showUnsure')}
-        on={unsure}
-        onChange={onUnsure}
-        testID="demo.seatingRoom.unsure"
-      />
+      <View ref={unsureRef} collapsable={false} onStartShouldSetResponderCapture={unsureIsCut}>
+        <SwitchLine
+          label={t('seating.showUnsure')}
+          on={unsure}
+          onChange={onUnsure}
+          testID="demo.seatingRoom.unsure"
+        />
+      </View>
       {unsure && (
         <Words size={13} ink={INK2} figures accessible style={styles.more}>
           {t('seating.moreUnsure', { count: tray.undecided })}
         </Words>
       )}
       <View ref={searchRef} style={styles.search} collapsable={false}>
-        <SearchField value={search} onChange={onSearch} onFocus={onSearching} />
+        <SearchField value={search} opens={searches} onChange={onSearch} onFocus={onSearching} />
       </View>
       {!finding && tray.groups.length > 0 && (
         <ScrollView

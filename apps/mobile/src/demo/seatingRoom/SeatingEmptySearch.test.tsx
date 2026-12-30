@@ -461,3 +461,28 @@ describe.each(DEVICES)('Nobody who is coming matches, on %s (sc-190524)', (_, De
     ]);
   });
 });
+
+describe('the switch under a phone’s bar (sc-190524)', () => {
+  const UNSURE = 'demo.seatingRoom.unsure';
+  const pressedAt = (top: number) => {
+    laid.tops.set('frame', [68, 599]).set(UNSURE, [top, 52]);
+    press(UNSURE);
+
+    return at(UNSURE)?.getAttribute('aria-checked');
+  };
+
+  it('takes no press where only its edge is left, and does where it can be read', () => {
+    act(() =>
+      root.render(
+        <SpeechProvider language="en">
+          <Phone state="plan" />
+        </SpeechProvider>,
+      ),
+    );
+    press('demo.seatingRoom.tray');
+
+    expect(pressedAt(68 - 44)).toBe('false');
+    expect(pressedAt(68 - 20)).toBe('true');
+    expect(pressedAt(200)).toBe('false');
+  });
+});
