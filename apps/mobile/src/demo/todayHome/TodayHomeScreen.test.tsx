@@ -36,10 +36,17 @@ const page = vi.hoisted(() => ({
   reads: null as object | null,
   said: [] as string[],
   folds: (_: number) => undefined as void,
+  appIs: (_state: string) => undefined as void,
 }));
 
 vi.mock('react-native', () => ({
-  AppState: { addEventListener: () => ({ remove: () => undefined }) },
+  AppState: {
+    addEventListener: (_name: string, changes: (state: string) => void) => {
+      page.appIs = changes;
+
+      return { remove: () => undefined };
+    },
+  },
   StyleSheet: { create: (styles: unknown) => styles },
   View: ({ children, testID, onLayout, ref }: Drawn) => {
     if (testID != null && onLayout != null) page.laid[testID.split('.').at(-1) ?? ''] = onLayout;
@@ -375,6 +382,18 @@ describe('the other live event, from over Now (sc-203809)', () => {
         expect(page.said).toHaveLength(1);
       },
     );
+
+    it('ends once where the app comes back to the front as the minute turns', async () => {
+      opensLive('otherEnding');
+      page.reads = row;
+      await act(async () => {
+        vi.advanceTimersByTime(20_000);
+        page.appIs('active');
+      });
+      expect(drawn('also')).toBeNull();
+      expect(page.focused).toHaveBeenCalledTimes(1);
+      expect(page.said).toEqual(['Ire Events open evening has ended.']);
+    });
 
     it('leaves a screen reader that is anywhere else, and says nothing', async () => {
       opensLive('otherEnding');

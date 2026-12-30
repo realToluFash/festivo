@@ -85,6 +85,25 @@ it('waits for what is asked first, and turns all the same where that fails (sc-2
   expect(box.textContent).toBe('15:01:00');
 });
 
+it('asks about an hour once, and about what passed meanwhile after the answer (sc-203809)', async () => {
+  const answers: (() => void)[] = [];
+  first = (from, to) => {
+    told.push([from, to].map((one) => one.toISOString().slice(11, 19)).join(' to '));
+
+    return new Promise((gives) => answers.push(gives));
+  };
+  act(() => vi.advanceTimersByTime(20_000));
+  vi.setSystemTime(Date.now() + 5000);
+  act(() => app.changes('active'));
+  expect(told).toEqual(['14:59:40 to 15:00:00']);
+  await act(async () => answers[0]?.());
+  expect(told.at(-1)).toBe('15:00:00 to 15:00:05');
+  expect(box.textContent).toBe('15:00:00');
+  await act(async () => answers[1]?.());
+  expect(box.textContent).toBe('15:00:05');
+  expect(answers).toHaveLength(2);
+});
+
 it('draws nothing for an answer that comes once the page has gone (sc-203809)', async () => {
   let gives = () => undefined as void;
   first = () =>
