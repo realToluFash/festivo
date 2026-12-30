@@ -27,7 +27,9 @@ import {
 export interface Return {
   alone: boolean;
   fails: number;
-  replied: string;
+  replied?: string;
+  /** What else had changed by then. */
+  finds?: (visit: Visit) => Visit;
 }
 
 export interface Seen {
@@ -38,6 +40,8 @@ export interface Seen {
   /** Guests is its only area drawn: counted in guests, not people, and with no Overview to open. */
   listOnly?: true;
   returns?: Return | undefined;
+  /** Who began it, where a later read found they may do less. */
+  begunBy?: Reader;
 }
 
 /** An event's two switches: Guests can write is the event's own, and Mute this event is kept for each reader who set it. */
@@ -126,8 +130,8 @@ export function opened(visit: Visit, id: string): Visit {
 }
 
 /** What an event is begun as, and nothing done on it changes: another answer is another visit to it. */
-export function begunAs({ state, told }: Seen): string {
-  return `${state} ${startFor(told).member}`;
+export function begunAs({ state, told, begunBy }: Seen): string {
+  return `${state} ${startFor({ ...told, reader: begunBy ?? told.reader }).member}`;
 }
 
 export function readerOf(visit: Visit): Reader | null {
@@ -282,7 +286,8 @@ export function relisted(visit: Visit, id: string, guests: readonly Guest[]): Vi
 export function backOnline(visit: Visit, id: string): Visit {
   const seen = visit.events[id];
   if (seen == null || seen.told.offlineAsOf == null) return visit;
-  const online = kept(visit, id, { told: retried(seen.told), returns: undefined });
+  const read = kept(visit, id, { told: retried(seen.told), returns: undefined });
+  const online = seen.returns?.finds?.(read) ?? read;
   const guests = guestsIn(online, id);
   const replied = guests?.find((one) => one.name === seen.returns?.replied);
 

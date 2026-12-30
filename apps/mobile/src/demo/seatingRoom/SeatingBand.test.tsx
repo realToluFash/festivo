@@ -115,6 +115,9 @@ vi.mock('../../components/Text.tsx', async () => ({
 }));
 vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 60, tabBarFoot: () => 0 }));
 vi.mock('../../components/keyboardWatch.ts', () => ({ putKeysAway: () => undefined }));
+vi.mock('../../components/screenReaderFocus.ts', () => ({
+  moveScreenReaderFocus: () => undefined,
+}));
 vi.mock('../../components/useSystemBack.ts', () => ({ useSystemBack: () => undefined }));
 vi.mock('../assistant/AssistantState.tsx', () => ({
   AssistantProvider: ({ children }: { children: ReactNode }) => children,
