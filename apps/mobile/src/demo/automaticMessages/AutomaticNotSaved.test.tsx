@@ -36,6 +36,7 @@ const device = vi.hoisted(() => ({
   offset: 0,
   said: [] as string[],
   focus: [] as string[],
+  held: [] as string[],
 }));
 const { Drawn, Pressed } = vi.hoisted(() => {
   interface DrawnProps {
@@ -192,6 +193,11 @@ vi.mock('../writeToGuests/WriteLayer.tsx', () => ({
 vi.mock('../writeToGuests/WriteList.tsx', () => ({
   MessagesList: ({ automatic }: ComponentProps<typeof MessagesList>) => automatic,
   OnMark: ({ word }: { word: string }) => word,
+  useUnbroken: () => (words: string) => {
+    device.held.push(words);
+
+    return words;
+  },
 }));
 vi.mock('../writeToGuests/WriteParts.tsx', () => ({
   Card: Drawn,
@@ -641,6 +647,13 @@ describe('a reply-by date just saved (AM-03)', () => {
 });
 
 describe('Before you come once it has gone (211)', () => {
+  it('wraps no date and no count in two', () => {
+    device.held = [];
+    open('before-sent-to-all');
+
+    expect(new Set(device.held)).toEqual(new Set(['Wed 4 Nov', '66 of 66']));
+  });
+
   it.each(['phone', 'portrait', 'landscape'] as const)(
     'gives its day, with who it reached under it, on its card and in Messages: %s',
     (layout) => {
