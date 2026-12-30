@@ -103,24 +103,23 @@ export function SeatingPadGuests({
   const title = finding ? story(t, 'findGuest') : t('seating.withoutSeat');
   const total = t('seating.trayCount', { n: tray.coming });
   const still = !may.manageSeating || !online;
-  const { answer, field, answersAt, included, include, tapGoesOn } = useSearchAnswer(
-    filter,
-    items,
-    act,
-  );
-  /** Nobody's row, or the first found once those left out are included: the keyboard would stand over either beside the room. */
+  const { answer, field, answersAt, include, tapGoesOn } = useSearchAnswer(filter, items, act);
+  /** Nobody's row, or the first found: the keyboard would stand over either beside the room. */
   const brought = items.findIndex(({ kind }) => kind !== 'result');
-  const nobody = items[brought]?.kind === 'nobody';
-  const brings = typing && !upright && !grown && finding && (nobody || included);
+  const first = items[brought];
+  const nobody = first?.kind === 'nobody';
+  const brings = typing && !upright && !grown && finding && first != null;
   const {
     frame,
     head: switches,
+    more: moreLine,
+    heading: counted,
     answer: found,
     rest,
     scrolls,
   } = useAnswerOverKeys(
     list,
-    brings ? `${nobody ? 'nobody' : 'found'}.${String(filter.unsure)}` : null,
+    brings ? `${first.key}.${String(filter.unsure)}` : null,
     tall,
     nobody ? NOBODY_BLANK : null,
   );
@@ -205,14 +204,17 @@ export function SeatingPadGuests({
     }
   };
 
-  const render = (one: { item: Item | Block; index: number }) =>
-    brings && one.index === brought ? (
-      <View ref={found} collapsable={false}>
+  const render = (one: { item: Item | Block; index: number }) => {
+    const at = brings ? { [brought - 1]: counted, [brought]: found }[one.index] : undefined;
+
+    return at == null ? (
+      row(one)
+    ) : (
+      <View ref={at} collapsable={false}>
         {row(one)}
       </View>
-    ) : (
-      row(one)
     );
+  };
 
   const chips = !finding && tray.groups.length > 0;
   const unsure = (
@@ -233,7 +235,7 @@ export function SeatingPadGuests({
   );
   const more = filter.unsure && (
     // The room is a view's: words beside a list in a column give up their own lines to it.
-    <View style={wide ? styles.moreAside : styles.more}>
+    <View ref={moreLine} collapsable={false} style={wide ? styles.moreAside : styles.more}>
       <PadWords size={13} line={1.3} ink={INK2} figures accessible>
         {t('seating.moreUnsure', { count: tray.undecided })}
       </PadWords>

@@ -617,7 +617,7 @@ describe('an iPad’s list on its side with the keyboard up (sc-190524)', () => 
     press(INCLUDE);
     expect(at(row)).not.toBeNull();
     settles();
-    expect(laid.sent).toEqual([101, 27]);
+    expect(laid.sent).toEqual([101, 56]);
     expect(at(LIST)?.dataset.sticks).toBeUndefined();
   });
 

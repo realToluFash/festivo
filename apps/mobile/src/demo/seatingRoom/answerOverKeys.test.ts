@@ -21,12 +21,19 @@ it.each([
   expect(answer.ends + rest.foot).toBeGreaterThanOrEqual(rest.offset + tall);
 });
 
-it.each([
-  ['no further than it has to', 620, 440, 27],
-  ['past the switch at most', 620, 500, 56],
-  ['not at all where they show', 700, 60, 0],
-])('goes to somebody found %s, under the heading that counts them', (_, tall, keys, offset) => {
-  const found = { head: 56, top: 138, ends: 199, blank: null };
+/** The switch, 44 down the line that says how many more it includes, two headings, then a party. */
+const FOUND = { head: 86, top: 168, ends: 229, blank: null, starts: [44, 86, 127] };
 
-  expect(restOver(tall, keys, found)).toMatchObject({ offset, holds: false });
+it.each([
+  ['at its top where they show', 700, 60, FOUND, 0],
+  ['from the line under the switch', 620, 415, FOUND, 44],
+  ['from the headings', 620, 440, FOUND, 86],
+  ['from the heading that counts them', 620, 480, FOUND, 127],
+  ['from their own row where it does not fit under the heading', 620, 520, FOUND, 168],
+  ['from their own row where that does not fit either', 620, 570, FOUND, 168],
+])('shows somebody found %s, cutting no line', (_, tall, keys, found, offset) => {
+  const rest = restOver(tall, keys, found);
+
+  expect(rest).toMatchObject({ offset, holds: false });
+  expect(found.ends + rest.foot).toBeGreaterThanOrEqual(rest.offset + tall);
 });
