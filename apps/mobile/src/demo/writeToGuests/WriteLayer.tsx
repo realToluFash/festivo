@@ -299,7 +299,8 @@ const OVER_TOOLS = 72;
 const TYPED_IN = 340;
 const READ_LARGE = 640;
 
-export type Form = 'page' | 'popover' | 'menu' | 'panel';
+/** A panel docks at the side of an iPad on its side; one in the `middle` stays over the dialog that opened it. */
+export type Form = 'page' | 'popover' | 'menu' | 'panel' | 'middle';
 
 function useStand(
   form: Form,
@@ -308,6 +309,7 @@ function useStand(
   keys: number,
   most: number,
   tall: boolean,
+  dialog: number,
 ): (ViewStyle | false)[] {
   const layout = useShellLayout();
   const insets = useSafeAreaInsets();
@@ -320,14 +322,14 @@ function useStand(
 
     return [styles.sheet, { maxHeight: room }, tall && { height: room }];
   }
-  if (form === 'panel')
-    return layout === 'landscape'
+  if (form === 'panel' || form === 'middle')
+    return layout === 'landscape' && form === 'panel'
       ? [styles.dock, { width: DOCK, paddingTop: insets.top }]
       : [
           styles.dialog,
           {
-            width: DIALOG,
-            marginHorizontal: (width - DIALOG) / 2,
+            width: dialog,
+            marginHorizontal: (width - dialog) / 2,
             maxHeight: height - keys - insets.top - insets.bottom - 2 * EDGE,
           },
         ];
@@ -371,6 +373,7 @@ export function Over({
   drop = 0,
   most = Infinity,
   tall = false,
+  dialog = DIALOG,
   white = false,
   covered = false,
   onClose,
@@ -383,6 +386,8 @@ export function Over({
   drop?: number;
   most?: number;
   tall?: boolean;
+  /** How wide a panel is on an upright iPad. */
+  dialog?: number;
   white?: boolean;
   covered?: boolean;
   onClose: () => void;
@@ -394,15 +399,19 @@ export function Over({
   const phone = layout === 'phone';
   const { height } = useWholeWindow();
   const keys = useKeysAtFoot();
-  const box = useStand(form, at, drop, keys, most, tall);
+  const box = useStand(form, at, drop, keys, most, tall, dialog);
   const rise = useRise(phone ? height / 2 : tokens.motionRise);
   const pull = usePullToClose(rise, phone, onClose);
-  const lifted = form !== 'page' && (phone || (form === 'panel' && layout === 'portrait'));
+  const inMiddle = !phone && (form === 'middle' || (form === 'panel' && layout === 'portrait'));
+  const lifted = form !== 'page' && (phone || inMiddle);
 
   return (
     <Behind
       covered={covered}
-      style={[StyleSheet.absoluteFill, (phone || form === 'panel') && styles.scrim]}
+      style={[
+        StyleSheet.absoluteFill,
+        (phone || form === 'panel' || form === 'middle') && styles.scrim,
+      ]}
       testID={testID}
     >
       <Pressable
@@ -417,7 +426,7 @@ export function Over({
           style={[
             styles.fill,
             phone && styles.docked,
-            form === 'panel' && layout === 'portrait' && styles.centred,
+            inMiddle && styles.centred,
             lifted && { paddingBottom: keys },
           ]}
           pointerEvents="box-none"
