@@ -63,6 +63,7 @@ export function ReplyBySheet({
   saving,
   opens,
   refused = null,
+  inMenu,
   onSave,
   onClose,
 }: {
@@ -71,6 +72,8 @@ export function ReplyBySheet({
   saving: Saving;
   opens?: Opens | undefined;
   refused?: Refused | null;
+  /** As ReplyByFrame has it. */
+  inMenu?: boolean;
   /** The day that is saved, or null where replies stay open until the event starts. */
   onSave: (day: string | null) => void;
   onClose: () => void;
@@ -178,6 +181,7 @@ export function ReplyBySheet({
       <ReplyByFrame
         title={t('replyBy.label')}
         event={event.named}
+        {...(inMenu != null && { inMenu })}
         cancel={t('eventEdit.cancel')}
         verb={{
           label: t('eventEdit.savePart'),

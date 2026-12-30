@@ -256,6 +256,7 @@ export function EditPart({
         over={ask != null ? 'question' : picking != null || zone != null ? 'picker' : null}
         body={body}
         still={dragging}
+        inMenu={false}
         testID={ID}
       >
         {flow.refusal != null && (

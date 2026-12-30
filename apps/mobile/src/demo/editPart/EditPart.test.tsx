@@ -735,6 +735,16 @@ describe('in the reader’s language', () => {
   });
 });
 
+it.each(['dates', 'replyBy'] as const)(
+  'names the event over %s on an iPad on its side, whose page has no menu',
+  (part) => {
+    Object.assign(shell, { layout: 'landscape' });
+    draw(part);
+
+    expect(host.textContent).toMatch(/Tunde’s\swedding\s·\sThu\s5\sNov/u);
+  },
+);
+
 it.each([
   ['phone', 1.235, true],
   ['phone', 1.353, false],
