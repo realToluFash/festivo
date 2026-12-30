@@ -36,7 +36,7 @@ import { WhitePill, wordsHeld } from './EventsParts.tsx';
 const ON = tokens.colorInkOnDark;
 /** The tiles only repeat the dates, so they stop growing here. */
 const DAY_TEXT = 1.35;
-const COLUMN_LEAST = 150;
+const COLUMN_LEAST = 160;
 
 function TagPill({ tag: { kind, words } }: { tag: Tag }) {
   const live = kind === 'live';

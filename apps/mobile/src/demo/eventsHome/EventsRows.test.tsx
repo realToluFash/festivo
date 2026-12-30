@@ -260,7 +260,7 @@ describe('what a row leads to (sc-204075)', () => {
 
 describe('what a draft waits for (sc-204075)', () => {
   it('stands beside its button, and over it where that would leave the words too narrow', () => {
-    device.button = 137;
+    device.button = 130;
     drawCard('draftEnded', 'drafts');
     expect(drawn('card.guide')?.dataset.way).toBe('row');
 
