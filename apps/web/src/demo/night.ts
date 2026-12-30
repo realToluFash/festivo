@@ -89,7 +89,6 @@ export const NW = {
   openSchedule: '[Open the Schedule]',
   addedOnWeb: '[Items are added on the Schedule, on the web.]',
   nothingElse: (place: string) => `[Nothing else is planned for ${place}.]`,
-  schedule: 'Schedule',
   live: 'Live · updated just now',
   sent: 'Connected. Presses sent.',
   readOutNote: 'Read out, polite',

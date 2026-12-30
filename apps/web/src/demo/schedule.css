@@ -951,8 +951,8 @@
   font: var(--typeSmall);
 }
 
-/* Beside the Move column a pill wraps between words, and a word's cap leaves out the columns beside Item, each at its widest: Starts with a weekday after midnight, the night's words where Move stood (sc-216033). */
-@media (width <= 40rem) {
+/* Beside the Move column a pill wraps between words, and a word's cap leaves out the columns beside Item, each at its widest: Starts with a weekday after midnight, the night's words where Move stood (sc-216033), and from 641 to 720 px Move's own word, longest as Déplacer (sc-220062). */
+@media (width <= 720px) {
   .ro-pill {
     white-space: normal;
   }
@@ -964,6 +964,8 @@
   .ro-fit {
     --roStarts: 72px;
     --roHandle: 0px;
+    --roGrip: 94px;
+    --roGripPad: var(--spaceXs);
     --roWordCap: calc(100cqw - var(--roStarts) - var(--roHandle) - var(--spaceMd));
   }
 
@@ -972,11 +974,47 @@
   }
 
   .ro-fit:has(.ro-handle) {
-    --roHandle: calc(var(--sizeHit) + var(--spaceXs) + var(--spaceMd));
+    --roHandle: calc(var(--roGrip) + var(--roGripPad) + var(--spaceMd));
   }
 
   .ro-fit:has(.ro-mark) {
     --roHandle: 108px;
+  }
+}
+
+/* Up to 41rem, on a day with a course, Move's word stands closer to its edges, so "Course · Dessert" (110px) stays whole at 641 px beside a 15px scrollbar with Déplacer; wider, or with no course, there is room without it. The 3px left of the button is the lit row's bar (sc-220062). */
+@media (40rem < width <= 41rem) {
+  .ro-fit:has(.ro-course) {
+    --roGrip: 84px;
+    --roGripPad: 3px;
+  }
+
+  .ro-fit:has(.ro-course) .ro-handle {
+    padding-left: 3px;
+  }
+
+  .ro-fit:has(.ro-course) .ro-grip {
+    padding-inline: 3px;
+  }
+}
+
+@media (width <= 40rem) {
+  .ro-fit {
+    --roGrip: var(--sizeHit);
+  }
+
+  /* The switch stands under the trail, as it does on the Run of show, so no word of either breaks (sc-220063). */
+  .ro .ev-crumb-row:has(.nt-switch) {
+    flex-wrap: wrap;
+    row-gap: var(--spaceMd);
+  }
+
+  .ro .ev-crumb-row:has(.nt-switch) .ev-crumb {
+    flex: 1 0 100%;
+  }
+
+  .ro .ev-crumb-row .nt-switch {
+    margin-inline-start: 0;
   }
 }
 
