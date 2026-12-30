@@ -951,8 +951,8 @@
   font: var(--typeSmall);
 }
 
-/* Beside the Move column a pill wraps between words, and a word's cap leaves out the columns beside Item, each at its widest: Starts with a weekday after midnight, the night's words where Move stood (sc-216033). */
-@media (width <= 40rem) {
+/* Beside the Move column a pill wraps between words, and a word's cap leaves out the columns beside Item, each at its widest: Starts with a weekday after midnight, the night's words where Move stood (sc-216033), and from 641 to 720 px Move's own word, longest as Déplacer (sc-220062). */
+@media (width <= 720px) {
   .ro-pill {
     white-space: normal;
   }
@@ -964,6 +964,7 @@
   .ro-fit {
     --roStarts: 72px;
     --roHandle: 0px;
+    --roGrip: 94px;
     --roWordCap: calc(100cqw - var(--roStarts) - var(--roHandle) - var(--spaceMd));
   }
 
@@ -972,11 +973,31 @@
   }
 
   .ro-fit:has(.ro-handle) {
-    --roHandle: calc(var(--sizeHit) + var(--spaceXs) + var(--spaceMd));
+    --roHandle: calc(var(--roGrip) + var(--spaceXs) + var(--spaceMd));
   }
 
   .ro-fit:has(.ro-mark) {
     --roHandle: 108px;
+  }
+}
+
+@media (width <= 40rem) {
+  .ro-fit {
+    --roGrip: var(--sizeHit);
+  }
+
+  /* The switch stands under the trail, as it does on the Run of show, so no word of either breaks (sc-220063). */
+  .ro .ev-crumb-row:has(.nt-switch) {
+    flex-wrap: wrap;
+    row-gap: var(--spaceMd);
+  }
+
+  .ro .ev-crumb-row:has(.nt-switch) .ev-crumb {
+    flex: 1 0 100%;
+  }
+
+  .ro .ev-crumb-row .nt-switch {
+    margin-inline-start: 0;
   }
 }
 
