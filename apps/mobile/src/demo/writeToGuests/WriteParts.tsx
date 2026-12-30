@@ -447,7 +447,7 @@ export function SheetBar({
           {event}
         </View>
       )}
-      {titled && !large && titleLines == null && (
+      {titled && !large && (
         <Measured>
           <View
             style={styles.barLongest}
@@ -463,7 +463,7 @@ export function SheetBar({
       )}
       <View
         onLayout={(event) => setRow(event.nativeEvent.layout.width)}
-        style={[styles.barRow, stacked && styles.barWraps]}
+        style={[styles.barRow, stacked && styles.barWraps, !large && styles.barMiddle]}
       >
         <View nativeID={ids.back} style={[styles.side, even]}>
           <View onLayout={wider('back')}>
@@ -556,6 +556,7 @@ const styles = StyleSheet.create({
   barRow: { minHeight: 55, flexDirection: 'row', alignItems: 'center', gap: 8 },
   barLongest: { alignSelf: 'flex-start' },
   barWraps: { flexWrap: 'wrap', rowGap: 4 },
+  barMiddle: { alignContent: 'center' },
   barTitle: { flexShrink: 1, textAlign: 'center' },
   barTitles: { alignItems: 'center' },
   barClose: { marginVertical: 4 },
