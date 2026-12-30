@@ -1,8 +1,6 @@
 import { type RefObject, useImperativeHandle, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
-  Pressable,
-  ScrollView,
   type ScrollViewInstance,
   StyleSheet,
   View,
@@ -17,6 +15,8 @@ import { tokens } from '../../theme/tokens.ts';
 import { KitMark, Notice } from '../coverEditor/CoverEditorKit.tsx';
 import { useLayerScroll } from '../layerHooks.ts';
 import { PillWords, Words, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
+import { FootScroll, useEndsOver } from '../phoneFoot.tsx';
+import { Pressable } from '../pressedRow.tsx';
 import { EventLine } from '../writeToGuests/WriteEvent.tsx';
 import { HelpLine } from '../writeToGuests/WriteParts.tsx';
 import type { Act, Flow } from './automaticFlow.ts';
@@ -81,6 +81,7 @@ export function Timeline({
   const scroll = useRef<ScrollViewInstance>(null);
   const tall = useRef(0);
   const body = useLayerScroll(scroll, {});
+  const endsOver = useEndsOver();
   const { setup } = flow.live;
 
   const by = (down: number, animated = false) => {
@@ -91,7 +92,7 @@ export function Timeline({
     void AccessibilityInfo.isReduceMotionEnabled().then((still) => by(down, !still));
   const inWindow = (then: (top: number, floor: number) => void) =>
     (scroll.current as unknown as ViewInstance | null)?.measureInWindow((_x, top, _wide, room) =>
-      then(top, top + room - inset.foot),
+      then(top, top + room + endsOver - inset.foot),
     );
 
   useImperativeHandle(scroller, () => ({
@@ -127,21 +128,18 @@ export function Timeline({
     toEnd: (line) =>
       inWindow((top, floor) =>
         line.measureInWindow((_x, y) => {
-          const room = floor + inset.foot - top;
+          const room = floor + inset.foot - endsOver - top;
           by(Math.min(tall.current - room - body.offset.current, y - top - LINE_KEPT));
         }),
       ),
   }));
 
   return (
-    <ScrollView
+    <FootScroll
       ref={scroll}
+      foot={inset.foot}
       style={styles.grow}
-      contentContainerStyle={{
-        paddingTop: inset.top,
-        paddingHorizontal: inset.side,
-        paddingBottom: inset.foot,
-      }}
+      contentContainerStyle={{ paddingTop: inset.top, paddingHorizontal: inset.side }}
       showsVerticalScrollIndicator={false}
       scrollEventThrottle={16}
       // On an iPad, iOS takes a press on a sheet's Close for its own way to the top, after it has closed.
@@ -213,7 +211,7 @@ export function Timeline({
           )}
         </View>
       </ScreenScroll.Provider>
-    </ScrollView>
+    </FootScroll>
   );
 }
 
