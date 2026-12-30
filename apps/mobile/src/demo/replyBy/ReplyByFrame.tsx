@@ -44,6 +44,7 @@ export function ReplyByFrame({
   onCancel,
   over,
   body,
+  still = false,
   children,
   testID,
 }: {
@@ -55,6 +56,8 @@ export function ReplyByFrame({
   /** The screen reader comes back to the title from a question, and to the field from the picker. */
   over: 'question' | 'picker' | null;
   body: RefObject<BodyHandle | null>;
+  /** Something in it is being dragged. */
+  still?: boolean;
   children: ReactNode;
   testID: string;
 }) {
@@ -154,6 +157,7 @@ export function ReplyByFrame({
               hugs={!phone}
               foot={phone && keys === 0 ? insets.bottom + 24 : foot}
               onMore={setMore}
+              still={still}
               testID={`${testID}.body`}
             >
               <View style={styles.body}>
