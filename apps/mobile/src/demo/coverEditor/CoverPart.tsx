@@ -335,6 +335,7 @@ export function NewEventCover({
             ref={chooseRef}
             label={W.upload}
             glyph="camera"
+            off={flow.saving != null}
             onPress={actions.onUpload}
             testID="demo.coverEditor.part.upload"
           />

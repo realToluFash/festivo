@@ -3234,3 +3234,14 @@ describe('The item table at 320 px (sc-216033)', () => {
     );
   });
 });
+
+describe('The running day’s trail and switch at 320 px (sc-220063)', () => {
+  it('stands the switch under the trail, at the left edge and its own width', () => {
+    const phone = mediaBlock('(width <= 40rem)', SCHEDULE_CSS);
+    const row = '.ro .ev-crumb-row:has(.nt-switch)';
+    expect(cssRule('.ro .ev-crumb ol', phone)).toContain('flex-wrap: wrap');
+    expect(cssRule(row, phone)).toContain('flex-wrap: wrap');
+    expect(cssRule(`${row} .ev-crumb`, phone)).toContain('flex: 1 0 100%');
+    expect(cssRule('.ro .ev-crumb-row .nt-switch', phone)).toContain('margin-inline-start: 0');
+  });
+});
