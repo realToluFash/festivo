@@ -446,6 +446,16 @@ describe('what heads it', () => {
     expect([words('save'), off('save'), seen.sending]).toEqual(['Saving…', true, ['Saving…']]);
   });
 
+  it('has room in the bar’s Save for the saving word before it is pressed', () => {
+    draw({ opens: { day: '2026-11-04' } });
+    const room = () => at('save')?.querySelector('[data-unheard="true"]')?.textContent;
+
+    expect([room(), words('save')]).toEqual(['SaveSaving…', 'Save']);
+    press('save');
+    draw({ saving: 'onItsWay' });
+    expect([room(), words('save')]).toEqual(['SaveSaving…', 'Saving…']);
+  });
+
   it.each([
     ['es', 'Plazo de respuesta', 'mié, 4 nov 2026', 'Guardar'],
     ['fr', 'Date limite de réponse', 'mer. 4 nov. 2026', 'Enregistrer'],

@@ -8,7 +8,7 @@ import { BarPill, SheetBar, WideButton, pressRound } from './WriteParts.tsx';
 
 type Told = (event: { nativeEvent: { layout: { y: number; width: number } } }) => void;
 type Lines = (event: { nativeEvent: { lines: readonly string[] } }) => void;
-const laid = vi.hoisted(() => ({ out: [] as Told[], title: null as Lines | null }));
+const laid = vi.hoisted(() => ({ out: [] as Told[], title: null as Lines | null, scale: 1 }));
 const { Drawn } = vi.hoisted(() => ({
   Drawn: ({
     children,
@@ -85,7 +85,7 @@ vi.mock('../overviewStages/StageMarks.tsx', () => ({
   PillWords: Drawn,
   Words: Drawn,
   useMarkSize: (size: number) => size,
-  useTextScale: () => 1,
+  useTextScale: () => laid.scale,
 }));
 
 let host: HTMLElement;
@@ -94,6 +94,7 @@ let root: Root;
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   laid.out = [];
+  laid.scale = 1;
   host = document.createElement('div');
   root = createRoot(host);
 });
@@ -231,6 +232,69 @@ it('stands its title in the middle, then beside it, then under the sides, as its
   takes('Date', 'lim', 'ite');
 
   expect(beside()).toBe(false);
+});
+
+it('keeps a side as wide as it has been at one text size, and measures it again at another', () => {
+  const draw = (scale: number) => {
+    laid.scale = scale;
+    act(() =>
+      root.render(
+        <SheetBar
+          title="Date limite"
+          back="Annuler"
+          onBack={() => undefined}
+          end={<p>Enregistrer</p>}
+          stacked={false}
+          gutter={20}
+          testID="bar"
+        />,
+      ),
+    );
+  };
+  const lay = (...widths: number[]) =>
+    widths.forEach((width, at) =>
+      act(() => laid.out.at(at - widths.length)?.({ nativeEvent: { layout: { y: 0, width } } })),
+    );
+  const side = () => host.querySelector<HTMLElement>('[data-id="bar.ends"]')?.dataset['least'];
+  const beside = () =>
+    host.querySelector('[data-id="bar.titled"]')?.parentElement ===
+    host.querySelector('[data-id="bar.ends"]')?.parentElement;
+  draw(1);
+  lay(45, 373, 62, 120);
+  lay(45, 373, 62, 100);
+  expect([side(), beside()]).toEqual(['120', true]);
+  draw(2);
+  lay(90, 373, 124, 240);
+  expect(beside()).toBe(false);
+  draw(1);
+  lay(45, 373, 62, 100);
+
+  expect([side(), beside()]).toEqual(['100', true]);
+});
+
+it('keeps 8 over and under a title that has the event above it, and none without one', () => {
+  const room = (event?: string) => {
+    act(() =>
+      root.render(
+        <SheetBar
+          title="Reply by"
+          event={event}
+          back="Cancel"
+          onBack={() => undefined}
+          stacked={false}
+          gutter={20}
+          testID="bar"
+        />,
+      ),
+    );
+
+    return host
+      .querySelector<HTMLElement>('[data-id="bar.titled"]')
+      ?.dataset['room']?.split(' ')
+      .at(-1);
+  };
+
+  expect([room('Ada & Tobi'), room()]).toEqual(['8', '']);
 });
 
 it('gives a bar’s 36 high pill 44 to press, and no more room in its row', () => {
