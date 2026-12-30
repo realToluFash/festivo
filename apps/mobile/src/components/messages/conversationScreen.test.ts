@@ -342,6 +342,12 @@ describe('Who it reached on a phone (sc-3966, ux #131070)', () => {
     expect(reached.indexOf('styles.reachedTitle')).toBeLessThan(reached.indexOf('{reachedLine}'));
   });
 
+  it('leaves the room under Resend to the tablet’s pane, as the demo does', () => {
+    expect(
+      messages.match(/bottom=\{phone \? Math\.max\(insets\.bottom, tokens\.spaceLg\) : 0\}/g),
+    ).toHaveLength(2);
+  });
+
   it('shows the sent metadata in every layout’s Who it reached header regardless of who is left', () => {
     expect(opened).toMatch(
       /const reachedLine =\s*open\.kind === 'reached' && shown != null\s*\? reachedHeaderLine\(t, shown, zone, locale\)\s*: line;/,

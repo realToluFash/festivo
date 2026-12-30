@@ -3901,7 +3901,7 @@ export function EventMessages({
           billing={billing}
           closed={closedWords}
           head={header}
-          bottom={phone ? Math.max(insets.bottom, tokens.spaceLg) : tokens.spaceLg}
+          bottom={phone ? Math.max(insets.bottom, tokens.spaceLg) : 0}
           gutter={phone ? tokens.spaceXxl : 0}
           onChanged={again}
           onResend={(channels) => setOpen({ ...open, resend: channels })}
@@ -4549,7 +4549,7 @@ export function EventMessages({
               closed={closedWords}
               head={reachedHead}
               headRef={phone && !noRecipientsLeft ? undefined : headRef}
-              bottom={phone ? Math.max(insets.bottom, tokens.spaceLg) : tokens.spaceLg}
+              bottom={phone ? Math.max(insets.bottom, tokens.spaceLg) : 0}
               gutter={phone ? tokens.spaceXxl : 0}
               onChanged={again}
               onResend={(channels) =>
