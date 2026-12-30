@@ -537,8 +537,8 @@ export function EventsHomeScreen({
               placing.current = false;
               spot.touched();
             }}
-            onContentSizeChange={(_width, height) => {
-              spot.grew(height);
+            onContentSizeChange={(width, height) => {
+              spot.grew(width, height);
               bring();
             }}
             {...(listed && {
