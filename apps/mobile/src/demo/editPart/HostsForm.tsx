@@ -1,0 +1,119 @@
+import { HOSTS_MAXIMUM, hostNameOf, keepsLastHost } from '@soirely/domain';
+import { useEffect, useRef, useState } from 'react';
+import { StyleSheet, type TextInputInstance, View } from 'react-native';
+
+import { focusNewField } from '../../components/Field.tsx';
+import { RepeatingList } from '../repeatingList/RepeatingList.tsx';
+import { type Host, added, nextKey, removedLine } from '../repeatingList/repeatingListRules.ts';
+import type { Speech } from '../replyBy/replyByWords.ts';
+import { FIELD_GAP, TypedField } from './PartFields.tsx';
+import type { FormProps } from './partForm.ts';
+import { listWords } from './partWords.ts';
+
+const ID = 'demo.editPart.hosts';
+/** A name's label at ordinary text, until it has been measured. */
+const LABEL = 22;
+
+/** The app has its field's words in one language, so the others name the row by its place. */
+function fieldLabel({ t, language }: Speech, at: number, count: number) {
+  if (language !== 'en') {
+    const label = t('eventHosts.label', { position: at + 1 });
+
+    return { label, says: label };
+  }
+
+  return { label: 'Host’s name', says: `Host’s name, ${at + 1} of ${count}` };
+}
+
+function goneLine({ t, language }: Speech, typed: string, called: string): string {
+  if (language === 'en') return removedLine('hosts', typed);
+
+  return `${t('eventHosts.removed', { name: called })}.`;
+}
+
+export function HostsForm({
+  event,
+  draft,
+  onDraft,
+  errorAt,
+  hold,
+  sent,
+  speech,
+  onDragging,
+}: FormProps & { onDragging: (dragging: boolean) => void }) {
+  const { t } = speech;
+  const { hosts } = draft;
+  const count = hosts.items.length;
+  const stays = keepsLastHost(event, count);
+  const [fresh, setFresh] = useState<number | null>(null);
+  const [label, setLabel] = useState(LABEL);
+  const field = useRef<TextInputInstance>(null);
+  useEffect(() => (fresh == null ? undefined : focusNewField(field.current)), [fresh]);
+  const nameOf = (one: Host, at: number) =>
+    hostNameOf(one.name) || fieldLabel(speech, at, count).says;
+
+  return (
+    <RepeatingList
+      help={t('eventHosts.explainer')}
+      draft={hosts}
+      onDraft={(next) => onDraft({ hosts: next })}
+      nameOf={nameOf}
+      removedWords={(one) => {
+        const at = hosts.items.indexOf(one);
+
+        return goneLine(speech, one.name, at < 0 ? (hosts.removed?.name ?? '') : nameOf(one, at));
+      }}
+      renderItem={(one, at) => (
+        <View style={styles.row}>
+          <TypedField
+            field={`host${one.key}`}
+            first={at === 0}
+            sent={sent}
+            {...fieldLabel(speech, at, count)}
+            required={count > 1}
+            bare={stays}
+            onLabel={setLabel}
+            value={one.name}
+            onChange={(typed) =>
+              onDraft({
+                hosts: {
+                  ...hosts,
+                  items: hosts.items.map((other) =>
+                    other.key === one.key ? { ...other, name: typed } : other,
+                  ),
+                },
+              })
+            }
+            error={errorAt(`host${one.key}`)}
+            hold={hold}
+            grows
+            autoCorrect={false}
+            autoCapitalize="words"
+            returnKeyType="done"
+            submitBehavior="blurAndSubmit"
+            {...(one.key === fresh && { fieldRef: field })}
+            speech={speech}
+            testID={`${ID}.name.${at + 1}`}
+          />
+        </View>
+      )}
+      none={t('eventHosts.none')}
+      {...(stays && { lastStays: t('eventHosts.lastHost') })}
+      addLabel={t('eventHosts.add')}
+      onAdd={() => {
+        const key = nextKey(hosts);
+        onDraft({ hosts: added(hosts, { key, name: '' }, HOSTS_MAXIMUM) });
+        setFresh(key);
+      }}
+      most={HOSTS_MAXIMUM}
+      mostWords={t('eventHosts.most', { most: HOSTS_MAXIMUM })}
+      onDragging={onDragging}
+      words={listWords(speech)}
+      off={hold !== 'none'}
+      fieldAt={stays ? 0 : label + FIELD_GAP}
+      testID={ID}
+    />
+  );
+}
+
+const styles = StyleSheet.create({ row: { gap: FIELD_GAP } });

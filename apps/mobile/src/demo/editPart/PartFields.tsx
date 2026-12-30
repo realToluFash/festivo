@@ -1,0 +1,438 @@
+import { type ReactNode, type Ref, type RefObject, useEffect, useRef } from 'react';
+import {
+  Pressable,
+  type StyleProp,
+  StyleSheet,
+  type TextInputInstance,
+  View,
+  type ViewInstance,
+  type ViewStyle,
+} from 'react-native';
+
+import { TextField, type TextFieldProps } from '../../components/Field.tsx';
+import { readOut, sayThenMove } from '../../components/ReadOut.tsx';
+import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
+import { tokens } from '../../theme/tokens.ts';
+import { FieldBox, KitMark, LOOK } from '../coverEditor/CoverEditorKit.tsx';
+import { Words, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
+import { PickBox } from '../replyBy/PickBox.tsx';
+import { fieldDay } from '../replyBy/replyByLines.ts';
+import type { Speech } from '../replyBy/replyByWords.ts';
+import { Wording } from '../WholeLine.tsx';
+import { Card, ErrorLine, HelpLine, LinkButton } from '../writeToGuests/WriteParts.tsx';
+import type { FormProps, Hold, Sent } from './partForm.ts';
+import type { Field } from './partRules.ts';
+
+const INK2 = tokens.colorInkSecondary;
+
+/** Between a field's label and its box, as `FieldBox` has it. */
+export const FIELD_GAP = 6;
+
+export const requiredWord = ({ t }: Speech): string => t('sso.requiredWord');
+
+export function PartCard({
+  dim = false,
+  children,
+  testID,
+}: {
+  dim?: boolean;
+  children: ReactNode;
+  testID?: string;
+}) {
+  return (
+    <Card style={[styles.card, dim && styles.dim]} {...(testID != null && { testID })}>
+      {children}
+    </Card>
+  );
+}
+
+export function Group({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  return <View style={[styles.group, style]}>{children}</View>;
+}
+
+/** Read as one line where the boxes under it say no more than their own part, and by the field itself everywhere else. */
+export function LabelRow({
+  label,
+  required = false,
+  reads = false,
+  onHigh,
+  speech,
+}: {
+  label: string;
+  required?: boolean;
+  reads?: boolean;
+  /** Told how high it stands. */
+  onHigh?: ((high: number) => void) | undefined;
+  speech: Speech;
+}) {
+  const stacked = useStacked();
+  const needed = requiredWord(speech);
+
+  return (
+    <View
+      accessible={reads}
+      onLayout={({ nativeEvent }) => onHigh?.(nativeEvent.layout.height)}
+      {...(reads && { accessibilityLabel: required ? `${label}, ${needed}` : label })}
+      style={[styles.label, stacked && styles.labelStacked]}
+    >
+      <View style={!stacked && styles.grow}>
+        <Wording size={15} weight="semibold">
+          {label}
+        </Wording>
+      </View>
+      {required && (
+        <View style={styles.required}>
+          <Words size={12} line={1.2} weight="semibold" ink={INK2}>
+            {needed}
+          </Words>
+        </View>
+      )}
+    </View>
+  );
+}
+
+const sentTo = (sent: Sent | null, field: Field, first: boolean) =>
+  sent != null && (sent.field === field || (first && sent.field === 'first')) ? sent : null;
+
+export function TypedField({
+  field,
+  first = false,
+  sent,
+  label,
+  says = label,
+  required = false,
+  value,
+  onChange,
+  error = null,
+  help,
+  count,
+  hold,
+  bare = false,
+  onLabel,
+  fieldRef,
+  speech,
+  testID,
+  ...rest
+}: {
+  field: Field;
+  /** The top of its form. */
+  first?: boolean;
+  sent: Sent | null;
+  label: string;
+  says?: string;
+  required?: boolean;
+  value: string;
+  onChange: (typed: string) => void;
+  error?: string | null;
+  help?: ReactNode;
+  count?: string;
+  hold: Hold;
+  /** Its card says what it is. */
+  bare?: boolean;
+  onLabel?: (high: number) => void;
+  fieldRef?: RefObject<TextInputInstance | null>;
+  speech: Speech;
+  testID: string;
+} & Pick<
+  TextFieldProps,
+  | 'grows'
+  | 'multiline'
+  | 'autoCorrect'
+  | 'autoCapitalize'
+  | 'returnKeyType'
+  | 'onSubmitEditing'
+  | 'submitBehavior'
+>) {
+  const stacked = useStacked();
+  const mine = useRef<TextInputInstance>(null);
+  const own = fieldRef ?? mine;
+  const to = sentTo(sent, field, first);
+  useEffect(() => {
+    if (to == null) return undefined;
+    if (to.words == null) {
+      moveScreenReaderFocus(own.current);
+      return undefined;
+    }
+    own.current?.focus();
+
+    return readOut(to.words, { interrupts: true });
+  }, [to, own]);
+
+  return (
+    <>
+      <FieldBox>
+        {!bare && <LabelRow label={label} required={required} onHigh={onLabel} speech={speech} />}
+        <TextField
+          {...rest}
+          ref={own}
+          value={value}
+          onChangeText={onChange}
+          wrong={error != null}
+          submitting={hold === 'held'}
+          editable={hold !== 'locked'}
+          accessibilityLabel={required ? `${says}, ${requiredWord(speech)}` : says}
+          {...(error != null && { accessibilityHint: error })}
+          style={[
+            styles.typed,
+            rest.multiline === true && styles.tall,
+            error != null && styles.typedWrong,
+          ]}
+          testID={testID}
+        />
+      </FieldBox>
+      {(error != null || count != null) && (
+        <View style={[styles.under, stacked && styles.underStacked]}>
+          {error != null && (
+            <View style={!stacked && styles.grow}>
+              <ErrorLine words={error} testID={`${testID}.error`} />
+            </View>
+          )}
+          {count != null && (
+            <View style={styles.count}>
+              <Words size={13} line={1.4} ink={INK2} figures accessible testID={`${testID}.count`}>
+                {count}
+              </Words>
+            </View>
+          )}
+        </View>
+      )}
+      {error == null && (typeof help === 'string' ? <HelpLine words={help} /> : help)}
+    </>
+  );
+}
+
+const TIME_WIDE = 108;
+
+/** One moment's day and clock, side by side until the text is too large for that. */
+export function MomentBoxes({
+  field,
+  sent,
+  show,
+  label,
+  at,
+  error = null,
+  hold,
+  dateBox,
+  timeBox,
+  onDate,
+  onTime,
+  speech,
+  testID,
+}: {
+  field: 'starts' | 'ends';
+  label: string;
+  at: { date: string; time: string };
+  error?: string | null;
+  hold: Hold;
+  dateBox: RefObject<ViewInstance | null>;
+  timeBox: RefObject<ViewInstance | null>;
+  onDate: () => void;
+  onTime: () => void;
+  testID: string;
+} & Pick<FormProps, 'sent' | 'show' | 'speech'>) {
+  const { t } = speech;
+  const stacked = useStacked();
+  const wide = useMarkSize(TIME_WIDE);
+  const to = field === 'ends' ? sentTo(sent, 'ends', false) : sent?.field === 'first' ? sent : null;
+  useEffect(() => {
+    if (to == null) return undefined;
+    show(dateBox.current);
+    const move = () => moveScreenReaderFocus(dateBox.current);
+    if (to.words != null) return sayThenMove(to.words, move);
+    move();
+
+    return undefined;
+    // Only a new place to go to is news, not another way of scrolling there.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [to]);
+  const day = fieldDay(speech, at.date);
+  const box = (part: string, shown: string) => ({
+    says: `${label}, ${part}, ${shown}`,
+    shown,
+    hint: part,
+    error,
+    off: hold !== 'none',
+    greys: hold === 'held',
+  });
+
+  return (
+    <View style={[styles.pair, stacked && styles.pairStacked]}>
+      <PickBox
+        ref={dateBox}
+        {...box(t('eventForm.date'), day)}
+        glyph="calendar"
+        onPress={onDate}
+        style={!stacked && styles.grow}
+        testID={`${testID}.date`}
+      />
+      <PickBox
+        ref={timeBox}
+        {...box(t('eventForm.time'), at.time)}
+        glyph="clock"
+        onPress={onTime}
+        style={!stacked && { width: wide }}
+        testID={`${testID}.time`}
+      />
+    </View>
+  );
+}
+
+/** What a form did of its own accord, told where it did it. */
+export function MovedLine({ words, testID }: { words: string; testID: string }) {
+  return (
+    <Words size={13} line={1.4} weight="semibold" figures accessible testID={testID}>
+      {words}
+    </Words>
+  );
+}
+
+export interface Choice {
+  key: string;
+  title: string;
+  line?: string | null;
+}
+
+export function ChoiceList({
+  label,
+  rows,
+  value,
+  least = 44,
+  off = false,
+  chosenRef,
+  onPick,
+  testID,
+}: {
+  label: string;
+  rows: readonly Choice[];
+  value: string;
+  least?: number;
+  off?: boolean;
+  chosenRef?: Ref<ViewInstance>;
+  onPick: (key: string) => void;
+  testID: string;
+}) {
+  const mark = useMarkSize(20);
+
+  return (
+    <Card style={styles.list}>
+      <View accessibilityRole="radiogroup" accessibilityLabel={label}>
+        {rows.map(({ key, title, line }, at) => {
+          const on = key === value;
+
+          return (
+            <View key={key} ref={on ? chosenRef : undefined} collapsable={false}>
+              {at > 0 && <View style={styles.hair} />}
+              <Pressable
+                onPress={() => onPick(key)}
+                disabled={off}
+                style={({ pressed }) => [
+                  styles.choice,
+                  { minHeight: least },
+                  pressed && styles.pressed,
+                ]}
+                accessibilityRole="radio"
+                accessibilityLabel={line == null ? title : `${title}, ${line}`}
+                accessibilityState={{ checked: on, disabled: off }}
+                testID={`${testID}.${key}`}
+              >
+                <View style={[styles.grow, styles.said]}>
+                  <Wording
+                    size={17}
+                    weight={on ? 'semibold' : 'regular'}
+                    ink={off && !on ? INK2 : tokens.colorInk}
+                  >
+                    {title}
+                  </Wording>
+                  {line != null && (
+                    <Wording size={13} line={1.4} ink={INK2}>
+                      {line}
+                    </Wording>
+                  )}
+                </View>
+                {on && (
+                  <KitMark
+                    name="tick"
+                    size={mark}
+                    ink={off ? INK2 : tokens.colorAccent}
+                    weight={2.4}
+                  />
+                )}
+              </Pressable>
+            </View>
+          );
+        })}
+      </View>
+    </Card>
+  );
+}
+
+export function NothingFound({
+  words,
+  clear,
+  onClear,
+  testID,
+}: {
+  words: string;
+  clear: string;
+  onClear: () => void;
+  testID: string;
+}) {
+  const stacked = useStacked();
+
+  return (
+    <View style={[styles.nothing, stacked && styles.nothingStacked]} testID={testID}>
+      <View style={!stacked && styles.shrink}>
+        <Wording size={15} line={1.4} ink={INK2} accessible>
+          {words}
+        </Wording>
+      </View>
+      <LinkButton label={clear} onPress={onClear} testID={`${testID}.clear`} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  grow: { flex: 1, minWidth: 0 },
+  shrink: { flexShrink: 1 },
+  pressed: { opacity: tokens.opacityPressed },
+  card: { paddingTop: 8, paddingHorizontal: 15, paddingBottom: 6 },
+  dim: { opacity: 0.55 },
+  group: { gap: FIELD_GAP, paddingTop: 8, paddingBottom: 12 },
+  label: { minHeight: 22, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  labelStacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 4 },
+  required: {
+    flexShrink: 0,
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+    borderRadius: 11,
+    backgroundColor: LOOK.hair,
+  },
+  typed: {
+    minHeight: 48,
+    paddingVertical: 8,
+    paddingHorizontal: 13,
+    borderColor: tokens.colorFieldBorder,
+    borderRadius: tokens.radiusField,
+    backgroundColor: tokens.colorCard,
+    fontSize: 17,
+  },
+  tall: { minHeight: 114, paddingTop: 12, textAlignVertical: 'top' },
+  typedWrong: { borderWidth: 2, paddingHorizontal: 12, borderColor: tokens.colorBroken },
+  under: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  underStacked: { flexDirection: 'column' },
+  count: { marginLeft: 'auto' },
+  pair: { flexDirection: 'row', alignItems: 'stretch', gap: 8 },
+  pairStacked: { flexDirection: 'column' },
+  list: { paddingVertical: 4, paddingHorizontal: 15 },
+  hair: { height: 1, backgroundColor: LOOK.hair },
+  choice: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
+  said: { gap: 2 },
+  nothing: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingHorizontal: 4,
+  },
+  nothingStacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 4 },
+});
