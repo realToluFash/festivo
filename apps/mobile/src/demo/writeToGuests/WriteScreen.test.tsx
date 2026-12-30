@@ -1,8 +1,17 @@
 // @vitest-environment jsdom
-import { act, type ReactNode, type Ref, useImperativeHandle, useLayoutEffect } from 'react';
+import {
+  act,
+  type ComponentProps,
+  type ReactNode,
+  type Ref,
+  useImperativeHandle,
+  useLayoutEffect,
+} from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
+import type { Composer } from './WriteComposer.tsx';
 import { WriteScreen } from './WriteScreen.tsx';
 import type { Act, Flow, Message } from './writeFlow.ts';
 import type { StateKey } from './writeStates.ts';
@@ -19,6 +28,10 @@ const DETAIL = 'demo.write.detail';
 const seen = vi.hoisted(() => ({
   toEnd: 0,
   detail: null as ScrollProps | null,
+  box: null as ComponentProps<typeof Composer> | null,
+  layout: 'phone',
+  heard: [] as string[],
+  retry: () => undefined as void,
   window: { width: 375, height: 667, fontScale: 1 },
 }));
 
@@ -64,7 +77,9 @@ vi.mock('react-native', () => ({
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }));
-vi.mock('../../components/ReadOut.tsx', () => ({ readOut: () => undefined }));
+vi.mock('../../components/ReadOut.tsx', () => ({
+  readOut: (words: string) => seen.heard.push(words),
+}));
 vi.mock('../../components/Screen.tsx', async () => {
   const { createContext } = await import('react');
 
@@ -80,8 +95,8 @@ vi.mock('../../components/screenReaderFocus.ts', () => ({
   useScreenReaderOn: () => false,
 }));
 vi.mock('../../components/settingsShell.ts', () => ({
-  useShell: () => ({ layout: 'phone', tell: () => undefined }),
-  useShellLayout: () => 'phone',
+  useShell: () => ({ layout: seen.layout, tell: () => undefined }),
+  useShellLayout: () => seen.layout,
 }));
 vi.mock('../../components/Text.tsx', async () => {
   const { createContext } = await import('react');
@@ -118,7 +133,13 @@ vi.mock('../overviewStages/overviewStagesSample.ts', () => ({
   shownSample: () => ({}),
 }));
 vi.mock('./WriteFrame.tsx', () => ({
-  WriteFrame: Drawn,
+  WriteFrame: ({ onRetry, children }: { onRetry: () => void; children: ReactNode }) => {
+    useLayoutEffect(() => {
+      seen.retry = onRetry;
+    });
+
+    return children;
+  },
   useFoot: () => 90,
   useGutter: () => 20,
 }));
@@ -145,7 +166,15 @@ vi.mock('./WriteMessage.tsx', () => ({
     </>
   ),
 }));
-vi.mock('./WriteComposer.tsx', () => ({ Composer: () => null }));
+vi.mock('./WriteComposer.tsx', () => ({
+  Composer: (props: ComponentProps<typeof Composer>) => {
+    useLayoutEffect(() => {
+      seen.box = props;
+    });
+
+    return <button data-testid="to" ref={props.chipRef as Ref<never>} />;
+  },
+}));
 vi.mock('./WriteField.tsx', () => ({ tokenNames: () => ({}) }));
 vi.mock('./WriteGuestsTab.tsx', () => ({ GuestsTab: () => null }));
 vi.mock('./WriteInsert.tsx', () => ({ InsertMenu: () => null }));
@@ -163,7 +192,7 @@ let root: Root;
 const find = (testID: string) => host.querySelector<HTMLElement>(`[data-testid="${testID}"]`);
 const press = (testID: string) => act(() => find(testID)?.click());
 const open = (state: StateKey) =>
-  act(() => root.render(<WriteScreen state={state} language="en" />));
+  act(() => root.render(<WriteScreen key={state} state={state} language="en" />));
 const touch = () => act(() => seen.detail?.onTouchStart?.());
 const laidOutAnew = () => {
   const before = seen.toEnd;
@@ -176,7 +205,8 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers();
   seen.toEnd = 0;
-  seen.detail = null;
+  Object.assign(seen, { detail: null, box: null, layout: 'phone', heard: [] });
+  vi.mocked(moveScreenReaderFocus).mockClear();
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
 });
@@ -213,5 +243,54 @@ describe('a scheduled message sent with Send now', () => {
     touch();
 
     expect(laidOutAnew()).toBe(0);
+  });
+});
+
+describe('a message with the keyboard up', () => {
+  const settle = () => act(() => vi.advanceTimersByTime(1000));
+  const go = (...acts: Act[]) => act(() => acts.forEach((one) => seen.box?.act(one)));
+
+  it.each(['portrait', 'landscape'])('opens so by its link on an iPad, %s', (layout) => {
+    const typing = (state: StateKey) => {
+      open(state);
+
+      return seen.box?.typing;
+    };
+    seen.layout = layout;
+
+    expect((['typing-one', 'typing-offline', 'one-guest'] as const).map(typing)).toEqual([
+      true,
+      true,
+      false,
+    ]);
+  });
+
+  it('says a guest changed for another once, by going back to To, and nothing for a turn', () => {
+    seen.layout = 'portrait';
+    open('typing-one');
+    settle();
+    vi.mocked(moveScreenReaderFocus).mockClear();
+    seen.layout = 'landscape';
+    open('typing-one');
+    settle();
+    expect([vi.mocked(moveScreenReaderFocus).mock.calls, seen.heard]).toEqual([[], []]);
+    go({ do: 'sheet', sheet: 'to' });
+    go({ do: 'write', part: { to: { kind: 'chosen', ids: ['abena-owusu'] } } });
+    go({ do: 'sheet', sheet: null });
+    settle();
+
+    expect(vi.mocked(moveScreenReaderFocus).mock.calls).toEqual([[find('to')]]);
+    expect(seen.heard).toEqual([]);
+  });
+
+  it('counts again when asked, with the time gone', () => {
+    open('typing-offline');
+    expect([seen.box?.asOf, seen.box?.flow.refusals]).toEqual([
+      '2026-10-23T23:58',
+      Number.MAX_SAFE_INTEGER,
+    ]);
+    act(() => seen.retry());
+
+    expect([seen.box?.asOf, seen.box?.flow.refusals]).toEqual([null, 0]);
   });
 });
