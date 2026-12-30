@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Billing\Contract;
 
+use App\Domain\Billing\Credits\IncludedCredits;
 use App\Domain\Billing\Model\ChangedBy;
 use App\Domain\Billing\SubscriptionChanger;
 use App\Domain\Billing\Trial\EnterpriseTrials;
@@ -28,6 +29,7 @@ final readonly class ContractTerms
         private SubscriptionChanger $subscriptionChanger,
         private PlanChangeEffects $planChangeEffects,
         private EnterpriseTrials $enterpriseTrials,
+        private IncludedCredits $includedCredits,
         private ContractStanding $contractStanding,
         private ContractCardInvoices $contractCardInvoices,
         private EntityManagerInterface $entityManager,
@@ -85,9 +87,15 @@ final readonly class ContractTerms
         );
     }
 
-    /** The day after its last: a renewal that follows at once takes over, and otherwise the organisation returns to Free. */
+    /** The day after its last: a renewal that follows at once takes over, and otherwise the organisation returns to Free. A contract ended since it was read is left as it now is. */
     public function end(Contract $contract): void
     {
+        $this->entityManager->refresh($contract);
+
+        if (null !== $contract->getEndedAt()) {
+            return;
+        }
+
         $following = $this->contractRepository->findFollowing($contract);
         $firstFreeDay = $contract->getEndsOn()->modify('+1 day');
 
@@ -114,9 +122,10 @@ final readonly class ContractTerms
             ContractCalendar::startOf($firstFreeDay, $organisation->getTimezone()),
             null,
             $by,
-            function () use ($contract, $effects): void {
+            function () use ($subscription, $contract, $effects): void {
                 $contract->setEndedAt($this->clock->now());
                 $effects();
+                $this->includedCredits->planEnded($subscription);
             },
         );
     }
