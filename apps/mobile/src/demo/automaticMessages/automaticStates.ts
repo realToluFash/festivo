@@ -94,6 +94,9 @@ export const BOARD_OF = {
   'closed-at-once': null,
   'closed-view-only': null,
   'reply-by-reopens': null,
+  'closed-at-once-off': null,
+  'reply-by-reopens-off': null,
+  'before-sent-to-all': null,
 } as const;
 
 /** Boards drawn again since, for the two upright layouts or, in a draft, for an iPad. */
@@ -247,9 +250,21 @@ const EVENT_MORNING: With = {
   ],
 };
 
+const EVERYBODY_REACHED: With = {
+  ...EVENT_MORNING,
+  changes: {
+    ...EVENT_MORNING.changes,
+    ...each(
+      idsWhere(({ email, mobile }) => email == null && !mobile),
+      { email: 'guest@example.com' },
+    ),
+  },
+};
+
 const FIRST_DAY = '2026-11-05';
 const YESTERDAY = '2026-10-23';
 const CLOSED_AT_ONCE: With = { replyBy: YESTERDAY, closedAtOnce: '2026-10-24' };
+const CLOSED_AND_OFF: With = { ...CLOSED_AT_ONCE, switches: { reminders: false } };
 
 const PAID: readonly Paid[] = ['remindersSms', 'remindersWhatsApp', 'beforeTexts'];
 const BEFORE_LOST: Partial<Start> = { troubles: { beforeTexts: 'notSaved' }, place: 'end' };
@@ -437,4 +452,8 @@ export const STARTS: Readonly<Record<StateKey, () => Start>> = {
   'closed-view-only': () => at({ ...EVENT_MORNING, may: { manage: false, editReplyBy: false } }),
   'reply-by-reopens': () =>
     at(CLOSED_AT_ONCE, { sheet: { kind: 'replyBy', opens: { day: REPLY_BY } } }),
+  'closed-at-once-off': () => at(CLOSED_AND_OFF),
+  'reply-by-reopens-off': () =>
+    at(CLOSED_AND_OFF, { sheet: { kind: 'replyBy', opens: { day: REPLY_BY } } }),
+  'before-sent-to-all': () => at(EVERYBODY_REACHED),
 };

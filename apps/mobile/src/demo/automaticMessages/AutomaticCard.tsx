@@ -82,6 +82,7 @@ export function AutomaticCard({
             style={styles.switch}
             accessibilityRole="switch"
             accessibilityLabel={switchSaid(t, message, trouble)}
+            accessibilityHint={closed == null ? undefined : closedWords(speech, closed)}
             accessibilityState={{
               checked: shownOn(live, message),
               busy: live.saving[message] != null || live.waiting === message,

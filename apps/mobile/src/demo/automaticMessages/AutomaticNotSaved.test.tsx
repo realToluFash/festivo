@@ -46,6 +46,7 @@ const { Drawn, Pressed } = vi.hoisted(() => {
     onPressIn?: () => void;
     label?: string;
     accessibilityLabel?: string;
+    accessibilityHint?: string;
     accessibilityState?: { checked?: boolean };
   }
   const placed = (ref: Ref<unknown> | undefined) => (view: HTMLElement | null) => {
@@ -73,6 +74,7 @@ const { Drawn, Pressed } = vi.hoisted(() => {
       onMouseDown={onPressIn}
       onClick={onPress}
       aria-label={rest.accessibilityLabel}
+      aria-description={rest.accessibilityHint}
       aria-checked={rest.accessibilityState?.checked}
     >
       {label ?? children}
@@ -638,6 +640,22 @@ describe('a reply-by date just saved (AM-03)', () => {
   });
 });
 
+describe('Before you come once it has gone (211)', () => {
+  it.each(['phone', 'portrait', 'landscape'] as const)(
+    'gives its day, with who it reached under it, on its card and in Messages: %s',
+    (layout) => {
+      open('before-sent-to-all', layout);
+      const card = words(CARDS.before);
+      if (layout === 'phone') press('back');
+      const summary = find('demo.automatic.summary');
+
+      expect(card).toMatch(/Sent on Wed 4 Nov\W*Reached 66 of 66/u);
+      expect(summary?.textContent).toMatch(/Sent on Wed 4 Nov\W*Reached 66 of 66/u);
+      expect(summary?.ariaLabel).toContain('Sent on Wed 4 Nov. Reached 66 of 66');
+    },
+  );
+});
+
 describe('the day replies closed, on the card of Reminders to answer (210 and 211)', () => {
   const CLOSED = `${CARDS.reminders}.closed`;
   const rowsOf = () => [...(find(CARDS.reminders)?.children ?? [])].map((row) => row.textContent);
@@ -653,6 +671,20 @@ describe('the day replies closed, on the card of Reminders to answer (210 and 21
       expect(rowsOf().at(-2)).toContain('Reminders about what’s due');
     },
   );
+
+  it('is what the switch is described by, on or off, and nothing is while replies are open', () => {
+    const described = (['before-sent', 'closed-at-once-off', 'timeline'] as const).map((state) => {
+      open(state);
+
+      return find(`${CARDS.reminders}.switch`)?.getAttribute('aria-description');
+    });
+
+    expect(described).toEqual([
+      'Replies closed on Wed 4 Nov.',
+      'Replies closed on Sat 24 Oct.',
+      null,
+    ]);
+  });
 
   it('is there for a member who only views, and not while replies are open', () => {
     open('closed-view-only');
