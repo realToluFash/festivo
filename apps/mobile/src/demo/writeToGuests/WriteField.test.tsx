@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { type ComponentProps, act, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { type Root, createRoot } from 'react-dom/client';
 import type { TextInputInstance } from 'react-native';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -77,4 +78,17 @@ it('has room for a line that the second of two letters starts, and gives it back
   atOnce('Nine left.', 'Nine left');
 
   expect(field.lines).toBe(1);
+});
+
+it('has room for the line again when its first letter goes and comes back at once', () => {
+  atOnce('Nine left. ');
+  expect(field.lines).toBe(2);
+
+  field.holds = 'Nine left. ';
+  act(() => {
+    for (const words of ['Nine left.', 'Nine left. ']) {
+      flushSync(() => field.onChangeText?.(words));
+    }
+  });
+  expect(field.lines).toBe(2);
 });

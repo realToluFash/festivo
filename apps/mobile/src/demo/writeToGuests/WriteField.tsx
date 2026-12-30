@@ -5,6 +5,7 @@ import {
   useEffect,
   useLayoutEffect,
   useRef,
+  useState,
 } from 'react';
 import { StyleSheet, type TextInputInstance } from 'react-native';
 
@@ -94,7 +95,10 @@ export function MessageField({
   const text = fieldOfWire(wire, names);
   const latest = useRef(text);
   const backspace = useRef(false);
-  const measured = useDeferredValue(text);
+  // Counted, not compared by the words: words that go and come back at once are measured again too.
+  const [change, setChange] = useState({ text, count: 0 });
+  if (change.text !== text) setChange({ text, count: change.count + 1 });
+  const measured = useDeferredValue(change.count);
   const hint = fieldHint(
     text,
     names,
@@ -146,7 +150,7 @@ export function MessageField({
       style={[
         styles.field,
         { fontSize: size, lineHeight: lineOf(size) },
-        measured !== text && styles.toMeasure,
+        measured !== change.count && styles.toMeasure,
       ]}
       testID="demo.write.body"
     >
