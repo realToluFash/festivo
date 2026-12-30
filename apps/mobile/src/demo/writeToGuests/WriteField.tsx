@@ -1,4 +1,12 @@
-import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef } from 'react';
+import {
+  type ReactNode,
+  type RefObject,
+  useDeferredValue,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { StyleSheet, type TextInputInstance } from 'react-native';
 
 import { TextField } from '../../components/Field.tsx';
@@ -87,6 +95,10 @@ export function MessageField({
   const text = fieldOfWire(wire, names);
   const latest = useRef(text);
   const backspace = useRef(false);
+  // Counted, not compared by the words: words that go and come back at once are measured again too.
+  const [change, setChange] = useState({ text, count: 0 });
+  if (change.text !== text) setChange({ text, count: change.count + 1 });
+  const measured = useDeferredValue(change.count);
   const hint = fieldHint(
     text,
     names,
@@ -135,7 +147,11 @@ export function MessageField({
         caretRef.current = { ...caretRef.current, at: to };
         onCaret(to);
       }}
-      style={[styles.field, { fontSize: size, lineHeight: lineOf(size) }]}
+      style={[
+        styles.field,
+        { fontSize: size, lineHeight: lineOf(size) },
+        measured !== change.count && styles.toMeasure,
+      ]}
       testID="demo.write.body"
     >
       {tokenRuns(text, names, size)}
@@ -153,5 +169,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
     textAlignVertical: 'top',
   },
+  // iOS measures a field by the words it had before the ones it is given, so of two letters at once the second can start a line there is no room for. A height no words reach, put on and taken off, has it measured again.
+  toMeasure: { maxHeight: 100_000 },
   token: { color: tokens.colorAccentText, backgroundColor: tokens.colorAccentTint },
 });

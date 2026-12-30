@@ -68,15 +68,26 @@ class PageOrderTest {
   @Test
   fun `the first Tab on a page that has just loaded goes to Back`() {
     page.headId = "head"
-    scroll.tag = "scroll view"
-    scroll.isFocusableInTouchMode = true
-    body.visibility = View.GONE
-    layOut()
-    scroll.requestFocus()
-    body.visibility = View.VISIBLE
-    layOut()
+    openOnScrollView()
 
     assertEquals(listOf("scroll view", "Back"), press(times = 1))
+  }
+
+  @Test
+  fun `the first Tab on a page too short to scroll goes to the header too`() {
+    page.headId = "head"
+    shortenPage()
+    openOnScrollView()
+
+    assertEquals(listOf("scroll view", "Back", "card"), press(times = 2))
+  }
+
+  @Test
+  fun `Android skips the header of a page too short to scroll without a page order`() {
+    shortenPage()
+    openOnScrollView()
+
+    assertEquals(listOf("scroll view", "card"), press(times = 1))
   }
 
   @Test
@@ -127,6 +138,23 @@ class PageOrderTest {
     stop("unseen", unseen, 0, 0, 100, 44)
 
     assertEquals(listOf("card", "Kitchen station"), walk(from = card, presses = 1))
+  }
+
+  /** Leaves the card and the two rows, as on the Overview held from outside. */
+  private fun shortenPage() {
+    body.removeViewAt(0)
+    body.removeView(pause)
+    body.removeView(delete)
+  }
+
+  private fun openOnScrollView() {
+    scroll.tag = "scroll view"
+    scroll.isFocusableInTouchMode = true
+    body.visibility = View.GONE
+    layOut()
+    scroll.requestFocus()
+    body.visibility = View.VISIBLE
+    layOut()
   }
 
   private fun walk(from: View, presses: Int, modifiers: Int = 0): List<String> {
