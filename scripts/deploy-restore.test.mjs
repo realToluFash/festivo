@@ -127,11 +127,9 @@ describe('the restore (sc-30204)', () => {
     expect(calls.findIndex((call) => call.includes(' up -d --wait'))).toBeGreaterThan(erase);
   });
 
-  it('takes provider text off member email failures before the API serves or the worker resumes (sc-217316)', () => {
+  it('takes provider text off email failures before the API serves or the worker resumes (sc-217316, sc-220698)', () => {
     const { status, calls } = restore(['postgres', 'api', 'notification-worker']);
-    const erase = calls.indexOf(
-      'php bin/console app:erase-member-failure-reasons --no-interaction',
-    );
+    const erase = calls.indexOf('php bin/console app:erase-email-failure-reasons --no-interaction');
 
     expect(status).toBe(0);
     expect(erase).toBeGreaterThan(-1);

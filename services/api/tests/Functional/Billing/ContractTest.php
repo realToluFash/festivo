@@ -1496,6 +1496,197 @@ final class ContractTest extends ApiTestCase
         self::assertSame(SubscriptionStatus::Active, $this->subscription()->getStatus());
     }
 
+    /** @return iterable<string, array{Plan, string, string, string}> */
+    public static function plansAndLocales(): iterable
+    {
+        yield 'Solo, en' => [Plan::Solo, 'en', 'Your invoice for $2,490.00 is 35 days overdue', 'read-only'];
+        yield 'Agency, es' => [Plan::Agency, 'es', 'lleva 35 días de retraso', 'solo lectura'];
+        yield 'Solo, fr' => [Plan::Solo, 'fr', 'a 35 jours de retard', 'lecture seule'];
+        yield 'Agency, pt' => [Plan::Agency, 'pt', 'está 35 dias em atraso', 'só de leitura'];
+    }
+
+    #[Test]
+    #[DataProvider('plansAndLocales')]
+    public function onceAPaidPlanRestoresAccessEachContactGetsThePlainOverdueEmailOnce(Plan $plan, string $locale, string $subject, string $readOnlyWords): void
+    {
+        $this->readOnlyAfterAShortTerm($locale);
+        $this->buy($plan);
+
+        $this->at('2027-12-04T12:00:00Z');
+        $this->at('2027-12-04T13:00:00Z');
+
+        $mails = Vec\slice($this->mails('mail.contract_invoice'), 2);
+        self::assertSame(['accounts@client.test', 'finance@ire.events'], Vec\sort(Vec\map($mails, static fn (array $mail): string => $mail[0])));
+
+        foreach (Vec\slice($this->mailBodies('mail.contract_invoice'), 2) as $at => $body) {
+            self::assertStringContainsString($subject, $mails[$at][1]);
+            self::assertStringNotContainsString($readOnlyWords, $mails[$at][1] . $body);
+            self::assertStringContainsString(self::service(TranslatorInterface::class)->trans('contract.howToPay', [], 'emails', $locale), $body);
+        }
+
+        self::assertCount(4, $this->attachments('mail.contract_invoice'));
+        self::assertSame([$plan, SubscriptionStatus::Active], [$this->subscription()->getPlan(), $this->subscription()->getStatus()]);
+    }
+
+    /** @return iterable<string, array{string, string, string, int}> */
+    public static function daysThePdfComesBack(): iterable
+    {
+        yield 'day 36' => ['2027-12-05T12:00:00Z', '36 days', '2027-12-10T12:00:00Z', 6];
+        yield 'day 42' => ['2027-12-11T12:00:00Z', '42 days', '2027-12-11T12:30:00Z', 4];
+    }
+
+    #[Test]
+    #[DataProvider('daysThePdfComesBack')]
+    public function aReminderHeldAcrossThePurchaseGoesPlainWithItsPdfAndTheNextIsStillDueOnDay42(string $pdfBack, string $overdue, string $nothingNew, int $byDay42): void
+    {
+        $this->readOnlyAfterAShortTerm();
+        $this->pdfGiven = false;
+        $this->at('2027-12-04T12:00:00Z');
+        $this->buy(Plan::Solo);
+        self::assertCount(2, $this->mails('mail.contract_invoice'), 'the purchase sends nothing');
+
+        $this->pdfGiven = true;
+        $this->at($pdfBack);
+        $held = Vec\slice($this->mails('mail.contract_invoice'), 2);
+        self::assertCount(2, $held);
+        self::assertStringContainsString($overdue, $held[0][1]);
+
+        $this->at($nothingNew);
+        self::assertCount(4, $this->mails('mail.contract_invoice'));
+        $this->at('2027-12-11T13:00:00Z');
+        self::assertCount($byDay42, $this->mails('mail.contract_invoice'));
+        self::assertStringContainsString('42 days', Iter\last($this->mails('mail.contract_invoice'))[1] ?? '');
+    }
+
+    #[Test]
+    public function aPlanWhosePaymentIsUnconfirmedLeavesTheReadOnlyEmail(): void
+    {
+        $this->readOnlyAfterAShortTerm();
+        $this->deliver(self::inDecember($this->planEvent(Plan::Solo)));
+
+        $this->at('2027-12-04T12:00:00Z');
+
+        self::assertSame(SubscriptionStatus::ReadOnly, $this->subscription()->getStatus());
+        self::assertSame('Ìrè Events is read-only until your invoice is paid', $this->mails('mail.contract_invoice')[2][1]);
+    }
+
+    #[Test]
+    public function aPaidPlanReadOnlyForItsOwnFailedPaymentIsNotSaidToBeSoForTheInvoice(): void
+    {
+        $this->readOnlyAfterAShortTerm();
+        $this->buy(Plan::Solo);
+        self::connection()->executeStatement("UPDATE subscriptions SET status = 'read_only', read_only_since = '2027-12-03 12:00:00'");
+
+        $this->at('2027-12-04T12:00:00Z');
+
+        self::assertSame('Your invoice for $2,490.00 is 35 days overdue', $this->mails('mail.contract_invoice')[2][1]);
+    }
+
+    #[Test]
+    public function aPlanPaidForWhileThePdfIsFetchedGetsThePlainEmail(): void
+    {
+        $this->readOnlyAfterAShortTerm();
+        $this->whilePdfIsFetched = function (): void {
+            $this->whilePdfIsFetched = null;
+            // Written past the entity manager, as the webhook's own process does.
+            self::connection()->executeStatement("UPDATE subscriptions SET plan = 'solo', status = 'active', source = 'paddle', external_ref = 'sub_new', read_only_since = NULL, period_start = '2027-12-02 12:00:00'");
+        };
+
+        $this->at('2027-12-04T12:00:00Z');
+
+        self::assertSame('Your invoice for $2,490.00 is 35 days overdue', $this->mails('mail.contract_invoice')[2][1]);
+    }
+
+    #[Test]
+    public function aPlanBoughtBeforeDay31GetsNoEmailOnDay31AndNoWarningOfReadOnly(): void
+    {
+        $this->shortTerm();
+        $this->at('2027-11-02T12:00:00Z');
+        $sent = Iter\count($this->mails('mail.contract_invoice'));
+        $this->deliver(self::inDecember($this->planEvent(Plan::Solo)));
+        $this->deliver(self::inDecember($this->planPayment('evt_plan_paid', Plan::Solo)));
+
+        $this->at('2027-11-27T12:00:00Z');
+        $this->at('2027-11-30T12:00:00Z');
+
+        self::assertCount($sent + 2, $this->mails('mail.contract_invoice'));
+        self::assertStringNotContainsString('read-only', Iter\last($this->mailBodies('mail.contract_invoice')) ?? '');
+        self::assertStringContainsString('28 days', Iter\last($this->mails('mail.contract_invoice'))[1] ?? '');
+    }
+
+    /** @return iterable<string, array{string, string, list<string>}> */
+    public static function firstDaysAfterTheInvoiceIsDue(): iterable
+    {
+        yield 'before day 31' => ['2027-11-18', 'Friday 19 November', ['2027-10-27', '2027-11-03', '2027-11-10', '2027-11-17']];
+        yield 'after day 31' => ['2027-12-01', 'Tuesday 30 November', ['2027-10-27', '2027-11-03', '2027-11-10', '2027-11-17', '2027-11-24']];
+    }
+
+    /** @param list<string> $reminders */
+    #[Test]
+    #[DataProvider('firstDaysAfterTheInvoiceIsDue')]
+    public function aCardPlanWhoseContractIsStillToStartIsWarnedOfReadOnlyAndToldItIsSoOnlyOnceTheTermHasStarted(string $startsOn, string $lastDay, array $reminders): void
+    {
+        self::mockTime(new DateTimeImmutable('2027-10-02T12:01:00Z'));
+        $this->deliver($this->planEvent(Plan::Solo));
+        $this->deliver($this->planPayment('evt_plan_paid', Plan::Solo));
+        self::mockTime(new DateTimeImmutable('2027-10-05T14:00:00Z'));
+        $this->paddle(...Type\vec(Type\mixed())->coerce(Json\decode(Str\replace(Json\encode(self::issued('txn_1', '249000')), self::SIGNED, '2027-10-05T14:00:00Z'))));
+        $this->as($this->staff, 'POST', $this->contractsPath(), $this->form(['startsOn' => $startsOn, 'endsOn' => '2028-10-31', 'paymentTerms' => 'net_15']));
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+
+        foreach ($reminders as $sent => $day) {
+            $this->at($day . 'T12:00:00Z');
+            self::assertCount($sent + 1, $this->mails('mail.contract_invoice'));
+            self::assertStringContainsString('days overdue', $this->mails('mail.contract_invoice')[$sent][1]);
+            self::assertStringContainsString('After ' . $lastDay . ', Ìrè Events becomes read-only until it is paid.', $this->mailBodies('mail.contract_invoice')[$sent]);
+        }
+
+        self::assertSame([Plan::Solo, SubscriptionStatus::Active], [$this->subscription()->getPlan(), $this->subscription()->getStatus()]);
+
+        $this->at('2027-11-20T12:00:00Z');
+        $this->at('2027-12-01T12:00:00Z');
+
+        self::assertSame([Plan::Enterprise, SubscriptionStatus::ReadOnly], [$this->subscription()->getPlan(), $this->subscription()->getStatus()]);
+        self::assertSame('Ìrè Events is read-only until your invoice is paid', Iter\last($this->mails('mail.contract_invoice'))[1] ?? '');
+    }
+
+    /** Due on 30 October 2027 and ended the day after, to two billing contacts. */
+    private function shortTerm(string $locale = 'en'): void
+    {
+        $this->organisation->setLocale($locale);
+        self::em()->flush();
+        self::mockTime(new DateTimeImmutable('2027-09-30T14:00:00Z'));
+        $this->paddle(...Type\vec(Type\mixed())->coerce(Json\decode(Str\replace(Json\encode(self::issued('txn_1', '249000')), self::SIGNED, '2027-09-30T14:00:00Z'))));
+        $this->as($this->staff, 'POST', $this->contractsPath(), $this->form(['startsOn' => '2027-10-01', 'endsOn' => '2027-10-31', 'billingContacts' => ['finance@ire.events', 'accounts@client.test']]));
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        $this->at('2027-10-01T12:00:00Z');
+    }
+
+    private function readOnlyAfterAShortTerm(string $locale = 'en'): void
+    {
+        $this->shortTerm($locale);
+        $this->at('2027-11-30T12:00:00Z');
+        self::assertSame([Plan::Free, SubscriptionStatus::ReadOnly], [$this->subscription()->getPlan(), $this->subscription()->getStatus()]);
+        self::assertCount(2, $this->mails('mail.contract_invoice'), 'the read-only email of day 31');
+    }
+
+    private function buy(Plan $plan): void
+    {
+        $this->deliver(self::inDecember($this->planEvent($plan)));
+        $this->deliver(self::inDecember($this->planPayment('evt_plan_paid', $plan)));
+        self::assertSame([$plan, SubscriptionStatus::Active], [$this->subscription()->getPlan(), $this->subscription()->getStatus()]);
+    }
+
+    /**
+     * @param array<string, mixed> $event
+     *
+     * @return array<string, mixed>
+     */
+    private static function inDecember(array $event): array
+    {
+        return Type\dict(Type\string(), Type\mixed())->coerce(Json\decode(Str\replace_every(Json\encode($event), ['2027-10-02' => '2027-12-02', '2027-11-02' => '2028-01-02'])));
+    }
+
     /** An Enterprise invoice more than 30 days overdue, and the term ended with it unpaid. */
     private function freeAndReadOnly(): void
     {

@@ -386,11 +386,13 @@ export function SheetBar({
   gutter,
   testID,
 }: BarProps) {
-  const [wide, setWide] = useState({ back: 0, end: 0 });
+  const scale = useTextScale();
+  const [widest, setWidest] = useState({ back: { scale, width: 0 }, end: { scale, width: 0 } });
   const [row, setRow] = useState(0);
   const [longest, setLongest] = useState(0);
   const [tallAt, setTallAt] = useState<string | null>(null);
-  const drawnAt = `${title}|${useTextScale()}`;
+  const drawnAt = `${title}|${scale}`;
+  const wide = { back: widest.back.width, end: widest.end.width };
   const side = Math.max(wide.back, wide.end);
   const holds = (sides: number) => row === 0 || sides + 2 * styles.barRow.gap + longest <= row;
   // Whole words come first: a title leaves the middle for what the two sides leave it, as in iOS's own bar, and goes under them where that would break a word or take three lines.
@@ -398,7 +400,13 @@ export function SheetBar({
   const even = side > 0 && holds(2 * side) && !stacked && [styles.sideEven, { minWidth: side }];
   const wider = (which: keyof typeof wide) => (event: LayoutChangeEvent) => {
     const width = Math.ceil(event.nativeEvent.layout.width);
-    setWide((was) => ({ ...was, [which]: Math.max(was[which], width) }));
+    setWidest((was) => ({
+      ...was,
+      [which]: {
+        scale,
+        width: was[which].scale === scale ? Math.max(was[which].width, width) : width,
+      },
+    }));
   };
   const close = under != null && !stacked;
   const ids = {
