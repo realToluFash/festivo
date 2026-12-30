@@ -73,12 +73,15 @@ function TagPill({ tag: { kind, words } }: { tag: Tag }) {
 }
 
 function OwnerPill({ glyph, children }: { glyph: GlyphName; children: string }) {
+  const big = useStacked();
   const mark = useMarkSize(13);
   const tall = useMarkSize(24);
 
   return (
-    <View style={[styles.owner, { minHeight: tall }]}>
-      <Glyph name={glyph} size={mark} ink={ON} weight={2.4} />
+    <View style={[styles.owner, big && styles.fromTop, { minHeight: tall }]}>
+      <AtFirstLine on={big} words={12.5} line={1.25} mark={mark}>
+        <Glyph name={glyph} size={mark} ink={ON} weight={2.4} />
+      </AtFirstLine>
       <PillWords size={12.5} line={1.25} weight="semibold" ink={ON} style={styles.shrink}>
         {children}
       </PillWords>

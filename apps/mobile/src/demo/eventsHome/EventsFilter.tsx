@@ -202,7 +202,7 @@ function PickRow({
   testID: string;
 }) {
   const side = useMarkSize(22);
-  const tick = useMarkSize(14);
+  const [tick, dot] = [useMarkSize(14), useMarkSize(8)];
   const size = sheet ? 16.5 : 15.5;
 
   return (
@@ -229,7 +229,7 @@ function PickRow({
         >
           {on &&
             (one ? (
-              <View style={styles.dot} />
+              <View style={[styles.dot, { width: dot, height: dot, borderRadius: dot / 2 }]} />
             ) : (
               <Glyph name="tick" size={tick} ink={tokens.colorInkOnDark} weight={3} />
             ))}
@@ -733,7 +733,7 @@ const styles = StyleSheet.create({
   },
   box: { flexShrink: 0, alignItems: 'center', justifyContent: 'center' },
   boxOff: { backgroundColor: tokens.colorNeutralFill },
-  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: tokens.colorInkOnDark },
+  dot: { backgroundColor: tokens.colorInkOnDark },
   between: {
     gap: tokens.spaceSm,
     paddingTop: tokens.spaceMd,
