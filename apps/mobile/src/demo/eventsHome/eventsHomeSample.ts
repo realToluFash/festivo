@@ -365,7 +365,7 @@ const FINISHED: readonly Finished[] = [
   },
 ];
 
-export const PAST: readonly ListEvent[] = FINISHED.map(
+const PAST: readonly ListEvent[] = FINISHED.map(
   ({ id, name, type, colours, days: [first, last = first], where, host, calledOff }) =>
     event(
       `evt-past-${id}`,

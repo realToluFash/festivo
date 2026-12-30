@@ -130,7 +130,7 @@ export function daysWords(event: ListEvent, now: Date, speech: Speech): string {
 export const placeWords = ({ venue, city }: ListEvent, { t }: Speech): string =>
   venue == null ? t('eventPage.venueToBeConfirmed') : city == null ? venue : `${venue}, ${city}`;
 
-export const farWords = (days: number, { t }: Speech): string =>
+const farWords = (days: number, { t }: Speech): string =>
   days === 0
     ? t('timeline.today')
     : days > 0
@@ -381,7 +381,7 @@ const PRESET = {
   next3: 'eventsSearch.next3Months',
 } as const;
 
-export function whenWords(when: EventsWhen, now: Date, speech: Speech): string {
+function whenWords(when: EventsWhen, now: Date, speech: Speech): string {
   if (when.kind !== 'between') return speech.t(PRESET[when.kind]);
   const today = wallDay(now, READER_ZONE);
 

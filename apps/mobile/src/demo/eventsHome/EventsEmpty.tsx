@@ -180,7 +180,7 @@ export function NothingMatches({
 }
 
 /** Something that did not load, in ruby, with what to do about it. */
-export function RubyNote({ words, testID }: { words: string; testID: string }) {
+function RubyNote({ words, testID }: { words: string; testID: string }) {
   const big = useStacked();
   const mark = useMarkSize(18);
   useReadOut(words, { interrupts: true });
