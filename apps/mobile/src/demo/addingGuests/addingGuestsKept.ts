@@ -1,6 +1,6 @@
 import { type Visit, kept } from '../overviewStages/overviewStagesVisit.ts';
 import type { Rest } from './addingGuestsRest.ts';
-import { type Unsure, turnedBy } from './addingGuestsUnsure.ts';
+import { type Unsure, keyOf, turnedBy, without } from './addingGuestsUnsure.ts';
 
 const NONE: readonly Unsure[] = [];
 
@@ -21,6 +21,35 @@ export function withUnsure(visit: Visit, id: string, unsure: readonly Unsure[]):
   return unsureIn(visit, id) === unsure
     ? visit
     : { ...visit, unsure: { ...visit.unsure, [id]: unsure } };
+}
+
+export function askingIn(visit: Visit, id: string): readonly Unsure[] {
+  return visit.asking[id] ?? NONE;
+}
+
+/** Every save now being checked is waited for, whatever becomes of its notice. */
+export function withAsking(visit: Visit, id: string): Visit {
+  const was = askingIn(visit, id);
+  const waited = new Set(was.map(keyOf));
+  const more = unsureIn(visit, id).filter(
+    (one) => one.stands === 'checking' && !waited.has(keyOf(one)),
+  );
+
+  return more.length === 0
+    ? visit
+    : { ...visit, asking: { ...visit.asking, [id]: [...was, ...more] } };
+}
+
+export function withoutAsking(visit: Visit, id: string, key: string): Visit {
+  return { ...visit, asking: { ...visit.asking, [id]: without(askingIn(visit, id), key) } };
+}
+
+export function unreadIn(visit: Visit, id: string): readonly Unsure[] {
+  return visit.unread[id] ?? NONE;
+}
+
+export function withUnread(visit: Visit, id: string, unread: readonly Unsure[]): Visit {
+  return { ...visit, unread: { ...visit.unread, [id]: unread } };
 }
 
 /** The event at a later minute, with every save whose own day is up by then turned. */

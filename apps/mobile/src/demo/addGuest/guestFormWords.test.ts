@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { LANGUAGES, type Say, speechIn } from '../addingGuests/addingGuestsWords.ts';
+import { LANGUAGES, type Say, speechIn, story } from '../addingGuests/addingGuestsWords.ts';
 import {
   SETTLED,
   addedLine,
@@ -24,7 +24,11 @@ describe('the words of the form', () => {
     const keys = [...inEnglish, ...counted.map((key) => `${base(key)}_many`)].sort();
 
     for (const language of ['es', 'fr', 'pt'] as const)
-      expect(Object.keys(SETTLED[language]).sort()).toEqual(keys);
+      expect(
+        Object.keys(SETTLED[language])
+          .filter((key) => !key.includes('_today'))
+          .sort(),
+      ).toEqual(keys);
   });
 
   it('fills every line, and never reads a key', () => {
@@ -34,8 +38,7 @@ describe('the words of the form', () => {
           count: 2,
           nth: 2,
           name: 'Ada',
-          time: '09:32',
-          action: 'Check now',
+          when: 'at 09:32',
           fields: ['Email'],
         }),
       ))
@@ -56,9 +59,12 @@ describe('the words of the form', () => {
 
   it('says what a save was with nobody named, and that it was not made', () => {
     const line = (companions: number) =>
-      inEach((say) => sentLine(say, { name: null, companions, time: '01:05' })).map((words) =>
-        words.replaceAll(/[\u00a0\u202f]/gu, ' '),
-      );
+      inEach((say) => {
+        const [day, time] = ['today', '01:05'] as const;
+        const when = story(say, 'whenToday', { time });
+
+        return sentLine(say, { name: null, companions, day, time, when });
+      }).map((words) => words.replaceAll(/[\u00a0\u202f]/gu, ' '));
 
     expect([0, 1, 2, 1_000_000].map(line)).toEqual([
       [
