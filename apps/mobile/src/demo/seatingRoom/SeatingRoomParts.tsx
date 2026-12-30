@@ -49,6 +49,7 @@ export function Pill({
   kind = 'outline',
   size = 14,
   grows = false,
+  ranged = false,
   glyph,
   off = false,
   onPress,
@@ -61,6 +62,8 @@ export function Pill({
   size?: number;
   /** Takes what its row leaves. */
   grows?: boolean;
+  /** Its words start one line under another, where they take more than one. */
+  ranged?: boolean;
   glyph?: KitGlyph | Extract<SeatIconName, 'fit'>;
   off?: boolean;
   onPress: () => void;
@@ -78,6 +81,7 @@ export function Pill({
       style={({ pressed }) => [
         styles.pill,
         grows && styles.pillGrows,
+        ranged && styles.pillRanged,
         off
           ? styles.pillOff
           : kind === 'filled'
@@ -97,7 +101,13 @@ export function Pill({
       ) : (
         glyph != null && <KitMark name={glyph} size={mark} ink={ink} weight={2.4} />
       )}
-      <PillWords size={size} line={1.25} weight="semibold" ink={ink} style={styles.pillWords}>
+      <PillWords
+        size={size}
+        line={1.25}
+        weight="semibold"
+        ink={ink}
+        style={ranged ? styles.shrink : styles.pillWords}
+      >
         {label}
       </PillWords>
     </Pressable>
@@ -547,6 +557,7 @@ const styles = StyleSheet.create({
     borderRadius: 22,
   },
   pillGrows: { flexGrow: 1, flexShrink: 1 },
+  pillRanged: { paddingLeft: 14 },
   pillOutline: {
     borderWidth: 1,
     borderColor: BOARD.colorLine,

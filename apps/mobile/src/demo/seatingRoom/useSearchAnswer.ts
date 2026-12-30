@@ -1,0 +1,47 @@
+import type { TrayFilter } from '@soirely/domain';
+import { useEffect, useRef, useState } from 'react';
+
+import { moveThenSay, useReadOut } from '../../components/ReadOut.tsx';
+import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
+import type { TextHandle } from '../../components/Text.tsx';
+import { repeatedTap } from '../guestList/repeatedTap.ts';
+import type { Act } from './seatingRoomFlow.ts';
+import { type Item, answerOf, resultWords } from './seatingRoomItems.ts';
+import { useSpeech } from './SeatingRoomSpeech.tsx';
+
+/** What a search found, said once: after a pause in the typing, or as those left out are included, when a reader goes on from the answer. */
+export function useSearchAnswer(
+  { search, unsure }: TrayFilter,
+  items: readonly Item[],
+  act: (act: Act) => void,
+) {
+  const { t } = useSpeech();
+  const words = resultWords(t, items);
+  const answer = useRef<TextHandle>(null);
+  const latest = useRef(words);
+  const [tap] = useState(repeatedTap);
+  const [includedFor, setIncludedFor] = useState<string | null>(null);
+  if (includedFor != null && (includedFor !== search || !unsure)) setIncludedFor(null);
+  const included = includedFor != null;
+
+  useReadOut(included ? null : words, { afterTyping: search });
+  useEffect(() => {
+    latest.current = words;
+  }, [words]);
+  useEffect(() => {
+    if (!included || latest.current == null) return undefined;
+
+    return moveThenSay(latest.current, () => moveScreenReaderFocus(answer.current));
+  }, [included]);
+
+  return {
+    answer,
+    answersAt: answerOf(items),
+    include: () => {
+      tap.began();
+      setIncludedFor(search);
+      act({ act: 'filter', filter: { unsure: true } });
+    },
+    tapGoesOn: tap.goesOn,
+  };
+}

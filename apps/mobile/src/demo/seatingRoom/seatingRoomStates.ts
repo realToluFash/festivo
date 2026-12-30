@@ -155,13 +155,15 @@ const start = (language: Language): Act => ({ act: 'start', locale: language });
 const ADDS: Act = { act: 'openAdd' };
 const ROUND: Act = { act: 'add', shape: 'round' };
 const TRAY: Act = { act: 'tray', open: true };
+const INCLUDE: Act = { act: 'filter', filter: { unsure: true } };
 const OFF: Act = { act: 'online', online: false };
 const HEARD: Act = { act: 'heard' };
 
 const wedding = () => floorOf(WEDDING);
 const withTray = () => played(wedding(), TRAY);
 const amakaIn = () => played(withTray(), pick(AMAKA), seatHere(3), HEARD);
-const found = (floor: Floor, name: string) => played(floor, TRAY, search(name));
+const found = (floor: Floor, name: string, unsure = false) =>
+  played(floor, TRAY, search(name, unsure));
 const swapping = () => played(amakaIn(), { act: 'move', guestId: guestId(HALIMA) }, seats(3));
 const swapped = () =>
   played(swapping(), { act: 'askSwap', otherId: guestId(MARTA) }, { act: 'swap' });
@@ -334,7 +336,14 @@ const DRAWN = {
   ],
   'full-room': [['SeatingRefinedPhone', 6], () => played(floorOf(FULL_ROOM), ADDS, ROUND)],
   'add-offline': [['SeatingRefinedPhone', 7], () => played(floorOf(phonePlan(3)), ADDS, OFF)],
-  nobody: [['SeatingRefinedPhone', 8], () => found(wedding(), 'Xavier'), 'tray'],
+  'nobody-coming': [['SeatingEmptySearch', 182], () => found(wedding(), 'Williams'), 'tray'],
+  'unsure-included': [
+    ['SeatingEmptySearch', 183],
+    () => played(found(wedding(), 'Williams'), INCLUDE),
+    'tray',
+  ],
+  nobody: [['SeatingEmptySearch', 184], () => found(wedding(), 'Xavier', true), 'tray'],
+  'no-reply-included': [null, () => played(found(wedding(), 'Nadia'), INCLUDE), 'tray'],
   both: [['SeatingRefinedPhone', 9], () => found(wedding(), 'Obi'), 'tray'],
   'seat-lost': [
     ['SeatingRefinedPhone', 10],
@@ -358,6 +367,11 @@ const DRAWN = {
   'view-search': [
     ['SeatingRefinedPhone', 13],
     () => played(found(floorOf(WEDDING, { may: VIEW_ONLY }), 'Marta'), { act: 'tab', tab: 'all' }),
+  ],
+  'view-nobody-coming': [
+    null,
+    () => found(floorOf(WEDDING, { may: VIEW_ONLY }), 'Williams'),
+    'tray',
   ],
   'chair-picked': [
     ['SeatingRefinedPhone', 14],
@@ -461,7 +475,13 @@ export function boardOf(state: StateKey): Board {
   return DRAWN[state][0];
 }
 
-const LOOKS_ONLY: readonly StateKey[] = ['view-no-plan', 'view', 'view-search', 'view-empty'];
+const LOOKS_ONLY: readonly StateKey[] = [
+  'view-no-plan',
+  'view',
+  'view-search',
+  'view-nobody-coming',
+  'view-empty',
+];
 
 export function looksOnly(state: StateKey): boolean {
   return LOOKS_ONLY.includes(state);

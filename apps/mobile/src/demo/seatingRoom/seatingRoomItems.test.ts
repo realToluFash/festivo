@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { listOf } from './seatingRoomItems.ts';
+import { answerOf, listOf } from './seatingRoomItems.ts';
 import { crowd } from './seatingRoomSample.ts';
 import { type StateKey, floorOf, startOf } from './seatingRoomStates.ts';
 
@@ -28,6 +28,25 @@ describe('what the page lists', () => {
     ['party-seated', ['party', 'tabs', 'place']],
   ])('%s', (state, kinds) => {
     expect(kindsAt(state)).toEqual(kinds);
+  });
+
+  it('offers those left out of a search only while they are, and nobody who matches is found', () => {
+    const widens = (state: StateKey) =>
+      listAt(state).items.flatMap((item) => (item.kind === 'nobody' ? [item.widens] : []));
+
+    expect([widens('nobody-coming'), widens('nobody'), widens('unsure-included')]).toEqual([
+      [true],
+      [false],
+      [],
+    ]);
+  });
+
+  it('answers a search at its first heading with somebody under it, or where it says nobody', () => {
+    const answers = (['both', 'unsure-included', 'nobody', 'picked'] as const).map((state) =>
+      answerOf(listAt(state).items),
+    );
+
+    expect(answers).toEqual(['result.seated', 'result.waiting', 'nobody.nobody', null]);
   });
 
   it('closes each card on its last row', () => {

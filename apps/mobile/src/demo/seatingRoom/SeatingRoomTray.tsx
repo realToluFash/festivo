@@ -1,6 +1,6 @@
 import type { SeatingGuest, SeatingPlan } from '@soirely/api-client';
 import { type WaitingParty, partyTitle, seatingName } from '@soirely/domain';
-import { memo } from 'react';
+import { type Ref, memo } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -10,9 +10,9 @@ import {
   type ViewInstance,
   type ViewStyle,
 } from 'react-native';
-import type { Ref } from 'react';
 
 import { Glyph } from '../../components/Glyph.tsx';
+import type { TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { KitMark, LOOK } from '../coverEditor/CoverEditorKit.tsx';
 import { Avatar } from '../guestList/GuestListParts.tsx';
@@ -26,6 +26,7 @@ import {
   useTextScale,
 } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
+import { NobodyFound, type NobodyProps } from './SeatingRoomNobody.tsx';
 import {
   INK2,
   Rule,
@@ -225,14 +226,17 @@ export function ResultHeading({
   words,
   alone,
   last,
+  ref,
 }: {
   words: string;
   alone: boolean;
   last: boolean;
+  ref?: Ref<TextHandle> | undefined;
 }) {
   return (
     <Slice last={last}>
       <Words
+        ref={ref}
         size={13}
         line={1.25}
         weight="semibold"
@@ -249,14 +253,10 @@ export function ResultHeading({
   );
 }
 
-export function Nobody() {
-  const { t } = useSpeech();
-
+export function Nobody(props: NobodyProps) {
   return (
     <Slice last>
-      <Words size={15} line={1.45} ink={INK2} accessible style={styles.nobody}>
-        {story(t, 'nobodyMatches')}
-      </Words>
+      <NobodyFound {...props} />
     </Slice>
   );
 }
@@ -525,7 +525,6 @@ const styles = StyleSheet.create({
   chipOn: { borderColor: BOARD.colorNextBorder, backgroundColor: tokens.colorAccentTint },
   result: { paddingTop: 12, paddingBottom: 2, paddingHorizontal: 16 },
   resultAlone: { paddingBottom: 12 },
-  nobody: { paddingVertical: 22, paddingHorizontal: 24, textAlign: 'center' },
   done: {
     flexDirection: 'row',
     alignItems: 'flex-start',
