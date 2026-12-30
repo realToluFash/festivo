@@ -109,7 +109,7 @@ export interface BodyHandle {
   toEnd: () => void;
   glideTo: (y: number) => void;
   /** Scrolls as stepInto has it. */
-  show: (view: ViewInstance | null) => void;
+  show: (view: ViewInstance | null, glides?: boolean) => void;
   /** Scrolls until `view` ends just over the body's end, whatever is in sight already. */
   endAt: (view: ViewInstance | null, glides: boolean) => void;
   /** Where `form` is too tall to show from `field` down, rests the field at the body's top until something is typed: left alone, the form's foot is shown and the field is not. */
@@ -156,6 +156,7 @@ export function LayerBody({
   onMore,
   onSized,
   onScrolled,
+  still = false,
   rests,
   children,
   testID,
@@ -168,6 +169,8 @@ export function LayerBody({
   onMore?: (more: boolean) => void;
   onSized?: (room: number, content: number) => void;
   onScrolled?: (y: number) => void;
+  /** Something in it is being dragged. */
+  still?: boolean;
   /** Where it may come to rest, if not just anywhere. */
   rests?: Rests | undefined;
   children: ReactNode;
@@ -251,13 +254,13 @@ export function LayerBody({
         });
       });
     },
-    show: (view) => {
+    show: (view, glides = true) => {
       const all = scroll.current as unknown as ViewInstance | null;
       all?.measureInWindow((_x, top, _wide, room) => {
         view?.measureInWindow((_left, y, _width, high) => {
           const by = stepInto({ y, high }, { y: top, high: room });
           if (by === 0) return;
-          scroll.current?.scrollTo({ y: Math.max(0, body.offset.current + by), animated: true });
+          scroll.current?.scrollTo({ y: Math.max(0, body.offset.current + by), animated: glides });
         });
       });
     },
@@ -270,6 +273,7 @@ export function LayerBody({
         foot={foot}
         style={hugs ? styles.shrink : styles.fill}
         keyboardShouldPersistTaps="handled"
+        scrollEnabled={!still}
         showsVerticalScrollIndicator={shows && Platform.OS === 'android'}
         persistentScrollbar={shows}
         scrollEventThrottle={16}
@@ -325,7 +329,8 @@ const OVER_TOOLS = 72;
 const TYPED_IN = 340;
 const READ_LARGE = 640;
 
-export type Form = 'page' | 'popover' | 'menu' | 'panel';
+/** A panel docks at the side of an iPad on its side; one in the `middle` stays over the dialog that opened it. */
+export type Form = 'page' | 'popover' | 'menu' | 'panel' | 'middle';
 
 function useStand(
   form: Form,
@@ -344,11 +349,12 @@ function useStand(
   if (form === 'page') return [styles.sheet, styles.fill, { marginTop: top }];
   if (layout === 'phone') {
     const room = height - top - keys;
+    const high = form === 'middle' ? Math.min(most, room) : room;
 
-    return [styles.sheet, { maxHeight: room }, tall && { height: room }];
+    return [styles.sheet, { maxHeight: room }, tall && { height: high }];
   }
-  if (form === 'panel')
-    return layout === 'landscape'
+  if (form === 'panel' || form === 'middle')
+    return layout === 'landscape' && form === 'panel'
       ? [styles.dock, { width: DOCK, paddingTop: insets.top }]
       : [
           styles.dialog,
@@ -427,12 +433,16 @@ export function Over({
   const box = useStand(form, at, drop, keys, most, tall, dialog);
   const rise = useRise(phone ? height / 2 : tokens.motionRise);
   const pull = usePullToClose(rise, phone, onClose);
-  const lifted = form !== 'page' && (phone || (form === 'panel' && layout === 'portrait'));
+  const inMiddle = !phone && (form === 'middle' || (form === 'panel' && layout === 'portrait'));
+  const lifted = form !== 'page' && (phone || inMiddle);
 
   return (
     <Behind
       covered={covered}
-      style={[StyleSheet.absoluteFill, (phone || form === 'panel') && styles.scrim]}
+      style={[
+        StyleSheet.absoluteFill,
+        (phone || form === 'panel' || form === 'middle') && styles.scrim,
+      ]}
       testID={testID}
     >
       <Pressable
@@ -447,7 +457,7 @@ export function Over({
           style={[
             styles.fill,
             phone && styles.docked,
-            form === 'panel' && layout === 'portrait' && styles.centred,
+            inMiddle && styles.centred,
             lifted && { paddingBottom: keys },
           ]}
           pointerEvents="box-none"

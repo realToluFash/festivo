@@ -1,6 +1,6 @@
 import { type ReactNode, type RefObject, useCallback } from 'react';
 import { StyleSheet, View } from 'react-native';
-import type { CalendarMonth } from '@soirely/domain';
+import { type CalendarMonth, daysBetween } from '@soirely/domain';
 
 import type { TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
@@ -11,9 +11,9 @@ import type { Block } from './agendaRules.ts';
 import { LeftOut } from './CalendarDay.tsx';
 import { CalendarRow } from './CalendarRow.tsx';
 import { dayAloud, emptyDaySaid, farOff, monthSaid, shortDay } from './calendarSpeech.ts';
-import { type Hidden, type Row, daysBetween } from './dayRules.ts';
+import type { Hidden, Row } from './dayRules.ts';
 import type { Reading } from './rowWords.ts';
-import { type AgendaHandle, cardOf, useAgendaPlace } from './useAgendaPlace.ts';
+import { type AgendaHandle, type AgendaPlace, cardOf, useAgendaPlace } from './useAgendaPlace.ts';
 
 export interface AgendaProps {
   blocks: readonly Block[];
@@ -35,6 +35,7 @@ export interface AgendaProps {
   onMonth: (month: CalendarMonth) => void;
   onOpen: (row: Row) => void;
   onShowAll: () => void;
+  leftRef: RefObject<AgendaPlace | null>;
   ref: RefObject<AgendaHandle | null>;
 }
 
@@ -94,6 +95,7 @@ export function CalendarAgenda({
   onMonth,
   onOpen,
   onShowAll,
+  leftRef,
   ref,
 }: AgendaProps) {
   const { speech, show } = reading;
@@ -104,6 +106,7 @@ export function CalendarAgenda({
     focuses,
     opening,
     onMonth,
+    leftRef,
     ref,
   });
 

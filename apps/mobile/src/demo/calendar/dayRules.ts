@@ -1,7 +1,7 @@
 import {
   type CalendarMonth,
   addDays,
-  dayDate,
+  daysBetween,
   firstAndLastDay,
   formatEventClock,
   inMonth,
@@ -48,12 +48,6 @@ export type Row = EventRow | MilestoneRow | MeetingRow;
 export type Days = ReadonlyMap<string, readonly Row[]>;
 
 const clockIn = (moment: string, zone: string) => formatEventClock(moment, zone, 'en-GB');
-
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-export function daysBetween(from: string, to: string): number {
-  return Math.round((dayDate(to).getTime() - dayDate(from).getTime()) / DAY_MS);
-}
 
 function eventRows(event: CalEvent): EventRow[] {
   const { firstDay, lastDay } = firstAndLastDay({ ...event, timeZone: event.zone });

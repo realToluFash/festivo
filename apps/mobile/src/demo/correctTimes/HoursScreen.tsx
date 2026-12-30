@@ -1,4 +1,4 @@
-import { type RefObject, createRef, useEffect, useRef, useState } from 'react';
+import { Fragment, type RefObject, createRef, useEffect, useRef, useState } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -24,12 +24,12 @@ import { WholeLine, Wording } from '../WholeLine.tsx';
 import { LayerBody } from '../writeToGuests/WriteLayer.tsx';
 import type { Language } from '../writeToGuests/writeWords.ts';
 import { CorrectTimes } from './CorrectTimes.tsx';
-import { HoursCard, LoadingCards, SummaryCard } from './HoursCard.tsx';
+import { DayHeading, HoursCard, LoadingCards, SummaryCard } from './HoursCard.tsx';
 import { HoursNotice } from './HoursNotice.tsx';
 import { ClockPicture } from './HoursPicture.tsx';
 import { EVENT } from './hoursSample.ts';
 import { STARTS, type StateKey } from './hoursStates.ts';
-import { withItsWord } from './hoursWords.ts';
+import { correctSaid, dayHeading, daysOf, detailWords, withItsWord } from './hoursWords.ts';
 import { type Hours, useHours } from './useHours.ts';
 
 const COLUMN = 1040;
@@ -211,6 +211,7 @@ function Shifts({
         rest: null,
       }
     : summaryLines(t, summary);
+  const days = daysOf(hours.rows);
   const across = layout === 'phone' || stacked ? null : layout === 'portrait' ? 'tight' : 'wide';
 
   return (
@@ -221,22 +222,28 @@ function Shifts({
             ? t('staffHours.liveAt', { time: clockAt(hours.now, locale) })
             : t('staffHours.worked')
         }
-        head={lines.head}
-        rest={lines.rest == null ? null : withItsWord(lines.rest)}
+        head={withItsWord(lines.head)}
+        rest={live ? null : detailWords(speech, lines.rest, days.length)}
       />
       {!hours.canCorrect && (
         <NoticeCard look="slate" title={t('staffHours.readOnly')} testID="demo.hours.readOnly" />
       )}
-      {hours.rows.map((row) => (
-        <HoursCard
-          key={row.shiftId}
-          row={row}
-          live={live}
-          across={across}
-          speech={speech}
-          opener={opener(row.shiftId)}
-          onCorrect={hours.canCorrect ? () => open(row) : null}
-        />
+      {days.map(({ day, rows }) => (
+        <Fragment key={day}>
+          {days.length > 1 && <DayHeading>{dayHeading(speech, day)}</DayHeading>}
+          {rows.map((row) => (
+            <HoursCard
+              key={row.shiftId}
+              row={row}
+              live={live}
+              across={across}
+              speech={speech}
+              opener={opener(row.shiftId)}
+              correctSays={correctSaid(speech, row, hours.rows)}
+              onCorrect={hours.canCorrect ? () => open(row) : null}
+            />
+          ))}
+        </Fragment>
       ))}
     </>
   );

@@ -68,11 +68,18 @@ final class SesTransport extends AbstractTransport
             $message->setMessageId($result->getMessageId() ?? throw new TransportException('SES answered with no message id.'));
         } catch (HttpException $refused) {
             // SES's own words can name the address.
-            throw new TransportException(Str\format('SES refused the email: %s.', $refused->getAwsCode() ?? 'no code'), $refused->getResponse()->getStatusCode());
+            throw $this->failure(Str\format('SES refused the email: %s.', $refused->getAwsCode() ?? 'no code'), $refused->getResponse()->getStatusCode());
         } catch (NetworkException) {
-            throw new TransportException('SES could not be reached.');
+            throw $this->failure('SES could not be reached.');
         } catch (AwsException $failed) {
-            throw new TransportException(Str\format('SES could not take the email: %s.', $failed::class));
+            throw $this->failure(Str\format('SES could not take the email: %s.', $failed::class));
         }
+    }
+
+    private function failure(string $reason, int $status = 0): TransportException
+    {
+        $this->getLogger()->error($reason, ['status' => $status]);
+
+        return new TransportException($reason, $status);
     }
 }

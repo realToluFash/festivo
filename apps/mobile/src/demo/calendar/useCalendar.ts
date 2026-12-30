@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { firstOf, monthKey } from '../../kit/calendar.ts';
 import type { Place } from '../OrgSwitcherModel.ts';
+import { useTodayClock } from '../todayHome/useTodayClock.ts';
 import { agendaOf } from './agendaRules.ts';
 import { diaryAt, placesOf } from './calendarPlaces.ts';
 import { DATES, type Speech, rowTitle } from './calendarSpeech.ts';
@@ -23,7 +24,6 @@ import {
   sharedNames,
 } from './dayRules.ts';
 import type { Reading } from './rowWords.ts';
-import { useRunningClock } from './useRunningClock.ts';
 import { weekOf, weeksAround } from './weekRules.ts';
 
 export const ANSWERS_MS = 900;
@@ -49,7 +49,7 @@ const same = (a: CalendarMonth, b: CalendarMonth) => monthKey(a) === monthKey(b)
 
 export function useCalendar(state: StateName, speech: Speech, place: Place | null) {
   const start = startOf(state);
-  const now = useRunningClock(start.now);
+  const now = useTodayClock(start.now);
   const today = wallDay(now, start.reader);
   const locale = DATES[speech.language];
   const firstDay = firstDayOfWeek(locale);
@@ -80,6 +80,8 @@ export function useCalendar(state: StateName, speech: Speech, place: Place | nul
       setLoad('waits');
       setHeld(false);
       setOpen(null);
+      setGone(month);
+      setLanding({ month, day: null, focuses: show === 'needs', asked: false });
     }
   }
 

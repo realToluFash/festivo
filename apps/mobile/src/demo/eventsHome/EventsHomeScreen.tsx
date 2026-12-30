@@ -312,20 +312,27 @@ export function EventsHomeScreen({
     setFilterLevel(null);
     setTimeout(() => moveScreenReaderFocus(filterButton.current), SETTLED_MS);
   };
+  const off = offline != null;
+  const filterOpen = filterLevel != null || menuAt != null;
+  useEffect(() => {
+    if (!off || !filterOpen) return undefined;
+    const closes = setTimeout(closeFilter, 0);
+
+    return () => clearTimeout(closes);
+  });
   const openNew = (first: boolean) =>
     setMaking(({ times }) => ({ times: times + 1, open: true, first }));
-  const connected = offline == null;
   useEffect(() => {
     if (more !== 'loads') return undefined;
     const lands = setTimeout(() => {
-      const lost = !connected || fails.current > 0;
+      const lost = off || fails.current > 0;
       if (lost) fails.current -= 1;
       else setPastShown((shown) => shown + PAST_PAGE);
       setMore(lost ? 'failed' : 'rests');
     }, MORE_MS);
 
     return () => clearTimeout(lands);
-  }, [more, connected]);
+  }, [more, off]);
 
   const results = useMemo(
     () => resultsOf(events, searched, filters, now, locale),
@@ -506,7 +513,6 @@ export function EventsHomeScreen({
     onFilters: setFilters,
     onClose: closeFilter,
   };
-  const off = offline != null;
   const body = (
     <View ref={page} collapsable={false} style={[styles.grow, styles.page]}>
       <BandOver over={band}>
@@ -537,8 +543,8 @@ export function EventsHomeScreen({
               placing.current = false;
               spot.touched();
             }}
-            onContentSizeChange={(_width, height) => {
-              spot.grew(height);
+            onContentSizeChange={(width, height) => {
+              spot.grew(width, height);
               bring();
             }}
             {...(listed && {
@@ -614,7 +620,7 @@ export function EventsHomeScreen({
                   words={chosenWords.button}
                   said={chosenWords.said}
                   chosen={filtered(filters)}
-                  open={filterLevel != null || menuAt != null}
+                  open={filterOpen}
                   off={off}
                   speech={speech}
                   field={field}

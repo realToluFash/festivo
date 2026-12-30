@@ -1,4 +1,4 @@
-import { type ComponentProps, type ReactNode, type Ref, useRef } from 'react';
+import { type ComponentProps, type ReactNode, type Ref, useRef, useState } from 'react';
 import { Platform, StyleSheet, View, type ViewInstance, useWindowDimensions } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
@@ -21,7 +21,7 @@ import {
 } from '../overviewStages/StageMarks.tsx';
 import { BOARD, JEWELS, jewelFill } from '../overviewStages/overviewStagesTokens.ts';
 import { Pressable } from '../pressedRow.tsx';
-import { Wording } from '../WholeLine.tsx';
+import { WholeLine, Wording } from '../WholeLine.tsx';
 import type { Action } from './guestPageRules.ts';
 import type { Row } from './guestPageWords.ts';
 
@@ -42,7 +42,7 @@ const HEADING_AS_TITLE = 20;
 /** Called with what was pressed, for the focus to come back to. */
 export type Press = (from: ViewInstance | null) => void;
 /** The boards' blue notice; no scheme has it yet. */
-const SAPPHIRE = ['#1F45B8', '#2A62E8'] as const;
+export const SAPPHIRE = ['#1F45B8', '#2A62E8'] as const;
 
 export function Card({
   children,
@@ -303,6 +303,7 @@ export type NoticeLook = keyof typeof NOTICE;
 
 /** Narrower than this a notice's sentence would stand a word or two to a line. */
 const SAID_LEAST = 112;
+const FIX_SIDE = 16;
 
 export function NoticeCard({
   look,
@@ -312,6 +313,7 @@ export function NoticeCard({
   alike = false,
   fix = null,
   beside = false,
+  children,
   testID,
 }: {
   look: NoticeLook;
@@ -324,6 +326,7 @@ export function NoticeCard({
   fix?: { label: string; onPress: Press; off?: boolean; testID: string } | null;
   /** The button beside the words, or under them where a language leaves them too little room. */
   beside?: boolean;
+  children?: ReactNode;
   testID: string;
 }) {
   const { glyph, ink, ...fill } = NOTICE[look];
@@ -333,6 +336,7 @@ export function NoticeCard({
   const stacked = useStacked();
   const across = beside && !stacked;
   const least = SAID_LEAST * useTextScale();
+  const [wide, setWide] = useState(0);
   const button = fix != null && (
     <Pressable
       ref={own}
@@ -348,9 +352,22 @@ export function NoticeCard({
       accessibilityState={{ disabled: fix.off === true }}
       testID={fix.testID}
     >
-      <PillWords size={14} line={1.25} weight="semibold" ink={ink} style={styles.shrink}>
-        {fix.label}
-      </PillWords>
+      {stacked ? (
+        <WholeLine
+          size={14}
+          line={1.25}
+          weight="semibold"
+          ink={ink}
+          room={wide - 2 * FIX_SIDE}
+          accessible={false}
+        >
+          {fix.label}
+        </WholeLine>
+      ) : (
+        <PillWords size={14} line={1.25} weight="semibold" ink={ink} style={styles.shrink}>
+          {fix.label}
+        </PillWords>
+      )}
     </Pressable>
   );
 
@@ -359,7 +376,10 @@ export function NoticeCard({
       <View style={[styles.noticeTile, { width: tile, height: tile }, across && styles.tileAcross]}>
         <Mark name={glyph} size={mark} ink={tokens.colorInkOnDark} weight={2.2} />
       </View>
-      <View style={[styles.noticeWords, across && styles.across]}>
+      <View
+        style={[styles.noticeWords, across && styles.across]}
+        onLayout={({ nativeEvent }) => setWide(nativeEvent.layout.width)}
+      >
         <View
           accessible
           accessibilityLabel={said([aloud, line])}
@@ -389,6 +409,7 @@ export function NoticeCard({
           )}
         </View>
         {button}
+        {children}
       </View>
     </View>
   );
@@ -503,7 +524,7 @@ const styles = StyleSheet.create({
     maxWidth: '100%',
     justifyContent: 'center',
     paddingVertical: 8,
-    paddingHorizontal: 16,
+    paddingHorizontal: FIX_SIDE,
     borderRadius: 22,
     backgroundColor: tokens.colorCard,
   },

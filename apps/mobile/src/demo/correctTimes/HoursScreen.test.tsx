@@ -219,7 +219,26 @@ vi.mock('../overviewStages/StageToast.tsx', () => ({
     </p>
   ),
 }));
-vi.mock('../WholeLine.tsx', async () => (await drawn()).WHOLE_LINE);
+vi.mock('../WholeLine.tsx', async () => {
+  const { WHOLE_LINE } = await drawn();
+  const { Wording } = WHOLE_LINE;
+
+  return {
+    ...WHOLE_LINE,
+    Wording: ({
+      accessible = false,
+      heading = false,
+      ...props
+    }: ComponentProps<typeof Wording> & { accessible?: boolean; heading?: boolean }) =>
+      accessible && heading ? (
+        <h2>
+          <Wording {...props} />
+        </h2>
+      ) : (
+        <Wording {...props} />
+      ),
+  };
+});
 vi.mock('../writeToGuests/WriteLayer.tsx', () => ({
   LayerBody: ({
     handle,
@@ -286,7 +305,7 @@ const draw = (
   act(() => root.render(<HoursScreen key={state} state={state} language={language} />));
 };
 const at = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
-const words = (id: string) => at(id)?.textContent ?? null;
+const words = (id: string) => at(id)?.textContent?.replaceAll('\u00a0', ' ') ?? null;
 const press = (...ids: string[]) =>
   ids.forEach((id) => {
     const view = at(id);
@@ -699,6 +718,44 @@ describe('a save that cannot be tried again (49 and its close-ups)', () => {
     expect(saveOff()).toBe(true);
     press(`${SHEET}.back`);
     expect(words(`${SHEET}.discard`)).toContain('Discard your change?');
+  });
+
+  it('puts each day over its shifts, and goes back to the shift that was corrected', () => {
+    const friday = 'demo.hours.chidi.2026-11-06';
+    draw('on-two-days');
+    const page = host.textContent ?? '';
+    const places = ['Thursday 5 November', 'Tariq Hassan', 'Friday 6 November'].map((part) =>
+      page.indexOf(part),
+    );
+
+    expect(places).toEqual([...places].sort((one, other) => one - other));
+    expect(places).not.toContain(-1);
+    expect(at(`${friday}.correct`)?.ariaLabel).toContain('Friday 6 November, 12:00 to 17:00');
+
+    press(`${friday}.correct`);
+    expect(at(SHEET)?.textContent).toContain('Fri 6 Nov, 12:00 to 17:00');
+    type('out', '17:12');
+    save();
+    answer();
+
+    expect(words(friday)).toContain('5 h 17 min');
+    expect(seen.focus.at(-1)).toBe(`${friday}.correct`);
+  });
+
+  it.each(['phone', 'portrait', 'landscape'] as const)(
+    'has a screen reader reach each day as a heading, on %s',
+    (layout) => {
+      draw('on-two-days', { layout });
+
+      const heard = [...host.querySelectorAll('h2')].map((heading) => heading.textContent);
+      expect(heard).toEqual(expect.arrayContaining(['Thursday 5 November', 'Friday 6 November']));
+    },
+  );
+
+  it('has no day over its shifts where they all start on one', () => {
+    draw('page');
+
+    expect(host.textContent).not.toContain('Thursday 5 November');
   });
 
   it('tells one person’s two shifts apart', () => {

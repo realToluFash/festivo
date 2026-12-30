@@ -466,6 +466,23 @@ describe('Events with no connection (sc-204075)', () => {
     expect(page.focused).not.toHaveBeenCalled();
   });
 
+  it.each(['phone', 'portrait'])('closes an open filter for good when it goes, on %s', (layout) => {
+    page.layout = layout;
+    draw('goesOffline');
+    press('filter');
+    expect(page.filter).not.toBeNull();
+    page.filter = null;
+    wait(15_000);
+    expect(drawn('band')).not.toBeNull();
+    expect(drawn('sheet')).toBeNull();
+
+    act(() => page.retry());
+    wait(10_000);
+    expect(drawn('band')).toBeNull();
+    expect(drawn('sheet')).toBeNull();
+    expect(page.filter).toBeNull();
+  });
+
   it('fails the next of Past while it lasts', () => {
     draw('noConnection');
     press('tab.past');

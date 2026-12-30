@@ -186,7 +186,7 @@ export function WhosHereOnePane({
             onLayout={({ nativeEvent }) =>
               spot.laidOut(nativeEvent.layout.width, nativeEvent.layout.height)
             }
-            onContentSizeChange={(_width, tall) => spot.grew(tall)}
+            onContentSizeChange={spot.grew}
             onTouchStart={spot.touched}
             scrollEventThrottle={16}
             testID="demo.whosHere.onePane"
