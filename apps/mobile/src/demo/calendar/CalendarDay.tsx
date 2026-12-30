@@ -154,7 +154,7 @@ export function DayPanel({ whole, onClose, ...day }: DayProps & { whole: boolean
       <ScrollView
         ref={scroll}
         style={styles.held}
-        contentContainerStyle={styles.panelBody}
+        contentContainerStyle={[styles.panelBody, whole && styles.panelBodyWhole]}
         scrollsToTop={false}
         testID="calendar.day.body"
       >
@@ -210,4 +210,5 @@ const styles = StyleSheet.create({
     paddingBottom: tokens.spaceMd,
     paddingHorizontal: tokens.spaceXl,
   },
+  panelBodyWhole: { paddingHorizontal: tokens.space3xl },
 });
