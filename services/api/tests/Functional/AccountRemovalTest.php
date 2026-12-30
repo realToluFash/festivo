@@ -100,7 +100,7 @@ final class AccountRemovalTest extends ApiTestCase
         ],
         'what an event, a shift or a message says' => [
             'event_changes.fields', 'event_untold_dismissals.details', 'events.hosts', 'guest_messages.change_audience_counts', 'guest_messages.change_details', 'guest_messages.channels',
-            'guest_messages.checked_rates', 'guest_messages.conditions', 'guest_messages.dropped_channels', 'guest_messages.went_check', 'guest_messages.went_to', 'guest_told.details',
+            'guest_messages.checked_rates', 'guest_messages.conditions', 'guest_messages.dropped_channels', 'guest_messages.event_days', 'guest_messages.went_check', 'guest_messages.went_to', 'guest_told.details',
             'saved_audiences.conditions', 'scheduled_notifications.trigger', 'shift_texts.told_after', 'shift_texts.told_before', 'staff_members.told',
         ],
         'food and rooms' => [

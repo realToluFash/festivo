@@ -1,5 +1,6 @@
 import { ApiError, type GuestMessagePreview, type OrganisationEvent } from '@soirely/api-client';
 import {
+  firstAndLastDay,
   INSERTABLE_TOKENS,
   type MessageToken,
   fillMessage,
@@ -337,6 +338,7 @@ function PagePreview({
   const values = tokenValues(
     { fullName: guest.name, greetAs: guest.greetAs },
     event,
+    { ...firstAndLastDay(event), timeZone: event.timeZone },
     guest.language,
     now,
   );
