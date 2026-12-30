@@ -91,6 +91,9 @@ export const BOARD_OF = {
   'reply-by-saves-slowly': '196',
   'reply-by-saved': '197',
   'reply-by-long-name': null,
+  'closed-at-once': null,
+  'closed-view-only': null,
+  'reply-by-reopens': null,
 } as const;
 
 /** Boards drawn again since, for the two upright layouts or, in a draft, for an iPad. */
@@ -99,6 +102,8 @@ export const REDRAWN: Readonly<Partial<Record<keyof typeof BOARD_OF, string>>> =
   draft: '52',
   'turning-off-before': '60',
   'turning-off-requested': '61',
+  'before-sent': '210',
+  'off-at-once': '211',
 };
 
 /** What is drawn on Event forms' boards (sc-190515), not on these. */
@@ -244,6 +249,7 @@ const EVENT_MORNING: With = {
 
 const FIRST_DAY = '2026-11-05';
 const YESTERDAY = '2026-10-23';
+const CLOSED_AT_ONCE: With = { replyBy: YESTERDAY, closedAtOnce: '2026-10-24' };
 
 const PAID: readonly Paid[] = ['remindersSms', 'remindersWhatsApp', 'beforeTexts'];
 const BEFORE_LOST: Partial<Start> = { troubles: { beforeTexts: 'notSaved' }, place: 'end' };
@@ -427,4 +433,8 @@ export const STARTS: Readonly<Record<StateKey, () => Start>> = {
   'reply-by-saves-slowly': () => replyBy({ day: REPLY_BY }, { losesDate: true, saveMs: 4000 }),
   'reply-by-saved': () => at({}, { dated: true }),
   'reply-by-long-name': () => replyBy({ day: REPLY_BY }, { event: LONG_NAME }),
+  'closed-at-once': () => at(CLOSED_AT_ONCE),
+  'closed-view-only': () => at({ ...EVENT_MORNING, may: { manage: false, editReplyBy: false } }),
+  'reply-by-reopens': () =>
+    at(CLOSED_AT_ONCE, { sheet: { kind: 'replyBy', opens: { day: REPLY_BY } } }),
 };

@@ -75,6 +75,7 @@ import { PAGE_PATTERN_BOARDS } from '../../src/demo/pagePattern/PagePatternBoard
 import { OVERVIEW_HOME_BOARDS } from '../../src/demo/overviewHome/OverviewHomeBoards.ts';
 import { EDIT_PART_BOARDS } from '../../src/demo/editPart/EditPartBoards.ts';
 import { OVERVIEW_STAGES_BOARDS } from '../../src/demo/overviewStages/OverviewStagesBoards.ts';
+import { TODAY_HOME_BOARDS } from '../../src/demo/todayHome/TodayHomeBoards.ts';
 import { COVER_CHOICE_BOARDS } from '../../src/demo/coverChoice/CoverChoiceBoards.ts';
 import { COVER_EDITOR_BOARDS } from '../../src/demo/coverEditor/CoverEditorBoards.ts';
 import { GUEST_LIST_BOARDS } from '../../src/demo/guestList/GuestListBoards.ts';
@@ -555,7 +556,11 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'Sidebar on its side · Your events on every place (sc-39340)',
     boards: [
-      { title: 'Today', what: 'Your events under the places', href: '/demo/today' },
+      {
+        title: 'Today',
+        what: 'Your events under the places',
+        href: '/demo/today?moment=plan',
+      },
       { title: 'Events', what: 'The same list', href: '/demo/events' },
       { title: 'Calendar', what: 'The same list', href: '/demo/calendar' },
       { title: 'Settings', what: 'The same list', href: '/demo/settings' },
@@ -614,7 +619,11 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'Today · where signing in lands',
     boards: [
-      { title: 'A planning day', what: 'Four things need you', href: '/demo/today' },
+      {
+        title: 'A planning day',
+        what: 'Four things need you',
+        href: '/demo/today?moment=plan',
+      },
       {
         title: 'A planning day · invitations not sent',
         what: 'The party with nobody invited',
@@ -3682,6 +3691,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: '190493 · App presentation uplift · Editing one part of an event (sc-190515) · phone, tablet portrait and landscape',
     boards: EDIT_PART_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: '190493 · App presentation uplift · Today (sc-203809) · phone, tablet portrait and landscape',
+    boards: TODAY_HOME_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,

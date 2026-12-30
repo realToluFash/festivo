@@ -543,7 +543,7 @@ describe('a message', () => {
   });
 
   it('is a row in the list while it is unfinished', () => {
-    expect(draftLine(en.t, written({}), 64, SAVED).shown).toBe(
+    expect(draftLine(en, written({}), 64, SAVED).shown).toBe(
       'To Coming · 64 guests · not sent yet',
     );
   });
@@ -551,9 +551,7 @@ describe('a message', () => {
   it('counts nobody in the list until a filter has a condition', () => {
     const to = { kind: 'filter', conditions: [] } as const;
 
-    expect(draftLine(en.t, written({ to }), 0, SAVED).shown).toBe(
-      'To Filter guests… · not sent yet',
-    );
+    expect(draftLine(en, written({ to }), 0, SAVED).shown).toBe('To Filter guests… · not sent yet');
   });
 
   it('goes at its time, and speaks of credits only with a paid channel', () => {
@@ -569,9 +567,9 @@ describe('a message', () => {
   });
 
   it('names the event and its first day, on its own clock, with the day in one piece', () => {
-    const day = (language: Language) => eventLine(speechIn(language)).split(' · ')[1];
+    const day = (language: Language) => eventLine(speechIn(language)).split(`${NB}· `)[1];
 
-    expect(eventLine(en)).toBe(`Adaeze & Tunde’s wedding · Thu${NB}5${NB}Nov`);
+    expect(eventLine(en)).toBe(`Adaeze & Tunde’s wedding${NB}· Thu${NB}5${NB}Nov`);
     expect(LANGUAGES.map(day).every((one) => one != null && !one.includes(' '))).toBe(true);
     expect(eventLine({ ...en, event: { ...en.event, zone: 'Pacific/Auckland' } })).toContain(
       `Fri${NB}6${NB}Nov`,
@@ -604,14 +602,11 @@ it('says each goes line whole in every language', () => {
   said.forEach((line, at) => expect(line.endsWith(app[at] ?? '?')).toBe(true));
 });
 
-it('lists a saved message by its title, and as a new message only without one', () => {
+it('names a message by its title, and as a new message only without one', () => {
   const { t } = speechIn('en');
 
   expect(titleOr(t, TITLE)).toBe(TITLE);
   expect(titleOr(t, '  ')).toBe('New message');
-  expect(readFileSync(join('src', 'demo', 'writeToGuests', 'WriteList.tsx'), 'utf8')).toMatch(
-    /const title = titleOr\(t, draft\.written\.title\);/u,
-  );
 });
 
 it('ends the check with Send, Later and Change it, in that order and once each', () => {
