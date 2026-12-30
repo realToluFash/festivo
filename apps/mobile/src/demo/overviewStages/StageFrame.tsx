@@ -310,8 +310,8 @@ export function StageFrame({
                   placed.current = true;
                   brought.current = true;
                 }}
-                onContentSizeChange={(_width, tall) => {
-                  spot.grew(tall);
+                onContentSizeChange={(width, tall) => {
+                  spot.grew(width, tall);
                   sized.current = true;
                   goesPast();
                   place();

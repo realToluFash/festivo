@@ -1,9 +1,9 @@
 import type { EventType } from '@soirely/domain';
-import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { StyleSheet, type TextInputInstance, View } from 'react-native';
 
 import { useReadOut } from '../../components/ReadOut.tsx';
-import type { Speech } from '../replyBy/replyByWords.ts';
+import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { type Choice, ChoiceList, NothingFound } from './PartFields.tsx';
 import type { FormProps } from './partForm.ts';
 import { currenciesFound, typeWords, typesFound } from './partLines.ts';
@@ -18,6 +18,7 @@ function Searched({
   value,
   least,
   off,
+  sent,
   onPick,
   speech,
   testID,
@@ -32,10 +33,13 @@ function Searched({
   least: number;
   off: boolean;
   onPick: (key: string) => void;
-  speech: Speech;
   testID: string;
-}) {
+} & Pick<FormProps, 'sent' | 'speech'>) {
+  const search = useRef<TextInputInstance>(null);
   useReadOut(none, { afterTyping: typed });
+  useEffect(() => {
+    if (sent?.field === 'first') moveScreenReaderFocus(search.current);
+  }, [sent]);
 
   return (
     <View style={styles.searched}>
@@ -44,6 +48,7 @@ function Searched({
         typed={typed}
         onTyped={onTyped}
         off={off}
+        fieldRef={search}
         speech={speech}
         testID={`${testID}.search`}
       />
@@ -68,7 +73,7 @@ function Searched({
   );
 }
 
-export function TypeForm({ draft, onDraft, hold, speech }: FormProps) {
+export function TypeForm({ draft, onDraft, hold, sent, speech }: FormProps) {
   const { t } = speech;
   const [typed, setTyped] = useState('');
   const rows = typesFound(speech, typed).map((type) => ({
@@ -86,6 +91,7 @@ export function TypeForm({ draft, onDraft, hold, speech }: FormProps) {
       value={draft.type}
       least={44}
       off={hold !== 'none'}
+      sent={sent}
       onPick={(type) => onDraft({ type: type as EventType })}
       speech={speech}
       testID="demo.editPart.type"
@@ -98,6 +104,7 @@ export function CurrencyForm({
   draft,
   onDraft,
   hold,
+  sent,
   speech,
   search = '',
 }: FormProps & { search?: string | undefined }) {
@@ -118,6 +125,7 @@ export function CurrencyForm({
       value={draft.currency}
       least={48}
       off={hold !== 'none'}
+      sent={sent}
       onPick={(currency) => onDraft({ currency })}
       speech={speech}
       testID="demo.editPart.currency"

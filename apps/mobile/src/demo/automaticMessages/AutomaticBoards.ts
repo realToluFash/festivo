@@ -148,6 +148,18 @@ const SAYS: Readonly<Record<StateKey, readonly [title: string, what: string]>> =
     'Replies opened again',
     'Press Save: a later date takes the line away (not drawn)',
   ],
+  'closed-at-once-off': [
+    'Replies closed at once, reminders off',
+    'The same day whether they are on or off (not drawn)',
+  ],
+  'reply-by-reopens-off': [
+    'Replies opened again, reminders off',
+    'Press Save: the line goes, and reminders stay off (not drawn)',
+  ],
+  'before-sent-to-all': [
+    'After it has reached everybody',
+    'The same line, over Reached 66 of 66 (not drawn)',
+  ],
 };
 
 export interface AutomaticBoard {

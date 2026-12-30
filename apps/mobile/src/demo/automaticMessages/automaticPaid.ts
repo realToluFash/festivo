@@ -145,7 +145,7 @@ export function beforeSent(setup: Setup): Reach | null {
 export type Next =
   | { kind: 'next'; day: string; count: number }
   | { kind: 'requested'; day: string; count: number }
-  | { kind: 'sent'; day: string; count: number }
+  | ({ kind: 'sent' } & Reach)
   | { kind: 'short'; day: string };
 
 export interface Summary {
@@ -169,7 +169,7 @@ export function summaryOf(setup: Setup, message: Message): Summary {
         ? { kind: 'requested', day: point.day, count }
         : { kind: 'next', day: point.day, count };
 
-    return sent == null ? null : { kind: 'sent', day: sent.day, count: sent.reached };
+    return sent == null ? null : { kind: 'sent', ...sent };
   };
 
   return {

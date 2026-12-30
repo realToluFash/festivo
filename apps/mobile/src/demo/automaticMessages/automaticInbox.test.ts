@@ -17,6 +17,7 @@ describe('the Messages tab behind the timeline', () => {
       'whatsapp-follow-up',
       'off-at-once',
       'closed-view-only',
+      'before-sent-to-all',
     ]);
   });
 
