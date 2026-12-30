@@ -11,6 +11,32 @@ import {
   typedFor,
   typedSomething,
 } from './newEvent.ts';
+import { heldZoneName, ZONE_LISTS } from './zoneRows.ts';
+import { cssRule, mediaBlock, stylesheet } from '../test-styles.ts';
+
+describe('Time zone when the form reflows (sc-220501)', () => {
+  it('holds a longer city than the organisation’s, and nothing else changes', () => {
+    const { timeZone, ...rest } = typedFor('zoneLong');
+
+    expect(heldZoneName(timeZone, ZONE_LISTS.en)).toBe('Buenos Aires (UTC-03:00)');
+    expect({ ...rest, timeZone: FILLED.timeZone }).toEqual(FILLED);
+  });
+
+  it('grows the field with a zone that wraps, from the height every field has', () => {
+    const box = cssRule('.desk-box.zone-field', stylesheet(import.meta.dirname, 'zonePicker.css'));
+
+    expect(box).toMatch(/[^-]height: auto;/u);
+    expect(box).toContain('min-height: 52px;');
+  });
+
+  it('puts Time zone above Currency at 640 px and under', () => {
+    const narrow = mediaBlock('(width <= 40rem)', stylesheet(import.meta.dirname, 'events.css'));
+
+    expect(cssRule('.ev-new-form .ev-new-pair', narrow)).toContain(
+      'grid-template-columns: minmax(0, 1fr);',
+    );
+  });
+});
 
 describe('New event’s model at a desk (sc-48607)', () => {
   it('opens empty with no state, and every state it names is one it knows', () => {
