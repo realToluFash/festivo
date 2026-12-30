@@ -171,7 +171,13 @@ function ShowButton({
   const ink = on ? tokens.colorAccent : tokens.colorInkSecondary;
   const choice = t(SHOW[show]);
   const snug = phone && !big;
-  const [widest, setWidest] = useState<{ choice: string; width: number } | null>(null);
+  const [fit, setFit] = useState<{ choice: string; width: number | null } | null>(null);
+  const onLines = ({ nativeEvent: { lines } }: TextLayoutEvent) =>
+    setFit((was) =>
+      was?.choice !== choice && lines.length > 2
+        ? { choice, width: null }
+        : { choice, width: Math.ceil(Math.max(...lines.map(({ width }) => width))) + 1 },
+    );
 
   return (
     <Pressable
@@ -197,13 +203,11 @@ function ShowButton({
         weight="semibold"
         ink={on ? tokens.colorAccent : tokens.colorInk}
         maxFontSizeMultiplier={DOUBLED}
-        {...(snug && {
-          onTextLayout: ({ nativeEvent: { lines } }: TextLayoutEvent) =>
-            setWidest({ choice, width: Math.ceil(Math.max(...lines.map(({ width }) => width))) }),
-        })}
+        {...(snug && { onTextLayout: onLines })}
         style={[
           styles.shrink,
-          snug && (widest?.choice === choice ? { width: widest.width + 1 } : styles.showWords),
+          snug && fit?.choice !== choice && styles.showWords,
+          snug && fit?.choice === choice && fit.width != null && { width: fit.width },
           whole && styles.grow,
         ]}
       >
@@ -515,7 +519,7 @@ const styles = StyleSheet.create({
   pressed: { opacity: tokens.opacityPressed },
   grow: { flex: 1, minWidth: 0 },
   shrink: { flexShrink: 1, minWidth: 0 },
-  title: { flexGrow: 1 },
+  title: { flexShrink: 0, maxWidth: '100%' },
   titleRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: tokens.spaceLg },
   titleFit: {
     flex: 1,
@@ -523,6 +527,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
+    justifyContent: 'space-between',
     columnGap: tokens.spaceLg,
     rowGap: tokens.spaceXs,
   },
