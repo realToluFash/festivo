@@ -48,7 +48,7 @@ import {
 import { useListWords } from './GuestListSpeech.tsx';
 import { NotRepliedLine } from './NotRepliedLine.tsx';
 import type { Shape } from './rowHeights.ts';
-import { restsOver, useKeysOver, useRestsThere } from './rowsOverKeys.ts';
+import { restsOver, searchOver, useKeysOver, useRestsThere } from './rowsOverKeys.ts';
 import { LIST_TOP, useTabletList } from './useTabletList.ts';
 
 const SECONDARY = tokens.colorInkSecondary;
@@ -343,14 +343,16 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
   const [countPast, setCountPast] = useState(false);
   const [unfolded, setUnfolded] = useState<{ guest: string } | null>(null);
   const [nobodyTall, setNobodyTall] = useState(0);
-  const { over, onPage } = useKeysOver(frame, view.typed.trim() !== '');
+  const typed = view.typed.trim() !== '';
+  const [finding, setFinding] = useState(false);
+  const { over, onPage } = useKeysOver(frame, typed || finding);
   const last = layout(Math.max(0, view.rows.length - 1));
   /** A point more and the round Find a guest would stand over the search itself. */
   const searchStays = Math.max(0, searchFoot + LIST_TOP - kept.tall - controls - 1);
-  const rest = restsOver(over, {
-    starts: [searchStays],
-    ends: last.offset + (view.rows.length > 0 ? last.length : nobodyTall),
-  });
+  const ends = last.offset + (view.rows.length > 0 ? last.length : nobodyTall);
+  const rest = typed
+    ? restsOver(over, { starts: [searchStays], ends })
+    : searchOver(over, { foot: searchFoot + LIST_TOP, ends });
   const onMoved = useRestsThere(list, scrolled.scrolls, rest.offset, props.resets);
   const names: Names = {
     column: wide.names,
@@ -457,6 +459,7 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
           value={view.typed}
           onChange={props.onTyped}
           field={field}
+          onFocused={setFinding}
           fits={Math.min(wide.find + FIND_ROOM, wide.page - 2 * SIDE)}
         />
         <View
@@ -597,7 +600,7 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
           </RoundControl>
           <View style={styles.shares}>{filter('start', true)}</View>
         </View>
-        {view.typed.trim() !== '' && (
+        {typed && (
           <View style={!countPast && styles.unseen} {...hiddenBehind(!countPast)}>
             <Words
               size={15}

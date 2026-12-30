@@ -10,7 +10,7 @@ import {
 import { Keyboard, StyleSheet, View, type ViewInstance, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { readOut } from '../../components/ReadOut.tsx';
+import { readOut, useReadOut } from '../../components/ReadOut.tsx';
 import {
   type ScreenReaderTarget,
   moveScreenReaderFocus,
@@ -149,7 +149,7 @@ export function GuestListPage(props: PageProps) {
 }
 
 function ListPage({ within, seen = null, filter = null, covered = false }: PageProps) {
-  const { WORDS, offlineWords } = useListWords();
+  const { WORDS, offlineWords, shownWords } = useListWords();
   const { layout, tell } = useShell();
   const insets = useSafeAreaInsets();
   const { fontScale } = useWindowDimensions();
@@ -262,6 +262,10 @@ function ListPage({ within, seen = null, filter = null, covered = false }: PageP
   const counts = useMemo(() => countsOf(guests), [guests]);
   const lines = useMemo(() => menuLines(counts, choice), [counts, choice]);
   const view = useMemo(() => viewOf(guests, choice, typed), [guests, choice, typed]);
+  useReadOut(typed.trim() === '' ? null : shownWords(view.shown, totals.guests), {
+    afterTyping: typed,
+    quietAtMount: true,
+  });
   const sections = useMemo(() => sectionsOf(view), [view]);
   const reminder = reminderCount(view, counts, caps.sending);
   const notReplied = useMemo(() => notRepliedOf(view, guests), [view, guests]);

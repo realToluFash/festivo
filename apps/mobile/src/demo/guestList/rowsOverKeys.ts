@@ -8,11 +8,12 @@ import type { Scrolls } from './holds.ts';
 
 export interface Over {
   tall: number;
-  /** How much of the list the keyboard covers while a search is typed; nought at any other time. */
+  /** How much of the list the keyboard covers while it is searched; nought at any other time. */
   keys: number;
 }
 
 const AT_TOP: Rest = { offset: 0, holds: false, foot: 0 };
+const CLEAR = 8;
 
 export function useKeysOver(frame: RefObject<ViewInstance | null>, searching: boolean) {
   const keysTop = useKeyboardTopAhead();
@@ -38,6 +39,14 @@ export function restsOver(
   if (keys === 0) return AT_TOP;
 
   return restOver(tall, keys, { head: 0, top: starts.at(-1) ?? 0, ends, blank: 0, starts });
+}
+
+/** Where a list rests as its search is begun: at its top, or down as far as shows the whole search over the keyboard. */
+export function searchOver({ tall, keys }: Over, { foot, ends }: { foot: number; ends: number }) {
+  if (keys === 0) return AT_TOP;
+  const offset = Math.max(0, foot + CLEAR - (tall - keys));
+
+  return { offset, holds: false, foot: Math.max(0, offset + tall - ends) };
 }
 
 /** Keeps the list at `offset` as the keyboard and the matches change, until its reader moves it. */

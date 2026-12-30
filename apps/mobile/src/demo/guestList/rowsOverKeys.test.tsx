@@ -4,7 +4,7 @@ import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { scrollsOf } from './holds.ts';
-import { restsOver, useKeysOver, useRestsThere } from './rowsOverKeys.ts';
+import { restsOver, searchOver, useKeysOver, useRestsThere } from './rowsOverKeys.ts';
 
 const keys = vi.hoisted(() => ({ top: null as number | null }));
 
@@ -28,6 +28,18 @@ describe('where a searched list rests over an iPad’s keyboard (sc-190518)', ()
     const rest = restsOver({ tall: TALL, keys: covered }, { starts, ends });
     expect(rest.offset).toBe(offset);
     if (offset > 0) expect(Math.max(ends, ends + rest.foot) - TALL).toBeGreaterThanOrEqual(offset);
+  });
+});
+
+describe('where the list rests with nothing typed yet (sc-190518)', () => {
+  it.each([
+    ['its top, with the keys down', 0, 480, 0],
+    ['its top, where the whole search shows there', KEYS, 390, 0],
+    ['as far down as shows the whole search', KEYS, 480, 90],
+  ])('is %s', (_, covered, foot, offset) => {
+    const rest = searchOver({ tall: TALL, keys: covered }, { foot, ends: 820 });
+    expect(rest.offset).toBe(offset);
+    expect(820 + rest.foot - TALL).toBeGreaterThanOrEqual(offset);
   });
 });
 
