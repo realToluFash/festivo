@@ -7,6 +7,7 @@ import { Card, WideButton } from '../writeToGuests/WriteParts.tsx';
 import type { Act, Flow } from './automaticFlow.ts';
 import {
   channelsSaid,
+  closedWords,
   nameOf,
   nextWords,
   previewSaid,
@@ -21,7 +22,7 @@ import {
 } from './automaticLines.ts';
 import { cardOf, shownOn, unsavedOf } from './automaticPaid.ts';
 import { FactLine, type Hold, LinkRow, StateWord, SwitchPicture } from './AutomaticParts.tsx';
-import { type Message, controlOf, stateOf } from './automaticRules.ts';
+import { type Message, controlOf, repliesClosedOn, stateOf } from './automaticRules.ts';
 import { useWords } from './AutomaticSpeech.tsx';
 import { story } from './automaticWords.ts';
 
@@ -50,6 +51,7 @@ export function AutomaticCard({
   const control = controlOf(setup, message);
   const trouble = live.troubles[message];
   const { waiting, short, next, saved, sent } = cardOf(setup, message);
+  const closed = message === 'reminders' ? repliesClosedOn(setup) : null;
   const open = layer != null && 'message' in layer && layer.message === message;
   const who = t('eventMessages.whoItReached');
   const id = `demo.automatic.${message}`;
@@ -117,6 +119,11 @@ export function AutomaticCard({
           onPress={() => act({ do: 'channels', message })}
           testID={`${id}.channels`}
         />
+      )}
+      {closed != null && (
+        <FactLine glyph="info" testID={`${id}.closed`}>
+          {closedWords(speech, closed)}
+        </FactLine>
       )}
       {unsavedOf(live, message).map((paid) => (
         <FactLine

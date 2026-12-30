@@ -10,6 +10,11 @@ use App\Integrations\Ses\SesAccount;
 use App\Integrations\Ses\SesInboundMail;
 use App\Tests\Double\Messaging\SesMailer;
 use DateTimeImmutable;
+use Monolog\Formatter\JsonFormatter;
+use Monolog\Handler\TestHandler;
+use Monolog\Level;
+use Monolog\Logger;
+use Monolog\LogRecord;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -68,6 +73,29 @@ final class SesTest extends TestCase
         $this->expectExceptionObject(new TransportException('SES refused the email: MessageRejected.', 400));
 
         $this->ses(SesMailer::refused('MessageRejected'))->send($this->email(MailStream::Account));
+    }
+
+    /** @return iterable<string, array{MockResponse, string, int}> */
+    public static function failures(): iterable
+    {
+        yield 'a refusal' => [SesMailer::refused('TooManyRequestsException', 429), 'SES refused the email: TooManyRequestsException.', 429];
+        yield 'a timeout' => [SesMailer::timedOut(), 'SES could not be reached.', 0];
+    }
+
+    #[Test]
+    #[DataProvider('failures')]
+    public function aFailureIsLoggedOnceWithItsCodeAndNoAddress(MockResponse $answer, string $line, int $status): void
+    {
+        $log = new TestHandler();
+
+        try {
+            new SesMailer([$answer], new Logger('app', [$log]))->send($this->email(MailStream::Notifications));
+            self::fail('It was sent.');
+        } catch (TransportException) {
+            $errors = Vec\filter($log->getRecords(), static fn (LogRecord $record): bool => $record->level->isHigherThan(Level::Warning));
+            self::assertSame([[$line, ['status' => $status]]], Vec\map($errors, static fn (LogRecord $record): array => [$record->message, $record->context]));
+            self::assertStringNotContainsString('ada@example.test', new JsonFormatter()->formatBatch($log->getRecords()));
+        }
     }
 
     /** @return iterable<string, array{string}> */

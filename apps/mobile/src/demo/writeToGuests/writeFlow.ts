@@ -144,8 +144,8 @@ export function writtenTo(flow: Flow, written: Written = flow.written): readonly
 }
 
 /** The full name of the one guest it is to, where a host ticked that guest and nobody else. */
-export function nameAlone({ people, written }: Flow): string | null {
-  return chosenAlone(people, written.to)?.name ?? null;
+export function nameAlone({ people, written }: Pick<Flow, 'people' | 'written'>): string | null {
+  return chosenAlone(people, written.to)?.name || null;
 }
 
 export function checkFor(flow: Flow, written: Written = flow.written): Check {

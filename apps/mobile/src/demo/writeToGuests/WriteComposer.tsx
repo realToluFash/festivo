@@ -73,6 +73,7 @@ import {
   plannedLines,
   toLine,
   toOne,
+  unbroken,
 } from './writeLines.ts';
 import {
   type Channel,
@@ -711,6 +712,7 @@ function By({ flow, act }: { flow: Flow; act: (one: Act) => void }) {
     channels,
     excludedFrom(audience, channels),
   );
+  const reaches = deliveryLine(speech, channels, nameAlone(flow) != null);
   const press = (channel: Channel) =>
     act({
       do: 'write',
@@ -772,8 +774,15 @@ function By({ flow, act }: { flow: Flow; act: (one: Act) => void }) {
           <MessageGlyph name="page" size={mark} ink={tokens.colorInk} weight={2.1} />
         </AtFirstLine>
         <View style={styles.grow}>
-          <Words size={14} line={1.4} weight="semibold" accessible testID="demo.write.delivery">
-            {deliveryLine(speech, channels, nameAlone(flow) != null)}
+          <Words
+            size={14}
+            line={1.4}
+            weight="semibold"
+            accessible
+            accessibilityLabel={reaches}
+            testID="demo.write.delivery"
+          >
+            {unbroken(reaches)}
           </Words>
           {planned.map((line) => (
             <Words
