@@ -336,7 +336,7 @@ describe('Who’s here on an iPad from the first accessibility size on (sc-19051
         .filter((one) => one.top + way.row > at.scrolledTo && one.top < at.scrolledTo + way.tall)
         .map((one) => one.id);
     const turn = (way: Way) => {
-      at.kind = way === UPRIGHT ? 'tabletPortrait' : 'tabletLandscape';
+      at.kind = way.width === UPRIGHT.width ? 'tabletPortrait' : 'tabletLandscape';
       draw();
       layOut(way);
     };
@@ -391,6 +391,34 @@ describe('Who’s here on an iPad from the first accessibility size on (sc-19051
 
       expect(atTop(ACROSS)).toBe(first?.id);
     });
+
+    const SHORT = { ...UPRIGHT, tall: 500 };
+    it.each([
+      {
+        change: 'view.stations',
+        row: 2,
+        across: { ...ACROSS, head: 620, row: 240 },
+        upright: { ...SHORT, head: 640, row: 250 },
+      },
+      { change: 'filter.here', row: 3, across: ACROSS, upright: SHORT },
+    ])(
+      'goes by the list $change left when turned back with no scroll between',
+      ({ change, row, across, upright }) => {
+        open('day');
+        layOut(ACROSS);
+        scrollTo((places(ACROSS)[row]?.top ?? 0) + 26, ACROSS);
+        turn(SHORT);
+        const stood = at.scrolledTo;
+        press(`demo.whosHere.${change}`);
+        layOut(upright);
+        expect(at.scrolledTo).toBe(stood);
+        const top = atTop(upright);
+
+        turn(across);
+        expect(top).toBeDefined();
+        expect(atTop(across)).toBe(top);
+      },
+    );
   });
 
   it('keeps the two actions in the bar, and leads the page with them in a narrow window alone', () => {
