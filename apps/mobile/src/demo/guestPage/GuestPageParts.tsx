@@ -1,4 +1,4 @@
-import { type ComponentProps, type ReactNode, useRef } from 'react';
+import { type ComponentProps, type ReactNode, type Ref, useRef } from 'react';
 import {
   Platform,
   Pressable,
@@ -181,13 +181,23 @@ export function Help({ children }: { children: string }) {
 
 const WHOLE = ['email', 'mobile'];
 
-export function Facts({ rows, testID }: { rows: readonly Row[]; testID: string }) {
+export function Facts({
+  rows,
+  testID,
+  marked,
+}: {
+  rows: readonly Row[];
+  testID: string;
+  /** The row that focus goes to. */
+  marked?: { key: string; ref: Ref<ViewInstance> | undefined };
+}) {
   const room = useRoom();
 
   return rows.map((row, at) => (
     <View key={row.key}>
       {at > 0 && <Rule />}
       <View
+        ref={row.key === marked?.key ? marked.ref : undefined}
         style={[styles.fact, { minHeight: room(48), paddingVertical: room(12) }]}
         accessible
         accessibilityLabel={said([row.label, row.value, row.help])}
@@ -293,6 +303,7 @@ const SAID_LEAST = 112;
 export function NoticeCard({
   look,
   title,
+  aloud = title,
   line,
   fix = null,
   beside = false,
@@ -300,6 +311,8 @@ export function NoticeCard({
 }: {
   look: NoticeLook;
   title: string;
+  /** The title as it is said, where a mark in it is for the eye alone. */
+  aloud?: string | undefined;
   line?: string | undefined;
   fix?: { label: string; onPress: Press; testID: string } | null;
   /** The button beside the words, or under them where a language leaves them too little room. */
@@ -336,7 +349,7 @@ export function NoticeCard({
       <View style={[styles.noticeWords, across && styles.across]}>
         <View
           accessible
-          accessibilityLabel={said([title, line])}
+          accessibilityLabel={said([aloud, line])}
           style={[
             styles.noticeSaid,
             { minHeight: tile },

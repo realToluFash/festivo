@@ -62,6 +62,8 @@ export interface CardsProps {
   /** The companion whose row opened the page. */
   from: string | null;
   marked: Ref<ViewInstance>;
+  /** The day their link was replaced, where the page has just found that out. */
+  changed?: Ref<ViewInstance> | undefined;
   onSeat: Press;
   onConversation: Press;
 }
@@ -409,7 +411,7 @@ function WhoCard({ guest, stands }: CardsProps) {
   );
 }
 
-function InvitationCard({ guest, stands }: CardsProps) {
+function InvitationCard({ guest, stands, changed }: CardsProps) {
   const speech = useSpeech();
   const room = useRoom();
   const { rows, note } = invitationWords(speech, guest, stands, ZONE);
@@ -417,7 +419,11 @@ function InvitationCard({ guest, stands }: CardsProps) {
   return (
     <Card testID="demo.guestPage.invitation">
       <Heading glyph="link" title={speech.t('guestList.invitation')} />
-      <Facts rows={rows} testID="demo.guestPage.invitation" />
+      <Facts
+        rows={rows}
+        testID="demo.guestPage.invitation"
+        marked={{ key: 'replaced', ref: changed }}
+      />
       {note != null && (
         <>
           <Rule />
