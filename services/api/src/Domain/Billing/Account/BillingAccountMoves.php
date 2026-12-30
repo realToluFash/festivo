@@ -317,8 +317,8 @@ final readonly class BillingAccountMoves
             $this->entityManager->wrapInTransaction(function () use ($leaving, $side, $user, $account, $now): void {
                 $this->entityManager->refresh($leaving, LockMode::PESSIMISTIC_WRITE);
 
-                // The provider would go on billing the account it left once the first payment came (sc-220799).
-                if (null !== $leaving->getUnconfirmedPurchase()) {
+                // Held or just paid, a purchase is billed by the provider to the account it would leave (sc-220799).
+                if (null !== $leaving->getUnconfirmedPurchase() || Plan::Free !== $leaving->getPlan()) {
                     throw new ApiException(ErrorCode::PlanChangeUnavailable, 'billing.plan_change_unavailable');
                 }
 

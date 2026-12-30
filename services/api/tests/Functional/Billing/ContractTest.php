@@ -1698,6 +1698,30 @@ final class ContractTest extends ApiTestCase
     }
 
     #[Test]
+    public function payingSeparatelyIsRefusedWhenThePurchaseIsPaidJustBeforeTheLock(): void
+    {
+        $here = $this->heldBesideAPayingAccount(true);
+        $shared = $this->accountOf($here);
+        $organisation = $this->organisation->getId()->toRfc4122();
+        self::connection()->executeStatement('UPDATE subscriptions SET billing_account_id = ? WHERE organisation_id = ?', [$shared, $organisation]);
+        self::em()->clear();
+        $sent = $this->paddle();
+        $paid = false;
+        $before = self::service(BeforeStatement::class);
+        $before->statement = 'SELECT t0.id AS id_1, t0.plan AS';
+        $before->ending = ' FOR UPDATE';
+        $before->happens = static function () use (&$paid, $organisation): void {
+            $paid = 1 === self::connection()->executeStatement("UPDATE subscriptions SET plan = 'solo', unconfirmed_purchase = NULL WHERE organisation_id = ? AND plan = 'free'", [$organisation]);
+        };
+
+        $this->as($this->owner, 'POST', '/api/orgs/' . $here->toRfc4122() . '/billing/account/organisations/' . $organisation . '/leave');
+
+        self::assertTrue($paid, 'the payment was stored between the plan being read and the lock');
+        self::assertSame([409, 'https://soirely.com/errors/plan_change_unavailable'], [$this->statusCode(), $this->last()['type'] ?? null]);
+        self::assertSame([$shared, []], [$this->accountOf($this->organisation->getId()), $sent->value]);
+    }
+
+    #[Test]
     public function aPurchasePaddleEndedUnheardIsReportedAndForgottenByTheCleanupWithoutCancellingItAgain(): void
     {
         $this->freeAndReadOnly();
