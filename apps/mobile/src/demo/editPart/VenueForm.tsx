@@ -129,7 +129,7 @@ export function VenueForm({
         />
         {found.length > 0 && <Suggestions found={found} first={first} onChoose={choose} />}
         {offered != null && (
-          <View ref={offer} collapsable={false}>
+          <View ref={offer} collapsable={false} style={styles.offer}>
             <ZoneOffer
               venue={offered}
               zone={zone}
@@ -224,6 +224,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   said: { flex: 1, minWidth: 0, gap: 2 },
+  offer: { paddingTop: 4 },
   hair: { height: 1, backgroundColor: LOOK.hair },
   credit: { alignSelf: 'flex-end', paddingTop: 8 },
 });
