@@ -317,6 +317,7 @@ function Floor({ eventId }: { eventId: string }) {
               );
               setOffered(null);
               setHeard(t('service.floor.undone'));
+              heading.current?.focus();
             }}
           >
             <Glyph name="undo" size={16} />
@@ -341,7 +342,9 @@ function Floor({ eventId }: { eventId: string }) {
                 <span>{t('staffLink.night.title')}</span>
               </Link>
             )}
-            <h1>{t('service.floor.title')}</h1>
+            <h1 ref={wide ? undefined : heading} tabIndex={-1}>
+              {t('service.floor.title')}
+            </h1>
             <p className="flr-quiet">{listLine(t, read)}</p>
             <Strip freshness={floor.freshness} />
           </div>

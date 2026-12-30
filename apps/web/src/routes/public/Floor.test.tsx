@@ -203,6 +203,7 @@ describe('Floor in the browser (sc-4021)', () => {
   afterEach(() => {
     cleanup();
     vi.useRealTimers();
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
@@ -462,6 +463,30 @@ describe('Floor in the browser (sc-4021)', () => {
     expect(screen.getByRole('button', { name: /^Undo / })).toBeTruthy();
     act(() => void vi.advanceTimersByTime(2_000));
     expect(screen.queryByRole('button', { name: /^Undo / })).toBeNull();
+  });
+
+  it.each([
+    { place: 'the open table', wide: false, back: false, heading: 'Table 2' },
+    { place: 'the list', wide: false, back: true, heading: 'Floor' },
+    { place: 'the table beside the list', wide: true, back: false, heading: 'Table 2' },
+  ])('moves focus to the heading of $place after Undo (sc-216357)', async (at) => {
+    vi.stubGlobal('matchMedia', () => ({
+      matches: at.wide,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: /^Table 2,/ }));
+    press('Wait for all');
+    await screen.findByText(/^Undo until /);
+    if (at.back) press('Floor');
+
+    const undo = screen.getByRole('button', { name: /^Undo / });
+    undo.focus();
+    fireEvent.click(undo);
+
+    expect(screen.queryByRole('button', { name: /^Undo / })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: at.heading }));
   });
 
   it('keeps Undo under the strip, after Not sent, and names it for its step (sc-102799)', async () => {
