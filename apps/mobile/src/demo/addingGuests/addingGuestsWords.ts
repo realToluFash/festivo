@@ -682,9 +682,7 @@ export function unsureWords(t: Say, language: Language, one: Unsure, at: ReadAt)
   const saidOn = (day: SentDay) =>
     'sent' in one ? guestSaid(t, one, whenOn(day)) : batchSaid(t, one, whenOn(day));
   const { sent, summary, refused } = saidOn(sentOn(one, at));
-  // Approved with its day in English alone so far (sc-217228).
-  if (stands === 'notSaved')
-    return { ...refused, summary: language === 'en' ? summary : saidOn('today').summary };
+  if (stands === 'notSaved') return { ...refused, summary };
   if (stands === 'expired')
     return {
       title: story(t, 'dayUp'),
@@ -719,7 +717,9 @@ export interface ToldAs extends UnsureWords {
 /** Each notice's words, as they stand together: those whose buttons would be called the same say which of them each is. */
 export function toldAs(t: Say, language: Language, all: readonly Unsure[], at: ReadAt): ToldAs[] {
   const told = all.map((one) => unsureWords(t, language, one, at));
-  const nameOf = ({ action, summary }: UnsureWords) => story(t, 'actionSaid', { action, summary });
+  /** A guest without a name is told by "Add guest", which a refusal's button says already. */
+  const nameOf = ({ action, summary }: UnsureWords) =>
+    summary.startsWith(`${action},`) ? summary : story(t, 'actionSaid', { action, summary });
   const names = told.map(nameOf);
 
   return told.map((words, nth) => {

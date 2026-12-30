@@ -575,7 +575,7 @@ describe('a save nobody confirmed (AG-03)', () => {
     });
   });
 
-  it('names a refusal’s button with its day in English, and as before in the others', () => {
+  it('names a refusal’s button with its day, in every language', () => {
     const next = { now: '2026-10-25T09:00:00Z', timeZone: 'Europe/London' };
     const refused = { ...lost, stands: 'notSaved', draft: {} as UnsureBatch['draft'] } as const;
     const each = LANGUAGES.map(
@@ -584,15 +584,42 @@ describe('a save nobody confirmed (AG-03)', () => {
 
     expect(each.map((one) => one?.called)).toEqual([
       'Review again, 5 guests from contacts, sent yesterday at 09:32',
-      'Revisar de nuevo, 5 invitados de sus contactos, envío a las 09:32',
-      'Reprendre la vérification, 5 invités issus des contacts, envoi à 09:32',
-      'Voltar a rever, 5 convidados dos contactos, envio às 09:32',
+      'Revisar de nuevo, 5 invitados de sus contactos, envío ayer a las 09:32',
+      'Reprendre la vérification, 5 invités issus des contacts, envoi hier à 09:32',
+      'Voltar a rever, 5 convidados dos contactos, envio ontem às 09:32',
     ]);
     expect(each.map((one) => one?.lines[0])).toEqual([
       'From contacts, sent yesterday at 09:32. Nothing was saved.',
       'Envío desde sus contactos ayer a las 09:32. No se ha guardado nada.',
       'Envoi depuis les contacts hier à 09:32. Rien n’a été ajouté.',
       'Envio a partir dos contactos ontem às 09:32. Não foi guardado nada.',
+    ]);
+  });
+
+  it('names a refused guest once, and Add guest once where the name is gone', () => {
+    const next = { now: '2026-10-25T09:00:00Z', timeZone: 'Europe/London' };
+    const items = Array.from({ length: 2 }) as never[];
+    const draft = {
+      ...EMPTY_DRAFT,
+      fullName: 'Kelechi Nwosu',
+      companions: { ...EMPTY_DRAFT.companions, items },
+    };
+    const { batch: _batch, source: _source, draft: _draft, ...was } = lost;
+    const sent = { event: 'e', key: 'a', draft };
+    const refused = { ...was, sent, named: false, stands: 'notSaved' } as const;
+    const called = (language: Language, all: UnsureGuest[]) =>
+      toldAs(speechIn(language).t, language, all, next).map((one) => one.called);
+
+    expect(LANGUAGES.flatMap((language) => called(language, [refused]))).toEqual([
+      'Add guest, 2 companions, sent yesterday at 09:32',
+      'Añadir invitado, 2 acompañantes, envío ayer a las 09:32',
+      'Ajouter un invité, 2 accompagnants, envoi hier à 09:32',
+      'Adicionar convidado, 2 acompanhantes, envio ontem às 09:32',
+    ]);
+    expect(called('en', [{ ...refused, named: true }])[0]).toMatch(/^Add guest, Kelechi Nwosu/u);
+    expect(called('en', [refused, refused])).toEqual([
+      'Add guest, 2 companions, sent yesterday at 09:32, notice 1 of 2',
+      'Add guest, 2 companions, sent yesterday at 09:32, notice 2 of 2',
     ]);
   });
 
