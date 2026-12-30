@@ -846,6 +846,14 @@ describe('to one guest who was ticked (GP-03)', () => {
   });
 });
 
+it('never breaks e-mail at its hyphen where it says how guests are told', () => {
+  draw(STARTS['one-guest']().flow, 'fr');
+  const line = find('demo.write.delivery');
+
+  expect(line?.textContent).toContain('par e-\u2060mail');
+  expect(line?.getAttribute('aria-label')).toContain('par e-mail');
+});
+
 describe('the head and the foot of the box', () => {
   const NAMED = 'Adaeze & Tunde’s wedding · Thu\u00a05\u00a0Nov';
 
