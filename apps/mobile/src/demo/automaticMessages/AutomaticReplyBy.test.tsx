@@ -105,6 +105,7 @@ vi.mock('../writeToGuests/WriteList.tsx', () => ({
     </>
   ),
   OnMark: ({ word }: { word: string }) => word,
+  useUnbroken: () => (words: string) => words,
 }));
 vi.mock('./AutomaticInbox.tsx', () => ({ LaterInbox: () => null }));
 vi.mock('./AutomaticPreview.tsx', () => ({ PreviewSheet: () => null }));

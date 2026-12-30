@@ -14,7 +14,7 @@ import {
 } from '../overviewStages/StageMarks.tsx';
 import { Pressable } from '../pressedRow.tsx';
 import { Wording } from '../WholeLine.tsx';
-import { nameOf, summaryWords } from './automaticLines.ts';
+import { nameOf, reachWords, summaryWords } from './automaticLines.ts';
 import { type Summary, summaryOf } from './automaticPaid.ts';
 import { HEED, INK2, StateWord } from './AutomaticParts.tsx';
 import { MESSAGES, type Setup } from './automaticRules.ts';
@@ -30,6 +30,7 @@ function linesOf(speech: Speech, { noReplyBy, line }: Summary): Line[] {
   return [
     ...(noReplyBy ? [{ words: story(speech.t, 'noReplyBy'), short: false }] : []),
     ...(line == null ? [] : [{ words: summaryWords(speech, line), short: line.kind === 'short' }]),
+    ...(line?.kind === 'sent' ? [{ words: reachWords(speech.t, line), short: false }] : []),
   ];
 }
 
