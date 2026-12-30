@@ -108,6 +108,11 @@ export function isInSight(one: Span, y: number, room: number, slack = SLACK): bo
   return y <= one.y + slack && one.y + Math.min(one.high, room) <= y + room + SLACK;
 }
 
+/** Some of it is in sight and some is not. */
+export function isCut(one: Span, y: number, room: number): boolean {
+  return one.y < y + room - SLACK && endOf(one) > y + SLACK && !isInSight(one, y, room, NUDGE);
+}
+
 export function within(one: Span, cut: Span): boolean {
   return one.y >= cut.y - SLACK && endOf(one) <= endOf(cut) + SLACK;
 }
@@ -132,6 +137,22 @@ export function restAt(
   return typed || (byHand && on - y < y - back) ? on : back;
 }
 
+/** Where a page at rest on a row taller than it has all of the control that its foot cuts there. */
+export function atWholeControl(
+  wholes: readonly Span[],
+  controls: readonly Span[],
+  y: number,
+  room: number,
+): number {
+  const tall = wholes.find(
+    (one) => one.high > room + SLACK && y >= one.y - SLACK && y < endOf(one) - SLACK,
+  );
+  const held = tall == null ? [] : controls.filter((one) => within(one, tall));
+  const low = cutByFoot(held, y, room);
+
+  return low == null ? y : Math.min(low.y, endOf(low) - room);
+}
+
 export function blankUnder(wholes: readonly Span[], content: number, room: number): number {
   const end = content - room;
   const cut = end > SLACK ? cutByHead(wholes, end, room) : null;
@@ -148,5 +169,5 @@ export function showing(
   if (isInSight(one, y, room)) return null;
   if (y > one.y || one.high > room) return one.y;
 
-  return wholes.find((each) => each.y >= endOf(one) - room)?.y ?? one.y;
+  return wholes.find((each) => each.y >= endOf(one) - room && each.y <= one.y)?.y ?? one.y;
 }

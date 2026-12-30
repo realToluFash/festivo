@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 
 import {
   type Row,
+  atWholeControl,
   blankUnder,
   cutByFoot,
   cutByHead,
   inPage,
+  isCut,
   isInSight,
   isPast,
   lastInSight,
@@ -23,6 +25,7 @@ const DRAWN: readonly Row[] = [
   { y: 150, high: 52, parts: [] },
 ];
 const ROOM = 203;
+const CHIP = { y: 74, high: 67 };
 const rest = (y: number, foot: number | null = null, byHand = false) =>
   restAt(DRAWN, { y, room: ROOM, foot, byHand });
 
@@ -103,6 +106,39 @@ describe('what the head cuts', () => {
       null,
       100,
     ]);
+  });
+});
+
+describe('a control of a row that is taller than the page (WG-13)', () => {
+  const wholes = wholesOf([{ y: 0, high: 300, parts: [CHIP, { y: 142, high: 100 }] }], 122);
+
+  it('is cut while some of it is out of sight, by either edge, and a caret’s nudge is no cut', () => {
+    const cut = (y: number) => isCut(CHIP, y, 122);
+
+    expect([0, 17, 19, 74, 78, 79, 139, 142].map(cut)).toEqual([
+      true,
+      true,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+    ]);
+    expect(isCut(CHIP, 0, 74)).toBe(false);
+  });
+
+  it('has the page rest where all of it is seen, or its start where it is taller than the page', () => {
+    const at = (y: number, room = 122) => atWholeControl(wholes, [CHIP], y, room);
+
+    expect([at(0), at(10), at(19), at(142)]).toEqual([19, 19, 19, 142]);
+    expect(at(0, 60)).toBe(0);
+    expect(at(20, 60)).toBe(CHIP.y);
+    expect(atWholeControl([{ y: 0, high: 100 }], [CHIP], 0, 122)).toBe(0);
+  });
+
+  it('is brought to the page’s top by focus, and not past it to the next line', () => {
+    expect(showing(wholes, CHIP, 0, 122)).toBe(CHIP.y);
   });
 });
 

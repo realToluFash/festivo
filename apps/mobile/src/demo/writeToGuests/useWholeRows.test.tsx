@@ -434,6 +434,18 @@ describe('a page whose foot cuts as its head does (WG-13)', () => {
     expect([rows.cover, rows.rests?.at(15, 'hand')]).toEqual([0, 15]);
   });
 
+  it('takes no press on a control it cuts in a row that is taller than it, and rests where it is whole', () => {
+    saw({ room: 50, y: 57 });
+    expect([email.pointerEvents, rows.rests?.at(57, 'hand')]).toEqual(['none', 60]);
+    expect(rows.rests?.at(57, 'typing')).toBe(57);
+    saw({ y: 60 });
+    expect(email.pointerEvents).toBe('auto');
+    draw();
+    saw({ y: 57 });
+
+    expect([email.pointerEvents, rows.rests?.at(57, 'hand')]).toEqual(['auto', 57]);
+  });
+
   it('covers nothing where the last row in sight is whole, or with that not asked', () => {
     saw({ room: 150 });
     expect(rows.cover).toBe(0);

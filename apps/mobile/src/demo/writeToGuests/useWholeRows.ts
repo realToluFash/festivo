@@ -19,10 +19,12 @@ import {
   BAND,
   MESSAGE,
   NUDGE,
+  atWholeControl,
   blankUnder,
   cutByFoot,
   cutByHead,
   inPage,
+  isCut,
   isInSight,
   isPast,
   lastInSight,
@@ -95,6 +97,7 @@ export function useWholeRows({
 
     return {
       spans,
+      controlled: [...controls.current].flatMap((at) => spans.get(at) ?? []),
       y,
       room,
       wholes: on && room > 0 ? wholesOf(rowsIn(spans, controls.current, footCuts), room) : [],
@@ -102,9 +105,13 @@ export function useWholeRows({
     };
   }, [on, foot, footCuts]);
   const look = useCallback(() => {
-    const { spans, wholes, y, room, content } = read();
+    const { spans, controlled, wholes, y, room, content } = read();
     const under = footCuts ? cutByFoot(wholes, y, room) : null;
-    const cuts = [cutByHead(wholes, y, room, NUDGE), under].filter((one) => one != null);
+    const cuts = [
+      cutByHead(wholes, y, room, NUDGE),
+      under,
+      ...(footCuts ? controlled.filter((one) => isCut(one, y, room)) : []),
+    ].filter((one) => one != null);
     const last = wholes.at(-1);
     const next = {
       cut: [...spans]
@@ -220,13 +227,15 @@ export function useWholeRows({
         ? {
             stops: now.stops === '' ? [] : now.stops.split(' ').map(Number),
             at: (y, by) => {
-              const { spans, wholes, room } = read();
+              const { spans, controlled, wholes, room } = read();
               const field = by === 'typing' ? spans.get(typedIn()) : undefined;
               const typed = field == null ? null : field.y + field.high;
               const row = spans.get(rowOf(held.current ?? ''));
               const scrolled = reader && by == null && !(row != null && y > row.y);
               const kept = scrolled ? lastInSight(wholes, y, room) : typed;
-              const lands = restAt(wholes, { y, room, foot: kept, byHand: by === 'hand' });
+              const left = restAt(wholes, { y, room, foot: kept, byHand: by === 'hand' });
+              const lands =
+                footCuts && by !== 'typing' ? atWholeControl(wholes, controlled, left, room) : left;
               if (moving.current && Math.abs(lands - y) <= 1) {
                 moving.current = false;
                 look();
@@ -236,7 +245,7 @@ export function useWholeRows({
             },
           }
         : undefined,
-    [on, read, look, now.stops, typedIn, reader],
+    [on, footCuts, read, look, now.stops, typedIn, reader],
   );
 
   return {
