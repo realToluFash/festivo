@@ -623,6 +623,25 @@ describe('the room proposed', () => {
 });
 
 describe('Start again on a proposal with items undecided', () => {
+  it('is held, as Stop is, while the proposal is being charged', async () => {
+    let settle = (_: ProposedRoom) => {};
+    const { propose } = made();
+    propose.mockReturnValue(new Promise((resolve) => (settle = resolve)));
+    await open();
+    await choose();
+    press('Send the floor plan');
+    await waitFor(() => expect(button('Stop')?.getAttribute('aria-disabled')).toBe('true'));
+
+    expect(button('Start again')?.getAttribute('aria-disabled')).toBe('true');
+    press('Start again');
+    await act(async () => settle(ROOM));
+
+    expect(screen.getByText('Charged 13 credits · 200 credits left')).toBeTruthy();
+    expect(button('Start again')?.getAttribute('aria-disabled')).toBeNull();
+    press('Start again');
+    expect(screen.getByText('Discard the proposal?')).toBeTruthy();
+  });
+
   it.each(['Keep it', 'Escape'])('%s keeps the proposal and everything decided', async (way) => {
     const { outcome } = made();
     await open();

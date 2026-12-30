@@ -1704,6 +1704,7 @@ function Panel({
   };
 
   const startOver = () => {
+    if (placing) return;
     if (openFloorRows(floorCard).length > 0) setClearing(true);
     else restart();
   };
@@ -1782,7 +1783,13 @@ function Panel({
           </p>
         </div>
         {!empty && !floorFlow.undoOffered && (
-          <button ref={headAgain} type="button" className="ap-text" onClick={startOver}>
+          <button
+            ref={headAgain}
+            type="button"
+            aria-disabled={placing || undefined}
+            className="ap-text"
+            onClick={startOver}
+          >
             {t('assistant.startAgain')}
           </button>
         )}
@@ -1945,6 +1952,7 @@ function Panel({
               <button
                 ref={startAgain}
                 type="button"
+                aria-disabled={placing || undefined}
                 className="ap-pill is-primary"
                 onClick={startOver}
               >
