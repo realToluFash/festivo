@@ -242,7 +242,7 @@ export const ADDED: readonly Person[] = [
   ...read(NOT_YET, 'notYetInvited'),
 ];
 
-export function byName(people: readonly Person[]): readonly Person[] {
+export function byName<One extends { name: string }>(people: readonly One[]): readonly One[] {
   return [...people].sort((a, b) => compareGuestNames({ name: a.name }, { name: b.name }));
 }
 

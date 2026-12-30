@@ -71,9 +71,13 @@ export function WideButton({
   tall = false,
   low = false,
   shares = false,
+  starts = false,
   turns,
   dim,
+  spoken = label,
   onPress,
+  onPressIn,
+  onPressOut,
   onFocus,
   ref,
   testID,
@@ -86,11 +90,17 @@ export function WideButton({
   low?: boolean;
   /** Half of a row it has with another. */
   shares?: boolean;
+  /** Its words run to several lines, and each starts beside the glyph. */
+  starts?: boolean;
   /** All it says in turn, and the width there is for the button. */
   turns?: Turns;
   /** What it was pressed for is on its way or done: it keeps its colour this faint, and does not answer. */
   dim?: number | undefined;
+  /** The button aloud, where it also says whose it is. */
+  spoken?: string;
   onPress: () => void;
+  onPressIn?: () => void;
+  onPressOut?: () => void;
   onFocus?: () => void;
   ref?: Ref<ViewInstance>;
   testID: string;
@@ -106,6 +116,8 @@ export function WideButton({
     <Pressable
       ref={ref}
       onPress={onPress}
+      onPressIn={onPressIn}
+      onPressOut={onPressOut}
       onFocus={onFocus}
       disabled={rests}
       style={({ pressed }) => [
@@ -114,6 +126,7 @@ export function WideButton({
         low && styles.buttonLow,
         hugs && styles.buttonHugs,
         shares && styles.buttonShares,
+        starts && (stacked ? styles.buttonStarts : styles.buttonLines),
         kind === 'main' && jewelled('violet', 18),
         kind === 'tint' && styles.buttonTint,
         off && styles.buttonOff,
@@ -121,11 +134,18 @@ export function WideButton({
         pressed && styles.pressed,
       ]}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={spoken}
       accessibilityState={{ disabled: rests }}
       testID={testID}
     >
-      {glyph != null && <KitMark name={glyph} size={mark} ink={ink} weight={2.2} />}
+      {glyph != null &&
+        (starts ? (
+          <AtFirstLine on={stacked} words={look.size} line={look.line} mark={mark}>
+            <KitMark name={glyph} size={mark} ink={ink} weight={2.2} />
+          </AtFirstLine>
+        ) : (
+          <KitMark name={glyph} size={mark} ink={ink} weight={2.2} />
+        ))}
       {stacked && turns != null && turns.wide > 0 ? (
         <SteadyWords
           {...look}
@@ -140,7 +160,7 @@ export function WideButton({
           {unbroken(label)}
         </WholeLine>
       ) : (
-        <PillWords {...look} style={styles.buttonWords}>
+        <PillWords {...look} style={starts ? styles.shrink : styles.buttonWords}>
           {unbroken(label)}
         </PillWords>
       )}
@@ -555,6 +575,8 @@ const styles = StyleSheet.create({
   buttonLow: { minHeight: 44 },
   buttonHugs: { minHeight: 44, alignSelf: 'flex-start' },
   buttonShares: { flex: 1, paddingHorizontal: 12 },
+  buttonLines: { paddingVertical: 7 },
+  buttonStarts: { alignItems: 'flex-start', paddingVertical: 12, borderRadius: 24 },
   buttonTint: { backgroundColor: tokens.colorAccentTint },
   buttonOff: { backgroundColor: '#EDEDF2' },
   buttonWords: { flexShrink: 1, textAlign: 'center' },

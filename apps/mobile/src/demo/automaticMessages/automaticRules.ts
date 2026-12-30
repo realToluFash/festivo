@@ -43,12 +43,30 @@ export interface Guest extends Omit<Person, 'language'> {
   askAgain: string | null;
 }
 
-export interface Went {
+export interface Outcome {
+  to: readonly string[];
+  /** A guest's own details that day, where they have changed since. */
+  had?: Readonly<Record<string, Partial<Pick<Guest, 'email' | 'mobile' | 'whatsApp'>>>>;
+  /** What was not delivered, by guest and channel. */
+  missed?: Readonly<Record<string, Partial<Record<Channel, Missed>>>>;
+  /** What was sent to one guest again, later. */
+  again?: readonly { guest: string; channel: Channel; at: string }[];
+  told?: Readonly<Record<string, { by: string; at: string }>>;
+}
+
+export type Missed = { state: 'sent' } | { state: 'bounced'; code: string };
+
+export interface Went extends Outcome {
   message: Message;
   day: string;
-  to: readonly string[];
   /** As they were that day: a switch turned since does not change who it reached. */
   switches: Setup['switches'];
+}
+
+export interface Written extends Outcome {
+  title: string;
+  at: string;
+  channels: readonly Channel[];
 }
 
 export type Refusal = 'notAllowed' | 'eventState';
@@ -73,6 +91,7 @@ export interface Setup {
   textTakesStop: boolean;
   may: { manage: boolean; editReplyBy: boolean };
   went: readonly Went[];
+  written: Written;
   connected: boolean;
   refuses: Readonly<Partial<Record<Switch, Refusal>>>;
 }
@@ -93,7 +112,7 @@ export interface Point {
 export const nowOf = (setup: Setup): number => Date.parse(setup.now);
 export const eventDay = ({ event }: Setup): string => wallDay(event.startsAt, event.zone);
 
-function atTen({ event }: Setup, day: string): number {
+export function atTen({ event }: Setup, day: string): number {
   return resolvedInstant(day, SEND_AT, event.zone) ?? Number.NaN;
 }
 

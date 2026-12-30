@@ -1,0 +1,433 @@
+import { type ReactNode, type RefObject, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  type LayoutChangeEvent,
+  type ScrollViewInstance,
+  StyleSheet,
+  View,
+  type ViewInstance,
+  useWindowDimensions,
+} from 'react-native';
+
+import { ScreenScroll } from '../../components/Screen.tsx';
+import { useShellLayout } from '../../components/settingsShell.ts';
+import { tokens } from '../../theme/tokens.ts';
+import { useLayerScroll } from '../layerHooks.ts';
+import { Measured } from '../Measured.tsx';
+import { Words, useStacked } from '../overviewStages/StageMarks.tsx';
+import { FootScroll } from '../phoneFoot.tsx';
+import { EventLine } from '../writeToGuests/WriteEvent.tsx';
+import { useFoot } from '../writeToGuests/WriteFrame.tsx';
+import { LinkButton, WideButton } from '../writeToGuests/WriteParts.tsx';
+import { ChannelChip } from '../writeToGuests/ChannelChip.tsx';
+import { CHANNELS } from '../writeToGuests/writeRules.ts';
+import type { Act } from './automaticFlow.ts';
+import { channelWords } from './automaticLines.ts';
+import { type Hold, INK2 } from './AutomaticParts.tsx';
+import { type ResendWords, formsOf, foundWords, resendWords } from './automaticResend.ts';
+import type { Setup } from './automaticRules.ts';
+import { useWords } from './AutomaticSpeech.tsx';
+import type { WhoPage } from './automaticWho.ts';
+import { type Resend, type Who, isHeld } from './automaticWhoFlow.ts';
+import { ON_ITS_WAY, Refused } from './AutomaticWhoGuest.tsx';
+import { LINE_KEPT, WhoHead, useWhoInset } from './AutomaticWhoHead.tsx';
+
+const GAP = 10;
+/** Names given of those who still cannot be told, before See all. */
+const NAMED = 2;
+/** What a Send counts for that began while the card was being counted again. */
+const NOTHING = -1;
+
+/** The app's own review of a resend: over it how many were missed, in it who gets it, who still cannot, and the cost. */
+export function ResendReview({
+  resend,
+  who,
+  page,
+  setup,
+  act,
+  hold,
+}: {
+  resend: Resend;
+  who: Who;
+  page: WhoPage;
+  setup: Setup;
+  act: (one: Act) => void;
+  hold: Hold;
+}) {
+  const speech = useWords();
+  const { t } = speech;
+  const phone = useShellLayout() === 'phone';
+  const foot = useFoot();
+  const inset = useWhoInset(0);
+  const { says, found } = resend;
+  const scroll = useRef<ScrollViewInstance>(null);
+  const headAt = useRef(0);
+  const [past, setPast] = useState(false);
+  const [seen, setSeen] = useState(0);
+  const body = useLayerScroll(scroll, { onScrolled: (y) => setPast(y > headAt.current) });
+  const { by, notice, onNotice, onLaidOut } = useLift(scroll, body.offset, found != null);
+
+  return (
+    <FootScroll
+      ref={scroll}
+      foot={foot}
+      style={styles.grow}
+      contentContainerStyle={inset}
+      showsVerticalScrollIndicator={false}
+      scrollEventThrottle={16}
+      scrollsToTop={phone}
+      onContentSizeChange={() => {
+        body.laidOut();
+        onLaidOut();
+      }}
+      onLayout={({ nativeEvent }) => {
+        setSeen(nativeEvent.layout.height);
+        body.laidOut();
+        body.resized();
+      }}
+      {...body.handlers}
+      testID="demo.automatic.resend"
+    >
+      <ScreenScroll.Provider value={body.screenScroll}>
+        <View
+          style={[styles.page, { minHeight: Math.max(0, seen - foot - inset.paddingTop) + by }]}
+        >
+          {phone && <EventLine style={styles.event} />}
+          <Head
+            who={who}
+            page={page}
+            hold={hold}
+            short={found != null && past}
+            onAt={(y) => {
+              headAt.current = y + inset.paddingTop;
+            }}
+          />
+          <Words
+            ref={hold('who.review')}
+            size={18}
+            weight="bold"
+            figures
+            accessible
+            accessibilityRole="header"
+            style={styles.missed}
+          >
+            {t('eventMessages.who.notReached', { count: says.people.length + says.left.length })}
+          </Words>
+          {found != null && (
+            <View ref={notice} collapsable={false} onLayout={onNotice} style={styles.notice}>
+              <Refused words={foundWords(t, found)} testID="demo.automatic.resend.notice" />
+            </View>
+          )}
+          <Review resend={resend} who={who} setup={setup} act={act} />
+        </View>
+      </ScreenScroll.Provider>
+    </FootScroll>
+  );
+}
+
+/** Takes the page up by as much as the notice over the card needs, and down as it goes, so that the card stays where it was: but no further than the notice itself, which larger text may have above what is in sight. */
+function useLift(
+  scroll: RefObject<ScrollViewInstance | null>,
+  offset: RefObject<number>,
+  noticed: boolean,
+) {
+  const notice = useRef<ViewInstance>(null);
+  const taken = useRef(0);
+  const laidOut = useRef(false);
+  const [high, setHigh] = useState(0);
+  const by = noticed ? high : 0;
+  const go = () => {
+    const down = by - taken.current;
+    if (!laidOut.current || down === 0) return;
+    taken.current = by;
+    const goTo = (y: number) => scroll.current?.scrollTo({ y: Math.max(0, y), animated: false });
+    if (by === 0) goTo(offset.current + down);
+    else
+      (scroll.current as unknown as ViewInstance | null)?.measureInWindow((_left, top) =>
+        notice.current?.measureInWindow((_x, y) =>
+          goTo(offset.current + Math.min(down, y - top - LINE_KEPT)),
+        ),
+      );
+  };
+
+  useLayoutEffect(() => {
+    if (noticed)
+      notice.current?.measureInWindow((_x, _y, _wide, height) => {
+        if (height > 0) setHigh(height + GAP);
+      });
+  }, [noticed]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useLayoutEffect(go, [by]);
+
+  return {
+    by,
+    notice,
+    onNotice: ({ nativeEvent }: LayoutChangeEvent) => setHigh(nativeEvent.layout.height + GAP),
+    onLaidOut: () => {
+      laidOut.current = true;
+      go();
+    },
+  };
+}
+
+/** The message's own head, and one line of it at its foot once the page has gone up under the bar. */
+function Head({
+  who,
+  page,
+  hold,
+  short,
+  onAt,
+}: {
+  who: Who;
+  page: WhoPage;
+  hold: Hold;
+  short: boolean;
+  onAt: (y: number) => void;
+}) {
+  const stacked = useStacked();
+  const shows = short && !stacked;
+
+  return (
+    <View onLayout={({ nativeEvent }) => onAt(nativeEvent.layout.y)}>
+      <View style={shows && styles.clear}>
+        <WhoHead receipt={who.receipt} page={page} hold={hold} />
+      </View>
+      {shows && (
+        <View
+          style={styles.short}
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          testID="demo.automatic.resend.short"
+        >
+          <Words size={15} line={1.2} weight="bold" tracking={-0.01} numberOfLines={1}>
+            {page.title}
+          </Words>
+          <View style={styles.between} />
+          <Words size={14} line={1.2} ink={INK2} numberOfLines={1} style={styles.shrink}>
+            {page.under}
+          </Words>
+        </View>
+      )}
+    </View>
+  );
+}
+
+function Review({
+  resend,
+  who,
+  setup,
+  act,
+}: {
+  resend: Resend;
+  who: Who;
+  setup: Setup;
+  act: (one: Act) => void;
+}) {
+  const speech = useWords();
+  const { t } = speech;
+  const { says, found, ticked, waits, saying, namesAll } = resend;
+  const { receipt } = who;
+  const words = resendWords(speech, says, found);
+  const forms = useMemo(() => formsOf(speech, setup, receipt), [speech, setup, receipt]);
+  const pressedOn = useRef<number | null>(null);
+  const checking = waits?.for === 'check';
+  const send = () =>
+    act({ do: 'who', act: { do: 'sendAll', saying: pressedOn.current ?? saying } });
+
+  return (
+    <View style={styles.card} testID="demo.automatic.resend.card">
+      <Room forms={forms.map(({ title }) => title)}>
+        {(title) => (
+          <Words size={18} weight="bold" figures accessible accessibilityRole="header">
+            {title ?? words.title}
+          </Words>
+        )}
+      </Room>
+      <Words size={14} line={1.45} weight="medium" ink={INK2} accessible>
+        {t('eventMessages.who.alreadyOnPage')}
+      </Words>
+      <View style={styles.chips}>
+        {CHANNELS.map((channel) => (
+          <ChannelChip
+            key={channel}
+            word={channelWords(t, channel)}
+            on={ticked.includes(channel)}
+            alone
+            disabled={checking || isHeld(setup, who, channel)}
+            onPress={() => act({ do: 'who', act: { do: 'tick', channel } })}
+            testID={`demo.automatic.resend.by.${channel}`}
+          />
+        ))}
+      </View>
+      <Room forms={forms}>
+        {(form) => (
+          <Explains
+            words={form ?? words}
+            all={form == null && namesAll}
+            onAll={() => act({ do: 'who', act: { do: 'namesAll' } })}
+          />
+        )}
+      </Room>
+      <View style={styles.actions}>
+        <WideButton
+          label={words.send}
+          kind="main"
+          glyph="plane"
+          tall
+          dim={checking ? ON_ITS_WAY : undefined}
+          onPressIn={() => {
+            pressedOn.current = waits == null ? saying : NOTHING;
+          }}
+          onPressOut={() => {
+            setTimeout(() => {
+              pressedOn.current = null;
+            }, 0);
+          }}
+          onPress={send}
+          testID="demo.automatic.resend.send"
+        />
+        <LinkButton
+          label={t('eventMessages.changeIt')}
+          onPress={() => act({ do: 'who', act: { do: 'resendBack' } })}
+          testID="demo.automatic.resend.change"
+        />
+      </View>
+    </View>
+  );
+}
+
+/** Whom it goes to and what it costs. */
+function Explains({
+  words: { people, unsure, left, cost, costs },
+  all,
+  onAll,
+}: {
+  words: ResendWords;
+  all: boolean;
+  onAll: () => void;
+}) {
+  const names = left == null || all ? left?.names : left.names.slice(0, NAMED);
+
+  return (
+    <View style={styles.explains}>
+      {people.length > 0 && (
+        <View testID="demo.automatic.resend.people">
+          {people.map((one) => (
+            <Words key={one} size={13.5} line={1.33} weight="semibold" accessible>
+              {one}
+            </Words>
+          ))}
+        </View>
+      )}
+      {unsure != null && (
+        <Words size={14} line={1.45} ink={INK2} figures accessible>
+          {unsure}
+        </Words>
+      )}
+      {left != null && (
+        <View style={styles.left}>
+          <Words size={14} line={1.4} weight="semibold" figures accessible>
+            {left.head}
+          </Words>
+          {names?.map((one) => (
+            <Words key={one} size={13.5} line={1.4} weight="medium" ink={INK2} accessible>
+              {one}
+            </Words>
+          ))}
+          {names != null && names.length < left.names.length && (
+            <LinkButton label={left.all} onPress={onAll} testID="demo.automatic.resend.all" />
+          )}
+        </View>
+      )}
+      <View style={styles.cost}>
+        {cost.map((one, at) => {
+          const changed = at === 0 && costs === 'changed';
+
+          return (
+            <Words
+              key={one}
+              size={14}
+              line={1.45}
+              weight={changed ? 'semibold' : 'regular'}
+              ink={changed ? tokens.colorInk : INK2}
+              figures
+              accessible
+            >
+              {one}
+            </Words>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+/** As tall as the tallest of all its forms, so that what stands under it stays put whichever is shown. */
+function Room<Form>({
+  forms,
+  children,
+}: {
+  forms: readonly Form[];
+  children: (form: Form | null) => ReactNode;
+}) {
+  const { fontScale } = useWindowDimensions();
+  const [room, setRoom] = useState({ at: '', high: 0 });
+
+  return (
+    <View style={{ minHeight: room.high }}>
+      <Measured>
+        {forms.map((form, index) => (
+          <View
+            key={index}
+            onLayout={({ nativeEvent: { layout } }) => {
+              const at = `${fontScale}|${Math.round(layout.width)}`;
+              setRoom((was) => {
+                if (was.at === at && was.high >= layout.height) return was;
+
+                return { at, high: layout.height };
+              });
+            }}
+          >
+            {children(form)}
+          </View>
+        ))}
+      </Measured>
+      {children(null)}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  grow: { flex: 1, minWidth: 0 },
+  shrink: { flexShrink: 1, minWidth: 0 },
+  page: { gap: GAP },
+  event: { paddingBottom: 2 },
+  clear: { opacity: 0 },
+  short: {
+    position: 'absolute',
+    left: 4,
+    right: 0,
+    bottom: 0,
+    minHeight: 24,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+  },
+  between: { width: 1, height: 16, backgroundColor: 'rgba(13,13,18,0.22)' },
+  missed: { paddingTop: 2, paddingHorizontal: 4 },
+  notice: { paddingHorizontal: 4 },
+  card: {
+    maxWidth: 520,
+    gap: GAP,
+    padding: 14,
+    borderWidth: 2,
+    borderColor: tokens.colorAccent,
+    borderRadius: 20,
+    backgroundColor: tokens.colorCard,
+  },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  explains: { gap: GAP },
+  left: { alignItems: 'flex-start', gap: 3 },
+  cost: { gap: 2 },
+  actions: { gap: 4, paddingTop: 4 },
+});

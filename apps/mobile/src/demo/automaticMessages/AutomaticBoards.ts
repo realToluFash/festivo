@@ -1,4 +1,5 @@
 import {
+  ALSO_ON,
   BOARD_OF,
   EVENT_FORMS_BOARD_OF,
   REDRAWN,
@@ -160,6 +161,43 @@ const SAYS: Readonly<Record<StateKey, readonly [title: string, what: string]>> =
     'After it has reached everybody',
     'The same line, over Reached 66 of 66 (not drawn)',
   ],
+  who: ['Who it reached', 'One guest with neither an email address nor a phone number'],
+  'who-rule': ['Who it reached, When it goes', 'Its link goes to the rule at the page’s end'],
+  'who-all': ['Who it reached, everyone', 'Nothing to press and nobody to resend to'],
+  'who-filter': ['Who it reached, Filter', 'Five ways to show the list, each with its count'],
+  'who-address-added': ['An address just added', 'Send to that guest again, or Not now'],
+  'who-written': ['Who a written message reached', 'It opens on who is not reached: one bounced'],
+  'who-not-now': ['After Not now', 'Review resend options stands under the list'],
+  'who-sent-again': ['Sent to that guest again', 'In progress, and so far in the sum'],
+  'who-not-sent': ['The send again did not go', 'Said under the two actions, which stay put'],
+  'who-from-card': ['Opened from the timeline’s card', 'Back goes to Automatic messages'],
+  'who-several': ['Several not reached', 'Two not confirmed and two with neither'],
+  'who-told': ['Marked as told', 'By whom and when, with Undo'],
+  'who-view-only': ['Who it reached, view only', 'Nothing to press, and who can send'],
+  'who-long-name': ['A long name', 'Drawn at the first accessibility text size'],
+  resend: ['The resend review', 'Who gets it, who still cannot, and the cost'],
+  'resend-by-email': ['The review, SMS unticked', 'Send and Change it stay where they were'],
+  'resend-long-name': ['The review, a long name in it', 'The name wraps in the review'],
+  'resend-long-name-by-email': ['A long name, SMS unticked', 'The buttons still have not moved'],
+  'resend-people-changed': ['The people changed as it was sent', 'Nothing went: the card says who'],
+  'resend-cost-changed': [
+    'The cost changed as it was sent',
+    'Nothing went: the card has both costs',
+  ],
+  'resend-both-changed': ['The people and the cost changed', 'One notice says both'],
+  'who-refuses': ['A send again that does not go', 'Press it; the next press goes (not drawn)'],
+  'resend-people-change': [
+    'The people change during the last check',
+    'Press Send: nothing goes, and the next press does (not drawn)',
+  ],
+  'resend-cost-changes': [
+    'The cost changes during the last check',
+    'Press Send: nothing goes, and the next press does (not drawn)',
+  ],
+  'resend-both-change': [
+    'Both change during the last check',
+    'Press Send: nothing goes, and the next press does (not drawn)',
+  ],
 };
 
 export interface AutomaticBoard {
@@ -172,8 +210,13 @@ export const AUTOMATIC_BOARDS: readonly AutomaticBoard[] = STATE_KEYS.map((state
   const [title, what] = SAYS[state];
   const board = BOARD_OF[state];
   const forms = EVENT_FORMS_BOARD_OF[state];
-  const again = REDRAWN[state];
-  const drawn = again == null ? `board ${Number(board)}` : `boards ${Number(board)} and ${again}`;
+  const boards = [String(Number(board)), REDRAWN[state], ...(ALSO_ON[state] ?? [])].filter(
+    (one) => one != null,
+  );
+  const drawn =
+    boards.length === 1
+      ? `board ${boards[0]}`
+      : `boards ${boards.slice(0, -1).join(', ')} and ${boards.at(-1)}`;
 
   return {
     title,

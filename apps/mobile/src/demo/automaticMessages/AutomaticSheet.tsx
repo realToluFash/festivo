@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useShellLayout } from '../../components/settingsShell.ts';
 import { useArrival } from '../layerHooks.ts';
-import { useStacked } from '../overviewStages/StageMarks.tsx';
+import { Hairline, useStacked } from '../overviewStages/StageMarks.tsx';
 import { type BodyHandle, LayerBody, Over } from '../writeToGuests/WriteLayer.tsx';
 import { SheetBar } from '../writeToGuests/WriteParts.tsx';
 import { MoreFade } from './AutomaticParts.tsx';
@@ -21,6 +21,7 @@ export function AutomaticSheet({
   title,
   tall = false,
   startsAtEnd = false,
+  list = false,
   body,
   onClose,
   children,
@@ -29,6 +30,8 @@ export function AutomaticSheet({
   title: string;
   tall?: boolean;
   startsAtEnd?: boolean;
+  /** Rows from edge to edge on white, under a ruled title with no handle over it. */
+  list?: boolean;
   body?: RefObject<BodyHandle | null>;
   onClose: () => void;
   children: ReactNode;
@@ -47,17 +50,22 @@ export function AutomaticSheet({
       form="panel"
       drop={top > DEEP && !stacked ? LOWER : 0}
       tall={tall}
+      white={list}
+      grabbed={!list}
       onClose={onClose}
       head={
-        <SheetBar
-          title={title}
-          titleRef={heading}
-          back={t('eventLive.close')}
-          onBack={onClose}
-          stacked={stacked}
-          gutter={SIDE}
-          testID={testID}
-        />
+        <>
+          <SheetBar
+            title={title}
+            titleRef={heading}
+            back={t('eventLive.close')}
+            onBack={onClose}
+            stacked={stacked}
+            gutter={SIDE}
+            testID={testID}
+          />
+          {list && <Hairline />}
+        </>
       }
       testID={testID}
     >
@@ -69,9 +77,9 @@ export function AutomaticSheet({
         onMore={setMore}
         testID={`${testID}.body`}
       >
-        <View style={styles.inside}>{children}</View>
+        <View style={!list && styles.inside}>{children}</View>
       </LayerBody>
-      <MoreFade on="page" shown={more} />
+      <MoreFade on={list ? 'card' : 'page'} shown={more} />
     </Over>
   );
 }

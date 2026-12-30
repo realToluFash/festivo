@@ -52,12 +52,24 @@ const NO_WAYS = {};
 const NOWHERE = () => undefined;
 const atOnce = (way: () => void) => way();
 
+/** What a phone's page has standing over the tabs, on a fade of its own. */
+export interface FrameFoot {
+  tall: number;
+  image: string;
+  children: ReactNode;
+}
+
 interface FrameProps {
   area: Area;
   shown: Shown;
   now: Date;
   /** A page opened over the list on a phone: the bar's way back names the list. */
   backToList: (() => void) | null;
+  /** That way back in other words, for a page that was not opened from the list. */
+  backWords?: { name: string; said: string } | undefined;
+  /** The page has a phone to itself: its way back over it, and no tabs. */
+  alone?: boolean;
+  over?: FrameFoot | null;
   /** Where the page was opened from, for an event's own guests: the app's Back in place of Events. */
   leave?: (() => void) | undefined;
   /** The event's other areas that are drawn, by their word. */
@@ -87,6 +99,9 @@ function Framed({
   shown,
   now,
   backToList,
+  backWords,
+  alone = false,
+  over = null,
   leave,
   ways = NO_WAYS,
   offlineAsOf = null,
@@ -104,6 +119,7 @@ function Framed({
   const { worded, widthOf } = useAssistantWord();
   const word = useFrameWord();
   const phone = layout === 'phone';
+  const bare = phone && alone;
   const side = useGutter();
   const shell = useShell();
   const held = useMemo<Shell>(
@@ -131,6 +147,7 @@ function Framed({
       : {
           name: word('messages'),
           said: t('outsideEvent.backTo', { name: word('messages') }),
+          ...backWords,
           go: backToList,
         };
   useSystemBack(true, behind.go);
@@ -161,7 +178,7 @@ function Framed({
               {behind.name}
             </BarWords>
           </Pressable>
-          <View style={styles.ends}>
+          <View style={[styles.ends, bare && styles.gone]}>
             <Pressable
               key={worded ? 'word' : 'mark'}
               onPress={() => onElse(t('assistant.title'))}
@@ -215,9 +232,10 @@ function Framed({
         </ListSpeech>
       )}
       <View style={styles.grow}>{children}</View>
-      {phone && (
+      {phone && !bare && (
         <>
-          <TabFade />
+          <TabFade {...(over != null && { image: over.image })} />
+          {over?.children}
           <EventBar
             bottom={tabBarFoot(insets.bottom)}
             at={AREA_WORDS[area]}
@@ -235,7 +253,9 @@ function Framed({
       )}
     </View>
   );
-  const page = <PhoneFoot tall={phone ? FOOT_FADE : null}>{drawn}</PhoneFoot>;
+  const page = (
+    <PhoneFoot tall={!phone ? null : bare ? 0 : (over?.tall ?? FOOT_FADE)}>{drawn}</PhoneFoot>
+  );
 
   if (phone) return page;
 

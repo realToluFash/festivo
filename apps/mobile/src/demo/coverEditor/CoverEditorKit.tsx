@@ -76,6 +76,8 @@ const DRAWN = {
   ],
   grip: ['M4 9h16', 'M4 15h16'],
   minusRound: ['M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20z', 'M8 12h8'],
+  plane: ['m22 2-7 20-4-9-9-4Z', 'M22 2 11 13'],
+  again: ['m15 14 5-5-5-5', 'M20 9H9.5a5.5 5.5 0 0 0 0 11H13'],
 } as const;
 
 export type KitGlyph = GlyphName | keyof typeof DRAWN;

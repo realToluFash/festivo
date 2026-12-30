@@ -18,6 +18,7 @@ describe('the Messages tab behind the timeline', () => {
       'off-at-once',
       'closed-view-only',
       'before-sent-to-all',
+      ...STATE_KEYS.filter((key) => STARTS[key]().who != null),
     ]);
   });
 
