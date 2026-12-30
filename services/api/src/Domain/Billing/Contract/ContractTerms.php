@@ -18,6 +18,7 @@ use App\Enum\SubscriptionSource;
 use App\Enum\SubscriptionStatus;
 use App\Repository\ContractRepository;
 use App\Repository\SubscriptionRepository;
+use Closure;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Str;
@@ -32,35 +33,47 @@ final readonly class ContractTerms
         private SubscriptionChanger $subscriptionChanger,
         private PlanChangeEffects $planChangeEffects,
         private EnterpriseTrials $enterpriseTrials,
-        private ContractStanding $contractStanding,
-        private ContractCardInvoices $contractCardInvoices,
         private IncludedCredits $includedCredits,
         private Entitlements $entitlements,
+        private ContractStanding $contractStanding,
+        private ContractCardInvoices $contractCardInvoices,
         private EntityManagerInterface $entityManager,
         private ClockInterface $clock,
     ) {
     }
 
-    /** Written with the name and reason of the staff who set it up, whenever its first day comes, replacing a trial still running (sc-147457). A card subscription it takes over from is kept to be cancelled at once, and its unused days refunded, and the card's past due or read-only gives way to what the contract's invoices say (sc-170199). A term changed while it runs ends there, so one term at a time is followed and reminded, and a reminder already sent for the same last day is not sent again. */
+    /** Written with the name and reason of the staff who set it up, whenever its first day comes, replacing a trial still running (sc-147457). A card subscription it takes over from is kept to be cancelled at once, and its unused days refunded, and the card's past due or read-only gives way to what the contract's invoices say (sc-170199). A term changed while it runs ends there, so one term at a time is followed and reminded, and a reminder already sent for the same last day is not sent again. One already started or ended is left as it now is. */
     public function start(Contract $contract): void
     {
-        $organisation = $contract->getOrganisation();
-
-        $this->entityManager->wrapInTransaction(function () use ($contract, $organisation): void {
-            $subscription = $this->subscriptionRepository->findCurrentOf($organisation->getId());
-            $this->entityManager->refresh($subscription, LockMode::PESSIMISTIC_WRITE);
-            $this->entityManager->refresh($contract);
-
-            // The save and the hourly run can both start it: the second finds it started.
-            if (null === $contract->getStartedAt()) {
-                $this->startLocked($contract, $subscription);
+        $this->whileHeld($contract, function (Subscription $subscription) use ($contract): void {
+            if (null === $contract->getStartedAt() && null === $contract->getEndedAt()) {
+                $this->moveOnto($contract, $subscription);
             }
         });
-
-        $this->entitlements->forget($organisation->getId());
     }
 
-    private function startLocked(Contract $contract, Subscription $subscription): void
+    /** The day after its last: a term saved to follow or replace it takes over, and otherwise the organisation returns to Free. A contract ended since it was read is left as it now is. */
+    public function end(Contract $contract): void
+    {
+        $this->whileHeld($contract, function (Subscription $subscription) use ($contract): void {
+            if (null !== $contract->getEndedAt()) {
+                return;
+            }
+
+            $successor = $this->contractRepository->findSuccessor($contract);
+
+            if (null !== $successor) {
+                $contract->setEndedAt($this->clock->now());
+                $this->start($successor);
+
+                return;
+            }
+
+            $this->returnToFree($contract, $subscription);
+        });
+    }
+
+    private function moveOnto(Contract $contract, Subscription $subscription): void
     {
         $organisation = $contract->getOrganisation();
         $timezone = $organisation->getTimezone();
@@ -113,21 +126,8 @@ final readonly class ContractTerms
         );
     }
 
-    /** The day after its last: a renewal that follows at once takes over, and otherwise the organisation returns to Free. */
-    public function end(Contract $contract): void
+    private function returnToFree(Contract $contract, Subscription $subscription): void
     {
-        $following = $this->contractRepository->findFollowing($contract);
-        $firstFreeDay = $contract->getEndsOn()->modify('+1 day');
-
-        if (null !== $following && $following->getStartsOn() <= $firstFreeDay) {
-            $contract->setEndedAt($this->clock->now());
-            $this->start($following);
-
-            return;
-        }
-
-        $organisation = $contract->getOrganisation();
-        $subscription = $this->subscriptionRepository->findCurrentOf($organisation->getId());
         $by = ChangedBy::system(
             Str\format('app:billing:contracts:%s:end', $contract->getId()->toRfc4122()),
             'The contract\'s term ended and was not renewed.',
@@ -139,13 +139,34 @@ final readonly class ContractTerms
             Plan::Free,
             SubscriptionSource::Manual,
             $subscription->getCatalogueVersion(),
-            ContractCalendar::startOf($firstFreeDay, $organisation->getTimezone()),
+            ContractCalendar::startOf($contract->getEndsOn()->modify('+1 day'), $contract->getOrganisation()->getTimezone()),
             null,
             $by,
-            function () use ($contract, $effects): void {
+            function () use ($subscription, $contract, $effects): void {
                 $contract->setEndedAt($this->clock->now());
                 $effects();
+                $this->includedCredits->planEnded($subscription);
             },
         );
+    }
+
+    /**
+     * One term of an organisation starts or ends at a time: the contract is read again once its subscription is held.
+     *
+     * @param Closure(Subscription): void $work
+     */
+    private function whileHeld(Contract $contract, Closure $work): void
+    {
+        $organisationId = $contract->getOrganisation()->getId();
+
+        $this->entityManager->wrapInTransaction(function () use ($contract, $organisationId, $work): void {
+            $subscription = $this->subscriptionRepository->findCurrentOf($organisationId);
+            $this->entityManager->refresh($subscription, LockMode::PESSIMISTIC_WRITE);
+            $this->entityManager->refresh($contract);
+            $work($subscription);
+        });
+
+        // After the commit: forgotten inside the transaction, a request in between re-caches the old plan.
+        $this->entitlements->forget($organisationId);
     }
 }
