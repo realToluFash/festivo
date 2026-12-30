@@ -29,6 +29,12 @@ export interface AgendaHandle {
   land: (key: string, how: { animated: boolean; focuses: boolean }) => void;
 }
 
+/** A block at the top of the page, and how far into it the page stands. */
+export interface AgendaPlace {
+  key: string;
+  into: number;
+}
+
 export const cardOf = (day: string) => day.slice(0, 7);
 
 /** Keeps Agenda at the block it was left on, whatever changes over it, and tells which month that is as the reader scrolls. */
@@ -38,6 +44,7 @@ export function useAgendaPlace({
   focuses,
   opening = false,
   onMonth,
+  leftRef,
   ref,
 }: {
   blocks: readonly Block[];
@@ -46,6 +53,8 @@ export function useAgendaPlace({
   /** Makes no room under the list for where it opens. */
   opening?: boolean;
   onMonth: (month: CalendarMonth) => void;
+  /** Where the reader scrolled to, which outlives the list: one drawn again opens there. */
+  leftRef: RefObject<AgendaPlace | null>;
   ref: RefObject<AgendaHandle | null>;
 }) {
   const scroll = useRef<ScrollViewInstance>(null);
@@ -53,7 +62,7 @@ export function useAgendaPlace({
   const heads = useRef(new Map<string, TextHandle>());
   const size = useRef({ content: 0, room: 0 });
   const offset = useRef(0);
-  const kept = useRef(from == null ? null : { key: from, into: 0 });
+  const kept = useRef<AgendaPlace | null>(from == null ? null : { key: from, into: 0 });
   const moved = useRef<{ y: number; until: number } | null>(null);
   const waits = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [tail, setTail] = useState(0);
@@ -63,6 +72,9 @@ export function useAgendaPlace({
   useLayoutEffect(() => {
     listed.current = blocks;
   }, [blocks]);
+  useLayoutEffect(() => {
+    if (leftRef.current != null) kept.current = leftRef.current;
+  }, [leftRef]);
 
   const placeOf = (block: Block): number | undefined => {
     const own = placed.current.get(block.key);
@@ -109,6 +121,7 @@ export function useAgendaPlace({
   useImperativeHandle(ref, () => ({
     land: (key, { animated, focuses: takes }) => {
       kept.current = { key, into: 0 };
+      leftRef.current = null;
       stands.current = true;
       const block = listed.current.find((one) => one.key === key);
       const y = block == null ? undefined : placeOf(block);
@@ -120,11 +133,11 @@ export function useAgendaPlace({
 
   const [opensOn] = useState(focuses ? from : null);
   useEffect(() => {
-    if (opensOn == null) return undefined;
+    if (opensOn == null || leftRef.current != null) return undefined;
     const wait = focusOn(opensOn);
 
     return () => clearTimeout(wait);
-  }, [opensOn]);
+  }, [opensOn, leftRef]);
   useEffect(() => () => clearTimeout(waits.current), []);
 
   return {
@@ -173,6 +186,7 @@ export function useAgendaPlace({
       const block = blockAt(listed.current, places, y);
       if (block == null) return;
       kept.current = { key: block.key, into: y - (places.get(block.key) ?? 0) };
+      leftRef.current = kept.current;
       onMonth(monthOfBlock(block));
     },
   };

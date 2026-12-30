@@ -7,6 +7,7 @@ import {
   type MonthLook,
   WEEK_LOOKS,
   keyOf,
+  linesKept,
   marksIn,
   marksOf,
   monthAtTop,
@@ -127,6 +128,17 @@ describe('a full cell on an iPad', () => {
       lines: ['Consultation · Morenike Oyelaran', 'Give final numbers to the kitchen'],
       more: 1,
     });
+  });
+
+  it('keeps what is overdue first, then what else is the reader’s, whatever their order in the day', () => {
+    const [other, due] = daysIn(USUAL).get('2026-10-24') ?? [];
+    const [late] = daysIn(USUAL).get('2026-10-22') ?? [];
+    if (other?.kind !== 'milestone' || due?.kind !== 'milestone' || late?.kind !== 'milestone')
+      throw new Error('The sample has all three.');
+    const entries = [other, due, late];
+
+    expect(linesKept(entries, 1, NOW)).toEqual([late]);
+    expect(linesKept(entries, 2, NOW)).toEqual([due, late]);
   });
 
   it('names all it holds where they fit', () => {

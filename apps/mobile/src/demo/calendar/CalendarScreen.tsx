@@ -28,6 +28,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { Behind } from '../Behind.tsx';
 import { Notice, PillButton } from '../coverEditor/CoverEditorKit.tsx';
 import { eventHref } from '../events/EventsModel.ts';
+import { sampleEvent } from '../events/EventsSample.ts';
 import { withFrom } from '../events/opener.ts';
 import { useCurrentPlace } from '../OrgSwitcher.tsx';
 import { Words, useStacked } from '../overviewStages/StageMarks.tsx';
@@ -52,7 +53,7 @@ import type { StateName, SubscribeAt } from './calendarStates.ts';
 import { CalendarSubscribe, type Feed, feedOf } from './CalendarSubscribe.tsx';
 import { EmptyLine, HiddenLine, ShowMenu, TitleRow, Toolbar } from './CalendarTools.tsx';
 import type { Row } from './dayRules.ts';
-import type { AgendaHandle } from './useAgendaPlace.ts';
+import type { AgendaHandle, AgendaPlace } from './useAgendaPlace.ts';
 import { useCalendar } from './useCalendar.ts';
 import { WEEK_LOOKS, monthAtTop, weekPlan } from './weekRules.ts';
 
@@ -72,7 +73,13 @@ function hrefOf(row: Row): string {
   return `/demo/consultations?state=${row.meeting.opens}`;
 }
 
-const openRow = (row: Row) => router.push(hrefOf(row) as Href);
+/** The event a row leads to, where the events' demo has no page for it. */
+function pageless(row: Row): string | null {
+  if (row.kind === 'meeting') return null;
+  const { id, name } = row.kind === 'event' ? row.event : row.milestone.event;
+
+  return sampleEvent(id) == null ? name : null;
+}
 
 /** /demo/calendar in the approved look. */
 export function CalendarScreen({ state, language }: { state: StateName; language: Language }) {
@@ -109,6 +116,7 @@ export function CalendarScreen({ state, language }: { state: StateName; language
   const subscribeRef = useRef<ViewInstance>(null);
   const grid = useRef<MonthHandle | null>(null);
   const agenda = useRef<AgendaHandle | null>(null);
+  const leftRef = useRef<AgendaPlace | null>(null);
   const cells = useRef(new Map<string, ViewInstance>());
 
   const side = phone ? tokens.spaceXxl : tokens.space5xl;
@@ -151,6 +159,7 @@ export function CalendarScreen({ state, language }: { state: StateName; language
   useEffect(() => {
     if (placed.current === landing) return;
     placed.current = landing;
+    leftRef.current = null;
     agenda.current?.land(lands, { animated: !reduced, focuses: landing.focuses });
   }, [landing, lands, reduced]);
 
@@ -258,6 +267,11 @@ export function CalendarScreen({ state, language }: { state: StateName; language
     open == null || view !== 'month' || !ready || first
       ? null
       : { day: open, rows: days.get(open) ?? [], hidden: calendar.hiddenOf(open) };
+  const openRow = (row: Row) => {
+    const name = pageless(row);
+    if (name == null) router.push(hrefOf(row) as Href);
+    else tell(`The demo has no page for ${name}.`);
+  };
   const answers = { reading, onOpen: openRow, onShowAll: showAll, onClose: closeDay };
 
   const over = subscribed != null || (day != null && !landscape);
@@ -266,7 +280,7 @@ export function CalendarScreen({ state, language }: { state: StateName; language
     <View style={[styles.grow, styles.page, landscape && styles.fromTop]} onLayout={tall(setBody)}>
       <CalendarBody
         {...{ calendar, speech, layout, whole, tools, skin, plans, lands, foot, day }}
-        {...{ grid, agenda, onNode, onSeen }}
+        {...{ grid, agenda, leftRef, onNode, onSeen }}
         dayAnswers={answers}
         bar={bar}
         side={side}

@@ -19,7 +19,7 @@ import { MonthKey } from './CalendarMarks.tsx';
 import { type MonthHandle, MonthGrid, MonthWhole, WaitingMonth } from './CalendarMonth.tsx';
 import type { Speech } from './calendarSpeech.ts';
 import type { WeekSkin } from './CalendarWeek.tsx';
-import type { AgendaHandle } from './useAgendaPlace.ts';
+import type { AgendaHandle, AgendaPlace } from './useAgendaPlace.ts';
 import type { CalendarHeld } from './useCalendar.ts';
 import { type WeekPlan, keyOf, marksIn, weekPlan, weeksOf } from './weekRules.ts';
 
@@ -49,6 +49,8 @@ export interface BodyProps {
   creates: boolean;
   grid: RefObject<MonthHandle | null>;
   agenda: RefObject<AgendaHandle | null>;
+  /** Where the reader left Agenda, for when it is drawn again. */
+  leftRef: RefObject<AgendaPlace | null>;
   onNode: (day: string, node: ViewInstance | null) => void;
   onSeen: (top: number, foot: number) => void;
   renderEmpty: (month: CalendarMonth) => ReactNode;
@@ -74,6 +76,7 @@ export function CalendarBody({
   creates,
   grid,
   agenda,
+  leftRef,
   onNode,
   onSeen,
   renderEmpty,
@@ -150,6 +153,7 @@ export function CalendarBody({
         <CalendarAgenda
           key={whole ? 'whole' : 'split'}
           ref={agenda}
+          leftRef={leftRef}
           blocks={blocks}
           from={atTop ? null : lands}
           focuses={landing.focuses}

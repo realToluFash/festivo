@@ -4,7 +4,7 @@ import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import type { Block } from './agendaRules.ts';
-import { type AgendaHandle, useAgendaPlace } from './useAgendaPlace.ts';
+import { type AgendaHandle, type AgendaPlace, useAgendaPlace } from './useAgendaPlace.ts';
 
 const focused = vi.hoisted(() => [] as unknown[]);
 
@@ -40,6 +40,7 @@ const PLACES = {
 const months: number[] = [];
 const went: number[] = [];
 const ref = createRef<AgendaHandle>() as { current: AgendaHandle | null };
+const leftRef: { current: AgendaPlace | null } = { current: null };
 let root: Root;
 let list: ReturnType<typeof useAgendaPlace>;
 
@@ -56,6 +57,7 @@ function List({ blocks = LIST, from = null, opening = false }: Opens) {
     focuses: from != null,
     opening,
     onMonth: ({ month }) => months.push(month),
+    leftRef,
     ref,
   });
   useLayoutEffect(() => {
@@ -78,6 +80,7 @@ const lay = (places: Readonly<Record<string, number>>, content = 2000, room = 40
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers();
+  leftRef.current = null;
   root = createRoot(document.createElement('div'));
 });
 
@@ -172,4 +175,26 @@ it('does not take its own way to a month for the reader’s', () => {
   act(() => vi.advanceTimersByTime(700));
   scrolls(100);
   expect(months).toEqual([10]);
+});
+
+it('opens again where the reader had scrolled to, and at what was asked for once a press asks', () => {
+  open({ from: '2026-10-24' });
+  lay(PLACES);
+  act(() => vi.advanceTimersByTime(700));
+  scrolls(760);
+  went.length = 0;
+  focused.length = 0;
+  const again = () => {
+    act(() => root.unmount());
+    root = createRoot(document.createElement('div'));
+    open({ from: '2026-10-24' });
+    lay(PLACES);
+    act(() => vi.advanceTimersByTime(400));
+  };
+  again();
+  expect([went, focused]).toEqual([[760], []]);
+  act(() => ref.current?.land('2026-11-02', { animated: true, focuses: false }));
+  went.length = 0;
+  again();
+  expect(went).toEqual([90]);
 });

@@ -11,6 +11,7 @@ const shell = vi.hoisted(() => ({ layout: 'phone' }));
 const reader = vi.hoisted(() => [] as unknown[]);
 const keys = vi.hoisted(() => [] as unknown[]);
 const went = vi.hoisted(() => [] as string[]);
+const told = vi.hoisted(() => [] as string[]);
 
 vi.mock('react-native', () => ({
   AppState: { addEventListener: () => ({ remove: () => undefined }) },
@@ -29,7 +30,7 @@ vi.mock('../../components/screenReaderFocus.ts', () => ({
   moveScreenReaderFocus: (node: unknown) => reader.push(node),
 }));
 vi.mock('../../components/settingsShell.ts', () => ({
-  useShell: () => ({ layout: shell.layout, tell: () => undefined }),
+  useShell: () => ({ layout: shell.layout, tell: (words: string) => told.push(words) }),
 }));
 vi.mock('../../components/Summary.tsx', () => ({
   TurningMark: () => null,
@@ -124,7 +125,7 @@ vi.mock('./CalendarBody.tsx', () => ({
     <>
       {tools}
       <Named heldRef={grid} name={{ toWeek: () => undefined, dayAt: (at: string) => at }} />
-      {['2026-10-30', '2026-11-02'].map((at) => (
+      {['2026-10-30', '2026-11-02', '2026-11-05'].map((at) => (
         <Button key={at} id={at} onPress={() => calendar.openDay(at)} />
       ))}
       {layout === 'landscape' && day != null && <Day {...day} {...dayAnswers} />}
@@ -190,7 +191,7 @@ afterEach(() => {
   act(() => root.unmount());
   vi.useRealTimers();
   vi.unstubAllGlobals();
-  for (const list of [reader, keys, went]) list.length = 0;
+  for (const list of [reader, keys, went, told]) list.length = 0;
 });
 
 it('covers the page with an open day, and gives the reader back to its cell', () => {
@@ -234,13 +235,26 @@ it('goes from an empty month to the next date with something on it, and opens it
 
 it('opens what a row is of', () => {
   open('secondBooking');
+  press('2026-11-05');
+  for (const kind of ['event', 'milestone']) press(kind);
+  press('close');
   press('2026-11-02');
-  for (const kind of ['event', 'milestone', 'meeting']) press(kind);
+  press('meeting');
   expect(went).toEqual([
-    '/event/evt-ifeoma/',
-    '/event/evt-ifeoma/schedule',
+    '/event/evt-wed-4/',
+    '/event/evt-wed-4/schedule',
     '/demo/consultations?state=upcoming',
   ]);
+  expect(told).toEqual([]);
+});
+
+it('says so where the demo has no page for a row’s event, and opens nothing', () => {
+  open('secondBooking');
+  press('2026-11-02');
+  press('event');
+  press('milestone');
+  expect(told).toEqual(Array(2).fill('The demo has no page for Ifeoma at 50.'));
+  expect(went).toEqual([]);
 });
 
 it('gives the reader back to Subscribe when its sheet closes', () => {
