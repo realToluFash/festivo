@@ -11,6 +11,7 @@ import {
 
 import { MessageGlyph } from '../../components/MessageMarks.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
+import { cutRoom } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { type KitGlyph, KitMark, LOOK, jewelled } from '../coverEditor/CoverEditorKit.tsx';
 import {
@@ -21,6 +22,7 @@ import {
   Words,
   useMarkSize,
   useStacked,
+  useTextScale,
 } from '../overviewStages/StageMarks.tsx';
 import { WholeLine } from '../WholeLine.tsx';
 import { type CheckRow, unbroken } from './writeLines.ts';
@@ -366,7 +368,7 @@ export interface BarProps {
   testID: string;
 }
 
-/** Both ends take the wider one's width, except where the title has a line of its own. There, an end that does not fit beside the other goes under it. */
+/** Both ends take the wider one's width, except where the title has a line of its own, as it does once they leave it too little room for a word. There, an end that does not fit beside the other goes under it. */
 export function SheetBar({
   title,
   titleSaid = title,
@@ -384,9 +386,12 @@ export function SheetBar({
   testID,
 }: BarProps) {
   const [side, setSide] = useState(0);
-  const even = side > 0 && !stacked && [styles.sideEven, { minWidth: side }];
+  const [cutAt, setCutAt] = useState<string | null>(null);
+  const drawnAt = `${title}|${useTextScale()}`;
+  const low = stacked || cutAt === drawnAt;
+  const even = side > 0 && !low && [styles.sideEven, { minWidth: side }];
   const wider = (width: number) => setSide((was) => Math.max(was, Math.ceil(width)));
-  const close = under != null && !stacked;
+  const close = under != null && !low;
   const ids = {
     back: `${testID}.backs`,
     title: `${testID}.titled`,
@@ -405,6 +410,9 @@ export function SheetBar({
       accessibilityRole="header"
       accessibilityLabel={titleSaid}
       numberOfLines={titleLines}
+      onTextLayout={({ nativeEvent }) => {
+        if (cutRoom(nativeEvent.lines) != null) setCutAt(drawnAt);
+      }}
       style={[styles.barTitle, titleLines != null && styles.barTitleCut]}
     >
       {title}
@@ -417,7 +425,7 @@ export function SheetBar({
       <View
         style={[
           styles.shrink,
-          !stacked && styles.barTitles,
+          !low && styles.barTitles,
           close && styles.barClose,
           named && styles.barUnderEvent,
         ]}
@@ -454,12 +462,12 @@ export function SheetBar({
             />
           </View>
         </View>
-        {titled && !stacked && heading}
+        {titled && !low && heading}
         <View nativeID={ids.end} style={[styles.side, styles.sideEnd, even]}>
           <View onLayout={(event) => wider(event.nativeEvent.layout.width)}>{end}</View>
         </View>
       </View>
-      {titled && stacked && <View style={styles.barUnder}>{heading}</View>}
+      {titled && low && <View style={styles.barUnder}>{heading}</View>}
     </View>
   );
 }

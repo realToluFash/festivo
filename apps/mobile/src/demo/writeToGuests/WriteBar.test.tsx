@@ -7,12 +7,14 @@ import { Facts } from './WriteFacts.tsx';
 import { BarPill, SheetBar, WideButton, pressRound } from './WriteParts.tsx';
 
 type Told = (event: { nativeEvent: { layout: { y: number; width: number } } }) => void;
-const laid = vi.hoisted(() => ({ out: [] as Told[], stacked: false }));
+type Lines = (event: { nativeEvent: { lines: { text: string; width: number }[] } }) => void;
+const laid = vi.hoisted(() => ({ out: [] as Told[], stacked: false, title: null as Lines | null }));
 const { Drawn } = vi.hoisted(() => ({
   Drawn: ({
     children,
     testID,
     onLayout,
+    onTextLayout,
     style,
     accessibilityElementsHidden,
     accessibilityLabel,
@@ -21,6 +23,7 @@ const { Drawn } = vi.hoisted(() => ({
     children?: ReactNode;
     testID?: string;
     onLayout?: Told;
+    onTextLayout?: Lines;
     style?: unknown;
     accessibilityElementsHidden?: boolean;
     accessibilityLabel?: string;
@@ -29,6 +32,7 @@ const { Drawn } = vi.hoisted(() => ({
     experimental_accessibilityOrder?: readonly string[];
   }) => {
     if (onLayout != null) laid.out.push(onLayout);
+    if (onTextLayout != null) laid.title = onTextLayout;
     const styles = [typeof style === 'function' ? style({ pressed: false }) : style]
       .flat(Infinity)
       .filter(Boolean) as (CSSProperties & { paddingVertical?: number; marginVertical?: number })[];
@@ -111,6 +115,29 @@ it('keeps the line under a bar’s title from the screen reader, which has it in
 
   expect(host.querySelector('[aria-hidden="true"] [data-testid="who"]')).not.toBeNull();
   expect(host.querySelector('[aria-hidden="true"]')?.textContent).toBe('To Coming');
+});
+
+it.each([
+  [['Date limite ', 'de réponse'], 'AnnulerDate limite de réponseEnregistrer'],
+  [['Date limi', 'te de rép', 'onse'], 'AnnulerEnregistrerDate limite de réponse'],
+])('gives a title a line of its own once a word of it is cut: %s', (lines, reads) => {
+  act(() =>
+    root.render(
+      <SheetBar
+        title="Date limite de réponse"
+        back="Annuler"
+        onBack={() => undefined}
+        end={<p>Enregistrer</p>}
+        stacked={false}
+        gutter={20}
+        testID="bar"
+      />,
+    ),
+  );
+  const drawn = { lines: lines.map((text) => ({ text, width: 90 })) };
+  act(() => laid.title?.({ nativeEvent: drawn }));
+
+  expect(host.textContent).toBe(reads);
 });
 
 it('leaves out the dot where the second fact goes to a line of its own', () => {
