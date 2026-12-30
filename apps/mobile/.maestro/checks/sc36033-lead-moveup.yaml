@@ -1,0 +1,21 @@
+# Needs ${METRO_URL}, ${EV}, ${SEC}, ${K2}, ${L}; as a service.manage member on a phone, with Table 2 second in SEC's queue.
+# sc-36033: the lead's own Move up of Table 2 redraws the queue with Table 2 first (no Move up left). The ms in the screenshot's name is an upper bound that includes Maestro's tap settle and polling, not the redraw time; time the 1 s bullet from a raw screen capture.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: service.tab.service }, timeout: 30000 }
+- tapOn: { id: service.tab.service }
+- extendedWaitUntil: { visible: { id: going.sections }, timeout: 30000 }
+- scrollUntilVisible:
+    { element: { id: 'going.select.${SEC}' }, timeout: 15000, centerElement: true }
+- tapOn: { id: 'going.select.${SEC}' }
+- extendedWaitUntil: { visible: { id: queue.panel }, timeout: 15000 }
+- scrollUntilVisible: { element: { id: 'queue.up.${K2}' }, timeout: 15000, centerElement: true }
+- assertVisible: { id: 'queue.up.${K2}' }
+- takeScreenshot: lead-${L}-moveup-before
+- evalScript: ${output.at = Date.now()}
+- tapOn: { id: 'queue.up.${K2}' }
+- extendedWaitUntil: { notVisible: { id: 'queue.up.${K2}' }, timeout: 20000 }
+- evalScript: ${output.ms = Date.now() - output.at}
+- assertVisible: { id: 'queue.down.${K2}' }
+- takeScreenshot: lead-${L}-moveup-after-${output.ms}ms

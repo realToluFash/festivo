@@ -1,0 +1,40 @@
+# sc-188919 (qa2): loaded Events, the API stopped with the device connected, pull to refresh brings the band; Try again with the API still stopped keeps the band and its time; with the API back, Try again clears it. Vars: METRO_URL, HELPER_URL. Portrait phone only: it sets PORTRAIT itself and taps Try again on its left half, clear of Expo Go's Tools button.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- setOrientation: PORTRAIT
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events
+- extendedWaitUntil: { visible: { id: 'events.summary' }, timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: a-loaded
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=stopped
+- swipe:
+    start: 50%, 35%
+    end: 50%, 85%
+    duration: 400
+- extendedWaitUntil: { visible: { id: 'offline.band' }, timeout: 60000 }
+- waitForAnimationToEnd
+- takeScreenshot: b-retry-band
+- tapOn: { point: '75%,9%' }
+- extendedWaitUntil: { visible: { id: 'offline.band' }, timeout: 5000 }
+- extendedWaitUntil: { visible: { id: 'offline.retry' }, timeout: 60000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'offline.band' }
+- takeScreenshot: d-retry-failed
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=up
+- tapOn: { point: '75%,9%' }
+- extendedWaitUntil: { notVisible: { id: 'offline.band' }, timeout: 60000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'events.summary' }
+- takeScreenshot: e-retry-ok

@@ -1,0 +1,28 @@
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=overview
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn:
+    id: assistant.button
+- extendedWaitUntil:
+    visible:
+      id: assistant.input
+    timeout: 10000
+- runFlow:
+    when:
+      visible:
+        id: assistant.startAgain
+    commands:
+      - tapOn:
+          id: assistant.startAgain
+- extendedWaitUntil:
+    visible:
+      id: assistant.chip.summarise
+    timeout: 10000
+- waitForAnimationToEnd

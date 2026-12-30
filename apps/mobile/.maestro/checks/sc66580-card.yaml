@@ -1,0 +1,21 @@
+# sc-66580: a press on the night puts up this device's card at once; Notification Center shows one card for the track. Takes EV, ITEM (the item to start), TRACK (day|place, url-encoded), SHOT.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/night?track=${TRACK}
+- extendedWaitUntil:
+    visible: { id: 'night\.start\.${ITEM}' }
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- assertVisible: { id: 'night\.start\.${ITEM}' }
+- takeScreenshot: ${SHOT}-night-before
+- tapOn: { id: 'night\.start\.${ITEM}' }
+- extendedWaitUntil:
+    visible: { id: 'night\.now' }
+    timeout: 15000
+- takeScreenshot: ${SHOT}-night-after
+- swipe: { start: '25%,0%', end: '25%,70%', duration: 600 }
+- extendedWaitUntil:
+    visible: '.*Ballroom.*|.*Garden.*'
+    timeout: 10000
+- takeScreenshot: ${SHOT}-center
+- swipe: { start: '50%,99%', end: '50%,30%', duration: 400 }

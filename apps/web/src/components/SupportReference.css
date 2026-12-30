@@ -1,0 +1,35 @@
+/* The eight characters never break. */
+.support-reference {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.support-reference-line {
+  margin: 0;
+  font: var(--typeBody);
+}
+
+.support-reference-label {
+  color: var(--colorInkSecondary);
+}
+
+.support-reference-code {
+  color: var(--colorInk);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.support-reference-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceXs);
+}
+
+.members-refused {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+}

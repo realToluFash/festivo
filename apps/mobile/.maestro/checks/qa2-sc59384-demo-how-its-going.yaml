@@ -1,0 +1,52 @@
+# sc-59384: the app demo's how-its-going, every run-out state, one screenshot each (tagged ${L}), for the side-by-side pairs. Needs ${METRO_URL}, ${L}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/how-its-going?state=runOutAlert
+- extendedWaitUntil: { visible: { id: 'service\.title|runOut\..*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: how-its-going-${L}-runOutAlert-demo
+- openLink: ${METRO_URL}/--/demo/how-its-going?state=runOutPanel
+- extendedWaitUntil: { visible: { id: 'service\.title|runOut\..*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: how-its-going-${L}-runOutPanel-demo
+- openLink: ${METRO_URL}/--/demo/how-its-going?state=runOutConfirm
+- extendedWaitUntil: { visible: { id: 'service\.title|runOut\..*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: how-its-going-${L}-runOutConfirm-demo
+- openLink: ${METRO_URL}/--/demo/how-its-going?state=runOutConfirmLater
+- extendedWaitUntil: { visible: { id: 'service\.title|runOut\..*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: how-its-going-${L}-runOutConfirmLater-demo
+- openLink: ${METRO_URL}/--/demo/how-its-going?state=runOutStands
+- extendedWaitUntil: { visible: { id: 'service\.title|runOut\..*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: how-its-going-${L}-runOutStands-demo
+- openLink: ${METRO_URL}/--/demo/how-its-going?state=runOutWithout
+- extendedWaitUntil: { visible: { id: 'service\.title|runOut\..*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: how-its-going-${L}-runOutWithout-demo
+- openLink: ${METRO_URL}/--/demo/how-its-going?state=runOutChooseFor
+- extendedWaitUntil: { visible: { id: 'service\.title|runOut\..*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: how-its-going-${L}-runOutChooseFor-demo
+- openLink: ${METRO_URL}/--/demo/how-its-going?state=runOutChanged
+- extendedWaitUntil: { visible: { id: 'service\.title|runOut\..*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: how-its-going-${L}-runOutChanged-demo
+- openLink: ${METRO_URL}/--/demo/how-its-going?state=runOutAvailable
+- extendedWaitUntil: { visible: { id: 'service\.title|runOut\..*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: how-its-going-${L}-runOutAvailable-demo
+- openLink: ${METRO_URL}/--/demo/how-its-going?state=runOutNoManage
+- extendedWaitUntil: { visible: { id: 'service\.title|runOut\..*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: how-its-going-${L}-runOutNoManage-demo
+- openLink: ${METRO_URL}/--/demo/how-its-going?state=runOutOffline
+- extendedWaitUntil: { visible: { id: 'service\.title|runOut\..*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: how-its-going-${L}-runOutOffline-demo
+- openLink: ${METRO_URL}/--/demo/how-its-going?state=runOutEarlier
+- extendedWaitUntil: { visible: { id: 'service\.title|runOut\..*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: how-its-going-${L}-runOutEarlier-demo

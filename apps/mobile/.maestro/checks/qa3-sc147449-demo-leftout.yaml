@@ -1,0 +1,21 @@
+# sc-147449 (qa3): the app demo's STATE scrolled to its card's Left out, the pair for the product's out-of-reach reason (qa3-sc147449-leftout-reach). Pass STATE, SHOT, ORIENT (PORTRAIT or LANDSCAPE_LEFT).
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=${STATE}
+- extendedWaitUntil:
+    visible:
+      id: 'seat.card|seat.bar|seat.banner|assistant.sheet'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: seat.leftOut
+    direction: UP
+    centerElement: true
+    speed: 40
+    timeout: 90000
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertVisible:
+    id: seat.leftOut
+- takeScreenshot: ${SHOT}-demo-leftout

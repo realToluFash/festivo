@@ -1,0 +1,38 @@
+# sc-3983: on an iPhone SE, two answered turns, then the input tapped: the header, the input, Ask and the latest answer are on screen above the keys. Needs ${EV}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- tapOn:
+    id: assistant.button
+- extendedWaitUntil:
+    visible:
+      id: assistant.input
+    timeout: 10000
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.aiLine
+- takeScreenshot: opened
+- tapOn:
+    id: assistant.input
+- inputText: 'Who is coming, and who has not replied yet?'
+- assertVisible:
+    id: assistant.ask
+    enabled: true
+- tapOn:
+    id: assistant.ask
+    retryTapIfNoChange: true
+- extendedWaitUntil:
+    visible:
+      id: assistant.lookedAt
+    timeout: 20000
+- tapOn:
+    id: assistant.input
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.ask
+- takeScreenshot: keys-up

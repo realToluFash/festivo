@@ -1,0 +1,15 @@
+# sc-107962: on the phone, the bell's screen from Today, one tap on Back goes back to Today. Needs: at least one notification. Vars: METRO_URL.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 5000, optional: true }
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- tapOn: 'Notifica.*'
+- extendedWaitUntil: { visible: { id: 'notifications.markAllRead' }, timeout: 15000 }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 1500, optional: true }
+- tapOn: { text: '.*(Back|Volver)' }
+- extendedWaitUntil: { notVisible: { id: 'notifications.markAllRead' }, timeout: 5000 }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 1500, optional: true }
+- takeScreenshot: after-back
