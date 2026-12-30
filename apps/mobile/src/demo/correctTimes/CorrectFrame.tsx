@@ -75,7 +75,7 @@ export function CorrectFrame({
   );
   const { column, measure } = useFormColumn(bar(false, true), true);
   useSendingWords(column ? verb.busyLabel : undefined);
-  const foot = phone ? FOOT + (keys > 0 ? 0 : bottom) : FOOT + (layout === 'landscape' ? keys : 0);
+  const foot = phone && keys === 0 ? FOOT + bottom : FOOT;
 
   return (
     <Over
@@ -116,6 +116,10 @@ export function CorrectFrame({
           )}
         </View>
       </LayerBody>
+      <View
+        style={{ marginBottom: layout === 'landscape' ? keys : 0 }}
+        testID={`${SHEET}.overKeys`}
+      />
       <MoreFade on="page" shown={more && keys === 0} />
     </Over>
   );

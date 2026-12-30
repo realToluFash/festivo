@@ -6,6 +6,7 @@ import {
   type TextInputInstance,
   View,
   type ViewInstance,
+  useWindowDimensions,
 } from 'react-native';
 
 import { TextField } from '../../components/Field.tsx';
@@ -24,7 +25,9 @@ import { ErrorLine, HelpLine } from '../writeToGuests/WriteParts.tsx';
 import { type Side, dateAt, recordedLines, timeAt } from './hoursWords.ts';
 
 const INK2 = tokens.colorInkSecondary;
-const TIME_WIDE = 120;
+const NARROW = 380;
+/** On a narrow phone a day with its year keeps to one line beside it. */
+const TIME_WIDE = { narrow: 108, usual: 120 };
 
 /** `held` while a save is on its way: what has the cursor keeps it and takes nothing. `waits` until the latest times are read. */
 export type Hold = 'none' | 'held' | 'waits';
@@ -66,7 +69,8 @@ export function TimeGroup({
   const block = useRef<ViewInstance>(null);
   const watch = useFocusedFieldWatch(block);
   const mark = useMarkSize(18);
-  const wide = useMarkSize(TIME_WIDE);
+  const { width } = useWindowDimensions();
+  const wide = useMarkSize(width < NARROW ? TIME_WIDE.narrow : TIME_WIDE.usual);
   const [first] = useState(() => timeAt(draft, side));
   const name = t(side === 'in' ? 'staffHours.clockIn' : 'staffHours.clockOut');
   const recorded = recordedLines(speech, row, unavailable)[side];

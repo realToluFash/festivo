@@ -25,6 +25,7 @@ import { HoursScreen } from './HoursScreen.tsx';
 const drawn = vi.hoisted(() => () => import('../addingGuests/drawnForTests.tsx'));
 const seen = vi.hoisted(() => ({
   column: false,
+  keys: 0,
   picks: '',
   said: [] as string[],
   focus: [] as string[],
@@ -248,7 +249,7 @@ vi.mock('../writeToGuests/WriteLayer.tsx', () => ({
       {children}
     </section>
   ),
-  useKeysAtFoot: () => 0,
+  useKeysAtFoot: () => seen.keys,
   useWholeWindow: () => ({ width: 393, height: 852 }),
 }));
 
@@ -257,6 +258,7 @@ const CHIDI = 'demo.hours.chidi.2026-11-05';
 const NGOZI = 'demo.hours.ngozi.2026-11-05';
 const TARIQ = 'demo.hours.tariq.2026-11-05';
 
+const shellWindow = shell.window;
 let host: HTMLElement;
 let root: Root;
 
@@ -296,7 +298,7 @@ const systemBack = () => act(() => void shell.systemBack.at(-1)?.());
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers();
-  Object.assign(seen, { column: false, said: [], focus: [], shown: [] });
+  Object.assign(seen, { column: false, keys: 0, said: [], focus: [], shown: [] });
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
 });
@@ -305,7 +307,12 @@ afterEach(() => {
   act(() => root.unmount());
   host.remove();
   vi.useRealTimers();
-  Object.assign(shell, { layout: 'phone', stacked: false, systemBack: [] });
+  Object.assign(shell, {
+    layout: 'phone',
+    stacked: false,
+    systemBack: [],
+    window: shellWindow,
+  });
   vi.unstubAllGlobals();
 });
 
@@ -635,6 +642,27 @@ describe('a save that cannot be tried again (49 and its close-ups)', () => {
     expect(inSheet('out.date')?.ariaLabel).toBe(
       `Clocked out, Date, ${fieldDay(speechIn('en'), '2026-11-05')}`,
     );
+  });
+});
+
+describe('what the sheet makes room for', () => {
+  it('ends over the keyboard beside its page, where the sheet itself stays as tall', () => {
+    seen.keys = 400;
+    draw('correct', { layout: 'landscape' });
+    expect(inSheet('overKeys')?.dataset.under).toBe('400');
+    draw('correct', { layout: 'portrait' });
+    expect(inSheet('overKeys')?.dataset.under).toBe('0');
+  });
+
+  it('gives a narrow phone’s Date what its Time can spare', () => {
+    const timeAcross = (width: number) => {
+      shell.window = { ...shellWindow, width };
+      draw('correct');
+
+      return Number(field('in').parentElement?.dataset.wide);
+    };
+
+    expect(timeAcross(375)).toBeLessThan(timeAcross(393));
   });
 });
 
