@@ -16,6 +16,7 @@ import type { Picking } from '../../components/MomentPick.tsx';
 import type { Shell } from '../../components/settingsShell.ts';
 import { shell } from '../addingGuests/drawnForTests.tsx';
 import type { PartActions } from '../coverEditor/CoverPart.tsx';
+import { openedFrom } from '../openedFrom.ts';
 import { startVisit, visitNow } from '../overviewStages/overviewStagesVisit.ts';
 import { TOLD } from '../overviewStages/overviewStagesSample.ts';
 import type { Language } from '../replyBy/replyByWords.ts';
@@ -497,7 +498,7 @@ describe('a refused press', () => {
 describe('ways off the page', () => {
   it.each<[Opener, string]>([
     ['today', '/demo/today'],
-    ['events', '/demo/overview-stages-events'],
+    ['events', '/demo/events'],
     ['calendar', '/demo/calendar'],
     ['enquiry', '/demo/enquiries/enq-ifeoma-event?state=open-admin'],
   ])('goes back to %s at once with nothing typed', (opener, href) => {
@@ -507,6 +508,17 @@ describe('ways off the page', () => {
 
     expect(at(LEFT_BY)).toBeNull();
     expect(router.dismissTo).toHaveBeenCalledExactlyOnceWith(href);
+  });
+
+  it('goes back to the very page it was opened from, where that is still under it', () => {
+    const back = vi.fn();
+    const lets = openedFrom.keep({ under: () => ({ screen: 'today', pages: 1 }), back });
+    draw('empty', { opener: 'today' });
+    press('back');
+    lets();
+
+    expect(back).toHaveBeenCalledExactlyOnceWith(1);
+    expect(router.dismissTo).not.toHaveBeenCalled();
   });
 
   const ways: [string, () => void, () => unknown][] = [

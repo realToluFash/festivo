@@ -30,12 +30,14 @@ import { Notice, PillButton } from '../coverEditor/CoverEditorKit.tsx';
 import { eventHref } from '../events/EventsModel.ts';
 import { withFrom } from '../events/opener.ts';
 import { overviewNow } from '../overviewStages/overviewWay.ts';
+import { newEventFrom } from '../newEvent/newEventStates.ts';
 import { useCurrentPlace } from '../OrgSwitcher.tsx';
 import { Words, useStacked } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { PhoneFoot, TabFade } from '../phoneFoot.tsx';
 import { Landscape } from '../settings/Frame.tsx';
 import { PhoneTabs, PhoneTop, TopBell, UprightTop } from '../TopBars.tsx';
+import { useLeftAt } from '../useLeftAt.ts';
 import { landingOn } from './agendaRules.ts';
 import { CalendarBody } from './CalendarBody.tsx';
 import { DayLayer } from './CalendarDay.tsx';
@@ -92,6 +94,7 @@ export function CalendarScreen({ state, language }: { state: StateName; language
   const { start, now, today, weeks, month, rested, view, show, open, load, days } = calendar;
   const { landing, reading, topWeek, setTopWeek, seen } = calendar;
   const phone = layout === 'phone';
+  const left = useLeftAt(phone);
   const landscape = layout === 'landscape';
   const ready = load === 'ready';
   const first = ready && calendar.none;
@@ -282,6 +285,8 @@ export function CalendarScreen({ state, language }: { state: StateName; language
         gap={gap}
         organisation={place?.name ?? ''}
         creates={start.creates && mayCreate(place)}
+        createRef={left.from('create')}
+        onCreate={() => left.go(newEventFrom('calendar'), 'create')}
         renderEmpty={emptyLine}
       />
     </View>

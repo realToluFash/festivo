@@ -131,7 +131,7 @@ vi.mock('./HomeNow.tsx', () => ({
 }));
 vi.mock('./homePlaces.ts', () => ({
   BESIDE: 'side.',
-  useHomePlaces: () => ({ nodes: new Map() }),
+  useHomePlaces: () => ({ nodes: new Map(), from: () => undefined }),
 }));
 vi.mock('./HomeSide.tsx', () => ({ HomeSide: () => null }));
 vi.mock('./HomeWeek.tsx', () => ({ HomeWeek: () => <i data-testid="week" /> }));

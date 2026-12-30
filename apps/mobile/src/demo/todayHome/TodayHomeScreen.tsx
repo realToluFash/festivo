@@ -65,7 +65,7 @@ export function TodayHomeScreen({
   const { t } = speech;
   const start = STATES[state];
   const events = holds ? start.events : NONE;
-  const { layout, tell } = useShell();
+  const { layout } = useShell();
   const place = useCurrentPlace();
   const insets = useSafeAreaInsets();
   const { fontScale } = useWindowDimensions();
@@ -75,7 +75,7 @@ export function TodayHomeScreen({
   const side = phone ? tokens.spaceXxl : tokens.space5xl;
   const gap = phone ? tokens.spacePillEnd : tokens.spaceXl;
   const clock = useRef(new Date(start.at));
-  const opens = useHomePlaces(phone, tell, clock);
+  const opens = useHomePlaces(phone, clock);
 
   const scroll = useRef<ScrollViewInstance>(null);
   const under = useRef<ViewInstance>(null);
@@ -265,7 +265,11 @@ export function TodayHomeScreen({
             </View>
             {none ? (
               creates ? (
-                <FirstSteps speech={speech} onCreate={opens.create} />
+                <FirstSteps
+                  speech={speech}
+                  createRef={opens.from('create')}
+                  onCreate={() => opens.create('create')}
+                />
               ) : (
                 <NoEventsYet organisation={place?.name ?? ''} speech={speech} />
               )

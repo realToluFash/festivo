@@ -1,5 +1,5 @@
-import { Fragment } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Fragment, type Ref } from 'react';
+import { StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { tokens } from '../../theme/tokens.ts';
 import { ClockPicture } from '../correctTimes/HoursPicture.tsx';
@@ -51,7 +51,15 @@ function Step({ step, number, speech }: { step: string; number: string; speech: 
 }
 
 /** Nothing yet, for somebody who may create an event: the way to the first one. */
-export function FirstSteps({ speech, onCreate }: { speech: Speech; onCreate: () => void }) {
+export function FirstSteps({
+  speech,
+  createRef,
+  onCreate,
+}: {
+  speech: Speech;
+  createRef: Ref<ViewInstance>;
+  onCreate: () => void;
+}) {
   const { t } = speech;
 
   return (
@@ -75,6 +83,7 @@ export function FirstSteps({ speech, onCreate }: { speech: Speech; onCreate: () 
         ))}
         <View style={styles.start}>
           <PillButton
+            ref={createRef}
             label={t('todayScreen.startFirst')}
             kind="primary"
             glyph="plus"
