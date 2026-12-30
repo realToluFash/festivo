@@ -637,3 +637,29 @@ describe('a reply-by date just saved (AM-03)', () => {
     expect(device.scrolls.map(({ y }) => y)).toEqual(downs);
   });
 });
+
+describe('the day replies closed, on the card of Reminders to answer (210 and 211)', () => {
+  const CLOSED = `${CARDS.reminders}.closed`;
+  const rowsOf = () => [...(find(CARDS.reminders)?.children ?? [])].map((row) => row.textContent);
+
+  it.each(['phone', 'portrait', 'landscape'] as const)(
+    'stands under what is waiting, or under what the message is while it is off: %s',
+    (layout) => {
+      open('before-sent', layout);
+      expect(rowsOf().at(-1)).toBe('Replies closed on Wed 4 Nov.');
+      expect(rowsOf().at(-2)).toContain('No sends waiting');
+      open('off-at-once', layout);
+      expect(rowsOf().at(-1)).toBe('Replies closed on Wed 4 Nov.');
+      expect(rowsOf().at(-2)).toContain('Reminders about what’s due');
+    },
+  );
+
+  it('is there for a member who only views, and not while replies are open', () => {
+    open('closed-view-only');
+    expect(words(CLOSED)).toBe('Replies closed on Wed 4 Nov.');
+    open('timeline');
+    expect(words(CLOSED)).toBeNull();
+    open('needs-a-date');
+    expect(words(CLOSED)).toBeNull();
+  });
+});
