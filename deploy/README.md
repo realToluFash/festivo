@@ -501,4 +501,18 @@ Before pruning, Ops collects 2 and 3 from every server. If any environment's run
 
 A deploy with `DEPLOY_REGISTRY` set that cannot pull an image exits naming the image and changes nothing; it never falls back to a host build. Rollback is `deploy/deploy.sh <older published sha>`.
 
+### Usage forecast (30 Dec 2026, estimated; nothing published)
+
+Assumptions, from the repository and a local image listing, not from a publish:
+
+- **Pushes to main**: 4,008 first-parent commits in the last 30 days (1,384 in the last 14), about 100 a day, so about 3,000 a month. The workflow runs on every one.
+- **CI time per push**: three parallel jobs. Warm layer cache (gha): about 3 to 4 job-minutes in all; cold (a composer.lock or Dockerfile change, where PHP extensions compile for about 2 minutes): about 9. Taking 4 as typical, **about 12,000 job-minutes a month**, up to about 27,000 if every push were cold. These are guesses from the PR workflow's comments; no timing of this workflow exists yet.
+- **Compressed size per set**: local uncompressed sizes are api 1.86 GB, render 1.07 GB, web 94 MB (the api figure is the `latest` tag, which may be the dev target). Compressed at about 0.4 of that: api about 0.75 GB, render about 0.45 GB, web about 0.04 GB, so **about 1.2 GB a set**.
+- **Retained storage**: 3 newest complete sets plus a running and a previous SHA per environment. With 3 environments that is up to 9 sets: **about 11 GB with no layer sharing, 3 to 5 GB with it** (base and vendor layers repeat between SHAs).
+- **Churn**: about 3,000 sets pushed a month. A daily prune is needed, or storage grows by up to about 3.6 TB a month before sharing.
+
+Reading: at 100 pushes a day, building on every main push needs about 12,000 minutes a month, several times the 2,000 to 3,000 a private repository usually includes (to be confirmed against the account). Recommendation, for the owner: build when a deploy is wanted (a manually run workflow for a chosen SHA), or at most on a schedule, instead of on every push. At 5 builds a month the CI minutes are negligible and retention is the same 3 to 5 GB.
+
+Still to add: the account's included CI minutes and registry storage (owner to supply or grant billing read access), then measured minutes, compressed sizes and the revised estimate after the approved QA publish.
+
 Before enabling publishing: record the account's CI minutes and GHCR storage allowances and the expected monthly usage (including retained images) on sc-219422, and get the owner's approval for any new paid cost. The QA deploy needs the owner's go-ahead noted in the PR.
