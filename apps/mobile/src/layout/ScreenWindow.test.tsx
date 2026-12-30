@@ -175,7 +175,10 @@ it('draws a turn once, when the margins arrive after the window size', () => {
 
 it('draws at once when the frame arrives before the window size', () => {
   act(() => show(['today']));
+  draws.mockClear();
   act(() => show(['today'], { width: 914, height: 411 }));
+  expect(draws).toHaveBeenCalledTimes(1);
+
   draws.mockClear();
   act(() => device.turn(867, 411));
 
