@@ -34,9 +34,7 @@ import {
 
 interface Standing {
   place: (at: string, laid: Laid, control: boolean) => void;
-  /** Whatever has a way in that begins so. */
   forget: (from: string) => void;
-  /** What the head cuts, for it to take no press. */
   cut: readonly string[];
   bring: (at: string) => void;
   /** Whether a press on it is to bring its row first: a screen reader’s, or a key’s while its focus still brings it. */
@@ -67,9 +65,7 @@ export function useWholeRows({
   /** The blank that is under the message whatever it holds. */
   foot: number;
   page: RefObject<BodyHandle | null>;
-  /** The row of the field in use. */
   typedIn: () => string;
-  /** Whether a screen reader is on. */
   reader: boolean;
   /** What the room turns on, other than the line of who it is to. */
   fit: string;
@@ -228,13 +224,11 @@ export function useWholeRows({
   return { standing, rests, foot: foot + now.blank, clipped: now.clipped, saw, sized };
 }
 
-/** What of a layout event is read. */
 export interface Laid {
   currentTarget?: LayoutChangeEvent['currentTarget'];
   nativeEvent: { layout: Pick<LayoutChangeEvent['nativeEvent']['layout'], 'y' | 'height'> };
 }
 
-/** For the view that is a row, or the message under them all. */
 export function useWhole(row: string) {
   const { place, forget, cut } = useContext(Rows);
   useLayoutEffect(() => () => forget(row), [forget, row]);
