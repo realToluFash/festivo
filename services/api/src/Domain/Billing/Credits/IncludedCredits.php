@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace App\Domain\Billing\Credits;
 
+use App\Domain\Billing\Catalogue\Catalogue;
 use App\Domain\Billing\Meter\Exception\BeforeTheFirstPeriod;
 use App\Domain\Billing\Meter\SubscriptionPeriods;
+use App\Domain\Billing\Meter\UsageMeter;
 use App\Entity\Subscription;
 use App\Enum\CatalogueLimit;
 use App\Enum\CreditLedgerKind;
+use App\Enum\Plan;
 use App\Repository\SubscriptionRepository;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -29,6 +32,8 @@ final readonly class IncludedCredits
         private SubscriptionRepository $subscriptionRepository,
         private SubscriptionPeriods $subscriptionPeriods,
         private CreditLedger $creditLedger,
+        private UsageMeter $usageMeter,
+        private Catalogue $catalogue,
         private ClockInterface $clock,
         private LoggerInterface $logger,
     ) {
@@ -125,6 +130,52 @@ final readonly class IncludedCredits
             }
 
             return true;
+        });
+    }
+
+    /** A plan that ended before its month did leaves the month what Free includes, and a message not yet handed over loses its credits as it does to a pack's refund (sc-201663). */
+    public function planEnded(Subscription $subscription): void
+    {
+        $now = $this->now();
+        $account = $subscription->getBillingAccount()->getId();
+        $organisation = $subscription->getOrganisation()->getId()->toRfc4122();
+        $free = $this->catalogue->plansVersion($subscription->getCatalogueVersion()->getId())->plan(Plan::Free)->limit(CatalogueLimit::Credits)->allowance->amount ?? 0;
+
+        $this->entityManager->getConnection()->transactional(function () use ($now, $account, $organisation, $free): void {
+            $connection = $this->entityManager->getConnection();
+            $balance = $this->lockAccount($account);
+            $promised = $this->usageMeter->spokenFor($account);
+            $available = $balance['credit_balance'] - $promised;
+            $open = Type\vec(Type\shape(['id' => Type\string(), 'organisation_id' => Type\string(), 'amount' => Type\int(), 'used' => Type\int()]))->coerce($connection->fetchAllAssociative(
+                <<<'SQL'
+                    SELECT id, organisation_id, amount, used
+                    FROM included_credit_grants
+                    WHERE billing_account_id = :account AND lapsed_at IS NULL AND period_start <= :now AND period_end > :now AND used < amount
+                    ORDER BY period_end, id
+                    FOR UPDATE
+                    SQL,
+                ['account' => $account->toRfc4122(), 'now' => $now],
+                ['now' => Types::DATETIME_IMMUTABLE],
+            ));
+
+            foreach ($open as $grant) {
+                // What is on its way settles from the account's open months in this order, whichever organisation sent it.
+                $settling = Math\minva($promised, $grant['amount'] - $grant['used']);
+                $promised -= $settling;
+                $taken = Math\minva($grant['amount'] - Math\maxva($free, $grant['used'] + $settling), $available);
+
+                if ($grant['organisation_id'] !== $organisation || $taken <= 0) {
+                    continue;
+                }
+
+                $available -= $taken;
+                $connection->executeStatement('UPDATE included_credit_grants SET amount = amount - :taken WHERE id = :id', ['taken' => $taken, 'id' => $grant['id']]);
+                // The month's own end writes `lapsed/<grant>`, and a reference is written once.
+                $this->creditLedger->write($account, Uuid::fromString($organisation), CreditLedgerKind::Lapsed, -$taken, 'lapsed/' . $grant['id'] . '/' . Uuid::v7()->toRfc4122(), $now);
+                $this->logger->info('A plan ended before its month of included credits did.', ['grantId' => $grant['id'], 'lapsed' => $taken]);
+            }
+
+            $this->usageMeter->unfund($account);
         });
     }
 
