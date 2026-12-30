@@ -3,6 +3,7 @@ import { shortTimeZoneName } from '@soirely/domain';
 
 import { askLiftsAt, liftsAtWords } from './askLimited.ts';
 import { writtenTime } from './clock.ts';
+import { CEILING } from './eventCeiling.ts';
 import { type Lifter, type OrgPlan, PLAN_NAME, allowsOn, liftLine, lifterOf } from './planLift.ts';
 
 export const LIMITS = [
@@ -30,7 +31,6 @@ export type Ask =
 
 export const ORGANISATION = 'Ìrè Events';
 export const PLAN = 'Free';
-export const CEILING = 10_000;
 
 export interface FirstToEnd {
   name: string;

@@ -510,6 +510,9 @@ export function notGuestsOf({ event, staff }: Told): ReadonlySet<string> {
   ]);
 }
 
+const ADESEWA = 'Adesewa Oluwadamilola Adeyemi-Balogun';
+const ADESEWA_IN_GARDEN = changed(ROSTER, 'chidi', { name: ADESEWA });
+
 export const TOLD: Record<StageState, Told> = {
   setup: { ...SETUP, event: { ...DRAFT } },
   setupNoHost: { ...SETUP, event: { ...DRAFT, hosts: [] } },
@@ -556,6 +559,11 @@ export const TOLD: Record<StageState, Told> = {
   dayCoverLead: DAY,
   dayVacated: { ...DAY, staff: BISI_ON_BAR.staff },
   dayVacatedStale: { ...DAY, staff: BISI_ON_BAR.staff },
+  dayLongLate: { ...DAY, staff: changed(ROSTER, 'tariq', { name: ADESEWA }) },
+  dayCoverOpen: DAY,
+  dayCoverLong: { ...DAY, staff: ADESEWA_IN_GARDEN },
+  dayNarrow: DAY,
+  dayNarrowCoverOffline: { ...DAY, staff: ADESEWA_IN_GARDEN, offlineAsOf: '18:12' },
   dayBeforeMidnight: BEFORE_MIDNIGHT,
   dayAtMidnight: { ...BEFORE_MIDNIGHT, now: '2026-11-06T00:00:00Z' },
   dayFiveKinds: { ...DAY, waiting: 1 },
@@ -690,10 +698,19 @@ export const WINDOWS: Partial<Record<StageState, PhoneWindow>> = {
   makeLiveByOther200: SMALL_WINDOW,
 };
 
+/** How wide an iPad draws Who's here in these states: the narrowest window another app leaves it beside. */
+export const NARROWED: Partial<Record<StageState, number>> = {
+  dayNarrow: 507,
+  dayNarrowCoverOffline: 507,
+};
+
 /** The states that open with Cover's sheet already open, on a station and with somebody chosen. */
 export const COVERING: Partial<Record<StageState, { station: string; chosen: string }>> = {
   dayCoverOffline: { station: 'Bar', chosen: 'ifeoma' },
   dayCoverLead: { station: 'Bar', chosen: 'bisi' },
+  dayCoverOpen: { station: 'Bar', chosen: 'ifeoma' },
+  dayCoverLong: { station: 'Bar', chosen: 'chidi' },
+  dayNarrowCoverOffline: { station: 'Bar', chosen: 'chidi' },
 };
 
 function dateOf(day: string): string {

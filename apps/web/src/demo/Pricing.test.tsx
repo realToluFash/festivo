@@ -187,15 +187,32 @@ describe('Pricing (sc-131639)', () => {
 
     const free = plan('Free');
     expect(free.getByText('Live events').nextSibling?.textContent).toBe('2');
+    expect(free.getByText('People per event').nextSibling?.textContent).toBe('100');
     expect(free.getByText('Storage').nextSibling?.textContent).toBe('2 GB');
     expect(valueOf(free.getByText('Audit log'))).toBe('Not included');
     const enterprise = plan('Enterprise');
     expect(enterprise.getByText('Live events').nextSibling?.textContent).toBe('Unlimited');
+    expect(enterprise.getByText('Team seats').nextSibling?.textContent).toBe('Unlimited');
     expect(enterprise.getByText('Credits each month').nextSibling?.textContent).toBe('3,000');
     expect(valueOf(enterprise.getByText('Audit log'))).toBe('Included');
     expect(valueOf(free.getByText('Enquiries'))).toBe('Not included');
     expect(valueOf(enterprise.getByText('Enquiries'))).toBe('Included');
   });
+
+  it.each([
+    ['gb', 'Pricing', 'People per event', '10,000'],
+    ['after-offer', 'Pricing', 'People per event', '10,000'],
+    ['fr', 'Tarifs', 'Personnes par événement', '10\u202f000'],
+  ])(
+    'shows the most an event holds on every paid plan on %s (sc-202137)',
+    async (state, title, row, most) => {
+      await open(`/demo/pricing?state=${state}`, title);
+
+      for (const name of ['Solo', 'Agency', 'Enterprise']) {
+        expect(plan(name).getByText(row).nextSibling?.textContent).toBe(most);
+      }
+    },
+  );
 
   it.each(['gb', 'loading'])('draws no Branding or API row on %s (sc-215001)', async (state) => {
     await open(`/demo/pricing?state=${state}`);

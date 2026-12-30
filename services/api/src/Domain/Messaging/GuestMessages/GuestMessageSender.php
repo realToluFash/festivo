@@ -13,6 +13,7 @@ use App\Domain\Billing\Meter\UsageMeter;
 use App\Domain\Messaging\Audience\GuestAudienceResolver;
 use App\Domain\Messaging\ChangeNotices\ChangeLine;
 use App\Domain\Messaging\ChangeNotices\ChangeNoticeWording;
+use App\Domain\Messaging\ChangeNotices\ToldDetails;
 use App\Domain\Messaging\ChangeNotices\UntoldChanges;
 use App\Domain\Messaging\EventGate;
 use App\Domain\Messaging\Interfaces\BeforeYouComeNoticeInterface;
@@ -296,8 +297,8 @@ final readonly class GuestMessageSender
         $id = Uuid::fromString($messageId);
         $scheduled = $this->notificationScheduler->scheduleFannedOut(GuestMessageNotice::NAME, $messageId, $audience, ['message' => $id->toRfc4122(), ...SmsMeteredUse::payload($rates)], $event, $plan->emails(), $plan->texts(), $plan->whatsApp());
         $this->connection->executeStatement(
-            'UPDATE guest_messages SET scheduled_notification_id = :scheduled, went_at = :now, went_check = :check, went_to = :to WHERE id = :id',
-            ['scheduled' => $scheduled->toRfc4122(), 'now' => $now, 'check' => Json\encode(self::checkOf($plan)), 'to' => self::wentTo($plan), 'id' => $messageId],
+            'UPDATE guest_messages SET scheduled_notification_id = :scheduled, went_at = :now, went_check = :check, went_to = :to, event_days = :days WHERE id = :id',
+            ['scheduled' => $scheduled->toRfc4122(), 'now' => $now, 'check' => Json\encode(self::checkOf($plan)), 'to' => self::wentTo($plan), 'days' => self::eventDays($event), 'id' => $messageId],
             ['now' => Types::DATETIME_IMMUTABLE],
         );
         $by = Type\nullable(Type\string())->coerce($row['created_by_id']);
@@ -370,6 +371,14 @@ final readonly class GuestMessageSender
             'whatsAppHeld' => $plan->whatsAppHeld(),
             'credits' => $plan->credits(),
         ];
+    }
+
+    /** What {date} reads on the guests' pages from now on, whatever becomes of the event's dates (sc-220073). */
+    private static function eventDays(Event $event): string
+    {
+        $told = ToldDetails::of($event);
+
+        return Json\encode(['firstDay' => $told->firstDay, 'lastDay' => $told->lastDay, 'timeZone' => $event->getTimeZone()]);
     }
 
     private static function wentTo(GuestMessagePlan $plan): string
@@ -489,6 +498,7 @@ final readonly class GuestMessageSender
                 'went_at' => $now,
                 'went_check' => Json\encode(self::checkOf($plan)),
                 'went_to' => self::wentTo($plan),
+                'event_days' => self::eventDays($event),
                 'kind' => $kind->value,
                 'again' => $again,
                 'reminders_by_sms' => $remindersBySms,

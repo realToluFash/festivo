@@ -1,5 +1,6 @@
 /** sc-3781: Import guests from a spreadsheet at a desk, four steps on the device, nothing created until the last button. */
 
+import { CEILING } from './eventCeiling.ts';
 import { LW, PLAN, type Refusal, type Role, refusalOf } from './limitReached.ts';
 import { figure } from './guestsWords.ts';
 import type { RunsState } from './importRuns.ts';
@@ -1172,7 +1173,7 @@ export const CEILING_ON = 9_820;
 export function limitRefusal(outcome: 'plan' | 'ceiling', people: number, pasted = false): Refusal {
   if (pasted) {
     const on = outcome === 'plan' ? PASTE_PEOPLE_ON : PASTE_CEILING_ON;
-    const allowed = outcome === 'plan' ? MOST_PEOPLE : 10_000;
+    const allowed = outcome === 'plan' ? MOST_PEOPLE : CEILING;
 
     return {
       ...refusalOf(outcome === 'plan' ? 'guestImport' : 'ceilingImport'),
@@ -1192,7 +1193,7 @@ export function limitRefusal(outcome: 'plan' | 'ceiling', people: number, pasted
 
   const ceiling = refusalOf('ceilingImport');
 
-  return { ...ceiling, line: LW.importOver(people, 10_000 - CEILING_ON) };
+  return { ...ceiling, line: LW.importOver(people, CEILING - CEILING_ON) };
 }
 
 /** A paste is short, so the demo's event for it is nearly full: room for 4 more people. */
