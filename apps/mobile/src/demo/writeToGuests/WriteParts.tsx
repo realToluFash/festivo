@@ -22,6 +22,7 @@ import {
   Words,
   useMarkSize,
   useStacked,
+  useTextScale,
 } from '../overviewStages/StageMarks.tsx';
 import { Pressable } from '../pressedRow.tsx';
 import { SteadyWords, type Turns } from '../SteadyWords.tsx';
@@ -383,10 +384,12 @@ export function SheetBar({
   const [wide, setWide] = useState({ back: 0, end: 0 });
   const [row, setRow] = useState(0);
   const [longest, setLongest] = useState(0);
+  const [tallAt, setTallAt] = useState<string | null>(null);
+  const drawnAt = `${title}|${useTextScale()}`;
   const side = Math.max(wide.back, wide.end);
   const holds = (sides: number) => row === 0 || sides + 2 * styles.barRow.gap + longest <= row;
-  // Whole words come first: a title leaves the middle for what the two sides leave it, as in iOS's own bar, and then goes under them.
-  const stacked = large || !holds(wide.back + wide.end);
+  // Whole words come first: a title leaves the middle for what the two sides leave it, as in iOS's own bar, and goes under them where that would break a word or take three lines.
+  const stacked = large || tallAt === drawnAt || !holds(wide.back + wide.end);
   const even = side > 0 && holds(2 * side) && !stacked && [styles.sideEven, { minWidth: side }];
   const wider = (which: keyof typeof wide) => (event: LayoutChangeEvent) => {
     const width = Math.ceil(event.nativeEvent.layout.width);
@@ -411,6 +414,9 @@ export function SheetBar({
       accessibilityRole="header"
       accessibilityLabel={titleSaid}
       numberOfLines={titleLines}
+      onTextLayout={({ nativeEvent }) => {
+        if (nativeEvent.lines.length > 2) setTallAt(drawnAt);
+      }}
       style={[styles.barTitle, titleLines != null && styles.barTitleCut]}
     >
       {title}

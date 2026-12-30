@@ -7,12 +7,14 @@ import { Facts } from './WriteFacts.tsx';
 import { BarPill, SheetBar, WideButton, pressRound } from './WriteParts.tsx';
 
 type Told = (event: { nativeEvent: { layout: { y: number; width: number } } }) => void;
-const laid = vi.hoisted(() => ({ out: [] as Told[] }));
+type Lines = (event: { nativeEvent: { lines: readonly string[] } }) => void;
+const laid = vi.hoisted(() => ({ out: [] as Told[], title: null as Lines | null }));
 const { Drawn } = vi.hoisted(() => ({
   Drawn: ({
     children,
     testID,
     onLayout,
+    onTextLayout,
     style,
     accessibilityElementsHidden,
     accessibilityLabel,
@@ -21,6 +23,7 @@ const { Drawn } = vi.hoisted(() => ({
     children?: ReactNode;
     testID?: string;
     onLayout?: Told;
+    onTextLayout?: Lines;
     style?: unknown;
     accessibilityElementsHidden?: boolean;
     accessibilityLabel?: string;
@@ -29,6 +32,7 @@ const { Drawn } = vi.hoisted(() => ({
     experimental_accessibilityOrder?: readonly string[];
   }) => {
     if (onLayout != null) laid.out.push(onLayout);
+    if (onTextLayout != null) laid.title = onTextLayout;
     const styles = [typeof style === 'function' ? style({ pressed: false }) : style]
       .flat(Infinity)
       .filter(Boolean) as (CSSProperties & { paddingVertical?: number; marginVertical?: number })[];
@@ -219,8 +223,14 @@ it('stands its title in the middle, then beside it, then under the sides, as its
   lay(45, 335, 62, 154);
   expect([sides(), beside()]).toEqual([[undefined, undefined], true]);
   lay(61, 335, 84, 183);
-
   expect([sides(), beside()]).toEqual([[undefined, undefined], false]);
+  lay(45, 335, 62, 154);
+  const takes = (...lines: string[]) => act(() => laid.title?.({ nativeEvent: { lines } }));
+  takes('Date', 'limite');
+  expect(beside()).toBe(true);
+  takes('Date', 'lim', 'ite');
+
+  expect(beside()).toBe(false);
 });
 
 it('gives a bar’s 36 high pill 44 to press, and no more room in its row', () => {
