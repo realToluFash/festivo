@@ -1,0 +1,24 @@
+# sc-1291: the app demo's Guests list in replyFromLink (Sophie "from the email link", Camille no source), at ${LAYOUT}, for the list pair beside the product.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=guests&state=replyFromLink
+- waitForAnimationToEnd:
+    timeout: 6000
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: 'Sophie Laurent'
+    timeout: 20000
+- takeScreenshot: guests-${LAYOUT}-replyFromLink-opened-demo
+- runFlow:
+    when:
+      notVisible: 'Paste a reply'
+    commands:
+      - tapOn:
+          text: 'Guests'
+          index: 0
+      - waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: 'Paste a reply'
+    timeout: 10000
+- takeScreenshot: guests-${LAYOUT}-replyFromLink-list-demo

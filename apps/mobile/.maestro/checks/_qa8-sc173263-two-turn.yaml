@@ -1,0 +1,16 @@
+# sc-173263 (qa8): newCancelledTwo built upright, then the iPad turned on its side, the same in-memory state shot in the side layout.
+appId: host.exp.Exponent
+---
+- runFlow:
+    file: _qa8-sc173263-two.yaml
+    env:
+      ORIENT: PORTRAIT
+      LAYOUT: ipadup
+- setOrientation: LANDSCAPE_LEFT
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: 'Reply by Friday.*'
+    timeout: 10000
+- assertVisible: 'Band call at five.*'
+- takeScreenshot: newCancelledTwo-ipadside-product
+- setOrientation: PORTRAIT

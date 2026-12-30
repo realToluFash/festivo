@@ -1,0 +1,46 @@
+# sc-1361: Next of ${EV}; the API is stopped from outside once it shows (it waits up to 4 minutes for the strip to say so); with no connection and a paused tray in hand: Carry on and an On mark are kept, the strip counts them.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil:
+    visible:
+      id: 'next.inHand'
+    timeout: 40000
+- extendedWaitUntil:
+    visible:
+      text: 'No connection.*'
+    timeout: 240000
+- waitForAnimationToEnd
+- takeScreenshot: offline-top
+- scrollUntilVisible:
+    element:
+      id: 'next.carryOn'
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    id: 'next.carryOn'
+- scrollUntilVisible:
+    element:
+      id: 'next.mark.${P3}.~chefs-choice.on'
+    direction: UP
+    timeout: 30000
+- tapOn:
+    id: 'next.mark.${P3}.~chefs-choice.on'
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: offline-kept
+- scrollUntilVisible:
+    element:
+      id: 'next.inHand'
+    direction: UP
+    timeout: 30000
+- scroll
+- scrollUntilVisible:
+    element:
+      text: 'No connection.*'
+    direction: UP
+    timeout: 30000
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: offline-strip

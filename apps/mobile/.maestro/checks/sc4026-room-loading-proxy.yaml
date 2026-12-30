@@ -1,0 +1,18 @@
+# sc-4026: ${EVENT_ID}'s Service on a tablet in landscape with QA_API_URL on scripts/qa-slow-proxy.mjs holding every GET of /service/floor: Floor's read is held, then the room's own read is, so the room's skeleton shows.
+appId: host.exp.Exponent
+---
+- evalScript: "${http.get(HELPER_URL + '/landscape').body}"
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}/floor?tab=service
+- extendedWaitUntil:
+    visible:
+      id: 'room.loading'
+    timeout: 90000
+- waitForAnimationToEnd
+- takeScreenshot: loading
+- extendedWaitUntil:
+    visible:
+      id: 'room.view.plan'
+    timeout: 90000
+- waitForAnimationToEnd
+- takeScreenshot: loaded

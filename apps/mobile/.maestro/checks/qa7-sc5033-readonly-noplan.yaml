@@ -1,0 +1,24 @@
+# sc-5033 qa7: a member without seating.manage, on ${EV1} (no plan) in ${ORIENT}: No plan yet with no read-only line; on ${EV2} (a plan) the line shows once. Vars: METRO_URL, EV1, EV2, ORIENT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runFlow:
+    when:
+      true: ${ORIENT != 'PORTRAIT'}
+    commands:
+      - runScript:
+          file: ../batch/helper.js
+          env:
+            ASK: /landscape
+      - waitForAnimationToEnd:
+          timeout: 3000
+- openLink: ${METRO_URL}/--/events/${EV1}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.noPlan' }, timeout: 40000 }
+- waitForAnimationToEnd
+- takeScreenshot: noplan-member
+- assertNotVisible: { text: '{{t:seating.readOnly}}' }
+- openLink: ${METRO_URL}/--/events/${EV2}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.roomSurface' }, timeout: 40000 }
+- waitForAnimationToEnd
+- takeScreenshot: plan-member
+- assertVisible: { text: '{{t:seating.readOnly}}' }

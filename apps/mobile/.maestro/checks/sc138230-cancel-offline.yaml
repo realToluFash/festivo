@@ -1,0 +1,73 @@
+# sc-138230: Cancel in a follow-up's ten seconds with the API stopped says Not cancelled, keeps Cancel pressable and the thread on screen. Needs EV, MSG, ORIENT, LAYOUT.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.row\..*'
+    timeout: 30000
+- tapOn:
+    id: messages.row.${MSG}
+- extendedWaitUntil:
+    visible:
+      id: messages.who
+    timeout: 20000
+- tapOn:
+    id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- inputText: 'Bring a coat.'
+- runFlow: ../keys-away.yaml
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: messages.check.go
+    timeout: 10000
+- tapOn:
+    id: messages.check.go
+- extendedWaitUntil:
+    visible:
+      id: messages.countdown.cancel
+    timeout: 10000
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=offline
+- tapOn:
+    id: messages.countdown.cancel
+- extendedWaitUntil:
+    visible:
+      id: messages.notCancelled
+    timeout: 15000
+- assertVisible:
+    id: messages.countdown.cancel
+- assertVisible:
+    id: messages.who
+- assertNotVisible:
+    id: messages.reload
+- takeScreenshot: notCancelled-${LAYOUT}
+- tapOn:
+    id: messages.countdown.cancel
+    optional: true
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 2000
+    optional: true
+- assertNotVisible:
+    id: messages.reload
+- takeScreenshot: notCancelled-again-${LAYOUT}
