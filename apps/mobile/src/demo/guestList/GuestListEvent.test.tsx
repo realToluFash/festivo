@@ -738,7 +738,7 @@ describe('a notice dismissed over a guest list (sc-217228)', () => {
       expect(rows.length).toBeGreaterThan(1);
       for (const row of rows) expect(row.closest('[data-takes]')).not.toBeNull();
       expect(laid.took.map((takes) => takes(press))).not.toContain(true);
-      act(() => list?.onDismissed());
+      act(() => list?.onMoved());
       expect(laid.took.map((takes) => takes(press))).not.toContain(false);
       vi.advanceTimersByTime(500);
       expect(laid.took.map((takes) => takes(press))).not.toContain(true);
