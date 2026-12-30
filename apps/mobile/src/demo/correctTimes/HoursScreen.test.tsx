@@ -219,7 +219,26 @@ vi.mock('../overviewStages/StageToast.tsx', () => ({
     </p>
   ),
 }));
-vi.mock('../WholeLine.tsx', async () => (await drawn()).WHOLE_LINE);
+vi.mock('../WholeLine.tsx', async () => {
+  const { WHOLE_LINE } = await drawn();
+  const { Wording } = WHOLE_LINE;
+
+  return {
+    ...WHOLE_LINE,
+    Wording: ({
+      accessible = false,
+      heading = false,
+      ...props
+    }: ComponentProps<typeof Wording> & { accessible?: boolean; heading?: boolean }) =>
+      accessible && heading ? (
+        <h2>
+          <Wording {...props} />
+        </h2>
+      ) : (
+        <Wording {...props} />
+      ),
+  };
+});
 vi.mock('../writeToGuests/WriteLayer.tsx', () => ({
   LayerBody: ({
     handle,
@@ -722,6 +741,16 @@ describe('a save that cannot be tried again (49 and its close-ups)', () => {
     expect(words(friday)).toContain('5 h 17 min');
     expect(seen.focus.at(-1)).toBe(`${friday}.correct`);
   });
+
+  it.each(['phone', 'portrait', 'landscape'] as const)(
+    'has a screen reader reach each day as a heading, on %s',
+    (layout) => {
+      draw('on-two-days', { layout });
+
+      const heard = [...host.querySelectorAll('h2')].map((heading) => heading.textContent);
+      expect(heard).toEqual(expect.arrayContaining(['Thursday 5 November', 'Friday 6 November']));
+    },
+  );
 
   it('has no day over its shifts where they all start on one', () => {
     draw('page');

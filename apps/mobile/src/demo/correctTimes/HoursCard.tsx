@@ -229,7 +229,7 @@ function StateLine({ row, live, speech }: { row: HoursRow; live: boolean; speech
 
 export function DayHeading({ children }: { children: string }) {
   return (
-    <Wording size={14} line={1.25} weight="bold" ink={INK2} heading style={styles.day}>
+    <Wording size={14} line={1.25} weight="bold" ink={INK2} accessible heading style={styles.day}>
       {children}
     </Wording>
   );
