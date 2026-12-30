@@ -36,6 +36,7 @@ import {
 import { SIDEBAR_WIDTH } from '../layout/textSize.ts';
 import { useNameLines } from '../layout/useLayout.ts';
 import { Text } from './Text.tsx';
+import { heardOnly } from './heardOnly.ts';
 import { tokens } from '../theme/tokens.ts';
 import { EventMesh, eventColour } from './EventMesh.tsx';
 import { EventThumb } from './EventThumb.tsx';
@@ -392,7 +393,7 @@ function SidebarCardWords({ event, tags }: { event: Shown; tags: readonly string
   return (
     <View
       style={styles.eventCard}
-      accessible
+      {...heardOnly()}
       accessibilityLabel={`${event.name}. ${tags.join(', ')}`}
       testID="event.side.card"
     >

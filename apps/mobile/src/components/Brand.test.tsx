@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 import { Brand } from './Brand.tsx';
-import { SidebarHead } from './TodaySidebar.tsx';
+import { SidebarEventCard, SidebarHead } from './TodaySidebar.tsx';
 
 const native = vi.hoisted(() => ({ os: 'android', views: [] as Record<string, unknown>[] }));
 
@@ -25,6 +25,7 @@ vi.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({})
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('../layout/useWindowDimensions.ts', () => ({ useWindowDimensions: () => ({}) }));
 vi.mock('../layout/useLayout.ts', () => ({ useNameLines: () => 1 }));
+vi.mock('../kit/eventsList.ts', () => ({ cardTags: () => [{ word: 'Happening now' }] }));
 vi.mock('./Text.tsx', () => ({ Text: () => null }));
 vi.mock('./EventMesh.tsx', () => ({ EventMesh: () => null, eventColour: () => '' }));
 vi.mock('./EventThumb.tsx', () => ({ EventThumb: () => null }));
@@ -60,4 +61,13 @@ it("keeps the sidebar's logo for VoiceOver", () => {
 
 it('leaves the logo elsewhere as it was', () => {
   expect(logoIn(<Brand height={24} />)).toMatchObject({ accessible: true });
+});
+
+it("leaves the sidebar's event card, which opens nothing, to TalkBack too", () => {
+  const event = { name: 'Owambe' } as unknown as Parameters<typeof SidebarEventCard>[0]['event'];
+  renderToStaticMarkup(<SidebarEventCard event={event} now={new Date(0)} />);
+  const card = native.views.find((props) => props['testID'] === 'event.side.card');
+
+  expect(card).toMatchObject({ screenReaderFocusable: true });
+  expect(card).not.toHaveProperty('accessible');
 });

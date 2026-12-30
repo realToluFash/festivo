@@ -1,10 +1,11 @@
 import { useTranslation } from 'react-i18next';
-import { Platform, View } from 'react-native';
+import { View } from 'react-native';
 import Svg, { G, Path } from 'react-native-svg';
 
 import { logo } from '../theme/logo.ts';
 import { tokens } from '../theme/tokens.ts';
 import { type BrandSize, brandSize } from './brandSize.ts';
+import { heardOnly } from './heardOnly.ts';
 
 function Word({ ink }: { ink: string }) {
   return <Path d={logo.wordmark.d} fill={ink} />;
@@ -31,7 +32,7 @@ export function Brand({
 }: BrandSize & {
   lockup?: boolean;
   header?: boolean;
-  /** Android's Tab stops on whatever is `accessible`. False leaves the name to TalkBack alone (sc-217674). */
+  /** Whether Android's Tab stops on it. */
   tabStop?: boolean;
   /** White on a cover; ink everywhere else. */
   ink?: string;
@@ -41,12 +42,10 @@ export function Brand({
   const box = lockup ? logo.lockup.viewBox : logo.wordmark.viewBox;
   const { width, height } = brandSize(lockup, size);
   const { symbol, word } = logo.lockup;
-  const read =
-    tabStop || Platform.OS !== 'android' ? { accessible: true } : { screenReaderFocusable: true };
 
   return (
     <View
-      {...read}
+      {...(tabStop ? { accessible: true } : heardOnly())}
       accessibilityLabel={t('app.name')}
       accessibilityRole={header ? 'header' : undefined}
       style={{ width, height }}
