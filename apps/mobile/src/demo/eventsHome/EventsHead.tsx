@@ -21,6 +21,7 @@ import { Wording } from '../WholeLine.tsx';
 import type { Tab, Tile, Totals } from './eventsHomeRules.ts';
 import { TAB_WORDS, searchOffWords, settled, tileWords } from './eventsHomeWords.ts';
 import { FilledPill, RAISED, TextAction, useWidest, wordsHeld } from './EventsParts.tsx';
+import { HINT, searchFit } from './eventsSearchFit.ts';
 
 const TABS = ['upcoming', 'drafts', 'past'] as const satisfies readonly Tab[];
 
@@ -321,11 +322,7 @@ function SearchField({
   );
 }
 
-const HINT = 16;
-const FIELD_SIDES = 2 * tokens.spacePillEnd + tokens.spaceMd;
-const FILTER_SIDES = tokens.spacePillEnd + tokens.spaceLg + 2 * tokens.spaceSm;
-
-/** Search and the filter, which goes under the field where the field would lose its own hint. In a field that is still too narrow the hint steps down. */
+/** Search and the filter, side by side or the filter under the field. */
 export function SearchRow({
   typed,
   words,
@@ -365,11 +362,13 @@ export function SearchRow({
   const [row, setRow] = useState(0);
   const hint = useWidest([speech.t('eventsSearch.label')], HINT, 'regular');
   const says = useWidest([words], 15, 'semibold');
-  const least = FIELD_SIDES + filter + (hint.widest ?? 0) + tokens.spaceSm;
-  const under =
-    says.widest != null && row > 0 && least + FILTER_SIDES + filter + down + says.widest > row;
-  const room = row - FIELD_SIDES - filter;
-  const size = under && hint.widest != null ? HINT * Math.min(1, room / hint.widest) : HINT;
+  const { under, size } = searchFit({
+    row,
+    hint: hint.widest,
+    filter: says.widest,
+    marks: { search: filter, filter, down },
+    chosen,
+  });
 
   return (
     <View
