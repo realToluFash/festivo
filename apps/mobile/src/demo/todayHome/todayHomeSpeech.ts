@@ -15,6 +15,7 @@ import es from '../../i18n/locales/es.json';
 import fr from '../../i18n/locales/fr.json';
 import pt from '../../i18n/locales/pt.json';
 import type { Language } from '../addingGuests/addingGuestsWords.ts';
+import { EVENTS_STORY } from '../eventsHome/eventsHomeStory.ts';
 import { LOCALE } from '../overviewStages/eventNamed.ts';
 
 export { type Language, languageOf } from '../addingGuests/addingGuestsWords.ts';
@@ -216,7 +217,7 @@ const STORY = {
   },
 } as const;
 
-type Leaves<T, Before extends string = ''> = {
+export type Leaves<T, Before extends string = ''> = {
   [Key in keyof T & string]: T[Key] extends string
     ? `${Before}${Key extends `${infer Name}_${'one' | 'other'}` ? Name : Key}`
     : Leaves<T[Key], `${Before}${Key}.`>;
@@ -226,7 +227,11 @@ export type StoryKey = Leaves<(typeof STORY)['en']>;
 
 const APP = { en, es, fr, pt } as const;
 
-const wordsOf = (language: Language) => ({ ...APP[language], todayDemo: STORY[language] });
+const wordsOf = (language: Language) => ({
+  ...APP[language],
+  todayDemo: STORY[language],
+  eventsDemo: EVENTS_STORY[language],
+});
 
 export interface Speech {
   language: Language;
@@ -320,6 +325,10 @@ export function datesOf(
     last: shortDay(last, today, speech),
   });
 }
+
+/** Its first letter as the middle of a sentence has it. English weekdays keep their capital there. */
+export const midSentence = (words: string, { language, locale }: Speech): string =>
+  language === 'en' ? words : `${words.charAt(0).toLocaleLowerCase(locale)}${words.slice(1)}`;
 
 export function farOff(days: number, { t }: Speech): string {
   return days === 1 ? t('todayScreen.tomorrow') : t('todayScreen.inDays', { count: days });

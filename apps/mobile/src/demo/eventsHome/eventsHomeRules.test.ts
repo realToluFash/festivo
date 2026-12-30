@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { LANGUAGES } from '../addingGuests/addingGuestsWords.ts';
 import { speechIn } from '../todayHome/todayHomeSpeech.ts';
 import { cueAsOf, keptAt, knownUntil, readOf } from './eventsHomeReads.ts';
 import {
@@ -35,6 +36,7 @@ import {
   offlineWords,
   placeWords,
   stillWords,
+  story,
   summaryWords,
   tagOf,
   tileWords,
@@ -327,16 +329,16 @@ describe('the list, as each drawing has it', () => {
   });
 });
 
-function found(name: StateName) {
+function found(name: StateName, speech = en) {
   const { events, query, filters, at } = startOf(name);
   const results = resultsOf(events, query, filters, new Date(at), 'en-GB');
   if (results == null) throw new Error('nothing is searched');
 
   return {
-    said: matchesWords(results),
-    groups: groupsWords(results, en),
+    said: matchesWords(results, speech),
+    groups: groupsWords(results, speech),
     names: results.groups.flatMap((group) => group.events.map((event) => event.name)),
-    button: filterWords(filters, new Date(at), en).button,
+    button: filterWords(filters, new Date(at), speech).button,
   };
 }
 
@@ -458,6 +460,100 @@ describe('the words in each language', () => {
     expect(read('cueKeptOvernight', speechIn('pt')).card[1]).toBe(
       'Sem ligação · atualizado: quinta-feira, 5/11, 23:52',
     );
+  });
+
+  it('counts what a search or a filter finds, and its past ones apart', () => {
+    const counted = (name: StateName) =>
+      LANGUAGES.map((language) => found(name, speechIn(language)));
+
+    expect(counted('searchVenue').map(({ said }) => said)).toEqual([
+      '1 match across all events',
+      '1 resultado en todos los eventos',
+      '1 résultat tous événements confondus',
+      '1 resultado no conjunto dos eventos',
+    ]);
+    expect(counted('nothingMatches').map(({ said }) => said)).toEqual([
+      '0 matches across all events',
+      '0 resultados en todos los eventos',
+      '0 résultat tous événements confondus',
+      '0 resultados no conjunto dos eventos',
+    ]);
+    expect(counted('searchNames').map(({ groups }) => groups?.split(' · ')[1])).toEqual([
+      '2 past',
+      '2 pasados',
+      '2 passés',
+      '2 anteriores',
+    ]);
+    expect(counted('datesBackwards').map(({ groups }) => groups?.split(' · ')[1])).toEqual([
+      '1 past',
+      '1 pasado',
+      '1 passé',
+      '1 anterior',
+    ]);
+    expect(counted('filterSummary').map(({ button }) => button)).toEqual([
+      '2 types · This month · 3 hosts',
+      '2 tipos · Este mes · 3 anfitriones',
+      '2 types · Ce mois-ci · 3 hôtes',
+      '2 tipos · Este mês · 3 anfitriões',
+    ]);
+  });
+
+  it('counts on what a row brings, and says what its step opens', () => {
+    const more = (count: number) =>
+      LANGUAGES.map((language) => story('showMore', speechIn(language), { count }));
+    const { events, at } = startOf('upcomingTab');
+    const now = new Date(at);
+    const [party] = homeOf(events, now, 'en-GB').upcoming;
+    const step = party == null ? null : stepOf(party, now, startOf('upcomingTab').can);
+    if (party == null || step?.kind !== 'next') throw new Error('nothing is next');
+
+    expect(more(3)).toEqual([
+      'Show 3 more',
+      'Mostrar 3 más',
+      'Afficher 3 de plus',
+      'Mostrar mais 3',
+    ]);
+    expect(LANGUAGES.map((language) => footWords(10, 13, speechIn(language)))).toEqual([
+      'Showing 10\u00a0of\u00a013 · Sorted by date',
+      'Se muestran 10\u00a0de\u00a013 · Por fecha',
+      'Affichage de 10\u00a0sur\u00a013 · Tri par date',
+      'A mostrar 10\u00a0de\u00a013 · Por data',
+    ]);
+    expect(
+      LANGUAGES.map((language) => nextWords(party, step, now, speechIn(language)).said),
+    ).toEqual([
+      'Next up: Give final numbers to the kitchen. Thu 22 Oct. Opens this step in Ireti at 40.',
+      'Lo próximo: Entregar las cifras definitivas a cocina. jue, 22 oct. Abre este paso en «Ireti at 40».',
+      'Prochaine étape\u00a0: Donner les chiffres définitifs à la cuisine. jeu. 22 oct. Ouvre cette étape dans «\u00a0Ireti at 40\u00a0».',
+      'A seguir: Entregar os números finais à cozinha. quinta, 22/10. Abre este passo em «Ireti at 40».',
+    ]);
+  });
+
+  it('says when a called-off event was to be, and when it was called off', () => {
+    const { events, at } = startOf('pastTab');
+    const now = new Date(at);
+    const off = homeOf(events, now, 'en-GB').past.filter(({ concludedAt }) => concludedAt != null);
+
+    expect(
+      LANGUAGES.map((language) => off.map((event) => daysWords(event, now, speechIn(language)))),
+    ).toEqual([
+      [
+        'Planned for Fri 25 to Sun 27 Sept · Called off on Wed 9 Sept',
+        'Planned for Sat 27 Jun · Called off on Mon 22 Jun',
+      ],
+      [
+        'Previsto: del vie 25 al dom, 27 sept · Cancelado el mié, 9 sept',
+        'Previsto: sáb, 27 jun · Cancelado el lun, 22 jun',
+      ],
+      [
+        'Prévu\u00a0: du ven. 25 au dim. 27 sept. · Annulé le mer. 9 sept.',
+        'Prévu\u00a0: sam. 27 juin · Annulé le lun. 22 juin',
+      ],
+      [
+        'Previsto: de sexta, 25 até domingo, 27/09 · Cancelado a quarta, 9/09',
+        'Previsto: sábado, 27/06 · Cancelado a segunda, 22/06',
+      ],
+    ]);
   });
 
   it('says a place still to be found', () => {
