@@ -95,6 +95,7 @@ export type Step =
       timed: boolean;
       days: number;
       late: boolean;
+      acts: boolean;
     };
 
 type Entry = Milestone & { next: Next; timed: boolean };
@@ -158,6 +159,7 @@ export function stepOf(event: Listed, now: Date, can: Can): Step | null {
     timed: entry.timed,
     days: daysTo(entry.at, event.zone, now),
     late: Date.parse(entry.at) < now.getTime(),
+    acts: can.edit,
   };
 }
 
