@@ -51,6 +51,7 @@ import { Behind } from '../Behind.tsx';
 import { CheckSheet } from './WriteCheck.tsx';
 import { Composer } from './WriteComposer.tsx';
 import { tokenNames } from './WriteField.tsx';
+import { EventLine } from './WriteEvent.tsx';
 import { type Area, WriteFrame, useFoot, useGutter } from './WriteFrame.tsx';
 import { GuestsTab } from './WriteGuestsTab.tsx';
 import { InsertMenu } from './WriteInsert.tsx';
@@ -436,6 +437,7 @@ function Page({ start, about }: { start: Start; about: About | null }) {
                       )
                     }
                     sends={start.sends}
+                    named={<EventLine />}
                     scrolled={start.scrolled}
                     longer={start.scrolled}
                     selected={page.kind === 'list' ? (last?.id ?? null) : phone ? null : selected}

@@ -253,6 +253,11 @@ const SHARED: readonly Family[] = [
     part: "a person's My night (MyNight), which the briefing's Preview as shows",
   },
   {
+    prefix: 'nt-switch',
+    sheets: ['night.css', 'schedule.css'],
+    part: 'the view switch of the Run of show (Night), which the Schedule stands under its trail on a phone',
+  },
+  {
     prefix: 'queue-initials',
     sheets: ['queue.css', 'team.css'],
     part: 'the initials of the Queue, which Team reuses',

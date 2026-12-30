@@ -117,7 +117,7 @@ function Page({ start }: { start: Start }) {
                     onPress={() => act({ do: 'open' })}
                   />
                 }
-                named={phone ? null : <EventLine />}
+                named={<EventLine />}
                 inbox={inbox && <LaterInbox setup={setup} inbox={inbox} onElse={onElse} />}
                 titleRef={listTitle}
                 newRef={write}

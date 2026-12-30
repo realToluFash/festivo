@@ -67,6 +67,9 @@ const dated =
   (speech: Speech, { day, count }: SavedAsk) =>
     speech.t(key, { count, date: dayWords(speech, day) });
 
+export const closedWords = (speech: Speech, day: string): string =>
+  speech.t('guestList.repliesClosedOn', { date: dayWords(speech, day) });
+
 export const nextWords = dated('eventMessages.automatic.next');
 export const savedWords = dated('eventMessages.automatic.savedAsk');
 

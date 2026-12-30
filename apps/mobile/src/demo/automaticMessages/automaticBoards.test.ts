@@ -11,7 +11,7 @@ describe('the demo index', () => {
 
     expect(new Set(AUTOMATIC_BOARDS.map(({ href }) => href)).size).toBe(STATE_KEYS.length);
     expect(drawn).toHaveLength(63);
-    expect(drawn.filter(({ what }) => what.includes('boards'))).toHaveLength(4);
+    expect(drawn.filter(({ what }) => what.includes('boards'))).toHaveLength(6);
     const forms = AUTOMATIC_BOARDS.filter(({ what }) => / \(Event forms, .+\)$/u.test(what));
     expect(forms).toHaveLength(Object.keys(EVENT_FORMS_BOARD_OF).length);
     expect(AUTOMATIC_BOARDS.filter(({ what }) => what.endsWith('(not drawn)'))).toHaveLength(
