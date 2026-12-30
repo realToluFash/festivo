@@ -303,7 +303,13 @@ function ScheduleCrumbs({
   tell: Tell;
 }) {
   const words = crumbWords(reader.locale);
-  const back = night ? `from=narrowNight&locale=${reader.locale}` : '';
+  const [params] = useSearchParams();
+  const back = [
+    night && 'from=narrowNight',
+    (night || params.has('locale')) && `locale=${reader.locale}`,
+  ]
+    .filter(Boolean)
+    .join('&');
 
   return (
     <div className="ev-crumb-row ro-chrome">

@@ -41,9 +41,9 @@ describe('the night at a desk (sc-3895)', () => {
   });
 
   it.each([
-    ['?locale=fr-FR', 'Programme', '/demo/events/evt-wed-4/schedule?locale=fr-FR'],
-    ['', 'Schedule', '/demo/events/evt-wed-4/schedule'],
-  ])('keeps the language on the way to the Schedule at "%s"', SLOW, async (query, name, to) => {
+    ['?locale=fr-FR', 'Programme', 'Déroulé'],
+    ['', 'Schedule', 'Run of show'],
+  ])('keeps the language to the Schedule and back at "%s"', SLOW, async (query, name, run) => {
     const router = createMemoryRouter(routes, {
       initialEntries: [`/demo/events/evt-wed-4/night${query}`],
     });
@@ -51,7 +51,11 @@ describe('the night at a desk (sc-3895)', () => {
 
     await waitFor(() => expect(document.querySelector('.nt-switch')).not.toBeNull(), SLOW);
     const views = document.querySelector('.nt-switch') as HTMLElement;
-    expect(within(views).getByRole('link', { name }).getAttribute('href')).toBe(to);
+    const there = within(views).getByRole('link', { name });
+    expect(there.getAttribute('href')).toBe(`/demo/events/evt-wed-4/schedule${query}`);
+    fireEvent.click(there);
+    const back = await screen.findByRole('link', { name: run }, SLOW);
+    expect(back.getAttribute('href')).toBe(`/demo/events/evt-wed-4/night${query}`);
   });
 });
 
