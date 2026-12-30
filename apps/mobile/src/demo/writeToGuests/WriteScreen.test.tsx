@@ -68,14 +68,17 @@ vi.mock('../../components/ReadOut.tsx', () => ({ readOut: () => undefined }));
 vi.mock('../../components/Screen.tsx', async () => {
   const { createContext } = await import('react');
 
-  return { SETTLED_MS: 0, ScreenScroll: createContext(null) };
+  return { SETTLED_MS: 0, ScreenScroll: createContext(null), useWindowOrigin: () => 0 };
 });
 vi.mock('../../components/keyboardWatch.ts', () => ({
   putKeysAway: () => undefined,
   useKeysUp: () => false,
   useWindowKeysCover: () => 0,
 }));
-vi.mock('../../components/screenReaderFocus.ts', () => ({ moveScreenReaderFocus: vi.fn() }));
+vi.mock('../../components/screenReaderFocus.ts', () => ({
+  moveScreenReaderFocus: vi.fn(),
+  useScreenReaderOn: () => false,
+}));
 vi.mock('../../components/settingsShell.ts', () => ({
   useShell: () => ({ layout: 'phone', tell: () => undefined }),
   useShellLayout: () => 'phone',

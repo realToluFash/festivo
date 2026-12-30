@@ -12,7 +12,6 @@ import {
   Keyboard,
   Platform,
   Pressable,
-  ScrollView,
   type ScrollViewInstance,
   StyleSheet,
   View,
@@ -30,6 +29,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { Behind } from '../Behind.tsx';
 import { TURNED_MS, useLayerScroll, usePullToClose, useRise } from '../layerHooks.ts';
 import { useStacked } from '../overviewStages/StageMarks.tsx';
+import { FootScroll } from '../phoneFoot.tsx';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
 import { keptPlace } from './keptPlace.ts';
 import { popoverLeft } from './popoverLeft.ts';
@@ -245,10 +245,10 @@ export function LayerBody({
 
   return (
     <>
-      <ScrollView
+      <FootScroll
         ref={scroll}
+        foot={foot}
         style={hugs ? styles.shrink : styles.fill}
-        contentContainerStyle={{ paddingBottom: foot }}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={shows && Platform.OS === 'android'}
         persistentScrollbar={shows}
@@ -283,7 +283,7 @@ export function LayerBody({
         testID={testID}
       >
         <ScreenScroll.Provider value={body.screenScroll}>{children}</ScreenScroll.Provider>
-      </ScrollView>
+      </FootScroll>
       {shows && Platform.OS !== 'android' && <StayingBar at={bar} blank={blank} down={down} />}
     </>
   );
