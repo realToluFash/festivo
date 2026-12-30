@@ -43,7 +43,7 @@ import { LayerBody, Over } from '../writeToGuests/WriteLayer.tsx';
 import { BarPill, SheetBar } from '../writeToGuests/WriteParts.tsx';
 import { type RangeFault, rangeFault } from './eventsHomeRules.ts';
 import type { Level } from './eventsHomeStates.ts';
-import { backwardsWords, filterWords, stillWords } from './eventsHomeWords.ts';
+import { filterWords, stillWords, story } from './eventsHomeWords.ts';
 import { RAISED, TextAction, useWidest } from './EventsParts.tsx';
 
 type Down = Exclude<Level, 'top'>;
@@ -324,7 +324,7 @@ function Between({
   const big = useStacked();
   const alert = useMarkSize(14);
   const [from, to] = [useRef<ViewInstance>(null), useRef<ViewInstance>(null)];
-  const wrong = fault === 'backwards' ? backwardsWords() : null;
+  const wrong = fault === 'backwards' ? story('backwards', speech) : null;
   const still = fault == null ? null : stillWords(applied, now, speech);
   useReadOut(wrong == null ? null : `${wrong} ${still}`);
   const [row, setRow] = useState(0);
@@ -564,7 +564,8 @@ function useFilter({ filters, level, typed, hosts, now, speech, onFilters }: Fil
       {
         title: speech.t(`eventsSearch.${end}`),
         mode: 'date',
-        field: { date: dates[end] === '' ? today : dates[end], time: '12:00' },
+        field: { date: dates[end], time: '12:00' },
+        opensOn: { date: today, time: '12:00' },
         take: ({ date }) => put({ ...dates, [end]: date }),
       },
       setPicking,
