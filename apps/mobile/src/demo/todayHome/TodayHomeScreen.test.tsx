@@ -16,7 +16,7 @@ type Scrolled = { nativeEvent: { contentOffset: { y: number }; layoutMeasurement
 
 const page = vi.hoisted(() => ({
   layout: 'phone',
-  role: 'Owner',
+  role: 'Owner' as string | null,
   y: 0,
   went: [] as (number | 'end')[],
   title: null as string | null,
@@ -66,7 +66,8 @@ vi.mock('../OfflineBandBox.tsx', () => ({
   },
 }));
 vi.mock('../OrgSwitcher.tsx', () => ({
-  useCurrentPlace: () => ({ id: 'org-ire-events', name: 'Ire Events', role: page.role }),
+  useCurrentPlace: () =>
+    page.role == null ? undefined : { id: 'org-ire-events', name: 'Ire Events', role: page.role },
 }));
 vi.mock('../phoneFoot.tsx', () => ({
   FootScroll: ({
@@ -172,6 +173,7 @@ describe('Today with nothing yet (sc-203809)', () => {
 
     act(() => root.unmount());
     root = createRoot(box);
+    page.role = 'Member';
     draw('firstMember');
     expect(drawn('greeting')?.textContent).toBe('Welcome, Efe | ');
     expect(drawn('none')).not.toBeNull();
@@ -185,6 +187,20 @@ describe('Today with nothing yet (sc-203809)', () => {
     page.role = 'Member';
     draw('planning', false);
     expect(drawn('none')).not.toBeNull();
+  });
+
+  it('gives a member the steps in another organisation where they may create', () => {
+    page.role = 'Admin';
+    draw('firstMember', false);
+    expect(drawn('steps')).not.toBeNull();
+    expect(drawn('none')).toBeNull();
+  });
+
+  it('goes by the role the state gives while no organisation is known', () => {
+    page.role = null;
+    draw('firstMember');
+    expect(drawn('none')).not.toBeNull();
+    expect(drawn('steps')).toBeNull();
   });
 });
 
