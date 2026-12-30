@@ -20,6 +20,8 @@ import { EventScreen } from './EventPage.tsx';
 import { AssistantProvider } from '../assistant/AssistantState.tsx';
 import { type Opened, openerOf } from './opener.ts';
 import { backToEvents } from './EventFrame.tsx';
+import { EventsHomeRoute } from '../eventsHome/EventsHomeRoute.tsx';
+import { type EventsLink, eventsStateOf } from '../eventsHome/eventsHomeLinks.ts';
 import { EventsList } from './EventsList.tsx';
 import { EventGone } from './EventGone.tsx';
 import { areaLinkStateOf, linkStateOf } from './EventLink.ts';
@@ -135,7 +137,9 @@ export function EventsShell({
 
 /** /demo/events: the list, with ?state= for each of its states and ?deleted= after a delete. */
 export function EventsRoute() {
-  const params = useLocalSearchParams<{ state?: string; deleted?: string; switcher?: string }>();
+  const params = useLocalSearchParams<EventsLink>();
+  const state = eventsStateOf(params);
+  if (state != null) return <EventsHomeRoute state={state} link={params} />;
   const wayIn = wayInStateOf(params.state);
   if (wayIn != null) return <WayInRoute state={wayIn} />;
 
