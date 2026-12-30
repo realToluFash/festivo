@@ -226,7 +226,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   Object.assign(seen, { opensOn: [], said: [], focus: [], keysDown: 0 });
-  shell.layout = 'phone';
+  Object.assign(shell, { layout: 'phone', textScale: 1 });
   vi.clearAllMocks();
   host = document.createElement('div');
   document.body.append(host);
@@ -724,3 +724,17 @@ describe('in the reader’s language', () => {
     expect(says()).not.toContain('Wedding');
   });
 });
+
+it.each([
+  ['phone', 1.235, true],
+  ['phone', 1.353, false],
+  ['landscape', 1.353, true],
+] as const)(
+  'has a day beside its time while it keeps to one line there: %s, %s',
+  (layout, textScale, beside) => {
+    Object.assign(shell, { layout, textScale });
+    draw('dates');
+
+    expect(at('dates.starts.date')?.parentElement?.dataset.inRow).toBe(String(beside));
+  },
+);
