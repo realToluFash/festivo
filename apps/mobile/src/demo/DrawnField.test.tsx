@@ -29,7 +29,7 @@ it.each([
   const heard = vi.fn();
   act(() =>
     createRoot(document.createElement('div')).render(
-      <DrawnField wrong={wrong} onFocus={heard} onBlur={heard} />,
+      <DrawnField accessibilityLabel="Venue name" wrong={wrong} onFocus={heard} onBlur={heard} />,
     ),
   );
   act(() => drawn().onFocus('in'));

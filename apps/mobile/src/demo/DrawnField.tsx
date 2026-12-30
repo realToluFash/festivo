@@ -8,11 +8,12 @@ export function DrawnField({
   across = 13,
   up = 8,
   wrong = false,
+  accessibilityLabel,
   onFocus,
   onBlur,
   style,
   ...rest
-}: TextFieldProps & { across?: number; up?: number }) {
+}: TextFieldProps & { across?: number; up?: number; accessibilityLabel: string }) {
   const [used, setUsed] = useState(false);
   const edge = used || wrong ? 2 : 1;
 
@@ -20,6 +21,7 @@ export function DrawnField({
     <TextField
       {...rest}
       wrong={wrong}
+      accessibilityLabel={accessibilityLabel}
       onFocus={(event) => {
         setUsed(true);
         onFocus?.(event);
