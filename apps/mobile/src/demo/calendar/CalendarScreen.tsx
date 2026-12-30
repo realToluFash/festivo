@@ -34,6 +34,7 @@ import { Words, useStacked } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { PhoneFoot, TabFade } from '../phoneFoot.tsx';
 import { Landscape } from '../settings/Frame.tsx';
+import { PhoneTabs, PhoneTop, TopBell, UprightTop } from '../TopBars.tsx';
 import { landingOn } from './agendaRules.ts';
 import { CalendarBody } from './CalendarBody.tsx';
 import { DayLayer } from './CalendarDay.tsx';
@@ -50,7 +51,6 @@ import {
 import type { StateName, SubscribeAt } from './calendarStates.ts';
 import { CalendarSubscribe, type Feed, feedOf } from './CalendarSubscribe.tsx';
 import { EmptyLine, HiddenLine, ShowMenu, TitleRow, Toolbar } from './CalendarTools.tsx';
-import { CalendarBell, CalendarTabs, PhoneTop, UprightTop } from './CalendarTop.tsx';
 import type { Row } from './dayRules.ts';
 import type { AgendaHandle } from './useAgendaPlace.ts';
 import { useCalendar } from './useCalendar.ts';
@@ -205,7 +205,7 @@ export function CalendarScreen({ state, language }: { state: StateName; language
         phone={phone}
         speech={speech}
         subscribeRef={subscribeRef}
-        end={landscape ? <CalendarBell /> : undefined}
+        end={landscape ? <TopBell /> : undefined}
         onSubscribe={() => setSubscribed('open')}
       />
       {!first && (
@@ -289,7 +289,7 @@ export function CalendarScreen({ state, language }: { state: StateName; language
               </View>
               {shown}
               <TabFade testID="calendar.fade" />
-              <CalendarTabs bottom={tabBarFoot(insets.bottom)} />
+              <PhoneTabs at="Calendar" bottom={tabBarFoot(insets.bottom)} />
             </PhoneFoot>
           ) : (
             <Landscape
@@ -297,7 +297,7 @@ export function CalendarScreen({ state, language }: { state: StateName; language
               at="Calendar"
               {...(place != null && { role: place.role })}
               events={besideOf(calendar.diary, now)}
-              uprightTop={landscape ? undefined : <UprightTop />}
+              uprightTop={landscape ? undefined : <UprightTop at="Calendar" />}
             >
               {shown}
             </Landscape>

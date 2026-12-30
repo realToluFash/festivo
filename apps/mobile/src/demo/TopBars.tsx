@@ -1,31 +1,34 @@
 import { useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { PixelRatio, StyleSheet, View, type ViewInstance, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useTranslation } from 'react-i18next';
 
-import { TAB_BAR_BORDER, tabBarFit, tabWidth } from '../../components/bodyEdges.ts';
-import { capsuleLabelMultiplier } from '../../components/CapsuleLabels.tsx';
-import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
-import { PortraitRow } from '../../components/ListTop.tsx';
-import { type Shell, useShell } from '../../components/settingsShell.ts';
-import { Text } from '../../components/Text.tsx';
-import { useMeasuredAt } from '../../components/Title.tsx';
-import { PHONE_TAB_BAR, SETTINGS_ID, TABS } from '../../components/TodayCover.tsx';
-import { TAB_LABEL, tabLabelStart } from '../../layout/tabLabel.ts';
-import { fitWidest, wordsIn } from '../../layout/textSize.ts';
-import { tokens } from '../../theme/tokens.ts';
-import { initialsOf } from '../messages/MessagesSample.ts';
-import { useOrgOpener } from '../OrgSwitcher.tsx';
-import { Words, useStacked } from '../overviewStages/StageMarks.tsx';
-import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
-import { useTouchesGoOn } from '../phoneFoot.tsx';
-import { Pressable } from '../pressedRow.tsx';
-import { openSearch } from '../search/SearchHeader.tsx';
+import { TAB_BAR_BORDER, tabBarFit, tabWidth } from '../components/bodyEdges.ts';
+import { capsuleLabelMultiplier } from '../components/CapsuleLabels.tsx';
+import { Glyph, type GlyphName } from '../components/Glyph.tsx';
+import { PortraitRow } from '../components/ListTop.tsx';
+import { useShell } from '../components/settingsShell.ts';
+import { Text } from '../components/Text.tsx';
+import { useMeasuredAt } from '../components/Title.tsx';
+import { PHONE_TAB_BAR, SETTINGS_ID, TABS, type Tab } from '../components/TodayCover.tsx';
+import { TAB_LABEL, tabLabelStart } from '../layout/tabLabel.ts';
+import { fitWidest, wordsIn } from '../layout/textSize.ts';
+import { tokens } from '../theme/tokens.ts';
+import { initialsOf } from './messages/MessagesSample.ts';
+import { useOrgOpener } from './OrgSwitcher.tsx';
+import { Words, useStacked } from './overviewStages/StageMarks.tsx';
+import { BOARD } from './overviewStages/overviewStagesTokens.ts';
+import { useTouchesGoOn } from './phoneFoot.tsx';
+import { Pressable } from './pressedRow.tsx';
+import { openSearch } from './search/SearchHeader.tsx';
 
-const AT = 'Calendar';
-const UNREAD = 3;
+const UNREAD = 2;
 /** As the app's own bars are capped, so the row keeps its height. */
 const BAR_TEXT = 1.35;
+/** Under this the name would be cut to nothing worth reading. */
+const NAMED_FROM = 104;
+
+const idOf = (tab: Tab) => SETTINGS_ID[tab] ?? `tab-${tab.toLowerCase()}`;
 
 function Round({
   glyph,
@@ -55,7 +58,7 @@ function Round({
   );
 }
 
-export function CalendarBell() {
+export function TopBell() {
   const { t } = useTranslation();
   const { tell } = useShell();
 
@@ -65,7 +68,7 @@ export function CalendarBell() {
       label={t('notifications.bellUnread', { count: UNREAD })}
       dot
       onPress={() => tell('Notifications have their own design.')}
-      testID="calendar.bell"
+      testID="demo.top.bell"
     />
   );
 }
@@ -80,35 +83,46 @@ function Ends() {
         glyph="search"
         label={t('todayScreen.search')}
         onPress={() => openSearch(looking.role)}
-        testID="calendar.search"
+        testID="demo.top.search"
       />
-      <CalendarBell />
+      <TopBell />
     </View>
   );
 }
 
-/** The organisation in use, over the page's grey. */
-function Organisation({ alone = false }: { alone?: boolean }) {
+/** The organisation in use, over the page's grey: its name beside its initials, or those alone. */
+export function TopOrganisation({
+  look = 'named',
+}: {
+  look?: 'named' | 'close' | 'short' | 'mark';
+}) {
+  const { t } = useTranslation();
   const ref = useRef<ViewInstance>(null);
-  const { name, label, expanded, onPress } = useOrgOpener(ref);
+  const { name, expanded, onPress } = useOrgOpener(ref);
 
   return (
     <Pressable
       ref={ref}
       onPress={onPress}
-      style={({ pressed }) => [styles.org, alone && styles.orgAlone, pressed && styles.pressed]}
+      style={({ pressed }) => [
+        styles.org,
+        look === 'close' && styles.orgClose,
+        look === 'short' && styles.orgShort,
+        look === 'mark' && styles.orgMark,
+        pressed && styles.pressed,
+      ]}
       accessible
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={t('todayScreen.switchOrganisation', { name })}
       accessibilityState={{ expanded }}
       testID="org.switch"
     >
       <View style={styles.initials}>
-        <Text size={11} weight="bold" allowFontScaling={false} style={styles.accent}>
+        <Text size={12} weight="bold" allowFontScaling={false} style={styles.accent}>
           {initialsOf(name)}
         </Text>
       </View>
-      {!alone && (
+      {(look === 'named' || look === 'close') && (
         <Words
           size={15}
           line={1.2}
@@ -120,29 +134,48 @@ function Organisation({ alone = false }: { alone?: boolean }) {
           {name}
         </Words>
       )}
-      <Glyph name="down" size={14} ink={tokens.colorInkSecondary} weight={2.4} />
+      {look !== 'mark' && <Glyph name="down" size={16} ink={tokens.colorInk} weight={2.2} />}
     </Pressable>
   );
 }
 
-export function PhoneTop() {
+/** A phone's row. Once the page's own title has gone up, its name takes the organisation's place. */
+export function PhoneTop({ title = null }: { title?: string | null }) {
   return (
     <View style={styles.phoneTop}>
-      <View style={styles.orgRoom}>
-        <Organisation />
-      </View>
+      {title == null ? (
+        <View style={styles.orgRoom}>
+          <TopOrganisation />
+        </View>
+      ) : (
+        <>
+          <TopOrganisation look="mark" />
+          <Words
+            size={16}
+            line={1.2}
+            weight="bold"
+            numberOfLines={1}
+            maxFontSizeMultiplier={BAR_TEXT}
+            style={styles.title}
+            testID="demo.top.title"
+          >
+            {title}
+          </Words>
+        </>
+      )}
       <Ends />
     </View>
   );
 }
 
-function PlacePills({ onTab, labelSize }: Pick<Shell, 'onTab'> & { labelSize: number }) {
+function PlacePills({ at, labelSize }: { at: Tab; labelSize: number }) {
   const { t } = useTranslation();
+  const { onTab } = useShell();
 
   return (
     <View style={styles.pills} accessibilityRole="tablist">
       {TABS.map(([tab, glyph]) => {
-        const on = tab === AT;
+        const on = tab === at;
         const ink = on ? tokens.colorAccent : tokens.colorInkSecondary;
         const label = t(`todayScreen.tab.${glyph}`);
 
@@ -155,7 +188,7 @@ function PlacePills({ onTab, labelSize }: Pick<Shell, 'onTab'> & { labelSize: nu
             accessibilityRole="tab"
             accessibilityState={{ selected: on }}
             accessibilityLabel={label}
-            testID={SETTINGS_ID[tab] ?? `tab-${tab.toLowerCase()}`}
+            testID={idOf(tab)}
           >
             <Glyph name={glyph} size={18} ink={ink} />
             <Text
@@ -176,9 +209,8 @@ function PlacePills({ onTab, labelSize }: Pick<Shell, 'onTab'> & { labelSize: nu
 }
 
 /** An upright iPad's row: the organisation, the four places, Search and the bell. */
-export function UprightTop() {
+export function UprightTop({ at }: { at: Tab }) {
   const { t } = useTranslation();
-  const { onTab } = useShell();
   const insets = useSafeAreaInsets();
   const big = useStacked();
 
@@ -186,24 +218,23 @@ export function UprightTop() {
     <View style={[styles.upright, { paddingTop: insets.top + tokens.spaceSm }]}>
       <PortraitRow
         renderPill={(room, givesWay) => (
-          <Organisation alone={givesWay || big || (room != null && room < NAMED_FROM)} />
+          <TopOrganisation
+            look={givesWay || big || (room != null && room < NAMED_FROM) ? 'short' : 'close'}
+          />
         )}
         bell={<Ends />}
         tabLabels={TABS.map(([, glyph]) => t(`todayScreen.tab.${glyph}`))}
-        renderTabs={(labelSize) => <PlacePills onTab={onTab} labelSize={labelSize} />}
+        renderTabs={(labelSize) => <PlacePills at={at} labelSize={labelSize} />}
         tabsCentred
       />
     </View>
   );
 }
 
-/** Under this the name would be cut to nothing worth reading. */
-const NAMED_FROM = 104;
-
 const TAB_WORDS = new Map<string, number>();
 
-/** The phone's places. On a page that runs on under it, a touch between the tabs goes on to the page. */
-export function CalendarTabs({ bottom }: { bottom: number }) {
+/** A phone's four places. On a page that runs on under them, a touch between two goes on to the page. */
+export function PhoneTabs({ at, bottom }: { at: Tab; bottom: number }) {
   const { t } = useTranslation();
   const { onTab } = useShell();
   const insets = useSafeAreaInsets();
@@ -221,11 +252,11 @@ export function CalendarTabs({ bottom }: { bottom: number }) {
       style={[styles.tabs, tabBarFit(width, insets), { bottom }]}
       pointerEvents={goesOn ? 'box-none' : 'auto'}
       accessibilityRole="tablist"
-      testID="calendar.tabs"
+      testID="demo.top.tabs"
     >
       {measure}
       {TABS.map(([tab, glyph], index) => {
-        const on = tab === AT;
+        const on = tab === at;
         const ink = on ? tokens.colorAccent : tokens.colorInkSecondary;
 
         return (
@@ -237,7 +268,7 @@ export function CalendarTabs({ bottom }: { bottom: number }) {
             accessibilityRole="tab"
             accessibilityState={{ selected: on }}
             accessibilityLabel={labels[index]}
-            testID={SETTINGS_ID[tab] ?? `tab-${tab.toLowerCase()}`}
+            testID={idOf(tab)}
           >
             <Glyph name={glyph} size={22} ink={ink} />
             <Text
@@ -261,8 +292,8 @@ const styles = StyleSheet.create({
   shrink: { flexShrink: 1, minWidth: 0 },
   accent: { color: tokens.colorAccent },
   round: {
-    width: 44,
-    height: 44,
+    width: tokens.sizeHit,
+    height: tokens.sizeHit,
     borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
@@ -280,22 +311,25 @@ const styles = StyleSheet.create({
   },
   ends: { flexDirection: 'row', gap: tokens.spaceSm },
   org: {
-    minHeight: 44,
+    minHeight: tokens.sizeHit,
     maxWidth: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     gap: tokens.spaceSm,
-    paddingLeft: tokens.spaceSm,
-    paddingRight: tokens.spacePillEnd,
+    paddingLeft: tokens.spaceXs,
+    paddingRight: tokens.spaceLg,
     borderRadius: 22,
     backgroundColor: tokens.colorCard,
   },
-  orgAlone: { alignSelf: 'flex-start', gap: tokens.spaceXs, paddingRight: tokens.spaceMd },
+  orgClose: { gap: tokens.spaceXs, paddingRight: tokens.spaceMd },
+  orgShort: { alignSelf: 'flex-start', gap: tokens.spaceXs, paddingRight: tokens.spaceMd },
+  orgMark: { width: tokens.sizeHit, justifyContent: 'center', paddingLeft: 0, paddingRight: 0 },
   orgRoom: { flex: 1, minWidth: 0, alignItems: 'flex-start' },
+  title: { flex: 1, minWidth: 0, textAlign: 'center' },
   initials: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: tokens.colorAccentTint,
@@ -309,7 +343,7 @@ const styles = StyleSheet.create({
   },
   upright: {
     paddingHorizontal: tokens.space5xl,
-    paddingBottom: tokens.spaceXxl,
+    paddingBottom: tokens.spaceSm,
     backgroundColor: BOARD.colorPage,
   },
   pills: {
@@ -322,7 +356,7 @@ const styles = StyleSheet.create({
     backgroundColor: BOARD.colorTrackStrip,
   },
   pill: {
-    minHeight: 44,
+    minHeight: tokens.sizeHit,
     flexDirection: 'row',
     alignItems: 'center',
     gap: tokens.spaceSm,

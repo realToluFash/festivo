@@ -387,8 +387,27 @@ export const DINER: SampleEvent = {
   photo: false,
 };
 
+/** Not one of the twenty either: the open evening Today lists, which its row opens (sc-203809). */
+export const OPEN_EVENING: SampleEvent = {
+  id: 'evt-open-evening-1',
+  name: 'Ire Events open evening',
+  type: 'party',
+  venue: venue('Ire Events studio', '14 Shacklewell Lane, London E8 2EZ', 'London'),
+  arrivalNote: null,
+  timeZone: LONDON,
+  startsAt: '2026-11-14T18:00:00Z',
+  endsAt: '2026-11-14T21:00:00Z',
+  hosts: ['Ire Events'],
+  currency: 'GBP',
+  status: 'live',
+  concludedAt: null,
+  photo: false,
+};
+
 export function sampleEvent(id: string | undefined): SampleEvent | null {
-  return [...EVENTS, REUNION, DOOR_WEDDING, DINER].find((event) => event.id === id) ?? null;
+  return (
+    [...EVENTS, REUNION, DOOR_WEDDING, DINER, OPEN_EVENING].find((event) => event.id === id) ?? null
+  );
 }
 
 export const TYPE_WORDS: Record<EventType, string> = {

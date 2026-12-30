@@ -67,10 +67,10 @@ vi.mock('../phoneFoot.tsx', () => ({
 vi.mock('../settings/Frame.tsx', () => ({
   Landscape: ({ children }: { children: ReactNode }) => children,
 }));
-vi.mock('./CalendarTop.tsx', () => ({
-  CalendarBell: () => null,
-  CalendarTabs: () => null,
+vi.mock('../TopBars.tsx', () => ({
+  PhoneTabs: () => null,
   PhoneTop: () => null,
+  TopBell: () => null,
   UprightTop: () => null,
 }));
 
