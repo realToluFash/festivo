@@ -13,7 +13,7 @@ it.each([
   'automaticMessages/AutomaticParts.tsx',
   'automaticMessages/AutomaticSummary.tsx',
   'automaticMessages/AutomaticTimeline.tsx',
-  'calendar/CalendarFirst.tsx',
+  'FirstEventCard.tsx',
   'calendar/CalendarParts.tsx',
   'calendar/CalendarRow.tsx',
   'calendar/CalendarTools.tsx',
