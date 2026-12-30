@@ -87,8 +87,8 @@ import {
   matchesWords,
   offlineWords,
   shownWords,
+  story,
   summaryWords,
-  viewDraftsWords,
 } from './eventsHomeWords.ts';
 import { useEventsPlaces } from './eventsPlaces.ts';
 import { RowsCard } from './EventsParts.tsx';
@@ -337,7 +337,7 @@ export function EventsHomeScreen({
     () => resultsOf(events, searched, filters, now, locale),
     [events, searched, filters, now, locale],
   );
-  useReadOut(results == null ? null : matchesWords(results));
+  useReadOut(results == null ? null : matchesWords(results, speech));
   const hosts = useMemo(() => hostsOf(events, locale), [events, locale]);
   const loaded = load === 'loaded';
   const none = loaded && events.length === 0;
@@ -395,7 +395,7 @@ export function EventsHomeScreen({
             action={
               tab !== 'upcoming' || drafts === 0 ? null : (
                 <PillButton
-                  label={viewDraftsWords(drafts)}
+                  label={story('viewDrafts', speech, { count: drafts })}
                   kind="primary"
                   onPress={() => onTab('drafts')}
                   testID="demo.eventsHome.viewDrafts"
@@ -491,7 +491,7 @@ export function EventsHomeScreen({
     ? null
     : results == null
       ? summaryWords(home, speech)
-      : matchesWords(results);
+      : matchesWords(results, speech);
   const chosenWords = filterWords(filters, now, speech);
   const keysUp = useKeysOn(field);
   const barAway = barAwayForSearch(Platform.OS, phone, keysUp);

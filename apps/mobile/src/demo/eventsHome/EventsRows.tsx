@@ -24,7 +24,6 @@ import {
   daysWords,
   guideWords,
   nextWords,
-  opensInWords,
   placeWords,
   tagOf,
 } from './eventsHomeWords.ts';
@@ -92,7 +91,7 @@ function StepLine({
       </View>
     );
   }
-  const { row } = nextWords(event, step, now, speech);
+  const { row, said } = nextWords(event, step, now, speech);
   const links = step.acts && step.next.of === 'due' && step.next.yours;
   const late = step.late ? speech.t('timeline.overdue') : null;
 
@@ -110,7 +109,7 @@ function StepLine({
           style={({ pressed }) => [styles.link, pressed && styles.pressed]}
           accessible
           accessibilityRole="button"
-          accessibilityLabel={opensInWords(row, event)}
+          accessibilityLabel={said}
           testID={testID}
         >
           <AtFirstLine on words={14.5} mark={user}>
