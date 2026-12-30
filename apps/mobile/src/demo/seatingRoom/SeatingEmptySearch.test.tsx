@@ -441,6 +441,7 @@ describe.each(DEVICES)('Nobody who is coming matches, on %s (sc-190524)', (_, De
     press(ids.unsure);
     types('Williams');
     press(INCLUDE);
+    expect(at(CLEAR)?.dataset.size).toBe('44 44');
     press(CLEAR);
 
     expect([at(CLEAR), at(NOBODY), isOn()]).toEqual([null, null, true]);

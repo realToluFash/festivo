@@ -653,7 +653,13 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
     color: tokens.colorInk,
   },
-  searchClear: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  searchClear: {
+    width: 44,
+    height: 44,
+    marginVertical: -2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   segments: {
     alignSelf: 'flex-start',
     maxWidth: '100%',
