@@ -27,7 +27,6 @@ import type { Field } from './partRules.ts';
 
 const INK2 = tokens.colorInkSecondary;
 
-/** Between a field's label and its box, as `FieldBox` has it. */
 export const FIELD_GAP = 6;
 
 export const requiredWord = ({ t }: Speech): string => t('sso.requiredWord');
