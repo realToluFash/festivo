@@ -11,17 +11,15 @@ import {
 } from 'react-native';
 
 import { putKeysAway } from '../../components/keyboardWatch.ts';
-import { useReadOut } from '../../components/ReadOut.tsx';
 import { useArrival } from '../layerHooks.ts';
-import { Words } from '../overviewStages/StageMarks.tsx';
 import type { Pad, Step } from './seatingPad.ts';
 import { type Block, type PartyItem, inColumns } from './seatingPadColumns.ts';
 import { Everyone, FoundRow, GuestRow, ResultHeading } from './SeatingPadGuestRows.tsx';
 import { PadPanel, PanelHead } from './SeatingPadPanel.tsx';
 import { PadWords, usePadGrown } from './SeatingPadWords.tsx';
-import { type Item, trayItems } from './seatingRoomItems.ts';
+import { type Item, keyOf, trayItems } from './seatingRoomItems.ts';
+import { NobodyFound } from './SeatingRoomNobody.tsx';
 import { INK2, Rule, SearchField, SwitchLine, shared } from './SeatingRoomParts.tsx';
-import { resultWords } from './SeatingRoomPhone.tsx';
 import { accessCues, trayOf } from './seatingRoomRules.ts';
 import { GROUP_ORDER } from './seatingRoomSample.ts';
 import { TRAY } from './seatingRoomSight.ts';
@@ -30,6 +28,7 @@ import { GroupChip } from './SeatingRoomTray.tsx';
 import { story } from './seatingRoomWords.ts';
 import type { GuestDrag } from './useGuestDrag.ts';
 import { usePlaceKept } from './usePlaceKept.ts';
+import { useSearchAnswer } from './useSearchAnswer.ts';
 
 const NO_CUES: readonly never[] = [];
 
@@ -99,7 +98,7 @@ export function SeatingPadGuests({
   const title = finding ? story(t, 'findGuest') : t('seating.withoutSeat');
   const total = t('seating.trayCount', { n: tray.coming });
   const still = !may.manageSeating || !online;
-  useReadOut(finding ? resultWords(t, items) : null, { afterTyping: filter.search });
+  const { answer, field, answersAt, include, tapGoesOn } = useSearchAnswer(filter, items, act);
   const onPick = useCallback(
     (guestId: string | null) => {
       putKeysAway();
@@ -156,6 +155,7 @@ export function SeatingPadGuests({
               count: item.count,
             })}
             alone={item.count === 0}
+            ref={keyOf(item) === answersAt ? answer : undefined}
           />
         );
       case 'found':
@@ -172,11 +172,7 @@ export function SeatingPadGuests({
       case 'party':
         return guestRow(item, index > 0 && rows[index - 1]?.kind === 'party');
       case 'nobody':
-        return (
-          <Words size={15} line={1.45} ink={INK2} accessible style={styles.nobody}>
-            {story(t, 'nobodyMatches')}
-          </Words>
-        );
+        return <NobodyFound widens={item.widens} onWiden={include} />;
       case 'everyone':
         return <Everyone plan={plan} />;
       default:
@@ -255,6 +251,7 @@ export function SeatingPadGuests({
       >
         <SearchField
           value={filter.search}
+          fieldRef={field}
           onChange={(search) => act({ act: 'filter', filter: { search } })}
           onFocus={() => undefined}
         />
@@ -330,23 +327,26 @@ export function SeatingPadGuests({
     >
       {!grown && tools}
       {!grown && (upright ? <Rule /> : !typing && undecided)}
-      <FlatList
-        removeClippedSubviews={false}
-        ref={list}
-        {...kept}
-        data={rows}
-        {...(above && { ListHeaderComponent: above })}
-        {...(pages && { snapToInterval: page })}
-        keyExtractor={(item) => `${item.kind}.${item.key}`}
-        renderItem={render}
-        initialNumToRender={paged ? BLOCKS_FIRST : ROWS_FIRST}
-        windowSize={9}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        onLayout={({ nativeEvent }) => setTall(nativeEvent.layout.height)}
-        contentContainerStyle={{ paddingBottom: Math.max(FOOT + keys, under) }}
-        testID="demo.seatingPad.guests.list"
-      />
+      {/* All of the list: a press on what it leaves empty would put the keyboard away. */}
+      <View style={styles.list} onStartShouldSetResponderCapture={tapGoesOn}>
+        <FlatList
+          removeClippedSubviews={false}
+          ref={list}
+          {...kept}
+          data={rows}
+          {...(above && { ListHeaderComponent: above })}
+          {...(pages && { snapToInterval: page })}
+          keyExtractor={(item) => `${item.kind}.${item.key}`}
+          renderItem={render}
+          initialNumToRender={paged ? BLOCKS_FIRST : ROWS_FIRST}
+          windowSize={9}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          onLayout={({ nativeEvent }) => setTall(nativeEvent.layout.height)}
+          contentContainerStyle={{ paddingBottom: Math.max(FOOT + keys, under) }}
+          testID="demo.seatingPad.guests.list"
+        />
+      </View>
     </PadPanel>
   );
 }
@@ -374,7 +374,7 @@ const styles = StyleSheet.create({
   chipsBeside: { gap: 8, paddingRight: 16 },
   more: { paddingHorizontal: 16, paddingBottom: 12 },
   moreAside: { flexShrink: 1, marginLeft: 8, paddingRight: 16 },
+  list: { flex: 1 },
   block: { flexDirection: 'row' },
   column: { flex: 1, minWidth: 0 },
-  nobody: { paddingVertical: 28, paddingHorizontal: 24, textAlign: 'center' },
 });

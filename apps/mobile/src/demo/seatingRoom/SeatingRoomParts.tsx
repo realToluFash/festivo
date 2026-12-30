@@ -1,4 +1,4 @@
-import { type ReactNode, type Ref, useRef, useState } from 'react';
+import { type ReactNode, type Ref, type RefObject, useEffect, useRef, useState } from 'react';
 import {
   type LayoutChangeEvent,
   Pressable,
@@ -14,6 +14,7 @@ import { useFocusedFieldWatch } from '../../components/focusedField.ts';
 import { Glyph } from '../../components/Glyph.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { type SeatIconName, SeatIcon } from '../../components/seating/SeatingMarks.tsx';
+import { SETTLED_MS } from '../../kit/keyboard.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { type KitGlyph, KitMark, LOOK, jewelled } from '../coverEditor/CoverEditorKit.tsx';
 import { HintedField } from '../HintedField.tsx';
@@ -49,6 +50,7 @@ export function Pill({
   kind = 'outline',
   size = 14,
   grows = false,
+  ranged = false,
   glyph,
   off = false,
   onPress,
@@ -61,6 +63,8 @@ export function Pill({
   size?: number;
   /** Takes what its row leaves. */
   grows?: boolean;
+  /** Its words start one line under another, where they take more than one. */
+  ranged?: boolean;
   glyph?: KitGlyph | Extract<SeatIconName, 'fit'>;
   off?: boolean;
   onPress: () => void;
@@ -78,6 +82,7 @@ export function Pill({
       style={({ pressed }) => [
         styles.pill,
         grows && styles.pillGrows,
+        ranged && styles.pillRanged,
         off
           ? styles.pillOff
           : kind === 'filled'
@@ -97,7 +102,13 @@ export function Pill({
       ) : (
         glyph != null && <KitMark name={glyph} size={mark} ink={ink} weight={2.4} />
       )}
-      <PillWords size={size} line={1.25} weight="semibold" ink={ink} style={styles.pillWords}>
+      <PillWords
+        size={size}
+        line={1.25}
+        weight="semibold"
+        ink={ink}
+        style={ranged ? styles.shrink : styles.pillWords}
+      >
         {label}
       </PillWords>
     </Pressable>
@@ -354,20 +365,33 @@ const SEARCH_MOST = 1.8;
 
 export function SearchField({
   value,
+  opens = false,
+  fieldRef,
   onChange,
   onFocus,
 }: {
   value: string;
+  /** With the keyboard up. */
+  opens?: boolean;
+  fieldRef?: RefObject<TextInputInstance | null>;
   onChange: (typed: string) => void;
   onFocus: () => void;
 }) {
   const { t } = useSpeech();
   const [focused, setFocused] = useState(false);
   const box = useRef<ViewInstance>(null);
-  const field = useRef<TextInputInstance>(null);
+  const own = useRef<TextInputInstance>(null);
+  const field = fieldRef ?? own;
   const watch = useFocusedFieldWatch(box);
   const size = 16 * Math.min(useTextScale(), SEARCH_MOST);
   const lit = focused || value !== '';
+
+  useEffect(() => {
+    if (!opens) return undefined;
+    const wait = setTimeout(() => field.current?.focus(), SETTLED_MS);
+
+    return () => clearTimeout(wait);
+  }, [field, opens]);
 
   return (
     <View
@@ -547,6 +571,7 @@ const styles = StyleSheet.create({
     borderRadius: 22,
   },
   pillGrows: { flexGrow: 1, flexShrink: 1 },
+  pillRanged: { paddingLeft: 14 },
   pillOutline: {
     borderWidth: 1,
     borderColor: BOARD.colorLine,
@@ -642,7 +667,13 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
     color: tokens.colorInk,
   },
-  searchClear: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  searchClear: {
+    width: 44,
+    height: 44,
+    marginVertical: -2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   segments: {
     alignSelf: 'flex-start',
     maxWidth: '100%',

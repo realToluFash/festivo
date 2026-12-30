@@ -99,7 +99,7 @@ export function StartSheet({
   };
   const { typing } = start;
   const upright = useShellLayout() === 'portrait';
-  const typingField = typing == null ? null : fields[typing];
+  const typingField = typing == null || typing === 'search' ? null : fields[typing];
 
   useEffect(() => {
     if (typingField == null) return undefined;
