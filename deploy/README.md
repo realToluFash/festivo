@@ -495,9 +495,15 @@ The registry keeps, per image (soirely-api, soirely-web, soirely-render), the ta
 
 1. the three newest main commits whose api, web and render are all published (a complete set);
 2. every environment's running SHA, read from the image tag of the running api container (`docker inspect`). The checkout's `HEAD` is not proof: a failed pull can leave the checkout on the attempted SHA while the old containers keep serving;
-3. every environment's previous SHA that a deploy record confirms passed its health checks. A `git reflog` entry only shows a checkout, not a successful deploy, so it is not evidence.
+3. every environment's previous SHA from its deploy record (below), the healthy SHA that the running one replaced.
 
-Before pruning, Ops collects 2 and 3 from every server. If either protected SHA of any environment cannot be verified this way (including when no deploy record exists yet), **no pruning that run**. Everything else is deletable, a whole set at a time (all three images of a SHA), oldest first. After a prune, `docker manifest inspect ghcr.io/<owner>/soirely-api:<protected sha>` (and web, render) must still succeed for each protected SHA.
+### The deploy record
+
+Each server keeps `deploy/.healthy-shas` (git-ignored, beside `.env`; `deploy/healthy.sh show` prints it): `current=<full sha>` and `previous=<full sha>`. `deploy/deploy.sh` writes it as its last step, only after the final `up -d --wait` has passed, so a deploy that fails at the pull, the migrations or a health check leaves it untouched. A rollback is a deploy, so it records the restored SHA as `current` and the SHA it replaced as `previous`. Redeploying `current` changes nothing, so `previous` stays the last distinct healthy SHA. The file is replaced atomically.
+
+**Verifying before a prune**, on each server: the running SHA is the tag of the running api container (`docker inspect --format '{{.Config.Image}}' $(docker compose -p soirely ps -q api)`); it must equal `current` in the record, and `previous` must be present. If either is missing or they disagree, that environment's protected SHAs are unknown: **defer pruning**.
+
+**A host with no record** (first deploy after this change): confirm the stack is healthy (`docker compose -p soirely ps` all healthy) and that the running api tag is the SHA to record, then `deploy/healthy.sh record <that full sha>`. That sets `current` only; `previous` exists after the next successful deploy of a different SHA, and until then pruning is deferred for that environment.
 
 A deploy with `DEPLOY_REGISTRY` set that cannot pull an image exits naming the image and changes nothing; it never falls back to a host build. Rollback is `deploy/deploy.sh <older published sha>`.
 

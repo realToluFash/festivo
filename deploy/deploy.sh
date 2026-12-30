@@ -57,4 +57,7 @@ fi
   php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration
 "${compose[@]}" up -d --wait --remove-orphans
 
+# Only reached when every container above came up healthy; a failed deploy exits before this.
+"$here/healthy.sh" record "$sha"
+
 echo "Deployed $sha ($(git log -1 --format=%s "$sha"))."
