@@ -4,9 +4,9 @@ export interface PlaceKept {
   moves: (to: (y: number) => void) => () => void;
   scrolled: (y: number, width: number) => void;
   laidOut: (width: number, height: number) => void;
-  grew: (content: number) => void;
+  grew: (width: number, content: number) => void;
   touched: () => void;
-  /** What the page lists has changed: where it stands now is the place. */
+  /** What the page lists has changed: where it stands now is the place, and whether that is the end is known once the new list is laid out. */
   relisted: () => void;
 }
 
@@ -25,6 +25,7 @@ export function placeKept(follows?: Follows): PlaceKept {
   let heard: number | null = null;
   let view = { width: 0, height: 0 };
   let content = 0;
+  let listed = false;
   let wait: ReturnType<typeof setTimeout> | null = null;
 
   const atEnd = () => at > 0 && at + view.height >= content - 1;
@@ -66,8 +67,10 @@ export function placeKept(follows?: Follows): PlaceKept {
       heard ??= width;
       if (turned || wait != null) putBackSoon();
     },
-    grew: (tall) => {
+    grew: (width, tall) => {
       content = tall;
+      if (listed && wait == null && width === heard) follows?.read(at, atEnd());
+      listed = false;
       if (wait != null) putBackSoon();
     },
     touched: () => {
@@ -78,7 +81,8 @@ export function placeKept(follows?: Follows): PlaceKept {
       if (wait != null) return;
       at = putAt ?? at;
       putAt = null;
-      follows?.read(at, atEnd());
+      listed = true;
+      follows?.read(at, false);
     },
   };
 }

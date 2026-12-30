@@ -32,12 +32,12 @@ describe('the place a page keeps through a turn', () => {
     const place = placeKept();
     place.moves(to);
     place.laidOut(UPRIGHT.width, UPRIGHT.height);
-    place.grew(UPRIGHT.content);
+    place.grew(UPRIGHT.width, UPRIGHT.content);
     const turn = ({ width, height, content }: typeof UPRIGHT) => {
       place.scrolled(0, width);
       place.laidOut(width, height);
       place.scrolled(0, width);
-      place.grew(content);
+      place.grew(width, content);
       vi.runAllTimers();
     };
 
