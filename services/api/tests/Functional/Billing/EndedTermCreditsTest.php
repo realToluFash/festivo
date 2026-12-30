@@ -155,6 +155,20 @@ final class EndedTermCreditsTest extends ApiTestCase
     }
 
     #[Test]
+    public function aReplacementSavedButNotYetStartedTakesOverAndKeepsTheMonth(): void
+    {
+        $ending = $this->startContractEndingEarly();
+        $this->use(100);
+        $replacement = $this->saveContract('2026-12-28', '2027-12-27');
+
+        $this->runContractsAt('2027-01-01T00:00:00Z');
+
+        self::assertSame([Plan::Enterprise, 2900], [$this->subscription()->getPlan(), $this->balance()]);
+        self::assertNotNull(self::em()->find(Contract::class, $ending)?->getEndedAt());
+        self::assertNotNull(self::em()->find(Contract::class, $replacement->getId())?->getStartedAt());
+    }
+
+    #[Test]
     #[TestWith([true])]
     #[TestWith([false])]
     public function onASharedAccountBoughtAndSupportCreditsAndTheOtherOrganisationsMonthStay(bool $trial): void
@@ -251,6 +265,15 @@ final class EndedTermCreditsTest extends ApiTestCase
 
     private function startContract(string $startsOn, string $endsOn): Uuid
     {
+        $contract = $this->saveContract($startsOn, $endsOn);
+        self::service(ContractTerms::class)->start($contract);
+        self::em()->clear();
+
+        return $contract->getId();
+    }
+
+    private function saveContract(string $startsOn, string $endsOn): Contract
+    {
         $subscription = $this->subscription();
         $contract = new Contract(
             $subscription->getOrganisation(),
@@ -271,10 +294,8 @@ final class EndedTermCreditsTest extends ApiTestCase
         );
         self::em()->persist($contract);
         self::em()->flush();
-        self::service(ContractTerms::class)->start($contract);
-        self::em()->clear();
 
-        return $contract->getId();
+        return $contract;
     }
 
     private function runTrialsAt(string $moment): void
