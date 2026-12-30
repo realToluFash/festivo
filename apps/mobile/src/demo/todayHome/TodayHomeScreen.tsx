@@ -1,0 +1,367 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type ScrollViewInstance,
+  StyleSheet,
+  View,
+  type ViewInstance,
+  useWindowDimensions,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { SETTLED_MS } from '../../components/intoView.ts';
+import { useReadOut } from '../../components/ReadOut.tsx';
+import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
+import { useShell } from '../../components/settingsShell.ts';
+import { SwitchedNotice } from '../../components/SwitchedNotice.tsx';
+import { TitleCap } from '../../components/Text.tsx';
+import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
+import { titleSize } from '../../layout/textSize.ts';
+import { useReducedMotion } from '../../reducedMotion.ts';
+import { tokens } from '../../theme/tokens.ts';
+import { BandFirst, BandOver, useBandFitted, useBandOver } from '../BandPlace.tsx';
+import { OfflineBandBox } from '../OfflineBandBox.tsx';
+import { useCurrentPlace } from '../OrgSwitcher.tsx';
+import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
+import { FootScroll, PhoneFoot, TabFade } from '../phoneFoot.tsx';
+import { Landscape } from '../settings/Frame.tsx';
+import { PhoneTabs, PhoneTop, TopBell, UprightTop } from '../TopBars.tsx';
+import { HomeEvents } from './HomeEvents.tsx';
+import { FirstSteps, NoEventsYet } from './HomeFirst.tsx';
+import { HomeFolded } from './HomeFolded.tsx';
+import { HomeGreeting } from './HomeGreeting.tsx';
+import { HomeNeeds } from './HomeNeeds.tsx';
+import { HomeNow } from './HomeNow.tsx';
+import { BESIDE, useHomePlaces } from './homePlaces.ts';
+import { HomeSide } from './HomeSide.tsx';
+import { HomeWeek } from './HomeWeek.tsx';
+import { homeSpot, useStaysPut } from './staysPut.ts';
+import { needsOf, panelOf, todayAt } from './todayHomeRules.ts';
+import type { HomeEvent } from './todayHomeSample.ts';
+import { type Language, longDay, speechIn } from './todayHomeSpeech.ts';
+import { STATES, type StateName } from './todayHomeStates.ts';
+import { asOfWords, greetingWords, helloWords } from './todayHomeWords.ts';
+import { useTodayClock } from './useTodayClock.ts';
+
+const PHONE_FADE = 112;
+const PAD_FADE = 56;
+const FOLDED = 58;
+const PAGE_TOP = tokens.spaceSm;
+const TRIES_MS = 900;
+const PLACED_WITHIN_MS = 1500;
+
+const NONE: readonly HomeEvent[] = [];
+
+/** /demo/today in the approved look. `holds` is false in an organisation with no events of its own. */
+export function TodayHomeScreen({
+  state,
+  language,
+  holds,
+}: {
+  state: StateName;
+  language: Language;
+  holds: boolean;
+}) {
+  const speech = useMemo(() => speechIn(language), [language]);
+  const { t } = speech;
+  const start = STATES[state];
+  const events = holds ? start.events : NONE;
+  const { layout, tell } = useShell();
+  const place = useCurrentPlace();
+  const insets = useSafeAreaInsets();
+  const { fontScale } = useWindowDimensions();
+  const reduced = useReducedMotion();
+  const phone = layout === 'phone';
+  const landscape = layout === 'landscape';
+  const side = phone ? tokens.spaceXxl : tokens.space5xl;
+  const gap = phone ? tokens.spacePillEnd : tokens.spaceXl;
+  const opens = useHomePlaces(phone, tell);
+
+  const scroll = useRef<ScrollViewInstance>(null);
+  const under = useRef<ViewInstance>(null);
+  const title = useRef<ViewInstance>(null);
+  const at = useRef(0);
+  const cards = useRef({ week: 0, cards: 0 });
+  const placing = useRef(true);
+  const foldedTall = useRef(FOLDED);
+  const [up, setUp] = useState(false);
+  const [room, setRoom] = useState(0);
+
+  const covered = () => (up && panel != null ? foldedTall.current : 0);
+  const scrollTo = (y: number, animated = false) => scroll.current?.scrollTo({ y, animated });
+  const beforeChange = useStaysPut({
+    nodes: opens.nodes,
+    frame: under,
+    at,
+    covered,
+    scrolls: (key) => !key.startsWith(BESIDE),
+    scrollTo,
+  });
+  const now = useTodayClock(start.at, beforeChange);
+  const panel = panelOf(events, now);
+
+  const [asOf, setAsOf] = useState(start.asOf);
+  const [tries, setTries] = useState(false);
+  useEffect(() => {
+    if (!tries) return undefined;
+    const back = setTimeout(() => {
+      beforeChange();
+      setTries(false);
+      setAsOf(null);
+    }, TRIES_MS);
+
+    return () => clearTimeout(back);
+  });
+  const offline = asOf == null ? null : asOfWords(asOf, panel?.event ?? null, speech);
+  useReadOut(offline);
+  const band = useBandOver(
+    offline == null ? null : (
+      <OfflineBand
+        words={offline}
+        retry={t('eventsScreen.retry')}
+        side={side}
+        onRetry={() => setTries(true)}
+      />
+    ),
+    { foot: phone ? PHONE_FADE : 0 },
+  );
+
+  const [spot] = useState(homeSpot);
+  const look = () =>
+    setUp(
+      at.current > 0 && at.current >= spot.coverEnd() - (panel == null ? 0 : foldedTall.current),
+    );
+  useEffect(() => spot.moves((y) => scroll.current?.scrollTo({ y, animated: false })), [spot]);
+
+  const opensAt = start.opensAt[phone ? 'phone' : landscape ? 'onItsSide' : 'upright'];
+  const target = () => {
+    const top = opensAt === 'week' ? cards.current.week : cards.current.cards;
+
+    return Math.max(0, top - (panel == null ? 0 : foldedTall.current) - PAGE_TOP);
+  };
+  const bring = () => {
+    if (!placing.current || opensAt === 'top') return;
+    if (opensAt === 'end') scroll.current?.scrollToEnd({ animated: false });
+    else {
+      setRoom(target());
+      scrollTo(target());
+    }
+  };
+  useEffect(() => {
+    const placed = setTimeout(() => {
+      placing.current = false;
+    }, PLACED_WITHIN_MS);
+
+    return () => clearTimeout(placed);
+  }, []);
+  const [tall, setTall] = useState(0);
+
+  const toTop = () => {
+    scrollTo(0, !reduced);
+    setTimeout(() => moveScreenReaderFocus(title.current), SETTLED_MS);
+  };
+
+  const none = events.length === 0;
+  const creates = (place?.role ?? start.who.role) !== 'Member';
+  const { name } = start.who;
+  const greeting = none
+    ? {
+        day: longDay(todayAt(now), speech),
+        hello: helloWords(now, name, true, speech),
+        next: creates ? t('todayScreen.firstSub') : null,
+      }
+    : greetingWords(events, now, name, speech);
+  const shown = { now, speech, opens };
+  const week = (
+    <View
+      onLayout={({ nativeEvent }) => {
+        cards.current.week = nativeEvent.layout.y;
+        bring();
+      }}
+      testID="demo.todayHome.weekAt"
+    >
+      <HomeWeek events={events} {...shown} />
+    </View>
+  );
+  const needs = <HomeNeeds needs={needsOf(events, now)} {...shown} />;
+  const yours = <HomeEvents events={events} {...shown} />;
+
+  const foot = phone
+    ? tabBarFoot(insets.bottom) + PHONE_TAB_BAR + tokens.sizeHit
+    : PAD_FADE + insets.bottom;
+  const page = (
+    <View style={[styles.grow, styles.page]}>
+      {landscape && (
+        <View style={[styles.bell, { paddingHorizontal: side }]}>
+          <TopBell />
+        </View>
+      )}
+      <BandOver over={band}>
+        <View
+          ref={under}
+          collapsable={false}
+          style={styles.grow}
+          onLayout={({ nativeEvent }) => setTall(nativeEvent.layout.height)}
+          testID="demo.todayHome.under"
+        >
+          {panel != null && up && (
+            <HomeFolded
+              {...{ panel, now, phone, speech }}
+              onTall={(folded) => {
+                foldedTall.current = folded;
+                bring();
+              }}
+              onPress={toTop}
+            />
+          )}
+          <FootScroll
+            ref={scroll}
+            foot={foot}
+            covered={covered}
+            style={styles.grow}
+            contentContainerStyle={{
+              paddingTop: PAGE_TOP,
+              paddingHorizontal: side,
+              gap,
+              ...(room > 0 && { minHeight: tall + room - (phone ? foot : 0) }),
+            }}
+            onScroll={({ nativeEvent }) => {
+              spot.scrolled(nativeEvent.contentOffset.y, nativeEvent.layoutMeasurement.width);
+              at.current = nativeEvent.contentOffset.y;
+              look();
+            }}
+            onLayout={({ nativeEvent }) =>
+              spot.laidOut(nativeEvent.layout.width, nativeEvent.layout.height)
+            }
+            onTouchStart={() => {
+              placing.current = false;
+              spot.touched();
+            }}
+            onContentSizeChange={(_width, height) => {
+              spot.grew(height);
+              bring();
+            }}
+            scrollEventThrottle={16}
+            showsVerticalScrollIndicator={false}
+            testID="demo.todayHome.page"
+          >
+            <BandFirst band={band} above={PAGE_TOP} side={side} gap={gap} />
+            <SwitchedNotice />
+            <View
+              onLayout={({ nativeEvent: { layout: laid } }) => {
+                spot.coverEnds(laid.y + laid.height);
+                look();
+              }}
+              testID="demo.todayHome.cover"
+            >
+              {panel == null ? (
+                <HomeGreeting ref={title} phone={phone} {...greeting} />
+              ) : (
+                <HomeNow ref={title} {...{ panel, phone }} asOf={offline} {...shown} />
+              )}
+            </View>
+            {none ? (
+              creates ? (
+                <FirstSteps speech={speech} onCreate={opens.create} />
+              ) : (
+                <NoEventsYet organisation={place?.name ?? ''} speech={speech} />
+              )
+            ) : phone ? (
+              <>
+                {needs}
+                {week}
+                {yours}
+              </>
+            ) : (
+              <View
+                style={styles.columns}
+                onLayout={({ nativeEvent }) => {
+                  cards.current.cards = nativeEvent.layout.y;
+                  bring();
+                }}
+                testID="demo.todayHome.cards"
+              >
+                <View style={[styles.left, { gap }]}>
+                  {needs}
+                  {week}
+                </View>
+                <View style={styles.right}>{yours}</View>
+              </View>
+            )}
+          </FootScroll>
+          {!phone && <View style={styles.fade} pointerEvents="none" />}
+        </View>
+      </BandOver>
+    </View>
+  );
+
+  return (
+    <TitleCap.Provider value={titleSize(phone ? 28 : 30, fontScale)}>
+      {phone ? (
+        <PhoneFoot tall={PHONE_FADE}>
+          <View style={[styles.grow, styles.page]}>
+            <View style={{ paddingTop: insets.top }}>
+              <PhoneTop title={up ? t('todayScreen.tab.today') : null} />
+            </View>
+            {page}
+            <TabFade testID="demo.todayHome.fade" />
+            <PhoneTabs at="Today" bottom={tabBarFoot(insets.bottom)} />
+          </View>
+        </PhoneFoot>
+      ) : (
+        <Landscape
+          column={null}
+          at="Today"
+          sidebar={<HomeSide events={events} {...shown} />}
+          uprightTop={landscape ? undefined : <UprightTop at="Today" />}
+        >
+          {page}
+        </Landscape>
+      )}
+    </TitleCap.Provider>
+  );
+}
+
+function OfflineBand({
+  words,
+  retry,
+  side,
+  onRetry,
+}: {
+  words: string;
+  retry: string;
+  side: number;
+  onRetry: () => void;
+}) {
+  return (
+    <OfflineBandBox
+      words={words}
+      retry={retry}
+      start={side}
+      end={side}
+      pillPadding={tokens.spacePillEnd}
+      least={48}
+      style={styles.band}
+      onFitted={useBandFitted()}
+      onRetry={onRetry}
+      testID="demo.todayHome.offline"
+    />
+  );
+}
+
+const styles = StyleSheet.create({
+  grow: { flex: 1, minWidth: 0, minHeight: 0 },
+  page: { backgroundColor: BOARD.colorPage },
+  bell: { height: 60, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end' },
+  band: { backgroundImage: BOARD.bandFill },
+  columns: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXxl },
+  left: { flex: 1.25, minWidth: 0 },
+  right: { flex: 1, minWidth: 0 },
+  fade: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: PAD_FADE,
+    backgroundImage: `linear-gradient(180deg, rgba(244, 244, 247, 0) 0px, ${BOARD.colorPage} 40px)`,
+  },
+});

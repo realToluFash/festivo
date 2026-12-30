@@ -42,6 +42,8 @@ import { readEnds, waitingOf } from '../../src/demo/today/waiting.ts';
 import { waitingCover } from '../../src/kit/todayMoment.ts';
 import { RunTodayScreen } from '../../src/demo/today/RunToday.tsx';
 import { isRunState, withRun } from '../../src/demo/today/runOfShow.ts';
+import { TodayHomeRoute } from '../../src/demo/todayHome/TodayHomeRoute.tsx';
+import { type TodayLink, homeStateOf } from '../../src/demo/todayHome/homeLinks.ts';
 import { isReadsState, useNowReads } from '../../src/demo/today/nowReads.tsx';
 import type { MomentName } from '../../src/kit/today.ts';
 import type { Tab } from '../../src/components/TodayCover.tsx';
@@ -93,6 +95,13 @@ function countsOf(state: ArrivedState, live: Counts) {
 
 function isMoment(name: string | undefined): name is MomentName {
   return MOMENTS.some((moment) => moment === name);
+}
+
+function DemoToday() {
+  const link = useLocalSearchParams<TodayLink>();
+  const state = homeStateOf(link, useCurrentPlace() != null);
+
+  return state == null ? <DemoTodayScreen /> : <TodayHomeRoute state={state} link={link} />;
 }
 
 function DemoTodayScreen() {
@@ -288,7 +297,7 @@ function Told({ words, phone, onClose }: { words: string; phone: boolean; onClos
   );
 }
 
-export default withBoldText(DemoTodayScreen);
+export default withBoldText(DemoToday);
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
