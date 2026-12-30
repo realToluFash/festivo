@@ -14,7 +14,7 @@ import {
 import { openBox } from './writeForEvent.ts';
 import type { Guests } from './writeFlow.ts';
 import { WriteShell } from './WriteScreen.tsx';
-import { STARTS } from './writeStates.ts';
+import { type StateKey, STARTS } from './writeStates.ts';
 import type { Language } from './writeWords.ts';
 
 const ANSWERS_MS = 1200;
@@ -54,13 +54,19 @@ function useTriesAgain(event: string, onRead: () => void, language: Language): (
 export function WriteForEvent({
   event,
   asked,
+  typed = null,
   language,
 }: {
   event: string;
   asked: string | null;
+  /** The state whose words are in it already, with the keyboard up. */
+  typed?: StateKey | null;
   language: Language;
 }) {
-  const [{ box, times }, setOpened] = useState(() => ({ box: openBox(event, asked), times: 0 }));
+  const [{ box, times }, setOpened] = useState(() => ({
+    box: openBox(event, asked, typed == null ? undefined : STARTS[typed]().flow.written.wire),
+    times: 0,
+  }));
   const [counted, setCounted] = useState<Guests | null>(null);
   useFocusEffect(
     useCallback(() => {
@@ -81,6 +87,7 @@ export function WriteForEvent({
       begin={() => ({
         ...STARTS.new(),
         flow: box.flow,
+        typing: typed == null || 'anywhere',
         conversations: false,
         sends: told.reader.messages,
       })}

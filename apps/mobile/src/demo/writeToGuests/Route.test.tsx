@@ -27,6 +27,8 @@ import type { Composer } from './WriteComposer.tsx';
 import type { WriteFrame } from './WriteFrame.tsx';
 import type { MessagesList } from './WriteList.tsx';
 import { writtenTo } from './writeFlow.ts';
+import { ASKS_MORE } from './writeSample.ts';
+import type { StateKey } from './writeStates.ts';
 import { NOT_REPLIED, writeHref } from './writeForEvent.ts';
 
 interface Page {
@@ -119,8 +121,8 @@ vi.mock('react-native', () => ({
 }));
 vi.mock('./WriteCheck.tsx', () => ({ CheckSheet: () => null }));
 vi.mock('./WriteComposer.tsx', () => ({
-  Composer: ({ act: go, asOf, onClose }: ComponentProps<typeof Composer>) => {
-    seen(useContext(Here), { go, asOf, onClose });
+  Composer: ({ act: go, asOf, flow, typing, onClose }: ComponentProps<typeof Composer>) => {
+    seen(useContext(Here), { go, asOf, onClose, typing, written: flow.written });
 
     return null;
   },
@@ -160,6 +162,8 @@ interface Drawn {
   onNew: () => void;
   go: ComponentProps<typeof Composer>['act'];
   asOf: string | null;
+  typing: boolean;
+  written: ComponentProps<typeof Composer>['flow']['written'];
   onClose: () => void;
   systemBack: () => void;
 }
@@ -182,6 +186,7 @@ function Stack() {
           key={`${params.event}.${params.to ?? ''}`}
           event={params.event ?? ''}
           asked={params.to ?? null}
+          typed={(params.state ?? null) as StateKey | null}
           language="en"
         />
       )}
@@ -246,6 +251,19 @@ it('Back leaves for the page the box was opened from', () => {
   act(() => box().frame.leave?.());
 
   expect(names()).toEqual(['guest-list', 'overview-stages']);
+});
+
+it('opens to one guest with a state’s words typed and the keyboard up, by a link that says so', () => {
+  const id = guestsIn(begun('planning'), WEDDING)?.[0]?.id ?? '';
+  const to = { kind: 'chosen', ids: [id] };
+  at(OVERVIEW, writeHref(WEDDING, id, 'en', 'typing-one'));
+  expect([box().typing, box().written]).toEqual([
+    true,
+    expect.objectContaining({ to, wire: ASKS_MORE }),
+  ]);
+  at(OVERVIEW, writeHref(WEDDING, id, 'en'));
+
+  expect(box().written).toMatchObject({ to, wire: '' });
 });
 
 describe('Close on a reminder another page asked for (sc-190512, OV-42)', () => {

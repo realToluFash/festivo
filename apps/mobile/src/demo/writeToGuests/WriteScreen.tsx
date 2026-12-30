@@ -169,7 +169,8 @@ function Page({ start, about }: { start: Start; about: About | null }) {
   const waits = phone && stacks(fontScale);
   const [box, setBox] = useState({
     opened: 0,
-    typing: start.typing && (start.flow.cancelled > 0 ? !waits : phone),
+    typing:
+      start.typing === 'anywhere' || (start.typing && (start.flow.cancelled > 0 ? !waits : phone)),
   });
   const { page, sheet } = flow;
   const composing = page.kind === 'compose';
@@ -184,6 +185,12 @@ function Page({ start, about }: { start: Start; about: About | null }) {
   });
   const timeline = listed && automatic.shown;
   const told = about?.told ?? TOLD[start.stage === 'draft' ? 'setup' : 'planning'];
+  const [lost, setLost] = useState(start.offlineAsOf ?? null);
+  const asOf = told.offlineAsOf ?? lost;
+  const countAgain = () => {
+    setLost(null);
+    act({ do: 'counted', guests: { people: flow.people, added: flow.added, refusals: 0 } });
+  };
   const onFlow = about?.onFlow;
   useEffect(() => onFlow?.(flow), [flow, onFlow]);
   const counted = about?.counted;
@@ -344,7 +351,7 @@ function Page({ start, about }: { start: Start; about: About | null }) {
       key={box.opened}
       flow={flow}
       act={go}
-      asOf={told.offlineAsOf}
+      asOf={asOf}
       typing={box.typing}
       chipRef={chipRef}
       toRef={toRef}
@@ -376,8 +383,8 @@ function Page({ start, about }: { start: Start; about: About | null }) {
           }
           leave={about?.leave}
           ways={about?.ways}
-          offlineAsOf={told.offlineAsOf}
-          onRetry={about?.tryAgain}
+          offlineAsOf={asOf}
+          onRetry={about?.tryAgain ?? countAgain}
           holds={holds}
           ask={ask}
           onArea={(next) => {
