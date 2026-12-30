@@ -167,6 +167,7 @@ export function LayerBody({
   children: ReactNode;
   testID?: string;
 }) {
+  const phone = useShellLayout() === 'phone';
   const scroll = useRef<ScrollViewInstance>(null);
   const toEnd = useRef(startsAtEnd);
   const blank = Math.max(1, foot - FOOT_KEPT);
@@ -253,6 +254,8 @@ export function LayerBody({
         showsVerticalScrollIndicator={shows && Platform.OS === 'android'}
         persistentScrollbar={shows}
         scrollEventThrottle={16}
+        // On an iPad, iOS takes a press in a sheet's bar for its own way to the top.
+        scrollsToTop={phone}
         bounces={!hugs}
         onContentSizeChange={(_, content) => {
           seen.current.content = content;
