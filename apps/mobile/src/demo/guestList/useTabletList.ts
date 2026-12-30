@@ -7,6 +7,7 @@ import {
 } from 'react-native';
 
 import { tokens } from '../../theme/tokens.ts';
+import { useBandPlace, useKeptAsBandGoes } from '../BandPlace.tsx';
 import { useTextScale } from '../overviewStages/StageMarks.tsx';
 import { useEventKept } from './EventKept.tsx';
 import { type ListProps, useStartsAt } from './GuestListPhone.tsx';
@@ -88,6 +89,10 @@ export function useTabletList(
         },
       }),
     };
+  });
+  useKeptAsBandGoes(useBandPlace(null), scrolled.offset, (offset) => {
+    scrolled.scrolls.asked();
+    list.current?.scrollToOffset({ offset, animated: false });
   });
   const placing = useMemo(
     () => ({

@@ -22,11 +22,12 @@ export interface RowKept extends PlaceKept {
   rowGone: (id: string) => void;
 }
 
-/** A page of cards of rows that goes back, when the iPad is turned, to the row at the top of the view, however tall what stands above it has become. Above the first row it goes back to the same offset. */
+/** A page of cards of rows that goes back, when the iPad is turned, to the row at the top of the view, however tall what stands above it has become. From its end it goes back to its end, and above the first row to the same offset. */
 export function rowKept(): RowKept {
   const cards = new Map<string, Laid>();
   const rows = new Map<string, Row>();
   let at = 0;
+  let ended = false;
   /** Undefined until a turn starts, and kept through every turn after it until the page is scrolled. */
   let held: Held | null | undefined;
 
@@ -45,11 +46,13 @@ export function rowKept(): RowKept {
     if (held === undefined && was != null && was.width !== now.width) held = atTop();
   };
   const place = placeKept({
-    read: (y) => {
+    read: (y, atEnd) => {
       at = y;
+      ended = atEnd;
       held = undefined;
     },
-    put: (y) => {
+    put: (y, end) => {
+      if (ended) return end;
       const row = held == null ? undefined : rows.get(held.id);
       if (held == null || row == null) return y;
 
