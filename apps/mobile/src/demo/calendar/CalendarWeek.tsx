@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { StyleSheet, View, type ViewInstance } from 'react-native';
+import { StyleSheet, View, type ViewInstance, useWindowDimensions } from 'react-native';
 
 import { Glyph } from '../../components/Glyph.tsx';
 import { tokens } from '../../theme/tokens.ts';
@@ -18,6 +18,8 @@ export interface WeekSkin {
 }
 
 const SEVENTH = 100 / 7;
+/** A phone narrower than this has its counts closer together, so that two stay in a cell. */
+const ROOMY = 390;
 const at = (column: number) => `${column * SEVENTH}%` as const;
 
 /** From a cell's edge to its number, and on to the words under it. */
@@ -146,11 +148,20 @@ function LineOf({
   now: Date;
   speech: Speech;
 }) {
+  const tight = useWindowDimensions().width < ROOMY;
   if (line.kind === 'entry') return <EntryLine row={line.row} now={now} speech={speech} />;
   const size = skin.big ? 22 : skin.wide ? 12.5 : 12;
 
-  return line.marks.map(({ kind, count }) => (
-    <View key={kind} style={[styles.count, skin.big && styles.countBig]}>
+  return line.marks.map(({ kind, count }, index) => (
+    <View
+      key={kind}
+      style={[
+        styles.count,
+        index > 0 && { marginLeft: tight ? 3 : 5 },
+        tight && styles.countTight,
+        skin.big && styles.countBig,
+      ]}
+    >
       <KindMark kind={kind} big={skin.big} />
       <Fixed size={size} weight="semibold" figures ink={COUNT_INK[kind]}>
         {String(count)}
@@ -240,10 +251,7 @@ function Cell({
         <DayNumber day={cell.day} today={cell.day === today} open={open} skin={skin} />
       </View>
       {cell.lines.map((one, index) => (
-        <View
-          key={index}
-          style={[line(index, look.line), one.kind === 'entry' ? styles.named : styles.counts]}
-        >
+        <View key={index} style={[line(index, look.line), one.kind === 'entry' && styles.named]}>
           <LineOf line={one} skin={skin} now={now} speech={speech} />
         </View>
       ))}
@@ -481,8 +489,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   named: { gap: 5, paddingRight: tokens.spaceXs },
-  counts: { gap: 5 },
   count: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  countTight: { gap: 2 },
   countBig: { gap: 5 },
   steps: { ...StyleSheet.absoluteFill, zIndex: 2 },
   step: { position: 'absolute', zIndex: 2, backgroundColor: INK.step },
