@@ -2,7 +2,6 @@ import {
   ARRIVAL_NOTE_MAXIMUM,
   EVENT_NAME_MAXIMUM,
   type EventDraft,
-  type EventType,
   HOST_NAME_MAXIMUM,
   VENUE_ADDRESS_MAXIMUM,
   VENUE_NAME_MAXIMUM,
@@ -31,7 +30,6 @@ export type Part = (typeof PARTS)[number];
 
 /** One event as its forms hold it. Each form changes its own fields and leaves the others alone. */
 export interface Draft extends EventDraft {
-  type: EventType;
   zone: string;
   venue: string;
   address: string;
@@ -99,7 +97,7 @@ export function savedAs(part: Part, draft: Draft, event: SampleEvent): SampleEve
     case 'name':
       return { ...event, name: draft.name.trim() };
     case 'type':
-      return { ...event, type: draft.type };
+      return { ...event, type: draft.type || event.type };
     case 'currency':
       return { ...event, currency: draft.currency };
     case 'hosts':
@@ -170,11 +168,12 @@ export function settledIn(draft: Draft, moments: readonly Moment[], locale: stri
   );
 }
 
-/** An event that is saved has an end, so the end keeps its distance from every new start. */
+/** An event that is saved has an end, so the end keeps its distance from every new start. Until one is chosen on a new event, its day follows the start's. */
 export function startsAt(
   draft: Draft,
   next: { date: string; time: string },
   locale: string,
+  endChosen = true,
 ): Moved {
   const start = settledIn(
     { ...draft, startDate: next.date, startTime: next.time },
@@ -182,12 +181,22 @@ export function startsAt(
     locale,
   );
   const { startDate, startTime } = start.draft;
-  const moved = startMoved(draft, { startDate, startTime }, true, draft.zone);
+  const moved = startMoved(draft, { startDate, startTime }, endChosen, draft.zone);
 
   return { ...start, draft: { ...start.draft, endDate: moved.endDate, endTime: moved.endTime } };
 }
 
-export type Field = 'name' | 'ends' | 'venue' | 'address' | 'note' | `host${number}`;
+export type Field =
+  | 'name'
+  | 'type'
+  | 'starts'
+  | 'ends'
+  | 'venue'
+  | 'address'
+  | 'note'
+  | 'timeZone'
+  | 'currency'
+  | `host${number}`;
 
 export interface Wrong {
   field: Field;
@@ -249,7 +258,10 @@ export function wrongsIn(part: Part, draft: Draft, event: SampleEvent): readonly
   }
 }
 
-function hostsWrong(rows: readonly Host[], event: SampleEvent): Wrong[] {
+export function hostsWrong(
+  rows: readonly Host[],
+  event: Pick<SampleEvent, 'status' | 'hosts'>,
+): Wrong[] {
   const stays = keepsLastHost(event, rows.length);
 
   return hostProblems(rows.map((one) => one.name)).flatMap((problem, at): Wrong[] => {

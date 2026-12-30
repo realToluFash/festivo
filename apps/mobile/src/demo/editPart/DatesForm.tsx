@@ -1,5 +1,13 @@
 import { endMovedLine } from '@soirely/domain';
-import { type RefObject, useEffect, useRef, useState } from 'react';
+import {
+  type Dispatch,
+  type ReactNode,
+  type RefObject,
+  type SetStateAction,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import type { ViewInstance } from 'react-native';
 
 import type { Picking } from '../../components/MomentPick.tsx';
@@ -39,6 +47,15 @@ export const leftBy = ({ t, locale }: Speech, was: Draft, moved: Moved): DatesLe
 
 type Opener = RefObject<ViewInstance | null>;
 
+/** On a new event, as one card of several: the time zone has a card of its own, and nothing is chosen yet. */
+export interface AmongCards {
+  heading: ReactNode;
+  /** The day an empty calendar opens on. */
+  today: string;
+  /** Kept by the form, as the other card's time zone changes it too. */
+  left: readonly [DatesLeft, Dispatch<SetStateAction<DatesLeft>>];
+}
+
 /** The start carries the end with it, and says so. */
 export function DatesForm({
   draft,
@@ -54,6 +71,7 @@ export function DatesForm({
   ended,
   onMoment,
   onZone,
+  among,
 }: FormProps & {
   left?: DatesLeft | undefined;
   /** The list of zones opens with the form, with this searched for. */
@@ -63,15 +81,21 @@ export function DatesForm({
   ended: boolean;
   onMoment: (picking: Picking, from: Opener) => void;
   onZone: (asked: ZoneAsked, from: Opener) => void;
+  among?: AmongCards;
 }) {
   const { t, locale } = speech;
-  const [{ endMoved, changed }, setLeft] = useState(left);
+  const own = useState(left);
+  const [{ endMoved, changed }, setLeft] = among?.left ?? own;
+  const [endChosen, setEndChosen] = useState(draft.endTime !== '');
   const startDate = useRef<ViewInstance>(null);
   const startTime = useRef<ViewInstance>(null);
   const endDate = useRef<ViewInstance>(null);
   const endTime = useRef<ViewInstance>(null);
   const zoneBox = useRef<ViewInstance>(null);
+  const startError = errorAt('starts');
   const error = errorAt('ends');
+  const starts = wallAt(draft, 'starts');
+  const ends = wallAt(draft, 'ends');
   const changedTo = (moment: Moment) => {
     const time = changed[moment];
 
@@ -82,24 +106,30 @@ export function DatesForm({
   useReadOut(startChanged);
   useReadOut(replyMoves);
   useReadOut(endChanged ?? endMoved);
-  useReadOut(error);
+  useReadOut(among == null ? error : null);
 
   const takeStart = (next: Wall) => {
-    const moved = startsAt(draft, next, locale);
+    const moved = startsAt(draft, next, locale, endChosen);
     onDraft(moved.draft);
     setLeft(leftBy(speech, draft, moved));
   };
   const takeEnd = (next: Wall) => {
     const moved = settledIn({ ...draft, endDate: next.date, endTime: next.time }, ['ends'], locale);
     onDraft(moved.draft);
+    setEndChosen(true);
     setLeft({ endMoved: null, changed: moved.changed });
+  };
+  const opensOn = (moment: Moment): Wall => {
+    const { date, time } = moment === 'ends' && ends.date !== '' ? ends : starts;
+
+    return { date: date || (among?.today ?? date), time };
   };
   const pick = (moment: Moment, mode: Picking['mode'], from: Opener) =>
     onMoment(
       {
         title: timesIn(speech, draft.zone),
         mode,
-        field: wallAt(draft, moment),
+        field: opensOn(moment),
         take: moment === 'starts' ? takeStart : takeEnd,
       },
       from,
@@ -109,7 +139,7 @@ export function DatesForm({
       {
         value: draft.zone,
         typed,
-        start: wallAt(draft, 'starts'),
+        start: starts,
         onPick: (zone) => {
           const moved = settledIn({ ...draft, zone }, ['starts', 'ends'], locale);
           onDraft(moved.draft);
@@ -124,23 +154,29 @@ export function DatesForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const boxes = { hold, sent, show, speech };
-  const zone = zoneShown(speech, draft);
+  const wrongIn = ({ date, time }: Wall) =>
+    date === '' || time === ''
+      ? { date: date === '', time: time === '' }
+      : { date: true, time: ends.date === starts.date };
 
   return (
-    <PartCard dim={ended} testID={ID}>
+    <PartCard dim={ended} heading={among?.heading} testID={ID}>
       <Group>
         <LabelRow label={t('eventForm.starts')} required reads speech={speech} />
         <MomentBoxes
           {...boxes}
           field="starts"
           label={t('eventForm.starts')}
-          at={wallAt(draft, 'starts')}
+          at={starts}
+          error={startError}
+          {...(among != null && { wrong: wrongIn(starts) })}
           dateBox={startDate}
           timeBox={startTime}
           onDate={() => pick('starts', 'date', startDate)}
           onTime={() => pick('starts', 'time', startTime)}
           testID={`${ID}.starts`}
         />
+        {startError != null && <ErrorLine words={startError} testID={`${ID}.starts.error`} />}
         {startChanged != null && <MovedLine words={startChanged} testID={`${ID}.starts.changed`} />}
         {replyMoves != null && <MovedLine words={replyMoves} testID={`${ID}.replyMoves`} />}
       </Group>
@@ -150,8 +186,9 @@ export function DatesForm({
           {...boxes}
           field="ends"
           label={t('eventForm.ends')}
-          at={wallAt(draft, 'ends')}
+          at={ends}
           error={error}
+          {...(among != null && { wrong: wrongIn(ends) })}
           dateBox={endDate}
           timeBox={endTime}
           onDate={() => pick('ends', 'date', endDate)}
@@ -167,21 +204,50 @@ export function DatesForm({
           !ended && endChanged == null && <HelpLine words={t('eventForm.endsHint')} />
         )}
       </Group>
-      <Group>
-        <LabelRow label={t('eventForm.timeZone')} speech={speech} />
-        <PickBox
+      {among == null && (
+        <ZoneGroup
           ref={zoneBox}
-          says={`${t('eventForm.timeZone')}, ${zone}`}
-          shown={zone}
-          hint={t('eventForm.timeZone')}
-          glyph="down"
-          off={hold !== 'none'}
-          greys={hold === 'held'}
+          draft={draft}
+          hold={hold}
           onPress={() => askZone()}
-          testID={`${ID}.zone`}
+          speech={speech}
+          testID={ID}
         />
-        <HelpLine words={timesIn(speech, draft.zone)} testID={`${ID}.timesIn`} />
-      </Group>
+      )}
     </PartCard>
+  );
+}
+
+export function ZoneGroup({
+  ref,
+  draft,
+  hold,
+  onPress,
+  speech,
+  testID,
+}: Pick<FormProps, 'draft' | 'hold' | 'speech'> & {
+  ref: Opener;
+  onPress: () => void;
+  testID: string;
+}) {
+  const label = speech.t('eventForm.timeZone');
+  const zone = zoneShown(speech, draft);
+
+  return (
+    <Group>
+      <LabelRow label={label} speech={speech} />
+      <PickBox
+        ref={ref}
+        says={`${label}, ${zone}`}
+        shown={zone}
+        hint={label}
+        glyph="down"
+        off={hold !== 'none'}
+        greys={hold === 'held'}
+        onPress={onPress}
+        testID={`${testID}.zone`}
+      />
+      <HelpLine words={timesIn(speech, draft.zone)} testID={`${testID}.timesIn`} />
+    </Group>
   );
 }

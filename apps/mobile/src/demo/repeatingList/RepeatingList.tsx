@@ -46,8 +46,8 @@ const ROW_GAP = 1;
 const FIELD_HIGH = 48;
 
 export interface RepeatingListProps<T extends Keyed> {
-  /** Left out where the page's own title says what the list is. */
-  heading?: string;
+  /** Left out where the page's own title says what the list is. Words are drawn as the list draws them. */
+  heading?: ReactNode;
   /** Before the heading: a card's icon tile. */
   lead?: ReactNode;
   help?: string;
@@ -147,8 +147,13 @@ export function RepeatingList<T extends Keyed>({
 
   return (
     <View style={styles.list}>
-      <Shell style={drawn ? styles.partCard : styles.card} testID={testID}>
-        {heading != null && (
+      <Shell
+        style={drawn ? [styles.partCard, heading != null && styles.headed] : styles.card}
+        testID={testID}
+      >
+        {typeof heading !== 'string' ? (
+          heading
+        ) : (
           <View style={[styles.head, lead != null && styles.headLed]}>
             {lead}
             <Text size={CARD_HEADING} weight="bold" accessibilityRole="header" style={styles.grow}>
@@ -712,6 +717,7 @@ const styles = StyleSheet.create({
   none: { paddingVertical: tokens.spaceSm },
   stays: { paddingBottom: 8 },
   partCard: { paddingTop: 8, paddingHorizontal: 15, paddingBottom: 6 },
+  headed: { paddingTop: 14 },
   rule: { backgroundColor: LOOK.hair },
   handleDrawn: { marginLeft: -12, marginRight: -8 },
   removeDrawn: { marginRight: -10 },

@@ -1,5 +1,5 @@
 import { GOOGLE_MAPS_CREDIT } from '@soirely/domain';
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Pressable,
   StyleSheet,
@@ -25,8 +25,20 @@ import { Group, PartCard, TypedField } from './PartFields.tsx';
 import type { FormProps } from './partForm.ts';
 import { onOneLine } from './partLines.ts';
 import { ZoneOffer } from './PartNotice.tsx';
+import type { Draft } from './partRules.ts';
 
 const ID = 'demo.editPart.venue';
+
+export interface Places {
+  find: (typed: string) => readonly Suggestion[];
+  /** What choosing one fills in. */
+  fills: (one: Suggestion) => Pick<Draft, 'address'> & Partial<Pick<Draft, 'venue'>>;
+}
+
+const BY_NAME: Places = {
+  find: suggestionsFor,
+  fills: ({ name, address }) => ({ venue: name, address }),
+};
 
 export function VenueForm({
   event,
@@ -39,11 +51,15 @@ export function VenueForm({
   speech,
   down = false,
   offers = null,
+  places = BY_NAME,
+  heading,
 }: FormProps & {
   /** The address lookup gives no answer. */
   down?: boolean | undefined;
   /** The zone of a venue just chosen, where the event is in another. */
   offers?: string | null | undefined;
+  places?: Places;
+  heading?: ReactNode;
 }) {
   const { t } = speech;
   const { address, zone } = draft;
@@ -52,8 +68,8 @@ export function VenueForm({
   const field = useRef<TextInputInstance>(null);
   const offer = useRef<ViewInstance>(null);
   const found = useMemo(
-    () => (chosen || down || hold !== 'none' ? [] : suggestionsFor(address)),
-    [chosen, down, hold, address],
+    () => (chosen || down || hold !== 'none' ? [] : places.find(address)),
+    [chosen, down, hold, address, places],
   );
   const below =
     found.length > 0 ? t('eventForm.venueSuggestionsBelow', { count: found.length }) : null;
@@ -79,7 +95,7 @@ export function VenueForm({
   const toAddress = () => setTimeout(() => moveScreenReaderFocus(field.current), SHOWN_MS);
   const choose = (one: Suggestion) => {
     if (picksHeld()) return;
-    onDraft({ venue: one.name, address: one.address });
+    onDraft(places.fills(one));
     setChosen(true);
     putKeysAway();
     if (one.timeZone === zone) {
@@ -92,7 +108,7 @@ export function VenueForm({
   const shared = { sent, hold, speech };
 
   return (
-    <PartCard testID={ID}>
+    <PartCard heading={heading} testID={ID}>
       <Group>
         <TypedField
           {...shared}

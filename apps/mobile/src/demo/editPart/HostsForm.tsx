@@ -1,5 +1,5 @@
 import { HOSTS_MAXIMUM, hostNameOf, keepsLastHost } from '@soirely/domain';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { StyleSheet, type TextInputInstance, View } from 'react-native';
 
 import { focusNewField } from '../../components/Field.tsx';
@@ -35,11 +35,17 @@ export function HostsForm({
   sent,
   speech,
   onDragging,
-}: FormProps & { onDragging: (dragging: boolean) => void }) {
+  heading,
+}: FormProps & {
+  onDragging: (dragging: boolean) => void;
+  /** On a new event, which has other cards: one host alone is not required, and an empty row says what goes in it. */
+  heading?: ReactNode;
+}) {
   const { t } = speech;
   const { hosts } = draft;
   const count = hosts.items.length;
   const stays = keepsLastHost(event, count);
+  const bare = stays || (heading != null && count === 1);
   const [fresh, setFresh] = useState<number | null>(null);
   const [label, setLabel] = useState(LABEL);
   const field = useRef<TextInputInstance>(null);
@@ -49,6 +55,7 @@ export function HostsForm({
 
   return (
     <RepeatingList
+      heading={heading}
       help={t('eventHosts.explainer')}
       draft={hosts}
       onDraft={(next) => onDraft({ hosts: next })}
@@ -62,7 +69,8 @@ export function HostsForm({
             sent={sent}
             {...fieldLabel(speech, at, count)}
             required={count > 1}
-            bare={stays}
+            bare={bare}
+            {...(heading != null && { placeholder: fieldLabel(speech, at, count).label })}
             onLabel={setLabel}
             value={one.name}
             onChange={(typed) =>
@@ -101,7 +109,7 @@ export function HostsForm({
       onDragging={onDragging}
       words={listWords(speech)}
       off={hold !== 'none'}
-      fieldAt={stays ? 0 : label + FIELD_GAP}
+      fieldAt={bare ? 0 : label + FIELD_GAP}
       testID={ID}
     />
   );

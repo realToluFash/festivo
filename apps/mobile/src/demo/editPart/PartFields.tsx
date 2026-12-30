@@ -33,15 +33,22 @@ export const requiredWord = ({ t }: Speech): string => t('sso.requiredWord');
 
 export function PartCard({
   dim = false,
+  heading,
   children,
   testID,
 }: {
   dim?: boolean;
+  /** Where its form has other cards. */
+  heading?: ReactNode;
   children: ReactNode;
   testID?: string;
 }) {
   return (
-    <Card style={[styles.card, dim && styles.dim]} {...(testID != null && { testID })}>
+    <Card
+      style={[styles.card, heading != null && styles.headed, dim && styles.dim]}
+      {...(testID != null && { testID })}
+    >
+      {heading}
       {children}
     </Card>
   );
@@ -94,6 +101,25 @@ export function LabelRow({
 const sentTo = (sent: Sent | null, field: Field, first: boolean) =>
   sent != null && (sent.field === field || (first && sent.field === 'first')) ? sent : null;
 
+/** A box is reached by the screen reader as a field is by the cursor. */
+export function useSentToBox(
+  to: Sent | null,
+  box: RefObject<ViewInstance | null>,
+  show: FormProps['show'],
+) {
+  useEffect(() => {
+    if (to == null) return undefined;
+    show(box.current);
+    const move = () => moveScreenReaderFocus(box.current);
+    if (to.words != null) return sayThenMove(to.words, move);
+    move();
+
+    return undefined;
+    // Only a new place to go to is news, not another way of scrolling there.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [to]);
+}
+
 export function TypedField({
   field,
   first = false,
@@ -137,6 +163,7 @@ export function TypedField({
   TextFieldProps,
   | 'grows'
   | 'multiline'
+  | 'placeholder'
   | 'autoCorrect'
   | 'autoCapitalize'
   | 'returnKeyType'
@@ -210,6 +237,7 @@ const NARROW = 380;
 const TIME_WIDE = { narrow: 96, usual: 108 };
 /** On a phone a day written in figures alone would break beside a time from here. */
 const APART_FROM = 1.3;
+const BOTH = { date: true, time: true };
 
 export function MomentBoxes({
   field,
@@ -218,6 +246,7 @@ export function MomentBoxes({
   label,
   at,
   error = null,
+  wrong = BOTH,
   hold,
   dateBox,
   timeBox,
@@ -228,8 +257,11 @@ export function MomentBoxes({
 }: {
   field: 'starts' | 'ends';
   label: string;
+  /** Empty until it is chosen, on a new event. */
   at: { date: string; time: string };
   error?: string | null;
+  /** Which of the two the error is about. */
+  wrong?: Readonly<Record<'date' | 'time', boolean>>;
   hold: Hold;
   dateBox: RefObject<ViewInstance | null>;
   timeBox: RefObject<ViewInstance | null>;
@@ -243,24 +275,16 @@ export function MomentBoxes({
   const stacked = useStacked() || (phone && large);
   const { width } = useWindowDimensions();
   const wide = useMarkSize(width < NARROW ? TIME_WIDE.narrow : TIME_WIDE.usual);
-  const to = field === 'ends' ? sentTo(sent, 'ends', false) : sent?.field === 'first' ? sent : null;
-  useEffect(() => {
-    if (to == null) return undefined;
-    show(dateBox.current);
-    const move = () => moveScreenReaderFocus(dateBox.current);
-    if (to.words != null) return sayThenMove(to.words, move);
-    move();
-
-    return undefined;
-    // Only a new place to go to is news, not another way of scrolling there.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [to]);
-  const day = fieldDay(speech, at.date);
-  const box = (part: string, shown: string) => ({
-    says: `${label}, ${part}, ${shown}`,
+  useSentToBox(
+    sentTo(sent, field, field === 'starts'),
+    error != null && !wrong.date ? timeBox : dateBox,
+    show,
+  );
+  const box = (key: 'date' | 'time', part: string, shown: string | null) => ({
+    says: `${label}, ${part}, ${shown ?? t('eventForm.notChosen')}`,
     shown,
     hint: part,
-    error,
+    error: wrong[key] ? error : null,
     off: hold !== 'none',
     greys: hold === 'held',
   });
@@ -269,7 +293,7 @@ export function MomentBoxes({
     <View style={[styles.pair, stacked && styles.pairStacked]}>
       <PickBox
         ref={dateBox}
-        {...box(t('eventForm.date'), day)}
+        {...box('date', t('eventForm.date'), at.date === '' ? null : fieldDay(speech, at.date))}
         glyph="calendar"
         onPress={onDate}
         style={!stacked && styles.grow}
@@ -277,7 +301,7 @@ export function MomentBoxes({
       />
       <PickBox
         ref={timeBox}
-        {...box(t('eventForm.time'), at.time)}
+        {...box('time', t('eventForm.time'), at.time || null)}
         glyph="clock"
         onPress={onTime}
         style={!stacked && { width: wide }}
@@ -404,6 +428,7 @@ const styles = StyleSheet.create({
   shrink: { flexShrink: 1 },
   pressed: { opacity: tokens.opacityPressed },
   card: { paddingTop: 8, paddingHorizontal: 15, paddingBottom: 6 },
+  headed: { paddingTop: 14 },
   dim: { opacity: 0.55 },
   group: { gap: FIELD_GAP, paddingTop: 8, paddingBottom: 12 },
   label: { minHeight: 22, flexDirection: 'row', alignItems: 'center', gap: 8 },
