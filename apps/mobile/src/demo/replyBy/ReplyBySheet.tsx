@@ -46,6 +46,8 @@ export interface Refused {
   locks: boolean;
   /** The latest version is being read. */
   waits: boolean;
+  /** The sheet is asked to leave while the latest version is being read. */
+  onLeave: () => void;
   question: {
     title: string;
     line: string;
@@ -158,9 +160,11 @@ export function ReplyBySheet({
   const back = () => {
     if (refused?.question != null) refused.question.onKeep();
     else if (question != null) setQuestion(null);
-    else if (saving === 'onItsWay') return;
-    else if (changed) setQuestion('discard');
-    else onClose();
+    else if (saving !== 'onItsWay') {
+      if (refused?.waits === true) refused.onLeave();
+      if (changed) setQuestion('discard');
+      else onClose();
+    }
   };
   const choose = () => {
     rememberOpener(box);

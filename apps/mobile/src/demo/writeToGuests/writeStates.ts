@@ -15,6 +15,7 @@ import {
   ASKS_MORE,
   ASKS_MOST,
   BALANCE,
+  BEGUN,
   CHOSEN,
   EVENT,
   SAVED,
@@ -98,6 +99,16 @@ export const BOARD_OF = {
   'typing-chosen': null,
   'typing-matching': null,
   'typing-offline': null,
+  unsent: null,
+  'unsent-titled': null,
+  'unsent-long-name': null,
+  'unsent-chosen': null,
+  'unsent-empty': null,
+  'unsent-greeting': null,
+  'unsent-greeting-alone': null,
+  'unsent-link': null,
+  'unsent-address': null,
+  'unsent-long-word': null,
 } as const;
 /** Drawn with a guest’s page, by its numbers (sc-190519). */
 export const DRAWN_THERE = {
@@ -110,6 +121,13 @@ export const DRAWN_THERE = {
   'typing-chosen': '173 and 174',
   'typing-matching': '173 and 174',
   'typing-offline': '173 and 174',
+  unsent: '189',
+  'unsent-titled': '190',
+  'unsent-long-name': '191',
+  'unsent-chosen': '192',
+  'unsent-empty': '193',
+  'unsent-greeting': '198',
+  'unsent-greeting-alone': '199',
 } as const;
 /** Drawn again since: once the event was named on them, and once the credits said what they cover. */
 export const DRAWN_AGAIN = {
@@ -244,6 +262,14 @@ const UNFINISHED: Draft = {
   written: { ...FRESH, wire: WIRE },
 };
 const FIRST: Draft = { id: 'draft-1', written: SHUTTLES };
+const begun = (wire: string, title = '', ids: readonly string[] = ['abimbola-lawal']): Start => ({
+  ...BASE,
+  flow: {
+    ...GOES_LATER,
+    made: 1,
+    drafts: [{ id: 'draft-1', written: { ...FRESH, to: { kind: 'chosen', ids }, title, wire } }],
+  },
+});
 const TICKED: To = { kind: 'chosen', ids: CHOSEN };
 const asking = (...ids: readonly string[]): Written => ({
   ...FRESH,
@@ -444,4 +470,14 @@ export const STARTS: Readonly<Record<StateKey, () => Start>> = {
       sheet: 'to',
     }),
   }),
+  unsent: () => begun(BEGUN.asks),
+  'unsent-titled': () => begun(BEGUN.kitchen, 'Your reply by Thursday'),
+  'unsent-long-name': () => begun(BEGUN.kitchen, '', ['chief-mrs-folasade-okonkwo-williams']),
+  'unsent-chosen': () => begun(BEGUN.shuttle, '', CHOSEN),
+  'unsent-empty': () => begun(''),
+  'unsent-greeting': () => begun(BEGUN.greets),
+  'unsent-greeting-alone': () => begun(BEGUN.greetingAlone),
+  'unsent-link': () => begun(BEGUN.link),
+  'unsent-address': () => begun(BEGUN.address),
+  'unsent-long-word': () => begun(BEGUN.longWord),
 };
