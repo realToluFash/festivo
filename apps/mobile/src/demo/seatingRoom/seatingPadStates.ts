@@ -67,6 +67,7 @@ const search = (typed: string, unsure = false): Step => ({
 });
 const view = (to: Pad['view']): Step => ({ pad: 'view', view: to });
 const TRAY: Act = { act: 'tray', open: true };
+const INCLUDE: Act = { act: 'filter', filter: { unsure: true } };
 const HEARD: Act = { act: 'heard' };
 const SEAT: Step = { pad: 'mode', mode: 'seat' };
 const SHUT: Act = { act: 'tray', open: false };
@@ -261,7 +262,13 @@ const DRAWN = {
       more: { endOfList: true },
     }),
   ],
-  nobody: [['SeatingRefined', 5], () => found('Xavier')],
+  'nobody-coming': [['SeatingEmptySearch', '176, 179'], () => found('Williams')],
+  'unsure-included': [
+    ['SeatingEmptySearch', '177, 180'],
+    () => padPlayed(found('Williams'), INCLUDE),
+  ],
+  nobody: [['SeatingEmptySearch', '178, 181'], () => found('Xavier', true)],
+  'no-reply-included': [null, () => padPlayed(found('Nadia'), INCLUDE)],
   both: [['SeatingRefined', 6], () => found('Obi')],
   'seat-lost': [
     ['SeatingRefined', 7],
@@ -322,6 +329,10 @@ const DRAWN = {
   'view-seat': [
     ['SeatingRefinedPlan', 2],
     () => padPlayed(room(WEDDING, { may: VIEW_ONLY }), TRAY, search('Marta'), showSeat(MARTA)),
+  ],
+  'view-nobody-coming': [
+    null,
+    () => padPlayed(room(WEDDING, { may: VIEW_ONLY }), TRAY, search('Williams')),
   ],
   offline: [['SeatingRefinedPlan', 3], () => padPlayed(room(), OFF)],
   empty: [
@@ -423,6 +434,8 @@ export function padStartOf(state: string | undefined, language: Language): PadSt
   return 'pad' in made ? { ...plain, ...made.more, pad: made.pad } : { ...plain, pad: made };
 }
 
+const LOOKS_ONLY: readonly PadKey[] = ['view', 'view-seat', 'view-nobody-coming'];
+
 export function padLooksOnly(state: string | undefined): boolean {
-  return state === 'view' || state === 'view-seat';
+  return LOOKS_ONLY.some((key) => key === state);
 }

@@ -183,13 +183,39 @@ describe('what each board counts', () => {
   it.each<[StateKey, number[] | null]>([
     ['found', [1, 0]],
     ['both', [1, 1]],
+    ['nobody-coming', [0, 0]],
+    ['unsure-included', [0, 2]],
     ['nobody', [0, 0]],
+    ['no-reply-included', [0, 1]],
+    ['view-nobody-coming', [0, 0]],
     ['seat-lost', [0, 1]],
     ['needs', [0, 2]],
     ['view-search', [1, 0]],
     ['picked', null],
   ])('%s finds %j', (state, found) => {
     expect(resultsAt(state)).toEqual(found);
+  });
+
+  it('has the switch on once those left out are included, and where nobody at all matches', () => {
+    const on = STATE_KEYS.filter((state) => floorAt(state).filter.unsure);
+
+    expect(on).toEqual(
+      expect.arrayContaining([
+        'unsure-included',
+        'nobody',
+        'no-reply-included',
+      ] satisfies StateKey[]),
+    );
+    expect(on).not.toContain('nobody-coming');
+    expect(floorAt('unsure-included')).toEqual(
+      played(floorAt('nobody-coming'), { act: 'filter', filter: { unsure: true } }),
+    );
+  });
+
+  it('opens with the keyboard up at the search on a small phone, and over no other', () => {
+    const typing = STATE_KEYS.filter((state) => startOf(state, 'en').typing === 'search');
+
+    expect(typing).toEqual(['nobody-coming-keyboard']);
   });
 
   it('shows each need with its person, and to nobody without both permissions', () => {
