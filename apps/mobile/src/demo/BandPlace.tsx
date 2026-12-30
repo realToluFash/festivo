@@ -156,7 +156,7 @@ export function useBandPlace(needs: number | null, page: Page = 'under'): Band {
   const { moving, tall, over, offline, at } = useContext(PlaceKept);
   useBandNeeds(needs, page);
 
-  return at === page ? { moving, tall, over, offline } : { ...NONE, offline };
+  return at === page ? { moving, tall, over, offline } : { ...NONE, over, offline };
 }
 
 /** Once online, the band goes, from the page's scroll or from over it, and all under it comes up by its height: what was read stays where it was, or the page is at its top. */

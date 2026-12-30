@@ -237,6 +237,19 @@ describe('what was read once the band has gone, from the page’s scroll or from
     expect(after(offset, online, PAGE - BAND)).toEqual(wentTo);
   });
 
+  it.each([
+    ['both of two pages side by side under it', null, [40, 40]],
+    ['the page in front alone where the band moves with it', PAGE, [40]],
+  ])('moves %s', (_, over, wentTo) => {
+    page.wentTo = [];
+    page.offset.current = 0;
+    draw(null, { over });
+    page.offset.current = BAND + 40;
+    draw(null, { over, offline: false });
+
+    expect(page.wentTo).toEqual(wentTo);
+  });
+
   it('needs no move where the band goes back over the page', () => {
     expect(after(BAND + 40, () => draw(PAGE - BAND))).toEqual([]);
   });

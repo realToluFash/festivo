@@ -400,6 +400,24 @@ describe('Who’s here on an iPad from the first accessibility size on (sc-19051
       },
     );
 
+    it.each([
+      ['upright', UPRIGHT, ACROSS],
+      ['on its side', ACROSS, UPRIGHT],
+    ])('stays at the end of a list cut to two by a filter, first read %s', (_, first, next) => {
+      at.kind = first === UPRIGHT ? 'tabletPortrait' : 'tabletLandscape';
+      open('day');
+      press('demo.whosHere.filter.notHere');
+      layOut(first);
+      expect(places(first)).toHaveLength(2);
+      const end = tallOf(first) - first.tall;
+      scrollTo(end, first);
+
+      for (const way of [next, first, next]) {
+        turn(way);
+        expect(at.scrolledTo).toBe(tallOf(way) - way.tall);
+      }
+    });
+
     it('goes by the row again once the page is moved off its end', () => {
       open('day', 'stations');
       layOut(UPRIGHT);

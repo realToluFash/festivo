@@ -52,9 +52,9 @@ export function rowKept(): RowKept {
       held = undefined;
     },
     put: (y, end) => {
+      if (ended) return end;
       const row = held == null ? undefined : rows.get(held.id);
       if (held == null || row == null) return y;
-      if (ended) return end;
 
       return topOf(row) + (held.into > 0 ? (held.into * row.height) / held.height : held.into);
     },
