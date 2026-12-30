@@ -12,6 +12,7 @@ import {
   useStacked,
 } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
+import { useWidths } from '../overviewStages/useWidths.ts';
 import { Pressable } from '../pressedRow.tsx';
 import { across } from '../todayHome/HomeParts.tsx';
 import { PILL } from '../todayHome/homeWash.ts';
@@ -35,6 +36,7 @@ import { WhitePill, wordsHeld } from './EventsParts.tsx';
 const ON = tokens.colorInkOnDark;
 /** The tiles only repeat the dates, so they stop growing here. */
 const DAY_TEXT = 1.35;
+const COLUMN_LEAST = 150;
 
 function TagPill({ tag: { kind, words } }: { tag: Tag }) {
   const live = kind === 'live';
@@ -138,6 +140,57 @@ function DayTiles({ event, now, speech }: { event: Listed; now: Date; speech: Sp
   );
 }
 
+/** What it waits for beside its button, or over it where the button would leave the words too narrow a column. */
+function Guide({
+  event,
+  step,
+  speech,
+  goes,
+}: {
+  event: Listed;
+  step: Exclude<Step, { kind: 'next' }>;
+  speech: Speech;
+  goes: Goes;
+}) {
+  const big = useStacked();
+  const { widths, onWidth } = useWidths();
+  const { line, action } = guideWords(step, speech);
+  const { row, act } = widths;
+  const narrow = row != null && act != null && row - act - tokens.spaceLg < COLUMN_LEAST;
+  const under = big || (action != null && narrow);
+
+  return (
+    <View
+      style={[styles.foot, styles.guide, under && styles.guideStacked]}
+      onLayout={onWidth('row')}
+      testID="demo.eventsHome.card.guide"
+    >
+      <Words
+        size={14.5}
+        line={1.4}
+        weight="medium"
+        ink={ON}
+        accessible
+        style={under ? null : styles.grow}
+        testID="demo.eventsHome.card.step"
+      >
+        {line}
+      </Words>
+      {action != null && (
+        <View style={styles.whole} onLayout={onWidth('act')} testID="demo.eventsHome.card.acts">
+          <WhitePill
+            ref={goes.from(`act.${event.id}`)}
+            label={action}
+            says={`${action}, ${event.name}`}
+            onPress={() => goes.step(event, step, `act.${event.id}`)}
+            testID="demo.eventsHome.card.act"
+          />
+        </View>
+      )}
+    </View>
+  );
+}
+
 function Foot({
   event,
   step,
@@ -155,7 +208,6 @@ function Foot({
   speech: Speech;
   goes: Goes;
 }) {
-  const big = useStacked();
   const { t } = speech;
   if (cue != null)
     return (
@@ -164,34 +216,7 @@ function Foot({
       </View>
     );
   if (step == null) return null;
-  if (step.kind !== 'next') {
-    const { line, action } = guideWords(step, speech);
-
-    return (
-      <View style={[styles.foot, styles.guide, big && styles.guideStacked]}>
-        <Words
-          size={14.5}
-          line={1.4}
-          weight="medium"
-          ink={ON}
-          accessible
-          style={big ? null : styles.grow}
-          testID="demo.eventsHome.card.step"
-        >
-          {line}
-        </Words>
-        {action != null && (
-          <WhitePill
-            ref={goes.from(`act.${event.id}`)}
-            label={action}
-            says={`${action}, ${event.name}`}
-            onPress={() => goes.step(event, step, `act.${event.id}`)}
-            testID="demo.eventsHome.card.act"
-          />
-        )}
-      </View>
-    );
-  }
+  if (step.kind !== 'next') return <Guide {...{ event, step, speech, goes }} />;
   const { title, when } = nextWords(event, step, now, speech);
   const owned = step.next.of === 'due' && step.next.yours;
   const [you, late] = [t('timeline.owner_you'), t('timeline.overdue')];
@@ -309,6 +334,7 @@ export function EventsCard({
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   shrink: { flexShrink: 1, minWidth: 0 },
+  whole: { maxWidth: '100%' },
   pressed: { opacity: tokens.opacityPressed },
   fromTop: { alignItems: 'flex-start' },
   shadow: { borderRadius: BOARD.radiusCover, boxShadow: BOARD.coverShadow },

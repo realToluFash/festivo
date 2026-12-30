@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { type ReactNode, act } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
+import type { ViewStyle } from 'react-native';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { speechIn } from '../todayHome/todayHomeSpeech.ts';
@@ -14,6 +15,7 @@ import { EventsRow } from './EventsRows.tsx';
 interface Drawn {
   children?: ReactNode;
   testID?: string;
+  style?: unknown;
   weight?: string;
   accessibilityLabel?: string;
   onPress?: () => void;
@@ -21,19 +23,21 @@ interface Drawn {
 }
 
 const ROW = 303;
-const device = vi.hoisted(() => ({ said: [] as string[], wide: 0 }));
+const device = vi.hoisted(() => ({ said: [] as string[], wide: 0, button: 0 }));
 
 vi.mock('react-native', async () => {
   const { useLayoutEffect, useRef } = await import('react');
 
   return {
     StyleSheet: { create: (styles: unknown) => styles },
-    View: ({ children, testID, accessibilityLabel, onLayout }: Drawn) => {
+    View: ({ children, testID, style, accessibilityLabel, onLayout }: Drawn) => {
       const laid = useRef(onLayout);
-      useLayoutEffect(() => laid.current?.({ nativeEvent: { layout: { width: ROW } } }), []);
+      const width = testID === 'demo.eventsHome.card.acts' ? device.button : ROW;
+      useLayoutEffect(() => laid.current?.({ nativeEvent: { layout: { width } } }), [width]);
+      const { flexDirection } = Object.assign({}, ...[style].flat(3)) as ViewStyle;
 
       return (
-        <div data-testid={testID} aria-label={accessibilityLabel}>
+        <div data-testid={testID} data-way={flexDirection} aria-label={accessibilityLabel}>
           {children}
         </div>
       );
@@ -162,10 +166,10 @@ const drawRow = (state: StateName, id: string, query: string | null = null) => {
 
   return event;
 };
-const drawCard = (state: StateName) => {
+const drawCard = (state: StateName, tab: 'upcoming' | 'drafts' = 'upcoming') => {
   const { now, home, on } = at(state);
-  const [event] = home.upcoming;
-  if (event == null) throw new Error('nothing upcoming');
+  const [event] = home[tab];
+  if (event == null) throw new Error(`nothing in ${tab}`);
   act(() =>
     root.render(
       <EventsCard
@@ -189,6 +193,7 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   device.said = [];
   device.wide = 0;
+  device.button = 0;
   Object.values(goes).forEach(
     (way) => typeof way === 'function' && vi.isMockFunction(way) && way.mockClear(),
   );
@@ -250,6 +255,20 @@ describe('what a row leads to (sc-204075)', () => {
     expect(drawn('step.evt-wed-4')?.getAttribute('aria-label')).toBe(
       'Next up: Picks close · today',
     );
+  });
+});
+
+describe('what a draft waits for (sc-204075)', () => {
+  it('stands beside its button, and over it where that would leave the words too narrow', () => {
+    device.button = 137;
+    drawCard('draftEnded', 'drafts');
+    expect(drawn('card.guide')?.dataset.way).toBe('row');
+
+    act(() => root.unmount());
+    root = createRoot(box);
+    device.button = 160;
+    drawCard('draftEnded', 'drafts');
+    expect(drawn('card.guide')?.dataset.way).toBe('column');
   });
 });
 
