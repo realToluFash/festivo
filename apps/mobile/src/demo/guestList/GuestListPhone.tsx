@@ -11,7 +11,6 @@ import {
   FlatList,
   type FlatListInstance,
   type LayoutChangeEvent,
-  Pressable,
   RefreshControl,
   StyleSheet,
   type TextInputInstance,
@@ -42,6 +41,7 @@ import {
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { useBandPlace, useKeptAsBandGoes } from '../BandPlace.tsx';
 import { type TakesPress, usePressEnds } from '../phoneFoot.tsx';
+import { Pressable } from '../pressedRow.tsx';
 import { EventKept, useEventKept } from './EventKept.tsx';
 import { FOOT_FADE } from './footFade.ts';
 import {

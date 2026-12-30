@@ -2,7 +2,6 @@ import { type ReactNode, type RefObject, useRef, useState } from 'react';
 import {
   type LayoutChangeEvent,
   Platform,
-  Pressable,
   type StyleProp,
   StyleSheet,
   type TextInputInstance,
@@ -32,6 +31,7 @@ import {
   useTextScale,
 } from '../overviewStages/StageMarks.tsx';
 import { BOARD, jewelFill } from '../overviewStages/overviewStagesTokens.ts';
+import { Pressable } from '../pressedRow.tsx';
 import { WholeLine } from '../WholeLine.tsx';
 import { menuWidth } from './grownRows.ts';
 import { FittedWords, NameWords } from './WholeNames.tsx';
