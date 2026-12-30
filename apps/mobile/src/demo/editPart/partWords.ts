@@ -1,7 +1,8 @@
 import { cityWords } from '@soirely/domain';
 
 import { cityOf } from '../enquiries/TellClientModel.ts';
-import { type ListWords, LIST_WORDS } from '../repeatingList/repeatingListRules.ts';
+import { type HostKey, hostSaid } from '../repeatingList/hostWords.ts';
+import type { ListWords } from '../repeatingList/repeatingListRules.ts';
 import type { Language, Speech } from '../replyBy/replyByWords.ts';
 
 /** sc-190515's copy of 23 and 29 Dec. Every other word is read from the app's catalogue. */
@@ -69,24 +70,24 @@ export function cityTime({ t, language }: Speech, zone: string): string {
   return t('eventMessages.cityTime', cityWords(cityOf(zone, language), language, zone));
 }
 
-/** The story has no translation yet of what a move says without the name, or of the handle, so those say the nearest the app has. */
 export function listWords({ t, language }: Speech): ListWords {
-  if (language === 'en') return LIST_WORDS;
+  const own = (key: HostKey, values?: Parameters<typeof hostSaid>[2]) =>
+    hostSaid(language, key, values);
 
   return {
     undo: t('toast.undo'),
-    undoNamed: (name) => `${t('toast.undo')}, ${name}`,
-    undoBelow: null,
-    back: null,
+    undoNamed: (name) => own('undo', { name }),
+    undoBelow: own('undoBelow'),
+    back: (name) => own('back', { name }),
     moved: (name, position, count) => t('eventHosts.moved', { name, position, count }),
-    moveUp: null,
-    moveDown: null,
+    moveUp: own('up'),
+    moveDown: own('down'),
     moveUpNamed: (name) => t('eventHosts.moveUp', { name }),
     moveDownNamed: (name) => t('eventHosts.moveDown', { name }),
-    reorder: (name, position) => `${t('eventHosts.label', { position })}, ${name}`,
-    reorderHint: null,
+    reorder: (name, position, count) => own('reorder', { name, position, count }),
+    reorderHint: own('hint'),
     remove: t('eventHosts.remove'),
     removeNamed: (name) => t('eventHosts.removeNamed', { name }),
-    keep: (name) => `${t('eventEdit.keepEditing')}, ${name}`,
+    keep: (name) => own('keep', { name }),
   };
 }

@@ -619,6 +619,7 @@ describe('Hosted by', () => {
 
   it('says who went in the reader’s own language, with a name or without', () => {
     draw('hosts', { language: 'fr' });
+    expect(host.textContent).toContain('Nom de l’hôte');
     press('hosts.row.1.remove');
     expect(at('hosts.undo')?.textContent).toContain('Vous avez retiré Tunde Bakare.');
     press('hosts.add');

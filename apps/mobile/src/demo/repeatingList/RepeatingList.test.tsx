@@ -59,7 +59,7 @@ const ONE = draftOf<Host>([{ key: 1, name: 'Adaeze Obi' }]);
 const FRENCH = {
   ...LIST_WORDS,
   undo: 'Annuler',
-  undoBelow: null,
+  undoBelow: 'Annuler se trouve sous la liste.',
   removeNamed: (name: string) => `Retirer ${name}`,
 };
 
@@ -159,7 +159,7 @@ describe.each([
     expect(at('row.1.remove')?.getAttribute('aria-label')).toBe('Retirer Tunde Bakare');
     press('row.1.remove');
     expect(says()).toContain('Annuler');
-    expect(heard).toEqual(['Tunde Bakare removed.']);
+    expect(heard).toEqual(['Tunde Bakare removed. Annuler se trouve sous la liste.']);
   });
 
   it('says how many it takes in place of adding more', () => {
