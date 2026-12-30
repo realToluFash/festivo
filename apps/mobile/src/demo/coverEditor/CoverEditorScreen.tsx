@@ -8,7 +8,6 @@ import { putKeysAway } from '../../components/keyboardWatch.ts';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { useShell } from '../../components/settingsShell.ts';
 import { useSendingWords } from '../../components/ReadOut.tsx';
-import { useFocusBack } from '../../components/Sheet.tsx';
 import { useSystemBack } from '../../components/useSystemBack.ts';
 import type { TextHandle } from '../../components/Text.tsx';
 import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
@@ -24,52 +23,40 @@ import { StageToast } from '../overviewStages/StageToast.tsx';
 import { Landscape } from '../settings/Frame.tsx';
 import { AboutPage, NewEventForm } from './CoverBehind.tsx';
 import { LOOK, PillButton } from './CoverEditorKit.tsx';
-import { CoverPartBody, type PartActions } from './CoverPart.tsx';
+import { CoverPartBody } from './CoverPart.tsx';
 import { CropEditor } from './CropEditor.tsx';
 import { BarTitle, EditorBar } from './EditorBar.tsx';
 import {
   type CoverState,
   type Device,
   type Flow,
-  OPENS_MS,
   type PhotoKey,
   SAVE_MS,
-  SLOW_OPENS_MS,
-  SLOW_UPLOAD_MS,
   STATES,
   type Step,
-  UPLOAD_MS,
-  adjusting,
-  describedAs,
   done,
   editorCancelled,
   editorDiscarded,
   editorKept,
   framed,
   guestWarning,
-  guestsMayOpen,
   notSaved,
-  opened,
   partCancelled,
   partChanged,
   partVerb,
-  picked,
-  removed,
   reopened,
   save,
   saveAnswered,
   PART_BAR,
   saveFails,
   saysWhatGuestsLose,
-  showsStale,
   startOf,
-  uploadAnswer,
-  uploadAnswered,
 } from './coverEditorRules.ts';
 import type { Language } from '../writeToGuests/writeWords.ts';
 import { CoverSpeech, useCoverLanguage, useCoverWords } from './CoverSpeech.tsx';
 import { PartScroll, partSight } from './PartScroll.tsx';
 import { PartWindow } from './PartWindow.tsx';
+import { useCropping } from './useCropping.ts';
 
 const NOW = '2026-10-24T09:41:00Z';
 const TO_EVENT = '/demo/overview-stages?state=planning';
@@ -137,7 +124,6 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
   const [leaving, setLeaving] = useState(false);
   const [more, setMore] = useState(false);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  const slow = useRef(true);
   const coverRow = useRef<ViewInstance>(null);
   const barTitle = useRef<TextHandle>(null);
   const pageTitle = useRef<TextHandle>(null);
@@ -180,32 +166,6 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
     return () => all.forEach(clearTimeout);
   }, []);
 
-  const opening = flow.editor?.opening === true;
-  useEffect(() => {
-    if (!opening) return;
-    const after = slow.current && state === 'opening' ? SLOW_OPENS_MS : OPENS_MS;
-    slow.current = false;
-    later(() => change(opened), after);
-  }, [opening, state]);
-
-  // The stand-in upload is never taken back: an attempt Cancel abandoned still answers, and the rules ignore it.
-  const sending = flow.editor?.sending ?? null;
-  useEffect(() => {
-    if (sending == null) return;
-    const after = slow.current && start.slow === true ? SLOW_UPLOAD_MS : UPLOAD_MS;
-    slow.current = false;
-    later(
-      () =>
-        change((now) => {
-          if (now.editor?.sending !== sending) return uploadAnswered(now, sending, 'uploaded');
-          const { answer, flow: owed } = uploadAnswer(now);
-
-          return uploadAnswered(owed, sending, answer);
-        }),
-      after,
-    );
-  }, [sending, start.slow]);
-
   const saving = flow.saving;
   useSendingWords(saving == null ? undefined : W.saving);
   useEffect(() => {
@@ -222,33 +182,12 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
     );
   }, [saving]);
 
-  const chooseRef = useRef<ViewInstance>(null);
-  const replaceRef = useRef<ViewInstance>(null);
-  const adjustRef = useRef<ViewInstance>(null);
-  const [replacing, setReplacing] = useState(false);
-  const cropFrom = flow.editor?.from;
-  useFocusBack(cropFrom === 'pick', replacing && showsStale(flow) ? replaceRef : chooseRef);
-  useFocusBack(cropFrom === 'adjust', adjustRef);
-
-  const choose = (replaces: boolean) => {
-    putKeysAway();
-    setReplacing(replaces);
-    change((now) => picked(now, hands, true));
-  };
-  const actions: PartActions = {
-    onUpload: () => choose(false),
-    onReplace: () => choose(true),
-    onAdjust: () => {
-      putKeysAway();
-      change(adjusting);
-    },
-    onRemove: () => {
-      putKeysAway();
-      change(removed);
-    },
-    onDescribe: (typed) => change((now) => describedAs(now, typed)),
-    onGuests: (on) => change((now) => guestsMayOpen(now, on)),
-  };
+  const { actions, chooseRef, replaceRef, adjustRef } = useCropping({
+    flow,
+    change,
+    hands,
+    slowly: state === 'opening' ? 'opening' : start.slow === true ? 'uploading' : null,
+  });
   const { editor } = flow;
   const editing =
     editor == null ? null : (

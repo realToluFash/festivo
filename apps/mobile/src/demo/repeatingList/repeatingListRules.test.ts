@@ -11,6 +11,7 @@ import {
   companionsOf,
   dragTarget,
   draftOf,
+  hostRemovedLine,
   hostsOf,
   isSwipe,
   kindOf,
@@ -225,6 +226,19 @@ describe('the states and words', () => {
     expect(removedLine('hosts', ' ')).toBe('Host removed.');
     expect(removedLine('companions', '')).toBe('Companion removed.');
   });
+
+  it.each([
+    ['en', 'Chief Emeka Okafor removed.', 'Host removed.'],
+    ['es', 'Se ha quitado a Chief Emeka Okafor.', 'Se ha quitado un anfitrión.'],
+    ['fr', 'Vous avez retiré Chief Emeka Okafor.', 'Vous avez retiré un hôte.'],
+    ['pt', 'Removeu Chief Emeka Okafor.', 'Removeu um anfitrião.'],
+  ] as const)(
+    'says which host went, and that one with no name did: %s',
+    (language, named, blank) => {
+      expect(hostRemovedLine(language, ' Chief Emeka Okafor ')).toBe(named);
+      expect(hostRemovedLine(language, ' ')).toBe(blank);
+    },
+  );
 
   it('sums up needs on one line', () => {
     expect(needsLine({ key: 1, name: '', diet: [], note: '' })).toBe('None recorded');

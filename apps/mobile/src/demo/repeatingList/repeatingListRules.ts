@@ -1,3 +1,5 @@
+import type { Language } from '../writeToGuests/writeWords.ts';
+
 export type ListKind = 'hosts' | 'companions';
 export type ListState = 'empty' | 'one' | 'many' | 'full';
 
@@ -84,6 +86,19 @@ const UNNAMED_REMOVED: Record<ListKind, string> = {
 export const removedLine = (kind: ListKind, name: string): string =>
   name.trim() === '' ? UNNAMED_REMOVED[kind] : `${name.trim()} removed.`;
 
+const HOST_REMOVED: Record<Exclude<Language, 'en'>, { named: string; blank: string }> = {
+  es: { named: 'Se ha quitado a {{name}}.', blank: 'Se ha quitado un anfitrión.' },
+  fr: { named: 'Vous avez retiré {{name}}.', blank: 'Vous avez retiré un hôte.' },
+  pt: { named: 'Removeu {{name}}.', blank: 'Removeu um anfitrião.' },
+};
+
+export function hostRemovedLine(language: Language, name: string): string {
+  if (language === 'en') return removedLine('hosts', name);
+  const { named, blank } = HOST_REMOVED[language];
+
+  return name.trim() === '' ? blank : named.replace('{{name}}', () => name.trim());
+}
+
 export function movedTo<T extends Keyed>(
   draft: ListDraft<T>,
   from: number,
@@ -101,6 +116,41 @@ export function movedTo<T extends Keyed>(
 export function settled<T extends Keyed>(draft: ListDraft<T>): ListDraft<T> {
   return { ...draft, removed: null };
 }
+
+/** What the list says of its own accord. */
+export interface ListWords {
+  undo: string;
+  undoNamed: (name: string) => string;
+  undoBelow: string;
+  back: (name: string) => string;
+  moved: (name: string, place: number, count: number) => string;
+  moveUp: string;
+  moveDown: string;
+  moveUpNamed: (name: string) => string;
+  moveDownNamed: (name: string) => string;
+  reorder: (name: string, place: number, count: number) => string;
+  reorderHint: string;
+  remove: string;
+  removeNamed: (name: string) => string;
+  keep: (name: string) => string;
+}
+
+export const LIST_WORDS: ListWords = {
+  undo: 'Undo',
+  undoNamed: (name) => `Undo removing ${name}`,
+  undoBelow: 'Undo is under the list.',
+  back: (name) => `${name} is back`,
+  moved: (name, place, count) => `${name} moved to ${place} of ${count}`,
+  moveUp: 'Move up',
+  moveDown: 'Move down',
+  moveUpNamed: (name) => `Move ${name} up`,
+  moveDownNamed: (name) => `Move ${name} down`,
+  reorder: (name, place, count) => `Reorder ${name}, ${place} of ${count}`,
+  reorderHint: 'Drag to move, or double tap for Move up and Move down.',
+  remove: 'Remove',
+  removeNamed: (name) => `Remove ${name}`,
+  keep: (name) => `Keep ${name}`,
+};
 
 export const reorders = (count: number): boolean => count >= 2;
 

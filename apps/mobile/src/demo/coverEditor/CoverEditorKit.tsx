@@ -18,7 +18,6 @@ import {
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
-import { TextField } from '../../components/Field.tsx';
 import { useFocusedFieldWatch } from '../../components/focusedField.ts';
 import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import { SETTLED_MS } from '../../components/intoView.ts';
@@ -32,6 +31,7 @@ import { AtFirstLine, Words, useStacked, useTextScale } from '../overviewStages/
 import { JEWELS, type Jewel } from '../overviewStages/overviewStagesTokens.ts';
 import { Pressable } from '../pressedRow.tsx';
 import { WholeLine, Wording } from '../WholeLine.tsx';
+import { DrawnField } from '../DrawnField.tsx';
 
 export const LOOK = {
   page: '#F4F4F7',
@@ -455,20 +455,17 @@ export function StageLine({
   words,
   most,
   wide = false,
+  testID = 'demo.coverEditor.editor.line',
 }: {
   kind: NoticeKind | 'busy';
   words: string;
   most?: number;
   wide?: boolean;
+  testID?: string;
 }) {
   if (kind === 'busy')
     return (
-      <View
-        style={styles.busyLine}
-        accessible
-        accessibilityLabel={words}
-        testID="demo.coverEditor.editor.line"
-      >
+      <View style={styles.busyLine} accessible accessibilityLabel={words} testID={testID}>
         <TurningMark side={14} />
         <Words size={13} line={1.2} weight="semibold" style={styles.hug}>
           {words}
@@ -487,7 +484,7 @@ export function StageLine({
       accessible
       accessibilityRole={kind === 'fail' ? 'alert' : undefined}
       accessibilityLabel={words}
-      testID="demo.coverEditor.editor.line"
+      testID={testID}
     >
       <AtFirstLine on words={13} line={1.35} mark={16}>
         <KitMark name={glyph} size={16} ink={tokens.colorInkOnDark} weight={2.6} />
@@ -601,7 +598,9 @@ export function DescribeField({
         <Wording size={15} line={1.3} weight="semibold">
           {label}
         </Wording>
-        <TextField
+        <DrawnField
+          across={12}
+          up={12}
           ref={fieldRef}
           value={value}
           onChangeText={onChange}
@@ -778,18 +777,7 @@ const styles = {
     },
     field: { gap: 6, paddingTop: 8, paddingBottom: 12 },
     fieldBox: { gap: 6 },
-    box: {
-      minHeight: 48,
-      paddingTop: 12,
-      paddingBottom: 12,
-      paddingHorizontal: 12,
-      borderWidth: 1,
-      borderColor: tokens.colorFieldBorder,
-      borderRadius: 8,
-      backgroundColor: tokens.colorCard,
-      fontSize: 17,
-      lineHeight: 22,
-    },
+    box: { lineHeight: 22 },
     fieldFoot: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
     fieldFootStacked: { flexDirection: 'column', gap: 6 },
     switchRow: {
