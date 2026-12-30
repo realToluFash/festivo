@@ -152,7 +152,7 @@ export function AutomaticCard({
       )}
       {short != null && (
         <FactLine glyph="warn" strong>
-          {summaryWords(speech, { kind: 'short', day: short })}
+          {dayHeld(summaryWords(speech, { kind: 'short', day: short }), short)}
         </FactLine>
       )}
       {next != null && (

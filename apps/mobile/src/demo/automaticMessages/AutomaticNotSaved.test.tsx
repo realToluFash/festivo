@@ -36,7 +36,6 @@ const device = vi.hoisted(() => ({
   offset: 0,
   said: [] as string[],
   focus: [] as string[],
-  held: [] as string[],
 }));
 const { Drawn, Pressed } = vi.hoisted(() => {
   interface DrawnProps {
@@ -193,11 +192,7 @@ vi.mock('../writeToGuests/WriteLayer.tsx', () => ({
 vi.mock('../writeToGuests/WriteList.tsx', () => ({
   MessagesList: ({ automatic }: ComponentProps<typeof MessagesList>) => automatic,
   OnMark: ({ word }: { word: string }) => word,
-  useUnbroken: () => (words: string) => {
-    device.held.push(words);
-
-    return words;
-  },
+  useUnbroken: () => (words: string) => words.replaceAll(' ', '\u00a0'),
 }));
 vi.mock('../writeToGuests/WriteParts.tsx', () => ({
   Card: Drawn,
@@ -646,14 +641,28 @@ describe('a reply-by date just saved (AM-03)', () => {
   });
 });
 
-describe('Before you come once it has gone (211)', () => {
-  it('wraps no date and no count in two', () => {
-    device.held = [];
-    open('before-sent-to-all');
+describe('a date or a count on a card', () => {
+  it.each([
+    ['closed', 'before-sent-to-all', 'reminders', 'Replies closed on Wed\u00a04\u00a0Nov.'],
+    [
+      'short of credits',
+      'few-credits',
+      'reminders',
+      'Not enough credits for paid messages on Wed\u00a028\u00a0Oct',
+    ],
+    ['next', 'timeline', 'reminders', 'Next on Wed\u00a028\u00a0Oct, to 26 guests'],
+    ['next', 'timeline', 'before', 'Next on Wed\u00a04\u00a0Nov, to 63 guests'],
+    ['saved', 'requested-off', 'reminders', 'is still scheduled for Sun\u00a01\u00a0Nov.'],
+    ['sent', 'before-sent-to-all', 'before', 'Sent on Wed\u00a04\u00a0Nov'],
+    ['reached', 'before-sent-to-all', 'before', 'Reached 66\u00a0of\u00a066'],
+  ] as const)('is not wrapped in two on its %s line, in %s, for %s', (_, state, message, line) => {
+    open(state);
 
-    expect(new Set(device.held)).toEqual(new Set(['Wed 4 Nov', '66 of 66']));
+    expect(words(CARDS[message])).toContain(line);
   });
+});
 
+describe('Before you come once it has gone (211)', () => {
   it.each(['phone', 'portrait', 'landscape'] as const)(
     'gives its day, with who it reached under it, on its card and in Messages: %s',
     (layout) => {
@@ -662,7 +671,7 @@ describe('Before you come once it has gone (211)', () => {
       if (layout === 'phone') press('back');
       const summary = find('demo.automatic.summary');
 
-      expect(card).toMatch(/Sent on Wed 4 Nov\W*Reached 66 of 66/u);
+      expect(card).toMatch(/Sent on Wed\u00a04\u00a0Nov\W*Reached 66\u00a0of\u00a066/u);
       expect(summary?.textContent).toMatch(/Sent on Wed 4 Nov\W*Reached 66 of 66/u);
       expect(summary?.ariaLabel).toContain('Sent on Wed 4 Nov. Reached 66 of 66');
     },
@@ -677,10 +686,10 @@ describe('the day replies closed, on the card of Reminders to answer (210 and 21
     'stands under what is waiting, or under what the message is while it is off: %s',
     (layout) => {
       open('before-sent', layout);
-      expect(rowsOf().at(-1)).toBe('Replies closed on Wed 4 Nov.');
+      expect(rowsOf().at(-1)).toBe('Replies closed on Wed\u00a04\u00a0Nov.');
       expect(rowsOf().at(-2)).toContain('No sends waiting');
       open('off-at-once', layout);
-      expect(rowsOf().at(-1)).toBe('Replies closed on Wed 4 Nov.');
+      expect(rowsOf().at(-1)).toBe('Replies closed on Wed\u00a04\u00a0Nov.');
       expect(rowsOf().at(-2)).toContain('Reminders about what’s due');
     },
   );
@@ -701,7 +710,7 @@ describe('the day replies closed, on the card of Reminders to answer (210 and 21
 
   it('is there for a member who only views, and not while replies are open', () => {
     open('closed-view-only');
-    expect(words(CLOSED)).toBe('Replies closed on Wed 4 Nov.');
+    expect(words(CLOSED)).toBe('Replies closed on Wed\u00a04\u00a0Nov.');
     open('timeline');
     expect(words(CLOSED)).toBeNull();
     open('needs-a-date');
