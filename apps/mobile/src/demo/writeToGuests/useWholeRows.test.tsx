@@ -4,11 +4,19 @@ import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { BodyHandle } from './WriteLayer.tsx';
-import { Rows, useParts, useWhole, useWholeRows } from './useWholeRows.ts';
+import { Rows, useBring, useParts, useWhole, useWholeRows } from './useWholeRows.ts';
+
+const focus = vi.hoisted(() => ({ on: null as string | null }));
+vi.mock('../../components/screenReaderFocus.ts', () => ({
+  screenReaderHolds: (view: { at: string }) => Promise.resolve(view.at === focus.on),
+}));
 
 type Laid = ReturnType<typeof useWhole>['onLayout'];
-const at = (y: number, height: number) =>
-  ({ nativeEvent: { layout: { x: 0, y, width: 600, height } } }) as Parameters<Laid>[0];
+const at = (y: number, height: number, view?: string) =>
+  ({
+    currentTarget: view == null ? undefined : { at: view },
+    nativeEvent: { layout: { x: 0, y, width: 600, height } },
+  }) as unknown as Parameters<Laid>[0];
 
 const glided = vi.fn<(y: number) => void>();
 const pressed = vi.fn<(control: string) => void>();
@@ -16,6 +24,7 @@ let rows: ReturnType<typeof useWholeRows>;
 let to: Pick<ReturnType<typeof useWhole>, 'pointerEvents'>;
 let email: ReturnType<ReturnType<typeof useParts>['control']>;
 let title: Pick<ReturnType<typeof useWhole>, 'pointerEvents'>;
+let titleFocused: () => void;
 
 /** To and its name, By with Email, Message title and the message, as screen 170 measures them. */
 function To({ chip }: { chip: boolean }) {
@@ -62,9 +71,9 @@ function By() {
     email = one;
   });
   useLayoutEffect(() => {
-    onLayout(at(57, 93));
+    onLayout(at(57, 93, 'by'));
     part('line').onLayout(at(10, 43));
-    one.onLayout(at(0, 43));
+    one.onLayout(at(0, 43, 'email'));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -73,11 +82,13 @@ function By() {
 
 function Title() {
   const whole = useWhole('title');
+  const bring = useBring('title');
   useLayoutEffect(() => {
     title = whole;
+    titleFocused = bring;
   });
   useLayoutEffect(() => {
-    whole.onLayout(at(150, 52));
+    whole.onLayout(at(150, 52, 'title'));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -91,9 +102,16 @@ function Message({ high }: { high: number }) {
   return null;
 }
 
-function Page({ on = true, chip = false, high = 111 }) {
+function Page({ on = true, chip = false, high = 111, reader = false, fit = 'one' }) {
   const page = useRef<BodyHandle>({ glideTo: glided } as unknown as BodyHandle);
-  const now = useWholeRows({ on, foot: 12, page, typedIn: useCallback(() => 'message', []) });
+  const now = useWholeRows({
+    on,
+    foot: 12,
+    page,
+    typedIn: useCallback(() => 'message', []),
+    reader,
+    fit,
+  });
   useLayoutEffect(() => {
     rows = now;
   });
@@ -153,6 +171,122 @@ describe('who a message goes to', () => {
     saw({ y: 19.5 });
 
     expect(rows.clipped).toBe(true);
+  });
+});
+
+describe('who a message goes to, past the foot', () => {
+  const sized = (room: number, named: boolean) => {
+    act(() => rows.sized(room, named));
+
+    return rows.clipped;
+  };
+
+  it('is cut as its last words go under the tools', () => {
+    expect([sized(38, false), sized(37, false)]).toEqual([false, true]);
+  });
+
+  it('is judged by the room without its line, which neither brings it nor keeps it', () => {
+    expect([sized(60, false), sized(30, true)]).toEqual([false, false]);
+    saw({ y: 30 });
+    expect(rows.clipped).toBe(true);
+    saw({ y: 0 });
+    expect(rows.clipped).toBe(false);
+    draw({ fit: 'two' });
+
+    expect(sized(30, true)).toBe(true);
+  });
+});
+
+describe('with a screen reader', () => {
+  const looks = () => act(() => vi.advanceTimersByTimeAsync(250));
+  const reach = async (view: string | null) => {
+    focus.on = view;
+    await looks();
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    focus.on = null;
+    draw({ reader: true });
+    saw({ room: 167 });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('brings a row the foot cuts as focus comes to it, once', async () => {
+    await reach('title');
+    await looks();
+    expect(glided.mock.calls).toEqual([[57]]);
+    await reach(null);
+    await reach('title');
+
+    expect(glided.mock.calls).toEqual([[57], [57]]);
+  });
+
+  it('brings one the head cuts, and leaves one that is whole', async () => {
+    saw({ y: 80 });
+    await reach('email');
+    expect(glided.mock.calls).toEqual([[57]]);
+    saw({ y: 57 });
+    await reach('title');
+
+    expect(glided.mock.calls).toEqual([[57]]);
+  });
+
+  it('stops looking once it is off, and on a phone', async () => {
+    draw({ reader: false });
+    await reach('title');
+    draw({ reader: true, on: false });
+    await looks();
+
+    expect(glided).not.toHaveBeenCalled();
+  });
+
+  it('stays with the row it scrolled to, and goes back to the one it is on', async () => {
+    expect(rows.rests?.at(35, null)).toBe(57);
+    await reach('title');
+    expect(rows.rests?.at(35, null)).toBe(57);
+    await reach('email');
+
+    expect(rows.rests?.at(70, null)).toBe(57);
+  });
+
+  it('has a press on a row the foot cuts bring it first', () => {
+    saw({ room: 120 });
+    act(() => email.onPress());
+    expect([pressed.mock.calls, glided.mock.calls]).toEqual([[], [[57]]]);
+    saw({ y: 57 });
+    act(() => email.onPress());
+
+    expect(pressed.mock.calls).toEqual([['email']]);
+  });
+});
+
+describe('a row the foot cuts, with no screen reader', () => {
+  beforeEach(() => saw({ room: 120 }));
+
+  it('is pressed by a finger as it is', () => {
+    act(() => email.onPress());
+
+    expect([pressed.mock.calls, glided.mock.calls]).toEqual([[['email']], []]);
+  });
+
+  it('has a key’s press wait for the focus that brings it', () => {
+    act(() => email.onFocus());
+    act(() => email.onPress());
+    expect(pressed).not.toHaveBeenCalled();
+    saw({ y: 57 });
+    act(() => email.onPress());
+
+    expect(pressed.mock.calls).toEqual([['email']]);
+  });
+
+  it('is brought by focus in Message title too', () => {
+    saw({ room: 167 });
+    act(() => titleFocused());
+
+    expect(glided.mock.calls).toEqual([[57]]);
   });
 });
 

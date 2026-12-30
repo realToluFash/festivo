@@ -41,8 +41,12 @@ export function rowsIn(spans: Spans, controls: ReadonlySet<string>): readonly Ro
     .sort((one, other) => one.y - other.y);
 }
 
-export function whoStarts(spans: Spans): number {
-  return Math.min(...[...spans].flatMap(([at, { y }]) => (at.endsWith(WHO_IT_IS_TO) ? [y] : [])));
+/** Whether any of who it is to is out of sight, past the head or under the foot. */
+export function whoIsCut(spans: Spans, y: number, room: number): boolean {
+  const who = [...spans].flatMap(([at, span]) => (at.endsWith(WHO_IT_IS_TO) ? [span] : []));
+  const top = Math.max(0, y);
+
+  return who.some((one) => top > one.y || (room > 0 && endOf(one) > top + room + SLACK));
 }
 
 function linesOf(parts: readonly Span[]): readonly number[] {
@@ -78,8 +82,20 @@ export function cutByHead(
   return wholes.find((one) => y > heldAt(one, room) + slack && y < endOf(one) - SLACK) ?? null;
 }
 
+/** All of it that can be: of one taller than the room, its top. */
+export function isInSight(one: Span, y: number, room: number, slack = SLACK): boolean {
+  return y <= one.y + slack && one.y + Math.min(one.high, room) <= y + room + SLACK;
+}
+
 export function within(one: Span, cut: Span): boolean {
   return one.y >= cut.y - SLACK && endOf(one) <= endOf(cut) + SLACK;
+}
+
+/** The end of the last that is all in sight, for a page that a screen reader scrolled to keep it so. */
+export function lastInSight(wholes: readonly Span[], y: number, room: number): number | null {
+  const last = wholes.findLast((one) => isInSight(one, y, room));
+
+  return last == null ? null : endOf(last);
 }
 
 /** Where a page left at `y` comes to rest. The row it cuts comes back, unless that would put `foot`, the end of what is being typed, under the keys; a hand leaves it at the nearer edge. */
@@ -111,8 +127,8 @@ export function showing(
   y: number,
   room: number,
 ): number | null {
-  if (y > one.y + SLACK) return one.y;
-  if (endOf(one) <= y + room + SLACK) return null;
+  if (isInSight(one, y, room)) return null;
+  if (y > one.y || one.high > room) return one.y;
 
   return wholes.find((each) => each.y >= endOf(one) - room)?.y ?? one.y;
 }

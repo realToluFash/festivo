@@ -5,10 +5,12 @@ import {
   blankUnder,
   cutByHead,
   inPage,
+  isInSight,
+  lastInSight,
   restAt,
   rowsIn,
   showing,
-  whoStarts,
+  whoIsCut,
   wholesOf,
 } from './wholeRows.ts';
 
@@ -38,8 +40,15 @@ describe('where the views stand', () => {
     const spans = inPage(places);
 
     expect(spans.get('by/line/email')).toEqual({ y: 67, high: 43 });
-    expect(whoStarts(spans)).toBe(17.5);
-    expect(whoStarts(new Map())).toBe(Infinity);
+  });
+
+  it('says who it is to is cut by the head or by the foot, and not by a page pulled down', () => {
+    const spans = inPage(places);
+    const cut = (y: number, room: number) => whoIsCut(spans, y, room);
+
+    expect([cut(17.5, 100), cut(18, 100), cut(-30, 40)]).toEqual([false, true, false]);
+    expect([cut(0, 39), cut(0, 38), cut(0, 0)]).toEqual([false, true, false]);
+    expect(whoIsCut(new Map(), 500, 10)).toBe(false);
   });
 
   it('has the rows down the page with the controls in each, and no message among them', () => {
@@ -115,7 +124,27 @@ describe('where the page comes to rest', () => {
   });
 });
 
+describe('a page that a screen reader scrolled', () => {
+  it('goes on past the row it cuts, to keep the one it was scrolled for', () => {
+    const at = (y: number, room: number) =>
+      restAt(DRAWN, { y, room, foot: lastInSight(DRAWN, y, room), byHand: false });
+
+    expect(restAt(DRAWN, { y: 35, room: 167, foot: null, byHand: false })).toBe(0);
+    expect(at(35, 167)).toBe(57);
+    expect(at(20, 167)).toBe(0);
+    expect(lastInSight(DRAWN, 180, 20)).toBeNull();
+  });
+});
+
 describe('a row that is brought into sight', () => {
+  it('is there to stay once its top is, where it is taller than the room', () => {
+    const tall = [{ y: 40, high: 300 }];
+    const one = { y: 40, high: 300 };
+
+    expect([0, 40, 90].map((y) => showing(tall, one, y, 120))).toEqual([40, null, 40]);
+    expect([0, 40].map((y) => isInSight(one, y, 120))).toEqual([false, true]);
+  });
+
   const show = (at: number, y: number, room = ROOM) =>
     showing(DRAWN, DRAWN[at] ?? { y: 0, high: 0 }, y, room);
 

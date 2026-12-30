@@ -109,6 +109,7 @@ vi.mock('../../components/keyboardWatch.ts', () => ({
 }));
 vi.mock('../../components/screenReaderFocus.ts', () => ({
   useScreenReaderOn: () => device.reader,
+  screenReaderHolds: () => Promise.resolve(false),
 }));
 vi.mock('../../components/settingsShell.ts', () => ({ useShellLayout: () => device.layout }));
 vi.mock('../coverEditor/CoverEditorKit.tsx', () => ({
@@ -580,6 +581,21 @@ describe('who it goes to, under the title', () => {
     draw(flowOf('typing', { to: COMING }));
 
     expect(find(WHO)).not.toBeNull();
+  });
+
+  it('shows for words the foot cuts, and goes by the room there is without it', () => {
+    device.keysUp = true;
+    draw(flowOf('typing'));
+    act(() => device.sized(70));
+    expect(find(WHO)).not.toBeNull();
+    act(() => device.sized(120));
+    expect(find(WHO)).toBeNull();
+    scrollTo(200);
+    act(() => device.sized(70));
+    expect(find(WHO)).not.toBeNull();
+    scrollTo(0);
+
+    expect(find(WHO)).toBeNull();
   });
 
   it('has the time of the count until the guests are counted again', () => {

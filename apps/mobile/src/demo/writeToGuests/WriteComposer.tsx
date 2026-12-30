@@ -57,7 +57,7 @@ import {
 } from './WriteParts.tsx';
 import { MessagePreview } from './WritePreview.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
-import { Rows, useParts, useWhole, useWholeRows } from './useWholeRows.ts';
+import { Rows, useBring, useParts, useWhole, useWholeRows } from './useWholeRows.ts';
 import { MESSAGE, MESSAGE_CARET } from './wholeRows.ts';
 import { type Act, type Flow, maySend, nameAlone, writtenTo } from './writeFlow.ts';
 import {
@@ -154,12 +154,12 @@ export function Composer({
     () => (bodyRef.current?.isFocused() ? MESSAGE_CARET : 'title'),
     [bodyRef],
   );
-  const rows = useWholeRows({ on: !phone, foot: 12, page: content, typedIn });
+  const reader = useScreenReaderOn();
   const fit = `${who.join()} ${size} ${layout} ${keys}`;
+  const rows = useWholeRows({ on: !phone, foot: 12, page: content, typedIn, reader, fit });
   const [caretAt, setCaretAt] = useState<number | null>(null);
   const [unfit, setUnfit] = useState<string | null>(null);
   // One that came and went would move the page, and Android would then bring the message back into sight and a screen reader with it.
-  const reader = useScreenReaderOn();
   const naming = keysUp && (rows.clipped || reader) && !previewing && unfit !== fit;
   const clear = phone ? bottom - 14 : bottom;
   const footUnder = keys > 0 ? Math.max(0, clear - keys) : Math.max(clear, 4);
@@ -273,7 +273,7 @@ export function Composer({
           rests={rows.rests}
           onScrolled={(y) => rows.saw({ y })}
           onSized={(room) => {
-            rows.saw({ room });
+            rows.sized(room, naming);
             if (naming && room < LINES_IN_SIGHT * lineOf(size)) setUnfit(fit);
           }}
           testID="demo.write.composer.body"
@@ -808,6 +808,7 @@ function TitleField({
   const { t } = useSpeech();
   const field = useRef<TextInputInstance>(null);
   const size = useFieldSize();
+  const bring = useBring('title');
   const empty = flow.written.title === '';
 
   return (
@@ -833,6 +834,7 @@ function TitleField({
           returnKeyType="next"
           submitBehavior="submit"
           onSubmitEditing={() => bodyRef.current?.focus()}
+          onFocus={bring}
           allowFontScaling={false}
           accessibilityLabel={`${story(t, 'title')}, ${t('eventForm.optional')}`}
           style={[styles.title, { fontSize: size }, !empty && styles.titleWritten]}

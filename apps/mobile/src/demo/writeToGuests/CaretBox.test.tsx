@@ -59,10 +59,13 @@ vi.mock('../../components/Field.tsx', () => ({
   },
 }));
 vi.mock('../layerHooks.ts', () => ({ hiddenBehind: () => ({}) }));
+vi.mock('../../components/screenReaderFocus.ts', () => ({
+  screenReaderHolds: () => Promise.resolve(false),
+}));
 
 const say = ((key: string) => (key.endsWith('greeting') ? 'Greeting' : key)) as unknown as Say;
 
-const standing = { place: vi.fn(), forget: vi.fn(), cut: [], bring: vi.fn() };
+const standing = { place: vi.fn(), forget: vi.fn(), cut: [], bring: vi.fn(), waits: () => false };
 
 function Message({ wrong }: { wrong: boolean }) {
   const [wire, setWire] = useState(WORDS);
@@ -152,13 +155,19 @@ it('asks for the caret’s line again as it moves, and as something is typed', (
 });
 
 it('is placed as far as the foot of a line, or of its error', () => {
+  const placed = () => {
+    const [at, laid] = standing.place.mock.lastCall ?? [];
+    const { y, height } = laid.nativeEvent.layout;
+
+    return at === 'message/box/caret' ? { y, high: height } : at;
+  };
   lay(110);
-  expect(standing.place).toHaveBeenLastCalledWith('message/box/caret', { y: 0, high: 106 }, false);
+  expect(placed()).toEqual({ y: 0, high: 106 });
   draw(true);
   lay(140);
-  expect(standing.place).toHaveBeenLastCalledWith('message/box/caret', { y: 0, high: 140 }, false);
+  expect(placed()).toEqual({ y: 0, high: 140 });
   caret(3);
   lay(34);
 
-  expect(standing.place).toHaveBeenLastCalledWith('message/box/caret', { y: 0, high: 30 }, false);
+  expect(placed()).toEqual({ y: 0, high: 30 });
 });
