@@ -26,11 +26,13 @@ import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { goBack } from '../DemoScreen.tsx';
 import { BellRow, EventFrame } from '../events/EventFrame.tsx';
 import { clockOf, shownEvent } from '../events/EventsModel.ts';
-import { sampleEvent } from '../events/EventsSample.ts';
+import { type AreaKey, sampleEvent } from '../events/EventsSample.ts';
 import { EventsShell } from '../events/Route.tsx';
 import { NW } from '../night/nightModel.ts';
 import { RUN_NOW, RUN_SHOWN, toArea } from '../night/NightScreen.tsx';
+import { useBehind } from '../overviewStages/useBehind.ts';
 import { Glyph } from '../queue/QueueParts.tsx';
+import { type HomeRun, type HomeRunLink, homeRunOf } from '../todayHome/homeRun.ts';
 import {
   type Answer,
   type Figure,
@@ -55,8 +57,9 @@ import {
   trackView,
 } from './runViewModel.ts';
 
+const UNDER_WAY = { event: RUN_SHOWN, now: RUN_NOW };
 const ENDED_NOW = clockOf('finished');
-const ENDED_SHOWN = shownEvent(sampleEvent(RUN_EVENT)!, ENDED_NOW);
+const ENDED = { event: shownEvent(sampleEvent(RUN_EVENT)!, ENDED_NOW), now: ENDED_NOW };
 
 const PATHS = {
   tick: ['M20 6 9 17l-5-5'],
@@ -78,27 +81,43 @@ const MARK = {
 } as const;
 
 export function RunViewRoute() {
-  const params = useLocalSearchParams<{ state?: string; as?: string }>();
+  const params = useLocalSearchParams<{ state?: string; as?: string } & HomeRunLink>();
   const manage = params.as !== 'reader';
+  const today = homeRunOf(params);
 
   return (
     <EventsShell>
       <RunViewBody
-        key={`${params.state ?? ''}|${manage}`}
-        first={runAt(params.state)}
+        key={`${params.state ?? ''}|${manage}|${params.today ?? ''}|${params.at ?? ''}`}
+        first={today?.run ?? runAt(params.state)}
+        today={today}
         manage={manage}
       />
     </EventsShell>
   );
 }
 
-function RunViewBody({ first, manage }: { first: Run; manage: boolean }) {
+function RunViewBody({
+  first,
+  today,
+  manage,
+}: {
+  first: Run;
+  /** What Today had when it opened this, with no page of the event's between the two. */
+  today: HomeRun | null;
+  manage: boolean;
+}) {
   const insets = useSafeAreaInsets();
   const { kind, width } = useLayout();
   const [run, setRun] = useState(first);
   const [trackId, setTrackId] = useState(first.tracks[0]?.id ?? '');
   const views = run.tracks.map((track) => trackView(track, run.clock));
   const [more, setMore] = useState(false);
+  const behind = useBehind();
+  const { event, now } = today ?? (run.erased ? ENDED : UNDER_WAY);
+  const onArea = (area: AreaKey) => {
+    if (today == null || area !== 'schedule') toArea(area);
+  };
   const phone = kind === 'phone';
   const { fontScale } = useWindowDimensions();
   const large = !phone && stacksOnTablet(Platform.OS, fontScale);
@@ -137,14 +156,16 @@ function RunViewBody({ first, manage }: { first: Run; manage: boolean }) {
 
   return (
     <EventFrame
-      event={run.erased ? ENDED_SHOWN : RUN_SHOWN}
-      now={run.erased ? ENDED_NOW : RUN_NOW}
+      event={event}
+      now={now}
       area="schedule"
-      onArea={toArea}
+      onArea={onArea}
       more={more}
       onMore={setMore}
       fill
-      phoneBack={{ label: NW.backToEvent, onPress: goBack, plain: true }}
+      {...(today == null
+        ? { phoneBack: { label: NW.backToEvent, onPress: goBack, plain: true } }
+        : { behind })}
     >
       <ScrollView
         ref={scroll}
@@ -159,7 +180,7 @@ function RunViewBody({ first, manage }: { first: Run; manage: boolean }) {
           { paddingBottom: bottom },
         ]}
       >
-        {!phone && (
+        {!phone && today == null && (
           <NameOrBack place={null} plain={NW.backToEvent} onPress={goBack} testID="run.back" />
         )}
         <View style={[styles.top, phone && styles.topPhone]}>
@@ -572,30 +593,35 @@ function StackedTrack({
 
   return (
     <>
-      <View style={[styles.segments, large && styles.segmentsStacked]} accessibilityRole="tablist">
-        {views.map((one) => (
-          <Pressable
-            key={one.track.id}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: one.track.id === id }}
-            onPress={() => onTrack(one.track.id)}
-            style={[
-              styles.segment,
-              large && styles.segmentStacked,
-              one.track.id === id && styles.segmentOn,
-            ]}
-            testID={`run.track.${one.track.id}`}
-          >
-            <Text
-              size={15}
-              weight="semibold"
-              style={one.track.id === id ? styles.accentText : styles.secondary}
+      {views.length > 1 && (
+        <View
+          style={[styles.segments, large && styles.segmentsStacked]}
+          accessibilityRole="tablist"
+        >
+          {views.map((one) => (
+            <Pressable
+              key={one.track.id}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: one.track.id === id }}
+              onPress={() => onTrack(one.track.id)}
+              style={[
+                styles.segment,
+                large && styles.segmentStacked,
+                one.track.id === id && styles.segmentOn,
+              ]}
+              testID={`run.track.${one.track.id}`}
             >
-              {one.track.name}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
+              <Text
+                size={15}
+                weight="semibold"
+                style={one.track.id === id ? styles.accentText : styles.secondary}
+              >
+                {one.track.name}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
       <View style={styles.card}>
         <TrackTop view={view} erased={erased} large={large} />
       </View>

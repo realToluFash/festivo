@@ -34,7 +34,7 @@ let opens: Opens;
 const MORNING = new Date('2026-10-24T09:41:00+01:00');
 const clock = { current: MORNING };
 function Page({ phone }: { phone: boolean }) {
-  const held = useHomePlaces(phone, clock);
+  const held = useHomePlaces(phone, 'late', clock);
   useEffect(() => {
     opens = held;
   });
@@ -91,8 +91,7 @@ describe('where Today leads, and back (sc-203809)', () => {
     comesBack();
     expect(nav.keys).toHaveBeenLastCalledWith(row);
 
-    opens.run(event!, 'event.one');
-    expect(nav.went.at(-1)).toBe(`/demo/events/${event!.id}?area=schedule&from=today&pushed=1`);
+    opens.event(event!, 'event.one');
     opens.from('event.one')(null);
     comesBack();
     expect(nav.keys).toHaveBeenLastCalledWith(null);
@@ -111,6 +110,24 @@ describe('where Today leads, and back (sc-203809)', () => {
       '/demo/overview-stages?state=planning',
       '/demo/overview-stages?state=day',
     ]);
+  });
+
+  it('opens the Run view at once, as this Today has it at this hour, and has the reader on the button again', () => {
+    act(() => root.render(<Page phone />));
+    const button = node('now');
+    opens.from('now')(button);
+    clock.current = new Date('2026-11-05T20:44:00Z');
+    opens.run(
+      PLANNING.find(({ id }) => id === 'evt-wed-4')!,
+      'now',
+    );
+    clock.current = MORNING;
+
+    expect(nav.went).toEqual([
+      '/demo/run-view?today=late&event=evt-wed-4&at=2026-11-05T20%3A44%3A00.000Z',
+    ]);
+    comesBack();
+    expect(nav.reader).toHaveBeenCalledExactlyOnceWith(button);
   });
 
   it('opens New event, which goes back to Today, and has the reader on the button again', () => {
