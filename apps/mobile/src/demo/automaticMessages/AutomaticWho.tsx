@@ -139,6 +139,7 @@ function Receipt({
   const body = useLayerScroll(scroll, {});
   const list = useRef<ViewInstance>(null);
   const first = useRef<ViewInstance>(null);
+  const name = useRef<ViewInstance>(null);
   const rule = useRef<TextHandle>(null);
   const by = (down: number) =>
     scroll.current?.scrollTo({ y: Math.max(0, body.offset.current + down), animated: false });
@@ -147,7 +148,7 @@ function Receipt({
     const to = placeRef.current;
     placeRef.current = undefined;
     if (to === 'end') scroll.current?.scrollToEnd({ animated: false });
-    if (to === 'guest') toGuest(scroll, list, first, room, by);
+    if (to === 'guest') toGuest({ scroll, list, first, name }, room, by);
   };
   const toRule = () => {
     void AccessibilityInfo.isReduceMotionEnabled().then((still) =>
@@ -219,7 +220,14 @@ function Receipt({
                   {guests.map((guest, index) => (
                     <View key={guest.id}>
                       {index > 0 && <Hairline inset={68} />}
-                      <Guest guest={guest} who={who} act={act} hold={hold} onElse={onElse} />
+                      <Guest
+                        guest={guest}
+                        who={who}
+                        act={act}
+                        hold={hold}
+                        nameRef={at === 0 && index === 0 ? name : undefined}
+                        onElse={onElse}
+                      />
                     </View>
                   ))}
                 </Card>
@@ -253,9 +261,15 @@ function Receipt({
 
 /** Goes on only where what can be done for the first guest is not all in sight, and never past their name. */
 function toGuest(
-  scroll: RefObject<ScrollViewInstance | null>,
-  list: RefObject<ViewInstance | null>,
-  first: RefObject<ViewInstance | null>,
+  {
+    scroll,
+    list,
+    first,
+    name,
+  }: { scroll: RefObject<ScrollViewInstance | null> } & Record<
+    'list' | 'first' | 'name',
+    RefObject<ViewInstance | null>
+  >,
   foot: number,
   by: (down: number) => void,
 ) {
@@ -263,8 +277,10 @@ function toGuest(
     list.current?.measureInWindow((_left, listY) =>
       first.current?.measureInWindow((_at, y, _wide, height) => {
         const over = y + height - (top + room - foot);
-        if (over <= 0) return;
-        by(Math.min(Math.max(listY - top - HEADED, over), y - top - LINE_KEPT));
+        if (over > 0)
+          name.current?.measureInWindow((_from, nameY) =>
+            by(Math.min(Math.max(listY - top - HEADED, over), nameY - top - LINE_KEPT)),
+          );
       }),
     ),
   );
@@ -272,6 +288,7 @@ function toGuest(
 
 function Sum({ page: { sentOn, reached, sum, parts } }: { page: WhoPage }) {
   const mark = useMarkSize(16);
+  const all = parts.reduce((sofar, { count }) => sofar + count, 0);
 
   return (
     <Card style={styles.sum} testID="demo.automatic.who.sum">
@@ -302,7 +319,7 @@ function Sum({ page: { sentOn, reached, sum, parts } }: { page: WhoPage }) {
             key={part.group}
             style={[
               styles.part,
-              { flexGrow: part.count, flexBasis: 0, backgroundColor: partFill(part.mark) },
+              { flexBasis: `${(100 * part.count) / all}%`, backgroundColor: partFill(part.mark) },
             ]}
           />
         ))}
@@ -380,7 +397,7 @@ const styles = StyleSheet.create({
   event: { paddingBottom: 2 },
   sum: { gap: 2, paddingTop: 14, paddingBottom: 16, paddingHorizontal: 16 },
   bar: { flexDirection: 'row', gap: 3, marginTop: 10 },
-  part: { minWidth: 10, height: 10, borderRadius: 5 },
+  part: { flexShrink: 1, minWidth: 10, height: 10, borderRadius: 5 },
   legend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 4, marginTop: 8 },
   named: { maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: 6 },
   listHead: {
@@ -407,6 +424,6 @@ const styles = StyleSheet.create({
   group: { minHeight: 36, paddingTop: 10, paddingHorizontal: 4 },
   empty: { paddingTop: 10, paddingHorizontal: 4 },
   card: { overflow: 'hidden' },
-  rule: { gap: 4, paddingTop: 14, paddingHorizontal: 4 },
+  rule: { gap: 4, paddingTop: 4, paddingHorizontal: 4 },
   starts: { alignSelf: 'flex-start' },
 });

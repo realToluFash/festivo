@@ -1,4 +1,5 @@
-import { StyleSheet, View } from 'react-native';
+import type { RefObject } from 'react';
+import { StyleSheet, View, type ViewInstance } from 'react-native';
 
 import type { RowAction } from '../../kit/whoReached.ts';
 import { ACTION_WORD, isFix } from '../../kit/whoReached.ts';
@@ -42,12 +43,14 @@ export function Guest({
   who,
   act,
   hold,
+  nameRef,
   onElse,
 }: {
   guest: WhoGuest;
   who: Who;
   act: (one: Act) => void;
   hold: Hold;
+  nameRef?: RefObject<ViewInstance | null> | undefined;
   onElse: (what: string) => void;
 }) {
   const speech = useWords();
@@ -66,7 +69,10 @@ export function Guest({
       <Avatar name={name} size={40} letters={14} />
       <View style={[styles.column, stacked ? styles.columnStacked : styles.grow]}>
         <Words
-          ref={hold(`guest.${id}`)}
+          ref={(view) => {
+            hold(`guest.${id}`)(view);
+            if (nameRef != null) nameRef.current = view;
+          }}
           size={17}
           line={stacked ? 1.2 : 1.3}
           weight="semibold"

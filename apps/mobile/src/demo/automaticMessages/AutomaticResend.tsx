@@ -32,6 +32,8 @@ import { ON_ITS_WAY, Refused } from './AutomaticWhoGuest.tsx';
 import { LINE_KEPT, WhoHead, useWhoInset } from './AutomaticWhoHead.tsx';
 
 const GAP = 10;
+/** The height of the one line the message's head comes down to. */
+const SHORT = 24;
 /** Names given of those who still cannot be told, before See all. */
 const NAMED = 2;
 /** What a Send counts for that began while the card was being counted again. */
@@ -60,11 +62,16 @@ export function ResendReview({
   const inset = useWhoInset(0);
   const { says, found } = resend;
   const scroll = useRef<ScrollViewInstance>(null);
-  const headAt = useRef(0);
-  const [past, setPast] = useState(false);
+  const headAt = useRef({ y: 0, height: 0 });
+  const [head, setHead] = useState<'whole' | 'short' | 'gone'>('whole');
   const [seen, setSeen] = useState(0);
-  const body = useLayerScroll(scroll, { onScrolled: (y) => setPast(y > headAt.current) });
-  const { by, notice, onNotice, onLaidOut } = useLift(scroll, body.offset, found != null);
+  const body = useLayerScroll(scroll, {
+    onScrolled: (y) => {
+      const past = y - headAt.current.y;
+      setHead(past <= 0 ? 'whole' : past <= headAt.current.height - SHORT ? 'short' : 'gone');
+    },
+  });
+  const { by, notice, onNotice, onTall } = useLift(scroll, body.offset, found != null);
 
   return (
     <FootScroll
@@ -75,12 +82,13 @@ export function ResendReview({
       showsVerticalScrollIndicator={false}
       scrollEventThrottle={16}
       scrollsToTop={phone}
-      onContentSizeChange={() => {
+      onContentSizeChange={(_wide, height) => {
         body.laidOut();
-        onLaidOut();
+        onTall('page', height);
       }}
       onLayout={({ nativeEvent }) => {
         setSeen(nativeEvent.layout.height);
+        onTall('seen', nativeEvent.layout.height);
         body.laidOut();
         body.resized();
       }}
@@ -96,9 +104,9 @@ export function ResendReview({
             who={who}
             page={page}
             hold={hold}
-            short={found != null && past}
-            onAt={(y) => {
-              headAt.current = y + inset.paddingTop;
+            shows={found == null ? 'whole' : head}
+            onLayout={({ nativeEvent: { layout } }) => {
+              headAt.current = { y: layout.y + inset.paddingTop, height: layout.height };
             }}
           />
           <Words
@@ -138,21 +146,16 @@ function useLift(
 ) {
   const notice = useRef<ViewInstance>(null);
   const taken = useRef(0);
-  const laidOut = useRef(false);
+  /** Where the page is still to go: it cannot until it is long enough. */
+  const goes = useRef<number | null>(null);
+  const tall = useRef({ page: 0, seen: 0 });
   const [high, setHigh] = useState(0);
   const by = noticed ? high : 0;
   const go = () => {
-    const down = by - taken.current;
-    if (!laidOut.current || down === 0) return;
-    taken.current = by;
-    const goTo = (y: number) => scroll.current?.scrollTo({ y: Math.max(0, y), animated: false });
-    if (by === 0) goTo(offset.current + down);
-    else
-      (scroll.current as unknown as ViewInstance | null)?.measureInWindow((_left, top) =>
-        notice.current?.measureInWindow((_x, y) =>
-          goTo(offset.current + Math.min(down, y - top - LINE_KEPT)),
-        ),
-      );
+    const y = goes.current;
+    if (y == null) return;
+    scroll.current?.scrollTo({ y, animated: false });
+    if (tall.current.page - tall.current.seen >= y) goes.current = null;
   };
 
   useLayoutEffect(() => {
@@ -161,15 +164,29 @@ function useLift(
         if (height > 0) setHigh(height + GAP);
       });
   }, [noticed]);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useLayoutEffect(go, [by]);
+  useLayoutEffect(() => {
+    const down = by - taken.current;
+    if (down === 0) return;
+    taken.current = by;
+    const from = goes.current ?? offset.current;
+    const goTo = (most: number) => {
+      goes.current = Math.max(0, from + Math.min(down, most));
+      go();
+    };
+    if (by === 0) goTo(down);
+    else
+      (scroll.current as unknown as ViewInstance | null)?.measureInWindow((_left, top) =>
+        notice.current?.measureInWindow((_x, y) => goTo(y - top - LINE_KEPT)),
+      );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [by]);
 
   return {
     by,
     notice,
     onNotice: ({ nativeEvent }: LayoutChangeEvent) => setHigh(nativeEvent.layout.height + GAP),
-    onLaidOut: () => {
-      laidOut.current = true;
+    onTall: (part: 'page' | 'seen', height: number) => {
+      tall.current[part] = height;
       go();
     },
   };
@@ -180,24 +197,23 @@ function Head({
   who,
   page,
   hold,
-  short,
-  onAt,
+  shows,
+  onLayout,
 }: {
   who: Who;
   page: WhoPage;
   hold: Hold;
-  short: boolean;
-  onAt: (y: number) => void;
+  shows: 'whole' | 'short' | 'gone';
+  onLayout: (event: LayoutChangeEvent) => void;
 }) {
   const stacked = useStacked();
-  const shows = short && !stacked;
 
   return (
-    <View onLayout={({ nativeEvent }) => onAt(nativeEvent.layout.y)}>
-      <View style={shows && styles.clear}>
+    <View onLayout={onLayout}>
+      <View style={shows !== 'whole' && !stacked && styles.clear}>
         <WhoHead receipt={who.receipt} page={page} hold={hold} />
       </View>
-      {shows && (
+      {shows === 'short' && !stacked && (
         <View
           style={styles.short}
           pointerEvents="none"
@@ -416,7 +432,7 @@ const styles = StyleSheet.create({
     left: 4,
     right: 0,
     bottom: 0,
-    minHeight: 24,
+    minHeight: SHORT,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 9,

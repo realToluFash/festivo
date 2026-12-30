@@ -24,6 +24,9 @@ const device = vi.hoisted(() => ({
   layout: 'phone' as 'phone' | 'landscape' | 'portrait',
   places: {} as Record<string, { y: number; height: number }>,
   scrolls: [] as number[],
+  /** How tall a page is, by its test ID, as it is laid out again. */
+  grow: {} as Record<string, ((height: number) => void) | undefined>,
+  pageTall: 5000,
   offset: 0,
   said: [] as string[],
   focus: [] as string[],
@@ -56,7 +59,10 @@ const { Drawn, Pressed } = vi.hoisted(() => {
     if (view != null)
       Object.assign(view, {
         measureInWindow: (at: (x: number, y: number, wide: number, height: number) => void) => {
-          const { y, height } = device.places[view.dataset.testid ?? ''] ?? { y: 0, height: 0 };
+          const { y, height } = device.places[view.dataset.testid ?? view.textContent ?? ''] ?? {
+            y: 0,
+            height: 0,
+          };
           at(0, y, 393, height);
         },
       });
@@ -129,11 +135,13 @@ vi.mock('react-native', () => ({
     children,
     testID,
     onContentSizeChange,
+    onLayout,
   }: {
     ref: Ref<unknown>;
     children: ReactNode;
     testID: string;
-    onContentSizeChange?: () => void;
+    onContentSizeChange?: (wide: number, height: number) => void;
+    onLayout?: (event: { nativeEvent: { layout: { height: number } } }) => void;
   }) => {
     useImperativeHandle(ref, () => ({
       measureInWindow: (at: (x: number, y: number, wide: number, height: number) => void) =>
@@ -141,8 +149,14 @@ vi.mock('react-native', () => ({
       scrollTo: ({ y }: { y: number }) => device.scrolls.push(y),
       scrollToEnd: () => device.scrolls.push(-1),
     }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    useEffect(() => onContentSizeChange?.(), []);
+    useEffect(() => {
+      device.grow[testID] = (height) => onContentSizeChange?.(393, height);
+    });
+    useEffect(() => {
+      onLayout?.({ nativeEvent: { layout: { height: 742 } } });
+      device.grow[testID]?.(device.pageTall);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     return <div data-testid={testID}>{children}</div>;
   },
@@ -201,6 +215,7 @@ vi.mock('../layerHooks.ts', () => ({
     offset: { current: device.offset },
     handlers: {},
     laidOut: () => undefined,
+    resized: () => undefined,
   }),
   useRise: () => 0,
 }));
@@ -337,7 +352,15 @@ const guests = () =>
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers();
-  Object.assign(device, { places: {}, scrolls: [], offset: 0, said: [], focus: [], told: [] });
+  Object.assign(device, {
+    places: {},
+    scrolls: [],
+    pageTall: 5000,
+    offset: 0,
+    said: [],
+    focus: [],
+    told: [],
+  });
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -441,12 +464,13 @@ describe('who a sent message reached', () => {
   it.each([
     ['is all in sight', 300, 180, []],
     ['is under the tabs', 480, 300, [450 - 110 - 26]],
-    ['is taller than what is in sight', 480, 900, [480 - 110 - 8]],
+    ['is taller than what is in sight', 480, 900, [520 - 110 - 8]],
   ] as const)(
     'goes on to a guest only as far as it has to: what can be done %s',
     (_, y, height, scrolls) => {
       device.places[`${RECEIPT}.listHead`] = { y: y - 30, height: 50 };
       device.places[`${RECEIPT}.group.noEmail`] = { y, height };
+      device.places['Abiodun Salako'] = { y: 520, height: 22 };
       open('who-address-added');
 
       expect(device.scrolls).toEqual(scrolls);
@@ -622,6 +646,17 @@ describe('the review of a resend', () => {
     await wait(COUNTED_MS);
 
     expect([find(NOTICE), device.scrolls]).toEqual([null, [49, 0]]);
+  });
+
+  it('goes up again once the page is long enough to', () => {
+    device.pageTall = 742;
+    device.places[`${REVIEW}.lift`] = { y: 210, height: 39 };
+    open('resend-cost-changed');
+    const short = device.scrolls.length;
+    act(() => device.grow[REVIEW]?.(742 + 49));
+    act(() => device.grow[REVIEW]?.(742 + 60));
+
+    expect(device.scrolls.slice(short)).toEqual([49]);
   });
 
   it('goes no further than the notice where larger text has that above what is in sight', async () => {
