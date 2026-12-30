@@ -31,6 +31,13 @@
   gap: var(--spaceLg);
 }
 
+/* At 320 CSS px half the form is too narrow for a city and its offset (sc-220501). */
+@media (width <= 40rem) {
+  .ev-new-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .ev-new-cover {
   max-width: 480px;
 }
