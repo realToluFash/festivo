@@ -148,12 +148,15 @@ export function Pair({
   value,
   whole = false,
   quiet = false,
+  strong = false,
   children,
 }: {
   label: string;
   value?: string;
   whole?: boolean;
   quiet?: boolean;
+  /** The value the card is read for. */
+  strong?: boolean;
   children?: ReactNode;
 }) {
   return (
@@ -163,7 +166,12 @@ export function Pair({
       </FittedWords>
       {children ??
         (value != null && value !== '' && (
-          <PillWords size={17} ink={SECONDARY} figures style={styles.value}>
+          <PillWords
+            size={17}
+            ink={strong ? tokens.colorInk : SECONDARY}
+            figures
+            style={styles.value}
+          >
             {whole ? wholeValue(value) : dotKept(value)}
           </PillWords>
         ))}
@@ -277,6 +285,7 @@ const NOTICE = {
   topaz: { glyph: 'failed', ...jewelFill('topaz'), ink: JEWELS.topaz[0] },
   ruby: { glyph: 'x', ...jewelFill('ruby'), ink: JEWELS.ruby[0] },
   emerald: { glyph: 'tick', ...jewelFill('emerald'), ink: JEWELS.emerald[0] },
+  slate: { glyph: 'lock', ...jewelFill('slate'), ink: JEWELS.slate[0] },
   sapphire: {
     glyph: 'info',
     backgroundColor: SAPPHIRE[0],
@@ -294,6 +303,7 @@ export function NoticeCard({
   look,
   title,
   line,
+  alike = false,
   fix = null,
   beside = false,
   testID,
@@ -301,7 +311,9 @@ export function NoticeCard({
   look: NoticeLook;
   title: string;
   line?: string | undefined;
-  fix?: { label: string; onPress: Press; testID: string } | null;
+  /** Two sentences of one weight, where neither is a title. */
+  alike?: boolean;
+  fix?: { label: string; onPress: Press; off?: boolean; testID: string } | null;
   /** The button beside the words, or under them where a language leaves them too little room. */
   beside?: boolean;
   testID: string;
@@ -317,9 +329,15 @@ export function NoticeCard({
     <Pressable
       ref={own}
       onPress={() => fix.onPress(own.current)}
-      style={({ pressed }) => [styles.fix, across && styles.fixAcross, pressed && styles.pressed]}
+      disabled={fix.off === true}
+      style={({ pressed }) => [
+        styles.fix,
+        across && styles.fixAcross,
+        (pressed || fix.off === true) && styles.pressed,
+      ]}
       accessibilityRole="button"
       accessibilityLabel={fix.label}
+      accessibilityState={{ disabled: fix.off === true }}
       testID={fix.testID}
     >
       <PillWords size={14} line={1.25} weight="semibold" ink={ink} style={styles.shrink}>
@@ -346,13 +364,18 @@ export function NoticeCard({
           <Words
             size={15}
             line={1.4}
-            weight={line == null ? 'semibold' : 'bold'}
+            weight={line == null || alike ? 'semibold' : 'bold'}
             ink={tokens.colorInkOnDark}
           >
             {title}
           </Words>
           {line != null && (
-            <Words size={15} line={1.4} weight="medium" ink={tokens.colorInkOnDark}>
+            <Words
+              size={15}
+              line={1.4}
+              weight={alike ? 'semibold' : 'medium'}
+              ink={tokens.colorInkOnDark}
+            >
               {line}
             </Words>
           )}

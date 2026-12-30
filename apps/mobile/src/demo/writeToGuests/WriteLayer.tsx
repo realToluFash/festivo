@@ -308,6 +308,7 @@ function useStand(
   keys: number,
   most: number,
   tall: boolean,
+  dialog: number,
 ): (ViewStyle | false)[] {
   const layout = useShellLayout();
   const insets = useSafeAreaInsets();
@@ -326,8 +327,8 @@ function useStand(
       : [
           styles.dialog,
           {
-            width: DIALOG,
-            marginHorizontal: (width - DIALOG) / 2,
+            width: dialog,
+            marginHorizontal: (width - dialog) / 2,
             maxHeight: height - keys - insets.top - insets.bottom - 2 * EDGE,
           },
         ];
@@ -371,6 +372,7 @@ export function Over({
   drop = 0,
   most = Infinity,
   tall = false,
+  dialog = DIALOG,
   white = false,
   covered = false,
   onClose,
@@ -383,6 +385,8 @@ export function Over({
   drop?: number;
   most?: number;
   tall?: boolean;
+  /** How wide a panel is on an upright iPad. */
+  dialog?: number;
   white?: boolean;
   covered?: boolean;
   onClose: () => void;
@@ -394,7 +398,7 @@ export function Over({
   const phone = layout === 'phone';
   const { height } = useWholeWindow();
   const keys = useKeysAtFoot();
-  const box = useStand(form, at, drop, keys, most, tall);
+  const box = useStand(form, at, drop, keys, most, tall, dialog);
   const rise = useRise(phone ? height / 2 : tokens.motionRise);
   const pull = usePullToClose(rise, phone, onClose);
   const lifted = form !== 'page' && (phone || (form === 'panel' && layout === 'portrait'));
