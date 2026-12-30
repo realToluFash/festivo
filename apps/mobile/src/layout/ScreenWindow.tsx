@@ -43,17 +43,17 @@ export function ScreenWindow({ routeKey, children }: { routeKey: string; childre
       <ScreenSize value={shown.size}>
         <SafeAreaFrameContext value={shown.frame}>
           <SafeAreaInsetsContext value={shown.insets}>
-            {/* A fixed size, or the native layout still reflows the covered page. */}
-            <View
-              style={holds ? { width: shown.frame.width, height: shown.frame.height } : styles.fill}
-            >
-              {children}
-            </View>
+            {/* Bounded, or the native layout still reflows the covered page. Never a plain width and height: Yoga keeps that height once the page fills again, and its foot falls off a landscape screen (sc-217280). */}
+            <View style={[styles.fill, holds && bounds(shown.frame)]}>{children}</View>
           </SafeAreaInsetsContext>
         </SafeAreaFrameContext>
       </ScreenSize>
     </WindowReader>
   );
+}
+
+function bounds({ width, height }: { width: number; height: number }) {
+  return { minWidth: width, maxWidth: width, minHeight: height, maxHeight: height };
 }
 
 const styles = StyleSheet.create({ fill: { flex: 1 } });

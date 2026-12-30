@@ -28,8 +28,8 @@ const device = vi.hoisted(() => {
 
 vi.mock('react-native', () => ({
   StyleSheet: { create: (styles: unknown) => styles },
-  View: ({ style, children }: { style: object; children: ReactNode }) => (
-    <div data-style={JSON.stringify(style)}>{children}</div>
+  View: ({ style, children }: { style: unknown; children: ReactNode }) => (
+    <div data-style={JSON.stringify(Object.assign({}, ...[style].flat()))}>{children}</div>
   ),
   useWindowDimensions: () => useSyncExternalStore(device.watch, () => device.size),
 }));
@@ -51,6 +51,7 @@ vi.mock('expo-router/react-navigation', () => ({
 
 const draws = vi.fn();
 const mounts = vi.fn();
+const held = { flex: 1, minWidth: 411, maxWidth: 411, minHeight: 914, maxHeight: 914 };
 let host: HTMLElement;
 let root: Root;
 
@@ -121,7 +122,7 @@ it('turns only the screen in front, and leaves the covered ones at their size', 
   expect(new Set(draws.mock.calls.map(([name]) => name as string))).toEqual(new Set(['settings']));
   expect(host.querySelector('#settings')?.textContent).toBe('914');
   expect(styleOf('settings')).toEqual({ flex: 1 });
-  expect(styleOf('today')).toEqual({ width: 411, height: 914 });
+  expect(styleOf('today')).toEqual(held);
 });
 
 it('gives an uncovered screen the new window as it comes back, without mounting it again', () => {
