@@ -945,9 +945,15 @@ describe('Long rows inside the card from 641 to 720 px (sc-220062)', () => {
       SHEET.slice(SHEET.lastIndexOf('@media (width <= 720px)')),
     );
     expect(cssRule('.ro-fit:has(.ro-handle)', folded)).toContain('var(--roGrip)');
-    const worded = mediaBlock('(40rem < width <= 720px)', SHEET);
-    expect(cssRule('.ro-fit', worded)).toContain('--roGrip: 86px');
+    expect(cssRule('.ro-fit', folded)).toContain('--roGrip: 94px');
     expect(cssRule('.ro-fit', PHONE)).toContain('--roGrip: var(--sizeHit)');
+  });
+
+  it('tightens Move up to 41rem only, on a day with a course, and leaves the lit row’s bar clear', () => {
+    const tight = mediaBlock('(40rem < width <= 41rem)', SHEET);
+    expect(cssRule('.ro-fit:has(.ro-course)', tight)).toContain('--roGrip: 84px');
+    expect(cssRule('.ro-fit:has(.ro-course) .ro-handle', tight)).toContain('padding-left: 3px');
+    expect(cssRule('.ro-table tr.is-lit td:first-child', SHEET)).toContain('inset 3px 0 0');
   });
 });
 

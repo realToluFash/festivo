@@ -964,6 +964,7 @@
   .ro-fit {
     --roStarts: 72px;
     --roHandle: 0px;
+    --roGrip: 94px;
     --roGripPad: var(--spaceXs);
     --roWordCap: calc(100cqw - var(--roStarts) - var(--roHandle) - var(--spaceMd));
   }
@@ -981,19 +982,19 @@
   }
 }
 
-/* Move's word stands closer to its edges here, so "Course · Dessert" (110px) stays whole at 641 px beside a 15px scrollbar with Déplacer (sc-220062). */
-@media (40rem < width <= 720px) {
-  .ro-fit {
-    --roGrip: 86px;
-    --roGripPad: 0px;
+/* Up to 41rem, on a day with a course, Move's word stands closer to its edges, so "Course · Dessert" (110px) stays whole at 641 px beside a 15px scrollbar with Déplacer; wider, or with no course, there is room without it. The 3px left of the button is the lit row's bar (sc-220062). */
+@media (40rem < width <= 41rem) {
+  .ro-fit:has(.ro-course) {
+    --roGrip: 84px;
+    --roGripPad: 3px;
   }
 
-  .ro-table .ro-handle {
-    padding-left: 0;
+  .ro-fit:has(.ro-course) .ro-handle {
+    padding-left: 3px;
   }
 
-  .ro-grip {
-    padding-inline: var(--spaceXxs);
+  .ro-fit:has(.ro-course) .ro-grip {
+    padding-inline: 3px;
   }
 }
 
