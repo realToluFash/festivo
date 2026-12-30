@@ -27,6 +27,7 @@ export const TOAST_WIDTH = 440;
 export function StageToast({
   words,
   heard,
+  closeSays = 'Close',
   good = false,
   onUndo,
   onClose,
@@ -36,6 +37,7 @@ export function StageToast({
 }: {
   words: string;
   heard?: string;
+  closeSays?: string;
   good?: boolean;
   onUndo: (() => void) | null;
   onClose: () => void;
@@ -117,7 +119,7 @@ export function StageToast({
           pressed && styles.pressed,
         ]}
         accessibilityRole="button"
-        accessibilityLabel="Close"
+        accessibilityLabel={closeSays}
         testID="demo.overviewStages.toast.close"
       >
         <Glyph name="x" size={16} ink={tokens.colorInkOnDark} weight={2.4} />
