@@ -61,7 +61,6 @@ export function LabelRow({
   label: string;
   required?: boolean;
   reads?: boolean;
-  /** Told how high it stands. */
   onHigh?: ((high: number) => void) | undefined;
   speech: Speech;
 }) {
@@ -207,7 +206,6 @@ export function TypedField({
 
 const TIME_WIDE = 108;
 
-/** One moment's day and clock, side by side until the text is too large for that. */
 export function MomentBoxes({
   field,
   sent,
