@@ -14,6 +14,7 @@ import { EventBar, EventSidebar, MoreSheet, useFrameWord } from '../events/Event
 import type { Shown } from '../events/EventsModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
 import { AREA_WORDS } from '../events/EventsWords.ts';
+import { eventsBehind } from '../eventsHome/eventsBehind.ts';
 import { AreaStrip } from '../overviewStages/AreaStrip.tsx';
 import { BarWords, Dots, Mark } from '../overviewStages/StageMarks.tsx';
 import { EVENTS_HREF } from '../overviewStages/overviewStagesRules.ts';
@@ -36,7 +37,7 @@ export function phoneFoot(bottomInset: number): number {
 }
 
 function toEvents(): void {
-  router.dismissTo(EVENTS_HREF as Href);
+  if (!eventsBehind.goBack()) router.dismissTo(EVENTS_HREF as Href);
 }
 
 export const EVENTS_BEHIND = {

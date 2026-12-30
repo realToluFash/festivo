@@ -8,6 +8,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { startOf } from '../assistant/assistantModel.ts';
 import { AssistantProvider } from '../assistant/AssistantState.tsx';
 import { EventSidebar, useFrameWord } from '../events/EventFrame.tsx';
+import { eventsBehind } from '../eventsHome/eventsBehind.ts';
 import { AreaStrip } from '../overviewStages/AreaStrip.tsx';
 import { EventNamed } from '../overviewStages/EventNamed.tsx';
 import { EVENTS_HREF } from '../overviewStages/overviewStagesRules.ts';
@@ -63,7 +64,9 @@ function Framed({ onElse, children }: FrameProps) {
             short: word('events'),
             heard: word('backToEvents'),
             screen: 'events',
-            onPress: () => router.dismissTo(EVENTS_HREF as Href),
+            onPress: () => {
+              if (!eventsBehind.goBack()) router.dismissTo(EVENTS_HREF as Href);
+            },
           }}
         />
       }

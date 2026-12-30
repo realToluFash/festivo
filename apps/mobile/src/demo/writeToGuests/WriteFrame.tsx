@@ -19,6 +19,7 @@ import { EventBar, EventSidebar, MoreSheet, useFrameWord } from '../events/Event
 import type { Shown } from '../events/EventsModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
 import { AREA_WORDS } from '../events/EventsWords.ts';
+import { eventsBehind } from '../eventsHome/eventsBehind.ts';
 import { FOOT_FADE } from '../guestList/footFade.ts';
 import { OfflineBand } from '../guestList/GuestListFrame.tsx';
 import { ListSpeech } from '../guestList/GuestListSpeech.tsx';
@@ -53,7 +54,7 @@ const NOWHERE = () => undefined;
 const atOnce = (way: () => void) => way();
 
 function toEvents(): void {
-  router.dismissTo(EVENTS_HREF as Href);
+  if (!eventsBehind.goBack()) router.dismissTo(EVENTS_HREF as Href);
 }
 
 interface FrameProps {

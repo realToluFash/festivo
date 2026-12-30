@@ -25,6 +25,7 @@ import {
 import { EVENTS_HREF } from '../overviewStages/overviewStagesRules.ts';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { EventNamed } from '../overviewStages/EventNamed.tsx';
+import { eventsBehind } from '../eventsHome/eventsBehind.ts';
 import { useAssistantWord } from '../overviewStages/useAssistantWord.ts';
 import { UnderBand, useBandFitted } from '../BandPlace.tsx';
 import { FOOT_FADE } from '../guestList/footFade.ts';
@@ -67,7 +68,7 @@ export function SeatingRoomFrame(props: FrameProps) {
 }
 
 function toEvents(): void {
-  router.dismissTo(EVENTS_HREF as Href);
+  if (!eventsBehind.goBack()) router.dismissTo(EVENTS_HREF as Href);
 }
 
 /** The way back, the assistant, the page's actions and the bell. On an iPad on its side the sidebar has the way back. */

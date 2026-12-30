@@ -30,6 +30,7 @@ import { EventBar, EventSidebar, MoreSheet } from '../events/EventFrame.tsx';
 import type { Shown } from '../events/EventsModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
 import { AREA_WORDS } from '../events/EventsWords.ts';
+import { eventsBehind } from '../eventsHome/eventsBehind.ts';
 import {
   BandFirst,
   BandOver,
@@ -400,7 +401,7 @@ export function StageFrame({
 }
 
 function toEvents(): void {
-  router.dismissTo(EVENTS_HREF as Href);
+  if (!eventsBehind.goBack()) router.dismissTo(EVENTS_HREF as Href);
 }
 
 const EVENTS_BEHIND = {
