@@ -7,6 +7,7 @@ import {
   View,
   type ViewInstance,
   type ViewStyle,
+  useWindowDimensions,
 } from 'react-native';
 
 import { TextField, type TextFieldProps } from '../../components/Field.tsx';
@@ -204,7 +205,9 @@ export function TypedField({
   );
 }
 
-const TIME_WIDE = 108;
+const NARROW = 380;
+/** On a narrow phone every day of the year keeps to one line beside it. */
+const TIME_WIDE = { narrow: 96, usual: 108 };
 
 export function MomentBoxes({
   field,
@@ -234,7 +237,8 @@ export function MomentBoxes({
 } & Pick<FormProps, 'sent' | 'show' | 'speech'>) {
   const { t } = speech;
   const stacked = useStacked();
-  const wide = useMarkSize(TIME_WIDE);
+  const { width } = useWindowDimensions();
+  const wide = useMarkSize(width < NARROW ? TIME_WIDE.narrow : TIME_WIDE.usual);
   const to = field === 'ends' ? sentTo(sent, 'ends', false) : sent?.field === 'first' ? sent : null;
   useEffect(() => {
     if (to == null) return undefined;
