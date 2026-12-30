@@ -4,6 +4,7 @@ import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Panel } from './todayHomeRules.ts';
+import type { Language } from './todayHomeSpeech.ts';
 import { STATES, type StateName } from './todayHomeStates.ts';
 import { TodayHomeScreen } from './TodayHomeScreen.tsx';
 
@@ -34,11 +35,11 @@ const page = vi.hoisted(() => ({
   focused: vi.fn(),
   reads: null as object | null,
   said: [] as string[],
-  first: (_from: Date, _to: Date) => null as Promise<void> | null,
   folds: (_: number) => undefined as void,
 }));
 
 vi.mock('react-native', () => ({
+  AppState: { addEventListener: () => ({ remove: () => undefined }) },
   StyleSheet: { create: (styles: unknown) => styles },
   View: ({ children, testID, onLayout, ref }: Drawn) => {
     if (testID != null && onLayout != null) page.laid[testID.split('.').at(-1) ?? ''] = onLayout;
@@ -188,20 +189,13 @@ vi.mock('./homePlaces.ts', () => ({
 }));
 vi.mock('./HomeSide.tsx', () => ({ HomeSide: () => null }));
 vi.mock('./HomeWeek.tsx', () => ({ HomeWeek: () => <i data-testid="week" /> }));
-vi.mock('./useTodayClock.ts', () => ({
-  useTodayClock: (at: string, _before: () => void, first: typeof page.first) => {
-    page.first = first;
-
-    return new Date(at);
-  },
-}));
 
 const box = document.createElement('div');
 let root: Root;
 
 const drawn = (name: string) => box.querySelector<HTMLElement>(`[data-testid="${name}"]`);
-const draw = (state: StateName, holds = true) =>
-  act(() => root.render(<TodayHomeScreen state={state} language="en" holds={holds} />));
+const draw = (state: StateName, holds = true, language: Language = 'en') =>
+  act(() => root.render(<TodayHomeScreen state={state} language={language} holds={holds} />));
 const lays = (name: string, y: number, height = 100) =>
   act(() => page.laid[name]?.({ nativeEvent: { layout: { y, height } } }));
 const scrolls = (y: number) =>
@@ -324,11 +318,16 @@ describe('the other live event, from over Now (sc-203809)', () => {
   const ROW = 'event.evt-open-evening-1';
   const row = document.createElement('div');
   row.id = ROW;
-  const opensLive = (state: StateName, rowAt: [number, number] = [1060, 90]) => {
+  const opensLive = (
+    state: StateName,
+    rowAt: [number, number] = [1060, 90],
+    language: Language = 'en',
+  ) => {
     page.nodes.set(ROW, row);
     page.at = { 'demo.todayHome.under': [90, 577], card: [900, 440], [ROW]: rowAt };
     page.focused.mockClear();
-    draw(state);
+    page.said.length = 0;
+    draw(state, true, language);
     lays('cover', 88, 300);
   };
   const comesToRest = (y: number) => {
@@ -336,7 +335,7 @@ describe('the other live event, from over Now (sc-203809)', () => {
     act(() => vi.advanceTimersByTime(400));
   };
 
-  it('stands on a phone alone, and goes as the other event ends', () => {
+  it('stands on a phone alone, and only with another event on', () => {
     opensLive('twoLive');
     expect(drawn('also')?.textContent).toBe('evt-open-evening-1');
     act(() => root.unmount());
@@ -351,18 +350,40 @@ describe('the other live event, from over Now (sc-203809)', () => {
     expect(drawn('also')).toBeNull();
   });
 
-  it('takes a screen reader from its row to the heading as it ends, in the reader’s language', async () => {
-    opensLive('otherEnding');
-    page.reads = row;
-    const from = new Date('2026-11-05T20:59:40Z');
-    const end = new Date('2026-11-05T21:00:00Z');
-    expect(page.first(from, new Date('2026-11-05T20:59:59Z'))).toBeNull();
-    await page.first(from, end);
-    expect(page.focused.mock.calls.map(([to]) => to)).toEqual([drawn('events')]);
-    expect(page.said).toEqual(['Ire Events open evening has ended.']);
-    act(() => root.render(<TodayHomeScreen state="otherEnding" language="fr" holds />));
-    await page.first(from, end);
-    expect(page.said.at(-1)).toMatch(/^L’événement .+ est terminé\.$/);
+  describe('as it ends with the page open', () => {
+    const runsOn = (ms: number) => act(async () => vi.advanceTimersByTime(ms));
+    const words = [
+      ['en', 'Ire Events open evening has ended.'],
+      ['es', 'Ire Events open evening ha terminado.'],
+      ['fr', 'L’événement Ire Events open evening est terminé.'],
+      ['pt', 'Ire Events open evening terminou.'],
+    ] as const;
+
+    it.each(words)(
+      'takes a screen reader on it to the heading once (%s)',
+      async (language, said) => {
+        opensLive('otherEnding', undefined, language);
+        page.reads = row;
+        await runsOn(19_000);
+        expect(drawn('also')).not.toBeNull();
+        expect(page.focused).not.toHaveBeenCalled();
+        await runsOn(1000);
+        expect(drawn('also')).toBeNull();
+        expect(page.focused.mock.calls.map(([to]) => to)).toEqual([drawn('events')]);
+        expect(page.said).toEqual([said]);
+        await runsOn(60_000);
+        expect(page.said).toHaveLength(1);
+      },
+    );
+
+    it('leaves a screen reader that is anywhere else, and says nothing', async () => {
+      opensLive('otherEnding');
+      page.reads = drawn('events');
+      await runsOn(20_000);
+      expect(drawn('also')).toBeNull();
+      expect(page.focused).not.toHaveBeenCalled();
+      expect(page.said).toEqual([]);
+    });
   });
 
   it('brings Your events under the folded line and focuses the event’s own row', () => {
