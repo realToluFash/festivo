@@ -17,6 +17,7 @@ vi.mock('react-native', () => ({
   Animated: { Value: class {} },
   Dimensions: { get: () => ({ width: 1194, height: 834 }) },
   Platform: { OS: 'ios' },
+  Pressable: () => null,
   ScrollView: ({ onLayout, children }: { onLayout: typeof page.laid; children: ReactNode }) => {
     page.laid = onLayout;
 
@@ -28,8 +29,9 @@ vi.mock('react-native-safe-area-context', () => ({}));
 vi.mock('../../components/Screen.tsx', async () => {
   const { createContext } = await import('react');
 
-  return { ScreenScroll: createContext(null) };
+  return { ScreenScroll: createContext(null), useWindowOrigin: () => ({ x: 0, y: 0 }) };
 });
+vi.mock('../../components/screenReaderFocus.ts', () => ({ useScreenReaderOn: () => false }));
 vi.mock('../../components/Text.tsx', () => ({}));
 vi.mock('../../components/keyboardWatch.ts', () => ({}));
 vi.mock('../../components/settingsShell.ts', () => ({ useShellLayout: () => 'landscape' }));
