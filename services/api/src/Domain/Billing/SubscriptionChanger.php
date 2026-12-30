@@ -80,6 +80,7 @@ final readonly class SubscriptionChanger
 
         $this->entityManager->wrapInTransaction(function () use ($subscription, $state, $by, $at, $alongside, $ended, $purchase): void {
             $plan = self::planUnder($state);
+            $startsPaying = Plan::Free === $subscription->getPlan() && Plan::Free !== $plan;
 
             if (Plan::Solo === $plan || Plan::Agency === $plan) {
                 if (null !== $state->purchasedPrice || $subscription->getPlan() !== $plan
@@ -107,7 +108,7 @@ final readonly class SubscriptionChanger
             $periodEnd = $ended ? null : ($state->periodEnd ?? $subscription->getPeriodEnd());
             $interval = $ended ? null : ($state->interval ?? $subscription->getBillingInterval());
             $switchesToYearly = BillingInterval::Month === $subscription->getBillingInterval() && BillingInterval::Year === $interval;
-            $billedFrom = $state->billedFrom ?? ($switchesToYearly ? $state->currentPeriodStart : null);
+            $billedFrom = $state->billedFrom ?? ($switchesToYearly || $startsPaying ? $state->currentPeriodStart : null);
 
             if (!self::same($subscription->getPeriodEnd(), $periodEnd)) {
                 $this->record($subscription, SubscriptionChangeKind::PeriodEnd, $subscription->getPeriodEnd()?->format(DateTimeInterface::ATOM), $periodEnd?->format(DateTimeInterface::ATOM), $by);
