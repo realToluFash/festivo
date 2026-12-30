@@ -7,12 +7,14 @@ import { Facts } from './WriteFacts.tsx';
 import { BarPill, SheetBar, WideButton, pressRound } from './WriteParts.tsx';
 
 type Told = (event: { nativeEvent: { layout: { y: number; width: number } } }) => void;
-const laid = vi.hoisted(() => ({ out: [] as Told[] }));
+type Lines = (event: { nativeEvent: { lines: readonly string[] } }) => void;
+const laid = vi.hoisted(() => ({ out: [] as Told[], title: null as Lines | null, scale: 1 }));
 const { Drawn } = vi.hoisted(() => ({
   Drawn: ({
     children,
     testID,
     onLayout,
+    onTextLayout,
     style,
     accessibilityElementsHidden,
     accessibilityLabel,
@@ -21,6 +23,7 @@ const { Drawn } = vi.hoisted(() => ({
     children?: ReactNode;
     testID?: string;
     onLayout?: Told;
+    onTextLayout?: Lines;
     style?: unknown;
     accessibilityElementsHidden?: boolean;
     accessibilityLabel?: string;
@@ -29,10 +32,14 @@ const { Drawn } = vi.hoisted(() => ({
     experimental_accessibilityOrder?: readonly string[];
   }) => {
     if (onLayout != null) laid.out.push(onLayout);
+    if (onTextLayout != null) laid.title = onTextLayout;
     const styles = [typeof style === 'function' ? style({ pressed: false }) : style]
       .flat(Infinity)
       .filter(Boolean) as (CSSProperties & { paddingVertical?: number; marginVertical?: number })[];
-    const { opacity, minHeight, paddingVertical, marginVertical } = Object.assign({}, ...styles);
+    const { opacity, minHeight, minWidth, paddingVertical, marginVertical } = Object.assign(
+      {},
+      ...styles,
+    );
 
     return (
       <div
@@ -42,6 +49,7 @@ const { Drawn } = vi.hoisted(() => ({
         data-id={rest.nativeID}
         data-touch={rest.pointerEvents}
         data-order={rest.experimental_accessibilityOrder?.join(' ')}
+        data-least={minWidth}
         data-room={[minHeight, paddingVertical, marginVertical].join(' ')}
         style={{ opacity }}
       >
@@ -65,14 +73,19 @@ vi.mock('../coverEditor/CoverEditorKit.tsx', () => ({
   LOOK: {},
   jewelled: () => ({}),
 }));
+vi.mock('../Measured.tsx', () => ({
+  Measured: ({ children }: { children: ReactNode }) => <aside>{children}</aside>,
+}));
+vi.mock('../SteadyWords.tsx', () => ({ SteadyWords: () => null }));
 vi.mock('../overviewStages/StageMarks.tsx', () => ({
+  useStacked: () => false,
   AtFirstLine: Drawn,
   Hairline: () => null,
   Mark: () => null,
   PillWords: Drawn,
   Words: Drawn,
   useMarkSize: (size: number) => size,
-  useTextScale: () => 1,
+  useTextScale: () => laid.scale,
 }));
 
 let host: HTMLElement;
@@ -81,6 +94,7 @@ let root: Root;
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   laid.out = [];
+  laid.scale = 1;
   host = document.createElement('div');
   root = createRoot(host);
 });
@@ -169,13 +183,118 @@ it('has the event over the title, out of the way of a press, and read after it',
   );
 
   expect(read).toEqual(['Close', 'New message', 'The event', 'Send']);
-  expect(host.textContent).toBe('The eventCloseNew messageSend');
+  expect(host.textContent).toBe('The eventNewmessageCloseNew messageSend');
   expect(host.querySelector<HTMLElement>('[data-touch="none"]')?.textContent).toBe('The event');
   draw(false);
   expect([host.querySelector('[data-order]'), host.querySelector('[data-touch]')]).toEqual([
     null,
     null,
   ]);
+});
+
+it('stands its title in the middle, then beside it, then under the sides, as its words need', () => {
+  act(() =>
+    root.render(
+      <SheetBar
+        title="Date limite"
+        back="Annuler"
+        onBack={() => undefined}
+        end={<p>Enregistrement…</p>}
+        stacked={false}
+        gutter={20}
+        testID="bar"
+      />,
+    ),
+  );
+  const lay = (...widths: number[]) =>
+    widths.forEach((width, at) =>
+      act(() => laid.out.at(at - widths.length)?.({ nativeEvent: { layout: { y: 0, width } } })),
+    );
+  const sides = () =>
+    ['backs', 'ends'].map(
+      (id) => host.querySelector<HTMLElement>(`[data-id="bar.${id}"]`)?.dataset['least'],
+    );
+  const beside = () => {
+    const title = host.querySelector('[data-id="bar.titled"]');
+
+    return title?.parentElement === host.querySelector('[data-id="bar.ends"]')?.parentElement;
+  };
+  lay(45, 373, 62, 154);
+  expect([sides(), beside()]).toEqual([['154', '154'], true]);
+  lay(45, 335, 62, 154);
+  expect([sides(), beside()]).toEqual([[undefined, undefined], true]);
+  lay(61, 335, 84, 183);
+  expect([sides(), beside()]).toEqual([[undefined, undefined], false]);
+  lay(45, 335, 62, 154);
+  const takes = (...lines: string[]) => act(() => laid.title?.({ nativeEvent: { lines } }));
+  takes('Date', 'limite');
+  expect(beside()).toBe(true);
+  takes('Date', 'lim', 'ite');
+
+  expect(beside()).toBe(false);
+});
+
+it('keeps a side as wide as it has been at one text size, and measures it again at another', () => {
+  const draw = (scale: number) => {
+    laid.scale = scale;
+    act(() =>
+      root.render(
+        <SheetBar
+          title="Date limite"
+          back="Annuler"
+          onBack={() => undefined}
+          end={<p>Enregistrer</p>}
+          stacked={false}
+          gutter={20}
+          testID="bar"
+        />,
+      ),
+    );
+  };
+  const lay = (...widths: number[]) =>
+    widths.forEach((width, at) =>
+      act(() => laid.out.at(at - widths.length)?.({ nativeEvent: { layout: { y: 0, width } } })),
+    );
+  const side = () => host.querySelector<HTMLElement>('[data-id="bar.ends"]')?.dataset['least'];
+  const beside = () =>
+    host.querySelector('[data-id="bar.titled"]')?.parentElement ===
+    host.querySelector('[data-id="bar.ends"]')?.parentElement;
+  draw(1);
+  lay(45, 373, 62, 120);
+  lay(45, 373, 62, 100);
+  expect([side(), beside()]).toEqual(['120', true]);
+  draw(2);
+  lay(90, 373, 124, 240);
+  expect(beside()).toBe(false);
+  draw(1);
+  lay(45, 373, 62, 100);
+
+  expect([side(), beside()]).toEqual(['100', true]);
+});
+
+it('keeps 8 over and under a title that has the event above it, and none without one', () => {
+  const room = (event?: string) => {
+    act(() =>
+      root.render(
+        <SheetBar
+          title="Reply by"
+          event={event}
+          back="Cancel"
+          onBack={() => undefined}
+          stacked={false}
+          gutter={20}
+          testID="bar"
+        />,
+      ),
+    );
+
+    return host
+      .querySelector<HTMLElement>('[data-id="bar.titled"]')
+      ?.dataset['room']?.split(' ')
+      .at(-1);
+  };
+
+  expect([room('Ada & Tobi'), room()]).toEqual(['8', '']);
 });
 
 it('gives a bar’s 36 high pill 44 to press, and no more room in its row', () => {

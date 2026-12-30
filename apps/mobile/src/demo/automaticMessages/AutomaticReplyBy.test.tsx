@@ -19,6 +19,7 @@ const seen = vi.hoisted(() => ({
   /** What is said and where focus goes, in order. */
   heard: [] as string[],
   focus: [] as string[],
+  keys: [] as string[],
   told: [] as string[],
 }));
 
@@ -59,6 +60,7 @@ vi.mock('../../components/keyboardWatch.ts', () => ({}));
 vi.mock('../../components/screenReaderFocus.ts', () => ({
   moveScreenReaderFocus: (view: HTMLElement | null) =>
     seen.focus.push(view?.dataset.testid ?? view?.textContent ?? 'nothing'),
+  moveTabletKeys: (view: HTMLElement | null) => seen.keys.push(view?.dataset.testid ?? ''),
   useScreenReaderOn: () => shell.reader,
 }));
 vi.mock('../../components/settingsShell.ts', () => ({
@@ -139,7 +141,7 @@ const saved = () => {
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers();
-  Object.assign(seen, { picks: '2026-11-04', heard: [], focus: [], told: [] });
+  Object.assign(seen, { picks: '2026-11-04', heard: [], focus: [], keys: [], told: [] });
   // Where the notice is on the page is measured in AutomaticNotSaved.test.tsx.
   Object.assign(HTMLElement.prototype, { measureInWindow: () => undefined });
   host = document.body.appendChild(document.createElement('div'));
@@ -188,6 +190,7 @@ describe.each(['phone', 'landscape', 'portrait'] as const)(
 
       expect([find(SHEET), rail(), find(SAVED)]).toEqual([null, before, null]);
       expect([seen.focus.at(-1), seen.heard]).toEqual([SET, []]);
+      expect(seen.keys.at(-1)).toBe(layout === 'phone' ? undefined : SET);
     });
 
     it('answers Back with the sheet’s own question, and only then leaves the sheet', async () => {

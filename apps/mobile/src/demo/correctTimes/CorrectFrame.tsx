@@ -49,6 +49,8 @@ export function CorrectFrame({
   const unseen = useRef<TextHandle>(null);
   const [more, setMore] = useState(false);
   const waits = verb.busyLabel != null;
+  const [wide, setWide] = useState(0);
+  const turns = { all: [verb.label, verb.saving], wide: Math.max(0, wide - 2 * SIDE) };
   const bar = (seen: boolean, whole: boolean) => (
     <SheetBar
       title={title}
@@ -61,6 +63,7 @@ export function CorrectFrame({
         whole && (
           <BarVerb
             {...verb}
+            turns={turns}
             busyLabel={seen ? verb.busyLabel : undefined}
             onPress={seen ? verb.onPress : NOTHING}
             testID={seen ? `${SHEET}.save` : `${SHEET}.measured.save`}
@@ -84,6 +87,7 @@ export function CorrectFrame({
       onClose={onClose}
       head={
         <>
+          <View onLayout={({ nativeEvent }) => setWide(nativeEvent.layout.width)} />
           {measure}
           {bar(true, !column)}
           {layout === 'landscape' && <View style={styles.rule} />}
@@ -108,6 +112,7 @@ export function CorrectFrame({
           {column && (
             <WideButton
               label={verb.busyLabel ?? verb.label}
+              turns={turns}
               kind={verb.off || waits ? 'off' : 'main'}
               onPress={verb.onPress}
               testID={`${SHEET}.save`}

@@ -4,7 +4,7 @@ import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Picking } from '../../components/MomentPick.tsx';
-import { heardInOrder, shell } from '../addingGuests/drawnForTests.tsx';
+import { heardInOrder, heardOf, shell } from '../addingGuests/drawnForTests.tsx';
 import type { Layout } from '../guestList/guestListRules.ts';
 import type { ReplyByEvent } from './replyByLines.ts';
 import { type Opens, ReplyBySheet, type Saving } from './ReplyBySheet.tsx';
@@ -85,6 +85,9 @@ vi.mock('../layerHooks.ts', async () => ({
   useRise: () => 0,
 }));
 vi.mock('../overviewStages/StageMarks.tsx', async () => (await drawn()).MARKS);
+vi.mock('../Measured.tsx', () => ({
+  Measured: ({ children }: { children: ReactNode }) => <aside data-unheard>{children}</aside>,
+}));
 vi.mock('../WholeLine.tsx', async () => (await drawn()).WHOLE_LINE);
 vi.mock('../writeToGuests/WriteLayer.tsx', () => ({
   LayerBody: ({ handle, children }: { handle?: Ref<unknown>; children: ReactNode }) => {
@@ -135,7 +138,7 @@ const draw = ({
   );
 };
 const at = (id: string) => host.querySelector<HTMLElement>(`[data-testid="demo.replyBy.${id}"]`);
-const words = (id: string) => at(id)?.textContent ?? null;
+const words = (id: string) => heardOf(at(id));
 const off = (id: string) => at(id)?.dataset.disabled === 'true';
 const press = (...ids: string[]) =>
   ids.forEach((id) => {
@@ -432,12 +435,25 @@ describe('what heads it', () => {
     shell.stacked = true;
     draw({ opens: { day: '2026-11-04' } });
 
-    const page = host.querySelector('main')?.textContent;
+    const room = () => at('save')?.querySelector('aside')?.textContent;
+    expect(room()).toBe('SaveSaving…');
+    const page = heardOf(host.querySelector('main'));
     expect(page).toMatch(/^Adaeze.*Reply by.*Save$/u);
-    expect(host.textContent?.replace(page ?? '', '')).toBe('Cancel');
+    expect(heardOf(host)?.replace(page ?? '', '')).toBe('Cancel');
     press('save');
     draw({ saving: 'onItsWay' });
+    expect(room()).toBe('SaveSaving…');
     expect([words('save'), off('save'), seen.sending]).toEqual(['Saving…', true, ['Saving…']]);
+  });
+
+  it('has room in the bar’s Save for the saving word before it is pressed', () => {
+    draw({ opens: { day: '2026-11-04' } });
+    const room = () => at('save')?.querySelector('[data-unheard="true"]')?.textContent;
+
+    expect([room(), words('save')]).toEqual(['SaveSaving…', 'Save']);
+    press('save');
+    draw({ saving: 'onItsWay' });
+    expect([room(), words('save')]).toEqual(['SaveSaving…', 'Saving…']);
   });
 
   it.each([
