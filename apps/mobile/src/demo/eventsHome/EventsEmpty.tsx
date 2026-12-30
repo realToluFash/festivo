@@ -1,27 +1,24 @@
 import { type EventsFilters, filtered } from '@soirely/domain';
-import type { ReactNode, Ref } from 'react';
-import { StyleSheet, View, type ViewInstance } from 'react-native';
+import type { ReactNode } from 'react';
+import { StyleSheet, View } from 'react-native';
 
 import { Glyph } from '../../components/Glyph.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { ClockPicture } from '../correctTimes/HoursPicture.tsx';
 import { PillButton, jewelled } from '../coverEditor/CoverEditorKit.tsx';
-import { CoverShapes } from '../overviewStages/StageCover.tsx';
 import {
-  AtFirstLine,
   Hairline,
   JewelDisc,
   Words,
   useMarkSize,
   useStacked,
 } from '../overviewStages/StageMarks.tsx';
-import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import type { Speech } from '../todayHome/todayHomeSpeech.ts';
 import { WholeLine, Wording } from '../WholeLine.tsx';
 import { type Tab, type Tile, PAST_PAGE } from './eventsHomeRules.ts';
 import { footWords, noMatchWords, showMoreWords } from './eventsHomeWords.ts';
-import { FilledPill, WhiteCard, WhitePill } from './EventsParts.tsx';
+import { FilledPill, WhiteCard } from './EventsParts.tsx';
 
 const ON = tokens.colorInkOnDark;
 const BONE = '#E4E4EB';
@@ -179,84 +176,6 @@ export function NothingMatches({
         )}
       </View>
     </WhiteCard>
-  );
-}
-
-const STEPS = [
-  'eventsScreen.firstRunStepName',
-  'eventsScreen.firstRunStepDefaults',
-  'eventsScreen.firstRunStepOpen',
-] as const;
-
-/** Nothing yet, for somebody who may create an event. */
-export function FirstCard({
-  wide,
-  speech: { t },
-  createRef,
-  onCreate,
-}: {
-  wide: boolean;
-  speech: Speech;
-  createRef: Ref<ViewInstance>;
-  onCreate: () => void;
-}) {
-  const big = useStacked();
-  const disc = useMarkSize(28);
-
-  return (
-    <View style={[styles.firstRoom, wide && styles.firstWide]}>
-      <View
-        style={[styles.first, wide ? styles.firstPad : styles.firstPhone]}
-        testID="demo.eventsHome.first"
-      >
-        <CoverShapes look="day" />
-        <Wording
-          size={24}
-          line={1.2}
-          weight="bold"
-          ink={ON}
-          tracking={-0.01}
-          accessible
-          heading
-          style={styles.firstTitle}
-        >
-          {t('eventsScreen.firstRunTitle')}
-        </Wording>
-        <View style={styles.steps}>
-          {STEPS.map((step, index) => (
-            <View
-              key={step}
-              style={[styles.step, big && styles.fromTop]}
-              accessible
-              accessibilityLabel={`${index + 1}. ${t(step)}`}
-            >
-              <AtFirstLine on={big} words={15.5} line={1.4} mark={disc}>
-                <View
-                  style={[styles.number, { width: disc, height: disc, borderRadius: disc / 2 }]}
-                >
-                  <Words size={14} line={1.1} weight="bold" ink={ON} maxFontSizeMultiplier={1.35}>
-                    {String(index + 1)}
-                  </Words>
-                </View>
-              </AtFirstLine>
-              <Words size={15.5} line={1.4} weight="medium" ink={ON} style={styles.grow}>
-                {t(step)}
-              </Words>
-            </View>
-          ))}
-        </View>
-        <View style={styles.firstAction}>
-          <WhitePill
-            ref={createRef}
-            label={t('eventsScreen.firstRunCreate')}
-            glyph="plus"
-            tall
-            onPress={onCreate}
-            testID="demo.eventsHome.first.create"
-          />
-        </View>
-      </View>
-    </View>
   );
 }
 
@@ -451,26 +370,6 @@ const styles = StyleSheet.create({
     gap: tokens.spaceMd,
     marginTop: tokens.spaceLg,
   },
-  firstRoom: { width: '100%', borderRadius: BOARD.radiusCover, boxShadow: BOARD.coverShadow },
-  firstWide: { maxWidth: 620 },
-  first: {
-    gap: tokens.spaceXs,
-    borderRadius: BOARD.radiusCover,
-    backgroundColor: tokens.colorAccent,
-    backgroundImage: BOARD.coverFill,
-    overflow: 'hidden',
-  },
-  firstPhone: { paddingVertical: tokens.spaceXxl, paddingHorizontal: 18 },
-  firstPad: { paddingVertical: tokens.space3xl, paddingHorizontal: tokens.space4xl },
-  firstTitle: { marginBottom: tokens.spaceXs },
-  steps: { gap: tokens.spaceHair },
-  step: { minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: tokens.spaceLg },
-  number: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: BOARD.colorCoverPill,
-  },
-  firstAction: { flexDirection: 'row', marginTop: tokens.spaceMd },
   note: {
     flexDirection: 'row',
     alignItems: 'flex-start',

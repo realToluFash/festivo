@@ -29,6 +29,7 @@ import { BandFirst, BandOver, useBandFitted, useBandNeeds, useBandOver } from '.
 import { Behind } from '../Behind.tsx';
 import { PillButton } from '../coverEditor/CoverEditorKit.tsx';
 import { NewEventScreen } from '../events/NewEvent.tsx';
+import { FirstEventCard } from '../FirstEventCard.tsx';
 import { openOnceSettled } from '../menuSettles.ts';
 import { OfflineBandBox } from '../OfflineBandBox.tsx';
 import { useCurrentPlace } from '../OrgSwitcher.tsx';
@@ -46,7 +47,6 @@ import { EventsCard, type OnPage } from './EventsCard.tsx';
 import {
   EmptyTab,
   EmptyTile,
-  FirstCard,
   ListFailed,
   ListLoading,
   NothingMatches,
@@ -577,11 +577,13 @@ export function EventsHomeScreen({
             {load === 'failed' && <ListFailed speech={speech} onRetry={asked.tryAgain} />}
             {none &&
               (can.create ? (
-                <FirstCard
+                <FirstEventCard
                   wide={!phone}
-                  speech={speech}
+                  last={t('eventsScreen.firstRunStepOpen')}
+                  t={t}
                   createRef={createButton}
                   onCreate={() => openNew(true)}
+                  testID="demo.eventsHome.first"
                 />
               ) : (
                 <NoEventsYet organisation={place?.name ?? ''} speech={speech} />

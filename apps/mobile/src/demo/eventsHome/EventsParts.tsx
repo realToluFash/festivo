@@ -122,34 +122,27 @@ export function FilledPill({
 export function WhitePill({
   label,
   says = label,
-  tall = false,
-  glyph,
   onPress,
   ref,
   testID,
 }: {
   label: string;
   says?: string;
-  tall?: boolean;
-  glyph?: GlyphName;
   onPress: () => void;
   ref?: Ref<ViewInstance>;
   testID: string;
 }) {
-  const mark = useMarkSize(18);
-
   return (
     <Pressable
       ref={ref}
       onPress={onPress}
-      style={({ pressed }) => [styles.white, tall && styles.whiteTall, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.white, pressed && styles.pressed]}
       accessible
       accessibilityRole="button"
       accessibilityLabel={says}
       testID={testID}
     >
-      {glyph != null && <Glyph name={glyph} size={mark} ink={tokens.colorInk} weight={2.6} />}
-      <Words size={tall ? 16 : 15} line={1.2} weight="semibold" style={styles.shrink}>
+      <Words size={15} line={1.2} weight="semibold" style={styles.shrink}>
         {label}
       </Words>
     </Pressable>
@@ -214,13 +207,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: tokens.spaceSm,
     paddingVertical: tokens.spaceSm,
     paddingHorizontal: 18,
     borderRadius: 22,
     backgroundColor: tokens.colorCard,
   },
-  whiteTall: { minHeight: tokens.sizeHitPhonePrimary, paddingHorizontal: 22, borderRadius: 24 },
   card: { borderRadius: 20, backgroundColor: tokens.colorCard, boxShadow: RAISED },
   rows: { paddingVertical: tokens.spaceHair, paddingHorizontal: tokens.spaceXl },
 });
