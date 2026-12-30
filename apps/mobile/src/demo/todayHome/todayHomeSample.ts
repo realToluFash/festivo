@@ -41,7 +41,7 @@ export type RunItem = NightItem;
 
 const LONDON = 'Europe/London';
 
-type Held = Pick<HomeEvent, 'guests' | 'deadlines' | 'run' | 'startsAt' | 'endsAt'>;
+type Held = Pick<HomeEvent, 'name' | 'guests' | 'deadlines' | 'run' | 'startsAt' | 'endsAt'>;
 
 function event(
   id: string,
@@ -179,6 +179,10 @@ const nightRun = [
 export const LONG_CUE =
   'Welcome drinks on the terrace with the string quartet, canapés from the Lagos kitchen and the first photographs';
 
+/** As long as a title may be. */
+export const LONGEST_CUE =
+  'Welcome drinks on the terrace with the string quartet, canapés from the Lagos kitchen and the first photographs together';
+
 const PICKS_AND_REPLIES = [day('picksClose', '2026-10-24'), day('repliesClose', '2026-10-26')];
 
 const weddingPlanned = wedding({
@@ -243,6 +247,22 @@ export const TWO_LIVE = [
   ...WEDDING_DAY.slice(1),
 ];
 
+/** Names, a title and counts as long as they come: what the page has to fit. */
+export const CROWDED = [
+  wedding({
+    name: 'Adaeze Okonkwo-Bright & Tunde Bankole-Harrington’s wedding weekend',
+    guests: { coming: 1118, replied: 0.94, arrived: 1041 },
+    run: eveningRun([['18:00']], { '18:00': LONGEST_CUE }),
+  }),
+  openEvening(),
+  party({
+    name: 'Ire Events end-of-year party for clients, partners and their families',
+    guests: { coming: 1264, replied: 0.52 },
+    deadlines: [day('picksClose', '2026-11-10'), ...PARTY_NEEDS],
+  }),
+  engagement(),
+];
+
 export const WEDDING_FRIDAY = weddingDay(112, fridayRun);
 
 export const WEDDING_NIGHT = weddingDay(118, nightRun);
@@ -251,6 +271,18 @@ export const LAST_DAY_DUE = [
   ...weddingDay(118).slice(0, 1),
   openEvening(),
   partyInvited(64, 0.52, '2026-11-07'),
+  engagement(),
+];
+
+/** The wedding is over, and an afternoon of the studio's is still on. */
+export const LAST_DAY_LIVE = [
+  ...weddingDay(118).slice(0, 1),
+  openEvening({
+    startsAt: '2026-11-07T13:00:00Z',
+    endsAt: '2026-11-07T18:00:00Z',
+    guests: { coming: 0, replied: 0, arrived: 37 },
+  }),
+  partyInvited(64, 0.52, '2026-11-10'),
   engagement(),
 ];
 
