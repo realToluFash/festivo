@@ -299,7 +299,6 @@ export interface Choice {
 }
 
 export function ChoiceList({
-  label,
   rows,
   value,
   least = 44,
@@ -308,7 +307,6 @@ export function ChoiceList({
   onPick,
   testID,
 }: {
-  label: string;
   rows: readonly Choice[];
   value: string;
   least?: number;
@@ -321,7 +319,7 @@ export function ChoiceList({
 
   return (
     <Card style={styles.list}>
-      <View accessibilityRole="radiogroup" accessibilityLabel={label}>
+      <View accessibilityRole="radiogroup">
         {rows.map(({ key, title, line }, at) => {
           const on = key === value;
 

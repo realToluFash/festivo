@@ -147,7 +147,6 @@ export function ZoneSheet({
             />
           ) : (
             <ChoiceList
-              label={title}
               rows={rows.map((row) => ({ key: row.id, title: row.title, line: row.line }))}
               value={value}
               least={64}

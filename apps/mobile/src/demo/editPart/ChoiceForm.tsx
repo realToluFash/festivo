@@ -10,7 +10,6 @@ import { currenciesFound, typeWords, typesFound } from './partLines.ts';
 import { PartSearch } from './PartSearch.tsx';
 
 function Searched({
-  title,
   label,
   typed,
   onTyped,
@@ -23,7 +22,6 @@ function Searched({
   speech,
   testID,
 }: {
-  title: string;
   label: string;
   typed: string;
   onTyped: (typed: string) => void;
@@ -58,7 +56,6 @@ function Searched({
         />
       ) : (
         <ChoiceList
-          label={title}
           rows={rows}
           value={value}
           least={least}
@@ -81,7 +78,6 @@ export function TypeForm({ draft, onDraft, hold, speech }: FormProps) {
 
   return (
     <Searched
-      title={t('eventForm.type')}
       label={t('eventForm.searchType')}
       typed={typed}
       onTyped={setTyped}
@@ -114,7 +110,6 @@ export function CurrencyForm({
 
   return (
     <Searched
-      title={t('eventForm.currency')}
       label={t('orgGeneral.searchCurrency')}
       typed={sought}
       onTyped={setTyped}
