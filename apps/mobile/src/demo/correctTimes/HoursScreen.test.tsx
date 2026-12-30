@@ -1,5 +1,12 @@
 // @vitest-environment jsdom
-import { type ComponentProps, type ReactNode, type Ref, act, useImperativeHandle } from 'react';
+import {
+  type ComponentProps,
+  type ReactNode,
+  type Ref,
+  act,
+  useEffect,
+  useImperativeHandle,
+} from 'react';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -134,7 +141,10 @@ vi.mock('../addingGuests/AddingGuestsParts.tsx', async () => ({
   Card: (await drawn()).Drawn,
   QUIET: '',
 }));
-vi.mock('../automaticMessages/AutomaticParts.tsx', async () => (await drawn()).AUTOMATIC);
+vi.mock('../automaticMessages/AutomaticParts.tsx', async () => ({
+  ...(await drawn()).AUTOMATIC,
+  MoreFade: ({ shown }: { shown: boolean }) => <i data-testid="fade">{String(shown)}</i>,
+}));
 vi.mock('../Behind.tsx', async () => ({ Behind: (await import('../behindForTests.tsx')).Behind }));
 vi.mock('../coverEditor/CoverEditorKit.tsx', async () => ({
   ...(await drawn()).KIT,
@@ -194,19 +204,28 @@ vi.mock('../WholeLine.tsx', async () => (await drawn()).WHOLE_LINE);
 vi.mock('../writeToGuests/WriteLayer.tsx', () => ({
   LayerBody: ({
     handle,
+    startsAtEnd = false,
+    onMore,
     children,
     testID,
   }: {
     handle?: Ref<unknown>;
+    startsAtEnd?: boolean;
+    onMore: (more: boolean) => void;
     children: ReactNode;
     testID: string;
   }) => {
+    useEffect(() => onMore(true), [onMore]);
     useImperativeHandle(handle, () => ({
       show: (view: HTMLElement | null) =>
         seen.shown.push(view?.dataset.testid ?? view?.textContent ?? ''),
     }));
 
-    return <main data-testid={testID}>{children}</main>;
+    return (
+      <main data-testid={testID} data-at-end={startsAtEnd}>
+        {children}
+      </main>
+    );
   },
   Over: ({
     head,
@@ -309,6 +328,19 @@ describe('Hours (sc-190515, 33 to 44)', () => {
       'Chidi OkekeWaiterScheduled18:00 to 23:00 · 5 hClockedIn 17:52 · Out 23:10Hours5 h 18 minCorrect times',
     );
     expect(words(CHIDI)).toContain('Scheduled 18:00 to 23:00 · 5 h');
+  });
+
+  it('fades at a phone’s foot alone, and opens on the correction just saved', () => {
+    const seenAt = (layout: Layout) => {
+      draw('saved', { layout });
+
+      return [words('fade'), at('demo.hours.page')?.dataset.atEnd];
+    };
+
+    expect(seenAt('phone')).toEqual(['true', 'true']);
+    expect(seenAt('landscape')).toEqual(['false', 'false']);
+    draw('page');
+    expect(at('demo.hours.page')?.dataset.atEnd).toBe('false');
   });
 
   it('leaves the hours out while shifts are on, and says when clocking in opened', () => {

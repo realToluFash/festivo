@@ -60,6 +60,7 @@ export function HoursScreen({ state, language }: { state: StateKey; language: La
           speech={speech}
           opener={openers}
           foot={foot + (saved == null ? 0 : toastTall + 16)}
+          atEnd={layout === 'phone' && start.saved != null}
         />
         {saved != null && (
           <StageToast
@@ -111,11 +112,13 @@ function HoursPage({
   speech,
   opener,
   foot,
+  atEnd,
 }: {
   hours: Hours;
   speech: Speech;
   opener: (key: string) => RefObject<ViewInstance | null>;
   foot: number;
+  atEnd: boolean;
 }) {
   const { t } = speech;
   const { seen, hours } = state;
@@ -143,7 +146,7 @@ function HoursPage({
           </Pressable>
         </View>
       </View>
-      <LayerBody foot={foot} onMore={setMore} testID="demo.hours.page">
+      <LayerBody foot={foot} startsAtEnd={atEnd} onMore={setMore} testID="demo.hours.page">
         <View style={[styles.body, { paddingTop: phone ? 4 : 8, paddingHorizontal: SIDE[layout] }]}>
           <View style={[styles.column, styles.cards]}>
             {seen === 'loading' && <Loading speech={speech} />}
@@ -183,7 +186,7 @@ function HoursPage({
           </View>
         </View>
       </LayerBody>
-      <MoreFade on="page" shown={more} />
+      <MoreFade on="page" shown={more && phone} />
     </View>
   );
 }
