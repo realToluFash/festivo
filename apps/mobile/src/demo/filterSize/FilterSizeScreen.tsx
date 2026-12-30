@@ -36,10 +36,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { FilterButton, GrownTopRow, useFilterWords } from '../../components/EventsSearch.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
-import { type Picking, PickerLayer, pick } from '../../components/MomentPick.tsx';
 import { RadioMark } from '../../components/RadioMark.tsx';
 import { MeasuredWords } from '../../components/Title.tsx';
 import { type Anchor, AnchoredMenu, anchorUnder } from '../../components/Summary.tsx';
+import { type Picking, PickerLayer, pick } from '../datePicker/MomentPick.tsx';
 import { openOnceSettled } from '../menuSettles.ts';
 import { Text } from '../../components/Text.tsx';
 import { isTablet } from '../../layout/classify.ts';
@@ -306,6 +306,7 @@ function Menu({
         title: t(end === 'from' ? 'eventsSearch.from' : 'eventsSearch.to'),
         mode: 'date',
         field: { date: between[end], time: '12:00' },
+        written: day,
         take: ({ date }) => onFilters({ ...filters, when: { ...between, [end]: date } }),
       },
       setPicking,

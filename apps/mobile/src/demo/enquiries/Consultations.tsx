@@ -11,7 +11,6 @@ import { EventNotice } from '../../components/EventNotice.tsx';
 import { Field, FieldError, TextField } from '../../components/Field.tsx';
 import { SheetBody, SheetLayer } from '../../components/FormLayers.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
-import { MomentBox, PickerLayer, type Picking, pick } from '../../components/MomentPick.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { useShell } from '../../components/settingsShell.ts';
@@ -20,6 +19,7 @@ import { Card, CardHead } from '../../components/SettingsParts.tsx';
 import { Text, type TextHandle } from '../../components/Text.tsx';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
+import { MomentBox, PickerLayer, type Picking, pick } from '../datePicker/MomentPick.tsx';
 import { TaskPage } from '../settings/Frame.tsx';
 import {
   CW,
