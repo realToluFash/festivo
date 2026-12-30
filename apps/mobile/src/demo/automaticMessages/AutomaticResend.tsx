@@ -32,7 +32,6 @@ import { ON_ITS_WAY, Refused } from './AutomaticWhoGuest.tsx';
 import { LINE_KEPT, WhoHead, useWhoInset } from './AutomaticWhoHead.tsx';
 
 const GAP = 10;
-/** The height of the one line the message's head comes down to. */
 const SHORT = 24;
 /** Names given of those who still cannot be told, before See all. */
 const NAMED = 2;
@@ -320,7 +319,6 @@ function Review({
   );
 }
 
-/** Whom it goes to and what it costs. */
 function Explains({
   words: { people, unsure, left, cost, costs },
   all,
