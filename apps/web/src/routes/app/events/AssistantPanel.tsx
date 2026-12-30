@@ -14,6 +14,7 @@ import {
   costCardOf,
 } from '@soirely/api-client';
 import {
+  firstAndLastDay,
   type AnswerBlock,
   type AnswerLinkScope,
   type AnswerPart,
@@ -98,7 +99,6 @@ import {
   composedOf,
   dayIn,
   draftChips,
-  firstAndLastDay,
   messageCardOf,
   outcomeOf,
   typedIn,

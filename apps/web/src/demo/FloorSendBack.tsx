@@ -17,7 +17,6 @@ import {
   servedAt,
 } from './floorSendBack.ts';
 import '../routes/public/floor.css';
-import './floorSendBack.css';
 
 interface Sent {
   table: string;
@@ -327,7 +326,7 @@ function SendBackSheet({
       <div className="flr-scrim" aria-hidden="true" onClick={onCancel} />
       <div
         ref={dialog}
-        className="flr-sheet fsb-sheet"
+        className="flr-sheet"
         role="dialog"
         aria-modal="true"
         aria-labelledby="fsb-title"

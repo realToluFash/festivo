@@ -1,10 +1,10 @@
+import { CEILING } from './eventCeiling.ts';
 import { figure } from './guestsWords.ts';
 import { peopleOn, sampleGuests } from './guests.ts';
 import { LW, RAISED, untilOf } from './limitReached.ts';
 
-/** People per event on the demo's Free plan, and the ceiling no plan lifts (sc-3930). */
+/** People per event on the demo's Free plan. */
 export const PLAN_PEOPLE = 100;
-export const CEILING = 10_000;
 const PLAN = 'Free';
 
 /** The copy's refusal as the 403 problem gives it: the people the list would bring, never counted on the screen. */

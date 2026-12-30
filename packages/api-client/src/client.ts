@@ -31,6 +31,7 @@ import {
   asDeletionSession,
 } from './accountDeletion.ts';
 import {
+  type TokenDays,
   type EnterpriseAskAnswer,
   type EventPhase,
   type EventState,
@@ -11608,7 +11609,7 @@ function asGuestPageSentMessage(raw: unknown): GuestPageSentMessage | null {
 
 function asGuestPageHostMessage(raw: unknown): GuestPageHostMessage | null {
   if (typeof raw !== 'object' || raw == null) return null;
-  const { id, at, follows, kind, text, lines } = raw as Record<string, unknown>;
+  const { id, at, follows, kind, text, lines, eventDays } = raw as Record<string, unknown>;
   if (
     typeof id !== 'string' ||
     typeof at !== 'string' ||
@@ -11636,7 +11637,17 @@ function asGuestPageHostMessage(raw: unknown): GuestPageHostMessage | null {
           : [],
       ),
     ),
+    eventDays: asTokenDays(eventDays),
   };
+}
+
+function asTokenDays(raw: unknown): TokenDays | null {
+  if (typeof raw !== 'object' || raw == null) return null;
+  const { firstDay, lastDay, timeZone } = raw as Record<string, unknown>;
+
+  return typeof firstDay === 'string' && typeof lastDay === 'string' && typeof timeZone === 'string'
+    ? { firstDay, lastDay, timeZone }
+    : null;
 }
 
 const ASK_AGAIN_STATES = ['question', 'will', 'wont', 'none'] as const;

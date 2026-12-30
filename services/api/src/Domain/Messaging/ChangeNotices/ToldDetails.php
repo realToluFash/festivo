@@ -30,13 +30,13 @@ final readonly class ToldDetails
     ) {
     }
 
-    /** An end at midnight belongs to the day before, as `dayCount` counts it; an event ended on a day before its last ended early. */
+    /** An end at the first instant of a day, midnight unless the clocks skip it, belongs to the day before, as `dayCount` counts it; an event ended on a day before its last ended early. */
     public static function of(Event $event): self
     {
         $zone = new DateTimeZone($event->getTimeZone());
         $starts = $event->getStartsAt()->setTimezone($zone);
         $ends = $event->getEndsAt()->setTimezone($zone);
-        $ends = $ends > $starts && '00:00:00' === $ends->format('H:i:s') ? $ends->sub(new DateInterval('P1D')) : $ends;
+        $ends = $ends > $starts && $ends->getTimestamp() === $ends->setTime(0, 0)->getTimestamp() ? $ends->sub(new DateInterval('P1D')) : $ends;
         $lastDay = $ends->setTime(0, 0) > $starts->setTime(0, 0) ? $ends->format('Y-m-d') : $starts->format('Y-m-d');
 
         return new self($starts->format('Y-m-d'), $lastDay, $starts->format('H:i'), self::blankless($event->getVenueName()), self::blankless($event->getVenueAddress()), self::stateOf($event, $lastDay, $zone));
