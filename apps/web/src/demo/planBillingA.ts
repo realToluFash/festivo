@@ -2,6 +2,7 @@ import type { Lang } from './credits.ts';
 import type { Method } from './billing.ts';
 import type { DemoLink } from './settings.ts';
 import { BA_STATES, ORGS, baStartOf } from './billingAccount.ts';
+import { CEILING } from './eventCeiling.ts';
 import { RATES_STATES } from './messageRates.ts';
 import { TI_STATES } from './taxInvoices.ts';
 
@@ -292,7 +293,7 @@ export const ALLOWANCE = {
   enterprise: {
     liveEvents: null,
     seats: null,
-    people: 10_000,
+    people: CEILING,
     drafts: 100,
     storageGb: 100,
     credits: 3000,

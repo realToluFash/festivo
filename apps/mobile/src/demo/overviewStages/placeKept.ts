@@ -6,10 +6,18 @@ export interface PlaceKept {
   laidOut: (width: number, height: number) => void;
   grew: (content: number) => void;
   touched: () => void;
+  /** What the page lists has changed: where it stands now is the place. */
+  relisted: () => void;
+}
+
+/** Tells where a place is once what stands above it has changed height. */
+export interface Follows {
+  read: (y: number) => void;
+  put: (y: number) => number;
 }
 
 /** A page turned on an iPad goes back to where it was read. The resize cuts the scroll short before the turn is known here, so a scroll heard at another width is not a person's, and neither is the one that puts the page back. */
-export function placeKept(): PlaceKept {
+export function placeKept(follows?: Follows): PlaceKept {
   let scrollTo: ((y: number) => void) | null = null;
   let at = 0;
   let putAt: number | null = null;
@@ -25,7 +33,7 @@ export function placeKept(): PlaceKept {
   const putBack = () => {
     wait = null;
     heard = view.width;
-    putAt = Math.max(0, Math.min(at, content - view.height));
+    putAt = Math.max(0, Math.min(follows?.put(at) ?? at, content - view.height));
     scrollTo?.(putAt);
   };
   const putBackSoon = () => {
@@ -47,6 +55,7 @@ export function placeKept(): PlaceKept {
       if (putAt != null && Math.abs(y - putAt) < 1) return;
       putAt = null;
       at = Math.max(0, y);
+      follows?.read(at);
     },
     laidOut: (width, height) => {
       const turned = heard != null && width !== view.width;
@@ -61,6 +70,12 @@ export function placeKept(): PlaceKept {
     touched: () => {
       stop();
       heard = view.width;
+    },
+    relisted: () => {
+      if (wait != null) return;
+      at = putAt ?? at;
+      putAt = null;
+      follows?.read(at);
     },
   };
 }
