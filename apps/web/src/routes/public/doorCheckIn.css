@@ -177,6 +177,7 @@
 
 .ci-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--spaceLg);
   padding: var(--spaceLg) 0;
@@ -202,17 +203,20 @@
   background: var(--colorInset);
 }
 
+/* The words ask for their longest word and never less than 120px; when the button does not fit beside that, it wraps under them (sc-216306). */
 .ci-who {
   display: flex;
-  flex: 1;
+  flex: 9999 1 auto;
   flex-direction: column;
   gap: 2px;
-  min-width: 0;
+  box-sizing: border-box;
+  width: min-content;
+  min-width: min(120px, 100%);
 }
 
 .ci-name {
   font-weight: 600;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .ci-seat {
@@ -227,6 +231,11 @@
   display: flex;
   align-items: center;
   gap: var(--spaceXs);
+}
+
+.ci-line {
+  min-width: 0;
+  overflow-wrap: break-word;
 }
 
 .ci-reply {
@@ -271,6 +280,11 @@
   border: 1px solid var(--colorFieldBorder);
   background: var(--colorCard);
   color: var(--colorInk);
+}
+
+.ci-row > .ci-primary,
+.ci-row > .ci-secondary {
+  flex: 1 1 auto;
 }
 
 .ci-none,
