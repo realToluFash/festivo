@@ -1,0 +1,675 @@
+// @vitest-environment jsdom
+import {
+  type ComponentProps,
+  type ReactNode,
+  type Ref,
+  act,
+  createContext,
+  useContext,
+  useImperativeHandle,
+  useRef,
+} from 'react';
+import { type Root, createRoot } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { Picking } from '../../components/MomentPick.tsx';
+import type { Shell } from '../../components/settingsShell.ts';
+import { shell } from '../addingGuests/drawnForTests.tsx';
+import type { PartActions } from '../coverEditor/CoverPart.tsx';
+import { startVisit, visitNow } from '../overviewStages/overviewStagesVisit.ts';
+import { TOLD } from '../overviewStages/overviewStagesSample.ts';
+import type { Language } from '../replyBy/replyByWords.ts';
+import { NewEvent } from './NewEvent.tsx';
+import { NEW_ID } from './newEventSample.ts';
+import { type Opener, type StateKey, startOf } from './newEventStates.ts';
+import { CREATING_MS, LINGERS_MS, OPENING_MS } from './useNewEvent.ts';
+
+const drawn = vi.hoisted(() => () => import('../addingGuests/drawnForTests.tsx'));
+const seen = vi.hoisted(() => ({
+  picks: { date: '', time: '' },
+  opensOn: [] as string[],
+  said: [] as (string | null)[],
+  focus: [] as string[],
+  keys: [] as string[],
+  keysDown: 0,
+  prevents: false,
+  onPrevented: (_: { repeat: () => void }) => undefined as void,
+}));
+const router = vi.hoisted(() => ({ replace: vi.fn(), dismissTo: vi.fn(), push: vi.fn() }));
+
+vi.mock('react-native', async () => (await drawn()).REACT_NATIVE);
+vi.mock('react-native-safe-area-context', async () => (await drawn()).SAFE_AREA);
+vi.mock('react-native-svg', () => ({
+  default: () => null,
+  Circle: () => null,
+  Path: () => null,
+  SvgXml: () => null,
+}));
+vi.mock('expo-router', async () => ({
+  ...(await drawn()).ROUTER,
+  router,
+  usePreventRemove: (holds: boolean, heard: typeof seen.onPrevented) => {
+    seen.prevents = holds;
+    seen.onPrevented = heard;
+  },
+}));
+vi.mock('../../components/Field.tsx', async () => {
+  const { FIELD } = await drawn();
+
+  return {
+    ...FIELD,
+    TextField: (props: ComponentProps<typeof FIELD.TextField>) => {
+      const field = useRef<HTMLInputElement>(null);
+      useImperativeHandle(props.ref, () => {
+        const box = field.current as HTMLInputElement;
+
+        return Object.assign(box, { isFocused: () => document.activeElement === box });
+      });
+
+      return <FIELD.TextField {...props} ref={field} />;
+    },
+  };
+});
+vi.mock('../../components/ListPicker.tsx', () => ({ ListPicker: () => null }));
+vi.mock('../../components/MessageMarks.tsx', () => ({ MessageGlyph: () => null }));
+vi.mock('../../components/MomentPick.tsx', () => ({
+  pick: (picking: Picking, hold: (picking: Picking) => void) => {
+    seen.opensOn.push(`${picking.mode} ${picking.field.date} ${picking.field.time}`);
+    hold(picking);
+  },
+  PickerLayer: ({ picking, onClose }: { picking: Picking; onClose: () => void }) => (
+    <button
+      data-testid="done"
+      onClick={() => {
+        picking.take({ ...picking.field, [picking.mode]: seen.picks[picking.mode] });
+        onClose();
+      }}
+    />
+  ),
+  rememberOpener: () => undefined,
+}));
+vi.mock('../../components/ReadOut.tsx', async () => {
+  const { useEffect } = await import('react');
+  const say = (words: string | null | undefined) => {
+    if (words != null) seen.said.push(words);
+  };
+
+  return {
+    ...(await drawn()).READ_OUT,
+    readOut: (words: string) => {
+      say(words);
+
+      return () => undefined;
+    },
+    sayThenMove: (words: string, move: () => void) => {
+      say(words);
+      move();
+
+      return () => undefined;
+    },
+    useReadOut: (words: string | null) => useEffect(() => say(words), [words]),
+    useSendingWords: (words?: string) => useEffect(() => say(words), [words]),
+  };
+});
+vi.mock('../../components/Screen.tsx', async () => (await drawn()).SCREEN);
+vi.mock('../../components/Sheet.tsx', () => ({ useFocusBack: () => undefined }));
+vi.mock('../../components/focusedField.ts', () => ({
+  fieldListed: () => undefined,
+  fieldUnlisted: () => undefined,
+  holdPicks: () => undefined,
+  picksHeld: () => false,
+}));
+vi.mock('../../components/keyboardWatch.ts', () => ({ putKeysAway: () => (seen.keysDown += 1) }));
+vi.mock('../../components/screenReaderFocus.ts', () => {
+  const at = (view: HTMLElement | null) => view?.dataset.testid ?? '';
+
+  return {
+    moveScreenReaderFocus: (view: HTMLElement | null) => seen.focus.push(at(view)),
+    moveTabletKeys: (view: HTMLElement | null) => seen.keys.push(at(view)),
+  };
+});
+vi.mock('../../components/settingsShell.ts', () => {
+  const ShellContext = createContext<Partial<Shell>>({});
+
+  return {
+    ShellContext,
+    useShell: () => useContext(ShellContext),
+    useShellLayout: () => shell.layout,
+  };
+});
+vi.mock('../../components/SummaryRows.tsx', async () => ({
+  TextAction: (await drawn()).REACT_NATIVE.View,
+}));
+vi.mock('../../components/Text.tsx', async () => ({ Text: (await drawn()).REACT_NATIVE.View }));
+vi.mock('../../motion.ts', () => ({ glide: () => ({ start: () => undefined }) }));
+vi.mock('../../reducedMotion.ts', () => ({ useReducedMotion: () => true }));
+vi.mock('../addingGuests/AddingGuestsColumn.tsx', () => ({
+  useFormColumn: () => ({ column: shell.stacked, measure: null }),
+}));
+vi.mock('../automaticMessages/AutomaticParts.tsx', async () => (await drawn()).AUTOMATIC);
+vi.mock('../Behind.tsx', async () => await import('../behindForTests.tsx'));
+vi.mock('../coverEditor/CoverBehind.tsx', () => ({
+  Heading: ({ title, aside }: { title: string; aside?: string }) => (
+    <h2>{[title, aside].join(' ')}</h2>
+  ),
+}));
+vi.mock('../coverEditor/CoverEditorKit.tsx', async () => ({
+  ...(await drawn()).KIT,
+  FieldBox: (await drawn()).REACT_NATIVE.View,
+  StageLine: ({ kind, words, testID }: { kind: string; words: string; testID: string }) => (
+    <p data-testid={testID} data-kind={kind}>
+      {words}
+    </p>
+  ),
+}));
+vi.mock('../coverEditor/CoverPart.tsx', () => ({
+  NewEventCover: ({
+    flow,
+    actions,
+  }: {
+    flow: { pending: unknown; saving: number | null };
+    actions: PartActions;
+  }) => (
+    <button
+      data-testid="cover"
+      data-photo={flow.pending != null}
+      disabled={flow.saving != null}
+      onClick={flow.pending == null ? actions.onUpload : actions.onRemove}
+    />
+  ),
+}));
+vi.mock('../coverEditor/CropEditor.tsx', () => ({
+  CropEditor: ({ onDone, onCancel }: { onDone: () => void; onCancel: () => void }) => (
+    <div data-testid="crop">
+      <button data-testid="crop.done" onClick={onDone} />
+      <button data-testid="crop.cancel" onClick={onCancel} />
+    </div>
+  ),
+}));
+vi.mock('../FieldHint.tsx', () => ({ FieldHint: () => null }));
+vi.mock('../layerHooks.ts', () => ({
+  hiddenBehind: (covered: boolean) => ({ accessibilityElementsHidden: covered }),
+  useArrival: () => ({ current: null }),
+  useRise: () => 0,
+}));
+vi.mock('../overviewStages/StageMarks.tsx', async () => (await drawn()).MARKS);
+vi.mock('../settings/Frame.tsx', async () => {
+  const { ShellContext } = await import('../../components/settingsShell.ts');
+
+  return {
+    Landscape: ({ at, children }: { at: string; children: ReactNode }) => {
+      const { onTab } = useContext(ShellContext) as Shell;
+
+      return (
+        <div>
+          <button data-testid="tab.Events" data-at={at} onClick={() => onTab('Events')} />
+          <button data-testid="tab.Settings" onClick={() => onTab('Settings')} />
+          {children}
+        </div>
+      );
+    },
+  };
+});
+vi.mock('../settings/Route.tsx', () => ({
+  settingsHref: (_viewer: string, section: string | null) => `settings ${section ?? ''}`.trim(),
+}));
+vi.mock('../WholeLine.tsx', async () => (await drawn()).WHOLE_LINE);
+vi.mock('../writeToGuests/WriteLayer.tsx', () => ({
+  LayerBody: ({ handle, children }: { handle?: Ref<unknown>; children: ReactNode }) => {
+    useImperativeHandle(handle, () => ({ show: () => undefined }));
+
+    return <main>{children}</main>;
+  },
+  Over: ({ head, children, testID }: { head: ReactNode; children: ReactNode; testID: string }) => (
+    <section data-testid={testID}>
+      {head}
+      {children}
+    </section>
+  ),
+  useKeysAtFoot: () => 0,
+  useWholeWindow: () => ({ width: 393, height: 852 }),
+}));
+
+const NAME = 'Adaeze & Tunde’s wedding';
+const LEFT_BY = 'demo.newEvent.leaving';
+
+let host: HTMLElement;
+let root: Root;
+
+const draw = (state: StateKey, { language = 'en', opener = 'today' }: Drawing = {}) =>
+  act(() =>
+    root.render(
+      <ShellOf>
+        <NewEvent start={startOf(state)} language={language} opener={opener} />
+      </ShellOf>,
+    ),
+  );
+interface Drawing {
+  language?: Language;
+  opener?: Opener;
+}
+
+const { ShellContext } = await import('../../components/settingsShell.ts');
+const HELD = { onTab: vi.fn(), toSettings: vi.fn(), openSection: vi.fn() } as unknown as Shell;
+const ShellOf = ({ children }: { children: ReactNode }) => (
+  <ShellContext.Provider value={HELD}>{children}</ShellContext.Provider>
+);
+
+const at = (id: string) =>
+  host.querySelector<HTMLInputElement>(
+    `[data-testid="${id.includes('demo') ? id : `demo.newEvent.${id}`}"]`,
+  );
+const part = (id: string) => at(`demo.editPart.${id}`);
+const click = (view: HTMLElement | null) => {
+  if (view == null) throw new Error('It is not on the page.');
+  act(() => view.click());
+};
+const press = (id: string) => click(at(id));
+const loose = (id: string) => click(host.querySelector<HTMLElement>(`[data-testid="${id}"]`));
+const type = (id: string, words: string) =>
+  act(() => {
+    const field = part(id);
+    if (field == null) throw new Error(`${id} is not on the page.`);
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, words);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+const pick = (id: string, picks: Partial<typeof seen.picks>) => {
+  seen.picks = { date: '', time: '', ...picks };
+  click(part(`dates.${id}`));
+  loose('done');
+};
+const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+const create = () => press('create');
+const goesThrough = () => {
+  wait(CREATING_MS);
+  wait(OPENING_MS);
+};
+const says = () => host.textContent ?? '';
+const made = () => visitNow().events[NEW_ID]?.told;
+const chosen = (id: string) => part(id)?.getAttribute('aria-label');
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  Object.assign(seen, { opensOn: [], said: [], focus: [], keys: [], keysDown: 0 });
+  Object.assign(shell, { layout: 'phone', textScale: 1, stacked: false });
+  vi.clearAllMocks();
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  startVisit({ state: 'setup', told: TOLD.setup, bar: null, allOpen: false }, []);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe('from an empty form to the event', () => {
+  it('is filled in, created, and its Overview opens by itself', () => {
+    draw('empty');
+    expect(made()).toBeUndefined();
+    type('name.field', NAME);
+    press('type');
+    press('types.of.wedding');
+    pick('starts.date', { date: '2026-11-05' });
+    pick('starts.time', { time: '18:00' });
+    pick('ends.time', { time: '23:30' });
+    expect(seen.opensOn).toEqual(['date 2026-10-24 ', 'time 2026-11-05 ', 'time 2026-11-05 ']);
+    create();
+    expect(at('create')?.textContent).toBe('Creating…');
+    expect(seen.said).toContain('Creating…');
+    wait(CREATING_MS);
+    expect(at('line')?.textContent).toBe('Created. Opening the event.');
+    expect(router.replace).not.toHaveBeenCalled();
+    wait(OPENING_MS);
+
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith('/demo/overview-stages?event=evt-new');
+    expect(made()?.event).toMatchObject({
+      name: NAME,
+      type: 'wedding',
+      status: 'draft',
+      startsAt: '2026-11-05T18:00:00.000Z',
+      endsAt: '2026-11-05T23:30:00.000Z',
+      hosts: [],
+    });
+    expect(made()?.guests.list).toBe(0);
+  });
+
+  it('sends one request for any number of presses, and nothing else answers meanwhile', () => {
+    draw('next-not-created');
+    act(() => {
+      at('create')?.click();
+      at('create')?.click();
+    });
+    create();
+    press('back');
+    act(() => void shell.systemBack.at(-1)?.());
+    act(() => seen.onPrevented({ repeat: () => undefined }));
+    click(part('dates.starts.date'));
+    loose('cover');
+    expect([at(LEFT_BY), seen.opensOn]).toEqual([null, []]);
+    expect(at('create')?.dataset.disabled).toBe('true');
+    wait(CREATING_MS);
+
+    expect(at('line')?.textContent).toBe('Not created. Nothing was saved. Try again.');
+    wait(10 * CREATING_MS);
+    expect(at('line')?.dataset.kind).toBe('fail');
+  });
+
+  it('keeps what was typed after a failure, and the next press creates it', () => {
+    draw('next-not-created');
+    create();
+    wait(CREATING_MS);
+    expect(part('name.field')?.value).toBe(NAME);
+    type('name.field', `${NAME}!`);
+    expect(at('line')).toBeNull();
+    create();
+    goesThrough();
+
+    expect(made()?.event.name).toBe(`${NAME}!`);
+    expect(router.replace).toHaveBeenCalledTimes(1);
+  });
+
+  it('is refused by an organisation that is read-only, and keeps the form', () => {
+    draw('next-read-only');
+    create();
+    wait(CREATING_MS);
+    expect(says()).toContain('Ire Events is read-only until the payment is made.');
+    expect(at('under')?.dataset.unheard).toBe('true');
+    press('readOnly.back');
+    expect(at('readOnly')).toBeNull();
+    wait(1);
+    expect(seen.focus.at(-1)).toBe('demo.newEvent.create');
+    create();
+    goesThrough();
+
+    expect(router.replace).toHaveBeenCalledTimes(1);
+  });
+
+  it('holds a passing state long enough to be looked at, from its own link alone', () => {
+    draw('creating');
+    wait(LINGERS_MS - 1);
+    expect(at('create')?.textContent).toBe('Creating…');
+    wait(1);
+    wait(OPENING_MS);
+    expect(router.replace).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a refused press', () => {
+  it('names what is missing, goes to the first of them and takes each out as it is filled in', () => {
+    draw('empty');
+    expect(at('summary')).toBeNull();
+    create();
+    expect(at('summary')?.textContent).toBe(
+      '4 required fields are missingEvent name, Type, Starts, Ends.',
+    );
+    expect(document.activeElement).toBe(part('name.field'));
+    expect(seen.said).toContain(
+      '4 required fields are missing Event name, Type, Starts, Ends. Give the event a name.',
+    );
+    type('name.field', NAME);
+    expect(at('summary')?.textContent).toContain('3 required fields are missing');
+    create();
+    expect(seen.focus.at(-1)).toBe('demo.newEvent.type');
+    goesThrough();
+
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it('is put right, and then the event is created', () => {
+    draw('refused-end-host');
+    expect(at('summary')?.textContent).toContain('Ends, Host 2.');
+    pick('ends.date', { date: '2026-11-07' });
+    expect(at('summary')?.textContent).toContain('Host 2.');
+    pick('ends.time', { time: '15:00' });
+    type('hosts.name.2', 'Tunde Bakare');
+    expect(at('summary')).toBeNull();
+    create();
+    goesThrough();
+
+    expect(made()?.event).toMatchObject({
+      hosts: ['Adaeze Obi', 'Tunde Bakare'],
+      endsAt: '2026-11-07T15:00:00.000Z',
+    });
+  });
+
+  it('says so over the button where nothing is missing, and the reader hears it once', () => {
+    draw('filled');
+    pick('ends.date', { date: '2026-11-04' });
+    expect(part('dates.ends.error')).toBeNull();
+    create();
+
+    expect([at('summary'), at('line')?.textContent]).toEqual([
+      null,
+      '1 field needs fixing, so nothing was sent.',
+    ]);
+    expect(seen.said).toContain(
+      '1 field needs fixing, so nothing was sent. The end is before the start. Choose a later end.',
+    );
+    expect(seen.said).not.toContain('1 field needs fixing, so nothing was sent.');
+    expect(seen.focus.at(-1)).toBe('demo.editPart.dates.ends.date');
+  });
+
+  it('refuses a name said twice at the second, only once it is pressed', () => {
+    draw('filled');
+    type('hosts.name.2', 'Adaeze Obi');
+    expect(part('hosts.name.2.error')).toBeNull();
+    create();
+    expect(part('hosts.name.2.error')?.textContent).toBe('Adaeze Obi is already a host.');
+  });
+
+  it.each<[Language, string]>([
+    ['es', 'Faltan 2 campos obligatorios'],
+    ['fr', 'Il manque 2 champs obligatoires'],
+    ['pt', 'Falta preencher 2 campos obrigatórios'],
+  ])('is told in %s', (language, title) => {
+    draw('refused', { language });
+    expect(at('summary')?.textContent).toContain(title);
+  });
+});
+
+describe('ways off the page', () => {
+  it.each<[Opener, string]>([
+    ['today', '/demo/today'],
+    ['events', '/demo/overview-stages-events'],
+    ['calendar', '/demo/calendar'],
+    ['enquiry', '/demo/enquiries/enq-ifeoma-event?state=open-admin'],
+  ])('goes back to %s at once with nothing typed', (opener, href) => {
+    draw('empty', { opener });
+    expect(seen.prevents).toBe(false);
+    press('back');
+
+    expect(at(LEFT_BY)).toBeNull();
+    expect(router.dismissTo).toHaveBeenCalledExactlyOnceWith(href);
+  });
+
+  const ways: [string, () => void, () => unknown][] = [
+    ['Cancel', () => press('back'), () => router.dismissTo.mock.lastCall?.[0]],
+    [
+      'Back and Escape',
+      () => act(() => void shell.systemBack.at(-1)?.()),
+      () => router.dismissTo.mock.lastCall?.[0],
+    ],
+    [
+      'another place in the sidebar',
+      () => loose('tab.Events'),
+      () => router.dismissTo.mock.lastCall?.[0],
+    ],
+    ['Settings', () => loose('tab.Settings'), () => router.replace.mock.lastCall?.[0]],
+    [
+      'a swipe back',
+      () => act(() => seen.onPrevented({ repeat: () => router.push('repeated') })),
+      () => router.push.mock.lastCall?.[0],
+    ],
+  ];
+  it.each(ways)('asks before %s, and does as it was asked once it is answered', (_, go, went) => {
+    shell.layout = 'landscape';
+    draw('empty');
+    type('name.field', NAME);
+    expect(seen.prevents).toBe(true);
+    go();
+    expect(says()).toContain('Leave without saving?');
+    press('leaving.keep');
+    expect([at(LEFT_BY), part('name.field')?.value, went()]).toEqual([null, NAME, undefined]);
+    go();
+    press('leaving.confirm');
+
+    expect(went()).toBeTruthy();
+    expect(seen.prevents).toBe(false);
+  });
+
+  it('gives the reader and an iPad’s keyboard back to Cancel once it is kept', () => {
+    shell.layout = 'landscape';
+    draw('filled');
+    press('back');
+    press('leaving.keep');
+    wait(1);
+
+    expect(seen.focus.at(-1)).toBe('demo.newEvent.back');
+    expect(seen.keys.at(-1)).toBe('demo.newEvent.back');
+  });
+
+  it('counts a photo, a lead and nothing else that is only opened', () => {
+    draw('enquiry', { opener: 'enquiry' });
+    press('lead.change');
+    act(() => void shell.systemBack.at(-1)?.());
+    expect(seen.prevents).toBe(false);
+    press('lead.remove');
+    expect(seen.prevents).toBe(true);
+    press('lead.chooseLead');
+    click(host.querySelector<HTMLElement>('[data-testid="demo.newEvent.leads.of.Bisi Adewale"]'));
+    expect(seen.prevents).toBe(false);
+    loose('cover');
+    wait(400);
+    loose('crop.done');
+    wait(3000);
+    expect(host.querySelector<HTMLElement>('[data-testid="cover"]')?.dataset.photo).toBe('true');
+    expect(seen.prevents).toBe(true);
+  });
+});
+
+describe('a venue in another time zone', () => {
+  const choose = () => {
+    draw('filled');
+    type('venue.address', 'Admiralty');
+    click(part('venue.suggestion.0'));
+  };
+
+  it('is used, and the dates and times stay as they were typed', () => {
+    choose();
+    expect(part('venue.address')?.value).toBe('18 Admiralty Way, Lekki, Lagos');
+    expect(part('venue.name')?.value).toBe('The Ashcombe Rooms');
+    click(part('venue.zone.use'));
+
+    expect(says()).toContain('When Times in Lagos');
+    expect(chosen('dates.starts.time')).toBe('Starts, Time, 18:00');
+    expect(at('zone.zone')?.getAttribute('aria-label')).toContain('Lagos');
+  });
+
+  it('is kept as it is, with the event in its own', () => {
+    choose();
+    click(part('venue.zone.keep'));
+    expect(part('venue.zone')).toBeNull();
+    expect(says()).toContain('When Times in London');
+    create();
+    goesThrough();
+    expect(made()?.event).toMatchObject({
+      timeZone: 'Europe/London',
+      venue: { address: '18 Admiralty Way, Lekki, Lagos' },
+    });
+  });
+
+  it('moves a time its clocks skip, whichever way the zone is chosen', () => {
+    draw('filled');
+    pick('starts.date', { date: '2027-03-28' });
+    pick('starts.time', { time: '01:30' });
+    expect(chosen('dates.starts.time')).toBe('Starts, Time, 02:30');
+    expect(part('dates.starts.changed')?.textContent).toBe('Changed to 02:30.');
+    pick('starts.time', { time: '02:30' });
+    press('zone.zone');
+    click(at('demo.editPart.zone.of.Europe/Paris'));
+
+    expect(chosen('dates.starts.time')).toBe('Starts, Time, 03:30');
+  });
+});
+
+describe('from an enquiry', () => {
+  it('says whose, and has a lead to change or do without', () => {
+    draw('enquiry', { opener: 'enquiry' });
+    expect(at('filled')?.textContent).toBe(
+      'Filled in from Ifeoma Chukwu’s enquiry. Check each field before you create the event.',
+    );
+    expect(part('name.field')?.value).toBe('Ifeoma Chukwu · Birthday');
+    expect(says()).toContain('From the budget in the enquiry.');
+    press('lead.remove');
+    expect(says()).toContain('Bisi Adewale won’t be given a role on this event.');
+    press('lead.chooseLead');
+    click(host.querySelector<HTMLElement>('[data-testid="demo.newEvent.leads.of.Amaka Obi"]'));
+
+    expect(says()).toContain('Amaka Obi');
+    expect(says()).toContain('They get the event role Lead when you create the event.');
+  });
+
+  it('is named in the reader’s language', () => {
+    draw('enquiry', { language: 'es' });
+    expect(part('name.field')?.value).toBe('Ifeoma Chukwu · Cumpleaños');
+  });
+
+  it('stops saying where the currency is from once it is another', () => {
+    draw('enquiry');
+    press('zone.currency');
+    press('currencies.of.EUR');
+    expect(says()).not.toContain('From the budget in the enquiry.');
+    expect(at('zone.currency')?.getAttribute('aria-label')).toBe('Currency, Required, Euro (EUR)');
+  });
+});
+
+describe('hosts', () => {
+  it('open at a link with the moves of the one it names', () => {
+    draw('hosts');
+    expect([part('hosts.row.0.moves'), part('hosts.row.1.moves')?.childElementCount]).toEqual([
+      null,
+      2,
+    ]);
+  });
+
+  it('are asked for in the reader’s language, and one alone needs no name', () => {
+    draw('empty', { language: 'fr' });
+    expect(part('hosts.name.1')?.placeholder).toBe('Nom de l’hôte');
+    create();
+    expect(part('hosts.name.1.error')).toBeNull();
+  });
+});
+
+describe('in every layout', () => {
+  it.each(['phone', 'landscape', 'portrait'] as const)(
+    'has its cards in one order, %s',
+    (layout) => {
+      shell.layout = layout;
+      draw('enquiry');
+
+      expect([...host.querySelectorAll('h2')].map((one) => one.textContent?.trim())).toEqual([
+        'About the event',
+        'When Times in London',
+        'Venue',
+        'Hosted by',
+        'Lead',
+        'Cover photo',
+        'Time zone and currency',
+      ]);
+    },
+  );
+
+  it('has Create event after the cards, and once, where the text leaves it no room at the foot', () => {
+    shell.stacked = true;
+    draw('filled');
+    const buttons = host.querySelectorAll('[data-testid="demo.newEvent.create"]');
+
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0]?.closest('main')).not.toBeNull();
+  });
+});
