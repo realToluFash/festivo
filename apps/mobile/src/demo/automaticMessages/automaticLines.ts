@@ -59,7 +59,7 @@ export function summaryWords(speech: Speech, line: Next): string {
 
   return line.kind === 'requested'
     ? story(t, 'requestedNext', { count: line.count, date })
-    : t('eventMessages.automatic.gone', { count: line.count, date });
+    : story(t, 'sentOn', { date });
 }
 
 const dated =
@@ -67,11 +67,14 @@ const dated =
   (speech: Speech, { day, count }: SavedAsk) =>
     speech.t(key, { count, date: dayWords(speech, day) });
 
+export const closedWords = (speech: Speech, day: string): string =>
+  speech.t('guestList.repliesClosedOn', { date: dayWords(speech, day) });
+
 export const nextWords = dated('eventMessages.automatic.next');
 export const savedWords = dated('eventMessages.automatic.savedAsk');
 
-export const sentWords = (speech: Speech, { day, reached }: Reach): string =>
-  speech.t('eventMessages.automatic.gone', { count: reached, date: dayWords(speech, day) });
+export const sentWords = (speech: Speech, { day }: Reach): string =>
+  story(speech.t, 'sentOn', { date: dayWords(speech, day) });
 
 export const reachWords = (t: Say, { reached, total }: Reach): string =>
   t('eventMessages.reached', { count: reached, total });

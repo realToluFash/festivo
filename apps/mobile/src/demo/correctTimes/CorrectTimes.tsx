@@ -150,6 +150,7 @@ export function CorrectTimes({
         verb={{
           label: t('eventEdit.savePart'),
           busyLabel: waits ? t('eventEdit.saving') : undefined,
+          saving: t('eventEdit.saving'),
           off: !saveIsOn(sheet, row),
           onPress: press,
         }}

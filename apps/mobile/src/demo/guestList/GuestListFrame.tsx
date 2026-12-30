@@ -1,4 +1,3 @@
-import { type Href, router } from 'expo-router';
 import { type ReactNode, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -16,7 +15,7 @@ import type { AreaKey } from '../events/EventsSample.ts';
 import { AREA_WORDS } from '../events/EventsWords.ts';
 import { AreaStrip } from '../overviewStages/AreaStrip.tsx';
 import { BarWords, Dots, Mark } from '../overviewStages/StageMarks.tsx';
-import { EVENTS_HREF } from '../overviewStages/overviewStagesRules.ts';
+import { toEvents } from '../overviewStages/toEvents.ts';
 import { BOARD, jewelFill } from '../overviewStages/overviewStagesTokens.ts';
 import { useAssistantWord } from '../overviewStages/useAssistantWord.ts';
 import { UnderBand, useBandFitted } from '../BandPlace.tsx';
@@ -33,10 +32,6 @@ export function sideOf(layout: Layout): number {
 
 export function phoneFoot(bottomInset: number): number {
   return tabBarFoot(bottomInset) + PHONE_TAB_BAR + tokens.spaceXl;
-}
-
-function toEvents(): void {
-  router.dismissTo(EVENTS_HREF as Href);
 }
 
 export const EVENTS_BEHIND = {

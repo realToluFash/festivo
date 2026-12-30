@@ -52,6 +52,7 @@ export function useSearchAnswer(
     answer,
     field,
     answersAt: answerOf(items),
+    included,
     include: () => {
       tap.began();
       setAnswered({ search });

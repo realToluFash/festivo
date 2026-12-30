@@ -1,12 +1,14 @@
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
-import type { ViewInstance } from 'react-native';
+import { Platform, type ViewInstance } from 'react-native';
 
 import { moveThenSay, readOut } from '../../components/ReadOut.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
 import {
   type ScreenReaderTarget,
   moveScreenReaderFocus,
+  moveTabletKeys,
 } from '../../components/screenReaderFocus.ts';
+import { useShell } from '../../components/settingsShell.ts';
 import type { TextHandle } from '../../components/Text.tsx';
 import { useSystemBack } from '../../components/useSystemBack.ts';
 import { type Act, type Flow, isInChannels, noticeOf } from './automaticFlow.ts';
@@ -194,7 +196,7 @@ function topOf({ live, layer, screen }: Flow): Way | Flow['screen'] {
 
 const isScreen = (top: string): top is Flow['screen'] => top === 'messages' || top === 'timeline';
 
-/** The screen reader goes back to what opened a layer, to the timeline's title as it opens, and to the way in as it closes. */
+/** The screen reader goes back to what opened a layer, to the timeline's title as it opens, and to the way in as it closes. From a layer an iPad's keyboard goes back too: `Behind` sees to Android's. */
 function useReturns(
   flow: Flow,
   ways: RefObject<ReadonlyMap<Way, ViewInstance>>,
@@ -204,6 +206,7 @@ function useReturns(
 ): void {
   const top = topOf(flow);
   const was = useRef(top);
+  const iPad = useShell().layout !== 'phone' && Platform.OS === 'ios';
 
   useEffect(() => {
     const before = was.current;
@@ -221,9 +224,12 @@ function useReturns(
 
       return way ?? ways.current.get(`${message}.preview` as Way) ?? page;
     };
-    if (before === 'reminders.setDate' && saved != null)
-      return moveThenSay(saved, () => moveScreenReaderFocus(target()));
-    const wait = setTimeout(() => moveScreenReaderFocus(target()), SETTLED_MS);
+    const goBack = () => {
+      moveScreenReaderFocus(target());
+      if (iPad && !isScreen(before)) moveTabletKeys(target());
+    };
+    if (before === 'reminders.setDate' && saved != null) return moveThenSay(saved, goBack);
+    const wait = setTimeout(goBack, SETTLED_MS);
 
     return () => clearTimeout(wait);
     // eslint-disable-next-line react-hooks/exhaustive-deps

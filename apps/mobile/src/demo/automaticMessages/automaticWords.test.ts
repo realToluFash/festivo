@@ -70,9 +70,10 @@ describe('the host’s words', () => {
     const said = [
       ...TIMINGS.flatMap((one) => Object.values(timingWords(speech, one))),
       ...[0, 1, 61].map((count) => waitingWords(t, count)),
-      ...(['next', 'requested', 'sent', 'short'] as const).map((kind) =>
+      ...(['next', 'requested', 'short'] as const).map((kind) =>
         summaryWords(speech, { kind, ...send }),
       ),
+      summaryWords(speech, { kind: 'sent', day: DAY, reached: 65, total: 66 }),
       nextWords(speech, { ...send, count: 0 }),
       savedWords(speech, send),
       sentWords(speech, { day: DAY, reached: 65, total: 66 }),
@@ -108,10 +109,18 @@ describe('the host’s words', () => {
     expect(waitingWords(speechIn('es').t, 1_000_000)).toMatch(/ de envíos pendientes$/u);
   });
 
-  it('says how many a send reached, not how many it was for', () => {
-    expect(sentWords(speechIn('en'), { day: '2026-11-04', reached: 65, total: 66 })).toBe(
-      'Sent on Wed 4 Nov, to 65 guests.',
-    );
+  it('gives the day it was sent alone, and who it reached beside who it was for', () => {
+    const reach = { day: '2026-11-04', reached: 65, total: 66 };
+
+    expect(inEach((speech) => sentWords(speech, reach))).toEqual([
+      'Sent on Wed 4 Nov',
+      'Enviado el mié, 4 nov',
+      'Envoyé le mer. 4 nov.',
+      'Enviado em quarta, 4/11',
+    ]);
+    expect(sentWords(speechIn('en'), { ...reach, reached: 66 })).toBe('Sent on Wed 4 Nov');
+    expect(summaryWords(speechIn('en'), { kind: 'sent', ...reach })).toBe('Sent on Wed 4 Nov');
+    expect(reachWords(speechIn('en').t, reach)).toBe('Reached 65 of 66');
   });
 
   it('names a requested follow-up with its count and day', () => {
@@ -204,7 +213,6 @@ describe('what a screen reader hears', () => {
       'Preview, Reminders to answer',
       'Preview, Before you come',
     ]);
-    expect(sentWords(speechIn('en'), { day: DAY, reached: 65, total: 66 })).toContain('65 guests');
     expect([channelsSaid(t, 'reminders', 61), channelsSaid(t, 'before', 63)]).toEqual([
       'Channels, Reminders to answer, 61 sends waiting',
       'Channels, Before you come, 63 sends waiting',

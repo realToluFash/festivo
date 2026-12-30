@@ -13,8 +13,18 @@ vi.mock('react-native', async () => {
   return {
     Platform: { OS: 'ios' },
     StyleSheet: { create: (styles: unknown) => styles, absoluteFill: {} },
-    Pressable: ({ children, testID }: { children: ReactNode; testID?: string }) => (
-      <button data-testid={testID}>{children}</button>
+    Pressable: ({
+      children,
+      testID,
+      accessibilityLabel: said,
+    }: {
+      children: ReactNode;
+      testID?: string;
+      accessibilityLabel?: string;
+    }) => (
+      <button data-testid={testID} data-said={said}>
+        {children}
+      </button>
     ),
     View: ({
       children,
@@ -80,17 +90,24 @@ describe('the bar over Cover photo', () => {
     vi.unstubAllGlobals();
   });
 
-  function draw(onTitleGoes?: (size: number | null) => void, event?: string, about?: string) {
+  function draw(
+    onTitleGoes?: (size: number | null) => void,
+    event?: string,
+    about?: string,
+    beside?: number,
+    says?: string,
+  ) {
     act(() =>
       root.render(
         <EditorBar
           title="Cover photo"
           named={event == null ? undefined : () => event}
           about={about}
-          verb={{ label: 'Save', on: true, busy: null, onPress: vi.fn(), testID: 'save' }}
+          verb={{ label: 'Save', says, on: true, busy: null, onPress: vi.fn(), testID: 'save' }}
           least={56}
           onCancel={vi.fn()}
           onTitleGoes={onTitleGoes}
+          beside={beside == null ? null : { across: beside, drawn: 'Way' }}
           testID="part"
         />,
       ),
@@ -159,5 +176,30 @@ describe('the bar over Cover photo', () => {
     draw(vi.fn(), 'The wedding');
 
     expect(page.textContent).toBe('CancelSave');
+  });
+
+  it('has a button beside Cancel where that row is its own and has the room', () => {
+    // Cancel takes 210 of the 335 between the sides, and 16 stay clear beside it.
+    Object.assign(across, { screen: 375, letter: 35 });
+    draw(undefined, undefined, undefined, 109);
+    expect(page.textContent).toBe('CancelWayCover photoSave');
+
+    draw(undefined, undefined, undefined, 110);
+    expect(page.textContent).toBe('CancelCover photoSave');
+
+    for (const screen of [540, 900]) {
+      Object.assign(across, { screen });
+      draw(undefined, undefined, undefined, 64);
+      expect(page.textContent).not.toContain('Way');
+    }
+  });
+
+  it('says more than its verb shows', () => {
+    const said = () => page.querySelector('[data-testid="save"]')?.getAttribute('data-said');
+    draw();
+    expect(said()).toBe('Save');
+
+    draw(undefined, undefined, undefined, undefined, 'Save. The wedding');
+    expect(said()).toBe('Save. The wedding');
   });
 });

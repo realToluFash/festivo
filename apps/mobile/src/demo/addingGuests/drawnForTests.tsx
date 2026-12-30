@@ -126,6 +126,8 @@ export function Drawn({
       data-unseen={flat(style).opacity === 0}
       data-pointers={props.pointerEvents}
       data-foot={flat(props.contentContainerStyle).paddingBottom}
+      data-lift={flat(style).paddingBottom}
+      data-most={flat(style).maxHeight}
       data-over={flat(style).marginTop}
       data-under={flat(style).marginBottom}
       data-set={flat(style).alignSelf}
@@ -256,6 +258,14 @@ function Notice({
   );
 }
 
+/** What a part of the page says, without what is hidden from a screen reader. */
+export function heardOf(part: Element | null): string | null {
+  const copy = part?.cloneNode(true) as Element | undefined;
+  copy?.querySelectorAll('[data-unheard="true"]').forEach((one) => one.remove());
+
+  return copy?.textContent ?? null;
+}
+
 /** The words a screen reader meets, in turn, where one part of a page gives it an order. iOS never looks again for a place that was not there, so that is an error. */
 export function heardInOrder(host: HTMLElement): string[] {
   const [ordered, ...others] = [...host.querySelectorAll<HTMLElement>('[data-order]')];
@@ -266,7 +276,9 @@ export function heardInOrder(host: HTMLElement): string[] {
     const place = ordered.querySelector(`[data-named="${id}"]`);
     if (place == null) throw new Error(`${id} is not on the page.`);
 
-    return place.textContent === '' ? [] : [place.textContent];
+    const heard = heardOf(place) ?? '';
+
+    return heard === '' ? [] : [heard];
   });
 }
 

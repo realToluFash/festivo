@@ -48,6 +48,8 @@ vi.mock('../layerHooks.ts', () => ({
 vi.mock('../overviewStages/StageMarks.tsx', async () => (await drawn()).MARKS);
 vi.mock('./WritePicture.tsx', () => ({ BubblesPicture: () => null }));
 vi.mock('./WriteFrame.tsx', () => ({ useFoot: () => 130, useGutter: () => 20 }));
+const room = vi.hoisted(() => ({ stays: true }));
+vi.mock('./useHeadRoom.ts', () => ({ useHeadRoom: () => room }));
 
 const FADE_AT = 700;
 
@@ -65,6 +67,7 @@ function List() {
       stage={start.stage}
       conversations={start.conversations}
       automatic={null}
+      named={<b>Adaeze & Tunde’s wedding</b>}
       sends={start.sends}
       scrolled={false}
       longer
@@ -124,6 +127,19 @@ afterEach(() => {
   shell.reader = false;
   Reflect.deleteProperty(HTMLElement.prototype, 'measureInWindow');
   vi.unstubAllGlobals();
+});
+
+it('holds the event and the title over the list, or lets them go up with it', () => {
+  const inList = () => at('demo.write.list').textContent ?? '';
+  draw(<List />, 112);
+  expect(inList()).not.toContain('Adaeze');
+  expect(host.textContent).toMatch(/^Adaeze & Tunde’s weddingMessages/u);
+
+  room.stays = false;
+  draw(<List />, 112);
+  expect(inList()).toMatch(/^Adaeze & Tunde’s weddingMessages/u);
+  expect(host.textContent?.match(/Adaeze/gu)).toHaveLength(1);
+  room.stays = true;
 });
 
 describe.each([

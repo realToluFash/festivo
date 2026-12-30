@@ -106,6 +106,34 @@ const SAYS: Readonly<Record<StateKey, readonly [title: string, what: string]>> =
     'Typing with no connection',
     'The day and time of the count, until Try again counts them',
   ],
+  unsent: [
+    'Not sent yet, no title',
+    'The row names its one guest and shows how the message starts',
+  ],
+  'unsent-titled': ['Not sent yet, with a title', 'The title, and the one guest it is to'],
+  'unsent-long-name': ['Not sent yet, a long name', 'The whole name, on as many lines as it takes'],
+  'unsent-chosen': ['Not sent yet, to three guests', 'Chosen guests and how many, as before'],
+  'unsent-empty': [
+    'Not sent yet, nothing in it',
+    'New message, where there is no title and no text',
+  ],
+  'unsent-greeting': ['Not sent yet, a field first', 'The field by the name the box gives it'],
+  'unsent-greeting-alone': [
+    'Not sent yet, a field alone',
+    'The field’s name stands for the message',
+  ],
+  'unsent-link': [
+    'Not sent yet, a long link first',
+    'A screen reader hears that it is a link (not drawn)',
+  ],
+  'unsent-address': [
+    'Not sent yet, a long address first',
+    'A screen reader hears that it is an email address (not drawn)',
+  ],
+  'unsent-long-word': [
+    'Not sent yet, a long word first',
+    'A screen reader hears that it is a long word (not drawn)',
+  ],
   'walk-in': [
     'An event with a walk-in',
     'Counted in the totals, with no page to write to (not drawn)',

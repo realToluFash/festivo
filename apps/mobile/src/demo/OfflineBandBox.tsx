@@ -46,6 +46,7 @@ export function OfflineBandBox({
   pillPadding,
   least,
   style,
+  drawn: drawnStates = false,
   onFitted,
   onRetry,
   testID,
@@ -57,12 +58,16 @@ export function OfflineBandBox({
   pillPadding: number;
   least: number;
   style: StyleProp<ViewStyle>;
+  /** Try again pressed and in focus as the Events boards draw them; faded, and with the platform's own ring, otherwise. */
+  drawn?: boolean;
   onFitted?: (tall: number) => void;
   onRetry: () => void;
   testID: string;
 }) {
   const { fontScale } = useWindowDimensions();
   const [band, setBand] = useState(0);
+  const [focused, setFocused] = useState(false);
+  const [pressing, setPressing] = useState(false);
   const pieces = bandPieces(words);
   const { whole, status, update } = pieces;
   const { anew, widthOf, onWidth, texts } = useWidths([whole, status, update, retry]);
@@ -152,13 +157,24 @@ export function OfflineBandBox({
             style={({ pressed }) => [
               styles.target,
               under ? styles.targetUnder : { marginTop: middle - target / 2 },
-              pressed && styles.pressed,
+              pressed && !drawnStates && styles.pressed,
             ]}
+            onPressIn={() => setPressing(true)}
+            onPressOut={() => setPressing(false)}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
             accessibilityRole="button"
             accessibilityLabel={retry}
             testID={`${testID}.retry`}
           >
-            <View style={[styles.pill, { minHeight: pill, paddingHorizontal: pillPadding }]}>
+            <View
+              style={[
+                styles.pill,
+                { minHeight: pill, paddingHorizontal: pillPadding },
+                drawnStates && pressing && styles.pillPressed,
+                drawnStates && focused && styles.pillFocused,
+              ]}
+            >
               {fit.pillWraps ? (
                 <WholeLine
                   size={size}
@@ -272,4 +288,6 @@ const styles = StyleSheet.create({
     borderRadius: tokens.radiusPill,
     backgroundColor: tokens.colorCard,
   },
+  pillPressed: { backgroundColor: '#F3E3DC', boxShadow: 'inset 0 0 0 1.5px rgba(168,58,6,0.45)' },
+  pillFocused: { boxShadow: '0 0 0 2px #1C1915, 0 0 0 4px #FFFFFF' },
 });

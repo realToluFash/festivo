@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import { type Act, type Flow, covers, reduce, startFlow } from './automaticFlow.ts';
-import { controlOf, needsReplyBy, railOf } from './automaticRules.ts';
+import { closedWords } from './automaticLines.ts';
+import { controlOf, needsReplyBy, railOf, repliesClosedOn } from './automaticRules.ts';
 import { REPLY_BY } from './automaticSample.ts';
-import { STARTS, type StateKey } from './automaticStates.ts';
+import { STARTS, STATE_KEYS, type StateKey } from './automaticStates.ts';
+import { speechIn } from './automaticWords.ts';
 
 const run = (from: Flow, ...acts: readonly Act[]): Flow => acts.reduce(reduce, from);
 const at = (key: StateKey, ...acts: readonly Act[]): Flow => run(startFlow(STARTS[key]()), ...acts);
@@ -99,5 +101,89 @@ describe('setting a reply-by date from the timeline (AM-03)', () => {
       const { live, layer } = at(key);
       expect([key, layer?.kind, needsReplyBy(live.setup)]).toEqual([key, 'replyBy', true]);
     }
+  });
+});
+
+describe('replies closed, seen later (210 and 211)', () => {
+  const closedIn = (key: StateKey) => repliesClosedOn(STARTS[key]().setup);
+
+  it('says the reply-by day once it has passed, whether reminders are on or off', () => {
+    expect(
+      ['before-sent', 'off-at-once', 'closed-view-only'].map((key) => closedIn(key as StateKey)),
+    ).toEqual([REPLY_BY, REPLY_BY, REPLY_BY]);
+  });
+
+  it('says nothing in any state where replies are open, sends waiting or not', () => {
+    const closed = STATE_KEYS.filter((key) => closedIn(key) != null);
+
+    expect(closed).toEqual([
+      'before-sent',
+      'off-at-once',
+      'closed-at-once',
+      'closed-view-only',
+      'reply-by-reopens',
+      'closed-at-once-off',
+      'reply-by-reopens-off',
+      'before-sent-to-all',
+    ]);
+  });
+
+  it('closes as the reply-by day ends where the event is', () => {
+    const { setup } = STARTS.timeline();
+    const seen = (now: string, zone = setup.event.zone) =>
+      repliesClosedOn({ ...setup, now, event: { ...setup.event, zone } });
+
+    expect(seen('2026-11-04T23:59:59Z')).toBeNull();
+    expect(seen('2026-11-05T00:00:00Z')).toBe(REPLY_BY);
+    expect(seen('2026-11-05T00:00:00Z', 'America/New_York')).toBeNull();
+    expect(repliesClosedOn({ ...setup, now: '2026-11-05T00:00:00Z', live: false })).toBeNull();
+  });
+
+  it('says the day they were closed at once, in the event’s time, and not the day chosen', () => {
+    const close: readonly Act[] = [{ do: 'saveDate', day: '2026-10-20' }, LANDS];
+    const { setup } = at('needs-a-date', { do: 'setDate' }, ...close).live;
+    const start = startFlow(STARTS['needs-a-date']());
+    const late = { ...start.live.setup, now: '2026-10-24T23:30:00Z' };
+    const lagos = { ...late, event: { ...late.event, zone: 'Africa/Lagos' } };
+    const there = run(
+      { ...start, live: { ...start.live, setup: lagos } },
+      { do: 'setDate' },
+      ...close,
+    );
+
+    expect([setup.replyBy, repliesClosedOn(setup)]).toEqual(['2026-10-20', '2026-10-24']);
+    expect(repliesClosedOn(there.live.setup)).toBe('2026-10-25');
+  });
+
+  it('takes the line away once a later date opens replies again', () => {
+    const { setup } = at('reply-by-reopens', SAVE, LANDS).live;
+
+    expect(repliesClosedOn(setup)).toBeNull();
+    expect(setup).toEqual(STARTS.timeline().setup);
+  });
+
+  it('keeps the day as reminders are turned on again, and leaves them off as replies open', () => {
+    const on = at(
+      'closed-at-once-off',
+      { do: 'press', key: 'reminders' },
+      { do: 'settle', key: 'reminders' },
+    ).live.setup;
+    const open = at('reply-by-reopens-off', SAVE, LANDS).live.setup;
+
+    expect([on.switches.reminders, repliesClosedOn(on)]).toEqual([true, '2026-10-24']);
+    expect([open.switches.reminders, repliesClosedOn(open)]).toEqual([false, null]);
+  });
+
+  it('says it in the app’s own sentence', () => {
+    expect(
+      (['en', 'es', 'fr', 'pt'] as const).map((language) =>
+        closedWords(speechIn(language), REPLY_BY),
+      ),
+    ).toEqual([
+      'Replies closed on Wed 4 Nov.',
+      'El plazo para responder terminó el mié, 4 nov.',
+      'Les réponses sont closes depuis le mer. 4 nov.',
+      'Fim do prazo de resposta: quarta, 4/11.',
+    ]);
   });
 });

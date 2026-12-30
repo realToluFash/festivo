@@ -63,6 +63,31 @@ function shapeStyle({ round, flatSide, sun, bar, seen, ...box }: Shape): ViewSty
   };
 }
 
+/** The shapes behind a cover's words, under the shade that keeps the words clear of them. */
+export function CoverShapes({
+  look,
+  shade,
+}: {
+  look: keyof typeof SHAPES;
+  /** A shade of its own, for colours the drawn one leaves white unread on. */
+  shade?: string;
+}) {
+  return (
+    <>
+      {SHAPES[look].map((shape, index) => (
+        <View key={index} style={shapeStyle(shape)} />
+      ))}
+      <View
+        style={[
+          styles.shade,
+          look === 'across' && styles.shadeAcross,
+          shade != null && { backgroundImage: shade },
+        ]}
+      />
+    </>
+  );
+}
+
 const ON_COVER = tokens.colorInkOnDark;
 
 /** The cover says the whole name, however long: nothing is cut. A phone on the day keeps to the name and its status; date, time and venue are a press away, in About this event. */
@@ -72,7 +97,6 @@ export function StageCover({ event, layout }: { event: StageSample; layout: Cove
   const phone = layout === 'phone';
   const across = layout === 'landscape' && !stacked;
   const day = event.stage === 'day';
-  const shapes = SHAPES[across ? 'across' : phone && day ? 'day' : 'tall'];
   const when = event.when.split(' · ');
   const place = [when.join(onOneLine(' · ')), event.venue]
     .filter((part) => part != null)
@@ -158,10 +182,7 @@ export function StageCover({ event, layout }: { event: StageSample; layout: Cove
         ]}
         testID="demo.overviewStages.cover"
       >
-        {shapes.map((shape, index) => (
-          <View key={index} style={shapeStyle(shape)} />
-        ))}
-        <View style={[styles.shade, across && styles.shadeAcross]} />
+        <CoverShapes look={across ? 'across' : phone && day ? 'day' : 'tall'} />
         {across ? (
           <>
             <View

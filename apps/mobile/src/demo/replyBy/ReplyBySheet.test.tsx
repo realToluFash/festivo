@@ -4,22 +4,23 @@ import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Picking } from '../../components/MomentPick.tsx';
-import { heardInOrder, shell } from '../addingGuests/drawnForTests.tsx';
+import { heardInOrder, heardOf, shell } from '../addingGuests/drawnForTests.tsx';
 import type { Layout } from '../guestList/guestListRules.ts';
 import type { ReplyByEvent } from './replyByLines.ts';
-import { type Opens, ReplyBySheet, type Saving } from './ReplyBySheet.tsx';
+import { type Opens, type Refused, ReplyBySheet, type Saving } from './ReplyBySheet.tsx';
 import type { Language } from './replyByWords.ts';
 
 const drawn = vi.hoisted(() => () => import('../addingGuests/drawnForTests.tsx'));
 const seen = vi.hoisted(() => ({
   column: false,
   picks: '',
-  opensOn: [] as string[],
+  opened: [] as { field: string; opensOn: string | undefined }[],
   said: [] as string[],
   sending: [] as string[],
   focus: [] as string[],
   shown: [] as string[],
   covered: false,
+  keys: 0,
 }));
 
 vi.mock('react-native', async () => (await drawn()).REACT_NATIVE);
@@ -30,7 +31,7 @@ vi.mock('../../components/ListPicker.tsx', () => ({ ListPicker: () => null }));
 vi.mock('../../components/MessageMarks.tsx', () => ({ MessageGlyph: () => null }));
 vi.mock('../../components/MomentPick.tsx', () => ({
   pick: (picking: Picking, hold: (picking: Picking) => void) => {
-    seen.opensOn.push(picking.field.date);
+    seen.opened.push({ field: picking.field.date, opensOn: picking.opensOn?.date });
     hold(picking);
   },
   PickerLayer: ({ picking, onClose }: { picking: Picking; onClose: () => void }) => (
@@ -85,6 +86,9 @@ vi.mock('../layerHooks.ts', async () => ({
   useRise: () => 0,
 }));
 vi.mock('../overviewStages/StageMarks.tsx', async () => (await drawn()).MARKS);
+vi.mock('../Measured.tsx', () => ({
+  Measured: ({ children }: { children: ReactNode }) => <aside data-unheard>{children}</aside>,
+}));
 vi.mock('../WholeLine.tsx', async () => (await drawn()).WHOLE_LINE);
 vi.mock('../writeToGuests/WriteLayer.tsx', () => ({
   LayerBody: ({ handle, children }: { handle?: Ref<unknown>; children: ReactNode }) => {
@@ -94,6 +98,7 @@ vi.mock('../writeToGuests/WriteLayer.tsx', () => ({
 
     return <main>{children}</main>;
   },
+  useKeysAtFoot: () => seen.keys,
   useWholeWindow: () => ({ width: 393, height: 852 }),
 }));
 
@@ -119,23 +124,29 @@ const draw = ({
   language = 'en',
   saving = 'none',
   opens,
+  refused = null,
   layout = 'phone',
 }: {
   event?: ReplyByEvent;
   language?: Language;
   saving?: Saving;
   opens?: Opens;
+  refused?: Refused | null;
   layout?: Layout;
 } = {}) => {
   shell.layout = layout;
   act(() =>
     root.render(
-      <ReplyBySheet {...{ event, language, saving, opens }} onSave={saved} onClose={closed} />,
+      <ReplyBySheet
+        {...{ event, language, saving, opens, refused }}
+        onSave={saved}
+        onClose={closed}
+      />,
     ),
   );
 };
 const at = (id: string) => host.querySelector<HTMLElement>(`[data-testid="demo.replyBy.${id}"]`);
-const words = (id: string) => at(id)?.textContent ?? null;
+const words = (id: string) => heardOf(at(id));
 const off = (id: string) => at(id)?.dataset.disabled === 'true';
 const press = (...ids: string[]) =>
   ids.forEach((id) => {
@@ -155,7 +166,15 @@ beforeEach(() => {
   vi.useFakeTimers();
   saved.mockReset();
   closed.mockReset();
-  Object.assign(seen, { column: false, opensOn: [], said: [], sending: [], focus: [], shown: [] });
+  Object.assign(seen, {
+    column: false,
+    opened: [],
+    said: [],
+    sending: [],
+    focus: [],
+    shown: [],
+    keys: 0,
+  });
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
 });
@@ -179,13 +198,16 @@ describe('Reply by with no date yet (sc-190521)', () => {
     expect([at('remove'), at('preview'), off('save')]).toEqual([null, null, true]);
   });
 
-  it('opens the picker on today where the event is, whatever the phone says', () => {
+  it('opens the picker on today where the event is, whatever the phone says, the field still empty', () => {
     draw();
     choose('2026-11-04');
     draw({ event: { ...EVENT, zone: 'Pacific/Auckland', now: '2026-10-24T12:30:00Z' } });
     press('remove', 'date');
 
-    expect(seen.opensOn).toEqual(['2026-10-24', '2026-10-25']);
+    expect(seen.opened).toEqual([
+      { field: '', opensOn: '2026-10-24' },
+      { field: '', opensOn: '2026-10-25' },
+    ]);
   });
 
   it('shows the chosen day and what guests will read, and saves it once', () => {
@@ -248,6 +270,50 @@ describe('a keyboard while something is over the sheet', () => {
     see();
 
     expect(covered).toEqual([false, true, false, true, false]);
+  });
+});
+
+describe('a save the event itself refused (sc-190515)', () => {
+  const REFUSED: Refused = {
+    notice: 'Why',
+    locks: false,
+    waits: false,
+    onLeave: () => undefined,
+    question: null,
+  };
+  const refuse = (refused: Partial<Refused> = {}) =>
+    draw({ opens: { day: '2026-11-04' }, refused: { ...REFUSED, ...refused } });
+
+  it('says why in sight, keeps the day, and rests Save', () => {
+    refuse();
+    act(() => vi.advanceTimersByTime(100));
+
+    expect(seen.shown).toEqual(['Why']);
+    expect([words('date'), off('date'), off('save')]).toEqual(['Wed, 4 Nov 2026', false, true]);
+  });
+
+  it.each(['locks', 'waits'] as const)(
+    'opens nothing where it %s, and can still be left',
+    (key) => {
+      refuse({ [key]: true });
+      expect([off('date'), off('remove')]).toEqual([true, true]);
+      press('back');
+
+      expect(at('discard')).not.toBeNull();
+    },
+  );
+
+  it('asks its owner’s question over the sheet, and answers Back with what changes nothing', () => {
+    const onKeep = vi.fn();
+    const ways = { keep: 'Keep', confirm: 'Show', onKeep, onConfirm: vi.fn() };
+    refuse({ question: { title: 'Show the latest?', line: '', ...ways } });
+    expect(seen.covered).toBe(true);
+    systemBack();
+    expect(onKeep).toHaveBeenCalledTimes(1);
+    press('latest.confirm');
+
+    expect(ways.onConfirm).toHaveBeenCalledTimes(1);
+    expect([at('discard'), closed.mock.calls]).toEqual([null, []]);
   });
 });
 
@@ -353,17 +419,18 @@ describe('leaving it', () => {
   const ways = [
     ['Cancel', () => press('back')],
     ['Back', systemBack],
+    ['The dimmed page', () => press('outside')],
   ] as const;
 
   it.each(ways)('%s closes it with nothing changed', (_way, leave) => {
-    draw({ event: KEPT });
+    draw({ event: KEPT, layout: 'landscape' });
     leave();
 
     expect([closed.mock.calls.length, saved.mock.calls]).toEqual([1, []]);
   });
 
   it.each(ways)('%s asks first once the day is another one', (_way, leave) => {
-    draw();
+    draw({ layout: 'portrait' });
     choose('2026-11-04');
     leave();
     expect(words('discard')).toBe(
@@ -385,6 +452,23 @@ describe('leaving it', () => {
     systemBack();
 
     expect([at('close'), closed.mock.calls, saved.mock.calls]).toEqual([null, [], []]);
+  });
+});
+
+describe('the room it has', () => {
+  const box = () =>
+    host.querySelector<HTMLElement>('[data-testid="demo.replyBy"] main')?.parentElement;
+
+  it('ends over the keys on a phone, and stands over them on an iPad', () => {
+    draw();
+    expect(at('outside')).toBeNull();
+    seen.keys = 336;
+    draw();
+    expect(box()?.dataset.lift).toBe('336');
+    draw({ layout: 'landscape' });
+
+    expect(box()?.dataset.most).toBe(String(852 - 336 - 2 * 24));
+    expect(box()?.parentElement?.dataset.lift).toBe('336');
   });
 });
 
@@ -432,12 +516,25 @@ describe('what heads it', () => {
     shell.stacked = true;
     draw({ opens: { day: '2026-11-04' } });
 
-    const page = host.querySelector('main')?.textContent;
+    const room = () => at('save')?.querySelector('aside')?.textContent;
+    expect(room()).toBe('SaveSaving…');
+    const page = heardOf(host.querySelector('main'));
     expect(page).toMatch(/^Adaeze.*Reply by.*Save$/u);
-    expect(host.textContent?.replace(page ?? '', '')).toBe('Cancel');
+    expect(heardOf(host)?.replace(page ?? '', '')).toBe('Cancel');
     press('save');
     draw({ saving: 'onItsWay' });
+    expect(room()).toBe('SaveSaving…');
     expect([words('save'), off('save'), seen.sending]).toEqual(['Saving…', true, ['Saving…']]);
+  });
+
+  it('has room in the bar’s Save for the saving word before it is pressed', () => {
+    draw({ opens: { day: '2026-11-04' } });
+    const room = () => at('save')?.querySelector('[data-unheard="true"]')?.textContent;
+
+    expect([room(), words('save')]).toEqual(['SaveSaving…', 'Save']);
+    press('save');
+    draw({ saving: 'onItsWay' });
+    expect([room(), words('save')]).toEqual(['SaveSaving…', 'Saving…']);
   });
 
   it.each([

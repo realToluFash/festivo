@@ -44,7 +44,12 @@ vi.mock('../../components/screenReaderFocus.ts', () => ({
   moveKeysBack: (view: unknown) => drawn.focused.push(view),
 }));
 vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 64, tabBarFoot: () => 12 }));
-vi.mock('../events/EventEdits.tsx', () => ({ EditScreen: () => null }));
+vi.mock('../Behind.tsx', () => ({
+  Behind: ({ children }: { children: ReactNode }) => children,
+}));
+vi.mock('./StageForms.tsx', () => ({
+  useEventForms: () => ({ openForm: () => undefined, forms: null, covered: false, fromTop: 0 }),
+}));
 vi.mock('../events/Route.tsx', () => ({
   EventsShell: ({ children }: { children: ReactNode }) => children,
 }));

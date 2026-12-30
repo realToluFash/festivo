@@ -9,7 +9,6 @@ import {
   useWindowDimensions,
 } from 'react-native';
 
-import { TextField } from '../../components/Field.tsx';
 import { useFocusedFieldWatch } from '../../components/focusedField.ts';
 import type { TextHandle } from '../../components/Text.tsx';
 import { type TimeProblem, type TimesDraft } from '../../kit/staffHours.ts';
@@ -22,6 +21,7 @@ import { fieldDay } from '../replyBy/replyByLines.ts';
 import type { Speech } from '../replyBy/replyByWords.ts';
 import { Wording } from '../WholeLine.tsx';
 import { ErrorLine, HelpLine } from '../writeToGuests/WriteParts.tsx';
+import { DrawnField } from '../DrawnField.tsx';
 import { type Side, dateAt, recordedLines, timeAt } from './hoursWords.ts';
 
 const INK2 = tokens.colorInkSecondary;
@@ -124,7 +124,7 @@ export function TimeGroup({
           <Wording size={15} weight="semibold">
             {t('staffHours.time')}
           </Wording>
-          <TextField
+          <DrawnField
             ref={timeBox}
             value={timeAt(draft, side)}
             onChangeText={onTime}
@@ -140,7 +140,7 @@ export function TimeGroup({
             onSubmitEditing={onReturn}
             accessibilityLabel={`${name}, ${t('staffHours.time')}`}
             accessibilityHint={said([atTime, recorded, help])}
-            style={[styles.typed, atTime != null && styles.typedWrong]}
+            style={styles.figures}
             testID={`${testID}.time`}
           />
           {atTime == null ? (
@@ -174,15 +174,5 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
   },
   boxWrong: { borderWidth: 2, paddingHorizontal: 12, borderColor: tokens.colorBroken },
-  typed: {
-    minHeight: 48,
-    paddingVertical: 8,
-    paddingHorizontal: 13,
-    borderColor: tokens.colorFieldBorder,
-    borderRadius: tokens.radiusField,
-    backgroundColor: tokens.colorCard,
-    fontSize: 17,
-    fontVariant: ['tabular-nums'],
-  },
-  typedWrong: { borderWidth: 2, paddingHorizontal: 12, borderColor: tokens.colorBroken },
+  figures: { fontVariant: ['tabular-nums'] },
 });

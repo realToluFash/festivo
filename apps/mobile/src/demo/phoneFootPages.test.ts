@@ -13,7 +13,17 @@ it.each([
   'automaticMessages/AutomaticParts.tsx',
   'automaticMessages/AutomaticSummary.tsx',
   'automaticMessages/AutomaticTimeline.tsx',
+  'FirstEventCard.tsx',
+  'calendar/CalendarParts.tsx',
+  'calendar/CalendarRow.tsx',
+  'calendar/CalendarTools.tsx',
+  'calendar/CalendarWeek.tsx',
   'coverEditor/CoverEditorKit.tsx',
+  'eventsHome/EventsCard.tsx',
+  'eventsHome/EventsFilter.tsx',
+  'eventsHome/EventsHead.tsx',
+  'eventsHome/EventsParts.tsx',
+  'eventsHome/EventsRows.tsx',
   'guestList/GuestListParts.tsx',
   'guestList/GuestListPhone.tsx',
   'guestPage/GuestPageParts.tsx',
@@ -22,6 +32,11 @@ it.each([
   'seatingRoom/SeatingRoomParts.tsx',
   'seatingRoom/SeatingRoomPlaces.tsx',
   'seatingRoom/SeatingRoomTray.tsx',
+  'todayHome/HomeEvents.tsx',
+  'todayHome/HomeNeeds.tsx',
+  'todayHome/HomeNow.tsx',
+  'todayHome/HomeParts.tsx',
+  'todayHome/HomeWeek.tsx',
   'writeToGuests/WriteList.tsx',
   'writeToGuests/WriteParts.tsx',
 ])('has every row a phone’s page presses known at its foot (sc-190505): %s', (file) => {
@@ -36,6 +51,7 @@ it.each([
 it.each([
   'automaticMessages/AutomaticCard.tsx',
   'automaticMessages/AutomaticParts.tsx',
+  'eventsHome/EventsRows.tsx',
   'overviewStages/StageCards.tsx',
   'seatingRoom/SeatingRoomNobody.tsx',
   'seatingRoom/SeatingRoomParts.tsx',
@@ -44,9 +60,12 @@ it.each([
   expect(source(file)).toMatch(/(?:ref=\{|const whole = )useWholeRow\(\w*\)/u);
 });
 
-it('lets what falls between the tabs through to such a page (sc-190505)', () => {
-  const bar = source('events/EventFrame.tsx');
+it.each(['TopBars.tsx', 'events/EventFrame.tsx'])(
+  'lets what falls between the tabs through to such a page (sc-190505): %s',
+  (file) => {
+    const bar = source(file);
 
-  expect(bar).toContain('const goesOn = useTouchesGoOn();');
-  expect(bar).toContain("pointerEvents={goesOn ? 'box-none' : 'auto'}");
-});
+    expect(bar).toContain('const goesOn = useTouchesGoOn();');
+    expect(bar).toContain("pointerEvents={goesOn ? 'box-none' : 'auto'}");
+  },
+);

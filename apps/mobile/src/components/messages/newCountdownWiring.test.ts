@@ -422,7 +422,7 @@ describe('focus when a New countdown opens the conversation (sc-180438)', () => 
 
   it('finishes the phone countdown arrival inside its own push', () => {
     expect(page).toMatch(
-      /<Pushed key=\{openId\}[\s\S]*?\{countdownFocus != null && \(\s*<PushedConversationFocus key=\{countdownFocus\} move=\{focusCountdownOnArrival\} \/>\s*\)\}[\s\S]*?<\/Pushed>/,
+      /<Pushed\s+key=\{openId\}[\s\S]*?\{countdownFocus != null && \(\s*<PushedConversationFocus key=\{countdownFocus\} move=\{focusCountdownOnArrival\} \/>\s*\)\}[\s\S]*?<\/Pushed>/,
     );
     expect(page).toContain('if (countdownFocus != null) arriveFocusHandoff(countdownFocus);');
   });
