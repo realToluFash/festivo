@@ -279,6 +279,9 @@ export function CarriedGuest({
   );
 }
 
+/** Over a guest's words and under them, the least of any row. */
+export const GUEST_BLANK = 7;
+
 const styles = StyleSheet.create({
   result: { paddingTop: 12, paddingBottom: 2, paddingHorizontal: 16 },
   resultAlone: { paddingBottom: 12 },
@@ -298,7 +301,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingVertical: 7,
+    paddingVertical: GUEST_BLANK,
     paddingHorizontal: 16,
   },
   names: { flex: 1, minWidth: 0, gap: 1 },
