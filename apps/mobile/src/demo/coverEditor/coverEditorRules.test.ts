@@ -404,7 +404,7 @@ describe('the keyboard', () => {
   });
 
   it('goes away as Crop photo opens, or it covers the zoom and the arrows', () => {
-    const screen = source('CoverEditorScreen.tsx');
+    const screen = source('useCropping.ts');
 
     expect(screen).toMatch(
       /const choose = [^{]*\{\s*putKeysAway\(\);\s*setReplacing\(replaces\);\s*change\(\(now\) => picked\(/u,

@@ -16,7 +16,7 @@ describe('on a phone the Cancelled banner sits under the nav bar (sc-186625)', (
   it('places the banner under New message’s bar and a conversation’s bar', () => {
     const page = source('EventMessages.tsx');
 
-    expect(page).toContain('onNavBottom={setNavBottom}');
+    expect(page).toContain('onNavBottom={givingWay == null ? setNavBottom : ignoreNavBottom}');
     expect(page).toContain('barScrolls ? {} : { onBottom: setNavBottom }');
     expect(page).toContain('sendBeside ? {} : { onBottom: onNavBottom }');
     expect(page).toContain(

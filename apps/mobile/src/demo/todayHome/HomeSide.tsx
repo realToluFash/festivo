@@ -32,16 +32,29 @@ const PLACES: readonly (readonly [Tab, GlyphName])[] = [
   ['Calendar', 'calendar'],
 ];
 
+export interface SideName {
+  id: string;
+  name: string;
+  colours: readonly [string, string];
+  live?: boolean;
+}
+
+/** What a page holds for its sidebar: where a name's place is kept, and what a press on it opens. */
+export interface SideOpens {
+  from: Opens['from'];
+  onEvent: (id: string, from: string) => void;
+}
+
 function SideEvent({
   event,
   size,
-  live,
   opens,
+  testID,
 }: {
-  event: HomeEvent;
+  event: SideName;
   size: number;
-  live: boolean;
-  opens: Opens;
+  opens: SideOpens;
+  testID: string;
 }) {
   const { fontScale } = useWindowDimensions();
   const from = `${BESIDE}${event.id}`;
@@ -49,7 +62,7 @@ function SideEvent({
   return (
     <Pressable
       ref={opens.from(from)}
-      onPress={() => opens.event(event, from)}
+      onPress={() => opens.onEvent(event.id, from)}
       style={({ pressed }) => [
         styles.event,
         { paddingVertical: Math.max(5, rowPad(fontScale)) },
@@ -58,7 +71,7 @@ function SideEvent({
       accessible
       accessibilityRole="button"
       accessibilityLabel={event.name}
-      testID={`demo.todayHome.side.${event.id}`}
+      testID={`${testID}.${event.id}`}
     >
       <EventMark event={event} side={14} round={5} />
       <Text
@@ -67,7 +80,7 @@ function SideEvent({
         {...(fontScale <= 1 && { numberOfLines: 2 })}
         allowFontScaling={false}
         accessible={false}
-        style={[styles.name, !live && styles.secondary]}
+        style={[styles.name, event.live !== true && styles.secondary]}
       >
         {event.name}
       </Text>
@@ -76,15 +89,15 @@ function SideEvent({
 }
 
 function SideEvents({
-  events,
-  now,
+  names: shown,
   speech,
   opens,
+  testID,
 }: {
-  events: readonly HomeEvent[];
-  now: Date;
+  names: readonly SideName[];
   speech: Speech;
-  opens: Opens;
+  opens: SideOpens;
+  testID: string;
 }) {
   const { fontScale } = useWindowDimensions();
   const heading = speech.t('todayScreen.yourEvents');
@@ -94,9 +107,8 @@ function SideEvents({
     fontScale,
     'semibold',
   );
-  const shown = cardsOf(events, now);
   const names = useSideFit(
-    shown.map(({ event }) => event.name).join(' '),
+    shown.map(({ name }) => name).join(' '),
     ROOMS.event,
     fontScale,
     'medium',
@@ -118,30 +130,26 @@ function SideEvents({
       >
         {heading.toLocaleUpperCase()}
       </Text>
-      {shown.map(({ event }) => (
-        <SideEvent
-          key={event.id}
-          event={event}
-          size={names.size}
-          live={isLive(event, now)}
-          opens={opens}
-        />
+      {shown.map((event) => (
+        <SideEvent key={event.id} {...{ event, opens, testID }} size={names.size} />
       ))}
     </View>
   );
 }
 
 /** The sidebar of an iPad on its side: the organisation, the places, then the reader's own events in their colours. */
-export function HomeSide({
-  events,
-  now,
+export function PageSide({
+  at,
+  names,
   speech,
   opens,
+  testID,
 }: {
-  events: readonly HomeEvent[];
-  now: Date;
+  at: Tab;
+  names: readonly SideName[];
   speech: Speech;
-  opens: Opens;
+  opens: SideOpens;
+  testID: string;
 }) {
   const { tell, onTab, looking, openSection } = useShell();
   const { t } = speech;
@@ -164,21 +172,51 @@ export function HomeSide({
               key={tab}
               label={t(`todayScreen.tab.${glyph}`)}
               glyph={glyph}
-              on={tab === 'Today'}
+              on={tab === at}
               onPress={() => onTab(tab)}
               testID={`tab-${tab.toLowerCase()}`}
             />
           ))}
         </SidebarPlaces>
-        <SideEvents {...{ events, now, speech, opens }} />
+        <SideEvents {...{ names, speech, opens, testID }} />
         <SidebarFoot
           onTab={onTab}
-          at="Today"
+          at={at}
           person={looking}
           onPerson={() => openSection('account')}
         />
       </SidebarColumn>
     </TodayShellProvider>
+  );
+}
+
+export function HomeSide({
+  events,
+  now,
+  speech,
+  opens,
+}: {
+  events: readonly HomeEvent[];
+  now: Date;
+  speech: Speech;
+  opens: Opens;
+}) {
+  const held = cardsOf(events, now).map(({ event }) => event);
+
+  return (
+    <PageSide
+      at="Today"
+      names={held.map((event) => ({ ...event, live: isLive(event, now) }))}
+      speech={speech}
+      opens={{
+        from: opens.from,
+        onEvent: (id, from) => {
+          const event = held.find((one) => one.id === id);
+          if (event != null) opens.event(event, from);
+        },
+      }}
+      testID="demo.todayHome.side"
+    />
   );
 }
 

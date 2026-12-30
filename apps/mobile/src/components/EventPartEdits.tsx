@@ -108,7 +108,7 @@ import {
   pickerOver,
   useEditTitle,
 } from './EventEdits.tsx';
-import { MomentBox, type Picking, pick } from './MomentPick.tsx';
+import { MomentBox, type Picking, pick, rememberOpener } from './MomentPick.tsx';
 import { onceSendingSaid, useReadOut } from './ReadOut.tsx';
 import {
   type ScreenReaderTarget,
@@ -590,7 +590,8 @@ function ReplyByEdit(props: PartEditProps) {
     else setAsking(check);
   }
 
-  const choose = () =>
+  const choose = () => {
+    rememberOpener(box);
     pick(
       {
         title: t('replyBy.label'),
@@ -604,6 +605,7 @@ function ReplyByEdit(props: PartEditProps) {
       },
       setPicking,
     );
+  };
   const closeAsk: AskProps | null =
     asking == null || value == null
       ? null

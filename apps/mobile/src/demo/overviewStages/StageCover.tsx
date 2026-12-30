@@ -64,13 +64,26 @@ function shapeStyle({ round, flatSide, sun, bar, seen, ...box }: Shape): ViewSty
 }
 
 /** The shapes behind a cover's words, under the shade that keeps the words clear of them. */
-export function CoverShapes({ look }: { look: keyof typeof SHAPES }) {
+export function CoverShapes({
+  look,
+  shade,
+}: {
+  look: keyof typeof SHAPES;
+  /** A shade of its own, for colours the drawn one leaves white unread on. */
+  shade?: string;
+}) {
   return (
     <>
       {SHAPES[look].map((shape, index) => (
         <View key={index} style={shapeStyle(shape)} />
       ))}
-      <View style={[styles.shade, look === 'across' && styles.shadeAcross]} />
+      <View
+        style={[
+          styles.shade,
+          look === 'across' && styles.shadeAcross,
+          shade != null && { backgroundImage: shade },
+        ]}
+      />
     </>
   );
 }
