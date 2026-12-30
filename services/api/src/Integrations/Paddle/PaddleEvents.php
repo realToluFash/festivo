@@ -117,8 +117,8 @@ final readonly class PaddleEvents
                 $this->pack($event['event_type'], $occurredAt, $event['data']);
 
                 if ('transaction.completed' === $event['event_type']) {
-                    $this->paymentMethod($event['data']);
                     $this->paid($event['event_id'], $occurredAt, $event['data']);
+                    $this->paymentMethod($event['data']);
                 }
 
                 $this->invoice($event['data']);
@@ -264,7 +264,7 @@ final readonly class PaddleEvents
         }
     }
 
-    /** A payment-method change Paddle completes at no charge pays nothing (Transactions, `origin`). */
+    /** A payment-method change Paddle completes at no charge pays nothing (Transactions, `origin`). The organisation's row is held until the invoice is stored, so a subscription event handled at the same moment sees one or the other (sc-220506). */
     private function paid(string $eventId, DateTimeImmutable $occurredAt, mixed $data): void
     {
         $transaction = Type\shape([
@@ -272,9 +272,15 @@ final readonly class PaddleEvents
             'origin' => Type\optional(Type\nullable(Type\string())),
         ], true)->coerce($data);
         $subscriptionRef = $transaction['subscription_id'] ?? null;
-        $subscription = null === $subscriptionRef ? null : $this->subscriptionRepository->findOneBy(['externalRef' => $subscriptionRef]);
+        $subscription = null === $subscriptionRef ? null : $this->subscriptionOf($subscriptionRef, $data);
 
         if (null === $subscription || 'subscription_payment_method_change' === ($transaction['origin'] ?? null) || $this->contractCardCancelRepository->isCancelled($subscriptionRef)) {
+            return;
+        }
+
+        $this->entityManager->refresh($subscription, LockMode::PESSIMISTIC_WRITE);
+
+        if ($subscription->getExternalRef() !== $subscriptionRef) {
             return;
         }
 

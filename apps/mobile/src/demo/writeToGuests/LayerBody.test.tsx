@@ -20,7 +20,7 @@ vi.mock('../../components/keyboardWatch.ts', () => ({}));
 vi.mock('../../components/messages/conversationScrollRules.ts', () => ({}));
 vi.mock('../../components/Screen.tsx', async () => ({
   ScreenScroll: (await import('react')).createContext(null),
-  useWindowOrigin: () => ({ x: 0, y: 0 }),
+  useWindowOrigin: () => 0,
 }));
 vi.mock('../../components/screenReaderFocus.ts', () => ({ useScreenReaderOn: () => false }));
 vi.mock('../../components/settingsShell.ts', () => ({ useShellLayout: () => shell.layout }));

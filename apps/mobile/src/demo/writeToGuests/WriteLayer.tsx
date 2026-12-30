@@ -34,6 +34,8 @@ import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
 import { keptPlace } from './keptPlace.ts';
 import { popoverLeft } from './popoverLeft.ts';
 import { START_CLEAR, stepInto } from './stepInto.ts';
+import { type Rests, useRest } from './useRest.ts';
+import { NUDGE } from './wholeRows.ts';
 
 export const SHEET_TOP = 6;
 
@@ -105,6 +107,7 @@ const FOOT_KEPT = 25;
 
 export interface BodyHandle {
   toEnd: () => void;
+  glideTo: (y: number) => void;
   /** Scrolls as stepInto has it. */
   show: (view: ViewInstance | null) => void;
   /** Scrolls until `view` ends just over the body's end, whatever is in sight already. */
@@ -153,6 +156,7 @@ export function LayerBody({
   onMore,
   onSized,
   onScrolled,
+  rests,
   children,
   testID,
 }: {
@@ -164,6 +168,8 @@ export function LayerBody({
   onMore?: (more: boolean) => void;
   onSized?: (room: number, content: number) => void;
   onScrolled?: (y: number) => void;
+  /** Where it may come to rest, if not just anywhere. */
+  rests?: Rests | undefined;
   children: ReactNode;
   testID?: string;
 }) {
@@ -196,11 +202,24 @@ export function LayerBody({
       down.setValue(y);
       look();
       onScrolled?.(y);
+      rest.moved();
     },
+    onFinger: (on, down) => rest.finger(on, down),
+    lands:
+      rests == null
+        ? undefined
+        : (asked) => {
+            const y = rests.at(asked, 'typing');
+            const { current } = body.offset;
+
+            return Math.abs(y - current) <= NUDGE ? current : y;
+          },
   });
+  const rest = useRest(scroll, body.offset, rests);
 
   useImperativeHandle(handle, () => ({
     toEnd: () => scroll.current?.scrollToEnd({ animated: true }),
+    glideTo: (y) => scroll.current?.scrollTo({ y, animated: true }),
     showRefused: (field, form) => {
       const all = scroll.current as unknown as ViewInstance | null;
       all?.measureInWindow((_x, top, _wide, room) => {
@@ -265,6 +284,7 @@ export function LayerBody({
           place.laidOut();
           look();
           if (seen.current.laid) onSized?.(seen.current.room, content);
+          rest.moved('typing');
         }}
         onLayout={(event) => {
           const { y, height: room } = event.nativeEvent.layout;
@@ -273,11 +293,14 @@ export function LayerBody({
           body.laidOut();
           if (toEnd.current) scroll.current?.scrollToEnd({ animated: false });
           place.laidOut();
+          onSized?.(room, seen.current.content);
           body.resized();
           look();
-          onSized?.(room, seen.current.content);
+          rest.moved('typing');
         }}
         {...body.handlers}
+        {...(rests != null &&
+          rests.stops.length > 0 && { snapToOffsets: [...rests.stops], snapToEnd: false })}
         // Dragged by hand it stays where it was left until something is typed: a line that comes or goes over it would bring the cursor back. Not with the keys down: nothing would let the hold go as they rise, and they would cover the field.
         onScrollBeginDrag={() => {
           body.handlers.onScrollBeginDrag();

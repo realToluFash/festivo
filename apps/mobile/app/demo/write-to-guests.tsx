@@ -21,6 +21,7 @@ export default function DemoWriteToGuests() {
         key={`${event}.${to ?? ''}.${language}`}
         event={event}
         asked={typeof to === 'string' ? to : null}
+        typed={typeof state === 'string' ? key : null}
         language={language}
       />
     );

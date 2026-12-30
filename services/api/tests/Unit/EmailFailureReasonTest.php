@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit;
 
-use App\Domain\Messaging\MemberNotices\MemberEmailFailureReason;
+use App\Domain\Messaging\Mail\EmailFailureReason;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -12,7 +12,7 @@ use RuntimeException;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Throwable;
 
-final class MemberEmailFailureReasonTest extends TestCase
+final class EmailFailureReasonTest extends TestCase
 {
     /** @return iterable<string, array{Throwable, string}> */
     public static function failures(): iterable
@@ -29,6 +29,6 @@ final class MemberEmailFailureReasonTest extends TestCase
     #[DataProvider('failures')]
     public function onlyAListedCodeIsKept(Throwable $failure, string $kept): void
     {
-        self::assertSame($kept, MemberEmailFailureReason::of($failure));
+        self::assertSame($kept, EmailFailureReason::of($failure));
     }
 }

@@ -50,7 +50,8 @@ export function SwitchPicture({ on, off = false }: { on: boolean; off?: boolean 
       <Switch
         value={on}
         trackColor={{ true: tokens.colorAccent, false: tokens.colorInsetBorder }}
-        {...(Platform.OS === 'android' ? { thumbColor: tokens.colorCard } : {})}
+        // Android's keyboard stops on a switch that is on offer, though its row is the one that is pressed.
+        {...(Platform.OS === 'android' ? { thumbColor: tokens.colorCard, disabled: true } : {})}
       />
     </View>
   );

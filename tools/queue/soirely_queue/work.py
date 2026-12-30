@@ -829,6 +829,13 @@ def covered(ticket):
             if link["subject"] == ticket["id"] and link["object"] != ticket["id"]]
 
 
+def frees_translation(pr):
+    """Whether a pull request's merge ends a translation ticket's wait on its story. A
+    designer's demo or the linguist's own pull request leaves the feature's strings pending."""
+    return bool(pr["state"] == "merged" and pr["story_id"] and T.epoch(pr.get("merged_at"))
+                and not (pr.get("branch") or "").startswith("l10n/") and not design_pr(pr))
+
+
 def last_worked(ticket, runs):
     """When the linguist last ran on the ticket: a finished item on it, or a comment signed
     by it, whichever is later."""
@@ -844,8 +851,7 @@ def unblocked_items(stories, prs, runs=None, raised=()):
     runs = runs or {}
     merged = {}
     for pr in prs:
-        if pr["state"] == "merged" and pr["story_id"] and T.epoch(pr.get("merged_at")) \
-                and not (pr.get("branch") or "").startswith("l10n/") and not design_pr(pr):
+        if frees_translation(pr):
             merged.setdefault(pr["story_id"], []).append(pr)
     items = []
     for ticket in stories:
