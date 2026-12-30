@@ -48,6 +48,7 @@ import { TodayShellProvider } from '../../components/todayShell.ts';
 import { AREA_GLYPH } from '../../components/areaGlyph.ts';
 import { stripRest } from '../../components/stripRest.ts';
 import { demoShell } from '../demoShell.ts';
+import { useTouchesGoOn } from '../phoneFoot.tsx';
 import { useStepsAsideForKeys } from '../underKeys.ts';
 import { Bell, Landscape } from '../settings/Frame.tsx';
 import { PinHost, PinProvider, Pinned, useHoldsRow, usePinStore } from './PanePin.tsx';
@@ -708,10 +709,12 @@ export function EventBar({
   const widest = widths.every((width) => width != null) ? Math.max(...widths.map(Number)) : 0;
   const size = eventBarLabelSize(fontScale, widest, slot);
   const aside = useStepsAsideForKeys();
+  const goesOn = useTouchesGoOn();
 
   return (
     <View
       style={[styles.tabBar, tabBarFit(width, insets), { bottom }, aside && styles.aside]}
+      pointerEvents={goesOn ? 'box-none' : 'auto'}
       accessibilityRole="tablist"
     >
       <MeasuredWords

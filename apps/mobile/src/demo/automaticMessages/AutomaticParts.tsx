@@ -1,7 +1,6 @@
 import type { ReactNode, Ref, RefCallback } from 'react';
 import {
   Platform,
-  Pressable,
   type StyleProp,
   StyleSheet,
   Switch,
@@ -21,6 +20,7 @@ import {
   useStacked,
 } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
+import { Pressable, useWholeRow } from '../pressedRow.tsx';
 import { OnMark } from '../writeToGuests/WriteList.tsx';
 import type { Message, Paid, State } from './automaticRules.ts';
 import { useWords } from './AutomaticSpeech.tsx';
@@ -95,7 +95,11 @@ export function LinkRow({
   const mark = useMarkSize(16);
 
   return (
-    <View style={[styles.row, stacked && styles.rowStacked]}>
+    <View
+      ref={useWholeRow()}
+      collapsable={false}
+      style={[styles.row, stacked && styles.rowStacked]}
+    >
       <Words size={15} ink={INK2} figures accessible style={!stacked && styles.grow}>
         {words}
       </Words>

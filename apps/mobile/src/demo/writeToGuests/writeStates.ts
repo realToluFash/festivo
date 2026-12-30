@@ -12,6 +12,8 @@ import {
   type EventFacts,
   ADDED,
   ASKS,
+  ASKS_MORE,
+  ASKS_MOST,
   BALANCE,
   CHOSEN,
   EVENT,
@@ -90,12 +92,24 @@ export const BOARD_OF = {
   'one-guest-check': null,
   'one-guest-long-name': null,
   'two-guests': null,
+  'typing-one': null,
+  'typing-one-long-name': null,
+  'typing-one-long-message': null,
+  'typing-chosen': null,
+  'typing-matching': null,
+  'typing-offline': null,
 } as const;
 /** Drawn with a guest’s page, by its numbers (sc-190519). */
 export const DRAWN_THERE = {
   'one-guest': '47, 48, 50 and 51',
   'one-guest-check': '49',
   'two-guests': '56',
+  'typing-one': '169 and 170',
+  'typing-one-long-name': '171',
+  'typing-one-long-message': '172',
+  'typing-chosen': '173 and 174',
+  'typing-matching': '173 and 174',
+  'typing-offline': '173 and 174',
 } as const;
 /** Drawn again since: once the event was named on them, and once the credits said what they cover. */
 export const DRAWN_AGAIN = {
@@ -125,8 +139,8 @@ export interface Start {
   area: 'messages' | 'guests';
   /** The Messages list opens part-way down. */
   scrolled: boolean;
-  /** The box's words have the caret, with the keyboard up. */
-  typing: boolean;
+  /** The box's words have the caret, with the keyboard up: on a phone, or wherever it is. */
+  typing: boolean | 'anywhere';
   /** To opens at the guests to tick, with these words in its search. */
   choosing: string | null;
   goesAt: string;
@@ -134,6 +148,8 @@ export interface Start {
   event?: EventFacts;
   /** The check opens where it ends. */
   atEnd?: boolean;
+  /** When its guests were last counted: it opens with no connection. */
+  offlineAsOf?: string;
 }
 
 export const COMING: To = { kind: 'preset', preset: 'coming' };
@@ -233,6 +249,12 @@ const asking = (...ids: readonly string[]): Written => ({
   ...FRESH,
   to: { kind: 'chosen', ids },
   wire: ASKS,
+});
+
+const keysUp = (part: Partial<Written>, more: Partial<Flow> = {}): Start => ({
+  ...BASE,
+  flow: composing({ ...FRESH, wire: ASKS_MORE, ...part }, more),
+  typing: 'anywhere',
 });
 
 const LONGEST: Start = {
@@ -403,6 +425,15 @@ export const STARTS: Readonly<Record<StateKey, () => Start>> = {
     ...BASE,
     flow: composing(asking('abimbola-lawal', 'abena-owusu')),
     typing: true,
+  }),
+  'typing-one': () => keysUp({ to: asking('abimbola-lawal').to }),
+  'typing-one-long-name': () => keysUp({ to: asking('chief-mrs-folasade-okonkwo-williams').to }),
+  'typing-one-long-message': () => keysUp({ to: asking('abimbola-lawal').to, wire: ASKS_MOST }),
+  'typing-chosen': () => keysUp({ to: TICKED }),
+  'typing-matching': () => keysUp({ to: { kind: 'filter', conditions: CONDITIONS } }),
+  'typing-offline': () => ({
+    ...keysUp({ to: { kind: 'preset', preset: 'noReply' } }, { refusals: Number.MAX_SAFE_INTEGER }),
+    offlineAsOf: '2026-10-23T23:58',
   }),
   'walk-in': () => ({
     ...BASE,

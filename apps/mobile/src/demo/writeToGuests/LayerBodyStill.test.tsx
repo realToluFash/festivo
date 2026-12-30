@@ -17,12 +17,15 @@ vi.mock('../../components/keyboardWatch.ts', () => ({}));
 vi.mock('../../components/messages/conversationScrollRules.ts', () => ({}));
 vi.mock('../../components/Screen.tsx', async () => ({
   ScreenScroll: (await import('react')).createContext(null),
+  useWindowOrigin: () => 0,
 }));
+vi.mock('../../components/screenReaderFocus.ts', () => ({ useScreenReaderOn: () => false }));
 vi.mock('../../components/settingsShell.ts', () => ({ useShellLayout: () => 'phone' }));
 vi.mock('../Behind.tsx', () => ({}));
 vi.mock('../coverEditor/CoverEditorKit.tsx', () => ({ LOOK: {} }));
 vi.mock('../layerHooks.ts', () => ({ TURNED_MS: 0, useLayerScroll: () => ({ handlers: {} }) }));
 vi.mock('../overviewStages/StageMarks.tsx', () => ({}));
+vi.mock('../overviewStages/overviewStagesTokens.ts', () => ({ BOARD: {} }));
 
 it.each([
   [undefined, 'true'],

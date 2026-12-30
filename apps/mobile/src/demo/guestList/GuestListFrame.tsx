@@ -21,6 +21,7 @@ import { BOARD, jewelFill } from '../overviewStages/overviewStagesTokens.ts';
 import { useAssistantWord } from '../overviewStages/useAssistantWord.ts';
 import { UnderBand, useBandFitted } from '../BandPlace.tsx';
 import { OfflineBandBox } from '../OfflineBandBox.tsx';
+import { PhoneFoot, TabFade } from '../phoneFoot.tsx';
 import { Landscape } from '../settings/Frame.tsx';
 import type { Layout } from './guestListRules.ts';
 import { useListWords } from './GuestListSpeech.tsx';
@@ -105,7 +106,7 @@ function Framed({
     else onElse(AREA_WORDS[area]);
   };
 
-  const page = (
+  const drawn = (
     <View style={styles.page}>
       <View
         style={{
@@ -210,7 +211,7 @@ function Framed({
       </UnderBand>
       {phone && (
         <>
-          <View style={styles.fade} pointerEvents="none" />
+          <TabFade />
           <EventBar
             bottom={tabBarFoot(insets.bottom)}
             at={AREA_WORDS.guests}
@@ -228,6 +229,7 @@ function Framed({
       )}
     </View>
   );
+  const page = <PhoneFoot tall={phone ? FOOT_FADE : null}>{drawn}</PhoneFoot>;
 
   if (phone) return page;
 
@@ -357,12 +359,4 @@ const styles = StyleSheet.create({
   },
   bandRoom: { paddingBottom: tokens.spaceXs },
   band: { borderRadius: 14, backgroundImage: BOARD.bandFill },
-  fade: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: FOOT_FADE,
-    backgroundImage: BOARD.footFade,
-  },
 });

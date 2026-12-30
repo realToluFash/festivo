@@ -1,7 +1,6 @@
 import { type ComponentProps, type ReactNode, type Ref, useState } from 'react';
 import {
   Platform,
-  Pressable,
   type StyleProp,
   StyleSheet,
   View,
@@ -24,6 +23,7 @@ import {
   useStacked,
   useTextScale,
 } from '../overviewStages/StageMarks.tsx';
+import { Pressable } from '../pressedRow.tsx';
 import { WholeLine } from '../WholeLine.tsx';
 import { type CheckRow, unbroken } from './writeLines.ts';
 

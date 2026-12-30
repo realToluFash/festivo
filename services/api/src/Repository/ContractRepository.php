@@ -64,6 +64,25 @@ final class ContractRepository extends ServiceEntityRepository
             ->getOneOrNullResult();
     }
 
+    /** The term that takes over the day after `$contract` ends: one starting by that day and running past it, whether staff renewed or replaced it. */
+    public function findSuccessor(Contract $contract): ?Contract
+    {
+        /** @var ?Contract */
+        return $this->createQueryBuilder('c')
+            ->andWhere('c.organisation = :organisation')
+            ->andWhere('c.id != :contract')
+            ->andWhere('c.startsOn <= :next')
+            ->andWhere('c.endsOn >= :next')
+            ->andWhere('c.endedAt IS NULL')
+            ->setParameter('organisation', $contract->getOrganisation()->getId(), 'uuid')
+            ->setParameter('contract', $contract->getId(), 'uuid')
+            ->setParameter('next', $contract->getEndsOn()->modify('+1 day'), Types::DATE_IMMUTABLE)
+            ->orderBy('c.startsOn', 'DESC')
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
+    }
+
     /** @return list<Contract> every term not yet ended, for the hourly run */
     public function findOpen(): array
     {

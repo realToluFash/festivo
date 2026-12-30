@@ -8,7 +8,6 @@ import {
   useState,
 } from 'react';
 import {
-  Pressable,
   type ScrollViewInstance,
   StyleSheet,
   Switch,
@@ -31,6 +30,7 @@ import { useWholeWords, WholeWords } from '../../components/Title.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { AtFirstLine, Words, useStacked, useTextScale } from '../overviewStages/StageMarks.tsx';
 import { JEWELS, type Jewel } from '../overviewStages/overviewStagesTokens.ts';
+import { Pressable } from '../pressedRow.tsx';
 import { WholeLine, Wording } from '../WholeLine.tsx';
 
 export const LOOK = {

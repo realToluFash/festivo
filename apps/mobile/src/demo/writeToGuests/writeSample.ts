@@ -277,10 +277,18 @@ export const WIRE = messageWire([
   },
   { kind: 'token', token: 'hosts' },
 ]);
-export const ASKS = messageWire([
-  { kind: 'token', token: 'greeting' },
-  {
-    kind: 'text',
-    text: ', we would love to know whether you can join us. You can reply from your invitation.',
-  },
-]);
+const asks = (text: string) =>
+  messageWire([
+    { kind: 'token', token: 'greeting' },
+    { kind: 'text', text },
+  ]);
+const JOIN_US =
+  ', we would love to know whether you can join us. You can reply from your invitation';
+const A_MINUTE = `${JOIN_US}, and it takes a minute. If your plans have changed since we wrote, tell us that too: the kitchen needs final numbers by Thursday, and a late yes is easier than an empty chair.`;
+export const ASKS = asks(`${JOIN_US}.`);
+/** Four lines in the box of an iPad on its side, and five of one held upright. */
+export const ASKS_MORE = asks(A_MINUTE);
+/** Seventeen lines on an upright iPad. */
+export const ASKS_MOST = asks(
+  `${A_MINUTE} We have kept your place at the family table, beside your cousins, and the shuttle from the hotel leaves at 16:15. If you need a room for the night, the hotel is holding a few until Monday. The ceremony starts at 14:00 and doors open an hour before. Dinner is at 18:30, and the kitchen can cook around an allergy if it knows by Thursday. Children are welcome at the ceremony and the dinner. Parking is behind the hall, and the gate closes at midnight. If you would rather answer by phone, call either of us and we will record your reply for you. The hall is cool in the evening, so bring something warm. We will send the seating plan the week before, and the gift list is on your invitation. Thank you for telling us either way.`,
+);

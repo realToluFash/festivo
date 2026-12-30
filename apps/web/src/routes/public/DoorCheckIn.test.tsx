@@ -4,6 +4,7 @@ import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { __setSessionState } from '../../session.ts';
+import { cssRule, stylesheet } from '../../test-styles.ts';
 import { tokens } from '../../tokens.ts';
 import { routes } from '../index.tsx';
 
@@ -655,5 +656,52 @@ describe('the seat under each name in the browser (sc-60684)', () => {
     expect(await screen.findByText('Amara Eze')).toBeTruthy();
     expect(screen.queryByText('No seat yet')).toBeNull();
     expect(document.querySelector('.ci-seat')).toBeNull();
+  });
+});
+
+describe('a check-in row too narrow for its words and its button (sc-216306)', () => {
+  it('moves the button under the words, and splits no word that fits the row', () => {
+    const sheet = stylesheet(import.meta.dirname, 'doorCheckIn.css');
+    const words = cssRule('.ci-who', sheet);
+
+    expect(cssRule('.ci-row', sheet)).toContain('flex-wrap: wrap;');
+    expect(words).toContain('flex: 9999 1 auto;');
+    expect(words).toContain('width: min-content;');
+    expect(words).toContain('min-width: min(120px, 100%);');
+    expect(sheet).toMatch(
+      /\.ci-row > \.ci-primary,\n\.ci-row > \.ci-secondary \{\n {2}flex: 1 1 auto;/u,
+    );
+    expect(cssRule('.ci-name', sheet)).toContain('overflow-wrap: break-word;');
+    expect(cssRule('.ci-line', sheet)).toContain('min-width: 0;');
+    expect(cssRule('.ci-line', sheet)).toContain('overflow-wrap: break-word;');
+  });
+
+  it('keeps each name before its button, and lets the words beside an icon wrap', async () => {
+    signedIn();
+    at('/door/ev_1', {
+      'GET /api/events/ev_1/check-in': () => json(list(true)),
+      'GET /api/events/ev_1/my-night': () => json(NIGHT),
+      'POST /api/events/ev_1/check-in/arrivals': () => json(REFUSED(409), 409),
+    });
+
+    const undo = await screen.findByRole('button', { name: 'Undo arrival: Amara Eze' });
+    const arrive = screen.getByRole('button', { name: 'Arrived: Bísí Adé' });
+    for (const [name, button] of [
+      ['Amara Eze', undo],
+      ['Bísí Adé', arrive],
+    ] as const) {
+      expect(screen.getByText(name).compareDocumentPosition(button)).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+    }
+
+    fireEvent.click(arrive);
+    await waitFor(() =>
+      expect(document.querySelector('.ci-failed .ci-line')?.textContent).toBe(
+        'Not recorded. Try again.',
+      ),
+    );
+    expect(document.querySelector('.ci-here .ci-line')?.textContent).toContain('Kemi Okafor');
+    expect(document.querySelectorAll('.ci-reply .ci-line')).toHaveLength(2);
   });
 });

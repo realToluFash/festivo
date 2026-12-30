@@ -2,7 +2,6 @@ import type { SeatingGuest, SeatingPlan } from '@soirely/api-client';
 import { type WaitingParty, partyTitle, seatingName } from '@soirely/domain';
 import { type Ref, type RefObject, memo } from 'react';
 import {
-  Pressable,
   ScrollView,
   type StyleProp,
   StyleSheet,
@@ -27,6 +26,7 @@ import {
   useTextScale,
 } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
+import { Pressable, useWholeRow } from '../pressedRow.tsx';
 import { NobodyFound, type NobodyProps } from './SeatingRoomNobody.tsx';
 import {
   INK2,
@@ -437,7 +437,11 @@ export function WhereTheySit({ plan, guest, onShow, ref }: WhereProps) {
   const { name, place, section, said, seated } = seatNow(t, plan, guest);
 
   return (
-    <View style={[styles.found, stacked && styles.foundStacked]}>
+    <View
+      ref={useWholeRow()}
+      collapsable={false}
+      style={[styles.found, stacked && styles.foundStacked]}
+    >
       <View
         style={[
           styles.foundWho,

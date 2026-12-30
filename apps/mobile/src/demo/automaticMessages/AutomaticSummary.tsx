@@ -1,5 +1,5 @@
 import type { Ref } from 'react';
-import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
+import { StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { MessageGlyph } from '../../components/MessageMarks.tsx';
 import { tokens } from '../../theme/tokens.ts';
@@ -12,6 +12,7 @@ import {
   useMarkSize,
   useStacked,
 } from '../overviewStages/StageMarks.tsx';
+import { Pressable } from '../pressedRow.tsx';
 import { nameOf, summaryWords } from './automaticLines.ts';
 import { type Summary, summaryOf } from './automaticPaid.ts';
 import { HEED, INK2, StateWord } from './AutomaticParts.tsx';

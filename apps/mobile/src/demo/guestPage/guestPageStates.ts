@@ -20,9 +20,11 @@ import {
   SOPHIE,
   TODAY,
   repliedByPhone,
+  notReplied,
   repliesNotComing,
   withAnotherPlace,
 } from './guestPageSample.ts';
+import type { StateKey as WriteState } from '../writeToGuests/writeStates.ts';
 import type { RecordStart } from './recordRules.ts';
 
 export const STATE_KEYS = [
@@ -91,6 +93,9 @@ export const STATE_KEYS = [
   'day-seated',
   'day-no-reply',
   'day-not-coming',
+  'reminder',
+  'reminder-long-name',
+  'reminder-long-message',
 ] as const;
 export type StateKey = (typeof STATE_KEYS)[number];
 
@@ -147,6 +152,8 @@ export interface PageStart {
   record: RecordStart;
   /** What reaches their record while Record a reply is open. */
   arrives: ((guest: GuestDetails) => GuestDetails) | null;
+  /** Send reminder is open over it, with that state’s words typed. */
+  reminds: WriteState | null;
 }
 
 const AT: Readonly<Record<string, string>> = {
@@ -181,6 +188,7 @@ function on(guest: string, part: Partial<PageStart> = {}): PageStart {
     seat: null,
     record: {},
     arrives: null,
+    reminds: null,
     ...part,
   };
 }
@@ -304,6 +312,9 @@ export const STARTS: Record<StateKey, PageStart> = {
   'day-seated': onTheDay(INES, { seat: { table: 'Table 5', seat: 2, section: 'Near the stage' } }),
   'day-no-reply': onTheDay(EMEKA),
   'day-not-coming': onTheDay(CAMILLE),
+  reminder: on(ABIMBOLA, { reminds: 'typing-one' }),
+  'reminder-long-name': on(FOLASADE, { told: notReplied, reminds: 'typing-one-long-name' }),
+  'reminder-long-message': on(ABIMBOLA, { reminds: 'typing-one-long-message' }),
 };
 
 /** What is said of a link that could not be replaced: the way back online until the page is read again, then what is true of the link. */

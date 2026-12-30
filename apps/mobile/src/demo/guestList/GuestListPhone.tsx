@@ -11,7 +11,6 @@ import {
   FlatList,
   type FlatListInstance,
   type LayoutChangeEvent,
-  Pressable,
   RefreshControl,
   StyleSheet,
   type TextInputInstance,
@@ -41,6 +40,8 @@ import {
 } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { useBandPlace, useKeptAsBandGoes } from '../BandPlace.tsx';
+import { type TakesPress, usePressEnds } from '../phoneFoot.tsx';
+import { Pressable } from '../pressedRow.tsx';
 import { EventKept, useEventKept } from './EventKept.tsx';
 import { FOOT_FADE } from './footFade.ts';
 import {
@@ -97,7 +98,6 @@ import { NotRepliedLine } from './NotRepliedLine.tsx';
 import { CountedWords, NameWords, PinnedWords } from './WholeNames.tsx';
 import { type Holding, type Scrolls, holdingOf, scrollsOf, standsOf } from './holds.ts';
 import { useNarrowedTop } from './narrowedTop.ts';
-import { type TakesPress, usePressEnds } from './pressEnds.ts';
 import { type Returned, useReturnsToRow } from './returnsToRow.ts';
 import { type Shape, type Shaped, closedRow, guessedAt, rowHeightsOf } from './rowHeights.ts';
 import { type Lands, type Reveals, useLanding } from './useLanding.ts';
@@ -854,9 +854,6 @@ export function PhoneList({
   useEffect(() => {
     if (!beside) room.current = kept.tall + controls;
   }, [beside, controls, kept.tall]);
-  const press = usePressEnds(frame, !beside, props.tapGoesOn);
-  const ends = { marginBottom: press.endsOver };
-  const under = { paddingBottom: Math.max(0, foot - press.endsOver) };
   const [tallest, setTallest] = useState({ scale, tall: controls });
   const onControls = useCallback(
     (tall: number) => {
@@ -868,10 +865,19 @@ export function PhoneList({
   const band = useBandPlace(beside ? null : tallest.tall + foot + firstRow.tall);
   const moving = band.moving != null && <View style={styles.movingBand}>{band.moving}</View>;
   const [scrolls] = useState(scrollsOf);
-  useKeptAsBandGoes(band, offset, (y) => {
+  const goesTo = (y: number) => {
     scrolls.asked();
     list.current?.scrollToOffset({ offset: y, animated: false });
+  };
+  useKeptAsBandGoes(band, offset, goesTo);
+  const press = usePressEnds({
+    frame,
+    covered: () => room.current,
+    scrollsBy: (down) => goesTo(offset.current + down),
+    tapGoesOn: props.tapGoesOn,
   });
+  const ends = { marginBottom: press.endsOver };
+  const under = { paddingBottom: Math.max(0, foot - press.endsOver) };
   const [returning] = useState(holdingOf);
   const placing = useMemo(
     () => ({ frame, target, offset, room, tall, scrolls, returning, foot }),
@@ -958,7 +964,7 @@ export function PhoneList({
 
   if (props.empty)
     return (
-      <View key="nobody" ref={frame} style={styles.grow} onLayout={press.onLaid}>
+      <View key="nobody" ref={frame} style={styles.grow} onFocus={press.onFocus}>
         <FlatList
           ref={list}
           data={NO_ITEMS}
@@ -1109,14 +1115,7 @@ export function PhoneList({
   return (
     <View style={styles.grow}>
       {beside && <View style={styles.headBeside}>{top}</View>}
-      <View
-        ref={frame}
-        style={styles.grow}
-        onLayout={(event) => {
-          kept.onFrame(event);
-          press.onLaid();
-        }}
-      >
+      <View ref={frame} style={styles.grow} onLayout={kept.onFrame} onFocus={press.onFocus}>
         <FlatList
           removeClippedSubviews={false}
           ref={list}

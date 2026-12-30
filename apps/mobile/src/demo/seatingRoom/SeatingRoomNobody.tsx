@@ -1,6 +1,7 @@
 import { StyleSheet, View } from 'react-native';
 
 import { Words } from '../overviewStages/StageMarks.tsx';
+import { useWholeRow } from '../pressedRow.tsx';
 import { INK2, Pill, shared } from './SeatingRoomParts.tsx';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
 import { nobodyFound, story } from './seatingRoomWords.ts';
@@ -15,7 +16,7 @@ export function NobodyFound({ widens, onWiden }: NobodyProps) {
   const { t } = useSpeech();
 
   return (
-    <View style={styles.nobody}>
+    <View ref={useWholeRow()} collapsable={false} style={styles.nobody}>
       <Words
         size={15}
         line={1.45}

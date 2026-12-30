@@ -174,6 +174,18 @@ const BOARDS: Readonly<Record<StateKey, readonly [title: string, what: string]>>
   'day-seated': ['On the day: seated', 'The table and seat under their reply (screen 54)'],
   'day-no-reply': ['On the day: no reply', 'A seat is not owed yet, so no alert (screen 55)'],
   'day-not-coming': ['On the day: not coming', 'No seat line and no Seat row (screen 58)'],
+  reminder: [
+    'Send reminder: typing to one guest',
+    'On an iPad’s side To is out of view and their name is under the title; upright To is in view (screens 169 and 170)',
+  ],
+  'reminder-long-name': [
+    'Send reminder: a long name',
+    'The whole name under the title, with their title (screen 171)',
+  ],
+  'reminder-long-message': [
+    'Send reminder: a long message',
+    'Upright too the page rests at Message title, with their name over it (screen 172)',
+  ],
 };
 
 export const GUEST_PAGE_BOARDS: readonly GuestPageBoard[] = STATE_KEYS.map((key) => {

@@ -10,7 +10,6 @@ import {
 } from 'react';
 import {
   Pressable,
-  ScrollView,
   type ScrollViewInstance,
   StyleSheet,
   View,
@@ -40,6 +39,7 @@ import {
 } from '../BandPlace.tsx';
 import { OfflineBandBox } from '../OfflineBandBox.tsx';
 import { ActionsMenu } from '../pagePattern/PagePatternParts.tsx';
+import { FootScroll, PhoneFoot, TabFade } from '../phoneFoot.tsx';
 import { Landscape } from '../settings/Frame.tsx';
 import { AreaStrip } from './AreaStrip.tsx';
 import type { Open } from './StageCards.tsx';
@@ -64,6 +64,7 @@ import { useAssistantWord } from './useAssistantWord.ts';
 
 const END_SETTLES_MS = 400;
 const FOOT_FADE = 112;
+const UNDER_BAR = 'demo.overviewStages.underBar';
 
 function edges(node: ViewInstance): Promise<{ top: number; bottom: number }> {
   return new Promise((done) =>
@@ -259,7 +260,7 @@ export function StageFrame({
     else open(area);
   };
 
-  const page = (
+  const drawn = (
     <View style={styles.page}>
       <View
         style={{
@@ -289,14 +290,12 @@ export function StageFrame({
               }
               testID="demo.overviewStages.under"
             >
-              <ScrollView
+              <FootScroll
                 ref={scroll}
+                foot={held}
+                covered={() => (named && pinned ? (tall.line ?? 0) : 0)}
                 style={styles.grow}
-                contentContainerStyle={{
-                  paddingTop: PAGE_TOP,
-                  paddingHorizontal: side,
-                  paddingBottom: held,
-                }}
+                contentContainerStyle={{ paddingTop: PAGE_TOP, paddingHorizontal: side }}
                 onScroll={({ nativeEvent }) => {
                   spot.scrolled(nativeEvent.contentOffset.y, nativeEvent.layoutMeasurement.width);
                   at.current = nativeEvent.contentOffset.y;
@@ -326,7 +325,7 @@ export function StageFrame({
                   <BandFirst band={band} above={PAGE_TOP} side={side} />
                   <MainAction.Provider value={onMain}>{children}</MainAction.Provider>
                 </View>
-              </ScrollView>
+              </FootScroll>
               {named && (
                 <StageLine
                   ref={line}
@@ -339,16 +338,15 @@ export function StageFrame({
           </TitleCap.Provider>
         </PageTitleDrawn.Provider>
       </BandOver>
-      {reach != null ? (
+      {reach != null && !phone && (
         <View
           ref={fade}
           collapsable={false}
-          style={[styles.fade, styles.fadeUnderBar, { height: reach }]}
-          testID="demo.overviewStages.underBar"
+          style={[styles.fadeUnderBar, { height: reach }]}
+          testID={UNDER_BAR}
         />
-      ) : (
-        phone && <View ref={fade} collapsable={false} style={styles.fade} pointerEvents="none" />
       )}
+      {phone && <TabFade {...(reach == null ? {} : { image: BOARD.barFade, testID: UNDER_BAR })} />}
       {phone && (
         <>
           <EventBar
@@ -368,6 +366,11 @@ export function StageFrame({
       )}
       <TitleCap.Provider value={cap}>{bar}</TitleCap.Provider>
     </View>
+  );
+  const page = (
+    <PhoneFoot tall={phone ? (reach ?? FOOT_FADE) : null} fade={fade}>
+      {drawn}
+    </PhoneFoot>
   );
 
   if (phone) return page;
@@ -586,13 +589,11 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
   },
   band: { backgroundImage: BOARD.bandFill },
-  fade: {
+  fadeUnderBar: {
     position: 'absolute',
     left: 0,
     right: 0,
     bottom: 0,
-    height: FOOT_FADE,
-    backgroundImage: BOARD.footFade,
+    backgroundImage: BOARD.barFade,
   },
-  fadeUnderBar: { backgroundImage: BOARD.barFade },
 });
