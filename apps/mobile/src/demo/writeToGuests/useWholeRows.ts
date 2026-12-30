@@ -34,7 +34,7 @@ import {
 
 interface Standing {
   place: (at: string, laid: Laid, control: boolean) => void;
-  forget: (from: string) => void;
+  forget: (prefix: string) => void;
   cut: readonly string[];
   bring: (at: string) => void;
   /** Whether a press on it is to bring its row first: a screen reader’s, or a key’s while its focus still brings it. */
@@ -52,7 +52,6 @@ export const Rows = createContext<Standing>({
 const READER_LOOKS_MS = 250;
 const NOTHING = { cut: '', clipped: false, blank: 0, stops: '' };
 
-/** Keeps the rows over a message whole at the head of the page they scroll in, and says when who it is to is cut. */
 export function useWholeRows({
   on,
   foot,
@@ -139,9 +138,9 @@ export function useWholeRows({
     },
     [look],
   );
-  const forget = useCallback((from: string) => {
+  const forget = useCallback((prefix: string) => {
     for (const at of places.current.keys())
-      if (at.startsWith(from)) {
+      if (at.startsWith(prefix)) {
         places.current.delete(at);
         views.current.delete(at);
       }
@@ -186,7 +185,10 @@ export function useWholeRows({
         const at = found.reduce((one, other) => (other.length > one.length ? other : one), '');
         if (at === held.current) return;
         held.current = at;
-        if (at !== '') bring(at);
+        const want = wanted(at);
+        // Focus can be on words in it that are not measured, and its top would take the page off them.
+        const isTallerThanRoom = want != null && want.one.high > want.room;
+        if (at !== '' && !isTallerThanRoom) bring(at);
       });
     }, READER_LOOKS_MS);
 
@@ -195,7 +197,7 @@ export function useWholeRows({
       held.current = null;
       clearInterval(looks);
     };
-  }, [on, reader, bring]);
+  }, [on, reader, bring, wanted]);
   const cut = useMemo(() => (now.cut === '' ? [] : now.cut.split(' ')), [now.cut]);
   const standing = useMemo<Standing>(
     () => ({ place, forget, cut, bring, waits }),
@@ -263,7 +265,6 @@ export function useParts(row: string) {
   };
 }
 
-/** For a row that is one field: its focus brings the row. */
 export function useBring(row: string): () => void {
   const { bring } = useContext(Rows);
 

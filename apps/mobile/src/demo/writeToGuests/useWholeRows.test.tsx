@@ -234,6 +234,17 @@ describe('with a screen reader', () => {
     expect(glided.mock.calls).toEqual([[57]]);
   });
 
+  it('leaves the page on words it has no measure of in a row taller than the room', async () => {
+    saw({ y: 80, room: 80 });
+    await reach('by');
+    expect(glided).not.toHaveBeenCalled();
+    saw({ room: 100 });
+    await reach(null);
+    await reach('by');
+
+    expect(glided.mock.calls).toEqual([[57]]);
+  });
+
   it('stops looking once it is off, and on a phone', async () => {
     draw({ reader: false });
     await reach('title');

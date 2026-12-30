@@ -108,7 +108,6 @@ export function restAt(
   return typed || (byHand && on - y < y - back) ? on : back;
 }
 
-/** What is added under the message, for the end of the page to be a place to rest too. */
 export function blankUnder(wholes: readonly Span[], content: number, room: number): number {
   const end = content - room;
   const cut = end > SLACK ? cutByHead(wholes, end, room) : null;
@@ -116,7 +115,6 @@ export function blankUnder(wholes: readonly Span[], content: number, room: numbe
   return cut == null ? 0 : endOf(cut) - end;
 }
 
-/** Where to scroll for all of `one` to be in sight, with a whole row at the top; null where it is already. */
 export function showing(
   wholes: readonly Span[],
   one: Span,
