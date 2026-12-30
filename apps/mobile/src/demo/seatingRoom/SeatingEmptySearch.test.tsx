@@ -255,7 +255,7 @@ vi.mock('./SeatingPadPanel.tsx', () => ({
   PanelHead: ({ title }: { title: string }) => <h1>{title}</h1>,
 }));
 vi.mock('./SeatingPadWords.tsx', () => {
-  const Words = ({ children }: { children: ReactNode }) => <span>{children}</span>;
+  const Words = ({ children }: { children: ReactNode }) => <span data-pad>{children}</span>;
 
   return { PadFacts: Words, PadWords: Words, usePadGrown: () => false };
 });
@@ -582,12 +582,14 @@ describe('an iPad’s list on its side with the keyboard up (sc-190524)', () => 
   const LIST_TOP = 218;
   const KEYS = 440;
   const row = `demo.seatingPad.guest.${guestId(NEEDS_LEAD)}`;
-  const draws = (state: 'plan' | 'nobody-coming-keyboard') => {
-    laid.keysTop = LIST_TOP + 620 - KEYS;
+  const COMING = 'Zainab Bello';
+  const AT_ONCE = `demo.seatingPad.guest.${guestId(COMING)}`;
+  const draws = (state: 'plan' | 'nobody-coming-keyboard', keys = KEYS) => {
+    laid.keysTop = LIST_TOP + 620 - keys;
     act(() =>
       root.render(
         <SpeechProvider language="en">
-          <Pad state={state} keys={KEYS} />
+          <Pad state={state} keys={keys} />
         </SpeechProvider>,
       ),
     );
@@ -601,13 +603,16 @@ describe('an iPad’s list on its side with the keyboard up (sc-190524)', () => 
       .set(`div > [data-testid="${NOBODY}"]`, [LIST_TOP - down + 138, 155])
       .set(`div > div > div > [data-testid="${row}"]`, [LIST_TOP - down + 138, 61]);
 
+  const lays = () =>
+    act(() => {
+      at(LIST)?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    });
+
   it('is sent to where nobody’s row, then whoever Include found, stands over the keys', () => {
     draws('plan');
     press('tray');
     stands(0);
-    act(() => {
-      at(LIST)?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
-    });
+    lays();
     types('Williams');
     settles();
     expect(laid.sent).toEqual([101]);
@@ -619,6 +624,39 @@ describe('an iPad’s list on its side with the keyboard up (sc-190524)', () => 
     settles();
     expect(laid.sent).toEqual([101, 56]);
     expect(at(LIST)?.dataset.sticks).toBeUndefined();
+  });
+
+  it('is sent to whoever a name finds at once, with the switch off', () => {
+    draws('plan');
+    press('tray');
+    stands(0).set(`div > div > div > [data-testid="${AT_ONCE}"]`, [LIST_TOP + 138, 61]);
+    lays();
+    types(COMING);
+    expect(at(AT_ONCE)).not.toBeNull();
+    expect(at('demo.seatingPad.unsure')?.getAttribute('aria-checked')).toBe('false');
+    settles();
+
+    expect(laid.sent).toEqual([56]);
+  });
+
+  it.each([
+    ['the line that says how many more', 415, 44],
+    ['the heading that counts them', 480, 127],
+  ])('rests at %s where the keys leave room from there', (_, keys, rest) => {
+    draws('plan', keys);
+    press('tray');
+    press('demo.seatingPad.unsure');
+    laid.tops
+      .set(`[data-testid="${LIST}"]`, [LIST_TOP, 620])
+      .set('[data-testid="demo.seatingPad.unsure"]', [LIST_TOP, 86])
+      .set('[data-pad]', [LIST_TOP + 44, 42])
+      .set('span:not([data-pad])', [LIST_TOP + 127, 41])
+      .set(`div > div > div > [data-testid="${row}"]`, [LIST_TOP + 168, 61]);
+    lays();
+    types('Williams');
+    settles();
+
+    expect(laid.sent).toEqual([rest]);
   });
 
   it('opens on that search with the keyboard in it, from the demo’s own state', () => {
