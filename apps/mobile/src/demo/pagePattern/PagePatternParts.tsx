@@ -1,4 +1,12 @@
-import { Children, Fragment, type ReactNode, type RefObject, useRef, useState } from 'react';
+import {
+  Children,
+  Fragment,
+  type ReactNode,
+  type Ref,
+  type RefObject,
+  useRef,
+  useState,
+} from 'react';
 import { Pressable, StyleSheet, Switch, View, type ViewInstance } from 'react-native';
 
 import { PrimaryButton } from '../../components/Buttons.tsx';
@@ -234,6 +242,43 @@ export function Row({ label, value }: { label: string; value: string }) {
   return (
     <View style={styles.row} accessible accessibilityLabel={`${label}, ${value}`}>
       <LabelThenValue label={label} value={value} />
+    </View>
+  );
+}
+
+/** A detail that can no longer be changed, and why. */
+export function LockedRow({
+  label,
+  value,
+  why,
+  ref,
+  testID,
+}: {
+  label: string;
+  value: string;
+  why: string;
+  ref?: Ref<ViewInstance> | undefined;
+  testID: string;
+}) {
+  return (
+    <View
+      ref={ref}
+      style={styles.locked}
+      accessible
+      accessibilityLabel={`${label}, ${value}. ${why}`}
+      testID={testID}
+    >
+      <View style={styles.lockedPair}>
+        <LabelThenValue label={label} value={value} />
+      </View>
+      <View style={styles.why}>
+        <View style={styles.whyMark}>
+          <Glyph name="lock" size={15} ink={tokens.colorInkSecondary} />
+        </View>
+        <Text size={13} muted wholeLines={1.4} style={styles.whyWords}>
+          {why}
+        </Text>
+      </View>
     </View>
   );
 }
@@ -501,6 +546,11 @@ const styles = StyleSheet.create({
     gap: tokens.spaceLg,
     paddingVertical: tokens.spaceXs,
   },
+  locked: { gap: tokens.spaceXs, paddingVertical: tokens.spaceMd },
+  why: { flexDirection: 'row', gap: tokens.spaceSm },
+  whyMark: { paddingTop: 2 },
+  lockedPair: { flexDirection: 'row' },
+  whyWords: { flex: 1, minWidth: 0 },
   pair: {
     flex: 1,
     flexDirection: 'row',
