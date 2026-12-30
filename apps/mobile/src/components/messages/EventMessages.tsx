@@ -4499,6 +4499,7 @@ export function EventMessages({
             size={26}
             weight="bold"
             accessibilityRole="header"
+            style={styles.reachedName}
           >
             {title}
           </Text>
@@ -6159,6 +6160,7 @@ const styles = StyleSheet.create({
   reachedPhone: { gap: tokens.spaceXl },
   reachedTop: { minHeight: 48, flexDirection: 'row', alignItems: 'center' },
   reachedTitle: { gap: tokens.spaceXxs },
+  reachedName: { letterSpacing: -0.5, lineHeight: 26 * 1.15 },
   reachedPane: { gap: tokens.spaceSm },
   secondary: { color: tokens.colorInkSecondary },
   middle: { textAlign: 'center' },
