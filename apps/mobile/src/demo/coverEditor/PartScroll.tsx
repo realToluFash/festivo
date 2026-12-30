@@ -28,6 +28,7 @@ import {
 } from './CoverEditorKit.tsx';
 import { type Span, bringsWarning, warningRest } from './coverEditorRules.ts';
 
+const OVER = 8;
 const UNDER = 24;
 
 /** The places on the part its scroll is brought to. */
@@ -72,6 +73,7 @@ export function PartScroll({
   failed,
   noticed,
   topAt,
+  onNameGoes,
   sight,
   body,
   children,
@@ -85,6 +87,8 @@ export function PartScroll({
   noticed: number;
   /** Where the title stands, for a page that opens on a save that failed, unless it opens at its end. */
   topAt: RefObject<number>;
+  /** Whether the event's name, over a title that stands on the page, starts above what is in view. */
+  onNameGoes?: ((gone: boolean) => void) | undefined;
   sight: PartSight;
   body: WindowBody;
   children: ReactNode;
@@ -129,7 +133,8 @@ export function PartScroll({
   const look = useCallback(() => {
     const { box, content } = sizes.current;
     setMore(box > 0 && content - box - (screen?.offset.current ?? 0) > foot + UNDER);
-  }, [screen, foot]);
+    onNameGoes?.(topAt.current > 0 && (screen?.offset.current ?? 0) > OVER);
+  }, [screen, foot, topAt, onNameGoes]);
 
   const bring = useCallback(
     async (settled: boolean) => {
@@ -235,5 +240,5 @@ const styles = StyleSheet.create({
   sheetFill: { flexShrink: 1, minHeight: 0 },
   page: { backgroundColor: LOOK.page },
   scroll: { flexGrow: 1, flexShrink: 1 },
-  body: { gap: 16, paddingTop: 8, paddingHorizontal: 20 },
+  body: { gap: 16, paddingTop: OVER, paddingHorizontal: 20 },
 });

@@ -364,7 +364,8 @@ export interface BarProps {
   event?: ReactNode;
   /** A line under the title for the eye alone: what it says is on the page. */
   under?: ReactNode;
-  back: string;
+  /** Null where there is no way back, and one end closes it. */
+  back: string | null;
   backRef?: Ref<ViewInstance>;
   onBack: () => void;
   /** No way back while a save is on its way. */
@@ -497,16 +498,18 @@ export function SheetBar({
       >
         <View nativeID={ids.back} style={[styles.side, even]}>
           <View onLayout={wider('back')}>
-            <LinkButton
-              {...(backRef && { ref: backRef })}
-              label={back}
-              size={17}
-              weight="regular"
-              off={waits}
-              onPress={onBack}
-              style={styles.barBack}
-              testID={`${testID}.back`}
-            />
+            {back != null && (
+              <LinkButton
+                {...(backRef && { ref: backRef })}
+                label={back}
+                size={17}
+                weight="regular"
+                off={waits}
+                onPress={onBack}
+                style={styles.barBack}
+                testID={`${testID}.back`}
+              />
+            )}
           </View>
         </View>
         {titled && !stacked && heading}

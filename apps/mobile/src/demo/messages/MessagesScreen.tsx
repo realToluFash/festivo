@@ -1907,6 +1907,7 @@ function PhoneConversation({
             </AnswerLinesInStream.Provider>
           </View>
         )}
+        {parts.foot == null && !keysUp && <View style={{ height: insets.bottom }} />}
       </ScrollView>
       {sendBeside && <ComposerBesideSend>{parts.send}</ComposerBesideSend>}
     </KeysClear>

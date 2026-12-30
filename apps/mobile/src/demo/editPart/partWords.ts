@@ -56,15 +56,15 @@ const STORY = {
 export type StoryKey = keyof (typeof STORY)['en'];
 export const STORY_WORDS: Readonly<Record<Language, Readonly<Record<StoryKey, string>>>> = STORY;
 
+export const filled = (words: string, values: Readonly<Record<string, string>>): string =>
+  words.replace(/\{\{(\w+)\}\}/gu, (_all, name: string) => values[name] ?? '');
+
 export function said(
   { language }: Speech,
   key: StoryKey,
   values: Readonly<Record<string, string>> = {},
 ): string {
-  return STORY_WORDS[language][key].replace(
-    /\{\{(\w+)\}\}/gu,
-    (_all, name: string) => values[name] ?? '',
-  );
+  return filled(STORY_WORDS[language][key], values);
 }
 
 export function cityTime({ t, language }: Speech, zone: string): string {

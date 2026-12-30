@@ -479,7 +479,8 @@ export function EventsFilterMenu({
       {
         title: t(end === 'from' ? 'eventsSearch.from' : 'eventsSearch.to'),
         mode: 'date',
-        field: { date: between[end] || calendar.today, time: '12:00' },
+        field: { date: between[end], time: '12:00' },
+        opensOn: { date: calendar.today, time: '12:00' },
         take: ({ date }) => onFilters({ ...filters, when: { ...between, [end]: date } }),
       },
       setPicking,
