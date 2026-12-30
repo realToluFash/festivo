@@ -337,6 +337,7 @@ final class FailedPaymentTest extends ApiTestCase
             $provider,
             self::service(ProviderStates::class),
             self::service(StatusChangeEffects::class),
+            self::em(),
             self::service(ClockInterface::class),
             new RecordingLogger(),
         );

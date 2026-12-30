@@ -9,6 +9,7 @@ use App\Domain\Billing\StatusChangeEffects;
 use App\Domain\Billing\SubscriptionChanger;
 use App\Entity\ContractInvoice;
 use App\Entity\Organisation;
+use App\Enum\SubscriptionSource;
 use App\Enum\SubscriptionStatus;
 use App\Repository\ContractInvoiceRepository;
 use App\Repository\SubscriptionRepository;
@@ -17,7 +18,7 @@ use Psl\Iter;
 use Psl\Vec;
 use Psr\Clock\ClockInterface;
 
-/** Whether an organisation on a contract has paid, from its invoices listed Due (sc-118532): past due from the day after one's due date, read-only from the 31st day after it, active once none is overdue. A live event keeps running whatever this says (sc-613). */
+/** Whether an organisation on a contract has paid, from its invoices listed Due (sc-118532): past due from the day after one's due date, read-only from the 31st day after it, active once none is overdue. A live event keeps running whatever this says (sc-613). An organisation Paddle now bills has left the contract's rules, though the old invoice stays owed (sc-220506). */
 final readonly class ContractStanding
 {
     public function __construct(
@@ -29,9 +30,13 @@ final readonly class ContractStanding
     ) {
     }
 
-    /** The oldest invoice past its due date, which sets the date read-only starts; null while none is. */
+    /** The oldest invoice past its due date, which sets the date read-only starts; null while none is, or once Paddle bills the organisation. */
     public function oldestOverdue(Organisation $organisation): ?ContractInvoice
     {
+        if (SubscriptionSource::Paddle === $this->subscriptionRepository->findCurrentOf($organisation->getId())->getSource()) {
+            return null;
+        }
+
         $today = ContractCalendar::today($this->clock->now(), $organisation->getTimezone());
 
         return Iter\first(Vec\filter(
@@ -49,6 +54,10 @@ final readonly class ContractStanding
     {
         $subscription = $this->subscriptionRepository->findCurrentOf($organisation->getId());
         $held = $subscription->getStatus();
+
+        if (SubscriptionSource::Paddle === $subscription->getSource()) {
+            return;
+        }
 
         if (SubscriptionStatus::Active !== $held && SubscriptionStatus::PastDue !== $held && SubscriptionStatus::ReadOnly !== $held) {
             return;
