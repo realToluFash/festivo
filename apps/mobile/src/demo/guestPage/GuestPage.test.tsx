@@ -66,8 +66,13 @@ vi.mock('../overviewStages/StageMarks.tsx', async () => {
   };
 });
 vi.mock('./GuestPageCards.tsx', () => ({
-  PageCard: ({ section, changed }: ComponentProps<typeof PageCard>) =>
-    section === 'invitation' && <i ref={changed as Ref<HTMLElement>} data-testid={section} />,
+  PageCard: ({ section, changed, from, marked }: ComponentProps<typeof PageCard>) =>
+    section === 'invitation' ? (
+      <i ref={changed as Ref<HTMLElement>} data-testid={section} />
+    ) : (
+      section === 'companions' &&
+      from != null && <i ref={marked as Ref<HTMLElement>} data-testid="companion" />
+    ),
   markOf: () => 'coming',
 }));
 vi.mock('./GuestPageMenu.tsx', () => ({ PaneBar: () => null }));
@@ -142,6 +147,8 @@ const draw = ({
   stands = STANDS,
   offlineAsOf = null,
   cap = null,
+  companion = null,
+  press = {},
 }: {
   language?: Language;
   event?: typeof WEDDING;
@@ -156,6 +163,8 @@ const draw = ({
   stands?: Stands;
   offlineAsOf?: string | null;
   cap?: number | null;
+  companion?: string | null;
+  press?: object;
 } = {}) => {
   const listed = LISTED.find((one) => one.name === name);
   if (listed == null) throw new Error(`${name} is not on the list.`);
@@ -168,8 +177,8 @@ const draw = ({
               event={event}
               open={{
                 guest: listed,
-                companion: null,
-                press: {},
+                companion,
+                press,
                 pane,
                 alone,
                 outside: false,
@@ -463,28 +472,61 @@ describe('a link that could not be replaced, once the page is read again (sc-190
     expect(notice()?.textContent).toBe(KEPT);
   });
 
-  it('has no notice where another link is in use: Invitation comes into view, and focus goes to the row that says so', () => {
+  describe('where another link is in use', () => {
     const ROOM = 600;
     const CARD = { top: 900, height: 200 };
-    const measured = {
-      measureInWindow(this: HTMLElement, tell: (...at: number[]) => void) {
-        const { top, height } =
-          this.firstElementChild === at('invitation') ? CARD : { top: 0, height: ROOM };
-        tell(0, top, 375, height);
-      },
-    };
-    Object.assign(HTMLElement.prototype, measured);
-    shell.body = { room: ROOM, content: 1500 };
-    draw({ name: INES, said: 'notReplacedOffline', offlineAsOf: '09:36' });
-    act(() => vi.runAllTimers());
-    focused.mockClear();
-    shell.wentTo = [];
-    draw({ name: INES, said: 'linkChanged' });
-    act(() => vi.runAllTimers());
+    const ROW = { top: 700, height: 100 };
+    const toSee = ({ top, height }: typeof CARD) => top + height + 16 - ROOM;
+    const goes = (change: Parameters<typeof draw>[0]) => {
+      shell.wentTo = [];
+      draw({ name: INES, ...change });
+      act(() => vi.runAllTimers());
 
-    expect(notice()).toBeNull();
-    expect([...new Set(shell.wentTo)]).toEqual([CARD.top + CARD.height + 16 - ROOM]);
-    expect(focused.mock.calls).toEqual([[at('invitation')]]);
+      return [...new Set(shell.wentTo)];
+    };
+
+    beforeEach(() => {
+      Object.assign(HTMLElement.prototype, {
+        measureInWindow(this: HTMLElement, tell: (...at: number[]) => void) {
+          const { top, height } =
+            this === at('companion')
+              ? ROW
+              : this.firstElementChild === at('invitation')
+                ? CARD
+                : { top: 0, height: ROOM };
+          tell(0, top, 375, height);
+        },
+      });
+      shell.body = { room: ROOM, content: 1500 };
+    });
+
+    it('has no notice: Invitation comes into view, and focus goes to the row that says so', () => {
+      goes({ said: 'notReplacedOffline', offlineAsOf: '09:36' });
+      focused.mockClear();
+
+      expect(goes({ said: 'linkChanged' })).toEqual([toSee(CARD)]);
+      expect(notice()).toBeNull();
+      expect(focused.mock.calls).toEqual([[at('invitation')]]);
+    });
+
+    it.each([
+      ['a companion', 'companion'],
+      ['the guest', null],
+    ])('stays there once the next action is pressed, on a page opened from %s', (_, companion) => {
+      const opened = { companion, press: {} };
+      expect(goes(opened)).toEqual(companion == null ? [] : [toSee(ROW)]);
+      expect(goes({ ...opened, said: 'linkChanged' })).toEqual([toSee(CARD)]);
+
+      expect(goes(opened)).toEqual([]);
+      expect(goes({ ...opened, said: 'linkChanged' })).toEqual([toSee(CARD)]);
+    });
+
+    it('comes to the companion again for a new press', () => {
+      const companion = 'companion';
+      goes({ companion, said: 'linkChanged' });
+
+      expect(goes({ companion, press: {} })).toEqual([toSee(ROW)]);
+    });
   });
 
   it.each([

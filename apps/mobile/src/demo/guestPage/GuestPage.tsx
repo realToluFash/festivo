@@ -80,7 +80,6 @@ import { usePlaceOnPage } from './usePlaceOnPage.ts';
 
 const SECONDARY = tokens.colorInkSecondary;
 const PAGE_TOP = 4;
-const LINK_CHANGED = {};
 
 const EVENT_ID = 'demo.guestPage.named';
 const SAID_ID = 'demo.guestPage.done';
@@ -147,9 +146,10 @@ export function GuestPage({
   const read = visit.read === 'read';
   const { said } = visit;
   const changed = read && said === 'linkChanged' && stands.manages;
-  const page = usePlaceOnPage(scroll, changed ? invitation : marked, {
+  const brought = useBrought(changed, open.companion != null && read ? open.press : null);
+  const page = usePlaceOnPage(scroll, brought.link ? invitation : marked, {
     further: startsFurther && read,
-    brings: changed ? LINK_CHANGED : open.companion != null && read ? open.press : null,
+    brings: brought.by,
     upright,
     foot: open.foot,
   });
@@ -357,6 +357,17 @@ export function GuestPage({
       )}
     </View>
   );
+}
+
+/** What the page last came to, kept once a changed link is no longer said, so that a press already answered is not answered again. */
+function useBrought(changed: boolean, press: object | null): { link: boolean; by: object | null } {
+  const next = () => ({ changed, press, link: changed, by: changed ? {} : press });
+  const [brought, setBrought] = useState(next);
+  if (changed === brought.changed && press === brought.press) return brought;
+  const now = changed || press !== brought.press ? next() : { ...brought, changed };
+  setBrought(now);
+
+  return now;
 }
 
 /** As tall as the kept words are drawn, so the page under them has the screen at the largest text. */
