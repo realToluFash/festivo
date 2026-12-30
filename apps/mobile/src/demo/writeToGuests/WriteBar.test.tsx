@@ -119,8 +119,9 @@ it('keeps the line under a bar’s title from the screen reader, which has it in
 
 it.each([
   [['Date limite ', 'de réponse'], 'AnnulerDate limite de réponseEnregistrer'],
-  [['Date limi', 'te de rép', 'onse'], 'AnnulerEnregistrerDate limite de réponse'],
-])('gives a title a line of its own once a word of it is cut: %s', (lines, reads) => {
+  [['Date limite de rép', 'onse'], 'AnnulerEnregistrerDate limite de réponse'],
+  [['Date ', 'limite ', 'de réponse'], 'AnnulerEnregistrerDate limite de réponse'],
+])('gives a title a line of its own once a word is cut or it takes three: %s', (lines, reads) => {
   act(() =>
     root.render(
       <SheetBar

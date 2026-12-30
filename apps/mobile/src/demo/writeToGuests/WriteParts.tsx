@@ -368,7 +368,7 @@ export interface BarProps {
   testID: string;
 }
 
-/** Both ends take the wider one's width, except where the title has a line of its own, as it does once they leave it too little room for a word. There, an end that does not fit beside the other goes under it. */
+/** Both ends take the wider one's width, except where the title has a line of its own, as it does once they leave it no room for a word or for two lines. There, an end that does not fit beside the other goes under it. */
 export function SheetBar({
   title,
   titleSaid = title,
@@ -411,7 +411,7 @@ export function SheetBar({
       accessibilityLabel={titleSaid}
       numberOfLines={titleLines}
       onTextLayout={({ nativeEvent }) => {
-        if (cutRoom(nativeEvent.lines) != null) setCutAt(drawnAt);
+        if (nativeEvent.lines.length > 2 || cutRoom(nativeEvent.lines) != null) setCutAt(drawnAt);
       }}
       style={[styles.barTitle, titleLines != null && styles.barTitleCut]}
     >
