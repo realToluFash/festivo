@@ -25,6 +25,7 @@ import { useCoverStatusBar } from '../Welcome.tsx';
 import type { TodayLink } from './homeLinks.ts';
 import { TodayHomeScreen } from './TodayHomeScreen.tsx';
 import { type Language, languageOf, speechIn } from './todayHomeSpeech.ts';
+import { useKeptUnder } from '../useKeptUnder.ts';
 import { STATES, type StateName } from './todayHomeStates.ts';
 
 export const IRE: Place = { id: 'org-ire-events', name: 'Ire Events', role: 'Owner' };
@@ -135,6 +136,7 @@ function Shown({ state, language }: { state: StateName; language: Language }) {
 export function TodayHomeRoute({ state, link }: { state: StateName; link: TodayLink }) {
   const language = languageOf(link.words);
   const member = STATES[state].who.role === 'Member';
+  useKeptUnder();
 
   return (
     <I18nextProvider key={`${state}.${language}.${link.n ?? ''}`} i18n={speechIn(language).i18n}>

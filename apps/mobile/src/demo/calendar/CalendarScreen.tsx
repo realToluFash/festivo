@@ -29,6 +29,7 @@ import { Behind } from '../Behind.tsx';
 import { Notice, PillButton } from '../coverEditor/CoverEditorKit.tsx';
 import { eventHref } from '../events/EventsModel.ts';
 import { withFrom } from '../events/opener.ts';
+import { overviewNow } from '../overviewStages/overviewWay.ts';
 import { useCurrentPlace } from '../OrgSwitcher.tsx';
 import { Words, useStacked } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
@@ -40,6 +41,7 @@ import { CalendarBody } from './CalendarBody.tsx';
 import { DayLayer } from './CalendarDay.tsx';
 import type { MonthHandle } from './CalendarMonth.tsx';
 import { besideOf, mayCreate } from './calendarPlaces.ts';
+import type { CalEvent } from './calendarSample.ts';
 import {
   type Language,
   emptyMonthSaid,
@@ -64,15 +66,17 @@ const KEY_ROOM = 40;
 const LEAST = { month: 136, agenda: 260 } as const;
 const LEAST_BIG = { month: 136, agenda: 420 } as const;
 
-function hrefOf(row: Row): string {
-  if (row.kind === 'event') return withFrom(eventHref(row.event.id), 'calendar');
+function eventWay(event: CalEvent, now: Date): string {
+  return overviewNow(event, now) ?? withFrom(eventHref(event.id), 'calendar');
+}
+
+function hrefOf(row: Row, now: Date): string {
+  if (row.kind === 'event') return eventWay(row.event, now);
   if (row.kind === 'milestone')
     return withFrom(eventHref(row.milestone.event.id, { area: 'schedule' }), 'calendar');
 
   return `/demo/consultations?state=${row.meeting.opens}`;
 }
-
-const openRow = (row: Row) => router.push(hrefOf(row) as Href);
 
 /** /demo/calendar in the approved look. */
 export function CalendarScreen({ state, language }: { state: StateName; language: Language }) {
@@ -258,7 +262,12 @@ export function CalendarScreen({ state, language }: { state: StateName; language
     open == null || view !== 'month' || !ready || first
       ? null
       : { day: open, rows: days.get(open) ?? [], hidden: calendar.hiddenOf(open) };
-  const answers = { reading, onOpen: openRow, onShowAll: showAll, onClose: closeDay };
+  const answers = {
+    reading,
+    onOpen: (row: Row) => router.push(hrefOf(row, now) as Href),
+    onShowAll: showAll,
+    onClose: closeDay,
+  };
 
   const over = subscribed != null || (day != null && !landscape);
   const split = view === 'month' && !whole && ready && !first;
@@ -297,6 +306,10 @@ export function CalendarScreen({ state, language }: { state: StateName; language
               at="Calendar"
               {...(place != null && { role: place.role })}
               events={besideOf(calendar.diary, now)}
+              onEvent={(id) => {
+                const event = calendar.diary.events.find((one) => one.id === id);
+                if (event != null) router.push(eventWay(event, now) as Href);
+              }}
               uprightTop={landscape ? undefined : <UprightTop at="Calendar" />}
             >
               {shown}

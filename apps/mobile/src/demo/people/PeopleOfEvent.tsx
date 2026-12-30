@@ -6,9 +6,9 @@ import { shownEvent } from '../events/EventsModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
 import { AREA_WORDS } from '../events/EventsWords.ts';
 import { EventsShell } from '../events/Route.tsx';
-import { EVENTS_BEHIND } from '../guestList/GuestListFrame.tsx';
 import { wayTo } from '../overviewStages/overviewStagesLinks.ts';
 import { openEvent } from '../overviewStages/overviewStagesVisit.ts';
+import { useBehind } from '../overviewStages/useBehind.ts';
 import { toGuests, useEventWays } from '../overviewStages/useEventWays.ts';
 import { PeopleSection } from './People.tsx';
 import { PeopleInEvent } from './PeopleFrame.tsx';
@@ -19,6 +19,7 @@ export function PeopleOfEvent({ id }: { id: string }) {
   const [more, setMore] = useState(false);
   const { told } = seen;
   const ways = useEventWays(seen);
+  const behind = useBehind();
   const now = useMemo(() => new Date(told.now), [told.now]);
   const onArea = (area: AreaKey) => {
     const way = ways[AREA_WORDS[area]];
@@ -30,7 +31,7 @@ export function PeopleOfEvent({ id }: { id: string }) {
 
   return (
     <EventsShell>
-      <EventBehindAt.Provider value={EVENTS_BEHIND}>
+      <EventBehindAt.Provider value={behind}>
         <PeopleInEvent.Provider
           value={{
             event: shownEvent(told.event, now),

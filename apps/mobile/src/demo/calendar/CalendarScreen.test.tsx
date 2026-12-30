@@ -65,7 +65,22 @@ vi.mock('../phoneFoot.tsx', () => ({
   TabFade: () => null,
 }));
 vi.mock('../settings/Frame.tsx', () => ({
-  Landscape: ({ children }: { children: ReactNode }) => children,
+  Landscape: ({
+    events,
+    onEvent,
+    children,
+  }: {
+    events: readonly { id: string }[];
+    onEvent: (id: string) => void;
+    children: ReactNode;
+  }) => (
+    <>
+      {events.map(({ id }) => (
+        <Button key={id} id={`side.${id}`} onPress={() => onEvent(id)} />
+      ))}
+      {children}
+    </>
+  ),
 }));
 vi.mock('../TopBars.tsx', () => ({
   PhoneTabs: () => null,
@@ -241,6 +256,13 @@ it('opens what a row is of', () => {
     '/event/evt-ifeoma/schedule',
     '/demo/consultations?state=upcoming',
   ]);
+});
+
+it('opens an event of the sidebar: the wedding’s approved Overview, and the older page of another', () => {
+  open('month', 'landscape');
+  press('side.evt-wed-4');
+  press('side.evt-ireti-2');
+  expect(went).toEqual(['/demo/overview-stages?state=planning', '/event/evt-ireti-2/']);
 });
 
 it('gives the reader back to Subscribe when its sheet closes', () => {

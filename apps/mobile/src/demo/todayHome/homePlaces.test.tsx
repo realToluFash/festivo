@@ -31,8 +31,10 @@ vi.mock('../../components/screenReaderFocus.ts', () => ({
 }));
 
 let opens: Opens;
+const MORNING = new Date('2026-10-24T09:41:00+01:00');
+const clock = { current: MORNING };
 function Page({ phone }: { phone: boolean }) {
-  const held = useHomePlaces(phone, () => undefined);
+  const held = useHomePlaces(phone, () => undefined, clock);
   useEffect(() => {
     opens = held;
   });
@@ -95,6 +97,20 @@ describe('where Today leads, and back (sc-203809)', () => {
     comesBack();
     expect(nav.keys).toHaveBeenLastCalledWith(null);
     expect(opens.nodes.size).toBe(0);
+  });
+
+  it('opens the wedding’s approved Overview at the stage the page’s hour is in', () => {
+    act(() => root.render(<Page phone />));
+    const wedding = PLANNING.find(({ id }) => id === 'evt-wed-4')!;
+    opens.event(wedding, 'event.wedding');
+    clock.current = new Date(wedding.startsAt);
+    opens.event(wedding, 'event.wedding');
+    clock.current = MORNING;
+
+    expect(nav.went).toEqual([
+      '/demo/overview-stages?state=planning',
+      '/demo/overview-stages?state=day',
+    ]);
   });
 
   it('keeps one ref a row, so that a page drawn again does not place it anew', () => {
