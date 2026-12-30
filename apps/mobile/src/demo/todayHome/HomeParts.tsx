@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { type ReactNode, useState } from 'react';
+import { StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { Glyph } from '../../components/Glyph.tsx';
 import { tokens } from '../../theme/tokens.ts';
@@ -12,6 +12,7 @@ import {
 } from '../overviewStages/StageMarks.tsx';
 import { BOARD, type Jewel, jewelFill } from '../overviewStages/overviewStagesTokens.ts';
 import { Pressable } from '../pressedRow.tsx';
+import { Wording } from '../WholeLine.tsx';
 import type { HomeEvent } from './todayHomeSample.ts';
 
 export const unheard = {
@@ -29,7 +30,7 @@ export function EventMark({
   side,
   round,
 }: {
-  event: HomeEvent;
+  event: Pick<HomeEvent, 'colours'>;
   side: number;
   round: number;
 }) {
@@ -83,8 +84,13 @@ const TONES = {
   live: { fill: jewelFill('ruby'), ink: tokens.colorInkOnDark },
 } as const;
 
+const PILL = 12.5;
+
+/** At the largest text its longest word steps it down rather than break, and a live one's dot stays by its first line. */
 export function StatePill({ tone, children }: { tone: keyof typeof TONES; children: string }) {
   const { fill, ink } = TONES[tone];
+  const { fontScale } = useWindowDimensions();
+  const [drawn, setDrawn] = useState<number | null>(null);
   const big = useStacked();
   const tall = useMarkSize(22);
   const dot = useMarkSize(6);
@@ -92,20 +98,26 @@ export function StatePill({ tone, children }: { tone: keyof typeof TONES; childr
   return (
     <View style={[styles.pill, big && styles.pillTall, { minHeight: tall }, fill]}>
       {tone === 'live' && (
-        <AtFirstLine on={big} words={12.5} line={1.25} mark={dot}>
+        <AtFirstLine
+          on={big}
+          words={drawn == null ? PILL : drawn / fontScale}
+          line={1.25}
+          mark={dot}
+        >
           <View style={[styles.liveDot, { width: dot, height: dot }]} />
         </AtFirstLine>
       )}
-      <Words
-        size={12.5}
+      <Wording
+        size={PILL}
         line={1.25}
         weight={tone === 'strong' || tone === 'live' ? 'bold' : 'semibold'}
         ink={ink}
         figures
         style={styles.shrink}
+        {...(big && { onDrawn: setDrawn })}
       >
         {children}
-      </Words>
+      </Wording>
     </View>
   );
 }

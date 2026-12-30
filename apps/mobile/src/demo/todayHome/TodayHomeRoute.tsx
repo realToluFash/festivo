@@ -27,7 +27,7 @@ import { TodayHomeScreen } from './TodayHomeScreen.tsx';
 import { type Language, languageOf, speechIn } from './todayHomeSpeech.ts';
 import { STATES, type StateName } from './todayHomeStates.ts';
 
-const IRE: Place = { id: 'org-ire-events', name: 'Ire Events', role: 'Owner' };
+export const IRE: Place = { id: 'org-ire-events', name: 'Ire Events', role: 'Owner' };
 const OTHERS: readonly Place[] = [
   { id: 'org-casa-lumen', name: 'Casa Lumen Eventos', role: 'Admin' },
   {
@@ -36,22 +36,24 @@ const OTHERS: readonly Place[] = [
     role: 'Member',
   },
 ];
-const AS_OWNER = [IRE, ...OTHERS] as const;
-const AS_MEMBER = [{ ...IRE, role: 'Member' }, ...OTHERS] as const;
+export const AS_OWNER = [IRE, ...OTHERS] as const;
+export const AS_MEMBER = [{ ...IRE, role: 'Member' }, ...OTHERS] as const;
 
-const EFE: Looking = {
+export const EFE: Looking = {
   name: 'Efe Okonjo',
   initials: 'EO',
   email: 'efe@ire.events',
   role: 'Member',
 };
 
-/** Today's own shell: the other tabs a press away, and Back to the list of demos. */
-function TodayHomeShell({
+/** A top screen's own shell: the other tabs a press away, and Back to the list of demos. */
+export function TodayHomeShell({
+  at = 'Today',
   looking,
   places,
   children,
 }: {
+  at?: Tab;
   looking: Looking;
   places: readonly Place[] | null;
   children: ReactNode;
@@ -87,11 +89,11 @@ function TodayHomeShell({
       tell,
       onTab: (tab: Tab) => {
         if (tab === 'Settings') router.replace('/demo/settings');
-        else if (tab !== 'Today') router.replace(`/demo/${tab.toLowerCase()}` as Href);
+        else if (tab !== at) router.replace(`/demo/${tab.toLowerCase()}` as Href);
       },
       listColumn: null,
     }),
-    [layout, viewer, looking, tell],
+    [at, layout, viewer, looking, tell],
   );
 
   return (
