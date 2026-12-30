@@ -48,7 +48,11 @@ export function LaterInbox({
   const rowOf = (gone: Gone) => {
     if (gone.kind === 'shuttle')
       return (
-        <Row {...shuttle} line={`${coming} · ${unbroken(t('eventMessages.reached', SHUTTLE))}`} />
+        <Row
+          {...shuttle}
+          titleLines={0}
+          line={`${coming} · ${unbroken(t('eventMessages.reached', SHUTTLE))}`}
+        />
       );
     const { message, reach, by } = gone;
     const title = t('eventMessages.automatic.sentTitle', { name: nameOf(t, message) });
@@ -60,6 +64,7 @@ export function LaterInbox({
       <Row
         disc="clock"
         title={title}
+        titleLines={0}
         when={short(speech, reach.day, 'weekday')}
         line={`${channels} · ${unbroken(reachWords(t, reach))}`}
         onPress={() => onElse(title)}

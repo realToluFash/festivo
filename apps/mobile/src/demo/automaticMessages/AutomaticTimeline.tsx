@@ -22,7 +22,7 @@ import { HelpLine } from '../writeToGuests/WriteParts.tsx';
 import type { Act, Flow } from './automaticFlow.ts';
 import { sendTime, warningWords } from './automaticLines.ts';
 import { type Warning, warningsOf } from './automaticPaid.ts';
-import { type Hold, INK2, NoteLine } from './AutomaticParts.tsx';
+import { type Hold, INK2, NoteLine, useDayHeld } from './AutomaticParts.tsx';
 import { Rail } from './AutomaticRail.tsx';
 import { ReplyBySaved } from './AutomaticReplyBy.tsx';
 import { useWords } from './AutomaticSpeech.tsx';
@@ -250,9 +250,10 @@ export function CreditsNotice({
   testID: string;
 }) {
   const { title, text } = warningWords(useWords(), warning);
+  const words = useDayHeld()(text, warning.day);
   const [quiet] = useState(!heard);
 
-  return <Notice kind="heed" title={title} words={text} quiet={quiet} testID={testID} />;
+  return <Notice kind="heed" title={title} words={words} quiet={quiet} testID={testID} />;
 }
 
 const styles = StyleSheet.create({
