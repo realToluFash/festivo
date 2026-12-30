@@ -130,19 +130,17 @@ final class OpeningCreditsTest extends ApiTestCase
 
     /** An Enterprise contract that ended with an invoice long overdue leaves Free read-only. */
     #[Test]
-    public function aPlanBoughtFromFreeWhileReadOnlyOpensItsMonthOnceAndIsActiveWhenPaid(): void
+    public function aPlanBoughtFromFreeWhileReadOnlyOpensItsMonthOnceItIsPaid(): void
     {
         self::service(SubscriptionChanger::class)->changeStatus(
             self::service(SubscriptionRepository::class)->findCurrentOf($this->organisation->getId()),
             SubscriptionStatus::ReadOnly,
             ChangedBy::system('test', 'An invoice on the contract is more than 30 days overdue.'),
         );
-        $opened = [['included', 50], ['lapsed', -50], ['included', 500]];
-
         self::mockTime(new DateTimeImmutable('2027-02-10T10:00:00Z'));
         $this->starts(Plan::Solo);
-        self::assertSame([Plan::Solo, SubscriptionStatus::ReadOnly], $this->planAndStatus());
-        self::assertSame($opened, $this->ledger());
+        self::assertSame([Plan::Free, SubscriptionStatus::ReadOnly], $this->planAndStatus());
+        self::assertSame([['included', 50]], $this->ledger());
 
         $this->post(['event_id' => 'evt_paid', 'event_type' => 'transaction.completed', 'occurred_at' => Clock\now()->format(\DATE_ATOM), 'data' => [
             'id' => 'txn_1',
@@ -154,7 +152,7 @@ final class OpeningCreditsTest extends ApiTestCase
         ]]);
         $this->starts(Plan::Solo, type: 'subscription.updated');
         self::assertSame([Plan::Solo, SubscriptionStatus::Active], $this->planAndStatus());
-        self::assertSame($opened, $this->ledger());
+        self::assertSame([['included', 50], ['lapsed', -50], ['included', 500]], $this->ledger());
     }
 
     #[Test]

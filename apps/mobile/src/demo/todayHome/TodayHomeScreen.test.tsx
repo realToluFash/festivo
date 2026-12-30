@@ -4,6 +4,7 @@ import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Panel } from './todayHomeRules.ts';
+import type { Language } from './todayHomeSpeech.ts';
 import { STATES, type StateName } from './todayHomeStates.ts';
 import { TodayHomeScreen } from './TodayHomeScreen.tsx';
 
@@ -11,6 +12,7 @@ interface Drawn {
   children?: ReactNode;
   testID?: string;
   onLayout?: (event: object) => void;
+  ref?: Ref<HTMLDivElement>;
 }
 type Scrolled = { nativeEvent: { contentOffset: { y: number }; layoutMeasurement: object } };
 
@@ -26,14 +28,34 @@ const page = vi.hoisted(() => ({
   retry: () => undefined as void,
   room: undefined as number | undefined,
   covered: () => 0,
+  tapGoesOn: () => false,
+  drags: () => undefined as void,
+  at: {} as Record<string, [number, number]>,
+  nodes: new Map<string, object>(),
+  focused: vi.fn(),
+  reads: null as object | null,
+  said: [] as string[],
+  folds: (_: number) => undefined as void,
+  appIs: (_state: string) => undefined as void,
 }));
 
 vi.mock('react-native', () => ({
+  AppState: {
+    addEventListener: (_name: string, changes: (state: string) => void) => {
+      page.appIs = changes;
+
+      return { remove: () => undefined };
+    },
+  },
   StyleSheet: { create: (styles: unknown) => styles },
-  View: ({ children, testID, onLayout }: Drawn) => {
+  View: ({ children, testID, onLayout, ref }: Drawn) => {
     if (testID != null && onLayout != null) page.laid[testID.split('.').at(-1) ?? ''] = onLayout;
 
-    return <div data-testid={testID}>{children}</div>;
+    return (
+      <div ref={ref} data-testid={testID}>
+        {children}
+      </div>
+    );
   },
   useWindowDimensions: () => ({ fontScale: 1 }),
 }));
@@ -41,8 +63,15 @@ vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 34, left: 0, right: 0 }),
 }));
 vi.mock('../../components/intoView.ts', () => ({ SETTLED_MS: 50 }));
-vi.mock('../../components/ReadOut.tsx', () => ({ useReadOut: () => undefined }));
-vi.mock('../../components/screenReaderFocus.ts', () => ({ moveScreenReaderFocus: vi.fn() }));
+vi.mock('../../components/ReadOut.tsx', () => ({
+  useAnnounce: () => (words: string) => page.said.push(words),
+  useReadOut: () => undefined,
+}));
+vi.mock('../../components/screenReaderFocus.ts', () => ({
+  focusScreenReaderWithFallback: page.focused,
+  moveScreenReaderFocus: page.focused,
+  screenReaderHolds: (view: object) => Promise.resolve(view === page.reads),
+}));
 vi.mock('../../components/settingsShell.ts', () => ({
   useShell: () => ({ layout: page.layout, tell: () => undefined }),
 }));
@@ -76,6 +105,8 @@ vi.mock('../phoneFoot.tsx', () => ({
     onScroll,
     onContentSizeChange,
     covered,
+    tapGoesOn,
+    onScrollBeginDrag,
     contentContainerStyle: { minHeight },
   }: {
     ref: Ref<object>;
@@ -83,6 +114,8 @@ vi.mock('../phoneFoot.tsx', () => ({
     onScroll: typeof page.scroll;
     onContentSizeChange: (wide: number, tall: number) => void;
     covered: () => number;
+    tapGoesOn: () => boolean;
+    onScrollBeginDrag: () => void;
     contentContainerStyle: { minHeight?: number };
   }) => {
     useImperativeHandle(ref, () => ({
@@ -93,12 +126,19 @@ vi.mock('../phoneFoot.tsx', () => ({
       scroll: onScroll,
       grew: () => onContentSizeChange(375, 1600),
       covered,
+      tapGoesOn,
+      drags: onScrollBeginDrag,
       room: minHeight,
     });
 
     return <main>{children}</main>;
   },
   PhoneFoot: ({ children }: Drawn) => children,
+  bandOf: (view: HTMLElement | null) => {
+    const [top, tall] = page.at[view?.dataset['testid'] ?? view?.id ?? ''] ?? page.at['card']!;
+
+    return view == null ? null : { top, bottom: top + tall };
+  },
   TabFade: () => null,
 }));
 vi.mock('../settings/Frame.tsx', () => ({ Landscape: ({ children }: Drawn) => children }));
@@ -108,15 +148,36 @@ vi.mock('../TopBars.tsx', () => ({
   TopBell: () => null,
   UprightTop: () => null,
 }));
-vi.mock('./HomeEvents.tsx', () => ({ HomeEvents: () => <i data-testid="events" /> }));
+vi.mock('./HomeAlso.tsx', () => ({
+  HomeAlso: ({ others, onPress }: { others: { id: string }[]; onPress: () => void }) => (
+    <button data-testid="also" onClick={onPress}>
+      {others.map(({ id }) => id).join(' ')}
+    </button>
+  ),
+}));
+vi.mock('./HomeEvents.tsx', () => ({
+  HomeEvents: ({ titleRef }: { titleRef: Ref<HTMLElement> }) => (
+    <i ref={titleRef} data-testid="events" />
+  ),
+}));
 vi.mock('./HomeFirst.tsx', () => ({
   FirstSteps: () => <i data-testid="steps" />,
   NoEventsYet: () => <i data-testid="none" />,
 }));
 vi.mock('./HomeFolded.tsx', () => ({
-  HomeFolded: ({ onPress }: { onPress: () => void }) => (
-    <button data-testid="folded" onClick={onPress} />
-  ),
+  HomeFolded: ({
+    up,
+    onTall,
+    onPress,
+  }: {
+    up: boolean;
+    onTall: (tall: number) => void;
+    onPress: () => void;
+  }) => {
+    page.folds = onTall;
+
+    return up ? <button data-testid="folded" onClick={onPress} /> : null;
+  },
 }));
 vi.mock('./HomeGreeting.tsx', () => ({
   HomeGreeting: ({ hello, next }: { hello: string; next: string | null }) => (
@@ -131,20 +192,17 @@ vi.mock('./HomeNow.tsx', () => ({
 }));
 vi.mock('./homePlaces.ts', () => ({
   BESIDE: 'side.',
-  useHomePlaces: () => ({ nodes: new Map(), from: () => undefined }),
+  useHomePlaces: () => ({ nodes: page.nodes, from: () => undefined }),
 }));
 vi.mock('./HomeSide.tsx', () => ({ HomeSide: () => null }));
 vi.mock('./HomeWeek.tsx', () => ({ HomeWeek: () => <i data-testid="week" /> }));
-vi.mock('./useTodayClock.ts', () => ({
-  useTodayClock: (at: string) => new Date(at),
-}));
 
 const box = document.createElement('div');
 let root: Root;
 
 const drawn = (name: string) => box.querySelector<HTMLElement>(`[data-testid="${name}"]`);
-const draw = (state: StateName, holds = true) =>
-  act(() => root.render(<TodayHomeScreen state={state} language="en" holds={holds} />));
+const draw = (state: StateName, holds = true, language: Language = 'en') =>
+  act(() => root.render(<TodayHomeScreen state={state} language={language} holds={holds} />));
 const lays = (name: string, y: number, height = 100) =>
   act(() => page.laid[name]?.({ nativeEvent: { layout: { y, height } } }));
 const scrolls = (y: number) =>
@@ -260,6 +318,147 @@ describe('Today as it is scrolled (sc-203809)', () => {
     draw('planningAfternoon');
     act(() => page.grew());
     expect(page.went).toEqual([]);
+  });
+});
+
+describe('the other live event, from over Now (sc-203809)', () => {
+  const ROW = 'event.evt-open-evening-1';
+  const row = document.createElement('div');
+  row.id = ROW;
+  const opensLive = (
+    state: StateName,
+    rowAt: [number, number] = [1060, 90],
+    language: Language = 'en',
+  ) => {
+    page.nodes.set(ROW, row);
+    page.at = { 'demo.todayHome.under': [90, 577], card: [900, 440], [ROW]: rowAt };
+    page.focused.mockClear();
+    page.said.length = 0;
+    draw(state, true, language);
+    lays('cover', 88, 300);
+  };
+  const comesToRest = (y: number) => {
+    scrolls(y);
+    act(() => vi.advanceTimersByTime(400));
+  };
+
+  it('stands on a phone alone, and only with another event on', () => {
+    opensLive('twoLive');
+    expect(drawn('also')?.textContent).toBe('evt-open-evening-1');
+    act(() => root.unmount());
+    root = createRoot(box);
+    page.layout = 'landscape';
+    draw('twoLive');
+    expect(drawn('also')).toBeNull();
+    act(() => root.unmount());
+    root = createRoot(box);
+    page.layout = 'phone';
+    draw('live');
+    expect(drawn('also')).toBeNull();
+  });
+
+  describe('as it ends with the page open', () => {
+    const runsOn = (ms: number) => act(async () => vi.advanceTimersByTime(ms));
+    const words = [
+      ['en', 'Ire Events open evening has ended.'],
+      ['es', 'Ire Events open evening ha terminado.'],
+      ['fr', 'L’événement Ire Events open evening est terminé.'],
+      ['pt', 'Ire Events open evening terminou.'],
+    ] as const;
+
+    it.each(words)(
+      'takes a screen reader on it to the heading once (%s)',
+      async (language, said) => {
+        opensLive('otherEnding', undefined, language);
+        page.reads = row;
+        await runsOn(19_000);
+        expect(drawn('also')).not.toBeNull();
+        expect(page.focused).not.toHaveBeenCalled();
+        await runsOn(1000);
+        expect(drawn('also')).toBeNull();
+        expect(page.focused.mock.calls.map(([to]) => to)).toEqual([drawn('events')]);
+        expect(page.said).toEqual([said]);
+        await runsOn(60_000);
+        expect(page.said).toHaveLength(1);
+      },
+    );
+
+    it('ends once where the app comes back to the front as the minute turns', async () => {
+      opensLive('otherEnding');
+      page.reads = row;
+      await act(async () => {
+        vi.advanceTimersByTime(20_000);
+        page.appIs('active');
+      });
+      expect(drawn('also')).toBeNull();
+      expect(page.focused).toHaveBeenCalledTimes(1);
+      expect(page.said).toEqual(['Ire Events open evening has ended.']);
+    });
+
+    it('leaves a screen reader that is anywhere else, and says nothing', async () => {
+      opensLive('otherEnding');
+      page.reads = drawn('events');
+      await runsOn(20_000);
+      expect(drawn('also')).toBeNull();
+      expect(page.focused).not.toHaveBeenCalled();
+      expect(page.said).toEqual([]);
+    });
+  });
+
+  it('brings Your events under the folded line and focuses the event’s own row', () => {
+    opensLive('twoLive');
+    act(() => drawn('also')?.click());
+    expect(page.went).toEqual([900 - 90 - 58 - 8]);
+    expect(page.focused).not.toHaveBeenCalled();
+    page.at['card'] = [156, 440];
+    page.at[ROW] = [316, 90];
+    comesToRest(744);
+    expect(page.focused.mock.calls).toEqual([[row]]);
+  });
+
+  it('allows from the first for a folded line that large text makes taller', () => {
+    opensLive('twoLive');
+    act(() => page.folds(181));
+    act(() => drawn('also')?.click());
+    expect(page.went).toEqual([900 - 90 - 181 - 8]);
+  });
+
+  it('goes on until a row further down stands whole over the fade', () => {
+    opensLive('twoLive', [1400, 200]);
+    act(() => drawn('also')?.click());
+    expect(page.went).toEqual([1600 - (90 + 577 - 112 - 8)]);
+  });
+
+  it('focuses the heading where two others are counted', () => {
+    opensLive('threeLive');
+    act(() => drawn('also')?.click());
+    page.at['card'] = [156, 440];
+    comesToRest(744);
+    expect(page.focused.mock.calls).toEqual([[drawn('events')]]);
+  });
+
+  it('drops a second press on the way, the folded line’s too, and takes a fresh one after', () => {
+    opensLive('twoLive');
+    act(() => drawn('also')?.click());
+    scrolls(744);
+    expect(page.tapGoesOn()).toBe(true);
+    act(() => drawn('folded')?.click());
+    expect(page.went).toEqual([744]);
+
+    page.at['card'] = [156, 440];
+    comesToRest(744);
+    expect(page.tapGoesOn()).toBe(false);
+    act(() => drawn('folded')?.click());
+    expect(page.went.at(-1)).toBe(0);
+  });
+
+  it('leaves the page to a finger that drags it', () => {
+    opensLive('twoLive');
+    act(() => drawn('also')?.click());
+    act(() => page.drags());
+    comesToRest(300);
+    expect(page.tapGoesOn()).toBe(false);
+    expect(page.focused).not.toHaveBeenCalled();
   });
 });
 

@@ -185,6 +185,7 @@ export function FootScroll({
   ref,
   foot,
   covered = none,
+  tapGoesOn = never,
   style,
   contentContainerStyle,
   onScroll,
@@ -194,6 +195,7 @@ export function FootScroll({
   ref?: Ref<ScrollViewInstance>;
   foot: number;
   covered?: () => number;
+  tapGoesOn?: () => boolean;
 }) {
   const over = useContext(FootKept) != null;
   const own = useRef<ScrollViewInstance>(null);
@@ -202,6 +204,7 @@ export function FootScroll({
   const { endsOver, takesPress, onFocus } = usePressEnds({
     frame: own as unknown as RefObject<ViewInstance | null>,
     covered,
+    tapGoesOn,
     scrollsBy: (down) => own.current?.scrollTo({ y: offset.current + down, animated: false }),
   });
   if (!over)

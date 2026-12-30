@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   agendaOf,
+  alsoLiveOf,
   cardsOf,
   groupsOf,
   needsOf,
@@ -13,6 +14,7 @@ import { type HomeEvent, WEDDING_NIGHT, openEvening, party, wedding } from './to
 import { type Language, speechIn } from './todayHomeSpeech.ts';
 import { STATES, type StateName } from './todayHomeStates.ts';
 import {
+  alsoLiveWords,
   arrivedWords,
   barWords,
   cardWords,
@@ -486,6 +488,40 @@ describe('now, in words (sc-203809)', () => {
     expect(panel('foldedNext', 'es').folded.cue).toBe('Siguiente · Grand entrance');
   });
 
+  it.each([
+    [
+      'en',
+      'Also live: Gala. Go to Your events.',
+      '2 more live events',
+      '1,000,000 more live events',
+    ],
+    [
+      'es',
+      'También en curso: Gala. Ir a Sus eventos.',
+      '2 eventos más en curso',
+      '1.000.000 de eventos más en curso',
+    ],
+    [
+      'fr',
+      'Aussi en cours\u00a0: Gala. Aller à Vos événements.',
+      '2 autres événements en cours',
+      '1\u202f000\u202f000 d’autres événements en cours',
+    ],
+    [
+      'pt',
+      'Também a decorrer: Gala. Ir para Os seus eventos.',
+      'Mais 2 eventos a decorrer',
+      'Mais 1\u00a0000\u00a0000 de eventos a decorrer',
+    ],
+  ] as const)('names one other live event and counts more, in %s', (language, said, two, many) => {
+    const speech = speechIn(language);
+    const others = (count: number) => Array.from({ length: count }, () => openEvening());
+    expect(alsoLiveWords([openEvening({ name: 'Gala' })], speech).said).toBe(said);
+    expect(alsoLiveWords([openEvening({ name: 'Gala.' })], speech).said).toBe(said);
+    expect(alsoLiveWords(others(2), speech)).toMatchObject({ event: null, over: null, words: two });
+    expect(speech.story('alsoLive.count', { count: 1_000_000 })).toBe(many);
+  });
+
   it('leaves no key and no value unfilled, in any state and language', () => {
     const all: string[] = [];
     const take = (words: unknown): void => {
@@ -503,6 +539,7 @@ describe('now, in words (sc-203809)', () => {
         take(agenda.map((day) => dayHeadWords(day, now, speech)));
         take(agenda.flatMap(({ rows }) => rows.map((row) => rowWords(row, now, speech))));
         take(cardsOf(events, now).map((card) => cardWords(card, now, speech)));
+        take(alsoLiveWords(alsoLiveOf(events, now), speech));
         if (held != null) take([panelWords(held, now, speech), foldedWords(held, now, speech)]);
       }
     }
