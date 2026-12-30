@@ -72,6 +72,7 @@ export function WideButton({
   low = false,
   shares = false,
   turns,
+  dim,
   onPress,
   onFocus,
   ref,
@@ -87,6 +88,8 @@ export function WideButton({
   shares?: boolean;
   /** All it says in turn, and the width there is for the button. */
   turns?: Turns;
+  /** What it was pressed for is on its way or done: it keeps its colour this faint, and does not answer. */
+  dim?: number | undefined;
   onPress: () => void;
   onFocus?: () => void;
   ref?: Ref<ViewInstance>;
@@ -95,6 +98,7 @@ export function WideButton({
   const ink = BUTTON[kind];
   const mark = useMarkSize(18);
   const off = kind === 'off';
+  const rests = off || dim != null;
   const stacked = useStacked();
   const look = { size: hugs || low ? 15 : 16, line: 1.25, weight: 'semibold', ink } as const;
 
@@ -103,7 +107,7 @@ export function WideButton({
       ref={ref}
       onPress={onPress}
       onFocus={onFocus}
-      disabled={off}
+      disabled={rests}
       style={({ pressed }) => [
         styles.button,
         tall && styles.buttonTall,
@@ -113,11 +117,12 @@ export function WideButton({
         kind === 'main' && jewelled('violet', 18),
         kind === 'tint' && styles.buttonTint,
         off && styles.buttonOff,
+        dim != null && { opacity: dim },
         pressed && styles.pressed,
       ]}
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ disabled: off }}
+      accessibilityState={{ disabled: rests }}
       testID={testID}
     >
       {glyph != null && <KitMark name={glyph} size={mark} ink={ink} weight={2.2} />}
@@ -360,6 +365,7 @@ export interface BarProps {
   /** A line under the title for the eye alone: what it says is on the page. */
   under?: ReactNode;
   back: string;
+  backRef?: Ref<ViewInstance>;
   onBack: () => void;
   /** No way back while a save is on its way. */
   waits?: boolean;
@@ -379,6 +385,7 @@ export function SheetBar({
   event,
   under,
   back,
+  backRef,
   onBack,
   waits = false,
   end,
@@ -479,6 +486,7 @@ export function SheetBar({
         <View nativeID={ids.back} style={[styles.side, even]}>
           <View onLayout={wider('back')}>
             <LinkButton
+              {...(backRef && { ref: backRef })}
               label={back}
               size={17}
               weight="regular"

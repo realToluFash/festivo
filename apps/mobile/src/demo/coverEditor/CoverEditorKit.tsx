@@ -240,6 +240,7 @@ export function useBarFlash(
 const NOTICE = {
   fail: { jewel: 'ruby', glyph: 'x' },
   heed: { jewel: 'topaz', glyph: 'warn' },
+  done: { jewel: 'emerald', glyph: 'tick' },
 } as const;
 
 export type NoticeKind = keyof typeof NOTICE;
@@ -451,20 +452,17 @@ export function StageLine({
   words,
   most,
   wide = false,
+  testID = 'demo.coverEditor.editor.line',
 }: {
   kind: NoticeKind | 'busy';
   words: string;
   most?: number;
   wide?: boolean;
+  testID?: string;
 }) {
   if (kind === 'busy')
     return (
-      <View
-        style={styles.busyLine}
-        accessible
-        accessibilityLabel={words}
-        testID="demo.coverEditor.editor.line"
-      >
+      <View style={styles.busyLine} accessible accessibilityLabel={words} testID={testID}>
         <TurningMark side={14} />
         <Words size={13} line={1.2} weight="semibold" style={styles.hug}>
           {words}
@@ -483,7 +481,7 @@ export function StageLine({
       accessible
       accessibilityRole={kind === 'fail' ? 'alert' : undefined}
       accessibilityLabel={words}
-      testID="demo.coverEditor.editor.line"
+      testID={testID}
     >
       <AtFirstLine on words={13} line={1.35} mark={16}>
         <KitMark name={glyph} size={16} ink={tokens.colorInkOnDark} weight={2.6} />

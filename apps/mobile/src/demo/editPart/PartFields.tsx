@@ -98,7 +98,7 @@ export function LabelRow({
   );
 }
 
-const sentTo = (sent: Sent | null, field: Field, first: boolean) =>
+export const sentTo = (sent: Sent | null, field: Field, first = false) =>
   sent != null && (sent.field === field || (first && sent.field === 'first')) ? sent : null;
 
 /** A box is reached by the screen reader as a field is by the cursor. */

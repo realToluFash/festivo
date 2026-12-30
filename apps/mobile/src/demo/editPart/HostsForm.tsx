@@ -36,10 +36,12 @@ export function HostsForm({
   speech,
   onDragging,
   heading,
+  movesFrom,
 }: FormProps & {
   onDragging: (dragging: boolean) => void;
   /** On a new event, which has other cards: one host alone is not required, and an empty row says what goes in it. */
   heading?: ReactNode;
+  movesFrom?: number | undefined;
 }) {
   const { t } = speech;
   const { hosts } = draft;
@@ -110,6 +112,7 @@ export function HostsForm({
       words={listWords(speech)}
       off={hold !== 'none'}
       fieldAt={bare ? 0 : label + FIELD_GAP}
+      movesFrom={movesFrom}
       testID={ID}
     />
   );

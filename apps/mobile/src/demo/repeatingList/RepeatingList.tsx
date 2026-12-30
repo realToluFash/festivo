@@ -73,6 +73,8 @@ export interface RepeatingListProps<T extends Keyed> {
   off?: boolean;
   /** How far down its row each field begins. Given, the list is drawn as the parts of an event are (sc-190515): the marks beside the field, not beside its label. */
   fieldAt?: number | undefined;
+  /** The row whose moves are open from the start. */
+  movesFrom?: number | undefined;
   testID: string;
 }
 
@@ -104,10 +106,11 @@ export function RepeatingList<T extends Keyed>({
   lastStays,
   off = false,
   fieldAt,
+  movesFrom,
   testID,
 }: RepeatingListProps<T>) {
   const [openKey, setOpenKey] = useState<number | null>(null);
-  const [movesKey, setMovesKey] = useState<number | null>(null);
+  const [movesKey, setMovesKey] = useState<number | null>(movesFrom ?? null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const boxes = useRef(new Map<number, RowBox>());
   const count = draft.items.length;
