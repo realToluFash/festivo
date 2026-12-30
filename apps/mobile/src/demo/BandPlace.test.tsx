@@ -254,3 +254,52 @@ describe('what was read once the band has gone, from the page’s scroll or from
     expect(after(BAND + 40, () => draw(PAGE - BAND))).toEqual([]);
   });
 });
+
+describe('a band whose words may step down over a page that is typed in (WG-13)', () => {
+  const TITLE = 65;
+  const steps = { full: 166, small: 101, smaller: <b>Offline, smaller</b> };
+  function Typed({ needs, offline = true }: { needs: number | null; offline?: boolean }) {
+    const over = useBandOver(offline ? <b>Offline</b> : null, { steps });
+
+    return (
+      <BandOver over={over}>
+        <Kept needs={needs} />
+      </BandOver>
+    );
+  }
+  function Kept({ needs }: { needs: number | null }) {
+    const { moving, over, spared } = useBandPlace(needs, 'under', TITLE);
+
+    return (
+      <main data-spared={spared} data-over={over}>
+        {moving}
+      </main>
+    );
+  }
+  const stands = (left: number | null, offline = true) => {
+    act(() => root.render(<Typed needs={left == null ? null : PAGE - left} offline={offline} />));
+    const main = host.querySelector('main');
+
+    return [
+      host.querySelector('b')?.textContent ?? null,
+      inPage(),
+      main?.dataset.spared,
+      Number(main?.dataset.over),
+    ];
+  };
+
+  it('is whole while the title has its room too, then steps down, then takes the title’s, then goes', () => {
+    expect(stands(166 + TITLE)).toEqual(['Offline', false, 'true', 166]);
+    expect(stands(166 + TITLE - 1)).toEqual(['Offline, smaller', false, 'true', 101]);
+    expect(stands(101 + TITLE)).toEqual(['Offline, smaller', false, 'true', 101]);
+    expect(stands(101 + TITLE - 1)).toEqual(['Offline, smaller', false, 'false', 101]);
+    expect(stands(101)).toEqual(['Offline, smaller', false, 'false', 101]);
+    expect(stands(100)).toEqual(['Offline, smaller', true, 'false', 0]);
+    expect(stands(null)).toEqual(['Offline', false, 'true', 166]);
+  });
+
+  it('has the title back once it is online, if there is room for that alone', () => {
+    expect(stands(TITLE, false)).toEqual([null, false, 'true', 0]);
+    expect(stands(TITLE - 1, false)).toEqual([null, false, 'false', 0]);
+  });
+});

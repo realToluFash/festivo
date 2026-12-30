@@ -243,7 +243,7 @@ export function Composer({
       {apart && (
         <TitleRow title={title} titleRef={titleRef} shown={band.spared} onLaid={tallOf('title')} />
       )}
-      <View onLayout={tallOf('bar')}>
+      <View onLayout={tallOf('bar')} testID="demo.write.bar">
         <SheetBar
           title={title}
           titleRef={titleRef}
@@ -524,13 +524,13 @@ function TitleRow({
   return (
     <>
       <Measured>
-        <View style={row} onLayout={onLaid}>
+        <View style={row} onLayout={onLaid} testID="demo.write.titled.laid">
           <BarTitle titleLines={2} line={1.3}>
             {title}
           </BarTitle>
         </View>
       </Measured>
-      <View style={shown ? row : styles.heard}>
+      <View style={shown ? row : styles.heard} testID="demo.write.titled">
         <BarTitle titleRef={titleRef} titleLines={2} line={1.3}>
           {title}
         </BarTitle>

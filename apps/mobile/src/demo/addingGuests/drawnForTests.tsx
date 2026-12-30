@@ -198,7 +198,9 @@ export function Typed({
 }
 
 interface ScrollsProps extends DrawnProps {
-  onScroll?: (event: { nativeEvent: { contentOffset: { y: number } } }) => void;
+  onScroll?: (event: {
+    nativeEvent: { contentOffset: { y: number }; layoutMeasurement: { height: number } };
+  }) => void;
   onContentSizeChange?: (wide: number, tall: number) => void;
 }
 
@@ -215,7 +217,12 @@ function Scrolls({ ref, onScroll, onContentSizeChange, onLayout, ...props }: Scr
     onLayout?.({ nativeEvent: { layout: { width: 0, height: room } } });
     onContentSizeChange?.(0, content);
     const scrolled = () =>
-      told.current?.({ nativeEvent: { contentOffset: { y: view.scrollTop } } });
+      told.current?.({
+        nativeEvent: {
+          contentOffset: { y: view.scrollTop },
+          layoutMeasurement: { height: room },
+        },
+      });
     view.addEventListener('scroll', scrolled);
 
     return () => view.removeEventListener('scroll', scrolled);

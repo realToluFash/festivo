@@ -3,9 +3,11 @@ import { describe, expect, it } from 'vitest';
 import {
   type Row,
   blankUnder,
+  cutByFoot,
   cutByHead,
   inPage,
   isInSight,
+  isPast,
   lastInSight,
   restAt,
   rowsIn,
@@ -155,5 +157,46 @@ describe('a row that is brought into sight', () => {
   it('comes up from under the foot with a whole row at the head', () => {
     expect(show(2, 0, 180)).toBe(57);
     expect(show(2, 0, 100)).toBe(150);
+  });
+});
+
+describe('what the foot cuts', () => {
+  it('is the row that starts in sight and ends under it, but for the one at the top', () => {
+    const cut = (y: number, room: number) => cutByFoot(DRAWN, y, room)?.y ?? null;
+
+    expect([cut(0, 203), cut(0, 202), cut(0, 201), cut(0, 200)]).toEqual([null, null, null, 150]);
+    expect([cut(0, 151), cut(0, 150), cut(0, 57), cut(0, 56)]).toEqual([150, null, null, null]);
+    expect([cut(57, 60), cut(40, 60), cut(-20, 56)]).toEqual([null, 57, null]);
+  });
+
+  it('is a line of a row that is taller than the room', () => {
+    const lines = wholesOf(
+      [
+        {
+          y: 0,
+          high: 158,
+          parts: [
+            { y: 2, high: 40 },
+            { y: 100, high: 51 },
+          ],
+        },
+      ],
+      140,
+    );
+
+    expect(cutByFoot(lines, 0, 140)?.y).toBe(100);
+  });
+
+  it('knows the band is past once none of it is in sight', () => {
+    const band = { y: 0, high: 158 };
+
+    expect([0, 100, 156, 157, 300].map((y) => isPast(band, y))).toEqual([
+      false,
+      false,
+      false,
+      true,
+      true,
+    ]);
+    expect(isPast(undefined, 300)).toBe(false);
   });
 });

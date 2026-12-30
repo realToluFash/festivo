@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 import { type ComponentProps, type ReactNode, act, useContext } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { type Shell, ShellContext } from '../../components/settingsShell.ts';
 import type { EventSidebar } from '../events/EventFrame.tsx';
 import type { OfflineBandBox } from '../OfflineBandBox.tsx';
 import type { AreaStrip } from '../overviewStages/AreaStrip.tsx';
 import type { PhoneFoot } from '../phoneFoot.tsx';
+import { useBandPlace } from '../BandPlace.tsx';
 import { WriteFrame } from './WriteFrame.tsx';
 import { SpeechProvider } from './WriteSpeech.tsx';
 
@@ -20,6 +21,11 @@ const app = vi.hoisted(() => ({
   held: false,
   /** How far up its foot is given to the page to fade; null for none. */
   foot: undefined as number | null | undefined,
+  /** How tall the page under its bar is. */
+  room: 0,
+  /** How many the band takes at its smaller size. */
+  rows: 2,
+  said: [] as (string | null)[],
   back: () => undefined as void,
   swipe: (_stopped: { repeat: () => void }) => undefined as void,
 }));
@@ -47,11 +53,27 @@ vi.mock('expo-router', () => ({
     app.swipe = onSwipe;
   },
 }));
-vi.mock('react-native', () => ({
-  Pressable: Pressed,
-  StyleSheet: { create: (styles: unknown) => styles },
-  View: Drawn,
-}));
+vi.mock('react-native', async () => {
+  const { useLayoutEffect } = await import('react');
+  type Told = (event: { nativeEvent: { layout: { width: number; height: number } } }) => void;
+
+  return {
+    Keyboard: { isVisible: () => false },
+    Platform: { OS: 'ios' },
+    Pressable: Pressed,
+    StyleSheet: { create: (styles: unknown) => styles },
+    TextInput: { State: { currentlyFocusedInput: () => null } },
+    View: ({ onLayout, children }: DrawnChildren & { onLayout?: Told }) => {
+      const { room } = app;
+      useLayoutEffect(() => {
+        if (room > 0) onLayout?.({ nativeEvent: { layout: { width: 800, height: room } } });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, [room]);
+
+      return children;
+    },
+  };
+});
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0 }),
 }));
@@ -61,7 +83,9 @@ vi.mock('../../components/useSystemBack.ts', () => ({
     if (active) app.back = onBack;
   },
 }));
-vi.mock('../../components/ReadOut.tsx', () => ({ useReadOut: () => undefined }));
+vi.mock('../../components/ReadOut.tsx', () => ({
+  useReadOut: (words: string | null) => app.said.push(words),
+}));
 vi.mock('../../components/Text.tsx', async () => ({
   TitleCap: (await import('react')).createContext<number | null>(null),
 }));
@@ -94,14 +118,26 @@ vi.mock('../events/EventFrame.tsx', () => ({
   MoreSheet: () => null,
   useFrameWord: () => (key: string) => key,
 }));
-vi.mock('../OfflineBandBox.tsx', () => ({
-  OfflineBandBox: ({ words, testID, onRetry }: ComponentProps<typeof OfflineBandBox>) => (
-    <>
-      {words}
-      <button data-testid={`${testID}.retry`} onClick={onRetry} />
-    </>
-  ),
-}));
+vi.mock('../OfflineBandBox.tsx', async () => {
+  const { useEffect } = await import('react');
+
+  return {
+    OfflineBandBox: (band: ComponentProps<typeof OfflineBandBox>) => {
+      const { words, most, busy, onFitted, onRetry, testID } = band;
+      useEffect(() => {
+        onFitted?.(most == null ? 160 : 95, most == null ? 3 : app.rows);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, [most]);
+
+      return (
+        <section data-testid={testID} data-most={most} data-busy={busy}>
+          {words}
+          <button data-testid={`${testID}.retry`} onClick={onRetry} />
+        </section>
+      );
+    },
+  };
+});
 vi.mock('../Measured.tsx', () => ({
   Measured: ({ children }: DrawnChildren) => <div data-testid="measured">{children}</div>,
 }));
@@ -140,7 +176,10 @@ const SHELL = {
   toSettings: go('Settings'),
   openSection: (section: string) => go(section)(),
 } as unknown as Shell;
-const draw = (part: Partial<ComponentProps<typeof WriteFrame>>, layout = SHELL.layout) =>
+const draw = (
+  { children = null, ...part }: Partial<ComponentProps<typeof WriteFrame>>,
+  layout = SHELL.layout,
+) =>
   act(() =>
     root.render(
       <ShellContext.Provider value={{ ...SHELL, layout }}>
@@ -154,7 +193,7 @@ const draw = (part: Partial<ComponentProps<typeof WriteFrame>>, layout = SHELL.l
             onElse={(what) => go(`${what}, not here`)()}
             {...part}
           >
-            {null}
+            {children}
           </WriteFrame>
         </SpeechProvider>
       </ShellContext.Provider>,
@@ -165,7 +204,7 @@ const press = (testID: string) =>
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  Object.assign(app, { went: [], held: false });
+  Object.assign(app, { went: [], held: false, room: 0, rows: 2, said: [] });
   host = document.createElement('div');
   root = createRoot(host);
 });
@@ -256,4 +295,59 @@ it.each([
   draw({}, layout);
 
   expect([app.foot, host.querySelector('[data-testid="fade"]') != null]).toEqual([foot, fades]);
+});
+
+describe('the band over a box that is typed in (WG-13)', () => {
+  const TITLE = 65;
+  const GAP = 6;
+  function Box({ needs }: { needs: number }) {
+    const { moving } = useBandPlace(needs, 'under', TITLE);
+
+    return <p data-testid="moved">{moving != null && 'in the page'}</p>;
+  }
+  const band = () => {
+    const one = host.querySelector<HTMLElement>('[data-testid="demo.guestList.offline"]');
+
+    return one == null ? null : (one.dataset.most ?? 'whole');
+  };
+  const over = (left: number, part: Partial<ComponentProps<typeof WriteFrame>> = {}) => {
+    app.room = 700;
+    draw({ offlineAsOf: '09:36', children: <Box needs={700 - left} />, ...part });
+
+    return [band(), host.querySelector('[data-testid="moved"]')?.textContent];
+  };
+
+  it('is as small as the box’s own words where the whole one leaves the title no room', () => {
+    expect(over(160 + GAP + TITLE)).toEqual(['whole', '']);
+    expect(over(160 + GAP + TITLE - 1)).toEqual(['2', '']);
+    expect(over(95 + GAP)).toEqual(['2', '']);
+    expect(over(95 + GAP - 1)).toEqual([null, 'in the page']);
+  });
+
+  it('is in the page wherever it would take more than two rows over it', () => {
+    app.rows = 3;
+
+    expect(over(160 + GAP + TITLE - 1)).toEqual([null, 'in the page']);
+  });
+
+  it('says what it does once, wherever it goes, and is busy while a try is out', () => {
+    over(400, { busy: true });
+    expect(
+      host.querySelector<HTMLElement>('[data-testid="demo.guestList.offline"]')?.dataset.busy,
+    ).toBe('true');
+    over(0);
+
+    expect(new Set(app.said)).toEqual(new Set(['Offline · as of 09:36']));
+  });
+
+  it('is measured on an iPad alone, and only while it is there', () => {
+    const measured = () => host.querySelector('[data-testid="measured"]')?.children.length ?? 0;
+    draw({ offlineAsOf: '09:36' });
+    expect(measured()).toBe(2);
+    draw({ offlineAsOf: null });
+    expect(measured()).toBe(0);
+    draw({ offlineAsOf: '09:36' }, 'phone');
+
+    expect(measured()).toBe(0);
+  });
 });
