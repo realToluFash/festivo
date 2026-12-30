@@ -56,6 +56,21 @@ it.each<[string, Partial<CalEvent>]>([
   expect(said({ ...wedding, event: { ...wedding.event, ...differs } })).not.toBeNull();
 });
 
+it('says of every run of show that the demo has no schedule for it', () => {
+  const runs = rows.filter((row) => row.kind === 'milestone');
+  expect(runs.map((row) => row.milestone.event.id)).toContain('evt-wed-4');
+  for (const run of runs) expect(said(run)).toMatch(/^The demo has no schedule for /);
+});
+
+it('opens the engagement’s page at the hour its row has', () => {
+  const engagement = eventIn('evt-draft-4', '2027-01-09');
+  if (engagement.kind !== 'event') throw new Error('not an event');
+  expect(said(engagement)).toBeNull();
+  expect(Date.parse(sampleEvent('evt-draft-4')!.startsAt)).toBe(
+    Date.parse(engagement.event.startsAt),
+  );
+});
+
 it('tells two bookings of one name apart where it has a page of neither', () => {
   expect(
     ['evt-farida-court', 'evt-farida-hall'].map((id) => said(eventIn(id, '2026-11-28'))),

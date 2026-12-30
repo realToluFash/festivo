@@ -45,8 +45,6 @@ export function wayOf(row: Row): Way {
 
     return { href: withFrom(eventHref(event.id), 'calendar') };
   }
-  const { event } = row.milestone;
-  if (!hasPage(event)) return { says: `The demo has no schedule for ${told(event)}.` };
 
-  return { href: withFrom(eventHref(event.id, { area: 'schedule' }), 'calendar') };
+  return { says: `The demo has no schedule for ${told(row.milestone.event)}.` };
 }

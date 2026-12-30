@@ -261,15 +261,11 @@ it('goes from an empty month to the next date with something on it, and opens it
 it('opens what a row is of', () => {
   open('secondBooking');
   press('2026-11-05');
-  for (const kind of ['event', 'milestone']) press(kind);
+  press('event');
   press('close');
   press('2026-11-02');
   press('meeting');
-  expect(went).toEqual([
-    '/event/evt-wed-4/',
-    '/event/evt-wed-4/schedule',
-    '/demo/consultations?state=oneEarly',
-  ]);
+  expect(went).toEqual(['/event/evt-wed-4/', '/demo/consultations?state=oneEarly']);
   expect(told).toEqual([]);
 });
 
