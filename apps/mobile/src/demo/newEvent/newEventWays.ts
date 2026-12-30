@@ -22,10 +22,18 @@ export const tabOf = (opener: Opener): Tab => HOME[opener].tab;
 /** Back to where it was opened from: the page still there under it, or that page anew. */
 export const backTo = (opener: Opener): void => router.dismissTo(HOME[opener].href as Href);
 
+export type Ways = Pick<Shell, 'onTab' | 'openSection' | 'toSettings'>;
+
+const toSettings = () => router.replace(settingsHref('owner', null));
+
 /** The shell's own way to Settings goes over the page, and Back from there would come upon what was left. */
-export const WAYS: Pick<Shell, 'openSection' | 'toSettings'> = {
+export const WAYS: Ways = {
+  onTab: (tab) => {
+    if (tab === 'Settings') toSettings();
+    else backTo(tab === 'Today' ? 'today' : tab === 'Events' ? 'events' : 'calendar');
+  },
   openSection: (section: ShellSection) => router.replace(settingsHref('owner', section)),
-  toSettings: () => router.replace(settingsHref('owner', null)),
+  toSettings,
 };
 
 /** The event in a visit of its own, with nobody on its guest list yet, and its Overview in this page's place. */
