@@ -7,7 +7,6 @@ import { AlertLine } from '../../components/AlertLine.tsx';
 import { EventNotice } from '../../components/EventNotice.tsx';
 import { SheetLayer } from '../../components/FormLayers.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
-import { MomentBox, type Picking, PickerLayer, pick } from '../../components/MomentPick.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
 import { CheckMark } from '../../components/SecurityTwoFactor.tsx';
 import { Pill } from '../../components/SettingsParts.tsx';
@@ -22,6 +21,8 @@ import { useShellLayout } from '../../components/settingsShell.ts';
 import { dateLocale } from '../../i18n/index.ts';
 import type { DuplicateRun, Starts } from '../../kit/eventDuplicate.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { dateTitle } from '../datePicker/dateTitle.ts';
+import { MomentBox, type Picking, PickerLayer, pick } from '../datePicker/MomentPick.tsx';
 import { type CopyOver, GW, copyLists, copyProblem, createdLine } from './DuplicateGuests.ts';
 import { zoneCityOf } from './readableLabels.ts';
 
@@ -92,7 +93,12 @@ export function DuplicateGuestsScreen({
   const choose = (mode: 'date' | 'time') =>
     pick(
       {
-        title: city == null ? startsLabel : t('eventForm.timesIn', { zone: city }),
+        title:
+          mode === 'date'
+            ? dateTitle(t, { city, zone: event.timeZone, locale, none: startsLabel })
+            : city == null
+              ? startsLabel
+              : t('eventForm.timesIn', { zone: city }),
         mode,
         field: starts,
         take: onPick,

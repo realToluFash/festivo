@@ -16,6 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Shell } from '../../components/settingsShell.ts';
 import { shell } from '../addingGuests/drawnForTests.tsx';
 import type { PartActions } from '../coverEditor/CoverPart.tsx';
+import { LinkOpens, linkOpening } from '../datePicker/linkOpens.ts';
 import { startVisit, visitNow } from '../overviewStages/overviewStagesVisit.ts';
 import { TOLD } from '../overviewStages/overviewStagesSample.ts';
 import type { Language } from '../replyBy/replyByWords.ts';
@@ -550,6 +551,36 @@ describe('a calendar closed with no day chosen', () => {
 
     expect(chosen('dates.starts.date')).toContain('2026');
     expect(chosen('dates.starts.time')).toBe('Starts, Time, Not chosen');
+  });
+});
+
+describe('the title over a calendar and over a clock', () => {
+  it.each<[Language, string, string]>([
+    ['en', 'London time', 'Times in London'],
+    ['fr', 'Heure de Londres', 'Heures dans le fuseau Londres'],
+  ])('is short over the date, and as it was over the time: %s', (language, date, time) => {
+    draw('filled', { language });
+    openPicker('starts.date');
+    expect(at('demo.datePicker.title')?.textContent).toBe(date);
+    click(scrim());
+    openPicker('ends.time');
+    expect(host.querySelector('[data-modal="true"]')?.textContent).toContain(time);
+  });
+
+  it('is there at once from a link that opens on the start’s calendar', () => {
+    const link = linkOpening({ day: '2026-11-15' });
+    act(() =>
+      root.render(
+        <LinkOpens.Provider value={link}>
+          <ShellOf>
+            <NewEvent start={startOf('filled')} language="en" opener="today" />
+          </ShellOf>
+        </LinkOpens.Provider>,
+      ),
+    );
+    expect(seen.opensOn).toEqual(['date 2026-11-15T18:00']);
+    loose('events.pick.done');
+    expect(chosen('dates.starts.date')).toContain('15 Nov 2026');
   });
 });
 
