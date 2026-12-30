@@ -271,7 +271,13 @@ describe('a keyboard while something is over the sheet', () => {
 });
 
 describe('a save the event itself refused (sc-190515)', () => {
-  const REFUSED: Refused = { notice: 'Why', locks: false, waits: false, question: null };
+  const REFUSED: Refused = {
+    notice: 'Why',
+    locks: false,
+    waits: false,
+    onLeave: () => undefined,
+    question: null,
+  };
   const refuse = (refused: Partial<Refused> = {}) =>
     draw({ opens: { day: '2026-11-04' }, refused: { ...REFUSED, ...refused } });
 

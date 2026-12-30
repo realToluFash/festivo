@@ -1,6 +1,7 @@
 import { cityWords } from '@soirely/domain';
 
 import { cityOf } from '../enquiries/TellClientModel.ts';
+import { RECOVERY_WORDS } from '../hoursRecovery/recoveryWords.ts';
 import { type HostKey, hostSaid } from '../repeatingList/hostWords.ts';
 import type { ListWords } from '../repeatingList/repeatingListRules.ts';
 import type { Language, Speech } from '../replyBy/replyByWords.ts';
@@ -10,7 +11,7 @@ const STORY = {
   en: {
     changedTo: 'Changed to {{time}}.',
     forbidden: 'You no longer have permission to save changes to this event.',
-    notRead: 'Could not load the latest version.',
+    notRead: RECOVERY_WORDS.en.loadFailed,
     notKept: 'The changes shown here were not saved.',
     zoneTitle: 'The venue’s time zone is {{city}}. Use {{cityTime}}?',
     zoneLine:
@@ -21,7 +22,7 @@ const STORY = {
   es: {
     changedTo: 'La hora se ha cambiado a {{time}}.',
     forbidden: 'Ya no tiene permiso para guardar cambios en este evento.',
-    notRead: 'No se ha podido cargar la última versión.',
+    notRead: RECOVERY_WORDS.es.loadFailed,
     notKept: 'Los cambios que se muestran aquí no se han guardado.',
     zoneTitle: 'La zona horaria del lugar es {{city}}. ¿Quiere usar la {{cityTime}}?',
     zoneLine:
@@ -32,7 +33,7 @@ const STORY = {
   fr: {
     changedTo: 'L’heure a été remplacée par {{time}}.',
     forbidden: 'Vous n’avez plus l’autorisation d’enregistrer les modifications de cet événement.',
-    notRead: 'Impossible de charger la dernière version.',
+    notRead: RECOVERY_WORDS.fr.loadFailed,
     notKept: 'Les modifications affichées ici n’ont pas été enregistrées.',
     zoneTitle: 'Le fuseau horaire du lieu est {{city}}. Utiliser l’{{cityTime}}\u00a0?',
     zoneLine:
@@ -43,7 +44,7 @@ const STORY = {
   pt: {
     changedTo: 'Hora alterada para {{time}}.',
     forbidden: 'Já não tem permissão para guardar alterações neste evento.',
-    notRead: 'Não foi possível carregar a versão mais recente.',
+    notRead: RECOVERY_WORDS.pt.loadFailed,
     notKept: 'As alterações apresentadas aqui não foram guardadas.',
     zoneTitle: 'O fuso horário do local é {{city}}. Pretende usar a {{cityTime}}?',
     zoneLine: 'Se mudar de fuso horário, mantêm-se as datas e horas escolhidas em Início e Fim.',

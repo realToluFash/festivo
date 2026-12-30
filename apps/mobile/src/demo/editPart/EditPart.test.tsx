@@ -370,7 +370,7 @@ describe('a save that does not go through', () => {
     draw('dates', {
       opens: { starts: { date: '2026-11-06', time: '18:00' } },
       saves: ['changed'],
-      reads: ['notRead', 'moved'],
+      reads: ['notRead', 'notRead', 'moved'],
     });
     press('save');
     answer();
@@ -381,12 +381,20 @@ describe('a save that does not go through', () => {
     expect(says()).toContain('Fri, 6 Nov 2026');
     press('notice.latest');
     press('latest.confirm');
+    seen.said = [];
     answer();
     expect(at('notice')?.textContent).toContain('Could not load the latest version.');
+    expect(seen.said).toEqual(['Could not load the latest version.']);
     expect(says()).toContain('Fri, 6 Nov 2026');
     expect(off('save')).toBe(true);
     press('notice.latest');
     expect(at('latest')).toBeNull();
+    answer();
+    expect(seen.said).toEqual([
+      'Could not load the latest version.',
+      'Could not load the latest version.',
+    ]);
+    press('notice.latest');
     answer();
 
     expect(at('notice')).toBeNull();
@@ -698,6 +706,45 @@ describe('Reply by', () => {
 
     expect(at('notice')).toBeNull();
     expect(at('demo.replyBy.date')?.textContent).toBe('Wed, 4 Nov 2026');
+  });
+
+  it('says each time the latest did not load', () => {
+    draw('replyBy', {
+      opens: { replyBy: { day: '2026-11-01' } },
+      saves: ['changed'],
+      reads: ['notRead', 'notRead'],
+    });
+    press('demo.replyBy.save');
+    press('demo.replyBy.close.confirm');
+    answer();
+    seen.said = [];
+    press('notice.latest');
+    press('demo.replyBy.latest.confirm');
+    answer();
+    press('notice.latest');
+    answer();
+
+    expect(seen.said).toEqual([
+      'Could not load the latest version.',
+      'Could not load the latest version.',
+    ]);
+  });
+
+  it('stops loading the latest when asked to leave, and keeps its question and the date', () => {
+    draw('replyBy', { opens: { replyBy: { day: '2026-11-01' } }, saves: ['changed'] });
+    press('demo.replyBy.save');
+    press('demo.replyBy.close.confirm');
+    answer();
+    press('notice.latest');
+    press('demo.replyBy.latest.confirm');
+    press('demo.replyBy.back');
+    expect(at('demo.replyBy.discard')).not.toBeNull();
+    answer();
+
+    expect(at('demo.replyBy.discard')).not.toBeNull();
+    press('demo.replyBy.discard.keep');
+    expect(at('demo.replyBy.date')?.textContent).toBe('Sun, 1 Nov 2026');
+    expect(at('notice')).not.toBeNull();
   });
 
   it('reads its date and opens nothing once it may not be changed', () => {
