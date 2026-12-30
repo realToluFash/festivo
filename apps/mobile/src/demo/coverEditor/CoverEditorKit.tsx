@@ -133,17 +133,21 @@ export function jewelled(jewel: Jewel, glow: number, light = 0.24): ViewStyle {
 
 export function PillButton({
   label,
+  said = label,
   kind = 'secondary',
   glyph,
   tight = false,
   off = false,
   wide = false,
   tall = false,
+  most = Number.POSITIVE_INFINITY,
   onPress,
   ref,
   testID,
 }: {
   label: string;
+  /** Its name aloud, where the label is a short form of it. */
+  said?: string;
   kind?: 'primary' | 'secondary';
   glyph?: KitGlyph;
   tight?: boolean;
@@ -151,6 +155,8 @@ export function PillButton({
   wide?: boolean;
   /** As tall as the main button it sits under. */
   tall?: boolean;
+  /** How far its words grow, beside a title that stops growing there. */
+  most?: number;
   onPress: () => void;
   ref?: RefObject<ViewInstance | null>;
   testID: string;
@@ -176,7 +182,7 @@ export function PillButton({
         (pressed || off) && styles.pressed,
       ]}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={said}
       accessibilityState={off ? { disabled: true } : undefined}
       testID={testID}
     >
@@ -184,7 +190,7 @@ export function PillButton({
       {stacked ? (
         <WholeWords
           size={size}
-          start={size * scale}
+          start={size * Math.min(scale, most)}
           line={1.2}
           weight="semibold"
           accessible={false}
@@ -237,6 +243,7 @@ export function useBarFlash(
 const NOTICE = {
   fail: { jewel: 'ruby', glyph: 'x' },
   heed: { jewel: 'topaz', glyph: 'warn' },
+  done: { jewel: 'emerald', glyph: 'tick' },
 } as const;
 
 export type NoticeKind = keyof typeof NOTICE;
