@@ -135,6 +135,7 @@ export function EditPart({
     }
     setDraft(draftOf(change(told).event));
     setTried(false);
+    setSent(null);
     setVersion((last) => last + 1);
     setTimeout(() => setSent({ field: 'first', words: null }), SHOWN_MS);
   }

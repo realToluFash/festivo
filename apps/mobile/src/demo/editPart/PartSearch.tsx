@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { type RefObject, useRef, useState } from 'react';
 import { Pressable, StyleSheet, type TextInputInstance, View } from 'react-native';
 
 import { tokens } from '../../theme/tokens.ts';
@@ -16,6 +16,7 @@ export function PartSearch({
   typed,
   onTyped,
   off = false,
+  fieldRef,
   speech,
   testID,
 }: {
@@ -23,10 +24,12 @@ export function PartSearch({
   typed: string;
   onTyped: (typed: string) => void;
   off?: boolean;
+  fieldRef?: RefObject<TextInputInstance | null>;
   speech: Speech;
   testID: string;
 }) {
-  const field = useRef<TextInputInstance>(null);
+  const mine = useRef<TextInputInstance>(null);
+  const field = fieldRef ?? mine;
   const [focused, setFocused] = useState(false);
   const size = 17 * Math.min(useTextScale(), LARGEST);
 
