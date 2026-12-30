@@ -1,6 +1,13 @@
+import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import type { HoursRow } from '@soirely/api-client';
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, type TextInputInstance, View, type ViewInstance } from 'react-native';
+import {
+  Platform,
+  StyleSheet,
+  type TextInputInstance,
+  View,
+  type ViewInstance,
+} from 'react-native';
 
 import { putKeysAway } from '../../components/keyboardWatch.ts';
 import { SETTLED_MS } from '../../components/intoView.ts';
@@ -41,6 +48,7 @@ export function CorrectTimes({
   const [picking, setPicking] = useState<Picking | null>(null);
   const body = useRef<BodyHandle>(null);
   const notice = useRef<ViewInstance>(null);
+  const title = useRef<TextHandle>(null);
   const outHeading = useRef<TextHandle>(null);
   const inDate = useRef<ViewInstance>(null);
   const outDate = useRef<ViewInstance>(null);
@@ -52,8 +60,9 @@ export function CorrectTimes({
   const refusalAt = (side: Side) => (found?.field === side ? found.problem : null);
   const busy: Hold = waits ? 'held' : 'none';
   const { loadFailed } = words;
-  const read = sheet.latest === 'read';
-  const readBefore = useRef(read);
+  const asks = question != null;
+  const [landings, setLandings] = useState(0);
+  const landed = useRef(false);
 
   useSystemBack(true, state.leave);
   useEffect(() => () => hush.current(), []);
@@ -68,14 +77,25 @@ export function CorrectTimes({
     [failures, loadFailed],
   );
   useEffect(() => {
-    if (!read || readBefore.current) return undefined;
+    if (asks) return undefined;
     const move = setTimeout(() => {
-      body.current?.show(outHeading.current as unknown as ViewInstance | null);
-      moveScreenReaderFocus(outHeading.current);
+      if (landed.current) body.current?.show(outHeading.current as unknown as ViewInstance | null);
+      moveScreenReaderFocus((landed.current ? outHeading : title).current);
+      landed.current = false;
     }, SETTLED_MS);
 
     return () => clearTimeout(move);
-  }, [read]);
+  }, [asks, landings]);
+
+  /** Nothing is left open over the clock-out just read, and a picker's button does not take the screen reader back from it. */
+  const landing = () => {
+    putKeysAway();
+    rememberOpener({ current: null });
+    setPicking(null);
+    if (Platform.OS === 'android') void DateTimePickerAndroid.dismiss('date');
+    landed.current = true;
+    setLandings((count) => count + 1);
+  };
 
   const press = () => {
     const refusal = saveIsOn(sheet, row) ? problemOf(sheet, row) : null;
@@ -134,12 +154,13 @@ export function CorrectTimes({
           onPress: press,
         }}
         onClose={state.leave}
-        over={question != null ? 'question' : picking != null ? 'picker' : null}
+        over={asks ? 'question' : picking != null ? 'picker' : null}
+        heading={title}
         body={body}
       >
         {save !== 'none' && save !== 'onItsWay' && (
           <View ref={notice} collapsable={false}>
-            <SaveNotice state={state} sheet={sheet} speech={speech} />
+            <SaveNotice state={state} sheet={sheet} speech={speech} onLanding={landing} />
           </View>
         )}
         <View style={styles.who}>
@@ -197,7 +218,17 @@ export function CorrectTimes({
   );
 }
 
-function SaveNotice({ state, sheet, speech }: { state: Hours; sheet: Sheet; speech: Speech }) {
+function SaveNotice({
+  state,
+  sheet,
+  speech,
+  onLanding,
+}: {
+  state: Hours;
+  sheet: Sheet;
+  speech: Speech;
+  onLanding: () => void;
+}) {
   const { t, language } = speech;
   const words = wordsIn(language);
   const testID = `${SHEET}.notice`;
@@ -220,7 +251,7 @@ function SaveNotice({ state, sheet, speech }: { state: Hours; sheet: Sheet; spee
         label: t('eventEdit.showLatest'),
         onPress: () => {
           putKeysAway();
-          state.showLatest();
+          state.showLatest(onLanding);
         },
         off: sheet.reading,
         testID: `${testID}.latest`,

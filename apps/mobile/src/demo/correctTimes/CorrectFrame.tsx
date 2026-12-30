@@ -9,7 +9,6 @@ import { useFormColumn } from '../addingGuests/AddingGuestsColumn.tsx';
 import { BarVerb } from '../addingGuests/AddingGuestsFormParts.tsx';
 import { MoreFade } from '../automaticMessages/AutomaticParts.tsx';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
-import { useArrival } from '../layerHooks.ts';
 import { useStacked } from '../overviewStages/StageMarks.tsx';
 import type { Verb } from '../replyBy/ReplyByFrame.tsx';
 import { Wording } from '../WholeLine.tsx';
@@ -29,6 +28,7 @@ export function CorrectFrame({
   verb,
   onClose,
   over,
+  heading,
   body,
   children,
 }: {
@@ -36,8 +36,8 @@ export function CorrectFrame({
   cancel: string;
   verb: Verb;
   onClose: () => void;
-  /** The screen reader comes back to the title from a question, and to the field from the picker. */
   over: 'question' | 'picker' | null;
+  heading: RefObject<TextHandle | null>;
   body: RefObject<BodyHandle | null>;
   children: ReactNode;
 }) {
@@ -46,7 +46,6 @@ export function CorrectFrame({
   const { bottom } = useSafeAreaInsets();
   const keys = useKeysAtFoot();
   const stacked = useStacked();
-  const heading = useArrival(over === 'question');
   const unseen = useRef<TextHandle>(null);
   const [more, setMore] = useState(false);
   const waits = verb.busyLabel != null;

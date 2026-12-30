@@ -8,6 +8,7 @@ const SAYS: Readonly<Record<StateKey, readonly [title: string, what: string]>> =
   'not-saved': ['Not saved', 'The next press goes through'],
   saved: ['Saved', 'The new times, and who corrected them'],
   'view-only': ['Seen, not corrected', 'The reason, and nothing to press'],
+  removed: ['Off the roster since', 'Chidi Okeke’s hours stay, and the card says so'],
   'on-shift': ['While shifts are on', 'Chidi Okeke clocks out as you save; Ngozi Eze stays on'],
   'on-shift-correct': ['Correct times, still on shift', 'Not recorded, and no finish is asked for'],
   loading: ['Loading', 'Before the hours have been read'],

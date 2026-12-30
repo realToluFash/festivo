@@ -86,7 +86,8 @@ export function useHours(start: Start) {
         setSaved(row);
       });
     },
-    showLatest: () => {
+    /** `landing` runs as the latest times arrive, before they are shown. */
+    showLatest: (landing: () => void) => {
       if (sheet == null || row == null || waits()) return;
       setSheet({ ...sheet, reading: true });
       later(() => {
@@ -97,6 +98,7 @@ export function useHours(start: Start) {
         }
         const next = clockedOut(hours, row);
         const read = next.rows.find(({ shiftId }) => shiftId === row.shiftId);
+        landing();
         setHours(next);
         setSheet((now) => (now == null || read == null ? now : latestRead(now, read)));
       });

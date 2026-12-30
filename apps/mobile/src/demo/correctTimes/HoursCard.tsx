@@ -2,6 +2,7 @@ import type { HoursRow } from '@soirely/api-client';
 import type { ReactNode, RefObject } from 'react';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 
+import { Glyph } from '../../components/Glyph.tsx';
 import { ShapeMark } from '../../components/StatusMark.tsx';
 import { clockAt } from '../../kit/myNight.ts';
 import { hoursWords } from '../../kit/shiftClock.ts';
@@ -94,6 +95,7 @@ export function HoursCard({
             <Words size={17} weight="semibold" accessible accessibilityRole="header">
               {row.name}
             </Words>
+            {row.removed && <Removed speech={speech} testID={`${id}.removed`} />}
             <Words size={15} line={1.35} ink={INK2} accessible>
               {row.job}
             </Words>
@@ -131,6 +133,11 @@ export function HoursCard({
             </Wording>
           }
         />
+        {row.removed && (
+          <View style={styles.line}>
+            <Removed speech={speech} testID={`${id}.removed`} />
+          </View>
+        )}
         <View style={styles.facts}>
           {facts.map(({ label, value, strong = false }, at) => (
             <View key={label}>
@@ -153,6 +160,21 @@ function Quiet({ close = false, children }: { close?: boolean; children: string 
       <Wording size={13} line={1.4} ink={INK2} accessible>
         {children}
       </Wording>
+    </View>
+  );
+}
+
+function Removed({ speech: { t }, testID }: { speech: Speech; testID: string }) {
+  const side = useMarkSize(14);
+
+  return (
+    <View style={styles.state} testID={testID}>
+      <AtFirstLine on words={13} line={1.4} mark={side}>
+        <Glyph name="user" size={side} ink={INK2} />
+      </AtFirstLine>
+      <Words size={13} line={1.4} weight="semibold" ink={INK2} accessible style={styles.shrink}>
+        {t('staffHours.removed')}
+      </Words>
     </View>
   );
 }

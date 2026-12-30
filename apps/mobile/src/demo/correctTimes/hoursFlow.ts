@@ -35,7 +35,7 @@ export function sheetFor(key: string, row: HoursRow): Sheet {
   };
 }
 
-const minuteOf = (at: string | null) => (at == null ? null : wallOfZoned(at).slice(0, 16));
+export const minuteOf = (at: string | null) => (at == null ? null : wallOfZoned(at).slice(0, 16));
 
 /** Whether a save would change the shift. A shift with no clock-out is counted to its scheduled end, and saving that end records it. */
 export function correctsRow(draft: TimesDraft, row: HoursRow): boolean {

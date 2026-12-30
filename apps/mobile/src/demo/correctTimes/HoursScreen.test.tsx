@@ -27,6 +27,7 @@ const seen = vi.hoisted(() => ({
   column: false,
   keys: 0,
   picks: '',
+  opener: null as { current: unknown } | null,
   said: [] as string[],
   focus: [] as string[],
   shown: [] as string[],
@@ -85,19 +86,34 @@ vi.mock('../../components/StatusMark.tsx', () => ({
   ShapeMark: ({ kind }: { kind: string }) => <i data-testid="mark">{kind}</i>,
 }));
 vi.mock('../../components/Title.tsx', async () => ({ Title: (await drawn()).Drawn }));
+vi.mock('@react-native-community/datetimepicker', () => ({
+  DateTimePickerAndroid: { dismiss: vi.fn() },
+}));
 vi.mock('../../components/MomentPick.tsx', () => ({
   pick: (picking: Picking, hold: (picking: Picking) => void) => hold(picking),
-  PickerLayer: ({ picking, onClose }: { picking: Picking; onClose: () => void }) => (
-    <button
-      data-testid="done"
-      title={picking.title}
-      onClick={() => {
-        picking.take({ ...picking.field, date: seen.picks });
-        onClose();
-      }}
-    />
-  ),
-  rememberOpener: () => undefined,
+  PickerLayer: ({ picking, onClose }: { picking: Picking; onClose: () => void }) => {
+    useEffect(
+      () => () => {
+        const back = seen.opener?.current as HTMLElement | null | undefined;
+        if (back != null) seen.focus.push(back.dataset.testid ?? '');
+      },
+      [],
+    );
+
+    return (
+      <button
+        data-testid="done"
+        title={picking.title}
+        onClick={() => {
+          picking.take({ ...picking.field, date: seen.picks });
+          onClose();
+        }}
+      />
+    );
+  },
+  rememberOpener: (ref: { current: unknown }) => {
+    seen.opener = ref;
+  },
 }));
 vi.mock('../../components/ReadOut.tsx', async () => {
   const { useEffect, useRef } = await import('react');
@@ -298,7 +314,7 @@ const systemBack = () => act(() => void shell.systemBack.at(-1)?.());
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers();
-  Object.assign(seen, { column: false, keys: 0, said: [], focus: [], shown: [] });
+  Object.assign(seen, { column: false, keys: 0, opener: null, said: [], focus: [], shown: [] });
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
 });
@@ -350,6 +366,14 @@ describe('Hours (sc-190515, 33 to 44)', () => {
     expect(seenAt('landscape')).toEqual(['false', 'false']);
     draw('page');
     expect(at('demo.hours.page')?.dataset.atEnd).toBe('false');
+  });
+
+  it.each(['phone', 'landscape'] as const)('says who is off the roster since, on %s', (layout) => {
+    draw('removed', { layout });
+
+    expect(words(`${CHIDI}.removed`)).toBe('Removed from the roster');
+    expect(at(`${NGOZI}.removed`)).toBeNull();
+    expect(at(`${CHIDI}.correct`)).not.toBeNull();
   });
 
   it('leaves the hours out while shifts are on, and says when clocking in opened', () => {
@@ -526,7 +550,7 @@ describe('a time that is not right (35 and its close-ups)', () => {
     expect(inSheet('out.date')?.getAttribute('aria-description')).toBe(
       'A shift cannot be longer than 24 hours. Check the dates.',
     );
-    expect([seen.focus, seen.shown]).toEqual([[`${SHEET}.out.date`], [`${SHEET}.out.date`]]);
+    expect([seen.focus.at(-1), seen.shown]).toEqual([`${SHEET}.out.date`, [`${SHEET}.out.date`]]);
   });
 });
 
@@ -579,6 +603,8 @@ describe('a shift that is still on (40, 41, 50 to 52)', () => {
 
   it('fills the clock-out in once it is read, keeps the clock-in, and saves both', () => {
     draw('latest-not-loaded');
+    wait();
+    seen.focus = [];
     field('in').focus();
     press(`${SHEET}.notice.latest`);
     expect(document.activeElement).toBe(document.body);
@@ -596,6 +622,47 @@ describe('a shift that is still on (40, 41, 50 to 52)', () => {
     save();
     answer();
     expect(words(CHIDI)).toContain('In 18:00 · Out 19:38');
+  });
+});
+
+describe('the latest times landing on what was opened while they loaded', () => {
+  const showLatestThen = (then: () => void) => {
+    draw('latest-not-loaded');
+    wait();
+    press(`${SHEET}.notice.latest`);
+    then();
+    seen.focus = [];
+    answer();
+    expect(field('out').value).toBe('19:38');
+  };
+
+  it('puts the keys away', () => {
+    showLatestThen(() => field('in').focus());
+
+    expect(document.activeElement).toBe(document.body);
+    expect(seen.focus).toEqual(['Clocked out']);
+  });
+
+  it('closes the picker, whose button does not take the screen reader back', () => {
+    showLatestThen(() => press(`${SHEET}.in.date`));
+
+    expect(at('done')).toBeNull();
+    expect(seen.focus).toEqual(['Clocked out']);
+  });
+
+  it('waits for a question to be answered, then goes to the clock-out and not the title', () => {
+    showLatestThen(() => press(`${SHEET}.back`));
+
+    expect(inSheet('discard')).not.toBeNull();
+    expect(seen.focus).not.toContain('Clocked out');
+    seen.focus = [];
+    press(`${SHEET}.discard.keep`);
+    wait();
+    expect(seen.focus).toEqual(['Clocked out']);
+    seen.focus = [];
+    press(`${SHEET}.back`, `${SHEET}.discard.keep`);
+    wait();
+    expect(seen.focus).toEqual(['Correct times']);
   });
 });
 

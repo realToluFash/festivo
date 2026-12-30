@@ -1,5 +1,6 @@
 import type { HoursRow, HoursTyped, StaffHours } from '@soirely/api-client';
-import { wallOfZoned } from '@soirely/domain';
+
+import { minuteOf } from './hoursFlow.ts';
 
 export const EVENT = 'Adaeze & Tunde’s wedding';
 export const YOU = 'Folake Adeyemi';
@@ -94,6 +95,10 @@ export const rowsAfter = (): HoursRow[] => [
   shiftRow(TARIQ, false),
 ];
 
+/** Chidi was taken off the roster after working. */
+export const rowsWithRemoved = (): HoursRow[] =>
+  rowsAfter().map((row) => ({ ...row, removed: row.staffId === CHIDI.staff }));
+
 export const rowsDuring = (): HoursRow[] => [
   shiftRow({ ...CHIDI, clocked: ['17:52'] }, true),
   shiftRow({ ...NGOZI, clocked: ['17:05'] }, true),
@@ -151,8 +156,6 @@ function withRow(hours: StaffHours, next: HoursRow): StaffHours {
 
   return hoursOf(rows, hours);
 }
-
-const minuteOf = (at: string | null) => (at == null ? null : wallOfZoned(at).slice(0, 16));
 
 export function corrected(hours: StaffHours, row: HoursRow, typed: HoursTyped): StaffHours {
   const { clockedInAt: from, clockedOutAt: to } = typed;

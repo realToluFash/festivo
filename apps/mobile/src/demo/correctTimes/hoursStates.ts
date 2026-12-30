@@ -17,6 +17,7 @@ import {
   rowsAfter,
   rowsDuring,
   rowsOverTwoDays,
+  rowsWithRemoved,
 } from './hoursSample.ts';
 
 export interface Start {
@@ -126,6 +127,7 @@ export const STARTS = {
   'not-saved': () => opened(after(), NGOZI, ENDED, (sheet) => answered(sheet, 'notSaved')),
   saved,
   'view-only': () => after({ hours: hoursOf(rowsAfter(), { live: false, canCorrect: false }) }),
+  removed: () => after({ hours: hoursOf(rowsWithRemoved(), { live: false }) }),
   'on-shift': during,
   'on-shift-correct': () => opened(during(), CHIDI, LATER),
   loading: () => after({ seen: 'loading' }),
