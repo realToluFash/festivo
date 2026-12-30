@@ -900,7 +900,7 @@ export const STATES: Record<CoverState, StateStart> = {
   open: {
     board: '03',
     title: 'The editor, as it opens',
-    what: 'A photo 4032 by 3024, centred and filling the frame; drag, pinch, the rail and the arrows. At the accessibility sizes on a phone the event’s line is the last thing under the photo (screens 20, 22 and 23)',
+    what: 'A photo 4032 by 3024, centred and filling the frame; drag, pinch, the rail and the arrows. At the accessibility sizes on a phone the event’s line is the last thing under the photo (screens 20, 22 and 23), and a button beside Cancel leads to it and back (231 to 233)',
     group: 'path',
     host: 'event',
     flow: inEditor(flowOf(NO_COVER), 'wide', FILLED),
