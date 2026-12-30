@@ -43,8 +43,8 @@ export const shell = {
 
 interface Touched {
   nativeEvent: { pageY?: number };
-  target: EventTarget;
-  currentTarget: EventTarget;
+  target?: EventTarget;
+  currentTarget?: EventTarget;
 }
 
 interface DrawnProps {
