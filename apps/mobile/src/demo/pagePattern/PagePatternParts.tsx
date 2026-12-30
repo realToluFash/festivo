@@ -315,12 +315,20 @@ export function TapRow({
 }
 
 function LabelThenValue({ label, value }: { label: string; value: string }) {
+  const [under, setUnder] = useState(false);
+
   return (
     <View style={styles.pair}>
       <Text size={CONTROL.size} wholeLines={CONTROL.lineHeight} style={styles.label}>
         {label}
       </Text>
-      <Text size={CONTROL.size} muted wholeLines={CONTROL.lineHeight} style={styles.value}>
+      <Text
+        size={CONTROL.size}
+        muted
+        wholeLines={CONTROL.lineHeight}
+        style={[styles.value, under && styles.valueUnder]}
+        onLayout={({ nativeEvent }) => setUnder(nativeEvent.layout.y > 0)}
+      >
         {value}
       </Text>
     </View>
@@ -561,6 +569,7 @@ const styles = StyleSheet.create({
   label: { flexShrink: 1 },
   labelWithHelp: { flex: 1, minWidth: 0 },
   value: { flexShrink: 1, textAlign: 'right' },
+  valueUnder: { textAlign: 'left' },
   input: { fontSize: CONTROL.size, minHeight: tokens.sizeHitPhonePrimary },
   menuItem: {
     minHeight: tokens.sizeHitPhonePrimary,
