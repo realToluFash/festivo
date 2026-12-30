@@ -13,6 +13,7 @@ interface Drawn {
   testID?: string;
   accessibilityLabel?: string;
   numberOfLines?: number;
+  size?: number;
   onPress?: () => void;
 }
 
@@ -27,10 +28,14 @@ vi.mock('../../components/settingsShell.ts', () => ({
   useShell: () => ({ looking: { role: 'Owner' } }),
 }));
 vi.mock('../../components/sideFit.tsx', () => ({
-  useSideFit: () => ({ size: 15, measure: null }),
+  useSideFit: (text: string) => ({ size: 60 - text.length / 10, measure: null }),
 }));
 vi.mock('../../components/Text.tsx', () => ({
-  Text: ({ children, numberOfLines }: Drawn) => <span data-lines={numberOfLines}>{children}</span>,
+  Text: ({ children, numberOfLines, size }: Drawn) => (
+    <span data-lines={numberOfLines} data-size={size}>
+      {children}
+    </span>
+  ),
 }));
 vi.mock('../../components/TodaySidebar.tsx', () => ({
   SidebarColumn: ({ children }: Drawn) => children,
@@ -95,6 +100,14 @@ describe('your events beside the page (sc-203809)', () => {
     device.fontScale = 1.2;
     draw('crowded');
     expect(lines()).toEqual([undefined, undefined, undefined, undefined]);
+  });
+
+  it('writes every name at one size, however long each is', () => {
+    device.fontScale = 3.1;
+    draw('live');
+    const sizes = rows().map((row) => row.querySelector('span')?.dataset['size']);
+    expect(sizes).toHaveLength(4);
+    expect(new Set(sizes).size).toBe(1);
   });
 
   it('says a name whole and opens it, and drops an event once it is over', () => {

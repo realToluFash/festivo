@@ -32,9 +32,18 @@ const PLACES: readonly (readonly [Tab, GlyphName])[] = [
   ['Calendar', 'calendar'],
 ];
 
-function SideEvent({ event, live, opens }: { event: HomeEvent; live: boolean; opens: Opens }) {
+function SideEvent({
+  event,
+  size,
+  live,
+  opens,
+}: {
+  event: HomeEvent;
+  size: number;
+  live: boolean;
+  opens: Opens;
+}) {
   const { fontScale } = useWindowDimensions();
-  const { size, measure } = useSideFit(event.name, ROOMS.event, fontScale, 'medium', 'lines');
   const from = `${BESIDE}${event.id}`;
 
   return (
@@ -51,7 +60,6 @@ function SideEvent({ event, live, opens }: { event: HomeEvent; live: boolean; op
       accessibilityLabel={event.name}
       testID={`demo.todayHome.side.${event.id}`}
     >
-      {measure}
       <EventMark event={event} side={14} round={5} />
       <Text
         size={size}
@@ -87,11 +95,19 @@ function SideEvents({
     'semibold',
   );
   const shown = cardsOf(events, now);
+  const names = useSideFit(
+    shown.map(({ event }) => event.name).join(' '),
+    ROOMS.event,
+    fontScale,
+    'medium',
+    fontScale <= 1 ? 'lines' : 'label',
+  );
   if (shown.length === 0) return <View style={styles.fills} />;
 
   return (
     <View style={styles.fills}>
       {measure}
+      {names.measure}
       <Text
         size={size}
         weight="semibold"
@@ -103,7 +119,13 @@ function SideEvents({
         {heading.toLocaleUpperCase()}
       </Text>
       {shown.map(({ event }) => (
-        <SideEvent key={event.id} event={event} live={isLive(event, now)} opens={opens} />
+        <SideEvent
+          key={event.id}
+          event={event}
+          size={names.size}
+          live={isLive(event, now)}
+          opens={opens}
+        />
       ))}
     </View>
   );
