@@ -107,13 +107,16 @@ export function CurrencyForm({
 }: FormProps & { search?: string | undefined }) {
   const { t } = speech;
   const [typed, setTyped] = useState(search);
-  const { shown, unmatched } = currenciesFound(speech, event.currency, typed);
+  // A refusal puts the tick back on the saved currency, which the search may have left out.
+  const back = hold === 'locked' && draft.currency === event.currency;
+  const sought = back ? '' : typed;
+  const { shown, unmatched } = currenciesFound(speech, event.currency, sought);
 
   return (
     <Searched
       title={t('eventForm.currency')}
       label={t('orgGeneral.searchCurrency')}
-      typed={typed}
+      typed={sought}
       onTyped={setTyped}
       rows={shown.map(({ code, name }) => ({ key: code, title: name }))}
       none={unmatched == null ? null : t('eventEdit.noCurrency', { typed: unmatched })}

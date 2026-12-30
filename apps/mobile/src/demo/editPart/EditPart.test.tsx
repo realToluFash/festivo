@@ -433,7 +433,10 @@ describe('a save that does not go through', () => {
   });
 
   it('puts the saved currency back, and locks the list', () => {
-    draw('currency', { opens: { draft: { currency: 'EUR' } }, saves: ['inUse'] });
+    draw('currency', { saves: ['inUse'] });
+    type('currency.search', 'eur');
+    press('currency.EUR');
+    expect(at('currency.GBP')).toBeNull();
     press('save');
     answer();
 
