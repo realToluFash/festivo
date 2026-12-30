@@ -7,11 +7,14 @@ import {
   type ScrollViewInstance,
   StyleSheet,
   View,
+  type ViewInstance,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { bringIntoView } from '../../components/intoView.ts';
 import { useShellLayout } from '../../components/settingsShell.ts';
 import { useSystemBack } from '../../components/useSystemBack.ts';
+import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Behind } from '../Behind.tsx';
 import { KitMark, LOOK } from '../coverEditor/CoverEditorKit.tsx';
@@ -31,6 +34,8 @@ const HAIR = 1;
 
 export interface LayerHandle {
   toTop: () => void;
+  /** Scrolls to what a press has just put in it, where that is out of sight. */
+  show: (node: ViewInstance | null) => void;
 }
 
 /** The dialog holds more than its room: its foot fades and says so, until its end is reached. */
@@ -92,6 +97,8 @@ export function CalendarLayer({
   const scroll = useRef<ScrollViewInstance>(null);
   const [down] = useState(() => new Animated.Value(0));
   const offset = useRef(0);
+  const origin = useRef(0);
+  const reduced = useReducedMotion();
   const [seen, setSeen] = useState({ top: 0, room: 0, content: 0 });
   const [atEnd, setAtEnd] = useState(false);
   const over = seen.room > 0 && seen.content - seen.room > HAIR;
@@ -101,6 +108,7 @@ export function CalendarLayer({
   useSystemBack(true, onClose);
   useImperativeHandle(ref, () => ({
     toTop: () => scroll.current?.scrollTo({ y: 0, animated: false }),
+    show: (node) => bringIntoView({ ref: scroll, offset, origin }, node, !reduced),
   }));
 
   return (

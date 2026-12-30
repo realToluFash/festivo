@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { type ReactNode, act, useState } from 'react';
+import { type ReactNode, type Ref, act, useImperativeHandle, useState } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -9,6 +9,7 @@ import { CalendarSubscribe, feedOf } from './CalendarSubscribe.tsx';
 
 const said = vi.hoisted(() => [] as string[]);
 const copied = vi.hoisted(() => [] as string[]);
+const shown = vi.hoisted(() => [] as (string | null | undefined)[]);
 
 vi.mock('expo-clipboard', () => ({
   setStringAsync: async (words: string) => {
@@ -18,7 +19,9 @@ vi.mock('expo-clipboard', () => ({
 vi.mock('react-native', () => ({
   AppState: {},
   StyleSheet: { create: (styles: unknown) => styles },
-  View: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  View: ({ children, ref }: { children: ReactNode; ref?: Ref<HTMLDivElement> }) => (
+    <div ref={ref}>{children}</div>
+  ),
 }));
 vi.mock('../../components/Glyph.tsx', () => ({ Glyph: () => null }));
 vi.mock('../../components/ReadOut.tsx', () => ({
@@ -55,23 +58,32 @@ vi.mock('../overviewStages/StageMarks.tsx', () => ({
   useStacked: () => false,
 }));
 vi.mock('./CalendarLayer.tsx', () => ({
-  CalendarLayer: ({
+  CalendarLayer: function Layer({
     title,
     said: whole,
     onClose,
     children,
+    ref,
   }: {
     title: string;
     said: string;
     onClose: () => void;
     children: ReactNode;
-  }) => (
-    <section aria-label={whole}>
-      <h2>{title}</h2>
-      <button type="button" data-testid="close" onClick={onClose} />
-      {children}
-    </section>
-  ),
+    ref: Ref<unknown>;
+  }) {
+    useImperativeHandle(ref, () => ({
+      toTop: () => undefined,
+      show: (node: HTMLElement | null) => shown.push(node?.textContent),
+    }));
+
+    return (
+      <section aria-label={whole}>
+        <h2>{title}</h2>
+        <button type="button" data-testid="close" onClick={onClose} />
+        {children}
+      </section>
+    );
+  },
 }));
 
 const speech = speechIn('en');
@@ -122,6 +134,7 @@ afterEach(() => {
   vi.clearAllMocks();
   said.length = 0;
   copied.length = 0;
+  shown.length = 0;
 });
 
 it('says the link is private over the two ways to use it, and that Show does not change it', () => {
@@ -200,6 +213,21 @@ describe('Reset link', () => {
     after(900);
     expect(at('calendar.feed.renewed')).not.toBeNull();
   });
+});
+
+it('brings what a press is answered with into sight, and nothing that was already there', async () => {
+  open('subscribeRefused');
+  expect(shown).toEqual([]);
+  await press('calendar.feed.copy');
+  await press('calendar.feed.copy');
+  await press('calendar.feed.reset');
+  await press('calendar.feed.resetNow');
+  after(900);
+  expect(shown.map((words) => words?.slice(0, 14))).toEqual([
+    'Could not copy',
+    'Could not copy',
+    'New link made.',
+  ]);
 });
 
 describe('the link itself', () => {

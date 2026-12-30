@@ -1,6 +1,6 @@
 import { setStringAsync } from 'expo-clipboard';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
@@ -147,6 +147,7 @@ export function CalendarSubscribe({
   const { t, story } = speech;
   const big = useStacked();
   const layer = useRef<LayerHandle>(null);
+  const notice = useRef<ViewInstance>(null);
   const [asking, setAsking] = useState(at === 'asked' || at === 'notReset');
   const [said, setSaid] = useState<Said>(
     at === 'copied' || at === 'refused' || at === 'noApp' || at === 'renewed' ? at : null,
@@ -167,6 +168,10 @@ export function CalendarSubscribe({
 
     return () => clearTimeout(wait);
   }, [read, tries, onFeed]);
+
+  useEffect(() => {
+    if (answer > 0) layer.current?.show(notice.current);
+  }, [answer]);
 
   const say = (words: string) => setAloud({ words, answer: Date.now() });
   const tell = (next: Said) => {
@@ -346,14 +351,16 @@ export function CalendarSubscribe({
             </View>
           </View>
           {(said === 'renewed' || said === 'refused' || said === 'noApp') && (
-            <Notice
-              key={said}
-              kind={said === 'renewed' ? 'done' : 'fail'}
-              words={t(NOTE[said])}
-              {...(answer === 0 ? { quiet: true } : { answer })}
-              whole
-              testID={`calendar.feed.${said}`}
-            />
+            <View ref={notice} collapsable={false}>
+              <Notice
+                key={said}
+                kind={said === 'renewed' ? 'done' : 'fail'}
+                words={t(NOTE[said])}
+                {...(answer === 0 ? { quiet: true } : { answer })}
+                whole
+                testID={`calendar.feed.${said}`}
+              />
+            </View>
           )}
           <Line strong glyph="shield" words={t('calendarFeed.private')} />
           <Line glyph="filter" words={story('showNote')} />
