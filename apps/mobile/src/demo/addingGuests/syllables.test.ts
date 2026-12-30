@@ -8,6 +8,7 @@ describe('a word wider than its line', () => {
     ['en', 'unconfirmed.', 'uncon-firmed.'],
     ['en', 'companions', 'compan-ions'],
     ['es', 'Comprobado', 'Compro-bado'],
+    ['es', 'Comprobando…', 'Compro-bando…'],
     ['es', 'acompañantes', 'acompa-ñantes'],
     ['es', 'confirmarse.', 'confir-marse.'],
     ['es', 'guardado', 'guar-dado'],
@@ -23,7 +24,7 @@ describe('a word wider than its line', () => {
 
   it.each([
     ['en', 'Oluwakemi'],
-    ['es', 'Comprobando…'],
+    ['es', 'Descartar'],
     ['fr', 'companions'],
   ] as const)('stays as it is where no break was agreed, in %s: %s', (language: Language, word) => {
     expect(syllabled(language, word)).toBe(word);
