@@ -3269,7 +3269,7 @@ export function EventMessages({
                 id: first.id,
                 nativeID: messageRowFocusId(row.id),
                 title: messageTitle(t, first),
-                titleLines: first.kind === 'change' ? 0 : 1,
+                titleLines: first.kind === 'change' || first.state === 'sent' ? 0 : 1,
                 ...(unconfirmedPreview ?? shownAt(counting, heard)),
                 ref,
                 selected,
