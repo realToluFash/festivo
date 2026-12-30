@@ -248,7 +248,7 @@ def marketing(p, db, stories):
 
 
 def linguist(p, db, stories, pick=False):
-    merged = {pr["story_id"] for pr in store.prs(db) if pr["state"] == "merged"}
+    merged = {pr["story_id"] for pr in store.prs(db) if W.frees_translation(pr)}
     if pick:
         # The skill's order: Failed QA first, then the rest of the queue oldest first.
         tickets = sorted(W.queued(p.role, stories, store.get_meta(db, "epics")),
