@@ -49,6 +49,7 @@ import { NotRepliedLine } from './NotRepliedLine.tsx';
 import type { ListWords } from './guestListWords.ts';
 import { placeOf } from './grownRows.ts';
 import type { Shape } from './rowHeights.ts';
+import { restsOver, useKeysOver, useRestsThere } from './rowsOverKeys.ts';
 import { LIST_TOP, useTabletList } from './useTabletList.ts';
 
 const SECONDARY = tokens.colorInkSecondary;
@@ -338,13 +339,26 @@ function Table({ props, upright }: { props: ListProps; upright: boolean }) {
     onRow,
   } = placed;
   const [noticed, setNoticed] = useState(0);
+  const [nobodyTall, setNobodyTall] = useState(0);
+  const under = kept.tall;
+  const searchAt = Math.max(under + 1, tops?.search ?? 0);
+  const namesAt = Math.max(under + PINNED + 1, tokens.spaceSm + (tops?.names ?? 0));
+  const { over, onPage } = useKeysOver(frame, view.typed.trim() !== '');
+  const last = layout(Math.max(0, view.rows.length - 1));
+  const rest = restsOver(over, {
+    starts: [searchAt - under, namesAt - PINNED - under],
+    ends: last.offset + (view.rows.length > 0 ? last.length : nobodyTall),
+  });
+  const onMoved = useRestsThere(list, scrolled.scrolls, rest.offset, props.resets);
+  const [opens, setOpens] = useState({ resets: props.resets, at: 0 });
+  if (opens.resets !== props.resets) setOpens({ resets: props.resets, at: rest.offset });
   const drawn = `${props.resets}.${props.empty}`;
   const drawnAnew = useRef(drawn);
   useEffect(() => {
     if (drawnAnew.current === drawn) return;
     drawnAnew.current = drawn;
-    scrolled.atTop();
-  }, [scrolled, drawn]);
+    scrolled.mountsAt(opens.at);
+  }, [scrolled, drawn, opens.at]);
   const grown = scale >= 1.2;
   const shares = useMemo(() => sharesOf(upright, caps, grown), [upright, caps, grown]);
   const second = props.reminder != null || stage === 'day' || view.narrowed;
@@ -398,9 +412,6 @@ function Table({ props, upright }: { props: ListProps; upright: boolean }) {
       const top = nativeEvent.layout.y;
       setTops((was) => (was?.[part] === top ? was : { search: 0, names: 0, ...was, [part]: top }));
     };
-  const under = kept.tall;
-  const searchAt = Math.max(under + 1, tops?.search ?? 0);
-  const namesAt = Math.max(under + PINNED + 1, tokens.spaceSm + (tops?.names ?? 0));
 
   const head = (
     <View
@@ -468,7 +479,14 @@ function Table({ props, upright }: { props: ListProps; upright: boolean }) {
   );
 
   return (
-    <View ref={frame} style={styles.grow} onLayout={kept.onFrame}>
+    <View
+      ref={frame}
+      style={styles.grow}
+      onLayout={(event: LayoutChangeEvent) => {
+        kept.onFrame(event);
+        onPage();
+      }}
+    >
       <Animated.FlatList
         removeClippedSubviews={false}
         key={props.resets}
@@ -499,15 +517,27 @@ function Table({ props, upright }: { props: ListProps; upright: boolean }) {
         ListHeaderComponent={head}
         ListEmptyComponent={
           view.narrowed ? (
-            <View onStartShouldSetResponderCapture={props.tapGoesOn}>
+            <View
+              onStartShouldSetResponderCapture={props.tapGoesOn}
+              onLayout={({ nativeEvent }: LayoutChangeEvent) =>
+                setNobodyTall(nativeEvent.layout.height)
+              }
+            >
               <NoMatch view={view} onTyped={props.onTyped} onChoice={props.onChoice} />
             </View>
           ) : undefined
         }
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: Math.max(tokens.space6xl, rest.foot) },
+        ]}
+        {...(opens.at > 0 && { contentOffset: { x: 0, y: opens.at } })}
         onScroll={scrolled.onScroll}
         scrollEventThrottle={16}
-        onScrollBeginDrag={onTouched}
+        onScrollBeginDrag={() => {
+          onMoved();
+          onTouched();
+        }}
         onScrollToTop={onTouched}
         onContentSizeChange={onSized}
         CellRendererComponent={TurnedCell}

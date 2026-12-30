@@ -48,6 +48,7 @@ import {
 import { useListWords } from './GuestListSpeech.tsx';
 import { NotRepliedLine } from './NotRepliedLine.tsx';
 import type { Shape } from './rowHeights.ts';
+import { restsOver, useKeysOver, useRestsThere } from './rowsOverKeys.ts';
 import { LIST_TOP, useTabletList } from './useTabletList.ts';
 
 const SECONDARY = tokens.colorInkSecondary;
@@ -341,6 +342,16 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
   const [past, setPast] = useState(false);
   const [countPast, setCountPast] = useState(false);
   const [unfolded, setUnfolded] = useState<{ guest: string } | null>(null);
+  const [nobodyTall, setNobodyTall] = useState(0);
+  const { over, onPage } = useKeysOver(frame, view.typed.trim() !== '');
+  const last = layout(Math.max(0, view.rows.length - 1));
+  /** A point more and the round Find a guest would stand over the search itself. */
+  const searchStays = Math.max(0, searchFoot + LIST_TOP - kept.tall - controls - 1);
+  const rest = restsOver(over, {
+    starts: [searchStays],
+    ends: last.offset + (view.rows.length > 0 ? last.length : nobodyTall),
+  });
+  const onMoved = useRestsThere(list, scrolled.scrolls, rest.offset, props.resets);
   const names: Names = {
     column: wide.names,
     above: namesStandAbove(wide.names, wide.page - 2 * (SIDE + ROW_SIDE) - INDENT),
@@ -498,6 +509,7 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
       onLayout={(event: LayoutChangeEvent) => {
         widthOf('page')(event);
         kept.onFrame(event);
+        onPage();
       }}
     >
       <Animated.FlatList
@@ -535,15 +547,26 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
         ListHeaderComponent={head}
         ListEmptyComponent={
           view.narrowed ? (
-            <View onStartShouldSetResponderCapture={props.tapGoesOn}>
+            <View
+              onStartShouldSetResponderCapture={props.tapGoesOn}
+              onLayout={({ nativeEvent }: LayoutChangeEvent) =>
+                setNobodyTall(nativeEvent.layout.height)
+              }
+            >
               <NoMatch view={view} onTyped={props.onTyped} onChoice={props.onChoice} />
             </View>
           ) : undefined
         }
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: Math.max(tokens.space6xl, rest.foot - over.keys) },
+        ]}
         onScroll={scrolled.onScroll}
         scrollEventThrottle={16}
-        onScrollBeginDrag={onTouched}
+        onScrollBeginDrag={() => {
+          onMoved();
+          onTouched();
+        }}
         onScrollToTop={onTouched}
         onContentSizeChange={onSized}
         CellRendererComponent={Cell}

@@ -177,6 +177,7 @@ vi.mock('../../components/focusedField.ts', () => ({ useFocusedFieldWatch: () =>
 vi.mock('../../components/keyboardWatch.ts', () => ({
   keyboardTopNow: () => laid.keys,
   putKeysAway: () => undefined,
+  useKeyboardTopAhead: () => null,
   useKeysUp: () => false,
   useWindowKeysCover: () => 0,
 }));
