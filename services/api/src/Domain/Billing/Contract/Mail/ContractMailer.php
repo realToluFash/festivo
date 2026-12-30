@@ -39,21 +39,20 @@ final readonly class ContractMailer
         ]);
     }
 
-    /** @param bool $restricts whether the invoice makes the organisation read-only from day 31; the words claim it only then */
+    /** @param bool $restricts whether the invoice makes the organisation read-only from day 31; the words claim it only then, or warn of it while the invoice's own term is still to start */
     public function overdue(ContractInvoice $invoice, string $pdf, int $days, bool $restricts): void
     {
         $contract = $invoice->getContract();
         $locale = self::localeOf($contract);
         $readOnly = $restricts && $days > ContractCalendar::READ_ONLY_AFTER_DAYS;
+        $lastDay = self::lastDayBeforeReadOnly($invoice, $restricts);
 
         $this->aboutInvoice($invoice, $pdf, $readOnly ? 'read_only' : 'overdue', $days, $readOnly ? [
             $this->line('contract.readOnly.line', $invoice, ['count' => $days]),
             $this->userMailer->line('contract.readOnly.live', $locale),
         ] : Vec\filter_nulls([
             $this->line('contract.overdue.line', $invoice, ['count' => $days]),
-            $restricts ? $this->line('contract.overdue.readOnly', $invoice, [
-                'readOnlyDate' => self::longDay(ContractCalendar::lastDayBeforeReadOnly($invoice->getDueOn()), $locale),
-            ]) : null,
+            null === $lastDay ? null : $this->line('contract.overdue.readOnly', $invoice, ['readOnlyDate' => self::longDay($lastDay, $locale)]),
         ]));
     }
 
@@ -169,6 +168,25 @@ final readonly class ContractMailer
         $purchaseOrder = $contract->getPurchaseOrder();
 
         return null === $purchaseOrder ? null : $this->userMailer->line('contract.fact.purchaseOrder', $locale, ['purchaseOrder' => $purchaseOrder]);
+    }
+
+    /** Null once a paid plan has taken over from the invoice's term. A card plan runs until the first day of a term still to start, so the invoice restricts from that day at the earliest. */
+    private static function lastDayBeforeReadOnly(ContractInvoice $invoice, bool $restricts): ?DateTimeImmutable
+    {
+        $contract = $invoice->getContract();
+        $lastDay = ContractCalendar::lastDayBeforeReadOnly($invoice->getDueOn());
+
+        if ($restricts) {
+            return $lastDay;
+        }
+
+        if (null !== $contract->getStartedAt() || null !== $contract->getEndedAt()) {
+            return null;
+        }
+
+        $eve = $contract->getStartsOn()->modify('-1 day');
+
+        return $eve > $lastDay ? $eve : $lastDay;
     }
 
     private static function localeOf(Contract $contract): string

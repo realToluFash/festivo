@@ -521,8 +521,11 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
   payment holds the subscription's row, so the two handled at once never miss each other.
 - Once Paddle bills the organisation, the old contract's invoices no longer set its standing or
   its banner (`ContractStanding`). The invoice stays owed and listed, and its emails still go
-  every 7 days, without the read-only words or the day-31 email (sc-220552). A plan whose first
-  payment is unconfirmed changes neither: the invoice still restricts the organisation.
+  every 7 days, without the read-only words or the day-31 email (sc-220552). A contract still to
+  start keeps the warning: its invoice restricts from its first day, or day 31 if later.
+- A plan whose first payment is unconfirmed leaves the organisation read-only and the emails
+  saying so. Paying the old invoice in that state does not restore access, because
+  `ContractStanding::settle()` stops once the source is Paddle. The plan's own payment does.
 - `app:billing:end-read-only` asks Paddle for a payment since `read_only_since` before anything
   else, on any day of the 30. With one, the organisation takes the standing Paddle holds and
   nothing is cancelled; when Paddle cannot be read, nothing is cancelled that night.
