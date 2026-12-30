@@ -269,6 +269,19 @@ describe('one part, changed and saved', () => {
     expect(left().event).toMatchObject(saved);
   });
 
+  it('finds a choice however it is typed, and clears a search that finds none', () => {
+    draw('type', { language: 'es' });
+    type('type.search', 'cumpleanos');
+    expect(at('type.birthday')).not.toBeNull();
+    expect(at('type.wedding')).toBeNull();
+    type('type.search', 'zzz');
+    expect(at('type.none')?.textContent).toContain('zzz');
+    press('type.none.clear');
+
+    expect(at('type.wedding')).not.toBeNull();
+    expect(off('save')).toBe(true);
+  });
+
   it('asks before it closes on a change, and not without one', () => {
     draw('name');
     press('back');
@@ -566,6 +579,16 @@ describe('Hosted by', () => {
     expect(says().match(/Required/gu)).toHaveLength(2);
     press('hosts.row.1.remove');
 
+    expect(says()).not.toContain('Required');
+  });
+
+  it('marks nothing on a draft’s one host, which can go', () => {
+    draw('hosts', {
+      stage: 'setup',
+      told: (last) => ({ ...last, event: { ...last.event, hosts: ['Adaeze Obi'] } }),
+    });
+
+    expect(at('hosts.row.0.remove')).not.toBeNull();
     expect(says()).not.toContain('Required');
   });
 
