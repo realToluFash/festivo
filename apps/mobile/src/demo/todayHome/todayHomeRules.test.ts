@@ -5,6 +5,7 @@ import {
   agendaDone,
   agendaOf,
   alsoLiveOf,
+  endingBy,
   cardsOf,
   daysOff,
   groupsOf,
@@ -404,6 +405,14 @@ describe('what is live beside the event that leads (sc-203809)', () => {
     const { events } = STATES.twoLive;
     expect(alsoLiveOf(events, new Date('2026-11-05T20:59:59Z')).map(shortName)).toEqual(['open']);
     expect(alsoLiveOf(events, new Date('2026-11-05T21:00:00Z'))).toEqual([]);
+
+    const between = (from: string, to: string) =>
+      endingBy(events, new Date(`2026-11-05T${from}Z`), new Date(`2026-11-05T${to}Z`)).map(
+        shortName,
+      );
+    expect(between('20:59:40', '20:59:59')).toEqual([]);
+    expect(between('20:59:40', '21:00:00')).toEqual(['open']);
+    expect(between('21:00:00', '21:01:00')).toEqual([]);
 
     const held = { startsAt: '2026-11-05T17:00:00Z', endsAt: '2026-11-05T21:00:00Z' };
     const tied = [openEvening(held), wedding()];

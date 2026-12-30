@@ -40,6 +40,7 @@ const STORY = {
     passedAutomaticSaid:
       '{{time}}. {{title}}. {{event}}. {{owner}}. The scheduled time has passed.',
     live: 'Live',
+    ended: '{{event}} has ended.',
     alsoLive: {
       over: 'Also live',
       said: 'Also live: {{event}}. Go to Your events.',
@@ -96,6 +97,7 @@ const STORY = {
     passedAutomaticSaid:
       '{{time}}. {{title}}. {{event}}. {{owner}}. La hora prevista ya ha pasado.',
     live: es.todayScreen.liveNow,
+    ended: '{{event}} ha terminado.',
     alsoLive: {
       over: 'También en curso',
       said: 'También en curso: {{event}}. Ir a Sus eventos.',
@@ -156,6 +158,7 @@ const STORY = {
     passedSaid: '{{time}}. {{title}}. {{event}}. L’heure prévue est passée.',
     passedAutomaticSaid: '{{time}}. {{title}}. {{event}}. {{owner}}. L’heure prévue est passée.',
     live: fr.todayScreen.liveNow,
+    ended: 'L’événement {{event}} est terminé.',
     alsoLive: {
       over: 'Aussi en cours',
       said: 'Aussi en cours\u00a0: {{event}}. Aller à Vos événements.',
@@ -214,6 +217,7 @@ const STORY = {
     passedSaid: '{{time}}. {{title}}. {{event}}. A hora prevista já passou.',
     passedAutomaticSaid: '{{time}}. {{title}}. {{event}}. {{owner}}. A hora prevista já passou.',
     live: pt.todayScreen.liveNow,
+    ended: '{{event}} terminou.',
     alsoLive: {
       over: 'Também a decorrer',
       said: 'Também a decorrer: {{event}}. Ir para Os seus eventos.',

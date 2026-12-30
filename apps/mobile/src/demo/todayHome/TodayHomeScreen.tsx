@@ -36,11 +36,12 @@ import { BESIDE, useHomePlaces } from './homePlaces.ts';
 import { HomeSide } from './HomeSide.tsx';
 import { HomeWeek } from './HomeWeek.tsx';
 import { homeSpot, useStaysPut } from './staysPut.ts';
-import { alsoLiveOf, needsOf, panelOf, todayAt } from './todayHomeRules.ts';
+import { alsoLiveOf, endingBy, needsOf, panelOf, todayAt } from './todayHomeRules.ts';
 import type { HomeEvent } from './todayHomeSample.ts';
 import { type Language, longDay, speechIn } from './todayHomeSpeech.ts';
 import { STATES, type StateName } from './todayHomeStates.ts';
 import { asOfWords, greetingWords, helloWords } from './todayHomeWords.ts';
+import { useEndedRow } from './useEndedRow.ts';
 import { useJump } from './useJump.ts';
 import { useTodayClock } from './useTodayClock.ts';
 
@@ -100,7 +101,14 @@ export function TodayHomeScreen({
     scrolls: (key) => !key.startsWith(BESIDE),
     scrollTo,
   });
-  const now = useTodayClock(start.at, beforeChange);
+  const leaves = useEndedRow({
+    nodes: opens.nodes,
+    heading: yoursTitle,
+    words: ({ name }) => speech.story('ended', { event: name }),
+  });
+  const now = useTodayClock(start.at, beforeChange, (from, to) =>
+    leaves(endingBy(events, from, to)),
+  );
   const panel = panelOf(events, now);
 
   const [asOf, setAsOf] = useState(start.asOf);

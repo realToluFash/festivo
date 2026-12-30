@@ -62,6 +62,10 @@ export const leadOf = (events: readonly HomeEvent[], now: Date): HomeEvent | nul
 export const alsoLiveOf = (events: readonly HomeEvent[], now: Date): HomeEvent[] =>
   liveOf(events, now).slice(1);
 
+/** What leaves Your events between two hours. */
+export const endingBy = (events: readonly HomeEvent[], now: Date, to: Date): HomeEvent[] =>
+  events.filter((event) => !over(event, now) && over(event, to));
+
 export type Group = 'overdue' | 'soon' | 'later';
 
 export interface Need {

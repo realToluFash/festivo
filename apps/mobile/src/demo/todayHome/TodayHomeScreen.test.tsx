@@ -32,6 +32,9 @@ const page = vi.hoisted(() => ({
   at: {} as Record<string, [number, number]>,
   nodes: new Map<string, object>(),
   focused: vi.fn(),
+  reads: null as object | null,
+  said: [] as string[],
+  first: (_from: Date, _to: Date) => null as Promise<void> | null,
   folds: (_: number) => undefined as void,
 }));
 
@@ -52,8 +55,15 @@ vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 34, left: 0, right: 0 }),
 }));
 vi.mock('../../components/intoView.ts', () => ({ SETTLED_MS: 50 }));
-vi.mock('../../components/ReadOut.tsx', () => ({ useReadOut: () => undefined }));
-vi.mock('../../components/screenReaderFocus.ts', () => ({ moveScreenReaderFocus: page.focused }));
+vi.mock('../../components/ReadOut.tsx', () => ({
+  useAnnounce: () => (words: string) => page.said.push(words),
+  useReadOut: () => undefined,
+}));
+vi.mock('../../components/screenReaderFocus.ts', () => ({
+  focusScreenReaderWithFallback: page.focused,
+  moveScreenReaderFocus: page.focused,
+  screenReaderHolds: (view: object) => Promise.resolve(view === page.reads),
+}));
 vi.mock('../../components/settingsShell.ts', () => ({
   useShell: () => ({ layout: page.layout, tell: () => undefined }),
 }));
@@ -179,7 +189,11 @@ vi.mock('./homePlaces.ts', () => ({
 vi.mock('./HomeSide.tsx', () => ({ HomeSide: () => null }));
 vi.mock('./HomeWeek.tsx', () => ({ HomeWeek: () => <i data-testid="week" /> }));
 vi.mock('./useTodayClock.ts', () => ({
-  useTodayClock: (at: string) => new Date(at),
+  useTodayClock: (at: string, _before: () => void, first: typeof page.first) => {
+    page.first = first;
+
+    return new Date(at);
+  },
 }));
 
 const box = document.createElement('div');
@@ -335,6 +349,20 @@ describe('the other live event, from over Now (sc-203809)', () => {
     page.layout = 'phone';
     draw('live');
     expect(drawn('also')).toBeNull();
+  });
+
+  it('takes a screen reader from its row to the heading as it ends, in the reader’s language', async () => {
+    opensLive('otherEnding');
+    page.reads = row;
+    const from = new Date('2026-11-05T20:59:40Z');
+    const end = new Date('2026-11-05T21:00:00Z');
+    expect(page.first(from, new Date('2026-11-05T20:59:59Z'))).toBeNull();
+    await page.first(from, end);
+    expect(page.focused.mock.calls.map(([to]) => to)).toEqual([drawn('events')]);
+    expect(page.said).toEqual(['Ire Events open evening has ended.']);
+    act(() => root.render(<TodayHomeScreen state="otherEnding" language="fr" holds />));
+    await page.first(from, end);
+    expect(page.said.at(-1)).toMatch(/^L’événement .+ est terminé\.$/);
   });
 
   it('brings Your events under the folded line and focuses the event’s own row', () => {
