@@ -28,7 +28,7 @@ use App\Domain\Messaging\Interfaces\RendersForDeliveryInterface;
 use App\Domain\Messaging\Interfaces\SetAsideBeforeInterface;
 use App\Domain\Messaging\Interfaces\UsageLineInterface;
 use App\Domain\Messaging\Interfaces\WhatsAppTemplateAtHandOverInterface;
-use App\Domain\Messaging\MemberNotices\MemberEmailFailureReason;
+use App\Domain\Messaging\Mail\EmailFailureReason;
 use App\Domain\Messaging\Model\Audience;
 use App\Domain\Messaging\Model\EventState;
 use App\Domain\Messaging\Model\EventVerdict;
@@ -1540,8 +1540,8 @@ final class NotificationWorker implements StopsReleasedInterface
             return;
         }
 
-        $reason = NotificationAudienceKind::Member->value === $row['recipient_kind'] && NotificationChannel::Email->value === $row['channel']
-            ? MemberEmailFailureReason::of($failure)
+        $reason = NotificationChannel::Email->value === $row['channel'] && Iter\contains(EmailFailureReason::recipientKinds(), $row['recipient_kind'])
+            ? EmailFailureReason::of($failure)
             : Str\format('%s: %s', $failure::class, $failure->getMessage());
 
         if ($attempts >= Backoff::ATTEMPTS) {
@@ -1596,7 +1596,7 @@ final class NotificationWorker implements StopsReleasedInterface
                 UPDATE notification_deliveries
                 SET status = CASE WHEN not_sent_reason = :providerBlocked THEN :failed ELSE :status END,
                     last_error = CASE
-                        WHEN recipient_kind = :member AND channel = :email AND COALESCE(:reason, last_error) NOT IN (:memberReasons) THEN :unspecified
+                        WHEN recipient_kind IN (:emailKinds) AND channel = :email AND COALESCE(:reason, last_error) NOT IN (:emailReasons) THEN :unspecified
                         ELSE COALESCE(:reason, last_error)
                     END,
                     not_sent_reason = COALESCE(:notSent, not_sent_reason),
@@ -1615,10 +1615,10 @@ final class NotificationWorker implements StopsReleasedInterface
                 'providerBlocked' => DeliveryNotSentReason::ProviderBlocked->value,
                 'failed' => NotificationDeliveryStatus::Failed->value,
                 'reason' => $reason,
-                'member' => NotificationAudienceKind::Member->value,
+                'emailKinds' => EmailFailureReason::recipientKinds(),
                 'email' => NotificationChannel::Email->value,
-                'memberReasons' => MemberEmailFailureReason::all(),
-                'unspecified' => MemberEmailFailureReason::UNSPECIFIED,
+                'emailReasons' => EmailFailureReason::all(),
+                'unspecified' => EmailFailureReason::UNSPECIFIED,
                 'notSent' => $notSent?->value,
                 'attempted' => $attempted ? 1 : 0,
                 'provider' => $providerId,
@@ -1627,7 +1627,7 @@ final class NotificationWorker implements StopsReleasedInterface
                 'now' => $this->clock->now(),
                 'id' => $id,
             ],
-            ['now' => Types::DATETIME_IMMUTABLE, 'memberReasons' => ArrayParameterType::STRING],
+            ['now' => Types::DATETIME_IMMUTABLE, 'emailKinds' => ArrayParameterType::STRING, 'emailReasons' => ArrayParameterType::STRING],
         );
 
         if (false !== $finished) {
