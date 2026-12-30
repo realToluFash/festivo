@@ -43,3 +43,18 @@ describe('Refreshing… under the heading on Overview and Seating', () => {
     expect(screen).toMatch(/\{ownLine\}\s+\{area !== 'overview' && switched\}/u);
   });
 });
+
+describe('Refreshing… on a guest’s page on a phone (sc-215926)', () => {
+  it('keeps its room there alone, showing only once the details are loaded', () => {
+    expect(screen).toMatch(/const guestPage = phone && guests && guestsTop\.guest != null;/u);
+    expect(screen).toMatch(
+      /const keptRefreshing = guestPage \? \(\s+<KeptRefreshing\s+testID="events\.page\.refreshing"\s+showing=\{refreshingNow && guestsTop\.guest === 'loaded'\}\s+\/>\s+\) : null;/u,
+    );
+  });
+
+  it('takes the line above the details only once it is known not to fit beside Back', () => {
+    expect(screen).toMatch(
+      /refreshLine=\{refreshingBesideBack === false \? keptRefreshing : null\}/u,
+    );
+  });
+});
