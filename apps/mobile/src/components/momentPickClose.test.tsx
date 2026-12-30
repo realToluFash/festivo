@@ -27,6 +27,7 @@ interface ViewProps {
   onAccessibilityTap?: () => void;
   onAccessibilityEscape?: () => void;
   accessibilityLabel?: string;
+  accessibilityViewIsModal?: boolean;
   testID?: string;
 }
 
@@ -39,6 +40,7 @@ vi.mock('react-native', () => {
       <div
         ref={ref}
         aria-label={props.accessibilityLabel}
+        data-modal={props.accessibilityViewIsModal}
         data-testid={props.testID ?? (props.onAccessibilityTap == null ? undefined : 'dimmed')}
         onClick={onPress}
       >
@@ -239,6 +241,15 @@ describe('the dimmed area’s words', () => {
     expect(says()).toBe('toast.close');
     tapDay();
     expect(says()).toBe('eventForm.pickerDone');
+  });
+
+  it('are inside the modal with the card, where VoiceOver reaches them (sc-22146)', () => {
+    open();
+    const modals = host.querySelectorAll('[data-modal="true"]');
+
+    expect(modals).toHaveLength(1);
+    expect(modals[0]?.contains(at('dimmed'))).toBe(true);
+    expect(modals[0]?.contains(at('events.pick.done'))).toBe(true);
   });
 
   it('are Done on a filled date and on a clock', () => {

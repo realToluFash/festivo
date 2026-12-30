@@ -14,7 +14,7 @@ const drawn = vi.hoisted(() => () => import('../addingGuests/drawnForTests.tsx')
 const seen = vi.hoisted(() => ({
   column: false,
   picks: '',
-  opensOn: [] as string[],
+  opened: [] as { field: string; opensOn: string | undefined }[],
   said: [] as string[],
   sending: [] as string[],
   focus: [] as string[],
@@ -31,7 +31,7 @@ vi.mock('../../components/ListPicker.tsx', () => ({ ListPicker: () => null }));
 vi.mock('../../components/MessageMarks.tsx', () => ({ MessageGlyph: () => null }));
 vi.mock('../../components/MomentPick.tsx', () => ({
   pick: (picking: Picking, hold: (picking: Picking) => void) => {
-    seen.opensOn.push(picking.field.date || (picking.opensOn?.date ?? ''));
+    seen.opened.push({ field: picking.field.date, opensOn: picking.opensOn?.date });
     hold(picking);
   },
   PickerLayer: ({ picking, onClose }: { picking: Picking; onClose: () => void }) => (
@@ -168,7 +168,7 @@ beforeEach(() => {
   closed.mockReset();
   Object.assign(seen, {
     column: false,
-    opensOn: [],
+    opened: [],
     said: [],
     sending: [],
     focus: [],
@@ -198,13 +198,16 @@ describe('Reply by with no date yet (sc-190521)', () => {
     expect([at('remove'), at('preview'), off('save')]).toEqual([null, null, true]);
   });
 
-  it('opens the picker on today where the event is, whatever the phone says', () => {
+  it('opens the picker on today where the event is, whatever the phone says, the field still empty', () => {
     draw();
     choose('2026-11-04');
     draw({ event: { ...EVENT, zone: 'Pacific/Auckland', now: '2026-10-24T12:30:00Z' } });
     press('remove', 'date');
 
-    expect(seen.opensOn).toEqual(['2026-10-24', '2026-10-25']);
+    expect(seen.opened).toEqual([
+      { field: '', opensOn: '2026-10-24' },
+      { field: '', opensOn: '2026-10-25' },
+    ]);
   });
 
   it('shows the chosen day and what guests will read, and saves it once', () => {
