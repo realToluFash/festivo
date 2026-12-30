@@ -462,6 +462,41 @@ describe('the room proposed', () => {
     expect(action()).toBeNull();
   });
 
+  it('gives the size of a table left out for its side, and the seats of any other', async () => {
+    const buffet = {
+      ...ROOM.leftOut[0]!,
+      kind: 'rectangular' as const,
+      label: 'Buffet',
+      widthCm: 1200,
+      lengthCm: 80,
+      reason: 'one side is 12 m',
+    };
+    made({
+      room: {
+        ...ROOM,
+        leftOut: [buffet, { ...buffet, label: 'Family', widthCm: 180, reason: 'it overlaps' }],
+      },
+    });
+    await open();
+    await proposed();
+
+    const out = (name: string) =>
+      screen.getByText(name).closest('li')?.textContent?.replaceAll('\u00a0', ' ');
+    expect(out('Buffet')).toContain('Rectangular · 12 m × 0.80 m');
+    expect(out('Buffet')).not.toContain('seats');
+    expect(out('Family')).toContain('Rectangular · 8 seats');
+  });
+
+  it('opens a proposal at its question, not its foot', async () => {
+    made();
+    await open();
+    await proposed();
+
+    const turn = document.querySelector('.ap-turn:last-child') as HTMLElement;
+    expect(turn.dataset.newest).toBe('0-room');
+    expect(turn.dataset.newestEnd).toBeUndefined();
+  });
+
   it('adds one, holds the action and Start again while Undo is offered, and proposes it again', async () => {
     const { accept, offers, undo, bridge } = made();
     accept.mockResolvedValue(did(['a']));

@@ -2212,8 +2212,13 @@ function TurnView({
       : [];
   const looked = turn.lookedAt.length === 0 ? [t('assistant.lookedAtNothing')] : turn.lookedAt;
 
+  // A proposed room is taller than the panel, so it opens at its head, under a name of its own as the pending turn held the foot.
   return (
-    <li className="ap-turn" data-newest={at} data-newest-end={newest ? '' : undefined}>
+    <li
+      className="ap-turn"
+      data-newest={floor == null ? at : `${at}-room`}
+      data-newest-end={newest && floor == null ? '' : undefined}
+    >
       <Question text={turn.question} />
       <div className="ap-answer">
         {blocks.length > 0 && <span className="visually-hidden">{t('assistant.answered')}: </span>}

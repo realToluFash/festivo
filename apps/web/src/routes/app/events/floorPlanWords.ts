@@ -1,4 +1,10 @@
-import type { MeasurementSystem, RoomCharge, RoomLeftOut, RoomPart } from '@soirely/api-client';
+import {
+  type MeasurementSystem,
+  type RoomCharge,
+  type RoomLeftOut,
+  type RoomPart,
+  SEATING_LIMITS,
+} from '@soirely/api-client';
 import { type FloorRow, floorCounts, numberFormat } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
@@ -82,7 +88,10 @@ export function planCallsWords(t: TFunction, part: RoomPart): string | null {
   );
 }
 
-/** What the plan shows, for a thing left out: its name, or its kind where it wrote none, then its shape and seats, or a feature's size. */
+const isTableSide = (cm: number) =>
+  cm >= SEATING_LIMITS.tableSizeMinimumCm && cm <= SEATING_LIMITS.tableSizeMaximumCm;
+
+/** What the plan shows, for a thing left out: its name, or its kind where it wrote none, then its shape and seats, or the size of a feature or of a table no table can have. */
 export function leftOutWords(
   t: TFunction,
   locale: string,
@@ -104,12 +113,14 @@ export function leftOutWords(
     };
   }
   const shape = t(SHAPE_WORDS[one.kind ?? ''] ?? 'floorAssist.anotherShape');
+  const fits = isTableSide(one.widthCm) && isTableSide(one.lengthCm);
   const seats = one.seats > 0 ? t('seating.countSeats', { count: one.seats }) : null;
+  const what = size == null || fits ? seats : size;
 
-  if (one.label === '') return { name: shape, what: seats };
+  if (one.label === '') return { name: shape, what };
   return {
     name: one.label,
-    what: seats == null ? shape : t('floorAssist.tableOf', { shape, seats }),
+    what: what == null ? shape : t('floorAssist.tableOf', { shape, seats: what }),
   };
 }
 
