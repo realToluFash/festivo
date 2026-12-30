@@ -10,7 +10,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 
-import { TextField, type TextFieldProps } from '../../components/Field.tsx';
+import type { TextFieldProps } from '../../components/Field.tsx';
 import { readOut, sayThenMove } from '../../components/ReadOut.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { useShellLayout } from '../../components/settingsShell.ts';
@@ -22,6 +22,7 @@ import { fieldDay } from '../replyBy/replyByLines.ts';
 import type { Speech } from '../replyBy/replyByWords.ts';
 import { Wording } from '../WholeLine.tsx';
 import { Card, ErrorLine, HelpLine, LinkButton } from '../writeToGuests/WriteParts.tsx';
+import { DrawnField } from '../DrawnField.tsx';
 import type { FormProps, Hold, Sent } from './partForm.ts';
 import type { Field } from './partRules.ts';
 
@@ -166,7 +167,7 @@ export function TypedField({
     <>
       <FieldBox>
         {!bare && <LabelRow label={label} required={required} onHigh={onLabel} speech={speech} />}
-        <TextField
+        <DrawnField
           {...rest}
           ref={own}
           value={value}
@@ -176,11 +177,7 @@ export function TypedField({
           editable={hold !== 'locked'}
           accessibilityLabel={required ? `${says}, ${requiredWord(speech)}` : says}
           {...(error != null && { accessibilityHint: error })}
-          style={[
-            styles.typed,
-            rest.multiline === true && styles.tall,
-            error != null && styles.typedWrong,
-          ]}
+          {...(rest.multiline === true && { up: 12, style: styles.tall })}
           testID={testID}
         />
       </FieldBox>
@@ -415,17 +412,7 @@ const styles = StyleSheet.create({
     borderRadius: 11,
     backgroundColor: LOOK.hair,
   },
-  typed: {
-    minHeight: 48,
-    paddingVertical: 8,
-    paddingHorizontal: 13,
-    borderColor: tokens.colorFieldBorder,
-    borderRadius: tokens.radiusField,
-    backgroundColor: tokens.colorCard,
-    fontSize: 17,
-  },
-  tall: { minHeight: 114, paddingTop: 12, textAlignVertical: 'top' },
-  typedWrong: { borderWidth: 2, paddingHorizontal: 12, borderColor: tokens.colorBroken },
+  tall: { minHeight: 114, textAlignVertical: 'top' },
   under: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   underStacked: { flexDirection: 'column' },
   count: { marginLeft: 'auto' },
