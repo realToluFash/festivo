@@ -40,8 +40,8 @@ jobs:
           if ! [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
             echo "::error::sha must be a full 40-character lowercase commit SHA"; exit 1
           fi
-          git cat-file -e "$SHA^{commit}" 2>/dev/null \
-            || { echo "::error::$SHA is not a commit of this repository"; exit 1; }
+          [ "$(git cat-file -t "$SHA" 2>/dev/null)" = commit ] \
+            || { echo "::error::$SHA is not a commit object of this repository (a tag or tree does not count)"; exit 1; }
           git merge-base --is-ancestor "$SHA" origin/main \
             || { echo "::error::$SHA is not on origin/main; nothing was built or published"; exit 1; }
 

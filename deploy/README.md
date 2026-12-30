@@ -494,10 +494,10 @@ Each line of sc-1612, ticked on the first deploy:
 The registry keeps, per image (soirely-api, soirely-web, soirely-render), the tags of:
 
 1. the three newest main commits whose api, web and render are all published (a complete set);
-2. every environment's running SHA (`git rev-parse HEAD` in the deploy checkout on each server, or `docker inspect` the api container's image tag);
-3. every environment's previous verified healthy SHA (the SHA of the deploy before the current one that passed its health check; `git reflog` in the checkout lists them).
+2. every environment's running SHA, read from the image tag of the running api container (`docker inspect`). The checkout's `HEAD` is not proof: a failed pull can leave the checkout on the attempted SHA while the old containers keep serving;
+3. every environment's previous SHA that a deploy record confirms passed its health checks. A `git reflog` entry only shows a checkout, not a successful deploy, so it is not evidence.
 
-Before pruning, Ops collects 2 and 3 from every server. If any environment's running or previous SHA cannot be read, **no pruning that run**. Everything else is deletable, a whole set at a time (all three images of a SHA), oldest first. After a prune, `docker manifest inspect ghcr.io/<owner>/soirely-api:<protected sha>` (and web, render) must still succeed for each protected SHA.
+Before pruning, Ops collects 2 and 3 from every server. If either protected SHA of any environment cannot be verified this way (including when no deploy record exists yet), **no pruning that run**. Everything else is deletable, a whole set at a time (all three images of a SHA), oldest first. After a prune, `docker manifest inspect ghcr.io/<owner>/soirely-api:<protected sha>` (and web, render) must still succeed for each protected SHA.
 
 A deploy with `DEPLOY_REGISTRY` set that cannot pull an image exits naming the image and changes nothing; it never falls back to a host build. Rollback is `deploy/deploy.sh <older published sha>`.
 
@@ -513,9 +513,9 @@ Assumptions, from the repository and a local image listing, not from a publish:
 - **CI time per push**: three parallel jobs. Warm layer cache (gha): about 3 to 4 job-minutes in all; cold (a composer.lock or Dockerfile change, where PHP extensions compile for about 2 minutes): about 9. Taking 4 as typical, **about 12,000 job-minutes a month**, up to about 27,000 if every push were cold. These are guesses from the PR workflow's comments; no timing of this workflow exists yet.
 - **Compressed size per set**: local uncompressed sizes are api 1.86 GB, render 1.07 GB, web 94 MB (the api figure is the `latest` tag, which may be the dev target). Compressed at about 0.4 of that: api about 0.75 GB, render about 0.45 GB, web about 0.04 GB, so **about 1.2 GB a set**.
 - **Retained storage**: 3 newest complete sets plus a running and a previous SHA per environment. With 3 environments that is up to 9 sets: **about 11 GB with no layer sharing, 3 to 5 GB with it** (base and vendor layers repeat between SHAs).
-- **Churn**: about 3,000 sets pushed a month. A daily prune is needed, or storage grows by up to about 3.6 TB a month before sharing.
+- **Churn (superseded push model, not the plan)**: had every push been built, about 3,000 sets a month would need a daily prune, or storage would grow by up to about 3.6 TB a month before sharing. Under manual dispatch the expected churn is about 5 sets a month.
 
-Expected use: about 5 manually selected builds a month (one per deploy Ops is asked for), so **about 20 to 45 CI job-minutes a month** (4 warm to 9 cold job-minutes each) and the same 3 to 5 GB retained. For comparison, at 100 pushes a day, building on every main push would need about 12,000 minutes a month, several times the 2,000 to 3,000 a private repository usually includes (to be confirmed against the account). Decided (pm, 30 Dec 2026): manual dispatch for a chosen SHA, no push or schedule trigger.
+Expected use: about 5 manually selected builds a month (one per deploy Ops is asked for), so **about 25 to 50 CI job-minutes a month**: 4 warm to 9 cold job-minutes per build, plus 1 billed minute for the SHA validation job per run, and the same 3 to 5 GB retained. For comparison, at 100 pushes a day, building on every main push would need about 12,000 minutes a month, several times the 2,000 to 3,000 a private repository usually includes (to be confirmed against the account). Decided (pm, 30 Dec 2026): manual dispatch for a chosen SHA, no push or schedule trigger.
 
 Still to add: the account's included CI minutes and registry storage (owner to supply or grant billing read access), then measured minutes, compressed sizes and the revised estimate after the approved QA publish.
 
