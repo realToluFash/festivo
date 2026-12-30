@@ -59,6 +59,7 @@ use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 use Psr\Clock\ClockInterface;
+use RuntimeException;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Clock;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
@@ -1377,6 +1378,48 @@ final class ContractTest extends ApiTestCase
         $this->assertActiveOn(Plan::Solo);
         $this->deliver($payment);
         $this->assertActiveOn(Plan::Solo);
+    }
+
+    #[Test]
+    public function theCleanupBetweenAPaymentAndItsSubscriptionLeavesFreeAloneAndTheSubscriptionStillActivatesIt(): void
+    {
+        $this->freeAndReadOnly();
+        $this->deliver($this->planPayment('evt_plan_paid', Plan::Solo));
+        $sent = $this->paddle();
+
+        $this->endReadOnly();
+
+        self::assertSame([], $sent->value);
+        self::assertSame([Plan::Free, SubscriptionStatus::ReadOnly], [$this->subscription()->getPlan(), $this->subscription()->getStatus()]);
+        $this->deliver($this->planEvent(Plan::Solo));
+        $this->assertActiveOn(Plan::Solo);
+    }
+
+    #[Test]
+    public function aRestoreThatFailsInTheDatabaseLeavesTheOrganisationsAfterItToBeSettledInTheSameRun(): void
+    {
+        $this->freeAndReadOnly();
+        $this->deliver($this->planEvent(Plan::Solo));
+        $other = self::service(OrganisationFounder::class)->found(self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no owner'), 'Àṣẹ Studio', 'US', 'America/New_York')->getId();
+        self::em()->flush();
+        self::connection()->executeStatement("UPDATE subscriptions SET plan = 'solo', status = 'read_only', source = 'paddle', external_ref = 'sub_other', read_only_since = '2026-11-30 05:00:00' WHERE organisation_id = ?", [$other->toRfc4122()]);
+        self::em()->clear();
+        $paid = ['data' => [$this->planPayment('evt_plan_paid', Plan::Solo)['data']]];
+        $held = ['data' => $this->planEvent(Plan::Solo)['data']];
+        $this->paddle($paid, $held, $paid, $held);
+        $before = self::service(BeforeStatement::class);
+        $before->statement = 'INSERT INTO subscription_changes';
+        $failed = false;
+        $before->happens = static function () use (&$failed): never {
+            $failed = true;
+            throw new RuntimeException('The database went away.');
+        };
+
+        $this->endReadOnly();
+
+        self::assertTrue($failed, 'the first restore failed');
+        $statuses = Vec\sort(self::connection()->fetchFirstColumn('SELECT status FROM subscriptions'));
+        self::assertSame(['active', 'read_only'], $statuses, 'one failed, and the one after it was restored');
     }
 
     #[Test]

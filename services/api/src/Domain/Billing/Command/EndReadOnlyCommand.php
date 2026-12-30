@@ -13,14 +13,18 @@ use App\Entity\Subscription;
 use App\Enum\SubscriptionStatus;
 use App\Repository\ContractRepository;
 use App\Repository\SubscriptionRepository;
+use DateTimeImmutable;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\Persistence\ManagerRegistry;
 use Psl\Str;
+use Psl\Vec;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Style\SymfonyStyle;
+use Symfony\Component\Uid\Uuid;
 use Throwable;
 
 /** Daily: an organisation read-only for the catalogue's days moves to Free, with sc-581's switch-off and email. Nothing is deleted (sc-3937). One the provider has been paid for since is active again instead, and never cancelled (sc-220506). */
@@ -34,6 +38,7 @@ final readonly class EndReadOnlyCommand
         private ProviderStates $providerStates,
         private StatusChangeEffects $statusChangeEffects,
         private EntityManagerInterface $entityManager,
+        private ManagerRegistry $managerRegistry,
         private ClockInterface $clock,
         private LoggerInterface $logger,
     ) {
@@ -44,52 +49,64 @@ final readonly class EndReadOnlyCommand
         $now = $this->clock->now();
         $moved = 0;
 
-        foreach ($this->subscriptionRepository->findReadOnly() as $subscription) {
-            // The webhook may have moved it since the list was read, while the provider was asked about another.
-            $this->entityManager->refresh($subscription);
-            $since = $subscription->getReadOnlySince();
-            $freeAt = $this->statusChangeEffects->freeAt($subscription);
-
-            // A contract's read-only ends with its payment or its term (sc-613), never after the catalogue's days.
-            if (SubscriptionStatus::ReadOnly !== $subscription->getStatus() || null === $since || null === $freeAt || null !== $this->contractRepository->findRunningOf($subscription->getOrganisation()->getId())) {
-                continue;
-            }
-
-            $id = $subscription->getId()->toRfc4122();
-            $label = Str\format('app:billing:end-read-only:%s:%s', $id, $now->format('Y-m-d'));
-
+        foreach (Vec\map($this->subscriptionRepository->findReadOnly(), static fn (Subscription $subscription): Uuid => $subscription->getId()) as $id) {
             try {
-                if ($this->paymentProvider->paidSince($subscription, $since)) {
-                    $this->restore($subscription, $this->paymentProvider->subscriptionState($subscription), $label);
-
-                    continue;
-                }
-
-                if ($freeAt > $now) {
-                    continue;
-                }
-
-                $state = null === $subscription->getExternalRef() ? null : $this->paymentProvider->cancelNow($subscription);
+                $moved += $this->settle($id, $now) ? 1 : 0;
             } catch (Throwable $exception) {
-                $this->logger->error(Str\format('Billing: read-only subscription %s was not settled with the provider; the next run tries again.', $id), ['exception' => $exception]);
+                $this->logger->error(Str\format('Billing: read-only subscription %s was not settled with the provider; the next run tries again.', $id->toRfc4122()), ['exception' => $exception]);
 
-                continue;
-            }
-
-            if (null === $state) {
-                $this->logger->critical(Str\format('Billing: read-only subscription %s has no provider state to cancel; support is to move it by hand.', $id));
-
-                continue;
-            }
-
-            if ($this->providerStates->apply($subscription, $state, ChangedBy::system($label, 'Read-only for the catalogue\'s days without payment.'))) {
-                ++$moved;
+                // A failed transaction closes the manager, and the organisations after this one still need it.
+                if (!$this->entityManager->isOpen()) {
+                    $this->managerRegistry->resetManager();
+                }
             }
         }
 
         $io->writeln(Str\format('%d moved to Free.', $moved));
 
         return Command::SUCCESS;
+    }
+
+    /** @return bool whether it moved to Free */
+    private function settle(Uuid $id, DateTimeImmutable $now): bool
+    {
+        $subscription = $this->subscriptionRepository->find($id);
+
+        if (null === $subscription) {
+            return false;
+        }
+
+        // The webhook may have moved it since the list was read, while the provider was asked about another.
+        $this->entityManager->refresh($subscription);
+        $since = $subscription->getReadOnlySince();
+        $freeAt = $this->statusChangeEffects->freeAt($subscription);
+
+        // A contract's read-only ends with its payment or its term (sc-613), never after the catalogue's days.
+        if (SubscriptionStatus::ReadOnly !== $subscription->getStatus() || null === $since || null === $freeAt || null !== $this->contractRepository->findRunningOf($subscription->getOrganisation()->getId())) {
+            return false;
+        }
+
+        $label = Str\format('app:billing:end-read-only:%s:%s', $id->toRfc4122(), $now->format('Y-m-d'));
+
+        if ($this->paymentProvider->paidSince($subscription, $since)) {
+            $this->restore($subscription, $this->paymentProvider->subscriptionState($subscription), $label);
+
+            return false;
+        }
+
+        if ($freeAt > $now) {
+            return false;
+        }
+
+        $state = null === $subscription->getExternalRef() ? null : $this->paymentProvider->cancelNow($subscription);
+
+        if (null === $state) {
+            $this->logger->critical(Str\format('Billing: read-only subscription %s has no provider state to cancel; support is to move it by hand.', $id->toRfc4122()));
+
+            return false;
+        }
+
+        return $this->providerStates->apply($subscription, $state, ChangedBy::system($label, 'Read-only for the catalogue\'s days without payment.'));
     }
 
     /** A renewal that failed after the payment is then past due or read-only from today, not from the old date. */

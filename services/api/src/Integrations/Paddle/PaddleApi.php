@@ -25,6 +25,7 @@ use App\Entity\Contract;
 use App\Entity\Invoice;
 use App\Entity\Subscription;
 use App\Enum\BillingInterval;
+use App\Enum\InvoiceStatus;
 use App\Enum\Plan;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
@@ -207,6 +208,7 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
         }
 
         $transaction = Type\shape([
+            'status' => Type\string(),
             'origin' => Type\optional(Type\nullable(Type\string())),
             'billed_at' => Type\optional(Type\nullable(Type\string())),
             'payments' => Type\optional(Type\nullable(Type\vec(Type\shape([
@@ -223,11 +225,11 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
             $this->transactions('subscription_id=' . \rawurlencode($reference) . '&status=paid,completed'),
             static function (mixed $listed) use ($transaction, $since): bool {
                 $payment = $transaction->coerce($listed);
-                $refunded = 0 < (int) ($payment['details']['totals']['grand_total'] ?? '0') && 0 === (int) ($payment['details']['adjusted_totals']['grand_total'] ?? '1');
-                $captured = Iter\first(Vec\filter($payment['payments'] ?? [], static fn (array $attempt): bool => 'captured' === ($attempt['status'] ?? null)));
-                $at = $captured['captured_at'] ?? $payment['billed_at'] ?? null;
+                $adjusted = $payment['details']['adjusted_totals']['grand_total'] ?? null;
+                $status = PaddleInvoices::statusOf($payment['status'], (int) ($payment['details']['totals']['grand_total'] ?? '0'), null === $adjusted ? null : (int) $adjusted);
+                $at = PaddleInvoices::capturedAt($payment['payments'] ?? []) ?? (isset($payment['billed_at']) ? new DateTimeImmutable($payment['billed_at']) : null);
 
-                return !$refunded && 'subscription_payment_method_change' !== ($payment['origin'] ?? null) && null !== $at && new DateTimeImmutable($at) >= $since;
+                return InvoiceStatus::Paid === $status && 'subscription_payment_method_change' !== ($payment['origin'] ?? null) && null !== $at && $at >= $since;
             },
         );
     }
@@ -675,7 +677,7 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
 
         for ($pages = 1; '' !== $query; ++$pages) {
             if ($pages > self::TRANSACTIONS_PAGES) {
-                throw new RuntimeException('Paddle listed more than ' . self::TRANSACTIONS_PAGES . ' pages of transactions for one customer.');
+                throw new RuntimeException('Paddle listed more than ' . self::TRANSACTIONS_PAGES . ' pages of transactions for one filter.');
             }
 
             $answer = $page->coerce($this->request('GET', '/transactions?' . $query));
