@@ -27,6 +27,7 @@ import {
   useTextScale,
 } from '../overviewStages/StageMarks.tsx';
 import { BOARD, JEWELS, jewelFill } from '../overviewStages/overviewStagesTokens.ts';
+import { Wording } from '../WholeLine.tsx';
 import type { Action } from './guestPageRules.ts';
 import type { Row } from './guestPageWords.ts';
 
@@ -361,23 +362,23 @@ export function NoticeCard({
             across && [styles.saidAcross, { minWidth: least }],
           ]}
         >
-          <Words
+          <Wording
             size={15}
             line={1.4}
             weight={line == null || alike ? 'semibold' : 'bold'}
             ink={tokens.colorInkOnDark}
           >
             {title}
-          </Words>
+          </Wording>
           {line != null && (
-            <Words
+            <Wording
               size={15}
               line={1.4}
               weight={alike ? 'semibold' : 'medium'}
               ink={tokens.colorInkOnDark}
             >
               {line}
-            </Words>
+            </Wording>
           )}
         </View>
         {button}
