@@ -22,7 +22,7 @@ use Psl\Str;
 use Psl\Vec;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
-/** The emails to a contract's billing contacts, in the organisation's language (sc-613): its invoice due today, overdue every 7 days, read-only from day 31, each with the provider's PDF attached, and the renewal 30 days before the term ends, which Soirely's staff also get. Each is sent once. */
+/** The emails to a contract's billing contacts, in the organisation's language (sc-613): its invoice due today, overdue every 7 days, read-only from day 31 unless a plan bought since has taken over, each with the provider's PDF attached, and the renewal 30 days before the term ends, which Soirely's staff also get. Each is sent once. */
 final readonly class ContractMailer
 {
     public function __construct(
@@ -39,22 +39,22 @@ final readonly class ContractMailer
         ]);
     }
 
-    /** From day 31 the organisation is read-only, and the words say so. */
-    public function overdue(ContractInvoice $invoice, string $pdf, int $days): void
+    /** @param bool $restricts whether the invoice makes the organisation read-only from day 31; the words claim it only then */
+    public function overdue(ContractInvoice $invoice, string $pdf, int $days, bool $restricts): void
     {
         $contract = $invoice->getContract();
         $locale = self::localeOf($contract);
-        $readOnly = $days > ContractCalendar::READ_ONLY_AFTER_DAYS;
+        $readOnly = $restricts && $days > ContractCalendar::READ_ONLY_AFTER_DAYS;
 
         $this->aboutInvoice($invoice, $pdf, $readOnly ? 'read_only' : 'overdue', $days, $readOnly ? [
             $this->line('contract.readOnly.line', $invoice, ['count' => $days]),
             $this->userMailer->line('contract.readOnly.live', $locale),
-        ] : [
+        ] : Vec\filter_nulls([
             $this->line('contract.overdue.line', $invoice, ['count' => $days]),
-            $this->line('contract.overdue.readOnly', $invoice, [
+            $restricts ? $this->line('contract.overdue.readOnly', $invoice, [
                 'readOnlyDate' => self::longDay(ContractCalendar::lastDayBeforeReadOnly($invoice->getDueOn()), $locale),
-            ]),
-        ]);
+            ]) : null,
+        ]));
     }
 
     public function renewal(Contract $contract): void

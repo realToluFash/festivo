@@ -14,6 +14,7 @@ use App\Enum\SubscriptionStatus;
 use App\Repository\ContractInvoiceRepository;
 use App\Repository\SubscriptionRepository;
 use Closure;
+use Doctrine\ORM\EntityManagerInterface;
 use Psl\Iter;
 use Psl\Vec;
 use Psr\Clock\ClockInterface;
@@ -26,6 +27,7 @@ final readonly class ContractStanding
         private SubscriptionRepository $subscriptionRepository,
         private SubscriptionChanger $subscriptionChanger,
         private StatusChangeEffects $statusChangeEffects,
+        private EntityManagerInterface $entityManager,
         private ClockInterface $clock,
     ) {
     }
@@ -43,6 +45,21 @@ final readonly class ContractStanding
             $this->contractInvoiceRepository->findDueOf($organisation->getId()),
             static fn (ContractInvoice $invoice): bool => $invoice->getDueOn() < $today,
         ));
+    }
+
+    /** Whether an unpaid invoice of its contract restricts it, now or once 30 days overdue. A plan bought while read-only takes over only once paid for, and until then the read-only is older than the plan (sc-220552). */
+    public function isSetByInvoices(Organisation $organisation): bool
+    {
+        $subscription = $this->subscriptionRepository->findCurrentOf($organisation->getId());
+        $this->entityManager->refresh($subscription);
+
+        if (SubscriptionSource::Paddle !== $subscription->getSource()) {
+            return true;
+        }
+
+        $since = $subscription->getReadOnlySince();
+
+        return null !== $since && $since < $subscription->getPeriodStart();
     }
 
     /**

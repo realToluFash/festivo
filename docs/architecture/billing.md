@@ -520,7 +520,9 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
   taken since `read_only_since`, and `paid()` covers the payment arriving second. A completed
   payment holds the subscription's row, so the two handled at once never miss each other.
 - Once Paddle bills the organisation, the old contract's invoices no longer set its standing or
-  its banner (`ContractStanding`). The invoice stays owed and listed, and its emails still go.
+  its banner (`ContractStanding`). The invoice stays owed and listed, and its emails still go
+  every 7 days, without the read-only words or the day-31 email (sc-220552). A plan whose first
+  payment is unconfirmed changes neither: the invoice still restricts the organisation.
 - `app:billing:end-read-only` asks Paddle for a payment since `read_only_since` before anything
   else, on any day of the 30. With one, the organisation takes the standing Paddle holds and
   nothing is cancelled; when Paddle cannot be read, nothing is cancelled that night.
