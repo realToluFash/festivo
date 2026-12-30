@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Billing;
 
 use App\Domain\Billing\Contract\Command\RunContractsCommand;
+use App\Domain\Billing\Contract\ContractTerms;
 use App\Domain\Billing\Credits\IncludedCredits;
 use App\Domain\Billing\FirstUsSubscriptionAlert;
 use App\Domain\Billing\Pricing\FoundingOffer;
 use App\Domain\Organisation\Members\MembershipMachine;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
+use App\Entity\Contract;
 use App\Entity\Event;
 use App\Entity\Organisation;
 use App\Entity\Role;
@@ -1250,6 +1252,32 @@ final class ContractTest extends ApiTestCase
         self::assertSame([['lapsed', -3000], ['included', 3000]], Vec\slice($this->credits(), 3));
     }
 
+    /** The save and the hourly run can both reach a contract on its first day. */
+    #[Test]
+    public function aContractStartedByARunThatReadItBeforeItStartedIsStartedOnce(): void
+    {
+        self::service(IncludedCredits::class)->bringUpToDate();
+        $this->paddle(...self::issued('txn_1', '249000'));
+        $this->as($this->staff, 'POST', $this->contractsPath(), $this->form());
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        $this->at('2026-10-01T04:05:00Z');
+        $started = $this->termStarted();
+
+        self::connection()->executeStatement("UPDATE subscriptions SET plan = 'free' WHERE organisation_id = ?", [$this->organisation->getId()->toRfc4122()]);
+        self::connection()->executeStatement('UPDATE contracts SET started_at = NULL');
+        self::assertSame(Plan::Free, $this->subscription()->getPlan());
+        $contract = self::em()->getRepository(Contract::class)->findOneBy([]) ?? self::fail('no contract');
+        self::assertNull($contract->getStartedAt());
+        self::connection()->executeStatement("UPDATE subscriptions SET plan = 'enterprise' WHERE organisation_id = ?", [$this->organisation->getId()->toRfc4122()]);
+        self::connection()->executeStatement('UPDATE contracts SET started_at = ?', [$started['startedAt']]);
+
+        self::mockTime(new DateTimeImmutable('2026-10-01T05:05:00Z'));
+        self::service(ContractTerms::class)->start($contract);
+
+        self::assertSame($started, $this->termStarted());
+        self::assertSame([['included', 50], ['lapsed', -50], ['included', 3000]], $started['credits']);
+    }
+
     #[Test]
     public function aContractSignedTheDayAnotherEndedTakesOverTheMonthFreeStartedAtTheSameMoment(): void
     {
@@ -1271,6 +1299,16 @@ final class ContractTest extends ApiTestCase
         self::mockTime(new DateTimeImmutable('2027-11-01T04:00:00Z'));
         $included->bringUpToDate();
         self::assertSame([...$before, ['lapsed', -50], ['included', 3000], ['lapsed', -3000], ['included', 3000]], $this->credits());
+    }
+
+    /** @return array{startedAt: string, history: list<list<mixed>>, credits: list<array{0: string, 1: int}>} */
+    private function termStarted(): array
+    {
+        return [
+            'startedAt' => Type\string()->coerce(self::connection()->fetchOne('SELECT started_at FROM contracts')),
+            'history' => self::connection()->fetchAllNumeric('SELECT kind, from_value, to_value, occurred_at FROM subscription_changes ORDER BY id'),
+            'credits' => $this->credits(),
+        ];
     }
 
     /** @return list<array{0: string, 1: int}> */
