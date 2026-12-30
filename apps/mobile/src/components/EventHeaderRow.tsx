@@ -1,15 +1,16 @@
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { tokens } from '../theme/tokens.ts';
-import { AssistantRows, assistantGoesUnder, widthOf } from './AssistantRows.tsx';
+import { AssistantRows, assistantGoesUnder } from './AssistantRows.tsx';
 import { BellButton } from './BellButton.tsx';
 import { EventBackSlot, givesWay, shownBeside, type BesideBackNode } from './BesideBack.tsx';
 import { Back, NameOrBack } from './SettingsParts.tsx';
 import { TitleCap } from './Text.tsx';
 import { AssistantButton } from './assistant/AssistantParts.tsx';
 import { useEventAssistant } from './assistant/EventAssistant.tsx';
+import { useLiveWidth } from './useLiveWidth.ts';
 import { useWayBackToNone } from './wayBackToNone.ts';
 
 interface FrameBackProps {
@@ -42,14 +43,19 @@ export function EventHeaderRow({
         };
   const assistant = useEventAssistant();
   const fromNone = useWayBackToNone();
-  const [room, setRoom] = useState(0);
-  const [backWidth, setBackWidth] = useState(0);
-  const [assistantWidth, setAssistantWidth] = useState(0);
+  const row = useLiveWidth();
+  const naturalBack = useLiveWidth();
+  const naturalAssistant = useLiveWidth();
   const visible = assistant != null && !assistant.off && fromNone == null;
   const under =
     visible &&
     back != null &&
-    assistantGoesUnder({ room, sides: 0, back: backWidth, assistant: assistantWidth });
+    assistantGoesUnder({
+      room: row.width,
+      sides: 0,
+      back: naturalBack.width,
+      assistant: naturalAssistant.width,
+    });
   const shortBack = back == null ? undefined : { ...back, orBack: { ...back.orBack, place: null } };
   const bell = <BellButton withAssistant={false} />;
   const backInTopRow = under && !givesWay(beside);
@@ -65,8 +71,9 @@ export function EventHeaderRow({
   );
   const top = (ends: ReactNode) => (
     <View
+      ref={row.ref}
       style={[styles.titleRow, (!backInTopRow || besideShown) && styles.rowGap]}
-      onLayout={visible ? widthOf(setRoom) : undefined}
+      onLayout={row.onLayout}
     >
       {visible && shortBack != null && (
         <View
@@ -75,7 +82,7 @@ export function EventHeaderRow({
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
         >
-          <View style={styles.naturalBack} onLayout={widthOf(setBackWidth)}>
+          <View ref={naturalBack.ref} style={styles.naturalBack} onLayout={naturalBack.onLayout}>
             <FrameBack
               back={shortBack}
               cap={cap}
@@ -109,9 +116,10 @@ export function EventHeaderRow({
         under={under}
         top={top}
         bell={bell}
-        assistant={<AssistantButton fitWidth={under ? room : null} />}
+        assistant={<AssistantButton fitWidth={under ? row.width : null} />}
         measureAssistant={<AssistantButton measure />}
-        onAssistantWidth={widthOf(setAssistantWidth)}
+        assistantBox={naturalAssistant.ref}
+        onAssistantWidth={naturalAssistant.onLayout}
       />
     </View>
   );
