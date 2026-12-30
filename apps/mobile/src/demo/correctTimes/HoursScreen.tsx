@@ -262,7 +262,7 @@ function Loading({ speech: { t } }: { speech: Speech }) {
 function Empty({ speech: { t } }: { speech: Speech }) {
   return (
     <View style={styles.empty} testID="demo.hours.empty">
-      <ClockPicture />
+      <ClockPicture width={166} />
       <View style={styles.emptyWords}>
         <WholeLine size={20} line={1.25} weight="bold" centred heading>
           {t('staffHours.empty')}
