@@ -291,6 +291,7 @@ function Ring({ share }: { share: number }) {
 
 function Arrivals({ words, share }: { words: ArrivedWords; share: number | null }) {
   const { count, of, word, said } = words;
+  const big = useStacked();
   const alone = share == null;
 
   return (
@@ -301,7 +302,7 @@ function Arrivals({ words, share }: { words: ArrivedWords; share: number | null 
       testID="demo.todayHome.now.arrivals"
     >
       {share != null && <Ring share={share} />}
-      <View style={alone ? styles.alone : styles.shrink}>
+      <View style={alone && !big ? styles.alone : styles.shrink}>
         <Words size={alone ? 20 : 18} line={1.1} weight="bold" ink={ON} figures>
           {count}
           {of != null && (

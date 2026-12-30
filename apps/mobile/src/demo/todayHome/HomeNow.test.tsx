@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { type ReactNode, act } from 'react';
+import { type ReactNode, act, useContext } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { TitleCap } from '../../components/Text.tsx';
 import { HomeFolded } from './HomeFolded.tsx';
 import { HomeNow } from './HomeNow.tsx';
 import type { Opens } from './homePlaces.ts';
@@ -33,11 +34,16 @@ vi.mock('react-native-svg', () => ({
   Circle: () => null,
 }));
 vi.mock('../../components/Glyph.tsx', () => ({ Glyph: () => null }));
+vi.mock('../../components/Text.tsx', async () => ({
+  TitleCap: (await import('react')).createContext<number | null>(null),
+}));
 vi.mock('../BandPlace.tsx', () => ({ useBandNeeds: () => undefined }));
 vi.mock('../overviewStages/StageMarks.tsx', () => ({
   AtFirstLine: ({ children }: Drawn) => children,
   Words: ({ children, numberOfLines }: Drawn & { numberOfLines?: number }) => (
-    <span data-lines={numberOfLines}>{children}</span>
+    <span data-lines={numberOfLines} data-cap={useContext(TitleCap)}>
+      {children}
+    </span>
   ),
   useMarkSize: (size: number) => size,
   useStacked: () => device.stacked,
@@ -167,6 +173,11 @@ describe('the same, folded under the bar (sc-203809)', () => {
     device.stacked = true;
     fold('foldedLong');
     expect(box.querySelector('[data-lines="2"]')?.textContent).toMatch(/^Now · Welcome drinks/u);
+  });
+
+  it('stops its words at twice the size of its cue, since it stays in sight', () => {
+    fold('foldedNow');
+    expect(drawn('folded')?.querySelector('span')?.dataset['cap']).toBe('30');
   });
 
   it('goes back up, and says all of itself first', () => {
