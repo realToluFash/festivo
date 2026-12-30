@@ -11,6 +11,7 @@ vi.mock('react-native', () => ({
   Animated: { Value: class {}, View: () => null },
   Keyboard: { isVisible: () => false },
   Platform: { OS: 'ios' },
+  Pressable: () => null,
   ScrollView: ({ scrollsToTop }: { scrollsToTop: boolean }) => <i data-to-top={scrollsToTop} />,
   StyleSheet: { create: (styles: unknown) => styles, absoluteFill: {} },
 }));
@@ -19,11 +20,14 @@ vi.mock('../../components/keyboardWatch.ts', () => ({}));
 vi.mock('../../components/messages/conversationScrollRules.ts', () => ({}));
 vi.mock('../../components/Screen.tsx', async () => ({
   ScreenScroll: (await import('react')).createContext(null),
+  useWindowOrigin: () => ({ x: 0, y: 0 }),
 }));
+vi.mock('../../components/screenReaderFocus.ts', () => ({ useScreenReaderOn: () => false }));
 vi.mock('../../components/settingsShell.ts', () => ({ useShellLayout: () => shell.layout }));
 vi.mock('../Behind.tsx', () => ({}));
 vi.mock('../coverEditor/CoverEditorKit.tsx', () => ({ LOOK: {} }));
 vi.mock('../layerHooks.ts', () => ({ TURNED_MS: 0, useLayerScroll: () => ({ handlers: {} }) }));
+vi.mock('../overviewStages/overviewStagesTokens.ts', () => ({ BOARD: {} }));
 vi.mock('../overviewStages/StageMarks.tsx', () => ({}));
 
 it.each([
