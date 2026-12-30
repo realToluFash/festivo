@@ -40,6 +40,7 @@ function Pill({
   children: string;
 }) {
   const tall = useMarkSize(26);
+  const dot = useMarkSize(7);
 
   return (
     <View
@@ -47,7 +48,7 @@ function Pill({
       accessible
       accessibilityLabel={said ?? children}
     >
-      {live && <View style={styles.liveDot} />}
+      {live && <View style={[styles.liveDot, { width: dot, height: dot }]} />}
       <Words
         size={13}
         line={1.25}
@@ -486,7 +487,7 @@ const styles = StyleSheet.create({
     backgroundColor: `rgba(255, 255, 255, ${PILL})`,
   },
   pillLive: { backgroundColor: tokens.colorCard },
-  liveDot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: tokens.colorBroken },
+  liveDot: { borderRadius: tokens.radiusPill, backgroundColor: tokens.colorBroken },
   lead: { gap: tokens.spaceXxs, minWidth: 0 },
   title: { gap: tokens.spaceXxs },
   standing: {

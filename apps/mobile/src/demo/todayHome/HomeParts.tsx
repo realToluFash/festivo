@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { Glyph } from '../../components/Glyph.tsx';
 import { tokens } from '../../theme/tokens.ts';
-import { Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
+import { AtFirstLine, Words, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
 import { BOARD, type Jewel, jewelFill } from '../overviewStages/overviewStagesTokens.ts';
 import { Pressable } from '../pressedRow.tsx';
 import type { HomeEvent } from './todayHomeSample.ts';
@@ -79,11 +79,17 @@ const TONES = {
 
 export function StatePill({ tone, children }: { tone: keyof typeof TONES; children: string }) {
   const { fill, ink } = TONES[tone];
+  const big = useStacked();
   const tall = useMarkSize(22);
+  const dot = useMarkSize(6);
 
   return (
-    <View style={[styles.pill, { minHeight: tall }, fill]}>
-      {tone === 'live' && <View style={styles.liveDot} />}
+    <View style={[styles.pill, big && styles.pillTall, { minHeight: tall }, fill]}>
+      {tone === 'live' && (
+        <AtFirstLine on={big} words={12.5} line={1.25} mark={dot}>
+          <View style={[styles.liveDot, { width: dot, height: dot }]} />
+        </AtFirstLine>
+      )}
       <Words
         size={12.5}
         line={1.25}
@@ -167,7 +173,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.spaceSm,
     borderRadius: 11,
   },
-  liveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: tokens.colorInkOnDark },
+  pillTall: { alignItems: 'flex-start' },
+  liveDot: { borderRadius: tokens.radiusPill, backgroundColor: tokens.colorInkOnDark },
   badge: {
     alignItems: 'center',
     justifyContent: 'center',

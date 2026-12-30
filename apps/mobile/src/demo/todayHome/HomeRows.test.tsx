@@ -50,7 +50,7 @@ vi.mock('../../components/Title.tsx', () => ({
   }),
 }));
 vi.mock('../overviewStages/StageMarks.tsx', () => ({
-  AtFirstLine: ({ children }: Drawn) => children,
+  AtFirstLine: ({ children, on }: Drawn & { on: boolean }) => <i data-first={on}>{children}</i>,
   CardHeading: ({ title, end }: { title: string; end?: ReactNode }) => (
     <header>
       {title}
@@ -196,6 +196,17 @@ describe('the next 7 days (sc-203809)', () => {
 });
 
 describe('your events (sc-203809)', () => {
+  it('keeps a live event’s dot by the first line of words that run to several', () => {
+    const atFirst = () =>
+      drawn('event.evt-wed-4')?.querySelectorAll('[data-first="true"]').length ?? null;
+    draw('live', 'events');
+    expect(atFirst()).toBe(0);
+
+    device.stacked = true;
+    draw('live', 'events');
+    expect(atFirst()).toBe(2);
+  });
+
   it('opens each, the second one under way too', () => {
     draw('twoLive', 'events');
     expect(all('event.').map(({ textContent }) => textContent?.includes('Live'))).toEqual([
