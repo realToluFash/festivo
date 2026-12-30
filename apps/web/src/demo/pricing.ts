@@ -177,8 +177,12 @@ export const NAMED_PLANS: Readonly<Partial<Record<PlanKey, string>>> = {
   agency: 'Agency',
 };
 
+/** The ceiling every event has, whatever its plan (sc-202137). */
+const EVENT_CEILING = 10_000;
+
 export function limitText(plan: PlanKey, key: LimitKey, locale: string): string | null {
-  const amount = CATALOGUE[plan].limits[key];
+  const own = CATALOGUE[plan].limits[key];
+  const amount = key === 'peoplePerEvent' && own === 'unlimited' ? EVENT_CEILING : own;
   if (amount === 'unlimited') return null;
   if (key === 'storageGb') return size(amount * 1e9, locale);
 
