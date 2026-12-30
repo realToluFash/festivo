@@ -12,7 +12,7 @@ import { type Diary, NOTHING_LATE, USUAL } from './calendarSample.ts';
 import { rowTitle, speechIn } from './calendarSpeech.ts';
 import { type Show, daysOf } from './dayRules.ts';
 
-const { t } = speechIn('en');
+const EN = speechIn('en');
 const TODAY = '2026-10-24';
 const NOW = new Date('2026-10-24T08:41:00Z');
 const OCTOBER = { year: 2026, month: 10 };
@@ -20,7 +20,7 @@ const NOVEMBER = { year: 2026, month: 11 };
 const DECEMBER = { year: 2026, month: 12 };
 
 const daysIn = (diary: Diary = USUAL, show: Show = 'all') =>
-  daysOf(diary, show, (row) => rowTitle(row, t), 'en-GB');
+  daysOf(diary, show, (row) => rowTitle(row, EN), 'en-GB');
 const keys = (blocks: readonly Block[]) => blocks.map(({ key }) => key);
 
 describe('the list of days', () => {

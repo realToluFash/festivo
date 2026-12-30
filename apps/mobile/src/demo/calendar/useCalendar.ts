@@ -98,11 +98,11 @@ export function useCalendar(state: StateName, speech: Speech, place: Place | nul
 
   const diary = diaryAt(at == null ? null : place, state, start.diary);
   const every: Days = useMemo(
-    () => daysOf(diary, 'all', (row) => rowTitle(row, speech.t), locale),
+    () => daysOf(diary, 'all', (row) => rowTitle(row, speech), locale),
     [diary, speech, locale],
   );
   const days: Days = useMemo(
-    () => (show === 'all' ? every : daysOf(diary, show, (row) => rowTitle(row, speech.t), locale)),
+    () => (show === 'all' ? every : daysOf(diary, show, (row) => rowTitle(row, speech), locale)),
     [diary, every, show, speech, locale],
   );
   const shared = useMemo(() => sharedNames(diary), [diary]);

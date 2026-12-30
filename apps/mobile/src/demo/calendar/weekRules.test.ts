@@ -16,14 +16,14 @@ import {
   weeksAround,
 } from './weekRules.ts';
 
-const { t } = speechIn('en');
+const EN = speechIn('en');
 const NOW = new Date('2026-10-24T08:41:00Z');
 const PHONE: MonthLook = { ...WEEK_LOOKS.phone, titles: false, abreast: 2 };
 const WIDE: MonthLook = { ...WEEK_LOOKS.wide, titles: true, abreast: 2 };
 const BIG: MonthLook = { ...WEEK_LOOKS.big, titles: false, abreast: 1 };
 
 const daysIn = (diary: Diary, show: Show = 'all') =>
-  daysOf(diary, show, (row) => rowTitle(row, t), 'en-GB');
+  daysOf(diary, show, (row) => rowTitle(row, EN), 'en-GB');
 const week = (start: string, look: MonthLook, diary: Diary = USUAL, show: Show = 'all') =>
   weekPlan(start, daysIn(diary, show), look, NOW);
 
@@ -118,7 +118,7 @@ describe('a full cell on an iPad', () => {
 
     return {
       more: cell?.more,
-      lines: cell?.lines.map((line) => (line.kind === 'entry' ? rowTitle(line.row, t) : '')),
+      lines: cell?.lines.map((line) => (line.kind === 'entry' ? rowTitle(line.row, EN) : '')),
     };
   };
 

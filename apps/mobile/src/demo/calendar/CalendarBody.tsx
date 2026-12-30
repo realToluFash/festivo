@@ -7,12 +7,14 @@ import { monthKey } from '../../kit/calendar.ts';
 import { useShell } from '../../components/settingsShell.ts';
 import type { CoverLayout } from '../../components/TodayCover.tsx';
 import { tokens } from '../../theme/tokens.ts';
+import { FirstEventCard } from '../FirstEventCard.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { FootScroll } from '../phoneFoot.tsx';
+import { NoEventsYet } from '../todayHome/HomeFirst.tsx';
+import { speechIn as todayIn } from '../todayHome/todayHomeSpeech.ts';
 import { monthOfBlock } from './agendaRules.ts';
 import { CalendarAgenda } from './CalendarAgenda.tsx';
 import { type DayHeld, DayPanel, type DayProps } from './CalendarDay.tsx';
-import { FirstEvent, NoneYet } from './CalendarFirst.tsx';
 import { MonthKey } from './CalendarMarks.tsx';
 import { type MonthHandle, MonthGrid, MonthWhole, WaitingMonth } from './CalendarMonth.tsx';
 import type { Speech } from './calendarSpeech.ts';
@@ -116,13 +118,15 @@ export function CalendarBody({
   if (first)
     return page(
       creates ? (
-        <FirstEvent
+        <FirstEventCard
           wide={!phone}
-          speech={speech}
+          last={speech.story('seeItHere')}
+          t={speech.t}
           onCreate={() => tell('Create an event has its own design.')}
+          testID="calendar.first"
         />
       ) : (
-        <NoneYet wide={!phone} organisation={organisation} speech={speech} />
+        <NoEventsYet organisation={organisation} speech={todayIn(speech.language)} />
       ),
     );
   if (load !== 'ready')

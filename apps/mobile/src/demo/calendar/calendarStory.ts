@@ -12,9 +12,6 @@ export const STORY = {
     noEvents: 'No events',
     nextOn: 'Next: {{date}}',
     seeItHere: 'See it here on its days, with its milestones.',
-    memberTitle: 'No events yet',
-    memberLine:
-      'An owner can create an event or give you access to one in {{organisation}}. Events you can access will appear here.',
     subscribe: 'Subscribe',
     showNote: 'Show changes this page only. The link always carries the same things.',
     failed: 'The calendar did not load. Check your connection and try again.',
@@ -47,9 +44,6 @@ export const STORY = {
     noEvents: 'Sin eventos',
     nextOn: 'Próxima fecha: {{date}}',
     seeItHere: 'Aquí verá el evento en cada una de sus fechas, con sus hitos.',
-    memberTitle: 'Aún no hay eventos',
-    memberLine:
-      'En la organización {{organisation}}, una persona con el rol Propietario puede crear un evento o darle acceso a uno. Aquí verá los eventos a los que tenga acceso.',
     subscribe: 'Suscribirse',
     showNote:
       '«Mostrar» solo cambia lo que ve en esta página. El enlace sigue incluyendo los mismos elementos.',
@@ -91,9 +85,6 @@ export const STORY = {
     noEvents: 'Aucun événement',
     nextOn: 'Prochaine date\u00a0: {{date}}',
     seeItHere: 'Vous verrez ici l’événement à chacune de ses dates, avec ses jalons.',
-    memberTitle: 'Aucun événement pour le moment',
-    memberLine:
-      'Dans l’organisation {{organisation}}, une personne ayant le rôle Propriétaire peut créer un événement ou vous donner accès à un événement existant. Les événements auxquels vous avez accès s’affichent ici.',
     subscribe: 'S’abonner',
     showNote:
       '«\u00a0Afficher\u00a0» agit uniquement sur cette page. Le lien contient toujours les mêmes éléments.',
@@ -134,9 +125,6 @@ export const STORY = {
     noEvents: 'Sem eventos',
     nextOn: 'Próxima data: {{date}}',
     seeItHere: 'Aqui verá o evento em cada um dos seus dias, com os respetivos marcos.',
-    memberTitle: 'Ainda não há eventos',
-    memberLine:
-      'Na organização {{organisation}}, alguém com a função Proprietário pode criar um evento ou dar-lhe acesso a um evento existente. Os eventos a que tem acesso aparecem aqui.',
     subscribe: 'Subscrever',
     showNote:
       '«Mostrar» só altera o que vê nesta página. A ligação continua a incluir os mesmos elementos.',

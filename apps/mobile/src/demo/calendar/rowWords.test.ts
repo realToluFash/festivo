@@ -7,6 +7,7 @@ import {
   farOff,
   hiddenHere,
   hiddenSaid,
+  milestoneTitle,
   rowTitle,
   speechIn,
 } from './calendarSpeech.ts';
@@ -30,7 +31,7 @@ function said(
 ): RowWords {
   const { today = now.slice(0, 10), reader = LONDON, language = 'en' } = rest;
   const speech = speechIn(language);
-  const row = daysOf(diary, show, (one) => rowTitle(one, speech.t), 'en-GB').get(day)?.[nth];
+  const row = daysOf(diary, show, (one) => rowTitle(one, speech), 'en-GB').get(day)?.[nth];
   if (row == null) throw new Error(`Nothing is ${nth} on ${day}.`);
 
   return rowWords(row, {
@@ -194,7 +195,7 @@ describe('a reader on another clock', () => {
 describe('a day of the month aloud', () => {
   const aloud = (day: string, show: Show = 'all') => {
     const speech = speechIn('en');
-    const rows = daysOf(USUAL, show, (row) => rowTitle(row, speech.t), 'en-GB').get(day) ?? [];
+    const rows = daysOf(USUAL, show, (row) => rowTitle(row, speech), 'en-GB').get(day) ?? [];
 
     return cellAloud(day, '2026-10-24', countsOf(rows, new Date('2026-10-24T08:41:00Z')), speech);
   };
@@ -251,6 +252,15 @@ describe('the Calendar in Spanish, French and Portuguese', () => {
       ['1 événement masqué.', '2 événements masqués.', '1 000 000 d’événements masqués.'],
       ['1 evento oculto.', '2 eventos ocultos.', '1 000 000 de eventos ocultos.'],
     ]);
+  });
+
+  it('names the app’s own dates as Today does, and leaves a host’s own milestone as typed', () => {
+    const titles = ['Replies close', 'Share tables', 'Fireworks'];
+    const inSpanish = titles.map((title) => milestoneTitle(title, 'es'));
+
+    expect(inSpanish).toEqual(['Fin del plazo de respuesta', 'Compartir las mesas', 'Fireworks']);
+    expect(titles.map((title) => milestoneTitle(title, 'en'))).toEqual(titles);
+    expect(said('2026-10-26', 0, { language: 'pt' }).title).toBe('Fim do prazo de resposta');
   });
 
   it('says yesterday in a word', () => {

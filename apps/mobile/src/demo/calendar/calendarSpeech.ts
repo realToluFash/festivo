@@ -15,6 +15,7 @@ import pt from '../../i18n/locales/pt.json';
 import { firstOf } from '../../kit/calendar.ts';
 import type { Language } from '../addingGuests/addingGuestsWords.ts';
 import { LOCALE as DATES } from '../overviewStages/eventNamed.ts';
+import { speechIn as todayIn } from '../todayHome/todayHomeSpeech.ts';
 import { STORY } from './calendarStory.ts';
 import type { Counts, Hidden, Phase, Row, Show } from './dayRules.ts';
 
@@ -135,8 +136,17 @@ export function phaseSaid(phase: Phase, { t, story }: Speech): string {
   return phase === 'published' ? story('published') : t(PHASE[phase]);
 }
 
-export function rowTitle(row: Row, t: TFunction): string {
-  if (row.kind === 'milestone') return row.milestone.title;
+const OWN_DATES = ['repliesClose', 'picksClose', 'shareTables', 'finalNumbers'] as const;
+
+/** The app's own dates are named as Today names them; a host's own milestone keeps the host's words. */
+export function milestoneTitle(title: string, language: Language): string {
+  const own = OWN_DATES.find((kind) => todayIn('en').story(`kind.${kind}`) === title);
+
+  return own == null ? title : todayIn(language).story(`kind.${own}`);
+}
+
+export function rowTitle(row: Row, { t, language }: Pick<Speech, 't' | 'language'>): string {
+  if (row.kind === 'milestone') return milestoneTitle(row.milestone.title, language);
   if (row.kind === 'meeting') return t('calendar.consultationLine', { client: row.meeting.client });
   const { name } = row.event;
 

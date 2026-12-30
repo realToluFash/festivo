@@ -88,7 +88,7 @@ function aloud(
 /** Everything a row says, on the screen and aloud. */
 export function rowWords(row: Row, reading: Reading): RowWords {
   const { speech, reader, today } = reading;
-  const title = rowTitle(row, speech.t);
+  const title = rowTitle(row, speech);
   const chip = chipOf(row, reading);
   const [below, after] = linesUnder(row, reading);
   const due = dueOf(row, reading);

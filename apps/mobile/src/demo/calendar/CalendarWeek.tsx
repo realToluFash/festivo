@@ -6,7 +6,14 @@ import { tokens } from '../../theme/tokens.ts';
 import { BOARD, jewelFill } from '../overviewStages/overviewStagesTokens.ts';
 import { Pressable } from '../pressedRow.tsx';
 import { Fixed, INK, KindMark, PhaseMark, unheard, washed } from './CalendarMarks.tsx';
-import { type Speech, cellAloud, monthOverFirst, numberSaid, phaseSaid } from './calendarSpeech.ts';
+import {
+  type Speech,
+  cellAloud,
+  monthOverFirst,
+  numberSaid,
+  phaseSaid,
+  rowTitle,
+} from './calendarSpeech.ts';
 import { type Phase, countsOf, lateBy, phaseOf } from './dayRules.ts';
 import type { Bar, CellLine, CellPlan, Entry, MonthLook, WeekPlan } from './weekRules.ts';
 
@@ -95,11 +102,8 @@ function EventBar({
   );
 }
 
-function entrySaid(row: Entry, { t }: Speech): string {
-  const title =
-    row.kind === 'meeting'
-      ? t('calendar.consultationLine', { client: row.meeting.client })
-      : row.milestone.title;
+function entrySaid(row: Entry, speech: Speech): string {
+  const title = rowTitle(row, speech);
 
   return row.clock == null ? title : `${row.clock} ${title}`;
 }

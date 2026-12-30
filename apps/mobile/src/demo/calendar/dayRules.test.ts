@@ -25,11 +25,11 @@ import {
   sharedNames,
 } from './dayRules.ts';
 
-const { t } = speechIn('en');
+const EN = speechIn('en');
 const days = (diary = USUAL, show: Show = 'all') =>
-  daysOf(diary, show, (row) => rowTitle(row, t), 'en-GB');
+  daysOf(diary, show, (row) => rowTitle(row, EN), 'en-GB');
 const titles = (day: string, diary = USUAL, show: Show = 'all') =>
-  (days(diary, show).get(day) ?? []).map((row) => [row.clock, rowTitle(row, t)]);
+  (days(diary, show).get(day) ?? []).map((row) => [row.clock, rowTitle(row, EN)]);
 const MORNING = new Date('2026-10-24T08:41:00Z');
 
 const eventRow = (event: CalEvent, day: string): EventRow => {
