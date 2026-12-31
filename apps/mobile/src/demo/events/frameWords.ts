@@ -1,29 +1,18 @@
 import type { FrameIn } from '../assistant/assistantModel.ts';
+import type { TopScreen } from '../openedFrom.ts';
 import type { AreaKey } from './EventsSample.ts';
 import { AREA_WORDS, W } from './EventsWords.ts';
+import { BACK_KEY } from './opener.ts';
 
-export type FrameKey =
-  | AreaKey
-  | 'more'
-  | 'closeMore'
-  | 'today'
-  | 'events'
-  | 'calendar'
-  | 'backToToday'
-  | 'backToEvents'
-  | 'backToCalendar';
+type More = 'more' | 'closeMore';
+type BackTo = `backTo:${TopScreen}`;
 
-type Place = Exclude<FrameKey, AreaKey>;
+export type FrameKey = AreaKey | More | TopScreen | BackTo;
 
-const FRAME_EN: Record<Place, string> = {
-  more: W.more,
-  closeMore: W.closeMore,
-  events: W.events,
-  backToEvents: `Back to ${W.events}`,
+const SCREEN_EN: Record<TopScreen, string> = {
   today: 'Today',
-  backToToday: 'Back to Today',
+  events: W.events,
   calendar: 'Calendar',
-  backToCalendar: 'Back to Calendar',
 };
 
 interface Words {
@@ -31,27 +20,28 @@ interface Words {
   (key: string, put: Readonly<Record<string, string>>): string;
 }
 
-const PLACED = { backToToday: 'todayScreen.tab.today', backToCalendar: 'calendar.title' } as const;
-
-const FRAME_KEY: Record<Exclude<Place, keyof typeof PLACED>, string> = {
-  more: 'eventNav.more',
-  closeMore: 'eventNav.closeMore',
-  today: PLACED.backToToday,
-  events: 'eventsScreen.title',
-  calendar: PLACED.backToCalendar,
-  backToEvents: 'eventsScreen.backToEvents',
-};
-
+const isMore = (key: FrameKey): key is More => key === 'more' || key === 'closeMore';
 const areaOf = (key: FrameKey): key is AreaKey => key in AREA_WORDS;
+const isScreen = (key: FrameKey): key is TopScreen => key in SCREEN_EN;
+const screenBehind = (key: BackTo) => key.slice('backTo:'.length) as TopScreen;
 
 /** The frame's navigation words (the areas, More, ‹ Events) in its locale: main's English, or the catalogue's (sc-3983, qa3's #187391, #7553). */
 export function frameWordOf(frameIn: FrameIn, t: Words): (key: FrameKey) => string {
-  if (frameIn === 'en') return (key) => (areaOf(key) ? AREA_WORDS[key] : FRAME_EN[key]);
+  if (frameIn === 'en')
+    return (key) => {
+      if (areaOf(key)) return AREA_WORDS[key];
+      if (isMore(key)) return W[key];
+
+      return isScreen(key) ? SCREEN_EN[key] : `Back to ${SCREEN_EN[screenBehind(key)]}`;
+    };
 
   return (key) => {
-    if (key === 'backToToday' || key === 'backToCalendar')
-      return t('frame.backTo', { place: t(PLACED[key]) });
+    if (areaOf(key) || isMore(key)) return t(`eventNav.${key}`);
+    if (isScreen(key)) return t(BACK_KEY[key]);
+    const screen = screenBehind(key);
 
-    return t(areaOf(key) ? `eventNav.${key}` : FRAME_KEY[key]);
+    return screen === 'events'
+      ? t('eventsScreen.backToEvents')
+      : t('frame.backTo', { place: t(BACK_KEY[screen]) });
   };
 }
