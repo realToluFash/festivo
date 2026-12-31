@@ -118,12 +118,18 @@ export function freedFrom(items: readonly Item[]): Party[] {
   );
 }
 
+export function guestBefore(item: Item, index: number): string | null {
+  return (
+    item.chairs
+      .slice(0, index)
+      .reverse()
+      .find((chair) => chair.state === 'taken' && chair.who != null)?.who ?? null
+  );
+}
+
 function freedCompanion(item: Item, index: number): Party {
-  const beside = item.chairs
-    .slice(0, index)
-    .reverse()
-    .find((chair) => chair.state === 'taken' && chair.who != null)?.who;
-  const who = item.chairs[index]?.who ?? say(SW.guestOf, { name: beside ?? item.name });
+  const name = guestBefore(item, index) ?? item.name;
+  const who = item.chairs[index]?.who ?? say(SW.guestOf, { name });
 
   return { ...freedParty(who), id: `back-${item.id}-${index}` };
 }

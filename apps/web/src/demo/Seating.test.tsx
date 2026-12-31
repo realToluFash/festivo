@@ -1213,6 +1213,16 @@ describe('tables, rows and seats (sc-4000, sc-4003)', () => {
     expect(within(panel()).getByText('20')).toBeDefined();
   });
 
+  it('counts a held companion before deleting their table', SLOW, async () => {
+    await seating();
+    press(item(/^Table 7,/u));
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Delete table' }));
+
+    expect(screen.getByRole('alertdialog', { name: 'Delete Table 7?' }).textContent).toContain(
+      '8 guests are seated here. They go back to Without a seat.',
+    );
+  });
+
   it('says Nobody is seated here before deleting an empty table', SLOW, async () => {
     await seating('deleteEmpty');
     expect(screen.getByRole('alertdialog', { name: 'Delete Table 10?' }).textContent).toContain(
