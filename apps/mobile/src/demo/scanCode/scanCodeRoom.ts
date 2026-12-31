@@ -92,10 +92,8 @@ export function headMost(
   );
 }
 
-/** Less than this beside Check in and a name breaks inside a word. */
 const NAME_LEAST = 124;
 
-/** Whether Check in leaves a name too little room beside it: a companion's stands further in, so theirs gives way first. */
 export function crowdsName(
   wide: { row: number; action: number },
   inset: number,
