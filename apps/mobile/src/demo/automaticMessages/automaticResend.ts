@@ -149,3 +149,14 @@ export function formsOf(speech: Speech, setup: Setup, receipt: Receipt): ResendW
 
   return [...new Map(forms.map((form) => [JSON.stringify(form), form])).values()];
 }
+
+const LINE = 24;
+const LETTERS = 16;
+
+/** How tall the one line of a message's head may stand at the head's foot, once the page has gone `past` its top: null while the head is whole, and 0 where the line's letters would be cut. */
+export function lineLeft(past: number, tall: number, scale: number): number | null {
+  if (past <= 0) return null;
+  const left = Math.min(LINE, Math.round(tall - past));
+
+  return left < LETTERS * Math.max(scale, 1) ? 0 : left;
+}

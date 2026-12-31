@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { inboxOf } from './automaticInbox.ts';
 import { beforeSent } from './automaticPaid.ts';
 import { audienceOf, canBeTold, foundBetween, sentOf, withOutcome } from './automaticReceipt.ts';
-import { foundWords, resendWords } from './automaticResend.ts';
+import { foundWords, lineLeft, resendWords } from './automaticResend.ts';
 import type { Setup } from './automaticRules.ts';
 import { STARTS, STATE_KEYS, type StateKey } from './automaticStates.ts';
 import { type WhoPage, whoPageOf } from './automaticWho.ts';
@@ -308,3 +308,19 @@ const SETTLED: Readonly<Record<Language, readonly string[]>> = {
     'Os SMS usam 2 créditos (antes 1).',
   ],
 };
+
+describe('the one line of a message’s head, once a notice has taken the page up', () => {
+  it.each([
+    ['whole on a phone', 20, 72, 1, 24],
+    ['in what an iPad has left on its side', 25, 46, 1, 21],
+    ['in what an iPad has left upright', 29, 46, 1, 17],
+    ['gone where its letters would be cut', 31, 46, 1, 0],
+    ['gone sooner at larger text', 40, 60, 1.353, 0],
+  ])('is %s', (_, past, tall, scale, left) => {
+    expect(lineLeft(past, tall, scale)).toBe(left);
+  });
+
+  it('is not there while the head is whole', () => {
+    expect(lineLeft(0, 46, 1)).toBeNull();
+  });
+});

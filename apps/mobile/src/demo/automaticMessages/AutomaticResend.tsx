@@ -13,7 +13,7 @@ import { useShellLayout } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { useLayerScroll } from '../layerHooks.ts';
 import { Measured } from '../Measured.tsx';
-import { Words, useStacked } from '../overviewStages/StageMarks.tsx';
+import { Words, useStacked, useTextScale } from '../overviewStages/StageMarks.tsx';
 import { FootScroll } from '../phoneFoot.tsx';
 import { EventLine } from '../writeToGuests/WriteEvent.tsx';
 import { useFoot } from '../writeToGuests/WriteFrame.tsx';
@@ -23,7 +23,7 @@ import { CHANNELS } from '../writeToGuests/writeRules.ts';
 import type { Act } from './automaticFlow.ts';
 import { channelWords } from './automaticLines.ts';
 import { type Hold, INK2 } from './AutomaticParts.tsx';
-import { type ResendWords, formsOf, foundWords, resendWords } from './automaticResend.ts';
+import { type ResendWords, formsOf, foundWords, lineLeft, resendWords } from './automaticResend.ts';
 import type { Setup } from './automaticRules.ts';
 import { useWords } from './AutomaticSpeech.tsx';
 import type { WhoPage } from './automaticWho.ts';
@@ -32,7 +32,6 @@ import { ON_ITS_WAY, Refused } from './AutomaticWhoGuest.tsx';
 import { LINE_KEPT, WhoHead, useWhoInset } from './AutomaticWhoHead.tsx';
 
 const GAP = 10;
-const SHORT = 24;
 /** Names given of those who still cannot be told, before See all. */
 const NAMED = 2;
 /** What a Send counts for that began while the card was being counted again. */
@@ -62,12 +61,12 @@ export function ResendReview({
   const { says, found } = resend;
   const scroll = useRef<ScrollViewInstance>(null);
   const headAt = useRef({ y: 0, height: 0 });
-  const [head, setHead] = useState<'whole' | 'short' | 'gone'>('whole');
+  const scale = useTextScale();
+  const [line, setLine] = useState<number | null>(null);
   const [seen, setSeen] = useState(0);
   const body = useLayerScroll(scroll, {
     onScrolled: (y) => {
-      const past = y - headAt.current.y;
-      setHead(past <= 0 ? 'whole' : past <= headAt.current.height - SHORT ? 'short' : 'gone');
+      setLine(lineLeft(y - headAt.current.y, headAt.current.height, scale));
     },
   });
   const { by, notice, onNotice, onTall } = useLift(scroll, body.offset, found != null);
@@ -103,7 +102,7 @@ export function ResendReview({
             who={who}
             page={page}
             hold={hold}
-            shows={found == null ? 'whole' : head}
+            line={found == null ? null : line}
             onLayout={({ nativeEvent: { layout } }) => {
               headAt.current = { y: layout.y + inset.paddingTop, height: layout.height };
             }}
@@ -196,25 +195,25 @@ function Head({
   who,
   page,
   hold,
-  shows,
+  line,
   onLayout,
 }: {
   who: Who;
   page: WhoPage;
   hold: Hold;
-  shows: 'whole' | 'short' | 'gone';
+  line: number | null;
   onLayout: (event: LayoutChangeEvent) => void;
 }) {
   const stacked = useStacked();
 
   return (
     <View onLayout={onLayout}>
-      <View style={shows !== 'whole' && !stacked && styles.clear}>
+      <View style={line != null && !stacked && styles.clear}>
         <WhoHead receipt={who.receipt} page={page} hold={hold} />
       </View>
-      {shows === 'short' && !stacked && (
+      {line != null && line > 0 && !stacked && (
         <View
-          style={styles.short}
+          style={[styles.short, { minHeight: line }]}
           pointerEvents="none"
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
@@ -430,7 +429,6 @@ const styles = StyleSheet.create({
     left: 4,
     right: 0,
     bottom: 0,
-    minHeight: SHORT,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 9,
