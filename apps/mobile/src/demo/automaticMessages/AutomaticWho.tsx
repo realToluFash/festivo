@@ -7,6 +7,7 @@ import {
   type ViewInstance,
 } from 'react-native';
 
+import { heardOnly } from '../../components/heardOnly.ts';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { SETTLED_MS, ScreenScroll } from '../../components/Screen.tsx';
 import { useShellLayout } from '../../components/settingsShell.ts';
@@ -313,7 +314,12 @@ function Sum({ page: { sentOn, reached, sum, parts } }: { page: WhoPage }) {
           {sum}
         </Words>
       )}
-      <View style={styles.bar} accessible accessibilityRole="image" accessibilityLabel={reached}>
+      <View
+        style={styles.bar}
+        {...heardOnly()}
+        accessibilityRole="image"
+        accessibilityLabel={reached}
+      >
         {parts.map((part) => (
           <View
             key={part.group}
