@@ -1941,7 +1941,7 @@ function PaneConversation({
   const subjectFocused = useCallback(() => subjectRef.current?.isFocused() === true, [subjectRef]);
   const checkPage = useCheckPage(
     page,
-    onePage,
+    { checking, on: onePage },
     draft?.unsure != null ? 'unsure' : notSent,
     subjectFocused,
   );

@@ -48,8 +48,10 @@ let pane: ReturnType<typeof useCheckPage>;
 let host: HTMLElement;
 let root: Root;
 
-function Pane({ on, outcome }: { on: boolean; outcome: string | null }) {
-  const made = useCheckPage(page, on, outcome, subjectFocused);
+type Drawn = { on: boolean; outcome: string | null; checking: boolean };
+
+function Pane({ on, outcome, checking }: Drawn) {
+  const made = useCheckPage(page, { checking, on }, outcome, subjectFocused);
   useLayoutEffect(() => {
     pane = made;
   }, [made]);
@@ -57,8 +59,9 @@ function Pane({ on, outcome }: { on: boolean; outcome: string | null }) {
   return <HoldBox.Provider value={made.box}>{on && <Held>check</Held>}</HoldBox.Provider>;
 }
 
-const draw = (on: boolean, outcome: string | null = null) =>
-  act(() => root.render(<Pane on={on} outcome={outcome} />));
+const draw = (on: boolean, outcome: string | null = null, checking = on) =>
+  act(() => root.render(<Pane on={on} outcome={outcome} checking={checking} />));
+const drawUpright = (outcome: string | null = null) => draw(false, outcome, true);
 
 const contentIs = (extra = 0) => TO + checkFoot + BOX + extra;
 
@@ -179,6 +182,36 @@ describe("the tablet's check as one page (sc-216731, #8731)", () => {
     expect(restsAt()).toBe(atFoot());
   });
 
+  it('stays at the refusal when the tablet is turned upright and back while Send is pressed again', () => {
+    opens();
+    draw(true, 'refused');
+    layPage();
+    draw(true);
+    pane.keep();
+    drawUpright();
+    draw(true);
+    layPage();
+    expect(restsAt()).toBe(atFoot());
+  });
+
+  it('opens at the refusal when a Send that failed upright is pressed again and the tablet is turned', () => {
+    draw(false);
+    drawUpright();
+    drawUpright('refused');
+    drawUpright();
+    draw(true);
+    layPage();
+    expect(restsAt()).toBe(atFoot());
+  });
+
+  it('opens at the check again once a check that failed is closed', () => {
+    opens();
+    draw(true, 'refused');
+    layPage();
+    opens();
+    expect(restsAt()).toBe(atTop);
+  });
+
   it('drops the drag when the check opens again', () => {
     opens();
     pane.keep();
@@ -239,7 +272,7 @@ describe('the pane uses it', () => {
 
   it.each([
     'const onePage = checkScrollsWhole(talk.columns, checking, fontScale);',
-    "const checkPage = useCheckPage( page, onePage, draft?.unsure != null ? 'unsure' : notSent, subjectFocused, );",
+    "const checkPage = useCheckPage( page, { checking, on: onePage }, draft?.unsure != null ? 'unsure' : notSent, subjectFocused, );",
     '(onePage ? stream : page).current?.scrollTo({ y: 0, animated: false }); if (!onePage) settleHeld();',
     'onScrollBeginDrag={onePage ? checkPage.keep : undefined} onLayout={checkPage.onLayout} onContentSizeChange={checkPage.onContentSizeChange}',
     'checkPage.onStream(event);',

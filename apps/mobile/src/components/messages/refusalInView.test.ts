@@ -29,7 +29,7 @@ describe('a refusal in view on a tablet on its side (sc-216731)', () => {
 
   it.each([
     'const checkOnPage = checkScrollsWhole(landscape, checking, fontScale);',
-    'const checkPage = useCheckPage(page, checkOnPage, lineAtEnd, subjectFocused);',
+    'const checkPage = useCheckPage(page, { checking, on: checkOnPage }, lineAtEnd, subjectFocused);',
     'if (checkOnPage) { stream.current?.scrollTo({ y: 0, animated: false }); return; }',
     'checkPage.onStream(event);',
     'checkPage.box({ top: y, foot: y + height });',

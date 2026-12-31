@@ -28,7 +28,8 @@ export function useMovedOnceMounted(move: () => void) {
 /** The tablet's pane as one page on its side at larger text: opens at the held check, or at its foot once a press fails, then stays where the host drags it; a message box being written in stays in view (sc-216731). Scrolls nothing while off. */
 export function useCheckPage(
   page: RefObject<ScrollViewInstance | null>,
-  on: boolean,
+  /** `on` is the open check scrolling as one page; turning the tablet changes it alone. */
+  { checking, on }: { checking: boolean; on: boolean },
   /** How the last press of Send on the check failed, or null while none has. */
   outcome: string | null,
   subjectFocused: () => boolean,
@@ -112,10 +113,13 @@ export function useCheckPage(
     [settle],
   );
 
-  // Before the outcome's, or a check reopened with its send unconfirmed opens at its top.
+  // These two before the outcome's, or a check reopened with its send unconfirmed opens at its top.
+  useLayoutEffect(() => {
+    hold.current = holdAfter(hold.current, { kind: 'holdChanged' });
+  }, [checking]);
   useLayoutEffect(() => {
     writing.current = false;
-    hold.current = holdAfter(hold.current, { kind: 'holdChanged' });
+    hold.current = holdAfter(hold.current, { kind: 'settleAfresh', refusedAt: null });
   }, [on]);
   useLayoutEffect(() => {
     if (outcome != null) writing.current = false;

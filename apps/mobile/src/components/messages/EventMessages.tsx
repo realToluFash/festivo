@@ -5683,7 +5683,7 @@ function NewPage({
   // Once the check has been dragged it stays where it was left, as the keys go down or the figures land (sc-137714).
   const hold = useRef<Hold>(HOLD_STARTS);
   const subjectFocused = useCallback(() => subjectRef.current?.isFocused() === true, [subjectRef]);
-  const checkPage = useCheckPage(page, checkOnPage, lineAtEnd, subjectFocused);
+  const checkPage = useCheckPage(page, { checking, on: checkOnPage }, lineAtEnd, subjectFocused);
   const nobodyMatches = written.to.kind !== 'chosen' && countOf(written.to, counts) === 0;
   const toBlocked = to.refused != null || nobodyMatches;
   const subjectRefused = refused.subject != null;
