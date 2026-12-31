@@ -12,6 +12,8 @@ const native = vi.hoisted(() => ({
   os: 'android',
   views: [] as Record<string, unknown>[],
   pressables: [] as Record<string, unknown>[],
+  actions: [] as Record<string, unknown>[],
+  retryFocus: {} as Record<string, unknown>,
 }));
 const card = vi.hoisted(() => ({
   step: null as unknown,
@@ -69,12 +71,24 @@ vi.mock('./AppFrame.tsx', () => ({ FrameSwitched: {} }));
 vi.mock('./AnswerHeading.tsx', () => ({ AnswerHeading: () => null }));
 vi.mock('./Initials.tsx', () => ({ Initials: () => null }));
 vi.mock('./ReadOut.tsx', () => ({ useReadOut: () => undefined }));
+vi.mock('./RetryFocus.tsx', () => ({
+  RetryFocus: ({ children, ...props }: { children?: React.ReactNode }) => {
+    native.retryFocus = props;
+    return children;
+  },
+  useRetryFocus: (retry: () => void) => ({ asked: 0, retry, retryRef: null }),
+}));
 vi.mock('./SettingsParts.tsx', () => ({ Avatar: () => null, Back: () => null }));
 vi.mock('./StatusMark.tsx', () => ({ ShapeMark: () => null }));
 vi.mock('./SummaryLoading.tsx', () => ({}));
 vi.mock('./SummaryOpen.tsx', () => ({}));
 vi.mock('./SummaryOverlays.tsx', () => ({ TitleFocus: {} }));
-vi.mock('./SummaryRows.tsx', () => ({ TextAction: () => null }));
+vi.mock('./SummaryRows.tsx', () => ({
+  TextAction: (props: Props) => {
+    native.actions.push(props);
+    return null;
+  },
+}));
 vi.mock('./Toast.tsx', () => ({ Toast: () => null }));
 vi.mock('./settingsShell.ts', () => ({ useShell: () => ({}) }));
 
@@ -107,6 +121,7 @@ beforeEach(() => {
   native.os = 'android';
   native.views = [];
   native.pressables = [];
+  native.actions = [];
   card.step = null;
   card.tiles = null;
 });
@@ -291,5 +306,21 @@ describe('the Needs you rows (sc-222123)', () => {
     drawNeeds(mixed);
 
     expect(row('Menu')).toMatchObject({ accessible: true });
+  });
+
+  it('names what a retry hands the keys to (sc-223664)', () => {
+    drawNeeds([], 'loading');
+    expect(native.retryFocus).toMatchObject({ pending: true });
+
+    drawNeeds([], 'failed');
+    expect(native.actions.at(-1)).toMatchObject({ nativeID: native.retryFocus['retryId'] });
+
+    drawNeeds(mixed);
+    const { cardId, rowPrefix, pending } = native.retryFocus;
+    expect(pending).toBe(false);
+    expect(native.views).toContainEqual(expect.objectContaining({ nativeID: cardId }));
+    expect(native.pressables.map((props) => props['nativeID'])).toEqual([
+      expect.stringMatching(new RegExp(`^${String(rowPrefix)}`, 'u')),
+    ]);
   });
 });

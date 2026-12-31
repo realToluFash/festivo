@@ -108,6 +108,7 @@ class ScreenReaderFocusModule : Module() {
     Constant("hasHeaderExitView") { true }
     Constant("hasUnofferedFocusView") { true }
     Constant("hasWrittenOrderView") { true }
+    Constant("hasRetryFocusView") { true }
 
     View(TabCycleView::class) {
       Prop("cycle") { view: TabCycleView, ids: List<String>? ->
@@ -121,6 +122,14 @@ class ScreenReaderFocusModule : Module() {
     View(HeaderExitView::class) {}
 
     View(WrittenOrderView::class) {}
+
+    View(RetryFocusView::class) {
+      Prop("asked") { view: RetryFocusView, asked: Int -> view.asked = asked }
+      Prop("pending") { view: RetryFocusView, pending: Boolean -> view.pending = pending }
+      Prop("retryId") { view: RetryFocusView, id: String -> view.retryId = id }
+      Prop("cardId") { view: RetryFocusView, id: String -> view.cardId = id }
+      Prop("rowPrefix") { view: RetryFocusView, prefix: String -> view.rowPrefix = prefix }
+    }
 
     View(UnofferedFocusView::class) {
       Prop("headId") { view: UnofferedFocusView, id: String? -> view.headId = id }
@@ -211,6 +220,10 @@ class ScreenReaderFocusModule : Module() {
       val input = appContext.findView<View>(viewTag) as? EditText ?: return@AsyncFunction false
       input.nextFocusForwardId = nextTag
       true
+    }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("holdRetryFocus") { retryTag: Int ->
+      appContext.findView<View>(retryTag)?.let(RetryFocusView::holdFrom)
     }.runOnQueue(Queues.MAIN)
 
     AsyncFunction("claimDockedPanelFocus") { openerTag: Int ->
