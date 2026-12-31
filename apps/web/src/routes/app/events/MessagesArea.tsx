@@ -192,6 +192,9 @@ import {
   invitationTo,
   invitesChosen,
   writesToGuests,
+  type FromPicks,
+  backToPicks,
+  fromPicks,
   leftOutOf,
   leftOutWords,
   sameIds,
@@ -278,6 +281,7 @@ import {
   backInTheBox,
   hasMessageWords,
   keepWaitingNew,
+  leftMessages,
   latestWaitingNew,
   type WaitingNewMessage,
 } from '@soirely/domain';
@@ -344,6 +348,8 @@ type Draft = {
   listed?: boolean;
   /** Who Send reminder left out of the guests it chose (sc-3981), said while To still holds exactly them. */
   leftOut?: LeftOut & { ids: readonly string[] };
+  /** Opened by Write to them on Who hasn't picked (sc-216604), so ‹ See picks above To goes back to that list. */
+  picks?: FromPicks;
   /** A new New message each time the assistant's draft fills it or Undo puts it back (sc-3994). */
   seed?: number;
   rowId?: string;
@@ -375,6 +381,8 @@ type ComposerWords = Composed & {
   failure: string | null;
 };
 type NewPane = Extract<Pane, { kind: 'compose' }>;
+
+const newsLeft = leftMessages<NewPane>();
 
 type Pane =
   | { kind: 'idle' }
@@ -538,6 +546,7 @@ export function MessagesArea({
 
     if (writing != null) {
       const left = leftOutOf(arriving);
+      const picks = fromPicks(arriving);
 
       return {
         kind: 'compose',
@@ -548,6 +557,7 @@ export function MessagesArea({
         ...(left != null && writing.kind === 'chosen'
           ? { leftOut: { ...left, ids: writing.ids } }
           : {}),
+        ...(picks == null ? {} : { picks }),
       };
     }
 
@@ -789,12 +799,13 @@ export function MessagesArea({
     focusOpened();
   });
 
-  // Under 1024 the page's arrival finds the hidden list's title, so the pane Guests opened takes focus itself.
+  // Under 1024 the page's arrival finds the hidden list's title, so the pane Guests opened takes focus itself, as Write to them's does at any width (sc-216604).
+  const picksArrived = fromPicks(arriving) != null;
   useEffect(() => {
     const key = arrivedOn.current;
     arrivedOn.current = null;
-    if (key != null && onePane) focus(key);
-  }, [focus, onePane]);
+    if (key != null && (onePane || picksArrived)) focus(key);
+  }, [focus, onePane, picksArrived]);
 
   useLayoutEffect(() => {
     if (onePane && !open && listBody.current != null) listBody.current.scrollTop = listAt.current;
@@ -873,7 +884,10 @@ export function MessagesArea({
   }, []);
   const seed = useRef(0);
   const waitingNewFocus = useRef<number | null>(null);
-  const [waitingNews, setWaitingNews] = useState<readonly WaitingNewMessage<NewPane>[]>([]);
+  const [waitingNews, setWaitingNews] = useState<readonly WaitingNewMessage<NewPane>[]>(() =>
+    newsLeft.of(event.id),
+  );
+  useEffect(() => newsLeft.taken(event.id), [event.id]);
   const nextRow = useRef(0);
   const [keptNews, setKeptNews] = useState<readonly KeptNew[]>([]);
   const [failedFollowUps, setFailedFollowUps] = useState<FailedFollowUp[]>([]);
@@ -1234,6 +1248,32 @@ export function MessagesArea({
     }
   }
 
+  /** ‹ See picks: back to the list Write to them was pressed on. An untouched message goes; anything written waits in Messages. */
+  function leaveForPicks(first: NewPane, from: FromPicks): void {
+    const now = inTheBox.current;
+    const written =
+      now != null && now.follows == null && hasMessageWords(now.subject, now.message)
+        ? {
+            ...first,
+            who: now.who,
+            subject: now.subject,
+            body: now.message,
+            channels: now.channels,
+            cancelled: now.cancelled,
+            failure: null,
+            openTo: false,
+          }
+        : null;
+    const id = first.rowId ?? `left:${Date.now()}`;
+
+    newsLeft.leave(
+      event.id,
+      written == null ? waitingNews : keepWaitingNew(waitingNews, { id, draft: written }),
+    );
+    const { to, state } = backToPicks(event.id, from);
+    void navigate(to, { state });
+  }
+
   function openWaitingNew(row: WaitingNewMessage<NewPane>): void {
     leaveWriting();
     remember(`draft:${row.id}`);
@@ -1518,6 +1558,11 @@ export function MessagesArea({
         end={end}
         onCover={onCover}
         onWho={first === activeNew ? setDraftTo : undefined}
+        onPicks={
+          first.kind === 'compose' && first.picks != null
+            ? leaveForPicks.bind(null, first, first.picks)
+            : undefined
+        }
         onBook={first === activeNew ? setDraftBook : undefined}
         onRequest={(input, key, who) => {
           if (follows == null && input.goes === 'countdown') {
@@ -2877,6 +2922,7 @@ function ComposePane({
   end,
   onCover,
   onWho,
+  onPicks,
   onBook,
   onSent,
   onScheduled,
@@ -2894,6 +2940,7 @@ function ComposePane({
   end?: HTMLElement | null | undefined;
   onCover?: ((covered: boolean) => void) | undefined;
   onWho?: ((who: Who) => void) | undefined;
+  onPicks?: (() => void) | undefined;
   onBook?: ((book: AudienceBook) => void) | undefined;
   onSent: (sent: Sent, key: string) => void;
   onRequest: (input: GuestMessageInput, key: string, who: Who) => number;
@@ -3460,6 +3507,12 @@ function ComposePane({
       )}
       {first.follows == null && (
         <header className="mg-to-head">
+          {onPicks != null && (
+            <button type="button" className="desk-back mg-back-picks" onClick={onPicks}>
+              <Glyph name="back" size={17} weight={2.4} />
+              {t('seePicks.title')}
+            </button>
+          )}
           <ToRow pill={chipWords}>
             <button
               ref={chip}

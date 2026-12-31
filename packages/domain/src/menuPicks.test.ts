@@ -6,8 +6,11 @@ import {
   defaultedOn,
   goesBackTo,
   hostCount,
+  leadsOwing,
+  leadsToWriteTo,
   showsDefaulted,
   waitingSplit,
+  writesFromPicks,
 } from './menuPicks.ts';
 
 const course = (over: Partial<PicksCourse> = {}): PicksCourse => ({
@@ -160,5 +163,67 @@ describe('Choose who gets it, taken back', () => {
     expect(goesBackTo(course({ asksNothing: true }), dish, { allergens: ['celery'] })).toEqual({
       kind: 'needsHost',
     });
+  });
+});
+
+describe('Write to them (sc-216604)', () => {
+  const person = (id: string, courses: string[], changed: string[] = []) => ({
+    id,
+    name: id,
+    courses,
+    changed: changed.map((one) => ({ course: one, picked: 'Chin chin' })),
+    excluded: [],
+  });
+  const picks = {
+    courses: [
+      course({ id: 'starter', closed: true }),
+      course({ id: 'main' }),
+      course({ id: 'dessert' }),
+      course({ id: 'cake', asksNothing: true }),
+    ],
+    waiting: [
+      {
+        id: 'bisi',
+        replier: 'Bisi Adewale',
+        people: [person('bisi', ['main', 'dessert']), person('femi', ['main', 'dessert'])],
+      },
+      { id: 'lucia', replier: 'Lucía Ortega', people: [person('mateo', ['dessert'])] },
+      { id: 'camille', replier: 'Camille Dubois', people: [person('hugo', ['starter'])] },
+      { id: 'kwame', replier: 'Kwame Mensah', people: [person('kwame', [], ['dessert'])] },
+      { id: 'ada', replier: 'Ada Obi', people: [person('ada', ['cake'])] },
+    ],
+  };
+
+  it('chooses each party’s lead once, for the picks guests can still make', () => {
+    expect(leadsOwing(picks, null)).toEqual(['bisi', 'lucia', 'kwame']);
+    expect(leadsOwing(picks, 'main')).toEqual(['bisi']);
+    expect(leadsOwing(picks, 'dessert')).toEqual(['bisi', 'lucia', 'kwame']);
+    expect(leadsOwing(picks, 'starter')).toEqual([]);
+  });
+
+  it('chooses nobody without the names', () => {
+    expect(leadsOwing({ ...picks, waiting: null }, null)).toEqual([]);
+  });
+
+  it('leaves out a lead Choose guests does not list, such as a walk-in', () => {
+    expect(leadsToWriteTo(picks, null, [{ id: 'kwame' }, { id: 'bisi' }])).toEqual([
+      'bisi',
+      'kwame',
+    ]);
+  });
+
+  it('needs messages.manage and an event that can send', () => {
+    const event = {
+      permissions: ['messages.manage'],
+      phase: 'live',
+      concludedAt: null,
+      endsAt: '2027-06-01T22:00:00Z',
+    };
+    const now = new Date('2027-07-15T12:00:00Z');
+
+    expect(writesFromPicks(event, now)).toBe(true);
+    expect(writesFromPicks({ ...event, permissions: ['guests.manage'] }, now)).toBe(false);
+    expect(writesFromPicks({ ...event, phase: 'draft' }, now)).toBe(false);
+    expect(writesFromPicks({ ...event, phase: 'finished' }, now)).toBe(false);
   });
 });

@@ -26,3 +26,18 @@ export function latestWaitingNew<Draft>(
 ): WaitingNewMessage<Draft> | undefined {
   return rows.find((one) => one.cancelledAt == null);
 }
+
+/** What a New message left behind when Messages was left for the list that opened it (sc-216604), by event, until Messages opens again. */
+export function leftMessages<Draft>(): {
+  leave: (eventId: string, rows: readonly WaitingNewMessage<Draft>[]) => void;
+  of: (eventId: string) => readonly WaitingNewMessage<Draft>[];
+  taken: (eventId: string) => void;
+} {
+  const left = new Map<string, readonly WaitingNewMessage<Draft>[]>();
+
+  return {
+    leave: (eventId, rows) => void left.set(eventId, rows),
+    of: (eventId) => left.get(eventId) ?? [],
+    taken: (eventId) => void left.delete(eventId),
+  };
+}

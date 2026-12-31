@@ -52,6 +52,8 @@ import { Skeleton } from './Skeleton.tsx';
 import { Text, type TextHandle } from './Text.tsx';
 import { BodyTitle } from './Title.tsx';
 import { PAGE_TITLE, pageTitle } from './topTitle.ts';
+import { useWriteToThem } from './useWriteToThem.ts';
+import { WhoHasntHead } from './WhoHasntHead.tsx';
 
 /** Under 10 seconds, so counts move while the screen is open (sc-3914). */
 export const POLL_MS = 8000;
@@ -78,6 +80,11 @@ export function EventMenu({
   onGuests,
   onKitchenSheet,
   kitchenRef,
+  phase,
+  now,
+  onWrite,
+  returned,
+  onReturned,
   switched = null,
 }: {
   event: OrganisationEvent;
@@ -86,6 +93,12 @@ export function EventMenu({
   onGuests: () => void;
   onKitchenSheet: () => void;
   kitchenRef: Ref<ViewInstance>;
+  phase: OrganisationEvent['phase'];
+  now: Date;
+  /** Write to them (sc-216604): Messages' New message with these party leads chosen. */
+  onWrite: (guestIds: readonly string[]) => void;
+  returned: boolean;
+  onReturned: () => void;
   /** Now working in ‹name›. under the title, once a link from another organisation moved the account here (sc-133431). */
   switched?: ReactNode;
 }) {
@@ -150,6 +163,12 @@ export function EventMenu({
     pulledAt.current = Date.now();
     setPulling(true);
     read();
+  };
+
+  const onSaved = (next: EventPicks, lines: Said) => {
+    drop();
+    setLoad((was) => (was.kind === 'loaded' ? { ...was, picks: next, stale: false } : was));
+    setSaid(lines);
   };
 
   const loaded = load.kind === 'loaded' ? load : null;
@@ -222,6 +241,13 @@ export function EventMenu({
         stale={load.stale}
         pulling={pulling}
         said={said}
+        phase={phase}
+        now={now}
+        onWrite={onWrite}
+        returned={returned}
+        onReturned={onReturned}
+        onPicks={(next) => onSaved(next, [])}
+        onStale={() => setLoad((was) => (was.kind === 'loaded' ? { ...was, stale: true } : was))}
         onGuests={onGuests}
         onOpen={(next, from) => {
           opener.current = from;
@@ -240,11 +266,6 @@ export function EventMenu({
     opened?.kind === 'chooseWho'
       ? picks?.courses.find((one) => one.id === opened.courseId)
       : undefined;
-  const onSaved = (next: EventPicks, lines: Said) => {
-    drop();
-    setLoad((was) => (was.kind === 'loaded' ? { ...was, picks: next, stale: false } : was));
-    setSaid(lines);
-  };
 
   return (
     <>
@@ -308,6 +329,13 @@ function Picks({
   stale,
   pulling,
   said,
+  phase,
+  now,
+  onWrite,
+  returned,
+  onReturned,
+  onPicks,
+  onStale,
   onGuests,
   onOpen,
 }: {
@@ -318,6 +346,13 @@ function Picks({
   stale: boolean;
   pulling: boolean;
   said: Said;
+  phase: OrganisationEvent['phase'];
+  now: Date;
+  onWrite: (guestIds: readonly string[]) => void;
+  returned: boolean;
+  onReturned: () => void;
+  onPicks: (picks: EventPicks) => void;
+  onStale: () => void;
   onGuests: () => void;
   onOpen: (next: Opened, from: ViewInstance | null) => void;
 }) {
@@ -328,6 +363,14 @@ function Picks({
   const manage = access === 'manage';
   const names = access !== 'counts';
   const courseName = (id: string) => picks.courses.find((one) => one.id === id)?.name ?? '';
+  const write = useWriteToThem({
+    event: { ...event, phase },
+    now,
+    picks,
+    onPicks,
+    onStale,
+    onWrite,
+  });
   const close = headerClose(t, menu, event.timeZone, dateLocale());
   const figures = {
     answered: picks.answered,
@@ -473,7 +516,7 @@ function Picks({
   const waiting = !names ? null : (
     <>
       <Card testID="menu.whoHasnt">
-        <CardTitle words={t('menuPicks.whoHasnt')} />
+        <WhoHasntHead write={write} returned={returned} onReturned={onReturned} />
         {never.length > 0 && (
           <View style={styles.group} testID="menu.neverGiven">
             <View style={parts.markLine}>

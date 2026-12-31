@@ -832,3 +832,176 @@ describe('The picks on the event’s Menu (sc-3909)', () => {
     expect(screen.queryByRole('link', { name: 'Who hasn’t picked Main' })).toBeNull();
   });
 });
+
+describe('Write to them on Who hasn’t picked (sc-216604)', () => {
+  const GUESTS = 'GET /api/events/ev_1/messages/guests';
+  const LIST = '/app/events/ev_1/menu/picks';
+  const pickable = (id: string, name: string) => ({ id, name, flag: null, language: 'en' });
+  const everyone = {
+    guests: [pickable('g_bisi', 'Bisi Adewale'), pickable('g_lucia', 'Lucía Ortega')],
+  };
+  const main = picksOf().picks.courses[0];
+  const both = {
+    courses: [main, { ...main, id: 'c_sweet', name: 'Dessert' }],
+    waiting: [
+      ...picksOf().picks.waiting,
+      {
+        id: 'g_lucia',
+        replier: 'Lucía Ortega',
+        people: [
+          {
+            id: 'g_mateo',
+            name: 'Mateo Ortega',
+            courses: [],
+            changed: [{ course: 'c_sweet', picked: 'Chin chin' }],
+          },
+        ],
+      },
+    ],
+  };
+  const button = () => screen.findByRole('button', { name: 'Write to them' }, { timeout: 4000 });
+  const chosen = async () =>
+    within(await screen.findByRole('list', { name: 'Chosen guests' }, { timeout: 4000 }))
+      .getAllByRole('listitem')
+      .map((one) => one.textContent);
+  const answers = (more: Record<string, Answer> = {}): Record<string, Answer> => ({
+    [`GET ${PICKS}`]: () => json(picksOf(both)),
+    [GUESTS]: () => json(everyone),
+    'GET /api/events/ev_1/messages': () => json({ messages: [] }),
+    'GET /api/events/ev_1/conversations': () => json({ conversations: [], unknown: [] }),
+    ...more,
+  });
+
+  it('opens a blank New message to the party leads, and ‹ See picks comes back to the button', async () => {
+    const sent = onPicks(answers());
+
+    fireEvent.click(await button());
+    expect(await chosen()).toEqual(['Bisi Adewale', 'Lucía Ortega']);
+    const subject = screen.getByRole('textbox', { name: 'Subject' });
+    expect(subject).toHaveProperty('value', '');
+    await waitFor(() => expect(document.activeElement).toBe(subject));
+
+    fireEvent.click(screen.getByRole('button', { name: 'See picks' }));
+    const back = await button();
+    await waitFor(() => expect(document.activeElement).toBe(back));
+    expect(sent.filter(({ line }) => !line.startsWith('GET '))).toEqual([]);
+  });
+
+  it('chooses one course’s parties from its own list, and goes back to that list', async () => {
+    onPicks(answers(), `${LIST}?course=c_main`);
+
+    fireEvent.click(await button());
+    expect(await chosen()).toEqual(['Bisi Adewale']);
+    fireEvent.click(screen.getByRole('button', { name: 'See picks' }));
+
+    expect(await screen.findByRole('heading', { name: 'Who hasn’t picked · Main' })).toBeDefined();
+  });
+
+  it('keeps what was written waiting in Messages', async () => {
+    onPicks(answers());
+
+    fireEvent.click(await button());
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Subject' }), {
+      target: { value: 'Your picks' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'See picks' }));
+    fireEvent.click(await button());
+
+    expect(await screen.findByRole('textbox', { name: 'Subject' })).toHaveProperty('value', '');
+    await waitFor(() =>
+      expect(document.querySelectorAll('button[data-focus^="draft"]')).toHaveLength(2),
+    );
+  });
+
+  it('opens no composer when the last party picked first, and lands on the heading', async () => {
+    let reads = 0;
+    onPicks(
+      answers({
+        [`GET ${PICKS}`]: () => json(picksOf(reads++ === 0 ? both : { waiting: [] })),
+      }),
+    );
+
+    fireEvent.click(await button());
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Write to them' })).toBeNull());
+    expect(document.activeElement?.textContent).toBe('Who hasn’t picked');
+    expect(screen.queryByRole('textbox', { name: 'Subject' })).toBeNull();
+  });
+
+  it('comes back to the heading when the last party picked meanwhile', async () => {
+    let picked = false;
+    onPicks(answers({ [`GET ${PICKS}`]: () => json(picksOf(picked ? { waiting: [] } : both)) }));
+
+    fireEvent.click(await button());
+    await chosen();
+    picked = true;
+    fireEvent.click(screen.getByRole('button', { name: 'See picks' }));
+
+    const heading = await screen.findByRole('heading', { name: 'Who hasn’t picked' });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+    expect(screen.queryByRole('button', { name: 'Write to them' })).toBeNull();
+  });
+
+  it('gives no recipients once messages.manage has gone', async () => {
+    let reads = 0;
+    onPicks(
+      answers({ [GUESTS]: () => (reads++ === 0 ? json(everyone) : problem('forbidden', 403)) }),
+    );
+
+    fireEvent.click(await button());
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Write to them' })).toBeNull());
+    expect(screen.queryByRole('textbox', { name: 'Subject' })).toBeNull();
+  });
+
+  it.each([
+    [
+      'without messages.manage',
+      {
+        event: {
+          ...EVENT,
+          permissions: OWNER_PERMISSIONS.filter((one) => one !== 'messages.manage'),
+        },
+      },
+      both,
+      everyone,
+    ],
+    ['on a draft', { event: { ...EVENT, status: 'draft', phase: 'draft' } }, both, everyone],
+    [
+      'when only a closed course is owed',
+      { event: EVENT },
+      { courses: [{ ...main, closed: true }] },
+      everyone,
+    ],
+    ['when Choose guests lists nobody owing', { event: EVENT }, both, { guests: [] }],
+  ])('is not offered %s, and Choose for them stays', async (_, event, picks, guests) => {
+    const sent = onPicks({
+      'GET /api/events/ev_1': () => json(event),
+      [`GET ${PICKS}`]: () => json(picksOf(picks)),
+      [GUESTS]: () => json(guests),
+    });
+
+    expect(await screen.findByRole('button', { name: 'Choose for Kwame Mensah' })).toBeDefined();
+    await waitFor(() => expect(sent.length).toBeGreaterThan(2));
+    expect(screen.queryByRole('button', { name: 'Write to them' })).toBeNull();
+  });
+
+  it('links an open course to its own list for whoever sees the names', async () => {
+    onPicks(
+      answers({ [`GET ${PICKS}`]: () => json(picksOf({ canChoose: false })) }),
+      '/app/events/ev_1/menu',
+    );
+
+    expect(
+      (await screen.findByRole('link', { name: 'Who hasn’t picked Main' })).getAttribute('href'),
+    ).toBe(`${LIST}?course=c_main`);
+  });
+
+  it('has no open course link without the names', async () => {
+    onPicks(
+      answers({ [`GET ${PICKS}`]: () => json(picksOf({ waiting: null, canChoose: false })) }),
+      '/app/events/ev_1/menu',
+    );
+
+    expect(await screen.findByRole('link', { name: 'See picks · Main' })).toBeDefined();
+    expect(screen.queryByRole('link', { name: 'Who hasn’t picked Main' })).toBeNull();
+  });
+});

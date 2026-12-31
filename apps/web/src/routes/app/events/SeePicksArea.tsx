@@ -6,6 +6,7 @@ import {
   type MenuCourse,
   type MenuDish,
   type OrganisationEvent,
+  type PickableGuest,
   type PicksCourse,
   type PicksRoomPerson,
   type PicksRow,
@@ -20,16 +21,19 @@ import {
   formatTimeOfDay,
   goesBackTo,
   hostCount,
+  leadsOwing,
+  leadsToWriteTo,
   listFormat,
   mealPickName,
   menuCourseOf,
   plateOf,
   showsDefaulted,
   waitingSplit,
+  writesFromPicks,
 } from '@soirely/domain';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 
 import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
@@ -37,9 +41,12 @@ import { useDeskTop } from '../../../deskTop.ts';
 import { useDialogKeys } from '../../../dialogFocus.ts';
 import { dateLocale } from '../../../i18n/index.ts';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
+import { useServerNow } from '../../../serverNow.ts';
+import { useFocusWhenGone } from '../../../stepFocus.ts';
 import { ChildrenTag } from '../menu/VariantParts.tsx';
 import { allergensInSentence } from './allergenWords.ts';
 import { closeDay } from './menuArea.ts';
+import { writingFromPicks, wroteFromPicks } from './messagesArea.ts';
 import { MovedHere } from './MovedHere.tsx';
 import '../../../components/SettingsParts.css';
 import '../../../components/eventsDesk.css';
@@ -50,6 +57,7 @@ import './menu.css';
 import './seePicks.css';
 
 const POLL_MS = 8000;
+const WAITING_ID = 'pk-waiting-title';
 
 type Load =
   | { kind: 'loading' }
@@ -129,6 +137,9 @@ export function SeePicksArea({ event }: { event: OrganisationEvent }) {
             waitingFor={waitingFor}
             onPicks={(picks) =>
               setLoad({ kind: 'loaded', picks, menu: load.menu, stale: false, refreshing: false })
+            }
+            onStale={() =>
+              setLoad((was) => (was.kind === 'loaded' ? { ...was, stale: true } : was))
             }
           />
         ) : (
@@ -228,6 +239,7 @@ function Picks({
   refreshing,
   waitingFor,
   onPicks,
+  onStale,
 }: {
   event: OrganisationEvent;
   picks: EventPicks;
@@ -236,6 +248,7 @@ function Picks({
   refreshing: boolean;
   waitingFor: string | null;
   onPicks: (picks: EventPicks) => void;
+  onStale: () => void;
 }) {
   const { t } = useTranslation();
   const allergens = useAllergens();
@@ -249,12 +262,29 @@ function Picks({
   const at = formatTimeOfDay(picks.updatedAt, dateLocale());
   const [askedFor] = useState(waitingFor);
 
+  const { state: arriving } = useLocation();
+  const [wrote] = useState(() => wroteFromPicks(arriving));
+  const write = useWriteToThem({ event, picks, course: askedFor, onPicks, onStale });
+  const writeButton = useRef<HTMLButtonElement>(null);
+  const returned = useRef(!wrote);
+
+  // A poll can take the button away while it holds focus (WCAG 2.2 SC 2.4.3).
+  useFocusWhenGone(write.offered, () => document.getElementById(WAITING_ID));
+
   useEffect(() => {
-    if (askedFor == null) return;
-    const heading = document.getElementById('pk-waiting-title');
+    if (askedFor == null || wrote) return;
+    const heading = document.getElementById(WAITING_ID);
     heading?.scrollIntoView();
     heading?.focus();
-  }, [askedFor]);
+  }, [askedFor, wrote]);
+
+  useEffect(() => {
+    if (returned.current || !write.known) return;
+    returned.current = true;
+    const target = writeButton.current ?? document.getElementById(WAITING_ID);
+    target?.scrollIntoView({ block: 'center' });
+    target?.focus();
+  }, [write.known]);
 
   const open = (next: Opened) => {
     setSaid(null);
@@ -480,11 +510,24 @@ function Picks({
       ))}
       {names && (
         <section className="desk-card pk-waiting" aria-labelledby="pk-waiting-title">
-          <h2 id="pk-waiting-title" className="pk-card-title" tabIndex={-1}>
-            {askedFor == null
-              ? t('seePicks.whoHasnt')
-              : t('seePicks.whoHasntOn', { course: courseName(askedFor) })}
-          </h2>
+          <div className="pk-waiting-head">
+            <h2 id={WAITING_ID} className="pk-card-title" tabIndex={-1}>
+              {askedFor == null
+                ? t('seePicks.whoHasnt')
+                : t('seePicks.whoHasntOn', { course: courseName(askedFor) })}
+            </h2>
+            {write.offered && (
+              <button
+                ref={writeButton}
+                type="button"
+                className="gs-pill is-secondary pk-act"
+                aria-disabled={write.busy || undefined}
+                onClick={write.press}
+              >
+                {t('guestList.writeToThem')}
+              </button>
+            )}
+          </div>
           {waiting.length === 0 && never.length === 0 && (
             <p className="mn-quiet">
               {askedFor == null
@@ -630,6 +673,104 @@ function Picks({
       )}
     </>
   );
+}
+
+/** sc-216604: who is written to is worked out afresh as it is pressed; with nobody left, no composer opens and the refreshed list says so. */
+function useWriteToThem({
+  event,
+  picks,
+  course,
+  onPicks,
+  onStale,
+}: {
+  event: OrganisationEvent;
+  picks: EventPicks;
+  course: string | null;
+  onPicks: (picks: EventPicks) => void;
+  onStale: () => void;
+}) {
+  const now = useServerNow();
+  const navigate = useNavigate();
+  const [withdrawn, setWithdrawn] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [listed, setListed] = useState<{ of: string; guests: PickableGuest[] } | null>(null);
+  const [failedAt, setFailedAt] = useState<string | null>(null);
+  const here = useRef(true);
+  const writes = !withdrawn && writesFromPicks(event, now);
+  const owing = writes ? leadsOwing(picks, course).join(' ') : '';
+  const retry = failedAt != null && failedAt !== picks.updatedAt ? picks.updatedAt : null;
+
+  useEffect(() => {
+    here.current = true;
+
+    return () => {
+      here.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (owing === '') return;
+    let current = true;
+
+    api.guestMessageGuests(event.id).then(
+      (guests) => {
+        if (!current) return;
+        setFailedAt(null);
+        setListed({ of: owing, guests });
+      },
+      () => {
+        if (current) setFailedAt(picks.updatedAt);
+      },
+    );
+
+    return () => {
+      current = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- updatedAt changes on every poll, and only a failed read is asked again on it
+  }, [event.id, owing, retry]);
+
+  const toHeading = () => document.getElementById(WAITING_ID)?.focus();
+
+  const press = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const [fresh, guests, held] = await Promise.all([
+        api.menuPicks(event.id),
+        api.guestMessageGuests(event.id),
+        api.event(event.id),
+      ]);
+      if (!here.current) return;
+      const allowed = writesFromPicks(held, now);
+      const leads = allowed ? leadsToWriteTo(fresh, course, guests) : [];
+
+      if (leads.length > 0) {
+        const { to, state } = writingFromPicks(event.id, leads, { course });
+        void navigate(to, { state });
+        return;
+      }
+      setWithdrawn(!allowed);
+      setListed({ of: leadsOwing(fresh, course).join(' '), guests });
+      onPicks(fresh);
+      toHeading();
+    } catch (failure) {
+      if (!here.current) return;
+      if (failure instanceof ApiError && (failure.status === 403 || failure.status === 404)) {
+        setWithdrawn(true);
+        toHeading();
+      } else onStale();
+    } finally {
+      if (here.current) setBusy(false);
+    }
+  };
+
+  return {
+    offered: owing !== '' && leadsToWriteTo(picks, course, listed?.guests ?? []).length > 0,
+    /** Whether anyone can be written to is settled, so focus coming back knows where to land. */
+    known: owing === '' || listed?.of === owing || failedAt != null,
+    busy,
+    press: () => void press(),
+  };
 }
 
 function Lock({ words }: { words: string }) {

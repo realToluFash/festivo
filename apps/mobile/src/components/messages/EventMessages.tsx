@@ -53,6 +53,7 @@ import {
   backInTheBox,
   hasMessageWords,
   keepWaitingNew,
+  leftMessages,
   latestWaitingNew,
   type WaitingNewMessage,
   deletedGroups,
@@ -588,6 +589,8 @@ function CountingOn({
 const NO_WARNINGS: readonly CreditsWarning[] = [];
 
 /** An event's Messages in the app, as its demo draws them: one pane at a time on a phone, the list and the pane side by side on an iPad. */
+const newsLeft = leftMessages<Draft>();
+
 export function EventMessages({
   event,
   kind,
@@ -597,6 +600,7 @@ export function EventMessages({
   opens,
   remind,
   onReminded,
+  fromPicks = false,
   onLeaveReminder,
   offline = null,
   moved = null,
@@ -617,11 +621,13 @@ export function EventMessages({
   onReplyBy?: ((opener: RefObject<ViewInstance | null>) => void) | undefined;
   /** The conversation it opens on, from the toast after Make live's Send them (sc-3971). */
   opens?: string | undefined;
-  /** The guest a New message opens with alone chosen, from Send reminder on their details (sc-155983). */
-  remind: string | null;
+  /** The guests a New message opens with chosen: one from Send reminder on their details (sc-155983), or the party leads from Write to them on the Menu (sc-216604). */
+  remind: readonly string[] | null;
   /** The reminder is open, so it isn't opened again. */
   onReminded: () => void;
-  /** Back from the reminder, to the guest's details it was opened from. */
+  /** Opened by Write to them: what is written waits in Messages when the host goes back to the Menu. */
+  fromPicks?: boolean;
+  /** Back from the reminder, to the guest's details or the Menu it was opened from. */
   onLeaveReminder: () => void;
   /** Now working in ‹name›. once a link from another organisation moved the account here, until the person moves on (sc-133431). */
   moved?: Switched | null;
@@ -724,11 +730,11 @@ export function EventMessages({
     takenDraft.current = null;
   }, [draft]);
   const [reminder, setReminder] = useState<Reminder>(null);
-  const [remindedOf, setRemindedOf] = useState<string | null>(null);
+  const [remindedOf, setRemindedOf] = useState<readonly string[] | null>(null);
   if (remind != null && remind !== remindedOf) {
     setRemindedOf(remind);
     if (writes) {
-      setDraft({ ...NEW_DRAFT, written: { ...BLANK, to: { kind: 'chosen', ids: [remind] } } });
+      setDraft({ ...NEW_DRAFT, written: { ...BLANK, to: { kind: 'chosen', ids: [...remind] } } });
       setOpen({ kind: 'new' });
       setReminder({ at: 'draft' });
     }
@@ -776,7 +782,30 @@ export function EventMessages({
   useEffect(() => forgetFocusAtZero, []);
   useEffect(() => forgetQueued, []);
 
-  const [waitingNews, setWaitingNews] = useState<readonly WaitingNewMessage<Draft>[]>([]);
+  const [waitingNews, setWaitingNews] = useState<readonly WaitingNewMessage<Draft>[]>(() =>
+    newsLeft.of(event.id),
+  );
+  const keepForMessages = useEffectEvent(() => {
+    if (!fromPicks) return;
+    const written =
+      open?.kind === 'new' &&
+      draft != null &&
+      draft.follows == null &&
+      !waits(draft.step) &&
+      !draft.scheduling &&
+      hasMessageWords(draft.written.subject, draft.written.message);
+    newsLeft.leave(
+      event.id,
+      written
+        ? keepWaitingNew(waitingNews, { id: draft.rowId ?? `left:${Date.now()}`, draft })
+        : waitingNews,
+    );
+  });
+  useEffect(() => {
+    newsLeft.taken(event.id);
+
+    return () => keepForMessages();
+  }, [event.id]);
   /** Counted so each refusal brings the kept attempts back, for when access returns (sc-217042). */
   const [refusals, setRefusals] = useState(0);
   const nextRow = useRef(0);
@@ -1489,7 +1518,7 @@ export function EventMessages({
   useReadOut(forbidden ? `${t('forbidden.title')}. ${t('forbidden.body')}` : null, {
     interrupts: true,
   });
-  // A reminder goes back to its guest from the iPad's panes upright too; on its side the sidebar's Guests does (sc-155983).
+  // A reminder goes back to its guest from the iPad's panes upright too; on its side the sidebar's Guests does (sc-155983), or Menu for Write to them (sc-216604).
   const goesBack = !forbidden && (pushes || (kind === 'tabletPortrait' && leavesReminder));
   const backLabel = t(
     open?.kind === 'reached' || queueFrom != null || leavesReminder
