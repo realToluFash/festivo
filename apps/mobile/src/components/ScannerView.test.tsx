@@ -78,6 +78,7 @@ vi.mock('react-native', () => {
   };
   return {
     Linking: { openSettings: device.openSettings },
+    Platform: { OS: 'ios' },
     Pressable: ({ children, testID, onPress }: Drawn) => (
       <button data-testid={testID} onClick={onPress}>
         {children}

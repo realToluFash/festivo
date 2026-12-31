@@ -73,6 +73,7 @@ vi.mock('react-i18next', () => {
 });
 vi.mock('react-native', () => ({
   Linking: {},
+  Platform: { OS: 'ios' },
   Pressable: ({ testID, onPress }: Drawn) => <button data-testid={testID} onClick={onPress} />,
   ScrollView: ({ children }: Drawn) => children,
   StyleSheet: { create: (styles: unknown) => styles },
