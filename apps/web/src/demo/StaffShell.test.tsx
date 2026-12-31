@@ -4,11 +4,15 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
+import { atPhoneWidth, atWideWidth } from '../test-widths.ts';
 
 const tested = config();
 
 beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
-afterEach(() => __setConfig(tested));
+afterEach(() => {
+  __setConfig(tested);
+  atWideWidth();
+});
 
 async function open(path: string, title = 'Staff'): Promise<void> {
   const router = createMemoryRouter(routes, {
@@ -40,8 +44,20 @@ describe('the Staff page’s Assistant (sc-213934 #221015)', () => {
     expect(screen.queryByRole('complementary', { name: 'Assistant' })).toBeNull();
   });
 
-  it('says the button in the Roster’s own language', async () => {
-    await open('roster?locale=es-ES', 'Personal');
-    expect(screen.getByRole('button', { name: 'Asistente' })).toBeTruthy();
+  it('moves to the top bar at a phone’s width', async () => {
+    atPhoneWidth();
+    await open('stations?state=populated');
+    const button = screen.getByRole('button', { name: 'Assistant' });
+    expect(button.closest('.today-side')).not.toBeNull();
+    expect(button.closest('.ev-crumb-row')).toBeNull();
+  });
+
+  it.each([
+    ['es-ES', 'Personal', 'Asistente'],
+    ['fr-FR', 'Équipe', 'Assistant'],
+    ['pt-BR', 'Equipa', 'Assistente'],
+  ])('says the button in the Roster’s own language, %s', async (locale, title, name) => {
+    await open(`roster?locale=${locale}`, title);
+    expect(screen.getByRole('button', { name })).toBeTruthy();
   });
 });
