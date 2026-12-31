@@ -379,7 +379,7 @@ export function ScanCodeScreen({
                 ? Math.round((room - insets.top - COLUMN_TOP) * STACKED_RESULT)
                 : open == null
                   ? room - placeTop
-                  : resultMost(height, placeTop + reserved, SIDES),
+                  : resultMost(layout, height, placeTop + reserved, SIDES),
             )}
           </View>
         </View>
@@ -445,7 +445,9 @@ export function ScanCodeScreen({
         pointerEvents="box-none"
         testID="scan.resultAt"
       >
-        {result(resultMost(height, ended ? bar : stacked ? regionEnd : placeTop + kept, foot))}
+        {result(
+          resultMost(layout, height, ended ? bar : stacked ? regionEnd : placeTop + kept, foot),
+        )}
       </View>
       {measured}
     </View>

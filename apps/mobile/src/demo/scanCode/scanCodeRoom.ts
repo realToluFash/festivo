@@ -15,6 +15,12 @@ export const SIDE_COLUMN = 420;
 const SIDE_FINDER = 360;
 const FOOT = 16;
 const RESULT_LEAST = 0.4;
+/** Beside the camera the tallest result drawn, two people and a notice, all but reaches the place kept for Got it. */
+const UNDER_PLACE: Record<CoverLayout, number> = {
+  phone: UNDER_NOTICE,
+  portrait: UNDER_NOTICE,
+  landscape: 4,
+};
 
 const FULL: Record<CoverLayout, number> = {
   phone: PHONE_FINDER,
@@ -63,8 +69,13 @@ export function finderIn({
 }
 
 /** How tall a result may stand before its party scrolls: never into the notice's place, with a notice up or without one, so nothing there answers a press meant for Got it. */
-export function resultMost(height: number, placeEnd: number, foot = 0): number {
-  return Math.floor(height - placeEnd - UNDER_NOTICE - foot);
+export function resultMost(
+  layout: CoverLayout,
+  height: number,
+  placeEnd: number,
+  foot = 0,
+): number {
+  return Math.floor(height - placeEnd - UNDER_PLACE[layout] - foot);
 }
 
 /** How tall all that is over the camera may stand at the accessibility text sizes: the brackets at their least, or a result, still fits under it. The same with a result open or not, so Got it never moves as one opens. */

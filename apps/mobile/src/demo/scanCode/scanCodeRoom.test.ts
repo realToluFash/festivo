@@ -37,6 +37,11 @@ it('leaves the brackets, or a result, their room under a head of any text size',
     const end = insets.top + headMost(height, insets, null);
 
     expect(height - end - 16).toBeGreaterThanOrEqual(PHONE_FINDER_LEAST);
-    expect(resultMost(height, end)).toBeGreaterThanOrEqual(Math.floor(height * 0.4) - 1);
+    expect(resultMost('phone', height, end)).toBeGreaterThanOrEqual(Math.floor(height * 0.4) - 1);
   }
+});
+
+it('keeps a result out of the notice’s place, and closer to it beside the camera', () => {
+  expect(resultMost('phone', 667, 322)).toBe(667 - 322 - 16);
+  expect(resultMost('landscape', 834, 430, 16)).toBe(834 - 430 - 16 - 4);
 });
