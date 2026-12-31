@@ -1,4 +1,4 @@
-import { type ComponentProps, type ReactNode, createContext, useContext } from 'react';
+import { type ComponentProps, type ReactNode, type Ref, createContext, useContext } from 'react';
 import {
   Platform,
   type StyleProp,
@@ -11,7 +11,7 @@ import {
 import Svg, { Circle, Path } from 'react-native-svg';
 
 import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
-import { Text, type TextProps, TitleCap } from '../../components/Text.tsx';
+import { Text, type TextHandle, type TextProps, TitleCap } from '../../components/Text.tsx';
 import { titleWithInkRoom } from '../../components/titleWidth.ts';
 import { capUnderTitle } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
@@ -74,14 +74,19 @@ export function DottedParts({
   size,
   line = 1.35,
   ink = tokens.colorInkSecondary,
+  weight = 'regular',
+  after = weight,
 }: {
   parts: readonly string[];
   size: number;
   line?: number;
   ink?: string;
+  weight?: NonNullable<TextProps['weight']>;
+  /** The weight of what follows the first part, where it is what tells two lines apart. */
+  after?: NonNullable<TextProps['weight']>;
 }) {
   const gap = Math.round(size * DOT_ROOM * Math.min(Math.max(useTextScale(), 1), 3));
-  const words = { size, line, ink, figures: true };
+  const words = { size, line, ink, weight, figures: true };
   const [only, ...more] = parts;
 
   if (only != null && more.length === 0) return <Words {...words}>{unitsKept(only)}</Words>;
@@ -96,7 +101,9 @@ export function DottedParts({
                 ·
               </Words>
             )}
-            <Words {...words}>{unitsKept(part)}</Words>
+            <Words {...words} weight={index === 0 ? weight : after}>
+              {unitsKept(part)}
+            </Words>
           </View>
         ))}
       </View>
@@ -332,6 +339,7 @@ export function CardHeading({
   title,
   said,
   end,
+  titleRef,
   ref,
 }: {
   glyph: StageGlyph;
@@ -339,6 +347,8 @@ export function CardHeading({
   /** The title aloud, with what its end shows. */
   said?: string | undefined;
   end?: ReactNode;
+  /** The words, for a screen reader's focus. */
+  titleRef?: Ref<TextHandle> | undefined;
   ref?: Placed | undefined;
 }) {
   const stacked = useStacked();
@@ -349,6 +359,7 @@ export function CardHeading({
         <Tile glyph={glyph} />
       </AtFirstLine>
       <Words
+        ref={titleRef}
         size={17}
         weight="bold"
         tracking={-0.01}

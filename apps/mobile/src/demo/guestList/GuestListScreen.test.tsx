@@ -72,7 +72,17 @@ vi.mock('../../components/Screen.tsx', () => ({ SETTLED_MS: 0 }));
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }));
-vi.mock('../../components/ReadOut.tsx', () => ({ readOut: (words: string) => aloud.push(words) }));
+vi.mock('../../components/ReadOut.tsx', async () => {
+  const { useEffect } = await import('react');
+
+  return {
+    readOut: (words: string) => aloud.push(words),
+    useReadOut: (words: string | null) =>
+      useEffect(() => {
+        if (words != null) aloud.push(words);
+      }, [words]),
+  };
+});
 vi.mock('../../components/screenReaderFocus.ts', () => ({
   moveScreenReaderFocus: vi.fn(),
   useScreenReaderOn: () => false,
@@ -838,6 +848,18 @@ describe('a reminder prepared offline (sc-190522)', () => {
 
       expect(tries()).toEqual(['09:36', 214, 'Offline · as of 09:36']);
       expect(tries()).toEqual([null, 213]);
+    },
+  );
+
+  it.each(['phone', 'portrait', 'landscape'] as const)(
+    'reads how many a search shows, and nothing once it is cleared, %s',
+    (layout) => {
+      draw('top', layout);
+      aloud.length = 0;
+      act(() => seen().list.onTyped('Nwosu'));
+      act(() => seen().list.onTyped('Nwosu zz'));
+      act(() => seen().list.onTyped(''));
+      expect(aloud).toEqual(['3 of 1,000 shown', '0 of 1,000 shown']);
     },
   );
 

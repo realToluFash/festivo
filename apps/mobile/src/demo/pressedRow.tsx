@@ -1,5 +1,7 @@
 import { type ComponentProps, type Ref, useMemo } from 'react';
-import { Pressable as PlainPressable, type ViewInstance } from 'react-native';
+import type { ViewInstance } from 'react-native';
+
+import { TapPressable } from '../components/TapPressable.tsx';
 
 const rows = new WeakSet<object>();
 const wholes = new WeakSet<object>();
@@ -27,7 +29,7 @@ export function useWholeRow(ref?: Ref<ViewInstance>) {
   return useMemo(() => marks(wholes, ref), [ref]);
 }
 
-/** React Native's own, which a phone's page knows for what is pressed in it (phoneFoot.tsx). */
-export function Pressable({ ref, ...props }: ComponentProps<typeof PlainPressable>) {
-  return <PlainPressable {...props} ref={usePressedRow(ref)} />;
+/** A tap alone presses it, and a phone's page knows it for what is pressed in it (phoneFoot.tsx). */
+export function Pressable({ ref, ...props }: ComponentProps<typeof TapPressable>) {
+  return <TapPressable {...props} ref={usePressedRow(ref)} />;
 }

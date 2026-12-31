@@ -56,6 +56,7 @@ import { EventThumb } from '../../components/EventThumb.tsx';
 import { type Shown, rowLine } from './EventsModel.ts';
 import { AREAS, type AreaKey, MORE_AREAS, PHONE_TABS } from './EventsSample.ts';
 import { AREA_WORDS, COMING, W } from './EventsWords.ts';
+import { eventsBehind } from '../eventsHome/eventsBehind.ts';
 import { SecondaryButton } from '../../components/Buttons.tsx';
 import { RUN_EVENT, RW as RUN_WORDS } from '../runView/runViewModel.ts';
 import { NW, nightWayIn } from '../night/nightModel.ts';
@@ -101,7 +102,7 @@ function useFrameI18n() {
 }
 
 export function backToEvents(): void {
-  router.dismissTo('/demo/events');
+  if (!eventsBehind.goBack()) router.dismissTo('/demo/events');
 }
 
 export interface EventToast {

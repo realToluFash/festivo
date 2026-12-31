@@ -16,7 +16,11 @@ import type { Deadline, DeadlineKind, HomeEvent, RunItem } from './todayHomeSamp
 export const READER_ZONE = 'Europe/London';
 const WINDOW = 7;
 
-const TASKS: ReadonlySet<DeadlineKind> = new Set(['shareTables', 'finalNumbers', 'kitchenChanges']);
+export const TASKS: ReadonlySet<DeadlineKind> = new Set([
+  'shareTables',
+  'finalNumbers',
+  'kitchenChanges',
+]);
 const AUTOMATIC: ReadonlySet<DeadlineKind> = new Set(['repliesClose', 'picksClose']);
 
 const started = (event: HomeEvent, now: Date) => Date.parse(event.startsAt) <= now.getTime();
@@ -28,27 +32,39 @@ export const isLive = (event: HomeEvent, now: Date) =>
 export const todayAt = (now: Date) => wallDay(now, READER_ZONE);
 export const greetingNow = (now: Date): Greeting => greetingIn(now, READER_ZONE);
 
-const firstDay = (event: HomeEvent) => wallDay(event.startsAt, event.zone);
-const lastDay = (event: HomeEvent) => wallDay(event.endsAt, event.zone);
+type Dated = Pick<HomeEvent, 'startsAt' | 'endsAt' | 'zone'>;
+
+const firstDay = (event: Dated) => wallDay(event.startsAt, event.zone);
+const lastDay = (event: Dated) => wallDay(event.endsAt, event.zone);
 
 export interface DayOf {
   day: number;
   total: number;
 }
 
-function dayOf(event: HomeEvent, day: string): DayOf | null {
+function dayOf(event: Dated, day: string): DayOf | null {
   const total = daysBetween(firstDay(event), lastDay(event)) + 1;
 
   return total === 1 ? null : { day: daysBetween(firstDay(event), day) + 1, total };
 }
 
-export const dayNow = (event: HomeEvent, now: Date) => dayOf(event, wallDay(now, event.zone));
+export const dayNow = (event: Dated, now: Date) => dayOf(event, wallDay(now, event.zone));
 
 const byStart = (a: HomeEvent, b: HomeEvent) =>
   Date.parse(a.startsAt) - Date.parse(b.startsAt) || a.name.localeCompare(b.name);
 
+const liveOf = (events: readonly HomeEvent[], now: Date) =>
+  events.filter((event) => isLive(event, now)).sort(byStart);
+
 export const leadOf = (events: readonly HomeEvent[], now: Date): HomeEvent | null =>
-  events.filter((event) => isLive(event, now)).sort(byStart)[0] ?? null;
+  liveOf(events, now)[0] ?? null;
+
+export const alsoLiveOf = (events: readonly HomeEvent[], now: Date): HomeEvent[] =>
+  liveOf(events, now).slice(1);
+
+/** What leaves Your events between two hours. */
+export const endingBy = (events: readonly HomeEvent[], now: Date, to: Date): HomeEvent[] =>
+  events.filter((event) => !over(event, now) && over(event, to));
 
 export type Group = 'overdue' | 'soon' | 'later';
 

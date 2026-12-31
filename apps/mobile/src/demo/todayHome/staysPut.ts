@@ -20,7 +20,7 @@ export function movedBy(was: readonly Seen[], topOf: (key: string) => number | n
   return 0;
 }
 
-function topInWindow(node: ViewInstance | null | undefined): number | null {
+export function topInWindow(node: ViewInstance | null | undefined): number | null {
   let top: number | null = null;
   node?.measureInWindow((_x, y, _wide, tall) => {
     if (tall > 0) top = y;

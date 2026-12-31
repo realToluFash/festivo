@@ -77,10 +77,10 @@ export function useTabletList(
     return {
       offset,
       scrolls,
-      /** A list mounted anew is already at its top, so it sends no scroll to say so. */
-      atTop: () => {
-        offset.current = 0;
-        y.setValue(0);
+      /** A list mounted anew is already where it opens, so it sends no scroll to say so. */
+      mountsAt: (at: number) => {
+        offset.current = at;
+        y.setValue(at);
       },
       onScroll: Animated.event([{ nativeEvent: { contentOffset: { y } } }], {
         useNativeDriver: false,

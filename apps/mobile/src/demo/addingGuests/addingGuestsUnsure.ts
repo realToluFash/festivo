@@ -1,3 +1,5 @@
+import { wallDayNumber } from '@soirely/domain';
+
 import type { Sent } from '../addGuest/guestFormRules.ts';
 import type { Batch } from './addingGuestsRules.ts';
 import type { Source } from './addingGuestsStates.ts';
@@ -43,6 +45,22 @@ export function asked(all: readonly Unsure[], key: string): readonly Unsure[] {
   return one?.stands === 'unsure'
     ? changedAt(all, key, (was) => ({ ...was, stands: 'checking' }))
     : all;
+}
+
+/** The minute a list is read at, in its event's own time zone. */
+export interface ReadAt {
+  now: string;
+  timeZone: string;
+}
+
+export type SentDay = 'today' | 'yesterday' | 'before';
+
+/** The event's calendar day a save was sent on, which its words go by. Whether it can still be checked goes by the hours since: where the clocks change the two part. */
+export function sentOn({ sentAt }: Pick<Asked, 'sentAt'>, { now, timeZone }: ReadAt): SentDay {
+  const days = wallDayNumber(now, timeZone) - wallDayNumber(sentAt, timeZone);
+  if (days <= 0) return 'today';
+
+  return days === 1 ? 'yesterday' : 'before';
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;

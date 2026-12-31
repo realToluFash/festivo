@@ -69,6 +69,10 @@ export interface Visit {
   rests: Readonly<Record<string, Rest | null>>;
   /** Saves left before anybody could confirm them. */
   unsure: Readonly<Record<string, readonly Unsure[]>>;
+  /** Saves asked about whose answers are still to come, as they stood when asked. */
+  asking: Readonly<Record<string, readonly Unsure[]>>;
+  /** Saves found too late for their notice: their guests come with the next read of the list. */
+  unread: Readonly<Record<string, readonly Unsure[]>>;
 }
 
 export const NO_VISIT: Visit = {
@@ -83,6 +87,8 @@ export const NO_VISIT: Visit = {
   letters: {},
   rests: {},
   unsure: {},
+  asking: {},
+  unread: {},
 };
 
 const AS_SET: Switches = { guestsWrite: true, muted: [] };

@@ -102,6 +102,7 @@ export function NoEventsYet({ organisation, speech }: { organisation: string; sp
         tracking={-0.01}
         accessible
         heading
+        centred
         style={styles.noneTitle}
       >
         {story('noEvents')}
@@ -149,6 +150,6 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
     boxShadow: '0 1px 2px rgba(13,13,18,0.05)',
   },
-  noneTitle: { marginTop: tokens.spacePillEnd, textAlign: 'center' },
+  noneTitle: { marginTop: tokens.spacePillEnd },
   noneLine: { maxWidth: 300, marginTop: tokens.spaceXs, textAlign: 'center' },
 });

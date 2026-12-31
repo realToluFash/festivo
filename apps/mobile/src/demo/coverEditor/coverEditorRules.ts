@@ -310,6 +310,17 @@ export function frameAcross(photo: Photo, surface: number): number {
   return Math.floor(fits / 8) * 8;
 }
 
+/** Between the parts of the column under the photo. */
+export const COLUMN_GAP = 8;
+
+/** Whether the first line of the words from `top` to `foot` is out of view, or under the fade, with their column at its top. */
+export function startsOut(
+  { top, foot, first }: { top: number; foot: number; first: number },
+  { room, fade }: { room: number; fade: number },
+): boolean {
+  return room > 0 && foot > room && top + first > room - fade;
+}
+
 const STAGE_CLEAR = 16;
 
 /** The least the dark surface is: the whole frame, and a strip of the photo above and under it. */
@@ -691,6 +702,19 @@ export function warningRest(
   return held(least > at.preview.top - WARNING_GAP ? highest : least);
 }
 
+/** After the page has turned, the least it has to move for a warning that was in view to be read again; null while it still can be, or once the page shows all of it there is room for. */
+export function warningKept(
+  { lines, needsTo = lines.foot }: Pick<WarningAt, 'lines' | 'needsTo'>,
+  { offset, room }: { offset: number; room: number },
+): number | null {
+  // `warningRest` leaves the page up to a rounded LEAD_GAP above words there is no room for.
+  const atLead = offset > lines.top - LEAD_GAP - 1;
+  if (offset <= lines.top && (atLead || offset + room >= needsTo)) return null;
+  const rest = offset > lines.top ? lines.top : Math.min(Math.ceil(needsTo - room), lines.top);
+
+  return Math.abs(rest - offset) < 1 ? null : rest;
+}
+
 export function partChanged(flow: Flow): boolean {
   return (
     isDraft(flow) ||
@@ -889,7 +913,7 @@ export const STATES: Record<CoverState, StateStart> = {
   open: {
     board: '03',
     title: 'The editor, as it opens',
-    what: 'A photo 4032 by 3024, centred and filling the frame; drag, pinch, the rail and the arrows. At the accessibility sizes on a phone the event’s line is the last thing under the photo (screens 20, 22 and 23)',
+    what: 'A photo 4032 by 3024, centred and filling the frame; drag, pinch, the rail and the arrows. At the accessibility sizes on a phone the event’s line is the last thing under the photo (screens 20, 22 and 23), and a button beside Cancel leads to it and back (231 to 233)',
     group: 'path',
     host: 'event',
     flow: inEditor(flowOf(NO_COVER), 'wide', FILLED),

@@ -172,7 +172,8 @@ export function ReplyBySheet({
       {
         title: t('replyBy.label'),
         mode: 'date',
-        field: { date: day ?? today, time: CLOSES_AT },
+        field: { date: day ?? '', time: CLOSES_AT },
+        opensOn: { date: today, time: CLOSES_AT },
         take: ({ date }) => take(date),
       },
       setPicking,

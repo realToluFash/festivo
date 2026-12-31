@@ -15,6 +15,7 @@ import es from '../../i18n/locales/es.json';
 import fr from '../../i18n/locales/fr.json';
 import pt from '../../i18n/locales/pt.json';
 import type { Language } from '../addingGuests/addingGuestsWords.ts';
+import { EVENTS_STORY } from '../eventsHome/eventsHomeStory.ts';
 import { LOCALE } from '../overviewStages/eventNamed.ts';
 
 export { type Language, languageOf } from '../addingGuests/addingGuestsWords.ts';
@@ -40,6 +41,15 @@ const STORY = {
     passedAutomaticSaid:
       '{{time}}. {{title}}. {{event}}. {{owner}}. The scheduled time has passed.',
     live: 'Live',
+    ended: '{{event}} has ended.',
+    alsoLive: {
+      over: 'Also live',
+      said: 'Also live: {{event}}. Go to Your events.',
+      count_one: '{{count, number}} more live event',
+      count_other: '{{count, number}} more live events',
+      countSaid_one: '{{count, number}} other event is live. Go to Your events.',
+      countSaid_other: '{{count, number}} other events are live. Go to Your events.',
+    },
     planned: 'Planned',
     plannedAt: 'Planned {{time}},',
     plannedOn: 'Planned {{time}},',
@@ -88,6 +98,17 @@ const STORY = {
     passedAutomaticSaid:
       '{{time}}. {{title}}. {{event}}. {{owner}}. La hora prevista ya ha pasado.',
     live: es.todayScreen.liveNow,
+    ended: '{{event}} ha terminado.',
+    alsoLive: {
+      over: 'También en curso',
+      said: 'También en curso: {{event}}. Ir a Sus eventos.',
+      count_one: '{{count, number}} evento más en curso',
+      count_other: '{{count, number}} eventos más en curso',
+      count_many: '{{count, number}} de eventos más en curso',
+      countSaid_one: 'Hay {{count, number}} evento más en curso. Ir a Sus eventos.',
+      countSaid_other: 'Hay {{count, number}} eventos más en curso. Ir a Sus eventos.',
+      countSaid_many: 'Hay {{count, number}} de eventos más en curso. Ir a Sus eventos.',
+    },
     planned: 'Previsto',
     plannedAt: 'Hora prevista: {{time}};',
     plannedOn: 'Hora prevista: {{time}};',
@@ -107,7 +128,7 @@ const STORY = {
     nextSaid: '{{event}}. A continuación: «{{title}}». {{when}}. {{status}}.',
     noEvents: 'Aún no hay eventos',
     noEventsLine:
-      'En la organización {{organisation}}, alguien con el rol Propietario puede crear un evento o darle acceso a uno. Aquí verá los eventos a los que tenga acceso.',
+      'En la organización {{organisation}}, una persona con el rol Propietario puede crear un evento o darle acceso a uno. Aquí verá los eventos a los que tenga acceso.',
     kind: {
       repliesClose: 'Fin del plazo de respuesta',
       picksClose: 'Fin del plazo de elección',
@@ -138,6 +159,18 @@ const STORY = {
     passedSaid: '{{time}}. {{title}}. {{event}}. L’heure prévue est passée.',
     passedAutomaticSaid: '{{time}}. {{title}}. {{event}}. {{owner}}. L’heure prévue est passée.',
     live: fr.todayScreen.liveNow,
+    ended: 'L’événement {{event}} est terminé.',
+    alsoLive: {
+      over: 'Aussi en cours',
+      said: 'Aussi en cours\u00a0: {{event}}. Aller à Vos événements.',
+      count_one: '{{count, number}} autre événement en cours',
+      count_other: '{{count, number}} autres événements en cours',
+      count_many: '{{count, number}} d’autres événements en cours',
+      countSaid_one: '{{count, number}} autre événement en cours. Aller à Vos événements.',
+      countSaid_other: '{{count, number}} autres événements sont en cours. Aller à Vos événements.',
+      countSaid_many:
+        '{{count, number}} d’autres événements sont en cours. Aller à Vos événements.',
+    },
     planned: 'Prévu',
     plannedAt: 'Prévu à {{time}},',
     plannedOn: 'Prévu {{time}},',
@@ -154,7 +187,7 @@ const STORY = {
     nextSaid: '{{event}}. Ensuite\u00a0: «\u00a0{{title}}\u00a0». {{when}}. {{status}}.',
     noEvents: 'Aucun événement pour le moment',
     noEventsLine:
-      'Dans l’organisation {{organisation}}, une personne ayant le rôle Propriétaire peut créer un événement ou vous donner accès à un événement. Les événements auxquels vous avez accès s’afficheront ici.',
+      'Dans l’organisation {{organisation}}, une personne ayant le rôle Propriétaire peut créer un événement ou vous donner accès à un événement existant. Les événements auxquels vous avez accès s’affichent ici.',
     kind: {
       repliesClose: 'Clôture des réponses',
       picksClose: 'Clôture des choix',
@@ -185,6 +218,17 @@ const STORY = {
     passedSaid: '{{time}}. {{title}}. {{event}}. A hora prevista já passou.',
     passedAutomaticSaid: '{{time}}. {{title}}. {{event}}. {{owner}}. A hora prevista já passou.',
     live: pt.todayScreen.liveNow,
+    ended: '{{event}} terminou.',
+    alsoLive: {
+      over: 'Também a decorrer',
+      said: 'Também a decorrer: {{event}}. Ir para Os seus eventos.',
+      count_one: 'Mais {{count, number}} evento a decorrer',
+      count_other: 'Mais {{count, number}} eventos a decorrer',
+      count_many: 'Mais {{count, number}} de eventos a decorrer',
+      countSaid_one: 'Há mais {{count, number}} evento a decorrer. Ir para Os seus eventos.',
+      countSaid_other: 'Há mais {{count, number}} eventos a decorrer. Ir para Os seus eventos.',
+      countSaid_many: 'Há mais {{count, number}} de eventos a decorrer. Ir para Os seus eventos.',
+    },
     planned: 'Previsto',
     plannedAt: 'Hora prevista: {{time}};',
     plannedOn: 'Hora prevista: {{time}};',
@@ -204,7 +248,7 @@ const STORY = {
     nextSaid: '{{event}}. A seguir: «{{title}}». {{when}}. {{status}}.',
     noEvents: 'Ainda não há eventos',
     noEventsLine:
-      'Na organização {{organisation}}, quem tem a função Proprietário pode criar um evento ou dar-lhe acesso a um. Os eventos a que tiver acesso aparecem aqui.',
+      'Na organização {{organisation}}, alguém com a função Proprietário pode criar um evento ou dar-lhe acesso a um evento existente. Os eventos a que tem acesso aparecem aqui.',
     kind: {
       repliesClose: 'Fim do prazo de resposta',
       picksClose: 'Fim do prazo de escolha',
@@ -216,7 +260,7 @@ const STORY = {
   },
 } as const;
 
-type Leaves<T, Before extends string = ''> = {
+export type Leaves<T, Before extends string = ''> = {
   [Key in keyof T & string]: T[Key] extends string
     ? `${Before}${Key extends `${infer Name}_${'one' | 'other'}` ? Name : Key}`
     : Leaves<T[Key], `${Before}${Key}.`>;
@@ -226,7 +270,11 @@ export type StoryKey = Leaves<(typeof STORY)['en']>;
 
 const APP = { en, es, fr, pt } as const;
 
-const wordsOf = (language: Language) => ({ ...APP[language], todayDemo: STORY[language] });
+const wordsOf = (language: Language) => ({
+  ...APP[language],
+  todayDemo: STORY[language],
+  eventsDemo: EVENTS_STORY[language],
+});
 
 export interface Speech {
   language: Language;
@@ -320,6 +368,10 @@ export function datesOf(
     last: shortDay(last, today, speech),
   });
 }
+
+/** Its first letter as the middle of a sentence has it. English weekdays keep their capital there. */
+export const midSentence = (words: string, { language, locale }: Speech): string =>
+  language === 'en' ? words : `${words.charAt(0).toLocaleLowerCase(locale)}${words.slice(1)}`;
 
 export function farOff(days: number, { t }: Speech): string {
   return days === 1 ? t('todayScreen.tomorrow') : t('todayScreen.inDays', { count: days });
