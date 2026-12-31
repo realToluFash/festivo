@@ -52,6 +52,10 @@ vi.mock('../../components/Text.tsx', async () => {
   return { Text: (await drawn()).Drawn, TitleCap: createContext(null) };
 });
 vi.mock('../../components/Title.tsx', async () => (await drawn()).TITLE);
+vi.mock('../../components/screenReaderFocus.ts', () => ({
+  moveScreenReaderFocus: () => undefined,
+  useScreenReaderOn: () => false,
+}));
 vi.mock('../../components/settingsShell.ts', async () => (await drawn()).SHELL);
 vi.mock('../DemoScreen.tsx', () => ({ goBack: () => undefined }));
 vi.mock('../Welcome.tsx', () => ({ useCoverStatusBar: () => undefined }));
