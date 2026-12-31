@@ -59,10 +59,11 @@ const { Drawn, Pressed, flat } = vi.hoisted(() => {
     if (view != null)
       Object.assign(view, {
         measureInWindow: (at: (x: number, y: number, wide: number, height: number) => void) => {
-          const { y, height } = device.places[view.dataset.testid ?? view.textContent ?? ''] ?? {
-            y: 0,
-            height: 0,
-          };
+          const words = view.textContent ?? '';
+          const named = view.dataset.testid ?? '';
+          const starts = Object.keys(device.places).find((one) => words.startsWith(one)) ?? '';
+          const { y, height } = device.places[named] ??
+            device.places[starts] ?? { y: 0, height: 0 };
           at(0, y, 393, height);
         },
       });
@@ -478,14 +479,23 @@ describe('who a sent message reached', () => {
   ] as const)(
     'goes on to a guest only as far as it has to: what can be done %s',
     (_, y, height, scrolls) => {
-      device.places[`${RECEIPT}.listHead`] = { y: y - 30, height: 50 };
-      device.places[`${RECEIPT}.group.noEmail`] = { y, height };
+      device.places['Everyone · 66'] = { y: y - 30, height: 50 };
+      device.places['No email address · 1'] = { y, height };
       device.places['Abiodun Salako'] = { y: 520, height: 22 };
       open('who-address-added');
 
       expect(device.scrolls).toEqual(scrolls);
     },
   );
+
+  it('names each guest and no whole group, which TalkBack would read in one go', () => {
+    open('who');
+    const named = (view: Element) =>
+      [...view.querySelectorAll<HTMLElement>('[data-testid]')].map(({ dataset }) => dataset.testid);
+    const around = named(there(RECEIPT)).filter((one) => named(there(one ?? '')).length > 20);
+
+    expect(around).toEqual([]);
+  });
 
   it('goes to its rule, and takes the screen reader there', async () => {
     open('who');
