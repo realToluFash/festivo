@@ -2,7 +2,6 @@ import { type ReactNode, useRef, useState } from 'react';
 import { ScrollView, type ScrollViewInstance, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { heardOnly } from '../../components/heardOnly.ts';
 import { DoorGlyph, MarkSlot } from '../../components/ReplyMark.tsx';
 import { breakableName } from '../../kit/nameBreaks.ts';
 import type { CoverLayout } from '../../components/TodayCover.tsx';
@@ -12,6 +11,7 @@ import { WideButton } from '../addingGuests/AddingGuestsParts.tsx';
 import { MoreFade } from '../automaticMessages/AutomaticParts.tsx';
 import { LOOK, type Sizes, useBarFlash } from '../coverEditor/CoverEditorKit.tsx';
 import { NoticeCard } from '../guestPage/GuestPageParts.tsx';
+import { HeardAsOne } from '../HeardAsOne.tsx';
 import {
   Hairline,
   JewelDisc,
@@ -223,10 +223,10 @@ function PersonRow({
               <MarkSlot kind={row.mark} side={look.mark} />
             )}
           </View>
-          <View
-            style={styles.name}
-            {...heardOnly()}
-            accessibilityLabel={[row.name, row.seat, row.line].filter(Boolean).join(', ')}
+          <HeardAsOne
+            said={[row.name, row.seat, row.line].filter(Boolean).join(', ')}
+            place={styles.name}
+            style={styles.nameLines}
           >
             <Wording size={look.name} weight={look.weight}>
               {breakableName(row.name)}
@@ -236,15 +236,17 @@ function PersonRow({
                 {row.seat}
               </Wording>
             )}
-          </View>
+          </HeardAsOne>
         </View>
         {!under && action}
       </View>
       <View style={styles.lines}>
         {under && acts && <View style={styles.actionUnder}>{action}</View>}
-        <Wording size={look.line} line={1.4} ink={tokens.colorInkSecondary} figures>
-          {row.line}
-        </Wording>
+        <View importantForAccessibility="no-hide-descendants">
+          <Wording size={look.line} line={1.4} ink={tokens.colorInkSecondary} figures>
+            {row.line}
+          </Wording>
+        </View>
         {acts && (
           <View style={styles.undoLine}>
             {row.arrivedAt != null && (
@@ -338,10 +340,10 @@ function RowAction({
         </View>
       </View>
       {arrived && (
-        <View
+        <HeardAsOne
+          said={t('checkIn.arrivedAt', { time: row.arrivedAt })}
+          place={styles.fills}
           style={[styles.arrived, under && styles.arrivedUnder]}
-          {...heardOnly()}
-          accessibilityLabel={t('checkIn.arrivedAt', { time: row.arrivedAt })}
           testID={`scan.arrived.${row.id}`}
         >
           <View style={styles.arrivedWord}>
@@ -353,7 +355,7 @@ function RowAction({
           <Words size={13} line={1.2} weight="medium" ink={tokens.colorInkSecondary} figures>
             {row.arrivedAt ?? ''}
           </Words>
-        </View>
+        </HeardAsOne>
       )}
     </View>
   );
@@ -444,7 +446,8 @@ const styles = StyleSheet.create({
   across: { flexDirection: 'row', alignItems: 'center', gap: GAP },
   markAndName: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'flex-start', gap: GAP },
   slot: { width: SLOT, paddingTop: 1 },
-  name: { flex: 1, minWidth: 0, gap: 2 },
+  name: { flex: 1, minWidth: 0 },
+  nameLines: { gap: 2 },
   lines: { paddingLeft: NAME_IN, marginTop: 2, gap: 2 },
   action: { flexShrink: 0 },
   actionUnder: { flexDirection: 'row', marginTop: 8, marginBottom: 6 },
@@ -452,6 +455,7 @@ const styles = StyleSheet.create({
   unseen: { position: 'absolute', left: 0, top: 0, opacity: 0 },
   checkOnPhone: { minHeight: 52, borderRadius: 26, paddingHorizontal: 14, gap: 6 },
   checkOnPad: { minHeight: 44, borderRadius: 22, paddingHorizontal: 14, gap: 6 },
+  fills: { flexGrow: 1 },
   arrived: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: 3 },
   arrivedUnder: { alignItems: 'flex-start' },
   arrivedWord: { flexDirection: 'row', alignItems: 'center', gap: 5 },

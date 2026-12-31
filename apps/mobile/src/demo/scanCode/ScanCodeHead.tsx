@@ -1,11 +1,11 @@
 import { eventDayOf, eventDaysBetween, wallDay, wallOfZoned } from '@soirely/domain';
 import { StyleSheet, View } from 'react-native';
 
-import { heardOnly } from '../../components/heardOnly.ts';
 import { clockOf } from '../../kit/checkIn.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
 import { NoticeCard } from '../guestPage/GuestPageParts.tsx';
+import { HeardAsOne } from '../HeardAsOne.tsx';
 import { Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
 import { Wording } from '../WholeLine.tsx';
 import { useSpeech } from '../writeToGuests/WriteSpeech.tsx';
@@ -75,7 +75,7 @@ export function DoorCard({ door }: { door: Door }) {
 
   return (
     <View style={styles.card}>
-      <View style={styles.now} {...heardOnly()} accessibilityLabel={nowSaid(t, door)}>
+      <HeardAsOne said={nowSaid(t, door)} style={styles.now}>
         <View style={[styles.dot, { width: dot, height: dot, borderRadius: dot / 2 }]} />
         <Words size={13} weight="semibold">
           {t('eventsScreen.happeningNow')}
@@ -83,20 +83,15 @@ export function DoorCard({ door }: { door: Door }) {
         <Words size={13} ink={tokens.colorInkSecondary} figures>
           {`· ${t('todayScreen.dayOfCapital', dayNow(door.now))}`}
         </Words>
-      </View>
-      <View
-        style={styles.count}
-        {...heardOnly()}
-        accessibilityLabel={countWords(t, door) ?? ''}
-        testID="scan.count"
-      >
+      </HeardAsOne>
+      <HeardAsOne said={countWords(t, door) ?? ''} style={styles.count} testID="scan.count">
         <Words size={28} line={1.15} weight="bold" tracking={-0.01} figures>
           {t('checkIn.countFigure', { count: attended, expected })}
         </Words>
         <Words size={15} weight="medium" ink={tokens.colorInkSecondary}>
           {t('checkIn.countWord', { count: attended })}
         </Words>
-      </View>
+      </HeardAsOne>
       <View style={styles.track}>
         <View style={[styles.share, { width: `${(100 * attended) / expected}%` }]} />
       </View>

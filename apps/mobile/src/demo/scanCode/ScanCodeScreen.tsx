@@ -2,7 +2,6 @@ import { type ReactNode, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { heardOnly } from '../../components/heardOnly.ts';
 import {
   CameraTop,
   CountChip,
@@ -16,6 +15,7 @@ import { CAMERA_TOP, FINDER_GAP, HINT, UPRIGHT_HEAD_TOP } from '../../kit/scanLa
 import { tokens } from '../../theme/tokens.ts';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
 import { NoticeCard } from '../guestPage/GuestPageParts.tsx';
+import { HeardAsOne } from '../HeardAsOne.tsx';
 import { EventNamed } from '../overviewStages/EventNamed.tsx';
 import { eventNamed } from '../overviewStages/eventNamed.ts';
 import { Mark, useMarkSize, useStacked, useTextScale } from '../overviewStages/StageMarks.tsx';
@@ -470,19 +470,14 @@ function PointHere({ words }: { words: string }) {
   const mark = useMarkSize(28);
 
   return (
-    <View
-      style={styles.pointHere}
-      {...heardOnly()}
-      accessibilityLabel={words}
-      testID="scan.pointHere"
-    >
+    <HeardAsOne said={words} style={styles.pointHere} testID="scan.pointHere">
       <View style={[styles.disc, { width: disc, height: disc, borderRadius: disc / 2 }]}>
         <Mark name="camera" size={mark} ink={tokens.colorAccent} weight={2} />
       </View>
       <WholeLine size={17} centred accessible={false} style={styles.pointWords}>
         {words}
       </WholeLine>
-    </View>
+    </HeardAsOne>
   );
 }
 
