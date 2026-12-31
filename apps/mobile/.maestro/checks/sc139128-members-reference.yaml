@@ -1,0 +1,16 @@
+# sc-139128: Settings › Members, Become the owner refused as managed by another organisation (owner_claim_managed), with Reference, Copy reference and Copied. Needs an administrator of an organisation with no active owner whose domain another organisation proved.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/settings/members
+- extendedWaitUntil: { visible: '{{t:ownerClaim.become}}', timeout: 30000 }
+- tapOn: '{{t:ownerClaim.become}}'
+- extendedWaitUntil: { visible: { id: 'ownerClaim.reference' }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'ownerClaim.reference.copy' } }
+- extendedWaitUntil: { visible: { id: 'ownerClaim.reference.copy' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: members-reference
+- tapOn: { id: 'ownerClaim.reference.copy' }
+- extendedWaitUntil: { visible: '{{t:supportReference.copied}}', timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: members-copied

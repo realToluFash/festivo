@@ -1,0 +1,213 @@
+import type { GuestMessageDelivery } from '@soirely/api-client';
+import { type AddressUpdate, type WhoItReached, whoItReached } from '@soirely/domain';
+
+import { notReached } from '../../kit/whoReached.ts';
+import { type Channel, CHANNELS } from '../writeToGuests/writeRules.ts';
+import { byName } from '../writeToGuests/writeSample.ts';
+import {
+  type Guest,
+  type Outcome,
+  type Setup,
+  type Went,
+  type Written,
+  atTen,
+  channelsTo,
+  nowOf,
+} from './automaticRules.ts';
+
+export type Receipt = 'before' | 'written';
+type Sent = Went | Written;
+
+const isWent = (sent: Sent): sent is Went => 'message' in sent;
+
+export function sentOf(setup: Setup, receipt: Receipt): Sent | null {
+  if (receipt === 'before') return setup.went.find(({ message }) => message === 'before') ?? null;
+
+  return Date.parse(setup.written.at) <= nowOf(setup) ? setup.written : null;
+}
+
+export function withOutcome(
+  setup: Setup,
+  receipt: Receipt,
+  change: (was: Outcome) => Partial<Outcome>,
+): Setup {
+  if (receipt === 'written')
+    return { ...setup, written: { ...setup.written, ...change(setup.written) } };
+
+  return {
+    ...setup,
+    went: setup.went.map((went) =>
+      went.message === 'before' ? { ...went, ...change(went) } : went,
+    ),
+  };
+}
+
+export const sentAt = (setup: Setup, sent: Sent): number =>
+  isWent(sent) ? atTen(setup, sent.day) : Date.parse(sent.at);
+
+const asOf = (sent: Outcome, guest: Guest): Guest => ({ ...guest, ...sent.had?.[guest.id] });
+const againTo = ({ again = [] }: Outcome, { id }: Guest) =>
+  again.filter(({ guest }) => guest === id);
+
+function waysOf(setup: Setup, sent: Sent, then: Guest): readonly Channel[] {
+  if (isWent(sent)) return channelsTo({ ...setup, switches: sent.switches }, sent.message, then);
+
+  return againBy(setup, then, sent.channels);
+}
+
+/** What a guest can be sent now by the channels ticked: one text at most, by WhatsApp where they take it. */
+export function againBy({ templates }: Setup, guest: Guest, ticked: readonly Channel[]): Channel[] {
+  const by = (channel: Channel) => ticked.includes(channel);
+  const chats = by('whatsapp') && guest.mobile && guest.whatsApp && templates.before;
+
+  return [
+    ...(by('email') && guest.email != null && !guest.emailStopped ? (['email'] as const) : []),
+    ...(chats ? (['whatsapp'] as const) : by('sms') && guest.mobile ? (['sms'] as const) : []),
+  ];
+}
+
+function linesTo(setup: Setup, sent: Sent, guest: Guest): GuestMessageDelivery[] {
+  const then = asOf(sent, guest);
+  const at = new Date(sentAt(setup, sent)).toISOString();
+  const line = (channel: Channel, more: Partial<GuestMessageDelivery>): GuestMessageDelivery => ({
+    guestId: guest.id,
+    name: guest.name,
+    channel,
+    state: 'delivered',
+    reason: null,
+    code: null,
+    at,
+    ...more,
+  });
+  const again = againTo(sent, guest).map((one) => line(one.channel, { state: 'sent', at: one.at }));
+  const first = waysOf(setup, sent, then).map((channel) =>
+    line(channel, sent.missed?.[guest.id]?.[channel] ?? {}),
+  );
+  if (first.length > 0) return [...first, ...again];
+  const none = { state: 'not_sent', reason: 'no_address', at: null } as const;
+  const lacked = [
+    ...(then.email == null ? (['email'] as const) : []),
+    ...(then.mobile ? [] : (['sms'] as const)),
+  ].filter((channel) => !again.some((one) => (one.channel === 'email') === (channel === 'email')));
+  if (again.length > 0) return [...again, ...lacked.map((channel) => line(channel, none))];
+
+  return [line('email', { ...none, lackedPhone: !then.mobile })];
+}
+
+/** Every line of what a message came to, guest by guest. All the counts of who it reached are counts of this. */
+export function deliveriesOf(setup: Setup, sent: Sent): GuestMessageDelivery[] {
+  return byName(setup.guests.filter(({ id }) => sent.to.includes(id))).flatMap((guest) =>
+    linesTo(setup, sent, guest),
+  );
+}
+
+export function reachedBy(setup: Setup, sent: Sent): WhoItReached<GuestMessageDelivery> {
+  const deliveries = deliveriesOf(setup, sent);
+
+  return whoItReached(deliveries, {
+    now: nowOf(setup),
+    ...(sent.told && { told: sent.told }),
+    ...(isWent(sent) && { noEmail: deliveries.map(({ guestId }) => guestId) }),
+  });
+}
+
+export function updatesTo(sent: Sent, guest: Guest): AddressUpdate[] {
+  const then = asOf(sent, guest);
+  const again = againTo(sent, guest);
+  const mailed = again.some(({ channel }) => channel === 'email');
+  const texted = again.some(({ channel }) => channel !== 'email');
+  const bounced = sent.missed?.[guest.id]?.email?.state === 'bounced';
+
+  return [
+    ...(!mailed && bounced && guest.email !== then.email ? (['emailChanged'] as const) : []),
+    ...(!mailed && then.email == null && guest.email != null ? (['emailAdded'] as const) : []),
+    ...(!texted && !then.mobile && guest.mobile ? (['phoneAdded'] as const) : []),
+  ];
+}
+
+const ON_ITS_WAY = ['inProgress', 'held'];
+
+/** Whom it has not reached and nothing is on its way to, with what they had when it went. */
+function leftBy(setup: Setup, sent: Sent): { guest: Guest; unsure: boolean }[] {
+  const { groups } = reachedBy(setup, sent);
+  const groupOf = new Map(
+    groups.flatMap(({ group, guests }) => guests.map(({ guestId }) => [guestId, group] as const)),
+  );
+
+  return byName(setup.guests).flatMap((guest) => {
+    const group = groupOf.get(guest.id);
+    if (group == null || !notReached(group) || ON_ITS_WAY.includes(group)) return [];
+
+    return [{ guest, unsure: group === 'notConfirmed' }];
+  });
+}
+
+/** An address that bounced takes nothing more until it is changed. */
+function takes(setup: Setup, sent: Sent, guest: Guest, ticked: readonly Channel[]): Channel[] {
+  const dead =
+    sent.missed?.[guest.id]?.email?.state === 'bounced' && guest.email === asOf(sent, guest).email;
+
+  return againBy(setup, guest, ticked).filter((channel) => !dead || channel !== 'email');
+}
+
+export const canBeTold = (setup: Setup, sent: Sent): string[] =>
+  leftBy(setup, sent)
+    .filter(({ guest }) => takes(setup, sent, guest, CHANNELS).length > 0)
+    .map(({ guest }) => guest.id);
+
+export interface Audience {
+  ticked: readonly Channel[];
+  people: readonly { id: string; name: string; by: readonly Channel[]; unsure: boolean }[];
+  left: readonly { id: string; name: string; why: 'neither' | 'noEmail' | 'noPhone' }[];
+  uses: number;
+  after: number;
+}
+
+/** Whom a resend by the channels ticked tells now, whom it still cannot, and what it takes. */
+export function audienceOf(setup: Setup, sent: Sent, ticked: readonly Channel[]): Audience {
+  const all = leftBy(setup, sent).map(({ guest, unsure }) => ({
+    ...guest,
+    unsure,
+    by: takes(setup, sent, guest, ticked),
+  }));
+  const people = all.filter(({ by }) => by.length > 0);
+  const why = ({ email, mobile }: Guest) =>
+    email != null ? 'noPhone' : mobile ? 'noEmail' : 'neither';
+  const left = all
+    .filter(({ by }) => by.length === 0)
+    .map((guest) => ({ id: guest.id, name: guest.name, why: why(guest) }) as const);
+  const uses = people.flatMap(({ by }) => by).filter((channel) => channel !== 'email').length;
+
+  return {
+    ticked,
+    people: people.map(({ id, name, by, unsure }) => ({ id, name, by, unsure })),
+    // Whom another channel would tell stands before whom none can.
+    left: [
+      ...left.filter((one) => one.why !== 'neither'),
+      ...left.filter((one) => one.why === 'neither'),
+    ],
+    uses,
+    after: setup.credits - uses,
+  };
+}
+
+export interface Found {
+  added: readonly string[];
+  removed: readonly string[];
+  /** What it was to cost, where it costs another number of credits now. */
+  was: number | null;
+}
+
+export function foundBetween(shown: Audience, now: Audience): Found | null {
+  const lacks = ({ people }: Audience) => {
+    const ids = new Set(people.map(({ id }) => id));
+
+    return ({ id }: { id: string }) => !ids.has(id);
+  };
+  const names = (people: Audience['people']) => people.map(({ name }) => name);
+  const added = names(now.people.filter(lacks(shown)));
+  const removed = names(shown.people.filter(lacks(now)));
+  const was = shown.uses === now.uses ? null : shown.uses;
+
+  return added.length + removed.length === 0 && was == null ? null : { added, removed, was };
+}

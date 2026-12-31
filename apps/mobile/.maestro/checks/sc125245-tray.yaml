@@ -1,0 +1,36 @@
+# sc-125245: the tray on ${EV}'s Next tab as it stands, top to foot. Needs ${METRO_URL} and ${EV} with a tray in hand or at the table.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil:
+    visible:
+      id: 'service.tab.next'
+    timeout: 40000
+- tapOn:
+    id: 'service.tab.next'
+- extendedWaitUntil:
+    visible:
+      id: 'next.inHand'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: tray-1
+- scroll
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: tray-2
+- scroll
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: tray-3
+- scroll
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: tray-4
+- scroll
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: tray-5
+- scroll
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: tray-6

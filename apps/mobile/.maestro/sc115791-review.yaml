@@ -1,0 +1,23 @@
+# sc-115791, iOS release build: Guests › Add guest › From contacts, the three test contacts (Adaeze Okonkwo, Femi Badnum, Kemi Fine) ticked in iOS's picker, to the review list. Leaves the review list open for `hierarchy`.
+# Run: contacts.vcf added with `xcrun simctl addmedia`, Contacts granted to com.soirely.app, then pass EMAIL, PASSWORD and EVENT_ID; the event's list already holds Adaeze Okonkwo.
+appId: com.soirely.app
+---
+- runFlow: release-sign-in.yaml
+- openLink: soirely://events/${EVENT_ID}?area=guests
+- extendedWaitUntil: { visible: { id: 'guests.add' }, timeout: 30000 }
+- waitForAnimationToEnd
+- tapOn: { id: 'guests.add' }
+- extendedWaitUntil: { visible: { id: 'guest.form.fromContacts' }, timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: add-guest
+- tapOn: { id: 'guest.form.fromContacts' }
+- extendedWaitUntil: { visible: '.*Okonkwo.*', timeout: 15000 }
+- takeScreenshot: picker
+- tapOn: '.*Adaeze.*Okonkwo.*'
+- tapOn: '.*Femi.*Badnum.*'
+- tapOn: '.*Kemi.*Fine.*'
+- takeScreenshot: picker-three
+- tapOn: 'Done'
+- extendedWaitUntil: { visible: { id: 'guests.review' }, timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: review-three

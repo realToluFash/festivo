@@ -1,0 +1,22 @@
+# sc-174692: the app demo's All messages list in ${STATE}, reached by going back from its conversation. ${ORIENT} the orientation, ${METRO_URL} the bundler.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=${STATE}
+- extendedWaitUntil:
+    visible: '.*{{t:eventMessages.noRecipientsLeft}}.*'
+    timeout: 20000
+- tapOn:
+    id: 'messages.conversation.back'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.automatic'
+    timeout: 15000
+- scrollUntilVisible:
+    element: '.*{{t:eventMessages.noRecipientsLeft}}.*'
+    timeout: 15000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*{{t:eventMessages.noRecipientsLeft}}.*'
+    timeout: 5000
+- takeScreenshot: list

@@ -1,0 +1,24 @@
+# sc-34107 (qa3): the app's demo ${ROUTE} (a path after /--/), top and four scrolls, as ${L}. Needs ${METRO_URL}, ${ROUTE}, ${L}, ${ORIENT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/${ROUTE}
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil: { visible: { id: 'service.tab.service' }, timeout: 5000 }
+- takeScreenshot: demo-${L}-0
+- scroll
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'service.tab.service' }, timeout: 5000 }
+- takeScreenshot: demo-${L}-1
+- scroll
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'service.tab.service' }, timeout: 5000 }
+- takeScreenshot: demo-${L}-2
+- scroll
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'service.tab.service' }, timeout: 5000 }
+- takeScreenshot: demo-${L}-3
+- scroll
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'service.tab.service' }, timeout: 5000 }
+- takeScreenshot: demo-${L}-4

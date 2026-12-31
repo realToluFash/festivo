@@ -1,0 +1,12 @@
+# sc-164526: the app demo's household states, for side-by-side. Needs ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/guests?state=recordHouseholdRefused
+- extendedWaitUntil: { visible: { id: 'guest.record.holder' }, timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: top
+- scrollUntilVisible:
+    { element: { id: 'guest.record.holder' }, direction: DOWN, timeout: 10000, centerElement: true }
+- waitForAnimationToEnd
+- assertVisible: { id: 'guest.record.holder' }
+- takeScreenshot: at

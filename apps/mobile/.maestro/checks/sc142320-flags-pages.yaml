@@ -1,0 +1,53 @@
+# sc-142320 (a phone at AX5, where one flagged box can be taller than the screen): Floor's ${TABLE} from its top, a screen at a time through Flagged guests and Seats. Vars: ORIENT, METRO_URL, EV, TABLE.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: 'service.tab.floor' }, timeout: 40000 }
+- tapOn: { id: 'service.tab.floor' }
+- extendedWaitUntil: { visible: { id: 'floor.list' }, timeout: 20000 }
+- scrollUntilVisible:
+    {
+      element: { id: 'floor.row.${TABLE}' },
+      direction: DOWN,
+      timeout: 20000,
+      centerElement: true,
+      visibilityPercentage: 50,
+    }
+- tapOn: { id: 'floor.row.${TABLE}' }
+- extendedWaitUntil: { visible: { id: 'floor.table' }, timeout: 20000 }
+- setOrientation: ${ORIENT}
+- extendedWaitUntil: { visible: { id: 'floor.table' }, timeout: 20000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'floor.table' }
+- takeScreenshot: p00
+- scroll
+- assertVisible: { id: 'floor.table' }
+- takeScreenshot: p01
+- scroll
+- assertVisible: { id: 'floor.table' }
+- takeScreenshot: p02
+- scroll
+- assertVisible: { id: 'floor.table' }
+- takeScreenshot: p03
+- scroll
+- assertVisible: { id: 'floor.table' }
+- takeScreenshot: p04
+- scroll
+- assertVisible: { id: 'floor.table' }
+- takeScreenshot: p05
+- scroll
+- assertVisible: { id: 'floor.table' }
+- takeScreenshot: p06
+- scroll
+- assertVisible: { id: 'floor.table' }
+- takeScreenshot: p07
+- scroll
+- assertVisible: { id: 'floor.table' }
+- takeScreenshot: p08
+- scroll
+- assertVisible: { id: 'floor.table' }
+- takeScreenshot: p09
+- scroll
+- assertVisible: { id: 'floor.table' }
+- takeScreenshot: p10

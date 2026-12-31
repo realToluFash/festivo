@@ -1,0 +1,42 @@
+# sc-124562: Messages on ${EV}, New message, "Hello {greeting}, a few things." ready to Preview.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.automatic'
+    timeout: 30000
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible:
+        id: 'messages.mini'
+    commands:
+      - tapOn:
+          id: 'messages.mini'
+- runFlow:
+    when:
+      visible:
+        id: 'messages.new'
+    commands:
+      - tapOn:
+          id: 'messages.new'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.body'
+    timeout: 10000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'messages.body'
+- inputText: 'Hello '
+- tapOn:
+    id: 'messages.insert'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.insert.greeting'
+    timeout: 10000
+- tapOn:
+    id: 'messages.insert.greeting'
+- waitForAnimationToEnd
+- inputText: ', a few things.'

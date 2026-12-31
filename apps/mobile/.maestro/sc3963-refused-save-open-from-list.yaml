@@ -1,0 +1,40 @@
+# sc-3963: opens Edit on scheduled message ${MSG} of event ${EV} at ${ORIENT} by tapping through Events, the event's Messages and the message's row (no link to the message), types into the box, keys up. Screenshot ${NAME}-typing.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events
+- extendedWaitUntil:
+    visible:
+      id: 'events\.(row|now)\.${EV}'
+    timeout: 30000
+- tapOn:
+    id: 'events\.(row|now)\.${EV}'
+- extendedWaitUntil:
+    visible:
+      id: event.nav.messages
+    timeout: 20000
+- tapOn:
+    id: event.nav.messages
+- extendedWaitUntil:
+    visible:
+      id: messages.row.${MSG}
+    timeout: 20000
+- tapOn:
+    id: messages.row.${MSG}
+- extendedWaitUntil:
+    visible:
+      id: messages.sched.edit
+    timeout: 20000
+- waitForAnimationToEnd: { timeout: 4000 }
+- tapOn:
+    id: messages.sched.edit
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- inputText: ' Typed by qa3.'
+- assertVisible:
+    id: messages.saveScheduled
+- takeScreenshot: .qa/sc3963r/${NAME}-typing

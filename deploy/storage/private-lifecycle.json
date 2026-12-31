@@ -1,0 +1,41 @@
+{
+  "Rules": [
+    {
+      "ID": "event-cover-originals-1-day",
+      "Status": "Enabled",
+      "Filter": { "Prefix": "event_cover/" },
+      "Expiration": { "Days": 1 },
+      "NoncurrentVersionExpiration": { "NoncurrentDays": 1 },
+      "AbortIncompleteMultipartUpload": { "DaysAfterInitiation": 1 }
+    },
+    {
+      "ID": "audit-exports-old-versions-1-day",
+      "Status": "Enabled",
+      "Filter": { "Prefix": "audit-exports/" },
+      "NoncurrentVersionExpiration": { "NoncurrentDays": 1 },
+      "AbortIncompleteMultipartUpload": { "DaysAfterInitiation": 1 }
+    },
+    {
+      "ID": "organisation-exports-old-versions-1-day",
+      "Status": "Enabled",
+      "Filter": { "Prefix": "organisation-exports/" },
+      "NoncurrentVersionExpiration": { "NoncurrentDays": 1 },
+      "AbortIncompleteMultipartUpload": { "DaysAfterInitiation": 1 }
+    },
+    {
+      "ID": "guest-data-exports-old-versions-1-day",
+      "Status": "Enabled",
+      "Filter": { "Prefix": "guest-data-exports/" },
+      "NoncurrentVersionExpiration": { "NoncurrentDays": 1 },
+      "AbortIncompleteMultipartUpload": { "DaysAfterInitiation": 1 }
+    },
+    {
+      "ID": "old-versions-30-days",
+      "Status": "Enabled",
+      "Filter": { "Prefix": "" },
+      "Expiration": { "ExpiredObjectDeleteMarker": true },
+      "NoncurrentVersionExpiration": { "NoncurrentDays": 30 },
+      "AbortIncompleteMultipartUpload": { "DaysAfterInitiation": 1 }
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+# sc-142320: Floor's ${PLAIN}, a table with no flagged guest: no Flagged guests part and no flag line under Seats. Vars: METRO_URL, EV, PLAIN.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: 'service.tab.floor' }, timeout: 40000 }
+- tapOn: { id: 'service.tab.floor' }
+- extendedWaitUntil: { visible: { id: 'floor.list' }, timeout: 20000 }
+- takeScreenshot: a-list
+- scrollUntilVisible:
+    {
+      element: { id: 'floor.row.${PLAIN}' },
+      direction: DOWN,
+      timeout: 20000,
+      centerElement: true,
+      visibilityPercentage: 100,
+    }
+- tapOn: { id: 'floor.row.${PLAIN}' }
+- extendedWaitUntil: { visible: { id: 'floor.table' }, timeout: 20000 }
+- waitForAnimationToEnd
+- assertNotVisible: { id: 'floor.flagged.1' }
+- takeScreenshot: b-top
+- scrollUntilVisible:
+    { element: { id: 'floor.seat.1' }, direction: DOWN, timeout: 20000, visibilityPercentage: 100 }
+- assertNotVisible: { id: 'floor.flag.1.0' }
+- takeScreenshot: c-seat1

@@ -1,0 +1,11 @@
+# sc-71986: the demo's Type menu with the twelve, for the side-by-side pair.
+appId: host.exp.Exponent
+---
+- evalScript: "${http.get(HELPER_URL + '/landscape').body}"
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/demo/settings/data-and-control/audit-log?state=filter_type
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*All types.*|.*Tous les types.*'
+    timeout: 30000
+- takeScreenshot: demo
