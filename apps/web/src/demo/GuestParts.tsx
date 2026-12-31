@@ -147,8 +147,10 @@ export function Cover({
     .join('\u00a0· ');
   const line = (
     <>
-      {dates != null && <EventDays dates={dates} lang={visit.lang} place="cover" />}
-      {dates != null && rest !== '' && '\u00a0· '}
+      {dates != null && (
+        <EventDays dates={dates} lang={visit.lang} place="cover" dot={rest !== ''} />
+      )}
+      {dates != null && rest !== '' && ' '}
       {rest}
     </>
   );

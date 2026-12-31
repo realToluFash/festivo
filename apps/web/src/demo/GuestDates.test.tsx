@@ -197,6 +197,17 @@ describe('the days on the guest’s page (sc-219529)', () => {
     }
   });
 
+  it.each(['openAcrossYears', 'openOneDay'])(
+    '%s: the dot is held in the cover with the day before it',
+    async (state) => {
+      await guest(state);
+      const held = [...cover().querySelectorAll('.gp-date')].at(-1);
+
+      expect(held?.textContent).toMatch(/\d\u00a0·$/u);
+      expect(held?.nextSibling?.textContent).toBe(' ');
+    },
+  );
+
   it('openNoStart: no date and no time, the venue still there', async () => {
     await guest('openNoStart');
 
