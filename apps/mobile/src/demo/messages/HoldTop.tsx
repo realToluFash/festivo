@@ -11,8 +11,14 @@ import {
 import { type LayoutChangeEvent, type ScrollViewInstance, StyleSheet, View } from 'react-native';
 
 import { afterMount } from '../../components/afterMount.ts';
-import { HOLD_STARTS, type Hold, holdAfter } from '../../kit/checkSettle.ts';
-import { checkPageAt, heldAt, writingPageAt } from './heldAt.ts';
+import {
+  HOLD_STARTS,
+  type Hold,
+  checkPageAt,
+  holdAfter,
+  writingPageAt,
+} from '../../kit/checkSettle.ts';
+import { heldAt } from './heldAt.ts';
 
 /** Set by the phone's conversation and the tablet's pane: where a block that must open whole sits in its stream. */
 export const HoldTop = createContext<((y: number | null) => void) | null>(null);

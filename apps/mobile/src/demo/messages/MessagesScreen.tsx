@@ -30,7 +30,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { focusChecked } from '../../components/Field.tsx';
 import { OfflineBand } from '../../components/OfflineBand.tsx';
 import { blurNatively, putKeysDownThen, useKeysUp } from '../../components/keyboardWatch.ts';
-import { messageFootScrollTop, scrollTopAt } from '../../kit/checkSettle.ts';
+import { checkScrollsWhole, messageFootScrollTop, scrollTopAt } from '../../kit/checkSettle.ts';
 import { onItsSideTyping } from '../../kit/createWalk.ts';
 import { sideInsets } from '../../components/bodyEdges.ts';
 import { phoneOnItsSide } from '../../kit/keyboard.ts';
@@ -161,7 +161,6 @@ import {
 import { guestOf, matchFeedOf, nameOf, readsOnly, stillSeeded } from './NoticeStates.ts';
 import { NoManageCard } from './NoticeParts.tsx';
 import { StopActions, StopAsk } from '../../components/messages/StopWritingParts.tsx';
-import { checkScrollsWhole } from './heldAt.ts';
 import { HoldBox, HoldTop, useCheckPage, useHeldStream } from './HoldTop.tsx';
 import { useCreditsBanners } from './CreditsBanners.tsx';
 import { CreditsMarks } from './CreditsWarning.ts';

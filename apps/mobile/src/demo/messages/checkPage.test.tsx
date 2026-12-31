@@ -7,7 +7,7 @@ import type { LayoutChangeEvent, ScrollViewInstance } from 'react-native';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { CHECK_REST } from './heldAt.ts';
+import { CHECK_REST } from '../../kit/checkSettle.ts';
 import { type CheckOutcome, Held, HoldBox, useCheckPage } from './HoldTop.tsx';
 
 const native = vi.hoisted(() => ({
