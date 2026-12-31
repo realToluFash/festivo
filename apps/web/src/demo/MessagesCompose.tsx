@@ -543,7 +543,6 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
   );
 }
 
-/** In place of the check while Send finds out whether To reaches anybody (sc-203614). */
 /** sc-216604: back to the list Write to them was pressed on. A message with nothing written goes; anything written waits in Messages, as on leaving it any other way. */
 function BackToPicks({ at }: { at: string }) {
   const { inbox } = useInbox();
@@ -566,6 +565,7 @@ function BackToPicks({ at }: { at: string }) {
   );
 }
 
+/** In place of the check while Send finds out whether To reaches anybody (sc-203614). */
 export function CheckLoading({ onEscape }: { onEscape: () => void }) {
   const words = useFooterWords();
 
