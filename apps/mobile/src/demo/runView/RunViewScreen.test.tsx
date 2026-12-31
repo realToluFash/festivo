@@ -15,6 +15,7 @@ import { RunViewRoute } from './RunViewScreen.tsx';
 interface Drawn {
   children?: ReactNode;
   testID?: string;
+  style?: { flexDirection?: string } | ({ flexDirection?: string } | false)[];
 }
 interface Frame {
   event: Shown;
@@ -26,6 +27,7 @@ interface Frame {
 
 const page = vi.hoisted(() => ({
   kind: 'phone',
+  fontScale: 1,
   link: {} as Record<string, string>,
   frame: null as unknown,
   toArea: vi.fn(),
@@ -37,7 +39,11 @@ vi.mock('expo-router', () => ({
   useLocalSearchParams: () => page.link,
 }));
 vi.mock('react-native', () => {
-  const Box = ({ children, testID }: Drawn) => <div data-testid={testID}>{children}</div>;
+  const Box = ({ children, testID, style }: Drawn) => (
+    <div data-testid={testID} data-flows={Object.assign({}, ...[style].flat()).flexDirection}>
+      {children}
+    </div>
+  );
 
   return {
     Platform: { OS: 'ios' },
@@ -45,7 +51,7 @@ vi.mock('react-native', () => {
     ScrollView: Box,
     StyleSheet: { create: (styles: unknown) => styles },
     View: Box,
-    useWindowDimensions: () => ({ fontScale: 1 }),
+    useWindowDimensions: () => ({ fontScale: page.fontScale }),
   };
 });
 vi.mock('react-native-safe-area-context', () => ({
@@ -95,7 +101,7 @@ let root: Root;
 let letGo: () => void;
 
 const frame = () => page.frame as Frame;
-const drawn = (name: string) => box.querySelector(`[data-testid="${name}"]`);
+const drawn = (name: string) => box.querySelector<HTMLElement>(`[data-testid="${name}"]`);
 const words = () => box.textContent?.replaceAll(/\s+/gu, ' ');
 
 function draw(link: Record<string, string>, kind = 'phone') {
@@ -112,6 +118,7 @@ function openFromToday(state: StateName, kind?: string) {
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.clearAllMocks();
+  page.fontScale = 1;
   letGo = openedFrom.keep({ under: () => ({ screen: 'today', pages: 1 }), back });
   root = createRoot(box);
 });
@@ -148,6 +155,21 @@ describe('the Run view opened from Today (sc-203809)', () => {
       expect(back).toHaveBeenCalledExactlyOnceWith(1);
     },
   );
+
+  it('gives each line of a phone the whole width at the large text sizes, and says no more there', () => {
+    openFromToday('late');
+    const usual = words();
+    expect(drawn('run.head')?.dataset.flows).toBe('row');
+    expect(usual).not.toContain('Welcome drinks');
+    page.fontScale = 1.786;
+    openFromToday('late');
+
+    expect(drawn('run.head')?.dataset.flows).toBe('column');
+    expect(words()).not.toContain('Welcome drinks');
+    expect(words().match(/\bStart\b/gu)).toEqual(usual.match(/\bStart\b/gu));
+    openFromToday('late', 'tabletPortrait');
+    expect(words()).toContain('Welcome drinks');
+  });
 
   it('stays where it is for Schedule, which has no page under it, and leaves for the other areas', () => {
     openFromToday('late');

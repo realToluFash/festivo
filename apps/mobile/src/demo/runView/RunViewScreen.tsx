@@ -30,6 +30,7 @@ import { type AreaKey, sampleEvent } from '../events/EventsSample.ts';
 import { EventsShell } from '../events/Route.tsx';
 import { NW } from '../night/nightModel.ts';
 import { RUN_NOW, RUN_SHOWN, toArea } from '../night/NightScreen.tsx';
+import { stacks } from '../overviewStages/overviewStagesFit.ts';
 import { useBehind } from '../overviewStages/useBehind.ts';
 import { Glyph } from '../queue/QueueParts.tsx';
 import { type HomeRun, type HomeRunLink, homeRunOf } from '../todayHome/homeRun.ts';
@@ -120,7 +121,7 @@ function RunViewBody({
   };
   const phone = kind === 'phone';
   const { fontScale } = useWindowDimensions();
-  const large = !phone && stacksOnTablet(Platform.OS, fontScale);
+  const large = phone ? stacks(fontScale) : stacksOnTablet(Platform.OS, fontScale);
   const bottom = phone
     ? Math.max(insets.bottom - tokens.spaceXxs, tokens.spaceLg) + PHONE_TAB_BAR + tokens.space4xl
     : insets.bottom + tokens.space4xl;
@@ -190,7 +191,7 @@ function RunViewBody({
             </Text>
           </BellRow>
           {!run.erased && (
-            <View style={[styles.head, large && styles.stack]}>
+            <View style={[styles.head, large && styles.stack]} testID="run.head">
               <Text size={15} style={[styles.secondary, !large && styles.grow]}>
                 {RW.sub}
               </Text>
@@ -233,6 +234,7 @@ function RunViewBody({
         )}
         {phone || large ? (
           <StackedTrack
+            phone={phone}
             large={large}
             answer={large ? answer : null}
             nowCard={nowCard}
@@ -560,6 +562,7 @@ function AnswerLine({ answer, at }: { answer: Answer; at: RefObject<ViewInstance
 }
 
 function StackedTrack({
+  phone,
   large,
   answer,
   nowCard,
@@ -572,7 +575,8 @@ function StackedTrack({
   onStart,
   onFinish,
 }: {
-  /** The tablet at the large text sizes, where it stands in for the table and so keeps all the table shows (sc-210940). */
+  phone: boolean;
+  /** At the large text sizes, where on a tablet it stands in for the table and so keeps all the table shows (sc-210940). */
   large: boolean;
   answer: Answer | null;
   nowCard: RefObject<ViewInstance | null>;
@@ -702,7 +706,7 @@ function StackedTrack({
             view.then.map((row) =>
               large ? (
                 <LargeRow key={row.item.id} row={row}>
-                  {manage && (
+                  {manage && !phone && (
                     <Act
                       item={row.item}
                       onStart={(item) => onStart(id, item)}
@@ -733,7 +737,7 @@ function StackedTrack({
           )}
         </View>
       )}
-      {large && view.over.length > 0 && (
+      {large && !phone && view.over.length > 0 && (
         <View style={styles.card} testID="run.over">
           <Text size={13} weight="semibold" style={styles.secondary}>
             {RW.over.toUpperCase()}
@@ -747,7 +751,7 @@ function StackedTrack({
   );
 }
 
-/** One item of Later, or of Done and skipped, on a tablet at the large text sizes: every line has the card's whole width. */
+/** One item of Later, or of Done and skipped, at the large text sizes: every line has the card's whole width. */
 function LargeRow({ row, children }: { row: Row; children?: ReactNode }) {
   const { item, second, before } = row;
   const owner = ownerWords(item);
