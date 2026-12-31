@@ -1,6 +1,7 @@
 import { StyleSheet, View } from 'react-native';
 
 import { tokens } from '../../theme/tokens.ts';
+import { HeardAsOne } from '../HeardAsOne.tsx';
 import { Words, useStacked } from '../overviewStages/StageMarks.tsx';
 import { Pressable, useWholeRow } from '../pressedRow.tsx';
 import { useUnbroken } from '../writeToGuests/WriteList.tsx';
@@ -103,14 +104,11 @@ export function AutomaticCard({
           </Pressable>
         )}
         {(control === 'readOnly' || control === 'plainOff') && (
-          <View
-            accessible
-            accessibilityLabel={t(
-              `eventMessages.automatic.${stateOf(setup, message) === 'on' ? 'on' : 'off'}`,
-            )}
+          <HeardAsOne
+            said={t(`eventMessages.automatic.${stateOf(setup, message) === 'on' ? 'on' : 'off'}`)}
           >
             <StateWord state={stateOf(setup, message)} />
-          </View>
+          </HeardAsOne>
         )}
       </View>
       <LinkRow

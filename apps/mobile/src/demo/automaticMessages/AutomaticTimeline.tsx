@@ -13,6 +13,7 @@ import { TurningMark } from '../../components/Summary.tsx';
 import type { TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { KitMark, Notice } from '../coverEditor/CoverEditorKit.tsx';
+import { HeardAsOne } from '../HeardAsOne.tsx';
 import { useLayerScroll } from '../layerHooks.ts';
 import { PillWords, Words, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
 import { FootScroll, useEndsOver } from '../phoneFoot.tsx';
@@ -201,12 +202,16 @@ export function Timeline({
             />
           ))}
           {flow.loading ? (
-            <View style={styles.loading} accessible accessibilityState={{ busy: true }}>
+            <HeardAsOne
+              said={t('eventMessages.automatic.loading')}
+              style={styles.loading}
+              accessibilityState={{ busy: true }}
+            >
               <TurningMark side={turning} />
               <Words size={15} line={1.4} ink={INK2} style={styles.shrink}>
                 {t('eventMessages.automatic.loading')}
               </Words>
-            </View>
+            </HeardAsOne>
           ) : (
             <Rail flow={flow} act={act} hold={hold} onElse={onElse} />
           )}

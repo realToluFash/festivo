@@ -3,11 +3,9 @@ import { sampleEvent } from '../events/EventsSample.ts';
 import { FIGURE_OPENS } from '../events/GuestCounts.ts';
 import { withFrom } from '../events/opener.ts';
 import { guestsHref } from '../overviewStages/overviewStagesLinks.ts';
-import { stagesHref } from '../overviewStages/overviewStagesRules.ts';
+import type { Stage } from '../overviewStages/overviewStagesRules.ts';
+import { WEDDING, overviewAt } from '../overviewStages/overviewWay.ts';
 import { AREA, type Listed, type Step } from './eventsHomeRules.ts';
-
-/** The one event the approved Overview has pages for; the rest keep what the older demo opens. */
-const WEDDING = 'evt-wed-4';
 
 export type Replies = 'coming' | 'waiting';
 
@@ -16,10 +14,14 @@ function inEvent(id: string, query?: Readonly<Record<string, string>>): string |
   return sampleEvent(id) == null ? null : withFrom(eventHref(id, query), 'events');
 }
 
-export function overviewWay({ id, phase }: Listed): string | null {
-  if (id !== WEDDING) return inEvent(id);
+function stageAt(phase: Listed['phase']): Stage {
+  if (phase === 'happening_now') return 'day';
 
-  return stagesHref(phase === 'happening_now' ? 'day' : 'planning');
+  return phase === 'finished' ? 'finished' : 'planning';
+}
+
+export function overviewWay({ id, phase }: Listed): string | null {
+  return overviewAt(id, stageAt(phase)) ?? inEvent(id);
 }
 
 export function repliesWay({ id }: Listed, replies: Replies): string | null {

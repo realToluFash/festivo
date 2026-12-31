@@ -5,13 +5,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { shell } from '../addingGuests/drawnForTests.tsx';
 import { inboxOf } from './automaticInbox.ts';
+import { dayWords } from './automaticLines.ts';
 import { LaterInbox } from './AutomaticInbox.tsx';
 import { warningsOf } from './automaticPaid.ts';
+import { OffDialog } from './AutomaticOff.tsx';
+import { offQuestion } from './automaticRules.ts';
 import { AutomaticSpeech } from './AutomaticSpeech.tsx';
 import { STARTS } from './automaticStates.ts';
 import { AutomaticSummary } from './AutomaticSummary.tsx';
 import { CreditsNotice } from './AutomaticTimeline.tsx';
-import type { Language } from './automaticWords.ts';
+import { MessagesList } from '../writeToGuests/WriteList.tsx';
+import { type Message, sent } from '../writeToGuests/writeFlow.ts';
+import { STARTS as WRITTEN } from '../writeToGuests/writeStates.ts';
+import { type Language, speechIn } from './automaticWords.ts';
 
 const drawn = vi.hoisted(() => () => import('../addingGuests/drawnForTests.tsx'));
 
@@ -25,12 +31,16 @@ vi.mock('../../components/Summary.tsx', () => ({ TurningMark: () => null }));
 vi.mock('../../components/Text.tsx', async () => ({
   TitleCap: (await import('react')).createContext(1),
 }));
-vi.mock('../../components/screenReaderFocus.ts', () => ({}));
+vi.mock('../../components/screenReaderFocus.ts', () => ({ useScreenReaderOn: () => false }));
 vi.mock('../../components/settingsShell.ts', async () => (await drawn()).SHELL);
 vi.mock('../../components/keyboardWatch.ts', () => ({}));
 vi.mock('../coverEditor/CoverEditorKit.tsx', async () => (await drawn()).KIT);
 vi.mock('../guestList/GuestListParts.tsx', () => ({ Avatar: () => null }));
-vi.mock('../layerHooks.ts', () => ({ useLayerScroll: () => ({}) }));
+vi.mock('../layerHooks.ts', () => ({
+  useArrival: () => null,
+  useLayerScroll: () => ({}),
+  useRise: () => 0,
+}));
 vi.mock('../overviewStages/StageMarks.tsx', async () => ({
   ...(await drawn()).MARKS,
   JewelDisc: () => null,
@@ -40,7 +50,10 @@ vi.mock('../overviewStages/StageMarks.tsx', async () => ({
 }));
 vi.mock('../WholeLine.tsx', async () => (await drawn()).WHOLE_LINE);
 vi.mock('../writeToGuests/WriteFrame.tsx', () => ({ useFoot: () => 0 }));
-vi.mock('../writeToGuests/WriteLayer.tsx', () => ({ useWholeWindow: () => shell.window }));
+vi.mock('../writeToGuests/WriteLayer.tsx', () => ({
+  LayerBody: ({ children }: { children: ReactNode }) => children,
+  useWholeWindow: () => shell.window,
+}));
 vi.mock('../writeToGuests/WritePicture.tsx', () => ({ BubblesPicture: () => null }));
 vi.mock('./AutomaticRail.tsx', () => ({ Rail: () => null }));
 vi.mock('./AutomaticReplyBy.tsx', () => ({ ReplyBySaved: () => null }));
@@ -103,6 +116,20 @@ describe('a day inside a sentence stays on one line (AM-14)', () => {
     expect(host.querySelector('[aria-label]')?.ariaLabel).toContain(DAY.en);
   });
 
+  it.each(['en', 'es', 'fr', 'pt'] as const)(
+    'in the follow-up kept when reminders are turned off, in %s',
+    (language) => {
+      const { setup } = STARTS['turning-off-requested']();
+      const question = offQuestion(setup, 'reminders');
+      const [ask] = question?.saved ?? [];
+      if (question == null || ask == null) throw new Error('No follow-up is kept.');
+      const date = dayWords(speechIn(language), ask.day);
+      const said = draw(<OffDialog question={question} act={() => {}} />, language);
+
+      expect(said).toContain(kept(date));
+    },
+  );
+
   it('until larger text needs every place to break', () => {
     shell.stacked = true;
     expect(draw(<>{notice()}</>)).toContain(DAY.en);
@@ -126,4 +153,39 @@ it('lets the title of a message that went by itself take all the lines it needs 
 
   expect(linesOf('Automatic · Before you come')).toBe('0');
   expect(linesOf('Automatic · Reminders to answer')).toBe('0');
+});
+
+it('gives the title of a sent message its lines, and one to be sent a single line (AM-16)', () => {
+  const { flow } = WRITTEN.scrolled();
+  const [scheduled] = flow.messages;
+  if (scheduled == null) throw new Error('Nothing is scheduled.');
+  const { title } = scheduled.written;
+  const nothing = () => undefined;
+  const list = (message: Message) => (
+    <MessagesList
+      flow={{ ...flow, messages: [message] }}
+      stage="planning"
+      conversations={false}
+      sends
+      scrolled={false}
+      longer={false}
+      selected={null}
+      acts={{
+        onNew: nothing,
+        onDraft: nothing,
+        onMessage: nothing,
+        onWaiting: nothing,
+        onElse: nothing,
+        onMakeLive: nothing,
+      }}
+      automatic={null}
+      titleRef={null}
+      newRef={null}
+    />
+  );
+
+  draw(list(scheduled));
+  expect(linesOf(title)).toBe('1');
+  draw(list(sent(flow, scheduled).message));
+  expect(linesOf(title)).toBe('0');
 });

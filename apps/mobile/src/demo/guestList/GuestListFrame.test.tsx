@@ -149,12 +149,12 @@ it.each(LANGUAGES)(
 
     expect(frame.in).toBe(language);
     expect(sidebar?.textContent).toBe(`${language}.events`);
-    expect(sidebar?.getAttribute('aria-label')).toBe(`${language}.backToEvents`);
+    expect(sidebar?.getAttribute('aria-label')).toBe(`${language}.backTo:events`);
     expect(labelOf('demo.guestList.bell')).toBe(BELL[language]);
 
     draw('portrait', language);
     expect(host.querySelector('[data-testid="strip"]')?.textContent).toBe(`${language}.guests`);
-    expect(labelOf('demo.guestList.back')).toBe(`${language}.backToEvents`);
+    expect(labelOf('demo.guestList.back')).toBe(`${language}.backTo:events`);
   },
 );
 

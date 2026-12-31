@@ -37,16 +37,16 @@ final readonly class SubscriptionPeriods
             ? [$subscription->getPeriodStart()]
             : [self::moment($moves[0]['from_value']), ...Vec\map($moves, static fn (array $move): DateTimeImmutable => self::moment($move['to_value']))];
 
-        if ($at < $starts[0]) {
-            throw new BeforeTheFirstPeriod('No period of the subscription contains ' . $at->format(\DATE_ATOM) . '.');
-        }
-
-        $anchor = 0;
+        $anchor = null;
 
         foreach ($starts as $index => $start) {
             if ($start <= $at) {
                 $anchor = $index;
             }
+        }
+
+        if (null === $anchor) {
+            throw new BeforeTheFirstPeriod('No period of the subscription contains ' . $at->format(\DATE_ATOM) . '.');
         }
 
         $period = SubscriptionPeriod::containing($starts[$anchor], $at);

@@ -820,6 +820,18 @@ final class UsageMeterTest extends FunctionalTestCase
     }
 
     #[Test]
+    public function aStartMovedToBeforeTheFirstOneHasAPeriodOfItsOwnAndNothingBeforeIt(): void
+    {
+        $this->upgradeMovingThePeriodStartTo('2026-10-31 23:00:00');
+
+        $period = $this->read(new DateTimeImmutable('2026-10-31 23:00:00'))->period;
+
+        self::assertSame(['2026-10-31T23:00:00+00:00', '2026-11-30T23:00:00+00:00'], [$period->start->format(\DATE_ATOM), $period->end->format(\DATE_ATOM)]);
+        $this->expectException(BeforeTheFirstPeriod::class);
+        $this->read(new DateTimeImmutable('2026-10-31 22:59:59'));
+    }
+
+    #[Test]
     public function aRecordPaidPartlyFromIncludedAndPartlyFromCreditsSaysCreditsWithItsIncludedUnits(): void
     {
         $this->includeSms(1);

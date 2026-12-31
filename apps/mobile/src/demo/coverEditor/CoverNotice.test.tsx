@@ -77,7 +77,7 @@ vi.mock('../../components/Text.tsx', async () => {
         rest.onLayout?.({ nativeEvent: { layout: { width } } });
       });
 
-      return <div>{children}</div>;
+      return <div aria-label={rest.accessibilityLabel}>{children}</div>;
     },
   };
 });
@@ -196,9 +196,15 @@ it('keeps the words over and under the description whole', () => {
   wholeAt(help, 13, 280);
 });
 
-it('says a notice as it is written where its breaks are held', () => {
+it.each([
+  ['plain', {}],
+  ['whole', { whole: true }],
+  ['led by its mark', { leads: true }],
+] as const)('says a notice as it is written where its breaks are held: %s', (_form, form) => {
   act(() =>
-    root.render(<Notice kind="heed" words={'e-\u2060mails'} says="e-mails" testID="notice" />),
+    root.render(
+      <Notice kind="heed" words={'e-\u2060mails'} says="e-mails" {...form} testID="notice" />,
+    ),
   );
 
   expect(host.textContent).toContain('e-\u2060mails');
