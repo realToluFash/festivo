@@ -310,11 +310,16 @@ function useWhoHeard(flow: Flow, ways: RefObject<ReadonlyMap<Way, ViewInstance>>
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [whoLanded]);
-  const heard = useRef(saying);
+  const heard = useRef({ saying, nobody: says?.people.length === 0 });
   useEffect(() => {
     const was = heard.current;
-    heard.current = saying;
-    if (says == null || found == null || saying === was) return undefined;
+    heard.current = { saying, nobody: says?.people.length === 0 };
+    if (says == null || saying === was.saying) return undefined;
+    // Send is back, by a channel ticked since the last check left nobody.
+    if (found == null)
+      return was.nobody
+        ? readOut(t('eventMessages.sendTo', { count: says.people.length }))
+        : undefined;
     const words = foundWords(t, says, found);
 
     return says.people.length === 0 ? sayThenMove(words, () => toCard(ticked)) : readOut(words);

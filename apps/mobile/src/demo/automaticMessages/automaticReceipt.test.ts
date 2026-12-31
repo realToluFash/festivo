@@ -4,7 +4,14 @@ import { startFlow } from './automaticFlow.ts';
 import { inboxOf } from './automaticInbox.ts';
 import { beforeSent } from './automaticPaid.ts';
 import { audienceOf, canBeTold, foundBetween, sentOf, withOutcome } from './automaticReceipt.ts';
-import { foundWords, guestLists, lineLeft, nobodyWords, resendWords } from './automaticResend.ts';
+import {
+  formsOf,
+  foundWords,
+  guestLists,
+  lineLeft,
+  nobodyWords,
+  resendWords,
+} from './automaticResend.ts';
 import type { Setup } from './automaticRules.ts';
 import { STARTS, STATE_KEYS, type StateKey } from './automaticStates.ts';
 import { type WhoPage, whoPageOf } from './automaticWho.ts';
@@ -338,6 +345,41 @@ describe('the review of a resend', () => {
 
     expect(said).toEqual([none, million]);
   });
+
+  it.each(LANGUAGES)(
+    'keeps room for a new guest who is unconfirmed, at another cost, in %s',
+    (one) => {
+      const speech = speechIn(one);
+      const { setup: opened } = STARTS['resend-cost-changes']();
+      const { was, now } = {
+        was: reviewOf(opened, ['whatsapp']),
+        now: reviewOf(
+          {
+            ...opened,
+            guests: opened.guests.map((guest) =>
+              guest.id === 'adaora-nnamdi' ? { ...guest, mobile: true } : guest,
+            ),
+          },
+          ['whatsapp'],
+        ),
+      };
+      const found = foundBetween(was, now);
+      const { unsure, cost, people } = resendWords(speech, now, found);
+      const kept = formsOf(speech, 'before', opened).filter(
+        (form) =>
+          form.unsure === unsure &&
+          form.cost[0] === cost[0] &&
+          form.people.length === people.length,
+      );
+
+      expect([found?.added, found?.was, now.people.filter((to) => to.unsure).length]).toEqual([
+        ['Adaora Nnamdi'],
+        1,
+        2,
+      ]);
+      expect(kept).not.toEqual([]);
+    },
+  );
 
   it('marks nobody and gives no earlier cost before anything has changed', () => {
     const { people, cost } = resendWords(speechIn('en'), reviewOf(setup, ['email', 'sms']), null);
