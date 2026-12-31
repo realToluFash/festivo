@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { type StyleProp, View, type ViewStyle } from 'react-native';
+import { type StyleProp, View, type ViewProps, type ViewStyle } from 'react-native';
 
 import { heardOnly } from '../components/heardOnly.ts';
 
@@ -9,17 +9,16 @@ export function HeardAsOne({
   place,
   style,
   children,
-  testID,
-}: {
+  ...rest
+}: Omit<ViewProps, 'style' | 'accessible' | 'accessibilityLabel'> & {
   said: string;
   /** Where the whole stands among its neighbours; `style` lays out the lines in it. */
   place?: StyleProp<ViewStyle>;
   style?: StyleProp<ViewStyle>;
   children: ReactNode;
-  testID?: string;
 }) {
   return (
-    <View style={place} {...heardOnly()} accessibilityLabel={said} testID={testID}>
+    <View {...rest} style={place} {...heardOnly()} accessibilityLabel={said}>
       <View style={style} importantForAccessibility="no-hide-descendants">
         {children}
       </View>

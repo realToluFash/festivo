@@ -15,8 +15,14 @@ vi.mock('react-native', () => ({
     screenReaderFocusable?: boolean;
     accessibilityLabel?: string;
     importantForAccessibility?: string;
+    accessibilityState?: { busy?: boolean };
+    accessibilityLanguage?: string;
+    onLayout?: () => void;
   }) => (
     <div
+      lang={props.accessibilityLanguage}
+      aria-busy={props.accessibilityState?.busy}
+      data-measured={props.onLayout != null}
       aria-label={props.accessibilityLabel}
       data-stop={props.accessible}
       data-heard={props.screenReaderFocusable}
@@ -51,5 +57,27 @@ it.each([
 
   expect([part?.dataset['stop'], part?.dataset['heard']]).toEqual([stop, heard]);
   expect(part?.querySelector('[data-hidden="true"]')?.textContent).toBe('18:45');
+  act(() => root.unmount());
+});
+
+it('hands what else it is told to the part that is heard', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  act(() =>
+    root.render(
+      <HeardAsOne
+        said="Lieu: Salle Eko"
+        accessibilityLanguage="fr"
+        accessibilityState={{ busy: true }}
+        onLayout={() => undefined}
+      >
+        <p>Salle Eko</p>
+      </HeardAsOne>,
+    ),
+  );
+  const part = host.querySelector<HTMLElement>('[aria-label="Lieu: Salle Eko"]');
+
+  expect([part?.lang, part?.ariaBusy, part?.dataset['measured']]).toEqual(['fr', 'true', 'true']);
   act(() => root.unmount());
 });
