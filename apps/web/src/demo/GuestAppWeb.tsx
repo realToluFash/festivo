@@ -23,7 +23,7 @@ export function GuestAppWeb() {
     <div className="gaw">
       <header className="gaw-top">
         <span className="gaw-brand">
-          <Mark size={52} />
+          <Mark size={34} />
           Soirely
         </span>
         <span className="gaw-language">
@@ -107,6 +107,7 @@ export function GuestAppWeb() {
                 <p>{GAW.gate}</p>
               </div>
               <button type="button" className="gaw-button" onClick={() => setNote(GAW.demoMaps)}>
+                <Glyph name="pin" size={19} />
                 {GAW.maps}
               </button>
             </section>
