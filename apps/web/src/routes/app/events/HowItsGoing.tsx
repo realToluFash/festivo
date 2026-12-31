@@ -23,10 +23,9 @@ import { type RunOutTarget, runOutOpener } from './runOutChoice.ts';
 import { AskCountLine } from './RunOutPanel.tsx';
 import './going.css';
 
-/** The section Queue shows (sc-36033): with service.manage, each section row with a queue picks it, and the queue sits beside the card. */
+/** The section Queue shows (sc-36033): with service.manage, each section row picks it, and the queue sits beside the card. */
 export interface GoingQueue {
   selected: string | null;
-  sections: readonly string[];
   onSelect: (section: string) => void;
   /** `withList` while the Sections card is not drawn, when the queue lists the sections itself. */
   renderPanel: (withList: boolean) => ReactNode;
@@ -189,11 +188,7 @@ export function HowItsGoing({
                   section={section}
                   nameOf={nameOf}
                   onPause={(waiter, tray) => void pause(waiter, tray)}
-                  selected={
-                    queue != null && queue.sections.includes(section.id)
-                      ? section.id === queue.selected
-                      : null
-                  }
+                  selected={queue == null ? null : section.id === queue.selected}
                   onSelect={() => queue?.onSelect(section.id)}
                 />
               ))}
@@ -362,7 +357,7 @@ function SectionRow({
   section: GoingSection;
   nameOf: (key: string) => string;
   onPause: (waiter: GoingWaiter, tray: GoingTray) => void;
-  /** Whether Queue shows this section; null when it has no queue to pick. */
+  /** Whether Queue shows this section; null when Queue is not on the page. */
   selected: boolean | null;
   onSelect: () => void;
 }) {
