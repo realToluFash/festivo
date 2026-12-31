@@ -1,0 +1,40 @@
+# Needs ${METRO_URL}, ${EV}, ${SEC}, ${FOOT} (the key of the last place in SEC's queue), ${S} (the state's name), ${L}, ${ORIENT}; as a service.manage member, service started.
+# sc-148469: the product's section queue (the sheet on a phone, the panel on a tablet) with guests waiting for a choice, top and foot, for the side-by-side pairs (qa6).
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runFlow:
+    when:
+      true: ${ORIENT == 'LANDSCAPE_LEFT'}
+    commands:
+      - runScript:
+          file: ../batch/helper.js
+          env:
+            ASK: /landscape
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: service.tab.service }, timeout: 30000 }
+- tapOn: { id: service.tab.service }
+- extendedWaitUntil: { visible: { id: going.course }, timeout: 60000 }
+- runFlow:
+    when:
+      visible: { id: room.view.going }
+    commands:
+      - tapOn: { id: room.view.going }
+- scrollUntilVisible:
+    { element: { id: 'going.select.${SEC}' }, timeout: 20000, centerElement: true }
+- tapOn: { id: 'going.select.${SEC}' }
+- extendedWaitUntil: { visible: { id: 'queue.row.*' }, timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: 'queue.row.*' }
+- takeScreenshot: queue-${L}-${S}-top-product
+- repeat:
+    while:
+      notVisible: { id: 'queue.row.${FOOT}' }
+    times: 12
+    commands:
+      - swipe: { start: '50%, 80%', end: '50%, 30%', duration: 600 }
+- swipe: { start: '50%, 70%', end: '50%, 50%', duration: 600 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: 'queue.row.${FOOT}' }
+- takeScreenshot: queue-${L}-${S}-foot-product

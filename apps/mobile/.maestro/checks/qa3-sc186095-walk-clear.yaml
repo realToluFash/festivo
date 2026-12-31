@@ -1,0 +1,34 @@
+# sc-186095: iPad, step 2 of Create an organisation with Cuba picked from "cub" and the keyboard up, then iOS's own Clear (tapped at ${CLEAR}, as Maestro cannot find createWalk.search.clear). Then "cub" again and Clear again, so the list lands a second time. Needs ${ORIENT}, ${CLEAR} and ${LAYOUT}.
+appId: host.exp.Exponent
+---
+- runFlow: ../open-create-organisation.yaml
+- tapOn: { id: 'createWalk.name' }
+- inputText: 'QA Clear Land'
+- hideKeyboard:
+    optional: true
+- tapOn: { id: 'createWalk.primary' }
+- extendedWaitUntil: { visible: '{{t:createOrganisation.whereTitle}}', timeout: 10000 }
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'createWalk.search' }, timeout: 10000 }
+- tapOn: { id: 'createWalk.search' }
+- inputText: 'cub'
+- tapOn: { id: 'createWalk.country.CU' }
+- tapOn: { id: 'createWalk.search' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'createWalk.countries' }, timeout: 10000 }
+- takeScreenshot: clear-${LAYOUT}-before-product
+- tapOn: { point: '${CLEAR}' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'createWalk.country.CU' }, timeout: 10000 }
+- assertVisible: '{{t:createOrganisation.allCountries}}'
+- takeScreenshot: clear-${LAYOUT}-after-product
+- inputText: 'cub'
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'createWalk.country.CU' }, timeout: 10000 }
+- takeScreenshot: clear-${LAYOUT}-again-typed-product
+- tapOn: { point: '${CLEAR}' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'createWalk.country.CU' }, timeout: 10000 }
+- takeScreenshot: clear-${LAYOUT}-again-product
+- setOrientation: PORTRAIT

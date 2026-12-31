@@ -1,0 +1,41 @@
+# sc-120018: with the zone list late, the Later sheet names the city in one language: wholly English until the
+# French list arrives, then wholly French, never "heure de Lisbon". ${EV} is a live Europe/Lisbon event with
+# one guest. Run in French (--lang fr) with QA_API_URL at
+#   node scripts/qa-slow-proxy.mjs --target <api url> --path '^/api/auth/timezones' --delay 15000
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 30000
+- tapOn:
+    id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- inputText: 'Bonjour'
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.later
+    timeout: 15000
+- tapOn:
+    id: messages.check.later
+    retryTapIfNoChange: true
+- extendedWaitUntil:
+    visible:
+      id: messages.when
+    timeout: 10000
+- takeScreenshot: early
+- assertNotVisible:
+    text: '.*heure de Lisbon[^n].*'
+- assertNotVisible:
+    text: '.*Lisbonne time.*'
+- extendedWaitUntil:
+    visible:
+      text: '.*heure de Lisbonne.*'
+    timeout: 40000
+- takeScreenshot: settled

@@ -1,0 +1,85 @@
+# sc-107455: saving the SAML provider from an uploaded metadata3.xml, first copied into the simulator's On My iPhone (phone)
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/sign-in-rules/single-sign-on
+- extendedWaitUntil:
+    visible:
+      id: sso.protocol.saml
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: none-product
+- waitForAnimationToEnd
+- tapOn:
+    id: sso.protocol.saml
+    retryTapIfNoChange: true
+- extendedWaitUntil:
+    visible:
+      id: sso.field.name
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: saml_form-product
+- scrollUntilVisible:
+    element:
+      id: sso.way.file
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: sso.way.file
+- scrollUntilVisible:
+    element:
+      id: sso.file
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: sso.file
+- extendedWaitUntil:
+    visible:
+      text: Browse
+    timeout: 20000
+- tapOn: Browse
+- runFlow:
+    when:
+      visible: 'On My iP.*'
+    commands:
+      - tapOn: 'On My iP.*'
+- runFlow:
+    when:
+      notVisible: 'metadata3.*'
+    commands:
+      - tapOn: Browse
+      - tapOn: 'On My iP.*'
+- extendedWaitUntil:
+    visible:
+      text: 'metadata3.*'
+    timeout: 20000
+- takeScreenshot: file-picker
+- waitForAnimationToEnd
+- tapOn:
+    point: 18%,30%
+- extendedWaitUntil:
+    visible:
+      text: 'metadata3.xml'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: file-chosen
+- scrollUntilVisible:
+    element:
+      id: sso.field.name
+    direction: UP
+    timeout: 10000
+- tapOn:
+    id: sso.field.name
+- inputText: Okta
+- scrollUntilVisible:
+    element:
+      id: sso.save
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: sso.save
+- extendedWaitUntil:
+    visible:
+      id: sso.step
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: saved-file-product

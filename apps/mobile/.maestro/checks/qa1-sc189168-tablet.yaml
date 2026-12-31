@@ -1,0 +1,45 @@
+# sc-189168 (qa1): tablet. Start the Dinner follow-up countdown, select Band call at five beside it, and the Dinner row keeps counting to the same deadline.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=newCancelledInFollowUp
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 60000
+- takeScreenshot: ${LAYOUT}-typed
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 20000
+- tapOn:
+    id: messages.check.go
+- extendedWaitUntil:
+    visible:
+      id: messages.countdown.cancel
+    timeout: 20000
+- takeScreenshot: ${LAYOUT}-countdown-open
+- tapOn:
+    id: messages.row.new-2
+    waitToSettleTimeoutMs: 500
+- assertVisible:
+    id: messages.row.new-1
+- takeScreenshot: ${LAYOUT}-band-selected-dinner-counting
+- extendedWaitUntil:
+    visible:
+      id: qa1.never
+    timeout: 3000
+    optional: true
+- assertVisible:
+    id: messages.row.new-1
+- takeScreenshot: ${LAYOUT}-band-selected-dinner-counting-later
+- extendedWaitUntil:
+    visible:
+      id: qa1.never
+    timeout: 10000
+    optional: true
+- assertVisible:
+    id: messages.row.new-1
+- takeScreenshot: ${LAYOUT}-after-deadline

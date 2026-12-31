@@ -1,0 +1,7 @@
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- waitForAnimationToEnd:
+    timeout: 3000
+- runFlow: sc3898-demo-night-next.yaml
+- setOrientation: PORTRAIT

@@ -1,0 +1,25 @@
+# sc-147449: Seating with a proposal pending and the assistant closed: the bar and Review, as it is at the current text size (iPhone SE, largest text). Pass EVENT, SHOT.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=seating
+- extendedWaitUntil:
+    visible:
+      id: seat.bar
+    timeout: 40000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: ${SHOT}-bar
+- swipe:
+    start: 50%, 30%
+    end: 50%, 80%
+    duration: 700
+- assertVisible:
+    id: seat.bar
+- takeScreenshot: ${SHOT}-bar-up
+- swipe:
+    start: 50%, 80%
+    end: 50%, 20%
+    duration: 700
+- assertVisible:
+    id: seat.bar
+- takeScreenshot: ${SHOT}-bar-down

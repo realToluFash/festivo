@@ -1,0 +1,41 @@
+# sc-147449 (qa3): the pending card from another area: AREA's assistant shows the card, and TABLE's Accept works there; no seat bar outside Seating. Pass EVENT, AREA, TABLE, SHOT.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=${AREA}
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 40000
+- assertNotVisible:
+    id: seat.bar
+- takeScreenshot: ${SHOT}-area
+- tapOn:
+    id: assistant.button
+- extendedWaitUntil:
+    visible:
+      id: seat.card
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: ${SHOT}-card
+- scrollUntilVisible:
+    element:
+      id: seat.accept.${TABLE}
+    direction: DOWN
+    centerElement: true
+    speed: 40
+    timeout: 60000
+- tapOn:
+    id: seat.accept.${TABLE}
+- scrollUntilVisible:
+    element:
+      id: seat.undo
+    direction: DOWN
+    centerElement: true
+    speed: 40
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertVisible:
+    id: seat.done
+- takeScreenshot: ${SHOT}-accepted
