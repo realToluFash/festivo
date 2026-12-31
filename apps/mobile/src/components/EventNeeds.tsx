@@ -223,7 +223,7 @@ function Row({ need, last, label }: { need: EventNeed; last: boolean; label: str
   return (
     <View
       style={[styles.row, !last && styles.ruled]}
-      accessible
+      {...heardOnly()}
       accessibilityLabel={label}
       testID="event.needsYou.row"
     >
