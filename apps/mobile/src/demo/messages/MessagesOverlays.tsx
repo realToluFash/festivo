@@ -755,6 +755,8 @@ export function WhenItGoes({
   open,
   phone,
   start,
+  kept = false,
+  waiting = false,
   locale,
   opener,
   onSchedule,
@@ -764,6 +766,10 @@ export function WhenItGoes({
   open: boolean;
   phone: boolean;
   start: Moment;
+  /** `start` is the time of a Schedule that did not go: past or too soon by now, it opens refused (sc-219202). */
+  kept?: boolean;
+  /** Schedule pressed and not answered; closing the sheet does not stop it. */
+  waiting?: boolean;
   locale: string;
   opener: Opener;
   onSchedule: (at: Moment) => void;
@@ -771,17 +777,19 @@ export function WhenItGoes({
   onClose: () => void;
 }) {
   const [at, setAt] = useState(start);
-  const [wrong, setWrong] = useState(false);
+  const [wrong, setWrong] = useState(() => kept && laterRefused(start));
   const [picking, setPicking] = useState<Picking | null>(null);
   const later = useRef<ViewInstance>(null);
   const schedule = () => {
+    if (waiting) return;
     if (laterRefused(at)) {
       setWrong(true);
       return;
     }
     onSchedule(at);
   };
-  const choose = (mode: 'date' | 'time') =>
+  const choose = (mode: 'date' | 'time') => {
+    if (waiting) return;
     pick(
       {
         title: W.zone,
@@ -794,6 +802,7 @@ export function WhenItGoes({
       },
       setPicking,
     );
+  };
 
   useEffect(() => {
     if (!open) return undefined;
@@ -809,7 +818,7 @@ export function WhenItGoes({
       verb={
         phone
           ? null
-          : { label: W.schedule, on: true, onPress: schedule, testID: 'messages.when.go' }
+          : { label: W.schedule, on: !waiting, onPress: schedule, testID: 'messages.when.go' }
       }
       onCancel={onClose}
       opener={opener}
@@ -891,6 +900,7 @@ export function WhenItGoes({
       {phone && (
         <Pill
           label={say.scheduleFor(dayWords(at.date, locale), at.time)}
+          kind={waiting ? 'off' : 'primary'}
           onPress={schedule}
           testID="messages.when.go"
         />

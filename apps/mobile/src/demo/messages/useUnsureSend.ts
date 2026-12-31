@@ -15,6 +15,7 @@ const MOVE_MS = 350;
 /** sc-203546: what a screen reader hears, and where it lands, as an unconfirmed send appears, is checked and settles. */
 export function useUnsureSend({
   draft,
+  locale,
   message,
   open,
   forbidden,
@@ -22,6 +23,7 @@ export function useUnsureSend({
   headRef,
 }: {
   draft: Draft | null;
+  locale: string;
   message: string | null;
   open: Open;
   forbidden: boolean;
@@ -48,11 +50,12 @@ export function useUnsureSend({
     }
     // The check's own line says a refusal, and the step's change moves to Cancel on a countdown.
     if (draft.going === 'refused') {
-      const timer = setTimeout(() => moveScreenReaderFocus(refs.current.go ?? null), MOVE_MS);
+      const to = draft.chosen == null ? 'go' : 'later';
+      const timer = setTimeout(() => moveScreenReaderFocus(refs.current[to] ?? null), MOVE_MS);
 
       return () => clearTimeout(timer);
     }
-    const said = foundSaid(draft);
+    const said = foundSaid(draft, locale);
     if (said == null) return undefined;
     if (draft.step === 'countdown') return readOut(said);
 

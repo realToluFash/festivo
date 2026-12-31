@@ -235,12 +235,11 @@ import {
 import {
   UNSURE_SEND_STATES,
   type SendFinds,
-  type UnsureSend,
+  type Unsure,
   type UnsureSendState,
   accessGone,
   afterReopen,
   answerLost,
-  attemptChannels,
   isUnsureSendState,
   lookTicked,
   lookedUp,
@@ -250,6 +249,18 @@ import {
   unsureLine,
   unsureSendDraft,
 } from './UnsureSend.ts';
+import { attemptChannels } from './attemptChannels.ts';
+import {
+  type ScheduleGoes,
+  UNSURE_SCHEDULE_STATES,
+  type UnsureScheduleState,
+  isUnsureScheduleState,
+  scheduleLookTicked,
+  scheduleLost,
+  schedulePressed,
+  scheduleWaits,
+  unsureScheduleOpens,
+} from './UnsureSchedule.ts';
 
 /** sc-107762: the title row in French on a tablet on its side, live, a draft and long finished; + Nouveau goes round where Messages, it and the bell do not all fit (sc-51444). */
 export const TITLE_FR_STATES = ['titleFr', 'titleFrDraft', 'titleFrEnded'] as const;
@@ -395,6 +406,7 @@ export const MESSAGES_STATES = [
   ...FOLLOW_NOBODY_STATES,
   ...RECEIPT_STATES,
   ...UNSURE_SEND_STATES,
+  ...UNSURE_SCHEDULE_STATES,
   ...SOIRELY_STOP_STATES,
   'checkWaiting',
   'checkOffline',
@@ -546,7 +558,11 @@ export interface Draft {
   /** The language of a refusal Check status found; a refusal straight from Send is in English. */
   refusedIn?: Language | undefined;
   /** sc-203546: the app cannot tell whether Soirely accepted this Send; nothing sends it again until it can. */
-  unsure?: UnsureSend | undefined;
+  unsure?: Unsure | undefined;
+  /** sc-219202: the time of a Schedule not yet answered, refused or never sent; Later… opens on it again. */
+  chosen?: Moment | undefined;
+  /** sc-219202: how the demo answers the next Schedule; absent, it goes at once. */
+  scheduleGoes?: ScheduleGoes | undefined;
   /** sc-178356: on a follow-up's own draft, the first message's guests since removed or erased, whom it leaves out; `checkOf` subtracts them. On a sent message, see `followLeft`. */
   gone?: number;
   /** A change's follow-up: its locked chip, and the change's guests still on the list with those it could not tell, which `checkOf` counts since a change's audience is no To group (ux on qa's #198210, lead on #7940). */
@@ -1379,6 +1395,24 @@ function unsureSendStart(state: UnsureSendState): Messages {
   return opensReopened(state) ? reopenedApp(atCheck) : atCheck;
 }
 
+/** sc-219202: a New message at its check, its Schedule's answer lost or its phone offline. */
+function unsureScheduleStart(state: UnsureScheduleState): Messages {
+  const { draft, when, reopened } = unsureScheduleOpens(
+    state,
+    sampleDraft('check'),
+    ANSWER_SECONDS,
+  );
+  const atCheck: Messages = {
+    ...BASE,
+    open: { kind: 'draft' },
+    thread: NEW_THREAD,
+    when,
+    draft,
+  };
+
+  return reopened ? reopenedApp(atCheck) : atCheck;
+}
+
 /** sc-203546: the app closed and opened again on Messages: the list, with the message it was open on kept as a row. */
 export function reopenedApp(m: Messages): Messages {
   const parked = park(m);
@@ -1386,6 +1420,7 @@ export function reopenedApp(m: Messages): Messages {
   return {
     ...parked,
     open: null,
+    when: false,
     kept: parked.kept.map((kept) => ({ ...kept, draft: afterReopen(kept.draft) })),
   };
 }
@@ -1657,6 +1692,7 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
   if (isUnconfirmedState(state)) return unconfirmedStart(state);
   if (isReceiptState(state)) return receiptStart(state);
   if (isUnsureSendState(state)) return unsureSendStart(state);
+  if (isUnsureScheduleState(state)) return unsureScheduleStart(state);
   if (state === 'numbersNotLoaded')
     return reduce(
       { ...startOf('write', wide), changeRow: START_ROW, preview: OFFLINE_PREVIEW },
@@ -2236,7 +2272,10 @@ function answered(draft: Draft): Draft {
 }
 
 export function tickDraft(draft: Draft): Draft {
-  if (looking(draft)) return lookTicked(draft, DAYS.today);
+  if (looking(draft))
+    return draft.unsure?.at != null
+      ? scheduleLookTicked(draft, draft.unsure)
+      : lookTicked(draft, DAYS.today);
   if (draft.unconfirmed != null) {
     if (!holding(draft)) return unconfirmedTicked(draft);
     const left = (draft.answerIn ?? 1) - 1;
@@ -2246,6 +2285,7 @@ export function tickDraft(draft: Draft): Draft {
   if (answering(draft) || holding(draft)) {
     const left = (draft.answerIn ?? 1) - 1;
     if (left > 0) return { ...draft, answerIn: left };
+    if (scheduleWaits(draft)) return scheduleLost(draft);
     if (answering(draft) && draft.loses != null) return answerLost(answered(draft), draft.loses);
     const { without: _without, ...going } = answered(draft);
 
@@ -2281,6 +2321,15 @@ export function tickDraft(draft: Draft): Draft {
       : { ...draft, wait: draft.wait - 1 };
 
   return draft;
+}
+
+/** sc-219202: When it goes stays open while its Schedule waits, and closes once the answer is given up on. */
+function sheetClosed(m: Messages, next: Messages): Messages {
+  const waited = m.draft != null && scheduleWaits(m.draft);
+
+  return waited && next.draft != null && !scheduleWaits(next.draft)
+    ? { ...next, when: false }
+    : next;
 }
 
 /** Whoever was fixed by the time it goes is told by it. */
@@ -2935,6 +2984,7 @@ export function reduce(m: Messages, action: Action): Messages {
               ...draft,
               going: 'waiting',
               answerIn: ANSWER_SECONDS,
+              chosen: undefined,
               without: action.without,
               notCancelled: undefined,
               ...(draft.cannotText == null
@@ -2959,7 +3009,7 @@ export function reduce(m: Messages, action: Action): Messages {
       )
         return refusedFollowUp(m);
       return backFromEarlier({
-        ...sendingWith(m, withDraft(m, tickDraft)),
+        ...sendingWith(m, sheetClosed(m, withDraft(m, tickDraft))),
         ...(m.thread == null
           ? {}
           : { thread: { ...m.thread, earlier: m.thread.earlier.map(tickDraft) } }),
@@ -2984,9 +3034,11 @@ export function reduce(m: Messages, action: Action): Messages {
         draft.step === 'failed' ? { ...draft, step: 'sending', wait: SENDING_SECONDS } : draft,
       );
     case 'when':
-      return m.draft != null && sendUnsure(m.draft) ? m : { ...m, when: action.open };
+      return action.open && m.draft != null && heldAtCheck(m.draft)
+        ? m
+        : { ...m, when: action.open };
     case 'schedule': {
-      if (m.draft != null && sendUnsure(m.draft)) return m;
+      if (m.draft != null && heldAtCheck(m.draft)) return m;
       const was = unbeside(m);
       if (
         was.draft?.step === 'check' &&
@@ -2998,9 +3050,14 @@ export function reduce(m: Messages, action: Action): Messages {
           was.soirelyStop,
           'composer',
         );
+      if (was.draft?.step === 'check' && was.draft.scheduleGoes != null) {
+        const draft = schedulePressed(was.draft, action.at, ANSWER_SECONDS);
+
+        return { ...was, draft, when: scheduleWaits(draft) };
+      }
       return {
-        ...withDraft(was, (draft) => ({
-          ...draft,
+        ...withDraft(was, ({ chosen: _chosen, ...draft }) => ({
+          ...(draft.step === 'check' ? answered(draft) : draft),
           at: action.at,
           step: draft.step === 'check' ? 'scheduled' : draft.step,
         })),
