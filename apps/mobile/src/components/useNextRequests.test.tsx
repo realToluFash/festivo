@@ -24,6 +24,7 @@ const byGrace = {
   at: '2026-11-29T20:23:00',
   reason: 'The bar is out.',
 };
+const spoonByGrace = request('spoon', '2026-11-29T20:21:00', byGrace);
 const byYou = { ...byGrace, by: { name: 'Bisi Lawal', you: true } };
 
 let next: ReturnType<typeof useNextRequests>;
@@ -54,7 +55,7 @@ function Next({
       } as unknown as NextView,
       here,
       floor,
-      refusalOf: (_, line) => `refused ${line}`,
+      refusalOf: (one, line) => `${one.id} refused ${line}`,
       announce,
     }),
   );
@@ -74,8 +75,8 @@ const draw = (to: Partial<typeof shown> = {}) =>
       />,
     );
   });
-const press = (kind: 'take' | 'done' | 'decline') =>
-  act(async () => void next[kind](water(), 'No water left.'));
+const press = (kind: 'take' | 'done' | 'decline', on = water()) =>
+  act(async () => void next[kind](on, 'No water left.'));
 const answer = (at: number, words: string) => act(async () => answers[at]?.(words));
 const settled = () => act(async () => void vi.advanceTimersByTime(SETTLED_MS));
 const cards = () =>
@@ -112,7 +113,7 @@ describe('a press on a request somebody else closed first (sc-217523)', () => {
 
     await draw({ requests: [water(byGrace), spoon] });
     expect(cards()).toEqual(['water closed', 'spoon']);
-    expect(said).toEqual([`refused ${line}`]);
+    expect(said).toEqual([`water refused ${line}`]);
 
     await draw({ requests: [water(byGrace), spoon] });
     expect(cards()).toEqual(['water closed', 'spoon']);
@@ -143,6 +144,31 @@ describe('a press on a request somebody else closed first (sc-217523)', () => {
     await draw({ requests: [water(byGrace), spoon] });
     await settled();
     expect(reader.moved).toHaveLength(1);
+  });
+
+  it('reads two confirmed by the same read in one announcement', async () => {
+    await press('take');
+    await press('take', spoon);
+    await answer(0, 'takeClosed');
+    await answer(1, 'takeClosed');
+    await draw({ requests: [water(byGrace), spoonByGrace] });
+    expect(cards()).toEqual(['water closed', 'spoon closed']);
+    expect(said).toEqual(['water refused takeClosed spoon refused takeClosed']);
+  });
+
+  it('moves to the notice of the one with focus and reads out only the other', async () => {
+    const notice = node('spoon notice');
+    reader.on = node('spoon actions');
+    next.stop('actions', 'spoon')(reader.on as never);
+    next.stop('notice', 'spoon')(notice);
+    await press('take');
+    await press('take', spoon);
+    await answer(0, 'takeClosed');
+    await answer(1, 'takeClosed');
+    await draw({ requests: [water(byGrace), spoonByGrace] });
+    await settled();
+    expect(reader.moved).toEqual([notice]);
+    expect(said).toEqual(['water refused takeClosed']);
   });
 
   it('closes that card alone and moves to the next request, or the heading with none left', async () => {

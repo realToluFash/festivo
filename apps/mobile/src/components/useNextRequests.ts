@@ -88,13 +88,19 @@ export function useNextRequests({
   // Asked before the pressed controls go: once they have, nothing says whether focus was on them.
   useEffect(() => {
     let gone = false;
-    for (const { id, words } of JSON.parse(confirmedKey) as { id: string; words: string }[])
-      void screenReaderHolds(stops.current.get(`actions.${id}`) ?? null).then((held) => {
-        if (gone) return;
-        setPressed((was) => without(was, id));
-        if (held) setAim({ at: { stop: 'notice', id } });
-        else announce(words);
-      });
+    const settling = JSON.parse(confirmedKey) as { id: string; words: string }[];
+    if (settling.length === 0) return;
+    void Promise.all(
+      settling.map(({ id }) => screenReaderHolds(stops.current.get(`actions.${id}`) ?? null)),
+    ).then((holds) => {
+      if (gone) return;
+      const held = settling.find((_, at) => holds[at]);
+      const unread = settling.filter((one) => one !== held && one.words !== '');
+      setPressed((was) => settling.reduce((left, { id }) => without(left, id), was));
+      if (held != null) setAim({ at: { stop: 'notice', id: held.id } });
+      // One call for them all: a second would take back the first before it is spoken.
+      if (unread.length > 0) announce(unread.map((one) => one.words).join(' '));
+    });
 
     return () => {
       gone = true;
