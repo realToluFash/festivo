@@ -10,6 +10,7 @@ import { idOf } from './scanCodeSample.ts';
 import type { StateKey } from './scanCodeStates.ts';
 
 const heard = vi.hoisted(() => [] as (string | null)[]);
+const router = vi.hoisted(() => ({ replace: vi.fn() }));
 const drawn = vi.hoisted(() => () => import('../addingGuests/drawnForTests.tsx'));
 
 vi.mock('react-native', async () => {
@@ -22,7 +23,11 @@ vi.mock('react-native', async () => {
   return {
     ...REACT_NATIVE,
     View: (props: ComponentProps<typeof Part>) => (
-      <div data-top={flat(props.style).top} data-side={flat(props.style).height}>
+      <div
+        data-top={flat(props.style).top}
+        data-side={flat(props.style).height}
+        data-under={flat(props.style).marginBottom}
+      >
         <Drawn {...props} />
       </div>
     ),
@@ -30,7 +35,7 @@ vi.mock('react-native', async () => {
 });
 vi.mock('react-native-safe-area-context', async () => (await drawn()).SAFE_AREA);
 vi.mock('react-native-svg', () => ({ default: () => null, Path: () => null, Rect: () => null }));
-vi.mock('expo-router', () => ({ router: {} }));
+vi.mock('expo-router', () => ({ router }));
 vi.mock('../../components/Glyph.tsx', () => ({ Glyph: () => null }));
 vi.mock('../../components/Field.tsx', async () => (await drawn()).FIELD);
 vi.mock('../../components/ListPicker.tsx', () => ({ ListPicker: () => null }));
@@ -128,6 +133,7 @@ beforeEach(() => {
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
   heard.length = 0;
+  router.replace.mockClear();
   standsAs('phone');
   noticeIs(190);
 });
@@ -170,6 +176,21 @@ describe.each(LAYOUTS)('the erased-guest notice keeps one place, %s', (layout) =
       act(() => root.render(null));
     }
   });
+});
+
+it('beside the camera the tallest result ends at the column’s foot, with the notice up and after', () => {
+  standsAs('landscape');
+  noticeIs(260);
+  draw('erased-party');
+  const { paddingBottom, gap } = { paddingBottom: 20, gap: 12 };
+  const under = () => Number(find('scan.place')?.parentElement?.dataset['under'] ?? 0);
+  const starts = (tall: number) => DOWN.landscape + tall + under() + gap;
+  const ends = (tall: number) =>
+    starts(tall) + Number(find('scan.result')?.getAttribute('data-most')) + paddingBottom;
+
+  expect(ends(260)).toBeLessThanOrEqual(WINDOW.landscape.height);
+  press('scan.erased.gotIt');
+  expect(ends(0)).toBeLessThanOrEqual(WINDOW.landscape.height);
 });
 
 it('no open result grows into it at the accessibility text sizes either', () => {
@@ -405,7 +426,8 @@ describe.each(LAYOUTS)('offline and back, %s', (layout) => {
     expect(find('scan.unsynced')?.textContent).toContain('3 offline arrivals');
     expect(find('scan.back')).toBeNull();
     expect(find('scan.demo.next')).toBeNull();
-    expect(find('scan.leave')).not.toBeNull();
+    press('scan.leave');
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith('/demo/events');
   });
 });
 

@@ -34,7 +34,7 @@ import {
 } from './ScanCodeHead.tsx';
 import { NextCode, PartyBody, ResultCard, Stop, StopButton } from './ScanCodeResult.tsx';
 import type { Door } from './scanCodeFlow.ts';
-import { SIDE_COLUMN, finderIn, headMost, resultMost } from './scanCodeRoom.ts';
+import { SIDE_COLUMN, UNDER_PLACE, finderIn, headMost, resultMost } from './scanCodeRoom.ts';
 import { partyOf } from './scanCodeRows.ts';
 import { WEDDING } from './scanCodeSample.ts';
 import { scanWords } from './scanCodeWords.ts';
@@ -152,7 +152,7 @@ export function ScanCodeScreen({
   /** The erased-guest notice's place, held for it at its own height while it is not there. */
   const place = (tall: ReactNode) => (
     <View
-      style={!tells && beside && styles.noPlace}
+      style={beside && (!tells ? styles.noPlace : door.open != null && styles.overResult)}
       onLayout={onLaid('place')}
       testID="scan.place"
       pointerEvents="box-none"
@@ -529,6 +529,7 @@ const styles = StyleSheet.create({
   countAt: { position: 'absolute', right: SIDES },
   reserve: { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 },
   noPlace: { marginBottom: -COLUMN_GAP },
+  overResult: { marginBottom: UNDER_PLACE.landscape - COLUMN_GAP },
   hint: { position: 'absolute', left: SIDES, right: SIDES, alignItems: 'center' },
   barEnd: {
     position: 'absolute',
