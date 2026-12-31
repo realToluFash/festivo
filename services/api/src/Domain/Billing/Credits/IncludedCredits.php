@@ -26,7 +26,7 @@ use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Uid\Uuid;
 
-/** Each organisation's included credits a month (sc-3932): what a month left unused lapses when it ends, but never more than the account has free, so a pending send keeps what it set aside. */
+/** Each organisation's included credits a month (sc-3932): what a month left unused lapses when it ends, but never more than the account has free, so a pending send keeps what it set aside. What an ended month keeps for a hold is that hold's alone, and lapses with whatever part of it is given back (sc-222309). */
 final readonly class IncludedCredits
 {
     public function __construct(
@@ -151,21 +151,19 @@ final readonly class IncludedCredits
         $this->entityManager->getConnection()->transactional(function () use ($now, $account, $organisation, $free): void {
             $connection = $this->entityManager->getConnection();
             $balance = $this->lockAccount($account);
-            $promised = $this->usageMeter->spokenFor($account);
-            $available = $balance['credit_balance'] - $promised;
+            $available = $balance['credit_balance'] - $this->usageMeter->spokenFor($account);
 
-            foreach ($this->openMonths($account, $now) as $grant) {
-                // What is on its way settles from the account's open months in this order, whichever organisation sent it.
-                $settling = Math\minva($promised, $grant['amount'] - $grant['used']);
-                $promised -= $settling;
-                $taken = Math\minva($grant['amount'] - Math\maxva($free, $grant['used'] + $settling), $available);
+            foreach ($this->keepForHolds($account, $organisation, $this->openMonths($account, $now), underWayOnly: true) as $grant) {
+                $allowed = Math\minva($grant['kept_amount'] ?? $free, $free);
+                $amount = Math\minva($grant['amount'], Math\maxva($allowed, $grant['used'] + $grant['held']));
+                $taken = Math\minva($grant['amount'] - $amount, $available);
+                $connection->executeStatement('UPDATE included_credit_grants SET amount = :amount, kept_amount = :allowed WHERE id = :id', ['amount' => $amount, 'allowed' => $allowed, 'id' => $grant['id']]);
 
-                if ($grant['organisation_id'] !== $organisation || $taken <= 0) {
+                if ($taken <= 0) {
                     continue;
                 }
 
                 $available -= $taken;
-                $connection->executeStatement('UPDATE included_credit_grants SET amount = amount - :taken WHERE id = :id', ['taken' => $taken, 'id' => $grant['id']]);
                 // The month's own end writes `lapsed/<grant>`, and a reference is written once.
                 $this->creditLedger->write($account, Uuid::fromString($organisation), CreditLedgerKind::Lapsed, -$taken, 'lapsed/' . $grant['id'] . '/' . Uuid::v7()->toRfc4122(), $now);
                 $this->logger->info('A plan ended before its month of included credits did.', ['grantId' => $grant['id'], 'lapsed' => $taken]);
@@ -187,13 +185,20 @@ final readonly class IncludedCredits
         $this->entityManager->getConnection()->transactional(function () use ($now, $account, $organisation, $month, $amount): void {
             $this->closeMonthsBefore($month, $account, $organisation, $now);
 
+            // An organisation has one month per start, and one still paying for holds is not the new month: it steps aside.
+            $this->entityManager->getConnection()->executeStatement(
+                "UPDATE included_credit_grants SET period_start = period_start - INTERVAL '1 second' WHERE organisation_id = :organisation AND period_start = :start AND lapsed_at IS NULL",
+                ['organisation' => $organisation->toRfc4122(), 'start' => $month->start],
+                ['start' => Types::DATETIME_IMMUTABLE],
+            );
+
             // A contract signed the day after another ended starts at the very moment Free's month did, and takes that month over.
             $grant = Type\string()->coerce($this->entityManager->getConnection()->fetchOne(
                 <<<'SQL'
                     INSERT INTO included_credit_grants AS held (id, billing_account_id, organisation_id, period_start, period_end, amount, used)
                     VALUES (:id, :account, :organisation, :start, :end, :amount, 0)
                     ON CONFLICT (organisation_id, period_start) DO UPDATE
-                    SET amount = held.amount + EXCLUDED.amount, period_end = EXCLUDED.period_end, lapsed_at = NULL
+                    SET amount = held.amount + EXCLUDED.amount, period_end = EXCLUDED.period_end, lapsed_at = NULL, kept_amount = NULL
                     RETURNING id
                     SQL,
                 [
@@ -220,23 +225,15 @@ final readonly class IncludedCredits
     private function closeMonthsBefore(SubscriptionPeriod $month, Uuid $account, Uuid $organisation, DateTimeImmutable $now): void
     {
         $balance = $this->lockAccount($account);
-        $promised = $balance['credits_held'];
-        $available = $balance['credit_balance'] - $promised;
+        $available = $balance['credit_balance'] - $balance['credits_held'];
 
-        foreach ($this->openMonths($account, $now) as $grant) {
-            $settling = Math\minva($promised, $grant['amount'] - $grant['used']);
-            $promised -= $settling;
-
-            if ($grant['organisation_id'] !== $organisation->toRfc4122()) {
-                continue;
-            }
-
-            $taken = Math\maxva(0, Math\minva($grant['amount'] - $grant['used'] - $settling, $available));
+        foreach ($this->keepForHolds($account, $organisation->toRfc4122(), $this->openMonths($account, $now)) as $grant) {
+            $taken = Math\maxva(0, Math\minva($grant['amount'] - $grant['used'] - $grant['held'], $available));
             $available -= $taken;
             // Never open past the new month, or it would stand in for the one after it.
             $this->entityManager->getConnection()->executeStatement(
-                'UPDATE included_credit_grants SET amount = :amount, period_end = LEAST(period_end, :end), lapsed_at = :lapsed WHERE id = :id',
-                ['amount' => $grant['used'] + $settling, 'end' => $month->end, 'lapsed' => 0 === $settling ? $now : null, 'id' => $grant['id']],
+                'UPDATE included_credit_grants SET amount = :amount, kept_amount = 0, period_end = LEAST(period_end, :end), lapsed_at = :lapsed WHERE id = :id',
+                ['amount' => $grant['used'] + $grant['held'], 'end' => $month->end, 'lapsed' => 0 === $grant['held'] ? $now : null, 'id' => $grant['id']],
                 ['end' => Types::DATETIME_IMMUTABLE, 'lapsed' => Types::DATETIME_IMMUTABLE],
             );
 
@@ -246,20 +243,68 @@ final readonly class IncludedCredits
         }
     }
 
-    /** @return list<array{id: string, organisation_id: string, amount: int, used: int}> the account's months under way, in the order sends spend them */
+    /** @return list<array{id: string, organisation_id: string, amount: int, used: int, kept_amount: ?int, held: int}> the account's months under way, in the order sends spend them, each with what it already keeps for holds */
     private function openMonths(Uuid $account, DateTimeImmutable $now): array
     {
-        return Type\vec(Type\shape(['id' => Type\string(), 'organisation_id' => Type\string(), 'amount' => Type\int(), 'used' => Type\int()]))->coerce($this->entityManager->getConnection()->fetchAllAssociative(
+        return Type\vec(Type\shape(['id' => Type\string(), 'organisation_id' => Type\string(), 'amount' => Type\int(), 'used' => Type\int(), 'kept_amount' => Type\nullable(Type\int()), 'held' => Type\int()]))->coerce($this->entityManager->getConnection()->fetchAllAssociative(
             <<<'SQL'
-                SELECT id, organisation_id, amount, used
-                FROM included_credit_grants
-                WHERE billing_account_id = :account AND lapsed_at IS NULL AND period_start <= :now AND period_end > :now
-                ORDER BY period_end, id
-                FOR UPDATE
+                SELECT g.id, g.organisation_id, g.amount, g.used, g.kept_amount,
+                       (SELECT COALESCE(SUM(h.credits), 0) FROM included_credit_holds h WHERE h.included_credit_grant_id = g.id)::int AS held
+                FROM included_credit_grants g
+                WHERE g.billing_account_id = :account AND g.lapsed_at IS NULL AND g.period_start <= :now AND g.period_end > :now
+                ORDER BY g.period_end, g.id
+                FOR UPDATE OF g
                 SQL,
             ['account' => $account->toRfc4122(), 'now' => $now],
             ['now' => Types::DATETIME_IMMUTABLE],
         ));
+    }
+
+    /**
+     * What is on its way settles from the account's months in their order, whichever organisation sent it, the earliest hold first. The months of the organisation whose plan ended keep that much for each hold (sc-222309).
+     *
+     * @param list<array{id: string, organisation_id: string, amount: int, used: int, kept_amount: ?int, held: int}> $months
+     *
+     * @return list<array{id: string, organisation_id: string, amount: int, used: int, kept_amount: ?int, held: int}> that organisation's months, `held` counting what they keep now
+     */
+    private function keepForHolds(Uuid $account, string $organisation, array $months, bool $underWayOnly = false): array
+    {
+        $holds = $this->usageMeter->creditHolds($account, $underWayOnly);
+        $keeping = [];
+
+        foreach ($months as $month) {
+            $own = $month['organisation_id'] === $organisation;
+            $room = $month['amount'] - $month['used'] - $month['held'];
+
+            foreach ($holds as $place => $hold) {
+                $kept = Math\minva($room, $hold['credits']);
+
+                if ($kept <= 0) {
+                    continue;
+                }
+
+                $room -= $kept;
+                $holds[$place]['credits'] -= $kept;
+
+                if ($own) {
+                    $month['held'] += $kept;
+                    $this->entityManager->getConnection()->executeStatement(
+                        <<<'SQL'
+                            INSERT INTO included_credit_holds AS held (reservation_id, included_credit_grant_id, credits)
+                            VALUES (:reservation, :grant, :credits)
+                            ON CONFLICT (reservation_id, included_credit_grant_id) DO UPDATE SET credits = held.credits + EXCLUDED.credits
+                            SQL,
+                        ['reservation' => $hold['id'], 'grant' => $month['id'], 'credits' => $kept],
+                    );
+                }
+            }
+
+            if ($own) {
+                $keeping[] = $month;
+            }
+        }
+
+        return $keeping;
     }
 
     private function lapse(string $grantId, DateTimeImmutable $now): void
@@ -268,16 +313,37 @@ final readonly class IncludedCredits
             $connection = $this->entityManager->getConnection();
             $account = Type\string()->coerce($connection->fetchOne('SELECT billing_account_id FROM included_credit_grants WHERE id = :id', ['id' => $grantId]));
             $balance = $this->lockAccount(Uuid::fromString($account));
-            $grant = Type\shape(['organisation_id' => Type\string(), 'amount' => Type\int(), 'used' => Type\int(), 'period_end' => Type\string(), 'lapsed_at' => Type\nullable(Type\string())])->coerce(
-                $connection->fetchAssociative('SELECT organisation_id, amount, used, period_end, lapsed_at FROM included_credit_grants WHERE id = :id FOR UPDATE', ['id' => $grantId]),
+            $grant = Type\shape(['organisation_id' => Type\string(), 'amount' => Type\int(), 'used' => Type\int(), 'period_end' => Type\string(), 'lapsed_at' => Type\nullable(Type\string()), 'kept_amount' => Type\nullable(Type\int()), 'held' => Type\int()])->coerce(
+                $connection->fetchAssociative(
+                    <<<'SQL'
+                        SELECT g.organisation_id, g.amount, g.used, g.period_end, g.lapsed_at, g.kept_amount,
+                               (SELECT COALESCE(SUM(h.credits), 0) FROM included_credit_holds h WHERE h.included_credit_grant_id = g.id)::int AS held
+                        FROM included_credit_grants g
+                        WHERE g.id = :id
+                        FOR UPDATE OF g
+                        SQL,
+                    ['id' => $grantId],
+                ),
             );
 
             if (null !== $grant['lapsed_at']) {
                 return;
             }
 
-            $unused = Math\maxva(0, Math\minva($grant['amount'] - $grant['used'], $balance['credit_balance'] - $balance['credits_held']));
-            $connection->executeStatement('UPDATE included_credit_grants SET lapsed_at = :now WHERE id = :id', ['now' => $now, 'id' => $grantId], ['now' => Types::DATETIME_IMMUTABLE]);
+            $unused = Math\maxva(0, Math\minva($grant['amount'] - $grant['used'] - $grant['held'], $balance['credit_balance'] - $balance['credits_held']));
+            $keeping = $this->keepForHolds(Uuid::fromString($account), $grant['organisation_id'], [[
+                'id' => $grantId,
+                'organisation_id' => $grant['organisation_id'],
+                'amount' => $grant['amount'] - $unused,
+                'used' => $grant['used'],
+                'kept_amount' => $grant['kept_amount'],
+                'held' => $grant['held'],
+            ]]);
+            $connection->executeStatement(
+                'UPDATE included_credit_grants SET lapsed_at = :now, kept_amount = 0, amount = used + :held WHERE id = :id',
+                ['now' => $now, 'held' => $keeping[0]['held'] ?? 0, 'id' => $grantId],
+                ['now' => Types::DATETIME_IMMUTABLE],
+            );
 
             if ($unused > 0) {
                 $this->creditLedger->write(Uuid::fromString($account), Uuid::fromString($grant['organisation_id']), CreditLedgerKind::Lapsed, -$unused, 'lapsed/' . $grantId, new DateTimeImmutable($grant['period_end'], new DateTimeZone('UTC')));

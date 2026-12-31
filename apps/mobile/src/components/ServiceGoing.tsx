@@ -59,11 +59,9 @@ const hidden = {
   importantForAccessibility: 'no-hide-descendants',
 } as const;
 
-/** The section Queue shows (sc-36033): with service.manage, each section row with a queue picks it. The queue sits beside the Sections card on a tablet on its side, under it upright, and on a phone it is a sheet the row opens. */
+/** The section Queue shows (sc-36033): with service.manage, each section row picks it. The queue sits beside the Sections card on a tablet on its side, under it upright, and on a phone it is a sheet the row opens. */
 export interface GoingQueue {
   selected: string | null;
-  /** The sections with a queue; left out, every section has one. */
-  sections?: readonly string[];
   onSelect: (section: string, row: ViewInstance | null) => void;
   /** Each section's row as it is drawn, so a sheet left open still has a row to hand focus back to. */
   onRow?: (section: string, row: ViewInstance) => void;
@@ -222,11 +220,7 @@ export function ServiceGoing({
                   first={at === 0}
                   nameOf={nameOf}
                   onPause={(waiter, tray) => void pause(waiter, tray)}
-                  selected={
-                    queue != null && (queue.sections?.includes(section.id) ?? true)
-                      ? section.id === queue.selected
-                      : null
-                  }
+                  selected={queue == null ? null : section.id === queue.selected}
                   onSelect={(row) => queue?.onSelect(section.id, row)}
                   onRow={(row) => queue?.onRow?.(section.id, row)}
                 />
@@ -495,7 +489,7 @@ function SectionRow({
   first: boolean;
   nameOf: (key: string) => string;
   onPause: (waiter: GoingWaiter, tray: GoingTray) => void;
-  /** Whether Queue shows this section; null when it has no queue to pick. */
+  /** Whether Queue shows this section; null when Queue is not on the page. */
   selected: boolean | null;
   onSelect: (row: ViewInstance | null) => void;
   onRow: (row: ViewInstance) => void;

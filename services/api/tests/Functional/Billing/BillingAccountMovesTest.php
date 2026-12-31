@@ -7,6 +7,8 @@ namespace App\Tests\Functional\Billing;
 use App\Domain\Billing\Account\BillingAccountMoves;
 use App\Domain\Billing\Credits\CreditLedger;
 use App\Domain\Billing\Credits\IncludedCredits;
+use App\Domain\Billing\Meter\Model\MeteredUse;
+use App\Domain\Billing\Meter\UsageMeter;
 use App\Domain\Organisation\Members\MembershipMachine;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
@@ -17,7 +19,9 @@ use App\Enum\CreditLedgerKind;
 use App\Enum\MembershipChannel;
 use App\Enum\MembershipStatus;
 use App\Enum\SeededRole;
+use App\Enum\UsageKind;
 use App\Integrations\Paddle\PaddleApi;
+use App\Repository\SubscriptionRepository;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\ScriptedPaymentProvider;
 use App\Tests\Traits\OnboardsAccounts;
@@ -216,6 +220,36 @@ final class BillingAccountMovesTest extends ApiTestCase
         self::assertNotSame($shared, $this->accountOf($ireti));
         self::assertSame($month, $this->credits($ireti)[0], 'the same open month moves out a second time');
         self::assertSame([['included', $month], ['moved', -$month], ['moved', $month], ['moved', -$month]], $this->ledger($shared));
+    }
+
+    #[Test]
+    public function creditsAnEndedMonthKeepsForAHoldLapseOnTheAccountItsOrganisationLeft(): void
+    {
+        $ireti = $this->found('Ireti Studio', 'US', 'America/New_York');
+        $this->join($this->ire, $ireti);
+        $shared = $this->accountOf($this->ire);
+        $this->includedMonth($shared, $ireti, 3000);
+        self::connection()->transactional(static fn () => self::service(CreditLedger::class)->used(Uuid::fromString($shared), $ireti->getId(), 48, 'usage/' . Uuid::v7()->toRfc4122()));
+        $meter = self::service(UsageMeter::class);
+        $hold = $meter->reserve($ireti->getId(), new MeteredUse(UsageKind::Sms, 2, 'US'))->reservationId;
+        self::assertTrue($meter->handOff($hold));
+        self::service(IncludedCredits::class)->planEnded(self::service(SubscriptionRepository::class)->findCurrentOf($ireti->getId()));
+        $this->grant($shared, 300);
+        $sharedLines = [['included', 3000], ['used', -48], ['lapsed', -2948]];
+        self::assertSame($sharedLines, $this->ledger($shared));
+
+        $this->paySeparately($this->ire, $ireti);
+        self::assertResponseIsSuccessful();
+        $own = $this->accountOf($ireti);
+        self::assertNotSame($shared, $own);
+        self::assertSame([[304, 4], [0, 0]], [$this->balanceAndHeld($shared), $this->balanceAndHeld($own)]);
+        self::assertSame([false], $meter->forecast($ireti->getId(), [new MeteredUse(UsageKind::Sms, 1, 'US')], [$hold])->covered, 'the hold gives nothing back to the new account');
+
+        $meter->release($hold);
+
+        self::assertSame([[300, 0], [0, 0]], [$this->balanceAndHeld($shared), $this->balanceAndHeld($own)], 'the pack is whole, and nothing more');
+        self::assertSame([...$sharedLines, ['lapsed', -4]], $this->ledger($shared));
+        self::assertSame([], $this->ledger($own));
     }
 
     #[Test]
@@ -664,6 +698,12 @@ final class BillingAccountMovesTest extends ApiTestCase
         $credits = Type\shape(['balance' => Type\int(), 'organisations' => Type\int()], true)->coerce($this->answer());
 
         return [$credits['balance'], $credits['organisations']];
+    }
+
+    /** @return array{0: int, 1: int} */
+    private function balanceAndHeld(string $account): array
+    {
+        return Type\shape([0 => Type\int(), 1 => Type\int()])->coerce(self::connection()->fetchNumeric('SELECT credit_balance, credits_held FROM billing_accounts WHERE id = ?', [$account]));
     }
 
     private function plan(Organisation $organisation): string

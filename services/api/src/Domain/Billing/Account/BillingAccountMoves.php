@@ -457,7 +457,13 @@ final readonly class BillingAccountMoves
     {
         $connection = $this->entityManager->getConnection();
         $grants = Type\vec(Type\shape(['id' => Type\string(), 'left' => Type\int()]))->coerce($connection->fetchAllAssociative(
-            'SELECT id, amount - used AS left FROM included_credit_grants WHERE organisation_id = :organisation AND billing_account_id = :from AND lapsed_at IS NULL ORDER BY period_start FOR UPDATE',
+            <<<'SQL'
+                SELECT g.id, g.amount - g.used - (SELECT COALESCE(SUM(h.credits), 0) FROM included_credit_holds h WHERE h.included_credit_grant_id = g.id)::int AS left
+                FROM included_credit_grants g
+                WHERE g.organisation_id = :organisation AND g.billing_account_id = :from AND g.lapsed_at IS NULL
+                ORDER BY g.period_start
+                FOR UPDATE OF g
+                SQL,
             ['organisation' => $organisation->getId()->toRfc4122(), 'from' => $from->getId()->toRfc4122()],
         ));
 

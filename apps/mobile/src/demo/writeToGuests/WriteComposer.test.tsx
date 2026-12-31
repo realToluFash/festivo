@@ -80,6 +80,7 @@ vi.mock('react-native', async () => {
   type Told = (event: { nativeEvent: { layout: { y: number; height: number } } }) => void;
 
   return {
+    Platform: { OS: 'ios' },
     Pressable: Pressed,
     StyleSheet: { create: (styles: unknown) => styles },
     View: ({ onLayout, ...rest }: { onLayout?: Told; testID?: string }) => {

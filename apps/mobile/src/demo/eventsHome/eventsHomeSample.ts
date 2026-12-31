@@ -38,7 +38,7 @@ export interface ListEvent {
   run: readonly RunItem[];
 }
 
-const VIOLET = ['#5A3DF0', '#8A42C8'] as const;
+export const VIOLET = ['#5A3DF0', '#8A42C8'] as const;
 const EMERALD = ['#0A7F5E', '#35B98A'] as const;
 const BLUE = ['#1B3FB5', '#2A62E8'] as const;
 const AMBER = ['#C2500C', '#E89A3C'] as const;

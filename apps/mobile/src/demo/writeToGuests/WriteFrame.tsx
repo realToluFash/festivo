@@ -28,7 +28,7 @@ import { listWords } from '../guestList/guestListWords.ts';
 import { Measured } from '../Measured.tsx';
 import { AreaStrip } from '../overviewStages/AreaStrip.tsx';
 import { BarWords, Dots, Mark } from '../overviewStages/StageMarks.tsx';
-import { toEvents } from '../overviewStages/toEvents.ts';
+import { useBehind } from '../overviewStages/useBehind.ts';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { useAssistantWord } from '../overviewStages/useAssistantWord.ts';
 import { PhoneFoot, TabFade } from '../phoneFoot.tsx';
@@ -118,6 +118,7 @@ function Framed({
   const [more, setMore] = useState(false);
   const { worded, widthOf } = useAssistantWord();
   const word = useFrameWord();
+  const opener = useBehind();
   const phone = layout === 'phone';
   const side = useGutter();
   const shell = useShell();
@@ -138,7 +139,7 @@ function Framed({
   };
   const out =
     leave == null
-      ? { name: word('events'), said: word('backToEvents'), go: () => ask(toEvents) }
+      ? { name: opener.name, said: opener.heard, go: () => ask(opener.onPress) }
       : { name: t('frame.back'), said: t('frame.back'), go: () => ask(leave) };
   const behind =
     backToList == null
@@ -284,13 +285,7 @@ function Framed({
             badge={null}
             without={undefined}
             loading={false}
-            behind={{
-              name: word('events'),
-              short: word('events'),
-              heard: word('backToEvents'),
-              screen: 'events',
-              onPress: () => ask(toEvents),
-            }}
+            behind={{ ...opener, onPress: () => ask(opener.onPress) }}
           />
         </ShellContext.Provider>
       }

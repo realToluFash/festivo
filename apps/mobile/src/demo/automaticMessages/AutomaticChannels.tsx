@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { TurningMark } from '../../components/Summary.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { KitMark } from '../coverEditor/CoverEditorKit.tsx';
+import { HeardAsOne } from '../HeardAsOne.tsx';
 import {
   AtFirstLine,
   Hairline,
@@ -150,15 +151,14 @@ function PaidRow({
   );
   if (!manages)
     return (
-      <View
+      <HeardAsOne
+        said={`${said}, ${t(`eventMessages.automatic.${on ? 'on' : 'off'}`)}`}
         style={[styles.row, stacked && styles.rowStacked]}
-        accessible
-        accessibilityLabel={`${said}, ${t(`eventMessages.automatic.${on ? 'on' : 'off'}`)}`}
         testID={`demo.automatic.channels.${paid}`}
       >
         {words}
         <StateWord state={on ? 'on' : 'off'} />
-      </View>
+      </HeardAsOne>
     );
 
   return (

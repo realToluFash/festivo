@@ -15,7 +15,7 @@ import {
   queueTags,
   queueUpNext,
 } from '@soirely/domain';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../../api.ts';
@@ -68,12 +68,15 @@ export function SectionQueues({
   online,
   selected,
   onSelect,
+  onShown,
   withList,
 }: {
   eventId: string;
   online: boolean;
   selected: string | null;
   onSelect: (section: string) => void;
+  /** Told the section the queue is on, picked or not, for the Sections card to mark. */
+  onShown?: (section: string | null) => void;
   withList: boolean;
 }) {
   const { t } = useTranslation();
@@ -84,6 +87,16 @@ export function SectionQueues({
   const [say, setSay] = useState('');
   const controls = useRef(new Map<string, HTMLButtonElement>());
   const handOver = useHandOver();
+  const sections = seen.kind === 'shown' ? seen.read.sections : [];
+  const section =
+    sections.find((one) => one.id === selected) ??
+    sections.find((one) => one.places.length > 0) ??
+    sections[0];
+  const onSection = section?.id ?? null;
+
+  useEffect(() => {
+    onShown?.(onSection);
+  }, [onShown, onSection]);
 
   if (online && notice?.kind === 'offline') setNotice(null);
   if (seen.kind === 'failed')
@@ -98,12 +111,6 @@ export function SectionQueues({
         </button>
       </div>
     );
-  if (seen.kind !== 'shown' || seen.read.sections.length === 0) return null;
-  const { sections } = seen.read;
-  const section =
-    sections.find((one) => one.id === selected) ??
-    sections.find((one) => one.places.length > 0) ??
-    sections[0];
   if (section == null) return null;
   if (section.id !== shownSection) {
     setShownSection(section.id);

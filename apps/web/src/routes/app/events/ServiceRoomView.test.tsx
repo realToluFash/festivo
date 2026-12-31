@@ -501,6 +501,69 @@ describe('Service room', () => {
     vi.restoreAllMocks();
   });
 
+  it('marks the section the queue is on in the Sections card, one with no tables included (sc-215894)', async () => {
+    localStorage.setItem('soirely.serviceRoom.view', 'going');
+    const queued = { version: 1, ordered: false, people: [] };
+    const table = {
+      key: 'table:1',
+      kind: 'table' as const,
+      name: 'Table 1',
+      seats: [],
+      seated: 8,
+      offered: false,
+      toServe: 0,
+      owed: 0,
+      owedSince: null,
+      served: false,
+      trays: [],
+      course: { due: 0, served: 0, choice: 0, onTray: 0, kitchen: 0 },
+      flags: [],
+    };
+    vi.spyOn(api, 'queueBoard').mockResolvedValue({
+      phase: 'on',
+      sections: [
+        { ...queued, id: 'e', name: 'Section E', places: [] },
+        { ...queued, id: 'a', name: 'Section A', places: [table] },
+      ],
+    });
+    const row = {
+      people: 1,
+      due: 0,
+      served: 0,
+      toServe: 0,
+      behind: false,
+      leftEach: 0,
+      waiters: [],
+    };
+    vi.spyOn(api, 'howItsGoing').mockResolvedValue({
+      phase: 'on',
+      course: { id: 'main', name: 'Mains' },
+      counts: { due: 0, served: 0, onTray: 0, kitchen: 0, choice: 0, toServe: 0, notHere: 0 },
+      sections: [
+        { ...row, id: 'a', name: 'Section A' },
+        { ...row, id: 'e', name: 'Section E' },
+      ],
+      kitchen: [],
+      alerts: [],
+      earlier: [],
+      tables: [],
+    });
+    render(<ServiceRoomView eventId="e1" phase="on" />);
+    const inCard = (name: string) =>
+      screen.getByRole('button', { name: `Show ${name} in Queue` }).getAttribute('aria-pressed');
+
+    expect(await screen.findByRole('heading', { name: 'Section A' })).toBeTruthy();
+    await screen.findByRole('button', { name: 'Show Section A in Queue', pressed: true });
+    expect(inCard('Section E')).toBe('false');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show Section E in Queue' }));
+
+    expect(screen.getByRole('heading', { name: 'Section E' })).toBeTruthy();
+    expect(inCard('Section E')).toBe('true');
+    expect(inCard('Section A')).toBe('false');
+    vi.restoreAllMocks();
+  });
+
   it('never reads the queues without service.manage (sc-36033)', async () => {
     floor.read = floorRead(false);
     localStorage.setItem('soirely.serviceRoom.view', 'going');

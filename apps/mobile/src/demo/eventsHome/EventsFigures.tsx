@@ -2,6 +2,7 @@ import { type ReactNode, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { tokens } from '../../theme/tokens.ts';
+import { hiddenBehind } from '../layerHooks.ts';
 import { Words, useStacked } from '../overviewStages/StageMarks.tsx';
 import type { Speech } from '../todayHome/todayHomeSpeech.ts';
 import type { Figures, Listed } from './eventsHomeRules.ts';
@@ -111,7 +112,7 @@ function Beside({
       {measure}
       {first}
       {!under && (
-        <Words size={WORDS} line={1.3} ink={tokens.colorInkTertiary}>
+        <Words size={WORDS} line={1.3} ink={tokens.colorInkTertiary} {...hiddenBehind(true)}>
           ·
         </Words>
       )}

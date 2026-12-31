@@ -7,6 +7,7 @@ import type { CardTag, Shown } from '../kit/eventsList.ts';
 import { tokens } from '../theme/tokens.ts';
 import { CardBackdrop, PhaseShape } from './EventCard.tsx';
 import { eventColour } from './EventMesh.tsx';
+import { heardOnly } from './heardOnly.ts';
 import { type MarkKind, ReplyMark } from './ReplyMark.tsx';
 import {
   type CardSize,
@@ -93,7 +94,7 @@ function ArrivedCount({ attended, expected }: { attended: number; expected: numb
   return (
     <View
       style={styles.count}
-      accessible
+      {...heardOnly()}
       accessibilityLabel={t('checkIn.count', { count: attended, expected })}
       testID="guests.card.arrived"
     >

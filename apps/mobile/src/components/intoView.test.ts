@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { tokens } from '../theme/tokens.ts';
@@ -16,7 +19,10 @@ vi.mock('react-native', () => ({
   codegenNativeCommands: () => ({}),
 }));
 
-const { answerIntoView, bringIntoView, checkedIntoView, followIntoView } =
+const reader = vi.hoisted(() => ({ on: true as boolean | null }));
+vi.mock('./screenReaderNow.ts', () => ({ screenReaderNow: () => reader.on }));
+
+const { answerIntoView, bringIntoView, checkedIntoView, followIntoView, openerIntoSight } =
   await import('./intoView.ts');
 
 const FIELD_Y = 900;
@@ -284,5 +290,30 @@ describe('a field a check refuses on the event step, with its lift group mounted
 
     expect(scrollTo).not.toHaveBeenCalled();
     stop();
+  });
+});
+
+describe('A closing sheet’s opener scrolled out of sight (sc-215894)', () => {
+  it.each([true, false, null])('comes into sight at once only with TalkBack on: %s', (on) => {
+    reader.on = on;
+    const { scroll, field, scrollTo } = scrollView();
+
+    openerIntoSight(scroll as never, field as never);
+
+    if (on === true)
+      expect(scrollTo).toHaveBeenCalledExactlyOnceWith({
+        y: FIELD_Y + 80 + tokens.spaceLg - 600,
+        animated: false,
+      });
+    else expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('is asked for on each way the phone’s Queue sheet closes', () => {
+    const tab = readFileSync(join('src', 'components', 'ServiceTab.tsx'), 'utf8');
+
+    expect(tab).toContain('onClose: closeQueue,');
+    expect(tab).toMatch(
+      /function closeQueue\(\): void \{\s+setQueueSheet\(null\);\s+openerIntoSight\(/u,
+    );
   });
 });

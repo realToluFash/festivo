@@ -672,7 +672,7 @@ describe('Before you come once it has gone (211)', () => {
       const summary = find('demo.automatic.summary');
 
       expect(card).toMatch(/Sent on Wed\u00a04\u00a0Nov\W*Reached 66\u00a0of\u00a066/u);
-      expect(summary?.textContent).toMatch(/Sent on Wed 4 Nov\W*Reached 66 of 66/u);
+      expect(summary?.textContent).toMatch(/Sent on Wed\s4\sNov\W*Reached 66 of 66/u);
       expect(summary?.ariaLabel).toContain('Sent on Wed 4 Nov. Reached 66 of 66');
     },
   );

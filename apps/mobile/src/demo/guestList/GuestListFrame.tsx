@@ -15,7 +15,7 @@ import type { AreaKey } from '../events/EventsSample.ts';
 import { AREA_WORDS } from '../events/EventsWords.ts';
 import { AreaStrip } from '../overviewStages/AreaStrip.tsx';
 import { BarWords, Dots, Mark } from '../overviewStages/StageMarks.tsx';
-import { toEvents } from '../overviewStages/toEvents.ts';
+import { useBehind } from '../overviewStages/useBehind.ts';
 import { BOARD, jewelFill } from '../overviewStages/overviewStagesTokens.ts';
 import { useAssistantWord } from '../overviewStages/useAssistantWord.ts';
 import { withStatus } from '../bandFit.ts';
@@ -34,14 +34,6 @@ export function sideOf(layout: Layout): number {
 export function phoneFoot(bottomInset: number): number {
   return tabBarFoot(bottomInset) + PHONE_TAB_BAR + tokens.spaceXl;
 }
-
-export const EVENTS_BEHIND = {
-  name: 'Events',
-  short: 'Events',
-  heard: 'Back to Events',
-  screen: 'events',
-  onPress: toEvents,
-} as const;
 
 export interface FrameProps {
   layout: Layout;
@@ -96,7 +88,8 @@ function Framed({
   const landscape = layout === 'landscape';
   const side = sideOf(layout);
   useReadOut(offlineAsOf == null ? null : offlineWords(offlineAsOf));
-  useSystemBack(!covered, backToList ?? toEvents);
+  const behind = useBehind();
+  useSystemBack(!covered, backToList ?? behind.onPress);
   const onArea = (area: AreaKey) => {
     if (area === 'guests') backToList?.();
     else onElse(AREA_WORDS[area]);
@@ -115,16 +108,16 @@ function Framed({
             <View />
           ) : (
             <Pressable
-              onPress={backToList ?? toEvents}
+              onPress={backToList ?? behind.onPress}
               onLayout={widthOf('back')}
               style={({ pressed }) => [styles.back, pressed && styles.pressed]}
               accessibilityRole="button"
-              accessibilityLabel={backToList == null ? word('backToEvents') : WORDS.backToGuests}
+              accessibilityLabel={backToList == null ? behind.heard : WORDS.backToGuests}
               testID="demo.guestList.back"
             >
               <Glyph name="back" size={20} ink={tokens.colorInk} weight={2.4} />
               <BarWords size={15} weight="semibold">
-                {backToList == null ? word('events') : WORDS.title}
+                {backToList == null ? behind.name : WORDS.title}
               </BarWords>
             </Pressable>
           )}
@@ -244,12 +237,7 @@ function Framed({
           badge={null}
           without={undefined}
           loading={false}
-          behind={{
-            ...EVENTS_BEHIND,
-            name: word('events'),
-            short: word('events'),
-            heard: word('backToEvents'),
-          }}
+          behind={behind}
         />
       }
     >
