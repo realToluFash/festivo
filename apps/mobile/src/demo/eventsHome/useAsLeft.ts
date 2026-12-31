@@ -26,14 +26,17 @@ function bookingOf({ event }: Told, was: Pick<ListEvent, 'venue' | 'city'>) {
   };
 }
 
-function rowOf({ told }: Seen): ListEvent {
-  const { invited, coming } = told.guests;
-  const { guests, companions } = owedOf(told.guests);
+function peopleOf({ guests: counts }: Told) {
+  const { guests, companions } = owedOf(counts);
 
+  return { invited: counts.invited, coming: counts.coming, waiting: guests + companions };
+}
+
+function rowOf({ told }: Seen): ListEvent {
   return {
     ...bookingOf(told, { venue: null, city: null }),
     colours: VIOLET,
-    people: { invited, coming, waiting: guests + companions },
+    people: peopleOf(told),
     arrivals: [],
     due: [],
     run: [],
@@ -43,13 +46,12 @@ function rowOf({ told }: Seen): ListEvent {
 function asLeft(event: ListEvent, seen: Seen | undefined): ListEvent {
   if (seen?.first == null) return event;
   const { told, first } = seen;
-  const { invited, coming, noReply } = told.guests;
   const { replyBy } = told;
 
   return {
     ...event,
     ...bookingOf(told, event),
-    ...(told.guests !== first.guests && { people: { invited, coming, waiting: noReply } }),
+    ...(told.guests !== first.guests && { people: peopleOf(told) }),
     ...(replyBy !== first.replyBy && {
       due: [
         ...event.due.filter(({ kind }) => kind !== 'repliesClose'),
