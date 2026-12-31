@@ -1458,9 +1458,11 @@ function DemoOnly({ world, onWorld }: { world: PicksWorld; onWorld: (next: Picks
         >
           {next == null ? SW.demoNobody : SW.demoSends(next.person.name)}
         </button>
-        <button type="button" className="gs-pill is-secondary" onClick={allergy}>
-          {SW.demoAllergy('Ada', 'milk', milk)}
-        </button>
+        {ada != null && (
+          <button type="button" className="gs-pill is-secondary" onClick={allergy}>
+            {SW.demoAllergy('Ada', 'milk', milk)}
+          </button>
+        )}
       </div>
     </div>
   );
