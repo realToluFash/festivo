@@ -76,11 +76,21 @@ describe('the floor-plan action (sc-3996)', () => {
     expect(panel().textContent).toContain('1 of 100 included drafts left this month');
   });
 
-  it('has no cost line on a plan with unlimited included drafts', SLOW, async () => {
+  it('speaks of no cost or charge on a plan with unlimited included drafts', SLOW, async () => {
     await seating('floorAskUncapped');
+    const silent = () => {
+      expect(panel().textContent).not.toMatch(COST);
+      expect(panel().textContent).not.toMatch(/charged/iu);
+    };
 
-    expect(button('Choose a file')).toBeTruthy();
-    expect(panel().textContent).not.toMatch(COST);
+    silent();
+    press('Choose a file');
+    expect(panel().textContent).toContain('The file is erased 30 days after you send it.');
+    silent();
+    vi.useFakeTimers();
+    press('Send the floor plan');
+    expect(within(panel()).getByRole('progressbar')).toBeTruthy();
+    silent();
   });
 
   it('is refused by the server once another draft took the last included one', SLOW, async () => {

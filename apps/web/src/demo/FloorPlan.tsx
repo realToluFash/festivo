@@ -294,6 +294,7 @@ function AskCard({ floor, go, tell }: { floor: Floor; go: (step: FloorStep) => v
   const id = useId();
   const { step, allowance } = floor;
   const handOver = useHandOver();
+  const priced = costWords(allowance) != null;
   const cost = <Cost floor={floor} />;
   const press = (next: FloorStep) => {
     go(next);
@@ -312,10 +313,12 @@ function AskCard({ floor, go, tell }: { floor: Floor; go: (step: FloorStep) => v
           <p className="fp-lead">{FP.lead}</p>
           {!spent(allowance) ? (
             <>
-              <div>
-                {cost}
-                <p className="fp-small">{FP.whenCharged}</p>
-              </div>
+              {priced && (
+                <div>
+                  {cost}
+                  <p className="fp-small">{FP.whenCharged}</p>
+                </div>
+              )}
               <div
                 className="fp-drop"
                 onDragOver={(event) => event.preventDefault()}
@@ -348,7 +351,8 @@ function AskCard({ floor, go, tell }: { floor: Floor; go: (step: FloorStep) => v
           <div>
             {cost}
             <p className="fp-small">
-              {FP.whenCharged} {FP.kept}
+              {priced && `${FP.whenCharged} `}
+              {FP.kept}
             </p>
           </div>
           <div className="fp-acts">
@@ -366,7 +370,7 @@ function AskCard({ floor, go, tell }: { floor: Floor; go: (step: FloorStep) => v
               {psay(FP.uploading, { percent: percent.format(step.percent) })}
             </p>
             <progress className="fp-bar" max={1} value={step.percent} aria-label={step.file.name} />
-            <p className="fp-small">{FP.notCharged}</p>
+            {priced && <p className="fp-small">{FP.notCharged}</p>}
           </div>
           <div className="fp-acts">
             <button
