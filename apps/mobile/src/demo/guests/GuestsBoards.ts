@@ -92,6 +92,37 @@ const GUESTS: Record<GuestsState, Board> = {
   staffBefore: ['door staff, before the day', 'Read-only: no step, no plus'],
   staffDayBefore: ['door staff at 14:30 on the day', 'Check-in opens at 16:00, Open check-in'],
   staffDoorOpen: ['door staff at 16:05', 'The door open: 3 of 98 arrived'],
+  newDates: [
+    'who has confirmed the new dates',
+    'sc-219127: 5 people coming, 2 guest parties confirmed; under the card, who is yet to confirm: one awaiting a reply, one not yet asked',
+  ],
+  newDatesAnswer: [
+    'new dates, a guest confirms',
+    'sc-219127: after three seconds Alhaji Musa Bello leaves the list and the figure goes from 2 to 3',
+  ],
+  newDatesMany: [
+    'new dates, a long list',
+    'sc-219127: two rows, then Show all; those awaiting a reply come first',
+  ],
+  newDatesAll: ['new dates, everyone confirmed', 'sc-219127: No guest parties left to confirm.'],
+  newDatesNobody: [
+    'new dates, nobody still coming',
+    'sc-219127: 0 people coming, 0 guest parties confirmed, and nobody left to confirm',
+  ],
+  newDatesOneDay: ['a new date, one day', 'sc-219127: the new date, in the figure and the heading'],
+  newDatesNotAsked: [
+    'the dates moved, nobody asked yet',
+    'sc-219127: the card reads as it does today, with no figure and no list',
+  ],
+  newDatesViewer: [
+    'new dates, Can view',
+    'sc-219127: the figure and the list, and nothing to change',
+  ],
+  newDatesLoading: ['new dates, loading', 'sc-219127: as Guests loads today'],
+  newDatesFailed: [
+    'new dates, failed',
+    'sc-219127: Try again brings the card, the figure and the list',
+  ],
   contactsAdded: ['23 guests added', 'They arrive in Not yet invited'],
   guest: [
     'a guest',

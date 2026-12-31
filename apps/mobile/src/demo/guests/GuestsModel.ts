@@ -51,6 +51,7 @@ import { EXPORT_STATES } from './GuestExportModel.ts';
 import { ADD_CHECK_STATES, ADD_CONFIRMED_STATES } from './AddCheckStates.ts';
 import { ADD_MATCH_STATES, ADD_NAME_STATES } from './AddMatch.ts';
 import { withOptOuts } from './OptOuts.ts';
+import { NEW_DATES_STATES, isNewDatesState, newDatesGuests } from './NewDates.ts';
 import type { Receipt } from './ReplyReceipt.ts';
 import { type HowAgreed, hostAgreed } from './WhatsAppConsent.ts';
 
@@ -417,6 +418,7 @@ export const GUESTS_STATES = [
   ...OVERVIEW_STATES,
   ...EXPORT_STATES,
   ...PASTE_STATES,
+  ...NEW_DATES_STATES,
 ] as const;
 
 export type GuestsState = (typeof GUESTS_STATES)[number];
@@ -513,7 +515,8 @@ export function roleOf(state: GuestsState | null): Role {
     state === 'optOutViewer' ||
     state === 'flaggedViewer' ||
     state === 'replacedViewer' ||
-    state === 'exportGrantView'
+    state === 'exportGrantView' ||
+    state === 'newDatesViewer'
   )
     return 'viewer';
   if (state === 'staffBefore' || state === 'staffDayBefore' || state === 'staffDoorOpen')
@@ -1313,6 +1316,7 @@ export function recorded(
     ...g,
     kind: answer,
     when: today,
+    ...(answer === 'coming' ? { newDates: 'agreed' as const } : {}),
     companions: g.companions.map((c, index) => ({
       ...c,
       ...(answer === 'coming'
@@ -1605,6 +1609,7 @@ export function guestsAt(state: GuestsState | null): SampleGuest[] {
   const swap = (key: string, change: (g: SampleGuest) => SampleGuest) =>
     GUESTS.map((g) => (g.key === key ? change(g) : g));
   if (isIn(EMPTY_PHASE_STATES, state)) return [];
+  if (isNewDatesState(state)) return newDatesGuests(state);
   if (isIn(HOUSEHOLD_STATES, state)) return [...GUESTS, chiefAt(state)];
   switch (state) {
     case 'first':
@@ -1725,7 +1730,7 @@ export function countsAt(
   guests: readonly SampleGuest[],
   added: number,
 ): Counts {
-  if (isIn(EMPTY_PHASE_STATES, state)) return countsFrom(guests);
+  if (isIn(EMPTY_PHASE_STATES, state) || isNewDatesState(state)) return countsFrom(guests);
   if (isIn(PAST_DRAFT_STATES, state)) return DRAFT;
   const own = ownStateOf(event);
   if (own != null) return own === 'draft' ? DRAFT : PAUSED;
@@ -2108,11 +2113,13 @@ export function areaStart(state: GuestsState | null): AreaStart {
     case 'changedFailed':
       return { ...base, looked: null, changeFails: 'failed' };
     case 'loading':
+    case 'newDatesLoading':
     case 'listArriving':
     case 'draftLoading':
     case 'draftLoadingFr':
       return { ...base, phase: 'loading' };
     case 'failed':
+    case 'newDatesFailed':
     case 'draftFailedFr':
       return { ...base, phase: 'failed' };
     case 'offline':

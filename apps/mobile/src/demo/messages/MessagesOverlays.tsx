@@ -56,6 +56,9 @@ import {
   UNREACHABLE,
   figuresArrive,
   heldWords,
+  askedHint,
+  longerWords,
+  messageLines,
   waitLinesOf,
   tellTitle,
 } from './TellKinds.ts';
@@ -189,6 +192,8 @@ export function TellGuests({
   const shown = run.figures === 'shown';
   const loadingFigures = run.figures === 'loading';
   const held = heldWords(change, t);
+  const asked = askedHint(change);
+  const longer = longerWords(change);
   const title = tellTitle(change, run);
   const who = change.parts != null ? null : change.who === undefined ? W.tellWho : change.who;
   useEffect(() => {
@@ -300,14 +305,15 @@ export function TellGuests({
           {W.message}
         </Text>
         {change.parts == null ? (
-          <ChangeMessagePanel lines={change.lines} />
+          <ChangeMessagePanel lines={messageLines(change)} />
         ) : (
           change.parts.map((part) => (
             <ChangeSheetItem key={part.item} heading={part.item} audience={part.who}>
-              <ChangeMessagePanel lines={part.lines} />
+              <ChangeMessagePanel lines={messageLines(part)} />
             </ChangeSheetItem>
           ))
         )}
+        {asked != null && quiet(asked)}
         {quiet(W.ownLanguage)}
         {change.address === true && quiet(W.addressAdded)}
         {change.tables === true && quiet(W.ownTable)}
@@ -336,6 +342,7 @@ export function TellGuests({
                 {say.balanceAfter(formatCount(figures.balance - figures.credits))}
               </Text>
             )}
+            {longer != null && quiet(longer)}
           </View>
         )
       ) : (

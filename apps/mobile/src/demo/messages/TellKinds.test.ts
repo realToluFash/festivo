@@ -27,6 +27,7 @@ import {
   NOTE_SENT,
   RUN,
   TELL_KINDS,
+  askedHint,
   changeCardOf,
   changeTitle,
   dayStillToCome,
@@ -36,6 +37,8 @@ import {
   fieldEvents,
   figuresArrive,
   heldWords,
+  longerWords,
+  messageLines,
   pressSend,
   quietWords,
   runOf,
@@ -327,6 +330,32 @@ describe('sc-4330: tell guests about a change', () => {
     const mixed = sheet('tellMixed');
     expect(mixed.parts?.map((part) => part.item)).toEqual([W.newDate, W.newVenue]);
     expect(mixed.who).toBeNull();
+  });
+
+  it('asks Coming guests about a moved date, and about nothing else (sc-219127)', () => {
+    expect(messageLines(sheet('tellAsked'))).toEqual([
+      'The dates are now Friday, Nov 13 to Sunday, Nov 15 (was Thursday, Nov 5 to Saturday, Nov 7).',
+      W.stillCome,
+    ]);
+    expect(askedHint(sheet('tellAsked'))).toBe(`${W.askedDates} ${W.askedInTexts}`);
+    expect(askedHint(sheet('tellDateTime'))).toBe(`${W.askedDate} ${W.askedInTexts}`);
+    expect(askedHint(sheet('tellAskedNoTexts'))).toBe(W.askedDates);
+    expect(messageLines(sheet('tellMerged'))).not.toContain(W.stillCome);
+    expect(askedHint(sheet('tellMerged'))).toBeNull();
+    const [dates, venue] = sheet('tellMixed').parts ?? [];
+    expect(dates == null ? [] : messageLines(dates)).toContain(W.stillCome);
+    expect(venue == null ? [] : messageLines(venue)).not.toContain(W.stillCome);
+  });
+
+  it('says what the question adds only when it makes a text longer (sc-219127)', () => {
+    expect(longerWords(sheet('tellAsked'))).toBeNull();
+    expect(longerWords(sheet('tellAskedNoTexts'))).toBeNull();
+    expect(longerWords(sheet('tellAskedOneLonger'))).toBe(
+      'The question makes 1 text one part longer. That costs 1 extra credit.',
+    );
+    expect(longerWords(sheet('tellAskedLonger'))).toBe(
+      'The question makes 22 texts one part longer. That costs 22 extra credits.',
+    );
   });
 
   it('gives each change for different guests its own count, the totals each guest once (sc-183315)', () => {

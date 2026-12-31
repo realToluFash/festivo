@@ -653,15 +653,20 @@ type DraftMarks = Pick<
   | 'landed'
 >;
 
+/** sc-219127: the moved date or dates a Coming guest is asked about. */
+export type AskedDates = 'date' | 'dates';
+
 export interface TellPart {
   item: string;
   lines: readonly string[];
   who: string;
+  asked?: AskedDates | undefined;
 }
 
 export interface TellChange {
   lines: readonly string[];
   what: readonly string[];
+  asked?: AskedDates;
   address?: boolean;
   /** Who it goes to; null drops the line (Replace link, and several audiences under Message). */
   who?: string | null;

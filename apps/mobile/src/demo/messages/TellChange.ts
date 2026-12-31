@@ -1,7 +1,7 @@
 import { writtenTime } from '../clock.ts';
 import { dayCount, daysWords, wallOf } from '../events/EventsModel.ts';
 import type { SampleEvent, SampleVenue } from '../events/EventsSample.ts';
-import type { TellChange } from './MessagesModel.ts';
+import type { AskedDates, TellChange } from './MessagesModel.ts';
 import { SAMPLE_EVENT_ID } from './MessagesSample.ts';
 import { W, say } from './MessagesWords.ts';
 
@@ -31,6 +31,7 @@ function venueLine(told: SampleVenue | null, now: SampleVenue | null): VenueLine
 export function tellChange(told: SampleEvent, now: SampleEvent, locale: string): TellChange {
   const lines: string[] = [];
   const what: string[] = [];
+  let asked: AskedDates | null = null;
   if (now.id !== SAMPLE_EVENT_ID || (now.status !== 'live' && now.status !== 'paused'))
     return { lines, what };
 
@@ -40,6 +41,7 @@ export function tellChange(told: SampleEvent, now: SampleEvent, locale: string):
     const several = dayCount(now) > 1;
     lines.push(several ? say.datesMoved(daysAre, daysWere) : say.dateMoved(daysAre, daysWere));
     what.push(W.newDate);
+    asked = several ? 'dates' : 'date';
   }
   const startWas = wallOf(told.startsAt, told.timeZone).time;
   const startIs = wallOf(now.startsAt, now.timeZone).time;
@@ -58,5 +60,5 @@ export function tellChange(told: SampleEvent, now: SampleEvent, locale: string):
     now.venue.address !== '' &&
     !venue.line.includes(now.venue.address);
 
-  return { lines, what, address };
+  return { lines, what, address, ...(asked == null ? {} : { asked }) };
 }
