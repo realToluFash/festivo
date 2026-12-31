@@ -1,7 +1,7 @@
 import { StackRouter } from 'expo-router/build/react-navigation/routers/StackRouter.js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { backTo, backToInvitation, enter, go, guestHref, startAt } from './nav.ts';
+import { backTo, backToInvitation, enter, go, guestHref, openFromList, startAt } from './nav.ts';
 
 const stack = vi.hoisted(() => ({
   push: (_href: string): void => undefined,
@@ -89,6 +89,25 @@ describe('what Back finds', () => {
     backToInvitation('ireti', { beside: false, open: true, tab: 'messages' });
 
     expect(shown()).toEqual(['list', 'codes', 'invitation ireti messages']);
+  });
+
+  it('is the list, once an invitation is saved, with it beside the list on a tablet on its side', () => {
+    for (const step of ['save', 'save-contact', 'saved'] as const) go(step);
+    openFromList('ireti', { beside: true });
+    expect(shown()).toEqual(['list ireti']);
+
+    for (const step of ['save', 'save-contact', 'saved'] as const) go(step);
+    openFromList('ireti', { beside: false });
+    expect(shown()).toEqual(['list', 'invitation ireti']);
+  });
+
+  it('is the save page under the web page, after an answer sent without saving', () => {
+    startAt('save');
+    go('web', { of: 'ireti' });
+    for (const step of ['answer', 'who', 'check'] as const) go(step, { of: 'ireti', web: '1' });
+    backTo('web', { of: 'ireti' });
+
+    expect(shown()).toEqual(['save', 'web ireti']);
   });
 
   it('is nothing, once signed out', () => {

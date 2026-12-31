@@ -44,7 +44,7 @@ const invitation = ['invitation', ireti] as const;
 const profile = ['profile'] as const;
 const contacts = ['contacts'] as const;
 
-/** The approved boards of Soirely Guest by their numbers on the canvas; each opens in its own state. */
+/** The proposed boards of Soirely Guest by their numbers on the canvas; each opens in its own state. */
 export const GUEST_BOARDS: Readonly<Record<string, readonly GuestBoard[]>> = {
   'the list': [
     {

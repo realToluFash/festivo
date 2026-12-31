@@ -7,6 +7,7 @@ import {
   answersClosed,
   changeDraft,
   draftReady,
+  draftUnchanged,
   eventOf,
   type GuestState,
   INVITATIONS,
@@ -18,6 +19,7 @@ import {
 } from '../state/model.ts';
 import { change, useGuestState } from '../state/store.ts';
 import { back, backTo, go } from '../state/nav.ts';
+import { WebHead } from '../look/WebHead.tsx';
 import { AnswerCard } from './InvitationPage.tsx';
 import { useBackToInvitation } from './useBackToInvitation.ts';
 import {
@@ -58,15 +60,20 @@ function choiceWords(id: InvitationId, reply: Exclude<Reply, 'none'>): string {
 
 function AnswerBar({ id, web }: { id: InvitationId; web: boolean }) {
   const toInvitation = useBackToInvitation(id);
+  if (web) return <WebHead />;
 
   return (
-    <TopBar
-      left={
-        <BackPill
-          label="Back to the invitation"
-          onPress={() => (web ? backTo('web', { of: id }) : toInvitation())}
-        />
-      }
+    <TopBar left={<BackPill label="Back to the invitation" onPress={() => toInvitation()} />} />
+  );
+}
+
+function BackToWebPage({ id }: { id: InvitationId }) {
+  return (
+    <Button
+      label="Back to the invitation"
+      kind="text"
+      onPress={() => backTo('web', { of: id })}
+      testID="guest.back-to-web"
     />
   );
 }
@@ -80,7 +87,7 @@ export function AnswerScreen({ id, web }: { id: InvitationId; web: boolean }) {
   const chosen = state.draft?.id === id ? state.draft.reply : null;
   if (answersClosed(state, id) || (state.paused && id === 'ireti')) {
     return (
-      <Page bar={<AnswerBar id={id} web={web} />} gap={20}>
+      <Page bar={<AnswerBar id={id} web={web} />} gap={20} foot={web && <BackToWebPage id={id} />}>
         <Mini id={id} />
         <AnswerCard
           apart
@@ -98,16 +105,19 @@ export function AnswerScreen({ id, web }: { id: InvitationId; web: boolean }) {
       bar={<AnswerBar id={id} web={web} />}
       gap={20}
       foot={
-        <Button
-          label="Next"
-          off={chosen == null}
-          onPress={() =>
-            go(
-              chosen === 'coming' && INVITATIONS[id].guest != null ? 'who' : 'check',
-              onward(id, web),
-            )
-          }
-        />
+        <>
+          <Button
+            label="Next"
+            off={chosen == null}
+            onPress={() =>
+              go(
+                chosen === 'coming' && INVITATIONS[id].guest != null ? 'who' : 'check',
+                onward(id, web),
+              )
+            }
+          />
+          {web && <BackToWebPage id={id} />}
+        </>
       }
     >
       <Mini id={id} />
@@ -216,7 +226,9 @@ export function CheckScreen({ id, web }: { id: InvitationId; web: boolean }) {
   const { guest } = INVITATIONS[id];
   const coming = draft?.reply === 'coming';
   const send = () => {
-    if (change(sendAnswer).draft == null) go('sent', onward(id, web));
+    if (change(sendAnswer).draft != null) return;
+    if (web) backTo('web', { of: id });
+    else go('sent', { of: id });
   };
 
   return (
@@ -284,9 +296,7 @@ export function CheckScreen({ id, web }: { id: InvitationId; web: boolean }) {
       />
       {draft?.failed !== true && (
         <Quiet size={14}>
-          {draft?.reply === 'maybe' && !draftReady(state)
-            ? 'The host already has this answer.'
-            : nothingSent(id)}
+          {draftUnchanged(state) ? 'The host already has this answer.' : nothingSent(id)}
         </Quiet>
       )}
     </Page>
@@ -302,14 +312,15 @@ export function KitchenScreen({ id, web }: { id: InvitationId; web: boolean }) {
     <Page
       bar={<AnswerBar id={id} web={web} />}
       gap={20}
-      foot={<Button label="Done" onPress={() => back('check', onward(id, web))} />}
+      foot={<Button label="Back to check" onPress={() => back('check', onward(id, web))} />}
     >
       <Mini id={id} />
-      <Heading title="What can’t Dapo eat?">
-        The kitchen sees this with your answer. Leave it empty if there’s nothing.
+      <Heading title="What should the kitchen know?">
+        For Dapo Adeyemi. Ireti’s team can see it.
       </Heading>
       <GuestField
-        label="Dapo’s food needs"
+        label="Allergies and food needs"
+        hint="It’s sent with your answer."
         value={draft?.note ?? ''}
         onChangeText={(note) => change((held) => changeDraft(held, { note }))}
         multiline
@@ -325,7 +336,7 @@ function sentWords(state: GuestState, id: InvitationId): string {
   return `See you there, ${INVITATIONS[id].first}.`;
 }
 
-export function SentScreen({ id, web }: { id: InvitationId; web: boolean }) {
+export function SentScreen({ id }: { id: InvitationId }) {
   const state = useGuestState();
   const { reply, guest } = state.answers[id];
   const toInvitation = useBackToInvitation(id);
@@ -333,14 +344,10 @@ export function SentScreen({ id, web }: { id: InvitationId; web: boolean }) {
   return (
     <Page
       foot={
-        web ? (
-          <Button label="Back to the invitation" onPress={() => backTo('web', { of: id })} />
-        ) : (
-          <>
-            <Button label="Back to the invitation" onPress={() => toInvitation()} />
-            <Button label="All my invitations" kind="text" onPress={() => backTo('list')} />
-          </>
-        )
+        <>
+          <Button label="Back to the invitation" onPress={() => toInvitation()} />
+          <Button label="All my invitations" kind="text" onPress={() => backTo('list')} />
+        </>
       }
     >
       <Cover id={id} height={420}>

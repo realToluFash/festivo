@@ -461,12 +461,15 @@ export function changeDraft(
     : { ...state, draft: { ...state.draft, ...change, failed: false } };
 }
 
-/** An answer still Not sure yet has nothing new to send. */
+/** Sorry or Not sure yet, answered the same again, has nothing new to send. */
 export function draftReady({ draft, answers }: GuestState): boolean {
   if (draft?.reply == null) return false;
 
   return draft.reply === 'coming' || draft.reply !== answers[draft.id].reply;
 }
+
+export const draftUnchanged = (state: GuestState): boolean =>
+  state.draft?.reply != null && !draftReady(state);
 
 export const replyIsNew = ({ answers }: GuestState, id: InvitationId): boolean =>
   answers[id].reply !== 'none' && answers[id].on === 'today';

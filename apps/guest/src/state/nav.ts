@@ -108,6 +108,16 @@ export function backToInvitation(
   }
 }
 
+/** The list goes under the invitation, so its Back opens the list and not the steps that saved it. */
+export function openFromList(of: InvitationId, { beside }: { beside: boolean }): void {
+  if (beside) {
+    startAt('list', { chosen: of });
+  } else {
+    startAt('list');
+    go('invitation', { of });
+  }
+}
+
 export function back(otherwise: GuestScreen = 'list', params?: GuestParams): void {
   if (router.canGoBack()) router.back();
   else swap(otherwise, params);

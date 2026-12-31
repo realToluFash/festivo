@@ -9,6 +9,7 @@ import {
   contactProblem,
   DRAFT_MESSAGE,
   draftReady,
+  draftUnchanged,
   eventLine,
   FIRST_CODE,
   type GuestState,
@@ -92,6 +93,16 @@ describe('an answer', () => {
     expect(draftReady(changeDraft(draft, { reply: 'coming' }))).toBe(true);
     expect(draftReady(changeDraft(draft, { reply: 'no' }))).toBe(true);
     expect(draftReady(startAnswer(START, 'bisi'))).toBe(false);
+  });
+
+  it('is one the host already has when Sorry is kept, and not once it changes', () => {
+    const said = sendAnswer(changeDraft(startAnswer(START, 'ireti'), { reply: 'no' }));
+    const again = startAnswer(said, 'ireti');
+
+    expect(draftReady(again)).toBe(false);
+    expect(draftUnchanged(again)).toBe(true);
+    expect(draftUnchanged(changeDraft(again, { reply: 'maybe' }))).toBe(false);
+    expect(draftUnchanged(said)).toBe(false);
   });
 
   it('closes on each event’s own date', () => {

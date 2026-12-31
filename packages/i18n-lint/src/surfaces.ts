@@ -209,7 +209,7 @@ export const LITERAL_EXEMPT: readonly Exemption[] = [
   {
     path: 'apps/guest/src/',
     because:
-      "Soirely Guest's approved design on sample data (epic 221885), with no store build. Its words are the boards' English; each screen's go in the four locales when it is built on the API.",
+      "Soirely Guest's proposed design on sample data (epic 221885), with no store build. Its words are the boards' English; each screen's go in the four locales when it is built on the API.",
   },
   {
     path: 'apps/web/src/demo/',

@@ -162,8 +162,8 @@ export default [
     },
   },
   {
-    files: ['apps/{mobile,guest}/{src,app}/**/*.{ts,tsx}'],
-    ignores: ['apps/guest/**', 'apps/mobile/src/layout/**', '**/demo/**', '**/*.test.{ts,tsx}'],
+    files: ['apps/mobile/{src,app}/**/*.{ts,tsx}'],
+    ignores: ['apps/mobile/src/layout/**', '**/demo/**', '**/*.test.{ts,tsx}'],
     rules: {
       'no-restricted-imports': [
         'error',

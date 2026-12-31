@@ -16,7 +16,7 @@ import {
 import { BOARD_GROUPS } from '../state/boards.ts';
 import { back } from '../state/nav.ts';
 
-/** Every approved drawing, for whoever builds or checks the app. Not part of the product. */
+/** Every proposed drawing, for whoever builds or checks the app. Not part of the product. */
 export function BoardsScreen() {
   return (
     <Page bar={<TopBar left={<BackPill onPress={() => back('list')} />} />}>

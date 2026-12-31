@@ -24,7 +24,7 @@ import {
   whenOf,
 } from '../state/model.ts';
 import { change, useGuestState } from '../state/store.ts';
-import { back, go, startAt, swap } from '../state/nav.ts';
+import { back, go, swap } from '../state/nav.ts';
 import { AnswerCard, WhereCard } from './InvitationPage.tsx';
 import {
   BackPill,
@@ -34,7 +34,6 @@ import {
   FieldError,
   GuestField,
   Heading,
-  Icon,
   Notice,
   Page,
   Quiet,
@@ -44,23 +43,8 @@ import {
   Words,
 } from '../look/Parts.tsx';
 import { SoirelyMark } from '../look/SoirelyMark.tsx';
-
-function WebHead() {
-  return (
-    <View style={styles.webHead}>
-      <View style={styles.row}>
-        <SoirelyMark size={30} />
-        <Words size={21} weight="bold">
-          Soirely
-        </Words>
-      </View>
-      <View style={styles.row}>
-        <Icon name="web" size={18} />
-        <Quiet size={15}>English</Quiet>
-      </View>
-    </View>
-  );
-}
+import { WebHead } from '../look/WebHead.tsx';
+import { useOpenSaved } from './useBackToInvitation.ts';
 
 /** The offer is made once: the web page has none from here on, whatever the guest does next. */
 function getApp(): void {
@@ -80,10 +64,10 @@ export function WebScreen({ id }: { id: InvitationId }) {
   return (
     <Page bar={<WebHead />}>
       <Cover id={id} height={kind === 'phone' ? 270 : 320}>
-        {coming && !over && INVITATIONS[id].first === 'Folake' ? (
+        {coming && !over && replyIsNew(state, id) ? (
           <>
             <Words size={30} weight="bold" colour={LOOK.white} line={1.12} heading>
-              See you there, Folake.
+              {`See you there, ${INVITATIONS[id].first}.`}
             </Words>
             <Words size={18} weight="semibold" colour={LOOK.white}>
               {eventOf(id).name}
@@ -92,6 +76,9 @@ export function WebScreen({ id }: { id: InvitationId }) {
         ) : (
           <>
             <Words size={15} weight="semibold" colour={LOOK.whiteSoft}>
+              {eventOf(id).past === 'over' ? 'You were there' : 'You are invited'}
+            </Words>
+            <Words size={18} weight="semibold" colour={LOOK.white}>
               {partyNow(state, id)}
             </Words>
             <Words size={30} weight="bold" colour={LOOK.white} line={1.12} heading>
@@ -185,6 +172,7 @@ export function SaveScreen() {
             kind="plain"
             onPress={() => {
               change((held) => startAnswer(held, 'ireti'));
+              go('web', { of: 'ireti' });
               go('answer', { of: 'ireti', web: '1' });
             }}
           />
@@ -234,7 +222,8 @@ const OTHER = 'Another email or number';
 const OFFERED = [IRETI_SENT_TO, '+44 7700 900 142', OTHER];
 
 export function SaveContactScreen({ again }: { again: boolean }) {
-  const isNew = useGuestState().contacts.length === 0;
+  const state = useGuestState();
+  const isNew = state.contacts.length === 0;
   const [chosen, setChosen] = useState<string | null>(isNew ? OTHER : again ? null : IRETI_SENT_TO);
   const [typed, setTyped] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -247,7 +236,7 @@ export function SaveContactScreen({ again }: { again: boolean }) {
 
   return (
     <Page bar={<TopBar left={<BackPill onPress={() => back('save')} />} />} gap={20}>
-      <Mini id="ireti" />
+      <Mini id="ireti" party={partyNow(state, 'ireti')} />
       <Heading title="Check it’s yours">
         {`${isNew ? 'Type' : 'Choose'} the email or phone number the host sent this to. We’ll send it a code.`}
       </Heading>
@@ -287,6 +276,7 @@ export function SaveContactScreen({ again }: { again: boolean }) {
 }
 
 export function SaveCodeScreen({ value }: { value: string }) {
+  const state = useGuestState();
   const [code, setCode] = useState('');
   const [wrong, setWrong] = useState(false);
   const [fresh, setFresh] = useState(false);
@@ -305,7 +295,7 @@ export function SaveCodeScreen({ value }: { value: string }) {
 
   return (
     <Page bar={<TopBar left={<BackPill onPress={() => back('save-contact')} />} />} gap={18}>
-      <Mini id="ireti" />
+      <Mini id="ireti" party={partyNow(state, 'ireti')} />
       <Heading title="Enter the code">
         {`${fresh ? 'We’ve sent a new code to' : 'Sent to'} ${hiddenContact(value)}. It works for 10 minutes.`}
       </Heading>
@@ -338,6 +328,8 @@ export function SaveCodeScreen({ value }: { value: string }) {
 }
 
 export function SaveRefusedScreen() {
+  const state = useGuestState();
+
   return (
     <Page
       bar={<TopBar left={<BackPill onPress={() => back('save-contact')} />} />}
@@ -353,7 +345,7 @@ export function SaveRefusedScreen() {
         </>
       }
     >
-      <Mini id="ireti" />
+      <Mini id="ireti" party={partyNow(state, 'ireti')} />
       <Heading title="We couldn’t save this invitation">
         You can still use it on the web: reply, see the details and show your code.
       </Heading>
@@ -368,6 +360,7 @@ export function SaveRefusedScreen() {
 
 export function SavedScreen() {
   const state = useGuestState();
+  const openSaved = useOpenSaved('ireti');
 
   return (
     <Page
@@ -375,7 +368,7 @@ export function SavedScreen() {
       gap={24}
       foot={
         <>
-          <Button label="See my invitation" onPress={() => openIreti()} />
+          <Button label="See my invitation" onPress={openSaved} />
           {state.alerts !== 'on' && (
             <Button
               label="Tell me when something changes"
@@ -418,22 +411,8 @@ export function SavedScreen() {
   );
 }
 
-/** The list goes under the invitation, so its Back opens the list and not the steps that saved it. */
-export function openIreti(): void {
-  startAt('list');
-  go('invitation', { of: 'ireti' });
-}
-
 const styles = StyleSheet.create({
   fill: { flex: 1, minWidth: 0, gap: 3 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  webHead: {
-    minHeight: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-  },
   offer: { borderWidth: 1, borderColor: LOOK.line, boxShadow: 'none' },
   offerTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 14 },
   appIcon: {

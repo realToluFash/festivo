@@ -4,7 +4,7 @@ The guests' own app: optional, beside the guest web page, which stays the primar
 React Native app from `apps/mobile`, which is the planner's, with its own name, icon and store
 identifiers. Nothing is imported from `apps/mobile`, so either can change without the other.
 
-It holds the approved design (epic 221885) on sample data. No API, sign-in, passkey, notification or
+It holds the proposed design (epic 221885) on sample data. No API, sign-in, passkey, notification or
 saved state is real yet, and its words are English only.
 
 ```sh

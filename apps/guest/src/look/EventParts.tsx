@@ -11,6 +11,7 @@ import {
   type GuestState,
   INVITATIONS,
   type InvitationId,
+  partyNow,
   whenOf,
 } from '../state/model.ts';
 import {
@@ -156,7 +157,7 @@ export function PartyRow({
   onPress: () => void;
   chosen?: boolean;
 }) {
-  const { party } = INVITATIONS[id];
+  const party = partyNow(state, id);
   const { reply } = state.answers[id];
   const large = useLargeText();
 
@@ -164,7 +165,7 @@ export function PartyRow({
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${party}. ${replyWords(reply)}`}
+      accessibilityLabel={`${party.replace(/\.$/u, '')}. ${replyWords(reply)}`}
       accessibilityState={{ selected: chosen }}
       style={({ pressed }) => [styles.partyRow, chosen && styles.chosen, pressed && styles.pressed]}
       testID={`guest.party.${id}`}

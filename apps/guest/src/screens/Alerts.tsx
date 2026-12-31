@@ -32,7 +32,7 @@ import {
   TopBar,
   Words,
 } from '../look/Parts.tsx';
-import { openIreti } from './Saving.tsx';
+import { useOpenSaved } from './useBackToInvitation.ts';
 
 function LockCard({ onPress }: { onPress?: () => void }) {
   const inside = (
@@ -78,6 +78,8 @@ function AlertsAsk({
   opener: RefObject<ViewInstance | null>;
   onClose: () => void;
 }) {
+  const openSaved = useOpenSaved('ireti');
+
   return (
     <Sheet open={open} opener={opener} onClose={onClose} scrimLabel="Close">
       <View style={[sheetBody, styles.ask]}>
@@ -102,7 +104,7 @@ function AlertsAsk({
             onPress={() => {
               onClose();
               change((held) => ({ ...held, alerts: 'blocked' }));
-              openIreti();
+              openSaved();
             }}
             testID="guest.alerts-refuse"
           />
@@ -113,15 +115,14 @@ function AlertsAsk({
 }
 
 export function AlertsOfferScreen() {
+  const openSaved = useOpenSaved('ireti');
   const [asking, setAsking] = useState(false);
   const opener = useRef<ViewInstance>(null);
 
   return (
     <>
       <Page
-        bar={
-          <TopBar right={<BackPill label="Not now" icon={null} onPress={() => openIreti()} />} />
-        }
+        bar={<TopBar right={<BackPill label="Not now" icon={null} onPress={openSaved} />} />}
         gap={16}
       >
         <View style={styles.offerArt}>
@@ -147,11 +148,13 @@ export function AlertsOfferScreen() {
 }
 
 export function AlertsOnScreen() {
+  const openSaved = useOpenSaved('ireti');
+
   return (
     <Page
       foot={
         <>
-          <Button label="Done" onPress={() => openIreti()} />
+          <Button label="Done" onPress={openSaved} />
           <Button
             label="Notification settings"
             kind="text"

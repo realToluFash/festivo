@@ -67,7 +67,7 @@ const SCREENS: Readonly<Record<GuestScreen, (shown: Shown) => ReactElement>> = {
   who: ({ id, web }) => <WhoScreen id={id} web={web} />,
   kitchen: ({ id, web }) => <KitchenScreen id={id} web={web} />,
   check: ({ id, web }) => <CheckScreen id={id} web={web} />,
-  sent: ({ id, web }) => <SentScreen id={id} web={web} />,
+  sent: ({ id }) => <SentScreen id={id} />,
   web: ({ id }) => <WebScreen id={id} />,
   save: () => <SaveScreen />,
   'save-contact': ({ fresh }) => <SaveContactScreen again={fresh} />,
