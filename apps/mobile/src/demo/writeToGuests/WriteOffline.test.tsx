@@ -374,6 +374,30 @@ describe('what a new message keeps over the keyboard, offline at the largest tex
     expect(stands().inPage).toBe(false);
   });
 
+  it('keeps the band in the page as the keys are said to be up, where it left before they were', () => {
+    typing.field = {};
+    Object.assign(Platform, { OS: 'android' });
+    shell.window = { width: 1210, height: 812 };
+    keys.cover = 0;
+    Object.assign(shell.tall, {
+      'demo.bandRoom': KEPT + 427 + SMALL - 1,
+      'demo.write.composer': 812,
+    });
+    draw();
+    expect(stands().inPage).toBe(false);
+    under.box = 427;
+    shell.bottom = 427;
+    shell.tall['demo.write.composer'] = 385;
+    draw();
+    expect(stands().inPage).toBe(true);
+    shell.tall['demo.write.composer'] = 385 + SMALL;
+    draw();
+    keys.cover = 427;
+    draw();
+
+    expect(stands().inPage).toBe(true);
+  });
+
   it('says who it goes to over the message only where the title has its room too', () => {
     shell.reader = true;
     typed(SMALL + TITLE);

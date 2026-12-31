@@ -64,13 +64,15 @@ interface Room {
 }
 
 /** In Expo Go on Android the window ends at the keys' top. The field has the focus before the keys are said to be up. */
-export function takenByKeys(was: Room, now: Room): boolean {
+export function keysMayShorten(): boolean {
   return (
-    now.width === was.width &&
-    now.height < was.height &&
     Platform.OS === 'android' &&
     (Keyboard.isVisible() || TextInput.State.currentlyFocusedInput() != null)
   );
+}
+
+function takenByKeys(was: Room, now: Room): boolean {
+  return now.width === was.width && now.height < was.height && keysMayShorten();
 }
 
 /** A band whose words may step down before it leaves its place, by its heights there: it is narrower in the page, so its height in one place says nothing of the other. */

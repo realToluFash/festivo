@@ -7,6 +7,7 @@ import {
   useImperativeHandle,
   useLayoutEffect,
 } from 'react';
+import { type LayoutChangeEvent, Platform } from 'react-native';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -30,6 +31,7 @@ const seen = vi.hoisted(() => ({
   toEnd: 0,
   detail: null as ScrollProps | null,
   box: null as ComponentProps<typeof Composer> | null,
+  paneLaid: undefined as ((event: LayoutChangeEvent) => void) | undefined,
   layout: 'phone',
   heard: [] as string[],
   retry: () => undefined as void,
@@ -38,7 +40,19 @@ const seen = vi.hoisted(() => ({
 }));
 
 const { Drawn, Scroller } = vi.hoisted(() => {
-  function Drawn({ children, testID }: { children?: ReactNode; testID?: string }) {
+  function Drawn({
+    children,
+    testID,
+    onLayout,
+  }: {
+    children?: ReactNode;
+    testID?: string;
+    onLayout?: (event: LayoutChangeEvent) => void;
+  }) {
+    useLayoutEffect(() => {
+      if (testID === 'demo.write.pane') seen.paneLaid = onLayout;
+    });
+
     return <div data-testid={testID}>{children}</div>;
   }
   function Scroller({ ref, ...props }: ScrollProps) {
@@ -212,13 +226,14 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers();
   seen.toEnd = 0;
-  Object.assign(seen, { detail: null, box: null, layout: 'phone', heard: [] });
+  Object.assign(seen, { detail: null, box: null, paneLaid: undefined, layout: 'phone', heard: [] });
   vi.mocked(moveScreenReaderFocus).mockClear();
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
 });
 
 afterEach(() => {
+  Object.assign(Platform, { OS: 'ios' });
   act(() => root.unmount());
   host.remove();
   vi.useRealTimers();
@@ -250,6 +265,27 @@ describe('a scheduled message sent with Send now', () => {
     touch();
 
     expect(laidOutAnew()).toBe(0);
+  });
+});
+
+describe('how tall the box may be beside the list', () => {
+  const laid = (height: number) =>
+    act(() => seen.paneLaid?.({ nativeEvent: { layout: { height } } } as LayoutChangeEvent));
+
+  it.each([
+    ['android', [286, 240]],
+    ['ios', [null, null]],
+  ])('is as tall as its pane where the box does not follow it down, %s', (OS, most) => {
+    Object.assign(Platform, { OS });
+    seen.layout = 'landscape';
+    open('typing-offline');
+    const told = [286, 240].map((height) => {
+      laid(height);
+
+      return seen.box?.most;
+    });
+
+    expect(told).toEqual(most);
   });
 });
 

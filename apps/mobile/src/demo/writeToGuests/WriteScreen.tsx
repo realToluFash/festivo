@@ -467,6 +467,7 @@ function Page({ start, about }: { start: Start; about: About | null }) {
               {(!phone || overList) && (
                 <View
                   style={[styles.fill, !phone && styles.pane]}
+                  testID="demo.write.pane"
                   onLayout={
                     Platform.OS === 'android'
                       ? ({ nativeEvent }) => setPaneTall(nativeEvent.layout.height)
