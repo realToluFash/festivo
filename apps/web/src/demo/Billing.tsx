@@ -62,9 +62,7 @@ import {
   startsOnEnterprise,
 } from './planChange.ts';
 import { Settings } from './Settings.tsx';
-import { EventsShell } from './EventParts.tsx';
-import { SIDEBAR_EVENTS, viewerOf } from './settings.ts';
-import { TodaySidebar } from './TodaySidebar.tsx';
+import { viewerOf } from './settings.ts';
 import './billing.css';
 
 const REFRESH_MS = 900;
@@ -248,12 +246,9 @@ export function Billing() {
     );
 
   return (
-    <EventsShell
-      renderSide={(tell, covered) => (
-        <TodaySidebar events={SIDEBAR_EVENTS} tell={tell} settings inert={covered} />
-      )}
-    >
-      {(tell) => (
+    <Settings
+      open="billing"
+      renderBilling={(tell) => (
         <BillingPage
           key={`${raw ?? ''}:${as ?? ''}:${currency}:${lang}`}
           state={billingStateOf(raw)}
@@ -263,7 +258,7 @@ export function Billing() {
           tell={tell}
         />
       )}
-    </EventsShell>
+    />
   );
 }
 

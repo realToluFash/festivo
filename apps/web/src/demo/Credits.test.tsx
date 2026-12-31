@@ -202,6 +202,27 @@ describe('Plan and billing › All credit entries (sc-99054)', () => {
     expect(lines(credits())[0]?.textContent).toMatch(first);
   });
 
+  it.each([
+    [BILLING, 'Plan and billing'],
+    [`${BILLING}/credits`, 'All credit entries'],
+  ])('%s sits beside the settings menu, on Plan and billing (sc-201781)', async (path, title) => {
+    await open(path, title);
+    const menu = screen.getByRole('navigation', { name: 'Settings' });
+
+    expect(
+      within(menu).getByRole('link', { name: 'Plan and billing' }).getAttribute('aria-current'),
+    ).toBe('page');
+  });
+
+  it.each([
+    [BILLING, 'Forfait et facturation', 'Derniers mouvements de crédits'],
+    [`${BILLING}/credits`, 'Tous les mouvements de crédits', 'Crédits achetés'],
+  ])('%s says the product’s French (sc-201781)', async (path, title, words) => {
+    await open(`${path}?lang=fr`, title);
+
+    expect(screen.getAllByText(words).length).toBeGreaterThan(0);
+  });
+
   it('says No credit entries yet with none', async () => {
     await open(`${BILLING}/credits?state=empty`, 'All credit entries');
     expect(screen.getByText('No credit entries yet.')).toBeDefined();

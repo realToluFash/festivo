@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { type ReactNode, useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router';
 
@@ -77,12 +77,15 @@ export function Settings({
   page = 'hub',
   sso = false,
   billing,
+  renderBilling,
 }: {
   open?: Drawn | 'billing';
   reminders?: boolean;
   page?: DataControlPage;
   sso?: boolean;
   billing?: { state: AState; lang: Lang; change?: PlanChangeStart };
+  /** The credits ledger's pages, drawn beside the list in place of Plan and billing in A. */
+  renderBilling?: (tell: Tell) => ReactNode;
 }) {
   const [params] = useSearchParams();
   const state = params.get('state') ?? '';
@@ -158,6 +161,8 @@ export function Settings({
                 <div className="desk-page">
                   <HeldStandIn />
                 </div>
+              ) : open === 'billing' && renderBilling != null ? (
+                renderBilling(tell)
               ) : open === 'billing' && billing != null ? (
                 <PlanBillingA
                   key={`${viewer.key}:${billing.state}:${billing.lang}:${billing.change?.state ?? ''}:${billing.change?.window ?? ''}:${billing.change?.copy ?? ''}:${billing.change?.currency ?? ''}:${billing.change?.country ?? ''}:${billing.change?.shown ?? ''}:${String(billing.change?.buyer.withTax ?? '')}`}

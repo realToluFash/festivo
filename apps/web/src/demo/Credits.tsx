@@ -26,9 +26,7 @@ import {
   signed,
 } from './credits.ts';
 import { DemoBell } from './DemoBell.tsx';
-import { EventsShell } from './EventParts.tsx';
-import { SIDEBAR_EVENTS } from './settings.ts';
-import { TodaySidebar } from './TodaySidebar.tsx';
+import { Settings } from './Settings.tsx';
 import './billing.css';
 
 const LOAD_MS = 900;
@@ -124,12 +122,9 @@ export function AllCredits() {
   const lang = langOf(params.get('lang'));
 
   return (
-    <EventsShell
-      renderSide={(tell, covered) => (
-        <TodaySidebar events={SIDEBAR_EVENTS} tell={tell} settings inert={covered} />
-      )}
-    >
-      {(tell) => (
+    <Settings
+      open="billing"
+      renderBilling={(tell) => (
         <CreditsPage
           key={`${raw ?? ''}:${lang}`}
           state={creditsPageStateOf(raw)}
@@ -137,7 +132,7 @@ export function AllCredits() {
           tell={tell}
         />
       )}
-    </EventsShell>
+    />
   );
 }
 

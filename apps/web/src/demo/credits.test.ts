@@ -89,7 +89,7 @@ describe('The Credits ledger (sc-99054)', () => {
     expect(moreShownSaid(1, 'en', 'en-GB')).toBe('1 more credit entry shown.');
     expect(moreShownSaid(50, 'en', 'en-GB')).toBe('50 more credit entries shown.');
     expect(words(SAMPLE_ENTRIES, 'fr', 'fr')).toContain(
-      'Crédits restitués pour les messages en échec',
+      'Crédits restitués pour des messages en échec',
     );
   });
 });

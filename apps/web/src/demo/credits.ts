@@ -144,12 +144,12 @@ export function balanceOf(entries: readonly LedgerEntry[]): number {
 export const CARD_LINES = 10;
 export const PAGE_LINES = 50;
 
-/** The board's English, and the demo's French for the 320 px check until [l10n]'s lands; `[en]` owns the words. */
+/** The demo's copy of the product's words in English and French; the web catalogue owns them. */
 export const CREDITS_WORDS = {
   en: {
     title: 'Plan and billing',
     credits: 'Credits',
-    included50: '50 credits included each month',
+    included50: '50 credits included each period',
     addCredits: 'Add credits',
     credit: 'credit',
     creditsWord: 'credits',
@@ -184,7 +184,7 @@ export const CREDITS_WORDS = {
   fr: {
     title: 'Forfait et facturation',
     credits: 'Crédits',
-    included50: '50 crédits inclus chaque mois',
+    included50: '50 crédits inclus à chaque période',
     addCredits: 'Ajouter des crédits',
     credit: 'crédit',
     creditsWord: 'crédits',
@@ -194,31 +194,32 @@ export const CREDITS_WORDS = {
     paymentMethod: 'Moyen de paiement',
     update: 'Modifier',
     updateName: 'Modifier le moyen de paiement',
-    cardNote: 'Les données de carte vont à notre prestataire de paiement, jamais chez nous.',
-    recent: 'Dernières opérations de crédits',
-    all: 'Toutes les opérations de crédits',
+    cardNote:
+      'Les données de carte sont transmises à notre prestataire de paiement, jamais à nous.',
+    recent: 'Derniers mouvements de crédits',
+    all: 'Tous les mouvements de crédits',
     bought: 'Crédits achetés',
     included: 'Crédits inclus',
     lapsed: 'Crédits inclus non reportés',
-    returned: 'Crédits restitués pour les messages en échec',
+    returned: 'Crédits restitués pour des messages en échec',
     packRefunded: 'Pack de crédits remboursé',
     packReversed: 'Paiement du pack de crédits annulé',
     packRestored: 'Paiement du pack de crédits rétabli',
     granted: 'Ajoutés par l’assistance Soirely',
     pageLoading: 'Chargement du forfait et de la facturation…',
-    cardFailed: 'Les crédits ne se sont pas chargés.',
+    cardFailed: 'Les crédits n’ont pas pu être chargés.',
     tryAgain: 'Réessayer',
-    loading: 'Chargement des opérations de crédits…',
-    failed: 'Les opérations de crédits ne se sont pas chargées.',
+    loading: 'Chargement des mouvements de crédits…',
+    failed: 'Les mouvements de crédits n’ont pas pu être chargés.',
     failedLine: 'Vérifiez votre connexion et réessayez. Rien n’a changé dans votre forfait.',
-    none: 'Aucune opération de crédits pour l’instant.',
+    none: 'Aucun mouvement de crédits pour le moment.',
     showMore: 'Afficher plus',
     moreShown: [
-      'opération de crédits de plus affichée.',
-      'opérations de crédits de plus affichées.',
+      'mouvement de crédits supplémentaire affiché.',
+      'mouvements de crédits supplémentaires affichés.',
     ],
     moreFailed:
-      'Les autres opérations de crédits ne se sont pas chargées. Réessayez dans un instant.',
+      'Les mouvements de crédits suivants n’ont pas pu être chargés. Réessayez dans un instant.',
   },
 } as const;
 

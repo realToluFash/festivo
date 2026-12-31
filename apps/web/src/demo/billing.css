@@ -23,7 +23,7 @@
   gap: var(--spaceSm);
   padding: var(--spaceLg) var(--spaceXl);
   border: var(--borderCard);
-  border-radius: var(--radiusCardDesktop);
+  border-radius: var(--deskCard);
   background: var(--colorCard);
 }
 
