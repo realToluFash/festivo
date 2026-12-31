@@ -251,12 +251,14 @@ export type NoticeKind = keyof typeof NOTICE;
 /** A notice's words with its mark standing in their first line. They step down together rather than break inside one. */
 function LeadWords({
   words,
+  says = words,
   mark,
   wordsRef,
   readRef,
   onLines,
 }: {
   words: string;
+  says?: string | undefined;
   mark: ReactNode;
   wordsRef?: Ref<ViewInstance> | undefined;
   readRef: Ref<TextHandle>;
@@ -286,7 +288,7 @@ function LeadWords({
         lineAsDrawn
         weight="semibold"
         accessible
-        accessibilityLabel={words}
+        accessibilityLabel={says}
         onTextLayout={(event) => {
           onLines?.(event);
           whole.lines(event.nativeEvent.lines);
@@ -379,7 +381,14 @@ export function Notice({
         style={[styles.notice, jewelled(jewel, 24, 0.22), styles.noticeGlow(deep)]}
         testID={testID}
       >
-        <LeadWords words={words} mark={mark} wordsRef={wordsRef} readRef={read} onLines={onLines} />
+        <LeadWords
+          words={words}
+          says={says}
+          mark={mark}
+          wordsRef={wordsRef}
+          readRef={read}
+          onLines={onLines}
+        />
       </View>
     );
 
@@ -404,7 +413,7 @@ export function Notice({
           weight={title == null ? 'semibold' : 'medium'}
           ink={tokens.colorInkOnDark}
           accessible
-          accessibilityLabel={says}
+          {...(whole ? { label: heard } : { accessibilityLabel: says })}
           style={title != null && styles.underTitle}
         >
           {words}
