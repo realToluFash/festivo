@@ -360,9 +360,17 @@ function Table({ props, upright }: { props: ListProps; upright: boolean }) {
     scrolled.mountsAt(opens.at);
   }, [scrolled, drawn, opens.at]);
   const grown = scale >= 1.2;
+  const large = stacksOnTablet(Platform.OS, scale);
   const shares = useMemo(() => sharesOf(upright, caps, grown), [upright, caps, grown]);
   const second = props.reminder != null || stage === 'day' || view.narrowed;
   const some = view.rows.length > 0;
+
+  const draftLine = stage === 'draft' && (
+    <View style={styles.draft}>
+      <DraftCard inRow={!large} onMakeLive={() => props.onMakeLive(makeLive)} opener={makeLive} />
+    </View>
+  );
+  const checkIn = stage === 'day' && <CheckInButton full={false} onElse={props.onElse} />;
 
   if (props.empty)
     return (
@@ -380,6 +388,8 @@ function Table({ props, upright }: { props: ListProps; upright: boolean }) {
                 titleRef={props.titleRef}
                 event={props.event}
               />
+              {draftLine}
+              {checkIn && <View style={styles.second}>{checkIn}</View>}
               {props.notices?.(lands, reveals)}
               <EmptyCard
                 wide
@@ -436,11 +446,7 @@ function Table({ props, upright }: { props: ListProps; upright: boolean }) {
           onPress={() => setAsked((times) => times + 1)}
         />
       </View>
-      {stage === 'draft' && (
-        <View style={styles.draft}>
-          <DraftCard inRow onMakeLive={() => props.onMakeLive(makeLive)} opener={makeLive} />
-        </View>
-      )}
+      {draftLine}
       <View
         key={stage}
         style={styles.searchRoom}
@@ -462,7 +468,7 @@ function Table({ props, upright }: { props: ListProps; upright: boolean }) {
               opener={reminder}
             />
           )}
-          {stage === 'day' && <CheckInButton full={false} onElse={props.onElse} />}
+          {checkIn}
           <View style={styles.grow} />
           {view.narrowed && (
             <CountLine view={view} guests={totals.guests} onChoice={props.onChoice} />

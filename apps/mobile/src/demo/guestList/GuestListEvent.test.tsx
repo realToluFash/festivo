@@ -682,11 +682,29 @@ describe('a list with nobody on it yet, under a phone’s tab bar (sc-217228)', 
     it.each([
       ['a live event', 'top', 1],
       ['a draft', 'draft', 1],
+      ['an event on its day', 'day', 1],
       ['a reader who may not add', 'view', 0],
     ] as const)('invites the first guests of %s', (_name, state, ways) => {
       draw(state, layout, 'en', null, null, []);
 
       expect([NOBODY, ...WAYS].map((one) => all(one).length)).toEqual([1, ways, ways, ways]);
+    });
+
+    it.each([
+      ['draft', ['draft', 'makeLive']],
+      ['day', ['checkIn', 'checkInStops']],
+      ['top', []],
+    ] as const)('has over it what the list has there, and nothing else: %s', (state, stands) => {
+      const STEPS = ['draft', 'makeLive', 'checkIn', 'checkInStops'];
+      draw(state, layout, 'en', null, null, []);
+
+      const steps = STEPS.filter((step) => all(`demo.guestList.${step}`).length === 1);
+      expect(steps).toEqual(stands);
+      const [card] = all(NOBODY);
+      for (const step of steps) {
+        const [one] = all(`demo.guestList.${step}`);
+        expect(card && one?.compareDocumentPosition(card)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      }
     });
 
     it('is not shown for a search or a filter that finds none of its guests', () => {
@@ -710,6 +728,12 @@ describe('a list with nobody on it yet, under a phone’s tab bar (sc-217228)', 
     scrolledTo(120);
 
     expect([says(LINE).length, all(KEPT)]).toEqual([1, []]);
+  });
+
+  it.each(['draft', 'day'] as const)('has the smaller picture on a phone at a %s too', (state) => {
+    draw(state, 'phone', 'en', null, null, []);
+
+    expect(pictures()).toEqual(['52']);
   });
 
   it('has a smaller picture on a phone while a notice stands over it, and its own again after', () => {
