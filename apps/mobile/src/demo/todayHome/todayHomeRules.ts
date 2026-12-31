@@ -66,6 +66,15 @@ export const alsoLiveOf = (events: readonly HomeEvent[], now: Date): HomeEvent[]
 export const endingBy = (events: readonly HomeEvent[], now: Date, to: Date): HomeEvent[] =>
   events.filter((event) => !over(event, now) && over(event, to));
 
+/** Whose end takes Also live away between two hours: another live event's, or the lead's where the one other then leads. */
+export function endsAlsoLive(events: readonly HomeEvent[], now: Date, to: Date): HomeEvent | null {
+  const others = alsoLiveOf(events, now);
+  if (others.length === 0 || alsoLiveOf(events, to).length > 0) return null;
+  const ending = endingBy(events, now, to);
+
+  return others.filter((event) => ending.includes(event)).at(-1) ?? ending[0] ?? null;
+}
+
 export type Group = 'overdue' | 'soon' | 'later';
 
 export interface Need {
