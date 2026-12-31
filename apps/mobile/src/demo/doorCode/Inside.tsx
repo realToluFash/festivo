@@ -398,7 +398,9 @@ export function InsideEvent({
       )}
       <View style={styles.grow}>
         {band != null && (
-          <View style={{ paddingTop: top + (phone ? 0 : UPRIGHT_TOP) }}>{band}</View>
+          <View style={{ paddingTop: top + (phone ? (topRow ? tokens.spaceLg : 0) : UPRIGHT_TOP) }}>
+            {band}
+          </View>
         )}
         <ScrollView
           contentContainerStyle={[

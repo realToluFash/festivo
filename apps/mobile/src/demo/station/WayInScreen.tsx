@@ -1,8 +1,11 @@
 import { type Href, router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useState } from 'react';
 
+import { useShell } from '../../components/settingsShell.ts';
 import { dateLocale } from '../../i18n/index.ts';
 import { goBack } from '../DemoScreen.tsx';
+import { AssistantProvider, useAssistant } from '../assistant/AssistantState.tsx';
+import { DraftProvider } from '../assistant/DraftState.tsx';
 import { InsideEvent } from '../doorCode/Inside.tsx';
 import { EventScreen } from '../events/EventPage.tsx';
 import { OfflineBand } from '../events/EventsList.tsx';
@@ -11,6 +14,7 @@ import { floorOverviewOf, floorWayInStateOf } from '../floor/floorWayInBoards.ts
 import { wentOverviewOf, wentRowStateOf } from '../service/HowServiceWentRowBoards.ts';
 import { nightOf, rowLineOf } from '../myNight/myNightModel.ts';
 import { EVENT } from './stationModel.ts';
+import { rowAreasOf, rowDatesOf, wayInAssistantOf } from './wayInAssistant.ts';
 import { overviewOf, wayInStateOf } from './wayInBoards.ts';
 import { ORGANISER_EVENT, type ServiceLink, type WayInOverview, readsAt } from './wayInShown.ts';
 
@@ -36,11 +40,48 @@ export function WentRowRoute() {
 }
 
 function WayIn({ shown }: { shown: WayInOverview }) {
-  return shown.page === 'organiser' ? (
-    <OrganiserOverview shown={shown} />
-  ) : (
-    <RowListOverview shown={shown} />
+  return (
+    <EventsShell>
+      <Asks shown={shown} />
+    </EventsShell>
   );
+}
+
+function Asks({ shown }: { shown: WayInOverview }) {
+  const { tell } = useShell();
+  const [{ start, draft }] = useState(() => wayInAssistantOf(shown));
+
+  return (
+    <AssistantProvider start={start}>
+      <DraftProvider start={draft} onChip={tell}>
+        {shown.page === 'organiser' ? (
+          <OrganiserOverview shown={shown} />
+        ) : (
+          <RowListOverview shown={shown} />
+        )}
+      </DraftProvider>
+    </AssistantProvider>
+  );
+}
+
+/** The Offline band's read, until the connection comes back, which also turns Ask on again. */
+function useOffline(shown: WayInOverview): WayInOverview['offline'] {
+  const assistant = useAssistant();
+  const [back, setBack] = useState(false);
+  const backIn = shown.offline?.backIn;
+  const reconnect = useEffectEvent(() => {
+    setBack(true);
+    assistant?.setOffline(false);
+  });
+
+  useEffect(() => {
+    if (backIn == null) return;
+    const timer = setTimeout(() => reconnect(), backIn);
+
+    return () => clearTimeout(timer);
+  }, [backIn]);
+
+  return back ? undefined : shown.offline;
 }
 
 /** No row until the read answers; then the line, the next one when a move or a read lands, and none once a read is refused. */
@@ -111,16 +152,14 @@ function OrganiserOverview({ shown }: { shown: Extract<WayInOverview, { page: 'o
   const rows = useRows(shown);
 
   return (
-    <EventsShell>
-      <EventScreen
-        id={ORGANISER_EVENT}
-        state={null}
-        area={null}
-        clock={shown.now}
-        reader={readsAt(shown)}
-        {...rows}
-      />
-    </EventsShell>
+    <EventScreen
+      id={ORGANISER_EVENT}
+      state={null}
+      area={null}
+      clock={shown.now}
+      reader={readsAt(shown)}
+      {...rows}
+    />
   );
 }
 
@@ -128,7 +167,8 @@ function RowListOverview({ shown }: { shown: Extract<WayInOverview, { page: 'row
   const [at, setAt] = useState<'overview' | 'people'>('overview');
   const night = nightOf(shown.night);
   const rows = useRows(shown);
-  const offline = shown.offline;
+  const offline = useOffline(shown);
+  const dates = useMemo(() => rowDatesOf(shown.now), [shown.now]);
 
   return (
     <InsideEvent
@@ -154,6 +194,8 @@ function RowListOverview({ shown }: { shown: Extract<WayInOverview, { page: 'row
           />
         ),
       })}
+      asks={rowAreasOf(shown)}
+      dates={dates}
       onAt={setAt}
       onSignOut={goBack}
       onAccount={() => router.push('/demo/settings/account?as=noOrg')}
