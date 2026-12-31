@@ -254,16 +254,19 @@ function listedName(one: DoorPerson): string {
   return one.erased ? CW.erased : (one.name ?? '');
 }
 
-/** An erased person reads Erased guest. An unnamed companion is named by their host's full name, numbered when the host brings more than one. */
+/** An erased person reads Erased guest. An unnamed companion is named by their host's full name, numbered from the second as the product does (sc-188774). */
 export function shownName(one: DoorPerson, people: readonly DoorPerson[]): string {
   if (one.erased) return CW.erased;
   if (one.name != null) return one.name;
 
   const host = people.find((other) => other.id === one.host);
-  const unnamed = people.filter((other) => other.host === one.host && other.name == null);
+  const unnamed = people.filter(
+    (other) => other.host === one.host && other.name == null && !other.erased,
+  );
+  const nth = unnamed.indexOf(one) + 1;
   const words = CW.guestOf(host?.name ?? '');
 
-  return unnamed.length > 1 ? `${words} · ${unnamed.indexOf(one) + 1}` : words;
+  return nth > 1 ? `${words} · ${nth}` : words;
 }
 
 function folded(text: string): string {
