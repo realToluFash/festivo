@@ -76,6 +76,7 @@ import {
   uploadAnswer,
   uploadAnswered,
   footOfWords,
+  warningKept,
   warningRest,
   zoomAtShare,
   zoomed,
@@ -979,6 +980,21 @@ describe('the sentence about what guests lose, in sight', () => {
   it('brings it down just far enough from above, and never part-way through Preview', () => {
     expect(warningRest(oneRow, { offset: 0, ...small })).toBe(52);
     expect(warningRest(twoRows, { offset: 0, ...small })).toBe(272);
+  });
+
+  it('moves the least it can to keep what was in view through a turn', () => {
+    const at = { lines: { top: 420, foot: 720 }, needsTo: 580 };
+    expect(warningKept(at, { offset: 0, room: 600 })).toBeNull();
+    expect(warningKept(at, { offset: 0, room: 500 })).toBe(80);
+    expect(warningKept(at, { offset: 430, room: 500 })).toBe(420);
+    expect(warningKept(at, { offset: 0, room: 100 })).toBe(420);
+    expect(warningKept(at, { offset: 420, room: 100 })).toBeNull();
+    expect(warningKept(at, { offset: 419.5, room: 100 })).toBeNull();
+    expect(warningKept(at, { offset: 420.5, room: 100 })).toBeNull();
+    expect(warningKept(at, { offset: 417, room: 100 })).toBeNull();
+    expect(warningKept(at, { offset: 417, room: 162 })).toBeNull();
+    expect(warningKept(at, { offset: 416, room: 100 })).toBe(420);
+    expect(warningKept({ lines: at.lines }, { offset: 0, room: 600 })).toBe(120);
   });
 
   it('stays when both are in sight already', () => {
