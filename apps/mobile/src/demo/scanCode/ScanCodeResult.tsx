@@ -201,6 +201,7 @@ function PersonRow({
   const action = acts && (
     <RowAction
       row={row}
+      under={under}
       onCheckIn={onCheckIn}
       onWide={onActionWide}
       testID={`scan.act.${row.id}`}
@@ -281,11 +282,13 @@ function ArrivedMark({ side }: { side: number }) {
 /** Check in, and once pressed the arrival in the button's own box, taller only where its two lines are: it takes no press, so a second tap finds nothing. */
 function RowAction({
   row,
+  under,
   onCheckIn,
   onWide,
   testID,
 }: {
   row: PartyRow;
+  under: boolean;
   onCheckIn: () => void;
   onWide: (width: number) => void;
   testID: string;
@@ -324,7 +327,7 @@ function RowAction({
       </View>
       {arrived && (
         <View
-          style={styles.arrived}
+          style={[styles.arrived, under && styles.arrivedUnder]}
           accessible
           accessibilityLabel={t('checkIn.arrivedAt', { time: row.arrivedAt })}
           testID={`scan.arrived.${row.id}`}
@@ -437,6 +440,7 @@ const styles = StyleSheet.create({
   checkOnPhone: { minHeight: 52, borderRadius: 26, paddingHorizontal: 14, gap: 6 },
   checkOnPad: { minHeight: 44, borderRadius: 22, paddingHorizontal: 14, gap: 6 },
   arrived: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: 3 },
+  arrivedUnder: { alignItems: 'flex-start' },
   arrivedWord: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   undoLine: { minHeight: 30, justifyContent: 'center' },
   undo: { alignSelf: 'flex-start', minHeight: 30, justifyContent: 'center' },
