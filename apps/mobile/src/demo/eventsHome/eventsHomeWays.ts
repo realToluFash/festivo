@@ -28,7 +28,8 @@ export function overviewWay({ id, phase }: Listed): string | null {
 }
 
 export function repliesWay({ id }: Listed, replies: Replies): string | null {
-  if (id === WEDDING) return guestsHref(id, replies === 'coming' ? 'coming' : 'noReply');
+  if (id === WEDDING || id === NEW_ID)
+    return guestsHref(id, replies === 'coming' ? 'coming' : 'noReply');
 
   return inEvent(id, {
     area: 'guests',
