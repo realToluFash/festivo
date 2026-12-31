@@ -29,7 +29,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { useAccessibilitySizes } from '../../layout/useLayout.ts';
 import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import { PHONE_TAB_BAR, TabBarFade } from '../../components/TodayCover.tsx';
-import { tabBarFit } from '../../components/bodyEdges.ts';
+import { sideInsets, tabBarFit } from '../../components/bodyEdges.ts';
 import { frameTitleSize, wordsIn } from '../../layout/textSize.ts';
 import { BADGE_FIGURE } from '../../layout/tabLabel.ts';
 import { eventBarLabelSize, eventBarStart } from './eventBarSize.ts';
@@ -462,57 +462,59 @@ export function EventFrame({
 
   return (
     <View style={styles.page}>
-      {assistant == null ? (
-        top(bell)
-      ) : (
-        <AssistantRows
-          under={assistantUnder}
-          top={top}
-          bell={bell}
-          assistant={
-            <AssistantButton
-              assistant={assistant}
-              fitWidth={assistantUnder ? Math.max(0, room - headerInset * 2) : null}
-            />
-          }
-          measureAssistant={<AssistantButton assistant={assistant} measure />}
-          inset={phone ? styles.unavailablePhone : styles.unavailableUpright}
-          onAssistantWidth={widthOf(setAssistantWidth)}
-        />
-      )}
-      {assistant != null && (
-        <View style={phone ? styles.unavailablePhone : styles.unavailableUpright}>
-          <UnavailableLine assistant={assistant} />
-        </View>
-      )}
-      {!phone && <AreaPills area={area} onArea={onArea} badge={badge} without={without} />}
-      {capped(
-        fill ? (
-          <View style={styles.grow}>{children}</View>
+      <View style={[styles.grow, phone && sideInsets('phone', insets)]}>
+        {assistant == null ? (
+          top(bell)
         ) : (
-          <ScrollView
-            ref={scrollRef}
-            style={styles.grow}
-            contentContainerStyle={[
-              styles.blocks,
-              phone
-                ? {
-                    paddingHorizontal: tokens.spaceXxl,
-                    paddingBottom: foot + PHONE_TAB_BAR + tokens.space6xl * 2,
-                  }
-                : {
-                    paddingTop: tokens.space3xl,
-                    paddingHorizontal: tokens.space5xl,
-                    paddingBottom: insets.bottom + tokens.space6xl * 2,
-                  },
-            ]}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-          >
-            {children}
-          </ScrollView>
-        ),
-      )}
+          <AssistantRows
+            under={assistantUnder}
+            top={top}
+            bell={bell}
+            assistant={
+              <AssistantButton
+                assistant={assistant}
+                fitWidth={assistantUnder ? Math.max(0, room - headerInset * 2) : null}
+              />
+            }
+            measureAssistant={<AssistantButton assistant={assistant} measure />}
+            inset={phone ? styles.unavailablePhone : styles.unavailableUpright}
+            onAssistantWidth={widthOf(setAssistantWidth)}
+          />
+        )}
+        {assistant != null && (
+          <View style={phone ? styles.unavailablePhone : styles.unavailableUpright}>
+            <UnavailableLine assistant={assistant} />
+          </View>
+        )}
+        {!phone && <AreaPills area={area} onArea={onArea} badge={badge} without={without} />}
+        {capped(
+          fill ? (
+            <View style={styles.grow}>{children}</View>
+          ) : (
+            <ScrollView
+              ref={scrollRef}
+              style={styles.grow}
+              contentContainerStyle={[
+                styles.blocks,
+                phone
+                  ? {
+                      paddingHorizontal: tokens.spaceXxl,
+                      paddingBottom: foot + PHONE_TAB_BAR + tokens.space6xl * 2,
+                    }
+                  : {
+                      paddingTop: tokens.space3xl,
+                      paddingHorizontal: tokens.space5xl,
+                      paddingBottom: insets.bottom + tokens.space6xl * 2,
+                    },
+              ]}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+            >
+              {children}
+            </ScrollView>
+          ),
+        )}
+      </View>
       {phone && (
         <>
           <TabBarFade />
