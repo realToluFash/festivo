@@ -3,6 +3,7 @@ import { sampleEvent } from '../events/EventsSample.ts';
 import { FIGURE_OPENS } from '../events/GuestCounts.ts';
 import { withFrom } from '../events/opener.ts';
 import { guestsHref } from '../overviewStages/overviewStagesLinks.ts';
+import type { Stage } from '../overviewStages/overviewStagesRules.ts';
 import { WEDDING, overviewAt } from '../overviewStages/overviewWay.ts';
 import { AREA, type Listed, type Step } from './eventsHomeRules.ts';
 
@@ -13,8 +14,14 @@ function inEvent(id: string, query?: Readonly<Record<string, string>>): string |
   return sampleEvent(id) == null ? null : withFrom(eventHref(id, query), 'events');
 }
 
+function stageAt(phase: Listed['phase']): Stage {
+  if (phase === 'happening_now') return 'day';
+
+  return phase === 'finished' ? 'finished' : 'planning';
+}
+
 export function overviewWay({ id, phase }: Listed): string | null {
-  return overviewAt(id, phase === 'happening_now' ? 'day' : 'planning') ?? inEvent(id);
+  return overviewAt(id, stageAt(phase)) ?? inEvent(id);
 }
 
 export function repliesWay({ id }: Listed, replies: Replies): string | null {
