@@ -2,12 +2,22 @@ import { describe, expect, it } from 'vitest';
 
 import { type Act, reduce, startFlow } from '../automaticMessages/automaticFlow.ts';
 import { channelsGone, countOf } from '../automaticMessages/automaticPaid.ts';
+import { isOnItsWay } from '../automaticMessages/automaticReceipt.ts';
+import type { Setup } from '../automaticMessages/automaticRules.ts';
 import { whoPageOf } from '../automaticMessages/automaticWho.ts';
 import type { WhoAct } from '../automaticMessages/automaticWhoFlow.ts';
 import { formsOf, resendWords } from '../automaticMessages/automaticResend.ts';
 import { speechIn } from '../automaticMessages/automaticWords.ts';
 import { automaticOf } from './writeAutomatic.ts';
-import { type Flow, type Message, type Written, reduce as write, sent } from './writeFlow.ts';
+import {
+  type Act as WriteAct,
+  type Flow,
+  type Message,
+  type Written,
+  reduce as write,
+  sent,
+} from './writeFlow.ts';
+import { reachedSaid } from './writeLines.ts';
 import { reportOf } from './writeReport.ts';
 import { EVERYONE } from './writeRules.ts';
 import { EVENT, TITLE } from './writeSample.ts';
@@ -46,6 +56,21 @@ function read({ message, who }: { message: Message; who: ReturnType<typeof opene
       guests.map(({ name, lines }) => [words, name, lines.map(({ word }) => word).join(', ')]),
     ),
     foot: page?.foot,
+  };
+}
+
+const saidBy = (message: Message) => reachedSaid(speechIn('en').t, message);
+
+function heardOf({ id }: Message, setup: Setup): Extract<WriteAct, { do: 'heard' }> {
+  const { written, credits } = setup;
+
+  return {
+    do: 'heard',
+    id,
+    outcome: written,
+    reached: countOf(setup, written).reached,
+    onItsWay: isOnItsWay(setup, written),
+    credits,
   };
 }
 
@@ -93,7 +118,11 @@ describe('who one sent message reached', () => {
     const texts = read(opened({ channels: ['sms'] }, 0)).left ?? [];
     expect(texts.filter(([group]) => group === 'Held')).toHaveLength(58);
     const page = read(opened({ channels: [] }));
-    expect(new Set(page.left?.map(([group]) => group))).toEqual(new Set(['On their page only']));
+    const onPage = 'On their page only';
+    expect(page.left).toHaveLength(64);
+    expect(new Set(page.left?.map(([group, , line]) => `${group}: ${line}`))).toEqual(
+      new Set([`${onPage}: ${onPage}`]),
+    );
     expect(page.under).toBe('To Coming · Sat 24 Oct, 09:40');
   });
 
@@ -136,11 +165,33 @@ describe('who one sent message reached', () => {
     const { live } = press(review, { do: 'sendAll', saying });
     const { written, credits } = live.setup;
     expect(channelsGone(live.setup, written)).toEqual([]);
-    const { reached } = countOf(live.setup, written);
-    const after = write(flow, { do: 'heard', id: message.id, outcome: written, reached, credits });
+    const after = write(flow, heardOf(message, live.setup));
     expect(credits).toBe(0);
     expect(after.balance).toBe(0);
     expect(after.messages.find(({ id }) => id === message.id)?.waits).toHaveLength(52);
+  });
+
+  it('says so far in the report, the message and its row while a resend is on its way', () => {
+    const { message, flow, who } = opened({ channels: [] });
+    const saidOf = (now: typeof who) => {
+      const after = write(flow, heardOf(message, now.live.setup));
+
+      return [read({ message, who: now }).reached, ...after.messages.map((one) => saidBy(one))];
+    };
+    expect(saidOf(who)).toEqual(['Reached 0 of 64', 'Reached 0 of 64']);
+
+    const review = reduce(who, { do: 'who', act: { do: 'resend' } });
+    const { saying = -1 } = review.who?.resend ?? {};
+    const checks = reduce(review, { do: 'who', act: { do: 'sendAll', saying } });
+    const { key = -1 } = checks.who?.resend?.waits ?? {};
+    const resent = reduce(checks, { do: 'who', act: { do: 'comes', key } });
+
+    expect(saidOf(resent)).toEqual(['Reached 0 of 64 so far', 'Reached 0 of 64 so far']);
+    expect(read({ message, who: resent }).left).toContainEqual([
+      'On their page only',
+      'Jide Akintola',
+      'On their page only',
+    ]);
   });
 
   it('takes no room for the names of everybody a resend goes to', () => {

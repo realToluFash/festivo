@@ -13,7 +13,7 @@ import { Card, LinkButton, WideButton } from './WriteParts.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
 import { MessageWords } from './WriteWords.tsx';
 import type { Act, Flow, Message } from './writeFlow.ts';
-import { goesLines, headLine, laterTime, titleOr } from './writeLines.ts';
+import { goesLines, headLine, laterTime, reachedSaid, titleOr } from './writeLines.ts';
 import { WRITER } from './writeSample.ts';
 import { story } from './writeWords.ts';
 
@@ -277,7 +277,7 @@ function Reached({
           />
         </View>
         <Words size={15} line={1.35} weight="bold" figures accessible testID="demo.write.reached">
-          {t('eventMessages.reached', { count: reached, total: people })}
+          {reachedSaid(t, message)}
         </Words>
         <LinkButton
           ref={whoRef}

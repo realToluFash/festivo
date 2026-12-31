@@ -47,6 +47,7 @@ export interface Message {
   sentAt: string | null;
   people: number;
   reached: number;
+  onItsWay: boolean;
   told: readonly Channel[];
   waits: readonly Notice[];
   /** Whom it went to and what each was sent, once it has gone. */
@@ -103,7 +104,14 @@ export type Act =
   | { do: 'save'; id: string; name: string; conditions: Saved['conditions'] }
   | { do: 'rename'; id: string; name: string }
   | { do: 'forget'; id: string }
-  | { do: 'heard'; id: string; outcome: Outcome; reached: number; credits: number };
+  | {
+      do: 'heard';
+      id: string;
+      outcome: Outcome;
+      reached: number;
+      onItsWay: boolean;
+      credits: number;
+    };
 
 export function startFlow(part: Partial<Flow> & Pick<Flow, 'people' | 'added' | 'saved'>): Flow {
   return {
@@ -262,6 +270,7 @@ function blankMessage(flow: Flow): Message {
     sentAt: null,
     people: writtenTo(flow).length,
     reached: 0,
+    onItsWay: false,
     told: [],
     waits: [],
     outcome: null,
@@ -481,7 +490,7 @@ export function reduce(flow: Flow, act: Act): Flow {
     case 'heard': {
       const message = flow.messages.find((one) => one.id === act.id);
       if (message == null || message.outcome === act.outcome) return flow;
-      const { outcome, reached, credits } = act;
+      const { outcome, reached, onItsWay, credits } = act;
 
       return {
         ...flow,
@@ -490,6 +499,7 @@ export function reduce(flow: Flow, act: Act): Flow {
           ...message,
           outcome,
           reached,
+          onItsWay,
           waits: waitsIn(flow, outcome),
         }),
       };

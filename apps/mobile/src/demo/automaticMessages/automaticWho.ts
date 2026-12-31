@@ -27,6 +27,7 @@ import {
   type Receipt,
   canBeTold,
   deliveriesOf,
+  isOnItsWay,
   sentAt,
   noEmailIn,
   sentOf,
@@ -142,7 +143,10 @@ export function whoPageOf(
   const guestOf = (group: WhoGroup, { guestId, name, ...person }: WhoPerson): WhoGuest => ({
     id: guestId,
     name,
-    lines: linesOf(speech, person.deliveries, when, !before),
+    lines:
+      group === 'pageOnly'
+        ? person.lines.map(({ mark, word }) => ({ mark, word, more: null }))
+        : linesOf(speech, person.deliveries, when, !before),
     updated: person.updated.map((one) => t(UPDATE_WORD[one])),
     told:
       person.told == null
@@ -168,7 +172,6 @@ export function whoPageOf(
   const reached = { count: view.reached, total: view.of };
   const looks = !setup.may.manage && view.reached < view.of;
   const empty = EMPTY_SHOW[view.show];
-  const soFar = view.parts.some(({ key }) => key === 'inProgress');
 
   return {
     title:
@@ -183,7 +186,10 @@ export function whoPageOf(
           `${formatEventDate(at, zone, locale, false)}, ${formatEventClock(at, zone, locale)}`,
         ].join(' · '),
     sentOn: 'day' in sent ? sentWords(speech, reachOf(setup, sent)) : null,
-    reached: t(soFar ? 'eventMessages.reachedSoFar' : 'eventMessages.reached', reached),
+    reached: t(
+      isOnItsWay(setup, sent) ? 'eventMessages.reachedSoFar' : 'eventMessages.reached',
+      reached,
+    ),
     sum: [
       sumLine(
         speech.i18n.t,

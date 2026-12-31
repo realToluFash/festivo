@@ -220,6 +220,7 @@ const BLANK: Message = {
   sentAt: SENT_AT,
   people: 64,
   reached: 0,
+  onItsWay: false,
   told: [],
   waits: [],
   outcome: null,

@@ -157,6 +157,12 @@ export function reachedBy(setup: Setup, sent: Sent): WhoItReached<GuestMessageDe
   });
 }
 
+/** Whether it is still going to anybody: a text that waits for credits is not. */
+export const isOnItsWay = (setup: Setup, sent: Sent): boolean =>
+  reachedBy(setup, sent).groups.some(
+    ({ group, guests }) => group === 'inProgress' && guests.length > 0,
+  );
+
 export function updatesTo(sent: Sent, guest: Guest): AddressUpdate[] {
   const then = asOf(sent, guest);
   const again = againTo(sent, guest);

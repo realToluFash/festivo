@@ -37,6 +37,7 @@ import { useSideListWidth } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { AutomaticLayers, AutomaticPane } from '../automaticMessages/AutomaticPane.tsx';
 import { countOf } from '../automaticMessages/automaticPaid.ts';
+import { isOnItsWay } from '../automaticMessages/automaticReceipt.ts';
 import { AutomaticWords, useWords } from '../automaticMessages/AutomaticSpeech.tsx';
 import { AutomaticSummary } from '../automaticMessages/AutomaticSummary.tsx';
 import { useAutomaticPage } from '../automaticMessages/useAutomaticPage.ts';
@@ -214,6 +215,7 @@ function Page({ start, about }: { start: Start; about: About | null }) {
       id: reported,
       outcome: written,
       reached: countOf(setup, written).reached,
+      onItsWay: isOnItsWay(setup, written),
       credits,
     });
   }, [reported, setup]);

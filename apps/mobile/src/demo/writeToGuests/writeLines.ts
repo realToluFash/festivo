@@ -72,6 +72,16 @@ const REASON_KEY: Readonly<Record<Reason, string>> = {
   noEmailOrPhone: 'eventMessages.who.noEmailOrPhone',
 };
 
+export function reachedSaid(
+  t: Say,
+  { reached, people, onItsWay }: Pick<Message, 'reached' | 'people' | 'onItsWay'>,
+): string {
+  return t(onItsWay ? 'eventMessages.reachedSoFar' : 'eventMessages.reached', {
+    count: reached,
+    total: people,
+  });
+}
+
 export function presetWord(t: Say, preset: 'all' | Standing): string {
   return t(preset === 'all' ? 'eventMessages.allGuests' : STANDING_KEY[preset]);
 }
