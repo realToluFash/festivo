@@ -25,9 +25,9 @@ const outer = page.slice(
 describe('New message on a phone on its side with the keys up (sc-31556, on qa6’s #153517)', () => {
   it('scrolls the whole page, To over the composer, only there', () => {
     expect(page).toContain('hasPageScroller && onItsSideTyping({ phone, ...frame, keysUp })');
-    expect(outer).toContain('contentContainerStyle={onePage ? styles.wholePage : styles.pageHeld}');
+    expect(outer).toContain('onePage ? styles.wholePage : styles.pageHeld,');
     expect(messages).toContain('pageHeld: { flex: 1, flexShrink: 1 }');
-    expect(compose).toContain('scrollEnabled={!onePage}');
+    expect(compose).toContain('scrollEnabled={!onePage ||');
     expect(compose.indexOf('{!toFixed && !toFolded && toHead}')).toBeGreaterThan(0);
     expect(compose.indexOf('<NewComposer')).toBeGreaterThan(compose.indexOf('toHead}'));
   });
@@ -131,10 +131,10 @@ describe('landscape message drafts with the keyboard down (sc-199878)', () => {
     expect(page).toContain(
       'const sendOnPage = phoneLandscape && !keysUp && !checking && preview == null;',
     );
-    expect(page).toContain('const onePage = sideways || sendOnPage;');
+    expect(page).toContain('const onePage = sideways || sendOnPage || checkOnPage;');
     expect(page).toContain('const toFixed = !sendOnPage && !(phone && keysUp);');
-    expect(outer).toContain('scrollEnabled={onePage || androidPhoneOnItsSide}');
-    expect(compose).toContain('scrollEnabled={!onePage}');
+    expect(outer).toContain('scrollEnabled={onePage || androidPageScroller}');
+    expect(compose).toContain('scrollEnabled={!onePage ||');
     expect(compose).toMatch(
       /\{!toFixed && !toFolded && toHead\}[\s\S]*?draft\.line[\s\S]*?<NewComposer/u,
     );
@@ -201,10 +201,10 @@ describe('New message touch exploration on Android (sc-198814, sc-199322)', () =
   it('uses only the conversation scroller on an upright phone across keyboard changes', () => {
     expect(page).toContain('const frame = useWindowFrame();');
     expect(page).toContain(
-      "const androidPhoneOnItsSide = Platform.OS === 'android' && phoneLandscape;",
+      "const hasPageScroller = !phone || Platform.OS !== 'android' || phoneLandscape;",
     );
     expect(page).toContain(
-      "const hasPageScroller = phone && (Platform.OS !== 'android' || androidPhoneOnItsSide);",
+      "const androidPageScroller = Platform.OS === 'android' && hasPageScroller;",
     );
     expect(page).toMatch(
       /\{hasPageScroller \? \(\s*<ScrollView\s+ref=\{page\}[\s\S]*?<\/ScrollView>\s*\) : \(\s*compose\s*\)\}/u,
@@ -215,15 +215,15 @@ describe('New message touch exploration on Android (sc-198814, sc-199322)', () =
   });
 
   it('keeps the landscape wrapper enabled for hover while the inner scroller handles the check', () => {
-    expect(outer).toContain('scrollEnabled={onePage || androidPhoneOnItsSide}');
+    expect(outer).toContain('scrollEnabled={onePage || androidPageScroller}');
     expect(outer).toContain('scrollsChildToFocus={!onePage}');
     expect(outer).toContain('disableScrollViewPanResponder={!onePage}');
-    expect(compose).toContain('nestedScrollEnabled={androidPhoneOnItsSide && !onePage}');
+    expect(compose).toContain('nestedScrollEnabled={androidPageScroller && !onePage}');
   });
 
   it('settles the landscape composer after the Android scroll view mounts', () => {
     expect(page).toMatch(
-      /if \(!onePage \|\| Platform\.OS !== 'android'\) \{\s*settleNow\(\);\s*\} else if \(pendingSettle\.current == null\) \{\s*pendingSettle\.current = afterMount/u,
+      /else if \(!onePage \|\| Platform\.OS !== 'android'\) \{\s*settleNow\(\);\s*\} else if \(pendingSettle\.current == null\) \{\s*pendingSettle\.current = afterMount/u,
     );
   });
 });

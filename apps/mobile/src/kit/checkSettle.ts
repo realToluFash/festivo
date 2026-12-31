@@ -1,3 +1,5 @@
+import { HEAD_SCROLLS_FROM } from '../layout/titleFit.ts';
+
 /** What New message's conversation remembers of the check: whether the host dragged it, and whether a press on it has failed, so a retry waiting after a failure stays where the failure left it (sc-137714, qa6's #144123 on sc-134695); and where Send was last refused (sc-31556). */
 export type Hold = { dragged: boolean; failed: boolean; refusedAt: RefusedAt | null };
 
@@ -101,4 +103,41 @@ export function toHeadAt({
   height: number;
 }): number {
   return scrollTopAt({ top: Math.max(top, top + lineFoot - height), content, height });
+}
+
+/** Room under the check's foot where it rests on one page, as under the message box (sc-216731). */
+export const CHECK_REST = 22;
+
+/** On a tablet on its side To and the message box leave larger text no room for the check, so the three scroll as one page (sc-216731). */
+export function checkScrollsWhole(landscape: boolean, checking: boolean, fontScale: number) {
+  return landscape && checking && fontScale >= HEAD_SCROLLS_FROM;
+}
+
+/** Where that page rests: at the check's top, or with its foot in view once Send's outcome is under it. Null until measured. */
+export function checkPageAt(view: {
+  content: number;
+  height: number;
+  streamAt: number;
+  held: { top: number; foot: number } | null;
+  atFoot: boolean;
+}): number | null {
+  const { content, height, streamAt, held, atFoot } = view;
+  if (held == null || height === 0 || content === 0) return null;
+  const top = atFoot
+    ? Math.max(0, streamAt + held.foot + CHECK_REST - height)
+    : streamAt + held.top;
+
+  return scrollTopAt({ top, content, height });
+}
+
+/** Where that page keeps the message box while it is written in: its end above the keys, or its Subject when that is the field and the box is taller than the view. */
+export function writingPageAt(view: {
+  content: number;
+  height: number;
+  footAt: number;
+  subject: boolean;
+}): number | null {
+  const { content, height, footAt, subject } = view;
+  if (height === 0 || content === 0) return null;
+  return scrollTopAt({ top: subject ? footAt : content, content, height });
 }

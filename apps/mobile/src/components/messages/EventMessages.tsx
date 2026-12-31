@@ -211,6 +211,7 @@ import {
   settleTo,
   subjectTopAt,
   toHeadAt,
+  checkScrollsWhole,
 } from '../../kit/checkSettle.ts';
 import { hiddenAtFoot, phoneOnItsSide } from '../../kit/keyboard.ts';
 import { onItsSideTyping } from '../../kit/createWalk.ts';
@@ -319,6 +320,7 @@ import { ToAudience } from './ToAudience.tsx';
 import { chipWords, refusalLine } from '../../kit/whoWords.ts';
 import { toldAtSend } from '../../kit/toldAtSend.ts';
 import { useAudienceMatch } from './useAudienceMatch.ts';
+import { useCheckPage } from './useCheckPage.ts';
 import { PhoneBar } from './PhoneBar.tsx';
 import { OverFrame, OverTabs } from '../FrameOverlay.tsx';
 import { Pushed } from './Pushed.tsx';
@@ -3798,6 +3800,7 @@ export function EventMessages({
         key={newDraft.rowId}
         phone={phone}
         landscape={kind === 'tabletLandscape'}
+        paneSide={phone ? null : paneSide}
         offline={offline}
         onBack={() => latestBack.current?.()}
         backLabel={backLabel}
@@ -5520,6 +5523,7 @@ function DraftRefusalLine({ line }: { line: DraftRefusal }) {
 function NewPage({
   phone,
   landscape,
+  paneSide,
   offline,
   onBack,
   backLabel,
@@ -5565,6 +5569,8 @@ function NewPage({
 }: {
   phone: boolean;
   landscape: boolean;
+  /** As FollowUpScroll's. */
+  paneSide: number | null;
   offline: Stale | null;
   onBack: () => void;
   backLabel: string;
@@ -5630,8 +5636,9 @@ function NewPage({
   const composeGuard = useOfflineBandGuard(offline != null, { enabled: inFront && phone });
   const frame = useWindowFrame();
   const phoneLandscape = phoneOnItsSide({ phone, ...frame });
-  const androidPhoneOnItsSide = Platform.OS === 'android' && phoneLandscape;
-  const hasPageScroller = phone && (Platform.OS !== 'android' || androidPhoneOnItsSide);
+  const { fontScale } = useWindowDimensions();
+  const hasPageScroller = !phone || Platform.OS !== 'android' || phoneLandscape;
+  const androidPageScroller = Platform.OS === 'android' && hasPageScroller;
   // Keep the composer mounted as the keys come and go on a phone on its side (sc-31556).
   const sideways = hasPageScroller && onItsSideTyping({ phone, ...frame, keysUp });
   const page = useRef<ScrollViewInstance>(null);
@@ -5648,10 +5655,10 @@ function NewPage({
   });
   const reduced = useReducedMotion();
   const stream = useRef<ScrollViewInstance>(null);
-  const view = useRef<{ content: number; height: number; checkAt: number | null }>({
+  const view = useRef({
     content: 0,
     height: 0,
-    checkAt: null,
+    checkAt: null as number | null,
   });
   const { step, written } = draft;
   const refused: FieldWords = { ...draft.refused };
@@ -5662,7 +5669,8 @@ function NewPage({
   // while the title stays put (sc-31370, sc-32077).
   const checking = step.kind === 'check';
   const sendOnPage = phoneLandscape && !keysUp && !checking && preview == null;
-  const onePage = sideways || sendOnPage;
+  const checkOnPage = checkScrollsWhole(landscape, checking, fontScale);
+  const onePage = sideways || sendOnPage || checkOnPage;
   const toFixed = !sendOnPage && !(phone && keysUp);
   const sendBeside = sideways && !checking && preview == null;
   // On a phone the check has the chips itself, so To folds into one line over it (sc-126757, qa3's #131502).
@@ -5674,6 +5682,8 @@ function NewPage({
   const lineAtEnd = notSent ?? (unsureOf(draft) == null ? null : 'unsure');
   // Once the check has been dragged it stays where it was left, as the keys go down or the figures land (sc-137714).
   const hold = useRef<Hold>(HOLD_STARTS);
+  const subjectFocused = useCallback(() => subjectRef.current?.isFocused() === true, [subjectRef]);
+  const checkPage = useCheckPage(page, { checking, on: checkOnPage }, lineAtEnd, subjectFocused);
   const nobodyMatches = written.to.kind !== 'chosen' && countOf(written.to, counts) === 0;
   const toBlocked = to.refused != null || nobodyMatches;
   const subjectRefused = refused.subject != null;
@@ -5685,6 +5695,10 @@ function NewPage({
     const { content, height } = onePage ? pageView.current : view.current;
     const { streamAt, footAt, footHeight, composerHeight, toAt, lineFoot, underMessage } =
       pageView.current;
+    if (checkOnPage) {
+      stream.current?.scrollTo({ y: 0, animated: false });
+      return;
+    }
     const checkAt =
       view.current.checkAt == null ? null : view.current.checkAt + (onePage ? streamAt : 0);
     const scroller = onePage ? page : stream;
@@ -5729,11 +5743,19 @@ function NewPage({
         y: scrollTopAt({ top: checkAt, content, height }),
         animated: false,
       });
-  }, [checking, onePage, sideways, sendBeside, sendOnPage, reduced, subjectRef]);
+  }, [checking, checkOnPage, onePage, sideways, sendBeside, sendOnPage, reduced, subjectRef]);
 
   const pendingSettle = useRef<(() => void) | null>(null);
   const settle = useCallback(() => {
-    if (!onePage || Platform.OS !== 'android') {
+    if (checking) {
+      // Android scrolls before a taller check is mounted, and stops at its old end (sc-216731).
+      pendingSettle.current?.();
+      if (!onePage || Platform.OS !== 'android') settleNow();
+      pendingSettle.current = afterMount(() => {
+        pendingSettle.current = null;
+        settleNow();
+      });
+    } else if (!onePage || Platform.OS !== 'android') {
       settleNow();
     } else if (pendingSettle.current == null) {
       pendingSettle.current = afterMount(() => {
@@ -5741,7 +5763,7 @@ function NewPage({
         settleNow();
       });
     }
-  }, [settleNow, onePage]);
+  }, [settleNow, checking, onePage]);
 
   useLayoutEffect(
     () => () => {
@@ -5791,7 +5813,8 @@ function NewPage({
     hold.current = holdAfter(hold.current, {
       kind: lineAtEnd != null ? 'pressFailed' : 'pressAgain',
     });
-  }, [lineAtEnd]);
+    if (lineAtEnd != null) settle();
+  }, [lineAtEnd, settle]);
 
   // After the others, as a refusal that closes the check starts the hold afresh in the same commit.
   const refusalsSeen = useRef(to.refusals);
@@ -5972,9 +5995,10 @@ function NewPage({
       <ScrollView
         ref={stream}
         style={onePage ? styles.wholeStream : styles.fill}
-        scrollEnabled={!onePage}
+        // Android drops TalkBack hover events inside a disabled scroll view (sc-199322).
+        scrollEnabled={!onePage || (checkOnPage && Platform.OS === 'android')}
         scrollsChildToFocus={!onePage}
-        nestedScrollEnabled={androidPhoneOnItsSide && !onePage}
+        nestedScrollEnabled={androidPageScroller && !onePage}
         disableScrollViewPanResponder={onePage}
         contentContainerStyle={[
           styles.stream,
@@ -5988,6 +6012,7 @@ function NewPage({
         onLayout={(event) => {
           view.current.height = event.nativeEvent.layout.height;
           pageView.current.streamAt = event.nativeEvent.layout.y;
+          checkPage.onStream(event);
           settle();
           measureFoot();
         }}
@@ -6002,7 +6027,9 @@ function NewPage({
         {step.kind === 'check' && (
           <View
             onLayout={(event) => {
-              view.current.checkAt = event.nativeEvent.layout.y;
+              const { y, height } = event.nativeEvent.layout;
+              view.current.checkAt = y;
+              checkPage.box({ top: y, foot: y + height });
               settle();
             }}
           >
@@ -6038,8 +6065,11 @@ function NewPage({
           const { y, height } = event.nativeEvent.layout;
           pageView.current.footAt = y;
           pageView.current.footHeight = height;
+          checkPage.onFoot(event);
           settle();
         }}
+        onFocus={checkPage.onFootFocus}
+        onBlur={checkPage.onFootBlur}
       >
         {stop != null && (
           <View style={styles.stopAbove}>
@@ -6082,24 +6112,34 @@ function NewPage({
       {hasPageScroller ? (
         <ScrollView
           ref={page}
-          style={[styles.fill, sendBeside && pageBesideSend]}
-          contentContainerStyle={onePage ? styles.wholePage : styles.pageHeld}
+          style={[
+            styles.fill,
+            sendBeside && pageBesideSend,
+            paneSide != null && { marginHorizontal: -paneSide, marginBottom: -PANE_FOOT },
+          ]}
+          contentContainerStyle={[
+            onePage ? styles.wholePage : styles.pageHeld,
+            paneSide != null && { paddingHorizontal: paneSide, paddingBottom: PANE_FOOT },
+          ]}
           // A disabled Android scroll view swallows hover events, even when its content fits (sc-199322).
-          scrollEnabled={onePage || androidPhoneOnItsSide}
+          scrollEnabled={onePage || androidPageScroller}
           scrollsChildToFocus={!onePage}
           // Upright, a drag on the conversation inside would make this page, which never scrolls, the responder, and
           // React Native blurs the composer when a responder lets go without having scrolled itself (sc-137714).
           disableScrollViewPanResponder={!onePage}
           keyboardShouldPersistTaps="handled"
           onScrollBeginDrag={() => {
+            checkPage.keep();
             hold.current = holdAfter(hold.current, { kind: 'drag', kept: true });
           }}
           onLayout={(event) => {
             pageView.current.height = event.nativeEvent.layout.height;
+            checkPage.onLayout(event);
             settle();
           }}
-          onContentSizeChange={(_, height) => {
+          onContentSizeChange={(width, height) => {
             pageView.current.content = height;
+            checkPage.onContentSizeChange(width, height);
             settle();
           }}
         >

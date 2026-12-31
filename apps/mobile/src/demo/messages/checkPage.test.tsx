@@ -7,8 +7,9 @@ import type { LayoutChangeEvent, ScrollViewInstance } from 'react-native';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { CHECK_REST } from './heldAt.ts';
-import { type CheckOutcome, Held, HoldBox, useCheckPage } from './HoldTop.tsx';
+import { useCheckPage } from '../../components/messages/useCheckPage.ts';
+import { CHECK_REST } from '../../kit/checkSettle.ts';
+import { Held, HoldBox } from './HoldTop.tsx';
 
 const native = vi.hoisted(() => ({
   pending: new Set<() => void>(),
@@ -47,8 +48,10 @@ let pane: ReturnType<typeof useCheckPage>;
 let host: HTMLElement;
 let root: Root;
 
-function Pane({ on, outcome }: { on: boolean; outcome: CheckOutcome }) {
-  const made = useCheckPage(page, on, outcome, subjectFocused);
+type Drawn = { on: boolean; outcome: string | null; checking: boolean };
+
+function Pane({ on, outcome, checking }: Drawn) {
+  const made = useCheckPage(page, { checking, on }, outcome, subjectFocused);
   useLayoutEffect(() => {
     pane = made;
   }, [made]);
@@ -56,8 +59,9 @@ function Pane({ on, outcome }: { on: boolean; outcome: CheckOutcome }) {
   return <HoldBox.Provider value={made.box}>{on && <Held>check</Held>}</HoldBox.Provider>;
 }
 
-const draw = (on: boolean, outcome: CheckOutcome = null) =>
-  act(() => root.render(<Pane on={on} outcome={outcome} />));
+const draw = (on: boolean, outcome: string | null = null, checking = on) =>
+  act(() => root.render(<Pane on={on} outcome={outcome} checking={checking} />));
+const drawUpright = (outcome: string | null = null) => draw(false, outcome, true);
 
 const contentIs = (extra = 0) => TO + checkFoot + BOX + extra;
 
@@ -135,6 +139,26 @@ describe("the tablet's check as one page (sc-216731, #8731)", () => {
     expect(restsAt()).toBe(atFoot());
   });
 
+  it('opens at its foot when it is reopened with its send unconfirmed', () => {
+    opens();
+    draw(false);
+    draw(true, 'unsure');
+    layPage();
+    expect(restsAt()).toBe(atFoot());
+  });
+
+  it('scrolls nothing once it is off, nor for a move still waiting to be mounted', () => {
+    opens();
+    expect(native.pending.size).toBe(1);
+    scrollTo.mockClear();
+    draw(false);
+    pane.onLayout(laid(0, PANE - KEYS));
+    pane.onContentSizeChange(700, contentIs());
+    pane.onFootFocus();
+    mounted();
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
   it('stays where the host dragged it as the check and the page are laid out again', () => {
     opens();
     pane.keep();
@@ -156,6 +180,36 @@ describe("the tablet's check as one page (sc-216731, #8731)", () => {
     draw(true);
     layPage();
     expect(restsAt()).toBe(atFoot());
+  });
+
+  it('stays at the refusal when the tablet is turned upright and back while Send is pressed again', () => {
+    opens();
+    draw(true, 'refused');
+    layPage();
+    draw(true);
+    pane.keep();
+    drawUpright();
+    draw(true);
+    layPage();
+    expect(restsAt()).toBe(atFoot());
+  });
+
+  it('opens at the refusal when a Send that failed upright is pressed again and the tablet is turned', () => {
+    draw(false);
+    drawUpright();
+    drawUpright('refused');
+    drawUpright();
+    draw(true);
+    layPage();
+    expect(restsAt()).toBe(atFoot());
+  });
+
+  it('opens at the check again once a check that failed is closed', () => {
+    opens();
+    draw(true, 'refused');
+    layPage();
+    opens();
+    expect(restsAt()).toBe(atTop);
   });
 
   it('drops the drag when the check opens again', () => {
@@ -218,7 +272,8 @@ describe('the pane uses it', () => {
 
   it.each([
     'const onePage = checkScrollsWhole(talk.columns, checking, fontScale);',
-    "const checkPage = useCheckPage( page, onePage, draft?.unsure != null ? 'unsure' : notSent, subjectFocused, );",
+    "const checkPage = useCheckPage( page, { checking, on: onePage }, draft?.unsure != null ? 'unsure' : notSent, subjectFocused, );",
+    '(onePage ? stream : page).current?.scrollTo({ y: 0, animated: false }); if (!onePage) settleHeld();',
     'onScrollBeginDrag={onePage ? checkPage.keep : undefined} onLayout={checkPage.onLayout} onContentSizeChange={checkPage.onContentSizeChange}',
     'checkPage.onStream(event);',
     '<HoldBox.Provider value={checkPage.box}>',
