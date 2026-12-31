@@ -8,7 +8,6 @@ import {
   useState,
 } from 'react';
 import {
-  AppState,
   Modal,
   Platform,
   Pressable,
@@ -21,7 +20,6 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { EscapeAsBackView } from '../../../modules/escape-as-back/index.ts';
 import { EscapeAsBack } from '../../components/EscapeAsBack.tsx';
 import { useReadOut, useSendingWords } from '../../components/ReadOut.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
@@ -65,9 +63,11 @@ import {
   brokenWhereNeeded,
 } from './makeLiveQuestionRules.ts';
 import { BREAKS, CONFIRM_LINE } from './makeLiveQuestionWords.ts';
+import { closesUnheard } from './closesUnheard.ts';
 import { useQuestionScroll } from './useQuestionScroll.ts';
 import { useQuestionSize } from './useQuestionSize.ts';
 
+const PLACE = 'demo.makeLive.place';
 const UNDER_STATUS = 12;
 const TITLE = 20;
 const LINE = 15;
@@ -81,16 +81,6 @@ export interface QuestionWindow {
   top: number;
   textScale: number;
   y: number;
-}
-
-/** Expo Go has no EscapeAsBack: there Android takes the window down on Escape and says nothing, and the page under it has the focus again. */
-function useClosedUnheard(shown: boolean, onClosed: () => void) {
-  useEffect(() => {
-    if (!shown || Platform.OS !== 'android' || EscapeAsBackView != null) return undefined;
-    const back = AppState.addEventListener('focus', onClosed);
-
-    return () => back.remove();
-  }, [shown, onClosed]);
 }
 
 /** Make live's question, over everything and in a window of its own. */
@@ -121,37 +111,38 @@ export function MakeLiveQuestion({
 
   useFocusBack(open, opener);
   useOpenSheet(open, onKeep, ask.at === 'making');
-  useClosedUnheard(shown, onKeep);
 
   return (
-    <Modal
-      visible={shown}
-      transparent
-      animationType={reduced ? 'none' : 'fade'}
-      supportedOrientations={TURNS_WITH_THE_APP}
-      statusBarTranslucent
-      navigationBarTranslucent
-      onRequestClose={onKeep}
-      onDismiss={gone}
-    >
-      {Platform.OS === 'android' && <SilentWindowName />}
-      <EscapeAsBack />
-      {open && (
-        <Grown.Provider value={drawnIn == null ? grown : drawnIn.textScale / fontScale}>
-          <InWindow drawnIn={drawnIn}>
-            <Question
-              ask={ask}
-              name={name}
-              language={language}
-              atEnd={atEnd}
-              drawnIn={drawnIn}
-              onKeep={onKeep}
-              onConfirm={onConfirm}
-            />
-          </InWindow>
-        </Grown.Provider>
-      )}
-    </Modal>
+    <View style={styles.place} pointerEvents={closesUnheard() ? 'none' : 'auto'} testID={PLACE}>
+      <Modal
+        visible={shown}
+        transparent
+        animationType={reduced ? 'none' : 'fade'}
+        supportedOrientations={TURNS_WITH_THE_APP}
+        statusBarTranslucent
+        navigationBarTranslucent
+        onRequestClose={onKeep}
+        onDismiss={gone}
+      >
+        {Platform.OS === 'android' && <SilentWindowName />}
+        <EscapeAsBack />
+        {open && (
+          <Grown.Provider value={drawnIn == null ? grown : drawnIn.textScale / fontScale}>
+            <InWindow drawnIn={drawnIn}>
+              <Question
+                ask={ask}
+                name={name}
+                language={language}
+                atEnd={atEnd}
+                drawnIn={drawnIn}
+                onKeep={onKeep}
+                onConfirm={onConfirm}
+              />
+            </InWindow>
+          </Grown.Provider>
+        )}
+      </Modal>
+    </View>
   );
 }
 
@@ -551,6 +542,7 @@ function Busy({ children }: { children: string }) {
 }
 
 const styles = StyleSheet.create({
+  place: { position: 'absolute' },
   outside: { flex: 1, alignItems: 'center', backgroundColor: tokens.colorBorder },
   window: { overflow: 'hidden' },
   scrim: {

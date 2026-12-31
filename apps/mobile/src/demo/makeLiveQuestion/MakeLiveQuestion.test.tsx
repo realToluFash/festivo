@@ -39,6 +39,7 @@ interface Given {
   onScrollBeginDrag: Fires;
   onScrollEndDrag: Fires;
   onTouchEnd: Fires;
+  pointerEvents?: string;
 }
 
 const drawn = vi.hoisted(() => ({
@@ -53,7 +54,7 @@ const drawn = vi.hoisted(() => ({
   reading: false,
   held: null as string | null,
   escapes: null as object | null,
-  pageFocused: null as (() => void) | null,
+  windows: 0,
 }));
 
 vi.mock('react-native', async () => {
@@ -90,15 +91,11 @@ vi.mock('react-native', async () => {
         setValue = () => undefined;
       },
     },
-    AppState: {
-      addEventListener: (_focus: 'focus', heard: () => void) => {
-        drawn.pageFocused = heard;
-
-        return { remove: () => (drawn.pageFocused = null) };
-      },
-    },
     Modal: (props: Given) => {
       drawn.given.set('window', props);
+      useEffect(() => {
+        if (props.visible === true) drawn.windows += 1;
+      }, [props.visible]);
 
       return props.visible === true
         ? createElement('section', { 'data-testid': 'window' }, props.children)
@@ -189,6 +186,7 @@ vi.mock('../writeToGuests/WriteLayer.tsx', () => ({
 const SETTLED = 500;
 const ROOM = 584;
 const TALL = 686;
+const PLACE = 'demo.makeLive.place';
 const TITLE = 'demo.makeLive.title';
 const BODY = 'demo.makeLive.body';
 const CONFIRM = 'demo.makeLive.confirm';
@@ -306,7 +304,8 @@ beforeEach(() => {
     said: [],
     reading: false,
     held: null,
-    escapes: null,
+    escapes: {},
+    windows: 0,
   });
   Object.assign(drawn, { down: 640, offset: 0, room: 0, content: 0 });
   asked = 0;
@@ -685,22 +684,45 @@ describe('the ways back', () => {
     expect(await requests()).toBe(0);
   });
 
-  it('Escape in Expo Go closes it, where only the page’s own focus tells, and it opens again', async () => {
-    asks();
-    await settles();
-    act(() => drawn.pageFocused?.());
-    expect(isThere('window')).toBe(false);
-    expect(drawn.pageFocused).toBeNull();
+  describe('Escape in Expo Go, which takes the window down unheard', () => {
+    beforeEach(() => {
+      drawn.escapes = null;
+    });
 
-    asks();
-    expect(isThere('window')).toBe(true);
+    it('leaves the page’s own touches to the page, and a press there asks again in a new window', async () => {
+      asks();
+      await settles();
+      expect(given(PLACE).pointerEvents).toBe('none');
+
+      asks();
+      expect(drawn.windows).toBe(2);
+      expect(isThere('window')).toBe(true);
+      await settles();
+      expect(await requests()).toBe(0);
+      tap(KEEP);
+      expect(isThere('window')).toBe(false);
+    });
+
+    it('asks once for two quick presses', async () => {
+      asks();
+      asks();
+      await settles();
+      expect(drawn.windows).toBe(1);
+    });
+
+    it('leaves a request that is out to its answer', async () => {
+      asks();
+      await settles();
+      tap(CONFIRM);
+      asks();
+      await wait(MAKING_MS);
+      expect([asked, drawn.windows, isThere('window')]).toEqual([1, 1, false]);
+    });
   });
 
-  it('leaves the page’s focus alone in a build that hears Escape', async () => {
-    drawn.escapes = {};
+  it('keeps the page’s touches as they are in a build that hears Escape', () => {
     asks();
-    await settles();
-    expect(drawn.pageFocused).toBeNull();
+    expect(given(PLACE).pointerEvents).toBe('auto');
   });
 
   it.each(WAYS)('%s does nothing while the event is being made live', async (_way, goes) => {
