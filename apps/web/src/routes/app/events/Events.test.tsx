@@ -1744,6 +1744,18 @@ describe('A time the clocks skip, in New event (sc-10638)', () => {
     expect(starts.hasAttribute('aria-describedby')).toBe(false);
   });
 
+  it.each(['start', 'end'])(
+    'keeps the %s pair and its empty line in one column, so the line adds no space (sc-223282)',
+    async (which) => {
+      answering({});
+      await form();
+
+      const column = document.getElementById(`event-${which}-gap`)!.parentElement!;
+      expect(column.className).toBe('ev-new-when');
+      expect(column.contains(document.getElementById(`event-${which}-date`))).toBe(true);
+    },
+  );
+
   it('shows it under Starts and Ends at once, keeping the Ends hint', async () => {
     answering({});
     await form();
