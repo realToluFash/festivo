@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { fieldCity } from '../editPart/partLines.ts';
+import { fieldCity, zoneShown, zonesIn } from '../editPart/partLines.ts';
+import { EVENT } from './datePickerStates.ts';
 import { type Language, speechIn } from '../replyBy/replyByWords.ts';
 import { dateTitle } from './dateTitle.ts';
 
@@ -46,6 +47,15 @@ describe('the title over an event’s date', () => {
         none: '',
       }),
     ).toBe('Hora do Cairo');
+  });
+
+  it.each<Language>(['en', 'es', 'fr', 'pt'])('names the field’s own city: %s', (language) => {
+    const speech = speechIn(language);
+    for (const { id } of zonesIn(language))
+      expect(zoneShown(speech, { ...EVENT, zone: id })).toContain(
+        `${fieldCity(speech, id) ?? ''} (UTC`,
+      );
+    expect(fieldCity(speechIn('es'), 'Europe/Lisbon')).toBe('Lisboa');
   });
 
   it.each<Language>(['en', 'es', 'fr', 'pt'])('is the date’s own with no zone: %s', (language) => {

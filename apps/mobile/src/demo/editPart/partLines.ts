@@ -20,9 +20,7 @@ import type { Draft } from './partRules.ts';
 /** A field that grows with its words takes no break of its own, as one pasted has. */
 export const onOneLine = (typed: string): string => typed.replace(/[\r\n]+/gu, ' ');
 
-/** The sample has no Spanish list of zones, so Spanish reads the English one. */
-export const zonesIn = (language: Language): readonly ZoneRow[] =>
-  ZONE_LISTS[language === 'es' ? 'en' : language];
+export const zonesIn = (language: Language): readonly ZoneRow[] => ZONE_LISTS[language];
 
 export function zoneShown({ language }: Speech, draft: Draft): string {
   const start = { date: draft.startDate, time: draft.startTime };
@@ -32,7 +30,7 @@ export function zoneShown({ language }: Speech, draft: Draft): string {
 
 /** The zone’s city as the form’s Time zone field has it; null with no zone. */
 export const fieldCity = ({ language }: Speech, zone: string): string | null =>
-  language === 'es' && zone !== '' ? cityOf(zone, language) : zoneCityOf(zone, zonesIn(language));
+  zoneCityOf(zone, zonesIn(language));
 
 export const timesIn = ({ t, language }: Speech, zone: string): string =>
   t('eventForm.timesIn', { zone: cityOf(zone, language) });
