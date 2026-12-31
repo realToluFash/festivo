@@ -24,9 +24,13 @@ const BOARDS: Readonly<Record<Undated, readonly [title: string, what: string]>> 
     'Add guest',
     'From contacts opens the picker, Paste opens a pasted list; the rest of the form is its own demo (board 8)',
   ],
+  'older-android': [
+    'Add guest on Android 16 or earlier',
+    'What Soirely reads and what it is sent, said before the phone asks and just the same once access is given; From contacts then opens Choose people (no board)',
+  ],
   refused: [
     'Without access to contacts',
-    'An older Android: the line says why, and the picker gives one person at a time (board 9)',
+    'Android 16 or earlier: the line over it is the same, a notice says why, and the picker gives one person at a time (board 9)',
   ],
   picker: ['The phone’s own picker', 'A place-holder: Done picks six people (board 10)'],
   'choose-people': [
