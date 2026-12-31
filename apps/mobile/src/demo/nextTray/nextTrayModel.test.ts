@@ -6,19 +6,25 @@ import {
   START_OFFLINE,
   TRAY_STATES,
   UNDO_TOO_LATE,
+  WINNING_REASON,
+  afterClose,
   allServed,
   bringAfter,
   canBringAfter,
   carryOn,
   check,
   chooseHeld,
+  closeCard,
+  doneRequest,
   flaggedOffline,
   goNext,
   goOffline,
   guestOf,
   heldAt,
+  leaveNext,
   mark,
   nextTray,
+  openList,
   pause,
   plateOf,
   reasonFor,
@@ -368,5 +374,108 @@ describe('the Undo line’s end (sc-126439)', () => {
     expect(late.undo).toBeNull();
     expect(late.notSent).toEqual([UNDO_TOO_LATE]);
     expect(undoTooLate(seed('nextTray'))).toEqual(seed('nextTray'));
+  });
+});
+
+describe('a request somebody else closed first (sc-217523)', () => {
+  const card = (s: ReturnType<typeof seed>, id: string) => s.requests.find((r) => r.id === id);
+
+  it('keeps the card in place with who closed it, for I’ll do it and Done', () => {
+    const taken = seed('takeClosed');
+    expect(taken.requests.map((r) => r.id)).toEqual(['water', 'napkins', 'spoon']);
+    expect(card(taken, 'water')).toMatchObject({
+      mine: false,
+      closed: {
+        outcome: 'Done',
+        reason: '',
+        notice: 'Not taken. Tomi Bello closed this request at 20:23.',
+      },
+    });
+    expect(card(seed('doneClosed'), 'napkins')?.closed?.notice).toBe(
+      'Not closed. Tomi Bello closed this request at 20:23.',
+    );
+  });
+
+  it.each([
+    ['declineClosedDone', 'Done', ''],
+    ['declineClosedDeclined', 'Declined', WINNING_REASON],
+  ] as const)(
+    'drops the typed reason in %s and shows the winning close',
+    (state, outcome, reason) => {
+      expect(card(seed(state), 'water')).toMatchObject({
+        declining: false,
+        reason: '',
+        closed: {
+          outcome,
+          reason,
+          notice: 'Not closed. Tomi Bello closed this request at 20:23.',
+        },
+      });
+    },
+  );
+
+  it('asks for the reason before it finds the request closed', () => {
+    const s = sendDecline(startDecline(seed('closing'), 'water'), 'water');
+    expect(card(s, 'water')).toMatchObject({ reasonWrong: true, closed: null });
+  });
+
+  it('says Someone for an erased name', () => {
+    expect(card(seed('closedUnnamed'), 'water')?.closed?.notice).toBe(
+      'Not taken. Someone closed this request at 20:23.',
+    );
+  });
+
+  it('leaves no card when the same person closed it on another device', () => {
+    const s = doneRequest({ ...seed('closing'), closedFirst: 'you' }, 'napkins');
+    expect(s.requests.map((r) => r.id)).toEqual(['water', 'spoon']);
+  });
+
+  it('refuses for the connection first while offline', () => {
+    const s = takeRequest({ ...seed('closing'), online: false }, 'water');
+    expect(s.refused).toBe(REQUEST_OFFLINE);
+    expect(card(s, 'water')?.closed).toBeNull();
+  });
+
+  it('closes that card alone, and clears every closed card on leaving Next', () => {
+    const two = doneRequest(seed('takeClosed'), 'napkins');
+    expect(closeCard(two, 'water').requests.map((r) => r.id)).toEqual(['napkins', 'spoon']);
+    expect(leaveNext(two).requests.map((r) => r.id)).toEqual(['spoon']);
+  });
+
+  it('sends focus to the next open request, else the first left, else the heading', () => {
+    const two = doneRequest(seed('takeClosed'), 'napkins');
+    expect(afterClose(two, 'water')).toBe('spoon');
+    const last = takeRequest(seed('closing'), 'spoon');
+    expect(afterClose(last, 'spoon')).toBe('water');
+    expect(afterClose(seed('closedLast'), 'water')).toBeNull();
+  });
+
+  it('goes past a run-out ask on Close, and leaves the ask and the tray as they were', () => {
+    const s = seed('closedAmong');
+    const ids = (x: typeof s) =>
+      openList(x).map((it) =>
+        it.kind === 'ask' ? `ask ${it.ask.table}` : `${it.request.id} ${it.request.closed != null}`,
+      );
+    expect(ids(s)).toEqual(['water true', 'ask 9', 'spoon false']);
+    expect(afterClose(s, 'water')).toBe('spoon');
+
+    const after = closeCard(s, 'water');
+    expect(ids(after)).toEqual(['ask 9', 'spoon false']);
+    expect(after.tray).toEqual(s.tray);
+    expect(after.tray).not.toBeNull();
+    expect(after.asks).toEqual(s.asks);
+  });
+
+  it('sends focus to the heading, not the ask, when no open request is left', () => {
+    const s = takeRequest(seed('closedAmong'), 'spoon');
+    expect(afterClose(s, 'water')).toBeNull();
+    expect(openList(leaveNext(s)).map((it) => it.kind)).toEqual(['ask']);
+  });
+
+  it('leaves nothing to serve once the last closed card is closed', () => {
+    const s = seed('closedLast');
+    expect(s.requests).toHaveLength(1);
+    expect(nextTray(s)).toBeNull();
+    expect(closeCard(s, 'water').requests).toHaveLength(0);
   });
 });
