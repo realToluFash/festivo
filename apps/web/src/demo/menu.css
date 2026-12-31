@@ -319,6 +319,8 @@
 
 .mn-course-foot {
   display: flex;
+  flex-wrap: wrap;
+  gap: var(--spaceSm);
 }
 
 .mn-add-dish {

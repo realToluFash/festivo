@@ -43,8 +43,6 @@ export const PCW = {
   canStillChoose: 'You can still choose for any guest.]',
   whoHasnt: 'Who hasn’t picked',
   whoHasntAria: (course: string) => `Who hasn’t picked ${course}`,
-  whoHasntSaid: (course: string) =>
-    `Who hasn’t picked opens sc-3909’s panel for ${course}, which is built with that story.`,
   moved: (date: string, was: string) =>
     `[Picks now close ${date}. The event’s reply-by date moved from ${was}.]`,
 } as const;

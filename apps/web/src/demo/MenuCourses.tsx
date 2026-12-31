@@ -75,13 +75,15 @@ import {
   DishPicks,
   MenuPicksProvider,
   PicksSummary,
+  MenuPicksFrom,
   SeePicksLink,
+  WhoHasntLink,
   useHasPicks,
 } from './MenuPicks.tsx';
 import { CourseWarnings, DietaryTop } from '../routes/app/events/DietaryNeeds.tsx';
 import { type DietaryView, DemoDietarySection, useDietaryView } from './DietaryNeeds.tsx';
 import { KSW, sheetAt } from './kitchenSheet.ts';
-import { samplePicks } from './seePicks.ts';
+import { picksAt, picksStart, samplePicks } from './seePicks.ts';
 import {
   type MenuChange,
   addedAllergens,
@@ -379,7 +381,9 @@ function Body({
   onReady: (line: string | null) => void;
 }) {
   const [retried, setRetried] = useState(false);
-  const [picks] = useState(() => (first.showPicks === true ? samplePicks() : null));
+  const [picks] = useState(() =>
+    first.showPicks === true ? picksStart(first.picksFrom ?? 'picks').world : null,
+  );
   if (first.system === 'noAccess') return <NotFound />;
   if (first.system === 'gone')
     return (
@@ -403,7 +407,9 @@ function Body({
 
   return (
     <MenuPicksProvider value={picks}>
-      <Courses first={first} lang={lang} budget={budget} tell={tell} onReady={onReady} />
+      <MenuPicksFrom value={first.picksFrom ?? 'picks'}>
+        <Courses first={first} lang={lang} budget={budget} tell={tell} onReady={onReady} />
+      </MenuPicksFrom>
     </MenuPicksProvider>
   );
 }
@@ -1808,7 +1814,6 @@ function Courses({
                   close={courseClose(course, picks)}
                   picks={picks}
                   dietary={dietary}
-                  onWhoHasnt={() => tellDone(PCW.whoHasntSaid(course.name))}
                   lit={open?.courseId === course.id}
                   litDish={open?.kind === 'editDish' ? open.dishId : null}
                   asking={asking}
@@ -2310,7 +2315,6 @@ function CourseCard({
   close,
   picks,
   dietary,
-  onWhoHasnt,
   lit,
   litDish,
   asking,
@@ -2342,7 +2346,6 @@ function CourseCard({
   close: Close | null;
   picks: PicksDates;
   dietary: DietaryView | null;
-  onWhoHasnt: () => void;
   lit: boolean;
   litDish: string | null;
   asking: CoursesStart['asking'];
@@ -2497,14 +2500,13 @@ function CourseCard({
             </span>
           </p>
           {manage && (
-            <button
-              type="button"
+            <Link
               className="gs-pill is-secondary mc-who-hasnt"
+              to={picksAt('writeAll', course.id)}
               aria-label={PCW.whoHasntAria(course.name)}
-              onClick={onWhoHasnt}
             >
               {PCW.whoHasnt}
-            </button>
+            </Link>
           )}
         </div>
       )}
@@ -2653,6 +2655,7 @@ function CourseCard({
               {CW.addDish}
             </button>
           )}
+          <WhoHasntLink course={course} close={close} />
           <SeePicksLink course={course} />
         </div>
       )}

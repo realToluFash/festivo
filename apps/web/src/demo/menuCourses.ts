@@ -921,6 +921,8 @@ export interface CoursesStart {
   picksMoveTo?: string;
   /** sc-3909: each dish row and variant inset shows its picks, See picks sits on each course, and the picks summary beside the menu. */
   showPicks?: boolean;
+  /** sc-216604: the See picks sample the Menu's figures and links read; none is sc-3909's room of 48. */
+  picksFrom?: 'writeAll';
   /** sc-3913 built: a change that asks guests again opens the MenuChange dialog in place of sc-3902's refusals. */
   asksAgain?: boolean;
   /** sc-3913: the state opens on the MenuChange dialog, focus going back to `changingBack` on Cancel. */
@@ -969,6 +971,13 @@ function allAskCourses(): EvCourse[] {
   return all.map((one) =>
     one.id === 'k1' ? course('k1', 'Starter', '18:30', [CANAPE, from('d-suya', 'k1-suya')]) : one,
   );
+}
+
+/** sc-216604's sample: every course asks guests, Main and Dessert as sc-3909 has them. */
+export function writeCourses(): EvCourse[] {
+  const starter = allAskCourses().filter((one) => one.id === 'k1');
+
+  return [...starter, ...picksCourses().filter((one) => one.id !== 'k1')];
 }
 
 const STARTER_OWN = { k1: '2026-10-16' };
@@ -1064,6 +1073,17 @@ const STATES = {
       note: 'Each dish row and variant inset shows its picks and share of the room, from the same figures as See picks; See picks on each course, and the picks summary beside the menu.',
       courses: picksCourses(),
       showPicks: true,
+    }),
+  menuWrite: () =>
+    start({
+      name: 'Who hasn’t picked on each open course (sc-216604)',
+      note:
+        'Today is Saturday, Oct 17: Starter closed Friday and keeps the link in its closed line. Main and Dessert are open, and Who hasn’t picked sits beside See picks, opening that course’s own list.' +
+        SIDEBAR_NOTE,
+      courses: writeCourses(),
+      picks: { ...SAMPLE_PICKS, today: '2026-10-17', own: STARTER_OWN },
+      showPicks: true,
+      picksFrom: 'writeAll',
     }),
   menuPicksReadOnly: () =>
     start({
