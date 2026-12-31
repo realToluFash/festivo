@@ -85,6 +85,24 @@ def void_passes(c):
     return moved
 
 
+def hand_over_demos(c):
+    """A demo the design lead passed goes to the developers once it has merged: nothing about
+    that is a judgment, so sq makes the move, which wakes a developer like any other."""
+    moved = []
+    prs = store.prs(c.db)
+    for story in store.stories(c.db):
+        if story["state"] != R.DEMO_PASSED or story.get("archived") \
+                or W.demo_open(dict(story, state="Ready For Dev"), prs) or demo_missing(story):
+            continue
+        story = c.story(story["id"])
+        if story["state"] != R.DEMO_PASSED or demo_missing(story):
+            continue
+        c.shortcut.update(story["id"], workflow_state_id=c.state_id("Ready For Dev")[0])
+        c.story(story["id"])
+        moved.append(story["id"])
+    return moved
+
+
 def story_number(ref):
     match = re.fullmatch(r"(?:sc-)?(\d+)", str(ref).strip())
     if not match:
@@ -320,9 +338,22 @@ def drawn_before_its_demo(c, story, state):
                       "Demo: line has merged")
 
 
+def demo_not_begun(c, story, state):
+    """A drawing is reviewed before its demo is built. A story whose demo has a pull request
+    already, drawn before there was a review or sent back for a state, goes straight to it."""
+    if c.role != "ux" or c.state_id(state)[1] != "In Demo" or story["state"] != "Needs Design":
+        return
+    begun = any(W.design_pr(pr) for pr in store.prs_for_story(c.db, story["id"])) \
+        or W.demo_line(story) and not demo_missing(story)
+    if not begun:
+        raise Refused(f"sc-{story['id']} has no demo pull request yet: move it to In Design, "
+                      f"draw it, and send it to {R.DESIGN_REVIEW} first")
+
+
 def move(c, a):
     guard(c, "move")
     story = c.story(a.story)
+    demo_not_begun(c, story, a.state)
     ops_only(c, story)
     linguists_own(c, story, a.state)
     drawn_before_its_demo(c, story, a.state)

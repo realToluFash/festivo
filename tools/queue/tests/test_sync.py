@@ -282,6 +282,31 @@ class DesignBranchMoves(unittest.TestCase):
         updates, state = self.sync(moved, failures=1, runs=2)
         self.assertEqual((len(updates), state), (1, "Needs Design"))
 
+    def left(self, state, merged):
+        """The story as sq last stored it in `state`, then moved on by its ux/ pull request."""
+        kept = store.connect
+
+        def connect(path):
+            db = kept(path)
+            store.put_story(db, {"id": 5, "state": state, "updated_at": "t0", "labels": [],
+                                 "comments": [], "links": [], "done": False,
+                                 "description": ""})
+            return db
+        with mock.patch.object(store, "connect", connect):
+            return self.sync([self.move(state, "Ready For Dev", **self.branch("ux/sc-5-pill"))],
+                             pulls=[{"number": 2154, "merged": merged}])
+
+    def test_a_push_or_a_merge_never_skips_a_review(self):
+        for state in ("In Design", "Design Review", "In Demo", "Demo Review", "Demo Failed"):
+            for merged in (False, True):
+                updates, now = self.left(state, merged)
+                self.assertEqual((updates, now),
+                                 ([(5, {"workflow_state_id": self.ID[state]})], state))
+
+    def test_a_passed_demos_move_stands_once_it_merges(self):
+        self.assertEqual(self.left("Demo Passed", True), ([], "Ready For Dev"))
+        self.assertEqual(self.left("Demo Passed", False)[1], "Demo Passed")
+
     def test_a_merged_demo_stays_however_the_story_was_fetched(self):
         merged = {"number": 2154, "merged": True, "closed": True}
         updates, state = self.sync(self.pushed(), pulls=[merged])
