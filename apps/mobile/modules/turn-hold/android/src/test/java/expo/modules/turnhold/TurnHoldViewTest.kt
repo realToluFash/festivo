@@ -17,8 +17,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowSystemClock
 import org.robolectric.shadows.ShadowViewRootImpl
 import java.lang.ref.WeakReference
+import java.time.Duration
 
 @RunWith(RobolectricTestRunner::class)
 @Config(
@@ -43,6 +45,26 @@ class TurnHoldViewTest {
     assertFalse(draws(view))
 
     view.page = landscape
+    assertTrue(draws(view))
+  }
+
+  @Test
+  fun `a page that takes three seconds to turn is still refused`() = withHoldView { view ->
+    view.page = portrait
+    turnToLandscape(view)
+    assertFalse(draws(view))
+
+    ShadowSystemClock.advanceBy(Duration.ofSeconds(3))
+    assertFalse(draws(view))
+  }
+
+  @Test
+  fun `a page that never turns is drawn before Android stops waiting`() = withHoldView { view ->
+    view.page = portrait
+    turnToLandscape(view)
+    assertFalse(draws(view))
+
+    ShadowSystemClock.advanceBy(Duration.ofMillis(4500))
     assertTrue(draws(view))
   }
 
