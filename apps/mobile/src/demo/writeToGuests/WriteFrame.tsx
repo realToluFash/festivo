@@ -35,6 +35,7 @@ import { PhoneFoot, TabFade } from '../phoneFoot.tsx';
 import { Landscape } from '../settings/Frame.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
 import { FIELD_MOST, smallBand } from './composerFit.ts';
+import { story } from './writeWords.ts';
 
 const PAGE_ACTIONS = 'Page actions';
 
@@ -71,6 +72,8 @@ interface FrameProps {
   onRetry?: (() => void) | undefined;
   /** A Try again is out. */
   busy?: boolean;
+  /** The last Try again found no connection. */
+  still?: boolean;
   onArea: (area: Area) => void;
   onElse: (what: string) => void;
   /** While `holds`, every way off the page is handed to `ask` in place of being taken. */
@@ -99,6 +102,7 @@ function Framed({
   offlineAsOf = null,
   onRetry = NOWHERE,
   busy = false,
+  still = false,
   onArea,
   onElse,
   holds = false,
@@ -146,7 +150,13 @@ function Framed({
   const { band, steps, measured } = useSteps(
     offlineAsOf == null
       ? null
-      : { asOf: offlineAsOf, side: layout === 'portrait' ? tokens.space3xl : side, busy, onRetry },
+      : {
+          asOf: offlineAsOf,
+          side: layout === 'portrait' ? tokens.space3xl : side,
+          busy,
+          status: still ? story(t, 'stillOffline') : undefined,
+          onRetry,
+        },
     !phone,
   );
   const over = useBandOver(band, { steps });
@@ -285,11 +295,15 @@ function Framed({
   );
 }
 
-/** The band as it is over the page, and beside a box that is typed in as small as that box’s own words: each is measured there, wherever it stands. */
+/** The band as it is over the page, and beside a box that is typed in as small as that box’s own words: each is measured there, wherever it stands. Once a try has failed it is measured with those words until it goes, or the next press would move Try again from under the finger. */
 function useSteps(props: ComponentProps<typeof Band> | null, pane: boolean) {
   const [tall, setTall] = useState({ full: 0, small: 0 });
+  const [failed, setFailed] = useState<string>();
+  const status = props == null ? undefined : (props.status ?? failed);
+  if (status !== failed) setFailed(status);
   const band = props == null ? null : <Band {...props} />;
   if (props == null || !pane) return { band, steps: undefined, measured: null };
+  const laid = { ...props, status, busy: false };
   const smaller = <Band {...props} most={FIELD_MOST} />;
   const steps: Steps | undefined =
     tall.full > 0 && tall.small > 0 ? { ...tall, smaller } : undefined;
@@ -300,12 +314,12 @@ function useSteps(props: ComponentProps<typeof Band> | null, pane: boolean) {
     measured: (
       <Measured>
         <Band
-          {...props}
+          {...laid}
           onFitted={(full) => setTall((was) => ({ ...was, full }))}
           testID="demo.write.band.full"
         />
         <Band
-          {...props}
+          {...laid}
           most={FIELD_MOST}
           onFitted={(small, rows) => setTall((was) => ({ ...was, small: smallBand(small, rows) }))}
           testID="demo.write.band.small"

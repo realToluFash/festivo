@@ -29,6 +29,11 @@ export function bandPieces(words: string): BandPieces {
   return { whole, status, update: rest.length === 0 ? '' : `·\u00a0${rest.join(DOT)}` };
 }
 
+/** The words of the band with another status before their dot. */
+export function withStatus(words: string, status: string | undefined): string {
+  return status == null ? words : [status, ...words.split(DOT).slice(1)].join(DOT);
+}
+
 export type BandPlace = 'line' | 'two' | 'under';
 
 export interface BandFit {

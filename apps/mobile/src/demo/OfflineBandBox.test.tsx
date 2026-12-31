@@ -26,12 +26,14 @@ interface Box {
   onPress?: () => void;
   testID?: string;
   children?: ReactNode;
+  style?: unknown;
 }
 
 const LINE = vi.hoisted(() => 30);
 const drawn = vi.hoisted(() => ({ wide: 353, scale: 1, laysOut: () => undefined as void }));
 
 vi.mock('react-native', () => ({
+  ActivityIndicator: () => <i data-testid="spinner" />,
   Pressable: ({
     children,
     onPress,
@@ -51,7 +53,7 @@ vi.mock('react-native', () => ({
     </button>
   ),
   StyleSheet: { create: (styles: unknown) => styles },
-  View: ({ children, onLayout, accessible, accessibilityLabel }: Box) => {
+  View: ({ children, onLayout, accessible, accessibilityLabel, style }: Box) => {
     const box = useRef<HTMLDivElement>(null);
     useEffect(() => {
       const height = (box.current?.querySelectorAll('p').length ?? 0) * LINE;
@@ -59,7 +61,11 @@ vi.mock('react-native', () => ({
     }, [onLayout]);
 
     return (
-      <div ref={box} aria-label={accessible ? accessibilityLabel : undefined}>
+      <div
+        ref={box}
+        aria-label={accessible ? accessibilityLabel : undefined}
+        data-unseen={[style].flat().some((one) => (one as { opacity?: number })?.opacity === 0)}
+      >
         {children}
       </div>
     );
@@ -233,6 +239,27 @@ it('is busy while a try is out, and takes no other', () => {
     expect(button()?.ariaBusy ?? button()?.getAttribute('aria-busy')).toBe(String(busy));
     act(() => button()?.click());
     expect(tried).toHaveBeenCalledTimes(busy ? 0 : 1);
+  }
+});
+
+it('turns in place of its words while a try is out, as wide as they are, wherever it stands', () => {
+  for (const scale of [1, 1.786, 3.571]) {
+    drawn.scale = scale;
+    const pill = (busy: boolean) => {
+      band('Hors ligne · mis à jour à 09:36', 'Réessayer', undefined, undefined, { busy });
+      const button = host.querySelector('button');
+      const words = button?.querySelector('p');
+
+      return {
+        turns: button?.querySelector('[data-testid="spinner"]') != null,
+        words: words?.textContent,
+        seen: words?.closest('[data-unseen="true"]') == null,
+      };
+    };
+
+    expect(pill(false)).toEqual({ turns: false, words: 'Réessayer', seen: true });
+    expect(pill(true)).toEqual({ turns: true, words: 'Réessayer', seen: false });
+    expect(pill(false)).toEqual({ turns: false, words: 'Réessayer', seen: true });
   }
 });
 

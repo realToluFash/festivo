@@ -10,6 +10,8 @@ export interface Retry {
   again: () => void;
   /** A try is out, and another waits for its answer. */
   busy: boolean;
+  /** The last try found no connection, and none has begun since. */
+  still: boolean;
 }
 
 /** Tries the connection when asked, or by itself as it comes back, and says each try that finds none. */
@@ -26,6 +28,7 @@ export function useTriesAgain({
   const answer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const out = useRef(false);
   const [busy, setBusy] = useState(false);
+  const [still, setStill] = useState(false);
   const tries = useRef(finds);
   useEffect(() => {
     tries.current = finds;
@@ -36,7 +39,9 @@ export function useTriesAgain({
       answer.current = setTimeout(() => {
         out.current = false;
         setBusy(false);
-        if (!tries.current()) readOut(story(speechIn(language).t, 'stillOffline'));
+        const found = tries.current();
+        setStill(!found);
+        if (!found) readOut(story(speechIn(language).t, 'stillOffline'));
       }, after);
     },
     [language],
@@ -54,8 +59,9 @@ export function useTriesAgain({
     if (out.current) return;
     out.current = true;
     setBusy(true);
+    setStill(false);
     ask(ANSWERS_MS);
   }, [ask]);
 
-  return { again, busy };
+  return { again, busy, still };
 }

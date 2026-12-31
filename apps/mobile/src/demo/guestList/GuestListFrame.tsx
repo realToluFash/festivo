@@ -18,6 +18,7 @@ import { BarWords, Dots, Mark } from '../overviewStages/StageMarks.tsx';
 import { toEvents } from '../overviewStages/toEvents.ts';
 import { BOARD, jewelFill } from '../overviewStages/overviewStagesTokens.ts';
 import { useAssistantWord } from '../overviewStages/useAssistantWord.ts';
+import { withStatus } from '../bandFit.ts';
 import { UnderBand, useBandFitted } from '../BandPlace.tsx';
 import { OfflineBandBox } from '../OfflineBandBox.tsx';
 import { PhoneFoot, TabFade } from '../phoneFoot.tsx';
@@ -259,18 +260,25 @@ function Framed({
 
 type BandProps = Pick<
   ComponentProps<typeof OfflineBandBox>,
-  'most' | 'busy' | 'statusRef' | 'held' | 'onFitted' | 'onRetry'
-> & { asOf: string; side: number; testID?: string };
+  'most' | 'busy' | 'statusRef' | 'retryRef' | 'held' | 'onFitted' | 'onRetry'
+> & {
+  asOf: string;
+  side: number;
+  /** Said in place of its first words, once a try has found no connection. */
+  status?: string | undefined;
+  testID?: string;
+};
 
 export function Band({
   asOf,
   side,
+  status,
   onFitted: onMeasured,
   testID = 'demo.guestList.offline',
   ...band
 }: BandProps) {
   const { offlineWords, WORDS } = useListWords();
-  const words = offlineWords(asOf);
+  const words = withStatus(offlineWords(asOf), status);
   const onPlaced = useBandFitted();
   const onFitted = onMeasured ?? onPlaced;
 

@@ -398,6 +398,7 @@ function Page({ start, about }: { start: Start; about: About | null }) {
           offlineAsOf={asOf}
           onRetry={retry.again}
           busy={retry.busy}
+          still={retry.still}
           holds={holds}
           ask={ask}
           onArea={(next) => {

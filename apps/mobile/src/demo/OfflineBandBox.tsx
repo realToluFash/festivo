@@ -1,5 +1,6 @@
 import { type ComponentProps, type ReactNode, type Ref, useState } from 'react';
 import {
+  ActivityIndicator,
   type PressableProps,
   type StyleProp,
   StyleSheet,
@@ -51,6 +52,7 @@ export function OfflineBandBox({
   most,
   busy = false,
   statusRef,
+  retryRef,
   held,
   onFitted,
   onRetry,
@@ -67,9 +69,10 @@ export function OfflineBandBox({
   drawn?: boolean;
   /** The most its words grow by, in a page whose own words stop there. */
   most?: number | undefined;
-  /** A try is out: another press waits for its answer. */
+  /** A try is out: Try again turns in place of its words, as wide as they are, and another press waits for the answer. */
   busy?: boolean;
   statusRef?: Ref<ViewInstance> | undefined;
+  retryRef?: Ref<ViewInstance> | undefined;
   /** How a page that scrolls keeps a press off Try again while its edge cuts it. */
   held?: Pick<PressableProps, 'onLayout' | 'onFocus' | 'pointerEvents'> | undefined;
   onFitted?: (tall: number, rows: number) => void;
@@ -166,13 +169,14 @@ export function OfflineBandBox({
             )}
           </View>
           <Pressable
+            ref={retryRef}
             onPress={busy ? undefined : onRetry}
             onLayout={held?.onLayout}
             pointerEvents={held?.pointerEvents}
             style={({ pressed }) => [
               styles.target,
               under ? styles.targetUnder : { marginTop: middle - target / 2 },
-              pressed && !drawnStates && styles.pressed,
+              pressed && !drawnStates && !busy && styles.pressed,
             ]}
             onPressIn={() => setPressing(true)}
             onPressOut={() => setPressing(false)}
@@ -190,32 +194,43 @@ export function OfflineBandBox({
               style={[
                 styles.pill,
                 { minHeight: pill, paddingHorizontal: pillPadding },
-                drawnStates && pressing && styles.pillPressed,
+                drawnStates && pressing && !busy && styles.pillPressed,
                 drawnStates && focused && styles.pillFocused,
               ]}
             >
-              {fit.pillWraps ? (
-                <WholeLine
-                  size={size}
-                  weight="semibold"
-                  ink={JEWELS.topaz[0]}
-                  room={room - pillPadding * 2}
-                  accessible={false}
-                  centred
-                  most={most}
-                >
-                  {retry}
-                </WholeLine>
-              ) : (
-                <Words
-                  size={size}
-                  weight="semibold"
-                  ink={JEWELS.topaz[0]}
-                  maxFontSizeMultiplier={most}
-                  numberOfLines={1}
-                >
-                  {retry}
-                </Words>
+              <View style={busy && styles.unseen}>
+                {fit.pillWraps ? (
+                  <WholeLine
+                    size={size}
+                    weight="semibold"
+                    ink={JEWELS.topaz[0]}
+                    room={room - pillPadding * 2}
+                    accessible={false}
+                    centred
+                    most={most}
+                  >
+                    {retry}
+                  </WholeLine>
+                ) : (
+                  <Words
+                    size={size}
+                    weight="semibold"
+                    ink={JEWELS.topaz[0]}
+                    maxFontSizeMultiplier={most}
+                    numberOfLines={1}
+                  >
+                    {retry}
+                  </Words>
+                )}
+              </View>
+              {busy && (
+                <View style={styles.turning} pointerEvents="none" testID={`${testID}.turning`}>
+                  <ActivityIndicator
+                    color={JEWELS.topaz[0]}
+                    accessibilityElementsHidden
+                    importantForAccessibility="no"
+                  />
+                </View>
               )}
             </View>
           </Pressable>
@@ -307,6 +322,8 @@ const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   figures: { fontVariant: ['tabular-nums'] },
   unmeasured: { opacity: 0 },
+  unseen: { opacity: 0 },
+  turning: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: tokens.opacityPressed },
   row: { flexDirection: 'row', alignItems: 'flex-start', gap },
   beside: { flex: 1, minWidth: 0 },

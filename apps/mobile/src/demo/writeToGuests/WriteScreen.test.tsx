@@ -285,6 +285,7 @@ describe('a message with the keyboard up', () => {
 
   const answered = () => act(() => vi.advanceTimersByTime(1200));
   const lost = () => [seen.box?.asOf, seen.box?.retry.busy];
+  const still = () => seen.box?.retry.still;
 
   it('counts again when asked, with the time gone', () => {
     open('typing-offline');
@@ -303,6 +304,7 @@ describe('a message with the keyboard up', () => {
   it('says each try that finds no connection once, and keeps the draft and the time (WG-13)', () => {
     open('typing-still-offline');
     const before = seen.box?.flow;
+    expect(still()).toBe(false);
     act(() => seen.retry());
     act(() => vi.advanceTimersByTime(1100));
     act(() => seen.retry());
@@ -311,7 +313,9 @@ describe('a message with the keyboard up', () => {
     answered();
     expect(seen.heard).toEqual(['Still offline']);
     expect(lost()).toEqual(['2026-10-23T23:58', false]);
+    expect(still()).toBe(true);
     act(() => seen.retry());
+    expect(still()).toBe(false);
     answered();
     expect(seen.heard).toEqual(['Still offline', 'Still offline']);
     expect(seen.box?.flow).toBe(before);
@@ -320,6 +324,7 @@ describe('a message with the keyboard up', () => {
 
     expect(seen.heard).toHaveLength(2);
     expect(lost()).toEqual([null, false]);
+    expect(still()).toBe(false);
     expect(seen.box?.flow.written).toBe(before?.written);
     expect(seen.box?.flow.messages).toBe(before?.messages);
   });

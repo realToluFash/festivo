@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { bandFit, bandHeights, bandPieces, bandRows } from './bandFit.ts';
+import { bandFit, bandHeights, bandPieces, bandRows, withStatus } from './bandFit.ts';
 
 function fitted(
   band: number,
@@ -89,4 +89,13 @@ describe('how much room the band takes over a page', () => {
 
     expect([Math.round(pill), Math.round(middle * 2)]).toEqual([51, 59]);
   });
+});
+
+it('takes another status before its dot, and keeps its time', () => {
+  const words = 'Sem ligação · atualizado: 09:36';
+
+  expect(withStatus(words, 'Continua sem ligação')).toBe(
+    'Continua sem ligação · atualizado: 09:36',
+  );
+  expect(withStatus(words, undefined)).toBe(words);
 });

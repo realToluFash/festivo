@@ -211,7 +211,7 @@ function Box({ flow, asOf }: { flow: Flow; asOf: string | null }) {
       flow={flow}
       act={(one) => done.push(one)}
       asOf={asOf}
-      retry={{ again: () => undefined, busy: false }}
+      retry={{ again: () => undefined, busy: false, still: false }}
       typing={false}
       chipRef={none}
       toRef={none}

@@ -1,4 +1,4 @@
-import { type Ref, useLayoutEffect } from 'react';
+import { type Ref, useLayoutEffect, useRef } from 'react';
 import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { Glyph } from '../../components/Glyph.tsx';
@@ -23,15 +23,18 @@ export function BandRow({
   side,
   retry,
   statusRef,
+  retryRef,
   onHigh,
 }: {
   asOf: string;
   side: number;
   retry: Retry;
   statusRef: Ref<ViewInstance>;
+  retryRef: Ref<ViewInstance>;
   /** Told how tall it is, and 0 as it goes. */
   onHigh: (high: number) => void;
 }) {
+  const { t } = useSpeech();
   const row = useWhole(BAND);
   const { part, control } = useParts(BAND);
   const { onPress, ...held } = control('line/again', retry.again);
@@ -53,7 +56,9 @@ export function BandRow({
           side={side}
           most={FIELD_MOST}
           busy={retry.busy}
+          status={retry.still ? story(t, 'stillOffline') : undefined}
           statusRef={statusRef}
+          retryRef={retryRef}
           held={held}
           onRetry={onPress}
         />
@@ -63,14 +68,28 @@ export function BandRow({
 }
 
 /** The band's first words in the bar, which lead back to it once it is out of view. */
-export function ToBand({ asOf, onPress }: { asOf: string; onPress: () => void }) {
+export function ToBand({
+  asOf,
+  onPress,
+}: {
+  asOf: string;
+  /** Told whether a hardware keyboard's focus was on it. */
+  onPress: (byKeys: boolean) => void;
+}) {
+  const focused = useRef(false);
   const speech = useSpeech();
   const { offlineWords } = useListWords();
   const scale = Math.min(useTextScale(), FIELD_MOST);
 
   return (
     <Pressable
-      onPress={onPress}
+      onPress={() => onPress(focused.current)}
+      onFocus={() => {
+        focused.current = true;
+      }}
+      onBlur={() => {
+        focused.current = false;
+      }}
       style={({ pressed }) => [styles.way, pressed && styles.pressed]}
       accessibilityRole="button"
       accessibilityLabel={offlineName(speech, asOf)}

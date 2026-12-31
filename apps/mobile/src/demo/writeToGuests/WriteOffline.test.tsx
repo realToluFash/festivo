@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { type ComponentProps, type ReactNode, act, useRef } from 'react';
-import type { TextInputInstance } from 'react-native';
+import { Platform, type TextInputInstance } from 'react-native';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
+import { moveScreenReaderFocus, moveTabletKeys } from '../../components/screenReaderFocus.ts';
 import { shell } from '../addingGuests/drawnForTests.tsx';
 import { BandOver, useBandOver } from '../BandPlace.tsx';
 import type { Band } from '../guestList/GuestListFrame.tsx';
@@ -45,6 +45,7 @@ vi.mock('../../components/keyboardWatch.ts', () => ({
 }));
 vi.mock('../../components/screenReaderFocus.ts', () => ({
   moveScreenReaderFocus: vi.fn(),
+  moveTabletKeys: vi.fn(),
   screenReaderHolds: () => Promise.resolve(false),
   useScreenReaderOn: () => shell.reader,
 }));
@@ -63,7 +64,15 @@ vi.mock('../guestList/GuestListFrame.tsx', async () => {
   const { useEffect } = await import('react');
 
   return {
-    Band: ({ asOf, statusRef, held, busy = false, onRetry }: ComponentProps<typeof Band>) => {
+    Band: ({
+      asOf,
+      status,
+      statusRef,
+      retryRef,
+      held,
+      busy = false,
+      onRetry,
+    }: ComponentProps<typeof Band>) => {
       const laid = held?.onLayout as ((event: object) => void) | undefined;
       useEffect(() => {
         laid?.({ nativeEvent: { layout: { y: 98, height: 51 } } });
@@ -73,7 +82,9 @@ vi.mock('../guestList/GuestListFrame.tsx', async () => {
       return (
         <>
           <p ref={statusRef as ComponentProps<'p'>['ref']}>{asOf}</p>
+          <em data-testid="status">{status}</em>
           <button
+            ref={retryRef as ComponentProps<'button'>['ref']}
             data-testid="again"
             data-busy={busy}
             data-touch={held?.pointerEvents}
@@ -121,10 +132,11 @@ let root: Root;
 interface Drawing {
   asOf?: string | null;
   busy?: boolean;
+  still?: boolean;
   language?: Language;
 }
 
-function Page({ asOf = EARLIER, busy = false, language = 'en' }: Drawing) {
+function Page({ asOf = EARLIER, busy = false, still = false, language = 'en' }: Drawing) {
   const none = useRef(null);
   const body = useRef({ isFocused: () => true } as unknown as TextInputInstance);
   const caret = useRef({ at: 0, next: null });
@@ -140,7 +152,7 @@ function Page({ asOf = EARLIER, busy = false, language = 'en' }: Drawing) {
             flow={STARTS['typing-offline']().flow}
             act={() => undefined}
             asOf={asOf}
-            retry={{ again, busy }}
+            retry={{ again, busy, still }}
             typing={false}
             chipRef={none}
             toRef={none}
@@ -190,6 +202,7 @@ const scrollTo = (y: number) =>
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.mocked(moveScreenReaderFocus).mockClear();
+  vi.mocked(moveTabletKeys).mockClear();
   again.mockClear();
   Object.assign(HTMLElement.prototype, {
     measureInWindow(this: HTMLElement, tell: (...box: number[]) => void) {
@@ -348,6 +361,26 @@ describe('the way back to a band that is out of view (WG-13)', () => {
     expect(shell.wentTo).toEqual([0]);
     const [[status] = []] = vi.mocked(moveScreenReaderFocus).mock.calls;
     expect((status as unknown as HTMLElement).textContent).toBe(EARLIER);
+    expect(moveTabletKeys).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['ios', () => find('again')],
+    ['android', () => find('status')?.previousElementSibling],
+  ] as const)('takes a keyboard that pressed it to the band as well, %s', (os, to) => {
+    vi.useFakeTimers();
+    const was = Platform.OS;
+    Object.assign(Platform, { OS: os });
+    typed(0);
+    scrollTo(400);
+    act(() => way()?.dispatchEvent(new FocusEvent('focusin', { bubbles: true })));
+    act(() => way()?.click());
+    act(() => vi.advanceTimersByTime(10));
+    vi.useRealTimers();
+    Object.assign(Platform, { OS: was });
+
+    expect(vi.mocked(moveTabletKeys).mock.calls).toEqual([[to()]]);
+    expect(to()).toBeTruthy();
   });
 
   it.each([
@@ -397,6 +430,21 @@ describe('Try again of a band that is in the page (WG-13)', () => {
     draw({ busy: true });
 
     expect(retry()?.dataset.busy).toBe('true');
+  });
+
+  it.each([
+    ['en', 'Still offline'],
+    ['es', 'Sigue sin conexión'],
+    ['fr', 'Toujours hors ligne'],
+    ['pt', 'Continua sem ligação'],
+  ] as const)('leaves its outcome in the band until the next try, %s', (language, words) => {
+    typed(0, { language });
+    expect(find('status')?.textContent).toBe('');
+    draw({ language, still: true });
+    expect(find('status')?.textContent).toBe(words);
+    draw({ language, busy: true });
+
+    expect(find('status')?.textContent).toBe('');
   });
 
   it('takes no press while the foot cuts it either, and none of it is seen there', () => {

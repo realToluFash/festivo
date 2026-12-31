@@ -10,6 +10,7 @@ import {
 } from 'react';
 import {
   type LayoutChangeEvent,
+  Platform,
   Pressable,
   StyleSheet,
   type StyleProp,
@@ -25,7 +26,11 @@ import { MessageGlyph } from '../../components/MessageMarks.tsx';
 import type { TextHandle } from '../../components/Text.tsx';
 import { putKeysAway, useKeysUp } from '../../components/keyboardWatch.ts';
 import { readOut } from '../../components/ReadOut.tsx';
-import { moveScreenReaderFocus, useScreenReaderOn } from '../../components/screenReaderFocus.ts';
+import {
+  moveScreenReaderFocus,
+  moveTabletKeys,
+  useScreenReaderOn,
+} from '../../components/screenReaderFocus.ts';
 import { SETTLED_MS, useWindowOrigin } from '../../components/Screen.tsx';
 import { useShellLayout } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
@@ -197,6 +202,7 @@ export function Composer({
   );
   const inPage = asOf != null && band.moving != null;
   const status = useRef<ViewInstance>(null);
+  const again = useRef<ViewInstance>(null);
   const bandHigh = useRef(0);
   const onBandHigh = useCallback((high: number) => {
     content.current?.shift(high - bandHigh.current);
@@ -230,9 +236,13 @@ export function Composer({
   useEffect(() => {
     if (refused) content.current?.show(notice.current);
   }, [refused, flow.refusals]);
-  const toBand = () => {
+  const toBand = (byKeys: boolean) => {
     content.current?.toTop();
-    setTimeout(() => moveScreenReaderFocus(status.current), SETTLED_MS);
+    setTimeout(() => {
+      // A touch leaves the keys in the message. iPadOS gives them to a control only, so there they go to Try again.
+      if (byKeys) moveTabletKeys(Platform.OS === 'ios' ? again.current : status.current);
+      moveScreenReaderFocus(status.current);
+    }, SETTLED_MS);
   };
   const title = previewing
     ? t('eventMessages.preview')
@@ -359,6 +369,7 @@ export function Composer({
                   side={SIDE}
                   retry={retry}
                   statusRef={status}
+                  retryRef={again}
                   onHigh={onBandHigh}
                 />
               )}

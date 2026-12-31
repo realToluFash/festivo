@@ -25,6 +25,8 @@ const app = vi.hoisted(() => ({
   room: 0,
   /** How many the band takes at its smaller size. */
   rows: 2,
+  /** How much taller its words are once a try has failed. */
+  longer: 0,
   said: [] as (string | null)[],
   back: () => undefined as void,
   swipe: (_stopped: { repeat: () => void }) => undefined as void,
@@ -125,9 +127,10 @@ vi.mock('../OfflineBandBox.tsx', async () => {
     OfflineBandBox: (band: ComponentProps<typeof OfflineBandBox>) => {
       const { words, most, busy, onFitted, onRetry, testID } = band;
       useEffect(() => {
-        onFitted?.(most == null ? 160 : 95, most == null ? 3 : app.rows);
+        const more = words.startsWith('Still') ? app.longer : 0;
+        onFitted?.((most == null ? 160 : 95) + more, most == null ? 3 : app.rows);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-      }, [most]);
+      }, [most, words]);
 
       return (
         <section data-testid={testID} data-most={most} data-busy={busy}>
@@ -204,7 +207,7 @@ const press = (testID: string) =>
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  Object.assign(app, { went: [], held: false, room: 0, rows: 2, said: [] });
+  Object.assign(app, { went: [], held: false, room: 0, rows: 2, longer: 0, said: [] });
   host = document.createElement('div');
   root = createRoot(host);
 });
@@ -338,6 +341,26 @@ describe('the band over a box that is typed in (WG-13)', () => {
     over(0);
 
     expect(new Set(app.said)).toEqual(new Set(['Offline · as of 09:36']));
+  });
+
+  it('has Still offline in it after a failed try and not once the next begins, said by it no second time', () => {
+    const words = () => host.querySelector('[data-testid="demo.guestList.offline"]')?.textContent;
+    over(400, { still: true });
+    expect(words()).toBe('Still offline · as of 09:36');
+    over(400, { busy: true });
+    expect(words()).toBe('Offline · as of 09:36');
+
+    expect(new Set(app.said)).toEqual(new Set(['Offline · as of 09:36']));
+  });
+
+  it('goes into the page where the longer words take its room, and stays there as the next try begins', () => {
+    app.longer = 18;
+    expect(over(95 + GAP)).toEqual(['2', '']);
+    expect(over(95 + GAP, { still: true })).toEqual([null, 'in the page']);
+    expect(over(95 + GAP, { busy: true })).toEqual([null, 'in the page']);
+    over(95 + GAP, { offlineAsOf: null });
+
+    expect(over(95 + GAP)).toEqual(['2', '']);
   });
 
   it('is measured on an iPad alone, and only while it is there', () => {
