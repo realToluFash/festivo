@@ -28,10 +28,6 @@ import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Behind } from '../Behind.tsx';
 import { Notice, PillButton } from '../coverEditor/CoverEditorKit.tsx';
-import { eventHref } from '../events/EventsModel.ts';
-import { sampleEvent } from '../events/EventsSample.ts';
-import { withFrom } from '../events/opener.ts';
-import { overviewNow } from '../overviewStages/overviewWay.ts';
 import { newEventFrom } from '../newEvent/newEventStates.ts';
 import { useCurrentPlace } from '../OrgSwitcher.tsx';
 import { Words, useStacked } from '../overviewStages/StageMarks.tsx';
@@ -45,7 +41,6 @@ import { CalendarBody } from './CalendarBody.tsx';
 import { DayLayer } from './CalendarDay.tsx';
 import type { MonthHandle } from './CalendarMonth.tsx';
 import { besideOf, mayCreate } from './calendarPlaces.ts';
-import type { CalEvent } from './calendarSample.ts';
 import {
   type Language,
   emptyMonthSaid,
@@ -57,6 +52,7 @@ import {
 import type { StateName, SubscribeAt } from './calendarStates.ts';
 import { CalendarSubscribe, type Feed, feedOf } from './CalendarSubscribe.tsx';
 import { EmptyLine, HiddenLine, ShowMenu, TitleRow, Toolbar } from './CalendarTools.tsx';
+import { type Way, eventWay, wayOf } from './calendarWays.ts';
 import type { Row } from './dayRules.ts';
 import type { AgendaHandle, AgendaPlace } from './useAgendaPlace.ts';
 import { useCalendar } from './useCalendar.ts';
@@ -69,18 +65,6 @@ const KEY_ROOM = 40;
 /** With less room than this under its tools, the page scrolls as one with them. */
 const LEAST = { month: 136, agenda: 260 } as const;
 const LEAST_BIG = { month: 136, agenda: 420 } as const;
-
-function eventWay(event: CalEvent, now: Date): string {
-  return overviewNow(event, now) ?? withFrom(eventHref(event.id), 'calendar');
-}
-
-function hrefOf(row: Row, now: Date): string {
-  if (row.kind === 'event') return eventWay(row.event, now);
-  if (row.kind === 'milestone')
-    return withFrom(eventHref(row.milestone.event.id, { area: 'schedule' }), 'calendar');
-
-  return `/demo/consultations?state=${row.meeting.opens}`;
-}
 
 /** /demo/calendar in the approved look. */
 export function CalendarScreen({ state, language }: { state: StateName; language: Language }) {
@@ -276,15 +260,11 @@ export function CalendarScreen({ state, language }: { state: StateName; language
     open == null || view !== 'month' || !ready || first
       ? null
       : { day: open, rows: days.get(open) ?? [], hidden: calendar.hiddenOf(open) };
-  const openEvent = ({ id, name }: { id: string; name: string }, href: string) => {
-    if (sampleEvent(id) == null) tell(`The demo has no page for ${name}.`);
-    else router.push(href as Href);
+  const go = (way: Way) => {
+    if ('href' in way) router.push(way.href as Href);
+    else tell(way.says);
   };
-  const openRow = (row: Row) => {
-    const href = hrefOf(row, now);
-    if (row.kind === 'meeting') router.push(href as Href);
-    else openEvent(row.kind === 'event' ? row.event : row.milestone.event, href);
-  };
+  const openRow = (row: Row) => go(wayOf(row, now));
   const answers = { reading, onOpen: openRow, onShowAll: showAll, onClose: closeDay };
 
   const over = subscribed != null || (day != null && !landscape);
@@ -329,7 +309,7 @@ export function CalendarScreen({ state, language }: { state: StateName; language
               events={besideOf(calendar.diary, now)}
               onEvent={(id) => {
                 const event = calendar.diary.events.find((one) => one.id === id);
-                if (event != null) openEvent(event, eventWay(event, now));
+                if (event != null) go(eventWay(event, now));
               }}
               uprightTop={landscape ? undefined : <UprightTop at="Calendar" />}
             >
