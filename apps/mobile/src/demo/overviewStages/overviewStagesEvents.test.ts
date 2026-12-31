@@ -17,7 +17,7 @@ describe('Events and back, inside a visit', () => {
     expect(stagesHref('day')).not.toContain('event=');
     expect(hrefs.filter((href) => href.includes('event='))).toEqual([]);
     expect(hrefs).toContain(doorHref('settings', 'dayThreeKinds'));
-    expect(frame).toContain("import { toEvents } from './toEvents.ts';");
-    expect(frame).not.toContain('backToEvents');
+    expect(frame).toContain("import { useBehind } from './useBehind.ts';");
+    expect(frame).not.toMatch(/backTo/u);
   });
 });

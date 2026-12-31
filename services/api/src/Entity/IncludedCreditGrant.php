@@ -25,6 +25,10 @@ class IncludedCreditGrant
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $lapsedAt = null;
 
+    /** What the month still allows once its plan, or the month itself, has ended: `amount` goes above it only by what outstanding holds keep. Null while neither has. */
+    #[ORM\Column(type: Types::INTEGER, nullable: true)]
+    private ?int $keptAmount = null;
+
     public function __construct(
         #[ORM\ManyToOne(targetEntity: BillingAccount::class)]
         #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
@@ -80,5 +84,10 @@ class IncludedCreditGrant
     public function getLapsedAt(): ?DateTimeImmutable
     {
         return $this->lapsedAt;
+    }
+
+    public function getKeptAmount(): ?int
+    {
+        return $this->keptAmount;
     }
 }

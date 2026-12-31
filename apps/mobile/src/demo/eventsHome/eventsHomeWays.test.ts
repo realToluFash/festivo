@@ -19,9 +19,16 @@ const wedding = (state: Parameters<typeof startOf>[0]) => {
 
 describe('where a row of Events goes', () => {
   it('opens the wedding’s approved Overview, at the stage it is at', () => {
-    expect(overviewWay(wedding('upcomingTab'))).toMatch(/^\/demo\/overview-stages\b/u);
-    expect(overviewWay(wedding('twoOn'))).toMatch(/^\/demo\/overview-stages\b/u);
-    expect(overviewWay(wedding('twoOn'))).not.toBe(overviewWay(wedding('upcomingTab')));
+    const { events, at } = startOf('ending');
+    const over = homeOf(events, new Date(Date.parse(at) + 25_000), 'en-GB').past.find(
+      ({ id }) => id === 'evt-wed-4',
+    );
+    if (over == null) throw new Error('the wedding is not over');
+
+    expect(overviewWay(wedding('upcomingTab'))).toBe('/demo/overview-stages?state=planning');
+    expect(overviewWay(wedding('twoOn'))).toBe('/demo/overview-stages?state=day');
+    expect(overviewWay(wedding('ending'))).toBe('/demo/overview-stages?state=day');
+    expect(overviewWay(over)).toBe('/demo/overview-stages?state=finished');
   });
 
   it('opens the wedding’s guests at the replies pressed', () => {

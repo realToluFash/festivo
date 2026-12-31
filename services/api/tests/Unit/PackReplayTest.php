@@ -62,6 +62,19 @@ final class PackReplayTest extends TestCase
         self::assertSame([0, 900], [$pack->unspent, $pack->carried]);
     }
 
+    #[Test]
+    public function aLapseBeyondWhatTheMonthHasLeftFallsOnWhatPaidInItsPlace(): void
+    {
+        $lines = [
+            self::line(CreditLedgerKind::Included, 4, 'included/m', '2027-03-01 00:00:00'),
+            self::line(CreditLedgerKind::Bought, 1000, 'bought/txn_1'),
+            self::line(CreditLedgerKind::Used, -4, 'usage/1'),
+            self::line(CreditLedgerKind::Lapsed, -4, 'lapsed/m/1', '2027-03-01 00:00:00'),
+        ];
+
+        self::assertSame(996, PackReplay::pack('txn_1', $lines, 0)->unspent);
+    }
+
     private static function line(CreditLedgerKind $kind, int $credits, string $reference, ?string $ends = null): LedgerLine
     {
         return new LedgerLine($kind, $credits, $reference, $ends);
