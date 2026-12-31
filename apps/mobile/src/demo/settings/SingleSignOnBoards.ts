@@ -35,6 +35,7 @@ const PAGE: Record<SsoState, readonly [string, string]> = {
   required_on: ['required', 'Only Okta signs in ire.events'],
   change_confirm: ['Change the provider?', 'Okta keeps working until the new one is on'],
   remove_confirm: ['Remove Okta?', 'Keep it or Remove'],
+  remove_confirm_long: ['Remove a long name?', 'Keep and Remove stack, and Remove wraps'],
   remove_refused: ['Remove while required', 'Turn off required sign-on first'],
   removed: ['removed', 'Okta removed, the form again'],
   no_domain: ['no domain proved', 'Prove a domain first'],
