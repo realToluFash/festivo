@@ -18,6 +18,7 @@ import { USAGE_WARNING_BOARDS } from '../../src/demo/usageWarning/UsageWarningBo
 import { LIMIT_BOARDS } from '../../src/demo/limitReached/LimitReachedBoards.ts';
 import { READ_ONLY_BOARDS } from '../../src/demo/readOnly/ReadOnlyBoards.ts';
 import { BOLD_TEXT_BOARDS } from '../../src/demo/boldText/BoldTextBoards.ts';
+import { GUEST_APP_PAGES } from '../../src/demo/guestApp/GuestAppBoards.ts';
 import { BUDGET_BOARDS } from '../../src/demo/budget/BudgetBoards.ts';
 import { COSTS_BOARDS } from '../../src/demo/costs/CostsModel.ts';
 import { PILL_FIT_BOARDS } from '../../src/demo/pillFit/PillFitBoards.ts';
@@ -193,6 +194,7 @@ interface Board {
 
 /** Every board in the design artifact, by its page, working on sample data. */
 const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
+  ...GUEST_APP_PAGES,
   {
     page: '26 · Foundation · Search in A, a command palette (sc-39534)',
     boards: SEARCH_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
