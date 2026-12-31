@@ -13,7 +13,8 @@ import expo.modules.kotlin.records.Record
 import expo.modules.kotlin.views.ExpoView
 import kotlin.math.roundToInt
 
-private const val HOLD_LIMIT_MILLIS = 1500L
+// Longer than a heavy page takes to turn, which can pass 2 s. Below the 5 s Android waits for a turned window to draw.
+private const val HOLD_LIMIT_MILLIS = 4000L
 
 class PageSides(
   @Field val landscape: Boolean = false,
