@@ -10,6 +10,7 @@ const CARD_LEAST_ON_TABLET = 380;
 const CALENDAR_MOST = 399;
 /** Under this iOS draws the calendar’s figures smaller. */
 const CALENDAR_LEAST = 343;
+const CLEAR_OF_BAR = 12;
 export const BUTTON_LEAST = 51;
 export const OVER_BUTTON = 10;
 
@@ -74,8 +75,9 @@ export function columnsOf(screen: Screen, fontScale: number, calendar: number): 
   return [cardWidth(screen, calendar) - 2 * SIDE];
 }
 
+/** The width of a title that scrolls over a turned phone’s calendar, clear of the bar beside it. */
 export const overCalendar = (fontScale: number): number =>
-  Math.min(naturalWidth(fontScale), CALENDAR_LEAST);
+  Math.min(naturalWidth(fontScale), CALENDAR_LEAST) - CLEAR_OF_BAR;
 
 export function longestDay(year: number, write: (day: string) => string): string {
   const days = Array.from({ length: 12 * 7 }, (_, at) => {
