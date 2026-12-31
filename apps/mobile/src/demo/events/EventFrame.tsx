@@ -901,7 +901,7 @@ export function EventSidebar({
   const words = useFrameI18n();
   const back = sidebarBackOf(behind, {
     label: frameWord('events'),
-    heard: frameWord('backToEvents'),
+    heard: frameWord('backTo:events'),
     onPress: backToEvents,
   });
   const goes =
