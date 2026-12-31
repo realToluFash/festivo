@@ -164,6 +164,33 @@
   stroke-linecap: round;
 }
 
+.gaw-card .gaw-place {
+  color: var(--colorInk);
+  font-weight: 600;
+  font-size: 17px;
+}
+
+.gaw-from {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--colorInset);
+}
+
+.gaw-from h3 {
+  margin: 0;
+  color: var(--colorInkSecondary);
+  font-weight: 600;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.gaw-card .gaw-from p {
+  color: var(--colorInk);
+}
+
 .gaw-button {
   min-height: 50px;
   padding: 10px 18px;
@@ -221,6 +248,7 @@
   text-decoration: underline;
 }
 
+.gaw-card h2:focus-visible,
 .gaw-button:focus-visible,
 .gaw-text:focus-visible {
   outline: 2px solid var(--colorAccentText);

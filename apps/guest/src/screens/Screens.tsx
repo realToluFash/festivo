@@ -42,6 +42,7 @@ import {
 
 interface Shown {
   id: InvitationId;
+  chosen: InvitationId | null;
   web: boolean;
   value: string;
   fresh: boolean;
@@ -50,7 +51,9 @@ interface Shown {
 }
 
 const SCREENS: Readonly<Record<GuestScreen, (shown: Shown) => ReactElement>> = {
-  list: () => <InvitationsScreen />,
+  list: ({ chosen, tab }) => (
+    <InvitationsScreen key={`${chosen ?? ''}.${tab ?? ''}`} beside={chosen} tab={tab} />
+  ),
   find: () => <FindScreen />,
   invitation: ({ id, tab }) => <InvitationPane key={tab} id={id} from={tab} />,
   card: ({ id }) => <InvitationCardScreen id={id} />,
@@ -103,6 +106,7 @@ export const isGuestScreen = (name: string | undefined): name is GuestScreen =>
 export function GuestAppScreen({ screen, params }: { screen: GuestScreen; params: GuestParams }) {
   return SCREENS[screen]({
     id: isInvitation(params.of) ? params.of : 'ireti',
+    chosen: isInvitation(params.chosen) ? params.chosen : null,
     web: params.web === '1',
     value: params.value ?? '',
     fresh: params.fresh === '1',

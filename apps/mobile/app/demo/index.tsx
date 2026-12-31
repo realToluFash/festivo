@@ -84,7 +84,7 @@ import { COVER_CHOICE_BOARDS } from '../../src/demo/coverChoice/CoverChoiceBoard
 import { COVER_EDITOR_BOARDS } from '../../src/demo/coverEditor/CoverEditorBoards.ts';
 import { GUEST_LIST_BOARDS } from '../../src/demo/guestList/GuestListBoards.ts';
 import { ADDING_GUESTS_BOARDS } from '../../src/demo/addingGuests/AddingGuestsBoards.ts';
-import { GUEST_REACH_STEPS } from '../../src/demo/guestReach/GuestReach.tsx';
+import { REACH_BOARDS } from '../../src/demo/guestReach/guestReachRules.ts';
 import { GUEST_PAGE_BOARDS } from '../../src/demo/guestPage/GuestPageBoards.ts';
 import { WRITE_BOARDS } from '../../src/demo/writeToGuests/WriteBoards.ts';
 import { AUTOMATIC_BOARDS } from '../../src/demo/automaticMessages/AutomaticBoards.ts';
@@ -196,7 +196,7 @@ interface Board {
 const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: '221885 · Soirely Guest · what the planner sees (sc-221904)',
-    boards: Object.entries(GUEST_REACH_STEPS).map(([step, { title, what }]) => ({
+    boards: Object.entries(REACH_BOARDS).map(([step, { title, what }]) => ({
       title,
       what,
       href: `/demo/guest-reach?step=${step}` as Href,

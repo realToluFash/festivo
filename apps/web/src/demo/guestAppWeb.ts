@@ -5,7 +5,7 @@ export type GawState = (typeof GAW_STATES)[number];
 
 export const GAW_STATE_WHAT: Record<GawState, string> = {
   offered: 'After the guest answers, with Soirely Guest offered once',
-  declined: 'After No thanks: the invitation on its own',
+  declined: 'After No thanks: where the event is, in the offer’s place',
 };
 
 export function gawStateOf(raw: string | null): GawState {
@@ -30,6 +30,13 @@ export const GAW = {
   keepLine:
     'Open your invitation link on your phone after installing the app. It’s optional, and this page always works.',
   noThanks: 'No thanks',
+  where: 'Where',
+  place: 'Calloway House',
+  address: '14 Calloway Street, London SE1 4QX',
+  from: 'From Ireti',
+  gate: 'Use the garden gate on Mill Lane. The front door is for the kitchen.',
+  maps: 'Open in maps',
   demoAnswer: 'The answer pages are the ones guests have today. This demo changes nothing.',
+  demoMaps: 'Your maps app opens here. This demo opens nothing.',
   demoCalendar: 'The calendar opens here. This demo adds nothing to it.',
 } as const;

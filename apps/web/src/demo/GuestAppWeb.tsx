@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 
 import { Glyph } from '../components/Glyph.tsx';
@@ -10,6 +10,14 @@ export function GuestAppWeb() {
   const [params, setParams] = useSearchParams();
   const offered = gawStateOf(params.get('state')) === 'offered';
   const [note, setNote] = useState('');
+  const where = useRef<HTMLHeadingElement>(null);
+  const declining = useRef(false);
+
+  useEffect(() => {
+    if (offered || !declining.current) return;
+    declining.current = false;
+    where.current?.focus();
+  }, [offered]);
 
   return (
     <div className="gaw">
@@ -67,7 +75,7 @@ export function GuestAppWeb() {
               {GAW.change}
             </button>
           </section>
-          {offered && (
+          {offered ? (
             <section className="gaw-card is-offer" aria-labelledby="gaw-keep">
               <div className="gaw-offer-head">
                 <span className="gaw-app">
@@ -79,9 +87,27 @@ export function GuestAppWeb() {
               <button
                 type="button"
                 className="gaw-text"
-                onClick={() => setParams({ state: 'declined' }, { replace: true })}
+                onClick={() => {
+                  declining.current = true;
+                  setParams({ state: 'declined' }, { replace: true });
+                }}
               >
                 {GAW.noThanks}
+              </button>
+            </section>
+          ) : (
+            <section className="gaw-card" aria-labelledby="gaw-where">
+              <h2 id="gaw-where" ref={where} tabIndex={-1}>
+                {GAW.where}
+              </h2>
+              <p className="gaw-place">{GAW.place}</p>
+              <p>{GAW.address}</p>
+              <div className="gaw-from">
+                <h3>{GAW.from}</h3>
+                <p>{GAW.gate}</p>
+              </div>
+              <button type="button" className="gaw-button" onClick={() => setNote(GAW.demoMaps)}>
+                {GAW.maps}
               </button>
             </section>
           )}

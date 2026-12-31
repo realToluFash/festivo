@@ -1,11 +1,16 @@
-import { useLocalSearchParams, useNavigation } from 'expo-router';
+import { Redirect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect } from 'react';
 
+import { BOARDS_OPEN } from '../../src/kit/build.ts';
 import { guestBoard } from '../../src/state/boards.ts';
 import { START } from '../../src/state/model.ts';
 import { change } from '../../src/state/store.ts';
 
 export default function BoardRoute() {
+  return BOARDS_OPEN ? <OpenBoard /> : <Redirect href="/" />;
+}
+
+function OpenBoard() {
   const { board } = useLocalSearchParams<{ board?: string }>();
   const navigation = useNavigation();
 

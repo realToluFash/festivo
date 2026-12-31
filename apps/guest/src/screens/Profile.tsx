@@ -17,7 +17,7 @@ import {
   verifiedCount,
 } from '../state/model.ts';
 import { change, useGuestState } from '../state/store.ts';
-import { back, backTo, go, type GuestScreen, swap } from '../state/nav.ts';
+import { back, backTo, go, type GuestScreen, startAt, swap } from '../state/nav.ts';
 import {
   Alone,
   BackPill,
@@ -38,6 +38,7 @@ import {
   Words,
 } from '../look/Parts.tsx';
 import type { GuestGlyphName } from '../look/glyphs.ts';
+import { BOARDS_OPEN } from '../kit/build.ts';
 import { PasskeyAsk } from './PasskeyAsk.tsx';
 import { SoirelyMark } from '../look/SoirelyMark.tsx';
 
@@ -301,7 +302,7 @@ export function RecoveryCodeScreen({ asking }: { asking: boolean }) {
   const [asked, setAsked] = useState(asking);
   const opener = useRef<ViewInstance>(null);
   const onward = () => {
-    if (saved.includes('ireti')) backTo('list');
+    if (saved.includes('ireti')) startAt('list');
     else go('save-contact');
   };
 
@@ -356,7 +357,7 @@ export function RecoveredScreen() {
       words="Your old passkey and code no longer work. Here is your new recovery code."
       after="Other phones and tablets have been signed out."
       code={recovery}
-      onSaved={() => backTo('list')}
+      onSaved={() => startAt('list')}
     />
   );
 }
@@ -380,7 +381,7 @@ function OpenWithPasskey({ then, icon = false }: { then: GuestScreen; icon?: boo
         onClose={() => setAsking(false)}
         onFailed={() => undefined}
         onDone={() => {
-          backTo('list');
+          startAt('list');
           if (then !== 'list') go(then);
         }}
       />
@@ -571,7 +572,7 @@ export function ProfileScreen({ asking }: { asking: boolean }) {
             onPress={() => setSheet('signOut')}
           />
         </Items>
-        {__DEV__ && (
+        {BOARDS_OPEN && (
           <DemoOnly title="Demo only: every drawn screen, by its number">
             <Button
               label="All the drawn screens"
@@ -596,7 +597,7 @@ export function ProfileScreen({ asking }: { asking: boolean }) {
             kind="plain"
             onPress={() => {
               close();
-              backTo('welcome');
+              startAt('welcome');
             }}
           />
         </View>
@@ -725,7 +726,7 @@ export function DeleteScreen({ asking }: { asking: boolean }) {
         onFailed={() => go('delete-failed')}
         onDone={() => {
           change((held) => ({ ...NOTHING_SAVED, answers: held.answers, messages: held.messages }));
-          backTo('deleted');
+          startAt('deleted');
         }}
       />
     </>

@@ -1,379 +1,206 @@
-import { router } from 'expo-router';
 import { type ReactNode, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Path } from 'react-native-svg';
 
+import { SecondaryButton } from '../../components/Buttons.tsx';
+import { BigButton } from '../../components/messages/BigButton.tsx';
+import { Back, Card, CardHead } from '../../components/SettingsParts.tsx';
+import { TextAction } from '../../components/Summary.tsx';
 import { Text } from '../../components/Text.tsx';
-import type { WeightName } from '../../theme/fonts.ts';
-import { crowdName } from '../sampleNames.ts';
+import { useSystemBack } from '../../components/useSystemBack.ts';
+import { tokens } from '../../theme/tokens.ts';
+import { goBack } from '../DemoScreen.tsx';
+import { type RowActions, WhoReached } from '../messages/WhoReached.tsx';
+import { BACK_TO, REACH_VIEWS, type ReachStep, RW } from './guestReachRules.ts';
 
-const LOOK = {
-  accent: '#5A3DF0',
-  ink: '#0D0D12',
-  second: '#565666',
-  page: '#F4F4F7',
-  card: '#FFFFFF',
-  line: '#E4E4EC',
-  control: '#D7D7DF',
-  quiet: '#EFEFF4',
-  done: '#1E9A64',
-  doneText: '#176B47',
-} as const;
-
-type Step = 'reach' | 'cost' | 'sent';
-
-export const GUEST_REACH_STEPS: Readonly<Record<Step, { title: string; what: string }>> = {
-  reach: { title: '42 · Who a change reached', what: '29 of 31' },
-  cost: { title: '43 · One guest, the cost first', what: 'Six credits, and what the text uses' },
-  sent: { title: '183 · Sent to one guest', what: 'Five credits left' },
+const nothing = () => undefined;
+const NO_ACTIONS: RowActions = {
+  onFix: nothing,
+  onSendAgain: nothing,
+  onNotNow: nothing,
+  onTrySms: nothing,
+  onSendBySms: nothing,
+  onCancelSms: nothing,
 };
 
-/** Boards 42, 43 and 183 (sc-221904): what the planner sees once guests have Soirely Guest. The guests' own app is apps/guest. */
-export function GuestReach({ from }: { from: Step }) {
+/** Boards 42, 43 and 183 (sc-221904): Who it reached, once guests have Soirely Guest. The guests' own app is apps/guest. */
+export function GuestReach({ from }: { from: ReachStep }) {
   const [step, setStep] = useState(from);
-  const leave = () => (router.canGoBack() ? router.back() : router.replace('/demo'));
+  const insets = useSafeAreaInsets();
+  const bottom = Math.max(insets.bottom, tokens.spaceLg);
+  const to = BACK_TO[step];
+  const back = () => (to == null ? goBack() : setStep(to));
+  useSystemBack(to != null, back);
 
-  if (step === 'reach') return <Reach onBack={leave} />;
-  if (step === 'cost')
-    return <Cost onSend={() => setStep('sent')} onBack={() => setStep('reach')} />;
-
-  return <Sent onSeeAll={() => setStep('reach')} onBack={() => setStep('reach')} />;
+  return (
+    <View style={[styles.page, { paddingTop: insets.top }]}>
+      <View style={styles.column}>
+        {step === 'cost' ? (
+          <Cost bottom={bottom} onBack={back} onSend={() => setStep('sent')} />
+        ) : (
+          <WhoReached
+            key={step}
+            view={REACH_VIEWS[step]}
+            head={<Head step={step} onBack={back} />}
+            headRef={null}
+            refFor={() => nothing}
+            actions={NO_ACTIONS}
+            onFilter={nothing}
+            onShowNotReached={nothing}
+            onResend={nothing}
+            closed={null}
+            bottom={bottom}
+            demo={step === 'sent' && <Amounts what={RW.used} have={RW.after} />}
+            below={
+              step === 'reach' ? (
+                <TextAction
+                  label={RW.seeAll}
+                  onPress={() => setStep('all')}
+                  testID="demo.guestReach.seeAll"
+                />
+              ) : (
+                step === 'sent' && <Whole onPress={() => setStep('reach')} />
+              )
+            }
+          />
+        )}
+      </View>
+    </View>
+  );
 }
 
-function Words({
-  children,
-  size = 16,
-  weight = 'regular',
-  colour = LOOK.ink,
-  line = 1.35,
-  heading = false,
-}: {
-  children: string;
-  size?: number;
-  weight?: WeightName;
-  colour?: string;
-  line?: number;
-  heading?: boolean;
-}) {
+const TITLE: Readonly<Record<ReachStep, string>> = {
+  reach: RW.change,
+  all: RW.reached,
+  cost: RW.costTitle,
+  sent: RW.sentTitle,
+};
+
+function Head({ step, onBack }: { step: ReachStep; onBack: () => void }) {
   return (
-    <Text
-      size={size}
-      weight={weight}
-      maxFontSizeMultiplier={size >= 26 ? 1.4 : 2.4}
-      accessibilityRole={heading ? 'header' : undefined}
-      style={{ color: colour, lineHeight: Math.round(size * line) }}
-    >
+    <View>
+      <View style={styles.top}>
+        <Back
+          label={BACK_TO[step] == null ? RW.messages : RW.change}
+          onPress={onBack}
+          testID="demo.guestReach.back"
+        />
+      </View>
+      <Text size={26} weight="bold" accessibilityRole="header" style={styles.title}>
+        {TITLE[step]}
+      </Text>
+      {step === 'reach' && <Quiet>{RW.sentTo}</Quiet>}
+    </View>
+  );
+}
+
+function Quiet({ children }: { children: string }) {
+  return (
+    <Text size={15} weight="medium" wholeLines={1.4} style={styles.secondary}>
       {children}
     </Text>
   );
 }
 
-function Quiet({ children, size = 16 }: { children: string; size?: number }) {
+function Pair({ what, children }: { what: string; children: ReactNode }) {
   return (
-    <Words size={size} colour={LOOK.second} line={1.5}>
+    <View accessible style={styles.pair}>
+      <Quiet>{what}</Quiet>
       {children}
-    </Words>
+    </View>
   );
 }
 
-const Rule = () => <View style={styles.rule} />;
-
-function Card({ children, gap = 9 }: { children: ReactNode; gap?: number }) {
-  return <View style={[styles.card, { gap }]}>{children}</View>;
-}
-
-function CardTitle({ children }: { children: string }) {
+function Amounts({ what, have }: { what: string; have: string }) {
   return (
-    <Words size={20} weight="bold" line={1.25} heading>
-      {children}
-    </Words>
+    <Card gap={tokens.spaceSm}>
+      {[[what, RW.oneCredit] as const, [RW.have, have] as const].map(([label, amount]) => (
+        <View key={label} accessible style={styles.amount}>
+          <View style={styles.grow}>
+            <Quiet>{label}</Quiet>
+          </View>
+          <Text size={16} weight="bold" style={styles.figures}>
+            {amount}
+          </Text>
+        </View>
+      ))}
+    </Card>
   );
 }
 
-function Button({
-  label,
-  kind = 'primary',
-  onPress,
-}: {
-  label: string;
-  kind?: 'primary' | 'plain' | 'text';
-  onPress: () => void;
-}) {
+function Whole({ onPress }: { onPress: () => void }) {
   return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      style={({ pressed }) => [
-        styles.button,
-        kind !== 'text' && styles[kind],
-        pressed && styles.pressed,
-      ]}
-      testID={`demo.guestReach.${label}`}
-    >
-      <Words
-        weight="semibold"
-        line={1.25}
-        colour={kind === 'primary' ? LOOK.card : kind === 'plain' ? LOOK.ink : LOOK.accent}
-      >
-        {label}
-      </Words>
-    </Pressable>
+    <Card>
+      <CardHead title={RW.everyone} line={RW.everyoneLine} />
+      <SecondaryButton label={RW.whole} stacked onPress={onPress} testID="demo.guestReach.whole" />
+    </Card>
   );
 }
 
-function Page({
-  title,
-  back,
+function Cost({
+  bottom,
   onBack,
-  foot,
-  children,
+  onSend,
 }: {
-  title: string;
-  back: string;
+  bottom: number;
   onBack: () => void;
-  foot?: ReactNode;
-  children: ReactNode;
+  onSend: () => void;
 }) {
-  const insets = useSafeAreaInsets();
-  const bottom = Math.max(insets.bottom, 16);
-
   return (
-    <View style={[styles.page, { paddingTop: insets.top + 6 }]}>
-      <View style={[styles.column, styles.bar]}>
-        <Pressable
-          onPress={onBack}
-          accessibilityRole="button"
-          accessibilityLabel={`Back, ${back}`}
-          style={({ pressed }) => [styles.back, pressed && styles.pressed]}
-          testID="demo.guestReach.back"
-        >
-          <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
-            <Path d="m15 18-6-6 6-6" stroke={LOOK.ink} strokeWidth={2.4} strokeLinecap="round" />
-          </Svg>
-          <Words weight="semibold" line={1.25}>
-            {back}
-          </Words>
-        </Pressable>
-      </View>
+    <>
       <ScrollView
         style={styles.fill}
-        contentContainerStyle={[styles.column, styles.body, { paddingBottom: foot ? 28 : bottom }]}
+        contentContainerStyle={styles.scroll}
+        showsVerticalScrollIndicator={false}
       >
-        <Words size={28} weight="bold" line={1.14} heading>
-          {title}
-        </Words>
-        {children}
+        <Head step="cost" onBack={onBack} />
+        <Card>
+          <Pair what={RW.to}>
+            <Text size={16} weight="semibold" wholeLines={1.3}>
+              {RW.guest}
+            </Text>
+          </Pair>
+          <Pair what={RW.by}>
+            <Text size={16} weight="semibold" wholeLines={1.3}>
+              {RW.channels}
+            </Text>
+          </Pair>
+        </Card>
+        <Card>
+          <Text size={16} weight="medium" wholeLines={1.45}>
+            {RW.words}
+          </Text>
+        </Card>
+        <Amounts what={RW.use} have={RW.before} />
       </ScrollView>
-      {foot != null && (
-        <View style={[styles.column, styles.foot, { paddingBottom: bottom + 4 }]}>{foot}</View>
-      )}
-    </View>
-  );
-}
-
-function Mark({ reached }: { reached: boolean }) {
-  return (
-    <Svg width={17} height={17} viewBox="0 0 24 24" fill="none">
-      <Path
-        d={reached ? 'M20 6 9 17l-5-5' : 'M5 12h14'}
-        stroke={reached ? LOOK.doneText : LOOK.second}
-        strokeWidth={2.8}
-        strokeLinecap="round"
-      />
-    </Svg>
-  );
-}
-
-const REACHED = [
-  'Folake Adeyemi',
-  'Grace Whitlock',
-  ...Array.from({ length: 27 }, (_, index) => crowdName(index)),
-];
-
-function ReachRow({ name, reached, rule }: { name: string; reached: boolean; rule: boolean }) {
-  const colour = reached ? LOOK.doneText : LOOK.second;
-
-  return (
-    <View style={styles.rows}>
-      {rule && <Rule />}
-      <View style={styles.row}>
-        <View
-          style={styles.initials}
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        >
-          <Words size={14} weight="bold" colour={LOOK.second}>
-            {name
-              .split(' ')
-              .slice(0, 2)
-              .map((part) => part.charAt(0))
-              .join('')}
-          </Words>
+      <View style={[styles.foot, { paddingBottom: bottom }]}>
+        <BigButton label={RW.send} onPress={onSend} testID="demo.guestReach.send" />
+        <View style={styles.centred}>
+          <TextAction label={RW.notNow} onPress={onBack} testID="demo.guestReach.notNow" />
         </View>
-        <View style={styles.fill}>
-          <Words weight="semibold">{name}</Words>
-        </View>
-        <Mark reached={reached} />
-        <Words size={14} weight="semibold" colour={colour}>
-          {reached ? 'Reached' : 'Not reached'}
-        </Words>
       </View>
-    </View>
-  );
-}
-
-function Reach({ onBack }: { onBack: () => void }) {
-  const [whole, setWhole] = useState(false);
-  const shown = whole ? REACHED : REACHED.slice(0, 2);
-
-  return (
-    <Page title="Start time changed" back="Messages" onBack={onBack}>
-      <Quiet size={15}>Sent today at 09:14 to 31 people coming</Quiet>
-      <Card gap={12}>
-        <View style={styles.row}>
-          <Words size={44} weight="bold" line={1.1}>
-            29
-          </Words>
-          <Words size={18} weight="semibold">
-            of 31 reached
-          </Words>
-        </View>
-        <View style={styles.track}>
-          <View style={styles.reached} />
-        </View>
-      </Card>
-      <Card gap={12}>
-        <CardTitle>Not reached</CardTitle>
-        <ReachRow name="Tomi Bright" reached={false} rule={false} />
-        <ReachRow name="Leo Marchetti" reached={false} rule />
-      </Card>
-      <Card gap={12}>
-        <CardTitle>Reached</CardTitle>
-        {shown.map((name, index) => (
-          <ReachRow key={name} name={name} reached rule={index > 0} />
-        ))}
-        {!whole && (
-          <>
-            <Rule />
-            <Button label="See all 29" kind="text" onPress={() => setWhole(true)} />
-          </>
-        )}
-      </Card>
-    </Page>
-  );
-}
-
-function Amount({ what, amount }: { what: string; amount: string }) {
-  return (
-    <View style={styles.row}>
-      <View style={styles.fill}>
-        <Quiet>{what}</Quiet>
-      </View>
-      <Words size={17} weight="bold">
-        {amount}
-      </Words>
-    </View>
-  );
-}
-
-function Cost({ onSend, onBack }: { onSend: () => void; onBack: () => void }) {
-  return (
-    <Page
-      title="Send this change"
-      back="Start time changed"
-      onBack={onBack}
-      foot={
-        <>
-          <Button label="Send to 1 person" onPress={onSend} />
-          <Button label="Not now" kind="text" onPress={onBack} />
-        </>
-      }
-    >
-      <Card gap={6}>
-        <Quiet size={14}>To</Quiet>
-        <Words size={18} weight="semibold">
-          Folake Adeyemi
-        </Words>
-        <Rule />
-        <Quiet size={14}>By</Quiet>
-        <Words size={17} weight="medium">
-          SMS and email, as on their invitation
-        </Words>
-      </Card>
-      <Card>
-        <Words size={17} line={1.5}>
-          “We now start at 19:00. Same gate, same dress code.”
-        </Words>
-      </Card>
-      <Card gap={8}>
-        <Amount what="Texts use" amount="1 credit" />
-        <Amount what="You have" amount="6 credits" />
-      </Card>
-    </Page>
-  );
-}
-
-function Sent({ onSeeAll, onBack }: { onSeeAll: () => void; onBack: () => void }) {
-  return (
-    <Page title="Sent to Folake Adeyemi" back="Start time changed" onBack={onBack}>
-      <Card>
-        <ReachRow name="Folake Adeyemi" reached rule={false} />
-      </Card>
-      <Card gap={8}>
-        <Amount what="Texts used" amount="1 credit" />
-        <Amount what="You have" amount="5 credits" />
-      </Card>
-      <Card>
-        <CardTitle>Everyone coming</CardTitle>
-        <Quiet>29 of 31 people have been reached about this change.</Quiet>
-        <Button label="See the whole group" kind="plain" onPress={onSeeAll} />
-      </Card>
-    </Page>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: LOOK.page },
-  column: { width: '100%', maxWidth: 560, alignSelf: 'center', paddingHorizontal: 20 },
-  bar: { flexDirection: 'row', paddingBottom: 8 },
-  back: {
-    minHeight: 44,
-    flexShrink: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingLeft: 12,
-    paddingRight: 18,
-    borderRadius: 22,
-    backgroundColor: LOOK.card,
+  page: { flex: 1, backgroundColor: tokens.colorCard },
+  column: {
+    flex: 1,
+    width: '100%',
+    maxWidth: 600,
+    alignSelf: 'center',
+    paddingHorizontal: tokens.spaceXxl,
   },
-  body: { gap: 14, paddingTop: 8 },
-  foot: { gap: 6, paddingTop: 12 },
-  card: { padding: 18, borderRadius: 22, backgroundColor: LOOK.card },
-  rule: { height: 1, backgroundColor: LOOK.line },
-  button: {
-    minHeight: 50,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-    borderRadius: 25,
-  },
-  primary: { backgroundColor: LOOK.accent },
-  plain: { borderWidth: 1, borderColor: LOOK.control, backgroundColor: LOOK.card },
-  pressed: { opacity: 0.6 },
-  fill: { flex: 1, minWidth: 0 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  rows: { gap: 12 },
-  initials: {
-    width: 38,
-    height: 38,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 19,
-    backgroundColor: LOOK.quiet,
-  },
-  track: { height: 8, borderRadius: 4, overflow: 'hidden', backgroundColor: LOOK.line },
-  reached: { width: '93.5%', height: 8, backgroundColor: LOOK.done },
+  fill: { flex: 1 },
+  grow: { flex: 1, minWidth: 0 },
+  scroll: { gap: tokens.spaceXl, paddingBottom: tokens.space3xl },
+  top: { minHeight: 48, flexDirection: 'row', alignItems: 'center' },
+  title: { letterSpacing: -0.5, lineHeight: 26 * 1.15 },
+  secondary: { color: tokens.colorInkSecondary },
+  figures: { fontVariant: ['tabular-nums'] },
+  pair: { gap: tokens.spaceXxs },
+  amount: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
+  foot: { gap: tokens.spaceXs, paddingTop: tokens.spaceLg },
+  centred: { alignItems: 'center' },
 });

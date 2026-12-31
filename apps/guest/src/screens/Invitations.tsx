@@ -452,11 +452,19 @@ function Failed() {
   );
 }
 
-export function InvitationsScreen() {
+export function InvitationsScreen({
+  beside,
+  tab: from = 'invitation',
+}: {
+  beside: InvitationId | null;
+  tab?: InvitationTab | undefined;
+}) {
   const state = useGuestState();
   const { kind } = useLayout();
   const [shown, setShown] = useState<Shown>('upcoming');
-  const [chosen, setChosen] = useState<{ id: InvitationId; tab: InvitationTab } | null>(null);
+  const [chosen, setChosen] = useState<{ id: InvitationId; tab: InvitationTab } | null>(
+    beside == null ? null : { id: beside, tab: from },
+  );
   const empty = upcoming(state).length === 0 && past(state).length === 0;
   if (state.link === 'loading') return <Loading />;
   if (state.link === 'cold') return <Failed />;

@@ -19,6 +19,7 @@ import {
 import { change, useGuestState } from '../state/store.ts';
 import { back, backTo, go } from '../state/nav.ts';
 import { AnswerCard } from './InvitationPage.tsx';
+import { useBackToInvitation } from './useBackToInvitation.ts';
 import {
   BackPill,
   Button,
@@ -56,12 +57,14 @@ function choiceWords(id: InvitationId, reply: Exclude<Reply, 'none'>): string {
 }
 
 function AnswerBar({ id, web }: { id: InvitationId; web: boolean }) {
+  const toInvitation = useBackToInvitation(id);
+
   return (
     <TopBar
       left={
         <BackPill
           label="Back to the invitation"
-          onPress={() => backTo(web ? 'web' : 'invitation', { of: id })}
+          onPress={() => (web ? backTo('web', { of: id }) : toInvitation())}
         />
       }
     />
@@ -73,6 +76,7 @@ const onward = (id: InvitationId, web: boolean) =>
 
 export function AnswerScreen({ id, web }: { id: InvitationId; web: boolean }) {
   const state = useGuestState();
+  const toInvitation = useBackToInvitation(id);
   const chosen = state.draft?.id === id ? state.draft.reply : null;
   if (answersClosed(state, id) || (state.paused && id === 'ireti')) {
     return (
@@ -83,7 +87,7 @@ export function AnswerScreen({ id, web }: { id: InvitationId; web: boolean }) {
           id={id}
           state={state}
           web={web}
-          onWrite={() => backTo('invitation', { of: id, tab: 'messages' })}
+          onWrite={() => toInvitation('messages')}
         />
       </Page>
     );
@@ -324,6 +328,7 @@ function sentWords(state: GuestState, id: InvitationId): string {
 export function SentScreen({ id, web }: { id: InvitationId; web: boolean }) {
   const state = useGuestState();
   const { reply, guest } = state.answers[id];
+  const toInvitation = useBackToInvitation(id);
 
   return (
     <Page
@@ -332,10 +337,7 @@ export function SentScreen({ id, web }: { id: InvitationId; web: boolean }) {
           <Button label="Back to the invitation" onPress={() => backTo('web', { of: id })} />
         ) : (
           <>
-            <Button
-              label="Back to the invitation"
-              onPress={() => backTo('invitation', { of: id })}
-            />
+            <Button label="Back to the invitation" onPress={() => toInvitation()} />
             <Button label="All my invitations" kind="text" onPress={() => backTo('list')} />
           </>
         )

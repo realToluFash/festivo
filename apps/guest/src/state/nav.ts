@@ -49,6 +49,8 @@ export type GuestScreen =
 export type GuestParams = Partial<{
   of: InvitationId;
   tab: InvitationTab;
+  /** The invitation the list has beside it, on a tablet on its side. */
+  chosen: InvitationId;
   web: '1';
   value: string;
   fresh: '1';
@@ -70,9 +72,31 @@ export const go = (screen: GuestScreen, params?: GuestParams): void =>
 export const swap = (screen: GuestScreen, params?: GuestParams): void =>
   router.replace(guestHref(screen, params));
 
-/** Back to a screen already open under this one, or to it in this one's place. */
+/** Back to a screen already open under this one, or to it in this one's place, with every step under this one kept. */
 export const backTo = (screen: GuestScreen, params?: GuestParams): void =>
   router.dismissTo(guestHref(screen, params));
+
+/** The one screen open, so Back finds nothing of what came before it. */
+export function startAt(screen: GuestScreen): void {
+  if (router.canDismiss()) router.dismissAll();
+  swap(screen);
+}
+
+/** `beside`: the list draws the invitation next to it, so it is no screen of its own. `open`: it is under this screen. */
+export function backToInvitation(
+  of: InvitationId,
+  { beside, open, tab }: { beside: boolean; open: boolean; tab?: InvitationTab | undefined },
+): void {
+  const at = tab == null ? {} : { tab };
+  if (beside) {
+    backTo('list', { chosen: of, ...at });
+  } else if (open) {
+    backTo('invitation', { of, ...at });
+  } else {
+    backTo('list');
+    go('invitation', { of, ...at });
+  }
+}
 
 export function back(otherwise: GuestScreen = 'list', params?: GuestParams): void {
   if (router.canGoBack()) router.back();

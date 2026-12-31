@@ -24,7 +24,7 @@ import {
   whenOf,
 } from '../state/model.ts';
 import { change, useGuestState } from '../state/store.ts';
-import { back, backTo, go, swap } from '../state/nav.ts';
+import { back, go, startAt, swap } from '../state/nav.ts';
 import { AnswerCard, WhereCard } from './InvitationPage.tsx';
 import {
   BackPill,
@@ -411,7 +411,7 @@ export function SavedScreen() {
 
 /** The list goes under the invitation, so its Back opens the list and not the steps that saved it. */
 export function openIreti(): void {
-  backTo('list');
+  startAt('list');
   go('invitation', { of: 'ireti' });
 }
 

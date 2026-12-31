@@ -14,7 +14,7 @@ import {
   upcoming,
 } from '../state/model.ts';
 import { change, useGuestState } from '../state/store.ts';
-import { back, backTo, go, swap } from '../state/nav.ts';
+import { back, go, startAt, swap } from '../state/nav.ts';
 import {
   Alone,
   BackPill,
@@ -104,7 +104,7 @@ export function AlertsOnScreen() {
             label="Notification settings"
             kind="text"
             onPress={() => {
-              backTo('list');
+              startAt('list');
               go('profile');
               go('notifications');
             }}
