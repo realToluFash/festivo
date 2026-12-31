@@ -35,7 +35,7 @@ export function Tabs({
             testID={`guest-app.tab.${tab}`}
           >
             <Icon name={icon} size={22} colour={colour} />
-            <Words size={12} weight="semibold" colour={colour} line={1.2} centred>
+            <Words size={12} weight="semibold" colour={colour} line={1.2} centred most={1.15}>
               {label}
             </Words>
           </Pressable>
@@ -47,6 +47,9 @@ export function Tabs({
 
 const styles = StyleSheet.create({
   tabs: {
+    width: '100%',
+    maxWidth: 420,
+    alignSelf: 'center',
     flexDirection: 'row',
     gap: 4,
     padding: 5,

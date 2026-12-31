@@ -40,6 +40,7 @@ import {
   Quiet,
   ReplyMark,
   TopBar,
+  useLargeText,
   Words,
 } from './Parts.tsx';
 
@@ -64,7 +65,7 @@ function Head() {
         testID="guest-app.profile"
       >
         <View style={styles.faceIn}>
-          <Words size={14} weight="bold" colour={LOOK.accent}>
+          <Words size={14} weight="bold" colour={LOOK.accent} most={1.2}>
             FA
           </Words>
         </View>
@@ -90,6 +91,7 @@ function Segments({ shown, onShow }: { shown: Shown; onShow: (shown: Shown) => v
             weight="semibold"
             colour={one === shown ? LOOK.ink : LOOK.second}
             centred
+            most={1.6}
           >
             {one === 'upcoming' ? 'Upcoming' : 'Past'}
           </Words>
@@ -100,13 +102,17 @@ function Segments({ shown, onShow }: { shown: Shown; onShow: (shown: Shown) => v
 }
 
 function CoverWords({ id, state }: { id: InvitationId; state: GuestState }) {
+  const large = useLargeText();
+
   return (
     <>
-      <View style={styles.chip}>
-        <Words size={14} weight="semibold" colour={LOOK.white} line={1.2}>
-          {awayOf(state, id)}
-        </Words>
-      </View>
+      {!large && (
+        <View style={styles.chip}>
+          <Words size={14} weight="semibold" colour={LOOK.white} line={1.2}>
+            {awayOf(state, id)}
+          </Words>
+        </View>
+      )}
       <Words size={32} weight="bold" colour={LOOK.white} line={1.12} heading>
         {eventOf(id).name}
       </Words>
@@ -131,6 +137,8 @@ function NextCard({
   open: Open;
   height: number;
 }) {
+  const large = useLargeText();
+
   return (
     <View style={styles.next}>
       <Pressable
@@ -143,8 +151,8 @@ function NextCard({
           <CoverWords id={id} state={state} />
         </Cover>
       </Pressable>
-      <View style={styles.nextFoot}>
-        <View style={styles.nextWords}>
+      <View style={[styles.nextFoot, large && styles.stacked]}>
+        <View style={!large && styles.nextWords}>
           <Words size={14} colour={LOOK.second} line={1.4}>
             {partyNow(state, id)}
           </Words>
@@ -160,7 +168,7 @@ function NextCard({
               label="Your code"
               kind="tint"
               icon="code"
-              fits
+              fits={!large}
               onPress={() => open(id, 'code')}
             />
           )
@@ -185,6 +193,7 @@ function Wedding({
   height: number;
   chosen: InvitationId | null;
 }) {
+  const large = useLargeText();
   const [lead] = ids;
   if (lead == null) return null;
   const rows = ids.map((id) => (
@@ -218,7 +227,7 @@ function Wedding({
   return (
     <Card gap={10} style={styles.tight}>
       <View style={styles.weddingTop}>
-        <Thumb event="wedding" />
+        {!large && <Thumb event="wedding" />}
         <View style={styles.weddingWords}>
           <Words size={17} weight="semibold" line={1.25} heading>
             {event.name}
@@ -696,6 +705,7 @@ const styles = StyleSheet.create({
     paddingRight: 16,
   },
   nextWords: { flexGrow: 1, flexShrink: 1, flexBasis: 150, gap: 2 },
+  stacked: { flexDirection: 'column', flexWrap: 'nowrap', alignItems: 'stretch' },
   nextRows: { gap: 10, padding: 14 },
   tight: { padding: 16 },
   weddingTop: { flexDirection: 'row', gap: 15 },

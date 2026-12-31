@@ -246,7 +246,7 @@ export function LockScreen({ signedOut }: { signedOut: boolean }) {
           <Words size={19} weight="medium" colour={LOOK.white} centred>
             Friday 30 October
           </Words>
-          <Words size={84} weight="semibold" colour={LOOK.white} line={1.1} centred>
+          <Words size={84} weight="semibold" colour={LOOK.white} line={1.1} centred most={1}>
             09:14
           </Words>
         </View>

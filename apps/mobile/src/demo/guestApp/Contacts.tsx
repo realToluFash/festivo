@@ -35,6 +35,7 @@ import {
   sheetBody,
   TopBar,
   Words,
+  useLargeText,
 } from './Parts.tsx';
 import { PasskeyAsk } from './PasskeyAsk.tsx';
 
@@ -48,16 +49,19 @@ function ContactRow({
   onRemove: () => void;
 }) {
   const { value, verified, kind } = contact;
+  const large = useLargeText();
 
   return (
     <View style={styles.row}>
-      <IconTile
-        name={kind === 'mail' ? 'mail' : 'phone'}
-        {...(!verified && { fill: LOOK.waitTint, colour: LOOK.waitText })}
-      />
-      <View style={styles.contact}>
-        <View style={styles.words}>
-          <Words weight="semibold" line={1.3}>
+      {!large && (
+        <IconTile
+          name={kind === 'mail' ? 'mail' : 'phone'}
+          {...(!verified && { fill: LOOK.waitTint, colour: LOOK.waitText })}
+        />
+      )}
+      <View style={[styles.contact, large && styles.stacked]}>
+        <View style={!large && styles.words}>
+          <Words weight="semibold" line={1.3} most={1.6}>
             {value}
           </Words>
           <Quiet size={14}>
@@ -335,6 +339,7 @@ export function ContactCodeScreen({ value, refused }: { value: string; refused: 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   rows: { gap: 12 },
+  stacked: { flexDirection: 'column', flexWrap: 'nowrap', alignItems: 'flex-start' },
   contact: {
     flex: 1,
     flexDirection: 'row',

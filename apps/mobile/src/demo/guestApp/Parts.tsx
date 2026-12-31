@@ -1,4 +1,4 @@
-import { Children, type ReactNode, type Ref, useRef, useState } from 'react';
+import { Children, type ReactNode, type Ref, useEffect, useRef, useState } from 'react';
 import {
   Platform,
   Pressable,
@@ -7,17 +7,19 @@ import {
   type StyleProp,
   StyleSheet,
   TextInput,
+  useWindowDimensions,
   type TextInputProps,
   View,
   type ViewInstance,
   type ViewStyle,
 } from 'react-native';
-import { useFocusedFieldWatch } from '../../components/focusedField.ts';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 
-import { AboveKeyboardView } from '../../components/Screen.tsx';
+import { useFocusedFieldWatch } from '../../components/focusedField.ts';
+import { useKeysCover } from '../../components/keyboardWatch.ts';
 import { ReadOut } from '../../components/ReadOut.tsx';
+import { useWindowOrigin } from '../../components/Screen.tsx';
 import { Text } from '../../components/Text.tsx';
 import { fieldDefaults, fieldName } from '../../kit/fields.ts';
 import { inputFaced, type WeightName } from '../../theme/fonts.ts';
@@ -60,6 +62,12 @@ export function Icon({
 
 const TIGHT = 22;
 
+/** Titles are large already, so they grow less than what they head. */
+const growsTo = (size: number): number => (size >= 26 ? 1.4 : size >= 20 ? 1.6 : 2.4);
+
+/** Text past the size where rows stack and small pictures give way to words. */
+export const useLargeText = (): boolean => useWindowDimensions().fontScale >= 1.5;
+
 export function Words({
   children,
   size = 16,
@@ -68,6 +76,7 @@ export function Words({
   line = 1.35,
   centred = false,
   heading = false,
+  most = growsTo(size),
 }: {
   children: string;
   size?: number;
@@ -76,9 +85,12 @@ export function Words({
   line?: number;
   centred?: boolean;
   heading?: boolean;
+  /** The most it grows with the phone's text size. */
+  most?: number;
 }) {
   return (
     <Text
+      maxFontSizeMultiplier={most}
       size={size}
       weight={weight}
       accessibilityRole={heading ? 'header' : undefined}
@@ -246,7 +258,7 @@ export function BackPill({
     >
       {icon != null && <Icon name="back" colour={LOOK.ink} weight={2.4} />}
       <View style={styles.shrinks}>
-        <Words weight="semibold" line={1.25}>
+        <Words weight="semibold" line={1.25} most={1.3}>
           {label}
         </Words>
       </View>
@@ -295,28 +307,42 @@ export function Page({
   const insets = useSafeAreaInsets();
   const scroll = useRef<ScrollViewInstance>(null);
   const column = wide ? styles.wide : styles.column;
-  const bottom = Math.max(insets.bottom, 16);
+  const page = useRef<ViewInstance>(null);
+  const { cover, measure } = useKeysCover(page, useWindowOrigin());
+  const typing = cover > 0;
+  const toEnd = () => {
+    if (fromEnd) scroll.current?.scrollToEnd({ animated: false });
+  };
+  // Android lays the page out again after it says it has, and a scroll asked for before that stops short.
+  useEffect(() => {
+    if (!fromEnd) return undefined;
+    const wait = setTimeout(() => scroll.current?.scrollToEnd({ animated: false }), 80);
+
+    return () => clearTimeout(wait);
+  }, [fromEnd, cover]);
+  const bottom = typing ? 8 : Math.max(insets.bottom, 16);
 
   return (
-    <AboveKeyboardView
+    <View
+      ref={page}
+      onLayout={measure}
       style={[
         styles.page,
         dark && styles.dark,
         clear && styles.clear,
-        { paddingTop: insets.top + (inPane ? 16 : 6) },
+        { paddingTop: insets.top + (inPane ? 16 : 6), paddingBottom: cover },
       ]}
     >
       {bar != null && <View style={column}>{bar}</View>}
       <ScrollView
         ref={scroll}
-        onContentSizeChange={() => {
-          if (fromEnd) scroll.current?.scrollToEnd({ animated: false });
-        }}
+        onContentSizeChange={toEnd}
+        onLayout={toEnd}
         style={styles.fill}
         contentContainerStyle={[
           styles.body,
           column,
-          { gap, paddingBottom: dock != null ? DOCK_ROOM + insets.bottom / 2 : 28 },
+          { gap, paddingBottom: dock == null || typing ? 28 : DOCK_ROOM + insets.bottom / 2 },
           centred && styles.middle,
         ]}
         keyboardShouldPersistTaps="handled"
@@ -327,7 +353,7 @@ export function Page({
         <View style={[styles.foot, column, { paddingBottom: bottom + 4 }]}>{foot}</View>
       )}
       {dock != null && (
-        <View style={styles.dockHold} pointerEvents="box-none">
+        <View style={[styles.dockHold, { bottom: cover }]} pointerEvents="box-none">
           <View style={styles.dockFade}>
             <Fade
               colour={LOOK.page}
@@ -343,7 +369,7 @@ export function Page({
           </View>
         </View>
       )}
-    </AboveKeyboardView>
+    </View>
   );
 }
 
@@ -750,7 +776,7 @@ const styles = StyleSheet.create({
     backgroundColor: LOOK.page,
     pointerEvents: 'none',
   },
-  dockColumn: { width: '100%', maxWidth: 460, alignSelf: 'center', paddingHorizontal: 20 },
+  dockColumn: { width: '100%', maxWidth: COLUMN, alignSelf: 'center', paddingHorizontal: 20 },
   card: { padding: 18, borderRadius: 22, backgroundColor: LOOK.card, boxShadow: SHADOW },
   rule: { height: 1, backgroundColor: LOOK.line },
   ruleIn: { marginLeft: 51 },

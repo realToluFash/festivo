@@ -1,5 +1,12 @@
-import { useRef, useState } from 'react';
-import { Platform, StyleSheet, TextInput, View, type ViewInstance } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import {
+  Platform,
+  StyleSheet,
+  TextInput,
+  View,
+  type TextInputInstance,
+  type ViewInstance,
+} from 'react-native';
 
 import { useFocusedFieldWatch } from '../../components/focusedField.ts';
 import { codeProps, fieldName } from '../../kit/fields.ts';
@@ -24,7 +31,13 @@ export function CodeEntry({
 }) {
   const [focused, setFocused] = useState(false);
   const box = useRef<ViewInstance>(null);
+  const field = useRef<TextInputInstance>(null);
   const watch = useFocusedFieldWatch(box);
+
+  // The field keeps its own text: handed back on each key, Android drops and swaps digits typed fast.
+  useEffect(() => {
+    if (value === '') field.current?.clear();
+  }, [value]);
 
   return (
     <View ref={box} {...watch}>
@@ -42,7 +55,7 @@ export function CodeEntry({
               !wrong && focused && index === Math.min(value.length, LENGTH - 1) && styles.at,
             ]}
           >
-            <Words size={26} weight="semibold" line={1.2}>
+            <Words size={26} weight="semibold" line={1.2} most={1.2}>
               {value[index] ?? ''}
             </Words>
           </View>
@@ -53,7 +66,8 @@ export function CodeEntry({
         autoComplete={Platform.OS === 'android' ? 'sms-otp' : 'one-time-code'}
         {...fieldName(Platform.OS, 'Code, 6 digits', {})}
         accessibilityHint={wrong ? 'That code didn’t work.' : undefined}
-        value={value}
+        ref={field}
+        defaultValue={value}
         maxLength={LENGTH}
         autoFocus
         caretHidden
@@ -94,6 +108,8 @@ const styles = StyleSheet.create({
     left: 0,
     maxWidth: 400,
     color: 'transparent',
+    // Android paints the digits whatever the colour, and iOS takes no touch under 0.01.
+    opacity: 0.02,
     fontSize: 26,
   },
 });

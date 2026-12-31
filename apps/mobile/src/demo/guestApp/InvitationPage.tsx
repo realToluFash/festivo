@@ -1,6 +1,7 @@
 import { type RefObject, useRef, useState } from 'react';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 
+import { useKeysUp } from '../../components/keyboardWatch.ts';
 import { Sheet } from '../../components/Sheet.tsx';
 import { useLayout } from '../../layout/useLayout.ts';
 import { Artwork, Fade } from './Artwork.tsx';
@@ -229,7 +230,7 @@ function SeatCard({ state }: { state: GuestState }) {
       <CardTitle>Your table</CardTitle>
       <View style={styles.row}>
         <View style={styles.table}>
-          <Words size={22} weight="bold" colour={LOOK.accent} line={1.1}>
+          <Words size={22} weight="bold" colour={LOOK.accent} line={1.1} most={1.2}>
             6
           </Words>
         </View>
@@ -545,6 +546,7 @@ export function InvitationPane({
       right={!offline && <More id={id} beside={beside} />}
     />
   );
+  const typing = useKeysUp() && tab === 'messages';
   const writes = tab === 'messages' && !offline && event.past !== 'over';
 
   return (
@@ -557,7 +559,7 @@ export function InvitationPane({
       dock={
         <>
           {writes && !(state.quiet && id === 'ireti') && <Composer id={id} />}
-          <Tabs at={tab} code={code} onOpen={setAt} />
+          {!typing && <Tabs at={tab} code={code} onOpen={setAt} />}
         </>
       }
     >

@@ -164,8 +164,10 @@ import { SERVICE_CRUMB_PAGES } from './serviceInEvent.ts';
 import { AutomaticMessagesPage } from './AutomaticMessages.tsx';
 import { AUTO_STATES, AUTO_STATE_WHAT } from './automaticMessages.ts';
 import { BeforeYouCome } from './BeforeYouCome.tsx';
+import { GuestAppWeb } from './GuestAppWeb.tsx';
 import { ReplyReceipt } from './ReplyReceipt.tsx';
 import { RR_AT, RR_STATES, RR_STATE_WHAT } from './replyReceipt.ts';
+import { GAW_AT, GAW_STATES, GAW_STATE_WHAT } from './guestAppWeb.ts';
 import { BYC_AT, BYC_PREVIEWS, BYC_PREVIEW_WHAT } from './beforeYouCome.ts';
 import { FIRE_STATES, FIRE_STATE_WHAT } from './serviceFire.ts';
 import { HowServiceWentPage } from './HowServiceWent.tsx';
@@ -541,6 +543,7 @@ export default function Demo() {
       <Route path="how-service-went" element={<HowServiceWentPage />} />
       <Route path="automatic-messages" element={<AutomaticMessagesPage />} />
       <Route path="before-you-come" element={<BeforeYouCome />} />
+      <Route path="guest-app-web" element={<GuestAppWeb />} />
       <Route path="reply-receipt" element={<ReplyReceipt />} />
       <Route path="service-room" element={<ServiceRoomPage />} />
       <Route path="later" element={<Later />} />
@@ -1318,6 +1321,13 @@ const AUTO_PAGES = [
     states: BYC_PREVIEWS.map((state) => ({
       to: `${BYC_AT}?state=${state}`,
       name: BYC_PREVIEW_WHAT[state],
+    })),
+  },
+  {
+    name: 'The guest’s page on a computer, offering Soirely Guest (sc-221904)',
+    states: GAW_STATES.map((state) => ({
+      to: `${GAW_AT}?state=${state}`,
+      name: GAW_STATE_WHAT[state],
     })),
   },
   {

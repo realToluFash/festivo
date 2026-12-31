@@ -13,7 +13,16 @@ import {
   type InvitationId,
   whenOf,
 } from './guestAppModel.ts';
-import { Card, CardTitle, Icon, Quiet, ReplyMark, replyWords, Words } from './Parts.tsx';
+import {
+  Card,
+  CardTitle,
+  Icon,
+  Quiet,
+  ReplyMark,
+  replyWords,
+  useLargeText,
+  Words,
+} from './Parts.tsx';
 
 export function Cover({
   id,
@@ -30,6 +39,7 @@ export function Cover({
   wide?: boolean;
 }) {
   const { event } = INVITATIONS[id];
+  const large = useLargeText();
 
   return (
     <View
@@ -59,7 +69,9 @@ export function Cover({
           <Artwork event={event} />
         </View>
       )}
-      <View style={[styles.coverWords, wide && styles.wideWords]}>
+      <View
+        style={[styles.coverWords, wide && styles.wideWords, !wide && large && styles.artAbove]}
+      >
         {!wide && (
           <Fade
             colour={ART_COLOURS[event][1]}
@@ -116,9 +128,11 @@ export function Banner({
 }
 
 export function Mini({ id, party }: { id: InvitationId; party?: string }) {
+  const large = useLargeText();
+
   return (
     <View style={styles.mini}>
-      <Thumb event={INVITATIONS[id].event} width={46} height={62} />
+      {!large && <Thumb event={INVITATIONS[id].event} width={46} height={62} />}
       <View style={styles.fill}>
         <Words size={18} weight="bold" line={1.25}>
           {eventOf(id).name}
@@ -144,6 +158,7 @@ export function PartyRow({
 }) {
   const { party } = INVITATIONS[id];
   const { reply } = state.answers[id];
+  const large = useLargeText();
 
   return (
     <Pressable
@@ -154,7 +169,7 @@ export function PartyRow({
       style={({ pressed }) => [styles.partyRow, chosen && styles.chosen, pressed && styles.pressed]}
       testID={`guest-app.party.${id}`}
     >
-      <View style={styles.partyWords}>
+      <View style={[styles.partyWords, large && styles.partyStacked]}>
         <Words size={15} weight="semibold" line={1.3}>
           {party}
         </Words>
@@ -184,6 +199,7 @@ export function EventRow({
   brief?: boolean;
 }) {
   const event = eventOf(id);
+  const large = useLargeText();
 
   return (
     <Pressable
@@ -193,7 +209,7 @@ export function EventRow({
       style={({ pressed }) => [styles.eventRow, chosen && styles.chosen, pressed && styles.pressed]}
       testID={`guest-app.event.${id}`}
     >
-      <Thumb event={INVITATIONS[id].event} />
+      {!large && <Thumb event={INVITATIONS[id].event} />}
       <View style={styles.eventWords}>
         <Words size={17} weight="semibold" line={1.25}>
           {event.name}
@@ -236,12 +252,26 @@ export function CodeCard({
   stale?: boolean;
 }) {
   const { width } = useWindowDimensions();
+  const large = useLargeText();
+  const when = stale ? '' : whenOf(state, id);
   const side = Math.min(QR_MOST, width - 100);
 
   return (
     <View style={styles.code}>
-      {title == null && <Banner id={id} onCard when={stale ? '' : whenOf(state, id)} />}
+      {title == null && !large && <Banner id={id} onCard when={when} />}
       <View style={styles.codeBody}>
+        {title == null && large && (
+          <View style={styles.codeHead}>
+            <Words size={24} weight="bold" line={1.15} centred heading>
+              {eventOf(id).name}
+            </Words>
+            {when !== '' && (
+              <Words weight="semibold" line={1.4} centred>
+                {when}
+              </Words>
+            )}
+          </View>
+        )}
         {title != null && (
           <Words size={18} weight="bold" centred heading>
             {title}
@@ -306,6 +336,7 @@ const styles = StyleSheet.create({
   },
   wideArt: { position: 'absolute', top: 0, right: 0, bottom: 0, width: '64%' },
   wideWords: { maxWidth: '62%', paddingTop: 22 },
+  artAbove: { paddingTop: 150 },
   banner: {
     minHeight: 92,
     borderRadius: 22,
@@ -343,6 +374,7 @@ const styles = StyleSheet.create({
     columnGap: 10,
     rowGap: 4,
   },
+  partyStacked: { flexDirection: 'column', flexWrap: 'nowrap', alignItems: 'flex-start' },
   chosen: { borderColor: LOOK.accent, backgroundColor: LOOK.tint },
   eventRow: {
     flexDirection: 'row',
@@ -364,6 +396,7 @@ const styles = StyleSheet.create({
     backgroundColor: LOOK.card,
     boxShadow: LIFT,
   },
+  codeHead: { gap: 6 },
   codeBody: { alignItems: 'center', gap: 10, padding: 22 },
   part: { flexDirection: 'row', gap: 16 },
   time: { minWidth: 52 },
