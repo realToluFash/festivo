@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
 import { tokens } from '../../theme/tokens.ts';
@@ -150,8 +150,9 @@ function Stop({
       </View>
       <View style={[styles.beside, !last && styles.on, dot == null && styles.follows]}>
         {what != null && (
-          <Heading said={said}>
-            <Words size={HEAD} line={LINE} ink={INK2} figures>
+          <View style={styles.head}>
+            {/* Its first line says them all: Android's keyboard would stop at a part marked for the reader, and not at a text. */}
+            <Words size={HEAD} line={LINE} ink={INK2} figures accessible accessibilityLabel={said}>
               {date != null && (
                 <Words size={HEAD} line={LINE} weight="semibold" figures>
                   {date}
@@ -159,37 +160,34 @@ function Stop({
               )}
               {date == null ? what : ` · ${what}`}
             </Words>
-            {reasons.map(({ line, under }) => (
-              <View key={line} style={styles.reason}>
-                {reasons.length > 1 && <Bullet />}
-                <View style={styles.grow}>
-                  <Words size={14} line={1.4} ink={INK2} figures>
-                    {line}
-                  </Words>
-                  {under != null && (
-                    <Words size={13} line={1.4} ink={INK2}>
-                      {under}
-                    </Words>
-                  )}
-                </View>
+            {reasons.length > 0 && (
+              <View
+                style={styles.reasons}
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+              >
+                {reasons.map(({ line, under }) => (
+                  <View key={line} style={styles.reason}>
+                    {reasons.length > 1 && <Bullet />}
+                    <View style={styles.grow}>
+                      <Words size={14} line={1.4} ink={INK2} figures>
+                        {line}
+                      </Words>
+                      {under != null && (
+                        <Words size={13} line={1.4} ink={INK2}>
+                          {under}
+                        </Words>
+                      )}
+                    </View>
+                  </View>
+                ))}
               </View>
-            ))}
-          </Heading>
+            )}
+          </View>
         )}
         {children != null && children !== false && (
           <View style={stacked && { marginLeft: -(across + GAP) }}>{children}</View>
         )}
-      </View>
-    </View>
-  );
-}
-
-/** A day's lines, heard as one. On Android a part marked `accessible` is a stop for the keyboard too, and TalkBack reads a labelled one unmarked. */
-function Heading({ said, children }: { said: string; children: ReactNode }) {
-  return (
-    <View accessible={Platform.OS !== 'android'} accessibilityLabel={said}>
-      <View style={styles.head} importantForAccessibility="no-hide-descendants">
-        {children}
       </View>
     </View>
   );
@@ -252,6 +250,7 @@ const styles = StyleSheet.create({
   on: { paddingBottom: 12 },
   follows: { paddingTop: 16 },
   head: { gap: 2 },
+  reasons: { gap: 2 },
   reason: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   bullet: { width: 4, height: 4, borderRadius: 2, backgroundColor: BOARD.colorChevron },
 });

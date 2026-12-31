@@ -8,19 +8,14 @@ import { Rail } from './AutomaticRail.tsx';
 import { AutomaticSpeech } from './AutomaticSpeech.tsx';
 import { STARTS } from './automaticStates.ts';
 
-const phone = vi.hoisted(() => ({ OS: 'ios' }));
-
 vi.mock('react-native', () => ({
-  Platform: phone,
   StyleSheet: { create: (styles: unknown) => styles },
   View: (props: {
     children?: ReactNode;
     accessible?: boolean;
-    accessibilityLabel?: string;
     importantForAccessibility?: string;
   }) => (
     <div
-      aria-label={props.accessibilityLabel}
       data-stop={props.accessible}
       data-hidden={props.importantForAccessibility === 'no-hide-descendants'}
     >
@@ -30,7 +25,11 @@ vi.mock('react-native', () => ({
 }));
 vi.mock('react-native-svg', () => ({ default: () => null, Circle: () => null }));
 vi.mock('../overviewStages/StageMarks.tsx', () => ({
-  Words: ({ children }: { children: ReactNode }) => <p>{children}</p>,
+  Words: (props: { children: ReactNode; accessible?: boolean; accessibilityLabel?: string }) => (
+    <span aria-label={props.accessibilityLabel} data-heard={props.accessible}>
+      {props.children}
+    </span>
+  ),
   useMarkSize: (size: number) => size,
   useStacked: () => false,
   useTextScale: () => 1,
@@ -50,15 +49,10 @@ beforeEach(() => {
 
 afterEach(() => {
   act(() => root.unmount());
-  phone.OS = 'ios';
   vi.unstubAllGlobals();
 });
 
-it.each([
-  ['ios', 'true'],
-  ['android', 'false'],
-])('hears a day as one, and on Android leaves it off the keyboard’s way: %s', (os, stop) => {
-  phone.OS = os;
+it('says a day whole on its first line, and marks no part of it that would stop a keyboard', () => {
   act(() =>
     root.render(
       <AutomaticSpeech language="en" event={undefined}>
@@ -73,8 +67,9 @@ it.each([
   );
   const day = host.querySelector<HTMLElement>(`[aria-label="${FIRST}"]`);
 
-  expect(day?.dataset.stop).toBe(stop);
-  expect(day?.querySelector<HTMLElement>('[data-hidden="true"]')?.textContent).toContain(
-    'Wed 28 Oct',
-  );
+  expect(day?.dataset['heard']).toBe('true');
+  expect(day?.textContent).toBe('Wed 28 Oct · 26 guests');
+  expect(day?.nextElementSibling?.textContent).toBe('7 days before replies close');
+  expect(day?.nextElementSibling?.getAttribute('data-hidden')).toBe('true');
+  expect(host.querySelector('[data-stop="true"]')).toBeNull();
 });
