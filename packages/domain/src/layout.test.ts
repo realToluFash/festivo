@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { classifyLayout } from './classify.ts';
+import { classifyLayout } from './layout.ts';
 
 describe('classifyLayout', () => {
   it.each([

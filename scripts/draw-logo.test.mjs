@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { tokens } from '../docs/design/tokens.mjs';
+import { SYMBOL } from '../docs/design/wordmark.mjs';
 import {
   IMAGES,
   MOBILE_GEOMETRY,
@@ -38,6 +39,13 @@ describe('the logo images', () => {
 
   it(`${MOBILE_GEOMETRY} is the wordmark's outlines as drawn`, () => {
     expect(onDisk(MOBILE_GEOMETRY).toString('utf8')).toBe(mobileGeometry());
+  });
+
+  it("draws Soirely Guest's own colours on the same outlines", () => {
+    const mark = onDisk('apps/guest/src/look/SoirelyMark.tsx').toString('utf8');
+    const drawn = [...mark.matchAll(/'(M[^']+)'/g)].map(([, d]) => d);
+
+    expect(drawn).toEqual(SYMBOL.paths);
   });
 
   it('gives iOS one 1024 px icon with no alpha channel and square green corners', () => {
