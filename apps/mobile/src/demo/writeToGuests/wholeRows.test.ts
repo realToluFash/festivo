@@ -2,10 +2,14 @@ import { describe, expect, it } from 'vitest';
 
 import {
   type Row,
+  atWholeControl,
   blankUnder,
+  cutByFoot,
   cutByHead,
   inPage,
+  isCut,
   isInSight,
+  isPast,
   lastInSight,
   restAt,
   rowsIn,
@@ -21,6 +25,7 @@ const DRAWN: readonly Row[] = [
   { y: 150, high: 52, parts: [] },
 ];
 const ROOM = 203;
+const CHIP = { y: 74, high: 67 };
 const rest = (y: number, foot: number | null = null, byHand = false) =>
   restAt(DRAWN, { y, room: ROOM, foot, byHand });
 
@@ -57,6 +62,17 @@ describe('where the views stand', () => {
       { y: 57, high: 93, parts: [{ y: 67, high: 43 }] },
     ]);
   });
+
+  it('has who a row is to and when it is counted again among them where a page is left at words', () => {
+    const spans = inPage(new Map([...places, ['to/recounts', { y: 46, high: 11 }]]));
+    const parts = (atWords?: boolean) => rowsIn(spans, new Set(), atWords)[0]?.parts;
+
+    expect(parts()).toEqual([]);
+    expect(parts(true)).toEqual([
+      { y: 17.5, high: 22 },
+      { y: 46, high: 11 },
+    ]);
+  });
 });
 
 describe('what the head cuts', () => {
@@ -90,6 +106,39 @@ describe('what the head cuts', () => {
       null,
       100,
     ]);
+  });
+});
+
+describe('a control of a row that is taller than the page (WG-13)', () => {
+  const wholes = wholesOf([{ y: 0, high: 300, parts: [CHIP, { y: 142, high: 100 }] }], 122);
+
+  it('is cut while some of it is out of sight, by either edge, and a caret’s nudge is no cut', () => {
+    const cut = (y: number) => isCut(CHIP, y, 122);
+
+    expect([0, 17, 19, 74, 78, 79, 139, 142].map(cut)).toEqual([
+      true,
+      true,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+    ]);
+    expect(isCut(CHIP, 0, 74)).toBe(false);
+  });
+
+  it('has the page rest where all of it is seen, or its start where it is taller than the page', () => {
+    const at = (y: number, room = 122) => atWholeControl(wholes, [CHIP], y, room);
+
+    expect([at(0), at(10), at(19), at(142)]).toEqual([19, 19, 19, 142]);
+    expect(at(0, 60)).toBe(0);
+    expect(at(20, 60)).toBe(CHIP.y);
+    expect(atWholeControl([{ y: 0, high: 100 }], [CHIP], 0, 122)).toBe(0);
+  });
+
+  it('is brought to the page’s top by focus, and not past it to the next line', () => {
+    expect(showing(wholes, CHIP, 0, 122)).toBe(CHIP.y);
   });
 });
 
@@ -155,5 +204,46 @@ describe('a row that is brought into sight', () => {
   it('comes up from under the foot with a whole row at the head', () => {
     expect(show(2, 0, 180)).toBe(57);
     expect(show(2, 0, 100)).toBe(150);
+  });
+});
+
+describe('what the foot cuts', () => {
+  it('is the row that starts in sight and ends under it, but for the one at the top', () => {
+    const cut = (y: number, room: number) => cutByFoot(DRAWN, y, room)?.y ?? null;
+
+    expect([cut(0, 203), cut(0, 202), cut(0, 201), cut(0, 200)]).toEqual([null, null, null, 150]);
+    expect([cut(0, 151), cut(0, 150), cut(0, 57), cut(0, 56)]).toEqual([150, null, null, null]);
+    expect([cut(57, 60), cut(40, 60), cut(-20, 56)]).toEqual([null, 57, null]);
+  });
+
+  it('is a line of a row that is taller than the room', () => {
+    const lines = wholesOf(
+      [
+        {
+          y: 0,
+          high: 158,
+          parts: [
+            { y: 2, high: 40 },
+            { y: 100, high: 51 },
+          ],
+        },
+      ],
+      140,
+    );
+
+    expect(cutByFoot(lines, 0, 140)?.y).toBe(100);
+  });
+
+  it('knows the band is past once none of it is in sight', () => {
+    const band = { y: 0, high: 158 };
+
+    expect([0, 100, 156, 157, 300].map((y) => isPast(band, y))).toEqual([
+      false,
+      false,
+      false,
+      true,
+      true,
+    ]);
+    expect(isPast(undefined, 300)).toBe(false);
   });
 });

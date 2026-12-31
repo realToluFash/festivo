@@ -120,7 +120,10 @@ vi.mock('../OfflineBandBox.tsx', async () => {
 
   return {
     OfflineBandBox: ({ words, onFitted, testID }: ComponentProps<typeof OfflineBandBox>) => (
-      <View onLayout={({ nativeEvent }) => onFitted?.(nativeEvent.layout.height)} testID={testID}>
+      <View
+        onLayout={({ nativeEvent }) => onFitted?.(nativeEvent.layout.height, 1)}
+        testID={testID}
+      >
         {words}
       </View>
     ),

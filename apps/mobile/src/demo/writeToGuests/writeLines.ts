@@ -116,6 +116,15 @@ export function countLine(
   };
 }
 
+/** What the band says, as the name of the way to it. */
+export function offlineName({ t, locale }: Read, asOf: string): string {
+  const time = hourOf(asOf);
+
+  return onEarlierDay(asOf)
+    ? story(t, 'offlineOn', { day: formatDay(asOf, locale), time })
+    : story(t, 'offlineAt', { time });
+}
+
 /** Facts that end in a day are too long to go to a line each, so they run on as one, the last dot held to what follows it. */
 export function runOn(facts: readonly string[], asOf: string | null): readonly string[] {
   if (asOf == null || !onEarlierDay(asOf) || facts.length < 2) return facts;
