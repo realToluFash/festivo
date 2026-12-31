@@ -3,7 +3,8 @@ import { type Href, router } from 'expo-router';
 import type { Shell, ShellSection } from '../../components/settingsShell.ts';
 import type { Tab } from '../../components/TodayCover.tsx';
 import type { SampleEvent } from '../events/EventsSample.ts';
-import { EVENTS_HREF, eventHref } from '../overviewStages/overviewStagesRules.ts';
+import { openedFrom } from '../openedFrom.ts';
+import { eventHref } from '../overviewStages/overviewStagesRules.ts';
 import { TOLD } from '../overviewStages/overviewStagesSample.ts';
 import { startVisit } from '../overviewStages/overviewStagesVisit.ts';
 import { settingsHref } from '../settings/Route.tsx';
@@ -12,7 +13,7 @@ import type { Opener } from './newEventStates.ts';
 
 const HOME: Readonly<Record<Opener, { href: string; tab: Tab }>> = {
   today: { href: '/demo/today', tab: 'Today' },
-  events: { href: EVENTS_HREF, tab: 'Events' },
+  events: { href: '/demo/events', tab: 'Events' },
   calendar: { href: '/demo/calendar', tab: 'Calendar' },
   enquiry: { href: `/demo/enquiries/${ENQUIRY.id}?state=open-admin`, tab: 'Today' },
 };
@@ -20,7 +21,10 @@ const HOME: Readonly<Record<Opener, { href: string; tab: Tab }>> = {
 export const tabOf = (opener: Opener): Tab => HOME[opener].tab;
 
 /** Back to where it was opened from: the page still there under it, or that page anew. */
-export const backTo = (opener: Opener): void => router.dismissTo(HOME[opener].href as Href);
+export function backTo(opener: Opener): void {
+  if (opener !== 'enquiry' && openedFrom.goBack(opener)) return;
+  router.dismissTo(HOME[opener].href as Href);
+}
 
 export type Ways = Pick<Shell, 'onTab' | 'openSection' | 'toSettings'>;
 

@@ -16,7 +16,6 @@ import { NoteBox, SelectBox, TypeChoices } from '../../components/EventEdits.tsx
 import { Field, TextField, focusChecked } from '../../components/Field.tsx';
 import { Legend, SheetBody, SheetLayer } from '../../components/FormLayers.tsx';
 import { useFocusedFieldInSight } from '../../components/focusedFieldInSight.ts';
-import { type Picking, PickerLayer, pick, rememberOpener } from '../../components/MomentPick.tsx';
 import { Notice } from '../../components/Notice.tsx';
 import {
   type ScreenReaderTarget,
@@ -27,6 +26,7 @@ import { FocusedScreen, TextAction } from '../../components/Summary.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { useAccessibilitySizes } from '../../layout/useLayout.ts';
 import { PhoneCountryRow } from '../../components/PhoneCountryRow.tsx';
+import { type Picking, PickerLayer, pick, rememberOpener } from '../datePicker/MomentPick.tsx';
 import { Choices, CurrencySearch, useEditGap } from '../events/EventEdits.tsx';
 import { currencyRows } from '../events/EventsSample.ts';
 import {

@@ -2,6 +2,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { tokens } from '../../theme/tokens.ts';
 import { KitMark, LOOK } from '../coverEditor/CoverEditorKit.tsx';
+import { HeardAsOne } from '../HeardAsOne.tsx';
 import { AtFirstLine, Words, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
 import { Card, MessageMark } from '../writeToGuests/WriteParts.tsx';
 import { ORGANISATION } from '../writeToGuests/writeSample.ts';
@@ -52,11 +53,10 @@ function Email({ rendered, language }: { rendered: Rendered; language: Language 
       {details.length > 0 && (
         <View style={styles.details}>
           {details.map(({ word, value }) => (
-            <View
+            <HeardAsOne
               key={word}
-              style={[styles.detail, stacked && styles.detailAlone]}
-              accessible
-              accessibilityLabel={`${word}: ${value}`}
+              said={`${word}: ${value}`}
+              place={[styles.detail, stacked && styles.detailAlone]}
               accessibilityLanguage={language}
             >
               <Words size={13} line={1.4} weight="semibold" ink={INK2}>
@@ -65,7 +65,7 @@ function Email({ rendered, language }: { rendered: Rendered; language: Language 
               <Words size={15} line={1.4} figures>
                 {value}
               </Words>
-            </View>
+            </HeardAsOne>
           ))}
         </View>
       )}

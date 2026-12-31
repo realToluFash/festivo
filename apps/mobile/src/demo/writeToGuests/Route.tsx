@@ -1,8 +1,6 @@
 import { type Href, router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 
-import { readOut } from '../../components/ReadOut.tsx';
-import { listWords } from '../guestList/guestListWords.ts';
 import { guestsHref } from '../overviewStages/overviewStagesLinks.ts';
 import { toGuests, useEventWays } from '../overviewStages/useEventWays.ts';
 import {
@@ -14,41 +12,9 @@ import {
 import { openBox } from './writeForEvent.ts';
 import type { Guests } from './writeFlow.ts';
 import { WriteShell } from './WriteScreen.tsx';
+import { useTriesAgain } from './useTriesAgain.ts';
 import { type StateKey, STARTS } from './writeStates.ts';
 import type { Language } from './writeWords.ts';
-
-const ANSWERS_MS = 1200;
-const RETURNS_MS = 5000;
-
-/** Reads an event's guests again, when asked or by itself as the connection comes back. */
-function useTriesAgain(event: string, onRead: () => void, language: Language): () => void {
-  const answer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const read = useRef(onRead);
-  useEffect(() => {
-    read.current = onRead;
-  });
-  const ask = useCallback(
-    (after: number) => {
-      if (answer.current != null) clearTimeout(answer.current);
-      answer.current = setTimeout(() => {
-        keepVisit(triedAgain(visitNow(), event));
-        const asOf = visitNow().events[event]?.told.offlineAsOf;
-        if (asOf == null) read.current();
-        else readOut(listWords(language).offlineWords(asOf));
-      }, after);
-    },
-    [event, language],
-  );
-  useEffect(() => {
-    if (visitNow().events[event]?.returns?.alone) ask(RETURNS_MS);
-
-    return () => {
-      if (answer.current != null) clearTimeout(answer.current);
-    };
-  }, [event, ask]);
-
-  return useCallback(() => ask(ANSWERS_MS), [ask]);
-}
 
 /** The message box for one event's guests, opened from its list or from a guest's page, and gone back from to there. */
 export function WriteForEvent({
@@ -79,7 +45,17 @@ export function WriteForEvent({
   const seen = useVisit().events[event] ?? box.seen;
   const { told } = seen;
   const ways = useEventWays(seen, language);
-  const tryAgain = useTriesAgain(event, () => setCounted(box.read()), language);
+  const retry = useTriesAgain({
+    finds: () => {
+      keepVisit(triedAgain(visitNow(), event));
+      if (visitNow().events[event]?.told.offlineAsOf != null) return false;
+      setCounted(box.read());
+
+      return true;
+    },
+    alone: visitNow().events[event]?.returns?.alone,
+    language,
+  });
 
   return (
     <WriteShell
@@ -95,7 +71,7 @@ export function WriteForEvent({
       about={{
         told,
         counted,
-        tryAgain,
+        retry,
         facts: box.facts,
         ways,
         leave: () => {

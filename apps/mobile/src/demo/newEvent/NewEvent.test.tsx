@@ -16,6 +16,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Shell } from '../../components/settingsShell.ts';
 import { shell } from '../addingGuests/drawnForTests.tsx';
 import type { PartActions } from '../coverEditor/CoverPart.tsx';
+import { LinkOpens, linkOpening } from '../datePicker/linkOpens.ts';
+import { openedFrom } from '../openedFrom.ts';
 import { startVisit, visitNow } from '../overviewStages/overviewStagesVisit.ts';
 import { TOLD } from '../overviewStages/overviewStagesSample.ts';
 import type { Language } from '../replyBy/replyByWords.ts';
@@ -33,6 +35,7 @@ const seen = vi.hoisted(() => ({
   keys: [] as string[],
   keysDown: 0,
   prevents: false,
+  page: { getParent: () => undefined, setOptions: () => undefined },
   onPrevented: (_: { repeat: () => void }) => undefined as void,
 }));
 const router = vi.hoisted(() => ({ replace: vi.fn(), dismissTo: vi.fn(), push: vi.fn() }));
@@ -46,6 +49,7 @@ vi.mock('react-native-svg', () => ({
   SvgXml: () => null,
 }));
 vi.mock('expo-router', async () => ({
+  useNavigation: () => seen.page,
   ...(await drawn()).ROUTER,
   router,
   usePreventRemove: (holds: boolean, heard: typeof seen.onPrevented) => {
@@ -165,7 +169,10 @@ vi.mock('../../components/settingsShell.ts', () => {
 vi.mock('../../components/SummaryRows.tsx', async () => ({
   TextAction: (await drawn()).REACT_NATIVE.View,
 }));
-vi.mock('../../components/Text.tsx', async () => ({ Text: (await drawn()).REACT_NATIVE.View }));
+vi.mock('../../components/Text.tsx', async () => ({
+  Text: (await drawn()).REACT_NATIVE.View,
+  TitleCap: (await import('react')).createContext<number | null>(null),
+}));
 vi.mock('../../motion.ts', () => ({ glide: () => ({ start: () => undefined }) }));
 vi.mock('../../reducedMotion.ts', () => ({ useReducedMotion: () => true }));
 vi.mock('../addingGuests/AddingGuestsColumn.tsx', () => ({
@@ -553,10 +560,40 @@ describe('a calendar closed with no day chosen', () => {
   });
 });
 
+describe('the title over a calendar and over a clock', () => {
+  it.each<[Language, string, string]>([
+    ['en', 'London time', 'Times in London'],
+    ['fr', 'Heure de Londres', 'Heures dans le fuseau Londres'],
+  ])('is short over the date, and as it was over the time: %s', (language, date, time) => {
+    draw('filled', { language });
+    openPicker('starts.date');
+    expect(at('demo.datePicker.title')?.textContent).toBe(date);
+    click(scrim());
+    openPicker('ends.time');
+    expect(host.querySelector('[data-modal="true"]')?.textContent).toContain(time);
+  });
+
+  it('is there at once from a link that opens on the start’s calendar', () => {
+    const link = linkOpening({ day: '2026-11-15' });
+    act(() =>
+      root.render(
+        <LinkOpens.Provider value={link}>
+          <ShellOf>
+            <NewEvent start={startOf('filled')} language="en" opener="today" />
+          </ShellOf>
+        </LinkOpens.Provider>,
+      ),
+    );
+    expect(seen.opensOn).toEqual(['date 2026-11-15T18:00']);
+    loose('events.pick.done');
+    expect(chosen('dates.starts.date')).toContain('15 Nov 2026');
+  });
+});
+
 describe('ways off the page', () => {
   it.each<[Opener, string]>([
     ['today', '/demo/today'],
-    ['events', '/demo/overview-stages-events'],
+    ['events', '/demo/events'],
     ['calendar', '/demo/calendar'],
     ['enquiry', '/demo/enquiries/enq-ifeoma-event?state=open-admin'],
   ])('goes back to %s at once with nothing typed', (opener, href) => {
@@ -566,6 +603,17 @@ describe('ways off the page', () => {
 
     expect(at(LEFT_BY)).toBeNull();
     expect(router.dismissTo).toHaveBeenCalledExactlyOnceWith(href);
+  });
+
+  it('goes back to the very page it was opened from, where that is still under it', () => {
+    const back = vi.fn();
+    const lets = openedFrom.keep({ under: () => ({ screen: 'today', pages: 1 }), back });
+    draw('empty', { opener: 'today' });
+    press('back');
+    lets();
+
+    expect(back).toHaveBeenCalledExactlyOnceWith(1);
+    expect(router.dismissTo).not.toHaveBeenCalled();
   });
 
   const ways: [string, () => void, () => unknown][] = [

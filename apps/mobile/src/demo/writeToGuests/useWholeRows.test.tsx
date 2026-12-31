@@ -53,9 +53,10 @@ function Name() {
 }
 
 function Chip() {
-  const { part } = useParts('to');
+  const { part, control } = useParts('to');
   useLayoutEffect(() => {
     part('line').onLayout(at(10, 36));
+    control('line/chip', () => undefined).onLayout(at(0, 8));
     part('line/who').onLayout(at(9, 18));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -102,10 +103,18 @@ function Message({ high }: { high: number }) {
   return null;
 }
 
-function Page({ on = true, chip = false, high = 111, reader = false, fit = 'one' }) {
+function Page({
+  on = true,
+  chip = false,
+  high = 111,
+  reader = false,
+  fit = 'one',
+  footCuts = false,
+}) {
   const page = useRef<BodyHandle>({ glideTo: glided } as unknown as BodyHandle);
   const now = useWholeRows({
     on,
+    footCuts,
     foot: 12,
     page,
     typedIn: useCallback(() => 'message', []),
@@ -385,5 +394,64 @@ describe('where the page may rest', () => {
   it('keeps the end of what is typed over the keys, and goes back for anything else', () => {
     expect([rows.rests?.at(120, 'typing'), rows.rests?.at(120, null)]).toEqual([150, 57]);
     expect([rows.rests?.at(90, 'hand'), rows.rests?.at(120, 'hand')]).toEqual([57, 150]);
+  });
+});
+
+describe('a page whose foot cuts as its head does (WG-13)', () => {
+  beforeEach(() => {
+    draw({ footCuts: true });
+    saw({ room: 120 });
+  });
+
+  it('takes no press on the row it cuts, and focus brings all of it first', () => {
+    expect([to.pointerEvents, email.pointerEvents]).toEqual(['auto', 'none']);
+    act(() => email.onPress());
+    expect([pressed.mock.calls, glided.mock.calls]).toEqual([[], [[57]]]);
+    saw({ y: 57 });
+    act(() => email.onPress());
+
+    expect(pressed.mock.calls).toEqual([['email']]);
+  });
+
+  it('shows nothing of that row at rest, and all there is of it while the page moves', () => {
+    expect(rows.cover).toBe(120 - 57);
+    saw({ y: 10 });
+    expect(rows.cover).toBe(0);
+    act(() => void rows.rests?.at(10, 'hand'));
+    expect(rows.cover).toBe(0);
+    saw({ y: 0 });
+    act(() => void rows.rests?.at(0, 'hand'));
+
+    expect(rows.cover).toBe(120 - 57);
+  });
+
+  it('is left at the words of a row that is taller than it, and shows none that it cuts', () => {
+    draw({ footCuts: true, chip: true });
+    saw({ room: 30 });
+    expect([rows.cover, rows.rests?.at(15, 'hand')]).toEqual([30 - 19, 19]);
+    draw({ chip: true });
+
+    expect([rows.cover, rows.rests?.at(15, 'hand')]).toEqual([0, 15]);
+  });
+
+  it('takes no press on a control it cuts in a row that is taller than it, and rests where it is whole', () => {
+    saw({ room: 50, y: 57 });
+    expect([email.pointerEvents, rows.rests?.at(57, 'hand')]).toEqual(['none', 60]);
+    expect(rows.rests?.at(57, 'typing')).toBe(57);
+    saw({ y: 60 });
+    expect(email.pointerEvents).toBe('auto');
+    draw();
+    saw({ y: 57 });
+
+    expect([email.pointerEvents, rows.rests?.at(57, 'hand')]).toEqual(['auto', 57]);
+  });
+
+  it('covers nothing where the last row in sight is whole, or with that not asked', () => {
+    saw({ room: 150 });
+    expect(rows.cover).toBe(0);
+    saw({ room: 120 });
+    draw();
+
+    expect([rows.cover, email.pointerEvents]).toEqual([0, 'auto']);
   });
 });

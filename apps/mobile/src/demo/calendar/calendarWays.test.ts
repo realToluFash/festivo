@@ -13,8 +13,9 @@ const diaries = [...new Set(STATES.map((state) => startOf(state).diary))];
 const rowsOf = (diary: Diary): Row[] =>
   [...daysOf(diary, 'all', (row) => rowTitle(row, EN), 'en-GB').values()].flat();
 const rows = diaries.flatMap(rowsOf);
+const NOW = new Date('2026-10-24T12:00:00Z');
 const said = (row: Row) => {
-  const way = wayOf(row);
+  const way = wayOf(row, NOW);
 
   return 'says' in way ? way.says : null;
 };

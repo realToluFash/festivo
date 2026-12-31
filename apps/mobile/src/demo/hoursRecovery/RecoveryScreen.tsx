@@ -4,7 +4,6 @@ import { ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { QuietButton, SecondaryButton } from '../../components/Buttons.tsx';
-import { PickerLayer, type Picking, pick } from '../../components/MomentPick.tsx';
 import { readOut } from '../../components/ReadOut.tsx';
 import { PageToast } from '../../components/Summary.tsx';
 import { Text } from '../../components/Text.tsx';
@@ -17,6 +16,7 @@ import {
 import { useLayout } from '../../layout/useLayout.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
+import { PickerLayer, type Picking, pick } from '../datePicker/MomentPick.tsx';
 import { goBack } from '../DemoScreen.tsx';
 import { type TimesDraft, draftOf, timesProblem } from '../shiftClock/clock.ts';
 import { HoursRowView, SummaryCard } from '../shiftClock/StaffHoursScreen.tsx';

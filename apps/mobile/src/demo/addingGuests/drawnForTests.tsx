@@ -202,7 +202,9 @@ export function Typed({
 }
 
 interface ScrollsProps extends DrawnProps {
-  onScroll?: (event: { nativeEvent: { contentOffset: { y: number } } }) => void;
+  onScroll?: (event: {
+    nativeEvent: { contentOffset: { y: number }; layoutMeasurement: { height: number } };
+  }) => void;
   onContentSizeChange?: (wide: number, tall: number) => void;
 }
 
@@ -219,7 +221,12 @@ function Scrolls({ ref, onScroll, onContentSizeChange, onLayout, ...props }: Scr
     onLayout?.({ nativeEvent: { layout: { width: 0, height: room } } });
     onContentSizeChange?.(0, content);
     const scrolled = () =>
-      told.current?.({ nativeEvent: { contentOffset: { y: view.scrollTop } } });
+      told.current?.({
+        nativeEvent: {
+          contentOffset: { y: view.scrollTop },
+          layoutMeasurement: { height: room },
+        },
+      });
     view.addEventListener('scroll', scrolled);
 
     return () => view.removeEventListener('scroll', scrolled);
@@ -240,18 +247,20 @@ function Scrolls({ ref, onScroll, onContentSizeChange, onLayout, ...props }: Scr
 function Notice({
   title,
   words,
+  says,
   further,
   actions = [],
   testID,
 }: {
   title?: string;
   words: string;
+  says?: string;
   further?: string;
   actions?: readonly { label: string; onPress: () => void; testID: string }[];
   testID: string;
 }) {
   return (
-    <div data-testid={testID}>
+    <div data-testid={testID} aria-label={says}>
       {[title, words, further].filter((part) => part != null).join(' ')}
       {actions.map(({ label, onPress, testID: id }) => (
         <button key={id} data-testid={id} onClick={onPress}>

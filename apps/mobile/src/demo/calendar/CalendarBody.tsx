@@ -1,9 +1,8 @@
 import type { CalendarMonth } from '@soirely/domain';
-import { type ReactNode, type RefObject, useMemo } from 'react';
+import { type ReactNode, type Ref, type RefObject, useMemo } from 'react';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useShell } from '../../components/settingsShell.ts';
 import type { CoverLayout } from '../../components/TodayCover.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { FirstEventCard } from '../FirstEventCard.tsx';
@@ -45,6 +44,8 @@ export interface BodyProps {
   gap: number;
   organisation: string;
   creates: boolean;
+  createRef: Ref<ViewInstance>;
+  onCreate: () => void;
   grid: RefObject<MonthHandle | null>;
   agenda: RefObject<AgendaHandle | null>;
   /** Where the reader left Agenda, for when it is drawn again. */
@@ -72,6 +73,8 @@ export function CalendarBody({
   gap,
   organisation,
   creates,
+  createRef,
+  onCreate,
   grid,
   agenda,
   leftRef,
@@ -79,7 +82,6 @@ export function CalendarBody({
   onSeen,
   renderEmpty,
 }: BodyProps) {
-  const { tell } = useShell();
   const insets = useSafeAreaInsets();
   const { month, view, show, load, days, diary, now, today, firstDay, topWeek, open } = calendar;
   const phone = layout === 'phone';
@@ -123,7 +125,8 @@ export function CalendarBody({
           wide={!phone}
           last={speech.story('seeItHere')}
           t={speech.t}
-          onCreate={() => tell('Create an event has its own design.')}
+          createRef={createRef}
+          onCreate={onCreate}
           testID="calendar.first"
         />
       ) : (

@@ -10,7 +10,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { startOf } from '../assistant/assistantModel.ts';
 import { AssistantProvider } from '../assistant/AssistantState.tsx';
 import { jewelled } from '../coverEditor/CoverEditorKit.tsx';
-import { EventBar, MoreSheet, useFrameWord } from '../events/EventFrame.tsx';
+import { EventBar, MoreSheet } from '../events/EventFrame.tsx';
 import { W } from '../events/EventsWords.ts';
 import {
   AtFirstLine,
@@ -21,7 +21,7 @@ import {
   useMarkSize,
   useTextScale,
 } from '../overviewStages/StageMarks.tsx';
-import { toEvents } from '../overviewStages/toEvents.ts';
+import { useBehind } from '../overviewStages/useBehind.ts';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { EventNamed } from '../overviewStages/EventNamed.tsx';
 import { useAssistantWord } from '../overviewStages/useAssistantWord.ts';
@@ -75,22 +75,22 @@ export function PageBar({
 }) {
   const { t } = useSpeech();
   const { worded, widthOf } = useAssistantWord();
-  const word = useFrameWord();
-  useSystemBack(true, toEvents);
+  const behind = useBehind();
+  useSystemBack(true, behind.onPress);
 
   return (
     <View style={styles.bar} onLayout={widthOf('bar')}>
       <Pressable
-        onPress={toEvents}
+        onPress={behind.onPress}
         onLayout={widthOf('back')}
         style={({ pressed }) => [styles.back, !goesBack && styles.gone, pressed && styles.pressed]}
         accessibilityRole="button"
-        accessibilityLabel={word('backToEvents')}
+        accessibilityLabel={behind.heard}
         testID="demo.seatingRoom.back"
       >
         <Glyph name="back" size={20} ink={tokens.colorInk} weight={2.4} />
         <BarWords size={15} weight="semibold">
-          {word('events')}
+          {behind.name}
         </BarWords>
       </Pressable>
       <View style={styles.ends}>

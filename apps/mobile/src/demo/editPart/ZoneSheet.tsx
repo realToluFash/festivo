@@ -29,7 +29,7 @@ export function ZoneSheet({
       title={t('eventForm.timeZone')}
       search={t('orgGeneral.searchTimezone')}
       found={(sought) => {
-        const rows = pickerRows(zones, value, sought, language === 'es' ? 'en' : language);
+        const rows = pickerRows(zones, value, sought, language);
 
         return {
           rows: rows.map(({ id, title, line }) => ({ key: id, title, line })),

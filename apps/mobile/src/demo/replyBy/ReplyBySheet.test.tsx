@@ -3,7 +3,8 @@ import { type ComponentProps, type ReactNode, type Ref, act, useImperativeHandle
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { Picking } from '../../components/MomentPick.tsx';
+import { LinkOpens, linkOpening } from '../datePicker/linkOpens.ts';
+import type { Picking } from '../datePicker/MomentPick.tsx';
 import { heardInOrder, heardOf, shell } from '../addingGuests/drawnForTests.tsx';
 import type { Layout } from '../guestList/guestListRules.ts';
 import type { ReplyByEvent } from './replyByLines.ts';
@@ -29,7 +30,7 @@ vi.mock('expo-router', async () => (await drawn()).ROUTER);
 vi.mock('../../components/Field.tsx', async () => (await drawn()).FIELD);
 vi.mock('../../components/ListPicker.tsx', () => ({ ListPicker: () => null }));
 vi.mock('../../components/MessageMarks.tsx', () => ({ MessageGlyph: () => null }));
-vi.mock('../../components/MomentPick.tsx', () => ({
+vi.mock('../datePicker/MomentPick.tsx', () => ({
   pick: (picking: Picking, hold: (picking: Picking) => void) => {
     seen.opened.push({ field: picking.field.date, opensOn: picking.opensOn?.date });
     hold(picking);
@@ -208,6 +209,18 @@ describe('Reply by with no date yet (sc-190521)', () => {
       { field: '', opensOn: '2026-10-24' },
       { field: '', opensOn: '2026-10-25' },
     ]);
+  });
+
+  it('opens the picker by itself, and once, from a link that opens on it', () => {
+    act(() =>
+      root.render(
+        <LinkOpens.Provider value={linkOpening({})}>
+          <ReplyBySheet event={EVENT} language="en" saving="none" onSave={saved} onClose={closed} />
+        </LinkOpens.Provider>,
+      ),
+    );
+    expect(seen.opened).toEqual([{ field: '', opensOn: '2026-10-24' }]);
+    expect(seen.covered).toBe(true);
   });
 
   it('shows the chosen day and what guests will read, and saves it once', () => {

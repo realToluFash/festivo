@@ -80,6 +80,7 @@ vi.mock('react-native', async () => {
   type Told = (event: { nativeEvent: { layout: { y: number; height: number } } }) => void;
 
   return {
+    Platform: { OS: 'ios' },
     Pressable: Pressed,
     StyleSheet: { create: (styles: unknown) => styles },
     View: ({ onLayout, ...rest }: { onLayout?: Told; testID?: string }) => {
@@ -102,12 +103,13 @@ vi.mock('../../components/ReadOut.tsx', () => ({
   readOut: (words: string) => device.heard.push(words),
 }));
 vi.mock('../../components/Text.tsx', () => ({ Text: Drawn }));
-vi.mock('../../components/Screen.tsx', () => ({ useWindowOrigin: () => 0 }));
+vi.mock('../../components/Screen.tsx', () => ({ SETTLED_MS: 0, useWindowOrigin: () => 0 }));
 vi.mock('../../components/keyboardWatch.ts', () => ({
   putKeysAway: () => undefined,
   useKeysUp: () => device.keysUp,
 }));
 vi.mock('../../components/screenReaderFocus.ts', () => ({
+  moveScreenReaderFocus: () => undefined,
   useScreenReaderOn: () => device.reader,
   screenReaderHolds: () => Promise.resolve(false),
 }));
@@ -119,6 +121,8 @@ vi.mock('../coverEditor/CoverEditorKit.tsx', () => ({
     <p data-testid={testID}>{words}</p>
   ),
 }));
+vi.mock('../BandPlace.tsx', () => ({ useBandPlace: () => ({ moving: null, spared: true }) }));
+vi.mock('../Measured.tsx', () => ({ Measured: () => null }));
 vi.mock('../WholeLine.tsx', () => ({ Wording: Drawn }));
 vi.mock('../FieldHint.tsx', () => ({ FieldHint: () => null }));
 vi.mock('../overviewStages/StageMarks.tsx', () => ({
@@ -168,8 +172,10 @@ vi.mock('./WriteLayer.tsx', () => ({
   useKeysAtFoot: () => device.keys,
   useWholeWindow: () => ({ width: 375, height: 667 }),
 }));
+vi.mock('./WriteToBand.tsx', () => ({ BandRow: () => null, ToBand: () => null }));
 vi.mock('./WriteParts.tsx', () => ({
   BarPill: Pressed,
+  BarTitle: () => null,
   ErrorLine: () => null,
   HelpLine: ({ words }: { words: string }) => <p data-testid="editing">{words}</p>,
   LinkButton: Pressed,
@@ -206,6 +212,12 @@ function Box({ flow, asOf }: { flow: Flow; asOf: string | null }) {
       flow={flow}
       act={(one) => done.push(one)}
       asOf={asOf}
+      retry={{
+        again: () => undefined,
+        busy: false,
+        still: false,
+        held: { keys: false, reader: false },
+      }}
       typing={false}
       chipRef={none}
       toRef={none}

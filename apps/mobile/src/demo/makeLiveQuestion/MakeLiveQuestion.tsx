@@ -63,9 +63,11 @@ import {
   brokenWhereNeeded,
 } from './makeLiveQuestionRules.ts';
 import { BREAKS, CONFIRM_LINE } from './makeLiveQuestionWords.ts';
+import { closesUnheard } from './closesUnheard.ts';
 import { useQuestionScroll } from './useQuestionScroll.ts';
 import { useQuestionSize } from './useQuestionSize.ts';
 
+const PLACE = 'demo.makeLive.place';
 const UNDER_STATUS = 12;
 const TITLE = 20;
 const LINE = 15;
@@ -111,34 +113,36 @@ export function MakeLiveQuestion({
   useOpenSheet(open, onKeep, ask.at === 'making');
 
   return (
-    <Modal
-      visible={shown}
-      transparent
-      animationType={reduced ? 'none' : 'fade'}
-      supportedOrientations={TURNS_WITH_THE_APP}
-      statusBarTranslucent
-      navigationBarTranslucent
-      onRequestClose={onKeep}
-      onDismiss={gone}
-    >
-      {Platform.OS === 'android' && <SilentWindowName />}
-      <EscapeAsBack />
-      {open && (
-        <Grown.Provider value={drawnIn == null ? grown : drawnIn.textScale / fontScale}>
-          <InWindow drawnIn={drawnIn}>
-            <Question
-              ask={ask}
-              name={name}
-              language={language}
-              atEnd={atEnd}
-              drawnIn={drawnIn}
-              onKeep={onKeep}
-              onConfirm={onConfirm}
-            />
-          </InWindow>
-        </Grown.Provider>
-      )}
-    </Modal>
+    <View style={styles.place} pointerEvents={closesUnheard() ? 'none' : 'auto'} testID={PLACE}>
+      <Modal
+        visible={shown}
+        transparent
+        animationType={reduced ? 'none' : 'fade'}
+        supportedOrientations={TURNS_WITH_THE_APP}
+        statusBarTranslucent
+        navigationBarTranslucent
+        onRequestClose={onKeep}
+        onDismiss={gone}
+      >
+        {Platform.OS === 'android' && <SilentWindowName />}
+        <EscapeAsBack />
+        {open && (
+          <Grown.Provider value={drawnIn == null ? grown : drawnIn.textScale / fontScale}>
+            <InWindow drawnIn={drawnIn}>
+              <Question
+                ask={ask}
+                name={name}
+                language={language}
+                atEnd={atEnd}
+                drawnIn={drawnIn}
+                onKeep={onKeep}
+                onConfirm={onConfirm}
+              />
+            </InWindow>
+          </Grown.Provider>
+        )}
+      </Modal>
+    </View>
   );
 }
 
@@ -538,6 +542,7 @@ function Busy({ children }: { children: string }) {
 }
 
 const styles = StyleSheet.create({
+  place: { position: 'absolute' },
   outside: { flex: 1, alignItems: 'center', backgroundColor: tokens.colorBorder },
   window: { overflow: 'hidden' },
   scrim: {

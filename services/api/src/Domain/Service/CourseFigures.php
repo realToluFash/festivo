@@ -23,6 +23,8 @@ use App\Entity\User;
 use App\Enum\ItemState;
 use App\Enum\OwedReason;
 use App\Enum\PlateStage;
+use App\Repository\SeatingPlanRepository;
+use App\Repository\SeatingSectionRepository;
 use App\Repository\ServiceFiringRepository;
 use App\Repository\ServiceItemRepository;
 use App\Repository\ServicePlateRepository;
@@ -51,6 +53,8 @@ final readonly class CourseFigures
         private ServingTables $servingTables,
         private ServingStationsInterface $servingStations,
         private ServiceTables $serviceTables,
+        private SeatingPlanRepository $seatingPlanRepository,
+        private SeatingSectionRepository $seatingSectionRepository,
         private ServicePlateRepository $servicePlateRepository,
         private ServiceItemRepository $serviceItemRepository,
         private ServiceTrayRepository $serviceTrayRepository,
@@ -126,8 +130,13 @@ final readonly class CourseFigures
             ++$counts[$status];
         }
 
+        $plan = $this->seatingPlanRepository->findOneForEvent($event);
         $sections = [];
         $toServeSince = [];
+
+        foreach (null === $plan ? [] : $this->seatingSectionRepository->findInPlan($plan) as $section) {
+            $sections[$section->getId()->toRfc4122()] = ['section' => $section, 'people' => $this->serviceTables->onSection($section), 'due' => 0, 'served' => 0, 'toServe' => 0, 'onTray' => 0];
+        }
 
         foreach ($tables as $table) {
             if (null === $table->section) {
@@ -135,7 +144,6 @@ final readonly class CourseFigures
             }
 
             $sectionId = $table->section->getId()->toRfc4122();
-            $sections[$sectionId] ??= ['section' => $table->section, 'people' => $this->serviceTables->onSection($table->section), 'due' => 0, 'served' => 0, 'toServe' => 0, 'onTray' => 0];
 
             foreach ($table->guests as $at) {
                 $id = $at['guest']->getId()->toRfc4122();

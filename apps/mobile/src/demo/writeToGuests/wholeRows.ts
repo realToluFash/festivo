@@ -7,8 +7,12 @@ export interface Span {
 export type Spans = ReadonlyMap<string, Span>;
 
 export const MESSAGE = 'message';
+/** The offline band, where the page has it. */
+export const BAND = 'band';
 export const MESSAGE_CARET = `${MESSAGE}/box/caret`;
 const WHO_IT_IS_TO = '/who';
+/** When its count is taken again. */
+export const RECOUNTS = 'recounts';
 
 export interface Row extends Span {
   parts: readonly Span[];
@@ -29,14 +33,19 @@ export function inPage(places: Spans): Spans {
   return new Map([...places].map(([at, { high }]) => [at, { y: topOf(at.split('/')), high }]));
 }
 
-export function rowsIn(spans: Spans, controls: ReadonlySet<string>): readonly Row[] {
+export function rowsIn(
+  spans: Spans,
+  controls: ReadonlySet<string>,
+  atWords = false,
+): readonly Row[] {
+  const isPart = (at: string) =>
+    controls.has(at) || (atWords && (at.endsWith(WHO_IT_IS_TO) || at.endsWith(RECOUNTS)));
+
   return [...spans]
     .filter(([at]) => rowOf(at) === at && at !== MESSAGE)
     .map(([row, span]) => ({
       ...span,
-      parts: [...spans].flatMap(([at, part]) =>
-        controls.has(at) && rowOf(at) === row ? [part] : [],
-      ),
+      parts: [...spans].flatMap(([at, part]) => (isPart(at) && rowOf(at) === row ? [part] : [])),
     }))
     .sort((one, other) => one.y - other.y);
 }
@@ -80,8 +89,28 @@ export function cutByHead(
   return wholes.find((one) => y > heldAt(one, room) + slack && y < endOf(one) - SLACK) ?? null;
 }
 
+/** The first that starts in sight and ends under the foot. One the page is at the top of stays: without it nothing would be in sight. */
+export function cutByFoot(wholes: readonly Span[], y: number, room: number): Span | null {
+  const foot = y + room;
+
+  return (
+    wholes.find(
+      (one) => one.y > Math.max(0, y) + SLACK && one.y < foot && endOf(one) > foot + SLACK,
+    ) ?? null
+  );
+}
+
+export function isPast(one: Span | undefined, y: number): boolean {
+  return one != null && endOf(one) <= y + SLACK;
+}
+
 export function isInSight(one: Span, y: number, room: number, slack = SLACK): boolean {
   return y <= one.y + slack && one.y + Math.min(one.high, room) <= y + room + SLACK;
+}
+
+/** Some of it is in sight and some is not. */
+export function isCut(one: Span, y: number, room: number): boolean {
+  return one.y < y + room - SLACK && endOf(one) > y + SLACK && !isInSight(one, y, room, NUDGE);
 }
 
 export function within(one: Span, cut: Span): boolean {
@@ -108,6 +137,22 @@ export function restAt(
   return typed || (byHand && on - y < y - back) ? on : back;
 }
 
+/** Where a page at rest on a row taller than it has all of the control that its foot cuts there. */
+export function atWholeControl(
+  wholes: readonly Span[],
+  controls: readonly Span[],
+  y: number,
+  room: number,
+): number {
+  const tall = wholes.find(
+    (one) => one.high > room + SLACK && y >= one.y - SLACK && y < endOf(one) - SLACK,
+  );
+  const held = tall == null ? [] : controls.filter((one) => within(one, tall));
+  const low = cutByFoot(held, y, room);
+
+  return low == null ? y : Math.min(low.y, endOf(low) - room);
+}
+
 export function blankUnder(wholes: readonly Span[], content: number, room: number): number {
   const end = content - room;
   const cut = end > SLACK ? cutByHead(wholes, end, room) : null;
@@ -124,5 +169,5 @@ export function showing(
   if (isInSight(one, y, room)) return null;
   if (y > one.y || one.high > room) return one.y;
 
-  return wholes.find((each) => each.y >= endOf(one) - room)?.y ?? one.y;
+  return wholes.find((each) => each.y >= endOf(one) - room && each.y <= one.y)?.y ?? one.y;
 }

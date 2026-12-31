@@ -10,7 +10,7 @@ import {
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { Picking } from '../../components/MomentPick.tsx';
+import type { Picking } from '../datePicker/MomentPick.tsx';
 import { shell } from '../addingGuests/drawnForTests.tsx';
 import type { PillButton } from '../coverEditor/CoverEditorKit.tsx';
 import type { NoticeCard } from '../guestPage/GuestPageParts.tsx';
@@ -89,7 +89,7 @@ vi.mock('../../components/Title.tsx', async () => ({ Title: (await drawn()).Draw
 vi.mock('@react-native-community/datetimepicker', () => ({
   DateTimePickerAndroid: { dismiss: vi.fn() },
 }));
-vi.mock('../../components/MomentPick.tsx', () => ({
+vi.mock('../datePicker/MomentPick.tsx', () => ({
   pick: (picking: Picking, hold: (picking: Picking) => void) => hold(picking),
   PickerLayer: ({ picking, onClose }: { picking: Picking; onClose: () => void }) => {
     useEffect(

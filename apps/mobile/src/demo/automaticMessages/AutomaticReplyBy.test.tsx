@@ -3,7 +3,7 @@ import { type ComponentProps, type ReactNode, act } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { Picking } from '../../components/MomentPick.tsx';
+import type { Picking } from '../datePicker/MomentPick.tsx';
 import { heardInOrder, shell, touchIsKept } from '../addingGuests/drawnForTests.tsx';
 import type { Layout } from '../guestList/guestListRules.ts';
 import { PhoneFoot, TabFade } from '../phoneFoot.tsx';
@@ -35,7 +35,7 @@ vi.mock('../../components/Field.tsx', async () => (await drawn()).FIELD);
 vi.mock('../../components/Glyph.tsx', () => ({ Glyph: () => null }));
 vi.mock('../../components/ListPicker.tsx', () => ({ ListPicker: () => null }));
 vi.mock('../../components/MessageMarks.tsx', () => ({ MessageGlyph: () => null }));
-vi.mock('../../components/MomentPick.tsx', () => ({
+vi.mock('../datePicker/MomentPick.tsx', () => ({
   pick: (picking: Picking) => picking.take({ ...picking.field, date: seen.picks }),
   PickerLayer: () => null,
   rememberOpener: () => undefined,

@@ -465,6 +465,7 @@ function Room({
   const openTable = tables.find((one) => one.key === open?.key) ?? null;
   const online = floor.freshness.state !== 'noConnection';
   const [queueChosen, setQueueChosen] = useState<string | null>(null);
+  const [queueShown, setQueueShown] = useState<string | null>(null);
   const [runOutRefused, setRunOutRefused] = useState<{ line: string; offline: boolean } | null>(
     null,
   );
@@ -480,11 +481,6 @@ function Room({
     onSaid: announce,
     onChanged: floor.retry,
   });
-  const queues = read.queues ?? [];
-  const queueSection =
-    queues.find((one) => one.section.id === queueChosen)?.section.id ??
-    queues.find((one) => one.places.length > 0)?.section.id ??
-    null;
 
   useReadOut(say, { answer: said });
 
@@ -933,8 +929,7 @@ function Room({
         queue={
           read.manage && phase !== 'ended'
             ? {
-                selected: queueSection,
-                sections: queues.map((one) => one.section.id),
+                selected: queueShown,
                 onSelect: setQueueChosen,
                 renderPanel: (withList) => (
                   <ServiceQueue
@@ -944,6 +939,7 @@ function Room({
                     layout={layout}
                     section={queueChosen}
                     onSection={setQueueChosen}
+                    onShown={setQueueShown}
                     withList={withList}
                   />
                 ),
