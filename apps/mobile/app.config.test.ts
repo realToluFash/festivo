@@ -1,8 +1,12 @@
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import configPlugins from 'expo/config-plugins';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import configPlugins, { type AndroidConfig } from 'expo/config-plugins';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+type AndroidManifest = AndroidConfig.Manifest.AndroidManifest;
 
 async function androidConfig() {
   vi.resetModules();
@@ -69,6 +73,60 @@ describe('Android predictive Back', () => {
 
     expect(await readFile(resource, 'utf8')).toContain(
       `<bool name="soirely_predictive_back">${enabled}</bool>`,
+    );
+  });
+});
+
+describe('the camera the door scanner opens (sc-223730)', () => {
+  // An android/ left by an earlier prebuild would be read in place of the template.
+  let emptyProject: string;
+
+  beforeEach(async () => {
+    emptyProject = await mkdtemp(join(tmpdir(), 'soirely-config-'));
+  });
+
+  afterEach(async () => {
+    await rm(emptyProject, { recursive: true });
+  });
+
+  async function compiled(platform: 'android' | 'ios') {
+    vi.resetModules();
+    const { default: config } = await import('./app.config.ts');
+    const { compileModsAsync, withPlugins } = configPlugins;
+    const withRoot = {
+      ...config,
+      _internal: { projectRoot: fileURLToPath(new URL('.', import.meta.url)) },
+    };
+
+    const plugins = config.plugins as Parameters<typeof withPlugins>[1];
+
+    return compileModsAsync(withPlugins(withRoot, plugins), {
+      projectRoot: emptyProject,
+      platforms: [platform],
+      introspect: true,
+      ignoreExistingNativeFiles: true,
+    });
+  }
+
+  it('is asked for in the Android manifest, and the microphone is kept out', async () => {
+    const { _internal } = await compiled('android');
+    const { manifest } = _internal?.modResults.android.manifest as AndroidManifest;
+    const entries = (name: string) =>
+      (manifest['uses-permission'] ?? [])
+        .map((permission) => permission.$)
+        .filter((permission) => permission['android:name'] === `android.permission.${name}`);
+
+    expect(entries('CAMERA')).toEqual([{ 'android:name': 'android.permission.CAMERA' }]);
+    expect(entries('RECORD_AUDIO')).toEqual([
+      { 'android:name': 'android.permission.RECORD_AUDIO', 'tools:node': 'remove' },
+    ]);
+  });
+
+  it('keeps its reason on iOS', async () => {
+    const { ios } = await compiled('ios');
+
+    expect(ios?.infoPlist?.NSCameraUsageDescription).toBe(
+      'Soirely uses the camera to scan the codes guests show at the door.',
     );
   });
 });

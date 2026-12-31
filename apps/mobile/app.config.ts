@@ -58,6 +58,8 @@ const verifiedLinks = [
   ...(webLink == null ? [] : [{ scheme: 'https', host: webLink.host, pathPrefix: '/d/' }]),
 ];
 
+const cameraPermission = 'Soirely uses the camera to scan the codes guests show at the door.';
+
 const config: ExpoConfig = {
   name: 'Soirely',
   slug: 'soirely',
@@ -143,15 +145,16 @@ const config: ExpoConfig = {
     [
       'expo-camera',
       {
-        cameraPermission: 'Soirely uses the camera to scan the codes guests show at the door.',
+        cameraPermission,
         microphonePermission: false,
         recordAudioAndroid: false,
       },
     ],
     // The system's photo picker needs no library access, so nothing asks for it.
+    // A false cameraPermission here strips the camera from the whole Android app, the door scanner included (sc-223730).
     [
       'expo-image-picker',
-      { photosPermission: false, cameraPermission: false, microphonePermission: false },
+      { photosPermission: false, cameraPermission, microphonePermission: false },
     ],
     [
       'expo-splash-screen',
