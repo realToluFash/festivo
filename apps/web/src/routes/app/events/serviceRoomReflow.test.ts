@@ -68,9 +68,17 @@ describe('Service’s Plan, List and panel where two columns do not fit (sc-2151
     const asks = (table: string) => cssRule(`.sr-table:where(${table}) th:nth-child(4)`, SHEET);
     expect(asks(`[data-behind='minutes']:lang(pt)`)).toContain('width: 10.75rem;');
     expect(asks(`[data-behind='minutes']:lang(es)`)).toContain('width: 10.8125rem;');
-    expect(asks(`[data-behind='hundreds']:is(:lang(es), :lang(pt))`)).toContain(
-      'width: 11.1875rem;',
-    );
+    expect(asks(`[data-behind='hundreds']:lang(es)`)).toContain('width: 11.1875rem;');
+    expect(asks(`[data-behind='hundreds']:lang(pt)`)).toContain('width: 10.9375rem;');
+  });
+
+  it('gives Portuguese’s Behind from 100 minutes half of State’s right padding (sc-215199)', () => {
+    expect(
+      cssRule(
+        `.sr-table:where([data-behind='hundreds']:lang(pt)) :is(th, td):where(:nth-child(4))`,
+        SHEET,
+      ),
+    ).toContain('padding-right: var(--spaceXxs);');
   });
 
   it('never makes a name’s button narrower than its longest word, except in a block', () => {

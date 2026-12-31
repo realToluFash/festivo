@@ -714,8 +714,17 @@
   width: 10.8125rem;
 }
 
-.sr-table:where([data-behind='hundreds']:is(:lang(es), :lang(pt))) th:nth-child(4) {
+.sr-table:where([data-behind='hundreds']:lang(es)) th:nth-child(4) {
   width: 11.1875rem;
+}
+
+/* sc-215199: Portuguese has no room left for that width, its other columns being at their narrowest, so State gives up half its right padding instead. :where keeps this below the padding of List's blocks. */
+.sr-table:where([data-behind='hundreds']:lang(pt)) th:nth-child(4) {
+  width: 10.9375rem;
+}
+
+.sr-table:where([data-behind='hundreds']:lang(pt)) :is(th, td):where(:nth-child(4)) {
+  padding-right: var(--spaceXxs);
 }
 
 .sr-fit {
