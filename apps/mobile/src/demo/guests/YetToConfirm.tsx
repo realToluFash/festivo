@@ -55,12 +55,14 @@ export function YetToConfirm({
         accessibilityLabel={`${title}, ${count}. ${days}`}
         style={styles.head}
       >
-        <Text size={18} weight="bold" accessible={false} style={styles.title}>
-          {title}
-          <Text size={18} weight="semibold" accessible={false} style={styles.count}>
-            {` · ${count}`}
+        <View style={styles.titles}>
+          <Text size={18} weight="bold" accessible={false} style={styles.title}>
+            {`${title} ·`}
           </Text>
-        </Text>
+          <Text size={18} weight="semibold" accessible={false} style={styles.count}>
+            {count}
+          </Text>
+        </View>
         <Text size={15} weight="medium" accessible={false} style={styles.days}>
           {days}
         </Text>
@@ -126,8 +128,14 @@ export function YetToConfirm({
 
 const styles = StyleSheet.create({
   head: { gap: tokens.spaceXxs, paddingBottom: tokens.spaceXs },
+  titles: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 5 },
   title: { letterSpacing: -0.18, lineHeight: 18 * 1.25 },
-  count: { color: tokens.colorInkSecondary, fontVariant: ['tabular-nums'] },
+  count: {
+    color: tokens.colorInkSecondary,
+    fontVariant: ['tabular-nums'],
+    letterSpacing: -0.18,
+    lineHeight: 18 * 1.25,
+  },
   days: { color: tokens.colorInkSecondary, lineHeight: 15 * 1.4 },
   nobody: { paddingTop: tokens.spaceXs, lineHeight: 15 * 1.45 },
   reach: { marginHorizontal: -10 },
