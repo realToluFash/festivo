@@ -401,6 +401,7 @@ function RosterView({
   const lit = panel != null && panel.kind !== 'add' ? panel.id : null;
 
   function update() {
+    if (staffErased) return;
     const title = editing == null ? RW.add : RW.edit;
     const drafting = panel?.kind === 'add' || panel?.kind === 'edit';
     const losing = refused || (drafting && draftChanged(draft, draftOf(editing)));

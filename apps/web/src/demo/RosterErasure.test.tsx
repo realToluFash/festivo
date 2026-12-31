@@ -183,6 +183,34 @@ describe('the staffing erased while the Roster is open (sc-213640)', () => {
     await erasedWithFocus();
   });
 
+  it.each([
+    ['staffErasedDraft', 'Add a person', 'Add a person', /^Add/],
+    ['staffErasedEdit', 'Edit Kunle Ajayi', 'Edit', /^Save/],
+  ])(
+    'keeps the refusal under %s closed when the update arrives after Close',
+    SLOW,
+    async (state, draft, title, save) => {
+      await open(state);
+      vi.useFakeTimers();
+      fireEvent.click(screen.getByRole('button', { name: UPDATE_WORDS.send }));
+      fireEvent.click(within(form(draft)).getByRole('button', { name: save }));
+      expect(within(form(title)).getByRole('alert').textContent).toBe(NOTICE);
+      fireEvent.click(within(form(title)).getAllByRole('button', { name: 'Close' }).at(-1)!);
+      act(() => {
+        vi.advanceTimersByTime(100);
+      });
+      const heading = screen.getByRole('heading', { name: ERASED });
+      expect(document.activeElement).toBe(heading);
+      act(() => {
+        vi.advanceTimersByTime(UPDATE_MS);
+      });
+
+      expect(words()).not.toContain(NOTICE);
+      expect(heading.isConnected).toBe(true);
+      expect(document.activeElement).toBe(heading);
+    },
+  );
+
   it('still adds the person when no erasure ran', SLOW, async () => {
     await open('staffErasedDraft');
     fireEvent.click(within(form()).getByRole('button', { name: /^Add/ }));
