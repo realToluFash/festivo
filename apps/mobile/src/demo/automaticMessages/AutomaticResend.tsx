@@ -49,6 +49,8 @@ import { ON_ITS_WAY, Refused } from './AutomaticWhoGuest.tsx';
 import { LINE_KEPT, WhoHead, useWhoInset } from './AutomaticWhoHead.tsx';
 
 const GAP = 10;
+const PAD = 14;
+const EDGE = 2;
 /** Names given of those who still cannot be told, before See all. */
 const LEFT_NAMED = 2;
 /** What a Send counts for that began while the card was being counted again. */
@@ -146,7 +148,14 @@ export function ResendReview({
               <Refused words={foundWords(t, says, found)} testID="demo.automatic.resend.notice" />
             </View>
           )}
-          <Review resend={resend} who={who} setup={setup} act={act} hold={hold} />
+          <Review
+            resend={resend}
+            who={who}
+            setup={setup}
+            act={act}
+            hold={hold}
+            usable={seen === 0 ? Infinity : seen - foot - inset.paddingTop}
+          />
         </View>
       </ScreenScroll.Provider>
     </FootScroll>
@@ -262,12 +271,14 @@ function Review({
   setup,
   act,
   hold,
+  usable,
 }: {
   resend: Resend;
   who: Who;
   setup: Setup;
   act: (one: Act) => void;
   hold: Hold;
+  usable: number;
 }) {
   const speech = useWords();
   const { t } = speech;
@@ -275,10 +286,8 @@ function Review({
   const { receipt } = who;
   const nobody = says.people.length === 0 ? nobodyWords(speech, says) : null;
   const words = resendWords(speech, says, found);
-  const forms = useMemo(
-    () => formsOf(speech, receipt, opened.setup, opened.ticked),
-    [speech, receipt, opened],
-  );
+  const forms = useMemo(() => formsOf(speech, receipt, opened), [speech, receipt, opened]);
+  const { keeps, part, onPart } = useKept(usable);
   const pressedOn = useRef<number | null>(null);
   const checking = waits?.for === 'check';
   const send = () =>
@@ -305,16 +314,22 @@ function Review({
         </>
       ) : (
         <>
-          <Room forms={[...new Set(forms.map(({ title }) => title))]}>
+          <Room
+            forms={[...new Set(forms.map(({ title }) => title))]}
+            keeps={keeps}
+            onHigh={part.title}
+          >
             {(title) => (
               <Words size={18} weight="bold" figures accessible accessibilityRole="header">
                 {title ?? words.title}
               </Words>
             )}
           </Room>
-          <Words size={14} line={1.45} weight="medium" ink={INK2} accessible>
-            {t('eventMessages.who.alreadyOnPage')}
-          </Words>
+          <View onLayout={onPart('already')}>
+            <Words size={14} line={1.45} weight="medium" ink={INK2} accessible>
+              {t('eventMessages.who.alreadyOnPage')}
+            </Words>
+          </View>
         </>
       )}
       {nobody != null && !canBeChosen(setup, who) ? (
@@ -329,7 +344,7 @@ function Review({
           {nobody.channels}
         </Words>
       ) : (
-        <View style={styles.chips}>
+        <View style={styles.chips} onLayout={onPart('chips')}>
           {CHANNELS.map((channel) => (
             <ChannelChip
               key={channel}
@@ -346,7 +361,7 @@ function Review({
       {nobody != null ? (
         nobody.left != null && <Left left={nobody.left} all={namesAll} onAll={onAll} />
       ) : (
-        <Room forms={forms}>
+        <Room forms={forms} keeps={keeps} onHigh={part.explains}>
           {(form) => (
             <Explains
               words={form ?? words}
@@ -358,7 +373,7 @@ function Review({
           )}
         </Room>
       )}
-      <View style={styles.actions}>
+      <View style={styles.actions} onLayout={onPart('actions')}>
         {nobody == null && (
           <WideButton
             label={words.send}
@@ -483,19 +498,47 @@ function Left({ left, all, onAll }: { left: LeftWords; all: boolean; onAll: () =
   );
 }
 
-/** As tall as the tallest of all its forms, so that what stands under it stays put whichever is shown. */
+/** Whether the card keeps room for its tallest form: not where that would make it taller than what is in sight. It is told from the parts, which are the same height with the room and without it. */
+function useKept(usable: number) {
+  const [highs, setHighs] = useState({ title: 0, already: 0, chips: 0, explains: 0, actions: 0 });
+  type Part = keyof typeof highs;
+  const { part, onPart } = useMemo(() => {
+    const set = (one: Part) => (high: number) =>
+      setHighs((was) => (was[one] === high ? was : { ...was, [one]: high }));
+
+    return {
+      part: { title: set('title'), explains: set('explains') },
+      onPart:
+        (one: Part) =>
+        ({ nativeEvent }: LayoutChangeEvent) =>
+          set(one)(nativeEvent.layout.height),
+    };
+  }, []);
+  const parts = Object.values(highs);
+  const tall =
+    parts.reduce((sum, high) => sum + high, 0) + GAP * (parts.length - 1) + 2 * (PAD + EDGE);
+
+  return { keeps: tall <= usable, part, onPart };
+}
+
+/** As tall as the tallest of all its forms while it `keeps` room for them, so that what stands under it stays put whichever is shown. */
 function Room<Form>({
   forms,
+  keeps,
+  onHigh,
   children,
 }: {
   forms: readonly Form[];
+  keeps: boolean;
+  onHigh: (high: number) => void;
   children: (form: Form | null) => ReactNode;
 }) {
   const { fontScale } = useWindowDimensions();
   const [room, setRoom] = useState({ at: '', high: 0 });
+  useLayoutEffect(() => onHigh(room.high), [onHigh, room.high]);
 
   return (
-    <View style={{ minHeight: room.high }}>
+    <View style={{ minHeight: keeps ? room.high : 0 }}>
       <Measured>
         {forms.map((form, index) => (
           <View
@@ -539,8 +582,8 @@ const styles = StyleSheet.create({
   card: {
     maxWidth: 520,
     gap: GAP,
-    padding: 14,
-    borderWidth: 2,
+    padding: PAD,
+    borderWidth: EDGE,
     borderColor: tokens.colorAccent,
     borderRadius: 20,
     backgroundColor: tokens.colorCard,

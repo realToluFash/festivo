@@ -161,23 +161,31 @@ export function resendWords(speech: Speech, audience: Audience, found: Found | n
   };
 }
 
-/** What the last check can leave of a review: each way few enough to name, and the counts as they are drawn, with nobody unsure. */
+/** What the last check can leave of a review: each way few enough to name, the same people at another cost, and the counts as they are drawn, with nobody unsure. */
 function changedForms(speech: Speech, audience: Audience): ResendWords[] {
   const { ticked, people, left, uses, after } = audience;
-  const by: Channel = ticked.includes('sms') ? 'sms' : (ticked[0] ?? 'email');
+  const paid = ticked.filter((one) => one !== 'email');
+  const ways: readonly Channel[] = paid.length > 0 ? paid : ['email'];
   const longest = <One extends { name: string }>(those: readonly One[]) =>
     [...those].sort((a, b) => b.name.length - a.name.length);
-  const changed = (from: Audience['people'], gone: number, come: number): ResendWords => {
+  const changed = (
+    by: Channel,
+    from: Audience['people'],
+    gone: number,
+    come: number,
+  ): ResendWords => {
     const removed = from.slice(0, gone);
     const added = longest(left).slice(0, come);
     const now = uses + (by === 'email' ? 0 : Math.max(1, come));
+    const stay = people.filter((one) => !removed.includes(one));
+    const gains = by === 'email' || come > 0 ? null : stay.find((one) => !one.by.includes(by));
 
     return resendWords(
       speech,
       {
         ticked,
         people: [
-          ...people.filter((one) => !removed.includes(one)),
+          ...stay.map((one) => (one === gains ? { ...one, by: [...one.by, by] } : one)),
           ...added.map(({ id, name }) => ({ id, name, by: [by], unsure: false })),
         ],
         left: left.filter((one) => !added.includes(one)),
@@ -192,13 +200,15 @@ function changedForms(speech: Speech, audience: Audience): ResendWords[] {
     );
   };
   const few = [0, 1, NAMED];
-  const named = [longest(people), longest(people).reverse()].flatMap((from) =>
-    few.flatMap((gone) =>
-      few
-        .filter((come) => gone <= people.length && come <= left.length && gone + come > 0)
-        .filter((come) => people.length - gone + come > 0)
-        .map((come) => changed(from, gone, come))
-        .filter(({ counted }) => !counted),
+  const named = ways.flatMap((by) =>
+    [longest(people), longest(people).reverse()].flatMap((from) =>
+      few.flatMap((gone) =>
+        few
+          .filter((come) => gone <= people.length && come <= left.length)
+          .filter((come) => people.length - gone + come > 0)
+          .map((come) => changed(by, from, gone, come))
+          .filter(({ counted }) => !counted),
+      ),
     ),
   );
   const gone = people.length > NAMED + 1 ? 1 : 0;
@@ -206,29 +216,27 @@ function changedForms(speech: Speech, audience: Audience): ResendWords[] {
   if (come > left.length) return named;
   const all = countWords(speech.t, people.length + left.length, left.length, people.length);
 
-  return [...named, { ...changed(people, gone, come), people: all, unsure: null }];
+  return [
+    ...named,
+    ...ways.map((by) => ({ ...changed(by, people, gone, come), people: all, unsure: null })),
+  ];
 }
 
-/** All the review can say of whom it is about as it opens: by any of the channels, and what the last check can leave by those `opened` with. By other channels that can take more, and room for it would put Change it out of sight. */
-export function formsOf(
-  speech: Speech,
-  receipt: Receipt,
-  setup: Setup,
-  opened: readonly Channel[],
-): ResendWords[] {
+/** All the review can say of whom it is about as it opens: by any of the channels, and what the last check can leave by them. */
+export function formsOf(speech: Speech, receipt: Receipt, setup: Setup): ResendWords[] {
   const sent = sentOf(setup, receipt);
   if (sent == null) return [];
   const every = CHANNELS.reduce<readonly (readonly Channel[])[]>(
     (sets, channel) => [...sets, ...sets.map((ticked) => [...ticked, channel])],
     [[]],
   );
-  const forms = [
-    ...every
-      .map((ticked) => audienceOf(setup, sent, ticked))
-      .filter(({ people }) => people.length > 0)
-      .map((audience) => resendWords(speech, audience, null)),
-    ...changedForms(speech, audienceOf(setup, sent, opened)),
-  ];
+  const forms = every
+    .map((ticked) => audienceOf(setup, sent, ticked))
+    .filter(({ people }) => people.length > 0)
+    .flatMap((audience) => [
+      resendWords(speech, audience, null),
+      ...changedForms(speech, audience),
+    ]);
 
   return [...new Map(forms.map((form) => [JSON.stringify(form), form])).values()];
 }

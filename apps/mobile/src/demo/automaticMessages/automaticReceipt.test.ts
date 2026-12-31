@@ -416,13 +416,13 @@ const NOBODY: Readonly<Record<Language, readonly string[]>> = {
     'Ningún invitado puede recibir este mensaje. No se ha enviado nada.',
     'Aún no se puede avisar a nadie de este grupo (2)',
     'Añada primero una dirección de correo o un número de teléfono, o indique que ha avisado en persona. Pulse «Cambiarlo» para volver a «A quién ha llegado».',
-    'Canales seleccionados: Correo electrónico y SMS',
+    'Canales elegidos: Correo electrónico y SMS',
   ],
   fr: [
     'Aucun invité ne peut recevoir ce message. Rien n’a été envoyé.',
     'Impossible de prévenir qui que ce soit dans ce groupe (2)',
     'Ajoutez d’abord une adresse e-mail ou un numéro de téléphone, ou indiquez que vous avez prévenu la personne de vive voix. Appuyez sur «\u00a0Modifier\u00a0» pour revenir à «\u00a0Qui l’a reçu\u00a0».',
-    'Canaux sélectionnés\u00a0: E-mail et SMS',
+    'Canaux choisis\u00a0: E-mail et SMS',
   ],
   pt: [
     'Nenhum convidado pode receber esta mensagem. Nada foi enviado.',

@@ -27,6 +27,7 @@ const device = vi.hoisted(() => ({
   /** How tall a page is, by its test ID, as it is laid out again. */
   grow: {} as Record<string, ((height: number) => void) | undefined>,
   pageTall: 5000,
+  seen: 742,
   offset: 0,
   said: [] as string[],
   saysFor: 400,
@@ -160,7 +161,7 @@ vi.mock('react-native', () => ({
       device.grow[testID] = (height) => onContentSizeChange?.(393, height);
     });
     useEffect(() => {
-      onLayout?.({ nativeEvent: { layout: { height: 742 } } });
+      onLayout?.({ nativeEvent: { layout: { height: device.seen } } });
       device.grow[testID]?.(device.pageTall);
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
@@ -376,6 +377,7 @@ beforeEach(() => {
     places: {},
     scrolls: [],
     pageTall: 5000,
+    seen: 742,
     offset: 0,
     said: [],
     focus: [],
@@ -615,9 +617,15 @@ describe('the review of a resend', () => {
         has: [...one.children].at(-1)?.textContent?.length ?? 0,
       }));
 
+  const measured = () =>
+    [...there(`${REVIEW}.card`).querySelectorAll('[data-unheard="true"]')].map(
+      (one) => one.textContent,
+    );
+
   it.each(['resend', 'resend-long-name'] as const)(
     'keeps Send where it is in %s whichever channels are ticked',
     async (state) => {
+      device.seen = 5000;
       open(state);
       const at = rooms().map(({ least }) => least);
       expect(at).toHaveLength(2);
@@ -630,33 +638,67 @@ describe('the review of a resend', () => {
     },
   );
 
+  const CHECKED = [
+    'resend-people-change',
+    'resend-cost-changes',
+    'resend-both-change',
+    'resend-two-change',
+    'resend-five',
+  ] as const;
+
   it.each(
-    (
-      [
-        'resend-people-change',
-        'resend-cost-changes',
-        'resend-both-change',
-        'resend-two-change',
-        'resend-five',
-      ] as const
-    ).flatMap((state) =>
-      (['en', 'es', 'fr', 'pt'] as const).map((language) => [state, language] as const),
+    CHECKED.flatMap((state) =>
+      (['en', 'es', 'fr', 'pt'] as const).flatMap((language) =>
+        [
+          'nothing',
+          'whatsapp',
+          'sms',
+          'email',
+          'whatsapp, sms',
+          'whatsapp, email',
+          'whatsapp, sms, email',
+        ].map((first) => [state, language, first] as const),
+      ),
     ),
-  )('has room from the start for what the last check leaves in %s, in %s', async (state, words) => {
-    open(state, 'phone', words);
-    const at = rooms().map(({ least }) => least);
-    const measured = () =>
-      [...there(`${REVIEW}.card`).querySelectorAll('[data-unheard="true"]')].map(
-        (one) => one.textContent,
-      );
-    const taken = measured();
+  )(
+    'has room from the start for what the last check leaves in %s, in %s, after %s',
+    async (state, language, first) => {
+      device.seen = 5000;
+      open(state, 'phone', language);
+      const at = rooms().map(({ least }) => least);
+      const taken = measured();
+      for (const channel of first === 'nothing' ? [] : first.split(', ')) {
+        if (!(there(by(channel)) as HTMLButtonElement).disabled) press(by(channel));
+        await wait(COUNTED_MS);
+      }
+      press(SEND);
+      await wait(SAVED_MS);
+      if (first === 'nothing') expect(find(NOTICE)).not.toBeNull();
+      if (find(SEND) == null) return;
+
+      expect(measured()).toEqual(taken);
+      expect(rooms().map(({ least }) => least)).toEqual(at);
+      for (const { least, has } of rooms()) expect(has).toBeLessThanOrEqual(least);
+    },
+    15_000,
+  );
+
+  it('keeps no room where the card would be taller than what is in sight', async () => {
+    const least = () => rooms().map((one) => one.least);
+    device.seen = 5000;
+    open('resend-both-change');
+    const kept = least();
+    device.seen = 300;
+    open('resend-two-change');
+    const fits = least();
     press(SEND);
     await wait(SAVED_MS);
-    expect(find(NOTICE)).not.toBeNull();
-    expect(measured()).toEqual(taken);
 
-    expect(rooms().map(({ least }) => least)).toEqual(at);
-    for (const { least, has } of rooms()) expect(has).toBeLessThanOrEqual(least);
+    expect(kept.every((one) => one > 0)).toBe(true);
+    expect([fits, least()]).toEqual([
+      [0, 0],
+      [0, 0],
+    ]);
   });
 
   it('drops a Send that overlaps a count, or is held across it', async () => {

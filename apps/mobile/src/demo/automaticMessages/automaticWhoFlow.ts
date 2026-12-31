@@ -23,7 +23,7 @@ export type Pressed = 'send' | 'tell' | 'untell';
 
 export interface Resend {
   /** What the card takes its room for, once: a room that grew with what the last check found would move Send under the finger. */
-  opened: { setup: Setup; ticked: readonly Channel[] };
+  opened: Setup;
   ticked: readonly Channel[];
   /** What the card says: whom the channels it was last counted for tell. */
   says: Audience;
@@ -90,7 +90,7 @@ function resendOf(setup: Setup, who: Who, by?: readonly Channel[]): Resend | nul
   return says == null
     ? null
     : {
-        opened: { setup, ticked: says.ticked },
+        opened: setup,
         ticked: says.ticked,
         says,
         saying: 0,
@@ -103,7 +103,7 @@ function resendOf(setup: Setup, who: Who, by?: readonly Channel[]): Resend | nul
 const without = (ticked: readonly Channel[], channel: Channel) =>
   ticked.filter((one) => one !== channel);
 
-/** A channel stays ticked while it alone tells anybody: nothing is drawn for a resend to nobody. */
+/** A channel stays ticked while it alone tells anybody: only the last check leaves a resend to nobody. */
 export function isHeld(setup: Setup, who: Who, channel: Channel): boolean {
   const ticked = who.resend?.ticked ?? [];
 
@@ -272,7 +272,7 @@ function check(flow: Flow, who: Who, resend: Resend): Flow {
   if (found != null)
     return withResend(known, {
       // With nobody left Send is gone, and its room is taken again for when it is back.
-      opened: now.people.length === 0 ? { setup, ticked: resend.ticked } : resend.opened,
+      opened: now.people.length === 0 ? setup : resend.opened,
       says: now,
       saying: resend.saying + 1,
       waits: null,

@@ -225,7 +225,7 @@ describe('the review of a resend', () => {
       const flow = open(key);
       const after = answered(send(flow));
 
-      return [flow, after].map(({ live, who }) => who?.resend?.opened.setup === live.setup);
+      return [flow, after].map(({ live, who }) => who?.resend?.opened === live.setup);
     };
 
     expect(roomIn('resend-five')).toEqual([true, false]);
