@@ -109,7 +109,9 @@ export function ScanCodeScreen({
   const waits = reads && door.open == null;
   const hintWords = t('checkIn.scan.pointAtCode');
   const tells = door.list != null && (door.erased > 0 || offline != null);
-  const erasedNotice = <ErasedNotice count={Math.max(1, door.erased)} onGotIt={acts.gotIt} />;
+  const erasedNotice = (
+    <ErasedNotice count={Math.max(1, door.erased)} beside={turned} onGotIt={acts.gotIt} />
+  );
   const notice = !tells ? null : door.erased > 0 ? erasedNotice : <OfflineNotice door={door} />;
   const event = ended ? null : (
     <EventNamed
@@ -224,7 +226,13 @@ export function ScanCodeScreen({
   const result = (most: number) =>
     open == null ? (
       stop != null && (
-        <ResultCard key={`${layout}.${turned}`} stop most={most} footScrolls={stacked}>
+        <ResultCard
+          key={`${layout}.${turned}`}
+          stop
+          most={most}
+          noticed={tells}
+          footScrolls={stacked}
+        >
           {stop}
         </ResultCard>
       )
@@ -232,6 +240,7 @@ export function ScanCodeScreen({
       <ResultCard
         key={`${layout}.${turned}.${open.scan}`}
         most={most}
+        noticed={tells}
         footScrolls={stacked}
         stop={party == null}
         foot={
@@ -261,6 +270,11 @@ export function ScanCodeScreen({
       </ResultCard>
     );
 
+  const stackedCount = count != null && (
+    <View style={styles.fits} onLayout={onLaid('count')}>
+      <CountChip words={count} grows />
+    </View>
+  );
   const top = !stacked ? (
     <View style={[styles.top, { top: insets.top }]} pointerEvents="box-none">
       <CameraTop {...names} landscape={beside} />
@@ -276,7 +290,9 @@ export function ScanCodeScreen({
           maxHeight: Math.min(
             headMost(height, insets, hintTall),
             phone && tells
-              ? namesEnd + (laid.count?.height ?? 0) + STACK_GAPS + noticeTall
+              ? namesEnd +
+                  (turned ? STACK_GAP : (laid.count?.height ?? 0) + 2 * STACK_GAP) +
+                  noticeTall
               : Infinity,
           ),
         },
@@ -288,13 +304,7 @@ export function ScanCodeScreen({
       {phone ? (
         <PhoneStackedTop
           {...names}
-          count={
-            count == null ? null : (
-              <View style={styles.fits} onLayout={onLaid('count')}>
-                <CountChip words={count} grows />
-              </View>
-            )
-          }
+          count={turned || stackedCount === false ? null : stackedCount}
           strip={
             notice != null && (
               <View onLayout={onLaid('notice')} testID="scan.notice">
@@ -302,7 +312,12 @@ export function ScanCodeScreen({
               </View>
             )
           }
-          warning={event}
+          warning={
+            <>
+              {turned && stackedCount !== false && <View style={styles.chip}>{stackedCount}</View>}
+              {event}
+            </>
+          }
           hint={waits ? <Hint words={hintWords} grows /> : null}
           onNamesBottom={setNamesEnd}
         />
@@ -468,7 +483,7 @@ const EVENT_UNDER_BAR = 4;
 const UPRIGHT_PLACE = CAMERA_TOP + 36;
 const OFFLINE_TOP = UPRIGHT_HEAD_TOP + HINT + HEAD_GAP;
 const NAMED_CLEAR = 24;
-const STACK_GAPS = 2 * tokens.spaceMd;
+const STACK_GAP = tokens.spaceMd;
 const COLUMN_TOP = 22;
 const STACKED_RESULT = 0.6;
 

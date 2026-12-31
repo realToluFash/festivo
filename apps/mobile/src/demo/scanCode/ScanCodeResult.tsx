@@ -38,12 +38,15 @@ const FROM_TOP = 2;
 /** The white card a scan opens, or what stands in for the scanner: all of it over its foot scrolls, in the height it is given. Made shorter for a notice it stays so, or its actions would come up where Got it stood. */
 export function ResultCard({
   most,
+  noticed,
   foot,
   footScrolls,
   stop = false,
   children,
 }: {
   most: number;
+  /** A notice is up over the camera. */
+  noticed: boolean;
   foot?: ReactNode;
   /** Where a foot that stays would leave no room for what it is about. */
   footScrolls: boolean;
@@ -53,7 +56,9 @@ export function ResultCard({
   const layout = useShellLayout();
   const { bottom, left, right } = useSafeAreaInsets();
   const [least, setLeast] = useState(most);
-  if (most < least) setLeast(most);
+  const [held, setHeld] = useState(noticed);
+  if (noticed && !held) setHeld(true);
+  if (most < least || (!held && most > least)) setLeast(most);
   const whole = footScrolls || least < FOOT_STAYS_FROM;
   const [body, setBody] = useState({ room: 0, tall: 0, at: 0 });
   const scroll = useRef<ScrollViewInstance>(null);

@@ -43,13 +43,22 @@ export function OfflineNotice({ door }: { door: Door }) {
   return words == null ? null : <NoticeCard look="topaz" title={words} testID="scan.offline" />;
 }
 
-export function ErasedNotice({ count, onGotIt }: { count: number; onGotIt: () => void }) {
+export function ErasedNotice({
+  count,
+  beside,
+  onGotIt,
+}: {
+  count: number;
+  beside: boolean;
+  onGotIt: () => void;
+}) {
   const { t } = useSpeech();
 
   return (
     <NoticeCard
       look="topaz"
       {...erasedWords(t, count)}
+      beside={beside}
       fix={{ label: t('checkIn.gotIt'), onPress: onGotIt, testID: 'scan.erased.gotIt' }}
       testID="scan.erased"
     />

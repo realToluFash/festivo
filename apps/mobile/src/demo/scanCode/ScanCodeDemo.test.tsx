@@ -453,6 +453,40 @@ it.each(['guest', 'camera-refused'] as const)(
   },
 );
 
+it('gives the count’s room to the notice on a phone on its side, and scrolls the count after it', () => {
+  const under = () => find('scan.stackedUnder');
+  for (const state of ['erased', 'erased-party'] as const) {
+    shell.window = { width: 667, height: 375 };
+    shell.down = { 'scan.stackedTop': 0 };
+    shell.tall = { 'scan.stackedTop': 50, 'scan.notice': 72, 'scan.region': 132 };
+    draw(state);
+    const [notice, counted] = [find('scan.erased.gotIt'), find('scan.count')];
+
+    expect(under()?.contains(notice)).toBe(true);
+    expect(under()?.contains(counted)).toBe(true);
+    expect(notice?.compareDocumentPosition(counted as Element)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(Number(find('scan.region')?.getAttribute('data-most'))).toBe(50 + 10 + 72);
+    act(() => root.render(null));
+  }
+});
+
+it('stands a scanned result as tall as its link does, once the hint has left the region', () => {
+  const most = () => Number(find('scan.result')?.getAttribute('data-most'));
+  shell.window = { width: 852, height: 393 };
+  shell.tall = { 'scan.region': 156 };
+  draw('ready');
+  shell.tall = { 'scan.region': 125 };
+  nextCode();
+  const scanned = most();
+  act(() => root.render(null));
+  draw('guest');
+
+  expect(scanned).toBe(252);
+  expect(most()).toBe(scanned);
+});
+
 it('scrolls its buttons with what they are about on a phone on its side, however tall it is', () => {
   const inBody = () => find('scan.result.body')?.contains(find('scan.next'));
   draw('unknown');
