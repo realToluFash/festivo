@@ -62,4 +62,4 @@ class UnofferedFocusView(context: Context, appContext: AppContext) : ExpoView(co
   }
 }
 
-private fun View.isWithin(holder: View) = generateSequence<Any>(this) { (it as? View)?.parent }.any { it === holder }
+internal fun View.isWithin(holder: View) = generateSequence<Any>(this) { (it as? View)?.parent }.any { it === holder }

@@ -8,6 +8,7 @@ interface ScreenReaderFocus {
   hasHeaderExitView?: boolean;
   hasUnofferedFocusView?: boolean;
   hasWrittenOrderView?: boolean;
+  hasRetryFocusView?: boolean;
   /** Whether VoiceOver's or TalkBack's focus is on the view with this tag, or inside it. */
   holds(viewTag: number): Promise<boolean>;
   /** Android only, absent on older builds. Resolves true if TalkBack takes focus or already has focus on or inside the view, and false if the view is hidden or focus fails. */
@@ -33,6 +34,8 @@ interface ScreenReaderFocus {
   unwatchListFocus?: (viewTag: number) => Promise<void>;
   /** Android only, absent on older builds. Resolves true when the input's Tab link is set. */
   setInputNextFocusForward?: (viewTag: number, nextTag: number) => Promise<boolean>;
+  /** Android only, absent on older builds. Moves a keyboard's focus from the Try again with this tag to the `RetryFocusView` around it. */
+  holdRetryFocus?: (retryTag: number) => Promise<void>;
   claimDockedPanelFocus?: (openerTag: number) => Promise<boolean>;
   finishDockedPanelFocus?: (openerTag: number, stops: readonly number[]) => Promise<boolean>;
   cancelDockedPanelFocus?: (openerTag: number) => Promise<void>;
@@ -60,6 +63,19 @@ export const HeaderExitView: ComponentType<ViewProps> | null =
 export const WrittenOrderView: ComponentType<ViewProps> | null =
   Platform.OS === 'android' && screenReaderFocusModule?.hasWrittenOrderView === true
     ? requireNativeView('ScreenReaderFocus', 'WrittenOrderView')
+    : null;
+
+export const RetryFocusView: ComponentType<
+  ViewProps & {
+    asked: number;
+    pending: boolean;
+    retryId: string;
+    cardId: string;
+    rowPrefix: string;
+  }
+> | null =
+  Platform.OS === 'android' && screenReaderFocusModule?.hasRetryFocusView === true
+    ? requireNativeView('ScreenReaderFocus', 'RetryFocusView')
     : null;
 
 export const UnofferedFocusView: ComponentType<ViewProps & { headId?: string | undefined }> | null =
