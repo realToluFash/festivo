@@ -3,10 +3,8 @@ import { Link, Navigate, useParams, useSearchParams } from 'react-router';
 
 import { Glyph } from '../components/Glyph.tsx';
 import type { Tell } from '../components/SettingsParts.tsx';
-import { DemoBell } from './DemoBell.tsx';
 import { KeptArea, KeptHere } from './KeptOffline.tsx';
 import { clockWords } from './tabKept.ts';
-import { EventsShell } from './EventParts.tsx';
 import { EventSidebar } from './EventSidebar.tsx';
 import { type SampleEvent, sampleEvent } from './events.ts';
 import { Pill } from './GuestsParts.tsx';
@@ -59,6 +57,7 @@ import { STATIONS_EVENT } from './stations.ts';
 import { HoursLink, StaffingErased } from './StaffingErased.tsx';
 import { ERASED_CLOCK, STAFF_ERASED } from './staffingErased.ts';
 import { PanelFoot, PanelTop, Select, StaffTabs } from './Stations.tsx';
+import { StaffShell, StaffTop } from './StaffShell.tsx';
 import { useSwitcherStart } from './switcher.ts';
 import './guests.css';
 import './menu.css';
@@ -93,7 +92,8 @@ function JobsAt({ id, raw }: { id: string | undefined; raw: string | null }) {
 
   return (
     <KeptArea eventId={event.id} area="staff" at={clockWords(clockOfKitchen(), event.timeZone)}>
-      <EventsShell
+      <StaffShell
+        event={event}
         renderSide={(tell, covered) => (
           <EventSidebar
             event={event}
@@ -106,7 +106,7 @@ function JobsAt({ id, raw }: { id: string | undefined; raw: string | null }) {
         )}
       >
         {(tell) => <JobsView first={first} event={event} tell={tell} />}
-      </EventsShell>
+      </StaffShell>
     </KeptArea>
   );
 }
@@ -335,7 +335,7 @@ function JobsView({ first, event, tell }: { first: JobsStart; event: SampleEvent
               </li>
             </ol>
           </nav>
-          <DemoBell tell={tell} />
+          <StaffTop tell={tell} />
         </div>
         <header className="gs-top">
           <div className="mn-head">
