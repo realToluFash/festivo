@@ -1935,7 +1935,16 @@ function PaneConversation({
   const onePage = checkScrollsWhole(talk.columns, checking, fontScale);
   const pageView = useRef({ on: onePage });
   const held = useHeldStream(stream, toEnd, pageView);
-  const checkPage = useCheckPage(page, onePage);
+  const { draft } = talk.m;
+  const notSent = draft?.going === 'refused' || draft?.going === 'offline' ? draft.going : null;
+  const { subjectRef } = talk;
+  const subjectFocused = useCallback(() => subjectRef.current?.isFocused() === true, [subjectRef]);
+  const checkPage = useCheckPage(
+    page,
+    onePage,
+    draft?.unsure != null ? 'unsure' : notSent,
+    subjectFocused,
+  );
   const { settle: settleHeld } = held;
   useLayoutEffect(() => {
     pageView.current.on = onePage;
@@ -1952,6 +1961,7 @@ function PaneConversation({
         scrollEnabled={onePage}
         disableScrollViewPanResponder={!onePage}
         keyboardShouldPersistTaps="handled"
+        onScrollBeginDrag={onePage ? checkPage.keep : undefined}
         onLayout={checkPage.onLayout}
         onContentSizeChange={checkPage.onContentSizeChange}
       >
@@ -2003,7 +2013,16 @@ function PaneConversation({
             <HoldTop.Provider value={held.hold}>{parts.stream}</HoldTop.Provider>
           </HoldBox.Provider>
         </ScrollView>
-        {parts.foot != null && <View style={styles.paneFoot}>{parts.foot}</View>}
+        {parts.foot != null && (
+          <View
+            style={styles.paneFoot}
+            onLayout={checkPage.onFoot}
+            onFocus={checkPage.onFootFocus}
+            onBlur={checkPage.onFootBlur}
+          >
+            {parts.foot}
+          </View>
+        )}
       </ScrollView>
     </KeysClear>
   );
