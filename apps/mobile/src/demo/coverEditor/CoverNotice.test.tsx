@@ -84,16 +84,24 @@ vi.mock('../../components/Text.tsx', async () => {
 vi.mock('../../layout/useLayout.ts', () => ({ useWindowFrame: () => ({ width: 375 }) }));
 vi.mock('../overviewStages/StageMarks.tsx', () => ({
   AtFirstLine: () => null,
-  Words: () => null,
+  Words: ({
+    children,
+    accessibilityLabel,
+  }: {
+    children: ReactNode;
+    accessibilityLabel?: string;
+  }) => <i aria-label={accessibilityLabel}>{children}</i>,
   useStacked: () => true,
   useTextScale: () => SCALE,
 }));
 
+let host: HTMLElement;
 let root: Root;
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  root = createRoot(document.createElement('div'));
+  host = document.createElement('div');
+  root = createRoot(host);
 });
 
 afterEach(() => {
@@ -186,4 +194,13 @@ it('keeps the words over and under the description whole', () => {
 
   wholeAt(label, 15, 280);
   wholeAt(help, 13, 280);
+});
+
+it('says a notice as it is written where its breaks are held', () => {
+  act(() =>
+    root.render(<Notice kind="heed" words={'e-\u2060mails'} says="e-mails" testID="notice" />),
+  );
+
+  expect(host.textContent).toContain('e-\u2060mails');
+  expect(host.querySelector('[aria-label]')?.ariaLabel).toBe('e-mails');
 });

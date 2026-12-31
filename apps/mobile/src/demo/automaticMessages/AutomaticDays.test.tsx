@@ -87,6 +87,12 @@ describe('a day inside a sentence stays on one line (AM-14)', () => {
     const said = draw(<>{notice()}</>, language);
     expect(said).toContain(kept(DAY[language]));
     expect(said).not.toContain(DAY[language]);
+    expect(host.querySelector('[aria-label]')?.ariaLabel).toContain(DAY[language]);
+  });
+
+  it.each(['fr', 'pt'] as const)('with e-mail whole beside it, in %s', (language) => {
+    expect(draw(<>{notice()}</>, language)).toContain('e-\u2060mails');
+    expect(host.querySelector('[aria-label]')?.ariaLabel).toContain('e-mails');
   });
 
   it('in the way in from Messages, whose spoken words keep their spaces', () => {
