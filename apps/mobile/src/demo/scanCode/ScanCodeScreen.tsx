@@ -224,7 +224,7 @@ export function ScanCodeScreen({
   const result = (most: number) =>
     open == null ? (
       stop != null && (
-        <ResultCard key={`${layout}.${turned}`} stop most={most}>
+        <ResultCard key={`${layout}.${turned}`} stop most={most} footScrolls={stacked}>
           {stop}
         </ResultCard>
       )
@@ -232,6 +232,7 @@ export function ScanCodeScreen({
       <ResultCard
         key={`${layout}.${turned}.${open.scan}`}
         most={most}
+        footScrolls={stacked}
         stop={party == null}
         foot={
           <>

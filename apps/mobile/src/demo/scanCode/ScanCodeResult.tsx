@@ -39,11 +39,14 @@ const FROM_TOP = 2;
 export function ResultCard({
   most,
   foot,
+  footScrolls,
   stop = false,
   children,
 }: {
   most: number;
   foot?: ReactNode;
+  /** Where a foot that stays would leave no room for what it is about. */
+  footScrolls: boolean;
   stop?: boolean;
   children: ReactNode;
 }) {
@@ -51,7 +54,7 @@ export function ResultCard({
   const { bottom, left, right } = useSafeAreaInsets();
   const [least, setLeast] = useState(most);
   if (most < least) setLeast(most);
-  const whole = useStacked() || least < FOOT_STAYS_FROM;
+  const whole = footScrolls || least < FOOT_STAYS_FROM;
   const [body, setBody] = useState({ room: 0, tall: 0, at: 0 });
   const scroll = useRef<ScrollViewInstance>(null);
   const { measured } = useBarFlash(scroll, useRef<Sizes>({ box: 0, content: 0 }));

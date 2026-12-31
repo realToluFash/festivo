@@ -449,6 +449,17 @@ it.each(['guest', 'camera-refused'] as const)(
   },
 );
 
+it('scrolls its buttons with what they are about on a phone on its side, however tall it is', () => {
+  const inBody = () => find('scan.result.body')?.contains(find('scan.next'));
+  draw('unknown');
+  expect(inBody()).toBe(false);
+  shell.window = { width: 852, height: 393 };
+  shell.tall = { ...shell.tall, 'scan.region': 125 };
+  draw('unknown');
+
+  expect(inBody()).toBe(true);
+});
+
 it('gives an arrival its own height, so larger text never cuts its time', () => {
   draw('arrived');
   const [arrived] = host.querySelectorAll<HTMLElement>('[data-testid^="scan.arrived."]');
