@@ -1,11 +1,15 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PrimaryButton, QuietButton, SecondaryButton } from '../../components/Buttons.tsx';
 import { Field, TextField } from '../../components/Field.tsx';
 import { ReadOut, useReadOut } from '../../components/ReadOut.tsx';
+import {
+  type ScreenReaderTarget,
+  moveScreenReaderFocus,
+} from '../../components/screenReaderFocus.ts';
 import { Text } from '../../components/Text.tsx';
 import { serviceTabsFor } from '../../kit/serviceTabs.ts';
 import { useLayout } from '../../layout/useLayout.ts';
@@ -14,6 +18,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
 import { Glyph } from '../queue/QueueParts.tsx';
 import { PATHS, TextAction, shared } from '../service/HowItsGoingParts.tsx';
+import { WARN } from '../service/RequestsScreen.tsx';
 import { DockedUndo, FitTabBar, useFoot } from '../undoDock/UndoDock.tsx';
 import {
   type ServiceTab,
@@ -25,6 +30,8 @@ import {
   undoSizeOf,
 } from '../undoDock/undoDockRules.ts';
 import {
+  CLOSED_FIRST,
+  CLOSED_FIRST_WHAT,
   DECLINE_BLANK,
   LEAD,
   LEAD_FIRST,
@@ -35,7 +42,9 @@ import {
   SECTION,
   type TrayStateName,
   WAITER,
+  afterClose,
   chooseHeld,
+  closeCard,
   dish,
   doneRequest,
   goNext,
@@ -43,6 +52,7 @@ import {
   guestOf,
   heldAt,
   keepRequest,
+  leaveNext,
   nextTray,
   noTablesLine,
   readyLine,
@@ -99,6 +109,16 @@ function startWordsOf(raw: string | undefined, state: TrayStateName): Words {
   return state === 'narrow' ? 'en' : 'sample';
 }
 
+const HEADING = 'heading';
+const noticeOf = (id: string) => `notice.${id}`;
+const wordsOf = (id: string) => `words.${id}`;
+
+interface RequestFocus {
+  hold: (key: string, node: ScreenReaderTarget | null) => void;
+  answer: (next: NextState, id: string) => void;
+  close: (id: string) => void;
+}
+
 const hidden = {
   accessibilityElementsHidden: true,
   importantForAccessibility: 'no-hide-descendants',
@@ -129,15 +149,37 @@ function NextTray({
   const scale = undoScale(size, fontScale);
   const docked = undoDocks(scale);
   const z: Z = { phone, side: phone ? tokens.sizeHitPhonePrimary : tokens.sizeHit, words };
+  const targets = useRef(new Map<string, ScreenReaderTarget | null>());
+  const [aim, setAim] = useState<{ to: string } | null>(null);
   useReadOut(s.say === '' ? null : s.say, { answer: s });
+  useEffect(() => {
+    if (aim != null) moveScreenReaderFocus(targets.current.get(aim.to) ?? null);
+  }, [aim]);
 
-  const head = <Head s={s} setS={setS} z={z} docked={docked} />;
+  const focus: RequestFocus = {
+    hold: (key, node) => targets.current.set(key, node),
+    answer: (next, id) => {
+      setS(next);
+      if (next.requests.some((r) => r.id === id && r.closed != null)) setAim({ to: noticeOf(id) });
+    },
+    close: (id) => {
+      const to = afterClose(s, id);
+      setS(closeCard(s, id));
+      setAim({ to: to == null ? HEADING : wordsOf(to) });
+    },
+  };
+  const pickTab = (to: ServiceTab) => {
+    if (to !== 'next') setS(leaveNext(s));
+    setTab(to);
+  };
+
+  const head = <Head s={s} setS={setS} z={z} docked={docked} hold={focus.hold} />;
   const demo = <Switches s={s} setS={setS} start={start} words={words} setWords={setWords} />;
   const tabs = (
     <FitTabBar
       tabs={serviceTabsFor({ phone, manage })}
       current={tab}
-      onPick={setTab}
+      onPick={pickTab}
       bottom={insets.bottom}
       scale={scale}
       language={language}
@@ -168,7 +210,11 @@ function NextTray({
           <View style={styles.left} onLayout={(e) => setRoom(e.nativeEvent.layout.height)}>
             <ScrollView contentContainerStyle={styles.body}>
               {head}
-              {tab === 'next' ? <List s={s} setS={setS} z={z} withTray={false} /> : floor}
+              {tab === 'next' ? (
+                <List s={s} setS={setS} z={z} focus={focus} withTray={false} />
+              ) : (
+                floor
+              )}
               {footSpace}
             </ScrollView>
             {band}
@@ -197,7 +243,7 @@ function NextTray({
       <View style={shared.grow} onLayout={(e) => setRoom(e.nativeEvent.layout.height)}>
         <ScrollView contentContainerStyle={[styles.body, phone && styles.bodyPhone]}>
           {head}
-          {tab === 'next' ? <List s={s} setS={setS} z={z} withTray /> : floor}
+          {tab === 'next' ? <List s={s} setS={setS} z={z} focus={focus} withTray /> : floor}
           {demo}
           {footSpace}
         </ScrollView>
@@ -208,7 +254,19 @@ function NextTray({
   );
 }
 
-function Head({ s, setS, z, docked }: { s: NextState; setS: SetS; z: Z; docked: boolean }) {
+function Head({
+  s,
+  setS,
+  z,
+  docked,
+  hold,
+}: {
+  s: NextState;
+  setS: SetS;
+  z: Z;
+  docked: boolean;
+  hold: RequestFocus['hold'];
+}) {
   return (
     <View style={styles.head}>
       <Pressable
@@ -221,7 +279,7 @@ function Head({ s, setS, z, docked }: { s: NextState; setS: SetS; z: Z; docked: 
           Back
         </Text>
       </Pressable>
-      <Text size={30} weight="bold" accessibilityRole="header">
+      <Text ref={(n) => hold(HEADING, n)} size={30} weight="bold" accessibilityRole="header">
         Next
       </Text>
       <Text size={15} style={shared.secondary}>
@@ -289,7 +347,19 @@ function Head({ s, setS, z, docked }: { s: NextState; setS: SetS; z: Z; docked: 
   );
 }
 
-function List({ s, setS, z, withTray }: { s: NextState; setS: SetS; z: Z; withTray: boolean }) {
+function List({
+  s,
+  setS,
+  z,
+  focus,
+  withTray,
+}: {
+  s: NextState;
+  setS: SetS;
+  z: Z;
+  focus: RequestFocus;
+  withTray: boolean;
+}) {
   const offer = nextTray(s);
   const held = waitingOnKitchen(s);
   const nothing = s.onSection && s.tray == null && s.afterTray == null && offer == null;
@@ -303,7 +373,7 @@ function List({ s, setS, z, withTray }: { s: NextState; setS: SetS; z: Z; withTr
       {withTray && <TrayInHand s={s} setS={setS} z={z} />}
       {withTray && <AfterTray s={s} setS={setS} z={z} />}
       {s.requests.map((r) => (
-        <RequestCard key={r.id} r={r} s={s} setS={setS} />
+        <RequestCard key={r.id} r={r} s={s} setS={setS} z={z} focus={focus} />
       ))}
       {offer != null && <Offer s={s} setS={setS} z={z} />}
       {nothing && s.requests.length === 0 && (
@@ -496,7 +566,19 @@ function AfterTray({ s, setS, z }: { s: NextState; setS: SetS; z: Z }) {
   );
 }
 
-function RequestCard({ r, s, setS }: { r: Request; s: NextState; setS: SetS }) {
+function RequestCard({
+  r,
+  s,
+  setS,
+  z,
+  focus,
+}: {
+  r: Request;
+  s: NextState;
+  setS: SetS;
+  z: Z;
+  focus: RequestFocus;
+}) {
   const where = r.seat == null ? r.table : `${r.table} · seat ${r.seat}`;
   return (
     <View style={shared.card} testID={`nextTray.request.${r.id}`}>
@@ -504,13 +586,52 @@ function RequestCard({ r, s, setS }: { r: Request; s: NextState; setS: SetS }) {
         <Glyph paths={PATHS.request} ink={tokens.colorInk} side={16} />
         <Kicker>{`Request · ${where}`}</Kicker>
       </View>
-      <Text size={17} weight="semibold">
+      <Text ref={(n) => focus.hold(wordsOf(r.id), n)} size={17} weight="semibold">
         {r.words}
       </Text>
-      <Text size={14} style={shared.secondary}>
-        {r.mine ? `Yours · opened ${r.opened}` : `Nobody has it yet · opened ${r.opened}`}
-      </Text>
-      {r.declining ? (
+      {r.closed == null && (
+        <Text size={14} style={shared.secondary}>
+          {r.mine ? `Yours · opened ${r.opened}` : `Nobody has it yet · opened ${r.opened}`}
+        </Text>
+      )}
+      {r.closed != null ? (
+        <View style={styles.section}>
+          <View
+            ref={(n) => focus.hold(noticeOf(r.id), n)}
+            accessible
+            accessibilityLabel={r.closed.notice}
+            style={styles.notice}
+            testID={`nextTray.closed.${r.id}`}
+          >
+            <Glyph paths={WARN} ink={tokens.colorAttentionText} side={18} />
+            <Text size={15} weight="semibold" style={shared.grow}>
+              {r.closed.notice}
+            </Text>
+          </View>
+          <View style={styles.rowCenter}>
+            <Glyph
+              paths={r.closed.outcome === 'Done' ? PATHS.check : PATHS.close}
+              ink={tokens.colorInk}
+              side={16}
+            />
+            <Text size={15} weight="semibold">
+              {r.closed.outcome}
+            </Text>
+          </View>
+          {r.closed.reason !== '' && (
+            <Text size={15}>{`Why it can’t be done: ${r.closed.reason}`}</Text>
+          )}
+          <View style={styles.start}>
+            <SecondaryButton
+              label="Close"
+              tall={z.phone}
+              onPress={() => focus.close(r.id)}
+              accessibilityLabel={`Close, ${r.words}`}
+              testID={`nextTray.closed.${r.id}.close`}
+            />
+          </View>
+        </View>
+      ) : r.declining ? (
         <View style={styles.section}>
           <Field label="Why it can’t be done" error={r.reasonWrong ? DECLINE_BLANK : null}>
             <TextField
@@ -529,7 +650,7 @@ function RequestCard({ r, s, setS }: { r: Request; s: NextState; setS: SetS }) {
             />
             <PrimaryButton
               label="Decline request"
-              onPress={() => setS(sendDecline(s, r.id))}
+              onPress={() => focus.answer(sendDecline(s, r.id), r.id)}
               testID={`nextTray.declineSend.${r.id}`}
             />
           </View>
@@ -539,7 +660,7 @@ function RequestCard({ r, s, setS }: { r: Request; s: NextState; setS: SetS }) {
           <PrimaryButton
             label={r.mine ? 'Done' : 'I’ll do it'}
             paired
-            onPress={() => setS(r.mine ? doneRequest(s, r.id) : takeRequest(s, r.id))}
+            onPress={() => focus.answer(r.mine ? doneRequest(s, r.id) : takeRequest(s, r.id), r.id)}
             testID={`nextTray.request.${r.id}.${r.mine ? 'done' : 'take'}`}
           />
           <SecondaryButton
@@ -610,6 +731,21 @@ function Switches({
         onPress={() => setWords(NEXT_WORDS[words][1])}
         testID="nextTray.demo.spanish"
       />
+      {seed(start).closedFirst !== 'nobody' && (
+        <>
+          <Text size={14} style={shared.secondary}>
+            {`Before the next press: ${CLOSED_FIRST_WHAT[s.closedFirst]}.`}
+          </Text>
+          {CLOSED_FIRST.filter((who) => who !== s.closedFirst).map((who) => (
+            <SecondaryButton
+              key={who}
+              label={CLOSED_FIRST_WHAT[who]}
+              onPress={() => setS({ ...s, closedFirst: who })}
+              testID={`nextTray.demo.closedFirst.${who}`}
+            />
+          ))}
+        </>
+      )}
       {s.undo != null && (
         <>
           <SecondaryButton
