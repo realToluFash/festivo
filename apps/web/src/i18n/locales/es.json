@@ -2038,6 +2038,7 @@
     "roleKeptWhileSuspended": "El rol se conserva mientras el acceso esté suspendido. Podrá cambiarlo cuando se restablezca.",
     "ownerNoSuspend": "No se puede suspender a alguien con el rol Propietario. Para suspender a {{name}}, cambie antes su rol.",
     "accessConflict": "Otra persona ha cambiado el acceso de {{name}} mientras esta página estaba abierta, así que su cambio no se ha aplicado. Este es el estado actual.",
+    "alreadyRemoved": "This person has already been removed from this organisation.",
     "removeTitle": "Quitar a {{name}}",
     "removeNameOpen": "Quitar a {{name}}…",
     "removeBody": "Pierde el acceso en cuanto vuelva a usar Soirely. Sus eventos se quedan en {{organisation}}.",
