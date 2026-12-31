@@ -1379,7 +1379,7 @@ function PlaceTable({
                         )}
                         {course != null && (
                           <span className="ro-course" title={course.name}>
-                            {RW.courseTag(course.name)}
+                            {words.courseTag(course.name)}
                           </span>
                         )}
                       </span>

@@ -982,10 +982,10 @@
   }
 }
 
-/* Up to 41rem, on a day with a course, Move's word stands closer to its edges, so "Course · Dessert" (110px) stays whole at 641 px beside a 15px scrollbar with Déplacer; wider, or with no course, there is room without it. The 3px left of the button is the lit row's bar (sc-220062). */
+/* Up to 41rem, on a day with a course, Move's word stands closer to its edges, so "Serviço · Dessert" (111.5px), the longest of the four languages, stays whole at 641 px beside a 15px scrollbar with Déplacer; wider, or with no course, there is room without it. The 3px left of the button is the lit row's bar (sc-220062). */
 @media (40rem < width <= 41rem) {
   .ro-fit:has(.ro-course) {
-    --roGrip: 84px;
+    --roGrip: 83px;
     --roGripPad: 3px;
   }
 
