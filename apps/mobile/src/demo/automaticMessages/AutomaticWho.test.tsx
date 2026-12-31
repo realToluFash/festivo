@@ -804,6 +804,11 @@ describe('the review of a resend', () => {
 
     expect(there(by('sms'))).toBe(chip);
     expect([words(SEND), find(NOTICE), device.focus]).toEqual(['Send to 1 person', null, []]);
+    expect(device.said).toEqual(['Send to 1 person']);
+    press(by('whatsapp'));
+    await wait(COUNTED_MS);
+
+    expect(device.said).toEqual(['Send to 1 person']);
   });
 
   it('gives the lists in full over the review, and Close goes back to what opened them', async () => {

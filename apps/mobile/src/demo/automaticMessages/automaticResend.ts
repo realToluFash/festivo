@@ -166,7 +166,7 @@ export function resendWords(speech: Speech, audience: Audience, found: Found | n
   };
 }
 
-/** What the last check can leave of a review: each way few enough to name, the same people at another cost, and the counts as they are drawn, with nobody unsure. */
+/** What the last check can leave of a review: each way few enough to name, the same people at another cost, each new one unconfirmed or not, and the counts as they are drawn, with nobody unsure. */
 function changedForms(speech: Speech, audience: Audience): ResendWords[] {
   const { ticked, people, left, uses, after, waits } = audience;
   const paid = ticked.filter((one) => one !== 'email');
@@ -178,6 +178,7 @@ function changedForms(speech: Speech, audience: Audience): ResendWords[] {
     from: Audience['people'],
     gone: number,
     come: number,
+    doubts = 0,
   ): ResendWords => {
     const removed = from.slice(0, gone);
     const added = longest(left).slice(0, come);
@@ -191,7 +192,7 @@ function changedForms(speech: Speech, audience: Audience): ResendWords[] {
         ticked,
         people: [
           ...stay.map((one) => (one === gains ? { ...one, by: [...one.by, by] } : one)),
-          ...added.map(({ id, name }) => ({ id, name, by: [by], unsure: false })),
+          ...added.map(({ id, name }, index) => ({ id, name, by: [by], unsure: index < doubts })),
         ],
         left: left.filter((one) => !added.includes(one)),
         uses: now,
@@ -212,7 +213,9 @@ function changedForms(speech: Speech, audience: Audience): ResendWords[] {
         few
           .filter((come) => gone <= people.length && come <= left.length)
           .filter((come) => people.length - gone + come > 0)
-          .map((come) => changed(by, from, gone, come))
+          .flatMap((come) =>
+            Array.from({ length: come + 1 }, (_, doubts) => changed(by, from, gone, come, doubts)),
+          )
           .filter(({ counted }) => !counted),
       ),
     ),
