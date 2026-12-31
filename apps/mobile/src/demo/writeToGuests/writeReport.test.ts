@@ -96,6 +96,17 @@ describe('who one sent message reached', () => {
     expect(read(opened({ channels: ['sms'] }, 6, false)).foot).toBe('readOnly');
   });
 
+  it('starts a resend by email where the message told nobody', () => {
+    const resend = (channels: Written['channels']) => {
+      const { who } = opened({ channels });
+
+      return reduce(who, { do: 'who', act: { do: 'resend' } }).who?.resend?.ticked;
+    };
+
+    expect(resend([])).toEqual(['email']);
+    expect(resend(['sms'])).toEqual(['email', 'sms', 'whatsapp']);
+  });
+
   it('counts a guest marked as told in person', () => {
     const { message, who } = opened({});
     const acts: Act[] = [

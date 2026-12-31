@@ -132,9 +132,11 @@ export const noEmailIn = (sent: Sent, deliveries: readonly GuestMessageDelivery[
 
 const emailAlone = ({ channels }: Written) => channels.length === 1 && channels[0] === 'email';
 
+export const onPageOnly = (sent: Sent): boolean => !isWent(sent) && sent.channels.length === 0;
+
 /** Whom a message went to by no channel at all: it is on their page. */
 export function untoldBy(setup: Setup, sent: Sent): { guestId: string; name: string }[] {
-  if (isWent(sent) || sent.channels.length > 0) return [];
+  if (!onPageOnly(sent)) return [];
 
   return byName(setup.guests.filter(({ id }) => sent.to.includes(id))).map(({ id, name }) => ({
     guestId: id,

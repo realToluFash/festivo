@@ -24,6 +24,7 @@ import type { Act } from './automaticFlow.ts';
 import { channelWords } from './automaticLines.ts';
 import { type Hold, INK2 } from './AutomaticParts.tsx';
 import { type ResendWords, formsOf, foundWords, lineLeft, resendWords } from './automaticResend.ts';
+import { onPageOnly, sentOf } from './automaticReceipt.ts';
 import type { Setup } from './automaticRules.ts';
 import { useWords } from './AutomaticSpeech.tsx';
 import type { WhoPage } from './automaticWho.ts';
@@ -258,6 +259,7 @@ function Review({
   // Taken once: a room that grew with what the last check found would move Send under the finger.
   const [opened] = useState(setup);
   const forms = useMemo(() => formsOf(speech, opened, receipt), [speech, opened, receipt]);
+  const sent = sentOf(setup, receipt);
   const pressedOn = useRef<number | null>(null);
   const checking = waits?.for === 'check';
   const send = () =>
@@ -273,7 +275,11 @@ function Review({
         )}
       </Room>
       <Words size={14} line={1.45} weight="medium" ink={INK2} accessible>
-        {t('eventMessages.who.alreadyOnPage')}
+        {t(
+          sent != null && onPageOnly(sent)
+            ? 'eventMessages.who.alreadyOnPageFirstTell'
+            : 'eventMessages.who.alreadyOnPage',
+        )}
       </Words>
       <View style={styles.chips}>
         {CHANNELS.map((channel) => (
