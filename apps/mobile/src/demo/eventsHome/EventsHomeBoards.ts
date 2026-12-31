@@ -35,7 +35,7 @@ export const EVENTS_HOME_BOARDS: readonly EventsHomeBoard[] = [
   board('pausedRow', 'A paused event', 'Resume it, from its row (board 28)'),
   board('draftsViewed', 'Drafts, for somebody who only views', 'No step to take (board 29)'),
   board('withEnquiries', 'With enquiries', 'The way into them (board 33)'),
-  board('searchVenue', 'A search with one match', 'By the venue’s name (board 10)'),
+  board('searchVenue', 'A search by the venue’s name', 'One ahead and one past (board 10)'),
   board('searchNames', 'A search across all events', 'Counted across the tabs (board 11)'),
   board('searchAndFilter', 'A search with a filter', 'Both hold together (board 52)'),
   board('filterTop', 'The filter', 'Type, when and hosted by (board 12)'),

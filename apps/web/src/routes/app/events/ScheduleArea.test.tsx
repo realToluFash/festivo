@@ -2469,6 +2469,11 @@ describe('Move on the Schedule (sc-3894)', () => {
 
     await screen.findByRole('table', { name: 'Main' });
     expect(cells()).toEqual(['Done', 'Now', 'Skipped', '']);
+    expect([...document.querySelectorAll('.ro-mark')].map((one) => one.className)).toEqual([
+      'ro-mark is-done',
+      'ro-mark is-running',
+      'ro-mark is-skipped',
+    ]);
     expect(screen.queryByRole('button', { name: /^Move / })).toBeNull();
   });
 
@@ -3252,6 +3257,66 @@ describe('Long rows inside the card from 641 to 720 px (sc-220062)', () => {
     expect(cssRule('.ro-fit', phone)).toContain('--roGrip: var(--sizeHit)');
   });
 
+  const between = mediaBlock('(40rem < width <= 720px)', SCHEDULE_CSS);
+
+  it('wraps a pill or an owner’s word only past the room Starts and Move leave at their narrowest', () => {
+    expect(cssRule('.ro-fit', between)).toMatch(
+      /--roLineCap: [^;]*var\(--roStartsLeast\)[^;]*var\(--roHandleLeast\)/u,
+    );
+    expect(cssRule('.ro-fit .ro-pill', between)).toContain('width: max-content');
+    expect(cssRule('.ro-fit .ro-pill', between)).toContain('max-width: var(--roLineCap)');
+    expect(cssRule('.ro-fit .ro-word', between)).toContain('max-width: var(--roLineCap)');
+  });
+
+  it('lets a pill into part of the last cell’s empty padding, so wider text keeps its line', () => {
+    expect(cssRule('.ro-fit', between)).toMatch(/--roLineCap: [^;]*- var\(--spaceXs\)\)/u);
+  });
+
+  it.each([
+    ['.ro-fit:lang(en):has(.is-next-day.is-long)', '104px'],
+    ['.ro-fit:lang(fr):has(.is-next-day.is-long)', '98px'],
+  ])('counts a long start after midnight at its own width, in %s', (rule, starts) => {
+    expect(cssRule(rule, between)).toContain(`--roStartsLeast: ${starts}`);
+  });
+
+  it('counts Move at its own width in each language', () => {
+    expect(cssRule('.ro-fit', between)).toContain('--roMove: 67px');
+    expect(cssRule('.ro-fit:lang(es)', between)).toContain('--roMove: 72px');
+    expect(cssRule('.ro-fit:lang(pt)', between)).toContain('--roMove: 72px');
+    expect(cssRule('.ro-fit:lang(fr)', between)).toContain('--roMove: 87px');
+    expect(cssRule('.ro-fit:has(.ro-grip)', between)).toContain('var(--roMove)');
+  });
+
+  it.each([
+    ['.ro-fit', '51px', '46px', '67px'],
+    ['.ro-fit:lang(es)', '84px', '56px', null],
+    ['.ro-fit:lang(fr)', '68px', '88px', '53px'],
+    ['.ro-fit:lang(pt)', '81px', '56px', '64px'],
+  ])('counts each mark of the night at its own width, in %s', (rule, done, now, skipped) => {
+    const widths = cssRule(rule, between);
+    expect(widths).toContain(`--roDone: ${done}`);
+    expect(widths).toContain(`--roNow: ${now}`);
+    if (skipped != null) expect(widths).toContain(`--roSkipped: ${skipped}`);
+  });
+
+  it('leaves a pill the room beside the marks its own card shows, and no fixed column', () => {
+    expect(between).not.toMatch(/--roHandleLeast: [1-9]/u);
+    expect(cssRule('.ro-fit:has(.ro-handle)', between)).toMatch(
+      /--roHandleLeast: calc\(\s*max\([^;]*--roMoveShown[^;]*--roDoneShown[^;]*--roNowShown[^;]*--roSkippedShown/u,
+    );
+    expect(cssRule('.ro-fit:has(.is-done)', between)).toContain('var(--roDone)');
+    expect(cssRule('.ro-fit:has(.is-running)', between)).toContain('var(--roNow)');
+    expect(cssRule('.ro-fit:has(.is-skipped)', between)).toContain('var(--roSkipped)');
+  });
+
+  it('gives Canada’s French its own Starts, before the weekday’s wider one', () => {
+    const long = '.ro-fit:lang(fr):has(.is-long)';
+    expect(cssRule(long, between)).toContain('--roStartsLeast: 65px');
+    expect(between.indexOf(long)).toBeLessThan(
+      between.indexOf('.ro-fit:has(.is-next-day.is-long)'),
+    );
+  });
+
   it('sets the phone’s button after the 720 px word, so the later rule wins', () => {
     const word = SCHEDULE_CSS.indexOf('--roGrip: 94px');
     expect(word).toBeGreaterThan(-1);
@@ -3262,6 +3327,7 @@ describe('Long rows inside the card from 641 to 720 px (sc-220062)', () => {
     const tight = mediaBlock('(40rem < width <= 41rem)', SCHEDULE_CSS);
     expect(cssRule('.ro-fit:has(.ro-course)', tight)).toContain('--roGrip: 83px');
     expect(cssRule('.ro-fit:has(.ro-course)', tight)).toContain('--roGripPad: 3px');
+    expect(cssRule('.ro-fit:has(.ro-course)', tight)).toContain('--roMoveTrim: 6px');
     expect(cssRule('.ro-fit:has(.ro-course) .ro-handle', tight)).toContain('padding-left: 3px');
     expect(cssRule('.ro-fit:has(.ro-course) .ro-grip', tight)).toContain('padding-inline: 3px');
     expect(cssRule('.ro-table tr.is-lit td:first-child', SCHEDULE_CSS)).toContain('inset 3px 0 0');

@@ -163,7 +163,6 @@ export const RW = {
   noCourse: 'No course',
   courseHelp: 'While it is linked, the menu shows this item’s start as the course’s served time.',
   courseList: 'Courses on the menu',
-  courseTag: (name: string) => `Course · ${name}`,
   served: (time: string) => `served ${time}`,
   linkedTo: (title: string) => `linked to ${title}`,
   moveAsk: (course: string, other: string) => `${course} is linked to ${other}.`,
@@ -1020,6 +1019,7 @@ export function tableWords(locale: string): {
   fixed: string;
   shown: string;
   move: string;
+  courseTag: (name: string) => string;
   marks: Readonly<Record<Mark, string>>;
 } {
   const t = i18next.getFixedT(locale.slice(0, 2));
@@ -1030,6 +1030,7 @@ export function tableWords(locale: string): {
     fixed: t('schedule.fixed'),
     shown: t('schedule.shown'),
     move: t('runMove.move'),
+    courseTag: (name) => t('schedule.courseTag', { name }),
     marks: { done: t('runView.done'), running: t('night.now'), skipped: t('night.rowSkipped') },
   };
 }

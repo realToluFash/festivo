@@ -32,6 +32,7 @@ import { newEventFrom } from '../newEvent/newEventStates.ts';
 import { useCurrentPlace } from '../OrgSwitcher.tsx';
 import { Words, useStacked } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
+import { type FromList, openListed } from '../overviewStages/overviewStagesVisit.ts';
 import { PhoneFoot, TabFade } from '../phoneFoot.tsx';
 import { Landscape } from '../settings/Frame.tsx';
 import { PhoneTabs, PhoneTop, TopBell, UprightTop } from '../TopBars.tsx';
@@ -52,7 +53,7 @@ import {
 import type { StateName, SubscribeAt } from './calendarStates.ts';
 import { CalendarSubscribe, type Feed, feedOf } from './CalendarSubscribe.tsx';
 import { EmptyLine, HiddenLine, ShowMenu, TitleRow, Toolbar } from './CalendarTools.tsx';
-import { type Way, eventWay, wayOf } from './calendarWays.ts';
+import { AS_ON_EVENTS, type Way, eventWay, wayOf } from './calendarWays.ts';
 import type { Row } from './dayRules.ts';
 import type { AgendaHandle, AgendaPlace } from './useAgendaPlace.ts';
 import { useCalendar } from './useCalendar.ts';
@@ -85,6 +86,7 @@ export function CalendarScreen({ state, language }: { state: StateName; language
   const ready = load === 'ready';
   const first = ready && calendar.none;
 
+  const [list] = useState<FromList>(() => ({ state: AS_ON_EVENTS }));
   const [menuAt, setMenuAt] = useState<Anchor | null>(null);
   const [subscribed, setSubscribed] = useState<SubscribeAt | null>(start.subscribe);
   const [feed, setFeed] = useState(() => feedOf(start.link, start.subscribe));
@@ -261,10 +263,12 @@ export function CalendarScreen({ state, language }: { state: StateName; language
       ? null
       : { day: open, rows: days.get(open) ?? [], hidden: calendar.hiddenOf(open) };
   const go = (way: Way) => {
-    if ('href' in way) router.push(way.href as Href);
-    else tell(way.says);
+    if ('says' in way) return tell(way.says);
+    if (way.seen != null) openListed(list, way.seen);
+    router.push(way.href as Href);
   };
-  const openRow = (row: Row) => go(wayOf(row, now));
+  const pressedOn = { diary: calendar.diary, now, creates: start.creates && mayCreate(place) };
+  const openRow = (row: Row) => go(wayOf(row, pressedOn));
   const answers = { reading, onOpen: openRow, onShowAll: showAll, onClose: closeDay };
 
   const over = subscribed != null || (day != null && !landscape);
@@ -280,7 +284,7 @@ export function CalendarScreen({ state, language }: { state: StateName; language
         side={side}
         gap={gap}
         organisation={place?.name ?? ''}
-        creates={start.creates && mayCreate(place)}
+        creates={pressedOn.creates}
         createRef={left.from('create')}
         onCreate={() => left.go(newEventFrom('calendar'), 'create')}
         renderEmpty={emptyLine}
@@ -309,7 +313,7 @@ export function CalendarScreen({ state, language }: { state: StateName; language
               events={besideOf(calendar.diary, now)}
               onEvent={(id) => {
                 const event = calendar.diary.events.find((one) => one.id === id);
-                if (event != null) go(eventWay(event, now));
+                if (event != null) go(eventWay(event, pressedOn));
               }}
               uprightTop={landscape ? undefined : <UprightTop at="Calendar" />}
             >

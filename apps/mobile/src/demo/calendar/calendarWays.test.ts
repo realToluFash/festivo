@@ -1,11 +1,21 @@
 import { expect, it } from 'vitest';
 
 import { type ConsultationState, consultationStart } from '../enquiries/ConsultationsModel.ts';
-import { sampleEvent } from '../events/EventsSample.ts';
-import type { CalEvent, Diary } from './calendarSample.ts';
+import { homeOf } from '../eventsHome/eventsHomeRules.ts';
+import { startOf as eventsAt } from '../eventsHome/eventsHomeStates.ts';
+import { seenOf } from '../eventsHome/eventsHomeTold.ts';
+import { VIEWER } from '../overviewStages/overviewStagesSample.ts';
+import {
+  type CalEvent,
+  type Diary,
+  NOTHING_LATE,
+  TABLES_SHARED,
+  USUAL,
+  WITH_PAST,
+} from './calendarSample.ts';
 import { rowTitle, speechIn } from './calendarSpeech.ts';
 import { STATES, startOf } from './calendarStates.ts';
-import { hasPage, wayOf } from './calendarWays.ts';
+import { AS_ON_EVENTS, eventWay, wayOf } from './calendarWays.ts';
 import { type Row, daysOf } from './dayRules.ts';
 
 const EN = speechIn('en');
@@ -13,9 +23,10 @@ const diaries = [...new Set(STATES.map((state) => startOf(state).diary))];
 const rowsOf = (diary: Diary): Row[] =>
   [...daysOf(diary, 'all', (row) => rowTitle(row, EN), 'en-GB').values()].flat();
 const rows = diaries.flatMap(rowsOf);
-const NOW = new Date('2026-10-24T12:00:00Z');
+const NOW = new Date('2026-10-24T08:41:00Z');
+const ON = { diary: WITH_PAST, now: NOW, creates: true };
 const said = (row: Row) => {
-  const way = wayOf(row, NOW);
+  const way = wayOf(row, ON);
 
   return 'says' in way ? way.says : null;
 };
@@ -35,41 +46,73 @@ it('opens the enquiry of the client and the hour that were pressed, still ahead 
   }
 });
 
-it('opens no page that keeps another venue, day or status under the same id', () => {
-  const events = new Map(diaries.flatMap(({ events: held }) => held.map((one) => [one.id, one])));
-  const opened = [...events.values()].filter(hasPage);
-  expect(opened.map(({ id }) => id)).toContain('evt-wed-4');
-  for (const { id, place } of opened) expect(sampleEvent(id)?.venue?.place ?? null).toBe(place);
-  for (const id of ['evt-party-2', 'evt-ireti-2']) {
-    expect(sampleEvent(id)).not.toBeNull();
-    expect(hasPage(events.get(id)!)).toBe(false);
+const opened = (event: CalEvent, on: Partial<typeof ON> = {}) => {
+  const way = eventWay(event, { ...ON, ...on });
+  if (!('seen' in way) || way.seen == null) throw new Error(`${event.name} opens no page`);
+
+  return { href: way.href, told: way.seen.told };
+};
+const inDiary = (id: string) => WITH_PAST.events.find((event) => event.id === id)!;
+const OPENS = WITH_PAST.events.filter(({ kept }) => kept !== 'calledOff');
+
+it('opens the same page of a booking as Events does, at the day, the hours and the venue of its row (sc-204075)', () => {
+  const { events, at, reads, can } = eventsAt('upcomingTab');
+  const { upcoming, drafts, past } = homeOf(events, new Date(at), 'en-GB');
+  const listed = [...upcoming, ...drafts, ...past];
+
+  expect(Date.parse(at)).toBe(NOW.getTime());
+  expect(OPENS).toHaveLength(8);
+  for (const event of OPENS) {
+    const { href, told } = opened(event);
+    const { name, startsAt, endsAt, timeZone, venue } = told.event;
+    expect({ name, startsAt, endsAt, zone: timeZone, place: venue?.place ?? null }).toEqual({
+      ...{ name: event.name, startsAt: event.startsAt, endsAt: event.endsAt },
+      ...{ zone: event.zone, place: event.place },
+    });
+    const row = listed.find(({ id }) => id === event.id)!;
+    expect(told).toEqual(seenOf(row, { now: NOW, reads, can }).told);
+    expect(href).toBe(`/demo/overview-stages?event=${event.id}&list=${AS_ON_EVENTS}`);
   }
 });
 
-it.each<[string, Partial<CalEvent>]>([
-  ['venue', { place: 'Fenwood Hall, London' }],
-  ['status', { kept: 'paused' }],
-  ['days', { endsAt: '2026-11-08T15:00:00Z' }],
-])('takes an event whose %s differs for one it has no page of', (_, differs) => {
-  const wedding = eventIn('evt-wed-4', '2026-11-05');
-  if (wedding.kind !== 'event') throw new Error('not an event');
-  expect(said(wedding)).toBeNull();
-  expect(said({ ...wedding, event: { ...wedding.event, ...differs } })).not.toBeNull();
+it('says why where the page of a paused event, or of one called off, is not drawn', () => {
+  const ireti = inDiary('evt-ireti-2');
+  expect(eventWay({ ...ireti, kept: 'paused' }, ON)).toEqual({
+    says: 'The demo has no page for Ireti at 40 while it is paused.',
+  });
+  expect(eventWay(inDiary('evt-past-reunion'), ON)).toEqual({
+    says: 'The demo has no page for Okonkwo family reunion, which was called off.',
+  });
+});
+
+it('opens an event with the tasks this calendar still has for it', () => {
+  const tasks = (diary: Diary) =>
+    opened(inDiary('evt-ireti-2'), { diary }).told.tasks.map(({ key, due }) => [key, due]);
+  expect(tasks(USUAL)).toEqual([
+    ['finalNumbers', '2026-10-22'],
+    ['tables', '2026-10-24'],
+  ]);
+  expect(tasks(TABLES_SHARED)).toEqual([['finalNumbers', '2026-10-22']]);
+  expect(tasks(NOTHING_LATE)).toEqual([]);
+});
+
+it('has guests in at a booking that is under way or over', () => {
+  const at = (hour: string) => opened(inDiary('evt-ireti-2'), { now: new Date(hour) }).told.arrived;
+  expect([
+    ...['2026-10-24T08:41:00Z', '2026-10-30T19:10:00Z', '2026-10-30T19:40:00Z'].map(at),
+    at('2026-10-31T01:00:00Z'),
+  ]).toEqual([0, 0, 14, 29]);
+});
+
+it('gives nothing to change to a reader who may not create', () => {
+  expect(opened(inDiary('evt-wed-4'), { creates: false }).told.reader).toBe(VIEWER);
+  expect(opened(inDiary('evt-wed-4')).told.reader).not.toBe(VIEWER);
 });
 
 it('says of every run of show that the demo has no schedule for it', () => {
   const runs = rows.filter((row) => row.kind === 'milestone');
   expect(runs.map((row) => row.milestone.event.id)).toContain('evt-wed-4');
   for (const run of runs) expect(said(run)).toMatch(/^The demo has no schedule for /);
-});
-
-it('opens the engagement’s page at the hour its row has', () => {
-  const engagement = eventIn('evt-draft-4', '2027-01-09');
-  if (engagement.kind !== 'event') throw new Error('not an event');
-  expect(said(engagement)).toBeNull();
-  expect(Date.parse(sampleEvent('evt-draft-4')!.startsAt)).toBe(
-    Date.parse(engagement.event.startsAt),
-  );
 });
 
 it('tells two bookings of one name apart where it has a page of neither', () => {

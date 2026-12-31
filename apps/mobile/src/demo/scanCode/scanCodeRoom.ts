@@ -16,7 +16,7 @@ const SIDE_FINDER = 360;
 const FOOT = 16;
 const RESULT_LEAST = 0.4;
 /** Beside the camera the tallest result drawn, two people and a notice, all but reaches the place kept for Got it. */
-const UNDER_PLACE: Record<CoverLayout, number> = {
+export const UNDER_PLACE: Record<CoverLayout, number> = {
   phone: UNDER_NOTICE,
   portrait: UNDER_NOTICE,
   landscape: 4,
