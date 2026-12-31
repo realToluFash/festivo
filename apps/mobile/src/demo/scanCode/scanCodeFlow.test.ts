@@ -13,7 +13,7 @@ import {
 } from './scanCodeFlow.ts';
 import { partyOf, saidOfOpen } from './scanCodeRows.ts';
 import { GUESTS, codeOf, idOf } from './scanCodeSample.ts';
-import { STATE_KEYS, type StateKey, startOf, stepped, stepsLeft } from './scanCodeStates.ts';
+import { ROUND, STATE_KEYS, type StateKey, startOf, stepped, stepsLeft } from './scanCodeStates.ts';
 
 const speech = speechIn('en');
 const attended = (door: Door) => shownList(door)?.count.attended;
@@ -157,3 +157,14 @@ it('draws every state it lists', () => {
       .map(rows),
   ).not.toContainEqual([]);
 });
+
+it.each(['guest', 'arrived', 'already', 'party'] as const)(
+  'hands over another guest’s code after the one in hand: %s',
+  (state) => {
+    const { door, steps } = startOf(state);
+    const opened = [...steps, ...ROUND].slice(0, 1).reduce(stepped, next(door, door.scans)).open;
+
+    expect(opened?.kind).toBe('guest');
+    expect(opened).not.toMatchObject({ guestId: door.open?.kind === 'guest' && door.open.guestId });
+  },
+);
