@@ -11,6 +11,7 @@ import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import { Sheet } from '../../components/Sheet.tsx';
 import { Text } from '../../components/Text.tsx';
 import { MilestoneRow, OwnerKey } from '../../components/Timeline.tsx';
+import { sideInsets } from '../../components/bodyEdges.ts';
 import { TabBar } from '../../components/TodayCover.tsx';
 import { meshFor } from '../../kit/today.ts';
 import { useLayout } from '../../layout/useLayout.ts';
@@ -370,66 +371,70 @@ export function InsideEvent({
 
   return (
     <View style={styles.page}>
-      {topRow && (
-        <View
-          style={[
-            styles.backRow,
-            phone
-              ? { paddingTop: insets.top + tokens.spaceXxs, paddingHorizontal: tokens.spaceXxl }
-              : { paddingTop: insets.top + tokens.spaceMd, paddingHorizontal: tokens.space5xl },
-          ]}
-        >
-          {backRow && (
-            <NameOrBack
-              place={behind.name}
-              plain={behind.plain}
-              onPress={behind.onPress}
-              testID="inside.behind.back"
-            />
-          )}
-          <View style={styles.apart} />
-          {button}
-        </View>
-      )}
-      {assistant != null && (
-        <View style={phone ? styles.unavailablePhone : styles.unavailableUpright}>
-          <UnavailableLine assistant={assistant} />
-        </View>
-      )}
-      <View style={styles.grow}>
-        {band != null && (
-          <View style={{ paddingTop: top + (phone ? (topRow ? tokens.spaceLg : 0) : UPRIGHT_TOP) }}>
-            {band}
+      <View style={[styles.grow, phone && sideInsets('phone', insets)]}>
+        {topRow && (
+          <View
+            style={[
+              styles.backRow,
+              phone
+                ? { paddingTop: insets.top + tokens.spaceXxs, paddingHorizontal: tokens.spaceXxl }
+                : { paddingTop: insets.top + tokens.spaceMd, paddingHorizontal: tokens.space5xl },
+            ]}
+          >
+            {backRow && (
+              <NameOrBack
+                place={behind.name}
+                plain={behind.plain}
+                onPress={behind.onPress}
+                testID="inside.behind.back"
+              />
+            )}
+            <View style={styles.apart} />
+            {button}
           </View>
         )}
-        <ScrollView
-          contentContainerStyle={[
-            styles.blocks,
-            phone
-              ? {
-                  paddingTop: band != null ? BLOCK_GAP : top + tokens.spaceLg,
-                  paddingHorizontal: tokens.spaceXxl,
-                  paddingBottom: foot + TAB_BAR + tokens.space6xl,
-                }
-              : {
-                  paddingTop: band != null ? BLOCK_GAP : top + UPRIGHT_TOP,
-                  paddingHorizontal: tokens.space5xl,
-                  paddingBottom: insets.bottom + tokens.space6xl,
-                },
-          ]}
-          showsVerticalScrollIndicator={false}
-        >
-          {page}
-        </ScrollView>
-        {!phone && (
-          <Capsule
-            areas={areasFor(role)}
-            at={at}
-            top={top + tokens.spaceSm}
-            onArea={go}
-            onMore={groups.length > 0 ? () => setMore(true) : null}
-          />
+        {assistant != null && (
+          <View style={phone ? styles.unavailablePhone : styles.unavailableUpright}>
+            <UnavailableLine assistant={assistant} />
+          </View>
         )}
+        <View style={styles.grow}>
+          {band != null && (
+            <View
+              style={{ paddingTop: top + (phone ? (topRow ? tokens.spaceLg : 0) : UPRIGHT_TOP) }}
+            >
+              {band}
+            </View>
+          )}
+          <ScrollView
+            contentContainerStyle={[
+              styles.blocks,
+              phone
+                ? {
+                    paddingTop: band != null ? BLOCK_GAP : top + tokens.spaceLg,
+                    paddingHorizontal: tokens.spaceXxl,
+                    paddingBottom: foot + TAB_BAR + tokens.space6xl,
+                  }
+                : {
+                    paddingTop: band != null ? BLOCK_GAP : top + UPRIGHT_TOP,
+                    paddingHorizontal: tokens.space5xl,
+                    paddingBottom: insets.bottom + tokens.space6xl,
+                  },
+            ]}
+            showsVerticalScrollIndicator={false}
+          >
+            {page}
+          </ScrollView>
+          {!phone && (
+            <Capsule
+              areas={areasFor(role)}
+              at={at}
+              top={top + tokens.spaceSm}
+              onArea={go}
+              onMore={groups.length > 0 ? () => setMore(true) : null}
+            />
+          )}
+        </View>
       </View>
       {phone && (
         <TabBar
