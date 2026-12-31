@@ -110,8 +110,8 @@ export interface BodyHandle {
   glideTo: (y: number) => void;
   /** To its top as a drag does it: what is typed in stays out of sight until more is typed. */
   toTop: () => void;
-  /** Keeps what is read where it is as something over it comes or goes. */
-  shift: (by: number) => void;
+  /** Keeps what is read where it is as something over it comes or goes, where the page is further down than `past`. */
+  shift: (by: number, past?: number) => void;
   /** Scrolls as stepInto has it. */
   show: (view: ViewInstance | null, glides?: boolean) => void;
   /** Scrolls until `view` ends just over the body's end, whatever is in sight already. */
@@ -232,9 +232,9 @@ export function LayerBody({
       body.hold();
       scroll.current?.scrollTo({ y: 0, animated: true });
     },
-    shift: (by) => {
+    shift: (by, past = 0) => {
       const { current } = body.offset;
-      if (by !== 0 && current > 0)
+      if (by !== 0 && current > past)
         scroll.current?.scrollTo({ y: Math.max(0, current + by), animated: false });
     },
     showRefused: (field, form) => {

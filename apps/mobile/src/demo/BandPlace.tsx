@@ -109,6 +109,8 @@ export function useBandOver(
   const steppedDown = band != null && steps != null && left < steps.full + spare;
   const tall = steps == null ? fitted : steppedDown ? steps.small : steps.full;
   const stays = band == null || left >= tall;
+  // Its steps leave room for longer words than it may have now.
+  const drawnTall = fitted > 0 ? fitted : tall;
   const onRoom = useCallback(
     ({ nativeEvent: { layout } }: LayoutChangeEvent) =>
       setRoom((was) => (was != null && takenByKeys(was, layout) ? was : layout)),
@@ -127,7 +129,7 @@ export function useBandOver(
   const now: Band = {
     moving: stays ? null : drawn,
     tall: stays ? 0 : tall,
-    over: stays && band != null ? tall : 0,
+    over: stays && band != null ? drawnTall : 0,
     offline: band != null,
     spared: stays && left >= (band == null ? 0 : tall) + spare,
   };

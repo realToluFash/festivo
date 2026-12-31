@@ -447,6 +447,31 @@ describe('Try again of a band that is in the page (WG-13)', () => {
     expect(find('status')?.textContent).toBe('');
   });
 
+  it('stays in sight as a failed try makes it taller, with focus on the same Try again', () => {
+    typed(0);
+    scrollTo(4);
+    const pressed = retry();
+    act(() => pressed?.focus());
+    shell.wentTo = [];
+    draw({ busy: true });
+    shell.tall['demo.write.band'] = 194;
+    draw({ still: true });
+
+    expect(find('status')?.textContent).toBe('Still offline');
+    expect(shell.wentTo).toEqual([]);
+    expect(document.activeElement).toBe(pressed);
+  });
+
+  it('leaves what is read where it is as a failed try makes the band over it taller', () => {
+    typed(0);
+    scrollTo(400);
+    shell.wentTo = [];
+    shell.tall['demo.write.band'] = 194;
+    draw({ still: true });
+
+    expect(shell.wentTo).toEqual([436]);
+  });
+
   it('takes no press while the foot cuts it either, and none of it is seen there', () => {
     shell.down['demo.write.band'] = 100;
     typed(0);

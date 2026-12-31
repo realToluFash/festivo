@@ -266,6 +266,8 @@ type BandProps = Pick<
   side: number;
   /** Said in place of its first words, once a try has found no connection. */
   status?: string | undefined;
+  /** The status it may come to have, so that Try again is the same button once it does. */
+  laterStatus?: string | undefined;
   testID?: string;
 };
 
@@ -273,6 +275,7 @@ export function Band({
   asOf,
   side,
   status,
+  laterStatus,
   onFitted: onMeasured,
   testID = 'demo.guestList.offline',
   ...band
@@ -286,6 +289,7 @@ export function Band({
     <View style={[styles.bandRoom, { paddingHorizontal: side }]}>
       <OfflineBandBox
         words={words}
+        later={laterStatus == null ? undefined : withStatus(offlineWords(asOf), laterStatus)}
         retry={WORDS.tryAgain}
         start={tokens.spacePillEnd}
         end={tokens.spaceXs}

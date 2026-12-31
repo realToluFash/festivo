@@ -288,6 +288,17 @@ describe('a band whose words may step down over a page that is typed in (WG-13)'
     ];
   };
 
+  it('gives back the height it is drawn at, not the longer words its steps leave room for', () => {
+    const Shorter = () => (
+      <BandOver over={useBandOver(<Band />, { steps: { ...steps, full: BAND + 36 } })}>
+        <Kept needs={null} />
+      </BandOver>
+    );
+    act(() => root.render(<Shorter />));
+
+    expect(Number(host.querySelector('main')?.dataset.over)).toBe(BAND);
+  });
+
   it('is whole while the title has its room too, then steps down, then takes the title’s, then goes', () => {
     expect(stands(166 + TITLE)).toEqual(['Offline', false, 'true', 166]);
     expect(stands(166 + TITLE - 1)).toEqual(['Offline, smaller', false, 'true', 101]);

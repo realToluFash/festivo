@@ -353,14 +353,31 @@ describe('the band over a box that is typed in (WG-13)', () => {
     expect(new Set(app.said)).toEqual(new Set(['Offline · as of 09:36']));
   });
 
-  it('goes into the page where the longer words take its room, and stays there as the next try begins', () => {
+  it('is in the page from the start where a failed try’s longer words would take its room', () => {
     app.longer = 18;
-    expect(over(95 + GAP)).toEqual(['2', '']);
-    expect(over(95 + GAP, { still: true })).toEqual([null, 'in the page']);
-    expect(over(95 + GAP, { busy: true })).toEqual([null, 'in the page']);
-    over(95 + GAP, { offlineAsOf: null });
+    for (const part of [{}, { busy: true }, { still: true }, { busy: true }])
+      expect(over(95 + 18 + GAP - 1, part)).toEqual([null, 'in the page']);
+  });
 
-    expect(over(95 + GAP)).toEqual(['2', '']);
+  it.each([
+    ['whole', 160 + 18 + GAP + TITLE, 'whole'],
+    ['at the box’s own size', 95 + 18 + GAP, '2'],
+  ])('stays in sight as a try fails, with focus on the same Try again: %s', (_, left, size) => {
+    app.longer = 18;
+    document.body.append(host);
+    const again = () =>
+      host.querySelector<HTMLElement>('[data-testid="demo.guestList.offline.retry"]');
+    expect(over(left)).toEqual([size, '']);
+    const pressed = again();
+    act(() => pressed?.focus());
+    over(left, { busy: true });
+    const failed = over(left, { still: true });
+    const { activeElement } = document;
+    host.remove();
+
+    expect(failed).toEqual([size, '']);
+    expect(pressed).not.toBeNull();
+    expect(activeElement).toBe(pressed);
   });
 
   it('is measured on an iPad alone, and only while it is there', () => {

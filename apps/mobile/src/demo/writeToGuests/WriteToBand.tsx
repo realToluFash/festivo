@@ -57,6 +57,7 @@ export function BandRow({
           most={FIELD_MOST}
           busy={retry.busy}
           status={retry.still ? story(t, 'stillOffline') : undefined}
+          laterStatus={story(t, 'stillOffline')}
           statusRef={statusRef}
           retryRef={retryRef}
           held={held}

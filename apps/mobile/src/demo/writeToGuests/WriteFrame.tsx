@@ -155,6 +155,7 @@ function Framed({
           side: layout === 'portrait' ? tokens.space3xl : side,
           busy,
           status: still ? story(t, 'stillOffline') : undefined,
+          laterStatus: story(t, 'stillOffline'),
           onRetry,
         },
     !phone,
@@ -295,15 +296,12 @@ function Framed({
   );
 }
 
-/** The band as it is over the page, and beside a box that is typed in as small as that box’s own words: each is measured there, wherever it stands. Once a try has failed it is measured with those words until it goes, or the next press would move Try again from under the finger. */
+/** The band as it is over the page, and beside a box that is typed in as small as that box’s own words: each is measured there, wherever it stands, and with the longer words of a failed try from the start, or that try would move the band, and Try again with it. */
 function useSteps(props: ComponentProps<typeof Band> | null, pane: boolean) {
   const [tall, setTall] = useState({ full: 0, small: 0 });
-  const [failed, setFailed] = useState<string>();
-  const status = props == null ? undefined : (props.status ?? failed);
-  if (status !== failed) setFailed(status);
   const band = props == null ? null : <Band {...props} />;
   if (props == null || !pane) return { band, steps: undefined, measured: null };
-  const laid = { ...props, status, busy: false };
+  const laid = { ...props, status: props.laterStatus, busy: false };
   const smaller = <Band {...props} most={FIELD_MOST} />;
   const steps: Steps | undefined =
     tall.full > 0 && tall.small > 0 ? { ...tall, smaller } : undefined;

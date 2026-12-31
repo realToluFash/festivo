@@ -42,6 +42,7 @@ function useWidths(texts: readonly string[], most = Infinity) {
 /** The offline band of the demos' frames: its words are never cut, and Try again goes under them where it leaves them too little room. */
 export function OfflineBandBox({
   words,
+  later = '',
   retry,
   start,
   end,
@@ -59,6 +60,8 @@ export function OfflineBandBox({
   testID,
 }: {
   words: string;
+  /** What it may come to say in their place, measured from the start: words not yet measured draw Try again anew, and focus on it is lost. */
+  later?: string | undefined;
   retry: string;
   start: number;
   end: number;
@@ -85,12 +88,15 @@ export function OfflineBandBox({
   const [pressing, setPressing] = useState(false);
   const pieces = bandPieces(words);
   const { whole, status, update } = pieces;
-  const { anew, widthOf, onWidth, texts } = useWidths([whole, status, update, retry], most);
+  const next = bandPieces(later);
+  const { anew, widthOf, onWidth, texts } = useWidths(
+    [whole, status, update, retry, next.whole, next.status, next.update],
+    most,
+  );
   const look = { ...LOOK, maxFontSizeMultiplier: most };
   const mark = Math.round(BAND_WORDS.mark * fontScale);
-  const measured = [whole, status, update, retry].map(widthOf);
-  const [wide, statusWide, updateWide, retryWide] = measured;
-  const known = band > 0 && measured.every((width) => width != null);
+  const [wide, statusWide, updateWide, retryWide] = [whole, status, update, retry].map(widthOf);
+  const known = band > 0 && texts.every((text) => widthOf(text) != null);
   const fit = known
     ? bandFit({
         band,

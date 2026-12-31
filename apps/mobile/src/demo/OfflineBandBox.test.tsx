@@ -275,3 +275,31 @@ it('leaves a page to hold its Try again, and to be told of focus on it', () => {
 
   expect([button?.dataset.touch, onFocus.mock.calls.length]).toEqual(['none', 1]);
 });
+
+it.each([
+  ['Offline · as of 09:36', 'Still offline · as of 09:36', 'Try again'],
+  [
+    'Sem ligação · atualizado: 09:36',
+    'Continua sem ligação · atualizado: 09:36',
+    'Tentar novamente',
+  ],
+])(
+  'has the same Try again, still in focus, once a first try has failed: %s',
+  (words, later, retry) => {
+    document.body.append(host);
+    const button = () => host.querySelector<HTMLElement>('button');
+    for (const scale of [1, 1.786, 3.571]) {
+      drawn.scale = scale;
+      band(words, retry, undefined, undefined, { later });
+      const pressed = button();
+      act(() => pressed?.focus());
+      band(words, retry, undefined, undefined, { later, busy: true });
+      band(later, retry, undefined, undefined, { later });
+
+      expect(lines().join(' ')).toContain(later.split(' ')[0]);
+      expect(button()).toBe(pressed);
+      expect(document.activeElement).toBe(pressed);
+    }
+    host.remove();
+  },
+);

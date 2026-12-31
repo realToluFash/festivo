@@ -205,7 +205,9 @@ export function Composer({
   const again = useRef<ViewInstance>(null);
   const bandHigh = useRef(0);
   const onBandHigh = useCallback((high: number) => {
-    content.current?.shift(high - bandHigh.current);
+    const was = bandHigh.current;
+    // One that grows in sight, as a failed try makes it, stays there.
+    content.current?.shift(high - was, high > was ? was : 0);
     bandHigh.current = high;
   }, []);
   const fit = `${who.join()} ${size} ${layout} ${keys} ${band.spared} ${inPage}`;
