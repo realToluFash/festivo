@@ -11,23 +11,26 @@ export const STAFFING_ERASED = 'staffing-erased';
 export function StaffingErased({
   title,
   hidden = false,
+  waiting = false,
   children,
 }: {
   title?: string;
   /** The hours cannot be shown without showing who worked them. */
   hidden?: boolean;
+  /** Behind a refusal still open: out of sight, but already known to a screen reader. Orca drops the focus of a heading added as it takes focus (sc-222947). */
+  waiting?: boolean;
   children?: ReactNode;
 }) {
   const { t } = useTranslation();
 
   return (
-    <section className="hw-empty" aria-labelledby={STAFFING_ERASED}>
+    <section className={waiting ? 'visually-hidden' : 'hw-empty'} aria-labelledby={STAFFING_ERASED}>
       <h2 id={STAFFING_ERASED} tabIndex={-1}>
         {title ?? t('staffErased.title')}
       </h2>
       <p>{t('staffErased.line')}</p>
       {hidden && <p>{t('staffErased.hidden')}</p>}
-      {children}
+      {!waiting && children}
     </section>
   );
 }

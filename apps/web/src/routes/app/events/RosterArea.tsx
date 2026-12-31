@@ -257,6 +257,7 @@ export function RosterArea({
   const erased = load.kind === 'loaded' && load.plan.erased === true;
   const unsaved = useRef<Unsaved | null>(null);
   const [lost, setLost] = useState<Unsaved | null>(null);
+  const [saveRefused, setSaveRefused] = useState(false);
   const refusalStays = erased && lost?.refused === true;
   const handOver = useHandOver();
   const location = useLocation();
@@ -316,6 +317,7 @@ export function RosterArea({
     const latest = await api.staffPlan(event.id).catch(() => null);
     dropCaret();
     setLost(null);
+    setSaveRefused(false);
     setLoad(latest == null ? { kind: 'failed' } : { kind: 'loaded', plan: latest });
     focusWhenFree(() => document.getElementById(latest == null ? TITLE : STAFFING_ERASED));
   }
@@ -403,8 +405,8 @@ export function RosterArea({
               <RefusedPanel title={t(lost.title)} takesFocus={false} onClose={closeLost} />
             </div>
           )}
-          {erased && lost == null && (
-            <StaffingErased>
+          {(erased || saveRefused) && (
+            <StaffingErased waiting={!erased || lost != null}>
               <HoursLink eventId={event.id} />
             </StaffingErased>
           )}
@@ -416,6 +418,7 @@ export function RosterArea({
               onStaff={(staff) => answered({ ...load.plan, staff })}
               onPlan={answered}
               reload={() => setAttempt((n) => n + 1)}
+              onRefused={() => setSaveRefused(true)}
               onRefusedClose={() => (erased ? closeLost() : void closeRefused())}
               onConcluded={() => {
                 setAttempt((n) => n + 1);
@@ -440,6 +443,7 @@ function Roster({
   onStaff,
   onPlan,
   reload,
+  onRefused,
   onRefusedClose,
   onConcluded,
 }: {
@@ -450,6 +454,7 @@ function Roster({
   onStaff: (staff: StaffEntry[]) => void;
   onPlan: (plan: StaffPlan) => void;
   reload: () => void;
+  onRefused: () => void;
   onRefusedClose: () => void;
   /** The API said the event is over on a page that did not know: the event and the roster are read again, so the page shows the Finished state. */
   onConcluded: () => void;
@@ -837,6 +842,7 @@ function Roster({
         focusAfter.current = 'rs-warning';
       } else if (error instanceof ApiError && error.code === 'staffing_erased') {
         setSaveRefused(true);
+        onRefused();
         setWarning(null);
         setDraft(draftOf(null, country));
       } else if (error instanceof ApiError && error.code === 'validation_failed') {

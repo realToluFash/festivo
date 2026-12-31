@@ -2529,6 +2529,14 @@ function caretsLeftIn(from: Node | null): () => number[] {
   return () => seen;
 }
 
+/** The heading Close reveals, there before Close is pressed: Orca drops the focus of one added as it takes focus (sc-222947). */
+function waitingHeading(): HTMLElement {
+  const heading = screen.getByRole('heading', { name: 'Staff details were erased' });
+  expect(heading.closest('.visually-hidden')?.querySelector('a, button')).toBeNull();
+
+  return heading;
+}
+
 describe('The Roster once the event’s staffing is erased (sc-206777)', () => {
   it('says who worked was erased, never that nobody is on the staff, and adds nobody', async () => {
     signedIn();
@@ -2601,11 +2609,13 @@ describe('The Roster once the event’s staffing is erased (sc-206777)', () => {
       expect(live.map((one) => one.textContent)).toEqual([]);
       const closes = within(refused).getAllByRole('button', { name: 'Close' });
       expect(within(refused).getAllByRole('button')).toEqual(closes);
+      const waiting = waitingHeading();
       const carets = caretsLeftIn(refused.parentElement);
       fireEvent.click(closes.at(-1) as HTMLElement);
 
-      const heading = await screen.findByRole('heading', { name: 'Staff details were erased' });
-      await waitFor(() => expect(document.activeElement).toBe(heading));
+      await waitFor(() => expect(document.activeElement).toBe(waiting));
+      expect(waiting.closest('.visually-hidden')).toBeNull();
+      expect(waiting.closest('section')?.querySelector('a')?.textContent).toBe('Hours worked');
       expect(carets()).toEqual([0]);
       expect(document.body.textContent).not.toMatch(/Kunle Ajayi|Funmi Bakare/u);
       expect(sent.filter((one) => /^(POST|PUT|PATCH) .*\/staff/u.test(one.line))).toHaveLength(1);
@@ -2690,6 +2700,7 @@ describe('The staffing erased while the Roster is open (sc-213640)', () => {
   async function erasedWithFocus() {
     const heading = await screen.findByRole('heading', { name: ERASED });
     await waitFor(() => expect(document.activeElement).toBe(heading));
+    expect(heading.closest('.visually-hidden')).toBeNull();
     expect(screen.queryByText(NOTICE)).toBeNull();
     expect(document.body.textContent).not.toMatch(/Kunle|Funmi/u);
   }
@@ -2712,7 +2723,7 @@ describe('The staffing erased while the Roster is open (sc-213640)', () => {
     expect(notice.getAttribute('aria-live')).toBe('off');
     expect(panel(way).querySelectorAll('input, select')).toHaveLength(0);
     expect(screen.queryByRole('table')).toBeNull();
-    expect(screen.queryByRole('heading', { name: ERASED })).toBeNull();
+    const waiting = waitingHeading();
     expect(document.body.textContent).not.toMatch(/Kunle|Funmi|funmi/u);
 
     await roster.reconnect(GONE);
@@ -2720,6 +2731,7 @@ describe('The staffing erased while the Roster is open (sc-213640)', () => {
 
     fireEvent.click(within(panel(way)).getAllByRole('button', { name: 'Close' }).at(-1)!);
     await erasedWithFocus();
+    expect(document.activeElement).toBe(waiting);
     expect(roster.saves()).toEqual([]);
   });
 
@@ -2821,7 +2833,7 @@ describe('The staffing erased while the Roster is open (sc-213640)', () => {
       expect(document.activeElement).toBe(holder);
       expect(within(panel(way)).getByRole('alert')).toBe(notice);
       expect(notice.getAttribute('aria-live')).toBe('off');
-      expect(screen.queryByRole('heading', { name: ERASED })).toBeNull();
+      const waiting = waitingHeading();
       expect(document.body.textContent).not.toMatch(/Kunle|Funmi/u);
 
       await roster.reconnect(GONE);
@@ -2829,6 +2841,7 @@ describe('The staffing erased while the Roster is open (sc-213640)', () => {
       const carets = caretsLeftIn(panel(way).parentElement);
       fireEvent.click(closeButton);
       await erasedWithFocus();
+      expect(document.activeElement).toBe(waiting);
       expect(carets()).toEqual([0]);
       expect(roster.saves()).toHaveLength(1);
     },
