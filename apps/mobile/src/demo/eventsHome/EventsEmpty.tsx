@@ -1,6 +1,6 @@
 import { type EventsFilters, filtered } from '@soirely/domain';
 import type { ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { type LayoutChangeEvent, StyleSheet, View } from 'react-native';
 
 import { Glyph } from '../../components/Glyph.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
@@ -46,15 +46,20 @@ function CentredTitle({ size, children }: { size: number; children: string }) {
   );
 }
 
+/** The first action of a card that says there is nothing, as it is laid out, or its whole message where it has none. */
+type OnFirst = (event: LayoutChangeEvent) => void;
+
 function EmptyCard({
   title,
   line,
   action,
+  onFirst,
   testID,
 }: {
   title: string;
   line: string;
   action?: ReactNode;
+  onFirst: OnFirst;
   testID: string;
 }) {
   const big = useStacked();
@@ -62,19 +67,25 @@ function EmptyCard({
   return (
     <WhiteCard style={styles.empty} testID={testID}>
       {!big && <ClockPicture width={260} />}
-      <View style={styles.emptyTitle}>
-        <CentredTitle size={20}>{title}</CentredTitle>
+      <View style={styles.emptyWords} onLayout={action == null ? onFirst : undefined}>
+        <View style={styles.emptyTitle}>
+          <CentredTitle size={20}>{title}</CentredTitle>
+        </View>
+        <Words
+          size={15}
+          line={1.45}
+          ink={tokens.colorInkSecondary}
+          accessible
+          style={[styles.emptyLine, !big && styles.narrow]}
+        >
+          {line}
+        </Words>
       </View>
-      <Words
-        size={15}
-        line={1.45}
-        ink={tokens.colorInkSecondary}
-        accessible
-        style={[styles.emptyLine, !big && styles.narrow]}
-      >
-        {line}
-      </Words>
-      {action != null && <View style={styles.emptyAction}>{action}</View>}
+      {action != null && (
+        <View style={styles.emptyAction} onLayout={onFirst}>
+          {action}
+        </View>
+      )}
     </WhiteCard>
   );
 }
@@ -89,10 +100,12 @@ export function EmptyTab({
   tab,
   speech: { t },
   action,
+  onFirst,
 }: {
   tab: Tab;
   speech: Speech;
   action?: ReactNode;
+  onFirst: OnFirst;
 }) {
   const [title, line] = TAB_EMPTY[tab];
 
@@ -101,6 +114,7 @@ export function EmptyTab({
       title={t(title)}
       line={t(line)}
       action={action}
+      onFirst={onFirst}
       testID={`demo.eventsHome.empty.${tab}`}
     />
   );
@@ -111,10 +125,25 @@ const TILE_EMPTY = {
   replied: ['eventsScreen.tileNoneRepliedTitle', 'eventsScreen.tileNoneRepliedLine'],
 } as const satisfies Record<Tile, readonly [string, string]>;
 
-export function EmptyTile({ tile, speech: { t } }: { tile: Tile; speech: Speech }) {
+export function EmptyTile({
+  tile,
+  speech: { t },
+  onFirst,
+}: {
+  tile: Tile;
+  speech: Speech;
+  onFirst: OnFirst;
+}) {
   const [title, line] = TILE_EMPTY[tile];
 
-  return <EmptyCard title={t(title)} line={t(line)} testID={`demo.eventsHome.emptyTile.${tile}`} />;
+  return (
+    <EmptyCard
+      title={t(title)}
+      line={t(line)}
+      onFirst={onFirst}
+      testID={`demo.eventsHome.emptyTile.${tile}`}
+    />
+  );
 }
 
 export function NothingMatches({
@@ -124,6 +153,7 @@ export function NothingMatches({
   speech,
   onClearSearch,
   onClearFilters,
+  onFirst,
 }: {
   query: string | null;
   filters: EventsFilters;
@@ -131,6 +161,7 @@ export function NothingMatches({
   speech: Speech;
   onClearSearch: () => void;
   onClearFilters: () => void;
+  onFirst: OnFirst;
 }) {
   const { t } = speech;
   const big = useStacked();
@@ -152,27 +183,27 @@ export function NothingMatches({
         {noMatchWords(query, filters, now, speech)}
       </Words>
       <View style={styles.noneActions}>
-        {query != null && (
-          <FilledPill
-            label={t('eventsSearch.clearSearch')}
-            onPress={onClearSearch}
-            testID="demo.eventsHome.noMatch.search"
-          />
-        )}
-        {both ? (
-          <PillButton
-            label={t('eventsSearch.clearFilters')}
-            onPress={onClearFilters}
-            testID="demo.eventsHome.noMatch.filters"
-          />
-        ) : (
-          query == null && (
+        <View style={styles.noneAction} onLayout={onFirst}>
+          {query == null ? (
             <FilledPill
               label={t('eventsSearch.clearFilters')}
               onPress={onClearFilters}
               testID="demo.eventsHome.noMatch.filters"
             />
-          )
+          ) : (
+            <FilledPill
+              label={t('eventsSearch.clearSearch')}
+              onPress={onClearSearch}
+              testID="demo.eventsHome.noMatch.search"
+            />
+          )}
+        </View>
+        {both && (
+          <PillButton
+            label={t('eventsSearch.clearFilters')}
+            onPress={onClearFilters}
+            testID="demo.eventsHome.noMatch.filters"
+          />
         )}
       </View>
     </WhiteCard>
@@ -353,6 +384,7 @@ const styles = StyleSheet.create({
   centredWords: { textAlign: 'center' },
   fromTop: { alignItems: 'flex-start' },
   empty: { alignItems: 'center', paddingTop: 22, paddingBottom: 26, paddingHorizontal: 16 },
+  emptyWords: { alignSelf: 'stretch', alignItems: 'center' },
   emptyTitle: { alignSelf: 'stretch', marginTop: tokens.spacePillEnd },
   emptyLine: { marginTop: tokens.spaceXs, textAlign: 'center' },
   narrow: { maxWidth: 300 },
@@ -365,6 +397,7 @@ const styles = StyleSheet.create({
   },
   noneMark: { marginBottom: tokens.spaceXs },
   noneLine: { maxWidth: 320 },
+  noneAction: { maxWidth: '100%' },
   noneActions: {
     flexDirection: 'row',
     flexWrap: 'wrap',

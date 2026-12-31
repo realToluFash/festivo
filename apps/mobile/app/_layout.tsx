@@ -4,7 +4,7 @@ import { DefaultTheme, SplashScreen, Stack, ThemeProvider } from 'expo-router';
 import { type ReactElement, useEffect, useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { StatusBar } from 'expo-status-bar';
+import { setStatusBarStyle } from 'expo-status-bar';
 
 import { navigatorReady } from '../src/api.ts';
 import { showPushInForeground } from '../src/appPush.ts';
@@ -46,6 +46,9 @@ export default function RootLayout() {
   const phone = useLayout().kind === 'phone';
   useRereadOnMoves();
   const [message, setMessage] = useState('');
+
+  // Never a <StatusBar>: this layout renders again on a turn, and the component then puts its own style over the one the screen in front set (sc-224236).
+  useEffect(() => setStatusBarStyle('dark'), []);
 
   useEffect(() => {
     let live = true;
@@ -99,7 +102,6 @@ export default function RootLayout() {
 
   return (
     <SafeAreaProvider style={styles.root}>
-      <StatusBar style="dark" />
       <TurnHold />
       {/* No header: every screen is built on `Screen`, which owns its own
           insets. A native header plus a safe-area wrapper double-pads the top,
