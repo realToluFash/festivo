@@ -64,7 +64,7 @@ interface Room {
 }
 
 /** In Expo Go on Android the window ends at the keys' top. The field has the focus before the keys are said to be up. */
-function takenByKeys(was: Room, now: Room): boolean {
+export function takenByKeys(was: Room, now: Room): boolean {
   return (
     now.width === was.width &&
     now.height < was.height &&

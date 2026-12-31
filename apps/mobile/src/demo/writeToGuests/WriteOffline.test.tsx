@@ -18,8 +18,12 @@ import type { Language } from './writeWords.ts';
 
 const drawn = vi.hoisted(() => () => import('../addingGuests/drawnForTests.tsx'));
 const keys = vi.hoisted(() => ({ cover: 0 }));
+const typing = vi.hoisted(() => ({ field: null as object | null }));
 
-vi.mock('react-native', async () => (await drawn()).REACT_NATIVE);
+vi.mock('react-native', async () => ({
+  ...(await drawn()).REACT_NATIVE,
+  TextInput: { State: { currentlyFocusedInput: () => typing.field } },
+}));
 vi.mock('react-native-safe-area-context', async () => (await drawn()).SAFE_AREA);
 vi.mock('../../components/Field.tsx', async () => (await drawn()).FIELD);
 vi.mock('../../components/Glyph.tsx', () => ({ Glyph: () => null }));
@@ -244,6 +248,7 @@ beforeEach(() => {
     down: { 'demo.write.band': 0, 'demo.write.preview': 0 },
   });
   under.box = 0;
+  typing.field = null;
   keys.cover = 427;
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
@@ -262,6 +267,7 @@ afterEach(() => {
     tall: {},
     down: {},
   });
+  Object.assign(Platform, { OS: 'ios' });
   Reflect.deleteProperty(HTMLElement.prototype, 'measureInWindow');
   vi.unstubAllGlobals();
 });
@@ -338,6 +344,31 @@ describe('what a new message keeps over the keyboard, offline at the largest tex
     draw();
 
     expect(lifts()).toEqual(['8', '0']);
+  });
+
+  it.each([
+    ['the keys are said to be up first', [427, 427]],
+    ['its shorter window is laid first', [0, 427]],
+  ])('counts the keys that shorten Android’s window, when %s', (_, [atLayout = 0, after = 0]) => {
+    typing.field = {};
+    Object.assign(Platform, { OS: 'android' });
+    // The stand-in's screen is this tall, and Android's window is counted from it.
+    shell.window = { width: 1210, height: 812 };
+    const room = KEPT + 427 + SMALL;
+    keys.cover = 0;
+    Object.assign(shell.tall, { 'demo.bandRoom': room - 1, 'demo.write.composer': 812 });
+    draw();
+    keys.cover = atLayout;
+    under.box = 427;
+    shell.tall['demo.write.composer'] = 385;
+    draw();
+    keys.cover = after;
+    draw();
+    expect(stands().inPage).toBe(true);
+    shell.tall['demo.bandRoom'] = room;
+    draw();
+
+    expect(stands().inPage).toBe(false);
   });
 
   it('says who it goes to over the message only where the title has its room too', () => {

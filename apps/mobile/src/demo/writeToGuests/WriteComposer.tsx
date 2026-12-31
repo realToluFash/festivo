@@ -35,7 +35,7 @@ import { SETTLED_MS, useWindowOrigin } from '../../components/Screen.tsx';
 import { useShellLayout } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { bandHeights } from '../bandFit.ts';
-import { useBandPlace } from '../BandPlace.tsx';
+import { takenByKeys, useBandPlace } from '../BandPlace.tsx';
 import { FieldBox, KitMark, Notice } from '../coverEditor/CoverEditorKit.tsx';
 import { FieldHint } from '../FieldHint.tsx';
 import { onEarlierDay } from '../guestList/guestListRules.ts';
@@ -150,7 +150,7 @@ export function Composer({
   const { bottom } = useSafeAreaInsets();
   const { height } = useWholeWindow();
   const origin = useWindowOrigin();
-  const [short, setShort] = useState({ now: 0, still: 0, of: 0 });
+  const [short, setShort] = useState({ now: 0, still: 0, of: 0, width: 0, height: 0 });
   const box = useRef<ViewInstance>(null);
   const content = useRef<BodyHandle>(null);
   const notice = useRef<ViewInstance>(null);
@@ -275,12 +275,14 @@ export function Composer({
     <View
       ref={box}
       onLayout={() =>
-        box.current?.measureInWindow((_x, y, _width, high) => {
+        box.current?.measureInWindow((_x, y, wide, high) => {
           const now = height - (y - origin) - high;
+          const laid = { width: wide, height: high };
           setShort((was) => ({
             now,
-            still: keysUp && was.of === height ? was.still : now,
+            still: was.of === height && (keysUp || takenByKeys(was, laid)) ? was.still : now,
             of: height,
+            ...laid,
           }));
         })
       }
