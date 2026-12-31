@@ -1986,7 +1986,7 @@
       "removed": "Accès retiré par {{by}}",
       "turnedDown": "Demande refusée par {{by}}",
       "requestExpired": "Demande retirée, faute de réponse sous 30 jours",
-      "suspensionExpired": "Automatically removed after the 30-day response period"
+      "suspensionExpired": "Retrait automatique à l’issue du délai de réponse de 30 jours"
     },
     "whoToInvite": "Qui inviter",
     "role": "Rôle",
