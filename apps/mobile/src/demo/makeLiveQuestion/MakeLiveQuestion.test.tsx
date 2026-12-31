@@ -39,6 +39,7 @@ interface Given {
   onScrollBeginDrag: Fires;
   onScrollEndDrag: Fires;
   onTouchEnd: Fires;
+  pointerEvents?: string;
 }
 
 const drawn = vi.hoisted(() => ({
@@ -52,6 +53,8 @@ const drawn = vi.hoisted(() => ({
   content: 0,
   reading: false,
   held: null as string | null,
+  escapes: null as object | null,
+  windows: 0,
 }));
 
 vi.mock('react-native', async () => {
@@ -90,6 +93,9 @@ vi.mock('react-native', async () => {
     },
     Modal: (props: Given) => {
       drawn.given.set('window', props);
+      useEffect(() => {
+        if (props.visible === true) drawn.windows += 1;
+      }, [props.visible]);
 
       return props.visible === true
         ? createElement('section', { 'data-testid': 'window' }, props.children)
@@ -104,6 +110,11 @@ vi.mock('react-native', async () => {
   };
 });
 vi.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 24 }) }));
+vi.mock('../../../modules/escape-as-back/index.ts', () => ({
+  get EscapeAsBackView() {
+    return drawn.escapes;
+  },
+}));
 vi.mock('../../components/EscapeAsBack.tsx', () => ({ EscapeAsBack: () => null }));
 vi.mock('../../components/ReadOut.tsx', () => {
   const useSays = (words: string | null | undefined) =>
@@ -175,6 +186,7 @@ vi.mock('../writeToGuests/WriteLayer.tsx', () => ({
 const SETTLED = 500;
 const ROOM = 584;
 const TALL = 686;
+const PLACE = 'demo.makeLive.place';
 const TITLE = 'demo.makeLive.title';
 const BODY = 'demo.makeLive.body';
 const CONFIRM = 'demo.makeLive.confirm';
@@ -286,7 +298,15 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers();
   drawn.given.clear();
-  Object.assign(drawn, { focused: [], focusBack: [], said: [], reading: false, held: null });
+  Object.assign(drawn, {
+    focused: [],
+    focusBack: [],
+    said: [],
+    reading: false,
+    held: null,
+    escapes: {},
+    windows: 0,
+  });
   Object.assign(drawn, { down: 640, offset: 0, room: 0, content: 0 });
   asked = 0;
   answers = [];
@@ -662,6 +682,47 @@ describe('the ways back', () => {
     expect(isThere('window')).toBe(false);
     expect(drawn.focusBack).toEqual([{ called: 'Make live' }]);
     expect(await requests()).toBe(0);
+  });
+
+  describe('Escape in Expo Go, which takes the window down unheard', () => {
+    beforeEach(() => {
+      drawn.escapes = null;
+    });
+
+    it('leaves the page’s own touches to the page, and a press there asks again in a new window', async () => {
+      asks();
+      await settles();
+      expect(given(PLACE).pointerEvents).toBe('none');
+
+      asks();
+      expect(drawn.windows).toBe(2);
+      expect(isThere('window')).toBe(true);
+      await settles();
+      expect(await requests()).toBe(0);
+      tap(KEEP);
+      expect(isThere('window')).toBe(false);
+    });
+
+    it('asks once for two quick presses', async () => {
+      asks();
+      asks();
+      await settles();
+      expect(drawn.windows).toBe(1);
+    });
+
+    it('leaves a request that is out to its answer', async () => {
+      asks();
+      await settles();
+      tap(CONFIRM);
+      asks();
+      await wait(MAKING_MS);
+      expect([asked, drawn.windows, isThere('window')]).toEqual([1, 1, false]);
+    });
+  });
+
+  it('keeps the page’s touches as they are in a build that hears Escape', () => {
+    asks();
+    expect(given(PLACE).pointerEvents).toBe('auto');
   });
 
   it.each(WAYS)('%s does nothing while the event is being made live', async (_way, goes) => {
