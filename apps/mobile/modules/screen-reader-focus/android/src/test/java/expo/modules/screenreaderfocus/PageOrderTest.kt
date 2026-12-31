@@ -159,6 +159,7 @@ class PageOrderTest {
 
   /** The scanner with a result open: Back in the page itself, and a scroll view that looks inside itself again both ways. */
   private fun openResult() {
+    body.removeViewAt(0)
     layOut()
     root.removeView(tabBar)
     root.removeView(back)
