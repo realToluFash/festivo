@@ -419,6 +419,17 @@ describe('what Add guest says of contacts before the phone asks for them', () =>
     expect(get(LINE).textContent).toBe(READS);
   });
 
+  it('is the same on Add guest once the Choose people a link opened at is closed', () => {
+    draw('choose-people');
+    press('choose.cancel');
+    press(WORDS.add);
+    expect(get(LINE).textContent).toBe(READS);
+
+    press(`${FORM}.contacts`);
+    expect(find('picker.done')).toBeNull();
+    expect(find('choose.review')).not.toBeNull();
+  });
+
   it('goes on to the review of who was ticked', () => {
     draw('older-android');
     press(`${FORM}.contacts`);

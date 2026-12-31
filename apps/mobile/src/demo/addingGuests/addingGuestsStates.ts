@@ -291,7 +291,7 @@ export const STARTS: Record<StateKey, AddingStart> = {
   'older-android': { ...LIST, at: 'form', readsContacts: true },
   refused: { ...LIST, at: 'form', readsContacts: true, refused: true },
   picker: { ...LIST, at: 'form', picking: true },
-  'choose-people': { ...LIST, at: 'choose' },
+  'choose-people': { ...LIST, at: 'choose', readsContacts: true },
   review: reviewing(REVIEW),
   opened: reviewing({ ...REVIEW, rows: { [KOFI]: { open: true } }, phoneAt: 1 }),
   number: reviewing({
