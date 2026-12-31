@@ -2065,6 +2065,21 @@
   color: var(--colorAttention);
 }
 
+.st-party.is-read,
+.st-party.is-read:hover {
+  background: none;
+  cursor: default;
+}
+
+/* sc-221637: Here now, over Auto-seat by group and the ordinary list. */
+.st-here h2 {
+  margin: 0;
+  padding: 10px 0;
+  font: 700 19px/1.25 var(--fontFamily);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
 .st-avatar {
   display: flex;
   flex: none;

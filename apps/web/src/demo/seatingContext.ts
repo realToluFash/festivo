@@ -7,6 +7,8 @@ import type { Tell } from '../components/SettingsParts.tsx';
 /** What the panel, the views and Print can do to the plan; Seating.tsx keeps the one copy of it. */
 export interface SeatingApi {
   ui: Ui;
+  /** sc-221637: disconnected on the day, so nobody can be seated until the plan is back. */
+  held: boolean;
   set: (change: (ui: Ui) => Ui) => void;
   /** A change to the plan, saved as it is made (sc-5028): the save line says Saving… then Saved. Returns the refusal, if any. */
   commit: (

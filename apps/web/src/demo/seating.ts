@@ -9,6 +9,7 @@ import { FEATURE_GROUP, FEATURE_KEYS, FEATURE_STATES } from './roomFeatureStates
 import { LAYOUT_GROUP, LAYOUT_KEYS, LAYOUT_STATES } from './seatingLayoutStates.ts';
 import { UNDO_GROUP, UNDO_KEYS, UNDO_STATES } from './floorUndo.ts';
 import { SHARE_STATES } from './shareTables.ts';
+import { HERE_GROUP, HERE_KEYS, HERE_STATES } from './hereNowStates.ts';
 
 export { countryName } from './taxInvoices.ts';
 
@@ -2618,6 +2619,7 @@ export const SEATING_STATES = [
   { key: 'autoTables', name: 'Proposed, in the Tables view', group: AUTO_GROUP },
   { key: 'autoList', name: 'Proposed, in the List view', group: AUTO_GROUP },
   { key: 'autoReadOnly', name: 'Without seating.manage: no button', group: AUTO_GROUP },
+  ...HERE_KEYS.map((key) => ({ key, name: HERE_STATES[key], group: HERE_GROUP })),
   ...LIST_SEATING_KEYS.map((key) => ({
     key,
     name: LIST_SEATING_STATES[key],

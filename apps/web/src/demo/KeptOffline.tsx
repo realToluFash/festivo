@@ -24,6 +24,8 @@ export function KeptProvider({ kept, children }: { kept: Kept; children: ReactNo
   return <KeptHeld.Provider value={kept}>{children}</KeptHeld.Provider>;
 }
 
+export const useKeptHere = () => useContext(KeptHeld);
+
 /** The box above an area page's crumb row, for the event its KeptArea holds. */
 export function KeptHere({ className }: { className?: string }) {
   const kept = useContext(KeptHeld);

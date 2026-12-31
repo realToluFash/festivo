@@ -121,6 +121,9 @@ import {
   middlePillarHall,
   partedHall,
 } from './printKeyPlans.ts';
+import type { Here } from './hereNow.ts';
+import { hereSeedOf } from './hereNowSeed.ts';
+import { isHereState } from './hereNowStates.ts';
 import { type FeatureState, isFeatureState } from './roomFeatureStates.ts';
 import { type LayoutState, isLayoutState } from './seatingLayoutStates.ts';
 import {
@@ -371,6 +374,8 @@ export interface Ui {
   hist: History;
   /** sc-5029: steps not saved, kept in this browser; while set, the restore question holds the plan's items. */
   kept: { steps: readonly Step[] } | null;
+  /** sc-221637: from the opening of check-in, who the door has let in. */
+  here?: Here | undefined;
   /** sc-5029's fr and pt states: the history's words in that language. */
   undoLang: UndoLang;
 }
@@ -638,6 +643,7 @@ export function seedOf(state: SeatingState | null): Ui {
 
   if (isAutoState(state)) return autoSeedOf(ui, state);
   if (isListSeatingState(state)) return listSeedOf(state);
+  if (isHereState(state)) return hereSeedOf(ui, state);
   if (isNoteState(state)) return notesSeedOf(ui, state);
   if (isFeatureState(state)) return featureSeedOf(ui, state);
   if (isLayoutState(state)) return layoutSeedOf(ui, state);

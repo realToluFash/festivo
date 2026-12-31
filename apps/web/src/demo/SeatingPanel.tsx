@@ -47,6 +47,7 @@ import {
   turns,
   withSeats,
 } from './seating.ts';
+import { HereNow } from './HereNow.tsx';
 import { AccessRequests } from './SeatingRequests.tsx';
 import { useSeating } from './seatingContext.ts';
 import { snapTurned } from './seatingSeed.ts';
@@ -1593,6 +1594,7 @@ function TableGuests({ item }: { item: Item }) {
       {empty ? (
         <>
           <Line>{SW.emptyTable}</Line>
+          <HereNow />
           <Tray chips={false} />
         </>
       ) : (
@@ -1696,6 +1698,7 @@ export function SeatingPanel() {
         <TableGuests item={table} />
       ) : (
         <>
+          <HereNow />
           <AutoSeatBlock />
           {listing ? (
             <div className="st-stack is-tray">

@@ -6,7 +6,6 @@ import {
   CHAIR_HIT,
   type Choice,
   type Item,
-  type Party,
   type Plan,
   SW,
   cardScale,
@@ -33,6 +32,7 @@ import {
   usable,
 } from './seating.ts';
 import { AccessRequests } from './SeatingRequests.tsx';
+import { pickedParty } from './hereNow.ts';
 import { useSeating } from './seatingContext.ts';
 import { requestOf } from './seatingRequests.ts';
 import { type ListTab, MOVING } from './seatingSeed.ts';
@@ -59,10 +59,6 @@ function Whos({ choices }: { choices: readonly Choice[] }) {
       ))}
     </span>
   );
-}
-
-function partyOf(tray: readonly Party[], id: string | null): Party | null {
-  return tray.find((one) => one.id === id) ?? null;
 }
 
 /** A table's own drawing on its card: not to scale against the room, its chairs in order and in their states. */
@@ -375,7 +371,7 @@ export function ListView() {
   const rows = readingOrder(plan.items).filter((item) =>
     tab === 'space' ? space.includes(item) : tab === 'full' ? full.includes(item) : true,
   );
-  const picked = partyOf(ui.tray, ui.picked);
+  const picked = pickedParty(ui, ui.picked);
   const picking = ui.picked != null;
   const manage = !ui.readOnly;
   const swapper =

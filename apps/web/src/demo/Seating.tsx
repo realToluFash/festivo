@@ -11,7 +11,7 @@ import {
 } from 'react';
 import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router';
 
-import { KeptArea, KeptHere } from './KeptOffline.tsx';
+import { KeptArea, KeptBox, KeptHere, useKeptHere } from './KeptOffline.tsx';
 import { NO_HISTORY, isPlaceEdit, logged } from './floorHistory.ts';
 import { undoWords } from './floorUndo.ts';
 import { discardOn, redoOn, restoreOn, undoOn } from './floorUndoSeed.ts';
@@ -110,6 +110,7 @@ import { PaperPage, PrintPanel } from './SeatingPrint.tsx';
 import { type Box, type Handle, type Look, MiniMap, RoomDrawing } from './SeatingRoom.tsx';
 import { floatBoxes, useTools } from '../routes/app/events/seatingTools.ts';
 import { ListView, TablesView } from './SeatingViews.tsx';
+import { hereNow, landed as landedHere, pickedParty, trayWithout, withReplies } from './hereNow.ts';
 import { focusChoice, focusPicked, focusUndo, moveAllOpener, takePlaced } from './seatingFocus.ts';
 import { ChooseBar, RulesStrip } from './SeatingSelection.tsx';
 import {
@@ -144,6 +145,7 @@ const SAVE_MS = 700;
 const LOAD_MS = 1800;
 const PRINT_MS = 1500;
 const ARRIVES_MS = 1500;
+const DOOR_MS = 5000;
 const DEFAULT_SIZE = { w: 718, h: 719 };
 const FLOAT_MARGINS = 3 * 12;
 
@@ -530,6 +532,18 @@ function moveTo(now: Ui, tableId: string, chair?: number): Ui {
   );
 }
 
+function unpicked(now: Ui): Ui {
+  return {
+    ...now,
+    picked: null,
+    moving: null,
+    hoverChair: null,
+    hover: null,
+    pop: null,
+    bar: null,
+  };
+}
+
 function swapMoving(now: Ui, tableId: string, chair: number): Ui {
   const from = now.moving;
   const item = now.plan.items.find((one) => one.id === tableId);
@@ -574,6 +588,9 @@ function Seating({
   onApi?: ((api: SeatingApi) => void) | undefined;
 }) {
   const [ui, setUi] = useState<Ui>(first);
+  const lost = useKeptHere()?.offline === true;
+  const cutOff = ui.here != null && (ui.here.offline || lost);
+  const cutOff$ = useRef(cutOff);
   const [setCanvas, size] = useSize();
   const [setFloat, cover] = useCover();
   const [setChoose, chooseBottom] = useChooseBottom();
@@ -597,6 +614,7 @@ function Seating({
   const ui$ = useRef(ui);
 
   ui$.current = ui;
+  cutOff$.current = cutOff;
   const room = ui.plan.room;
   const choosing = !ui.readOnly && ui.plan.items.length > 0;
   const fit =
@@ -622,7 +640,8 @@ function Seating({
   const oy = ui.camera == null ? fit.oy : size.h / 2 - ui.camera.cy * s;
   const detail = detailOf(s);
   const set = useCallback(
-    (change: (now: Ui) => Ui) => setUi((now) => leftFeature(now, withTidyProposal(change(now)))),
+    (change: (now: Ui) => Ui) =>
+      setUi((now) => leftFeature(now, withTidyProposal(withReplies(change(now))))),
     [],
   );
   const placeCanvas = useCallback(
@@ -705,6 +724,17 @@ function Seating({
 
     return () => window.clearTimeout(arrive);
   }, [ui.colleague, set]);
+
+  useEffect(() => {
+    if (ui.here?.live == null || cutOff) return;
+    const lands = window.setTimeout(() => set(landedHere), DOOR_MS);
+
+    return () => window.clearTimeout(lands);
+  }, [ui.here?.live, cutOff, set]);
+
+  useEffect(() => {
+    if (cutOff) set((now) => (now.picked == null ? now : unpicked(now)));
+  }, [cutOff, set]);
 
   useEffect(() => {
     if (!ui.notes.live) return;
@@ -866,7 +896,8 @@ function Seating({
   const pick = useCallback(
     (id: string | null) =>
       set((now) => {
-        const party = now.tray.find((one) => one.id === id);
+        if (id != null && cutOff$.current) return now;
+        const party = pickedParty(now, id);
 
         return {
           ...now,
@@ -904,7 +935,8 @@ function Seating({
         const who = now.plan.items.find((one) => one.id === tableId)?.chairs[chair];
         const again = now.moving?.table === tableId && now.moving.chair === chair;
 
-        if (now.readOnly || who?.state !== 'taken' || who.who == null) return now;
+        if (now.readOnly || cutOff$.current || who?.state !== 'taken' || who.who == null)
+          return now;
         return {
           ...now,
           picked: again ? null : MOVING,
@@ -926,7 +958,7 @@ function Seating({
     (tableId: string, chair?: number) =>
       set((now) => {
         if (now.moving != null) return moveTo(now, tableId, chair);
-        const party = now.tray.find((one) => one.id === now.picked);
+        const party = pickedParty(now, now.picked);
         const item = now.plan.items.find((one) => one.id === tableId);
 
         if (party == null || item == null) return now;
@@ -959,12 +991,16 @@ function Seating({
                 one.id === tableId ? seatChairs(one, party, chairs) : one,
               ),
             },
-            tray: now.tray.filter((one) => one.id !== party.id),
+            tray: trayWithout(now.tray, membersOf(party)),
             apart: chairs.some(
               (index, k) => k > 0 && index !== (chairs[k - 1]! + 1) % item.chairs.length,
             ),
           };
-        } else next = seated(now.plan, now.tray, party.id, tableId);
+        } else
+          next = {
+            ...seated(now.plan, [party], party.id, tableId),
+            tray: trayWithout(now.tray, membersOf(party)),
+          };
         return {
           ...now,
           plan: next.plan,
@@ -984,7 +1020,7 @@ function Seating({
   const seatJust = useCallback(
     (partyId: string, tableId: string) =>
       set((now) => {
-        const party = now.tray.find((one) => one.id === partyId);
+        const party = pickedParty(now, partyId);
         const item = now.plan.items.find((one) => one.id === tableId);
 
         if (party == null || item == null) return now;
@@ -998,9 +1034,9 @@ function Seating({
               one.id === tableId ? seatChairs(one, lead, firstFree(one, 1)) : one,
             ),
           },
-          tray: now.tray.flatMap((one) =>
-            one.id !== partyId ? [one] : rest == null ? [] : [rest],
-          ),
+          tray: partyId.startsWith('here:')
+            ? trayWithout(now.tray, [party.name])
+            : now.tray.flatMap((one) => (one.id !== partyId ? [one] : rest == null ? [] : [rest])),
           picked: null,
           pop: null,
           save: 'saving',
@@ -1019,7 +1055,7 @@ function Seating({
     (tableId: string, chair: number, partyId: string) =>
       set((now) => {
         if (partyId === MOVING) return swapMoving(now, tableId, chair);
-        const party = now.tray.find((one) => one.id === partyId);
+        const party = pickedParty(now, partyId);
         const item = now.plan.items.find((one) => one.id === tableId);
         const was = item?.chairs[chair];
 
@@ -1034,7 +1070,7 @@ function Seating({
               one.id === tableId ? seatChairs(one, party, [chair]) : one,
             ),
           },
-          tray: [...now.tray.filter((one) => one.id !== partyId), moved],
+          tray: [...trayWithout(now.tray, membersOf(party)), moved],
           picked: null,
           hoverChair: null,
           pop: null,
@@ -1257,6 +1293,7 @@ function Seating({
   const api = useMemo<SeatingApi>(
     () => ({
       ui,
+      held: cutOff,
       set,
       commit,
       edit,
@@ -1294,6 +1331,7 @@ function Seating({
     }),
     [
       ui,
+      cutOff,
       set,
       commit,
       edit,
@@ -2320,7 +2358,23 @@ function Seating({
 
   const crumb = (
     <>
-      <KeptHere className="st-kept" />
+      {ui.here?.offline === true ? (
+        <div className="st-kept">
+          <KeptBox
+            kept={{
+              offline: true,
+              asOf: ui.here.arrivals.at(-1)?.at ?? null,
+              areaKept: true,
+              retry: () =>
+                set((now) =>
+                  now.here == null ? now : { ...now, here: { ...now.here, offline: false } },
+                ),
+            }}
+          />
+        </div>
+      ) : (
+        <KeptHere className="st-kept" />
+      )}
       <header className="st-top">
         <SeatingCrumb id={event.id} named={named} />
         <PlanSummary />
@@ -2331,6 +2385,7 @@ function Seating({
     </>
   );
 
+  const seatApi = cutOff ? { ...api, ui: { ...ui, readOnly: true } } : api;
   let main: ReactNode;
 
   if (ui.load === 'loading')
@@ -2526,7 +2581,9 @@ function Seating({
                 </div>
               )}
               {ui.view === 'list' && <ProposedBanner />}
-              {ui.view === 'tables' ? <TablesView /> : <ListView />}
+              <SeatingContext value={seatApi}>
+                {ui.view === 'tables' ? <TablesView /> : <ListView />}
+              </SeatingContext>
             </div>
           )}
           {ui.view === 'plan' && room != null && (
@@ -2622,7 +2679,9 @@ function Seating({
             </>
           )}
         </div>
-        <SeatingPanel />
+        <SeatingContext value={ui.tab === 'seat' ? seatApi : api}>
+          <SeatingPanel />
+        </SeatingContext>
       </div>
     );
 
@@ -3239,7 +3298,7 @@ function PopOver({
   let body: ReactNode;
 
   if (pop.kind === 'short') {
-    const party = ui.tray.find((one) => one.id === pop.party);
+    const party = pickedParty(ui, pop.party);
 
     body = (
       <>
