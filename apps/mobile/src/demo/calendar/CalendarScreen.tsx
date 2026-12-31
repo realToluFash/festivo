@@ -32,7 +32,7 @@ import { newEventFrom } from '../newEvent/newEventStates.ts';
 import { useCurrentPlace } from '../OrgSwitcher.tsx';
 import { Words, useStacked } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
-import { openListed } from '../overviewStages/overviewStagesVisit.ts';
+import { type FromList, openListed } from '../overviewStages/overviewStagesVisit.ts';
 import { PhoneFoot, TabFade } from '../phoneFoot.tsx';
 import { Landscape } from '../settings/Frame.tsx';
 import { PhoneTabs, PhoneTop, TopBell, UprightTop } from '../TopBars.tsx';
@@ -86,6 +86,7 @@ export function CalendarScreen({ state, language }: { state: StateName; language
   const ready = load === 'ready';
   const first = ready && calendar.none;
 
+  const [list] = useState<FromList>(() => ({ state: AS_ON_EVENTS }));
   const [menuAt, setMenuAt] = useState<Anchor | null>(null);
   const [subscribed, setSubscribed] = useState<SubscribeAt | null>(start.subscribe);
   const [feed, setFeed] = useState(() => feedOf(start.link, start.subscribe));
@@ -263,7 +264,7 @@ export function CalendarScreen({ state, language }: { state: StateName; language
       : { day: open, rows: days.get(open) ?? [], hidden: calendar.hiddenOf(open) };
   const go = (way: Way) => {
     if ('says' in way) return tell(way.says);
-    if (way.seen != null) openListed(AS_ON_EVENTS, way.seen);
+    if (way.seen != null) openListed(list, way.seen);
     router.push(way.href as Href);
   };
   const pressedOn = { diary: calendar.diary, now, creates: start.creates && mayCreate(place) };

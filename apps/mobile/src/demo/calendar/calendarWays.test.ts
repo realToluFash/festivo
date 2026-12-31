@@ -71,7 +71,7 @@ it('opens the same page of a booking as Events does, at the day, the hours and t
     });
     const row = listed.find(({ id }) => id === event.id)!;
     expect(told).toEqual(seenOf(row, { now: NOW, reads, can }).told);
-    expect(href).toBe(`/demo/overview-stages?event=${event.id}&list=${AS_ON_EVENTS.state}`);
+    expect(href).toBe(`/demo/overview-stages?event=${event.id}&list=${AS_ON_EVENTS}`);
   }
 });
 

@@ -213,7 +213,7 @@ let root: Root;
 
 const open = (state: StateName, layout = 'phone') => {
   shell.layout = layout;
-  act(() => root.render(<CalendarScreen state={state} language="en" />));
+  act(() => root.render(<CalendarScreen key={state} state={state} language="en" />));
 };
 const press = (id: string) =>
   act(() => {
@@ -324,6 +324,19 @@ it('opens an event of the sidebar, and keeps one visit through them', () => {
   const { list, events } = visitNow();
   expect(list).toEqual({ state: 'upcomingTab' });
   expect(Object.keys(events)).toEqual(['evt-wed-4', 'evt-draft-4']);
+});
+
+it('opens an event with the tasks of the calendar it is pressed on, whichever opened it before', () => {
+  const tasksFrom = (state: StateName) => {
+    open(state, 'landscape');
+    press('side.evt-ireti-2');
+
+    return visitNow().events['evt-ireti-2']?.told.tasks.map(({ key }) => key);
+  };
+  expect(tasksFrom('month')).toEqual(['finalNumbers', 'tables']);
+  expect(tasksFrom('needsShared')).toEqual(['finalNumbers']);
+  expect(tasksFrom('needsNothingLate')).toEqual([]);
+  expect(tasksFrom('month')).toEqual(['finalNumbers', 'tables']);
 });
 
 it('gives the reader back to Subscribe when its sheet closes', () => {

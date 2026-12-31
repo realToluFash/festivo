@@ -4,7 +4,6 @@ import type { Can } from '../eventsHome/eventsHomeRules.ts';
 import { EFE, FRESH, HOST } from '../eventsHome/eventsHomeStates.ts';
 import { seenOf } from '../eventsHome/eventsHomeTold.ts';
 import { noPage, overviewWay } from '../eventsHome/eventsHomeWays.ts';
-import type { FromList } from '../overviewStages/overviewStagesVisit.ts';
 import { listedAs } from './calendarOpens.ts';
 import type { CalEvent, Diary } from './calendarSample.ts';
 import { shortDay } from './calendarSpeech.ts';
@@ -21,7 +20,7 @@ export interface PressedOn {
 }
 
 /** The state of Events that has the same bookings, for a link opened with nothing before it. */
-export const AS_ON_EVENTS: FromList = { state: 'upcomingTab' };
+export const AS_ON_EVENTS = 'upcomingTab';
 
 /** Two bookings can have one name, so the venue and the hour are said with it. */
 function told({ name, place, startsAt, endsAt, zone }: CalEvent): string {
@@ -41,7 +40,7 @@ export function eventWay(event: CalEvent, { diary, now, creates }: PressedOn): W
   if (why != null) return { says: why };
 
   return {
-    href: overviewWay(listed, AS_ON_EVENTS.state),
+    href: overviewWay(listed, AS_ON_EVENTS),
     seen: seenOf(listed, { now, reads: FRESH, can }),
   };
 }
