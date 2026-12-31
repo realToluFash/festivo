@@ -710,6 +710,8 @@ export function AppFrame({
   const inset = anchorOfflineRows ? scrollInset.inset : undefined;
   const bandDrawn = inset == null ? offlineBand.drawn : inset > 0;
   const bandGuard = useOfflineBandGuard(bandDrawn, { enabled: inFront });
+  const bandUnderBareTabs =
+    framed && kind === 'tabletPortrait' && inEvent?.bare === true && bandDrawn;
   const band = (
     <OfflineBandBounds onBounds={bandGuard.onBounds}>{offlineBand.band}</OfflineBandBounds>
   );
@@ -855,7 +857,10 @@ export function AppFrame({
                   )}
                   {!anchorOfflineRows && (
                     <View
-                      style={bandOnTop && { paddingTop: insets.top }}
+                      style={[
+                        bandOnTop && { paddingTop: insets.top },
+                        bandUnderBareTabs && styles.bandUnderBareTabs,
+                      ]}
                       collapsable={false}
                       onLayout={(event) =>
                         bandMeasure.resize(
@@ -2455,6 +2460,7 @@ const styles = StyleSheet.create({
     paddingBottom: tokens.spaceXl,
   },
   flushFoot: { paddingBottom: 0 },
+  bandUnderBareTabs: { paddingTop: tokens.spaceXl },
   bareBackRow: { flexDirection: 'row', alignItems: 'center', minHeight: tokens.sizeHit },
   bareApart: { flex: 1, minWidth: tokens.spaceSm },
   bareBackPhone: { paddingHorizontal: tokens.spaceXxl, paddingBottom: tokens.spaceLg },

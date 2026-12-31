@@ -923,6 +923,7 @@ export function EventScreen({
         <UnofferedFocus style={styles.fill} headId={area === 'overview' ? BELL_ROW_END : undefined}>
           <Screen
             edges={bodyEdges(kind)}
+            topUnderBand={phone && bare ? 18 : undefined}
             contentStyle={{
               ...(phone
                 ? cardNamed
