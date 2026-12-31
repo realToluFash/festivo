@@ -1061,6 +1061,8 @@ export function opensSentence(to: Destination): string {
   return `In the product, this opens ${DESTINATIONS[to].opens} for the same event.`;
 }
 
-export function doorHref(door: Door, state: StageState): string {
-  return `/demo/overview-stages-page?page=${door}&state=${state}`;
+export function doorHref(door: Door, state: StageState, event: string | null = null): string {
+  const named = event == null ? '' : `&event=${encodeURIComponent(event)}`;
+
+  return `/demo/overview-stages-page?page=${door}&state=${state}${named}`;
 }

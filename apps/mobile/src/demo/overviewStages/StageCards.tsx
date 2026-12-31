@@ -12,6 +12,7 @@ import { type PressableProps, StyleSheet, View, type ViewInstance } from 'react-
 import { Glyph } from '../../components/Glyph.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { Pressable, useWholeRow } from '../pressedRow.tsx';
+import { readAt } from '../guestList/guestListRules.ts';
 import {
   DottedParts,
   AtFirstLine,
@@ -763,7 +764,7 @@ export function RunCard({
             </View>
           ) : (
             <Words size={13} weight="medium" ink={SECONDARY} figures accessible>
-              {`On time${stacked ? '\n' : ' · '}as of ${offlineAsOf}`}
+              {`On time${stacked ? '\n' : ' · '}as of ${readAt(offlineAsOf)}`}
             </Words>
           )
         }

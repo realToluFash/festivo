@@ -5,13 +5,18 @@ import { StagePage } from '../../src/demo/overviewStages/StagePage.tsx';
 import { stageStateOf } from '../../src/demo/overviewStages/overviewStagesRules.ts';
 
 export default function DemoOverviewStagesPage() {
-  const { page, state } = useLocalSearchParams<{ page?: string; state?: string }>();
+  const { page, state, event } = useLocalSearchParams<{
+    page?: string;
+    state?: string;
+    event?: string;
+  }>();
 
   return (
     <StagePage
-      key={`${page ?? ''}:${state ?? ''}`}
+      key={`${page ?? ''}:${state ?? ''}:${event ?? ''}`}
       page={overviewPageOf(page)}
       state={stageStateOf(state)}
+      event={typeof event === 'string' ? event : null}
     />
   );
 }

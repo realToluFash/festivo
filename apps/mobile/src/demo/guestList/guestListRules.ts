@@ -1,4 +1,4 @@
-import { compareGuestNames, nameKey } from '@soirely/domain';
+import { compareGuestNames, formatDay, nameKey } from '@soirely/domain';
 
 import { stageOf } from '../overviewStages/overviewStagesRules.ts';
 import type { Told } from '../overviewStages/overviewStagesSample.ts';
@@ -501,6 +501,11 @@ export const onEarlierDay = (asOf: string): boolean => asOf.includes('T');
 
 export function hourOf(asOf: string): string {
   return asOf.slice(-'09:36'.length);
+}
+
+/** When a page offline was last read: its hour, and its day with it where that was an earlier one. */
+export function readAt(asOf: string): string {
+  return onEarlierDay(asOf) ? `${formatDay(asOf, 'en-GB')} at ${hourOf(asOf)}` : asOf;
 }
 
 /** An event's own list, for who the visit's reader is there and at the stage the event is in. */

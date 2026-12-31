@@ -1,0 +1,104 @@
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useMemo, useRef, useState } from 'react';
+
+import { NEW_ID } from '../newEvent/newEventSample.ts';
+import { type Told, owedOf } from '../overviewStages/overviewStagesSample.ts';
+import {
+  type FromList,
+  type Seen,
+  type Visit,
+  joined,
+  keepVisit,
+  visitNow,
+} from '../overviewStages/overviewStagesVisit.ts';
+import { type ListEvent, VIOLET, dueOn } from './eventsHomeSample.ts';
+
+const madeNow = (): Seen | undefined => visitNow().events[NEW_ID];
+
+/** What the list says of an event, as the event's own pages have it now. */
+function bookingOf({ event }: Told, was: Pick<ListEvent, 'venue' | 'city'>) {
+  const { id, name, type, hosts, startsAt, endsAt, status, concludedAt, timeZone } = event;
+  const venue = event.venue?.name ?? null;
+
+  return {
+    ...{ id, name, type, hosts, startsAt, endsAt, status, concludedAt, zone: timeZone, venue },
+    city: venue === was.venue ? was.city : null,
+  };
+}
+
+function rowOf({ told }: Seen): ListEvent {
+  const { invited, coming } = told.guests;
+  const { guests, companions } = owedOf(told.guests);
+
+  return {
+    ...bookingOf(told, { venue: null, city: null }),
+    colours: VIOLET,
+    people: { invited, coming, waiting: guests + companions },
+    arrivals: [],
+    due: [],
+    run: [],
+  };
+}
+
+function asLeft(event: ListEvent, seen: Seen | undefined): ListEvent {
+  if (seen?.first == null) return event;
+  const { told, first } = seen;
+  const { invited, coming, noReply } = told.guests;
+  const { replyBy } = told;
+
+  return {
+    ...event,
+    ...bookingOf(told, event),
+    ...(told.guests !== first.guests && { people: { invited, coming, waiting: noReply } }),
+    ...(replyBy !== first.replyBy && {
+      due: [
+        ...event.due.filter(({ kind }) => kind !== 'repliesClose'),
+        ...(replyBy == null ? [] : [dueOn('repliesClose', replyBy)]),
+      ],
+    }),
+  };
+}
+
+export interface AsLeft {
+  events: readonly ListEvent[];
+  list: FromList;
+  /** Whether an event opened from the list offline has been read again since. */
+  read: boolean;
+}
+
+/** The list's events as their own pages left them, and the one made over the page with them. Another demo's look at an event starts the visit again, so the list's own is put back as the page is. */
+export function useAsLeft(events: readonly ListEvent[], state: string): AsLeft {
+  const [list] = useState<FromList>(() => ({ state }));
+  const [before] = useState(madeNow);
+  const left = useRef<Visit | null>(null);
+  const [seen, setSeen] = useState<Visit['events']>({});
+
+  useFocusEffect(
+    useCallback(() => {
+      const visit = visitNow();
+      const was = left.current;
+      const made = madeNow();
+      const ours = visit.list === list;
+      if (ours || (made != null && made !== before)) {
+        left.current = ours ? visit : { ...(was == null ? visit : joined(was, visit)), list };
+        setSeen(left.current.events);
+      }
+      if (left.current != null) keepVisit(left.current);
+    }, [before, list]),
+  );
+
+  return useMemo(() => {
+    const made = seen[NEW_ID];
+
+    return {
+      events: [
+        ...events.map((event) => asLeft(event, seen[event.id])),
+        ...(made == null ? [] : [rowOf(made)]),
+      ],
+      list,
+      read: Object.values(seen).some(
+        ({ since, told }) => since != null && told.offlineAsOf == null,
+      ),
+    };
+  }, [events, list, seen]);
+}

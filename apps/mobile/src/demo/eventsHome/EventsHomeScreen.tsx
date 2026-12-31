@@ -81,6 +81,7 @@ import {
 } from './eventsHomeRules.ts';
 import type { ListEvent } from './eventsHomeSample.ts';
 import { type Held, type Level, type StateName, startOf } from './eventsHomeStates.ts';
+import type { AsListed } from './eventsHomeTold.ts';
 import {
   filterWords,
   groupsWords,
@@ -94,7 +95,7 @@ import { useEventsPlaces } from './eventsPlaces.ts';
 import { RowsCard } from './EventsParts.tsx';
 import { EventsRow, ResultsGroup } from './EventsRows.tsx';
 import { useEventsReads } from './useEventsReads.ts';
-import { useMade } from './useMade.ts';
+import { useAsLeft } from './useAsLeft.ts';
 
 const PHONE_FADE = 112;
 const PAD_FADE = 56;
@@ -127,11 +128,7 @@ export function EventsHomeScreen({
   const speech = useMemo(() => speechIn(language), [language]);
   const { t, locale } = speech;
   const start = startOf(state);
-  const made = useMade();
-  const events = useMemo(
-    () => [...(holds ? start.events : NONE), ...(made == null ? [] : [made])],
-    [holds, start, made],
-  );
+  const { events, list, read } = useAsLeft(holds ? start.events : NONE, state);
   const { layout, tell } = useShell();
   const place = useCurrentPlace();
   const insets = useSafeAreaInsets();
@@ -142,7 +139,12 @@ export function EventsHomeScreen({
   const side = phone ? tokens.spaceXxl : tokens.space5xl;
   const gap = phone ? tokens.spaceLg : tokens.spaceXl;
   const above = phone ? tokens.spaceXxs : landscape ? tokens.spaceXxl : tokens.spaceSm;
-  const goes = useEventsPlaces(phone, tell);
+  const asListed = useRef<AsListed>({
+    now: new Date(start.at),
+    reads: start.reads,
+    can: start.can,
+  });
+  const goes = useEventsPlaces(phone, tell, list, asListed);
   const may = place == null ? start.can.create : place.role !== 'Member';
   const can: Can = { ...start.can, create: may, edit: place == null ? start.can.edit : may };
 
@@ -175,6 +177,9 @@ export function EventsHomeScreen({
   const live = home.upcoming.slice(0, home.on).map(({ id }) => id);
   const asked = useEventsReads(start, can, live, beforeChange);
   const { reads } = asked;
+  useLayoutEffect(() => {
+    asListed.current = { now, reads, can };
+  });
   const load = holds ? asked.load : 'loaded';
 
   const [tab, setTab] = useState(start.tab);
@@ -204,6 +209,9 @@ export function EventsHomeScreen({
   const listOld = holds ? keptAt(reads.list) : null;
   const offline = listOld == null ? null : offlineWords(listOld, now, speech);
   useReadOut(offline);
+  useEffect(() => {
+    if (read && offline != null) asked.tryAgain();
+  });
   const tried = useRef(false);
   useEffect(() => {
     if (offline != null || !tried.current) return undefined;

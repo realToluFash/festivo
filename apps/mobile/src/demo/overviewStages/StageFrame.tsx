@@ -41,6 +41,7 @@ import { OfflineBandBox } from '../OfflineBandBox.tsx';
 import { ActionsMenu } from '../pagePattern/PagePatternParts.tsx';
 import { FootScroll, PhoneFoot, TabFade } from '../phoneFoot.tsx';
 import { Landscape } from '../settings/Frame.tsx';
+import { readAt } from '../guestList/guestListRules.ts';
 import { AreaStrip } from './AreaStrip.tsx';
 import type { Open } from './StageCards.tsx';
 import { StageLine } from './StageLine.tsx';
@@ -518,7 +519,7 @@ function RoundButton({
   );
 }
 
-const offlineWords = (asOf: string) => `Offline · as of ${asOf}`;
+const offlineWords = (asOf: string) => `Offline · as of ${readAt(asOf)}`;
 
 function OfflineBand({ asOf, side, onRetry }: { asOf: string; side: number; onRetry: () => void }) {
   return (

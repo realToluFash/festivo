@@ -1,48 +1,31 @@
-import { eventHref } from '../events/EventsModel.ts';
-import { sampleEvent } from '../events/EventsSample.ts';
-import { FIGURE_OPENS } from '../events/GuestCounts.ts';
-import { withFrom } from '../events/opener.ts';
 import { NEW_ID } from '../newEvent/newEventSample.ts';
-import { guestsHref } from '../overviewStages/overviewStagesLinks.ts';
-import { type Stage, eventHref as visitedHref } from '../overviewStages/overviewStagesRules.ts';
-import { WEDDING, overviewAt } from '../overviewStages/overviewWay.ts';
-import { AREA, type Listed, type Step } from './eventsHomeRules.ts';
+import { guestsHref, wayTo } from '../overviewStages/overviewStagesLinks.ts';
+import { eventHref } from '../overviewStages/overviewStagesRules.ts';
+import type { Told } from '../overviewStages/overviewStagesSample.ts';
+import { AREA, type Can, type Listed, type Step } from './eventsHomeRules.ts';
 
 export type Replies = 'coming' | 'waiting';
 
-/** Null for an event no demo has a page of. */
-function inEvent(id: string, query?: Readonly<Record<string, string>>): string | null {
-  return sampleEvent(id) == null ? null : withFrom(eventHref(id, query), 'events');
+/** The list an event is opened from, which a link says so that it opens the same one with nothing opened before it. */
+const from = (id: string, list: string) => (id === NEW_ID ? '' : `&list=${list}`);
+
+/** Why the demo opens no page of an event, or null where it opens the event's own. */
+export function noPage({ name, status, concludedAt }: Listed, can: Can): string | null {
+  if (!can.guests) return `The demo has no page for ${name} as a member sees it.`;
+  if (status === 'paused') return `The demo has no page for ${name} while it is paused.`;
+
+  return concludedAt == null ? null : `The demo has no page for ${name}, which was called off.`;
 }
 
-function stageAt(phase: Listed['phase']): Stage {
-  if (phase === 'happening_now') return 'day';
+export const overviewWay = ({ id }: Listed, list: string): string =>
+  `${eventHref(id)}${from(id, list)}`;
 
-  return phase === 'finished' ? 'finished' : 'planning';
-}
+export const repliesWay = ({ id }: Listed, replies: Replies, list: string): string =>
+  `${guestsHref(id, replies === 'coming' ? 'coming' : 'noReply')}${from(id, list)}`;
 
-export function overviewWay({ id, phase }: Listed): string | null {
-  if (id === NEW_ID) return visitedHref(id);
+/** A deadline of one of the event's areas opens that area, and any other step the Overview, where a draft is made live and its dates are changed. */
+export function stepWay(event: Listed, step: Step, told: Told, list: string): string {
+  const area = step.kind === 'next' && step.next.of === 'due' ? AREA[step.next.kind] : undefined;
 
-  return overviewAt(id, stageAt(phase)) ?? inEvent(id);
-}
-
-export function repliesWay({ id }: Listed, replies: Replies): string | null {
-  if (id === WEDDING || id === NEW_ID)
-    return guestsHref(id, replies === 'coming' ? 'coming' : 'noReply');
-
-  return inEvent(id, {
-    area: 'guests',
-    filter: replies === 'coming' ? FIGURE_OPENS.coming : FIGURE_OPENS.notReplied,
-  });
-}
-
-export function stepWay(event: Listed, step: Step): string | null {
-  const { id } = event;
-  if (id === NEW_ID) return overviewWay(event);
-  if (step.kind === 'paused') return inEvent(id);
-  if (step.kind === 'draft') return inEvent(id, { state: step.ended ? 'dates' : 'makeLive' });
-  const area = step.next.of === 'due' ? AREA[step.next.kind] : undefined;
-
-  return inEvent(id, area == null ? {} : { area });
+  return area == null ? overviewWay(event, list) : wayTo(area, told);
 }

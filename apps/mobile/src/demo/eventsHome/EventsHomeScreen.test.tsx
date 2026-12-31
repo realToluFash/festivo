@@ -36,6 +36,7 @@ const page = vi.hoisted(() => ({
   focused: vi.fn(),
   opened: vi.fn(),
   filter: null as FilterProps | null,
+  read: false,
 }));
 
 vi.mock('react-native', () => {
@@ -247,7 +248,9 @@ vi.mock('./EventsFilter.tsx', () => ({
     return <i data-testid="sheet" />;
   },
 }));
-vi.mock('./useMade.ts', () => ({ useMade: () => null }));
+vi.mock('./useAsLeft.ts', () => ({
+  useAsLeft: (events: unknown, state: string) => ({ events, list: { state }, read: page.read }),
+}));
 vi.mock('./eventsPlaces.ts', () => ({
   useEventsPlaces: () => ({
     nodes: new Map(),
@@ -297,6 +300,7 @@ beforeEach(() => {
     pull: undefined,
     said: [],
     filter: null,
+    read: false,
   });
   page.focused.mockClear();
   page.opened.mockClear();
@@ -466,6 +470,14 @@ describe('Events with no connection (sc-204075)', () => {
     expect(drawn('band')).not.toBeNull();
     wait(6100);
     expect(drawn('band')).toBeNull();
+  });
+
+  it('is read again by itself once an event opened from it has been, and leaves the focus alone', () => {
+    page.read = true;
+    draw('offlineTwo');
+    wait(900);
+    expect(drawn('band')).toBeNull();
+    expect(page.focused).not.toHaveBeenCalled();
   });
 
   it('is read again by a pull too, which leaves the focus alone', () => {

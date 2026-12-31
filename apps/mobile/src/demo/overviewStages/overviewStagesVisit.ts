@@ -40,6 +40,10 @@ export interface Seen {
   /** Guests is its only area drawn: counted in guests, not people, and with no Overview to open. */
   listOnly?: true;
   returns?: Return | undefined;
+  /** What it began as, where a list of events gave it and no state of the stages' has it. */
+  first?: Told;
+  /** What had changed there by the time an event opened offline is read again. */
+  since?: Partial<Told> | undefined;
   /** Who began it, where a later read found they may do less. */
   begunBy?: Reader;
 }
@@ -52,9 +56,15 @@ export interface Switches {
 
 type Letters = ReturnType<typeof shut>;
 
+/** The list whose events a visit opens one after another, by the state the list was opened in. */
+export interface FromList {
+  state: string;
+}
+
 /** What was done while the demo is open, by event. It stands at one minute, the one the state that began it is seen at. */
 export interface Visit {
   now: string | null;
+  list?: FromList;
   events: Readonly<Record<string, Seen>>;
   switches: Readonly<Record<string, Switches>>;
   service: Readonly<Record<string, readonly RoomTable[]>>;
@@ -91,6 +101,21 @@ export const NO_VISIT: Visit = {
   unread: {},
 };
 
+const PARTS = [
+  'events',
+  'switches',
+  'service',
+  'lists',
+  'plans',
+  'pages',
+  'places',
+  'letters',
+  'rests',
+  'unsure',
+  'asking',
+  'unread',
+] as const satisfies readonly (keyof Visit)[];
+
 const AS_SET: Switches = { guestsWrite: true, muted: [] };
 
 export function eventOf(state: StageState): string {
@@ -117,6 +142,7 @@ export function begunAt(seen: Seen): Visit {
 /** The visit's list of events: the ones seen, as they were left, then the sample's other events whose own page stands at the visit's minute. One visit has one reader, so those are read by whoever reads the first. */
 export function listedIn(visit: Visit): readonly Seen[] {
   const reader = readerOf(visit);
+  if (visit.list != null) return Object.values(visit.events);
   const others = LISTED.map(sampleOf)
     .filter((one) => one.told.now === visit.now && visit.events[one.told.event.id] == null)
     .map((one) =>
@@ -152,11 +178,11 @@ export function kept(visit: Visit, id: string, change: Partial<Omit<Seen, 'state
     : { ...visit, events: { ...visit.events, [id]: { ...seen, ...change } } };
 }
 
-/** What a page behind This event is told: the event as the visit left it when the visit began from the same state, and the state's sample otherwise. */
-export function toldFor(visit: Visit, state: StageState): Told {
-  const seen = visit.events[eventOf(state)];
+/** What a page behind This event is told: the event named, or the state's own, as the visit left it when the visit began from the same state. The state's sample otherwise. */
+export function toldFor(visit: Visit, state: StageState, event: string | null = null): Told {
+  const seen = visit.events[event ?? eventOf(state)];
 
-  return seen?.state === state ? seen.told : TOLD[state];
+  return seen != null && (event != null || seen.state === state) ? seen.told : TOLD[state];
 }
 
 export function switchesOf(
@@ -207,7 +233,12 @@ export function guestsIn(visit: Visit, id: string): readonly Guest[] | null {
   const seen = listedIn(visit).find((one) => one.told.event.id === id);
   if (seen == null) return null;
 
-  return firstGuests(TOLD[seen.state]);
+  return firstGuests(firstOf(seen));
+}
+
+/** An event as its visit began, before anything was done on it. */
+export function firstOf({ first, state }: Seen): Told {
+  return first ?? TOLD[state];
 }
 
 function firstGuests(told: Told): readonly Guest[] {
@@ -233,7 +264,7 @@ export function planIn(visit: Visit, id: string): Desk | null {
   if (left !== undefined) return left;
   const seen = visit.events[id];
   if (seen == null || seen.listOnly) return null;
-  const told = TOLD[seen.state];
+  const told = firstOf(seen);
   const seats = told.seatingDemo ? firstSeats(told) : null;
   if (seats == null) return null;
   const desk = planned.get(told) ?? deskOf(planFor(firstGuests(told), seats));
@@ -250,7 +281,7 @@ export function seatsIn(visit: Visit, id: string): Seats | null {
 
   return seen == null || seen.listOnly || visit.plans[id] === null
     ? null
-    : firstSeats(TOLD[seen.state]);
+    : firstSeats(firstOf(seen));
 }
 
 function unseatedAmong(guests: readonly Guest[], seats: Seats): number {
@@ -292,7 +323,7 @@ export function relisted(visit: Visit, id: string, guests: readonly Guest[]): Vi
 export function backOnline(visit: Visit, id: string): Visit {
   const seen = visit.events[id];
   if (seen == null || seen.told.offlineAsOf == null) return visit;
-  const read = kept(visit, id, { told: retried(seen.told), returns: undefined });
+  const read = kept(visit, id, { told: readAgain(seen, seen.told), returns: undefined });
   const online = seen.returns?.finds?.(read) ?? read;
   const guests = guestsIn(online, id);
   const replied = guests?.find((one) => one.name === seen.returns?.replied);
@@ -305,6 +336,8 @@ export function backOnline(visit: Visit, id: string): Visit {
         guests.map((one) => (one === replied ? { ...one, reply: 'coming' } : one)),
       );
 }
+
+export const readAgain = ({ since }: Seen, told: Told): Told => ({ ...retried(told), ...since });
 
 /** One try at reading an offline event again. A try that fails leaves everything as it was last read. */
 export function triedAgain(visit: Visit, id: string): Visit {
@@ -388,6 +421,37 @@ export function openEvent(id: string): Seen {
   visit = listed.events[id] == null ? begun(at) : listed;
 
   return visit.events[id] ?? sampleOf(at);
+}
+
+/** An event as a list has it at the minute it is pressed. The list's own visit goes on, with what was already done on the event; any other ends. */
+export function openListed(list: FromList, seen: Seen & { first: Told }): Seen {
+  const { id } = seen.told.event;
+  const { now, arrived, run, offlineAsOf } = seen.first;
+  const mine = visit.list === list ? visit : { ...NO_VISIT, list };
+  const was = mine.events[id];
+  const next: Seen =
+    was == null
+      ? seen
+      : { ...was, since: seen.since, told: { ...was.told, now, arrived, run, offlineAsOf } };
+  visit = { ...mine, now, events: { ...mine.events, [id]: next } };
+
+  return next;
+}
+
+/** A page's event where another demo has begun the visit since: as the page first had it. */
+export function beginAgain(state: StageState, first: Told | undefined): Seen {
+  if (first == null) return arrive(state, null).seen;
+  const seen: Seen = { state, told: first, first, bar: null, allOpen: false };
+  visit = begunAt(seen);
+
+  return seen;
+}
+
+/** A list's visit with an event made over that list in it, which began a visit of its own. */
+export function joined(was: Visit, made: Visit): Visit {
+  const both = PARTS.map((part) => [part, { ...was[part], ...made[part] }]);
+
+  return { ...was, ...(Object.fromEntries(both) as Pick<Visit, (typeof PARTS)[number]>) };
 }
 
 export function arrive(state: StageState, event: string | null): { seen: Seen; fresh: boolean } {

@@ -59,7 +59,6 @@ import {
   VIEWER_LOOKING,
   WINDOWS,
   answered,
-  retried,
   shownSample,
   staged,
 } from './overviewStagesSample.ts';
@@ -68,7 +67,7 @@ import { useToMessages } from './useEventWays.ts';
 import { wayTo } from './overviewStagesLinks.ts';
 import { BOARD } from './overviewStagesTokens.ts';
 import { whosHereHref, whosHereView } from './overviewStagesWhosHere.ts';
-import { type Seen, arrive, keepVisit, kept, visitNow } from './overviewStagesVisit.ts';
+import { type Seen, arrive, keepVisit, kept, readAgain, visitNow } from './overviewStagesVisit.ts';
 
 export function OverviewStagesScreen({
   state,
@@ -198,7 +197,7 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
     }
   };
   const onRetry = () => {
-    setTold(retried);
+    setTold((was) => readAgain(seen, was));
     setLoads((count) => count + 1);
   };
 
@@ -300,7 +299,7 @@ function Loaded({
   const phone = layout === 'phone';
   const across = layout === 'landscape';
   const { stage } = event;
-  const openDoor = (door: Door) => router.push(doorHref(door, state) as Href);
+  const openDoor = (door: Door) => router.push(doorHref(door, state, event.event.id) as Href);
   const page = SECTIONS[stage];
 
   const section = (key: Section) => {
