@@ -31,7 +31,6 @@ export interface Tall {
   title: number;
   day: number;
   button: number;
-  /** Whether a word of the title or the day is wider than its room. */
   breaks: boolean;
 }
 
@@ -75,11 +74,9 @@ export function columnsOf(screen: Screen, fontScale: number, calendar: number): 
   return [cardWidth(screen, calendar) - 2 * SIDE];
 }
 
-/** The width a title has over the calendar of a phone on its side. */
 export const overCalendar = (fontScale: number): number =>
   Math.min(naturalWidth(fontScale), CALENDAR_LEAST);
 
-/** The day of a year whose words are the longest, looked for among days of two figures. */
 export function longestDay(year: number, write: (day: string) => string): string {
   const days = Array.from({ length: 12 * 7 }, (_, at) => {
     const month = String(Math.floor(at / 7) + 1).padStart(2, '0');
@@ -97,7 +94,6 @@ export const partsOf = (day: string): string => breakable(day).replaceAll('\u200
 
 export interface Laid {
   beside: boolean;
-  /** The title is over the calendar and scrolls with it. */
   titleScrolls: boolean;
   width: number;
   pad: number;

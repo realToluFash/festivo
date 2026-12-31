@@ -168,7 +168,10 @@ vi.mock('../../components/settingsShell.ts', () => {
 vi.mock('../../components/SummaryRows.tsx', async () => ({
   TextAction: (await drawn()).REACT_NATIVE.View,
 }));
-vi.mock('../../components/Text.tsx', async () => ({ Text: (await drawn()).REACT_NATIVE.View }));
+vi.mock('../../components/Text.tsx', async () => ({
+  Text: (await drawn()).REACT_NATIVE.View,
+  TitleCap: (await import('react')).createContext<number | null>(null),
+}));
 vi.mock('../../motion.ts', () => ({ glide: () => ({ start: () => undefined }) }));
 vi.mock('../../reducedMotion.ts', () => ({ useReducedMotion: () => true }));
 vi.mock('../addingGuests/AddingGuestsColumn.tsx', () => ({
