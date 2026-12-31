@@ -367,7 +367,11 @@ function MembersLoaded({
   const found = open == null ? null : (held.find((one) => one.id === open) ?? null);
   // A change can take an open person out of the option being read; their page stays as last read.
   const [seen, setSeen] = useState<OrganisationMember | null>(null);
-  if (found != null && found !== seen) setSeen(found);
+  const [lastFound, setLastFound] = useState<OrganisationMember | null>(null);
+  if (found !== lastFound) {
+    setLastFound(found);
+    if (found != null) setSeen(found);
+  }
   const person = found ?? (seen != null && seen.id === open ? seen : null);
 
   // Removed only once committed: React may abandon a render and run the initializer again.
@@ -395,11 +399,16 @@ function MembersLoaded({
     };
   }, [organisation.id, wanted, switching, switched, onChange]);
 
-  const reread = (changed: string) =>
-    Promise.all([
+  const rereadPerson = async (changed: string) => {
+    const [again, one] = await Promise.all([
       api.members(organisation.id, { show: listed, limit: rereadLimit(list) }),
       api.member(organisation.id, changed),
-    ]).then(([again, one]) => withChanged(again, list, one, listed));
+    ]);
+    if (one.id === open) setSeen(one);
+
+    return { list: withChanged(again, list, one, listed), person: one };
+  };
+  const reread = async (changed: string) => (await rereadPerson(changed)).list;
 
   /** The next 50 under the rows shown; the focus goes to the first of them. A press while they load does nothing. */
   const showMore = async () => {
@@ -625,7 +634,12 @@ function MembersLoaded({
             : null
         }
         reread={reread}
+        rereadPerson={rereadPerson}
         onChanged={(changed) => onChange(changed)}
+        onAlreadyRemoved={(changed) => {
+          onChange(changed);
+          onRecoveries(recoveryEndedByRemoval(recoveries, person.user.id));
+        }}
         onRemoved={(changed, name, handed) => {
           onChange(changed);
           onRecoveries(recoveryEndedByRemoval(recoveries, person.user.id));

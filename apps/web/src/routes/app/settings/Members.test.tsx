@@ -1377,6 +1377,142 @@ describe('when somebody else changed their access first (sc-9549)', () => {
   });
 });
 
+describe('Suspend on somebody another admin has already removed (sc-218041)', () => {
+  const SAID = 'This person has already been removed from this organisation.';
+  const REFUSED = 'We could not find what you asked for.';
+  const gone = (former: 'left' | 'removed') =>
+    member({
+      ...ACTIVE_BISI,
+      status: 'left_or_removed',
+      former,
+      history: [
+        ...(LIST.members[1]?.history.slice(0, 1) ?? []),
+        {
+          from: 'active',
+          to: 'left_or_removed',
+          channel: 'settings',
+          by: former === 'left' ? BISI : { id: 'u_julien', name: 'Julien Moreau' },
+          at: '2026-10-14T09:00:00+00:00',
+        },
+      ],
+    });
+  const steps = () =>
+    [...document.querySelectorAll('.desk-row.is-plain')].map((one) => one.textContent);
+  const suspendRow = () => page().queryByRole('button', { name: 'Suspend…' });
+
+  function serving(code = 'not_found', status = 404) {
+    let bisi = ACTIVE_BISI;
+    let known = true;
+    signedIn();
+    const sent = answering({
+      ...READS,
+      'GET /api/orgs/org_1/members': () => json(listWith(bisi)),
+      'GET /api/orgs/org_1/members/m_bisi': () =>
+        known ? json({ member: bisi }) : json({ code: 'not_found' }, 404),
+      'POST /api/orgs/org_1/members/m_bisi/suspend': () =>
+        json({ type: `/errors/${code}`, title: REFUSED, status }, status),
+    });
+    open();
+
+    return {
+      sent,
+      becomes: (next: ReturnType<typeof member>) => (bisi = next),
+      forget: () => (known = false),
+    };
+  }
+
+  async function onActive(): Promise<void> {
+    fireEvent.click(await page().findByRole('button', { name: /^All · / }));
+    fireEvent.click(page().getByRole('menuitemradio', { name: /^Active/ }));
+    await openPerson('Bisi Adeyemi');
+  }
+
+  async function confirm(before?: () => void): Promise<void> {
+    fireEvent.click(page().getByRole('button', { name: 'Suspend…' }));
+    const ask = within(await screen.findByRole('alertdialog'));
+    before?.();
+    fireEvent.click(ask.getByRole('button', { name: 'Suspend' }));
+  }
+
+  async function saidWithFocus(): Promise<void> {
+    const said = (await page().findByText(SAID)).parentElement;
+    await waitFor(() => expect(document.activeElement).toBe(said));
+  }
+
+  it.each(['before the confirmation opens', 'while it is open'])(
+    'closes on what happened, removed %s',
+    async (when) => {
+      const server = serving();
+      const removal = () => void server.becomes(gone('removed'));
+      await onActive();
+      if (when === 'while it is open') await confirm(removal);
+      else {
+        removal();
+        await confirm();
+      }
+
+      await saidWithFocus();
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(document.querySelectorAll('.desk-glass-tags li')[1]?.textContent).toContain('Removed');
+      expect(steps().at(-1)).toMatch(/^Removed by Julien Moreau/);
+      expect(steps().some((step) => step?.startsWith('Suspended'))).toBe(false);
+      expect(suspendRow()).toBeNull();
+      expect(page().queryByRole('button', { name: /^(Change role|Remove from)/ })).toBeNull();
+      expect(server.sent.filter((one) => one.line.endsWith('/suspend'))).toHaveLength(1);
+
+      fireEvent.click(page().getByRole('button', { name: 'Members' }));
+      await page().findByRole('button', { name: 'Active · 1' });
+      expect(page().queryByRole('button', { name: /^Bisi Adeyemi/ })).toBeNull();
+      fireEvent.click(page().getByRole('button', { name: 'Active · 1' }));
+      fireEvent.click(page().getByRole('menuitemradio', { name: /^Former/ }));
+      expect(await page().findByRole('button', { name: /^Bisi Adeyemi/ })).toBeDefined();
+    },
+  );
+
+  it('says the same when the removal lands as the request does', async () => {
+    const server = serving('conflict', 409);
+    await onActive();
+    await confirm(() => server.becomes(gone('removed')));
+
+    await saidWithFocus();
+    expect(suspendRow()).toBeNull();
+  });
+
+  it.each([
+    ['they are not found', (server: ReturnType<typeof serving>) => server.forget()],
+    ['they left', (server: ReturnType<typeof serving>) => server.becomes(gone('left'))],
+    ['they are still active', () => undefined],
+  ])('keeps the refusal, and the page as it was, when %s', async (_why, change) => {
+    const server = serving();
+    await onActive();
+    await confirm(() => void change(server));
+
+    const ask = within(await screen.findByRole('alertdialog'));
+    expect(await ask.findByText(REFUSED)).toBeDefined();
+    expect(page().queryByText(SAID)).toBeNull();
+    expect(steps().some((step) => /^(Left|Removed)/.test(step ?? ''))).toBe(false);
+  });
+
+  it('shows somebody suspended from Active as suspended, though Active no longer lists them', async () => {
+    signedIn();
+    let bisi = ACTIVE_BISI;
+    answering({
+      ...READS,
+      'GET /api/orgs/org_1/members': () => json({ ...listWith(bisi) }),
+      'POST /api/orgs/org_1/members/m_bisi/suspend': () => {
+        bisi = SUSPENDED_BISI;
+        return done();
+      },
+    });
+    open();
+    await onActive();
+    await confirm();
+
+    expect(await page().findByText(/listed under Suspended in Members/)).toBeDefined();
+    expect(suspendRow()).toBeNull();
+  });
+});
+
 describe('what a person’s page lets the viewer do (sc-34200)', () => {
   const BEYOND =
     'Their role holds a permission yours does not, so you cannot change their role or their access.';
