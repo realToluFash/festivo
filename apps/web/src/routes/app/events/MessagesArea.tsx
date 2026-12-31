@@ -158,6 +158,7 @@ import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
 import { useOnePane } from './messagesOnePane.ts';
 import { useServerNow } from '../../../serverNow.ts';
 import { can, canOn, useSessionState } from '../../../session.ts';
+import { useFreshPress } from '../../../useFreshPress.ts';
 import { AutomaticCard, AutomaticRow } from './AutomaticMessages.tsx';
 import { CreditsBanners } from './CreditsBanners.tsx';
 import { BellRow, PaneBell } from './MessagesBellRow.tsx';
@@ -4618,6 +4619,7 @@ function CheckCard({
   const check = step.kind === 'check' || step.kind === 'sending' ? step.check : null;
   const listing = step.kind === 'check' && step.seeAll;
   const waiting = step.kind === 'sending';
+  const freshPress = useFreshPress(waiting ? null : check);
   const notSent = step.kind === 'check' ? (step.notSent ?? null) : null;
 
   useEffect(() => {
@@ -4773,7 +4775,7 @@ function CheckCard({
           className="button button-primary mg-go"
           data-focus="go"
           aria-describedby={described}
-          {...offButton(off)}
+          {...freshPress}
           onClick={() => check != null && onGo(check)}
         >
           {people == null ? t('eventMessages.send') : t('eventMessages.sendTo', { count: people })}
