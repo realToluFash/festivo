@@ -5,13 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 import { SEND_MS, startOf } from './guest.ts';
-import {
-  type EventDates,
-  GUEST_DATES_PAGES,
-  GUEST_DATES_STATES,
-  daysOf,
-  lastMoment,
-} from './guestDates.ts';
+import { type EventDates, GUEST_DATES_PAGES, GUEST_DATES_STATES, daysOf } from './guestDates.ts';
 
 const SLOW = { timeout: 15000 };
 const tested = config();
@@ -80,7 +74,7 @@ describe('the last day that counts (sc-4330)', () => {
     const start = '2027-06-12T15:00:00Z';
 
     expect(days(dates(start, null))).toEqual(['2027-06-12', null]);
-    expect(lastMoment(dates(start, '2027-06-11T15:00:00Z'))).toEqual(new Date(start));
+    expect(days(dates(start, '2027-06-11T15:00:00Z'))).toEqual(['2027-06-12', null]);
   });
 });
 
@@ -91,19 +85,20 @@ describe('the range in the reader’s language', () => {
       for (const { starts } of Object.values(GUEST_DATES_STATES)) {
         const event = 'dates' in starts ? starts.dates : null;
         if (event == null) continue;
-        const { first, last, firstDay, lastDay } = daysOf(event, locale, true);
+        const { first, dash, last, firstDay, lastDay } = daysOf(event, locale, true);
         if (last == null) continue;
         const whole = new Intl.DateTimeFormat(locale, {
           weekday: 'short',
           month: 'short',
           day: 'numeric',
           year: 'numeric',
-          timeZone: event.timeZone,
-        }).formatRange(new Date(event.startsAt), lastMoment(event));
+          timeZone: 'UTC',
+        }).formatRange(new Date(`${firstDay}T00:00:00Z`), new Date(`${lastDay}T00:00:00Z`));
 
         expect(whole.startsWith(first)).toBe(true);
         expect(whole.endsWith(last)).toBe(true);
-        expect(whole.slice(first.length, -last.length)).toMatch(/^\s*[–-]\s*$/u);
+        expect(dash).toMatch(/^[–-]$/u);
+        expect(whole.slice(first.length, -last.length).trim()).toBe(dash);
         expect(last).toContain(lastDay.slice(0, 4));
         if (firstDay.slice(0, 4) !== lastDay.slice(0, 4))
           expect(first).toContain(firstDay.slice(0, 4));
@@ -180,6 +175,26 @@ describe('the days on the guest’s page (sc-219529)', () => {
     expect(shown(cover())).toEqual(['2026-11-05']);
     expect(shown(row())).toEqual(['2026-11-05']);
     expect(row().textContent).toBe('Thursday, November 5, 202618:00');
+  });
+
+  it('openMidnightOneDay: 12 June alone, for an end at 00:00 on 13 June', async () => {
+    await guest('openMidnightOneDay');
+
+    expect(shown(cover())).toEqual(['2027-06-12']);
+    expect(shown(row())).toEqual(['2027-06-12']);
+    expect(row().textContent).toBe('Saturday, June 12, 202716:00');
+  });
+
+  it.each([
+    ['openAcrossMonths', '2026-11-28', '2026-12-01', /Nov 28.*–.*Dec 1.*18:00/u],
+    ['openAcrossYears', '2026-12-30', '2027-01-02', /Dec 30, 2026.*–.*Jan 2, 2027.*18:00/u],
+  ])('%s: both ends are clear in the cover and in the row', async (state, first, last, reads) => {
+    await guest(state);
+
+    for (const place of [cover(), row()]) {
+      expect(shown(place)).toEqual([first, last]);
+      expect(place.textContent).toMatch(reads);
+    }
   });
 
   it('openNoStart: no date and no time, the venue still there', async () => {

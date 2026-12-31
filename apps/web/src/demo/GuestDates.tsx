@@ -13,7 +13,7 @@ export function EventDays({
   place: 'cover' | 'details';
 }) {
   const details = place === 'details';
-  const { first, last, firstDay, lastDay } = daysOf(dates, readerTag(lang), details);
+  const { first, dash, last, firstDay, lastDay } = daysOf(dates, readerTag(lang), details);
 
   if (last == null)
     return (
@@ -26,7 +26,7 @@ export function EventDays({
     <>
       <span className="gp-date">
         <time dateTime={firstDay}>{first}</time>
-        {'\u00a0–'}
+        {`\u00a0${dash}`}
       </span>{' '}
       <time className="gp-date" dateTime={lastDay}>
         {last}

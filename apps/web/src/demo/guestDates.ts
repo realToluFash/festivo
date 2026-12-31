@@ -1,5 +1,7 @@
+import { dayDate, firstAndLastDay } from '@soirely/domain';
+
 import type { Visit } from './guest.ts';
-import { type SampleEvent, localDay, localTime } from './events.ts';
+import type { SampleEvent } from './events.ts';
 import type { DemoLink } from './settings.ts';
 
 /** When the event is, as the page reads it: the end can be missing. */
@@ -11,43 +13,38 @@ export interface EventDates {
 
 export interface EventDays {
   first: string;
+  dash: string;
   last: string | null;
   firstDay: string;
   lastDay: string;
 }
 
-/** The last moment that counts as the event's (sc-4330): an end at exactly 00:00 in its zone belongs to the day before. */
-export function lastMoment({ startsAt, endsAt, timeZone }: EventDates): Date {
-  const start = new Date(startsAt);
-  const end = endsAt == null ? start : new Date(endsAt);
-  if (end <= start) return start;
-  const midnight =
-    localTime(end.toISOString(), timeZone) === '00:00' && end.getTime() % 60000 === 0;
-
-  return midnight ? new Date(end.getTime() - 1) : end;
-}
-
 /** The first and last day as the browser's own range writes them, each whole; `last` is null for one day. */
 export function daysOf(dates: EventDates, locale: string, withYear: boolean): EventDays {
-  const start = new Date(dates.startsAt);
-  const end = lastMoment(dates);
-  const firstDay = localDay(start, dates.timeZone);
-  const lastDay = localDay(end, dates.timeZone);
+  const { firstDay, lastDay } = firstAndLastDay(dates);
   const years = withYear || firstDay.slice(0, 4) !== lastDay.slice(0, 4);
   const format = new Intl.DateTimeFormat(locale, {
     weekday: 'short',
     month: 'short',
     day: 'numeric',
     ...(years ? { year: 'numeric' } : {}),
-    timeZone: dates.timeZone,
+    timeZone: 'UTC',
   });
-  if (firstDay === lastDay) return { first: format.format(start), last: null, firstDay, lastDay };
-  const parts = format.formatRangeToParts(start, end);
+  const start = dayDate(firstDay);
+  if (firstDay === lastDay)
+    return { first: format.format(start), dash: '', last: null, firstDay, lastDay };
+  const parts = format.formatRangeToParts(start, dayDate(lastDay));
   const cut = parts.map((part) => part.source).lastIndexOf('startRange') + 1;
   const to = parts.findIndex((part) => part.source === 'endRange');
   const text = (some: typeof parts) => some.map((part) => part.value).join('');
 
-  return { first: text(parts.slice(0, cut)), last: text(parts.slice(to)), firstDay, lastDay };
+  return {
+    first: text(parts.slice(0, cut)),
+    dash: text(parts.slice(cut, to)).trim(),
+    last: text(parts.slice(to)),
+    firstDay,
+    lastDay,
+  };
 }
 
 const LONDON = 'Europe/London';
