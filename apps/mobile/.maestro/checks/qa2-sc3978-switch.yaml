@@ -1,0 +1,30 @@
+# sc-3978: EV's Overview, the Guests can write from their page row, off and on again. Needs ${EV}, ${ORIENT}, ${LAYOUT}, ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}
+- scrollUntilVisible:
+    element:
+      id: 'event.guestsCanWrite'
+    timeout: 30000
+    centerElement: true
+- assertVisible:
+    id: 'event.guestsCanWrite'
+    checked: true
+- takeScreenshot: overview-${LAYOUT}-on-product
+- tapOn:
+    id: 'event.guestsCanWrite'
+- extendedWaitUntil:
+    visible:
+      id: 'event.guestsCanWrite'
+      checked: false
+    timeout: 10000
+- takeScreenshot: overview-${LAYOUT}-guestsCanWriteOff-product
+- tapOn:
+    id: 'event.guestsCanWrite'
+- extendedWaitUntil:
+    visible:
+      id: 'event.guestsCanWrite'
+      checked: true
+    timeout: 10000
+- takeScreenshot: overview-${LAYOUT}-backOn-product

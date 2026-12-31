@@ -1,0 +1,30 @@
+# sc-183559 (qa6): regression, iPad with keys down: one tap opens a Cancelled New row, one tap opens a regular row.
+appId: host.exp.Exponent
+onFlowComplete:
+  - evalScript: ${http.get(PROXY + '/__qa/mode/reset')}
+---
+- setOrientation: ${ORIENT}
+- evalScript: ${http.get(PROXY + '/__qa/mode/reset')}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- runFlow:
+    file: _qa8-sc173263-cancel-one.yaml
+    env:
+      SUBJ: Parking at the gate
+      BODY: Park by the north gate.
+- hideKeyboard:
+    optional: true
+- assertNotVisible: '(?i)(shift|delete)'
+- takeScreenshot: down-before-${LAYOUT}
+- tapOn: 'Parking at the gate.*'
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.subject
+    text: 'Parking at the gate.*'
+- assertVisible: '{{t:eventMessages.cancelledBack}}'
+- takeScreenshot: down-cancelled-onetap-${LAYOUT}
+- hideKeyboard:
+    optional: true
+- tapOn: '${FIRSTTITLE}.*'
+- waitForAnimationToEnd
+- assertVisible: '.*dress code is smart casual.*'
+- takeScreenshot: down-regular-onetap-${LAYOUT}

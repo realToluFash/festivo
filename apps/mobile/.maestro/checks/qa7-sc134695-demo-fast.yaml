@@ -1,0 +1,15 @@
+# sc-134695 (qa7): the app demo's check at checkWaiting (it answers after 2 s, so shot at once), checkOffline and checkRefused, at ${ORIENT}, named <state>-${LAYOUT}-demo. Needs ${METRO_URL}, ${ORIENT}, ${LAYOUT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=checkWaiting
+- extendedWaitUntil: { visible: { id: messages.check.go, enabled: false }, timeout: 30000 }
+- takeScreenshot: checkWaiting-${LAYOUT}-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=checkOffline
+- extendedWaitUntil: { visible: { id: messages.check.notSent }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: checkOffline-${LAYOUT}-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=checkRefused
+- extendedWaitUntil: { visible: { id: messages.check.notSent }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: checkRefused-${LAYOUT}-demo

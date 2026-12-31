@@ -1,0 +1,22 @@
+# sc-3983: on Guests, the Assistant button leaves within a minute of the organisation switching it off, and returns when it is on again. The switch is flipped from outside. Needs ${EV}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- assertVisible:
+    id: assistant.button
+- takeScreenshot: on
+- extendedWaitUntil:
+    notVisible:
+      id: assistant.button
+    timeout: 90000
+- takeScreenshot: off
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 90000
+- takeScreenshot: on-again

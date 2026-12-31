@@ -1,0 +1,40 @@
+# sc-187723 qa1: iPad Tables on its side, Ngozi Okafor picked, Tunde Bakare's chair opens the swap; the connection drops: Swap with… stays as a disabled button beside a working Cancel. Vars: METRO_URL, EV, NGOZI, CHAIR.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- setOrientation: LANDSCAPE_LEFT
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.view\.tables' }, timeout: 40000 }
+- tapOn: { id: 'seating\.view\.tables' }
+- tapOn: { id: 'seating\.tab\.seat' }
+- extendedWaitUntil: { visible: { id: 'seating\.party\.${NGOZI}' }, timeout: 10000 }
+- tapOn: { id: 'seating\.party\.${NGOZI}' }
+- waitForAnimationToEnd
+- tapOn: { id: '${CHAIR}' }
+- extendedWaitUntil: { visible: { id: 'seating\.choice' }, timeout: 10000 }
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=offline
+- extendedWaitUntil: { visible: '{{t:seating.changesNeedConnection}}', timeout: 150000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.choice\.go' }
+- takeScreenshot: offline
+- tapOn: { id: 'seating\.choice\.go' }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.choice' }
+- takeScreenshot: offline-go-tapped
+- tapOn: { id: 'seating\.choice\.cancel' }
+- waitForAnimationToEnd
+- assertNotVisible: { id: 'seating\.choice' }
+- takeScreenshot: offline-cancelled
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=up
+- extendedWaitUntil: { notVisible: '{{t:seating.changesNeedConnection}}', timeout: 150000 }
+- setOrientation: PORTRAIT

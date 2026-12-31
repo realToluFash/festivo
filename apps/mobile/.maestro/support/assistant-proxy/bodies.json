@@ -1,0 +1,45 @@
+{
+  "busy": {
+    "status": 200,
+    "headers": {
+      "content-type": "text/event-stream; charset=UTF-8"
+    },
+    "body": "event: error\ndata: {\"type\":\"https://soirely.com/errors/assistant_busy\",\"title\":\"The assistant is busy. Please try again in a moment.\",\"status\":503,\"correlationId\":\"f84ede46-2c4b-4a9d-8ee2-469cad12a9ef\"}\n\n"
+  },
+  "refused": {
+    "status": 200,
+    "headers": {
+      "content-type": "text/event-stream; charset=UTF-8"
+    },
+    "body": "event: error\ndata: {\"type\":\"https://soirely.com/errors/assistant_refused\",\"title\":\"The assistant would not answer that.\",\"status\":422,\"detail\":\"The assistant would not answer that.\",\"correlationId\":\"234d9dc6-ff51-47b1-94c0-755b5f54a7f9\"}\n\n"
+  },
+  "failed": {
+    "status": 200,
+    "headers": {
+      "content-type": "text/event-stream; charset=UTF-8"
+    },
+    "body": "event: error\ndata: {\"type\":\"https://soirely.com/errors/internal_error\",\"title\":\"Something went wrong on our side.\",\"status\":500,\"correlationId\":\"7931fde0-f028-4185-ae96-8667a3f23412\"}\n\n"
+  },
+  "off": {
+    "status": 403,
+    "headers": {
+      "content-type": "application/problem+json"
+    },
+    "body": "{\"type\":\"https:\\/\\/soirely.com\\/errors\\/assistant_off\",\"title\":\"Your organisation has turned the assistant off.\",\"status\":403,\"detail\":\"Your organisation has turned the assistant off.\",\"correlationId\":\"4a6224e2-9e9f-4c12-9ee3-29952f3ec350\"}"
+  },
+  "busy429": {
+    "status": 429,
+    "headers": {
+      "content-type": "application/problem+json",
+      "retry-after": "8"
+    },
+    "body": "{\"type\":\"https:\\/\\/soirely.com\\/errors\\/too_many_attempts\",\"title\":\"Too many attempts. Please wait and try again.\",\"status\":429,\"detail\":\"Too many assistant requests. Try again at 06:56 UTC.\",\"correlationId\":\"3372e623-6d37-43dd-95be-ac4811528e30\"}"
+  },
+  "unavailable": {
+    "status": 503,
+    "headers": {
+      "content-type": "application/problem+json"
+    },
+    "body": "{\"type\": \"https://soirely.com/errors/assistant_unavailable\", \"title\": \"The assistant is not available.\", \"status\": 503, \"detail\": \"The assistant is not available.\"}"
+  }
+}

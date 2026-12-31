@@ -1,0 +1,37 @@
+# sc-149666 rerun: the walk from Today's switcher on the iPad upright, name then Enter, stopping on step 2 for a screenshot and the createWalk bounds.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/
+- tapOn:
+    id: 'tab-today|frame.home'
+    optional: true
+- tapOn:
+    id: 'frame.organisation|home.switchOrganisation'
+- extendedWaitUntil:
+    visible:
+      id: 'switcher.heading'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+- scrollUntilVisible:
+    element:
+      id: 'switcher.tile.create'
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: 'switcher.tile.create'
+- extendedWaitUntil:
+    visible:
+      id: 'createWalk.name'
+    timeout: 10000
+- tapOn:
+    id: 'createWalk.name'
+- inputText: Delta
+- pressKey: Enter
+- extendedWaitUntil:
+    visible:
+      id: 'createWalk.back'
+    timeout: 5000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: step2
