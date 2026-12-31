@@ -91,7 +91,6 @@ export function Words({
   line?: number;
   centred?: boolean;
   heading?: boolean;
-  /** The most it grows with the phone's text size. */
   most?: number;
 }) {
   return (
@@ -175,7 +174,6 @@ export function Button({
   kind?: ButtonKind;
   icon?: GuestGlyphName;
   off?: boolean;
-  /** As wide as its label. */
   fits?: boolean;
   centred?: boolean;
   grows?: boolean;
@@ -299,14 +297,12 @@ export function Page({
   foot?: ReactNode;
   dock?: ReactNode;
   centred?: boolean;
-  /** A tablet's list, which fills the width. */
   wide?: boolean;
   /** Beside the list on a tablet, which holds the safe area. */
   inPane?: boolean;
   dark?: boolean;
   /** Over a picture the screen draws behind it. */
   clear?: boolean;
-  /** Opens at its newest line, as a conversation does. */
   fromEnd?: boolean;
   gap?: number;
 }) {
