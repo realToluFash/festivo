@@ -1280,11 +1280,69 @@
   }
 }
 
+/* From 641 to 720 px a pill or an owner's word wraps only when it is wider than Starts and Move leave at their narrowest, so a row that fits on one line keeps it and Starts gives up its spare room (sc-220062). */
+@media (40rem < width <= 720px) {
+  .ro-fit {
+    --roStartsLeast: 52px;
+    --roMove: 67px;
+    --roMoveTrim: 0px;
+    --roHandleLeast: 0px;
+    --roLineCap: calc(100cqw - var(--roStartsLeast) - var(--roHandleLeast) - var(--spaceMd));
+  }
+
+  .ro-fit:has(.ro-handle) {
+    --roHandleLeast: calc(var(--roMove) - var(--roMoveTrim) + var(--roGripPad) + var(--spaceMd));
+  }
+
+  .ro-fit:has(.ro-mark) {
+    --roHandleLeast: 108px;
+  }
+
+  .ro-fit:is(:lang(es), :lang(pt)) {
+    --roMove: 72px;
+  }
+
+  .ro-fit:lang(fr) {
+    --roStartsLeast: 54px;
+    --roMove: 87px;
+  }
+
+  .ro-fit:has(.is-long) {
+    --roStartsLeast: 74px;
+  }
+
+  .ro-fit:has(.is-next-day) {
+    --roStartsLeast: 80px;
+  }
+
+  .ro-fit:lang(pt):has(.is-next-day) {
+    --roStartsLeast: 85px;
+  }
+
+  .ro-fit:lang(fr):has(.is-next-day) {
+    --roStartsLeast: 89px;
+  }
+
+  .ro-fit:has(.is-next-day.is-long) {
+    --roStartsLeast: 118px;
+  }
+
+  .ro-fit .ro-pill {
+    width: max-content;
+    max-width: var(--roLineCap);
+  }
+
+  .ro-fit .ro-word {
+    max-width: var(--roLineCap);
+  }
+}
+
 /* Up to 41rem, on a day with a course, Move's word stands closer to its edges, so "Serviço · Dessert" (111.5px), the longest of the four languages, stays whole at 641 px beside a 15px scrollbar with Déplacer; wider, or with no course, there is room without it. The 3px left of the button is the lit row's bar (sc-220062). */
 @media (40rem < width <= 41rem) {
   .ro-fit:has(.ro-course) {
     --roGrip: 83px;
     --roGripPad: 3px;
+    --roMoveTrim: 6px;
   }
 
   .ro-fit:has(.ro-course) .ro-handle {

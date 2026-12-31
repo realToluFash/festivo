@@ -3252,6 +3252,24 @@ describe('Long rows inside the card from 641 to 720 px (sc-220062)', () => {
     expect(cssRule('.ro-fit', phone)).toContain('--roGrip: var(--sizeHit)');
   });
 
+  const between = mediaBlock('(40rem < width <= 720px)', SCHEDULE_CSS);
+
+  it('wraps a pill or an owner’s word only past the room Starts and Move leave at their narrowest', () => {
+    expect(cssRule('.ro-fit', between)).toMatch(
+      /--roLineCap: [^;]*var\(--roStartsLeast\)[^;]*var\(--roHandleLeast\)/u,
+    );
+    expect(cssRule('.ro-fit .ro-pill', between)).toContain('width: max-content');
+    expect(cssRule('.ro-fit .ro-pill', between)).toContain('max-width: var(--roLineCap)');
+    expect(cssRule('.ro-fit .ro-word', between)).toContain('max-width: var(--roLineCap)');
+  });
+
+  it('counts Move at its own width in each language', () => {
+    expect(cssRule('.ro-fit', between)).toContain('--roMove: 67px');
+    expect(cssRule('.ro-fit:is(:lang(es), :lang(pt))', between)).toContain('--roMove: 72px');
+    expect(cssRule('.ro-fit:lang(fr)', between)).toContain('--roMove: 87px');
+    expect(cssRule('.ro-fit:has(.ro-handle)', between)).toContain('var(--roMove)');
+  });
+
   it('sets the phone’s button after the 720 px word, so the later rule wins', () => {
     const word = SCHEDULE_CSS.indexOf('--roGrip: 94px');
     expect(word).toBeGreaterThan(-1);
@@ -3262,6 +3280,7 @@ describe('Long rows inside the card from 641 to 720 px (sc-220062)', () => {
     const tight = mediaBlock('(40rem < width <= 41rem)', SCHEDULE_CSS);
     expect(cssRule('.ro-fit:has(.ro-course)', tight)).toContain('--roGrip: 83px');
     expect(cssRule('.ro-fit:has(.ro-course)', tight)).toContain('--roGripPad: 3px');
+    expect(cssRule('.ro-fit:has(.ro-course)', tight)).toContain('--roMoveTrim: 6px');
     expect(cssRule('.ro-fit:has(.ro-course) .ro-handle', tight)).toContain('padding-left: 3px');
     expect(cssRule('.ro-fit:has(.ro-course) .ro-grip', tight)).toContain('padding-inline: 3px');
     expect(cssRule('.ro-table tr.is-lit td:first-child', SCHEDULE_CSS)).toContain('inset 3px 0 0');
