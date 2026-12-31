@@ -345,6 +345,7 @@ export function EventCard({
           style={StyleSheet.absoluteFill}
           onPress={onOpen}
           accessible={false}
+          focusable={false}
           importantForAccessibility="no"
         />
       )}
