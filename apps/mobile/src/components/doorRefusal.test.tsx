@@ -73,6 +73,7 @@ vi.mock('react-i18next', () => {
 });
 vi.mock('react-native', () => ({
   Linking: {},
+  Platform: { OS: 'ios' },
   Pressable: ({ testID, onPress }: Drawn) => <button data-testid={testID} onClick={onPress} />,
   ScrollView: ({ children }: Drawn) => children,
   StyleSheet: { create: (styles: unknown) => styles },
@@ -124,6 +125,7 @@ vi.mock('./Summary.tsx', () => ({
     items.map(({ key, row }) => <div key={key}>{row}</div>),
   TextAction: ({ testID, onPress }: Drawn) => <button data-testid={testID} onClick={onPress} />,
 }));
+vi.mock('./screenReaderFocus.ts', () => ({ useScreenReaderOn: () => false }));
 vi.mock('./SettingsParts.tsx', () => ({
   Pill: ({ testID, label, onPress }: Drawn) => (
     <button data-testid={testID} onClick={onPress}>

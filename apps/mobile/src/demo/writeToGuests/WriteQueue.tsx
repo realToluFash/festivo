@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { MessageGlyph } from '../../components/MessageMarks.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { Avatar } from '../guestList/GuestListParts.tsx';
+import { HeardAsOne } from '../HeardAsOne.tsx';
 import { AtFirstLine, Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
 import { JEWELS } from '../overviewStages/overviewStagesTokens.ts';
 import { Disc, waitingLine } from './WriteList.tsx';
@@ -49,10 +50,9 @@ export function WaitingPage({ flow }: { flow: Flow }) {
           const title = titleOr(t, notice.message.written.title);
 
           return (
-            <View
+            <HeardAsOne
               key={`${notice.message.id}.${notice.person.id}.${notice.channel}`}
-              accessible
-              accessibilityLabel={`${notice.person.name}. ${channel}. ${title}`}
+              said={`${notice.person.name}. ${channel}. ${title}`}
               testID={`demo.write.queue.${notice.person.id}`}
             >
               {index > 0 && <Between inset={68} />}
@@ -75,7 +75,7 @@ export function WaitingPage({ flow }: { flow: Flow }) {
                   </View>
                 </View>
               </View>
-            </View>
+            </HeardAsOne>
           );
         })}
       </Card>

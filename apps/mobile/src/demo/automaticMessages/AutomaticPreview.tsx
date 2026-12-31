@@ -5,6 +5,7 @@ import { TurningMark } from '../../components/Summary.tsx';
 import { readOut } from '../../components/ReadOut.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { type KitGlyph, KitMark } from '../coverEditor/CoverEditorKit.tsx';
+import { HeardAsOne } from '../HeardAsOne.tsx';
 import {
   AtFirstLine,
   CardHeading,
@@ -172,12 +173,16 @@ function NotYet({ failed, onAgain }: { failed: boolean; onAgain: () => void }) {
   if (!failed)
     return (
       <Card style={styles.state}>
-        <View style={styles.loading} accessible accessibilityState={{ busy: true }}>
+        <HeardAsOne
+          said={story(t, 'previewLoading')}
+          style={styles.loading}
+          accessibilityState={{ busy: true }}
+        >
           <TurningMark side={turning} />
           <Words size={15} line={1.4} ink={INK2} style={styles.shrink}>
             {story(t, 'previewLoading')}
           </Words>
-        </View>
+        </HeardAsOne>
       </Card>
     );
 

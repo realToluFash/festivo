@@ -1,6 +1,7 @@
 import { StyleSheet, View } from 'react-native';
 
 import { tokens } from '../../theme/tokens.ts';
+import { HeardAsOne } from '../HeardAsOne.tsx';
 import { Words, useStacked } from '../overviewStages/StageMarks.tsx';
 import { Pressable, useWholeRow } from '../pressedRow.tsx';
 import { useUnbroken } from '../writeToGuests/WriteList.tsx';
@@ -9,7 +10,6 @@ import type { Act, Flow } from './automaticFlow.ts';
 import {
   channelsSaid,
   closedWords,
-  dayWords,
   nameOf,
   nextWords,
   previewSaid,
@@ -23,7 +23,14 @@ import {
   waitingWords,
 } from './automaticLines.ts';
 import { cardOf, shownOn, unsavedOf } from './automaticPaid.ts';
-import { FactLine, type Hold, LinkRow, StateWord, SwitchPicture } from './AutomaticParts.tsx';
+import {
+  FactLine,
+  type Hold,
+  LinkRow,
+  StateWord,
+  SwitchPicture,
+  useDayHeld,
+} from './AutomaticParts.tsx';
 import { type Message, controlOf, repliesClosedOn, stateOf } from './automaticRules.ts';
 import { useWords } from './AutomaticSpeech.tsx';
 import { story } from './automaticWords.ts';
@@ -48,11 +55,7 @@ export function AutomaticCard({
   const { t } = speech;
   const stacked = useStacked();
   const unbroken = useUnbroken();
-  const dayHeld = (words: string, day: string) => {
-    const date = dayWords(speech, day);
-
-    return words.replace(date, unbroken(date));
-  };
+  const dayHeld = useDayHeld();
   const { live, layer } = flow;
   const { setup } = live;
   const name = nameOf(t, message);
@@ -101,14 +104,11 @@ export function AutomaticCard({
           </Pressable>
         )}
         {(control === 'readOnly' || control === 'plainOff') && (
-          <View
-            accessible
-            accessibilityLabel={t(
-              `eventMessages.automatic.${stateOf(setup, message) === 'on' ? 'on' : 'off'}`,
-            )}
+          <HeardAsOne
+            said={t(`eventMessages.automatic.${stateOf(setup, message) === 'on' ? 'on' : 'off'}`)}
           >
             <StateWord state={stateOf(setup, message)} />
-          </View>
+          </HeardAsOne>
         )}
       </View>
       <LinkRow

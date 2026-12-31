@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TextField } from '../../components/Field.tsx';
 import { useFocusedFieldWatch } from '../../components/focusedField.ts';
 import { Glyph } from '../../components/Glyph.tsx';
+import { heardOnly } from '../../components/heardOnly.ts';
 import { useKeysUp } from '../../components/keyboardWatch.ts';
 import { useShellLayout } from '../../components/settingsShell.ts';
 import { breakableEmail } from '../../kit/addressBreaks.ts';
@@ -72,7 +73,7 @@ export function ChooseGuests({
         {cramped ? (
           <View
             style={[styles.countsSaid, { left: side, right: side }]}
-            accessible
+            {...heardOnly()}
             accessibilityRole="text"
             accessibilityLabel={`${shown}, ${ticked}`}
             testID="demo.write.choose.said"
