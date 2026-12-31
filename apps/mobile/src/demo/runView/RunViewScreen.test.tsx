@@ -103,6 +103,7 @@ let letGo: () => void;
 const frame = () => page.frame as Frame;
 const drawn = (name: string) => box.querySelector<HTMLElement>(`[data-testid="${name}"]`);
 const words = () => box.textContent?.replaceAll(/\s+/gu, ' ');
+const eachWord = () => words()?.replaceAll('→ ', '').trim().split(' ').sort();
 
 function draw(link: Record<string, string>, kind = 'phone') {
   Object.assign(page, { link, kind });
@@ -158,17 +159,17 @@ describe('the Run view opened from Today (sc-203809)', () => {
 
   it('gives each line of a phone the whole width at the large text sizes, and says no more there', () => {
     openFromToday('late');
-    const usual = words();
+    const usual = eachWord();
     expect(drawn('run.head')?.dataset.flows).toBe('row');
-    expect(usual).not.toContain('Welcome drinks');
+    expect(words()).toContain('No owner yet');
     page.fontScale = 1.786;
     openFromToday('late');
 
     expect(drawn('run.head')?.dataset.flows).toBe('column');
-    expect(words()).not.toContain('Welcome drinks');
-    expect(words().match(/\bStart\b/gu)).toEqual(usual.match(/\bStart\b/gu));
+    expect(eachWord()).toEqual(usual);
     openFromToday('late', 'tabletPortrait');
     expect(words()).toContain('Welcome drinks');
+    expect(words()?.match(/No owner yet/gu)?.length).toBeGreaterThan(2);
   });
 
   it('stays where it is for Schedule, which has no page under it, and leaves for the other areas', () => {

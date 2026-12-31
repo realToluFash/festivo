@@ -705,7 +705,7 @@ function StackedTrack({
           ) : (
             view.then.map((row) =>
               large ? (
-                <LargeRow key={row.item.id} row={row}>
+                <LargeRow key={row.item.id} row={row} withOwner={!phone}>
                   {manage && !phone && (
                     <Act
                       item={row.item}
@@ -743,7 +743,7 @@ function StackedTrack({
             {RW.over.toUpperCase()}
           </Text>
           {view.over.map((row) => (
-            <LargeRow key={row.item.id} row={row} />
+            <LargeRow key={row.item.id} row={row} withOwner />
           ))}
         </View>
       )}
@@ -752,9 +752,18 @@ function StackedTrack({
 }
 
 /** One item of Later, or of Done and skipped, at the large text sizes: every line has the card's whole width. */
-function LargeRow({ row, children }: { row: Row; children?: ReactNode }) {
+function LargeRow({
+  row,
+  withOwner,
+  children,
+}: {
+  row: Row;
+  /** A phone's Later names no owner at the usual size, so it names none here. */
+  withOwner: boolean;
+  children?: ReactNode;
+}) {
   const { item, second, before } = row;
-  const owner = ownerWords(item);
+  const owner = withOwner ? ownerWords(item) : null;
 
   return (
     <View style={styles.largeRow}>
