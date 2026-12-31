@@ -10,6 +10,7 @@ import {
   useState,
 } from 'react';
 import {
+  Platform,
   ScrollView,
   StyleSheet,
   TextInput,
@@ -169,6 +170,7 @@ function Page({ start, about }: { start: Start; about: About | null }) {
     titleSize(TITLE, fontScale) * (layout === 'portrait' && stacks(fontScale) ? NARROW : 1);
   /** The notice of a cancelled send stands where the keys would, so the caret waits for it to go. */
   const waits = phone && stacks(fontScale);
+  const [paneTall, setPaneTall] = useState<number | null>(null);
   const [box, setBox] = useState({
     opened: 0,
     typing:
@@ -365,6 +367,7 @@ function Page({ start, about }: { start: Start; about: About | null }) {
       asOf={asOf}
       retry={retry}
       typing={box.typing}
+      most={phone ? null : paneTall}
       chipRef={chipRef}
       toRef={toRef}
       insertRef={insertRef}
@@ -462,7 +465,14 @@ function Page({ start, about }: { start: Start; about: About | null }) {
                 </TitleCap.Provider>
               </Behind>
               {(!phone || overList) && (
-                <View style={[styles.fill, !phone && styles.pane]}>
+                <View
+                  style={[styles.fill, !phone && styles.pane]}
+                  onLayout={
+                    Platform.OS === 'android'
+                      ? ({ nativeEvent }) => setPaneTall(nativeEvent.layout.height)
+                      : undefined
+                  }
+                >
                   {timeline ? (
                     <AutomaticPane automatic={automatic} onElse={onElse} />
                   ) : !phone && composing ? (

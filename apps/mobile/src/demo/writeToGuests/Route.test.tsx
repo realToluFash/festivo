@@ -114,6 +114,7 @@ vi.mock('../layerHooks.ts', () => ({ hiddenBehind: () => ({}) }));
 vi.mock('../Behind.tsx', () => import('../behindForTests.tsx'));
 vi.mock('react-native', () => ({
   ScrollView: Whole,
+  Platform: { OS: 'ios' },
   StyleSheet: { create: (styles: unknown) => styles },
   TextInput: { State: { currentlyFocusedInput: () => null } },
   View: Whole,

@@ -148,6 +148,7 @@ interface Drawing {
   small?: number;
   /** What is in the message, where it is not what it began with. */
   wire?: string;
+  most?: number | null;
 }
 
 function Page({
@@ -158,6 +159,7 @@ function Page({
   held = NOBODY,
   small = SMALL,
   wire,
+  most = null,
 }: Drawing) {
   const { flow } = STARTS['typing-offline']();
   const none = useRef(null);
@@ -177,6 +179,7 @@ function Page({
             asOf={asOf}
             retry={{ again, busy, still, held }}
             typing={false}
+            most={most}
             chipRef={none}
             toRef={none}
             insertRef={none}
@@ -544,6 +547,14 @@ describe('Try again of a band that is in the page (WG-13)', () => {
     draw({ still: true });
 
     expect(shell.wentTo).toEqual([436]);
+  });
+
+  it('is no taller than the pane a taller band leaves it, where it is told how tall that is', () => {
+    typed(0);
+    expect(find('demo.write.composer')?.dataset.most).toBeUndefined();
+    draw({ still: true, most: 286 });
+
+    expect(find('demo.write.composer')?.dataset.most).toBe('286');
   });
 
   it('takes no press while the foot cuts it either, and none of it is seen there', () => {

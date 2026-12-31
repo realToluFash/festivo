@@ -120,6 +120,7 @@ export function Composer({
   asOf,
   retry,
   typing,
+  most,
   chipRef,
   toRef,
   insertRef,
@@ -137,6 +138,8 @@ export function Composer({
   asOf: string | null;
   retry: Omit<Retry, 'watched'>;
   typing: boolean;
+  /** How tall the pane is where the box does not follow it down by itself: on Android, as a failed try makes the band taller over the keyboard. */
+  most: number | null;
   toRef: RefObject<ViewInstance | null>;
   bodyRef: RefObject<TextInputInstance | null>;
   caretRef: RefObject<{ at: number; next: number | null }>;
@@ -286,7 +289,7 @@ export function Composer({
           }));
         })
       }
-      style={[styles.box, { paddingBottom: keys }]}
+      style={[styles.box, { paddingBottom: keys }, most != null && { maxHeight: most }]}
       testID="demo.write.composer"
     >
       {apart && (
