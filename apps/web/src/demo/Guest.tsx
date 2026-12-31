@@ -88,6 +88,19 @@ import { LinkAnswer } from './GuestLink.tsx';
 import { CardViewer, SeeCard } from './GuestCard.tsx';
 import { CARD_LOAD_MS, CARD_REFRESH_MS, cardLanded, firstZoom, opensCard } from './guestCard.ts';
 import { carriesOn } from './guestLink.ts';
+import { GuestDates } from './GuestDates.tsx';
+import {
+  type AnswerFail,
+  type DateAnswer,
+  answered,
+  dateAsked,
+  failed,
+  filledDates,
+  focusAfter,
+  isAnswerFail,
+  pressed,
+} from './guestDates.ts';
+import { DATE_WORDS } from './guestDatesWords.ts';
 import { coverStarts } from './guestCover.ts';
 import {
   type AskKey,
@@ -120,6 +133,7 @@ export function GuestPage() {
   const wallet = params.get('wallet');
   const cover = params.get('cover');
   const names = params.get('names');
+  const answerFails = params.get('answer');
   const ask = {
     ...(isReplyByChoice(replyBy) ? { replyBy } : {}),
     ...(days != null && (DAYS_CHOICES as readonly string[]).includes(days)
@@ -129,13 +143,14 @@ export function GuestPage() {
 
   return (
     <Visitor
-      key={`${state ?? 'open'}|${replyBy ?? ''}|${days ?? ''}|${save ?? ''}|${cover ?? ''}|${names ?? ''}`}
+      key={`${state ?? 'open'}|${replyBy ?? ''}|${days ?? ''}|${save ?? ''}|${cover ?? ''}|${names ?? ''}|${answerFails ?? ''}`}
       state={state}
       ask={ask}
       saveFails={isSaveFail(save) ? save : null}
       wallet={wallet}
       cover={cover}
       names={names}
+      answerFails={isAnswerFail(answerFails) ? answerFails : null}
     />
   );
 }
@@ -158,6 +173,7 @@ function Visitor({
   wallet,
   cover,
   names,
+  answerFails,
 }: {
   state: string | null;
   ask: Parameters<typeof startOf>[1];
@@ -165,12 +181,14 @@ function Visitor({
   wallet: string | null;
   cover: string | null;
   names: string | null;
+  answerFails: AnswerFail | null;
 }) {
   const [visit, setVisit] = useState(() => ({
     ...startOf(state, ask),
     ...coverStarts(cover, names, EVENT.id),
   }));
   const [saveFail, setSaveFail] = useState(saveFails);
+  const [answerFail, setAnswerFail] = useState(answerFails);
   const [retrying, setRetrying] = useState(false);
   const [saving, setSaving] = useState(false);
   const [zoomAt, setZoomAt] = useState(() => firstZoom(state));
@@ -247,6 +265,7 @@ function Visitor({
     const hold: Record<string, () => void> = {
       sending: () => record('coming', true),
       sendingTap: () => record('notComing'),
+      datesSending: () => go((was) => answered(was, 'still'), focusAfter('still', null)),
       loading: () => go(() => ({ page: 'event' })),
       onTheDayLoading: () => go(() => ({ page: 'event' })),
       cardLoading: () => go(cardLanded),
@@ -325,6 +344,20 @@ function Visitor({
           view: { kind: 'recorded', same: false, downAs: true },
         }),
         'greeting',
+      ),
+    );
+  }
+
+  function answerDates(chosen: DateAnswer): void {
+    if (dateAsked(visit) == null || visit.dates?.busy != null) return;
+    const fail = answerFail;
+
+    setAnswerFail(null);
+    go((was) => pressed(was, chosen), chosen === 'still' ? 'datesStill' : 'datesCant');
+    later(SEND_MS, () =>
+      go(
+        (was) => (fail == null ? answered(was, chosen) : failed(was, chosen, fail)),
+        focusAfter(chosen, fail),
       ),
     );
   }
@@ -491,6 +524,7 @@ function Visitor({
       onSendMessage={sendMessage}
       onAskPick={askPick}
       onAskSave={askSave}
+      onDates={answerDates}
     />
   );
 
@@ -724,6 +758,7 @@ function Under({
   onSendMessage,
   onAskPick,
   onAskSave,
+  onDates,
 }: {
   visit: Visit;
   see: ReactNode;
@@ -743,6 +778,7 @@ function Under({
   onSendMessage: () => void;
   onAskPick: (key: AskKey) => void;
   onAskSave: () => void;
+  onDates: (answer: DateAnswer) => void;
 }) {
   const { view } = visit;
   const thanks = visit.phase === 'finished' && view.kind === 'closed';
@@ -751,6 +787,7 @@ function Under({
     return (
       <div className="gp-under is-day">
         <YourCode visit={visit} words={words} />
+        <GuestDates visit={visit} onAnswer={onDates} />
         <WhereBlock visit={visit} words={words} />
         {see}
         <YourTable visit={visit} onTheDay />
@@ -771,6 +808,7 @@ function Under({
 
   return (
     <div className={thanks ? 'gp-under is-thanks' : 'gp-under'}>
+      <GuestDates visit={visit} onAnswer={onDates} />
       <Shown
         key={view.kind === 'tellUs' ? `tellUs-${view.result ?? ''}` : view.kind}
         view={view}
@@ -1141,8 +1179,12 @@ export function Closed({
     visit.started || visit.replyBy == null || !answersClosedByDate(visit)
       ? null
       : dayOf(visit.replyBy, lang);
-  const line =
-    by == null
+  const asked = dateAsked(visit) != null;
+  const line = asked
+    ? by == null
+      ? DATE_WORDS[lang].closed
+      : filledDates(DATE_WORDS[lang].closedBy, { date: by })
+    : by == null
       ? words.closed
       : recorded == null || recorded.answer === 'notSure'
         ? words.closedByNotSure(by)
@@ -1150,7 +1192,7 @@ export function Closed({
 
   return (
     <section className="gp-closed is-live" aria-labelledby="gp-closed-h">
-      <h2 id="gp-closed-h" className="gp-h2 is-19">
+      <h2 id="gp-closed-h" className="gp-h2 is-19" tabIndex={-1} data-focus="greeting">
         {said}
       </h2>
       {recorded?.by != null && (

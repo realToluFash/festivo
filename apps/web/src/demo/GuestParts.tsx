@@ -131,7 +131,7 @@ export function Cover({
   const shown = visit.recorded?.answer;
   const zoned = visit.readerZone !== EVENT.timeZone;
   const time = eventTime(visit.lang);
-  const day = shortDay(EVENT.startsAt, visit.lang, EVENT.timeZone);
+  const day = shortDay(visit.startsAt, visit.lang, EVENT.timeZone);
   const when = zoned ? words.timeInZone(time, EVENT.timeZone) : time;
   const saved = useCoverPhoto(visit.cover?.photo ?? null);
   const card = visit.cover == null ? visit.card : null;
@@ -490,7 +490,7 @@ export function Details({ visit, words, hosts }: { visit: Visit; words: Words; h
     <div className="gp-details gp-left-after">
       <Row
         lead={<Glyph name="calendar" size={22} />}
-        title={eventDay(visit.lang)}
+        title={eventDay(visit.lang, visit.startsAt)}
         line={zoned ? words.timeInZone(time, EVENT.timeZone) : time}
       />
       {line && (
