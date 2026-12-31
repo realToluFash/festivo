@@ -467,7 +467,7 @@ function PlanPage({
           testID="demo.seatingRoom.page"
         />
       </ScreenScroll.Provider>
-      {stays ? <View style={styles.edge} pointerEvents="none" /> : <TabFade />}
+      <TabFade {...(stays && { image: LOOK.foot })} />
     </View>
   );
 }
@@ -495,12 +495,4 @@ const styles = StyleSheet.create({
   heading: { gap: 4 },
   tabs: { paddingVertical: TABS_SPACE },
   afterTray: { paddingTop: 12 },
-  edge: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: EDGE_FADE,
-    backgroundImage: LOOK.foot,
-  },
 });
