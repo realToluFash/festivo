@@ -1400,12 +1400,13 @@ describe('Suspend on somebody another admin has already removed (sc-218041)', ()
     [...document.querySelectorAll('.desk-row.is-plain')].map((one) => one.textContent);
   const suspendRow = () => page().queryByRole('button', { name: 'Suspend…' });
 
-  function serving(code = 'not_found', status = 404) {
+  function serving(code = 'not_found', status = 404, requests: unknown[] = []) {
     let bisi = ACTIVE_BISI;
     let known = true;
     signedIn();
     const sent = answering({
       ...READS,
+      'GET /api/auth/recovery-requests': () => json({ requests }),
       'GET /api/orgs/org_1/members': () => json(listWith(bisi)),
       'GET /api/orgs/org_1/members/m_bisi': () =>
         known ? json({ member: bisi }) : json({ code: 'not_found' }, 404),
@@ -1468,6 +1469,36 @@ describe('Suspend on somebody another admin has already removed (sc-218041)', ()
       expect(await page().findByRole('button', { name: /^Bisi Adeyemi/ })).toBeDefined();
     },
   );
+
+  it('takes their request to get back in off Members, and leaves somebody else’s', async () => {
+    const asking = (userId: string, name: string) => ({
+      id: `rq_${userId}`,
+      userId,
+      name,
+      email: `${userId}@ire.events`,
+      provedPhone: true,
+      own: false,
+      organisations: ['Ìrè Events'],
+      organisationIds: ['org_1'],
+      askedAt: '2026-11-03T12:05:00+00:00',
+      asked: 'Tuesday 3 Nov at 13:05 WAT',
+      expiresAt: '2026-11-10T12:05:00+00:00',
+      expires: 'Tuesday 10 Nov at 13:05 WAT',
+    });
+    const server = serving('not_found', 404, [
+      asking(ACTIVE_BISI.user.id, 'Bisi Adeyemi'),
+      asking('u_kofi', 'Kofi Mensah'),
+    ]);
+    expect(await page().findByRole('article', { name: /^Bisi Adeyemi/ })).toBeDefined();
+    await onActive();
+    await confirm(() => server.becomes(gone('removed')));
+    await saidWithFocus();
+
+    fireEvent.click(page().getByRole('button', { name: 'Members' }));
+
+    expect(await page().findByRole('article', { name: /^Kofi Mensah/ })).toBeDefined();
+    expect(page().queryByRole('article', { name: /^Bisi Adeyemi/ })).toBeNull();
+  });
 
   it('says the same when the removal lands as the request does', async () => {
     const server = serving('conflict', 409);
