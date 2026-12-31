@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
-import { act, useState } from 'react';
+import { act, useEffect } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { homeOf } from '../eventsHome/eventsHomeRules.ts';
 import { type StateName, startOf } from '../eventsHome/eventsHomeStates.ts';
 import { seenOf } from '../eventsHome/eventsHomeTold.ts';
+import { useVisitEvent } from './StageCovering.tsx';
 import { StageStanding, useResume } from './StageStanding.tsx';
-import { type BarStart, staged } from './overviewStagesSample.ts';
+import { staged } from './overviewStagesSample.ts';
 import { openListed, visitNow } from './overviewStagesVisit.ts';
 
 const page = vi.hoisted(() => ({
@@ -15,8 +16,25 @@ const page = vi.hoisted(() => ({
   focus: 0,
   bar: null as string | null,
   opened: 0,
+  fronts: new Set<() => void | (() => void)>(),
+  leaves: [] as (() => void)[],
 }));
 
+vi.mock('expo-router', () => ({
+  useFocusEffect: (run: () => void | (() => void)) =>
+    useEffect(() => {
+      page.fronts.add(run);
+      const leave = run();
+      if (leave != null) page.leaves.push(leave);
+
+      return () => {
+        page.fronts.delete(run);
+        leave?.();
+      };
+    }, [run]),
+}));
+vi.mock('./StageCoverPanel.tsx', () => ({}));
+vi.mock('./StageCoverWindow.tsx', () => ({}));
 vi.mock('../../components/ReadOut.tsx', () => ({
   onceSendingSaid: () => Promise.resolve(),
   useSendingWords: (words: string | undefined) => page.said.push(words),
@@ -61,13 +79,12 @@ function openedFrom(state: StateName, id: string) {
   return openListed({ state }, seenOf(event, { now, reads, can, resumeFails }));
 }
 
-const onBar = (bar: BarStart | null) => {
-  page.bar = bar?.words ?? null;
-};
-
 function Page({ from }: { from: ReturnType<typeof openedFrom> }) {
-  const [told, setTold] = useState(from.told);
-  const { statusRef, aimedAtResume, ...resume } = useResume(told.event.id, setTold, onBar);
+  const { told, setTold, bar, setBar } = useVisitEvent(from);
+  const { statusRef, aimedAtResume, ...resume } = useResume(told.event.id, setTold, setBar);
+  useEffect(() => {
+    page.bar = bar?.words ?? null;
+  }, [bar]);
   const event = staged(told);
 
   return (
@@ -85,12 +102,21 @@ const cover = () => host.querySelector('h1')?.textContent;
 const notice = () => host.querySelector('p')?.textContent;
 const button = () => host.querySelector('button');
 const press = () => act(() => button()?.click());
+const toAnother = () => act(() => page.leaves.splice(0).forEach((leave) => leave()));
+const back = () =>
+  act(() =>
+    page.fronts.forEach((front) => {
+      const leave = front();
+      if (leave != null) page.leaves.push(leave);
+    }),
+  );
 const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  Object.assign(page, { said: [], focus: 0, bar: null, opened: 0 });
+  Object.assign(page, { said: [], focus: 0, bar: null, opened: 0, leaves: [] });
+  page.fronts.clear();
   host = document.createElement('div');
   root = createRoot(host);
 });
@@ -145,6 +171,49 @@ describe('a paused event, opened from Events (sc-204075, 331 to 336)', () => {
     expect(page.bar).toBeNull();
     await wait(1200);
     expect(cover()).toBe('Live · In 6 days');
+  });
+
+  it('is live on the way back where Resume landed behind another page', async () => {
+    draw('pausedLead', IRETI);
+    press();
+    toAnother();
+    await wait(1200);
+    expect(visitNow().events[IRETI]?.told.event.status).toBe('live');
+
+    await wait(300);
+    back();
+    expect([cover(), button(), page.focus]).toEqual(['Live · In 6 days', null, 0]);
+  });
+
+  it('says on the way back that a Resume behind another page did not land', async () => {
+    draw('resumeFailsOnce', IRETI);
+    press();
+    toAnother();
+    await wait(1200);
+    expect(page.bar).toBeNull();
+
+    back();
+    expect([cover(), page.bar]).toEqual([
+      'Paused · In 6 days',
+      'Not resumed. Try again in a moment.',
+    ]);
+  });
+
+  it('lands after its page has closed, and on the page opened again meanwhile', async () => {
+    const seen = () => visitNow().events[IRETI];
+    draw('pausedLead', IRETI);
+    press();
+    act(() => root.unmount());
+    await wait(600);
+
+    root = createRoot(host);
+    const again = seen();
+    if (again?.first == null) throw new Error('the visit has lost it');
+    const from = { ...again, first: again.first };
+    act(() => root.render(<Page from={from} />));
+    expect([button()?.textContent, button()?.disabled]).toEqual(['Resuming…', true]);
+    await wait(600);
+    expect([cover(), seen()?.told.event.status]).toEqual(['Live · In 6 days', 'live']);
   });
 
   it('gives somebody who may only look the notice and nothing to press', () => {

@@ -32,7 +32,7 @@ export const EVENTS_HOME_BOARDS: readonly EventsHomeBoard[] = [
   board('pastWhole', 'All thirteen', 'The list says that is all of them (board 7)'),
   board('moreNotLoaded', 'The next three did not load', 'Try again beside it (board 32)'),
   board('waitingOnReplies', 'A tile chosen', 'Only the events that wait on replies (board 9)'),
-  board('pausedRow', 'A paused event', 'Resume it, from its row (board 28)'),
+  board('pausedRow', 'A paused event', 'Its row opens it, to resume there (board 28)'),
   board('draftsViewed', 'Drafts, for somebody who only views', 'No step to take (board 29)'),
   board('withEnquiries', 'With enquiries', 'The way into them (board 33)'),
   board('searchVenue', 'A search by the venue’s name', 'One ahead and one past (board 10)'),

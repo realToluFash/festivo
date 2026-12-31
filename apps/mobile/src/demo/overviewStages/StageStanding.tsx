@@ -1,5 +1,6 @@
 import { wallDay } from '@soirely/domain';
-import { useEffect, useRef, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
 import type { ViewInstance } from 'react-native';
 
 import { onceSendingSaid, useSendingWords } from '../../components/ReadOut.tsx';
@@ -11,7 +12,7 @@ import { EVENTS_STORY } from '../eventsHome/eventsHomeStory.ts';
 import { speechIn } from '../replyBy/replyByWords.ts';
 import { dayWords } from './overviewStagesRules.ts';
 import type { BarStart, StageSample, Told } from './overviewStagesSample.ts';
-import { keepVisit, kept, visitNow } from './overviewStagesVisit.ts';
+import { type Visit, firstOf, keepVisit, kept, visitNow } from './overviewStagesVisit.ts';
 
 const { t } = speechIn('en');
 const RESUMING_MS = 1200;
@@ -25,53 +26,100 @@ export interface Resume {
   press: () => void;
 }
 
-/** Resume takes effect as it is pressed, with no question (sc-3586). The cover then says Live, and a screen reader is taken to it, which says so once. */
+/** The events asked to resume and not answered yet, each as its visit began: the answer to one visit's is not given to another's. */
+let asked: ReadonlySet<Told> = new Set();
+const listeners = new Set<() => void>();
+
+function keepAsked(next: ReadonlySet<Told>): void {
+  asked = next;
+  listeners.forEach((heard) => heard());
+}
+
+function onAsked(heard: () => void): () => void {
+  listeners.add(heard);
+
+  return () => listeners.delete(heard);
+}
+
+function begunOf(id: string): Told | null {
+  const seen = visitNow().events[id];
+
+  return seen == null ? null : firstOf(seen);
+}
+
+function isAsked(id: string): boolean {
+  const begun = begunOf(id);
+
+  return begun != null && asked.has(begun);
+}
+
+/** The answer is kept in the visit as it lands, whichever page is in front by then. */
+async function askToResume(id: string): Promise<void> {
+  const begun = begunOf(id);
+  if (begun == null || asked.has(begun)) return;
+  keepAsked(new Set([...asked, begun]));
+  await new Promise((answered) => setTimeout(answered, RESUMING_MS));
+  await onceSendingSaid(RESUMING);
+  if (begunOf(id) === begun) keepVisit(answeredIn(visitNow(), id));
+  keepAsked(new Set([...asked].filter((one) => one !== begun)));
+}
+
+function answeredIn(visit: Visit, id: string): Visit {
+  const seen = visit.events[id];
+  if (seen == null) return visit;
+  const { told, resumeFails: fails = 0 } = seen;
+
+  return kept(
+    visit,
+    id,
+    fails > 0
+      ? { resumeFails: fails - 1, bar: NOT_RESUMED }
+      : { told: { ...told, event: { ...told.event, status: 'live' } } },
+  );
+}
+
+/** Resume takes effect as it is pressed, with no question (sc-3586). The cover then says Live, and a screen reader still on the page is taken to it, which says so once. */
 export function useResume(
   id: string,
   setTold: (change: (told: Told) => Told) => void,
   setBar: (bar: BarStart | null) => void,
 ): Resume & { statusRef: { current: ViewInstance | null }; aimedAtResume: () => boolean } {
-  const [busy, setBusy] = useState(false);
-  const [resumed, setResumed] = useState(false);
+  const busy = useSyncExternalStore(onAsked, () => isAsked(id));
+  const wasBusy = useRef(busy);
+  const inFront = useRef(true);
   const statusRef = useRef<ViewInstance | null>(null);
   const landedAt = useRef(-Infinity);
   useSendingWords(busy ? RESUMING : undefined);
 
-  useEffect(() => {
-    if (!busy) return undefined;
-    let here = true;
-    const answered = setTimeout(() => {
-      void onceSendingSaid(RESUMING).then(() => {
-        if (!here) return;
-        const fails = visitNow().events[id]?.resumeFails ?? 0;
-        setBusy(false);
-        if (fails > 0) {
-          keepVisit(kept(visitNow(), id, { resumeFails: fails - 1 }));
-          setBar(NOT_RESUMED);
-        } else {
-          setTold((told) => ({ ...told, event: { ...told.event, status: 'live' } }));
-          setResumed(true);
-          landedAt.current = Date.now();
-        }
-      });
-    }, RESUMING_MS);
+  useFocusEffect(
+    useCallback(() => {
+      inFront.current = true;
 
-    return () => {
-      here = false;
-      clearTimeout(answered);
-    };
-  }, [busy, id, setBar, setTold]);
+      return () => {
+        inFront.current = false;
+      };
+    }, []),
+  );
 
   useEffect(() => {
-    if (!resumed) return undefined;
-    const settled = setTimeout(() => moveKeysBack(statusRef.current), SETTLED_MS);
+    const answered = wasBusy.current && !busy;
+    wasBusy.current = busy;
+    const seen = visitNow().events[id];
+    if (!answered || !inFront.current || seen == null) return undefined;
+    setTold(() => seen.told);
+    setBar(seen.bar);
+    if (seen.told.event.status === 'paused') return undefined;
+    landedAt.current = Date.now();
+    const settled = setTimeout(() => {
+      if (inFront.current) moveKeysBack(statusRef.current);
+    }, SETTLED_MS);
 
     return () => clearTimeout(settled);
-  }, [resumed]);
+  }, [busy, id, setBar, setTold]);
 
   const press = () => {
     setBar(null);
-    setBusy(true);
+    void askToResume(id);
   };
 
   const aimedAtResume = () => {

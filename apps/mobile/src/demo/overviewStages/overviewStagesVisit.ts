@@ -469,7 +469,7 @@ export function arriveAs(state: StageState, change: (told: Told) => Told): void 
   visit = begunAt({ ...seen, told: change(seen.told) });
 }
 
-function onVisit(heard: () => void): () => void {
+export function onVisit(heard: () => void): () => void {
   listeners.add(heard);
 
   return () => listeners.delete(heard);
