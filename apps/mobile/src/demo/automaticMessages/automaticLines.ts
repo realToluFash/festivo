@@ -1,9 +1,11 @@
-import { formatWallClock, formatWallDay } from '@soirely/domain';
+import { formatWallClock, formatWallDay, listFormat } from '@soirely/domain';
 
 import { savedLine } from '../replyBy/replyByLines.ts';
 import { speechIn } from '../replyBy/replyByWords.ts';
+import type { Channel } from '../writeToGuests/writeRules.ts';
 import { TEXT_CLOSES, TEXT_OPENS } from './automaticPreview.ts';
 import {
+  type Counted,
   type Estimate,
   type Next,
   type Reach,
@@ -76,7 +78,17 @@ export const savedWords = dated('eventMessages.automatic.savedAsk');
 export const sentWords = (speech: Speech, { day }: Reach): string =>
   story(speech.t, 'sentOn', { date: dayWords(speech, day) });
 
-export const reachWords = (t: Say, { reached, total }: Reach): string =>
+const CHANNEL = { email: 'email', sms: 'sms', whatsapp: 'whatsApp' } as const;
+
+export const channelWords = (t: Say, channel: Channel): string =>
+  t(`eventMessages.${CHANNEL[channel]}`);
+
+export const channelsWords = ({ t, locale }: Speech, by: readonly Channel[]): string =>
+  listFormat(locale, { style: 'long', type: 'conjunction' }).format(
+    by.map((channel) => channelWords(t, channel)),
+  );
+
+export const reachWords = (t: Say, { reached, total }: Counted | Reach): string =>
   t('eventMessages.reached', { count: reached, total });
 
 export function warningWords(speech: Speech, warning: Warning) {

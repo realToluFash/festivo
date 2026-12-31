@@ -125,6 +125,7 @@ describe('replies closed, seen later (210 and 211)', () => {
       'closed-at-once-off',
       'reply-by-reopens-off',
       'before-sent-to-all',
+      ...STATE_KEYS.filter((key) => STARTS[key]().who != null),
     ]);
   });
 

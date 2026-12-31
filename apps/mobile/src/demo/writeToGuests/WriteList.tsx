@@ -531,6 +531,7 @@ export function Row({
   chevron = false,
   chosen = false,
   onPress,
+  ref,
   testID,
 }: {
   /** A sender no guest was found for. */
@@ -548,6 +549,7 @@ export function Row({
   chevron?: boolean;
   chosen?: boolean;
   onPress: () => void;
+  ref?: Ref<ViewInstance>;
   testID: string;
 }) {
   const stacked = useStacked();
@@ -568,6 +570,7 @@ export function Row({
 
   return (
     <Pressable
+      ref={ref}
       onPress={onPress}
       style={({ pressed }) => [
         styles.row,

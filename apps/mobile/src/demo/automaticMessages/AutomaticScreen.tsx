@@ -20,7 +20,11 @@ import { AutomaticLayers, AutomaticPane, FootFade } from './AutomaticPane.tsx';
 import { AutomaticSpeech, useWords } from './AutomaticSpeech.tsx';
 import { type Start, STARTS, type StateKey } from './automaticStates.ts';
 import { AutomaticSummary } from './AutomaticSummary.tsx';
-import type { Language } from './automaticWords.ts';
+import { WhoReached } from './AutomaticWho.tsx';
+import { whoPageOf } from './automaticWho.ts';
+import type { Who } from './automaticWhoFlow.ts';
+import { useWhoFoot } from './AutomaticWhoFoot.tsx';
+import { type Language, type Say, story } from './automaticWords.ts';
 import { useAutomaticPage } from './useAutomaticPage.ts';
 
 const TITLE = 28;
@@ -66,6 +70,15 @@ function Page({ start }: { start: Start }) {
     return { ...from, flow: { ...from.flow, people: peopleOf(setup) } };
   }, [setup]);
   const inbox = useMemo(() => inboxOf(setup), [setup]);
+  const { who } = flow;
+  const speech = useWords();
+  const page = useMemo(
+    () => (who == null ? null : whoPageOf(speech, setup, who.receipt, who.picked)),
+    [speech, setup, who],
+  );
+  const { room, foot: standing } = useWhoFoot(who, page, act, hold);
+  const placeRef = useRef(start.place);
+  const listed = !phone || (!over && who == null);
   const onElse = useCallback((what: string) => tell(`${what} is not part of this demo.`), [tell]);
   const acts: ListActs = {
     onNew: () => onElse(t('eventMessages.new')),
@@ -83,7 +96,12 @@ function Page({ start }: { start: Start }) {
           area="messages"
           shown={shown}
           now={now}
-          backToList={over ? () => act({ do: 'messages' }) : null}
+          backToList={
+            listed ? null : () => act({ do: who?.from === 'timeline' ? 'open' : 'messages' })
+          }
+          backWords={who == null ? undefined : backOf(t, who)}
+          alone={who?.receipt === 'written'}
+          over={standing}
           onArea={(area) =>
             area === 'messages' ? act({ do: 'messages' }) : onElse(t('eventNav.guests'))
           }
@@ -91,13 +109,13 @@ function Page({ start }: { start: Start }) {
         >
           <View style={styles.columns}>
             <Behind
-              covered={over}
+              covered={!listed}
               style={[
                 phone ? styles.fill : { width: listWidth },
                 layout === 'portrait' && styles.listUpright,
-                over && styles.behind,
+                !listed && styles.behind,
               ]}
-              pointerEvents={over ? 'none' : 'auto'}
+              pointerEvents={listed ? 'auto' : 'none'}
             >
               <MessagesList
                 flow={list.flow}
@@ -113,20 +131,52 @@ function Page({ start }: { start: Start }) {
                     ref={hold('summary')}
                     setup={setup}
                     loading={flow.loading}
-                    open={!phone}
+                    open={!phone && who == null}
                     onPress={() => act({ do: 'open' })}
                   />
                 }
                 named={<EventLine />}
-                inbox={inbox && <LaterInbox setup={setup} inbox={inbox} onElse={onElse} />}
+                inbox={
+                  inbox && (
+                    <LaterInbox
+                      setup={setup}
+                      inbox={inbox}
+                      receipt={phone ? null : (who?.receipt ?? null)}
+                      onReceipt={() =>
+                        act({ do: 'who', act: { do: 'open', receipt: 'before', from: 'messages' } })
+                      }
+                      receiptRef={hold('inbox.before')}
+                      onElse={onElse}
+                    />
+                  )
+                }
                 titleRef={listTitle}
                 newRef={write}
               />
               {!phone && <FootFade height={foot} />}
             </Behind>
-            {timeline && (
+            {(timeline || who != null) && (
               <View style={[styles.fill, !phone && styles.pane]}>
-                <AutomaticPane automatic={automatic} onElse={onElse} />
+                {timeline && (
+                  <Behind
+                    covered={who != null}
+                    style={[styles.fill, who != null && styles.behind]}
+                    pointerEvents={who == null ? 'auto' : 'none'}
+                  >
+                    <AutomaticPane automatic={automatic} onElse={onElse} />
+                  </Behind>
+                )}
+                {who != null && page != null && (
+                  <WhoReached
+                    automatic={automatic}
+                    who={who}
+                    page={page}
+                    room={room}
+                    over={standing}
+                    placeRef={placeRef}
+                    onElse={onElse}
+                  />
+                )}
               </View>
             )}
           </View>
@@ -135,6 +185,16 @@ function Page({ start }: { start: Start }) {
       <AutomaticLayers automatic={automatic} root={root} />
     </View>
   );
+}
+
+/** How the bar names the way back where it is not the list, or not to be read as it is written. */
+function backOf(t: Say, { receipt, from }: Who): { name: string; said: string } | undefined {
+  const name = t('frame.back');
+  if (receipt === 'written') return { name, said: name };
+
+  return from === 'messages'
+    ? undefined
+    : { name, said: story(t, 'backAloud', { destination: t('eventMessages.automatic.heading') }) };
 }
 
 const styles = StyleSheet.create({

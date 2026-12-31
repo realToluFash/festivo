@@ -36,12 +36,13 @@ const { Drawn, Pressed } = vi.hoisted(() => {
     children?: ReactNode;
     testID?: string;
     onPress?: () => void;
+    accessibilityLabel?: string;
   }
 
   return {
     Drawn: ({ children }: DrawnProps) => children,
-    Pressed: ({ children, testID, onPress }: DrawnProps) => (
-      <button data-testid={testID} onClick={onPress}>
+    Pressed: ({ children, testID, onPress, accessibilityLabel }: DrawnProps) => (
+      <button data-testid={testID} aria-label={accessibilityLabel} onClick={onPress}>
         {children}
       </button>
     ),
@@ -104,7 +105,7 @@ vi.mock('../phoneFoot.tsx', () => ({
 vi.mock('../assistant/AssistantState.tsx', () => ({ AssistantProvider: Drawn }));
 vi.mock('../assistant/assistantModel.ts', () => ({ startOf: () => ({}) }));
 vi.mock('../events/EventFrame.tsx', () => ({
-  EventBar: () => null,
+  EventBar: () => <i data-testid="tabs" />,
   EventSidebar: ({ behind }: ComponentProps<typeof EventSidebar>) => {
     const shell = useContext(ShellContext);
 
@@ -304,6 +305,38 @@ it.each([
   draw({}, layout);
 
   expect([app.foot, host.querySelector('[data-testid="fade"]') != null]).toEqual([foot, fades]);
+});
+
+const at = (testID: string) => host.querySelector<HTMLElement>(`[data-testid="${testID}"]`);
+
+it('names the way back as the page asks, and reads it so', () => {
+  const said = 'Back, Automatic messages';
+  draw({ backToList: go('the timeline'), backWords: { name: 'Back', said } }, 'phone');
+  press('demo.write.back');
+
+  expect([at('demo.write.back')?.textContent, at('demo.write.back')?.ariaLabel]).toEqual([
+    'Back',
+    said,
+  ]);
+  expect(app.went).toEqual(['the timeline']);
+});
+
+it.each([
+  ['phone', 0, false],
+  ['landscape', null, false],
+] as const)('has no tabs and no fade where a page has a %s to itself', (layout, foot, tabs) => {
+  draw({ alone: true }, layout);
+
+  expect([app.foot, at('tabs') != null, at('fade') != null]).toEqual([foot, tabs, false]);
+});
+
+it.each([
+  ['phone', 220, true],
+  ['landscape', null, false],
+] as const)('fades as far up as what stands over the tabs of a %s', (layout, foot, stands) => {
+  draw({ over: { tall: 220, image: '', children: <i data-testid="over" /> } }, layout);
+
+  expect([app.foot, at('over') != null]).toEqual([foot, stands]);
 });
 
 describe('the band over a box that is typed in (WG-13)', () => {

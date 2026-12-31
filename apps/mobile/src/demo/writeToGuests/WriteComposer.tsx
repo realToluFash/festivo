@@ -53,6 +53,7 @@ import { Wording } from '../WholeLine.tsx';
 import { EventLine } from './WriteEvent.tsx';
 import { Facts } from './WriteFacts.tsx';
 import { CaretBox } from './CaretBox.tsx';
+import { ChannelChip } from './ChannelChip.tsx';
 import { MessageField, lineOf } from './WriteField.tsx';
 import { type BodyHandle, LayerBody, useKeysAtFoot, useWholeWindow } from './WriteLayer.tsx';
 import {
@@ -64,7 +65,6 @@ import {
   PRESS_ROUND,
   RULE,
   SheetBar,
-  TickBox,
 } from './WriteParts.tsx';
 import { MessagePreview } from './WritePreview.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
@@ -895,36 +895,15 @@ function By({ flow, act }: { flow: Flow; act: (one: Act) => void }) {
           <Words size={15} line={1.3} ink={INK2}>
             {story(t, 'by')}
           </Words>
-          {CHANNELS.map((channel) => {
-            const on = channels.includes(channel);
-
-            return (
-              <Pressable
-                key={channel}
-                {...control(`line/${channel}`, () => press(channel))}
-                hitSlop={{ top: 2, bottom: 2 }}
-                style={({ pressed }) => [
-                  styles.channel,
-                  on && styles.channelOn,
-                  pressed && styles.pressed,
-                ]}
-                accessibilityRole="checkbox"
-                accessibilityLabel={channelWord(t, channel)}
-                accessibilityState={{ checked: on }}
-                testID={`demo.write.by.${channel}`}
-              >
-                <TickBox on={on} small />
-                <PillWords
-                  size={14}
-                  line={1.25}
-                  weight="semibold"
-                  ink={on ? tokens.colorAccent : tokens.colorInk}
-                >
-                  {channelWord(t, channel)}
-                </PillWords>
-              </Pressable>
-            );
-          })}
+          {CHANNELS.map((channel) => (
+            <ChannelChip
+              key={channel}
+              {...control(`line/${channel}`, () => press(channel))}
+              word={channelWord(t, channel)}
+              on={channels.includes(channel)}
+              testID={`demo.write.by.${channel}`}
+            />
+          ))}
         </View>
       )}
       <View style={[styles.delivery, flow.scheduled != null && styles.deliveryFixed]}>
@@ -1066,20 +1045,6 @@ const styles = StyleSheet.create({
   },
   scope: { marginTop: 8 },
   recount: { marginTop: 10 },
-  channel: {
-    minHeight: 43,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingVertical: 6,
-    paddingLeft: 10,
-    paddingRight: 12,
-    borderWidth: 1.5,
-    borderColor: tokens.colorFieldBorder,
-    borderRadius: 22,
-    backgroundColor: tokens.colorCard,
-  },
-  channelOn: { borderColor: '#DBD4FC', backgroundColor: tokens.colorAccentTint },
   delivery: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginTop: 7 },
   deliveryFixed: { marginTop: 9.5, marginBottom: 2 },
   title: {

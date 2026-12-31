@@ -140,7 +140,16 @@ it('lets the title of a message that went by itself take all the lines it needs 
   const { setup } = STARTS['before-sent']();
   const inbox = inboxOf(setup);
   if (inbox == null) throw new Error('Nothing has gone by itself.');
-  draw(<LaterInbox setup={setup} inbox={inbox} onElse={() => {}} />);
+  draw(
+    <LaterInbox
+      setup={setup}
+      inbox={inbox}
+      receipt={null}
+      onReceipt={() => {}}
+      receiptRef={null}
+      onElse={() => {}}
+    />,
+  );
 
   expect(linesOf('Automatic · Before you come')).toBe('0');
   expect(linesOf('Automatic · Reminders to answer')).toBe('0');
