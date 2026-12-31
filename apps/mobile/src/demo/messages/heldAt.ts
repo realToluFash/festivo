@@ -1,4 +1,8 @@
 import { scrollTopAt } from '../../kit/checkSettle.ts';
+import { HEAD_SCROLLS_FROM } from '../../layout/titleFit.ts';
+
+/** Room under the check's foot where it rests on one page, as under the message box (sc-216731). */
+export const CHECK_REST = 22;
 
 /** Where a stream that ends in a held block opens: at the block's top when it is taller than the view, else at the end. */
 export function heldAt(view: {
@@ -9,4 +13,25 @@ export function heldAt(view: {
   const { content, height, held } = view;
   if (held == null || height === 0) return 'end';
   return scrollTopAt({ top: held, content, height });
+}
+
+/** On a tablet on its side To and the message box leave larger text no room for the check, so the three scroll as one page (sc-216731). */
+export function checkScrollsWhole(landscape: boolean, checking: boolean, fontScale: number) {
+  return landscape && checking && fontScale >= HEAD_SCROLLS_FROM;
+}
+
+/** Where that page rests: at the check's top, or with its foot in view once Send's outcome is under it. Null until measured. */
+export function checkPageAt(view: {
+  content: number;
+  height: number;
+  streamAt: number;
+  held: { top: number; foot: number; atFoot: boolean } | null;
+}): number | null {
+  const { content, height, streamAt, held } = view;
+  if (held == null || height === 0 || content === 0) return null;
+  const top = held.atFoot
+    ? Math.max(0, streamAt + held.foot + CHECK_REST - height)
+    : streamAt + held.top;
+
+  return scrollTopAt({ top, content, height });
 }

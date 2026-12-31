@@ -161,7 +161,8 @@ import {
 import { guestOf, matchFeedOf, nameOf, readsOnly, stillSeeded } from './NoticeStates.ts';
 import { NoManageCard } from './NoticeParts.tsx';
 import { StopActions, StopAsk } from '../../components/messages/StopWritingParts.tsx';
-import { HoldTop, useHeldStream } from './HoldTop.tsx';
+import { checkScrollsWhole } from './heldAt.ts';
+import { HoldBox, HoldTop, useCheckPage, useHeldStream } from './HoldTop.tsx';
 import { useCreditsBanners } from './CreditsBanners.tsx';
 import { CreditsMarks } from './CreditsWarning.ts';
 import { markLooked } from '../guests/ChangedSince.ts';
@@ -1928,52 +1929,82 @@ function PaneConversation({
   const toEnd = parts.align === 'end';
   // With the keys up on an iPad on its side the stream is shorter than the check, which opened at its foot with its
   // heading under Let them know by; a held block opens at its top, as on the phone (sc-184034).
-  const held = useHeldStream(stream, toEnd);
+  const { fontScale } = useWindowDimensions();
+  const page = useRef<ScrollViewInstance>(null);
+  const checking = open.kind === 'draft' && talk.m.draft?.step === 'check';
+  const onePage = checkScrollsWhole(talk.columns, checking, fontScale);
+  const pageView = useRef({ on: onePage });
+  const held = useHeldStream(stream, toEnd, pageView);
+  const checkPage = useCheckPage(page, onePage);
+  const { settle: settleHeld } = held;
+  useLayoutEffect(() => {
+    pageView.current.on = onePage;
+    if (onePage) stream.current?.scrollTo({ y: 0, animated: false });
+    else settleHeld();
+  }, [onePage, settleHeld]);
 
   return (
     <KeysClear style={styles.fill}>
-      {parts.bare !== true && (
-        <View style={[styles.paneHead, open.kind !== 'guest' && styles.paneHeadRule]}>
-          {parts.head ?? (
-            <View style={styles.paneHeadRow}>
-              {parts.lead}
-              <View style={styles.grow}>
-                <Text
-                  ref={headRef}
-                  size={18}
-                  weight="bold"
-                  accessibilityRole="header"
-                  numberOfLines={parts.titleLines}
-                  style={styles.paneTitle}
-                >
-                  {parts.title}
-                </Text>
-                {parts.line != null && (
-                  <Text size={13.5} weight="medium" style={[styles.secondary, styles.headLine]}>
-                    {parts.line}
-                  </Text>
-                )}
-              </View>
-              {parts.right}
-            </View>
-          )}
-        </View>
-      )}
-      {parts.under != null && <View style={styles.paneUnder}>{parts.under}</View>}
       <ScrollView
-        ref={stream}
+        ref={page}
         style={styles.fill}
-        contentContainerStyle={[
-          styles.paneStream,
-          parts.align === 'end' ? styles.toFoot : styles.toTop,
-        ]}
+        contentContainerStyle={onePage ? styles.page : styles.pageHeld}
+        scrollEnabled={onePage}
+        disableScrollViewPanResponder={!onePage}
         keyboardShouldPersistTaps="handled"
-        onLayout={held.onLayout}
-        onContentSizeChange={held.onContentSizeChange}
+        onLayout={checkPage.onLayout}
+        onContentSizeChange={checkPage.onContentSizeChange}
       >
-        <HoldTop.Provider value={held.hold}>{parts.stream}</HoldTop.Provider>
+        {parts.bare !== true && (
+          <View style={[styles.paneHead, open.kind !== 'guest' && styles.paneHeadRule]}>
+            {parts.head ?? (
+              <View style={styles.paneHeadRow}>
+                {parts.lead}
+                <View style={styles.grow}>
+                  <Text
+                    ref={headRef}
+                    size={18}
+                    weight="bold"
+                    accessibilityRole="header"
+                    numberOfLines={parts.titleLines}
+                    style={styles.paneTitle}
+                  >
+                    {parts.title}
+                  </Text>
+                  {parts.line != null && (
+                    <Text size={13.5} weight="medium" style={[styles.secondary, styles.headLine]}>
+                      {parts.line}
+                    </Text>
+                  )}
+                </View>
+                {parts.right}
+              </View>
+            )}
+          </View>
+        )}
+        {parts.under != null && <View style={styles.paneUnder}>{parts.under}</View>}
+        <ScrollView
+          ref={stream}
+          style={onePage ? styles.wholeStream : styles.fill}
+          scrollEnabled={!onePage}
+          disableScrollViewPanResponder={onePage}
+          contentContainerStyle={[
+            styles.paneStream,
+            parts.align === 'end' ? styles.toFoot : styles.toTop,
+          ]}
+          keyboardShouldPersistTaps="handled"
+          onLayout={(event) => {
+            held.onLayout(event);
+            checkPage.onStream(event);
+          }}
+          onContentSizeChange={held.onContentSizeChange}
+        >
+          <HoldBox.Provider value={checkPage.box}>
+            <HoldTop.Provider value={held.hold}>{parts.stream}</HoldTop.Provider>
+          </HoldBox.Provider>
+        </ScrollView>
+        {parts.foot != null && <View style={styles.paneFoot}>{parts.foot}</View>}
       </ScrollView>
-      {parts.foot != null && <View style={styles.paneFoot}>{parts.foot}</View>}
     </KeysClear>
   );
 }
