@@ -114,6 +114,35 @@ describe('door staff check guests in from a browser (sc-28230)', () => {
     expect(screen.getByText('Arrived at 19:46 · Samuel Okafor')).toBeDefined();
   });
 
+  it(
+    'says it is offline in French, with the words before Try again (sc-222104)',
+    SLOW,
+    async () => {
+      await open('/demo/check-in?state=offline&lang=fr');
+
+      const said = screen.getByText(/19:45/, { selector: '.offline-band-words span' });
+      const retry = screen.getByRole('button', { name: 'Réessayer' });
+
+      expect(said.textContent).toContain('Hors ligne');
+      expect(said.compareDocumentPosition(retry)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      fireEvent.click(retry);
+      expect(said.textContent).toContain('19:45');
+    },
+  );
+
+  it('clears the search once, and the next name goes in the field (sc-222106)', SLOW, async () => {
+    await open('/demo/check-in?state=companions');
+    const search = screen.getByLabelText('Search by name');
+
+    fireEvent.change(search, { target: { value: 'Nobody Here' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+
+    expect((search as HTMLInputElement).value).toBe('');
+    expect(document.activeElement).toBe(search);
+    expect(screen.queryByRole('button', { name: 'Clear search' })).toBeNull();
+    expect(screen.getAllByText(/^Guest of /).length).toBeGreaterThan(0);
+  });
+
   it('adds no walk-in while offline, and the sheet says so', SLOW, async () => {
     await open('/demo/check-in?state=offline');
 
