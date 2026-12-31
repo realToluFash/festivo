@@ -3268,6 +3268,17 @@ describe('Long rows inside the card from 641 to 720 px (sc-220062)', () => {
     expect(cssRule('.ro-fit .ro-word', between)).toContain('max-width: var(--roLineCap)');
   });
 
+  it('lets a pill into part of the last cell’s empty padding, so wider text keeps its line', () => {
+    expect(cssRule('.ro-fit', between)).toMatch(/--roLineCap: [^;]*- var\(--spaceXs\)\)/u);
+  });
+
+  it.each([
+    ['.ro-fit:lang(en):has(.is-next-day.is-long)', '104px'],
+    ['.ro-fit:lang(fr):has(.is-next-day.is-long)', '98px'],
+  ])('counts a long start after midnight at its own width, in %s', (rule, starts) => {
+    expect(cssRule(rule, between)).toContain(`--roStartsLeast: ${starts}`);
+  });
+
   it('counts Move at its own width in each language', () => {
     expect(cssRule('.ro-fit', between)).toContain('--roMove: 67px');
     expect(cssRule('.ro-fit:lang(es)', between)).toContain('--roMove: 72px');

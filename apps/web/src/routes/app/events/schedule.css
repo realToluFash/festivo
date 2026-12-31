@@ -1280,7 +1280,7 @@
   }
 }
 
-/* From 641 to 720 px a pill or an owner's word wraps only when it is wider than Starts and Move leave at their narrowest, so a row that fits on one line keeps it and Starts gives up its spare room. Move's column is as wide as the widest word the card shows in it: Move, or a mark of the night (sc-220062). */
+/* From 641 to 720 px a pill or an owner's word wraps only when it is wider than Starts and Move leave at their narrowest, so a row that fits on one line keeps it and Starts gives up its spare room. The cap takes 4px of the last cell's empty 10px, since text is up to 2px wider on a screen that does not round it to whole pixels. Move's column is as wide as the widest word the card shows in it: Move, or a mark of the night (sc-220062). */
 @media (40rem < width <= 720px) {
   .ro-fit {
     --roStartsLeast: 52px;
@@ -1294,7 +1294,7 @@
     --roNowShown: 0px;
     --roSkippedShown: 0px;
     --roHandleLeast: 0px;
-    --roLineCap: calc(100cqw - var(--roStartsLeast) - var(--roHandleLeast) - var(--spaceMd));
+    --roLineCap: calc(100cqw - var(--roStartsLeast) - var(--roHandleLeast) - var(--spaceXs));
   }
 
   .ro-fit:has(.ro-handle) {
@@ -1363,6 +1363,14 @@
 
   .ro-fit:has(.is-next-day.is-long) {
     --roStartsLeast: 118px;
+  }
+
+  .ro-fit:lang(en):has(.is-next-day.is-long) {
+    --roStartsLeast: 104px;
+  }
+
+  .ro-fit:lang(fr):has(.is-next-day.is-long) {
+    --roStartsLeast: 98px;
   }
 
   .ro-fit .ro-pill {
