@@ -374,6 +374,30 @@ describe('Service room', () => {
     ).toEqual(['Section', 'Covers', 'State', 'Wait', 'On it'].map((word) => [word, 'true']));
   });
 
+  it.each([
+    [[], null],
+    [[22], 'minutes'],
+    [[22, 99], 'minutes'],
+    [[100, 22], 'hundreds'],
+  ])('tells List how long its longest behind table waits: %j is %s (sc-215199)', (waits, said) => {
+    const read = floorRead();
+    const keys = ['Table 10', 'Table 2'];
+    floor.read = {
+      ...read,
+      room: {
+        ...read.room,
+        tables: [
+          { key: 'Table 1', wait: 130, behind: false },
+          ...waits.map((wait, at) => ({ key: keys[at], wait, behind: true })),
+        ],
+      },
+    };
+    render(<ServiceRoomView eventId="e1" phase="on" />);
+    fireEvent.click(screen.getByRole('button', { name: 'List' }));
+
+    expect(screen.getByRole('table').getAttribute('data-behind')).toBe(said);
+  });
+
   it('opens on List with no plan to draw', () => {
     floor.read = { ...floorRead(), courses: [] };
     render(<ServiceRoomView eventId="e1" phase="on" />);

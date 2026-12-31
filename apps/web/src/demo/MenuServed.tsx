@@ -70,7 +70,13 @@ export function MenuPage() {
   const budget = params.get('budget') !== 'no';
   useSwitcherStart();
 
-  if (isPicksState(raw)) return <PicksStarted key={`${id ?? ''}|${raw}`} id={id} raw={raw} />;
+  if (isPicksState(raw)) {
+    const course = params.get('course');
+
+    return (
+      <PicksStarted key={`${id ?? ''}|${raw}|${course ?? ''}`} id={id} raw={raw} course={course} />
+    );
+  }
 
   if (isCoursesState(raw)) {
     return (
@@ -95,7 +101,15 @@ export function MenuPage() {
   );
 }
 
-function PicksStarted({ id, raw }: { id: string | undefined; raw: PicksStateName }) {
+function PicksStarted({
+  id,
+  raw,
+  course,
+}: {
+  id: string | undefined;
+  raw: PicksStateName;
+  course: string | null;
+}) {
   const [event] = useState(() => sampleEvent(id));
   const [first] = useState(() => picksStart(raw));
 
@@ -103,7 +117,7 @@ function PicksStarted({ id, raw }: { id: string | undefined; raw: PicksStateName
   if (event.id !== MENU_EVENT)
     return <Navigate to={`/demo/events/${event.id}?area=menu`} replace />;
 
-  return <PicksAt event={event} first={first} />;
+  return <PicksAt event={event} first={first} at={{ state: raw, course }} />;
 }
 
 function CoursesStarted({

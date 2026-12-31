@@ -479,6 +479,7 @@ export const KIT = {
   LOOK: {},
   Notice,
   jewelled: () => ({}),
+  useBarFlash: () => ({ flash: nothing, measured: nothing }),
 };
 
 export const EVENTS_SHELL = { EventsShell: ({ children }: { children: ReactNode }) => children };

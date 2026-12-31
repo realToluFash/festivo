@@ -4202,6 +4202,8 @@ export interface Draft {
   going?: 'waiting' | 'offline' | 'refused' | undefined;
   /** sc-3981: who Send reminder left out, said while To is still the guests it chose. */
   leftOut?: LeftOut & { to: Audience };
+  /** sc-216604: opened by Write to them, and the See picks list ‹ See picks goes back to. */
+  from?: string;
   /** ux #172989 on sc-172489: a New whose Cancel was answered while the host was elsewhere; its row reads Cancelled until it is opened. */
   cancelled?: { at: string } | undefined;
   /** sc-173263: a Cancelled row the host opened and left waits untagged, and still opens with the cancelled line. */
@@ -7111,6 +7113,13 @@ function idled(inbox: Inbox): Inbox {
     outsIn(inbox, draft.thread).length > 0;
 
   return { ...left, draft: kept ? draft : null, cancelled: false };
+}
+
+/** Before a New opened from another page: the open box keeps its words, as opening another conversation keeps them. */
+export function setAside(inbox: Inbox): Inbox {
+  const left = idled(inbox);
+
+  return { ...left, ...displaced(left, freshId(left)), draft: null };
 }
 
 export function backTo(inbox: Pick<Inbox, 'asides'>, id: ConvoId): string | null {

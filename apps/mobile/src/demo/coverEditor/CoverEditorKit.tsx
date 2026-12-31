@@ -22,6 +22,7 @@ import { useFocusedFieldWatch } from '../../components/focusedField.ts';
 import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import { SETTLED_MS } from '../../components/intoView.ts';
 import { useReadOut } from '../../components/ReadOut.tsx';
+import { DoorGlyph } from '../../components/ReplyMark.tsx';
 import { useFocusOnAnswer } from '../../components/Screen.tsx';
 import { TurningMark } from '../../components/Summary.tsx';
 import { Text, type TextHandle, type TextProps } from '../../components/Text.tsx';
@@ -80,7 +81,7 @@ const DRAWN = {
   again: ['m15 14 5-5-5-5', 'M20 9H9.5a5.5 5.5 0 0 0 0 11H13'],
 } as const;
 
-export type KitGlyph = GlyphName | keyof typeof DRAWN;
+export type KitGlyph = GlyphName | keyof typeof DRAWN | 'door';
 
 export function KitMark({
   name,
@@ -93,6 +94,7 @@ export function KitMark({
   ink: string;
   weight?: number;
 }) {
+  if (name === 'door') return <DoorGlyph side={size} ink={ink} />;
   if (!(name in DRAWN))
     return <Glyph name={name as GlyphName} size={size} ink={ink} weight={weight} />;
 

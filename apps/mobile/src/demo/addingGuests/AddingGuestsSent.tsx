@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useState } from 'react';
-import { Animated, Easing, StyleSheet, View } from 'react-native';
+import { Animated, Easing, type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native';
 
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { useShellLayout } from '../../components/settingsShell.ts';
@@ -86,9 +86,9 @@ function Waiting({ title, line }: { title: string; line: string }) {
   );
 }
 
-function Turning() {
+export function Turning({ size = 20, style }: { size?: number; style?: StyleProp<ViewStyle> }) {
   const reduced = useReducedMotion();
-  const side = useMarkSize(20);
+  const side = useMarkSize(size);
   const [turn] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
@@ -112,6 +112,7 @@ function Turning() {
     <Animated.View
       style={[
         styles.turning,
+        style,
         { width: side, height: side, borderRadius: side / 2, transform: [{ rotate }] },
       ]}
     />
