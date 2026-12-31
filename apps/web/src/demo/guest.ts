@@ -40,6 +40,14 @@ import { U } from './unsubscribe.ts';
 import { type AskView, afterAnswer } from './guestAsk.ts';
 import { type ReplyByChoice, askStarts, isAskState } from './guestAskStates.ts';
 import { guestLinkStarts, isGuestLinkState } from './guestLink.ts';
+import type { DaySpan } from './daySpan.ts';
+import {
+  type DateAsk,
+  type DatesSaid,
+  afterDates,
+  guestDatesStarts,
+  isGuestDatesState,
+} from './guestDates.ts';
 import { type GuestCard, type Viewer, guestCardStarts, isGuestCardState } from './guestCard.ts';
 import type { GuestCover } from './guestCover.ts';
 
@@ -256,6 +264,7 @@ export function sentAnswer(was: Visit, answer: Answer): Partial<Visit> {
       was.recorded?.by == null ? (was.recorded?.answer ?? null) : null,
       answer,
     ),
+    ...afterDates(was, answer),
     ...(agreed ? { whatsApp: 'agreed' as const } : {}),
   };
 }
@@ -335,6 +344,11 @@ export interface Visit {
   /** sc-203585: null when the cover is not a picture guests could open whole. */
   card: GuestCard | null;
   viewer: Viewer;
+  startsAt: string;
+  /** sc-219127: the open question about new dates; null when the guest has none to answer. */
+  dates: DateAsk | null;
+  datesNow: DaySpan | null;
+  datesSaid: DatesSaid;
 }
 
 export const OPEN: View = { kind: 'answer', busy: null, note: null };
@@ -408,6 +422,10 @@ const BASE: Visit = {
   yesRecords: false,
   card: null,
   viewer: 'closed',
+  startsAt: EVENT.startsAt,
+  dates: null,
+  datesNow: null,
+  datesSaid: null,
 };
 
 const COMING = { answer: 'coming', on: TODAY } as const;
@@ -906,6 +924,7 @@ function startsOf(
     return guestKitchenStarts(value, { earlier: EARLIER, companions: COMPANIONS });
   if (isGuestNoteState(value)) return guestNoteStarts(value);
   if (isGuestLinkState(value)) return guestLinkStarts(value);
+  if (isGuestDatesState(value)) return guestDatesStarts(value);
   if (isGuestChangeState(value)) return guestChangeStarts(value);
   if (isGuestPartyState(value)) return guestPartyStarts(value);
   if (isGuestHouseholdState(value)) return guestHouseholdStarts(value);
@@ -1244,8 +1263,8 @@ export function dayOf(day: string, lang: Lang): string {
   });
 }
 
-export function eventDay(lang: Lang): string {
-  return format(EVENT.startsAt, lang, EVENT.timeZone, {
+export function eventDay(lang: Lang, startsAt: string = EVENT.startsAt): string {
+  return format(startsAt, lang, EVENT.timeZone, {
     weekday: 'long',
     month: 'long',
     day: 'numeric',

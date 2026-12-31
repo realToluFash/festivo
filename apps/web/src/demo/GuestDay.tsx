@@ -10,6 +10,8 @@ import {
   eventTime,
 } from './guest.ts';
 import { hasStep, partyLine } from './guestCompanions.ts';
+import { dateAsked, filledDates } from './guestDates.ts';
+import { DATE_WORDS } from './guestDatesWords.ts';
 import { dayWords, hasWhere, mapsLink, placeOf } from './guestDay.ts';
 import { HouseholdLines } from './GuestHousehold.tsx';
 import { asksWho, letsHousehold } from './guestHouseholdAnswer.ts';
@@ -48,7 +50,7 @@ export function WhereBlock({ visit, words }: { visit: Visit; words: Words }) {
       </h2>
       <div className="gp-day-place">
         <p className="gp-day-time">
-          <time dateTime={EVENT.startsAt}>
+          <time dateTime={visit.startsAt}>
             {zoned ? words.timeInZone(time, EVENT.timeZone) : time}
           </time>
         </p>
@@ -118,9 +120,15 @@ export function DayAnswer({
       {saved && <GuestKitchenSaved lang={lang} />}
       {closed && (
         <p className="gp-sub">
-          {started || !answersClosedByDate(visit)
-            ? words.closed
-            : words.closedBy(dayOf(visit.replyBy ?? REPLY_BY, lang))}
+          {dateAsked(visit) != null
+            ? answersClosedByDate(visit)
+              ? filledDates(DATE_WORDS[lang].closedBy, {
+                  date: dayOf(visit.replyBy ?? REPLY_BY, lang),
+                })
+              : DATE_WORDS[lang].closed
+            : started || !answersClosedByDate(visit)
+              ? words.closed
+              : words.closedBy(dayOf(visit.replyBy ?? REPLY_BY, lang))}
         </p>
       )}
       {!closed && (
