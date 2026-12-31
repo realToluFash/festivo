@@ -30,7 +30,10 @@ const BOARDS: Readonly<Record<StateKey, readonly [title: string, what: string]>>
     'A colleague started first',
     'Their plan opens in place of the one that was typed',
   ],
-  picked: ['A guest picked', 'Cancel, or go down to a table'],
+  picked: [
+    'A guest picked',
+    'Cancel, or go down to a table; one mostly under the fade over the prompt takes no press',
+  ],
   plan: ['The plan', 'The event over the title, and the tables under it'],
   'seat-here': ['Seat here', 'Tables with room take a press; full ones fade'],
   seated: ['Seated, with Undo', 'Undo puts the guest back without a seat'],
