@@ -29,6 +29,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use InvalidArgumentException;
 use LogicException;
@@ -304,14 +305,35 @@ final readonly class UsageMeter
         ));
     }
 
-    /** Once credits are taken back (sc-201663), the messages the balance no longer covers lose their holds, the last set aside first, so the earliest keep their credits. The caller holds the account's row lock. */
+    /** @return list<array{id: string, credits: int}> what each hold keeps in credits that no ended month pays for yet, the earliest set aside first. The caller holds the account's row lock. */
+    public function creditHolds(Uuid $accountId, bool $underWayOnly): array
+    {
+        return Type\vec(Type\shape(['id' => Type\string(), 'credits' => Type\int()]))->coerce($this->connection()->fetchAllAssociative(
+            <<<'SQL'
+                SELECT held.id, held.credits
+                FROM (
+                    SELECT r.id, r.reserved_at, r.credit_units_held * r.credits_per_unit - (SELECT COALESCE(SUM(h.credits), 0) FROM included_credit_holds h WHERE h.reservation_id = r.id)::int AS credits
+                    FROM usage_reservations r
+                    WHERE r.billing_account_id = :account AND r.released_at IS NULL
+                      AND (NOT :underWayOnly OR r.handed_off_at IS NOT NULL OR r.kind NOT IN (:messages))
+                ) held
+                WHERE held.credits > 0
+                ORDER BY held.reserved_at, held.id
+                SQL,
+            ['account' => $accountId->toRfc4122(), 'underWayOnly' => $underWayOnly, 'messages' => self::messages()],
+            ['underWayOnly' => Types::BOOLEAN, 'messages' => ArrayParameterType::STRING],
+        ));
+    }
+
+    /** Once credits are taken back (sc-201663), the messages the balance no longer covers lose their holds, the last set aside first, so the earliest keep their credits. One an ended month pays for in full takes nothing from the others and keeps its own. The caller holds the account's row lock. */
     public function unfund(Uuid $accountId): void
     {
         $holds = Type\vec(Type\string())->coerce($this->connection()->fetchFirstColumn(
             <<<'SQL'
                 SELECT id
                 FROM usage_reservations
-                WHERE billing_account_id = :account AND released_at IS NULL AND handed_off_at IS NULL AND credit_units_held > 0 AND credits_per_unit > 0 AND kind IN (:messages)
+                WHERE billing_account_id = :account AND released_at IS NULL AND handed_off_at IS NULL AND kind IN (:messages)
+                  AND credit_units_held * credits_per_unit > (SELECT COALESCE(SUM(credits), 0) FROM included_credit_holds WHERE reservation_id = usage_reservations.id)
                 ORDER BY reserved_at DESC, id DESC
                 SQL,
             ['account' => $accountId->toRfc4122(), 'messages' => self::messages()],
@@ -593,7 +615,8 @@ final readonly class UsageMeter
         }
 
         $this->addToAccount($reservation->getBillingAccount()->getId(), held: -$held);
-        $this->creditLedger->used($reservation->getBillingAccount()->getId(), $organisationId, $credits, self::usedFor($record));
+        $this->creditLedger->used($reservation->getBillingAccount()->getId(), $organisationId, $credits, self::usedFor($record), $reservation->getId());
+        $this->letGo($reservation);
 
         if (UsageKind::AiRequest === $delivered->kind) {
             $this->usageWarnings->after($organisationId, $inForce->period, UsageKind::AiRequest, $this->used($organisationId, $periodStart, UsageKind::AiRequest), self::allowance($terms, UsageKind::AiRequest), $this->catalogue->unitCosts()->aiProposal);
@@ -673,8 +696,14 @@ final readonly class UsageMeter
         [$included, $creditUnits] = $this->takeFromHold($reservation, $units);
         $this->addToTotals($reservation->getOrganisation()->getId(), $reservation->getPeriodStart(), $reservation->getKind(), includedHeld: -$included);
         $this->addToAccount($reservation->getBillingAccount()->getId(), held: -($creditUnits * $reservation->getCreditsPerUnit()));
+        $this->letGo($reservation);
 
         return [$included, $creditUnits];
+    }
+
+    private function letGo(UsageReservation $reservation): void
+    {
+        $this->creditLedger->letGo($reservation->getBillingAccount()->getId(), $reservation->getId(), $reservation->getCreditUnitsHeld() * $reservation->getCreditsPerUnit());
     }
 
     /** @return array{organisation: Uuid, account: Uuid} */

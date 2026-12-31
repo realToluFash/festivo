@@ -358,6 +358,13 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
   that moves the subscription to Free, writes the difference as a `lapsed` line
   (`lapsed/<grant>/<id>`). Unlike a month that runs out, it also takes the credits of messages not
   yet handed over, which wait for credits as they do after a pack's refund (sc-201663).
+- **What an ended month keeps for a hold** (sc-222309) is an `included_credit_holds` row per hold and
+  month, written when the plan ends, when a paid plan's own month replaces it, or when it runs out
+  with its last credits held. It pays for that hold only: other sends spend past it. When the hold is
+  settled for less or given back, `CreditLedger::letGo` lapses, in the same transaction, whatever the
+  month no longer allows: `included_credit_grants.kept_amount`, Free's allowance for a plan that
+  ended and 0 for a month that did. With 100 of 3,000 spent and four held, a release leaves nothing;
+  with 48 spent, it leaves two. A month whose hold a pack covers when it runs out keeps nothing.
 - **A paid plan that starts from Free** (a checkout Paddle confirms, or a contract's first day) starts
   a month of its own then: `IncludedCredits::planStarted`, in the transaction that starts the plan,
   lapses what the open month had free, gives the plan's whole monthly allowance from the
