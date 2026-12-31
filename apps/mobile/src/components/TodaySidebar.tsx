@@ -36,6 +36,7 @@ import {
 import { SIDEBAR_WIDTH } from '../layout/textSize.ts';
 import { useNameLines } from '../layout/useLayout.ts';
 import { Text } from './Text.tsx';
+import { HeardAsOne } from './HeardAsOne.tsx';
 import { tokens } from '../theme/tokens.ts';
 import { EventMesh, eventColour } from './EventMesh.tsx';
 import { EventThumb } from './EventThumb.tsx';
@@ -172,7 +173,7 @@ export function SidebarHead({
   return (
     <>
       <View style={styles.logo}>
-        <Brand lockup height={24} />
+        <Brand lockup height={24} tabStop={false} />
       </View>
       {org && (children ?? <SidebarOrg />)}
       {(search ?? shell.search) && (
@@ -390,10 +391,9 @@ function SidebarCardWords({ event, tags }: { event: Shown; tags: readonly string
   const tagged = useSideFit(tags.join(' · '), ROOMS.cardTags, fontScale, 'medium');
 
   return (
-    <View
+    <HeardAsOne
+      said={`${event.name}. ${tags.join(', ')}`}
       style={styles.eventCard}
-      accessible
-      accessibilityLabel={`${event.name}. ${tags.join(', ')}`}
       testID="event.side.card"
     >
       {named.measure}
@@ -419,7 +419,7 @@ function SidebarCardWords({ event, tags }: { event: Shown; tags: readonly string
           {tags.join(' · ')}
         </Text>
       </View>
-    </View>
+    </HeardAsOne>
   );
 }
 

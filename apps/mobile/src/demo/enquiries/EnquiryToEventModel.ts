@@ -155,6 +155,15 @@ export const EVENT_ENQUIRIES = {
     budget: { amount: 12_000, currency: 'EUR' },
     assignedTo: PEOPLE.kemi,
   },
+  ifeoma: {
+    id: 'enq-ifeoma-event',
+    client: 'Ifeoma Chukwu',
+    type: 'birthday',
+    date: '2027-02-20',
+    where: 'Richmond, by the river',
+    budget: { amount: 6_000, currency: 'GBP' },
+    assignedTo: { id: 'bisi', name: 'Bisi Adewale', role: 'member' },
+  },
   femi: {
     id: 'enq-femi-event',
     client: 'Femi Ogunleye',

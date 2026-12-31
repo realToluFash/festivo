@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
 import { __setSessionState } from '../../session.ts';
+import { cssRule, stylesheet } from '../../test-styles.ts';
 import { tokens } from '../../tokens.ts';
 import { routes } from '../index.tsx';
 
@@ -202,6 +203,7 @@ describe('Floor in the browser (sc-4021)', () => {
   afterEach(() => {
     cleanup();
     vi.useRealTimers();
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
@@ -290,6 +292,43 @@ describe('Floor in the browser (sc-4021)', () => {
     await screen.findAllByText('Waiting to send');
     await waitFor(() => expect(JSON.stringify({ ...localStorage })).toContain('dropped'));
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('holds the page only while Send back is open, not while its copy leaves (sc-216357)', () => {
+    const sheet = stylesheet(import.meta.dirname, 'floor.css');
+
+    expect(cssRule('html:has(.flr-sheet:not([inert]))', sheet)).toContain('overflow: hidden;');
+    expect(cssRule('.flr-sheet', sheet)).toContain('overscroll-behavior: contain;');
+  });
+
+  it('gives focus back without scrolling on Cancel, Escape and a tap outside, and scrolls to the heading once sent (sc-216357)', async () => {
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: /^Table 10,/ }));
+    const opener = screen.getByRole('button', { name: 'Send back' });
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    const dismissals = [
+      () => press('Cancel'),
+      () => fireEvent.keyDown(document, { key: 'Escape' }),
+      () => fireEvent.click(document.querySelector('.flr-scrim')!),
+    ];
+
+    for (const dismiss of dismissals) {
+      fireEvent.click(opener);
+      focus.mockClear();
+      dismiss();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(document.activeElement).toBe(opener);
+      expect(focus).toHaveBeenLastCalledWith({ preventScroll: true });
+    }
+
+    fireEvent.click(opener);
+    const sheet = within(screen.getByRole('dialog'));
+    fireEvent.click(sheet.getByRole('radio', { name: /Wrong dish/ }));
+    focus.mockClear();
+    fireEvent.click(sheet.getByRole('button', { name: 'Send back' }));
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Table 10' }));
+    expect(focus).toHaveBeenLastCalledWith(undefined);
+    await waitFor(() => expect(sent.join()).toContain('wrongDish'));
   });
 
   it('writes an unnamed dish in sentence case only inside a sentence', async () => {
@@ -424,6 +463,30 @@ describe('Floor in the browser (sc-4021)', () => {
     expect(screen.getByRole('button', { name: /^Undo / })).toBeTruthy();
     act(() => void vi.advanceTimersByTime(2_000));
     expect(screen.queryByRole('button', { name: /^Undo / })).toBeNull();
+  });
+
+  it.each([
+    { place: 'the open table', wide: false, back: false, heading: 'Table 2' },
+    { place: 'the list', wide: false, back: true, heading: 'Floor' },
+    { place: 'the table beside the list', wide: true, back: false, heading: 'Table 2' },
+  ])('moves focus to the heading of $place after Undo (sc-216357)', async (at) => {
+    vi.stubGlobal('matchMedia', () => ({
+      matches: at.wide,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: /^Table 2,/ }));
+    press('Wait for all');
+    await screen.findByText(/^Undo until /);
+    if (at.back) press('Floor');
+
+    const undo = screen.getByRole('button', { name: /^Undo / });
+    undo.focus();
+    fireEvent.click(undo);
+
+    expect(screen.queryByRole('button', { name: /^Undo / })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: at.heading }));
   });
 
   it('keeps Undo under the strip, after Not sent, and names it for its step (sc-102799)', async () => {

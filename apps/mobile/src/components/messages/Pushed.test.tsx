@@ -22,7 +22,8 @@ const motion = vi.hoisted(() => {
     view: vi.fn<
       (props: {
         children: ReactNode;
-        style: [unknown, { transform: [{ translateX: Value }] }];
+        onLayout?: () => void;
+        style: [unknown, { opacity: Value; transform: [{ translateX: Value }] }];
       }) => ReactNode
     >(),
     start: vi.fn<(done: (result: { finished: boolean }) => void) => void>(),
@@ -134,4 +135,33 @@ it('keeps a change event that arrives before the initial native read resolves', 
 
   expect(translation()).toBe(0);
   expect(motion.timing).toHaveBeenCalledTimes(1);
+});
+
+it('stands in place at once, before the motion setting is read, and says when it is drawn', async () => {
+  const setting = Promise.withResolvers<boolean>();
+  motion.read.mockReturnValue(setting.promise);
+  const drawn = vi.fn();
+  const show = (inPlace: boolean) =>
+    act(() =>
+      root.render(
+        <Pushed inPlace={inPlace} onDrawn={drawn}>
+          <Conversation />
+        </Pushed>,
+      ),
+    );
+
+  show(true);
+  expect(container.textContent).toBe('arrived');
+  expect(translation()).toBe(0);
+  expect(motion.view.mock.lastCall?.[0].style[1].opacity.current).toBe(1);
+  expect(drawn).not.toHaveBeenCalled();
+
+  motion.view.mock.lastCall?.[0].onLayout?.();
+  expect(drawn).toHaveBeenCalledOnce();
+
+  show(false);
+  await act(() => setting.resolve(false));
+  expect(container.textContent).toBe('arrived');
+  expect(translation()).toBe(0);
+  expect(motion.timing).not.toHaveBeenCalled();
 });

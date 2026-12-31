@@ -29,7 +29,7 @@ final readonly class GuestPageMessages
     ) {
     }
 
-    /** @return list<array{id: string, at: string, follows: ?string, kind: string, text: string, lines: array<string, list<string>>}> */
+    /** @return list<array{id: string, at: string, follows: ?string, kind: string, text: string, lines: array<string, list<string>>, eventDays: ?array{firstDay: string, lastDay: string, timeZone: string}}> */
     public function of(Guest $guest): array
     {
         $event = $guest->getEvent();
@@ -58,6 +58,7 @@ final readonly class GuestPageMessages
                 'kind' => $kind->value,
                 'text' => $message->getBody(),
                 'lines' => $prepared,
+                'eventDays' => $message->getEventDays(),
             ];
         }
 

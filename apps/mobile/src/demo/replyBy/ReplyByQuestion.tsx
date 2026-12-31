@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react';
+import { useState } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -7,6 +7,7 @@ import { MoreFade } from '../automaticMessages/AutomaticParts.tsx';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
 import { useArrival, useRise } from '../layerHooks.ts';
 import { Words, useStacked } from '../overviewStages/StageMarks.tsx';
+import { Wording } from '../WholeLine.tsx';
 import { LayerBody, useWholeWindow } from '../writeToGuests/WriteLayer.tsx';
 import { WideButton } from '../writeToGuests/WriteParts.tsx';
 import type { CloseQuestion } from './replyByLines.ts';
@@ -61,26 +62,28 @@ export function ReplyByQuestion({
       >
         <LayerBody hugs foot={FOOT} onMore={setMore} testID={`${testID}.body`}>
           <View style={styles.inside}>
-            <Words
+            <Wording
               ref={heading}
               size={20}
               line={1.25}
               weight="bold"
               tracking={-0.01}
               accessible
-              accessibilityRole="header"
+              heading
             >
               {title}
-            </Words>
-            <Prose>{line}</Prose>
+            </Wording>
+            <Wording size={15} line={1.45} ink={tokens.colorInkSecondary} figures accessible>
+              {line}
+            </Wording>
             {reopen != null && (
-              <Prose>
+              <Words size={15} line={1.45} ink={tokens.colorInkSecondary} figures accessible>
                 {reopen[0]}
                 <Words size={15} line={1.45} weight="bold">
                   {reopen[1]}
                 </Words>
                 {reopen[2]}
-              </Prose>
+              </Words>
             )}
             <View style={styles.answers}>
               <WideButton label={keep} kind="main" onPress={onKeep} testID={`${testID}.keep`} />
@@ -96,14 +99,6 @@ export function ReplyByQuestion({
         <MoreFade on="card" shown={more} />
       </Animated.View>
     </View>
-  );
-}
-
-function Prose({ children }: { children: ReactNode }) {
-  return (
-    <Words size={15} line={1.45} ink={tokens.colorInkSecondary} figures accessible>
-      {children}
-    </Words>
   );
 }
 

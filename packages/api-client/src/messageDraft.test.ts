@@ -5,7 +5,6 @@ import {
   type Composed,
   type MessageCard,
   draftChips,
-  firstAndLastDay,
   outcomeOf,
   typedIn,
   undoStep,
@@ -38,18 +37,6 @@ describe('draftChips', () => {
     expect(draftChips({ ...SAID, manage: false })).toEqual([]);
     expect(draftChips({ ...SAID, draftingOn: false })).toEqual([]);
     expect(draftChips({ ...SAID, closed: true })).toEqual([]);
-  });
-});
-
-describe('firstAndLastDay', () => {
-  it('reads the days where the event happens, an end at midnight keeping the day before', () => {
-    expect(
-      firstAndLastDay({
-        startsAt: '2026-11-05T15:00:00Z',
-        endsAt: '2026-11-07T23:00:00Z',
-        timeZone: 'Africa/Lagos',
-      }),
-    ).toEqual({ firstDay: '2026-11-05', lastDay: '2026-11-07' });
   });
 });
 

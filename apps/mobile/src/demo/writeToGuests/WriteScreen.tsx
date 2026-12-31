@@ -10,6 +10,7 @@ import {
   useState,
 } from 'react';
 import {
+  Platform,
   ScrollView,
   StyleSheet,
   TextInput,
@@ -51,6 +52,7 @@ import { Behind } from '../Behind.tsx';
 import { CheckSheet } from './WriteCheck.tsx';
 import { Composer } from './WriteComposer.tsx';
 import { tokenNames } from './WriteField.tsx';
+import { EventLine } from './WriteEvent.tsx';
 import { type Area, WriteFrame, useFoot, useGutter } from './WriteFrame.tsx';
 import { GuestsTab } from './WriteGuestsTab.tsx';
 import { InsertMenu } from './WriteInsert.tsx';
@@ -78,6 +80,7 @@ import {
 } from './writeFlow.ts';
 import { laterDate, laterTime } from './writeLines.ts';
 import type { EventFacts } from './writeSample.ts';
+import { type Retry, useTriesAgain } from './useTriesAgain.ts';
 import { type Start, type StateKey, STARTS } from './writeStates.ts';
 import type { Language } from './writeWords.ts';
 
@@ -96,7 +99,7 @@ export interface About {
   told: Told;
   /** Its guests, once they have been read again with a message open. */
   counted: Guests | null;
-  tryAgain: () => void;
+  retry: Retry;
   facts: EventFacts;
   ways: Readonly<Record<string, () => void>>;
   leave: () => void;
@@ -167,9 +170,11 @@ function Page({ start, about }: { start: Start; about: About | null }) {
     titleSize(TITLE, fontScale) * (layout === 'portrait' && stacks(fontScale) ? NARROW : 1);
   /** The notice of a cancelled send stands where the keys would, so the caret waits for it to go. */
   const waits = phone && stacks(fontScale);
+  const [paneTall, setPaneTall] = useState<number | null>(null);
   const [box, setBox] = useState({
     opened: 0,
-    typing: start.typing && (start.flow.cancelled > 0 ? !waits : phone),
+    typing:
+      start.typing === 'anywhere' || (start.typing && (start.flow.cancelled > 0 ? !waits : phone)),
   });
   const { page, sheet } = flow;
   const composing = page.kind === 'compose';
@@ -184,6 +189,21 @@ function Page({ start, about }: { start: Start; about: About | null }) {
   });
   const timeline = listed && automatic.shown;
   const told = about?.told ?? TOLD[start.stage === 'draft' ? 'setup' : 'planning'];
+  const [lost, setLost] = useState(start.offlineAsOf ?? null);
+  const asOf = told.offlineAsOf ?? lost;
+  const fails = useRef(start.fails ?? 0);
+  const sampled = useTriesAgain({
+    finds: () => {
+      fails.current -= 1;
+      if (fails.current >= 0) return false;
+      setLost(null);
+      act({ do: 'counted', guests: { people: flow.people, added: flow.added, refusals: 0 } });
+
+      return true;
+    },
+    language: speech.language,
+  });
+  const retry = about?.retry ?? sampled;
   const onFlow = about?.onFlow;
   useEffect(() => onFlow?.(flow), [flow, onFlow]);
   const counted = about?.counted;
@@ -344,8 +364,10 @@ function Page({ start, about }: { start: Start; about: About | null }) {
       key={box.opened}
       flow={flow}
       act={go}
-      asOf={told.offlineAsOf}
+      asOf={asOf}
+      retry={retry}
       typing={box.typing}
+      most={phone ? null : paneTall}
       chipRef={chipRef}
       toRef={toRef}
       insertRef={insertRef}
@@ -376,8 +398,11 @@ function Page({ start, about }: { start: Start; about: About | null }) {
           }
           leave={about?.leave}
           ways={about?.ways}
-          offlineAsOf={told.offlineAsOf}
-          onRetry={about?.tryAgain}
+          offlineAsOf={asOf}
+          onRetry={retry.again}
+          busy={retry.busy}
+          still={retry.still}
+          watched={retry.watched}
           holds={holds}
           ask={ask}
           onArea={(next) => {
@@ -429,6 +454,7 @@ function Page({ start, about }: { start: Start; about: About | null }) {
                       )
                     }
                     sends={start.sends}
+                    named={<EventLine />}
                     scrolled={start.scrolled}
                     longer={start.scrolled}
                     selected={page.kind === 'list' ? (last?.id ?? null) : phone ? null : selected}
@@ -439,7 +465,15 @@ function Page({ start, about }: { start: Start; about: About | null }) {
                 </TitleCap.Provider>
               </Behind>
               {(!phone || overList) && (
-                <View style={[styles.fill, !phone && styles.pane]}>
+                <View
+                  style={[styles.fill, !phone && styles.pane]}
+                  testID="demo.write.pane"
+                  onLayout={
+                    Platform.OS === 'android'
+                      ? ({ nativeEvent }) => setPaneTall(nativeEvent.layout.height)
+                      : undefined
+                  }
+                >
                   {timeline ? (
                     <AutomaticPane automatic={automatic} onElse={onElse} />
                   ) : !phone && composing ? (

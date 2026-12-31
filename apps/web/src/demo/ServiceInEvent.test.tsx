@@ -7,6 +7,8 @@ import { routes } from '../routes/index.tsx';
 import { atPhoneWidth, atWideWidth } from '../test-widths.ts';
 import { HW } from './handoff.ts';
 import { sampleEvent } from './events.ts';
+import { LONG_NAME } from './serviceInEvent.ts';
+import { cssRule, mediaBlock, stylesheet } from '../test-styles.ts';
 
 const tested = config();
 const WAIT = { timeout: 8000 };
@@ -112,5 +114,57 @@ describe('the demo event lists Service between Menu and Seating (sc-174312)', ()
     expect(within(again).getByRole('link', { name: 'Service' }).getAttribute('aria-current')).toBe(
       'page',
     );
+  });
+});
+
+describe('Service’s breadcrumb in a narrow desk window (sc-219607)', () => {
+  const trail = async (query: string) => {
+    open(`/demo/events/${WEDDING}/service?${query}`);
+    const crumb = await screen.findByRole('navigation', { name: 'Breadcrumb' }, WAIT);
+
+    return within(crumb)
+      .getAllByRole('listitem')
+      .map((part) => part.textContent);
+  };
+
+  it.each([
+    ['en-GB', 'Events', 'Service'],
+    ['es-ES', 'Eventos', 'Servicio'],
+    ['fr-FR', 'Événements', 'Service'],
+    ['pt-BR', 'Eventos', 'Serviço'],
+  ])('reads its own words in %s, and the event’s name whole', async (locale, events, service) => {
+    expect(await trail(`locale=${locale}`)).toEqual([events, NAME, service]);
+  });
+
+  it('holds a name of 120 letters with no space, and links it to the event', async () => {
+    expect(await trail('state=longName&locale=fr-FR')).toEqual([
+      'Événements',
+      LONG_NAME,
+      'Service',
+    ]);
+    expect(LONG_NAME).toHaveLength(120);
+    expect(screen.getByRole('link', { name: LONG_NAME }).getAttribute('href')).toBe(
+      `/demo/events/${WEDDING}`,
+    );
+  });
+
+  it('wraps the trail and the name at 640 px and under, and cuts neither', () => {
+    const narrow = mediaBlock(
+      '(width <= 40rem)',
+      stylesheet(import.meta.dirname, 'serviceInEvent.css'),
+    );
+    expect(cssRule('.sie-top .ev-crumb ol', narrow)).toContain('flex-wrap: wrap;');
+    expect(cssRule('.sie-top .ev-crumb-name', narrow)).toContain('overflow: visible;');
+    expect(cssRule('.sie-top .ev-crumb-name', narrow)).toContain('white-space: normal;');
+    expect(cssRule('.sie-top .ev-crumb-name', narrow)).toContain('overflow-wrap: anywhere;');
+  });
+
+  it('keeps each link’s box as wide as its words at 640 px and under', () => {
+    const narrow = mediaBlock(
+      '(width <= 40rem)',
+      stylesheet(import.meta.dirname, 'serviceInEvent.css'),
+    );
+    expect(cssRule('.sie-top .ev-crumb a', narrow)).toContain('margin-inline: 0;');
+    expect(cssRule('.sie-top .ev-crumb a', narrow)).toContain('padding-inline: 0;');
   });
 });

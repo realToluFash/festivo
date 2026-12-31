@@ -1,9 +1,10 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { type Ref, useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import {
   Pressable,
   RefreshControl,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   View,
   type ViewInstance,
@@ -18,7 +19,9 @@ import { Refreshing } from '../../components/Refreshing.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
 import { Sheet, SheetActions, SheetScrollView } from '../../components/Sheet.tsx';
 import { Skeleton } from '../../components/Skeleton.tsx';
-import { Text } from '../../components/Text.tsx';
+import { bringIntoView } from '../../components/Summary.tsx';
+import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
+import { Text, type TextHandle } from '../../components/Text.tsx';
 import { useLayout } from '../../layout/useLayout.ts';
 import { Confirmed, DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
@@ -66,7 +69,11 @@ import {
   startDraft,
   whoHasnt,
 } from './menuPicksModel.ts';
+import { reduceReach } from '../messages/Reach.ts';
+import { startOf } from '../messages/MessagesModel.ts';
 import { ChooseWho } from './MenuPicksWho.tsx';
+import { WriteToThem } from './WriteToThem.tsx';
+import { allAnswered, leadsOwing, writeActions, writeOffered } from './writeToThem.ts';
 import {
   Card,
   CardTitle,
@@ -94,6 +101,7 @@ export function MenuPicksRoute() {
 }
 
 const REFRESH_MS = 1200;
+const BACK_ON_LIST_MS = 350;
 const NOW = '19:45';
 
 function MenuPicks({ start, onReset }: { start: MenuStart; onReset: () => void }) {
@@ -110,6 +118,58 @@ function MenuPicks({ start, onReset }: { start: MenuStart; onReset: () => void }
   const opener = useRef<ViewInstance | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const access = start.access;
+  const [m, dispatch] = useReducer(reduceReach, null, () => {
+    const begun = startOf(null, kind !== 'phone');
+
+    return start.composing && start.world != null
+      ? writeActions(leadsOwing(start.world)).reduce(reduceReach, begun)
+      : begun;
+  });
+  const [thread, setThread] = useState<string | null>(
+    start.composing ? (m.thread?.id ?? null) : null,
+  );
+  const [writing, setWriting] = useState(start.composing);
+  const scroller = useRef<ScrollViewInstance>(null);
+  const writeButton = useRef<ViewInstance>(null);
+  const waitingHead = useRef<TextHandle>(null);
+  const waitingRow = useRef<ViewInstance>(null);
+  const [landed, setLanded] = useState<{ clear: number } | null>(null);
+  const clear = insets.bottom + tokens.space3xl;
+
+  if (writing && thread == null && m.thread != null) setThread(m.thread.id);
+
+  /** On the button, or on the heading once the button has gone (WCAG 2.2 SC 2.4.3). */
+  useEffect(() => {
+    if (landed == null) return undefined;
+    const wait = setTimeout(() => {
+      bringIntoView(waitingRow.current, scroller.current, landed.clear, false);
+      moveScreenReaderFocus(writeButton.current ?? waitingHead.current);
+    }, BACK_ON_LIST_MS);
+
+    return () => clearTimeout(wait);
+  }, [landed]);
+
+  /** Who is chosen is worked out as it is pressed: with nobody left who can pick, no composer opens and the list says so. */
+  const write = () => {
+    if (world == null) return;
+    const now = start.finishes === 'before' ? allAnswered(world) : world;
+    const leads = leadsOwing(now);
+    setSaid([]);
+    if (leads.length === 0) {
+      setWorld(now);
+      setLanded({ clear });
+      return;
+    }
+    if (start.finishes === 'while') setWorld(allAnswered(now));
+    setThread(null);
+    writeActions(leads).forEach(dispatch);
+    setWriting(true);
+  };
+  const backToList = useCallback(() => {
+    dispatch({ type: 'open', open: null });
+    setWriting(false);
+    setLanded({ clear });
+  }, [clear]);
 
   useEffect(
     () => () => {
@@ -152,6 +212,8 @@ function MenuPicks({ start, onReset }: { start: MenuStart; onReset: () => void }
       setSaid([]);
       setWho({ courseId, dishId, variantId });
     };
+
+  if (writing) return <WriteToThem m={m} dispatch={dispatch} thread={thread} onBack={backToList} />;
 
   const hasMenu = world != null && world.courses.length > 0;
   const loading = system === 'loading' || world == null;
@@ -232,10 +294,11 @@ function MenuPicks({ start, onReset }: { start: MenuStart; onReset: () => void }
     <View style={[styles.page, { paddingTop: insets.top }]}>
       {band}
       <ScrollView
+        ref={scroller}
         contentContainerStyle={[
           styles.body,
           kind === 'phone' ? styles.bodyPhone : styles.bodyTablet,
-          { paddingBottom: insets.bottom + tokens.space3xl },
+          { paddingBottom: clear },
         ]}
         refreshControl={
           hasMenu && !loading ? (
@@ -341,7 +404,15 @@ function MenuPicks({ start, onReset }: { start: MenuStart; onReset: () => void }
   const waiting =
     access === 'counts' ? null : (
       <>
-        <WhoHasnt world={world} access={access} onChoose={open} />
+        <WhoHasnt
+          world={world}
+          access={access}
+          onChoose={open}
+          onWrite={writeOffered(start, world) ? write : null}
+          rowRef={waitingRow}
+          headRef={waitingHead}
+          buttonRef={writeButton}
+        />
         <GivenDefault world={world} access={access} onChoose={open} />
       </>
     );
@@ -499,17 +570,36 @@ function WhoHasnt({
   world,
   access,
   onChoose,
+  onWrite,
+  rowRef,
+  headRef,
+  buttonRef,
 }: {
   world: MenuWorld;
   access: Access;
   onChoose: (personId: string, from: ViewInstance | null) => void;
+  /** sc-216604: null when nobody can be written to from here, and the button is not drawn. */
+  onWrite: (() => void) | null;
+  rowRef: Ref<ViewInstance>;
+  headRef: Ref<TextHandle>;
+  buttonRef: Ref<ViewInstance>;
 }) {
   const groups = whoHasnt(world);
   const never = neverGiven(world);
 
   return (
     <Card testID="menu.whoHasnt">
-      <CardTitle words={MW.whoHasnt} />
+      <View ref={rowRef} style={styles.headRow}>
+        <CardTitle words={MW.whoHasnt} ref={headRef} />
+        {onWrite != null && (
+          <SecondaryButton
+            label={MW.writeToThem}
+            onPress={onWrite}
+            ref={buttonRef}
+            testID="menu.writeToThem"
+          />
+        )}
+      </View>
       {never.length > 0 && (
         <View style={styles.group} testID="menu.neverGiven">
           <View style={parts.markLine}>
@@ -897,6 +987,14 @@ const styles = StyleSheet.create({
     paddingTop: tokens.spaceSm,
     borderTopWidth: 1,
     borderTopColor: tokens.colorBorder,
+  },
+  headRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    columnGap: tokens.spaceLg,
+    rowGap: tokens.spaceSm,
   },
   group: { gap: tokens.spaceXs, marginTop: tokens.spaceSm },
   sheet: {

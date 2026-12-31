@@ -18,10 +18,14 @@ interface Drawn {
   label?: string;
   words?: string;
   onLayout?: unknown;
+  scrollEnabled?: boolean;
+  onContentSizeChange?: (width: number, height: number) => void;
 }
 type Scan = (read: { data: string }) => Promise<void>;
 
 const device = vi.hoisted(() => ({
+  os: 'ios',
+  reader: false,
   large: true,
   permission: 'granted',
   scan: undefined as Scan | undefined,
@@ -29,6 +33,7 @@ const device = vi.hoisted(() => ({
   kept: new Map<string, string>(),
   openSettings: vi.fn(),
   laid: new Map<string, (event: unknown) => void>(),
+  sized: new Map<string, (width: number, height: number) => void>(),
   layoutOf: new WeakMap<Element, unknown>(),
   signal: undefined as (() => void) | undefined,
 }));
@@ -61,7 +66,16 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => k
 vi.mock('react-native', () => {
   const flat = (style: unknown): object =>
     Array.isArray(style) ? Object.assign({}, ...style.map(flat)) : ((style || {}) as object);
-  const Box = ({ children, testID, style, onLayout }: Drawn) => {
+  const Box = ({
+    children,
+    testID,
+    style,
+    onLayout,
+    scrollEnabled,
+    onContentSizeChange,
+  }: Drawn) => {
+    if (testID != null && onContentSizeChange != null)
+      device.sized.set(testID, onContentSizeChange);
     if (testID != null && onLayout != null)
       device.laid.set(testID, onLayout as (event: unknown) => void);
     return (
@@ -70,6 +84,7 @@ vi.mock('react-native', () => {
           if (drawn != null) device.layoutOf.set(drawn, onLayout);
         }}
         data-testid={testID}
+        data-scrolls={scrollEnabled}
         data-look={JSON.stringify(flat(style))}
       >
         {children}
@@ -78,6 +93,11 @@ vi.mock('react-native', () => {
   };
   return {
     Linking: { openSettings: device.openSettings },
+    Platform: {
+      get OS() {
+        return device.os;
+      },
+    },
     Pressable: ({ children, testID, onPress }: Drawn) => (
       <button data-testid={testID} onClick={onPress}>
         {children}
@@ -130,6 +150,7 @@ vi.mock('./Glyph.tsx', () => ({ Glyph: () => null }));
 vi.mock('./GuestsCard.tsx', () => ({ GuestsCard: () => <div data-testid="card" /> }));
 vi.mock('./ReadOut.tsx', () => ({ useReadOut: vi.fn() }));
 vi.mock('./ReplyMark.tsx', () => ({ DoorGlyph: () => null, MarkSlot: () => null }));
+vi.mock('./screenReaderFocus.ts', () => ({ useScreenReaderOn: () => device.reader }));
 vi.mock('./SettingsParts.tsx', () => ({
   Pill: ({ testID, grows = false, onPress }: Drawn) => (
     <button data-testid={testID} data-grows={grows} onClick={onPress} />
@@ -211,11 +232,14 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers();
   vi.resetAllMocks();
+  device.os = 'ios';
+  device.reader = false;
   device.large = true;
   device.refused = 0;
   device.permission = 'granted';
   device.kept.clear();
   device.laid.clear();
+  device.sized.clear();
   vi.mocked(api.checkIn).mockResolvedValue(LIST);
   vi.mocked(api.arrive).mockResolvedValue(ARRIVED);
   vi.mocked(api.event).mockRejectedValue(new Error('unused'));
@@ -383,4 +407,35 @@ describe('Scan a code below them', () => {
       if (kind === 'tabletLandscape') expect(comesBefore('card', 'scan.result.guest')).toBe(true);
     },
   );
+});
+
+describe('the panel beside the camera on an Android tablet on its side (sc-222529)', () => {
+  const measure = (room: number, inside: number) =>
+    act(async () => {
+      device.laid.get('scan.sidePanel')!({ nativeEvent: { layout: { height: room } } });
+      device.sized.get('scan.sidePanel')!(420, inside);
+    });
+  const scrolls = () => at('scan.sidePanel')!.dataset.scrolls;
+
+  beforeEach(() => {
+    device.os = 'android';
+    device.large = false;
+  });
+
+  it('is no stop for Tab while its contents fit, and scrolls once they do not', async () => {
+    await open('tabletLandscape');
+    await measure(800, 500);
+    expect(scrolls()).toBe('false');
+
+    await measure(800, 1200);
+    expect(scrolls()).toBe('true');
+  });
+
+  it('scrolls with TalkBack on even while its contents fit, so touch finds the result', async () => {
+    device.reader = true;
+    await open('tabletLandscape');
+    await measure(800, 500);
+
+    expect(scrolls()).toBe('true');
+  });
 });

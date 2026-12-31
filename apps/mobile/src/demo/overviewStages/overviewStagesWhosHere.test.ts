@@ -10,6 +10,7 @@ import { coverPanelOf } from './overviewStagesPanel.ts';
 import {
   DESTINATIONS,
   STAGE_STATES,
+  type StageState,
   cover,
   staffFacts,
   staffHere,
@@ -18,6 +19,8 @@ import {
 } from './overviewStagesRules.ts';
 import { TOLD } from './overviewStagesSample.ts';
 import {
+  GROUP_JEWEL,
+  ONE_PANE_STATES,
   STANDINGS,
   WHOS_STATES,
   holdsRoster,
@@ -26,6 +29,7 @@ import {
   standingCounts,
   stationRows,
   switchHeard,
+  whosAtOf,
   whosHereHref,
   whosHereStateHref,
   whosHereView,
@@ -126,9 +130,7 @@ describe('Who’s here for the wedding, as boards 101 to 103 draw it', () => {
       'Staffed',
       'Nobody due now',
     ]);
-    expect(source('StageWhosHere.tsx')).toMatch(
-      /nobody: 'ruby',\s+missing: 'topaz',\s+staffed: null,\s+none: null,/,
-    );
+    expect(GROUP_JEWEL).toEqual({ nobody: 'ruby', missing: 'topaz', staffed: null, none: null });
   });
 
   it('clears every vacancy count once Hot kitchen is filled and no other station is emptied', () => {
@@ -278,9 +280,6 @@ describe('Who’s here for the wedding, as boards 101 to 103 draw it', () => {
       hot == null ? null : stationRows(undoCover(hot.staff, hot.move).staff, NOW, ZONE, true),
     ).toEqual(rows('dayVacated'));
     expect(page).toContain('const { told, setTold, bar, setBar } = useVisitEvent(seen);');
-    expect(page).toContain(
-      'const covering = useCovering({ told, setTold, bar, setBar, start: null });',
-    );
     expect(page).toContain('onPress={() => onCover(station)}');
     expect(page).toContain('station={cover}');
     expect(page).toContain('{covering.panel}');
@@ -322,10 +321,26 @@ describe('Who’s here for the wedding, as boards 101 to 103 draw it', () => {
     expect(whosHereStateHref('dayVacated')).toBe(
       '/demo/overview-stages-whos-here?state=dayVacated',
     );
-    for (const state of WHOS_STATES) {
-      expect(holdsRoster(TOLD[state])).toBe(true);
+    const onePane: readonly StageState[] = ONE_PANE_STATES;
+    for (const state of WHOS_STATES) expect(holdsRoster(TOLD[state])).toBe(true);
+    for (const state of WHOS_STATES.filter((one) => !onePane.includes(one)))
       expect(hrefs.filter((href) => href === whosHereStateHref(state))).toHaveLength(1);
-    }
+    expect(
+      hrefs.filter((href) =>
+        onePane.some((state) => href.startsWith(`${whosHereStateHref(state)}&`)),
+      ),
+    ).toEqual([
+      whosHereStateHref('dayLongLate', { view: 'people' }),
+      whosHereStateHref('dayNarrow', { view: 'people' }),
+      whosHereStateHref('dayNarrow', { view: 'people', at: 'cover' }),
+      whosHereStateHref('dayCoverOpen', { view: 'people' }),
+      whosHereStateHref('dayCoverLong', { view: 'people', at: 'end' }),
+      whosHereStateHref('dayNarrowCoverOffline', { view: 'people', at: 'end' }),
+    ]);
+    expect(whosHereStateHref('day', { view: 'people', at: 'cover' })).toBe(
+      '/demo/overview-stages-whos-here?state=day&view=people&at=cover',
+    );
+    expect(['cover', 'end', 'top', undefined].map(whosAtOf)).toEqual(['cover', 'end', null, null]);
     expect(source('StageWhosHere.tsx')).toContain('seen={fresh ? { ...seen, bar: null } : seen}');
   });
 

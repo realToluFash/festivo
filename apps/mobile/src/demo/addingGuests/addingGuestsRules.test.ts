@@ -16,6 +16,8 @@ import {
   type Row,
   type Saving,
   answered,
+  askWidth,
+  askWidths,
   batchOf,
   changed,
   fieldsOf,
@@ -590,6 +592,25 @@ describe('the review at the largest text sizes (AG-01)', () => {
   it('is one column once the list would keep less than 240', () => {
     expect(inOneColumn({ room: 647, bar: 90, foot: 317 })).toBe(false);
     expect(inOneColumn({ room: 647, bar: 90, foot: 318 })).toBe(true);
+  });
+
+  it('has one width for a question on a phone or in a narrow window, and more on an iPad (AG-09)', () => {
+    expect([375, 440, 460].map(askWidths)).toEqual([[335], [400], [400, 420]]);
+    expect(askWidths(834)).toEqual([400, 480, 600, 720, 794]);
+    expect(askWidths(1194)).toEqual([400, 480, 600, 720, 840, 960, 1080, 1154]);
+    expect(askWidths(1000)).toEqual([400, 480, 600, 720, 840, 960]);
+  });
+
+  it('takes the least at which it stands whole, once every lesser one is known not to', () => {
+    const widths = askWidths(834);
+    const tall = { 400: 1700, 480: 1500, 600: 1138, 720: 892, 794: 892 };
+
+    expect(askWidth(widths, tall, 1138)).toBe(600);
+    expect(askWidth(widths, tall, 1137)).toBe(720);
+    expect(askWidth(widths, tall, 891)).toBe(400);
+    expect(askWidth(widths, {}, 1138)).toBeNull();
+    expect(askWidth(widths, { 720: 892, 794: 892 }, 1138)).toBeNull();
+    expect(askWidth(widths, { 400: 300 }, 1138)).toBe(400);
   });
 
   it('ends a row to fix with Next, and the last with the way to the end, each kept once it is fixed for as long as it is open', () => {

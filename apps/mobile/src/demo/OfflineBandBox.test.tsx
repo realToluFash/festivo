@@ -1,30 +1,59 @@
 // @vitest-environment jsdom
-import { type ReactNode, act, createContext, useEffect, useRef } from 'react';
+import {
+  type ComponentProps,
+  type ReactNode,
+  type Ref,
+  act,
+  createContext,
+  useEffect,
+  useRef,
+} from 'react';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { OfflineBandBox, useBrokenAtDot } from './OfflineBandBox.tsx';
+import { isPressedRow } from './pressedRow.tsx';
 
 interface Box {
+  pointerEvents?: string;
+  onFocus?: () => void;
+  accessibilityState?: { busy?: boolean };
+  maxFontSizeMultiplier?: number;
+  most?: number;
   onLayout?: (event: { nativeEvent: { layout: { width: number; height: number } } }) => void;
   accessibilityLabel?: string;
   accessible?: boolean;
   onPress?: () => void;
   testID?: string;
   children?: ReactNode;
+  style?: unknown;
 }
 
 const LINE = vi.hoisted(() => 30);
 const drawn = vi.hoisted(() => ({ wide: 353, scale: 1, laysOut: () => undefined as void }));
 
 vi.mock('react-native', () => ({
-  Pressable: ({ children, onPress, testID }: Box) => (
-    <button data-testid={testID} onClick={onPress}>
+  ActivityIndicator: () => <i data-testid="spinner" />,
+  Pressable: ({
+    children,
+    onPress,
+    testID,
+    ref,
+    ...rest
+  }: Box & { ref?: Ref<HTMLButtonElement> }) => (
+    <button
+      ref={ref}
+      data-testid={testID}
+      data-touch={rest.pointerEvents}
+      aria-busy={rest.accessibilityState?.busy}
+      onFocus={rest.onFocus}
+      onClick={onPress}
+    >
       {children}
     </button>
   ),
   StyleSheet: { create: (styles: unknown) => styles },
-  View: ({ children, onLayout, accessible, accessibilityLabel }: Box) => {
+  View: ({ children, onLayout, accessible, accessibilityLabel, style }: Box) => {
     const box = useRef<HTMLDivElement>(null);
     useEffect(() => {
       const height = (box.current?.querySelectorAll('p').length ?? 0) * LINE;
@@ -32,7 +61,11 @@ vi.mock('react-native', () => ({
     }, [onLayout]);
 
     return (
-      <div ref={box} aria-label={accessible ? accessibilityLabel : undefined}>
+      <div
+        ref={box}
+        aria-label={accessible ? accessibilityLabel : undefined}
+        data-unseen={[style].flat().some((one) => (one as { opacity?: number })?.opacity === 0)}
+      >
         {children}
       </div>
     );
@@ -44,17 +77,19 @@ vi.mock('../components/Title.tsx', () => ({
   MeasuredWords: ({
     words,
     size,
+    maxFontSizeMultiplier: most = Infinity,
     onWidth,
   }: {
     words: readonly string[];
     size: number;
+    maxFontSizeMultiplier?: number;
     onWidth: (word: string, width: number) => void;
   }) => {
     const told = useRef<Record<string, number>>({});
     useEffect(() => {
       drawn.laysOut = () => {
         for (const word of words) {
-          const width = word.length * size * drawn.scale * 0.52;
+          const width = word.length * size * Math.min(drawn.scale, most) * 0.52;
           if (told.current[word] === width) continue;
           told.current[word] = width;
           onWidth(word, width);
@@ -68,10 +103,14 @@ vi.mock('../components/Title.tsx', () => ({
 }));
 vi.mock('./overviewStages/StageMarks.tsx', () => ({
   Grown: createContext(1),
-  Words: ({ children }: Box) => <p>{children}</p>,
+  Words: ({ children, maxFontSizeMultiplier }: Box) => (
+    <p data-most={maxFontSizeMultiplier}>{children}</p>
+  ),
 }));
 vi.mock('./overviewStages/overviewStagesTokens.ts', () => ({ JEWELS: { topaz: ['#000'] } }));
-vi.mock('./WholeLine.tsx', () => ({ WholeLine: ({ children }: Box) => <p>{children}</p> }));
+vi.mock('./WholeLine.tsx', () => ({
+  WholeLine: ({ children, most }: Box) => <p data-most={most}>{children}</p>,
+}));
 
 let host: HTMLDivElement;
 let root: Root;
@@ -90,7 +129,8 @@ function band(
   words: string,
   retry: string,
   onRetry = () => undefined,
-  onFitted: (tall: number) => void = () => undefined,
+  onFitted: (tall: number, rows: number) => void = () => undefined,
+  more: Partial<ComponentProps<typeof OfflineBandBox>> = {},
 ) {
   act(() =>
     root.render(
@@ -102,6 +142,7 @@ function band(
         least={44}
         style={null}
         testID="band"
+        {...more}
       />,
     ),
   );
@@ -140,6 +181,7 @@ it('says its words once, whole, apart from Try again, which works wherever it st
     ]);
     const button = host.querySelector<HTMLElement>('[data-testid="band.retry"]');
     expect(said[0]?.contains(button)).toBe(false);
+    expect(button != null && isPressedRow(button)).toBe(true);
     act(() => button?.click());
   }
 
@@ -176,3 +218,88 @@ it('breaks a line of its own before the dot only where it needs two, and says on
     new Set([1, 2]),
   );
 });
+
+it('steps its words down no further than a page asks, is measured so, and says its rows (WG-13)', () => {
+  const fitted = vi.fn();
+  Object.assign(drawn, { wide: 900, scale: 3.571 });
+  const words = 'Sem ligação · atualizado: sexta-feira, 23/10, 23:58';
+  band(words, 'Tentar novamente', undefined, fitted);
+  expect(fitted).toHaveBeenLastCalledWith(3 * LINE, 3);
+  band(words, 'Tentar novamente', undefined, fitted, { most: 2 });
+
+  expect(fitted).toHaveBeenLastCalledWith(3 * LINE, 2);
+  expect([...host.querySelectorAll('p')].map((p) => p.dataset.most)).toEqual(['2', '2', '2']);
+});
+
+it('is busy while a try is out, and takes no other', () => {
+  const tried = vi.fn();
+  const button = () => host.querySelector<HTMLElement>('button');
+  for (const busy of [true, false]) {
+    band('Offline · as of 09:36', 'Try again', tried, undefined, { busy });
+    expect(button()?.ariaBusy ?? button()?.getAttribute('aria-busy')).toBe(String(busy));
+    act(() => button()?.click());
+    expect(tried).toHaveBeenCalledTimes(busy ? 0 : 1);
+  }
+});
+
+it('turns in place of its words while a try is out, as wide as they are, wherever it stands', () => {
+  for (const scale of [1, 1.786, 3.571]) {
+    drawn.scale = scale;
+    const pill = (busy: boolean) => {
+      band('Hors ligne · mis à jour à 09:36', 'Réessayer', undefined, undefined, { busy });
+      const button = host.querySelector('button');
+      const words = button?.querySelector('p');
+
+      return {
+        turns: button?.querySelector('[data-testid="spinner"]') != null,
+        words: words?.textContent,
+        seen: words?.closest('[data-unseen="true"]') == null,
+      };
+    };
+
+    expect(pill(false)).toEqual({ turns: false, words: 'Réessayer', seen: true });
+    expect(pill(true)).toEqual({ turns: true, words: 'Réessayer', seen: false });
+    expect(pill(false)).toEqual({ turns: false, words: 'Réessayer', seen: true });
+  }
+});
+
+it('leaves a page to hold its Try again, and to be told of focus on it', () => {
+  const onFocus = vi.fn();
+  band('Offline · as of 09:36', 'Try again', undefined, undefined, {
+    held: { pointerEvents: 'none', onFocus },
+  });
+  const button = host.querySelector<HTMLElement>('button');
+  document.body.append(host);
+  act(() => button?.focus());
+  host.remove();
+
+  expect([button?.dataset.touch, onFocus.mock.calls.length]).toEqual(['none', 1]);
+});
+
+it.each([
+  ['Offline · as of 09:36', 'Still offline · as of 09:36', 'Try again'],
+  [
+    'Sem ligação · atualizado: 09:36',
+    'Continua sem ligação · atualizado: 09:36',
+    'Tentar novamente',
+  ],
+])(
+  'has the same Try again, still in focus, once a first try has failed: %s',
+  (words, later, retry) => {
+    document.body.append(host);
+    const button = () => host.querySelector<HTMLElement>('button');
+    for (const scale of [1, 1.786, 3.571]) {
+      drawn.scale = scale;
+      band(words, retry, undefined, undefined, { later });
+      const pressed = button();
+      act(() => pressed?.focus());
+      band(words, retry, undefined, undefined, { later, busy: true });
+      band(later, retry, undefined, undefined, { later });
+
+      expect(lines().join(' ')).toContain(later.split(' ')[0]);
+      expect(button()).toBe(pressed);
+      expect(document.activeElement).toBe(pressed);
+    }
+    host.remove();
+  },
+);

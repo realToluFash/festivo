@@ -16,6 +16,7 @@ import { rereadOrganisations } from '../signedIn.ts';
 import { dayWords } from '../kit/todayMoment.ts';
 import { tokens } from '../theme/tokens.ts';
 import { Glyph, type GlyphName } from './Glyph.tsx';
+import { HeardAsOne } from './HeardAsOne.tsx';
 import { useReadOut } from './ReadOut.tsx';
 import { Text } from './Text.tsx';
 import { TextAction } from './SummaryRows.tsx';
@@ -116,18 +117,13 @@ export function EventNeedsCard({
 
   return (
     <View testID="event.needsYou">
-      <View
-        accessible
-        accessibilityRole="header"
-        accessibilityLabel={heading}
-        testID="event.needsYou.heading"
-      >
+      <HeardAsOne said={heading} accessibilityRole="header" testID="event.needsYou.heading">
         <SectionHead
           title={t('todayScreen.needsYou')}
           {...(total != null && total > 0 ? { count: total } : {})}
           top={0}
         />
-      </View>
+      </HeardAsOne>
       <Panel>
         {messagesLoading && (
           <Text
@@ -220,17 +216,16 @@ export function EventNeedsCard({
 
 function Row({ need, last, label }: { need: EventNeed; last: boolean; label: string }) {
   return (
-    <View
+    <HeardAsOne
+      said={label}
       style={[styles.row, !last && styles.ruled]}
-      accessible
-      accessibilityLabel={label}
       testID="event.needsYou.row"
     >
       <Text size={16} weight="semibold">
         {need.title}
       </Text>
       <Due words={need.due} late={need.late} />
-    </View>
+    </HeardAsOne>
   );
 }
 

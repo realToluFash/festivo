@@ -94,6 +94,10 @@
   color: var(--colorInk);
 }
 
+.sf-offline > svg {
+  flex: none;
+}
+
 .sf-thresholds {
   display: flex;
   flex-wrap: wrap;

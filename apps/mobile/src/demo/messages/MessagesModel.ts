@@ -230,6 +230,7 @@ import {
   unconfirmedShown,
   unconfirmedTicked,
   waitRanOut,
+  type Language,
 } from './Unconfirmed.ts';
 import {
   UNSURE_SEND_STATES,
@@ -541,6 +542,9 @@ export interface Draft {
   without?: readonly ChannelKey[] | undefined;
   /** sc-203546: Soirely's answer to the next Send is lost, and what a Check status then finds. */
   loses?: SendFinds | undefined;
+  losesIn?: Language | undefined;
+  /** The language of a refusal Check status found; a refusal straight from Send is in English. */
+  refusedIn?: Language | undefined;
   /** sc-203546: the app cannot tell whether Soirely accepted this Send; nothing sends it again until it can. */
   unsure?: UnsureSend | undefined;
   /** sc-178356: on a follow-up's own draft, the first message's guests since removed or erased, whom it leaves out; `checkOf` subtracts them. On a sent message, see `followLeft`. */
@@ -1359,15 +1363,16 @@ function receiptStart(state: ReceiptState): Messages {
 /** sc-203546: a New message at its check: paid by credits, or at 0 credits with both paid channels waiting. */
 function unsureSendStart(state: UnsureSendState): Messages {
   const noCredits = state === 'sendUnsureEmailOnly';
-  const check: Draft = noCredits
-    ? { ...sampleDraft('check'), channels: ALL_CHANNELS }
-    : sampleDraft('check');
+  const quiet = state === 'sendUnsureRefusedQuiet' || state === 'sendUnsureRefusedQuietEs';
+  const check: Draft =
+    noCredits || quiet ? { ...sampleDraft('check'), channels: ALL_CHANNELS } : sampleDraft('check');
 
   const atCheck: Messages = {
     ...BASE,
     open: { kind: 'draft' },
     thread: NEW_THREAD,
-    ...(noCredits ? { balance: 0, clock: QUIET_NOW } : {}),
+    ...(noCredits ? { balance: 0 } : {}),
+    ...(noCredits || quiet ? { clock: QUIET_NOW } : {}),
     draft: unsureSendDraft(state, check, ANSWER_SECONDS),
   };
 

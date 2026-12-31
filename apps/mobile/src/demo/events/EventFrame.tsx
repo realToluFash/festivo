@@ -37,7 +37,6 @@ import { statusFits } from '../../layout/titleFit.ts';
 import { AssistantRows, assistantGoesUnder, widthOf } from '../../components/AssistantRows.tsx';
 import {
   SidebarBack,
-  SidebarColumn,
   SidebarEventCard,
   SidebarFoot,
   SidebarHead,
@@ -46,8 +45,10 @@ import {
 } from '../../components/TodaySidebar.tsx';
 import { TodayShellProvider } from '../../components/todayShell.ts';
 import { AREA_GLYPH } from '../../components/areaGlyph.ts';
+import { putKeysAway } from '../../components/keyboardWatch.ts';
 import { stripRest } from '../../components/stripRest.ts';
 import { demoShell } from '../demoShell.ts';
+import { useTouchesGoOn } from '../phoneFoot.tsx';
 import { useStepsAsideForKeys } from '../underKeys.ts';
 import { Bell, Landscape } from '../settings/Frame.tsx';
 import { PinHost, PinProvider, Pinned, useHoldsRow, usePinStore } from './PanePin.tsx';
@@ -55,6 +56,7 @@ import { EventThumb } from '../../components/EventThumb.tsx';
 import { type Shown, rowLine } from './EventsModel.ts';
 import { AREAS, type AreaKey, MORE_AREAS, PHONE_TABS } from './EventsSample.ts';
 import { AREA_WORDS, COMING, W } from './EventsWords.ts';
+import { openedFrom } from '../openedFrom.ts';
 import { SecondaryButton } from '../../components/Buttons.tsx';
 import { RUN_EVENT, RW as RUN_WORDS } from '../runView/runViewModel.ts';
 import { NW, nightWayIn } from '../night/nightModel.ts';
@@ -71,6 +73,7 @@ import { useSeatAssist } from '../assistant/SeatProposal.tsx';
 import { SP, SP_FR } from '../assistant/seatProposal.ts';
 import { type FrameIn, formOf } from '../assistant/assistantModel.ts';
 import { type FrameKey, frameWordOf } from './frameWords.ts';
+import { SidebarOverKeys, SidebarRows } from './SidebarOverKeys.tsx';
 import { I18nextProvider, useTranslation } from 'react-i18next';
 import type { BackScreen } from './opener.ts';
 import { rootBackOf, sidebarBackOf } from './rootBack.ts';
@@ -99,7 +102,7 @@ function useFrameI18n() {
 }
 
 export function backToEvents(): void {
-  router.dismissTo('/demo/events');
+  if (!openedFrom.goBack('events')) router.dismissTo('/demo/events');
 }
 
 export interface EventToast {
@@ -708,10 +711,12 @@ export function EventBar({
   const widest = widths.every((width) => width != null) ? Math.max(...widths.map(Number)) : 0;
   const size = eventBarLabelSize(fontScale, widest, slot);
   const aside = useStepsAsideForKeys();
+  const goesOn = useTouchesGoOn();
 
   return (
     <View
       style={[styles.tabBar, tabBarFit(width, insets), { bottom }, aside && styles.aside]}
+      pointerEvents={goesOn ? 'box-none' : 'auto'}
       accessibilityRole="tablist"
     >
       <MeasuredWords
@@ -894,49 +899,60 @@ export function EventSidebar({
   const frameWord = useFrameWord();
   // The kit's card and Settings follow the frame's words, not the simulator's language (qa3's #193484).
   const words = useFrameI18n();
+  const back = sidebarBackOf(behind, {
+    label: frameWord('events'),
+    heard: frameWord('backTo:events'),
+    onPress: backToEvents,
+  });
+  const goes =
+    <Args extends unknown[]>(to: (...args: Args) => void) =>
+    (...args: Args) => {
+      putKeysAway();
+      to(...args);
+    };
+
   return (
     <TodayShellProvider value={{ ...demoShell(shell.tell), person: shell.looking }}>
       <I18nextProvider i18n={words}>
-        <SidebarColumn>
+        <SidebarOverKeys>
           <SidebarHead search={false} />
-          <SidebarBack
-            {...sidebarBackOf(behind, {
-              label: frameWord('events'),
-              heard: frameWord('backToEvents'),
-              onPress: backToEvents,
-            })}
-            testID="event.side.back"
-          />
+          <SidebarRows>
+            <SidebarBack {...back} onPress={goes(back.onPress)} testID="event.side.back" />
+          </SidebarRows>
           <SidebarEventCard event={loading ? null : event} now={now} />
           <SidebarPlaces>
-            {AREAS.filter((one) => one !== without).map((one) =>
-              one === 'messages' && badge != null ? (
-                <CountedPlace
-                  key={one}
-                  badge={badge}
-                  on={one === area}
-                  onPress={() => onArea(one)}
-                />
-              ) : (
-                <SidebarPlace
-                  key={one}
-                  label={frameWord(one)}
-                  glyph={AREA_GLYPH[one]}
-                  on={one === area}
-                  onPress={() => onArea(one)}
-                  testID={`event.side.${one}`}
-                />
-              ),
-            )}
+            <SidebarRows gap={tokens.spaceHair}>
+              {AREAS.filter((one) => one !== without).map((one) =>
+                one === 'messages' && badge != null ? (
+                  <CountedPlace
+                    key={one}
+                    badge={badge}
+                    on={one === area}
+                    onPress={goes(() => onArea(one))}
+                  />
+                ) : (
+                  <SidebarPlace
+                    key={one}
+                    label={frameWord(one)}
+                    glyph={AREA_GLYPH[one]}
+                    on={one === area}
+                    onPress={goes(() => onArea(one))}
+                    testID={`event.side.${one}`}
+                  />
+                ),
+              )}
+            </SidebarRows>
           </SidebarPlaces>
           <View style={styles.grow} />
-          <SidebarFoot
-            onTab={shell.onTab}
-            at={null}
-            onPerson={() => shell.openSection('account')}
-            person={shell.looking}
-          />
-        </SidebarColumn>
+          <SidebarRows gap={tokens.spacePillEnd}>
+            <SidebarFoot
+              onTab={goes(shell.onTab)}
+              at={null}
+              onPerson={goes(() => shell.openSection('account'))}
+              person={shell.looking}
+            />
+          </SidebarRows>
+        </SidebarOverKeys>
       </I18nextProvider>
     </TodayShellProvider>
   );

@@ -83,6 +83,25 @@ describe('New’s unconfirmed send, on the page (sc-203546)', () => {
     );
   });
 
+  it('keeps a phone’s check on screen, bar and all, until the record is drawn over it', () => {
+    expect(between('const newWent = (', 'if (countdownFocus == null)')).toContain(
+      'check: phone ? (currentDraft.current ?? undefined) : undefined,',
+    );
+    expect(page).toContain("const newDraft = open?.kind === 'new' ? draft : (givingWay ?? null);");
+    expect(page).toContain('headRef={givingWay == null ? headRef : givingWayHeadRef}');
+    expect(between('const checkGaveWay =', 'const toast =')).toContain(
+      '{ ...was, check: undefined }',
+    );
+  });
+
+  it('rests a new message’s box where a follow-up’s rests with the keys down on a phone', () => {
+    expect(page).toContain(
+      'const newBoxAtRest = newDraft != null && !keysUp && (previewing == null || people == null);',
+    );
+    expect(page).toContain('const pageFoot = newBoxAtRest ? tokens.spaceXs : tokens.spaceMd;');
+    expect(page).toContain('{ paddingBottom: underTabs + pageFoot }');
+  });
+
   it('leaves the conversation being read alone when the lookup ends after a move to it', () => {
     expect(between('const checkStatus = () => {', 'const send = (written')).not.toContain(
       'setDetail(',

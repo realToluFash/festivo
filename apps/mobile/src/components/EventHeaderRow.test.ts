@@ -1,8 +1,15 @@
 // @vitest-environment jsdom
-import { act, createContext, createElement, type ComponentProps, type ReactNode } from 'react';
-import { createRoot } from 'react-dom/client';
+import {
+  act,
+  createContext,
+  createElement,
+  type ComponentProps,
+  type ReactNode,
+  type RefObject,
+} from 'react';
+import { createRoot, type Root } from 'react-dom/client';
 import type { LayoutChangeEvent } from 'react-native';
-import { expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { backScale, pillBack, pillWidth } from '../layout/focusedHeader.ts';
 import { titleSize } from '../layout/textSize.ts';
@@ -16,12 +23,14 @@ const layout = new WeakMap<HTMLElement, LayoutHandler>();
 const openBell = vi.fn();
 const openAssistant = vi.fn();
 const phone = { width: 375, height: 667 };
-const insets = { top: 0, right: 0, bottom: 0, left: 0 };
+const noInsets = { top: 0, right: 0, bottom: 0, left: 0 };
+let insets = noInsets;
 let shortBackLabel = 'Back';
 
 const layoutElement = (
   tag: string,
   {
+    ref,
     children,
     testID,
     onLayout,
@@ -30,6 +39,7 @@ const layoutElement = (
     accessible,
     focusable,
   }: {
+    ref?: RefObject<HTMLElement | null>;
     children: ReactNode;
     testID?: string;
     onLayout?: LayoutHandler;
@@ -48,6 +58,7 @@ const layoutElement = (
       onClick: onPress,
       ref: (node: HTMLElement | null) => {
         if (node != null && onLayout != null) layout.set(node, onLayout);
+        if (ref != null) ref.current = node;
       },
     },
     children,
@@ -85,6 +96,7 @@ vi.mock('expo-router', () => ({
 vi.mock('react-native-safe-area-context', () => ({
   SafeAreaInsetsContext: createContext(null),
   useSafeAreaInsets: () => insets,
+  useSafeAreaFrame: () => phone,
 }));
 vi.mock('./screenReaderFocus.ts', () => ({}));
 vi.mock('../../modules/offline-band-guard/index.ts', () => ({ OfflineBandGuardView: null }));
@@ -122,6 +134,7 @@ vi.mock('./TodaySidebar.tsx', () => ({}));
 vi.mock('./ManagedBanner.tsx', () => ({}));
 vi.mock('./OrgDropDown.tsx', () => ({}));
 vi.mock('./OutsideRows.tsx', () => ({}));
+vi.mock('./UnofferedFocus.tsx', () => ({}));
 vi.mock('./Screen.tsx', () => ({
   BodyTop: createContext(0),
   SETTLED_MS: 0,
@@ -210,7 +223,12 @@ vi.mock('./assistant/EventAssistant.tsx', () => ({
   useEventAssistant: () => ({ off: false }),
 }));
 
+function layOut(element: HTMLElement, width: number) {
+  element.getBoundingClientRect = () => ({ width }) as DOMRect;
+}
+
 function measure(element: HTMLElement, width: number) {
+  layOut(element, width);
   const onLayout = layout.get(element);
   if (onLayout == null) throw new Error('Expected a measured header element');
   act(() => onLayout({ nativeEvent: { layout: { x: 0, y: 0, width, height: 44 } } }));
@@ -508,3 +526,69 @@ it.each(['guests', 'seating'] as const)(
     }
   },
 );
+
+describe('turning back to portrait', () => {
+  const back = { label: 'Events', onPress: vi.fn() };
+  let container: HTMLElement;
+  let root: Root;
+
+  const under = () => container.querySelector('[data-testid="event.assistant.under"]') != null;
+  const row = () =>
+    container.querySelector<HTMLElement>('[data-testid="frame.back.measure"]')!.parentElement!
+      .parentElement!.parentElement!;
+  const render = () =>
+    act(() => root.render(createElement(EventHeaderRow, { back, cap: null, beside: undefined })));
+
+  beforeEach(() => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    container = document.createElement('div');
+    root = createRoot(container);
+    insets = { ...noInsets, left: 50, right: 48 };
+    render();
+    measure(row(), 780);
+    measure(
+      container.querySelector<HTMLElement>('[data-testid="frame.back.measure"]')!.parentElement!,
+      91,
+    );
+    measureAssistant(container, 137);
+    expect(under()).toBe(false);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    insets = noInsets;
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    { reference: 'one row', room: 379, wraps: false },
+    { reference: 'two rows', room: 281, wraps: true },
+  ])('takes the $reference of a direct open before any onLayout', ({ room, wraps }) => {
+    layOut(row(), room);
+    insets = noInsets;
+    render();
+
+    expect(under()).toBe(wraps);
+  });
+
+  it('ignores the width a late onLayout carries from the middle of the turn', () => {
+    layOut(row(), 379);
+    insets = noInsets;
+    render();
+    act(() =>
+      layout.get(row())!({ nativeEvent: { layout: { x: 0, y: 0, width: 281, height: 44 } } }),
+    );
+
+    expect(under()).toBe(false);
+  });
+
+  it('comes back to one row in the commit that takes the side margins away', () => {
+    measure(row(), 281);
+    expect(under()).toBe(true);
+
+    layOut(row(), 379);
+    insets = noInsets;
+    render();
+    expect(under()).toBe(false);
+  });
+});

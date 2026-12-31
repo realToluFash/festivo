@@ -5296,6 +5296,28 @@ describe('Write it once (sc-3960)', () => {
     );
   });
 
+  it('fills Date in the preview with the last day the event is still on (sc-220073)', async () => {
+    onMessages(
+      { 'GET /api/events/ev_1/messages/preview/g_ada': () => json(ADA_PREVIEW) },
+      {
+        startsAt: '2031-06-13T16:00:00+01:00',
+        endsAt: '2031-06-15T00:00:00+01:00',
+        timeZone: 'Europe/London',
+      },
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: 'New' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Insert' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Date' }));
+    await previewOn();
+
+    expect(
+      await screen.findByText('Friday, Jun 13 – Saturday, Jun 14, 2031', {
+        selector: 'blockquote',
+      }),
+    ).toBeTruthy();
+  });
+
   it('previews as the first guest in To, A to Z, then as another, with the lines that say why', async () => {
     const sent = onMessages({
       'GET /api/events/ev_1/messages/preview/g_ada': () => json(ADA_PREVIEW),

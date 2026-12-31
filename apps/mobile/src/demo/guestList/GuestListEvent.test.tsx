@@ -30,15 +30,19 @@ const ROW_AT = 500;
 const NOTICE_AT = 900;
 const BAND_TALL = 290;
 const PINNED_TALL = 56;
+const FADE_ID = 'fade';
 
 /** How tall the views say they are, by name; other rows are as tall as `row`, and the rest as the list's own frame. */
 const laid = vi.hoisted(() => ({
   tall: {} as Record<string, number>,
+  /** How far down what holds them they stand, by name; the rest are at its top. */
+  down: {} as Record<string, number>,
   frame: 0,
   row: 0,
   wide: 0,
   movedTo: null as number | null,
   keys: null as number | null,
+  system: 'ios',
   fieldAt: 0,
   ends: 60,
   origin: 0,
@@ -70,11 +74,12 @@ const measured = vi.hoisted(() => async () => {
     const other = guest == null ? laid.frame : laid.row;
     const height = laid.tall[props.testID ?? guest ?? ''] ?? other;
     const width = laid.wide;
+    const y = laid.down[props.testID ?? ''] ?? 0;
     useEffect(() => {
-      onLayout?.({ nativeEvent: { layout: { width, height, x: 0, y: 0 } } } as never);
+      onLayout?.({ nativeEvent: { layout: { width, height, x: 0, y } } } as never);
       // The handler is new on every draw, and only another size is news.
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [width, height]);
+    }, [width, height, y]);
 
     // The one around the whole list only counts a tap, and takes none.
     if (takes == null || props.testID === 'demo.guestList.behind') return <Drawn {...props} />;
@@ -96,17 +101,19 @@ vi.mock('react-native', async () => {
   const List = ({
     ref,
     onScroll,
+    contentOffset,
     ...list
   }: ComponentProps<typeof REACT_NATIVE.FlatList> & {
     ref?: Ref<object>;
     onScroll?: () => void;
+    contentOffset?: { y: number };
   }) => {
     useImperativeHandle(ref, () => ({
       scrollToOffset: ({ offset }: { offset: number }) => (laid.movedTo = offset),
     }));
 
     return (
-      <div data-testid="list" onScroll={onScroll}>
+      <div data-testid="list" data-opens={contentOffset?.y} onScroll={onScroll}>
         <REACT_NATIVE.FlatList {...list} />
         {laid.atEnd &&
           list.data
@@ -133,6 +140,11 @@ vi.mock('react-native', async () => {
       event: (_mapping: unknown, { listener }: { listener: (event: unknown) => void }) => listener,
     },
     FlatList: List,
+    Platform: {
+      get OS() {
+        return laid.system;
+      },
+    },
     View: Laid,
   };
 });
@@ -176,8 +188,10 @@ vi.mock('../../components/focusedField.ts', () => ({ useFocusedFieldWatch: () =>
 vi.mock('../../components/keyboardWatch.ts', () => ({
   keyboardTopNow: () => laid.keys,
   putKeysAway: () => undefined,
+  useKeyboardTopAhead: () => laid.keys,
   useKeysUp: () => false,
   useWindowKeysCover: () => 0,
+  watchKeyboardTop: () => () => undefined,
 }));
 vi.mock('../../components/screenReaderFocus.ts', () => ({
   moveScreenReaderFocus: vi.fn(),
@@ -195,6 +209,7 @@ vi.mock('../layerHooks.ts', () => ({
 }));
 vi.mock('./GuestListFrame.tsx', async () => {
   const { UnderBand, useBandFitted } = await import('../BandPlace.tsx');
+  const { PhoneFoot, TabFade } = await import('../phoneFoot.tsx');
   const Band = () => {
     const onFitted = useBandFitted();
     useEffect(() => onFitted(BAND_TALL), [onFitted]);
@@ -206,15 +221,20 @@ vi.mock('./GuestListFrame.tsx', async () => {
     phoneFoot: () => 0,
     sideOf: () => 0,
     GuestListFrame: ({
+      layout,
       offlineAsOf,
       children,
     }: {
+      layout: Layout;
       offlineAsOf: string | null;
       children: ReactNode;
     }) => (
-      <UnderBand band={offlineAsOf == null ? null : <Band />} covered={false}>
-        {children}
-      </UnderBand>
+      <PhoneFoot tall={layout === 'phone' ? FADE : null}>
+        <UnderBand band={offlineAsOf == null ? null : <Band />} covered={false}>
+          {children}
+        </UnderBand>
+        <TabFade testID={FADE_ID} />
+      </PhoneFoot>
     ),
   };
 });
@@ -246,6 +266,11 @@ beforeEach(() => {
 
         return;
       }
+      if (this.dataset.testid === FADE_ID) {
+        measured(0, laid.origin + laid.ends - FADE, 375, FADE);
+
+        return;
+      }
       const row = this.dataset.testid?.startsWith('demo.guestList.row.') === true;
       measured(0, row ? ROW_AT : laid.origin, 375, row ? 60 : laid.ends);
     },
@@ -256,6 +281,8 @@ beforeEach(() => {
   Object.assign(laid, {
     movedTo: null,
     keys: null,
+    system: 'ios',
+    down: {},
     fieldAt: 0,
     ends: 60,
     origin: 0,
@@ -725,7 +752,7 @@ describe('a notice dismissed over a guest list (sc-217228)', () => {
       expect(rows.length).toBeGreaterThan(1);
       for (const row of rows) expect(row.closest('[data-takes]')).not.toBeNull();
       expect(laid.took.map((takes) => takes(press))).not.toContain(true);
-      act(() => list?.onDismissed());
+      act(() => list?.onMoved());
       expect(laid.took.map((takes) => takes(press))).not.toContain(false);
       vi.advanceTimersByTime(500);
       expect(laid.took.map((takes) => takes(press))).not.toContain(true);
@@ -781,6 +808,59 @@ describe('typing in Find a guest with the keyboard up (sc-190518)', () => {
   );
 });
 
+describe('a search with the keyboard over its matches (sc-190518)', () => {
+  const TALL = 796;
+  const KEYS = 398;
+  const HEAD = 526;
+  const ENDS = 8 + HEAD + ROW;
+  const SEARCH = 'demo.guestList.room.search';
+  const NAMES = 'demo.guestList.room.names';
+  const [match] = SORTED;
+  if (match == null) throw new Error('nobody to find');
+  const footOf = (testID: string) => Number(all(testID)[0]?.dataset.foot);
+  const finds = (typed: string) => {
+    act(() => host.querySelector<HTMLInputElement>('input')?.focus());
+    if (typed !== '') types(typed);
+  };
+
+  beforeEach(() => {
+    Object.assign(laid, { keys: TALL - KEYS, ends: TALL, frame: HEAD });
+  });
+
+  it('rests an iPad’s table with its matches over the keys, drawn there and with room to stay', () => {
+    laid.down = { [SEARCH]: 240, [NAMES]: 340 };
+    draw('top', 'portrait');
+    finds(match.name);
+    const rests = 240 - 2 - 18;
+
+    expect([laid.movedTo, Number(all('list')[0]?.dataset.opens)]).toEqual([rests, rests]);
+    expect(ENDS - rests).toBeLessThanOrEqual(TALL - KEYS);
+    expect(ENDS + footOf('demo.guestList.table') - TALL).toBe(rests);
+  });
+
+  it.each([
+    ['ios', KEYS],
+    ['android', 0],
+  ])(
+    'rests the rows at larger text there too, with room to stay, on %s, whose list adds %d of the keys itself',
+    (system, added) => {
+      shell.textScale = LARGEST;
+      laid.system = system;
+      laid.down = { [SEARCH]: 380 };
+      laid.tall[SEARCH] = 60;
+      draw('top', 'portrait');
+      finds('');
+      expect(laid.movedTo).toBe(8 + 380 + 60 + 8 - (TALL - KEYS));
+
+      finds(match.name);
+      const rests = 8 + 380 + 60 - (8 + 18 + 56) - 1;
+      expect(laid.movedTo).toBe(rests);
+      expect(ENDS - rests).toBeLessThanOrEqual(TALL - KEYS);
+      expect(ENDS + footOf('demo.guestList.rows') + added - TALL).toBe(rests);
+    },
+  );
+});
+
 describe('the offline band over a list that is narrowed (sc-190518)', () => {
   // A search adds the reply to a row with no chips, which lays it out again.
   const guests = SORTED.filter(
@@ -792,6 +872,13 @@ describe('the offline band over a list that is narrowed (sc-190518)', () => {
   const SHORT = 60;
   const TALLER = 160;
   const inList = () => host.querySelector('[data-testid="list"] [data-testid="band"]') != null;
+  const backOnline = () =>
+    act(() => {
+      const now = visitNow();
+      const told = now.events[WEDDING.id]?.told;
+      if (told == null) throw new Error('no event to be back online for');
+      keepVisit(kept(now, WEDDING.id, { told: { ...told, offlineAsOf: null } }));
+    });
 
   it.each([
     ['moves with the list for a taller', SHORT, TALLER],
@@ -852,15 +939,26 @@ describe('the offline band over a list that is narrowed (sc-190518)', () => {
     expect(inList()).toBe(true);
     scrolledTo(from);
     laid.movedTo = null;
-    act(() => {
-      const now = visitNow();
-      const told = now.events[WEDDING.id]?.told;
-      if (told == null) throw new Error('no event to be back online for');
-      keepVisit(kept(now, WEDDING.id, { told: { ...told, offlineAsOf: null } }));
-    });
+    backOnline();
 
     expect(all('band')).toEqual([]);
     expect(laid.movedTo).toBe(to);
+  });
+
+  it.each(
+    (['portrait', 'landscape'] as const).flatMap((layout) =>
+      [1, LARGEST].map((scale) => [layout, scale] as const),
+    ),
+  )('keeps the row being read on an iPad too, %s, text ×%d', (layout, scale) => {
+    shell.textScale = scale;
+    draw('offline', layout);
+    expect([all('band').length, inList()]).toEqual([1, false]);
+    scrolledTo(700);
+    laid.movedTo = null;
+    backOnline();
+
+    expect(all('band')).toEqual([]);
+    expect(laid.movedTo).toBe(700 - BAND_TALL);
   });
 });
 

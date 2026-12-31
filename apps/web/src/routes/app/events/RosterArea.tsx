@@ -235,6 +235,11 @@ export function StaffRefused({ event }: { event: OrganisationEvent }) {
   );
 }
 
+/** The caret a refused form's field leaves in the Roster would land on the heading as Close takes the Roster away, and Orca then says nothing of the focus that follows (sc-221243). */
+function dropCaret(): void {
+  window.getSelection()?.removeAllRanges();
+}
+
 /** /app/events/:id/staff (sc-3906): the Roster on the event's Staff page, as its demo draws it at a desk. */
 export function RosterArea({
   event,
@@ -252,6 +257,8 @@ export function RosterArea({
   const erased = load.kind === 'loaded' && load.plan.erased === true;
   const unsaved = useRef<Unsaved | null>(null);
   const [lost, setLost] = useState<Unsaved | null>(null);
+  const [saveRefused, setSaveRefused] = useState(false);
+  const [refusalsClosed, setRefusalsClosed] = useState(0);
   const refusalStays = erased && lost?.refused === true;
   const handOver = useHandOver();
   const location = useLocation();
@@ -309,13 +316,18 @@ export function RosterArea({
   /** The page behind a refused save is out of date: what stands now takes its place. */
   async function closeRefused() {
     const latest = await api.staffPlan(event.id).catch(() => null);
+    dropCaret();
     setLost(null);
+    setSaveRefused(false);
+    setRefusalsClosed((n) => n + 1);
     setLoad(latest == null ? { kind: 'failed' } : { kind: 'loaded', plan: latest });
-    focusWhenFree(() => document.getElementById(latest == null ? TITLE : STAFFING_ERASED));
+    focusWhenFree(() => document.getElementById(latest?.erased === true ? STAFFING_ERASED : TITLE));
   }
 
   function closeLost() {
+    dropCaret();
     setLost(null);
+    setSaveRefused(false);
     handOver(() => document.getElementById(STAFFING_ERASED));
   }
 
@@ -396,19 +408,22 @@ export function RosterArea({
               <RefusedPanel title={t(lost.title)} takesFocus={false} onClose={closeLost} />
             </div>
           )}
-          {erased && lost == null && (
-            <StaffingErased>
+          {(erased || saveRefused) && (
+            <StaffingErased waiting={!erased || lost != null}>
               <HoursLink eventId={event.id} />
             </StaffingErased>
           )}
           {load.kind === 'loaded' && (!erased || refusalStays) && (
             <Roster
+              key={refusalsClosed}
               event={event}
               plan={load.plan}
               unsaved={unsaved}
               onStaff={(staff) => answered({ ...load.plan, staff })}
               onPlan={answered}
               reload={() => setAttempt((n) => n + 1)}
+              saveRefused={saveRefused}
+              onRefused={() => setSaveRefused(true)}
               onRefusedClose={() => (erased ? closeLost() : void closeRefused())}
               onConcluded={() => {
                 setAttempt((n) => n + 1);
@@ -433,6 +448,8 @@ function Roster({
   onStaff,
   onPlan,
   reload,
+  saveRefused,
+  onRefused,
   onRefusedClose,
   onConcluded,
 }: {
@@ -443,6 +460,8 @@ function Roster({
   onStaff: (staff: StaffEntry[]) => void;
   onPlan: (plan: StaffPlan) => void;
   reload: () => void;
+  saveRefused: boolean;
+  onRefused: () => void;
   onRefusedClose: () => void;
   /** The API said the event is over on a page that did not know: the event and the roster are read again, so the page shows the Finished state. */
   onConcluded: () => void;
@@ -463,7 +482,6 @@ function Roster({
   const [problems, setProblems] = useState<Problems>({});
   const [warning, setWarning] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
-  const [saveRefused, setSaveRefused] = useState(false);
   const [busy, setBusy] = useState(false);
   const [bar, setBar] = useState<string[] | null>(null);
   const [live, setLive] = useState({ text: '', said: 0 });
@@ -829,7 +847,7 @@ function Roster({
         setWarning(error.problem.sharedWith ?? '');
         focusAfter.current = 'rs-warning';
       } else if (error instanceof ApiError && error.code === 'staffing_erased') {
-        setSaveRefused(true);
+        onRefused();
         setWarning(null);
         setDraft(draftOf(null, country));
       } else if (error instanceof ApiError && error.code === 'validation_failed') {

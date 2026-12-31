@@ -56,9 +56,10 @@ import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 
 export type QueueLayout = 'phone' | 'portrait' | 'landscape';
 
-export interface QueuePicked {
-  section: string | null;
-  sheet?: { open: boolean; onClose: () => void; opener: RefObject<ViewInstance | null> };
+export interface QueueSheet {
+  open: boolean;
+  onClose: () => void;
+  opener: RefObject<ViewInstance | null>;
 }
 
 const hidden = {
@@ -72,20 +73,30 @@ export function ServiceQueue({
   manage,
   online,
   layout,
-  picked,
+  section: picked,
+  onSection,
+  onShown,
+  withList,
+  sheet,
 }: {
   eventId: string;
   manage: boolean;
   online: boolean;
   layout: QueueLayout;
-  /** How it's going's Sections card picks the section, and on a phone opens it as a sheet; left out before service starts, when that card is not drawn and Queue lists the sections itself. */
-  picked?: QueuePicked;
+  /** The section picked, here or on How it's going's Sections card; until one is, the first with a table. */
+  section: string | null;
+  onSection: (section: string, row: ViewInstance | null) => void;
+  /** Told the section the queue is on, picked or not, for the Sections card to mark. */
+  onShown?: (section: string | null) => void;
+  /** Queue lists the sections itself while How it's going's Sections card is not drawn, as before service starts. One mount goes from one to the other, so an open queue and one being built stay as they are. */
+  withList: boolean;
+  /** On a phone, the sheet the section opens in. */
+  sheet?: QueueSheet;
 }) {
   const { t } = useTranslation();
   const { seen, keep, readAgain } = useQueueBoard(eventId, manage);
   const [panel, setPanel] = useState<QueuePanel>(QUEUE_PANEL);
   const phone = useLayout().kind === 'phone';
-  const [sheetOpen, setSheetOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [say, setSay] = useState<{ words: string; n: number } | null>(null);
   const [wasOnline, setWasOnline] = useState(online);
@@ -93,14 +104,13 @@ export function ServiceQueue({
     setWasOnline(online);
     if (online) setPanel(backOnline);
   }
-  const [wasPicked, setWasPicked] = useState(picked?.section ?? null);
-  if (picked != null && picked.section != null && picked.section !== wasPicked) {
-    setWasPicked(picked.section);
-    setPanel((was) => chooseSection(was, picked.section ?? ''));
+  const [wasPicked, setWasPicked] = useState<string | null>(null);
+  if (picked !== wasPicked) {
+    setWasPicked(picked);
+    if (picked != null) setPanel((was) => chooseSection(was, picked));
   }
   const controls = useRef(new Map<string, ViewInstance>());
   const rows = useRef(new Map<string, ViewInstance>());
-  const opener = useRef<ViewInstance | null>(null);
   const focusTo = useRef<string | null>(null);
   const focusTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -124,6 +134,12 @@ export function ServiceQueue({
     [],
   );
 
+  const section = seen.kind === 'shown' ? shownSection(seen.board, panel) : null;
+  const shownId = section?.id ?? null;
+  useEffect(() => {
+    onShown?.(shownId);
+  }, [onShown, shownId]);
+
   if (seen.kind === 'loading' || seen.kind === 'refused') return null;
   if (seen.kind === 'failed')
     return (
@@ -142,10 +158,6 @@ export function ServiceQueue({
     );
 
   const board = seen.board;
-  const section = shownSection(
-    board,
-    picked == null ? panel : { ...panel, section: picked.section },
-  );
   if (section == null) return null;
 
   function announce(words: string): void {
@@ -199,6 +211,8 @@ export function ServiceQueue({
       onBuild={() => {
         if (!online) announce(t('service.queue.offline'));
         setPanel((was) => startBuild(was, section, online));
+        if (online && section.id !== picked)
+          onSection(section.id, rows.current.get(section.id) ?? null);
       }}
       onPick={(key) => setPanel((was) => pickPlace(was, key))}
       onSave={() => void save(section)}
@@ -216,78 +230,55 @@ export function ServiceQueue({
       </Text>
     </>
   );
-  const titled = (
-    <View style={styles.stack}>
-      {heading}
-      {body}
-    </View>
-  );
-  const sheet = (open: boolean, onClose: () => void, from: RefObject<ViewInstance | null>) => (
-    <Sheet
-      open={open}
-      onClose={onClose}
-      scrimLabel={t('service.queue.closeSection')}
-      opener={from}
-      testID="queue.sheet"
-    >
-      <SheetScrollView
-        holdsHeading
-        style={styles.sheetScroll}
-        contentContainerStyle={[styles.sheet, phone && styles.sheetUnderGrabber]}
-        bounces={false}
-        keyboardShouldPersistTaps="handled"
-        testID="queue.sheet.scroll"
-      >
-        {heading}
-        {body}
-      </SheetScrollView>
-    </Sheet>
-  );
-
-  if (picked != null)
-    return picked.sheet != null ? (
-      <View testID="queue">
-        {sheet(picked.sheet.open, picked.sheet.onClose, picked.sheet.opener)}
-      </View>
-    ) : (
-      <View testID="queue">{titled}</View>
-    );
-
-  const sections = (
+  const sections = withList && (
     <Sections
       board={board}
-      chosen={layout === 'phone' && !sheetOpen ? null : section.id}
+      chosen={sheet?.open === false ? null : section.id}
       row={layout === 'portrait'}
       rows={rows}
-      onPick={(id) => {
-        setPanel((was) => chooseSection(was, id));
-        if (layout === 'phone') {
-          opener.current = rows.current.get(id) ?? null;
-          setSheetOpen(true);
-        }
-      }}
+      onPick={(id) => onSection(id, rows.current.get(id) ?? null)}
     />
   );
 
-  if (layout === 'landscape')
+  if (sheet != null)
     return (
-      <View style={styles.side} testID="queue">
-        <View style={styles.sideList}>{sections}</View>
-        <View style={styles.sidePanel}>{titled}</View>
-      </View>
-    );
-  if (layout === 'portrait')
-    return (
-      <View style={styles.stack} testID="queue">
+      <View testID="queue">
         {sections}
-        {titled}
+        <Sheet
+          open={sheet.open}
+          onClose={sheet.onClose}
+          scrimLabel={t('service.queue.closeSection')}
+          opener={sheet.opener}
+          testID="queue.sheet"
+        >
+          <SheetScrollView
+            holdsHeading
+            style={styles.sheetScroll}
+            contentContainerStyle={[styles.sheet, phone && styles.sheetUnderGrabber]}
+            bounces={false}
+            keyboardShouldPersistTaps="handled"
+            testID="queue.sheet.scroll"
+          >
+            {heading}
+            {body}
+          </SheetScrollView>
+        </Sheet>
       </View>
     );
 
+  const beside = withList && layout === 'landscape';
+
   return (
-    <View testID="queue">
-      {sections}
-      {sheet(sheetOpen, () => setSheetOpen(false), opener)}
+    <View style={beside ? styles.side : styles.stack} testID="queue">
+      {withList && (
+        <View style={beside && styles.sideList} collapsable={false}>
+          {sections}
+        </View>
+      )}
+      <View style={[styles.stack, beside && styles.sidePanel]} collapsable={false}>
+        {heading}
+        {body}
+      </View>
     </View>
   );
 }
@@ -428,6 +419,7 @@ function Panel({
               const tags = tagWords(t, section, place);
               const flagged = flaggedLine(t, place);
               const name = placeName(t, place);
+              const line = placeLine(t, place);
 
               return (
                 <View
@@ -451,9 +443,11 @@ function Panel({
                         ))}
                       </View>
                     )}
-                    <Text size={14} style={styles.secondary}>
-                      {placeLine(t, place)}
-                    </Text>
+                    {line !== '' && (
+                      <Text size={14} style={styles.secondary}>
+                        {line}
+                      </Text>
+                    )}
                     {flagged != null && (
                       <View style={styles.flag}>
                         <View {...hidden}>
@@ -519,9 +513,11 @@ function Person({ initials, name, line }: { initials: string; name: string; line
         <Text size={15} weight="semibold">
           {name}
         </Text>
-        <Text size={14} style={styles.secondary}>
-          {line}
-        </Text>
+        {line !== '' && (
+          <Text size={14} style={styles.secondary}>
+            {line}
+          </Text>
+        )}
       </View>
     </View>
   );
@@ -560,6 +556,7 @@ function Build({
       {section.places.map((place, index) => {
         const at = picked.indexOf(place.key);
         const name = placeName(t, place);
+        const line = placeLine(t, place);
 
         return (
           <Pressable
@@ -586,9 +583,11 @@ function Build({
               <Text size={16} weight="semibold">
                 {name}
               </Text>
-              <Text size={14} style={styles.secondary}>
-                {placeLine(t, place)}
-              </Text>
+              {line !== '' && (
+                <Text size={14} style={styles.secondary}>
+                  {line}
+                </Text>
+              )}
             </View>
           </Pressable>
         );

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import en from '../../i18n/locales/en.json';
+import es from '../../i18n/locales/es.json';
 import fr from '../../i18n/locales/fr.json';
 import pt from '../../i18n/locales/pt.json';
 import { heldZoneName, pickerRows, WAS_WORDS, ZONE_LISTS } from './zoneRows.ts';
@@ -77,7 +78,7 @@ describe('the shared time zone row', () => {
   });
 
   it('keeps the catalogue’s was words', () => {
-    for (const [language, catalogue] of Object.entries({ en, fr, pt })) {
+    for (const [language, catalogue] of Object.entries({ en, es, fr, pt })) {
       expect(WAS_WORDS[language as keyof typeof WAS_WORDS]).toEqual({
         was: catalogue.timeZone.was,
         countryWas: catalogue.timeZone.countryWas,

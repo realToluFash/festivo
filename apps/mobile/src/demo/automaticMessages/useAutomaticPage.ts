@@ -1,22 +1,26 @@
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
-import type { ViewInstance } from 'react-native';
+import { Platform, type ViewInstance } from 'react-native';
 
-import { readOut } from '../../components/ReadOut.tsx';
+import { moveThenSay, readOut } from '../../components/ReadOut.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
 import {
   type ScreenReaderTarget,
   moveScreenReaderFocus,
+  moveTabletKeys,
 } from '../../components/screenReaderFocus.ts';
+import { useShell } from '../../components/settingsShell.ts';
 import type { TextHandle } from '../../components/Text.tsx';
 import { useSystemBack } from '../../components/useSystemBack.ts';
-import { type Act, type Flow, isInChannels, noticeOf } from './automaticFlow.ts';
-import { landedSaid, noticeWords, unsavedWords } from './automaticLines.ts';
+import { type Act, type Flow, covers, isInChannels, noticeOf } from './automaticFlow.ts';
+import { dateSavedWords, landedSaid, noticeWords, unsavedWords } from './automaticLines.ts';
 import { isMessage, messageOf, questionOf } from './automaticPaid.ts';
 import type { Hold, Way } from './AutomaticParts.tsx';
+import { foundWords } from './automaticResend.ts';
 import type { OffQuestion, Paid, Switch } from './automaticRules.ts';
 import { useWords } from './AutomaticSpeech.tsx';
 import type { Start } from './automaticStates.ts';
 import type { Scroller } from './AutomaticTimeline.tsx';
+import type { Language, Say } from './automaticWords.ts';
 import { useAutomatic } from './useAutomatic.ts';
 
 export interface AutomaticPage {
@@ -60,7 +64,7 @@ export function useAutomaticPage(
     away?: boolean;
   },
 ): AutomaticPage {
-  const { t } = useWords();
+  const { t, language } = useWords();
   const title = useRef<TextHandle>(null);
   const rulesLink = useRef<ViewInstance>(null);
   const scroller = useRef<Scroller>(null);
@@ -106,11 +110,22 @@ export function useAutomaticPage(
   const covered = layer != null || question != null;
   const untold = noticeOf(flow);
   const over = !rests && screen === 'timeline';
+  const { who } = flow;
 
   const own = layer?.kind === 'replyBy';
   // Reply by asks before it lets a change go, so Back is the sheet's own while it is open.
-  useSystemBack(!own && (covered || over), () => act({ do: 'back' }));
-  useReturns(flow, ways, title, away);
+  useSystemBack(!own && (covered || over || who != null), () => act({ do: 'back' }));
+  useReturns(flow, ways, title, away, saidOnReturn(flow, t, language));
+  useWhoHeard(flow, ways, t);
+  useEffect(() => {
+    if (!flow.dated) return undefined;
+    const wait = setTimeout(() => {
+      const notice = ways.current.get('saved');
+      if (notice != null) scroller.current?.shows(notice);
+    }, SETTLED_MS);
+
+    return () => clearTimeout(wait);
+  }, [flow.dated]);
   useEffect(() => {
     if (credits != null) act({ do: 'credits', credits });
   }, [credits, act]);
@@ -175,33 +190,69 @@ const PAID_WAY = {
 const wayOf = (key: Switch): Way =>
   key === 'reminders' || key === 'before' ? `${key}.switch` : PAID_WAY[key];
 
-function topOf({ live, layer, screen }: Flow): Way | Flow['screen'] {
-  if (live.asking != null) return `${live.asking}.switch`;
-  if (layer == null) return screen;
-  if (layer.kind === 'replyBy') return 'reminders.setDate';
+type Page = Flow['screen'] | 'who' | 'who.review';
 
-  return layer.kind === 'rules' ? 'rules' : `${layer.message}.${layer.kind}`;
+function pageOf({ screen, who }: Flow): Page {
+  if (who == null) return screen;
+
+  return who.resend == null ? 'who' : 'who.review';
 }
 
-const isScreen = (top: string): top is Flow['screen'] => top === 'messages' || top === 'timeline';
+function topOf(flow: Flow): Way | Page {
+  const { live, layer } = flow;
+  if (live.asking != null) return `${live.asking}.switch`;
+  if (layer == null) return pageOf(flow);
+  if (layer.kind === 'replyBy') return 'reminders.setDate';
+  if ('message' in layer) return `${layer.message}.${layer.kind}`;
 
-/** The screen reader goes back to what opened a layer, to the timeline's title as it opens, and to the way in as it closes. */
+  return layer.kind === 'rules' ? 'rules' : 'who.filter';
+}
+
+const PAGES: readonly string[] = ['messages', 'timeline', 'who', 'who.review'] satisfies Page[];
+const isPage = (top: string): top is Page => PAGES.includes(top);
+
+/** What opened a page, for the way back to it. */
+const OPENED: Readonly<Partial<Record<string, Way>>> = {
+  'who>messages': 'inbox.before',
+  'who>timeline': 'before.who',
+  'who.review>who': 'who.resend',
+};
+
+/** What is said as a page comes back into sight, where something was saved or sent over it. */
+function saidOnReturn({ dated, live, whoLanded }: Flow, t: Say, language: Language): string | null {
+  if (whoLanded?.pressed === 'sendAll')
+    return t('eventMessages.queued', { count: whoLanded.count });
+
+  return dated ? dateSavedWords(language, live.setup) : null;
+}
+
+/** The screen reader goes back to what opened a layer, to the timeline's title as it opens, and to the way in as it closes. From a layer an iPad's keyboard goes back too: `Behind` sees to Android's. */
 function useReturns(
   flow: Flow,
   ways: RefObject<ReadonlyMap<Way, ViewInstance>>,
   title: RefObject<TextHandle | null>,
   away: boolean,
+  saved: string | null,
 ): void {
   const top = topOf(flow);
   const was = useRef(top);
+  const from = flow.who?.from;
+  const cameFrom = useRef(from);
+  const iPad = useShell().layout !== 'phone' && Platform.OS === 'ios';
 
   useEffect(() => {
     const before = was.current;
     was.current = top;
-    if (before === top || !isScreen(top) || away) return undefined;
+    if (before === top || !isPage(top) || away) return undefined;
+    const sent = before === 'who.review' && saved != null;
+    // An iPad's list goes to the timeline from a receipt that its card did not open.
+    const listed = before === 'who' && top === 'timeline' && cameFrom.current !== 'timeline';
+    const opener = listed ? undefined : OPENED[`${before}>${top}`];
     const target = (): ScreenReaderTarget | null => {
-      const page = top === 'messages' ? (ways.current.get('summary') ?? null) : title.current;
-      if (isScreen(before)) return page;
+      const at = (way: Way) => ways.current.get(way) ?? null;
+      const page = top === 'timeline' ? title.current : at(top === 'messages' ? 'summary' : top);
+      if (sent) return at('who.list') ?? page;
+      if (isPage(before)) return (opener == null ? null : at(opener)) ?? page;
       const message = before.split('.')[0];
 
       const way = ways.current.get(before);
@@ -211,9 +262,52 @@ function useReturns(
 
       return way ?? ways.current.get(`${message}.preview` as Way) ?? page;
     };
-    const wait = setTimeout(() => moveScreenReaderFocus(target()), SETTLED_MS);
+    const goBack = () => {
+      moveScreenReaderFocus(target());
+      if (iPad && !isPage(before)) moveTabletKeys(target());
+    };
+    if ((sent || before === 'reminders.setDate') && saved != null)
+      return moveThenSay(saved, goBack);
+    const wait = setTimeout(goBack, SETTLED_MS);
 
     return () => clearTimeout(wait);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [top]);
+  // After the way back is chosen, which needs where the page just left was opened from.
+  useEffect(() => {
+    cameFrom.current = from;
+  }, [from]);
 }
+
+/** Who it reached says what a press came to. Its guest keeps the focus: what was pressed is no longer there. */
+function useWhoHeard(flow: Flow, ways: RefObject<ReadonlyMap<Way, ViewInstance>>, t: Say): void {
+  const { who, whoLanded, live } = flow;
+  const over = covers(flow);
+  const { found = null, saying = 0 } = who?.resend ?? {};
+
+  useEffect(() => {
+    if (whoLanded == null || whoLanded.pressed === 'sendAll') return undefined;
+    const { pressed, guest, went, past } = whoLanded;
+    const name = live.setup.guests.find(({ id }) => id === guest)?.name ?? '';
+    const words = t(`eventMessages.who.${went ? WENT[pressed] : 'textNotSent'}`, { name });
+    if (!went || over || past) return readOut(words);
+
+    return moveThenSay(words, () =>
+      moveScreenReaderFocus(
+        ways.current.get(`guest.${guest}`) ?? ways.current.get('who.list') ?? null,
+      ),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [whoLanded]);
+  const heard = useRef(saying);
+  useEffect(() => {
+    const was = heard.current;
+    heard.current = saying;
+    if (found == null || saying === was) return undefined;
+
+    return readOut(foundWords(t, found));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [saying]);
+}
+
+const WENT = { send: 'sentToSaid', tell: 'markedSaid', untell: 'unmarkedSaid' } as const;

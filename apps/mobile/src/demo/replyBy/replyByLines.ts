@@ -74,6 +74,13 @@ export function savedLine(
   return t('replyBy.saved', closing(speech, day, event.zone));
 }
 
+/** The same words as a notice in the page: the first sentence is its title. */
+export function savedNotice(words: string): { title: string; line: string } {
+  const [first = '', ...rest] = words.split(/(?<=\.) /u);
+
+  return { title: first.replace(/\.$/u, ''), line: rest.join(' ') };
+}
+
 export interface CloseQuestion {
   title: string;
   line: string;

@@ -33,7 +33,7 @@ vi.mock('../../components/Buttons.tsx', () => {
 
   return { QuietButton: Plain, SecondaryButton: Plain };
 });
-vi.mock('../../components/MomentPick.tsx', () => ({ PickerLayer: () => null, pick: vi.fn() }));
+vi.mock('../datePicker/MomentPick.tsx', () => ({ PickerLayer: () => null, pick: vi.fn() }));
 vi.mock('../../components/ReadOut.tsx', () => ({ readOut: vi.fn() }));
 vi.mock('../../components/Summary.tsx', () => ({ PageToast: () => null }));
 vi.mock('../../components/Text.tsx', () => ({

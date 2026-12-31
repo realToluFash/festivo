@@ -1,4 +1,4 @@
-import { type Href, router, useFocusEffect } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import {
   type ReactNode,
   type RefObject,
@@ -10,7 +10,6 @@ import {
 } from 'react';
 import {
   Pressable,
-  ScrollView,
   type ScrollViewInstance,
   StyleSheet,
   View,
@@ -40,7 +39,9 @@ import {
 } from '../BandPlace.tsx';
 import { OfflineBandBox } from '../OfflineBandBox.tsx';
 import { ActionsMenu } from '../pagePattern/PagePatternParts.tsx';
+import { FootScroll, PhoneFoot, TabFade } from '../phoneFoot.tsx';
 import { Landscape } from '../settings/Frame.tsx';
+import { readAt } from '../guestList/guestListRules.ts';
 import { AreaStrip } from './AreaStrip.tsx';
 import type { Open } from './StageCards.tsx';
 import { StageLine } from './StageLine.tsx';
@@ -56,7 +57,8 @@ import {
   nameLeaves,
   roomKept,
 } from './overviewStagesFit.ts';
-import { EVENTS_HREF, type PageAction, type Reader, pageActions } from './overviewStagesRules.ts';
+import { type PageAction, type Reader, pageActions } from './overviewStagesRules.ts';
+import { useBehind } from './useBehind.ts';
 import type { StageSample } from './overviewStagesSample.ts';
 import { BOARD } from './overviewStagesTokens.ts';
 import { placeKept } from './placeKept.ts';
@@ -64,6 +66,7 @@ import { useAssistantWord } from './useAssistantWord.ts';
 
 const END_SETTLES_MS = 400;
 const FOOT_FADE = 112;
+const UNDER_BAR = 'demo.overviewStages.underBar';
 
 function edges(node: ViewInstance): Promise<{ top: number; bottom: number }> {
   return new Promise((done) =>
@@ -150,6 +153,7 @@ export function StageFrame({
   const brought = useRef(true);
   const at = useRef(0);
   const [spot] = useState(placeKept);
+  const behind = useBehind();
   const [tall, setTall] = useState<{ line: number | null; page: number }>({ line: null, page: 0 });
   const leaves = nameLeaves(useTextScale());
   const named = phone && covered;
@@ -259,7 +263,7 @@ export function StageFrame({
     else open(area);
   };
 
-  const page = (
+  const drawn = (
     <View style={styles.page}>
       <View
         style={{
@@ -289,14 +293,12 @@ export function StageFrame({
               }
               testID="demo.overviewStages.under"
             >
-              <ScrollView
+              <FootScroll
                 ref={scroll}
+                foot={held}
+                covered={() => (named && pinned ? (tall.line ?? 0) : 0)}
                 style={styles.grow}
-                contentContainerStyle={{
-                  paddingTop: PAGE_TOP,
-                  paddingHorizontal: side,
-                  paddingBottom: held,
-                }}
+                contentContainerStyle={{ paddingTop: PAGE_TOP, paddingHorizontal: side }}
                 onScroll={({ nativeEvent }) => {
                   spot.scrolled(nativeEvent.contentOffset.y, nativeEvent.layoutMeasurement.width);
                   at.current = nativeEvent.contentOffset.y;
@@ -311,8 +313,8 @@ export function StageFrame({
                   placed.current = true;
                   brought.current = true;
                 }}
-                onContentSizeChange={(_width, tall) => {
-                  spot.grew(tall);
+                onContentSizeChange={(width, tall) => {
+                  spot.grew(width, tall);
                   sized.current = true;
                   goesPast();
                   place();
@@ -326,7 +328,7 @@ export function StageFrame({
                   <BandFirst band={band} above={PAGE_TOP} side={side} />
                   <MainAction.Provider value={onMain}>{children}</MainAction.Provider>
                 </View>
-              </ScrollView>
+              </FootScroll>
               {named && (
                 <StageLine
                   ref={line}
@@ -339,16 +341,15 @@ export function StageFrame({
           </TitleCap.Provider>
         </PageTitleDrawn.Provider>
       </BandOver>
-      {reach != null ? (
+      {reach != null && !phone && (
         <View
           ref={fade}
           collapsable={false}
-          style={[styles.fade, styles.fadeUnderBar, { height: reach }]}
-          testID="demo.overviewStages.underBar"
+          style={[styles.fadeUnderBar, { height: reach }]}
+          testID={UNDER_BAR}
         />
-      ) : (
-        phone && <View ref={fade} collapsable={false} style={styles.fade} pointerEvents="none" />
       )}
+      {phone && <TabFade {...(reach == null ? {} : { image: BOARD.barFade, testID: UNDER_BAR })} />}
       {phone && (
         <>
           <EventBar
@@ -369,6 +370,11 @@ export function StageFrame({
       <TitleCap.Provider value={cap}>{bar}</TitleCap.Provider>
     </View>
   );
+  const page = (
+    <PhoneFoot tall={phone ? (reach ?? FOOT_FADE) : null} fade={fade}>
+      {drawn}
+    </PhoneFoot>
+  );
 
   if (phone) return page;
 
@@ -387,7 +393,7 @@ export function StageFrame({
           badge={null}
           without={without}
           loading={loading}
-          behind={EVENTS_BEHIND}
+          behind={behind}
         />
       }
     >
@@ -395,18 +401,6 @@ export function StageFrame({
     </Landscape>
   );
 }
-
-function toEvents(): void {
-  router.dismissTo(EVENTS_HREF as Href);
-}
-
-const EVENTS_BEHIND = {
-  name: 'Events',
-  short: 'Events',
-  heard: 'Back to Events',
-  screen: 'events',
-  onPress: toEvents,
-} as const;
 
 const PAGE_ACTION: Record<PageAction, { glyph: GlyphName; label: string }> = {
   edit: { glyph: 'edit', label: 'Edit' },
@@ -418,21 +412,22 @@ function TopBar({ back, reader, open }: { back: boolean; reader: Reader; open: O
   const actions = useRef<ViewInstance>(null);
   const [at, setAt] = useState<Anchor | null>(null);
   const { worded, widthOf } = useAssistantWord();
+  const behind = useBehind();
 
   return (
     <View style={styles.bar} onLayout={widthOf('bar')}>
       {back ? (
         <Pressable
-          onPress={toEvents}
+          onPress={behind.onPress}
           onLayout={widthOf('back')}
           style={({ pressed }) => [styles.back, pressed && styles.pressed]}
           accessibilityRole="button"
-          accessibilityLabel="Back to Events"
+          accessibilityLabel={behind.heard}
           testID="demo.overviewStages.back"
         >
           <Glyph name="back" size={20} ink={tokens.colorInk} weight={2.4} />
           <BarWords size={15} weight="semibold">
-            Events
+            {behind.name}
           </BarWords>
         </Pressable>
       ) : (
@@ -524,7 +519,7 @@ function RoundButton({
   );
 }
 
-const offlineWords = (asOf: string) => `Offline · as of ${asOf}`;
+const offlineWords = (asOf: string) => `Offline · as of ${readAt(asOf)}`;
 
 function OfflineBand({ asOf, side, onRetry }: { asOf: string; side: number; onRetry: () => void }) {
   return (
@@ -586,13 +581,11 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
   },
   band: { backgroundImage: BOARD.bandFill },
-  fade: {
+  fadeUnderBar: {
     position: 'absolute',
     left: 0,
     right: 0,
     bottom: 0,
-    height: FOOT_FADE,
-    backgroundImage: BOARD.footFade,
+    backgroundImage: BOARD.barFade,
   },
-  fadeUnderBar: { backgroundImage: BOARD.barFade },
 });

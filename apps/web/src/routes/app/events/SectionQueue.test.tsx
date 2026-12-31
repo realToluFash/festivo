@@ -4,7 +4,8 @@ import {
   type SectionQueueRead,
   newerBoard,
 } from '@soirely/domain';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { type ComponentProps, useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { api } from '../../../api.ts';
@@ -58,6 +59,7 @@ function board(order = [15, 16, 17, 18, 19]): QueueBoardRead {
         id: 'd',
         name: 'Section D',
         version: 3,
+        ordered: true,
         places: order.map((n) => d[n]!),
         people: [
           {
@@ -72,10 +74,11 @@ function board(order = [15, 16, 17, 18, 19]): QueueBoardRead {
         id: 'c',
         name: 'Section C',
         version: 1,
+        ordered: true,
         places: [place(12, { toServe: 10 })],
         people: [],
       },
-      { id: 'e', name: 'Section E', version: 1, places: [], people: [] },
+      { id: 'e', name: 'Section E', version: 1, ordered: false, places: [], people: [] },
     ],
   };
 }
@@ -102,9 +105,15 @@ function answers(order: number[], version = 4): SectionQueueRead {
   return queue(order, version);
 }
 
+function Queues({ selected, ...props }: Omit<ComponentProps<typeof SectionQueues>, 'onSelect'>) {
+  const [chosen, setChosen] = useState<string | null>(null);
+
+  return <SectionQueues {...props} selected={chosen ?? selected} onSelect={setChosen} />;
+}
+
 async function show(online = true) {
   const read = vi.spyOn(api, 'queueBoard').mockImplementation(async () => board(now));
-  const view = render(<SectionQueues eventId="e1" online={online} selected={null} withList />);
+  const view = render(<Queues eventId="e1" online={online} selected={null} withList />);
   await screen.findByRole('heading', { level: 2, name: 'Queue' });
 
   return { read, view };
@@ -116,6 +125,53 @@ const rows = () =>
     .filter((one) => one.classList.contains('qu-row'));
 
 const said = () => document.querySelector('[aria-live="polite"]')?.textContent;
+
+describe('Before a section’s first order (sc-215894)', () => {
+  const nobodyDue = { due: 0, served: 0, choice: 0, onTray: 0, kitchen: 0 };
+  const kunle = { id: 'k', name: 'Kunle Ajayi', user: 'k', tray: null };
+
+  async function showing(ordered: boolean, places: QueuePlaceRead[]) {
+    vi.spyOn(api, 'queueBoard').mockResolvedValue({
+      phase: 'on',
+      sections: [{ id: 'a', name: 'Section A', version: 1, ordered, places, people: [kunle] }],
+    });
+    render(<Queues eventId="e1" online selected={null} withList={false} />);
+
+    return (await screen.findByText('Kunle Ajayi')).closest('.qu-person')?.textContent;
+  }
+
+  it('shows a person’s name alone, on a section with tables and on one with none', async () => {
+    expect(await showing(false, [place(1, { course: nobodyDue })])).toBe('KAKunle Ajayi');
+    cleanup();
+    expect(await showing(false, [])).toBe('KAKunle Ajayi');
+  });
+
+  it('says Nobody left to serve once the section has had an order', async () => {
+    expect(await showing(true, [place(1, { course: nobodyDue })])).toBe(
+      'KAKunle AjayiNobody left to serve',
+    );
+  });
+
+  it('gives a table with nobody due no line, or only its owed plate', async () => {
+    await showing(true, [
+      place(1, { course: nobodyDue }),
+      place(2, { course: nobodyDue, owed: 1 }),
+      place(3),
+    ]);
+
+    expect(
+      rows().map((one) => one.querySelector('.qu-meta')?.textContent?.replaceAll('\u00A0', ' ')),
+    ).toEqual([undefined, '1 owed', '0 of 8 served']);
+  });
+
+  it('holds a row and a person at their heights with no line under the name', () => {
+    const css = stylesheet(import.meta.dirname, 'queue.css');
+    expect(cssRule('.qu-person', css)).toContain('min-height: var(--sizeHit);');
+    expect(cssRule('.qu-row', css)).toContain(
+      'min-height: calc(var(--sizeHit) + 2 * var(--spaceMd));',
+    );
+  });
+});
 
 describe('A section’s Queue (sc-36033)', () => {
   it('numbers each place, as a number and words, with its tags and its line', async () => {
@@ -220,7 +276,7 @@ describe('A section’s Queue (sc-36033)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Build the queue' }));
     expect(screen.queryByRole('button', { name: /not placed yet/u })).toBeNull();
 
-    view.rerender(<SectionQueues eventId="e1" online selected={null} withList />);
+    view.rerender(<Queues eventId="e1" online selected={null} withList />);
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
@@ -278,7 +334,7 @@ describe('A section’s Queue (sc-36033)', () => {
       kind: 'saved',
       queue: queue([19, 18, 15, 16, 17]),
     });
-    render(<SectionQueues eventId="e1" online selected={null} withList />);
+    render(<Queues eventId="e1" online selected={null} withList />);
 
     fireEvent.click(await screen.findByRole('button', { name: 'Build the queue' }));
     fireEvent.click(screen.getByRole('button', { name: 'Table 19, not placed yet' }));
@@ -342,12 +398,12 @@ describe('A section’s Queue (sc-36033)', () => {
 
       return { ...read, sections: [read.sections[2]!, ...read.sections.slice(0, 2)] };
     });
-    const view = render(<SectionQueues eventId="e1" online selected={null} withList={false} />);
+    const view = render(<Queues eventId="e1" online selected={null} withList={false} />);
 
     expect(await screen.findByRole('heading', { level: 2, name: 'Section D' })).toBeTruthy();
     expect(screen.queryByRole('navigation')).toBeNull();
 
-    view.rerender(<SectionQueues eventId="e1" online selected="c" withList={false} />);
+    view.rerender(<Queues eventId="e1" online selected="c" withList={false} />);
     expect(screen.getByRole('heading', { level: 2, name: 'Section C' })).toBeTruthy();
   });
 
@@ -371,7 +427,7 @@ describe('A section’s Queue (sc-36033)', () => {
 
   it('says the queue did not load in its place, and reads it again on Try again', async () => {
     const read = vi.spyOn(api, 'queueBoard').mockRejectedValue(new Error('down'));
-    render(<SectionQueues eventId="e1" online selected={null} withList={false} />);
+    render(<Queues eventId="e1" online selected={null} withList={false} />);
 
     expect((await screen.findByRole('alert')).textContent).toContain(
       'The queue did not load. Try again in a moment.',

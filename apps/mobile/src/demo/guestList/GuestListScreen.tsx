@@ -10,7 +10,7 @@ import {
 import { Keyboard, StyleSheet, View, type ViewInstance, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { readOut } from '../../components/ReadOut.tsx';
+import { readOut, useReadOut } from '../../components/ReadOut.tsx';
 import {
   type ScreenReaderTarget,
   moveScreenReaderFocus,
@@ -64,6 +64,7 @@ import {
   rowAt,
   rowOf,
   sectionsOf,
+  startFor,
   totalsOf,
   viewOf,
 } from './guestListRules.ts';
@@ -84,11 +85,11 @@ const GOES_MS = 160;
 /** Brings a guest's own row to the reader, open, or reads the list again where they are off it. */
 export type Shows = (guest: string) => void;
 
-/** What the list has for a notice that can be dismissed: the next moves up under the same finger. */
+/** What the list has for a notice that can be dismissed, or turns by itself: another moves up under the same finger. */
 export interface Dismissing {
   reveals: Reveals;
   /** The rest of a repeated tap reaches nothing on the list from here. */
-  onDismissed: () => void;
+  onMoved: () => void;
   tapGoesOn: () => boolean;
   /** Where the focus goes once no notice is left. */
   toHeading: () => void;
@@ -120,6 +121,8 @@ export interface Within {
   language: Language;
   /** Told whether a guest's page has the list's place, which it has not beside it. */
   onPageOver?: ((over: boolean) => void) | undefined;
+  /** Told as the list has been read again, which a list still offline has not. */
+  onRead?: (() => void) | undefined;
   /** The guest's own page in place of the stand-in, and the bar's … for the guest whose page is under it. */
   page?: {
     draw: (open: OpenGuest) => ReactNode;
@@ -148,7 +151,7 @@ export function GuestListPage(props: PageProps) {
 }
 
 function ListPage({ within, seen = null, filter = null, covered = false }: PageProps) {
-  const { WORDS, offlineWords } = useListWords();
+  const { WORDS, offlineWords, shownWords } = useListWords();
   const { layout, tell } = useShell();
   const insets = useSafeAreaInsets();
   const { fontScale } = useWindowDimensions();
@@ -187,6 +190,10 @@ function ListPage({ within, seen = null, filter = null, covered = false }: PageP
 
     return { guest: guest.id, companion: companion?.id ?? null };
   });
+  const openNow = useRef(inHand);
+  useEffect(() => {
+    openNow.current = inHand;
+  }, [inHand]);
   const [read, setRead] = useState(start.read);
   const [refreshing, setRefreshing] = useState(start.refreshing);
   const [changed, setChanged] = useState({ fails: start.changedFails, reading: false });
@@ -196,11 +203,12 @@ function ListPage({ within, seen = null, filter = null, covered = false }: PageP
   const changedAnswer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const gone = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [tap] = useState(repeatedTap);
-  const [dismissed, setDismissed] = useState(0);
+  const [moved, setMoved] = useState(0);
   useEffect(() => {
-    // Until the list is drawn without the notice, a tap lands on the button that has gone and is never heard: the rest of it is counted from here.
-    if (dismissed > 0) tap.began();
-  }, [dismissed, tap]);
+    // Until the list is drawn as it now stands, a tap lands on the button that has gone and is never heard: the rest of it is counted from here.
+    if (moved > 0) tap.began();
+  }, [moved, tap]);
+  const { onRead } = within;
   const ask = useCallback(
     (then?: () => void) => {
       if (answer.current != null) clearTimeout(answer.current);
@@ -209,11 +217,13 @@ function ListPage({ within, seen = null, filter = null, covered = false }: PageP
         const still = visitNow().events[id]?.told.offlineAsOf;
         setRead('read');
         setRefreshing(false);
-        if (still == null) then?.();
-        else readOut(offlineWords(still));
+        if (still == null) {
+          onRead?.();
+          then?.();
+        } else readOut(offlineWords(still));
       }, ANSWERS_MS);
     },
-    [id, offlineWords],
+    [id, offlineWords, onRead],
   );
   const refresh = useCallback(() => {
     setRefreshing(true);
@@ -222,7 +232,9 @@ function ListPage({ within, seen = null, filter = null, covered = false }: PageP
   const askAgain = () => {
     if (read === 'read') setRefreshing(true);
     else setRead('loading');
-    ask(() => moveScreenReaderFocus(title.current));
+    ask(() => {
+      if (openNow.current == null) moveScreenReaderFocus(title.current);
+    });
   };
   const askChangedAgain = () => {
     const fails = changed.fails - 1;
@@ -249,11 +261,16 @@ function ListPage({ within, seen = null, filter = null, covered = false }: PageP
   const opensOver = useOpensOver();
   const askOpener = useRef<ViewInstance | null>(null);
 
-  const caps = useMemo(() => capabilitiesOf(start.member, stage), [start.member, stage]);
+  const { member } = startFor(told);
+  const caps = useMemo(() => capabilitiesOf(member, stage), [member, stage]);
   const totals = useMemo(() => totalsOf(guests), [guests]);
   const counts = useMemo(() => countsOf(guests), [guests]);
   const lines = useMemo(() => menuLines(counts, choice), [counts, choice]);
   const view = useMemo(() => viewOf(guests, choice, typed), [guests, choice, typed]);
+  useReadOut(typed.trim() === '' ? null : shownWords(view.shown, totals.guests), {
+    afterTyping: typed,
+    quietAtMount: true,
+  });
   const sections = useMemo(() => sectionsOf(view), [view]);
   const reminder = reminderCount(view, counts, caps.sending);
   const notReplied = useMemo(() => notRepliedOf(view, guests), [view, guests]);
@@ -360,9 +377,9 @@ function ListPage({ within, seen = null, filter = null, covered = false }: PageP
         : (lands, reveals) =>
             notices(lands, shows, {
               reveals,
-              onDismissed: () => {
+              onMoved: () => {
                 tap.began();
-                setDismissed((times) => times + 1);
+                setMoved((times) => times + 1);
               },
               tapGoesOn: tap.goesOn,
               toHeading,

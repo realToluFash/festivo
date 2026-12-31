@@ -1,7 +1,6 @@
-import type { PickedPerson } from '@soirely/domain';
+import { MOST_PICKED, type PickedPerson } from '@soirely/domain';
 
 import type { GuestDraft } from '../addGuest/guestFormRules.ts';
-import { KELECHI } from '../addGuest/guestFormSample.ts';
 import {
   type Start as ListStart,
   type StateKey as ListState,
@@ -11,7 +10,6 @@ import type { Part } from './addingGuestsRest.ts';
 import type { Reply, Row, Trouble } from './addingGuestsRules.ts';
 import {
   CHECKED_AT,
-  FIVE_NEW,
   MANY,
   MANY_FIXED,
   MANY_NEW,
@@ -24,15 +22,14 @@ import {
   PASTED_TWELVE,
   PAST,
   SAME_NAME,
-  SENT_AT,
-  SENT_BEFORE_AT,
-  SENT_FIRST_AT,
   SIX,
   SIX_FIXED,
   TURNS,
   TWICE_AND_ONE,
 } from './addingGuestsSample.ts';
+import { DAYS, DAY_KEYS, type DayKey, zoneOf } from './addingGuestsDays.ts';
 import type { Asked } from './addingGuestsUnsure.ts';
+import { UNSURE, UNSURE_BEFORE, UNSURE_KELECHI, UNSURE_PASTED } from './unsureSaves.ts';
 
 export const STATE_KEYS = [
   'top',
@@ -83,6 +80,14 @@ export const STATE_KEYS = [
   'undo-pasted',
   'undo-pasted-last',
   'many-fixed',
+  'many-late',
+  'many-unconfirmed',
+  'many-no-retry',
+  'leave-many-unconfirmed',
+  'leave-many-no-retry',
+  'leave-one-waiting',
+  'leave-none-waiting',
+  'leave-late',
   'rest',
   'rest-all-in',
   'next',
@@ -116,6 +121,7 @@ export const STATE_KEYS = [
   'unsure-matching',
   'unsure-matching-past',
   'unsure-past-offline',
+  ...DAY_KEYS,
 ] as const;
 export type StateKey = (typeof STATE_KEYS)[number];
 
@@ -150,6 +156,8 @@ export interface ReviewStart {
   trouble: Trouble | null;
   saving: 'adding' | 'retry' | 'noRetry' | null;
   replies: readonly Reply[];
+  /** How long after nobody could confirm the first save its own answer comes, that it was made. */
+  late: number | null;
 }
 
 /** A save left without an answer, and what asking about it comes back with. */
@@ -164,6 +172,8 @@ export interface UnsureStart extends Asked {
 
 export interface UnsureGuestStart extends Asked {
   draft: GuestDraft;
+  /** The app was opened again since, and holds no name. */
+  reopened?: boolean;
 }
 
 /** A minute that comes while the list is open, so long after it opens. */
@@ -175,6 +185,8 @@ export interface Passes {
 export interface AddingStart {
   /** The wedding every other link opens, or an event nearly as full as it can be. */
   event: 'wedding' | FullEvent;
+  /** The event's own, where it is not in London. */
+  timeZone: string | null;
   /** The minute the link stands at, where it is not the event's own. */
   now: string | null;
   passes: readonly Passes[];
@@ -194,6 +206,7 @@ export interface AddingStart {
 
 const LIST: AddingStart = {
   event: 'wedding',
+  timeZone: null,
   now: null,
   passes: [],
   taken: false,
@@ -223,6 +236,7 @@ const REVIEW: ReviewStart = {
   trouble: null,
   saving: null,
   replies: ['saved'],
+  late: null,
 };
 
 const BIMPE = 0;
@@ -236,29 +250,8 @@ const SADE = 5;
 
 const FIXED: ReviewStart = { ...REVIEW, people: SIX_FIXED };
 const NEXT: ReviewStart = { ...REVIEW, people: MANY_FIXED, from: 250 };
-const UNSURE: UnsureStart = {
-  source: 'contacts',
-  text: '',
-  sentAt: SENT_AT,
-  checkedAt: null,
-  stands: 'unsure',
-  answers: ['unknown', 'saved'],
-  held: true,
-};
-const UNSURE_PASTED: UnsureStart = {
-  ...UNSURE,
-  source: 'pasted',
-  text: PASTED_SIX,
-  sentAt: SENT_FIRST_AT,
-};
-const UNSURE_BEFORE: UnsureStart = { ...UNSURE, people: FIVE_NEW, sentAt: SENT_BEFORE_AT };
-const UNSURE_KELECHI: UnsureGuestStart = {
-  sentAt: SENT_AT,
-  checkedAt: null,
-  stands: 'unsure',
-  answers: ['unknown', 'saved'],
-  draft: KELECHI,
-};
+const FIRST_OF_MANY: ReviewStart = { ...REVIEW, people: MANY_FIXED, saving: 'retry' };
+const LEAVING_MANY: ReviewStart = { ...FIRST_OF_MANY, over: 'leave' };
 const PAST_PASTED: UnsureStart = { ...UNSURE_PASTED, text: PASTED_TWELVE, sentAt: PAST.pasted };
 const PAST_CONTACTS: UnsureStart = { ...UNSURE, sentAt: PAST.sent };
 const PAST_BEFORE: UnsureStart = { ...UNSURE_BEFORE, sentAt: PAST.before };
@@ -274,7 +267,15 @@ function reviewing(review: ReviewStart, more: Partial<AddingStart> = {}): Adding
 
 export const REVIEW_OF_SIX: ReviewStart = REVIEW;
 
+const DAY_STARTS = Object.fromEntries(
+  DAY_KEYS.map((key): [DayKey, AddingStart] => [
+    key,
+    { ...LIST, ...DAYS[key], timeZone: zoneOf(key) },
+  ]),
+) as Record<DayKey, AddingStart>;
+
 export const STARTS: Record<StateKey, AddingStart> = {
+  ...DAY_STARTS,
   top: LIST,
   scrolled: { ...LIST, list: 'scrolled' },
   between: { ...LIST, list: 'between' },
@@ -351,6 +352,22 @@ export const STARTS: Record<StateKey, AddingStart> = {
   'undo-pasted': reviewing({ ...PASTED, text: PASTED_SIX, removes: KOFI }),
   'undo-pasted-last': reviewing({ ...PASTED, text: PASTED_ONE, removes: 0 }),
   'many-fixed': reviewing({ ...REVIEW, people: MANY_FIXED }),
+  'many-late': reviewing({
+    ...REVIEW,
+    people: MANY_FIXED,
+    replies: ['lost', 'spent'],
+    late: 20_000,
+  }),
+  'many-unconfirmed': reviewing(FIRST_OF_MANY),
+  'many-no-retry': reviewing({ ...FIRST_OF_MANY, saving: 'noRetry' }),
+  'leave-many-unconfirmed': reviewing(LEAVING_MANY),
+  'leave-many-no-retry': reviewing({ ...LEAVING_MANY, saving: 'noRetry' }),
+  'leave-one-waiting': reviewing({
+    ...LEAVING_MANY,
+    people: MANY_FIXED.slice(0, MOST_PICKED + 1),
+  }),
+  'leave-none-waiting': reviewing({ ...LEAVING_MANY, people: MANY_FIXED.slice(0, MOST_PICKED) }),
+  'leave-late': reviewing({ ...LEAVING_MANY, late: 12_000 }),
   rest: { ...LIST, picked: { people: MANY_FIXED, from: 250 } },
   'rest-all-in': { ...LIST, picked: { people: MANY_NEW, from: 250 } },
   next: reviewing(NEXT),

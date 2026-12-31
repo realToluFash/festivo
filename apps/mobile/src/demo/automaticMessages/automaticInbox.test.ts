@@ -11,7 +11,15 @@ describe('the Messages tab behind the timeline', () => {
   it('keeps the tab’s own sample until something has gone by itself', () => {
     const later = STATE_KEYS.filter((key) => inboxOf(setupOf(key)) != null);
 
-    expect(later).toEqual(['before-sent', 'example-nobody', 'whatsapp-follow-up', 'off-at-once']);
+    expect(later).toEqual([
+      'before-sent',
+      'example-nobody',
+      'whatsapp-follow-up',
+      'off-at-once',
+      'closed-view-only',
+      'before-sent-to-all',
+      ...STATE_KEYS.filter((key) => STARTS[key]().who != null),
+    ]);
   });
 
   it('puts what has gone in Done, the last first, each day in a row of its own', () => {

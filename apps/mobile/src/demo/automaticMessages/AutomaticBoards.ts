@@ -1,4 +1,5 @@
 import {
+  ALSO_ON,
   BOARD_OF,
   EVENT_FORMS_BOARD_OF,
   REDRAWN,
@@ -27,7 +28,7 @@ const SAYS: Readonly<Record<StateKey, readonly [title: string, what: string]>> =
   'view-only': ['View only', 'Whether each is on, with nothing to turn'],
   rules: ['Delivery rules', 'Under the words that open them'],
   'few-credits': ['Not enough credits', 'Named on the page, on its card and in its row'],
-  'before-sent': ['After Before you come has gone', 'The morning of the event'],
+  'before-sent': ['After Before you come has gone', 'The event’s morning: the day replies closed'],
   meals: ['A meal date of its own', 'Two reasons on one day are counted once'],
   requested: ['A requested follow-up', 'On the day that guest asked for'],
   'requested-off': ['A requested follow-up, reminders off', 'It still goes'],
@@ -51,7 +52,7 @@ const SAYS: Readonly<Record<StateKey, readonly [title: string, what: string]>> =
   'turning-off-before': ['Turning off Before you come', 'One send, and what stays on'],
   'turning-off-alone': ['Turning off, the other already off', 'Nothing is said to stay on'],
   'turning-off-requested': ['Turning off, a requested follow-up', 'The one that still goes'],
-  'off-at-once': ['Nothing waiting, off at once', 'With no question'],
+  'off-at-once': ['Nothing waiting, off at once', 'With no question, and the day replies closed'],
   'meals-with-replies': ['A course that closes with replies', 'Two reasons on one day'],
   'preview-sms': ['Reminders to answer by SMS', 'Its private links left out'],
   'preview-rules': ['The preview, delivery rules open', 'This message’s own paragraph'],
@@ -121,19 +122,81 @@ const SAYS: Readonly<Record<StateKey, readonly [title: string, what: string]>> =
     'A guest who reads French',
     'The message in their language, the screen in the host’s (not drawn)',
   ],
-  'reply-by': ['Reply by, no day chosen', 'Opened from Set a reply-by date (not drawn)'],
+  'reply-by': ['Reply by, no day chosen', 'Opened from Set a reply-by date'],
   'reply-by-chosen': ['Reply by, a day chosen', 'What guests will read, and Save ready'],
-  'reply-by-refused': [
-    'Reply by, a day too late',
-    'The event’s first day is refused at the field (not drawn)',
-  ],
+  'reply-by-refused': ['Reply by, a day too late', 'The event’s first day is refused at the field'],
   'reply-by-now': ['Reply by, a day gone by', 'Replies would close now, so it asks first'],
   'reply-by-not-saved': ['Reply by, a save that failed', 'The next press goes through'],
   'reply-by-discard': ['Reply by, left with a change', 'Keep editing, or discard it'],
-  'reply-by-saved': ['Reply by, just saved', 'The timeline has its reminders back'],
   'reply-by-saves-slowly': [
     'Reply by, a slow save',
-    'Press Save: Saving… for four seconds, lost the first time (not drawn)',
+    'Press Save: Saving… for four seconds, lost the first time',
+  ],
+  'reply-by-saved': ['Reply by, just saved', 'The timeline has its reminders back'],
+  'reply-by-long-name': [
+    'Reply by, a long event name',
+    'Press Save, and read the page at the largest text (not drawn)',
+  ],
+  'closed-at-once': [
+    'Replies closed at once',
+    'The day they were closed, not the day that was chosen (not drawn)',
+  ],
+  'closed-view-only': [
+    'Replies closed, view only',
+    'The same line for a member who turns nothing (not drawn)',
+  ],
+  'reply-by-reopens': [
+    'Replies opened again',
+    'Press Save: a later date takes the line away (not drawn)',
+  ],
+  'closed-at-once-off': [
+    'Replies closed at once, reminders off',
+    'The same day whether they are on or off (not drawn)',
+  ],
+  'reply-by-reopens-off': [
+    'Replies opened again, reminders off',
+    'Press Save: the line goes, and reminders stay off (not drawn)',
+  ],
+  'before-sent-to-all': [
+    'After it has reached everybody',
+    'The same line, over Reached 66 of 66 (not drawn)',
+  ],
+  who: ['Who it reached', 'One guest with neither an email address nor a phone number'],
+  'who-rule': ['Who it reached, When it goes', 'Its link goes to the rule at the page’s end'],
+  'who-all': ['Who it reached, everyone', 'Nothing to press and nobody to resend to'],
+  'who-filter': ['Who it reached, Filter', 'Five ways to show the list, each with its count'],
+  'who-address-added': ['An address just added', 'Send to that guest again, or Not now'],
+  'who-written': ['Who a written message reached', 'It opens on who is not reached: one bounced'],
+  'who-not-now': ['After Not now', 'Review resend options stands under the list'],
+  'who-sent-again': ['Sent to that guest again', 'In progress, and so far in the sum'],
+  'who-not-sent': ['The send again did not go', 'Said under the two actions, which stay put'],
+  'who-from-card': ['Opened from the timeline’s card', 'Back goes to Automatic messages'],
+  'who-several': ['Several not reached', 'Two not confirmed and two with neither'],
+  'who-told': ['Marked as told', 'By whom and when, with Undo'],
+  'who-view-only': ['Who it reached, view only', 'Nothing to press, and who can send'],
+  'who-long-name': ['A long name', 'Drawn at the first accessibility text size'],
+  resend: ['The resend review', 'Who gets it, who still cannot, and the cost'],
+  'resend-by-email': ['The review, SMS unticked', 'Send and Change it stay where they were'],
+  'resend-long-name': ['The review, a long name in it', 'The name wraps in the review'],
+  'resend-long-name-by-email': ['A long name, SMS unticked', 'The buttons still have not moved'],
+  'resend-people-changed': ['The people changed as it was sent', 'Nothing went: the card says who'],
+  'resend-cost-changed': [
+    'The cost changed as it was sent',
+    'Nothing went: the card has both costs',
+  ],
+  'resend-both-changed': ['The people and the cost changed', 'One notice says both'],
+  'who-refuses': ['A send again that does not go', 'Press it; the next press goes (not drawn)'],
+  'resend-people-change': [
+    'The people change during the last check',
+    'Press Send: nothing goes, and the next press does (not drawn)',
+  ],
+  'resend-cost-changes': [
+    'The cost changes during the last check',
+    'Press Send: nothing goes, and the next press does (not drawn)',
+  ],
+  'resend-both-change': [
+    'Both change during the last check',
+    'Press Send: nothing goes, and the next press does (not drawn)',
   ],
 };
 
@@ -147,8 +210,13 @@ export const AUTOMATIC_BOARDS: readonly AutomaticBoard[] = STATE_KEYS.map((state
   const [title, what] = SAYS[state];
   const board = BOARD_OF[state];
   const forms = EVENT_FORMS_BOARD_OF[state];
-  const again = REDRAWN[state];
-  const drawn = again == null ? `board ${Number(board)}` : `boards ${Number(board)} and ${again}`;
+  const boards = [String(Number(board)), REDRAWN[state], ...(ALSO_ON[state] ?? [])].filter(
+    (one) => one != null,
+  );
+  const drawn =
+    boards.length === 1
+      ? `board ${boards[0]}`
+      : `boards ${boards.slice(0, -1).join(', ')} and ${boards.at(-1)}`;
 
   return {
     title,

@@ -1,6 +1,6 @@
 import { GREET_AS_MAXIMUM, GUEST_NAME_MAXIMUM, type Problem } from '@soirely/domain';
 
-import type { Base, Language, Say } from '../addingGuests/addingGuestsWords.ts';
+import type { Base, Language, Say, SentWhen } from '../addingGuests/addingGuestsWords.ts';
 
 const FORM = {
   en: {
@@ -41,22 +41,22 @@ const FORM = {
     leaveLine: 'Soirely could not confirm whether {{name}} was added. You can stay to check again.',
     stay: 'Stay',
     leave: 'Leave',
-    leftAlone: '{{name}} · Sent at {{time}}',
-    leftWith_one: '{{name}} and {{count, number}} companion · Sent at {{time}}',
-    leftWith_other: '{{name}} and {{count, number}} companions · Sent at {{time}}',
+    leftAlone: '{{name}} · Sent {{when}}',
+    leftWith_one: '{{name}} and {{count, number}} companion · Sent {{when}}',
+    leftWith_other: '{{name}} and {{count, number}} companions · Sent {{when}}',
     notAdded: '{{name}} was not added.',
-    nothingSaved: 'Sent at {{time}}. Nothing was saved.',
-    namelessAlone: 'Add guest · No companions · Sent at {{time}}',
-    namelessWith_one: 'Add guest · {{count, number}} companion · Sent at {{time}}',
-    namelessWith_other: 'Add guest · {{count, number}} companions · Sent at {{time}}',
+    nothingSaved: 'Sent {{when}}. Nothing was saved.',
+    namelessAlone: 'Add guest · No companions · Sent {{when}}',
+    namelessWith_one: 'Add guest · {{count, number}} companion · Sent {{when}}',
+    namelessWith_other: 'Add guest · {{count, number}} companions · Sent {{when}}',
     namelessNotAdded: 'The guest was not added.',
     namelessNothingSaved: 'Nothing was saved.',
-    namelessAloneSaid: '{{action}}, Add guest, no companions, sent at {{time}}',
-    namelessWithSaid_one: '{{action}}, Add guest, {{count, number}} companion, sent at {{time}}',
-    namelessWithSaid_other: '{{action}}, Add guest, {{count, number}} companions, sent at {{time}}',
-    leftAloneSaid: '{{action}}, {{name}}, sent at {{time}}',
-    leftWithSaid_one: '{{action}}, {{name}} and {{count, number}} companion, sent at {{time}}',
-    leftWithSaid_other: '{{action}}, {{name}} and {{count, number}} companions, sent at {{time}}',
+    namelessAloneSaid: 'Add guest, no companions, sent {{when}}',
+    namelessWithSaid_one: 'Add guest, {{count, number}} companion, sent {{when}}',
+    namelessWithSaid_other: 'Add guest, {{count, number}} companions, sent {{when}}',
+    leftAloneSaid: '{{name}}, sent {{when}}',
+    leftWithSaid_one: '{{name}} and {{count, number}} companion, sent {{when}}',
+    leftWithSaid_other: '{{name}} and {{count, number}} companions, sent {{when}}',
     show: 'Show on guest list',
     showSaid: 'Show {{name}} on the guest list',
   },
@@ -102,31 +102,26 @@ const FORM = {
       'Soirely no ha podido confirmar si se añadió a {{name}}. Puede quedarse para volver a comprobarlo.',
     stay: 'Quedarse',
     leave: 'Salir',
-    leftAlone: '{{name}} · Envío a las {{time}}',
-    leftWith_one: '{{name}} y {{count, number}} acompañante · Envío a las {{time}}',
-    leftWith_other: '{{name}} y {{count, number}} acompañantes · Envío a las {{time}}',
-    leftWith_many: '{{name}} y {{count, number}} de acompañantes · Envío a las {{time}}',
+    leftAlone: '{{name}} · Envío {{when}}',
+    leftWith_one: '{{name}} y {{count, number}} acompañante · Envío {{when}}',
+    leftWith_other: '{{name}} y {{count, number}} acompañantes · Envío {{when}}',
+    leftWith_many: '{{name}} y {{count, number}} de acompañantes · Envío {{when}}',
     notAdded: 'No se ha añadido a {{name}}.',
-    nothingSaved: 'Envío a las {{time}}. No se ha guardado nada.',
-    namelessAlone: 'Añadir invitado · Sin acompañantes · Envío a las {{time}}',
-    namelessWith_one: 'Añadir invitado · {{count, number}} acompañante · Envío a las {{time}}',
-    namelessWith_other: 'Añadir invitado · {{count, number}} acompañantes · Envío a las {{time}}',
-    namelessWith_many: 'Añadir invitado · {{count, number}} de acompañantes · Envío a las {{time}}',
+    nothingSaved: 'Envío {{when}}. No se ha guardado nada.',
+    namelessAlone: 'Añadir invitado · Sin acompañantes · Envío {{when}}',
+    namelessWith_one: 'Añadir invitado · {{count, number}} acompañante · Envío {{when}}',
+    namelessWith_other: 'Añadir invitado · {{count, number}} acompañantes · Envío {{when}}',
+    namelessWith_many: 'Añadir invitado · {{count, number}} de acompañantes · Envío {{when}}',
     namelessNotAdded: 'No se ha añadido a nadie.',
     namelessNothingSaved: 'No se ha guardado nada.',
-    namelessAloneSaid: '{{action}}, Añadir invitado, sin acompañantes, envío a las {{time}}',
-    namelessWithSaid_one:
-      '{{action}}, Añadir invitado, {{count, number}} acompañante, envío a las {{time}}',
-    namelessWithSaid_other:
-      '{{action}}, Añadir invitado, {{count, number}} acompañantes, envío a las {{time}}',
-    namelessWithSaid_many:
-      '{{action}}, Añadir invitado, {{count, number}} de acompañantes, envío a las {{time}}',
-    leftAloneSaid: '{{action}}, {{name}}, envío a las {{time}}',
-    leftWithSaid_one: '{{action}}, {{name}} y {{count, number}} acompañante, envío a las {{time}}',
-    leftWithSaid_other:
-      '{{action}}, {{name}} y {{count, number}} acompañantes, envío a las {{time}}',
-    leftWithSaid_many:
-      '{{action}}, {{name}} y {{count, number}} de acompañantes, envío a las {{time}}',
+    namelessAloneSaid: 'Añadir invitado, sin acompañantes, envío {{when}}',
+    namelessWithSaid_one: 'Añadir invitado, {{count, number}} acompañante, envío {{when}}',
+    namelessWithSaid_other: 'Añadir invitado, {{count, number}} acompañantes, envío {{when}}',
+    namelessWithSaid_many: 'Añadir invitado, {{count, number}} de acompañantes, envío {{when}}',
+    leftAloneSaid: '{{name}}, envío {{when}}',
+    leftWithSaid_one: '{{name}} y {{count, number}} acompañante, envío {{when}}',
+    leftWithSaid_other: '{{name}} y {{count, number}} acompañantes, envío {{when}}',
+    leftWithSaid_many: '{{name}} y {{count, number}} de acompañantes, envío {{when}}',
     show: 'Ver en la lista',
     showSaid: 'Ver a {{name}} en la lista',
   },
@@ -172,30 +167,26 @@ const FORM = {
       'Soirely n’a pas pu confirmer l’ajout pour {{name}}. Vous pouvez rester pour vérifier à nouveau.',
     stay: 'Rester',
     leave: 'Quitter',
-    leftAlone: '{{name}} · Envoi à {{time}}',
-    leftWith_one: '{{name}} et {{count, number}} accompagnant · Envoi à {{time}}',
-    leftWith_other: '{{name}} et {{count, number}} accompagnants · Envoi à {{time}}',
-    leftWith_many: '{{name}} et {{count, number}} d’accompagnants · Envoi à {{time}}',
+    leftAlone: '{{name}} · Envoi {{when}}',
+    leftWith_one: '{{name}} et {{count, number}} accompagnant · Envoi {{when}}',
+    leftWith_other: '{{name}} et {{count, number}} accompagnants · Envoi {{when}}',
+    leftWith_many: '{{name}} et {{count, number}} d’accompagnants · Envoi {{when}}',
     notAdded: 'Ajout non effectué pour {{name}}.',
-    nothingSaved: 'Envoi à {{time}}. Rien n’a été enregistré.',
-    namelessAlone: 'Ajouter un invité · Sans accompagnant · Envoi à {{time}}',
-    namelessWith_one: 'Ajouter un invité · {{count, number}} accompagnant · Envoi à {{time}}',
-    namelessWith_other: 'Ajouter un invité · {{count, number}} accompagnants · Envoi à {{time}}',
-    namelessWith_many: 'Ajouter un invité · {{count, number}} d’accompagnants · Envoi à {{time}}',
+    nothingSaved: 'Envoi {{when}}. Rien n’a été enregistré.',
+    namelessAlone: 'Ajouter un invité · Sans accompagnant · Envoi {{when}}',
+    namelessWith_one: 'Ajouter un invité · {{count, number}} accompagnant · Envoi {{when}}',
+    namelessWith_other: 'Ajouter un invité · {{count, number}} accompagnants · Envoi {{when}}',
+    namelessWith_many: 'Ajouter un invité · {{count, number}} d’accompagnants · Envoi {{when}}',
     namelessNotAdded: 'L’ajout n’a pas abouti.',
     namelessNothingSaved: 'Rien n’a été enregistré.',
-    namelessAloneSaid: '{{action}}, Ajouter un invité, sans accompagnant, envoi à {{time}}',
-    namelessWithSaid_one:
-      '{{action}}, Ajouter un invité, {{count, number}} accompagnant, envoi à {{time}}',
-    namelessWithSaid_other:
-      '{{action}}, Ajouter un invité, {{count, number}} accompagnants, envoi à {{time}}',
-    namelessWithSaid_many:
-      '{{action}}, Ajouter un invité, {{count, number}} d’accompagnants, envoi à {{time}}',
-    leftAloneSaid: '{{action}}, {{name}}, envoi à {{time}}',
-    leftWithSaid_one: '{{action}}, {{name}} et {{count, number}} accompagnant, envoi à {{time}}',
-    leftWithSaid_other: '{{action}}, {{name}} et {{count, number}} accompagnants, envoi à {{time}}',
-    leftWithSaid_many:
-      '{{action}}, {{name}} et {{count, number}} d’accompagnants, envoi à {{time}}',
+    namelessAloneSaid: 'Ajouter un invité, sans accompagnant, envoi {{when}}',
+    namelessWithSaid_one: 'Ajouter un invité, {{count, number}} accompagnant, envoi {{when}}',
+    namelessWithSaid_other: 'Ajouter un invité, {{count, number}} accompagnants, envoi {{when}}',
+    namelessWithSaid_many: 'Ajouter un invité, {{count, number}} d’accompagnants, envoi {{when}}',
+    leftAloneSaid: '{{name}}, envoi {{when}}',
+    leftWithSaid_one: '{{name}} et {{count, number}} accompagnant, envoi {{when}}',
+    leftWithSaid_other: '{{name}} et {{count, number}} accompagnants, envoi {{when}}',
+    leftWithSaid_many: '{{name}} et {{count, number}} d’accompagnants, envoi {{when}}',
     show: 'Voir dans la liste',
     showSaid: 'Voir {{name}} dans la liste',
   },
@@ -241,34 +232,41 @@ const FORM = {
       'A Soirely não conseguiu confirmar a adição de {{name}}. Pode ficar para voltar a verificar.',
     stay: 'Ficar',
     leave: 'Sair',
-    leftAlone: '{{name}} · Envio às {{time}}',
-    leftWith_one: '{{name}} e {{count, number}} acompanhante · Envio às {{time}}',
-    leftWith_other: '{{name}} e {{count, number}} acompanhantes · Envio às {{time}}',
-    leftWith_many: '{{name}} e {{count, number}} de acompanhantes · Envio às {{time}}',
+    leftAlone: '{{name}} · Envio {{when}}',
+    leftWith_one: '{{name}} e {{count, number}} acompanhante · Envio {{when}}',
+    leftWith_other: '{{name}} e {{count, number}} acompanhantes · Envio {{when}}',
+    leftWith_many: '{{name}} e {{count, number}} de acompanhantes · Envio {{when}}',
     notAdded: 'Não foi possível adicionar {{name}}.',
-    nothingSaved: 'Envio às {{time}}. Nada foi guardado.',
-    namelessAlone: 'Adicionar convidado · Sem acompanhantes · Hora de envio: {{time}}',
-    namelessWith_one:
+    nothingSaved: 'Envio {{when}}. Nada foi guardado.',
+    namelessAlone: 'Adicionar convidado · Sem acompanhantes · Envio {{when}}',
+    namelessAlone_today: 'Adicionar convidado · Sem acompanhantes · Hora de envio: {{time}}',
+    namelessWith_one: 'Adicionar convidado · {{count, number}} acompanhante · Envio {{when}}',
+    namelessWith_other: 'Adicionar convidado · {{count, number}} acompanhantes · Envio {{when}}',
+    namelessWith_many: 'Adicionar convidado · {{count, number}} de acompanhantes · Envio {{when}}',
+    namelessWith_today_one:
       'Adicionar convidado · {{count, number}} acompanhante · Hora de envio: {{time}}',
-    namelessWith_other:
+    namelessWith_today_other:
       'Adicionar convidado · {{count, number}} acompanhantes · Hora de envio: {{time}}',
-    namelessWith_many:
+    namelessWith_today_many:
       'Adicionar convidado · {{count, number}} de acompanhantes · Hora de envio: {{time}}',
     namelessNotAdded: 'Não foi adicionado ninguém.',
     namelessNothingSaved: 'Nada foi guardado.',
-    namelessAloneSaid:
-      '{{action}}, Adicionar convidado, sem acompanhantes, hora de envio: {{time}}',
-    namelessWithSaid_one:
-      '{{action}}, Adicionar convidado, {{count, number}} acompanhante, hora de envio: {{time}}',
-    namelessWithSaid_other:
-      '{{action}}, Adicionar convidado, {{count, number}} acompanhantes, hora de envio: {{time}}',
+    namelessAloneSaid: 'Adicionar convidado, sem acompanhantes, envio {{when}}',
+    namelessAloneSaid_today: 'Adicionar convidado, sem acompanhantes, hora de envio: {{time}}',
+    namelessWithSaid_one: 'Adicionar convidado, {{count, number}} acompanhante, envio {{when}}',
+    namelessWithSaid_other: 'Adicionar convidado, {{count, number}} acompanhantes, envio {{when}}',
     namelessWithSaid_many:
-      '{{action}}, Adicionar convidado, {{count, number}} de acompanhantes, hora de envio: {{time}}',
-    leftAloneSaid: '{{action}}, {{name}}, envio às {{time}}',
-    leftWithSaid_one: '{{action}}, {{name}} e {{count, number}} acompanhante, envio às {{time}}',
-    leftWithSaid_other: '{{action}}, {{name}} e {{count, number}} acompanhantes, envio às {{time}}',
-    leftWithSaid_many:
-      '{{action}}, {{name}} e {{count, number}} de acompanhantes, envio às {{time}}',
+      'Adicionar convidado, {{count, number}} de acompanhantes, envio {{when}}',
+    namelessWithSaid_today_one:
+      'Adicionar convidado, {{count, number}} acompanhante, hora de envio: {{time}}',
+    namelessWithSaid_today_other:
+      'Adicionar convidado, {{count, number}} acompanhantes, hora de envio: {{time}}',
+    namelessWithSaid_today_many:
+      'Adicionar convidado, {{count, number}} de acompanhantes, hora de envio: {{time}}',
+    leftAloneSaid: '{{name}}, envio {{when}}',
+    leftWithSaid_one: '{{name}} e {{count, number}} acompanhante, envio {{when}}',
+    leftWithSaid_other: '{{name}} e {{count, number}} acompanhantes, envio {{when}}',
+    leftWithSaid_many: '{{name}} e {{count, number}} de acompanhantes, envio {{when}}',
     show: 'Ver na lista',
     showSaid: 'Ver {{name}} na lista',
   },
@@ -303,38 +301,29 @@ export function addedLine(t: Say, name: string, companions: number): string {
 }
 
 /** One guest's save. It has no name once the app no longer holds it, and is then called by the way it was made. */
-export interface SentGuest {
+export interface SentGuest extends SentWhen {
   name: string | null;
   companions: number;
-  time: string;
 }
 
-export function sentLine(t: Say, { name, companions: count, time }: SentGuest): string {
-  if (name == null)
-    return formSays(t, count === 0 ? 'namelessAlone' : 'namelessWith', { count, time });
-
-  return formSays(t, count === 0 ? 'leftAlone' : 'leftWith', { name, count, time });
-}
-
-/** The same, after the word of the button that is for it. */
-export function sentSaid(
+/** Portuguese has other words for a nameless save on the day it was sent, found by its `context`. */
+function sentWords(
   t: Say,
-  action: string,
-  { name, companions: count, time }: SentGuest,
+  { name, companions: count, day: context, time, when }: SentGuest,
+  aloud: '' | 'Said',
 ): string {
-  if (name == null)
-    return formSays(t, count === 0 ? 'namelessAloneSaid' : 'namelessWithSaid', {
-      action,
-      count,
-      time,
-    });
+  const key = `${name == null ? 'nameless' : 'left'}${count === 0 ? 'Alone' : 'With'}` as const;
 
-  return formSays(t, count === 0 ? 'leftAloneSaid' : 'leftWithSaid', {
-    action,
-    name,
-    count,
-    time,
-  });
+  return formSays(t, `${key}${aloud}`, { name, count, context, time, when });
+}
+
+export function sentLine(t: Say, guest: SentGuest): string {
+  return sentWords(t, guest, '');
+}
+
+/** The same, as it is said aloud. */
+export function sentSaid(t: Say, guest: SentGuest): string {
+  return sentWords(t, guest, 'Said');
 }
 
 export function removedLine(t: Say, name: string): string {

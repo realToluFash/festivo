@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import {
   type GestureResponderEvent,
   type LayoutChangeEvent,
@@ -24,7 +24,9 @@ import { eventNamed } from '../overviewStages/eventNamed.ts';
 import { PhotoArt } from './CoverArt.tsx';
 import { FootFade, KitMark, LOOK, type Sizes, StageLine, useBarFlash } from './CoverEditorKit.tsx';
 import { EditorBar } from './EditorBar.tsx';
+import { CUE_ACROSS, EventCue, useWayToEvent } from './EventCue.tsx';
 import {
+  COLUMN_GAP,
   DONE_LEAST,
   type Device,
   type Editor,
@@ -160,6 +162,8 @@ function Body({
   const phone = device === 'phone';
   const large = atAccessibilitySizes(useTextScale());
   const named = phone && large ? event : null;
+  const about = named == null ? null : eventNamed(named, language);
+  const { cue, onLine, ...way } = useWayToEvent(about);
   const heading = useArrival(editor.asking);
   const photo = PHOTOS[editor.photo];
   const resting = editorRests(editor);
@@ -234,7 +238,8 @@ function Body({
       <EditorBar
         title={W.editor}
         titleRef={heading}
-        about={named == null ? undefined : eventNamed(named, language)}
+        about={about ?? undefined}
+        beside={cue && { across: CUE_ACROSS, drawn: <EventCue {...cue} /> }}
         verb={{
           label: W.done,
           least: DONE_LEAST,
@@ -259,7 +264,12 @@ function Body({
         onHold={setHeldFrom}
         hidden={editor.asking}
       />
-      <UnderPhoto foot={foot} said={large ? (line?.words ?? null) : null} hidden={editor.asking}>
+      <UnderPhoto
+        {...way}
+        foot={foot}
+        said={large ? (line?.words ?? null) : null}
+        hidden={editor.asking}
+      >
         {large && line != null && <StageLine kind={line.kind} words={line.words} wide />}
         <View style={[styles.controls, resting && styles.rests]}>
           {!large && help}
@@ -281,7 +291,7 @@ function Body({
           {large && help}
         </View>
         {named != null && (
-          <View {...hiddenBehind(true)}>
+          <View {...hiddenBehind(true)} onLayout={onLine} testID="demo.coverEditor.editor.named">
             <EventNamed event={named} language={language} testID="demo.coverEditor.editor.event" />
           </View>
         )}
@@ -292,17 +302,22 @@ function Body({
 
 /** What stands under the photo: as tall as it needs, and scrolling once the photo is down to its frame. A line that comes in at its top is brought into sight. */
 function UnderPhoto({
+  scroll,
+  onRoom,
+  onOffset,
   foot,
   said,
   hidden,
   children,
 }: {
+  scroll: RefObject<ScrollViewInstance | null>;
+  onRoom: (room: number) => void;
+  onOffset: (offset: number) => void;
   foot: number;
   said: string | null;
   hidden: boolean;
   children: ReactNode;
 }) {
-  const scroll = useRef<ScrollViewInstance>(null);
   const reduced = useReducedMotion();
   const [{ box, content }, setSizes] = useState({ box: 0, content: 0 });
   const [offset, setOffset] = useState(0);
@@ -315,7 +330,7 @@ function UnderPhoto({
 
   useEffect(() => {
     if (said != null) scroll.current?.scrollTo({ y: 0, animated: !reduced });
-  }, [said, reduced]);
+  }, [said, reduced, scroll]);
 
   return (
     <View
@@ -329,9 +344,15 @@ function UnderPhoto({
         contentContainerStyle={[styles.underBody, { paddingBottom: foot }]}
         alwaysBounceVertical={false}
         scrollEventThrottle={32}
-        onLayout={(event) => measure({ box: event.nativeEvent.layout.height })}
+        onLayout={({ nativeEvent }) => {
+          measure({ box: nativeEvent.layout.height });
+          onRoom(nativeEvent.layout.height);
+        }}
         onContentSizeChange={(_, height) => measure({ content: height })}
-        onScroll={(event) => setOffset(event.nativeEvent.contentOffset.y)}
+        onScroll={({ nativeEvent }) => {
+          setOffset(nativeEvent.contentOffset.y);
+          onOffset(nativeEvent.contentOffset.y);
+        }}
         testID="demo.coverEditor.editor.under"
       >
         {children}
@@ -731,7 +752,7 @@ const styles = StyleSheet.create({
   line: { position: 'absolute', left: SIDE, right: SIDE, top: 10, alignItems: 'center' },
   under: { flexShrink: 1, minHeight: 0 },
   underScroll: { flexGrow: 0, flexShrink: 1 },
-  underBody: { gap: 8, paddingTop: 12, paddingHorizontal: SIDE },
+  underBody: { gap: COLUMN_GAP, paddingTop: 12, paddingHorizontal: SIDE },
   controls: { gap: 8 },
   low: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   lowPhone: { flexWrap: 'wrap', gap: 8 },

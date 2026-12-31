@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MessageGlyph } from '../../components/MessageMarks.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
+import { HeardAsOne } from '../../components/HeardAsOne.tsx';
 import { useArrival, useRise } from '../layerHooks.ts';
 import {
   AtFirstLine,
@@ -26,7 +27,7 @@ import {
   staysWords,
   timingWords,
 } from './automaticLines.ts';
-import { INK2, MoreFade, Prose } from './AutomaticParts.tsx';
+import { INK2, MoreFade, Prose, useDayHeld } from './AutomaticParts.tsx';
 import type { Cancelled, OffQuestion } from './automaticRules.ts';
 import { useWords } from './AutomaticSpeech.tsx';
 import { story } from './automaticWords.ts';
@@ -38,6 +39,7 @@ const EDGE = 16;
 export function OffDialog({ question, act }: { question: OffQuestion; act: (one: Act) => void }) {
   const speech = useWords();
   const { t } = speech;
+  const dayHeld = useDayHeld();
   const stacked = useStacked();
   const { width, height } = useWholeWindow();
   const { top, bottom } = useSafeAreaInsets();
@@ -93,7 +95,7 @@ export function OffDialog({ question, act }: { question: OffQuestion; act: (one:
                   <MessageGlyph name="clock" size={mark} ink={INK2} weight={2.2} />
                 </AtFirstLine>
                 <Words size={13} line={1.45} ink={INK2} figures accessible style={styles.grow}>
-                  {savedWords(speech, ask)}
+                  {dayHeld(savedWords(speech, ask), ask.day)}
                 </Words>
               </View>
             ))}
@@ -135,11 +137,7 @@ function CancelledRow({ send, reasons }: { send: Cancelled; reasons: boolean }) 
     : [];
 
   return (
-    <View
-      style={styles.row}
-      accessible
-      accessibilityLabel={[`${date}, ${to}`, ...lines].join('. ')}
-    >
+    <HeardAsOne said={[`${date}, ${to}`, ...lines].join('. ')} style={styles.row}>
       <View style={styles.rowHead}>
         <Words size={15} weight="semibold" figures>
           {date}
@@ -153,7 +151,7 @@ function CancelledRow({ send, reasons }: { send: Cancelled; reasons: boolean }) 
           {line}
         </Words>
       ))}
-    </View>
+    </HeardAsOne>
   );
 }
 

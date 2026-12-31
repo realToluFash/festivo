@@ -1,7 +1,21 @@
+import type { Show } from '@soirely/domain';
+
 import type { Opens, Saving } from '../replyBy/ReplyBySheet.tsx';
 import type { Channel } from '../writeToGuests/writeRules.ts';
+import { type EventFacts, WRITER } from '../writeToGuests/writeSample.ts';
+import { LONG_NAME } from '../writeToGuests/writeStates.ts';
 import type { Live, Trouble } from './automaticPaid.ts';
-import type { Guest, Message, Paid, Setup, Switch, Went } from './automaticRules.ts';
+import type { Receipt } from './automaticReceipt.ts';
+import type {
+  Guest,
+  Message,
+  Outcome,
+  Paid,
+  Setup,
+  Switch,
+  Went,
+  Written,
+} from './automaticRules.ts';
 import {
   BASE,
   type Changes,
@@ -10,6 +24,7 @@ import {
   PICKS_CLOSE,
   REPLY_BY,
   SEEN,
+  SHUTTLE,
   withChanges,
 } from './automaticSample.ts';
 
@@ -80,14 +95,46 @@ export const BOARD_OF = {
   'channels-not-allowed': null,
   'switch-event-state': null,
   'preview-in-french': null,
-  'reply-by': null,
+  'reply-by': '194',
   'reply-by-chosen': null,
-  'reply-by-refused': null,
+  'reply-by-refused': '195',
   'reply-by-now': null,
   'reply-by-not-saved': null,
   'reply-by-discard': null,
-  'reply-by-saved': null,
-  'reply-by-saves-slowly': null,
+  'reply-by-saves-slowly': '196',
+  'reply-by-saved': '197',
+  'reply-by-long-name': null,
+  'closed-at-once': null,
+  'closed-view-only': null,
+  'reply-by-reopens': null,
+  'closed-at-once-off': null,
+  'reply-by-reopens-off': null,
+  'before-sent-to-all': null,
+  who: '239',
+  'who-rule': '240',
+  'who-all': '241',
+  'who-filter': '242',
+  'who-address-added': '243',
+  'who-written': '248',
+  'who-not-now': '255',
+  'who-sent-again': '256',
+  'who-not-sent': '257',
+  'who-from-card': '260',
+  'who-several': '261',
+  'who-told': '269',
+  'who-view-only': '270',
+  'who-long-name': '272',
+  resend: '262',
+  'resend-by-email': '271',
+  'resend-long-name': '278',
+  'resend-long-name-by-email': '279',
+  'resend-people-changed': '280',
+  'resend-cost-changed': '281',
+  'resend-both-changed': '290',
+  'who-refuses': null,
+  'resend-people-change': null,
+  'resend-cost-changes': null,
+  'resend-both-change': null,
 } as const;
 
 /** Boards drawn again since, for the two upright layouts or, in a draft, for an iPad. */
@@ -96,6 +143,15 @@ export const REDRAWN: Readonly<Partial<Record<keyof typeof BOARD_OF, string>>> =
   draft: '52',
   'turning-off-before': '60',
   'turning-off-requested': '61',
+  'before-sent': '210',
+  'off-at-once': '211',
+};
+
+export const ALSO_ON: Readonly<Partial<Record<keyof typeof BOARD_OF, readonly string[]>>> = {
+  who: ['244', '246', '277'],
+  'who-all': ['245', '247'],
+  'who-address-added': ['258', '259', '277'],
+  'who-written': ['249', '250'],
 };
 
 /** What is drawn on Event forms' boards (sc-190515), not on these. */
@@ -104,7 +160,6 @@ export const EVENT_FORMS_BOARD_OF: Readonly<Partial<Record<keyof typeof BOARD_OF
   'reply-by-now': '46',
   'reply-by-not-saved': '26',
   'reply-by-discard': '32',
-  'reply-by-saved': 'close-up d',
 };
 
 export type StateKey = keyof typeof BOARD_OF;
@@ -129,9 +184,31 @@ export type Sheet =
   | { kind: 'replyBy'; opens?: Opens; saving?: Saving }
   | { kind: 'rules' };
 
+export interface OpensAt {
+  receipt: Receipt;
+  from: 'messages' | 'timeline';
+  show?: Show;
+  filter?: true;
+  /** The guest whose send again waits to be pressed, and whether it was, and did not go. */
+  offers?: string;
+  refused?: true;
+  resend?: { by?: readonly Channel[]; checked?: true };
+}
+
+/** What others do to the guest list while a resend is being looked over. */
+export interface Meanwhile {
+  changes?: Changes;
+  /** Whose first delivery is confirmed after all. */
+  confirms?: readonly string[];
+}
+
 export interface Start {
   setup: Setup;
   screen: 'messages' | 'timeline';
+  who?: OpensAt;
+  meanwhile?: Meanwhile;
+  /** The first send to one guest again does not go. */
+  losesSend?: true;
   loading: boolean;
   sheet: Sheet | null;
   asking: Message | null;
@@ -142,10 +219,12 @@ export interface Start {
   saveMs?: number;
   /** A reply-by date was saved just before. */
   dated?: true;
+  /** An event with another name than the sample's. */
+  event?: EventFacts;
   /** The first save of a reply-by date does not come through. */
   losesDate?: true;
   /** Where Channels was closed from: a phone's timeline at its end, or no further than Before you come's own row. */
-  place?: 'end' | 'row';
+  place?: 'end' | 'row' | 'guest';
 }
 
 type With = Omit<Partial<Setup>, 'switches' | 'guests'> & {
@@ -214,6 +293,8 @@ const SAID_NO = [
   'nadia-haddad',
 ];
 
+const TOLD_BEFORE = [...idsWhere((guest) => guest.standing === 'coming'), ...SAID_COMING];
+
 /** The event's morning: replies have closed, and Before you come went the day before. */
 const EVENT_MORNING: With = {
   now: SEEN.thu5Nov,
@@ -232,14 +313,109 @@ const EVENT_MORNING: With = {
     {
       message: 'before',
       day: '2026-11-04',
-      to: [...idsWhere((guest) => guest.standing === 'coming'), ...SAID_COMING],
+      to: TOLD_BEFORE,
       switches: BASE.switches,
     },
   ],
 };
 
+const UNREACHED = idsWhere(({ email, mobile }) => email == null && !mobile);
+const EVERYBODY_REACHED: With = {
+  ...EVENT_MORNING,
+  changes: { ...EVENT_MORNING.changes, ...each(UNREACHED, { email: 'guest@example.com' }) },
+  written: { ...SHUTTLE, had: each(UNREACHED, { email: null }) },
+};
+
+const ABIODUN = 'abiodun-salako';
+const ADAORA = 'adaora-nnamdi';
+const ALHAJI = 'alhaji-musa-bello';
+const AMAKA = 'amaka-eze';
+const ANDRE = 'andre-moreau';
+const CHIEF = 'chief-mrs-folasade-okonkwo-williams';
+const NEITHER = { email: null, mobile: false };
+/** Who it reached's own guests: none takes WhatsApp, and a few have one way alone. */
+const CONTACTS: Changes = {
+  ...each(
+    idsWhere(({ whatsApp }) => whatsApp),
+    { whatsApp: false },
+  ),
+  ...each(UNREACHED, { email: 'guest@example.com' }),
+  ...each([ADAORA, AMAKA, ANDRE], { mobile: false }),
+  [ALHAJI]: { email: null },
+};
+
+interface Told {
+  now?: string;
+  who?: Changes;
+  before?: Partial<Outcome>;
+  written?: Partial<Written>;
+}
+
+const whoIs = ({ now = '2026-11-05T09:44:00Z', who, before, written }: Told): With => ({
+  ...EVENT_MORNING,
+  now,
+  changes: { ...EVENT_MORNING.changes, ...CONTACTS, ...who },
+  went: (EVENT_MORNING.went ?? []).map((went) =>
+    went.message === 'before' ? { ...went, ...before } : went,
+  ),
+  written: { ...SHUTTLE, ...written },
+});
+
+const ONE_LEFT: Told = { who: { [ABIODUN]: NEITHER } };
+const ADDED_SINCE: Told = {
+  who: { [ABIODUN]: { mobile: false } },
+  before: { had: { [ABIODUN]: NEITHER } },
+  written: { had: { [ABIODUN]: NEITHER } },
+};
+const REACHED_ALL: Told = { ...ADDED_SINCE, before: {} };
+const AGAIN_AT = '2026-11-05T09:44:00Z';
+
+/** Whoever is told by SMS alone would take WhatsApp by now, so that each way tells somebody. */
+const severalLeft = (texted: string): Told => ({
+  now: '2026-11-05T10:04:00Z',
+  who: {
+    ...each([ABIODUN, ANDRE], NEITHER),
+    [texted]: { standing: 'coming', email: null, whatsApp: true },
+  },
+  before: {
+    ...(texted === ALHAJI ? {} : { to: TOLD_BEFORE.map((id) => (id === ALHAJI ? texted : id)) }),
+    had: {
+      ...each([ABIODUN, ANDRE], NEITHER),
+      [ADAORA]: { mobile: false },
+      [texted]: { whatsApp: false },
+    },
+    missed: { [ADAORA]: { email: { state: 'sent' } }, [texted]: { sms: { state: 'sent' } } },
+  },
+  written: { had: { [ABIODUN]: NEITHER, [ANDRE]: { email: 'andre.moreau@example.com' } } },
+});
+const SEVERAL_LEFT = severalLeft(ALHAJI);
+
+const PEOPLE_CHANGE: Meanwhile = {
+  changes: { [ABIODUN]: { email: 'abiodun.salako@example.com' } },
+  confirms: [ADAORA],
+};
+const COST_CHANGES: Meanwhile = { changes: { [ADAORA]: { mobile: true } } };
+const BOTH_CHANGE: Meanwhile = {
+  changes: { [ABIODUN]: { email: 'abiodun.salako@example.com', mobile: true } },
+  confirms: [ADAORA],
+};
+
+const who = (told: Told, opens: Partial<OpensAt> = {}, open: Partial<Start> = {}): Start =>
+  at(whoIs(told), {
+    screen: 'messages',
+    ...open,
+    who: { receipt: 'before', from: 'messages', ...opens },
+  });
+const resend = (
+  told: Told,
+  opens: NonNullable<OpensAt['resend']> = {},
+  open: Partial<Start> = {},
+): Start => who(told, { resend: opens }, open);
+
 const FIRST_DAY = '2026-11-05';
 const YESTERDAY = '2026-10-23';
+const CLOSED_AT_ONCE: With = { replyBy: YESTERDAY, closedAtOnce: '2026-10-24' };
+const CLOSED_AND_OFF: With = { ...CLOSED_AT_ONCE, switches: { reminders: false } };
 
 const PAID: readonly Paid[] = ['remindersSms', 'remindersWhatsApp', 'beforeTexts'];
 const BEFORE_LOST: Partial<Start> = { troubles: { beforeTexts: 'notSaved' }, place: 'end' };
@@ -420,6 +596,71 @@ export const STARTS: Readonly<Record<StateKey, () => Start>> = {
       { sheet: { kind: 'replyBy', opens: { day: REPLY_BY }, saving: 'failed' } },
     ),
   'reply-by-discard': () => replyBy({ day: REPLY_BY, shows: 'discard' }),
-  'reply-by-saved': () => at({}, { dated: true }),
   'reply-by-saves-slowly': () => replyBy({ day: REPLY_BY }, { losesDate: true, saveMs: 4000 }),
+  'reply-by-saved': () => at({}, { dated: true }),
+  'reply-by-long-name': () => replyBy({ day: REPLY_BY }, { event: LONG_NAME }),
+  'closed-at-once': () => at(CLOSED_AT_ONCE),
+  'closed-view-only': () => at({ ...EVENT_MORNING, may: { manage: false, editReplyBy: false } }),
+  'reply-by-reopens': () =>
+    at(CLOSED_AT_ONCE, { sheet: { kind: 'replyBy', opens: { day: REPLY_BY } } }),
+  'closed-at-once-off': () => at(CLOSED_AND_OFF),
+  'reply-by-reopens-off': () =>
+    at(CLOSED_AND_OFF, { sheet: { kind: 'replyBy', opens: { day: REPLY_BY } } }),
+  'before-sent-to-all': () => at(EVERYBODY_REACHED),
+  who: () => who(ONE_LEFT),
+  'who-rule': () => who(ONE_LEFT, { show: 'notReached' }, { place: 'end' }),
+  'who-all': () => who(REACHED_ALL),
+  'who-filter': () => who(ONE_LEFT, { filter: true }),
+  'who-address-added': () => who(ADDED_SINCE, { offers: ABIODUN }, { place: 'guest' }),
+  'who-written': () =>
+    who(
+      {
+        written: { missed: { [AMAKA]: { email: { state: 'bounced', code: '5.1.1' } } } },
+        before: { missed: { [AMAKA]: { email: { state: 'bounced', code: '5.1.1' } } } },
+      },
+      { receipt: 'written' },
+    ),
+  'who-not-now': () => who(ADDED_SINCE, {}, { place: 'guest' }),
+  'who-sent-again': () =>
+    who({
+      ...ADDED_SINCE,
+      before: {
+        ...ADDED_SINCE.before,
+        again: [{ guest: ABIODUN, channel: 'email', at: AGAIN_AT }],
+      },
+    }),
+  'who-not-sent': () => who(ADDED_SINCE, { offers: ABIODUN, refused: true }, { place: 'guest' }),
+  'who-from-card': () => who(ONE_LEFT, { from: 'timeline' }, { screen: 'timeline' }),
+  'who-several': () => who(SEVERAL_LEFT),
+  'who-told': () =>
+    who({ ...ONE_LEFT, before: { told: { [ABIODUN]: { by: WRITER, at: AGAIN_AT } } } }),
+  'who-view-only': () => {
+    const start = who(ONE_LEFT);
+
+    return { ...start, setup: { ...start.setup, may: { manage: false, editReplyBy: false } } };
+  },
+  'who-long-name': () =>
+    who(
+      {
+        who: { [CHIEF]: { standing: 'coming', mobile: false } },
+        before: {
+          to: TOLD_BEFORE.map((id) => (id === ABIODUN ? CHIEF : id)),
+          had: { [CHIEF]: NEITHER },
+        },
+      },
+      { offers: CHIEF },
+      { place: 'guest' },
+    ),
+  resend: () => resend(SEVERAL_LEFT),
+  'resend-by-email': () => resend(SEVERAL_LEFT, { by: ['email'] }),
+  'resend-long-name': () => resend(severalLeft(CHIEF)),
+  'resend-long-name-by-email': () => resend(severalLeft(CHIEF), { by: ['email'] }),
+  'resend-people-changed': () =>
+    resend(SEVERAL_LEFT, { checked: true }, { meanwhile: PEOPLE_CHANGE }),
+  'resend-cost-changed': () => resend(SEVERAL_LEFT, { checked: true }, { meanwhile: COST_CHANGES }),
+  'resend-both-changed': () => resend(SEVERAL_LEFT, { checked: true }, { meanwhile: BOTH_CHANGE }),
+  'who-refuses': () => who(ADDED_SINCE, { offers: ABIODUN }, { place: 'guest', losesSend: true }),
+  'resend-people-change': () => resend(SEVERAL_LEFT, {}, { meanwhile: PEOPLE_CHANGE }),
+  'resend-cost-changes': () => resend(SEVERAL_LEFT, {}, { meanwhile: COST_CHANGES }),
+  'resend-both-change': () => resend(SEVERAL_LEFT, {}, { meanwhile: BOTH_CHANGE }),
 };

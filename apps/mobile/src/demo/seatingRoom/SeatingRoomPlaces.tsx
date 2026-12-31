@@ -1,12 +1,6 @@
 import type { SeatingPlan } from '@soirely/api-client';
 import { memo } from 'react';
-import {
-  type LayoutChangeEvent,
-  Pressable,
-  StyleSheet,
-  View,
-  type ViewInstance,
-} from 'react-native';
+import { type LayoutChangeEvent, StyleSheet, View, type ViewInstance } from 'react-native';
 import type { Ref } from 'react';
 
 import { SECTION_INK, SeatIcon, ShapeTile } from '../../components/seating/SeatingMarks.tsx';
@@ -28,6 +22,7 @@ import {
   useStacked,
   useTextScale,
 } from '../overviewStages/StageMarks.tsx';
+import { Pressable } from '../pressedRow.tsx';
 import { INK2, Pill, Rule, Slice, WideAction, shared } from './SeatingRoomParts.tsx';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
 import { asideWords, shortLine, story, tied } from './seatingRoomWords.ts';

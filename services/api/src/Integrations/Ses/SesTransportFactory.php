@@ -17,7 +17,8 @@ final class SesTransportFactory extends AbstractTransportFactory
     public function create(#[SensitiveParameter] Dsn $dsn): TransportInterface
     {
         return new SesTransport(
-            new SesClient(SesAccount::configurationOf($dsn), null, $this->client, $this->logger),
+            // Without our logger: the client logs SES's own words, which can name the address.
+            new SesClient(SesAccount::configurationOf($dsn), null, $this->client),
             $this->dispatcher,
             $this->logger,
         );

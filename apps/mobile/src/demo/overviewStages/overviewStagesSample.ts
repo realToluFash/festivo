@@ -86,6 +86,8 @@ export interface Told {
   serviceDemo: RoomStateName | null;
   /** Whether the room the Seating demo draws has a chair for everybody who sits at this minute. */
   seatingDemo: boolean;
+  /** The event's own colours, where they are not the drawn ones. */
+  colours?: readonly [string, string];
 }
 
 export interface StageSample extends Told {
@@ -510,6 +512,9 @@ export function notGuestsOf({ event, staff }: Told): ReadonlySet<string> {
   ]);
 }
 
+const ADESEWA = 'Adesewa Oluwadamilola Adeyemi-Balogun';
+const ADESEWA_IN_GARDEN = changed(ROSTER, 'chidi', { name: ADESEWA });
+
 export const TOLD: Record<StageState, Told> = {
   setup: { ...SETUP, event: { ...DRAFT } },
   setupNoHost: { ...SETUP, event: { ...DRAFT, hosts: [] } },
@@ -556,6 +561,11 @@ export const TOLD: Record<StageState, Told> = {
   dayCoverLead: DAY,
   dayVacated: { ...DAY, staff: BISI_ON_BAR.staff },
   dayVacatedStale: { ...DAY, staff: BISI_ON_BAR.staff },
+  dayLongLate: { ...DAY, staff: changed(ROSTER, 'tariq', { name: ADESEWA }) },
+  dayCoverOpen: DAY,
+  dayCoverLong: { ...DAY, staff: ADESEWA_IN_GARDEN },
+  dayNarrow: DAY,
+  dayNarrowCoverOffline: { ...DAY, staff: ADESEWA_IN_GARDEN, offlineAsOf: '18:12' },
   dayBeforeMidnight: BEFORE_MIDNIGHT,
   dayAtMidnight: { ...BEFORE_MIDNIGHT, now: '2026-11-06T00:00:00Z' },
   dayFiveKinds: { ...DAY, waiting: 1 },
@@ -690,10 +700,19 @@ export const WINDOWS: Partial<Record<StageState, PhoneWindow>> = {
   makeLiveByOther200: SMALL_WINDOW,
 };
 
+/** How wide an iPad draws Who's here in these states: the narrowest window another app leaves it beside. */
+export const NARROWED: Partial<Record<StageState, number>> = {
+  dayNarrow: 507,
+  dayNarrowCoverOffline: 507,
+};
+
 /** The states that open with Cover's sheet already open, on a station and with somebody chosen. */
 export const COVERING: Partial<Record<StageState, { station: string; chosen: string }>> = {
   dayCoverOffline: { station: 'Bar', chosen: 'ifeoma' },
   dayCoverLead: { station: 'Bar', chosen: 'bisi' },
+  dayCoverOpen: { station: 'Bar', chosen: 'ifeoma' },
+  dayCoverLong: { station: 'Bar', chosen: 'chidi' },
+  dayNarrowCoverOffline: { station: 'Bar', chosen: 'chidi' },
 };
 
 function dateOf(day: string): string {
@@ -708,7 +727,7 @@ function arrivedOf(told: Told, to: Figure['to']): Figure[] {
       key: 'arrived',
       label: 'Arrived',
       value: String(told.arrived),
-      line: `of ${told.guests.coming}`,
+      line: told.guests.coming === 0 ? null : `of ${told.guests.coming}`,
       to,
     },
   ];
@@ -831,6 +850,7 @@ function needsOf(told: Told, stage: Stage): Needs {
       tasks: told.tasks,
       replyBy: told.replyBy,
       reader: told.reader,
+      today: wallDay(told.now, told.event.timeZone),
     });
   if (stage !== 'day') return { rows: [], count: 0, failed: null };
 
@@ -849,7 +869,8 @@ function needsOf(told: Told, stage: Stage): Needs {
 function peopleOf(told: Told, stage: Stage): StageSample['people'] {
   const { guests, event } = told;
   if (stage === 'setup') return { strong: null, line: `${guests.list} on the list` };
-  if (stage === 'planning') return { strong: null, line: `Hosts · ${event.hosts.join(' and ')}` };
+  if (stage === 'planning' || guests.invited === 0)
+    return { strong: null, line: `Hosts · ${event.hosts.join(' and ')}` };
 
   return { strong: `${guests.coming} coming`, line: `of ${guests.invited} invited` };
 }

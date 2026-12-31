@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { bandFit, bandPieces } from './bandFit.ts';
+import { bandFit, bandHeights, bandPieces, bandRows, withStatus } from './bandFit.ts';
 
 function fitted(
   band: number,
@@ -68,4 +68,34 @@ describe('the offline band, as OfflineBandFit draws it', () => {
     expect(fitted(353, 16, 62, [beside, 0, 0]).place).toBe('line');
     expect(fitted(353, 16, 62, [beside + 0.2, 48, 92]).place).toBe('two');
   });
+});
+
+describe('how much room the band takes over a page', () => {
+  it('is told by its rows, with Try again on one of its own under the words', () => {
+    const rows = [
+      [142, 48, 92],
+      [230, 86, 128],
+      [280, 118, 160],
+      [400, 118, 214],
+      [820, 300, 460],
+    ] as const;
+
+    expect(rows.map((widths) => bandRows(fitted(353, 29, 62, widths)))).toEqual([1, 2, 2, 3, 4]);
+  });
+
+  it('has its line and its Try again on one middle', () => {
+    expect(bandHeights(1, 44)).toEqual({ drawn: 18.2, pill: 32, middle: 22 });
+    const { pill, middle } = bandHeights(2, 44);
+
+    expect([Math.round(pill), Math.round(middle * 2)]).toEqual([51, 59]);
+  });
+});
+
+it('takes another status before its dot, and keeps its time', () => {
+  const words = 'Sem ligação · atualizado: 09:36';
+
+  expect(withStatus(words, 'Continua sem ligação')).toBe(
+    'Continua sem ligação · atualizado: 09:36',
+  );
+  expect(withStatus(words, undefined)).toBe(words);
 });

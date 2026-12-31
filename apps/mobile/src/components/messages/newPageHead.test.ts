@@ -27,7 +27,9 @@ describe('New message’s head (sc-32077, on ux’s #117841 on sc-93683)', () =>
   });
 
   it('takes the frame’s bell, title and tab bar away while it shows', () => {
-    expect(messages).toContain("const ownBar = phone && open?.kind === 'new';");
+    expect(messages).toContain(
+      "const ownBar = phone && (open?.kind === 'new' || givingWay != null);",
+    );
     expect(screen).toContain('const ownBar = phone && messages && messagesBack?.ownBar === true;');
     expect(screen).toContain('ownChrome={ownBar}');
   });

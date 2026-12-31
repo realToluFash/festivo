@@ -473,6 +473,7 @@ describe('a label goes only where a screen reader lands', () => {
     expect(labelsNobodyLandsOn("<View style={s} accessible accessibilityLabel={t('a')}>")).toEqual(
       [],
     );
+    expect(labelsNobodyLandsOn("<View {...heardOnly()} accessibilityLabel={t('a')}>")).toEqual([]);
     expect(
       labelsNobodyLandsOn(
         "<ScrollView\n  onLayout={(e) => f(e)}\n  accessibilityLabel={t('a')}\n>",
@@ -504,6 +505,14 @@ describe('a screen reader reaches each button in a group', () => {
         '<View accessible={shown}>\n  <Text>{words}</Text>\n  <Pressable onPress={x} />\n</View>',
       ),
     ).toEqual([3]);
+    expect(
+      pressablesInAccessibleViews('<View {...heardOnly()}>\n  <Pressable onPress={x} />\n</View>'),
+    ).toEqual([2]);
+    expect(
+      pressablesInAccessibleViews(
+        '<HeardAsOne said={words}>\n  <View>\n  </View>\n  <Pressable onPress={x} />\n</HeardAsOne>\n<Pressable onPress={x} />',
+      ),
+    ).toEqual([4]);
     expect(
       pressablesInAccessibleViews(
         '<View accessible />\n<View style={a > b ? s : t}>\n  <Pressable onPress={x} />\n</View>',
@@ -1870,19 +1879,19 @@ function labelsNobodyLandsOn(text: string): number[] {
     (match) => {
       const markup = text.slice(match.index, tagEnd(text, match.index));
       const labelled = /\b(accessibilityLabel|aria-label)=/u.test(markup);
-      const accessible = /\baccessible(?!=\{false\})\b/u.test(markup);
+      const accessible = /\baccessible(?!=\{false\})\b|\{\.\.\.heardOnly\(\)\}/u.test(markup);
 
       return labelled && !accessible ? [text.slice(0, match.index).split('\n').length] : [];
     },
   );
 }
 
-/** The line of every Pressable inside a View that iOS reads as one item. */
+/** The line of every Pressable inside a View or HeardAsOne that a screen reader reads as one item. */
 function pressablesInAccessibleViews(text: string): number[] {
   const inside: number[] = [];
   const views: boolean[] = [];
 
-  for (const match of text.matchAll(/(?<![\w.])<(\/?)(View|Pressable)\b/gu)) {
+  for (const match of text.matchAll(/(?<![\w.])<(\/?)(View|HeardAsOne|Pressable)\b/gu)) {
     if (match[2] === 'Pressable') {
       if (match[1] === '' && views.includes(true)) {
         inside.push(text.slice(0, match.index).split('\n').length);
@@ -1897,7 +1906,8 @@ function pressablesInAccessibleViews(text: string): number[] {
 
     const markup = text.slice(match.index, tagEnd(text, match.index));
     views.push(
-      /\baccessible(?=[\s>])/u.test(markup) ||
+      match[2] === 'HeardAsOne' ||
+        /\baccessible(?=[\s>])|\{\.\.\.heardOnly\(\)\}/u.test(markup) ||
         ![null, '{false}'].includes(propValue(markup, 'accessible')),
     );
   }

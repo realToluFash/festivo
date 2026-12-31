@@ -7,6 +7,7 @@ import { type Contains, type DishAllergen, DISH_ALLERGENS, listOf } from './menu
 import { MENU_EVENT } from './menuServed.ts';
 import { dayWords } from './picksClose.ts';
 import type { DemoLink } from './settings.ts';
+import { allClosedWorld, closedOnlyWorld, oneLeftWorld, writeWorld } from './writeToThemSample.ts';
 
 /** sc-3909's See picks (board SeePicks, drawn into page 32's Menu): every person coming in exactly one state per course, the figures adding up to the room, and the host choosing for a guest. */
 export type Access = 'manage' | 'read' | 'counts';
@@ -45,6 +46,8 @@ export interface DishPick {
 export interface Changed {
   kind: 'changed';
   picked: string;
+  /** An allergen added to the dish they had, so the host sees them too, though they can still pick again (sc-216604). */
+  clash?: readonly DishAllergen[];
 }
 
 /** What is stored for a person on a course; nothing stored is not chosen. */
@@ -58,6 +61,8 @@ export interface PicksWorld {
   held: number;
   today: string;
   chooseBy: Readonly<Record<string, string>>;
+  /** The courses whose picks have closed with no default to give (sc-3905). */
+  closed?: readonly string[];
 }
 
 export type Excluded = { kind: 'allergy' } | { kind: 'diet'; diet: Diet | 'other' };
@@ -130,6 +135,10 @@ export const SW = {
   chooseWhoAria: (variant: string, dish: string) => `Choose who gets ${variant}, ${dish}`,
   whoHasnt: 'Who hasn’t picked',
   whoHasntNone: 'Everyone coming has picked every course, or is with the host above.',
+  whoHasntOn: (course: string) => `Who hasn’t picked · ${course}`,
+  whoHasntNoneOn: (course: string) =>
+    `Everyone coming has picked ${course}, or is with the host above.`,
+  writeToThem: 'Write to them',
   replied: (name: string, n: number) => `Replied by ${name} · ${people(n)}`,
   notChosenOn: (courses: string) => `Not chosen: ${courses}`,
   changedOn: (course: string, dish: string) => `Menu changed: ${course} · picked ${dish}`,
@@ -210,6 +219,13 @@ export const numberIn = (n: number, locale = 'en'): string => n.toLocaleString(l
 /** Rounds down, so 100% shows only when everyone is in. */
 export const percentOf = (n: number, room: number): number =>
   room === 0 ? 0 : Math.floor((n * 100) / room);
+
+/** Whether guests can no longer pick on this course themselves (sc-3905). */
+export function isClosed(world: PicksWorld, courseId: string): boolean {
+  const chooseBy = world.chooseBy[courseId];
+
+  return world.closed?.includes(courseId) === true || (chooseBy != null && world.today > chooseBy);
+}
 
 export const shownCourses = (world: PicksWorld): readonly EvCourse[] =>
   world.courses.filter((course) => course.dishes.length > 0);
@@ -528,7 +544,22 @@ export function needsHost(world: PicksWorld): HostLine[] {
     shownCourses(world).flatMap((course) => {
       const spot = spotOf(world, course, person);
 
-      return spot.kind === 'host' ? [{ person, course, reason: spot.reason }] : [];
+      if (spot.kind === 'host') return [{ person, course, reason: spot.reason }];
+
+      return spot.kind === 'changed' && spot.clash != null
+        ? [
+            {
+              person,
+              course,
+              reason: {
+                kind: 'allergy',
+                dish: spot.picked,
+                allergens: spot.clash,
+                notStated: false,
+              },
+            },
+          ]
+        : [];
     }),
   );
 }
@@ -577,17 +608,23 @@ function waitingOf(world: PicksWorld, person: Person): WaitingPerson {
 const isExcluded = (one: WaitingPerson): boolean =>
   one.open.some((course) => course.excluded != null);
 
-export function neverGiven(world: PicksWorld): WaitingPerson[] {
-  return world.people.map((person) => waitingOf(world, person)).filter(isExcluded);
+/** On one course's own list, only the people missing that course. */
+const missing = (one: WaitingPerson, courseId: string | null): boolean =>
+  courseId == null || one.courses.some((course) => course.id === courseId);
+
+export function neverGiven(world: PicksWorld, courseId: string | null = null): WaitingPerson[] {
+  return world.people
+    .map((person) => waitingOf(world, person))
+    .filter((one) => isExcluded(one) && missing(one, courseId));
 }
 
 /** Who hasn't picked, by who replied; a person never given a default is in `neverGiven` instead. */
-export function whoHasnt(world: PicksWorld): Waiting[] {
+export function whoHasnt(world: PicksWorld, courseId: string | null = null): Waiting[] {
   return world.parties.flatMap((party) => {
     const open = world.people
       .filter((person) => person.party === party.id)
       .map((person) => waitingOf(world, person))
-      .filter((one) => one.courses.length > 0 && !isExcluded(one));
+      .filter((one) => one.courses.length > 0 && !isExcluded(one) && missing(one, courseId));
 
     return open.length === 0 ? [] : [{ party, people: open }];
   });
@@ -1033,10 +1070,26 @@ export interface PicksStart {
   system: System | null;
   opened: Opened | null;
   demo: boolean;
+  /** sc-216604: messages.manage, on an event that can send. */
+  writes: boolean;
+  /** The last party that could answer does so before Write to them is pressed, or while New message is open. */
+  finishes: 'before' | 'while' | null;
+  /** Opens on New message, Write to them already pressed. */
+  composing: boolean;
 }
 
 function start(o: Partial<PicksStart> & { name: string; note: string }): PicksStart {
-  return { world: samplePicks(), access: 'manage', system: null, opened: null, demo: false, ...o };
+  return {
+    world: samplePicks(),
+    access: 'manage',
+    system: null,
+    opened: null,
+    demo: false,
+    writes: o.access == null || o.access === 'manage',
+    finishes: null,
+    composing: false,
+    ...o,
+  };
 }
 
 const KOJO_KIDS: Opened = {
@@ -1052,6 +1105,54 @@ const STATES = {
       name: 'See picks, populated, with Guests manage',
       note: 'The room of 48: the starter asks guests nothing, and Kwame, Kojo and Elena, whose allergies rule it out, wait under Needs the host; Main and Dessert are chosen. Needs the host first, then each course, then Who hasn’t picked.',
       demo: true,
+    }),
+  writeAll: () =>
+    start({
+      name: 'Write to them, all courses',
+      note: 'Starter closed, Main and Dessert open. Write to them chooses Bisi, Lucía and Kwame, one lead for each party that can still pick. Camille’s party is missing only the closed Starter, so it is left out. Kwame is asked again after milk was added to the Chin chin he picked, and is under Needs the host too.',
+      world: writeWorld(),
+      demo: true,
+    }),
+  writeOpened: () =>
+    start({
+      name: 'New message, opened by Write to them',
+      note: 'Choose guests · 3, Subject and Message blank, focus in Subject, and ‹ See picks above To.',
+      world: writeWorld(),
+      demo: true,
+      composing: true,
+    }),
+  writeNobody: () =>
+    start({
+      name: 'Nobody who can still pick: no Write to them',
+      note: 'Hugo is missing only the closed Starter. Choose for them stays.',
+      world: closedOnlyWorld(),
+    }),
+  writeAllClosed: () =>
+    start({
+      name: 'Every course closed: no Write to them',
+      note: 'The list the all-closed Menu’s Who hasn’t picked opens. The names stay, and Choose for them stays.',
+      world: allClosedWorld(),
+    }),
+  writeCannot: () =>
+    start({
+      name: 'Without messages.manage, or on an event that can’t send: no Write to them',
+      note: 'The two look the same. Choose for them stays, on its own permission.',
+      world: writeWorld(),
+      writes: false,
+    }),
+  writeLastBefore: () =>
+    start({
+      name: 'The last party answers just before Write to them is pressed',
+      note: 'No composer opens: the list comes back without the button, focus on its heading.',
+      world: oneLeftWorld(),
+      finishes: 'before',
+    }),
+  writeLastWhile: () =>
+    start({
+      name: 'The last party answers while New message is open',
+      note: '‹ See picks comes back to the list without the button, focus on its heading.',
+      world: oneLeftWorld(),
+      finishes: 'while',
     }),
   picksReadOnly: () =>
     start({
@@ -1295,8 +1396,9 @@ export const isPicksState = (raw: string | null): raw is PicksStateName =>
 
 export const picksStart = (name: PicksStateName): PicksStart => STATES[name]();
 
-export const picksAt = (state: PicksStateName): string =>
-  `/demo/events/${MENU_EVENT}/menu?state=${state}`;
+/** With a course, its own list, as the Menu's Who hasn't picked opens it. */
+export const picksAt = (state: PicksStateName, courseId: string | null = null): string =>
+  `/demo/events/${MENU_EVENT}/menu?state=${state}${courseId == null ? '' : `&course=${courseId}`}`;
 
 const link = (state: PicksStateName): DemoLink => ({
   to: picksAt(state),
@@ -1327,6 +1429,28 @@ export const PICKS_PAGES: readonly { name: string; states: readonly DemoLink[] }
         'picksMenuChanged',
       ] as const
     ).map(link),
+  },
+  {
+    name: 'Write to them, from Who hasn’t picked (sc-216604)',
+    states: [
+      { to: coursesAt('menuWrite'), name: 'The menu, Who hasn’t picked on each open course' },
+      link('writeAll'),
+      { to: picksAt('writeAll', 'k2'), name: 'Main’s own list: one guest' },
+      { to: picksAt('writeAll', 'k3'), name: 'Dessert’s own list: three guests' },
+      { to: picksAt('writeAll', 'k1'), name: 'Starter’s own list, closed: no Write to them' },
+      { to: picksAt('writeLastWhile', 'k2'), name: 'Main’s own list, open with nobody missing' },
+      { to: picksAt('writeAllClosed', 'k2'), name: 'Main’s own list, closed: no Write to them' },
+      ...(
+        [
+          'writeOpened',
+          'writeNobody',
+          'writeAllClosed',
+          'writeCannot',
+          'writeLastBefore',
+          'writeLastWhile',
+        ] as const
+      ).map(link),
+    ],
   },
   {
     name: 'Choose for them',

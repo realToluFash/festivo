@@ -7,6 +7,8 @@ import type { Start } from './automaticStates.ts';
 const READ_MS = 700;
 const SAVE_MS = 900;
 
+const comes = (key: number): Act => ({ do: 'who', act: { do: 'comes', key } });
+
 /** One live schedule: a save and a read each come back a little later, and to whatever is open by then. */
 export function useAutomatic(
   start: Start,
@@ -40,6 +42,19 @@ export function useAutomatic(
   useEffect(() => {
     if (dating) later(saveMs, () => act({ do: 'dateLands' }));
   }, [dating, saveMs, later]);
+  const { waits: pressed, resend } = flow.who ?? {};
+  const pressedKey = pressed?.key;
+  const countKey = resend?.waits?.for === 'count' ? resend.waits.key : null;
+  const checkKey = resend?.waits?.for === 'check' ? resend.waits.key : null;
+  useEffect(() => {
+    if (pressedKey != null) later(saveMs, () => act(comes(pressedKey)));
+  }, [pressedKey, saveMs, later]);
+  useEffect(() => {
+    if (countKey != null) later(READ_MS, () => act(comes(countKey)));
+  }, [countKey, later]);
+  useEffect(() => {
+    if (checkKey != null) later(saveMs, () => act(comes(checkKey)));
+  }, [checkKey, saveMs, later]);
   useEffect(() => {
     for (const key of Object.keys(saving) as Switch[]) {
       if (out.current.has(key)) continue;

@@ -21,7 +21,6 @@ import {
   type Stations,
   type StationsStart,
   PASS,
-  ROSTER,
   STATIONS_EVENT,
   SW,
   addPlace,
@@ -38,6 +37,7 @@ import {
   placesOf,
   removeLine,
   removePlace,
+  rosterOf,
   renamePlace,
   sectionsOf,
   setDishedAt,
@@ -401,7 +401,7 @@ function StationsView({
                         onChange={setFloorPick}
                         options={[
                           { value: '', label: SW.choosePerson },
-                          ...ROSTER.map((one) => ({
+                          ...rosterOf(state).map((one) => ({
                             value: one.id,
                             label: `${one.name} · ${one.job}`,
                           })),
@@ -862,7 +862,7 @@ function PeoplePanel({
           </p>
         </div>
         <ul className="sn-roster" aria-label={SW.rosterLabel}>
-          {ROSTER.map((one) => {
+          {rosterOf(state).map((one) => {
             const at = stationOf(state, one.id);
             const here = at?.id === station.id;
             const where = here ? `On ${station.name}` : at == null ? SW.noStation : `On ${at.name}`;

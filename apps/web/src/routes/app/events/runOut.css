@@ -64,6 +64,10 @@
   outline-offset: 2px;
 }
 
+.rout-title > svg {
+  flex: none;
+}
+
 .rout-close {
   display: inline-flex;
   flex: none;
@@ -223,6 +227,7 @@
 }
 
 .rout-now > svg {
+  flex: none;
   color: var(--colorAccentText);
 }
 

@@ -5,6 +5,7 @@ import { TurningMark } from '../../components/Summary.tsx';
 import { readOut } from '../../components/ReadOut.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { type KitGlyph, KitMark } from '../coverEditor/CoverEditorKit.tsx';
+import { HeardAsOne } from '../../components/HeardAsOne.tsx';
 import {
   AtFirstLine,
   CardHeading,
@@ -17,6 +18,7 @@ import type { BodyHandle } from '../writeToGuests/WriteLayer.tsx';
 import { Card, WideButton } from '../writeToGuests/WriteParts.tsx';
 import type { Channel } from '../writeToGuests/writeRules.ts';
 import { EVENT } from '../writeToGuests/writeSample.ts';
+import { useSpeech } from '../writeToGuests/WriteSpeech.tsx';
 import type { Act, Flow, Layer } from './automaticFlow.ts';
 import { nameOf, rulesWords, whenItGoes } from './automaticLines.ts';
 import { INK2, Prose, SmallHead } from './AutomaticParts.tsx';
@@ -45,6 +47,7 @@ export function PreviewSheet({
   act: (one: Act) => void;
 }) {
   const { t } = useWords();
+  const { name } = useSpeech().event;
   const { setup } = flow.live;
   const { message, read, rules } = layer;
   const [opensAtRules] = useState(rules && flow.reads === 0);
@@ -92,7 +95,7 @@ export function PreviewSheet({
         </View>
         {ready ? (
           <Received
-            rendered={renderedFor(setup, message, previewed, channel, factsOf(previewed))}
+            rendered={renderedFor(setup, message, previewed, channel, factsOf(previewed, name))}
             language={previewed.language}
           />
         ) : (
@@ -113,8 +116,8 @@ export function PreviewSheet({
   );
 }
 
-const factsOf = (previewed: Previewed) => ({
-  name: EVENT.name,
+const factsOf = (previewed: Previewed, name: string) => ({
+  name,
   hosts: EVENT.hosts,
   venue: EVENT.venue,
   table: previewed.kind === 'guest' ? tableOf(previewed.guest.id) : null,
@@ -170,12 +173,16 @@ function NotYet({ failed, onAgain }: { failed: boolean; onAgain: () => void }) {
   if (!failed)
     return (
       <Card style={styles.state}>
-        <View style={styles.loading} accessible accessibilityState={{ busy: true }}>
+        <HeardAsOne
+          said={story(t, 'previewLoading')}
+          style={styles.loading}
+          accessibilityState={{ busy: true }}
+        >
           <TurningMark side={turning} />
           <Words size={15} line={1.4} ink={INK2} style={styles.shrink}>
             {story(t, 'previewLoading')}
           </Words>
-        </View>
+        </HeardAsOne>
       </Card>
     );
 

@@ -5,17 +5,40 @@ import { cardOf, estimateOf, summaryOf, warningsOf } from './automaticPaid.ts';
 import { previewOf } from './automaticPreview.ts';
 import { MESSAGES, aheadOf, cancelledBy, offQuestion, railOf } from './automaticRules.ts';
 import { BASE, GUESTS } from './automaticSample.ts';
-import { BOARD_OF, REDRAWN, STARTS, STATE_KEYS, stateHref, stateKeyOf } from './automaticStates.ts';
+import {
+  ALSO_ON,
+  BOARD_OF,
+  REDRAWN,
+  STARTS,
+  STATE_KEYS,
+  stateHref,
+  stateKeyOf,
+} from './automaticStates.ts';
 
 describe('the states', () => {
-  it('has one for each of the 63 boards, and none for the two retired', () => {
-    const numbers = Array.from({ length: 65 }, (_, at) => String(at + 1).padStart(2, '0'));
+  it('has one for each of the 99 boards, and none for the two retired', () => {
+    const from = (first: number, last: number) =>
+      Array.from({ length: last - first + 1 }, (_, at) => String(first + at).padStart(2, '0'));
+    const reached = [
+      ...from(239, 250),
+      ...from(255, 262),
+      ...from(269, 272),
+      ...from(277, 281),
+      '290',
+    ];
+    const numbers = [...from(1, 65), ...from(194, 197)];
     const again = Object.values(REDRAWN);
 
-    expect(again).toEqual(['51', '52', '60', '61']);
-    expect(Object.values(BOARD_OF).filter((board) => board != null)).toEqual(
+    expect(again).toEqual(['51', '52', '60', '61', '210', '211']);
+    const drawn = Object.values(BOARD_OF).filter((board) => board != null);
+    expect(drawn.filter((board) => !reached.includes(board))).toEqual(
       numbers.filter((one) => !['04', '05', ...again].includes(one)),
     );
+    const whoBoards = [
+      ...drawn.filter((board) => reached.includes(board)),
+      ...Object.values(ALSO_ON).flat(),
+    ];
+    expect([...new Set(whoBoards)].sort()).toEqual(reached);
     expect(Object.keys(STARTS).sort()).toEqual([...STATE_KEYS].sort());
   });
 

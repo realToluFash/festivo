@@ -1,7 +1,6 @@
 import type { ReactNode, Ref, RefCallback } from 'react';
 import {
   Platform,
-  Pressable,
   type StyleProp,
   StyleSheet,
   Switch,
@@ -19,11 +18,15 @@ import {
   Words,
   useMarkSize,
   useStacked,
+  useTextScale,
 } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
-import { OnMark } from '../writeToGuests/WriteList.tsx';
+import { Pressable, useWholeRow } from '../pressedRow.tsx';
+import { OnMark, useUnbroken } from '../writeToGuests/WriteList.tsx';
+import { dayWords } from './automaticLines.ts';
 import type { Message, Paid, State } from './automaticRules.ts';
 import { useWords } from './AutomaticSpeech.tsx';
+import { longestWordAt } from './longestWord.ts';
 
 export const INK2 = tokens.colorInkSecondary;
 export const HEED = tokens.colorAttentionText;
@@ -32,10 +35,28 @@ export const HEED = tokens.colorAttentionText;
 export type Way =
   | 'summary'
   | 'rules'
+  | 'saved'
   | 'reminders.setDate'
   | `${Message}.${'card' | 'heading' | 'switch' | 'preview' | 'channels'}`
-  | `${Paid}.unsaved`;
+  | `${Paid}.unsaved`
+  | 'inbox.before'
+  | 'before.who'
+  | WhoWay;
+/** In Who it reached: its title, its list's heading, what is pressed there, the review of a resend, and a guest by name. */
+export type WhoWay = `who${'' | '.list' | '.filter' | '.resend' | '.review'}` | `guest.${string}`;
 export type Hold = (way: Way) => RefCallback<ViewInstance>;
+
+/** A sentence with its day kept on one line, until larger text needs every place to break. */
+export function useDayHeld(): (words: string, day: string) => string {
+  const speech = useWords();
+  const unbroken = useUnbroken();
+
+  return (words, day) => {
+    const date = dayWords(speech, day);
+
+    return words.replace(date, unbroken(date));
+  };
+}
 
 /** A switch as wide as its row's target. The picture takes no press of its own, or it would turn before its question is answered. */
 export function SwitchPicture({ on, off = false }: { on: boolean; off?: boolean }) {
@@ -49,7 +70,8 @@ export function SwitchPicture({ on, off = false }: { on: boolean; off?: boolean 
       <Switch
         value={on}
         trackColor={{ true: tokens.colorAccent, false: tokens.colorInsetBorder }}
-        {...(Platform.OS === 'android' ? { thumbColor: tokens.colorCard } : {})}
+        // Android's keyboard stops on a switch that is on offer, though its row is the one that is pressed.
+        {...(Platform.OS === 'android' ? { thumbColor: tokens.colorCard, disabled: true } : {})}
       />
     </View>
   );
@@ -91,11 +113,22 @@ export function LinkRow({
   testID: string;
 }) {
   const stacked = useStacked();
+  const scale = useTextScale();
   const mark = useMarkSize(16);
 
   return (
-    <View style={[styles.row, stacked && styles.rowStacked]}>
-      <Words size={15} ink={INK2} figures accessible style={!stacked && styles.grow}>
+    <View
+      ref={useWholeRow()}
+      collapsable={false}
+      style={[styles.row, stacked && styles.rowStacked]}
+    >
+      <Words
+        size={15}
+        ink={INK2}
+        figures
+        accessible
+        style={!stacked && [styles.grow, { minWidth: longestWordAt(15 * scale, words) }]}
+      >
         {words}
       </Words>
       <Pressable
@@ -255,8 +288,14 @@ const styles = StyleSheet.create({
   blocked: { opacity: 0.4 },
   state: { flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: 6 },
   ring: { borderWidth: 2, borderColor: BOARD.colorReplyGrey },
-  row: { minHeight: 44, flexDirection: 'row', alignItems: 'center', columnGap: 12 },
-  rowStacked: { flexDirection: 'column', alignItems: 'flex-start' },
+  row: {
+    minHeight: 44,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: 12,
+  },
+  rowStacked: { flexDirection: 'column', flexWrap: 'nowrap', alignItems: 'flex-start' },
   link: {
     minHeight: 44,
     maxWidth: '100%',

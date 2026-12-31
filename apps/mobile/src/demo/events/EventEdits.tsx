@@ -18,6 +18,14 @@ import {
 import i18next from 'i18next';
 import { I18nextProvider, useTranslation } from 'react-i18next';
 
+import { dateTitle } from '../datePicker/dateTitle.ts';
+import {
+  MomentBox,
+  type Picking,
+  pick,
+  pickerOver,
+  rememberOpener,
+} from '../datePicker/MomentPick.tsx';
 import { ZoneChoices } from '../zoneRow/ZoneLists.tsx';
 import { heldZoneName, ZONE_LISTS } from '../zoneRow/zoneRows.ts';
 import { zonesAtStart } from './startOffsets.ts';
@@ -42,7 +50,6 @@ import {
   type Suggested,
   TypeChoices,
   VenueFieldsView,
-  pickerOver,
   useEditGap,
   useEditTitle,
 } from '../../components/EventEdits.tsx';
@@ -51,7 +58,6 @@ import { currencyMatches } from '../../components/currencyMatches.ts';
 import { EventNotice } from '../../components/EventNotice.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { GlyphMark } from '../../components/StatusMark.tsx';
-import { MomentBox, type Picking, pick } from '../../components/MomentPick.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import {
   type ScreenReaderTarget,
@@ -224,6 +230,7 @@ export const CHANGED = {
 };
 
 function DatesEdit(edit: EditProps) {
+  const { t: translate } = useTranslation();
   const { event, start, locale } = edit;
   const saved = {
     start: wallOf(event.startsAt, event.timeZone),
@@ -272,10 +279,15 @@ function DatesEdit(edit: EditProps) {
   useReadOut(replyByLine);
 
   const city = zoneCityOf(zone);
+  const titleOver = (mode: 'date' | 'time', none: string) => {
+    if (mode === 'date') return dateTitle(translate, { city, zone, locale, none });
+
+    return city == null ? none : say.timesIn(city);
+  };
   const pickStart = (mode: 'date' | 'time') =>
     pick(
       {
-        title: city == null ? W.starts : say.timesIn(city),
+        title: titleOver(mode, W.starts),
         mode,
         field: from,
         take: (next) => {
@@ -295,7 +307,7 @@ function DatesEdit(edit: EditProps) {
   const pickEnd = (mode: 'date' | 'time') =>
     pick(
       {
-        title: city == null ? W.ends : say.timesIn(city),
+        title: titleOver(mode, W.ends),
         mode,
         field: to,
         take: (next) => {
@@ -439,7 +451,8 @@ function ReplyByEdit(edit: EditProps) {
     if (ask == null) done();
     else setAsking(ask);
   };
-  const choose = () =>
+  const choose = () => {
+    rememberOpener(box);
     pick(
       {
         title: W.replyBy,
@@ -452,6 +465,7 @@ function ReplyByEdit(edit: EditProps) {
       },
       setPicking,
     );
+  };
   const remove = () => {
     setValue('');
     setTried(false);

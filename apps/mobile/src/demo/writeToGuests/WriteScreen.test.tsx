@@ -1,8 +1,19 @@
 // @vitest-environment jsdom
-import { act, type ReactNode, type Ref, useImperativeHandle, useLayoutEffect } from 'react';
+import {
+  act,
+  type ComponentProps,
+  type ReactNode,
+  type Ref,
+  useImperativeHandle,
+  useLayoutEffect,
+} from 'react';
+import { type LayoutChangeEvent, Platform } from 'react-native';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
+import type { Composer } from './WriteComposer.tsx';
+import type { WriteFrame } from './WriteFrame.tsx';
 import { WriteScreen } from './WriteScreen.tsx';
 import type { Act, Flow, Message } from './writeFlow.ts';
 import type { StateKey } from './writeStates.ts';
@@ -19,11 +30,29 @@ const DETAIL = 'demo.write.detail';
 const seen = vi.hoisted(() => ({
   toEnd: 0,
   detail: null as ScrollProps | null,
+  box: null as ComponentProps<typeof Composer> | null,
+  paneLaid: undefined as ((event: LayoutChangeEvent) => void) | undefined,
+  layout: 'phone',
+  heard: [] as string[],
+  retry: () => undefined as void,
+  watched: undefined as ComponentProps<typeof WriteFrame>['watched'],
   window: { width: 375, height: 667, fontScale: 1 },
 }));
 
 const { Drawn, Scroller } = vi.hoisted(() => {
-  function Drawn({ children, testID }: { children?: ReactNode; testID?: string }) {
+  function Drawn({
+    children,
+    testID,
+    onLayout,
+  }: {
+    children?: ReactNode;
+    testID?: string;
+    onLayout?: (event: LayoutChangeEvent) => void;
+  }) {
+    useLayoutEffect(() => {
+      if (testID === 'demo.write.pane') seen.paneLaid = onLayout;
+    });
+
     return <div data-testid={testID}>{children}</div>;
   }
   function Scroller({ ref, ...props }: ScrollProps) {
@@ -64,21 +93,26 @@ vi.mock('react-native', () => ({
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }));
-vi.mock('../../components/ReadOut.tsx', () => ({ readOut: () => undefined }));
+vi.mock('../../components/ReadOut.tsx', () => ({
+  readOut: (words: string) => seen.heard.push(words),
+}));
 vi.mock('../../components/Screen.tsx', async () => {
   const { createContext } = await import('react');
 
-  return { SETTLED_MS: 0, ScreenScroll: createContext(null) };
+  return { SETTLED_MS: 0, ScreenScroll: createContext(null), useWindowOrigin: () => 0 };
 });
 vi.mock('../../components/keyboardWatch.ts', () => ({
   putKeysAway: () => undefined,
   useKeysUp: () => false,
   useWindowKeysCover: () => 0,
 }));
-vi.mock('../../components/screenReaderFocus.ts', () => ({ moveScreenReaderFocus: vi.fn() }));
+vi.mock('../../components/screenReaderFocus.ts', () => ({
+  moveScreenReaderFocus: vi.fn(),
+  useScreenReaderOn: () => false,
+}));
 vi.mock('../../components/settingsShell.ts', () => ({
-  useShell: () => ({ layout: 'phone', tell: () => undefined }),
-  useShellLayout: () => 'phone',
+  useShell: () => ({ layout: seen.layout, tell: () => undefined }),
+  useShellLayout: () => seen.layout,
 }));
 vi.mock('../../components/Text.tsx', async () => {
   const { createContext } = await import('react');
@@ -115,7 +149,18 @@ vi.mock('../overviewStages/overviewStagesSample.ts', () => ({
   shownSample: () => ({}),
 }));
 vi.mock('./WriteFrame.tsx', () => ({
-  WriteFrame: Drawn,
+  WriteFrame: ({
+    onRetry,
+    watched,
+    children,
+  }: Required<Pick<ComponentProps<typeof WriteFrame>, 'onRetry' | 'watched' | 'children'>>) => {
+    useLayoutEffect(() => {
+      if (onRetry != null) seen.retry = onRetry;
+      seen.watched = watched;
+    });
+
+    return children;
+  },
   useFoot: () => 90,
   useGutter: () => 20,
 }));
@@ -142,7 +187,15 @@ vi.mock('./WriteMessage.tsx', () => ({
     </>
   ),
 }));
-vi.mock('./WriteComposer.tsx', () => ({ Composer: () => null }));
+vi.mock('./WriteComposer.tsx', () => ({
+  Composer: (props: ComponentProps<typeof Composer>) => {
+    useLayoutEffect(() => {
+      seen.box = props;
+    });
+
+    return <button data-testid="to" ref={props.chipRef as Ref<never>} />;
+  },
+}));
 vi.mock('./WriteField.tsx', () => ({ tokenNames: () => ({}) }));
 vi.mock('./WriteGuestsTab.tsx', () => ({ GuestsTab: () => null }));
 vi.mock('./WriteInsert.tsx', () => ({ InsertMenu: () => null }));
@@ -160,7 +213,7 @@ let root: Root;
 const find = (testID: string) => host.querySelector<HTMLElement>(`[data-testid="${testID}"]`);
 const press = (testID: string) => act(() => find(testID)?.click());
 const open = (state: StateKey) =>
-  act(() => root.render(<WriteScreen state={state} language="en" />));
+  act(() => root.render(<WriteScreen key={state} state={state} language="en" />));
 const touch = () => act(() => seen.detail?.onTouchStart?.());
 const laidOutAnew = () => {
   const before = seen.toEnd;
@@ -173,12 +226,14 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers();
   seen.toEnd = 0;
-  seen.detail = null;
+  Object.assign(seen, { detail: null, box: null, paneLaid: undefined, layout: 'phone', heard: [] });
+  vi.mocked(moveScreenReaderFocus).mockClear();
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
 });
 
 afterEach(() => {
+  Object.assign(Platform, { OS: 'ios' });
   act(() => root.unmount());
   host.remove();
   vi.useRealTimers();
@@ -210,5 +265,119 @@ describe('a scheduled message sent with Send now', () => {
     touch();
 
     expect(laidOutAnew()).toBe(0);
+  });
+});
+
+describe('how tall the box may be beside the list', () => {
+  const laid = (height: number) =>
+    act(() => seen.paneLaid?.({ nativeEvent: { layout: { height } } } as LayoutChangeEvent));
+
+  it.each([
+    ['android', [286, 240]],
+    ['ios', [null, null]],
+  ])('is as tall as its pane where the box does not follow it down, %s', (OS, most) => {
+    Object.assign(Platform, { OS });
+    seen.layout = 'landscape';
+    open('typing-offline');
+    const told = [286, 240].map((height) => {
+      laid(height);
+
+      return seen.box?.most;
+    });
+
+    expect(told).toEqual(most);
+  });
+});
+
+describe('a message with the keyboard up', () => {
+  const settle = () => act(() => vi.advanceTimersByTime(1000));
+  const go = (...acts: Act[]) => act(() => acts.forEach((one) => seen.box?.act(one)));
+
+  it.each(['portrait', 'landscape'])('opens so by its link on an iPad, %s', (layout) => {
+    const typing = (state: StateKey) => {
+      open(state);
+
+      return seen.box?.typing;
+    };
+    seen.layout = layout;
+
+    expect((['typing-one', 'typing-offline', 'one-guest'] as const).map(typing)).toEqual([
+      true,
+      true,
+      false,
+    ]);
+  });
+
+  it('says a guest changed for another once, by going back to To, and nothing for a turn', () => {
+    seen.layout = 'portrait';
+    open('typing-one');
+    settle();
+    vi.mocked(moveScreenReaderFocus).mockClear();
+    seen.layout = 'landscape';
+    open('typing-one');
+    settle();
+    expect([vi.mocked(moveScreenReaderFocus).mock.calls, seen.heard]).toEqual([[], []]);
+    go({ do: 'sheet', sheet: 'to' });
+    go({ do: 'write', part: { to: { kind: 'chosen', ids: ['abena-owusu'] } } });
+    go({ do: 'sheet', sheet: null });
+    settle();
+
+    expect(vi.mocked(moveScreenReaderFocus).mock.calls).toEqual([[find('to')]]);
+    expect(seen.heard).toEqual([]);
+  });
+
+  const answered = () => act(() => vi.advanceTimersByTime(1200));
+  const lost = () => [seen.box?.asOf, seen.box?.retry.busy];
+  const still = () => seen.box?.retry.still;
+
+  it('counts again when asked, with the time gone', () => {
+    open('typing-offline');
+    expect([seen.box?.asOf, seen.box?.flow.refusals]).toEqual([
+      '2026-10-23T23:58',
+      Number.MAX_SAFE_INTEGER,
+    ]);
+    act(() => seen.retry());
+    expect(lost()).toEqual(['2026-10-23T23:58', true]);
+    answered();
+
+    expect([seen.box?.asOf, seen.box?.flow.refusals]).toEqual([null, 0]);
+    expect(seen.heard).toEqual([]);
+  });
+
+  it('tells the box that focus was on the Try again over the page as a try failed (WG-13)', () => {
+    open('typing-still-offline');
+    act(() => seen.watched?.held.onFocus());
+    act(() => seen.retry());
+    answered();
+
+    expect(seen.box?.retry.held).toEqual({ keys: true, reader: false });
+  });
+
+  it('says each try that finds no connection once, and keeps the draft and the time (WG-13)', () => {
+    open('typing-still-offline');
+    const before = seen.box?.flow;
+    expect(still()).toBe(false);
+    act(() => seen.retry());
+    act(() => vi.advanceTimersByTime(1100));
+    act(() => seen.retry());
+    act(() => vi.advanceTimersByTime(100));
+    expect(seen.heard).toEqual(['Still offline']);
+    answered();
+    expect(seen.heard).toEqual(['Still offline']);
+    expect(lost()).toEqual(['2026-10-23T23:58', false]);
+    expect(still()).toBe(true);
+    act(() => seen.retry());
+    expect(still()).toBe(false);
+    answered();
+    expect(seen.heard).toEqual(['Still offline', 'Still offline']);
+    expect(seen.box?.flow).toBe(before);
+    act(() => seen.retry());
+    answered();
+
+    expect(seen.heard).toHaveLength(2);
+    expect(lost()).toEqual([null, false]);
+    expect(still()).toBe(false);
+    expect(seen.box?.flow.written).toBe(before?.written);
+    expect(seen.box?.flow.messages).toBe(before?.messages);
   });
 });

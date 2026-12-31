@@ -100,7 +100,7 @@ final class AccountRemovalTest extends ApiTestCase
         ],
         'what an event, a shift or a message says' => [
             'event_changes.fields', 'event_untold_dismissals.details', 'events.hosts', 'guest_messages.change_audience_counts', 'guest_messages.change_details', 'guest_messages.channels',
-            'guest_messages.checked_rates', 'guest_messages.conditions', 'guest_messages.dropped_channels', 'guest_messages.went_check', 'guest_messages.went_to', 'guest_told.details',
+            'guest_messages.checked_rates', 'guest_messages.conditions', 'guest_messages.dropped_channels', 'guest_messages.event_days', 'guest_messages.went_check', 'guest_messages.went_to', 'guest_told.details',
             'saved_audiences.conditions', 'scheduled_notifications.trigger', 'shift_texts.told_after', 'shift_texts.told_before', 'staff_members.told',
         ],
         'food and rooms' => [
@@ -109,7 +109,7 @@ final class AccountRemovalTest extends ApiTestCase
             'menu_dish_variants.diets', 'menu_dishes.allergens', 'menu_dishes.diets', 'menu_dishes.items', 'seating_layouts.room', 'seating_rows.unusable_seats', 'seating_tables.unusable_seats',
             'seating_tables.wheelchair_spaces', 'service_plates.items', 'service_plates.marked_at', 'service_plates.to_follow',
         ],
-        'prices and set-up' => ['catalogue_versions.terms', 'credit_pack_adjustments.line_refs', 'invoices.cancellation_window', 'organisation_sso_providers.saml_certificates', 'subscriptions.purchased_price', 'whatsapp_rate_cards.markets'],
+        'prices and set-up' => ['catalogue_versions.terms', 'credit_pack_adjustments.line_refs', 'invoices.cancellation_window', 'organisation_sso_providers.saml_certificates', 'subscriptions.purchased_price', 'subscriptions.unconfirmed_purchase', 'whatsapp_rate_cards.markets'],
     ];
 
     private const array NEEDS = [

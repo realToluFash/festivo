@@ -18,6 +18,9 @@ const { laidOut, scroll } = vi.hoisted(() => ({
     scale: 1,
     lands: () => undefined as void,
     page: null as ((event: object) => void) | null,
+    takes: [] as ((event: object) => boolean)[],
+    under: undefined as number | undefined,
+    reader: false,
   },
 }));
 
@@ -25,22 +28,34 @@ vi.mock('react-native', async () => {
   const { useEffect, useImperativeHandle } = await import('react');
   const Box = ({
     children,
+    ref,
     onLayout,
+    onStartShouldSetResponderCapture: takes,
+    pointerEvents,
     testID,
   }: {
     children?: ReactNode;
+    ref?: Ref<HTMLElement>;
     onLayout?: (event: object) => void;
+    onStartShouldSetResponderCapture?: (event: object) => boolean;
+    pointerEvents?: string;
     testID?: string;
-  }) => (
-    <div
-      ref={(node) => {
-        if (node != null && onLayout != null) laidOut.set(node, onLayout);
-      }}
-      data-testid={testID}
-    >
-      {children}
-    </div>
-  );
+  }) => {
+    if (takes != null) scroll.takes.push(takes);
+
+    return (
+      <div
+        ref={(node) => {
+          if (node != null && onLayout != null) laidOut.set(node, onLayout);
+          if (ref != null && typeof ref === 'object') ref.current = node;
+        }}
+        data-testid={testID}
+        data-pointers={pointerEvents}
+      >
+        {children}
+      </div>
+    );
+  };
   const FlatList = ({
     ref,
     data,
@@ -74,11 +89,14 @@ vi.mock('react-native', async () => {
     ScrollView: ({
       ref,
       onScroll,
+      style,
       ...props
-    }: ComponentProps<typeof Box> & {
+    }: Omit<ComponentProps<typeof Box>, 'ref'> & {
       ref?: Ref<unknown>;
       onScroll?: (event: object) => void;
+      style?: readonly { marginBottom?: number }[];
     }) => {
+      scroll.under = style?.at(-1)?.marginBottom;
       useImperativeHandle(ref, () => ({
         scrollTo: ({ y }: { y: number }) => scroll.wentTo.push(y),
       }));
@@ -103,6 +121,7 @@ vi.mock('../../components/Screen.tsx', async () => {
 
   return {
     ScreenScroll: createContext(null),
+    useWindowOrigin: () => 0,
     bothRefs: (held: Ref<unknown>) => {
       Object.assign(held as object, {
         current: { scrollTo: ({ y }: { y: number }) => scroll.wentTo.push(y) },
@@ -114,6 +133,10 @@ vi.mock('../../components/Text.tsx', async () => ({
   TitleCap: (await import('react')).createContext<number | null>(null),
 }));
 vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 60, tabBarFoot: () => 0 }));
+vi.mock('../../components/screenReaderFocus.ts', () => ({
+  moveScreenReaderFocus: () => undefined,
+  useScreenReaderOn: () => scroll.reader,
+}));
 vi.mock('../../components/keyboardWatch.ts', () => ({ putKeysAway: () => undefined }));
 vi.mock('../../components/useSystemBack.ts', () => ({ useSystemBack: () => undefined }));
 vi.mock('../assistant/AssistantState.tsx', () => ({
@@ -214,7 +237,7 @@ let root: Root;
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   scroll.offset.current = 0;
-  Object.assign(scroll, { wentTo: [], scale: 1, page: null });
+  Object.assign(scroll, { wentTo: [], scale: 1, page: null, takes: [], reader: false });
   host = document.createElement('div');
   root = createRoot(host);
 });
@@ -247,7 +270,7 @@ const place = () => {
   return bands()[0]?.closest('[data-testid="demo.seatingRoom.page"]') == null ? 'stays' : 'moves';
 };
 
-function draw(state: StateKey, change: Partial<Floor> = {}) {
+function draw(state: StateKey, change: Partial<Floor> = {}, stays = false) {
   const start = startOf(state, 'en');
   const floor = { ...start.floor, ...change };
   act(() =>
@@ -257,6 +280,7 @@ function draw(state: StateKey, change: Partial<Floor> = {}) {
           offline={!floor.online && floor.reading === 'ready'}
           named={false}
           onNamed={() => undefined}
+          fades={!stays}
           onElse={() => undefined}
         >
           <SeatingRoomPhone
@@ -264,7 +288,7 @@ function draw(state: StateKey, change: Partial<Floor> = {}) {
             floor={floor}
             act={() => undefined}
             sizes={sizesIn(speechIn('en'), floor.system)}
-            stays={false}
+            stays={stays}
             passes={null}
             named={false}
             onNamed={() => undefined}
@@ -438,5 +462,39 @@ describe('the offline band over Seating (sc-218616)', () => {
 
     expect(place()).toBe('none');
     expect(scroll.wentTo).toEqual([400 - BAND]);
+  });
+});
+
+describe('the foot of Seating (sc-190505)', () => {
+  const FADE_AT = 740;
+  const takes = (pageY: number) => scroll.takes.some((asks) => asks({ nativeEvent: { pageY } }));
+
+  beforeEach(() => {
+    Object.assign(HTMLElement.prototype, {
+      measureInWindow(this: HTMLElement, tell: (...at: number[]) => void) {
+        tell(0, this.dataset.pointers === 'none' ? FADE_AT : 0, 375, FADE);
+      },
+    });
+  });
+  afterEach(() => void Reflect.deleteProperty(HTMLElement.prototype, 'measureInWindow'));
+
+  it.each(['plan', 'start'] as const)('takes a touch from its fade down: %s', (state) => {
+    draw(state);
+
+    expect([takes(FADE_AT - 1), takes(FADE_AT)]).toEqual([false, true]);
+  });
+
+  it.each(['plan', 'start'] as const)('ends over it for a screen reader: %s', (state) => {
+    scroll.reader = true;
+    draw(state);
+
+    expect(scroll.under).toBe(FADE);
+  });
+
+  it('is the prompt’s where one stays under the list', () => {
+    scroll.reader = true;
+    draw('plan', {}, true);
+
+    expect([takes(FADE_AT + 1), scroll.under]).toEqual([false, 0]);
   });
 });

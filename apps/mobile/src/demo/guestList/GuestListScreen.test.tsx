@@ -3,6 +3,7 @@ import { type ComponentProps, type ReactNode, act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { coverPills } from '../overviewStages/overviewStagesRules.ts';
 import { retried, shownSample, wentLive } from '../overviewStages/overviewStagesSample.ts';
 import {
@@ -71,7 +72,17 @@ vi.mock('../../components/Screen.tsx', () => ({ SETTLED_MS: 0 }));
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }));
-vi.mock('../../components/ReadOut.tsx', () => ({ readOut: (words: string) => aloud.push(words) }));
+vi.mock('../../components/ReadOut.tsx', async () => {
+  const { useEffect } = await import('react');
+
+  return {
+    readOut: (words: string) => aloud.push(words),
+    useReadOut: (words: string | null) =>
+      useEffect(() => {
+        if (words != null) aloud.push(words);
+      }, [words]),
+  };
+});
 vi.mock('../../components/screenReaderFocus.ts', () => ({
   moveScreenReaderFocus: vi.fn(),
   useScreenReaderOn: () => false,
@@ -613,6 +624,79 @@ describe('a guest’s page, opened from the list (sc-190519)', () => {
     },
   );
 
+  describe('after a guest’s link could not be replaced', () => {
+    const again = () => {
+      act(() => seen().frame.onRetry());
+      act(() => vi.runAllTimers());
+    };
+    const now = () => ({
+      offline: seen().frame.offlineAsOf,
+      said: page().visit.said,
+      link: page().guest.linkReplacement?.notice,
+      manages: page().stands.manages,
+      adds: seen().frame.onAdd != null,
+    });
+    const FAILED = { offline: '09:36', said: 'notReplacedOffline', link: undefined, manages: true };
+
+    it.each([
+      ['try-link-kept', { said: 'linkKept', link: undefined, manages: true, adds: true }],
+      ['try-link-kept-view', { said: 'linkKept', link: undefined, manages: false, adds: false }],
+      ['try-link-changed', { said: 'linkChanged', link: 'unsent', manages: true, adds: true }],
+    ] as const)('says what is true of it only once a read goes through, %s', (state, found) => {
+      drawn.layout = 'landscape';
+      act(() => root.render(<GuestPageScreen state={state} language="en" />));
+      expect(now()).toMatchObject(FAILED);
+      again();
+      expect(now()).toMatchObject(FAILED);
+      again();
+
+      expect(now()).toEqual({ offline: null, ...found });
+    });
+
+    it.each([
+      ['link-kept', 'linkKept', true],
+      ['link-kept-draft', 'linkKept', true],
+      ['link-kept-view', 'linkKept', false],
+      ['link-changed', 'linkChanged', true],
+    ] as const)('opens as it stands then, %s', (state, said, manages) => {
+      act(() => root.render(<GuestPageScreen state={state} language="en" />));
+
+      expect(now()).toMatchObject({ offline: null, said, manages });
+    });
+
+    it('says nothing on another guest’s page opened before the answer, nor back on theirs', () => {
+      drawn.layout = 'landscape';
+      act(() => root.render(<GuestPageScreen state="not-replaced-offline" language="en" />));
+      const { guest: theirs } = page().open;
+      act(() => seen().frame.onRetry());
+      act(() => page().onLeft(theirs.id));
+      opens((one) => one.name === 'Dr Emeka Nwosu');
+      act(() => vi.runAllTimers());
+      expect(now()).toMatchObject({ offline: null, said: null });
+      act(() => page().onLeft(page().open.guest.id));
+      opens((one) => one.id === theirs.id);
+
+      expect(now()).toMatchObject({ offline: null, said: null });
+    });
+
+    it('stays as it was found once the page is come back to', () => {
+      act(() => root.render(<GuestPageScreen state="try-link-kept-view" language="en" />));
+      again();
+      again();
+      act(() => drawn.toFront?.());
+
+      expect(now()).toMatchObject({ offline: null, said: 'linkKept', manages: false });
+    });
+
+    it('leaves the screen reader on the page that is open, and not on the list’s title behind it', () => {
+      vi.mocked(moveScreenReaderFocus).mockClear();
+      act(() => root.render(<GuestPageScreen state="not-replaced-offline" language="en" />));
+      again();
+
+      expect(moveScreenReaderFocus).not.toHaveBeenCalled();
+    });
+  });
+
   it('opens again as its own state, once another link has begun its event as another', () => {
     act(() => root.render(<GuestPageScreen state="draft" language="en" />));
     act(() => keepVisit(begunAt(longListAt('planning', 'manager'))));
@@ -764,6 +848,18 @@ describe('a reminder prepared offline (sc-190522)', () => {
 
       expect(tries()).toEqual(['09:36', 214, 'Offline · as of 09:36']);
       expect(tries()).toEqual([null, 213]);
+    },
+  );
+
+  it.each(['phone', 'portrait', 'landscape'] as const)(
+    'reads how many a search shows, and nothing once it is cleared, %s',
+    (layout) => {
+      draw('top', layout);
+      aloud.length = 0;
+      act(() => seen().list.onTyped('Nwosu'));
+      act(() => seen().list.onTyped('Nwosu zz'));
+      act(() => seen().list.onTyped(''));
+      expect(aloud).toEqual(['3 of 1,000 shown', '0 of 1,000 shown']);
     },
   );
 

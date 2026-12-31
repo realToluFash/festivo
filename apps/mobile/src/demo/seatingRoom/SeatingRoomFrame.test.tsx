@@ -42,6 +42,7 @@ vi.mock('../../components/useSystemBack.ts', () => ({
     if (active) app.back = onBack;
   },
 }));
+vi.mock('../phoneFoot.tsx', () => ({ PhoneFoot: Box }));
 vi.mock('../assistant/AssistantState.tsx', () => ({ AssistantProvider: Box }));
 vi.mock('../assistant/assistantModel.ts', () => ({ startOf: () => ({}) }));
 vi.mock('../coverEditor/CoverEditorKit.tsx', () => ({ jewelled: () => ({}) }));

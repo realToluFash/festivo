@@ -18,7 +18,7 @@ import { moveKeysBack } from '../../components/screenReaderFocus.ts';
 import { useShell } from '../../components/settingsShell.ts';
 import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
 import { tokens } from '../../theme/tokens.ts';
-import type { EditPart } from '../events/EventsModel.ts';
+import { Behind } from '../Behind.tsx';
 import { EventsShell } from '../events/Route.tsx';
 import { MakeLiveQuestion } from '../makeLiveQuestion/MakeLiveQuestion.tsx';
 import { CLOSED, opensAt } from '../makeLiveQuestion/makeLiveQuestionRules.ts';
@@ -38,7 +38,7 @@ import {
 } from './StageCards.tsx';
 import { StageCover } from './StageCover.tsx';
 import { DoorsCard, GuestsCard } from './StageDoors.tsx';
-import { useEventForms } from './StageForms.tsx';
+import { type FormPart, useEventForms } from './StageForms.tsx';
 import { StageFrame } from './StageFrame.tsx';
 import { Grown, JewelDisc, Words } from './StageMarks.tsx';
 import { StageToast } from './StageToast.tsx';
@@ -59,7 +59,6 @@ import {
   VIEWER_LOOKING,
   WINDOWS,
   answered,
-  retried,
   shownSample,
   staged,
 } from './overviewStagesSample.ts';
@@ -68,7 +67,7 @@ import { useToMessages } from './useEventWays.ts';
 import { wayTo } from './overviewStagesLinks.ts';
 import { BOARD } from './overviewStagesTokens.ts';
 import { whosHereHref, whosHereView } from './overviewStagesWhosHere.ts';
-import { type Seen, arrive, keepVisit, kept, visitNow } from './overviewStagesVisit.ts';
+import { type Seen, arrive, keepVisit, kept, readAgain, visitNow } from './overviewStagesVisit.ts';
 
 export function OverviewStagesScreen({
   state,
@@ -130,7 +129,7 @@ function InWindow({ state, children }: { state: StageState; children: ReactNode 
   );
 }
 
-const FORMS: readonly EditPart[] = ['dates', 'hosts', 'venue', 'replyBy'];
+const FORMS: readonly FormPart[] = ['dates', 'hosts', 'venue', 'replyBy'];
 
 function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boolean }) {
   const { state } = seen;
@@ -157,7 +156,7 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
     start: fresh ? (COVERING[state] ?? null) : null,
     onBarGone: () => setBarHeight(null),
   });
-  const { openForm, forms } = useEventForms(told, setTold);
+  const { openForm, forms, covered, dated, fromTop: datedTop } = useEventForms(told, setTold);
   const toMessages = useToMessages(told);
   const event = useMemo(() => staged(told), [told]);
   const now = useMemo(() => new Date(told.now), [told.now]);
@@ -198,7 +197,7 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
     }
   };
   const onRetry = () => {
-    setTold(retried);
+    setTold((was) => readAgain(seen, was));
     setLoads((count) => count + 1);
   };
 
@@ -212,51 +211,54 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
         box != null ? box.textScale / fontScale : told.largerText ? largerTextGrowth(fontScale) : 1
       }
     >
-      <StageFrame
-        event={event}
-        shown={shown}
-        now={now}
-        atEnd={atEnd && live.ask.at === 'closed'}
-        loading={!loaded}
-        loads={loads}
-        covered={loaded}
-        onRetry={onRetry}
-        open={open}
-        onMessages={toMessages}
-        barTop={bar == null || barHeight == null ? null : barBottom + barHeight}
-        fromTop={fromTop}
-        neededRef={needed}
-        bar={
-          bar != null && (
-            <StageToast
-              words={bar.words}
-              {...(bar.heard == null ? {} : { heard: bar.heard })}
-              onUndo={bar.move == null ? null : covering.undo}
-              onClose={covering.closeBar}
-              onHeight={setBarHeight}
-              bottom={barBottom}
-              wide={!phone}
+      <Behind covered={covered} style={styles.behind}>
+        <StageFrame
+          event={event}
+          shown={shown}
+          now={now}
+          atEnd={atEnd && live.ask.at === 'closed'}
+          loading={!loaded}
+          loads={loads}
+          covered={loaded}
+          onRetry={onRetry}
+          open={open}
+          onMessages={toMessages}
+          barTop={bar == null || barHeight == null ? null : barBottom + barHeight}
+          fromTop={fromTop + datedTop}
+          neededRef={needed}
+          bar={
+            bar != null && (
+              <StageToast
+                words={bar.words}
+                {...(bar.heard == null ? {} : { heard: bar.heard })}
+                onUndo={bar.move == null ? null : covering.undo}
+                onClose={covering.closeBar}
+                onHeight={setBarHeight}
+                bottom={barBottom}
+                wide={!phone}
+              />
+            )
+          }
+        >
+          {told.load === 'loading' ? (
+            <Loading />
+          ) : told.load === 'failed' ? (
+            <Failed onRetry={onRetry} />
+          ) : (
+            <Loaded
+              state={state}
+              event={event}
+              allOpen={seen.allOpen}
+              onAll={() => keepVisit(kept(visitNow(), id, { allOpen: true }))}
+              open={open}
+              onCover={covering.onCover}
+              onRetry={onRetry}
+              coverRef={covering.opener}
+              dated={dated}
             />
-          )
-        }
-      >
-        {told.load === 'loading' ? (
-          <Loading />
-        ) : told.load === 'failed' ? (
-          <Failed onRetry={onRetry} />
-        ) : (
-          <Loaded
-            state={state}
-            event={event}
-            allOpen={seen.allOpen}
-            onAll={() => keepVisit(kept(visitNow(), id, { allOpen: true }))}
-            open={open}
-            onCover={covering.onCover}
-            onRetry={onRetry}
-            coverRef={covering.opener}
-          />
-        )}
-      </StageFrame>
+          )}
+        </StageFrame>
+      </Behind>
       {forms}
       <MakeLiveQuestion
         ask={live.ask}
@@ -281,6 +283,7 @@ function Loaded({
   onCover,
   onRetry,
   coverRef,
+  dated,
 }: {
   state: StageState;
   event: StageSample;
@@ -290,12 +293,13 @@ function Loaded({
   onCover: (station: string) => void;
   onRetry: () => void;
   coverRef: RefObject<ViewInstance | null>;
+  dated: ReactNode;
 }) {
   const { layout } = useShell();
   const phone = layout === 'phone';
   const across = layout === 'landscape';
   const { stage } = event;
-  const openDoor = (door: Door) => router.push(doorHref(door, state) as Href);
+  const openDoor = (door: Door) => router.push(doorHref(door, state, event.event.id) as Href);
   const page = SECTIONS[stage];
 
   const section = (key: Section) => {
@@ -335,7 +339,7 @@ function Loaded({
       case 'service':
         return event.service != null && <ServiceCard key={key} line={event.service} open={open} />;
       case 'went':
-        return <WentCard key={key} open={open} />;
+        return <WentCard key={key} event={event} open={open} />;
       case 'coming':
         return <ComingUpCard key={key} event={event} open={open} />;
       case 'guests':
@@ -347,6 +351,7 @@ function Loaded({
     <View style={styles.cards}>
       <View style={styles.top}>
         <StageCover event={event} layout={layout} />
+        {dated}
         {event.figures.length > 0 && (
           <FiguresCard
             figures={event.figures}
@@ -469,6 +474,7 @@ function Failed({ onRetry }: { onRetry: () => void }) {
 }
 
 const styles = StyleSheet.create({
+  behind: { flex: 1 },
   outside: { flex: 1, alignItems: 'center', backgroundColor: tokens.colorBorder },
   window: { overflow: 'hidden' },
   cards: { gap: BOARD.gapCards },

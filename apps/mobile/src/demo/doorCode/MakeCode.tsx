@@ -10,8 +10,8 @@ import {
 } from '../../components/screenReaderFocus.ts';
 import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
+import { MomentBox, pick, type Picking, PickerLayer } from '../datePicker/MomentPick.tsx';
 import { AlertLine } from '../events/EventEdits.tsx';
-import { MomentBox, pick, type Picking, PickerLayer } from '../../components/MomentPick.tsx';
 import { HELD_MS, LEVEL_LINES } from '../people/PeopleSample.ts';
 import { AdultGuidance } from '../staffAge/AdultConfirm.tsx';
 import { DoneAction, RoleLayer } from '../../components/PeopleParts.tsx';
@@ -131,7 +131,16 @@ export function MakeCode({
   const earlier = draft != null && draft.kind === 'earlier' ? draft : null;
   const choose = (mode: 'date' | 'time') => {
     const at = earlier ?? endMoment({ kind: 'event' });
-    pick({ title: mode === 'date' ? W.day : W.time, mode, field: at, take }, setPicking);
+    pick(
+      {
+        title: mode === 'date' ? W.day : W.time,
+        mode,
+        field: at,
+        written: (day) => dayWords(day, locale),
+        take,
+      },
+      setPicking,
+    );
   };
   const shiftLayer: Layer | null =
     shiftDraft == null

@@ -5,6 +5,7 @@ import Svg, { G, Path } from 'react-native-svg';
 import { logo } from '../theme/logo.ts';
 import { tokens } from '../theme/tokens.ts';
 import { type BrandSize, brandSize } from './brandSize.ts';
+import { heardOnly } from './heardOnly.ts';
 
 function Word({ ink }: { ink: string }) {
   return <Path d={logo.wordmark.d} fill={ink} />;
@@ -24,12 +25,15 @@ function SymbolShapes({ ink }: { ink: string }) {
 export function Brand({
   lockup = false,
   header = false,
+  tabStop = true,
   ink = tokens.colorInk,
   testID,
   ...size
 }: BrandSize & {
   lockup?: boolean;
   header?: boolean;
+  /** Whether Android's Tab stops on it. */
+  tabStop?: boolean;
   /** White on a cover; ink everywhere else. */
   ink?: string;
   testID?: string;
@@ -41,7 +45,7 @@ export function Brand({
 
   return (
     <View
-      accessible
+      {...(tabStop ? { accessible: true } : heardOnly())}
       accessibilityLabel={t('app.name')}
       accessibilityRole={header ? 'header' : undefined}
       style={{ width, height }}

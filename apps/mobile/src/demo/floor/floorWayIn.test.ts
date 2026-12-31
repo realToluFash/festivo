@@ -11,7 +11,15 @@ import {
   whosHereOf,
 } from '../myNight/myNightModel.ts';
 import { FL, floorLine, openFloorButton, opensFloor } from './floorWayIn.ts';
-import { type FloorWayInState, floorOverviewOf } from './floorWayInBoards.ts';
+import {
+  FLOOR_WAY_IN_STATES,
+  type FloorWayInState,
+  LAST_READ,
+  MOVES_IN,
+  floorOverviewOf,
+  floorWayInStateOf,
+} from './floorWayInBoards.ts';
+import { readAt } from '../station/wayIn.ts';
 
 describe('who opens the floor (sc-4002)', () => {
   it('lets the floor levels and the organiser’s roles in', () => {
@@ -119,6 +127,25 @@ describe('the Floor row with no connection (sc-98893)', () => {
     expect(FL.label(floorOverviewOf('offline', 'Europe/London').floor?.line ?? '')).toBe(
       'Floor, Section B · Mains · as of 18:38',
     );
+  });
+
+  it('draws the Offline band as of the row’s own read, and only while there is no connection', () => {
+    for (const zone of ['Europe/London', 'Africa/Lagos'])
+      expect(floorOverviewOf('offline', zone).offline?.at).toBe(readAt(LAST_READ, zone));
+    expect(FLOOR_WAY_IN_STATES.filter((state) => floorOverviewOf(state).offline != null)).toEqual([
+      'offline',
+      'reconnects',
+    ]);
+  });
+
+  it('takes the band away with the row’s "as of", or on Try again', () => {
+    const back = floorOverviewOf('reconnects');
+
+    expect([back.offline?.backIn, back.floor?.moves?.in]).toEqual([MOVES_IN, MOVES_IN]);
+    expect(floorOverviewOf('offline').offline?.backIn).toBe(undefined);
+    expect(
+      floorOverviewOf(floorWayInStateOf(floorOverviewOf('offline').offline?.answered)).floor?.line,
+    ).toBe('Section B · Mains');
   });
 
   it('drops "as of" once a read succeeds', () => {

@@ -1,3 +1,4 @@
+import { DAYS, type DayKey } from './addingGuestsDays.ts';
 import { STATE_KEYS, type StateKey, stateHref } from './addingGuestsStates.ts';
 
 export interface AddingGuestsBoard {
@@ -6,7 +7,9 @@ export interface AddingGuestsBoard {
   href: string;
 }
 
-const BOARDS: Readonly<Record<StateKey, readonly [title: string, what: string]>> = {
+type Undated = Exclude<StateKey, DayKey>;
+
+const BOARDS: Readonly<Record<Undated, readonly [title: string, what: string]>> = {
   top: [
     'The way in: the guest list',
     '+ opens Add guest, and from there both ways in; search and filter first to see both cleared after a save (board 1)',
@@ -114,6 +117,35 @@ const BOARDS: Readonly<Record<StateKey, readonly [title: string, what: string]>>
   'many-fixed': [
     '312 picked, the first 250 ready',
     'Add 249 guests, and the guest list says who is still to review (boards 16 and 75)',
+  ],
+  'many-late': [
+    '312 picked, and an answer that comes late',
+    'Add finds nothing out, and Add again leaves only Return to Guests; the first save’s own answer comes 20 seconds after it was not confirmed, whatever is then open (no board)',
+  ],
+  'many-unconfirmed': [
+    'The first 250 of 312, not confirmed',
+    'Cancel says 62 are still to review; Add again has the save confirmed, and the 62 come next (behind board 152)',
+  ],
+  'many-no-retry': [
+    'The first 250 of 312, and no retry',
+    'Return to Guests says 62 are still to review (behind board 153)',
+  ],
+  'leave-many-unconfirmed': [
+    'Leaving with 62 still to review',
+    'What is let go is said before the buttons, and again with Return to Guests (boards 152, 156, 158, 160 to 168)',
+  ],
+  'leave-many-no-retry': [
+    'Leaving with 62 still to review, and no retry',
+    'The same question, from Return to Guests (boards 153, 157 and 159)',
+  ],
+  'leave-one-waiting': ['Leaving with one still to review', '251 picked (board 154)'],
+  'leave-none-waiting': [
+    'Leaving with nobody still to review',
+    '250 picked: the question is as it was (board 155)',
+  ],
+  'leave-late': [
+    'An answer that comes with the question open',
+    'It comes after 12 seconds and changes nothing in view: Keep reviewing then goes on to the next 62, and Return to Guests says 249 were added (no board)',
   ],
   rest: [
     'The first review saved',
@@ -231,8 +263,10 @@ const BOARDS: Readonly<Record<StateKey, readonly [title: string, what: string]>>
   ],
 };
 
-export const ADDING_GUESTS_BOARDS: readonly AddingGuestsBoard[] = STATE_KEYS.map((state) => ({
-  title: BOARDS[state][0],
-  what: BOARDS[state][1],
-  href: stateHref(state),
-}));
+const isDay = (state: StateKey): state is DayKey => state in DAYS;
+
+export const ADDING_GUESTS_BOARDS: readonly AddingGuestsBoard[] = STATE_KEYS.map((state) => {
+  const [title, what] = isDay(state) ? [DAYS[state].title, DAYS[state].what] : BOARDS[state];
+
+  return { title, what, href: stateHref(state) };
+});

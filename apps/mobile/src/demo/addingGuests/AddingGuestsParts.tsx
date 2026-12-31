@@ -1,7 +1,6 @@
 import { callingCode, countryChoices } from '@soirely/domain';
 import { type ReactNode, type Ref, type RefObject, useMemo, useRef, useState } from 'react';
 import {
-  Pressable,
   type StyleProp,
   StyleSheet,
   type TextInputInstance,
@@ -27,6 +26,7 @@ import {
   useStacked,
   useTextScale,
 } from '../overviewStages/StageMarks.tsx';
+import { Pressable } from '../pressedRow.tsx';
 import { WholeLine, Wording } from '../WholeLine.tsx';
 import type { Jewel } from '../overviewStages/overviewStagesTokens.ts';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
@@ -75,6 +75,7 @@ export function WideButton({
   hugs = false,
   onPress,
   spoken = label,
+  hint,
   style,
   ref,
   testID,
@@ -87,6 +88,7 @@ export function WideButton({
   hugs?: boolean;
   onPress: () => void;
   spoken?: string;
+  hint?: string | undefined;
   style?: StyleProp<ViewStyle>;
   ref?: RefObject<ViewInstance | null> | undefined;
   testID: string;
@@ -112,6 +114,7 @@ export function WideButton({
       ]}
       accessibilityRole="button"
       accessibilityLabel={spoken}
+      accessibilityHint={hint}
       accessibilityState={{ disabled: off, busy: sending }}
       testID={testID}
     >

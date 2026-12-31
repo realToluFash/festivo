@@ -1047,6 +1047,10 @@
   border-bottom: 1px solid var(--colorBorder);
 }
 
+.mg-back-picks {
+  align-self: flex-start;
+}
+
 .mg-to-row,
 .mg-by-row {
   display: flex;
