@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { useNavigate } from 'react-router';
 
 import { currentLocale } from '../i18n/index.ts';
 import { newestInView } from '../newestInView.ts';
@@ -28,6 +29,7 @@ import {
   SCHEDULED,
   MW,
   blank,
+  changed,
   channelWord,
   followCheckOf,
   countOf,
@@ -35,6 +37,7 @@ import {
   notSentWords,
   filled,
   isNew,
+  keepInbox,
   offRefuses,
   outsIn,
   many,
@@ -82,7 +85,9 @@ import { smsReachLine } from './messagesSms.ts';
 import { WaitBlock, WaysPast } from './MessagesWaits.tsx';
 import { StoppedAbove, StoppedSlot } from './SendingStopped.tsx';
 import { RESEND_AT, STOPPED_FOCUS, useSendingStopped } from './useSendingStopped.ts';
+import { SW } from './seePicks.ts';
 import { useShortWindowEdge } from './useShortWindowEdge.ts';
+import { TO_LIST } from './writeToThem.ts';
 import { waitsCheckOf, waitsOf } from './messagesWaits.ts';
 import { SendCheckStatus } from '../routes/app/events/MessagesSendCheck.tsx';
 import { SendChecksHeld } from './MessagesSendCheck.tsx';
@@ -301,6 +306,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
       )}
       {draft.step !== 'preview' && draft.follows == null && (
         <header className="mg-to-head">
+          {draft.from != null && <BackToPicks at={draft.from} />}
           <div
             ref={toRow}
             className={tight ? 'mg-to-row is-tight' : 'mg-to-row'}
@@ -534,6 +540,28 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
         />
       )}
     </div>
+  );
+}
+
+/** sc-216604: back to the list Write to them was pressed on. A message with nothing written goes; anything written waits in Messages, as on leaving it any other way. */
+function BackToPicks({ at }: { at: string }) {
+  const { inbox } = useInbox();
+  const navigate = useNavigate();
+  const { draft } = inbox;
+  const untouched = draft != null && draft.subject.trim() === '' && blank(draft.body);
+
+  return (
+    <button
+      type="button"
+      className="desk-back mg-back-picks"
+      onClick={() => {
+        if (untouched) keepInbox(changed(inbox, { kind: 'idle' }));
+        void navigate(at, { state: TO_LIST });
+      }}
+    >
+      <Glyph name="back" size={17} weight={2.4} />
+      {SW.title}
+    </button>
   );
 }
 

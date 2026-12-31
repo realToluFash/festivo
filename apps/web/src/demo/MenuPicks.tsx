@@ -5,8 +5,9 @@ import './seePicks.css';
 
 import type { Lang } from './menuLibrary.ts';
 import type { EvCourse } from './menuCourses.ts';
-import { type Close, lineClose } from './picksClose.ts';
+import { type Close, PCW, lineClose } from './picksClose.ts';
 import {
+  type PicksStateName,
   type PicksWorld,
   SW,
   header,
@@ -21,6 +22,11 @@ import {
 const Picked = createContext<PicksWorld | null>(null);
 
 export const MenuPicksProvider = Picked.Provider;
+
+/** The See picks sample the Menu's links open. */
+const PickedFrom = createContext<PicksStateName>('picks');
+
+export const MenuPicksFrom = PickedFrom.Provider;
 
 function useFigure(id: string): { count: number; share: number } | null {
   const world = useContext(Picked);
@@ -54,12 +60,13 @@ export function useVariantPicks(id: string): { count: string; share: string } | 
 }
 
 export function SeePicksLink({ course }: { course: EvCourse }) {
+  const from = useContext(PickedFrom);
   if (!useHasPicks() || course.dishes.length === 0) return null;
 
   return (
     <Link
       className="gs-pill is-secondary pk-see"
-      to={`${picksAt('picks')}#pk-${course.id}`}
+      to={`${picksAt(from)}#pk-${course.id}`}
       aria-label={`${SW.title} · ${course.name}`}
     >
       {SW.title}
@@ -67,9 +74,26 @@ export function SeePicksLink({ course }: { course: EvCourse }) {
   );
 }
 
+/** sc-216604: on an open course guests choose, beside See picks: the same words and list as a closed course's, for whoever can see the picks. */
+export function WhoHasntLink({ course, close }: { course: EvCourse; close: Close | null }) {
+  const from = useContext(PickedFrom);
+  if (!useHasPicks() || close == null || close.closed) return null;
+
+  return (
+    <Link
+      className="gs-pill is-secondary pk-see"
+      to={picksAt(from, course.id)}
+      aria-label={PCW.whoHasntAria(course.name)}
+    >
+      {PCW.whoHasnt}
+    </Link>
+  );
+}
+
 /** `closes` are the Menu header's, so the card and the header show one close. */
 export function PicksSummary({ closes, lang }: { closes: readonly Close[]; lang: Lang }) {
   const world = useContext(Picked);
+  const from = useContext(PickedFrom);
   if (world == null) return null;
   const line = lineClose(closes, lang);
   const all = header(world);
@@ -89,7 +113,7 @@ export function PicksSummary({ closes, lang }: { closes: readonly Close[]; lang:
         <li>{`${SW.whoHasnt} · ${numberIn(waiting)}`}</li>
       </ul>
       {line != null && <p className="mn-quiet">{line}</p>}
-      <Link className="gs-pill is-primary pk-go" to={picksAt('picks')}>
+      <Link className="gs-pill is-primary pk-go" to={picksAt(from)}>
         {SW.title}
       </Link>
     </aside>
