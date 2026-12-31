@@ -36,7 +36,7 @@ const page = vi.hoisted(() => ({
   focused: vi.fn(),
   opened: vi.fn(),
   filter: null as FilterProps | null,
-  read: false,
+  read: [] as readonly string[],
 }));
 
 vi.mock('react-native', () => {
@@ -300,7 +300,7 @@ beforeEach(() => {
     pull: undefined,
     said: [],
     filter: null,
-    read: false,
+    read: [],
   });
   page.focused.mockClear();
   page.opened.mockClear();
@@ -472,9 +472,13 @@ describe('Events with no connection (sc-204075)', () => {
     expect(drawn('band')).toBeNull();
   });
 
-  it('is read again by itself once an event opened from it has been, and leaves the focus alone', () => {
-    page.read = true;
+  it('takes an event read on its own page as read, asks for the rest, and leaves the focus alone', () => {
+    page.read = ['evt-halden-dinner-1'];
     draw('offlineTwo');
+    expect(drawn('cue.evt-halden-dinner-1.old')).toBeNull();
+    expect(box.textContent).toContain('41 of 52 arrived');
+    expect(drawn('cue.evt-wed-4.old')).not.toBeNull();
+    expect(words('band')).toBe('Offline · as of 19:02');
     wait(900);
     expect(drawn('band')).toBeNull();
     expect(page.focused).not.toHaveBeenCalled();

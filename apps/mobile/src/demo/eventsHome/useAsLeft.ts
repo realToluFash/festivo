@@ -64,8 +64,8 @@ function asLeft(event: ListEvent, seen: Seen | undefined): ListEvent {
 export interface AsLeft {
   events: readonly ListEvent[];
   list: FromList;
-  /** Whether an event opened from the list offline has been read again since. */
-  read: boolean;
+  /** The events opened from the list offline and read again since, on their own pages. */
+  read: readonly string[];
 }
 
 /** The list's events as their own pages left them, and the one made over the page with them. Another demo's look at an event starts the visit again, so the list's own is put back as the page is. */
@@ -98,9 +98,9 @@ export function useAsLeft(events: readonly ListEvent[], state: string): AsLeft {
         ...(made == null ? [] : [rowOf(made)]),
       ],
       list,
-      read: Object.values(seen).some(
-        ({ since, told }) => since != null && told.offlineAsOf == null,
-      ),
+      read: Object.entries(seen)
+        .filter(([, { since, told }]) => since != null && told.offlineAsOf == null)
+        .map(([id]) => id),
     };
   }, [events, list, seen]);
 }

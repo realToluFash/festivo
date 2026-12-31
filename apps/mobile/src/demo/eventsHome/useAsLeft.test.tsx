@@ -208,9 +208,9 @@ it('says when an event it opened offline has been read again', () => {
     seenOf(event!, { now: new Date(at), reads: offline, can }),
   );
   comesBack();
-  expect([told.offlineAsOf, left.read]).toEqual(['09:32', false]);
+  expect([told.offlineAsOf, left.read]).toEqual(['09:32', []]);
 
   keepVisit(backOnline(visitNow(), 'evt-wed-4'));
   comesBack();
-  expect(left.read).toBe(true);
+  expect(left.read).toEqual(['evt-wed-4']);
 });

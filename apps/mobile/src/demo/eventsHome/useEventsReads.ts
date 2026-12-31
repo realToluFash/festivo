@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { type ReadKey, type Reads, answersOf, landed, lost } from './eventsHomeReads.ts';
+import { type ReadKey, type Reads, answersOf, landed, lost, readOf } from './eventsHomeReads.ts';
 import type { Can } from './eventsHomeRules.ts';
 import type { Start } from './eventsHomeStates.ts';
 
@@ -12,6 +12,8 @@ export interface Asked {
   /** A pull's own mark, until the list is back. */
   pulled: boolean;
   tryAgain: () => void;
+  /** Takes the events read on their own pages as read here too, and asks for the rest. */
+  take: (ids: readonly string[]) => void;
   pull: () => void;
 }
 
@@ -84,6 +86,16 @@ export function useEventsReads(
     reads,
     pulled,
     tryAgain: () => void ask(),
+    take: (ids) => {
+      const had = ids
+        .flatMap((id): ReadKey[] => [`runs.${id}`, `people.${id}`])
+        .filter((key) => readOf(reads, key).kind !== 'fresh');
+      if (had.length > 0) {
+        beforeChange();
+        setReads((was) => had.reduce((then, key) => landed(then, key), was));
+      }
+      ask();
+    },
     pull: () => {
       if (ask()) setPulled(true);
     },

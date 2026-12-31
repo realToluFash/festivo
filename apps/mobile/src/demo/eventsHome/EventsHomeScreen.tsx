@@ -210,7 +210,7 @@ export function EventsHomeScreen({
   const offline = listOld == null ? null : offlineWords(listOld, now, speech);
   useReadOut(offline);
   useEffect(() => {
-    if (read && offline != null) asked.tryAgain();
+    if (read.length > 0 && offline != null) asked.take(read);
   });
   const tried = useRef(false);
   useEffect(() => {
