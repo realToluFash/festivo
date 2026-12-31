@@ -73,7 +73,22 @@ vi.mock('../phoneFoot.tsx', () => ({
   TabFade: () => null,
 }));
 vi.mock('../settings/Frame.tsx', () => ({
-  Landscape: ({ children }: { children: ReactNode }) => children,
+  Landscape: ({
+    events,
+    onEvent,
+    children,
+  }: {
+    events: readonly { id: string }[];
+    onEvent: (id: string) => void;
+    children: ReactNode;
+  }) => (
+    <>
+      {events.map(({ id }) => (
+        <Button key={id} id={`side.${id}`} onPress={() => onEvent(id)} />
+      ))}
+      {children}
+    </>
+  ),
 }));
 vi.mock('../TopBars.tsx', () => ({
   PhoneTabs: () => null,
@@ -265,7 +280,10 @@ it('opens what a row is of', () => {
   press('close');
   press('2026-11-02');
   press('meeting');
-  expect(went).toEqual(['/event/evt-wed-4/', '/demo/consultations?state=oneEarly']);
+  expect(went).toEqual([
+    '/demo/overview-stages?state=planning',
+    '/demo/consultations?state=oneEarly',
+  ]);
   expect(told).toEqual([]);
 });
 
@@ -280,6 +298,22 @@ it('says so where the demo has no page for a row’s event, and opens nothing', 
     `The demo has no schedule for ${what}`,
   ]);
   expect(went).toEqual([]);
+});
+
+it('says so of an event of the sidebar too', () => {
+  open('secondBooking', 'landscape');
+  press('side.evt-ifeoma');
+  expect(told).toEqual([
+    'The demo has no page for Ifeoma at 50, Marlowe Hall, London, Sat 31 Oct at 19:30.',
+  ]);
+  expect(went).toEqual([]);
+});
+
+it('opens an event of the sidebar: the wedding’s approved Overview, and the older page of another', () => {
+  open('month', 'landscape');
+  press('side.evt-wed-4');
+  press('side.evt-draft-4');
+  expect(went).toEqual(['/demo/overview-stages?state=planning', '/event/evt-draft-4/']);
 });
 
 it('gives the reader back to Subscribe when its sheet closes', () => {

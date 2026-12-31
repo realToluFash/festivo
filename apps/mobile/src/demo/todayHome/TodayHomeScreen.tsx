@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   type ScrollViewInstance,
   StyleSheet,
@@ -77,7 +77,8 @@ export function TodayHomeScreen({
   const landscape = layout === 'landscape';
   const side = phone ? tokens.spaceXxl : tokens.space5xl;
   const gap = phone ? tokens.spacePillEnd : tokens.spaceXl;
-  const opens = useHomePlaces(phone, tell);
+  const clock = useRef(new Date(start.at));
+  const opens = useHomePlaces(phone, tell, clock);
 
   const scroll = useRef<ScrollViewInstance>(null);
   const under = useRef<ViewInstance>(null);
@@ -109,6 +110,9 @@ export function TodayHomeScreen({
   const now = useTodayClock(start.at, beforeChange, (from, to) =>
     leaves(endingBy(events, from, to)),
   );
+  useLayoutEffect(() => {
+    clock.current = now;
+  }, [now]);
   const panel = panelOf(events, now);
 
   const [asOf, setAsOf] = useState(start.asOf);

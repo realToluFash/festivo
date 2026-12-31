@@ -13,6 +13,7 @@ import { type Place, switcherStateOf } from '../OrgSwitcherModel.ts';
 import { useCoverStatusBar } from '../Welcome.tsx';
 import { layoutOf } from '../../components/settingsShell.ts';
 import { settingsHref } from '../settings/Route.tsx';
+import { useKeptUnder } from '../useKeptUnder.ts';
 import { lookingAs } from '../settings/sample.ts';
 import { placesOf } from './calendarPlaces.ts';
 import { CalendarScreen } from './CalendarScreen.tsx';
@@ -99,6 +100,7 @@ export function CalendarRoute() {
   }>();
   const state = stateNamed(params.state);
   const language = languageOf(params.words);
+  useKeptUnder();
 
   return (
     <I18nextProvider

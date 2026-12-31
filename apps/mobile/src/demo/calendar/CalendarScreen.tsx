@@ -50,7 +50,7 @@ import {
 import type { StateName, SubscribeAt } from './calendarStates.ts';
 import { CalendarSubscribe, type Feed, feedOf } from './CalendarSubscribe.tsx';
 import { EmptyLine, HiddenLine, ShowMenu, TitleRow, Toolbar } from './CalendarTools.tsx';
-import { wayOf } from './calendarWays.ts';
+import { type Way, eventWay, wayOf } from './calendarWays.ts';
 import type { Row } from './dayRules.ts';
 import type { AgendaHandle, AgendaPlace } from './useAgendaPlace.ts';
 import { useCalendar } from './useCalendar.ts';
@@ -257,11 +257,11 @@ export function CalendarScreen({ state, language }: { state: StateName; language
     open == null || view !== 'month' || !ready || first
       ? null
       : { day: open, rows: days.get(open) ?? [], hidden: calendar.hiddenOf(open) };
-  const openRow = (row: Row) => {
-    const way = wayOf(row);
+  const go = (way: Way) => {
     if ('href' in way) router.push(way.href as Href);
     else tell(way.says);
   };
+  const openRow = (row: Row) => go(wayOf(row, now));
   const answers = { reading, onOpen: openRow, onShowAll: showAll, onClose: closeDay };
 
   const over = subscribed != null || (day != null && !landscape);
@@ -302,6 +302,10 @@ export function CalendarScreen({ state, language }: { state: StateName; language
               at="Calendar"
               {...(place != null && { role: place.role })}
               events={besideOf(calendar.diary, now)}
+              onEvent={(id) => {
+                const event = calendar.diary.events.find((one) => one.id === id);
+                if (event != null) go(eventWay(event, now));
+              }}
               uprightTop={landscape ? undefined : <UprightTop at="Calendar" />}
             >
               {shown}

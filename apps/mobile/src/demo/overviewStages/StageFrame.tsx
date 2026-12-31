@@ -57,7 +57,7 @@ import {
   roomKept,
 } from './overviewStagesFit.ts';
 import { type PageAction, type Reader, pageActions } from './overviewStagesRules.ts';
-import { toEvents } from './toEvents.ts';
+import { useBehind } from './useBehind.ts';
 import type { StageSample } from './overviewStagesSample.ts';
 import { BOARD } from './overviewStagesTokens.ts';
 import { placeKept } from './placeKept.ts';
@@ -152,6 +152,7 @@ export function StageFrame({
   const brought = useRef(true);
   const at = useRef(0);
   const [spot] = useState(placeKept);
+  const behind = useBehind();
   const [tall, setTall] = useState<{ line: number | null; page: number }>({ line: null, page: 0 });
   const leaves = nameLeaves(useTextScale());
   const named = phone && covered;
@@ -391,7 +392,7 @@ export function StageFrame({
           badge={null}
           without={without}
           loading={loading}
-          behind={EVENTS_BEHIND}
+          behind={behind}
         />
       }
     >
@@ -399,14 +400,6 @@ export function StageFrame({
     </Landscape>
   );
 }
-
-const EVENTS_BEHIND = {
-  name: 'Events',
-  short: 'Events',
-  heard: 'Back to Events',
-  screen: 'events',
-  onPress: toEvents,
-} as const;
 
 const PAGE_ACTION: Record<PageAction, { glyph: GlyphName; label: string }> = {
   edit: { glyph: 'edit', label: 'Edit' },
@@ -418,21 +411,22 @@ function TopBar({ back, reader, open }: { back: boolean; reader: Reader; open: O
   const actions = useRef<ViewInstance>(null);
   const [at, setAt] = useState<Anchor | null>(null);
   const { worded, widthOf } = useAssistantWord();
+  const behind = useBehind();
 
   return (
     <View style={styles.bar} onLayout={widthOf('bar')}>
       {back ? (
         <Pressable
-          onPress={toEvents}
+          onPress={behind.onPress}
           onLayout={widthOf('back')}
           style={({ pressed }) => [styles.back, pressed && styles.pressed]}
           accessibilityRole="button"
-          accessibilityLabel="Back to Events"
+          accessibilityLabel={behind.heard}
           testID="demo.overviewStages.back"
         >
           <Glyph name="back" size={20} ink={tokens.colorInk} weight={2.4} />
           <BarWords size={15} weight="semibold">
-            Events
+            {behind.name}
           </BarWords>
         </Pressable>
       ) : (
