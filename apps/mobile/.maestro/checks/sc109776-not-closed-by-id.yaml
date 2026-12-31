@@ -1,0 +1,25 @@
+# sc-109776: Floor, Table 10: request ${ID} is closed by somebody else behind the app (CLOSER_URL), then Done on it; finds the notClosed line by its id (floor.request.first.ID) and shoots the top of Requests. Needs a closer on CLOSER_URL. Needs ${EV}, ${ID}, ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- scrollUntilVisible: { element: { text: 'Table 10' }, direction: DOWN, timeout: 15000 }
+- tapOn: { text: 'Table 10' }
+- extendedWaitUntil: { visible: { id: floor.requests }, timeout: 15000 }
+- scrollUntilVisible: { element: { id: 'floor.request.done.${ID}' }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: byid-before
+- evalScript: "${http.get(CLOSER_URL + '?id=' + ID).body}"
+- tapOn: { id: 'floor.request.done.${ID}' }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: byid-after
+- scrollUntilVisible: { element: { id: floor.requests }, direction: UP, timeout: 15000 }
+- takeScreenshot: byid-requests-top
+- scrollUntilVisible:
+    {
+      element: { id: 'floor\.request\.first\..*' },
+      direction: DOWN,
+      timeout: 20000,
+      centerElement: true,
+    }
+- takeScreenshot: byid-line

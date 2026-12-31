@@ -1,0 +1,42 @@
+event: text
+data: {"text":"This ","references":{}}
+
+event: text
+data: {"text":"is ","references":{}}
+
+event: text
+data: {"text":"a ","references":{}}
+
+event: text
+data: {"text":"long ","references":{}}
+
+event: text
+data: {"text":"scripted ","references":{}}
+
+event: text
+data: {"text":"answer, ","references":{}}
+
+event: text
+data: {"text":"written ","references":{}}
+
+event: text
+data: {"text":"slowly ","references":{}}
+
+event: text
+data: {"text":"so ","references":{}}
+
+event: text
+data: {"text":"that ","references":{}}
+
+event: text
+data: {"text":"it ","references":{}}
+
+event: text
+data: {"text":"can ","references":{}}
+
+event: text
+data: {"text":"be ","references":{}}
+
+event: text
+data: {"text":"stopped ","references":{}}
+

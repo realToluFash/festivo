@@ -1,0 +1,40 @@
+# sc-206778: from the sign-in screen, Enter a door code to the 18-or-older box, refused, ticked and sent; types the texted code. Pass CODE, NUMBER (local), DIGITS (international), PFX. LANDING is the testID the code lands on: redeem.in.open (default, a new number or an account without two-factor), twoFactor.code, or the My night id for a shift.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/
+- extendedWaitUntil: { visible: { id: 'welcome.doorCode|redeem.enter.code' }, timeout: 40000 }
+- runFlow:
+    when: { visible: { id: 'redeem.enter.code' } }
+    commands:
+      - tapOn: { id: 'redeem.nav.back' }
+- extendedWaitUntil: { visible: { id: 'welcome.doorCode' }, timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- scrollUntilVisible:
+    { element: { id: 'welcome.doorCode' }, timeout: 10000, visibilityPercentage: 100 }
+- tapOn: { id: 'welcome.doorCode' }
+- extendedWaitUntil: { visible: { id: 'redeem.enter.code' }, timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- tapOn: { id: 'redeem.enter.code' }
+- inputText: ${CODE}
+- runFlow:
+    when: { visible: { id: 'redeem.enter.continue' } }
+    commands:
+      - tapOn: { id: 'redeem.enter.continue', optional: true }
+- extendedWaitUntil: { visible: { id: 'redeem.event.adult' }, timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: 'redeem.event.adult', checked: false }
+- takeScreenshot: ${PFX}-1-box
+- tapOn: { id: 'redeem.name.field' }
+- inputText: 'Ngozi Two'
+- pressKey: Enter
+- waitForAnimationToEnd: { timeout: 2000 }
+- inputText: ${NUMBER}
+- tapOn: { id: 'redeem.event.send' }
+- extendedWaitUntil: { visible: { id: 'redeem.event.adult.said' }, timeout: 8000 }
+- takeScreenshot: ${PFX}-2-refused
+- runFlow: tick-adult.yaml
+- tapOn: { id: 'redeem.event.send' }
+- runFlow: checks/sc4235/code.yaml
+- extendedWaitUntil: { visible: { id: "${LANDING || 'redeem.in.open'}" }, timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: ${PFX}-3-after-code

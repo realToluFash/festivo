@@ -1,0 +1,45 @@
+# sc-124562: preview failed offline fills in once the band leaves with no press (the app back in the foreground asks again, as the device's network returning does).
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- runFlow: sc124562/compose.yaml
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=stopped
+- tapOn:
+    id: 'messages.preview'
+- extendedWaitUntil:
+    visible: '.*We could not fill it in for Ada Obi.*'
+    timeout: 30000
+- extendedWaitUntil:
+    visible:
+      id: 'offline.band'
+    timeout: 60000
+- assertNotVisible:
+    id: 'messages.preview.tryAgain'
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=up
+- waitForAnimationToEnd:
+    timeout: 15000
+- assertVisible: '.*We could not fill it in for Ada Obi.*'
+- takeScreenshot: messages-${LAYOUT}-previewFailed-apiBackNoPress-product
+- pressKey: Home
+- launchApp:
+    appId: host.exp.Exponent
+    stopApp: false
+- extendedWaitUntil:
+    notVisible:
+      id: 'offline.band'
+    timeout: 60000
+- extendedWaitUntil:
+    visible: '.*Hello Ada Obi, a few things.*'
+    timeout: 30000
+- assertVisible: 'As Ada Obi will see it'
+- takeScreenshot: messages-${LAYOUT}-previewFailed-cameBack-product

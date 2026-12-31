@@ -1,0 +1,15 @@
+# sc-89255: opens Choose for ${P1} from the button ${BUTTON}.
+appId: host.exp.Exponent
+---
+- runFlow: menu-top.yaml
+- scrollUntilVisible:
+    element:
+      id: ${BUTTON}
+    centerElement: true
+- tapOn:
+    id: ${BUTTON}
+- extendedWaitUntil:
+    visible:
+      id: menu.choose.cancel
+    timeout: 10000
+- takeScreenshot: for-open

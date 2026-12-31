@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["OfflineBandGuardModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.offlinebandguard.OfflineBandGuardModule"]
+  }
+}

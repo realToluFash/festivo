@@ -1,0 +1,25 @@
+# sc-178915: iPad landscape, step 2 with "cub" typed and the keyboard up: the dialog shrinks to the result.
+appId: host.exp.Exponent
+---
+- runFlow: ../open-create-organisation.yaml
+- tapOn:
+    id: 'createWalk.name'
+- inputText: 'QA Walk App'
+- hideKeyboard:
+    optional: true
+- tapOn:
+    id: 'createWalk.primary'
+- extendedWaitUntil:
+    visible: '{{t:createOrganisation.whereTitle}}'
+    timeout: 10000
+- setOrientation: LANDSCAPE_LEFT
+- waitForAnimationToEnd
+- tapOn:
+    id: 'createWalk.search'
+- inputText: 'cub'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'createWalk.country.CU'
+    timeout: 10000
+- takeScreenshot: step2-${LAYOUT}-typing-keys-product
