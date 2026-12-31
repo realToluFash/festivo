@@ -145,6 +145,7 @@ const HEAD_MOST = 112;
 const FIVE_WEEKS = 228;
 const UNDER_WEEKS = 9.4;
 const HEADING_SHARE = 0.68;
+const LEAST_ROWS = 5;
 
 /** Where iOS draws the calendar’s parts, as measured on iOS 26.5: its heading, its days’ names, then every month’s weeks in the same room. */
 export function headOf(calendar: number): { heading: number; names: number } {
@@ -179,7 +180,10 @@ export function bandsOf({
     ...(title === 0 ? [] : parted(0, title, Math.max(1, Math.round(title / line)))),
     { y: top, high: heading },
     { y: top + heading, high: names - heading },
-    ...parted(top + names, top + calendar - UNDER_WEEKS, weeks),
+    ...parted(top + names, top + calendar - UNDER_WEEKS, Math.max(weeks, LEAST_ROWS)).slice(
+      0,
+      weeks,
+    ),
   ];
 }
 

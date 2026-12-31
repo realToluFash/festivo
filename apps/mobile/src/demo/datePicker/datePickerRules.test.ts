@@ -129,6 +129,13 @@ describe('what is whole', () => {
     expect(middles(six).map(Math.round)).toEqual([140, 195, 251, 306, 361, 417]);
   });
 
+  it('has a month of four weeks in the rows of five, the last one blank', () => {
+    const four = bandsOf({ title: 0, gap: 12, line: LINE, calendar: 454, weeks: 4 });
+    expect(weeksIn({ year: 2027, month: 2 }, 'en-GB')).toBe(4);
+    expect(four).toEqual(five.slice(0, -1));
+    expect(answering(four, 0, room)).toBe('111110');
+  });
+
   it('is three weeks as the calendar opens, the fade over all that shows of the fourth', () => {
     expect(answering(five, 0, room)).toBe('1111100');
     expect(fadesOver(five, 0, room).above).toBe(0);
