@@ -32,7 +32,7 @@ const device = vi.hoisted(() => ({
   focus: [] as string[],
   told: [] as string[],
 }));
-const { Drawn, Pressed } = vi.hoisted(() => {
+const { Drawn, Pressed, flat } = vi.hoisted(() => {
   interface DrawnProps {
     children?: ReactNode;
     ref?: Ref<unknown>;
@@ -97,6 +97,7 @@ const { Drawn, Pressed } = vi.hoisted(() => {
         data-testid={testID}
         data-least={flat(style).minHeight as number}
         data-clear={flat(style).paddingRight as number}
+        data-left={flat(style).left as number}
         data-unheard={rest.accessibilityElementsHidden}
         role={rest.accessibilityRole}
         aria-label={accessibilityLabel}
@@ -121,7 +122,7 @@ const { Drawn, Pressed } = vi.hoisted(() => {
     </button>
   );
 
-  return { Drawn, Pressed };
+  return { Drawn, Pressed, flat };
 });
 
 vi.mock('../Behind.tsx', () => import('../behindForTests.tsx'));
@@ -136,12 +137,14 @@ vi.mock('react-native', () => ({
     testID,
     onContentSizeChange,
     onLayout,
+    contentContainerStyle,
   }: {
     ref: Ref<unknown>;
     children: ReactNode;
     testID: string;
     onContentSizeChange?: (wide: number, height: number) => void;
     onLayout?: (event: { nativeEvent: { layout: { height: number } } }) => void;
+    contentContainerStyle?: unknown;
   }) => {
     useImperativeHandle(ref, () => ({
       measureInWindow: (at: (x: number, y: number, wide: number, height: number) => void) =>
@@ -158,7 +161,14 @@ vi.mock('react-native', () => ({
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    return <div data-testid={testID}>{children}</div>;
+    return (
+      <div
+        data-testid={testID}
+        data-inset={flat(contentContainerStyle).paddingHorizontal as number}
+      >
+        {children}
+      </div>
+    );
   },
   StyleSheet: { create: (styles: unknown) => styles },
   Switch: () => null,
@@ -484,6 +494,16 @@ describe('who a sent message reached', () => {
 
     expect([device.scrolls, device.focus]).toEqual([[-1], ['When it goes']]);
   });
+
+  it.each(['phone', 'landscape', 'portrait'] as const)(
+    'has the way to a resend in line with the list on a %s',
+    (layout) => {
+      open('who-several', layout);
+      const foot = there('demo.automatic.who.resend').closest<HTMLElement>('[data-left]');
+
+      expect(foot?.dataset.left).toBe(there('demo.automatic.who').dataset.inset);
+    },
+  );
 
   it('only says why there is no Send to a member who may not', () => {
     open('who-view-only');

@@ -4,13 +4,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useShellLayout } from '../../components/settingsShell.ts';
 import { Words } from '../overviewStages/StageMarks.tsx';
-import { type FrameFoot, useFoot, useGutter } from '../writeToGuests/WriteFrame.tsx';
+import { type FrameFoot, useFoot } from '../writeToGuests/WriteFrame.tsx';
 import { WideButton } from '../writeToGuests/WriteParts.tsx';
 import type { Act } from './automaticFlow.ts';
 import { type Hold, INK2 } from './AutomaticParts.tsx';
 import { useWords } from './AutomaticSpeech.tsx';
 import type { WhoPage } from './automaticWho.ts';
 import type { Who } from './automaticWhoFlow.ts';
+import { useWhoInset } from './AutomaticWhoHead.tsx';
 import { story } from './automaticWords.ts';
 
 const OVER_EDGE = 24;
@@ -29,7 +30,7 @@ export function useWhoFoot(
   const { t } = useWords();
   const phone = useShellLayout() === 'phone';
   const plain = useFoot();
-  const side = useGutter();
+  const { paddingHorizontal: side } = useWhoInset(0);
   const { bottom } = useSafeAreaInsets();
   const [high, setHigh] = useState(BUTTON);
   const under = phone ? plain : OVER_EDGE;
