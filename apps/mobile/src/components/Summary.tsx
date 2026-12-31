@@ -295,13 +295,26 @@ export interface StepProps {
 }
 
 /** The card's one next step, the only filled button in B. */
-export function StepButton({ label, busyLabel, onPress, testID, ref, busy = false }: StepProps) {
+export function StepButton({
+  label,
+  busyLabel,
+  onPress,
+  testID,
+  ref,
+  busy = false,
+  unseen = false,
+}: StepProps & {
+  /** Drawn only to keep its room. Android's Tab stops on a Pressable at any opacity. */
+  unseen?: boolean;
+}) {
   const sending = busy ? (busyLabel ?? undefined) : undefined;
 
   return (
     <Pressable
       ref={ref}
       onPress={busy ? undefined : onPress}
+      accessible={!unseen}
+      focusable={!unseen}
       style={({ pressed }) => [styles.step, pressed && !busy && styles.pressed]}
       accessibilityRole="button"
       accessibilityLabel={sendingName(Platform.OS, label, sending)}

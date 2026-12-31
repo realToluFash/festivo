@@ -18,6 +18,7 @@ interface Drawn {
   style?: unknown;
   weight?: string;
   accessibilityLabel?: string;
+  accessibilityElementsHidden?: boolean;
   onPress?: () => void;
   onLayout?: (event: { nativeEvent: { layout: { width: number } } }) => void;
 }
@@ -74,10 +75,13 @@ vi.mock('../../components/Title.tsx', async () => {
   };
 });
 vi.mock('../coverEditor/CoverEditorKit.tsx', () => ({ jewelled: () => ({}) }));
+vi.mock('../layerHooks.ts', () => ({
+  hiddenBehind: (hidden: boolean) => ({ accessibilityElementsHidden: hidden }),
+}));
 vi.mock('../overviewStages/StageCover.tsx', () => ({ CoverShapes: () => null }));
 vi.mock('../overviewStages/StageMarks.tsx', () => {
-  const Words = ({ children, testID, weight }: Drawn) => (
-    <span data-testid={testID} data-weight={weight}>
+  const Words = ({ children, testID, weight, accessibilityElementsHidden: hidden }: Drawn) => (
+    <span data-testid={testID} data-weight={weight} aria-hidden={hidden}>
       {children}
     </span>
   );
@@ -210,6 +214,7 @@ describe('the replies under a row (sc-204075)', () => {
   it('have a dot between them on one line, and none where each has a line of its own', () => {
     drawRow('upcomingTab', 'evt-wed-4');
     expect(line()).toBe('96 coming·21 haven’t replied');
+    expect(drawn('replies.evt-wed-4')?.querySelector('[aria-hidden=true]')?.textContent).toBe('·');
 
     act(() => root.unmount());
     root = createRoot(box);
@@ -264,6 +269,9 @@ describe('a step somebody has to take (sc-204075)', () => {
   it('leads to it for a reader who can edit', () => {
     const event = drawRow('upcomingTab', 'evt-ireti-2');
     expect(step()?.tagName).toBe('BUTTON');
+    expect(step()?.getAttribute('aria-label')).toBe(
+      'Next up: Give final numbers to the kitchen. Thu 22 Oct. Opens this step in Ireti at 40.',
+    );
     act(() => step()?.click());
     expect(goes.step).toHaveBeenCalledWith(event, expect.any(Object), 'act.evt-ireti-2');
   });

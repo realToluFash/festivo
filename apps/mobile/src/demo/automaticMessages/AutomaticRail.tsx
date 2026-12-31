@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
 import { tokens } from '../../theme/tokens.ts';
@@ -150,7 +150,7 @@ function Stop({
       </View>
       <View style={[styles.beside, !last && styles.on, dot == null && styles.follows]}>
         {what != null && (
-          <View style={styles.head} accessible accessibilityLabel={said}>
+          <Heading said={said}>
             <Words size={HEAD} line={LINE} ink={INK2} figures>
               {date != null && (
                 <Words size={HEAD} line={LINE} weight="semibold" figures>
@@ -174,11 +174,22 @@ function Stop({
                 </View>
               </View>
             ))}
-          </View>
+          </Heading>
         )}
         {children != null && children !== false && (
           <View style={stacked && { marginLeft: -(across + GAP) }}>{children}</View>
         )}
+      </View>
+    </View>
+  );
+}
+
+/** A day's lines, heard as one. On Android a part marked `accessible` is a stop for the keyboard too, and TalkBack reads a labelled one unmarked. */
+function Heading({ said, children }: { said: string; children: ReactNode }) {
+  return (
+    <View accessible={Platform.OS !== 'android'} accessibilityLabel={said}>
+      <View style={styles.head} importantForAccessibility="no-hide-descendants">
+        {children}
       </View>
     </View>
   );

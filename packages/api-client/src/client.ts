@@ -3833,7 +3833,7 @@ export class ApiClient {
     );
   }
 
-  /** Pay separately: the date the organisation pays on its own, or null when, on Free, it already does. Refused 403, or 409 `only_organisation`. */
+  /** Pay separately: the date the organisation pays on its own, or null when, on Free, it already does. Refused 403, or 409 `only_organisation` or `plan_change_unavailable`. */
   async paySeparately(organisationId: string, other: string): Promise<string | null> {
     const body = await this.post<{ at?: unknown }>(
       this.billingPath(organisationId, `account/organisations/${encodeURIComponent(other)}/leave`),

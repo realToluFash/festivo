@@ -10,7 +10,9 @@ import {
   OPEN_EVENING,
   PLANNING,
   QUIET,
+  THREE_LIVE,
   TWO_LIVE,
+  TWO_LIVE_LONG,
   WEDDING_FRIDAY,
   WEDDING_NIGHT,
   eveningRun,
@@ -86,6 +88,10 @@ export const STATES = {
   ending: from('2026-11-07T14:59:40Z', weddingDay(118)),
   starting: from('2026-11-05T16:59:40Z', weddingDay(0, eveningRun([]))),
   twoLive: from('2026-11-05T18:12:00Z', TWO_LIVE),
+  twoLiveLong: from('2026-11-05T18:12:00Z', TWO_LIVE_LONG),
+  twoLiveOffline: from('2026-11-05T18:12:00Z', TWO_LIVE, { asOf: '2026-11-05T18:07:00Z' }),
+  threeLive: from('2026-11-05T18:12:00Z', THREE_LIVE),
+  otherEnding: from('2026-11-05T20:59:40Z', TWO_LIVE),
   nextTomorrow: from('2026-11-05T23:40:00Z', WEDDING_NIGHT),
 } satisfies Record<string, Start>;
 

@@ -234,6 +234,19 @@ describe('Between dates (sc-204075)', () => {
     expect(held.when).toEqual({ kind: 'between', from: '2026-11-01', to: '2026-11-01' });
   });
 
+  it('opens an empty end on today, still empty, so a calendar closed with no day chosen leaves it so', () => {
+    draw({ starts: NO_EVENTS_FILTERS, level: 'when' });
+    press('when.between');
+    press('to');
+    expect(seen.pick).toMatchObject({
+      field: { date: '' },
+      opensOn: { date: NOW.toISOString().slice(0, 10) },
+    });
+    chooses('to', '2026-11-20');
+    press('to');
+    expect(seen.pick?.field.date).toBe('2026-11-20');
+  });
+
   it.each([
     [60, false],
     [120, true],

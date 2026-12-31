@@ -7,6 +7,7 @@ namespace App\Domain\Billing;
 use App\Domain\Billing\Catalogue\Model\PlanCatalogue;
 use App\Domain\Billing\Model\ChangedBy;
 use App\Domain\Billing\Model\SubscriptionState;
+use App\Domain\Billing\Model\UnconfirmedPurchase;
 use App\Entity\BillingAccount;
 use App\Entity\CatalogueVersion;
 use App\Entity\Subscription;
@@ -142,6 +143,7 @@ final readonly class SubscriptionChanger
             }
 
             $subscription->linkToProvider($state->source, $state->externalRef);
+            $subscription->setUnconfirmedPurchase(null);
             $subscription->setProviderUpdatedAt($at);
 
             if (null !== $alongside) {
@@ -150,6 +152,44 @@ final readonly class SubscriptionChanger
         });
 
         $this->entitlements->forget($subscription->getOrganisation()->getId());
+
+        return true;
+    }
+
+    /**
+     * Keeps a purchase beside the subscription, whose plan, source and status stay as they are until it is paid for (sc-220799).
+     *
+     * @return bool false for a word older than the last applied
+     */
+    public function hold(Subscription $subscription, UnconfirmedPurchase $purchase, ChangedBy $by): bool
+    {
+        return $this->keep($subscription, $purchase->state->externalRef, $purchase, $by);
+    }
+
+    /**
+     * Forgets a held purchase the provider has ended. Unlinked too, or the organisation could never check out again.
+     *
+     * @return bool false for a word older than the last applied
+     */
+    public function dropPurchase(Subscription $subscription, ChangedBy $by): bool
+    {
+        return $this->keep($subscription, null, null, $by);
+    }
+
+    private function keep(Subscription $subscription, ?string $externalRef, ?UnconfirmedPurchase $purchase, ChangedBy $by): bool
+    {
+        $at = $by->at ?? $this->clock->now();
+        $last = $subscription->getProviderUpdatedAt();
+
+        if (null !== $last && $at < $last) {
+            return false;
+        }
+
+        $this->entityManager->wrapInTransaction(static function () use ($subscription, $externalRef, $purchase, $at): void {
+            $subscription->linkToProvider($subscription->getSource(), $externalRef);
+            $subscription->setUnconfirmedPurchase($purchase?->toArray());
+            $subscription->setProviderUpdatedAt($at);
+        });
 
         return true;
     }

@@ -18,6 +18,7 @@ import { PillWords, Words, useMarkSize, useStacked } from '../overviewStages/Sta
 import { FootScroll, useEndsOver } from '../phoneFoot.tsx';
 import { Pressable } from '../pressedRow.tsx';
 import { EventLine } from '../writeToGuests/WriteEvent.tsx';
+import { unbroken } from '../writeToGuests/writeLines.ts';
 import { HelpLine } from '../writeToGuests/WriteParts.tsx';
 import type { Act, Flow } from './automaticFlow.ts';
 import { sendTime, warningWords } from './automaticLines.ts';
@@ -250,10 +251,12 @@ export function CreditsNotice({
   testID: string;
 }) {
   const { title, text } = warningWords(useWords(), warning);
-  const words = useDayHeld()(text, warning.day);
+  const words = unbroken(useDayHeld()(text, warning.day));
   const [quiet] = useState(!heard);
 
-  return <Notice kind="heed" title={title} words={words} quiet={quiet} testID={testID} />;
+  return (
+    <Notice kind="heed" title={title} words={words} says={text} quiet={quiet} testID={testID} />
+  );
 }
 
 const styles = StyleSheet.create({

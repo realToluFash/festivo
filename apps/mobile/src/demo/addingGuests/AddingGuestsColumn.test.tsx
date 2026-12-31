@@ -63,6 +63,7 @@ vi.mock('react-native', () => ({
   View: Drawn,
 }));
 vi.mock('../../reducedMotion.ts', () => ({ useReducedMotion: () => true }));
+vi.mock('../layerHooks.ts', () => ({ hiddenBehind: () => ({}) }));
 vi.mock('../../components/Title.tsx', async () => (await import('./drawnForTests.tsx')).TITLE);
 vi.mock('../automaticMessages/AutomaticParts.tsx', () => ({ NoteLine: Drawn }));
 vi.mock('../../components/Field.tsx', () => ({
@@ -105,7 +106,8 @@ vi.mock('../coverEditor/CoverEditorKit.tsx', () => ({
   Notice: Drawn,
   jewelled: () => ({}),
 }));
-vi.mock('../overviewStages/StageMarks.tsx', () => ({
+vi.mock('../overviewStages/StageMarks.tsx', async () => ({
+  Grown: (await import('./drawnForTests.tsx')).MARKS.Grown,
   AtFirstLine: Drawn,
   Chevron: () => null,
   Mark: () => null,

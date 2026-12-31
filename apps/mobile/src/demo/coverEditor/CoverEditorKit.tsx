@@ -307,6 +307,7 @@ function LeadWords({
 export function Notice({
   kind,
   words,
+  says,
   title,
   further,
   actions,
@@ -321,6 +322,8 @@ export function Notice({
 }: {
   kind: NoticeKind;
   words: string;
+  /** Heard in place of the words, where they are drawn with their breaks held. */
+  says?: string;
   title?: string;
   /** A second paragraph, about the second way out. */
   further?: string | undefined;
@@ -358,7 +361,8 @@ export function Notice({
     return { size: 14, line: 1.2, weight: 'semibold', ink } as const;
   };
   const [deep] = JEWELS[jewel];
-  const said = [title == null ? words : `${title}. ${words}`, further]
+  const heard = says ?? words;
+  const said = [title == null ? heard : `${title}. ${heard}`, further]
     .filter((part) => part != null)
     .join(' ');
   useReadOut(answer === undefined && !quiet ? said : null, { interrupts: kind === 'fail' });
@@ -402,6 +406,7 @@ export function Notice({
           weight={title == null ? 'semibold' : 'medium'}
           ink={tokens.colorInkOnDark}
           accessible
+          accessibilityLabel={says}
           style={title != null && styles.underTitle}
         >
           {words}

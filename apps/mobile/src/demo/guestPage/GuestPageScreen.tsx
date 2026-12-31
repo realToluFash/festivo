@@ -197,6 +197,7 @@ export function Guests({
   ways: added,
   notices = null,
   onPageOver,
+  onRead,
   page = null,
   covered = false,
 }: {
@@ -207,6 +208,7 @@ export function Guests({
   ways?: Within['ways'];
   notices?: Within['notices'];
   onPageOver?: Within['onPageOver'];
+  onRead?: Within['onRead'];
   page?: { start: PageStart; first: Guest; gone: Guest | null; link: string | null } | null;
   /** A demo's own page or sheet stands over the list. */
   covered?: boolean;
@@ -454,6 +456,7 @@ export function Guests({
             ways,
             notices,
             onPageOver,
+            onRead,
             language,
             page: {
               from:

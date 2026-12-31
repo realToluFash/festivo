@@ -19,7 +19,7 @@ import type { Speech } from '../todayHome/todayHomeSpeech.ts';
 import { TopBell } from '../TopBars.tsx';
 import { Wording } from '../WholeLine.tsx';
 import type { Tab, Tile, Totals } from './eventsHomeRules.ts';
-import { TAB_WORDS, searchOffWords, settled, tileWords } from './eventsHomeWords.ts';
+import { TAB_WORDS, story, tileWords } from './eventsHomeWords.ts';
 import { FilledPill, RAISED, TextAction, useWidest, wordsHeld } from './EventsParts.tsx';
 import { HINT, searchFit } from './eventsSearchFit.ts';
 
@@ -217,7 +217,7 @@ export function GuestTotals({
           accessible
           testID="demo.eventsHome.scope"
         >
-          {settled('scope', speech)}
+          {story('scope', speech)}
         </Words>
       )}
       <View style={[styles.tiles, big && styles.stacked]}>
@@ -278,6 +278,8 @@ function SearchField({
           disabled={off}
           style={StyleSheet.absoluteFill}
           accessible={false}
+          focusable={false}
+          importantForAccessibility="no"
           testID="demo.eventsHome.search.box"
         />
         <View pointerEvents="none">
@@ -413,7 +415,7 @@ export function SearchRow({
         <View
           style={[styles.searchOff, big && styles.fromTop]}
           accessible
-          accessibilityLabel={searchOffWords()}
+          accessibilityLabel={story('searchOff', speech)}
           testID="demo.eventsHome.searchOff"
         >
           <AtFirstLine on={big} words={14} line={1.4} mark={info}>
@@ -426,7 +428,7 @@ export function SearchRow({
             ink={tokens.colorInkSecondary}
             style={styles.shrink}
           >
-            {searchOffWords()}
+            {story('searchOff', speech)}
           </Words>
         </View>
       )}

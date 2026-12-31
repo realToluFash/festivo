@@ -35,11 +35,14 @@ const FADE_ID = 'fade';
 /** How tall the views say they are, by name; other rows are as tall as `row`, and the rest as the list's own frame. */
 const laid = vi.hoisted(() => ({
   tall: {} as Record<string, number>,
+  /** How far down what holds them they stand, by name; the rest are at its top. */
+  down: {} as Record<string, number>,
   frame: 0,
   row: 0,
   wide: 0,
   movedTo: null as number | null,
   keys: null as number | null,
+  system: 'ios',
   fieldAt: 0,
   ends: 60,
   origin: 0,
@@ -71,11 +74,12 @@ const measured = vi.hoisted(() => async () => {
     const other = guest == null ? laid.frame : laid.row;
     const height = laid.tall[props.testID ?? guest ?? ''] ?? other;
     const width = laid.wide;
+    const y = laid.down[props.testID ?? ''] ?? 0;
     useEffect(() => {
-      onLayout?.({ nativeEvent: { layout: { width, height, x: 0, y: 0 } } } as never);
+      onLayout?.({ nativeEvent: { layout: { width, height, x: 0, y } } } as never);
       // The handler is new on every draw, and only another size is news.
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [width, height]);
+    }, [width, height, y]);
 
     // The one around the whole list only counts a tap, and takes none.
     if (takes == null || props.testID === 'demo.guestList.behind') return <Drawn {...props} />;
@@ -97,17 +101,19 @@ vi.mock('react-native', async () => {
   const List = ({
     ref,
     onScroll,
+    contentOffset,
     ...list
   }: ComponentProps<typeof REACT_NATIVE.FlatList> & {
     ref?: Ref<object>;
     onScroll?: () => void;
+    contentOffset?: { y: number };
   }) => {
     useImperativeHandle(ref, () => ({
       scrollToOffset: ({ offset }: { offset: number }) => (laid.movedTo = offset),
     }));
 
     return (
-      <div data-testid="list" onScroll={onScroll}>
+      <div data-testid="list" data-opens={contentOffset?.y} onScroll={onScroll}>
         <REACT_NATIVE.FlatList {...list} />
         {laid.atEnd &&
           list.data
@@ -134,6 +140,11 @@ vi.mock('react-native', async () => {
       event: (_mapping: unknown, { listener }: { listener: (event: unknown) => void }) => listener,
     },
     FlatList: List,
+    Platform: {
+      get OS() {
+        return laid.system;
+      },
+    },
     View: Laid,
   };
 });
@@ -177,8 +188,10 @@ vi.mock('../../components/focusedField.ts', () => ({ useFocusedFieldWatch: () =>
 vi.mock('../../components/keyboardWatch.ts', () => ({
   keyboardTopNow: () => laid.keys,
   putKeysAway: () => undefined,
+  useKeyboardTopAhead: () => laid.keys,
   useKeysUp: () => false,
   useWindowKeysCover: () => 0,
+  watchKeyboardTop: () => () => undefined,
 }));
 vi.mock('../../components/screenReaderFocus.ts', () => ({
   moveScreenReaderFocus: vi.fn(),
@@ -268,6 +281,8 @@ beforeEach(() => {
   Object.assign(laid, {
     movedTo: null,
     keys: null,
+    system: 'ios',
+    down: {},
     fieldAt: 0,
     ends: 60,
     origin: 0,
@@ -737,7 +752,7 @@ describe('a notice dismissed over a guest list (sc-217228)', () => {
       expect(rows.length).toBeGreaterThan(1);
       for (const row of rows) expect(row.closest('[data-takes]')).not.toBeNull();
       expect(laid.took.map((takes) => takes(press))).not.toContain(true);
-      act(() => list?.onDismissed());
+      act(() => list?.onMoved());
       expect(laid.took.map((takes) => takes(press))).not.toContain(false);
       vi.advanceTimersByTime(500);
       expect(laid.took.map((takes) => takes(press))).not.toContain(true);
@@ -789,6 +804,59 @@ describe('typing in Find a guest with the keyboard up (sc-190518)', () => {
       types('a');
 
       expect(laid.movedTo).toBe(100 + 700 + 48 + 8 - 830);
+    },
+  );
+});
+
+describe('a search with the keyboard over its matches (sc-190518)', () => {
+  const TALL = 796;
+  const KEYS = 398;
+  const HEAD = 526;
+  const ENDS = 8 + HEAD + ROW;
+  const SEARCH = 'demo.guestList.room.search';
+  const NAMES = 'demo.guestList.room.names';
+  const [match] = SORTED;
+  if (match == null) throw new Error('nobody to find');
+  const footOf = (testID: string) => Number(all(testID)[0]?.dataset.foot);
+  const finds = (typed: string) => {
+    act(() => host.querySelector<HTMLInputElement>('input')?.focus());
+    if (typed !== '') types(typed);
+  };
+
+  beforeEach(() => {
+    Object.assign(laid, { keys: TALL - KEYS, ends: TALL, frame: HEAD });
+  });
+
+  it('rests an iPad’s table with its matches over the keys, drawn there and with room to stay', () => {
+    laid.down = { [SEARCH]: 240, [NAMES]: 340 };
+    draw('top', 'portrait');
+    finds(match.name);
+    const rests = 240 - 2 - 18;
+
+    expect([laid.movedTo, Number(all('list')[0]?.dataset.opens)]).toEqual([rests, rests]);
+    expect(ENDS - rests).toBeLessThanOrEqual(TALL - KEYS);
+    expect(ENDS + footOf('demo.guestList.table') - TALL).toBe(rests);
+  });
+
+  it.each([
+    ['ios', KEYS],
+    ['android', 0],
+  ])(
+    'rests the rows at larger text there too, with room to stay, on %s, whose list adds %d of the keys itself',
+    (system, added) => {
+      shell.textScale = LARGEST;
+      laid.system = system;
+      laid.down = { [SEARCH]: 380 };
+      laid.tall[SEARCH] = 60;
+      draw('top', 'portrait');
+      finds('');
+      expect(laid.movedTo).toBe(8 + 380 + 60 + 8 - (TALL - KEYS));
+
+      finds(match.name);
+      const rests = 8 + 380 + 60 - (8 + 18 + 56) - 1;
+      expect(laid.movedTo).toBe(rests);
+      expect(ENDS - rests).toBeLessThanOrEqual(TALL - KEYS);
+      expect(ENDS + footOf('demo.guestList.rows') + added - TALL).toBe(rests);
     },
   );
 });

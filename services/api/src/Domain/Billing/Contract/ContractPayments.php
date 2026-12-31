@@ -6,6 +6,8 @@ namespace App\Domain\Billing\Contract;
 
 use App\Domain\Billing\Model\ChangedBy;
 use App\Repository\ContractInvoiceRepository;
+use App\Repository\SubscriptionRepository;
+use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 
 /** The provider's word on a contract's invoice (sc-613), once its listed invoice has taken it (sc-118532): what is still owed, and the organisation's standing from then. Soirely never records a payment by hand. */
@@ -14,6 +16,7 @@ final readonly class ContractPayments
     public function __construct(
         private ContractInvoiceRepository $contractInvoiceRepository,
         private ContractStanding $contractStanding,
+        private SubscriptionRepository $subscriptionRepository,
         private EntityManagerInterface $entityManager,
     ) {
     }
@@ -38,7 +41,10 @@ final readonly class ContractPayments
         }
 
         $this->entityManager->flush();
-        $this->contractStanding->settle($invoice->getContract()->getOrganisation(), static fn (): ChangedBy => $by);
+        $organisation = $invoice->getContract()->getOrganisation();
+        // Two invoices paid at the same moment would each still read the other Due, and neither would lift read-only.
+        $this->entityManager->refresh($this->subscriptionRepository->findCurrentOf($organisation->getId()), LockMode::PESSIMISTIC_WRITE);
+        $this->contractStanding->settle($organisation, static fn (): ChangedBy => $by);
 
         return true;
     }
