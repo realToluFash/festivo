@@ -278,7 +278,7 @@ function ArrivedMark({ side }: { side: number }) {
   );
 }
 
-/** Check in, and once pressed the arrival in the button's own box: it takes no press, so a second tap finds nothing. */
+/** Check in, and once pressed the arrival in the button's own box, taller only where its two lines are: it takes no press, so a second tap finds nothing. */
 function RowAction({
   row,
   onCheckIn,
@@ -296,15 +296,16 @@ function RowAction({
   const phone = useShellLayout() === 'phone';
   const tick = useMarkSize(16);
   const arrived = row.arrivedAt != null;
+  const [box, setBox] = useState({ minWidth: 0, minHeight: 0 });
 
   return (
-    <View
-      onLayout={({ nativeEvent }) => onWide(nativeEvent.layout.width)}
-      style={styles.action}
-      testID={testID}
-    >
+    <View style={[styles.action, arrived && box]} testID={testID}>
       <View
         style={arrived && styles.unseen}
+        onLayout={({ nativeEvent: { layout } }) => {
+          setBox({ minWidth: layout.width, minHeight: layout.height });
+          onWide(layout.width);
+        }}
         pointerEvents={arrived ? 'none' : 'auto'}
         accessibilityElementsHidden={arrived}
         importantForAccessibility={arrived ? 'no-hide-descendants' : 'auto'}
@@ -323,7 +324,7 @@ function RowAction({
       </View>
       {arrived && (
         <View
-          style={[StyleSheet.absoluteFill, styles.arrived]}
+          style={styles.arrived}
           accessible
           accessibilityLabel={t('checkIn.arrivedAt', { time: row.arrivedAt })}
           testID={`scan.arrived.${row.id}`}
@@ -432,10 +433,10 @@ const styles = StyleSheet.create({
   lines: { paddingLeft: NAME_IN, marginTop: 2, gap: 2 },
   action: { flexShrink: 0 },
   actionUnder: { flexDirection: 'row', marginTop: 8, marginBottom: 6 },
-  unseen: { opacity: 0 },
+  unseen: { position: 'absolute', left: 0, top: 0, opacity: 0 },
   checkOnPhone: { minHeight: 52, borderRadius: 26, paddingHorizontal: 14, gap: 6 },
   checkOnPad: { minHeight: 44, borderRadius: 22, paddingHorizontal: 14, gap: 6 },
-  arrived: { alignItems: 'center', justifyContent: 'center', gap: 3 },
+  arrived: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: 3 },
   arrivedWord: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   undoLine: { minHeight: 30, justifyContent: 'center' },
   undo: { alignSelf: 'flex-start', minHeight: 30, justifyContent: 'center' },

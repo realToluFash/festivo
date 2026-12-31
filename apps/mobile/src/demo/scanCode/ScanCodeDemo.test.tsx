@@ -400,3 +400,27 @@ it('gives what stands in for the scanner the notice’s place while no notice is
 
   expect(alone - opened).toBe(190);
 });
+
+it('gives an arrival its own height, so larger text never cuts its time', () => {
+  draw('arrived');
+  const [arrived] = host.querySelectorAll<HTMLElement>('[data-testid^="scan.arrived."]');
+  const under = arrived
+    ?.closest('[data-testid^="scan.act."]')
+    ?.querySelector<HTMLElement>('[data-unseen="true"]');
+
+  expect(arrived?.dataset['position']).toBeUndefined();
+  expect(under?.dataset['position']).toBe('absolute');
+});
+
+it('gives the end of access the whole column beside the camera at the largest text', () => {
+  standsAs('landscape');
+  shell.stacked = true;
+  const most = (state: StateKey) => {
+    draw(state);
+
+    return Number((find('scan.result') as HTMLElement).dataset['most']);
+  };
+
+  expect(most('guest')).toBeLessThan(WINDOW.landscape.height * 0.6);
+  expect(most('ended')).toBeGreaterThan(WINDOW.landscape.height * 0.9);
+});

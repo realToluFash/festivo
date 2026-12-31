@@ -375,10 +375,10 @@ export function ScanCodeScreen({
           )}
           <View style={open != null && styles.atFoot}>
             {result(
-              stacked
+              stacked && !ended
                 ? Math.round((room - insets.top - COLUMN_TOP) * STACKED_RESULT)
                 : open == null
-                  ? room - placeTop
+                  ? room - Math.max(placeTop, insets.top + COLUMN_TOP)
                   : resultMost(layout, height, placeTop + reserved, SIDES),
             )}
           </View>
