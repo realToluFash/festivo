@@ -614,6 +614,7 @@ function AddingPage({
   const noRoom = saving.at === 'review' && saving.trouble === 'noRoom';
   const listCovered = at !== 'list' || picking || replacing != null;
   const covered = picking || asking || replacing != null || numbers != null;
+  const choosesHere = start.readsContacts && !start.refused;
   const back = () => {
     if (picking) setPicking(false);
     else if (replacing != null) setReplacing(null);
@@ -692,6 +693,7 @@ function AddingPage({
           named={event}
           guests={guests}
           unasked={unasked}
+          readsContacts={start.readsContacts}
           refused={start.refused}
           covered={covered}
           away={at !== 'form'}
@@ -766,7 +768,15 @@ function AddingPage({
           }}
         />
       )}
-      {picking && (
+      {picking && choosesHere && (
+        <ChoosePeople
+          covered={false}
+          arrives
+          onCancel={() => setPicking(false)}
+          onReview={onPicked}
+        />
+      )}
+      {picking && !choosesHere && (
         <PickerStandIn
           onCancel={() => setPicking(false)}
           onDone={() => onPicked(start.refused ? ONE_AT_A_TIME : SIX)}
