@@ -2,8 +2,8 @@ import { useLayoutEffect, useRef } from 'react';
 import type { ViewProps } from 'react-native';
 
 /** What a press is for that no review was waiting for. */
-export const NOTHING = -1;
-/** How long after a change a finger may still be coming down on what stood there before it. */
+const NOTHING = -1;
+/** A finger this soon after a change, or after another such finger, was aimed at what stood there before. */
 const AIMED_MS = 700;
 /** How long after a finger lifts a browser may still send its click. */
 const CLICK_MS = 500;
@@ -19,6 +19,7 @@ export function usePressedOn(stands: number | null, changed: boolean) {
 
   const down = () => {
     const moved = Date.now() - shown.current.since < AIMED_MS;
+    if (moved) shown.current.since = Date.now();
     finger.current = { on: moved ? NOTHING : (shown.current.stands ?? NOTHING), up: Infinity };
   };
   const up = () => {

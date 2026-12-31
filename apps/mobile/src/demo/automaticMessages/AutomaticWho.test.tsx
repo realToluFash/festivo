@@ -824,7 +824,10 @@ describe('the review of a resend', () => {
     tap(SEND);
     await wait(SAVED_MS);
     expect(find(NOTICE)).not.toBeNull();
-    tap(SEND);
+    for (let taps = 0; taps < 4; taps += 1) {
+      tap(SEND);
+      await wait(500);
+    }
     await wait(SAVED_MS);
     expect(find(REVIEW)).not.toBeNull();
 
