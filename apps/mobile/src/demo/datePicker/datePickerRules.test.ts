@@ -13,6 +13,7 @@ import {
   layOut,
   longestDay,
   movedBy,
+  overCalendar,
   roomIn,
   weeksIn,
 } from './datePickerRules.ts';
@@ -91,6 +92,10 @@ describe('a phone held upright', () => {
 });
 
 describe('a phone on its side', () => {
+  it('keeps a title that scrolls over it 12 clear of the bar at its side', () => {
+    expect(overCalendar(LARGEST)).toBe(AT_343.width - 12);
+  });
+
   it('has the words in 208 beside a calendar as wide as it is, or in 264 beside one of 343', () => {
     expect(columnsOf(TURNED, LARGEST, 0)).toEqual([208, 264]);
     expect(columnsOf(TURNED, 1, 0)).toEqual([277]);
