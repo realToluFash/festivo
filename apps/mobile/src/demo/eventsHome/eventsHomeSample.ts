@@ -472,7 +472,12 @@ const weddingOn = (held: Rest = {}) =>
 
 const partyInvited = party({ people: { invited: 135, coming: 64, waiting: 65 } });
 
-const rest = [openEvening(), partyInvited, engagement(), birthday({ due: [] }), ...PAST];
+const birthdayOver = birthday({
+  people: { invited: 60, coming: 31, waiting: 0 },
+  arrivals: [['2026-10-31T23:00:00Z', 29]],
+});
+
+const rest = [openEvening(), partyInvited, engagement(), birthdayOver, ...PAST];
 
 export const WEDDING_ON = [weddingOn(), ...rest];
 export const TWO_ON = [weddingOn(), dinner(), ...rest];
@@ -492,7 +497,7 @@ export const OPEN_EVENING_ON = [
   }),
   engagement(),
   weddingOn(),
-  birthday({ due: [] }),
+  birthdayOver,
   ...PAST,
 ];
 

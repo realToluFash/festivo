@@ -4,12 +4,14 @@ import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { StageCover } from './StageCover.tsx';
+import { across } from '../todayHome/homeWash.ts';
 import { TOLD, staged } from './overviewStagesSample.ts';
 
 const drawn = vi.hoisted(() => ({
   words: [] as string[],
   heard: [] as string[],
   room: (_width: number) => undefined as void,
+  cover: [] as unknown[],
 }));
 
 vi.mock('react-native', () => ({
@@ -19,14 +21,17 @@ vi.mock('react-native', () => ({
     children,
     accessibilityLabel,
     onLayout,
+    style,
     testID,
   }: {
     children?: ReactNode;
     accessibilityLabel?: string;
     onLayout?: (event: object) => void;
+    style?: unknown;
     testID?: string;
   }) => {
     if (accessibilityLabel != null) drawn.heard.push(accessibilityLabel);
+    if (testID === 'demo.overviewStages.cover') drawn.cover = [style].flat();
     if (testID === 'demo.overviewStages.cover.words')
       drawn.room = (width) => onLayout?.({ nativeEvent: { layout: { width } } });
 
@@ -58,7 +63,7 @@ let root: Root;
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  Object.assign(drawn, { words: [], heard: [] });
+  Object.assign(drawn, { words: [], heard: [], cover: [] });
   root = createRoot(document.createElement('div'));
 });
 
@@ -95,4 +100,16 @@ describe('the cover’s dates and time (sc-190512)', () => {
       'Thu 5 to Sat 7 Nov\u00a0·\u00a018:00 · The Ashcombe Rooms, London',
     );
   });
+});
+
+it('the cover is on the event’s own colours, where it has any (sc-204075)', () => {
+  const colours = ['#0A7F5E', '#35B98A'] as const;
+  const cover = (told: typeof TOLD.planning) => {
+    act(() => root.render(<StageCover event={staged(told)} layout="phone" />));
+
+    return drawn.cover;
+  };
+
+  expect(cover(TOLD.planning)).not.toContainEqual(across(colours));
+  expect(cover({ ...TOLD.planning, colours })).toContainEqual(across(colours));
 });

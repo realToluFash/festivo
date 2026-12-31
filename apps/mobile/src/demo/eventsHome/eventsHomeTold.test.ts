@@ -61,6 +61,18 @@ describe('an event opened from its row on Events (sc-204075)', () => {
     }
   });
 
+  it.each(Object.keys(STATES) as StateName[])(
+    'has had guests at every finished event people were coming to in %s',
+    (state) => {
+      const emptyParties = rowsOf(state)
+        .filter(({ event, can }) => event.phase === 'finished' && noPage(event, can) == null)
+        .filter(({ seen }) => seen.told.guests.coming > 0 && !seen.told.arrived)
+        .map(({ event }) => event.name);
+
+      expect(emptyParties).toEqual([]);
+    },
+  );
+
   it('has as many guests to remind as the row said had not replied', () => {
     const { seen } = rowOf('upcomingTab', WEDDING);
     const guests = guestsIn(begunAt(seen), WEDDING) ?? [];
