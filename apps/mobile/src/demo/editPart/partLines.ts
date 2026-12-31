@@ -11,6 +11,7 @@ import {
 
 import { currencyMatches } from '../../components/currencyMatches.ts';
 import { cityOf } from '../enquiries/TellClientModel.ts';
+import { zoneCityOf } from '../events/readableLabels.ts';
 import { zonesAtStart } from '../events/startOffsets.ts';
 import type { Language, Speech } from '../replyBy/replyByWords.ts';
 import { ZONE_LISTS, heldZoneName } from '../zoneRow/zoneRows.ts';
@@ -19,15 +20,17 @@ import type { Draft } from './partRules.ts';
 /** A field that grows with its words takes no break of its own, as one pasted has. */
 export const onOneLine = (typed: string): string => typed.replace(/[\r\n]+/gu, ' ');
 
-/** The sample has no Spanish list of zones, so Spanish reads the English one. */
-export const zonesIn = (language: Language): readonly ZoneRow[] =>
-  ZONE_LISTS[language === 'es' ? 'en' : language];
+export const zonesIn = (language: Language): readonly ZoneRow[] => ZONE_LISTS[language];
 
 export function zoneShown({ language }: Speech, draft: Draft): string {
   const start = { date: draft.startDate, time: draft.startTime };
 
   return heldZoneName(draft.zone, zonesAtStart(zonesIn(language), start));
 }
+
+/** The zone’s city as the form’s Time zone field has it; null with no zone. */
+export const fieldCity = ({ language }: Speech, zone: string): string | null =>
+  zoneCityOf(zone, zonesIn(language));
 
 export const timesIn = ({ t, language }: Speech, zone: string): string =>
   t('eventForm.timesIn', { zone: cityOf(zone, language) });

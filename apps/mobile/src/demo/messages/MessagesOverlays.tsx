@@ -28,8 +28,8 @@ import { MessageSheetHead } from '../../components/messages/MessageSheetHead.tsx
 import { ChangeMessagePanel, ChangeSheetItem } from '../../components/messages/ChangeSheetItem.tsx';
 import { Toast } from '../../components/Toast.tsx';
 import { tokens } from '../../theme/tokens.ts';
+import { MomentBox, type Picking, PickerLayer, pick } from '../datePicker/MomentPick.tsx';
 import { AlertLine, EventField } from '../events/EventEdits.tsx';
-import { MomentBox, type Picking, PickerLayer, pick } from '../../components/MomentPick.tsx';
 import { Pill } from '../../components/SettingsParts.tsx';
 import {
   type Anchor,
