@@ -48,7 +48,7 @@ export function ResultCard({
   children: ReactNode;
 }) {
   const layout = useShellLayout();
-  const { bottom } = useSafeAreaInsets();
+  const { bottom, left, right } = useSafeAreaInsets();
   const [least, setLeast] = useState(most);
   if (most < least) setLeast(most);
   const whole = useStacked() || least < FOOT_STAYS_FROM;
@@ -56,7 +56,10 @@ export function ResultCard({
   const scroll = useRef<ScrollViewInstance>(null);
   const { measured } = useBarFlash(scroll, useRef<Sizes>({ box: 0, content: 0 }));
   const more = body.tall - body.room - body.at > FROM_TOP;
-  const end = layout === 'phone' ? { paddingBottom: Math.max(bottom, 20) } : null;
+  const end =
+    layout === 'phone'
+      ? { paddingBottom: Math.max(bottom, 20), paddingLeft: 20 + left, paddingRight: 20 + right }
+      : null;
 
   return (
     <View

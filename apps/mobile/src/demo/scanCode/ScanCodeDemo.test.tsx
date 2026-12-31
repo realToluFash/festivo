@@ -431,6 +431,24 @@ it('gives what stands in for the scanner the notice’s place while no notice is
   expect(alone - opened).toBe(190);
 });
 
+it.each(['guest', 'camera-refused'] as const)(
+  'keeps a result in sight on a phone on its side, and as tall as it was once back: %s',
+  (state) => {
+    const most = () => Number((find('scan.result') as HTMLElement).dataset['most']);
+    draw(state);
+    const upright = most();
+    shell.window = { width: 667, height: 375 };
+    shell.tall = { ...shell.tall, 'scan.region': 138 };
+    draw(state);
+    const turned = most();
+    standsAs('phone');
+    draw(state);
+
+    expect(turned).toBe(221);
+    expect(most()).toBe(upright);
+  },
+);
+
 it('gives an arrival its own height, so larger text never cuts its time', () => {
   draw('arrived');
   const [arrived] = host.querySelectorAll<HTMLElement>('[data-testid^="scan.arrived."]');

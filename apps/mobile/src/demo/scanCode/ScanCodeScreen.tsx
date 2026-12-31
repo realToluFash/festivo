@@ -71,7 +71,7 @@ export function ScanCodeScreen({
   const speech = useSpeech();
   const { t, language } = speech;
   const layout = useShellLayout();
-  const stacked = useStacked();
+  const large = useStacked();
   const scale = useTextScale();
   const tile = useMarkSize(36);
   const { width, height } = useWholeWindow();
@@ -82,6 +82,9 @@ export function ScanCodeScreen({
 
   const beside = layout === 'landscape';
   const phone = layout === 'phone';
+  /** A phone on its side has no room for a kept place over a result: what stands over the camera scrolls, as at the accessibility sizes. */
+  const turned = phone && width > height;
+  const stacked = large || turned;
   const upright = layout === 'portrait';
   const ended = door.ended != null;
   const erased = erasedWords(t, Math.max(1, door.erased));
@@ -221,13 +224,13 @@ export function ScanCodeScreen({
   const result = (most: number) =>
     open == null ? (
       stop != null && (
-        <ResultCard stop most={most}>
+        <ResultCard key={`${layout}.${turned}`} stop most={most}>
           {stop}
         </ResultCard>
       )
     ) : (
       <ResultCard
-        key={`${layout}.${open.scan}`}
+        key={`${layout}.${turned}.${open.scan}`}
         most={most}
         stop={party == null}
         foot={
@@ -267,6 +270,8 @@ export function ScanCodeScreen({
         styles.top,
         {
           top: insets.top,
+          paddingLeft: phone ? insets.left : 0,
+          paddingRight: phone ? insets.right : 0,
           maxHeight: Math.min(
             headMost(height, insets, hintTall),
             phone && tells
@@ -329,7 +334,9 @@ export function ScanCodeScreen({
         </View>
       )}
       <View
-        style={phone ? [styles.barEnd, { top: insets.top }] : styles.cameraFoot}
+        style={
+          phone ? [styles.barEnd, { top: insets.top, right: 12 + insets.right }] : styles.cameraFoot
+        }
         pointerEvents="box-none"
       >
         {control}
@@ -509,7 +516,6 @@ const styles = StyleSheet.create({
   hint: { position: 'absolute', left: SIDES, right: SIDES, alignItems: 'center' },
   barEnd: {
     position: 'absolute',
-    right: 12,
     height: CAMERA_TOP,
     justifyContent: 'center',
   },
