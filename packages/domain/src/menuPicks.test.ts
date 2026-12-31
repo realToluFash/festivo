@@ -1,4 +1,11 @@
-import type { MenuDish, PicksCourse, PicksWaiting } from '@soirely/api-client';
+import {
+  ApiError,
+  type EventPicks,
+  type MenuDish,
+  type PickableGuest,
+  type PicksCourse,
+  type PicksWaiting,
+} from '@soirely/api-client';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -8,6 +15,7 @@ import {
   hostCount,
   leadsOwing,
   leadsToWriteTo,
+  pressWriteToThem,
   showsDefaulted,
   waitingSplit,
   writesFromPicks,
@@ -225,5 +233,67 @@ describe('Write to them (sc-216604)', () => {
     expect(writesFromPicks({ ...event, permissions: ['guests.manage'] }, now)).toBe(false);
     expect(writesFromPicks({ ...event, phase: 'draft' }, now)).toBe(false);
     expect(writesFromPicks({ ...event, phase: 'finished' }, now)).toBe(false);
+  });
+
+  describe('pressed', () => {
+    const now = new Date('2027-05-15T12:00:00Z');
+    const fresh = picks as unknown as EventPicks;
+    const guests = [{ id: 'bisi' }, { id: 'kwame' }] as PickableGuest[];
+    const event = {
+      permissions: ['messages.manage'],
+      phase: 'live',
+      concludedAt: null,
+      endsAt: '2027-06-01T22:00:00Z',
+    };
+
+    it('writes to the leads still owing, on the course it was pressed for', async () => {
+      const read = async () => [fresh, guests, event] as const;
+
+      expect(await pressWriteToThem(read, null, now)).toEqual({
+        kind: 'write',
+        leads: ['bisi', 'kwame'],
+      });
+      expect(await pressWriteToThem(read, 'main', now)).toEqual({ kind: 'write', leads: ['bisi'] });
+    });
+
+    it('writes to nobody once the last party has picked, and hands back what was read', async () => {
+      const done = { ...fresh, waiting: [] };
+
+      expect(await pressWriteToThem(async () => [done, guests, event], null, now)).toEqual({
+        kind: 'nobody',
+        withdrawn: false,
+        picks: done,
+        guests,
+      });
+    });
+
+    it('is withdrawn when the event no longer lets them write, though picks are owed', async () => {
+      const read = async () => [fresh, guests, { ...event, permissions: [] }] as const;
+
+      expect(await pressWriteToThem(read, null, now)).toMatchObject({
+        kind: 'nobody',
+        withdrawn: true,
+      });
+    });
+
+    it.each([
+      [403, 'refused'],
+      [404, 'refused'],
+      [500, 'failed'],
+    ])('on a %i answer it is %s', async (status, kind) => {
+      const read = async () => {
+        throw new ApiError({ type: 'about:blank', title: 'No', status, code: 'no' } as never);
+      };
+
+      expect(await pressWriteToThem(read, null, now)).toEqual({ kind });
+    });
+
+    it('fails when Soirely was never reached', async () => {
+      const read = async () => {
+        throw new TypeError('Network request failed');
+      };
+
+      expect(await pressWriteToThem(read, null, now)).toEqual({ kind: 'failed' });
+    });
   });
 });

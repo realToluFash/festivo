@@ -1,10 +1,5 @@
-import {
-  ApiError,
-  type EventPicks,
-  type OrganisationEvent,
-  type PickableGuest,
-} from '@soirely/api-client';
-import { leadsOwing, leadsToWriteTo, writesFromPicks } from '@soirely/domain';
+import type { EventPicks, OrganisationEvent, PickableGuest } from '@soirely/api-client';
+import { leadsOwing, leadsToWriteTo, pressWriteToThem, writesFromPicks } from '@soirely/domain';
 import { useEffect, useRef, useState } from 'react';
 
 import { api } from '../api.ts';
@@ -74,32 +69,28 @@ export function useWriteToThem({
   const press = async () => {
     if (busy.current) return;
     busy.current = true;
-    try {
-      const [fresh, guests, held] = await Promise.all([
-        api.menuPicks(event.id),
-        api.guestMessageGuests(event.id),
-        api.event(event.id),
-      ]);
-      if (!here.current) return;
-      const allowed = writesFromPicks(held, now);
-      const leads = allowed ? leadsToWriteTo(fresh, null, guests) : [];
+    const pressed = await pressWriteToThem(
+      () =>
+        Promise.all([
+          api.menuPicks(event.id),
+          api.guestMessageGuests(event.id),
+          api.event(event.id),
+        ]),
+      null,
+      now,
+    );
+    busy.current = false;
+    if (!here.current) return;
 
-      if (leads.length > 0) {
-        onWrite(leads);
-        return;
+    if (pressed.kind === 'write') onWrite(pressed.leads);
+    else if (pressed.kind === 'failed') onStale();
+    else {
+      setWithdrawn(pressed.kind === 'refused' || pressed.withdrawn);
+      if (pressed.kind === 'nobody') {
+        setListed({ of: leadsOwing(pressed.picks, null).join(' '), guests: pressed.guests });
+        onPicks(pressed.picks);
       }
-      setWithdrawn(!allowed);
-      setListed({ of: leadsOwing(fresh, null).join(' '), guests });
-      onPicks(fresh);
       setNobody((n) => n + 1);
-    } catch (failure) {
-      if (!here.current) return;
-      if (failure instanceof ApiError && (failure.status === 403 || failure.status === 404)) {
-        setWithdrawn(true);
-        setNobody((n) => n + 1);
-      } else onStale();
-    } finally {
-      busy.current = false;
     }
   };
 

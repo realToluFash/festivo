@@ -27,6 +27,7 @@ import {
   mealPickName,
   menuCourseOf,
   plateOf,
+  pressWriteToThem,
   showsDefaulted,
   waitingSplit,
   writesFromPicks,
@@ -734,33 +735,30 @@ function useWriteToThem({
   const press = async () => {
     if (busy) return;
     setBusy(true);
-    try {
-      const [fresh, guests, held] = await Promise.all([
-        api.menuPicks(event.id),
-        api.guestMessageGuests(event.id),
-        api.event(event.id),
-      ]);
-      if (!here.current) return;
-      const allowed = writesFromPicks(held, now);
-      const leads = allowed ? leadsToWriteTo(fresh, course, guests) : [];
+    const pressed = await pressWriteToThem(
+      () =>
+        Promise.all([
+          api.menuPicks(event.id),
+          api.guestMessageGuests(event.id),
+          api.event(event.id),
+        ]),
+      course,
+      now,
+    );
+    if (!here.current) return;
+    setBusy(false);
 
-      if (leads.length > 0) {
-        const { to, state } = writingFromPicks(event.id, leads, { course });
-        void navigate(to, { state });
-        return;
+    if (pressed.kind === 'write') {
+      const { to, state } = writingFromPicks(event.id, pressed.leads, { course });
+      void navigate(to, { state });
+    } else if (pressed.kind === 'failed') onStale();
+    else {
+      setWithdrawn(pressed.kind === 'refused' || pressed.withdrawn);
+      if (pressed.kind === 'nobody') {
+        setListed({ of: leadsOwing(pressed.picks, course).join(' '), guests: pressed.guests });
+        onPicks(pressed.picks);
       }
-      setWithdrawn(!allowed);
-      setListed({ of: leadsOwing(fresh, course).join(' '), guests });
-      onPicks(fresh);
       toHeading();
-    } catch (failure) {
-      if (!here.current) return;
-      if (failure instanceof ApiError && (failure.status === 403 || failure.status === 404)) {
-        setWithdrawn(true);
-        toHeading();
-      } else onStale();
-    } finally {
-      if (here.current) setBusy(false);
     }
   };
 

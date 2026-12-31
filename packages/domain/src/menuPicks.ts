@@ -1,13 +1,15 @@
-import type {
-  DishAllergen,
-  EventMenu,
-  PicksClose,
-  PicksWaiting,
-  EventPicks,
-  MenuCourse,
-  MenuDish,
-  PicksCourse,
-  PicksRoomPerson,
+import {
+  ApiError,
+  type DishAllergen,
+  type EventMenu,
+  type PicksClose,
+  type PicksWaiting,
+  type EventPicks,
+  type MenuCourse,
+  type MenuDish,
+  type PickableGuest,
+  type PicksCourse,
+  type PicksRoomPerson,
 } from '@soirely/api-client';
 
 import { closedOf } from './guestMessages.ts';
@@ -183,6 +185,35 @@ export function leadsToWriteTo(
   const listed = new Set(guests.map((guest) => guest.id));
 
   return leadsOwing(picks, courseId).filter((id) => listed.has(id));
+}
+
+export type WriteToThemPress =
+  | { kind: 'write'; leads: string[] }
+  | { kind: 'nobody'; withdrawn: boolean; picks: EventPicks; guests: PickableGuest[] }
+  | { kind: 'refused' }
+  | { kind: 'failed' };
+
+/** Write to them, pressed: who is written to is worked out from what `read` finds now, not from the list on screen. */
+export async function pressWriteToThem(
+  read: () => Promise<
+    readonly [EventPicks, PickableGuest[], Parameters<typeof writesFromPicks>[0]]
+  >,
+  courseId: string | null,
+  now: Date,
+): Promise<WriteToThemPress> {
+  try {
+    const [picks, guests, event] = await read();
+    const allowed = writesFromPicks(event, now);
+    const leads = allowed ? leadsToWriteTo(picks, courseId, guests) : [];
+
+    return leads.length > 0
+      ? { kind: 'write', leads }
+      : { kind: 'nobody', withdrawn: !allowed, picks, guests };
+  } catch (failure) {
+    return failure instanceof ApiError && (failure.status === 403 || failure.status === 404)
+      ? { kind: 'refused' }
+      : { kind: 'failed' };
+  }
 }
 
 /** How many on a course were given its default: the defaulted figures of its dish rows. */
