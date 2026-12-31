@@ -10,6 +10,10 @@ const SAYS: Readonly<Record<StateKey, readonly [title: string, what: string]>> =
     'A title that does not fit',
     'It scrolls with the calendar; turned, only where the calendar cannot make room for it',
   ],
+  'event-date-long-city': [
+    'A city wider than its line',
+    'Johannesburg, carried on to the next line at the two largest sizes',
+  ],
   'event-date-longest-day': [
     'A long date by the button',
     'Wednesday 30 September, scrolled to its end where it scrolls',

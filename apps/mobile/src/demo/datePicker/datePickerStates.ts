@@ -14,17 +14,22 @@ export const EVENT: Draft = {
   zone: BUENOS_AIRES,
 };
 
+/** The same event in a city too long for its line at the largest text. */
+const LONG_CITY: Draft = { ...EVENT, zone: 'Africa/Johannesburg' };
+
 /** The form whose calendar a link opens. */
 export type Form = 'replyBy' | 'newEvent';
 
 export interface Start {
   form: Form;
   begins: (speech: Speech) => Begins;
+  /** The new event’s, where it is not `EVENT`. */
+  draft?: Draft;
 }
 
 const replyBy = (begins: Begins = {}): Start => ({ form: 'replyBy', begins: () => begins });
 
-/** Screens 283 to 302, each in the languages and on the devices it is drawn for. */
+/** Screens 283 to 319, each in the languages and on the devices it is drawn for. */
 const STARTS = {
   opens: replyBy(),
   november: replyBy({ day: '2026-11-01' }),
@@ -34,6 +39,7 @@ const STARTS = {
     form: 'newEvent',
     begins: (speech) => ({ title: timesIn(speech, BUENOS_AIRES) }),
   },
+  'event-date-long-city': { form: 'newEvent', begins: () => ({}), draft: LONG_CITY },
   'event-date-longest-day': {
     form: 'newEvent',
     begins: () => ({ day: '2026-09-30', atEnd: true }),

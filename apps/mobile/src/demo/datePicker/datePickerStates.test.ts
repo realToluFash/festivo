@@ -28,3 +28,8 @@ it('has the title that does not fit in the link’s language', () => {
     title: 'Heures dans le fuseau Buenos Aires',
   });
 });
+
+it('opens on Johannesburg’s time for the city wider than its line', () => {
+  const { form, draft } = startOf('event-date-long-city');
+  expect([form, draft?.zone]).toEqual(['newEvent', 'Africa/Johannesburg']);
+});

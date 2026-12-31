@@ -350,6 +350,40 @@ describe('a title with no room beside the calendar', () => {
     expect(inCalendar()).toBe(true);
     expect(shell.wentTo).toEqual([]);
   });
+
+  it('goes over the calendar for a day with a word wider than the column', () => {
+    hold(TURNED);
+    open({ written: () => 'quarta, 30 de setembro' });
+    expect(inCalendar()).toBe(false);
+
+    open({ written: () => 'quarta-feira, 30 de setembro' });
+    act(() => root.render(null));
+    draw();
+    expect(inCalendar()).toBe(true);
+  });
+
+  it('leaves the month’s arrows covered under three lines at AX5, until their row is whole', () => {
+    hold(TURNED);
+    lines(3, 5);
+    shell.tall[`${ID}.measured.title.over`] = 3 * 80;
+    open();
+    const month = 3;
+    expect(whole()[month]).toBe('0');
+
+    scrollTo(20);
+    expect(whole()[month]).toBe('1');
+  });
+});
+
+it('makes room for the button at the height it has: 72 points at AX5', () => {
+  lines(1);
+  shell.tall[`${ID}.measured.title.0`] = 80;
+  open();
+  expect(day()).toBeNull();
+
+  shell.tall[`${ID}.measured.button.0`] = 72;
+  draw();
+  expect(day()).toBe('Sat, 24 Oct 2026');
 });
 
 it('says a date in figures as the field writes it, and lets it break after a separator', () => {
