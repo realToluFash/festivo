@@ -48,6 +48,27 @@ describe('the logo images', () => {
     expect(drawn).toEqual(SYMBOL.paths);
   });
 
+  // The outlines alone: the guests' icons keep their own gradients, so this script does not draw them.
+  it.each([
+    ['icon', 860],
+    ['adaptive-icon', 600],
+    ['adaptive-icon-mono', 600],
+    ['splash-icon', 900],
+  ])("keeps Soirely Guest's %s on the symbol's outlines", (name, box) => {
+    const { size, channels, data } = decodePng(onDisk(`apps/guest/assets/${name}.png`));
+    const symbol = pixels({ size, box }).data;
+    const inked = (at) =>
+      channels === 4
+        ? data[at * 4 + 3] > 127
+        : Math.min(...data.subarray(at * 3, at * 3 + 3)) < 170;
+    let astray = 0;
+    for (let at = 0; at < size * size; at++) {
+      if (inked(at) !== symbol[at * 4 + 3] > 127) astray++;
+    }
+
+    expect(astray, `${name}.png no longer matches docs/design/wordmark.mjs`).toBeLessThan(300);
+  });
+
   it('gives iOS one 1024 px icon with no alpha channel and square green corners', () => {
     const icon = onDisk('apps/mobile/assets/icon.png');
     const { data } = decodePng(icon);

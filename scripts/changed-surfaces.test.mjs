@@ -47,6 +47,14 @@ describe('a single-surface change runs that surface and no other', () => {
     expect(surfaces.mobile).toBe(false);
   });
 
+  it('both apps, when the layout rule they share moves', () => {
+    const surfaces = changedSurfaces(['packages/domain/src/layout.ts']);
+
+    expect(surfaces.guest).toBe(true);
+    expect(surfaces.mobile).toBe(true);
+    expect(surfaces.web).toBe(false);
+  });
+
   it('a shared package', () => {
     const surfaces = changedSurfaces(['packages/domain/src/guestName.ts']);
 
