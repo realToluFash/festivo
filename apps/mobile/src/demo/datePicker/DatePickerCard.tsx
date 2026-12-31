@@ -42,6 +42,7 @@ import {
 import { LinkOpens } from './linkOpens.ts';
 import { focusOpener } from './opener.ts';
 import { useMonthInView } from './useMonthInView.ts';
+import { useNoSwipeBack } from './useNoSwipeBack.ts';
 
 export interface Picking extends AppPicking {
   /** The day as the form’s field writes it, where that is not with its year. */
@@ -169,6 +170,7 @@ export function DatePickerCard({
   const end = begins?.atEnd === true && scrolls && shows != null ? calendar.height - shows : 0;
 
   useReadOut(said, { quietAtMount: true });
+  useNoSwipeBack();
   useEffect(() => {
     const late = setTimeout(() => setShown(true), SHOWN_BY_MS);
 

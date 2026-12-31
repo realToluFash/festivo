@@ -34,6 +34,7 @@ const seen = vi.hoisted(() => ({
   keys: [] as string[],
   keysDown: 0,
   prevents: false,
+  page: { getParent: () => undefined, setOptions: () => undefined },
   onPrevented: (_: { repeat: () => void }) => undefined as void,
 }));
 const router = vi.hoisted(() => ({ replace: vi.fn(), dismissTo: vi.fn(), push: vi.fn() }));
@@ -47,6 +48,7 @@ vi.mock('react-native-svg', () => ({
   SvgXml: () => null,
 }));
 vi.mock('expo-router', async () => ({
+  useNavigation: () => seen.page,
   ...(await drawn()).ROUTER,
   router,
   usePreventRemove: (holds: boolean, heard: typeof seen.onPrevented) => {

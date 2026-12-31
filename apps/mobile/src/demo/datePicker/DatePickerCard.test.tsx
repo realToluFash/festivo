@@ -19,6 +19,7 @@ const ios = vi.hoisted(() => ({
   said: [] as (string | null)[],
   focus: [] as unknown[],
   cards: [] as { width?: number }[],
+  swipesBack: [] as [string, boolean | undefined][],
 }));
 
 vi.mock('react-native', async () => {
@@ -39,6 +40,16 @@ vi.mock('react-native', async () => {
       return <Drawn {...props} />;
     },
   };
+});
+vi.mock('expo-router', () => {
+  const stack = (name: string, parent?: object) => ({
+    getParent: () => parent,
+    setOptions: ({ gestureEnabled }: { gestureEnabled?: boolean }) =>
+      ios.swipesBack.push([name, gestureEnabled]),
+  });
+  const demo = stack('demo', stack('root'));
+
+  return { useNavigation: () => demo };
 });
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({
@@ -183,6 +194,7 @@ beforeEach(() => {
     said: [],
     focus: [],
     cards: [],
+    swipesBack: [],
   });
   Object.assign(shell, { layout: 'phone', textScale: 3.571, tall: {}, wentTo: [] });
   shell.body = { room: 327, content: 454 };
@@ -294,6 +306,19 @@ describe('as it opens', () => {
     draw();
     expect(hidden()).toBe('false');
   });
+});
+
+it('holds the page’s own swipe back while it is open: iOS ends the calendar’s swipe for it', () => {
+  open();
+  expect(ios.swipesBack).toEqual([
+    ['demo', false],
+    ['root', false],
+  ]);
+  act(() => root.render(null));
+  expect(ios.swipesBack.slice(2)).toEqual([
+    ['demo', true],
+    ['root', true],
+  ]);
 });
 
 describe('the day by the button', () => {
