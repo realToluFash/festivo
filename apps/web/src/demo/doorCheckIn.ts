@@ -568,6 +568,10 @@ export const CHECK_IN_PAGES: readonly { name: string; states: readonly DemoLink[
       at('before_open', 'Before check-in opens: search works'),
       at('empty_closed', 'Before check-in opens, nobody on the list'),
       at('offline', 'Offline: nothing queued'),
+      {
+        to: '/demo/check-in?state=offline&lang=fr',
+        name: 'Offline in French: Try again goes under the words in a narrow window; also lang=es and lang=pt (sc-222104)',
+      },
       at('offline_back', 'Back online: what landed meanwhile'),
     ],
   },
