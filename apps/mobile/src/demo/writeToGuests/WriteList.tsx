@@ -471,6 +471,7 @@ function MessageRow({
     <Row
       disc="group"
       title={titleOr(t, written.title)}
+      titleLines={state === 'sent' ? 0 : undefined}
       when={when}
       line={done == null ? to.shown : `${to.shown} · ${done}`}
       pill={state === 'scheduled' ? t('eventMessages.scheduled') : undefined}

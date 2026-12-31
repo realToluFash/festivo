@@ -13,16 +13,18 @@ import { TurningMark } from '../../components/Summary.tsx';
 import type { TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { KitMark, Notice } from '../coverEditor/CoverEditorKit.tsx';
+import { HeardAsOne } from '../HeardAsOne.tsx';
 import { useLayerScroll } from '../layerHooks.ts';
 import { PillWords, Words, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
 import { FootScroll, useEndsOver } from '../phoneFoot.tsx';
 import { Pressable } from '../pressedRow.tsx';
 import { EventLine } from '../writeToGuests/WriteEvent.tsx';
+import { unbroken } from '../writeToGuests/writeLines.ts';
 import { HelpLine } from '../writeToGuests/WriteParts.tsx';
 import type { Act, Flow } from './automaticFlow.ts';
 import { sendTime, warningWords } from './automaticLines.ts';
 import { type Warning, warningsOf } from './automaticPaid.ts';
-import { type Hold, INK2, NoteLine } from './AutomaticParts.tsx';
+import { type Hold, INK2, NoteLine, useDayHeld } from './AutomaticParts.tsx';
 import { Rail } from './AutomaticRail.tsx';
 import { ReplyBySaved } from './AutomaticReplyBy.tsx';
 import { useWords } from './AutomaticSpeech.tsx';
@@ -200,12 +202,16 @@ export function Timeline({
             />
           ))}
           {flow.loading ? (
-            <View style={styles.loading} accessible accessibilityState={{ busy: true }}>
+            <HeardAsOne
+              said={t('eventMessages.automatic.loading')}
+              style={styles.loading}
+              accessibilityState={{ busy: true }}
+            >
               <TurningMark side={turning} />
               <Words size={15} line={1.4} ink={INK2} style={styles.shrink}>
                 {t('eventMessages.automatic.loading')}
               </Words>
-            </View>
+            </HeardAsOne>
           ) : (
             <Rail flow={flow} act={act} hold={hold} onElse={onElse} />
           )}
@@ -250,9 +256,12 @@ export function CreditsNotice({
   testID: string;
 }) {
   const { title, text } = warningWords(useWords(), warning);
+  const words = unbroken(useDayHeld()(text, warning.day));
   const [quiet] = useState(!heard);
 
-  return <Notice kind="heed" title={title} words={text} quiet={quiet} testID={testID} />;
+  return (
+    <Notice kind="heed" title={title} words={words} says={text} quiet={quiet} testID={testID} />
+  );
 }
 
 const styles = StyleSheet.create({

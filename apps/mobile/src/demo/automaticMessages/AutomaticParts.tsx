@@ -22,7 +22,8 @@ import {
 } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { Pressable, useWholeRow } from '../pressedRow.tsx';
-import { OnMark } from '../writeToGuests/WriteList.tsx';
+import { OnMark, useUnbroken } from '../writeToGuests/WriteList.tsx';
+import { dayWords } from './automaticLines.ts';
 import type { Message, Paid, State } from './automaticRules.ts';
 import { useWords } from './AutomaticSpeech.tsx';
 import { longestWordAt } from './longestWord.ts';
@@ -39,6 +40,18 @@ export type Way =
   | `${Message}.${'card' | 'heading' | 'switch' | 'preview' | 'channels'}`
   | `${Paid}.unsaved`;
 export type Hold = (way: Way) => RefCallback<ViewInstance>;
+
+/** A sentence with its day kept on one line, until larger text needs every place to break. */
+export function useDayHeld(): (words: string, day: string) => string {
+  const speech = useWords();
+  const unbroken = useUnbroken();
+
+  return (words, day) => {
+    const date = dayWords(speech, day);
+
+    return words.replace(date, unbroken(date));
+  };
+}
 
 /** A switch as wide as its row's target. The picture takes no press of its own, or it would turn before its question is answered. */
 export function SwitchPicture({ on, off = false }: { on: boolean; off?: boolean }) {
