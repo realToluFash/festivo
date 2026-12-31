@@ -219,6 +219,7 @@ function Box({ flow, asOf }: { flow: Flow; asOf: string | null }) {
         held: { keys: false, reader: false },
       }}
       typing={false}
+      most={null}
       chipRef={none}
       toRef={none}
       insertRef={none}
