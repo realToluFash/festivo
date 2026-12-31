@@ -54,6 +54,8 @@ import {
   hasMessageWords,
   keepWaitingNew,
   latestWaitingNew,
+  type LeaveMessages,
+  waitingNewId,
   type WaitingNewMessage,
   deletedGroups,
   groupsOf,
@@ -162,6 +164,7 @@ import {
   wasRefused,
   watchRefused,
 } from '../../kit/messagesRefused.ts';
+import { newsLeft } from '../../kit/messagesLeft.ts';
 import { refusesAtOnce } from '../../kit/messagesStop.ts';
 import {
   type Reminder,
@@ -434,7 +437,7 @@ type Step =
 
 type DraftRefusal = { words: string; figuresFailed?: true };
 
-interface Draft {
+export interface Draft {
   /** A follow-up, written under the conversation's first message: it goes to whom that message went (sc-3942). */
   follows: { id: string; people: number } | null;
   written: Written;
@@ -599,6 +602,7 @@ export function EventMessages({
   opens,
   remind,
   onReminded,
+  fromPicks = false,
   onLeaveReminder,
   offline = null,
   moved = null,
@@ -619,11 +623,13 @@ export function EventMessages({
   onReplyBy?: ((opener: RefObject<ViewInstance | null>) => void) | undefined;
   /** The conversation it opens on, from the toast after Make live's Send them (sc-3971). */
   opens?: string | undefined;
-  /** The guest a New message opens with alone chosen, from Send reminder on their details (sc-155983). */
-  remind: string | null;
+  /** The guests a New message opens with chosen: one from Send reminder on their details (sc-155983), or the party leads from Write to them on the Menu (sc-216604). */
+  remind: readonly string[] | null;
   /** The reminder is open, so it isn't opened again. */
   onReminded: () => void;
-  /** Back from the reminder, to the guest's details it was opened from. */
+  /** Opened by Write to them: what is written waits in Messages when the host goes back to the Menu. */
+  fromPicks?: boolean;
+  /** Back from the reminder, to the guest's details or the Menu it was opened from. */
   onLeaveReminder: () => void;
   /** Now working in ‹name›. once a link from another organisation moved the account here, until the person moves on (sc-133431). */
   moved?: Switched | null;
@@ -726,11 +732,11 @@ export function EventMessages({
     takenDraft.current = null;
   }, [draft]);
   const [reminder, setReminder] = useState<Reminder>(null);
-  const [remindedOf, setRemindedOf] = useState<string | null>(null);
+  const [remindedOf, setRemindedOf] = useState<readonly string[] | null>(null);
   if (remind != null && remind !== remindedOf) {
     setRemindedOf(remind);
     if (writes) {
-      setDraft({ ...NEW_DRAFT, written: { ...BLANK, to: { kind: 'chosen', ids: [remind] } } });
+      setDraft({ ...NEW_DRAFT, written: { ...BLANK, to: { kind: 'chosen', ids: [...remind] } } });
       setOpen({ kind: 'new' });
       setReminder({ at: 'draft' });
     }
@@ -778,10 +784,31 @@ export function EventMessages({
   useEffect(() => forgetFocusAtZero, []);
   useEffect(() => forgetQueued, []);
 
-  const [waitingNews, setWaitingNews] = useState<readonly WaitingNewMessage<Draft>[]>([]);
+  const [waitingNews, setWaitingNews] = useState<readonly WaitingNewMessage<Draft>[]>(() =>
+    newsLeft.of(event.id),
+  );
+  const keepForMessages = useEffectEvent((leave: LeaveMessages<Draft>) => {
+    if (!fromPicks) return;
+    const written =
+      open?.kind === 'new' &&
+      draft != null &&
+      draft.follows == null &&
+      !waits(draft.step) &&
+      !draft.scheduling &&
+      hasMessageWords(draft.written.subject, draft.written.message);
+    leave(
+      written
+        ? keepWaitingNew(waitingNews, { id: draft.rowId ?? waitingNewId(), draft })
+        : waitingNews,
+    );
+  });
+  useEffect(() => {
+    const leave = newsLeft.taken(event.id);
+
+    return () => keepForMessages(leave);
+  }, [event.id]);
   /** Counted so each refusal brings the kept attempts back, for when access returns (sc-217042). */
   const [refusals, setRefusals] = useState(0);
-  const nextRow = useRef(0);
   const lookingUp = useRef(new Set<string>());
   const [thisPage] = useState(() => ({}));
   /** What Check status found, said as its record opens and before focus moves to it. */
@@ -1390,7 +1417,7 @@ export function EventMessages({
     if (draft == null) return;
     if (open?.kind === 'new' && draft.follows == null) {
       if (hasMessageWords(draft.written.subject, draft.written.message)) {
-        const id = draft.rowId ?? `new:${++nextRow.current}`;
+        const id = draft.rowId ?? waitingNewId();
         setWaitingNews((was) => keepWaitingNew(was, { id, draft }));
       }
       setLater((was) => (was?.for === 'new' ? null : was));
@@ -1491,7 +1518,7 @@ export function EventMessages({
   useReadOut(forbidden ? `${t('forbidden.title')}. ${t('forbidden.body')}` : null, {
     interrupts: true,
   });
-  // A reminder goes back to its guest from the iPad's panes upright too; on its side the sidebar's Guests does (sc-155983).
+  // A reminder goes back to its guest from the iPad's panes upright too; on its side the sidebar's Guests does (sc-155983), or Menu for Write to them (sc-216604).
   const goesBack = !forbidden && (pushes || (kind === 'tabletPortrait' && leavesReminder));
   const backLabel = t(
     open?.kind === 'reached' || queueFrom != null || leavesReminder
