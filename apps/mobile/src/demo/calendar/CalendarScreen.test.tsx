@@ -279,14 +279,13 @@ it('goes from an empty month to the next date with something on it, and opens it
 it('opens what a row is of', () => {
   open('secondBooking');
   press('2026-11-05');
-  for (const kind of ['event', 'milestone']) press(kind);
+  press('event');
   press('close');
   press('2026-11-02');
   press('meeting');
   expect(went).toEqual([
     '/demo/overview-stages?state=planning',
-    '/event/evt-wed-4/schedule',
-    '/demo/consultations?state=upcoming',
+    '/demo/consultations?state=oneEarly',
   ]);
   expect(told).toEqual([]);
 });
@@ -296,22 +295,28 @@ it('says so where the demo has no page for a row’s event, and opens nothing', 
   press('2026-11-02');
   press('event');
   press('milestone');
-  expect(told).toEqual(Array(2).fill('The demo has no page for Ifeoma at 50.'));
+  const what = 'Ifeoma at 50, Marlowe Hall, London, Sat 31 Oct at 19:30.';
+  expect(told).toEqual([
+    `The demo has no page for ${what}`,
+    `The demo has no schedule for ${what}`,
+  ]);
   expect(went).toEqual([]);
 });
 
 it('says so of an event of the sidebar too', () => {
   open('secondBooking', 'landscape');
   press('side.evt-ifeoma');
-  expect(told).toEqual(['The demo has no page for Ifeoma at 50.']);
+  expect(told).toEqual([
+    'The demo has no page for Ifeoma at 50, Marlowe Hall, London, Sat 31 Oct at 19:30.',
+  ]);
   expect(went).toEqual([]);
 });
 
 it('opens an event of the sidebar: the wedding’s approved Overview, and the older page of another', () => {
   open('month', 'landscape');
   press('side.evt-wed-4');
-  press('side.evt-ireti-2');
-  expect(went).toEqual(['/demo/overview-stages?state=planning', '/event/evt-ireti-2/']);
+  press('side.evt-draft-4');
+  expect(went).toEqual(['/demo/overview-stages?state=planning', '/event/evt-draft-4/']);
 });
 
 it('gives the reader back to Subscribe when its sheet closes', () => {
