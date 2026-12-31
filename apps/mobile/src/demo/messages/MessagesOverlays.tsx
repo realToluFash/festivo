@@ -39,6 +39,7 @@ import {
   TextAction,
 } from '../../components/Summary.tsx';
 import { ChannelPill } from './CheckCard.tsx';
+import { HeldMoment } from './HeldMoment.tsx';
 import { NoGuestsMatch } from './ToPanels.tsx';
 import { EscapeAsBackView } from '../../../modules/escape-as-back/index.ts';
 import { backDropsKeys } from './keysFirstBack.ts';
@@ -789,7 +790,6 @@ export function WhenItGoes({
     onSchedule(at);
   };
   const choose = (mode: 'date' | 'time') => {
-    if (waiting) return;
     pick(
       {
         title: W.zone,
@@ -866,25 +866,47 @@ export function WhenItGoes({
           {`${W.dateAndTime} · ${W.zone}`}
         </Text>
         <View style={styles.pair}>
-          <MomentBox
-            label={W.date}
-            mode="date"
-            value={at.date}
-            locale={locale}
-            wrong={wrong}
-            onPress={() => choose('date')}
-            testID="messages.when.date"
-          />
-          <MomentBox
-            label={W.time}
-            mode="time"
-            value={at.time}
-            locale={locale}
-            width={104}
-            wrong={wrong}
-            onPress={() => choose('time')}
-            testID="messages.when.time"
-          />
+          {waiting ? (
+            <>
+              <HeldMoment
+                label={W.date}
+                mode="date"
+                value={at.date}
+                locale={locale}
+                testID="messages.when.date"
+              />
+              <HeldMoment
+                label={W.time}
+                mode="time"
+                value={at.time}
+                locale={locale}
+                width={104}
+                testID="messages.when.time"
+              />
+            </>
+          ) : (
+            <>
+              <MomentBox
+                label={W.date}
+                mode="date"
+                value={at.date}
+                locale={locale}
+                wrong={wrong}
+                onPress={() => choose('date')}
+                testID="messages.when.date"
+              />
+              <MomentBox
+                label={W.time}
+                mode="time"
+                value={at.time}
+                locale={locale}
+                width={104}
+                wrong={wrong}
+                onPress={() => choose('time')}
+                testID="messages.when.time"
+              />
+            </>
+          )}
         </View>
       </View>
       {wrong ? (

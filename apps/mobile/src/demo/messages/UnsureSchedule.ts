@@ -1,5 +1,10 @@
+import en from '../../i18n/locales/en.json';
+import es from '../../i18n/locales/es.json';
+import fr from '../../i18n/locales/fr.json';
+import pt from '../../i18n/locales/pt.json';
 import type { Draft, Moment } from './MessagesModel.ts';
 import { CANCELLED_AT, DAYS, FINISHED_AT, SCHEDULE_AT, SOIRELY } from './MessagesSample.ts';
+import { W } from './MessagesWords.ts';
 import { CHANGED_BY } from './ScheduledSave.ts';
 import type { Language } from './Unconfirmed.ts';
 import type { UnsureLook } from './UnsureSend.ts';
@@ -57,25 +62,25 @@ export const UNSURE_SCHEDULE_WORDS: Record<
   en: {
     status: 'We could not confirm whether Soirely scheduled your message.',
     still: 'We still cannot confirm whether Soirely scheduled your message.',
-    dateAndTime: 'Date and time',
-    zone: 'London time',
+    dateAndTime: en.eventMessages.dateAndTime,
+    zone: W.londonTime,
   },
   es: {
     status: 'No se ha podido confirmar si Soirely ha programado su mensaje.',
     still: 'Aún no se puede confirmar si Soirely ha programado su mensaje.',
-    dateAndTime: 'Fecha y hora',
+    dateAndTime: es.eventMessages.dateAndTime,
     zone: 'hora de Londres',
   },
   fr: {
     status: 'Nous n’avons pas pu vérifier si Soirely a programmé votre message.',
     still: 'Nous ne savons toujours pas si Soirely a programmé votre message.',
-    dateAndTime: 'Date et heure',
+    dateAndTime: fr.eventMessages.dateAndTime,
     zone: 'heure de Londres',
   },
   pt: {
     status: 'Não foi possível confirmar se a Soirely agendou a sua mensagem.',
     still: 'Ainda não se sabe se a Soirely agendou a sua mensagem.',
-    dateAndTime: 'Data e hora',
+    dateAndTime: pt.eventMessages.dateAndTime,
     zone: 'hora de Londres',
   },
 };
