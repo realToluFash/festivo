@@ -189,7 +189,7 @@ function Receipt({
             onMessage={() => onElse(page.title)}
           />
           <Sum page={page} />
-          <View ref={list} collapsable={false} testID="demo.automatic.who.listHead">
+          <View ref={list} collapsable={false}>
             <ListHead who={who} page={page} act={act} hold={hold} />
           </View>
           <View style={styles.groups}>
@@ -199,12 +199,8 @@ function Receipt({
               </Words>
             )}
             {page.groups.map(({ group, words, count, guests }, at) => (
-              <View
-                key={group}
-                ref={at === 0 ? first : undefined}
-                collapsable={false}
-                testID={`demo.automatic.who.group.${group}`}
-              >
+              // With a testID, TalkBack would read the group whole and stay on it.
+              <View key={group} ref={at === 0 ? first : undefined} collapsable={false}>
                 <Words
                   size={15}
                   weight="bold"
