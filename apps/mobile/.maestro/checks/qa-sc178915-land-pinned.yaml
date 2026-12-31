@@ -1,0 +1,31 @@
+# sc-178915: iPad landscape, step 2 scrolled down: All countries stays pinned over the list.
+appId: host.exp.Exponent
+---
+- runFlow: ../open-create-organisation.yaml
+- tapOn:
+    id: 'createWalk.name'
+- inputText: 'QA Walk App'
+- hideKeyboard:
+    optional: true
+- tapOn:
+    id: 'createWalk.primary'
+- extendedWaitUntil:
+    visible: '{{t:createOrganisation.whereTitle}}'
+    timeout: 10000
+- setOrientation: LANDSCAPE_LEFT
+- waitForAnimationToEnd
+- swipe:
+    from:
+      id: 'createWalk.countries'
+    direction: UP
+- swipe:
+    from:
+      id: 'createWalk.countries'
+    direction: UP
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '{{t:createOrganisation.allCountries}}'
+    timeout: 10000
+- assertNotVisible:
+    id: 'createWalk.country.AF'
+- takeScreenshot: step2-${LAYOUT}-pinned-product

@@ -1,0 +1,50 @@
+# sc-172033 on the Android phone (Soirely_QA_Phone, 360 × 640 dp): a follow-up long enough to scroll inside its box, written, the keys put away, and put away again after coming back up; Send is on screen whole each time, and after it the check's Change it is on screen above the composer. EV is an event with a sent message FIRST.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${FIRST}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+      text: '{{t:eventMessages.writeFollowUp}}'
+    timeout: 90000
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.mini
+    text: '{{t:eventMessages.writeFollowUp}}'
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- inputText: 'Line one of a long follow-up. Line two of a long follow-up. Line three of a long follow-up. Line four of a long follow-up. Line five of a long follow-up. Line six of a long follow-up. Line seven of a long follow-up. Line eight of a long follow-up. Line nine of a long follow-up. Line ten of a long follow-up. Line eleven of a long follow-up. Line twelve of a long follow-up. The last line.'
+- hideKeyboard
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.send
+- takeScreenshot: followUp-long-keysDown-${LAYOUT}-product
+- tapOn:
+    id: messages.body
+- waitForAnimationToEnd
+- hideKeyboard
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.send
+- takeScreenshot: followUp-long-keysDownAgain-${LAYOUT}-product
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check
+    timeout: 20000
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.check.change
+- takeScreenshot: followUp-long-check-keysDown-${LAYOUT}-product
+- tapOn:
+    id: messages.check.change
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: messages.check
+- assertVisible:
+    id: messages.send

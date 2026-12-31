@@ -1,0 +1,28 @@
+# sc-151339 (qa8), Android tablet: on Check-in, Back over Add walk-in closes only the walk-in sheet, as its Close does, keeping Check-in; a second Back leaves Check-in. Vars: EV.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}
+- waitForAnimationToEnd: { timeout: 4000 }
+- openLink: ${METRO_URL}/--/events/${EV}/check-in
+- extendedWaitUntil: { visible: { id: 'checkIn.search' }, timeout: 30000 }
+- tapOn: { id: 'checkIn.search' }
+- inputText: 'Walk Back'
+- hideKeyboard
+- extendedWaitUntil: { visible: { id: 'checkIn.walkIn' }, timeout: 10000 }
+- takeScreenshot: checkin-before
+- tapOn: { id: 'checkIn.walkIn' }
+- extendedWaitUntil: { visible: { id: 'checkIn.walkIn.name' }, timeout: 10000 }
+- takeScreenshot: walkin-keys-up
+- back
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: 'checkIn.walkIn.name' }
+- takeScreenshot: walkin-open-keys-down
+- back
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertNotVisible: { id: 'checkIn.walkIn.name' }
+- assertVisible: { id: 'checkIn.walkIn' }
+- takeScreenshot: walkin-after-back
+- back
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertNotVisible: { id: 'checkIn.search' }
+- takeScreenshot: walkin-second-back

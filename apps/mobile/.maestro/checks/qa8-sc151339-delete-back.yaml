@@ -1,0 +1,20 @@
+# sc-151339 (qa8), Android: Back over Delete enquiry acts as Keep it; the enquiry stays. Vars: ID (date check); the others open Ada Back from Enquiries.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/enquiries
+- extendedWaitUntil: { visible: { id: 'enquiries.search' }, timeout: 30000 }
+- tapOn: 'Ada Back.*'
+- extendedWaitUntil: { visible: { id: 'enquiry.createEvent' }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'enquiry.delete' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'enquiry.delete' }
+- extendedWaitUntil: { visible: { id: 'enquiry.delete.keep' }, timeout: 10000 }
+- takeScreenshot: delete-sheet-open
+- back
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertNotVisible: { id: 'enquiry.delete.ask' }
+- assertVisible: { id: 'enquiry.delete' }
+- takeScreenshot: delete-after-back
+- back
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'enquiries.search' }, timeout: 10000 }
+- takeScreenshot: delete-left-page

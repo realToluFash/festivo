@@ -1,0 +1,47 @@
+# sc-185392 (qa1): the app demo's unconfirmed states, for side-by-side pairs (ORIENT: PORTRAIT or LANDSCAPE_LEFT; L: a label for the layout).
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=unconfirmedCancelled
+- extendedWaitUntil:
+    visible: '.*{{t:eventMessages.cancelUnconfirmed}}.*'
+    timeout: 40000
+- takeScreenshot: demo-${L}-unconfirmed
+- extendedWaitUntil:
+    visible: '{{t:eventMessages.cancelledBack}}'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: demo-${L}-cancelled
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=unconfirmedReread
+- extendedWaitUntil:
+    visible: '.*{{t:eventMessages.cancelUnconfirmed}}.*'
+    timeout: 40000
+- extendedWaitUntil:
+    visible: '{{t:eventMessages.cancelledBack}}'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: demo-${L}-reread
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=unconfirmedWent
+- extendedWaitUntil:
+    visible: '.*{{t:eventMessages.cancelUnconfirmed}}.*'
+    timeout: 40000
+- extendedWaitUntil:
+    visible: '{{t:eventMessages.notCancelledWent}}'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: demo-${L}-went
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=unconfirmedEs
+- extendedWaitUntil:
+    visible: '.*Aún no podemos confirmar.*'
+    timeout: 40000
+- takeScreenshot: demo-${L}-es
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=unconfirmedFr
+- extendedWaitUntil:
+    visible: '.*Nous ne savons pas encore.*'
+    timeout: 40000
+- takeScreenshot: demo-${L}-fr
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=unconfirmedPt
+- extendedWaitUntil:
+    visible: '.*Ainda não é possível.*'
+    timeout: 40000
+- takeScreenshot: demo-${L}-pt

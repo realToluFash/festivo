@@ -1,0 +1,11 @@
+appId: host.exp.Exponent
+---
+- tapOn:
+    point: '50%,93%'
+- waitForAnimationToEnd
+- takeScreenshot: after-tap-1
+- extendedWaitUntil:
+    visible: 'That is not a mobile number.*'
+    timeout: 8000
+    optional: true
+- takeScreenshot: after-tap-1-wait
