@@ -93,6 +93,7 @@ export const BOARD_OF = {
   'paid-saves-slowly': null,
   'not-saved-again': null,
   'channels-not-allowed': null,
+  'not-allowed-and-not-saved': null,
   'switch-event-state': null,
   'preview-in-french': null,
   'reply-by': '194',
@@ -609,6 +610,11 @@ export const STARTS: Readonly<Record<StateKey, () => Start>> = {
     at(
       { refuses: { remindersWhatsApp: 'notAllowed' } },
       { ...channels('reminders'), troubles: { remindersWhatsApp: 'notAllowed' } },
+    ),
+  'not-allowed-and-not-saved': () =>
+    at(
+      { refuses: { remindersWhatsApp: 'notAllowed' } },
+      { troubles: { remindersSms: 'notSaved', remindersWhatsApp: 'notAllowed' } },
     ),
   'switch-event-state': () =>
     at({ refuses: { before: 'eventState' } }, { troubles: { before: 'eventState' } }),
