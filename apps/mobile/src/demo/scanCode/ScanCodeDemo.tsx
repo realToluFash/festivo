@@ -85,7 +85,7 @@ function Scanner({ state }: { state: StateKey }) {
     partyOf(door, speech)?.rows.find((row) => row.id === id)?.name ?? '';
   const acts: Acts = {
     back: goBack,
-    leave: () => router.replace('/demo' as Href),
+    leave: () => router.replace('/demo/events' as Href),
     search: () => elsewhere(t('checkIn.searchByName')),
     settings: () => elsewhere(t('checkIn.scan.openSettings')),
     gotIt: () => {
