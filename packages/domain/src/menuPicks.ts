@@ -1,14 +1,19 @@
-import type {
-  DishAllergen,
-  EventMenu,
-  PicksClose,
-  PicksWaiting,
-  EventPicks,
-  MenuCourse,
-  MenuDish,
-  PicksCourse,
-  PicksRoomPerson,
+import {
+  ApiError,
+  type DishAllergen,
+  type EventMenu,
+  type PicksClose,
+  type PicksWaiting,
+  type EventPicks,
+  type MenuCourse,
+  type MenuDish,
+  type PickableGuest,
+  type PicksCourse,
+  type PicksRoomPerson,
 } from '@soirely/api-client';
+
+import { closedOf } from './guestMessages.ts';
+import { roleHolds } from './organisations.ts';
 
 export const shareOf = (n: number, room: number): number =>
   room === 0 ? 0 : Math.floor((n * 100) / room);
@@ -137,6 +142,78 @@ export function waitingSplit(waiting: readonly PicksWaiting[]): {
       }))
       .filter((party) => party.people.length > 0),
   };
+}
+
+/** The lead of each party with a pick guests can still make themselves (sc-216604): a first pick or a Menu changed one, on an open course that asks them, or on `courseId` alone. */
+export function leadsOwing(
+  picks: Pick<EventPicks, 'courses' | 'waiting'>,
+  courseId: string | null,
+): string[] {
+  const open = new Set(
+    picks.courses
+      .filter(
+        (course) =>
+          !course.asksNothing && !course.closed && (courseId == null || course.id === courseId),
+      )
+      .map((course) => course.id),
+  );
+
+  return (picks.waiting ?? [])
+    .filter((party) =>
+      party.people.some(
+        (person) =>
+          person.courses.some((id) => open.has(id)) ||
+          person.changed.some((one) => open.has(one.course)),
+      ),
+    )
+    .map((party) => party.id);
+}
+
+export function writesFromPicks(
+  event: { permissions: readonly string[] } & Parameters<typeof closedOf>[0],
+  now: Date,
+): boolean {
+  return roleHolds(event, 'messages.manage') && closedOf(event, now) == null;
+}
+
+/** Who Write to them chooses: the leads owing a pick whom Choose guests lists. */
+export function leadsToWriteTo(
+  picks: Pick<EventPicks, 'courses' | 'waiting'>,
+  courseId: string | null,
+  guests: readonly { id: string }[],
+): string[] {
+  const listed = new Set(guests.map((guest) => guest.id));
+
+  return leadsOwing(picks, courseId).filter((id) => listed.has(id));
+}
+
+export type WriteToThemPress =
+  | { kind: 'write'; leads: string[] }
+  | { kind: 'nobody'; withdrawn: boolean; picks: EventPicks; guests: PickableGuest[] }
+  | { kind: 'refused' }
+  | { kind: 'failed' };
+
+/** Write to them, pressed: who is written to is worked out from what `read` finds now, not from the list on screen. */
+export async function pressWriteToThem(
+  read: () => Promise<
+    readonly [EventPicks, PickableGuest[], Parameters<typeof writesFromPicks>[0]]
+  >,
+  courseId: string | null,
+  now: Date,
+): Promise<WriteToThemPress> {
+  try {
+    const [picks, guests, event] = await read();
+    const allowed = writesFromPicks(event, now);
+    const leads = allowed ? leadsToWriteTo(picks, courseId, guests) : [];
+
+    return leads.length > 0
+      ? { kind: 'write', leads }
+      : { kind: 'nobody', withdrawn: !allowed, picks, guests };
+  } catch (failure) {
+    return failure instanceof ApiError && (failure.status === 403 || failure.status === 404)
+      ? { kind: 'refused' }
+      : { kind: 'failed' };
+  }
 }
 
 /** How many on a course were given its default: the defaulted figures of its dish rows. */

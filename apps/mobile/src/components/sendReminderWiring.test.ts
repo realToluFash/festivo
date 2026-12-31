@@ -28,7 +28,7 @@ describe('Send reminder from a guest’s details (sc-155983)', () => {
 
   it('opens a blank New message with that guest alone chosen', () => {
     expect(messages).toContain(
-      "setDraft({ ...NEW_DRAFT, written: { ...BLANK, to: { kind: 'chosen', ids: [remind] } } });",
+      "setDraft({ ...NEW_DRAFT, written: { ...BLANK, to: { kind: 'chosen', ids: [...remind] } } });",
     );
     expect(messages).toContain("setReminder({ at: 'draft' });");
   });

@@ -8,6 +8,7 @@ import {
 import { rememberedEntry } from '@soirely/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { Draft } from './components/messages/EventMessages.tsx';
 import { eventsRead } from './eventsRead.ts';
 
 const api = vi.hoisted(() => ({
@@ -67,6 +68,7 @@ const { HOME_TAPPED } = await import('./kit/appNav.ts');
 const { useInvitationAnswers, useWaitingInvitations } = await import('./invitations.ts');
 const { waitingInvitations } = await import('@soirely/domain');
 const { default: i18next } = await import('i18next');
+const { newsLeft } = await import('./kit/messagesLeft.ts');
 const { holdScreen, takeHeldScreen } = await import('./heldScreen.ts');
 
 const account = {
@@ -143,6 +145,17 @@ describe('"Sign out" on the Settings list and the "This device" row', () => {
     expect(
       deletesOutsideSettings({ account: { ...phoneOnly, hasPassword: true }, organisations: [] }),
     ).toBe(false);
+  });
+
+  it('forgets the messages the account left unsent in Messages (sc-216604)', async () => {
+    const leave = newsLeft.taken('ev_1');
+    leave([{ id: 'new:1', draft: {} as Draft }]);
+
+    signOutHere();
+    await settle();
+    leave([{ id: 'new:1', draft: {} as Draft }]);
+
+    expect(newsLeft.of('ev_1')).toEqual([]);
   });
 
   it('asks for no confirmation and calls logout once', async () => {
