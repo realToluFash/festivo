@@ -676,6 +676,26 @@ describe('a list with nobody on it yet, under a phone’s tab bar (sc-217228)', 
     expect(takes(FRAME - 1)).toBe(false);
   });
 
+  describe.each(['phone', 'portrait', 'landscape'] as const)('at any event, on %s', (layout) => {
+    const NOBODY = 'demo.guestList.empty';
+
+    it.each([
+      ['a live event', 'top', 1],
+      ['a draft', 'draft', 1],
+      ['a reader who may not add', 'view', 0],
+    ] as const)('invites the first guests of %s', (_name, state, ways) => {
+      draw(state, layout, 'en', null, null, []);
+
+      expect([NOBODY, ...WAYS].map((one) => all(one).length)).toEqual([1, ways, ways, ways]);
+    });
+
+    it('is not shown for a search or a filter that finds none of its guests', () => {
+      draw('noMatchBoth', layout);
+
+      expect(all(NOBODY)).toEqual([]);
+    });
+  });
+
   it('is pressed to its foot on an iPad, which has no tab bar', () => {
     for (const layout of ['portrait', 'landscape'] as const) {
       draw('empty', layout);
