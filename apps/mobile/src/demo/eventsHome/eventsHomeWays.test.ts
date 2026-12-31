@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { TOLD } from '../overviewStages/overviewStagesSample.ts';
-import { type Can, type Listed, homeOf } from './eventsHomeRules.ts';
+import { type Listed, homeOf } from './eventsHomeRules.ts';
 import { type StateName, startOf } from './eventsHomeStates.ts';
 import { noPage, overviewWay, repliesWay, stepWay } from './eventsHomeWays.ts';
 
@@ -51,18 +51,15 @@ describe('where a row of Events goes', () => {
     expect(due('picksClose')).toBe(overviewWay(party, 'upcomingTab'));
   });
 
-  it('says so where the demo has no page: a paused event, one called off, or a member’s', () => {
-    const can: Can = startOf('upcomingTab').can;
-    const ireti = rowOf('pausedLead', 'evt-ireti-2');
-    const reunion = rowOf('pastTab', 'evt-past-reunion');
+  it('has a page for every event but where its reader could not be a member (sc-204075)', () => {
+    const whyNot = (state: StateName, id: string) => noPage(rowOf(state, id), startOf(state).can);
 
-    expect(noPage(ireti, can)).toBe('The demo has no page for Ireti at 40 while it is paused.');
-    expect(noPage(reunion, can)).toBe(
-      'The demo has no page for Okonkwo family reunion, which was called off.',
+    expect(whyNot('pausedLead', 'evt-ireti-2')).toBeNull();
+    expect(whyNot('pausedViewed', 'evt-ireti-2')).toBeNull();
+    expect(whyNot('pastTab', 'evt-past-reunion')).toBeNull();
+    expect(whyNot('givenOne', WEDDING)).toBeNull();
+    expect(whyNot('memberOnly', WEDDING)).toBe(
+      'Every member who can open Adaeze & Tunde’s wedding can read its guests.',
     );
-    expect(noPage(rowOf('memberOnly', WEDDING), startOf('memberOnly').can)).toBe(
-      'The demo has no page for Adaeze & Tunde’s wedding as a member sees it.',
-    );
-    expect(noPage(rowOf('pastTab', 'evt-past-ngozi'), can)).toBeNull();
   });
 });

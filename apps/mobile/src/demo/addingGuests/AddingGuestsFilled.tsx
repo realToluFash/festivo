@@ -21,6 +21,8 @@ const KIND = {
   done: { jewel: 'emerald', glyph: 'tick' },
   heed: { jewel: 'topaz', glyph: 'warn' },
   fail: { jewel: 'ruby', glyph: 'x' },
+  paused: { jewel: 'topaz', glyph: 'pause' },
+  calledOff: { jewel: 'slate', glyph: 'slash' },
 } as const;
 
 const TEXT = 15;
@@ -72,7 +74,7 @@ export function FilledNotice({
   testID,
 }: {
   kind: keyof typeof KIND;
-  title: string;
+  title?: string;
   lines: readonly NoticeLine[];
   action?: NoticeAction | undefined;
   actionRef?: Ref<ViewInstance>;
@@ -92,7 +94,7 @@ export function FilledNotice({
   const scale = useTextScale();
   const grown = useContext(Grown);
   const [wide, setWide] = useState(0);
-  const read = wordsIn([title, ...lines.map((line) => line.words)]);
+  const read = wordsIn([title ?? '', ...lines.map((line) => line.words)]);
   const pressed = action == null ? [] : wordsIn([action.label]);
   const { widths, measure } = useMeasuredAt(
     TEXT * scale,
@@ -180,20 +182,22 @@ export function FilledNotice({
         <KitMark name={glyph} size={20} ink={tokens.colorInkOnDark} weight={2.4} />
       </View>
       <View style={above ? styles.under : styles.words}>
-        <View {...over}>
-          <Words
-            ref={titleRef ?? null}
-            size={sizeOf(title)}
-            line={1.35}
-            weight="bold"
-            ink={tokens.colorInkOnDark}
-            figures
-            accessible={whole == null}
-            testID={`${testID}.title`}
-          >
-            {broken(title, boldOf)}
-          </Words>
-        </View>
+        {title != null && (
+          <View {...over}>
+            <Words
+              ref={titleRef ?? null}
+              size={sizeOf(title)}
+              line={1.35}
+              weight="bold"
+              ink={tokens.colorInkOnDark}
+              figures
+              accessible={whole == null}
+              testID={`${testID}.title`}
+            >
+              {broken(title, boldOf)}
+            </Words>
+          </View>
+        )}
         {place === 'leads' && button}
         {lines.map(({ words: line, as, ref: at }) => (
           <View
@@ -212,7 +216,7 @@ export function FilledNotice({
             <Words
               size={sizeOf(line)}
               line={1.4}
-              weight="medium"
+              weight={title == null ? 'semibold' : 'medium'}
               ink={tokens.colorInkOnDark}
               figures
               accessible={at == null && whole == null}

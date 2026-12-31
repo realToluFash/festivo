@@ -76,6 +76,7 @@ export function DottedParts({
   ink = tokens.colorInkSecondary,
   weight = 'regular',
   after = weight,
+  firstInk = ink,
 }: {
   parts: readonly string[];
   size: number;
@@ -84,6 +85,7 @@ export function DottedParts({
   weight?: NonNullable<TextProps['weight']>;
   /** The weight of what follows the first part, where it is what tells two lines apart. */
   after?: NonNullable<TextProps['weight']>;
+  firstInk?: string;
 }) {
   const gap = Math.round(size * DOT_ROOM * Math.min(Math.max(useTextScale(), 1), 3));
   const words = { size, line, ink, weight, figures: true };
@@ -101,7 +103,11 @@ export function DottedParts({
                 ·
               </Words>
             )}
-            <Words {...words} weight={index === 0 ? weight : after}>
+            <Words
+              {...words}
+              weight={index === 0 ? weight : after}
+              ink={index === 0 ? firstInk : ink}
+            >
               {unitsKept(part)}
             </Words>
           </View>

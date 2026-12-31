@@ -25,10 +25,13 @@ import { overviewWay, repliesWay, stepWay } from './eventsHomeWays.ts';
 import { seenOf } from './eventsHomeTold.ts';
 import { type AsLeft, useAsLeft } from './useAsLeft.ts';
 
-const page = vi.hoisted(() => ({ shown: () => undefined as void }));
+const page = vi.hoisted(() => ({
+  shown: (): void | (() => void) => undefined,
+  leave: (): void => undefined,
+}));
 
 vi.mock('expo-router', () => ({
-  useFocusEffect: (shown: () => void) => {
+  useFocusEffect: (shown: () => void | (() => void)) => {
     page.shown = shown;
   },
 }));
@@ -76,6 +79,7 @@ const listed = (id: string) => {
 };
 /** Presses a row, and changes its event on its own pages. */
 const opens = (id: string, change: (told: Told) => Told = (told) => told) => {
+  page.leave();
   const [event] = homeOf([listed(id)], new Date(at), 'en-GB').upcoming;
   const [draft] = homeOf([listed(id)], new Date(at), 'en-GB').drafts;
   const { told } = openListed(
@@ -84,7 +88,11 @@ const opens = (id: string, change: (told: Told) => Told = (told) => told) => {
   );
   keepVisit(kept(visitNow(), id, { told: change(told) }));
 };
-const comesBack = () => act(() => page.shown());
+const comesBack = () =>
+  act(() => {
+    page.leave();
+    page.leave = page.shown() ?? (() => undefined);
+  });
 let root: Root;
 
 beforeEach(() => {
@@ -93,6 +101,7 @@ beforeEach(() => {
   root = createRoot(document.createElement('div'));
 });
 afterEach(() => {
+  page.leave();
   act(() => root.unmount());
   vi.unstubAllGlobals();
 });
@@ -213,4 +222,16 @@ it('says when an event it opened offline has been read again', () => {
   keepVisit(backOnline(visitNow(), 'evt-wed-4'));
   comesBack();
   expect(left.read).toEqual(['evt-wed-4']);
+});
+
+it('shows what lands on an event while the list is in front (sc-204075)', () => {
+  act(() => root.render(<Page events={LISTED} />));
+  comesBack();
+  opens('evt-wed-4');
+  comesBack();
+  const { told } = visitNow().events['evt-wed-4']!;
+  const event = { ...told.event, name: 'Landed late' };
+  act(() => keepVisit(kept(visitNow(), 'evt-wed-4', { told: { ...told, event } })));
+
+  expect(listed('evt-wed-4').name).toBe('Landed late');
 });

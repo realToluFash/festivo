@@ -644,20 +644,33 @@ describe('Planning', () => {
     const { event } = TOLD.planning;
     const lines = (now: string, timeZone = event.timeZone) =>
       staged({ ...TOLD.planning, now, event: { ...event, timeZone } })
-        .needs.rows.filter(({ mark }) => mark === 'flag')
+        .needs.rows.filter(({ line }) => line?.endsWith('on the web'))
         .map(({ line }) => line);
 
-    expect(lines('2026-11-02T23:59:00Z')[0]).toBe('Due Mon 2 Nov · on the web');
+    expect(lines('2026-11-01T23:59:00Z')[0]).toBe('Due Mon 2 Nov · on the web');
+    expect(lines('2026-11-02T23:59:00Z')[0]).toBe('Due today · on the web');
     expect(lines('2026-11-03T00:00:00Z')).toEqual([
       '1 day overdue · on the web',
-      'Due Tue 3 Nov · on the web',
+      'Due today · on the web',
     ]);
     expect(lines('2026-11-04T09:00:00Z')).toEqual([
       '2 days overdue · on the web',
       '1 day overdue · on the web',
     ]);
     expect(lines('2026-11-02T23:30:00Z', 'Africa/Lagos')[0]).toBe('1 day overdue · on the web');
-    expect(lines('2026-11-03T04:30:00Z', 'America/New_York')[0]).toBe('Due Mon 2 Nov · on the web');
+    expect(lines('2026-11-03T04:30:00Z', 'America/New_York')[0]).toBe('Due today · on the web');
+  });
+
+  it('marks a task apart once it is late, and not on its day', () => {
+    const late = staged({ ...TOLD.planning, now: '2026-11-03T09:00:00Z' }).needs.rows;
+    const marks = late.flatMap(({ key, tone, mark }) =>
+      key === 'finalNumbers' || key === 'tables' ? [[key, tone, mark]] : [],
+    );
+
+    expect(marks).toEqual([
+      ['finalNumbers', 'topaz', 'clock'],
+      ['tables', 'violet', 'flag'],
+    ]);
   });
 
   it('shows the warning to a reader who cannot edit as a row that is only read', () => {
@@ -804,7 +817,7 @@ describe('Planning, before the first invitation', () => {
     expect(SAMPLES.planningUnsentView.figures).toEqual([]);
     expect(invited(1).figures.map((figure) => [figure.label, figure.value, figure.line])).toEqual([
       ['Coming', '0', 'of 1 invited'],
-      ['No reply', '0', null],
+      ['No reply', '0', 'of 1 invited'],
     ]);
     expect(invited(1).needs.rows).toEqual([]);
     expect(seatedAndPaid.figures.map((figure) => figure.label)).toEqual([

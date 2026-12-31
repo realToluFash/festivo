@@ -1,5 +1,11 @@
-import { useState } from 'react';
-import { StyleSheet, View, type ViewStyle, useWindowDimensions } from 'react-native';
+import { type Ref, useState } from 'react';
+import {
+  StyleSheet,
+  View,
+  type ViewInstance,
+  type ViewStyle,
+  useWindowDimensions,
+} from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
 import { Glyph } from '../../components/Glyph.tsx';
@@ -93,7 +99,16 @@ export function CoverShapes({
 const ON_COVER = tokens.colorInkOnDark;
 
 /** The cover says the whole name, however long: nothing is cut. A phone on the day keeps to the name and its status; date, time and venue are a press away, in About this event. */
-export function StageCover({ event, layout }: { event: StageSample; layout: CoverLayout }) {
+export function StageCover({
+  event,
+  layout,
+  statusRef,
+}: {
+  event: StageSample;
+  layout: CoverLayout;
+  /** Where the event stands, for a screen reader's focus once that has changed. */
+  statusRef?: Ref<ViewInstance>;
+}) {
   const scale = useTextScale();
   const stacked = coverIsStacked(scale);
   const phone = layout === 'phone';
@@ -151,8 +166,8 @@ export function StageCover({ event, layout }: { event: StageSample; layout: Cove
       onLayout={onLaid('stands')}
       testID="demo.overviewStages.cover.stands"
     >
-      {event.pills.map((pill) => (
-        <CoverPill key={pill.word} pill={pill} />
+      {event.pills.map((pill, index) => (
+        <CoverPill key={pill.word} pill={pill} {...(index === 0 && { ref: statusRef })} />
       ))}
       {event.asOf != null && (
         <Words
@@ -232,9 +247,9 @@ export function StageCover({ event, layout }: { event: StageSample; layout: Cove
   );
 }
 
-function CoverPill({ pill }: { pill: Pill }) {
+function CoverPill({ pill, ref }: { pill: Pill; ref?: Ref<ViewInstance> | undefined }) {
   return (
-    <View style={styles.pill} accessible accessibilityLabel={pill.word}>
+    <View ref={ref} style={styles.pill} accessible accessibilityLabel={pill.word}>
       {pill.mark != null && <CoverMark mark={pill.mark} />}
       <Words size={13} line={1.2} weight="semibold" ink={ON_COVER}>
         {pill.word}
@@ -249,6 +264,8 @@ function CoverMark({ mark }: { mark: PillMark }) {
   const tick = useMarkSize(12);
 
   if (mark === 'finished') return <Glyph name="tick" size={tick} ink={ON_COVER} weight={3.2} />;
+  if (mark === 'calledOff') return <Glyph name="x" size={tick} ink={ON_COVER} weight={3.2} />;
+  if (mark === 'paused') return <Glyph name="pause" size={tick} ink={ON_COVER} weight={4} />;
   if (mark === 'draft')
     return (
       <Svg width={ring} height={ring} viewBox="0 0 10 10">
