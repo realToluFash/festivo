@@ -1,3 +1,7 @@
+import en from '../../i18n/locales/en.json';
+import es from '../../i18n/locales/es.json';
+import fr from '../../i18n/locales/fr.json';
+import pt from '../../i18n/locales/pt.json';
 import type { ChannelKey } from './MessagesWords.ts';
 import type { Draft } from './MessagesModel.ts';
 import type { Language } from './Unconfirmed.ts';
@@ -8,6 +12,8 @@ export const UNSURE_SEND_STATES = [
   'sendUnsureSent',
   'sendUnsureNobody',
   'sendUnsureRefused',
+  'sendUnsureRefusedQuiet',
+  'sendUnsureRefusedQuietEs',
   'sendUnsureNoAccess',
   'sendUnsureEmailOnly',
   'sendUnsureReopened',
@@ -62,6 +68,13 @@ export const UNSURE_SEND_WORDS: Record<
   },
 };
 
+export const REFUSED_WORDS: Record<Language, string> = {
+  en: en.eventMessages.failRefused,
+  es: es.eventMessages.failRefused,
+  fr: fr.eventMessages.failRefused,
+  pt: pt.eventMessages.failRefused,
+};
+
 export const UNSURE_SEND_BOARDS: Record<UnsureSendState, readonly [string, string]> = {
   sendUnsure: [
     'the check, the answer to Send lost, still counting',
@@ -82,6 +95,14 @@ export const UNSURE_SEND_BOARDS: Record<UnsureSendState, readonly [string, strin
   sendUnsureRefused: [
     'the check, send unconfirmed, then never accepted',
     'Not sent. Try again in a moment.; Send, Later… and Change it are back, the message kept',
+  ],
+  sendUnsureRefusedQuiet: [
+    'the check in quiet hours, the answer to Send lost, then never accepted',
+    'Press Send, then Check status; the 09:00 line comes back and Not sent. Try again in a moment. is in view. On a tablet on its side at text size 1.35 and up, To, the check and the message box scroll as one page',
+  ],
+  sendUnsureRefusedQuietEs: [
+    'the check in quiet hours, never accepted, the refusal in Spanish',
+    'The same steps; No enviado. Inténtelo de nuevo en un momento. is in view, whole',
   ],
   sendUnsureNoAccess: [
     'the check, send unconfirmed, access gone',
@@ -131,6 +152,8 @@ const OPENS: Record<UnsureSendState, Opens> = {
   sendUnsureSent: { opens: 'unsure', finds: 'sent' },
   sendUnsureNobody: { opens: 'unsure', finds: 'nobody' },
   sendUnsureRefused: { opens: 'unsure', finds: 'refused' },
+  sendUnsureRefusedQuiet: { opens: 'check', finds: 'refused' },
+  sendUnsureRefusedQuietEs: { opens: 'check', finds: 'refused', language: 'es' },
   sendUnsureNoAccess: { opens: 'unsure', finds: 'noAccess' },
   sendUnsureEmailOnly: { opens: 'check', finds: 'countdown' },
   sendUnsureReopened: { opens: 'unsure', finds: 'nothing', reopened: true },
@@ -152,6 +175,7 @@ export function unsureSendDraft(state: UnsureSendState, check: Draft, answerIn: 
   return {
     ...check,
     loses: finds,
+    losesIn: language,
     ...(opens === 'waiting' ? { going: 'waiting' as const, answerIn } : {}),
   };
 }
@@ -177,9 +201,9 @@ export function unsureLine(unsure: UnsureSend): string {
 }
 
 export function answerLost(draft: Draft, finds: SendFinds): Draft {
-  const { loses: _loses, ...rest } = draft;
+  const { loses: _loses, losesIn: language = 'en', ...rest } = draft;
 
-  return { ...rest, unsure: { finds, tries: 0, language: 'en' } };
+  return { ...rest, unsure: { finds, tries: 0, language } };
 }
 
 /** The app closed and opened again: a Send it never heard back from is unconfirmed, and a Check status under way is no longer running. */
@@ -239,7 +263,7 @@ export function lookTicked(draft: Draft, today: string): Draft {
         at: { date: today, time: draft.time },
       };
     case 'refused':
-      return { ...kept, going: 'refused' };
+      return { ...kept, going: 'refused', refusedIn: unsure.language };
     case 'nothing':
       return { ...rest, unsure: { ...stopped, finds: 'sent', tries: unsure.tries + 1 } };
     case 'noAccess':

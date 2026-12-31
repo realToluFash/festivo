@@ -12,7 +12,7 @@ import { OWNER, type Waits, toldLineOf, waitsCheckOf } from './CheckWaits.ts';
 import { BigButton } from '../../components/messages/BigButton.tsx';
 import { ChannelTick } from './Composers.tsx';
 import { UnconfirmedSend } from '../../components/messages/UnconfirmedSend.tsx';
-import { UNSURE_SEND_WORDS, unsureLine } from './UnsureSend.ts';
+import { REFUSED_WORDS, UNSURE_SEND_WORDS, unsureLine } from './UnsureSend.ts';
 import { MessageGlyph } from './MessageMarks.tsx';
 import { type Draft, dayWords, quietOf, shownCheckOf } from './MessagesModel.ts';
 import { BALANCE } from './MessagesSample.ts';
@@ -114,7 +114,11 @@ export function CheckCard({
   // An unconfirmed send may already have spent, so the check stops saying what one will cost.
   const costs = unsure == null && check.told.length > 0 && check.nobody !== true;
   const notSent =
-    draft.going === 'offline' ? W.sendOffline : draft.going === 'refused' ? W.sendRefused : null;
+    draft.going === 'offline'
+      ? W.sendOffline
+      : draft.going === 'refused'
+        ? REFUSED_WORDS[draft.refusedIn ?? 'en']
+        : null;
 
   return (
     <Rising>
