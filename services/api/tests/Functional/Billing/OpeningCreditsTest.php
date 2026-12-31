@@ -214,6 +214,20 @@ final class OpeningCreditsTest extends ApiTestCase
         self::assertSame(500, $this->balance(), 'nothing of either month is carried over');
     }
 
+    #[Test]
+    public function whatAPendingTextGivesBackLapsesWithTheOldMonth(): void
+    {
+        $meter = self::service(UsageMeter::class);
+        $hold = $meter->reserve($this->organisation->getId(), new MeteredUse(UsageKind::Sms, 1, 'GB'));
+        self::mockTime(new DateTimeImmutable('2027-02-10T10:00:00Z'));
+        $this->starts(Plan::Solo);
+
+        $meter->release($hold->reservationId);
+
+        self::assertSame([['included', 50], ['lapsed', $hold->creditsPerUnit - 50], ['included', 500], ['lapsed', -$hold->creditsPerUnit]], $this->ledger());
+        self::assertSame(500, $this->balance());
+    }
+
     private function starts(Plan $plan, string $interval = 'month', string $ref = 'sub_1', string $type = 'subscription.created'): void
     {
         $this->deliver($type, 'active', $plan, $interval, $ref, ['starts_at' => '2027-02-10T10:00:00Z', 'ends_at' => 'month' === $interval ? '2027-03-10T10:00:00Z' : '2028-02-10T10:00:00Z']);

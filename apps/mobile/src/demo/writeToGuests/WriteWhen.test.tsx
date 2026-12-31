@@ -32,7 +32,7 @@ vi.mock('react-native', () => ({
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }));
-vi.mock('../../components/MomentPick.tsx', () => ({
+vi.mock('../datePicker/MomentPick.tsx', () => ({
   PickerLayer: () => null,
   pick: () => undefined,
   rememberOpener: () => undefined,

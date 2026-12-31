@@ -90,6 +90,7 @@ vi.mock('./Title.tsx', () => ({
   CappedWholeWords: () => null,
   MeasuredWords: () => null,
   MenuWords: () => null,
+  WholeWords: () => null,
 }));
 vi.mock('./pickerFocusBack.ts', () => ({ usePickerFocusBack: () => ({}) }));
 vi.mock('./useLeaveAsk.ts', () => ({ useLeaveAsk: () => ({}) }));
@@ -104,6 +105,14 @@ vi.mock('./EventCover.tsx', () => ({ EventCover: () => null }));
 vi.mock('./FromEnquiryParts.tsx', () => ({ useFromEnquiry: () => ({ leadShown: null }) }));
 vi.mock('../demo/enquiries/FromEnquiryParts.tsx', () => ({ useFromEnquiry: () => ({}) }));
 vi.mock('../demo/enquiries/AssistantDraft.tsx', () => ({ useAssistant: () => null }));
+vi.mock('../demo/coverEditor/CoverEditorKit.tsx', async () => (await drawn()).KIT);
+vi.mock('../demo/overviewStages/StageMarks.tsx', async () => (await drawn()).MARKS);
+vi.mock('../demo/datePicker/CalendarScroll.tsx', () => ({
+  Covers: () => null,
+  Edges: () => null,
+  useScrolled: () => ({ moveTo: () => undefined }),
+}));
+vi.mock('../demo/datePicker/useNoSwipeBack.ts', () => ({ useNoSwipeBack: () => undefined }));
 vi.mock('./OfflineScrollHold.tsx', () => ({}));
 vi.mock('./EventMesh.tsx', () => ({ EventMesh: () => null }));
 vi.mock('./focusedFieldInSight.ts', () => ({ useFocusedFieldInSight: () => undefined }));

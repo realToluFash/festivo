@@ -102,6 +102,8 @@ export const startOf = (key: StateKey): Start => STARTS[key];
 export const OPENERS = ['today', 'events', 'calendar', 'enquiry'] as const;
 export type Opener = (typeof OPENERS)[number];
 
+export const newEventFrom = (opener: Opener): string => `/demo/new-event?from=${opener}`;
+
 export const openerOf = (raw: string | undefined): Opener | null =>
   OPENERS.find((one) => one === raw) ?? null;
 

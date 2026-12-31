@@ -31,6 +31,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { FieldBox, KitMark, Notice } from '../coverEditor/CoverEditorKit.tsx';
 import { FieldHint } from '../FieldHint.tsx';
 import { onEarlierDay } from '../guestList/guestListRules.ts';
+import { HeardAsOne } from '../HeardAsOne.tsx';
 import {
   AtFirstLine,
   PillWords,
@@ -679,11 +680,10 @@ function Fixed({
   const { part } = useParts(row);
 
   return (
-    <View
+    <HeardAsOne
       {...part('line')}
+      said={said}
       style={[styles.fixed, stacked && styles.lineStacked]}
-      accessible
-      accessibilityLabel={said}
       testID={testID}
     >
       {label != null && (
@@ -694,7 +694,7 @@ function Fixed({
       <View {...part(row === 'to' ? 'line/who' : 'line/how')} style={styles.shrink}>
         <Facts facts={facts} size={16} line={1.3} weight="semibold" figures />
       </View>
-    </View>
+    </HeardAsOne>
   );
 }
 

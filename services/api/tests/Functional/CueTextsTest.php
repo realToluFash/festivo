@@ -6,6 +6,7 @@ namespace App\Tests\Functional;
 
 use App\Deletion\Model\RecordedDeletion;
 use App\Domain\Billing\Catalogue\CatalogueKeeper;
+use App\Domain\Billing\Credits\IncludedCredits;
 use App\Domain\Messaging\Credits\WaitingForCredits;
 use App\Domain\Messaging\GuestMessages\GuestMessageCounts;
 use App\Domain\Messaging\GuestMessages\GuestSuppressions;
@@ -1101,6 +1102,36 @@ final class CueTextsTest extends ApiTestCase
         self::assertSame(['held', 'held', 'held'], Vec\map($texts['cues'], static fn (array $cue): mixed => $cue['text']));
         self::assertSame($held, $this->holds('whatsapp'), 'the texts are set aside again on the number kept');
         self::assertSame(1, $this->numbers());
+    }
+
+    #[Test]
+    #[TestWith(['code'])]
+    #[TestWith(['verify'])]
+    public function aChangeThatOnlyCreditsLapsingWithTheTextsWouldCoverIsRefusedBeforeAnyIsGivenBack(string $step): void
+    {
+        $token = $this->tokenFor('Tunde');
+        $this->monthEndingAt('2027-03-06 11:04:00');
+        $this->turnOn($token, self::NIGERIAN, 'NG');
+        $texts = Vec\map(['Welcome', 'First dance', 'Toasts'], $this->holdOf(...));
+        $this->setCredits($this->held());
+        self::mockTime(new DateTimeImmutable('2027-03-06T11:05:00Z'));
+        self::assertSame(1, self::service(IncludedCredits::class)->lapseEnded());
+
+        if ('verify' === $step) {
+            $this->setCredits(100000);
+            $this->sendCode($token, '0803 765 4321', 'NG');
+            self::assertSame(204, $this->statusCode(), $this->raw());
+        }
+
+        $this->setCredits($this->held() + 4);
+        'code' === $step
+            ? $this->sendCode($token, '0803 765 4321', 'NG')
+            : $this->post('/api/cue-links/texts/verify', ['token' => $token, 'code' => $this->codeTo(self::OTHER_NIGERIAN)]);
+
+        self::assertSame(409, $this->statusCode(), $this->raw());
+        self::assertSame('cannot_move', $this->reason());
+        self::assertSame(['held', 'held', 'held'], $this->textStates($token));
+        self::assertSame($texts, Vec\map(['Welcome', 'First dance', 'Toasts'], $this->holdOf(...)), 'none was given back and set aside again');
     }
 
     #[Test]
@@ -2283,6 +2314,16 @@ final class CueTextsTest extends ApiTestCase
         self::service(Connection::class)->executeStatement(
             'UPDATE billing_accounts SET credit_balance = ? WHERE id = (SELECT billing_account_id FROM subscriptions WHERE organisation_id = ?)',
             [$credits, $this->organisation->getId()->toRfc4122()],
+        );
+    }
+
+    /** A month of 8 included credits, what the code and its three texts set aside. */
+    private function monthEndingAt(string $end): void
+    {
+        self::service(Connection::class)->executeStatement(
+            "INSERT INTO included_credit_grants (id, billing_account_id, organisation_id, period_start, period_end, amount, used)
+             SELECT gen_random_uuid(), billing_account_id, organisation_id, '2027-02-06 11:04:00', ?, 8, 0 FROM subscriptions WHERE organisation_id = ?",
+            [$end, $this->organisation->getId()->toRfc4122()],
         );
     }
 

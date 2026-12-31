@@ -34,7 +34,7 @@ let opens: Opens;
 const MORNING = new Date('2026-10-24T09:41:00+01:00');
 const clock = { current: MORNING };
 function Page({ phone }: { phone: boolean }) {
-  const held = useHomePlaces(phone, () => undefined, clock);
+  const held = useHomePlaces(phone, clock);
   useEffect(() => {
     opens = held;
   });
@@ -111,6 +111,16 @@ describe('where Today leads, and back (sc-203809)', () => {
       '/demo/overview-stages?state=planning',
       '/demo/overview-stages?state=day',
     ]);
+  });
+
+  it('opens New event, which goes back to Today, and has the reader on the button again', () => {
+    act(() => root.render(<Page phone />));
+    const button = node('create');
+    opens.from('create')(button);
+    opens.create('create');
+    expect(nav.went).toEqual(['/demo/new-event?from=today']);
+    comesBack();
+    expect(nav.reader).toHaveBeenCalledExactlyOnceWith(button);
   });
 
   it('keeps one ref a row, so that a page drawn again does not place it anew', () => {

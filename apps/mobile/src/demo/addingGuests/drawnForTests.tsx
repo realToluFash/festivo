@@ -240,18 +240,20 @@ function Scrolls({ ref, onScroll, onContentSizeChange, onLayout, ...props }: Scr
 function Notice({
   title,
   words,
+  says,
   further,
   actions = [],
   testID,
 }: {
   title?: string;
   words: string;
+  says?: string;
   further?: string;
   actions?: readonly { label: string; onPress: () => void; testID: string }[];
   testID: string;
 }) {
   return (
-    <div data-testid={testID}>
+    <div data-testid={testID} aria-label={says}>
       {[title, words, further].filter((part) => part != null).join(' ')}
       {actions.map(({ label, onPress, testID: id }) => (
         <button key={id} data-testid={id} onClick={onPress}>

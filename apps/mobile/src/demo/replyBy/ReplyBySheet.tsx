@@ -3,13 +3,14 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 
-import { type Picking, PickerLayer, pick, rememberOpener } from '../../components/MomentPick.tsx';
 import { sayThenMove } from '../../components/ReadOut.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { useSystemBack } from '../../components/useSystemBack.ts';
 import { CLOSES_AT } from '../../kit/replyBy.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { LOOK, Notice } from '../coverEditor/CoverEditorKit.tsx';
+import { useLinkedPress } from '../datePicker/linkOpens.ts';
+import { type Picking, PickerLayer, pick, rememberOpener } from '../datePicker/MomentPick.tsx';
 import { Words } from '../overviewStages/StageMarks.tsx';
 import type { BodyHandle } from '../writeToGuests/WriteLayer.tsx';
 import { Card, ErrorLine, HelpLine, LinkButton } from '../writeToGuests/WriteParts.tsx';
@@ -179,6 +180,7 @@ export function ReplyBySheet({
       setPicking,
     );
   };
+  useLinkedPress(choose);
   useSystemBack(true, back);
 
   return (

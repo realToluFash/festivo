@@ -75,6 +75,7 @@ export function ServiceQueue({
   layout,
   section: picked,
   onSection,
+  onShown,
   withList,
   sheet,
 }: {
@@ -85,6 +86,8 @@ export function ServiceQueue({
   /** The section picked, here or on How it's going's Sections card; until one is, the first with a table. */
   section: string | null;
   onSection: (section: string, row: ViewInstance | null) => void;
+  /** Told the section the queue is on, picked or not, for the Sections card to mark. */
+  onShown?: (section: string | null) => void;
   /** Queue lists the sections itself while How it's going's Sections card is not drawn, as before service starts. One mount goes from one to the other, so an open queue and one being built stay as they are. */
   withList: boolean;
   /** On a phone, the sheet the section opens in. */
@@ -131,6 +134,12 @@ export function ServiceQueue({
     [],
   );
 
+  const section = seen.kind === 'shown' ? shownSection(seen.board, panel) : null;
+  const shownId = section?.id ?? null;
+  useEffect(() => {
+    onShown?.(shownId);
+  }, [onShown, shownId]);
+
   if (seen.kind === 'loading' || seen.kind === 'refused') return null;
   if (seen.kind === 'failed')
     return (
@@ -149,7 +158,6 @@ export function ServiceQueue({
     );
 
   const board = seen.board;
-  const section = shownSection(board, panel);
   if (section == null) return null;
 
   function announce(words: string): void {

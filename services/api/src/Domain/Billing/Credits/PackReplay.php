@@ -63,7 +63,13 @@ final class PackReplay
             $this->packs[$named] = Math\maxva(0, ($this->packs[$named] ?? 0) + $line->credits);
         } elseif (Str\starts_with($line->reference, self::CLOSED) && $line->credits < 0) {
             $this->carryAway(-$line->credits);
-        } elseif (CreditLedgerKind::Included === $line->kind || CreditLedgerKind::Lapsed === $line->kind || Str\starts_with($line->reference, 'month/')) {
+        } elseif (CreditLedgerKind::Lapsed === $line->kind) {
+            $left = $this->months[$named]['left'] ?? 0;
+            $lapsed = Math\minva(-$line->credits, $left);
+            $this->months[$named] = ['left' => $left - $lapsed, 'ends' => $this->months[$named]['ends'] ?? $line->monthEnds ?? ''];
+            // The month kept these for a hold while another send, replayed here as the month's, was paid from what comes after it.
+            $this->spend(-$line->credits - $lapsed);
+        } elseif (CreditLedgerKind::Included === $line->kind || Str\starts_with($line->reference, 'month/')) {
             $month = $this->months[$named] ?? ['left' => 0, 'ends' => $line->monthEnds ?? ''];
             $this->months[$named] = ['left' => Math\maxva(0, $month['left'] + $line->credits), 'ends' => $month['ends']];
         } else {

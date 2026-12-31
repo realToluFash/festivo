@@ -265,6 +265,32 @@ final class UsageRaceTest extends FunctionalTestCase
         self::assertSame(0, self::em()->getConnection()->fetchOne('SELECT count(*) FROM subscription_changes c JOIN subscriptions s ON s.id = c.subscription_id WHERE s.organisation_id = ?', [$this->organisationId()]));
     }
 
+    /** sc-222309: an ended month's hold given back twice beside a waiting text's retry, in either order: its credits lapse once and the text finds none. */
+    #[Test]
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function anEndedMonthsHoldGivenBackBesideARetryLapsesOnceAndSendsNothing(bool $releaseFirst): void
+    {
+        $hold = $this->holdOneSmsPastItsTwentyFourHours();
+        $elsewhere = DriverManager::getConnection(self::em()->getConnection()->getParams());
+        $grant = Uuid::v7()->toRfc4122();
+        $elsewhere->executeStatement("UPDATE usage_reservations SET handed_off_at = reserved_at - INTERVAL '30 days' WHERE id = ?", [$hold]);
+        $elsewhere->executeStatement(
+            "INSERT INTO included_credit_grants (id, billing_account_id, organisation_id, period_start, period_end, amount, used, kept_amount) VALUES (?, ?, ?, now() - INTERVAL '9 days', now() + INTERVAL '9 days', 162, 100, 50)",
+            [$grant, $this->accountId(), $this->organisationId()],
+        );
+        $elsewhere->executeStatement('INSERT INTO included_credit_holds (reservation_id, included_credit_grant_id, credits) VALUES (?, ?, 62)', [$hold, $grant]);
+        $elsewhere->close();
+        $release = static fn (): array => self::startOn(self::HAND_OFF, 'release-handed-off', (string) (\microtime(true) + 5));
+        $retry = fn (): array => self::start((string) (\microtime(true) + 5), $this->organisationId());
+
+        $answers = $releaseFirst ? $this->whileTheAccountIsLocked($release, $release, $retry) : $this->whileTheAccountIsLocked($retry, $release, $release);
+
+        self::assertSame($releaseFirst ? ['released', 'kept', 'refused'] : ['refused', 'released', 'kept'], $answers);
+        self::assertSame([0, 0], $this->balanceAndHeld());
+        self::assertSame([['lapsed', -62]], self::em()->getConnection()->fetchAllNumeric('SELECT kind, credits FROM credit_ledger_entries WHERE billing_account_id = ? ORDER BY id', [$this->accountId()]));
+    }
+
     /** A pack of 1,000 credits on an account with no others. */
     private function buyPack(): void
     {
