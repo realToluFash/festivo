@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 
 import { Glyph } from '../components/Glyph.tsx';
 import type { Tell } from '../components/SettingsParts.tsx';
@@ -23,6 +23,7 @@ import {
   type Opened,
   type Person,
   type PicksStart,
+  type PicksStateName,
   type PicksWorld,
   type Row,
   type WaitingPerson,
@@ -40,18 +41,31 @@ import {
   goesBackTo,
   hasVariant,
   header,
+  isClosed,
   needsHost,
   neverGiven,
   numberIn,
   openFor,
   openWords,
   pickName,
+  picksAt,
   ruledOut,
   ruledWords,
   shownCourses,
   whoHasnt,
 } from './seePicks.ts';
 import { clockWords } from './tabKept.ts';
+import {
+  TO_COMPOSER,
+  TO_LIST,
+  allAnswered,
+  cameFor,
+  leadsOwing,
+  leaveList,
+  listLeft,
+  openWriteTo,
+  writeOffered,
+} from './writeToThem.ts';
 import './guests.css';
 import './menu.css';
 import './menuCourses.css';
@@ -59,8 +73,36 @@ import './seePicks.css';
 
 const CONFIRMED_AT = '18 Nov, 19:44';
 
+/** Which list this is: the state's, and the course its Who hasn't picked is for, or every course. */
+interface ListAt {
+  state: PicksStateName;
+  course: string | null;
+}
+
+/** sc-216604: the state that opens on New message, Write to them pressed on the all-course list. */
+function Composing({ first }: { first: PicksStart }) {
+  const [to] = useState(() => {
+    leaveList(picksAt('writeAll'), first.world);
+
+    return openWriteTo(leadsOwing(first.world, null), picksAt('writeAll'));
+  });
+
+  return <Navigate to={to} replace state={TO_COMPOSER} />;
+}
+
 /** sc-3909's See picks, behind See picks on the event's Menu: the header, Needs the host, a card per course, Who hasn't picked, and the host choosing for a guest. */
-export function PicksAt({ event, first }: { event: SampleEvent; first: PicksStart }) {
+export function PicksAt({
+  event,
+  first,
+  at,
+}: {
+  event: SampleEvent;
+  first: PicksStart;
+  at: ListAt;
+}) {
+  const back = cameFor(useLocation().state, TO_LIST);
+  if (first.composing && !back) return <Composing first={first} />;
+
   return (
     <KeptArea eventId={event.id} area="menu" at={clockWords(clockOfKitchen(), event.timeZone)}>
       <EventsShell
@@ -80,7 +122,7 @@ export function PicksAt({ event, first }: { event: SampleEvent; first: PicksStar
             <div className="ev-wide mn-page">
               <KeptHere />
               <Crumbs event={event} tell={tell} />
-              <Picks first={first} />
+              <Picks first={first} at={at} back={back} />
             </div>
           </div>
         )}
@@ -120,18 +162,52 @@ function Crumbs({ event, tell }: { event: SampleEvent; tell: Tell }) {
   );
 }
 
+const WAITING_ID = 'pk-waiting-title';
+const WRITE_ID = 'pk-write';
+
 interface Said {
   line: string;
   overridden: string | null;
 }
 
-function Picks({ first }: { first: PicksStart }) {
-  const [begin] = useState(() => begun(first));
+function Picks({ first, at, back }: { first: PicksStart; at: ListAt; back: boolean }) {
+  const here = picksAt(at.state, at.course);
+  const [begin] = useState(() => {
+    const world = back ? listLeft(here) : null;
+
+    return world == null ? begun(first) : { world, opened: null, said: null };
+  });
   const [world, setWorld] = useState<PicksWorld>(begin.world);
   const [opened, setOpened] = useState<Opened | null>(begin.opened);
   const [said, setSaid] = useState<Said | null>(begin.said);
   const opener = useRef<string | null>(null);
   const manage = first.access === 'manage';
+  const navigate = useNavigate();
+  const asked = shownCourses(world).find((course) => course.id === at.course) ?? null;
+  const course = asked?.id ?? null;
+
+  /** From the Menu, on the course's heading; back from New message, on the button, or the heading once it has gone (WCAG 2.2 SC 2.4.3). */
+  useEffect(() => {
+    if (!back && course == null) return;
+    const target =
+      (back ? document.getElementById(WRITE_ID) : null) ?? document.getElementById(WAITING_ID);
+    target?.scrollIntoView?.({ block: back ? 'center' : 'start' });
+    target?.focus();
+  }, [back, course]);
+
+  /** Who is chosen is worked out as it is pressed: with nobody left who can pick, no composer opens and the list says so. */
+  const write = () => {
+    const now = first.finishes === 'before' ? allAnswered(world) : world;
+    const leads = leadsOwing(now, course);
+    if (leads.length === 0) {
+      setSaid(null);
+      setWorld(now);
+      document.getElementById(WAITING_ID)?.focus();
+      return;
+    }
+    leaveList(here, first.finishes === 'while' ? allAnswered(now) : now);
+    void navigate(openWriteTo(leads, here), { state: TO_COMPOSER });
+  };
 
   if (first.system === 'loading')
     return (
@@ -175,8 +251,8 @@ function Picks({ first }: { first: PicksStart }) {
     });
   };
   const host = needsHost(world);
-  const waiting = whoHasnt(world);
-  const never = neverGiven(world);
+  const waiting = whoHasnt(world, course);
+  const never = neverGiven(world, course);
   const given = givenDefault(world);
   const all = header(world);
 
@@ -275,11 +351,25 @@ function Picks({ first }: { first: PicksStart }) {
       ))}
       {first.access !== 'counts' && (
         <section className="desk-card pk-waiting" aria-labelledby="pk-waiting-title">
-          <h2 id="pk-waiting-title" className="pk-card-title">
-            {SW.whoHasnt}
-          </h2>
+          <div className="pk-waiting-head">
+            <h2 id={WAITING_ID} className="pk-card-title" tabIndex={-1}>
+              {asked == null ? SW.whoHasnt : SW.whoHasntOn(asked.name)}
+            </h2>
+            {writeOffered(first, world, course) && (
+              <button
+                id={WRITE_ID}
+                type="button"
+                className="gs-pill is-secondary pk-act"
+                onClick={write}
+              >
+                {SW.writeToThem}
+              </button>
+            )}
+          </div>
           {waiting.length === 0 && never.length === 0 && (
-            <p className="mn-quiet">{SW.whoHasntNone}</p>
+            <p className="mn-quiet">
+              {asked == null ? SW.whoHasntNone : SW.whoHasntNoneOn(asked.name)}
+            </p>
           )}
           {never.length > 0 && (
             <div className="pk-party">
@@ -1306,7 +1396,14 @@ function ChooseWho({
 
 /** The two AC lines on updates, worked by hand: a guest sends their picks, an allergy is saved or removed. */
 function DemoOnly({ world, onWorld }: { world: PicksWorld; onWorld: (next: PicksWorld) => void }) {
-  const next = whoHasnt(world).flatMap((one) => one.people)[0] ?? null;
+  const next =
+    whoHasnt(world)
+      .flatMap((one) => one.people)
+      .map((one) => ({
+        ...one,
+        courses: one.courses.filter((course) => !isClosed(world, course.id)),
+      }))
+      .find((one) => one.courses.length > 0) ?? null;
   const ada = world.people.find((one) => one.id === 'ada-obi');
   const milk = ada?.allergies.includes('milk') ?? false;
 
@@ -1361,9 +1458,11 @@ function DemoOnly({ world, onWorld }: { world: PicksWorld; onWorld: (next: Picks
         >
           {next == null ? SW.demoNobody : SW.demoSends(next.person.name)}
         </button>
-        <button type="button" className="gs-pill is-secondary" onClick={allergy}>
-          {SW.demoAllergy('Ada', 'milk', milk)}
-        </button>
+        {ada != null && (
+          <button type="button" className="gs-pill is-secondary" onClick={allergy}>
+            {SW.demoAllergy('Ada', 'milk', milk)}
+          </button>
+        )}
       </div>
     </div>
   );

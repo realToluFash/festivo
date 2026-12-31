@@ -12,7 +12,7 @@ import {
   useState,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate, useSearchParams } from 'react-router';
+import { useLocation, useNavigate, useSearchParams } from 'react-router';
 
 import { KeptHere } from './KeptOffline.tsx';
 import { ListBones } from './MessagesBones.tsx';
@@ -114,6 +114,7 @@ import {
   seed as autoSeed,
 } from './automaticMessages.ts';
 import { sendCheckSeedOf } from './messagesSendCheck.ts';
+import { TO_COMPOSER, cameFor } from './writeToThem.ts';
 import './messages.css';
 import './automaticMessages.css';
 
@@ -450,7 +451,8 @@ function Messages({
   const root = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const sortKey = useRef<Parameters<SortKey>[0]>(null);
-  const pending = useRef<string | null>(firstFocus(state));
+  const written = cameFor(useLocation().state, TO_COMPOSER);
+  const pending = useRef<string | null>(firstFocus(state) ?? (written ? 'subject' : null));
   const closed = closedOf(state);
   const whyId = useId();
   const [said, setSaid] = useState('');

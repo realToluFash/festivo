@@ -64,6 +64,15 @@ describe('Service’s Plan, List and panel where two columns do not fit (sc-2151
     expect(SHEET).not.toMatch(/\.sr-table[^{}]*\{[^}]*white-space: nowrap;/u);
   });
 
+  it('asks for the longer Behind of Spanish and Portuguese, and keeps English’s width (sc-215199)', () => {
+    const asks = (table: string) => cssRule(`.sr-table:where(${table}) th:nth-child(4)`, SHEET);
+    expect(asks(`[data-behind='minutes']:lang(pt)`)).toContain('width: 10.75rem;');
+    expect(asks(`[data-behind='minutes']:lang(es)`)).toContain('width: 10.8125rem;');
+    expect(asks(`[data-behind='hundreds']:is(:lang(es), :lang(pt))`)).toContain(
+      'width: 11.1875rem;',
+    );
+  });
+
   it('never makes a name’s button narrower than its longest word, except in a block', () => {
     expect(cssRule('.sr-table .sr-row-button', SHEET)).toContain('min-width: min-content;');
     expect(cssRule('.sr-table .sr-row-button', BLOCKS)).toContain('min-width: 0;');

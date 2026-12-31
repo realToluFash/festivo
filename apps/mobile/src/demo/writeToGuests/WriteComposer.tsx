@@ -35,7 +35,7 @@ import { SETTLED_MS, useWindowOrigin } from '../../components/Screen.tsx';
 import { useShellLayout } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { bandHeights } from '../bandFit.ts';
-import { useBandPlace } from '../BandPlace.tsx';
+import { keysMayShorten, useBandPlace } from '../BandPlace.tsx';
 import { FieldBox, KitMark, Notice } from '../coverEditor/CoverEditorKit.tsx';
 import { FieldHint } from '../FieldHint.tsx';
 import { onEarlierDay } from '../guestList/guestListRules.ts';
@@ -120,6 +120,7 @@ export function Composer({
   asOf,
   retry,
   typing,
+  most,
   chipRef,
   toRef,
   insertRef,
@@ -137,6 +138,8 @@ export function Composer({
   asOf: string | null;
   retry: Omit<Retry, 'watched'>;
   typing: boolean;
+  /** How tall the pane is where the box does not follow it down by itself: on Android, as a failed try makes the band taller over the keyboard. */
+  most: number | null;
   toRef: RefObject<ViewInstance | null>;
   bodyRef: RefObject<TextInputInstance | null>;
   caretRef: RefObject<{ at: number; next: number | null }>;
@@ -150,7 +153,7 @@ export function Composer({
   const { bottom } = useSafeAreaInsets();
   const { height } = useWholeWindow();
   const origin = useWindowOrigin();
-  const [short, setShort] = useState({ now: 0, still: 0, of: 0 });
+  const [short, setShort] = useState({ now: 0, still: 0, of: 0, width: 0 });
   const box = useRef<ViewInstance>(null);
   const content = useRef<BodyHandle>(null);
   const notice = useRef<ViewInstance>(null);
@@ -193,7 +196,7 @@ export function Composer({
   };
   const line = lineOf(size);
   const clear = phone ? bottom - 14 : bottom;
-  const footUnder = keys > 0 ? Math.max(0, clear - keys) : Math.max(clear, 4);
+  const footUnder = cover > 0 ? Math.max(0, clear - cover) : Math.max(clear, 4);
   // Android's window has given the keys their room by now, and the page is measured as it was before.
   const overStill = Math.max(0, cover - short.still);
   const band = useBandPlace(
@@ -275,16 +278,22 @@ export function Composer({
     <View
       ref={box}
       onLayout={() =>
-        box.current?.measureInWindow((_x, y, _width, high) => {
+        box.current?.measureInWindow((_x, y, wide, high) => {
           const now = height - (y - origin) - high;
-          setShort((was) => ({
-            now,
-            still: keysUp && was.of === height ? was.still : now,
-            of: height,
-          }));
+          setShort((was) => {
+            // By its foot and not its height: the band may leave for the page, and the box grow, before the keys are said to be up.
+            const raised = was.width === wide && now > was.still && keysMayShorten();
+
+            return {
+              now,
+              still: was.of === height && (keysUp || raised) ? was.still : now,
+              of: height,
+              width: wide,
+            };
+          });
         })
       }
-      style={[styles.box, { paddingBottom: keys }]}
+      style={[styles.box, { paddingBottom: keys }, most != null && { maxHeight: most }]}
       testID="demo.write.composer"
     >
       {apart && (
