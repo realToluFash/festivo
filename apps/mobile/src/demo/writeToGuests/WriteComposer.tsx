@@ -193,7 +193,7 @@ export function Composer({
   };
   const line = lineOf(size);
   const clear = phone ? bottom - 14 : bottom;
-  const footUnder = keys > 0 ? Math.max(0, clear - keys) : Math.max(clear, 4);
+  const footUnder = cover > 0 ? Math.max(0, clear - cover) : Math.max(clear, 4);
   // Android's window has given the keys their room by now, and the page is measured as it was before.
   const overStill = Math.max(0, cover - short.still);
   const band = useBandPlace(

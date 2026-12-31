@@ -254,6 +254,7 @@ afterEach(() => {
   host.remove();
   Object.assign(shell, {
     reader: false,
+    bottom: 0,
     layout: 'phone',
     window: { width: 375, height: 812 },
     textScale: 1,
@@ -315,6 +316,28 @@ describe('what a new message keeps over the keyboard, offline at the largest tex
 
     expect(typed(SMALL - 1).inPage).toBe(true);
     expect(typed(SMALL).inPage).toBe(false);
+  });
+
+  it('leaves the keyboard’s room once, where the window ends at its top and it counts as the foot too', () => {
+    const lifts = () =>
+      ['composer', 'tools'].map((part) => find(`demo.write.${part}`)?.dataset['lift']);
+    under.box = 33;
+    shell.tall['demo.write.composer'] = 678;
+    shell.bottom = 32;
+    keys.cover = 0;
+    draw();
+    expect(lifts()).toEqual(['0', '32']);
+    keys.cover = 328;
+    shell.bottom = 328;
+    under.box = 329;
+    shell.tall['demo.write.composer'] = 382;
+    draw();
+    expect(lifts()).toEqual(['0', '0']);
+    under.box = 320;
+    shell.tall['demo.write.composer'] = 391;
+    draw();
+
+    expect(lifts()).toEqual(['8', '0']);
   });
 
   it('says who it goes to over the message only where the title has its room too', () => {
