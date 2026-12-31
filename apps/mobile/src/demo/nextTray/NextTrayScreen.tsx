@@ -16,8 +16,9 @@ import { useLayout } from '../../layout/useLayout.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
+import { type Ask, askTitle } from '../askAtTable/askAtTableModel.ts';
 import { Glyph } from '../queue/QueueParts.tsx';
-import { PATHS, TextAction, shared } from '../service/HowItsGoingParts.tsx';
+import { Chip, PATHS, TextAction, shared } from '../service/HowItsGoingParts.tsx';
 import { WARN } from '../service/RequestsScreen.tsx';
 import { DockedUndo, FitTabBar, useFoot } from '../undoDock/UndoDock.tsx';
 import {
@@ -55,6 +56,7 @@ import {
   leaveNext,
   nextTray,
   noTablesLine,
+  openList,
   readyLine,
   reasonFor,
   reconnect,
@@ -361,6 +363,7 @@ function List({
   withTray: boolean;
 }) {
   const offer = nextTray(s);
+  const open = openList(s);
   const held = waitingOnKitchen(s);
   const nothing = s.onSection && s.tray == null && s.afterTray == null && offer == null;
   return (
@@ -372,11 +375,15 @@ function List({
       )}
       {withTray && <TrayInHand s={s} setS={setS} z={z} />}
       {withTray && <AfterTray s={s} setS={setS} z={z} />}
-      {s.requests.map((r) => (
-        <RequestCard key={r.id} r={r} s={s} setS={setS} z={z} focus={focus} />
-      ))}
+      {open.map((it) =>
+        it.kind === 'ask' ? (
+          <AskCard key={`ask.${it.ask.table}`} a={it.ask} z={z} />
+        ) : (
+          <RequestCard key={it.request.id} r={it.request} s={s} setS={setS} z={z} focus={focus} />
+        ),
+      )}
       {offer != null && <Offer s={s} setS={setS} z={z} />}
-      {nothing && s.requests.length === 0 && (
+      {nothing && open.length === 0 && (
         <Text size={17} weight="semibold" testID="nextTray.nothing">
           {NOTHING_TO_SERVE}
         </Text>
@@ -563,6 +570,23 @@ function AfterTray({ s, setS, z }: { s: NextState; setS: SetS; z: Z }) {
       })}
       <PrimaryButton label="Next tray" onPress={() => setS(goNext(s))} testID="nextTray.next" />
     </View>
+  );
+}
+
+function AskCard({ a, z }: { a: Ask; z: Z }) {
+  return (
+    <Pressable
+      onPress={() => router.push('/demo/ask-at-table?state=askOpen')}
+      accessibilityRole="button"
+      accessibilityLabel={askTitle(a)}
+      style={({ pressed }) => [shared.card, { minHeight: z.side }, pressed && styles.pressed]}
+      testID={`nextTray.ask.${a.table}`}
+    >
+      <Chip word="Ask at the table" paths={PATHS.request} tone="attention" />
+      <Text size={20} weight="bold">
+        {askTitle(a)}
+      </Text>
+    </Pressable>
   );
 }
 

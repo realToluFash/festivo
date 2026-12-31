@@ -1,7 +1,8 @@
 /** Next on epic 35's tray model (sc-1361): the next tray, its route, the check, the table, the held guests after it, requests, pause and kept taps, on sample data. */
 
+import { type Ask, asks, minutes, seed as askSeed } from '../askAtTable/askAtTableModel.ts';
 import { undoUntil } from '../floor/FloorModel.ts';
-import { OFFLINE_ACTION, UNNAMED, notTakenLine } from '../service/RequestsModel.ts';
+import { OFFLINE_ACTION, notClosedLine, notTakenLine } from '../service/RequestsModel.ts';
 
 export const WAITER = 'Bisi Lawal';
 export const SECTION = 'Section B';
@@ -138,6 +139,7 @@ export interface NextState {
   plates: readonly Plate[];
   tray: Tray | null;
   requests: readonly Request[];
+  asks: readonly Ask[];
   kept: readonly Kept[];
   waiting: readonly string[];
   refused: string;
@@ -175,6 +177,7 @@ export const TRAY_STATES = [
   'closedUnnamed',
   'closedLongName',
   'closedLast',
+  'closedAmong',
 ] as const;
 
 export type TrayStateName = (typeof TRAY_STATES)[number];
@@ -254,6 +257,10 @@ export const TRAY_STATE_WHAT: Readonly<Record<TrayStateName, readonly [string, s
     'The last open work, refused',
     'The closed card alone, then Close: Nothing to serve at your tables right now',
   ],
+  closedAmong: [
+    'Refused among a tray, a run-out ask and a request',
+    'The tray in hand, the closed card, table 9’s ask, then an open request: Close goes past the ask to that request',
+  ],
 };
 
 export function trayStateOf(raw: string | undefined): TrayStateName {
@@ -283,10 +290,6 @@ const WINNING_CLOSE: Readonly<Record<Exclude<ClosedFirst, 'nobody' | 'you'>, Clo
   unnamed: { outcome: 'Done', by: null, reason: '' },
   longName: { outcome: 'Done', by: 'Oluwaseun Adeyemi-Okonkwo', reason: '' },
 };
-
-export function notClosedLine(by: string | null, at = '20:23'): string {
-  return `Not closed. ${by ?? UNNAMED} closed this request at ${at}.`;
-}
 
 export const START_OFFLINE = 'Starting a tray needs a connection.';
 export const REQUEST_OFFLINE = OFFLINE_ACTION;
@@ -376,6 +379,7 @@ function base(): NextState {
     ],
     tray: null,
     requests: [openRequest('water', 'Table 10', 1, 'Still water for seat 1.', '20:18', false)],
+    asks: [],
     kept: [],
     waiting: [],
     refused: '',
@@ -530,6 +534,19 @@ export function seed(name: TrayStateName): NextState {
         { ...seed('nothing'), requests: s.requests, closedFirst: 'done' },
         'water',
       );
+    case 'closedAmong': {
+      const t = {
+        ...startTray(s),
+        undo: null,
+        asks: asks(askSeed('askNext')).filter((a) => a.table === 9),
+        requests: [
+          openRequest('water', 'Table 10', 1, 'Still water for seat 1.', '20:10', false),
+          openRequest('spoon', 'Table 2', 2, 'A clean spoon for seat 2.', '20:21', false),
+        ],
+        closedFirst: 'done' as const,
+      };
+      return takeRequest(t, 'water');
+    }
   }
 }
 
@@ -933,11 +950,29 @@ export function leaveNext(s: NextState): NextState {
   return { ...s, say: '', requests: s.requests.filter((r) => r.closed == null) };
 }
 
-/** Where focus goes after Close: the next open request below, else the first one left, else null for the Next heading. */
+export type OpenItem = { kind: 'request'; request: Request } | { kind: 'ask'; ask: Ask };
+
+/** Requests and run-out asks as one list, oldest first; a closed card keeps its place. */
+export function openList(s: NextState): readonly OpenItem[] {
+  const aged: { at: string; item: OpenItem }[] = [
+    ...s.requests.map((request) => ({
+      at: request.opened,
+      item: { kind: 'request' as const, request },
+    })),
+    ...s.asks.map((ask) => ({ at: ask.since, item: { kind: 'ask' as const, ask } })),
+  ];
+  return aged.sort((a, b) => minutes(a.at) - minutes(b.at)).map((x) => x.item);
+}
+
+/** Where focus goes after Close: the next open request below, past any ask or closed card, else the first one left, else null for the Next heading. */
 export function afterClose(s: NextState, id: string): string | null {
-  const at = s.requests.findIndex((r) => r.id === id);
-  const open = (r: Request) => r.closed == null;
-  return (s.requests.slice(at + 1).find(open) ?? s.requests.find(open))?.id ?? null;
+  const list = openList(s);
+  const at = list.findIndex((it) => it.kind === 'request' && it.request.id === id);
+  const openIds = (items: readonly OpenItem[]) =>
+    items.flatMap((it) =>
+      it.kind === 'request' && it.request.closed == null ? [it.request.id] : [],
+    );
+  return openIds(list.slice(at + 1))[0] ?? openIds(list)[0] ?? null;
 }
 
 export function takeRequest(s: NextState, id: string): NextState {

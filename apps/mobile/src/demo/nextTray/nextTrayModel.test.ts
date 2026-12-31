@@ -24,6 +24,7 @@ import {
   leaveNext,
   mark,
   nextTray,
+  openList,
   pause,
   plateOf,
   reasonFor,
@@ -447,6 +448,28 @@ describe('a request somebody else closed first (sc-217523)', () => {
     const last = takeRequest(seed('closing'), 'spoon');
     expect(afterClose(last, 'spoon')).toBe('water');
     expect(afterClose(seed('closedLast'), 'water')).toBeNull();
+  });
+
+  it('goes past a run-out ask on Close, and leaves the ask and the tray as they were', () => {
+    const s = seed('closedAmong');
+    const ids = (x: typeof s) =>
+      openList(x).map((it) =>
+        it.kind === 'ask' ? `ask ${it.ask.table}` : `${it.request.id} ${it.request.closed != null}`,
+      );
+    expect(ids(s)).toEqual(['water true', 'ask 9', 'spoon false']);
+    expect(afterClose(s, 'water')).toBe('spoon');
+
+    const after = closeCard(s, 'water');
+    expect(ids(after)).toEqual(['ask 9', 'spoon false']);
+    expect(after.tray).toEqual(s.tray);
+    expect(after.tray).not.toBeNull();
+    expect(after.asks).toEqual(s.asks);
+  });
+
+  it('sends focus to the heading, not the ask, when no open request is left', () => {
+    const s = takeRequest(seed('closedAmong'), 'spoon');
+    expect(afterClose(s, 'water')).toBeNull();
+    expect(openList(leaveNext(s)).map((it) => it.kind)).toEqual(['ask']);
   });
 
   it('leaves nothing to serve once the last closed card is closed', () => {
