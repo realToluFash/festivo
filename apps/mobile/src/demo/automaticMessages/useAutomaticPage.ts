@@ -1,7 +1,14 @@
-import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+} from 'react';
 import { Platform, type ViewInstance } from 'react-native';
 
-import { moveThenSay, readOut } from '../../components/ReadOut.tsx';
+import { moveThenSay, readOut, sayThenMove } from '../../components/ReadOut.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
 import {
   type ScreenReaderTarget,
@@ -205,7 +212,7 @@ function topOf(flow: Flow): Way | Page {
   if (layer.kind === 'replyBy') return 'reminders.setDate';
   if ('message' in layer) return `${layer.message}.${layer.kind}`;
 
-  return layer.kind === 'rules' ? 'rules' : 'who.filter';
+  return layer.kind === 'rules' ? 'rules' : `who.${layer.kind}`;
 }
 
 const PAGES: readonly string[] = ['messages', 'timeline', 'who', 'who.review'] satisfies Page[];
@@ -283,7 +290,11 @@ function useReturns(
 function useWhoHeard(flow: Flow, ways: RefObject<ReadonlyMap<Way, ViewInstance>>, t: Say): void {
   const { who, whoLanded, live } = flow;
   const over = covers(flow);
-  const { found = null, saying = 0 } = who?.resend ?? {};
+  const { says, found = null, saying = 0, ticked } = who?.resend ?? {};
+  // Send had the focus and is gone. Whoever has pressed a channel since keeps it there.
+  const toCard = useEffectEvent((then: typeof ticked) => {
+    if (then === ticked) moveScreenReaderFocus(ways.current.get('who.card') ?? null);
+  });
 
   useEffect(() => {
     if (whoLanded == null || whoLanded.pressed === 'sendAll') return undefined;
@@ -299,13 +310,19 @@ function useWhoHeard(flow: Flow, ways: RefObject<ReadonlyMap<Way, ViewInstance>>
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [whoLanded]);
-  const heard = useRef(saying);
+  const heard = useRef({ saying, nobody: says?.people.length === 0 });
   useEffect(() => {
     const was = heard.current;
-    heard.current = saying;
-    if (found == null || saying === was) return undefined;
+    heard.current = { saying, nobody: says?.people.length === 0 };
+    if (says == null || saying === was.saying) return undefined;
+    // Send is back, by a channel ticked since the last check left nobody.
+    if (found == null)
+      return was.nobody
+        ? readOut(t('eventMessages.sendTo', { count: says.people.length }))
+        : undefined;
+    const words = foundWords(t, says, found);
 
-    return readOut(foundWords(t, found));
+    return says.people.length === 0 ? sayThenMove(words, () => toCard(ticked)) : readOut(words);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [saying]);
 }

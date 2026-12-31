@@ -185,6 +185,14 @@ const SAYS: Readonly<Record<StateKey, readonly [title: string, what: string]>> =
     'Nothing went: the card has both costs',
   ],
   'resend-both-changed': ['The people and the cost changed', 'One notice says both'],
+  'resend-nobody': ['Nobody left who can be told', 'No Send: Change it leads to the fixes'],
+  'resend-two-each': ['Two new, two no longer included', 'The most the card gives by name'],
+  'resend-counted': ['Three no longer included', 'Counts, with View guest lists beside them'],
+  'resend-lists': ['The guest lists', 'Both groups in full; Close goes back to the review'],
+  'resend-five': [
+    'A review of five guests',
+    'Press Send: three leave, one comes, and Send stays where it was',
+  ],
   'who-refuses': ['A send again that does not go', 'Press it; the next press goes (not drawn)'],
   'resend-people-change': [
     'The people change during the last check',
@@ -197,6 +205,18 @@ const SAYS: Readonly<Record<StateKey, readonly [title: string, what: string]>> =
   'resend-both-change': [
     'Both change during the last check',
     'Press Send: nothing goes, and the next press does (not drawn)',
+  ],
+  'resend-nobody-left': [
+    'Nobody is left after the last check',
+    'Press Send: nothing goes, and Send is gone (not drawn)',
+  ],
+  'resend-two-change': [
+    'Two and two change during the last check',
+    'Press Send: the total stays at two, and nothing goes (not drawn)',
+  ],
+  'resend-other-channel': [
+    'Nobody left by email alone',
+    'The channels stay: tick SMS and Send is back (not drawn)',
   ],
 };
 

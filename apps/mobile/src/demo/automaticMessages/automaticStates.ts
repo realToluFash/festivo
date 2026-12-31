@@ -131,10 +131,18 @@ export const BOARD_OF = {
   'resend-people-changed': '280',
   'resend-cost-changed': '281',
   'resend-both-changed': '290',
+  'resend-nobody': '297',
+  'resend-two-each': '298',
+  'resend-counted': '299',
+  'resend-lists': '300',
+  'resend-five': '303',
   'who-refuses': null,
   'resend-people-change': null,
   'resend-cost-changes': null,
   'resend-both-change': null,
+  'resend-nobody-left': null,
+  'resend-two-change': null,
+  'resend-other-channel': null,
 } as const;
 
 /** Boards drawn again since, for the two upright layouts or, in a draft, for an iPad. */
@@ -152,6 +160,7 @@ export const ALSO_ON: Readonly<Partial<Record<keyof typeof BOARD_OF, readonly st
   'who-all': ['245', '247'],
   'who-address-added': ['258', '259', '277'],
   'who-written': ['249', '250'],
+  'resend-counted': ['304'],
 };
 
 /** What is drawn on Event forms' boards (sc-190515), not on these. */
@@ -192,7 +201,7 @@ export interface OpensAt {
   /** The guest whose send again waits to be pressed, and whether it was, and did not go. */
   offers?: string;
   refused?: true;
-  resend?: { by?: readonly Channel[]; checked?: true };
+  resend?: { by?: readonly Channel[]; checked?: true; lists?: true };
 }
 
 /** What others do to the guest list while a resend is being looked over. */
@@ -370,25 +379,35 @@ const ADDED_SINCE: Told = {
 const REACHED_ALL: Told = { ...ADDED_SINCE, before: {} };
 const AGAIN_AT = '2026-11-05T09:44:00Z';
 
-/** Whoever is told by SMS alone would take WhatsApp by now, so that each way tells somebody. */
-const severalLeft = (texted: string): Told => ({
+/** Whoever is told by SMS alone would take WhatsApp by now, so that each way tells somebody. `also` is another of them. */
+const severalLeft = (texted: string, also?: string): Told => ({
   now: '2026-11-05T10:04:00Z',
   who: {
     ...each([ABIODUN, ANDRE], NEITHER),
-    [texted]: { standing: 'coming', email: null, whatsApp: true },
+    ...each(also == null ? [texted] : [texted, also], {
+      standing: 'coming',
+      email: null,
+      mobile: true,
+      whatsApp: true,
+    }),
   },
   before: {
     ...(texted === ALHAJI ? {} : { to: TOLD_BEFORE.map((id) => (id === ALHAJI ? texted : id)) }),
     had: {
       ...each([ABIODUN, ANDRE], NEITHER),
       [ADAORA]: { mobile: false },
-      [texted]: { whatsApp: false },
+      ...each(also == null ? [texted] : [texted, also], { whatsApp: false }),
     },
-    missed: { [ADAORA]: { email: { state: 'sent' } }, [texted]: { sms: { state: 'sent' } } },
+    missed: {
+      [ADAORA]: { email: { state: 'sent' } },
+      [texted]: { sms: { state: 'sent' } },
+      ...(also != null && { [also]: { sms: { state: 'sent' } } }),
+    },
   },
   written: { had: { [ABIODUN]: NEITHER, [ANDRE]: { email: 'andre.moreau@example.com' } } },
 });
 const SEVERAL_LEFT = severalLeft(ALHAJI);
+const FIVE_LEFT = severalLeft(ALHAJI, AMAKA);
 
 const PEOPLE_CHANGE: Meanwhile = {
   changes: { [ABIODUN]: { email: 'abiodun.salako@example.com' } },
@@ -398,6 +417,15 @@ const COST_CHANGES: Meanwhile = { changes: { [ADAORA]: { mobile: true } } };
 const BOTH_CHANGE: Meanwhile = {
   changes: { [ABIODUN]: { email: 'abiodun.salako@example.com', mobile: true } },
   confirms: [ADAORA],
+};
+const BOTH_CONFIRMED: Meanwhile = { confirms: [ADAORA, ALHAJI] };
+const TWO_EACH: Meanwhile = {
+  changes: each([ABIODUN, ANDRE], { mobile: true }),
+  confirms: [ADAORA, ALHAJI],
+};
+const THREE_CONFIRMED: Meanwhile = {
+  changes: { [ABIODUN]: { mobile: true } },
+  confirms: [ADAORA, ALHAJI, AMAKA],
 };
 
 const who = (told: Told, opens: Partial<OpensAt> = {}, open: Partial<Start> = {}): Start =>
@@ -659,8 +687,18 @@ export const STARTS: Readonly<Record<StateKey, () => Start>> = {
     resend(SEVERAL_LEFT, { checked: true }, { meanwhile: PEOPLE_CHANGE }),
   'resend-cost-changed': () => resend(SEVERAL_LEFT, { checked: true }, { meanwhile: COST_CHANGES }),
   'resend-both-changed': () => resend(SEVERAL_LEFT, { checked: true }, { meanwhile: BOTH_CHANGE }),
+  'resend-nobody': () => resend(SEVERAL_LEFT, { checked: true }, { meanwhile: BOTH_CONFIRMED }),
+  'resend-two-each': () => resend(SEVERAL_LEFT, { checked: true }, { meanwhile: TWO_EACH }),
+  'resend-counted': () => resend(FIVE_LEFT, { checked: true }, { meanwhile: THREE_CONFIRMED }),
+  'resend-lists': () =>
+    resend(FIVE_LEFT, { checked: true, lists: true }, { meanwhile: THREE_CONFIRMED }),
+  'resend-five': () => resend(FIVE_LEFT, {}, { meanwhile: THREE_CONFIRMED }),
   'who-refuses': () => who(ADDED_SINCE, { offers: ABIODUN }, { place: 'guest', losesSend: true }),
   'resend-people-change': () => resend(SEVERAL_LEFT, {}, { meanwhile: PEOPLE_CHANGE }),
   'resend-cost-changes': () => resend(SEVERAL_LEFT, {}, { meanwhile: COST_CHANGES }),
   'resend-both-change': () => resend(SEVERAL_LEFT, {}, { meanwhile: BOTH_CHANGE }),
+  'resend-nobody-left': () => resend(SEVERAL_LEFT, {}, { meanwhile: BOTH_CONFIRMED }),
+  'resend-two-change': () => resend(SEVERAL_LEFT, {}, { meanwhile: TWO_EACH }),
+  'resend-other-channel': () =>
+    resend(SEVERAL_LEFT, { by: ['email'], checked: true }, { meanwhile: { confirms: [ADAORA] } }),
 };

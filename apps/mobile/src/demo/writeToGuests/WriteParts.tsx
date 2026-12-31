@@ -207,6 +207,7 @@ export function BarPill({
 export function LinkButton({
   label,
   spoken = label,
+  hint,
   size = 15,
   weight = 'semibold',
   chevron = false,
@@ -219,6 +220,8 @@ export function LinkButton({
 }: {
   label: string;
   spoken?: string;
+  /** What is read after its name: where it leads. */
+  hint?: string | undefined;
   size?: number;
   weight?: 'regular' | 'semibold';
   chevron?: boolean;
@@ -241,6 +244,7 @@ export function LinkButton({
       style={({ pressed }) => [styles.link, style, pressed && styles.pressed]}
       accessibilityRole="button"
       accessibilityLabel={spoken}
+      accessibilityHint={hint}
       accessibilityState={{ disabled: off }}
       testID={testID}
     >

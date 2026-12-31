@@ -1,13 +1,21 @@
 import { describe, expect, it } from 'vitest';
 
+import { startFlow } from './automaticFlow.ts';
 import { inboxOf } from './automaticInbox.ts';
 import { beforeSent } from './automaticPaid.ts';
 import { audienceOf, canBeTold, foundBetween, sentOf, withOutcome } from './automaticReceipt.ts';
-import { foundWords, lineLeft, resendWords } from './automaticResend.ts';
+import {
+  formsOf,
+  foundWords,
+  guestLists,
+  lineLeft,
+  nobodyWords,
+  resendWords,
+} from './automaticResend.ts';
 import type { Setup } from './automaticRules.ts';
 import { STARTS, STATE_KEYS, type StateKey } from './automaticStates.ts';
 import { type WhoPage, whoPageOf } from './automaticWho.ts';
-import { type Language, speechIn } from './automaticWords.ts';
+import { type Language, speechIn, story } from './automaticWords.ts';
 
 const LANGUAGES: readonly Language[] = ['en', 'es', 'fr', 'pt'];
 const WHO_STATES = STATE_KEYS.filter((key) => STARTS[key]().who != null);
@@ -27,6 +35,14 @@ const headOf = ({ sentOn, reached, sum, parts, head }: WhoPage) => [
   parts.map(({ words }) => words).join(', '),
   head.replaceAll('\u00a0', ' '),
 ];
+
+/** The review a state opens on, once its last check has been. */
+function checkedIn(key: StateKey) {
+  const { says, found } = startFlow(STARTS[key]()).who?.resend ?? {};
+  if (says == null || found == null) throw new Error(`${key} has found nothing`);
+
+  return { says, found };
+}
 
 function reviewOf(setup: Setup, by: readonly ('email' | 'sms' | 'whatsapp')[]) {
   const sent = sentOf(setup, 'before');
@@ -235,12 +251,133 @@ describe('the review of a resend', () => {
       const { people, cost } = resendWords(speech, now, found);
 
       expect([
-        foundWords(speech.t, { ...found, was: null }),
-        foundWords(speech.t, { added: [], removed: [], was: 1 }),
-        foundWords(speech.t, found),
+        foundWords(speech.t, now, { ...found, was: null }),
+        foundWords(speech.t, now, { added: [], removed: [], was: 1 }),
+        foundWords(speech.t, now, found),
         ...people,
         cost[0],
       ]).toEqual(SETTLED[one]);
+    },
+  );
+
+  it.each(LANGUAGES)('says that nobody is left as it was settled, in %s', (one) => {
+    const speech = speechIn(one);
+    const { says, found } = checkedIn('resend-nobody');
+    const { title, guidance, channels, left } = nobodyWords(speech, says);
+
+    expect([
+      foundWords(speech.t, says, found),
+      foundWords(speech.t, says, { ...found, was: 1 }),
+      title,
+      guidance,
+      channels,
+    ]).toEqual([NOBODY[one][0], ...NOBODY[one]]);
+    expect(left?.names).toHaveLength(2);
+  });
+
+  it('names two and two at the most, the new ones marked', () => {
+    const { says, found } = checkedIn('resend-two-each');
+    const { people, counted, left, cost, send } = resendWords(speechIn('en'), says, found);
+
+    expect([people, counted, left, cost, send]).toEqual([
+      [
+        'To Abiodun Salako (new) and André Moreau (new)',
+        'Adaora Nnamdi is no longer included.',
+        'Alhaji Musa Bello is no longer included.',
+      ],
+      false,
+      null,
+      ['Texts use 2 credits (was 1).', 'Credits after sending: 4.'],
+      'Send to 2 people',
+    ]);
+  });
+
+  it.each(LANGUAGES)('counts three groups where one has three, in %s', (one) => {
+    const { says, found } = checkedIn('resend-counted');
+    const { people, counted, left, cost } = resendWords(speechIn(one), says, found);
+
+    expect([people, counted, left?.names.length]).toEqual([COUNTED[one], true, 1]);
+    expect(cost).toHaveLength(2);
+  });
+
+  it('counts where either group has three, and never where only the cost changed', () => {
+    const { says, found } = checkedIn('resend-counted');
+    const [someone] = says.people;
+    if (someone == null) throw new Error('nobody is told');
+    const isCounted = (to: number, added: number, removed: number) =>
+      resendWords(
+        speechIn('en'),
+        { ...says, people: Array.from({ length: to }, () => someone) },
+        { added: Array(added).fill('New'), removed: Array(removed).fill('Gone'), was: found.was },
+      ).counted;
+
+    expect([
+      isCounted(2, 2, 2),
+      isCounted(3, 1, 0),
+      isCounted(1, 0, 3),
+      isCounted(9, 0, 0),
+    ]).toEqual([false, true, true, false]);
+  });
+
+  it('gives both groups in full on the sheet, under their counts, and no empty one', () => {
+    const { t } = speechIn('en');
+    const { says, found } = checkedIn('resend-lists');
+    const read = (lists: ReturnType<typeof guestLists>) =>
+      lists.map(({ head, names }) => [head, ...names.map(({ name, mark }) => `${name}${mark}`)]);
+
+    expect(read(guestLists(t, says, found))).toEqual([
+      ['1 recipient', 'Abiodun Salako (new)'],
+      ['3 guests removed', 'Adaora Nnamdi', 'Alhaji Musa Bello', 'Amaka Eze'],
+    ]);
+    expect(guestLists(t, says, { ...found, removed: [] })).toHaveLength(1);
+  });
+
+  it.each([
+    ['en', '0 guests added', '1,000,000 guests added'],
+    ['es', '0 invitados añadidos', '1.000.000 de invitados añadidos'],
+    ['fr', '0 invité ajouté', '1 000 000 d’invités ajoutés'],
+    ['pt', '0 convidados acrescentados', '1 000 000 de convidados acrescentados'],
+  ] as const)('counts none and a million as %s does', (one, none, million) => {
+    const { t } = speechIn(one);
+    const said = [0, 1_000_000].map((count) =>
+      story(t, 'guestsAdded', { count }).replaceAll(/[\u00a0\u202f]/gu, ' '),
+    );
+
+    expect(said).toEqual([none, million]);
+  });
+
+  it.each(LANGUAGES)(
+    'keeps room for a new guest who is unconfirmed, at another cost, in %s',
+    (one) => {
+      const speech = speechIn(one);
+      const { setup: opened } = STARTS['resend-cost-changes']();
+      const { was, now } = {
+        was: reviewOf(opened, ['whatsapp']),
+        now: reviewOf(
+          {
+            ...opened,
+            guests: opened.guests.map((guest) =>
+              guest.id === 'adaora-nnamdi' ? { ...guest, mobile: true } : guest,
+            ),
+          },
+          ['whatsapp'],
+        ),
+      };
+      const found = foundBetween(was, now);
+      const { unsure, cost, people } = resendWords(speech, now, found);
+      const kept = formsOf(speech, 'before', opened).filter(
+        (form) =>
+          form.unsure === unsure &&
+          form.cost[0] === cost[0] &&
+          form.people.length === people.length,
+      );
+
+      expect([found?.added, found?.was, now.people.filter((to) => to.unsure).length]).toEqual([
+        ['Adaora Nnamdi'],
+        1,
+        2,
+      ]);
+      expect(kept).not.toEqual([]);
     },
   );
 
@@ -307,6 +444,41 @@ const SETTLED: Readonly<Record<Language, readonly string[]>> = {
     'Abiodun Salako já não está na lista.',
     'Os SMS usam 2 créditos (antes 1).',
   ],
+};
+
+/** The notice, then the card's heading, its guidance and the channels. */
+const NOBODY: Readonly<Record<Language, readonly string[]>> = {
+  en: [
+    'No guests can receive this message. Nothing was sent.',
+    'None of the 2 can be told yet',
+    'Add an email address or a phone number first, or mark them as told in person. Use ‘Change it’ to return to ‘Who it reached’.',
+    'Selected channels: Email and SMS',
+  ],
+  es: [
+    'Ningún invitado puede recibir este mensaje. No se ha enviado nada.',
+    'Aún no se puede avisar a nadie de este grupo (2)',
+    'Añada primero una dirección de correo o un número de teléfono, o indique que ha avisado en persona. Pulse «Cambiarlo» para volver a «A quién ha llegado».',
+    'Canales elegidos: Correo electrónico y SMS',
+  ],
+  fr: [
+    'Aucun invité ne peut recevoir ce message. Rien n’a été envoyé.',
+    'Impossible de prévenir qui que ce soit dans ce groupe (2)',
+    'Ajoutez d’abord une adresse e-mail ou un numéro de téléphone, ou indiquez que vous avez prévenu la personne de vive voix. Appuyez sur «\u00a0Modifier\u00a0» pour revenir à «\u00a0Qui l’a reçu\u00a0».',
+    'Canaux choisis\u00a0: E-mail et SMS',
+  ],
+  pt: [
+    'Nenhum convidado pode receber esta mensagem. Nada foi enviado.',
+    'Ainda não é possível avisar ninguém deste grupo (2)',
+    'Adicione primeiro um endereço de e-mail ou um número de telefone, ou indique que avisou pessoalmente. Toque em «Alterar» para voltar a «A quem chegou».',
+    'Canais selecionados: E-mail e SMS',
+  ],
+};
+
+const COUNTED: Readonly<Record<Language, readonly string[]>> = {
+  en: ['1 recipient', '1 guest added', '3 guests removed'],
+  es: ['1 destinatario', '1 invitado añadido', '3 invitados retirados'],
+  fr: ['1 destinataire', '1 invité ajouté', '3 invités retirés'],
+  pt: ['1 destinatário', '1 convidado acrescentado', '3 convidados retirados'],
 };
 
 describe('the one line of a message’s head, once a notice has taken the page up', () => {

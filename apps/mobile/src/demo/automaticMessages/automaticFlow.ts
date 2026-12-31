@@ -15,6 +15,7 @@ import {
   warningsOf,
 } from './automaticPaid.ts';
 import { type Load, arrived, asksFor } from './automaticPreview.ts';
+import { isCounted } from './automaticReceipt.ts';
 import { type Message, type Paid, type Switch, withReplyBy } from './automaticRules.ts';
 import type { Meanwhile, Start } from './automaticStates.ts';
 import {
@@ -28,7 +29,7 @@ import {
 } from './automaticWhoFlow.ts';
 
 export type Layer =
-  | { kind: 'rules' | 'filter' }
+  | { kind: 'rules' | 'filter' | 'lists' }
   | { kind: 'replyBy'; opens?: Opens | undefined; saving: Saving; day: string | null }
   | { kind: 'preview'; message: Message; channel: Channel | null; read: Load; rules: boolean }
   | {
@@ -85,7 +86,7 @@ export type Act =
   | { do: 'tab'; channel: Channel }
   | { do: 'read'; key: string; ok: boolean }
   | { do: 'credits'; credits: number }
-  | { do: 'filter' }
+  | { do: 'filter' | 'lists' }
   | { do: 'who'; act: WhoAct };
 
 /** The read a state opens part-way through, which no answer comes to. */
@@ -93,6 +94,7 @@ export const HELD = 'held';
 
 function opened({ setup, sheet, who }: Start): Layer | null {
   if (who?.filter === true) return { kind: 'filter' };
+  if (who?.resend?.lists === true) return { kind: 'lists' };
   if (sheet == null || sheet.kind === 'rules') return sheet;
   if (sheet.kind === 'replyBy')
     return { kind: 'replyBy', opens: sheet.opens, saving: sheet.saving ?? 'none', day: null };
@@ -255,6 +257,13 @@ function step(was: Flow, act: Act): Flow {
         : flow;
     case 'filter':
       return flow.who == null ? flow : { ...flow, layer: { kind: 'filter' } };
+    case 'lists': {
+      const { says, found, waits } = flow.who?.resend ?? {};
+
+      return says != null && found != null && waits == null && isCounted(says, found)
+        ? { ...flow, layer: { kind: 'lists' } }
+        : flow;
+    }
     case 'who':
       return stepWho(flow, act.act);
     case 'credits':
