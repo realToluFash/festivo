@@ -1005,7 +1005,7 @@ export function narrowItems(): Item[] {
 const narrow = (name: string, over: Partial<ScheduleStart> = {}): ScheduleStart =>
   start({ ...longCourse(LONG_PT, name), items: narrowItems(), ...over });
 
-/** sc-220062's rows from 641 to 720 px: plain, a long course name, a short one that fits, and a long title with a long hyphenated owner. */
+/** sc-220062's rows from 641 to 720 px, and sc-221811's to 1022 px: plain, a long course name, a short one that fits, and a long title with a long hyphenated owner. */
 const cardItems = (): Item[] => [
   ...narrowItems().filter((one) => ['plain', 'course'].includes(one.id)),
   item('short', 'Cake', '2026-11-06T19:15', 15, null, 'Ngozi Obi', 'Aunt', { course: 'k3' }),
@@ -1884,6 +1884,16 @@ export const SCHEDULE_PAGES: readonly { name: string; states: readonly DemoLink[
   },
   {
     name: 'At 641, 680 and 720, long rows stay inside the card (sc-220062)',
+    states: (['card', 'cardReadOnly'] as const).flatMap((state) => [
+      link(state),
+      ...(['es-ES', 'fr-FR', 'pt-BR'] as const).map((locale) => ({
+        to: scheduleAt(state, `locale=${locale}`),
+        name: `${STATES[state]().name}, in ${locale}`,
+      })),
+    ]),
+  },
+  {
+    name: 'At 721, 1000 and 1022, the same rows stay inside the card (sc-221811)',
     states: (['card', 'cardReadOnly'] as const).flatMap((state) => [
       link(state),
       ...(['es-ES', 'fr-FR', 'pt-BR'] as const).map((locale) => ({
