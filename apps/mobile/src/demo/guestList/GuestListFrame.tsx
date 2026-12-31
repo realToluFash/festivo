@@ -1,5 +1,4 @@
-import { type Href, router } from 'expo-router';
-import { type ReactNode, useState } from 'react';
+import { type ComponentProps, type ReactNode, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -16,11 +15,13 @@ import type { AreaKey } from '../events/EventsSample.ts';
 import { AREA_WORDS } from '../events/EventsWords.ts';
 import { AreaStrip } from '../overviewStages/AreaStrip.tsx';
 import { BarWords, Dots, Mark } from '../overviewStages/StageMarks.tsx';
-import { EVENTS_HREF } from '../overviewStages/overviewStagesRules.ts';
+import { useBehind } from '../overviewStages/useBehind.ts';
 import { BOARD, jewelFill } from '../overviewStages/overviewStagesTokens.ts';
 import { useAssistantWord } from '../overviewStages/useAssistantWord.ts';
+import { withStatus } from '../bandFit.ts';
 import { UnderBand, useBandFitted } from '../BandPlace.tsx';
 import { OfflineBandBox } from '../OfflineBandBox.tsx';
+import { PhoneFoot, TabFade } from '../phoneFoot.tsx';
 import { Landscape } from '../settings/Frame.tsx';
 import type { Layout } from './guestListRules.ts';
 import { useListWords } from './GuestListSpeech.tsx';
@@ -33,18 +34,6 @@ export function sideOf(layout: Layout): number {
 export function phoneFoot(bottomInset: number): number {
   return tabBarFoot(bottomInset) + PHONE_TAB_BAR + tokens.spaceXl;
 }
-
-function toEvents(): void {
-  router.dismissTo(EVENTS_HREF as Href);
-}
-
-export const EVENTS_BEHIND = {
-  name: 'Events',
-  short: 'Events',
-  heard: 'Back to Events',
-  screen: 'events',
-  onPress: toEvents,
-} as const;
 
 export interface FrameProps {
   layout: Layout;
@@ -99,13 +88,14 @@ function Framed({
   const landscape = layout === 'landscape';
   const side = sideOf(layout);
   useReadOut(offlineAsOf == null ? null : offlineWords(offlineAsOf));
-  useSystemBack(!covered, backToList ?? toEvents);
+  const behind = useBehind();
+  useSystemBack(!covered, backToList ?? behind.onPress);
   const onArea = (area: AreaKey) => {
     if (area === 'guests') backToList?.();
     else onElse(AREA_WORDS[area]);
   };
 
-  const page = (
+  const drawn = (
     <View style={styles.page}>
       <View
         style={{
@@ -118,16 +108,16 @@ function Framed({
             <View />
           ) : (
             <Pressable
-              onPress={backToList ?? toEvents}
+              onPress={backToList ?? behind.onPress}
               onLayout={widthOf('back')}
               style={({ pressed }) => [styles.back, pressed && styles.pressed]}
               accessibilityRole="button"
-              accessibilityLabel={backToList == null ? word('backToEvents') : WORDS.backToGuests}
+              accessibilityLabel={backToList == null ? behind.heard : WORDS.backToGuests}
               testID="demo.guestList.back"
             >
               <Glyph name="back" size={20} ink={tokens.colorInk} weight={2.4} />
               <BarWords size={15} weight="semibold">
-                {backToList == null ? word('events') : WORDS.title}
+                {backToList == null ? behind.name : WORDS.title}
               </BarWords>
             </Pressable>
           )}
@@ -174,10 +164,10 @@ function Framed({
             </Pressable>
             {dots === undefined ? (
               <Pressable
-                onPress={() => onElse('Page actions')}
+                onPress={() => onElse(WORDS.moreActions)}
                 style={({ pressed }) => [styles.round, pressed && styles.pressed]}
                 accessibilityRole="button"
-                accessibilityLabel="Page actions"
+                accessibilityLabel={WORDS.moreActions}
                 testID="demo.guestList.actions"
               >
                 <Dots />
@@ -210,7 +200,7 @@ function Framed({
       </UnderBand>
       {phone && (
         <>
-          <View style={styles.fade} pointerEvents="none" />
+          <TabFade />
           <EventBar
             bottom={tabBarFoot(insets.bottom)}
             at={AREA_WORDS.guests}
@@ -228,6 +218,7 @@ function Framed({
       )}
     </View>
   );
+  const page = <PhoneFoot tall={phone ? FOOT_FADE : null}>{drawn}</PhoneFoot>;
 
   if (phone) return page;
 
@@ -246,12 +237,7 @@ function Framed({
           badge={null}
           without={undefined}
           loading={false}
-          behind={{
-            ...EVENTS_BEHIND,
-            name: word('events'),
-            short: word('events'),
-            heard: word('backToEvents'),
-          }}
+          behind={behind}
         />
       }
     >
@@ -260,38 +246,47 @@ function Framed({
   );
 }
 
-interface BandProps {
+type BandProps = Pick<
+  ComponentProps<typeof OfflineBandBox>,
+  'most' | 'busy' | 'statusRef' | 'retryRef' | 'held' | 'onFitted' | 'onRetry'
+> & {
   asOf: string;
   side: number;
-  onRetry: () => void;
-}
+  /** Said in place of its first words, once a try has found no connection. */
+  status?: string | undefined;
+  /** The status it may come to have, so that Try again is the same button once it does. */
+  laterStatus?: string | undefined;
+  testID?: string;
+};
 
-/** The band, read out as it comes. */
-export function OfflineBand(props: BandProps) {
-  const { offlineWords } = useListWords();
-  useReadOut(offlineWords(props.asOf));
-
-  return <Band {...props} />;
-}
-
-function Band({ asOf, side, onRetry }: BandProps) {
+export function Band({
+  asOf,
+  side,
+  status,
+  laterStatus,
+  onFitted: onMeasured,
+  testID = 'demo.guestList.offline',
+  ...band
+}: BandProps) {
   const { offlineWords, WORDS } = useListWords();
-  const words = offlineWords(asOf);
-  const onFitted = useBandFitted();
+  const words = withStatus(offlineWords(asOf), status);
+  const onPlaced = useBandFitted();
+  const onFitted = onMeasured ?? onPlaced;
 
   return (
     <View style={[styles.bandRoom, { paddingHorizontal: side }]}>
       <OfflineBandBox
         words={words}
+        later={laterStatus == null ? undefined : withStatus(offlineWords(asOf), laterStatus)}
         retry={WORDS.tryAgain}
         start={tokens.spacePillEnd}
         end={tokens.spaceXs}
         pillPadding={tokens.spacePillEnd}
         least={tokens.sizeHit}
         style={styles.band}
-        onFitted={(tall) => onFitted(tall + tokens.spaceXs)}
-        onRetry={onRetry}
-        testID="demo.guestList.offline"
+        {...band}
+        onFitted={(tall, rows) => onFitted(tall + tokens.spaceXs, rows)}
+        testID={testID}
       />
     </View>
   );
@@ -357,12 +352,4 @@ const styles = StyleSheet.create({
   },
   bandRoom: { paddingBottom: tokens.spaceXs },
   band: { borderRadius: 14, backgroundImage: BOARD.bandFill },
-  fade: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: FOOT_FADE,
-    backgroundImage: BOARD.footFade,
-  },
 });

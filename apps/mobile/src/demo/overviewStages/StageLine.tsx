@@ -3,6 +3,7 @@ import { StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { TitleCap } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
+import { across } from '../todayHome/homeWash.ts';
 import { DotKept } from './DotKept.tsx';
 import { AtFirstLine, Words } from './StageMarks.tsx';
 import type { StageSample } from './overviewStagesSample.ts';
@@ -39,7 +40,7 @@ export function StageLine({
         testID="demo.overviewStages.line"
       >
         <AtFirstLine on={!beside} words={15} mark={TILE}>
-          <View style={styles.tile} />
+          <View style={[styles.tile, event.colours != null && across(event.colours)]} />
         </AtFirstLine>
         <View
           style={styles.words}

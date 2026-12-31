@@ -5,10 +5,14 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Messaging;
 
 use App\Deletion\Pruner;
+use App\Domain\Billing\Contract\ContractTerms;
+use App\Domain\Billing\Credits\IncludedCredits;
 use App\Domain\Billing\Credits\PackPayments;
 use App\Domain\Billing\Meter\Command\ReleaseExpiredReservationsCommand;
 use App\Domain\Billing\Meter\Model\MeteredUse;
 use App\Domain\Billing\Meter\UsageMeter;
+use App\Domain\Billing\Model\ChangedBy;
+use App\Domain\Billing\SubscriptionChanger;
 use App\Domain\Messaging\Backoff;
 use App\Domain\Messaging\EmailSuppressions;
 use App\Domain\Messaging\GuestMessages\GuestMessageAttempts;
@@ -22,6 +26,7 @@ use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
 use App\Domain\User\Verification\RecordingTextMessageSender;
 use App\Domain\User\Verification\VerificationCodeIssuer;
+use App\Entity\Contract;
 use App\Entity\CreditPackPurchase;
 use App\Entity\EmailAddress;
 use App\Entity\Event;
@@ -40,10 +45,16 @@ use App\Enum\MailEventKind;
 use App\Enum\MailProviderReport;
 use App\Enum\MembershipStatus;
 use App\Enum\NotificationAudienceKind;
+use App\Enum\PaymentTerms;
 use App\Enum\Permission;
+use App\Enum\Plan;
 use App\Enum\SeededRole;
+use App\Enum\SubscriptionSource;
+use App\Enum\TextPayer;
 use App\Enum\UsageKind;
 use App\Http\ClosedAttempts;
+use App\Integrations\Twilio\TwilioSignature;
+use App\Repository\SubscriptionRepository;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\AnsweringTextMessageSender;
 use App\Tests\Double\Billing\ScriptedSmsPriceList;
@@ -475,6 +486,43 @@ final class GuestMessagesTest extends ApiTestCase
         self::assertStringStartsWith('Funmi Adeyemi:', $byNumber['+447700900123'][0]['body']);
     }
 
+    /** @return iterable<string, array{string, string, string, string}> */
+    public static function contractsOfANewOrganisation(): iterable
+    {
+        yield 'started today, before the organisation was made' => ['2026-11-21', '2027-11-20', 'enterprise', '2026-11-20 23:00:00'];
+        yield 'started 12 days before the organisation was made' => ['2026-11-09', '2027-11-08', 'enterprise', '2026-11-08 23:00:00'];
+        yield 'ended the day before the organisation was made' => ['2026-11-09', '2026-11-20', 'free', '2026-11-20 23:00:00'];
+    }
+
+    #[Test]
+    #[DataProvider('contractsOfANewOrganisation')]
+    public function aTextFromANewOrganisationWithABackdatedContractFollowsTheProviderAndIsChargedOnce(string $startsOn, string $endsOn, string $plan, string $periodStart): void
+    {
+        $this->contracted($startsOn, $endsOn);
+        self::assertSame($plan, self::service(SubscriptionRepository::class)->findCurrentOf($this->organisation->getId())->getPlan()->value);
+        [$oliver] = $this->textedGuests(['Oliver Grant' => '+447700900123']);
+        $this->setCredits(100);
+        $cost = $this->textCost($oliver, 9);
+
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Dinner.', 'channels' => ['sms']])['id']);
+        $this->work();
+        self::assertSame([['Oliver Grant', 'sent', null]], $this->states($id));
+
+        $this->reportText($id, 'delivered');
+        $this->reportText($id, 'delivered');
+        $this->work();
+
+        self::assertSame([['Oliver Grant', 'delivered', null]], $this->states($id));
+        self::assertCount(1, self::service(RecordingTextMessageSender::class)->sent);
+        $connection = self::service(Connection::class);
+        self::assertSame([['credits_taken' => $cost, 'period_start' => $periodStart]], $connection->fetchAllAssociative("SELECT credits_taken, period_start FROM usage_records WHERE kind = 'sms'"));
+        self::assertSame(
+            ['credit_balance' => 100 - $cost, 'credits_held' => 0],
+            $connection->fetchAssociative('SELECT credit_balance, credits_held FROM billing_accounts WHERE id = (SELECT billing_account_id FROM subscriptions WHERE organisation_id = ?)', [$this->organisation->getId()->toRfc4122()]),
+        );
+        self::assertSame(0, $connection->fetchOne('SELECT COALESCE(SUM(included_held + credit_units_held), 0)::int FROM usage_reservations'));
+    }
+
     /** @return iterable<string, array{int, string, ?string}> */
     public static function finalRefusals(): iterable
     {
@@ -646,6 +694,29 @@ final class GuestMessagesTest extends ApiTestCase
 
         self::assertCount(2, self::service(RecordingTextMessageSender::class)->sent);
         self::assertSame([['Emeka Nwosu', 'sent', null], ['Ngozi Eze', 'sent', null]], $this->states($id));
+    }
+
+    #[Test]
+    public function textsHeldForCreditsGoInTheOrderHeldAsSoonAsAPaidPlanStarts(): void
+    {
+        $this->textedGuests(['Emeka Nwosu' => '+2348031234567', 'Ngozi Eze' => '+2348037654321']);
+        $this->setCredits(0);
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['sms']])['id']);
+        $this->work();
+        self::assertSame(['credits', 'credits'], Vec\map($this->deliveries($id), static fn (array $row): mixed => $row['held']));
+
+        $subscription = self::service(SubscriptionRepository::class)->findCurrentOf($this->organisation->getId());
+        self::service(SubscriptionChanger::class)->changePlan(
+            $subscription,
+            Plan::Enterprise,
+            SubscriptionSource::Invoice,
+            ChangedBy::staff('Ada at Soirely', 'Signed'),
+            static fn () => self::service(IncludedCredits::class)->planStarted($subscription),
+        );
+        $this->work();
+
+        self::assertSame(['+2348031234567', '+2348037654321'], Vec\map(self::service(RecordingTextMessageSender::class)->sent, static fn (array $text): string => $text['to']));
+        self::assertSame([], $this->waiting());
     }
 
     #[Test]
@@ -2811,6 +2882,50 @@ final class GuestMessagesTest extends ApiTestCase
     private function complain(string $messageId): void
     {
         self::reportMail(MailEventKind::Complaint, $this->deliveryOf($messageId), 'emeka@example.test');
+    }
+
+    /** A staff contract saved now; one whose last day has passed has also been returned to Free. */
+    private function contracted(string $startsOn, string $endsOn): void
+    {
+        self::em()->clear();
+        $subscription = self::service(SubscriptionRepository::class)->findCurrentOf($this->organisation->getId());
+        $account = $subscription->getBillingAccount();
+        $contract = new Contract(
+            $subscription->getOrganisation(),
+            $account,
+            $subscription->getCatalogueVersion(),
+            new DateTimeImmutable($startsOn),
+            new DateTimeImmutable($endsOn),
+            249000,
+            $account->getCurrency(),
+            null,
+            null,
+            PaymentTerms::Net30,
+            null,
+            ['finance@ire.events'],
+            $this->owner->getId(),
+            'Ana Lima',
+            'Agreed with Funmi.',
+        );
+        self::em()->persist($contract);
+        self::em()->flush();
+        self::service(ContractTerms::class)->start($contract);
+
+        if (new DateTimeImmutable($endsOn) < new DateTimeImmutable('2026-11-21')) {
+            self::service(ContractTerms::class)->end($contract);
+        }
+
+        self::em()->clear();
+    }
+
+    private function reportText(string $messageId, string $status): void
+    {
+        $sid = Type\string()->coerce(self::service(Connection::class)->fetchOne('SELECT provider_message_id FROM notification_deliveries WHERE source_id = ?', [$messageId]));
+        $fields = ['MessageSid' => $sid, 'MessageStatus' => $status];
+        $signature = self::service(TwilioSignature::class);
+        $path = '/api/webhooks/sms/status';
+        $this->client->request('POST', $path, $fields, [], ['HTTP_X_TWILIO_SIGNATURE' => $signature->of($signature->url($path), $fields, TextPayer::Organisation)]);
+        self::assertSame(204, $this->statusCode());
     }
 
     private function work(): void

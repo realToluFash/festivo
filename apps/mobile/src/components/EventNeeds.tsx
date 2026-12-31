@@ -16,12 +16,17 @@ import { rereadOrganisations } from '../signedIn.ts';
 import { dayWords } from '../kit/todayMoment.ts';
 import { tokens } from '../theme/tokens.ts';
 import { Glyph, type GlyphName } from './Glyph.tsx';
+import { HeardAsOne } from './HeardAsOne.tsx';
 import { useReadOut } from './ReadOut.tsx';
+import { RetryFocus, useRetryFocus } from './RetryFocus.tsx';
 import { Text } from './Text.tsx';
 import { TextAction } from './SummaryRows.tsx';
 import type { TimelineRead } from './Timeline.tsx';
 import { Panel, SectionHead } from './TodayParts.tsx';
 
+const CARD_ID = 'event.needsYou';
+const DATES_RETRY_ID = 'event.needsYou.retry';
+const OPENS_PREFIX = 'event.needsYou.opens.';
 const SHORT_DAY: Intl.DateTimeFormatOptions = { weekday: 'short', month: 'short', day: 'numeric' };
 
 export function EventNeeds({
@@ -113,21 +118,17 @@ export function EventNeedsCard({
   );
   const datesBelow = rows.length > 0 || dates !== 'loaded' || allClear;
   const retryLabel = t('timeline.retry');
+  const { asked, retry, retryRef } = useRetryFocus(onRetryDates);
 
   return (
-    <View testID="event.needsYou">
-      <View
-        accessible
-        accessibilityRole="header"
-        accessibilityLabel={heading}
-        testID="event.needsYou.heading"
-      >
+    <View testID="event.needsYou" nativeID={CARD_ID}>
+      <HeardAsOne said={heading} accessibilityRole="header" testID="event.needsYou.heading">
         <SectionHead
           title={t('todayScreen.needsYou')}
           {...(total != null && total > 0 ? { count: total } : {})}
           top={0}
         />
-      </View>
+      </HeardAsOne>
       <Panel>
         {messagesLoading && (
           <Text
@@ -159,60 +160,70 @@ export function EventNeedsCard({
             ruled={datesBelow}
           />
         )}
-        {dates === 'loading' && (
-          <Text
-            size={15}
-            weight="medium"
-            style={[styles.secondary, styles.line]}
-            testID="event.needsYou.loading"
-          >
-            {t('timeline.loading')}
-          </Text>
-        )}
-        {dates === 'failed' && (
-          <Failed
-            words={t('timeline.failed')}
-            retryLabel={retryLabel}
-            onRetry={onRetryDates}
-            testID="event.needsYou.retry"
-          />
-        )}
-        {allClear && (
-          <View style={styles.clear} testID="event.needsYou.nothing">
-            <View style={styles.tick}>
-              <Glyph name="tick" size={22} ink={tokens.colorAccentText} weight={2.6} />
-            </View>
-            <Text size={16} weight="semibold" style={styles.fill}>
-              {t('todayScreen.nothingNeedsYou')}
+        <RetryFocus
+          asked={asked}
+          pending={dates === 'loading'}
+          retryId={DATES_RETRY_ID}
+          cardId={CARD_ID}
+          rowPrefix={OPENS_PREFIX}
+        >
+          {dates === 'loading' && (
+            <Text
+              size={15}
+              weight="medium"
+              style={[styles.secondary, styles.line]}
+              testID="event.needsYou.loading"
+            >
+              {t('timeline.loading')}
             </Text>
-          </View>
-        )}
-        {rows.map((need, index) => {
-          const last = index === rows.length - 1;
-          const label = t('todayScreen.needRowHere', { title: need.title, due: need.due });
-
-          const open =
-            need.opens === 'seating'
-              ? { onPress: onOpenSeating, testID: 'event.needsYou.shareTables' }
-              : need.opens === 'kitchen' && onOpenKitchen != null
-                ? { onPress: onOpenKitchen, testID: 'event.needsYou.kitchen', ref: kitchenRef }
-                : null;
-
-          return open != null ? (
-            <OpenRow
-              key={need.key}
-              glyph={need.opens === 'seating' ? 'seating' : 'menu'}
-              title={need.title}
-              line={need.due}
-              late={need.late}
-              label={label}
-              last={last}
-              {...open}
+          )}
+          {dates === 'failed' && (
+            <Failed
+              words={t('timeline.failed')}
+              retryLabel={retryLabel}
+              onRetry={retry}
+              testID={DATES_RETRY_ID}
+              nativeID={DATES_RETRY_ID}
+              retryRef={retryRef}
             />
-          ) : (
-            <Row key={need.key} need={need} label={label} last={last} />
-          );
-        })}
+          )}
+          {allClear && (
+            <View style={styles.clear} testID="event.needsYou.nothing">
+              <View style={styles.tick}>
+                <Glyph name="tick" size={22} ink={tokens.colorAccentText} weight={2.6} />
+              </View>
+              <Text size={16} weight="semibold" style={styles.fill}>
+                {t('todayScreen.nothingNeedsYou')}
+              </Text>
+            </View>
+          )}
+          {rows.map((need, index) => {
+            const last = index === rows.length - 1;
+            const label = t('todayScreen.needRowHere', { title: need.title, due: need.due });
+
+            const open =
+              need.opens === 'seating'
+                ? { onPress: onOpenSeating, testID: 'event.needsYou.shareTables' }
+                : need.opens === 'kitchen' && onOpenKitchen != null
+                  ? { onPress: onOpenKitchen, testID: 'event.needsYou.kitchen', ref: kitchenRef }
+                  : null;
+
+            return open != null ? (
+              <OpenRow
+                key={need.key}
+                glyph={need.opens === 'seating' ? 'seating' : 'menu'}
+                title={need.title}
+                line={need.due}
+                late={need.late}
+                label={label}
+                last={last}
+                {...open}
+              />
+            ) : (
+              <Row key={need.key} need={need} label={label} last={last} />
+            );
+          })}
+        </RetryFocus>
       </Panel>
     </View>
   );
@@ -220,17 +231,16 @@ export function EventNeedsCard({
 
 function Row({ need, last, label }: { need: EventNeed; last: boolean; label: string }) {
   return (
-    <View
+    <HeardAsOne
+      said={label}
       style={[styles.row, !last && styles.ruled]}
-      accessible
-      accessibilityLabel={label}
       testID="event.needsYou.row"
     >
       <Text size={16} weight="semibold">
         {need.title}
       </Text>
       <Due words={need.due} late={need.late} />
-    </View>
+    </HeardAsOne>
   );
 }
 
@@ -283,6 +293,7 @@ function OpenRow({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label}
+      nativeID={`${OPENS_PREFIX}${testID}`}
       testID={testID}
     >
       <View style={styles.tick}>
@@ -304,12 +315,16 @@ function Failed({
   retryLabel,
   onRetry,
   testID,
+  nativeID,
+  retryRef,
   ruled = false,
 }: {
   words: string;
   retryLabel: string;
   onRetry: () => void;
   testID: string;
+  nativeID?: string;
+  retryRef?: Ref<ViewInstance>;
   ruled?: boolean;
 }) {
   return (
@@ -317,7 +332,13 @@ function Failed({
       <Text size={15} weight="medium">
         {words}
       </Text>
-      <TextAction label={retryLabel} onPress={onRetry} testID={testID} />
+      <TextAction
+        label={retryLabel}
+        onPress={onRetry}
+        testID={testID}
+        nativeID={nativeID}
+        ref={retryRef}
+      />
     </View>
   );
 }

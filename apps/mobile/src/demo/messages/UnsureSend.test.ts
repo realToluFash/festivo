@@ -18,10 +18,12 @@ import {
   startOf,
 } from './MessagesModel.ts';
 import { BODY, QUIET_NOW, SUBJECT } from './MessagesSample.ts';
+import { W } from './MessagesWords.ts';
 import { chosenAudience } from './ToAudience.ts';
 import {
   FOUND_AT_SECONDS,
   LOOK_SECONDS,
+  REFUSED_WORDS,
   UNSURE_SEND_STATES,
   UNSURE_SEND_WORDS,
   type UnsureSendState,
@@ -132,6 +134,33 @@ describe('a New message whose answer to Send is lost (sc-203546)', () => {
       step: 'countdown',
       seconds: 10,
     });
+  });
+
+  it('brings the wait until 09:00 back with a refusal in quiet hours, all three channels and the message kept (sc-216731)', () => {
+    for (const [state, language] of [
+      ['sendUnsureRefusedQuiet', 'en'],
+      ['sendUnsureRefusedQuietEs', 'es'],
+    ] as const) {
+      const m = opens(state);
+      expect(draftOf(m).unsure, state).toBeUndefined();
+      expect(quietOf(draftOf(m), m.clock)).toContain('09:00');
+
+      const lost = ticks(reduce(m, { type: 'confirm' }), ANSWER_SECONDS);
+      expect(draftOf(lost).unsure).toMatchObject({ finds: 'refused', language });
+      expect(quietOf(draftOf(lost), lost.clock)).toBeNull();
+
+      const refused = checked(lost);
+      expect(draftOf(refused)).toMatchObject({
+        step: 'check',
+        going: 'refused',
+        refusedIn: language,
+        subject: SUBJECT,
+        body: BODY,
+        channels: { email: true, sms: true, wa: true },
+      });
+      expect(quietOf(draftOf(refused), refused.clock)).toContain('09:00');
+    }
+    expect(REFUSED_WORDS.en).toBe(W.sendRefused);
   });
 
   it('shows the refusal and nothing of the message once the host has lost access, from its row too', () => {

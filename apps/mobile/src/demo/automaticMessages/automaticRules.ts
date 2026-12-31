@@ -1,6 +1,6 @@
 import { addDays, resolvedInstant, wallDay } from '@soirely/domain';
 
-import type { Channel, Person } from '../writeToGuests/writeRules.ts';
+import type { Channel, Person, Saved, To } from '../writeToGuests/writeRules.ts';
 import type { Language } from '../writeToGuests/writeWords.ts';
 
 export type Message = 'reminders' | 'before';
@@ -43,12 +43,33 @@ export interface Guest extends Omit<Person, 'language'> {
   askAgain: string | null;
 }
 
-export interface Went {
+export interface Outcome {
+  to: readonly string[];
+  /** A guest's own details that day, where they have changed since. */
+  had?: Readonly<Record<string, Partial<Pick<Guest, 'email' | 'mobile' | 'whatsApp'>>>>;
+  /** What was not delivered, by guest and channel. */
+  missed?: Readonly<Record<string, Partial<Record<Channel, Missed>>>>;
+  /** What was sent to one guest again, later. */
+  again?: readonly { guest: string; channel: Channel; at: string; held?: boolean }[];
+  told?: Readonly<Record<string, { by: string; at: string }>>;
+}
+
+export type Missed =
+  { state: 'sent' } | { state: 'bounced'; code: string } | { state: 'queued'; held: 'credits' };
+
+export interface Went extends Outcome {
   message: Message;
   day: string;
-  to: readonly string[];
   /** As they were that day: a switch turned since does not change who it reached. */
   switches: Setup['switches'];
+}
+
+export interface Written extends Outcome {
+  title: string;
+  at: string;
+  channels: readonly Channel[];
+  audience: To;
+  saved: readonly Saved[];
 }
 
 export type Refusal = 'notAllowed' | 'eventState';
@@ -60,6 +81,8 @@ export interface Setup {
   event: { startsAt: string; zone: string; language: Language };
   live: boolean;
   replyBy: string | null;
+  /** The day a planner closed replies at once, which is not the day they chose. */
+  closedAtOnce?: string;
   /** When each course's meal choices close; null closes with replies. */
   courses: readonly (string | null)[];
   guests: readonly Guest[];
@@ -71,6 +94,7 @@ export interface Setup {
   textTakesStop: boolean;
   may: { manage: boolean; editReplyBy: boolean };
   went: readonly Went[];
+  written: Written;
   connected: boolean;
   refuses: Readonly<Partial<Record<Switch, Refusal>>>;
 }
@@ -91,7 +115,7 @@ export interface Point {
 export const nowOf = (setup: Setup): number => Date.parse(setup.now);
 export const eventDay = ({ event }: Setup): string => wallDay(event.startsAt, event.zone);
 
-function atTen({ event }: Setup, day: string): number {
+export function atTen({ event }: Setup, day: string): number {
   return resolvedInstant(day, SEND_AT, event.zone) ?? Number.NaN;
 }
 
@@ -264,6 +288,21 @@ function repliesCloseAt({ event, replyBy }: Setup): number {
   return replyBy == null
     ? Number.NaN
     : (resolvedInstant(addDays(replyBy, 1), '00:00', event.zone) ?? Number.NaN);
+}
+
+/** The day replies closed, where the event is live and no later date has opened them again. */
+export function repliesClosedOn(setup: Setup): string | null {
+  return setup.live && repliesCloseAt(setup) <= nowOf(setup)
+    ? (setup.closedAtOnce ?? setup.replyBy)
+    : null;
+}
+
+export function withReplyBy({ closedAtOnce: _, ...setup }: Setup, replyBy: string | null): Setup {
+  const next = { ...setup, replyBy };
+
+  return repliesClosedOn({ ...next, live: true }) == null
+    ? next
+    : { ...next, closedAtOnce: wallDay(setup.now, setup.event.zone) };
 }
 
 export function railOf(setup: Setup): RailEntry[] {

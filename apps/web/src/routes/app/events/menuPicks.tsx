@@ -137,6 +137,25 @@ export function WhoHasntLink({ courseId, course }: { courseId: string; course: s
   );
 }
 
+/** sc-216604: an open course's own list, beside See picks, for whoever sees the names. */
+export function OpenWhoHasntLink({ courseId, course }: { courseId: string; course: string }) {
+  const { t } = useTranslation();
+  const shown = useMenuPicks();
+  const picked = shown?.picks.courses.find((one) => one.id === courseId);
+  if (shown?.picks.waiting == null || picked == null || picked.closed || picked.asksNothing)
+    return null;
+
+  return (
+    <Link
+      className="gs-pill is-secondary pk-see"
+      to={`${picksPath(shown.eventId)}?course=${encodeURIComponent(courseId)}`}
+      aria-label={t('seePicks.whoHasntAria', { course })}
+    >
+      {t('seePicks.whoHasnt')}
+    </Link>
+  );
+}
+
 export function PicksSummary({ closeLine }: { closeLine: string | null }) {
   const { t } = useTranslation();
   const shown = useMenuPicks();

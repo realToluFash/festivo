@@ -202,6 +202,14 @@ function Mark({ shape }: { shape: Shape }) {
   return <span className="sr-shape" data-shape={shape} aria-hidden="true" />;
 }
 
+/** How long the longest behind table has waited, for the room List gives State; undefined with none behind. */
+function longestBehind(tables: readonly FloorTable[]): 'minutes' | 'hundreds' | undefined {
+  const waits = tables.filter((one) => roomWord(one) === 'behind').map((one) => one.wait ?? 0);
+  if (waits.length === 0) return undefined;
+
+  return Math.max(...waits) < 100 ? 'minutes' : 'hundreds';
+}
+
 function StateLine({ table }: { table: FloorTable }) {
   const { t } = useTranslation();
 
@@ -360,6 +368,7 @@ function Room({
   );
   const [giveFirst, setGiveFirst] = useState<string | null>(null);
   const [queueChosen, setQueueChosen] = useState<string | null>(null);
+  const [queueShown, setQueueShown] = useState<string | null>(null);
   const [teamOn, setTeamOn] = useState<{ place: string; at: number } | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [top, setTop] = useState<string | null>(null);
@@ -384,12 +393,6 @@ function Room({
   useEffect(() => {
     runOutCache.warm(runOutTargets(started ? read : null), online);
   }, [runOutCache, read, online, started]);
-
-  const queues = read.queues ?? [];
-  const queueSection =
-    queues.find((one) => one.section.id === queueChosen)?.section.id ??
-    queues.find((one) => one.places.length > 0)?.section.id ??
-    null;
 
   useEffect(() => {
     if (focusTo.current === '') {
@@ -526,6 +529,7 @@ function Room({
           <HowItsGoing
             eventId={eventId}
             online={online}
+            started={started}
             onTeam={read.manage ? team : undefined}
             giveFirst={giveFirst}
             onGiveOpened={() => setGiveFirst(null)}
@@ -537,26 +541,24 @@ function Room({
               openPanel(alert.table, alert.kind === 'request' ? alert.request : null);
             }}
             queue={
-              read.manage && started
+              read.manage && phase !== 'ended'
                 ? {
-                    selected: queueSection,
-                    sections: queues.map((one) => one.section.id),
+                    selected: queueShown,
                     onSelect: setQueueChosen,
-                    panel: (
+                    renderPanel: (withList) => (
                       <SectionQueues
                         eventId={eventId}
                         online={online}
-                        selected={queueSection}
-                        withList={false}
+                        selected={queueChosen}
+                        onSelect={setQueueChosen}
+                        onShown={setQueueShown}
+                        withList={withList}
                       />
                     ),
                   }
                 : undefined
             }
           />
-          {read.manage && !started && (
-            <SectionQueues eventId={eventId} online={online} selected={null} withList />
-          )}
         </>
       ) : (
         <div className="sr-fit">
@@ -879,7 +881,7 @@ function List({
       <h2 id="sr-list-heading" className="visually-hidden">
         {t('service.room.view.list')}
       </h2>
-      <table className="sr-table" role="table">
+      <table className="sr-table" role="table" data-behind={longestBehind(tables)}>
         <thead role="rowgroup">
           <tr role="row">
             {head('table')}

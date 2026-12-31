@@ -135,6 +135,10 @@ class GuestMessage
     #[ORM\Column(type: Types::STRING, length: 255, nullable: true)]
     private ?string $cancelledByName = null;
 
+    /** @var ?array{firstDay: string, lastDay: string, timeZone: string} the event's days as they were when it went, which its {date} keeps (sc-220073) */
+    #[ORM\Column(type: Types::JSON, nullable: true, options: ['jsonb' => true])]
+    private ?array $eventDays = null;
+
     /** @var ?array<string, mixed> the check as it stood when it went (sc-3957) */
     #[ORM\Column(type: Types::JSON, nullable: true, options: ['jsonb' => true])]
     private ?array $wentCheck = null;
@@ -295,6 +299,12 @@ class GuestMessage
     public function getWentAt(): ?DateTimeImmutable
     {
         return $this->wentAt;
+    }
+
+    /** @return ?array{firstDay: string, lastDay: string, timeZone: string} */
+    public function getEventDays(): ?array
+    {
+        return $this->eventDays;
     }
 
     public function getOutcome(): ?string

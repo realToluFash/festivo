@@ -38,6 +38,8 @@ interface FormProps {
   guests: readonly Guest[];
   /** What a save is answered where the link that opened the form names no answer. */
   unasked: () => Reply;
+  /** Android 16 or earlier: what Soirely reads is said before the phone asks. */
+  readsContacts: boolean;
   /** Access to contacts was refused on an older Android: one person at a time. */
   refused: boolean;
   covered: boolean;
@@ -83,6 +85,7 @@ function FormSheet({
   onFrom,
   ask,
   named,
+  readsContacts,
   refused,
   covered,
   away,
@@ -165,7 +168,12 @@ function FormSheet({
           >
             <View style={[styles.cards, beside ? styles.half : styles.whole]}>
               <WhoCard form={form} onFrom={onFrom} startsTip={start.open === 'tip'} />
-              <WaysCard refused={refused} onContacts={onContacts} onPaste={onPaste} />
+              <WaysCard
+                readsContacts={readsContacts}
+                refused={refused}
+                onContacts={onContacts}
+                onPaste={onPaste}
+              />
               <ContactCard form={form} onFrom={onFrom} />
             </View>
             <View style={[styles.cards, beside ? styles.half : styles.whole]}>

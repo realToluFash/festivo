@@ -335,6 +335,8 @@ export type CardAt = 'none' | 'card' | 'discarded' | 'opened' | 'replaced' | 'ke
 
 export interface DraftStart {
   area: 'messages' | 'overview';
+  /** The board's own moment and event, which decide its chip; left out, the sample wedding at DRAFT_CLOCK. */
+  at?: { now: Date; startsAt: string; endsAt: string };
   chip: 'reminder' | 'thanks';
   allowance: Allowance;
   manage: boolean;
@@ -407,18 +409,18 @@ export const DRAFT_CLOCK = {
 
 export function chipsIn(
   start: DraftStart,
-  now: Date = DRAFT_CLOCK[start.chip],
+  now: Date = start.at?.now ?? DRAFT_CLOCK[start.chip],
   timeZone: string = sampleEvent(WEDDING)?.timeZone ?? READER_ZONE,
 ): ChipsIn {
-  const wedding = sampleEvent(WEDDING);
+  const event = start.at ?? sampleEvent(WEDDING);
 
   return {
     manage: start.manage,
     draftingOn: start.draftingOn,
     closed: false,
     today: todayIn(now, timeZone),
-    firstDay: wedding == null ? null : todayIn(new Date(wedding.startsAt), timeZone),
-    lastDay: wedding == null ? null : todayIn(new Date(wedding.endsAt), timeZone),
+    firstDay: event == null ? null : todayIn(new Date(event.startsAt), timeZone),
+    lastDay: event == null ? null : todayIn(new Date(event.endsAt), timeZone),
     notReplied: notRepliedCount(),
   };
 }

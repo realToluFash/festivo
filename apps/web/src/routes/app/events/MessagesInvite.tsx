@@ -13,6 +13,7 @@ import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { currentLocale, dateLocale, useShownLanguage } from '../../../i18n/index.ts';
 import { offButton } from '../../../offButton.ts';
+import { useFreshPress } from '../../../useFreshPress.ts';
 import {
   InsteadOfSms,
   LetThemKnowBy,
@@ -228,6 +229,8 @@ export function InviteCard({
     ((step.kind === 'refused' || step.kind === 'recheck') && step.seeAll);
   const refusedNow = step.kind === 'refused';
   const sending = step.kind === 'sending';
+  const check = step.kind === 'check' || step.kind === 'sending' ? step.check : null;
+  const freshPress = useFreshPress(sending ? null : check);
   const keepFocus = useEffectEvent(() => {
     if (document.activeElement === document.body) onSendGone();
   });
@@ -262,7 +265,6 @@ export function InviteCard({
     );
 
   const refused = step.kind === 'refused' ? step.refusal : null;
-  const check = step.kind === 'check' || step.kind === 'sending' ? step.check : null;
   const { people, already, choice } = includedOf(step);
   const cant = check?.cantBeTold ?? [];
   const goesTo = people == null ? null : people - cant.length;
@@ -411,7 +413,7 @@ export function InviteCard({
             className="button button-primary mg-go"
             data-focus="go"
             aria-describedby={check == null ? recheckId : undefined}
-            {...offButton(check == null || sending)}
+            {...freshPress}
             onClick={() => check != null && onGo(check)}
           >
             {goesTo == null

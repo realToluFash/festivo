@@ -28,8 +28,8 @@ import { MessageSheetHead } from '../../components/messages/MessageSheetHead.tsx
 import { ChangeMessagePanel, ChangeSheetItem } from '../../components/messages/ChangeSheetItem.tsx';
 import { Toast } from '../../components/Toast.tsx';
 import { tokens } from '../../theme/tokens.ts';
+import { MomentBox, type Picking, PickerLayer, pick } from '../datePicker/MomentPick.tsx';
 import { AlertLine, EventField } from '../events/EventEdits.tsx';
-import { MomentBox, type Picking, PickerLayer, pick } from '../../components/MomentPick.tsx';
 import { Pill } from '../../components/SettingsParts.tsx';
 import {
   type Anchor,
@@ -39,6 +39,7 @@ import {
   TextAction,
 } from '../../components/Summary.tsx';
 import { ChannelPill } from './CheckCard.tsx';
+import { HeldMoment } from './HeldMoment.tsx';
 import { NoGuestsMatch } from './ToPanels.tsx';
 import { EscapeAsBackView } from '../../../modules/escape-as-back/index.ts';
 import { backDropsKeys } from './keysFirstBack.ts';
@@ -755,6 +756,8 @@ export function WhenItGoes({
   open,
   phone,
   start,
+  kept = false,
+  waiting = false,
   locale,
   opener,
   onSchedule,
@@ -764,6 +767,10 @@ export function WhenItGoes({
   open: boolean;
   phone: boolean;
   start: Moment;
+  /** `start` is the time of a Schedule that did not go: past or too soon by now, it opens refused (sc-219202). */
+  kept?: boolean;
+  /** Schedule pressed and not answered; closing the sheet does not stop it. */
+  waiting?: boolean;
   locale: string;
   opener: Opener;
   onSchedule: (at: Moment) => void;
@@ -771,17 +778,18 @@ export function WhenItGoes({
   onClose: () => void;
 }) {
   const [at, setAt] = useState(start);
-  const [wrong, setWrong] = useState(false);
+  const [wrong, setWrong] = useState(() => kept && laterRefused(start));
   const [picking, setPicking] = useState<Picking | null>(null);
   const later = useRef<ViewInstance>(null);
   const schedule = () => {
+    if (waiting) return;
     if (laterRefused(at)) {
       setWrong(true);
       return;
     }
     onSchedule(at);
   };
-  const choose = (mode: 'date' | 'time') =>
+  const choose = (mode: 'date' | 'time') => {
     pick(
       {
         title: W.zone,
@@ -794,6 +802,7 @@ export function WhenItGoes({
       },
       setPicking,
     );
+  };
 
   useEffect(() => {
     if (!open) return undefined;
@@ -809,7 +818,7 @@ export function WhenItGoes({
       verb={
         phone
           ? null
-          : { label: W.schedule, on: true, onPress: schedule, testID: 'messages.when.go' }
+          : { label: W.schedule, on: !waiting, onPress: schedule, testID: 'messages.when.go' }
       }
       onCancel={onClose}
       opener={opener}
@@ -857,25 +866,47 @@ export function WhenItGoes({
           {`${W.dateAndTime} · ${W.zone}`}
         </Text>
         <View style={styles.pair}>
-          <MomentBox
-            label={W.date}
-            mode="date"
-            value={at.date}
-            locale={locale}
-            wrong={wrong}
-            onPress={() => choose('date')}
-            testID="messages.when.date"
-          />
-          <MomentBox
-            label={W.time}
-            mode="time"
-            value={at.time}
-            locale={locale}
-            width={104}
-            wrong={wrong}
-            onPress={() => choose('time')}
-            testID="messages.when.time"
-          />
+          {waiting ? (
+            <>
+              <HeldMoment
+                label={W.date}
+                mode="date"
+                value={at.date}
+                locale={locale}
+                testID="messages.when.date"
+              />
+              <HeldMoment
+                label={W.time}
+                mode="time"
+                value={at.time}
+                locale={locale}
+                width={104}
+                testID="messages.when.time"
+              />
+            </>
+          ) : (
+            <>
+              <MomentBox
+                label={W.date}
+                mode="date"
+                value={at.date}
+                locale={locale}
+                wrong={wrong}
+                onPress={() => choose('date')}
+                testID="messages.when.date"
+              />
+              <MomentBox
+                label={W.time}
+                mode="time"
+                value={at.time}
+                locale={locale}
+                width={104}
+                wrong={wrong}
+                onPress={() => choose('time')}
+                testID="messages.when.time"
+              />
+            </>
+          )}
         </View>
       </View>
       {wrong ? (
@@ -891,6 +922,7 @@ export function WhenItGoes({
       {phone && (
         <Pill
           label={say.scheduleFor(dayWords(at.date, locale), at.time)}
+          kind={waiting ? 'off' : 'primary'}
           onPress={schedule}
           testID="messages.when.go"
         />

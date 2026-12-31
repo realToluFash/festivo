@@ -64,6 +64,7 @@ export function Landscape({
   columnInset = 0,
   search = true,
   events = SIDEBAR_EVENTS,
+  onEvent,
   role,
   uprightTop,
 }: {
@@ -79,6 +80,8 @@ export function Landscape({
   /** False drops the sidebar's Search row, as a member paused in the organisation in use has none (sc-82858). */
   search?: boolean;
   events?: readonly ShownEvent[] | undefined;
+  /** Opens one of them; the older event page does where a page gives none. */
+  onEvent?: ((id: string) => void) | undefined;
   /** The role under the person's name, where the organisation in use gives another (sc-205036). */
   role?: string | undefined;
   /** An upright tablet's top. Both ways up share this one tree, so a turn keeps the page's open forms (sc-201723). */
@@ -117,6 +120,7 @@ export function Landscape({
           >
             <DemoSidebar
               events={events}
+              onEvent={onEvent}
               onTab={shell.onTab}
               at={at}
               onPerson={() => shell.openSection('account')}

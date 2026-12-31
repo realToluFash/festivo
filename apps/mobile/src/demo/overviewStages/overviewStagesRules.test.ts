@@ -95,6 +95,7 @@ import {
   wentLive,
 } from './overviewStagesSample.ts';
 import { begun, eventOf, kept, toldFor } from './overviewStagesVisit.ts';
+import { ONE_PANE_STATES } from './overviewStagesWhosHere.ts';
 
 const WEDDING = {
   draft: false,
@@ -639,6 +640,39 @@ describe('Planning', () => {
     );
   });
 
+  it('says how late a task is once its day is over where the event is', () => {
+    const { event } = TOLD.planning;
+    const lines = (now: string, timeZone = event.timeZone) =>
+      staged({ ...TOLD.planning, now, event: { ...event, timeZone } })
+        .needs.rows.filter(({ line }) => line?.endsWith('on the web'))
+        .map(({ line }) => line);
+
+    expect(lines('2026-11-01T23:59:00Z')[0]).toBe('Due Mon 2 Nov · on the web');
+    expect(lines('2026-11-02T23:59:00Z')[0]).toBe('Due today · on the web');
+    expect(lines('2026-11-03T00:00:00Z')).toEqual([
+      '1 day overdue · on the web',
+      'Due today · on the web',
+    ]);
+    expect(lines('2026-11-04T09:00:00Z')).toEqual([
+      '2 days overdue · on the web',
+      '1 day overdue · on the web',
+    ]);
+    expect(lines('2026-11-02T23:30:00Z', 'Africa/Lagos')[0]).toBe('1 day overdue · on the web');
+    expect(lines('2026-11-03T04:30:00Z', 'America/New_York')[0]).toBe('Due today · on the web');
+  });
+
+  it('marks a task apart once it is late, and not on its day', () => {
+    const late = staged({ ...TOLD.planning, now: '2026-11-03T09:00:00Z' }).needs.rows;
+    const marks = late.flatMap(({ key, tone, mark }) =>
+      key === 'finalNumbers' || key === 'tables' ? [[key, tone, mark]] : [],
+    );
+
+    expect(marks).toEqual([
+      ['finalNumbers', 'topaz', 'clock'],
+      ['tables', 'violet', 'flag'],
+    ]);
+  });
+
   it('shows the warning to a reader who cannot edit as a row that is only read', () => {
     const [, warning] = SAMPLES.planning.needs.rows;
     const [, read] = SAMPLES.planningStatic.needs.rows;
@@ -673,6 +707,7 @@ describe('Planning', () => {
         tasks: [],
         replyBy: null,
         reader: MANAGER,
+        today: '2026-10-24',
       }),
     ).toEqual({
       rows: [],
@@ -711,6 +746,7 @@ describe('Planning, before the first invitation', () => {
       tasks: [],
       replyBy: null,
       reader: MANAGER,
+      today: '2026-10-24',
       ...change,
     });
 
@@ -781,7 +817,7 @@ describe('Planning, before the first invitation', () => {
     expect(SAMPLES.planningUnsentView.figures).toEqual([]);
     expect(invited(1).figures.map((figure) => [figure.label, figure.value, figure.line])).toEqual([
       ['Coming', '0', 'of 1 invited'],
-      ['No reply', '0', null],
+      ['No reply', '0', 'of 1 invited'],
     ]);
     expect(invited(1).needs.rows).toEqual([]);
     expect(seatedAndPaid.figures.map((figure) => figure.label)).toEqual([
@@ -1335,7 +1371,9 @@ describe('what a row opens, and the demo’s list', () => {
       ),
     );
 
-    for (const state of STAGE_STATES) expect(hrefs).toContain(stagesHref(state));
+    const elsewhere: readonly StageState[] = ONE_PANE_STATES;
+    for (const state of STAGE_STATES.filter((one) => !elsewhere.includes(one)))
+      expect(hrefs).toContain(stagesHref(state));
     expect(new Set(hrefs).size).toBe(hrefs.length);
     expect([...named].sort((one, other) => one - other)).toEqual([
       ...Array.from({ length: 76 }, (_, index) => index + 1),
@@ -1505,7 +1543,7 @@ describe('the page at rest, and at the accessibility sizes', () => {
     expect(assistantKeepsWord({ bar: 331, ...usual })).toBe(false);
 
     const frame = readFileSync(join(import.meta.dirname, 'StageFrame.tsx'), 'utf8');
-    const icon = frame.slice(frame.indexOf('{worded ? ('), frame.indexOf('label="Page actions"'));
+    const icon = frame.slice(frame.indexOf('{worded ? ('), frame.indexOf('label="More actions"'));
     expect(icon).toContain('label="Assistant"');
     expect(icon.match(/testID="demo.overviewStages.assistant"/g)).toHaveLength(2);
     expect(frame).toContain('width: tokens.sizeHit,\n    height: tokens.sizeHit,');
@@ -1527,7 +1565,7 @@ describe('the page at rest, and at the accessibility sizes', () => {
     const frame = source('StageFrame.tsx');
 
     expect(frame).toContain('roomKept(kept.loads === loads ? kept.room : NO_ROOM_KEPT, asked)');
-    expect(frame).toContain('paddingBottom: held,');
+    expect(frame).toContain('foot={held}');
     expect(frame).toContain('onScrollBeginDrag={() => setKept({ loads, room: NO_ROOM_KEPT })}');
     expect(frame).toContain('() => () => setKept((was) => ({ ...was, room: NO_ROOM_KEPT }))');
     expect(frame.match(/NO_ROOM_KEPT/g)).toHaveLength(4);

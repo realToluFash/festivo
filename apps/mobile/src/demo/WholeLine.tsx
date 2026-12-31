@@ -26,6 +26,7 @@ export function WholeLine({
   heading = false,
   label,
   room: given,
+  most = Infinity,
   onDrawn,
   style,
   ref,
@@ -44,6 +45,8 @@ export function WholeLine({
   label?: string;
   /** The width it has, where its own box is only as wide as its words. */
   room?: number;
+  /** The most it grows by, where what it stands in stops there. */
+  most?: number | undefined;
   /** Told the size its words are drawn at, for a mark that stands in their first line. */
   onDrawn?: (size: number) => void;
   style?: StyleProp<ViewStyle>;
@@ -52,7 +55,7 @@ export function WholeLine({
 }) {
   const { fontScale } = useWindowDimensions();
   const [wide, setWide] = useState(0);
-  const start = size * fontScale;
+  const start = size * Math.min(fontScale, most);
   const said = {
     accessible,
     ...(heading && ({ accessibilityRole: 'header' } as const)),
@@ -92,15 +95,20 @@ export function WholeLine({
 export function Wording({
   accessible = false,
   heading = false,
+  centred = false,
   label,
   tracking = 0,
   style,
   ...look
-}: Omit<ComponentProps<typeof WholeLine>, 'least' | 'centred' | 'room'> & { tracking?: number }) {
+}: Omit<ComponentProps<typeof WholeLine>, 'least' | 'room'> & { tracking?: number }) {
   const stacked = useStacked();
   if (stacked)
     return (
-      <WholeLine {...look} {...{ accessible, heading, style }} {...(label != null && { label })} />
+      <WholeLine
+        {...look}
+        {...{ accessible, heading, centred, style }}
+        {...(label != null && { label })}
+      />
     );
 
   return (
@@ -110,7 +118,7 @@ export function Wording({
       accessible={accessible}
       {...(heading && { accessibilityRole: 'header' })}
       {...(label != null && { accessibilityLabel: label })}
-      style={style}
+      style={[style, centred && styles.centred]}
     />
   );
 }

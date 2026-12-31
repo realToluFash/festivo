@@ -431,7 +431,8 @@ else `GET /api/orgs/{id}/members` leaves them out entirely.
   organisation first, recorded as of the instant on channel `expiry`, with no actor, audited
   `membership.request_expired`, and the person is emailed. The channel is what says nobody
   answered: a turn-down is on `settings`, and also has no actor once the decider's account
-  is gone. The same job emails everybody
+  is gone. In the same way a company domain suspension that runs out goes from `suspended` to
+  `left_or_removed` on channel `domain`, and somebody removing that member is on `settings`. The same job emails everybody
   holding `members.manage` when requests arrive, at most once in any 24 hours per
   organisation (`organisations.join_requests_noticed_at`).
 

@@ -17,6 +17,7 @@ const drawn = vi.hoisted(() => () => import('../addingGuests/drawnForTests.tsx')
 const heard = vi.hoisted(() => ({
   bar: null as Partial<Parameters<typeof EditorBar>[0]> | null,
   aloud: [] as (string | null)[],
+  asked: [] as string[],
   covered: [] as boolean[],
   arrival: { current: null },
 }));
@@ -26,6 +27,7 @@ vi.mock('react-native-safe-area-context', async () => (await drawn()).SAFE_AREA)
 vi.mock('../../reducedMotion.ts', () => ({ useReducedMotion: () => true }));
 vi.mock('../../components/ReadOut.tsx', () => ({
   useReadOut: (words: string | null) => heard.aloud.push(words),
+  useAnnounce: () => (words: string) => heard.asked.push(words),
 }));
 vi.mock('../../components/Summary.tsx', () => ({ TurningMark: () => null }));
 vi.mock('../layerHooks.ts', () => ({
@@ -40,6 +42,7 @@ vi.mock('../overviewStages/StageMarks.tsx', async () => (await drawn()).MARKS);
 vi.mock('./CoverArt.tsx', () => ({ PhotoArt: () => null }));
 vi.mock('./CoverEditorKit.tsx', () => ({
   LOOK: {},
+  FADE: 24,
   FootFade: () => null,
   KitMark: () => null,
   StageLine: ({ words }: { words: string }) => <p data-testid="warning">{words}</p>,
@@ -49,7 +52,12 @@ vi.mock('./EditorBar.tsx', () => ({
   EditorBar: (props: Parameters<typeof EditorBar>[0]) => {
     heard.bar = props;
 
-    return <h1>{props.title}</h1>;
+    return (
+      <>
+        <h1>{props.title}</h1>
+        {props.beside?.drawn}
+      </>
+    );
   },
 }));
 
@@ -57,6 +65,11 @@ const WEDDING = sampleEvent('evt-wed-4') as SampleEvent;
 const LARGEST = 3.571;
 const FIRST = 1.786;
 const EVENT = 'demo.coverEditor.editor.event';
+const COLUMN = 'demo.coverEditor.editor.under';
+const CUE = 'demo.coverEditor.editor.cue';
+const NAMED = 'demo.coverEditor.editor.named';
+const ROOM = 168;
+const TOP = 520;
 const ABOVE = [
   'warning',
   'demo.coverEditor.editor.zoomOut',
@@ -70,7 +83,7 @@ let root: Root;
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   Object.assign(HTMLElement.prototype, { scrollTo: () => undefined });
-  Object.assign(heard, { bar: null, aloud: [], covered: [] });
+  Object.assign(heard, { bar: null, aloud: [], asked: [], covered: [] });
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
 });
@@ -78,7 +91,13 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
-  shell.textScale = 1;
+  Object.assign(shell, {
+    textScale: 1,
+    tall: {},
+    down: {},
+    body: { room: 0, content: 0 },
+    wentTo: [],
+  });
   vi.unstubAllGlobals();
 });
 
@@ -160,5 +179,84 @@ describe('the event Crop photo is for, at the accessibility sizes on a phone (sc
 
     expect(at(EVENT)).toBeNull();
     expect(heard.bar?.about).toBeUndefined();
+  });
+});
+
+describe('the way to the event’s name and back (CE-17, sc-190510)', () => {
+  function place({ top = TOP, tall = 320, room = ROOM } = {}) {
+    Object.assign(shell, {
+      body: { room, content: top + tall + 12 },
+      down: { [NAMED]: top },
+      tall: { [NAMED]: tall },
+      wentTo: [],
+    });
+  }
+  const press = () => act(() => at(CUE)?.click());
+  const scrolls = (to: number) => {
+    const column = at(COLUMN) as HTMLElement;
+    column.scrollTop = to;
+    act(() => void column.dispatchEvent(new Event('scroll')));
+  };
+  const named = () => at(CUE)?.getAttribute('aria-label');
+
+  it.each([
+    ['en', 'Go to the event name and date', 'Back to crop controls'],
+    ['es', 'Ir al nombre y la fecha del evento', 'Volver a los controles de recorte'],
+    ['fr', 'Aller au nom et à la date de l’événement', 'Revenir aux commandes de recadrage'],
+    ['pt', 'Ir para o nome e a data do evento', 'Voltar aos controlos de recorte'],
+  ] as const)('goes to its first line, says it once and comes back, %s', (language, down, up) => {
+    place();
+    draw({ language });
+    shell.wentTo = [];
+    expect(named()).toBe(down);
+
+    press();
+    expect(shell.wentTo).toEqual([TOP - 8]);
+    expect(heard.asked).toEqual([eventNamed(WEDDING, language)]);
+    expect(named()).toBe(up);
+
+    press();
+    expect(shell.wentTo).toEqual([TOP - 8, 0]);
+    expect(heard.asked).toHaveLength(1);
+    expect(named()).toBe(down);
+  });
+
+  it('stays as the column scrolls, and leads down again once it is brought back by hand', () => {
+    place();
+    draw();
+    scrolls(TOP);
+    expect(named()).toBe('Go to the event name and date');
+
+    scrolls(0);
+    press();
+    scrolls(0);
+    expect(named()).toBe('Back to crop controls');
+
+    scrolls(300);
+    expect(named()).toBe('Back to crop controls');
+
+    scrolls(0);
+    expect(named()).toBe('Go to the event name and date');
+  });
+
+  it.each<[string, Parameters<typeof place>[0], Parameters<typeof draw>[0]]>([
+    ['the first line is in view', { top: 40 }, {}],
+    ['the whole line is just in view', { top: 100, tall: ROOM - 100 }, {}],
+    ['the event has no name yet', {}, { event: null }],
+    ['the text is smaller', {}, { scale: 1.353 }],
+    ['it is an iPad upright', {}, { device: 'upright' }],
+    ['it is an iPad on its side', {}, { device: 'side' }],
+  ])('is not there where %s', (_where, placed, how) => {
+    place(placed);
+    draw(how);
+
+    expect(at(CUE)).toBeNull();
+  });
+
+  it('is there where the first line is under the fade', () => {
+    place({ top: ROOM - 70 });
+    draw();
+
+    expect(at(CUE)).not.toBeNull();
   });
 });

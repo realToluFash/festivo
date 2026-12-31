@@ -1,6 +1,7 @@
 import type { Channel, Person } from '../writeToGuests/writeRules.ts';
-import { ADDED, BALANCE, EVENT, NOW } from '../writeToGuests/writeSample.ts';
-import type { Guest, Setup } from './automaticRules.ts';
+import { ADDED, BALANCE, EVENT, NOW, TITLE } from '../writeToGuests/writeSample.ts';
+import { COMING, GOES_AT } from '../writeToGuests/writeStates.ts';
+import type { Guest, Setup, Written } from './automaticRules.ts';
 
 export const REPLY_BY = '2026-11-04';
 export const PICKS_CLOSE = '2026-11-02';
@@ -58,7 +59,7 @@ const TABLES: Readonly<Record<string, string>> = { 'abena-owusu': 'Table 3' };
 
 export const tableOf = (id: string): string | null => TABLES[id] ?? null;
 
-function guestOf(person: Person): Guest {
+export function guestOf(person: Person): Guest {
   const channel = (one: Channel, ids: readonly string[]) => (ids.includes(person.id) ? [one] : []);
 
   return {
@@ -77,6 +78,16 @@ function guestOf(person: Person): Guest {
 
 /** The Messages tab's own 105 guests, with what an automatic message asks of them beside what the tab already knows. */
 export const GUESTS: readonly Guest[] = ADDED.map(guestOf);
+
+/** What the planner writes in Write to guests on the 24th, for the 31st. */
+export const SHUTTLE: Written = {
+  title: TITLE,
+  at: GOES_AT,
+  channels: ['email', 'sms'],
+  audience: COMING,
+  saved: [],
+  to: GUESTS.filter(({ standing }) => standing === 'coming').map(({ id }) => id),
+};
 
 export type Changes = Readonly<Record<string, Partial<Guest>>>;
 
@@ -108,6 +119,7 @@ export const BASE: Setup = {
   textTakesStop: false,
   may: { manage: true, editReplyBy: true },
   went: [],
+  written: SHUTTLE,
   connected: true,
   refuses: {},
 };

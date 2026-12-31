@@ -1,3 +1,4 @@
+import { DAYS, type DayKey } from './addingGuestsDays.ts';
 import { STATE_KEYS, type StateKey, stateHref } from './addingGuestsStates.ts';
 
 export interface AddingGuestsBoard {
@@ -6,7 +7,9 @@ export interface AddingGuestsBoard {
   href: string;
 }
 
-const BOARDS: Readonly<Record<StateKey, readonly [title: string, what: string]>> = {
+type Undated = Exclude<StateKey, DayKey>;
+
+const BOARDS: Readonly<Record<Undated, readonly [title: string, what: string]>> = {
   top: [
     'The way in: the guest list',
     '+ opens Add guest, and from there both ways in; search and filter first to see both cleared after a save (board 1)',
@@ -21,9 +24,13 @@ const BOARDS: Readonly<Record<StateKey, readonly [title: string, what: string]>>
     'Add guest',
     'From contacts opens the picker, Paste opens a pasted list; the rest of the form is its own demo (board 8)',
   ],
+  'older-android': [
+    'Add guest on Android 16 or earlier',
+    'What Soirely reads and what it is sent, said before the phone asks and just the same once access is given; From contacts then opens Choose people (no board)',
+  ],
   refused: [
     'Without access to contacts',
-    'An older Android: the line says why, and the picker gives one person at a time (board 9)',
+    'Android 16 or earlier: the line over it is the same, a notice says why, and the picker gives one person at a time (board 9)',
   ],
   picker: ['The phone’s own picker', 'A place-holder: Done picks six people (board 10)'],
   'choose-people': [
@@ -260,8 +267,10 @@ const BOARDS: Readonly<Record<StateKey, readonly [title: string, what: string]>>
   ],
 };
 
-export const ADDING_GUESTS_BOARDS: readonly AddingGuestsBoard[] = STATE_KEYS.map((state) => ({
-  title: BOARDS[state][0],
-  what: BOARDS[state][1],
-  href: stateHref(state),
-}));
+const isDay = (state: StateKey): state is DayKey => state in DAYS;
+
+export const ADDING_GUESTS_BOARDS: readonly AddingGuestsBoard[] = STATE_KEYS.map((state) => {
+  const [title, what] = isDay(state) ? [DAYS[state].title, DAYS[state].what] : BOARDS[state];
+
+  return { title, what, href: stateHref(state) };
+});

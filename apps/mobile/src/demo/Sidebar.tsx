@@ -24,6 +24,7 @@ import type { EventKey } from './today.ts';
 export function DemoSidebar({
   events,
   onTab,
+  onEvent = openEvent,
   at = 'Today',
   onPerson,
   org = true,
@@ -31,6 +32,8 @@ export function DemoSidebar({
 }: {
   events: readonly ShownEvent[];
   onTab: (tab: Tab) => void;
+  /** A page that knows what its events open, in place of the older event page. */
+  onEvent?: ((id: string) => void) | undefined;
   at?: Tab;
   onPerson?: (() => void) | undefined;
   org?: boolean;
@@ -46,10 +49,10 @@ export function DemoSidebar({
       open: (opens: Opens) => {
         if (opens.to !== 'event') return shell.open(opens);
         const id = opens.id in EVENT_OF_KEY ? EVENT_OF_KEY[opens.id as EventKey] : opens.id;
-        openEvent(id);
+        onEvent(id);
       },
     }),
-    [shell],
+    [shell, onEvent],
   );
 
   const shown = sideEventsOf(events, sidebar, fresh);

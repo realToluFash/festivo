@@ -621,9 +621,9 @@ export function refusalLine(
   const course = courses.find((c) => c.id === r.plate?.course)?.name ?? 'This course';
   switch (why) {
     case 'closedFirst':
-      return `Not closed. ${by} closed this request at ${at}.`;
+      return notClosedLine(by, at);
     case 'closedFirstUnnamed':
-      return `Not closed. ${UNNAMED} closed this request at ${at}.`;
+      return notClosedLine(null, at);
     case 'stage':
       return `Not changed. Seat ${seat}’s ${course} became Dishing before Done, so it can’t change now. The request is still open.`;
     case 'flag':
@@ -638,6 +638,11 @@ export function refusalLine(
 /** I’ll do it on a request somebody closed before the press, by Done or by Decline (sc-215491). */
 export function notTakenLine(by: string | null, at = '20:23'): string {
   return `Not taken. ${by ?? UNNAMED} closed this request at ${at}.`;
+}
+
+/** Done or Decline on a request somebody closed before the press. */
+export function notClosedLine(by: string | null, at = '20:23'): string {
+  return `Not closed. ${by ?? UNNAMED} closed this request at ${at}.`;
 }
 
 export function table21(): Table {

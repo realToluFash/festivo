@@ -3,6 +3,8 @@ import { type ComponentProps, type ReactNode, act } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { COUNTDOWN_SECONDS } from '@soirely/domain';
+
 import { CheckSheet } from './WriteCheck.tsx';
 import type { LayerBody } from './WriteLayer.tsx';
 import { CancelQuestion } from './WriteQuestion.tsx';
@@ -53,7 +55,7 @@ vi.mock('react-native', () => ({
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 34 }),
 }));
-vi.mock('../../components/MomentPick.tsx', () => ({
+vi.mock('../datePicker/MomentPick.tsx', () => ({
   PickerLayer: () => null,
   pick: () => undefined,
   rememberOpener: () => undefined,
@@ -299,6 +301,45 @@ describe('the check of a message to one guest', () => {
 
     expect(words).toContain('Soirely tells them it is there by email and WhatsApp.');
   });
+});
+
+describe('the heading of a check (sc-202234)', () => {
+  const GUESTS = {
+    en: ['1 guest', '64 guests'],
+    es: ['1 invitado', '64 invitados'],
+    fr: ['1 invité', '64 invités'],
+    pt: ['1 convidado', '64 convidados'],
+  } as const;
+  const TIME = {
+    en: `You have ${COUNTDOWN_SECONDS} seconds to cancel. After that, `,
+    es: `Tiene ${COUNTDOWN_SECONDS} segundos para cancelar. Pasado ese plazo, `,
+    fr: `Vous avez ${COUNTDOWN_SECONDS} secondes pour annuler. Passé ce délai, `,
+    pt: `Tem ${COUNTDOWN_SECONDS} segundos para cancelar. Após esse prazo, `,
+  } as const;
+
+  it.each(
+    (['en', 'es', 'fr', 'pt'] as const).flatMap((language) =>
+      (
+        [
+          ['check-one', 0],
+          ['check', 1],
+          ['send-now', 1],
+        ] as const
+      ).map(([state, many]) => [language, state, many] as const),
+    ),
+  )(
+    'says the time there is to cancel, and whom it goes to, in %s for %s',
+    (language, state, many) => {
+      const [, after, again] = draw('check', state, 'phone', language).split(TIME[language]);
+      const guests = GUESTS[language][many];
+
+      expect(again).toBeUndefined();
+      expect(after?.split('.')[0]).toContain(guests);
+      expect(host.querySelector('[data-testid="demo.write.check.send"]')?.textContent).toContain(
+        guests,
+      );
+    },
+  );
 });
 
 it('ends a check that scrolls just clear of the phone’s own foot', () => {

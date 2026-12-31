@@ -7,6 +7,7 @@ import {
 } from 'react-native';
 
 import { tokens } from '../../theme/tokens.ts';
+import { useBandPlace, useKeptAsBandGoes } from '../BandPlace.tsx';
 import { useTextScale } from '../overviewStages/StageMarks.tsx';
 import { useEventKept } from './EventKept.tsx';
 import { type ListProps, useStartsAt } from './GuestListPhone.tsx';
@@ -76,10 +77,10 @@ export function useTabletList(
     return {
       offset,
       scrolls,
-      /** A list mounted anew is already at its top, so it sends no scroll to say so. */
-      atTop: () => {
-        offset.current = 0;
-        y.setValue(0);
+      /** A list mounted anew is already where it opens, so it sends no scroll to say so. */
+      mountsAt: (at: number) => {
+        offset.current = at;
+        y.setValue(at);
       },
       onScroll: Animated.event([{ nativeEvent: { contentOffset: { y } } }], {
         useNativeDriver: false,
@@ -88,6 +89,10 @@ export function useTabletList(
         },
       }),
     };
+  });
+  useKeptAsBandGoes(useBandPlace(null), scrolled.offset, (offset) => {
+    scrolled.scrolls.asked();
+    list.current?.scrollToOffset({ offset, animated: false });
   });
   const placing = useMemo(
     () => ({

@@ -1,4 +1,4 @@
-import { wallDay } from '@soirely/domain';
+import { calledOff, wallDay } from '@soirely/domain';
 
 import { type Shown, shownEvent } from '../events/EventsModel.ts';
 import { type SampleEvent, sampleEvent } from '../events/EventsSample.ts';
@@ -25,6 +25,7 @@ import {
   dayNeeds,
   dayWords,
   nextMove,
+  plannedWords,
   planningNeeds,
   setUpOf,
   stageOf,
@@ -86,6 +87,17 @@ export interface Told {
   serviceDemo: RoomStateName | null;
   /** Whether the room the Seating demo draws has a chair for everybody who sits at this minute. */
   seatingDemo: boolean;
+  /** The event's own colours, where they are not the drawn ones. */
+  colours?: readonly [string, string];
+}
+
+/** What holds an event back from its guests: a pause that can end, or having been called off, which cannot. */
+export type Standing = 'paused' | 'calledOff';
+
+function standingOf({ event }: Told): Standing | null {
+  if (event.status === 'paused') return 'paused';
+
+  return calledOff(event) ? 'calledOff' : null;
 }
 
 export interface StageSample extends Told {
@@ -96,6 +108,7 @@ export interface StageSample extends Told {
   when: string;
   venue: string | null;
   pills: readonly Pill[];
+  standing: Standing | null;
   asOf: string | null;
   figures: readonly Figure[];
   setUp: SetUp | null;
@@ -510,6 +523,9 @@ export function notGuestsOf({ event, staff }: Told): ReadonlySet<string> {
   ]);
 }
 
+const ADESEWA = 'Adesewa Oluwadamilola Adeyemi-Balogun';
+const ADESEWA_IN_GARDEN = changed(ROSTER, 'chidi', { name: ADESEWA });
+
 export const TOLD: Record<StageState, Told> = {
   setup: { ...SETUP, event: { ...DRAFT } },
   setupNoHost: { ...SETUP, event: { ...DRAFT, hosts: [] } },
@@ -556,6 +572,11 @@ export const TOLD: Record<StageState, Told> = {
   dayCoverLead: DAY,
   dayVacated: { ...DAY, staff: BISI_ON_BAR.staff },
   dayVacatedStale: { ...DAY, staff: BISI_ON_BAR.staff },
+  dayLongLate: { ...DAY, staff: changed(ROSTER, 'tariq', { name: ADESEWA }) },
+  dayCoverOpen: DAY,
+  dayCoverLong: { ...DAY, staff: ADESEWA_IN_GARDEN },
+  dayNarrow: DAY,
+  dayNarrowCoverOffline: { ...DAY, staff: ADESEWA_IN_GARDEN, offlineAsOf: '18:12' },
   dayBeforeMidnight: BEFORE_MIDNIGHT,
   dayAtMidnight: { ...BEFORE_MIDNIGHT, now: '2026-11-06T00:00:00Z' },
   dayFiveKinds: { ...DAY, waiting: 1 },
@@ -690,10 +711,19 @@ export const WINDOWS: Partial<Record<StageState, PhoneWindow>> = {
   makeLiveByOther200: SMALL_WINDOW,
 };
 
+/** How wide an iPad draws Who's here in these states: the narrowest window another app leaves it beside. */
+export const NARROWED: Partial<Record<StageState, number>> = {
+  dayNarrow: 507,
+  dayNarrowCoverOffline: 507,
+};
+
 /** The states that open with Cover's sheet already open, on a station and with somebody chosen. */
 export const COVERING: Partial<Record<StageState, { station: string; chosen: string }>> = {
   dayCoverOffline: { station: 'Bar', chosen: 'ifeoma' },
   dayCoverLead: { station: 'Bar', chosen: 'bisi' },
+  dayCoverOpen: { station: 'Bar', chosen: 'ifeoma' },
+  dayCoverLong: { station: 'Bar', chosen: 'chidi' },
+  dayNarrowCoverOffline: { station: 'Bar', chosen: 'chidi' },
 };
 
 function dateOf(day: string): string {
@@ -708,7 +738,7 @@ function arrivedOf(told: Told, to: Figure['to']): Figure[] {
       key: 'arrived',
       label: 'Arrived',
       value: String(told.arrived),
-      line: `of ${told.guests.coming}`,
+      line: told.guests.coming === 0 ? null : `of ${told.guests.coming}`,
       to,
     },
   ];
@@ -758,7 +788,8 @@ function figuresOf(told: Told, stage: Stage): Figure[] {
       key: 'noReply',
       label: 'No reply',
       value: String(guests.noReply),
-      line: told.replyBy == null ? null : `Reply by ${dateOf(told.replyBy)}`,
+      line:
+        told.replyBy == null ? `of ${guests.invited} invited` : `Reply by ${dateOf(told.replyBy)}`,
       to: 'noReply',
     },
   ];
@@ -831,6 +862,7 @@ function needsOf(told: Told, stage: Stage): Needs {
       tasks: told.tasks,
       replyBy: told.replyBy,
       reader: told.reader,
+      today: wallDay(told.now, told.event.timeZone),
     });
   if (stage !== 'day') return { rows: [], count: 0, failed: null };
 
@@ -849,7 +881,8 @@ function needsOf(told: Told, stage: Stage): Needs {
 function peopleOf(told: Told, stage: Stage): StageSample['people'] {
   const { guests, event } = told;
   if (stage === 'setup') return { strong: null, line: `${guests.list} on the list` };
-  if (stage === 'planning') return { strong: null, line: `Hosts · ${event.hosts.join(' and ')}` };
+  if (stage === 'planning' || guests.invited === 0 || calledOff(event))
+    return { strong: null, line: `Hosts · ${event.hosts.join(' and ')}` };
 
   return { strong: `${guests.coming} coming`, line: `of ${guests.invited} invited` };
 }
@@ -857,7 +890,12 @@ function peopleOf(told: Told, stage: Stage): StageSample['people'] {
 export function staged(told: Told): StageSample {
   const { event, now } = told;
   const zone = event.timeZone;
-  const dated = { draft: event.status === 'draft', zone, ...event };
+  const standing = standingOf(told);
+  const off = standing === 'calledOff';
+  const dated = {
+    ...{ draft: event.status === 'draft', paused: standing === 'paused', calledOff: off },
+    ...{ zone, ...event },
+  };
   const stage = stageOf(dated, now);
   const today = todayOf(now, zone);
   const venue = event.venue?.place ?? null;
@@ -868,17 +906,18 @@ export function staged(told: Told): StageSample {
     name: event.name,
     zone,
     today,
-    when: whenWords(dated),
+    when: off ? plannedWords(dated) : whenWords(dated),
     venue,
     pills: coverPills(dated, now),
+    standing,
     asOf: stage === 'day' && told.offlineAsOf == null ? timeWords(now, zone) : null,
-    figures: figuresOf(told, stage),
+    figures: off ? [] : figuresOf(told, stage),
     setUp:
       stage === 'setup'
         ? setUpOf({ ...event, venue, replyBy: told.replyBy }, now, told.reader.edits)
         : null,
     needs: needsOf(told, stage),
-    coming: comingOf(told, stage, today),
+    coming: off ? [] : comingOf(told, stage, today),
     people: peopleOf(told, stage),
   };
 }

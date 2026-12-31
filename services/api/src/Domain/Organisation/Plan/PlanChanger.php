@@ -47,6 +47,10 @@ final readonly class PlanChanger
             return [];
         }
 
+        if (null !== $subscription->getUnconfirmedPurchase()) {
+            throw new RuntimeException('A plan it bought is waiting for its first payment. Cancel that subscription at the provider first.');
+        }
+
         $by = ChangedBy::staff($agent, $reason);
         [$switchedOff, $effects] = $this->planChangeEffects->of($subscription, $plan, $by);
 

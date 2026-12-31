@@ -1,4 +1,5 @@
-import { listFormat } from '@soirely/domain';
+import type { RefCallback } from 'react';
+import type { ViewInstance } from 'react-native';
 
 import { invitationReach } from '../writeToGuests/writeRules.ts';
 import { MISSED_INVITATION, TITLE } from '../writeToGuests/writeSample.ts';
@@ -6,7 +7,8 @@ import { COMING, GOES_AT } from '../writeToGuests/writeStates.ts';
 import { rowTo } from '../writeToGuests/writeLines.ts';
 import { Listed, Row, Section, useUnbroken } from '../writeToGuests/WriteList.tsx';
 import { type Gone, type Inbox, peopleOf } from './automaticInbox.ts';
-import { nameOf, reachWords } from './automaticLines.ts';
+import { channelsWords, nameOf, reachWords } from './automaticLines.ts';
+import type { Receipt } from './automaticReceipt.ts';
 import type { Setup } from './automaticRules.ts';
 import { useWords } from './AutomaticSpeech.tsx';
 import type { Speech } from './automaticWords.ts';
@@ -14,8 +16,6 @@ import type { Speech } from './automaticWords.ts';
 const GUEST_TALK = 'A guest’s conversation';
 const ASKED = '2026-10-21';
 const INVITED = '2026-10-01';
-const BY = { email: 'email', sms: 'sms', whatsapp: 'whatsApp' } as const;
-const SHUTTLE = { count: 63, total: 64 };
 
 const short = ({ locale }: Speech, at: string, part: 'day' | 'weekday') =>
   new Intl.DateTimeFormat(locale, {
@@ -27,10 +27,18 @@ const short = ({ locale }: Speech, at: string, part: 'day' | 'weekday') =>
 export function LaterInbox({
   setup,
   inbox,
+  receipt,
+  onReceipt,
+  rowRef,
   onElse,
 }: {
   setup: Setup;
   inbox: Inbox;
+  /** Who it reached is open beside the list for this message. */
+  receipt: Receipt | null;
+  onReceipt: (receipt: Receipt) => void;
+  /** The row a report opens from, for the way back to it. */
+  rowRef: (receipt: Receipt) => RefCallback<ViewInstance>;
   onElse: (what: string) => void;
 }) {
   const speech = useWords();
@@ -42,27 +50,34 @@ export function LaterInbox({
     title: TITLE,
     when: short(speech, GOES_AT, 'day'),
     testID: 'demo.automatic.inbox.shuttle',
-    onPress: () => onElse(TITLE),
   };
   const coming = rowTo(t, COMING, []).shown;
   const rowOf = (gone: Gone) => {
     if (gone.kind === 'shuttle')
       return (
-        <Row {...shuttle} line={`${coming} · ${unbroken(t('eventMessages.reached', SHUTTLE))}`} />
+        <Row
+          {...shuttle}
+          ref={rowRef('written')}
+          chosen={receipt === 'written'}
+          onPress={() => onReceipt('written')}
+          titleLines={0}
+          line={`${coming} · ${unbroken(reachWords(t, gone.reach))}`}
+        />
       );
     const { message, reach, by } = gone;
     const title = t('eventMessages.automatic.sentTitle', { name: nameOf(t, message) });
-    const channels = listFormat(speech.locale, { style: 'long', type: 'conjunction' }).format(
-      by.map((channel) => t(`eventMessages.${BY[channel]}`)),
-    );
+    const opens = message === 'before';
 
     return (
       <Row
         disc="clock"
         title={title}
+        titleLines={0}
         when={short(speech, reach.day, 'weekday')}
-        line={`${channels} · ${unbroken(reachWords(t, reach))}`}
-        onPress={() => onElse(title)}
+        line={`${channelsWords(speech, by)} · ${unbroken(reachWords(t, reach))}`}
+        chosen={opens && receipt === 'before'}
+        onPress={() => (opens ? onReceipt('before') : onElse(title))}
+        {...(opens && { ref: rowRef('before') })}
         testID={`demo.automatic.inbox.${message}.${reach.day}`}
       />
     );
@@ -116,7 +131,12 @@ export function LaterInbox({
       </Section>
       {scheduled && (
         <Section word={t('eventMessages.scheduled')} count="1">
-          <Row {...shuttle} line={coming} pill={t('eventMessages.scheduled')} />
+          <Row
+            {...shuttle}
+            line={coming}
+            pill={t('eventMessages.scheduled')}
+            onPress={() => onElse(TITLE)}
+          />
         </Section>
       )}
       <Section word={t('eventMessages.doneHeading')}>

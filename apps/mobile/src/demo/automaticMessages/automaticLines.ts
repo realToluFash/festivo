@@ -1,9 +1,11 @@
-import { formatWallClock, formatWallDay } from '@soirely/domain';
+import { formatWallClock, formatWallDay, listFormat } from '@soirely/domain';
 
 import { savedLine } from '../replyBy/replyByLines.ts';
 import { speechIn } from '../replyBy/replyByWords.ts';
+import type { Channel } from '../writeToGuests/writeRules.ts';
 import { TEXT_CLOSES, TEXT_OPENS } from './automaticPreview.ts';
 import {
+  type Counted,
   type Estimate,
   type Next,
   type Reach,
@@ -59,7 +61,7 @@ export function summaryWords(speech: Speech, line: Next): string {
 
   return line.kind === 'requested'
     ? story(t, 'requestedNext', { count: line.count, date })
-    : t('eventMessages.automatic.gone', { count: line.count, date });
+    : story(t, 'sentOn', { date });
 }
 
 const dated =
@@ -67,13 +69,26 @@ const dated =
   (speech: Speech, { day, count }: SavedAsk) =>
     speech.t(key, { count, date: dayWords(speech, day) });
 
+export const closedWords = (speech: Speech, day: string): string =>
+  speech.t('guestList.repliesClosedOn', { date: dayWords(speech, day) });
+
 export const nextWords = dated('eventMessages.automatic.next');
 export const savedWords = dated('eventMessages.automatic.savedAsk');
 
-export const sentWords = (speech: Speech, { day, reached }: Reach): string =>
-  speech.t('eventMessages.automatic.gone', { count: reached, date: dayWords(speech, day) });
+export const sentWords = (speech: Speech, { day }: Reach): string =>
+  story(speech.t, 'sentOn', { date: dayWords(speech, day) });
 
-export const reachWords = (t: Say, { reached, total }: Reach): string =>
+const CHANNEL = { email: 'email', sms: 'sms', whatsapp: 'whatsApp' } as const;
+
+export const channelWords = (t: Say, channel: Channel): string =>
+  t(`eventMessages.${CHANNEL[channel]}`);
+
+export const channelsWords = ({ t, locale }: Speech, by: readonly Channel[]): string =>
+  listFormat(locale, { style: 'long', type: 'conjunction' }).format(
+    by.map((channel) => channelWords(t, channel)),
+  );
+
+export const reachWords = (t: Say, { reached, total }: Counted | Reach): string =>
   t('eventMessages.reached', { count: reached, total });
 
 export function warningWords(speech: Speech, warning: Warning) {

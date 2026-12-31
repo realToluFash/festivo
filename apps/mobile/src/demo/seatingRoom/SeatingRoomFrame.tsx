@@ -1,4 +1,3 @@
-import { type Href, router } from 'expo-router';
 import { type ReactNode, useContext, useState } from 'react';
 import { type LayoutChangeEvent, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -11,7 +10,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { startOf } from '../assistant/assistantModel.ts';
 import { AssistantProvider } from '../assistant/AssistantState.tsx';
 import { jewelled } from '../coverEditor/CoverEditorKit.tsx';
-import { EventBar, MoreSheet, useFrameWord } from '../events/EventFrame.tsx';
+import { EventBar, MoreSheet } from '../events/EventFrame.tsx';
 import { W } from '../events/EventsWords.ts';
 import {
   AtFirstLine,
@@ -22,18 +21,18 @@ import {
   useMarkSize,
   useTextScale,
 } from '../overviewStages/StageMarks.tsx';
-import { EVENTS_HREF } from '../overviewStages/overviewStagesRules.ts';
+import { useBehind } from '../overviewStages/useBehind.ts';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { EventNamed } from '../overviewStages/EventNamed.tsx';
 import { useAssistantWord } from '../overviewStages/useAssistantWord.ts';
 import { UnderBand, useBandFitted } from '../BandPlace.tsx';
+import { FOOT_FADE } from '../guestList/footFade.ts';
 import { useBrokenAtDot } from '../OfflineBandBox.tsx';
+import { PhoneFoot } from '../phoneFoot.tsx';
 import { TWICE } from './SeatingRoomBar.tsx';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
 import { SeatingInEvent, useToArea, useTold } from './seatingInEvent.ts';
 import { lastSeen } from './seatingRoomWords.ts';
-
-const PAGE_ACTIONS = 'Page actions';
 
 /** From the window's foot to where a page's own words may end, over the floating tab bar. */
 export function useOverTabs(): number {
@@ -45,6 +44,8 @@ interface FrameProps {
   /** The event stands under the bar, over a list that has gone past its title. */
   named: boolean;
   onNamed: (event: LayoutChangeEvent) => void;
+  /** Its foot fades under the tabs. A prompt that stays there has the list end over it instead. */
+  fades: boolean;
   onElse: (what: string) => void;
   children: ReactNode;
 }
@@ -55,13 +56,11 @@ export function SeatingRoomFrame(props: FrameProps) {
 
   return (
     <AssistantProvider start={{ ...startOf('titleMessages'), area: 'seating', titleIn: language }}>
-      <Framed {...props} />
+      <PhoneFoot tall={props.fades ? FOOT_FADE : 0}>
+        <Framed {...props} />
+      </PhoneFoot>
     </AssistantProvider>
   );
-}
-
-function toEvents(): void {
-  router.dismissTo(EVENTS_HREF as Href);
 }
 
 /** The way back, the assistant, the page's actions and the bell. On an iPad on its side the sidebar has the way back. */
@@ -74,22 +73,22 @@ export function PageBar({
 }) {
   const { t } = useSpeech();
   const { worded, widthOf } = useAssistantWord();
-  const word = useFrameWord();
-  useSystemBack(true, toEvents);
+  const behind = useBehind();
+  useSystemBack(true, behind.onPress);
 
   return (
     <View style={styles.bar} onLayout={widthOf('bar')}>
       <Pressable
-        onPress={toEvents}
+        onPress={behind.onPress}
         onLayout={widthOf('back')}
         style={({ pressed }) => [styles.back, !goesBack && styles.gone, pressed && styles.pressed]}
         accessibilityRole="button"
-        accessibilityLabel={word('backToEvents')}
+        accessibilityLabel={behind.heard}
         testID="demo.seatingRoom.back"
       >
         <Glyph name="back" size={20} ink={tokens.colorInk} weight={2.4} />
         <BarWords size={15} weight="semibold">
-          {word('events')}
+          {behind.name}
         </BarWords>
       </Pressable>
       <View style={styles.ends}>
@@ -113,10 +112,10 @@ export function PageBar({
           )}
         </Pressable>
         <Pressable
-          onPress={() => onElse(PAGE_ACTIONS)}
+          onPress={() => onElse(t('guestPageWriting.more'))}
           style={({ pressed }) => [styles.round, pressed && styles.pressed]}
           accessibilityRole="button"
-          accessibilityLabel={PAGE_ACTIONS}
+          accessibilityLabel={t('guestPageWriting.more')}
           testID="demo.seatingRoom.actions"
         >
           <Dots />

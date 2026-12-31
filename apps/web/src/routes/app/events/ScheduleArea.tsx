@@ -1377,7 +1377,7 @@ function MoveCell({ one, move }: { one: ScheduleItem; move: RowMove }) {
 
   if (mark != null)
     return (
-      <span className="ro-mark">
+      <span className={`ro-mark is-${mark}`}>
         <Glyph name={MARK_GLYPH[mark]} size={14} weight={2.4} />
         {t(
           mark === 'done' ? 'runView.done' : mark === 'running' ? 'night.now' : 'night.rowSkipped',

@@ -1,13 +1,13 @@
-import { resolvedInstant } from '@soirely/domain';
+import { formatEventDate, resolvedInstant } from '@soirely/domain';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { type Picking, PickerLayer, pick, rememberOpener } from '../../components/MomentPick.tsx';
 import { useShellLayout } from '../../components/settingsShell.ts';
 import { laterAllowed, wallIn } from '../../kit/scheduledMessages.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { KitMark, Notice } from '../coverEditor/CoverEditorKit.tsx';
+import { type Picking, PickerLayer, pick, rememberOpener } from '../datePicker/MomentPick.tsx';
 import { Words, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { useArrival } from '../layerHooks.ts';
@@ -69,6 +69,7 @@ export function WhenSheet({
         title: t('eventMessages.dateAndTime'),
         mode,
         field: when,
+        written: (day) => formatEventDate(`${day}T12:00:00Z`, 'UTC', locale, false),
         take: (next) => {
           setWhen(next);
           setWrong(false);

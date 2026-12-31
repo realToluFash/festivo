@@ -1,3 +1,5 @@
+import { calledOff } from '@soirely/domain';
+
 import type { Choice } from '../guestList/guestListRules.ts';
 import {
   type Destination,
@@ -22,7 +24,9 @@ const GUESTS: Partial<Record<Destination, Choice | null>> = {
 };
 
 export function isOver({ event, now }: Told): boolean {
-  return stageOf({ draft: event.status === 'draft', ...event }, now) === 'finished';
+  const dated = { draft: event.status === 'draft', calledOff: calledOff(event), ...event };
+
+  return stageOf(dated, now) === 'finished';
 }
 
 /** The demo of People has the wedding's own team, and shows a member who only views one person more than the Overview counts. */

@@ -1,13 +1,13 @@
 import { type Href, router } from 'expo-router';
 import { useState } from 'react';
-import type { ViewInstance } from 'react-native';
+import { StyleSheet, type ViewInstance } from 'react-native';
 
-import type { EditPart } from '../events/EventsModel.ts';
+import { Behind } from '../Behind.tsx';
 import { EventsShell } from '../events/Route.tsx';
 import type { Choice } from '../guestList/guestListRules.ts';
 import { OverviewPageScreen, type Ways } from '../overviewHome/OverviewHomeScreen.tsx';
 import type { OverviewPage } from '../overviewHome/overviewHomeRules.ts';
-import { type OpenForm, useEventForms } from './StageForms.tsx';
+import { type FormPart, type FormsStart, type OpenForm, useEventForms } from './StageForms.tsx';
 import { guestsHref, isOver, wayTo } from './overviewStagesLinks.ts';
 import { pageShownOf } from './overviewStagesPages.ts';
 import type { StageState } from './overviewStagesRules.ts';
@@ -41,7 +41,7 @@ function guestWays(told: Told): Ways {
 }
 
 function formWays(told: Told, openForm: OpenForm): Ways {
-  const to = (part: EditPart) => (from: ViewInstance | null) => openForm(part, from);
+  const to = (part: FormPart) => (from: ViewInstance | null) => openForm(part, from);
 
   return told.reader.edits
     ? {
@@ -60,14 +60,18 @@ function formWays(told: Told, openForm: OpenForm): Ways {
 interface PageProps {
   page: OverviewPage;
   state: StageState;
+  /** The event it is a page of, where the link names one. */
+  event?: string | null;
+  forms?: FormsStart;
 }
 
 export function StagePage(props: PageProps) {
+  const { state, event = null } = props;
   const [viewer] = useState(() => {
-    const seen = visitNow().events[eventOf(props.state)];
-    if (seen?.state !== props.state) arrive(props.state, null);
+    const seen = visitNow().events[event ?? eventOf(state)];
+    if (seen == null || (event == null && seen.state !== state)) arrive(state, null);
 
-    return toldFor(visitNow(), props.state).reader === VIEWER;
+    return toldFor(visitNow(), state, event).reader === VIEWER;
   });
 
   return viewer ? (
@@ -81,29 +85,39 @@ export function StagePage(props: PageProps) {
   );
 }
 
-function Page({ page, state }: PageProps) {
-  const told = toldFor(useVisit(), state);
+function Page({ page, state, event = null, forms: from }: PageProps) {
+  const told = toldFor(useVisit(), state, event);
   const { id } = told.event;
   const [start] = useState(() => switchesOf(visitNow(), id, told.reader));
-  const { openForm, forms } = useEventForms(told, (change) =>
-    keepVisit(kept(visitNow(), id, { told: change(toldFor(visitNow(), state)) })),
+  const { openForm, forms, covered, dated, fromTop, datesRef } = useEventForms(
+    told,
+    (change) =>
+      keepVisit(kept(visitNow(), id, { told: change(toldFor(visitNow(), state, event)) })),
+    from,
   );
   const onChange = (key: Switch, on: boolean) =>
     keepVisit(switched(visitNow(), id, told.reader, key, on));
 
   return (
     <>
-      <OverviewPageScreen
-        page={page}
-        shown={pageShownOf(told)}
-        switches={{ ...start, onChange }}
-        ways={{
-          ...guestWays(told),
-          ...formWays(told, openForm),
-          'people-team': () => router.push(wayTo('people', told) as Href),
-        }}
-      />
+      <Behind covered={covered} style={styles.fill}>
+        <OverviewPageScreen
+          page={page}
+          shown={pageShownOf(told)}
+          switches={{ ...start, onChange }}
+          ways={{
+            ...guestWays(told),
+            ...formWays(told, openForm),
+            'people-team': () => router.push(wayTo('people', told) as Href),
+          }}
+          notice={dated}
+          fromTop={fromTop}
+          datesRef={datesRef}
+        />
+      </Behind>
       {forms}
     </>
   );
 }
+
+const styles = StyleSheet.create({ fill: { flex: 1 } });

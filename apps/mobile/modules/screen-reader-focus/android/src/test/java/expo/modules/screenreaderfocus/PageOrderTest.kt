@@ -68,15 +68,26 @@ class PageOrderTest {
   @Test
   fun `the first Tab on a page that has just loaded goes to Back`() {
     page.headId = "head"
-    scroll.tag = "scroll view"
-    scroll.isFocusableInTouchMode = true
-    body.visibility = View.GONE
-    layOut()
-    scroll.requestFocus()
-    body.visibility = View.VISIBLE
-    layOut()
+    openOnScrollView()
 
     assertEquals(listOf("scroll view", "Back"), press(times = 1))
+  }
+
+  @Test
+  fun `the first Tab on a page too short to scroll goes to the header too`() {
+    page.headId = "head"
+    shortenPage()
+    openOnScrollView()
+
+    assertEquals(listOf("scroll view", "Back", "card"), press(times = 2))
+  }
+
+  @Test
+  fun `Android skips the header of a page too short to scroll without a page order`() {
+    shortenPage()
+    openOnScrollView()
+
+    assertEquals(listOf("scroll view", "card"), press(times = 1))
   }
 
   @Test
@@ -127,6 +138,52 @@ class PageOrderTest {
     stop("unseen", unseen, 0, 0, 100, 44)
 
     assertEquals(listOf("card", "Kitchen station"), walk(from = card, presses = 1))
+  }
+
+  @Test
+  fun `Tab goes round the scanner through its Back while a result is open`() {
+    openResult()
+    page.headId = "scan.back"
+
+    assertEquals(listOf("Delete", "Back", "card"), walk(from = delete, presses = 2))
+    assertEquals(listOf("card", "Back", "Delete"), walk(from = card, presses = 2, KeyEvent.META_SHIFT_ON))
+  }
+
+  @Test
+  fun `Android goes round an open result and misses Back without a page order`() {
+    openResult()
+
+    assertEquals(listOf("Delete", "card"), walk(from = delete, presses = 1))
+    assertEquals(listOf("card", "Delete"), walk(from = card, presses = 1, KeyEvent.META_SHIFT_ON))
+  }
+
+  /** The scanner with a result open: Back in the page itself, and a scroll view that looks inside itself again both ways. */
+  private fun openResult() {
+    body.removeViewAt(0)
+    layOut()
+    root.removeView(tabBar)
+    root.removeView(back)
+    back.setTag(R.id.view_tag_native_id, "scan.back")
+    page.addView(back, 0)
+    scroll.inside[View.FOCUS_FORWARD] = card
+    scroll.inside[View.FOCUS_BACKWARD] = delete
+  }
+
+  /** Leaves the card and the two rows, as on the Overview held from outside. */
+  private fun shortenPage() {
+    body.removeViewAt(0)
+    body.removeView(pause)
+    body.removeView(delete)
+  }
+
+  private fun openOnScrollView() {
+    scroll.tag = "scroll view"
+    scroll.isFocusableInTouchMode = true
+    body.visibility = View.GONE
+    layOut()
+    scroll.requestFocus()
+    body.visibility = View.VISIBLE
+    layOut()
   }
 
   private fun walk(from: View, presses: Int, modifiers: Int = 0): List<String> {

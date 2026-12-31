@@ -17,16 +17,25 @@ type Edges = readonly [top: number, bottom: number];
 const phone = vi.hoisted(() => ({
   layout: 'phone',
   scale: 1,
+  reader: false,
   edges: {} as Record<string, readonly [number, number]>,
   drawn: {} as Record<string, Record<string, unknown>>,
   texts: [] as Record<string, unknown>[],
   hidden: [] as (string | null)[],
+  takes: null as ((event: object) => boolean) | null,
+  focused: null as ((event: object) => void) | null,
   wentTo: [] as number[],
 }));
 
 vi.mock('react-native', () => {
   const keep = (testID: string | undefined, props: Record<string, unknown>) => {
     if (testID != null) phone.drawn[testID] = props;
+    const { onStartShouldSetResponderCapture: takes, onFocus: focused } = props as {
+      onStartShouldSetResponderCapture?: (event: object) => boolean;
+      onFocus?: (event: object) => void;
+    };
+    if (takes != null) phone.takes = takes;
+    if (focused != null) phone.focused = focused;
   };
   const Box = ({
     children,
@@ -72,6 +81,10 @@ vi.mock('expo-router', () => ({ router: {}, useFocusEffect: () => undefined }));
 vi.mock('expo-localization', () => ({ getLocales: () => [{ languageTag: 'en-GB' }] }));
 vi.mock('../../components/Glyph.tsx', () => ({ Glyph: () => null }));
 vi.mock('../../components/ReadOut.tsx', () => ({ useReadOut: () => undefined }));
+vi.mock('../../components/Screen.tsx', () => ({ useWindowOrigin: () => 0 }));
+vi.mock('../../components/screenReaderFocus.ts', () => ({
+  useScreenReaderOn: () => phone.reader,
+}));
 vi.mock('../../components/Summary.tsx', () => ({}));
 vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 64, tabBarFoot: () => 12 }));
 vi.mock('../../components/settingsShell.ts', () => ({
@@ -96,6 +109,7 @@ vi.mock('../../components/Title.tsx', async () => ({
   useTitleCap: () => ({ cap: 43, onDrawn: undefined }),
 }));
 vi.mock('../events/EventFrame.tsx', () => ({
+  useFrameWord: () => (key: string) => key,
   EventBar: () => null,
   EventSidebar: () => null,
   MoreSheet: () => null,
@@ -106,7 +120,10 @@ vi.mock('../OfflineBandBox.tsx', async () => {
 
   return {
     OfflineBandBox: ({ words, onFitted, testID }: ComponentProps<typeof OfflineBandBox>) => (
-      <View onLayout={({ nativeEvent }) => onFitted?.(nativeEvent.layout.height)} testID={testID}>
+      <View
+        onLayout={({ nativeEvent }) => onFitted?.(nativeEvent.layout.height, 1)}
+        testID={testID}
+      >
         {words}
       </View>
     ),
@@ -136,7 +153,16 @@ const edgesOf = (node: Element): Edges => {
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  Object.assign(phone, { layout: 'phone', scale: 1, edges: {}, drawn: {}, texts: [], wentTo: [] });
+  Object.assign(phone, {
+    layout: 'phone',
+    scale: 1,
+    reader: false,
+    edges: {},
+    drawn: {},
+    texts: [],
+    wentTo: [],
+    takes: null,
+  });
   Object.assign(HTMLElement.prototype, {
     measureInWindow(this: HTMLElement, tell: (...box: number[]) => void) {
       const [top, bottom] = edgesOf(this);
@@ -224,6 +250,52 @@ const flat = (style: unknown): Record<string, unknown> =>
     : ((style || {}) as Record<string, unknown>);
 const seen = () => LINE in phone.drawn && flat(props(LINE).style).opacity !== 0;
 const under = (window: number) => window - 24 - 56;
+
+describe('the foot of the page (sc-190505)', () => {
+  const takes = (pageY: number) => phone.takes?.({ nativeEvent: { pageY } });
+
+  it('takes a touch from its fade down on a phone, wherever that is now', () => {
+    phone.edges = { [FADE]: [528, 640] };
+    draw();
+    expect([takes(527), takes(528)]).toEqual([false, true]);
+    phone.edges = { [FADE]: [464, 640] };
+
+    expect([takes(463), takes(464)]).toEqual([false, true]);
+  });
+
+  it('ends over its fade for a screen reader, and over a message’s bar where it has one', () => {
+    phone.reader = true;
+    draw();
+    expect(flat(props(PAGE).style).marginBottom).toBe(112);
+    draw({ barTop: 150 });
+
+    expect(flat(props(PAGE).style).marginBottom).toBe(150 + 6);
+  });
+
+  it('keeps what a keyboard goes to clear of the name held under the bar', () => {
+    vi.useFakeTimers();
+    draw();
+    lay(LINE, 44);
+    lay(UNDER, under(640));
+    phone.edges = { [FADE]: [528, 640], [PAGE]: [80, 640] };
+    const target = document.createElement('div');
+    Object.assign(target, {
+      measureInWindow: (tell: (...box: number[]) => void) => tell(0, 300, 360, 900),
+    });
+    phone.focused?.({ target });
+    vi.advanceTimersByTime(400);
+    vi.useRealTimers();
+
+    expect(phone.wentTo).toEqual([300 - 80 - 44 - 8]);
+  });
+
+  it.each(['portrait', 'landscape'])('is a page like any other on an iPad, %s', (layout) => {
+    Object.assign(phone, { layout, reader: true });
+    draw();
+
+    expect([phone.takes, flat(props(PAGE).style).marginBottom]).toEqual([null, undefined]);
+  });
+});
 
 describe('the event’s name under the bar (sc-190512)', () => {
   it('is held with 240 points left to scroll in view, and scrolls away with the cover at 239', () => {

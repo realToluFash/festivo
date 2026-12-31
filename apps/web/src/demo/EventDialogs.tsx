@@ -11,6 +11,7 @@ import { type SampleEvent, EVENT_WORDS as W, instantOf, keepCopy } from './event
 import { Glyph } from '../components/Glyph.tsx';
 import { LayersContext, useDeskDialog } from '../layers.ts';
 import { AskOwner, AskSwitches } from './LimitAsk.tsx';
+import { CEILING } from './eventCeiling.ts';
 import { type Owners } from './limitReached.ts';
 import { liftLine, lifterOf, planButtonLabel, planButtonOf } from './planLift.ts';
 import { Ask, Dialog } from '../components/SettingsParts.tsx';
@@ -25,7 +26,6 @@ import { figure } from './guestsWords.ts';
 import { NotBuilt } from './EventParts.tsx';
 import {
   type CopyRefused,
-  CEILING,
   DW,
   OVER_CEILING,
   copyRefusal,

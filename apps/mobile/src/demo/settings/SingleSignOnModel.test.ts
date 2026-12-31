@@ -7,6 +7,7 @@ import {
   fieldProblem,
   firstProblem,
   formProblems,
+  LONG_NAME,
   OKTA,
   picked,
   providerOf,
@@ -40,7 +41,7 @@ import {
 } from './SingleSignOnModel.ts';
 import { SAMPLE } from '../samples.ts';
 import { atSsoDomain, signInOutcome, signInSsoOf, ssoWayFor } from './SingleSignOnSignIn.ts';
-import { SSO_WORDS as W } from './SingleSignOnWords.ts';
+import { NAME_LIMIT, SSO_WORDS as W } from './SingleSignOnWords.ts';
 
 const AT = '10:42';
 const begin = (
@@ -195,6 +196,11 @@ describe('each state a link names', () => {
     expect(begin('required_on').model.required).toBe(true);
     expect(begin('change_confirm').model.ask).toBe('change');
     expect(begin('remove_confirm').model.ask).toBe('remove');
+    expect(begin('remove_confirm_long').model).toMatchObject({
+      ask: 'remove',
+      provider: { name: LONG_NAME },
+    });
+    expect(LONG_NAME.length).toBeLessThanOrEqual(NAME_LIMIT);
     expect(begin('remove_refused').model.refusal).toBe('remove');
     expect(begin('removed').model.toast).toBe(W.removed('Okta'));
     expect(begin('no_domain').model.domainProved).toBe(false);

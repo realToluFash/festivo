@@ -72,6 +72,16 @@ const REASON_KEY: Readonly<Record<Reason, string>> = {
   noEmailOrPhone: 'eventMessages.who.noEmailOrPhone',
 };
 
+export function reachedSaid(
+  t: Say,
+  { reached, people, onItsWay }: Pick<Message, 'reached' | 'people' | 'onItsWay'>,
+): string {
+  return t(onItsWay ? 'eventMessages.reachedSoFar' : 'eventMessages.reached', {
+    count: reached,
+    total: people,
+  });
+}
+
 export function presetWord(t: Say, preset: 'all' | Standing): string {
   return t(preset === 'all' ? 'eventMessages.allGuests' : STANDING_KEY[preset]);
 }
@@ -114,6 +124,15 @@ export function countLine(
     shown: [counted, ...on.map(heldTogether)],
     said: story(t, 'countedOnSaid', { ...values, day: day.format(new Date(asOf)) }),
   };
+}
+
+/** What the band says, as the name of the way to it. */
+export function offlineName({ t, locale }: Read, asOf: string): string {
+  const time = hourOf(asOf);
+
+  return onEarlierDay(asOf)
+    ? story(t, 'offlineOn', { day: formatDay(asOf, locale), time })
+    : story(t, 'offlineAt', { time });
 }
 
 /** Facts that end in a day are too long to go to a line each, so they run on as one, the last dot held to what follows it. */
@@ -464,11 +483,11 @@ export function laterDate({ locale, event }: Speech, at: string): string {
   return formatEventDate(at, event.zone, locale, false);
 }
 
-/** The event a sheet or a question is about: its name and first day, the day never split. */
+/** The event a sheet or a question is about: its name and first day, the day never split and the dot never first on a line. */
 export function eventLine(speech: Speech): string {
   const { name, startsAt } = speech.event;
 
-  return `${name} · ${laterDate(speech, startsAt).replaceAll(' ', '\u00a0')}`;
+  return `${name}\u00a0· ${laterDate(speech, startsAt).replaceAll(' ', '\u00a0')}`;
 }
 
 export function laterTime({ locale, event }: Speech, at: string): string {
@@ -544,13 +563,21 @@ function joinedTo(to: Line, parts: readonly string[]): Line {
   return { shown: [to.shown, ...parts].join(DOT), said: [to.said, ...parts].join('. ') };
 }
 
-export function draftLine(t: Say, written: Written, people: number, saved: readonly Saved[]): Line {
+export function draftLine(
+  { t, locale }: Read,
+  written: Written,
+  people: number,
+  saved: readonly Saved[],
+  alone: string | null = null,
+): Line {
   const unsent = t('eventMessages.notSentYet');
+  const to = alone == null ? rowTo(t, written.to, saved) : paused(toOne(t, alone));
+  const count = alone == null && !hasNoConditionYet(written.to) ? [guestCount(t, people)] : [];
 
-  return joinedTo(
-    rowTo(t, written.to, saved),
-    hasNoConditionYet(written.to) ? [unsent] : [guestCount(t, people), unsent],
-  );
+  return {
+    shown: [to.shown, ...count, unsent].join(DOT),
+    said: `${[to.said, ...count].join(', ')}. ${unsent.charAt(0).toLocaleUpperCase(locale)}${unsent.slice(1)}.`,
+  };
 }
 
 export function titleOr(t: Say, title: string): string {

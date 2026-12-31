@@ -78,6 +78,7 @@ import { Pill } from './SettingsParts.tsx';
 import { RowList, TextAction } from './Summary.tsx';
 import { Text } from './Text.tsx';
 import { useCoverStatusBar } from './Welcome.tsx';
+import { useScrollsIfTall } from './useScrollsIfTall.ts';
 import { useShownTitle } from './useShownTitle.ts';
 
 const SIDE_PANEL = 420;
@@ -698,6 +699,7 @@ export function ScannerView({
   const phoneStacked = stacked && kind === 'phone';
   const [stackedBottom, setStackedBottom] = useState(0);
   const [phoneRoom, setPhoneRoom] = useState(0);
+  const sideScrolls = useScrollsIfTall();
   const [permission, requestPermission] = useCameraPermissions();
   const [shownScan, setShownScan] = useState<Shown | null>(null);
   const [undoable, setUndoable] = useState<ReadonlySet<string>>(new Set());
@@ -901,6 +903,8 @@ export function ScannerView({
           )}
         </View>
         <ScrollView
+          {...sideScrolls}
+          testID="scan.sidePanel"
           style={styles.sidePanel}
           contentContainerStyle={[styles.sideBody, { paddingTop: insets.top + 22 }]}
         >

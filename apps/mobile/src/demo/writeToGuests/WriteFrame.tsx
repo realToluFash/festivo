@@ -1,9 +1,10 @@
-import { type Href, router, usePreventRemove } from 'expo-router';
-import { type ReactNode, useMemo, useState } from 'react';
+import { usePreventRemove } from 'expo-router';
+import { type ComponentProps, type ReactNode, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Glyph } from '../../components/Glyph.tsx';
+import { useReadOut } from '../../components/ReadOut.tsx';
 import {
   type Shell,
   ShellContext,
@@ -15,22 +16,27 @@ import { useSystemBack } from '../../components/useSystemBack.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { startOf } from '../assistant/assistantModel.ts';
 import { AssistantProvider } from '../assistant/AssistantState.tsx';
+import { BandOver, type Steps, useBandOver } from '../BandPlace.tsx';
 import { EventBar, EventSidebar, MoreSheet, useFrameWord } from '../events/EventFrame.tsx';
 import type { Shown } from '../events/EventsModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
 import { AREA_WORDS } from '../events/EventsWords.ts';
 import { FOOT_FADE } from '../guestList/footFade.ts';
-import { OfflineBand } from '../guestList/GuestListFrame.tsx';
+import { Band } from '../guestList/GuestListFrame.tsx';
 import { ListSpeech } from '../guestList/GuestListSpeech.tsx';
+import { listWords } from '../guestList/guestListWords.ts';
+import { Measured } from '../Measured.tsx';
 import { AreaStrip } from '../overviewStages/AreaStrip.tsx';
 import { BarWords, Dots, Mark } from '../overviewStages/StageMarks.tsx';
-import { EVENTS_HREF } from '../overviewStages/overviewStagesRules.ts';
+import { useBehind } from '../overviewStages/useBehind.ts';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { useAssistantWord } from '../overviewStages/useAssistantWord.ts';
+import { PhoneFoot, TabFade } from '../phoneFoot.tsx';
 import { Landscape } from '../settings/Frame.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
-
-const PAGE_ACTIONS = 'Page actions';
+import { FIELD_MOST, smallBand } from './composerFit.ts';
+import type { Watched } from './useTriesAgain.ts';
+import { story } from './writeWords.ts';
 
 export type Area = Extract<AreaKey, 'messages' | 'guests'>;
 
@@ -51,8 +57,11 @@ const NO_WAYS = {};
 const NOWHERE = () => undefined;
 const atOnce = (way: () => void) => way();
 
-function toEvents(): void {
-  router.dismissTo(EVENTS_HREF as Href);
+/** What a phone's page has standing over the tabs, on a fade of its own. */
+export interface FrameFoot {
+  tall: number;
+  image: string;
+  children: ReactNode;
 }
 
 interface FrameProps {
@@ -61,12 +70,22 @@ interface FrameProps {
   now: Date;
   /** A page opened over the list on a phone: the bar's way back names the list. */
   backToList: (() => void) | null;
+  /** That way back in other words, for a page that was not opened from the list. */
+  backWords?: { name: string; said: string } | undefined;
+  /** The page has a phone to itself: its way back over it, and no tabs. */
+  alone?: boolean;
+  over?: FrameFoot | null;
   /** Where the page was opened from, for an event's own guests: the app's Back in place of Events. */
   leave?: (() => void) | undefined;
   /** The event's other areas that are drawn, by their word. */
   ways?: Readonly<Record<string, () => void>> | undefined;
   offlineAsOf?: string | null;
   onRetry?: (() => void) | undefined;
+  /** A Try again is out. */
+  busy?: boolean;
+  /** The last Try again found no connection. */
+  still?: boolean;
+  watched?: Watched | undefined;
   onArea: (area: Area) => void;
   onElse: (what: string) => void;
   /** While `holds`, every way off the page is handed to `ask` in place of being taken. */
@@ -90,10 +109,16 @@ function Framed({
   shown,
   now,
   backToList,
+  backWords,
+  alone = false,
+  over = null,
   leave,
   ways = NO_WAYS,
   offlineAsOf = null,
   onRetry = NOWHERE,
+  busy = false,
+  still = false,
+  watched,
   onArea,
   onElse,
   holds = false,
@@ -106,7 +131,9 @@ function Framed({
   const [more, setMore] = useState(false);
   const { worded, widthOf } = useAssistantWord();
   const word = useFrameWord();
+  const opener = useBehind();
   const phone = layout === 'phone';
+  const bare = phone && alone;
   const side = useGutter();
   const shell = useShell();
   const held = useMemo<Shell>(
@@ -126,7 +153,7 @@ function Framed({
   };
   const out =
     leave == null
-      ? { name: word('events'), said: word('backToEvents'), go: () => ask(toEvents) }
+      ? { name: opener.name, said: opener.heard, go: () => ask(opener.onPress) }
       : { name: t('frame.back'), said: t('frame.back'), go: () => ask(leave) };
   const behind =
     backToList == null
@@ -134,11 +161,28 @@ function Framed({
       : {
           name: word('messages'),
           said: t('outsideEvent.backTo', { name: word('messages') }),
+          ...backWords,
           go: backToList,
         };
   useSystemBack(true, behind.go);
+  useReadOut(offlineAsOf == null ? null : listWords(language).offlineWords(offlineAsOf));
+  const { band, steps, measured } = useSteps(
+    offlineAsOf == null
+      ? null
+      : {
+          asOf: offlineAsOf,
+          side: layout === 'portrait' ? tokens.space3xl : side,
+          busy,
+          status: still ? story(t, 'stillOffline') : undefined,
+          laterStatus: story(t, 'stillOffline'),
+          onRetry,
+          ...watched,
+        },
+    !phone,
+  );
+  const bandOver = useBandOver(band, { steps });
 
-  const page = (
+  const drawn = (
     <View style={styles.page}>
       <View
         style={{
@@ -164,7 +208,7 @@ function Framed({
               {behind.name}
             </BarWords>
           </Pressable>
-          <View style={styles.ends}>
+          <View style={[styles.ends, bare && styles.gone]}>
             <Pressable
               key={worded ? 'word' : 'mark'}
               onPress={() => onElse(t('assistant.title'))}
@@ -185,10 +229,10 @@ function Framed({
               )}
             </Pressable>
             <Pressable
-              onPress={() => onElse(PAGE_ACTIONS)}
+              onPress={() => onElse(t('guestPageWriting.more'))}
               style={({ pressed }) => [styles.round, pressed && styles.pressed]}
               accessibilityRole="button"
-              accessibilityLabel={PAGE_ACTIONS}
+              accessibilityLabel={t('guestPageWriting.more')}
               testID="demo.write.actions"
             >
               <Dots />
@@ -208,19 +252,20 @@ function Framed({
       <View style={layout !== 'portrait' && styles.gone}>
         <AreaStrip chosen={area} word={word} onArea={toArea} testID="demo.write.area" />
       </View>
-      {offlineAsOf != null && (
-        <ListSpeech language={language}>
-          <OfflineBand
-            asOf={offlineAsOf}
-            side={layout === 'portrait' ? tokens.space3xl : side}
-            onRetry={onRetry}
-          />
-        </ListSpeech>
-      )}
-      <View style={styles.grow}>{children}</View>
-      {phone && (
+      <ListSpeech language={language}>
+        {measured}
+        <BandOver over={bandOver}>
+          <View style={styles.grow}>{children}</View>
+        </BandOver>
+      </ListSpeech>
+      {phone && (over != null || !bare) && (
         <>
-          <View style={styles.fade} pointerEvents="none" />
+          <TabFade {...(over != null && { image: over.image })} />
+          {over?.children}
+        </>
+      )}
+      {phone && !bare && (
+        <>
           <EventBar
             bottom={tabBarFoot(insets.bottom)}
             at={AREA_WORDS[area]}
@@ -237,6 +282,9 @@ function Framed({
         </>
       )}
     </View>
+  );
+  const page = (
+    <PhoneFoot tall={!phone ? null : (over?.tall ?? (bare ? 0 : FOOT_FADE))}>{drawn}</PhoneFoot>
   );
 
   if (phone) return page;
@@ -259,13 +307,7 @@ function Framed({
             badge={null}
             without={undefined}
             loading={false}
-            behind={{
-              name: word('events'),
-              short: word('events'),
-              heard: word('backToEvents'),
-              screen: 'events',
-              onPress: () => ask(toEvents),
-            }}
+            behind={{ ...opener, onPress: () => ask(opener.onPress) }}
           />
         </ShellContext.Provider>
       }
@@ -273,6 +315,59 @@ function Framed({
       {page}
     </Landscape>
   );
+}
+
+const UNTOLD = { full: 0, small: 0, laterFull: 0, laterSmall: 0 };
+
+/** The band as it is over the page, and beside a box that is typed in as small as that box’s own words: each is measured there, wherever it stands, with the words it has at first and those of a failed try. */
+function useSteps(props: ComponentProps<typeof Band> | null, pane: boolean) {
+  const [tall, setTall] = useState(UNTOLD);
+  const [hasFailed, setHasFailed] = useState(false);
+  // Kept until the band goes, or each new try would move it back.
+  const failed = props != null && (hasFailed || props.status != null);
+  if (failed !== hasFailed) setHasFailed(failed);
+  const band = props == null ? null : <Band {...props} />;
+  if (props == null || !pane) return { band, steps: undefined, measured: null };
+  const { asOf, side, laterStatus, onRetry } = props;
+  const laid = { asOf, side, onRetry };
+  const told = (which: keyof typeof UNTOLD) => (high: number, rows: number) =>
+    setTall((was) => ({
+      ...was,
+      [which]: which === 'small' || which === 'laterSmall' ? smallBand(high, rows) : high,
+    }));
+  const longerFull = Math.max(tall.full, tall.laterFull);
+  const steps: Steps | undefined = Object.values(tall).every((high) => high > 0)
+    ? {
+        // Another size draws Try again anew, so the smaller one is taken before a try and not by its failure.
+        full: failed || Number.isFinite(tall.small) ? longerFull : tall.full,
+        small: failed ? Math.max(tall.small, tall.laterSmall) : tall.small,
+        smaller: <Band {...props} most={FIELD_MOST} />,
+      }
+    : undefined;
+
+  return {
+    band,
+    steps,
+    measured: (
+      <Measured>
+        <Band {...laid} onFitted={told('full')} testID="demo.write.band.full" />
+        <Band {...laid} most={FIELD_MOST} onFitted={told('small')} testID="demo.write.band.small" />
+        <Band
+          {...laid}
+          status={laterStatus}
+          onFitted={told('laterFull')}
+          testID="demo.write.band.laterFull"
+        />
+        <Band
+          {...laid}
+          status={laterStatus}
+          most={FIELD_MOST}
+          onFitted={told('laterSmall')}
+          testID="demo.write.band.laterSmall"
+        />
+      </Measured>
+    ),
+  };
 }
 
 const styles = StyleSheet.create({
@@ -317,13 +412,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: 22,
     backgroundColor: tokens.colorCard,
-  },
-  fade: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: FOOT_FADE,
-    backgroundImage: BOARD.footFade,
   },
 });

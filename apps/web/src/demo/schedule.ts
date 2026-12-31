@@ -163,7 +163,6 @@ export const RW = {
   noCourse: 'No course',
   courseHelp: 'While it is linked, the menu shows this item’s start as the course’s served time.',
   courseList: 'Courses on the menu',
-  courseTag: (name: string) => `Course · ${name}`,
   served: (time: string) => `served ${time}`,
   linkedTo: (title: string) => `linked to ${title}`,
   moveAsk: (course: string, other: string) => `${course} is linked to ${other}.`,
@@ -771,6 +770,8 @@ export type Panel = { kind: 'add' } | { kind: 'edit'; id: string } | null;
 
 export interface ScheduleStart {
   name: string;
+  /** sc-220063: the running day, so the Schedule / Run of show switch shows as the page opens. */
+  running?: boolean;
   items: Item[];
   days: readonly string[];
   day: string;
@@ -1004,12 +1005,21 @@ export function narrowItems(): Item[] {
 const narrow = (name: string, over: Partial<ScheduleStart> = {}): ScheduleStart =>
   start({ ...longCourse(LONG_PT, name), items: narrowItems(), ...over });
 
+/** sc-220062's rows from 641 to 720 px: plain, a long course name, a short one that fits, and a long title with a long hyphenated owner. */
+const cardItems = (): Item[] => [
+  ...narrowItems().filter((one) => ['plain', 'course'].includes(one.id)),
+  item('short', 'Cake', '2026-11-06T19:15', 15, null, 'Ngozi Obi', 'Aunt', { course: 'k3' }),
+  ...narrowItems().filter((one) => one.id === 'long'),
+];
+
 /** The table's own words as the product writes them, so the demo is measured on the real lengths (sc-216033). */
 export function tableWords(locale: string): {
   starts: string;
   item: string;
   fixed: string;
   shown: string;
+  move: string;
+  courseTag: (name: string) => string;
   marks: Readonly<Record<Mark, string>>;
 } {
   const t = i18next.getFixedT(locale.slice(0, 2));
@@ -1019,7 +1029,28 @@ export function tableWords(locale: string): {
     item: t('schedule.item'),
     fixed: t('schedule.fixed'),
     shown: t('schedule.shown'),
+    move: t('runMove.move'),
+    courseTag: (name) => t('schedule.courseTag', { name }),
     marks: { done: t('runView.done'), running: t('night.now'), skipped: t('night.rowSkipped') },
+  };
+}
+
+/** The breadcrumb's and the switch's words as the product writes them, so 320 px is measured on the real lengths (sc-220063). */
+export function crumbWords(locale: string): {
+  crumb: string;
+  events: string;
+  title: string;
+  run: string;
+  views: string;
+} {
+  const t = i18next.getFixedT(locale.slice(0, 2));
+
+  return {
+    crumb: t('schedule.crumb'),
+    events: t('schedule.events'),
+    title: t('schedule.title'),
+    run: t('runView.title'),
+    views: t('night.switch'),
   };
 }
 
@@ -1249,8 +1280,12 @@ const STATES = {
   narrowReadOnly: () => narrow('The same rows, read only', { manage: false }),
   narrowNight: () =>
     narrow('The same rows on the night: two done, one running, one skipped', {
+      running: true,
       marks: { plain: 'done', pills: 'running', course: 'skipped', late: 'done' },
     }),
+  card: () => narrow('Four rows inside the card, with Move', { items: cardItems() }),
+  cardReadOnly: () =>
+    narrow('The same four rows, read only', { items: cardItems(), manage: false }),
   courseEmpty: () => editingLate({ name: 'Editing Late food, Course empty: No course' }),
   coursePicker: () =>
     editingLate({
@@ -1840,6 +1875,16 @@ export const SCHEDULE_PAGES: readonly { name: string; states: readonly DemoLink[
   {
     name: 'At 320, nothing scrolls sideways and words stay whole (sc-216033)',
     states: (['narrow', 'narrowReadOnly', 'narrowNight'] as const).flatMap((state) => [
+      link(state),
+      ...(['es-ES', 'fr-FR', 'pt-BR'] as const).map((locale) => ({
+        to: scheduleAt(state, `locale=${locale}`),
+        name: `${STATES[state]().name}, in ${locale}`,
+      })),
+    ]),
+  },
+  {
+    name: 'At 641, 680 and 720, long rows stay inside the card (sc-220062)',
+    states: (['card', 'cardReadOnly'] as const).flatMap((state) => [
       link(state),
       ...(['es-ES', 'fr-FR', 'pt-BR'] as const).map((locale) => ({
         to: scheduleAt(state, `locale=${locale}`),

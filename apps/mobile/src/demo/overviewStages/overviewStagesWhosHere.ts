@@ -15,6 +15,7 @@ import {
   timeWords,
   vacancies,
 } from './overviewStagesRules.ts';
+import type { Jewel } from './overviewStagesTokens.ts';
 
 export const WHOS_WORDS = {
   stations: 'Stations',
@@ -184,6 +185,13 @@ export function standingCounts(rows: readonly StationRow[]): Record<Standing, nu
 
 export type PadGroup = 'nobody' | 'missing' | 'staffed' | 'none';
 
+export const GROUP_JEWEL: Record<PadGroup, Jewel | null> = {
+  nobody: 'ruby',
+  missing: 'topaz',
+  staffed: null,
+  none: null,
+};
+
 /** The iPad's lists of stations: the Overview's own vacancies, with somebody missing, staffed, and the ones nobody is due on, which ask for nothing. A list with no station is left out. */
 export function padGroups(
   rows: readonly StationRow[],
@@ -215,12 +223,47 @@ export interface PersonRow {
   call: boolean;
   addMobile: boolean;
   cover: string | null;
+  /** Their station, while nobody at all is on it. */
+  nobodyOn: string | null;
 }
 
 export interface People {
   notHere: readonly PersonRow[];
   missed: readonly PersonRow[];
   here: readonly PersonRow[];
+}
+
+export type Filter = 'everyone' | keyof People;
+
+export const FILTERS: readonly { key: Filter; words: string; jewel: Jewel | null }[] = [
+  { key: 'everyone', words: WHOS_WORDS.everyone, jewel: null },
+  { key: 'notHere', words: WHOS_WORDS.notHere, jewel: 'topaz' },
+  { key: 'missed', words: WHOS_WORDS.didnt, jewel: 'slate' },
+  { key: 'here', words: WHOS_WORDS.here, jewel: 'emerald' },
+];
+
+const LISTS: readonly { key: keyof People; title: string }[] = [
+  { key: 'notHere', title: WHOS_WORDS.notHere },
+  { key: 'missed', title: WHOS_WORDS.didnt },
+  { key: 'here', title: WHOS_WORDS.here },
+];
+
+export function filterCounts(people: People): Record<Filter, number> {
+  const { notHere, missed, here } = people;
+
+  return {
+    everyone: notHere.length + missed.length + here.length,
+    notHere: notHere.length,
+    missed: missed.length,
+    here: here.length,
+  };
+}
+
+/** The lists of people a filter leaves, a list with nobody in it left out. */
+export function listsOf(people: People, filter: Filter) {
+  return LISTS.map((list) => ({ ...list, people: people[list.key] })).filter(
+    (list) => (filter === 'everyone' || filter === list.key) && list.people.length > 0,
+  );
 }
 
 /** The roster as Who's here lists it on an iPad: those due and not here, the longest late first; those whose shift ended with no clock-in; and those here, the latest in first. */
@@ -232,6 +275,7 @@ export function peopleOf(
 ): People {
   const names = staffNames(staff);
   const { notHere, missed } = staffFacts(staff, now);
+  const empty = vacancies(staff, now).map((one) => one.station);
   const row = (one: Staffer, more: Partial<PersonRow>): PersonRow => ({
     id: one.id,
     initials: initialsOf(one.name),
@@ -245,6 +289,7 @@ export function peopleOf(
     call: false,
     addMobile: false,
     cover: null,
+    nobodyOn: null,
     ...more,
   });
   const find = (id: string) => staff.find((one) => one.id === id);
@@ -272,6 +317,7 @@ export function peopleOf(
             call: mobile,
             addMobile: covers && !mobile,
             cover: covers ? one.station : null,
+            nobodyOn: one.station != null && empty.includes(one.station) ? one.station : null,
           }),
         ];
       }),
@@ -314,7 +360,16 @@ export function whosHereView(to: Destination, phone: boolean, told: Told): WhosV
   return to === 'whosHere' && !phone ? 'people' : null;
 }
 
-/** The states this page has its own link for, each a fresh start: the boards' state, the roster before any move, and the three with people of one name. */
+/** The states only this page draws, for an iPad at the accessibility sizes. */
+export const ONE_PANE_STATES = [
+  'dayLongLate',
+  'dayCoverOpen',
+  'dayCoverLong',
+  'dayNarrow',
+  'dayNarrowCoverOffline',
+] as const;
+
+/** The states this page has its own link for, each a fresh start: the boards' state, the roster before any move, the three with people of one name, and an iPad's at the accessibility sizes. */
 export const WHOS_STATES = [
   'dayVacated',
   'day',
@@ -322,10 +377,27 @@ export const WHOS_STATES = [
   'daySameName',
   'dayCoverNames',
   'daySameAll',
+  ...ONE_PANE_STATES,
 ] as const;
 
-export function whosHereStateHref(state: StageState): string {
-  return `/demo/overview-stages-whos-here?state=${state}`;
+/** Where a link opens this page: Cover's button clear of the fade, or the end of what is open. */
+export type WhosAt = 'cover' | 'end';
+
+export function whosAtOf(at: string | undefined): WhosAt | null {
+  return at === 'cover' || at === 'end' ? at : null;
+}
+
+export function whosHereStateHref(
+  state: StageState,
+  { view, at }: { view?: WhosView; at?: WhosAt } = {},
+): string {
+  return [
+    `/demo/overview-stages-whos-here?state=${state}`,
+    view == null ? null : `view=${view}`,
+    at == null ? null : `at=${at}`,
+  ]
+    .filter((part) => part != null)
+    .join('&');
 }
 
 export function whosHereHref(event: string, view: WhosView): string {

@@ -12,9 +12,11 @@ import { OWNER, type Waits, toldLineOf, waitsCheckOf } from './CheckWaits.ts';
 import { BigButton } from '../../components/messages/BigButton.tsx';
 import { ChannelTick } from './Composers.tsx';
 import { UnconfirmedSend } from '../../components/messages/UnconfirmedSend.tsx';
-import { UNSURE_SEND_WORDS, unsureLine } from './UnsureSend.ts';
+import { REFUSED_WORDS, UNSURE_SEND_WORDS, unsureLine } from './UnsureSend.ts';
 import { MessageGlyph } from './MessageMarks.tsx';
-import { type Draft, dayWords, quietOf, shownCheckOf } from './MessagesModel.ts';
+import { UNSURE_SCHEDULE_WORDS, chosenShown } from './UnsureSchedule.ts';
+import type { Language } from './Unconfirmed.ts';
+import { type Draft, type Moment, dayWords, quietOf, shownCheckOf } from './MessagesModel.ts';
 import { BALANCE } from './MessagesSample.ts';
 import { type ResendTicks, type ResendView, resendSaysOf } from './Reach.ts';
 import { QuietLine } from '../../components/messages/QuietLine.tsx';
@@ -69,12 +71,49 @@ function Rising({ children }: { children: ReactNode }) {
   );
 }
 
+function notScheduled(why: 'offline' | 'refused', at: Moment, locale: string): string {
+  const day = dayWords(at.date, locale);
+
+  return why === 'offline'
+    ? say.notScheduledOffline(day, at.time)
+    : say.notScheduledRefused(day, at.time);
+}
+
+/** sc-219202: the chosen time over an unanswered or unconfirmed Schedule, in the event's time zone. */
+function ChosenTime({ at, language, locale }: { at: Moment; language: Language; locale: string }) {
+  const words = UNSURE_SCHEDULE_WORDS[language];
+  const day = dayWords(at.date, language === 'en' ? locale : language);
+  const line = say.inZone(day, at.time, words.zone);
+
+  return (
+    <View
+      style={styles.chosen}
+      accessible
+      accessibilityLabel={`${words.dateAndTime}, ${line}`}
+      testID="messages.check.chosen"
+    >
+      <View style={styles.chosenMark}>
+        <Glyph name="calendar" size={15} ink={tokens.colorInkSecondary} weight={2.2} />
+      </View>
+      <Text
+        size={14}
+        weight="semibold"
+        accessible={false}
+        style={[styles.line, styles.figures, styles.chosenLine]}
+      >
+        {line}
+      </Text>
+    </View>
+  );
+}
+
 /** Check it before it goes: a card in the conversation, never a dialog over it. */
 export function CheckCard({
   draft,
   locale,
   headRef,
   goRef,
+  laterRef,
   onGo,
   onLater,
   onChange,
@@ -96,6 +135,7 @@ export function CheckCard({
   onWithout?: (drops: readonly ChannelKey[]) => void;
   headRef?: Ref<TextHandle>;
   goRef?: Ref<ViewInstance> | undefined;
+  laterRef?: Ref<ViewInstance> | undefined;
   statusRef?: Ref<ViewInstance> | undefined;
   onCheckStatus?: () => void;
   onGo: () => void;
@@ -113,8 +153,15 @@ export function CheckCard({
   const unsure = draft.unsure;
   // An unconfirmed send may already have spent, so the check stops saying what one will cost.
   const costs = unsure == null && check.told.length > 0 && check.nobody !== true;
+  const chosen = chosenShown(draft);
   const notSent =
-    draft.going === 'offline' ? W.sendOffline : draft.going === 'refused' ? W.sendRefused : null;
+    draft.chosen != null && (draft.going === 'offline' || draft.going === 'refused')
+      ? notScheduled(draft.going, draft.chosen, locale)
+      : draft.going === 'offline'
+        ? W.sendOffline
+        : draft.going === 'refused'
+          ? REFUSED_WORDS[draft.refusedIn ?? 'en']
+          : null;
 
   return (
     <Rising>
@@ -197,6 +244,7 @@ export function CheckCard({
         />
       )}
       {quiet != null && <QuietLine line={quiet} testID="messages.check.quiet" />}
+      {chosen != null && <ChosenTime at={chosen.at} language={chosen.language} locale={locale} />}
       {unsure != null ? (
         <UnconfirmedSend
           line={unsureLine(unsure)}
@@ -217,6 +265,7 @@ export function CheckCard({
           {at == null ? (
             <>
               <TextAction
+                ref={laterRef}
                 label={W.later}
                 onPress={onLater}
                 off={answering}
@@ -435,6 +484,9 @@ const styles = StyleSheet.create({
   },
   cant: { gap: 3 },
   waits: { gap: tokens.spaceXs },
+  chosen: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
+  chosenMark: { paddingTop: tokens.spaceHair },
+  chosenLine: { flex: 1, minWidth: 0 },
   ask: {
     width: '100%',
     maxWidth: 520,

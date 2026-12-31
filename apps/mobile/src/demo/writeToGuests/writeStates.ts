@@ -12,7 +12,10 @@ import {
   type EventFacts,
   ADDED,
   ASKS,
+  ASKS_MORE,
+  ASKS_MOST,
   BALANCE,
+  BEGUN,
   CHOSEN,
   EVENT,
   SAVED,
@@ -90,12 +93,42 @@ export const BOARD_OF = {
   'one-guest-check': null,
   'one-guest-long-name': null,
   'two-guests': null,
+  'typing-one': null,
+  'typing-one-long-name': null,
+  'typing-one-long-message': null,
+  'typing-chosen': null,
+  'typing-matching': null,
+  'typing-offline': null,
+  'typing-still-offline': null,
+  unsent: null,
+  'unsent-titled': null,
+  'unsent-long-name': null,
+  'unsent-chosen': null,
+  'unsent-empty': null,
+  'unsent-greeting': null,
+  'unsent-greeting-alone': null,
+  'unsent-link': null,
+  'unsent-address': null,
+  'unsent-long-word': null,
 } as const;
 /** Drawn with a guest’s page, by its numbers (sc-190519). */
 export const DRAWN_THERE = {
   'one-guest': '47, 48, 50 and 51',
   'one-guest-check': '49',
   'two-guests': '56',
+  'typing-one': '169 and 170',
+  'typing-one-long-name': '171',
+  'typing-one-long-message': '172',
+  'typing-chosen': '173 and 174',
+  'typing-matching': '173 and 174',
+  'typing-offline': '173 and 174',
+  unsent: '189',
+  'unsent-titled': '190',
+  'unsent-long-name': '191',
+  'unsent-chosen': '192',
+  'unsent-empty': '193',
+  'unsent-greeting': '198',
+  'unsent-greeting-alone': '199',
 } as const;
 /** Drawn again since: once the event was named on them, and once the credits said what they cover. */
 export const DRAWN_AGAIN = {
@@ -125,8 +158,8 @@ export interface Start {
   area: 'messages' | 'guests';
   /** The Messages list opens part-way down. */
   scrolled: boolean;
-  /** The box's words have the caret, with the keyboard up. */
-  typing: boolean;
+  /** The box's words have the caret, with the keyboard up: on a phone, or wherever it is. */
+  typing: boolean | 'anywhere';
   /** To opens at the guests to tick, with these words in its search. */
   choosing: string | null;
   goesAt: string;
@@ -134,6 +167,10 @@ export interface Start {
   event?: EventFacts;
   /** The check opens where it ends. */
   atEnd?: boolean;
+  /** When its guests were last counted: it opens with no connection. */
+  offlineAsOf?: string;
+  /** How many times Try again finds none before it does. */
+  fails?: number;
 }
 
 export const COMING: To = { kind: 'preset', preset: 'coming' };
@@ -183,8 +220,10 @@ const BLANK: Message = {
   sentAt: SENT_AT,
   people: 64,
   reached: 0,
+  onItsWay: false,
   told: [],
   waits: [],
+  outcome: null,
   turn: 0,
   cameFrom: { written: SHUTTLES, draft: null, scheduled: null },
 };
@@ -228,11 +267,25 @@ const UNFINISHED: Draft = {
   written: { ...FRESH, wire: WIRE },
 };
 const FIRST: Draft = { id: 'draft-1', written: SHUTTLES };
+const begun = (wire: string, title = '', ids: readonly string[] = ['abimbola-lawal']): Start => ({
+  ...BASE,
+  flow: {
+    ...GOES_LATER,
+    made: 1,
+    drafts: [{ id: 'draft-1', written: { ...FRESH, to: { kind: 'chosen', ids }, title, wire } }],
+  },
+});
 const TICKED: To = { kind: 'chosen', ids: CHOSEN };
 const asking = (...ids: readonly string[]): Written => ({
   ...FRESH,
   to: { kind: 'chosen', ids },
   wire: ASKS,
+});
+
+const keysUp = (part: Partial<Written>, more: Partial<Flow> = {}): Start => ({
+  ...BASE,
+  flow: composing({ ...FRESH, wire: ASKS_MORE, ...part }, more),
+  typing: 'anywhere',
 });
 
 const LONGEST: Start = {
@@ -404,6 +457,16 @@ export const STARTS: Readonly<Record<StateKey, () => Start>> = {
     flow: composing(asking('abimbola-lawal', 'abena-owusu')),
     typing: true,
   }),
+  'typing-one': () => keysUp({ to: asking('abimbola-lawal').to }),
+  'typing-one-long-name': () => keysUp({ to: asking('chief-mrs-folasade-okonkwo-williams').to }),
+  'typing-one-long-message': () => keysUp({ to: asking('abimbola-lawal').to, wire: ASKS_MOST }),
+  'typing-chosen': () => keysUp({ to: TICKED }),
+  'typing-matching': () => keysUp({ to: { kind: 'filter', conditions: CONDITIONS } }),
+  'typing-offline': () => ({
+    ...keysUp({ to: { kind: 'preset', preset: 'noReply' } }, { refusals: Number.MAX_SAFE_INTEGER }),
+    offlineAsOf: '2026-10-23T23:58',
+  }),
+  'typing-still-offline': () => ({ ...STARTS['typing-offline'](), fails: 2 }),
   'walk-in': () => ({
     ...BASE,
     flow: composing(FRESH, {
@@ -413,4 +476,14 @@ export const STARTS: Readonly<Record<StateKey, () => Start>> = {
       sheet: 'to',
     }),
   }),
+  unsent: () => begun(BEGUN.asks),
+  'unsent-titled': () => begun(BEGUN.kitchen, 'Your reply by Thursday'),
+  'unsent-long-name': () => begun(BEGUN.kitchen, '', ['chief-mrs-folasade-okonkwo-williams']),
+  'unsent-chosen': () => begun(BEGUN.shuttle, '', CHOSEN),
+  'unsent-empty': () => begun(''),
+  'unsent-greeting': () => begun(BEGUN.greets),
+  'unsent-greeting-alone': () => begun(BEGUN.greetingAlone),
+  'unsent-link': () => begun(BEGUN.link),
+  'unsent-address': () => begun(BEGUN.address),
+  'unsent-long-word': () => begun(BEGUN.longWord),
 };

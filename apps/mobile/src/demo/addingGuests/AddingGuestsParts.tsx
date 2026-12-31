@@ -1,7 +1,6 @@
 import { callingCode, countryChoices } from '@soirely/domain';
 import { type ReactNode, type Ref, type RefObject, useMemo, useRef, useState } from 'react';
 import {
-  Pressable,
   type StyleProp,
   StyleSheet,
   type TextInputInstance,
@@ -27,6 +26,7 @@ import {
   useStacked,
   useTextScale,
 } from '../overviewStages/StageMarks.tsx';
+import { Pressable } from '../pressedRow.tsx';
 import { WholeLine, Wording } from '../WholeLine.tsx';
 import type { Jewel } from '../overviewStages/overviewStagesTokens.ts';
 import { useSpeech } from './AddingGuestsSpeech.tsx';

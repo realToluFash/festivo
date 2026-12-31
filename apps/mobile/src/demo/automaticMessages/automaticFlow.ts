@@ -15,11 +15,21 @@ import {
   warningsOf,
 } from './automaticPaid.ts';
 import { type Load, arrived, asksFor } from './automaticPreview.ts';
-import type { Message, Paid, Switch } from './automaticRules.ts';
-import type { Start } from './automaticStates.ts';
+import { isCounted } from './automaticReceipt.ts';
+import { type Message, type Paid, type Setup, type Switch, withReplyBy } from './automaticRules.ts';
+import type { Meanwhile, Start } from './automaticStates.ts';
+import {
+  type Who,
+  type WhoAct,
+  type WhoLanded,
+  checked,
+  leaveWho,
+  openedAt,
+  stepWho,
+} from './automaticWhoFlow.ts';
 
 export type Layer =
-  | { kind: 'rules' }
+  | { kind: 'rules' | 'filter' | 'lists' }
   | { kind: 'replyBy'; opens?: Opens | undefined; saving: Saving; day: string | null }
   | { kind: 'preview'; message: Message; channel: Channel | null; read: Load; rules: boolean }
   | {
@@ -54,6 +64,13 @@ export interface Flow {
   dated: boolean;
   /** The next save of the reply-by date does not come through. */
   losesDate: boolean;
+  /** Who it reached stands over the page it was opened from. */
+  who: Who | null;
+  whoLanded: WhoLanded | null;
+  /** The next send to one guest again does not go. */
+  losesSend: boolean;
+  /** What the last check before a resend will find others did. */
+  meanwhile: Meanwhile | null;
   /** Never goes back, so that an answer to an earlier read is not taken for this one's. */
   reads: number;
 }
@@ -68,12 +85,17 @@ export type Act =
   | { do: 'preview' | 'channels'; message: Message }
   | { do: 'tab'; channel: Channel }
   | { do: 'read'; key: string; ok: boolean }
-  | { do: 'credits'; credits: number };
+  | { do: 'credits'; credits: number }
+  | { do: 'report'; sent: Pick<Setup, 'now' | 'event' | 'guests' | 'written'> }
+  | { do: 'filter' | 'lists' }
+  | { do: 'who'; act: WhoAct };
 
 /** The read a state opens part-way through, which no answer comes to. */
 export const HELD = 'held';
 
-function opened({ setup, sheet }: Start): Layer | null {
+function opened({ setup, sheet, who }: Start): Layer | null {
+  if (who?.filter === true) return { kind: 'filter' };
+  if (who?.resend?.lists === true) return { kind: 'lists' };
   if (sheet == null || sheet.kind === 'rules') return sheet;
   if (sheet.kind === 'replyBy')
     return { kind: 'replyBy', opens: sheet.opens, saving: sheet.saving ?? 'none', day: null };
@@ -101,8 +123,7 @@ const channelsOf = (setup: Live['setup'], message: Message, kept = {}): Layer =>
 
 export function startFlow(start: Start): Flow {
   const { setup, troubles, asking, screen, loading, saving = {}, loses = [] } = start;
-
-  return {
+  const flow: Flow = {
     live: { ...startLive(setup), troubles, asking, saving, loses },
     screen,
     loading,
@@ -111,8 +132,14 @@ export function startFlow(start: Start): Flow {
     untold: [],
     dated: start.dated === true,
     losesDate: start.losesDate === true,
+    who: openedAt(setup, start.who),
+    whoLanded: null,
+    losesSend: start.losesSend === true,
+    meanwhile: start.meanwhile ?? null,
     reads: 0,
   };
+
+  return start.who?.resend?.checked === true ? checked(flow) : flow;
 }
 
 export const covers = ({ layer, live }: Flow): boolean => layer != null || live.asking != null;
@@ -170,13 +197,20 @@ export function reduce(was: Flow, act: Act): Flow {
 }
 
 function step(was: Flow, act: Act): Flow {
-  const flow = LEAVES.includes(act.do) ? withLive(was, letGo(was.live)) : was;
+  const opensWho = act.do === 'who' && act.act.do === 'open';
+  const flow = opensWho || LEAVES.includes(act.do) ? withLive(was, letGo(was.live)) : was;
   const { live, layer } = flow;
   switch (act.do) {
     case 'open':
-      return { ...flow, screen: 'timeline' };
+      return { ...leaveWho(flow), screen: 'timeline' };
     case 'messages':
-      return { ...flow, screen: 'messages', layer: null, dated: false, live: answer(live, false) };
+      return leaveWho({
+        ...flow,
+        screen: 'messages',
+        layer: null,
+        dated: false,
+        live: answer(live, false),
+      });
     case 'rules':
       return { ...flow, layer: { kind: 'rules' } };
     case 'close':
@@ -222,6 +256,26 @@ function step(was: Flow, act: Act): Flow {
       return layer?.kind === 'preview'
         ? { ...flow, layer: { ...layer, read: arrived(layer.read, act.key, act.ok) } }
         : flow;
+    case 'filter':
+      return flow.who == null ? flow : { ...flow, layer: { kind: 'filter' } };
+    case 'lists': {
+      const { says, found, waits } = flow.who?.resend ?? {};
+
+      return says != null && found != null && waits == null && isCounted(says, found)
+        ? { ...flow, layer: { kind: 'lists' } }
+        : flow;
+    }
+    case 'who':
+      return stepWho(flow, act.act);
+    case 'report': {
+      const left = leaveWho(flow);
+      const setup = { ...left.live.setup, ...act.sent };
+
+      return stepWho(
+        { ...left, live: { ...left.live, setup } },
+        { do: 'open', receipt: 'written', from: 'messages' },
+      );
+    }
     case 'credits':
       return live.setup.credits === act.credits
         ? flow
@@ -229,13 +283,13 @@ function step(was: Flow, act: Act): Flow {
   }
 }
 
-/** What is on top closes first: the question, then a sheet, then the timeline. */
+/** What is on top closes first: the question, then a sheet, then a resend, then who it reached, then the timeline. */
 function stepBack(flow: Flow): Flow {
   if (flow.live.asking != null) return { ...flow, live: answer(flow.live, false) };
+  if (flow.layer != null) return { ...flow, layer: null };
+  if (flow.who?.resend != null) return stepWho(flow, { do: 'resendBack' });
 
-  return flow.layer == null
-    ? { ...flow, screen: 'messages', dated: false }
-    : { ...flow, layer: null };
+  return flow.who == null ? { ...flow, screen: 'messages', dated: false } : leaveWho(flow);
 }
 
 /** The timeline is worked out from the setup, so the date is all that changes. */
@@ -249,7 +303,7 @@ function landDate(flow: Flow): Flow {
     ...flow,
     layer: null,
     dated: true,
-    live: { ...live, setup: { ...live.setup, replyBy: layer.day } },
+    live: { ...live, setup: withReplyBy(live.setup, layer.day) },
   };
 }
 

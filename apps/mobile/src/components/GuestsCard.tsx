@@ -7,6 +7,7 @@ import type { CardTag, Shown } from '../kit/eventsList.ts';
 import { tokens } from '../theme/tokens.ts';
 import { CardBackdrop, PhaseShape } from './EventCard.tsx';
 import { eventColour } from './EventMesh.tsx';
+import { HeardAsOne } from './HeardAsOne.tsx';
 import { type MarkKind, ReplyMark } from './ReplyMark.tsx';
 import {
   type CardSize,
@@ -56,7 +57,8 @@ export function GuestsCard({
   /** The quieter second step beside the first: Make live on an empty Draft (sc-46879). */
   also?: StepProps | null;
 }) {
-  return (
+  const { t } = useTranslation();
+  const card = (
     <SummaryCard
       size={CARD_SIZE[kind]}
       height={GUESTS_CARD_HEIGHT[kind]}
@@ -84,6 +86,21 @@ export function GuestsCard({
       )}
     </SummaryCard>
   );
+
+  // TalkBack stops on a whole card in a scroll view, so a count that is its own stop inside it is heard twice.
+  if (step != null || also != null || heading) return card;
+
+  const counted =
+    arrived == null
+      ? says
+      : t('checkIn.count', { count: arrived.attended, expected: arrived.expected });
+  return (
+    <HeardAsOne
+      said={[...tags.map((tag) => tag.word), counted, ...(line == null ? [] : [line])].join('. ')}
+    >
+      {card}
+    </HeardAsOne>
+  );
 }
 
 /** "41 of 98" large and "arrived" smaller, read as one line, as the demo's door card draws it. */
@@ -91,10 +108,9 @@ function ArrivedCount({ attended, expected }: { attended: number; expected: numb
   const { t } = useTranslation();
 
   return (
-    <View
+    <HeardAsOne
+      said={t('checkIn.count', { count: attended, expected })}
       style={styles.count}
-      accessible
-      accessibilityLabel={t('checkIn.count', { count: attended, expected })}
       testID="guests.card.arrived"
     >
       <Text size={40} weight="bold" accessible={false} style={[styles.white, styles.big]}>
@@ -103,7 +119,7 @@ function ArrivedCount({ attended, expected }: { attended: number; expected: numb
       <Text size={17} weight="semibold" accessible={false} style={styles.white}>
         {t('checkIn.countWord', { count: attended })}
       </Text>
-    </View>
+    </HeardAsOne>
   );
 }
 

@@ -86,10 +86,13 @@ vi.mock('react-native-safe-area-context', () => ({
 vi.mock('../../components/Screen.tsx', async () => ({
   SETTLED_MS: 0,
   ScreenScroll: (await import('react')).createContext(null),
+  useWindowOrigin: () => 0,
 }));
 vi.mock('../../components/screenReaderFocus.ts', () => ({
   moveScreenReaderFocus: (view: HTMLElement | null) =>
     device.focus.push(view?.dataset.testid ?? view?.textContent ?? 'nothing'),
+  moveTabletKeys: () => undefined,
+  useScreenReaderOn: () => false,
 }));
 vi.mock('../../components/ReadOut.tsx', () => ({ readOut: () => undefined }));
 vi.mock('../../components/keyboardWatch.ts', () => ({ putKeysAway: () => undefined }));
@@ -155,6 +158,10 @@ vi.mock('../automaticMessages/AutomaticRules.tsx', () => ({
   DeliveryRules: () => <div data-testid="rules" />,
 }));
 vi.mock('../automaticMessages/AutomaticSheet.tsx', () => ({ AutomaticSheet: Drawn }));
+vi.mock('../automaticMessages/AutomaticWho.tsx', () => ({ WhoReached: () => null }));
+vi.mock('../automaticMessages/AutomaticWhoFoot.tsx', () => ({
+  useWhoFoot: () => ({ room: 0, foot: null }),
+}));
 vi.mock('../automaticMessages/AutomaticSummary.tsx', async (whole) => {
   const real = await whole<{ AutomaticSummary: typeof AutomaticSummary }>();
 

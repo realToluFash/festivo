@@ -315,6 +315,13 @@ final readonly class BillingAccountMoves
 
         if (Plan::Free === $leaving->getPlan()) {
             $this->entityManager->wrapInTransaction(function () use ($leaving, $side, $user, $account, $now): void {
+                $this->entityManager->refresh($leaving, LockMode::PESSIMISTIC_WRITE);
+
+                // Held or just paid, a purchase is billed by the provider to the account it would leave (sc-220799).
+                if (null !== $leaving->getUnconfirmedPurchase() || Plan::Free !== $leaving->getPlan()) {
+                    throw new ApiException(ErrorCode::PlanChangeUnavailable, 'billing.plan_change_unavailable');
+                }
+
                 $this->carryOut($leaving, $this->ownAccountFor($leaving), ChangedBy::member($user->getId()), $now);
                 $this->record(self::LEAVE_CHOSEN, self::LEAVE_CHOSEN_HERE, $leaving->getOrganisation(), $side, $user);
                 $this->tell(MoveNotice::Left, $leaving, $account, null);
@@ -390,7 +397,7 @@ final readonly class BillingAccountMoves
             $subscription = $move->getSubscription();
 
             if (null === $move->getDueAt()) {
-                if (!self::open($subscription)) {
+                if (self::joinsNow($subscription) || !self::open($subscription)) {
                     $this->settled($move);
                 }
 
@@ -450,7 +457,13 @@ final readonly class BillingAccountMoves
     {
         $connection = $this->entityManager->getConnection();
         $grants = Type\vec(Type\shape(['id' => Type\string(), 'left' => Type\int()]))->coerce($connection->fetchAllAssociative(
-            'SELECT id, amount - used AS left FROM included_credit_grants WHERE organisation_id = :organisation AND billing_account_id = :from AND lapsed_at IS NULL ORDER BY period_start FOR UPDATE',
+            <<<'SQL'
+                SELECT g.id, g.amount - g.used - (SELECT COALESCE(SUM(h.credits), 0) FROM included_credit_holds h WHERE h.included_credit_grant_id = g.id)::int AS left
+                FROM included_credit_grants g
+                WHERE g.organisation_id = :organisation AND g.billing_account_id = :from AND g.lapsed_at IS NULL
+                ORDER BY g.period_start
+                FOR UPDATE OF g
+                SQL,
             ['organisation' => $organisation->getId()->toRfc4122(), 'from' => $from->getId()->toRfc4122()],
         ));
 
@@ -635,11 +648,11 @@ final readonly class BillingAccountMoves
 
     private static function joinsNow(Subscription $subscription): bool
     {
-        return Plan::Free === $subscription->getPlan() || null === $subscription->getPeriodEnd();
+        return null === $subscription->getUnconfirmedPurchase() && (Plan::Free === $subscription->getPlan() || null === $subscription->getPeriodEnd());
     }
 
     private static function open(Subscription $subscription): bool
     {
-        return SubscriptionStatus::PastDue === $subscription->getStatus() || SubscriptionStatus::ReadOnly === $subscription->getStatus();
+        return null !== $subscription->getUnconfirmedPurchase() || SubscriptionStatus::PastDue === $subscription->getStatus() || SubscriptionStatus::ReadOnly === $subscription->getStatus();
     }
 }

@@ -8,6 +8,7 @@ import {
   visibleLength,
 } from '@soirely/domain';
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Keyboard,
   Platform,
@@ -25,7 +26,7 @@ import { EventNotice } from '../../components/EventNotice.tsx';
 import { focusChecked, focusRefused } from '../../components/Field.tsx';
 import { fieldChecked } from '../../components/focusedField.ts';
 import { DoneLine, Legend, SheetBody, SheetLayer } from '../../components/FormLayers.tsx';
-import { BoxField, type Picking, PickerLayer, pick } from '../../components/MomentPick.tsx';
+import { BoxField } from '../../components/MomentPick.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
 import {
@@ -54,6 +55,8 @@ import {
 import { WholeCoverPreview } from './HostCardEdit.tsx';
 import { ORGANISATION, TYPE_WORDS, ZONES, currencyRows } from './EventsSample.ts';
 import { currencyShown, zoneCityOf } from './readableLabels.ts';
+import { dateTitle } from '../datePicker/dateTitle.ts';
+import { type Picking, PickerLayer, pick, rememberOpener } from '../datePicker/MomentPick.tsx';
 import { ZoneChoices } from '../zoneRow/ZoneLists.tsx';
 import { heldZoneName, ZONE_LISTS } from '../zoneRow/zoneRows.ts';
 import { zonesAtStart } from './startOffsets.ts';
@@ -119,6 +122,7 @@ export function NewEventScreen({
   assist?: AssistState | null;
   onNotOpen?: (() => void) | undefined;
 }) {
+  const { t: translate } = useTranslation();
   const insets = useSafeAreaInsets();
   const gap = useEditGap();
   const [drafted] = useState(() =>
@@ -296,12 +300,19 @@ export function NewEventScreen({
   };
 
   const city = zoneCityOf(typed.timeZone);
-  const pickStart = (mode: 'date' | 'time') =>
+  const titleOver = (mode: 'date' | 'time', none: string) => {
+    if (mode === 'date') return dateTitle(translate, { city, zone: typed.timeZone, locale, none });
+
+    return city == null ? none : say.timesIn(city);
+  };
+  const pickStart = (mode: 'date' | 'time') => {
+    if (mode === 'date') rememberOpener(startRef);
     pick(
       {
-        title: city == null ? W.starts : say.timesIn(city),
+        title: titleOver(mode, W.starts),
         mode,
-        field: typed.start.date === '' ? { date: '2027-03-13', time: '18:00' } : typed.start,
+        field: typed.start,
+        opensOn: { date: '2027-03-13', time: '18:00' },
         take: (next) => {
           const before = draftOf(typed);
           const after = startMoved(
@@ -321,17 +332,15 @@ export function NewEventScreen({
       },
       setPicking,
     );
-  const pickEnd = (mode: 'date' | 'time') =>
+  };
+  const pickEnd = (mode: 'date' | 'time') => {
+    if (mode === 'date') rememberOpener(endRef);
     pick(
       {
-        title: city == null ? W.ends : say.timesIn(city),
+        title: titleOver(mode, W.ends),
         mode,
-        field:
-          typed.end.date === ''
-            ? typed.start.date === ''
-              ? { date: '2027-03-13', time: '23:00' }
-              : typed.start
-            : typed.end,
+        field: typed.end,
+        opensOn: typed.start.date === '' ? { date: '2027-03-13', time: '23:00' } : typed.start,
         take: (next) => {
           assistant?.touch('end');
           change({ end: next });
@@ -341,6 +350,7 @@ export function NewEventScreen({
       },
       setPicking,
     );
+  };
   const pickedFirst = useRef(false);
   useEffect(() => {
     if (start !== 'newAden' || pickedFirst.current) return;

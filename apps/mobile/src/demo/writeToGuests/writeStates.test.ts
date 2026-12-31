@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { checkFor, heldNotices, unsaved, writtenTo } from './writeFlow.ts';
+import { checkFor, heldNotices, reduce, unsaved, writtenTo } from './writeFlow.ts';
 import { totalsOf } from './writeRules.ts';
 import {
   BOARD_OF,
@@ -79,6 +79,24 @@ describe('the states', () => {
       [true, moved, moved],
       [true, moved, moved],
     ]);
+  });
+
+  it('opens typing to each audience with words the check would take', () => {
+    const people = (
+      [
+        'typing-one',
+        'typing-one-long-name',
+        'typing-one-long-message',
+        'typing-chosen',
+        'typing-matching',
+      ] as const
+    ).map((state) => {
+      const { flow, typing } = STARTS[state]();
+
+      return [writtenTo(flow).length, typing, reduce(flow, { do: 'send' }).sheet];
+    });
+
+    expect(people).toEqual([1, 1, 1, 3, 31].map((count) => [count, 'anywhere', 'check']));
   });
 
   it('has the walk-in event’s five guests and four to write to', () => {

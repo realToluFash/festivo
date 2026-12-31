@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  CHECK_REST,
   HOLD_STARTS,
   type HoldEvent,
+  checkPageAt,
+  checkScrollsWhole,
   holdAfter,
   messageFootScrollTop,
   settleTo,
   subjectTopAt,
   toHeadAt,
+  writingPageAt,
 } from './checkSettle.ts';
 
 const after = (...events: HoldEvent[]) => events.reduce(holdAfter, HOLD_STARTS);
@@ -250,5 +254,47 @@ describe('Send refused by the composer, the whole page scrolling (lead, on #6239
 
   it('changes nothing upright', () => {
     expect(settleTo({ ...writing, hold: after(atHead) })).toBe('end');
+  });
+});
+
+describe('On a tablet on its side at larger text the check scrolls with To and the message box (sc-216731)', () => {
+  const at = { content: 1400, height: 500, streamAt: 200 };
+
+  it('scrolls as one page from 1.35, while the check is open and only on its side', () => {
+    expect(checkScrollsWhole(true, true, 1.35)).toBe(true);
+    expect(checkScrollsWhole(true, true, 3.12)).toBe(true);
+    expect(checkScrollsWhole(true, true, 1.3)).toBe(false);
+    expect(checkScrollsWhole(true, false, 2)).toBe(false);
+    expect(checkScrollsWhole(false, true, 2)).toBe(false);
+  });
+
+  it('opens at the check, below To', () => {
+    expect(checkPageAt({ ...at, held: { top: 14, foot: 700 }, atFoot: false })).toBe(214);
+  });
+
+  it('brings the foot of the check, where the refusal is, clear of the pane’s edge', () => {
+    const y = checkPageAt({ ...at, held: { top: 14, foot: 700 }, atFoot: true });
+    expect(y).toBe(200 + 700 + CHECK_REST - 500);
+  });
+
+  it('stays at the top where the check’s foot is in view already, and never scrolls past the end', () => {
+    expect(checkPageAt({ ...at, held: { top: 14, foot: 200 }, atFoot: true })).toBe(0);
+    expect(checkPageAt({ ...at, content: 600, held: { top: 390, foot: 390 }, atFoot: false })).toBe(
+      100,
+    );
+  });
+
+  it('waits until it is measured', () => {
+    expect(checkPageAt({ ...at, held: null, atFoot: false })).toBeNull();
+    expect(checkPageAt({ ...at, height: 0, held: { top: 0, foot: 9 }, atFoot: true })).toBeNull();
+  });
+
+  it('keeps the box written in above the keys, or its Subject when the box is taller than the view', () => {
+    const page = { content: 1400, height: 400 };
+    expect(writingPageAt({ ...page, footAt: 1100, subject: false })).toBe(1000);
+    expect(writingPageAt({ ...page, footAt: 1100, subject: true })).toBe(1000);
+    expect(writingPageAt({ ...page, footAt: 800, subject: false })).toBe(1000);
+    expect(writingPageAt({ ...page, footAt: 800, subject: true })).toBe(800);
+    expect(writingPageAt({ ...page, height: 0, footAt: 800, subject: true })).toBeNull();
   });
 });

@@ -54,6 +54,8 @@ import {
   hasMessageWords,
   keepWaitingNew,
   latestWaitingNew,
+  type LeaveMessages,
+  waitingNewId,
   type WaitingNewMessage,
   deletedGroups,
   groupsOf,
@@ -162,6 +164,7 @@ import {
   wasRefused,
   watchRefused,
 } from '../../kit/messagesRefused.ts';
+import { newsLeft } from '../../kit/messagesLeft.ts';
 import { refusesAtOnce } from '../../kit/messagesStop.ts';
 import {
   type Reminder,
@@ -211,6 +214,7 @@ import {
   settleTo,
   subjectTopAt,
   toHeadAt,
+  checkScrollsWhole,
 } from '../../kit/checkSettle.ts';
 import { hiddenAtFoot, phoneOnItsSide } from '../../kit/keyboard.ts';
 import { onItsSideTyping } from '../../kit/createWalk.ts';
@@ -319,6 +323,7 @@ import { ToAudience } from './ToAudience.tsx';
 import { chipWords, refusalLine } from '../../kit/whoWords.ts';
 import { toldAtSend } from '../../kit/toldAtSend.ts';
 import { useAudienceMatch } from './useAudienceMatch.ts';
+import { useCheckPage } from './useCheckPage.ts';
 import { PhoneBar } from './PhoneBar.tsx';
 import { OverFrame, OverTabs } from '../FrameOverlay.tsx';
 import { Pushed } from './Pushed.tsx';
@@ -402,6 +407,8 @@ type Open =
       openedOnCancel?: boolean;
       countdownFocus?: string | undefined;
       newCountdown?: GuestMessageDetails | undefined;
+      /** New's check, kept on a phone's screen until this message's page is drawn over it (sc-203546). */
+      check?: Draft | undefined;
       resend?: { id: string; channels: GuestMessageChannel[] } | undefined;
     }
   /** Who it reached of one message, `of` the conversation it is in. */
@@ -430,7 +437,7 @@ type Step =
 
 type DraftRefusal = { words: string; figuresFailed?: true };
 
-interface Draft {
+export interface Draft {
   /** A follow-up, written under the conversation's first message: it goes to whom that message went (sc-3942). */
   follows: { id: string; people: number } | null;
   written: Written;
@@ -475,6 +482,8 @@ const NEW_DRAFT: Draft = {
 
 /** The check greyed while Soirely answers its Send to {count} people. */
 const waits = (step: Step) => step.kind === 'check' && answering(step.going);
+
+const ignoreNavBottom = () => undefined;
 
 const unsureOf = (draft: Draft | null) =>
   draft?.step.kind === 'check' ? draft.step.going?.unsure : undefined;
@@ -593,6 +602,7 @@ export function EventMessages({
   opens,
   remind,
   onReminded,
+  fromPicks = false,
   onLeaveReminder,
   offline = null,
   moved = null,
@@ -613,11 +623,13 @@ export function EventMessages({
   onReplyBy?: ((opener: RefObject<ViewInstance | null>) => void) | undefined;
   /** The conversation it opens on, from the toast after Make live's Send them (sc-3971). */
   opens?: string | undefined;
-  /** The guest a New message opens with alone chosen, from Send reminder on their details (sc-155983). */
-  remind: string | null;
+  /** The guests a New message opens with chosen: one from Send reminder on their details (sc-155983), or the party leads from Write to them on the Menu (sc-216604). */
+  remind: readonly string[] | null;
   /** The reminder is open, so it isn't opened again. */
   onReminded: () => void;
-  /** Back from the reminder, to the guest's details it was opened from. */
+  /** Opened by Write to them: what is written waits in Messages when the host goes back to the Menu. */
+  fromPicks?: boolean;
+  /** Back from the reminder, to the guest's details or the Menu it was opened from. */
   onLeaveReminder: () => void;
   /** Now working in ‹name›. once a link from another organisation moved the account here, until the person moves on (sc-133431). */
   moved?: Switched | null;
@@ -720,11 +732,11 @@ export function EventMessages({
     takenDraft.current = null;
   }, [draft]);
   const [reminder, setReminder] = useState<Reminder>(null);
-  const [remindedOf, setRemindedOf] = useState<string | null>(null);
+  const [remindedOf, setRemindedOf] = useState<readonly string[] | null>(null);
   if (remind != null && remind !== remindedOf) {
     setRemindedOf(remind);
     if (writes) {
-      setDraft({ ...NEW_DRAFT, written: { ...BLANK, to: { kind: 'chosen', ids: [remind] } } });
+      setDraft({ ...NEW_DRAFT, written: { ...BLANK, to: { kind: 'chosen', ids: [...remind] } } });
       setOpen({ kind: 'new' });
       setReminder({ at: 'draft' });
     }
@@ -772,10 +784,31 @@ export function EventMessages({
   useEffect(() => forgetFocusAtZero, []);
   useEffect(() => forgetQueued, []);
 
-  const [waitingNews, setWaitingNews] = useState<readonly WaitingNewMessage<Draft>[]>([]);
+  const [waitingNews, setWaitingNews] = useState<readonly WaitingNewMessage<Draft>[]>(() =>
+    newsLeft.of(event.id),
+  );
+  const keepForMessages = useEffectEvent((leave: LeaveMessages<Draft>) => {
+    if (!fromPicks) return;
+    const written =
+      open?.kind === 'new' &&
+      draft != null &&
+      draft.follows == null &&
+      !waits(draft.step) &&
+      !draft.scheduling &&
+      hasMessageWords(draft.written.subject, draft.written.message);
+    leave(
+      written
+        ? keepWaitingNew(waitingNews, { id: draft.rowId ?? waitingNewId(), draft })
+        : waitingNews,
+    );
+  });
+  useEffect(() => {
+    const leave = newsLeft.taken(event.id);
+
+    return () => keepForMessages(leave);
+  }, [event.id]);
   /** Counted so each refusal brings the kept attempts back, for when access returns (sc-217042). */
   const [refusals, setRefusals] = useState(0);
-  const nextRow = useRef(0);
   const lookingUp = useRef(new Set<string>());
   const [thisPage] = useState(() => ({}));
   /** What Check status found, said as its record opens and before focus moves to it. */
@@ -856,6 +889,8 @@ export function EventMessages({
   const key = useRef<SendKey | null>(null);
   const headRef = useRef<TextHandle>(null);
   const checkRef = useRef<TextHandle>(null);
+  // The record's title takes headRef while the check is still mounted, whose later unmount would clear it.
+  const givingWayHeadRef = useRef<TextHandle>(null);
   const confirmRef = useRef<ViewInstance>(null);
   const focusHandoff = useRef<string>(null);
   useEffect(
@@ -933,18 +968,19 @@ export function EventMessages({
   const phoneLandscape = phoneOnItsSide({ phone, ...frame });
   const paneSide = kind === 'tabletLandscape' ? 28 : 24;
   const [asks] = useState(latestAsks);
-  const writingTo = draft?.written.to ?? ALL_GUESTS;
+  const givingWay = open?.kind === 'message' ? open.check : undefined;
+  const newDraft = open?.kind === 'new' ? draft : (givingWay ?? null);
+  const writtenNow = (givingWay ?? draft)?.written;
+  const writingTo = writtenNow?.to ?? ALL_GUESTS;
   const textsReach = useTextsReach(
     event.id,
     writingTo,
-    draft != null && open?.kind === 'new',
-    draft?.written.channels ?? [],
+    newDraft != null,
+    writtenNow?.channels ?? [],
   );
   const counted = useAudienceMatch(
     event.id,
-    draft != null && open?.kind === 'new' && writingTo.kind === 'conditions'
-      ? writingTo.conditions
-      : null,
+    newDraft != null && writingTo.kind === 'conditions' ? writingTo.conditions : null,
     offline == null,
   );
   const groups = groupsOf(book, counted.match?.conditions ?? []);
@@ -1381,7 +1417,7 @@ export function EventMessages({
     if (draft == null) return;
     if (open?.kind === 'new' && draft.follows == null) {
       if (hasMessageWords(draft.written.subject, draft.written.message)) {
-        const id = draft.rowId ?? `new:${++nextRow.current}`;
+        const id = draft.rowId ?? waitingNewId();
         setWaitingNews((was) => keepWaitingNew(was, { id, draft }));
       }
       setLater((was) => (was?.for === 'new' ? null : was));
@@ -1482,7 +1518,7 @@ export function EventMessages({
   useReadOut(forbidden ? `${t('forbidden.title')}. ${t('forbidden.body')}` : null, {
     interrupts: true,
   });
-  // A reminder goes back to its guest from the iPad's panes upright too; on its side the sidebar's Guests does (sc-155983).
+  // A reminder goes back to its guest from the iPad's panes upright too; on its side the sidebar's Guests does (sc-155983), or Menu for Write to them (sc-216604).
   const goesBack = !forbidden && (pushes || (kind === 'tabletPortrait' && leavesReminder));
   const backLabel = t(
     open?.kind === 'reached' || queueFrom != null || leavesReminder
@@ -1494,7 +1530,7 @@ export function EventMessages({
       ? ''
       : `${open.kind}.${open.kind === 'person' ? open.key : (openId ?? sentDay ?? '')}`;
   const latestBack = useRef(back);
-  const ownBar = phone && open?.kind === 'new';
+  const ownBar = phone && (open?.kind === 'new' || givingWay != null);
 
   useEffect(() => {
     latestBack.current = back;
@@ -2011,6 +2047,7 @@ export function EventMessages({
         openedOnCancel: counts,
         countdownFocus,
         newCountdown: countdown,
+        check: phone ? (currentDraft.current ?? undefined) : undefined,
       });
       if (countdownFocus == null) {
         setTimeout(() => moveScreenReaderFocus(cancelRefOf(id).current), SETTLED_MS);
@@ -3269,7 +3306,7 @@ export function EventMessages({
                 id: first.id,
                 nativeID: messageRowFocusId(row.id),
                 title: messageTitle(t, first),
-                titleLines: first.kind === 'change' ? 0 : 1,
+                titleLines: first.kind === 'change' || first.state === 'sent' ? 0 : 1,
                 ...(unconfirmedPreview ?? shownAt(counting, heard)),
                 ref,
                 selected,
@@ -3784,6 +3821,98 @@ export function EventMessages({
     />
   );
 
+  const newPage =
+    newDraft == null ? null : (
+      <NewPage
+        key={newDraft.rowId}
+        phone={phone}
+        landscape={kind === 'tabletLandscape'}
+        paneSide={phone ? null : paneSide}
+        offline={offline}
+        onBack={() => latestBack.current?.()}
+        backLabel={backLabel}
+        onNavBottom={givingWay == null ? setNavBottom : ignoreNavBottom}
+        draft={newDraft}
+        picks={picks}
+        onPicks={setPicks}
+        counts={counts}
+        limits={limits}
+        headRef={givingWay == null ? headRef : givingWayHeadRef}
+        checkRef={checkRef}
+        confirmRef={confirmRef}
+        chipRef={chipRef}
+        sendRef={sendRef}
+        subjectRef={subjectRef}
+        bodyRef={bodyRef}
+        focusMessageRef={focusMessageRef}
+        insertRef={insertRef}
+        previewOff={previewOff}
+        preview={
+          previewing == null || people == null ? null : (
+            <MessagePreview
+              event={event}
+              people={people}
+              previewing={previewing}
+              subject={newDraft.written.subject}
+              wire={newDraft.written.message}
+              now={now}
+              columns={kind === 'tabletLandscape'}
+              phone={phone}
+              onChoose={(who) =>
+                setPreviewing((was) => (was == null ? was : previewChosen(was, who)))
+              }
+              onRetry={offline == null ? retryPreview : null}
+              onAnswer={onAnswer}
+            />
+          )
+        }
+        onEdit={editAgain}
+        onWrite={write}
+        onCaret={(at) => {
+          caret.current = at;
+        }}
+        onInsert={openInsert}
+        onPreview={openPreview}
+        onSend={check}
+        stopped={stopLine}
+        onSendPreviewed={() => {
+          editAgain();
+          check();
+        }}
+        onGo={(without) => send(newDraft.written, without)}
+        onChannels={tick}
+        reach={textsReach}
+        billing={organisation != null && roleHolds(organisation, 'billing.manage')}
+        event={event}
+        onLater={() => openLater('new', null)}
+        laterRef={laterRef}
+        onCheckStatus={checkStatus}
+        statusRef={statusRef}
+        onChangeIt={changeIt}
+        miniTo={chip(newDraft.written.to)}
+        refusals={composerRefusals}
+        sendRefusals={sendRefusals}
+        to={{
+          chip: chip(newDraft.written.to),
+          refused: toRefused,
+          refusals: toRefusals,
+          picker: {
+            eventId: event.id,
+            book,
+            groups,
+            guests,
+            counted,
+            unloaded,
+            trying,
+            addresses: roleHolds(event, 'guests.manage'),
+            onBook: setBook,
+            onChooseNone: chooseNone,
+            onRetry: tryAgain,
+          },
+        }}
+      />
+    );
+
   let page = null;
 
   if (open?.kind === 'automatic')
@@ -3901,7 +4030,7 @@ export function EventMessages({
           billing={billing}
           closed={closedWords}
           head={header}
-          bottom={phone ? Math.max(insets.bottom, tokens.spaceLg) : tokens.spaceLg}
+          bottom={phone ? Math.max(insets.bottom, tokens.spaceLg) : 0}
           gutter={phone ? tokens.spaceXxl : 0}
           onChanged={again}
           onResend={(channels) => setOpen({ ...open, resend: channels })}
@@ -3936,96 +4065,7 @@ export function EventMessages({
           )}
         </ScrollView>
       );
-  } else if (open?.kind === 'new' && draft != null)
-    page = (
-      <NewPage
-        key={draft.rowId}
-        phone={phone}
-        landscape={kind === 'tabletLandscape'}
-        offline={offline}
-        onBack={() => latestBack.current?.()}
-        backLabel={backLabel}
-        onNavBottom={setNavBottom}
-        draft={draft}
-        picks={picks}
-        onPicks={setPicks}
-        counts={counts}
-        limits={limits}
-        headRef={headRef}
-        checkRef={checkRef}
-        confirmRef={confirmRef}
-        chipRef={chipRef}
-        sendRef={sendRef}
-        subjectRef={subjectRef}
-        bodyRef={bodyRef}
-        focusMessageRef={focusMessageRef}
-        insertRef={insertRef}
-        previewOff={previewOff}
-        preview={
-          previewing == null || people == null ? null : (
-            <MessagePreview
-              event={event}
-              people={people}
-              previewing={previewing}
-              subject={draft.written.subject}
-              wire={draft.written.message}
-              now={now}
-              columns={kind === 'tabletLandscape'}
-              phone={phone}
-              onChoose={(who) =>
-                setPreviewing((was) => (was == null ? was : previewChosen(was, who)))
-              }
-              onRetry={offline == null ? retryPreview : null}
-              onAnswer={onAnswer}
-            />
-          )
-        }
-        onEdit={editAgain}
-        onWrite={write}
-        onCaret={(at) => {
-          caret.current = at;
-        }}
-        onInsert={openInsert}
-        onPreview={openPreview}
-        onSend={check}
-        stopped={stopLine}
-        onSendPreviewed={() => {
-          editAgain();
-          check();
-        }}
-        onGo={(without) => send(draft.written, without)}
-        onChannels={tick}
-        reach={textsReach}
-        billing={organisation != null && roleHolds(organisation, 'billing.manage')}
-        event={event}
-        onLater={() => openLater('new', null)}
-        laterRef={laterRef}
-        onCheckStatus={checkStatus}
-        statusRef={statusRef}
-        onChangeIt={changeIt}
-        miniTo={chip(draft.written.to)}
-        refusals={composerRefusals}
-        sendRefusals={sendRefusals}
-        to={{
-          chip: chip(draft.written.to),
-          refused: toRefused,
-          refusals: toRefusals,
-          picker: {
-            eventId: event.id,
-            book,
-            groups,
-            guests,
-            counted,
-            unloaded,
-            trying,
-            addresses: roleHolds(event, 'guests.manage'),
-            onBook: setBook,
-            onChooseNone: chooseNone,
-            onRetry: tryAgain,
-          },
-        }}
-      />
-    );
+  } else if (open?.kind === 'new' && newPage != null) page = newPage;
   else if (open?.kind === 'person')
     page = (
       <PersonConversation
@@ -4499,6 +4539,7 @@ export function EventMessages({
             size={26}
             weight="bold"
             accessibilityRole="header"
+            style={styles.reachedName}
           >
             {title}
           </Text>
@@ -4548,7 +4589,7 @@ export function EventMessages({
               closed={closedWords}
               head={reachedHead}
               headRef={phone && !noRecipientsLeft ? undefined : headRef}
-              bottom={phone ? Math.max(insets.bottom, tokens.spaceLg) : tokens.spaceLg}
+              bottom={phone ? Math.max(insets.bottom, tokens.spaceLg) : 0}
               gutter={phone ? tokens.spaceXxl : 0}
               onChanged={again}
               onResend={(channels) =>
@@ -4855,6 +4896,13 @@ export function EventMessages({
     phone &&
     page != null &&
     (open?.kind === 'message' || open?.kind === 'reached' || open?.kind === 'person');
+  const underPushed = pushedOpen ? (givingWay == null ? null : newPage) : page;
+  const newBoxAtRest = newDraft != null && !keysUp && (previewing == null || people == null);
+  const pageFoot = newBoxAtRest ? tokens.spaceXs : tokens.spaceMd;
+  const checkGaveWay = () =>
+    setOpen((was) =>
+      was?.kind === 'message' && was.check != null ? { ...was, check: undefined } : was,
+    );
   const toast =
     told != null ? (
       <View
@@ -4880,7 +4928,12 @@ export function EventMessages({
       </View>
     ) : null;
   const pushed = pushedOpen ? (
-    <Pushed key={openId} drag={swipe.taking ? swipe.shift : undefined}>
+    <Pushed
+      key={openId}
+      drag={swipe.taking ? swipe.shift : undefined}
+      inPlace={givingWay != null}
+      onDrawn={checkGaveWay}
+    >
       {page}
       {focusPushedHeading && arrived !== '' && (
         <PushedConversationFocus key={arrived} move={focusOnArrival} />
@@ -4896,8 +4949,8 @@ export function EventMessages({
       <Screen edges={bodyEdges(kind)} scroll={false} contentStyle={styles.bare}>
         {insertMenu}
         {whenItGoes}
-        {page != null && !pushedOpen ? (
-          <View style={[styles.fill, { paddingBottom: underTabs + tokens.spaceMd }]}>{page}</View>
+        {underPushed != null ? (
+          <View style={[styles.fill, { paddingBottom: underTabs + pageFoot }]}>{underPushed}</View>
         ) : (
           <View
             style={styles.fill}
@@ -5497,6 +5550,7 @@ function DraftRefusalLine({ line }: { line: DraftRefusal }) {
 function NewPage({
   phone,
   landscape,
+  paneSide,
   offline,
   onBack,
   backLabel,
@@ -5542,6 +5596,8 @@ function NewPage({
 }: {
   phone: boolean;
   landscape: boolean;
+  /** As FollowUpScroll's. */
+  paneSide: number | null;
   offline: Stale | null;
   onBack: () => void;
   backLabel: string;
@@ -5607,8 +5663,9 @@ function NewPage({
   const composeGuard = useOfflineBandGuard(offline != null, { enabled: inFront && phone });
   const frame = useWindowFrame();
   const phoneLandscape = phoneOnItsSide({ phone, ...frame });
-  const androidPhoneOnItsSide = Platform.OS === 'android' && phoneLandscape;
-  const hasPageScroller = phone && (Platform.OS !== 'android' || androidPhoneOnItsSide);
+  const { fontScale } = useWindowDimensions();
+  const hasPageScroller = !phone || Platform.OS !== 'android' || phoneLandscape;
+  const androidPageScroller = Platform.OS === 'android' && hasPageScroller;
   // Keep the composer mounted as the keys come and go on a phone on its side (sc-31556).
   const sideways = hasPageScroller && onItsSideTyping({ phone, ...frame, keysUp });
   const page = useRef<ScrollViewInstance>(null);
@@ -5625,10 +5682,10 @@ function NewPage({
   });
   const reduced = useReducedMotion();
   const stream = useRef<ScrollViewInstance>(null);
-  const view = useRef<{ content: number; height: number; checkAt: number | null }>({
+  const view = useRef({
     content: 0,
     height: 0,
-    checkAt: null,
+    checkAt: null as number | null,
   });
   const { step, written } = draft;
   const refused: FieldWords = { ...draft.refused };
@@ -5639,7 +5696,8 @@ function NewPage({
   // while the title stays put (sc-31370, sc-32077).
   const checking = step.kind === 'check';
   const sendOnPage = phoneLandscape && !keysUp && !checking && preview == null;
-  const onePage = sideways || sendOnPage;
+  const checkOnPage = checkScrollsWhole(landscape, checking, fontScale);
+  const onePage = sideways || sendOnPage || checkOnPage;
   const toFixed = !sendOnPage && !(phone && keysUp);
   const sendBeside = sideways && !checking && preview == null;
   // On a phone the check has the chips itself, so To folds into one line over it (sc-126757, qa3's #131502).
@@ -5651,6 +5709,8 @@ function NewPage({
   const lineAtEnd = notSent ?? (unsureOf(draft) == null ? null : 'unsure');
   // Once the check has been dragged it stays where it was left, as the keys go down or the figures land (sc-137714).
   const hold = useRef<Hold>(HOLD_STARTS);
+  const subjectFocused = useCallback(() => subjectRef.current?.isFocused() === true, [subjectRef]);
+  const checkPage = useCheckPage(page, { checking, on: checkOnPage }, lineAtEnd, subjectFocused);
   const nobodyMatches = written.to.kind !== 'chosen' && countOf(written.to, counts) === 0;
   const toBlocked = to.refused != null || nobodyMatches;
   const subjectRefused = refused.subject != null;
@@ -5662,6 +5722,10 @@ function NewPage({
     const { content, height } = onePage ? pageView.current : view.current;
     const { streamAt, footAt, footHeight, composerHeight, toAt, lineFoot, underMessage } =
       pageView.current;
+    if (checkOnPage) {
+      stream.current?.scrollTo({ y: 0, animated: false });
+      return;
+    }
     const checkAt =
       view.current.checkAt == null ? null : view.current.checkAt + (onePage ? streamAt : 0);
     const scroller = onePage ? page : stream;
@@ -5706,11 +5770,19 @@ function NewPage({
         y: scrollTopAt({ top: checkAt, content, height }),
         animated: false,
       });
-  }, [checking, onePage, sideways, sendBeside, sendOnPage, reduced, subjectRef]);
+  }, [checking, checkOnPage, onePage, sideways, sendBeside, sendOnPage, reduced, subjectRef]);
 
   const pendingSettle = useRef<(() => void) | null>(null);
   const settle = useCallback(() => {
-    if (!onePage || Platform.OS !== 'android') {
+    if (checking) {
+      // Android scrolls before a taller check is mounted, and stops at its old end (sc-216731).
+      pendingSettle.current?.();
+      if (!onePage || Platform.OS !== 'android') settleNow();
+      pendingSettle.current = afterMount(() => {
+        pendingSettle.current = null;
+        settleNow();
+      });
+    } else if (!onePage || Platform.OS !== 'android') {
       settleNow();
     } else if (pendingSettle.current == null) {
       pendingSettle.current = afterMount(() => {
@@ -5718,7 +5790,7 @@ function NewPage({
         settleNow();
       });
     }
-  }, [settleNow, onePage]);
+  }, [settleNow, checking, onePage]);
 
   useLayoutEffect(
     () => () => {
@@ -5768,7 +5840,8 @@ function NewPage({
     hold.current = holdAfter(hold.current, {
       kind: lineAtEnd != null ? 'pressFailed' : 'pressAgain',
     });
-  }, [lineAtEnd]);
+    if (lineAtEnd != null) settle();
+  }, [lineAtEnd, settle]);
 
   // After the others, as a refusal that closes the check starts the hold afresh in the same commit.
   const refusalsSeen = useRef(to.refusals);
@@ -5949,9 +6022,10 @@ function NewPage({
       <ScrollView
         ref={stream}
         style={onePage ? styles.wholeStream : styles.fill}
-        scrollEnabled={!onePage}
+        // Android drops TalkBack hover events inside a disabled scroll view (sc-199322).
+        scrollEnabled={!onePage || (checkOnPage && Platform.OS === 'android')}
         scrollsChildToFocus={!onePage}
-        nestedScrollEnabled={androidPhoneOnItsSide && !onePage}
+        nestedScrollEnabled={androidPageScroller && !onePage}
         disableScrollViewPanResponder={onePage}
         contentContainerStyle={[
           styles.stream,
@@ -5965,6 +6039,7 @@ function NewPage({
         onLayout={(event) => {
           view.current.height = event.nativeEvent.layout.height;
           pageView.current.streamAt = event.nativeEvent.layout.y;
+          checkPage.onStream(event);
           settle();
           measureFoot();
         }}
@@ -5979,7 +6054,9 @@ function NewPage({
         {step.kind === 'check' && (
           <View
             onLayout={(event) => {
-              view.current.checkAt = event.nativeEvent.layout.y;
+              const { y, height } = event.nativeEvent.layout;
+              view.current.checkAt = y;
+              checkPage.box({ top: y, foot: y + height });
               settle();
             }}
           >
@@ -6015,8 +6092,11 @@ function NewPage({
           const { y, height } = event.nativeEvent.layout;
           pageView.current.footAt = y;
           pageView.current.footHeight = height;
+          checkPage.onFoot(event);
           settle();
         }}
+        onFocus={checkPage.onFootFocus}
+        onBlur={checkPage.onFootBlur}
       >
         {stop != null && (
           <View style={styles.stopAbove}>
@@ -6059,24 +6139,34 @@ function NewPage({
       {hasPageScroller ? (
         <ScrollView
           ref={page}
-          style={[styles.fill, sendBeside && pageBesideSend]}
-          contentContainerStyle={onePage ? styles.wholePage : styles.pageHeld}
+          style={[
+            styles.fill,
+            sendBeside && pageBesideSend,
+            paneSide != null && { marginHorizontal: -paneSide, marginBottom: -PANE_FOOT },
+          ]}
+          contentContainerStyle={[
+            onePage ? styles.wholePage : styles.pageHeld,
+            paneSide != null && { paddingHorizontal: paneSide, paddingBottom: PANE_FOOT },
+          ]}
           // A disabled Android scroll view swallows hover events, even when its content fits (sc-199322).
-          scrollEnabled={onePage || androidPhoneOnItsSide}
+          scrollEnabled={onePage || androidPageScroller}
           scrollsChildToFocus={!onePage}
           // Upright, a drag on the conversation inside would make this page, which never scrolls, the responder, and
           // React Native blurs the composer when a responder lets go without having scrolled itself (sc-137714).
           disableScrollViewPanResponder={!onePage}
           keyboardShouldPersistTaps="handled"
           onScrollBeginDrag={() => {
+            checkPage.keep();
             hold.current = holdAfter(hold.current, { kind: 'drag', kept: true });
           }}
           onLayout={(event) => {
             pageView.current.height = event.nativeEvent.layout.height;
+            checkPage.onLayout(event);
             settle();
           }}
-          onContentSizeChange={(_, height) => {
+          onContentSizeChange={(width, height) => {
             pageView.current.content = height;
+            checkPage.onContentSizeChange(width, height);
             settle();
           }}
         >
@@ -6159,6 +6249,7 @@ const styles = StyleSheet.create({
   reachedPhone: { gap: tokens.spaceXl },
   reachedTop: { minHeight: 48, flexDirection: 'row', alignItems: 'center' },
   reachedTitle: { gap: tokens.spaceXxs },
+  reachedName: { letterSpacing: -0.5, lineHeight: 26 * 1.15 },
   reachedPane: { gap: tokens.spaceSm },
   secondary: { color: tokens.colorInkSecondary },
   middle: { textAlign: 'center' },

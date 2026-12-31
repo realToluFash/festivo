@@ -1,6 +1,7 @@
 import * as Linking from 'expo-linking';
 import { Redirect, Stack } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { setStatusBarStyle } from 'expo-status-bar';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { config } from '../../src/config.ts';
@@ -20,6 +21,9 @@ export default function DemoLayout() {
   const { height: windowHeight } = useWindowDimensions();
   const [frameHeight, setFrameHeight] = useState(0);
   const inSheet = heldInSheet(frameHeight, windowHeight);
+
+  // Welcome keeps its light clock under what opens over it, and a demo opened by link is no sheet of its own.
+  useLayoutEffect(() => setStatusBarStyle('dark'), []);
 
   useEffect(() => {
     forgetName();

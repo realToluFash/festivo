@@ -1,5 +1,5 @@
 import type { Ref } from 'react';
-import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
+import { StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { MessageGlyph } from '../../components/MessageMarks.tsx';
 import { tokens } from '../../theme/tokens.ts';
@@ -12,22 +12,28 @@ import {
   useMarkSize,
   useStacked,
 } from '../overviewStages/StageMarks.tsx';
-import { nameOf, summaryWords } from './automaticLines.ts';
+import { Pressable } from '../pressedRow.tsx';
+import { Wording } from '../WholeLine.tsx';
+import { nameOf, reachWords, summaryWords } from './automaticLines.ts';
 import { type Summary, summaryOf } from './automaticPaid.ts';
-import { HEED, INK2, StateWord } from './AutomaticParts.tsx';
+import { HEED, INK2, StateWord, useDayHeld } from './AutomaticParts.tsx';
 import { MESSAGES, type Setup } from './automaticRules.ts';
 import { useWords } from './AutomaticSpeech.tsx';
 import { type Speech, story } from './automaticWords.ts';
 
 interface Line {
   words: string;
+  day?: string;
   short: boolean;
 }
 
 function linesOf(speech: Speech, { noReplyBy, line }: Summary): Line[] {
   return [
     ...(noReplyBy ? [{ words: story(speech.t, 'noReplyBy'), short: false }] : []),
-    ...(line == null ? [] : [{ words: summaryWords(speech, line), short: line.kind === 'short' }]),
+    ...(line == null
+      ? []
+      : [{ words: summaryWords(speech, line), day: line.day, short: line.kind === 'short' }]),
+    ...(line?.kind === 'sent' ? [{ words: reachWords(speech.t, line), short: false }] : []),
   ];
 }
 
@@ -77,9 +83,9 @@ export function AutomaticSummary({
     .map((part) => part.replace(/\.$/u, '').replaceAll(' · ', ', '))
     .join('. ');
   const named = (
-    <Words size={17} weight="bold" tracking={-0.01} style={!stacked && styles.grow}>
+    <Wording size={17} weight="bold" tracking={-0.01} style={!stacked && styles.grow}>
       {heading}
-    </Words>
+    </Wording>
   );
 
   return (
@@ -130,14 +136,15 @@ function Row({
 }) {
   const stacked = useStacked();
   const warn = useMarkSize(14);
+  const dayHeld = useDayHeld();
 
   return (
     <View>
       {!first && <Hairline />}
       <View style={[styles.row, stacked && styles.rowStacked]}>
         <View style={[styles.words, stacked ? styles.wide : styles.grow]}>
-          <Words size={17}>{name}</Words>
-          {lines.map(({ words, short }) => (
+          <Wording size={17}>{name}</Wording>
+          {lines.map(({ words, day, short }) => (
             <View key={words} style={styles.line}>
               {short && (
                 <AtFirstLine on words={13} line={1.35} mark={warn}>
@@ -152,7 +159,7 @@ function Row({
                 figures
                 style={styles.shrink}
               >
-                {words}
+                {day == null ? words : dayHeld(words, day)}
               </Words>
             </View>
           ))}

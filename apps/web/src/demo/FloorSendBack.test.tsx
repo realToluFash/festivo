@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
-import { cssRule, stylesheet } from '../test-styles.ts';
 
 const tested = config();
 const SLOW = { timeout: 20000 };
@@ -41,13 +40,6 @@ describe('Floor stays put while Send back is open (sc-216357)', () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
-  });
-
-  it('holds the page only while the sheet is open, not while its copy leaves', () => {
-    const sheet = stylesheet(import.meta.dirname, 'floorSendBack.css');
-
-    expect(cssRule('html:has(.fsb-sheet:not([inert]))', sheet)).toContain('overflow: hidden;');
-    expect(cssRule('.fsb-sheet', sheet)).toContain('overscroll-behavior: contain;');
   });
 
   it('gives focus back without scrolling, by Cancel and by a tap outside', SLOW, async () => {

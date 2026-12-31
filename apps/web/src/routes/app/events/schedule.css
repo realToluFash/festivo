@@ -1051,6 +1051,20 @@
     flex-wrap: wrap;
   }
 
+  /* The switch stands under the trail, as it does on the Run of show, so no word of either breaks (sc-220063). */
+  .ro .ev-crumb-row:has(.nt-switch) {
+    flex-wrap: wrap;
+    row-gap: var(--spaceMd);
+  }
+
+  .ro .ev-crumb-row:has(.nt-switch) .ev-crumb {
+    flex: 1 0 100%;
+  }
+
+  .ro .ev-crumb-row .nt-switch {
+    margin-inline-start: 0;
+  }
+
   .ro-top {
     display: contents;
   }
@@ -1231,8 +1245,8 @@
   }
 }
 
-/* Beside the Move column a pill wraps between words, and a word's cap leaves out the columns beside Item, each at its widest: Starts with a weekday after midnight, the night's words where Move stood (sc-216033). */
-@media (width <= 40rem) {
+/* Beside the Move column a pill wraps between words, and a word's cap leaves out the columns beside Item, each at its widest: Starts with a weekday after midnight, the night's words where Move stood (sc-216033), and from 641 to 720 px Move's own word, longest as Déplacer (sc-220062). */
+@media (width <= 720px) {
   .ro-pill {
     white-space: normal;
   }
@@ -1244,6 +1258,8 @@
   .ro-fit {
     --roStarts: 72px;
     --roHandle: 0px;
+    --roGrip: 94px;
+    --roGripPad: var(--spaceXs);
     --roWordCap: calc(100cqw - var(--roStarts) - var(--roHandle) - var(--spaceMd));
   }
 
@@ -1252,7 +1268,7 @@
   }
 
   .ro-fit:has(.ro-handle) {
-    --roHandle: calc(var(--sizeHit) + var(--spaceXs) + var(--spaceMd));
+    --roHandle: calc(var(--roGrip) + var(--roGripPad) + var(--spaceMd));
   }
 
   .ro-fit:has(.ro-mark) {
@@ -1261,6 +1277,132 @@
 
   .ro-fit:has(.is-next-day.is-long) {
     --roStarts: 118px;
+  }
+}
+
+/* From 641 to 720 px a pill or an owner's word wraps only when it is wider than Starts and Move leave at their narrowest, so a row that fits on one line keeps it and Starts gives up its spare room. The cap takes 4px of the last cell's empty 10px, since text is up to 2px wider on a screen that does not round it to whole pixels. Move's column is as wide as the widest word the card shows in it: Move, or a mark of the night (sc-220062). */
+@media (40rem < width <= 720px) {
+  .ro-fit {
+    --roStartsLeast: 52px;
+    --roMove: 67px;
+    --roMoveTrim: 0px;
+    --roDone: 51px;
+    --roNow: 46px;
+    --roSkipped: 67px;
+    --roMoveShown: 0px;
+    --roDoneShown: 0px;
+    --roNowShown: 0px;
+    --roSkippedShown: 0px;
+    --roHandleLeast: 0px;
+    --roLineCap: calc(100cqw - var(--roStartsLeast) - var(--roHandleLeast) - var(--spaceXs));
+  }
+
+  .ro-fit:has(.ro-handle) {
+    --roHandleLeast: calc(
+      max(var(--roMoveShown), var(--roDoneShown), var(--roNowShown), var(--roSkippedShown)) +
+        var(--roGripPad) + var(--spaceMd)
+    );
+  }
+
+  .ro-fit:has(.ro-grip) {
+    --roMoveShown: calc(var(--roMove) - var(--roMoveTrim));
+  }
+
+  .ro-fit:has(.is-done) {
+    --roDoneShown: var(--roDone);
+  }
+
+  .ro-fit:has(.is-running) {
+    --roNowShown: var(--roNow);
+  }
+
+  .ro-fit:has(.is-skipped) {
+    --roSkippedShown: var(--roSkipped);
+  }
+
+  .ro-fit:lang(es) {
+    --roMove: 72px;
+    --roDone: 84px;
+    --roNow: 56px;
+  }
+
+  .ro-fit:lang(pt) {
+    --roMove: 72px;
+    --roDone: 81px;
+    --roNow: 56px;
+    --roSkipped: 64px;
+  }
+
+  .ro-fit:lang(fr) {
+    --roStartsLeast: 54px;
+    --roMove: 87px;
+    --roDone: 68px;
+    --roNow: 88px;
+    --roSkipped: 53px;
+  }
+
+  .ro-fit:has(.is-long) {
+    --roStartsLeast: 74px;
+  }
+
+  .ro-fit:has(.is-next-day) {
+    --roStartsLeast: 80px;
+  }
+
+  .ro-fit:lang(fr):has(.is-long) {
+    --roStartsLeast: 65px;
+  }
+
+  .ro-fit:lang(pt):has(.is-next-day) {
+    --roStartsLeast: 85px;
+  }
+
+  .ro-fit:lang(fr):has(.is-next-day) {
+    --roStartsLeast: 89px;
+  }
+
+  .ro-fit:has(.is-next-day.is-long) {
+    --roStartsLeast: 118px;
+  }
+
+  .ro-fit:lang(en):has(.is-next-day.is-long) {
+    --roStartsLeast: 104px;
+  }
+
+  .ro-fit:lang(fr):has(.is-next-day.is-long) {
+    --roStartsLeast: 98px;
+  }
+
+  .ro-fit .ro-pill {
+    width: max-content;
+    max-width: var(--roLineCap);
+  }
+
+  .ro-fit .ro-word {
+    max-width: var(--roLineCap);
+  }
+}
+
+/* Up to 41rem, on a day with a course, Move's word stands closer to its edges, so "Serviço · Dessert" (111.5px), the longest of the four languages, stays whole at 641 px beside a 15px scrollbar with Déplacer; wider, or with no course, there is room without it. The 3px left of the button is the lit row's bar (sc-220062). */
+@media (40rem < width <= 41rem) {
+  .ro-fit:has(.ro-course) {
+    --roGrip: 83px;
+    --roGripPad: 3px;
+    --roMoveTrim: 6px;
+  }
+
+  .ro-fit:has(.ro-course) .ro-handle {
+    padding-left: 3px;
+  }
+
+  .ro-fit:has(.ro-course) .ro-grip {
+    padding-inline: 3px;
+  }
+}
+
+@media (width <= 40rem) {
+  .ro-fit {
+    --roGrip: var(--sizeHit);
   }
 }
 
@@ -1293,7 +1435,16 @@
     padding-right: var(--spaceSm);
   }
 
+  .ro-fit:has(.ro-mark):has(.ro-starts.is-long) {
+    --roStarts: 71px;
+  }
+
   .ro-fit:has(.ro-mark):has(.ro-starts.is-long) .ro-table .ro-starts {
-    width: 75px;
+    width: 71px;
+    padding-right: var(--spaceXs);
+  }
+
+  .ro-fit:has(.ro-mark):has(.ro-starts.is-long) .ro-table tbody .ro-handle {
+    padding-right: var(--spaceXxs);
   }
 }

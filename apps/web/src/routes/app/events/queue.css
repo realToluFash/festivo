@@ -96,6 +96,7 @@
   display: flex;
   align-items: center;
   gap: var(--spaceLg);
+  min-height: var(--sizeHit);
 }
 
 .qu-initials {
@@ -158,6 +159,8 @@
   display: flex;
   align-items: center;
   gap: var(--spacePillEnd);
+  box-sizing: border-box;
+  min-height: calc(var(--sizeHit) + 2 * var(--spaceMd));
   padding: var(--spaceMd) 0;
 }
 

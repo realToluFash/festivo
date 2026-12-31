@@ -70,6 +70,7 @@ import {
   type RecoveryAnswer,
   recoveryRow,
   removed,
+  removedElsewhere,
   removesLine,
   removeWords,
   restoredBy,
@@ -292,6 +293,7 @@ export function Members({ viewer, state, tell }: { viewer: Viewer; state: string
       say={say}
       tell={tell}
       onClose={close}
+      goneElsewhere={start.goneElsewhere}
       onRemoveAgain={removeCheck.tap}
       onPeople={(next, then) => {
         setPeople(next);
@@ -832,6 +834,7 @@ interface MembersDialogsProps {
   say: SettingsSay;
   tell: Tell;
   onClose: () => void;
+  goneElsewhere: string | null;
   onRemoveAgain: () => void;
   onPeople: (people: Person[], then: Then) => void;
   onInvited: (email: string, role: string, proved: boolean) => void;
@@ -967,7 +970,9 @@ function MembersDialogs(props: MembersDialogsProps) {
             onKeep={onClose}
             onGo={() => {
               onClose();
-              onPeople(suspendedBy(people, person.id, viewer.id), { event: 'justSuspended' });
+              if (person.id === props.goneElsewhere)
+                onPeople(removedElsewhere(people, person.id, viewer), { event: 'alreadyRemoved' });
+              else onPeople(suspendedBy(people, person.id, viewer.id), { event: 'justSuspended' });
             }}
           />
         )
