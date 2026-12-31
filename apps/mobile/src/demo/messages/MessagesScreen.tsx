@@ -161,7 +161,8 @@ import {
 import { guestOf, matchFeedOf, nameOf, readsOnly, stillSeeded } from './NoticeStates.ts';
 import { NoManageCard } from './NoticeParts.tsx';
 import { StopActions, StopAsk } from '../../components/messages/StopWritingParts.tsx';
-import { HoldBox, HoldTop, useCheckPage, useHeldStream } from './HoldTop.tsx';
+import { useCheckPage } from '../../components/messages/useCheckPage.ts';
+import { HoldBox, HoldTop, useHeldStream } from './HoldTop.tsx';
 import { useCreditsBanners } from './CreditsBanners.tsx';
 import { CreditsMarks } from './CreditsWarning.ts';
 import { markLooked } from '../guests/ChangedSince.ts';
@@ -1947,8 +1948,8 @@ function PaneConversation({
   const { settle: settleHeld } = held;
   useLayoutEffect(() => {
     pageView.current.on = onePage;
-    if (onePage) stream.current?.scrollTo({ y: 0, animated: false });
-    else settleHeld();
+    (onePage ? stream : page).current?.scrollTo({ y: 0, animated: false });
+    if (!onePage) settleHeld();
   }, [onePage, settleHeld]);
 
   return (

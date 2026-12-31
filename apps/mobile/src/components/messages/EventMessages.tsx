@@ -211,9 +211,7 @@ import {
   settleTo,
   subjectTopAt,
   toHeadAt,
-  checkPageAt,
   checkScrollsWhole,
-  writingPageAt,
 } from '../../kit/checkSettle.ts';
 import { hiddenAtFoot, phoneOnItsSide } from '../../kit/keyboard.ts';
 import { onItsSideTyping } from '../../kit/createWalk.ts';
@@ -322,6 +320,7 @@ import { ToAudience } from './ToAudience.tsx';
 import { chipWords, refusalLine } from '../../kit/whoWords.ts';
 import { toldAtSend } from '../../kit/toldAtSend.ts';
 import { useAudienceMatch } from './useAudienceMatch.ts';
+import { useCheckPage } from './useCheckPage.ts';
 import { PhoneBar } from './PhoneBar.tsx';
 import { OverFrame, OverTabs } from '../FrameOverlay.tsx';
 import { Pushed } from './Pushed.tsx';
@@ -5660,7 +5659,6 @@ function NewPage({
     content: 0,
     height: 0,
     checkAt: null as number | null,
-    checkFoot: 0,
   });
   const { step, written } = draft;
   const refused: FieldWords = { ...draft.refused };
@@ -5684,8 +5682,8 @@ function NewPage({
   const lineAtEnd = notSent ?? (unsureOf(draft) == null ? null : 'unsure');
   // Once the check has been dragged it stays where it was left, as the keys go down or the figures land (sc-137714).
   const hold = useRef<Hold>(HOLD_STARTS);
-  const footFocused = useRef(false);
-  const writing = useRef(false);
+  const subjectFocused = useCallback(() => subjectRef.current?.isFocused() === true, [subjectRef]);
+  const checkPage = useCheckPage(page, checkOnPage, lineAtEnd, subjectFocused);
   const nobodyMatches = written.to.kind !== 'chosen' && countOf(written.to, counts) === 0;
   const toBlocked = to.refused != null || nobodyMatches;
   const subjectRefused = refused.subject != null;
@@ -5698,20 +5696,7 @@ function NewPage({
     const { streamAt, footAt, footHeight, composerHeight, toAt, lineFoot, underMessage } =
       pageView.current;
     if (checkOnPage) {
-      const { checkAt: top, checkFoot: foot } = view.current;
-      const restsAt = () =>
-        checkPageAt({
-          content,
-          height,
-          streamAt,
-          held: top == null ? null : { top, foot },
-          atFoot: hold.current.failed,
-        });
-      const subject = subjectRef.current?.isFocused() === true;
       stream.current?.scrollTo({ y: 0, animated: false });
-      if (!writing.current && hold.current.dragged) return;
-      const y = writing.current ? writingPageAt({ content, height, footAt, subject }) : restsAt();
-      if (y != null) page.current?.scrollTo({ y, animated: false });
       return;
     }
     const checkAt =
@@ -5794,7 +5779,6 @@ function NewPage({
   }, [checking, settle, landscape]);
 
   useLayoutEffect(() => {
-    writing.current = false;
     hold.current = holdAfter(hold.current, { kind: 'holdChanged' });
   }, [checking]);
 
@@ -5829,15 +5813,8 @@ function NewPage({
     hold.current = holdAfter(hold.current, {
       kind: lineAtEnd != null ? 'pressFailed' : 'pressAgain',
     });
-    if (lineAtEnd == null) return;
-    writing.current = false;
-    settle();
+    if (lineAtEnd != null) settle();
   }, [lineAtEnd, settle]);
-
-  const keepBoxInView = () => {
-    writing.current = true;
-    hold.current = holdAfter(hold.current, { kind: 'drag', kept: true });
-  };
 
   // After the others, as a refusal that closes the check starts the hold afresh in the same commit.
   const refusalsSeen = useRef(to.refusals);
@@ -6035,6 +6012,7 @@ function NewPage({
         onLayout={(event) => {
           view.current.height = event.nativeEvent.layout.height;
           pageView.current.streamAt = event.nativeEvent.layout.y;
+          checkPage.onStream(event);
           settle();
           measureFoot();
         }}
@@ -6051,7 +6029,7 @@ function NewPage({
             onLayout={(event) => {
               const { y, height } = event.nativeEvent.layout;
               view.current.checkAt = y;
-              view.current.checkFoot = y + height;
+              checkPage.box({ top: y, foot: y + height });
               settle();
             }}
           >
@@ -6087,18 +6065,11 @@ function NewPage({
           const { y, height } = event.nativeEvent.layout;
           pageView.current.footAt = y;
           pageView.current.footHeight = height;
+          checkPage.onFoot(event);
           settle();
         }}
-        onFocus={() => {
-          footFocused.current = true;
-          if (!checkOnPage) return;
-          keepBoxInView();
-          settle();
-        }}
-        onBlur={() => {
-          footFocused.current = false;
-          writing.current = false;
-        }}
+        onFocus={checkPage.onFootFocus}
+        onBlur={checkPage.onFootBlur}
       >
         {stop != null && (
           <View style={styles.stopAbove}>
@@ -6158,19 +6129,17 @@ function NewPage({
           disableScrollViewPanResponder={!onePage}
           keyboardShouldPersistTaps="handled"
           onScrollBeginDrag={() => {
-            writing.current = false;
+            checkPage.keep();
             hold.current = holdAfter(hold.current, { kind: 'drag', kept: true });
           }}
           onLayout={(event) => {
-            const { height } = event.nativeEvent.layout;
-            // The keys can come back up for a field that never lost its focus.
-            if (checkOnPage && footFocused.current && height < pageView.current.height)
-              keepBoxInView();
-            pageView.current.height = height;
+            pageView.current.height = event.nativeEvent.layout.height;
+            checkPage.onLayout(event);
             settle();
           }}
-          onContentSizeChange={(_, height) => {
+          onContentSizeChange={(width, height) => {
             pageView.current.content = height;
+            checkPage.onContentSizeChange(width, height);
             settle();
           }}
         >

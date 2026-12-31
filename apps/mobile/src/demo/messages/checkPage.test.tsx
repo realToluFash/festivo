@@ -7,8 +7,9 @@ import type { LayoutChangeEvent, ScrollViewInstance } from 'react-native';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { useCheckPage } from '../../components/messages/useCheckPage.ts';
 import { CHECK_REST } from '../../kit/checkSettle.ts';
-import { type CheckOutcome, Held, HoldBox, useCheckPage } from './HoldTop.tsx';
+import { Held, HoldBox } from './HoldTop.tsx';
 
 const native = vi.hoisted(() => ({
   pending: new Set<() => void>(),
@@ -47,7 +48,7 @@ let pane: ReturnType<typeof useCheckPage>;
 let host: HTMLElement;
 let root: Root;
 
-function Pane({ on, outcome }: { on: boolean; outcome: CheckOutcome }) {
+function Pane({ on, outcome }: { on: boolean; outcome: string | null }) {
   const made = useCheckPage(page, on, outcome, subjectFocused);
   useLayoutEffect(() => {
     pane = made;
@@ -56,7 +57,7 @@ function Pane({ on, outcome }: { on: boolean; outcome: CheckOutcome }) {
   return <HoldBox.Provider value={made.box}>{on && <Held>check</Held>}</HoldBox.Provider>;
 }
 
-const draw = (on: boolean, outcome: CheckOutcome = null) =>
+const draw = (on: boolean, outcome: string | null = null) =>
   act(() => root.render(<Pane on={on} outcome={outcome} />));
 
 const contentIs = (extra = 0) => TO + checkFoot + BOX + extra;
@@ -133,6 +134,26 @@ describe("the tablet's check as one page (sc-216731, #8731)", () => {
     layPage();
     scrollTo.mockClear();
     expect(restsAt()).toBe(atFoot());
+  });
+
+  it('opens at its foot when it is reopened with its send unconfirmed', () => {
+    opens();
+    draw(false);
+    draw(true, 'unsure');
+    layPage();
+    expect(restsAt()).toBe(atFoot());
+  });
+
+  it('scrolls nothing once it is off, nor for a move still waiting to be mounted', () => {
+    opens();
+    expect(native.pending.size).toBe(1);
+    scrollTo.mockClear();
+    draw(false);
+    pane.onLayout(laid(0, PANE - KEYS));
+    pane.onContentSizeChange(700, contentIs());
+    pane.onFootFocus();
+    mounted();
+    expect(scrollTo).not.toHaveBeenCalled();
   });
 
   it('stays where the host dragged it as the check and the page are laid out again', () => {
@@ -219,6 +240,7 @@ describe('the pane uses it', () => {
   it.each([
     'const onePage = checkScrollsWhole(talk.columns, checking, fontScale);',
     "const checkPage = useCheckPage( page, onePage, draft?.unsure != null ? 'unsure' : notSent, subjectFocused, );",
+    '(onePage ? stream : page).current?.scrollTo({ y: 0, animated: false }); if (!onePage) settleHeld();',
     'onScrollBeginDrag={onePage ? checkPage.keep : undefined} onLayout={checkPage.onLayout} onContentSizeChange={checkPage.onContentSizeChange}',
     'checkPage.onStream(event);',
     '<HoldBox.Provider value={checkPage.box}>',

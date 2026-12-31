@@ -27,35 +27,25 @@ describe('a refusal in view on a tablet on its side (sc-216731)', () => {
     );
   });
 
-  it('goes to the line of each failed press, over a drag made during the lookup', () => {
-    expect(page).toContain(
-      "kind: lineAtEnd != null ? 'pressFailed' : 'pressAgain', }); if (lineAtEnd == null) return; writing.current = false; settle(); }, [lineAtEnd, settle]);",
-    );
-  });
-
-  it('scrolls To, the check and the message box as one page at larger text', () => {
-    expect(page).toContain(
-      'const checkOnPage = checkScrollsWhole(landscape, checking, fontScale);',
-    );
-    expect(page).toContain('atFoot: hold.current.failed,');
-    expect(page).toContain('if (!writing.current && hold.current.dragged) return;');
-    expect(page).toContain('view.current.checkFoot = y + height;');
+  it.each([
+    'const checkOnPage = checkScrollsWhole(landscape, checking, fontScale);',
+    'const checkPage = useCheckPage(page, checkOnPage, lineAtEnd, subjectFocused);',
+    'if (checkOnPage) { stream.current?.scrollTo({ y: 0, animated: false }); return; }',
+    'checkPage.onStream(event);',
+    'checkPage.box({ top: y, foot: y + height });',
+    'checkPage.onFoot(event);',
+    'onFocus={checkPage.onFootFocus} onBlur={checkPage.onFootBlur}',
+    'onScrollBeginDrag={() => { checkPage.keep();',
+    'checkPage.onLayout(event);',
+    'checkPage.onContentSizeChange(width, height);',
+  ])('scrolls as one page at larger text by the hook checkPage.test.tsx runs: %s', (wired) => {
+    expect(page).toContain(wired);
   });
 
   it('lets TalkBack explore the check while the page around it scrolls', () => {
     expect(page).toContain(
       "scrollEnabled={!onePage || (checkOnPage && Platform.OS === 'android')}",
     );
-  });
-
-  it('keeps the box written in above the keys until the host drags or leaves it', () => {
-    expect(between('onFocus={() => {', '{stop != null && (')).toContain(
-      'if (!checkOnPage) return; keepBoxInView(); settle();',
-    );
-    expect(page).toContain(
-      'if (checkOnPage && footFocused.current && height < pageView.current.height) keepBoxInView();',
-    );
-    expect(page).toContain('onScrollBeginDrag={() => { writing.current = false; hold.current');
   });
 
   it('gives the box’s shadow the tablet pane’s own padding to fall in', () => {
