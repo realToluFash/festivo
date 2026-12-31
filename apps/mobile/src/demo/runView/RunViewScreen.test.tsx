@@ -150,7 +150,7 @@ describe('the Run view opened from Today (sc-203809)', () => {
 
       expect(frame().phoneBack).toBeUndefined();
       expect(drawn('run.back')).toBeNull();
-      expect(frame().behind).toMatchObject({ name: 'today', heard: 'backToToday' });
+      expect(frame().behind).toMatchObject({ name: 'today', heard: 'backTo:today' });
       frame().behind?.onPress();
       expect(back).toHaveBeenCalledExactlyOnceWith(1);
     },
