@@ -112,12 +112,19 @@ describe('an event opened from its row on Events (sc-204075)', () => {
     });
   });
 
-  it('opens one with only what the list still holds of it offline, as old as its oldest read', () => {
+  it('opens one with only what the list still holds of it offline, as old as the older of its own two reads', () => {
     const { seen } = rowOf('offlineTwo', DINNER);
 
-    expect(seen.told).toMatchObject({ offlineAsOf: '19:02', arrived: 38 });
+    expect(seen.told).toMatchObject({ offlineAsOf: '19:10', arrived: 38 });
     expect(seen.told.run?.now).toBe('Drinks reception');
-    expect(rowOf('countKeptOvernight', WEDDING).seen.told.offlineAsOf).toBe('2026-11-05T23:40');
+    expect(rowOf('countKeptOvernight', WEDDING).seen.told.offlineAsOf).toBe('2026-11-05T23:50');
+  });
+
+  it('is on the event’s own colours, and the wedding on its drawn cover', () => {
+    const { event, seen } = rowOf('upcomingTab', 'evt-ireti-2');
+
+    expect(seen.told.colours).toEqual(event.colours);
+    expect(rowOf('upcomingTab', WEDDING).seen.told.colours).toBeUndefined();
   });
 
   it('is up to date once it is read again', () => {

@@ -339,6 +339,7 @@ export function CardHeading({
   title,
   said,
   end,
+  under = false,
   titleRef,
   ref,
 }: {
@@ -347,6 +348,8 @@ export function CardHeading({
   /** The title aloud, with what its end shows. */
   said?: string | undefined;
   end?: ReactNode;
+  /** Its end is too long to stand beside the title at any size. */
+  under?: boolean;
   /** The words, for a screen reader's focus. */
   titleRef?: Ref<TextHandle> | undefined;
   ref?: Placed | undefined;
@@ -372,7 +375,7 @@ export function CardHeading({
       </Words>
     </>
   );
-  if (!stacked)
+  if (!stacked && !under)
     return (
       <View ref={ref} collapsable={ref == null} style={styles.heading}>
         {line}

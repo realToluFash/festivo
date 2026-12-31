@@ -339,7 +339,7 @@ function Loaded({
       case 'service':
         return event.service != null && <ServiceCard key={key} line={event.service} open={open} />;
       case 'went':
-        return <WentCard key={key} open={open} />;
+        return <WentCard key={key} event={event} open={open} />;
       case 'coming':
         return <ComingUpCard key={key} event={event} open={open} />;
       case 'guests':

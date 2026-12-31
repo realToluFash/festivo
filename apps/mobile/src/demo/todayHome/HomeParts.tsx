@@ -13,17 +13,13 @@ import {
 import { BOARD, type Jewel, jewelFill } from '../overviewStages/overviewStagesTokens.ts';
 import { Pressable } from '../pressedRow.tsx';
 import { Wording } from '../WholeLine.tsx';
+import { across } from './homeWash.ts';
 import type { HomeEvent } from './todayHomeSample.ts';
 
 export const unheard = {
   accessibilityElementsHidden: true,
   importantForAccessibility: 'no-hide-descendants',
 } as const;
-
-export const across = ([from, to]: readonly [string, string]) => ({
-  backgroundColor: from,
-  backgroundImage: `linear-gradient(135deg, ${from} 0%, ${to} 100%)`,
-});
 
 export function EventMark({
   event: { colours },

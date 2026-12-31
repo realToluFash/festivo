@@ -14,6 +14,7 @@ import { WEDDING } from '../overviewStages/overviewWay.ts';
 import type { DeadlineKind } from '../todayHome/todayHomeSample.ts';
 import { type ReadKey, type Reads, keptAt, knownUntil, readOf } from './eventsHomeReads.ts';
 import { type Can, type Listed, arrivedBy, runOf } from './eventsHomeRules.ts';
+import { VIOLET } from './eventsHomeSample.ts';
 
 const { setup, planning, day, dayMeal, finished } = TOLD;
 const MINUTE = 60_000;
@@ -146,19 +147,19 @@ export function seenOf(event: Listed, at: AsListed): Seen & { first: Told } {
     arrived: peopleKnown == null ? null : state === 'planning' ? 0 : arrivedBy(event, peopleKnown),
     run: runAt(event, runKnown, at),
   });
-  const kept = (under ? (['list', people, runs] as const) : (['list'] as const)).flatMap(
-    (key) => keptAt(readOf(reads, key)) ?? [],
-  );
+  const own = (under ? [people, runs] : []).flatMap((key) => keptAt(readOf(reads, key)) ?? []);
+  const oldest = own.length > 0 ? Math.min(...own) : keptAt(reads.list);
   const first: Told = {
     ...setup,
     ...drawnOf(event, now),
     ...datesOf(event),
     ...liveBy(known(people), known(runs)),
+    ...(event.colours !== VIOLET && { colours: event.colours }),
     event: bookingOf(event),
     now: new Date(minute).toISOString(),
     reader: can.edit ? { ...MANAGER, creates: can.create } : VIEWER,
     guests: guestsOf(event),
-    offlineAsOf: offline ? asOfWords(Math.min(...kept), now, event.zone) : null,
+    offlineAsOf: oldest == null || !offline ? null : asOfWords(oldest, now, event.zone),
   };
 
   return {

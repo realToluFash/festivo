@@ -86,6 +86,8 @@ export interface Told {
   serviceDemo: RoomStateName | null;
   /** Whether the room the Seating demo draws has a chair for everybody who sits at this minute. */
   seatingDemo: boolean;
+  /** The event's own colours, where they are not the drawn ones. */
+  colours?: readonly [string, string];
 }
 
 export interface StageSample extends Told {

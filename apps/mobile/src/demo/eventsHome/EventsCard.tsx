@@ -14,8 +14,7 @@ import {
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { useWidths } from '../overviewStages/useWidths.ts';
 import { Pressable } from '../pressedRow.tsx';
-import { across } from '../todayHome/HomeParts.tsx';
-import { PILL } from '../todayHome/homeWash.ts';
+import { PILL, across } from '../todayHome/homeWash.ts';
 import { type Speech, dayInTwo } from '../todayHome/todayHomeSpeech.ts';
 import { Wording } from '../WholeLine.tsx';
 import { cardShadeFill } from './cardWash.ts';
