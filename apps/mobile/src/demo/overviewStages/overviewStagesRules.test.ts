@@ -641,8 +641,9 @@ describe('Planning', () => {
   });
 
   it('says how late a task is once its day is over where the event is', () => {
-    const lines = (now: string) =>
-      staged({ ...TOLD.planning, now })
+    const { event } = TOLD.planning;
+    const lines = (now: string, timeZone = event.timeZone) =>
+      staged({ ...TOLD.planning, now, event: { ...event, timeZone } })
         .needs.rows.filter(({ mark }) => mark === 'flag')
         .map(({ line }) => line);
 
@@ -655,6 +656,8 @@ describe('Planning', () => {
       '2 days overdue · on the web',
       '1 day overdue · on the web',
     ]);
+    expect(lines('2026-11-02T23:30:00Z', 'Africa/Lagos')[0]).toBe('1 day overdue · on the web');
+    expect(lines('2026-11-03T04:30:00Z', 'America/New_York')[0]).toBe('Due Mon 2 Nov · on the web');
   });
 
   it('shows the warning to a reader who cannot edit as a row that is only read', () => {
