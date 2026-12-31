@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { FINDER_GAP, HINT, PHONE_FINDER_LEAST } from '../../kit/scanLayout.ts';
-import { finderIn, headMost, resultMost } from './scanCodeRoom.ts';
+import { crowdsName, finderIn, headMost, resultMost } from './scanCodeRoom.ts';
 
 const PHONE = { width: 393, height: 852, insets: { top: 59, bottom: 34 } };
 const SMALL = { width: 375, height: 667, insets: { top: 20, bottom: 0 } };
@@ -44,4 +44,13 @@ it('leaves the brackets, or a result, their room under a head of any text size',
 it('keeps a result out of the notice’s place, and closer to it beside the camera', () => {
   expect(resultMost('phone', 667, 322)).toBe(667 - 322 - 16);
   expect(resultMost('landscape', 834, 430, 16)).toBe(834 - 430 - 16 - 4);
+});
+
+it('drops Check in under a companion’s name before it does under their host’s', () => {
+  const inFrench = { row: 335, action: 157 };
+
+  expect(crowdsName(inFrench, 52, 1)).toBe(false);
+  expect(crowdsName(inFrench, 52 + 24, 1)).toBe(true);
+  expect(crowdsName({ row: 335, action: 118 }, 52 + 24, 1)).toBe(false);
+  expect(crowdsName({ row: 0, action: 157 }, 52, 1)).toBe(false);
 });

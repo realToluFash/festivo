@@ -91,3 +91,15 @@ export function headMost(
     height - insets.top - UNDER_NOTICE - Math.max(finder, Math.round(height * RESULT_LEAST)),
   );
 }
+
+/** Less than this beside Check in and a name breaks inside a word. */
+const NAME_LEAST = 124;
+
+/** Whether Check in leaves a name too little room beside it: a companion's stands further in, so theirs gives way first. */
+export function crowdsName(
+  wide: { row: number; action: number },
+  inset: number,
+  scale: number,
+): boolean {
+  return wide.row > 0 && wide.action > 0 && wide.row - inset - wide.action < NAME_LEAST * scale;
+}

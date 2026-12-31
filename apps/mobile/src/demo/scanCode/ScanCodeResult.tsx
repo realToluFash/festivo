@@ -1,5 +1,5 @@
-import { type ReactNode, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { type ReactNode, useRef, useState } from 'react';
+import { ScrollView, type ScrollViewInstance, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DoorGlyph, MarkSlot } from '../../components/ReplyMark.tsx';
@@ -9,7 +9,7 @@ import { useShellLayout } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { WideButton } from '../addingGuests/AddingGuestsParts.tsx';
 import { MoreFade } from '../automaticMessages/AutomaticParts.tsx';
-import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
+import { LOOK, type Sizes, useBarFlash } from '../coverEditor/CoverEditorKit.tsx';
 import { NoticeCard } from '../guestPage/GuestPageParts.tsx';
 import {
   Hairline,
@@ -26,13 +26,12 @@ import { Pressable } from '../pressedRow.tsx';
 import { WholeLine, Wording } from '../WholeLine.tsx';
 import { useSpeech } from '../writeToGuests/WriteSpeech.tsx';
 import type { Party, PartyRow } from './scanCodeRows.ts';
+import { crowdsName } from './scanCodeRoom.ts';
 import { scanWords } from './scanCodeWords.ts';
 
 const CARD_WIDE = 540;
 /** A card shorter than this scrolls whole: its foot would leave the party a line or two. */
 const FOOT_STAYS_FROM = 240;
-/** Less than this beside Check in and a name breaks a word to a line. */
-const NAME_LEAST = 124;
 const FROM_TOP = 2;
 
 /** The white card a scan opens, or what stands in for the scanner: all of it over its foot scrolls, in the height it is given. Made shorter for a notice it stays so, or its actions would come up where Got it stood. */
@@ -53,6 +52,8 @@ export function ResultCard({
   if (most < least) setLeast(most);
   const whole = useStacked() || least < FOOT_STAYS_FROM;
   const [body, setBody] = useState({ room: 0, tall: 0, at: 0 });
+  const scroll = useRef<ScrollViewInstance>(null);
+  const { measured } = useBarFlash(scroll, useRef<Sizes>({ box: 0, content: 0 }));
   const more = body.tall - body.room - body.at > FROM_TOP;
   const end = layout === 'phone' ? { paddingBottom: Math.max(bottom, 20) } : null;
 
@@ -69,14 +70,19 @@ export function ResultCard({
     >
       <View style={styles.scrollRoom}>
         <ScrollView
+          ref={scroll}
           style={styles.scroll}
           contentContainerStyle={styles.body}
           alwaysBounceVertical={false}
           scrollEventThrottle={16}
-          onLayout={({ nativeEvent: { layout: at } }) =>
-            setBody((was) => ({ ...was, room: at.height }))
-          }
-          onContentSizeChange={(_, tall) => setBody((was) => ({ ...was, tall }))}
+          onLayout={({ nativeEvent: { layout: at } }) => {
+            setBody((was) => ({ ...was, room: at.height }));
+            measured({ box: at.height });
+          }}
+          onContentSizeChange={(_, tall) => {
+            setBody((was) => ({ ...was, tall }));
+            measured({ content: tall });
+          }}
           onScroll={({ nativeEvent: { contentOffset } }) =>
             setBody((was) => ({ ...was, at: contentOffset.y }))
           }
@@ -126,8 +132,6 @@ export function PartyBody({
   const stacked = useStacked();
   const scale = useTextScale();
   const [wide, setWide] = useState({ row: 0, action: 0 });
-  const crowds =
-    wide.row > 0 && wide.row - NAME_IN - GAP - wide.action < NAME_LEAST * scale && wide.action > 0;
 
   return (
     <>
@@ -141,7 +145,9 @@ export function PartyBody({
             {at > 0 && <Hairline inset={ROW_IN + NAME_IN} />}
             <PersonRow
               row={row}
-              under={stacked || crowds}
+              under={
+                stacked || crowdsName(wide, NAME_IN + GAP + (row.companion ? ROW_IN : 0), scale)
+              }
               onCheckIn={() => onCheckIn(row.id)}
               onUndo={() => onUndo(row.id)}
               onActionWide={(action) =>

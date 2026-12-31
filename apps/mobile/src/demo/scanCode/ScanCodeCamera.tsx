@@ -77,7 +77,13 @@ export function Opening({
 }) {
   return (
     <View
-      style={[styles.opening, { top: finder.top + (finder.side - TURNING) / 2 }]}
+      style={[
+        styles.opening,
+        // Larger words stand in the middle of all the room under the head, or their last line runs off the window.
+        grows
+          ? [styles.openingGrown, { top: finder.top }]
+          : { top: finder.top + (finder.side - TURNING) / 2 },
+      ]}
       testID="scan.opening"
     >
       <Turning size={TURNING} style={styles.turning} />
@@ -112,6 +118,7 @@ const styles = StyleSheet.create({
     borderColor: tokens.colorInkOnDark,
   },
   opening: { position: 'absolute', left: 0, right: 0, alignItems: 'center', gap: FINDER_GAP },
+  openingGrown: { bottom: 16, justifyContent: 'center' },
   turning: {
     marginTop: 0,
     borderWidth: 3.5,
