@@ -40,6 +40,7 @@ export const STATE_KEYS = [
   'empty',
   'view',
   'form',
+  'older-android',
   'refused',
   'picker',
   'choose-people',
@@ -195,6 +196,8 @@ export interface AddingStart {
   list: ListState;
   listStart: Partial<ListStart>;
   at: 'list' | 'form' | 'choose' | 'review';
+  /** Android 16 or earlier, where Soirely reads the contacts itself and says so first. */
+  readsContacts: boolean;
   refused: boolean;
   picking: boolean;
   /** A pick whose first reviews are saved: the list has everybody before this place in it. */
@@ -213,6 +216,7 @@ const LIST: AddingStart = {
   list: 'top',
   listStart: {},
   at: 'list',
+  readsContacts: false,
   refused: false,
   picking: false,
   picked: null,
@@ -284,7 +288,8 @@ export const STARTS: Record<StateKey, AddingStart> = {
   empty: { ...LIST, list: 'empty' },
   view: { ...LIST, list: 'view' },
   form: { ...LIST, at: 'form' },
-  refused: { ...LIST, at: 'form', refused: true },
+  'older-android': { ...LIST, at: 'form', readsContacts: true },
+  refused: { ...LIST, at: 'form', readsContacts: true, refused: true },
   picker: { ...LIST, at: 'form', picking: true },
   'choose-people': { ...LIST, at: 'choose' },
   review: reviewing(REVIEW),

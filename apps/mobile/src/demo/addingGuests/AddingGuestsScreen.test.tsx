@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { PickedPerson } from '@soirely/domain';
 import { type ReactNode, act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -26,7 +27,8 @@ import type { Part } from './addingGuestsRest.ts';
 import type { EventRoom } from './addingGuestsRoom.ts';
 import type { Judged, Saving } from './addingGuestsRules.ts';
 import type { StateKey } from './addingGuestsStates.ts';
-import { speechIn } from './addingGuestsWords.ts';
+import { SIX } from './addingGuestsSample.ts';
+import { STORY_WORDS, speechIn } from './addingGuestsWords.ts';
 import { NO_LIST, shell } from './drawnForTests.tsx';
 
 const { WORDS } = listWords('en');
@@ -100,7 +102,18 @@ vi.mock('../guestPage/GuestPageScreen.tsx', () => ({
 }));
 vi.mock('../WholeLine.tsx', async () => (await drawn()).WHOLE_LINE);
 vi.mock('./AddingGuestsPicks.tsx', () => ({
-  ChoosePeople: () => null,
+  ChoosePeople: ({
+    onCancel,
+    onReview,
+  }: {
+    onCancel: () => void;
+    onReview: (people: readonly PickedPerson[]) => void;
+  }) => (
+    <>
+      <button data-testid="choose.cancel" onClick={onCancel} />
+      <button data-testid="choose.review" onClick={() => onReview(SIX)} />
+    </>
+  ),
   NumberSheet: () => null,
   PickerStandIn: ({ onCancel, onDone }: { onCancel: () => void; onDone: () => void }) => (
     <>
@@ -379,6 +392,48 @@ describe('a review from the list of an event that is offline', () => {
       expect(guestsIn(visitNow(), EVENT)?.length).toBeGreaterThan(before?.length ?? 0);
     },
   );
+});
+
+describe('what Add guest says of contacts before the phone asks for them', () => {
+  const LINE = `${FORM}.contactsLine`;
+  const READS = STORY_WORDS.en.readsContacts;
+
+  it.each([
+    ['form', speechIn('en').t('fromContacts.line')],
+    ['older-android', READS],
+    ['refused', READS],
+  ] as const)('is its own on Android 16 and earlier: %s', (state, line) => {
+    draw(state);
+
+    expect(get(LINE).textContent).toBe(line);
+  });
+
+  it('is there again, with what was typed, after Choose people is closed', () => {
+    draw('older-android');
+    writeRuth();
+    press(`${FORM}.contacts`);
+    expect(find('picker.done')).toBeNull();
+    press('choose.cancel');
+
+    expectRuth();
+    expect(get(LINE).textContent).toBe(READS);
+  });
+
+  it('goes on to the review of who was ticked', () => {
+    draw('older-android');
+    press(`${FORM}.contacts`);
+    press('choose.review');
+
+    expect(get('review').dataset.rows?.split('|')).toHaveLength(6);
+  });
+
+  it('opens the phone’s picker for one person where access was refused', () => {
+    draw('refused');
+    press(`${FORM}.contacts`);
+
+    expect(find('choose.review')).toBeNull();
+    expect(find('picker.done')).not.toBeNull();
+  });
 });
 
 describe('the private note above the keys', () => {
