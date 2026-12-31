@@ -26,9 +26,9 @@ const KEYS: readonly FrameKey[] = [
   'today',
   'events',
   'calendar',
-  'backToToday',
-  'backToEvents',
-  'backToCalendar',
+  'backTo:today',
+  'backTo:events',
+  'backTo:calendar',
 ];
 
 describe('the event frame’s words follow its locale (sc-3983, qa3’s #187391, #7553)', () => {
@@ -57,17 +57,17 @@ describe('the event frame’s words follow its locale (sc-3983, qa3’s #187391,
   it('names the screen an event was opened from', () => {
     const [french, english] = [frameWordOf('fr', tOf(fr)), frameWordOf('en', () => 'never')];
 
-    expect([french('today'), french('backToCalendar')]).toEqual([
+    expect([french('today'), french('backTo:calendar')]).toEqual([
       'Aujourd’hui',
       'Retour à Calendrier',
     ]);
-    expect([english('calendar'), english('backToToday')]).toEqual(['Calendar', 'Back to Today']);
+    expect([english('calendar'), english('backTo:today')]).toEqual(['Calendar', 'Back to Today']);
   });
 
   it('keeps main’s English words in English', () => {
     const word = frameWordOf('en', () => 'never');
 
-    expect([word('seating'), word('events'), word('backToEvents')]).toEqual([
+    expect([word('seating'), word('events'), word('backTo:events')]).toEqual([
       'Seating',
       'Events',
       'Back to Events',

@@ -44,9 +44,9 @@ afterEach(() => {
 
 describe('‹ of an event', () => {
   it.each([
-    ['today', 'backToToday'],
-    ['events', 'backToEvents'],
-    ['calendar', 'backToCalendar'],
+    ['today', 'backTo:today'],
+    ['events', 'backTo:events'],
+    ['calendar', 'backTo:calendar'],
   ] as const)('names %s where the event was opened there, and goes back to it', (screen, heard) => {
     openOver(screen);
     const way = behind();
@@ -60,7 +60,7 @@ describe('‹ of an event', () => {
   it('names Events and opens the visit’s own list where none is under it', () => {
     const way = behind();
 
-    expect(way).toMatchObject({ name: 'events', heard: 'backToEvents' });
+    expect(way).toMatchObject({ name: 'events', heard: 'backTo:events' });
     way.onPress();
     expect(page.dismissTo).toHaveBeenCalledExactlyOnceWith('/demo/overview-stages-events');
   });
