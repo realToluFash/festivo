@@ -55,6 +55,7 @@ export function WhoReached({
   room,
   over,
   placeRef,
+  onMessage,
   onElse,
 }: {
   automatic: AutomaticPage;
@@ -66,6 +67,8 @@ export function WhoReached({
   over: FrameFoot | null;
   /** Where the state has the page, for as long as nothing has gone there yet. */
   placeRef: RefObject<Start['place']>;
+  /** Back to the message it is of, where that is open behind it. */
+  onMessage?: () => void;
   onElse: (what: string) => void;
 }) {
   const { flow, act, hold } = automatic;
@@ -89,6 +92,7 @@ export function WhoReached({
           hold={hold}
           room={room}
           placeRef={placeRef}
+          onMessage={onMessage ?? (() => onElse(page.title))}
           onElse={onElse}
         />
       </Behind>
@@ -121,6 +125,7 @@ function Receipt({
   hold,
   room,
   placeRef,
+  onMessage,
   onElse,
 }: {
   who: Who;
@@ -130,6 +135,7 @@ function Receipt({
   hold: Hold;
   room: number;
   placeRef: RefObject<Start['place']>;
+  onMessage: () => void;
   onElse: (what: string) => void;
 }) {
   const speech = useWords();
@@ -186,7 +192,7 @@ function Receipt({
             page={page}
             hold={hold}
             {...(who.receipt === 'before' && { onRule: toRule })}
-            onMessage={() => onElse(page.title)}
+            onMessage={onMessage}
           />
           <Sum page={page} />
           <View ref={list} collapsable={false}>

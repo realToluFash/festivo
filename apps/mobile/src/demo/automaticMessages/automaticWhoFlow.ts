@@ -10,6 +10,7 @@ import {
   type Receipt,
   audienceOf,
   foundBetween,
+  onPageOnly,
   reachedBy,
   sentOf,
   updatesTo,
@@ -83,7 +84,9 @@ function audienceBy(setup: Setup, { receipt }: Who, ticked: readonly Channel[]):
 function resendOf(setup: Setup, who: Who, by?: readonly Channel[]): Resend | null {
   const sent = sentOf(setup, who.receipt);
   if (sent == null) return null;
-  const says = [by ?? channelsGone(setup, sent), CHANNELS]
+  const sentBy = 'channels' in sent ? sent.channels : channelsGone(setup, sent);
+  const starts: readonly Channel[] = onPageOnly(sent) ? ['email'] : sentBy;
+  const says = [by ?? starts, CHANNELS]
     .map((ticked) => audienceOf(setup, sent, ticked))
     .find(({ people }) => people.length > 0);
 
@@ -280,7 +283,12 @@ function check(flow: Flow, who: Who, resend: Resend): Flow {
     });
   const at = new Date(setup.now).toISOString();
   const again = now.people.flatMap(({ id, by }) =>
-    by.map((channel) => ({ guest: id, channel, at })),
+    by.map((channel) => ({
+      guest: id,
+      channel,
+      at,
+      held: now.waits.some((one) => one.id === id && one.channel === channel),
+    })),
   );
 
   return withFilterKept({

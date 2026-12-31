@@ -40,6 +40,7 @@ import {
   nobodyWords,
   resendWords,
 } from './automaticResend.ts';
+import { onPageOnly, sentOf } from './automaticReceipt.ts';
 import type { Setup } from './automaticRules.ts';
 import { useWords } from './AutomaticSpeech.tsx';
 import { story } from './automaticWords.ts';
@@ -288,6 +289,7 @@ function Review({
   const words = resendWords(speech, says, found);
   const forms = useMemo(() => formsOf(speech, receipt, opened), [speech, receipt, opened]);
   const { keeps, part, onPart } = useKept(usable);
+  const sent = sentOf(setup, receipt);
   const pressedOn = useRef<number | null>(null);
   const checking = waits?.for === 'check';
   const send = () =>
@@ -327,7 +329,11 @@ function Review({
           </Room>
           <View onLayout={onPart('already')}>
             <Words size={14} line={1.45} weight="medium" ink={INK2} accessible>
-              {t('eventMessages.who.alreadyOnPage')}
+              {t(
+                sent != null && onPageOnly(sent)
+                  ? 'eventMessages.who.alreadyOnPageFirstTell'
+                  : 'eventMessages.who.alreadyOnPage',
+              )}
             </Words>
           </View>
         </>

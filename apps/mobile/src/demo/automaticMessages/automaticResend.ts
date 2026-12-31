@@ -51,28 +51,33 @@ export const foundWords = (
   return story(t, !others ? 'costChanged' : was == null ? 'peopleChanged' : 'bothChanged');
 };
 
-function costWords({ t }: Speech, { ticked, people, uses, after }: Audience, was: number | null) {
-  const by = (one: string) =>
-    people.filter((person) => person.by.some((way) => way === one)).length;
+function costWords(
+  { t }: Speech,
+  { ticked, people, uses, after, waits }: Audience,
+  was: number | null,
+) {
+  const held = (one: Channel) => waits.filter(({ channel }) => channel === one).length;
+  const by = (one: Channel) => people.filter((person) => person.by.includes(one)).length;
   const lines = creditLines(
     {
       credits: { used: uses, after },
-      textsHeld: 0,
-      whatsAppHeld: 0,
-      toldByTexts: by('sms'),
-      toldByWhatsApp: by('whatsapp'),
+      textsHeld: held('sms'),
+      whatsAppHeld: held('whatsapp'),
+      toldByTexts: by('sms') - held('sms'),
+      toldByWhatsApp: by('whatsapp') - held('whatsapp'),
     },
     ticked,
   );
 
   return lines.flatMap((line) => {
-    if (line.kind !== 'uses')
-      return line.kind === 'emailFree' ? [t('eventMessages.emailNoCredits')] : [];
+    if (line.kind === 'emailFree') return [t('eventMessages.emailNoCredits')];
+    if (line.kind === 'emailEitherWay') return [t('eventMessages.emailEitherWay')];
+    if (line.kind === 'waits') return [t(`eventMessages.${line.key}`, { count: line.count })];
     const now = t(`eventMessages.${line.key}`, { count: line.count });
 
     return [
       was == null ? now : story(t, 'usesWas', { uses: now.replace(/\.$/u, ''), previous: was }),
-      t('eventMessages.creditsAfter', { count: after }),
+      ...(line.after == null ? [] : [t('eventMessages.creditsAfter', { count: line.after })]),
     ];
   });
 }
@@ -163,7 +168,7 @@ export function resendWords(speech: Speech, audience: Audience, found: Found | n
 
 /** What the last check can leave of a review: each way few enough to name, the same people at another cost, each new one unconfirmed or not, and the counts as they are drawn, with nobody unsure. */
 function changedForms(speech: Speech, audience: Audience): ResendWords[] {
-  const { ticked, people, left, uses, after } = audience;
+  const { ticked, people, left, uses, after, waits } = audience;
   const paid = ticked.filter((one) => one !== 'email');
   const ways: readonly Channel[] = paid.length > 0 ? paid : ['email'];
   const longest = <One extends { name: string }>(those: readonly One[]) =>
@@ -192,6 +197,7 @@ function changedForms(speech: Speech, audience: Audience): ResendWords[] {
         left: left.filter((one) => !added.includes(one)),
         uses: now,
         after,
+        waits,
       },
       {
         added: added.map(({ name }) => name),

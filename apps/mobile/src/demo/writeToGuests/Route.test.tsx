@@ -108,6 +108,10 @@ vi.mock('../automaticMessages/AutomaticPane.tsx', () => ({
   AutomaticPane: () => null,
 }));
 vi.mock('../automaticMessages/AutomaticSummary.tsx', () => ({ AutomaticSummary: () => null }));
+vi.mock('../automaticMessages/AutomaticWho.tsx', () => ({ WhoReached: () => null }));
+vi.mock('../automaticMessages/AutomaticWhoFoot.tsx', () => ({
+  useWhoFoot: () => ({ room: 0, foot: null }),
+}));
 vi.mock('../coverEditor/CoverEditorKit.tsx', () => ({ LOOK: {} }));
 vi.mock('../events/Route.tsx', () => ({ EventsShell: Whole }));
 vi.mock('../layerHooks.ts', () => ({ hiddenBehind: () => ({}) }));

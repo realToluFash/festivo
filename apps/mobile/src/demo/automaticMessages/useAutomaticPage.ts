@@ -122,7 +122,7 @@ export function useAutomaticPage(
   const own = layer?.kind === 'replyBy';
   // Reply by asks before it lets a change go, so Back is the sheet's own while it is open.
   useSystemBack(!own && (covered || over || who != null), () => act({ do: 'back' }));
-  useReturns(flow, ways, title, away, saidOnReturn(flow, t, language));
+  useReturns(flow, ways, title, away && who == null, saidOnReturn(flow, t, language));
   useWhoHeard(flow, ways, t);
   useEffect(() => {
     if (!flow.dated) return undefined;

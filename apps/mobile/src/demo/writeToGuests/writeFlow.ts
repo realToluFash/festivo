@@ -5,6 +5,7 @@ import {
   visibleLength,
 } from '@soirely/domain';
 
+import type { Outcome } from '../automaticMessages/automaticRules.ts';
 import {
   type Channel,
   type Check,
@@ -46,8 +47,11 @@ export interface Message {
   sentAt: string | null;
   people: number;
   reached: number;
+  onItsWay: boolean;
   told: readonly Channel[];
   waits: readonly Notice[];
+  /** Whom it went to and what each was sent, once it has gone. */
+  outcome: Outcome | null;
   /** Its place among the messages that have gone, from 1: the list puts the newest first, the queue the oldest. */
   turn: number;
   /** What Cancel puts back: the box as it was, its row in the list, or the message as it was scheduled. */
@@ -99,7 +103,15 @@ export type Act =
   | { do: 'schedule' | 'move'; goesAt: string }
   | { do: 'save'; id: string; name: string; conditions: Saved['conditions'] }
   | { do: 'rename'; id: string; name: string }
-  | { do: 'forget'; id: string };
+  | { do: 'forget'; id: string }
+  | {
+      do: 'heard';
+      id: string;
+      outcome: Outcome;
+      reached: number;
+      onItsWay: boolean;
+      credits: number;
+    };
 
 export function startFlow(part: Partial<Flow> & Pick<Flow, 'people' | 'added' | 'saved'>): Flow {
   return {
@@ -258,8 +270,10 @@ function blankMessage(flow: Flow): Message {
     sentAt: null,
     people: writtenTo(flow).length,
     reached: 0,
+    onItsWay: false,
     told: [],
     waits: [],
+    outcome: null,
     turn: 0,
     cameFrom: { written: flow.written, draft: flow.draft, scheduled: flow.scheduled },
   };
@@ -268,6 +282,10 @@ function blankMessage(flow: Flow): Message {
 /** The credits are taken when it goes, not when Send is pressed: a cancelled message uses none. */
 export function sent(flow: Flow, message: Message): { message: Message; used: number } {
   const { plan, coverage, people } = checkFor(flow, message.written);
+  const missed = coverage.waits.map(({ person, channel }) => [
+    person.id,
+    { [channel]: { state: 'queued', held: 'credits' } as const },
+  ]);
   const goes = coverage.goes.map((notice) => notice.channel);
   const reached = new Set([...plan.email, ...coverage.goes.map((notice) => notice.person)]);
 
@@ -283,6 +301,10 @@ export function sent(flow: Flow, message: Message): { message: Message; used: nu
         channel === 'email' ? plan.email.length > 0 : goes.includes(channel),
       ),
       waits: coverage.waits,
+      outcome: {
+        to: writtenTo(flow, message.written).map(({ id }) => id),
+        missed: Object.fromEntries(missed),
+      },
       turn: Math.max(0, ...flow.messages.map((one) => one.turn)) + 1,
     },
   };
@@ -465,7 +487,37 @@ export function reduce(flow: Flow, act: Act): Flow {
       };
     case 'forget':
       return forgotten(flow, act.id);
+    case 'heard': {
+      const message = flow.messages.find((one) => one.id === act.id);
+      if (message == null || message.outcome === act.outcome) return flow;
+      const { outcome, reached, onItsWay, credits } = act;
+
+      return {
+        ...flow,
+        balance: credits,
+        messages: withMessage(flow, {
+          ...message,
+          outcome,
+          reached,
+          onItsWay,
+          waits: waitsIn(flow, outcome),
+        }),
+      };
+    }
   }
+}
+
+/** The notices of a message that wait for credits, also those of a resend. */
+function waitsIn({ added }: Flow, { missed = {}, again = [] }: Outcome): Notice[] {
+  return added.flatMap((person) =>
+    (['whatsapp', 'sms'] as const)
+      .filter(
+        (channel) =>
+          missed[person.id]?.[channel]?.state === 'queued' ||
+          again.some((one) => one.held && one.guest === person.id && one.channel === channel),
+      )
+      .map((channel) => ({ person, channel })),
+  );
 }
 
 /** A message to a saved audience keeps the audience's conditions when the audience is deleted. */

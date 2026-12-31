@@ -131,10 +131,11 @@ export const reachOf = (setup: Setup, went: Went): Reach => ({
   ...countOf(setup, went),
 });
 
+/** What a message says it went by: its first send, whatever else has gone since. */
 export function channelsGone(setup: Setup, sent: Went | Written): Channel[] {
   const used = new Set(
-    deliveriesOf(setup, sent).flatMap(({ state, channel }) =>
-      state === 'not_sent' ? [] : [channel],
+    deliveriesOf(setup, { ...sent, again: [] }).flatMap(({ state, channel }) =>
+      state === 'not_sent' || state === 'queued' ? [] : [channel],
     ),
   );
 
