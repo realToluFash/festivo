@@ -153,6 +153,7 @@ function EnquiryWithConsultations({ start }: { start: ConsultationStart }) {
         key={panel.change?.id ?? 'new'}
         panel={panel}
         start={start}
+        now={start.now}
         save={save}
         onClose={close}
         onBook={book}
@@ -205,6 +206,7 @@ function EnquiryWithConsultations({ start }: { start: ConsultationStart }) {
                     locale={locale}
                     edits={edits}
                     manages={manages}
+                    now={start.now}
                     onChange={() => open(one)}
                     onCancel={() => setPanel({ kind: 'cancel', consultation: one })}
                   />
@@ -272,8 +274,8 @@ function EnquiryWithConsultations({ start }: { start: ConsultationStart }) {
         <AskLayer
           title="Close this enquiry as lost?"
           line={
-            cancelledByLost(list) > 0
-              ? `It moves to Lost. ${CW.closeLostCancels(cancelledByLost(list))}`
+            cancelledByLost(list, start.now) > 0
+              ? `It moves to Lost. ${CW.closeLostCancels(cancelledByLost(list, start.now))}`
               : 'It moves to Lost.'
           }
           keep={{ label: 'Keep it open', testID: 'consultations.keepOpen' }}
@@ -281,7 +283,7 @@ function EnquiryWithConsultations({ start }: { start: ConsultationStart }) {
           onKeep={close}
           onConfirm={() => {
             setList((now) =>
-              now.map((one) => (changeable(one) ? { ...one, cancelled: true } : one)),
+              now.map((one) => (changeable(one, start.now) ? { ...one, cancelled: true } : one)),
             );
             setStatus('lost');
             close();
