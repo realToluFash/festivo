@@ -48,14 +48,19 @@ export function ScreenWindow({ routeKey, children }: { routeKey: string; childre
   const keeps = holds || early;
   if (!keeps && seen !== live) setSeen(live);
   const shown = keeps ? seen : live;
+  const phone = classifyLayout(shown.frame) === 'phone';
 
   return (
     <WindowReader value={useScreenSize}>
       <ScreenSize value={shown.size}>
         <SafeAreaFrameContext value={shown.frame}>
           <SafeAreaInsetsContext value={shown.insets}>
-            {/* Bounded, or the native layout still reflows the covered page. Never a plain width and height: Yoga keeps that height once the page fills again, and its foot falls off a landscape screen (sc-217280). */}
-            <View style={[styles.fill, holds && bounds(shown.frame)]}>{children}</View>
+            {/* Without the width, Android lays the whole page out on a turn with its old margins before React lays it out with the new. Without the height, it still reflows a covered page. Never a plain width and height: Yoga keeps that height once the page fills again, and its foot falls off a landscape screen (sc-217280). */}
+            <View
+              style={[styles.fill, phone && widthOf(shown.frame), holds && heightOf(shown.frame)]}
+            >
+              {children}
+            </View>
           </SafeAreaInsetsContext>
         </SafeAreaFrameContext>
       </ScreenSize>
@@ -63,8 +68,12 @@ export function ScreenWindow({ routeKey, children }: { routeKey: string; childre
   );
 }
 
-function bounds({ width, height }: { width: number; height: number }) {
-  return { minWidth: width, maxWidth: width, minHeight: height, maxHeight: height };
+function widthOf({ width }: { width: number }) {
+  return { minWidth: width, maxWidth: width };
+}
+
+function heightOf({ height }: { height: number }) {
+  return { minHeight: height, maxHeight: height };
 }
 
 const styles = StyleSheet.create({ fill: { flex: 1 } });

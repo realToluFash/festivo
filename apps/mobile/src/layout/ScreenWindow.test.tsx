@@ -51,7 +51,9 @@ vi.mock('expo-router/react-navigation', () => ({
 
 const draws = vi.fn();
 const mounts = vi.fn();
-const held = { flex: 1, minWidth: 411, maxWidth: 411, minHeight: 914, maxHeight: 914 };
+const upright = { flex: 1, minWidth: 411, maxWidth: 411 };
+const turned = { flex: 1, minWidth: 914, maxWidth: 914 };
+const held = { ...upright, minHeight: 914, maxHeight: 914 };
 let host: HTMLElement;
 let root: Root;
 
@@ -132,7 +134,7 @@ it('turns only the screen in front, and leaves the covered ones at their size', 
 
   expect(new Set(draws.mock.calls.map(([name]) => name as string))).toEqual(new Set(['settings']));
   expect(host.querySelector('#settings')?.textContent).toBe('914');
-  expect(styleOf('settings')).toEqual({ flex: 1 });
+  expect(styleOf('settings')).toEqual(turned);
   expect(styleOf('today')).toEqual(held);
 });
 
@@ -144,7 +146,7 @@ it('gives an uncovered screen the new window as it comes back, without mounting 
 
   expect(draws.mock.calls.every(([, width]) => width === 914)).toBe(true);
   expect(host.querySelector('#today')?.textContent).toBe('914');
-  expect(styleOf('today')).toEqual({ flex: 1 });
+  expect(styleOf('today')).toEqual(turned);
   expect(mounts.mock.calls).toEqual([['today'], ['events']]);
 });
 
@@ -161,6 +163,7 @@ it('holds nothing on a tablet', () => {
   turn(['today', 'events'], 1280, 800);
 
   expect(host.querySelector('#today')?.textContent).toBe('1280');
+  expect(styleOf('today')).toEqual({ flex: 1 });
 });
 
 it('draws a turn once, when the margins arrive after the window size', () => {
@@ -168,9 +171,11 @@ it('draws a turn once, when the margins arrive after the window size', () => {
   draws.mockClear();
   act(() => device.turn(867, 411));
   expect(draws).not.toHaveBeenCalled();
+  expect(styleOf('today')).toEqual(upright);
 
   act(() => show(['today'], { width: 914, height: 411 }));
   expect(draws.mock.calls).toEqual([['today', 867]]);
+  expect(styleOf('today')).toEqual(turned);
 });
 
 it('draws at once when the frame arrives before the window size', () => {
