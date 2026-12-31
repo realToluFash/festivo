@@ -96,6 +96,14 @@ it('opens an event with the tasks this calendar still has for it', () => {
   expect(tasks(NOTHING_LATE)).toEqual([]);
 });
 
+it('has guests in at a booking that is under way or over', () => {
+  const at = (hour: string) => opened(inDiary('evt-ireti-2'), { now: new Date(hour) }).told.arrived;
+  expect([
+    ...['2026-10-24T08:41:00Z', '2026-10-30T19:10:00Z', '2026-10-30T19:40:00Z'].map(at),
+    at('2026-10-31T01:00:00Z'),
+  ]).toEqual([0, 0, 14, 29]);
+});
+
 it('gives nothing to change to a reader who may not create', () => {
   expect(opened(inDiary('evt-wed-4'), { creates: false }).told.reader).toBe(VIEWER);
   expect(opened(inDiary('evt-wed-4')).told.reader).not.toBe(VIEWER);

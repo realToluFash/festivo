@@ -159,6 +159,11 @@ const wedding = event(WEDDING, 'wedding', VIOLET, [ADAEZE, TUNDE], { run: WEDDIN
 
 const birthday = event(IRETI, 'birthday', EMERALD, [IRETI_BALOGUN], {
   people: { invited: 60, coming: 31, waiting: 22 },
+  arrivals: [
+    ['2026-10-30T19:20:00Z', 14],
+    ['2026-10-30T20:05:00Z', 26],
+    ['2026-10-30T21:10:00Z', 29],
+  ],
 });
 
 const party = event(PARTY, 'corporate', BLUE, [TUNDE], {
@@ -408,10 +413,7 @@ const weddingOn = (held: Rest = {}) =>
 
 const partyInvited = party({ people: { invited: 135, coming: 64, waiting: 65 } });
 
-const birthdayOver = birthday({
-  people: { invited: 60, coming: 31, waiting: 0 },
-  arrivals: [['2026-10-31T23:00:00Z', 29]],
-});
+const birthdayOver = birthday({ people: { invited: 60, coming: 31, waiting: 0 } });
 
 const rest = [openEvening(), partyInvited, engagement(), birthdayOver, ...PAST];
 
