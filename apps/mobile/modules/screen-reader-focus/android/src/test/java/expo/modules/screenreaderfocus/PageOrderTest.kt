@@ -140,6 +140,34 @@ class PageOrderTest {
     assertEquals(listOf("card", "Kitchen station"), walk(from = card, presses = 1))
   }
 
+  @Test
+  fun `Tab goes round the scanner through its Back while a result is open`() {
+    openResult()
+    page.headId = "scan.back"
+
+    assertEquals(listOf("Delete", "Back", "card"), walk(from = delete, presses = 2))
+    assertEquals(listOf("card", "Back", "Delete"), walk(from = card, presses = 2, KeyEvent.META_SHIFT_ON))
+  }
+
+  @Test
+  fun `Android goes round an open result and misses Back without a page order`() {
+    openResult()
+
+    assertEquals(listOf("Delete", "card"), walk(from = delete, presses = 1))
+    assertEquals(listOf("card", "Delete"), walk(from = card, presses = 1, KeyEvent.META_SHIFT_ON))
+  }
+
+  /** The scanner with a result open: Back in the page itself, and a scroll view that looks inside itself again both ways. */
+  private fun openResult() {
+    layOut()
+    root.removeView(tabBar)
+    root.removeView(back)
+    back.setTag(R.id.view_tag_native_id, "scan.back")
+    page.addView(back, 0)
+    scroll.inside[View.FOCUS_FORWARD] = card
+    scroll.inside[View.FOCUS_BACKWARD] = delete
+  }
+
   /** Leaves the card and the two rows, as on the Overview held from outside. */
   private fun shortenPage() {
     body.removeViewAt(0)

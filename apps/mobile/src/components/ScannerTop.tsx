@@ -11,6 +11,9 @@ import { DoorGlyph } from './ReplyMark.tsx';
 import { Text } from './Text.tsx';
 import { useScrollsIfTall } from './useScrollsIfTall.ts';
 
+/** ‹ Check-in, the scanner's first Tab stop. */
+export const SCAN_BACK = 'scan.back';
+
 interface TopNames {
   title: string;
   back: string;
@@ -58,6 +61,7 @@ function GlassBack({
       style={({ pressed }) => [styles.glassBack, pressed && styles.pressed]}
       accessibilityRole="button"
       accessibilityLabel={t('frame.backTo', { place: label })}
+      nativeID={SCAN_BACK}
       testID="scan.back"
     >
       <Glass height={44} grows={grows} style={styles.backGlass}>
