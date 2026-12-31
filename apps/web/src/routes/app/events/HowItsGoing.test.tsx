@@ -601,6 +601,13 @@ describe('How it’s going at 320 px, after Show this page anyway (sc-160540)', 
     expect(cssRule('.sf .ev-crumb-name', at320)).toContain('white-space: normal;');
   });
 
+  it('keeps the trail inside the page: a name breaks only where a line cannot hold it, and a link’s box is its words’ width (sc-219607)', () => {
+    expect(cssRule('.sf .ev-crumb-name', at320)).toContain('overflow: visible;');
+    expect(cssRule('.sf .ev-crumb-name', at320)).toContain('overflow-wrap: anywhere;');
+    expect(cssRule('.sf .ev-crumb a', at320)).toContain('margin-inline: 0;');
+    expect(cssRule('.sf .ev-crumb a', at320)).toContain('padding-inline: 0;');
+  });
+
   it('stands in one column, each card the page’s width', () => {
     expect(cssRule('.hg-grid', at320)).toContain('flex-direction: column;');
     expect(cssRule('.hg-grid', at320)).toContain('align-items: stretch;');
