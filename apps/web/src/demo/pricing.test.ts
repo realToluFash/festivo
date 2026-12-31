@@ -13,6 +13,7 @@ import {
   introductoryPrice,
   lastStartFrom,
   lastStartDate,
+  mayLackRate,
   offerShows,
   pageLangOf,
   planPrice,
@@ -207,6 +208,13 @@ describe('The Enterprise card (sc-197107)', () => {
     const view = enterpriseView({ country: 'FR', rate: null, published: true, offer: true });
     expect(view.offer).toBe('percent');
     expect(view.now.month?.plus).toBe('vat');
+  });
+});
+
+describe('Where the page cannot know a price’s form before it loads (sc-219436)', () => {
+  it('is every sold country whose prices normally come with tax, but the UK', () => {
+    for (const country of ['BR', 'NG', 'FR', 'AU', 'KE']) expect(mayLackRate(country)).toBe(true);
+    for (const country of ['GB', 'US', 'CA', 'RU', 'CU']) expect(mayLackRate(country)).toBe(false);
   });
 });
 
