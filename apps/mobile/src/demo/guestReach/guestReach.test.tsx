@@ -98,9 +98,11 @@ afterEach(() => {
 
 const open = (from: ReachStep) => act(() => root.render(<GuestReach from={from} />));
 const title = () => page.querySelector('h1')?.textContent;
-const rows = () => [...page.querySelectorAll('li')].map(({ textContent }) => textContent);
+const rows = () => Array.from(page.querySelectorAll('li')).map(({ textContent }) => textContent);
 function press(label: string): void {
-  const button = [...page.querySelectorAll('button')].find((one) => one.textContent === label);
+  const button = Array.from(page.querySelectorAll('button')).find(
+    (one) => one.textContent === label,
+  );
   if (button == null) throw new Error(`No ${label}`);
   act(() => button.click());
 }
