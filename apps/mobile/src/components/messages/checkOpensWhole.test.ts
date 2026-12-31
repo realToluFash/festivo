@@ -11,7 +11,7 @@ const page = messages.slice(
 
 describe('Send pressed with the keys up on a phone (sc-32077, on qa3’s #117438)', () => {
   it('opens the check at its top, as the demo holds it, rather than scrolled past its sentence', () => {
-    expect(page).toContain('view.current.checkAt = event.nativeEvent.layout.y;');
+    expect(page).toContain('view.current.checkAt = y;');
     expect(page).toContain('y: scrollTopAt({ top: checkAt, content, height })');
   });
 
