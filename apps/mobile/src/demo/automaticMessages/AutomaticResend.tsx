@@ -1,4 +1,12 @@
-import { type ReactNode, type RefObject, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  type Ref,
+  type RefObject,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   type LayoutChangeEvent,
   type ScrollViewInstance,
@@ -23,18 +31,29 @@ import { CHANNELS } from '../writeToGuests/writeRules.ts';
 import type { Act } from './automaticFlow.ts';
 import { channelWords } from './automaticLines.ts';
 import { type Hold, INK2 } from './AutomaticParts.tsx';
-import { type ResendWords, formsOf, foundWords, lineLeft, resendWords } from './automaticResend.ts';
+import {
+  type LeftWords,
+  type ResendWords,
+  formsOf,
+  foundWords,
+  lineLeft,
+  nobodyWords,
+  resendWords,
+} from './automaticResend.ts';
 import { onPageOnly, sentOf } from './automaticReceipt.ts';
 import type { Setup } from './automaticRules.ts';
 import { useWords } from './AutomaticSpeech.tsx';
+import { story } from './automaticWords.ts';
 import type { WhoPage } from './automaticWho.ts';
-import { type Resend, type Who, isHeld } from './automaticWhoFlow.ts';
+import { type Resend, type Who, canBeChosen, isHeld } from './automaticWhoFlow.ts';
 import { ON_ITS_WAY, Refused } from './AutomaticWhoGuest.tsx';
 import { LINE_KEPT, WhoHead, useWhoInset } from './AutomaticWhoHead.tsx';
 
 const GAP = 10;
+const PAD = 14;
+const EDGE = 2;
 /** Names given of those who still cannot be told, before See all. */
-const NAMED = 2;
+const LEFT_NAMED = 2;
 /** What a Send counts for that began while the card was being counted again. */
 const NOTHING = -1;
 
@@ -127,10 +146,17 @@ export function ResendReview({
               style={styles.notice}
               testID="demo.automatic.resend.lift"
             >
-              <Refused words={foundWords(t, found)} testID="demo.automatic.resend.notice" />
+              <Refused words={foundWords(t, says, found)} testID="demo.automatic.resend.notice" />
             </View>
           )}
-          <Review resend={resend} who={who} setup={setup} act={act} />
+          <Review
+            resend={resend}
+            who={who}
+            setup={setup}
+            act={act}
+            hold={hold}
+            usable={seen === 0 ? Infinity : seen - foot - inset.paddingTop}
+          />
         </View>
       </ScreenScroll.Provider>
     </FootScroll>
@@ -245,84 +271,137 @@ function Review({
   who,
   setup,
   act,
+  hold,
+  usable,
 }: {
   resend: Resend;
   who: Who;
   setup: Setup;
   act: (one: Act) => void;
+  hold: Hold;
+  usable: number;
 }) {
   const speech = useWords();
   const { t } = speech;
-  const { says, found, ticked, waits, saying, namesAll } = resend;
+  const { opened, says, found, ticked, waits, saying, namesAll } = resend;
   const { receipt } = who;
+  const nobody = says.people.length === 0 ? nobodyWords(speech, says) : null;
   const words = resendWords(speech, says, found);
-  // Taken once: a room that grew with what the last check found would move Send under the finger.
-  const [opened] = useState(setup);
-  const forms = useMemo(() => formsOf(speech, opened, receipt), [speech, opened, receipt]);
+  const forms = useMemo(() => formsOf(speech, receipt, opened), [speech, receipt, opened]);
+  const { keeps, part, onPart } = useKept(usable);
   const sent = sentOf(setup, receipt);
   const pressedOn = useRef<number | null>(null);
   const checking = waits?.for === 'check';
   const send = () =>
     act({ do: 'who', act: { do: 'sendAll', saying: pressedOn.current ?? saying } });
+  const onAll = () => act({ do: 'who', act: { do: 'namesAll' } });
 
   return (
     <View style={styles.card} testID="demo.automatic.resend.card">
-      <Room forms={forms.map(({ title }) => title)}>
-        {(title) => (
-          <Words size={18} weight="bold" figures accessible accessibilityRole="header">
-            {title ?? words.title}
+      {nobody != null ? (
+        <>
+          <Words
+            ref={hold('who.card')}
+            size={18}
+            weight="bold"
+            figures
+            accessible
+            accessibilityRole="header"
+          >
+            {nobody.title}
           </Words>
-        )}
-      </Room>
-      <Words size={14} line={1.45} weight="medium" ink={INK2} accessible>
-        {t(
-          sent != null && onPageOnly(sent)
-            ? 'eventMessages.who.alreadyOnPageFirstTell'
-            : 'eventMessages.who.alreadyOnPage',
-        )}
-      </Words>
-      <View style={styles.chips}>
-        {CHANNELS.map((channel) => (
-          <ChannelChip
-            key={channel}
-            word={channelWords(t, channel)}
-            on={ticked.includes(channel)}
-            alone
-            disabled={checking || isHeld(setup, who, channel)}
-            onPress={() => act({ do: 'who', act: { do: 'tick', channel } })}
-            testID={`demo.automatic.resend.by.${channel}`}
+          <Words size={14} line={1.45} weight="medium" ink={INK2} accessible>
+            {nobody.guidance}
+          </Words>
+        </>
+      ) : (
+        <>
+          <Room
+            forms={[...new Set(forms.map(({ title }) => title))]}
+            keeps={keeps}
+            onHigh={part.title}
+          >
+            {(title) => (
+              <Words size={18} weight="bold" figures accessible accessibilityRole="header">
+                {title ?? words.title}
+              </Words>
+            )}
+          </Room>
+          <View onLayout={onPart('already')}>
+            <Words size={14} line={1.45} weight="medium" ink={INK2} accessible>
+              {t(
+                sent != null && onPageOnly(sent)
+                  ? 'eventMessages.who.alreadyOnPageFirstTell'
+                  : 'eventMessages.who.alreadyOnPage',
+              )}
+            </Words>
+          </View>
+        </>
+      )}
+      {nobody != null && !canBeChosen(setup, who) ? (
+        <Words
+          size={14}
+          line={1.45}
+          weight="medium"
+          ink={INK2}
+          accessible
+          testID="demo.automatic.resend.chosen"
+        >
+          {nobody.channels}
+        </Words>
+      ) : (
+        <View style={styles.chips} onLayout={onPart('chips')}>
+          {CHANNELS.map((channel) => (
+            <ChannelChip
+              key={channel}
+              word={channelWords(t, channel)}
+              on={ticked.includes(channel)}
+              alone
+              disabled={checking || isHeld(setup, who, channel)}
+              onPress={() => act({ do: 'who', act: { do: 'tick', channel } })}
+              testID={`demo.automatic.resend.by.${channel}`}
+            />
+          ))}
+        </View>
+      )}
+      {nobody != null ? (
+        nobody.left != null && <Left left={nobody.left} all={namesAll} onAll={onAll} />
+      ) : (
+        <Room forms={forms} keeps={keeps} onHigh={part.explains}>
+          {(form) => (
+            <Explains
+              words={form ?? words}
+              all={form == null && namesAll}
+              onAll={onAll}
+              onLists={() => act({ do: 'lists' })}
+              lists={form == null ? hold('who.lists') : null}
+            />
+          )}
+        </Room>
+      )}
+      <View style={styles.actions} onLayout={onPart('actions')}>
+        {nobody == null && (
+          <WideButton
+            label={words.send}
+            kind="main"
+            glyph="plane"
+            tall
+            dim={checking ? ON_ITS_WAY : undefined}
+            onPressIn={() => {
+              pressedOn.current = waits == null ? saying : NOTHING;
+            }}
+            onPressOut={() => {
+              setTimeout(() => {
+                pressedOn.current = null;
+              }, 0);
+            }}
+            onPress={send}
+            testID="demo.automatic.resend.send"
           />
-        ))}
-      </View>
-      <Room forms={forms}>
-        {(form) => (
-          <Explains
-            words={form ?? words}
-            all={form == null && namesAll}
-            onAll={() => act({ do: 'who', act: { do: 'namesAll' } })}
-          />
         )}
-      </Room>
-      <View style={styles.actions}>
-        <WideButton
-          label={words.send}
-          kind="main"
-          glyph="plane"
-          tall
-          dim={checking ? ON_ITS_WAY : undefined}
-          onPressIn={() => {
-            pressedOn.current = waits == null ? saying : NOTHING;
-          }}
-          onPressOut={() => {
-            setTimeout(() => {
-              pressedOn.current = null;
-            }, 0);
-          }}
-          onPress={send}
-          testID="demo.automatic.resend.send"
-        />
         <LinkButton
           label={t('eventMessages.changeIt')}
+          hint={nobody?.guidance}
           onPress={() => act({ do: 'who', act: { do: 'resendBack' } })}
           testID="demo.automatic.resend.change"
         />
@@ -332,25 +411,47 @@ function Review({
 }
 
 function Explains({
-  words: { people, unsure, left, cost, costs },
+  words: { people, counted, unsure, left, cost, costs },
   all,
   onAll,
+  onLists,
+  lists,
 }: {
   words: ResendWords;
   all: boolean;
   onAll: () => void;
+  onLists: () => void;
+  lists: Ref<ViewInstance>;
 }) {
-  const names = left == null || all ? left?.names : left.names.slice(0, NAMED);
+  const { t } = useWords();
 
   return (
     <View style={styles.explains}>
       {people.length > 0 && (
-        <View testID="demo.automatic.resend.people">
-          {people.map((one) => (
-            <Words key={one} size={13.5} line={1.33} weight="semibold" accessible>
-              {one}
-            </Words>
-          ))}
+        <View style={counted && styles.counted}>
+          <View style={styles.most} testID="demo.automatic.resend.people">
+            {people.map((one) => (
+              <Words
+                key={one}
+                size={13.5}
+                line={1.33}
+                weight="semibold"
+                figures={counted}
+                accessible
+              >
+                {one}
+              </Words>
+            ))}
+          </View>
+          {counted && (
+            <LinkButton
+              ref={lists}
+              label={story(t, 'viewLists')}
+              onPress={onLists}
+              style={styles.toLists}
+              testID="demo.automatic.resend.lists"
+            />
+          )}
         </View>
       )}
       {unsure != null && (
@@ -358,21 +459,7 @@ function Explains({
           {unsure}
         </Words>
       )}
-      {left != null && (
-        <View style={styles.left}>
-          <Words size={14} line={1.4} weight="semibold" figures accessible>
-            {left.head}
-          </Words>
-          {names?.map((one) => (
-            <Words key={one} size={13.5} line={1.4} weight="medium" ink={INK2} accessible>
-              {one}
-            </Words>
-          ))}
-          {names != null && names.length < left.names.length && (
-            <LinkButton label={left.all} onPress={onAll} testID="demo.automatic.resend.all" />
-          )}
-        </View>
-      )}
+      {left != null && <Left left={left} all={all} onAll={onAll} />}
       <View style={styles.cost}>
         {cost.map((one, at) => {
           const changed = at === 0 && costs === 'changed';
@@ -396,19 +483,68 @@ function Explains({
   );
 }
 
-/** As tall as the tallest of all its forms, so that what stands under it stays put whichever is shown. */
+/** Who still cannot be told, and why: the first of them until See all is pressed. */
+function Left({ left, all, onAll }: { left: LeftWords; all: boolean; onAll: () => void }) {
+  const names = all ? left.names : left.names.slice(0, LEFT_NAMED);
+
+  return (
+    <View style={styles.left}>
+      <Words size={14} line={1.4} weight="semibold" figures accessible>
+        {left.head}
+      </Words>
+      {names.map((one) => (
+        <Words key={one} size={13.5} line={1.4} weight="medium" ink={INK2} accessible>
+          {one}
+        </Words>
+      ))}
+      {names.length < left.names.length && (
+        <LinkButton label={left.all} onPress={onAll} testID="demo.automatic.resend.all" />
+      )}
+    </View>
+  );
+}
+
+/** Whether the card keeps room for its tallest form: not where that would make it taller than what is in sight. It is told from the parts, which are the same height with the room and without it. */
+function useKept(usable: number) {
+  const [highs, setHighs] = useState({ title: 0, already: 0, chips: 0, explains: 0, actions: 0 });
+  type Part = keyof typeof highs;
+  const { part, onPart } = useMemo(() => {
+    const set = (one: Part) => (high: number) =>
+      setHighs((was) => (was[one] === high ? was : { ...was, [one]: high }));
+
+    return {
+      part: { title: set('title'), explains: set('explains') },
+      onPart:
+        (one: Part) =>
+        ({ nativeEvent }: LayoutChangeEvent) =>
+          set(one)(nativeEvent.layout.height),
+    };
+  }, []);
+  const parts = Object.values(highs);
+  const tall =
+    parts.reduce((sum, high) => sum + high, 0) + GAP * (parts.length - 1) + 2 * (PAD + EDGE);
+
+  return { keeps: tall <= usable, part, onPart };
+}
+
+/** As tall as the tallest of all its forms while it `keeps` room for them, so that what stands under it stays put whichever is shown. */
 function Room<Form>({
   forms,
+  keeps,
+  onHigh,
   children,
 }: {
   forms: readonly Form[];
+  keeps: boolean;
+  onHigh: (high: number) => void;
   children: (form: Form | null) => ReactNode;
 }) {
   const { fontScale } = useWindowDimensions();
   const [room, setRoom] = useState({ at: '', high: 0 });
+  useLayoutEffect(() => onHigh(room.high), [onHigh, room.high]);
 
   return (
-    <View style={{ minHeight: room.high }}>
+    <View style={{ minHeight: keeps ? room.high : 0 }}>
       <Measured>
         {forms.map((form, index) => (
           <View
@@ -452,14 +588,23 @@ const styles = StyleSheet.create({
   card: {
     maxWidth: 520,
     gap: GAP,
-    padding: 14,
-    borderWidth: 2,
+    padding: PAD,
+    borderWidth: EDGE,
     borderColor: tokens.colorAccent,
     borderRadius: 20,
     backgroundColor: tokens.colorCard,
   },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   explains: { gap: GAP },
+  counted: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    columnGap: 12,
+  },
+  most: { maxWidth: '100%' },
+  toLists: { maxWidth: '100%', alignSelf: 'center' },
   left: { alignItems: 'flex-start', gap: 3 },
   cost: { gap: 2 },
   actions: { gap: 4, paddingTop: 4 },

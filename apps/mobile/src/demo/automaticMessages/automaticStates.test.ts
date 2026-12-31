@@ -16,7 +16,7 @@ import {
 } from './automaticStates.ts';
 
 describe('the states', () => {
-  it('has one for each of the 99 boards, and none for the two retired', () => {
+  it('has one for each of the 105 boards, and none for the two retired', () => {
     const from = (first: number, last: number) =>
       Array.from({ length: last - first + 1 }, (_, at) => String(first + at).padStart(2, '0'));
     const reached = [
@@ -25,6 +25,8 @@ describe('the states', () => {
       ...from(269, 272),
       ...from(277, 281),
       '290',
+      ...from(297, 300),
+      ...from(303, 304),
     ];
     const numbers = [...from(1, 65), ...from(194, 197)];
     const again = Object.values(REDRAWN);

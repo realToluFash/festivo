@@ -13,6 +13,7 @@ import { SetReplyBy } from './AutomaticReplyBy.tsx';
 import { DeliveryRules } from './AutomaticRules.tsx';
 import { Timeline } from './AutomaticTimeline.tsx';
 import { WhoFilter } from './AutomaticWhoFilter.tsx';
+import { GuestLists } from './AutomaticWhoLists.tsx';
 import type { AutomaticPage } from './useAutomaticPage.ts';
 
 const TITLE = { phone: 28, beside: 26 };
@@ -76,6 +77,7 @@ export function AutomaticLayers({
       {layer?.kind === 'rules' && <DeliveryRules root={root} by={rulesLink} act={act} />}
       {layer?.kind === 'preview' && <PreviewSheet layer={layer} flow={flow} act={act} />}
       {layer?.kind === 'filter' && <WhoFilter flow={flow} act={act} />}
+      {layer?.kind === 'lists' && <GuestLists flow={flow} act={act} />}
       {layer?.kind === 'channels' && <ChannelsSheet layer={layer} flow={flow} act={act} />}
       {question != null && <OffDialog question={question} act={act} />}
       {notice != null && (

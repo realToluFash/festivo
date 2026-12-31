@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { type Act, reduce, startFlow } from '../automaticMessages/automaticFlow.ts';
 import { countOf } from '../automaticMessages/automaticPaid.ts';
 import { whoPageOf } from '../automaticMessages/automaticWho.ts';
+import { formsOf } from '../automaticMessages/automaticResend.ts';
 import { speechIn } from '../automaticMessages/automaticWords.ts';
 import { automaticOf } from './writeAutomatic.ts';
 import { type Flow, type Message, type Written, sent } from './writeFlow.ts';
@@ -105,6 +106,17 @@ describe('who one sent message reached', () => {
 
     expect(resend([])).toEqual(['email']);
     expect(resend(['sms'])).toEqual(['email', 'sms', 'whatsapp']);
+  });
+
+  it('takes no room for the names of everybody a resend goes to', () => {
+    const { who } = opened({ channels: [] });
+    const { guests } = who.live.setup;
+    const named = formsOf(speechIn('en'), 'written', who.live.setup).map(
+      ({ people }) => guests.filter(({ name }) => people.join().includes(name)).length,
+    );
+
+    expect(named.length).toBeGreaterThan(8);
+    expect(Math.max(...named)).toBeLessThanOrEqual(4);
   });
 
   it('counts a guest marked as told in person', () => {
