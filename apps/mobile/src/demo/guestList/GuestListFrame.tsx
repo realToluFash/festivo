@@ -164,10 +164,10 @@ function Framed({
             </Pressable>
             {dots === undefined ? (
               <Pressable
-                onPress={() => onElse('Page actions')}
+                onPress={() => onElse(WORDS.moreActions)}
                 style={({ pressed }) => [styles.round, pressed && styles.pressed]}
                 accessibilityRole="button"
-                accessibilityLabel="Page actions"
+                accessibilityLabel={WORDS.moreActions}
                 testID="demo.guestList.actions"
               >
                 <Dots />

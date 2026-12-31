@@ -2658,6 +2658,13 @@ describe('somebody who has gone (sc-214973)', () => {
     at: '2026-10-14T09:00:00+00:00',
   });
   const DANIEL = { id: 'u_daniel', name: 'Daniel Kim' };
+  const SUSPENDED = {
+    from: 'active',
+    to: 'suspended',
+    channel: 'domain',
+    by: null,
+    at: '2026-09-14T09:00:00+00:00',
+  };
   const FORMER = {
     ...LIST,
     members: [
@@ -2681,6 +2688,16 @@ describe('somebody who has gone (sc-214973)', () => {
       gone('samuel', 'Samuel Osei', 'removed', [
         joined('samuel', 'Samuel Osei'),
         ended('active', 'settings', null),
+      ]),
+      gone('rafael', 'Rafael Costa', 'removed', [
+        { ...joined('rafael', 'Rafael Costa'), channel: 'domain' },
+        SUSPENDED,
+        ended('suspended', 'domain', null),
+      ]),
+      gone('ines', 'Inês Duarte', 'removed', [
+        { ...joined('ines', 'Inês Duarte'), channel: 'domain' },
+        SUSPENDED,
+        ended('suspended', 'settings', JULIEN),
       ]),
       gone('elena', 'Elena Petrova', 'removed', [], null),
     ],
@@ -2747,6 +2764,26 @@ describe('somebody who has gone (sc-214973)', () => {
     ]);
   });
 
+  it.each([
+    ['Rafael Costa', 'Automatically removed after the 30-day response period'],
+    ['Inês Duarte', 'Removed by Julien Moreau'],
+  ])(
+    'ends the domain suspension of %s with “%s”, dated, with nothing to change',
+    async (name, last) => {
+      await onFormer();
+      await openPerson(name);
+
+      expect(steps()).toEqual([
+        'Joined with a company email addressOct 6, 2025',
+        'Suspended: company domainSep 14, 2026',
+        `${last}Oct 14, 2026`,
+      ]);
+      expect(
+        page().queryByRole('button', { name: /role|suspend|restore|remove|invite/i }),
+      ).toBeNull();
+    },
+  );
+
   it('leaves out the history, its heading and the email where nothing is recorded', async () => {
     await onFormer();
     await openPerson('Elena Petrova');
@@ -2764,7 +2801,7 @@ describe('somebody who has gone (sc-214973)', () => {
     await waitFor(() =>
       expect(document.activeElement).toBe(page().getByRole('button', { name: /^Nora Lindqvist/ })),
     );
-    expect(page().getByRole('button', { name: 'Former · 6' })).toBeDefined();
+    expect(page().getByRole('button', { name: 'Former · 8' })).toBeDefined();
   });
 
   it('goes back from an active person to the Members title, as before', async () => {

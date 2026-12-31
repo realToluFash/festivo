@@ -1985,7 +1985,8 @@
       "left": "Salió de {{organisation}}",
       "removed": "Acceso retirado por {{by}}",
       "turnedDown": "Solicitud rechazada por {{by}}",
-      "requestExpired": "Solicitud retirada porque nadie respondió en 30 días"
+      "requestExpired": "Solicitud retirada porque nadie respondió en 30 días",
+      "suspensionExpired": "Automatically removed after the 30-day response period"
     },
     "whoToInvite": "A quién invitar",
     "role": "Rol",

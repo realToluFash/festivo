@@ -1,4 +1,4 @@
-import type { Ref } from 'react';
+import type { RefCallback } from 'react';
 import type { ViewInstance } from 'react-native';
 
 import { invitationReach } from '../writeToGuests/writeRules.ts';
@@ -29,15 +29,16 @@ export function LaterInbox({
   inbox,
   receipt,
   onReceipt,
-  receiptRef,
+  rowRef,
   onElse,
 }: {
   setup: Setup;
   inbox: Inbox;
   /** Who it reached is open beside the list for this message. */
   receipt: Receipt | null;
-  onReceipt: () => void;
-  receiptRef: Ref<ViewInstance>;
+  onReceipt: (receipt: Receipt) => void;
+  /** The row a report opens from, for the way back to it. */
+  rowRef: (receipt: Receipt) => RefCallback<ViewInstance>;
   onElse: (what: string) => void;
 }) {
   const speech = useWords();
@@ -49,7 +50,6 @@ export function LaterInbox({
     title: TITLE,
     when: short(speech, GOES_AT, 'day'),
     testID: 'demo.automatic.inbox.shuttle',
-    onPress: () => onElse(TITLE),
   };
   const coming = rowTo(t, COMING, []).shown;
   const rowOf = (gone: Gone) => {
@@ -57,7 +57,9 @@ export function LaterInbox({
       return (
         <Row
           {...shuttle}
+          ref={rowRef('written')}
           chosen={receipt === 'written'}
+          onPress={() => onReceipt('written')}
           titleLines={0}
           line={`${coming} · ${unbroken(reachWords(t, gone.reach))}`}
         />
@@ -74,8 +76,8 @@ export function LaterInbox({
         when={short(speech, reach.day, 'weekday')}
         line={`${channelsWords(speech, by)} · ${unbroken(reachWords(t, reach))}`}
         chosen={opens && receipt === 'before'}
-        onPress={opens ? onReceipt : () => onElse(title)}
-        {...(opens && { ref: receiptRef })}
+        onPress={() => (opens ? onReceipt('before') : onElse(title))}
+        {...(opens && { ref: rowRef('before') })}
         testID={`demo.automatic.inbox.${message}.${reach.day}`}
       />
     );
@@ -129,7 +131,12 @@ export function LaterInbox({
       </Section>
       {scheduled && (
         <Section word={t('eventMessages.scheduled')} count="1">
-          <Row {...shuttle} line={coming} pill={t('eventMessages.scheduled')} />
+          <Row
+            {...shuttle}
+            line={coming}
+            pill={t('eventMessages.scheduled')}
+            onPress={() => onElse(TITLE)}
+          />
         </Section>
       )}
       <Section word={t('eventMessages.doneHeading')}>

@@ -1929,7 +1929,8 @@
       "left": "Left {{organisation}}",
       "removed": "Removed by {{by}}",
       "turnedDown": "Turned down by {{by}}",
-      "requestExpired": "Removed, as nobody answered in 30 days"
+      "requestExpired": "Removed, as nobody answered in 30 days",
+      "suspensionExpired": "Automatically removed after the 30-day response period"
     },
     "whoToInvite": "Who to invite",
     "role": "Role",

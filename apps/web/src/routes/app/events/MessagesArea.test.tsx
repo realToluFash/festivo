@@ -11861,6 +11861,86 @@ describe('Who it reached, per person (sc-3966)', () => {
     });
   });
 
+  describe('takes only a press begun on the count it shows (sc-224181)', () => {
+    const FIVE = { people: 5, of: 5, toldByEmail: 2, toldByTexts: 3 };
+
+    /** The card on Email's two, then SMS ticked; its counts wait for `answer`. */
+    async function recounting() {
+      const counts: ((answer: Response) => void)[] = [];
+      let holding = false;
+      const sent = await openWho({
+        'GET /api/events/ev_1/messages/m_1': () => json({ message: sentWith({}) }),
+        'POST /api/events/ev_1/messages/m_1/resend/check': () =>
+          holding ? new Promise<Response>((answer) => counts.push(answer)) : json(resendCheck()),
+        'POST /api/events/ev_1/messages/m_1/resend': () =>
+          json({ id: 'm_1', queued: { email: 2, sms: 3 }, notSent: {} }, 202),
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Resend to the 2 not reached' }));
+      const check = await screen.findByRole('alertdialog');
+      const send = () => within(check).getByRole('button', { name: /^Send to/u });
+      await waitFor(() => expect(send().getAttribute('aria-disabled')).toBe('false'));
+      holding = true;
+
+      return {
+        send,
+        tickSms: () => fireEvent.click(within(check).getByRole('checkbox', { name: 'SMS' })),
+        answer: async (over: Record<string, unknown> = FIVE) => {
+          await waitFor(() => expect(counts).toHaveLength(1));
+          await act(async () => counts.pop()?.(json(resendCheck(over))));
+          await waitFor(() => expect(send().getAttribute('aria-disabled')).toBe('false'));
+        },
+        resent: () =>
+          sent.filter(({ line }) => line === 'POST /api/events/ev_1/messages/m_1/resend'),
+      };
+    }
+
+    /** Send turns busy on the press itself, before its request leaves. */
+    const heldBack = async (card: Awaited<ReturnType<typeof recounting>>) => {
+      expect(card.send().getAttribute('aria-busy')).toBe('false');
+      await act(async () => new Promise((done) => setTimeout(done, 20)));
+      expect(card.resent()).toEqual([]);
+    };
+    const lift = (button: HTMLElement) => {
+      fireEvent.pointerUp(button);
+      fireEvent.click(button, { detail: 1 });
+    };
+
+    it('sends nothing for a press begun while it was counting and lifted on the answer, then sends once on a fresh one', async () => {
+      const card = await recounting();
+      card.tickSms();
+      fireEvent.pointerDown(card.send());
+      await card.answer();
+      expect(card.send().textContent).toBe('Send to 5 people');
+      lift(card.send());
+      await heldBack(card);
+      expect(card.send().textContent).toBe('Send to 5 people');
+
+      fireEvent.pointerDown(card.send());
+      lift(card.send());
+      await waitFor(() => expect(card.resent()).toHaveLength(1));
+      expect(card.resent()[0]?.body).toMatchObject({ channels: ['email', 'sms'] });
+    });
+
+    it('sends nothing for a press lifted before the answer', async () => {
+      const card = await recounting();
+      card.tickSms();
+      fireEvent.pointerDown(card.send());
+      lift(card.send());
+      await card.answer();
+      await heldBack(card);
+    });
+
+    it('sends nothing for a press begun on one count and lifted on another that reads the same', async () => {
+      const card = await recounting();
+      fireEvent.pointerDown(card.send());
+      card.tickSms();
+      await card.answer({ toldByTexts: 2 });
+      expect(card.send().textContent).toBe('Send to 2 people');
+      lift(card.send());
+      await heldBack(card);
+    });
+  });
+
   it('turns Try SMS instead off on an event that can’t send, the reason read out, while Mark as told still works', async () => {
     await openWho(
       {

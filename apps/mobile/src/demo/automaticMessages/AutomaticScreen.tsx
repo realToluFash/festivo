@@ -142,10 +142,10 @@ function Page({ start }: { start: Start }) {
                       setup={setup}
                       inbox={inbox}
                       receipt={phone ? null : (who?.receipt ?? null)}
-                      onReceipt={() =>
-                        act({ do: 'who', act: { do: 'open', receipt: 'before', from: 'messages' } })
+                      onReceipt={(receipt) =>
+                        act({ do: 'who', act: { do: 'open', receipt, from: 'messages' } })
                       }
-                      receiptRef={hold('inbox.before')}
+                      rowRef={(receipt) => hold(`inbox.${receipt}`)}
                       onElse={onElse}
                     />
                   )

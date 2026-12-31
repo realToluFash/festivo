@@ -1985,7 +1985,8 @@
       "left": "A quitté {{organisation}}",
       "removed": "Accès retiré par {{by}}",
       "turnedDown": "Demande refusée par {{by}}",
-      "requestExpired": "Demande retirée, faute de réponse sous 30 jours"
+      "requestExpired": "Demande retirée, faute de réponse sous 30 jours",
+      "suspensionExpired": "Automatically removed after the 30-day response period"
     },
     "whoToInvite": "Qui inviter",
     "role": "Rôle",
