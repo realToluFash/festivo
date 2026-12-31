@@ -5,8 +5,9 @@ import { useShell } from '../../components/settingsShell.ts';
 import { dateLocale } from '../../i18n/index.ts';
 import { goBack } from '../DemoScreen.tsx';
 import { AssistantProvider, useAssistant } from '../assistant/AssistantState.tsx';
-import { DraftProvider } from '../assistant/DraftState.tsx';
+import { DraftProvider, useDraftMessage } from '../assistant/DraftState.tsx';
 import { InsideEvent } from '../doorCode/Inside.tsx';
+import { AREA_WORDS } from '../doorCode/RedeemModel.ts';
 import { EventScreen } from '../events/EventPage.tsx';
 import { OfflineBand } from '../events/EventsList.tsx';
 import { EventsShell } from '../events/Route.tsx';
@@ -82,6 +83,28 @@ function useOffline(shown: WayInOverview): WayInOverview['offline'] {
   }, [backIn]);
 
   return back ? undefined : shown.offline;
+}
+
+/** The row list has no New message to fill, so Use it in Messages leaves the assistant and says so, as its Messages does. */
+function useMessagesElsewhere() {
+  const { tell } = useShell();
+  const register = useDraftMessage()?.register;
+  const setOpen = useAssistant()?.setOpen;
+
+  useEffect(() => {
+    register?.({
+      fields: null,
+      shown: false,
+      beside: true,
+      open: () => {
+        setOpen?.(false);
+        tell(`${AREA_WORDS.messages} has its own design.`);
+      },
+      set: () => undefined,
+      toSubject: () => undefined,
+      keepFocus: () => undefined,
+    });
+  }, [register, setOpen, tell]);
 }
 
 /** No row until the read answers; then the line, the next one when a move or a read lands, and none once a read is refused. */
@@ -168,6 +191,7 @@ function RowListOverview({ shown }: { shown: Extract<WayInOverview, { page: 'row
   const night = nightOf(shown.night);
   const rows = useRows(shown);
   const offline = useOffline(shown);
+  useMessagesElsewhere();
   const dates = useMemo(() => rowDatesOf(shown.now), [shown.now]);
 
   return (

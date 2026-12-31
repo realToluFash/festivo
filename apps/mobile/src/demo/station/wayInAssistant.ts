@@ -11,17 +11,20 @@ import {
 } from '../assistant/overviewAsk.ts';
 import type { HeldDates } from '../doorCode/Inside.tsx';
 import { type InsideArea, areasFor, isServiceLevel } from '../doorCode/RedeemModel.ts';
-import type { AreaKey } from '../events/EventsSample.ts';
+import { type AreaKey, sampleEvent } from '../events/EventsSample.ts';
 import { HELD_ACCESS } from '../heldBack/heldAssistant.ts';
 import { EVENT } from './stationModel.ts';
-import type { WayInOverview } from './wayInShown.ts';
+import { ORGANISER_EVENT, type WayInOverview } from './wayInShown.ts';
 
 const ZONE = 'Europe/London';
+const ROWS_START = '2026-11-07T17:00:00Z';
+const ROWS_END = '2026-11-08T01:00:00Z';
+const NEXT_MESSAGE = '2026-11-06T10:00:00Z';
 
 /** The row list's event as its card dates it. Sample, never spec. */
 const ROW_MILESTONES: readonly Milestone[] = [
   {
-    at: '2026-11-07T17:00:00Z',
+    at: ROWS_START,
     title: `${EVENT} starts`,
     note: null,
     owner: 'event',
@@ -29,7 +32,7 @@ const ROW_MILESTONES: readonly Milestone[] = [
     action: null,
   },
   {
-    at: '2026-11-08T01:00:00Z',
+    at: ROWS_END,
     title: `${EVENT} ends`,
     note: null,
     owner: 'event',
@@ -48,7 +51,12 @@ function accessOf(shown: WayInOverview): Access {
 }
 
 function fixtureOf(shown: WayInOverview): Fixture {
-  const messages = { ...WEDDING_FIXTURE.messages, nextAt: '2026-11-06T10:00:00Z' };
+  const messages = {
+    ...WEDDING_FIXTURE.messages,
+    ...(shown.now.getTime() < Date.parse(NEXT_MESSAGE)
+      ? { nextAt: NEXT_MESSAGE }
+      : { scheduled: 0, nextAt: null }),
+  };
   if (shown.page === 'organiser') {
     return {
       ...WEDDING_FIXTURE,
@@ -85,8 +93,21 @@ export function rowAreasOf(shown: Extract<WayInOverview, { page: 'rows' }>): rea
   return areasFor(shown.role).filter(isArea);
 }
 
+/** Who holds `messages.manage`, which the drafting chips need (sc-3994); Can edit keeps it from outside. */
+function managesMessages(role: WayInOverview['role']): boolean {
+  return role === 'Lead' || role === 'Admin' || role === 'Can edit';
+}
+
+function daysOf(shown: WayInOverview): { startsAt: string; endsAt: string } {
+  const organiser = shown.page === 'organiser' ? sampleEvent(ORGANISER_EVENT) : null;
+
+  return organiser ?? { startsAt: ROWS_START, endsAt: ROWS_END };
+}
+
 /** sc-3983's Assistant, closed, at the top of both Overviews as the product has it (sc-169463), answering only what the person's access reads; Ask is off while there is no connection. */
 export function wayInAssistantOf(shown: WayInOverview): { start: Start; draft: DraftStart } {
+  const { startsAt, endsAt } = daysOf(shown);
+
   return {
     start: {
       ...startOf('closed'),
@@ -96,7 +117,8 @@ export function wayInAssistantOf(shown: WayInOverview): { start: Start; draft: D
     },
     draft: {
       ...draftStartOf('overview'),
-      manage: shown.role === 'Lead' || shown.role === 'Admin',
+      manage: managesMessages(shown.role),
+      at: { now: shown.now, startsAt, endsAt },
     },
   };
 }
