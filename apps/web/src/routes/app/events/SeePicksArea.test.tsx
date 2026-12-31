@@ -1,8 +1,8 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
-import { __setSessionState, type Session } from '../../../session.ts';
+import { __setSessionState, forgetSession, type Session } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
 import { routes } from '../../index.tsx';
 
@@ -911,6 +911,85 @@ describe('Write to them on Who hasn’t picked (sc-216604)', () => {
     await waitFor(() =>
       expect(document.querySelectorAll('button[data-focus^="draft"]')).toHaveLength(2),
     );
+  });
+
+  const subject = () => screen.findByRole('textbox', { name: 'Subject' }, { timeout: 4000 });
+  const write = async (words: string) =>
+    fireEvent.change(await subject(), { target: { value: words } });
+  const rows = () => [
+    ...document.querySelectorAll<HTMLElement>('button[data-focus^="draft:new:"]'),
+  ];
+  const seePicks = () => fireEvent.click(screen.getByRole('button', { name: 'See picks' }));
+
+  it('keeps an earlier message when another is left after Messages opened again', async () => {
+    const other = {
+      id: 'm_1',
+      subject: null,
+      firstLine: 'Dinner starts at seven',
+      audience: 'all',
+      channels: ['email'],
+      sentBy: 'Folake Adeyemi',
+      sentAt: '2030-11-10T19:42:00+01:00',
+      reached: 1,
+      people: 1,
+      sending: false,
+      deliveries: 1,
+    };
+    onPicks(
+      answers({
+        'GET /api/events/ev_1/messages': () => json({ messages: [other] }),
+        'GET /api/events/ev_1/messages/m_1': () =>
+          json({ message: { ...other, message: other.firstLine, guestIds: [], deliveries: [] } }),
+      }),
+    );
+    const openOther = async () => {
+      const row = await waitFor(() => {
+        const found = document.querySelector('button[data-focus="row:m_1"]');
+        if (found == null) throw new Error('the sent message is not listed');
+
+        return found;
+      });
+      fireEvent.click(row);
+      await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Subject' })).toBeNull());
+    };
+
+    fireEvent.click(await button());
+    await write('First');
+    await openOther();
+    fireEvent.click(rows()[0]!);
+    expect(await subject()).toHaveProperty('value', 'First');
+    seePicks();
+    fireEvent.click(await button());
+    await write('Second');
+    await openOther();
+
+    expect(rows()).toHaveLength(2);
+    const left: string[] = [];
+    for (const id of rows().map((row) => row.dataset.focus)) {
+      fireEvent.click(rows().find((row) => row.dataset.focus === id)!);
+      left.push(((await subject()) as HTMLInputElement).value);
+      await openOther();
+    }
+    expect(left).toEqual(['Second', 'First']);
+  });
+
+  it('shows the next account nothing the last one left', async () => {
+    onPicks(answers());
+    fireEvent.click(await button());
+    await write('Your picks');
+    seePicks();
+    await button();
+
+    act(() => forgetSession());
+    cleanup();
+    onPicks(answers());
+    fireEvent.click(await button());
+
+    expect(await subject()).toHaveProperty('value', '');
+    await waitFor(() =>
+      expect(document.querySelectorAll('button[data-focus^="draft"]').length).toBeGreaterThan(0),
+    );
+    expect(rows()).toEqual([]);
   });
 
   it('opens no composer when the last party picked first, and lands on the heading', async () => {

@@ -53,8 +53,9 @@ import {
   backInTheBox,
   hasMessageWords,
   keepWaitingNew,
-  leftMessages,
   latestWaitingNew,
+  type LeaveMessages,
+  waitingNewId,
   type WaitingNewMessage,
   deletedGroups,
   groupsOf,
@@ -163,6 +164,7 @@ import {
   wasRefused,
   watchRefused,
 } from '../../kit/messagesRefused.ts';
+import { newsLeft } from '../../kit/messagesLeft.ts';
 import { refusesAtOnce } from '../../kit/messagesStop.ts';
 import {
   type Reminder,
@@ -433,7 +435,7 @@ type Step =
 
 type DraftRefusal = { words: string; figuresFailed?: true };
 
-interface Draft {
+export interface Draft {
   /** A follow-up, written under the conversation's first message: it goes to whom that message went (sc-3942). */
   follows: { id: string; people: number } | null;
   written: Written;
@@ -589,8 +591,6 @@ function CountingOn({
 const NO_WARNINGS: readonly CreditsWarning[] = [];
 
 /** An event's Messages in the app, as its demo draws them: one pane at a time on a phone, the list and the pane side by side on an iPad. */
-const newsLeft = leftMessages<Draft>();
-
 export function EventMessages({
   event,
   kind,
@@ -785,7 +785,7 @@ export function EventMessages({
   const [waitingNews, setWaitingNews] = useState<readonly WaitingNewMessage<Draft>[]>(() =>
     newsLeft.of(event.id),
   );
-  const keepForMessages = useEffectEvent(() => {
+  const keepForMessages = useEffectEvent((leave: LeaveMessages<Draft>) => {
     if (!fromPicks) return;
     const written =
       open?.kind === 'new' &&
@@ -794,21 +794,19 @@ export function EventMessages({
       !waits(draft.step) &&
       !draft.scheduling &&
       hasMessageWords(draft.written.subject, draft.written.message);
-    newsLeft.leave(
-      event.id,
+    leave(
       written
-        ? keepWaitingNew(waitingNews, { id: draft.rowId ?? `left:${Date.now()}`, draft })
+        ? keepWaitingNew(waitingNews, { id: draft.rowId ?? waitingNewId(), draft })
         : waitingNews,
     );
   });
   useEffect(() => {
-    newsLeft.taken(event.id);
+    const leave = newsLeft.taken(event.id);
 
-    return () => keepForMessages();
+    return () => keepForMessages(leave);
   }, [event.id]);
   /** Counted so each refusal brings the kept attempts back, for when access returns (sc-217042). */
   const [refusals, setRefusals] = useState(0);
-  const nextRow = useRef(0);
   const lookingUp = useRef(new Set<string>());
   const [thisPage] = useState(() => ({}));
   /** What Check status found, said as its record opens and before focus moves to it. */
@@ -1417,7 +1415,7 @@ export function EventMessages({
     if (draft == null) return;
     if (open?.kind === 'new' && draft.follows == null) {
       if (hasMessageWords(draft.written.subject, draft.written.message)) {
-        const id = draft.rowId ?? `new:${++nextRow.current}`;
+        const id = draft.rowId ?? waitingNewId();
         setWaitingNews((was) => keepWaitingNew(was, { id, draft }));
       }
       setLater((was) => (was?.for === 'new' ? null : was));

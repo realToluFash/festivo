@@ -281,10 +281,12 @@ import {
   backInTheBox,
   hasMessageWords,
   keepWaitingNew,
-  leftMessages,
   latestWaitingNew,
+  type LeaveMessages,
+  waitingNewId,
   type WaitingNewMessage,
 } from '@soirely/domain';
+import { newsLeft } from './messagesLeft.ts';
 import {
   shareComposer,
   takeWaiting,
@@ -380,9 +382,7 @@ type ComposerWords = Composed & {
   cancelled: boolean;
   failure: string | null;
 };
-type NewPane = Extract<Pane, { kind: 'compose' }>;
-
-const newsLeft = leftMessages<NewPane>();
+export type NewPane = Extract<Pane, { kind: 'compose' }>;
 
 type Pane =
   | { kind: 'idle' }
@@ -887,8 +887,10 @@ export function MessagesArea({
   const [waitingNews, setWaitingNews] = useState<readonly WaitingNewMessage<NewPane>[]>(() =>
     newsLeft.of(event.id),
   );
-  useEffect(() => newsLeft.taken(event.id), [event.id]);
-  const nextRow = useRef(0);
+  const leaveNews = useRef<LeaveMessages<NewPane> | null>(null);
+  useEffect(() => {
+    leaveNews.current = newsLeft.taken(event.id);
+  }, [event.id]);
   const [keptNews, setKeptNews] = useState<readonly KeptNew[]>([]);
   const [failedFollowUps, setFailedFollowUps] = useState<FailedFollowUp[]>([]);
   const [retriedFollowUps, setRetriedFollowUps] = useState<ReadonlyMap<string, string>>(
@@ -1243,7 +1245,7 @@ export function MessagesArea({
       if (hasMessageWords('', saved.body)) restored.current.set(follows, saved);
       else restored.current.delete(follows);
     } else if (hasMessageWords(current.subject, current.message)) {
-      const id = pane.rowId ?? `new:${++nextRow.current}`;
+      const id = pane.rowId ?? waitingNewId();
       setWaitingNews((was) => keepWaitingNew(was, { id, draft: saved }));
     }
   }
@@ -1264,10 +1266,9 @@ export function MessagesArea({
             openTo: false,
           }
         : null;
-    const id = first.rowId ?? `left:${Date.now()}`;
+    const id = first.rowId ?? waitingNewId();
 
-    newsLeft.leave(
-      event.id,
+    leaveNews.current?.(
       written == null ? waitingNews : keepWaitingNew(waitingNews, { id, draft: written }),
     );
     const { to, state } = backToPicks(event.id, from);

@@ -30,6 +30,7 @@ import { forgetAttempts } from './kit/attemptStore.ts';
 import { forgetAllFigures, pruneFigures } from './kit/budgetStore.ts';
 import { forgetDoor } from './kit/doorStore.ts';
 import { forgetPresses } from './kit/kitchenPress.ts';
+import { newsLeft } from './kit/messagesLeft.ts';
 import { forgetRefused } from './kit/messagesRefused.ts';
 import { forgetKeptPlans } from './kit/seatingKept.ts';
 import { leaveThen, leaveWithoutAsking } from './leaveHeld.ts';
@@ -365,6 +366,7 @@ function forget(): void {
   void forgetAttempts();
   void forgetPresses();
   forgetRefused();
+  newsLeft.forget();
   forgetKeptPlans();
   ended = true;
   loading = null;

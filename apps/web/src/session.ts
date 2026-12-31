@@ -33,6 +33,7 @@ import { currentLocale } from './i18n/index.ts';
 import { forgetKept } from './tabKept.ts';
 import { forgetImportsKept } from './guestImportKept.ts';
 import { forgetConversations } from './routes/app/events/assistantConversation.ts';
+import { newsLeft } from './routes/app/events/messagesLeft.ts';
 import { startZoneCities } from './zoneCities.ts';
 
 export interface Session {
@@ -397,6 +398,7 @@ export function forgetSession(ended = false, why?: Problem): void {
   forgetKept();
   forgetImportsKept();
   forgetConversations();
+  newsLeft.forget();
   set({
     status: 'signedOut',
     ended: ended && !heldNone,
