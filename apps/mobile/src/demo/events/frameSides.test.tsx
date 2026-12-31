@@ -7,6 +7,7 @@ import { tokens } from '../../theme/tokens.ts';
 import type { Shown } from './EventsModel.ts';
 import { InsideEvent } from '../doorCode/Inside.tsx';
 import { EventFrame } from './EventFrame.tsx';
+import { WindowWide } from './WindowWide.tsx';
 
 interface Drawn {
   children?: ReactNode;
@@ -23,15 +24,22 @@ vi.mock('react-native', () => {
   const Box = ({ children, testID, style, contentContainerStyle }: Drawn) => {
     const {
       paddingHorizontal: both = 0,
-      paddingLeft,
-      paddingRight,
+      paddingLeft = both,
+      paddingRight = both,
+      marginLeft = 0,
+      marginRight = 0,
     } = {
       ...flat(style),
       ...flat(contentContainerStyle),
     };
 
     return (
-      <div data-testid={testID} data-left={paddingLeft ?? both} data-right={paddingRight ?? both}>
+      <div
+        data-testid={testID}
+        data-left={paddingLeft + marginLeft}
+        data-right={paddingRight + marginRight}
+        data-scrolls={contentContainerStyle != null}
+      >
         {children}
       </div>
     );
@@ -94,7 +102,10 @@ vi.mock('../../components/Summary.tsx', () => {
     TextAction: Nothing,
   };
 });
-vi.mock('../../components/SettingsParts.tsx', () => ({ Back: () => null, NameOrBack: () => null }));
+vi.mock('../../components/SettingsParts.tsx', () => ({
+  Back: () => <i data-testid="page.back" />,
+  NameOrBack: ({ testID }: Drawn) => <i data-testid={testID} />,
+}));
 vi.mock('../../components/AssistantRows.tsx', () => ({ widthOf: () => undefined }));
 vi.mock('../../components/Buttons.tsx', () => ({}));
 vi.mock('../../components/PhoneAreaTitle.tsx', () => ({}));
@@ -143,9 +154,25 @@ let root: Root;
 
 /** How far in from each side of the window what is named stands. */
 function sidesOf(name: string) {
+  const drawn = host.querySelector<HTMLElement>(`[data-testid="${name}"]`);
+  if (drawn == null) throw new Error(`${name} is not drawn.`);
+
+  return sidesFrom(drawn);
+}
+
+/** The scroll view around what is named, which clips whatever passes its own edges. */
+function scrollSidesOf(name: string) {
+  const scroll = host
+    .querySelector(`[data-testid="${name}"]`)
+    ?.closest<HTMLElement>('[data-scrolls="true"]');
+  if (scroll == null) throw new Error(`${name} is not in a scroll view.`);
+
+  return sidesFrom(scroll.parentElement);
+}
+
+function sidesFrom(from: HTMLElement | null) {
   const sides = { left: 0, right: 0 };
-  let node = host.querySelector<HTMLElement>(`[data-testid="${name}"]`);
-  if (node == null) throw new Error(`${name} is not drawn.`);
+  let node = from;
   for (; node != null && node !== host; node = node.parentElement) {
     sides.left += Number(node.dataset.left ?? 0);
     sides.right += Number(node.dataset.right ?? 0);
@@ -154,7 +181,11 @@ function sidesOf(name: string) {
   return sides;
 }
 
-function drawFrame(layout: string, insets: { left: number; right: number }) {
+function drawFrame(
+  layout: string,
+  insets: { left: number; right: number },
+  { fill = false, children = (<i data-testid="body" />) as ReactNode } = {},
+) {
   Object.assign(device, { layout, insets });
   act(() =>
     root.render(
@@ -165,8 +196,9 @@ function drawFrame(layout: string, insets: { left: number; right: number }) {
         onArea={() => undefined}
         more={false}
         onMore={() => undefined}
+        fill={fill}
       >
-        <i data-testid="body" />
+        {children}
       </EventFrame>,
     ),
   );
@@ -195,22 +227,75 @@ it.each([
   expect(sidesOf('bell')).toEqual(sides);
 });
 
-it('starts the page of someone with no organisation past the camera too (sc-217675)', () => {
-  Object.assign(device, { layout: 'phone', insets: { left: 48, right: 0 } });
-  act(() =>
-    root.render(
-      <InsideEvent
-        at="overview"
-        role="Can view"
-        who="João"
-        locale="en-GB"
-        band={<i data-testid="band" />}
-        onAt={() => undefined}
-        onSignOut={() => undefined}
-        onAccount={() => undefined}
-      />,
-    ),
-  );
+const LEFT = { left: 48, right: 0 };
+const EDGES = { left: 0, right: 0 };
 
-  expect(sidesOf('band')).toEqual({ left: 48, right: 0 });
+it('draws a band in the scrolled page, as Guests does, to the window’s edges (sc-217675)', () => {
+  drawFrame('phone', LEFT, {
+    children: (
+      <WindowWide side={SIDE}>
+        <i data-testid="band" />
+      </WindowWide>
+    ),
+  });
+
+  expect(sidesOf('band')).toEqual(EDGES);
+  expect(scrollSidesOf('band')).toEqual(EDGES);
 });
+
+it('draws a band over a page that fills the frame, as Messages does, to the window’s edges (sc-217675)', () => {
+  drawFrame('phone', LEFT, {
+    fill: true,
+    children: (
+      <>
+        <WindowWide side={0}>
+          <i data-testid="band" />
+        </WindowWide>
+        <i data-testid="body" />
+      </>
+    ),
+  });
+
+  expect(sidesOf('band')).toEqual(EDGES);
+  expect(sidesOf('body')).toEqual(LEFT);
+});
+
+it('takes a band out by the page’s side alone on a tablet (sc-217675)', () => {
+  drawFrame('portrait', LEFT, {
+    children: (
+      <WindowWide side={tokens.space5xl}>
+        <i data-testid="band" />
+      </WindowWide>
+    ),
+  });
+
+  expect(sidesOf('band')).toEqual(EDGES);
+});
+
+it.each([
+  ['overview', 'inside.behind.back'],
+  ['people', 'page.back'],
+] as const)(
+  'starts the %s of someone with no organisation past the camera, and their band at the window’s edges (sc-217675)',
+  (at, back) => {
+    Object.assign(device, { layout: 'phone', insets: LEFT });
+    act(() =>
+      root.render(
+        <InsideEvent
+          at={at}
+          role="Can view"
+          who="João"
+          locale="en-GB"
+          band={<i data-testid="band" />}
+          behind={{ name: 'Events', plain: 'Events', onPress: () => undefined }}
+          onAt={() => undefined}
+          onSignOut={() => undefined}
+          onAccount={() => undefined}
+        />,
+      ),
+    );
+
+    expect(sidesOf(back)).toEqual({ left: SIDE + LEFT.left, right: SIDE });
+    expect(sidesOf('band')).toEqual(EDGES);
+  },
+);
