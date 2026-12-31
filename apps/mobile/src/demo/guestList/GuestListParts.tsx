@@ -817,10 +817,13 @@ export function NoMatch({
   view,
   onTyped,
   onChoice,
+  onFirst,
 }: {
   view: Shown;
   onTyped: (typed: string) => void;
   onChoice: (choice: Choice) => void;
+  /** Its action, as it is laid out. */
+  onFirst?: (event: LayoutChangeEvent) => void;
 }) {
   const { WORDS, noMatchLine } = useListWords();
   const stacked = useStacked();
@@ -843,7 +846,7 @@ export function NoMatch({
     </Words>
   );
   const action = (
-    <View style={styles.noMatchAction}>
+    <View style={styles.noMatchAction} onLayout={onFirst} testID="demo.guestList.noMatch.first">
       <FilledButton
         label={searched ? WORDS.clearTyped : WORDS.clearFilter}
         grows
@@ -978,12 +981,15 @@ export function EmptyCard({
   compact = false,
   adds,
   onWay,
+  onFirst,
 }: {
   wide: boolean;
   /** Under a notice, the draft line or Open check-in on a phone, so that Add guest is above the tab bar as the page opens. */
   compact?: boolean;
   adds: boolean;
   onWay: (way: 'add' | 'contacts' | 'paste') => void;
+  /** Add guest as it is laid out, or the whole message for a member who cannot add. */
+  onFirst?: (event: LayoutChangeEvent) => void;
 }) {
   const { WORDS } = useListWords();
   const mark = useMarkSize(18);
@@ -998,36 +1004,42 @@ export function EmptyCard({
     <View style={[styles.empty, wide && styles.emptyWide]} testID="demo.guestList.empty">
       <View style={styles.emptyCard}>
         <GuestsPicture width={wide ? 195 : compact ? 97 : 166} />
-        <Words
-          size={20}
-          line={1.25}
-          weight="bold"
-          tracking={-0.01}
-          style={[styles.centred, styles.emptyTitle, { maxWidth: EMPTY_TITLE * scale }]}
-          accessibilityRole="header"
+        <View
+          style={styles.emptyWords}
+          onLayout={adds ? undefined : onFirst}
+          testID="demo.guestList.empty.words"
         >
-          {WORDS.emptyTitle}
-        </Words>
-        {largest ? (
-          <WholeLine
-            size={15}
-            line={1.45}
-            ink={SECONDARY}
-            centred
-            style={[styles.emptyLine, styles.emptyLineWhole]}
-          >
-            {WORDS.emptyLine}
-          </WholeLine>
-        ) : (
           <Words
-            size={15}
-            line={1.45}
-            ink={SECONDARY}
-            style={[styles.centred, styles.emptyLine, measure]}
+            size={20}
+            line={1.25}
+            weight="bold"
+            tracking={-0.01}
+            style={[styles.centred, styles.emptyTitle, { maxWidth: EMPTY_TITLE * scale }]}
+            accessibilityRole="header"
           >
-            {WORDS.emptyLine}
+            {WORDS.emptyTitle}
           </Words>
-        )}
+          {largest ? (
+            <WholeLine
+              size={15}
+              line={1.45}
+              ink={SECONDARY}
+              centred
+              style={[styles.emptyLine, styles.emptyLineWhole]}
+            >
+              {WORDS.emptyLine}
+            </WholeLine>
+          ) : (
+            <Words
+              size={15}
+              line={1.45}
+              ink={SECONDARY}
+              style={[styles.centred, styles.emptyLine, measure]}
+            >
+              {WORDS.emptyLine}
+            </Words>
+          )}
+        </View>
         {adds && (
           <View
             style={[
@@ -1035,14 +1047,16 @@ export function EmptyCard({
               wide && [styles.emptyActionsWide, { width: EMPTY_ACTIONS * scale }],
             ]}
           >
-            <FilledButton
-              label={WORDS.add}
-              glyph="plus"
-              height={52}
-              full
-              onPress={() => onWay('add')}
-              testID="demo.guestList.empty.add"
-            />
+            <View onLayout={onFirst} testID="demo.guestList.empty.first">
+              <FilledButton
+                label={WORDS.add}
+                glyph="plus"
+                height={52}
+                full
+                onPress={() => onWay('add')}
+                testID="demo.guestList.empty.add"
+              />
+            </View>
             <View style={[styles.ways, stacked && styles.waysStacked]}>
               <Pressable
                 onPress={() => onWay('contacts')}
@@ -1340,6 +1354,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
     boxShadow: BOARD.shadowCard,
   },
+  emptyWords: { alignSelf: 'stretch', alignItems: 'center' },
   emptyTitle: { marginTop: 12 },
   emptyLine: { marginTop: 6 },
   emptyLineWhole: { alignSelf: 'stretch' },
