@@ -904,6 +904,7 @@ export function ScannerView({
         </View>
         <ScrollView
           {...sideScrolls}
+          testID="scan.sidePanel"
           style={styles.sidePanel}
           contentContainerStyle={[styles.sideBody, { paddingTop: insets.top + 22 }]}
         >

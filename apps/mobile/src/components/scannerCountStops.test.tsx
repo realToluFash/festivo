@@ -10,6 +10,7 @@ type Props = Record<string, unknown> & { children?: ReactNode };
 
 const native = vi.hoisted(() => ({
   os: 'android',
+  reader: false,
   drawn: new Map<unknown, Record<string, unknown>>(),
 }));
 
@@ -41,6 +42,7 @@ vi.mock('./EventMesh.tsx', () => ({}));
 vi.mock('./Glass.tsx', () => ({ Glass: ({ children }: Props) => children }));
 vi.mock('./Glyph.tsx', () => ({ Glyph: () => null }));
 vi.mock('./ReplyMark.tsx', () => ({ DoorGlyph: () => null }));
+vi.mock('./screenReaderFocus.ts', () => ({ useScreenReaderOn: () => native.reader }));
 vi.mock('./Summary.tsx', () => ({ SummaryCard: ({ children }: Props) => children }));
 vi.mock('./Text.tsx', () => ({ Text: () => null }));
 
@@ -87,6 +89,7 @@ function measure(room: number, inside: number) {
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   native.os = 'android';
+  native.reader = false;
   native.drawn.clear();
   root = createRoot(document.createElement('div'));
 });
@@ -127,6 +130,14 @@ describe('the words under a phone’s enlarged header (sc-222529)', () => {
     expect(at('scan.stackedUnder')).toMatchObject({ scrollEnabled: false });
 
     measure(100, 180);
+    expect(at('scan.stackedUnder')).toMatchObject({ scrollEnabled: true });
+  });
+
+  it('scroll with TalkBack on even while they fit, so touch finds them', () => {
+    native.reader = true;
+    draw(top);
+    measure(100, 80);
+
     expect(at('scan.stackedUnder')).toMatchObject({ scrollEnabled: true });
   });
 
