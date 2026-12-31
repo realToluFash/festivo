@@ -29,7 +29,7 @@ const phone = vi.hoisted(() => ({
   pressed: [] as string[],
   drawn: {} as Record<string, Record<string, unknown>>,
   takes: new WeakMap<Element, (event: object) => boolean>(),
-  presses: new WeakMap<Element, () => void>(),
+  presses: new WeakMap<Element, (event: object) => void>(),
 }));
 
 vi.mock('react-native', async () => {
@@ -172,7 +172,10 @@ const tap = (name: string, pageY: number) => {
     .some((currentTarget) =>
       phone.takes.get(currentTarget)?.({ nativeEvent: { pageY }, target, currentTarget }),
     );
-  if (!taken) phone.presses.get(out.find((one) => phone.presses.has(one)) ?? target)?.();
+  if (!taken)
+    phone.presses.get(out.find((one) => phone.presses.has(one)) ?? target)?.({
+      nativeEvent: { pageY },
+    });
 
   return phone.pressed;
 };
