@@ -354,11 +354,14 @@ export function EventsHomeScreen({
       : tile == null
         ? home[tab]
         : eventsOfTile(home, tile);
+  /** The same event is a card in one list and a row in another. */
+  const inList = (id: string) => `${results != null ? 'results' : (tile ?? tab)}.${id}`;
   const {
     tall: firstTall,
-    onRow: onFirst,
+    onRow,
     scrolled: firstScrolled,
-  } = useFirstTall(listedNow[0]?.id ?? NO_ROWS, at);
+  } = useFirstTall(inList(listedNow[0]?.id ?? NO_ROWS), at);
+  const onFirst = (id: string) => onRow(inList(id));
   const hosts = useMemo(() => hostsOf(events, locale), [events, locale]);
   const loaded = load === 'loaded';
   const none = loaded && events.length === 0;

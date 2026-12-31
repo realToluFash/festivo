@@ -16,6 +16,7 @@ const { laidOut, scroll } = vi.hoisted(() => ({
     offset: { current: 0 },
     wentTo: [] as number[],
     scale: 1,
+    width: 375,
     lands: () => undefined as void,
     page: null as ((event: object) => void) | null,
     takes: [] as ((event: object) => boolean)[],
@@ -108,6 +109,7 @@ vi.mock('react-native', async () => {
     },
     StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1, absoluteFill: {} },
     View: Box,
+    useWindowDimensions: () => ({ width: scroll.width }),
   };
 });
 vi.mock('expo-router', () => ({ router: {} }));
@@ -237,7 +239,7 @@ let root: Root;
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   scroll.offset.current = 0;
-  Object.assign(scroll, { wentTo: [], scale: 1, page: null, takes: [], reader: false });
+  Object.assign(scroll, { wentTo: [], scale: 1, width: 375, page: null, takes: [], reader: false });
   host = document.createElement('div');
   root = createRoot(host);
 });
@@ -405,7 +407,7 @@ describe('the offline band over Seating (sc-218616)', () => {
 
   it.each([
     ['another text size', () => Object.assign(scroll, { scale: 2 }), undefined],
-    ['a turn', () => undefined, 627],
+    ['a turn', () => Object.assign(scroll, { width: 667 }), 627],
   ])('works it out again after %s', (_, changes, width) => {
     opens('offline', { tray: false });
     layFolded(LEFT + 1);

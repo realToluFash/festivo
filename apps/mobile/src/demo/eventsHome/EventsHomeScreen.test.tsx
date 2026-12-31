@@ -24,6 +24,7 @@ type Scrolled = { nativeEvent: { contentOffset: { y: number }; layoutMeasurement
 
 const page = vi.hoisted(() => ({
   layout: 'phone',
+  width: 375,
   place: { id: 'org-ire-events', name: 'Ire Events', role: 'Owner' } as {
     id: string;
     name: string;
@@ -72,7 +73,7 @@ vi.mock('react-native', () => {
     StyleSheet: { create: (styles: unknown) => styles, absoluteFill: {} },
     TextInput: { State: { currentlyFocusedInput: () => null } },
     View,
-    useWindowDimensions: () => ({ fontScale: 1 }),
+    useWindowDimensions: () => ({ width: page.width, fontScale: 1 }),
   };
 });
 vi.mock('react-native-safe-area-context', () => ({
@@ -319,6 +320,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   Object.assign(page, {
     layout: 'phone',
+    width: 375,
     place: { id: 'org-ire-events', name: 'Ire Events', role: 'Owner' },
     went: [],
     laid: {},
@@ -633,14 +635,18 @@ describe('the offline band over Events (sc-218616)', () => {
   const BAND = 200;
   const ROOM = 600;
   const LEFT = { phone: ROOM - BAND - 112, portrait: ROOM - BAND - 56 };
-  const lay = (node: Element | null | undefined, height: number) => {
+  const lay = (node: Element | null | undefined, height: number, width = 335) => {
     const laid = node == null ? null : page.laidOut.get(node);
     if (laid == null) throw new Error('nothing to lay out');
-    act(() => laid({ nativeEvent: { layout: { x: 0, y: 0, width: 335, height } } }));
+    act(() => laid({ nativeEvent: { layout: { x: 0, y: 0, width, height } } }));
   };
   /** What holds a part and says how tall it is. */
   const layAround = (name: string, height: number) => lay(drawn(name)?.parentElement, height);
-  const layRow = (id: string, height: number) => layAround(`row.${id}`, height);
+  /** A row is narrower than the lead card by its own card's padding. */
+  const ROW = 295;
+  const layRow = (id: string, height: number) =>
+    lay(drawn(`row.${id}`)?.parentElement, height, ROW);
+  const layFirstRow = (height: number) => lay(rows()[0]?.parentElement?.parentElement, height, ROW);
   const place = () => {
     const bands = box.querySelectorAll('[data-testid="band"]');
     if (bands.length !== 1) return `${bands.length} bands`;
@@ -682,11 +688,44 @@ describe('the offline band over Events (sc-218616)', () => {
     expect(place()).toBe('moves');
     scrolls(300);
     press('tab.past');
-    const [first] = rows();
-    lay(first?.parentElement?.parentElement, 60);
+    layFirstRow(60);
     expect(place()).toBe('moves');
 
     scrolls(0);
+    expect(place()).toBe('stays');
+  });
+
+  it.each([
+    ['a tile', () => press('tile.invited')],
+    [
+      'a search',
+      () => {
+        types('adaeze');
+        wait(400);
+      },
+    ],
+  ])('is not brought back by %s that puts the same event first as a row', (_, lists) => {
+    opens('offlineTwo');
+    layAround('lead', LEFT.phone + 1);
+    scrolls(300);
+    lists();
+    expect(drawn('lead')).toBeNull();
+    expect(rows()[0]?.getAttribute('data-testid')).toContain('evt-wed-4');
+    layFirstRow(60);
+    expect(place()).toBe('moves');
+
+    scrolls(0);
+    expect(place()).toBe('stays');
+  });
+
+  it('is worked out again after a turn, away from the top', () => {
+    opens('offlineTwo');
+    layAround('lead', LEFT.phone + 1);
+    scrolls(300);
+    page.width = 667;
+    draw('offlineTwo');
+    lay(drawn('lead')?.parentElement, LEFT.phone, 627);
+
     expect(place()).toBe('stays');
   });
 

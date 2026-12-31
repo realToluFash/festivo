@@ -20,6 +20,7 @@ vi.mock('react-native', () => ({
   ScrollView: () => null,
   StyleSheet: { create: (styles: unknown) => styles, absoluteFill: {} },
   View: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+  useWindowDimensions: () => ({ width: 375 }),
 }));
 vi.mock('../../components/ReadOut.tsx', () => ({ useReadOut: () => undefined }));
 vi.mock('../../components/Screen.tsx', async () => {
