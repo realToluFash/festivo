@@ -1,3 +1,4 @@
+import { wallDay } from '@soirely/domain';
 import {
   Fragment,
   type ReactNode,
@@ -12,6 +13,7 @@ import { type PressableProps, StyleSheet, View, type ViewInstance } from 'react-
 import { Glyph } from '../../components/Glyph.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { Pressable, useWholeRow } from '../pressedRow.tsx';
+import { onEarlierDay, readAt } from '../guestList/guestListRules.ts';
 import {
   DottedParts,
   AtFirstLine,
@@ -746,6 +748,7 @@ export function RunCard({
       <CardHeading
         glyph="clock"
         title="Run of show"
+        under={run.behind === 0 && offlineAsOf != null && onEarlierDay(offlineAsOf)}
         end={
           run.behind > 0 ? (
             <View style={styles.onTime} accessible accessibilityLabel={`${run.behind} min behind`}>
@@ -763,7 +766,7 @@ export function RunCard({
             </View>
           ) : (
             <Words size={13} weight="medium" ink={SECONDARY} figures accessible>
-              {`On time${stacked ? '\n' : ' · '}as of ${offlineAsOf}`}
+              {`On time${stacked ? '\n' : ' · '}as of ${readAt(offlineAsOf)}`}
             </Words>
           )
         }
@@ -849,13 +852,13 @@ export function ThanksCard({ open }: { open: Open }) {
   );
 }
 
-export function WentCard({ open }: { open: Open }) {
+export function WentCard({ event, open }: { event: StageSample; open: Open }) {
   return (
     <View style={[styles.plainCard, styles.went]} testID="demo.overviewStages.went">
       <OpenRow
         glyph="flame"
         title="How service went"
-        line="Service ended Sat 7 Nov · 3 of 3 courses fired"
+        line={`Service ended ${dayWords(wallDay(event.event.endsAt, event.zone))} · 3 of 3 courses fired`}
         onPress={() => open('serviceWent')}
       />
       <Hairline inset={36} />

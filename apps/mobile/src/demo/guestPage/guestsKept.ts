@@ -2,9 +2,10 @@ import type { GuestDetails } from '@soirely/api-client';
 import { wallDay } from '@soirely/domain';
 
 import type { Guest } from '../guestList/guestListRules.ts';
-import { TOLD, type Told, VIEWER } from '../overviewStages/overviewStagesSample.ts';
+import { type Told, VIEWER } from '../overviewStages/overviewStagesSample.ts';
 import {
   type Visit,
+  firstOf,
   guestsIn,
   kept,
   relisted,
@@ -20,7 +21,7 @@ export function detailsIn(visit: Visit, id: string, guest: Guest): GuestDetails 
   if (left != null) return left;
   const seen = visit.events[id];
 
-  return detailsOf(guest, seen != null && TOLD[seen.state].guests.invited === 0);
+  return detailsOf(guest, seen != null && firstOf(seen).guests.invited === 0);
 }
 
 /** A change made on a guest's page. The list takes it in the same step, and the event's counts are read off the list. */

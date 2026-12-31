@@ -1,51 +1,68 @@
 import { describe, expect, it } from 'vitest';
 
-import { homeOf } from './eventsHomeRules.ts';
-import { startOf } from './eventsHomeStates.ts';
-import { overviewWay, repliesWay, stepWay } from './eventsHomeWays.ts';
+import { TOLD } from '../overviewStages/overviewStagesSample.ts';
+import { type Can, type Listed, homeOf } from './eventsHomeRules.ts';
+import { type StateName, startOf } from './eventsHomeStates.ts';
+import { noPage, overviewWay, repliesWay, stepWay } from './eventsHomeWays.ts';
 
-const homeAt = (state: Parameters<typeof startOf>[0]) => {
+const WEDDING = 'evt-wed-4';
+
+function rowOf(state: StateName, id: string): Listed {
   const { events, at } = startOf(state);
-
-  return homeOf(events, new Date(at), 'en-GB');
-};
-
-const wedding = (state: Parameters<typeof startOf>[0]) => {
-  const found = homeAt(state).upcoming.find(({ id }) => id === 'evt-wed-4');
-  if (found == null) throw new Error('no wedding');
+  const { upcoming, drafts, past } = homeOf(events, new Date(at), 'en-GB');
+  const found = [...upcoming, ...drafts, ...past].find((one) => one.id === id);
+  if (found == null) throw new Error(`${id} is not on the list`);
 
   return found;
-};
+}
 
 describe('where a row of Events goes', () => {
-  it('opens the wedding’s approved Overview, at the stage it is at', () => {
-    const { events, at } = startOf('ending');
-    const over = homeOf(events, new Date(Date.parse(at) + 25_000), 'en-GB').past.find(
-      ({ id }) => id === 'evt-wed-4',
+  it('opens the event itself, with the list it is on in the link', () => {
+    expect(overviewWay(rowOf('twoOn', WEDDING), 'twoOn')).toBe(
+      '/demo/overview-stages?event=evt-wed-4&list=twoOn',
     );
-    if (over == null) throw new Error('the wedding is not over');
-
-    expect(overviewWay(wedding('upcomingTab'))).toBe('/demo/overview-stages?state=planning');
-    expect(overviewWay(wedding('twoOn'))).toBe('/demo/overview-stages?state=day');
-    expect(overviewWay(wedding('ending'))).toBe('/demo/overview-stages?state=day');
-    expect(overviewWay(over)).toBe('/demo/overview-stages?state=finished');
   });
 
-  it('opens the wedding’s guests at the replies pressed', () => {
-    const [coming, waiting] = [
-      repliesWay(wedding('upcomingTab'), 'coming'),
-      repliesWay(wedding('upcomingTab'), 'waiting'),
-    ];
-    expect(coming).toMatch(/^\/demo\/guest-list\b/u);
-    expect(coming).not.toBe(waiting);
+  it('opens its guests at the replies pressed', () => {
+    const wedding = rowOf('upcomingTab', WEDDING);
+
+    expect(repliesWay(wedding, 'coming', 'upcomingTab')).toBe(
+      '/demo/guest-list?event=evt-wed-4&filter=coming&list=upcomingTab',
+    );
+    expect(repliesWay(wedding, 'waiting', 'upcomingTab')).toBe(
+      '/demo/guest-list?event=evt-wed-4&filter=noreply&list=upcomingTab',
+    );
   });
 
-  it('opens nothing for an event no demo has a page of', () => {
-    const past = homeAt('morePast').past.find(({ id }) => id.startsWith('evt-past-'));
-    if (past == null) throw new Error('no past event');
+  it('opens the area a deadline is in, and the Overview for any other step', () => {
+    const party = rowOf('upcomingTab', 'evt-party-2');
+    const due = (kind: 'finalNumbers' | 'picksClose') =>
+      stepWay(
+        party,
+        {
+          ...{ kind: 'next', at: party.startsAt, timed: false, days: 1, late: false, acts: true },
+          next: { of: 'due', kind, yours: true },
+        },
+        TOLD.planning,
+        'upcomingTab',
+      );
 
-    expect(overviewWay(past)).toBeNull();
-    expect(repliesWay(past, 'coming')).toBeNull();
-    expect(stepWay(past, { kind: 'paused', acts: true })).toBeNull();
+    expect(due('finalNumbers')).toBe('/demo/overview-stages-to?what=menu');
+    expect(due('picksClose')).toBe(overviewWay(party, 'upcomingTab'));
+  });
+
+  it('says so where the demo has no page: a paused event, one called off, or a member’s', () => {
+    const can: Can = startOf('upcomingTab').can;
+    const ireti = rowOf('pausedLead', 'evt-ireti-2');
+    const reunion = rowOf('pastTab', 'evt-past-reunion');
+
+    expect(noPage(ireti, can)).toBe('The demo has no page for Ireti at 40 while it is paused.');
+    expect(noPage(reunion, can)).toBe(
+      'The demo has no page for Okonkwo family reunion, which was called off.',
+    );
+    expect(noPage(rowOf('memberOnly', WEDDING), startOf('memberOnly').can)).toBe(
+      'The demo has no page for Adaeze & Tunde’s wedding as a member sees it.',
+    );
+    expect(noPage(rowOf('pastTab', 'evt-past-ngozi'), can)).toBeNull();
   });
 });

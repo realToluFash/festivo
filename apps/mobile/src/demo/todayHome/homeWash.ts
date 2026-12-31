@@ -17,6 +17,11 @@ export interface Wash {
 
 type Colours = readonly [string, string];
 
+export const across = ([from, to]: Colours) => ({
+  backgroundColor: from,
+  backgroundImage: `linear-gradient(135deg, ${from} 0%, ${to} 100%)`,
+});
+
 /** White's least contrast on the panel, over every point of its colours under either end of the wash, on a pill or beside one. */
 export function leastContrast([from, to]: Colours, { top, foot }: Wash): number {
   const [first, last] = [rgbOf(from), rgbOf(to)];

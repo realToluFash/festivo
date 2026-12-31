@@ -92,7 +92,7 @@ function event(
   });
 }
 
-const dueOn = (kind: DeadlineKind, day: string): Due => ({
+export const dueOn = (kind: DeadlineKind, day: string): Due => ({
   kind,
   at: day < '2026-10-25' ? `${day}T23:59:59+01:00` : `${day}T23:59:59Z`,
 });
@@ -240,6 +240,8 @@ interface Finished {
   days: readonly [first: string, last?: string];
   where: readonly [string, string];
   host: string;
+  /** Invited, coming in the end, and there; nobody was at one called off. */
+  came?: readonly [invited: number, coming: number, there: number];
   calledOff?: string;
 }
 
@@ -252,6 +254,7 @@ const FINISHED: readonly Finished[] = [
     days: ['2026-10-10'],
     where: ASHCOMBE,
     host: TUNDE,
+    came: [180, 164, 157],
   },
   {
     id: 'mateo',
@@ -261,6 +264,7 @@ const FINISHED: readonly Finished[] = [
     days: ['2026-09-26'],
     where: CALLOWAY,
     host: IRETI,
+    came: [74, 61, 58],
   },
   {
     id: 'gala',
@@ -270,6 +274,7 @@ const FINISHED: readonly Finished[] = [
     days: ['2026-09-18'],
     where: MARLOWE,
     host: HALDEN,
+    came: [240, 206, 189],
   },
   {
     id: 'reunion',
@@ -289,6 +294,7 @@ const FINISHED: readonly Finished[] = [
     days: ['2026-09-05'],
     where: FERNBANK,
     host: ADAEZE,
+    came: [38, 31, 30],
   },
   {
     id: 'kemi',
@@ -298,6 +304,7 @@ const FINISHED: readonly Finished[] = [
     days: ['2026-08-22'],
     where: CALLOWAY,
     host: LONG_HOST,
+    came: [120, 104, 99],
   },
   {
     id: 'chidi',
@@ -307,6 +314,7 @@ const FINISHED: readonly Finished[] = [
     days: ['2026-07-18'],
     where: MARLOWE,
     host: ADAEZE,
+    came: [66, 55, 52],
   },
   {
     id: 'northfield',
@@ -326,6 +334,7 @@ const FINISHED: readonly Finished[] = [
     days: ['2026-06-13'],
     where: BRENNAN,
     host: IRETI,
+    came: [58, 49, 47],
   },
   {
     id: 'funmi',
@@ -335,6 +344,7 @@ const FINISHED: readonly Finished[] = [
     days: ['2026-05-23'],
     where: ASHCOMBE,
     host: TUNDE,
+    came: [210, 188, 181],
   },
   {
     id: 'joseph',
@@ -344,6 +354,7 @@ const FINISHED: readonly Finished[] = [
     days: ['2026-03-14'],
     where: BRENNAN,
     host: LONG_HOST,
+    came: [95, 83, 79],
   },
   {
     id: 'new-year',
@@ -353,6 +364,7 @@ const FINISHED: readonly Finished[] = [
     days: ['2026-01-17'],
     where: STUDIO,
     host: TUNDE,
+    came: [130, 92, 84],
   },
   {
     id: 'last-year',
@@ -362,11 +374,12 @@ const FINISHED: readonly Finished[] = [
     days: ['2025-12-20'],
     where: MARLOWE,
     host: TUNDE,
+    came: [125, 101, 93],
   },
 ];
 
 const PAST: readonly ListEvent[] = FINISHED.map(
-  ({ id, name, type, colours, days: [first, last = first], where, host, calledOff }) =>
+  ({ id, name, type, colours, days: [first, last = first], where, host, came, calledOff }) =>
     event(
       `evt-past-${id}`,
       name,
@@ -375,7 +388,14 @@ const PAST: readonly ListEvent[] = FINISHED.map(
       [`${first}T14:00:00Z`, `${last}T21:00:00Z`],
       where,
       [host],
-      { status: 'ended', ...(calledOff != null && { concludedAt: `${calledOff}T10:00:00Z` }) },
+      {
+        status: 'ended',
+        ...(came != null && {
+          people: { invited: came[0], coming: came[1], waiting: 0 },
+          arrivals: [[`${last}T21:00:00Z`, came[2]]],
+        }),
+        ...(calledOff != null && { concludedAt: `${calledOff}T10:00:00Z` }),
+      },
     )(),
 );
 
@@ -452,7 +472,12 @@ const weddingOn = (held: Rest = {}) =>
 
 const partyInvited = party({ people: { invited: 135, coming: 64, waiting: 65 } });
 
-const rest = [openEvening(), partyInvited, engagement(), birthday({ due: [] }), ...PAST];
+const birthdayOver = birthday({
+  people: { invited: 60, coming: 31, waiting: 0 },
+  arrivals: [['2026-10-31T23:00:00Z', 29]],
+});
+
+const rest = [openEvening(), partyInvited, engagement(), birthdayOver, ...PAST];
 
 export const WEDDING_ON = [weddingOn(), ...rest];
 export const TWO_ON = [weddingOn(), dinner(), ...rest];
@@ -472,7 +497,7 @@ export const OPEN_EVENING_ON = [
   }),
   engagement(),
   weddingOn(),
-  birthday({ due: [] }),
+  birthdayOver,
   ...PAST,
 ];
 

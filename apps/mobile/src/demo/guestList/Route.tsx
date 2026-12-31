@@ -7,7 +7,7 @@ import { GuestsShell } from '../guestPage/GuestPageScreen.tsx';
 import { VIEWER } from '../overviewStages/overviewStagesSample.ts';
 import {
   type Seen,
-  arrive,
+  beginAgain,
   openEvent,
   startVisit,
   visitNow,
@@ -69,7 +69,7 @@ function AddedTo({ seen, list, ...rest }: Opens) {
 function EventsGuests({ seen, ...rest }: Omit<Opens, 'list' | 'afresh'>) {
   const [list] = useState(() => startFor(seen.told));
 
-  const afresh = () => startFor(arrive(seen.state, null).seen.told);
+  const afresh = () => startFor(beginAgain(seen.state, seen.first).told);
 
   return <AddedTo seen={seen} list={list} afresh={afresh} {...rest} />;
 }

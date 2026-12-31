@@ -10,6 +10,8 @@ import { titleSize } from '../../layout/textSize.ts';
 import { useAccessibilitySizes } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { useBandNeeds } from '../BandPlace.tsx';
+import { cardShadeFill } from '../eventsHome/cardWash.ts';
+import { across as washed } from '../todayHome/homeWash.ts';
 import { useLaid } from '../useLaid.ts';
 import { DotKept } from './DotKept.tsx';
 import { useMarkSize, useTextScale, Words } from './StageMarks.tsx';
@@ -179,10 +181,14 @@ export function StageCover({ event, layout }: { event: StageSample; layout: Cove
           styles.cover,
           phone ? (day ? styles.phoneDay : styles.phone) : across ? styles.across : styles.upright,
           !phone && !across && day && styles.uprightDay,
+          event.colours != null && washed(event.colours),
         ]}
         testID="demo.overviewStages.cover"
       >
-        <CoverShapes look={across ? 'across' : phone && day ? 'day' : 'tall'} />
+        <CoverShapes
+          look={across ? 'across' : phone && day ? 'day' : 'tall'}
+          {...(event.colours != null && { shade: cardShadeFill(event.colours) })}
+        />
         {across ? (
           <>
             <View

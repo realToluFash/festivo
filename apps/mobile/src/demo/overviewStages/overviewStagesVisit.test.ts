@@ -5,12 +5,16 @@ import { STAGE_STATES, cover, undoCover } from './overviewStagesRules.ts';
 import { BARS, MANAGER, TOLD, VIEWER, staged, wentLive } from './overviewStagesSample.ts';
 import {
   NO_VISIT,
+  arrive,
   arrived,
+  beginAgain,
   begun,
   eventOf,
+  keepVisit,
   kept,
   listGuests,
   listedIn,
+  openListed,
   opened,
   roomAsLeft,
   served,
@@ -18,6 +22,7 @@ import {
   switchesOf,
   tablesOf,
   toldFor,
+  visitNow,
 } from './overviewStagesVisit.ts';
 
 const AT = TOLD.day.now;
@@ -283,5 +288,54 @@ describe('a visit keeps its work, by event', () => {
       [GALA]: { invited: 500, coming: 431, replied: 459 },
     });
     expect(listGuests(listedIn(begun('setup')))).toEqual({});
+  });
+});
+
+describe('an event opened from a list of events', () => {
+  const LIST = { state: 'twoOn' };
+  const as = (name: string, now = '2026-11-05T19:10:00.000Z') => {
+    const event = { ...TOLD.small.event, id: name, name };
+    const first = { ...TOLD.small, event, now, arrived: 38 };
+
+    return { ...{ state: 'day' as const, told: first, first, bar: null, allOpen: false } };
+  };
+
+  it('joins what was opened from the same list, and lists those alone', () => {
+    arrive('day', null);
+    openListed(LIST, as('dinner'));
+    expect(names(visitNow())).toEqual(['dinner']);
+    openListed(LIST, as('wedding', TOLD.day.now));
+
+    expect(names(visitNow())).toEqual(['dinner', 'wedding']);
+    openListed({ ...LIST }, as('dinner'));
+    expect(names(visitNow())).toEqual(['dinner']);
+  });
+
+  it('is as it was left, at the minute it is pressed at', () => {
+    openListed(LIST, as('dinner'));
+    const { told } = visitNow().events.dinner!;
+    keepVisit(kept(visitNow(), 'dinner', { told: { ...told, replyBy: '2026-11-01' } }));
+    const later = as('dinner', '2026-11-05T19:36:00.000Z');
+    openListed(LIST, { ...later, first: { ...later.first, arrived: 47 } });
+
+    expect(visitNow().events.dinner?.told).toMatchObject({
+      ...{ replyBy: '2026-11-01', arrived: 47, now: '2026-11-05T19:36:00.000Z' },
+    });
+  });
+
+  it('is begun again as the list had it, where another demo has begun the visit since', () => {
+    const { first } = openListed(LIST, as('dinner'));
+    arrive('planning', null);
+
+    expect(beginAgain('day', first).told.event.name).toBe('dinner');
+    expect(names(visitNow())).toEqual(['dinner']);
+    expect(beginAgain('planning', undefined).told).toBe(TOLD.planning);
+  });
+
+  it('tells the pages behind This event of the event itself', () => {
+    openListed(LIST, as('dinner'));
+
+    expect(toldFor(visitNow(), 'day', 'dinner').event.name).toBe('dinner');
+    expect(toldFor(visitNow(), 'day', 'gone')).toBe(TOLD.day);
   });
 });

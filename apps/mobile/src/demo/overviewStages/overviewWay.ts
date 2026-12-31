@@ -11,7 +11,7 @@ const SEEN_AT = {
 } as const;
 
 /** The approved Overview of an event at the stage it is at, or null for one that keeps what the older demo opens. */
-export function overviewAt(id: string, stage: Stage): string | null {
+function overviewAt(id: string, stage: Stage): string | null {
   return id === WEDDING ? stagesHref(SEEN_AT[stage]) : null;
 }
 

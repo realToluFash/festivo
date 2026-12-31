@@ -86,6 +86,8 @@ export interface Told {
   serviceDemo: RoomStateName | null;
   /** Whether the room the Seating demo draws has a chair for everybody who sits at this minute. */
   seatingDemo: boolean;
+  /** The event's own colours, where they are not the drawn ones. */
+  colours?: readonly [string, string];
 }
 
 export interface StageSample extends Told {
@@ -725,7 +727,7 @@ function arrivedOf(told: Told, to: Figure['to']): Figure[] {
       key: 'arrived',
       label: 'Arrived',
       value: String(told.arrived),
-      line: `of ${told.guests.coming}`,
+      line: told.guests.coming === 0 ? null : `of ${told.guests.coming}`,
       to,
     },
   ];
@@ -866,7 +868,8 @@ function needsOf(told: Told, stage: Stage): Needs {
 function peopleOf(told: Told, stage: Stage): StageSample['people'] {
   const { guests, event } = told;
   if (stage === 'setup') return { strong: null, line: `${guests.list} on the list` };
-  if (stage === 'planning') return { strong: null, line: `Hosts · ${event.hosts.join(' and ')}` };
+  if (stage === 'planning' || guests.invited === 0)
+    return { strong: null, line: `Hosts · ${event.hosts.join(' and ')}` };
 
   return { strong: `${guests.coming} coming`, line: `of ${guests.invited} invited` };
 }

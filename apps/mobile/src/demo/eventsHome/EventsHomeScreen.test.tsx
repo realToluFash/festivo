@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
-import { type ReactNode, type Ref, act, useImperativeHandle } from 'react';
+import { type ReactNode, type Ref, type RefObject, act, useImperativeHandle } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { FilterProps } from './EventsFilter.tsx';
+import { readOf } from './eventsHomeReads.ts';
 import type { StateName } from './eventsHomeStates.ts';
+import type { AsListed } from './eventsHomeTold.ts';
 import { EventsHomeScreen } from './EventsHomeScreen.tsx';
 
 interface Drawn {
@@ -36,6 +38,9 @@ const page = vi.hoisted(() => ({
   focused: vi.fn(),
   opened: vi.fn(),
   filter: null as FilterProps | null,
+  read: [] as readonly string[],
+  now: null as string | null,
+  asListed: null as RefObject<AsListed> | null,
 }));
 
 vi.mock('react-native', () => {
@@ -224,7 +229,9 @@ vi.mock('../todayHome/HomeSide.tsx', () => ({
   PageSide: ({ names }: { names: readonly { id: string; name: string }[] }) =>
     names.map(({ id, name }) => <p key={id}>{name}</p>),
 }));
-vi.mock('../todayHome/useTodayClock.ts', () => ({ useTodayClock: (at: string) => new Date(at) }));
+vi.mock('../todayHome/useTodayClock.ts', () => ({
+  useTodayClock: (at: string) => new Date(page.now ?? at),
+}));
 vi.mock('../TopBars.tsx', () => ({
   PhoneTabs: () => null,
   PhoneTop: ({ title }: { title: string | null }) => <h1>{title}</h1>,
@@ -247,17 +254,28 @@ vi.mock('./EventsFilter.tsx', () => ({
     return <i data-testid="sheet" />;
   },
 }));
-vi.mock('./useMade.ts', () => ({ useMade: () => null }));
+vi.mock('./useAsLeft.ts', () => ({
+  useAsLeft: (events: unknown, state: string) => ({ events, list: { state }, read: page.read }),
+}));
 vi.mock('./eventsPlaces.ts', () => ({
-  useEventsPlaces: () => ({
-    nodes: new Map(),
-    from: () => () => undefined,
-    event: page.opened,
-    replies: page.opened,
-    step: page.opened,
-    enquiries: page.opened,
-    create: page.opened,
-  }),
+  useEventsPlaces: (
+    _phone: boolean,
+    _tell: unknown,
+    _list: unknown,
+    asListed: RefObject<AsListed>,
+  ) => {
+    page.asListed = asListed;
+
+    return {
+      nodes: new Map(),
+      from: () => () => undefined,
+      event: page.opened,
+      replies: page.opened,
+      step: page.opened,
+      enquiries: page.opened,
+      create: page.opened,
+    };
+  },
 }));
 
 const box = document.createElement('div');
@@ -297,6 +315,9 @@ beforeEach(() => {
     pull: undefined,
     said: [],
     filter: null,
+    read: [],
+    now: null,
+    asListed: null,
   });
   page.focused.mockClear();
   page.opened.mockClear();
@@ -458,6 +479,27 @@ describe('Events with no connection (sc-204075)', () => {
     expect(page.focused).toHaveBeenCalledOnce();
   });
 
+  it('opens a row at the page’s own minute and with its own reads, after Try again too', () => {
+    const listed = () => {
+      const { now, reads } = page.asListed?.current ?? {};
+      if (now == null || reads == null) throw new Error('nothing is listed');
+
+      return [
+        now.toISOString(),
+        readOf(reads, 'list').kind,
+        readOf(reads, 'people.evt-halden-dinner-1').kind,
+      ];
+    };
+    draw('offlineTwo');
+    expect(listed()).toEqual(['2026-11-05T19:14:00.000Z', 'kept', 'kept']);
+
+    page.now = '2026-11-05T19:15:00Z';
+    act(() => page.retry());
+    wait(9000);
+    expect(box.textContent).toContain('41 of 52 arrived');
+    expect(listed()).toEqual(['2026-11-05T19:15:00.000Z', 'fresh', 'fresh']);
+  });
+
   it('lets the cues back before the list, which keeps its band', () => {
     draw('offlineCuesFirst');
     act(() => page.retry());
@@ -466,6 +508,18 @@ describe('Events with no connection (sc-204075)', () => {
     expect(drawn('band')).not.toBeNull();
     wait(6100);
     expect(drawn('band')).toBeNull();
+  });
+
+  it('takes an event read on its own page as read, asks for the rest, and leaves the focus alone', () => {
+    page.read = ['evt-halden-dinner-1'];
+    draw('offlineTwo');
+    expect(drawn('cue.evt-halden-dinner-1.old')).toBeNull();
+    expect(box.textContent).toContain('41 of 52 arrived');
+    expect(drawn('cue.evt-wed-4.old')).not.toBeNull();
+    expect(words('band')).toBe('Offline · as of 19:02');
+    wait(900);
+    expect(drawn('band')).toBeNull();
+    expect(page.focused).not.toHaveBeenCalled();
   });
 
   it('is read again by a pull too, which leaves the focus alone', () => {

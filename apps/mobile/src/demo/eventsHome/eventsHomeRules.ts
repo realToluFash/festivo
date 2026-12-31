@@ -72,7 +72,7 @@ export function tileDays(event: ListEvent): string[] {
     : Array.from({ length: total }, (_, index) => addDays(first, index));
 }
 
-export const AREA: Partial<Record<DeadlineKind, string>> = {
+export const AREA: Partial<Record<DeadlineKind, 'seating' | 'menu'>> = {
   shareTables: 'seating',
   finalNumbers: 'menu',
   kitchenChanges: 'menu',
@@ -188,10 +188,16 @@ const asKnown = (run: readonly RunItem[], known: number): RunItem[] =>
   }));
 
 /** What the event's run of show has on, as far as its last read `known` tells and by the clock as it is. Null where it has none for today, or none is left. */
-export function cueOf(event: Listed, known: number | null, now: Date, can: Can): Cue | null {
+export function runOf(event: Listed, known: number | null, now: Date, can: Can) {
   if (event.phase !== 'happening_now' || known == null || !can.runs) return null;
   const run = todayRunOf(asKnown(event.run, known), zonedAt(now, event.zone), event.zone);
-  if (run == null || (run.now == null && run.next == null)) return null;
+
+  return run == null || (run.now == null && run.next == null) ? null : run;
+}
+
+export function cueOf(event: Listed, known: number | null, now: Date, can: Can): Cue | null {
+  const run = runOf(event, known, now, can);
+  if (run == null) return null;
 
   return {
     now:
@@ -222,12 +228,16 @@ export function repliesOf({ people, phase }: Listed, can: Can): Figures | null {
   return invited > 0 ? { kind: 'replies', coming, waiting } : null;
 }
 
+/** How many were in by then. */
+export const arrivedBy = ({ arrivals }: ListEvent, known: number): number =>
+  arrivals.findLast(([at]) => Date.parse(at) <= known)?.[1] ?? 0;
+
 export function figuresOf(event: Listed, known: number | null, can: Can): Figures | null {
   const { people, phase } = event;
   if (phase === 'happening_now' && people != null && can.guests) {
     const { coming } = people;
     if (known == null) return null;
-    const arrived = event.arrivals.findLast(([at]) => Date.parse(at) <= known)?.[1] ?? 0;
+    const arrived = arrivedBy(event, known);
     if (coming > 0) return { kind: 'arrivedOf', arrived, coming };
     if (arrived > 0) return { kind: 'arrived', arrived };
   }
