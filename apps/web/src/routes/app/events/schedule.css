@@ -1280,31 +1280,65 @@
   }
 }
 
-/* From 641 to 720 px a pill or an owner's word wraps only when it is wider than Starts and Move leave at their narrowest, so a row that fits on one line keeps it and Starts gives up its spare room (sc-220062). */
+/* From 641 to 720 px a pill or an owner's word wraps only when it is wider than Starts and Move leave at their narrowest, so a row that fits on one line keeps it and Starts gives up its spare room. Move's column is as wide as the widest word the card shows in it: Move, or a mark of the night (sc-220062). */
 @media (40rem < width <= 720px) {
   .ro-fit {
     --roStartsLeast: 52px;
     --roMove: 67px;
     --roMoveTrim: 0px;
+    --roDone: 51px;
+    --roNow: 46px;
+    --roSkipped: 67px;
+    --roMoveShown: 0px;
+    --roDoneShown: 0px;
+    --roNowShown: 0px;
+    --roSkippedShown: 0px;
     --roHandleLeast: 0px;
     --roLineCap: calc(100cqw - var(--roStartsLeast) - var(--roHandleLeast) - var(--spaceMd));
   }
 
   .ro-fit:has(.ro-handle) {
-    --roHandleLeast: calc(var(--roMove) - var(--roMoveTrim) + var(--roGripPad) + var(--spaceMd));
+    --roHandleLeast: calc(
+      max(var(--roMoveShown), var(--roDoneShown), var(--roNowShown), var(--roSkippedShown)) +
+        var(--roGripPad) + var(--spaceMd)
+    );
   }
 
-  .ro-fit:has(.ro-mark) {
-    --roHandleLeast: 108px;
+  .ro-fit:has(.ro-grip) {
+    --roMoveShown: calc(var(--roMove) - var(--roMoveTrim));
   }
 
-  .ro-fit:is(:lang(es), :lang(pt)) {
+  .ro-fit:has(.is-done) {
+    --roDoneShown: var(--roDone);
+  }
+
+  .ro-fit:has(.is-running) {
+    --roNowShown: var(--roNow);
+  }
+
+  .ro-fit:has(.is-skipped) {
+    --roSkippedShown: var(--roSkipped);
+  }
+
+  .ro-fit:lang(es) {
     --roMove: 72px;
+    --roDone: 84px;
+    --roNow: 56px;
+  }
+
+  .ro-fit:lang(pt) {
+    --roMove: 72px;
+    --roDone: 81px;
+    --roNow: 56px;
+    --roSkipped: 64px;
   }
 
   .ro-fit:lang(fr) {
     --roStartsLeast: 54px;
     --roMove: 87px;
+    --roDone: 68px;
+    --roNow: 88px;
+    --roSkipped: 53px;
   }
 
   .ro-fit:has(.is-long) {
@@ -1313,6 +1347,10 @@
 
   .ro-fit:has(.is-next-day) {
     --roStartsLeast: 80px;
+  }
+
+  .ro-fit:lang(fr):has(.is-long) {
+    --roStartsLeast: 65px;
   }
 
   .ro-fit:lang(pt):has(.is-next-day) {
