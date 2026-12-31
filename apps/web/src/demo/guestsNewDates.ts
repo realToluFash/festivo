@@ -50,7 +50,7 @@ export function datesTally(list: readonly Guest[]): DatesTally {
     waiting: WAITING.flatMap((reply) =>
       coming
         .filter((one) => repliedOf(one) === reply)
-        .sort((one, two) => compareGuestNames(one.name, two.name)),
+        .sort((one, two) => compareGuestNames(one, two)),
     ),
   };
 }

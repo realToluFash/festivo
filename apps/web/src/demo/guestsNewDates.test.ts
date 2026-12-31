@@ -38,6 +38,13 @@ describe('who has confirmed the new dates (sc-219127)', () => {
     expect(countsOf(at('newDatesNobody').list).coming).toBe(0);
   });
 
+  it('lists each status by name, whatever order the guests arrived in', () => {
+    const { list } = at('newDatesMany');
+    const names = (from: typeof list) => datesTally(from).waiting.map((one) => one.name);
+
+    expect(names([...list].reverse())).toEqual(names(list));
+  });
+
   it('lists those awaiting a reply before those not yet asked', () => {
     const replies = waiting('newDatesMany');
 

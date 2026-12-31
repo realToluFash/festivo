@@ -128,7 +128,11 @@ export const PAST_PAGE = 10;
 
 const DEMO_NOW = new Date(CLOCKS.reader);
 
-export function daysWords(event: SampleEvent, locale: string, list: boolean): string {
+export function daysWords(
+  event: Omit<SampleEvent, 'photo'>,
+  locale: string,
+  list: boolean,
+): string {
   return productDaysWords(event, DEMO_NOW, locale, list, t);
 }
 
