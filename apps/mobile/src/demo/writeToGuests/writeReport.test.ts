@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { type Act, reduce, startFlow } from '../automaticMessages/automaticFlow.ts';
-import { countOf } from '../automaticMessages/automaticPaid.ts';
+import { channelsGone, countOf } from '../automaticMessages/automaticPaid.ts';
 import { whoPageOf } from '../automaticMessages/automaticWho.ts';
 import type { WhoAct } from '../automaticMessages/automaticWhoFlow.ts';
 import { formsOf, resendWords } from '../automaticMessages/automaticResend.ts';
@@ -113,7 +113,7 @@ describe('who one sent message reached', () => {
     expect(resend(['sms'])).toEqual(['email', 'sms', 'whatsapp']);
   });
 
-  it('sends again as many texts as there are credits for, and the rest wait', () => {
+  it('sends again as many texts as there are credits for, the rest wait, and it keeps the channels it first went by', () => {
     const { message, flow, who } = opened({ channels: [] }, 6);
     const press = (now: typeof who, pressed: WhoAct) => {
       const next = reduce(now, { do: 'who', act: pressed });
@@ -135,6 +135,7 @@ describe('who one sent message reached', () => {
 
     const { live } = press(review, { do: 'sendAll', saying });
     const { written, credits } = live.setup;
+    expect(channelsGone(live.setup, written)).toEqual([]);
     const { reached } = countOf(live.setup, written);
     const after = write(flow, { do: 'heard', id: message.id, outcome: written, reached, credits });
     expect(credits).toBe(0);

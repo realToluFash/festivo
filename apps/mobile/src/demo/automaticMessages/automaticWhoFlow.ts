@@ -84,7 +84,8 @@ function audienceBy(setup: Setup, { receipt }: Who, ticked: readonly Channel[]):
 function resendOf(setup: Setup, who: Who, by?: readonly Channel[]): Resend | null {
   const sent = sentOf(setup, who.receipt);
   if (sent == null) return null;
-  const starts: readonly Channel[] = onPageOnly(sent) ? ['email'] : channelsGone(setup, sent);
+  const sentBy = 'channels' in sent ? sent.channels : channelsGone(setup, sent);
+  const starts: readonly Channel[] = onPageOnly(sent) ? ['email'] : sentBy;
   const says = [by ?? starts, CHANNELS]
     .map((ticked) => audienceOf(setup, sent, ticked))
     .find(({ people }) => people.length > 0);
