@@ -4,7 +4,7 @@ import { CHANNELS } from '../writeToGuests/writeRules.ts';
 import { type Act, type Flow, reduce, startFlow } from './automaticFlow.ts';
 import { beforeSent } from './automaticPaid.ts';
 import { STARTS, type StateKey } from './automaticStates.ts';
-import type { WhoAct } from './automaticWhoFlow.ts';
+import { type Who, type WhoAct, canBeChosen, isHeld } from './automaticWhoFlow.ts';
 
 const ABIODUN = 'abiodun-salako';
 
@@ -36,6 +36,11 @@ const REVIEWED = (Object.keys(STARTS) as StateKey[]).filter(
 const send = (flow: Flow): Flow =>
   run(flow, { do: 'sendAll', saying: flow.who?.resend?.saying ?? -1 });
 const reachedIn = ({ live }: Flow) => beforeSent(live.setup);
+function resendIn({ who }: Flow): Who {
+  if (who == null) throw new Error('it is not open');
+
+  return who;
+}
 const goneAgain = ({ live }: Flow) =>
   live.setup.went.find(({ message }) => message === 'before')?.again ?? [];
 
@@ -160,6 +165,15 @@ describe('the review of a resend', () => {
     ],
     ['resend-cost-changes', { added: [], removed: [], was: 1 }, 2],
     ['resend-both-change', { added: ['Abiodun Salako'], removed: ['Adaora Nnamdi'], was: 1 }, 2],
+    [
+      'resend-two-change',
+      {
+        added: ['Abiodun Salako', 'André Moreau'],
+        removed: ['Adaora Nnamdi', 'Alhaji Musa Bello'],
+        was: 1,
+      },
+      2,
+    ],
   ] as const)(
     'sends nothing where the last check differs (%s), until a fresh press',
     (key, found, uses) => {
@@ -175,7 +189,7 @@ describe('the review of a resend', () => {
   );
 
   it.each(REVIEWED)(
-    'leaves somebody to tell after the last check, whichever channels are ticked (%s)',
+    'either sends or says what the last check found, whichever channels are ticked (%s)',
     (key) => {
       const review = run(open(key), { do: 'resend' });
       for (const ticked of TICKS) {
@@ -195,15 +209,73 @@ describe('the review of a resend', () => {
     },
   );
 
-  it('opens a state already checked on what that check found', () => {
-    for (const key of ['people', 'cost', 'both'] as const) {
-      const checked = open(`resend-${key}-changed`).who?.resend;
-      const seen = answered(
-        send(open(key === 'cost' ? 'resend-cost-changes' : `resend-${key}-change`)),
-      );
+  it.each([
+    ['resend-people-changed', 'resend-people-change'],
+    ['resend-cost-changed', 'resend-cost-changes'],
+    ['resend-both-changed', 'resend-both-change'],
+    ['resend-nobody', 'resend-nobody-left'],
+    ['resend-two-each', 'resend-two-change'],
+    ['resend-counted', 'resend-five'],
+  ] as const)('opens %s on what the last check of %s finds', (checked, before) => {
+    expect(open(checked).who?.resend).toEqual(answered(send(open(before))).who?.resend);
+  });
 
-      expect(checked).toEqual(seen.who?.resend);
-    }
+  it('keeps the room it opened with through a check, and takes it again only where Send is gone', () => {
+    const roomIn = (key: StateKey) => {
+      const flow = open(key);
+      const after = answered(send(flow));
+
+      return [flow, after].map(({ live, who }) => who?.resend?.opened.setup === live.setup);
+    };
+
+    expect(roomIn('resend-five')).toEqual([true, false]);
+    expect(roomIn('resend-nobody-left')).toEqual([true, true]);
+  });
+
+  it('stays open with nobody left to tell, and has nothing more to send', () => {
+    const flow = answered(send(open('resend-nobody-left')));
+    const resend = flow.who?.resend;
+
+    expect(resend).toMatchObject({ says: { people: [] }, waits: null, saying: 1 });
+    expect(resend?.found?.removed).toHaveLength(2);
+    expect([goneAgain(flow), flow.whoLanded]).toEqual([[], null]);
+    expect(send(flow)).toEqual(flow);
+    expect(CHANNELS.some((channel) => isHeld(flow.live.setup, resendIn(flow), channel))).toBe(true);
+    expect(canBeChosen(flow.live.setup, resendIn(flow))).toBe(false);
+  });
+
+  it('counts again where another channel could tell one of those left', () => {
+    const flow = open('resend-other-channel');
+    const still = answered(run(flow, { do: 'tick', channel: 'whatsapp' }));
+    const back = answered(run(flow, { do: 'tick', channel: 'sms' }));
+
+    expect(flow.who?.resend?.says.people).toEqual([]);
+    expect(canBeChosen(flow.live.setup, resendIn(flow))).toBe(true);
+    expect(still.who?.resend?.says.people).toHaveLength(1);
+    expect(back.who?.resend).toMatchObject({ found: null, says: { people: [{ by: ['sms'] }] } });
+    expect(answered(send(back)).whoLanded).toEqual({ pressed: 'sendAll', count: 1 });
+  });
+
+  it('says once that nobody is left, though another channel is ticked that tells nobody', () => {
+    const flow = answered(send(open('resend-nobody-left')));
+    const again = answered(run(flow, { do: 'tick', channel: 'whatsapp' }));
+
+    expect(again.who?.resend).toMatchObject({
+      found: flow.who?.resend?.found,
+      saying: 1,
+      says: { ticked: ['email', 'sms', 'whatsapp'], people: [] },
+    });
+  });
+
+  it('opens the lists over a review that has only their counts, and goes back to it as it was', () => {
+    const flow = answered(send(open('resend-five')));
+    const lists = run(flow, { do: 'lists' });
+
+    expect(lists.layer).toEqual({ kind: 'lists' });
+    expect([run(lists, { do: 'back' }), run(lists, { do: 'close' })]).toEqual([flow, flow]);
+    for (const key of ['resend', 'resend-two-each', 'resend-cost-changed'] as const)
+      expect(run(open(key), { do: 'lists' }).layer).toBeNull();
+    expect(run(flow, { do: 'tick', channel: 'email' }, { do: 'lists' }).layer).toBeNull();
   });
 
   it('sends nothing where it is left before the check has come back', () => {

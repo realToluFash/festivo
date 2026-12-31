@@ -42,8 +42,9 @@ export type Way =
   | 'inbox.before'
   | 'before.who'
   | WhoWay;
-/** In Who it reached: its title, its list's heading, what is pressed there, the review of a resend, and a guest by name. */
-export type WhoWay = `who${'' | '.list' | '.filter' | '.resend' | '.review'}` | `guest.${string}`;
+/** In Who it reached: its title, its list's heading, what is pressed there, the review of a resend, its card's heading and the way to its lists, and a guest by name. */
+export type WhoWay =
+  `who${'' | '.list' | '.filter' | '.resend' | '.review' | '.card' | '.lists'}` | `guest.${string}`;
 export type Hold = (way: Way) => RefCallback<ViewInstance>;
 
 /** A sentence with its day kept on one line, until larger text needs every place to break. */

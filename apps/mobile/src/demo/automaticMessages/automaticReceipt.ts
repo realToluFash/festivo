@@ -191,12 +191,19 @@ export function audienceOf(setup: Setup, sent: Sent, ticked: readonly Channel[])
   };
 }
 
+/** The most the card names of those who get it now, and of those it no longer goes to. */
+export const NAMED = 2;
+
 export interface Found {
   added: readonly string[];
   removed: readonly string[];
   /** What it was to cost, where it costs another number of credits now. */
   was: number | null;
 }
+
+/** Whether the card counts whom it goes to by now, and gives their names on a sheet: too many to name in either group. */
+export const isCounted = ({ people }: Audience, { added, removed }: Found): boolean =>
+  added.length + removed.length > 0 && Math.max(people.length, removed.length) > NAMED;
 
 export function foundBetween(shown: Audience, now: Audience): Found | null {
   const lacks = ({ people }: Audience) => {

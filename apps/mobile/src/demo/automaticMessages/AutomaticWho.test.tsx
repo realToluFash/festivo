@@ -29,6 +29,7 @@ const device = vi.hoisted(() => ({
   pageTall: 5000,
   offset: 0,
   said: [] as string[],
+  saysFor: 400,
   focus: [] as string[],
   told: [] as string[],
 }));
@@ -39,6 +40,7 @@ const { Drawn, Pressed, flat } = vi.hoisted(() => {
     style?: unknown;
     testID?: string;
     label?: string;
+    hint?: string;
     disabled?: boolean;
     onLayout?: (event: {
       nativeEvent: { layout: { y: number; width: number; height: number } };
@@ -109,6 +111,7 @@ const { Drawn, Pressed, flat } = vi.hoisted(() => {
   };
   const Pressed = ({ children, ref, testID, label, disabled = false, ...rest }: DrawnProps) => (
     <button
+      title={rest.hint}
       ref={placed(ref)}
       data-testid={testID}
       disabled={disabled}
@@ -193,6 +196,12 @@ vi.mock('../../components/screenReaderFocus.ts', () => ({
 }));
 vi.mock('../../components/ReadOut.tsx', () => ({
   readOut: (words: string) => void device.said.push(words),
+  sayThenMove: (words: string, move: () => void) => {
+    device.said.push(words);
+    const then = setTimeout(move, device.saysFor);
+
+    return () => clearTimeout(then);
+  },
   moveThenSay: (words: string, move: () => void) => {
     move();
     device.said.push(words);
@@ -622,8 +631,16 @@ describe('the review of a resend', () => {
   );
 
   it.each(
-    (['resend-people-change', 'resend-cost-changes', 'resend-both-change'] as const).flatMap(
-      (state) => (['en', 'es', 'fr', 'pt'] as const).map((language) => [state, language] as const),
+    (
+      [
+        'resend-people-change',
+        'resend-cost-changes',
+        'resend-both-change',
+        'resend-two-change',
+        'resend-five',
+      ] as const
+    ).flatMap((state) =>
+      (['en', 'es', 'fr', 'pt'] as const).map((language) => [state, language] as const),
     ),
   )('has room from the start for what the last check leaves in %s, in %s', async (state, words) => {
     open(state, 'phone', words);
@@ -664,6 +681,12 @@ describe('the review of a resend', () => {
     ['resend-people-change', 'The recipient list has changed.', /\(new\)|no longer included/u],
     ['resend-cost-changes', 'The cost has changed.', /\(was \d+\)/u],
     ['resend-both-change', 'The recipient list and the cost have changed.', /\(was \d+\)/u],
+    [
+      'resend-two-change',
+      'The recipient list and the cost have changed.',
+      /To Abiodun Salako \(n/u,
+    ],
+    ['resend-five', 'The recipient list and the cost have changed.', /1 recipient1 guest added3/u],
   ] as const)(
     'sends nothing in %s, says so once with the focus where it was, and waits for a fresh press',
     async (state, notice, answer) => {
@@ -685,6 +708,78 @@ describe('the review of a resend', () => {
       expect(device.said).toHaveLength(2);
     },
   );
+
+  it('takes a held press and rapid presses through a swap that leaves the same total for none', async () => {
+    open('resend-two-change');
+    touch(SEND, 'mousedown');
+    press(SEND, SEND, SEND);
+    await wait(SAVED_MS);
+    press(SEND);
+    touch(SEND, 'mouseup');
+    await wait(2 * SAVED_MS);
+    expect(words(SEND)).toBe('Send to 2 people');
+    expect(device.said).toEqual([words(NOTICE)]);
+    touch(SEND, 'mousedown');
+    press(SEND);
+    await wait(SAVED_MS);
+
+    expect([find(REVIEW), device.said.length]).toEqual([null, 2]);
+  });
+
+  it.each(['phone', 'landscape', 'portrait'] as const)(
+    'stays open with nobody left, Change it alone to press and the focus on its heading once that is said (%s)',
+    async (layout) => {
+      open('resend-nobody-left', layout);
+      press(SEND);
+      await wait(SAVED_MS);
+      const card = there(`${REVIEW}.card`);
+      const change = there(`${REVIEW}.change`);
+      expect(device.said).toEqual(['No guests can receive this message. Nothing was sent.']);
+      expect(words(NOTICE)).toBe(device.said[0]);
+      expect(words(`${REVIEW}.chosen`)).toBe('Selected channels: Email and SMS');
+      expect([...card.querySelectorAll('button')]).toEqual([change]);
+      expect(change.title).toMatch(/^Add an email address .+ Use ‘Change it’ to return/u);
+      expect(device.focus).toEqual([]);
+      await wait(device.saysFor);
+      expect(device.focus).toEqual(['None of the 2 can be told yet']);
+      press(`${REVIEW}.change`);
+
+      expect([find(REVIEW), inSight(RECEIPT), device.said.length]).toEqual([null, true, 1]);
+    },
+  );
+
+  it('keeps the channels, and the focus on the one pressed, where another could tell somebody', async () => {
+    open('resend');
+    const sms = there(by('sms'));
+    press(by('sms'));
+    await wait(COUNTED_MS);
+    expect(there(by('sms'))).toBe(sms);
+    open('resend-other-channel');
+    const chip = there(by('sms'));
+    expect([find(SEND), find(`${REVIEW}.chosen`)]).toEqual([null, null]);
+    press(by('sms'));
+    await wait(COUNTED_MS);
+
+    expect(there(by('sms'))).toBe(chip);
+    expect([words(SEND), find(NOTICE), device.focus]).toEqual(['Send to 1 person', null, []]);
+  });
+
+  it('gives the lists in full over the review, and Close goes back to what opened them', async () => {
+    open('resend-counted');
+    const before = words(`${REVIEW}.card`);
+    press(`${REVIEW}.lists`);
+    const sheet = host.querySelector('[role="dialog"]');
+    expect(sheet?.ariaLabel).toBe('Guest lists');
+    expect(sheet?.textContent).toBe(
+      '1 recipientAbiodun Salako (new)3 guests removedAdaora NnamdiAlhaji Musa BelloAmaka Eze',
+    );
+    press('close');
+    await wait(0);
+
+    expect(host.querySelector('[role="dialog"]')).toBeNull();
+    expect(device.focus).toEqual(['View guest lists']);
+    expect([words(`${REVIEW}.card`), device.said]).toEqual([before, []]);
+  });
 
   it('goes up by the height of the notice, and back down as that goes', async () => {
     device.places[`${REVIEW}.lift`] = { y: 210, height: 39 };

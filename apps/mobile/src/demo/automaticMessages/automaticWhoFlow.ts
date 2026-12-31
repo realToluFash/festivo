@@ -22,6 +22,8 @@ import type { Meanwhile, OpensAt } from './automaticStates.ts';
 export type Pressed = 'send' | 'tell' | 'untell';
 
 export interface Resend {
+  /** What the card takes its room for, once: a room that grew with what the last check found would move Send under the finger. */
+  opened: { setup: Setup; ticked: readonly Channel[] };
   ticked: readonly Channel[];
   /** What the card says: whom the channels it was last counted for tell. */
   says: Audience;
@@ -87,7 +89,15 @@ function resendOf(setup: Setup, who: Who, by?: readonly Channel[]): Resend | nul
 
   return says == null
     ? null
-    : { ticked: says.ticked, says, saying: 0, waits: null, found: null, namesAll: false };
+    : {
+        opened: { setup, ticked: says.ticked },
+        ticked: says.ticked,
+        says,
+        saying: 0,
+        waits: null,
+        found: null,
+        namesAll: false,
+      };
 }
 
 const without = (ticked: readonly Channel[], channel: Channel) =>
@@ -102,6 +112,10 @@ export function isHeld(setup: Setup, who: Who, channel: Channel): boolean {
     (audienceBy(setup, who, without(ticked, channel))?.people.length ?? 0) === 0
   );
 }
+
+/** Whether any of the channels, ticked or not, could tell one of those it is about. */
+export const canBeChosen = (setup: Setup, who: Who): boolean =>
+  (audienceBy(setup, who, CHANNELS)?.people.length ?? 0) > 0;
 
 const withWho = (flow: Flow, who: Partial<Who>): Flow =>
   flow.who == null ? flow : { ...flow, who: { ...flow.who, ...who } };
@@ -158,7 +172,10 @@ export function stepWho(flow: Flow, act: WhoAct): Flow {
       return { ...withResend(flow, { ticked, waits: { for: 'count', key } }), reads: key };
     }
     case 'sendAll':
-      return resend == null || resend.waits != null || act.saying !== resend.saying
+      return resend == null ||
+        resend.waits != null ||
+        act.saying !== resend.saying ||
+        resend.says.people.length === 0
         ? flow
         : { ...withResend(flow, { waits: { for: 'check', key } }), reads: key };
     case 'comes':
@@ -238,9 +255,11 @@ function landOne(flow: Flow, who: Who, { pressed, guest }: NonNullable<Who['wait
 function count(flow: Flow, who: Who, resend: Resend): Flow {
   const says = audienceBy(flow.live.setup, who, resend.ticked);
 
-  return says == null
-    ? flow
-    : withResend(flow, { says, saying: resend.saying + 1, waits: null, found: null });
+  if (says == null) return flow;
+  // Still nobody: what the last check found stands, and is not said again.
+  if (says.people.length === 0) return withResend(flow, { says, waits: null });
+
+  return withResend(flow, { says, saying: resend.saying + 1, waits: null, found: null });
 }
 
 /** The last look before anything goes: where the people or the cost are not what the card says, nothing does. */
@@ -250,9 +269,15 @@ function check(flow: Flow, who: Who, resend: Resend): Flow {
   if (now == null) return flow;
   const known = { ...withSetup(flow, setup), meanwhile: null };
   const found = foundBetween(resend.says, now);
-  if (now.people.length === 0) return withWho(known, { resend: null });
   if (found != null)
-    return withResend(known, { says: now, saying: resend.saying + 1, waits: null, found });
+    return withResend(known, {
+      // With nobody left Send is gone, and its room is taken again for when it is back.
+      opened: now.people.length === 0 ? { setup, ticked: resend.ticked } : resend.opened,
+      says: now,
+      saying: resend.saying + 1,
+      waits: null,
+      found,
+    });
   const at = new Date(setup.now).toISOString();
   const again = now.people.flatMap(({ id, by }) =>
     by.map((channel) => ({ guest: id, channel, at })),
