@@ -28,7 +28,7 @@ export function BandRow({
 }: {
   asOf: string;
   side: number;
-  retry: Retry;
+  retry: Omit<Retry, 'watched'>;
   statusRef: Ref<ViewInstance>;
   retryRef: Ref<ViewInstance>;
   /** Told how tall it is, and 0 as it goes. */

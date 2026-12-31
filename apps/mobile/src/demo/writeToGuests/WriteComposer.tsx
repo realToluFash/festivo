@@ -134,7 +134,7 @@ export function Composer({
   act: (one: Act) => void;
   /** When its guests were last counted, while there is no connection to count them again. */
   asOf: string | null;
-  retry: Retry;
+  retry: Omit<Retry, 'watched'>;
   typing: boolean;
   toRef: RefObject<ViewInstance | null>;
   bodyRef: RefObject<TextInputInstance | null>;
@@ -246,6 +246,24 @@ export function Composer({
       moveScreenReaderFocus(status.current);
     }, SETTLED_MS);
   };
+  const { busy, still, held } = retry;
+  const draft = `${written.title}\n${written.wire}`;
+  const last = useRef({ inPage, busy, still, draft, pressedAt: null as string | null });
+  useEffect(() => {
+    const was = last.current;
+    const pressedAt = busy ? (was.busy ? was.pressedAt : draft) : still ? was.pressedAt : null;
+    last.current = { inPage, busy, still, draft, pressedAt };
+    if (!still || was.still || !inPage || was.inPage) return;
+    // The band is laid first, and the page moved under it, which would stop a scroll begun now.
+    setTimeout(() => {
+      const { draft: now, pressedAt: then } = last.current;
+      if (then === now) content.current?.toTop();
+      setTimeout(() => {
+        if (held.keys) moveTabletKeys(again.current);
+        if (held.reader) moveScreenReaderFocus(again.current);
+      }, SETTLED_MS);
+    }, SETTLED_MS);
+  }, [inPage, busy, still, draft, held]);
   const title = previewing
     ? t('eventMessages.preview')
     : isBlank(written.title) || scheduled == null

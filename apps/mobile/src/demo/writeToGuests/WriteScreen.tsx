@@ -399,6 +399,7 @@ function Page({ start, about }: { start: Start; about: About | null }) {
           onRetry={retry.again}
           busy={retry.busy}
           still={retry.still}
+          watched={retry.watched}
           holds={holds}
           ask={ask}
           onArea={(next) => {

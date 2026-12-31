@@ -77,7 +77,7 @@ export function OfflineBandBox({
   statusRef?: Ref<ViewInstance> | undefined;
   retryRef?: Ref<ViewInstance> | undefined;
   /** How a page that scrolls keeps a press off Try again while its edge cuts it. */
-  held?: Pick<PressableProps, 'onLayout' | 'onFocus' | 'pointerEvents'> | undefined;
+  held?: Pick<PressableProps, 'onLayout' | 'onFocus' | 'onBlur' | 'pointerEvents'> | undefined;
   onFitted?: (tall: number, rows: number) => void;
   onRetry: () => void;
   testID: string;
@@ -190,7 +190,10 @@ export function OfflineBandBox({
               setFocused(true);
               held?.onFocus?.(event);
             }}
-            onBlur={() => setFocused(false)}
+            onBlur={(event) => {
+              setFocused(false);
+              held?.onBlur?.(event);
+            }}
             accessibilityRole="button"
             accessibilityLabel={retry}
             accessibilityState={{ busy }}

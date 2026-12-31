@@ -12,6 +12,7 @@ import { ListSpeech } from '../guestList/GuestListSpeech.tsx';
 import { Composer } from './WriteComposer.tsx';
 import type { SheetBar } from './WriteParts.tsx';
 import { SpeechProvider } from './WriteSpeech.tsx';
+import type { Held } from './useTriesAgain.ts';
 import { STARTS } from './writeStates.ts';
 import type { Language } from './writeWords.ts';
 
@@ -67,6 +68,7 @@ vi.mock('../guestList/GuestListFrame.tsx', async () => {
     Band: ({
       asOf,
       status,
+      laterStatus,
       statusRef,
       retryRef,
       held,
@@ -82,7 +84,9 @@ vi.mock('../guestList/GuestListFrame.tsx', async () => {
       return (
         <>
           <p ref={statusRef as ComponentProps<'p'>['ref']}>{asOf}</p>
-          <em data-testid="status">{status}</em>
+          <em data-testid="status" data-later={laterStatus}>
+            {status}
+          </em>
           <button
             ref={retryRef as ComponentProps<'button'>['ref']}
             data-testid="again"
@@ -122,6 +126,7 @@ const KEPT = 67 + 102 + 56 + 2;
 const TITLE = 65;
 const FULL = 166;
 const SMALL = 101;
+const NOBODY: Held = { keys: false, reader: false };
 const again = vi.fn();
 /** How far over the window's foot the box ends. */
 const under = { box: 0 };
@@ -134,14 +139,28 @@ interface Drawing {
   busy?: boolean;
   still?: boolean;
   language?: Language;
+  held?: Held;
+  /** How tall the band is over the page at its smaller size. */
+  small?: number;
+  /** What is in the message, where it is not what it began with. */
+  wire?: string;
 }
 
-function Page({ asOf = EARLIER, busy = false, still = false, language = 'en' }: Drawing) {
+function Page({
+  asOf = EARLIER,
+  busy = false,
+  still = false,
+  language = 'en',
+  held = NOBODY,
+  small = SMALL,
+  wire,
+}: Drawing) {
+  const { flow } = STARTS['typing-offline']();
   const none = useRef(null);
   const body = useRef({ isFocused: () => true } as unknown as TextInputInstance);
   const caret = useRef({ at: 0, next: null });
   const over = useBandOver(asOf == null ? null : <i data-testid="band">whole</i>, {
-    steps: { full: FULL, small: SMALL, smaller: <i data-testid="band">smaller</i> },
+    steps: { full: FULL, small, smaller: <i data-testid="band">smaller</i> },
   });
 
   return (
@@ -149,10 +168,10 @@ function Page({ asOf = EARLIER, busy = false, still = false, language = 'en' }: 
       <ListSpeech language={language}>
         <BandOver over={over}>
           <Composer
-            flow={STARTS['typing-offline']().flow}
+            flow={wire == null ? flow : { ...flow, written: { ...flow.written, wire } }}
             act={() => undefined}
             asOf={asOf}
-            retry={{ again, busy, still }}
+            retry={{ again, busy, still, held }}
             typing={false}
             chipRef={none}
             toRef={none}
@@ -440,6 +459,7 @@ describe('Try again of a band that is in the page (WG-13)', () => {
   ] as const)('leaves its outcome in the band until the next try, %s', (language, words) => {
     typed(0, { language });
     expect(find('status')?.textContent).toBe('');
+    expect(find('status')?.dataset.later).toBe(words);
     draw({ language, still: true });
     expect(find('status')?.textContent).toBe(words);
     draw({ language, busy: true });
@@ -494,5 +514,67 @@ describe('Try again of a band that is in the page (WG-13)', () => {
     draw({ asOf: null });
 
     expect(shell.wentTo).toEqual([300]);
+  });
+});
+
+describe('a failed try whose words no longer fit over the page (WG-13)', () => {
+  const longer = { still: true, small: SMALL + 18 };
+  const fails = (
+    failed: Drawing = {},
+    { pressed = true, wire }: { pressed?: boolean; wire?: string } = {},
+  ) => {
+    vi.useFakeTimers();
+    typed(SMALL);
+    scrollTo(300);
+    shell.wentTo = [];
+    if (pressed) draw({ busy: true });
+    if (wire != null) draw({ busy: pressed, wire });
+    draw({ ...longer, ...failed, ...(wire != null && { wire }) });
+    act(() => vi.advanceTimersByTime(10));
+    vi.useRealTimers();
+
+    return { inPage: stands().inPage, top: shell.wentTo.at(-1) === 0 };
+  };
+  const moved = () => [
+    vi.mocked(moveTabletKeys).mock.calls,
+    vi.mocked(moveScreenReaderFocus).mock.calls,
+  ];
+
+  it('takes the page to the band, and leaves the caret and the keys in the message', () => {
+    expect(fails()).toEqual({ inPage: true, top: true });
+    expect(moved()).toEqual([[], []]);
+  });
+
+  it.each([
+    ['a keyboard’s', { keys: true, reader: false }],
+    ['a screen reader’s', { keys: false, reader: true }],
+  ])('puts %s focus back on Try again where it was there', (_, held) => {
+    expect(fails({ held })).toEqual({ inPage: true, top: true });
+    const back = [[find('again')]];
+
+    expect(find('again')).not.toBeNull();
+    expect(moved()).toEqual([held.keys ? back : [], held.reader ? back : []]);
+  });
+
+  it.each([
+    ['a try that nobody pressed', { pressed: false }],
+    ['a press that more was typed after', { wire: 'And one more line' }],
+  ])('leaves the page where it is after %s', (_, how) => {
+    expect(fails({}, how)).toEqual({ inPage: true, top: false });
+    expect(shell.wentTo).toEqual([458]);
+    expect(moved()).toEqual([[], []]);
+  });
+
+  it('stays where it is once it is in the page, as the next try fails', () => {
+    fails();
+    scrollTo(400);
+    shell.wentTo = [];
+    vi.mocked(moveTabletKeys).mockClear();
+    draw({ ...longer, still: false, busy: true });
+    draw({ ...longer, held: { keys: true, reader: true } });
+
+    expect(stands().inPage).toBe(true);
+    expect(shell.wentTo).toEqual([]);
+    expect(moved()).toEqual([[], []]);
   });
 });

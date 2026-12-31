@@ -35,6 +35,7 @@ import { PhoneFoot, TabFade } from '../phoneFoot.tsx';
 import { Landscape } from '../settings/Frame.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
 import { FIELD_MOST, smallBand } from './composerFit.ts';
+import type { Watched } from './useTriesAgain.ts';
 import { story } from './writeWords.ts';
 
 const PAGE_ACTIONS = 'Page actions';
@@ -74,6 +75,7 @@ interface FrameProps {
   busy?: boolean;
   /** The last Try again found no connection. */
   still?: boolean;
+  watched?: Watched | undefined;
   onArea: (area: Area) => void;
   onElse: (what: string) => void;
   /** While `holds`, every way off the page is handed to `ask` in place of being taken. */
@@ -103,6 +105,7 @@ function Framed({
   onRetry = NOWHERE,
   busy = false,
   still = false,
+  watched,
   onArea,
   onElse,
   holds = false,
@@ -157,6 +160,7 @@ function Framed({
           status: still ? story(t, 'stillOffline') : undefined,
           laterStatus: story(t, 'stillOffline'),
           onRetry,
+          ...watched,
         },
     !phone,
   );
@@ -296,31 +300,53 @@ function Framed({
   );
 }
 
-/** The band as it is over the page, and beside a box that is typed in as small as that box’s own words: each is measured there, wherever it stands, and with the longer words of a failed try from the start, or that try would move the band, and Try again with it. */
+const UNTOLD = { full: 0, small: 0, laterFull: 0, laterSmall: 0 };
+
+/** The band as it is over the page, and beside a box that is typed in as small as that box’s own words: each is measured there, wherever it stands, with the words it has at first and those of a failed try. */
 function useSteps(props: ComponentProps<typeof Band> | null, pane: boolean) {
-  const [tall, setTall] = useState({ full: 0, small: 0 });
+  const [tall, setTall] = useState(UNTOLD);
+  const [hasFailed, setHasFailed] = useState(false);
+  // Kept until the band goes, or each new try would move it back.
+  const failed = props != null && (hasFailed || props.status != null);
+  if (failed !== hasFailed) setHasFailed(failed);
   const band = props == null ? null : <Band {...props} />;
   if (props == null || !pane) return { band, steps: undefined, measured: null };
-  const laid = { ...props, status: props.laterStatus, busy: false };
-  const smaller = <Band {...props} most={FIELD_MOST} />;
-  const steps: Steps | undefined =
-    tall.full > 0 && tall.small > 0 ? { ...tall, smaller } : undefined;
+  const { asOf, side, laterStatus, onRetry } = props;
+  const laid = { asOf, side, onRetry };
+  const told = (which: keyof typeof UNTOLD) => (high: number, rows: number) =>
+    setTall((was) => ({
+      ...was,
+      [which]: which === 'small' || which === 'laterSmall' ? smallBand(high, rows) : high,
+    }));
+  const longerFull = Math.max(tall.full, tall.laterFull);
+  const steps: Steps | undefined = Object.values(tall).every((high) => high > 0)
+    ? {
+        // Another size draws Try again anew, so the smaller one is taken before a try and not by its failure.
+        full: failed || Number.isFinite(tall.small) ? longerFull : tall.full,
+        small: failed ? Math.max(tall.small, tall.laterSmall) : tall.small,
+        smaller: <Band {...props} most={FIELD_MOST} />,
+      }
+    : undefined;
 
   return {
     band,
     steps,
     measured: (
       <Measured>
+        <Band {...laid} onFitted={told('full')} testID="demo.write.band.full" />
+        <Band {...laid} most={FIELD_MOST} onFitted={told('small')} testID="demo.write.band.small" />
         <Band
           {...laid}
-          onFitted={(full) => setTall((was) => ({ ...was, full }))}
-          testID="demo.write.band.full"
+          status={laterStatus}
+          onFitted={told('laterFull')}
+          testID="demo.write.band.laterFull"
         />
         <Band
           {...laid}
+          status={laterStatus}
           most={FIELD_MOST}
-          onFitted={(small, rows) => setTall((was) => ({ ...was, small: smallBand(small, rows) }))}
-          testID="demo.write.band.small"
+          onFitted={told('laterSmall')}
+          testID="demo.write.band.laterSmall"
         />
       </Measured>
     ),

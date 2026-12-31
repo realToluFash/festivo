@@ -125,7 +125,7 @@ vi.mock('../OfflineBandBox.tsx', async () => {
 
   return {
     OfflineBandBox: (band: ComponentProps<typeof OfflineBandBox>) => {
-      const { words, most, busy, onFitted, onRetry, testID } = band;
+      const { words, later, most, busy, held, retryRef, onFitted, onRetry, testID } = band;
       useEffect(() => {
         const more = words.startsWith('Still') ? app.longer : 0;
         onFitted?.((most == null ? 160 : 95) + more, most == null ? 3 : app.rows);
@@ -133,9 +133,15 @@ vi.mock('../OfflineBandBox.tsx', async () => {
       }, [most, words]);
 
       return (
-        <section data-testid={testID} data-most={most} data-busy={busy}>
+        <section data-testid={testID} data-most={most} data-busy={busy} data-later={later}>
           {words}
-          <button data-testid={`${testID}.retry`} onClick={onRetry} />
+          <button
+            ref={retryRef as ComponentProps<'button'>['ref']}
+            data-testid={`${testID}.retry`}
+            onClick={onRetry}
+            onFocus={held?.onFocus as (() => void) | undefined}
+            onBlur={held?.onBlur as (() => void) | undefined}
+          />
         </section>
       );
     },
@@ -353,14 +359,56 @@ describe('the band over a box that is typed in (WG-13)', () => {
     expect(new Set(app.said)).toEqual(new Set(['Offline · as of 09:36']));
   });
 
-  it('is in the page from the start where a failed try’s longer words would take its room', () => {
+  it('is over the page until a failed try’s longer words have no room, then in it until the band goes', () => {
     app.longer = 18;
-    for (const part of [{}, { busy: true }, { still: true }, { busy: true }])
-      expect(over(95 + 18 + GAP - 1, part)).toEqual([null, 'in the page']);
+    const left = 95 + 18 + GAP - 1;
+    for (const part of [{}, { busy: true }]) expect(over(left, part)).toEqual(['2', '']);
+    for (const part of [{ still: true }, { busy: true }, { still: true }, {}])
+      expect(over(left, part)).toEqual([null, 'in the page']);
+    over(left, { offlineAsOf: null });
+
+    expect(over(left)).toEqual(['2', '']);
+  });
+
+  it('is over the page as it is where a failed try leaves it no smaller size either', () => {
+    app.longer = 18;
+    app.rows = 3;
+    const left = 160 + GAP + TITLE;
+
+    expect(over(left)).toEqual(['whole', '']);
+    expect(over(left, { still: true })).toEqual([null, 'in the page']);
+  });
+
+  it('gives the box the words of a failed try from the start', () => {
+    over(400);
+
+    expect(
+      host.querySelector<HTMLElement>('[data-testid="demo.guestList.offline"]')?.dataset.later,
+    ).toBe('Still offline · as of 09:36');
+  });
+
+  it('has only the Try again that is seen watched for focus', () => {
+    const views: (string | undefined)[] = [];
+    const watched = {
+      retryRef: (view: unknown) => {
+        if (view != null) views.push((view as HTMLElement).dataset.testid);
+      },
+      held: { onFocus: vi.fn(), onBlur: vi.fn() },
+    };
+    over(400, { watched });
+    act(() =>
+      host
+        .querySelector('[data-testid="demo.guestList.offline.retry"]')
+        ?.dispatchEvent(new FocusEvent('focusin', { bubbles: true })),
+    );
+
+    expect(new Set(views)).toEqual(new Set(['demo.guestList.offline.retry']));
+    expect(watched.held.onFocus).toHaveBeenCalledTimes(1);
   });
 
   it.each([
     ['whole', 160 + 18 + GAP + TITLE, 'whole'],
+    ['smaller from the start, where it would have to be', 160 + 18 + GAP + TITLE - 1, '2'],
     ['at the box’s own size', 95 + 18 + GAP, '2'],
   ])('stays in sight as a try fails, with focus on the same Try again: %s', (_, left, size) => {
     app.longer = 18;
@@ -383,7 +431,7 @@ describe('the band over a box that is typed in (WG-13)', () => {
   it('is measured on an iPad alone, and only while it is there', () => {
     const measured = () => host.querySelector('[data-testid="measured"]')?.children.length ?? 0;
     draw({ offlineAsOf: '09:36' });
-    expect(measured()).toBe(2);
+    expect(measured()).toBe(4);
     draw({ offlineAsOf: null });
     expect(measured()).toBe(0);
     draw({ offlineAsOf: '09:36' }, 'phone');

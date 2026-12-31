@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import type { Composer } from './WriteComposer.tsx';
+import type { WriteFrame } from './WriteFrame.tsx';
 import { WriteScreen } from './WriteScreen.tsx';
 import type { Act, Flow, Message } from './writeFlow.ts';
 import type { StateKey } from './writeStates.ts';
@@ -32,6 +33,7 @@ const seen = vi.hoisted(() => ({
   layout: 'phone',
   heard: [] as string[],
   retry: () => undefined as void,
+  watched: undefined as ComponentProps<typeof WriteFrame>['watched'],
   window: { width: 375, height: 667, fontScale: 1 },
 }));
 
@@ -133,9 +135,14 @@ vi.mock('../overviewStages/overviewStagesSample.ts', () => ({
   shownSample: () => ({}),
 }));
 vi.mock('./WriteFrame.tsx', () => ({
-  WriteFrame: ({ onRetry, children }: { onRetry: () => void; children: ReactNode }) => {
+  WriteFrame: ({
+    onRetry,
+    watched,
+    children,
+  }: Required<Pick<ComponentProps<typeof WriteFrame>, 'onRetry' | 'watched' | 'children'>>) => {
     useLayoutEffect(() => {
-      seen.retry = onRetry;
+      if (onRetry != null) seen.retry = onRetry;
+      seen.watched = watched;
     });
 
     return children;
@@ -299,6 +306,15 @@ describe('a message with the keyboard up', () => {
 
     expect([seen.box?.asOf, seen.box?.flow.refusals]).toEqual([null, 0]);
     expect(seen.heard).toEqual([]);
+  });
+
+  it('tells the box that focus was on the Try again over the page as a try failed (WG-13)', () => {
+    open('typing-still-offline');
+    act(() => seen.watched?.held.onFocus());
+    act(() => seen.retry());
+    answered();
+
+    expect(seen.box?.retry.held).toEqual({ keys: true, reader: false });
   });
 
   it('says each try that finds no connection once, and keeps the draft and the time (WG-13)', () => {
