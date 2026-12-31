@@ -962,6 +962,17 @@ export function PhoneList({
 
   useEffect(() => settle(null), [settle, past]);
 
+  const draftLine = stage === 'draft' && (
+    <View style={styles.draft}>
+      <DraftCard inRow={false} onMakeLive={() => props.onMakeLive(makeLive)} opener={makeLive} />
+    </View>
+  );
+  const checkIn = stage === 'day' && (
+    <View style={styles.action}>
+      <CheckInButton full onElse={props.onElse} />
+    </View>
+  );
+
   if (props.empty)
     return (
       <View key="nobody" ref={frame} style={styles.grow} onFocus={press.onFocus}>
@@ -989,9 +1000,11 @@ export function PhoneList({
                 }
               />
               {props.notices?.(landing.lands, landing.reveals)}
+              {draftLine}
+              {checkIn}
               <EmptyCard
                 wide={false}
-                compact={props.notices != null}
+                compact={props.notices != null || stage !== 'planning'}
                 adds={caps.adds}
                 onWay={(way) =>
                   props.onElse(
@@ -1074,15 +1087,7 @@ export function PhoneList({
       {clears.filter && <View style={styles.countUnder}>{count}</View>}
       {props.onChangedAgain != null && <ChangedFailed onRetry={props.onChangedAgain} />}
       {props.notices?.(landing.lands, landing.reveals)}
-      {stage === 'draft' && (
-        <View style={styles.draft}>
-          <DraftCard
-            inRow={false}
-            onMakeLive={() => props.onMakeLive(makeLive)}
-            opener={makeLive}
-          />
-        </View>
-      )}
+      {draftLine}
       {props.notReplied != null && (
         <View style={styles.notReplied}>
           <NotRepliedLine notReplied={props.notReplied} size={15} />
@@ -1098,11 +1103,7 @@ export function PhoneList({
           />
         </View>
       )}
-      {stage === 'day' && (
-        <View style={styles.action}>
-          <CheckInButton full onElse={props.onElse} />
-        </View>
-      )}
+      {checkIn}
     </View>
   );
 

@@ -980,7 +980,7 @@ export function EmptyCard({
   onWay,
 }: {
   wide: boolean;
-  /** Under a notice on a phone, so that Add guest is above the tab bar as the page opens. */
+  /** Under a notice, the draft line or Open check-in on a phone, so that Add guest is above the tab bar as the page opens. */
   compact?: boolean;
   adds: boolean;
   onWay: (way: 'add' | 'contacts' | 'paste') => void;

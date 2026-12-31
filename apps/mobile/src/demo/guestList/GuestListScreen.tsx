@@ -357,7 +357,7 @@ function ListPage({ within, seen = null, filter = null, covered = false }: PageP
     lines,
     caps,
     stage,
-    empty: start.empty && guests.length === 0,
+    empty: guests.length === 0,
     pressed,
     // The guest's own page marks the companion; the list beside it does not say it twice.
     inHand: inHand == null || ownPage == null ? inHand : { ...inHand, companion: null },
