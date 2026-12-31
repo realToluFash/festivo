@@ -78,7 +78,7 @@ export function TodayHomeScreen({
   const side = phone ? tokens.spaceXxl : tokens.space5xl;
   const gap = phone ? tokens.spacePillEnd : tokens.spaceXl;
   const clock = useRef(new Date(start.at));
-  const opens = useHomePlaces(phone, clock);
+  const opens = useHomePlaces(phone, state, clock);
 
   const scroll = useRef<ScrollViewInstance>(null);
   const under = useRef<ViewInstance>(null);
