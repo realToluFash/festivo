@@ -346,9 +346,9 @@ function found(name: StateName, speech = en) {
 describe('search and filter', () => {
   it('finds what each drawing finds', () => {
     expect(found('searchVenue')).toMatchObject({
-      said: '1 match across all events',
-      groups: null,
-      names: ['Ire Events end-of-year party'],
+      said: '2 matches across all events',
+      groups: '1 upcoming · 1 past',
+      names: ['Ire Events end-of-year party', 'Lucia & Mateo’s engagement'],
     });
     expect(found('searchNames')).toMatchObject({
       said: '3 matches across all events',
@@ -474,7 +474,7 @@ describe('the words in each language', () => {
     const counted = (name: StateName) =>
       LANGUAGES.map((language) => found(name, speechIn(language)));
 
-    expect(counted('searchVenue').map(({ said }) => said)).toEqual([
+    expect(counted('filterOneEach').map(({ said }) => said)).toEqual([
       '1 match across all events',
       '1 resultado en todos los eventos',
       '1 résultat tous événements confondus',

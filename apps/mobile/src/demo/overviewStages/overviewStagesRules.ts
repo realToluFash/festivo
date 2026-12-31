@@ -1,4 +1,4 @@
-import { wallDay, wallDayNumber } from '@soirely/domain';
+import { daysBetween, wallDay, wallDayNumber } from '@soirely/domain';
 
 import { daysFrom } from '../../kit/today.ts';
 import { type UndoRefusal, W } from '../whosHere/WhosHereModel.ts';
@@ -438,12 +438,19 @@ function inviteRow(guests: Listed): NeedRow {
   };
 }
 
+function dueWords(due: string, today: string): string {
+  const late = daysBetween(due, today);
+
+  return late > 0 ? `${late} ${late === 1 ? 'day' : 'days'} overdue` : `Due ${dayWords(due)}`;
+}
+
 export function planningNeeds(input: {
   guests: Listed;
   waiting: number | null;
   tasks: readonly Task[];
   replyBy: string | null;
   reader: Reader;
+  today: string;
 }): Needs {
   const { reader } = input;
   const invite = reader.invites && nobodyInvited(input.guests) ? [inviteRow(input.guests)] : [];
@@ -455,7 +462,7 @@ export function planningNeeds(input: {
     ...(waiting == null || waiting === 0 ? [] : [messagesRow(waiting)]),
     ...(warning == null ? [] : [warning]),
     ...tasks.map((task) => {
-      const due = `Due ${dayWords(task.due)}`;
+      const due = dueWords(task.due, input.today);
       const line = `${due} · ${ON_THE_WEB}`;
 
       return {
