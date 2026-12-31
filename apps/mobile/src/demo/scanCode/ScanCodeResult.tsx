@@ -45,7 +45,6 @@ export function ResultCard({
   children,
 }: {
   most: number;
-  /** A notice is up over the camera. */
   noticed: boolean;
   foot?: ReactNode;
   /** Where a foot that stays would leave no room for what it is about. */
