@@ -218,9 +218,8 @@ function topOf(flow: Flow): Way | Page {
 const PAGES: readonly string[] = ['messages', 'timeline', 'who', 'who.review'] satisfies Page[];
 const isPage = (top: string): top is Page => PAGES.includes(top);
 
-/** What opened a page, for the way back to it. */
+/** What opened a page, for the way back to it. The list has a row for each message, so it is named as the page closes. */
 const OPENED: Readonly<Partial<Record<string, Way>>> = {
-  'who>messages': 'inbox.before',
   'who>timeline': 'before.who',
   'who.review>who': 'who.resend',
 };
@@ -245,6 +244,8 @@ function useReturns(
   const was = useRef(top);
   const from = flow.who?.from;
   const cameFrom = useRef(from);
+  const receipt = flow.who?.receipt;
+  const reported = useRef(receipt);
   const iPad = useShell().layout !== 'phone' && Platform.OS === 'ios';
 
   useEffect(() => {
@@ -254,7 +255,9 @@ function useReturns(
     const sent = before === 'who.review' && saved != null;
     // An iPad's list goes to the timeline from a receipt that its card did not open.
     const listed = before === 'who' && top === 'timeline' && cameFrom.current !== 'timeline';
-    const opener = listed ? undefined : OPENED[`${before}>${top}`];
+    const row: Way = `inbox.${reported.current ?? 'before'}`;
+    const inList = before === 'who' && top === 'messages';
+    const opener = listed ? undefined : inList ? row : OPENED[`${before}>${top}`];
     const target = (): ScreenReaderTarget | null => {
       const at = (way: Way) => ways.current.get(way) ?? null;
       const page = top === 'timeline' ? title.current : at(top === 'messages' ? 'summary' : top);
@@ -283,7 +286,8 @@ function useReturns(
   // After the way back is chosen, which needs where the page just left was opened from.
   useEffect(() => {
     cameFrom.current = from;
-  }, [from]);
+    if (receipt != null) reported.current = receipt;
+  }, [from, receipt]);
 }
 
 /** Who it reached says what a press came to. Its guest keeps the focus: what was pressed is no longer there. */

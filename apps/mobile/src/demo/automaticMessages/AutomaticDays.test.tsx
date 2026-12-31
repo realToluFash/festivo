@@ -156,7 +156,7 @@ it('lets the title of a message that went by itself take all the lines it needs 
       inbox={inbox}
       receipt={null}
       onReceipt={() => {}}
-      receiptRef={null}
+      rowRef={() => () => undefined}
       onElse={() => {}}
     />,
   );

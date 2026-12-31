@@ -1530,7 +1530,7 @@ describe('the page at rest, and at the accessibility sizes', () => {
     expect(assistantKeepsWord({ bar: 331, ...usual })).toBe(false);
 
     const frame = readFileSync(join(import.meta.dirname, 'StageFrame.tsx'), 'utf8');
-    const icon = frame.slice(frame.indexOf('{worded ? ('), frame.indexOf('label="Page actions"'));
+    const icon = frame.slice(frame.indexOf('{worded ? ('), frame.indexOf('label="More actions"'));
     expect(icon).toContain('label="Assistant"');
     expect(icon.match(/testID="demo.overviewStages.assistant"/g)).toHaveLength(2);
     expect(frame).toContain('width: tokens.sizeHit,\n    height: tokens.sizeHit,');

@@ -34,8 +34,6 @@ import { useSpeech } from './SeatingRoomSpeech.tsx';
 import { SeatingInEvent, useToArea, useTold } from './seatingInEvent.ts';
 import { lastSeen } from './seatingRoomWords.ts';
 
-const PAGE_ACTIONS = 'Page actions';
-
 /** From the window's foot to where a page's own words may end, over the floating tab bar. */
 export function useOverTabs(): number {
   return tabBarFoot(useSafeAreaInsets().bottom) + PHONE_TAB_BAR + tokens.spaceMd;
@@ -114,10 +112,10 @@ export function PageBar({
           )}
         </Pressable>
         <Pressable
-          onPress={() => onElse(PAGE_ACTIONS)}
+          onPress={() => onElse(t('guestPageWriting.more'))}
           style={({ pressed }) => [styles.round, pressed && styles.pressed]}
           accessibilityRole="button"
-          accessibilityLabel={PAGE_ACTIONS}
+          accessibilityLabel={t('guestPageWriting.more')}
           testID="demo.seatingRoom.actions"
         >
           <Dots />

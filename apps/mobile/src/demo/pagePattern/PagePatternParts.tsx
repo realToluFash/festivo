@@ -69,7 +69,7 @@ export function PageTopBar({
         {onActions != null && (
           <BarButton
             glyph="dots"
-            label="Page actions"
+            label="More actions"
             lit={actionsOpen}
             onPress={onActions}
             ref={actionsRef}
