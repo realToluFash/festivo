@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MessageGlyph } from '../../components/MessageMarks.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
-import { HeardAsOne } from '../HeardAsOne.tsx';
+import { HeardAsOne } from '../../components/HeardAsOne.tsx';
 import { useArrival, useRise } from '../layerHooks.ts';
 import {
   AtFirstLine,

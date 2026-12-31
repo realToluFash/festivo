@@ -1,7 +1,7 @@
 import { StyleSheet, View } from 'react-native';
 
 import { tokens } from '../../theme/tokens.ts';
-import { HeardAsOne } from '../HeardAsOne.tsx';
+import { HeardAsOne } from '../../components/HeardAsOne.tsx';
 import { Words, useStacked } from '../overviewStages/StageMarks.tsx';
 import { Pressable, useWholeRow } from '../pressedRow.tsx';
 import { useUnbroken } from '../writeToGuests/WriteList.tsx';

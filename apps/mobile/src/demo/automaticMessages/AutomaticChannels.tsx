@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { TurningMark } from '../../components/Summary.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { KitMark } from '../coverEditor/CoverEditorKit.tsx';
-import { HeardAsOne } from '../HeardAsOne.tsx';
+import { HeardAsOne } from '../../components/HeardAsOne.tsx';
 import {
   AtFirstLine,
   Hairline,

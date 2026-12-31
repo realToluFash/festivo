@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { EventNeed } from '../kit/eventNeeds.ts';
+import type { DatesLoad, EventNeed } from '../kit/eventNeeds.ts';
 import type { CardStep, DayTile } from '../kit/eventsList.ts';
 import { EventCard } from './EventCard.tsx';
 import { EventNeedsCard } from './EventNeeds.tsx';
@@ -31,7 +31,11 @@ vi.mock('react-native', () => ({
   StyleSheet: { create: (styles: unknown) => styles, absoluteFill: {} },
   View: ({ children, ...props }: { children?: React.ReactNode }) => {
     native.views.push(props);
-    return children;
+    return props['importantForAccessibility' as keyof typeof props] === 'no-hide-descendants' ? (
+      <div data-hidden>{children}</div>
+    ) : (
+      children
+    );
   },
 }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
@@ -56,7 +60,7 @@ vi.mock('./Glyph.tsx', () => ({ Glyph: () => null }));
 vi.mock('./TodayCover.tsx', () => ({ Glass: () => null }));
 vi.mock('./TodayParts.tsx', () => ({
   Panel: ({ children }: { children?: React.ReactNode }) => children,
-  SectionHead: () => null,
+  SectionHead: ({ title, count }: { title: string; count?: number }) => `${title}|${count ?? ''}`,
 }));
 vi.mock('./AppFrame.tsx', () => ({ FrameSwitched: {} }));
 vi.mock('./AnswerHeading.tsx', () => ({ AnswerHeading: () => null }));
@@ -123,11 +127,11 @@ function drawCard(step: CardStep, tiles: DayTile[] | null = null) {
   );
 }
 
-function drawNeeds(rows: readonly EventNeed[] = []) {
+function drawNeeds(rows: readonly EventNeed[] = [], dates: DatesLoad = 'loaded') {
   const nothing = () => undefined;
-  renderToStaticMarkup(
+  return renderToStaticMarkup(
     <EventNeedsCard
-      dates="loaded"
+      dates={dates}
       rows={rows}
       messages={null}
       onRetryDates={nothing}
@@ -139,8 +143,12 @@ function drawNeeds(rows: readonly EventNeed[] = []) {
   );
 }
 
-const translate = (key: string, values?: { title?: string; due?: string }) =>
-  values?.title == null ? key : `${values.title}, ${values.due ?? ''}`;
+const translate = (key: string, values?: { title?: string; due?: string; count?: number }) =>
+  values?.count != null
+    ? `${key} ${values.count}`
+    : values?.title == null
+      ? key
+      : `${values.title}, ${values.due ?? ''}`;
 
 const labelled = (label: string) =>
   native.views.find((props) => props['accessibilityLabel'] === label);
@@ -168,6 +176,25 @@ describe("Overview's static words are TalkBack's alone on Android (sc-222021)", 
 
     for (const view of [...STATIC.map(labelled), heading()])
       expect(view).toMatchObject({ accessible: true });
+  });
+});
+
+describe('the Needs you heading is one TalkBack stop (sc-223540)', () => {
+  const rows = ['Menu', 'Flowers'].map(
+    (title) => ({ key: title, title, due: 'Overdue', late: true }) as EventNeed,
+  );
+
+  it.each([
+    ['two rows', rows, 'loaded', 'todayScreen.needsHead 2', '2'],
+    ['one row', rows.slice(1), 'loaded', 'todayScreen.needsHead 1', '1'],
+    ['no rows', [], 'loaded', 'todayScreen.needsYou', ''],
+    ['the dates loading', [], 'loading', 'todayScreen.needsYou', ''],
+    ['the dates failed', [], 'failed', 'todayScreen.needsYou', ''],
+  ] as const)('says it whole and hides the drawn words: %s', (_, needs, dates, said, count) => {
+    const drawn = drawNeeds(needs, dates);
+
+    expect(heading()).toMatchObject({ accessibilityRole: 'header', accessibilityLabel: said });
+    expect(drawn).toContain(`<div data-hidden="true">todayScreen.needsYou|${count}</div>`);
   });
 });
 

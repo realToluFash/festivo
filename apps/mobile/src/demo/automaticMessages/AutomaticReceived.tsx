@@ -2,7 +2,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { tokens } from '../../theme/tokens.ts';
 import { KitMark, LOOK } from '../coverEditor/CoverEditorKit.tsx';
-import { HeardAsOne } from '../HeardAsOne.tsx';
+import { HeardAsOne } from '../../components/HeardAsOne.tsx';
 import { AtFirstLine, Words, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
 import { Card, MessageMark } from '../writeToGuests/WriteParts.tsx';
 import { ORGANISATION } from '../writeToGuests/writeSample.ts';

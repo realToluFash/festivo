@@ -15,7 +15,7 @@ import { CAMERA_TOP, FINDER_GAP, HINT, UPRIGHT_HEAD_TOP } from '../../kit/scanLa
 import { tokens } from '../../theme/tokens.ts';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
 import { NoticeCard } from '../guestPage/GuestPageParts.tsx';
-import { HeardAsOne } from '../HeardAsOne.tsx';
+import { HeardAsOne } from '../../components/HeardAsOne.tsx';
 import { EventNamed } from '../overviewStages/EventNamed.tsx';
 import { eventNamed } from '../overviewStages/eventNamed.ts';
 import { Mark, useMarkSize, useStacked, useTextScale } from '../overviewStages/StageMarks.tsx';
