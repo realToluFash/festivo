@@ -232,7 +232,7 @@ function saidOnReturn({ dated, live, whoLanded }: Flow, t: Say, language: Langua
   return dated ? dateSavedWords(language, live.setup) : null;
 }
 
-/** The screen reader goes back to what opened a layer, to the timeline's title as it opens, and to the way in as it closes. From a layer an iPad's keyboard goes back too: `Behind` sees to Android's. */
+/** The screen reader goes back to what opened a layer, to a page's title as it opens, and to the way in as it closes. From a layer an iPad's keyboard goes back too: `Behind` sees to Android's. */
 function useReturns(
   flow: Flow,
   ways: RefObject<ReadonlyMap<Way, ViewInstance>>,
@@ -251,13 +251,18 @@ function useReturns(
   useEffect(() => {
     const before = was.current;
     was.current = top;
-    if (before === top || !isPage(top) || away) return undefined;
-    const sent = before === 'who.review' && saved != null;
+    // An iPad's list goes from one receipt to another with neither closed.
+    const swapped =
+      top === 'who' &&
+      (before === 'who' || before === 'who.review') &&
+      receipt !== reported.current;
+    if ((before === top && !swapped) || !isPage(top) || away) return undefined;
+    const sent = before === 'who.review' && saved != null && !swapped;
     // An iPad's list goes to the timeline from a receipt that its card did not open.
     const listed = before === 'who' && top === 'timeline' && cameFrom.current !== 'timeline';
     const row: Way = `inbox.${reported.current ?? 'before'}`;
     const inList = before === 'who' && top === 'messages';
-    const opener = listed ? undefined : inList ? row : OPENED[`${before}>${top}`];
+    const opener = listed || swapped ? undefined : inList ? row : OPENED[`${before}>${top}`];
     const target = (): ScreenReaderTarget | null => {
       const at = (way: Way) => ways.current.get(way) ?? null;
       const page = top === 'timeline' ? title.current : at(top === 'messages' ? 'summary' : top);
@@ -282,7 +287,7 @@ function useReturns(
 
     return () => clearTimeout(wait);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [top]);
+  }, [top, receipt]);
   // After the way back is chosen, which needs where the page just left was opened from.
   useEffect(() => {
     cameFrom.current = from;

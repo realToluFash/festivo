@@ -25,15 +25,27 @@ export function usePressedOn(stands: number | null, changed: boolean) {
   const up = () => {
     finger.current.up = Date.now();
   };
+  // A mouse let go elsewhere is not told of here. One that comes back and lifts is still for what it came down on.
+  const left = () => {
+    if (finger.current.up === Infinity) finger.current.up = -Infinity;
+  };
   const touches: Pick<
     ViewProps,
-    'onTouchStart' | 'onTouchEnd' | 'onTouchCancel' | 'onPointerDown' | 'onPointerUp'
+    | 'onTouchStart'
+    | 'onTouchEnd'
+    | 'onTouchCancel'
+    | 'onPointerDown'
+    | 'onPointerUp'
+    | 'onPointerLeave'
+    | 'onPointerCancel'
   > = {
     onTouchStart: down,
     onTouchEnd: up,
     onTouchCancel: up,
     onPointerDown: down,
     onPointerUp: up,
+    onPointerLeave: left,
+    onPointerCancel: left,
   };
 
   return {

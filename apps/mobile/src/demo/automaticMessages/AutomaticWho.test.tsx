@@ -51,6 +51,8 @@ const { Drawn, Pressed, flat } = vi.hoisted(() => {
     onPressOut?: () => void;
     onPointerDown?: () => void;
     onPointerUp?: () => void;
+    onPointerLeave?: () => void;
+    onPointerCancel?: () => void;
     accessibilityLabel?: string;
     accessibilityRole?: string;
     accessibilityElementsHidden?: boolean;
@@ -109,6 +111,8 @@ const { Drawn, Pressed, flat } = vi.hoisted(() => {
         aria-label={accessibilityLabel}
         onPointerDown={rest.onPointerDown}
         onPointerUp={rest.onPointerUp}
+        onPointerLeave={rest.onPointerLeave}
+        onPointerCancel={rest.onPointerCancel}
       >
         {children}
       </div>
@@ -357,8 +361,16 @@ const words = (testID: string) => {
 const inSight = (testID: string) => find(testID)?.closest('[data-unheard="true"]') === null;
 const press = (...testIDs: string[]) =>
   testIDs.forEach((testID) => act(() => there(testID).click()));
-const touch = (testID: string, kind: 'pointerdown' | 'pointerup') =>
+const touch = (testID: string, kind: 'pointerdown' | 'pointerup' | 'pointercancel') =>
   act(() => void there(testID).dispatchEvent(new MouseEvent(kind, { bubbles: true })));
+/** The pointer goes off it, to nothing the page is told of. */
+const leave = (testID: string) =>
+  act(
+    () =>
+      void there(testID).dispatchEvent(
+        new MouseEvent('pointerout', { bubbles: true, relatedTarget: document.body }),
+      ),
+  );
 /** A finger that comes down and lifts on it, as a browser tells a press. */
 const tap = (testID: string) => {
   touch(testID, 'pointerdown');
@@ -446,6 +458,37 @@ describe('who a sent message reached', () => {
       expect(device.focus).toEqual(['Shuttle times', expect.stringContaining('Shuttle times')]);
     },
   );
+
+  it.each(
+    (['landscape', 'portrait'] as const).flatMap((layout) => [
+      [layout, ROW, SHUTTLE, 'Shuttle times'] as const,
+      [layout, SHUTTLE, ROW, 'Automatic · Before you come'] as const,
+    ]),
+  )(
+    'starts afresh, at its title, from another one open on a %s: %s to %s',
+    async (layout, first, next, title) => {
+      open('before-sent', layout);
+      press(first);
+      await wait(0);
+      const pane = there(RECEIPT);
+      device.focus.length = 0;
+      press(next);
+      await wait(0);
+
+      expect(words(RECEIPT)).toContain(title);
+      expect(there(RECEIPT)).not.toBe(pane);
+      expect(device.focus).toEqual([title]);
+    },
+  );
+
+  it('goes to the title of another one from a review of a resend', async () => {
+    open('resend', 'landscape');
+    device.focus.length = 0;
+    press(SHUTTLE);
+    await wait(0);
+
+    expect([find(REVIEW), device.focus]).toEqual([null, ['Shuttle times']]);
+  });
 
   it('takes the screen reader to its title, and back to the row', async () => {
     open('before-sent');
@@ -833,6 +876,47 @@ describe('the review of a resend', () => {
 
     tap(SEND);
     await wait(SAVED_MS);
+    expect(find(REVIEW)).toBeNull();
+  });
+
+  it.each(['leaves', 'is cancelled'] as const)(
+    'takes a key after a pointer that came down on Send and %s',
+    async (ends) => {
+      open('resend');
+      touch(SEND, 'pointerdown');
+      if (ends === 'leaves') leave(SEND);
+      else touch(SEND, 'pointercancel');
+      press(by('sms'));
+      await wait(COUNTED_MS);
+      press(SEND);
+      await wait(SAVED_MS);
+
+      expect(find(REVIEW)).toBeNull();
+    },
+  );
+
+  it('still refuses a mouse held across the check that leaves Send and comes back to lift', async () => {
+    open('resend-both-change');
+    tap(SEND);
+    await wait(300);
+    touch(SEND, 'pointerdown');
+    leave(SEND);
+    await wait(3 * SAVED_MS);
+    touch(SEND, 'pointerup');
+    press(SEND);
+    await wait(SAVED_MS);
+
+    expect([find(REVIEW) != null, find(NOTICE) != null]).toEqual([true, true]);
+  });
+
+  it('takes a key straight after a click whose mouse has since gone off Send', async () => {
+    open('resend-both-change');
+    tap(SEND);
+    await wait(SAVED_MS);
+    leave(SEND);
+    press(SEND);
+    await wait(SAVED_MS);
+
     expect(find(REVIEW)).toBeNull();
   });
 
