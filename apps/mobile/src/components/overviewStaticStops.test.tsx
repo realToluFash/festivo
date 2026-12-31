@@ -51,7 +51,10 @@ vi.mock('../kit/eventsList.ts', () => ({
   rowLine: () => 'line',
 }));
 vi.mock('../kit/scrim.ts', () => ({ scrimFor: () => ({}) }));
-vi.mock('./Text.tsx', () => ({ Text: () => null, TitleCap: {} }));
+vi.mock('./Text.tsx', () => ({
+  Text: ({ children }: { children?: React.ReactNode }) => children,
+  TitleCap: {},
+}));
 vi.mock('./Title.tsx', () => ({ WholeWords: () => null }));
 vi.mock('./Cover.tsx', () => ({ Confetti: () => null, Cover: () => null, CARD_PIECES: [] }));
 vi.mock('./EventMesh.tsx', () => ({ EventMesh: () => null, eventColour: () => '' }));
@@ -230,6 +233,13 @@ describe('the Needs you rows (sc-222123)', () => {
       expect(row(title)).not.toHaveProperty('accessible');
       expect(row(title)).not.toHaveProperty('accessibilityRole');
     }
+  });
+
+  it('hides the drawn words of a row that opens nothing (sc-223540)', () => {
+    const drawn = drawNeeds(mixed);
+
+    for (const title of ['Menu', 'Flowers'])
+      expect(drawn).toContain(`<div data-hidden="true">${title}Overdue</div>`);
   });
 
   it('keeps the row that opens Seating as the one stop, a button', () => {
