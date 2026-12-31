@@ -343,6 +343,11 @@ export function GuestsCardView({
           <span className="gs-arrived-word">{card.arrived}</span>
         </p>
       )}
+      {card.agreed != null && (
+        <p className="desk-on-card gs-agreed" role="status">
+          {card.agreed}
+        </p>
+      )}
       {card.line != null && <p className="desk-on-card">{card.line}</p>}
       {step != null && (
         <div className={also == null ? 'ev-card-foot' : 'ev-card-foot gs-card-steps'}>

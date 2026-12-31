@@ -55,6 +55,10 @@ export const TELL_STATES = [
   { key: 'figuresLoading', name: 'Tell guests, the figures loading' },
   { key: 'figuresPressedEarly', name: 'Tell guests, Send pressed while the figures loaded' },
   { key: 'figuresFailed', name: 'Tell guests, the figures did not load' },
+  { key: 'tellAsked', name: 'Tell guests, new dates: can they still come (sc-219127)' },
+  { key: 'tellAskedOneLonger', name: 'New dates: the question makes 1 text longer' },
+  { key: 'tellAskedLonger', name: 'New dates: the question makes 22 texts longer' },
+  { key: 'tellAskedNoTexts', name: 'New dates: nobody is told by text' },
 ] as const;
 
 export type TellState = (typeof TELL_STATES)[number]['key'];

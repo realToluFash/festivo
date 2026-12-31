@@ -20,6 +20,7 @@ import {
   guestsAffected,
   heldWords,
   lineWords,
+  longerWords,
   pressSend,
   quietWords,
   sentWords,
@@ -85,6 +86,7 @@ export function TellDialog({
   const after = of.balance - of.credits;
   const waits = quietWords(of);
   const held = heldWords(of, t);
+  const longer = longerWords(of);
 
   const clearRefusal = useRef(stop.clear);
 
@@ -223,6 +225,7 @@ export function TellDialog({
               </p>
             )
           )}
+          {shown && longer != null && <p className="mg-tell-hint">{longer}</p>}
           {shown && held != null && (
             <p className="mg-tell-wait is-held">
               <Glyph name="clock" size={15} weight={2.2} />

@@ -143,6 +143,8 @@ import {
   removeGuest,
 } from './guestRemove.ts';
 import { removedLine } from './guestRemoveRows.ts';
+import { YetToConfirm } from './GuestsNewDates.tsx';
+import { ANSWER_ARRIVES_MS, agreeTo, datesTally, onNewDates } from './guestsNewDates.ts';
 import { eventSends } from './guestsRemind.ts';
 import { carriedTo, openReminder } from './guestsRemindOpen.ts';
 import './guests.css';
@@ -198,7 +200,9 @@ function GuestsAt({ params }: { params: URLSearchParams }) {
 
     return their.state === 'erased' ? { ...opened, list: erasedIn(opened.list, EMEKA.id) } : opened;
   });
-  const event = params.get('state') === 'eventDeleted' ? null : sampleEvent(start.event);
+  const sample = params.get('state') === 'eventDeleted' ? null : sampleEvent(start.event);
+  const event =
+    sample != null && start.newDates != null ? onNewDates(sample, start.newDates.now) : sample;
   const kept = useKept(
     start.event,
     'guests',
@@ -354,6 +358,7 @@ function GuestsPage({
     start.pane.kind === 'edit' && start.pane.start.discard === true ? { then: 'back' } : null,
   );
   const lastRow = useRef<string | null>(start.pane.kind === 'guest' ? start.pane.id : null);
+  const fromDates = useRef(false);
   const away = useLeaveAsk(dirty);
   const { stack } = useContext(LayersContext);
   const manages = start.role === 'owner' || start.role === 'host';
@@ -361,7 +366,8 @@ function GuestsPage({
   const today = todayOf(start.clock);
   const counts = countsOf(list);
   const plans = start.role === 'owner' || start.role === 'planner';
-  const card = guestsCardOf(event, list, start.card, start.clock, manages, plans);
+  const card = guestsCardOf(event, list, start.card, start.clock, manages, plans, start.newDates);
+  const waiting = start.newDates == null ? null : datesTally(list).waiting;
   const changes = sample.id === CHANGES_EVENT;
   const listed = changes ? changesSince(since) : [];
   const unseen = changes ? changesSince(looked).length : 0;
@@ -430,6 +436,7 @@ function GuestsPage({
   function openGuest(id: string, sure = false): void {
     if (!sure) return guarded({ then: 'open', id });
     lastRow.current = id;
+    fromDates.current = false;
     setPane({ kind: 'guest', id });
     focus('guest-heading');
   }
@@ -439,7 +446,11 @@ function GuestsPage({
 
     setPane({ kind: 'none' });
     if (from === 'groups') focus('groups', 'title');
-    else focus(`row:${lastRow.current ?? ''}`, 'title');
+    else {
+      const row = `row:${lastRow.current ?? ''}`;
+
+      focus(...(fromDates.current ? [`dates:${lastRow.current ?? ''}`] : []), row, 'title');
+    }
   }
 
   /** sc-3775: a new name on the form becomes a group as the guest is saved. */
@@ -480,6 +491,18 @@ function GuestsPage({
     setPane({ kind: 'add', start: {} });
     focus('name');
   }
+
+  const answering = status === 'ready' ? start.newDates?.answering : undefined;
+
+  useEffect(() => {
+    if (answering == null) return undefined;
+    const timer = window.setTimeout(
+      () => setList((was) => agreeTo(was, answering)),
+      ANSWER_ARRIVES_MS,
+    );
+
+    return () => window.clearTimeout(timer);
+  }, [answering]);
 
   useEffect(() => keepAsked(sample.id, paused ? new Set() : asked), [sample.id, paused, asked]);
 
@@ -824,6 +847,19 @@ function GuestsPage({
             {columns && (
               <div className="gs-cols">
                 <section className="gs-list" aria-label={GW.title}>
+                  {start.newDates != null && waiting != null && (
+                    <YetToConfirm
+                      now={start.newDates.now}
+                      waiting={waiting}
+                      open={open}
+                      event={event.id}
+                      onOpen={(id) => {
+                        openGuest(id);
+                        fromDates.current = true;
+                      }}
+                      onAll={(id) => focus(`dates:${id}`)}
+                    />
+                  )}
                   {list.length > 0 && (
                     <>
                       <SearchRow

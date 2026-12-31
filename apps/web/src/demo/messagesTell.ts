@@ -51,6 +51,8 @@ export interface Figures {
   balance: number;
   held?: number;
   quiet?: { count: number; time: string };
+  /** sc-219127: the texts the date question makes a part longer, and what those parts cost, both already in `credits`. */
+  longer?: { texts: number; credits: number };
 }
 
 export interface Part {
@@ -274,12 +276,34 @@ function namedOf(changes: readonly Told[]): Set<string> | null {
     : null;
 }
 
+const asksDate = (told: Told): boolean => told.field === 'date';
+
+function linesOf(changes: readonly Told[]): string[] {
+  return [...changes.map((told) => told.line), ...(changes.some(asksDate) ? [MW.stillCome] : [])];
+}
+
+function askedHint(changes: readonly Told[], figures: Figures): string[] {
+  const date = changes.find(asksDate);
+  if (date == null) return [];
+  const who = date.item === MW.newDates ? MW.askedDates : MW.askedDate;
+  const texts = figures.pills.some((pill) => pill.channel === 'sms' && pill.count > 0);
+
+  return [texts ? `${who} ${MW.askedInTexts}` : who];
+}
+
+export function longerWords({ longer }: Figures): string | null {
+  return longer == null || longer.texts <= 0
+    ? null
+    : `${many('longerTexts', longer.texts)} ${many('longerCredits', longer.credits)}`;
+}
+
 /** One message for one audience, its lines a field each in the copy's order; changes for different guests each under their item with how many it is for. */
 export function sheetOf(changes: readonly Told[], figures: Figures | null = null): Sheet {
   const kinds = [...new Set(changes.map(kindOf))];
   const groups = [...new Set(inOrder(changes).map(groupOf))];
   const named = namedOf(changes);
-  const hints = [
+  const hintsFor = (of: Figures) => [
+    ...askedHint(changes, of),
     MW.eachLanguage,
     ...(changes.some((told) => told.venue === true) ? [MW.addressAdded] : []),
     ...(kinds.includes('tables') ? [MW.tableAdded] : []),
@@ -287,15 +311,18 @@ export function sheetOf(changes: readonly Told[], figures: Figures | null = null
 
   if (groups.length <= 1) {
     const kind = kinds[0] ?? 'fields';
+    const of = figures ?? (named == null ? FIGURES[kind] : namedFigures(named.size));
 
     return {
       who: WHO[kind],
-      lines: inOrder(changes).map((told) => told.line),
+      lines: linesOf(inOrder(changes)),
       parts: null,
-      hints,
-      figures: figures ?? (named == null ? FIGURES[kind] : namedFigures(named.size)),
+      hints: hintsFor(of),
+      figures: of,
     };
   }
+
+  const of = figures ?? (named == null ? widest(kinds) : namedFigures(named.size));
 
   return {
     who: null,
@@ -306,12 +333,12 @@ export function sheetOf(changes: readonly Told[], figures: Figures | null = null
 
       return {
         heading: of.map((told) => told.item).join(', '),
-        lines: of.map((told) => told.line),
+        lines: linesOf(of),
         guests: first == null ? 0 : guestsOf(first),
       };
     }),
-    hints,
-    figures: figures ?? (named == null ? widest(kinds) : namedFigures(named.size)),
+    hints: hintsFor(of),
+    figures: of,
   };
 }
 
@@ -455,6 +482,7 @@ export function lineWords(line: Line): string {
 
 export type Page =
   | 'moved'
+  | 'weekLater'
   | 'base'
   | 'dates'
   | 'dateTime'
@@ -569,8 +597,20 @@ const LANDMARK = { name: 'The Landmark', city: 'London' };
 
 /** The field states, each worded by `toldOf` from what guests were told to the page behind it, as a live save is. */
 const FIELD_SEEDS: Partial<
-  Record<TellState, { page: Page; told: (event: SampleEvent) => SampleEvent }>
+  Record<TellState, { page: Page; told: (event: SampleEvent) => SampleEvent; figures?: Figures }>
 > = {
+  tellAsked: { page: 'weekLater', told: (event) => event },
+  tellAskedOneLonger: {
+    page: 'weekLater',
+    told: (event) => event,
+    figures: { ...STANDARD, credits: 44, longer: { texts: 1, credits: 1 } },
+  },
+  tellAskedLonger: {
+    page: 'weekLater',
+    told: (event) => event,
+    figures: { ...STANDARD, credits: 65, longer: { texts: 22, credits: 22 } },
+  },
+  tellAskedNoTexts: { page: 'weekLater', told: (event) => event, figures: WHATSAPP_ONLY },
   tellDates: { page: 'dates', told: (event) => event },
   tellDateTime: { page: 'dateTime', told: (event) => event },
   tellVenueAdded: { page: 'venueAdded', told: (event) => ({ ...event, venue: null }) },
@@ -594,7 +634,11 @@ export function tellSeedOf(state: TellState): TellSeed | null {
 
   if (field == null || base == null) return SEEDS[state] ?? null;
 
-  return { page: field.page, changes: toldOf(field.told(base), pageEvent(field.page, base)) };
+  return {
+    page: field.page,
+    changes: toldOf(field.told(base), pageEvent(field.page, base)),
+    ...(field.figures == null ? {} : { figures: field.figures }),
+  };
 }
 
 /** A sheet sent or put off answers for what it holds: every field when it has one, each other kind by itself, and a pause once resumed. */
@@ -642,6 +686,8 @@ export function pageEvent(page: Page, event: SampleEvent): SampleEvent {
   switch (page) {
     case 'moved':
       return { ...event, startsAt: TELL.movedTo };
+    case 'weekLater':
+      return { ...event, startsAt: '2026-11-13T18:00:00Z', endsAt: '2026-11-15T15:00:00Z' };
     case 'dates':
       return { ...event, endsAt: '2026-11-08T15:00:00Z' };
     case 'dateTime':

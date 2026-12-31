@@ -169,7 +169,7 @@ describe('Messaging B · Conversations, the rules (sc-31371)', () => {
     expect(keys.slice(136, 168)).toEqual(NOTICE_STATES.map((one) => one.key));
     expect(keys.slice(168, 187)).toEqual(INVITE_STATES.map((one) => one.key));
     expect(keys.slice(187, 194)).toEqual(SMS_STATES.map((one) => one.key));
-    expect(keys.slice(217, 271)).toEqual(TELL_STATES.map((one) => one.key));
+    expect(keys.slice(217, 275)).toEqual(TELL_STATES.map((one) => one.key));
     expect(keys.slice(0, 3)).toEqual(['first', 'loading', 'inUse']);
     expect(keys.slice(7, 11)).toEqual([
       'channelReply',
