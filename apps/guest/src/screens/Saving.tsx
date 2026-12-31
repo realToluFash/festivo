@@ -62,6 +62,12 @@ function WebHead() {
   );
 }
 
+/** The offer is made once: the web page has none from here on, whatever the guest does next. */
+function getApp(): void {
+  change((held) => ({ ...held, offerClosed: true, waiting: true }));
+  go('welcome');
+}
+
 export function WebScreen({ id }: { id: InvitationId }) {
   const state = useGuestState();
   const { kind } = useLayout();
@@ -130,7 +136,7 @@ export function WebScreen({ id }: { id: InvitationId }) {
             </View>
           </View>
           <View style={styles.pair}>
-            <Button label="Get the app" kind="tint" grows onPress={() => go('welcome')} />
+            <Button label="Get the app" kind="tint" grows onPress={getApp} />
             <Button
               label="No thanks"
               kind="text"
@@ -228,7 +234,8 @@ const OTHER = 'Another email or number';
 const OFFERED = [IRETI_SENT_TO, '+44 7700 900 142', OTHER];
 
 export function SaveContactScreen({ again }: { again: boolean }) {
-  const [chosen, setChosen] = useState<string | null>(again ? null : IRETI_SENT_TO);
+  const isNew = useGuestState().contacts.length === 0;
+  const [chosen, setChosen] = useState<string | null>(isNew ? OTHER : again ? null : IRETI_SENT_TO);
   const [typed, setTyped] = useState('');
   const [error, setError] = useState<string | null>(null);
   const send = () => {
@@ -242,21 +249,23 @@ export function SaveContactScreen({ again }: { again: boolean }) {
     <Page bar={<TopBar left={<BackPill onPress={() => back('save')} />} />} gap={20}>
       <Mini id="ireti" />
       <Heading title="Check it’s yours">
-        Choose the email or phone number the host sent this to. We’ll send it a code.
+        {`${isNew ? 'Type' : 'Choose'} the email or phone number the host sent this to. We’ll send it a code.`}
       </Heading>
-      <View style={styles.choices} accessibilityRole="radiogroup">
-        {OFFERED.map((value) => (
-          <Radio
-            key={value}
-            label={value}
-            on={chosen === value}
-            onPress={() => {
-              setChosen(value);
-              setError(null);
-            }}
-          />
-        ))}
-      </View>
+      {!isNew && (
+        <View style={styles.choices} accessibilityRole="radiogroup">
+          {OFFERED.map((value) => (
+            <Radio
+              key={value}
+              label={value}
+              on={chosen === value}
+              onPress={() => {
+                setChosen(value);
+                setError(null);
+              }}
+            />
+          ))}
+        </View>
+      )}
       {chosen === OTHER && (
         <GuestField
           label="Email or phone number"

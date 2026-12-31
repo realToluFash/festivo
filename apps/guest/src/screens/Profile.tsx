@@ -1,4 +1,4 @@
-import { type ReactNode, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { router } from 'expo-router';
@@ -10,6 +10,7 @@ import { LOOK } from '../look/look.ts';
 import {
   alertsLine,
   NOTHING_SAVED,
+  openProfile,
   recoveryMatches,
   SECOND_CODE,
   START,
@@ -17,7 +18,7 @@ import {
   verifiedCount,
 } from '../state/model.ts';
 import { change, useGuestState } from '../state/store.ts';
-import { back, backTo, go, type GuestScreen, startAt, swap } from '../state/nav.ts';
+import { back, backTo, enter, go, type GuestScreen, startAt, swap } from '../state/nav.ts';
 import {
   Alone,
   BackPill,
@@ -43,6 +44,8 @@ import { PasskeyAsk } from './PasskeyAsk.tsx';
 import { SoirelyMark } from '../look/SoirelyMark.tsx';
 
 export function WelcomeScreen() {
+  const { waiting } = useGuestState();
+
   return (
     <Page
       centred
@@ -51,11 +54,13 @@ export function WelcomeScreen() {
         <>
           <Button label="Set up my profile" onPress={() => go('privacy')} />
           <Button label="I already have one" kind="plain" onPress={() => go('open-profile')} />
-          <Button
-            label="Just open my invitation on the web"
-            kind="text"
-            onPress={() => backTo('web', { of: 'ireti' })}
-          />
+          {waiting && (
+            <Button
+              label="Just open my invitation on the web"
+              kind="text"
+              onPress={() => backTo('web', { of: 'ireti' })}
+            />
+          )}
         </>
       }
     >
@@ -88,6 +93,7 @@ const POINTS: readonly (readonly [GuestGlyphName, string, string])[] = [
 ];
 
 export function PrivacyScreen({ ticked }: { ticked: boolean }) {
+  const { waiting } = useGuestState();
   const [adult, setAdult] = useState(ticked);
   const [notice, setNotice] = useState(false);
   const opener = useRef<ViewInstance>(null);
@@ -100,11 +106,13 @@ export function PrivacyScreen({ ticked }: { ticked: boolean }) {
         foot={
           <>
             <Button label="Continue" off={!adult} onPress={() => go('passkey')} />
-            <Button
-              label="Use the web instead"
-              kind="text"
-              onPress={() => backTo('web', { of: 'ireti' })}
-            />
+            {waiting && (
+              <Button
+                label="Use the web instead"
+                kind="text"
+                onPress={() => backTo('web', { of: 'ireti' })}
+              />
+            )}
           </>
         }
       >
@@ -168,14 +176,12 @@ function PasskeyPage({
   title,
   children,
   more,
-  why,
   otherwise,
   onMade,
 }: {
   title: string;
   children: string;
   more?: string;
-  why: string;
   otherwise: GuestScreen;
   onMade: () => void;
 }) {
@@ -197,7 +203,7 @@ function PasskeyPage({
       <PasskeyAsk
         open={asking}
         opener={opener}
-        why={why}
+        making
         onClose={() => setAsking(false)}
         onFailed={() => setFailed(true)}
         onDone={onMade}
@@ -211,7 +217,6 @@ export function PasskeyScreen() {
     <PasskeyPage
       title="Lock it with a passkey"
       more="A code sent to your email or phone can’t open it. That keeps your invitations yours, even on a shared number."
-      why="To make a passkey for your new profile."
       otherwise="privacy"
       onMade={() => {
         change((held) => ({
@@ -220,6 +225,7 @@ export function PasskeyScreen() {
           messages: held.messages,
           moment: held.moment,
           offerClosed: held.offerClosed,
+          waiting: held.waiting,
         }));
         swap('recovery-code');
       }}
@@ -229,15 +235,14 @@ export function PasskeyScreen() {
   );
 }
 
-export function RecoverPasskeyScreen() {
+export function RecoverPasskeyScreen({ then }: { then: GuestScreen }) {
   return (
     <PasskeyPage
       title="Make a new passkey"
-      why="To make a new passkey for your profile."
       otherwise="recover"
       onMade={() => {
-        change((held) => ({ ...held, recovery: SECOND_CODE, devices: 1 }));
-        swap('recovered');
+        change((held) => ({ ...openProfile(held), recovery: SECOND_CODE, devices: 1 }));
+        startAt('recovered', { then });
       }}
     >
       Your code worked. Make a new passkey to open your profile. Nothing has changed yet.
@@ -298,13 +303,10 @@ function RecoveryPage({
 }
 
 export function RecoveryCodeScreen({ asking }: { asking: boolean }) {
-  const { recovery, saved } = useGuestState();
+  const { recovery, waiting } = useGuestState();
   const [asked, setAsked] = useState(asking);
   const opener = useRef<ViewInstance>(null);
-  const onward = () => {
-    if (saved.includes('ireti')) startAt('list');
-    else go('save-contact');
-  };
+  const onward = () => enter(waiting);
 
   return (
     <>
@@ -348,8 +350,8 @@ export function RecoveryCodeScreen({ asking }: { asking: boolean }) {
   );
 }
 
-export function RecoveredScreen() {
-  const { recovery } = useGuestState();
+export function RecoveredScreen({ then }: { then: GuestScreen }) {
+  const { recovery, waiting } = useGuestState();
 
   return (
     <RecoveryPage
@@ -357,7 +359,7 @@ export function RecoveredScreen() {
       words="Your old passkey and code no longer work. Here is your new recovery code."
       after="Other phones and tablets have been signed out."
       code={recovery}
-      onSaved={() => startAt('list')}
+      onSaved={() => enter(waiting, then)}
     />
   );
 }
@@ -377,12 +379,10 @@ function OpenWithPasskey({ then, icon = false }: { then: GuestScreen; icon?: boo
       <PasskeyAsk
         open={asking}
         opener={opener}
-        why="To open your profile."
         onClose={() => setAsking(false)}
         onFailed={() => undefined}
         onDone={() => {
-          startAt('list');
-          if (then !== 'list') go(then);
+          enter(change(openProfile).waiting, then);
         }}
       />
     </>
@@ -412,7 +412,11 @@ export function SignedOutScreen() {
       foot={
         <>
           <OpenWithPasskey then="changed" icon />
-          <Button label="Use my recovery code" kind="text" onPress={() => go('recover')} />
+          <Button
+            label="Use my recovery code"
+            kind="text"
+            onPress={() => go('recover', { then: 'changed' })}
+          />
         </>
       }
     >
@@ -423,13 +427,13 @@ export function SignedOutScreen() {
   );
 }
 
-export function RecoverScreen({ typed }: { typed: string }) {
+export function RecoverScreen({ typed, then }: { typed: string; then: GuestScreen }) {
   const state = useGuestState();
   const [value, setValue] = useState(typed);
   const [failed, setFailed] = useState(typed !== '');
   const count = value.replaceAll(/[^a-z\d]/giu, '').length;
   const send = () => {
-    if (recoveryMatches(state, value)) swap('recover-passkey');
+    if (recoveryMatches(state, value)) go('recover-passkey', { then });
     else setFailed(true);
   };
 
@@ -475,6 +479,7 @@ export function RecoverScreen({ typed }: { typed: string }) {
 }
 
 export function NoWayInScreen() {
+  const { waiting } = useGuestState();
   const [wrote, setWrote] = useState(false);
 
   return (
@@ -484,12 +489,21 @@ export function NoWayInScreen() {
         for you.
       </Heading>
       <Items>
-        <Item
-          icon="web"
-          title="Use your invitation on the web"
-          sub="Your link still works"
-          onPress={() => go('web', { of: 'ireti' })}
-        />
+        {waiting ? (
+          <Item
+            icon="web"
+            title="Use your invitation on the web"
+            sub="Your link still works"
+            onPress={() => go('web', { of: 'ireti' })}
+          />
+        ) : (
+          <Item
+            icon="web"
+            title="Find your invitation link"
+            sub="It opens your invitation on the web"
+            onPress={() => go('find')}
+          />
+        )}
         <Item
           icon="plus"
           title="Start a new profile"
@@ -512,6 +526,7 @@ type ProfileSheet = 'signOut' | 'passkey' | 'language' | null;
 
 export function ProfileScreen({ asking }: { asking: boolean }) {
   const state = useGuestState();
+  const verified = verifiedCount(state);
   const [sheet, setSheet] = useState<ProfileSheet>(asking ? 'signOut' : null);
   const opener = useRef<ViewInstance>(null);
   const close = () => setSheet(null);
@@ -539,7 +554,7 @@ export function ProfileScreen({ asking }: { asking: boolean }) {
           <Item
             icon="mail"
             title="Emails and phone numbers"
-            sub={`${verifiedCount(state)} verified`}
+            sub={verified === 0 ? 'None yet' : `${verified} verified`}
             onPress={() => go('contacts')}
           />
           <Item
@@ -671,6 +686,31 @@ function List({ title, lines, goes }: { title: string; lines: readonly string[];
   );
 }
 
+function DeleteCheck({
+  open,
+  opener,
+  onClose,
+}: {
+  open: boolean;
+  opener: RefObject<ViewInstance | null>;
+  onClose: () => void;
+}) {
+  return (
+    <PasskeyAsk
+      open={open}
+      opener={opener}
+      why="To delete your profile. This can’t be undone."
+      onClose={onClose}
+      onCancel={() => backTo('data')}
+      onFailed={() => swap('delete-failed')}
+      onDone={() => {
+        change((held) => ({ ...NOTHING_SAVED, answers: held.answers, messages: held.messages }));
+        startAt('deleted');
+      }}
+    />
+  );
+}
+
 export function DeleteScreen({ asking }: { asking: boolean }) {
   const state = useGuestState();
   const [asked, setAsked] = useState(asking);
@@ -718,39 +758,35 @@ export function DeleteScreen({ asking }: { asking: boolean }) {
           40 days after that. We’ll check it’s you with your passkey first.
         </Quiet>
       </Page>
-      <PasskeyAsk
-        open={asked}
-        opener={opener}
-        why="To delete your profile. This can’t be undone."
-        onClose={() => setAsked(false)}
-        onFailed={() => go('delete-failed')}
-        onDone={() => {
-          change((held) => ({ ...NOTHING_SAVED, answers: held.answers, messages: held.messages }));
-          startAt('deleted');
-        }}
-      />
+      <DeleteCheck open={asked} opener={opener} onClose={() => setAsked(false)} />
     </>
   );
 }
 
 export function DeleteFailedScreen() {
+  const [asked, setAsked] = useState(false);
+  const opener = useRef<ViewInstance>(null);
+
   return (
-    <Page bar={<TopBar left={<BackPill onPress={() => back('delete')} />} />}>
-      <Alone
-        icon="key"
-        title="We couldn’t check it’s you"
-        fill={LOOK.segment}
-        colour={LOOK.second}
-        action={
-          <View style={styles.actions}>
-            <Button label="Try again" kind="plain" onPress={() => backTo('delete')} />
-            <Button label="Keep my profile" kind="text" onPress={() => backTo('profile')} />
-          </View>
-        }
-      >
-        Nothing has been deleted. Try your passkey again, or keep your profile as it is.
-      </Alone>
-    </Page>
+    <>
+      <Page bar={<TopBar left={<BackPill onPress={() => backTo('data')} />} />}>
+        <Alone
+          icon="key"
+          title="We couldn’t check it’s you"
+          fill={LOOK.segment}
+          colour={LOOK.second}
+          action={
+            <View style={styles.actions}>
+              <Button ref={opener} label="Try again" kind="plain" onPress={() => setAsked(true)} />
+              <Button label="Keep my profile" kind="text" onPress={() => backTo('data')} />
+            </View>
+          }
+        >
+          Nothing has been deleted. Try your passkey again, or keep your profile as it is.
+        </Alone>
+      </Page>
+      <DeleteCheck open={asked} opener={opener} onClose={() => setAsked(false)} />
+    </>
   );
 }
 

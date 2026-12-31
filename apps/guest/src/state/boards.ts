@@ -5,6 +5,7 @@ import {
   DRAFT_MESSAGE,
   FIRST_CODE,
   type GuestState,
+  IRETI_SENT_TO,
   NEW_ADDRESS,
   NOTHING_SAVED,
   ON_THE_DAY,
@@ -35,8 +36,8 @@ const one = changeDraft(answering, { guest: false });
 const answeredOne = sendAnswer(one);
 const written = write(START, 'ireti', DRAFT_MESSAGE);
 const web = sendAnswer({ ...answering, saved: START.saved.filter((id) => id !== 'ireti') });
-const unsaved: GuestState = { ...START, alerts: 'off', saved: web.saved };
-const newcomer: GuestState = { ...NOTHING_SAVED, answers: web.answers };
+const unsaved: GuestState = { ...START, alerts: 'off', saved: web.saved, waiting: true };
+const newcomer: GuestState = { ...NOTHING_SAVED, answers: web.answers, waiting: true };
 
 const list = ['list'] as const;
 const invitation = ['invitation', ireti] as const;
@@ -282,7 +283,7 @@ export const GUEST_BOARDS: Readonly<Record<string, readonly GuestBoard[]>> = {
   notifications: [
     {
       title: '36, 37 · The offer',
-      what: 'Asked after the first save',
+      what: 'Asked after the first save; the phone then asks, and Don’t allow leaves them blocked',
       path: [list, ['alerts-offer']],
       state: { ...START, alerts: 'off' },
     },
@@ -305,7 +306,7 @@ export const GUEST_BOARDS: Readonly<Record<string, readonly GuestBoard[]>> = {
     },
     {
       title: '41 · Opened while signed out',
-      what: 'The passkey comes first',
+      what: 'The passkey or the recovery code comes first, then the change',
       path: [['lock-screen', { fresh: '1' }]],
       state: ON_THE_DAY,
     },
@@ -315,7 +316,7 @@ export const GUEST_BOARDS: Readonly<Record<string, readonly GuestBoard[]>> = {
       title: '44 · The web page after an answer',
       what: 'The app is offered once',
       path: [['web', ireti]],
-      state: newcomer,
+      state: { ...newcomer, offerClosed: false },
     },
     {
       title: '46, 47, 48, 50 · Saving it',
@@ -327,7 +328,7 @@ export const GUEST_BOARDS: Readonly<Record<string, readonly GuestBoard[]>> = {
       title: '49, 184 · It couldn’t be saved',
       what: 'One answer for every reason',
       path: [['save'], ['save-contact'], ['save-refused']],
-      state: web,
+      state: unsaved,
     },
     {
       title: '51, 169 · Removing it',
@@ -338,7 +339,7 @@ export const GUEST_BOARDS: Readonly<Record<string, readonly GuestBoard[]>> = {
   'a profile and its ways in': [
     {
       title: '52 to 56 · Setting up',
-      what: 'From Welcome to the first saved invitation',
+      what: `From Welcome to the first saved invitation (231), sent to ${IRETI_SENT_TO}`,
       path: [['welcome']],
       state: newcomer,
     },
@@ -350,18 +351,21 @@ export const GUEST_BOARDS: Readonly<Record<string, readonly GuestBoard[]>> = {
     },
     {
       title: '57 · Open your profile',
-      what: 'Passkey, code, or neither (61)',
+      what: 'Passkey, code, or neither (61); the waiting invitation is next',
       path: [['welcome'], ['open-profile']],
+      state: newcomer,
     },
     {
       title: '58, 186, 60 · The recovery code',
       what: `Type ${FIRST_CODE}`,
       path: [['welcome'], ['open-profile'], ['recover']],
+      state: newcomer,
     },
     {
       title: '59 · A code that didn’t work',
       what: 'One letter is wrong',
       path: [['welcome'], ['open-profile'], ['recover', { value: FIRST_CODE.replace(/N$/u, 'M') }]],
+      state: newcomer,
     },
     { title: '62 · Your profile', what: 'Everything here opens', path: [list, profile] },
     {

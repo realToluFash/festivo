@@ -10,18 +10,26 @@ import { SoirelyMark } from '../look/SoirelyMark.tsx';
 export function PasskeyAsk({
   open,
   opener,
-  why,
+  making = false,
+  why = 'Your phone will ask for your face, fingerprint or passcode.',
   onDone,
   onFailed,
   onClose,
+  onCancel,
 }: {
   open: boolean;
   opener: RefObject<ViewInstance | null>;
-  why: string;
+  making?: boolean;
+  why?: string;
   onDone: () => void;
   onFailed: () => void;
   onClose: () => void;
+  onCancel?: () => void;
 }) {
+  const cancel = () => {
+    onClose();
+    onCancel?.();
+  };
   const check = () => {
     onClose();
     const fails = guestState().failNext === 'passkey';
@@ -30,16 +38,16 @@ export function PasskeyAsk({
   };
 
   return (
-    <Sheet open={open} opener={opener} onClose={onClose} scrimLabel="Cancel">
+    <Sheet open={open} opener={opener} onClose={cancel} scrimLabel="Cancel">
       <View style={[sheetBody, styles.sheet]}>
         <SoirelyMark size={48} />
         <Words size={22} weight="bold" line={1.25} centred heading>
-          Use your passkey for Soirely Guest?
+          {making ? 'Create a passkey for Soirely Guest?' : 'Use your passkey for Soirely Guest?'}
         </Words>
         <Quiet centred>{why}</Quiet>
         <View style={styles.buttons}>
           <Button label="Continue" onPress={check} testID="guest.passkey-continue" />
-          <Button label="Cancel" kind="text" onPress={onClose} />
+          <Button label="Cancel" kind="text" onPress={cancel} />
         </View>
       </View>
     </Sheet>

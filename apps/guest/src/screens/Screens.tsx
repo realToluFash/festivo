@@ -48,6 +48,7 @@ interface Shown {
   fresh: boolean;
   tab: GuestParams['tab'];
   done: string;
+  then: GuestScreen;
 }
 
 const SCREENS: Readonly<Record<GuestScreen, (shown: Shown) => ReactElement>> = {
@@ -83,9 +84,9 @@ const SCREENS: Readonly<Record<GuestScreen, (shown: Shown) => ReactElement>> = {
   passkey: () => <PasskeyScreen />,
   'recovery-code': ({ fresh }) => <RecoveryCodeScreen asking={fresh} />,
   'open-profile': () => <OpenProfileScreen />,
-  recover: ({ value }) => <RecoverScreen typed={value} />,
-  'recover-passkey': () => <RecoverPasskeyScreen />,
-  recovered: () => <RecoveredScreen />,
+  recover: ({ value, then }) => <RecoverScreen typed={value} then={then} />,
+  'recover-passkey': ({ then }) => <RecoverPasskeyScreen then={then} />,
+  recovered: ({ then }) => <RecoveredScreen then={then} />,
   'no-way-in': () => <NoWayInScreen />,
   profile: ({ fresh }) => <ProfileScreen asking={fresh} />,
   contacts: ({ done, value }) => <ContactsScreen key={done} done={done} removing={value} />,
@@ -112,5 +113,6 @@ export function GuestAppScreen({ screen, params }: { screen: GuestScreen; params
     fresh: params.fresh === '1',
     tab: params.tab,
     done: params.done ?? '',
+    then: isGuestScreen(params.then) ? params.then : 'list',
   });
 }

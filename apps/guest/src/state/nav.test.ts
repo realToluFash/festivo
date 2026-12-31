@@ -1,7 +1,7 @@
 import { StackRouter } from 'expo-router/build/react-navigation/routers/StackRouter.js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { backTo, backToInvitation, go, guestHref, startAt } from './nav.ts';
+import { backTo, backToInvitation, enter, go, guestHref, startAt } from './nav.ts';
 
 const stack = vi.hoisted(() => ({
   push: (_href: string): void => undefined,
@@ -111,6 +111,26 @@ describe('what Back finds', () => {
     startAt('list');
 
     expect(shown()).toEqual(['list']);
+  });
+
+  it('is nothing, on the invitation still waiting to be saved', () => {
+    startAt('welcome');
+    for (const step of ['open-profile', 'recover', 'recover-passkey'] as const) go(step);
+    startAt('recovered', { then: 'list' });
+    enter(true);
+
+    expect(shown()).toEqual(['save']);
+  });
+
+  it('is the list, under what a notification was opened for', () => {
+    startAt('signed-out');
+    go('recover', { then: 'changed' });
+    go('recover-passkey', { then: 'changed' });
+    startAt('recovered', { then: 'changed' });
+
+    expect(shown()).toEqual(['recovered changed']);
+    enter(false, 'changed');
+    expect(shown()).toEqual(['list', 'changed']);
   });
 
   it('is nothing where there was only one screen', () => {

@@ -322,7 +322,7 @@ function sentWords(state: GuestState, id: InvitationId): string {
   const { reply } = state.answers[id];
   if (reply !== 'coming') return 'Your answer has been sent.';
 
-  return isBisi(id) ? 'Bisi’s answer has been sent.' : 'See you there, Folake.';
+  return `See you there, ${INVITATIONS[id].first}.`;
 }
 
 export function SentScreen({ id, web }: { id: InvitationId; web: boolean }) {

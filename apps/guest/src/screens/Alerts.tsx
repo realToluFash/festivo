@@ -1,7 +1,8 @@
-import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { type RefObject, useRef, useState } from 'react';
+import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { DemoOnly } from '../kit/DemoOnly.tsx';
+import { Sheet } from '../kit/Sheet.tsx';
 import { Dusk, Thumb, Violet } from '../look/Artwork.tsx';
 import { LOOK } from '../look/look.ts';
 import { SoirelyMark } from '../look/SoirelyMark.tsx';
@@ -27,6 +28,7 @@ import {
   Page,
   Quiet,
   Rule,
+  sheetBody,
   TopBar,
   Words,
 } from '../look/Parts.tsx';
@@ -66,31 +68,81 @@ function LockCard({ onPress }: { onPress?: () => void }) {
   );
 }
 
-export function AlertsOfferScreen() {
+/** Stands in for the phone's own question, which a demo cannot raise. */
+function AlertsAsk({
+  open,
+  opener,
+  onClose,
+}: {
+  open: boolean;
+  opener: RefObject<ViewInstance | null>;
+  onClose: () => void;
+}) {
   return (
-    <Page
-      bar={<TopBar right={<BackPill label="Not now" icon={null} onPress={() => openIreti()} />} />}
-      gap={16}
-    >
-      <View style={styles.offerArt}>
-        <Violet />
-        <LockCard />
+    <Sheet open={open} opener={opener} onClose={onClose} scrimLabel="Close">
+      <View style={[sheetBody, styles.ask]}>
+        <SoirelyMark size={44} />
+        <Words size={20} weight="bold" line={1.25} centred heading>
+          “Soirely Guest” would like to send you notifications
+        </Words>
+        <Quiet centred>You can change this in your phone’s settings.</Quiet>
+        <View style={styles.askButtons}>
+          <Button
+            label="Allow"
+            onPress={() => {
+              onClose();
+              change((held) => ({ ...held, alerts: 'on' }));
+              swap('alerts-on');
+            }}
+            testID="guest.alerts-allow"
+          />
+          <Button
+            label="Don’t allow"
+            kind="text"
+            onPress={() => {
+              onClose();
+              change((held) => ({ ...held, alerts: 'blocked' }));
+              openIreti();
+            }}
+            testID="guest.alerts-refuse"
+          />
+        </View>
       </View>
-      <Heading title="Hear when something changes">
-        We’ll tell you when a host sends you a message or changes the time or place.
-      </Heading>
-      <Quiet size={15}>
-        The notification never names the event or the host. You see that after you open it.
-      </Quiet>
-      <Button
-        label="Turn on notifications"
-        icon="bell"
-        onPress={() => {
-          change((held) => ({ ...held, alerts: 'on', asked: true }));
-          swap('alerts-on');
-        }}
-      />
-    </Page>
+    </Sheet>
+  );
+}
+
+export function AlertsOfferScreen() {
+  const [asking, setAsking] = useState(false);
+  const opener = useRef<ViewInstance>(null);
+
+  return (
+    <>
+      <Page
+        bar={
+          <TopBar right={<BackPill label="Not now" icon={null} onPress={() => openIreti()} />} />
+        }
+        gap={16}
+      >
+        <View style={styles.offerArt}>
+          <Violet />
+          <LockCard />
+        </View>
+        <Heading title="Hear when something changes">
+          We’ll tell you when a host sends you a message or changes the time or place.
+        </Heading>
+        <Quiet size={15}>
+          The notification never names the event or the host. You see that after you open it.
+        </Quiet>
+        <Button
+          ref={opener}
+          label="Turn on notifications"
+          icon="bell"
+          onPress={() => setAsking(true)}
+        />
+      </Page>
+      <AlertsAsk open={asking} opener={opener} onClose={() => setAsking(false)} />
+    </>
   );
 }
 
@@ -288,6 +340,8 @@ const styles = StyleSheet.create({
     borderColor: LOOK.line,
     backgroundColor: LOOK.card,
   },
+  ask: { alignItems: 'center' },
+  askButtons: { alignSelf: 'stretch', gap: 6 },
   lock: { flex: 1, backgroundColor: LOOK.dusk },
   clock: { alignItems: 'center', paddingTop: 50, paddingBottom: 60 },
 });

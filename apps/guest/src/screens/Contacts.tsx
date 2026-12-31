@@ -8,7 +8,9 @@ import { LOOK } from '../look/look.ts';
 import {
   type Contact,
   contactProblem,
+  eventLine,
   eventOf,
+  eventsListed,
   heldBy,
   INVITATIONS,
   partyNow,
@@ -84,6 +86,15 @@ function ContactRow({
   );
 }
 
+function stays(going: number, staying: number): string {
+  const answers =
+    going === 0 ? '' : `Your ${going === 1 ? 'answer stays' : 'answers stay'} with the host. `;
+  if (staying === 0) return answers;
+  const others = staying === 1 ? 'invitation stays' : `${staying} invitations stay`;
+
+  return `${answers}Your ${going === 0 ? '' : 'other '}${others} here. `;
+}
+
 export function ContactsScreen({ done, removing }: { done: string; removing: string }) {
   const state = useGuestState();
   const [asked, setAsked] = useState<Contact | null>(
@@ -97,7 +108,6 @@ export function ContactsScreen({ done, removing }: { done: string; removing: str
   const goes = asked == null ? [] : heldBy(state, asked);
   const kept = upcoming(state);
   const staying = kept.filter((id) => !goes.includes(id)).length;
-  const events = [...new Set(kept.map((id) => INVITATIONS[id].event))];
 
   return (
     <>
@@ -154,21 +164,14 @@ export function ContactsScreen({ done, removing }: { done: string; removing: str
             )
           );
         })}
-        {removed != null && events.length > 0 && (
+        {removed != null && kept.length > 0 && (
           <Card gap={8}>
             <CardTitle>Still in your invitations</CardTitle>
-            {events.map((event) => {
-              const ids = kept.filter((id) => INVITATIONS[id].event === event);
-              const [first] = ids;
-
-              return (
-                first != null && (
-                  <Words key={event} line={1.4}>
-                    {`${eventOf(first).name}${ids.length > 1 ? `, ${ids.length} invitations` : ''}`}
-                  </Words>
-                )
-              );
-            })}
+            {eventsListed(state).map((event) => (
+              <Words key={event} line={1.4}>
+                {eventLine(state, event)}
+              </Words>
+            ))}
           </Card>
         )}
       </Page>
@@ -178,7 +181,7 @@ export function ContactsScreen({ done, removing }: { done: string; removing: str
             {`Remove ${asked?.value ?? ''}?`}
           </Words>
           {goes.length === 0 ? (
-            <Quiet>No invitation was saved with it, so your list stays the same.</Quiet>
+            <Quiet>No invitation was saved with it.</Quiet>
           ) : (
             <>
               <Quiet>
@@ -198,11 +201,7 @@ export function ContactsScreen({ done, removing }: { done: string; removing: str
             </>
           )}
           <Quiet size={15}>
-            {`${
-              goes.length === 0
-                ? ''
-                : `Your ${goes.length === 1 ? 'answer stays' : 'answers stay'} with the host. ${staying === 0 ? '' : `Your other ${staying === 1 ? 'invitation stays' : `${staying} invitations stay`} here. `}`
-            }We’ll check it’s you with your passkey.`}
+            {`${stays(goes.length, staying)}We’ll check it’s you with your passkey.`}
           </Quiet>
           <Button label="Keep it" kind="text" onPress={() => setOpen(false)} />
           <Button

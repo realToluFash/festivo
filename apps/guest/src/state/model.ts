@@ -62,11 +62,12 @@ export interface GuestState {
   moment: Moment;
   link: Link;
   saved: readonly InvitationId[];
+  /** Ireti's invitation was opened from its link and is not saved yet. */
+  waiting: boolean;
   withdrawing: InvitationId | null;
   answers: Readonly<Record<InvitationId, Answer>>;
   draft: Draft | null;
   alerts: PhoneAlerts;
-  asked: boolean;
   muted: readonly EventId[];
   contacts: readonly Contact[];
   devices: number;
@@ -242,6 +243,7 @@ export const START: GuestState = {
   moment: 'before',
   link: 'online',
   saved: [...UPCOMING, ...PAST],
+  waiting: false,
   withdrawing: null,
   answers: {
     ireti: answer('coming', true, 'No nuts (allergy)'),
@@ -253,7 +255,6 @@ export const START: GuestState = {
   },
   draft: null,
   alerts: 'on',
-  asked: true,
   muted: ['dinner'],
   contacts: [
     { id: 'home', kind: 'mail', value: IRETI_SENT_TO, verified: true, holds: ['ireti', 'wedding'] },
@@ -296,7 +297,7 @@ export const START: GuestState = {
   notSent: null,
   paused: false,
   quiet: false,
-  offerClosed: false,
+  offerClosed: true,
   recovery: FIRST_CODE,
   failNext: null,
 };
@@ -323,7 +324,6 @@ export const NOTHING_SAVED: GuestState = {
   ...START,
   saved: [],
   alerts: 'off',
-  asked: false,
   muted: [],
   contacts: [],
   devices: 1,
@@ -526,11 +526,25 @@ export function saveIreti(state: GuestState): GuestState {
   return {
     ...state,
     saved,
+    waiting: false,
     contacts: contacts.map((contact) =>
       sameContact(contact.value, IRETI_SENT_TO) && !contact.holds.includes('ireti')
         ? { ...contact, holds: [...contact.holds, 'ireti'] }
         : contact,
     ),
+  };
+}
+
+/** A phone that holds nothing gets what the profile already keeps, and the waiting invitation stays unsaved. */
+export function openProfile(state: GuestState): GuestState {
+  if (!state.waiting || state.saved.length > 0) return state;
+
+  return {
+    ...state,
+    saved: START.saved.filter((id) => id !== 'ireti'),
+    contacts: START.contacts,
+    muted: START.muted,
+    devices: START.devices,
   };
 }
 
@@ -549,6 +563,18 @@ export const eventsListed = (state: GuestState): readonly EventId[] => [
 
 export function bothInvitations(state: GuestState, event: EventId): boolean {
   return upcoming(state).filter((id) => INVITATIONS[id].event === event).length > 1;
+}
+
+export function eventLine(state: GuestState, event: EventId): string {
+  const { name } = EVENTS[event];
+  const isHere = (id: InvitationId) => INVITATIONS[id].event === event;
+  const held = upcoming(state).filter(isHere);
+  if (held.length > 1) return `${name}, ${held.length} invitations`;
+  const [only] = held;
+
+  return only != null && UPCOMING.filter(isHere).length > 1
+    ? `${name}, ${INVITATIONS[only].party}`
+    : name;
 }
 
 export const alertsLine: Readonly<Record<PhoneAlerts, string>> = {

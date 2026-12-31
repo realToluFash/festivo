@@ -9,6 +9,7 @@ import {
   contactProblem,
   DRAFT_MESSAGE,
   draftReady,
+  eventLine,
   FIRST_CODE,
   type GuestState,
   hasCode,
@@ -17,6 +18,7 @@ import {
   NEW_ADDRESS,
   NOTHING_SAVED,
   ON_THE_DAY,
+  openProfile,
   partyNow,
   peopleOf,
   reconnect,
@@ -160,6 +162,17 @@ describe('emails and phone numbers', () => {
     expect(upcoming(removeContact(START, 'home'))).toEqual(['bisi', 'dinner']);
   });
 
+  it('say which of two invitations to an event stayed', () => {
+    expect(eventLine(START, 'wedding')).toBe('Adaeze & Tunde’s wedding, 2 invitations');
+    expect(eventLine(removeContact(START, 'home'), 'wedding')).toBe(
+      'Adaeze & Tunde’s wedding, Bisi Adeyemi',
+    );
+    expect(eventLine(removeContact(START, 'uk'), 'wedding')).toBe(
+      'Adaeze & Tunde’s wedding, Folake & Dapo Adeyemi',
+    );
+    expect(eventLine(START, 'dinner')).toBe('The Harcourt Foundation dinner');
+  });
+
   it('name only invitations still on the list', () => {
     const home = START.contacts[0];
     if (home == null) throw new Error('No contact');
@@ -214,6 +227,15 @@ describe('a new profile', () => {
     expect(state.answers.ireti).toMatchObject({ guest: false, on: 'today' });
     expect(verifiedCount(state)).toBe(1);
     expect(verifiedCount(NOTHING_SAVED)).toBe(0);
+  });
+
+  it('is not what opening an existing one gives: the others are there, and the waiting one is not saved', () => {
+    const opened = openProfile({ ...NOTHING_SAVED, waiting: true });
+
+    expect(upcoming(opened)).toEqual(['wedding', 'bisi', 'dinner']);
+    expect(opened.waiting).toBe(true);
+    expect(saveIreti(opened)).toMatchObject({ waiting: false, saved: START.saved });
+    expect(openProfile(START)).toBe(START);
   });
 
   it('takes its recovery code however it is typed', () => {

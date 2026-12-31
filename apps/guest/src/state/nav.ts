@@ -77,9 +77,19 @@ export const backTo = (screen: GuestScreen, params?: GuestParams): void =>
   router.dismissTo(guestHref(screen, params));
 
 /** The one screen open, so Back finds nothing of what came before it. */
-export function startAt(screen: GuestScreen): void {
+export function startAt(screen: GuestScreen, params?: GuestParams): void {
   if (router.canDismiss()) router.dismissAll();
-  swap(screen);
+  swap(screen, params);
+}
+
+/** Into an open profile: the invitation waiting to be saved, or what the guest came for with the list under it. */
+export function enter(waiting: boolean, then: GuestScreen = 'list'): void {
+  if (waiting) {
+    startAt('save');
+    return;
+  }
+  startAt('list');
+  if (then !== 'list') go(then);
 }
 
 /** `beside`: the list draws the invitation next to it, so it is no screen of its own. `open`: it is under this screen. */
