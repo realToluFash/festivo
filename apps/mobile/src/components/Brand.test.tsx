@@ -17,7 +17,11 @@ vi.mock('react-native', () => ({
   StyleSheet: { create: (styles: unknown) => styles },
   View: ({ children, ...props }: { children?: React.ReactNode }) => {
     native.views.push(props);
-    return children;
+    return props['importantForAccessibility' as keyof typeof props] === 'no-hide-descendants' ? (
+      <div data-hidden>{children}</div>
+    ) : (
+      children
+    );
   },
 }));
 vi.mock('react-native-svg', () => ({ default: () => null, G: () => null, Path: () => null }));
@@ -26,7 +30,9 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => k
 vi.mock('../layout/useWindowDimensions.ts', () => ({ useWindowDimensions: () => ({}) }));
 vi.mock('../layout/useLayout.ts', () => ({ useNameLines: () => 1 }));
 vi.mock('../kit/eventsList.ts', () => ({ cardTags: () => [{ word: 'Happening now' }] }));
-vi.mock('./Text.tsx', () => ({ Text: () => null }));
+vi.mock('./Text.tsx', () => ({
+  Text: ({ children }: { children?: React.ReactNode }) => children,
+}));
 vi.mock('./EventMesh.tsx', () => ({ EventMesh: () => null, eventColour: () => '' }));
 vi.mock('./EventThumb.tsx', () => ({ EventThumb: () => null }));
 vi.mock('./Glyph.tsx', () => ({ Glyph: () => null }));
@@ -63,11 +69,24 @@ it('leaves the logo elsewhere as it was', () => {
   expect(logoIn(<Brand height={24} />)).toMatchObject({ accessible: true });
 });
 
-it("leaves the sidebar's event card, which opens nothing, to TalkBack too", () => {
+function drawCard() {
   const event = { name: 'Owambe' } as unknown as Parameters<typeof SidebarEventCard>[0]['event'];
-  renderToStaticMarkup(<SidebarEventCard event={event} now={new Date(0)} />);
+  const drawn = renderToStaticMarkup(<SidebarEventCard event={event} now={new Date(0)} />);
   const card = native.views.find((props) => props['testID'] === 'event.side.card');
+
+  return { drawn, card };
+}
+
+it("leaves the sidebar's event card, which opens nothing, to TalkBack too", () => {
+  const { card } = drawCard();
 
   expect(card).toMatchObject({ screenReaderFocusable: true });
   expect(card).not.toHaveProperty('accessible');
+});
+
+it("says the sidebar's event card once, its drawn name and status hidden (sc-223578)", () => {
+  const { drawn, card } = drawCard();
+
+  expect(card).toMatchObject({ accessibilityLabel: 'Owambe. Happening now' });
+  expect(drawn).toBe('<div data-hidden="true">OwambeHappening now</div>');
 });
