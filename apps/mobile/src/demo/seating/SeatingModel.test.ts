@@ -1227,6 +1227,16 @@ describe('adding, placing and deleting', () => {
     }
   });
 
+  it.each(['placing', 'placingFree'] as const)(
+    'opens %s with no table drawn and nothing saving before the tap',
+    (state) => {
+      for (const layout of ['landscape', 'portrait'] as const) {
+        const m = startOf(state, layout);
+        expect([m.placing, m.ghost, m.save]).toEqual(['round', null, 'saved']);
+      }
+    },
+  );
+
   it('leaves the bar alone when Snap to grid turns with nothing being placed', () => {
     expect(run(pad, { type: 'snap' }).bar).toEqual(pad.bar);
   });
