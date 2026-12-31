@@ -457,6 +457,31 @@ final class MemberActionsTest extends ApiTestCase
     }
 
     #[Test]
+    public function suspendingSomebodyAlreadyRemovedChangesNothingAndTheirRowSaysWhoRemovedThem(): void
+    {
+        $bisi = $this->member('bisi@ire.events', 'Bisi Adeyemi', SeededRole::Admin);
+        $chidi = $this->member('chidi@ire.events', 'Chidi Okoro', SeededRole::Member, withOwn: true);
+        $path = $this->path('/members/' . $this->membershipOf($chidi));
+        $this->as($bisi, 'DELETE', $path);
+        self::assertSame(204, $this->statusCode());
+        self::drainNotifications();
+
+        $refused = $this->as($this->owner, 'POST', $path . '/suspend');
+        self::assertSame(404, $this->statusCode(), Json\encode($refused));
+        self::assertSame([], $this->subjectsTo('chidi@ire.events'));
+        self::assertSame(0, $this->audited(MemberSuspension::SUSPENDED));
+
+        $member = Type\shape([
+            'status' => Type\string(),
+            'former' => Type\string(),
+            'history' => Type\vec(Type\shape(['to' => Type\string(), 'by' => Type\shape(['name' => Type\string()], true)], true)),
+        ], true)->coerce($this->as($this->owner, 'GET', $path)['member'] ?? null);
+        self::assertSame(['left_or_removed', 'removed'], [$member['status'], $member['former']]);
+        self::assertSame(['left_or_removed', 'Bisi Adeyemi'], [Iter\last($member['history'])['to'] ?? null, Iter\last($member['history'])['by']['name'] ?? null]);
+        self::assertNotContains('suspended', Vec\map($member['history'], static fn (array $step): string => $step['to']));
+    }
+
+    #[Test]
     public function restoringWaitsForAFreeSeatOnThePlanAndSuspendingFreesOne(): void
     {
         self::service(ScriptedHardLimits::class)->enforce();
