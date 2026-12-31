@@ -24,6 +24,7 @@ import { GUEST_TABLE_PAGES } from './guestTable.ts';
 import { WALLET_PAGES } from './wallet.ts';
 import { GUEST_KITCHEN_PAGES } from './guestKitchen.ts';
 import { GUEST_NOTE_PAGES } from './guestNote.ts';
+import { GUEST_DATES_PAGES } from './guestDates.ts';
 import { GUEST_CHANGE_PAGES } from './guestChange.ts';
 import { GUEST_PARTY_PAGES } from './guestCompanions.ts';
 import { GUEST_HOUSEHOLD_PAGES } from './guestHouseholdAnswer.ts';
@@ -105,6 +106,7 @@ describe('the guest’s own page, A · The cover card (sc-31306)', () => {
         ...GUEST_DAY_PAGES,
         ...GUEST_PROGRAMME_PAGES,
         ...GUEST_NOTE_PAGES,
+        ...GUEST_DATES_PAGES,
         ...GUEST_CHANGE_PAGES,
         ...GUEST_TABLE_PAGES,
         ...WALLET_PAGES,
