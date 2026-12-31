@@ -5,14 +5,22 @@ import { OverviewStagesScreen } from '../../src/demo/overviewStages/StageScreen.
 import { opensAtEnd, stageStateOf } from '../../src/demo/overviewStages/overviewStagesRules.ts';
 
 export default function DemoOverviewStages() {
-  const { state, at, event, list } = useLocalSearchParams<{
+  const { state, at, event, list, n } = useLocalSearchParams<{
     state?: string;
     at?: string;
     event?: string;
     list?: string;
+    n?: string;
   }>();
   const id = typeof event === 'string' ? event : null;
-  useFromList(id, list);
+  useFromList(id, list, n);
 
-  return <OverviewStagesScreen state={stageStateOf(state)} atEnd={opensAtEnd(at)} event={id} />;
+  return (
+    <OverviewStagesScreen
+      key={`${list ?? ''}.${n ?? ''}`}
+      state={stageStateOf(state)}
+      atEnd={opensAtEnd(at)}
+      event={id}
+    />
+  );
 }

@@ -24,6 +24,10 @@ const drawn = vi.hoisted(() => ({
   boxes: [] as unknown[],
   top: 0,
   textScale: 0,
+  aimed: false,
+  statusRef: { current: null },
+  coverRef: null as unknown,
+  open: (_to: string): void => undefined,
 }));
 
 vi.mock('expo-router', () => ({
@@ -67,14 +71,34 @@ vi.mock('./StageForms.tsx', () => ({
 vi.mock('../makeLiveQuestion/MakeLiveQuestion.tsx', () => ({ MakeLiveQuestion: () => null }));
 vi.mock('../../components/ReadOut.tsx', () => ({}));
 vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 0, tabBarFoot: () => 0 }));
-vi.mock('./StageCards.tsx', () => ({}));
-vi.mock('./StageCover.tsx', () => ({}));
+vi.mock('./StageCards.tsx', () => ({
+  ...{ ComingUpCard: () => null, FiguresCard: () => null },
+  NeedsCard: ({ open }: { open: (to: string) => void }) => {
+    drawn.open = open;
+
+    return null;
+  },
+}));
+vi.mock('./StageCover.tsx', () => ({
+  StageCover: ({ statusRef }: { statusRef: unknown }) => {
+    drawn.coverRef = statusRef;
+
+    return null;
+  },
+}));
 vi.mock('./StageCovering.tsx', () => ({
   useCovering: () => ({ panel: null }),
   useVisitEvent: ({ told }: Seen) => ({ told, setTold: () => undefined, bar: null }),
 }));
-vi.mock('./StageDoors.tsx', () => ({}));
+vi.mock('./StageDoors.tsx', () => ({ DoorsCard: () => null, GuestsCard: () => null }));
 vi.mock('./StageMarks.tsx', async () => ({ Grown: (await import('react')).createContext(1) }));
+vi.mock('./StageStanding.tsx', () => ({
+  StageStanding: () => null,
+  useResume: () => ({
+    ...{ busy: false, statusRef: drawn.statusRef },
+    aimedAtResume: () => drawn.aimed,
+  }),
+}));
 vi.mock('./StageToast.tsx', () => ({}));
 vi.mock('./StageFrame.tsx', () => ({
   StageFrame: (props: ComponentProps<typeof StageFrame>) => {
@@ -91,7 +115,7 @@ let root: Root;
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   Object.assign(drawn, { frame: null, href: null, routes: [], dismissed: 0 });
-  Object.assign(drawn, { layout: 'phone', boxes: [] });
+  Object.assign(drawn, { layout: 'phone', boxes: [], aimed: false, coverRef: null });
   root = createRoot(document.createElement('div'));
 });
 
@@ -148,4 +172,27 @@ it('draws a state with a window as any other on an iPad', () => {
   act(() => root.render(<OverviewStagesScreen state="setupNameKept" atEnd={false} event={null} />));
 
   expect([drawn.top, drawn.textScale]).toEqual([59, 1.25]);
+});
+
+const drawPage = () => {
+  act(() => root.render(<OverviewStagesScreen state="planning" atEnd={false} event={null} />));
+  const { children } = frame();
+  act(() => root.render(children));
+};
+
+it('opens nothing from a tap that was aimed at Resume, and what is tapped otherwise (sc-204075)', () => {
+  drawPage();
+  drawn.aimed = true;
+  act(() => drawn.open('guests'));
+  expect(drawn.href).toBeNull();
+
+  drawn.aimed = false;
+  act(() => drawn.open('guests'));
+  expect(drawn.href).not.toBeNull();
+});
+
+it('gives the cover the place a screen reader is taken to once Resume lands (sc-204075)', () => {
+  drawPage();
+
+  expect(drawn.coverRef).toBe(drawn.statusRef);
 });

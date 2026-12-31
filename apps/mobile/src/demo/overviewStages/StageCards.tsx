@@ -353,7 +353,7 @@ function NeedLine({
           {row.title}
         </Words>
         {row.parts != null ? (
-          <DottedParts parts={row.parts} size={14} />
+          <DottedParts parts={row.parts} size={14} {...(row.late === true && LATE)} />
         ) : (
           row.line != null && (
             <Words size={14} line={1.35} ink={SECONDARY} figures>
@@ -452,6 +452,7 @@ function NeedLine({
 }
 
 const CHEVRON = 18;
+const LATE = { weight: 'semibold', after: 'regular', firstInk: tokens.colorInk } as const;
 
 const STEP: Record<SetUpStep, { label: string; glyph: StageGlyph | null; opens: Destination }> = {
   makeLive: { label: WORDS.makeLive, glyph: null, opens: 'makeLive' },

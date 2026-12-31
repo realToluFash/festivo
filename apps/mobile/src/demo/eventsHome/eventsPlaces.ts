@@ -48,10 +48,8 @@ export function useEventsPlaces(
       event: (event, pressed) => goIn(event, pressed, () => overviewWay(event, state)),
       replies: (event, replies, pressed) =>
         goIn(event, pressed, () => repliesWay(event, replies, state)),
-      step: (event, step, pressed) => {
-        if (step.kind === 'paused') tell(`The demo does not resume ${event.name} yet.`);
-        else goIn(event, pressed, (told) => stepWay(event, step, told, state));
-      },
+      step: (event, step, pressed) =>
+        goIn(event, pressed, (told) => stepWay(event, step, told, state)),
       enquiries: (pressed) => go('/demo/enquiries', pressed),
       create: (pressed) => go(newEventFrom('events'), pressed),
     };

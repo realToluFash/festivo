@@ -143,6 +143,7 @@ export function EventsHomeScreen({
     now: new Date(start.at),
     reads: start.reads,
     can: start.can,
+    resumeFails: start.resumeFails,
   });
   const goes = useEventsPlaces(phone, tell, list, asListed);
   const may = place == null ? start.can.create : place.role !== 'Member';
@@ -178,7 +179,7 @@ export function EventsHomeScreen({
   const asked = useEventsReads(start, can, live, beforeChange);
   const { reads } = asked;
   useLayoutEffect(() => {
-    asListed.current = { now, reads, can };
+    asListed.current = { now, reads, can, resumeFails: start.resumeFails };
   });
   const load = holds ? asked.load : 'loaded';
 

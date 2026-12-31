@@ -9,6 +9,7 @@ import {
   type Visit,
   joined,
   keepVisit,
+  onVisit,
   visitNow,
 } from '../overviewStages/overviewStagesVisit.ts';
 import { type ListEvent, VIOLET, dueOn } from './eventsHomeSample.ts';
@@ -68,7 +69,7 @@ export interface AsLeft {
   read: readonly string[];
 }
 
-/** The list's events as their own pages left them, and the one made over the page with them. Another demo's look at an event starts the visit again, so the list's own is put back as the page is. */
+/** The list's events as their own pages left them, and the one made over the page with them. Another demo's look at an event starts the visit again, so the list's own is put back as the page is. What lands with the list in front, as a Resume pressed before leaving, is shown there too. */
 export function useAsLeft(events: readonly ListEvent[], state: string): AsLeft {
   const [list] = useState<FromList>(() => ({ state }));
   const [before] = useState(madeNow);
@@ -86,6 +87,13 @@ export function useAsLeft(events: readonly ListEvent[], state: string): AsLeft {
         setSeen(left.current.events);
       }
       if (left.current != null) keepVisit(left.current);
+
+      return onVisit(() => {
+        const now = visitNow();
+        if (now.list !== list) return;
+        left.current = now;
+        setSeen(now.events);
+      });
     }, [before, list]),
   );
 
