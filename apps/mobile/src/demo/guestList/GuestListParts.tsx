@@ -408,16 +408,22 @@ export function SearchField({
   value,
   onChange,
   field,
+  onFocused,
   fits,
 }: {
   value: string;
   onChange: (typed: string) => void;
   field?: RefObject<TextInputInstance | null>;
+  onFocused?: (focused: boolean) => void;
   /** In an iPad's rows at larger text: the width it needs beside the filter, and its words then grow as all others do. */
   fits?: number;
 }) {
   const { WORDS } = useListWords();
   const [focused, setFocused] = useState(false);
+  const turns = (on: boolean) => {
+    setFocused(on);
+    onFocused?.(on);
+  };
   const box = useRef<ViewInstance>(null);
   const watch = useFocusedFieldWatch(box);
   const grown = useTextScale();
@@ -440,8 +446,8 @@ export function SearchField({
         ref={field}
         value={value}
         onChangeText={onChange}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
+        onFocus={() => turns(true)}
+        onBlur={() => turns(false)}
         hint={WORDS.find}
         size={17 * scale}
         ink={SECONDARY}

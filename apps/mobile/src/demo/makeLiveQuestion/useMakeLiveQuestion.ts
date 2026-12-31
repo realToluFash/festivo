@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { SETTLED_MS } from '../../components/Screen.tsx';
 import { MAKING_MS } from '../events/MakeLive.ts';
 import { type Ask, type Outcome, reduceAsk } from './makeLiveQuestionRules.ts';
 
@@ -12,6 +13,8 @@ export function useMakeLiveQuestion(start: Ask, makes: () => Outcome) {
   const now = useRef(start);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const request = useRef(makes);
+  const openedAt = useRef(0);
+  const again = useRef(false);
 
   useEffect(() => {
     request.current = makes;
@@ -19,7 +22,18 @@ export function useMakeLiveQuestion(start: Ask, makes: () => Outcome) {
   const act = useCallback((one: Parameters<typeof reduceAsk>[1]) => {
     now.current = reduceAsk(now.current, one);
     setAsk(now.current);
+
+    return now.current;
   }, []);
+  const opens = useCallback(() => {
+    openedAt.current = Date.now();
+    act({ do: 'open' });
+  }, [act]);
+  useEffect(() => {
+    if (ask.at !== 'closed' || !again.current) return;
+    again.current = false;
+    opens();
+  }, [ask, opens]);
   const asks = useCallback(
     (ms: number) => {
       timer.current = setTimeout(() => {
@@ -39,7 +53,13 @@ export function useMakeLiveQuestion(start: Ask, makes: () => Outcome) {
 
   return {
     ask,
-    open: () => act({ do: 'open' }),
+    open: () => {
+      if (now.current.at === 'closed') opens();
+      else if (Date.now() - openedAt.current >= SETTLED_MS) {
+        // The page takes no press under an open window, so this one has gone. The next is a window of its own.
+        again.current = act({ do: 'keep' }).at === 'closed';
+      }
+    },
     keep: () => act({ do: 'keep' }),
     confirm: () => {
       if (now.current.at !== 'asking' && now.current.at !== 'failed') return;
