@@ -8,7 +8,11 @@ const SAYS: Readonly<Record<StateKey, readonly [title: string, what: string]>> =
   'event-date': ['An event’s start', 'Under its city’s time, in a month of six weeks'],
   'event-date-long-title': [
     'A title that does not fit',
-    'Upright it scrolls with the calendar; turned, the calendar makes room for it',
+    'It scrolls with the calendar; turned, only where the calendar cannot make room for it',
+  ],
+  'event-date-longest-day': [
+    'A long date by the button',
+    'Wednesday 30 September, scrolled to its end where it scrolls',
   ],
 };
 

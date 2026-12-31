@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { type ReactNode, act, useEffect } from 'react';
+import { type ReactNode, act, useContext, useEffect } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { TitleCap } from '../../components/Text.tsx';
 import { shell } from '../addingGuests/drawnForTests.tsx';
 import { type Begins, LinkOpens, linkOpening, useLinkedPress } from './linkOpens.ts';
 import { type Picking, PickerLayer, rememberOpener } from './MomentPick.tsx';
@@ -20,6 +21,9 @@ const ios = vi.hoisted(() => ({
   focus: [] as unknown[],
   cards: [] as { width?: number }[],
   swipesBack: [] as [string, boolean | undefined][],
+  /** The title’s cap over each of the card’s words, and whether it has a limit of its own. */
+  caps: [] as (number | null)[],
+  most: [] as boolean[],
 }));
 
 vi.mock('react-native', async () => {
@@ -101,9 +105,24 @@ vi.mock('../../components/screenReaderFocus.ts', () => ({
   moveScreenReaderFocus: (view: unknown) => ios.focus.push(view),
 }));
 vi.mock('../../components/settingsShell.ts', async () => (await drawn()).SHELL);
-vi.mock('../../components/Title.tsx', async () => ({ WholeWords: (await drawn()).Drawn }));
+vi.mock('../../components/Text.tsx', async () => ({
+  TitleCap: (await import('react')).createContext<number | null>(null),
+}));
 vi.mock('../coverEditor/CoverEditorKit.tsx', async () => (await drawn()).KIT);
-vi.mock('../overviewStages/StageMarks.tsx', async () => (await drawn()).MARKS);
+vi.mock('../overviewStages/StageMarks.tsx', async () => {
+  const { MARKS } = await drawn();
+  const { TitleCap: Cap } = await import('../../components/Text.tsx');
+
+  return {
+    ...MARKS,
+    Words: (props: Parameters<typeof MARKS.Words>[0]) => {
+      ios.caps.push(useContext(Cap));
+      ios.most.push('maxFontSizeMultiplier' in props);
+
+      return <MARKS.Words {...props} />;
+    },
+  };
+});
 vi.mock('../Measured.tsx', () => ({
   Measured: ({ children }: { children: ReactNode }) => <aside data-unheard>{children}</aside>,
 }));
@@ -145,7 +164,10 @@ const lines = (title: number, days = 1) => {
   for (const at of [0, 1]) {
     shell.tall[`${ID}.measured.title.${at}`] = title * 48;
     shell.tall[`${ID}.measured.day.${at}`] = days * 38;
+    shell.tall[`${ID}.measured.longest.${at}`] = days * 38;
+    shell.tall[`${ID}.measured.button.${at}`] = 51;
   }
+  shell.tall[`${ID}.measured.title.over`] = title * 48;
 };
 /** The phone held so, at the largest text. */
 const hold = (window: typeof UPRIGHT) => {
@@ -195,6 +217,8 @@ beforeEach(() => {
     focus: [],
     cards: [],
     swipesBack: [],
+    caps: [],
+    most: [],
   });
   Object.assign(shell, { layout: 'phone', textScale: 3.571, tall: {}, wentTo: [] });
   shell.body = { room: 327, content: 454 };
@@ -278,6 +302,63 @@ describe('the calendar’s width', () => {
   });
 });
 
+it('grows with the reader’s text, over a page that holds its own words down', () => {
+  shown = { picking: {} };
+  hold(TURNED);
+  act(() =>
+    root.render(
+      <TitleCap.Provider value={43}>
+        <PickerLayer
+          picking={{ title: 'Reply by', mode: 'date', field: EMPTY, opensOn: TODAY, take }}
+          locale="en-GB"
+          onClose={closed}
+        />
+      </TitleCap.Provider>,
+    ),
+  );
+  expect(ios.caps.length).toBeGreaterThan(0);
+  expect(new Set(ios.caps)).toEqual(new Set([null]));
+  expect(new Set(ios.most)).toEqual(new Set([false]));
+});
+
+describe('a title with no room beside the calendar', () => {
+  const inCalendar = () => at(`${ID}.scroll`)?.contains(at(`${ID}.title`)) ?? false;
+
+  it('scrolls with the calendar, and the day and the button stay out of it', () => {
+    hold(TURNED);
+    open();
+    expect(inCalendar()).toBe(false);
+
+    lines(2, 5);
+    shell.tall[`${ID}.measured.title.over`] = 2 * 80;
+    draw();
+    expect(inCalendar()).toBe(true);
+    expect(at(`${ID}.titleRoom`)).toBeNull();
+    expect(at(`${ID}.scroll`)?.contains(at(`${ID}.day`))).toBe(false);
+    expect(at(`${ID}.scroll`)?.contains(at('events.pick.done'))).toBe(false);
+    expect(whole()).toHaveLength(2 + 7);
+  });
+
+  it('is placed by the longest day, so choosing one moves nothing', () => {
+    hold(TURNED);
+    lines(2);
+    for (const one of [0, 1]) shell.tall[`${ID}.measured.longest.${one}`] = 5 * 38;
+    open();
+    expect(inCalendar()).toBe(true);
+    shell.wentTo = [];
+    tapDay('2026-10-25');
+    expect(inCalendar()).toBe(true);
+    expect(shell.wentTo).toEqual([]);
+  });
+});
+
+it('says a date in figures as the field writes it, and lets it break after a separator', () => {
+  hold(TURNED);
+  open({ written: () => '15/11/2026' });
+  expect(day()).toBe('15/\u200B11/\u200B2026');
+  expect(at(`${ID}.day`)?.getAttribute('aria-label')).toBe('15/11/2026');
+});
+
 describe('as it opens', () => {
   const hidden = () => at(`${ID}.card`)?.dataset.unseen;
 
@@ -330,8 +411,8 @@ describe('the day by the button', () => {
     draw();
     expect(day()).toBe('Sat, 24 Oct 2026');
 
-    open({ written: (one) => `on ${one}` });
-    expect(day()).toBe('on 2026-10-24');
+    open({ written: () => 'le 24 octobre' });
+    expect(day()).toBe('le 24 octobre');
   });
 
   it('is said as it changes there, and not as the card opens or the phone is turned', () => {

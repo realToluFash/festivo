@@ -18,7 +18,7 @@ it('has every state in every language on the list of boards, at the route it nam
   expect(new Set(DATE_PICKER_BOARDS.map(({ title }) => title)).size).toBe(4 * STATE_KEYS.length);
   expect(DATE_PICKER_BOARDS[0]?.href).toBe('/demo/date-picker?state=opens');
   expect(DATE_PICKER_BOARDS.at(-1)?.href).toBe(
-    '/demo/date-picker?state=event-date-long-title&words=pt',
+    '/demo/date-picker?state=event-date-longest-day&words=pt',
   );
   expect(existsSync(new URL('../../../app/demo/date-picker.tsx', import.meta.url))).toBe(true);
 });

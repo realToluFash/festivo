@@ -17,27 +17,31 @@ import { DayChoiceView } from '../../../modules/day-choice/index.ts';
 import type { Picking as AppPicking } from '../../components/MomentPick.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { useShellLayout } from '../../components/settingsShell.ts';
-import { WholeWords } from '../../components/Title.tsx';
+import { TitleCap } from '../../components/Text.tsx';
 import { pickedDate, pickedInto, pickerValue } from '../../kit/eventForm.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { longestWordAt } from '../automaticMessages/longestWord.ts';
 import { LOOK, jewelled } from '../coverEditor/CoverEditorKit.tsx';
 import { Measured } from '../Measured.tsx';
-import { Words, useStacked, useTextScale } from '../overviewStages/StageMarks.tsx';
+import { Words, useTextScale } from '../overviewStages/StageMarks.tsx';
 import { Pressable } from '../pressedRow.tsx';
 import { Covers, Edges, useScrolled } from './CalendarScroll.tsx';
 import {
   AWAY,
-  BUTTON,
-  GROWS,
+  BUTTON_LEAST,
   OVER_BUTTON,
   SIDE,
   type Size,
   type Tall,
   bandsOf,
+  breakable,
   calendarExpected,
   columnsOf,
+  isBeside,
   layOut,
+  longestDay,
+  overCalendar,
+  partsOf,
 } from './datePickerRules.ts';
 import { LinkOpens } from './linkOpens.ts';
 import { focusOpener } from './opener.ts';
@@ -55,51 +59,35 @@ const TITLE_LINE = 1.25;
 const WORDS = 15;
 const SHOWN_BY_MS = 500;
 
-/** The words over the calendar. From the first accessibility size they step down rather than break inside one. */
-function Title({ room, children }: { room: number; children: string }) {
-  const scale = Math.min(useTextScale(), GROWS);
-  const said = { accessible: true, accessibilityRole: 'header', testID: `${ID}.title` } as const;
-
-  return useStacked() ? (
-    <WholeWords
-      size={TITLE}
-      start={TITLE * scale}
-      room={room}
-      line={TITLE_LINE}
-      weight="bold"
-      style={styles.title}
-      {...said}
-    >
-      {children}
-    </WholeWords>
-  ) : (
-    <TitleWords {...said}>{children}</TitleWords>
-  );
+function Title(props: Omit<Parameters<typeof Words>[0], 'size'>) {
+  return <Words size={TITLE} line={TITLE_LINE} weight="bold" tracking={-0.01} {...props} />;
 }
 
-function TitleWords(props: Omit<Parameters<typeof Words>[0], 'size'>) {
-  return (
-    <Words
-      size={TITLE}
-      line={TITLE_LINE}
-      weight="bold"
-      tracking={-0.01}
-      maxFontSizeMultiplier={GROWS}
-      {...props}
-    />
-  );
-}
-
-function Day(props: Omit<Parameters<typeof Words>[0], 'size'>) {
+function Day({
+  children,
+  ...props
+}: Omit<Parameters<typeof Words>[0], 'size' | 'children'> & { children: string }) {
   return (
     <Words
       size={WORDS}
       line={1.2}
       weight="semibold"
       figures
-      maxFontSizeMultiplier={GROWS}
+      accessibilityLabel={children}
       {...props}
-    />
+    >
+      {breakable(children)}
+    </Words>
+  );
+}
+
+function DoneWords() {
+  const { t } = useTranslation();
+
+  return (
+    <Words size={WORDS} line={1.2} weight="semibold" ink={tokens.colorInkOnDark}>
+      {t('eventForm.pickerDone')}
+    </Words>
   );
 }
 
@@ -139,21 +127,33 @@ export function DatePickerCard({
   const [given, setGiven] = useState<Size | null>(null);
   const calendar = given ?? calendarExpected(screen, fontScale);
   const [talls, setTalls] = useState<Readonly<Record<string, number>>>({});
-  const size = TITLE * Math.min(useTextScale(), GROWS);
-  const line = size * TITLE_LINE;
+  const scale = useTextScale();
+  const line = TITLE * scale * TITLE_LINE;
   const columns = columnsOf(screen, fontScale, calendar.width);
+  const turned = isBeside(screen);
+  const [longest] = useState(() => longestDay(Number(next.date.slice(0, 4)), write));
+  const tallOf = (part: string) => talls[part] ?? 0;
   const measured: Tall[] = columns.map((wide) => ({
-    title: talls[`title.${wide}`] ?? 0,
-    day: talls[`day.${wide}`] ?? 0,
-    breaks: longestWordAt(size, title) > wide,
+    title: tallOf(`title.${wide}`),
+    // On its side the title’s place is the same for every day, or choosing one could move the calendar.
+    day: Math.max(tallOf(`day.${wide}`), turned ? tallOf(`longest.${wide}`) : 0),
+    button: tallOf(`button.${wide}`),
+    breaks:
+      longestWordAt(TITLE * scale, title) > wide ||
+      longestWordAt(WORDS * scale, partsOf(longest)) > wide,
   }));
-  const laid = layOut(screen, calendar, measured, line);
-  const { beside, scrolls, pad, gap, shows, writesDay } = laid;
-  const settled = given != null && measured.every((tall) => tall.title > 0);
+  const overWide = overCalendar(fontScale);
+  const laid = layOut(screen, calendar, measured, line, tallOf('title.over'));
+  const { beside, titleScrolls, scrolls, pad, gap, shows, writesDay } = laid;
+  const settled =
+    given != null &&
+    measured.every((tall) => tall.title > 0 && tall.button > 0) &&
+    (!turned || tallOf('title.over') > 0);
   const [shown, setShown] = useState(false);
   if (settled && !shown) setShown(true);
   const month = useMonthInView(next.date, locale, calendar);
-  const over = beside ? 0 : (measured[0]?.title ?? 0);
+  const over = !titleScrolls ? 0 : beside ? tallOf('title.over') : (measured[0]?.title ?? 0);
+  const content = (over === 0 ? 0 : over + gap) + calendar.height;
   const bands = bandsOf({
     title: over,
     gap,
@@ -167,7 +167,7 @@ export function DatePickerCard({
   const placed = useRef('');
   const [said, setSaid] = useState<string | null>(null);
   const covered = scrolls && given != null && !month.wheels;
-  const end = begins?.atEnd === true && scrolls && shows != null ? calendar.height - shows : 0;
+  const end = begins?.atEnd === true && scrolls && shows != null ? content - shows : 0;
 
   useReadOut(said, { quietAtMount: true });
   useNoSwipeBack();
@@ -179,13 +179,13 @@ export function DatePickerCard({
   useEffect(() => focusOpener, []);
   useEffect(() => link.letGo(), [link]);
   useEffect(() => {
-    const place = `${beside}.${scrolls}`;
+    const place = `${beside}.${scrolls}.${titleScrolls}`;
     if (!settled || placed.current === place) return;
     const y = placed.current === '' ? end : 0;
     placed.current = place;
     moveTo(y);
     scroll.current?.scrollTo({ y, animated: false });
-  }, [settled, beside, scrolls, end, moveTo]);
+  }, [settled, beside, scrolls, titleScrolls, end, moveTo]);
 
   const tell =
     (part: string) =>
@@ -211,142 +211,160 @@ export function DatePickerCard({
       }}
     />
   );
-  const column = columns[laid.column] ?? 0;
-  const heading = <Title room={column}>{title}</Title>;
+  const heading = (
+    <Title accessible accessibilityRole="header" testID={`${ID}.title`}>
+      {title}
+    </Title>
+  );
 
   return (
-    <View
-      style={[StyleSheet.absoluteFill, styles.scrim]}
-      accessibilityViewIsModal
-      onAccessibilityEscape={dismiss}
-      testID={ID}
-    >
-      <Scrim
-        style={StyleSheet.absoluteFill}
-        onPress={dismiss}
-        onAccessibilityTap={dismiss}
-        accessibilityRole="button"
-        accessibilityLabel={t(keeps ? 'eventForm.pickerDone' : 'toast.close')}
-        testID={`${ID}.outside`}
-      />
-      <View style={[styles.space, { minHeight: insets.top + AWAY }]} pointerEvents="none" />
+    <TitleCap.Provider value={null}>
       <View
-        style={[
-          styles.card,
-          { width: laid.width, paddingVertical: pad, gap },
-          beside && styles.cardBeside,
-          !shown && styles.unsettled,
-        ]}
-        collapsable={false}
-        testID={`${ID}.card`}
+        style={[StyleSheet.absoluteFill, styles.scrim]}
+        accessibilityViewIsModal
+        onAccessibilityEscape={dismiss}
+        testID={ID}
       >
-        {/* One calendar whichever way up the phone is: made again, it would open on the chosen day’s month. */}
+        <Scrim
+          style={StyleSheet.absoluteFill}
+          onPress={dismiss}
+          onAccessibilityTap={dismiss}
+          accessibilityRole="button"
+          accessibilityLabel={t(keeps ? 'eventForm.pickerDone' : 'toast.close')}
+          testID={`${ID}.outside`}
+        />
+        <View style={[styles.space, { minHeight: insets.top + AWAY }]} pointerEvents="none" />
         <View
           style={[
-            beside ? { width: Math.min(calendar.width, laid.calendarMost) } : styles.across,
-            shows != null && { height: shows },
+            styles.card,
+            { width: laid.width, paddingVertical: pad, gap },
+            beside && styles.cardBeside,
+            !shown && styles.unsettled,
           ]}
           collapsable={false}
+          testID={`${ID}.card`}
         >
-          <ScrollView
-            ref={scroll}
-            style={styles.scroll}
-            contentContainerStyle={{ gap }}
-            scrollEnabled={scrolls}
-            bounces={false}
-            showsVerticalScrollIndicator={false}
-            scrollEventThrottle={16}
-            onScroll={({ nativeEvent }) => moveTo(nativeEvent.contentOffset.y)}
-            testID={`${ID}.scroll`}
+          {/* One calendar whichever way up the phone is: made again, it would open on the chosen day’s month. */}
+          <View
+            style={[
+              beside ? { width: Math.min(calendar.width, laid.calendarMost) } : styles.across,
+              shows != null && { height: shows },
+            ]}
+            collapsable={false}
           >
-            {!beside && <View style={styles.sides}>{heading}</View>}
-            <View
-              key="calendar"
-              style={styles.calendar}
-              collapsable={false}
-              onLayout={({ nativeEvent: { layout } }) => {
-                if (layout.height === 0) return;
-                setGiven((was) =>
-                  was?.width === layout.width && was.height === layout.height
-                    ? was
-                    : { width: layout.width, height: layout.height },
-                );
-              }}
-              {...month.touches}
-              testID={`${ID}.calendar`}
-            >
-              {DayChoiceView == null ? (
-                picker
-              ) : (
-                <DayChoiceView onChooseDay={() => setChosen(true)}>{picker}</DayChoiceView>
-              )}
-            </View>
-            {covered && (
-              <Covers {...{ bands, scrolled }} room={shows ?? 0} testID={`${ID}.cover`} />
-            )}
-          </ScrollView>
-          <Edges
-            {...{ bands, scrolled }}
-            on={covered}
-            room={shows ?? 0}
-            content={(over === 0 ? 0 : over + gap) + calendar.height}
-            testID={ID}
-          />
-        </View>
-        <View style={beside ? styles.column : [styles.foot, { gap }]}>
-          {beside && (
             <ScrollView
-              style={[styles.scroll, laid.titleMost != null && { maxHeight: laid.titleMost }]}
-              scrollEnabled={(measured[laid.column]?.title ?? 0) > (laid.titleMost ?? 0)}
-              testID={`${ID}.titleRoom`}
+              ref={scroll}
+              style={styles.scroll}
+              contentContainerStyle={{ gap }}
+              scrollEnabled={scrolls}
+              bounces={false}
+              showsVerticalScrollIndicator={false}
+              scrollEventThrottle={16}
+              onScroll={({ nativeEvent }) => moveTo(nativeEvent.contentOffset.y)}
+              testID={`${ID}.scroll`}
             >
-              {heading}
-            </ScrollView>
-          )}
-          <View style={beside ? styles.dayAndButton : { gap }}>
-            {writesDay && (
-              <Day accessible testID={`${ID}.day`}>
-                {write(next.date)}
-              </Day>
-            )}
-            <Pressable
-              onPress={done}
-              style={({ pressed }) => [
-                styles.done,
-                jewelled('violet', 18),
-                pressed && styles.pressed,
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel={t('eventForm.pickerDone')}
-              testID="events.pick.done"
-            >
-              <Words
-                size={WORDS}
-                line={1.2}
-                weight="semibold"
-                ink={tokens.colorInkOnDark}
-                maxFontSizeMultiplier={GROWS}
+              {titleScrolls && (
+                <View style={beside ? { width: overWide } : styles.sides}>{heading}</View>
+              )}
+              <View
+                key="calendar"
+                style={styles.calendar}
+                collapsable={false}
+                onLayout={({ nativeEvent: { layout } }) => {
+                  if (layout.height === 0) return;
+                  setGiven((was) =>
+                    was?.width === layout.width && was.height === layout.height
+                      ? was
+                      : { width: layout.width, height: layout.height },
+                  );
+                }}
+                {...month.touches}
+                testID={`${ID}.calendar`}
               >
-                {t('eventForm.pickerDone')}
-              </Words>
-            </Pressable>
+                {DayChoiceView == null ? (
+                  picker
+                ) : (
+                  <DayChoiceView onChooseDay={() => setChosen(true)}>{picker}</DayChoiceView>
+                )}
+              </View>
+              {covered && (
+                <Covers {...{ bands, scrolled }} room={shows ?? 0} testID={`${ID}.cover`} />
+              )}
+            </ScrollView>
+            <Edges
+              {...{ bands, scrolled }}
+              on={covered}
+              room={shows ?? 0}
+              content={content}
+              testID={ID}
+            />
+          </View>
+          <View style={beside ? styles.column : [styles.foot, { gap }]}>
+            {!titleScrolls && (
+              <ScrollView
+                style={[styles.scroll, laid.titleMost != null && { maxHeight: laid.titleMost }]}
+                scrollEnabled={(measured[laid.column]?.title ?? 0) > (laid.titleMost ?? 0)}
+                testID={`${ID}.titleRoom`}
+              >
+                {heading}
+              </ScrollView>
+            )}
+            <View style={beside ? styles.dayAndButton : { gap }}>
+              {writesDay && (
+                <Day accessible testID={`${ID}.day`}>
+                  {write(next.date)}
+                </Day>
+              )}
+              <Pressable
+                onPress={done}
+                style={({ pressed }) => [
+                  styles.done,
+                  jewelled('violet', 18),
+                  pressed && styles.pressed,
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel={t('eventForm.pickerDone')}
+                testID="events.pick.done"
+              >
+                <DoneWords />
+              </Pressable>
+            </View>
           </View>
         </View>
+        <View style={[styles.space, { minHeight: insets.bottom + AWAY }]} pointerEvents="none" />
+        <Measured>
+          {columns.map((wide, at) => (
+            <View key={wide} style={{ width: wide }}>
+              <View onLayout={tell(`title.${wide}`)} testID={`${ID}.measured.title.${at}`}>
+                <Title>{title}</Title>
+              </View>
+              <View onLayout={tell(`day.${wide}`)} testID={`${ID}.measured.day.${at}`}>
+                <Day>{write(next.date)}</Day>
+              </View>
+              <View onLayout={tell(`longest.${wide}`)} testID={`${ID}.measured.longest.${at}`}>
+                <Day>{longest}</Day>
+              </View>
+              <View
+                style={styles.done}
+                onLayout={tell(`button.${wide}`)}
+                testID={`${ID}.measured.button.${at}`}
+              >
+                <DoneWords />
+              </View>
+            </View>
+          ))}
+          {turned && (
+            <View
+              style={{ width: overWide }}
+              onLayout={tell('title.over')}
+              testID={`${ID}.measured.title.over`}
+            >
+              <Title>{title}</Title>
+            </View>
+          )}
+        </Measured>
       </View>
-      <View style={[styles.space, { minHeight: insets.bottom + AWAY }]} pointerEvents="none" />
-      <Measured>
-        {columns.map((wide, at) => (
-          <View key={wide} style={{ width: wide }}>
-            <View onLayout={tell(`title.${wide}`)} testID={`${ID}.measured.title.${at}`}>
-              <TitleWords>{title}</TitleWords>
-            </View>
-            <View onLayout={tell(`day.${wide}`)} testID={`${ID}.measured.day.${at}`}>
-              <Day>{write(next.date)}</Day>
-            </View>
-          </View>
-        ))}
-      </Measured>
-    </View>
+    </TitleCap.Provider>
   );
 }
 
@@ -367,10 +385,9 @@ const styles = StyleSheet.create({
   calendar: { alignSelf: 'center' },
   column: { flex: 1, minWidth: 0, justifyContent: 'space-between', gap: 12 },
   foot: { paddingHorizontal: SIDE },
-  dayAndButton: { gap: OVER_BUTTON },
-  title: { letterSpacing: -0.01 * TITLE },
+  dayAndButton: { gap: OVER_BUTTON, marginTop: 'auto' },
   done: {
-    minHeight: BUTTON,
+    minHeight: BUTTON_LEAST,
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 4,

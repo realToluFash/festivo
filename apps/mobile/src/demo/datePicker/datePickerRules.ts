@@ -10,9 +10,7 @@ const CARD_LEAST_ON_TABLET = 380;
 const CALENDAR_MOST = 399;
 /** Under this iOS draws the calendar’s figures smaller. */
 const CALENDAR_LEAST = 343;
-/** How far the card’s own words grow: the calendar’s stop growing before them. */
-export const GROWS = 2.1;
-export const BUTTON = 51;
+export const BUTTON_LEAST = 51;
 export const OVER_BUTTON = 10;
 
 const SPACES = { roomy: { pad: 16, gap: 12 }, tight: { pad: 8, gap: 6 } } as const;
@@ -32,6 +30,8 @@ export interface Size {
 export interface Tall {
   title: number;
   day: number;
+  button: number;
+  /** Whether a word of the title or the day is wider than its room. */
   breaks: boolean;
 }
 
@@ -58,7 +58,7 @@ const besideCalendar = (screen: Screen, calendar: number) =>
 const uprightMost = (screen: Screen) =>
   Math.min(CALENDAR_MOST, roomIn(screen).width - 2 * BESIDE_CALENDAR);
 
-/** Until it has laid itself out: a card with no calendar in it is too narrow for a title, and a title fitted to no room stays hidden. */
+/** Until it has laid itself out: a card with no calendar in it is too narrow for a title. */
 export const calendarExpected = (screen: Screen, fontScale: number): Size => ({
   width: Math.min(naturalWidth(fontScale), isBeside(screen) ? CALENDAR_MOST : uprightMost(screen)),
   height: Infinity,
@@ -75,8 +75,30 @@ export function columnsOf(screen: Screen, fontScale: number, calendar: number): 
   return [cardWidth(screen, calendar) - 2 * SIDE];
 }
 
+/** The width a title has over the calendar of a phone on its side. */
+export const overCalendar = (fontScale: number): number =>
+  Math.min(naturalWidth(fontScale), CALENDAR_LEAST);
+
+/** The day of a year whose words are the longest, looked for among days of two figures. */
+export function longestDay(year: number, write: (day: string) => string): string {
+  const days = Array.from({ length: 12 * 7 }, (_, at) => {
+    const month = String(Math.floor(at / 7) + 1).padStart(2, '0');
+
+    return write(`${year}-${month}-${20 + (at % 7)}`);
+  });
+
+  return days.reduce((longest, day) => (day.length > longest.length ? day : longest));
+}
+
+/** A date in figures may break after a separator, and never inside its day, month or year. */
+export const breakable = (day: string): string => day.replace(/(\d[/.-])(?=\d)/gu, '$1\u200B');
+
+export const partsOf = (day: string): string => breakable(day).replaceAll('\u200B', ' ');
+
 export interface Laid {
   beside: boolean;
+  /** The title is over the calendar and scrolls with it. */
+  titleScrolls: boolean;
   width: number;
   pad: number;
   gap: number;
@@ -88,8 +110,10 @@ export interface Laid {
   titleMost: number | null;
 }
 
-const overDay = (room: number, { day }: Tall) =>
-  room - BUTTON - OVER_BUTTON - day - SPACES.roomy.gap;
+const overDay = (room: number, { day, button }: Tall) =>
+  room - button - OVER_BUTTON - day - SPACES.roomy.gap;
+
+const LEAST_LINES = 2;
 
 export function wholeLines(room: number, title: number, line: number): number {
   const high = title / Math.max(1, Math.round(title / line));
@@ -97,44 +121,66 @@ export function wholeLines(room: number, title: number, line: number): number {
   return title <= room ? title : Math.max(1, Math.floor(room / high)) * high;
 }
 
-function layBeside(screen: Screen, calendar: Size, talls: readonly Tall[], line: number): Laid {
+function layBeside(
+  screen: Screen,
+  calendar: Size,
+  talls: readonly Tall[],
+  line: number,
+  titleOver: number,
+): Laid {
   const room = roomIn(screen);
-  const shows = Math.min(calendar.height, room.height - 2 * SPACES.roomy.pad);
+  const most = room.height - 2 * SPACES.roomy.pad;
+  const beside = Math.min(calendar.height, most);
   const last = talls.length - 1;
   const narrow = talls[0];
-  const fits = narrow == null || (!narrow.breaks && narrow.title <= overDay(shows, narrow));
+  const fits = narrow == null || (!narrow.breaks && narrow.title <= overDay(beside, narrow));
   const held = fits ? narrow : talls[last];
+  const left = held == null ? 0 : overDay(beside, held);
+  const titleScrolls =
+    held != null &&
+    (held.breaks ||
+      (held.title > left && Math.round(wholeLines(left, held.title, line) / line) < LEAST_LINES));
+  const content = calendar.height + (titleScrolls ? titleOver + SPACES.roomy.gap : 0);
+  const shows = Math.min(content, most);
 
   return {
     beside: true,
+    titleScrolls,
     width: room.width,
     ...SPACES.roomy,
     calendarMost: fits ? CALENDAR_MOST : CALENDAR_LEAST,
     column: fits ? 0 : last,
     shows,
-    scrolls: calendar.height > shows,
+    scrolls: content > shows,
     writesDay: true,
-    titleMost: held == null ? null : wholeLines(overDay(shows, held), held.title, line),
+    titleMost: held == null || titleScrolls ? null : wholeLines(left, held.title, line),
   };
 }
 
-export function layOut(screen: Screen, calendar: Size, talls: readonly Tall[], line: number): Laid {
-  if (isBeside(screen)) return layBeside(screen, calendar, talls, line);
+export function layOut(
+  screen: Screen,
+  calendar: Size,
+  talls: readonly Tall[],
+  line: number,
+  titleOver: number,
+): Laid {
+  if (isBeside(screen)) return layBeside(screen, calendar, talls, line, titleOver);
   const room = roomIn(screen);
-  const { title, day } = talls[0] ?? { title: 0, day: 0 };
-  const held = title + calendar.height + BUTTON;
+  const { title, day, button } = talls[0] ?? { title: 0, day: 0, button: BUTTON_LEAST };
+  const held = title + calendar.height + button;
   const roomy = held + 2 * SPACES.roomy.pad + 2 * SPACES.roomy.gap <= room.height;
   const { pad, gap } = SPACES[roomy ? 'roomy' : 'tight'];
   const scrolls = held + 2 * pad + 2 * gap > room.height;
 
   return {
     beside: false,
+    titleScrolls: true,
     width: cardWidth(screen, calendar.width),
     pad,
     gap,
     calendarMost: uprightMost(screen),
     column: 0,
-    shows: scrolls ? room.height - 2 * pad - 2 * gap - day - BUTTON : null,
+    shows: scrolls ? room.height - 2 * pad - 2 * gap - day - button : null,
     scrolls,
     writesDay: scrolls,
     titleMost: null,

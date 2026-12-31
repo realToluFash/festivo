@@ -34,6 +34,10 @@ const STARTS = {
     form: 'newEvent',
     begins: (speech) => ({ title: timesIn(speech, BUENOS_AIRES) }),
   },
+  'event-date-longest-day': {
+    form: 'newEvent',
+    begins: () => ({ day: '2026-09-30', atEnd: true }),
+  },
 } as const satisfies Record<string, Start>;
 
 export type StateKey = keyof typeof STARTS;

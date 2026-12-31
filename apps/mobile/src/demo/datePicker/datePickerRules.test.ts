@@ -1,3 +1,4 @@
+import { formatEventDate } from '@soirely/domain';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -5,10 +6,12 @@ import {
   type Tall,
   answering,
   bandsOf,
+  breakable,
   calendarExpected,
   columnsOf,
   fadesOver,
   layOut,
+  longestDay,
   movedBy,
   roomIn,
   weeksIn,
@@ -26,10 +29,11 @@ const AT_399 = { width: 399, height: 454 };
 const words = (lines: number, days = 1, breaks = false): Tall => ({
   title: lines * 48,
   day: days * 38,
+  button: 51,
   breaks,
 });
-const upright = (lines: number) => layOut(PHONE, AT_343, [words(lines)], LINE);
-const turned = (...columns: Tall[]) => layOut(TURNED, AT_399, columns, LINE);
+const upright = (lines: number) => layOut(PHONE, AT_343, [words(lines)], LINE, 0);
+const turned = (...columns: Tall[]) => layOut(TURNED, AT_399, columns, LINE, 96);
 
 describe('the card’s width', () => {
   it('is 8 from each side of a phone, with 343 for the calendar', () => {
@@ -38,20 +42,23 @@ describe('the card’s width', () => {
   });
 
   it('is what the calendar needs and 16 each side where the screen has it', () => {
-    expect(layOut(PAD, AT_399, [words(1)], LINE)).toMatchObject({ width: 431, calendarMost: 399 });
+    expect(layOut(PAD, AT_399, [words(1)], LINE, 0)).toMatchObject({
+      width: 431,
+      calendarMost: 399,
+    });
     expect(columnsOf(PAD, LARGEST, calendarExpected(PAD, LARGEST).width)).toEqual([399]);
     const wide = { ...PHONE, width: 402 };
-    expect(layOut(wide, { width: 330, height: 324 }, [words(1)], LINE).width).toBe(362);
+    expect(layOut(wide, { width: 330, height: 324 }, [words(1)], LINE, 0).width).toBe(362);
   });
 
   it('stays 380 on a tablet at the ordinary size', () => {
-    expect(layOut(PAD, { width: 330, height: 324 }, [words(1)], LINE).width).toBe(380);
+    expect(layOut(PAD, { width: 330, height: 324 }, [words(1)], LINE, 0).width).toBe(380);
   });
 });
 
 describe('before the calendar has laid itself out', () => {
   const before = (screen: Screen, fontScale: number, tall = words(1)) =>
-    layOut(screen, calendarExpected(screen, fontScale), [tall], LINE);
+    layOut(screen, calendarExpected(screen, fontScale), [tall], LINE, 0);
 
   it('is the card’s width already', () => {
     expect([before(PHONE, LARGEST).width, before(PHONE, 1).width]).toEqual([359, 359]);
@@ -102,7 +109,7 @@ describe('a phone on its side', () => {
   });
 
   it('scrolls nothing where the calendar fits, at the ordinary size', () => {
-    const usual = layOut(TURNED, { width: 330, height: 324 }, [words(1)], LINE);
+    const usual = layOut(TURNED, { width: 330, height: 324 }, [words(1)], LINE, 0);
     expect(usual).toMatchObject({ shows: 324, scrolls: false, writesDay: true });
   });
 
@@ -115,6 +122,74 @@ describe('a phone on its side', () => {
   it('shows whole lines of a title that fits neither', () => {
     expect(turned(words(6, 2), words(5, 2)).titleMost).toBe(3 * 48);
     expect(turned(words(4, 2), words(3, 2)).titleMost).toBe(3 * 48);
+    expect(turned(words(4, 2), words(3, 2)).titleScrolls).toBe(false);
+  });
+});
+
+describe('the words at their full size', () => {
+  const AX5_LINE = 80;
+  const full = (lines: number, days: number, breaks = false): Tall => ({
+    title: lines * AX5_LINE,
+    day: days * 64,
+    button: 72,
+    breaks,
+  });
+  const beside = (...columns: Tall[]) => layOut(TURNED, AT_399, columns, AX5_LINE, 160);
+
+  it('gives the button its own height where an upright card scrolls', () => {
+    const card = layOut(PHONE, AT_343, [full(3, 2)], AX5_LINE, 0);
+    expect(card).toMatchObject({ scrolls: true, titleScrolls: true });
+    expect((card.shows ?? 0) + 2 * 8 + 2 * 6 + 2 * 64 + 72).toBe(roomIn(PHONE).height);
+  });
+
+  it('moves a title over the calendar where the column leaves it one line', () => {
+    expect(beside(full(3, 2), full(2, 2))).toMatchObject({
+      titleScrolls: true,
+      titleMost: null,
+      calendarMost: 343,
+      column: 1,
+      shows: 327,
+      scrolls: true,
+    });
+  });
+
+  it('keeps a title beside the calendar that is whole there, or shows two of its lines', () => {
+    expect(beside(full(1, 2), full(1, 2)).titleScrolls).toBe(false);
+    expect(beside(full(3, 1), full(3, 1))).toMatchObject({ titleScrolls: false, titleMost: 160 });
+  });
+
+  it('moves a title that would push the day or the button off the card', () => {
+    const day = full(1, 3);
+    expect(beside(day, day).titleScrolls).toBe(true);
+    expect(day.day + 10 + day.button).toBeLessThanOrEqual(327);
+  });
+
+  it('moves a title with a word wider than either column', () => {
+    expect(beside(full(1, 1, true), full(1, 1, true)).titleScrolls).toBe(true);
+  });
+
+  it('scrolls a calendar that fits alone, but not under its title', () => {
+    const usual = { width: 330, height: 324 };
+    const card = layOut(TURNED, usual, [full(2, 2)], AX5_LINE, 160);
+    expect(card).toMatchObject({ titleScrolls: true, scrolls: true, shows: 327 });
+  });
+});
+
+describe('a date by the button', () => {
+  it('may break after a separator, and never inside its day, month or year', () => {
+    expect(breakable('dom., 15/11/2026').split('\u200B')).toEqual(['dom., 15/', '11/', '2026']);
+    expect(breakable('Sun, 15 Nov 2026')).toBe('Sun, 15 Nov 2026');
+  });
+
+  it('is reckoned on the longest of its year', () => {
+    const write = (locale: string) => (day: string) =>
+      formatEventDate(`${day}T12:00:00Z`, 'UTC', locale);
+    const lengths = (locale: string) =>
+      Array.from({ length: 365 }, (_, at) =>
+        write(locale)(new Date(Date.UTC(2026, 0, 1 + at)).toISOString().slice(0, 10)),
+      ).map((one) => one.length);
+    for (const locale of ['en-GB', 'es-ES', 'fr-FR', 'pt-PT'])
+      expect(longestDay(2026, write(locale))).toHaveLength(Math.max(...lengths(locale)));
   });
 });
 
