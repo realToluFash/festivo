@@ -24,6 +24,7 @@ import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { Pressable, useWholeRow } from '../pressedRow.tsx';
 import { OnMark, useUnbroken } from '../writeToGuests/WriteList.tsx';
 import { dayWords } from './automaticLines.ts';
+import type { Receipt } from './automaticReceipt.ts';
 import type { Message, Paid, State } from './automaticRules.ts';
 import { useWords } from './AutomaticSpeech.tsx';
 import { longestWordAt } from './longestWord.ts';
@@ -39,7 +40,7 @@ export type Way =
   | 'reminders.setDate'
   | `${Message}.${'card' | 'heading' | 'switch' | 'preview' | 'channels'}`
   | `${Paid}.unsaved`
-  | 'inbox.before'
+  | `inbox.${Receipt}`
   | 'before.who'
   | WhoWay;
 /** In Who it reached: its title, its list's heading, what is pressed there, the review of a resend, its card's heading and the way to its lists, and a guest by name. */

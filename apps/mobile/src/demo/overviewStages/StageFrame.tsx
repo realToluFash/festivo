@@ -458,7 +458,7 @@ function TopBar({ back, reader, open }: { back: boolean; reader: Reader; open: O
           </RoundButton>
         )}
         <RoundButton
-          label="Page actions"
+          label="More actions"
           expanded={at != null}
           onPress={() => anchorUnder(actions, setAt)}
           ref={actions}

@@ -38,8 +38,6 @@ import { FIELD_MOST, smallBand } from './composerFit.ts';
 import type { Watched } from './useTriesAgain.ts';
 import { story } from './writeWords.ts';
 
-const PAGE_ACTIONS = 'Page actions';
-
 export type Area = Extract<AreaKey, 'messages' | 'guests'>;
 
 export function useGutter(): number {
@@ -231,10 +229,10 @@ function Framed({
               )}
             </Pressable>
             <Pressable
-              onPress={() => onElse(PAGE_ACTIONS)}
+              onPress={() => onElse(t('guestPageWriting.more'))}
               style={({ pressed }) => [styles.round, pressed && styles.pressed]}
               accessibilityRole="button"
-              accessibilityLabel={PAGE_ACTIONS}
+              accessibilityLabel={t('guestPageWriting.more')}
               testID="demo.write.actions"
             >
               <Dots />

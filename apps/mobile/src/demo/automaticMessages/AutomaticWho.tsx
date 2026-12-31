@@ -85,6 +85,7 @@ export function WhoReached({
         pointerEvents={reviewing ? 'none' : 'auto'}
       >
         <Receipt
+          key={who.receipt}
           who={who}
           page={page}
           setup={setup}
