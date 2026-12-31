@@ -296,6 +296,13 @@ export function enterpriseView({
   };
 }
 
+/** Where only the prices themselves say whether they come with tax: sold with tax, but shown before it when the provider gives no rate (sc-219436). GB is not one: it has its own treatment (sc-197107). */
+export function mayLackRate(country: string): boolean {
+  const { sold, withTax } = rowOf(country);
+
+  return sold && withTax && !TOTALS_ONLY.includes(country);
+}
+
 export function taxLineShows(price: PlanPrice | null, row: CountryRow): boolean {
   return row.sold && price != null && price.month.plus == null && price.month.value !== 0;
 }
@@ -411,6 +418,8 @@ export interface PricingState {
   /** The owner has not cleared live euro prices (sc-127742): a country billed in EUR shows no amount on any plan, Free included. */
   eurHeld?: boolean;
   providerSays?: boolean;
+  /** The provider's rate for the chosen country, in basis points, where the sample rates have none. */
+  suppliedRate?: number;
   missing?: readonly Period[];
   unreleased?: boolean;
   picker?: boolean;
@@ -526,6 +535,43 @@ export const PRICING_STATES: readonly PricingState[] = [
     load: 'loading',
     today: Date.UTC(2027, 3, 16),
   },
+  {
+    key: 'br-loading',
+    name: 'pt-BR: Brazil, loading: whether its prices come with tax is not known yet (sc-219436)',
+    browser: 'pt-BR',
+    load: 'loading',
+  },
+  {
+    key: 'br-no-rate',
+    name: 'pt-BR: Brazil, the provider gives no rate: prices before tax, no tax line, the introductory offer (sc-219436)',
+    browser: 'pt-BR',
+  },
+  {
+    key: 'br-loading-after',
+    name: 'pt-BR: Brazil, loading on 16 Apr 2027 at 00:00 UTC: no offer (sc-219436)',
+    browser: 'pt-BR',
+    load: 'loading',
+    today: Date.UTC(2027, 3, 16),
+  },
+  {
+    key: 'br-no-rate-after',
+    name: 'pt-BR: Brazil on 16 Apr 2027, the provider gives no rate: standard prices before tax (sc-219436)',
+    browser: 'pt-BR',
+    today: Date.UTC(2027, 3, 16),
+  },
+  {
+    key: 'br-rate',
+    name: 'pt-BR: Brazil, the provider gives a rate (10% as sample): prices with tax and the tax line (sc-219436)',
+    browser: 'pt-BR',
+    suppliedRate: 1000,
+  },
+  {
+    key: 'br-rate-after',
+    name: 'pt-BR: Brazil on 16 Apr 2027, the provider gives a rate (10% as sample): standard prices with tax (sc-219436)',
+    browser: 'pt-BR',
+    suppliedRate: 1000,
+    today: Date.UTC(2027, 3, 16),
+  },
   { key: 'failed', name: 'The plans did not load', browser: 'en-GB', load: 'failed' },
   {
     key: 'failed-offer',
@@ -557,8 +603,14 @@ export const STEADY_PAIRS = [
   { offer: 'Offer ended', loading: 'loading-after', loaded: 'after-offer' },
 ] as const;
 
-export function steadyPath(state: string, lang: PricingLang): string {
-  return `${PRICING_PATH}?state=${state}&browser=${lang}-GB`;
+/** The same pairs where the provider gives no rate (sc-219436). */
+export const NO_RATE_PAIRS = [
+  { offer: 'Offer active', loading: 'br-loading', loaded: 'br-no-rate' },
+  { offer: 'Offer ended', loading: 'br-loading-after', loaded: 'br-no-rate-after' },
+] as const;
+
+export function steadyPath(state: string, lang: PricingLang, region: 'GB' | 'BR' = 'GB'): string {
+  return `${PRICING_PATH}?state=${state}&browser=${lang}-${region}`;
 }
 
 export const PRICING_PAGES: readonly { name: string; states: readonly DemoLink[] }[] = [
@@ -585,6 +637,15 @@ export const PRICING_PAGES: readonly { name: string; states: readonly DemoLink[]
       PAGE_LANGS.flatMap((lang) => [
         { to: steadyPath(loading, lang), name: `${offer}, ${lang}: loading` },
         { to: steadyPath(loaded, lang), name: `${offer}, ${lang}: loaded` },
+      ]),
+    ),
+  },
+  {
+    name: 'Pricing, loading and loaded in Brazil, where the provider gives no rate: every row holds still (sc-219436)',
+    states: NO_RATE_PAIRS.flatMap(({ offer, loading, loaded }) =>
+      PAGE_LANGS.flatMap((lang) => [
+        { to: steadyPath(loading, lang, 'BR'), name: `${offer}, ${lang}: loading` },
+        { to: steadyPath(loaded, lang, 'BR'), name: `${offer}, ${lang}: loaded` },
       ]),
     ),
   },
