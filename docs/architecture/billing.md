@@ -365,6 +365,8 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
   month no longer allows: `included_credit_grants.kept_amount`, Free's allowance for a plan that
   ended and 0 for a month that did. With 100 of 3,000 spent and four held, a release leaves nothing;
   with 48 spent, it leaves two. A month whose hold a pack covers when it runs out keeps nothing.
+  A forecast that counts holds as given back first (a crew member changing number) leaves out what
+  would lapse with them.
 - **A paid plan that starts from Free** (a checkout Paddle confirms, or a contract's first day) starts
   a month of its own then: `IncludedCredits::planStarted`, in the transaction that starts the plan,
   lapses what the open month had free, gives the plan's whole monthly allowance from the

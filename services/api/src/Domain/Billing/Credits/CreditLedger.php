@@ -7,10 +7,12 @@ namespace App\Domain\Billing\Credits;
 use App\Enum\CreditLedgerKind;
 use DateTimeImmutable;
 use DateTimeZone;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Types\Types;
 use Psl\Math;
 use Psl\Type;
+use Psl\Vec;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\Uid\Uuid;
 
@@ -89,12 +91,9 @@ final readonly class CreditLedger
             $keeps = Math\minva($month['credits'], $stillHeld);
             $stillHeld -= $keeps;
             $this->keep($reservationId, $month['id'], $keeps);
-            $needed = $month['used'] + $month['kept'] - $month['credits'] + $keeps;
-            // A month carried to another account left these credits behind on the hold's, where its allowance no longer counts.
-            $allowed = $month['account'] === $accountId->toRfc4122() ? $month['allowed'] : $month['amount'] - $month['credits'] + $keeps;
-            $freed = $month['amount'] - Math\maxva($allowed, $needed);
+            $freed = self::beyondAllowance($month, $accountId, $keeps);
 
-            if ($freed <= 0) {
+            if (0 === $freed) {
                 continue;
             }
 
@@ -105,6 +104,56 @@ final readonly class CreditLedger
                 $this->write($accountId, Uuid::fromString($month['organisation']), CreditLedgerKind::Lapsed, -$lapsed, 'lapsed/' . $month['id'] . '/' . Uuid::v7()->toRfc4122());
             }
         }
+    }
+
+    /**
+     * What `letGo` would lapse if those of these holds on the account were given back now, without giving any back.
+     *
+     * @param list<Uuid> $reservationIds
+     */
+    public function lapsingWith(Uuid $accountId, array $reservationIds): int
+    {
+        $months = Type\vec(Type\shape([
+            'account' => Type\string(),
+            'amount' => Type\int(),
+            'used' => Type\int(),
+            'allowed' => Type\int(),
+            'credits' => Type\int(),
+            'kept' => Type\int(),
+        ]))->coerce($this->connection->fetchAllAssociative(
+            <<<'SQL'
+                WITH given AS (SELECT id FROM usage_reservations WHERE billing_account_id = :account AND id IN (:reservations))
+                SELECT g.billing_account_id AS account, g.amount, g.used, COALESCE(g.kept_amount, g.amount) AS allowed,
+                       (SUM(h.credits) FILTER (WHERE h.reservation_id IN (SELECT id FROM given)))::int AS credits, SUM(h.credits)::int AS kept
+                FROM included_credit_grants g
+                JOIN included_credit_holds h ON h.included_credit_grant_id = g.id
+                WHERE g.id IN (SELECT included_credit_grant_id FROM included_credit_holds WHERE reservation_id IN (SELECT id FROM given))
+                GROUP BY g.id
+                SQL,
+            ['account' => $accountId->toRfc4122(), 'reservations' => Vec\map($reservationIds, static fn (Uuid $id): string => $id->toRfc4122())],
+            ['reservations' => ArrayParameterType::STRING],
+        ));
+        $lapsing = 0;
+
+        foreach ($months as $month) {
+            $lapsing += self::beyondAllowance($month, $accountId, 0);
+        }
+
+        return $lapsing;
+    }
+
+    /**
+     * @param array{account: string, amount: int, used: int, allowed: int, credits: int, kept: int, ...} $month `credits` for what is let go, `kept` for every hold
+     *
+     * @return int<0, max> what the month no longer allows once only `$keeps` of those credits stay held
+     */
+    private static function beyondAllowance(array $month, Uuid $accountId, int $keeps): int
+    {
+        $needed = $month['used'] + $month['kept'] - $month['credits'] + $keeps;
+        // A month carried to another account left these credits behind on the hold's, where its allowance no longer counts.
+        $allowed = $month['account'] === $accountId->toRfc4122() ? $month['allowed'] : $month['amount'] - $month['credits'] + $keeps;
+
+        return Math\maxva(0, $month['amount'] - Math\maxva($allowed, $needed));
     }
 
     /** @return int how many of `$credits` the ended months that keep this hold paid */

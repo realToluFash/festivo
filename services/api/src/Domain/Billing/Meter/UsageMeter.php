@@ -130,7 +130,7 @@ final readonly class UsageMeter
             'SELECT credit_balance, credits_held FROM billing_accounts WHERE id = :id',
             ['id' => $subscription->getBillingAccount()->getId()->toRfc4122()],
         ));
-        $freed = $this->freed($organisationId, $freeing);
+        $freed = $this->freed($organisationId, $subscription->getBillingAccount()->getId(), $freeing);
         $free = $account['credit_balance'] - $account['credits_held'] + $freed['credits'];
         $included = [];
         $covered = [];
@@ -178,9 +178,9 @@ final readonly class UsageMeter
     /**
      * @param list<Uuid> $reservationIds
      *
-     * @return array{credits: int, included: array<string, int>} what those of the organisation's holds still open keep from the credits and from each kind's allowance
+     * @return array{credits: int, included: array<string, int>} what giving back those of the organisation's holds still open would leave free on the account, and of each kind's allowance
      */
-    private function freed(Uuid $organisationId, array $reservationIds): array
+    private function freed(Uuid $organisationId, Uuid $accountId, array $reservationIds): array
     {
         if ([] === $reservationIds) {
             return ['credits' => 0, 'included' => []];
@@ -188,12 +188,12 @@ final readonly class UsageMeter
 
         $rows = Type\vec(Type\shape(['kind' => Type\string(), 'included' => Type\int(), 'credits' => Type\int()]))->coerce($this->connection()->fetchAllAssociative(
             <<<'SQL'
-                SELECT kind, SUM(included_held)::int AS included, SUM(credit_units_held * credits_per_unit)::int AS credits
+                SELECT kind, SUM(included_held)::int AS included, COALESCE(SUM(credit_units_held * credits_per_unit) FILTER (WHERE billing_account_id = :account), 0)::int AS credits
                 FROM usage_reservations
                 WHERE organisation_id = :organisation AND released_at IS NULL AND id IN (:ids)
                 GROUP BY kind
                 SQL,
-            ['organisation' => $organisationId->toRfc4122(), 'ids' => Vec\map($reservationIds, static fn (Uuid $id): string => $id->toRfc4122())],
+            ['organisation' => $organisationId->toRfc4122(), 'account' => $accountId->toRfc4122(), 'ids' => Vec\map($reservationIds, static fn (Uuid $id): string => $id->toRfc4122())],
             ['ids' => ArrayParameterType::STRING],
         ));
         $included = [];
@@ -204,7 +204,7 @@ final readonly class UsageMeter
             $credits += $row['credits'];
         }
 
-        return ['credits' => $credits, 'included' => $included];
+        return ['credits' => $credits - $this->creditLedger->lapsingWith($accountId, $reservationIds), 'included' => $included];
     }
 
     /** @return array{int, int, int} the units the allowance takes, the units paid in credits, and those credits */

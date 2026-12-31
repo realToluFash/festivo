@@ -21,6 +21,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
 use Psl\Type;
+use Psl\Vec;
 use Symfony\Component\Uid\Uuid;
 
 /** What a message handed over before an Enterprise term ended gives back afterwards: never more than Free's 50 allows (sc-222309). Two parts of a US text hold four credits. */
@@ -104,6 +105,26 @@ final class LateHoldReleaseTest extends ApiTestCase
         $this->meter()->release($third);
 
         self::assertSame(0, $this->balance(), '52 are spent, more than Free includes');
+    }
+
+    #[Test]
+    #[TestWith([100, 0])]
+    #[TestWith([48, 2])]
+    #[TestWith([44, 6])]
+    #[TestWith([20, 30])]
+    public function aForecastThatFreesHoldsCountsOnlyWhatGivingThemBackLeaves(int $used, int $left): void
+    {
+        $this->started(true, $used);
+        $holds = [$this->handOver(), $this->handOver(), $this->handOver()];
+        $this->endTerm(true);
+
+        $forecast = $this->meter()->forecast($this->organisation->getId(), Vec\fill(20, self::text(1)), $holds);
+
+        foreach ($holds as $hold) {
+            $this->meter()->release($hold);
+        }
+
+        self::assertSame([$left, $left], [$forecast->credits, $this->spendable()]);
     }
 
     #[Test]
