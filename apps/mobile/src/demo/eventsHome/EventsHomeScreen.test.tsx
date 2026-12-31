@@ -15,6 +15,8 @@ interface Drawn {
   onPress?: () => void;
   onLayout?: (event: object) => void;
   disabled?: boolean;
+  focusable?: boolean;
+  importantForAccessibility?: string;
 }
 type Scrolled = { nativeEvent: { contentOffset: { y: number }; layoutMeasurement: object } };
 
@@ -135,6 +137,7 @@ vi.mock('../HintedField.tsx', () => ({
     />
   ),
 }));
+vi.mock('../layerHooks.ts', () => ({ hiddenBehind: () => ({}) }));
 vi.mock('../menuSettles.ts', () => ({ openOnceSettled: () => () => undefined }));
 vi.mock('../OfflineBandBox.tsx', () => ({
   OfflineBandBox: ({ words, onRetry }: { words: string; onRetry: () => void }) => {
@@ -195,6 +198,8 @@ vi.mock('../pressedRow.tsx', () => ({
       aria-label={accessibilityLabel}
       aria-selected={accessibilityState?.selected}
       disabled={rest.disabled === true}
+      tabIndex={rest.focusable === false ? -1 : undefined}
+      aria-hidden={rest.importantForAccessibility === 'no'}
       onClick={rest.onPress}
     >
       {children}
@@ -369,6 +374,12 @@ describe('the end of Past (sc-204075)', () => {
 });
 
 describe('searching Events (sc-204075)', () => {
+  it('has the field alone to stop at, and not the room pressed around it', () => {
+    draw('upcomingTab');
+    const room = drawn('search.box');
+    expect([room?.tabIndex, room?.getAttribute('aria-hidden')]).toEqual([-1, 'true']);
+  });
+
   it('waits for a pause in the typing, and not for one after Search is pressed', () => {
     draw('upcomingTab');
     types('villa');

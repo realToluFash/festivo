@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { EventNeed } from '../kit/eventNeeds.ts';
 import type { CardStep, DayTile } from '../kit/eventsList.ts';
 import { EventCard } from './EventCard.tsx';
 import { EventNeedsCard } from './EventNeeds.tsx';
@@ -122,21 +123,24 @@ function drawCard(step: CardStep, tiles: DayTile[] | null = null) {
   );
 }
 
-function drawNeeds() {
+function drawNeeds(rows: readonly EventNeed[] = []) {
   const nothing = () => undefined;
   renderToStaticMarkup(
     <EventNeedsCard
       dates="loaded"
-      rows={[]}
+      rows={rows}
       messages={null}
       onRetryDates={nothing}
       onRetryMessages={nothing}
       onOpenMessages={nothing}
       onOpenSeating={nothing}
-      t={((key: string) => key) as unknown as Parameters<typeof EventNeedsCard>[0]['t']}
+      t={translate as unknown as Parameters<typeof EventNeedsCard>[0]['t']}
     />,
   );
 }
+
+const translate = (key: string, values?: { title?: string; due?: string }) =>
+  values?.title == null ? key : `${values.title}, ${values.due ?? ''}`;
 
 const labelled = (label: string) =>
   native.views.find((props) => props['accessibilityLabel'] === label);
@@ -182,5 +186,42 @@ describe("the card's step button (sc-222021)", () => {
     expect(native.pressables).toEqual([
       expect.objectContaining({ testID: 'card.step', accessible: true, focusable: true }),
     ]);
+  });
+});
+
+describe('the Needs you rows (sc-222123)', () => {
+  const need = (key: string, opens?: EventNeed['opens']) =>
+    ({ key, title: key, due: 'Overdue', late: true, opens }) as EventNeed;
+  const mixed = [need('Menu'), need('Share tables', 'seating'), need('Flowers')];
+  const row = (title: string) => labelled(`${title}, Overdue`);
+
+  it('leaves a row that opens nothing out of Tab, heard whole and with no action', () => {
+    drawNeeds(mixed);
+
+    for (const title of ['Menu', 'Flowers']) {
+      expect(row(title)).toMatchObject({ screenReaderFocusable: true });
+      expect(row(title)).not.toHaveProperty('accessible');
+      expect(row(title)).not.toHaveProperty('accessibilityRole');
+    }
+  });
+
+  it('keeps the row that opens Seating as the one stop, a button', () => {
+    drawNeeds(mixed);
+
+    expect(native.pressables).toEqual([
+      expect.objectContaining({
+        testID: 'event.needsYou.shareTables',
+        accessibilityRole: 'button',
+        accessibilityLabel: 'Share tables, Overdue',
+      }),
+    ]);
+    expect(native.pressables[0]).not.toHaveProperty('focusable');
+  });
+
+  it('keeps the rows for VoiceOver', () => {
+    native.os = 'ios';
+    drawNeeds(mixed);
+
+    expect(row('Menu')).toMatchObject({ accessible: true });
   });
 });
