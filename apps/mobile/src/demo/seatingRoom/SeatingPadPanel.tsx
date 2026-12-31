@@ -22,6 +22,7 @@ import { useSpeech } from './SeatingRoomSpeech.tsx';
 import { tied } from './seatingRoomWords.ts';
 
 const CLOSE = 44;
+const STAYS = () => undefined;
 
 export function PanelHead({
   title,
@@ -96,23 +97,26 @@ export function PadPanel({
   head: ReactNode;
   covered?: boolean;
   style: StyleProp<ViewStyle>;
-  onClose: () => void;
+  /** Null for what stays while there is anybody in it. */
+  onClose: (() => void) | null;
   children: ReactNode;
   testID: string;
 }) {
   const grown = usePadGrown();
   const rise = useRise(upright ? tall : 0);
-  const pulled = usePullToClose(rise, upright, onClose);
+  const pulled = usePullToClose(rise, upright && onClose != null, onClose ?? STAYS);
 
   return (
     <Animated.View
       style={[styles.panel, style, { transform: [{ translateY: rise }] }]}
-      onAccessibilityEscape={onClose}
+      {...(onClose != null && { onAccessibilityEscape: onClose })}
       testID={testID}
     >
       <Behind covered={covered} style={styles.fill}>
         <View collapsable={false} {...pulled}>
-          {upright && <View style={[styles.grab, grown && styles.grabGrown]} {...hidden} />}
+          {upright && onClose != null && (
+            <View style={[styles.grab, grown && styles.grabGrown]} {...hidden} />
+          )}
           {head}
         </View>
         {children}

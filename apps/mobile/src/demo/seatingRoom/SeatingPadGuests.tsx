@@ -1,5 +1,4 @@
-import type { SeatingPlan } from '@soirely/api-client';
-import { pickedParty } from '@soirely/domain';
+import type { SeatingGuest, SeatingPlan } from '@soirely/api-client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
@@ -22,12 +21,14 @@ import {
   GuestRow,
   ResultHeading,
 } from './SeatingPadGuestRows.tsx';
+import { HereGroup } from './SeatingPadHere.tsx';
 import { PadPanel, PanelHead } from './SeatingPadPanel.tsx';
 import { PadWords, usePadGrown } from './SeatingPadWords.tsx';
 import { type Item, keyOf, trayItems } from './seatingRoomItems.ts';
 import { NOBODY_BLANK, NobodyFound } from './SeatingRoomNobody.tsx';
 import { INK2, Rule, SearchField, SwitchLine, shared } from './SeatingRoomParts.tsx';
-import { accessCues, trayOf } from './seatingRoomRules.ts';
+import { pickedNeeds } from './seatingRoomFlow.ts';
+import { trayOf } from './seatingRoomRules.ts';
 import { GROUP_ORDER } from './seatingRoomSample.ts';
 import { TRAY } from './seatingRoomSight.ts';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
@@ -43,6 +44,8 @@ const NO_CUES: readonly never[] = [];
 interface GuestsProps {
   pad: Pad;
   plan: SeatingPlan;
+  /** Here now stands over the list and scrolls with it. */
+  here: readonly SeatingGuest[];
   act: (step: Step) => void;
   drag: GuestDrag;
   /** On its way over the room, so not in the list as well. */
@@ -62,6 +65,7 @@ interface GuestsProps {
 export function SeatingPadGuests({
   pad,
   plan,
+  here,
   act,
   drag,
   carriedId,
@@ -74,18 +78,17 @@ export function SeatingPadGuests({
 }: GuestsProps) {
   const { t } = useSpeech();
   const { floor } = pad;
-  const { filter, may, online, needs, picked } = floor;
+  const { filter, may, online } = floor;
+  const picked = floor.fromHere ? null : floor.picked;
   const heading = useArrival(covered);
   const close = useCallback(() => act({ act: 'tray', open: false }), [act]);
   const tray = useMemo(() => trayOf(plan, filter, GROUP_ORDER), [plan, filter]);
   const items = useMemo(() => trayItems(plan, floor, tray), [plan, floor, tray]);
-  const party = useMemo(() => pickedParty(plan, picked), [plan, picked]);
-  const cues = useMemo(
-    () => (party == null ? NO_CUES : accessCues(party, needs, may)),
-    [party, needs, may],
-  );
+  const cues = useMemo(() => (floor.fromHere ? NO_CUES : pickedNeeds(floor)), [floor]);
   const finding = filter.search.trim() !== '';
   const grown = usePadGrown();
+  /** Larger text or Here now over the list leaves it no room of its own, so all that stands over it goes up with it. */
+  const rolls = grown || here.length > 0;
   /** At the usual sizes only: larger text has one layout both ways up. */
   const wide = upright && !grown;
   const paged = wide && !finding;
@@ -94,7 +97,7 @@ export function SeatingPadGuests({
     [paged, items, carriedId],
   );
   const typing = keys > 0;
-  const seeks = grown && typing;
+  const seeks = rolls && typing;
   const searchAt = useRef(0);
   const toSearch = useCallback(() => searchAt.current - SEARCH_CLEAR, []);
   const { list, ...kept } = usePlaceKept(
@@ -114,7 +117,7 @@ export function SeatingPadGuests({
   const brought = items.findIndex(({ kind }) => kind !== 'result');
   const first = items[brought];
   const nobody = first?.kind === 'nobody';
-  const brings = typing && !upright && !grown && finding && first != null;
+  const brings = typing && !upright && !rolls && finding && first != null;
   const {
     frame,
     head: switches,
@@ -255,7 +258,7 @@ export function SeatingPadGuests({
       <Rule />
     </>
   );
-  const pages = paged && page > 0 && rows[0]?.kind === 'block' && cues.length === 0;
+  const pages = paged && !rolls && page > 0 && rows[0]?.kind === 'block' && cues.length === 0;
   /** The last page stands at the top like any other. */
   const under = pages ? tall - page + RULE : seeks ? tall : 0;
 
@@ -346,12 +349,18 @@ export function SeatingPadGuests({
       {wide && !chips && more}
     </View>
   );
-  /** Larger text leaves a panel no room for the guests, so all that stands over them goes up with them. The search is next to what it finds. */
-  const above = grown ? (
+  /** The search is next to what it finds. */
+  const above = rolls ? (
     <View>
+      {here.length > 0 && (
+        <>
+          <HereGroup {...{ pad, plan, act, drag, carriedId, upright }} guests={here} />
+          <Rule />
+        </>
+      )}
       {head}
-      {unsure}
-      {more}
+      {!wide && unsure}
+      {!wide && more}
       {tools}
       <Rule />
     </View>
@@ -367,15 +376,15 @@ export function SeatingPadGuests({
   return (
     <PadPanel
       upright={upright}
-      tall={TRAY}
-      head={!grown && head}
+      tall={here.length > 0 ? 0 : TRAY}
+      head={!rolls && head}
       covered={covered}
       style={style}
       onClose={close}
       testID="demo.seatingPad.guests"
     >
-      {!grown && tools}
-      {!grown && (upright ? <Rule /> : !typing && undecided)}
+      {!rolls && tools}
+      {!rolls && (upright ? <Rule /> : !typing && undecided)}
       {/* All of the list: a press on what it leaves empty would put the keyboard away. */}
       <View
         ref={frame}

@@ -1,9 +1,9 @@
 import type { SeatingChair, SeatingMove, SeatingPlan } from '@soirely/api-client';
-import { guestOf, pickedParty, seatingName } from '@soirely/domain';
+import { guestOf, seatingName } from '@soirely/domain';
 
 import { placeName } from '../../kit/seatingWords.ts';
-import type { Floor, Said } from './seatingRoomFlow.ts';
-import { lastFreeChair } from './seatingRoomRules.ts';
+import { type Floor, type Said, pickedIn } from './seatingRoomFlow.ts';
+import { lastFreeChair, partyOf } from './seatingRoomRules.ts';
 import {
   type Say,
   type Speech,
@@ -104,6 +104,8 @@ export function saidWords(speech: Speech, plan: SeatingPlan, said: Said): string
         name: nameOf(speech, plan, said.guestId),
         place: at(guestOf(plan, said.guestId)?.seat),
       });
+    case 'notWaiting':
+      return story(t, 'notWaiting', { name: nameOf(speech, plan, said.guestId) });
     case 'seatGone':
       return story(t, 'seatGone');
     case 'guestGone':
@@ -146,7 +148,7 @@ export function barOf(speech: Speech, floor: Floor, needsAway = false): Bar | nu
   if (failed?.save.kind === 'seat') {
     const { placement } = failed.save;
     const { guestId, placeId, chair: seat, alone } = placement;
-    const party = pickedParty(plan, guestId);
+    const party = partyOf(plan, placement);
     const row = rowOf(plan, placeId);
     const place =
       row == null || seat == null
@@ -178,7 +180,7 @@ export function barOf(speech: Speech, floor: Floor, needsAway = false): Bar | nu
       detail: null,
       presses: ['cancel'],
     };
-  const party = pickedParty(plan, picked);
+  const party = pickedIn(floor);
 
   return party == null
     ? null

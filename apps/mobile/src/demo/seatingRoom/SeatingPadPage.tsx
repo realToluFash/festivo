@@ -58,6 +58,8 @@ import {
 } from './SeatingPadTools.tsx';
 import { usePadGrown } from './SeatingPadWords.tsx';
 import { SwapAsk } from './SeatingRoomAsk.tsx';
+import { hereIn, pickedIn } from './seatingRoomFlow.ts';
+import { SeatingPadHere, draggedFrom } from './SeatingPadHere.tsx';
 import { countsOf } from './seatingRoomRules.ts';
 import { rowOf } from './seatingRoomRows.ts';
 import {
@@ -90,6 +92,7 @@ const OVER_TRAY = 12;
 const TRAY_CORNER = 28;
 /** Upright, the seats of this many people leave more of the room in sight than everyone without one does. */
 const [SHORT_FOR, SHORT_TRAY] = [2, 300];
+const SHORT_HERE = 8;
 /** Upright, a line over the room ends before the count beside it. */
 const BESIDE_COUNT = 208;
 const LINE_ENDS = 8;
@@ -251,9 +254,14 @@ function PlanCanvas({ start, pad, plan, size, box, upright, sizes, act }: PlanPr
   const grown = usePadGrown();
   const guests = tray && seen === 'room';
   const current = floor.sheet?.kind === 'current' ? floor.sheet : null;
-  const beside = guests || current != null;
-  const under =
-    current == null || guests || grown || current.people.length > SHORT_FOR ? TRAY : SHORT_TRAY;
+  const here = useMemo(() => (seen === 'room' ? hereIn(floor) : []), [seen, floor]);
+  /** Here now by itself has the guests' place, and leaves the rest of the page as it is with nothing beside the room. */
+  const alone = here.length > 0 && !guests && current == null;
+  const beside = guests || here.length > 0 || current != null;
+  const short = alone
+    ? here.length <= SHORT_HERE
+    : !guests && current != null && current.people.length <= SHORT_FOR;
+  const under = short && !grown ? SHORT_TRAY : TRAY;
   const panel = beside && !upright ? PANEL + PANEL_EDGE : 0;
   const area = useMemo(() => areaOf(size, upright, beside, under), [size, upright, beside, under]);
   const view = useMemo(() => viewFor(sight, plan, area), [sight, plan, area]);
@@ -264,13 +272,13 @@ function PlanCanvas({ start, pad, plan, size, box, upright, sizes, act }: PlanPr
   const [zoomWide, setZoomWide] = useState(0);
   const saving = busy(pad);
   const keys = useKeysAtFoot();
-  const lifted = grown && !upright && keys > 0;
+  const raisedForm = grown && !upright && keys > 0;
   /** Between the bar and the keyboard is no room for a form this large, so it stands over the bar. */
   const bounds = boundsOf(
     size,
     panel,
-    lifted ? keys - 2 * PANEL_EDGE : keys,
-    lifted ? PANEL_EDGE : undefined,
+    raisedForm ? keys - 2 * PANEL_EDGE : keys,
+    raisedForm ? PANEL_EDGE : undefined,
   );
   /** The guests' own search is the only field open: every other one is in a popover or a form over them. */
   const typing = guests && open == null && settings == null ? keys : 0;
@@ -295,8 +303,11 @@ function PlanCanvas({ start, pad, plan, size, box, upright, sizes, act }: PlanPr
   const { drag, carried, measure } = useGuestDrag({
     starts: start.carried,
     hitAt: (x, y) => (overPanel({ x, y }) ? null : hitAt(plan, items, view, { x, y })),
-    onDrop: (guestId, on) => act({ pad: 'drop', guestId, on }),
+    onDrop: (id, on) => act({ pad: 'drop', on, ...draggedFrom(id) }),
   });
+  const lifts = carried == null ? null : draggedFrom(carried.guestId);
+  const lifted =
+    lifts == null ? null : pickedIn({ ...floor, picked: lifts.guestId, fromHere: lifts.here });
   useLayoutEffect(() => measure(box), [measure, box, size]);
   useStartsOver(start, plan, view, drag.at);
   useFocusBack(pad, openers, boxes);
@@ -314,6 +325,27 @@ function PlanCanvas({ start, pad, plan, size, box, upright, sizes, act }: PlanPr
   const onView = useCallback(
     (next: RoomView) => act({ pad: 'sight', sight: sightOf(next, area) }),
     [act, area],
+  );
+  const roomChipAt = (across: number, bottom: number) => (
+    <RoomChip
+      ref={roomChip}
+      plan={plan}
+      sizes={sizes}
+      opens={may.manageSeating}
+      beside={EDGE + zoomWide + BESIDE_ZOOM.gap}
+      across={across}
+      bottom={bottom}
+      onPress={() =>
+        act({
+          pad: 'settings',
+          draft: {
+            name: plan.roomName ?? '',
+            width: sizes.written(plan.widthCm),
+            length: sizes.written(plan.lengthCm),
+          },
+        })
+      }
+    />
   );
   const shut = () => act({ pad: 'shut' });
   const empty = items.length === 0;
@@ -418,27 +450,12 @@ function PlanCanvas({ start, pad, plan, size, box, upright, sizes, act }: PlanPr
               keyRef={key}
             />
           )}
-          {!beside && whole && (
-            <RoomChip
-              ref={roomChip}
-              plan={plan}
-              sizes={sizes}
-              opens={may.manageSeating}
-              beside={EDGE + zoomWide + BESIDE_ZOOM.gap}
-              across={size.w}
-              bottom={FOOT}
-              onPress={() =>
-                act({
-                  pad: 'settings',
-                  draft: {
-                    name: plan.roomName ?? '',
-                    width: sizes.written(plan.widthCm),
-                    length: sizes.written(plan.lengthCm),
-                  },
-                })
-              }
-            />
+          {alone && whole && bar?.at !== 'foot' && status == null && (
+            <View style={[StyleSheet.absoluteFill, { right: panel }]} pointerEvents="box-none">
+              {roomChipAt(size.w - panel, zoomAt)}
+            </View>
           )}
+          {!beside && whole && roomChipAt(size.w, FOOT)}
           {!beside && status == null && <CornerStatus saving={saving} over={!whole} bottom={24} />}
           {!beside && showsMap(view) && (
             <MiniMap plan={plan} view={view} size={size} bottom={OVER_ZOOM - 4} />
@@ -452,6 +469,7 @@ function PlanCanvas({ start, pad, plan, size, box, upright, sizes, act }: PlanPr
         <SeatingPadGuests
           pad={pad}
           plan={plan}
+          here={here}
           act={act}
           drag={drag}
           carriedId={carried?.guestId ?? null}
@@ -465,6 +483,19 @@ function PlanCanvas({ start, pad, plan, size, box, upright, sizes, act }: PlanPr
               ? [styles.tray, { height: TRAY + TRAY_CORNER + typing }]
               : [styles.panel, raised && styles.raised]
           }
+        />
+      )}
+      {alone && (
+        <SeatingPadHere
+          pad={pad}
+          plan={plan}
+          guests={here}
+          act={act}
+          drag={drag}
+          carriedId={carried?.guestId ?? null}
+          upright={upright}
+          tall={under}
+          style={upright ? [styles.tray, { height: under + TRAY_CORNER }] : styles.panel}
         />
       )}
       {current != null && (
@@ -558,9 +589,7 @@ function PlanCanvas({ start, pad, plan, size, box, upright, sizes, act }: PlanPr
           act={act}
         />
       )}
-      {carried != null && (
-        <CarriedGuest plan={plan} guestId={carried.guestId} drag={drag} across={size.w} />
-      )}
+      {lifted != null && <CarriedGuest party={lifted} drag={drag} across={size.w} />}
     </View>
   );
 }

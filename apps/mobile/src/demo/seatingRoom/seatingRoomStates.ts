@@ -1,6 +1,7 @@
 import type { MeasurementSystem, SeatingPlan } from '@soirely/api-client';
 
 import { openingTab, withoutSeat } from '../../kit/seatingList.ts';
+import { inOrder } from './hereNow.ts';
 import { type Act, type Floor, NO_FILTER, type Side, acted, answered } from './seatingRoomFlow.ts';
 import {
   type Placement,
@@ -16,14 +17,21 @@ import {
   EVERYONE_SEATED,
   FULL_ROOM,
   GUESTS,
+  HERE,
+  LUCIA,
   NEEDS_LEAD,
+  ON_THE_DAY,
   PHONE_ROOM,
   SAVED_NEEDS,
   SMALL_ROOM,
   WEDDING,
   WITH_ROW_AND_SEAT,
+  arrives,
+  companionId,
   crowd,
   guestId,
+  hereId,
+  leavesAgain,
   phonePlan,
   table,
 } from './seatingRoomSample.ts';
@@ -41,6 +49,8 @@ export interface Start {
   typing: Side | 'search' | null;
   /** With a sheet over the page there is nothing to pull, so its connection comes back by itself. */
   returnsAfterMs: number | null;
+  /** What another device does while the page is open, a few seconds in. */
+  live: ((plan: SeatingPlan) => SeatingPlan) | null;
 }
 
 const RETURNS_MS = 20_000;
@@ -69,7 +79,9 @@ export function floorOf(plan: SeatingPlan | null, more: Partial<Floor> = {}): Fl
     tray: plan != null && withoutSeat(plan.guests).coming === 0,
     filter: NO_FILTER,
     tab: plan == null ? 'all' : openingTab(rowsOf(plan)),
+    here: null,
     picked: null,
+    fromHere: false,
     chair: null,
     short: null,
     swap: null,
@@ -83,7 +95,14 @@ export function floorOf(plan: SeatingPlan | null, more: Partial<Floor> = {}): Fl
 
 /** A page that opens on this floor from its top, with nothing open over it. */
 export function startIn(floor: Floor): Start {
-  return { floor, opensAt: 'top', presetsOpen: false, typing: null, returnsAfterMs: null };
+  return {
+    floor,
+    opensAt: 'top',
+    presetsOpen: false,
+    typing: null,
+    returnsAfterMs: null,
+    live: null,
+  };
 }
 
 /** Each press with the server's answer to it, so a state is one a member can reach. */
@@ -100,7 +119,7 @@ export function elsewhere(floor: Floor, change: (plan: SeatingPlan) => SeatingPl
 
 export function putIn(name: string, chair: readonly [table: string, seat: number]) {
   const placement: Placement = {
-    guestId: guestId(name),
+    guestId: hereId(name),
     placeId: chair[0],
     chair: chair[1],
     alone: true,
@@ -158,6 +177,7 @@ const TRAY: Act = { act: 'tray', open: true };
 const INCLUDE: Act = { act: 'filter', filter: { unsure: true } };
 const OFF: Act = { act: 'online', online: false };
 const HEARD: Act = { act: 'heard' };
+const SEAT_TEN: Act = { act: 'seatAt', chair: { kind: 'table', id: table(3), seat: 10 } };
 
 const wedding = () => floorOf(WEDDING);
 const withTray = () => played(wedding(), TRAY);
@@ -197,6 +217,23 @@ function apart(): Floor {
     tab: 'full',
   });
 }
+
+/** From the opening of check-in: whoever is through the door without a seat stands in Here now, in the order they came. */
+export function onTheDay(plan: SeatingPlan = ON_THE_DAY, more: Partial<Floor> = {}): Floor {
+  return floorOf(plan, { tray: false, here: inOrder(plan, []), ...more });
+}
+
+export const pickHere = (name: string): Act => ({ act: 'pick', guestId: hereId(name), here: true });
+export const WALKED_IN: SeatingPlan = arrives(HERE.WALK_IN, '18:03')(EVERYONE_SEATED);
+export const WALKS_IN = arrives(HERE.WALK_IN, '18:03');
+export const SEATED_AWAY = putIn(HERE.WALK_IN, [table(9), 9]);
+const SOMEBODY_ELSE = arrives(guestId('Peter Igwe'), '18:09');
+const inNeed = () =>
+  [arrives(guestId(NEEDS_LEAD), '17:49'), arrives(companionId(NEEDS_LEAD), '17:49')].reduce(
+    (plan, arrival) => arrival(plan),
+    ON_THE_DAY,
+  );
+const luciaIn = () => played(onTheDay(), pickHere(LUCIA), seatHere(3));
 
 /** The board a state was drawn on, and its screen there, or its screens. */
 export type Board = readonly [name: string, screen: number | string] | null;
@@ -455,6 +492,54 @@ const DRAWN = {
     'tabs',
   ],
   'row-and-seat': [null, () => found(floorOf(WITH_ROW_AND_SEAT), 'Nnamdi')],
+  'here-now': [['HereNow', 'folded'], () => onTheDay()],
+  'here-now-open': [['HereNow', 'open'], () => played(onTheDay(), TRAY)],
+  'here-now-walk-in': [['HereNow', 'one walk-in'], () => onTheDay(WALKED_IN)],
+  'here-now-picked': [['HereNow', 'a party picked'], () => played(onTheDay(), pickHere(PARTY))],
+  'here-now-needs': [
+    ['HereNow', 'access needs'],
+    () => played(onTheDay(inNeed()), pickHere(NEEDS_LEAD)),
+  ],
+  'here-now-short': [
+    ['HereNow', 'a table short by one'],
+    () => played(luciaIn(), pickHere(PARTY), SEAT_TEN),
+  ],
+  'here-now-seated': [['HereNow', 'seated'], luciaIn],
+  'here-now-first': [null, () => onTheDay(EVERYONE_SEATED)],
+  'here-now-arrives': [
+    ['HereNow-States', 'a new arrival'],
+    () => played(onTheDay(), pickHere(PARTY)),
+  ],
+  'here-now-last': [['HereNow-States', 'the last seated'], () => onTheDay(WALKED_IN)],
+  'here-now-taken': [
+    ['HereNow-States', 'chair taken'],
+    () =>
+      played(raced(played(onTheDay(), pickHere(LUCIA))), {
+        act: 'seatAt',
+        chair: { kind: 'table', id: table(3), seat: 9 },
+      }),
+  ],
+  'here-now-has-seat': [
+    ['HereNow-States', 'already seated'],
+    () =>
+      played(
+        elsewhere(played(onTheDay(), pickHere(HERE.WALK_IN)), putIn(HERE.WALK_IN, [table(7), 1])),
+        seatHere(6),
+      ),
+  ],
+  'here-now-not-coming': [
+    ['HereNow-States', 'no longer eligible'],
+    () =>
+      played(
+        elsewhere(played(onTheDay(), pickHere(HERE.NOT_COMING)), leavesAgain(HERE.NOT_COMING)),
+        seatHere(6),
+      ),
+  ],
+  'here-now-offline': [['HereNow-States', 'offline'], () => played(onTheDay(), OFF)],
+  'here-now-view': [
+    ['HereNow-States', 'view only'],
+    () => onTheDay(ON_THE_DAY, { may: VIEW_ONLY }),
+  ],
   'crowd-500': [null, () => floorOf(crowd(500))],
   'crowd-1000': [null, () => floorOf(crowd(1000))],
 } as const satisfies Readonly<
@@ -486,6 +571,7 @@ const LOOKS_ONLY: readonly StateKey[] = [
   'view-search',
   'view-nobody-coming',
   'view-empty',
+  'here-now-view',
 ];
 
 export function looksOnly(state: StateKey): boolean {
@@ -496,6 +582,12 @@ const TYPING: Partial<Record<StateKey, Side | 'search'>> = {
   'size-edited': 'length',
   'start-keyboard': 'length',
   'nobody-coming-keyboard': 'search',
+};
+
+const LIVE: Partial<Record<StateKey, (plan: SeatingPlan) => SeatingPlan>> = {
+  'here-now-first': WALKS_IN,
+  'here-now-arrives': SOMEBODY_ELSE,
+  'here-now-last': SEATED_AWAY,
 };
 
 export function startOf(state: StateKey, language: Language): Start {
@@ -511,5 +603,6 @@ export function startOf(state: StateKey, language: Language): Start {
     presetsOpen: state === 'presets' || state === 'presets-in-feet',
     typing: TYPING[state] ?? null,
     returnsAfterMs: state === 'start-offline' || state === 'add-offline' ? RETURNS_MS : null,
+    live: LIVE[state] ?? null,
   };
 }

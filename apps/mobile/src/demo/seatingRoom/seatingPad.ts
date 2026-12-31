@@ -5,12 +5,12 @@ import {
   type SectionColour,
   type TableShape,
 } from '@soirely/api-client';
-import { chairStateOf, floorItems, guestOf } from '@soirely/domain';
+import { chairStateOf, floorItems, peopleInParty } from '@soirely/domain';
 
 import { toggledUnusable } from '../../kit/seatingActs.ts';
 import { EVERYWHERE, type PlaceFilter, placesShown } from './seatingRoomFilter.ts';
 import type { Spot } from './seatingRoomFloor.ts';
-import { type Act, type Floor, acted } from './seatingRoomFlow.ts';
+import { type Act, type Floor, acted, pickedIn } from './seatingRoomFlow.ts';
 import type { Change } from './seatingRoomLayout.ts';
 import {
   type Refusal,
@@ -98,7 +98,7 @@ export type PadAct =
   | { pad: 'rename'; name: string }
   | { pad: 'seatGuests' }
   | { pad: 'openRow'; placeId: string }
-  | { pad: 'drop'; guestId: string; on: Hit }
+  | { pad: 'drop'; guestId: string; on: Hit; here?: boolean }
   | { pad: 'ask'; ask: Asked | null }
   | { pad: 'delete' }
   | { pad: 'settings'; draft: RoomDraft | null }
@@ -246,7 +246,13 @@ function onFloor(pad: Pad, act: Act): Pad {
     case 'move':
       return { ...next, mode: 'seat', open: null, chosen: null, chairFirst: false };
     case 'pick':
-      return { ...next, open: null, chosen: null, chairFirst: pad.floor.chair != null };
+      return {
+        ...next,
+        mode: act.here === true && act.guestId != null ? 'seat' : next.mode,
+        open: null,
+        chosen: null,
+        chairFirst: pad.floor.chair != null,
+      };
     case 'cancel':
       return { ...next, chairFirst: false };
     case 'seatHere':
@@ -340,10 +346,10 @@ function tapChair(pad: Pad, chair: SeatingChair): Pad {
   };
 }
 
-function drop(pad: Pad, guestId: string, on: Hit): Pad {
+function drop(pad: Pad, guestId: string, on: Hit, here: boolean): Pad {
   if (!canChange(pad)) return pad;
   const from = pad.floor.chair == null ? pad : onFloor(pad, { act: 'cancel' });
-  const picked = onFloor(from, { act: 'pick', guestId });
+  const picked = onFloor(from, { act: 'pick', guestId, here });
   if (picked.floor.picked !== guestId || on.kind === 'floor') return picked;
   if (on.kind === 'place') return onFloor(picked, { act: 'seatHere', placeId: on.placeId });
   const { plan } = picked.floor;
@@ -498,7 +504,7 @@ function onPad(pad: Pad, act: PadAct): Pad {
           : [...pad.openRows, act.placeId],
       };
     case 'drop':
-      return { ...drop(pad, act.guestId, act.on), dropped: true };
+      return { ...drop(pad, act.guestId, act.on, act.here === true), dropped: true };
     case 'ask':
       return { ...pad, ask: act.ask, open: act.ask == null ? pad.open : null };
     case 'delete': {
@@ -575,13 +581,10 @@ export function padActed(pad: Pad, step: Step): Pad {
 }
 
 export function offering(pad: Pad): ReadonlySet<string> {
-  const { plan, picked } = pad.floor;
-  const guest = plan == null || picked == null ? null : guestOf(plan, picked);
-  if (plan == null || guest == null) return NONE;
-  const people =
-    guest.seat != null || guest.leadId != null
-      ? 1
-      : plan.guests.filter(({ id, leadId }) => id === guest.id || leadId === guest.id).length;
+  const { plan } = pad.floor;
+  const party = pickedIn(pad.floor);
+  if (plan == null || party == null) return NONE;
+  const people = peopleInParty(party);
 
   return new Set(
     floorItems(plan)

@@ -1,5 +1,5 @@
 import type { SeatingGuest, SeatingPlan } from '@soirely/api-client';
-import { type WaitingParty, partyTitle, pickedParty, seatingName } from '@soirely/domain';
+import { type WaitingParty, partyTitle, seatingName } from '@soirely/domain';
 import { type Ref, memo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
@@ -17,7 +17,7 @@ import { INK2, MARKED, Rule, TickDisc, shared } from './SeatingRoomParts.tsx';
 import { seatNow } from './seatingRoomCurrent.ts';
 import { type AccessCue, countsOf } from './seatingRoomRules.ts';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
-import { Needs } from './SeatingRoomTray.tsx';
+import { type HereWords, Needs } from './SeatingRoomTray.tsx';
 import { story, tied } from './seatingRoomWords.ts';
 import { type GuestDrag, useGrip, useHeldRow } from './useGuestDrag.ts';
 
@@ -85,6 +85,9 @@ const [GRIP_ROOM, TICK] = [20, 22];
 
 interface GuestRowProps {
   party: WaitingParty;
+  here?: HereWords;
+  /** What a finger lifts, where the guest stands in more than one list. */
+  dragId?: string;
   picked: boolean;
   cues: readonly AccessCue[];
   /** A line over it, from the name on, where another guest stands above. */
@@ -97,6 +100,8 @@ interface GuestRowProps {
 
 export const GuestRow = memo(function GuestRow({
   party,
+  here,
+  dragId = party.lead.id,
   picked,
   cues,
   ruled,
@@ -109,16 +114,16 @@ export const GuestRow = memo(function GuestRow({
   const grown = usePadGrown();
   const tick = useMarkSize(TICK);
   const { lead } = party;
-  const title = partyTitle(t, party);
+  const title = here?.title ?? partyTitle(t, party);
   const reply =
     lead.reply === 'coming'
       ? null
       : t(lead.reply === 'maybe' ? 'seating.notSureYet' : 'seating.noReply');
-  const line = [lead.groupName ?? t('seating.noGroup'), reply]
-    .filter((part) => part != null)
-    .join(' · ');
-  const held = useHeldRow(drag, lead.id, !still);
-  const gripped = useGrip(drag, lead.id, !still);
+  const line =
+    here?.line ??
+    [lead.groupName ?? t('seating.noGroup'), reply].filter((part) => part != null).join(' · ');
+  const held = useHeldRow(drag, dragId, !still);
+  const gripped = useGrip(drag, dragId, !still);
 
   return (
     // Kept a view of its own: made one while a finger carries the guest, it takes the row from under that finger.
@@ -134,7 +139,7 @@ export const GuestRow = memo(function GuestRow({
               accessibilityRole={still ? undefined : 'button'}
               accessibilityLabel={`${title}, ${line}`}
               accessibilityState={still ? {} : { selected: picked }}
-              testID={`demo.seatingPad.guest.${lead.id}`}
+              testID={`demo.seatingPad.${here == null ? 'guest' : 'here'}.${lead.id}`}
             >
               {!grown && <Avatar name={seatingName(t, lead)} />}
               <View style={styles.names}>
@@ -239,20 +244,17 @@ const [CHIP_RIGHT, CHIP_UP] = [14, 56];
 
 /** Over the finger that carries it, clear of the chair under that finger. */
 export function CarriedGuest({
-  plan,
-  guestId,
+  party,
   drag,
   across,
 }: {
-  plan: SeatingPlan;
-  guestId: string;
+  party: WaitingParty;
   drag: GuestDrag;
   across: number;
 }) {
   const { t } = useSpeech();
   const { at } = drag;
   const wide = useSharedValue(0);
-  const party = pickedParty(plan, guestId);
   const moves = useAnimatedStyle(() => {
     const { x, y } = at.get();
     const left = Math.max(0, Math.min(x + CHIP_RIGHT, across - wide.get() - EDGE));
@@ -261,7 +263,6 @@ export function CarriedGuest({
       transform: [{ translateX: left }, { translateY: y - CHIP_UP }, { rotate: '-3deg' }],
     };
   });
-  if (party == null) return null;
 
   return (
     <Animated.View

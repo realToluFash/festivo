@@ -313,6 +313,7 @@ function Pad({
     <SeatingPadGuests
       pad={pad}
       plan={pad.floor.plan!}
+      here={[]}
       act={press}
       drag={{} as GuestDrag}
       carriedId={null}

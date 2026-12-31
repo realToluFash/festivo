@@ -93,6 +93,8 @@ export const ENGLISH = {
   heldCount_other: '{{count, number}} held',
   unusableCount_one: '{{count, number}} unusable',
   unusableCount_other: '{{count, number}} unusable',
+  hereNow: 'Here now · {{count, number}}',
+  notWaiting: '{{name}} is not coming or is off the list, so they can’t have a seat.',
   ...PAD_ENGLISH,
 } as const;
 

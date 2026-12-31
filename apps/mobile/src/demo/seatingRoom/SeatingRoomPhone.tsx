@@ -1,5 +1,5 @@
 import type { SeatingPlan } from '@soirely/api-client';
-import { pickedParty, seatingName } from '@soirely/domain';
+import { seatingName } from '@soirely/domain';
 import { type Ref, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
@@ -22,11 +22,13 @@ import { BandFirst, useKeptAsBandGoes } from '../BandPlace.tsx';
 import { Notice } from '../coverEditor/CoverEditorKit.tsx';
 import { useLayerScroll } from '../layerHooks.ts';
 import { FootScroll, TabFade } from '../phoneFoot.tsx';
-import { type Act, type Floor, pickedNeeds } from './seatingRoomFlow.ts';
+import { type Act, type Floor, pickedIn, pickedNeeds } from './seatingRoomFlow.ts';
 import { useOverTabs } from './SeatingRoomFrame.tsx';
+import { HereNow } from './SeatingRoomHere.tsx';
 import {
   ACTION,
   FOLDED,
+  HERE_FIRST,
   type Item,
   type List,
   firstOf,
@@ -170,7 +172,15 @@ function PlanPage({
   const { may, online, picked, chair, tab, filter, sending } = floor;
   const list = useMemo(() => listOf(plan, floor), [plan, floor]);
   const counts = useMemo(() => countsOf(plan), [plan]);
-  const party = useMemo(() => pickedParty(plan, picked), [plan, picked]);
+  const party = useMemo(() => pickedIn(floor), [floor]);
+  const { fromHere } = floor;
+  const marked = useMemo(
+    () =>
+      new Set(
+        party == null || !fromHere ? [] : [party.lead, ...party.companions].map(({ id }) => id),
+      ),
+    [party, fromHere],
+  );
   const cues = useMemo(() => pickedNeeds(floor), [floor]);
   const pickedNow = useMemo(
     () =>
@@ -195,20 +205,23 @@ function PlanPage({
       scrolled();
     },
   });
-  const { band, onRow, scrolled } = useFirstUnderBand(firstOf(list.items, floor), body.offset);
+  const { band, onRow, scrolled } = useFirstUnderBand(
+    list.here.length > 0 ? HERE_FIRST : firstOf(list.items, floor),
+    body.offset,
+  );
   useKeptAsBandGoes(band, body.offset, (y) => scroll.current?.scrollTo({ y, animated: false }));
   const places = useListPlaces(scroll, body.offset);
   const { frame, hold, viewOf, onPick, bring, toTables, isAway, isCut } = places;
   const bringsTable = useCallback(
-    (guestId: string, rows: List['rows']) => {
-      const target = pickedParty(plan, guestId);
+    (guestId: string, rows: List['rows'], here: boolean) => {
+      const target = pickedIn({ ...floor, picked: guestId, fromHere: here });
       const row = target == null ? null : firstWithRoom(tabRows(rows, tab), target);
-      onPick(`party.${guestId}`, row == null ? null : `place.${row.id}`);
+      onPick(`${here ? 'here' : 'party'}.${guestId}`, row == null ? null : `place.${row.id}`);
     },
-    [plan, tab, onPick],
+    [floor, tab, onPick],
   );
   const letGo = useOpensAt(places, scroll, body.offset, start.opensAt, () => {
-    if (picked != null && start.opensAt === 'tray') bringsTable(picked, list.rows);
+    if (picked != null && start.opensAt === 'tray') bringsTable(picked, list.rows, fromHere);
     if (stays && start.opensAt === 'tabs') toTables('whole');
     if (start.opensAt === 'past') toTables('past');
   });
@@ -246,14 +259,18 @@ function PlanPage({
   }, [list.rows, bringsTable]);
   const chairChosen = chair != null;
   const pick = useCallback(
-    (guestId: string | null) => {
+    (guestId: string | null, here = false) => {
       putKeysAway();
-      act({ act: 'pick', guestId });
+      act({ act: 'pick', guestId, here });
       if (guestId != null && !chairChosen)
-        setTimeout(() => latest.current.bringsTable(guestId, latest.current.rows), PICK_SETTLES_MS);
+        setTimeout(
+          () => latest.current.bringsTable(guestId, latest.current.rows, here),
+          PICK_SETTLES_MS,
+        );
     },
     [act, chairChosen],
   );
+  const pickHere = useCallback((guestId: string | null) => pick(guestId, true), [pick]);
   const opens = useCallback(
     (key: string, one: Act) => {
       onOpened(viewOf(key));
@@ -297,7 +314,7 @@ function PlanPage({
           />
         );
       case 'party': {
-        const mine = item.party.lead.id === picked;
+        const mine = item.party.lead.id === picked && !fromHere;
 
         return (
           <PartyRow
@@ -433,6 +450,20 @@ function PlanPage({
                   <Summary plan={plan} counts={counts} views={views} />
                 </View>
                 <RoomPicture plan={plan} fits={lit} sizes={sizes} />
+                {list.here.length > 0 && (
+                  <View collapsable={false} onLayout={onRow(HERE_FIRST)}>
+                    <HereNow
+                      plan={plan}
+                      guests={list.here}
+                      marked={marked}
+                      picked={fromHere ? picked : null}
+                      cues={cues}
+                      still={still}
+                      hold={hold}
+                      onPick={pickHere}
+                    />
+                  </View>
+                )}
                 <View
                   ref={hold('tray')}
                   collapsable={false}

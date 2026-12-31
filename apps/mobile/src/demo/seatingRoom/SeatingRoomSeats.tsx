@@ -1,5 +1,5 @@
 import type { SeatingChair, SeatingPlan } from '@soirely/api-client';
-import { type ChairState, pickedParty, seatingName } from '@soirely/domain';
+import { type ChairState, type WaitingParty, seatingName } from '@soirely/domain';
 import { type ReactNode, useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
@@ -20,7 +20,7 @@ import {
 import type { BodyHandle } from '../writeToGuests/WriteLayer.tsx';
 import { useResultRoom } from './SeatingRoomBar.tsx';
 import { chairsIn } from './seatingRoomChairs.ts';
-import type { Act, Floor, Sheet as SheetOf } from './seatingRoomFlow.ts';
+import { type Act, type Floor, type Sheet as SheetOf, pickedIn } from './seatingRoomFlow.ts';
 import {
   INK2,
   InfoLine,
@@ -68,8 +68,8 @@ export function SeatsSheet({
   act: (act: Act) => void;
 }) {
   const { t } = useSpeech();
-  const { marks, picked, swap, may, online, sending } = floor;
-  const party = pickedParty(plan, picked);
+  const { marks, swap, may, online, sending } = floor;
+  const party = pickedIn(floor);
   const body = useRef<BodyHandle>(null);
   const lit = useRef<ViewInstance>(null);
   const chairs = chairsIn(plan, row.item);
@@ -191,7 +191,7 @@ interface RowProps {
   said: string;
   lit: boolean;
   chosen: boolean;
-  party: ReturnType<typeof pickedParty>;
+  party: WaitingParty | null;
   changes: boolean;
   off: boolean;
   act: (act: Act) => void;

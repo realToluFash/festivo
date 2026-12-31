@@ -137,6 +137,48 @@ const BOARDS: Readonly<Record<StateKey, readonly [title: string, what: string]>>
     'A row and a single seat',
     'From a plan made on an iPad: in the picture, the search and the List',
   ],
+  'here-now': [
+    'Here now, as Seating opens',
+    'Seven people let in without a seat, over the folded Without a seat',
+  ],
+  'here-now-open': [
+    'Here now, Without a seat open',
+    'Its search and groups leave Here now as it is',
+  ],
+  'here-now-walk-in': [
+    'Here now, one walk-in',
+    'Everyone who is coming has a seat, so the list under it says so',
+  ],
+  'here-now-picked': [
+    'Here now, a party picked',
+    'Both who are here are marked; seat them together',
+  ],
+  'here-now-needs': ['Here now, access needs', 'Each need with its person, under the picked row'],
+  'here-now-short': [
+    'Here now, a table one seat short',
+    'Seat just the one who was pressed, or not',
+  ],
+  'here-now-seated': ['Here now, one seated', 'Undo puts them back in their place in the group'],
+  'here-now-first': [
+    'Here now, the first arrival',
+    'Nobody is there at first; after five seconds the door lets a walk-in in',
+  ],
+  'here-now-arrives': [
+    'Here now, an arrival while a party is picked',
+    'After five seconds somebody joins the end, and the pick stays',
+  ],
+  'here-now-last': [
+    'Here now, the last one seated elsewhere',
+    'After five seconds a colleague seats the walk-in, and the group goes',
+  ],
+  'here-now-taken': ['Here now, the chair just taken', 'The guest stays picked'],
+  'here-now-has-seat': ['Here now, seated by somebody else first', 'The row and the pick go'],
+  'here-now-not-coming': [
+    'Here now, the arrival undone',
+    'They had replied Not coming, so they can no longer be seated',
+  ],
+  'here-now-offline': ['Here now, offline', 'The rows stay to be read, and take no press'],
+  'here-now-view': ['Here now, for a member who can view', 'The group is not shown'],
   'crowd-500': ['500 guests', '51 tables'],
   'crowd-1000': ['1,000 guests', '101 tables'],
 };
@@ -148,6 +190,8 @@ const SHORT: Record<string, string> = {
   SeatingOpenPoints: 'open points',
   SeatingOpenPointsMore: 'open points',
   SeatingEmptySearch: 'empty search',
+  HereNow: 'Here now',
+  'HereNow-States': 'Here now, states',
 };
 
 function drawnAs(state: StateKey): string {

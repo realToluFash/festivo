@@ -25,6 +25,7 @@ import {
 } from '@soirely/domain';
 
 import { type ListRow, withoutSeat } from '../../kit/seatingList.ts';
+import { listedGuests, mayBeSeated } from './hereNow.ts';
 
 export interface Done {
   kind: 'done';
@@ -44,6 +45,8 @@ export type Refusal =
   | { kind: 'noFit' }
   | { kind: 'outside'; ids: readonly string[] }
   | { kind: 'inUse'; guestId: string }
+  | { kind: 'seatedSince'; guestId: string }
+  | { kind: 'notWaiting'; guestId: string }
   | { kind: 'belowSeated'; seated: number; keep: number }
   | { kind: 'pastEnd'; guestId: string; seat: number }
   | { kind: 'nameTaken' };
@@ -135,7 +138,7 @@ export function countsOf(plan: SeatingPlan): PlanCounts {
   });
   const many = (state: (typeof states)[number]) => states.filter((one) => one === state).length;
   const people = sharedCounts(plan);
-  const waiting = withoutSeat(plan.guests);
+  const waiting = withoutSeat(listedGuests(plan));
 
   return {
     coming: people.seated + people.unseated,
@@ -189,7 +192,7 @@ export function findGuests(plan: SeatingPlan, search: string, unsure: boolean): 
   const named = plan.guests
     .filter((guest) => guest.seat != null && guest.fullName != null)
     .map((guest) => ({ lead: guest, companions: [] }));
-  const waiting = shownParties(waitingParties(plan.guests), { unsure, search, groups: [] });
+  const waiting = shownParties(waitingParties(listedGuests(plan)), { unsure, search, groups: [] });
 
   return {
     seated: shownParties(named, { unsure: true, search, groups: [] }).map((one) => one.lead),
@@ -212,7 +215,7 @@ export interface Tray {
 
 /** A group with nobody left in it stops counting as chosen, or the tray would be empty and not say why. */
 export function trayOf(plan: SeatingPlan, filter: TrayFilter, order: readonly string[]): Tray {
-  const { parties, coming, undecided } = withoutSeat(plan.guests);
+  const { parties, coming, undecided } = withoutSeat(listedGuests(plan));
   const listed = shownParties(parties, { ...filter, search: '', groups: [] });
   const groups = groupCounts(listed, order);
   const chosen = filter.groups.filter((key) => groups.some(({ group }) => (group ?? '') === key));
@@ -303,6 +306,32 @@ export interface Placement {
   placeId: string;
   chair: number | null;
   alone: boolean;
+  /** Who a pick in Here now takes, seated together or not at all. */
+  people?: readonly string[];
+}
+
+/** Everyone a placement was to seat, for the line that says it was not saved. */
+export function partyOf(plan: SeatingPlan, { guestId, people }: Placement): WaitingParty | null {
+  if (people == null) return pickedParty(plan, guestId);
+  const [lead, ...companions] = people.flatMap((id) => guestOf(plan, id) ?? []);
+
+  return lead == null ? null : { lead, companions };
+}
+
+/** Who is to be seated, or why one of them no longer can be: a pick in Here now is of the people who stood in it. */
+function seatingOf(
+  plan: SeatingPlan,
+  { guestId, alone, people }: Placement,
+): WaitingParty | Refusal {
+  if (people == null) return pickedParty(plan, guestId) ?? { kind: 'gone' };
+  const party = (alone ? [guestId] : people).map((id) => guestOf(plan, id));
+  const [lead, ...companions] = party.filter((guest) => guest != null);
+  if (lead == null || companions.length + 1 < party.length) return { kind: 'gone' };
+  const since = [lead, ...companions].find((guest) => guest.seat != null || !mayBeSeated(guest));
+  if (since != null)
+    return { kind: since.seat == null ? 'notWaiting' : 'seatedSince', guestId: since.id };
+
+  return { lead, companions };
 }
 
 function freeChairs(plan: SeatingPlan, place: FloorItem, leaving: string | null): number[] {
@@ -367,13 +396,12 @@ export function withMoves(plan: SeatingPlan, moves: readonly SeatingMove[]): Sea
 }
 
 /** As the API's GuestSeater::seat: a pick without a chair goes to the first run side by side, a chosen chair starts the order round the table. */
-export function seatGuest(
-  plan: SeatingPlan,
-  { guestId, placeId, chair, alone }: Placement,
-): Answer {
-  const party = pickedParty(plan, guestId);
+export function seatGuest(plan: SeatingPlan, placement: Placement): Answer {
+  const { guestId, placeId, chair, alone } = placement;
+  const party = seatingOf(plan, placement);
   const place = placeAt(plan, placeId);
-  if (party == null || place == null) return { kind: 'gone' };
+  if ('kind' in party) return party;
+  if (place == null) return { kind: 'gone' };
   const held = party.lead.seat;
   const here = held?.id === placeId;
   if (here && chair === held.seat) return { kind: 'taken', nowAt: held };

@@ -7,6 +7,7 @@ import { type Language, tableNamed } from './seatingRoomWords.ts';
 
 export const ANSWERS_MS = 600;
 export const LOADS_MS = 900;
+export const LIVE_MS = 5000;
 
 type Step = Act | { act: 'answered'; named: Named };
 
@@ -21,7 +22,7 @@ export function useSeatingDesk(state: StateKey, language: Language) {
   const [floor, step] = useReducer(stepped, start.floor);
   const named = useMemo(() => tableNamed(language), [language]);
   const { sending, reading } = floor;
-  const { returnsAfterMs } = start;
+  const { returnsAfterMs, live } = start;
   useKept(floor.server, () => answered(floor, named).server);
 
   useEffect(() => {
@@ -42,6 +43,12 @@ export function useSeatingDesk(state: StateKey, language: Language) {
 
     return () => clearTimeout(wait);
   }, [returnsAfterMs]);
+  useEffect(() => {
+    if (live == null) return undefined;
+    const wait = setTimeout(() => step({ act: 'live', change: live }), LIVE_MS);
+
+    return () => clearTimeout(wait);
+  }, [live]);
 
   return { start, floor, act: step as (act: Act) => void };
 }

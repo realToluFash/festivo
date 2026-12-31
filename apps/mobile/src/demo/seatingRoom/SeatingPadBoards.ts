@@ -103,6 +103,14 @@ const BOARDS: Readonly<Record<PadKey, readonly [title: string, what: string]>> =
   'settings-in-feet': ['Room settings in feet and inches', 'As the organisation measures'],
   'row-and-seat': ['A row and a single seat', 'In the room, Tables, List and the search'],
   'everyone-undecided': ['Everyone seated, those still to answer', 'The switch over the guests'],
+  'here-now-tables-first': [
+    'Here now, the first arrival while in Tables',
+    'After five seconds a walk-in is let in; Tables stays open, and Room then has Here now',
+  ],
+  'here-now-list-last': [
+    'Here now, the last one seated while in List',
+    'After five seconds a colleague seats the walk-in; List stays open, and Room has no group',
+  ],
   'crowd-500': ['500 guests', '51 tables'],
   'crowd-1000': ['1,000 guests', '101 tables'],
 };

@@ -46,10 +46,13 @@ const FIRST = 3;
 
 export function FoldedTray({ tray, onOpen }: { tray: Tray; onOpen: () => void }) {
   const { t } = useSpeech();
-  const line = tray.waiting
-    .slice(0, FIRST)
-    .map((party) => tied(partyTitle(t, party)))
-    .join(', ');
+  const line =
+    tray.coming === 0
+      ? t('seating.everyoneSeated')
+      : tray.waiting
+          .slice(0, FIRST)
+          .map((party) => tied(partyTitle(t, party)))
+          .join(', ');
   const chevron = useMarkSize(18);
   const stacked = useStacked();
 
@@ -310,8 +313,15 @@ export function EveryoneSeated({ counts, last }: { counts: PlanCounts; last: boo
   );
 }
 
+/** What a row of Here now says of one person: Check-in's own name for them, and when they came. */
+export interface HereWords {
+  title: string;
+  line: string;
+}
+
 interface PartyRowProps {
   party: WaitingParty;
+  here?: HereWords;
   picked: boolean;
   cues: readonly AccessCue[];
   needsRef: Ref<ViewInstance>;
@@ -324,6 +334,7 @@ interface PartyRowProps {
 
 export const PartyRow = memo(function PartyRow({
   party,
+  here,
   picked,
   cues,
   needsRef,
@@ -335,14 +346,14 @@ export const PartyRow = memo(function PartyRow({
   const { t } = useSpeech();
   const stacked = useStacked();
   const { lead } = party;
-  const title = partyTitle(t, party);
+  const title = here?.title ?? partyTitle(t, party);
   const reply =
     lead.reply === 'coming'
       ? null
       : t(lead.reply === 'maybe' ? 'seating.notSureYet' : 'seating.noReply');
-  const line = [lead.groupName ?? t('seating.noGroup'), reply]
-    .filter((part) => part != null)
-    .join(' · ');
+  const line =
+    here?.line ??
+    [lead.groupName ?? t('seating.noGroup'), reply].filter((part) => part != null).join(' · ');
   const name = seatingName(t, lead);
 
   return (
@@ -354,12 +365,12 @@ export const PartyRow = memo(function PartyRow({
         accessibilityRole={still ? undefined : 'button'}
         accessibilityLabel={`${title}, ${line}`}
         accessibilityState={still ? {} : { selected: picked }}
-        testID={`demo.seatingRoom.party.${lead.id}`}
+        testID={`demo.seatingRoom.${here == null ? 'party' : 'here'}.${lead.id}`}
       >
         {!stacked && <Avatar name={name} />}
         <View style={styles.names}>
           <Words size={17}>{tied(title)}</Words>
-          <Words size={13} ink={INK2}>
+          <Words size={13} ink={INK2} figures>
             {tied(line)}
           </Words>
         </View>

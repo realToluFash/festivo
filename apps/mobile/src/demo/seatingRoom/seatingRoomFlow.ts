@@ -6,10 +6,11 @@ import type {
   SeatingPlan,
   TableShape,
 } from '@soirely/api-client';
-import { type TrayFilter, guestOf, pickedParty } from '@soirely/domain';
+import { type TrayFilter, type WaitingParty, guestOf, pickedParty } from '@soirely/domain';
 
 import { type ListRow, type ListTab, openingTab } from '../../kit/seatingList.ts';
 import { toggledUnusable } from '../../kit/seatingActs.ts';
+import { hereNow, hereParty, inOrder, isHere, mayBeSeated } from './hereNow.ts';
 import {
   type AccessCue,
   type Answer,
@@ -65,6 +66,7 @@ export type Said =
   | { kind: 'full'; placeId: string }
   | { kind: 'inUse'; guestId: string }
   | { kind: 'seatedElsewhere'; guestId: string }
+  | { kind: 'notWaiting'; guestId: string }
   | { kind: 'seatGone' }
   | { kind: 'guestGone'; guest: SeatingGuest }
   | { kind: 'undone' }
@@ -112,7 +114,11 @@ export interface Floor {
   tray: boolean;
   filter: TrayFilter;
   tab: ListTab;
+  /** Who has come through the door, in the order Here now keeps while the page is open. Null outside check-in. */
+  here: readonly string[] | null;
   picked: string | null;
+  /** The pick was made in Here now, so it takes those of the party who are here. */
+  fromHere: boolean;
   chair: SeatingChair | null;
   short: Short | null;
   swap: { first: string; second: string } | null;
@@ -137,7 +143,7 @@ export type Act =
   | { act: 'tray'; open: boolean }
   | { act: 'filter'; filter: Partial<TrayFilter> }
   | { act: 'tab'; tab: ListTab }
-  | { act: 'pick'; guestId: string | null }
+  | { act: 'pick'; guestId: string | null; here?: boolean }
   | { act: 'seatHere'; placeId: string }
   | { act: 'seatAt'; chair: SeatingChair }
   /** The guest without their party: at a place in the List, or in the chair that was chosen first. */
@@ -161,10 +167,30 @@ export type Act =
   | { act: 'close' }
   | { act: 'heard' }
   | { act: 'online'; online: boolean }
+  /** Another device's change: the server has it, and this one hears of it unless it is offline. */
+  | { act: 'live'; change: (plan: SeatingPlan) => SeatingPlan }
   | { act: 'read' }
   | { act: 'loaded' };
 
-const CLEAR = { picked: null, chair: null, short: null, failed: null, said: null } as const;
+const CLEAR = {
+  picked: null,
+  fromHere: false,
+  chair: null,
+  short: null,
+  failed: null,
+  said: null,
+} as const;
+
+/** Who stands in Here now for this member: only somebody who can seat them sees it. */
+export function hereIn({ plan, here, may }: Floor): readonly SeatingGuest[] {
+  return plan == null || !may.manageSeating ? [] : hereNow(plan, here);
+}
+
+export function pickedIn({ plan, picked, fromHere }: Floor): WaitingParty | null {
+  if (plan == null || picked == null) return null;
+
+  return fromHere ? hereParty(plan, picked) : pickedParty(plan, picked);
+}
 
 function changes(floor: Floor): boolean {
   return floor.may.manageSeating && floor.online && floor.sending == null;
@@ -204,12 +230,14 @@ function seating(floor: Floor, placement: Placement): Floor {
   if (failed?.save.kind === 'seat' && samePlacement(failed.save.placement, placement))
     return retries(floor);
   const from = guestOf(floor.plan ?? NOBODY, placement.guestId)?.seat ?? null;
+  const party = floor.fromHere ? pickedIn(floor) : null;
+  const people = party == null ? null : [party.lead, ...party.companions].map(({ id }) => id);
 
   return sends(
     { ...floor, short: null, failed: null, said: null },
     {
       kind: 'seat',
-      placement,
+      placement: people == null ? placement : { ...placement, people },
       from,
     },
   );
@@ -288,17 +316,21 @@ function onSheet(floor: Floor, act: Act): Floor | null {
 
 /** A search or a group that leaves the picked guest out lets go of them: the prompt would name somebody the list no longer shows. */
 function filtered(floor: Floor, filter: TrayFilter): Floor {
-  const { plan, picked, failed } = floor;
+  const { plan, picked, fromHere, failed } = floor;
   const kept =
-    plan == null || picked == null || failed != null || isListed(plan, filter, GROUP_ORDER, picked);
+    plan == null ||
+    picked == null ||
+    fromHere ||
+    failed != null ||
+    isListed(plan, filter, GROUP_ORDER, picked);
 
   return kept ? { ...floor, filter } : { ...floor, filter, picked: null, short: null, said: null };
 }
 
-function picks(floor: Floor, guestId: string | null): Floor {
+function picks(floor: Floor, guestId: string | null, fromHere: boolean): Floor {
   const { chair } = floor;
   if (guestId == null) return { ...floor, ...CLEAR, chair };
-  const picked = { ...floor, ...CLEAR, marks: [], chair, picked: guestId };
+  const picked = { ...floor, ...CLEAR, marks: [], chair, picked: guestId, fromHere };
 
   return chair == null
     ? picked
@@ -344,8 +376,9 @@ function reviews(floor: Floor): Floor {
 }
 
 /** What the picked party needs, for somebody who may see it. */
-export function pickedNeeds({ plan, picked, needs, may }: Floor): AccessCue[] {
-  const party = plan == null ? null : pickedParty(plan, picked);
+export function pickedNeeds(floor: Floor): AccessCue[] {
+  const { needs, may } = floor;
+  const party = pickedIn(floor);
 
   return party == null ? [] : accessCues(party, needs, may);
 }
@@ -409,7 +442,7 @@ export function acted(floor: Floor, act: Act): Floor {
     case 'tab':
       return { ...floor, tab: act.tab, short: null };
     case 'pick':
-      return changes(floor) ? picks(floor, act.guestId) : floor;
+      return changes(floor) ? picks(floor, act.guestId, act.here === true) : floor;
     case 'seatHere':
       return floor.picked == null
         ? floor
@@ -495,6 +528,13 @@ export function acted(floor: Floor, act: Act): Floor {
       return act.online
         ? stillAsked(refreshed({ ...floor, online: true }))
         : { ...floor, online: false };
+    case 'live': {
+      const { server } = floor;
+      if (server == null) return floor;
+      const now = { ...floor, server: { ...server, plan: act.change(server.plan) } };
+
+      return now.online ? refreshed(now) : now;
+    }
     case 'read':
       return { ...floor, reading: 'loading' };
     case 'loaded':
@@ -505,6 +545,28 @@ export function acted(floor: Floor, act: Act): Floor {
 }
 
 export function refreshed(floor: Floor): Floor {
+  return joined(stillHere(heard(floor)));
+}
+
+/** Whoever has come since the group was opened goes to its end, so no row moves under a finger. */
+function joined(floor: Floor): Floor {
+  const { plan, here } = floor;
+
+  return plan == null || here == null ? floor : { ...floor, here: inOrder(plan, here) };
+}
+
+/** A pick in Here now whose arrival was undone goes on as a pick of a guest who may have a seat, or is let go. */
+function stillHere(floor: Floor): Floor {
+  const { plan, picked, fromHere } = floor;
+  const guest = fromHere && plan != null ? guestOf(plan, picked) : null;
+  if (guest == null || isHere(guest)) return floor;
+
+  return mayBeSeated(guest)
+    ? { ...floor, fromHere: false }
+    : { ...floor, ...CLEAR, said: { kind: 'notWaiting', guestId: guest.id } };
+}
+
+function heard(floor: Floor): Floor {
   const plan = floor.server?.plan ?? null;
   if (plan == null) return floor;
   const now = { ...floor, plan, said: stillTrueOf(plan, floor.said) };
@@ -678,7 +740,7 @@ export function answered(floor: Floor, named: Named): Floor {
   const now = { ...back, server, plan: server.plan };
   const gone = goneSince(floor.plan, server.plan, guestsIn(sending.save));
 
-  return gone == null ? landed(now, sending, answer, first) : withoutGuest(now, gone);
+  return joined(gone == null ? landed(now, sending, answer, first) : withoutGuest(now, gone));
 }
 
 function unsaved(floor: Floor, sent: Sent): Floor {
@@ -759,6 +821,12 @@ function refused(floor: Floor, save: Save, answer: Exclude<Answer, { kind: 'done
     return { ...floor, failed: null, short };
   }
   if (answer.kind === 'taken') return raced({ ...floor, failed: null }, placement.guestId);
+  if (answer.kind === 'seatedSince' || answer.kind === 'notWaiting') {
+    const { guestId } = answer;
+    const kind = answer.kind === 'notWaiting' ? answer.kind : 'seatedElsewhere';
+
+    return { ...floor, ...CLEAR, said: { kind, guestId } };
+  }
   if (answer.kind === 'full')
     return { ...floor, failed: null, said: { kind: 'full', placeId: placement.placeId } };
 

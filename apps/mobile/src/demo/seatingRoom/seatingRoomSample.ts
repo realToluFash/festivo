@@ -9,6 +9,7 @@ import { compareGuestNames } from '@soirely/domain';
 
 import { GROUPS } from '../guestList/guestListSample.ts';
 import { crowdName } from '../sampleNames.ts';
+import type { DoorGuest } from './hereNow.ts';
 import { type Rights, type SavedNeeds, settled, startedPlan } from './seatingRoomRules.ts';
 import { type Adding, addTable } from './seatingRoomTables.ts';
 
@@ -182,6 +183,59 @@ export function guestId(name: string): string {
   if (guest == null) throw new Error(`${name} is not in the seating sample`);
 
   return guest.id;
+}
+
+/** Who the door has let in on the day without a chair, and when: a walk-in and a guest who had said they were not coming too. */
+const WALK_IN = 'Kemi Bassey';
+const NOT_COMING = 'Tobi Adeoye';
+export const HERE = { WALK_IN, NOT_COMING };
+
+function atTheDoor(fullName: string, position: number, notComing: boolean): DoorGuest {
+  return {
+    id: `door-${position}`,
+    fullName,
+    household: null,
+    leadId: null,
+    position,
+    reply: 'noReply',
+    groupId: null,
+    groupName: null,
+    seat: null,
+    notComing,
+  };
+}
+
+const DOOR_GUESTS: Readonly<Record<string, DoorGuest>> = {
+  [NOT_COMING]: atTheDoor(NOT_COMING, GUESTS.length + 1, true),
+  [WALK_IN]: atTheDoor(WALK_IN, GUESTS.length + 2, false),
+};
+
+export function hereId(name: string): string {
+  return DOOR_GUESTS[name]?.id ?? guestId(name);
+}
+
+/** The door lets somebody in, by a guest's id or the name of one of the two above. */
+export function arrives(who: string, at: string) {
+  const arrivedAt = `2026-11-05T${at}:00Z`;
+  const one = DOOR_GUESTS[who];
+  const id = one?.id ?? who;
+
+  return (plan: SeatingPlan): SeatingPlan => ({
+    ...plan,
+    guests: (one == null || plan.guests.some((guest) => guest.id === id)
+      ? plan.guests
+      : [...plan.guests, one]
+    ).map((guest) => (guest.id === id ? { ...guest, arrivedAt } : guest)),
+  });
+}
+
+export function leavesAgain(who: string) {
+  return (plan: SeatingPlan): SeatingPlan => ({
+    ...plan,
+    guests: plan.guests.map((guest) =>
+      guest.id === hereId(who) ? { ...guest, arrivedAt: null } : guest,
+    ),
+  });
 }
 
 export function companionId(lead: string, nth = 1): string {
@@ -433,6 +487,18 @@ function wedding(guests: SeatingGuest[]): SeatingPlan {
 
 export const WEDDING: SeatingPlan = wedding(sitting(SITTING));
 export const EVERYONE_SEATED: SeatingPlan = wedding(sitting(SITTING, LAST_IN));
+
+export const LUCIA = 'Lucía Ortega';
+/** Seven on the day: one who had not made up their mind, one who had said no, a walk-in and two parties. */
+export const ON_THE_DAY: SeatingPlan = [
+  arrives(guestId(LUCIA), '17:52'),
+  arrives(guestId('Adebayo Ogunlesi'), '17:58'),
+  arrives(companionId('Adebayo Ogunlesi'), '17:58'),
+  arrives(NOT_COMING, '18:01'),
+  arrives(WALK_IN, '18:03'),
+  arrives(guestId('Zoë Martin'), '18:06'),
+  arrives(companionId('Zoë Martin'), '18:06'),
+].reduce((plan, arrival) => arrival(plan), WEDDING);
 
 export const ROW = 'row-a';
 export const SINGLE = 'seat-a';

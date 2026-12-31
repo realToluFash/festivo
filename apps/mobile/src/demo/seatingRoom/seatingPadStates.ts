@@ -20,10 +20,14 @@ import type { Hit, Sight } from './seatingRoomSight.ts';
 import {
   type Board,
   type Start,
+  SEATED_AWAY,
   type StateKey,
+  WALKED_IN,
+  WALKS_IN,
   elsewhere,
   floorOf,
   leaves,
+  onTheDay,
   putIn,
   startIn,
   startOf,
@@ -395,6 +399,20 @@ const DRAWN = {
   'everyone-undecided': [
     null,
     () => padPlayed(room(EVERYONE_SEATED), TRAY, { act: 'filter', filter: { unsure: true } }),
+  ],
+  'here-now-tables-first': [
+    null,
+    (language) => ({
+      pad: padPlayed(padOf(onTheDay(EVERYONE_SEATED)), view('tables')),
+      more: { start: { ...startOf('no-plan', language), live: WALKS_IN } },
+    }),
+  ],
+  'here-now-list-last': [
+    null,
+    (language) => ({
+      pad: padPlayed(padOf(onTheDay(WALKED_IN)), view('list')),
+      more: { start: { ...startOf('no-plan', language), live: SEATED_AWAY } },
+    }),
   ],
   'crowd-500': [null, () => padPlayed(room(crowd(500)), TRAY)],
   'crowd-1000': [null, () => padPlayed(room(crowd(1000)), TRAY)],

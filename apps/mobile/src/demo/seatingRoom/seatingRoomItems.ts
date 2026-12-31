@@ -2,7 +2,7 @@ import type { SeatingGuest, SeatingPlan } from '@soirely/api-client';
 import type { WaitingParty } from '@soirely/domain';
 
 import { type ListRow, tabRows } from '../../kit/seatingList.ts';
-import type { Floor } from './seatingRoomFlow.ts';
+import { type Floor, hereIn } from './seatingRoomFlow.ts';
 import { type Tray, findGuests, trayOf } from './seatingRoomRules.ts';
 import { GROUP_ORDER } from './seatingRoomSample.ts';
 import { rowsOf } from './seatingRoomRows.ts';
@@ -21,6 +21,7 @@ export type Item =
   | { kind: 'noTables'; key: string };
 
 export interface List {
+  here: readonly SeatingGuest[];
   tray: Tray;
   rows: readonly ListRow[];
   held: ReadonlyMap<string, number>;
@@ -100,6 +101,7 @@ export function listOf(plan: SeatingPlan, floor: Floor): List {
   const above = floor.tray ? trayItems(plan, floor, tray) : [];
 
   return {
+    here: hereIn(floor),
     tray,
     rows,
     held: heldChairs(plan),
@@ -131,6 +133,7 @@ export function answerOf(items: readonly Item[]): string | null {
 }
 
 export const FOLDED = 'tray';
+export const HERE_FIRST = 'here';
 export const ACTION = 'action';
 
 /** The first row or card of the list, by its key: with nobody's row out, the folded tray. A plan with no table has what can be done about it. */
