@@ -20,6 +20,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  type TextInstance,
   useWindowDimensions,
   View,
   type ViewInstance,
@@ -29,9 +30,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LOOK } from '../look/look.ts';
 import { useReducedMotion } from './motion.ts';
 
+/** What a screen reader goes back to once the sheet has closed. */
+export type Opener = RefObject<ViewInstance | TextInstance | null>;
+
 interface Shown {
   open: boolean;
-  opener: RefObject<ViewInstance | null> | undefined;
+  opener: Opener | undefined;
   closeLabel: string;
   onClose: () => void;
   children: ReactNode;
@@ -82,7 +86,7 @@ export function Sheet({
   children,
 }: {
   open: boolean;
-  opener?: RefObject<ViewInstance | null>;
+  opener?: Opener;
   onClose: () => void;
   scrimLabel: string;
   children: ReactNode;

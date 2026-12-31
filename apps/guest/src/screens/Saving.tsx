@@ -15,6 +15,7 @@ import {
   INVITATIONS,
   type InvitationId,
   IRETI_SENT_TO,
+  namesNow,
   partyNow,
   peopleOf,
   replyIsNew,
@@ -404,7 +405,7 @@ export function SavedScreen() {
           Saved to your invitations
         </Words>
         <Quiet size={17} centred>
-          {`For ${partyNow(state, 'ireti').replace(/\.$/u, '')}. The host isn’t told that you use this app.`}
+          {`For ${namesNow(state, 'ireti')}. The host isn’t told that you use this app.`}
         </Quiet>
       </View>
     </Page>

@@ -216,7 +216,7 @@ export function EventRow({
           {event.name}
         </Words>
         <Words size={14} colour={LOOK.second}>
-          {brief ? event.shortWhen : `${event.shortWhen} · ${event.shortVenue}`}
+          {brief ? event.shortWhen : `${event.shortWhen} · ${event.town ?? event.shortVenue}`}
         </Words>
         <Words size={14} colour={LOOK.second}>
           {party}

@@ -15,6 +15,7 @@ import {
   type StyleProp,
   StyleSheet,
   TextInput,
+  type TextInstance,
   useWindowDimensions,
   type TextInputProps,
   View,
@@ -83,8 +84,10 @@ export function Words({
   centred = false,
   heading = false,
   most = growsTo(size),
+  ref,
 }: {
   children: string;
+  ref?: Ref<TextInstance> | undefined;
   size?: number;
   weight?: WeightName;
   colour?: string;
@@ -95,6 +98,7 @@ export function Words({
 }) {
   return (
     <Text
+      ref={ref}
       maxFontSizeMultiplier={most}
       size={size}
       weight={weight}
@@ -126,10 +130,18 @@ export function Quiet({
   );
 }
 
-export function Heading({ title, children }: { title: string; children?: string }) {
+export function Heading({
+  title,
+  children,
+  ref,
+}: {
+  title: string;
+  children?: string;
+  ref?: Ref<TextInstance>;
+}) {
   return (
     <View style={styles.heading}>
-      <Words size={28} weight="bold" line={1.14} heading>
+      <Words ref={ref} size={28} weight="bold" line={1.14} heading>
         {title}
       </Words>
       {children != null && <Quiet size={17}>{children}</Quiet>}

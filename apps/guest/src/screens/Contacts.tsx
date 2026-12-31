@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { StyleSheet, View, type ViewInstance } from 'react-native';
+import { StyleSheet, type TextInstance, View } from 'react-native';
 
 import { Sheet } from '../kit/Sheet.tsx';
 import { Thumb } from '../look/Artwork.tsx';
@@ -104,7 +104,8 @@ export function ContactsScreen({ done, removing }: { done: string; removing: str
   const [checking, setChecking] = useState(false);
   const [failed, setFailed] = useState(false);
   const [removed, setRemoved] = useState<string | null>(null);
-  const add = useRef<ViewInstance>(null);
+  const title = useRef<TextInstance>(null);
+  const settled = removed != null || done !== '';
   const goes = asked == null ? [] : heldBy(state, asked);
   const kept = upcoming(state);
   const staying = kept.filter((id) => !goes.includes(id)).length;
@@ -114,16 +115,13 @@ export function ContactsScreen({ done, removing }: { done: string; removing: str
       <Page
         bar={<TopBar left={<BackPill label="Profile" onPress={() => back('profile')} />} />}
         foot={
-          <Button
-            ref={add}
-            label="Add an email or number"
-            icon="plus"
-            onPress={() => go('contact-add')}
-          />
+          !settled && (
+            <Button label="Add an email or number" icon="plus" onPress={() => go('contact-add')} />
+          )
         }
       >
-        <Heading title="Emails and phone numbers" />
-        {removed == null && done === '' && (
+        <Heading ref={title} title="Emails and phone numbers" />
+        {!settled && (
           <Quiet size={17}>
             Add every one that hosts use for you. Your invitations stay together.
           </Quiet>
@@ -175,7 +173,7 @@ export function ContactsScreen({ done, removing }: { done: string; removing: str
           </Card>
         )}
       </Page>
-      <Sheet open={open} opener={add} onClose={() => setOpen(false)} scrimLabel="Close">
+      <Sheet open={open} opener={title} onClose={() => setOpen(false)} scrimLabel="Close">
         <View style={sheetBody}>
           <Words size={22} weight="bold" line={1.25} heading>
             {`Remove ${asked?.value ?? ''}?`}
@@ -216,7 +214,7 @@ export function ContactsScreen({ done, removing }: { done: string; removing: str
       </Sheet>
       <PasskeyAsk
         open={checking}
-        opener={add}
+        opener={title}
         why={`To remove ${asked?.value ?? ''}.`}
         onClose={() => setChecking(false)}
         onFailed={() => setFailed(true)}

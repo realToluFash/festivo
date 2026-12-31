@@ -11,6 +11,7 @@ import {
   EVENTS,
   eventsListed,
   INVITATIONS,
+  partyLeft,
   toggleEvent,
   upcoming,
 } from '../state/model.ts';
@@ -254,12 +255,11 @@ export function NotificationsScreen() {
             {events.map((event, index) => {
               const heard = !state.muted.includes(event);
               const holder = upcoming(state).find((id) => INVITATIONS[id].event === event);
-              const whose = bothInvitations(state, event)
-                ? 'Both invitations'
-                : holder == null
-                  ? ''
-                  : INVITATIONS[holder].party;
               const word = heard ? 'On' : 'Muted';
+              const shared = bothInvitations(state, event)
+                ? 'Both invitations'
+                : partyLeft(state, event);
+              const party = holder == null ? '' : INVITATIONS[holder].party;
 
               return (
                 <View key={event} style={styles.event}>
@@ -268,7 +268,7 @@ export function NotificationsScreen() {
                     <Thumb event={event} width={40} height={54} />
                     <View style={styles.fill}>
                       <Words weight="semibold">{EVENTS[event].name}</Words>
-                      <Quiet size={14}>{on && !bothInvitations(state, event) ? word : whose}</Quiet>
+                      <Quiet size={14}>{shared ?? (on ? word : party)}</Quiet>
                     </View>
                     {on ? (
                       <GuestSwitch

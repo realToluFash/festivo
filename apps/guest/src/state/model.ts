@@ -12,6 +12,8 @@ export interface EventDetails {
   shortWhen: string;
   venue: string;
   shortVenue: string;
+  /** Named on the list in place of the venue. */
+  town?: string;
   address: string;
   host: string;
   hostFirst: string;
@@ -101,6 +103,7 @@ export const EVENTS: Readonly<Record<EventId, EventDetails>> = {
     shortWhen: 'Thu 5 to Sat 7 Nov',
     venue: 'The Ashcombe Rooms, London',
     shortVenue: 'The Ashcombe Rooms',
+    town: 'London',
     address: '22 Ashcombe Road, London N1 7QT',
     host: 'Adaeze Obi',
     hostFirst: 'Adaeze',
@@ -378,12 +381,19 @@ export function peopleOf(id: InvitationId, guest: boolean): string {
   return guest && other != null ? `You and ${other.short} · 2 people` : 'You · 1 person';
 }
 
-export function partyNow(state: GuestState, id: InvitationId): string {
+/** Only the people coming, once the answer is Coming. */
+export function namesNow(state: GuestState, id: InvitationId): string {
   const { party, lead, guest } = INVITATIONS[id];
   const { reply, guest: brings } = state.answers[id];
-  if (reply !== 'coming' || guest == null || brings) return party;
 
-  return guest === DAPO ? `${lead}. ${guest.short} can’t come.` : lead;
+  return reply !== 'coming' || guest == null || brings ? party : lead;
+}
+
+export function partyNow(state: GuestState, id: InvitationId): string {
+  const { party, guest } = INVITATIONS[id];
+  const names = namesNow(state, id);
+
+  return names !== party && guest === DAPO ? `${names}. ${guest.short} can’t come.` : names;
 }
 
 export function codeName(state: GuestState, id: InvitationId): string {
@@ -568,16 +578,22 @@ export function bothInvitations(state: GuestState, event: EventId): boolean {
   return upcoming(state).filter((id) => INVITATIONS[id].event === event).length > 1;
 }
 
+/** Whose invitation is left, at an event that sent the guest more than one. */
+export function partyLeft(state: GuestState, event: EventId): string | null {
+  const isHere = (id: InvitationId) => INVITATIONS[id].event === event;
+  const [only, another] = upcoming(state).filter(isHere);
+
+  return only != null && another == null && UPCOMING.filter(isHere).length > 1
+    ? INVITATIONS[only].party
+    : null;
+}
+
 export function eventLine(state: GuestState, event: EventId): string {
   const { name } = EVENTS[event];
-  const isHere = (id: InvitationId) => INVITATIONS[id].event === event;
-  const held = upcoming(state).filter(isHere);
-  if (held.length > 1) return `${name}, ${held.length} invitations`;
-  const [only] = held;
+  if (bothInvitations(state, event)) return `${name}, 2 invitations`;
+  const party = partyLeft(state, event);
 
-  return only != null && UPCOMING.filter(isHere).length > 1
-    ? `${name}, ${INVITATIONS[only].party}`
-    : name;
+  return party == null ? name : `${name}, ${party}`;
 }
 
 export const alertsLine: Readonly<Record<PhoneAlerts, string>> = {

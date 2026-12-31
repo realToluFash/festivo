@@ -16,10 +16,12 @@ import {
   hasCode,
   heldBy,
   hiddenContact,
+  namesNow,
   NEW_ADDRESS,
   NOTHING_SAVED,
   ON_THE_DAY,
   openProfile,
+  partyLeft,
   partyNow,
   peopleOf,
   reconnect,
@@ -61,6 +63,8 @@ describe('an answer', () => {
     const state = answerForOne(START);
 
     expect(partyNow(state, 'ireti')).toBe('Folake Adeyemi. Dapo can’t come.');
+    expect(namesNow(state, 'ireti')).toBe('Folake Adeyemi');
+    expect(namesNow(START, 'ireti')).toBe('Folake & Dapo Adeyemi');
     expect(peopleOf('ireti', state.answers.ireti.guest)).toBe('You · 1 person');
     expect(codeName(state, 'ireti')).toBe('Folake Adeyemi');
     expect(codeLetsIn(state, 'ireti')).toBe('It lets in one person: you.');
@@ -182,6 +186,10 @@ describe('emails and phone numbers', () => {
       'Adaeze & Tunde’s wedding, Folake & Dapo Adeyemi',
     );
     expect(eventLine(START, 'dinner')).toBe('The Harcourt Foundation dinner');
+    expect(partyLeft(START, 'wedding')).toBeNull();
+    expect(partyLeft(removeContact(START, 'home'), 'wedding')).toBe('Bisi Adeyemi');
+    expect(partyLeft(removeContact(START, 'uk'), 'wedding')).toBe('Folake & Dapo Adeyemi');
+    expect(partyLeft(START, 'dinner')).toBeNull();
   });
 
   it('name only invitations still on the list', () => {

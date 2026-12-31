@@ -1,7 +1,6 @@
-import type { RefObject } from 'react';
-import { StyleSheet, View, type ViewInstance } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
-import { Sheet } from '../kit/Sheet.tsx';
+import { type Opener, Sheet } from '../kit/Sheet.tsx';
 import { change, guestState } from '../state/store.ts';
 import { Button, Quiet, sheetBody, Words } from '../look/Parts.tsx';
 import { SoirelyMark } from '../look/SoirelyMark.tsx';
@@ -18,7 +17,7 @@ export function PasskeyAsk({
   onCancel,
 }: {
   open: boolean;
-  opener: RefObject<ViewInstance | null>;
+  opener: Opener;
   making?: boolean;
   why?: string;
   onDone: () => void;

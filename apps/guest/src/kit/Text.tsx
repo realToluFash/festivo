@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { type Ref, useEffect, useState } from 'react';
 import {
   AccessibilityInfo,
   Platform,
   Text as RNText,
+  type TextInstance,
   type TextProps as RNTextProps,
   StyleSheet,
 } from 'react-native';
@@ -29,7 +30,11 @@ export function Text({
   size = 16,
   style,
   ...rest
-}: Omit<RNTextProps, 'onPress' | 'onLongPress'> & { weight?: WeightName; size?: number }) {
+}: Omit<RNTextProps, 'onPress' | 'onLongPress' | 'ref'> & {
+  ref?: Ref<TextInstance> | undefined;
+  weight?: WeightName;
+  size?: number;
+}) {
   const bold = useBoldText();
 
   return (
