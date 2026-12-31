@@ -74,6 +74,21 @@ describe('how a member got here', () => {
     }
   });
 
+  it('names nobody when a domain suspension ran out, and still names who removed somebody during one', () => {
+    const step = { from: 'suspended', to: 'left_or_removed', channel: 'domain' } as const;
+
+    expect(historyLine({ ...step, by: null }, 'u1')).toEqual({
+      key: 'suspensionExpired',
+      named: false,
+    });
+    for (const by of ['u2', null]) {
+      expect(historyLine({ ...step, channel: 'settings', by }, 'u1')).toEqual({
+        key: 'removed',
+        named: true,
+      });
+    }
+  });
+
   it('offers Member first and never Owner when approving', () => {
     const roles = [
       { id: 'r1', seededAs: 'owner' },
