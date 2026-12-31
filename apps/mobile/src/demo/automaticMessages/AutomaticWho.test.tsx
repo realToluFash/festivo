@@ -435,6 +435,27 @@ describe('who a sent message reached', () => {
     expect(device.focus).toEqual([expect.stringContaining('Who it reached')]);
   });
 
+  it.each(['landscape', 'portrait'] as const)(
+    'takes the screen reader to the timeline’s title from a receipt its card did not open, on a %s',
+    async (layout) => {
+      const leave = async (opens: string) => {
+        press(opens);
+        await wait(0);
+        device.focus.length = 0;
+        press('demo.automatic.summary');
+        await wait(0);
+
+        return [...device.focus];
+      };
+      open('before-sent', layout);
+      const fromCard = await leave(`${CARD}.who`);
+      const fromRow = await leave(ROW);
+
+      expect(fromCard).toEqual([expect.stringContaining('Who it reached')]);
+      expect(fromRow).toEqual(['Automatic messages']);
+    },
+  );
+
   it.each(WHO_STATES)('has one filled button at most, from the link to %s', (state) => {
     open(state);
     const main = [...host.querySelectorAll<HTMLElement>('[data-kind="main"]')].filter(

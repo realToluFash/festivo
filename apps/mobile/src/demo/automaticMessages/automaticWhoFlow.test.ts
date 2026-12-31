@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
+import { CHANNELS } from '../writeToGuests/writeRules.ts';
 import { type Act, type Flow, reduce, startFlow } from './automaticFlow.ts';
 import { beforeSent } from './automaticPaid.ts';
 import { STARTS, type StateKey } from './automaticStates.ts';
 import type { WhoAct } from './automaticWhoFlow.ts';
 
 const ABIODUN = 'abiodun-salako';
+
+const TICKS = [1, 2, 3, 4, 5, 6, 7].map((bits) =>
+  CHANNELS.filter((_, index) => (bits & (1 << index)) !== 0),
+);
 
 const run = (flow: Flow, ...acts: readonly (Act | WhoAct)[]): Flow =>
   acts.reduce<Flow>((was, one) => reduce(was, isWho(one) ? { do: 'who', act: one } : one), flow);
@@ -25,6 +30,9 @@ const open = (key: StateKey) => startFlow(STARTS[key]());
 /** The answer to what is on its way now. */
 const answered = (flow: Flow): Flow =>
   run(flow, { do: 'comes', key: (flow.who?.resend?.waits ?? flow.who?.waits)?.key ?? -1 });
+const REVIEWED = (Object.keys(STARTS) as StateKey[]).filter(
+  (key) => run(open(key), { do: 'resend' }).who?.resend != null,
+);
 const send = (flow: Flow): Flow =>
   run(flow, { do: 'sendAll', saying: flow.who?.resend?.saying ?? -1 });
 const reachedIn = ({ live }: Flow) => beforeSent(live.setup);
@@ -163,6 +171,27 @@ describe('the review of a resend', () => {
       expect(changed.live.setup.credits).toBe(flow.live.setup.credits);
       expect(run(changed, { do: 'sendAll', saying: 0 })).toEqual(changed);
       expect(new Set(goneAgain(answered(send(changed))).map(({ guest }) => guest)).size).toBe(2);
+    },
+  );
+
+  it.each(REVIEWED)(
+    'leaves somebody to tell after the last check, whichever channels are ticked (%s)',
+    (key) => {
+      const review = run(open(key), { do: 'resend' });
+      for (const ticked of TICKS) {
+        const more = CHANNELS.filter((one) => !review.who?.resend?.ticked.includes(one));
+        const rest = CHANNELS.filter((one) => !ticked.includes(one));
+        const picked = [...more, ...rest].reduce(
+          (was, channel) => answered(run(was, { do: 'tick', channel })),
+          review,
+        );
+        const after = answered(send(picked));
+
+        expect(picked.who?.resend?.waits).toBeNull();
+        expect(after.who?.resend?.found != null || after.whoLanded?.pressed === 'sendAll').toBe(
+          true,
+        );
+      }
     },
   );
 

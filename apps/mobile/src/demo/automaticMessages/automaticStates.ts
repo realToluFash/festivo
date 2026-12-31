@@ -395,7 +395,10 @@ const PEOPLE_CHANGE: Meanwhile = {
   confirms: [ADAORA],
 };
 const COST_CHANGES: Meanwhile = { changes: { [ADAORA]: { mobile: true } } };
-const BOTH_CHANGE: Meanwhile = { changes: { [ABIODUN]: { mobile: true } }, confirms: [ADAORA] };
+const BOTH_CHANGE: Meanwhile = {
+  changes: { [ABIODUN]: { email: 'abiodun.salako@example.com', mobile: true } },
+  confirms: [ADAORA],
+};
 
 const who = (told: Told, opens: Partial<OpensAt> = {}, open: Partial<Start> = {}): Start =>
   at(whoIs(told), {

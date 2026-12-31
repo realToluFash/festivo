@@ -236,6 +236,8 @@ function useReturns(
 ): void {
   const top = topOf(flow);
   const was = useRef(top);
+  const from = flow.who?.from;
+  const cameFrom = useRef(from);
   const iPad = useShell().layout !== 'phone' && Platform.OS === 'ios';
 
   useEffect(() => {
@@ -243,10 +245,12 @@ function useReturns(
     was.current = top;
     if (before === top || !isPage(top) || away) return undefined;
     const sent = before === 'who.review' && saved != null;
+    // An iPad's list goes to the timeline from a receipt that its card did not open.
+    const listed = before === 'who' && top === 'timeline' && cameFrom.current !== 'timeline';
+    const opener = listed ? undefined : OPENED[`${before}>${top}`];
     const target = (): ScreenReaderTarget | null => {
       const at = (way: Way) => ways.current.get(way) ?? null;
       const page = top === 'timeline' ? title.current : at(top === 'messages' ? 'summary' : top);
-      const opener = OPENED[`${before}>${top}`];
       if (sent) return at('who.list') ?? page;
       if (isPage(before)) return (opener == null ? null : at(opener)) ?? page;
       const message = before.split('.')[0];
@@ -269,6 +273,10 @@ function useReturns(
     return () => clearTimeout(wait);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [top]);
+  // After the way back is chosen, which needs where the page just left was opened from.
+  useEffect(() => {
+    cameFrom.current = from;
+  }, [from]);
 }
 
 /** Who it reached says what a press came to. Its guest keeps the focus: what was pressed is no longer there. */
