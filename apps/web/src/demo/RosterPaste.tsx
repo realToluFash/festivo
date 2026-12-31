@@ -7,8 +7,7 @@ import { Skeleton } from '../components/Skeleton.tsx';
 import type { Tell } from '../components/SettingsParts.tsx';
 import { focusWhenFree } from '../layers.ts';
 import { GuestImportPasteBox } from '../routes/app/events/GuestImportPasteBox.tsx';
-import { DemoBell } from './DemoBell.tsx';
-import { EventsShell } from './EventParts.tsx';
+import { StaffShell, StaffTopEnd } from './StaffShell.tsx';
 import { EventSidebar } from './EventSidebar.tsx';
 import { type SampleEvent, sampleEvent } from './events.ts';
 import { clockOfKitchen } from './kitchen.ts';
@@ -89,7 +88,8 @@ export function RosterPastePage() {
     return <Navigate to={`/demo/events/${event.id}?area=staff`} replace />;
 
   return (
-    <EventsShell
+    <StaffShell
+      event={event}
       renderSide={(tell, covered) => (
         <EventSidebar
           event={event}
@@ -110,7 +110,7 @@ export function RosterPastePage() {
           tell={tell}
         />
       )}
-    </EventsShell>
+    </StaffShell>
   );
 }
 
@@ -419,7 +419,7 @@ function Crumbs({
           </li>
         </ol>
       </nav>
-      <DemoBell tell={tell} />
+      <StaffTopEnd tell={tell} />
     </div>
   );
 }

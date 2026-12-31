@@ -3,6 +3,8 @@ import { createContext, useContext } from 'react';
 import es from '../i18n/locales/es.json';
 import fr from '../i18n/locales/fr.json';
 import pt from '../i18n/locales/pt.json';
+import type { AssistantWords } from './AssistantPanel.tsx';
+import { AW } from './assistantPanel.ts';
 import { mw } from './menuServed.ts';
 import { LINK_WORDS, ORGANISATION, RW, type LinkState } from './roster.ts';
 import { SW } from './stations.ts';
@@ -18,6 +20,7 @@ export interface RosterWords {
   links: Record<LinkState, string>;
   events: string;
   crumb: string;
+  assistant: AssistantWords;
   close: string;
   cancel: string;
   /** The staffing erased (sc-206777), and what it did to a draft (sc-213640). */
@@ -32,6 +35,7 @@ const EN: RosterWords = {
   links: LINK_WORDS,
   events: 'Events',
   crumb: 'Breadcrumb',
+  assistant: AW,
   close: SW.close,
   cancel: SW.cancel,
   gone: { ...STAFF_ERASED, hours: HW.tab },
@@ -41,6 +45,11 @@ const EN: RosterWords = {
 type Locale = typeof fr;
 
 const goneIn = (L: Locale): RosterWords['gone'] => ({ ...L.staffErased, hours: L.hours.tab });
+
+const assistantIn = (L: Locale): AssistantWords => ({
+  assistant: L.assistant.title,
+  unavailable: L.assistant.unavailable,
+});
 
 /** The Roster's words the product already has in a locale; what l10n has not written stays [bracketed]. */
 function productWords(L: Locale) {
@@ -148,6 +157,7 @@ const FR: RosterWords = {
   },
   events: R.events,
   crumb: R.crumb,
+  assistant: assistantIn(fr),
   close: R.close,
   cancel: R.cancel,
   gone: goneIn(fr),
@@ -296,6 +306,7 @@ function productRoster(L: Locale, lang: 'es' | 'pt', s: Samples): RosterWords {
     },
     events: L.roster.events,
     crumb: L.roster.crumb,
+    assistant: assistantIn(L),
     close: L.roster.close,
     cancel: L.roster.cancel,
     gone: goneIn(L),
