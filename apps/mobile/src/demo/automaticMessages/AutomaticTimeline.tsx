@@ -13,7 +13,7 @@ import { TurningMark } from '../../components/Summary.tsx';
 import type { TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { KitMark, Notice } from '../coverEditor/CoverEditorKit.tsx';
-import { HeardAsOne } from '../HeardAsOne.tsx';
+import { HeardAsOne } from '../../components/HeardAsOne.tsx';
 import { useLayerScroll } from '../layerHooks.ts';
 import { PillWords, Words, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
 import { FootScroll, useEndsOver } from '../phoneFoot.tsx';

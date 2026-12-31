@@ -11,7 +11,7 @@ import { WideButton } from '../addingGuests/AddingGuestsParts.tsx';
 import { MoreFade } from '../automaticMessages/AutomaticParts.tsx';
 import { LOOK, type Sizes, useBarFlash } from '../coverEditor/CoverEditorKit.tsx';
 import { NoticeCard } from '../guestPage/GuestPageParts.tsx';
-import { HeardAsOne } from '../HeardAsOne.tsx';
+import { HeardAsOne } from '../../components/HeardAsOne.tsx';
 import {
   Hairline,
   JewelDisc,
