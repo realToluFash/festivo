@@ -15,6 +15,8 @@ import { keepVisit, kept, visitNow } from './overviewStagesVisit.ts';
 
 const { t } = speechIn('en');
 const RESUMING_MS = 1200;
+/** How long after Resume lands a finger may still be coming down on where it was. */
+const AIMED_MS = 700;
 const RESUMING = t('eventPause.resuming');
 const NOT_RESUMED: BarStart = { words: t('eventPause.resumeFailed'), move: null, since: null };
 
@@ -28,10 +30,11 @@ export function useResume(
   id: string,
   setTold: (change: (told: Told) => Told) => void,
   setBar: (bar: BarStart | null) => void,
-): Resume & { statusRef: { current: ViewInstance | null } } {
+): Resume & { statusRef: { current: ViewInstance | null }; aimedAtResume: () => boolean } {
   const [busy, setBusy] = useState(false);
   const [resumed, setResumed] = useState(false);
   const statusRef = useRef<ViewInstance | null>(null);
+  const landedAt = useRef(-Infinity);
   useSendingWords(busy ? RESUMING : undefined);
 
   useEffect(() => {
@@ -48,6 +51,7 @@ export function useResume(
         } else {
           setTold((told) => ({ ...told, event: { ...told.event, status: 'live' } }));
           setResumed(true);
+          landedAt.current = Date.now();
         }
       });
     }, RESUMING_MS);
@@ -70,7 +74,9 @@ export function useResume(
     setBusy(true);
   };
 
-  return { busy, press, statusRef };
+  const aimedAtResume = () => Date.now() - landedAt.current < AIMED_MS;
+
+  return { busy, press, statusRef, aimedAtResume };
 }
 
 /** What a pause or a call-off means for guests, under the cover that says which it is. */

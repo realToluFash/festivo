@@ -14,6 +14,7 @@ const page = vi.hoisted(() => ({
   said: [] as (string | undefined)[],
   focus: 0,
   bar: null as string | null,
+  opened: 0,
 }));
 
 vi.mock('../../components/ReadOut.tsx', () => ({
@@ -66,13 +67,14 @@ const onBar = (bar: BarStart | null) => {
 
 function Page({ from }: { from: ReturnType<typeof openedFrom> }) {
   const [told, setTold] = useState(from.told);
-  const { statusRef, ...resume } = useResume(told.event.id, setTold, onBar);
+  const { statusRef, aimedAtResume, ...resume } = useResume(told.event.id, setTold, onBar);
   const event = staged(told);
 
   return (
     <>
       <h1>{event.pills.map(({ word }) => word).join(' · ')}</h1>
       <StageStanding event={event} resume={resume} />
+      <a onClick={() => (page.opened += aimedAtResume() ? 0 : 1)}>Coming</a>
     </>
   );
 }
@@ -88,7 +90,7 @@ const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  Object.assign(page, { said: [], focus: 0, bar: null });
+  Object.assign(page, { said: [], focus: 0, bar: null, opened: 0 });
   host = document.createElement('div');
   root = createRoot(host);
 });
@@ -113,6 +115,19 @@ describe('a paused event, opened from Events (sc-204075, 331 to 336)', () => {
     expect(host.querySelector('section')).toBeNull();
     await wait(300);
     expect([page.focus, page.bar]).toEqual([1, null]);
+  });
+
+  it('keeps a repeated tap on Resume from opening what has moved up under it', async () => {
+    const tapComing = () => act(() => host.querySelector('a')?.click());
+    draw('pausedLead', IRETI);
+    press();
+    await wait(1200);
+    tapComing();
+    expect([cover(), page.opened]).toEqual(['Live · In 6 days', 0]);
+
+    await wait(700);
+    tapComing();
+    expect(page.opened).toBe(1);
   });
 
   it('stays paused where Resume did not land, and lands on the next press', async () => {

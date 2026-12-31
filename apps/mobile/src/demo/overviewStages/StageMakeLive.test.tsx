@@ -76,7 +76,9 @@ vi.mock('./StageCovering.tsx', async () => {
 });
 vi.mock('./StageDoors.tsx', () => ({}));
 vi.mock('./StageMarks.tsx', async () => ({ Grown: (await import('react')).createContext(1) }));
-vi.mock('./StageStanding.tsx', () => ({ useResume: () => ({ busy: false }) }));
+vi.mock('./StageStanding.tsx', () => ({
+  useResume: () => ({ busy: false, aimedAtResume: () => false }),
+}));
 vi.mock('./StageToast.tsx', () => ({}));
 vi.mock('./StageFrame.tsx', () => ({
   StageFrame: function Frame(props: ComponentProps<typeof StageFrame>) {

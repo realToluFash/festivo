@@ -160,7 +160,7 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
   });
   const { openForm, forms, covered, dated, fromTop: datedTop } = useEventForms(told, setTold);
   const toMessages = useToMessages(told);
-  const { statusRef, ...resume } = useResume(id, setTold, setBar);
+  const { statusRef, aimedAtResume, ...resume } = useResume(id, setTold, setBar);
   const event = useMemo(() => staged(told), [told]);
   const now = useMemo(() => new Date(told.now), [told.now]);
   const shown = useMemo(() => shownSample(told), [told]);
@@ -198,6 +198,9 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
       const view = whosHereView(to, phone, told);
       router.push((view == null ? wayTo(to, told) : whosHereHref(id, view)) as Href);
     }
+  };
+  const openHere: Open = (to, from) => {
+    if (!aimedAtResume()) open(to, from);
   };
   const onRetry = () => {
     setTold((was) => readAgain(seen, was));
@@ -253,7 +256,7 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
               event={event}
               allOpen={seen.allOpen}
               onAll={() => keepVisit(kept(visitNow(), id, { allOpen: true }))}
-              open={open}
+              open={openHere}
               onCover={covering.onCover}
               onRetry={onRetry}
               coverRef={covering.opener}
