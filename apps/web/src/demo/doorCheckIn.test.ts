@@ -139,6 +139,26 @@ describe('check-in in the browser (sc-28230)', () => {
     expect(PEOPLE.map((one) => one.name)).toContain('Zainab Woods');
   });
 
+  it('moves Try again under the offline words before a word or the time splits (sc-222104)', () => {
+    const sheet = stylesheet(import.meta.dirname, 'doorCheckIn.css');
+    const words = cssRule('.ci-band .offline-band-words', sheet);
+
+    expect(cssRule('.ci-band.offline-band', sheet)).toContain('flex-wrap: wrap;');
+    expect(words).toContain('flex: 9999 1 auto;');
+    expect(words).toContain('width: min-content;');
+    expect(cssRule('.ci-band .offline-band-words span', sheet)).toContain(
+      'overflow-wrap: break-word;',
+    );
+  });
+
+  it('hides the browser’s own cross in the search field (sc-222106)', () => {
+    const sheet = stylesheet(import.meta.dirname, 'doorCheckIn.css');
+
+    expect(cssRule('.ci-field input::-webkit-search-cancel-button', sheet)).toContain(
+      'display: none;',
+    );
+  });
+
   it('keeps the walk-in sheet inside the visible page while the browser bars show (sc-211832)', () => {
     const sheet = cssRule('.ci-sheet', stylesheet(import.meta.dirname, 'doorCheckIn.css'));
 
