@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { cssRule, stylesheet } from '../test-styles.ts';
+import { cssRule, mediaBlock, stylesheet } from '../test-styles.ts';
 
 describe('New event’s When spacing (sc-223282)', () => {
   const form = stylesheet(import.meta.dirname, 'eventForm.css');
@@ -12,5 +12,14 @@ describe('New event’s When spacing (sc-223282)', () => {
 
   it('keeps 12 px between Starts and Ends', () => {
     expect(cssRule('.ev-new-fields', form)).toContain('gap: var(--spaceLg);');
+  });
+
+  it('puts each date above its time at 640 px and under, both the form’s width', () => {
+    const narrow = mediaBlock('(width <= 40rem)', form);
+
+    expect(cssRule('.ev-new-form .ev-when-pair', narrow)).toContain('flex-direction: column;');
+    expect(narrow).toMatch(
+      /\.ev-new-form \.ev-when-pair \.ev-input,\s+\.ev-new-form \.ev-when-pair \.ev-input\.is-time \{\s+flex: none;\s+width: auto;/u,
+    );
   });
 });
