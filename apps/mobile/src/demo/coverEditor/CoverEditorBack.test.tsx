@@ -119,6 +119,7 @@ vi.mock('expo-router', async () => {
 });
 vi.mock('../../components/keyboardWatch.ts', () => ({ putKeysAway: () => undefined }));
 vi.mock('../../components/screenReaderFocus.ts', () => ({ moveScreenReaderFocus: vi.fn() }));
+vi.mock('../../components/screenReaderNow.ts', () => ({ screenReaderNow: () => null }));
 vi.mock('../../components/settingsShell.ts', () => ({
   useShell: () => ({ layout: drawn.layout, tell: () => undefined }),
 }));

@@ -17,6 +17,7 @@ import { watchCheckedField } from './focusedField.ts';
 import { keyboardTopNow } from './keyboardWatch.ts';
 import type { ScreenScrollView } from './Screen.tsx';
 import type { ScreenReaderTarget } from './screenReaderFocus.ts';
+import { screenReaderNow } from './screenReaderNow.ts';
 
 export { SETTLED_MS };
 
@@ -87,6 +88,11 @@ export function bringIntoView(
     },
     () => measured(null),
   );
+}
+
+/** Brings a closing sheet's opener into sight at once with TalkBack on, before the sheet hands it focus: TalkBack drops a move to a row scrolled out of sight, as one can be when service starts under an open sheet (sc-215894). */
+export function openerIntoSight(scroll: SightScroll, opener: ScreenReaderTarget | null): void {
+  if (screenReaderNow() === true) bringIntoView(scroll, opener, false);
 }
 
 /** Rests `field` at the top of the sight above the keys with the suggestions arrived under it in view down to its foot, `box` its box and `first` the first suggestion, as offsetShowingList has it (sc-123666). */
