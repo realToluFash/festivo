@@ -250,6 +250,7 @@ function Notice({
   says,
   further,
   actions = [],
+  whole = false,
   testID,
 }: {
   title?: string;
@@ -257,10 +258,11 @@ function Notice({
   says?: string;
   further?: string;
   actions?: readonly { label: string; onPress: () => void; testID: string }[];
+  whole?: boolean;
   testID: string;
 }) {
   return (
-    <div data-testid={testID} aria-label={says}>
+    <div data-testid={testID} data-whole={whole} aria-label={says}>
       {[title, words, further].filter((part) => part != null).join(' ')}
       {actions.map(({ label, onPress, testID: id }) => (
         <button key={id} data-testid={id} onClick={onPress}>

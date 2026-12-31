@@ -256,11 +256,19 @@ export function CreditsNotice({
   testID: string;
 }) {
   const { title, text } = warningWords(useWords(), warning);
-  const words = unbroken(useDayHeld()(text, warning.day));
+  const words = unbroken(useDayHeld(true)(text, warning.day));
   const [quiet] = useState(!heard);
 
   return (
-    <Notice kind="heed" title={title} words={words} says={text} quiet={quiet} testID={testID} />
+    <Notice
+      whole
+      kind="heed"
+      title={title}
+      words={words}
+      says={text}
+      quiet={quiet}
+      testID={testID}
+    />
   );
 }
 
