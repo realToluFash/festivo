@@ -146,7 +146,9 @@ describe('check-in in the browser (sc-28230)', () => {
     expect(cssRule('.ci-band.offline-band', sheet)).toContain('flex-wrap: wrap;');
     expect(words).toContain('flex: 9999 1 auto;');
     expect(words).toContain('width: min-content;');
-    expect(words).toContain('overflow-wrap: break-word;');
+    expect(cssRule('.ci-band .offline-band-words span', sheet)).toContain(
+      'overflow-wrap: break-word;',
+    );
   });
 
   it('hides the browser’s own cross in the search field (sc-222106)', () => {

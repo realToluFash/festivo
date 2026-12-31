@@ -58,10 +58,14 @@
 .ci-band .offline-band-words {
   flex: 9999 1 auto;
   width: min-content;
-  overflow-wrap: break-word;
   padding-block: calc((var(--sizeHit) - 24px) / 2);
   font-size: 17px;
   line-height: 24px;
+}
+
+/* On the span itself: styles.css lets every span break anywhere, which would make its longest word one letter. */
+.ci-band .offline-band-words span {
+  overflow-wrap: break-word;
 }
 
 .ci-band .offline-band-retry {
