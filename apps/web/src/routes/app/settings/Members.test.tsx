@@ -7,7 +7,7 @@ import { holdProof } from '../../../recentProof.ts';
 import { __setSessionState, type Session } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
 import { oneMember, pagedMembers } from '../../../test-members.ts';
-import { cssRule, stylesheet } from '../../../test-styles.ts';
+import { cssRule, mediaBlock, stylesheet } from '../../../test-styles.ts';
 import { routes } from '../../index.tsx';
 
 const IRE = membership({ id: 'org_1', name: 'Ìrè Events' });
@@ -2613,6 +2613,35 @@ describe('the first person opened at a desk keeps the focus on their row (sc-128
     const folake = await openRow('Folake Adeyemi');
     await waitFor(() => expect(document.activeElement).toBe(folake()));
     expect(document.activeElement?.getAttribute('aria-current')).toBe('true');
+  });
+});
+
+describe('the list beside a person meets the card as the demo draws it (sc-224238)', () => {
+  const members = stylesheet(import.meta.dirname, 'members.css');
+  const settingsPage = cssRule(
+    '.shell-content.is-card .settings-desk-page',
+    mediaBlock('(width > 60rem)'),
+  );
+  const demoPage = cssRule(
+    '.desk-page',
+    stylesheet(import.meta.dirname, '../../../components/SettingsParts.css'),
+  );
+
+  it('undoes the padding the Settings card gives its page', () => {
+    expect(settingsPage).toContain('padding: var(--space3xl) var(--space6xl) 48px;');
+    expect(cssRule('.members-split', members)).toContain(
+      'margin: calc(-1 * var(--space3xl)) 0 -48px calc(-1 * var(--space6xl));',
+    );
+  });
+
+  it('pads the person as the demo pads its page, the right edge left to the card', () => {
+    expect(demoPage).toContain('padding: var(--space3xl) var(--space6xl) 48px;');
+    expect(cssRule('.members-side', members)).toContain(
+      'padding: var(--space3xl) 0 48px var(--space6xl);',
+    );
+    expect(cssRule('.members-side', members)).toContain(
+      'max-width: calc(var(--deskColumn) + var(--space6xl));',
+    );
   });
 });
 
