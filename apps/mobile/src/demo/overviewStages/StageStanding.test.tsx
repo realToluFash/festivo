@@ -122,10 +122,13 @@ describe('a paused event, opened from Events (sc-204075, 331 to 336)', () => {
     draw('pausedLead', IRETI);
     press();
     await wait(1200);
-    tapComing();
+    for (let taps = 0; taps < 6; taps += 1) {
+      tapComing();
+      await wait(500);
+    }
     expect([cover(), page.opened]).toEqual(['Live · In 6 days', 0]);
 
-    await wait(700);
+    await wait(200);
     tapComing();
     expect(page.opened).toBe(1);
   });

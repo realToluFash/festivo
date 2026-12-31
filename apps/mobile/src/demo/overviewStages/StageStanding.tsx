@@ -15,7 +15,7 @@ import { keepVisit, kept, visitNow } from './overviewStagesVisit.ts';
 
 const { t } = speechIn('en');
 const RESUMING_MS = 1200;
-/** How long after Resume lands a finger may still be coming down on where it was. */
+/** A tap this soon after Resume lands, or after another such tap, was aimed at where Resume was. */
 const AIMED_MS = 700;
 const RESUMING = t('eventPause.resuming');
 const NOT_RESUMED: BarStart = { words: t('eventPause.resumeFailed'), move: null, since: null };
@@ -74,7 +74,12 @@ export function useResume(
     setBusy(true);
   };
 
-  const aimedAtResume = () => Date.now() - landedAt.current < AIMED_MS;
+  const aimedAtResume = () => {
+    const aimed = Date.now() - landedAt.current < AIMED_MS;
+    if (aimed) landedAt.current = Date.now();
+
+    return aimed;
+  };
 
   return { busy, press, statusRef, aimedAtResume };
 }
