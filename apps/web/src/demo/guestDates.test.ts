@@ -111,6 +111,10 @@ describe('the question about new dates on the guest’s page (sc-219127)', () =>
     expect(companionWords('fr', 2)).toBe('Votre réponse vaut pour vous et vos 2 accompagnants.');
   });
 
+  it('keeps the French question mark on the line of its last word', () => {
+    expect(Object.values(DATE_WORDS.fr.question).join(' ')).not.toMatch(/ [?!:;]/u);
+  });
+
   it('fills every slot in the four languages', () => {
     for (const lang of Object.keys(DATE_WORDS) as Lang[]) {
       expect(filledDates(DATE_WORDS[lang].closedBy, { date: 'X' })).not.toContain('{{');

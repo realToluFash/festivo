@@ -77,8 +77,8 @@ export const DATE_WORDS: Record<Lang, DateWords> = {
   },
   fr: {
     question: {
-      one: 'La date a changé. Pouvez-vous toujours venir ?',
-      many: 'Les dates ont changé. Pouvez-vous toujours venir ?',
+      one: 'La date a changé. Pouvez-vous toujours venir ?',
+      many: 'Les dates ont changé. Pouvez-vous toujours venir ?',
     },
     current: { one: 'Nouvelle date', many: 'Nouvelles dates' },
     previous: { one: 'Date que vous aviez acceptée', many: 'Dates que vous aviez acceptées' },
