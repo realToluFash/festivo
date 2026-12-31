@@ -38,7 +38,12 @@ export type Way =
   | 'saved'
   | 'reminders.setDate'
   | `${Message}.${'card' | 'heading' | 'switch' | 'preview' | 'channels'}`
-  | `${Paid}.unsaved`;
+  | `${Paid}.unsaved`
+  | 'inbox.before'
+  | 'before.who'
+  | WhoWay;
+/** In Who it reached: its title, its list's heading, what is pressed there, the review of a resend, and a guest by name. */
+export type WhoWay = `who${'' | '.list' | '.filter' | '.resend' | '.review'}` | `guest.${string}`;
 export type Hold = (way: Way) => RefCallback<ViewInstance>;
 
 /** A sentence with its day kept on one line, until larger text needs every place to break. */

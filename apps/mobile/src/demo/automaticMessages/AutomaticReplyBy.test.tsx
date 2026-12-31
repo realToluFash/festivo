@@ -109,6 +109,7 @@ vi.mock('../writeToGuests/WriteList.tsx', () => ({
   useUnbroken: () => (words: string) => words,
 }));
 vi.mock('./AutomaticInbox.tsx', () => ({ LaterInbox: () => null }));
+vi.mock('./AutomaticWho.tsx', () => ({ WhoReached: () => null }));
 vi.mock('./AutomaticPreview.tsx', () => ({ PreviewSheet: () => null }));
 vi.mock('./AutomaticRules.tsx', () => ({ DeliveryRules: () => null }));
 

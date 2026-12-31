@@ -12,6 +12,7 @@ import { PreviewSheet } from './AutomaticPreview.tsx';
 import { SetReplyBy } from './AutomaticReplyBy.tsx';
 import { DeliveryRules } from './AutomaticRules.tsx';
 import { Timeline } from './AutomaticTimeline.tsx';
+import { WhoFilter } from './AutomaticWhoFilter.tsx';
 import type { AutomaticPage } from './useAutomaticPage.ts';
 
 const TITLE = { phone: 28, beside: 26 };
@@ -74,6 +75,7 @@ export function AutomaticLayers({
       {layer?.kind === 'replyBy' && <SetReplyBy layer={layer} setup={flow.live.setup} act={act} />}
       {layer?.kind === 'rules' && <DeliveryRules root={root} by={rulesLink} act={act} />}
       {layer?.kind === 'preview' && <PreviewSheet layer={layer} flow={flow} act={act} />}
+      {layer?.kind === 'filter' && <WhoFilter flow={flow} act={act} />}
       {layer?.kind === 'channels' && <ChannelsSheet layer={layer} flow={flow} act={act} />}
       {question != null && <OffDialog question={question} act={act} />}
       {notice != null && (
@@ -88,10 +90,10 @@ export function AutomaticLayers({
 }
 
 /** Over the room a column keeps under its last row, so it covers nothing once that row is in sight. */
-export function FootFade({ height }: { height: number }) {
-  return <View style={[styles.fade, { height }]} pointerEvents="none" />;
+export function FootFade({ height, image = BOARD.footFade }: { height: number; image?: string }) {
+  return <View style={[styles.fade, { height, backgroundImage: image }]} pointerEvents="none" />;
 }
 
 const styles = StyleSheet.create({
-  fade: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundImage: BOARD.footFade },
+  fade: { position: 'absolute', left: 0, right: 0, bottom: 0 },
 });

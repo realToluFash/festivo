@@ -8,6 +8,7 @@ import pt from '../../i18n/locales/pt.json';
 import { LOCALE } from '../overviewStages/eventNamed.ts';
 import type { Language, Say } from '../writeToGuests/writeWords.ts';
 import { SEND_WORDS, type SendKey } from './automaticSends.ts';
+import { WHO_WORDS } from './automaticWhoWords.ts';
 
 export type { Language, Say } from '../writeToGuests/writeWords.ts';
 
@@ -266,12 +267,17 @@ const STORY = {
   },
 } as const;
 
-export const STORY_WORDS: Readonly<Record<Language, Readonly<Record<string, string>>>> = STORY;
+export const STORY_WORDS: Readonly<Record<Language, Readonly<Record<string, string>>>> = {
+  en: { ...STORY.en, ...WHO_WORDS.en },
+  es: { ...STORY.es, ...WHO_WORDS.es },
+  fr: { ...STORY.fr, ...WHO_WORDS.fr },
+  pt: { ...STORY.pt, ...WHO_WORDS.pt },
+};
 
 const APP = { en, es, fr, pt } as const;
 
 type Base<Key> = Key extends `${infer Name}_${'one' | 'many' | 'other'}` ? Name : Key;
-export type StoryKey = Base<keyof (typeof STORY)['en']>;
+export type StoryKey = Base<keyof (typeof STORY)['en'] | keyof (typeof WHO_WORDS)['en']>;
 
 /** The words this demo brings. `t` is left for the app's own, so that a key asked of it is one the app has. */
 export function story(t: Say, key: StoryKey, values?: Record<string, unknown>): string {
@@ -292,7 +298,7 @@ export interface Speech {
 
 const wordsOf = (language: Language) => ({
   ...APP[language],
-  automatic: STORY[language],
+  automatic: STORY_WORDS[language],
   send: SEND_WORDS[language],
 });
 const made = new Map<Language, Speech>();

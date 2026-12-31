@@ -172,7 +172,12 @@ export function AutomaticCard({
             words={reachWords(t, sent).replace(/\d.*\d/u, unbroken)}
             link={who}
             spoken={`${who}, ${name}`}
-            onPress={() => onElse(who)}
+            {...(message === 'before' && { ref: hold('before.who') })}
+            onPress={() =>
+              message === 'before'
+                ? act({ do: 'who', act: { do: 'open', receipt: message, from: 'timeline' } })
+                : onElse(who)
+            }
             testID={`${id}.who`}
           />
         </>

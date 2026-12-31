@@ -1,12 +1,12 @@
 import type { Channel, Person } from '../writeToGuests/writeRules.ts';
 import { GOES_AT, type StateKey } from '../writeToGuests/writeStates.ts';
-import { type Reach, channelsGone, reachOf } from './automaticPaid.ts';
+import { type Counted, type Reach, channelsGone, countOf, reachOf } from './automaticPaid.ts';
 import { type Message, type Setup, nowOf } from './automaticRules.ts';
 import { SEEN } from './automaticSample.ts';
 
 export type Gone =
   | { kind: 'automatic'; message: Message; reach: Reach; by: readonly Channel[] }
-  | { kind: 'shuttle' };
+  | { kind: 'shuttle'; reach: Counted };
 
 export interface Inbox {
   /** Before you come has gone, so only what nobody could match still waits for an answer. */
@@ -30,7 +30,9 @@ export function inboxOf(setup: Setup): Inbox | null {
         by: channelsGone(setup, went),
       },
     })),
-    ...(scheduled ? [] : [{ at: shuttle, row: { kind: 'shuttle' as const } }]),
+    ...(scheduled
+      ? []
+      : [{ at: shuttle, row: { kind: 'shuttle' as const, reach: countOf(setup, setup.written) } }]),
   ];
 
   return {

@@ -200,6 +200,7 @@ vi.mock('../writeToGuests/WriteParts.tsx', () => ({
   WideButton: Pressed,
 }));
 vi.mock('./AutomaticInbox.tsx', () => ({ LaterInbox: () => null }));
+vi.mock('./AutomaticWho.tsx', () => ({ WhoReached: () => null }));
 vi.mock('./AutomaticNotice.tsx', () => ({
   AutomaticNotice: ({ words, onClose }: ComponentProps<typeof AutomaticNotice>) => (
     <button data-testid="notice" onClick={onClose}>

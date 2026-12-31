@@ -1,4 +1,5 @@
 import { type Channel, CHANNELS } from '../writeToGuests/writeRules.ts';
+import { deliveriesOf, reachedBy } from './automaticReceipt.ts';
 import {
   type Message,
   type OffQuestion,
@@ -10,6 +11,7 @@ import {
   type State,
   type Switch,
   type Went,
+  type Written,
   aheadOf,
   channelsTo,
   isOn,
@@ -109,29 +111,32 @@ export function warningsOf(setup: Setup): Warning[] {
   });
 }
 
-export interface Reach {
-  day: string;
+export interface Counted {
   reached: number;
   total: number;
 }
 
-const broughtBy = (setup: Setup, { message, to, switches }: Went): Channel[][] =>
-  setup.guests
-    .filter((guest) => to.includes(guest.id))
-    .map((guest) => channelsTo({ ...setup, switches }, message, guest));
-
-export function reachOf(setup: Setup, went: Went): Reach {
-  const all = broughtBy(setup, went);
-
-  return {
-    day: went.day,
-    reached: all.filter((channels) => channels.length > 0).length,
-    total: all.length,
-  };
+export interface Reach extends Counted {
+  day: string;
 }
 
-export function channelsGone(setup: Setup, went: Went): Channel[] {
-  const used = new Set(broughtBy(setup, went).flat());
+export function countOf(setup: Setup, sent: Went | Written): Counted {
+  const { reached, of } = reachedBy(setup, sent);
+
+  return { reached, total: of };
+}
+
+export const reachOf = (setup: Setup, went: Went): Reach => ({
+  day: went.day,
+  ...countOf(setup, went),
+});
+
+export function channelsGone(setup: Setup, sent: Went | Written): Channel[] {
+  const used = new Set(
+    deliveriesOf(setup, sent).flatMap(({ state, channel }) =>
+      state === 'not_sent' ? [] : [channel],
+    ),
+  );
 
   return CHANNELS.filter((channel) => used.has(channel));
 }
