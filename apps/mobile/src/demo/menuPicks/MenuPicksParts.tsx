@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useRef } from 'react';
+import { type Ref, type RefObject, useEffect, useRef } from 'react';
 import { Modal, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
@@ -8,7 +8,7 @@ import { Glyph } from '../../components/Glyph.tsx';
 import { RadioMark } from '../../components/RadioMark.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
-import { Text } from '../../components/Text.tsx';
+import { Text, type TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { useModalOpen } from '../../updateRequired.ts';
 import {
@@ -97,9 +97,9 @@ export function Card({ children, testID }: { children: React.ReactNode; testID?:
   );
 }
 
-export function CardTitle({ words }: { words: string }) {
+export function CardTitle({ words, ref }: { words: string; ref?: Ref<TextHandle> }) {
   return (
-    <Text size={tokens.typeTitleSection.size} weight="bold" accessibilityRole="header">
+    <Text ref={ref} size={tokens.typeTitleSection.size} weight="bold" accessibilityRole="header">
       {words}
     </Text>
   );
