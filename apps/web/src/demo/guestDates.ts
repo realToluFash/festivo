@@ -43,7 +43,7 @@ export function daysOf(dates: EventDates, locale: string, withYear: boolean): Ev
   });
   if (firstDay === lastDay) return { first: format.format(start), last: null, firstDay, lastDay };
   const parts = format.formatRangeToParts(start, end);
-  const cut = parts.findLastIndex((part) => part.source === 'startRange') + 1;
+  const cut = parts.map((part) => part.source).lastIndexOf('startRange') + 1;
   const to = parts.findIndex((part) => part.source === 'endRange');
   const text = (some: typeof parts) => some.map((part) => part.value).join('');
 
