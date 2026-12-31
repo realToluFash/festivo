@@ -219,11 +219,18 @@ function Head({
           importantForAccessibility="no-hide-descendants"
           testID="demo.automatic.resend.short"
         >
-          <Words size={15} line={1.2} weight="bold" tracking={-0.01} numberOfLines={1}>
+          <Words
+            size={15}
+            line={1.2}
+            weight="bold"
+            tracking={-0.01}
+            numberOfLines={1}
+            style={styles.shrink}
+          >
             {page.title}
           </Words>
           <View style={styles.between} />
-          <Words size={14} line={1.2} ink={INK2} numberOfLines={1} style={styles.shrink}>
+          <Words size={14} line={1.2} ink={INK2} numberOfLines={1} style={styles.grow}>
             {page.under}
           </Words>
         </View>
