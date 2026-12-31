@@ -2,6 +2,7 @@ import { type ReactNode, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { heardOnly } from '../../components/heardOnly.ts';
 import {
   CameraTop,
   CountChip,
@@ -469,7 +470,12 @@ function PointHere({ words }: { words: string }) {
   const mark = useMarkSize(28);
 
   return (
-    <View style={styles.pointHere} accessible accessibilityLabel={words} testID="scan.pointHere">
+    <View
+      style={styles.pointHere}
+      {...heardOnly()}
+      accessibilityLabel={words}
+      testID="scan.pointHere"
+    >
       <View style={[styles.disc, { width: disc, height: disc, borderRadius: disc / 2 }]}>
         <Mark name="camera" size={mark} ink={tokens.colorAccent} weight={2} />
       </View>

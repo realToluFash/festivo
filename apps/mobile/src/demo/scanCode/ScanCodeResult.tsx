@@ -2,6 +2,7 @@ import { type ReactNode, useRef, useState } from 'react';
 import { ScrollView, type ScrollViewInstance, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { heardOnly } from '../../components/heardOnly.ts';
 import { DoorGlyph, MarkSlot } from '../../components/ReplyMark.tsx';
 import { breakableName } from '../../kit/nameBreaks.ts';
 import type { CoverLayout } from '../../components/TodayCover.tsx';
@@ -224,7 +225,7 @@ function PersonRow({
           </View>
           <View
             style={styles.name}
-            accessible
+            {...heardOnly()}
             accessibilityLabel={[row.name, row.seat, row.line].filter(Boolean).join(', ')}
           >
             <Wording size={look.name} weight={look.weight}>
@@ -339,7 +340,7 @@ function RowAction({
       {arrived && (
         <View
           style={[styles.arrived, under && styles.arrivedUnder]}
-          accessible
+          {...heardOnly()}
           accessibilityLabel={t('checkIn.arrivedAt', { time: row.arrivedAt })}
           testID={`scan.arrived.${row.id}`}
         >

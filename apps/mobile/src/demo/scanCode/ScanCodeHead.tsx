@@ -1,6 +1,7 @@
 import { eventDayOf, eventDaysBetween, wallDay, wallOfZoned } from '@soirely/domain';
 import { StyleSheet, View } from 'react-native';
 
+import { heardOnly } from '../../components/heardOnly.ts';
 import { clockOf } from '../../kit/checkIn.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
@@ -74,7 +75,7 @@ export function DoorCard({ door }: { door: Door }) {
 
   return (
     <View style={styles.card}>
-      <View style={styles.now} accessible accessibilityLabel={nowSaid(t, door)}>
+      <View style={styles.now} {...heardOnly()} accessibilityLabel={nowSaid(t, door)}>
         <View style={[styles.dot, { width: dot, height: dot, borderRadius: dot / 2 }]} />
         <Words size={13} weight="semibold">
           {t('eventsScreen.happeningNow')}
@@ -85,7 +86,7 @@ export function DoorCard({ door }: { door: Door }) {
       </View>
       <View
         style={styles.count}
-        accessible
+        {...heardOnly()}
         accessibilityLabel={countWords(t, door) ?? ''}
         testID="scan.count"
       >
