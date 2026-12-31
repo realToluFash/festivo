@@ -21,6 +21,7 @@ interface Seen {
 }
 const NOBODY: Seen = { kind: 'nobody.false', keys: 440, row: [138, 293] };
 const FOUND: Seen = { kind: 'found.true', keys: 440, row: [138, 199] };
+const LONGER: Seen = { kind: 'longer.true', keys: 440, row: [138, 239] };
 const LIST_TOP = 218;
 
 const list = { scrollToOffset: vi.fn() };
@@ -30,8 +31,14 @@ let root: Root;
 let offset = 0;
 
 function Panel({ kind, row }: Seen) {
-  const brought = useAnswerOverKeys(listAt, kind, 620, kind === FOUND.kind ? null : 20);
-  const { frame, head, answer } = brought;
+  const brought = useAnswerOverKeys(
+    listAt,
+    kind,
+    620,
+    kind === NOBODY.kind ? 20 : 7,
+    kind !== NOBODY.kind,
+  );
+  const { frame, head, more, heading, answer } = brought;
   useImperativeHandle(now, () => brought);
   const band = ([top, bottom]: readonly [number, number]) => ({ top, bottom }) as never;
   const place = (at: { current: unknown }, to: unknown) => () => {
@@ -42,6 +49,8 @@ function Panel({ kind, row }: Seen) {
     <>
       <i ref={place(frame, band([LIST_TOP, LIST_TOP + 620]))} />
       <i ref={place(head, band([0, 56]))} />
+      <i ref={place(more, band([44, 56]))} />
+      <i ref={place(heading, band([LIST_TOP - offset + 97, LIST_TOP - offset + 138]))} />
       <i ref={place(answer, band([LIST_TOP - offset + row[0], LIST_TOP - offset + row[1]]))} />
     </>
   );
@@ -83,8 +92,15 @@ it('brings the answer over the keys as a search falls to nobody, and those inclu
   expect(rests()).toEqual([101]);
   expect(now.current.rest.holds).toBe(true);
   draw(FOUND);
-  expect(rests()).toEqual([101, 27]);
+  expect(rests()).toEqual([101, 44]);
   expect(now.current.rest.holds).toBe(false);
+});
+
+it('brings the next one found whole as the search goes on, from its heading', () => {
+  draw(FOUND);
+  expect(rests()).toEqual([44]);
+  draw(LONGER);
+  expect(rests()).toEqual([44, 97]);
 });
 
 it('works it out again as the keys change height, and goes back to the top as they go', () => {

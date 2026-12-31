@@ -201,16 +201,20 @@ a.sn-tab:hover {
 
 .sn-person {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--spaceSm);
+  gap: var(--spaceXxs) var(--spaceSm);
+  max-width: 100%;
   min-height: 32px;
-  padding: 0 var(--spaceMd);
+  padding: var(--spaceXxs) var(--spaceMd);
   border: 1px solid var(--colorBorder);
-  border-radius: var(--radiusPill);
+  border-radius: 16px;
   background: var(--colorCard);
 }
 
 .sn-person-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
   font: 600 14px/1.3 var(--fontFamily);
 }
 
@@ -221,6 +225,8 @@ a.sn-tab:hover {
 }
 
 .sn-lead {
+  flex: none;
+  white-space: nowrap;
   padding: 2px var(--spaceSm);
   border-radius: var(--radiusPill);
   background: var(--colorAccentTint);

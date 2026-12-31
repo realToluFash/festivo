@@ -73,7 +73,7 @@ final readonly class EnterpriseTrials
             return 'billing.trial_had';
         }
 
-        return Plan::Free === $subscription->getPlan() ? null : 'billing.trial_not_free';
+        return Plan::Free === $subscription->getPlan() && null === $subscription->getUnconfirmedPurchase() ? null : 'billing.trial_not_free';
     }
 
     public function refusalToExtend(Subscription $subscription, ?Trial $trial): ?string

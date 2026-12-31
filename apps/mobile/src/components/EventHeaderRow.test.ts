@@ -134,6 +134,7 @@ vi.mock('./TodaySidebar.tsx', () => ({}));
 vi.mock('./ManagedBanner.tsx', () => ({}));
 vi.mock('./OrgDropDown.tsx', () => ({}));
 vi.mock('./OutsideRows.tsx', () => ({}));
+vi.mock('./UnofferedFocus.tsx', () => ({}));
 vi.mock('./Screen.tsx', () => ({
   BodyTop: createContext(0),
   SETTLED_MS: 0,

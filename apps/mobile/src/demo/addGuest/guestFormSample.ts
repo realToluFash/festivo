@@ -94,6 +94,17 @@ export const LONGEST: GuestDraft = {
   companions: companions({}, {}),
 };
 
+/** The linguist's longest line, with two coming with her. */
+export const OLUWAKEMI: GuestDraft = {
+  ...LONGEST,
+  fullName: 'Dr. Oluwakemi Adebola Adebayo',
+};
+
+export const OLUWAKEMI_AND_TWELVE: GuestDraft = {
+  ...OLUWAKEMI,
+  companions: companions(...Array.from({ length: 12 }, () => ({}))),
+};
+
 /** Already on the list, with the title he is listed by. */
 export const EMEKA: GuestDraft = { ...EMPTY_DRAFT, fullName: 'Dr Emeka Nwosu' };
 

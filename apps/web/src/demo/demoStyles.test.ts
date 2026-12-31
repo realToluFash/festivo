@@ -102,7 +102,6 @@ const SHARED: readonly Family[] = [
       'switchToMenu.css',
       'thankYou.css',
       WIDE,
-      'zonePicker.css',
     ],
     part: 'the desk (desk-row, desk-ask, desk-dialog) every desk board is built from',
   },

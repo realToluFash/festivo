@@ -100,6 +100,7 @@ vi.mock('../../components/focusedField.ts', () => ({ useFocusedFieldWatch: () =>
 vi.mock('../../components/Screen.tsx', () => ({ useWindowOrigin: () => 0 }));
 vi.mock('../../components/keyboardWatch.ts', () => ({
   putKeysAway: () => undefined,
+  useKeyboardTopAhead: () => null,
   useKeysUp: () => false,
   useWindowKeysCover: () => 0,
 }));

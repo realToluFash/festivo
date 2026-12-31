@@ -28,9 +28,6 @@ import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Behind } from '../Behind.tsx';
 import { Notice, PillButton } from '../coverEditor/CoverEditorKit.tsx';
-import { eventHref } from '../events/EventsModel.ts';
-import { sampleEvent } from '../events/EventsSample.ts';
-import { withFrom } from '../events/opener.ts';
 import { useCurrentPlace } from '../OrgSwitcher.tsx';
 import { Words, useStacked } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
@@ -53,6 +50,7 @@ import {
 import type { StateName, SubscribeAt } from './calendarStates.ts';
 import { CalendarSubscribe, type Feed, feedOf } from './CalendarSubscribe.tsx';
 import { EmptyLine, HiddenLine, ShowMenu, TitleRow, Toolbar } from './CalendarTools.tsx';
+import { wayOf } from './calendarWays.ts';
 import type { Row } from './dayRules.ts';
 import type { AgendaHandle, AgendaPlace } from './useAgendaPlace.ts';
 import { useCalendar } from './useCalendar.ts';
@@ -65,22 +63,6 @@ const KEY_ROOM = 40;
 /** With less room than this under its tools, the page scrolls as one with them. */
 const LEAST = { month: 136, agenda: 260 } as const;
 const LEAST_BIG = { month: 136, agenda: 420 } as const;
-
-function hrefOf(row: Row): string {
-  if (row.kind === 'event') return withFrom(eventHref(row.event.id), 'calendar');
-  if (row.kind === 'milestone')
-    return withFrom(eventHref(row.milestone.event.id, { area: 'schedule' }), 'calendar');
-
-  return `/demo/consultations?state=${row.meeting.opens}`;
-}
-
-/** The event a row leads to, where the events' demo has no page for it. */
-function pageless(row: Row): string | null {
-  if (row.kind === 'meeting') return null;
-  const { id, name } = row.kind === 'event' ? row.event : row.milestone.event;
-
-  return sampleEvent(id) == null ? name : null;
-}
 
 /** /demo/calendar in the approved look. */
 export function CalendarScreen({ state, language }: { state: StateName; language: Language }) {
@@ -276,9 +258,9 @@ export function CalendarScreen({ state, language }: { state: StateName; language
       ? null
       : { day: open, rows: days.get(open) ?? [], hidden: calendar.hiddenOf(open) };
   const openRow = (row: Row) => {
-    const name = pageless(row);
-    if (name == null) router.push(hrefOf(row) as Href);
-    else tell(`The demo has no page for ${name}.`);
+    const way = wayOf(row);
+    if ('href' in way) router.push(way.href as Href);
+    else tell(way.says);
   };
   const answers = { reading, onOpen: openRow, onShowAll: showAll, onClose: closeDay };
 

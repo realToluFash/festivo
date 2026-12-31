@@ -29,7 +29,7 @@ const phone = vi.hoisted(() => ({
   pressed: [] as string[],
   drawn: {} as Record<string, Record<string, unknown>>,
   takes: new WeakMap<Element, (event: object) => boolean>(),
-  presses: new WeakMap<Element, () => void>(),
+  presses: new WeakMap<Element, (event: object) => void>(),
 }));
 
 vi.mock('react-native', async () => {
@@ -137,13 +137,19 @@ function AppsOwn() {
   );
 }
 
-const draw = (children: ReactNode, tall: number | null = TALL, covered = 0) =>
+const draw = (
+  children: ReactNode,
+  tall: number | null = TALL,
+  covered = 0,
+  tapGoesOn?: () => boolean,
+) =>
   act(() =>
     root.render(
       <PhoneFoot tall={tall}>
         <FootScroll
           foot={130}
           covered={() => covered}
+          {...(tapGoesOn != null && { tapGoesOn })}
           style={{ flex: 1 }}
           contentContainerStyle={{ paddingTop: 4, gap: 12 }}
           testID="page"
@@ -166,7 +172,10 @@ const tap = (name: string, pageY: number) => {
     .some((currentTarget) =>
       phone.takes.get(currentTarget)?.({ nativeEvent: { pageY }, target, currentTarget }),
     );
-  if (!taken) phone.presses.get(out.find((one) => phone.presses.has(one)) ?? target)?.();
+  if (!taken)
+    phone.presses.get(out.find((one) => phone.presses.has(one)) ?? target)?.({
+      nativeEvent: { pageY },
+    });
 
   return phone.pressed;
 };
@@ -175,6 +184,15 @@ const stands = (name: string, top: number, tall: number) => {
 };
 
 describe('a touch at the foot of a phone’s page (sc-190505)', () => {
+  it('answers nothing in the page while a press before it is still taking the page somewhere', () => {
+    let going = true;
+    draw(<Row name="row" />, TALL, 0, () => going);
+    stands('row', 100, 60);
+    expect(tap('row', 120)).toEqual([]);
+    going = false;
+    expect(tap('row', 120)).toEqual(['row']);
+  });
+
   it('opens a row to the fade’s drawn edge, and nothing from there down', () => {
     draw([<Row key="over" name="over" />, <Row key="under" name="under" />]);
     stands('over', FADE_AT - 66, 66);

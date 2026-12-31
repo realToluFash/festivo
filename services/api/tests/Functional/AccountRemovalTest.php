@@ -109,7 +109,7 @@ final class AccountRemovalTest extends ApiTestCase
             'menu_dish_variants.diets', 'menu_dishes.allergens', 'menu_dishes.diets', 'menu_dishes.items', 'seating_layouts.room', 'seating_rows.unusable_seats', 'seating_tables.unusable_seats',
             'seating_tables.wheelchair_spaces', 'service_plates.items', 'service_plates.marked_at', 'service_plates.to_follow',
         ],
-        'prices and set-up' => ['catalogue_versions.terms', 'credit_pack_adjustments.line_refs', 'invoices.cancellation_window', 'organisation_sso_providers.saml_certificates', 'subscriptions.purchased_price', 'whatsapp_rate_cards.markets'],
+        'prices and set-up' => ['catalogue_versions.terms', 'credit_pack_adjustments.line_refs', 'invoices.cancellation_window', 'organisation_sso_providers.saml_certificates', 'subscriptions.purchased_price', 'subscriptions.unconfirmed_purchase', 'whatsapp_rate_cards.markets'],
     ];
 
     private const array NEEDS = [
