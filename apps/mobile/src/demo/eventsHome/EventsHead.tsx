@@ -278,6 +278,8 @@ function SearchField({
           disabled={off}
           style={StyleSheet.absoluteFill}
           accessible={false}
+          focusable={false}
+          importantForAccessibility="no"
           testID="demo.eventsHome.search.box"
         />
         <View pointerEvents="none">
