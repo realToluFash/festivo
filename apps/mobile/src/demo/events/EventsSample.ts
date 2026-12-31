@@ -147,7 +147,7 @@ const ROWS: readonly Row[] = [
     type: 'engagement',
     venue: null,
     timeZone: LONDON,
-    at: ['2027-01-09T14:00:00Z', '2027-01-09T22:00:00Z'],
+    at: ['2027-01-09T16:00:00Z', '2027-01-09T22:00:00Z'],
     hosts: [],
     currency: 'GBP',
     status: 'draft',
