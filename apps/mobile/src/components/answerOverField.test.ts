@@ -26,6 +26,7 @@ vi.mock('react-native', () => ({
     },
   },
 }));
+vi.mock('./screenReaderNow.ts', () => ({ screenReaderNow: () => null }));
 
 const { fieldChecked, fieldFocused, fieldReshaped } = await import('./focusedField.ts');
 const { useFocusedFieldInSight } = await import('./focusedFieldInSight.ts');

@@ -16,7 +16,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Glyph } from '../../components/Glyph.tsx';
 import { SETTLED_MS } from '../../components/intoView.ts';
-import { PickerLayer, type Picking, pick, rememberOpener } from '../../components/MomentPick.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import {
@@ -27,6 +26,7 @@ import {
 import type { TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { jewelled } from '../coverEditor/CoverEditorKit.tsx';
+import { PickerLayer, type Picking, pick, rememberOpener } from '../datePicker/MomentPick.tsx';
 import { useArrival } from '../layerHooks.ts';
 import {
   AtFirstLine,
@@ -566,6 +566,7 @@ function useFilter({ filters, level, typed, hosts, now, speech, onFilters }: Fil
         mode: 'date',
         field: { date: dates[end], time: '12:00' },
         opensOn: { date: today, time: '12:00' },
+        written: (day) => shortDay(day, today, speech),
         take: ({ date }) => put({ ...dates, [end]: date }),
       },
       setPicking,

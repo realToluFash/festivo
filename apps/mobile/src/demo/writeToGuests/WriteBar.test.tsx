@@ -341,3 +341,46 @@ it.each([
   expect(host.textContent).toBe('Continuar a editar');
   expect(host.querySelector('q')?.textContent ?? null).toBe(whole);
 });
+
+it('has what stands between Close and Send there only while all of it fits (WG-13)', () => {
+  const draw = (middle: ReactNode) =>
+    act(() =>
+      root.render(
+        <SheetBar
+          title="New message"
+          titled={false}
+          middle={middle}
+          back="Close"
+          onBack={() => undefined}
+          end={<p>Send</p>}
+          stacked
+          gutter={20}
+          testID="bar"
+        />,
+      ),
+    );
+  const inBar = () => host.querySelector('[data-id="bar.backs"] + b') != null;
+  const measured = (row: number, back: number, middle: number, end: number) => {
+    laid.out = [];
+    draw(<b>Offline</b>);
+    const [ofMiddle, ofRow, ofBack, ofEnd] = laid.out;
+    for (const [told, width] of [
+      [ofMiddle, middle],
+      [ofRow, row],
+      [ofBack, back],
+      [ofEnd, end],
+    ] as const)
+      act(() => told?.({ nativeEvent: { layout: { y: 0, width } } }));
+
+    return inBar();
+  };
+  draw(<b>Offline</b>);
+  expect(inBar()).toBe(false);
+
+  expect(measured(590, 110, 192, 172)).toBe(true);
+  expect(measured(490, 110, 192, 172)).toBe(true);
+  expect(measured(489, 110, 192, 172)).toBe(false);
+  expect(host.querySelector('aside')?.textContent).toBe('Offline');
+  draw(undefined);
+  expect(host.textContent).toBe('CloseSend');
+});

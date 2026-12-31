@@ -238,3 +238,36 @@ it('picks the section a build starts in, so the Sections card and the Queue name
   expect(picked).toEqual(['b']);
   await act(async () => root.unmount());
 });
+
+it.each(['portrait', 'landscape'] as const)(
+  'tells the Sections card the section it is on, picked or not, one with no tables included: %s (sc-215894)',
+  async (layout) => {
+    const host = document.createElement('div');
+    const root = createRoot(host);
+    const shown: (string | null)[] = [];
+    const onShown = (section: string | null) => shown.push(section);
+    const draw = (section: string | null) =>
+      act(async () =>
+        root.render(
+          <ServiceQueue
+            eventId="e1"
+            manage
+            online
+            layout={layout}
+            section={section}
+            onSection={() => undefined}
+            onShown={onShown}
+            withList={false}
+          />,
+        ),
+      );
+    const [a, b] = board().sections;
+    queue.board = { ...board(), sections: [{ ...a, places: [] }, b] };
+
+    await draw(null);
+    expect(shown.at(-1)).toBe('b');
+    await draw('a');
+    expect(shown.at(-1)).toBe('a');
+    await act(async () => root.unmount());
+  },
+);

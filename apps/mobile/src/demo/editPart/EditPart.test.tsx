@@ -12,7 +12,7 @@ import {
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { Picking } from '../../components/MomentPick.tsx';
+import type { Picking } from '../datePicker/MomentPick.tsx';
 import { shell } from '../addingGuests/drawnForTests.tsx';
 import type { StageState } from '../overviewStages/overviewStagesRules.ts';
 import { TOLD, type Told } from '../overviewStages/overviewStagesSample.ts';
@@ -61,7 +61,7 @@ vi.mock('../../components/Field.tsx', async () => {
 });
 vi.mock('../../components/ListPicker.tsx', () => ({ ListPicker: () => null }));
 vi.mock('../../components/MessageMarks.tsx', () => ({ MessageGlyph: () => null }));
-vi.mock('../../components/MomentPick.tsx', () => ({
+vi.mock('../datePicker/MomentPick.tsx', () => ({
   pick: (picking: Picking, hold: (picking: Picking) => void) => {
     seen.opensOn.push(`${picking.mode} ${picking.field.date} ${picking.field.time}`);
     hold(picking);

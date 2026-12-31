@@ -43,7 +43,7 @@ vi.mock('react-native-safe-area-context', () => ({
 }));
 vi.mock('../../components/Glyph.tsx', () => ({ Glyph: () => null }));
 vi.mock('../../components/intoView.ts', () => ({ SETTLED_MS: 50 }));
-vi.mock('../../components/MomentPick.tsx', () => ({
+vi.mock('../datePicker/MomentPick.tsx', () => ({
   PickerLayer: () => null,
   pick: (picking: Pick) => {
     seen.pick = picking;

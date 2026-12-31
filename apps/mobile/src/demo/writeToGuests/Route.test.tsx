@@ -86,11 +86,11 @@ vi.mock('expo-router', () => ({
   },
 }));
 vi.mock('../../components/Screen.tsx', () => ({ SETTLED_MS: 0 }));
-vi.mock('../../components/screenReaderFocus.ts', () => ({ moveScreenReaderFocus: vi.fn() }));
-vi.mock('../../components/ReadOut.tsx', () => ({ readOut: (words: string) => heard.push(words) }));
-vi.mock('../guestList/guestListWords.ts', () => ({
-  listWords: () => ({ offlineWords: (time: string) => `Offline · as of ${time}` }),
+vi.mock('../../components/screenReaderFocus.ts', () => ({
+  moveScreenReaderFocus: vi.fn(),
+  useScreenReaderOn: () => false,
 }));
+vi.mock('../../components/ReadOut.tsx', () => ({ readOut: (words: string) => heard.push(words) }));
 vi.mock('../../components/keyboardWatch.ts', () => ({ putKeysAway: () => undefined }));
 vi.mock('../../components/settingsShell.ts', () => ({
   useShell: () => ({ layout: 'phone', tell: () => undefined }),
@@ -430,12 +430,12 @@ describe('a reminder prepared offline (sc-190518, GL-05)', () => {
     expect(box().flow.messages).toHaveLength(1);
   });
 
-  it('keeps the last count and its time after a read that fails, and says so again', () => {
+  it('keeps the last count and its time after a read that fails, and says so once', () => {
     offline({ fails: 1 });
     const before = count();
     tryAgain();
     expect([count(), box().asOf]).toEqual([before, '09:36']);
-    expect(heard).toEqual(['Offline · as of 09:36']);
+    expect(heard).toEqual(['Still offline']);
     act(() => box().go({ do: 'schedule', goesAt: '2026-10-25T09:00:00Z' }));
     expect(box().flow.messages).toEqual([]);
     tryAgain();

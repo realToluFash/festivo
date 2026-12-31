@@ -3,7 +3,6 @@ import { I18nextProvider } from 'react-i18next';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { putKeysAway, putKeysDownThen } from '../../components/keyboardWatch.ts';
-import { type Picking, PickerLayer, pick, rememberOpener } from '../../components/MomentPick.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
 import { moveTabletKeys } from '../../components/screenReaderFocus.ts';
 import { ShellContext, useShellLayout } from '../../components/settingsShell.ts';
@@ -29,6 +28,7 @@ import { NewEventCover } from '../coverEditor/CoverPart.tsx';
 import { CoverSpeech, useCoverWords } from '../coverEditor/CoverSpeech.tsx';
 import { CropEditor } from '../coverEditor/CropEditor.tsx';
 import { useCropping } from '../coverEditor/useCropping.ts';
+import { type Picking, PickerLayer, pick, rememberOpener } from '../datePicker/MomentPick.tsx';
 import { DatesForm } from '../editPart/DatesForm.tsx';
 import { HostsForm } from '../editPart/HostsForm.tsx';
 import { NameForm } from '../editPart/NameForm.tsx';

@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react';
+import { type ComponentProps, type ReactNode, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -18,6 +18,7 @@ import { BarWords, Dots, Mark } from '../overviewStages/StageMarks.tsx';
 import { useBehind } from '../overviewStages/useBehind.ts';
 import { BOARD, jewelFill } from '../overviewStages/overviewStagesTokens.ts';
 import { useAssistantWord } from '../overviewStages/useAssistantWord.ts';
+import { withStatus } from '../bandFit.ts';
 import { UnderBand, useBandFitted } from '../BandPlace.tsx';
 import { OfflineBandBox } from '../OfflineBandBox.tsx';
 import { PhoneFoot, TabFade } from '../phoneFoot.tsx';
@@ -245,38 +246,47 @@ function Framed({
   );
 }
 
-interface BandProps {
+type BandProps = Pick<
+  ComponentProps<typeof OfflineBandBox>,
+  'most' | 'busy' | 'statusRef' | 'retryRef' | 'held' | 'onFitted' | 'onRetry'
+> & {
   asOf: string;
   side: number;
-  onRetry: () => void;
-}
+  /** Said in place of its first words, once a try has found no connection. */
+  status?: string | undefined;
+  /** The status it may come to have, so that Try again is the same button once it does. */
+  laterStatus?: string | undefined;
+  testID?: string;
+};
 
-/** The band, read out as it comes. */
-export function OfflineBand(props: BandProps) {
-  const { offlineWords } = useListWords();
-  useReadOut(offlineWords(props.asOf));
-
-  return <Band {...props} />;
-}
-
-function Band({ asOf, side, onRetry }: BandProps) {
+export function Band({
+  asOf,
+  side,
+  status,
+  laterStatus,
+  onFitted: onMeasured,
+  testID = 'demo.guestList.offline',
+  ...band
+}: BandProps) {
   const { offlineWords, WORDS } = useListWords();
-  const words = offlineWords(asOf);
-  const onFitted = useBandFitted();
+  const words = withStatus(offlineWords(asOf), status);
+  const onPlaced = useBandFitted();
+  const onFitted = onMeasured ?? onPlaced;
 
   return (
     <View style={[styles.bandRoom, { paddingHorizontal: side }]}>
       <OfflineBandBox
         words={words}
+        later={laterStatus == null ? undefined : withStatus(offlineWords(asOf), laterStatus)}
         retry={WORDS.tryAgain}
         start={tokens.spacePillEnd}
         end={tokens.spaceXs}
         pillPadding={tokens.spacePillEnd}
         least={tokens.sizeHit}
         style={styles.band}
-        onFitted={(tall) => onFitted(tall + tokens.spaceXs)}
-        onRetry={onRetry}
-        testID="demo.guestList.offline"
+        {...band}
+        onFitted={(tall, rows) => onFitted(tall + tokens.spaceXs, rows)}
+        testID={testID}
       />
     </View>
   );

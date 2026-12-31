@@ -360,6 +360,7 @@ function Room({
   );
   const [giveFirst, setGiveFirst] = useState<string | null>(null);
   const [queueChosen, setQueueChosen] = useState<string | null>(null);
+  const [queueShown, setQueueShown] = useState<string | null>(null);
   const [teamOn, setTeamOn] = useState<{ place: string; at: number } | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [top, setTop] = useState<string | null>(null);
@@ -384,12 +385,6 @@ function Room({
   useEffect(() => {
     runOutCache.warm(runOutTargets(started ? read : null), online);
   }, [runOutCache, read, online, started]);
-
-  const queues = read.queues ?? [];
-  const queueSection =
-    queues.find((one) => one.section.id === queueChosen)?.section.id ??
-    queues.find((one) => one.places.length > 0)?.section.id ??
-    null;
 
   useEffect(() => {
     if (focusTo.current === '') {
@@ -540,8 +535,7 @@ function Room({
             queue={
               read.manage && phase !== 'ended'
                 ? {
-                    selected: queueSection,
-                    sections: queues.map((one) => one.section.id),
+                    selected: queueShown,
                     onSelect: setQueueChosen,
                     renderPanel: (withList) => (
                       <SectionQueues
@@ -549,6 +543,7 @@ function Room({
                         online={online}
                         selected={queueChosen}
                         onSelect={setQueueChosen}
+                        onShown={setQueueShown}
                         withList={withList}
                       />
                     ),

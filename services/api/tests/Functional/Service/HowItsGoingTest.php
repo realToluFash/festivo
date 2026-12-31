@@ -12,6 +12,7 @@ use App\Domain\Service\ServiceSteps;
 use App\Domain\Staff\Model\StaffDetails;
 use App\Domain\Staff\StaffRoster;
 use App\Entity\Event;
+use App\Entity\SeatingPlan;
 use App\Entity\SeatingSection;
 use App\Entity\ServiceTray;
 use App\Entity\StaffItemStation;
@@ -20,6 +21,7 @@ use App\Entity\User;
 use App\Enum\ErrorCode;
 use App\Enum\NeedKind;
 use App\Enum\PlateStage;
+use App\Enum\SectionColour;
 use App\Enum\StationKind;
 use App\Http\Access\Grants;
 use App\Http\Exception\ApiException;
@@ -138,6 +140,24 @@ final class HowItsGoingTest extends ServiceTestCase
         $this->waiter('bisi@ire.events', 'Bisi Waiter');
         self::assertSame([], $this->alertsOf('nobody'));
         self::assertSame([1, 1], [Type\vec(Type\mixed_dict())->coerce($this->summary()['sections'])[0]['people'], Type\vec(Type\mixed_dict())->coerce($this->summary()['sections'])[0]['leftEach']]);
+    }
+
+    /** sc-215894: the Queue opens a section with no tables too, so the Sections card has a row to mark for it. */
+    #[Test]
+    public function aSectionWithNoTablesIsListedWithNothingDue(): void
+    {
+        $this->arrive('Adaeze Obi');
+        $this->fire();
+        $plan = self::em()->find(SeatingPlan::class, $this->plan->getId()) ?? self::fail('no plan');
+        self::em()->persist(new SeatingSection($plan, 'Section E', NameNormaliser::key('Section E'), SectionColour::Purple, null));
+        self::em()->flush();
+
+        $sections = Type\vec(Type\mixed_dict())->coerce($this->summary()['sections']);
+        self::assertSame(
+            [['Section A', 1, 0], ['Section E', 0, 0]],
+            Vec\map($sections, static fn (array $one): array => [$one['name'], $one['due'], $one['served']]),
+        );
+        self::assertCount(1, $this->alertsOf('nobody'), 'nothing is to serve on Section E');
     }
 
     #[Test]

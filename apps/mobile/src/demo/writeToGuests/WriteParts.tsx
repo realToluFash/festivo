@@ -384,6 +384,8 @@ export interface BarProps {
   event?: ReactNode;
   /** A line under the title for the eye alone: what it says is on the page. */
   under?: ReactNode;
+  /** Between the two ends of a bar with no title, while all of it fits there. */
+  middle?: ReactNode;
   /** Null where there is no way back, and one end closes it. */
   back: string | null;
   backRef?: Ref<ViewInstance>;
@@ -396,6 +398,37 @@ export interface BarProps {
   testID: string;
 }
 
+/** The words of a bar's title, for a page that gives them a row of their own over its bar. */
+export function BarTitle({
+  children,
+  titleRef,
+  said = children,
+  titleLines,
+  style,
+  ...rest
+}: Pick<ComponentProps<typeof Words>, 'nativeID' | 'line' | 'onTextLayout' | 'style'> &
+  Pick<BarProps, 'titleRef'> & {
+    said?: string;
+    titleLines?: number | undefined;
+    children: string;
+  }) {
+  return (
+    <PillWords
+      ref={titleRef}
+      size={17}
+      weight="bold"
+      accessible
+      accessibilityRole="header"
+      accessibilityLabel={said}
+      numberOfLines={titleLines}
+      style={[styles.barTitle, titleLines != null && styles.barTitleCut, style]}
+      {...rest}
+    >
+      {children}
+    </PillWords>
+  );
+}
+
 /** Both ends take the wider one's width, except where the title has a line of its own, as it does once they leave it no room for a word or for two lines. There, an end that does not fit beside the other goes under it. */
 export function SheetBar({
   title,
@@ -405,6 +438,7 @@ export function SheetBar({
   titleLines,
   event,
   under,
+  middle,
   back,
   backRef,
   onBack,
@@ -445,27 +479,19 @@ export function SheetBar({
   };
   const named = event != null && event !== false;
   const words = (
-    <PillWords
-      ref={titleRef}
+    <BarTitle
+      titleRef={titleRef}
       nativeID={ids.title}
-      size={17}
       line={close ? 1.2 : 1.3}
-      weight="bold"
-      accessible
-      accessibilityRole="header"
-      accessibilityLabel={titleSaid}
-      numberOfLines={titleLines}
+      said={titleSaid}
+      titleLines={titleLines}
       onTextLayout={({ nativeEvent }) => {
         if (nativeEvent.lines.length > 2) setTallAt(drawnAt);
       }}
-      style={[
-        styles.barTitle,
-        titleLines != null && styles.barTitleCut,
-        named && under === undefined && !stacked && styles.barUnderEvent,
-      ]}
+      style={named && under === undefined && !stacked && styles.barUnderEvent}
     >
       {title}
-    </PillWords>
+    </BarTitle>
   );
   const heading =
     under === undefined ? (
@@ -498,17 +524,19 @@ export function SheetBar({
           {event}
         </View>
       )}
-      {titled && !large && (
+      {(titled ? !large : middle != null) && (
         <Measured>
           <View
             style={styles.barLongest}
             onLayout={(event) => setLongest(Math.ceil(event.nativeEvent.layout.width))}
           >
-            {title.split(' ').map((word, at) => (
-              <PillWords key={`${at}|${word}`} size={17} line={1.3} weight="bold">
-                {word}
-              </PillWords>
-            ))}
+            {titled
+              ? title.split(' ').map((word, at) => (
+                  <PillWords key={`${at}|${word}`} size={17} line={1.3} weight="bold">
+                    {word}
+                  </PillWords>
+                ))
+              : middle}
           </View>
         </Measured>
       )}
@@ -533,6 +561,7 @@ export function SheetBar({
           </View>
         </View>
         {titled && !stacked && heading}
+        {!titled && longest > 0 && holds(wide.back + wide.end) && middle}
         <View nativeID={ids.end} style={[styles.side, styles.sideEnd, even]}>
           <View onLayout={wider('end')}>{end}</View>
         </View>

@@ -10,15 +10,17 @@ import {
 } from 'react';
 import type { ViewInstance } from 'react-native';
 
-import type { Picking } from '../../components/MomentPick.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
+import { dateTitle } from '../datePicker/dateTitle.ts';
+import { useLinkedPress } from '../datePicker/linkOpens.ts';
+import type { Picking } from '../datePicker/MomentPick.tsx';
 import type { Wall } from '../events/startOffsets.ts';
 import { PickBox } from '../replyBy/PickBox.tsx';
 import type { Speech } from '../replyBy/replyByWords.ts';
 import { ErrorLine, HelpLine } from '../writeToGuests/WriteParts.tsx';
 import { Group, LabelRow, MomentBoxes, MovedLine, PartCard } from './PartFields.tsx';
 import type { FormProps } from './partForm.ts';
-import { timesIn, zoneShown } from './partLines.ts';
+import { fieldCity, timesIn, zoneShown } from './partLines.ts';
 import { type Draft, type Moment, type Moved, settledIn, startsAt, wallAt } from './partRules.ts';
 import { said } from './partWords.ts';
 
@@ -126,7 +128,15 @@ export function DatesForm({
   const pick = (moment: Moment, mode: Picking['mode'], from: Opener) =>
     onMoment(
       {
-        title: timesIn(speech, draft.zone),
+        title:
+          mode === 'date'
+            ? dateTitle(t, {
+                city: fieldCity(speech, draft.zone),
+                zone: draft.zone,
+                locale,
+                none: t(moment === 'starts' ? 'eventForm.starts' : 'eventForm.ends'),
+              })
+            : timesIn(speech, draft.zone),
         mode,
         field: moment === 'starts' ? starts : ends,
         opensOn: opensOn(mode),
@@ -134,6 +144,7 @@ export function DatesForm({
       },
       from,
     );
+  useLinkedPress(() => pick('starts', 'date', startDate));
   const askZone = (typed?: string) =>
     onZone(
       {
