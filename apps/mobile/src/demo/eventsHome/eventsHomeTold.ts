@@ -49,23 +49,20 @@ function bookingOf(event: Listed): SampleEvent {
   };
 }
 
-/** A list says who is coming and who still owes an answer. The planned wedding's others are drawn; anybody else's have said they are not coming. */
+/** The planned wedding's guests as its Overview has them, but for the companions who wait on one: a row's count of who has not replied has them in it, and the reminder it leads to goes to guests alone. */
+const PLANNED: GuestCounts = {
+  ...planning.guests,
+  ...{ companions: 2, held: 2, heldNoReply: 0, notComing: 13 },
+};
+
+/** A list says who is coming and who still owes an answer. Everybody else but the planned wedding's has said they are not coming. */
 function guestsOf({ id, people }: Listed): GuestCounts {
   const { invited, coming, waiting } = people ?? { invited: 0, coming: 0, waiting: 0 };
-  const { guests } = planning;
-  if (
-    id === WEDDING &&
-    [guests.invited, guests.coming, guests.noReply].join() === [invited, coming, waiting].join()
-  )
-    return guests;
+  const planned = [PLANNED.invited, PLANNED.coming, PLANNED.noReply].join();
+  if (id === WEDDING && planned === [invited, coming, waiting].join()) return PLANNED;
 
   return {
-    ...setup.guests,
-    companions: 0,
-    list: invited,
-    invited,
-    coming,
-    noReply: waiting,
+    ...{ ...setup.guests, companions: 0, list: invited, invited, coming, noReply: waiting },
     notComing: invited - coming - waiting,
   };
 }

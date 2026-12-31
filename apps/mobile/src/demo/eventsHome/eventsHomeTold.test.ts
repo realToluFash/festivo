@@ -56,7 +56,7 @@ describe('an event opened from its row on Events (sc-204075)', () => {
       const replies = repliesOf(event, can);
       if (replies?.kind === 'replies') {
         expect(page.guests.coming).toBe(replies.coming);
-        expect(page.guests.noReply).toBe(replies.waiting);
+        expect(page.guests.noReply + page.guests.heldNoReply).toBe(replies.waiting);
       }
     }
   });
@@ -65,7 +65,7 @@ describe('an event opened from its row on Events (sc-204075)', () => {
     const { seen } = rowOf('upcomingTab', WEDDING);
     const guests = guestsIn(begunAt(seen), WEDDING) ?? [];
 
-    expect(guests).toHaveLength(150);
+    expect(guests).toHaveLength(154);
     expect(guests.filter((one) => stateOf(one) === 'noReply')).toHaveLength(21);
     expect(guests.filter((one) => stateOf(one) === 'coming')).toHaveLength(96);
     expect(planIn(begunAt(seen), WEDDING)).not.toBeNull();
