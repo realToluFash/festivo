@@ -435,7 +435,7 @@ export function EventsHomeScreen({
           />
         )}
         {lead != null && (
-          <View onLayout={onFirst(lead.id)}>
+          <View key={lead.id} onLayout={onFirst(lead.id)}>
             <EventsCard event={lead} on={onPage(lead, true)} {...shown} />
           </View>
         )}
@@ -471,9 +471,9 @@ export function EventsHomeScreen({
           testID="demo.eventsHome.tile.clear"
         />
         {found.length === 0 ? (
-          <EmptyTile tile={chosen} speech={speech} onFirst={onFirst(NO_ROWS)} />
+          <EmptyTile key={chosen} tile={chosen} speech={speech} onFirst={onFirst(NO_ROWS)} />
         ) : (
-          <RowsCard items={found} testID="demo.eventsHome.rows">
+          <RowsCard key={chosen} items={found} testID="demo.eventsHome.rows">
             {counted}
           </RowsCard>
         )}

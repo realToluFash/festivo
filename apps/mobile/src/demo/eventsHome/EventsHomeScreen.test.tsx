@@ -635,9 +635,13 @@ describe('the offline band over Events (sc-218616)', () => {
   const BAND = 200;
   const ROOM = 600;
   const LEFT = { phone: ROOM - BAND - 112, portrait: ROOM - BAND - 56 };
+  const sizes = new WeakMap<Element, string>();
+  /** As React Native does, says nothing of a part whose size has not changed. */
   const lay = (node: Element | null | undefined, height: number, width = 335) => {
     const laid = node == null ? null : page.laidOut.get(node);
-    if (laid == null) throw new Error('nothing to lay out');
+    if (node == null || laid == null) throw new Error('nothing to lay out');
+    if (sizes.get(node) === `${width}.${height}`) return;
+    sizes.set(node, `${width}.${height}`);
     act(() => laid({ nativeEvent: { layout: { x: 0, y: 0, width, height } } }));
   };
   /** What holds a part and says how tall it is. */
@@ -712,6 +716,37 @@ describe('the offline band over Events (sc-218616)', () => {
     expect(drawn('lead')).toBeNull();
     expect(rows()[0]?.getAttribute('data-testid')).toContain('evt-wed-4');
     layFirstRow(60);
+    expect(place()).toBe('moves');
+
+    scrolls(0);
+    expect(place()).toBe('stays');
+  });
+
+  it('is worked out again at the top after one tile straight to the other', () => {
+    opens('offlineTwo');
+    layAround('lead', LEFT.phone + 1);
+    scrolls(300);
+    press('tile.invited');
+    layFirstRow(60);
+    const first = rows()[0]?.getAttribute('data-testid');
+    press('tile.replied');
+    expect(rows()[0]?.getAttribute('data-testid')).toBe(first);
+    layFirstRow(60);
+    expect(place()).toBe('moves');
+
+    scrolls(0);
+    expect(place()).toBe('stays');
+  });
+
+  it('is worked out again at the top after a tab whose first card is as tall as the last', () => {
+    opens('offlineTwo');
+    scrolls(300);
+    press('tab.past');
+    layFirstRow(LEFT.phone + 1);
+    press('tab.upcoming');
+    layAround('lead', 60);
+    press('tab.drafts');
+    layAround('lead', 60);
     expect(place()).toBe('moves');
 
     scrolls(0);
