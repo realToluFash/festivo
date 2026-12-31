@@ -850,6 +850,7 @@ function needsOf(told: Told, stage: Stage): Needs {
       tasks: told.tasks,
       replyBy: told.replyBy,
       reader: told.reader,
+      today: wallDay(told.now, told.event.timeZone),
     });
   if (stage !== 'day') return { rows: [], count: 0, failed: null };
 
