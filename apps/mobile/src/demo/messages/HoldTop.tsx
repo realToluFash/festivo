@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { type LayoutChangeEvent, type ScrollViewInstance, StyleSheet, View } from 'react-native';
 
+import { afterMount } from '../../components/afterMount.ts';
 import { checkPageAt, heldAt } from './heldAt.ts';
 
 /** Set by the phone's conversation and the tablet's pane: where a block that must open whole sits in its stream. */
@@ -52,6 +53,18 @@ export function Held({ children, atFoot = false }: { children: ReactNode; atFoot
   );
 }
 
+/** Moves now, and again once mounted: Android scrolls before a taller check is, and stops at its old end (sc-216731). */
+function useMovedOnceMounted(move: () => void) {
+  const pending = useRef<(() => void) | null>(null);
+  useEffect(() => () => pending.current?.(), [move]);
+
+  return useCallback(() => {
+    pending.current?.();
+    move();
+    pending.current = afterMount(move);
+  }, [move]);
+}
+
 const neverPaused = { current: { on: false } };
 
 /** What a stream ending in a held block needs: the phone's conversation and the tablet's pane both open one this way. */
@@ -72,12 +85,13 @@ export function useHeldStream(
   const resume = useCallback(() => {
     kept.current = false;
   }, []);
-  const settle = useCallback(() => {
+  const move = useCallback(() => {
     if (!toEnd || paused.current.on || kept.current) return;
     const at = heldAt(view.current);
     if (at === 'end') stream.current?.scrollToEnd({ animated: false });
     else stream.current?.scrollTo({ y: at, animated: false });
   }, [paused, stream, toEnd]);
+  const settle = useMovedOnceMounted(move);
   const hold = useCallback(
     (y: number | null) => {
       view.current.held = y;
@@ -107,10 +121,11 @@ export function useHeldStream(
 /** The tablet's pane as one page on its side at larger text: rests at the held check each time it is laid out (sc-216731). */
 export function useCheckPage(page: RefObject<ScrollViewInstance | null>, on: boolean) {
   const view = useRef({ content: 0, height: 0, streamAt: 0, held: null as HeldBox | null });
-  const settle = useCallback(() => {
+  const move = useCallback(() => {
     const at = on ? checkPageAt(view.current) : 0;
     if (at != null) page.current?.scrollTo({ y: at, animated: false });
   }, [on, page]);
+  const settle = useMovedOnceMounted(move);
   const box = useCallback(
     (held: HeldBox | null) => {
       view.current.held = held;
