@@ -1,4 +1,12 @@
-import { MESSAGES_AT, changed, draftOf, freshId, keepInbox, keptInbox } from './messages.ts';
+import {
+  MESSAGES_AT,
+  changed,
+  draftOf,
+  freshId,
+  keepInbox,
+  keptInbox,
+  setAside,
+} from './messages.ts';
 import { adopt, choseAudience, idOf } from './messagesChoose.ts';
 import {
   type Party,
@@ -70,7 +78,7 @@ const mailOf = (name: string): string =>
     .toLowerCase()
     .replaceAll(' ', '.')}@example.com`;
 
-/** Opens New message with these leads chosen, Subject and Message blank, and ‹ See picks back to the list at `from`. Returns where to go. */
+/** Opens New message with these leads chosen, Subject and Message blank, and ‹ See picks back to the list at `from`; a message already started waits in Messages. Returns where to go. */
 export function openWriteTo(leads: readonly Party[], from: string): string {
   adopt(
     leads.map(({ id, replier }) => ({
@@ -81,7 +89,7 @@ export function openWriteTo(leads: readonly Party[], from: string): string {
       flag: null,
     })),
   );
-  const inbox = keptInbox();
+  const inbox = setAside(keptInbox());
   const to = choseAudience(leads.map((lead) => idOf(lead.replier)));
 
   keepInbox(

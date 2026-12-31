@@ -1814,6 +1814,7 @@ function Courses({
                   close={courseClose(course, picks)}
                   picks={picks}
                   dietary={dietary}
+                  whoHasntIn={first.picksFrom ?? 'writeAll'}
                   lit={open?.courseId === course.id}
                   litDish={open?.kind === 'editDish' ? open.dishId : null}
                   asking={asking}
@@ -2315,6 +2316,7 @@ function CourseCard({
   close,
   picks,
   dietary,
+  whoHasntIn,
   lit,
   litDish,
   asking,
@@ -2346,6 +2348,7 @@ function CourseCard({
   close: Close | null;
   picks: PicksDates;
   dietary: DietaryView | null;
+  whoHasntIn: NonNullable<CoursesStart['picksFrom']>;
   lit: boolean;
   litDish: string | null;
   asking: CoursesStart['asking'];
@@ -2502,7 +2505,7 @@ function CourseCard({
           {manage && (
             <Link
               className="gs-pill is-secondary mc-who-hasnt"
-              to={picksAt('writeAll', course.id)}
+              to={picksAt(whoHasntIn, course.id)}
               aria-label={PCW.whoHasntAria(course.name)}
             >
               {PCW.whoHasnt}

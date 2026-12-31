@@ -7,7 +7,7 @@ import { type Contains, type DishAllergen, DISH_ALLERGENS, listOf } from './menu
 import { MENU_EVENT } from './menuServed.ts';
 import { dayWords } from './picksClose.ts';
 import type { DemoLink } from './settings.ts';
-import { closedOnlyWorld, oneLeftWorld, writeWorld } from './writeToThemSample.ts';
+import { allClosedWorld, closedOnlyWorld, oneLeftWorld, writeWorld } from './writeToThemSample.ts';
 
 /** sc-3909's See picks (board SeePicks, drawn into page 32's Menu): every person coming in exactly one state per course, the figures adding up to the room, and the host choosing for a guest. */
 export type Access = 'manage' | 'read' | 'counts';
@@ -1127,6 +1127,12 @@ const STATES = {
       note: 'Hugo is missing only the closed Starter. Choose for them stays.',
       world: closedOnlyWorld(),
     }),
+  writeAllClosed: () =>
+    start({
+      name: 'Every course closed: no Write to them',
+      note: 'The list the all-closed Menu’s Who hasn’t picked opens. The names stay, and Choose for them stays.',
+      world: allClosedWorld(),
+    }),
   writeCannot: () =>
     start({
       name: 'Without messages.manage, or on an event that can’t send: no Write to them',
@@ -1433,8 +1439,16 @@ export const PICKS_PAGES: readonly { name: string; states: readonly DemoLink[] }
       { to: picksAt('writeAll', 'k3'), name: 'Dessert’s own list: three guests' },
       { to: picksAt('writeAll', 'k1'), name: 'Starter’s own list, closed: no Write to them' },
       { to: picksAt('writeLastWhile', 'k2'), name: 'Main’s own list, open with nobody missing' },
+      { to: picksAt('writeAllClosed', 'k2'), name: 'Main’s own list, closed: no Write to them' },
       ...(
-        ['writeOpened', 'writeNobody', 'writeCannot', 'writeLastBefore', 'writeLastWhile'] as const
+        [
+          'writeOpened',
+          'writeNobody',
+          'writeAllClosed',
+          'writeCannot',
+          'writeLastBefore',
+          'writeLastWhile',
+        ] as const
       ).map(link),
     ],
   },

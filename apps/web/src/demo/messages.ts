@@ -7115,6 +7115,13 @@ function idled(inbox: Inbox): Inbox {
   return { ...left, draft: kept ? draft : null, cancelled: false };
 }
 
+/** Before a New opened from another page: the open box keeps its words, as opening another conversation keeps them. */
+export function setAside(inbox: Inbox): Inbox {
+  const left = idled(inbox);
+
+  return { ...left, ...displaced(left, freshId(left)), draft: null };
+}
+
 export function backTo(inbox: Pick<Inbox, 'asides'>, id: ConvoId): string | null {
   const aside = asideOf(inbox, id);
 

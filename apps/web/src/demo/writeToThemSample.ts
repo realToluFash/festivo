@@ -82,6 +82,13 @@ function worldOf(rows: readonly (readonly Row[])[]): PicksWorld {
 
 export const writeWorld = (): PicksWorld => worldOf(PARTIES);
 
+/** Every course closed, as the all-closed Menu reads it: the names stay, and nothing a guest can still pick. */
+export const allClosedWorld = (): PicksWorld => ({
+  ...writeWorld(),
+  today: '2026-10-20',
+  closed: ['k1', 'k2', 'k3'],
+});
+
 /** Lucía's party the last that can still answer; Camille's is missing only the closed Starter. */
 export const oneLeftWorld = (): PicksWorld => worldOf(PARTIES.slice(1, 3));
 

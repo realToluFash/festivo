@@ -6,9 +6,9 @@ import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 import { resetSample } from './events.ts';
 import { coursesAt } from './menuCourses.ts';
-import { resetInbox } from './messages.ts';
+import { changed, draftOf, keepInbox, keptInbox, outsIn, resetInbox, seedOf } from './messages.ts';
 import { SW, chooseFor, needsHost, picksAt, picksStart } from './seePicks.ts';
-import { allAnswered, leadsOwing } from './writeToThem.ts';
+import { allAnswered, leadsOwing, openWriteTo } from './writeToThem.ts';
 
 const tested = config();
 const SLOW = { timeout: 20000 };
@@ -114,6 +114,54 @@ describe('Write to them on Who hasn’t picked (sc-216604)', () => {
     await waitFor(() => expect(document.activeElement).toBe(write()));
   });
 
+  const subject = () => screen.findByRole('textbox', { name: /^Subject/u }, WAIT);
+  const type = async (words: string) =>
+    fireEvent.change(await subject(), { target: { value: words } });
+
+  it('keeps a message left by ‹ See picks when pressed again', SLOW, async () => {
+    await list(picksAt('writeAll'));
+    press();
+    await type('Your picks');
+    fireEvent.click(screen.getByRole('button', { name: SW.title }));
+    await screen.findByRole('heading', { level: 1, name: SW.title }, WAIT);
+    press();
+
+    expect(await subject()).toHaveProperty('value', '');
+
+    const [, first] = screen.getAllByRole('link', {
+      name: /^New message, To chosen guests · not sent yet/,
+    });
+
+    fireEvent.click(first as HTMLElement);
+    await waitFor(async () => expect(await subject()).toHaveProperty('value', 'Your picks'));
+    expect(await chosen()).toEqual(['Bisi Adewale', 'Lucía Ortega', 'Kwame Mensah']);
+  });
+
+  it('keeps a New started in Messages and left for the list', SLOW, async () => {
+    await at(MESSAGES);
+    fireEvent.click(await screen.findByRole('button', { name: 'New' }, WAIT));
+    await type('Parking');
+    await list(picksAt('writeAll'));
+    press();
+
+    expect(await subject()).toHaveProperty('value', '');
+    expect(
+      screen.getByRole('link', { name: /^New message, To all guests · not sent yet/ }),
+    ).toBeDefined();
+  });
+
+  it('keeps a follow-up left in its conversation’s box', () => {
+    const body = [{ kind: 'text' as const, text: 'One more thing' }];
+    const draft = { ...draftOf({ kind: 'all' }, 'write', false, 'new'), body };
+
+    keepInbox(changed(seedOf('sent'), { kind: 'compose', draft }));
+    expect(outsIn(keptInbox(), 'new').length).toBeGreaterThan(0);
+    openWriteTo(leadsOwing(picksStart('writeAll').world, null), picksAt('writeAll'));
+
+    expect(keptInbox().draft?.body).toEqual([]);
+    expect(changed(keptInbox(), { kind: 'open', id: 'new' }).draft).toMatchObject({ body });
+  });
+
   it('comes back to the heading when the last party answered meanwhile', SLOW, async () => {
     await list(picksAt('writeLastWhile'));
     press();
@@ -180,6 +228,21 @@ describe('Who hasn’t picked on the Menu’s open courses (sc-216604)', () => {
     expect(within(own).queryByText('Mateo Ortega')).toBeNull();
     expect(document.activeElement?.textContent).toBe('Who hasn’t picked · Main');
   });
+
+  it.each(['Starter', 'Main', 'Dessert'])(
+    'opens %s closed, with no button, from the Menu with every course closed',
+    SLOW,
+    async (course) => {
+      await at(coursesAt('picksAllClosed'));
+      fireEvent.click(
+        await screen.findByRole('link', { name: `Who hasn’t picked ${course}` }, WAIT),
+      );
+      await screen.findByRole('region', { name: `Who hasn’t picked · ${course}` }, WAIT);
+
+      expect(write()).toBeNull();
+      expect(screen.getAllByRole('button', { name: /^Choose for / }).length).toBeGreaterThan(0);
+    },
+  );
 
   it('opens an open course nobody owes, with no button', SLOW, async () => {
     await list(picksAt('writeLastWhile', 'k2'));

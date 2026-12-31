@@ -921,8 +921,8 @@ export interface CoursesStart {
   picksMoveTo?: string;
   /** sc-3909: each dish row and variant inset shows its picks, See picks sits on each course, and the picks summary beside the menu. */
   showPicks?: boolean;
-  /** sc-216604: the See picks sample the Menu's figures and links read; none is sc-3909's room of 48. */
-  picksFrom?: 'writeAll';
+  /** sc-216604: the See picks sample the Menu's figures and links read; none is sc-3909's room of 48, and writeAll for a closed course's Who hasn't picked. */
+  picksFrom?: 'writeAll' | 'writeAllClosed';
   /** sc-3913 built: a change that asks guests again opens the MenuChange dialog in place of sc-3902's refusals. */
   asksAgain?: boolean;
   /** sc-3913: the state opens on the MenuChange dialog, focus going back to `changingBack` on Cancel. */
@@ -1398,6 +1398,7 @@ const STATES = {
       asksAgain: true,
       pastDate: true,
       picks: { ...SAMPLE_PICKS, today: '2026-11-16' },
+      picksFrom: 'writeAllClosed',
       changing: { kind: 'dish', courseId: MAIN, dishId: 'k2-jollof' },
       changingBack: 'mc-remove-k2-jollof',
     }),
@@ -1651,6 +1652,7 @@ const STATES = {
         SIDEBAR_NOTE,
       courses: withPick(allAskCourses(), 'k1', STARTER_DEFAULT, GIVEN),
       picks: { ...SAMPLE_PICKS, today: '2026-10-20', own: STARTER_OWN },
+      picksFrom: 'writeAllClosed',
     }),
   picksAllClosedReadOnly: () =>
     start({
