@@ -18,6 +18,7 @@ const ios = vi.hoisted(() => ({
   touch: {} as Record<string, (event: { nativeEvent: Record<string, number> }) => void>,
   said: [] as (string | null)[],
   focus: [] as unknown[],
+  cards: [] as { width?: number }[],
 }));
 
 vi.mock('react-native', async () => {
@@ -32,6 +33,8 @@ vi.mock('react-native', async () => {
     View: (props: Props) => {
       if (props.onTouchStart != null) ios.touch = props as unknown as typeof ios.touch;
       if (props.onAccessibilityEscape != null) ios.escape = props.onAccessibilityEscape;
+      if (props.testID === 'demo.datePicker.card')
+        ios.cards.push(Object.assign({}, ...[props.style].flat(3).filter(Boolean)));
 
       return <Drawn {...props} />;
     },
@@ -174,7 +177,13 @@ beforeEach(() => {
   vi.useFakeTimers();
   take.mockReset();
   closed.mockReset();
-  Object.assign(ios, { module: true, made: 0, said: [], focus: [] });
+  Object.assign(ios, {
+    module: true,
+    made: 0,
+    said: [],
+    focus: [],
+    cards: [],
+  });
   Object.assign(shell, { layout: 'phone', textScale: 3.571, tall: {}, wentTo: [] });
   shell.body = { room: 327, content: 454 };
   shell.tall[`${ID}.calendar`] = 454;
@@ -254,6 +263,36 @@ describe('the calendar’s width', () => {
     lines(4, 2);
     draw();
     expect(ios.given.style).toEqual({ maxWidth: 343 });
+  });
+});
+
+describe('as it opens', () => {
+  const hidden = () => at(`${ID}.card`)?.dataset.unseen;
+
+  it('is as wide as it stays from its first layout: a title fitted to no room is never drawn', () => {
+    open();
+    expect(new Set(ios.cards.map(({ width }) => width))).toEqual(new Set([359]));
+  });
+
+  it.each([
+    ['the calendar', `${ID}.calendar`],
+    ['the title', `${ID}.measured.title.0`],
+  ])('waits for the height of %s, and shows without it in the end', (_what, id) => {
+    shell.tall[id] = 0;
+    open();
+    expect(hidden()).toBe('true');
+    act(() => vi.advanceTimersByTime(500));
+    expect(hidden()).toBe('false');
+    expect(whole()).toBe('');
+  });
+
+  it('is never hidden again, by a turn or by words not measured yet', () => {
+    open();
+    expect(hidden()).toBe('false');
+    Object.assign(shell.tall, { [`${ID}.measured.title.0`]: 0, [`${ID}.measured.title.1`]: 0 });
+    hold(TURNED);
+    draw();
+    expect(hidden()).toBe('false');
   });
 });
 

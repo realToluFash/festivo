@@ -71,7 +71,7 @@ export function Edges({
 }: Bands & { on: boolean; content: number }) {
   const at = useSyncExternalStore(scrolled.hear, scrolled.at);
   const { above, below } = fadesOver(bands, at, room);
-  const shown = (high: number) => ({ height: high, opacity: on && high > 0 ? 1 : 0 });
+  const shown = (high: number) => ({ height: on ? high : 0, opacity: on && high > 0 ? 1 : 0 });
 
   return (
     <>

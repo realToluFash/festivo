@@ -35,6 +35,7 @@ import {
   type Size,
   type Tall,
   bandsOf,
+  calendarExpected,
   columnsOf,
   layOut,
 } from './datePickerRules.ts';
@@ -51,6 +52,7 @@ const ID = 'demo.datePicker';
 const TITLE = 18;
 const TITLE_LINE = 1.25;
 const WORDS = 15;
+const SHOWN_BY_MS = 500;
 
 /** The words over the calendar. From the first accessibility size they step down rather than break inside one. */
 function Title({ room, children }: { room: number; children: string }) {
@@ -133,7 +135,8 @@ export function DatePickerCard({
   const { width, height, fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const screen = { width, height, insets, tablet: useShellLayout() !== 'phone' };
-  const [calendar, setCalendar] = useState<Size>({ width: 0, height: 0 });
+  const [given, setGiven] = useState<Size | null>(null);
+  const calendar = given ?? calendarExpected(screen, fontScale);
   const [talls, setTalls] = useState<Readonly<Record<string, number>>>({});
   const size = TITLE * Math.min(useTextScale(), GROWS);
   const line = size * TITLE_LINE;
@@ -145,7 +148,9 @@ export function DatePickerCard({
   }));
   const laid = layOut(screen, calendar, measured, line);
   const { beside, scrolls, pad, gap, shows, writesDay } = laid;
-  const settled = calendar.height > 0 && measured.every((tall) => tall.title > 0);
+  const settled = given != null && measured.every((tall) => tall.title > 0);
+  const [shown, setShown] = useState(false);
+  if (settled && !shown) setShown(true);
   const month = useMonthInView(next.date, locale, calendar);
   const over = beside ? 0 : (measured[0]?.title ?? 0);
   const bands = bandsOf({
@@ -160,10 +165,15 @@ export function DatePickerCard({
   const { moveTo } = scrolled;
   const placed = useRef('');
   const [said, setSaid] = useState<string | null>(null);
-  const covered = scrolls && !month.wheels;
+  const covered = scrolls && given != null && !month.wheels;
   const end = begins?.atEnd === true && scrolls && shows != null ? calendar.height - shows : 0;
 
   useReadOut(said, { quietAtMount: true });
+  useEffect(() => {
+    const late = setTimeout(() => setShown(true), SHOWN_BY_MS);
+
+    return () => clearTimeout(late);
+  }, []);
   useEffect(() => focusOpener, []);
   useEffect(() => link.letGo(), [link]);
   useEffect(() => {
@@ -223,7 +233,7 @@ export function DatePickerCard({
           styles.card,
           { width: laid.width, paddingVertical: pad, gap },
           beside && styles.cardBeside,
-          !settled && styles.unsettled,
+          !shown && styles.unsettled,
         ]}
         collapsable={false}
         testID={`${ID}.card`}
@@ -231,7 +241,7 @@ export function DatePickerCard({
         {/* One calendar whichever way up the phone is: made again, it would open on the chosen day’s month. */}
         <View
           style={[
-            beside ? { width: calendar.width || laid.calendarMost } : styles.across,
+            beside ? { width: Math.min(calendar.width, laid.calendarMost) } : styles.across,
             shows != null && { height: shows },
           ]}
           collapsable={false}
@@ -254,8 +264,8 @@ export function DatePickerCard({
               collapsable={false}
               onLayout={({ nativeEvent: { layout } }) => {
                 if (layout.height === 0) return;
-                setCalendar((was) =>
-                  was.width === layout.width && was.height === layout.height
+                setGiven((was) =>
+                  was?.width === layout.width && was.height === layout.height
                     ? was
                     : { width: layout.width, height: layout.height },
                 );

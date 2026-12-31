@@ -5,6 +5,7 @@ import {
   type Tall,
   answering,
   bandsOf,
+  calendarExpected,
   columnsOf,
   fadesOver,
   layOut,
@@ -33,18 +34,33 @@ const turned = (...columns: Tall[]) => layOut(TURNED, AT_399, columns, LINE);
 describe('the card’s width', () => {
   it('is 8 from each side of a phone, with 343 for the calendar', () => {
     expect(upright(1)).toMatchObject({ width: 359, calendarMost: 343 });
-    expect(columnsOf(PHONE, LARGEST, 0)).toEqual([327]);
+    expect(columnsOf(PHONE, LARGEST, calendarExpected(PHONE, LARGEST).width)).toEqual([327]);
   });
 
   it('is what the calendar needs and 16 each side where the screen has it', () => {
     expect(layOut(PAD, AT_399, [words(1)], LINE)).toMatchObject({ width: 431, calendarMost: 399 });
-    expect(columnsOf(PAD, LARGEST, 0)).toEqual([399]);
+    expect(columnsOf(PAD, LARGEST, calendarExpected(PAD, LARGEST).width)).toEqual([399]);
     const wide = { ...PHONE, width: 402 };
     expect(layOut(wide, { width: 330, height: 324 }, [words(1)], LINE).width).toBe(362);
   });
 
   it('stays 380 on a tablet at the ordinary size', () => {
     expect(layOut(PAD, { width: 330, height: 324 }, [words(1)], LINE).width).toBe(380);
+  });
+});
+
+describe('before the calendar has laid itself out', () => {
+  const before = (screen: Screen, fontScale: number, tall = words(1)) =>
+    layOut(screen, calendarExpected(screen, fontScale), [tall], LINE);
+
+  it('is the card’s width already', () => {
+    expect([before(PHONE, LARGEST).width, before(PHONE, 1).width]).toEqual([359, 359]);
+    expect([before(PAD, LARGEST).width, before(PAD, 1).width]).toEqual([431, 380]);
+  });
+
+  it('has room for a calendar of any height, which can be scrolled', () => {
+    expect(before(TURNED, LARGEST)).toMatchObject({ shows: 327, scrolls: true });
+    expect(before(PHONE, LARGEST)).toMatchObject({ shows: 514, scrolls: true });
   });
 });
 

@@ -58,6 +58,12 @@ const besideCalendar = (screen: Screen, calendar: number) =>
 const uprightMost = (screen: Screen) =>
   Math.min(CALENDAR_MOST, roomIn(screen).width - 2 * BESIDE_CALENDAR);
 
+/** Until it has laid itself out: a card with no calendar in it is too narrow for a title, and a title fitted to no room stays hidden. */
+export const calendarExpected = (screen: Screen, fontScale: number): Size => ({
+  width: Math.min(naturalWidth(fontScale), isBeside(screen) ? CALENDAR_MOST : uprightMost(screen)),
+  height: Infinity,
+});
+
 /** The widths the card’s words may be given: over the calendar, or beside it as it is and then as it makes room for them. */
 export function columnsOf(screen: Screen, fontScale: number, calendar: number): readonly number[] {
   const natural = naturalWidth(fontScale);
@@ -66,7 +72,7 @@ export function columnsOf(screen: Screen, fontScale: number, calendar: number): 
       besideCalendar(screen, wide),
     );
 
-  return [cardWidth(screen, calendar || Math.min(natural, uprightMost(screen))) - 2 * SIDE];
+  return [cardWidth(screen, calendar) - 2 * SIDE];
 }
 
 export interface Laid {
@@ -211,8 +217,7 @@ export interface Point {
 const TAP = 10;
 const NEXT = 40;
 const BACK = 100;
-/** Points a millisecond, over which iOS turns the page of a shorter swipe. */
-const FLICK = 0.3;
+const FLICK_PER_MS = 0.3;
 
 /** What a touch on the calendar did to the month: iOS does not say. */
 export function movedBy(
@@ -230,7 +235,7 @@ export function movedBy(
     return from.x > width - BACK ? -1 : 'wheels';
   }
   if (Math.abs(across) <= Math.abs(down)) return 0;
-  const turns = Math.abs(across) > width / 2 || Math.abs(across) / Math.max(1, ms) > FLICK;
+  const turns = Math.abs(across) > width / 2 || Math.abs(across) / Math.max(1, ms) > FLICK_PER_MS;
 
   return turns ? (across < 0 ? 1 : -1) : 0;
 }
