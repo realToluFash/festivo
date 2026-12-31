@@ -48,4 +48,20 @@ class TurnHoldTest {
     assertFalse(hold.holds(left, left, 1700))
     assertTrue(hold.holds(portrait, left, 1800))
   }
+
+  @Test
+  fun countsTheLimitFromTheTurnNotTheFirstDraw() {
+    hold.turned(0)
+    assertTrue(hold.holds(left, portrait, 900))
+    assertFalse(hold.holds(left, portrait, 1500))
+  }
+
+  @Test
+  fun holdsANewTurnAfterGivingUpOnTheLast() {
+    assertTrue(hold.holds(left, portrait, 0))
+    assertFalse(hold.holds(left, portrait, 1500))
+    hold.turned(2000)
+    assertTrue(hold.holds(right, portrait, 2100))
+    assertFalse(hold.holds(right, portrait, 3500))
+  }
 }
