@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { MessageGlyph } from '../../components/MessageMarks.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { Avatar } from '../guestList/GuestListParts.tsx';
-import { HeardAsOne } from '../HeardAsOne.tsx';
+import { HeardAsOne } from '../../components/HeardAsOne.tsx';
 import { AtFirstLine, Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
 import { JEWELS } from '../overviewStages/overviewStagesTokens.ts';
 import { Disc, waitingLine } from './WriteList.tsx';

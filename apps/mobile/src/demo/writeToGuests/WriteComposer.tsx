@@ -39,7 +39,7 @@ import { keysMayShorten, useBandPlace } from '../BandPlace.tsx';
 import { FieldBox, KitMark, Notice } from '../coverEditor/CoverEditorKit.tsx';
 import { FieldHint } from '../FieldHint.tsx';
 import { onEarlierDay } from '../guestList/guestListRules.ts';
-import { HeardAsOne } from '../HeardAsOne.tsx';
+import { HeardAsOne } from '../../components/HeardAsOne.tsx';
 import { Measured } from '../Measured.tsx';
 import {
   AtFirstLine,

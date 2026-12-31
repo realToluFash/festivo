@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { type StyleProp, View, type ViewProps, type ViewStyle } from 'react-native';
 
-import { heardOnly } from '../components/heardOnly.ts';
+import { heardOnly } from './heardOnly.ts';
 
 /** Lines heard as one. TalkBack reads the lines of a `heardOnly` part again after it, unless they are hidden from it. */
 export function HeardAsOne({

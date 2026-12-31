@@ -5,7 +5,7 @@ import { TurningMark } from '../../components/Summary.tsx';
 import { readOut } from '../../components/ReadOut.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { type KitGlyph, KitMark } from '../coverEditor/CoverEditorKit.tsx';
-import { HeardAsOne } from '../HeardAsOne.tsx';
+import { HeardAsOne } from '../../components/HeardAsOne.tsx';
 import {
   AtFirstLine,
   CardHeading,
