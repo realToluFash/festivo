@@ -108,10 +108,11 @@ describe('a day inside a sentence stays on one line (AM-14)', () => {
     expect(host.querySelector('[aria-label]')?.ariaLabel).toContain('e-mails');
   });
 
+  const summary = (
+    <AutomaticSummary setup={setup} loading={false} open={false} onPress={() => {}} ref={null} />
+  );
+
   it('in the way in from Messages, whose spoken words keep their spaces', () => {
-    const summary = (
-      <AutomaticSummary setup={setup} loading={false} open={false} onPress={() => {}} ref={null} />
-    );
     expect(draw(summary)).toContain(kept(DAY.en));
     expect(host.querySelector('[aria-label]')?.ariaLabel).toContain(DAY.en);
   });
@@ -132,8 +133,17 @@ describe('a day inside a sentence stays on one line (AM-14)', () => {
 
   it('until larger text needs every place to break', () => {
     shell.stacked = true;
-    expect(draw(<>{notice()}</>)).toContain(DAY.en);
+    expect(draw(summary)).toContain(DAY.en);
   });
+
+  it.each(['en', 'es', 'fr', 'pt'] as const)(
+    'at every size in the credits warning, whose words step down before one breaks, in %s',
+    (language) => {
+      shell.stacked = true;
+      expect(draw(<>{notice()}</>, language)).toContain(kept(DAY[language]));
+      expect(host.querySelector<HTMLElement>('[data-testid="notice"]')?.dataset.whole).toBe('true');
+    },
+  );
 });
 
 it('lets the title of a message that went by itself take all the lines it needs (AM-16)', () => {

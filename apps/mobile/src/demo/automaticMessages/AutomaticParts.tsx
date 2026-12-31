@@ -47,15 +47,15 @@ export type WhoWay =
   `who${'' | '.list' | '.filter' | '.resend' | '.review' | '.card' | '.lists'}` | `guest.${string}`;
 export type Hold = (way: Way) => RefCallback<ViewInstance>;
 
-/** A sentence with its day kept on one line, until larger text needs every place to break. */
-export function useDayHeld(): (words: string, day: string) => string {
+/** A sentence with its day kept on one line, until larger text needs every place to break, or at every size where its words step down instead. */
+export function useDayHeld(steps = false): (words: string, day: string) => string {
   const speech = useWords();
   const unbroken = useUnbroken();
 
   return (words, day) => {
     const date = dayWords(speech, day);
 
-    return words.replace(date, unbroken(date));
+    return words.replace(date, steps ? date.replaceAll(' ', '\u00a0') : unbroken(date));
   };
 }
 
