@@ -263,6 +263,14 @@ describe("the card's way into its event on Events (sc-223541)", () => {
 
     expect(stops().map((props) => props['testID'])).toEqual(['card.open', 'card.step']);
   });
+
+  it("keeps the step's foot a view of its own, as wide as the name, so Android's Tab meets the name first", () => {
+    drawCard(DUPLICATE, null, open);
+
+    expect(native.views).toContainEqual(
+      expect.objectContaining({ pointerEvents: 'box-none', collapsable: false }),
+    );
+  });
 });
 
 describe('the Needs you rows (sc-222123)', () => {
