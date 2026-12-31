@@ -43,8 +43,10 @@ const STORY = {
     noAddress: 'No email address, so no email notice goes to {{name}}.',
     total_one: '{{count, number}} guest in total',
     total_other: '{{count, number}} guests in total',
-    cannotUndo_one: 'Sending to {{count, number}} guest cannot be undone.',
-    cannotUndo_other: 'Sending to {{count, number}} guests cannot be undone.',
+    cannotUndo_one:
+      'You have 10 seconds to cancel. After that, sending to {{count, number}} guest cannot be undone.',
+    cannotUndo_other:
+      'You have 10 seconds to cancel. After that, sending to {{count, number}} guests cannot be undone.',
     sendTo_one: 'Send to {{count, number}} guest',
     sendTo_other: 'Send to {{count, number}} guests',
     people_one: '{{count, number}} person',
@@ -118,9 +120,12 @@ const STORY = {
     total_one: '{{count, number}} invitado en total',
     total_other: '{{count, number}} invitados en total',
     total_many: '{{count, number}} de invitados en total',
-    cannotUndo_one: 'El envío a {{count, number}} invitado no se puede deshacer.',
-    cannotUndo_other: 'El envío a {{count, number}} invitados no se puede deshacer.',
-    cannotUndo_many: 'El envío a {{count, number}} de invitados no se puede deshacer.',
+    cannotUndo_one:
+      'Tiene 10 segundos para cancelar. Pasado ese plazo, el envío a {{count, number}} invitado no se puede deshacer.',
+    cannotUndo_other:
+      'Tiene 10 segundos para cancelar. Pasado ese plazo, el envío a {{count, number}} invitados no se puede deshacer.',
+    cannotUndo_many:
+      'Tiene 10 segundos para cancelar. Pasado ese plazo, el envío a {{count, number}} de invitados no se puede deshacer.',
     sendTo_one: 'Enviar a {{count, number}} invitado',
     sendTo_other: 'Enviar a {{count, number}} invitados',
     sendTo_many: 'Enviar a {{count, number}} de invitados',
@@ -204,9 +209,12 @@ const STORY = {
     total_one: '{{count, number}} invité au total',
     total_other: '{{count, number}} invités au total',
     total_many: '{{count, number}} d’invités au total',
-    cannotUndo_one: 'L’envoi à {{count, number}} invité ne pourra pas être annulé.',
-    cannotUndo_other: 'L’envoi à {{count, number}} invités ne pourra pas être annulé.',
-    cannotUndo_many: 'L’envoi à {{count, number}} d’invités ne pourra pas être annulé.',
+    cannotUndo_one:
+      'Vous avez 10 secondes pour annuler. Passé ce délai, l’envoi à {{count, number}} invité ne pourra plus être annulé.',
+    cannotUndo_other:
+      'Vous avez 10 secondes pour annuler. Passé ce délai, l’envoi à {{count, number}} invités ne pourra plus être annulé.',
+    cannotUndo_many:
+      'Vous avez 10 secondes pour annuler. Passé ce délai, l’envoi à {{count, number}} d’invités ne pourra plus être annulé.',
     sendTo_one: 'Envoyer à {{count, number}} invité',
     sendTo_other: 'Envoyer à {{count, number}} invités',
     sendTo_many: 'Envoyer à {{count, number}} d’invités',
@@ -290,9 +298,12 @@ const STORY = {
     total_one: '{{count, number}} convidado no total',
     total_other: '{{count, number}} convidados no total',
     total_many: '{{count, number}} de convidados no total',
-    cannotUndo_one: 'O envio a {{count, number}} convidado não pode ser anulado.',
-    cannotUndo_other: 'O envio a {{count, number}} convidados não pode ser anulado.',
-    cannotUndo_many: 'O envio a {{count, number}} de convidados não pode ser anulado.',
+    cannotUndo_one:
+      'Tem 10 segundos para cancelar. Após esse prazo, o envio a {{count, number}} convidado não pode ser anulado.',
+    cannotUndo_other:
+      'Tem 10 segundos para cancelar. Após esse prazo, o envio a {{count, number}} convidados não pode ser anulado.',
+    cannotUndo_many:
+      'Tem 10 segundos para cancelar. Após esse prazo, o envio a {{count, number}} de convidados não pode ser anulado.',
     sendTo_one: 'Enviar a {{count, number}} convidado',
     sendTo_other: 'Enviar a {{count, number}} convidados',
     sendTo_many: 'Enviar a {{count, number}} de convidados',
