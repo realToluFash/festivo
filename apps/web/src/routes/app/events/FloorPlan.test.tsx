@@ -256,6 +256,22 @@ describe('the floor-plan action (sc-3996)', () => {
     expect(within(card).getByText('A draft costs 13 credits · 240 credits left')).toBeTruthy();
   });
 
+  it('says when a priced draft is charged, at each step before it is', async () => {
+    const { put } = made();
+    put.mockReturnValue(new Promise(() => undefined));
+    await open();
+
+    expect(await screen.findByText('Charged when the proposal arrives.')).toBeTruthy();
+    await choose();
+    expect(
+      screen.getByText(
+        'Charged when the proposal arrives. The file is erased 30 days after you send it.',
+      ),
+    ).toBeTruthy();
+    press('Send the floor plan');
+    expect(await screen.findByText('Nothing is charged until the proposal arrives.')).toBeTruthy();
+  });
+
   it('is offered on an included draft with no credits at all', async () => {
     made({ left: 0, included: 2 });
     await open();
@@ -265,8 +281,9 @@ describe('the floor-plan action (sc-3996)', () => {
     expect(button('Choose a file')).toBeTruthy();
   });
 
-  it('names no cost on a plan with no cap', async () => {
-    const { tools } = made();
+  it('speaks of no cost or charge on a plan with no cap', async () => {
+    const { tools, put } = made();
+    put.mockReturnValue(new Promise(() => undefined));
     tools.mockResolvedValue({
       tools: [],
       drafting: { ...draftingOf(0, 1), includedLeft: 'unlimited', includedTotal: 'unlimited' },
@@ -274,8 +291,17 @@ describe('the floor-plan action (sc-3996)', () => {
     await open();
 
     const card = (await screen.findByText(TITLE)).closest('section') as HTMLElement;
+    const silent = () => expect(card.textContent).not.toMatch(/charged|credit|drafts? left/iu);
+
     expect(button('Choose a file')).toBeTruthy();
     expect(card.querySelector('.fp-cost')).toBeNull();
+    silent();
+    await choose();
+    expect(card.textContent).toContain('The file is erased 30 days after you send it.');
+    silent();
+    press('Send the floor plan');
+    expect(await within(card).findByRole('progressbar')).toBeTruthy();
+    silent();
   });
 
   it('is not offered without seating.manage, nor its price asked for', async () => {

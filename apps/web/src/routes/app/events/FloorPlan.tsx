@@ -162,6 +162,7 @@ export function FloorAskCard({
   const { t } = useTranslation();
   const id = useId();
   const { step } = flow;
+  const priced = costWords(t, drafting) != null;
   const cost = <Cost drafting={drafting} />;
   const remove = () => flow.press({ at: 'open' });
   const another = (
@@ -180,10 +181,12 @@ export function FloorAskCard({
           <p className="fp-lead">{t('floorAssist.lead')}</p>
           {drafting.on ? (
             <>
-              <div>
-                {cost}
-                <p className="fp-small">{t('floorAssist.whenCharged')}</p>
-              </div>
+              {priced && (
+                <div>
+                  {cost}
+                  <p className="fp-small">{t('floorAssist.whenCharged')}</p>
+                </div>
+              )}
               <div
                 className="fp-drop"
                 onDragOver={(event) => event.preventDefault()}
@@ -212,7 +215,8 @@ export function FloorAskCard({
           <div>
             {cost}
             <p className="fp-small">
-              {t('floorAssist.whenCharged')} {t('floorAssist.kept')}
+              {priced && `${t('floorAssist.whenCharged')} `}
+              {t('floorAssist.kept')}
             </p>
           </div>
           <div className="fp-acts">
@@ -245,7 +249,7 @@ export function FloorAskCard({
               value={step.part}
               aria-label={step.picked.file.name}
             />
-            <p className="fp-small">{t('floorAssist.notCharged')}</p>
+            {priced && <p className="fp-small">{t('floorAssist.notCharged')}</p>}
           </div>
           <div className="fp-acts">
             <button type="button" className="ap-pill is-secondary" onClick={flow.cancel}>
