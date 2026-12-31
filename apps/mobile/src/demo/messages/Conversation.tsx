@@ -1058,12 +1058,19 @@ function ownParts(talk: Talk, followUp: string): Own {
       stream: (
         <>
           {earlier}
-          <Held atFoot={draft.unsure != null || draft.going === 'refused'}>
+          <Held
+            atFoot={
+              draft.unsure != null ||
+              draft.going === 'refused' ||
+              (draft.going === 'offline' && draft.chosen != null)
+            }
+          >
             <CheckCard
               draft={draft}
               locale={talk.locale}
               headRef={talk.checkRef}
               goRef={talk.refFor('go')}
+              laterRef={talk.refFor('later')}
               statusRef={talk.refFor('status')}
               onCheckStatus={() => dispatch({ type: 'checkStatus' })}
               onGo={talk.onConfirm}
