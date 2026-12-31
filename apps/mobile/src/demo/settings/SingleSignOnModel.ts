@@ -88,8 +88,8 @@ const OIDC_TYPED: Typed = {
   clientId: OIDC_CLIENT,
   secret: OIDC_SECRET,
 };
-/** Within the 40 characters a name may have, and long enough to wrap Keep and Remove in the widest question dialog. */
-export const LONG_NAME = 'Okta for the Ire Events London office';
+/** Within the 40 characters a name may have, and long enough to wrap Remove in the widest question dialog. */
+export const LONG_NAME = 'Okta for the Manchester weddings company';
 const TOO_LONG = 'Okta single sign-on for the Ire Events London office';
 
 export const FIELDS: Record<Protocol, readonly FieldKey[]> = {
