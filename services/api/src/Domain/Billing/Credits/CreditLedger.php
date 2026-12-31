@@ -106,11 +106,7 @@ final readonly class CreditLedger
         }
     }
 
-    /**
-     * What `letGo` would lapse if those of these holds on the account were given back now, without giving any back.
-     *
-     * @param list<Uuid> $reservationIds
-     */
+    /** @param list<Uuid> $reservationIds */
     public function lapsingWith(Uuid $accountId, array $reservationIds): int
     {
         $months = Type\vec(Type\shape([
