@@ -398,9 +398,10 @@ describe('a card says which paid option did not save (boards 49, 50 and 56 to 59
     ]);
   });
 
-  it('asks for permission, and no other try, where a role may not turn it on (AM-25)', async () => {
+  it('asks for permission, and no other try, where a role may not change it (AM-25)', async () => {
     const [sms, whatsApp] = [option('remindersSms'), option('remindersWhatsApp')];
     const needsPermission = 'WhatsApp is still off. You need permission to turn it on.';
+    const bothNeedIt = 'SMS and WhatsApp are still on. You need permission to turn them off.';
     device.places = {
       [CARDS.reminders]: { y: 200, height: 300 },
       [CHANNELS.reminders]: { y: 330, height: 44 },
@@ -424,11 +425,11 @@ describe('a card says which paid option did not save (boards 49, 50 and 56 to 59
     expect(lines()).toEqual([
       'Not saved. Also by SMS is still on. Try again in Channels.',
       needsPermission,
-      null,
+      bothNeedIt,
     ]);
     press(CHANNELS.reminders, sms);
     await wait(SAVED_MS);
-    expect(lines()).toEqual([null, needsPermission, null]);
+    expect(lines()).toEqual([null, needsPermission, bothNeedIt]);
   });
 
   it('takes no press that starts before the retry has saved, and the next one after', async () => {

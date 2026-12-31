@@ -177,23 +177,73 @@ describe('the host’s words', () => {
     ]);
   });
 
-  it('says what a role needs to turn one on, in the settled words (AM-25)', () => {
-    const refused = (paid: 'remindersSms' | 'remindersWhatsApp') =>
-      inEach(({ t }) => unsavedWords(t, paid, false, 'notAllowed'));
-
-    expect(refused('remindersWhatsApp')).toEqual([
-      'WhatsApp is still off. You need permission to turn it on.',
-      'WhatsApp sigue desactivado. Necesita permiso para activarlo.',
-      'WhatsApp reste désactivé. Vous n’avez pas l’autorisation de l’activer.',
-      'O WhatsApp continua desativado. É necessária permissão para o ativar.',
-    ]);
-    expect(refused('remindersSms')).toEqual([
-      'SMS is still off. You need permission to turn it on.',
-      'El envío por SMS sigue desactivado. Necesita permiso para activarlo.',
-      'L’envoi par SMS reste désactivé. Vous n’avez pas l’autorisation de l’activer.',
-      'O envio por SMS continua desativado. É necessária permissão para o ativar.',
-    ]);
-  });
+  it.each([
+    [
+      'remindersSms',
+      false,
+      [
+        'SMS is still off. You need permission to turn it on.',
+        'El envío por SMS sigue desactivado. Necesita permiso para activarlo.',
+        'L’envoi par SMS reste désactivé. Vous n’avez pas l’autorisation de l’activer.',
+        'O envio por SMS continua desativado. É necessária permissão para o ativar.',
+      ],
+    ],
+    [
+      'remindersSms',
+      true,
+      [
+        'SMS is still on. You need permission to turn it off.',
+        'El envío por SMS sigue activado. Necesita permiso para desactivarlo.',
+        'L’envoi par SMS reste activé. Vous n’avez pas l’autorisation de le désactiver.',
+        'O envio por SMS continua ativado. É necessária permissão para o desativar.',
+      ],
+    ],
+    [
+      'remindersWhatsApp',
+      false,
+      [
+        'WhatsApp is still off. You need permission to turn it on.',
+        'WhatsApp sigue desactivado. Necesita permiso para activarlo.',
+        'WhatsApp reste désactivé. Vous n’avez pas l’autorisation de l’activer.',
+        'O WhatsApp continua desativado. É necessária permissão para o ativar.',
+      ],
+    ],
+    [
+      'remindersWhatsApp',
+      true,
+      [
+        'WhatsApp is still on. You need permission to turn it off.',
+        'WhatsApp sigue activado. Necesita permiso para desactivarlo.',
+        'WhatsApp reste activé. Vous n’avez pas l’autorisation de le désactiver.',
+        'O WhatsApp continua ativado. É necessária permissão para o desativar.',
+      ],
+    ],
+    [
+      'beforeTexts',
+      false,
+      [
+        'SMS and WhatsApp are still off. You need permission to turn them on.',
+        'El envío por SMS y WhatsApp sigue desactivado. Necesita permiso para activarlo.',
+        'L’envoi par SMS et WhatsApp reste désactivé. Vous n’avez pas l’autorisation de l’activer.',
+        'O envio por SMS e WhatsApp continua desativado. É necessária permissão para o ativar.',
+      ],
+    ],
+    [
+      'beforeTexts',
+      true,
+      [
+        'SMS and WhatsApp are still on. You need permission to turn them off.',
+        'El envío por SMS y WhatsApp sigue activado. Necesita permiso para desactivarlo.',
+        'L’envoi par SMS et WhatsApp reste activé. Vous n’avez pas l’autorisation de le désactiver.',
+        'O envio por SMS e WhatsApp continua ativado. É necessária permissão para o desativar.',
+      ],
+    ],
+  ] as const)(
+    'says what a role needs to change %s, on: %s, in the settled words (AM-25)',
+    (paid, on, words) => {
+      expect(inEach(({ t }) => unsavedWords(t, paid, on, 'notAllowed'))).toEqual(words);
+    },
+  );
 
   it('names the message as well where its card is out of sight', () => {
     expect(inEach(({ t }) => noticeWords(t, 'beforeTexts', true))).toEqual([

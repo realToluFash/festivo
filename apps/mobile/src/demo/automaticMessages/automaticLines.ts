@@ -161,19 +161,17 @@ export const channelsSaid = (t: Say, message: Message, waiting: number): string 
     waiting: waitingWords(t, waiting),
   });
 
-const NOT_ALLOWED: Readonly<Partial<Record<Paid, StoryKey>>> = {
-  remindersSms: 'smsNotAllowed',
-  remindersWhatsApp: 'whatsAppNotAllowed',
-};
+const REFUSED = {
+  remindersSms: 'sms',
+  remindersWhatsApp: 'whatsApp',
+  beforeTexts: 'both',
+} as const;
 
 /** Under its message's Channels: which paid option did not save, and what it is still set to. A role that may not change it is not told to try again. */
-export function unsavedWords(t: Say, paid: Paid, on: boolean, trouble: Trouble): string {
-  const refused = trouble === 'notAllowed' && !on ? NOT_ALLOWED[paid] : undefined;
-
-  return refused != null
-    ? story(t, refused)
+export const unsavedWords = (t: Say, paid: Paid, on: boolean, trouble: Trouble): string =>
+  trouble === 'notAllowed'
+    ? story(t, `${REFUSED[paid]}NotAllowed${on ? 'On' : 'Off'}`)
     : story(t, on ? 'stillOn' : 'stillOff', { option: nameOf(t, paid) });
-}
 
 /** The same, away from its card. */
 export const noticeWords = (t: Say, paid: Paid, on: boolean): string =>

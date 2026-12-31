@@ -116,7 +116,7 @@ const SAYS: Readonly<Record<StateKey, readonly [title: string, what: string]>> =
   ],
   'not-allowed-and-not-saved': [
     'Two reasons on one card',
-    'SMS may be tried again; WhatsApp needs permission (not drawn)',
+    'SMS may be tried again; WhatsApp, and both on Before you come, need permission (not drawn)',
   ],
   'switch-event-state': [
     'A switch the event no longer allows',

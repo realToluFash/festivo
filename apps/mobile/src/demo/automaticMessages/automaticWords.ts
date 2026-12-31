@@ -69,8 +69,12 @@ const STORY = {
     eventState: 'The event’s state does not allow this.',
     stillOn: 'Not saved. {{option}} is still on. Try again in Channels.',
     stillOff: 'Not saved. {{option}} is still off. Try again in Channels.',
-    whatsAppNotAllowed: 'WhatsApp is still off. You need permission to turn it on.',
-    smsNotAllowed: 'SMS is still off. You need permission to turn it on.',
+    smsNotAllowedOff: 'SMS is still off. You need permission to turn it on.',
+    smsNotAllowedOn: 'SMS is still on. You need permission to turn it off.',
+    whatsAppNotAllowedOff: 'WhatsApp is still off. You need permission to turn it on.',
+    whatsAppNotAllowedOn: 'WhatsApp is still on. You need permission to turn it off.',
+    bothNotAllowedOff: 'SMS and WhatsApp are still off. You need permission to turn them on.',
+    bothNotAllowedOn: 'SMS and WhatsApp are still on. You need permission to turn them off.',
     noticeOn: '{{message}}: {{option}} is still on.',
     noticeOff: '{{message}}: {{option}} is still off.',
     previewSaid: 'Preview, {{message}}',
@@ -135,8 +139,14 @@ const STORY = {
       'No se ha guardado. La opción «{{option}}» sigue activada. Vuelva a intentarlo en Canales.',
     stillOff:
       'No se ha guardado. La opción «{{option}}» sigue desactivada. Vuelva a intentarlo en Canales.',
-    whatsAppNotAllowed: 'WhatsApp sigue desactivado. Necesita permiso para activarlo.',
-    smsNotAllowed: 'El envío por SMS sigue desactivado. Necesita permiso para activarlo.',
+    smsNotAllowedOff: 'El envío por SMS sigue desactivado. Necesita permiso para activarlo.',
+    smsNotAllowedOn: 'El envío por SMS sigue activado. Necesita permiso para desactivarlo.',
+    whatsAppNotAllowedOff: 'WhatsApp sigue desactivado. Necesita permiso para activarlo.',
+    whatsAppNotAllowedOn: 'WhatsApp sigue activado. Necesita permiso para desactivarlo.',
+    bothNotAllowedOff:
+      'El envío por SMS y WhatsApp sigue desactivado. Necesita permiso para activarlo.',
+    bothNotAllowedOn:
+      'El envío por SMS y WhatsApp sigue activado. Necesita permiso para desactivarlo.',
     noticeOn: '{{message}}: la opción «{{option}}» sigue activada.',
     noticeOff: '{{message}}: la opción «{{option}}» sigue desactivada.',
     previewSaid: 'Vista previa, {{message}}',
@@ -201,8 +211,16 @@ const STORY = {
       'Non enregistré. L’option «\u00a0{{option}}\u00a0» reste activée. Réessayez dans Canaux.',
     stillOff:
       'Non enregistré. L’option «\u00a0{{option}}\u00a0» reste désactivée. Réessayez dans Canaux.',
-    whatsAppNotAllowed: 'WhatsApp reste désactivé. Vous n’avez pas l’autorisation de l’activer.',
-    smsNotAllowed: 'L’envoi par SMS reste désactivé. Vous n’avez pas l’autorisation de l’activer.',
+    smsNotAllowedOff:
+      'L’envoi par SMS reste désactivé. Vous n’avez pas l’autorisation de l’activer.',
+    smsNotAllowedOn:
+      'L’envoi par SMS reste activé. Vous n’avez pas l’autorisation de le désactiver.',
+    whatsAppNotAllowedOff: 'WhatsApp reste désactivé. Vous n’avez pas l’autorisation de l’activer.',
+    whatsAppNotAllowedOn: 'WhatsApp reste activé. Vous n’avez pas l’autorisation de le désactiver.',
+    bothNotAllowedOff:
+      'L’envoi par SMS et WhatsApp reste désactivé. Vous n’avez pas l’autorisation de l’activer.',
+    bothNotAllowedOn:
+      'L’envoi par SMS et WhatsApp reste activé. Vous n’avez pas l’autorisation de le désactiver.',
     noticeOn: '{{message}}\u00a0: l’option «\u00a0{{option}}\u00a0» reste activée.',
     noticeOff: '{{message}}\u00a0: l’option «\u00a0{{option}}\u00a0» reste désactivée.',
     previewSaid: 'Aperçu, {{message}}',
@@ -266,8 +284,14 @@ const STORY = {
     stillOn: 'Não foi guardado. A opção «{{option}}» continua ativada. Tente novamente em Canais.',
     stillOff:
       'Não foi guardado. A opção «{{option}}» continua desativada. Tente novamente em Canais.',
-    whatsAppNotAllowed: 'O WhatsApp continua desativado. É necessária permissão para o ativar.',
-    smsNotAllowed: 'O envio por SMS continua desativado. É necessária permissão para o ativar.',
+    smsNotAllowedOff: 'O envio por SMS continua desativado. É necessária permissão para o ativar.',
+    smsNotAllowedOn: 'O envio por SMS continua ativado. É necessária permissão para o desativar.',
+    whatsAppNotAllowedOff: 'O WhatsApp continua desativado. É necessária permissão para o ativar.',
+    whatsAppNotAllowedOn: 'O WhatsApp continua ativado. É necessária permissão para o desativar.',
+    bothNotAllowedOff:
+      'O envio por SMS e WhatsApp continua desativado. É necessária permissão para o ativar.',
+    bothNotAllowedOn:
+      'O envio por SMS e WhatsApp continua ativado. É necessária permissão para o desativar.',
     noticeOn: '{{message}}: a opção «{{option}}» continua ativada.',
     noticeOff: '{{message}}: a opção «{{option}}» continua desativada.',
     previewSaid: 'Pré-visualização, {{message}}',

@@ -613,8 +613,14 @@ export const STARTS: Readonly<Record<StateKey, () => Start>> = {
     ),
   'not-allowed-and-not-saved': () =>
     at(
-      { refuses: { remindersWhatsApp: 'notAllowed' } },
-      { troubles: { remindersSms: 'notSaved', remindersWhatsApp: 'notAllowed' } },
+      { refuses: { remindersWhatsApp: 'notAllowed', beforeTexts: 'notAllowed' } },
+      {
+        troubles: {
+          remindersSms: 'notSaved',
+          remindersWhatsApp: 'notAllowed',
+          beforeTexts: 'notAllowed',
+        },
+      },
     ),
   'switch-event-state': () =>
     at({ refuses: { before: 'eventState' } }, { troubles: { before: 'eventState' } }),
