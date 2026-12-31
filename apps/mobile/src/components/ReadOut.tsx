@@ -202,6 +202,16 @@ export function moveThenSay(words: string, move: () => void): () => void {
   };
 }
 
+/** Runs `move`, a focus move onto something TalkBack reads out as `words`, and counts them as being said, so words handed over meanwhile wait for them rather than cut them off (sc-217523). */
+export function moveOnto(words: string, move: () => void): void {
+  move();
+  if (Platform.OS !== 'android') return;
+  talkBack.saidUntil = Math.max(
+    talkBack.saidUntil,
+    Date.now() + TALKBACK_SETTLE_MS + spokenMs(words),
+  );
+}
+
 /** A button's sending words, read out as they replace its label: VoiceOver does not say a focused label that changes, and TalkBack does only now and then, so the button keeps its name there (`sendingName`, sc-162335). The returned wait is awaited before an answer replaces the screen, as TalkBack drops words still waiting when the button goes (sc-166076). */
 export function useSendingWords(sending: string | undefined): () => Promise<void> {
   const said = useRef('');

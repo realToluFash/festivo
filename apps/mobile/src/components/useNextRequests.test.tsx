@@ -1,17 +1,36 @@
 // @vitest-environment jsdom
 import type { FloorRead, GuestRequestRead, NextView } from '@soirely/domain';
-import { act } from 'react';
+import { act, useCallback } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SETTLED_MS } from '../kit/keyboard.ts';
+import { TALKBACK_SETTLE_MS, spokenMs } from '../kit/readOut.ts';
 import type { RequestClosing, RequestTaken } from '../kit/useFloor.ts';
+import { useAnnounce } from './ReadOut.tsx';
 import { useNextRequests } from './useNextRequests.ts';
 
-const reader = vi.hoisted(() => ({ on: null as unknown, moved: [] as unknown[] }));
+const reader = vi.hoisted(() => ({
+  on: null as unknown,
+  moved: [] as unknown[],
+  heard: [] as { at: number; what: unknown }[],
+}));
+vi.mock('react-native', () => ({
+  Platform: { OS: 'android' },
+  Keyboard: { isVisible: () => false, addListener: () => ({ remove: () => {} }) },
+  AccessibilityInfo: {
+    announceForAccessibility: (words: string) =>
+      void reader.heard.push({ at: Date.now(), what: words }),
+  },
+  View: () => null,
+  codegenNativeCommands: () => ({}),
+}));
 vi.mock('./screenReaderFocus.ts', () => ({
   screenReaderHolds: async (view: unknown) => view != null && view === reader.on,
-  moveScreenReaderFocus: (view: unknown) => void reader.moved.push(view),
+  moveScreenReaderFocus: (view: unknown) => {
+    reader.moved.push(view);
+    reader.heard.push({ at: Date.now(), what: view });
+  },
 }));
 
 const request = (id: string, openedAt: string, closed: object | null = null) =>
@@ -32,7 +51,6 @@ let root: Root;
 let shown = { requests: [water(), spoon], here: true };
 let answers: ((answer: string) => void)[] = [];
 const said: string[] = [];
-const announce = (words: string) => void said.push(words);
 const send = () =>
   new Promise<never>((done) => answers.push(done as unknown as (answer: string) => void));
 const floor = {
@@ -46,6 +64,14 @@ function Next({
   here,
   out,
 }: typeof shown & { out: (now: ReturnType<typeof useNextRequests>) => void }) {
+  const say = useAnnounce();
+  const announce = useCallback(
+    (words: string) => {
+      said.push(words);
+      say(words);
+    },
+    [say],
+  );
   out(
     useNextRequests({
       read: { requests } as unknown as FloorRead,
@@ -85,10 +111,15 @@ const cards = () =>
   );
 const node = (name: string) => ({ name }) as never;
 
+// Each test starts long after the last, so what TalkBack was saying then is said in full.
+let clock = Date.now();
+
 beforeEach(async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers();
-  Object.assign(reader, { on: null, moved: [] });
+  clock += 3_600_000;
+  vi.setSystemTime(clock);
+  Object.assign(reader, { on: null, moved: [], heard: [] });
   answers = [];
   said.length = 0;
   root = createRoot(document.createElement('div'));
@@ -169,6 +200,13 @@ describe('a press on a request somebody else closed first (sc-217523)', () => {
     await settled();
     expect(reader.moved).toEqual([notice]);
     expect(said).toEqual(['water refused takeClosed']);
+
+    await act(async () => void vi.advanceTimersByTime(60_000));
+    expect(reader.heard.map((one) => one.what)).toEqual([notice, 'water refused takeClosed']);
+    const [moved, other] = reader.heard.map((one) => one.at);
+    expect((other ?? 0) - (moved ?? 0)).toBe(
+      TALKBACK_SETTLE_MS + spokenMs('spoon refused takeClosed'),
+    );
   });
 
   it('closes that card alone and moves to the next request, or the heading with none left', async () => {

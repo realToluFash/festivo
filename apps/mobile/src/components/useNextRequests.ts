@@ -11,6 +11,7 @@ import {
   nextCards,
 } from '../kit/nextRequests.ts';
 import type { RequestClosing, RequestTaken } from '../kit/useFloor.ts';
+import { moveOnto } from './ReadOut.tsx';
 import {
   type ScreenReaderTarget,
   moveScreenReaderFocus,
@@ -18,7 +19,8 @@ import {
 } from './screenReaderFocus.ts';
 
 type Stop = 'words' | 'actions' | 'notice';
-type Aim = { stop: Stop; id: string } | 'heading';
+type Aim =
+  { stop: 'words'; id: string } | { stop: 'notice'; id: string; words: string } | 'heading';
 
 function without<T>(from: Readonly<Record<string, T>>, id: string): Record<string, T> {
   const { [id]: _, ...rest } = from;
@@ -97,7 +99,7 @@ export function useNextRequests({
       const held = settling.find((_, at) => holds[at]);
       const unread = settling.filter((one) => one !== held && one.words !== '');
       setPressed((was) => settling.reduce((left, { id }) => without(left, id), was));
-      if (held != null) setAim({ at: { stop: 'notice', id: held.id } });
+      if (held != null) setAim({ at: { stop: 'notice', id: held.id, words: held.words } });
       // One call for them all: a second would take back the first before it is spoken.
       if (unread.length > 0) announce(unread.map((one) => one.words).join(' '));
     });
@@ -112,7 +114,9 @@ export function useNextRequests({
     const { at } = aim;
     const timer = setTimeout(() => {
       const stop = at === 'heading' ? null : stops.current.get(`${at.stop}.${at.id}`);
-      moveScreenReaderFocus(stop ?? heading.current);
+      const move = () => moveScreenReaderFocus(stop ?? heading.current);
+      if (stop != null && at !== 'heading' && at.stop === 'notice') moveOnto(at.words, move);
+      else move();
     }, SETTLED_MS);
 
     return () => clearTimeout(timer);
