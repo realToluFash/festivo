@@ -2,9 +2,10 @@ import en from '../../i18n/locales/en.json';
 import es from '../../i18n/locales/es.json';
 import fr from '../../i18n/locales/fr.json';
 import pt from '../../i18n/locales/pt.json';
-import type { ChannelKey } from './MessagesWords.ts';
+import { attemptChannels } from './attemptChannels.ts';
 import type { Draft } from './MessagesModel.ts';
 import type { Language } from './Unconfirmed.ts';
+import { UNSURE_SCHEDULE_WORDS, type UnsureSchedule, scheduleLost } from './UnsureSchedule.ts';
 
 export const UNSURE_SEND_STATES = [
   'sendUnsure',
@@ -28,12 +29,19 @@ export type UnsureSendState = (typeof UNSURE_SEND_STATES)[number];
 
 export type SendFinds = 'countdown' | 'sent' | 'nobody' | 'nothing' | 'refused' | 'noAccess';
 
-export interface UnsureSend {
-  finds: SendFinds;
+export interface UnsureLook {
   lookIn?: number;
   tries: number;
   language: Language;
 }
+
+export interface UnsureSend extends UnsureLook {
+  finds: SendFinds;
+  at?: undefined;
+}
+
+/** A Send (sc-203546), or with `at` a Schedule for then (sc-219202). */
+export type Unsure = UnsureSend | UnsureSchedule;
 
 export const LOOK_SECONDS = 2;
 export const FOUND_AT_SECONDS = 6;
@@ -192,10 +200,10 @@ export function looking(draft: Draft): boolean {
   return sendUnsure(draft) && draft.unsure?.lookIn != null;
 }
 
-/** The line in the check; an unconfirmed send claims neither that it went nor that it did not. */
-export function unsureLine(unsure: UnsureSend): string {
-  const words = UNSURE_SEND_WORDS[unsure.language];
-  if (unsure.lookIn != null) return words.checking;
+/** The line in the check and its row; it claims neither that Soirely has the message nor that it does not. */
+export function unsureLine(unsure: Unsure): string {
+  if (unsure.lookIn != null) return UNSURE_SEND_WORDS[unsure.language].checking;
+  const words = (unsure.at == null ? UNSURE_SEND_WORDS : UNSURE_SCHEDULE_WORDS)[unsure.language];
 
   return unsure.tries > 0 ? words.still : words.status;
 }
@@ -214,6 +222,7 @@ export function afterReopen(draft: Draft): Draft {
     return { ...draft, unsure };
   }
   if (draft.step !== 'check' || draft.going !== 'waiting') return draft;
+  if (draft.chosen != null) return scheduleLost(draft);
   const { going: _going, answerIn: _answerIn, ...pressed } = draft;
 
   return answerLost(pressed, draft.loses ?? 'countdown');
@@ -229,22 +238,10 @@ export function accessGone(draft: Draft): boolean {
   return draft.unsure?.finds === 'noAccess' && draft.unsure.lookIn === 1;
 }
 
-/** The channels the attempt itself goes by: those ticked, less any its Send without left out. */
-export function attemptChannels(draft: Draft): Record<ChannelKey, boolean> {
-  const drops = draft.without ?? [];
-  const { email, sms, wa } = draft.channels;
-
-  return {
-    email: email && !drops.includes('email'),
-    sms: sms && !drops.includes('sms'),
-    wa: wa && !drops.includes('wa'),
-  };
-}
-
 /** A second of a Check status, then what it found of the original attempt; it never makes another. */
 export function lookTicked(draft: Draft, today: string): Draft {
   const { unsure, ...rest } = draft;
-  if (unsure?.lookIn == null) return draft;
+  if (unsure?.lookIn == null || unsure.at != null) return draft;
   if (unsure.lookIn > 1) return { ...rest, unsure: { ...unsure, lookIn: unsure.lookIn - 1 } };
   const { without: _without, ...kept } = rest;
   const { lookIn: _lookIn, ...stopped } = unsure;

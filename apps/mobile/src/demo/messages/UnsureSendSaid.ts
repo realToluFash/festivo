@@ -1,10 +1,18 @@
-import { type Draft, resultOf } from './MessagesModel.ts';
-import { say } from './MessagesWords.ts';
-import { sayNobody } from './ScheduledSave.ts';
+import { type Draft, dayWords, resultOf } from './MessagesModel.ts';
+import { W, say } from './MessagesWords.ts';
+import { SW, sayNobody } from './ScheduledSave.ts';
 
 /** What Check status found, said in the words already on the screen it opens. */
-export function foundSaid(draft: Draft): string | null {
+export function foundSaid(draft: Draft, locale = 'en-US'): string | null {
   if (draft.outcome === 'nobody') return sayNobody.line(draft.at?.time ?? '');
+  if (draft.outcome === 'tooLate') return `${W.tooLate}. ${SW.tooLateWhy}`;
+  if (draft.step === 'cancelled') {
+    const line = say.cancelledBy(draft.cancelledBy ?? '', draft.cancelledAt ?? '');
+
+    return draft.finished === true ? `${line} ${SW.finishedWhy}` : line;
+  }
+  if (draft.step === 'scheduled' && draft.at != null)
+    return say.scheduledSaid(dayWords(draft.at.date, locale), draft.at.time);
   if (draft.step === 'countdown') return say.sendingIn(draft.seconds);
   if (draft.step !== 'sent') return null;
   const result = resultOf(draft);
