@@ -7,16 +7,18 @@ import { arrive, keepVisit, kept, visitNow } from '../overviewStages/overviewSta
 import { useFromList } from './useFromList.ts';
 
 const DINNER = 'evt-halden-dinner-1';
+const REUNION = 'evt-past-reunion';
 
-function Page({ id, state }: { id: string | null; state: string | undefined }) {
-  useFromList(id, state);
+function Page({ id, state, n }: { id: string | null; state?: string; n?: string }) {
+  useFromList(id, state, n);
 
   return null;
 }
 
 let root: Root;
-const opens = (id: string | null, state?: string) => {
-  act(() => root.render(<Page key={`${id} ${state}`} id={id} state={state} />));
+const opens = (id: string | null, state?: string, n?: string) => {
+  const link = { id, ...(state != null && { state }), ...(n != null && { n }) };
+  act(() => root.render(<Page {...link} />));
 };
 const again = () => {
   act(() => root.unmount());
@@ -54,6 +56,19 @@ it('leaves an event as it was left, where the visit is already that list’s', (
   opens(DINNER, 'twoOn');
 
   expect(visitNow()).toBe(left);
+});
+
+it('opens the next link over the page of the last one, and the same one again by its number', () => {
+  opens(DINNER, 'twoOn', '1');
+  const dinner = visitNow().events[DINNER];
+  if (dinner == null) throw new Error('the dinner is not open');
+  opens(REUNION, 'pastTab', '2');
+  expect([visitNow().list?.state, Object.keys(visitNow().events)]).toEqual(['pastTab', [REUNION]]);
+
+  opens(DINNER, 'twoOn', '3');
+  keepVisit(kept(visitNow(), DINNER, { told: { ...dinner.told, unseated: 9 } }));
+  opens(DINNER, 'twoOn', '4');
+  expect(visitNow().events[DINNER]?.told.unseated).toBe(dinner.told.unseated);
 });
 
 it('leaves the visit alone where a link names no list, or an event that is not on it', () => {

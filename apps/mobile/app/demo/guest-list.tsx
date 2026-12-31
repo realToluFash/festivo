@@ -16,14 +16,14 @@ export default function DemoGuestList() {
   }>();
   const key = stateKeyOf(typeof state === 'string' ? state : undefined);
   const id = typeof event === 'string' ? event : null;
-  useFromList(id, list);
+  useFromList(id, list, n);
 
   const choice = choiceOf(typeof filter === 'string' ? filter : undefined);
   const language = languageOf(typeof words === 'string' ? words : undefined);
 
   return (
     <GuestListRoute
-      key={`${key}.${id ?? ''}.${choice ?? ''}.${language}.${n ?? ''}`}
+      key={`${key}.${id ?? ''}.${choice ?? ''}.${language}.${list ?? ''}.${n ?? ''}`}
       state={key}
       event={id}
       filter={choice}
