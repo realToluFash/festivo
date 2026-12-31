@@ -17,6 +17,7 @@ describe('a single-surface change runs that surface and no other', () => {
       render: false,
       web: false,
       mobile: false,
+      guest: false,
       packages: false,
       locales: false,
     });
@@ -37,6 +38,13 @@ describe('a single-surface change runs that surface and no other', () => {
     expect(surfaces.mobile).toBe(true);
     expect(surfaces.locales).toBe(true);
     expect(surfaces.web).toBe(false);
+  });
+
+  it('the guests’ app, and not the planner’s', () => {
+    const surfaces = changedSurfaces(['apps/guest/src/screens/Invitations.tsx']);
+
+    expect(surfaces.guest).toBe(true);
+    expect(surfaces.mobile).toBe(false);
   });
 
   it('a shared package', () => {
@@ -130,6 +138,7 @@ describe('shared root configuration runs everything', () => {
 describe('what does not run', () => {
   it('a documentation change runs no surface', () => {
     expect(Object.values(changedSurfaces(['docs/architecture/billing.md']))).toEqual([
+      false,
       false,
       false,
       false,

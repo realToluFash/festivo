@@ -72,7 +72,7 @@ export default [
   // in a way no type can describe. Nothing in this repository could see it
   // before.
   {
-    files: ['apps/web/src/**/*.{ts,tsx}', 'apps/mobile/{src,app}/**/*.{ts,tsx}'],
+    files: ['apps/web/src/**/*.{ts,tsx}', 'apps/{mobile,guest}/{src,app}/**/*.{ts,tsx}'],
     plugins: { react, 'react-hooks': reactHooks },
     languageOptions: {
       parserOptions: { ecmaFeatures: { jsx: true } },
@@ -122,17 +122,17 @@ export default [
     },
   },
 
-  // ── The mobile client ───────────────────────────────────────────────────────
+  // ── The mobile clients: the planner's app and the guests' ───────────────────────────────────────────────────────
   //
   // Expo's own config: React Native globals, the platform-extension import
   // resolution that makes a .native.ts override resolvable, and the rules that
   // only make sense in a React Native tree.
   ...expo.map((config) => ({
     ...config,
-    files: ['apps/mobile/{src,app}/**/*.{ts,tsx}'],
+    files: ['apps/{mobile,guest}/{src,app}/**/*.{ts,tsx}'],
   })),
   {
-    files: ['apps/mobile/{src,app}/**/*.{ts,tsx}'],
+    files: ['apps/{mobile,guest}/{src,app}/**/*.{ts,tsx}'],
     rules: {
       // Metro warns about every require cycle at launch, and on Android a
       // cycle can hand a module an undefined import.
@@ -156,14 +156,14 @@ export default [
           selector:
             "ImportDeclaration[source.value='react-native'] ImportSpecifier[imported.name='Text']",
           message:
-            "Import Text from src/components/Text.tsx. React Native's own Text accepts onPress, which crashes on web.",
+            "Import Text from the app’s own Text.tsx. React Native's own Text accepts onPress, which crashes on web.",
         },
       ],
     },
   },
   {
-    files: ['apps/mobile/{src,app}/**/*.{ts,tsx}'],
-    ignores: ['apps/mobile/src/layout/**', '**/demo/**', '**/*.test.{ts,tsx}'],
+    files: ['apps/{mobile,guest}/{src,app}/**/*.{ts,tsx}'],
+    ignores: ['apps/guest/**', 'apps/mobile/src/layout/**', '**/demo/**', '**/*.test.{ts,tsx}'],
     rules: {
       'no-restricted-imports': [
         'error',
@@ -188,6 +188,7 @@ export default [
       'apps/mobile/src/theme/faceFor.ts',
       'apps/mobile/src/theme/faceFor.test.ts',
       'apps/mobile/src/components/Text.tsx',
+      'apps/guest/src/kit/{Text.tsx,fonts.ts}',
     ],
     rules: { 'no-restricted-syntax': 'off' },
   },

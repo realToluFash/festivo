@@ -27,6 +27,7 @@ export const SURFACE_PATTERNS = {
   // Pricing's loading plans hold copies of these three, and its tests compare them.
   web: /^(apps\/web\/|services\/api\/(src\/Enum\/PlanFeature\.php|config\/billing\/countries\.yaml|src\/Domain\/Billing\/Pricing\/FoundingOffer\.php)$)/,
   mobile: /^apps\/mobile\//,
+  guest: /^apps\/guest\//,
   // The gateway replays the API's recorded pairs, and the domain's tests read the
   // API's own tables, so a change to either side runs the suite that compares them.
   packages:
