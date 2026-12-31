@@ -3,7 +3,7 @@ import { type Translate, tellWhatsAppHold } from '@soirely/domain';
 import { instantOf } from '../events/EventsModel.ts';
 import { countKept } from './CountKept.ts';
 import type { SampleEvent } from '../events/EventsSample.ts';
-import type { Messages, TellChange } from './MessagesModel.ts';
+import type { Messages, TellChange, TellPart } from './MessagesModel.ts';
 import { BALANCE, EVENT, PLACE, TELL } from './MessagesSample.ts';
 import { W, say } from './MessagesWords.ts';
 import { quietBy } from './Sms.ts';
@@ -64,6 +64,10 @@ export const TELL_KINDS = [
   'figuresLoading',
   'figuresPressedEarly',
   'figuresFailed',
+  'tellAsked',
+  'tellAskedOneLonger',
+  'tellAskedLonger',
+  'tellAskedNoTexts',
 ] as const;
 
 export type TellKind = (typeof TELL_KINDS)[number];
@@ -81,6 +85,8 @@ export interface TellFigures {
   /** Null when only email goes: no cost line. */
   credits: number | null;
   balance: number;
+  /** sc-219127: the texts the date question makes a part longer, and what those parts cost, both already in `credits`. */
+  longer?: { texts: number; credits: number };
 }
 
 export const STANDARD: TellFigures = {
@@ -104,6 +110,17 @@ const FIGURES = {
   heldWhatsAppNoEmail: { count: 4, email: 0, sms: 0, wa: 4, cannot: 0, credits: 10, balance: 10 },
   heldTexts: { ...STANDARD, sms: 30, wa: 0, credits: 30, balance: 20 },
   heldTextsNoEmail: { count: 4, email: 0, sms: 4, wa: 0, cannot: 0, credits: 4, balance: 3 },
+  askedOneLonger: {
+    ...STANDARD,
+    credits: TELL.credits + 1,
+    longer: { texts: 1, credits: 1 },
+  },
+  askedLonger: {
+    ...STANDARD,
+    credits: TELL.credits + 22,
+    longer: { texts: 22, credits: 22 },
+  },
+  askedNoTexts: { ...STANDARD, sms: 0, credits: TELL.credits - TELL.sms },
   mixed: { count: 3, email: 3, sms: 1, wa: 1, cannot: 0, credits: 6, balance: BALANCE },
 } satisfies Record<string, TellFigures>;
 
@@ -171,6 +188,18 @@ export function fieldEvents(
   switch (state) {
     case 'tellDates':
       return { told: sample, now: { ...sample, endsAt: at('2026-11-08', '15:00') } };
+    case 'tellAsked':
+    case 'tellAskedOneLonger':
+    case 'tellAskedLonger':
+    case 'tellAskedNoTexts':
+      return {
+        told: sample,
+        now: {
+          ...sample,
+          startsAt: at('2026-11-13', '18:00'),
+          endsAt: at('2026-11-15', '15:00'),
+        },
+      };
     case 'tellDateTime':
       return {
         told: sample,
@@ -349,15 +378,47 @@ export function sheetOf(state: TellKind, fields: TellChange | null): TellChange 
           {
             item: field.what[0] ?? W.newDate,
             lines: [dates],
+            asked: field.asked,
             who: say.guestsAffected(MIXED_FOR[state]),
           },
           { item: field.what[1] ?? W.newVenue, lines: [venue], who: say.guestsAffected(3) },
         ],
       };
     }
+    case 'tellAskedOneLonger':
+      return { ...field, figures: FIGURES.askedOneLonger };
+    case 'tellAskedLonger':
+      return { ...field, figures: FIGURES.askedLonger };
+    case 'tellAskedNoTexts':
+      return { ...field, figures: FIGURES.askedNoTexts };
     default:
       return field;
   }
+}
+
+/** sc-219127: the message as the sheet shows it, the question last when a date in it moved. */
+export function messageLines({
+  lines,
+  asked,
+}: Pick<TellChange, 'lines' | 'asked'> | TellPart): readonly string[] {
+  return asked == null ? lines : [...lines, W.stillCome];
+}
+
+/** sc-219127: who gets the question, and what a text says in its place when any go. */
+export function askedHint(change: TellChange): string | null {
+  const asked = change.asked ?? change.parts?.find((part) => part.asked != null)?.asked;
+  if (asked == null) return null;
+  const who = asked === 'dates' ? W.askedDates : W.askedDate;
+
+  return (change.figures ?? STANDARD).sms > 0 ? `${who} ${W.askedInTexts}` : who;
+}
+
+/** sc-219127: why the credits went up, under the total; nothing while no text gains a part. */
+export function longerWords(change: TellChange): string | null {
+  const { longer } = change.figures ?? STANDARD;
+  if (longer == null || longer.texts <= 0) return null;
+
+  return `${say.longerTexts(longer.texts)} ${say.longerCredits(longer.credits)}`;
 }
 
 /** The polite or alerting line under the credits (pm, 13 Nov, #45340, #45474). */

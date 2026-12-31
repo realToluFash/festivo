@@ -105,6 +105,8 @@ export interface SampleGuest {
   invitedAsHousehold?: boolean;
   /** sc-5223: the named guest's own Not coming, true only while the household is Coming. */
   notComingByGuest?: boolean;
+  /** sc-219127: agreed is a yes for the event's current dates, asked one the host has asked again about them; none is not asked. */
+  newDates?: 'agreed' | 'asked';
 }
 
 export type AskAgain = { kind: 'will' | 'asked'; day: string } | { kind: 'wont' };
