@@ -1,6 +1,6 @@
 import { formattingLocale } from '@soirely/domain';
 import i18next from 'i18next';
-import { useId, useMemo, useState } from 'react';
+import { type ReactNode, useId, useMemo, useState } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 
@@ -8,6 +8,7 @@ import { Brand } from '../components/Brand.tsx';
 import { Glyph } from '../components/Glyph.tsx';
 import { pageTitle, usePageTitle } from '../pageTitle.ts';
 import { PageFooter } from './BoardPage.tsx';
+import type { TaxName } from './comparePlans.ts';
 import { CountryPicker } from './CountryPicker.tsx';
 import {
   SHOWN_FEATURES,
@@ -31,6 +32,7 @@ import {
   hasFeature,
   lastStartDate,
   limitText,
+  mayLackRate,
   offerShows,
   pageLangOf,
   percentOff,
@@ -47,6 +49,7 @@ import { signInPathFrom } from './previewSignIn.ts';
 import { getStartedPath } from './signUpClosed.ts';
 import '../routes/public/pricing.css';
 import '../routes/public/pricingCountry.css';
+import './pricingNoRate.css';
 import { EnterpriseOfferBlock } from '../routes/public/EnterpriseOfferBlock.tsx';
 import { Bar, BarWritten, OfferAfter, Written } from '../routes/public/PriceWords.tsx';
 import { AMOUNT, FIGURES, PRICES, wordsUnder } from '../routes/public/pricing.ts';
@@ -187,6 +190,7 @@ function Plans({
           published={state.published ?? true}
           eurHeld={state.eurHeld ?? false}
           providerSays={state.providerSays ?? true}
+          suppliedRate={state.suppliedRate}
           missing={state.missing ?? []}
           release={state.unreleased === true ? null : OFFER.release}
         />
@@ -204,6 +208,7 @@ function Plan({
   published,
   eurHeld,
   providerSays,
+  suppliedRate,
   missing,
   release,
 }: {
@@ -215,6 +220,7 @@ function Plan({
   published: boolean;
   eurHeld: boolean;
   providerSays: boolean;
+  suppliedRate: number | undefined;
   missing: readonly Period[];
   release: number | null;
 }) {
@@ -224,7 +230,7 @@ function Plan({
   const id = useId();
   const locale = numberTag(lang);
   const row = rowOf(country);
-  const rate = providerRate(country, providerSays);
+  const rate = suppliedRate ?? providerRate(country, providerSays);
   const held = amountsHeld(row, eurHeld);
   const price = held ? null : planPrice(plan, row, rate, published, country);
   const enterprise = plan === 'enterprise';
@@ -318,31 +324,40 @@ function Plan({
       </h2>
       {row.sold ? (
         <>
-          {view != null && view.offer !== 'none' && (
-            <EnterpriseOfferBlock
-              heading={
-                view.offer === 'percent' ? w.offerTitleOff(percentOff(locale)) : w.offerTitle
-              }
-              price={anyAmount ? amounts : null}
-              terms={<Written text={w.offerTerm(AMOUNT)} amount={date} />}
-              after={
-                afterPrices.length === 0 ? null : (
-                  <OfferAfter
-                    sentence={w.offerAfter(AMOUNT, PRICES)}
-                    date={date}
-                    prices={afterPrices}
-                  />
-                )
-              }
-            />
-          )}
-          <div className="pr-price">
-            {(view == null || view.offer === 'none') && amounts}
-            {enterprise && <p className="pr-contract">{t(`${COMPARE}.soldByContract`)}</p>}
-            {paid && anyAmount && taxLineShows(price, row) && (
-              <p className="pr-tax">{t(`${COMPARE}.taxIncluded.${row.tax}`)}</p>
+          <EitherForm
+            plan={plan}
+            lang={lang}
+            dateLocale={dateLocale}
+            country={country}
+            offer={offer}
+            held={paid && anyAmount && mayLackRate(country)}
+          >
+            {view != null && view.offer !== 'none' && (
+              <EnterpriseOfferBlock
+                heading={
+                  view.offer === 'percent' ? w.offerTitleOff(percentOff(locale)) : w.offerTitle
+                }
+                price={anyAmount ? amounts : null}
+                terms={<Written text={w.offerTerm(AMOUNT)} amount={date} />}
+                after={
+                  afterPrices.length === 0 ? null : (
+                    <OfferAfter
+                      sentence={w.offerAfter(AMOUNT, PRICES)}
+                      date={date}
+                      prices={afterPrices}
+                    />
+                  )
+                }
+              />
             )}
-          </div>
+            <div className="pr-price">
+              {(view == null || view.offer === 'none') && amounts}
+              {enterprise && <p className="pr-contract">{t(`${COMPARE}.soldByContract`)}</p>}
+              {paid && anyAmount && taxLineShows(price, row) && (
+                <p className="pr-tax">{t(`${COMPARE}.taxIncluded.${row.tax}`)}</p>
+              )}
+            </div>
+          </EitherForm>
           {enterprise ? (
             <TalkToUs offer={offer} lang={lang} country={country} />
           ) : (
@@ -475,36 +490,34 @@ function FeatureValue({ shown, lang }: { shown: 'in' | 'out' | null; lang: Prici
 }
 
 /** The countries whose prices show before tax, with the tax named, as the AC names them: the price's form the page knows before the prices arrive. */
-const TAX_ADDED_IN: Readonly<Record<string, string>> = { US: 'sales_tax', CA: 'gst' };
+const TAX_ADDED_IN: Readonly<Record<string, TaxName>> = { US: 'sales_tax', CA: 'gst' };
 
-/** The plan while the catalogue loads: its own lines, as the chosen country will show them, each as a bar, so nothing moves when the prices come. */
-function LoadingPlan({
+/** A plan's prices and what stands with them, as bars: before tax where plus names one, else with it. */
+function PriceBars({
   plan,
   lang,
   dateLocale,
-  country,
-  today,
-  release,
+  offer,
+  plus,
+  taxLine,
 }: {
   plan: PlanKey;
   lang: PricingLang;
   dateLocale: string;
-  country: string;
-  today: number;
-  release: number | null;
+  offer: boolean;
+  plus?: TaxName | undefined;
+  taxLine?: TaxName | undefined;
 }) {
   const t = i18next.getFixedT(lang);
   const w = PRICING_WORDS[lang];
   const enterprise = plan === 'enterprise';
   const paid = plan !== 'free';
-  const plus = paid ? TAX_ADDED_IN[country] : undefined;
   const frame =
     plus == null
       ? AMOUNT
       : t(`${COMPARE}.plusTax`, { price: AMOUNT, tax: t(`planAndBilling.taxNames.${plus}`) });
   const month = t(`${COMPARE}.perMonth`, { price: frame });
   const year = t(`${COMPARE}.orYear`, { price: frame });
-  const offer = enterprise && offerShows(country, today, release);
   const date = lastStartDate(dateLocale);
   const priceBars = (
     <>
@@ -528,10 +541,7 @@ function LoadingPlan({
   );
 
   return (
-    <div className={`pr-plan pr-plan-${plan} pr-plan-loading`} aria-hidden="true">
-      <p className="pr-plan-name">
-        <Bar text={NAMED_PLANS[plan] ?? t(`plan.name.${plan}`)} />
-      </p>
+    <>
       {offer && (
         <EnterpriseOfferBlock
           heading={<Bar text={w.offerTitleOff(percentOff(numberTag(lang)))} />}
@@ -560,10 +570,95 @@ function LoadingPlan({
         )}
         {paid && plus == null && (
           <p className="pr-tax">
-            <Bar className="pr-ghost-tax" />
+            {taxLine == null ? (
+              <Bar className="pr-ghost-tax" />
+            ) : (
+              <Bar text={t(`${COMPARE}.taxIncluded.${taxLine}`)} />
+            )}
           </p>
         )}
       </div>
+    </>
+  );
+}
+
+/** Where only the prices say whether they come with tax, both forms keep their room, unseen, loading and loaded: the taller one sets the height, so the rows below hold still (sc-219436). */
+function EitherForm({
+  plan,
+  lang,
+  dateLocale,
+  country,
+  offer,
+  held,
+  children,
+}: {
+  plan: PlanKey;
+  lang: PricingLang;
+  dateLocale: string;
+  country: string;
+  offer: boolean;
+  held: boolean;
+  children: ReactNode;
+}) {
+  if (!held) return children;
+  const { tax } = rowOf(country);
+  const form = { plan, lang, dateLocale, offer };
+
+  return (
+    <div className="pr-either">
+      <div className="pr-form">{children}</div>
+      <div className="pr-form pr-form-room" aria-hidden="true">
+        <PriceBars {...form} taxLine={tax} />
+      </div>
+      <div className="pr-form pr-form-room" aria-hidden="true">
+        <PriceBars {...form} plus={tax} />
+      </div>
+    </div>
+  );
+}
+
+/** The plan while the catalogue loads: its own lines, as the chosen country will show them, each as a bar, so nothing moves when the prices come. */
+function LoadingPlan({
+  plan,
+  lang,
+  dateLocale,
+  country,
+  today,
+  release,
+}: {
+  plan: PlanKey;
+  lang: PricingLang;
+  dateLocale: string;
+  country: string;
+  today: number;
+  release: number | null;
+}) {
+  const t = i18next.getFixedT(lang);
+  const enterprise = plan === 'enterprise';
+  const paid = plan !== 'free';
+  const offer = enterprise && offerShows(country, today, release);
+
+  return (
+    <div className={`pr-plan pr-plan-${plan} pr-plan-loading`} aria-hidden="true">
+      <p className="pr-plan-name">
+        <Bar text={NAMED_PLANS[plan] ?? t(`plan.name.${plan}`)} />
+      </p>
+      <EitherForm
+        plan={plan}
+        lang={lang}
+        dateLocale={dateLocale}
+        country={country}
+        offer={offer}
+        held={paid && mayLackRate(country)}
+      >
+        <PriceBars
+          plan={plan}
+          lang={lang}
+          dateLocale={dateLocale}
+          offer={offer}
+          plus={paid ? TAX_ADDED_IN[country] : undefined}
+        />
+      </EitherForm>
       {enterprise ? (
         <TalkToUs offer={offer} lang={lang} country={country} pending />
       ) : (
