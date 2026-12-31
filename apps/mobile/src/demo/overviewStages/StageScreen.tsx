@@ -41,8 +41,10 @@ import { DoorsCard, GuestsCard } from './StageDoors.tsx';
 import { type FormPart, useEventForms } from './StageForms.tsx';
 import { StageFrame } from './StageFrame.tsx';
 import { Grown, JewelDisc, Words } from './StageMarks.tsx';
+import { type Resume, StageStanding, useResume } from './StageStanding.tsx';
 import { StageToast } from './StageToast.tsx';
 import {
+  CALLED_OFF_SECTIONS,
   type Door,
   SECTIONS,
   type Section,
@@ -158,6 +160,7 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
   });
   const { openForm, forms, covered, dated, fromTop: datedTop } = useEventForms(told, setTold);
   const toMessages = useToMessages(told);
+  const { statusRef, ...resume } = useResume(id, setTold, setBar);
   const event = useMemo(() => staged(told), [told]);
   const now = useMemo(() => new Date(told.now), [told.now]);
   const shown = useMemo(() => shownSample(told), [told]);
@@ -255,6 +258,8 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
               onRetry={onRetry}
               coverRef={covering.opener}
               dated={dated}
+              resume={resume}
+              statusRef={statusRef}
             />
           )}
         </StageFrame>
@@ -284,6 +289,8 @@ function Loaded({
   onRetry,
   coverRef,
   dated,
+  resume,
+  statusRef,
 }: {
   state: StageState;
   event: StageSample;
@@ -294,16 +301,22 @@ function Loaded({
   onRetry: () => void;
   coverRef: RefObject<ViewInstance | null>;
   dated: ReactNode;
+  resume: Resume;
+  statusRef: RefObject<ViewInstance | null>;
 }) {
   const { layout } = useShell();
   const phone = layout === 'phone';
   const across = layout === 'landscape';
   const { stage } = event;
   const openDoor = (door: Door) => router.push(doorHref(door, state, event.event.id) as Href);
-  const page = SECTIONS[stage];
+  const off = event.standing === 'calledOff';
+  const page = off ? CALLED_OFF_SECTIONS : SECTIONS[stage];
+  const standing = <StageStanding key="standing" event={event} resume={resume} />;
 
   const section = (key: Section) => {
     switch (key) {
+      case 'standing':
+        return standing;
       case 'setUp':
         return event.setUp != null && <SetUpCard key={key} setUp={event.setUp} open={open} />;
       case 'needs':
@@ -350,8 +363,9 @@ function Loaded({
   return (
     <View style={styles.cards}>
       <View style={styles.top}>
-        <StageCover event={event} layout={layout} />
+        <StageCover event={event} layout={layout} statusRef={statusRef} />
         {dated}
+        {(phone || !off) && standing}
         {event.figures.length > 0 && (
           <FiguresCard
             figures={event.figures}

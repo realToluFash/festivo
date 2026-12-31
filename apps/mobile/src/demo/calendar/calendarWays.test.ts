@@ -4,7 +4,7 @@ import { type ConsultationState, consultationStart } from '../enquiries/Consulta
 import { homeOf } from '../eventsHome/eventsHomeRules.ts';
 import { startOf as eventsAt } from '../eventsHome/eventsHomeStates.ts';
 import { seenOf } from '../eventsHome/eventsHomeTold.ts';
-import { VIEWER } from '../overviewStages/overviewStagesSample.ts';
+import { VIEWER, staged } from '../overviewStages/overviewStagesSample.ts';
 import {
   type CalEvent,
   type Diary,
@@ -75,14 +75,11 @@ it('opens the same page of a booking as Events does, at the day, the hours and t
   }
 });
 
-it('says why where the page of a paused event, or of one called off, is not drawn', () => {
+it('opens a paused event still paused, and one called off as it was called off', () => {
   const ireti = inDiary('evt-ireti-2');
-  expect(eventWay({ ...ireti, kept: 'paused' }, ON)).toEqual({
-    says: 'The demo has no page for Ireti at 40 while it is paused.',
-  });
-  expect(eventWay(inDiary('evt-past-reunion'), ON)).toEqual({
-    says: 'The demo has no page for Okonkwo family reunion, which was called off.',
-  });
+
+  expect(staged(opened({ ...ireti, kept: 'paused' }).told).standing).toBe('paused');
+  expect(staged(opened(inDiary('evt-past-reunion')).told).standing).toBe('calledOff');
 });
 
 it('opens an event with the tasks this calendar still has for it', () => {

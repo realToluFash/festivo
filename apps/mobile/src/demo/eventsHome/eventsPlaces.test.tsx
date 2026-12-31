@@ -69,14 +69,13 @@ it('opens the wedding’s 21 who have not replied, and not another day’s (EL-0
   expect(visitNow().events['evt-wed-4']?.told.guests.noReply).toBe(21);
 });
 
-it('opens nothing for a paused event, and says so of the page and of Resume (EL-03)', () => {
+it('opens a paused event still paused, from its row and from Resume (EL-03)', () => {
   const ireti = drawn('pausedLead', 'evt-ireti-2');
+  const itsPage = '/demo/overview-stages?event=evt-ireti-2&list=pausedLead';
   goes.event(ireti, 'row');
   goes.step(ireti, { kind: 'paused', acts: true }, 'row');
 
-  expect(page.went).toEqual([]);
-  expect(page.said).toEqual([
-    'The demo has no page for Ireti at 40 while it is paused.',
-    'The demo does not resume Ireti at 40 yet.',
-  ]);
+  expect(page.went).toEqual([itsPage, itsPage]);
+  expect(page.said).toEqual([]);
+  expect(visitNow().events['evt-ireti-2']?.told.event.status).toBe('paused');
 });

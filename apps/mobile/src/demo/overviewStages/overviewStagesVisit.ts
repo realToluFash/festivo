@@ -44,6 +44,8 @@ export interface Seen {
   first?: Told;
   /** What had changed there by the time an event opened offline is read again. */
   since?: Partial<Told> | undefined;
+  /** How many tries to resume it fail before one lands. */
+  resumeFails?: number;
   /** Who began it, where a later read found they may do less. */
   begunBy?: Reader;
 }

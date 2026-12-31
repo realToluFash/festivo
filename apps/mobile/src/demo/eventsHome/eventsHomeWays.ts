@@ -9,12 +9,9 @@ export type Replies = 'coming' | 'waiting';
 /** The list an event is opened from, which a link says so that it opens the same one with nothing opened before it. */
 const from = (id: string, list: string) => (id === NEW_ID ? '' : `&list=${list}`);
 
-/** Why the demo opens no page of an event, or null where it opens the event's own. */
-export function noPage({ name, status, concludedAt }: Listed, can: Can): string | null {
-  if (!can.guests) return `The demo has no page for ${name} as a member sees it.`;
-  if (status === 'paused') return `The demo has no page for ${name} while it is paused.`;
-
-  return concludedAt == null ? null : `The demo has no page for ${name}, which was called off.`;
+/** Why the demo opens no page of an event, or null where it opens the event's own. Every level a member can hold on an event reads its guests, so one who cannot has no page to open. */
+export function noPage({ name }: Listed, can: Can): string | null {
+  return can.guests ? null : `Every member who can open ${name} can read its guests.`;
 }
 
 export const overviewWay = ({ id }: Listed, list: string): string =>

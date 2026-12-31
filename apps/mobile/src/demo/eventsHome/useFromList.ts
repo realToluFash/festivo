@@ -11,11 +11,11 @@ export function useFromList(id: string | null, state: string | undefined): void 
   useState(() => {
     const { list, events } = visitNow();
     if (id == null || !isStateName(state) || (list?.state === state && events[id] != null)) return;
-    const { at, events: listed, reads, can } = startOf(state);
+    const { at, events: listed, reads, can, resumeFails } = startOf(state);
     const now = new Date(at);
     const { upcoming, drafts, past } = homeOf(listed, now, 'en-GB');
     const event = [...upcoming, ...drafts, ...past].find((one) => one.id === id);
     if (event != null && noPage(event, can) == null)
-      openListed({ state }, seenOf(event, { now, reads, can }));
+      openListed({ state }, seenOf(event, { now, reads, can, resumeFails }));
   });
 }
