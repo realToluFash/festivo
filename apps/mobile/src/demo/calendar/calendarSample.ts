@@ -30,7 +30,7 @@ export interface Meeting {
   startsAt: string;
   zone: string;
   /** The state of the enquiries' demo that holds it. */
-  opens: 'one' | 'oneNextMonth' | 'upcoming';
+  opens: 'one' | 'oneNextMonth' | 'oneEarly';
 }
 
 /** What the reader can read in one organisation. */
@@ -213,7 +213,7 @@ const MORENIKE: Meeting = {
   client: 'Morenike Oyelaran',
   startsAt: '2026-11-02T10:00:00Z',
   zone: LONDON,
-  opens: 'upcoming',
+  opens: 'oneEarly',
 };
 
 /** A second booking on the day Ireti at 40 ends, across a week's break and a month's edge. */

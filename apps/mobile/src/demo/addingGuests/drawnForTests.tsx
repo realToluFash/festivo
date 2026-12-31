@@ -64,9 +64,9 @@ interface DrawnProps {
   experimental_accessibilityOrder?: readonly string[] | undefined;
   nativeID?: string;
   accessibilityState?: { checked?: boolean; expanded?: boolean };
-  onPressIn?: () => void;
+  onPressIn?: (event: object) => void;
   onPressOut?: () => void;
-  onPress?: () => void;
+  onPress?: (event: object) => void;
   onFocus?: () => void;
   onBlur?: () => void;
   onStartShouldSetResponderCapture?: (event: Touched) => boolean;
@@ -155,8 +155,8 @@ export function Drawn({
       onMouseDown={props.onPressIn}
       onMouseUp={props.onPressOut}
       onClick={disabled ? undefined : onPress}
-      onKeyDown={({ key }) => {
-        if (key === 'Enter' && !disabled) onPress?.();
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' && !disabled) onPress?.(event);
       }}
       onFocus={props.onFocus}
       onBlur={props.onBlur}
