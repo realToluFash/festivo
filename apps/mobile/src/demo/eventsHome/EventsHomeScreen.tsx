@@ -28,7 +28,6 @@ import { tokens } from '../../theme/tokens.ts';
 import { BandFirst, BandOver, useBandFitted, useBandNeeds, useBandOver } from '../BandPlace.tsx';
 import { Behind } from '../Behind.tsx';
 import { PillButton } from '../coverEditor/CoverEditorKit.tsx';
-import { NewEventScreen } from '../events/NewEvent.tsx';
 import { FirstEventCard } from '../FirstEventCard.tsx';
 import { openOnceSettled } from '../menuSettles.ts';
 import { OfflineBandBox } from '../OfflineBandBox.tsx';
@@ -95,6 +94,7 @@ import { useEventsPlaces } from './eventsPlaces.ts';
 import { RowsCard } from './EventsParts.tsx';
 import { EventsRow, ResultsGroup } from './EventsRows.tsx';
 import { useEventsReads } from './useEventsReads.ts';
+import { useMade } from './useMade.ts';
 
 const PHONE_FADE = 112;
 const PAD_FADE = 56;
@@ -127,7 +127,11 @@ export function EventsHomeScreen({
   const speech = useMemo(() => speechIn(language), [language]);
   const { t, locale } = speech;
   const start = startOf(state);
-  const events = holds ? start.events : NONE;
+  const made = useMade();
+  const events = useMemo(
+    () => [...(holds ? start.events : NONE), ...(made == null ? [] : [made])],
+    [holds, start, made],
+  );
   const { layout, tell } = useShell();
   const place = useCurrentPlace();
   const insets = useSafeAreaInsets();
@@ -145,8 +149,6 @@ export function EventsHomeScreen({
   const scroll = useRef<ScrollViewInstance>(null);
   const page = useRef<ViewInstance>(null);
   const title = useRef<ViewInstance>(null);
-  const newButton = useRef<ViewInstance>(null);
-  const createButton = useRef<ViewInstance>(null);
   const field = useRef<TextInputInstance>(null);
   const searchBox = useRef<ViewInstance>(null);
   const filterButton = useRef<ViewInstance>(null);
@@ -191,7 +193,6 @@ export function EventsHomeScreen({
   const [menuAt, setMenuAt] = useState<Anchor | null>(null);
   const [menu, setMenu] = useState({ times: 0, level: start.filterAt[held] ?? 'top' });
   const [typedDates, setTypedDates] = useState(start.typedDates);
-  const [making, setMaking] = useState({ times: 0, open: false, first: false });
 
   useEffect(() => {
     if (typed === searched) return undefined;
@@ -320,8 +321,6 @@ export function EventsHomeScreen({
 
     return () => clearTimeout(closes);
   });
-  const openNew = (first: boolean) =>
-    setMaking(({ times }) => ({ times: times + 1, open: true, first }));
   useEffect(() => {
     if (more !== 'loads') return undefined;
     const lands = setTimeout(() => {
@@ -578,8 +577,8 @@ export function EventsHomeScreen({
                 bell={landscape}
                 creates={can.create}
                 titleRef={title}
-                newRef={newButton}
-                onNew={() => openNew(false)}
+                newRef={goes.from('new')}
+                onNew={() => goes.create('new')}
               />
             </View>
             {load === 'loading' && <ListLoading speech={speech} />}
@@ -590,8 +589,8 @@ export function EventsHomeScreen({
                   wide={!phone}
                   last={t('eventsScreen.firstRunStepOpen')}
                   t={t}
-                  createRef={createButton}
-                  onCreate={() => openNew(true)}
+                  createRef={goes.from('create')}
+                  onCreate={() => goes.create('create')}
                   testID="demo.eventsHome.first"
                 />
               ) : (
@@ -639,16 +638,6 @@ export function EventsHomeScreen({
         </View>
       </BandOver>
     </View>
-  );
-  const newEvent = making.times > 0 && (
-    <NewEventScreen
-      key={making.times}
-      open={making.open}
-      start={null}
-      locale={locale}
-      opener={making.first ? createButton : newButton}
-      onClose={() => setMaking((was) => ({ ...was, open: false }))}
-    />
   );
   const sheet = phone && filterLevel != null && !off;
 
@@ -708,7 +697,6 @@ export function EventsHomeScreen({
           level={menu.level}
         />
       )}
-      {newEvent}
     </TitleCap.Provider>
   );
 }

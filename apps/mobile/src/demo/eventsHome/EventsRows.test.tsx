@@ -124,6 +124,7 @@ const goes = {
   replies: vi.fn(),
   step: vi.fn(),
   enquiries: vi.fn(),
+  create: vi.fn(),
 } satisfies Goes;
 
 function at(state: StateName) {

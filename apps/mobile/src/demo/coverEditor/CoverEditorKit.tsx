@@ -158,7 +158,7 @@ export function PillButton({
   /** How far its words grow, beside a title that stops growing there. */
   most?: number;
   onPress: () => void;
-  ref?: RefObject<ViewInstance | null>;
+  ref?: Ref<ViewInstance>;
   testID: string;
 }) {
   const primary = kind === 'primary';
