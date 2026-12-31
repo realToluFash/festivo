@@ -65,6 +65,7 @@ describe('the staffing erased while the Roster is open (sc-213640)', () => {
     const notice = within(form()).getByRole('alert');
     expect(notice.textContent).toBe(NOTICE);
     expect(document.activeElement).toBe(notice);
+    expect(notice.getAttribute('aria-live')).toBe('off');
     expect(form().querySelectorAll('input, select')).toHaveLength(0);
     expect(screen.queryByRole('table')).toBeNull();
     expect(screen.queryByRole('heading', { name: ERASED })).toBeNull();
@@ -84,6 +85,21 @@ describe('the staffing erased while the Roster is open (sc-213640)', () => {
 
     expect(within(form()).getByRole('alert').textContent).toBe(NOTICE);
     expect(document.activeElement).toBe(stays);
+  });
+
+  it.each([
+    ['staffErasedDraft', 'Add a person'],
+    ['staffErasedEdit', 'Edit'],
+  ])('leaves the focus on a Staff tab under %s, the notice live', SLOW, async (state, title) => {
+    await open(state);
+    const tab = screen.getByRole('link', { name: 'Stations' });
+    arrive(tab);
+
+    const notice = within(form(title)).getByRole('alert');
+    expect(notice.textContent).toBe(NOTICE);
+    expect(notice.hasAttribute('aria-live')).toBe(false);
+    expect(tab.isConnected).toBe(true);
+    expect(document.activeElement).toBe(tab);
   });
 
   it('shows the erased Roster and no notice for an untouched form', SLOW, async () => {
@@ -152,14 +168,16 @@ describe('the staffing erased while the Roster is open (sc-213640)', () => {
     vi.useFakeTimers();
     fireEvent.click(screen.getByRole('button', { name: UPDATE_WORDS.send }));
     fireEvent.click(within(form()).getByRole('button', { name: /^Add/ }));
-    expect(within(form()).getByRole('alert').textContent).toBe(NOTICE);
+    const notice = within(form()).getByRole('alert');
+    expect(notice.textContent).toBe(NOTICE);
     expect(screen.getByRole('table')).toBeTruthy();
     act(() => {
       vi.advanceTimersByTime(UPDATE_MS);
     });
     vi.useRealTimers();
 
-    expect(document.activeElement).toBe(within(form()).getByRole('alert'));
+    expect(within(form()).getByRole('alert')).toBe(notice);
+    expect(document.activeElement).toBe(notice);
     expect(screen.queryByRole('table')).toBeNull();
     fireEvent.click(within(form()).getAllByRole('button', { name: 'Close' }).at(-1)!);
     await erasedWithFocus();
