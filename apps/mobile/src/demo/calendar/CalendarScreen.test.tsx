@@ -27,7 +27,10 @@ vi.mock('react-native', () => ({
   },
   useWindowDimensions: () => ({ width: 393, height: 852, fontScale: 1 }),
 }));
-vi.mock('expo-router', () => ({ router: { push: (href: string) => went.push(href) } }));
+vi.mock('expo-router', () => ({
+  router: { push: (href: string) => went.push(href) },
+  useFocusEffect: () => undefined,
+}));
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0 }),
 }));

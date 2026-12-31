@@ -192,7 +192,7 @@ vi.mock('./HomeNow.tsx', () => ({
 }));
 vi.mock('./homePlaces.ts', () => ({
   BESIDE: 'side.',
-  useHomePlaces: () => ({ nodes: page.nodes }),
+  useHomePlaces: () => ({ nodes: page.nodes, from: () => undefined }),
 }));
 vi.mock('./HomeSide.tsx', () => ({ HomeSide: () => null }));
 vi.mock('./HomeWeek.tsx', () => ({ HomeWeek: () => <i data-testid="week" /> }));

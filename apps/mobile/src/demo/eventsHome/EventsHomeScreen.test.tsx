@@ -116,9 +116,6 @@ vi.mock('../coverEditor/CoverEditorKit.tsx', () => ({
   ),
   jewelled: () => ({}),
 }));
-vi.mock('../events/NewEvent.tsx', () => ({
-  NewEventScreen: ({ open }: { open: boolean }) => open && <i data-testid="newEvent" />,
-}));
 vi.mock('../HintedField.tsx', () => ({
   HintedField: ({
     value,
@@ -250,6 +247,7 @@ vi.mock('./EventsFilter.tsx', () => ({
     return <i data-testid="sheet" />;
   },
 }));
+vi.mock('./useMade.ts', () => ({ useMade: () => null }));
 vi.mock('./eventsPlaces.ts', () => ({
   useEventsPlaces: () => ({
     nodes: new Map(),
@@ -258,6 +256,7 @@ vi.mock('./eventsPlaces.ts', () => ({
     replies: page.opened,
     step: page.opened,
     enquiries: page.opened,
+    create: page.opened,
   }),
 }));
 
@@ -526,7 +525,7 @@ describe('Events before there are any (sc-204075)', () => {
     draw('upcomingTab', false);
     expect(drawn('first')).not.toBeNull();
     press('first.create');
-    expect(drawn('newEvent')).not.toBeNull();
+    expect(page.opened).toHaveBeenCalledExactlyOnceWith('create');
   });
 
   it('loads on Try again where the list did not', () => {
