@@ -1,7 +1,9 @@
 import { StyleSheet, View } from 'react-native';
 
+import { Glass } from '../../components/Glass.tsx';
 import { Hint } from '../../components/ScannerTop.tsx';
-import { FINDER_GAP } from '../../kit/scanLayout.ts';
+import { Text } from '../../components/Text.tsx';
+import { FINDER_GAP, HINT } from '../../kit/scanLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Turning } from '../addingGuests/AddingGuestsSent.tsx';
 import { DoorQr } from '../doorCode/DoorQr.tsx';
@@ -87,7 +89,15 @@ export function Opening({
       testID="scan.opening"
     >
       <Turning size={TURNING} style={styles.turning} />
-      <Hint words={words} grows={grows} />
+      {grows ? (
+        <Glass height={HINT} grows style={styles.said}>
+          <Text size={15} weight="semibold" accessible={false} style={styles.saidWords}>
+            {words}
+          </Text>
+        </Glass>
+      ) : (
+        <Hint words={words} />
+      )}
     </View>
   );
 }
@@ -118,7 +128,9 @@ const styles = StyleSheet.create({
     borderColor: tokens.colorInkOnDark,
   },
   opening: { position: 'absolute', left: 0, right: 0, alignItems: 'center', gap: FINDER_GAP },
-  openingGrown: { bottom: 16, justifyContent: 'center' },
+  openingGrown: { left: 20, right: 20, bottom: 16, justifyContent: 'center' },
+  said: { paddingHorizontal: tokens.spaceLg },
+  saidWords: { flexShrink: 1, textAlign: 'center', color: tokens.colorInkOnDark },
   turning: {
     marginTop: 0,
     borderWidth: 3.5,
