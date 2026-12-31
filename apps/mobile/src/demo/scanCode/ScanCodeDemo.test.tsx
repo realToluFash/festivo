@@ -132,6 +132,7 @@ afterEach(() => {
   act(() => root.unmount());
   host.remove();
   shell.tall = {};
+  shell.room = 0;
   shell.down = {};
   shell.stacked = false;
   vi.useRealTimers();
@@ -410,6 +411,14 @@ it('gives an arrival its own height, so larger text never cuts its time', () => 
 
   expect(arrived?.dataset['position']).toBeUndefined();
   expect(under?.dataset['position']).toBe('absolute');
+});
+
+it('measures the button behind an arrival in the row’s own room, not in the arrival’s', () => {
+  shell.room = 300;
+  draw('arrived');
+  const button = find(`scan.checkIn.${idOf('musa')}`);
+
+  expect(button?.closest<HTMLElement>('[data-unseen="true"]')?.dataset['wide']).toBe('260');
 });
 
 it('gives the end of access the whole column beside the camera at the largest text', () => {

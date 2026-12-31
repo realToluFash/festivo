@@ -145,6 +145,7 @@ export function PartyBody({
             {at > 0 && <Hairline inset={ROW_IN + NAME_IN} />}
             <PersonRow
               row={row}
+              room={Math.max(0, wide.row - NAME_IN - (row.companion ? ROW_IN : 0))}
               under={
                 stacked || crowdsName(wide, NAME_IN + GAP + (row.companion ? ROW_IN : 0), scale)
               }
@@ -182,12 +183,14 @@ const COMPANION = { name: 17, weight: 'regular', seat: 14, line: 14, mark: 22 } 
 
 function PersonRow({
   row,
+  room,
   under,
   onCheckIn,
   onUndo,
   onActionWide,
 }: {
   row: PartyRow;
+  room: number;
   /** Check in on a line of its own, where the name would have too little room beside it. */
   under: boolean;
   onCheckIn: () => void;
@@ -201,6 +204,7 @@ function PersonRow({
   const action = acts && (
     <RowAction
       row={row}
+      room={room}
       under={under}
       onCheckIn={onCheckIn}
       onWide={onActionWide}
@@ -282,12 +286,15 @@ function ArrivedMark({ side }: { side: number }) {
 /** Check in, and once pressed the arrival in the button's own box, taller only where its two lines are: it takes no press, so a second tap finds nothing. */
 function RowAction({
   row,
+  room,
   under,
   onCheckIn,
   onWide,
   testID,
 }: {
   row: PartyRow;
+  /** The width the button may take. Unseen, it is measured in it and not in the arrival's, where its words would wrap. */
+  room: number;
   under: boolean;
   onCheckIn: () => void;
   onWide: (width: number) => void;
@@ -304,26 +311,30 @@ function RowAction({
   return (
     <View style={[styles.action, arrived && box]} testID={testID}>
       <View
-        style={arrived && styles.unseen}
-        onLayout={({ nativeEvent: { layout } }) => {
-          setBox({ minWidth: layout.width, minHeight: layout.height });
-          onWide(layout.width);
-        }}
+        style={arrived && [styles.unseen, room > 0 && { width: room }]}
         pointerEvents={arrived ? 'none' : 'auto'}
         accessibilityElementsHidden={arrived}
         importantForAccessibility={arrived ? 'no-hide-descendants' : 'auto'}
       >
-        <WideButton
-          label={words.checkIn}
-          spoken={words.checkInFor(row.name)}
-          kind={row.companion ? 'tint' : 'main'}
-          glyph="door"
-          hugs
-          disabled={arrived}
-          style={phone ? styles.checkOnPhone : styles.checkOnPad}
-          onPress={onCheckIn}
-          testID={`scan.checkIn.${row.id}`}
-        />
+        <View
+          style={styles.hugs}
+          onLayout={({ nativeEvent: { layout } }) => {
+            setBox({ minWidth: layout.width, minHeight: layout.height });
+            onWide(layout.width);
+          }}
+        >
+          <WideButton
+            label={words.checkIn}
+            spoken={words.checkInFor(row.name)}
+            kind={row.companion ? 'tint' : 'main'}
+            glyph="door"
+            hugs
+            disabled={arrived}
+            style={phone ? styles.checkOnPhone : styles.checkOnPad}
+            onPress={onCheckIn}
+            testID={`scan.checkIn.${row.id}`}
+          />
+        </View>
       </View>
       {arrived && (
         <View
@@ -436,6 +447,7 @@ const styles = StyleSheet.create({
   lines: { paddingLeft: NAME_IN, marginTop: 2, gap: 2 },
   action: { flexShrink: 0 },
   actionUnder: { flexDirection: 'row', marginTop: 8, marginBottom: 6 },
+  hugs: { alignSelf: 'flex-start' },
   unseen: { position: 'absolute', left: 0, top: 0, opacity: 0 },
   checkOnPhone: { minHeight: 52, borderRadius: 26, paddingHorizontal: 14, gap: 6 },
   checkOnPad: { minHeight: 44, borderRadius: 22, paddingHorizontal: 14, gap: 6 },
