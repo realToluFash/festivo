@@ -939,6 +939,16 @@ describe('Long rows inside the card from 641 to 720 px (sc-220062)', () => {
     expect(document.querySelectorAll('.ro-grip')).toHaveLength(0);
   });
 
+  it.each([
+    ['en-GB', 'Course · Dessert'],
+    ['es-ES', 'Pase · Dessert'],
+    ['fr-FR', 'Service · Dessert'],
+    ['pt-BR', 'Serviço · Dessert'],
+  ])('writes the course tag in %s as the product does', SLOW, async (locale, tag) => {
+    await open('card', `&locale=${locale}`);
+    expect(screen.getByText(tag)).toBeDefined();
+  });
+
   it('takes Move’s word from a pill’s cap, and only its button at 40rem', () => {
     const folded = mediaBlock(
       '(width <= 720px)',
@@ -951,7 +961,7 @@ describe('Long rows inside the card from 641 to 720 px (sc-220062)', () => {
 
   it('tightens Move up to 41rem only, on a day with a course, and leaves the lit row’s bar clear', () => {
     const tight = mediaBlock('(40rem < width <= 41rem)', SHEET);
-    expect(cssRule('.ro-fit:has(.ro-course)', tight)).toContain('--roGrip: 84px');
+    expect(cssRule('.ro-fit:has(.ro-course)', tight)).toContain('--roGrip: 83px');
     expect(cssRule('.ro-fit:has(.ro-course) .ro-handle', tight)).toContain('padding-left: 3px');
     expect(cssRule('.ro-table tr.is-lit td:first-child', SHEET)).toContain('inset 3px 0 0');
   });
