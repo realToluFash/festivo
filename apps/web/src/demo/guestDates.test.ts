@@ -1,0 +1,146 @@
+import { describe, expect, it } from 'vitest';
+
+import { oneDay, sameSpan, spanOf, spanWords } from './daySpan.ts';
+import { type Lang, type Visit, startOf } from './guest.ts';
+import {
+  AGREED,
+  GUEST_DATES_STATES,
+  type GuestDatesState,
+  MOVED,
+  MOVED_AGAIN,
+  afterDates,
+  answered,
+  asks,
+  companionWords,
+  dateAsked,
+  dateWords,
+  failed,
+  filledDates,
+  pressed,
+} from './guestDates.ts';
+import { DATE_WORDS } from './guestDatesWords.ts';
+
+const at = (state: GuestDatesState): Visit => startOf(state, {});
+const after = (was: Visit, change: Partial<Visit>): Visit => ({ ...was, ...change });
+
+describe('the question about new dates on the guest’s page (sc-219127)', () => {
+  it('is open to a Coming guest before and after replies close, until the event starts', () => {
+    for (const state of ['datesAsked', 'datesAfterReplyBy', 'datesRepliesClosed'] as const)
+      expect(dateAsked(at(state))).toMatchObject({ agreed: AGREED, current: MOVED });
+
+    const was = at('datesAsked');
+    expect(dateAsked({ ...was, started: true })).toBeNull();
+    expect(dateAsked({ ...was, recorded: { answer: 'notComing', on: '2026-10-20' } })).toBeNull();
+    expect(dateAsked({ ...was, recorded: null })).toBeNull();
+  });
+
+  it('keeps the first reply on Still coming, clears the question and thanks once', () => {
+    const was = at('datesAfterReplyBy');
+    const now = after(was, answered(was, 'still'));
+
+    expect(now.recorded).toEqual(was.recorded);
+    expect(now.companionsComing).toBe(was.companionsComing);
+    expect(dateAsked(now)).toBeNull();
+    expect(now).toMatchObject({ datesSaid: 'thanks', datesNow: MOVED });
+  });
+
+  it('records the ordinary Not coming, dated that day, on Can’t come', () => {
+    const was = at('datesAfterReplyBy');
+    const now = after(was, answered(was, 'cant'));
+
+    expect(now.recorded).toEqual({ answer: 'notComing', on: '2026-11-02' });
+    expect(now.view.kind).toBe('closed');
+    expect(now.datesSaid).toBeNull();
+  });
+
+  it('takes one press at a time, and none once the question is gone', () => {
+    const was = at('datesAsked');
+    const busy = after(was, pressed(was, 'still'));
+
+    expect(busy.dates?.busy).toBe('still');
+    expect(pressed(busy, 'cant')).toEqual({});
+    expect(answered(after(was, answered(was, 'still')), 'cant')).toEqual({});
+  });
+
+  it('records nothing when the answer fails, and says what is open now', () => {
+    const was = at('datesAsked');
+    const net = after(was, failed(was, 'cant', 'net'));
+    const moved = after(was, failed(was, 'still', 'moved'));
+    const untold = after(was, failed(was, 'still', 'movedUntold'));
+    const started = after(was, failed(was, 'still', 'started'));
+
+    for (const one of [net, moved, untold, started]) expect(one.recorded).toEqual(was.recorded);
+    expect(dateAsked(net)).toMatchObject({ busy: null, unconfirmed: 'cant' });
+    expect(dateAsked(moved)).toMatchObject({ current: MOVED_AGAIN, movedAgain: true });
+    expect(dateAsked(untold)).toBeNull();
+    expect(untold.datesSaid).toBe('movedAgain');
+    expect(dateAsked(started)).toBeNull();
+    expect(started.datesSaid).toBe('started');
+  });
+
+  it('settles the question with any other answer sent from the page', () => {
+    const was = at('datesAsked');
+
+    expect(afterDates(was, 'coming')).toMatchObject({ dates: null, datesSaid: 'thanks' });
+    expect(afterDates(was, 'notComing')).toMatchObject({ dates: null, datesSaid: null });
+  });
+
+  it('labels each date by its own length', () => {
+    const { dates } = at('datesDayToRange');
+    if (dates == null) throw new Error('no question');
+
+    expect(dateWords('en', dates)).toMatchObject({
+      current: 'New dates',
+      previous: 'Date you agreed to',
+    });
+  });
+
+  it('says both ranges when only the last day moved', () => {
+    const { dates } = at('datesLastDay');
+
+    expect(dates?.agreed.first).toBe(dates?.current.first);
+    expect(dates?.agreed.last).not.toBe(dates?.current.last);
+    expect(dateWords('en', asks(AGREED, MOVED)).question).toBe(
+      'The dates have changed. Can you still come?',
+    );
+  });
+
+  it('leaves companions out at none, and numbers them only from two', () => {
+    expect(companionWords('en', 0)).toBeNull();
+    expect(companionWords('en', 1)).toBe('Your answer is for you and your companion.');
+    expect(companionWords('fr', 2)).toBe('Votre réponse vaut pour vous et vos 2 accompagnants.');
+  });
+
+  it('fills every slot in the four languages', () => {
+    for (const lang of Object.keys(DATE_WORDS) as Lang[]) {
+      expect(filledDates(DATE_WORDS[lang].closedBy, { date: 'X' })).not.toContain('{{');
+      expect(companionWords(lang, 3)).toContain('3');
+    }
+  });
+
+  it('starts every state it lists', () => {
+    for (const state of Object.keys(GUEST_DATES_STATES) as GuestDatesState[])
+      expect(at(state).recorded, state).not.toBeNull();
+  });
+});
+
+describe('an event’s days', () => {
+  it('counts an end at midnight as the day before, in the event’s own time zone', () => {
+    const span = spanOf({
+      startsAt: '2026-07-10T17:00:00Z',
+      endsAt: '2026-07-10T23:00:00Z',
+      timeZone: 'Europe/London',
+    });
+
+    expect(span).toEqual({ first: '2026-07-10', last: '2026-07-10' });
+    expect(oneDay(span)).toBe(true);
+    expect(sameSpan(span, { ...span, last: '2026-07-11' })).toBe(false);
+  });
+
+  it('writes one day once and several as a range', () => {
+    expect(spanWords({ first: MOVED.first, last: MOVED.first }, 'en-US')).toBe(
+      'Friday, November 13',
+    );
+    expect(spanWords(MOVED, 'en-US')).toMatch(/^Friday, November 13\s–\sSunday, November 15$/u);
+  });
+});
