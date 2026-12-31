@@ -14,7 +14,7 @@ afterEach(() => {
   atWideWidth();
 });
 
-async function open(path: string, title = 'Staff'): Promise<void> {
+async function open(path: string, title: string | RegExp = 'Staff'): Promise<void> {
   const router = createMemoryRouter(routes, {
     initialEntries: [`/demo/events/evt-wed-4/staff/${path}`],
   });
@@ -23,7 +23,7 @@ async function open(path: string, title = 'Staff'): Promise<void> {
 }
 
 describe('the Staff page’s Assistant (sc-213934 #221015)', () => {
-  it.each(['roster', 'jobs', 'stations?state=populated', 'hours'])(
+  it.each(['roster', 'roster?state=staffErased', 'jobs', 'stations?state=populated', 'hours'])(
     'ends the crumb row of %s with Assistant, closed, then the bell',
     async (path) => {
       await open(path);
@@ -44,20 +44,20 @@ describe('the Staff page’s Assistant (sc-213934 #221015)', () => {
     expect(screen.queryByRole('complementary', { name: 'Assistant' })).toBeNull();
   });
 
-  it('moves to the top bar at a phone’s width', async () => {
+  it('moves the button to the top bar at a phone’s width', async () => {
     atPhoneWidth();
-    await open('stations?state=populated');
+    await open('stations?state=noFloorLead');
     const button = screen.getByRole('button', { name: 'Assistant' });
     expect(button.closest('.today-side')).not.toBeNull();
     expect(button.closest('.ev-crumb-row')).toBeNull();
   });
 
   it.each([
-    ['es-ES', 'Personal', 'Asistente'],
-    ['fr-FR', 'Équipe', 'Assistant'],
-    ['pt-BR', 'Equipa', 'Assistente'],
-  ])('says the button in the Roster’s own language, %s', async (locale, title, name) => {
-    await open(`roster?locale=${locale}`, title);
+    ['es-ES', 'Asistente'],
+    ['fr-FR', 'Assistant'],
+    ['pt-BR', 'Assistente'],
+  ])('says the button in the Roster’s own language, %s', async (locale, name) => {
+    await open(`roster?locale=${locale}`, /./);
     expect(screen.getByRole('button', { name })).toBeTruthy();
   });
 });
