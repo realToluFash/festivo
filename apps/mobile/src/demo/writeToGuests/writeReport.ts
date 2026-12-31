@@ -5,7 +5,7 @@ import type { EventFacts } from './writeSample.ts';
 
 /** One sent message as Who it reached reads it: its own guests, channels and time. */
 export function reportOf(
-  { people, saved }: Flow,
+  { added, saved }: Flow,
   { written, sentAt, outcome }: Message,
   { startsAt, zone, now }: EventFacts,
   language: Setup['event']['language'],
@@ -17,7 +17,7 @@ export function reportOf(
   return {
     now,
     event: { startsAt, zone, language },
-    guests: people.map(guestOf),
+    guests: added.map(guestOf),
     written: { ...outcome, title, at: sentAt, channels, audience, saved },
   };
 }

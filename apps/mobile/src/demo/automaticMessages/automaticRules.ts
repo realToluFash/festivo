@@ -50,7 +50,7 @@ export interface Outcome {
   /** What was not delivered, by guest and channel. */
   missed?: Readonly<Record<string, Partial<Record<Channel, Missed>>>>;
   /** What was sent to one guest again, later. */
-  again?: readonly { guest: string; channel: Channel; at: string }[];
+  again?: readonly { guest: string; channel: Channel; at: string; held?: boolean }[];
   told?: Readonly<Record<string, { by: string; at: string }>>;
 }
 

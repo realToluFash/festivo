@@ -3,10 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { type Act, reduce, startFlow } from '../automaticMessages/automaticFlow.ts';
 import { countOf } from '../automaticMessages/automaticPaid.ts';
 import { whoPageOf } from '../automaticMessages/automaticWho.ts';
-import { formsOf } from '../automaticMessages/automaticResend.ts';
+import type { WhoAct } from '../automaticMessages/automaticWhoFlow.ts';
+import { formsOf, resendWords } from '../automaticMessages/automaticResend.ts';
 import { speechIn } from '../automaticMessages/automaticWords.ts';
 import { automaticOf } from './writeAutomatic.ts';
-import { type Flow, type Message, type Written, sent } from './writeFlow.ts';
+import { type Flow, type Message, type Written, reduce as write, sent } from './writeFlow.ts';
 import { reportOf } from './writeReport.ts';
 import { EVERYONE } from './writeRules.ts';
 import { EVENT, TITLE } from './writeSample.ts';
@@ -20,12 +21,16 @@ function opened(part: Partial<Written>, balance = start.flow.balance, sends = tr
   const [counting] = flow.messages;
   if (counting == null) throw new Error('nothing counts down');
   const written: Written = { ...counting.written, ...part };
-  const { message } = sent(flow, { ...counting, written });
+  const { message, used } = sent(flow, { ...counting, written });
   const report = reportOf(flow, message, EVENT, 'en', message.written.title);
   if (report == null) throw new Error('nothing went');
   const page = startFlow(automaticOf({ ...start, sends }));
 
-  return { message, who: reduce(page, { do: 'report', sent: report }) };
+  return {
+    message,
+    flow: { ...flow, balance: balance - used, messages: [message] },
+    who: reduce(page, { do: 'report', sent: report }),
+  };
 }
 
 function read({ message, who }: { message: Message; who: ReturnType<typeof opened>['who'] }) {
@@ -106,6 +111,35 @@ describe('who one sent message reached', () => {
 
     expect(resend([])).toEqual(['email']);
     expect(resend(['sms'])).toEqual(['email', 'sms', 'whatsapp']);
+  });
+
+  it('sends again as many texts as there are credits for, and the rest wait', () => {
+    const { message, flow, who } = opened({ channels: [] }, 6);
+    const press = (now: typeof who, pressed: WhoAct) => {
+      const next = reduce(now, { do: 'who', act: pressed });
+      const { resend, waits } = next.who ?? {};
+
+      return reduce(next, {
+        do: 'who',
+        act: { do: 'comes', key: (resend?.waits ?? waits)?.key ?? -1 },
+      });
+    };
+    const review = press(press(who, { do: 'resend' }), { do: 'tick', channel: 'sms' });
+    const { says, saying = -1 } = review.who?.resend ?? {};
+    if (says == null) throw new Error('there is no review');
+    expect(resendWords(speechIn('en'), says, null).cost).toEqual([
+      'Texts use 6 credits.',
+      'Email goes either way.',
+      '52 SMS messages will wait for credits.',
+    ]);
+
+    const { live } = press(review, { do: 'sendAll', saying });
+    const { written, credits } = live.setup;
+    const { reached } = countOf(live.setup, written);
+    const after = write(flow, { do: 'heard', id: message.id, outcome: written, reached, credits });
+    expect(credits).toBe(0);
+    expect(after.balance).toBe(0);
+    expect(after.messages.find(({ id }) => id === message.id)?.waits).toHaveLength(52);
   });
 
   it('takes no room for the names of everybody a resend goes to', () => {

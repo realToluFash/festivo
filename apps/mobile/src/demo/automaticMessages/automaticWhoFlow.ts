@@ -282,7 +282,12 @@ function check(flow: Flow, who: Who, resend: Resend): Flow {
     });
   const at = new Date(setup.now).toISOString();
   const again = now.people.flatMap(({ id, by }) =>
-    by.map((channel) => ({ guest: id, channel, at })),
+    by.map((channel) => ({
+      guest: id,
+      channel,
+      at,
+      held: now.waits.some((one) => one.id === id && one.channel === channel),
+    })),
   );
 
   return withFilterKept({

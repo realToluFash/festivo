@@ -2,7 +2,7 @@ import type { GuestMessageDelivery } from '@soirely/api-client';
 import { type AddressUpdate, type WhoItReached, whoItReached } from '@soirely/domain';
 
 import { notReached } from '../../kit/whoReached.ts';
-import { type Channel, CHANNELS } from '../writeToGuests/writeRules.ts';
+import { type Channel, CHANNELS, coverageOf } from '../writeToGuests/writeRules.ts';
 import { byName } from '../writeToGuests/writeSample.ts';
 import {
   type Guest,
@@ -79,7 +79,9 @@ function linesTo(setup: Setup, sent: Sent, guest: Guest): GuestMessageDelivery[]
     at,
     ...more,
   });
-  const again = againTo(sent, guest).map((one) => line(one.channel, { state: 'sent', at: one.at }));
+  const again = againTo(sent, guest).map(({ channel, held, at }) =>
+    line(channel, held ? { state: 'queued', held: 'credits', at } : { state: 'sent', at }),
+  );
   const first = waysOf(setup, sent, then).map((channel) =>
     line(channel, sent.missed?.[guest.id]?.[channel] ?? {}),
   );
@@ -205,6 +207,8 @@ export interface Audience {
   left: readonly { id: string; name: string; why: 'neither' | 'noEmail' | 'noPhone' }[];
   uses: number;
   after: number;
+  /** What the credits left do not cover. */
+  waits: readonly { id: string; channel: Channel }[];
 }
 
 /** Whom a resend by the channels ticked tells now, whom it still cannot, and what it takes. */
@@ -220,7 +224,16 @@ export function audienceOf(setup: Setup, sent: Sent, ticked: readonly Channel[])
   const left = all
     .filter(({ by }) => by.length === 0)
     .map((guest) => ({ id: guest.id, name: guest.name, why: why(guest) }) as const);
-  const uses = people.flatMap(({ by }) => by).filter((channel) => channel !== 'email').length;
+  const told = (channel: Channel) => {
+    const ids = new Set(people.filter(({ by }) => by.includes(channel)).map(({ id }) => id));
+
+    return setup.guests.filter(({ id }) => ids.has(id));
+  };
+  const { used, waits } = coverageOf(
+    { sms: told('sms'), whatsapp: told('whatsapp') },
+    setup.credits,
+    setup.guests,
+  );
 
   return {
     ticked,
@@ -230,8 +243,9 @@ export function audienceOf(setup: Setup, sent: Sent, ticked: readonly Channel[])
       ...left.filter((one) => one.why !== 'neither'),
       ...left.filter((one) => one.why === 'neither'),
     ],
-    uses,
-    after: setup.credits - uses,
+    uses: used,
+    after: setup.credits - used,
+    waits: waits.map(({ person, channel }) => ({ id: person.id, channel })),
   };
 }
 

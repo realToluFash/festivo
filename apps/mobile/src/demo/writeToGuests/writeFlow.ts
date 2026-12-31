@@ -486,10 +486,28 @@ export function reduce(flow: Flow, act: Act): Flow {
       return {
         ...flow,
         balance: credits,
-        messages: withMessage(flow, { ...message, outcome, reached }),
+        messages: withMessage(flow, {
+          ...message,
+          outcome,
+          reached,
+          waits: waitsIn(flow, outcome),
+        }),
       };
     }
   }
+}
+
+/** The notices of a message that wait for credits, also those of a resend. */
+function waitsIn({ added }: Flow, { missed = {}, again = [] }: Outcome): Notice[] {
+  return added.flatMap((person) =>
+    (['whatsapp', 'sms'] as const)
+      .filter(
+        (channel) =>
+          missed[person.id]?.[channel]?.state === 'queued' ||
+          again.some((one) => one.held && one.guest === person.id && one.channel === channel),
+      )
+      .map((channel) => ({ person, channel })),
+  );
 }
 
 /** A message to a saved audience keeps the audience's conditions when the audience is deleted. */
