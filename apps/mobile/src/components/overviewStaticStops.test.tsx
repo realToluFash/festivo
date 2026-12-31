@@ -104,7 +104,7 @@ beforeEach(() => {
   card.tiles = null;
 });
 
-function drawCard(step: CardStep, tiles: DayTile[] | null = null) {
+function drawCard(step: CardStep, tiles: DayTile[] | null = null, onOpen?: () => void) {
   card.step = step;
   card.tiles = tiles;
   const event = { id: 'e', name: 'Owambe', photo: null } as unknown as Parameters<
@@ -118,6 +118,7 @@ function drawCard(step: CardStep, tiles: DayTile[] | null = null) {
       wide={false}
       takes={() => true}
       onStep={() => undefined}
+      {...(onOpen == null ? {} : { onOpen })}
       testID="card"
     />,
   );
@@ -186,6 +187,36 @@ describe("the card's step button (sc-222021)", () => {
     expect(native.pressables).toEqual([
       expect.objectContaining({ testID: 'card.step', accessible: true, focusable: true }),
     ]);
+  });
+});
+
+describe("the card's way into its event on Events (sc-223541)", () => {
+  const open = () => undefined;
+  const stops = () => native.pressables.filter((props) => props['focusable'] !== false);
+
+  it('is one stop, the link the event is named by', () => {
+    drawCard(NEXT, TILES, open);
+
+    expect(stops()).toEqual([
+      expect.objectContaining({
+        testID: 'card.open',
+        accessibilityRole: 'link',
+        accessibilityLabel: 'Owambe',
+        onPress: open,
+      }),
+    ]);
+  });
+
+  it('still opens from a touch anywhere on the card', () => {
+    drawCard(NEXT, TILES, open);
+
+    expect(native.pressables.filter((props) => props['onPress'] === open)).toHaveLength(2);
+  });
+
+  it('leaves the step its own stop, after the link', () => {
+    drawCard(DUPLICATE, null, open);
+
+    expect(stops().map((props) => props['testID'])).toEqual(['card.open', 'card.step']);
   });
 });
 
