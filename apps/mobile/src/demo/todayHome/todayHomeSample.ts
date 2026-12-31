@@ -1,5 +1,7 @@
 import type { NightItem } from '@soirely/domain';
 
+import { type Booking, ENGAGEMENT, IRETI, PARTY, WEDDING, placeOf } from '../bookings.ts';
+
 export type DeadlineKind =
   | 'repliesClose'
   | 'picksClose'
@@ -44,10 +46,8 @@ const LONDON = 'Europe/London';
 type Held = Pick<HomeEvent, 'name' | 'guests' | 'deadlines' | 'run' | 'startsAt' | 'endsAt'>;
 
 function event(
-  id: string,
-  name: string,
+  { id, name, startsAt, endsAt }: Pick<Booking, 'id' | 'name' | 'startsAt' | 'endsAt'>,
   colours: readonly [string, string],
-  [startsAt, endsAt]: readonly [string, string],
   rest: Partial<HomeEvent> = {},
 ) {
   return (held: Partial<Held> = {}): HomeEvent => ({
@@ -65,49 +65,33 @@ function event(
   });
 }
 
-export const wedding = event(
-  'evt-wed-4',
-  'Adaeze & Tunde’s wedding',
-  ['#5A3DF0', '#8A42C8'],
-  ['2026-11-05T17:00:00Z', '2026-11-07T15:00:00Z'],
-  { place: 'The Ashcombe Rooms, London' },
-);
+export const wedding = event(WEDDING, ['#5A3DF0', '#8A42C8'], { place: placeOf(WEDDING) });
 
-export const birthday = event(
-  'evt-ireti-2',
-  'Ireti at 40',
-  ['#0A7F5E', '#35B98A'],
-  ['2026-10-30T19:00:00Z', '2026-10-31T23:00:00Z'],
-);
+export const birthday = event(IRETI, ['#0A7F5E', '#35B98A']);
 
-export const party = event(
-  'evt-party-2',
-  'Ire Events end-of-year party',
-  ['#1B3FB5', '#2A62E8'],
-  ['2026-11-28T19:00:00Z', '2026-11-28T23:30:00Z'],
-);
+export const party = event(PARTY, ['#1B3FB5', '#2A62E8']);
 
-export const engagement = event(
-  'evt-draft-4',
-  'Bisi & Kola’s engagement',
-  ['#C2500C', '#E89A3C'],
-  ['2027-01-09T18:00:00Z', '2027-01-09T23:00:00Z'],
-  { draft: true },
-);
+export const engagement = event(ENGAGEMENT, ['#C2500C', '#E89A3C'], { draft: true });
 
 export const openEvening = event(
-  'evt-open-evening-1',
-  'Ire Events open evening',
+  {
+    id: 'evt-open-evening-1',
+    name: 'Ire Events open evening',
+    startsAt: '2026-11-14T18:00:00Z',
+    endsAt: '2026-11-14T21:00:00Z',
+  },
   ['#A31C55', '#C73A74'],
-  ['2026-11-14T18:00:00Z', '2026-11-14T21:00:00Z'],
   { place: 'Ire Events studio, London', now: ['#8A1C7C', '#A31C55'] },
 );
 
 const bookLaunch = event(
-  'evt-book-launch-1',
-  'Nkem’s book launch',
+  {
+    id: 'evt-book-launch-1',
+    name: 'Nkem’s book launch',
+    startsAt: '2026-11-05T17:30:00Z',
+    endsAt: '2026-11-05T21:30:00Z',
+  },
   ['#0A7F5E', '#35B98A'],
-  ['2026-11-05T17:30:00Z', '2026-11-05T21:30:00Z'],
   { guests: { coming: 60, replied: 1, arrived: 23 } },
 );
 

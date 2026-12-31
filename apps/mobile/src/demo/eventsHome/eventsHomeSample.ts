@@ -1,5 +1,17 @@
 import type { EventState, EventType } from '@soirely/domain';
 
+import {
+  type Booking,
+  ENGAGEMENT,
+  GALA,
+  IRETI,
+  MATEO,
+  NGOZI,
+  PARTY,
+  REUNION,
+  SIMI,
+  WEDDING,
+} from '../bookings.ts';
 import type { DeadlineKind, RunItem } from '../todayHome/todayHomeSample.ts';
 
 const LONDON = 'Europe/London';
@@ -54,33 +66,32 @@ const STUDIO = ['Ire Events studio', 'London'] as const;
 
 const ADAEZE = 'Adaeze Okafor';
 const TUNDE = 'Tunde Bakare';
-const IRETI = 'Ireti Balogun';
+const IRETI_BALOGUN = 'Ireti Balogun';
 const HALDEN = 'Halden Bank Events Committee';
 const LONG_HOST = 'Oluwaseun Adebayo-Williams and family';
 
 type Rest = Partial<ListEvent>;
 
-function event(
+const booked = (
   id: string,
   name: string,
+  [venue, city]: readonly [string, string],
+  [startsAt, endsAt]: readonly [string, string],
+): Booking => ({ id, name, startsAt, endsAt, venue, city });
+
+function event(
+  booked: Booking,
   type: EventType,
   colours: readonly [string, string],
-  [startsAt, endsAt]: readonly [string, string],
-  where: readonly [string, string] | null,
   hosts: readonly string[],
   rest: Rest = {},
 ) {
   return (held: Rest = {}): ListEvent => ({
-    id,
-    name,
+    ...booked,
     type,
     hosts,
     colours,
-    startsAt,
-    endsAt,
     zone: LONDON,
-    venue: where?.[0] ?? null,
-    city: where?.[1] ?? null,
     status: 'live',
     concludedAt: null,
     people: null,
@@ -144,68 +155,40 @@ const DINNER_RUN = [
 
 const at = (day: string, time: string) => `${day}T${time}:00Z`;
 
-const wedding = event(
-  'evt-wed-4',
-  'Adaeze & Tunde’s wedding',
-  'wedding',
-  VIOLET,
-  ['2026-11-05T17:00:00Z', '2026-11-07T15:00:00Z'],
-  ASHCOMBE,
-  [ADAEZE, TUNDE],
-  { run: WEDDING_RUN },
-);
+const wedding = event(WEDDING, 'wedding', VIOLET, [ADAEZE, TUNDE], { run: WEDDING_RUN });
 
-const birthday = event(
-  'evt-ireti-2',
-  'Ireti at 40',
-  'birthday',
-  EMERALD,
-  ['2026-10-30T19:00:00Z', '2026-10-31T23:00:00Z'],
-  CALLOWAY,
-  [IRETI],
-  { people: { invited: 60, coming: 31, waiting: 22 } },
-);
+const birthday = event(IRETI, 'birthday', EMERALD, [IRETI_BALOGUN], {
+  people: { invited: 60, coming: 31, waiting: 22 },
+});
 
-const party = event(
-  'evt-party-2',
-  'Ire Events end-of-year party',
-  'corporate',
-  BLUE,
-  ['2026-11-28T19:00:00Z', '2026-11-28T23:30:00Z'],
-  ['Villa Lucia', 'London'],
-  [TUNDE],
-  { due: [dueOn('picksClose', '2026-11-10'), dueOn('finalNumbers', '2026-11-21')] },
-);
+const party = event(PARTY, 'corporate', BLUE, [TUNDE], {
+  due: [
+    dueOn('picksClose', '2026-11-10'),
+    dueOn('repliesClose', '2026-11-13'),
+    dueOn('finalNumbers', '2026-11-21'),
+  ],
+});
 
-const engagement = event(
-  'evt-draft-4',
-  'Bisi & Kola’s engagement',
-  'engagement',
-  AMBER,
-  ['2027-01-09T18:00:00Z', '2027-01-09T23:00:00Z'],
-  null,
-  [LONG_HOST],
-  { status: 'draft' },
-);
+const engagement = event(ENGAGEMENT, 'engagement', AMBER, [LONG_HOST], { status: 'draft' });
 
 const renewal = event(
-  'evt-renewal-1',
-  'Kemi & Jide’s vow renewal',
+  booked('evt-renewal-1', 'Kemi & Jide’s vow renewal', FERNBANK, [
+    '2026-10-17T14:00:00Z',
+    '2026-10-17T21:00:00Z',
+  ]),
   'anniversary',
   TEAL,
-  ['2026-10-17T14:00:00Z', '2026-10-17T21:00:00Z'],
-  FERNBANK,
   [LONG_HOST],
   { status: 'draft' },
 );
 
 const openEvening = event(
-  'evt-open-evening-1',
-  'Ire Events open evening',
+  booked('evt-open-evening-1', 'Ire Events open evening', STUDIO, [
+    '2026-11-14T18:00:00Z',
+    '2026-11-14T21:00:00Z',
+  ]),
   'corporate',
   ROSE,
-  ['2026-11-14T18:00:00Z', '2026-11-14T21:00:00Z'],
-  STUDIO,
   [TUNDE],
   {
     people: { invited: 0, coming: 0, waiting: 0 },
@@ -214,12 +197,12 @@ const openEvening = event(
 );
 
 const dinner = event(
-  'evt-halden-dinner-1',
-  'Halden Bank client dinner',
+  booked('evt-halden-dinner-1', 'Halden Bank client dinner', MARLOWE, [
+    '2026-11-05T18:30:00Z',
+    '2026-11-05T23:00:00Z',
+  ]),
   'corporate',
   TEAL,
-  ['2026-11-05T18:30:00Z', '2026-11-05T23:00:00Z'],
-  MARLOWE,
   [HALDEN],
   {
     people: { invited: 62, coming: 52, waiting: 5 },
@@ -233,170 +216,123 @@ const dinner = event(
 );
 
 interface Finished {
-  id: string;
-  name: string;
+  booked: Booking;
   type: EventType;
   colours: readonly [string, string];
-  days: readonly [first: string, last?: string];
-  where: readonly [string, string];
   host: string;
   /** Invited, coming in the end, and there; nobody was at one called off. */
   came?: readonly [invited: number, coming: number, there: number];
   calledOff?: string;
 }
 
+/** One whose hours nothing shows. */
+const onDay = (id: string, name: string, day: string, where: readonly [string, string]): Booking =>
+  booked(`evt-past-${id}`, name, where, [`${day}T14:00:00Z`, `${day}T21:00:00Z`]);
+
 const FINISHED: readonly Finished[] = [
   {
-    id: 'ngozi',
-    name: 'Ngozi & Emeka’s wedding',
+    booked: NGOZI,
     type: 'wedding',
     colours: ROSE,
-    days: ['2026-10-10'],
-    where: ASHCOMBE,
     host: TUNDE,
     came: [180, 164, 157],
   },
   {
-    id: 'mateo',
-    name: 'Lucia & Mateo’s engagement',
+    booked: MATEO,
     type: 'engagement',
     colours: AMBER,
-    days: ['2026-09-26'],
-    where: CALLOWAY,
-    host: IRETI,
+    host: IRETI_BALOGUN,
     came: [74, 61, 58],
   },
   {
-    id: 'gala',
-    name: 'Halden Bank autumn gala',
+    booked: GALA,
     type: 'gala',
     colours: TEAL,
-    days: ['2026-09-18'],
-    where: MARLOWE,
     host: HALDEN,
     came: [240, 206, 189],
   },
   {
-    id: 'reunion',
-    name: 'Okonkwo family reunion',
+    booked: REUNION,
     type: 'party',
     colours: AMBER,
-    days: ['2026-09-25', '2026-09-27'],
-    where: FERNBANK,
     host: LONG_HOST,
     calledOff: '2026-09-09',
   },
   {
-    id: 'simi',
-    name: 'Baby shower for Simi',
+    booked: SIMI,
     type: 'baby_shower',
     colours: VIOLET,
-    days: ['2026-09-05'],
-    where: FERNBANK,
     host: ADAEZE,
     came: [38, 31, 30],
   },
   {
-    id: 'kemi',
-    name: 'Mama Kemi at 70',
+    booked: onDay('kemi', 'Mama Kemi at 70', '2026-08-22', CALLOWAY),
     type: 'birthday',
     colours: ROSE,
-    days: ['2026-08-22'],
-    where: CALLOWAY,
     host: LONG_HOST,
     came: [120, 104, 99],
   },
   {
-    id: 'chidi',
-    name: 'Chidi & Amaka’s anniversary',
+    booked: onDay('chidi', 'Chidi & Amaka’s anniversary', '2026-07-18', MARLOWE),
     type: 'anniversary',
     colours: AMBER,
-    days: ['2026-07-18'],
-    where: MARLOWE,
     host: ADAEZE,
     came: [66, 55, 52],
   },
   {
-    id: 'northfield',
-    name: 'Northfield summer conference',
+    booked: onDay('northfield', 'Northfield summer conference', '2026-06-27', MARLOWE),
     type: 'conference',
     colours: VIOLET,
-    days: ['2026-06-27'],
-    where: MARLOWE,
     host: HALDEN,
     calledOff: '2026-06-22',
   },
   {
-    id: 'communion',
-    name: 'Lucía’s first communion',
+    booked: onDay('communion', 'Lucía’s first communion', '2026-06-13', BRENNAN),
     type: 'religious',
     colours: TEAL,
-    days: ['2026-06-13'],
-    where: BRENNAN,
-    host: IRETI,
+    host: IRETI_BALOGUN,
     came: [58, 49, 47],
   },
   {
-    id: 'funmi',
-    name: 'Funmi & Dele’s wedding',
+    booked: onDay('funmi', 'Funmi & Dele’s wedding', '2026-05-23', ASHCOMBE),
     type: 'wedding',
     colours: ROSE,
-    days: ['2026-05-23'],
-    where: ASHCOMBE,
     host: TUNDE,
     came: [210, 188, 181],
   },
   {
-    id: 'joseph',
-    name: 'Remembering Papa Joseph',
+    booked: onDay('joseph', 'Remembering Papa Joseph', '2026-03-14', BRENNAN),
     type: 'memorial',
     colours: VIOLET,
-    days: ['2026-03-14'],
-    where: BRENNAN,
     host: LONG_HOST,
     came: [95, 83, 79],
   },
   {
-    id: 'new-year',
-    name: 'Ire Events new year party',
+    booked: onDay('new-year', 'Ire Events new year party', '2026-01-17', STUDIO),
     type: 'corporate',
     colours: AMBER,
-    days: ['2026-01-17'],
-    where: STUDIO,
     host: TUNDE,
     came: [130, 92, 84],
   },
   {
-    id: 'last-year',
-    name: 'Ire Events end-of-year party',
+    booked: onDay('last-year', 'Ire Events end-of-year party', '2025-12-20', MARLOWE),
     type: 'corporate',
     colours: TEAL,
-    days: ['2025-12-20'],
-    where: MARLOWE,
     host: TUNDE,
     came: [125, 101, 93],
   },
 ];
 
 const PAST: readonly ListEvent[] = FINISHED.map(
-  ({ id, name, type, colours, days: [first, last = first], where, host, came, calledOff }) =>
-    event(
-      `evt-past-${id}`,
-      name,
-      type,
-      colours,
-      [`${first}T14:00:00Z`, `${last}T21:00:00Z`],
-      where,
-      [host],
-      {
-        status: 'ended',
-        ...(came != null && {
-          people: { invited: came[0], coming: came[1], waiting: 0 },
-          arrivals: [[`${last}T21:00:00Z`, came[2]]],
-        }),
-        ...(calledOff != null && { concludedAt: `${calledOff}T10:00:00Z` }),
-      },
-    )(),
+  ({ booked: was, type, colours, host, came, calledOff }) =>
+    event(was, type, colours, [host], {
+      status: 'ended',
+      ...(came != null && {
+        people: { invited: came[0], coming: came[1], waiting: 0 },
+        arrivals: [[was.endsAt, came[2]]],
+      }),
+      ...(calledOff != null && { concludedAt: `${calledOff}T10:00:00Z` }),
+    })(),
 );
 
 export const pastOf = (count: number): readonly ListEvent[] =>

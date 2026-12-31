@@ -54,12 +54,12 @@ export interface Start {
   enquiries: boolean;
 }
 
-const HOST: Can = { create: true, edit: true, runs: true, guests: true };
-const EFE: Can = { create: false, edit: false, runs: true, guests: true };
+export const HOST: Can = { create: true, edit: true, runs: true, guests: true };
+export const EFE: Can = { create: false, edit: false, runs: true, guests: true };
 const TOMI: Can = { create: false, edit: false, runs: false, guests: false };
 
 const anywhere = (spot: OpensAt) => ({ phone: spot, upright: spot, onItsSide: spot }) as const;
-const FRESH: Reads = { list: { kind: 'fresh' }, runs: {}, people: {} };
+export const FRESH: Reads = { list: { kind: 'fresh' }, runs: {}, people: {} };
 
 const from = (at: string, events: readonly ListEvent[], rest: Partial<Start> = {}): Start => ({
   at,

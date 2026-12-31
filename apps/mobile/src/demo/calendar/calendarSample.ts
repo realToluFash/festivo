@@ -1,3 +1,17 @@
+import {
+  WEDDING as ADAEZE_AND_TUNDE,
+  type Booking,
+  ENGAGEMENT,
+  GALA,
+  IRETI as IRETI_AT_40,
+  MATEO,
+  NGOZI,
+  PARTY as YEAR_END,
+  REUNION,
+  SIMI,
+  placeOf,
+} from '../bookings.ts';
+
 export const LONDON = 'Europe/London';
 export const NEW_YORK = 'America/New_York';
 export const LAGOS = 'Africa/Lagos';
@@ -46,112 +60,60 @@ const BLUE = '#1B3FB5';
 const AMBER = '#C2500C';
 const ROSE = '#A31C55';
 
-function booking(
-  id: string,
-  name: string,
-  colour: string,
-  [startsAt, endsAt]: readonly [string, string],
-  place: string | null,
-  kept: CalEvent['kept'] = 'live',
-): CalEvent {
-  return { id, name, colour, startsAt, endsAt, place, kept, zone: LONDON };
+function booking(booked: Booking, colour: string, kept: CalEvent['kept'] = 'live'): CalEvent {
+  const { id, name, startsAt, endsAt } = booked;
+
+  return { id, name, colour, startsAt, endsAt, place: placeOf(booked), kept, zone: LONDON };
 }
 
-export const IRETI = booking(
-  'evt-ireti-2',
-  'Ireti at 40',
-  GREEN,
-  ['2026-10-30T19:00:00Z', '2026-10-31T01:00:00Z'],
-  'Calloway House, London',
-);
-export const WEDDING = booking(
-  'evt-wed-4',
-  'Adaeze & Tunde’s wedding',
-  VIOLET,
-  ['2026-11-05T17:00:00Z', '2026-11-07T15:00:00Z'],
-  'The Ashcombe Rooms, London',
-);
-export const PARTY = booking(
-  'evt-party-2',
-  'Ire Events end-of-year party',
-  BLUE,
-  ['2026-11-28T18:30:00Z', '2026-11-28T23:30:00Z'],
-  'Villa Lucia, London',
-);
-const DRAFT = booking(
-  'evt-draft-4',
-  'Bisi & Kola’s engagement',
-  AMBER,
-  ['2027-01-09T16:00:00Z', '2027-01-09T22:00:00Z'],
-  null,
-  'draft',
-);
-const IFEOMA = booking(
-  'evt-ifeoma',
-  'Ifeoma at 50',
-  GREEN,
-  ['2026-10-31T19:30:00Z', '2026-11-02T12:00:00Z'],
-  'Marlowe Hall, London',
-);
 const FARIDA = 'Farida & Ekene’s wedding';
-const FARIDA_COURT = booking(
-  'evt-farida-court',
-  FARIDA,
-  ROSE,
-  ['2026-11-28T11:00:00Z', '2026-11-28T16:00:00Z'],
-  'Tamarind Court, London',
-);
-const FARIDA_HALL = booking(
-  'evt-farida-hall',
-  FARIDA,
-  ROSE,
-  ['2026-11-28T15:00:00Z', '2026-11-28T23:00:00Z'],
-  'Fenwood Hall, London',
-);
-const WURAOLA = booking(
-  'evt-wuraola',
-  'Wuraola at 30',
-  AMBER,
-  ['2026-11-28T13:00:00Z', '2026-11-28T18:00:00Z'],
-  null,
-);
+const IFEOMA_AT_50: Booking = {
+  id: 'evt-ifeoma',
+  name: 'Ifeoma at 50',
+  startsAt: '2026-10-31T19:30:00Z',
+  endsAt: '2026-11-02T12:00:00Z',
+  venue: 'Marlowe Hall',
+  city: 'London',
+};
+const AT_COURT: Booking = {
+  id: 'evt-farida-court',
+  name: FARIDA,
+  startsAt: '2026-11-28T11:00:00Z',
+  endsAt: '2026-11-28T16:00:00Z',
+  venue: 'Tamarind Court',
+  city: 'London',
+};
+const AT_HALL: Booking = {
+  id: 'evt-farida-hall',
+  name: FARIDA,
+  startsAt: '2026-11-28T15:00:00Z',
+  endsAt: '2026-11-28T23:00:00Z',
+  venue: 'Fenwood Hall',
+  city: 'London',
+};
+const WURAOLA_AT_30: Booking = {
+  id: 'evt-wuraola',
+  name: 'Wuraola at 30',
+  startsAt: '2026-11-28T13:00:00Z',
+  endsAt: '2026-11-28T18:00:00Z',
+  venue: null,
+  city: null,
+};
+
+export const IRETI = booking(IRETI_AT_40, GREEN);
+export const WEDDING = booking(ADAEZE_AND_TUNDE, VIOLET);
+export const PARTY = booking(YEAR_END, BLUE);
+const DRAFT = booking(ENGAGEMENT, AMBER, 'draft');
+const IFEOMA = booking(IFEOMA_AT_50, GREEN);
+const FARIDA_COURT = booking(AT_COURT, ROSE);
+const FARIDA_HALL = booking(AT_HALL, ROSE);
+const WURAOLA = booking(WURAOLA_AT_30, AMBER);
 const PAST = [
-  booking(
-    'evt-simi',
-    'Baby shower for Simi',
-    ROSE,
-    ['2026-09-05T13:00:00Z', '2026-09-05T17:00:00Z'],
-    'The Glasshouse at Linden Park, London',
-  ),
-  booking(
-    'evt-halden',
-    'Halden Bank autumn gala',
-    BLUE,
-    ['2026-09-18T18:00:00Z', '2026-09-18T22:30:00Z'],
-    'Marlowe Hall, London',
-  ),
-  booking(
-    'evt-okonkwo',
-    'Okonkwo family reunion',
-    AMBER,
-    ['2026-09-25T15:00:00Z', '2026-09-27T14:00:00Z'],
-    'Calloway House, London',
-    'calledOff',
-  ),
-  booking(
-    'evt-lucia',
-    'Lucia & Mateo’s engagement',
-    GREEN,
-    ['2026-09-26T17:00:00Z', '2026-09-26T22:00:00Z'],
-    'Villa Lucia, London',
-  ),
-  booking(
-    'evt-ngozi',
-    'Ngozi & Emeka’s wedding',
-    VIOLET,
-    ['2026-10-10T13:00:00Z', '2026-10-10T22:30:00Z'],
-    'The Ashcombe Rooms, London',
-  ),
+  booking(SIMI, ROSE),
+  booking(GALA, BLUE),
+  booking(REUNION, AMBER, 'calledOff'),
+  booking(MATEO, GREEN),
+  booking(NGOZI, VIOLET),
 ];
 
 const KITCHEN = 'Give final numbers to the kitchen';

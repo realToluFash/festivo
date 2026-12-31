@@ -386,7 +386,7 @@ describe('searching Events (sc-204075)', () => {
 
   it('waits for a pause in the typing, and not for one after Search is pressed', () => {
     draw('upcomingTab');
-    types('villa');
+    types('studio');
     expect(drawn('tabs')).not.toBeNull();
     wait(299);
     expect(drawn('tabs')).not.toBeNull();
