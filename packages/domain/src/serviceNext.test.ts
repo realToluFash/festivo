@@ -10,7 +10,14 @@ import {
   floorTables,
   withKeptTaps,
 } from './serviceFloor.ts';
-import { canBringAfter, nextRequests, nextView, seatAsks, unsettled } from './serviceNext.ts';
+import {
+  canBringAfter,
+  nextRequests,
+  nextView,
+  openWork,
+  seatAsks,
+  unsettled,
+} from './serviceNext.ts';
 import type { SectionQueueRead } from './serviceQueue.ts';
 import type { GuestRequestRead } from './serviceRequests.ts';
 import type { PlateStage } from './serviceStages.ts';
@@ -721,11 +728,11 @@ describe('asked at the table, on Next (sc-59426)', () => {
       'en',
     );
 
-    expect(view.open.map((one) => (one.kind === 'ask' ? 'ask' : one.request.id))).toEqual([
-      'older',
-      'ask',
-      'newer',
-    ]);
+    expect(
+      openWork(view.requests, view.asks).map((one) =>
+        one.kind === 'ask' ? 'ask' : one.request.id,
+      ),
+    ).toEqual(['older', 'ask', 'newer']);
     expect(view.requests.map((one) => one.id)).toEqual(['older', 'newer']);
   });
 
