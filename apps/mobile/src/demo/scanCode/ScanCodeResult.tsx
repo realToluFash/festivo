@@ -2,7 +2,7 @@ import { type ReactNode, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { MarkSlot } from '../../components/ReplyMark.tsx';
+import { DoorGlyph, MarkSlot } from '../../components/ReplyMark.tsx';
 import { breakableName } from '../../kit/nameBreaks.ts';
 import type { CoverLayout } from '../../components/TodayCover.tsx';
 import { useShellLayout } from '../../components/settingsShell.ts';
@@ -206,7 +206,10 @@ function PersonRow({
       <View style={styles.across}>
         <View style={styles.markAndName}>
           <View style={styles.slot}>
-            {row.mark != null && <MarkSlot kind={row.mark} side={look.mark} />}
+            {row.mark === 'arrived' && <ArrivedMark side={look.mark} />}
+            {row.mark != null && row.mark !== 'arrived' && (
+              <MarkSlot kind={row.mark} side={look.mark} />
+            )}
           </View>
           <View
             style={styles.name}
@@ -249,6 +252,22 @@ function PersonRow({
           </View>
         )}
       </View>
+    </View>
+  );
+}
+
+/** Green in every scheme, as the tick beside Arrived is. */
+function ArrivedMark({ side }: { side: number }) {
+  const box = { width: side, height: side, borderRadius: Math.round(side * 0.25) };
+
+  return (
+    <View
+      style={[styles.door, box]}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      testID="scan.mark.arrived"
+    >
+      <DoorGlyph side={Math.round(side * 0.67)} ink={tokens.colorInkOnDark} />
     </View>
   );
 }
@@ -337,7 +356,9 @@ export function Stop({
   return (
     <View style={styles.stop}>
       {glyph === 'noList' ? (
-        <JewelDisc jewel="topaz" glyph="failed" size={64} glyphSize={28} weight={2.2} />
+        <View style={styles.centred}>
+          <JewelDisc jewel="topaz" glyph="failed" size={64} glyphSize={28} weight={2.2} />
+        </View>
       ) : (
         <View style={[styles.disc, { width: disc, height: disc, borderRadius: disc / 2 }]}>
           <Mark name={glyph} size={mark} ink={tokens.colorAccent} weight={2} />
@@ -413,7 +434,14 @@ const styles = StyleSheet.create({
   undoLine: { minHeight: 30, justifyContent: 'center' },
   undo: { alignSelf: 'flex-start', minHeight: 30, justifyContent: 'center' },
   pressed: { opacity: tokens.opacityPressed },
+  door: {
+    alignSelf: 'center',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: BOARD.colorDone,
+  },
   stop: { gap: 14 },
+  centred: { alignSelf: 'center' },
   disc: {
     alignSelf: 'center',
     alignItems: 'center',

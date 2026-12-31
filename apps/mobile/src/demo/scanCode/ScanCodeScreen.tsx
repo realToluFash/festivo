@@ -126,6 +126,8 @@ export function ScanCodeScreen({
   const placeTop = beside ? (laid.place?.y ?? 0) : headTop + (phone ? (laid.place?.y ?? 0) : 0);
   const noticeTall = laid.notice?.height ?? 0;
   const reserved = door.erased > 0 ? noticeTall : (laid.reserve?.height ?? 0);
+  /** What stands in for the scanner opens under no scan, so a tap on Got it cannot land on it: only a notice that is up keeps it down. */
+  const kept = door.open != null ? reserved : tells ? noticeTall : 0;
   const regionEnd = insets.top + (laid.region?.height ?? 0);
   const hintTall = stacked ? (phone ? null : (laid.hint?.height ?? HINT)) : HINT;
   const finder = finderIn({
@@ -443,13 +445,7 @@ export function ScanCodeScreen({
         pointerEvents="box-none"
         testID="scan.resultAt"
       >
-        {result(
-          resultMost(
-            height,
-            ended ? bar : stacked ? regionEnd : placeTop + (door.list == null ? 0 : reserved),
-            foot,
-          ),
-        )}
+        {result(resultMost(height, ended ? bar : stacked ? regionEnd : placeTop + kept, foot))}
       </View>
       {measured}
     </View>

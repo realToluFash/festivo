@@ -116,7 +116,7 @@ function noticeIs(tall: number) {
 }
 
 const draw = (state: StateKey, language: 'en' | 'es' | 'fr' | 'pt' = 'en') =>
-  act(() => root.render(<ScanCodeDemo state={state} language={language} />));
+  act(() => root.render(<ScanCodeDemo key={state} state={state} language={language} />));
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -384,3 +384,19 @@ it.each(['en', 'es', 'fr', 'pt'] as const)(
     expect(host.textContent).not.toMatch(/checkIn\.|eventsScreen\.|todayScreen\./);
   },
 );
+
+it('marks an arrival with a green door of its own, and nobody before it', () => {
+  draw('guest');
+  expect(find('scan.mark.arrived')).toBeNull();
+  draw('arrived');
+  expect(find('scan.mark.arrived')).not.toBeNull();
+});
+
+it('gives what stands in for the scanner the notice’s place while no notice is up', () => {
+  draw('camera-refused');
+  const alone = Number((find('scan.result') as HTMLElement).dataset['most']);
+  draw('guest');
+  const opened = Number((find('scan.result') as HTMLElement).dataset['most']);
+
+  expect(alone - opened).toBe(190);
+});
