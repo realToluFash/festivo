@@ -46,6 +46,7 @@ import {
   fromNight,
 } from '../deleteAccount/deleteAccountModel.ts';
 import { useDeletion } from '../deleteAccount/useDeletion.ts';
+import { InSpanish } from '../InSpanish.tsx';
 import { SAMPLE } from '../samples.ts';
 import {
   type AccountScreen,
@@ -63,6 +64,7 @@ import {
   type NumberStart,
   numberRefusal,
   PART_CODE,
+  PROMOTE_SENDING_MS,
   sampleContinue,
   type Verifying,
   WRONG_CODE,
@@ -96,13 +98,16 @@ export function AccountSection() {
   const name = accountStateOf(state);
   const starts = useStarts();
 
-  return (
+  const start = accountStart(name, t);
+  const page = (
     <AccountPage
       key={`${name}:${starts}:${state ?? ''}`}
-      start={accountStart(name, t)}
+      start={start}
       deleting={deleteStart(state ?? '')}
     />
   );
+
+  return start.spanish ? <InSpanish>{page}</InSpanish> : page;
 }
 
 function AccountPage({ start, deleting }: { start: AccountStart; deleting: Flow | null }) {
@@ -120,6 +125,7 @@ function AccountPage({ start, deleting }: { start: AccountStart; deleting: Flow 
   const [said, setSaid] = useState(start.said);
   const [opened, setOpened] = useState(start.opened);
   const [ask, setAsk] = useState(start.ask);
+  const [promoting, setPromoting] = useState(start.promoting === 'held');
   const [screen, setScreen] = useState<AccountScreen | null>(start.screen);
   const [verifying, setVerifying] = useState<Verifying | null>(start.verifying);
   const [draft, setDraft] = useState<NumberStart | null>(start.draft);
@@ -216,6 +222,22 @@ function AccountPage({ start, deleting }: { start: AccountStart; deleting: Flow 
     const shown = rows.find((row) => row.id === id)?.shown ?? '';
     if (kind === 'email') done(promotedWords(kind, shown, t));
     else doneAtOnce(promotedWords(kind, shown, t));
+  }
+
+  function promote(sendingSaid: () => Promise<void>): void {
+    if (start.promoting == null) {
+      setAsk(null);
+      show('confirm', 'promote');
+      return;
+    }
+    setPromoting(true);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      void sendingSaid().then(() => {
+        setPromoting(false);
+        if (openedRow != null) makePrimary('email', openedRow.id);
+      });
+    }, PROMOTE_SENDING_MS);
   }
 
   function remove(kind: ContactKind, row: Contact, atOnce: boolean): void {
@@ -340,13 +362,18 @@ function AccountPage({ start, deleting }: { start: AccountStart; deleting: Flow 
         keep={{
           label: t('contacts.promoteKeep', { old: primaryEmail }),
           testID: 'account.promote.keep',
+          off: promoting,
         }}
-        confirm={{ label: t('contacts.promoteConfirm'), testID: 'account.promote.confirm' }}
-        onKeep={() => setAsk(null)}
-        onConfirm={() => {
-          setAsk(null);
-          show('confirm', 'promote');
+        confirm={{
+          label: t('contacts.promoteConfirm'),
+          testID: 'account.promote.confirm',
+          busy: promoting ? t('contacts.promoting') : undefined,
+          busyWords: t('contacts.promoting'),
         }}
+        onKeep={() => {
+          if (!promoting) setAsk(null);
+        }}
+        onConfirm={promote}
         testID="account.promote"
       />
       <Ask

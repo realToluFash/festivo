@@ -1192,6 +1192,16 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         href: '/demo/settings/account?state=promote',
       },
       {
+        title: 'Your account · make primary? · long address',
+        what: 'In Spanish: Conservar wraps; Hacerla principal sends for 3 s',
+        href: '/demo/settings/account?state=promoteLong',
+      },
+      {
+        title: 'Your account · make primary? · long address, sending',
+        what: 'In Spanish: held on Haciendo principal…',
+        href: '/demo/settings/account?state=promoteLongPending',
+      },
+      {
         title: 'Your account · confirm it’s you',
         what: 'Password and code, after the Ask',
         href: '/demo/settings/account?state=confirm',

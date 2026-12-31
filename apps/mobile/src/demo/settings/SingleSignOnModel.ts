@@ -88,6 +88,8 @@ const OIDC_TYPED: Typed = {
   clientId: OIDC_CLIENT,
   secret: OIDC_SECRET,
 };
+/** Within the 40 characters a name may have, and long enough to wrap Remove in the widest question dialog. */
+export const LONG_NAME = 'Okta for the Manchester weddings company';
 const TOO_LONG = 'Okta single sign-on for the Ire Events London office';
 
 export const FIELDS: Record<Protocol, readonly FieldKey[]> = {
@@ -508,6 +510,7 @@ export const SSO_STATES = [
   'required_on',
   'change_confirm',
   'remove_confirm',
+  'remove_confirm_long',
   'remove_refused',
   'removed',
   'no_domain',
@@ -629,6 +632,8 @@ export function ssoStart(
       return start({ ...on, ask: 'change' });
     case 'remove_confirm':
       return start({ ...on, ask: 'remove' });
+    case 'remove_confirm_long':
+      return start({ ...on, provider: { ...OKTA, name: LONG_NAME }, ask: 'remove' });
     case 'remove_refused':
       return start({ ...required, refusal: 'remove' });
     case 'removed':

@@ -24,7 +24,7 @@ import {
   WRONG_CODE,
   ZONE_TYPED,
 } from './AccountModel.ts';
-import { EMAILS, PHONES, SECOND_EMAIL, SECOND_PHONE } from './AccountSample.ts';
+import { EMAILS, LONG_EMAIL, PHONES, SECOND_EMAIL, SECOND_PHONE } from './AccountSample.ts';
 
 beforeAll(() =>
   init({
@@ -39,7 +39,7 @@ const start = (state: (typeof ACCOUNT_STATES)[number]) => accountStart(state, t)
 
 describe('a state link', () => {
   it('opens the state it names, and the page at rest for anything else', () => {
-    expect(ACCOUNT_STATES).toHaveLength(32);
+    expect(ACCOUNT_STATES).toHaveLength(34);
     expect(accountStateOf('verifyPhoneExpired')).toBe('verifyPhoneExpired');
     expect(accountStateOf('done')).toBe('rest');
     expect(accountStateOf(undefined)).toBe('rest');
@@ -76,6 +76,25 @@ describe('a state link', () => {
     expect(start('promote').ask).toBe('promote');
     expect(start('remove').ask).toBe('remove');
     expect(start('confirm')).toMatchObject({ ask: null, screen: 'confirm' });
+  });
+
+  it('opens Make it primary in Spanish over a long primary address, before it sends and held while it does', () => {
+    for (const [state, promoting] of [
+      ['promoteLong', 'sends'],
+      ['promoteLongPending', 'held'],
+    ] as const) {
+      expect(start(state)).toMatchObject({
+        ask: 'promote',
+        opened: SECOND_EMAIL_ID,
+        spanish: true,
+        promoting,
+      });
+      expect(start(state).emails.map((row) => [row.shown, row.primary, row.verified])).toEqual([
+        [LONG_EMAIL, true, true],
+        [SECOND_EMAIL, false, true],
+      ]);
+    }
+    expect(start('promote')).toMatchObject({ spanish: false, promoting: null });
   });
 
   it('opens verify on the second address at each stage', () => {
