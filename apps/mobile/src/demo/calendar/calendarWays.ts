@@ -1,32 +1,27 @@
 import { firstAndLastDay, formatEventClock } from '@soirely/domain';
 
-import { eventHref } from '../events/EventsModel.ts';
-import { sampleEvent } from '../events/EventsSample.ts';
-import { withFrom } from '../events/opener.ts';
-import { overviewNow } from '../overviewStages/overviewWay.ts';
-import type { CalEvent } from './calendarSample.ts';
+import type { Can } from '../eventsHome/eventsHomeRules.ts';
+import { EFE, FRESH, HOST } from '../eventsHome/eventsHomeStates.ts';
+import { seenOf } from '../eventsHome/eventsHomeTold.ts';
+import { noPage, overviewWay } from '../eventsHome/eventsHomeWays.ts';
+import type { FromList } from '../overviewStages/overviewStagesVisit.ts';
+import { listedAs } from './calendarOpens.ts';
+import type { CalEvent, Diary } from './calendarSample.ts';
 import { shortDay } from './calendarSpeech.ts';
 import type { Row } from './dayRules.ts';
 
-export type Way = { href: string } | { says: string };
+/** `seen` is the event as its own pages have it, at Calendar's minute. */
+export type Way = { href: string; seen?: ReturnType<typeof seenOf> } | { says: string };
 
-const daysOf = (event: { startsAt: string; endsAt: string }, timeZone: string) => {
-  const { firstDay, lastDay } = firstAndLastDay({ ...event, timeZone });
-
-  return `${firstDay} ${lastDay}`;
-};
-
-/** The events' demo keeps other dates and venues under some of the same ids: a page of one of those is another booking's. */
-export function hasPage(event: CalEvent): boolean {
-  const held = sampleEvent(event.id);
-
-  return (
-    held != null &&
-    held.status === event.kept &&
-    (held.venue?.place ?? null) === event.place &&
-    daysOf(held, held.timeZone) === daysOf(event, event.zone)
-  );
+/** What a row is pressed on. */
+export interface PressedOn {
+  diary: Diary;
+  now: Date;
+  creates: boolean;
 }
+
+/** The state of Events that has the same bookings, for a link opened with nothing before it. */
+export const AS_ON_EVENTS: FromList = { state: 'upcomingTab' };
 
 /** Two bookings can have one name, so the venue and the hour are said with it. */
 function told({ name, place, startsAt, endsAt, zone }: CalEvent): string {
@@ -38,15 +33,22 @@ function told({ name, place, startsAt, endsAt, zone }: CalEvent): string {
     .join(', ');
 }
 
-export function eventWay(event: CalEvent, now: Date): Way {
-  if (!hasPage(event)) return { says: `The demo has no page for ${told(event)}.` };
+export function eventWay(event: CalEvent, { diary, now, creates }: PressedOn): Way {
+  const can: Can = creates ? HOST : EFE;
+  const listed = listedAs(event, diary, now);
+  if (listed == null) return { says: `The demo has no page for ${told(event)}.` };
+  const why = noPage(listed, can);
+  if (why != null) return { says: why };
 
-  return { href: overviewNow(event, now) ?? withFrom(eventHref(event.id), 'calendar') };
+  return {
+    href: overviewWay(listed, AS_ON_EVENTS.state),
+    seen: seenOf(listed, { now, reads: FRESH, can }),
+  };
 }
 
-export function wayOf(row: Row, now: Date): Way {
+export function wayOf(row: Row, on: PressedOn): Way {
   if (row.kind === 'meeting') return { href: `/demo/consultations?state=${row.meeting.opens}` };
-  if (row.kind === 'event') return eventWay(row.event, now);
+  if (row.kind === 'event') return eventWay(row.event, on);
 
   return { says: `The demo has no schedule for ${told(row.milestone.event)}.` };
 }

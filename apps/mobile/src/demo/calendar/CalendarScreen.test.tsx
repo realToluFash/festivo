@@ -3,6 +3,7 @@ import { type ReactNode, type RefObject, act, useLayoutEffect } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+import { visitNow } from '../overviewStages/overviewStagesVisit.ts';
 import { CalendarScreen } from './CalendarScreen.tsx';
 import type { StateName } from './calendarStates.ts';
 import type { Row } from './dayRules.ts';
@@ -284,7 +285,7 @@ it('opens what a row is of', () => {
   press('2026-11-02');
   press('meeting');
   expect(went).toEqual([
-    '/demo/overview-stages?state=planning',
+    '/demo/overview-stages?event=evt-wed-4&list=upcomingTab',
     '/demo/consultations?state=oneEarly',
   ]);
   expect(told).toEqual([]);
@@ -312,11 +313,17 @@ it('says so of an event of the sidebar too', () => {
   expect(went).toEqual([]);
 });
 
-it('opens an event of the sidebar: the wedding’s approved Overview, and the older page of another', () => {
+it('opens an event of the sidebar, and keeps one visit through them', () => {
   open('month', 'landscape');
   press('side.evt-wed-4');
   press('side.evt-draft-4');
-  expect(went).toEqual(['/demo/overview-stages?state=planning', '/event/evt-draft-4/']);
+  expect(went).toEqual([
+    '/demo/overview-stages?event=evt-wed-4&list=upcomingTab',
+    '/demo/overview-stages?event=evt-draft-4&list=upcomingTab',
+  ]);
+  const { list, events } = visitNow();
+  expect(list).toEqual({ state: 'upcomingTab' });
+  expect(Object.keys(events)).toEqual(['evt-wed-4', 'evt-draft-4']);
 });
 
 it('gives the reader back to Subscribe when its sheet closes', () => {
