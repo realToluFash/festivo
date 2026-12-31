@@ -839,11 +839,11 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorControlBorder,
   },
   // Its hairline shows only while the content is scrolled from its top, so the cut reads as more above.
+  // Unpainted: the frame does not clip, so a fill here squares off its rounded corners.
   strip: {
     height: SHEET_GRABBER_STRIP,
     borderBottomWidth: 1,
-    borderBottomColor: tokens.colorCard,
-    backgroundColor: tokens.colorCard,
+    borderBottomColor: 'transparent',
   },
   stripScrolled: { borderBottomColor: tokens.colorBorder },
 });
