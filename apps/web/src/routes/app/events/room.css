@@ -705,6 +705,19 @@
   width: 10.6875rem;
 }
 
+/* sc-215199: Behind and its minutes are longer in Spanish and Portuguese. English needs the width above, or the names under On it wrap. :where keeps these below the rule that hides the heading in List's blocks. */
+.sr-table:where([data-behind='minutes']:lang(pt)) th:nth-child(4) {
+  width: 10.75rem;
+}
+
+.sr-table:where([data-behind='minutes']:lang(es)) th:nth-child(4) {
+  width: 10.8125rem;
+}
+
+.sr-table:where([data-behind='hundreds']:is(:lang(es), :lang(pt))) th:nth-child(4) {
+  width: 11.1875rem;
+}
+
 .sr-fit {
   container: sr-room / inline-size;
 }
