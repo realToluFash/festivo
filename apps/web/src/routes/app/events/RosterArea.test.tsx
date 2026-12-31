@@ -2866,6 +2866,36 @@ describe('The staffing erased while the Roster is open (sc-213640)', () => {
     expect(within(panel('Add a person')).getByRole('alert')).toBe(notice);
   });
 
+  it.each(['Add a person', 'Edit'])(
+    'puts away a refused %s and shows the Roster when Close reads a plan that is not erased (sc-222947)',
+    async (way) => {
+      const refuse = () => problem('staffing_erased', 409);
+      const roster = await opened({
+        'POST /api/events/ev_1/staff': refuse,
+        'PUT /api/events/ev_1/staff/kunle': refuse,
+      });
+      await openForm(way);
+      type('Funmi Bakare');
+      const form = document.getElementById('rs-f-name')?.closest('aside') as HTMLElement;
+      fireEvent.click(form.querySelector('.mn-panel-foot .is-primary') as HTMLElement);
+      const alert = await screen.findByRole('alert');
+      expect(alert.textContent).toBe(NOTICE);
+      waitingHeading();
+
+      const refused = alert.closest('aside') as HTMLElement;
+      fireEvent.click(within(refused).getAllByRole('button', { name: 'Close' }).at(-1)!);
+
+      await waitFor(() =>
+        expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 })),
+      );
+      expect(screen.queryByText(NOTICE)).toBeNull();
+      expect(screen.queryByRole('heading', { name: ERASED })).toBeNull();
+      expect(document.getElementById('rs-f-name')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Kunle Ajayi' })).toBeDefined();
+      expect(roster.saves()).toHaveLength(1);
+    },
+  );
+
   it('never draws the people back when an earlier press is answered after the erasure', async () => {
     let answer: (response: Response) => void = () => undefined;
     let reread: () => Response | Promise<Response> = () => json(OPEN);
