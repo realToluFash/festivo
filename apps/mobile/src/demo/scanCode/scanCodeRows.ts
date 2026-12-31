@@ -50,7 +50,7 @@ export function partyOf(door: Door, speech: Speech): Party | null {
   return {
     rows: peopleOf(speech.i18n.t, before, found, open.twice, speech.locale).map((person) => {
       const mine = door.recorded.includes(person.id) ? (arrivals.get(person.id) ?? null) : null;
-      const waits = mine != null && door.waiting.some((one) => one.guestId === person.id);
+      const waits = door.waiting.some((one) => one.guestId === person.id);
 
       return {
         ...person,

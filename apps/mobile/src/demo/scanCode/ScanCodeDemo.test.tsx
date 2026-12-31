@@ -262,7 +262,7 @@ describe.each(LAYOUTS)('a press stays where it began, %s', (layout) => {
     expect(find('scan.result')).toBeNull();
   });
 
-  it('a second tap on Got it, or one held as a code is read, leaves the party alone', () => {
+  it('a tap on Got it held as a code is read leaves the party alone', () => {
     draw('erased');
     settle();
     const held = find('scan.erased.gotIt');
@@ -274,6 +274,23 @@ describe.each(LAYOUTS)('a press stays where it began, %s', (layout) => {
     expect(seen('scan.erased')).toBe(false);
     expect(find('scan.result')).not.toBeNull();
     expect(arrivedOn()).toBe(0);
+  });
+
+  it('a second tap on Got it does not check in whoever moved up under it', () => {
+    draw('erased-party');
+    settle();
+    const before = count();
+    press('scan.erased.gotIt');
+    const under = [...host.querySelectorAll('[data-testid^="scan.checkIn."]')];
+    under.forEach(press);
+
+    expect(under).not.toHaveLength(0);
+    expect(seen('scan.erased')).toBe(false);
+    expect(count()).toBe(before);
+
+    settle();
+    press(under[0] ?? null);
+    expect(count()).not.toBe(before);
   });
 
   it('a press held on Undo is dropped once another device has recorded them', () => {
@@ -348,6 +365,18 @@ describe.each(LAYOUTS)('offline and back, %s', (layout) => {
     expect(find('scan.offline')).toBeNull();
     expect(find('scan.refused')?.textContent).toContain('Check-in was closed when you marked');
     expect(heard.at(-1)).toContain('Arrival not recorded');
+  });
+
+  it('stays offline once the result a refusal belongs to is closed', () => {
+    draw('offline-closed');
+    settle();
+    press('scan.next');
+    settle();
+    nextCode();
+
+    expect(seen('scan.offline')).toBe(true);
+    expect(count()).toContain('262');
+    expect(find('scan.result')?.textContent).toContain('Alhaji Musa Bello');
   });
 
   it('names nobody for an erased guest, and counts a second refusal in the same notice', () => {

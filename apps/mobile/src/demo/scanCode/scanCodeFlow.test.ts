@@ -13,7 +13,7 @@ import {
 } from './scanCodeFlow.ts';
 import { partyOf, saidOfOpen } from './scanCodeRows.ts';
 import { GUESTS, codeOf, idOf } from './scanCodeSample.ts';
-import { STATE_KEYS, type StateKey, startOf, stepped } from './scanCodeStates.ts';
+import { STATE_KEYS, type StateKey, startOf, stepped, stepsLeft } from './scanCodeStates.ts';
 
 const speech = speechIn('en');
 const attended = (door: Door) => shownList(door)?.count.attended;
@@ -67,6 +67,18 @@ describe('a scan at the door', () => {
   });
 });
 
+it('says an arrival still waits when its code is read again', () => {
+  const again = read(at('offline-ready'), codeOf(GUESTS.anjali));
+
+  expect(rows(again)[0]).toMatchObject({
+    line: 'Arrived at 19:07 · Kelechi Obi · Waiting to sync',
+    arrivedAt: null,
+    checksIn: false,
+  });
+  expect(partyOf(again, speech)?.nothingNew).toBe(true);
+  expect(rows(reconnects(again))[0]?.line).toBe('Arrived at 19:07 · Kelechi Obi');
+});
+
 describe('back online', () => {
   const answered = (key: StateKey) => {
     const { door, steps } = startOf(key);
@@ -118,6 +130,16 @@ describe('back online', () => {
     expect(rows(two)).toEqual(rows(door));
     expect(gotIt(two).open).toBe(two.open);
     expect(gotIt(two).erased).toBe(0);
+  });
+
+  it('brings no refusal once its result is closed', () => {
+    const { door, steps } = startOf('offline-closed');
+    const closed = next(door, door.scans);
+
+    expect(stepsLeft(door, steps)).toEqual(steps);
+    expect(stepsLeft(closed, steps)).toEqual([]);
+    expect(stepsLeft(read(closed, codeOf(GUESTS.jamal)), steps)).toEqual([]);
+    expect(stepsLeft(undo(door, door.scans, anjali), steps)).toEqual(steps);
   });
 
   it('never keeps a refused arrival waiting', () => {

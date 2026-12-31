@@ -7,6 +7,7 @@ import {
   next,
   read,
   reconnects,
+  resultShows,
 } from './scanCodeFlow.ts';
 import { GUESTS, type Known, ME, NOBODYS, at, codeOf, doorList, idOf } from './scanCodeSample.ts';
 
@@ -49,6 +50,17 @@ export function stepped(door: Door, step: Step): Door {
       return { ...door, camera: 'ready' };
   }
 }
+
+/** A refusal with its result closed has no notice drawn yet, so the control never brings one. */
+export const stepsLeft = (door: Door, steps: readonly Step[]): readonly Step[] =>
+  steps.filter(
+    (step) =>
+      !('answers' in step) ||
+      !door.waiting.some(
+        ({ guestId }) =>
+          answersOf(step.answers ?? {})[guestId] === 'closed' && !resultShows(door, guestId),
+      ),
+  );
 
 const READY: Door = {
   now: at('18:45'),

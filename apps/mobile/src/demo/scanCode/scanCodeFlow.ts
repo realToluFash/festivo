@@ -78,6 +78,8 @@ function personIn(door: Door, id: string) {
   return [party.guest, ...party.companions].find((one) => one.id === id) ?? null;
 }
 
+export const resultShows = (door: Door, id: string) => personIn(door, id) != null;
+
 function withArrival(list: CheckIn, id: string, arrival: Arrival | null): CheckIn {
   const placed = <T extends { id: string; arrival: Arrival | null }>(person: T): T =>
     person.id === id ? { ...person, arrival } : person;
@@ -130,8 +132,7 @@ function answered(door: Door, { guestId, at: tapped, by }: WaitingArrival, answe
   if (door.list == null) return door;
   const left = { ...door, waiting: unwait(door.waiting, guestId) };
   const recorded = door.recorded.filter((one) => one !== guestId);
-  const open =
-    door.open?.kind === 'guest' && personIn(door, guestId) != null ? door.open : undefined;
+  const open = door.open?.kind === 'guest' && resultShows(door, guestId) ? door.open : undefined;
 
   switch (answer) {
     case 'later':

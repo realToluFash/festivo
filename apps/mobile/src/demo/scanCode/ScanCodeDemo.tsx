@@ -19,7 +19,7 @@ import { type Acts, ScanCodeScreen } from './ScanCodeScreen.tsx';
 import { type Door, checkIn, gotIt, next, readsOn, undo } from './scanCodeFlow.ts';
 import { partyOf, saidOfOpen } from './scanCodeRows.ts';
 import { GUESTS, NOBODYS, codeOf } from './scanCodeSample.ts';
-import { ROUND, type StateKey, type Step, startOf, stepped } from './scanCodeStates.ts';
+import { ROUND, type StateKey, type Step, startOf, stepped, stepsLeft } from './scanCodeStates.ts';
 
 const CONTROL: Record<Step['do'], string> = {
   read: 'Next code',
@@ -55,7 +55,10 @@ function Scanner({ state }: { state: StateKey }) {
   const phone = useShellLayout() === 'phone';
   const { bottom } = useSafeAreaInsets();
   const [tap] = useState(repeatedTap);
-  const [{ door, steps, round }, setRun] = useState(() => ({ ...startOf(state), round: 0 }));
+  const [{ door, steps: listed, round }, setRun] = useState(() => ({
+    ...startOf(state),
+    round: 0,
+  }));
   const [told, setTold] = useState<string | null>(null);
   const [said, setSaid] = useState(() => ({
     words:
@@ -89,15 +92,13 @@ function Scanner({ state }: { state: StateKey }) {
       tap.began();
       setRun((run) => ({ ...run, door: gotIt(run.door) }));
     },
-    next: (scan) => {
-      press((now) => next(now, scan), t('checkIn.scan.pointAtCode'));
-      tap.began();
-    },
+    next: (scan) => press((now) => next(now, scan), t('checkIn.scan.pointAtCode')),
     checkIn: (scan, id) =>
       press((now) => checkIn(now, scan, id), t('checkIn.arrivedName', { name: nameOf(id) })),
     undo: (scan, id) => press((now) => undo(now, scan, id), t('checkIn.undone')),
   };
 
+  const steps = stepsLeft(door, listed);
   const ahead = [...steps, ...ROUND.slice(round % ROUND.length), ...ROUND];
   const [upcoming] = ahead;
   const nextRead = ahead.find((step) => step.do === 'read');

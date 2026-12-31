@@ -23,7 +23,10 @@ const SAYS: Readonly<Record<StateKey, readonly [title: string, what: string]>> =
   'erased-party': ['A guest was erased, a party open', 'The notice keeps its own place'],
   erased: ['A guest was erased, no result open', 'The camera goes on reading'],
   'got-it': ['After Got it', 'Nothing takes its place'],
-  'offline-closed': ['Offline, then not recorded', 'The count is corrected with it'],
+  'offline-closed': [
+    'Offline, then not recorded',
+    'The count is corrected with it. Scan the next code first and it stays offline: the notice for that is not built',
+  ],
   'not-recorded': ['Back online: arrival not recorded', 'Why, and whom to ask'],
   ended: ['Access ended', 'The arrivals never confirmed, and one way out'],
 };
