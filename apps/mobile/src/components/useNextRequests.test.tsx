@@ -32,7 +32,8 @@ let shown = { requests: [water(), spoon], here: true };
 let answers: ((answer: string) => void)[] = [];
 const said: string[] = [];
 const announce = (words: string) => void said.push(words);
-const send = () => new Promise<never>((done) => answers.push(done as (answer: string) => void));
+const send = () =>
+  new Promise<never>((done) => answers.push(done as unknown as (answer: string) => void));
 const floor = {
   takeRequest: send as () => Promise<RequestTaken>,
   finishRequest: send as () => Promise<RequestClosing>,
