@@ -133,15 +133,16 @@ function MenuPicks({ start, onReset }: { start: MenuStart; onReset: () => void }
   const writeButton = useRef<ViewInstance>(null);
   const waitingHead = useRef<TextHandle>(null);
   const waitingRow = useRef<ViewInstance>(null);
-  const [landed, setLanded] = useState(0);
+  const [landed, setLanded] = useState<{ clear: number } | null>(null);
+  const clear = insets.bottom + tokens.space3xl;
 
   if (writing && thread == null && m.thread != null) setThread(m.thread.id);
 
   /** On the button, or on the heading once the button has gone (WCAG 2.2 SC 2.4.3). */
   useEffect(() => {
-    if (landed === 0) return undefined;
+    if (landed == null) return undefined;
     const wait = setTimeout(() => {
-      bringIntoView(waitingRow.current, scroller.current, tokens.space3xl, false);
+      bringIntoView(waitingRow.current, scroller.current, landed.clear, false);
       moveScreenReaderFocus(writeButton.current ?? waitingHead.current);
     }, BACK_ON_LIST_MS);
 
@@ -156,7 +157,7 @@ function MenuPicks({ start, onReset }: { start: MenuStart; onReset: () => void }
     setSaid([]);
     if (leads.length === 0) {
       setWorld(now);
-      setLanded((n) => n + 1);
+      setLanded({ clear });
       return;
     }
     if (start.finishes === 'while') setWorld(allAnswered(now));
@@ -167,8 +168,8 @@ function MenuPicks({ start, onReset }: { start: MenuStart; onReset: () => void }
   const backToList = useCallback(() => {
     dispatch({ type: 'open', open: null });
     setWriting(false);
-    setLanded((n) => n + 1);
-  }, []);
+    setLanded({ clear });
+  }, [clear]);
 
   useEffect(
     () => () => {
@@ -297,7 +298,7 @@ function MenuPicks({ start, onReset }: { start: MenuStart; onReset: () => void }
         contentContainerStyle={[
           styles.body,
           kind === 'phone' ? styles.bodyPhone : styles.bodyTablet,
-          { paddingBottom: insets.bottom + tokens.space3xl },
+          { paddingBottom: clear },
         ]}
         refreshControl={
           hasMenu && !loading ? (
