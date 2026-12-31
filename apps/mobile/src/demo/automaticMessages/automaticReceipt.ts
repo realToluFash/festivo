@@ -90,8 +90,31 @@ function linesTo(setup: Setup, sent: Sent, guest: Guest): GuestMessageDelivery[]
     ...(then.mobile ? [] : (['sms'] as const)),
   ].filter((channel) => !again.some((one) => (one.channel === 'email') === (channel === 'email')));
   if (again.length > 0) return [...again, ...lacked.map((channel) => line(channel, none))];
+  if (!isWent(sent))
+    return whyNot(sent.channels, then).map((one) => line(one.channel, { ...none, ...one }));
 
   return [line('email', { ...none, lackedPhone: !then.mobile })];
+}
+
+type Why = Pick<GuestMessageDelivery, 'channel' | 'reason'> & { lackedPhone?: boolean };
+
+/** Why none of the channels a planner chose tells this guest, as the API records it for each. */
+function whyNot(channels: readonly Channel[], { email, mobile }: Guest): Why[] {
+  const byEmail: Why =
+    email == null
+      ? { channel: 'email', reason: 'no_address', lackedPhone: !mobile }
+      : { channel: 'email', reason: 'unsubscribed' };
+  const byWhatsApp: Why = {
+    channel: 'whatsapp',
+    reason: mobile ? 'no_whatsapp_consent' : 'no_address',
+  };
+
+  return channels.flatMap((channel) => {
+    if (channel === 'email') return [byEmail];
+    if (channel === 'sms') return [{ channel, reason: 'no_address' }];
+
+    return channels.includes('sms') ? [] : [byWhatsApp];
+  });
 }
 
 /** Every line of what a message came to, guest by guest. All the counts of who it reached are counts of this. */
@@ -101,13 +124,32 @@ export function deliveriesOf(setup: Setup, sent: Sent): GuestMessageDelivery[] {
   );
 }
 
+/** Whom only their email address was missing for: nobody tried their phone. */
+export const noEmailIn = (sent: Sent, deliveries: readonly GuestMessageDelivery[]): string[] =>
+  deliveries
+    .filter((one) => isWent(sent) || (emailAlone(sent) && one.lackedPhone === false))
+    .map(({ guestId }) => guestId);
+
+const emailAlone = ({ channels }: Written) => channels.length === 1 && channels[0] === 'email';
+
+/** Whom a message went to by no channel at all: it is on their page. */
+export function untoldBy(setup: Setup, sent: Sent): { guestId: string; name: string }[] {
+  if (isWent(sent) || sent.channels.length > 0) return [];
+
+  return byName(setup.guests.filter(({ id }) => sent.to.includes(id))).map(({ id, name }) => ({
+    guestId: id,
+    name,
+  }));
+}
+
 export function reachedBy(setup: Setup, sent: Sent): WhoItReached<GuestMessageDelivery> {
   const deliveries = deliveriesOf(setup, sent);
 
   return whoItReached(deliveries, {
     now: nowOf(setup),
     ...(sent.told && { told: sent.told }),
-    ...(isWent(sent) && { noEmail: deliveries.map(({ guestId }) => guestId) }),
+    noEmail: noEmailIn(sent, deliveries),
+    untold: untoldBy(setup, sent),
   });
 }
 

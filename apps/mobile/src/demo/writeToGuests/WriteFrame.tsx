@@ -260,10 +260,14 @@ function Framed({
           <View style={styles.grow}>{children}</View>
         </BandOver>
       </ListSpeech>
-      {phone && !bare && (
+      {phone && (over != null || !bare) && (
         <>
           <TabFade {...(over != null && { image: over.image })} />
           {over?.children}
+        </>
+      )}
+      {phone && !bare && (
+        <>
           <EventBar
             bottom={tabBarFoot(insets.bottom)}
             at={AREA_WORDS[area]}
@@ -282,7 +286,7 @@ function Framed({
     </View>
   );
   const page = (
-    <PhoneFoot tall={!phone ? null : bare ? 0 : (over?.tall ?? FOOT_FADE)}>{drawn}</PhoneFoot>
+    <PhoneFoot tall={!phone ? null : (over?.tall ?? (bare ? 0 : FOOT_FADE))}>{drawn}</PhoneFoot>
   );
 
   if (phone) return page;

@@ -119,6 +119,7 @@ describe('a scheduled message in the box', () => {
     reached: 0,
     told: [],
     waits: [],
+    outcome: null,
     turn: 0,
     cameFrom: { written: written(part), draft: null, scheduled: null },
   });

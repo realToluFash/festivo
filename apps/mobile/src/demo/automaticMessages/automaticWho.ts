@@ -21,7 +21,6 @@ import {
   whoView,
 } from '../../kit/whoReached.ts';
 import { rowTo } from '../writeToGuests/writeLines.ts';
-import { COMING } from '../writeToGuests/writeStates.ts';
 import { channelsWords, nameOf, sentWords } from './automaticLines.ts';
 import { channelsGone, reachOf } from './automaticPaid.ts';
 import {
@@ -29,7 +28,9 @@ import {
   canBeTold,
   deliveriesOf,
   sentAt,
+  noEmailIn,
   sentOf,
+  untoldBy,
   updatesTo,
 } from './automaticReceipt.ts';
 import { type Setup, nowOf } from './automaticRules.ts';
@@ -123,9 +124,9 @@ export function whoPageOf(
       deliveries,
       told,
       textable: [],
-      untold: [],
+      untold: untoldBy(setup, sent),
       updated: Object.fromEntries(guests.map((guest) => [guest.id, updatesTo(sent, guest)])),
-      ...(before && { noEmailGuests: deliveries.map(({ guestId }) => guestId) }),
+      noEmailGuests: noEmailIn(sent, deliveries),
       recoveryGuests: canBeTold(setup, sent),
     },
     {
@@ -174,11 +175,11 @@ export function whoPageOf(
       'title' in sent
         ? sent.title
         : t('eventMessages.automatic.sentTitle', { name: nameOf(t, sent.message) }),
-    under: before
+    under: !('title' in sent)
       ? under
       : [
-          rowTo(t, COMING, []).shown,
-          under,
+          rowTo(t, sent.audience, sent.saved).shown,
+          ...(under === '' ? [] : [under]),
           `${formatEventDate(at, zone, locale, false)}, ${formatEventClock(at, zone, locale)}`,
         ].join(' · '),
     sentOn: 'day' in sent ? sentWords(speech, reachOf(setup, sent)) : null,
@@ -221,6 +222,6 @@ export function whoPageOf(
       guests: people.map((person) => guestOf(group, person)),
     })),
     empty: view.sections.length > 0 || empty == null ? null : t(empty),
-    foot: !before ? null : view.resend > 0 ? 'resend' : looks ? 'readOnly' : null,
+    foot: view.resend > 0 ? 'resend' : looks ? 'readOnly' : null,
   };
 }

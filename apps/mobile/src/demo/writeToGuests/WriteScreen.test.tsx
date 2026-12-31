@@ -12,10 +12,12 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
+import type { WhoReached } from '../automaticMessages/AutomaticWho.tsx';
 import type { Composer } from './WriteComposer.tsx';
 import type { WriteFrame } from './WriteFrame.tsx';
 import { WriteScreen } from './WriteScreen.tsx';
-import type { Act, Flow, Message } from './writeFlow.ts';
+import type { MessagePage } from './WriteMessage.tsx';
+import type { Act } from './writeFlow.ts';
 import type { StateKey } from './writeStates.ts';
 
 interface ScrollProps {
@@ -126,6 +128,24 @@ vi.mock('../automaticMessages/AutomaticPane.tsx', () => ({
   AutomaticPane: () => null,
 }));
 vi.mock('../automaticMessages/AutomaticSummary.tsx', () => ({ AutomaticSummary: () => null }));
+vi.mock('../automaticMessages/AutomaticWho.tsx', () => ({
+  WhoReached: ({ automatic, page, onMessage }: ComponentProps<typeof WhoReached>) => (
+    <>
+      <p data-testid="report">{`${page.title}, ${page.reached}`}</p>
+      <button
+        data-testid="tell"
+        onClick={() => {
+          const guest = page.groups[0]?.guests[0]?.id ?? '';
+          automatic.act({ do: 'who', act: { do: 'press', pressed: 'tell', guest } });
+        }}
+      />
+      <button data-testid="toMessage" onClick={onMessage} />
+    </>
+  ),
+}));
+vi.mock('../automaticMessages/AutomaticWhoFoot.tsx', () => ({
+  useWhoFoot: () => ({ room: 0, foot: null }),
+}));
 vi.mock('../events/Route.tsx', () => ({ EventsShell: Drawn }));
 vi.mock('../coverEditor/CoverEditorKit.tsx', () => ({ LOOK: {} }));
 vi.mock('../layerHooks.ts', () => ({
@@ -176,13 +196,13 @@ vi.mock('./WriteMessage.tsx', () => ({
   MessagePage: ({
     message,
     act: go,
-  }: {
-    message: Message;
-    flow: Flow;
-    act: (one: Act) => void;
-  }) => (
+    whoRef,
+    onWho,
+  }: Pick<ComponentProps<typeof MessagePage>, 'message' | 'act' | 'whoRef' | 'onWho'>) => (
     <>
       <p data-testid="state">{`${message.state} ${message.waits.length}`}</p>
+      <p data-testid="reached">{message.reached}</p>
+      <button data-testid="who" ref={whoRef as Ref<never>} onClick={onWho} />
       <button data-testid="sendNow" onClick={() => go({ do: 'sendNow', id: message.id })} />
     </>
   ),
@@ -265,6 +285,40 @@ describe('a scheduled message sent with Send now', () => {
     touch();
 
     expect(laidOutAnew()).toBe(0);
+  });
+});
+
+describe.each(['phone', 'landscape'])('who a message reached, on %s', (layout) => {
+  const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+  const sentOne = () => {
+    seen.layout = layout;
+    open('counting');
+    for (let second = 0; second < 10; second += 1) wait(1000);
+    press('who');
+  };
+
+  it('opens over the message, and goes back to it where it was', () => {
+    sentOne();
+    expect(find('report')?.textContent).toBe('Shuttle times, Reached 63 of 64');
+    expect(find('state')?.textContent).toBe('sent 0');
+    vi.mocked(moveScreenReaderFocus).mockClear();
+    press('toMessage');
+    wait(1000);
+
+    expect(find('report')).toBeNull();
+    expect(find('reached')?.textContent).toBe('63');
+    expect(vi.mocked(moveScreenReaderFocus).mock.calls).toEqual([[find('who')]]);
+  });
+
+  it('leaves the message with what was done there, also with the page left at once', () => {
+    sentOne();
+    press('tell');
+    press('toMessage');
+    wait(2000);
+
+    expect(find('reached')?.textContent).toBe('64');
+    press('who');
+    expect(find('report')?.textContent).toBe('Shuttle times, Reached 64 of 64');
   });
 });
 

@@ -88,6 +88,10 @@ vi.mock('../automaticMessages/AutomaticPane.tsx', () => ({
   AutomaticPane: () => <div data-testid="timeline" />,
 }));
 vi.mock('../automaticMessages/AutomaticParts.tsx', () => ({ MoreFade: () => null }));
+vi.mock('../automaticMessages/AutomaticWho.tsx', () => ({ WhoReached: () => null }));
+vi.mock('../automaticMessages/AutomaticWhoFoot.tsx', () => ({
+  useWhoFoot: () => ({ room: 0, foot: null }),
+}));
 vi.mock('../automaticMessages/AutomaticSummary.tsx', () => ({
   AutomaticSummary: ({ onPress }: { onPress: () => void }) => (
     <button data-testid="card" onClick={onPress} />

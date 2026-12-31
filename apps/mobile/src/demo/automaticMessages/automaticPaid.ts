@@ -134,7 +134,7 @@ export const reachOf = (setup: Setup, went: Went): Reach => ({
 export function channelsGone(setup: Setup, sent: Went | Written): Channel[] {
   const used = new Set(
     deliveriesOf(setup, sent).flatMap(({ state, channel }) =>
-      state === 'not_sent' ? [] : [channel],
+      state === 'not_sent' || state === 'queued' ? [] : [channel],
     ),
   );
 

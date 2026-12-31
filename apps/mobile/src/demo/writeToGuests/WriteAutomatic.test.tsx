@@ -158,6 +158,10 @@ vi.mock('../automaticMessages/AutomaticRules.tsx', () => ({
   DeliveryRules: () => <div data-testid="rules" />,
 }));
 vi.mock('../automaticMessages/AutomaticSheet.tsx', () => ({ AutomaticSheet: Drawn }));
+vi.mock('../automaticMessages/AutomaticWho.tsx', () => ({ WhoReached: () => null }));
+vi.mock('../automaticMessages/AutomaticWhoFoot.tsx', () => ({
+  useWhoFoot: () => ({ room: 0, foot: null }),
+}));
 vi.mock('../automaticMessages/AutomaticSummary.tsx', async (whole) => {
   const real = await whole<{ AutomaticSummary: typeof AutomaticSummary }>();
 

@@ -222,6 +222,7 @@ const BLANK: Message = {
   reached: 0,
   told: [],
   waits: [],
+  outcome: null,
   turn: 0,
   cameFrom: { written: SHUTTLES, draft: null, scheduled: null },
 };

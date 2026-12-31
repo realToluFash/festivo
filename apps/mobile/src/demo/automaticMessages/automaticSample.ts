@@ -1,6 +1,6 @@
 import type { Channel, Person } from '../writeToGuests/writeRules.ts';
 import { ADDED, BALANCE, EVENT, NOW, TITLE } from '../writeToGuests/writeSample.ts';
-import { GOES_AT } from '../writeToGuests/writeStates.ts';
+import { COMING, GOES_AT } from '../writeToGuests/writeStates.ts';
 import type { Guest, Setup, Written } from './automaticRules.ts';
 
 export const REPLY_BY = '2026-11-04';
@@ -59,7 +59,7 @@ const TABLES: Readonly<Record<string, string>> = { 'abena-owusu': 'Table 3' };
 
 export const tableOf = (id: string): string | null => TABLES[id] ?? null;
 
-function guestOf(person: Person): Guest {
+export function guestOf(person: Person): Guest {
   const channel = (one: Channel, ids: readonly string[]) => (ids.includes(person.id) ? [one] : []);
 
   return {
@@ -84,6 +84,8 @@ export const SHUTTLE: Written = {
   title: TITLE,
   at: GOES_AT,
   channels: ['email', 'sms'],
+  audience: COMING,
+  saved: [],
   to: GUESTS.filter(({ standing }) => standing === 'coming').map(({ id }) => id),
 };
 
