@@ -441,7 +441,12 @@ function Table({ props, upright }: { props: ListProps; upright: boolean }) {
           <DraftCard inRow onMakeLive={() => props.onMakeLive(makeLive)} opener={makeLive} />
         </View>
       )}
-      <View key={stage} style={styles.searchRoom} onLayout={place('search')} />
+      <View
+        key={stage}
+        style={styles.searchRoom}
+        onLayout={place('search')}
+        testID="demo.guestList.room.search"
+      />
       {props.notReplied != null && (
         <View style={styles.notReplied}>
           <NotRepliedLine notReplied={props.notReplied} size={16} />
@@ -474,6 +479,7 @@ function Table({ props, upright }: { props: ListProps; upright: boolean }) {
         key={`${stage}.${second}.${view.narrowed}.${props.reminder != null}.${props.notReplied != null}.${props.onChangedAgain != null}.${props.notices == null ? 0 : noticed}`}
         style={some ? styles.namesRoom : styles.noNames}
         onLayout={place('names')}
+        testID="demo.guestList.room.names"
       />
     </View>
   );

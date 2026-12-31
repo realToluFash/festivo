@@ -2,6 +2,7 @@ import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'rea
 import {
   Animated,
   type LayoutChangeEvent,
+  Platform,
   Pressable,
   RefreshControl,
   StyleSheet,
@@ -354,6 +355,8 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
     ? restsOver(over, { starts: [searchStays], ends })
     : searchOver(over, { foot: searchFoot + LIST_TOP, ends });
   const onMoved = useRestsThere(list, scrolled.scrolls, rest.offset, props.resets);
+  /** `automaticallyAdjustKeyboardInsets` adds the keys under the rows itself, and only on iOS. */
+  const keysAdded = Platform.OS === 'ios' ? over.keys : 0;
   const names: Names = {
     column: wide.names,
     above: namesStandAbove(wide.names, wide.page - 2 * (SIDE + ROW_SIDE) - INDENT),
@@ -454,6 +457,7 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
         onLayout={({ nativeEvent: { layout } }: LayoutChangeEvent) =>
           setSearchFoot(layout.y + layout.height)
         }
+        testID="demo.guestList.room.search"
       >
         <SearchField
           value={view.typed}
@@ -562,7 +566,7 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
         }
         contentContainerStyle={[
           styles.content,
-          { paddingBottom: Math.max(tokens.space6xl, rest.foot - over.keys) },
+          { paddingBottom: Math.max(tokens.space6xl, rest.foot - keysAdded) },
         ]}
         onScroll={scrolled.onScroll}
         scrollEventThrottle={16}
