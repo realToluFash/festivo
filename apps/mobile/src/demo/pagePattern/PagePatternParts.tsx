@@ -52,7 +52,7 @@ export function PageTopBar({
         onPress={onBack}
         style={({ pressed }) => [styles.back, pressed && styles.pressed]}
         accessibilityRole="button"
-        accessibilityLabel={`Back to ${back}`}
+        accessibilityLabel={back === 'Back' ? back : `Back to ${back}`}
         testID="demo.pattern.back"
       >
         <Glyph name="back" size={tokens.sizeMark} ink={tokens.colorInk} weight={2.4} />

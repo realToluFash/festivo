@@ -9,7 +9,7 @@ import { AssistantProvider } from '../assistant/AssistantState.tsx';
 import { EventSidebar, useFrameWord } from '../events/EventFrame.tsx';
 import { AreaStrip } from '../overviewStages/AreaStrip.tsx';
 import { EventNamed } from '../overviewStages/EventNamed.tsx';
-import { toEvents } from '../overviewStages/toEvents.ts';
+import { useBehind } from '../overviewStages/useBehind.ts';
 import { shownSample } from '../overviewStages/overviewStagesSample.ts';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { Landscape } from '../settings/Frame.tsx';
@@ -37,6 +37,7 @@ function Framed({ onElse, children }: FrameProps) {
   const insets = useSafeAreaInsets();
   const across = useShellLayout() === 'landscape';
   const word = useFrameWord();
+  const behind = useBehind();
   const told = useTold();
   const { language } = useSpeech();
   const event = useMemo(() => shownSample(told), [told]);
@@ -57,13 +58,7 @@ function Framed({ onElse, children }: FrameProps) {
           badge={null}
           without={without}
           loading={false}
-          behind={{
-            name: word('events'),
-            short: word('events'),
-            heard: word('backToEvents'),
-            screen: 'events',
-            onPress: toEvents,
-          }}
+          behind={behind}
         />
       }
     >

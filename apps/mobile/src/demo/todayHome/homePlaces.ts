@@ -1,5 +1,5 @@
 import { type Href, router, useFocusEffect } from 'expo-router';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { type RefObject, useCallback, useMemo, useRef, useState } from 'react';
 import type { ViewInstance } from 'react-native';
 
 import { SETTLED_MS } from '../../components/intoView.ts';
@@ -7,6 +7,7 @@ import { moveKeysBack, moveScreenReaderFocus } from '../../components/screenRead
 import type { Tell } from '../../components/TodayParts.tsx';
 import { eventHref } from '../events/EventsModel.ts';
 import { withFrom } from '../events/opener.ts';
+import { overviewNow } from '../overviewStages/overviewWay.ts';
 import type { Need } from './todayHomeRules.ts';
 import type { HomeEvent } from './todayHomeSample.ts';
 
@@ -27,7 +28,8 @@ export interface Opens {
   create: () => void;
 }
 
-export function useHomePlaces(phone: boolean, tell: Tell): Opens {
+/** `clock` is the page's own hour, which says the stage an event is opened at. */
+export function useHomePlaces(phone: boolean, tell: Tell, clock: RefObject<Date>): Opens {
   const [nodes] = useState(() => new Map<string, ViewInstance>());
   const places = useRef(new Map<string, Placed>());
   const left = useRef<string | null>(null);
@@ -49,9 +51,14 @@ export function useHomePlaces(phone: boolean, tell: Tell): Opens {
   return useMemo(() => {
     const go = (href: string, from: string) => {
       left.current = from;
-      router.push(withFrom(href, 'today') as Href);
+      router.push(href as Href);
     };
-    const event = ({ id }: HomeEvent, from: string) => go(eventHref(id), from);
+    const older = (href: string, from: string) => go(withFrom(href, 'today'), from);
+    const event = (pressed: HomeEvent, from: string) => {
+      const approved = overviewNow(pressed, clock.current);
+      if (approved == null) older(eventHref(pressed.id), from);
+      else go(approved, from);
+    };
 
     return {
       nodes,
@@ -68,10 +75,10 @@ export function useHomePlaces(phone: boolean, tell: Tell): Opens {
       },
       event,
       need: (need) => event(need.event, `need.${need.key}`),
-      run: ({ id }, from) => go(eventHref(id, { area: 'schedule' }), from),
+      run: ({ id }, from) => older(eventHref(id, { area: 'schedule' }), from),
       events: () => router.replace('/demo/events'),
       calendar: () => router.replace('/demo/calendar'),
       create: () => tell('Create an event has its own design.'),
     };
-  }, [tell, nodes]);
+  }, [tell, nodes, clock]);
 }

@@ -109,6 +109,7 @@ vi.mock('../../components/Title.tsx', async () => ({
   useTitleCap: () => ({ cap: 43, onDrawn: undefined }),
 }));
 vi.mock('../events/EventFrame.tsx', () => ({
+  useFrameWord: () => (key: string) => key,
   EventBar: () => null,
   EventSidebar: () => null,
   MoreSheet: () => null,
