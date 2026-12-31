@@ -35,6 +35,28 @@ function sheetsLeadingWithRs(): string[] {
     .map((path) => relative(WEB_SRC, path));
 }
 
+/** Every rule in the web's own sheets, outside `@media (width >= 80rem)`, that takes a cell or column of the Roster's table away. */
+function rulesHidingRosterCells(): string[] {
+  return readdirSync(WEB_SRC, { recursive: true, encoding: 'utf8' })
+    .filter((file) => file.endsWith('.css') && !file.startsWith('demo/'))
+    .flatMap((file) => {
+      const sheet = readFileSync(join(WEB_SRC, file), 'utf8').replaceAll(/\/\*[\s\S]*?\*\//gu, '');
+      const docked = sheet
+        .split('@media (width >= 80rem) {')
+        .slice(1)
+        .map((rest) => mediaBlock('(width >= 80rem)', `@media (width >= 80rem) {${rest}`));
+      const rest = docked.reduce((left, block) => left.replace(block, ''), sheet);
+
+      return [...rest.matchAll(/([^{}]+)\{([^{}]*)\}/gu)]
+        .filter(
+          ([, selector = '', body = '']) =>
+            /\.(?:rs-table|bf-table|rs-gives|rs-beside|rs-link-col)(?![\w-])/u.test(selector) &&
+            /display: none|visibility: (?:hidden|collapse)/u.test(body),
+        )
+        .map(([, selector = '']) => `${file}: ${selector.trim()}`);
+    });
+}
+
 const EVENT = {
   id: 'ev_1',
   organisationId: 'org_1',
@@ -564,6 +586,10 @@ describe('The Roster on the Staff page (sc-3906)', () => {
       ),
     ).toContain('min-width: 128px;');
     expect(ROSTER_CSS).not.toMatch(/^\.rs-table :is\(th, td\)/m);
+  });
+
+  it('hides no Roster column below 1280 px, so scrolling the frame reaches them all (sc-222948)', () => {
+    expect(rulesHidingRosterCells()).toEqual([]);
   });
 
   it('removes a person after asking', async () => {
