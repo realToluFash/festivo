@@ -12,7 +12,8 @@ DAY = 24 * 60 * 60
 # A story one step from Ready For QA, or sent back, goes ahead of everything else its role
 # has waiting, its comments included; so does a pull request waiting on the lead's review,
 # one passed and waiting to merge, and one that conflicts with main.
-FINISHING_STATES = ("Passed Code Review", "Failed QA", "Failed Code Review")
+FINISHING_STATES = ("Passed Code Review", "Failed QA", "Failed Code Review", "Design Failed",
+                    "Demo Failed")
 # A role's own pull request that is red, reviewed or passed comes before any comment.
 FINISHING_KINDS = ("to-qa", "review", "threads", "merge", "conflict", "checks-red",
                    "answer-threads", "to-review", "findings")
@@ -166,9 +167,12 @@ HANDOFF = re.compile(r"PR #\d+ passed review at \w+:|Review of PR #\d+ at \w+: \
 
 def wakes(role, comment, story):
     """Whether a comment open for the role is a reason to run it now. A story in Ready For QA
-    waits there until a tester picks it, and the pick shows every comment to the testers."""
+    waits there until a tester picks it, and the pick shows every comment to the testers. A
+    round sent to the design lead is the same: the move into review queues it."""
     body = (comment["text"] or "").partition("\n")[2]
     if HANDOFF.match(body):
+        return False
+    if role == "uxr" and story["state"] in (R.DESIGN_REVIEW, R.DEMO_REVIEW):
         return False
     return not (role in R.TESTERS and story["state"] == "Ready For QA")
 
@@ -225,7 +229,7 @@ def held_epic(story, epics):
 # is on main, whatever QA makes of it.
 MERGED = ("Ready For QA", "In QA", "Passsed QA", "Failed QA", "Done")
 # Claimed, a story is its developer's: a blocks link added after the claim holds nothing.
-HOLDABLE = ("Backlog", "To Do", "Needs Design", "Ready For Dev")
+HOLDABLE = ("Backlog", "To Do", "Needs Design", *R.IN_DESIGN, "Ready For Dev")
 
 
 def blockers(story):
@@ -670,7 +674,7 @@ def demo_fixing(story, prs):
 
 def demo_items(stories, prs):
     """A demo-only story moves on once its demo merges and none of its pull requests is open:
-    the designer hands it from Needs Design to Ready For Dev, and from there the product
+    the designer sends one in Needs Design to Demo Review, and from Ready For Dev the product
     manager moves it to Ready For QA, since no developer has anything to build. In Needs
     Design and Failed QA only a demo merged after the move counts."""
     items = []
@@ -694,12 +698,12 @@ def demo_items(stories, prs):
         reviewed = covers(verdict, pr["head_sha"], pr.get("carried")) \
             and verdict["verdict"] == "pass"
         if story["state"] == "Needs Design":
-            # The designer hands a drawn story on once its demo is whole, and may open more
+            # The designer sends a drawn story to review once its demo is whole, and may open more
             # than one pull request for it, so the move is the designer's to make.
             items.append(_item(f"ux:demo-merged:sc-{story['id']}:#{pr['number']}@{sha}", "ux",
                                ["ux"], "demo-merged",
                                f"sc-{story['id']}: its demo merged in PR #{pr['number']} at "
-                               f"{sha}: move it to Ready For Dev once the demo is whole",
+                               f"{sha}: send it to Demo Review once the demo is whole",
                                PULL_REQUEST, story, pr))
             continue
         items.append(_item(f"pm:demo-merged:sc-{story['id']}:#{pr['number']}@{sha}", "pm",
