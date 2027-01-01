@@ -27,6 +27,14 @@ describe('The role sheet once it scrolls (sc-95217, on qa3 #95718)', () => {
     expect(sheet).toMatch(/<Drags\.Provider value=\{drags\}>/u);
   });
 
+  it('paints nothing on the strip, so the frame’s rounded corners show through it (sc-215894, on qa2 #223958)', () => {
+    const strip = between(sheet, '\n  strip: {', '},');
+
+    expect(strip).toContain("borderBottomColor: 'transparent'");
+    expect(strip).not.toContain('backgroundColor');
+    expect(between(sheet, '\n  frame: {', '},')).toContain('backgroundColor: tokens.colorCard');
+  });
+
   it('takes the content back to its top on a drag down from the strip while scrolled, as the sheet holds still then', () => {
     expect(scrollView).toContain('if (from == null || !away) return;');
     expect(scrollView).toContain('scrollRef.current?.scrollTo({ y: 0, animated: true });');

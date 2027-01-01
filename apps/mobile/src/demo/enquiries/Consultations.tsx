@@ -11,7 +11,6 @@ import { EventNotice } from '../../components/EventNotice.tsx';
 import { Field, FieldError, TextField } from '../../components/Field.tsx';
 import { SheetBody, SheetLayer } from '../../components/FormLayers.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
-import { MomentBox, PickerLayer, type Picking, pick } from '../../components/MomentPick.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { useShell } from '../../components/settingsShell.ts';
@@ -20,6 +19,7 @@ import { Card, CardHead } from '../../components/SettingsParts.tsx';
 import { Text, type TextHandle } from '../../components/Text.tsx';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
+import { MomentBox, PickerLayer, type Picking, pick } from '../datePicker/MomentPick.tsx';
 import { TaskPage } from '../settings/Frame.tsx';
 import {
   CW,
@@ -153,6 +153,7 @@ function EnquiryWithConsultations({ start }: { start: ConsultationStart }) {
         key={panel.change?.id ?? 'new'}
         panel={panel}
         start={start}
+        now={start.now}
         save={save}
         onClose={close}
         onBook={book}
@@ -205,6 +206,7 @@ function EnquiryWithConsultations({ start }: { start: ConsultationStart }) {
                     locale={locale}
                     edits={edits}
                     manages={manages}
+                    now={start.now}
                     onChange={() => open(one)}
                     onCancel={() => setPanel({ kind: 'cancel', consultation: one })}
                   />
@@ -272,8 +274,8 @@ function EnquiryWithConsultations({ start }: { start: ConsultationStart }) {
         <AskLayer
           title="Close this enquiry as lost?"
           line={
-            cancelledByLost(list) > 0
-              ? `It moves to Lost. ${CW.closeLostCancels(cancelledByLost(list))}`
+            cancelledByLost(list, start.now) > 0
+              ? `It moves to Lost. ${CW.closeLostCancels(cancelledByLost(list, start.now))}`
               : 'It moves to Lost.'
           }
           keep={{ label: 'Keep it open', testID: 'consultations.keepOpen' }}
@@ -281,7 +283,7 @@ function EnquiryWithConsultations({ start }: { start: ConsultationStart }) {
           onKeep={close}
           onConfirm={() => {
             setList((now) =>
-              now.map((one) => (changeable(one) ? { ...one, cancelled: true } : one)),
+              now.map((one) => (changeable(one, start.now) ? { ...one, cancelled: true } : one)),
             );
             setStatus('lost');
             close();

@@ -210,6 +210,13 @@ function shownOf(sample: Sample, day: EventDay, zone: string): Shown {
         ? stationLinkOf(kitchen.where, 'here', kitchen.on)
         : null,
     floor: today && opensFloor(sample.role) ? floorLink(sample, zone) : null,
+    ...(sample.lastRead != null && {
+      offline: {
+        at: readAt(sample.lastRead, zone),
+        answered: 'one_section',
+        ...(sample.reconnects === true && { backIn: MOVES_IN }),
+      },
+    }),
   };
 }
 
@@ -257,11 +264,11 @@ const WHAT: Record<FloorWayInState, readonly [string, string]> = {
   ],
   offline: [
     'No connection',
-    'Floor · Section B · Mains · as of {time}, its last line kept; {time} in this device’s zone',
+    'The Offline band above the card, as of {time}, with Try again; Floor · Section B · Mains · as of {time}, its last line kept; both {time}s the last read, in this device’s zone',
   ],
   reconnects: [
     'The connection comes back',
-    'Floor · Section B · Mains · as of {time}, then the next read drops “as of” a few seconds in',
+    'The Offline band and Floor · Section B · Mains · as of {time}, then a few seconds in the next read takes the band away and drops “as of”',
   ],
   refused: [
     'The next read is refused',

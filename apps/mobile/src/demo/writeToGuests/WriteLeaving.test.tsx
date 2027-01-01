@@ -42,6 +42,7 @@ const { Drawn, Pressed } = vi.hoisted(() => {
 vi.mock('../Behind.tsx', () => import('../behindForTests.tsx'));
 vi.mock('react-native', () => ({
   Animated: { View: Drawn },
+  Platform: { OS: 'ios' },
   ScrollView: Drawn,
   StyleSheet: { create: (styles: unknown) => styles, absoluteFill: {} },
   TextInput: { State: { currentlyFocusedInput: () => null } },
@@ -56,7 +57,10 @@ vi.mock('../../components/ReadOut.tsx', () => ({
 }));
 vi.mock('../../components/Screen.tsx', () => ({ SETTLED_MS: 0 }));
 vi.mock('../../components/keyboardWatch.ts', () => ({ putKeysAway: () => undefined }));
-vi.mock('../../components/screenReaderFocus.ts', () => ({ moveScreenReaderFocus: vi.fn() }));
+vi.mock('../../components/screenReaderFocus.ts', () => ({
+  moveScreenReaderFocus: vi.fn(),
+  useScreenReaderOn: () => false,
+}));
 vi.mock('../../components/settingsShell.ts', () => ({
   useShell: () => ({ layout: device.layout, tell: (words: string) => device.gone.push(words) }),
 }));
@@ -84,6 +88,10 @@ vi.mock('../automaticMessages/AutomaticPane.tsx', () => ({
   AutomaticPane: () => <div data-testid="timeline" />,
 }));
 vi.mock('../automaticMessages/AutomaticParts.tsx', () => ({ MoreFade: () => null }));
+vi.mock('../automaticMessages/AutomaticWho.tsx', () => ({ WhoReached: () => null }));
+vi.mock('../automaticMessages/AutomaticWhoFoot.tsx', () => ({
+  useWhoFoot: () => ({ room: 0, foot: null }),
+}));
 vi.mock('../automaticMessages/AutomaticSummary.tsx', () => ({
   AutomaticSummary: ({ onPress }: { onPress: () => void }) => (
     <button data-testid="card" onClick={onPress} />

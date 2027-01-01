@@ -216,11 +216,11 @@ describe('the keyboard on Android, which takes its room from the window in Expo 
   });
 });
 
-describe('what was read once the band has gone from over it', () => {
-  const after = (offset: number, then: () => void) => {
+describe('what was read once the band has gone, from the page’s scroll or from over it', () => {
+  const after = (offset: number, then: () => void, needs = PAGE) => {
     page.wentTo = [];
     page.offset.current = 0;
-    draw(PAGE);
+    draw(needs);
     page.offset.current = offset;
     then();
 
@@ -234,9 +234,83 @@ describe('what was read once the band has gone from over it', () => {
     ['needs no move at the top', 0, []],
   ])('%s', (_, offset, wentTo) => {
     expect(after(offset, online)).toEqual(wentTo);
+    expect(after(offset, online, PAGE - BAND)).toEqual(wentTo);
+  });
+
+  it.each([
+    ['both of two pages side by side under it', null, [40, 40]],
+    ['the page in front alone where the band moves with it', PAGE, [40]],
+  ])('moves %s', (_, over, wentTo) => {
+    page.wentTo = [];
+    page.offset.current = 0;
+    draw(null, { over });
+    page.offset.current = BAND + 40;
+    draw(null, { over, offline: false });
+
+    expect(page.wentTo).toEqual(wentTo);
   });
 
   it('needs no move where the band goes back over the page', () => {
     expect(after(BAND + 40, () => draw(PAGE - BAND))).toEqual([]);
+  });
+});
+
+describe('a band whose words may step down over a page that is typed in (WG-13)', () => {
+  const TITLE = 65;
+  const steps = { full: 166, small: 101, smaller: <b>Offline, smaller</b> };
+  function Typed({ needs, offline = true }: { needs: number | null; offline?: boolean }) {
+    const over = useBandOver(offline ? <b>Offline</b> : null, { steps });
+
+    return (
+      <BandOver over={over}>
+        <Kept needs={needs} />
+      </BandOver>
+    );
+  }
+  function Kept({ needs }: { needs: number | null }) {
+    const { moving, over, spared } = useBandPlace(needs, 'under', TITLE);
+
+    return (
+      <main data-spared={spared} data-over={over}>
+        {moving}
+      </main>
+    );
+  }
+  const stands = (left: number | null, offline = true) => {
+    act(() => root.render(<Typed needs={left == null ? null : PAGE - left} offline={offline} />));
+    const main = host.querySelector('main');
+
+    return [
+      host.querySelector('b')?.textContent ?? null,
+      inPage(),
+      main?.dataset.spared,
+      Number(main?.dataset.over),
+    ];
+  };
+
+  it('gives back the height it is drawn at, not the longer words its steps leave room for', () => {
+    const Shorter = () => (
+      <BandOver over={useBandOver(<Band />, { steps: { ...steps, full: BAND + 36 } })}>
+        <Kept needs={null} />
+      </BandOver>
+    );
+    act(() => root.render(<Shorter />));
+
+    expect(Number(host.querySelector('main')?.dataset.over)).toBe(BAND);
+  });
+
+  it('is whole while the title has its room too, then steps down, then takes the title’s, then goes', () => {
+    expect(stands(166 + TITLE)).toEqual(['Offline', false, 'true', 166]);
+    expect(stands(166 + TITLE - 1)).toEqual(['Offline, smaller', false, 'true', 101]);
+    expect(stands(101 + TITLE)).toEqual(['Offline, smaller', false, 'true', 101]);
+    expect(stands(101 + TITLE - 1)).toEqual(['Offline, smaller', false, 'false', 101]);
+    expect(stands(101)).toEqual(['Offline, smaller', false, 'false', 101]);
+    expect(stands(100)).toEqual(['Offline, smaller', true, 'false', 0]);
+    expect(stands(null)).toEqual(['Offline', false, 'true', 166]);
+  });
+
+  it('has the title back once it is online, if there is room for that alone', () => {
+    expect(stands(TITLE, false)).toEqual([null, false, 'true', 0]);
+    expect(stands(TITLE - 1, false)).toEqual([null, false, 'false', 0]);
   });
 });

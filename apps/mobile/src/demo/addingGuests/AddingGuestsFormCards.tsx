@@ -38,6 +38,7 @@ import {
 } from './AddingGuestsParts.tsx';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
 import { NameTip, useFitsHelper } from './AddingGuestsTip.tsx';
+import { story } from './addingGuestsWords.ts';
 
 interface CardProps {
   form: GuestForm;
@@ -139,10 +140,12 @@ const WAY_DISC = 28;
 const WAY_GAP = 12;
 
 export function WaysCard({
+  readsContacts,
   refused,
   onContacts,
   onPaste,
 }: {
+  readsContacts: boolean;
   refused: boolean;
   onContacts: () => void;
   onPaste: () => void;
@@ -182,8 +185,8 @@ export function WaysCard({
           <PastePill onPress={onPaste} from={stacked ? disc.width + WAY_GAP : 0} />
         </View>
       </Card>
-      <View style={styles.hint}>
-        <Helper whole>{t('fromContacts.line')}</Helper>
+      <View style={styles.hint} testID="demo.addingGuests.form.contactsLine">
+        <Helper whole>{readsContacts ? story(t, 'readsContacts') : t('fromContacts.line')}</Helper>
       </View>
       {refused && (
         <Notice

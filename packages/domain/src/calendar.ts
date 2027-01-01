@@ -85,6 +85,19 @@ export function wallDay(moment: string | Date, timeZone: string): string {
   return `${part('year')}-${part('month')}-${part('day')}`;
 }
 
+/** The event's first and last days where it happens; an end at midnight does not touch the new date (sc-98). */
+export function firstAndLastDay(event: {
+  startsAt: string;
+  endsAt?: string | null;
+  timeZone: string;
+}): { firstDay: string; lastDay: string } {
+  const firstDay = wallDay(event.startsAt, event.timeZone);
+  if (event.endsAt == null) return { firstDay, lastDay: firstDay };
+  const lastDay = wallDay(new Date(Date.parse(event.endsAt) - 1), event.timeZone);
+
+  return { firstDay, lastDay: lastDay < firstDay ? firstDay : lastDay };
+}
+
 export function addDays(day: string, count: number): string {
   const date = dayDate(day);
 

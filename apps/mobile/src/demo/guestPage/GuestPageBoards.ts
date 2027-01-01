@@ -106,6 +106,34 @@ const BOARDS: Readonly<Record<StateKey, readonly [title: string, what: string]>>
     'The link was not replaced, offline',
     'The band’s Try again reads the page and never replaces the link by itself (screen 37)',
   ],
+  'link-kept': [
+    'Read again: the old link still works',
+    'The notice says where Replace link… is, and has nothing of its own to press (screen 186)',
+  ],
+  'link-kept-view': [
+    'Read again: the old link still works, and you may now only view',
+    'The status alone, with no menu, allergies or contact details (screen 187)',
+  ],
+  'link-changed': [
+    'Read again: another link is in use',
+    'The notice is gone and Invitation says when it was replaced (screen 188)',
+  ],
+  'link-kept-draft': [
+    'Read again in a draft: the old link still works',
+    'Replace link… is there in every phase, so the notice says where',
+  ],
+  'try-link-kept': [
+    'Not replaced, offline: Try again fails once',
+    'The second time it finds the old link in use (screens 37 and 186)',
+  ],
+  'try-link-kept-view': [
+    'Not replaced, offline: Try again fails once, then you may only view',
+    'The second time it finds the old link in use (screens 37 and 187)',
+  ],
+  'try-link-changed': [
+    'Not replaced, offline: Try again fails once, then another link is in use',
+    'The page goes to Invitation, where that is said (screens 37 and 188)',
+  ],
   'record-answer-needed': [
     'Record a reply: coming, one answer needed',
     'A place that was only held starts without an answer (screens 39 and 43)',
@@ -146,6 +174,18 @@ const BOARDS: Readonly<Record<StateKey, readonly [title: string, what: string]>>
   'day-seated': ['On the day: seated', 'The table and seat under their reply (screen 54)'],
   'day-no-reply': ['On the day: no reply', 'A seat is not owed yet, so no alert (screen 55)'],
   'day-not-coming': ['On the day: not coming', 'No seat line and no Seat row (screen 58)'],
+  reminder: [
+    'Send reminder: typing to one guest',
+    'On an iPad’s side To is out of view and their name is under the title; upright To is in view (screens 169 and 170)',
+  ],
+  'reminder-long-name': [
+    'Send reminder: a long name',
+    'The whole name under the title, with their title (screen 171)',
+  ],
+  'reminder-long-message': [
+    'Send reminder: a long message',
+    'Upright too the page rests at Message title, with their name over it (screen 172)',
+  ],
 };
 
 export const GUEST_PAGE_BOARDS: readonly GuestPageBoard[] = STATE_KEYS.map((key) => {

@@ -8742,6 +8742,107 @@ describe('the header and toolbar at 40rem and under (sc-218861)', () => {
     }
   });
 
+  describe("the room's caption and the select bar", () => {
+    beforeAll(standInPointerEvents);
+
+    beforeEach(() => localStorage.clear());
+
+    const captionY = () => Number(document.querySelector('.st-room-line')?.getAttribute('y'));
+
+    /** Each tool row the canvas counts puts the select bar 60 px lower, its own size unchanged. */
+    const drawnWith = (tools: (words: string) => { width: number; height: number }) =>
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        if (this.classList.contains('st-top-right')) {
+          const { width, height } = tools(this.querySelector('.st-save')?.textContent ?? '');
+          return new DOMRect(0, 0, width, height);
+        }
+        if (!this.classList.contains('st-choose')) return new DOMRect();
+        const on = this.closest('.st-canvas')!.classList;
+        const rows = Number(on.contains('is-row-down')) + Number(on.contains('is-tools-wrapped'));
+
+        return new DOMRect(0, 72 + 60 * rows, 276, 52);
+      });
+
+    it('moves the caption down with the bar when the tools take a second row', async () => {
+      signedIn();
+      const measured = drawnWith((words) => ({
+        width: 276,
+        height: words === 'Saved' ? 52 : 104,
+      }));
+
+      try {
+        await onSeating({
+          'GET /api/events/ev_1/seating-plan': () => seating(withTables(table())),
+        });
+        await screen.findByRole('group', { name: 'Add to the room' });
+        expect(document.querySelector('.st-canvas.is-tools-wrapped')).toBeNull();
+        expect(captionY()).toBeGreaterThan(124);
+
+        await act(() => i18next.changeLanguage('fr'));
+        await waitFor(() =>
+          expect(document.querySelector('.st-canvas.is-tools-wrapped')).not.toBeNull(),
+        );
+        expect(captionY()).toBeGreaterThan(184);
+      } finally {
+        measured.mockRestore();
+        await act(() => i18next.changeLanguage('en'));
+      }
+    });
+
+    it.each([
+      { said: 'Saving…', refusals: 0 },
+      { said: 'Couldn’t save. Trying again…', refusals: 1 },
+    ])('holds the caption while $said alone steps the bar down', async ({ said, refusals }) => {
+      signedIn();
+      const measured = drawnWith((words) => ({
+        width: words === said ? 700 : 276,
+        height: 52,
+      }));
+
+      try {
+        let refused = 0;
+        let answer = () => {};
+        const answered = new Promise<void>((resolve) => {
+          answer = resolve;
+        });
+        await onSeating({
+          'GET /api/events/ev_1/seating-plan': () => seating(withTables(table())),
+          'PATCH /api/events/ev_1/seating-plan/furniture': async () => {
+            if (refused < refusals) {
+              refused += 1;
+              return problem('internal', 503);
+            }
+            await answered;
+            return seating(withTables(table({ xCm: 1210, version: 2 })));
+          },
+        });
+        await screen.findByRole('button', { name: 'Table 1, round, 0 of 10 seats taken' });
+        const fitted = captionY();
+
+        const at = { pointerId: 1, button: 0 };
+        const room = document.querySelector('.st-room')!;
+        fireEvent.pointerDown(document.querySelector('[data-table="t1"]')!, {
+          ...at,
+          clientX: 100,
+          clientY: 100,
+        });
+        fireEvent.pointerMove(room, { ...at, clientX: 133, clientY: 117 });
+        fireEvent.pointerUp(room, { ...at, clientX: 133, clientY: 117 });
+        await screen.findByText(said);
+        expect(document.querySelector('.st-canvas.is-row-down')).not.toBeNull();
+        expect(captionY()).toBe(fitted);
+
+        answer();
+        await screen.findByText('Saved', {}, { timeout: 4000 });
+        expect(captionY()).toBe(fitted);
+      } finally {
+        measured.mockRestore();
+      }
+    });
+  });
+
   it('leaves the Print panel the foot of the room on Tables and List, which have no zoom bar', () => {
     expect(cssRule('.st-canvas:not(.is-plan) .st-print', TOOLS)).toContain(
       'max-height: calc(100cqh - var(--stUnderTools) - 14px);',

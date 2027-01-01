@@ -1453,6 +1453,8 @@ export interface ScreenProps {
   refreshControl?: ReactElement<RefreshControlProps> | undefined;
   holdOfflineScroll?: boolean;
   holdOfflineAtTop?: boolean;
+  /** The content's top padding while the frame draws the Offline band over it, in place of `contentStyle`'s. */
+  topUnderBand?: number | undefined;
 }
 
 const ALL_EDGES = ['top', 'bottom', 'left', 'right'] as const;
@@ -1467,6 +1469,7 @@ export function Screen({
   refreshControl,
   holdOfflineScroll = false,
   holdOfflineAtTop = false,
+  topUnderBand,
 }: ScreenProps) {
   const insets = useSafeAreaInsets();
   const band = useContext(OfflineBandMeasure);
@@ -1494,7 +1497,14 @@ export function Screen({
   };
 
   const content = (
-    <View onLayout={onContentLayout} style={[styles.content, contentStyle]}>
+    <View
+      onLayout={onContentLayout}
+      style={[
+        styles.content,
+        contentStyle,
+        band?.drawn === true && topUnderBand != null && { paddingTop: topUnderBand },
+      ]}
+    >
       <HoldsTopControls value={bandInset == null ? topControls : anchor.topControls}>
         {children}
       </HoldsTopControls>

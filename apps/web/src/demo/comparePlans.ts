@@ -879,7 +879,7 @@ export const COMPARE_WORDS = {
     limits: {
       liveEvents: 'Événements actifs',
       peoplePerEvent: 'Personnes par événement',
-      seats: 'Places dans l’équipe',
+      seats: 'Places d’équipe',
       emails: 'E-mails par mois',
       assistant: 'Demandes à l’assistant par mois',
       storageGb: 'Stockage',
@@ -915,15 +915,17 @@ export const COMPARE_WORDS = {
         ? `1 de vos événements compte plus de ${limit} personnes. Il garde tous ses invités ; vous ne pourrez pas en ajouter.`
         : `${shown} de vos événements comptent plus de ${limit} personnes. Ils gardent tous leurs invités ; vous ne pourrez pas en ajouter.`,
     seatsOver: (have: string, allows: string) =>
-      `Vous avez ${have} places dans l’équipe ; ce forfait en permet ${allows}. Chacun garde sa place ; vous ne pourrez inviter personne avant d’être sous ${allows}.`,
+      `Vous utilisez ${have} places d’équipe. Ce forfait en autorise ${allows}. Chacun garde sa place. Vous pourrez inviter à nouveau quand vous passerez sous ${allows}.`,
     eventsFreed: (have: string, allowed: string, plan: string, now: string | null) =>
-      `Vous avez ${have} événements actifs ; ${plan} en permet ${allowed}. ${now == null ? 'Ce forfait n’a pas de limite.' : `Ce forfait en permet ${now}.`}`,
+      now == null
+        ? `Vous avez ${have} événements actifs ; ${plan} en permet ${allowed}. Ce forfait n’a pas de limite.`
+        : `Vous avez ${have} événements actifs. Le forfait ${plan} en autorise jusqu’à ${allowed}. Celui-ci en autorise jusqu’à ${now}.`,
     peopleFreed: (n: number, shown: string) =>
       n === 1
         ? '1 de vos événements compte plus de 100 personnes. Ce forfait n’a pas de limite : vous pourrez de nouveau y ajouter des invités.'
         : `${shown} de vos événements comptent plus de 100 personnes. Ce forfait n’a pas de limite : vous pourrez de nouveau y ajouter des invités.`,
     seatsFreed: (have: string, allowed: string, plan: string, now: string | null) =>
-      `Vous utilisez ${have} places dans l’équipe ; ${plan} en permet ${allowed}. ${now == null ? 'Ce forfait n’a pas de limite.' : `Ce forfait en permet ${now}.`}`,
+      `Vous utilisez ${have} places d’équipe. Le forfait ${plan} en autorise jusqu’à ${allowed}. ${now == null ? 'Les places sont illimitées avec ce forfait.' : `Celui-ci en autorise jusqu’à ${now}.`}`,
     monthly: (now: Monthly, was: string) =>
       `Chaque mois comprend ${now[0]} e-mails, ${now[1]} demandes à l’assistant, ${now[2]} de stockage et ${now[3]} crédits, au lieu de ${was}.`,
     settingsOff: (plan: string, names: string) =>
@@ -956,7 +958,7 @@ export const COMPARE_WORDS = {
     backToPlans: 'Retour aux forfaits',
     buy: (plan: string) => `Acheter ${plan}`,
     buyLine: (price: string) =>
-      `Ouvre la page de paiement du prestataire à ${price}. Le forfait commence une fois le paiement confirmé.`,
+      `Réglez ${price} sur la page du prestataire de paiement. Votre forfait s’active dès confirmation du paiement.`,
     elsewhere: 'Le passage d’un forfait payant à un autre n’est pas encore proposé ici.',
     moveUp: (plan: string) => `Passer à ${plan}…`,
     moveUpLine: 'Affiche le montant à payer aujourd’hui avant tout prélèvement.',

@@ -8,14 +8,12 @@ export function Proposable({
   assistant,
   field,
   children,
-  className,
   controls,
   told = false,
 }: {
   assistant: EnquiryDraft | null;
   field: DraftField;
   children: ReactNode;
-  className?: string;
   /** The controls the proposal describes, when the slot holds more than its field. */
   controls?: () => readonly (HTMLElement | null | undefined)[];
   /** The field passes `assistant.describedBy` through its own `told`. */
@@ -46,7 +44,7 @@ export function Proposable({
   if (assistant == null) return <>{children}</>;
 
   return (
-    <div ref={box} className={['ad-slot', className ?? ''].join(' ')}>
+    <div ref={box} className="ad-slot">
       {children}
       {assistant.strip(field)}
     </div>

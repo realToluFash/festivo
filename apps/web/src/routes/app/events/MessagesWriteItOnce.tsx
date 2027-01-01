@@ -5,10 +5,12 @@ import {
   type OrganisationEvent,
 } from '@soirely/api-client';
 import {
+  firstAndLastDay,
   INSERTABLE_TOKENS,
   type MessageSegment,
   type MessageToken,
   fillMessage,
+  guestCoverLine,
   hasTokens,
   hasTypedBraces,
   invitationWords,
@@ -572,6 +574,7 @@ function Filled({
   const values = tokenValues(
     { fullName: guest.name, greetAs: guest.greetAs },
     event,
+    { ...firstAndLastDay(event), timeZone: event.timeZone },
     guest.language,
     now,
   );
@@ -614,7 +617,7 @@ function Filled({
       >
         {invitation == null ? (
           <div className="mg-page" lang={lang}>
-            <PageCover event={event} date={values.date} />
+            <PageCover event={event} language={lang} />
             <figure className="mg-page-figure">
               {subject.trim() !== '' && <p className="mg-page-subject">{subject}</p>}
               <blockquote>{fillMessage(segments, values)}</blockquote>
@@ -628,7 +631,7 @@ function Filled({
               lang={lang}
               aria-label={t('eventMessages.invite.onTheirPage', { name: guest.name })}
             >
-              <PageCover event={event} date={values.date} />
+              <PageCover event={event} language={lang} />
               <div className="mgi-page-messages">
                 <h4 className="mgi-page-head">{t('eventNav.messages')}</h4>
                 <p className="mgi-page-meta">
@@ -718,14 +721,14 @@ function Filled({
   );
 }
 
-function PageCover({ event, date }: { event: { id: string; name: string }; date: string }) {
+function PageCover({ event, language }: { event: OrganisationEvent; language: string }) {
   return (
     <div className={`mg-page-cover today-cover is-${meshFor(event.id)}`}>
       {[1, 2, 4].map((piece) => (
         <span key={piece} className={`desk-piece p${piece}`} aria-hidden="true" />
       ))}
       <p className="mg-page-name">{event.name}</p>
-      <p className="mg-page-when">{date}</p>
+      <p className="mg-page-when">{guestCoverLine(event, language)}</p>
     </div>
   );
 }

@@ -593,27 +593,30 @@ function useCover(): [(node: HTMLDivElement | null) => void, FloorBox | null] {
   return [setNode, cover];
 }
 
-/** The select bar's bottom in the canvas, kept while the bar is away so the opening view does not jump (sc-115089). */
-function useChooseBottom(): [(node: HTMLDivElement | null) => void, number | null] {
+function measureChooseBottom(node: HTMLDivElement, setBottom: (bottom: number) => void): void {
+  const canvas = node.closest('.st-canvas')?.getBoundingClientRect();
+  const box = node.getBoundingClientRect();
+
+  if (canvas != null && box.height > 0) setBottom(Math.round(box.bottom - canvas.top));
+}
+
+/** The select bar's bottom in the canvas, kept while the bar is away so the opening view does not jump (sc-115089), and while `held`: a change being saved or tried again, whose longer words can step the bar down for a moment. */
+function useChooseBottom(held: boolean): [(node: HTMLDivElement | null) => void, number | null] {
   const [node, setNode] = useState<HTMLDivElement | null>(null);
   const [bottom, setBottom] = useState<number | null>(null);
 
+  // The tools above can move the bar without resizing it, so no observer sees it: measure after every render (sc-218861).
   useLayoutEffect(() => {
-    if (node == null) return;
-    const measure = () => {
-      const canvas = node.closest('.st-canvas')?.getBoundingClientRect();
-      const box = node.getBoundingClientRect();
+    if (node != null && !held) measureChooseBottom(node, setBottom);
+  });
 
-      if (canvas != null && box.height > 0) setBottom(Math.round(box.bottom - canvas.top));
-    };
-
-    measure();
-    if (typeof ResizeObserver === 'undefined') return;
-    const watch = new ResizeObserver(measure);
+  useLayoutEffect(() => {
+    if (node == null || held || typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(() => measureChooseBottom(node, setBottom));
 
     watch.observe(node);
     return () => watch.disconnect();
-  }, [node]);
+  }, [node, held]);
 
   return [setNode, bottom];
 }
@@ -881,7 +884,8 @@ function Plan({
   const locked = readOnly || held;
   const layouts = !readOnly && !fromOutside;
   const locale = currentLocale();
-  const [placeChoose, chooseBottom] = useChooseBottom();
+  const [save, setSave] = useState<SaveState>('saved');
+  const [placeChoose, chooseBottom] = useChooseBottom(save === 'saving' || save === 'retrying');
   const empty =
     plan == null || plan.counts.tables + plan.counts.rows + plan.counts.singleSeats === 0;
   const reserveChooseSpace = !readOnly && !empty;
@@ -912,7 +916,6 @@ function Plan({
   const panned = useRef(false);
   const [several, setSeveral] = useState<string[]>([]);
   const [placements, setPlacements] = useState<Record<string, Placement>>({});
-  const [save, setSave] = useState<SaveState>('saved');
   const [snap, setSnap] = useState(true);
   const [placing, setPlacing] = useState<Placing | null>(null);
   const [another, setAnother] = useState(true);

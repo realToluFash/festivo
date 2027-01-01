@@ -42,6 +42,7 @@ vi.mock('../../components/useSystemBack.ts', () => ({
     if (active) app.back = onBack;
   },
 }));
+vi.mock('../phoneFoot.tsx', () => ({ PhoneFoot: Box }));
 vi.mock('../assistant/AssistantState.tsx', () => ({ AssistantProvider: Box }));
 vi.mock('../assistant/assistantModel.ts', () => ({ startOf: () => ({}) }));
 vi.mock('../coverEditor/CoverEditorKit.tsx', () => ({ jewelled: () => ({}) }));
@@ -61,6 +62,7 @@ vi.mock('../overviewStages/useAssistantWord.ts', () => ({
 }));
 vi.mock('../OfflineBandBox.tsx', () => ({ useBrokenAtDot: () => ({ fitted: true, drawn: null }) }));
 vi.mock('./SeatingRoomBar.tsx', () => ({ TWICE: 2 }));
+vi.mock('./useListPlaces.ts', () => ({ EDGE_FADE: 28 }));
 vi.mock('./seatingInEvent.ts', () => ({
   SeatingInEvent: Box,
   useToArea: () => () => undefined,

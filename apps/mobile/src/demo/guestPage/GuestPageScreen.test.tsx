@@ -16,7 +16,9 @@ import type { RecordSheet } from './GuestPageRecord.tsx';
 import type { Told } from './guestPageRules.ts';
 import { GuestPageScreen } from './GuestPageScreen.tsx';
 import type { ReplaceAsk, TellSheet } from './GuestPageSheets.tsx';
+import { ABIMBOLA, FOLASADE } from './guestPageSample.ts';
 import type { StateKey } from './guestPageStates.ts';
+import { writeHref } from '../writeToGuests/writeForEvent.ts';
 
 const drawn = vi.hoisted(() => ({
   page: null as ComponentProps<typeof GuestPage> | null,
@@ -25,6 +27,7 @@ const drawn = vi.hoisted(() => ({
   ask: null as ComponentProps<typeof ReplaceAsk> | null,
   covered: [] as boolean[],
   listCovered: null as boolean | null,
+  over: [] as string[],
 }));
 
 vi.mock('../Behind.tsx', () => import('../behindForTests.tsx'));
@@ -71,7 +74,7 @@ vi.mock('../overviewStages/StageMarks.tsx', async () => {
 });
 vi.mock('../overviewStages/useEventWays.ts', () => ({
   useEventWays: () => ({}),
-  useOpensOver: () => () => undefined,
+  useOpensOver: () => (href: string) => drawn.over.push(href),
 }));
 vi.mock('../guestList/GuestListFrame.tsx', () => ({ sideOf: () => 0 }));
 vi.mock('../guestList/GuestListScreen.tsx', async () => {
@@ -135,7 +138,7 @@ let root: Root;
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers();
-  Object.assign(drawn, { page: null, record: null, tell: null, ask: null, covered: [] });
+  Object.assign(drawn, { page: null, record: null, tell: null, ask: null, covered: [], over: [] });
   keepVisit(NO_VISIT);
   host = document.createElement('div');
   root = createRoot(host);
@@ -288,6 +291,32 @@ describe('Record a reply on either side of the start (sc-190519)', () => {
     act(() => open('page').onAction('record', null));
 
     expect(open('record')).toMatchObject({ open: true, started });
+  });
+});
+
+describe('Send reminder, opened by a link with words typed (sc-190522)', () => {
+  it.each([
+    ['reminder', ABIMBOLA, 'typing-one'],
+    ['reminder-long-name', FOLASADE, 'typing-one-long-name'],
+    ['reminder-long-message', ABIMBOLA, 'typing-one-long-message'],
+  ] as const)(
+    '%s is over the page of the guest it is to, as Send reminder is',
+    (state, name, typed) => {
+      draw(state);
+      const { event, guest } = open('page');
+      const [asked] = drawn.over;
+      expect([guest.fullName, guest.reply]).toEqual([name, 'noReply']);
+      expect(asked).toBe(writeHref(event.id, guest.id, 'en', typed));
+      act(() => open('page').onAction('remind', null));
+
+      expect(drawn.over).toEqual([asked, writeHref(event.id, guest.id, 'en')]);
+    },
+  );
+
+  it('opens over nothing else', () => {
+    draw('no-reply');
+
+    expect(drawn.over).toEqual([]);
   });
 });
 

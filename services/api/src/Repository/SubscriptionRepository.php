@@ -52,10 +52,16 @@ final class SubscriptionRepository extends ServiceEntityRepository
         return $query->getQuery()->getResult();
     }
 
-    /** @return list<Subscription> */
-    public function findReadOnly(): array
+    /** @return list<Subscription> those read-only, and those holding a purchase whose payment is unconfirmed (sc-220799) */
+    public function findAwaitingPayment(): array
     {
-        return $this->findBy(['status' => SubscriptionStatus::ReadOnly]);
+        /** @var list<Subscription> */
+        return $this->createQueryBuilder('s')
+            ->andWhere('s.status = :readOnly OR s.unconfirmedPurchase IS NOT NULL')
+            ->setParameter('readOnly', SubscriptionStatus::ReadOnly->value)
+            ->orderBy('s.id', 'ASC')
+            ->getQuery()
+            ->getResult();
     }
 
     /** @return list<Subscription> those a provider bills and has not cancelled, for the nightly reconciliation (sc-3933) */

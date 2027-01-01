@@ -11,6 +11,7 @@ import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import { Sheet } from '../../components/Sheet.tsx';
 import { Text } from '../../components/Text.tsx';
 import { MilestoneRow, OwnerKey } from '../../components/Timeline.tsx';
+import { sideInsets, sidePadding } from '../../components/bodyEdges.ts';
 import { TabBar } from '../../components/TodayCover.tsx';
 import { meshFor } from '../../kit/today.ts';
 import { useLayout } from '../../layout/useLayout.ts';
@@ -370,35 +371,39 @@ export function InsideEvent({
 
   return (
     <View style={styles.page}>
-      {topRow && (
-        <View
-          style={[
-            styles.backRow,
-            phone
-              ? { paddingTop: insets.top + tokens.spaceXxs, paddingHorizontal: tokens.spaceXxl }
-              : { paddingTop: insets.top + tokens.spaceMd, paddingHorizontal: tokens.space5xl },
-          ]}
-        >
-          {backRow && (
-            <NameOrBack
-              place={behind.name}
-              plain={behind.plain}
-              onPress={behind.onPress}
-              testID="inside.behind.back"
-            />
-          )}
-          <View style={styles.apart} />
-          {button}
-        </View>
-      )}
-      {assistant != null && (
-        <View style={phone ? styles.unavailablePhone : styles.unavailableUpright}>
-          <UnavailableLine assistant={assistant} />
-        </View>
-      )}
+      <View style={phone && sideInsets('phone', insets)}>
+        {topRow && (
+          <View
+            style={[
+              styles.backRow,
+              phone
+                ? { paddingTop: insets.top + tokens.spaceXxs, paddingHorizontal: tokens.spaceXxl }
+                : { paddingTop: insets.top + tokens.spaceMd, paddingHorizontal: tokens.space5xl },
+            ]}
+          >
+            {backRow && (
+              <NameOrBack
+                place={behind.name}
+                plain={behind.plain}
+                onPress={behind.onPress}
+                testID="inside.behind.back"
+              />
+            )}
+            <View style={styles.apart} />
+            {button}
+          </View>
+        )}
+        {assistant != null && (
+          <View style={phone ? styles.unavailablePhone : styles.unavailableUpright}>
+            <UnavailableLine assistant={assistant} />
+          </View>
+        )}
+      </View>
       <View style={styles.grow}>
         {band != null && (
-          <View style={{ paddingTop: top + (phone ? 0 : UPRIGHT_TOP) }}>{band}</View>
+          <View style={{ paddingTop: top + (phone ? (topRow ? tokens.spaceLg : 0) : UPRIGHT_TOP) }}>
+            {band}
+          </View>
         )}
         <ScrollView
           contentContainerStyle={[
@@ -406,7 +411,7 @@ export function InsideEvent({
             phone
               ? {
                   paddingTop: band != null ? BLOCK_GAP : top + tokens.spaceLg,
-                  paddingHorizontal: tokens.spaceXxl,
+                  ...sidePadding(tokens.spaceXxl, insets),
                   paddingBottom: foot + TAB_BAR + tokens.space6xl,
                 }
               : {

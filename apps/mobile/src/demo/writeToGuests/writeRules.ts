@@ -266,21 +266,25 @@ export function excludedFrom(audience: readonly Person[], channels: readonly Cha
 
 export const CREDITS_EACH = 1;
 
-export interface Notice {
-  person: Person;
+export interface Notice<One = Person> {
+  person: One;
   channel: 'sms' | 'whatsapp';
 }
 
-export interface Coverage {
+export interface Coverage<One = Person> {
   used: number;
-  goes: readonly Notice[];
-  waits: readonly Notice[];
+  goes: readonly Notice<One>[];
+  waits: readonly Notice<One>[];
 }
 
 /** Credits are tried guest by guest in the order they were added, across both paid channels. */
-export function coverageOf(plan: Plan, balance: number, added: readonly Person[]): Coverage {
-  const goes: Notice[] = [];
-  const waits: Notice[] = [];
+export function coverageOf<One>(
+  plan: Readonly<Record<Notice['channel'], readonly One[]>>,
+  balance: number,
+  added: readonly One[],
+): Coverage<One> {
+  const goes: Notice<One>[] = [];
+  const waits: Notice<One>[] = [];
   let left = balance;
 
   for (const person of added) {

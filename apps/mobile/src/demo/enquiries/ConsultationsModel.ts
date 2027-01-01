@@ -456,6 +456,17 @@ export const SAMPLE = {
     ledBy: 'folake',
     cancelled: false,
   },
+  early: {
+    id: 'con-early',
+    startsAt: AT('2026-11-02T10:00'),
+    timeZone: READER_ZONE,
+    minutes: 60,
+    how: 'video',
+    where: null,
+    link: 'https://meet.example.com/morenike-oyelaran',
+    ledBy: 'folake',
+    cancelled: false,
+  },
   madrid: {
     id: 'con-madrid',
     startsAt: AT('2026-11-26T08:00'),
@@ -509,6 +520,7 @@ export const CONSULTATION_STATES = [
   'upcoming',
   'one',
   'oneNextMonth',
+  'oneEarly',
   'mixed',
   'nobodyLeading',
   'leaderReadOnly',
@@ -558,6 +570,7 @@ export type Panel =
 export type Save = 'idle' | 'saving' | 'failed';
 
 export interface ConsultationStart {
+  now: string;
   enquiry: Enquiry;
   status: EnquiryStatus;
   /** What the enquiry has become behind an out-of-date page, which a booking finds when saved. */
@@ -573,6 +586,16 @@ export interface ConsultationStart {
 const LUCIA = ENQUIRIES.find((one) => one.id === 'enq-lucia')!;
 const CHINEDU = ENQUIRIES.find((one) => one.id === 'enq-chinedu')!;
 const LONG = ENQUIRIES.find((one) => one.id === 'enq-long')!;
+const MORENIKE: Enquiry = {
+  ...CHINEDU,
+  id: 'enq-morenike',
+  client: 'Morenike Oyelaran',
+  changedAt: '2026-10-20T15:05:00Z',
+  email: 'morenike.oyelaran@example.com',
+  notes: '',
+};
+/** The Calendar's demo stands here, three weeks before this one does. */
+const CALENDAR_OPENS = '2026-10-24T08:41:00Z';
 
 function booking(
   start: ConsultationStart,
@@ -594,6 +617,7 @@ function booking(
 
 export function consultationStart(state: ConsultationState): ConsultationStart {
   const start: ConsultationStart = {
+    now: NOW,
     enquiry: LUCIA,
     status: 'open',
     becameMeanwhile: null,
@@ -613,6 +637,8 @@ export function consultationStart(state: ConsultationState): ConsultationStart {
       return { ...start, enquiry: CHINEDU, list: [SAMPLE.only] };
     case 'oneNextMonth':
       return { ...start, enquiry: CHINEDU, list: [SAMPLE.nextMonth] };
+    case 'oneEarly':
+      return { ...start, now: CALENDAR_OPENS, enquiry: MORENIKE, list: [SAMPLE.early] };
     case 'mixed':
       return { ...start, list: [SAMPLE.underWay, SAMPLE.called, SAMPLE.next] };
     case 'nobodyLeading':
@@ -735,6 +761,7 @@ export const CONSULTATION_BOARDS: readonly { title: string; what: string; href: 
   at('upcoming', 'Consultations · two booked', 'The first Next, Change and Cancel on each'),
   at('one', 'Consultations · one booked', 'The only one on the Calendar, on Nov 19'),
   at('oneNextMonth', 'Consultations · one next month', 'The same enquiry, booked on Dec 9'),
+  at('oneEarly', 'Consultations · one on Nov 2', 'Another client, as the Calendar opens on Oct 24'),
   at('mixed', 'Consultations · mixed', 'Held (under way), Cancelled, then Next'),
   at('nobodyLeading', 'Consultations · Nobody leading', 'An Owner sees who led it has left'),
   at('leaderReadOnly', 'Consultations · read only', 'A Member who leads one, not assigned'),

@@ -1,7 +1,6 @@
 import { MOST_PICKED, type PickedPerson } from '@soirely/domain';
 
 import type { GuestDraft } from '../addGuest/guestFormRules.ts';
-import { KELECHI } from '../addGuest/guestFormSample.ts';
 import {
   type Start as ListStart,
   type StateKey as ListState,
@@ -11,7 +10,6 @@ import type { Part } from './addingGuestsRest.ts';
 import type { Reply, Row, Trouble } from './addingGuestsRules.ts';
 import {
   CHECKED_AT,
-  FIVE_NEW,
   MANY,
   MANY_FIXED,
   MANY_NEW,
@@ -24,15 +22,14 @@ import {
   PASTED_TWELVE,
   PAST,
   SAME_NAME,
-  SENT_AT,
-  SENT_BEFORE_AT,
-  SENT_FIRST_AT,
   SIX,
   SIX_FIXED,
   TURNS,
   TWICE_AND_ONE,
 } from './addingGuestsSample.ts';
+import { DAYS, DAY_KEYS, type DayKey, zoneOf } from './addingGuestsDays.ts';
 import type { Asked } from './addingGuestsUnsure.ts';
+import { UNSURE, UNSURE_BEFORE, UNSURE_KELECHI, UNSURE_PASTED } from './unsureSaves.ts';
 
 export const STATE_KEYS = [
   'top',
@@ -43,6 +40,7 @@ export const STATE_KEYS = [
   'empty',
   'view',
   'form',
+  'older-android',
   'refused',
   'picker',
   'choose-people',
@@ -124,6 +122,7 @@ export const STATE_KEYS = [
   'unsure-matching',
   'unsure-matching-past',
   'unsure-past-offline',
+  ...DAY_KEYS,
 ] as const;
 export type StateKey = (typeof STATE_KEYS)[number];
 
@@ -174,6 +173,8 @@ export interface UnsureStart extends Asked {
 
 export interface UnsureGuestStart extends Asked {
   draft: GuestDraft;
+  /** The app was opened again since, and holds no name. */
+  reopened?: boolean;
 }
 
 /** A minute that comes while the list is open, so long after it opens. */
@@ -185,6 +186,8 @@ export interface Passes {
 export interface AddingStart {
   /** The wedding every other link opens, or an event nearly as full as it can be. */
   event: 'wedding' | FullEvent;
+  /** The event's own, where it is not in London. */
+  timeZone: string | null;
   /** The minute the link stands at, where it is not the event's own. */
   now: string | null;
   passes: readonly Passes[];
@@ -193,6 +196,8 @@ export interface AddingStart {
   list: ListState;
   listStart: Partial<ListStart>;
   at: 'list' | 'form' | 'choose' | 'review';
+  /** Android 16 or earlier, where Soirely reads the contacts itself and says so first. */
+  readsContacts: boolean;
   refused: boolean;
   picking: boolean;
   /** A pick whose first reviews are saved: the list has everybody before this place in it. */
@@ -204,12 +209,14 @@ export interface AddingStart {
 
 const LIST: AddingStart = {
   event: 'wedding',
+  timeZone: null,
   now: null,
   passes: [],
   taken: false,
   list: 'top',
   listStart: {},
   at: 'list',
+  readsContacts: false,
   refused: false,
   picking: false,
   picked: null,
@@ -249,29 +256,6 @@ const FIXED: ReviewStart = { ...REVIEW, people: SIX_FIXED };
 const NEXT: ReviewStart = { ...REVIEW, people: MANY_FIXED, from: 250 };
 const FIRST_OF_MANY: ReviewStart = { ...REVIEW, people: MANY_FIXED, saving: 'retry' };
 const LEAVING_MANY: ReviewStart = { ...FIRST_OF_MANY, over: 'leave' };
-const UNSURE: UnsureStart = {
-  source: 'contacts',
-  text: '',
-  sentAt: SENT_AT,
-  checkedAt: null,
-  stands: 'unsure',
-  answers: ['unknown', 'saved'],
-  held: true,
-};
-const UNSURE_PASTED: UnsureStart = {
-  ...UNSURE,
-  source: 'pasted',
-  text: PASTED_SIX,
-  sentAt: SENT_FIRST_AT,
-};
-const UNSURE_BEFORE: UnsureStart = { ...UNSURE, people: FIVE_NEW, sentAt: SENT_BEFORE_AT };
-const UNSURE_KELECHI: UnsureGuestStart = {
-  sentAt: SENT_AT,
-  checkedAt: null,
-  stands: 'unsure',
-  answers: ['unknown', 'saved'],
-  draft: KELECHI,
-};
 const PAST_PASTED: UnsureStart = { ...UNSURE_PASTED, text: PASTED_TWELVE, sentAt: PAST.pasted };
 const PAST_CONTACTS: UnsureStart = { ...UNSURE, sentAt: PAST.sent };
 const PAST_BEFORE: UnsureStart = { ...UNSURE_BEFORE, sentAt: PAST.before };
@@ -287,7 +271,15 @@ function reviewing(review: ReviewStart, more: Partial<AddingStart> = {}): Adding
 
 export const REVIEW_OF_SIX: ReviewStart = REVIEW;
 
+const DAY_STARTS = Object.fromEntries(
+  DAY_KEYS.map((key): [DayKey, AddingStart] => [
+    key,
+    { ...LIST, ...DAYS[key], timeZone: zoneOf(key) },
+  ]),
+) as Record<DayKey, AddingStart>;
+
 export const STARTS: Record<StateKey, AddingStart> = {
+  ...DAY_STARTS,
   top: LIST,
   scrolled: { ...LIST, list: 'scrolled' },
   between: { ...LIST, list: 'between' },
@@ -296,9 +288,10 @@ export const STARTS: Record<StateKey, AddingStart> = {
   empty: { ...LIST, list: 'empty' },
   view: { ...LIST, list: 'view' },
   form: { ...LIST, at: 'form' },
-  refused: { ...LIST, at: 'form', refused: true },
+  'older-android': { ...LIST, at: 'form', readsContacts: true },
+  refused: { ...LIST, at: 'form', readsContacts: true, refused: true },
   picker: { ...LIST, at: 'form', picking: true },
-  'choose-people': { ...LIST, at: 'choose' },
+  'choose-people': { ...LIST, at: 'choose', readsContacts: true },
   review: reviewing(REVIEW),
   opened: reviewing({ ...REVIEW, rows: { [KOFI]: { open: true } }, phoneAt: 1 }),
   number: reviewing({

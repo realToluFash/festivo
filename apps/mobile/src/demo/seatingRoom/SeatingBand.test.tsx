@@ -16,8 +16,13 @@ const { laidOut, scroll } = vi.hoisted(() => ({
     offset: { current: 0 },
     wentTo: [] as number[],
     scale: 1,
+    width: 375,
     lands: () => undefined as void,
     page: null as ((event: object) => void) | null,
+    takes: [] as ((event: object) => boolean)[],
+    focused: null as ((event: object) => void) | null,
+    under: undefined as number | undefined,
+    reader: false,
   },
 }));
 
@@ -25,22 +30,42 @@ vi.mock('react-native', async () => {
   const { useEffect, useImperativeHandle } = await import('react');
   const Box = ({
     children,
+    ref,
+    onFocus,
     onLayout,
+    onStartShouldSetResponderCapture: takes,
+    pointerEvents,
+    style,
     testID,
   }: {
     children?: ReactNode;
+    ref?: Ref<HTMLElement>;
+    onFocus?: (event: object) => void;
     onLayout?: (event: object) => void;
+    onStartShouldSetResponderCapture?: (event: object) => boolean;
+    pointerEvents?: string;
+    style?: unknown;
     testID?: string;
-  }) => (
-    <div
-      ref={(node) => {
-        if (node != null && onLayout != null) laidOut.set(node, onLayout);
-      }}
-      data-testid={testID}
-    >
-      {children}
-    </div>
-  );
+  }) => {
+    const { height } = Object.assign({}, ...[style].flat()) as { height?: number };
+    if (takes != null) scroll.takes.push(takes);
+    if (onFocus != null) scroll.focused = onFocus;
+
+    return (
+      <div
+        ref={(node) => {
+          if (node != null && onLayout != null) laidOut.set(node, onLayout);
+          if (typeof ref === 'function') ref(node);
+          else if (ref != null) ref.current = node;
+        }}
+        data-testid={testID}
+        data-pointers={pointerEvents}
+        style={{ height }}
+      >
+        {children}
+      </div>
+    );
+  };
   const FlatList = ({
     ref,
     data,
@@ -74,13 +99,17 @@ vi.mock('react-native', async () => {
     ScrollView: ({
       ref,
       onScroll,
+      style,
       ...props
-    }: ComponentProps<typeof Box> & {
+    }: Omit<ComponentProps<typeof Box>, 'ref'> & {
       ref?: Ref<unknown>;
       onScroll?: (event: object) => void;
+      style?: readonly { marginBottom?: number }[];
     }) => {
+      scroll.under = style?.at(-1)?.marginBottom;
       useImperativeHandle(ref, () => ({
         scrollTo: ({ y }: { y: number }) => scroll.wentTo.push(y),
+        measureInWindow: (tell: (...at: number[]) => void) => tell(0, 0, 375, 812),
       }));
       useEffect(() => {
         if (onScroll != null) scroll.page = onScroll;
@@ -90,6 +119,7 @@ vi.mock('react-native', async () => {
     },
     StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1, absoluteFill: {} },
     View: Box,
+    useWindowDimensions: () => ({ width: scroll.width }),
   };
 });
 vi.mock('expo-router', () => ({ router: {} }));
@@ -103,6 +133,7 @@ vi.mock('../../components/Screen.tsx', async () => {
 
   return {
     ScreenScroll: createContext(null),
+    useWindowOrigin: () => 0,
     bothRefs: (held: Ref<unknown>) => {
       Object.assign(held as object, {
         current: { scrollTo: ({ y }: { y: number }) => scroll.wentTo.push(y) },
@@ -114,6 +145,10 @@ vi.mock('../../components/Text.tsx', async () => ({
   TitleCap: (await import('react')).createContext<number | null>(null),
 }));
 vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 60, tabBarFoot: () => 0 }));
+vi.mock('../../components/screenReaderFocus.ts', () => ({
+  moveScreenReaderFocus: () => undefined,
+  useScreenReaderOn: () => scroll.reader,
+}));
 vi.mock('../../components/keyboardWatch.ts', () => ({ putKeysAway: () => undefined }));
 vi.mock('../../components/useSystemBack.ts', () => ({ useSystemBack: () => undefined }));
 vi.mock('../assistant/AssistantState.tsx', () => ({
@@ -175,11 +210,12 @@ vi.mock('./SeatingRoomParts.tsx', () => ({ Segments: () => null, shared: {} }));
 vi.mock('./SeatingRoomPicture.tsx', () => ({ RoomPicture: () => null }));
 vi.mock('./SeatingRoomPlaces.tsx', async () => {
   const { View } = await import('react-native');
+  const { Pressable } = await import('../pressedRow.tsx');
 
   return {
     AddTableRow: () => null,
     Nobody: () => null,
-    PlaceRow: () => null,
+    PlaceRow: ({ row }: { row: { id: string } }) => <Pressable testID={`seatHere.${row.id}`} />,
     TabEmpty: () => null,
     NoTables: ({ onFirst }: { onFirst: (event: object) => void }) => (
       <View onLayout={onFirst} testID="first" />
@@ -214,7 +250,15 @@ let root: Root;
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   scroll.offset.current = 0;
-  Object.assign(scroll, { wentTo: [], scale: 1, page: null });
+  Object.assign(scroll, {
+    wentTo: [],
+    scale: 1,
+    width: 375,
+    page: null,
+    takes: [],
+    focused: null,
+    reader: false,
+  });
   host = document.createElement('div');
   root = createRoot(host);
 });
@@ -247,7 +291,7 @@ const place = () => {
   return bands()[0]?.closest('[data-testid="demo.seatingRoom.page"]') == null ? 'stays' : 'moves';
 };
 
-function draw(state: StateKey, change: Partial<Floor> = {}) {
+function draw(state: StateKey, change: Partial<Floor> = {}, stays = false) {
   const start = startOf(state, 'en');
   const floor = { ...start.floor, ...change };
   act(() =>
@@ -257,6 +301,7 @@ function draw(state: StateKey, change: Partial<Floor> = {}) {
           offline={!floor.online && floor.reading === 'ready'}
           named={false}
           onNamed={() => undefined}
+          stays={stays}
           onElse={() => undefined}
         >
           <SeatingRoomPhone
@@ -264,7 +309,7 @@ function draw(state: StateKey, change: Partial<Floor> = {}) {
             floor={floor}
             act={() => undefined}
             sizes={sizesIn(speechIn('en'), floor.system)}
-            stays={false}
+            stays={stays}
             passes={null}
             named={false}
             onNamed={() => undefined}
@@ -381,7 +426,7 @@ describe('the offline band over Seating (sc-218616)', () => {
 
   it.each([
     ['another text size', () => Object.assign(scroll, { scale: 2 }), undefined],
-    ['a turn', () => undefined, 627],
+    ['a turn', () => Object.assign(scroll, { width: 667 }), 627],
   ])('works it out again after %s', (_, changes, width) => {
     opens('offline', { tray: false });
     layFolded(LEFT + 1);
@@ -438,5 +483,91 @@ describe('the offline band over Seating (sc-218616)', () => {
 
     expect(place()).toBe('none');
     expect(scroll.wentTo).toEqual([400 - BAND]);
+  });
+});
+
+describe('the foot of Seating (sc-190505)', () => {
+  const FADE_AT = 740;
+  const takes = (pageY: number) => scroll.takes.some((asks) => asks({ nativeEvent: { pageY } }));
+
+  beforeEach(() => {
+    Object.assign(HTMLElement.prototype, {
+      measureInWindow(this: HTMLElement, tell: (...at: number[]) => void) {
+        tell(0, this.dataset.pointers === 'none' ? FADE_AT : 0, 375, FADE);
+      },
+    });
+  });
+  afterEach(() => void Reflect.deleteProperty(HTMLElement.prototype, 'measureInWindow'));
+
+  it.each(['plan', 'start'] as const)('takes a touch from its fade down: %s', (state) => {
+    draw(state);
+
+    expect([takes(FADE_AT - 1), takes(FADE_AT)]).toEqual([false, true]);
+  });
+
+  it.each(['plan', 'start'] as const)('ends over it for a screen reader: %s', (state) => {
+    scroll.reader = true;
+    draw(state);
+
+    expect(scroll.under).toBe(FADE);
+  });
+
+  describe('while a prompt stays under the list', () => {
+    const fades = () => [...host.querySelectorAll<HTMLElement>('[data-pointers="none"]')];
+    /** A table's button that shows this much of itself over the fade. */
+    const seatsAt = (shows: number, tall: number) => {
+      const button = host.querySelector<HTMLElement>('[data-testid^="seatHere."]');
+      if (button == null) throw new Error('No table is drawn.');
+      Object.assign(button, {
+        measureInWindow: (tell: (...at: number[]) => void) => tell(0, FADE_AT - shows, 200, tall),
+      });
+
+      return button;
+    };
+    /** A tap just over the fade, on that button. */
+    const taken = (shows: number, tall: number) => {
+      const button = seatsAt(shows, tall);
+
+      return scroll.takes.some((asks) =>
+        asks({ nativeEvent: { pageY: FADE_AT - 1 }, target: button, currentTarget: host }),
+      );
+    };
+
+    it('has one fade, the short one over the prompt, and takes a touch from there down', () => {
+      draw('picked', {}, true);
+
+      expect(fades().map(({ style }) => style.height)).toEqual(['28px']);
+      expect([takes(FADE_AT - 1), takes(FADE_AT)]).toEqual([false, true]);
+    });
+
+    it.each([
+      ['taller', 60, 43, 44],
+      ['shorter', 36, 35, 36],
+    ])(
+      'seats at a table by a %s button once enough of it shows',
+      (_which, tall, little, enough) => {
+        draw('picked', {}, true);
+
+        expect([taken(little, tall), taken(enough, tall)]).toEqual([true, false]);
+      },
+    );
+
+    it('brings a table’s button over that fade when a keyboard goes to it', () => {
+      vi.useFakeTimers();
+      draw('picked', {}, true);
+      scroll.wentTo = [];
+      scroll.focused?.({ target: seatsAt(20, 60) });
+      vi.advanceTimersByTime(400);
+      vi.useRealTimers();
+
+      expect(scroll.wentTo).toEqual([60 - 20 + 8]);
+    });
+
+    it('ends over that fade for a screen reader', () => {
+      scroll.reader = true;
+      draw('picked', {}, true);
+
+      expect(scroll.under).toBe(28);
+    });
   });
 });

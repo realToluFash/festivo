@@ -1,11 +1,15 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { tokens } from '../../theme/tokens.ts';
+import { HeardAsOne } from '../../components/HeardAsOne.tsx';
 import { Words, useStacked } from '../overviewStages/StageMarks.tsx';
+import { Pressable, useWholeRow } from '../pressedRow.tsx';
+import { useUnbroken } from '../writeToGuests/WriteList.tsx';
 import { Card, WideButton } from '../writeToGuests/WriteParts.tsx';
 import type { Act, Flow } from './automaticFlow.ts';
 import {
   channelsSaid,
+  closedWords,
   nameOf,
   nextWords,
   previewSaid,
@@ -19,8 +23,15 @@ import {
   waitingWords,
 } from './automaticLines.ts';
 import { cardOf, shownOn, unsavedOf } from './automaticPaid.ts';
-import { FactLine, type Hold, LinkRow, StateWord, SwitchPicture } from './AutomaticParts.tsx';
-import { type Message, controlOf, stateOf } from './automaticRules.ts';
+import {
+  FactLine,
+  type Hold,
+  LinkRow,
+  StateWord,
+  SwitchPicture,
+  useDayHeld,
+} from './AutomaticParts.tsx';
+import { type Message, controlOf, repliesClosedOn, stateOf } from './automaticRules.ts';
 import { useWords } from './AutomaticSpeech.tsx';
 import { story } from './automaticWords.ts';
 
@@ -43,19 +54,26 @@ export function AutomaticCard({
   const speech = useWords();
   const { t } = speech;
   const stacked = useStacked();
+  const unbroken = useUnbroken();
+  const dayHeld = useDayHeld();
   const { live, layer } = flow;
   const { setup } = live;
   const name = nameOf(t, message);
   const control = controlOf(setup, message);
   const trouble = live.troubles[message];
   const { waiting, short, next, saved, sent } = cardOf(setup, message);
+  const closed = message === 'reminders' ? repliesClosedOn(setup) : null;
   const open = layer != null && 'message' in layer && layer.message === message;
   const who = t('eventMessages.whoItReached');
   const id = `demo.automatic.${message}`;
 
   return (
     <Card style={[styles.card, open && styles.open]} testID={id}>
-      <View style={[styles.head, stacked && styles.headStacked]}>
+      <View
+        ref={useWholeRow()}
+        collapsable={false}
+        style={[styles.head, stacked && styles.headStacked]}
+      >
         <Words
           ref={hold(`${message}.heading`)}
           size={17}
@@ -75,6 +93,7 @@ export function AutomaticCard({
             style={styles.switch}
             accessibilityRole="switch"
             accessibilityLabel={switchSaid(t, message, trouble)}
+            accessibilityHint={closed == null ? undefined : closedWords(speech, closed)}
             accessibilityState={{
               checked: shownOn(live, message),
               busy: live.saving[message] != null || live.waiting === message,
@@ -85,14 +104,11 @@ export function AutomaticCard({
           </Pressable>
         )}
         {(control === 'readOnly' || control === 'plainOff') && (
-          <View
-            accessible
-            accessibilityLabel={t(
-              `eventMessages.automatic.${stateOf(setup, message) === 'on' ? 'on' : 'off'}`,
-            )}
+          <HeardAsOne
+            said={t(`eventMessages.automatic.${stateOf(setup, message) === 'on' ? 'on' : 'off'}`)}
           >
             <StateWord state={stateOf(setup, message)} />
-          </View>
+          </HeardAsOne>
         )}
       </View>
       <LinkRow
@@ -113,6 +129,11 @@ export function AutomaticCard({
           testID={`${id}.channels`}
         />
       )}
+      {closed != null && (
+        <FactLine glyph="info" testID={`${id}.closed`}>
+          {dayHeld(closedWords(speech, closed), closed)}
+        </FactLine>
+      )}
       {unsavedOf(live, message).map((paid) => (
         <FactLine
           key={paid}
@@ -131,25 +152,32 @@ export function AutomaticCard({
       )}
       {short != null && (
         <FactLine glyph="warn" strong>
-          {summaryWords(speech, { kind: 'short', day: short })}
+          {dayHeld(summaryWords(speech, { kind: 'short', day: short }), short)}
         </FactLine>
       )}
-      {next != null && <FactLine glyph="clock">{nextWords(speech, next)}</FactLine>}
+      {next != null && (
+        <FactLine glyph="clock">{dayHeld(nextWords(speech, next), next.day)}</FactLine>
+      )}
       {saved.map((ask) => (
         <FactLine key={ask.day} glyph="clock">
-          {savedWords(speech, ask)}
+          {dayHeld(savedWords(speech, ask), ask.day)}
         </FactLine>
       ))}
       {sent != null && (
         <>
           <FactLine glyph="tick" strong>
-            {sentWords(speech, sent)}
+            {dayHeld(sentWords(speech, sent), sent.day)}
           </FactLine>
           <LinkRow
-            words={reachWords(t, sent)}
+            words={reachWords(t, sent).replace(/\d.*\d/u, unbroken)}
             link={who}
             spoken={`${who}, ${name}`}
-            onPress={() => onElse(who)}
+            {...(message === 'before' && { ref: hold('before.who') })}
+            onPress={() =>
+              message === 'before'
+                ? act({ do: 'who', act: { do: 'open', receipt: message, from: 'timeline' } })
+                : onElse(who)
+            }
             testID={`${id}.who`}
           />
         </>

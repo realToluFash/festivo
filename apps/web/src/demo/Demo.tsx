@@ -160,6 +160,7 @@ import { ServiceRoomPage } from './ServiceRoom.tsx';
 import { ROOM_STATES, ROOM_STATE_WHAT } from './serviceRoom.ts';
 import { ServiceFirePage } from './ServiceFire.tsx';
 import { ServiceInEventPage } from './ServiceInEvent.tsx';
+import { SERVICE_CRUMB_PAGES } from './serviceInEvent.ts';
 import { AutomaticMessagesPage } from './AutomaticMessages.tsx';
 import { AUTO_STATES, AUTO_STATE_WHAT } from './automaticMessages.ts';
 import { BeforeYouCome } from './BeforeYouCome.tsx';
@@ -892,6 +893,8 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
           <BoardPages pages={HOW_ITS_GOING_PAGES} />
           <h3>Service · the Show switch in a narrow desk window (sc-159873) · desktop</h3>
           <BoardPages pages={SHOW_PAGES} />
+          <h3>Service · the breadcrumb in a narrow desk window (sc-219607) · desktop</h3>
+          <BoardPages pages={SERVICE_CRUMB_PAGES} />
           <h3>Service · the whole room as a plan or a list (sc-4026) · desktop</h3>
           <BoardPages pages={ROOM_PAGES} />
           <h3>Service · starting service and firing each course (sc-4009) · desktop</h3>

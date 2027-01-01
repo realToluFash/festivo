@@ -11,6 +11,16 @@ import {
   typedFor,
   typedSomething,
 } from './newEvent.ts';
+import { heldZoneName, ZONE_LISTS } from './zoneRows.ts';
+
+describe('Time zone when the form reflows (sc-220501)', () => {
+  it('holds a longer city than the organisation’s, and nothing else changes', () => {
+    const { timeZone, ...rest } = typedFor('zoneLong');
+
+    expect(heldZoneName(timeZone, ZONE_LISTS.en)).toBe('Buenos Aires (UTC-03:00)');
+    expect({ ...rest, timeZone: FILLED.timeZone }).toEqual(FILLED);
+  });
+});
 
 describe('New event’s model at a desk (sc-48607)', () => {
   it('opens empty with no state, and every state it names is one it knows', () => {

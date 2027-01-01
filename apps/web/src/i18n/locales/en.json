@@ -1929,7 +1929,8 @@
       "left": "Left {{organisation}}",
       "removed": "Removed by {{by}}",
       "turnedDown": "Turned down by {{by}}",
-      "requestExpired": "Removed, as nobody answered in 30 days"
+      "requestExpired": "Removed, as nobody answered in 30 days",
+      "suspensionExpired": "Automatically removed after the 30-day response period"
     },
     "whoToInvite": "Who to invite",
     "role": "Role",
@@ -1981,6 +1982,7 @@
     "roleKeptWhileSuspended": "Their role is kept while they’re suspended. You can change it once their access is restored.",
     "ownerNoSuspend": "Owners cannot be suspended. To suspend {{name}}, change their role first.",
     "accessConflict": "Someone else changed the access for {{name}} while this page was open, so your change was not made. This is how it stands now.",
+    "alreadyRemoved": "This person has already been removed from this organisation.",
     "removeTitle": "Remove {{name}}",
     "removeNameOpen": "Remove {{name}}…",
     "removeBody": "They lose access on their next request. Their events stay with {{organisation}}.",

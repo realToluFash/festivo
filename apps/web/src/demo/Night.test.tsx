@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -38,6 +38,24 @@ describe('the night at a desk (sc-3895)', () => {
     expect(screen.getByText('Course · Starter')).toBeDefined();
     expect(screen.getByText('Course · Dessert')).toBeDefined();
     expect(document.querySelectorAll('.nt-course')).toHaveLength(2);
+  });
+
+  it.each([
+    ['?locale=fr-FR', 'Programme', 'Déroulé'],
+    ['', 'Schedule', 'Run of show'],
+  ])('keeps the language to the Schedule and back at "%s"', SLOW, async (query, name, run) => {
+    const router = createMemoryRouter(routes, {
+      initialEntries: [`/demo/events/evt-wed-4/night${query}`],
+    });
+    render(<RouterProvider router={router} />);
+
+    await waitFor(() => expect(document.querySelector('.nt-switch')).not.toBeNull(), SLOW);
+    const views = document.querySelector('.nt-switch') as HTMLElement;
+    const there = within(views).getByRole('link', { name });
+    expect(there.getAttribute('href')).toBe(`/demo/events/evt-wed-4/schedule${query}`);
+    fireEvent.click(there);
+    const back = await screen.findByRole('link', { name: run }, SLOW);
+    expect(back.getAttribute('href')).toBe(`/demo/events/evt-wed-4/night${query}`);
   });
 });
 

@@ -2,9 +2,17 @@ import type { GuestDetails } from '@soirely/api-client';
 import { wallDay } from '@soirely/domain';
 
 import type { Guest } from '../guestList/guestListRules.ts';
-import { TOLD, type Told } from '../overviewStages/overviewStagesSample.ts';
-import { type Visit, guestsIn, relisted, seatsIn } from '../overviewStages/overviewStagesVisit.ts';
-import { type Seat, type Stands, sinceStart } from './guestPageRules.ts';
+import { type Told, VIEWER } from '../overviewStages/overviewStagesSample.ts';
+import {
+  type Visit,
+  firstOf,
+  guestsIn,
+  kept,
+  relisted,
+  seatsIn,
+} from '../overviewStages/overviewStagesVisit.ts';
+import { type Seat, type Stands, relinked, sinceStart } from './guestPageRules.ts';
+import type { Found } from './guestPageStates.ts';
 import { SEATS, detailsOf, listedAs } from './guestPageSample.ts';
 
 /** What a guest's page says of them: as it was left, or as the event began. */
@@ -13,7 +21,7 @@ export function detailsIn(visit: Visit, id: string, guest: Guest): GuestDetails 
   if (left != null) return left;
   const seen = visit.events[id];
 
-  return detailsOf(guest, seen != null && TOLD[seen.state].guests.invited === 0);
+  return detailsOf(guest, seen != null && firstOf(seen).guests.invited === 0);
 }
 
 /** A change made on a guest's page. The list takes it in the same step, and the event's counts are read off the list. */
@@ -37,6 +45,16 @@ export function changedIn(
     ...next,
     pages: { ...next.pages, [id]: { ...next.pages[id], [guestId]: details } },
   };
+}
+
+/** An event read again after a guest’s link could not be replaced, with what had happened to either since. */
+export function foundIn(visit: Visit, id: string, guestId: string, found: Found): Visit {
+  const told = visit.events[id]?.told;
+  if (told == null || found === 'sameLink') return visit;
+
+  return found === 'newLink'
+    ? changedIn(visit, id, guestId, (guest) => relinked(guest, told.now))
+    : kept(visit, id, { told: { ...told, reader: VIEWER }, begunBy: told.reader });
 }
 
 /** The boards draw one guest of the long list with a seat; an event's own guests have as many as its Overview says. */

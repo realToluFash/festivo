@@ -27,6 +27,8 @@ import type { Composer } from './WriteComposer.tsx';
 import type { WriteFrame } from './WriteFrame.tsx';
 import type { MessagesList } from './WriteList.tsx';
 import { writtenTo } from './writeFlow.ts';
+import { ASKS_MORE } from './writeSample.ts';
+import type { StateKey } from './writeStates.ts';
 import { NOT_REPLIED, writeHref } from './writeForEvent.ts';
 
 interface Page {
@@ -84,11 +86,11 @@ vi.mock('expo-router', () => ({
   },
 }));
 vi.mock('../../components/Screen.tsx', () => ({ SETTLED_MS: 0 }));
-vi.mock('../../components/screenReaderFocus.ts', () => ({ moveScreenReaderFocus: vi.fn() }));
-vi.mock('../../components/ReadOut.tsx', () => ({ readOut: (words: string) => heard.push(words) }));
-vi.mock('../guestList/guestListWords.ts', () => ({
-  listWords: () => ({ offlineWords: (time: string) => `Offline · as of ${time}` }),
+vi.mock('../../components/screenReaderFocus.ts', () => ({
+  moveScreenReaderFocus: vi.fn(),
+  useScreenReaderOn: () => false,
 }));
+vi.mock('../../components/ReadOut.tsx', () => ({ readOut: (words: string) => heard.push(words) }));
 vi.mock('../../components/keyboardWatch.ts', () => ({ putKeysAway: () => undefined }));
 vi.mock('../../components/settingsShell.ts', () => ({
   useShell: () => ({ layout: 'phone', tell: () => undefined }),
@@ -106,12 +108,17 @@ vi.mock('../automaticMessages/AutomaticPane.tsx', () => ({
   AutomaticPane: () => null,
 }));
 vi.mock('../automaticMessages/AutomaticSummary.tsx', () => ({ AutomaticSummary: () => null }));
+vi.mock('../automaticMessages/AutomaticWho.tsx', () => ({ WhoReached: () => null }));
+vi.mock('../automaticMessages/AutomaticWhoFoot.tsx', () => ({
+  useWhoFoot: () => ({ room: 0, foot: null }),
+}));
 vi.mock('../coverEditor/CoverEditorKit.tsx', () => ({ LOOK: {} }));
 vi.mock('../events/Route.tsx', () => ({ EventsShell: Whole }));
 vi.mock('../layerHooks.ts', () => ({ hiddenBehind: () => ({}) }));
 vi.mock('../Behind.tsx', () => import('../behindForTests.tsx'));
 vi.mock('react-native', () => ({
   ScrollView: Whole,
+  Platform: { OS: 'ios' },
   StyleSheet: { create: (styles: unknown) => styles },
   TextInput: { State: { currentlyFocusedInput: () => null } },
   View: Whole,
@@ -119,8 +126,8 @@ vi.mock('react-native', () => ({
 }));
 vi.mock('./WriteCheck.tsx', () => ({ CheckSheet: () => null }));
 vi.mock('./WriteComposer.tsx', () => ({
-  Composer: ({ act: go, asOf, onClose }: ComponentProps<typeof Composer>) => {
-    seen(useContext(Here), { go, asOf, onClose });
+  Composer: ({ act: go, asOf, flow, typing, onClose }: ComponentProps<typeof Composer>) => {
+    seen(useContext(Here), { go, asOf, onClose, typing, written: flow.written });
 
     return null;
   },
@@ -136,6 +143,7 @@ vi.mock('./WriteQueue.tsx', () => ({ WaitingPage: () => null }));
 vi.mock('./WriteToast.tsx', () => ({ BackInTheBox: () => null }));
 vi.mock('./WriteTo.tsx', () => ({ ToPicker: () => null }));
 vi.mock('./WriteWhen.tsx', () => ({ WhenSheet: () => null }));
+vi.mock('./WriteEvent.tsx', () => ({ EventLine: () => null }));
 vi.mock('./WriteFrame.tsx', () => ({
   useFoot: () => 0,
   useGutter: () => 0,
@@ -160,6 +168,8 @@ interface Drawn {
   onNew: () => void;
   go: ComponentProps<typeof Composer>['act'];
   asOf: string | null;
+  typing: boolean;
+  written: ComponentProps<typeof Composer>['flow']['written'];
   onClose: () => void;
   systemBack: () => void;
 }
@@ -182,6 +192,7 @@ function Stack() {
           key={`${params.event}.${params.to ?? ''}`}
           event={params.event ?? ''}
           asked={params.to ?? null}
+          typed={(params.state ?? null) as StateKey | null}
           language="en"
         />
       )}
@@ -246,6 +257,19 @@ it('Back leaves for the page the box was opened from', () => {
   act(() => box().frame.leave?.());
 
   expect(names()).toEqual(['guest-list', 'overview-stages']);
+});
+
+it('opens to one guest with a state’s words typed and the keyboard up, by a link that says so', () => {
+  const id = guestsIn(begun('planning'), WEDDING)?.[0]?.id ?? '';
+  const to = { kind: 'chosen', ids: [id] };
+  at(OVERVIEW, writeHref(WEDDING, id, 'en', 'typing-one'));
+  expect([box().typing, box().written]).toEqual([
+    true,
+    expect.objectContaining({ to, wire: ASKS_MORE }),
+  ]);
+  at(OVERVIEW, writeHref(WEDDING, id, 'en'));
+
+  expect(box().written).toMatchObject({ to, wire: '' });
 });
 
 describe('Close on a reminder another page asked for (sc-190512, OV-42)', () => {
@@ -411,12 +435,12 @@ describe('a reminder prepared offline (sc-190518, GL-05)', () => {
     expect(box().flow.messages).toHaveLength(1);
   });
 
-  it('keeps the last count and its time after a read that fails, and says so again', () => {
+  it('keeps the last count and its time after a read that fails, and says so once', () => {
     offline({ fails: 1 });
     const before = count();
     tryAgain();
     expect([count(), box().asOf]).toEqual([before, '09:36']);
-    expect(heard).toEqual(['Offline · as of 09:36']);
+    expect(heard).toEqual(['Still offline']);
     act(() => box().go({ do: 'schedule', goesAt: '2026-10-25T09:00:00Z' }));
     expect(box().flow.messages).toEqual([]);
     tryAgain();

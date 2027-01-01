@@ -1,4 +1,5 @@
 import { type Channel, CHANNELS } from '../writeToGuests/writeRules.ts';
+import { deliveriesOf, reachedBy } from './automaticReceipt.ts';
 import {
   type Message,
   type OffQuestion,
@@ -10,6 +11,7 @@ import {
   type State,
   type Switch,
   type Went,
+  type Written,
   aheadOf,
   channelsTo,
   isOn,
@@ -109,29 +111,33 @@ export function warningsOf(setup: Setup): Warning[] {
   });
 }
 
-export interface Reach {
-  day: string;
+export interface Counted {
   reached: number;
   total: number;
 }
 
-const broughtBy = (setup: Setup, { message, to, switches }: Went): Channel[][] =>
-  setup.guests
-    .filter((guest) => to.includes(guest.id))
-    .map((guest) => channelsTo({ ...setup, switches }, message, guest));
-
-export function reachOf(setup: Setup, went: Went): Reach {
-  const all = broughtBy(setup, went);
-
-  return {
-    day: went.day,
-    reached: all.filter((channels) => channels.length > 0).length,
-    total: all.length,
-  };
+export interface Reach extends Counted {
+  day: string;
 }
 
-export function channelsGone(setup: Setup, went: Went): Channel[] {
-  const used = new Set(broughtBy(setup, went).flat());
+export function countOf(setup: Setup, sent: Went | Written): Counted {
+  const { reached, of } = reachedBy(setup, sent);
+
+  return { reached, total: of };
+}
+
+export const reachOf = (setup: Setup, went: Went): Reach => ({
+  day: went.day,
+  ...countOf(setup, went),
+});
+
+/** What a message says it went by: its first send, whatever else has gone since. */
+export function channelsGone(setup: Setup, sent: Went | Written): Channel[] {
+  const used = new Set(
+    deliveriesOf(setup, { ...sent, again: [] }).flatMap(({ state, channel }) =>
+      state === 'not_sent' || state === 'queued' ? [] : [channel],
+    ),
+  );
 
   return CHANNELS.filter((channel) => used.has(channel));
 }
@@ -145,7 +151,7 @@ export function beforeSent(setup: Setup): Reach | null {
 export type Next =
   | { kind: 'next'; day: string; count: number }
   | { kind: 'requested'; day: string; count: number }
-  | { kind: 'sent'; day: string; count: number }
+  | ({ kind: 'sent' } & Reach)
   | { kind: 'short'; day: string };
 
 export interface Summary {
@@ -169,7 +175,7 @@ export function summaryOf(setup: Setup, message: Message): Summary {
         ? { kind: 'requested', day: point.day, count }
         : { kind: 'next', day: point.day, count };
 
-    return sent == null ? null : { kind: 'sent', day: sent.day, count: sent.reached };
+    return sent == null ? null : { kind: 'sent', ...sent };
   };
 
   return {

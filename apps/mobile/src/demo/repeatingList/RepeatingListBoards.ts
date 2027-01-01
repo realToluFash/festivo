@@ -27,6 +27,21 @@ export const REPEATING_LIST_BOARDS: readonly RepeatingListBoard[] = [
     href: '/demo/repeating-list?list=hosts&state=full',
   },
   {
+    title: 'Hosted by · three hosts, in Spanish',
+    what: 'The same list in Spanish: its field, moves, removal and Undo, and what a screen reader hears of each',
+    href: '/demo/repeating-list?list=hosts&state=many&words=es',
+  },
+  {
+    title: 'Hosted by · three hosts, in French',
+    what: 'The same list in French: its field, moves, removal and Undo, and what a screen reader hears of each',
+    href: '/demo/repeating-list?list=hosts&state=many&words=fr',
+  },
+  {
+    title: 'Hosted by · three hosts, in Portuguese',
+    what: 'The same list in Portuguese: its field, moves, removal and Undo, and what a screen reader hears of each',
+    href: '/demo/repeating-list?list=hosts&state=many&words=pt',
+  },
+  {
     title: 'Companions · empty',
     what: 'Add guest with no companions: None yet · 0 of 10 and Add a companion; add one and its name takes the keys',
     href: '/demo/repeating-list?list=companions&state=empty',

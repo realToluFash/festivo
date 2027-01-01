@@ -156,7 +156,19 @@ export function useListPlaces(
     [],
   );
 
-  return { frame, hold, viewOf, onPick, bring, toTables, isAway };
+  /** Whether the bar covers any part of something. Views are measured at once, so a press can be answered by it. */
+  const isCut = useCallback((key: string) => {
+    let cut = false;
+    bandOf(frame.current, (seen) =>
+      bandOf(views.current.get(key), (band) => {
+        cut = seen != null && band != null && band.top < seen.top - 1;
+      }),
+    );
+
+    return cut;
+  }, []);
+
+  return { frame, hold, viewOf, onPick, bring, toTables, isAway, isCut };
 }
 
 /** Rows above are still being measured as a page opens part-way down, so it is asked again until it stands, and never once the list is touched. */

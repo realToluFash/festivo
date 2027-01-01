@@ -303,6 +303,10 @@ export function repliedByPhone(guest: GuestDetails): GuestDetails {
   };
 }
 
+export function notReplied(guest: GuestDetails): GuestDetails {
+  return { ...guest, reply: 'noReply', repliedAt: null };
+}
+
 export function repliesNotComing(guest: GuestDetails): GuestDetails {
   return {
     ...guest,

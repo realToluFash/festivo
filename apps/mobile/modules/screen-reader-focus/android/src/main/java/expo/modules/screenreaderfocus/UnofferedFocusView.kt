@@ -46,9 +46,11 @@ class UnofferedFocusView(context: Context, appContext: AppContext) : ExpoView(co
     views.addAll(first + rest)
   }
 
-  /** React Native's ScrollView looks inside itself again when the next stop is outside it, so Shift-Tab would never reach the header. */
-  override fun dispatchKeyEvent(event: KeyEvent): Boolean =
-    super.dispatchKeyEvent(event) || (headId != null && moveOn(event))
+  /** React Native's ScrollView looks inside itself again when the next stop is outside it, so Shift-Tab would never reach the header. Focused itself on a page too short to scroll, Android's takes any key to its own first control, past the header, so Tab moves on before it (sc-217674). */
+  override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+    if (headId == null) return super.dispatchKeyEvent(event)
+    return (findFocus() is ScrollView && moveOn(event)) || super.dispatchKeyEvent(event) || moveOn(event)
+  }
 
   private fun moveOn(event: KeyEvent): Boolean {
     val direction = event.tabDirection() ?: return false
@@ -60,4 +62,4 @@ class UnofferedFocusView(context: Context, appContext: AppContext) : ExpoView(co
   }
 }
 
-private fun View.isWithin(holder: View) = generateSequence<Any>(this) { (it as? View)?.parent }.any { it === holder }
+internal fun View.isWithin(holder: View) = generateSequence<Any>(this) { (it as? View)?.parent }.any { it === holder }

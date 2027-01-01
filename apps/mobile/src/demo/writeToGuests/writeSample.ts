@@ -242,7 +242,7 @@ export const ADDED: readonly Person[] = [
   ...read(NOT_YET, 'notYetInvited'),
 ];
 
-export function byName(people: readonly Person[]): readonly Person[] {
+export function byName<One extends { name: string }>(people: readonly One[]): readonly One[] {
   return [...people].sort((a, b) => compareGuestNames({ name: a.name }, { name: b.name }));
 }
 
@@ -277,10 +277,32 @@ export const WIRE = messageWire([
   },
   { kind: 'token', token: 'hosts' },
 ]);
-export const ASKS = messageWire([
-  { kind: 'token', token: 'greeting' },
-  {
-    kind: 'text',
-    text: ', we would love to know whether you can join us. You can reply from your invitation.',
-  },
-]);
+const asks = (text: string) =>
+  messageWire([
+    { kind: 'token', token: 'greeting' },
+    { kind: 'text', text },
+  ]);
+const JOIN_US =
+  ', we would love to know whether you can join us. You can reply from your invitation';
+const A_MINUTE = `${JOIN_US}, and it takes a minute. If your plans have changed since we wrote, tell us that too: the kitchen needs final numbers by Thursday, and a late yes is easier than an empty chair.`;
+export const ASKS = asks(`${JOIN_US}.`);
+/** Messages begun and closed, as their rows are drawn (sc-190522). */
+export const BEGUN = {
+  asks: 'We would love to know whether you can join us. You can reply from your invitation, and it takes a minute. If your plans have changed since we wrote, tell us that too.',
+  kitchen:
+    'The kitchen needs final numbers by Thursday, so please tell us by then whether you and your guest are coming. A late yes is easier than an empty chair, and we have kept your place at the family table.',
+  shuttle:
+    'The shuttle from the hotel now leaves at 16:15, a quarter of an hour later than we first wrote.',
+  greets: asks(`${JOIN_US}, and it takes a minute.`),
+  greetingAlone: asks(''),
+  link: 'https://www.example.com/maps/the-ashcombe-rooms/car-park-and-shuttle-stop?from=the-hotel&day=thursday is where the shuttle stops.',
+  address:
+    'the-wedding-breakfast-and-shuttle-desk-of-the-ashcombe-rooms.reception@events.guest-services.example.com answers until noon.',
+  longWord: `${'Wrenfieldsquareandashcomberooms'.repeat(3)} is where we meet.`,
+} as const;
+/** Four lines in the box of an iPad on its side, and five of one held upright. */
+export const ASKS_MORE = asks(A_MINUTE);
+/** Seventeen lines on an upright iPad. */
+export const ASKS_MOST = asks(
+  `${A_MINUTE} We have kept your place at the family table, beside your cousins, and the shuttle from the hotel leaves at 16:15. If you need a room for the night, the hotel is holding a few until Monday. The ceremony starts at 14:00 and doors open an hour before. Dinner is at 18:30, and the kitchen can cook around an allergy if it knows by Thursday. Children are welcome at the ceremony and the dinner. Parking is behind the hall, and the gate closes at midnight. If you would rather answer by phone, call either of us and we will record your reply for you. The hall is cool in the evening, so bring something warm. We will send the seating plan the week before, and the gift list is on your invitation. Thank you for telling us either way.`,
+);

@@ -5296,6 +5296,29 @@ describe('Write it once (sc-3960)', () => {
     );
   });
 
+  it('fills Date in the preview with the last day the event is still on (sc-220073)', async () => {
+    onMessages(
+      { 'GET /api/events/ev_1/messages/preview/g_ada': () => json(ADA_PREVIEW) },
+      {
+        startsAt: '2031-06-13T16:00:00+01:00',
+        endsAt: '2031-06-15T00:00:00+01:00',
+        timeZone: 'Europe/London',
+      },
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: 'New' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Insert' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Date' }));
+    await previewOn();
+
+    expect(
+      await screen.findByText('Friday, Jun 13 – Saturday, Jun 14, 2031', {
+        selector: 'blockquote',
+      }),
+    ).toBeTruthy();
+    expect(document.querySelector('.mg-page-when')?.textContent).toBe('Fri, Jun 13 · 16:00');
+  });
+
   it('previews as the first guest in To, A to Z, then as another, with the lines that say why', async () => {
     const sent = onMessages({
       'GET /api/events/ev_1/messages/preview/g_ada': () => json(ADA_PREVIEW),
@@ -5320,6 +5343,7 @@ describe('Write it once (sc-3960)', () => {
     expect(await screen.findByText('In English, the language you set for them.')).toBeTruthy();
     expect(screen.getByText('Bring a {plus one}', { selector: 'blockquote' })).toBeTruthy();
     const cover = (): Element | null => document.querySelector('.mg-page-cover');
+    expect(cover()?.querySelector('.mg-page-when')?.textContent).toBe('Fri, Nov 15 · 18:00');
     expect(cover()?.className).toBe(`mg-page-cover today-cover is-${meshFor('ev_1')}`);
     expect(cover()?.querySelectorAll('.desk-piece[aria-hidden="true"]')).toHaveLength(3);
     expect(
@@ -5348,6 +5372,7 @@ describe('Write it once (sc-3960)', () => {
       await screen.findByText('In French, the language they chose on their page.'),
     ).toBeTruthy();
     expect(cover()?.className).toBe(`mg-page-cover today-cover is-${meshFor('ev_1')}`);
+    expect(cover()?.querySelector('.mg-page-when')?.textContent).toBe('ven. 15 nov. · 18:00');
     expect(sent.some(({ line }) => line === 'GET /api/events/ev_1/messages/preview/g_kwame')).toBe(
       true,
     );
@@ -11836,6 +11861,86 @@ describe('Who it reached, per person (sc-3966)', () => {
       channels: ['email', 'sms'],
       guestId: null,
       rates: 'sealed',
+    });
+  });
+
+  describe('takes only a press begun on the count it shows (sc-224181)', () => {
+    const FIVE = { people: 5, of: 5, toldByEmail: 2, toldByTexts: 3 };
+
+    /** The card on Email's two, then SMS ticked; its counts wait for `answer`. */
+    async function recounting() {
+      const counts: ((answer: Response) => void)[] = [];
+      let holding = false;
+      const sent = await openWho({
+        'GET /api/events/ev_1/messages/m_1': () => json({ message: sentWith({}) }),
+        'POST /api/events/ev_1/messages/m_1/resend/check': () =>
+          holding ? new Promise<Response>((answer) => counts.push(answer)) : json(resendCheck()),
+        'POST /api/events/ev_1/messages/m_1/resend': () =>
+          json({ id: 'm_1', queued: { email: 2, sms: 3 }, notSent: {} }, 202),
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Resend to the 2 not reached' }));
+      const check = await screen.findByRole('alertdialog');
+      const send = () => within(check).getByRole('button', { name: /^Send to/u });
+      await waitFor(() => expect(send().getAttribute('aria-disabled')).toBe('false'));
+      holding = true;
+
+      return {
+        send,
+        tickSms: () => fireEvent.click(within(check).getByRole('checkbox', { name: 'SMS' })),
+        answer: async (over: Record<string, unknown> = FIVE) => {
+          await waitFor(() => expect(counts).toHaveLength(1));
+          await act(async () => counts.pop()?.(json(resendCheck(over))));
+          await waitFor(() => expect(send().getAttribute('aria-disabled')).toBe('false'));
+        },
+        resent: () =>
+          sent.filter(({ line }) => line === 'POST /api/events/ev_1/messages/m_1/resend'),
+      };
+    }
+
+    /** Send turns busy on the press itself, before its request leaves. */
+    const heldBack = async (card: Awaited<ReturnType<typeof recounting>>) => {
+      expect(card.send().getAttribute('aria-busy')).toBe('false');
+      await act(async () => new Promise((done) => setTimeout(done, 20)));
+      expect(card.resent()).toEqual([]);
+    };
+    const lift = (button: HTMLElement) => {
+      fireEvent.pointerUp(button);
+      fireEvent.click(button, { detail: 1 });
+    };
+
+    it('sends nothing for a press begun while it was counting and lifted on the answer, then sends once on a fresh one', async () => {
+      const card = await recounting();
+      card.tickSms();
+      fireEvent.pointerDown(card.send());
+      await card.answer();
+      expect(card.send().textContent).toBe('Send to 5 people');
+      lift(card.send());
+      await heldBack(card);
+      expect(card.send().textContent).toBe('Send to 5 people');
+
+      fireEvent.pointerDown(card.send());
+      lift(card.send());
+      await waitFor(() => expect(card.resent()).toHaveLength(1));
+      expect(card.resent()[0]?.body).toMatchObject({ channels: ['email', 'sms'] });
+    });
+
+    it('sends nothing for a press lifted before the answer', async () => {
+      const card = await recounting();
+      card.tickSms();
+      fireEvent.pointerDown(card.send());
+      lift(card.send());
+      await card.answer();
+      await heldBack(card);
+    });
+
+    it('sends nothing for a press begun on one count and lifted on another that reads the same', async () => {
+      const card = await recounting();
+      fireEvent.pointerDown(card.send());
+      card.tickSms();
+      await card.answer({ toldByTexts: 2 });
+      expect(card.send().textContent).toBe('Send to 2 people');
+      lift(card.send());
+      await heldBack(card);
     });
   });
 

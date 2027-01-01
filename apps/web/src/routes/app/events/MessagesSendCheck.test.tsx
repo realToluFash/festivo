@@ -365,6 +365,58 @@ describe.each(['message', 'invitation'] as const)(
       },
     );
 
+    describe('takes only a press begun on the check it shows (sc-224181)', () => {
+      const lift = () => {
+        fireEvent.pointerUp(send());
+        fireEvent.click(send(), { detail: 1 });
+      };
+      const heldBack = (page: { lines: string[] }) => {
+        says(reached);
+        expectReady(flow);
+        expect(page.lines).not.toContain(SEND);
+        expect(document.body.textContent).toContain(
+          flow === 'message' ? 'Bring your ticket' : 'See you there',
+        );
+      };
+
+      it(
+        'sends nothing for one begun in the wait, then sends once on a fresh one',
+        SLOW,
+        async () => {
+          const page = await checked(flow);
+          tick('SMS');
+          fireEvent.pointerDown(send());
+          await page.answer(['email', 'sms']);
+          lift();
+          heldBack(page);
+
+          fireEvent.pointerDown(send());
+          lift();
+          await waitFor(() => expect(page.lines.filter((line) => line === SEND)).toHaveLength(1));
+        },
+      );
+
+      it('sends nothing for one begun on a check that reads the same', SLOW, async () => {
+        const page = await checked(flow);
+        fireEvent.pointerDown(send());
+        tick('SMS');
+        await page.answer(['email', 'sms']);
+        lift();
+        heldBack(page);
+      });
+
+      it('sends nothing for Space held across a check', SLOW, async () => {
+        const page = await checked(flow);
+        fireEvent.keyDown(send(), { key: ' ' });
+        tick('SMS');
+        await page.answer(['email', 'sms']);
+        fireEvent.keyDown(send(), { key: ' ', repeat: true });
+        fireEvent.keyUp(send(), { key: ' ' });
+        fireEvent.click(send());
+        heldBack(page);
+      });
+    });
+
     it('puts one new status in the page for each check', SLOW, async () => {
       await checked(flow);
       tick('SMS');

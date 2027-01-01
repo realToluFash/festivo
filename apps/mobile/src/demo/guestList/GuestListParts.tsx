@@ -2,7 +2,6 @@ import { type ReactNode, type RefObject, useRef, useState } from 'react';
 import {
   type LayoutChangeEvent,
   Platform,
-  Pressable,
   type StyleProp,
   StyleSheet,
   type TextInputInstance,
@@ -32,6 +31,7 @@ import {
   useTextScale,
 } from '../overviewStages/StageMarks.tsx';
 import { BOARD, jewelFill } from '../overviewStages/overviewStagesTokens.ts';
+import { Pressable } from '../pressedRow.tsx';
 import { WholeLine } from '../WholeLine.tsx';
 import { menuWidth } from './grownRows.ts';
 import { FittedWords, NameWords } from './WholeNames.tsx';
@@ -408,16 +408,22 @@ export function SearchField({
   value,
   onChange,
   field,
+  onFocused,
   fits,
 }: {
   value: string;
   onChange: (typed: string) => void;
   field?: RefObject<TextInputInstance | null>;
+  onFocused?: (focused: boolean) => void;
   /** In an iPad's rows at larger text: the width it needs beside the filter, and its words then grow as all others do. */
   fits?: number;
 }) {
   const { WORDS } = useListWords();
   const [focused, setFocused] = useState(false);
+  const turns = (on: boolean) => {
+    setFocused(on);
+    onFocused?.(on);
+  };
   const box = useRef<ViewInstance>(null);
   const watch = useFocusedFieldWatch(box);
   const grown = useTextScale();
@@ -440,8 +446,8 @@ export function SearchField({
         ref={field}
         value={value}
         onChangeText={onChange}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
+        onFocus={() => turns(true)}
+        onBlur={() => turns(false)}
         hint={WORDS.find}
         size={17 * scale}
         ink={SECONDARY}
@@ -811,10 +817,13 @@ export function NoMatch({
   view,
   onTyped,
   onChoice,
+  onFirst,
 }: {
   view: Shown;
   onTyped: (typed: string) => void;
   onChoice: (choice: Choice) => void;
+  /** Its action, as it is laid out. */
+  onFirst?: (event: LayoutChangeEvent) => void;
 }) {
   const { WORDS, noMatchLine } = useListWords();
   const stacked = useStacked();
@@ -837,7 +846,7 @@ export function NoMatch({
     </Words>
   );
   const action = (
-    <View style={styles.noMatchAction}>
+    <View style={styles.noMatchAction} onLayout={onFirst} testID="demo.guestList.noMatch.first">
       <FilledButton
         label={searched ? WORDS.clearTyped : WORDS.clearFilter}
         grows
@@ -972,12 +981,15 @@ export function EmptyCard({
   compact = false,
   adds,
   onWay,
+  onFirst,
 }: {
   wide: boolean;
-  /** Under a notice on a phone, so that Add guest is above the tab bar as the page opens. */
+  /** Under a notice, the draft line or Open check-in on a phone, so that Add guest is above the tab bar as the page opens. */
   compact?: boolean;
   adds: boolean;
   onWay: (way: 'add' | 'contacts' | 'paste') => void;
+  /** Add guest as it is laid out, or the whole message for a member who cannot add. */
+  onFirst?: (event: LayoutChangeEvent) => void;
 }) {
   const { WORDS } = useListWords();
   const mark = useMarkSize(18);
@@ -992,36 +1004,42 @@ export function EmptyCard({
     <View style={[styles.empty, wide && styles.emptyWide]} testID="demo.guestList.empty">
       <View style={styles.emptyCard}>
         <GuestsPicture width={wide ? 195 : compact ? 97 : 166} />
-        <Words
-          size={20}
-          line={1.25}
-          weight="bold"
-          tracking={-0.01}
-          style={[styles.centred, styles.emptyTitle, { maxWidth: EMPTY_TITLE * scale }]}
-          accessibilityRole="header"
+        <View
+          style={styles.emptyWords}
+          onLayout={adds ? undefined : onFirst}
+          testID="demo.guestList.empty.words"
         >
-          {WORDS.emptyTitle}
-        </Words>
-        {largest ? (
-          <WholeLine
-            size={15}
-            line={1.45}
-            ink={SECONDARY}
-            centred
-            style={[styles.emptyLine, styles.emptyLineWhole]}
-          >
-            {WORDS.emptyLine}
-          </WholeLine>
-        ) : (
           <Words
-            size={15}
-            line={1.45}
-            ink={SECONDARY}
-            style={[styles.centred, styles.emptyLine, measure]}
+            size={20}
+            line={1.25}
+            weight="bold"
+            tracking={-0.01}
+            style={[styles.centred, styles.emptyTitle, { maxWidth: EMPTY_TITLE * scale }]}
+            accessibilityRole="header"
           >
-            {WORDS.emptyLine}
+            {WORDS.emptyTitle}
           </Words>
-        )}
+          {largest ? (
+            <WholeLine
+              size={15}
+              line={1.45}
+              ink={SECONDARY}
+              centred
+              style={[styles.emptyLine, styles.emptyLineWhole]}
+            >
+              {WORDS.emptyLine}
+            </WholeLine>
+          ) : (
+            <Words
+              size={15}
+              line={1.45}
+              ink={SECONDARY}
+              style={[styles.centred, styles.emptyLine, measure]}
+            >
+              {WORDS.emptyLine}
+            </Words>
+          )}
+        </View>
         {adds && (
           <View
             style={[
@@ -1029,14 +1047,16 @@ export function EmptyCard({
               wide && [styles.emptyActionsWide, { width: EMPTY_ACTIONS * scale }],
             ]}
           >
-            <FilledButton
-              label={WORDS.add}
-              glyph="plus"
-              height={52}
-              full
-              onPress={() => onWay('add')}
-              testID="demo.guestList.empty.add"
-            />
+            <View onLayout={onFirst} testID="demo.guestList.empty.first">
+              <FilledButton
+                label={WORDS.add}
+                glyph="plus"
+                height={52}
+                full
+                onPress={() => onWay('add')}
+                testID="demo.guestList.empty.add"
+              />
+            </View>
             <View style={[styles.ways, stacked && styles.waysStacked]}>
               <Pressable
                 onPress={() => onWay('contacts')}
@@ -1334,6 +1354,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
     boxShadow: BOARD.shadowCard,
   },
+  emptyWords: { alignSelf: 'stretch', alignItems: 'center' },
   emptyTitle: { marginTop: 12 },
   emptyLine: { marginTop: 6 },
   emptyLineWhole: { alignSelf: 'stretch' },

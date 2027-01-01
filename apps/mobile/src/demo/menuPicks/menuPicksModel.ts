@@ -1,3 +1,7 @@
+import { closedOnlyWorld, oneLeftWorld, slug, writeWorld } from './writeToThemSample.ts';
+
+export { slug };
+
 export type Access = 'manage' | 'read' | 'counts';
 
 export type Allergen = 'celery' | 'eggs' | 'fish' | 'gluten' | 'milk' | 'peanuts' | 'sesame';
@@ -66,6 +70,8 @@ export interface DishPick {
 export interface Changed {
   kind: 'changed';
   picked: string;
+  /** An allergen added to the dish they had, so the host sees them too, though they can still pick again (sc-216604). */
+  clash?: readonly Allergen[];
 }
 
 export type Pick = DishPick | { kind: 'kitchen' } | { kind: 'skipped' } | Changed;
@@ -233,6 +239,7 @@ export const MW = {
   none: 'Not chosen',
   changed: 'Menu changed',
   whoHasnt: 'Who hasn’t picked',
+  writeToThem: 'Write to them',
   whoHasntNone: 'Everyone coming has picked every course, or is with the host above.',
   replied: (name: string, n: number) => `Replied by ${name} · ${people(n)}`,
   notChosenOn: (courses: string) => `Not chosen: ${courses}`,
@@ -465,13 +472,6 @@ const CODES: Readonly<Record<Code, Pick | null>> = {
   x: { kind: 'skipped' },
   k: { kind: 'kitchen' },
 };
-
-export const slug = (name: string): string =>
-  name
-    .normalize('NFD')
-    .replace(/[^A-Za-z ]/g, '')
-    .toLowerCase()
-    .replace(/ /g, '-');
 
 export const TODAY = {
   open: '2027-05-20',
@@ -787,7 +787,22 @@ export function needsHost(world: MenuWorld): HostLine[] {
     world.courses.flatMap((course) => {
       const spot = spotOf(world, course, person);
 
-      return spot.kind === 'host' ? [{ person, course, reason: spot.reason }] : [];
+      if (spot.kind === 'host') return [{ person, course, reason: spot.reason }];
+
+      return spot.kind === 'changed' && spot.clash != null
+        ? [
+            {
+              person,
+              course,
+              reason: {
+                kind: 'allergy',
+                dish: spot.picked,
+                allergens: spot.clash,
+                notStated: false,
+              },
+            },
+          ]
+        : [];
     }),
   );
 }
@@ -1212,6 +1227,12 @@ export interface MenuStart {
   download: Download;
   opened: Opened | null;
   who: WhoOpened | null;
+  /** sc-216604: messages.manage, on an event that can send. */
+  writes: boolean;
+  /** The last party that could answer does so before Write to them is pressed, or while New message is open. */
+  finishes: 'before' | 'while' | null;
+  /** Opens on New message, Write to them already pressed. */
+  composing: boolean;
 }
 
 function start(o: Partial<MenuStart> & { name: string; note: string }): MenuStart {
@@ -1222,6 +1243,9 @@ function start(o: Partial<MenuStart> & { name: string; note: string }): MenuStar
     download: 'idle',
     opened: null,
     who: null,
+    writes: o.access == null || o.access === 'manage',
+    finishes: null,
+    composing: false,
     ...o,
   };
 }
@@ -1287,6 +1311,8 @@ const PUFF: Draft = { kind: 'dish', dishId: 'k3-puff', variantId: null, sideId: 
 const KIDS_MAIN: WhoOpened = { courseId: 'k2', dishId: 'k2-jollof', variantId: 'v-kids' };
 const KIDS_STARTER: WhoOpened = { courseId: 'k1', dishId: 'k1-pepper', variantId: 'v-small' };
 
+const oneClosedDay = () => ({ courses: sampleCourses(), today: TODAY.oneClosed });
+
 const STATES = {
   populated: () =>
     start({
@@ -1298,6 +1324,46 @@ const STATES = {
       name: 'One course closed',
       note: 'May 27: Starters has closed, with its padlock; the header says Friday, May 28 without “from”.',
       world: sampleMenu(TODAY.oneClosed),
+    }),
+  writeToThem: () =>
+    start({
+      name: 'Write to them (sc-216604)',
+      note: 'May 27: Starters closed, Main course and Dessert open. Write to them, beside Who hasn’t picked, opens New message to Bisi, Lucía and Kwame, one lead for each party that can still pick. Camille’s party is missing only the closed Starters. Kwame is asked again after milk was added to the Chin chin he picked, and is under Needs the host too. ‹ Back, or Menu in the sidebar on an iPad on its side, comes back to the button.',
+      world: writeWorld(oneClosedDay()),
+    }),
+  writeOpened: () =>
+    start({
+      name: 'New message, opened by Write to them (sc-216604)',
+      note: 'Choose guests · 3, Subject and Message blank.',
+      world: writeWorld(oneClosedDay()),
+      composing: true,
+    }),
+  writeNobody: () =>
+    start({
+      name: 'Nobody who can still pick: no Write to them (sc-216604)',
+      note: 'Hugo is missing only the closed Starters. Choose for them stays.',
+      world: closedOnlyWorld(oneClosedDay()),
+    }),
+  writeCannot: () =>
+    start({
+      name: 'Without messages.manage, or on an event that can’t send: no Write to them (sc-216604)',
+      note: 'The two look the same. Choose for them stays, on its own permission.',
+      world: writeWorld(oneClosedDay()),
+      writes: false,
+    }),
+  writeLastBefore: () =>
+    start({
+      name: 'The last party answers just before Write to them is pressed (sc-216604)',
+      note: 'No composer opens: the list comes back without the button, focus on its heading.',
+      world: oneLeftWorld(oneClosedDay()),
+      finishes: 'before',
+    }),
+  writeLastWhile: () =>
+    start({
+      name: 'The last party answers while New message is open (sc-216604)',
+      note: 'Back to the list without the button, focus on its heading.',
+      world: oneLeftWorld(oneClosedDay()),
+      finishes: 'while',
     }),
   allClosed: () =>
     start({
@@ -1554,7 +1620,10 @@ export function firstSuitable(course: Course, person: Person): Pick | null {
 }
 
 export function guestSends(world: MenuWorld): { world: MenuWorld; name: string } | null {
-  const next = whoHasnt(world)[0]?.people[0];
+  const next = whoHasnt(world)
+    .flatMap((one) => one.people)
+    .map((one) => ({ ...one, courses: one.courses.filter((course) => !isClosed(world, course)) }))
+    .find((one) => one.courses.length > 0);
   if (next == null) return null;
   const sent = next.courses.reduce((now, course) => {
     const pick = firstSuitable(course, next.person);

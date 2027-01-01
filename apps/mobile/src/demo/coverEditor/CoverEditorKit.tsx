@@ -8,7 +8,6 @@ import {
   useState,
 } from 'react';
 import {
-  Pressable,
   type ScrollViewInstance,
   StyleSheet,
   Switch,
@@ -19,11 +18,11 @@ import {
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
-import { TextField } from '../../components/Field.tsx';
 import { useFocusedFieldWatch } from '../../components/focusedField.ts';
 import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import { SETTLED_MS } from '../../components/intoView.ts';
 import { useReadOut } from '../../components/ReadOut.tsx';
+import { DoorGlyph } from '../../components/ReplyMark.tsx';
 import { useFocusOnAnswer } from '../../components/Screen.tsx';
 import { TurningMark } from '../../components/Summary.tsx';
 import { Text, type TextHandle, type TextProps } from '../../components/Text.tsx';
@@ -31,7 +30,9 @@ import { useWholeWords, WholeWords } from '../../components/Title.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { AtFirstLine, Words, useStacked, useTextScale } from '../overviewStages/StageMarks.tsx';
 import { JEWELS, type Jewel } from '../overviewStages/overviewStagesTokens.ts';
+import { Pressable } from '../pressedRow.tsx';
 import { WholeLine, Wording } from '../WholeLine.tsx';
+import { DrawnField } from '../DrawnField.tsx';
 
 export const LOOK = {
   page: '#F4F4F7',
@@ -76,9 +77,11 @@ const DRAWN = {
   ],
   grip: ['M4 9h16', 'M4 15h16'],
   minusRound: ['M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20z', 'M8 12h8'],
+  plane: ['m22 2-7 20-4-9-9-4Z', 'M22 2 11 13'],
+  again: ['m15 14 5-5-5-5', 'M20 9H9.5a5.5 5.5 0 0 0 0 11H13'],
 } as const;
 
-export type KitGlyph = GlyphName | keyof typeof DRAWN;
+export type KitGlyph = GlyphName | keyof typeof DRAWN | 'door';
 
 export function KitMark({
   name,
@@ -91,6 +94,7 @@ export function KitMark({
   ink: string;
   weight?: number;
 }) {
+  if (name === 'door') return <DoorGlyph side={size} ink={ink} />;
   if (!(name in DRAWN))
     return <Glyph name={name as GlyphName} size={size} ink={ink} weight={weight} />;
 
@@ -133,17 +137,21 @@ export function jewelled(jewel: Jewel, glow: number, light = 0.24): ViewStyle {
 
 export function PillButton({
   label,
+  says = label,
   kind = 'secondary',
   glyph,
   tight = false,
   off = false,
   wide = false,
   tall = false,
+  most = Number.POSITIVE_INFINITY,
   onPress,
   ref,
   testID,
 }: {
   label: string;
+  /** Heard in place of the label, where many on a page share it. */
+  says?: string;
   kind?: 'primary' | 'secondary';
   glyph?: KitGlyph;
   tight?: boolean;
@@ -151,8 +159,10 @@ export function PillButton({
   wide?: boolean;
   /** As tall as the main button it sits under. */
   tall?: boolean;
+  /** How far its words grow, beside a title that stops growing there. */
+  most?: number;
   onPress: () => void;
-  ref?: RefObject<ViewInstance | null>;
+  ref?: Ref<ViewInstance>;
   testID: string;
 }) {
   const primary = kind === 'primary';
@@ -176,7 +186,7 @@ export function PillButton({
         (pressed || off) && styles.pressed,
       ]}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={says}
       accessibilityState={off ? { disabled: true } : undefined}
       testID={testID}
     >
@@ -184,7 +194,7 @@ export function PillButton({
       {stacked ? (
         <WholeWords
           size={size}
-          start={size * scale}
+          start={size * Math.min(scale, most)}
           line={1.2}
           weight="semibold"
           accessible={false}
@@ -237,6 +247,7 @@ export function useBarFlash(
 const NOTICE = {
   fail: { jewel: 'ruby', glyph: 'x' },
   heed: { jewel: 'topaz', glyph: 'warn' },
+  done: { jewel: 'emerald', glyph: 'tick' },
 } as const;
 
 export type NoticeKind = keyof typeof NOTICE;
@@ -244,12 +255,14 @@ export type NoticeKind = keyof typeof NOTICE;
 /** A notice's words with its mark standing in their first line. They step down together rather than break inside one. */
 function LeadWords({
   words,
+  says = words,
   mark,
   wordsRef,
   readRef,
   onLines,
 }: {
   words: string;
+  says?: string | undefined;
   mark: ReactNode;
   wordsRef?: Ref<ViewInstance> | undefined;
   readRef: Ref<TextHandle>;
@@ -279,7 +292,7 @@ function LeadWords({
         lineAsDrawn
         weight="semibold"
         accessible
-        accessibilityLabel={words}
+        accessibilityLabel={says}
         onTextLayout={(event) => {
           onLines?.(event);
           whole.lines(event.nativeEvent.lines);
@@ -298,6 +311,7 @@ function LeadWords({
 export function Notice({
   kind,
   words,
+  says,
   title,
   further,
   actions,
@@ -312,6 +326,8 @@ export function Notice({
 }: {
   kind: NoticeKind;
   words: string;
+  /** Heard in place of the words, where they are drawn with their breaks held. */
+  says?: string;
   title?: string;
   /** A second paragraph, about the second way out. */
   further?: string | undefined;
@@ -349,7 +365,8 @@ export function Notice({
     return { size: 14, line: 1.2, weight: 'semibold', ink } as const;
   };
   const [deep] = JEWELS[jewel];
-  const said = [title == null ? words : `${title}. ${words}`, further]
+  const heard = says ?? words;
+  const said = [title == null ? heard : `${title}. ${heard}`, further]
     .filter((part) => part != null)
     .join(' ');
   useReadOut(answer === undefined && !quiet ? said : null, { interrupts: kind === 'fail' });
@@ -368,7 +385,14 @@ export function Notice({
         style={[styles.notice, jewelled(jewel, 24, 0.22), styles.noticeGlow(deep)]}
         testID={testID}
       >
-        <LeadWords words={words} mark={mark} wordsRef={wordsRef} readRef={read} onLines={onLines} />
+        <LeadWords
+          words={words}
+          says={says}
+          mark={mark}
+          wordsRef={wordsRef}
+          readRef={read}
+          onLines={onLines}
+        />
       </View>
     );
 
@@ -393,6 +417,7 @@ export function Notice({
           weight={title == null ? 'semibold' : 'medium'}
           ink={tokens.colorInkOnDark}
           accessible
+          {...(whole ? { label: heard } : { accessibilityLabel: says })}
           style={title != null && styles.underTitle}
         >
           {words}
@@ -448,20 +473,17 @@ export function StageLine({
   words,
   most,
   wide = false,
+  testID = 'demo.coverEditor.editor.line',
 }: {
   kind: NoticeKind | 'busy';
   words: string;
   most?: number;
   wide?: boolean;
+  testID?: string;
 }) {
   if (kind === 'busy')
     return (
-      <View
-        style={styles.busyLine}
-        accessible
-        accessibilityLabel={words}
-        testID="demo.coverEditor.editor.line"
-      >
+      <View style={styles.busyLine} accessible accessibilityLabel={words} testID={testID}>
         <TurningMark side={14} />
         <Words size={13} line={1.2} weight="semibold" style={styles.hug}>
           {words}
@@ -480,7 +502,7 @@ export function StageLine({
       accessible
       accessibilityRole={kind === 'fail' ? 'alert' : undefined}
       accessibilityLabel={words}
-      testID="demo.coverEditor.editor.line"
+      testID={testID}
     >
       <AtFirstLine on words={13} line={1.35} mark={16}>
         <KitMark name={glyph} size={16} ink={tokens.colorInkOnDark} weight={2.6} />
@@ -594,7 +616,9 @@ export function DescribeField({
         <Wording size={15} line={1.3} weight="semibold">
           {label}
         </Wording>
-        <TextField
+        <DrawnField
+          across={12}
+          up={12}
           ref={fieldRef}
           value={value}
           onChangeText={onChange}
@@ -771,18 +795,7 @@ const styles = {
     },
     field: { gap: 6, paddingTop: 8, paddingBottom: 12 },
     fieldBox: { gap: 6 },
-    box: {
-      minHeight: 48,
-      paddingTop: 12,
-      paddingBottom: 12,
-      paddingHorizontal: 12,
-      borderWidth: 1,
-      borderColor: tokens.colorFieldBorder,
-      borderRadius: 8,
-      backgroundColor: tokens.colorCard,
-      fontSize: 17,
-      lineHeight: 22,
-    },
+    box: { lineHeight: 22 },
     fieldFoot: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
     fieldFootStacked: { flexDirection: 'column', gap: 6 },
     switchRow: {

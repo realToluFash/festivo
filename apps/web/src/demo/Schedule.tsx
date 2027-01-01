@@ -23,7 +23,7 @@ import { EventsShell } from './EventParts.tsx';
 import { EventSidebar } from './EventSidebar.tsx';
 import { EVENT_WORDS, type SampleEvent, sampleEvent, shownOf } from './events.ts';
 import { EventNotLoaded, KeptBox } from './KeptOffline.tsx';
-import { NW, nightAtUrl } from './night.ts';
+import { nightAtUrl } from './night.ts';
 import { type Kept, clockWords, tabNow, tabStartOf, useKept } from './tabKept.ts';
 import { Pill } from './GuestsParts.tsx';
 import { clockOfKitchen } from './kitchen.ts';
@@ -101,6 +101,7 @@ import {
   scheduleStart,
   ownerless,
   startsCell,
+  crumbWords,
   tableWords,
   tablesOn,
   timeOf,
@@ -242,7 +243,7 @@ function ScheduleAt({
     >
       {(tell) =>
         kept.offline && !kept.areaKept ? (
-          <ScheduleNotKept event={event} kept={kept} tell={tell} />
+          <ScheduleNotKept event={event} kept={kept} reader={reader} tell={tell} />
         ) : (
           <ScheduleView
             first={first}
@@ -289,13 +290,33 @@ const FIELD_IDS: Record<Field, string> = {
 };
 
 /** The crumb row; on the night, once this tab has loaded it, with the switch back to the Run of show (sc-65646). */
-function ScheduleCrumbs({ event, tell }: { event: SampleEvent; tell: Tell }) {
+function ScheduleCrumbs({
+  event,
+  reader,
+  night,
+  tell,
+}: {
+  event: SampleEvent;
+  reader: Reader;
+  /** sc-220063: the running day at 320 px shows the switch without the Run of show loaded first, and comes back to itself. */
+  night: boolean;
+  tell: Tell;
+}) {
+  const words = crumbWords(reader.locale);
+  const [params] = useSearchParams();
+  const back = [
+    night && 'from=narrowNight',
+    (night || params.has('locale')) && `locale=${reader.locale}`,
+  ]
+    .filter(Boolean)
+    .join('&');
+
   return (
     <div className="ev-crumb-row ro-chrome">
-      <nav className="ev-crumb" aria-label="Breadcrumb">
+      <nav className="ev-crumb" aria-label={words.crumb}>
         <ol>
           <li className="ev-crumb-part">
-            <Link to="/demo/events">Events</Link>
+            <Link to="/demo/events">{words.events}</Link>
           </li>
           <li className="ev-crumb-part">
             <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
@@ -305,14 +326,14 @@ function ScheduleCrumbs({ event, tell }: { event: SampleEvent; tell: Tell }) {
           </li>
           <li className="ev-crumb-part" aria-current="page">
             <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
-            <span className="ev-crumb-name">{RW.title}</span>
+            <span className="ev-crumb-name">{words.title}</span>
           </li>
         </ol>
       </nav>
-      {tabNow().night != null && (
-        <nav className="nt-switch" aria-label="Schedule or run of show">
-          <span aria-current="page">{NW.schedule}</span>
-          <Link to={nightAtUrl()}>{NW.title}</Link>
+      {(night || tabNow().night != null) && (
+        <nav className="nt-switch" aria-label={words.views}>
+          <span aria-current="page">{words.title}</span>
+          <Link to={nightAtUrl(undefined, back)}>{words.run}</Link>
         </nav>
       )}
       <AssistantButton />
@@ -322,12 +343,22 @@ function ScheduleCrumbs({ event, tell }: { event: SampleEvent; tell: Tell }) {
 }
 
 /** Offline, a Schedule this tab never loaded: the kept event under the box, and the area's own failure line. */
-function ScheduleNotKept({ event, kept, tell }: { event: SampleEvent; kept: Kept; tell: Tell }) {
+function ScheduleNotKept({
+  event,
+  kept,
+  reader,
+  tell,
+}: {
+  event: SampleEvent;
+  kept: Kept;
+  reader: Reader;
+  tell: Tell;
+}) {
   return (
     <div className="desk-page ev-page gs mn sn ro">
       <div className="ev-wide mn-page">
         <KeptBox kept={kept} />
-        <ScheduleCrumbs event={event} tell={tell} />
+        <ScheduleCrumbs event={event} reader={reader} night={false} tell={tell} />
         <header className="gs-top ro-chrome ro-top">
           <div className="mn-head">
             <h1 className="gs-title">{RW.title}</h1>
@@ -808,7 +839,7 @@ function ScheduleView({
     >
       <div className="ev-wide mn-page">
         <KeptBox kept={kept} />
-        <ScheduleCrumbs event={event} tell={tell} />
+        <ScheduleCrumbs event={event} reader={reader} night={first.running === true} tell={tell} />
         <header className="gs-top ro-chrome ro-top">
           <div className="mn-head">
             <h1 id={SCHEDULE_TITLE} className="gs-title" tabIndex={-1}>
@@ -1323,7 +1354,7 @@ function PlaceTable({
                 >
                   {move != null && (
                     <td className="ro-handle">
-                      <MoveCell one={one} move={move} marks={words.marks} />
+                      <MoveCell one={one} move={move} words={words} />
                     </td>
                   )}
                   <td className={isNextDay(one, day) ? 'ro-starts is-next-day' : 'ro-starts'}>
@@ -1348,7 +1379,7 @@ function PlaceTable({
                         )}
                         {course != null && (
                           <span className="ro-course" title={course.name}>
-                            {RW.courseTag(course.name)}
+                            {words.courseTag(course.name)}
                           </span>
                         )}
                       </span>
@@ -1420,11 +1451,11 @@ const MARK_GLYPH = { done: 'tick', running: 'clock', skipped: 'slash' } as const
 function MoveCell({
   one,
   move,
-  marks,
+  words: { marks, move: word },
 }: {
   one: Item;
   move: RowMove;
-  marks: Readonly<Record<Mark, string>>;
+  words: ReturnType<typeof tableWords>;
 }) {
   const mark = move.mark(one);
   if (mark != null)
@@ -1452,7 +1483,7 @@ function MoveCell({
       onClick={() => move.onMove(one)}
     >
       <Glyph name="updown" size={15} weight={2.4} />
-      <span className="ro-grip-word">{MW.move}</span>
+      <span className="ro-grip-word">{word}</span>
     </button>
   );
 }

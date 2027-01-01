@@ -108,7 +108,7 @@ final readonly class PaddleInvoices
         $adjusted = $details['adjusted_totals']['grand_total'] ?? null;
         $contract = null !== ($transaction['custom_data']['contract_id'] ?? null);
         $providerStatus = $transaction['status'];
-        $incoming = $this->statusOf($providerStatus, $total, null === $adjusted ? null : (int) $adjusted);
+        $incoming = self::statusOf($providerStatus, $total, null === $adjusted ? null : (int) $adjusted);
         $was = $invoice?->getStatus();
 
         $number = $transaction['invoice_number'] ?? null;
@@ -197,8 +197,19 @@ final readonly class PaddleInvoices
         return true;
     }
 
+    /** Paddle's own statuses (Transactions, `status`); a refund shows as what is left to pay, nothing once the whole amount is back. */
+    public static function statusOf(string $status, int $total, ?int $adjusted): ?InvoiceStatus
+    {
+        return match ($status) {
+            'billed' => InvoiceStatus::Due,
+            'past_due' => InvoiceStatus::Failed,
+            'paid', 'completed' => $total > 0 && 0 === $adjusted ? InvoiceStatus::Refunded : InvoiceStatus::Paid,
+            default => null,
+        };
+    }
+
     /** @param list<array{status?: string, captured_at?: ?string, ...}> $payments */
-    private static function capturedAt(array $payments): ?DateTimeImmutable
+    public static function capturedAt(array $payments): ?DateTimeImmutable
     {
         $captured = Vec\filter_nulls(Vec\map($payments, static fn (array $payment): ?string => 'captured' === ($payment['status'] ?? null) ? $payment['captured_at'] ?? null : null));
 
@@ -261,16 +272,5 @@ final readonly class PaddleInvoices
 
         $name = Type\nullable(Type\string())->coerce($lineItems[0]['product']['name'] ?? null) ?? $items[0]['price']['name'] ?? $items[0]['price']['description'] ?? null;
         $invoice->setWhatFor(false, null, null, null, null === $name ? null : Str\slice($name, 0, 255));
-    }
-
-    /** Paddle's own statuses (Transactions, `status`); a refund shows as what is left to pay, nothing once the whole amount is back. */
-    private function statusOf(string $status, int $total, ?int $adjusted): ?InvoiceStatus
-    {
-        return match ($status) {
-            'billed' => InvoiceStatus::Due,
-            'past_due' => InvoiceStatus::Failed,
-            'paid', 'completed' => $total > 0 && 0 === $adjusted ? InvoiceStatus::Refunded : InvoiceStatus::Paid,
-            default => null,
-        };
     }
 }

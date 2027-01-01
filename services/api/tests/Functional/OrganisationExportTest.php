@@ -190,6 +190,7 @@ final class OrganisationExportTest extends ApiTestCase
         'guest_reply_changes' => 'change history',
         'guest_told' => 'delivery bookkeeping: the last event details a guest was told (sc-4330)',
         'included_credit_grants' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
+        'included_credit_holds' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
         'invoices' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
         'provider_app_attempts' => "sign-in credentials (sc-611's rule)",
         'support_grants' => "Soirely's own records",

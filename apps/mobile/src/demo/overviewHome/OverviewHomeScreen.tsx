@@ -1,5 +1,5 @@
 import { type Href, router } from 'expo-router';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, type Ref, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 
 import type { GlyphName } from '../../components/Glyph.tsx';
@@ -11,6 +11,7 @@ import {
   ActionsMenu,
   EmptyState,
   KeyFacts,
+  LockedRow,
   PageGroup,
   PageHeader,
   Row,
@@ -19,6 +20,7 @@ import {
   TapRow,
 } from '../pagePattern/PagePatternParts.tsx';
 import { PatternPage } from '../pagePattern/PagePatternScreen.tsx';
+import { andList } from '../whosHere/WhosHereModel.ts';
 import { CoverBanner, LinkCard, ManageRow, Prose } from './OverviewHomeParts.tsx';
 import {
   type Destination,
@@ -229,11 +231,19 @@ export function OverviewPageScreen({
   shown,
   switches = AS_SET,
   ways = NO_WAYS,
+  notice = null,
+  fromTop = 0,
+  datesRef,
 }: {
   page: OverviewPage;
   shown: PageShown;
   switches?: Switches;
   ways?: Ways;
+  /** What was just saved, under the page's name. */
+  notice?: ReactNode;
+  fromTop?: number;
+  /** The Dates row, once it no longer opens. */
+  datesRef?: Ref<ViewInstance>;
 }) {
   const { kind } = useLayout();
   const beside = kind !== 'phone';
@@ -241,14 +251,15 @@ export function OverviewPageScreen({
     page === 'people'
       ? peopleCards(shown, ways)
       : page === 'about'
-        ? aboutCards(shown, ways)
+        ? aboutCards(shown, ways, datesRef)
         : settingsCards(shown, switches);
 
   return (
-    <PatternPage back="Overview">
+    <PatternPage back="Overview" fromTop={fromTop}>
       {(_side, tablet) => (
         <View style={styles.stack}>
           <PageHeader title={PAGES[page].title} tablet={tablet} />
+          {notice}
           {beside ? (
             <View style={styles.columns}>
               <View style={[styles.column, styles.stack]}>{first}</View>
@@ -363,7 +374,7 @@ function peopleCards({ event, listed, edits }: PageShown, ways: Ways): Halves {
           edits={edits}
           glyph="user"
           label="Hosts"
-          value={event.hosts.length === 0 ? 'No hosts yet' : event.hosts.join(' and ')}
+          value={event.hosts.length === 0 ? 'No hosts yet' : andList(event.hosts)}
           to="people-hosts"
           ways={ways}
           testID="demo.overviewHome.people.hosts"
@@ -397,8 +408,13 @@ function peopleCards({ event, listed, edits }: PageShown, ways: Ways): Halves {
   };
 }
 
-function aboutCards({ event, edits, flows }: PageShown, ways: Ways): Halves {
+function aboutCards(
+  { event, edits, flows, locked = null }: PageShown,
+  ways: Ways,
+  datesRef: Ref<ViewInstance> | undefined,
+): Halves {
   const time = event.ends == null ? event.starts : `${event.starts} to ${event.ends}`;
+  const dates = event.when ?? `${event.dateShort} · ${time}`;
 
   return {
     first: (
@@ -418,16 +434,26 @@ function aboutCards({ event, edits, flows }: PageShown, ways: Ways): Halves {
           </SectionCard>
         )}
         <SectionCard heading="When and where">
-          <TapRow
-            glyph="calendar"
-            label="Dates"
-            value={`${event.dateShort} · ${time}`}
-            onPress={ways.allDates ?? go(flows.allDates)}
-            testID="demo.overviewHome.about.dates"
-          />
+          {locked == null ? (
+            <TapRow
+              glyph="calendar"
+              label="Dates"
+              value={dates}
+              onPress={ways.allDates ?? go(flows.allDates)}
+              testID="demo.overviewHome.about.dates"
+            />
+          ) : (
+            <LockedRow
+              ref={datesRef}
+              label="Dates"
+              value={dates}
+              why={locked}
+              testID="demo.overviewHome.about.datesLocked"
+            />
+          )}
           {event.replyBy != null && (
             <Detail
-              edits={edits}
+              edits={edits && locked == null}
               glyph="mail"
               label="Reply by"
               value={event.replyBy}

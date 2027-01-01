@@ -377,14 +377,15 @@ describe('when picks close, on the Menu (sc-3905)', () => {
     await menu('picksOneClosed');
     expect(screen.getByText('picks close Saturday, Nov 14')).toBeTruthy();
     expect(within(card('Starter')).getByText('Picks closed on Friday, Oct 16')).toBeTruthy();
-    fireEvent.click(
-      within(card('Starter')).getByRole('button', { name: 'Who hasn’t picked Starter' }),
-    );
-    expect(said()).toContain('sc-3909');
+    expect(
+      within(card('Starter'))
+        .getByRole('link', { name: 'Who hasn’t picked Starter' })
+        .getAttribute('href'),
+    ).toBe('/demo/events/evt-wed-4/menu?state=writeAll&course=k1');
 
     await menu('picksAllClosedReadOnly');
     expect(screen.getByText('picks closed on Monday, Oct 19')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Who hasn’t picked/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: /Who hasn’t picked/ })).toBeNull();
   });
 
   it('moves every date together when the reply-by date changes', SLOW, async () => {

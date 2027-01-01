@@ -11,7 +11,6 @@ import {
   FlatList,
   type FlatListInstance,
   type LayoutChangeEvent,
-  Pressable,
   RefreshControl,
   StyleSheet,
   type TextInputInstance,
@@ -41,6 +40,9 @@ import {
 } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { useBandPlace, useKeptAsBandGoes } from '../BandPlace.tsx';
+import { type TakesPress, usePressEnds } from '../phoneFoot.tsx';
+import { Pressable } from '../pressedRow.tsx';
+import { CheckInButton } from './CheckInButton.tsx';
 import { EventKept, useEventKept } from './EventKept.tsx';
 import { FOOT_FADE } from './footFade.ts';
 import {
@@ -50,7 +52,6 @@ import {
   CompanionLines,
   DraftCard,
   EmptyCard,
-  FilledButton,
   FilterMenu,
   FilterPill,
   Fold,
@@ -97,7 +98,6 @@ import { NotRepliedLine } from './NotRepliedLine.tsx';
 import { CountedWords, NameWords, PinnedWords } from './WholeNames.tsx';
 import { type Holding, type Scrolls, holdingOf, scrollsOf, standsOf } from './holds.ts';
 import { useNarrowedTop } from './narrowedTop.ts';
-import { type TakesPress, usePressEnds } from './pressEnds.ts';
 import { type Returned, useReturnsToRow } from './returnsToRow.ts';
 import { type Shape, type Shaped, closedRow, guessedAt, rowHeightsOf } from './rowHeights.ts';
 import { type Lands, type Reveals, useLanding } from './useLanding.ts';
@@ -842,21 +842,21 @@ export function PhoneList({
     first && closedRow(first.key, shapeOf(first.row, says, false, caps, large), scale),
     scale,
   );
+  const [nobody, setNobody] = useState<number | null>(null);
+  const onNobody = ({ nativeEvent }: LayoutChangeEvent) => setNobody(nativeEvent.layout.height);
+  const nobodyTall = first == null ? nobody : null;
   const reader = useScreenReaderOn();
   // A screen reader scrolls what it goes back up to only as far as the list's own top, where the event would lie over it.
   const namedOver = !beside && reader ? null : props.event;
   const kept = useEventKept(namedOver, {
     above: KEPT_ABOVE,
-    controls,
+    controls: nobodyTall == null ? controls : 0,
     foot: Math.max(foot, FOOT_FADE),
-    row: firstRow.tall,
+    row: nobodyTall ?? firstRow.tall,
   });
   useEffect(() => {
     if (!beside) room.current = kept.tall + controls;
   }, [beside, controls, kept.tall]);
-  const press = usePressEnds(frame, !beside, props.tapGoesOn);
-  const ends = { marginBottom: press.endsOver };
-  const under = { paddingBottom: Math.max(0, foot - press.endsOver) };
   const [tallest, setTallest] = useState({ scale, tall: controls });
   const onControls = useCallback(
     (tall: number) => {
@@ -865,13 +865,23 @@ export function PhoneList({
     },
     [scale],
   );
-  const band = useBandPlace(beside ? null : tallest.tall + foot + firstRow.tall);
+  const least = nobodyTall ?? tallest.tall + firstRow.tall;
+  const band = useBandPlace(beside ? null : least + foot);
   const moving = band.moving != null && <View style={styles.movingBand}>{band.moving}</View>;
   const [scrolls] = useState(scrollsOf);
-  useKeptAsBandGoes(band, offset, (y) => {
+  const goesTo = (y: number) => {
     scrolls.asked();
     list.current?.scrollToOffset({ offset: y, animated: false });
+  };
+  useKeptAsBandGoes(band, offset, goesTo);
+  const press = usePressEnds({
+    frame,
+    covered: () => room.current,
+    scrollsBy: (down) => goesTo(offset.current + down),
+    tapGoesOn: props.tapGoesOn,
   });
+  const ends = { marginBottom: press.endsOver };
+  const under = { paddingBottom: Math.max(0, foot - press.endsOver) };
   const [returning] = useState(holdingOf);
   const placing = useMemo(
     () => ({ frame, target, offset, room, tall, scrolls, returning, foot }),
@@ -956,9 +966,20 @@ export function PhoneList({
 
   useEffect(() => settle(null), [settle, past]);
 
+  const draftLine = stage === 'draft' && (
+    <View style={styles.draft}>
+      <DraftCard inRow={false} onMakeLive={() => props.onMakeLive(makeLive)} opener={makeLive} />
+    </View>
+  );
+  const checkIn = stage === 'day' && (
+    <View style={styles.action}>
+      <CheckInButton full onElse={props.onElse} />
+    </View>
+  );
+
   if (props.empty)
     return (
-      <View key="nobody" ref={frame} style={styles.grow} onLayout={press.onLaid}>
+      <View key="nobody" ref={frame} style={styles.grow} onFocus={press.onFocus}>
         <FlatList
           ref={list}
           data={NO_ITEMS}
@@ -983,10 +1004,13 @@ export function PhoneList({
                 }
               />
               {props.notices?.(landing.lands, landing.reveals)}
+              {draftLine}
+              {checkIn}
               <EmptyCard
                 wide={false}
-                compact={props.notices != null}
+                compact={props.notices != null || stage !== 'planning'}
                 adds={caps.adds}
+                onFirst={onNobody}
                 onWay={(way) =>
                   props.onElse(
                     way === 'add'
@@ -1068,15 +1092,7 @@ export function PhoneList({
       {clears.filter && <View style={styles.countUnder}>{count}</View>}
       {props.onChangedAgain != null && <ChangedFailed onRetry={props.onChangedAgain} />}
       {props.notices?.(landing.lands, landing.reveals)}
-      {stage === 'draft' && (
-        <View style={styles.draft}>
-          <DraftCard
-            inRow={false}
-            onMakeLive={() => props.onMakeLive(makeLive)}
-            opener={makeLive}
-          />
-        </View>
-      )}
+      {draftLine}
       {props.notReplied != null && (
         <View style={styles.notReplied}>
           <NotRepliedLine notReplied={props.notReplied} size={15} />
@@ -1092,31 +1108,14 @@ export function PhoneList({
           />
         </View>
       )}
-      {stage === 'day' && (
-        <View style={styles.action}>
-          <FilledButton
-            label={WORDS.checkIn}
-            glyph="tick"
-            full
-            onPress={() => props.onElse(WORDS.checkIn)}
-            testID="demo.guestList.checkIn"
-          />
-        </View>
-      )}
+      {checkIn}
     </View>
   );
 
   return (
     <View style={styles.grow}>
       {beside && <View style={styles.headBeside}>{top}</View>}
-      <View
-        ref={frame}
-        style={styles.grow}
-        onLayout={(event) => {
-          kept.onFrame(event);
-          press.onLaid();
-        }}
-      >
+      <View ref={frame} style={styles.grow} onLayout={kept.onFrame} onFocus={press.onFocus}>
         <FlatList
           removeClippedSubviews={false}
           ref={list}
@@ -1181,7 +1180,12 @@ export function PhoneList({
           ListEmptyComponent={
             view.narrowed ? (
               <View onStartShouldSetResponderCapture={press.takesPress}>
-                <NoMatch view={view} onTyped={props.onTyped} onChoice={props.onChoice} />
+                <NoMatch
+                  view={view}
+                  onTyped={props.onTyped}
+                  onChoice={props.onChoice}
+                  onFirst={onNobody}
+                />
               </View>
             ) : undefined
           }

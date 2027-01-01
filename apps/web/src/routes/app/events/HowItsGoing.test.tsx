@@ -405,7 +405,11 @@ describe('How it’s going (sc-34107)', () => {
         online
         onGoToTable={vi.fn()}
         onChoose={vi.fn()}
-        queue={{ selected: 'a', sections: ['a', 'c'], onSelect, panel: <p>The queue</p> }}
+        queue={{
+          selected: 'a',
+          onSelect,
+          renderPanel: () => <p>The queue</p>,
+        }}
       />,
     );
 
@@ -548,7 +552,11 @@ describe('How it’s going in a narrow desk window (sc-156471)', () => {
         online
         onGoToTable={vi.fn()}
         onChoose={vi.fn()}
-        queue={{ sections: ['a'], selected: 'a', onSelect: vi.fn(), panel: <p>Panel</p> }}
+        queue={{
+          selected: 'a',
+          onSelect: vi.fn(),
+          renderPanel: () => <p>Panel</p>,
+        }}
       />,
     );
     const cards = [...container.querySelector('.hg-grid')!.children].map(
@@ -591,6 +599,13 @@ describe('How it’s going at 320 px, after Show this page anyway (sc-160540)', 
     expect(cssRule('.sf.desk-page', at320)).toContain('padding: var(--spaceXl) 0 48px;');
     expect(cssRule('.sf .ev-crumb ol', at320)).toContain('flex-wrap: wrap;');
     expect(cssRule('.sf .ev-crumb-name', at320)).toContain('white-space: normal;');
+  });
+
+  it('keeps the trail inside the page: a name breaks only where a line cannot hold it, and a link’s box is its words’ width (sc-219607)', () => {
+    expect(cssRule('.sf .ev-crumb-name', at320)).toContain('overflow: visible;');
+    expect(cssRule('.sf .ev-crumb-name', at320)).toContain('overflow-wrap: anywhere;');
+    expect(cssRule('.sf .ev-crumb a', at320)).toContain('margin-inline: 0;');
+    expect(cssRule('.sf .ev-crumb a', at320)).toContain('padding-inline: 0;');
   });
 
   it('stands in one column, each card the page’s width', () => {

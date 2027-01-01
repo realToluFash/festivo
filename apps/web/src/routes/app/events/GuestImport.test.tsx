@@ -1673,7 +1673,7 @@ const OLD_RUN = {
 describe('Imports so far (sc-3783)', () => {
   beforeEach(() => {
     vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] });
-    vi.setSystemTime(new Date('2026-10-13T12:00:00Z'));
+    vi.setSystemTime(new Date('2026-12-01T12:00:00Z'));
   });
 
   afterEach(() => {

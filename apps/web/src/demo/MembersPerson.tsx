@@ -45,6 +45,9 @@ import {
 } from '../components/SettingsParts.tsx';
 import type { Tell } from '../components/SettingsParts.tsx';
 
+const landsOnLines = (event: PersonEvent | null) =>
+  event === 'handedOver' || event === 'alreadyRemoved';
+
 /** A person in the list's place: their card, how they got here, and what the viewer may do, by their standing. */
 export function PersonPage({
   person,
@@ -98,7 +101,7 @@ export function PersonPage({
   const leads = seesLeads && leadsLoad === 'loaded' && events.length > 0;
 
   useEffect(() => {
-    if (event === 'handedOver') focusWhenFree(() => said.current);
+    if (landsOnLines(event)) focusWhenFree(() => said.current);
   }, [event]);
 
   return (
@@ -122,7 +125,7 @@ export function PersonPage({
             {tag.word}
           </li>
         </ul>
-        {event === 'handedOver' ? (
+        {landsOnLines(event) ? (
           <div ref={said} className="desk-said-lines" tabIndex={-1}>
             {lines}
           </div>

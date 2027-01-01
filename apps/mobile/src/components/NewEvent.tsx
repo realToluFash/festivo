@@ -644,10 +644,8 @@ export function NewEventScreen({
       {
         title: t('eventForm.timesIn', { zone: timeZone }),
         mode,
-        field:
-          draft.endDate === ''
-            ? { date: draft.startDate, time: draft.startTime }
-            : { date: draft.endDate, time: draft.endTime },
+        field: { date: draft.endDate, time: draft.endTime },
+        opensOn: { date: draft.startDate, time: draft.startTime },
         take: (next) => {
           assistant?.touch('end');
           change('endsAt', { draft: { ...draft, endDate: next.date, endTime: next.time } });

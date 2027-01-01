@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { LIMIT_ORDER, SHOWN_FEATURES } from './comparePlans.ts';
-import { steadyPath } from './pricing.ts';
+import { NO_RATE_PAIRS, steadyPath } from './pricing.ts';
 import { routes } from '../routes/index.tsx';
 
 const tested = config();
@@ -22,11 +22,14 @@ function plan(name: string) {
   return within(screen.getByRole('region', { name }));
 }
 
+/** Leaves out the form of the prices held only for its height, which nobody sees (sc-219436). */
+const SEEN = { ignore: '.pr-form-room *' };
+
 /** The paragraphs of a plan, as read: an amount and its words sit in separate spans. */
 function lines(name: string): string[] {
-  return [...screen.getByRole('region', { name }).querySelectorAll('p')].map(
-    (one) => one.textContent ?? '',
-  );
+  return [...screen.getByRole('region', { name }).querySelectorAll('p')]
+    .filter((one) => one.closest('.pr-form-room') == null)
+    .map((one) => one.textContent ?? '');
 }
 
 /** A row's value as read: the other word, held only for its width, is hidden. */
@@ -187,15 +190,32 @@ describe('Pricing (sc-131639)', () => {
 
     const free = plan('Free');
     expect(free.getByText('Live events').nextSibling?.textContent).toBe('2');
+    expect(free.getByText('People per event').nextSibling?.textContent).toBe('100');
     expect(free.getByText('Storage').nextSibling?.textContent).toBe('2 GB');
     expect(valueOf(free.getByText('Audit log'))).toBe('Not included');
     const enterprise = plan('Enterprise');
     expect(enterprise.getByText('Live events').nextSibling?.textContent).toBe('Unlimited');
+    expect(enterprise.getByText('Team seats').nextSibling?.textContent).toBe('Unlimited');
     expect(enterprise.getByText('Credits each month').nextSibling?.textContent).toBe('3,000');
     expect(valueOf(enterprise.getByText('Audit log'))).toBe('Included');
     expect(valueOf(free.getByText('Enquiries'))).toBe('Not included');
     expect(valueOf(enterprise.getByText('Enquiries'))).toBe('Included');
   });
+
+  it.each([
+    ['gb', 'Pricing', 'People per event', '10,000'],
+    ['after-offer', 'Pricing', 'People per event', '10,000'],
+    ['fr', 'Tarifs', 'Personnes par événement', '10\u202f000'],
+  ])(
+    'shows the most an event holds on every paid plan on %s (sc-202137)',
+    async (state, title, row, most) => {
+      await open(`/demo/pricing?state=${state}`, title);
+
+      for (const name of ['Solo', 'Agency', 'Enterprise']) {
+        expect(plan(name).getByText(row).nextSibling?.textContent).toBe(most);
+      }
+    },
+  );
 
   it.each(['gb', 'loading'])('draws no Branding or API row on %s (sc-215001)', async (state) => {
     await open(`/demo/pricing?state=${state}`);
@@ -319,7 +339,7 @@ describe('Pricing (sc-131639)', () => {
     fireEvent.change(field, { target: { value: 'France' } });
     fireEvent.keyDown(field, { key: 'Enter' });
     expect(plan('Enterprise').getByText('€274.80')).toBeDefined();
-    expect(screen.getByText(/Introductory offer/)).toBeDefined();
+    expect(screen.getByText(/Introductory offer/, SEEN)).toBeDefined();
 
     fireEvent.click(field);
     fireEvent.change(field, { target: { value: 'Cuba' } });
@@ -383,7 +403,7 @@ describe('Pricing (sc-131639)', () => {
     await open('/demo/pricing?state=fr', 'Tarifs');
 
     expect(plan('Enterprise').getByText(/^274,80\s€$/)).toBeDefined();
-    expect(plan('Enterprise').getByText('Les prix incluent la TVA.')).toBeDefined();
+    expect(plan('Enterprise').getByText('Les prix incluent la TVA.', SEEN)).toBeDefined();
   });
 
   it('holds the plans’ shape while loading, with the Country picker usable', async () => {
@@ -500,6 +520,74 @@ describe('Pricing (sc-131639)', () => {
     expect(document.querySelectorAll('.pr-plan-loading')).toHaveLength(4);
     expect(document.querySelector('.pr-offer')).toBeNull();
   });
+
+  it.each([
+    ['en', 'Pricing', 'plus sales tax', 'Prices include'],
+    ['es', 'Precios', 'más impuesto sobre las ventas', 'Los precios incluyen'],
+    ['fr', 'Tarifs', '+ taxe de vente', 'Les prix incluent'],
+    ['pt', 'Preços', 'mais imposto sobre vendas', 'Os preços incluem'],
+  ] as const)(
+    'keeps room for both forms of a price, loading and loaded, where the provider gives no rate, in %s (sc-219436)',
+    async (lang, title, plus, included) => {
+      const rooms = () =>
+        [...document.querySelectorAll('.pr-plan')].map((card) =>
+          [...card.querySelectorAll('.pr-form-room')].map((one) => one.textContent),
+        );
+      const seen = () =>
+        [...document.querySelectorAll('.pr-form:not(.pr-form-room)')].map((one) => one.textContent);
+
+      for (const { loading, loaded } of NO_RATE_PAIRS) {
+        await open(steadyPath(loading, lang, 'BR'), title);
+        const held = rooms();
+        expect(held.map((one) => one.length)).toEqual([0, 2, 2, 2]);
+        for (const [withTax, before] of held.slice(1)) {
+          expect(withTax).toContain(included);
+          expect(withTax).not.toContain(plus);
+          expect(before).toContain(plus);
+          expect(before).not.toContain(included);
+        }
+        for (const text of seen()) {
+          expect(text).not.toContain(plus);
+          expect(text).not.toContain(included);
+        }
+        for (const room of document.querySelectorAll('.pr-form-room')) {
+          expect(room.closest('[aria-hidden="true"]')).not.toBeNull();
+        }
+        cleanup();
+
+        await open(steadyPath(loaded, lang, 'BR'), title);
+        expect(rooms()).toEqual(held);
+        expect(seen()).toHaveLength(3);
+        for (const text of seen()) {
+          expect(text).toContain(plus);
+          expect(text).not.toContain(included);
+        }
+        cleanup();
+      }
+    },
+  );
+
+  it('shows Brazil with tax and the tax line when the provider gives a rate, in the same room (sc-219436)', async () => {
+    await open('/demo/pricing?state=br-rate-after&browser=en-BR');
+
+    expect(lines('Enterprise')).toEqual([
+      '$273.90 a month',
+      'or $2,739 a year',
+      'Sold by contract',
+      'Prices include sales tax.',
+      'support@soirely.com',
+    ]);
+    expect(document.querySelectorAll('.pr-form-room')).toHaveLength(6);
+  });
+
+  it.each(['gb', 'loading', 'us', 'not-sold'])(
+    'holds no second form where the page knows it before the prices load: %s (sc-219436)',
+    async (state) => {
+      await open(`/demo/pricing?state=${state}`);
+
+      expect(document.querySelector('.pr-form-room')).toBeNull();
+    },
+  );
 
   it('says the plans did not load, and shows no price of its own', async () => {
     await open('/demo/pricing?state=failed');

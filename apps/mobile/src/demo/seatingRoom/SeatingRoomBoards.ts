@@ -30,7 +30,10 @@ const BOARDS: Readonly<Record<StateKey, readonly [title: string, what: string]>>
     'A colleague started first',
     'Their plan opens in place of the one that was typed',
   ],
-  picked: ['A guest picked', 'Cancel, or go down to a table'],
+  picked: [
+    'A guest picked',
+    'Cancel, or go down to a table; one mostly under the fade over the prompt takes no press',
+  ],
   plan: ['The plan', 'The event over the title, and the tables under it'],
   'seat-here': ['Seat here', 'Tables with room take a press; full ones fade'],
   seated: ['Seated, with Undo', 'Undo puts the guest back without a seat'],
@@ -67,7 +70,17 @@ const BOARDS: Readonly<Record<StateKey, readonly [title: string, what: string]>>
     'Add table, the connection gone',
     'The shapes wait; the connection is back after 20 seconds',
   ],
-  nobody: ['A search that finds nobody', 'The search can be cleared'],
+  'nobody-coming': [
+    'A search, nobody who is coming',
+    'Include Not sure yet and No reply turns the switch on',
+  ],
+  'unsure-included': ['Not sure yet and No reply included', 'A quick second tap opens nobody'],
+  nobody: ['A search that finds nobody at all', 'The search can be cleared'],
+  'nobody-coming-keyboard': [
+    'Nobody who is coming, the keyboard open',
+    'For a small phone: the edge of the switch under the bar takes no press',
+  ],
+  'no-reply-included': ['Somebody who has not replied, found', 'The row says No reply'],
   both: ['A search, seated and not seated', 'Two groups, each with its count'],
   'seat-lost': [
     'The found guest has no seat now',
@@ -79,6 +92,10 @@ const BOARDS: Readonly<Record<StateKey, readonly [title: string, what: string]>>
   ],
   back: ['Back from Show seat', 'The search and the tab are as they were'],
   'view-search': ['A search, for a member who can view', 'Show seat, and no pick'],
+  'view-nobody-coming': [
+    'Nobody who is coming, for a member who can view',
+    'The search can include the others, and no row is pressed',
+  ],
   'chair-picked': ['A chair picked, not the last one', 'Then a guest'],
   'party-chairs': ['Seats after a party', 'Both chairs are marked'],
   unusable: ['Seats, an unusable chair', 'It takes nobody until it is usable again'],
@@ -130,6 +147,7 @@ const SHORT: Record<string, string> = {
   SeatingRefinedPhone: 'refined phone',
   SeatingOpenPoints: 'open points',
   SeatingOpenPointsMore: 'open points',
+  SeatingEmptySearch: 'empty search',
 };
 
 function drawnAs(state: StateKey): string {

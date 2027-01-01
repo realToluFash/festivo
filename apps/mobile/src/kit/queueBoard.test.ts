@@ -20,6 +20,7 @@ import {
   moveInQueue,
   movedSaid,
   noticeShown,
+  onItWords,
   noticeWords,
   pickPlace,
   placeLine,
@@ -66,6 +67,7 @@ function section(keys: string[], version = 3): QueueBoardSection {
     id: 'D',
     name: 'Section D',
     version,
+    ordered: true,
     places: keys.map((key) => place(key, { toServe: 4 })),
     people: [],
   };
@@ -138,6 +140,43 @@ describe('a table’s line counts the guests waiting for a choice (sc-148469)', 
       '1\u00A0waiting\u00A0for\u00A0a\u00A0choice\u00A0·',
       '3\u00A0to\u00A0serve',
     ]);
+  });
+});
+
+describe('what is not true yet is left out (sc-215894)', () => {
+  const nobodyDue = { due: 0, served: 0, choice: 0, onTray: 0, kitchen: 0 };
+  const person = { id: 'k', name: 'Kunle Ajayi', user: 'k', tray: null };
+  const words = (one: QueueBoardSection) => onItWords(i18n.t, board(one), one, person);
+  const bare = (keys: string[]): QueueBoardSection => ({
+    ...section(keys),
+    ordered: false,
+    places: keys.map((key) => place(key, { course: nobodyDue })),
+  });
+
+  it('gives a table with nobody due no line, or only the owed plate, with no dot before it', () => {
+    expect(placeLine(i18n.t, place('Table 2', { course: nobodyDue }))).toBe('');
+    expect(
+      placeLine(i18n.t, place('Table 10', { course: nobodyDue, owed: 1 })).replaceAll(
+        '\u00A0',
+        ' ',
+      ),
+    ).toBe('1 owed');
+    expect(placeLine(i18n.t, place('Table 5')).replaceAll('\u00A0', ' ')).toBe('0 of 8 served');
+  });
+
+  it('is heard as the place and the name alone, and with an owed plate as only the parts there', () => {
+    expect(rowSaid(i18n.t, bare(FIVE), 1)).toBe('2 of 5. Table 16');
+    const owed = { ...bare(FIVE), places: [place('Table 10', { course: nobodyDue, owed: 1 })] };
+    expect(rowSaid(i18n.t, owed, 0).replaceAll('\u00A0', ' ')).toBe(
+      '1 of 1. Table 10. 1 owed. Owed · goes first',
+    );
+  });
+
+  it('says nothing of a person until the section’s first order, then Nobody left to serve', () => {
+    expect(words(bare(FIVE))).toBe('');
+    expect(words(bare([]))).toBe('');
+    expect(words({ ...bare(FIVE), ordered: true })).toBe('Nobody left to serve');
+    expect(words(section(FIVE))).toBe('Next: Table 15');
   });
 });
 

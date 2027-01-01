@@ -84,12 +84,15 @@ vi.mock('react-native', () => ({
     testID?: string;
   }) => {
     if (onLayout != null) layout.band = onLayout;
-    const { height, paddingLeft, paddingRight, flexDirection } = Array.isArray(style)
+    const { height, paddingTop, paddingLeft, paddingRight, flexDirection } = Array.isArray(style)
       ? Object.assign({}, ...style)
       : (style ?? {});
     return createElement(
       'div',
-      { 'data-testid': testID, style: { height, paddingLeft, paddingRight, flexDirection } },
+      {
+        'data-testid': testID,
+        style: { height, paddingTop, paddingLeft, paddingRight, flexDirection },
+      },
       children,
     );
   },
@@ -376,6 +379,39 @@ it.each([
     }
   },
 );
+
+it('leaves its own room under the band only while the band is drawn (sc-223427)', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  const top = async (drawn: boolean, topUnderBand?: number) => {
+    await act(() =>
+      root.render(
+        createElement(
+          OfflineBandMeasure.Provider,
+          { value: { expected: true, drawn } },
+          jsx(Screen, {
+            contentStyle: { paddingTop: 5 },
+            topUnderBand,
+            children: createElement('input'),
+          }),
+        ),
+      ),
+    );
+    return host.querySelector('input')?.parentElement?.style.paddingTop;
+  };
+
+  try {
+    expect(await top(false, 18)).toBe('5px');
+    expect(await top(true, 18)).toBe('18px');
+    expect(await top(false, 18)).toBe('5px');
+    expect(await top(true)).toBe('5px');
+  } finally {
+    await act(() => root.unmount());
+    renderScrollView.mockClear();
+    vi.unstubAllGlobals();
+  }
+});
 
 it('keeps what a held Screen holds as an Android tablet turns (sc-201723)', async () => {
   const previousOS = Platform.OS;

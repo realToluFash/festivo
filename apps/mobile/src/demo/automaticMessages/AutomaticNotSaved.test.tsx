@@ -10,6 +10,7 @@ import {
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { PhoneFoot } from '../phoneFoot.tsx';
 import type { WriteFrame } from '../writeToGuests/WriteFrame.tsx';
 import type { MessagesList } from '../writeToGuests/WriteList.tsx';
 import type { AutomaticNotice } from './AutomaticNotice.tsx';
@@ -28,6 +29,8 @@ const device = vi.hoisted(() => ({
   layout: 'phone' as 'phone' | 'landscape' | 'portrait',
   still: false,
   stacked: false,
+  /** A screen reader is on: the page ends over the fade. */
+  reader: false,
   places: {} as Record<string, Place>,
   scrolls: [] as { y: number; animated: boolean }[],
   offset: 0,
@@ -43,6 +46,7 @@ const { Drawn, Pressed } = vi.hoisted(() => {
     onPressIn?: () => void;
     label?: string;
     accessibilityLabel?: string;
+    accessibilityHint?: string;
     accessibilityState?: { checked?: boolean };
   }
   const placed = (ref: Ref<unknown> | undefined) => (view: HTMLElement | null) => {
@@ -70,6 +74,7 @@ const { Drawn, Pressed } = vi.hoisted(() => {
       onMouseDown={onPressIn}
       onClick={onPress}
       aria-label={rest.accessibilityLabel}
+      aria-description={rest.accessibilityHint}
       aria-checked={rest.accessibilityState?.checked}
     >
       {label ?? children}
@@ -100,10 +105,10 @@ vi.mock('react-native', () => ({
   }) => {
     useImperativeHandle(ref, () => ({
       measureInWindow: (at: (x: number, y: number, wide: number, height: number) => void) =>
-        at(0, 115, 393, 737),
+        at(0, 115, 393, device.reader ? 737 - 112 : 737),
       scrollTo: (to: { y: number; animated: boolean }) => device.scrolls.push(to),
     }));
-    useEffect(() => onContentSizeChange(393, 900));
+    useEffect(() => onContentSizeChange(393, device.reader ? 900 - 112 : 900));
 
     return (
       <div data-testid={testID} data-to-top={scrollsToTop}>
@@ -123,10 +128,12 @@ vi.mock('react-native-safe-area-context', () => ({
 vi.mock('../../components/Screen.tsx', async () => ({
   SETTLED_MS: 0,
   ScreenScroll: (await import('react')).createContext(null),
+  useWindowOrigin: () => 0,
 }));
 vi.mock('../../components/screenReaderFocus.ts', () => ({
   moveScreenReaderFocus: (view: HTMLElement | null) =>
     device.focus.push(view?.dataset.testid ?? 'title'),
+  useScreenReaderOn: () => device.reader,
 }));
 vi.mock('../../components/ReadOut.tsx', () => ({
   readOut: (words: string) => device.said.push(words),
@@ -172,10 +179,10 @@ vi.mock('../writeToGuests/WriteFrame.tsx', () => ({
   useFoot: () => 110,
   useGutter: () => 0,
   WriteFrame: ({ children, backToList }: ComponentProps<typeof WriteFrame>) => (
-    <>
+    <PhoneFoot tall={device.layout === 'phone' ? 112 : null}>
       {backToList != null && <button data-testid="back" onClick={backToList} />}
       {children}
-    </>
+    </PhoneFoot>
   ),
 }));
 vi.mock('../writeToGuests/WriteLayer.tsx', () => ({
@@ -185,6 +192,7 @@ vi.mock('../writeToGuests/WriteLayer.tsx', () => ({
 vi.mock('../writeToGuests/WriteList.tsx', () => ({
   MessagesList: ({ automatic }: ComponentProps<typeof MessagesList>) => automatic,
   OnMark: ({ word }: { word: string }) => word,
+  useUnbroken: () => (words: string) => words.replaceAll(' ', '\u00a0'),
 }));
 vi.mock('../writeToGuests/WriteParts.tsx', () => ({
   Card: Drawn,
@@ -192,6 +200,7 @@ vi.mock('../writeToGuests/WriteParts.tsx', () => ({
   WideButton: Pressed,
 }));
 vi.mock('./AutomaticInbox.tsx', () => ({ LaterInbox: () => null }));
+vi.mock('./AutomaticWho.tsx', () => ({ WhoReached: () => null }));
 vi.mock('./AutomaticNotice.tsx', () => ({
   AutomaticNotice: ({ words, onClose }: ComponentProps<typeof AutomaticNotice>) => (
     <button data-testid="notice" onClick={onClose}>
@@ -271,6 +280,7 @@ beforeEach(() => {
   Object.assign(device, {
     still: false,
     stacked: false,
+    reader: false,
     offset: 0,
     places: {},
     scrolls: [],
@@ -544,6 +554,16 @@ describe('where a state’s timeline stands as it opens', () => {
     expect(device.scrolls).toEqual([{ y: 745 + 44 + 8 - 742, animated: false }]);
   });
 
+  it('is the same where the page ends over the fade for a screen reader', () => {
+    device.reader = true;
+    device.places = IN_SIGHT;
+    open('paid-not-saved');
+    device.places = UNDER_THE_TABS;
+    open('paid-not-saved-in-sight');
+
+    expect(device.scrolls.map(({ y }) => y)).toEqual([900 - 737, 745 + 44 + 8 - 742]);
+  });
+
   it('is at its top in every state that was there before', () => {
     for (const state of ['timeline', 'channels-not-saved', 'switch-not-saved', 'draft'] as const)
       open(state);
@@ -563,7 +583,7 @@ it('is not sent to its top by a press on a sheet’s Close, which is under an iP
 });
 
 describe('the event over a question that covers its page (boards 51, 60 and 61)', () => {
-  const EVENT = 'Adaeze & Tunde’s wedding · Thu\u00a05\u00a0Nov';
+  const EVENT = 'Adaeze & Tunde’s wedding\u00a0· Thu\u00a05\u00a0Nov';
 
   it.each(['turning-off', 'turning-off-before', 'turning-off-requested'] as const)(
     'names it over the question in %s, but on an iPad on its side',
@@ -619,5 +639,82 @@ describe('a reply-by date just saved (AM-03)', () => {
     await wait(1);
 
     expect(device.scrolls.map(({ y }) => y)).toEqual(downs);
+  });
+});
+
+describe('a date or a count on a card', () => {
+  it.each([
+    ['closed', 'before-sent-to-all', 'reminders', 'Replies closed on Wed\u00a04\u00a0Nov.'],
+    [
+      'short of credits',
+      'few-credits',
+      'reminders',
+      'Not enough credits for paid messages on Wed\u00a028\u00a0Oct',
+    ],
+    ['next', 'timeline', 'reminders', 'Next on Wed\u00a028\u00a0Oct, to 26 guests'],
+    ['next', 'timeline', 'before', 'Next on Wed\u00a04\u00a0Nov, to 63 guests'],
+    ['saved', 'requested-off', 'reminders', 'is still scheduled for Sun\u00a01\u00a0Nov.'],
+    ['sent', 'before-sent-to-all', 'before', 'Sent on Wed\u00a04\u00a0Nov'],
+    ['reached', 'before-sent-to-all', 'before', 'Reached 66\u00a0of\u00a066'],
+  ] as const)('is not wrapped in two on its %s line, in %s, for %s', (_, state, message, line) => {
+    open(state);
+
+    expect(words(CARDS[message])).toContain(line);
+  });
+});
+
+describe('Before you come once it has gone (211)', () => {
+  it.each(['phone', 'portrait', 'landscape'] as const)(
+    'gives its day, with who it reached under it, on its card and in Messages: %s',
+    (layout) => {
+      open('before-sent-to-all', layout);
+      const card = words(CARDS.before);
+      if (layout === 'phone') press('back');
+      const summary = find('demo.automatic.summary');
+
+      expect(card).toMatch(/Sent on Wed\u00a04\u00a0Nov\W*Reached 66\u00a0of\u00a066/u);
+      expect(summary?.textContent).toMatch(/Sent on Wed\s4\sNov\W*Reached 66 of 66/u);
+      expect(summary?.ariaLabel).toContain('Sent on Wed 4 Nov. Reached 66 of 66');
+    },
+  );
+});
+
+describe('the day replies closed, on the card of Reminders to answer (210 and 211)', () => {
+  const CLOSED = `${CARDS.reminders}.closed`;
+  const rowsOf = () => [...(find(CARDS.reminders)?.children ?? [])].map((row) => row.textContent);
+
+  it.each(['phone', 'portrait', 'landscape'] as const)(
+    'stands under what is waiting, or under what the message is while it is off: %s',
+    (layout) => {
+      open('before-sent', layout);
+      expect(rowsOf().at(-1)).toBe('Replies closed on Wed\u00a04\u00a0Nov.');
+      expect(rowsOf().at(-2)).toContain('No sends waiting');
+      open('off-at-once', layout);
+      expect(rowsOf().at(-1)).toBe('Replies closed on Wed\u00a04\u00a0Nov.');
+      expect(rowsOf().at(-2)).toContain('Reminders about what’s due');
+    },
+  );
+
+  it('is what the switch is described by, on or off, and nothing is while replies are open', () => {
+    const described = (['before-sent', 'closed-at-once-off', 'timeline'] as const).map((state) => {
+      open(state);
+
+      return find(`${CARDS.reminders}.switch`)?.getAttribute('aria-description');
+    });
+
+    expect(described).toEqual([
+      'Replies closed on Wed 4 Nov.',
+      'Replies closed on Sat 24 Oct.',
+      null,
+    ]);
+  });
+
+  it('is there for a member who only views, and not while replies are open', () => {
+    open('closed-view-only');
+    expect(words(CLOSED)).toBe('Replies closed on Wed\u00a04\u00a0Nov.');
+    open('timeline');
+    expect(words(CLOSED)).toBeNull();
+    open('needs-a-date');
+    expect(words(CLOSED)).toBeNull();
   });
 });

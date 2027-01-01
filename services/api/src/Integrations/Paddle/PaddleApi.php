@@ -25,6 +25,7 @@ use App\Entity\Contract;
 use App\Entity\Invoice;
 use App\Entity\Subscription;
 use App\Enum\BillingInterval;
+use App\Enum\InvoiceStatus;
 use App\Enum\Plan;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
@@ -180,36 +181,57 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
             return [];
         }
 
-        $page = Type\shape([
-            'data' => Type\vec(Type\shape([
-                'id' => Type\string(),
-                'status' => Type\string(),
-                'custom_data' => Type\optional(Type\nullable(Type\dict(Type\array_key(), Type\mixed()))),
-            ], true)),
-            'meta' => Type\optional(Type\shape([
-                'pagination' => Type\optional(Type\shape(['next' => Type\optional(Type\nullable(Type\string())), 'has_more' => Type\optional(Type\bool())], true)),
-            ], true)),
+        $transaction = Type\shape([
+            'id' => Type\string(),
+            'status' => Type\string(),
+            'custom_data' => Type\optional(Type\nullable(Type\dict(Type\array_key(), Type\mixed()))),
         ], true);
-        $query = Str\format('customer_id=%s&collection_mode=manual&per_page=%d', \rawurlencode($customer), self::TRANSACTIONS_PAGE);
-        $invoices = [];
 
-        for ($pages = 1; '' !== $query; ++$pages) {
-            if ($pages > self::TRANSACTIONS_PAGES) {
-                throw new RuntimeException('Paddle listed more than ' . self::TRANSACTIONS_PAGES . ' pages of transactions for one customer.');
-            }
+        return Vec\map(
+            $this->transactions('customer_id=' . \rawurlencode($customer) . '&collection_mode=manual'),
+            static function (mixed $listed) use ($transaction): ProviderInvoice {
+                $invoice = $transaction->coerce($listed);
+                $contractId = $invoice['custom_data']['contract_id'] ?? null;
 
-            $answer = $page->coerce($this->request('GET', '/transactions?' . $query));
+                return new ProviderInvoice($invoice['id'], \is_string($contractId) ? $contractId : null, self::invoiceState($invoice['status']), $invoice['status']);
+            },
+        );
+    }
 
-            foreach ($answer['data'] as $transaction) {
-                $contractId = $transaction['custom_data']['contract_id'] ?? null;
-                $invoices[] = new ProviderInvoice($transaction['id'], \is_string($contractId) ? $contractId : null, self::invoiceState($transaction['status']), $transaction['status']);
-            }
+    /** `paid` is the customer's payment taken and `completed` Paddle's own processing done (Transactions, `status`). */
+    public function paidSince(Subscription $subscription, DateTimeImmutable $since): bool
+    {
+        $reference = $subscription->getExternalRef();
 
-            $pagination = $answer['meta']['pagination'] ?? [];
-            $query = true === ($pagination['has_more'] ?? false) ? Str\after($pagination['next'] ?? '', '?') ?? '' : '';
+        if (null === $reference) {
+            return false;
         }
 
-        return $invoices;
+        $transaction = Type\shape([
+            'status' => Type\string(),
+            'origin' => Type\optional(Type\nullable(Type\string())),
+            'billed_at' => Type\optional(Type\nullable(Type\string())),
+            'payments' => Type\optional(Type\nullable(Type\vec(Type\shape([
+                'status' => Type\optional(Type\string()),
+                'captured_at' => Type\optional(Type\nullable(Type\string())),
+            ], true)))),
+            'details' => Type\optional(Type\nullable(Type\shape([
+                'totals' => Type\optional(Type\nullable(Type\shape(['grand_total' => Type\optional(Type\numeric_string())], true))),
+                'adjusted_totals' => Type\optional(Type\nullable(Type\shape(['grand_total' => Type\optional(Type\numeric_string())], true))),
+            ], true))),
+        ], true);
+
+        return Iter\any(
+            $this->transactions('subscription_id=' . \rawurlencode($reference) . '&status=paid,completed'),
+            static function (mixed $listed) use ($transaction, $since): bool {
+                $payment = $transaction->coerce($listed);
+                $adjusted = $payment['details']['adjusted_totals']['grand_total'] ?? null;
+                $status = PaddleInvoices::statusOf($payment['status'], (int) ($payment['details']['totals']['grand_total'] ?? '0'), null === $adjusted ? null : (int) $adjusted);
+                $at = PaddleInvoices::capturedAt($payment['payments'] ?? []) ?? (isset($payment['billed_at']) ? new DateTimeImmutable($payment['billed_at']) : null);
+
+                return InvoiceStatus::Paid === $status && 'subscription_payment_method_change' !== ($payment['origin'] ?? null) && null !== $at && $at >= $since;
+            },
+        );
     }
 
     public function list(Contract $contract, IssuedInvoice $issued): void
@@ -635,6 +657,36 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
         }
 
         return $items;
+    }
+
+    /**
+     * Paddle's "List transactions", every page of it.
+     *
+     * @return list<mixed>
+     */
+    private function transactions(string $filter): array
+    {
+        $page = Type\shape([
+            'data' => Type\vec(Type\mixed()),
+            'meta' => Type\optional(Type\shape([
+                'pagination' => Type\optional(Type\shape(['next' => Type\optional(Type\nullable(Type\string())), 'has_more' => Type\optional(Type\bool())], true)),
+            ], true)),
+        ], true);
+        $query = Str\format('%s&per_page=%d', $filter, self::TRANSACTIONS_PAGE);
+        $transactions = [];
+
+        for ($pages = 1; '' !== $query; ++$pages) {
+            if ($pages > self::TRANSACTIONS_PAGES) {
+                throw new RuntimeException('Paddle listed more than ' . self::TRANSACTIONS_PAGES . ' pages of transactions for one filter.');
+            }
+
+            $answer = $page->coerce($this->request('GET', '/transactions?' . $query));
+            $transactions = [...$transactions, ...$answer['data']];
+            $pagination = $answer['meta']['pagination'] ?? [];
+            $query = true === ($pagination['has_more'] ?? false) ? Str\after($pagination['next'] ?? '', '?') ?? '' : '';
+        }
+
+        return $transactions;
     }
 
     /** Paddle's transaction statuses (developer.paddle.com, Transaction entity): only a paid one is past cancelling. */

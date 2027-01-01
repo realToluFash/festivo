@@ -757,54 +757,62 @@ function EventForm({ organisation, from }: { organisation: Membership; from: Enq
       </FormBlock>
 
       <FormBlock title={t('eventForm.whenHeading')}>
-        <Proposable assistant={assistant} field="start" className="ev-new-when">
-          <DateTime
-            id="event-start"
-            legend={t('eventForm.starts')}
-            wall={{ date: draft.startDate, time: draft.startTime }}
-            wrong={errors.startsAt != null}
-            told={told(errors.startsAt == null ? null : 'event-start-error', startSkipped, 'start')}
-            off={busy}
-            onChange={(wall) => {
-              setMoved(null);
-              assistant?.touch('start');
-              moveStart({ startDate: wall.date, startTime: wall.time });
-            }}
-          />
-          {error('event-start-error', errors.startsAt)}
-          <Gap id="event-start-gap" line={startSkipped} />
+        <Proposable assistant={assistant} field="start">
+          <div className="ev-new-when">
+            <DateTime
+              id="event-start"
+              legend={t('eventForm.starts')}
+              wall={{ date: draft.startDate, time: draft.startTime }}
+              wrong={errors.startsAt != null}
+              told={told(
+                errors.startsAt == null ? null : 'event-start-error',
+                startSkipped,
+                'start',
+              )}
+              off={busy}
+              onChange={(wall) => {
+                setMoved(null);
+                assistant?.touch('start');
+                moveStart({ startDate: wall.date, startTime: wall.time });
+              }}
+            />
+            {error('event-start-error', errors.startsAt)}
+            <Gap id="event-start-gap" line={startSkipped} />
+          </div>
         </Proposable>
-        <Proposable assistant={assistant} field="end" className="ev-new-when">
-          <DateTime
-            id="event-end"
-            legend={t('eventForm.ends')}
-            wall={{ date: draft.endDate, time: draft.endTime }}
-            wrong={errors.endsAt != null}
-            told={told(
-              errors.endsAt == null ? 'event-end-help' : 'event-end-error',
-              endSkipped,
-              'end',
+        <Proposable assistant={assistant} field="end">
+          <div className="ev-new-when">
+            <DateTime
+              id="event-end"
+              legend={t('eventForm.ends')}
+              wall={{ date: draft.endDate, time: draft.endTime }}
+              wrong={errors.endsAt != null}
+              told={told(
+                errors.endsAt == null ? 'event-end-help' : 'event-end-error',
+                endSkipped,
+                'end',
+              )}
+              off={busy}
+              onChange={(wall) => {
+                setMoved(null);
+                assistant?.touch('end');
+                if (wall.date !== draft.endDate) setEndChosen(wall.date !== '');
+                moveEnd({ endDate: wall.date, endTime: wall.time });
+              }}
+            />
+            {errors.endsAt != null ? (
+              error('event-end-error', errors.endsAt)
+            ) : moved != null ? (
+              <p id="event-end-help" className="ev-said" role="status">
+                {moved}
+              </p>
+            ) : (
+              <p id="event-end-help" className="desk-help">
+                {t('eventForm.endsHint')}
+              </p>
             )}
-            off={busy}
-            onChange={(wall) => {
-              setMoved(null);
-              assistant?.touch('end');
-              if (wall.date !== draft.endDate) setEndChosen(wall.date !== '');
-              moveEnd({ endDate: wall.date, endTime: wall.time });
-            }}
-          />
-          {errors.endsAt != null ? (
-            error('event-end-error', errors.endsAt)
-          ) : moved != null ? (
-            <p id="event-end-help" className="ev-said" role="status">
-              {moved}
-            </p>
-          ) : (
-            <p id="event-end-help" className="desk-help">
-              {t('eventForm.endsHint')}
-            </p>
-          )}
-          <Gap id="event-end-gap" line={endSkipped} />
+            <Gap id="event-end-gap" line={endSkipped} />
+          </div>
         </Proposable>
       </FormBlock>
 

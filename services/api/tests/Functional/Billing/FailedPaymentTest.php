@@ -42,6 +42,7 @@ use App\Tests\Double\ScriptedPaymentProvider;
 use App\Tests\Traits\OnboardsAccounts;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
+use Doctrine\Persistence\ManagerRegistry;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Dict;
@@ -337,6 +338,8 @@ final class FailedPaymentTest extends ApiTestCase
             $provider,
             self::service(ProviderStates::class),
             self::service(StatusChangeEffects::class),
+            self::em(),
+            self::service(ManagerRegistry::class),
             self::service(ClockInterface::class),
             new RecordingLogger(),
         );

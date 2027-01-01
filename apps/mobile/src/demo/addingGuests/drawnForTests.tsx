@@ -2,6 +2,7 @@ import {
   type FocusEventHandler,
   type ReactNode,
   type Ref,
+  act,
   createContext,
   useContext,
   useEffect,
@@ -24,6 +25,8 @@ export const shell = {
   /** The room a phone's own bar takes at the foot. */
   bottom: 0,
   stacked: false,
+  /** Whether a screen reader is on. */
+  reader: false,
   textScale: 1,
   /** How wide each view says it is; at 0 none does. */
   room: 0,
@@ -38,6 +41,12 @@ export const shell = {
   /** The page comes in front again, from behind another. */
   toFront: () => fronts.forEach((again) => again()),
 };
+
+interface Touched {
+  nativeEvent: { pageY?: number };
+  target?: EventTarget;
+  currentTarget?: EventTarget;
+}
 
 interface DrawnProps {
   children?: ReactNode;
@@ -55,10 +64,12 @@ interface DrawnProps {
   experimental_accessibilityOrder?: readonly string[] | undefined;
   nativeID?: string;
   accessibilityState?: { checked?: boolean; expanded?: boolean };
-  onPress?: () => void;
+  onPressIn?: (event: object) => void;
+  onPressOut?: () => void;
+  onPress?: (event: object) => void;
   onFocus?: () => void;
   onBlur?: () => void;
-  onStartShouldSetResponderCapture?: (event: { nativeEvent: object }) => boolean;
+  onStartShouldSetResponderCapture?: (event: Touched) => boolean;
   onLayout?: (event: {
     nativeEvent: { layout: { y?: number; width: number; height?: number } };
   }) => void;
@@ -117,6 +128,8 @@ export function Drawn({
       data-unseen={flat(style).opacity === 0}
       data-pointers={props.pointerEvents}
       data-foot={flat(props.contentContainerStyle).paddingBottom}
+      data-lift={flat(style).paddingBottom}
+      data-most={flat(style).maxHeight}
       data-over={flat(style).marginTop}
       data-under={flat(style).marginBottom}
       data-set={flat(style).alignSelf}
@@ -139,15 +152,22 @@ export function Drawn({
         if (props.onStartShouldSetResponderCapture?.({ nativeEvent: {} }) === true)
           event.stopPropagation();
       }}
+      onMouseDown={props.onPressIn}
+      onMouseUp={props.onPressOut}
       onClick={disabled ? undefined : onPress}
-      onKeyDown={({ key }) => {
-        if (key === 'Enter' && !disabled) onPress?.();
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' && !disabled) onPress?.(event);
       }}
       onFocus={props.onFocus}
       onBlur={props.onBlur}
       onTouchStartCapture={(event) => {
-        if (props.onStartShouldSetResponderCapture?.({ nativeEvent: {} }) === true)
-          event.stopPropagation();
+        const { nativeEvent, target, currentTarget } = event;
+        const touched = {
+          nativeEvent: nativeEvent as Touched['nativeEvent'],
+          target,
+          currentTarget,
+        };
+        if (props.onStartShouldSetResponderCapture?.(touched) === true) event.stopPropagation();
       }}
     >
       {children}
@@ -182,7 +202,9 @@ export function Typed({
 }
 
 interface ScrollsProps extends DrawnProps {
-  onScroll?: (event: { nativeEvent: { contentOffset: { y: number } } }) => void;
+  onScroll?: (event: {
+    nativeEvent: { contentOffset: { y: number }; layoutMeasurement: { height: number } };
+  }) => void;
   onContentSizeChange?: (wide: number, tall: number) => void;
 }
 
@@ -199,7 +221,12 @@ function Scrolls({ ref, onScroll, onContentSizeChange, onLayout, ...props }: Scr
     onLayout?.({ nativeEvent: { layout: { width: 0, height: room } } });
     onContentSizeChange?.(0, content);
     const scrolled = () =>
-      told.current?.({ nativeEvent: { contentOffset: { y: view.scrollTop } } });
+      told.current?.({
+        nativeEvent: {
+          contentOffset: { y: view.scrollTop },
+          layoutMeasurement: { height: room },
+        },
+      });
     view.addEventListener('scroll', scrolled);
 
     return () => view.removeEventListener('scroll', scrolled);
@@ -220,18 +247,22 @@ function Scrolls({ ref, onScroll, onContentSizeChange, onLayout, ...props }: Scr
 function Notice({
   title,
   words,
+  says,
   further,
   actions = [],
+  whole = false,
   testID,
 }: {
   title?: string;
   words: string;
+  says?: string;
   further?: string;
   actions?: readonly { label: string; onPress: () => void; testID: string }[];
+  whole?: boolean;
   testID: string;
 }) {
   return (
-    <div data-testid={testID}>
+    <div data-testid={testID} data-whole={whole} aria-label={says}>
       {[title, words, further].filter((part) => part != null).join(' ')}
       {actions.map(({ label, onPress, testID: id }) => (
         <button key={id} data-testid={id} onClick={onPress}>
@@ -240,6 +271,14 @@ function Notice({
       ))}
     </div>
   );
+}
+
+/** What a part of the page says, without what is hidden from a screen reader. */
+export function heardOf(part: Element | null): string | null {
+  const copy = part?.cloneNode(true) as Element | undefined;
+  copy?.querySelectorAll('[data-unheard="true"]').forEach((one) => one.remove());
+
+  return copy?.textContent ?? null;
 }
 
 /** The words a screen reader meets, in turn, where one part of a page gives it an order. iOS never looks again for a place that was not there, so that is an error. */
@@ -252,8 +291,26 @@ export function heardInOrder(host: HTMLElement): string[] {
     const place = ordered.querySelector(`[data-named="${id}"]`);
     if (place == null) throw new Error(`${id} is not on the page.`);
 
-    return place.textContent === '' ? [] : [place.textContent];
+    const heard = heardOf(place) ?? '';
+
+    return heard === '' ? [] : [heard];
   });
+}
+
+/** Whether a touch so far down the window is kept from `view`, by a part of the page around it. */
+export function touchIsKept(view: Element, pageY: number): boolean {
+  let kept = true;
+  const reached = () => {
+    kept = false;
+  };
+  view.addEventListener('touchstart', reached);
+  act(
+    () =>
+      void view.dispatchEvent(Object.assign(new Event('touchstart', { bubbles: true }), { pageY })),
+  );
+  view.removeEventListener('touchstart', reached);
+
+  return kept;
 }
 
 const nothing = () => undefined;
@@ -261,7 +318,7 @@ const nothing = () => undefined;
 /** For a list drawn as no more than its notices. */
 export const NO_LIST: Dismissing = {
   reveals: () => nothing,
-  onDismissed: nothing,
+  onMoved: nothing,
   tapGoesOn: () => false,
   toHeading: nothing,
 };
@@ -381,6 +438,7 @@ export const READ_OUT = {
 
     return nothing;
   },
+  readOut: () => nothing,
   useReadOut: nothing,
   useSendingWords: nothing,
 };
@@ -410,6 +468,10 @@ export const TITLE = {
     widths: words.map((word) => word.length * LETTER),
     measure: null,
   }),
+  useDrawnWidths: () => ({
+    widest: (words: string) => words.length * LETTER,
+    measure: null,
+  }),
 };
 
 export const KIT = {
@@ -419,6 +481,7 @@ export const KIT = {
   LOOK: {},
   Notice,
   jewelled: () => ({}),
+  useBarFlash: () => ({ flash: nothing, measured: nothing }),
 };
 
 export const EVENTS_SHELL = { EventsShell: ({ children }: { children: ReactNode }) => children };

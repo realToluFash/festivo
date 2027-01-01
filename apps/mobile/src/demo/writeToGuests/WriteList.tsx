@@ -1,12 +1,5 @@
 import { type ReactNode, type Ref, useEffect, useRef, useState } from 'react';
-import {
-  Pressable,
-  ScrollView,
-  type ScrollViewInstance,
-  StyleSheet,
-  View,
-  type ViewInstance,
-} from 'react-native';
+import { type ScrollViewInstance, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { MessageGlyph } from '../../components/MessageMarks.tsx';
@@ -26,15 +19,26 @@ import {
   useStacked,
 } from '../overviewStages/StageMarks.tsx';
 import { jewelFill } from '../overviewStages/overviewStagesTokens.ts';
+import { FootScroll } from '../phoneFoot.tsx';
+import { Pressable } from '../pressedRow.tsx';
 import { useFoot } from './WriteFrame.tsx';
+import { useHeadRoom } from './useHeadRoom.ts';
 import { useWholeWindow } from './WriteLayer.tsx';
 import { Card, HelpLine, SectionWord, WideButton } from './WriteParts.tsx';
 import { BubblesPicture } from './WritePicture.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
-import { type Flow, type Message, doneMessages, heldNotices, writtenTo } from './writeFlow.ts';
-import { draftLine, laterTime, rowTo, titleOr, totalsLine } from './writeLines.ts';
+import {
+  type Flow,
+  type Message,
+  doneMessages,
+  heldNotices,
+  nameAlone,
+  writtenTo,
+} from './writeFlow.ts';
+import { draftLine, laterTime, reachedSaid, rowTo, titleOr, totalsLine } from './writeLines.ts';
 import { MISSED_INVITATION } from './writeSample.ts';
 import { type Say, story } from './writeWords.ts';
+import { unsentRow } from './unsentRow.ts';
 import { invitationReach, totalsOf } from './writeRules.ts';
 
 const INK2 = tokens.colorInkSecondary;
@@ -140,6 +144,7 @@ export function MessagesList({
   const phone = layout === 'phone';
   const stacked = useStacked();
   const foot = useFoot();
+  const room = useHeadRoom(named != null, foot);
   const scroll = useRef<ScrollViewInstance>(null);
   const placed = useRef(!scrolled);
   const [pinned, setPinned] = useState(scrolled);
@@ -172,72 +177,76 @@ export function MessagesList({
     return () => clearTimeout(wait);
   }, []);
 
-  return (
-    <View style={styles.grow}>
-      <View
-        experimental_accessibilityOrder={
-          named == null ? undefined : [TITLE_ID, EVENT_ID, ...(starts ? [NEW_ID] : [])]
-        }
-      >
-        {named != null && (
-          <View nativeID={EVENT_ID} style={{ paddingHorizontal: side }}>
-            {named}
-          </View>
-        )}
-        <View
-          style={[
-            styles.head,
-            stacked && styles.headStacked,
-            { paddingHorizontal: side },
-            pinned && styles.headPinned,
-          ]}
-        >
-          <PillWords
-            ref={titleRef}
-            nativeID={TITLE_ID}
-            size={pinned ? 18 : phone ? 28 : 26}
-            line={1.15}
-            weight="bold"
-            tracking={pinned ? -0.01 : -0.03}
-            accessible
-            accessibilityRole="header"
-            accessibilityLabel={t('eventNav.messages')}
-            style={stacked ? styles.shrink : styles.whole}
-          >
-            {t('eventNav.messages')}
-          </PillWords>
-          {starts && (
-            <Pressable
-              ref={newRef}
-              nativeID={NEW_ID}
-              onPress={acts.onNew}
-              style={({ pressed }) => [
-                styles.new,
-                jewelled('violet', 14),
-                pressed && styles.pressed,
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel={start.label}
-              testID="demo.write.new"
-            >
-              <KitMark name={start.glyph} size={18} ink={tokens.colorInkOnDark} weight={2.4} />
-              <PillWords
-                size={15}
-                line={1.2}
-                weight="semibold"
-                ink={tokens.colorInkOnDark}
-                style={styles.shrink}
-              >
-                {start.label}
-              </PillWords>
-            </Pressable>
-          )}
+  const inset = room.stays ? side : 0;
+  const pins = pinned && room.stays;
+  const head = (
+    <View
+      onLayout={room.onHead}
+      experimental_accessibilityOrder={
+        named == null ? undefined : [TITLE_ID, EVENT_ID, ...(starts ? [NEW_ID] : [])]
+      }
+    >
+      {named != null && (
+        <View nativeID={EVENT_ID} style={{ paddingHorizontal: inset }}>
+          {named}
         </View>
+      )}
+      <View
+        style={[
+          styles.head,
+          stacked && styles.headStacked,
+          { paddingHorizontal: inset },
+          pins && styles.headPinned,
+        ]}
+      >
+        <PillWords
+          ref={titleRef}
+          nativeID={TITLE_ID}
+          size={pins ? 18 : phone ? 28 : 26}
+          line={1.15}
+          weight="bold"
+          tracking={pins ? -0.01 : -0.03}
+          accessible
+          accessibilityRole="header"
+          accessibilityLabel={t('eventNav.messages')}
+          style={stacked ? styles.shrink : styles.whole}
+        >
+          {t('eventNav.messages')}
+        </PillWords>
+        {starts && (
+          <Pressable
+            ref={newRef}
+            nativeID={NEW_ID}
+            onPress={acts.onNew}
+            style={({ pressed }) => [styles.new, jewelled('violet', 14), pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel={start.label}
+            testID="demo.write.new"
+          >
+            <KitMark name={start.glyph} size={18} ink={tokens.colorInkOnDark} weight={2.4} />
+            <PillWords
+              size={15}
+              line={1.2}
+              weight="semibold"
+              ink={tokens.colorInkOnDark}
+              style={styles.shrink}
+            >
+              {start.label}
+            </PillWords>
+          </Pressable>
+        )}
       </View>
-      <ScrollView
+    </View>
+  );
+
+  return (
+    <View style={styles.grow} onLayout={room.onFrame}>
+      {room.stays && head}
+      <FootScroll
         ref={scroll}
+        foot={foot}
         style={styles.grow}
-        contentContainerStyle={{ paddingHorizontal: side, paddingBottom: foot }}
+        contentContainerStyle={{ paddingHorizontal: side }}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         scrollEventThrottle={16}
@@ -249,6 +258,7 @@ export function MessagesList({
         {...body.handlers}
         testID="demo.write.list"
       >
+        {!room.stays && head}
         <Words size={15} line={1.35} weight="semibold" figures accessible>
           {totalsLine(t, totalsOf(flow.people))}
         </Words>
@@ -260,12 +270,15 @@ export function MessagesList({
         {automatic}
         {inbox}
         {flow.drafts.map((draft) => {
-          const title = titleOr(t, draft.written.title);
+          const { people, saved } = flow;
+          const { written } = draft;
+          const { title, opens, heard } = unsentRow(speech, written.title, written.wire);
           const line = draftLine(
-            t,
-            draft.written,
-            writtenTo(flow, draft.written).length,
-            flow.saved,
+            speech,
+            written,
+            writtenTo(flow, written).length,
+            saved,
+            nameAlone({ people, written }),
           );
 
           return (
@@ -273,8 +286,10 @@ export function MessagesList({
               <Row
                 disc="edit"
                 title={title}
+                titleLines={opens ? 2 : undefined}
                 line={line.shown.replace(unsent, unbroken(unsent))}
-                said={`${title}. ${line.said}`}
+                lineWhole
+                said={`${heard} ${line.said}`}
                 chosen={selected === draft.id}
                 onPress={() => acts.onDraft(draft.id)}
                 testID={`demo.write.${draft.id}`}
@@ -395,7 +410,7 @@ export function MessagesList({
             )}
           </View>
         )}
-      </ScrollView>
+      </FootScroll>
     </View>
   );
 }
@@ -435,12 +450,10 @@ function MessageRow({
   const speech = useSpeech();
   const { t, locale } = speech;
   const unbroken = useUnbroken();
-  const { id, state, written, people, reached } = message;
+  const { id, state, written, onItsWay } = message;
   const to = rowTo(t, written.to, flow.saved);
-  const done =
-    state === 'sent'
-      ? unbroken(t('eventMessages.reached', { count: reached, total: people }))
-      : null;
+  const said = state === 'sent' ? reachedSaid(t, message) : null;
+  const done = said == null || onItsWay ? said : unbroken(said);
   const when =
     state === 'scheduled'
       ? new Intl.DateTimeFormat(locale, {
@@ -456,6 +469,7 @@ function MessageRow({
     <Row
       disc="group"
       title={titleOr(t, written.title)}
+      titleLines={state === 'sent' ? 0 : undefined}
       when={when}
       line={done == null ? to.shown : `${to.shown} · ${done}`}
       pill={state === 'scheduled' ? t('eventMessages.scheduled') : undefined}
@@ -505,28 +519,35 @@ export function Row({
   unknown = false,
   disc,
   title,
+  titleLines,
   bold = false,
   when,
   line,
+  lineWhole = false,
   said,
   pill,
   chevron = false,
   chosen = false,
   onPress,
+  ref,
   testID,
 }: {
   /** A sender no guest was found for. */
   unknown?: boolean;
   disc?: DiscGlyph;
   title: string;
+  /** However large the text; without it a title takes one line, and all it needs at larger text. */
+  titleLines?: number | undefined;
   bold?: boolean;
   when?: string | undefined;
   line: string;
+  lineWhole?: boolean;
   said?: string;
   pill?: string | undefined;
   chevron?: boolean;
   chosen?: boolean;
   onPress: () => void;
+  ref?: Ref<ViewInstance>;
   testID: string;
 }) {
   const stacked = useStacked();
@@ -547,6 +568,7 @@ export function Row({
 
   return (
     <Pressable
+      ref={ref}
       onPress={onPress}
       style={({ pressed }) => [
         styles.row,
@@ -577,7 +599,7 @@ export function Row({
             size={17}
             line={1.3}
             weight={bold ? 'semibold' : 'medium'}
-            numberOfLines={stacked ? undefined : disc === 'coin' ? 2 : 1}
+            numberOfLines={titleLines ?? (stacked ? undefined : disc === 'coin' ? 2 : 1)}
             style={styles.shrink}
           >
             {title}
@@ -589,7 +611,7 @@ export function Row({
             size={15}
             line={1.35}
             ink={INK2}
-            numberOfLines={stacked ? undefined : wraps ? 2 : 1}
+            numberOfLines={stacked || lineWhole ? undefined : wraps ? 2 : 1}
             style={styles.shrink}
           >
             {line}
@@ -618,7 +640,7 @@ export function OnMark({ word }: { word: string }) {
 }
 
 /** The room a phone needs for the picture at its full size with the button clear of the tabs. */
-const ALL_IN_SIGHT = 690;
+const ALL_IN_SIGHT = 708;
 
 export function StartCard({
   live,

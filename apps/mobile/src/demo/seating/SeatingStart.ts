@@ -525,17 +525,9 @@ function tablet(state: SeatingState, b: Seating): Seating {
     case 'addMenu':
       return { ...b, pop: { kind: 'addMenu' } };
     case 'placing':
-      return {
-        ...run(b, { type: 'startPlacing', kind: 'round' }),
-        ghost: itemOf(t11, 't11'),
-        save: 'saving',
-      };
+      return run(b, { type: 'startPlacing', kind: 'round' });
     case 'placingFree':
-      return {
-        ...run(b, { type: 'snap' }, { type: 'startPlacing', kind: 'round' }),
-        ghost: itemOf(t11, 't11'),
-        save: 'saving',
-      };
+      return run(b, { type: 'snap' }, { type: 'startPlacing', kind: 'round' });
     case 'placed':
       return chosen(t11, 't11', { fields: { ...NO_FIELDS, added: say.added('Table 11') } });
     case 'rect':

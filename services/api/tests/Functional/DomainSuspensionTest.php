@@ -173,6 +173,9 @@ final class DomainSuspensionTest extends ApiTestCase
             self::service(EntityManagerInterface::class)->getRepository(MembershipTransition::class)->findOneBy(['membership' => $membership, 'toStatus' => MembershipStatus::LeftOrRemoved]),
         );
         self::assertEquals($removesAt, $removal->getOccurredAt());
+        self::assertSame(MembershipStatus::Suspended, $removal->getFromStatus());
+        self::assertSame(MembershipChannel::Domain, $removal->getChannel());
+        self::assertNull($removal->getActor());
     }
 
     #[Test]
@@ -591,6 +594,11 @@ final class DomainSuspensionTest extends ApiTestCase
 
         self::assertResponseStatusCodeSame(204);
         self::assertSame(MembershipStatus::LeftOrRemoved, $this->membershipOf($tunde, $organisation)->getStatus());
+        $removal = Type\instance_of(MembershipTransition::class)->coerce(
+            self::service(EntityManagerInterface::class)->getRepository(MembershipTransition::class)->findOneBy(['membership' => $this->membershipOf($tunde, $organisation), 'toStatus' => MembershipStatus::LeftOrRemoved]),
+        );
+        self::assertSame(MembershipChannel::Settings, $removal->getChannel());
+        self::assertTrue($removal->getActor()?->getId()->equals($owner->getId()));
     }
 
     #[Test]

@@ -6,8 +6,13 @@ import { CAMERA_TOP, HINT } from '../kit/scanLayout.ts';
 import { tokens } from '../theme/tokens.ts';
 import { Glass } from './Glass.tsx';
 import { Glyph } from './Glyph.tsx';
+import { HeardAsOne } from './HeardAsOne.tsx';
 import { DoorGlyph } from './ReplyMark.tsx';
 import { Text } from './Text.tsx';
+import { useScrollsIfTall } from './useScrollsIfTall.ts';
+
+/** ‹ Check-in, the scanner's first Tab stop. */
+export const SCAN_BACK = 'scan.back';
 
 interface TopNames {
   title: string;
@@ -17,14 +22,14 @@ interface TopNames {
 
 export function CountChip({ words, grows = false }: { words: string; grows?: boolean }) {
   return (
-    <View accessible accessibilityLabel={words} style={grows && styles.fits} testID="scan.count">
+    <HeardAsOne said={words} place={grows && styles.fits} testID="scan.count">
       <Glass height={36} grows={grows} style={styles.chip}>
         <DoorGlyph side={16} ink={tokens.colorInkOnDark} />
         <Text size={15} weight="semibold" accessible={false} style={[styles.white, styles.figures]}>
           {words}
         </Text>
       </Glass>
-    </View>
+    </HeardAsOne>
   );
 }
 
@@ -56,6 +61,7 @@ function GlassBack({
       style={({ pressed }) => [styles.glassBack, pressed && styles.pressed]}
       accessibilityRole="button"
       accessibilityLabel={t('frame.backTo', { place: label })}
+      nativeID={SCAN_BACK}
       testID="scan.back"
     >
       <Glass height={44} grows={grows} style={styles.backGlass}>
@@ -145,6 +151,8 @@ export function PhoneStackedTop({
   hint: ReactNode;
   onNamesBottom: (bottom: number) => void;
 }) {
+  const scrolls = useScrollsIfTall();
+
   return (
     <>
       <View
@@ -156,6 +164,7 @@ export function PhoneStackedTop({
       </View>
       {count != null && <View style={styles.phoneCount}>{count}</View>}
       <ScrollView
+        {...scrolls}
         style={styles.phoneUnder}
         contentContainerStyle={styles.phoneUnderBody}
         alwaysBounceVertical={false}

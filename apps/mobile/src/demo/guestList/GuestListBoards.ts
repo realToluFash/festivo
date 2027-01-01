@@ -112,13 +112,28 @@ const BOARDS: readonly (readonly [StateKey, string, string])[] = [
   [
     'day',
     'On the day',
-    'Open check-in stands first. The door is not in this demo: pressed, it says so and the list stays (boards 11, 38 and 54)',
+    'Open check-in stands first. The door is not in this demo: a line beside it says so before a press, and the list stays (boards 11, 38 and 54)',
   ],
   ['offline', 'Offline', 'The app’s band, with Try again (boards 12, 39, 55, 106a, 106b and 106c)'],
   [
     'offlineEarlier',
     'Offline, read the day before',
     'The band says the day too, on two lines beside Try again (board 106)',
+  ],
+  [
+    'offlineNoMatch',
+    'Offline, and nobody matches a search',
+    'On a phone the band stays while Clear search fits whole under it, and goes first in the page where it does not (no board)',
+  ],
+  [
+    'offlineEmpty',
+    'Offline, and no guests yet',
+    'On a phone the band goes by Add guest in the same way (no board)',
+  ],
+  [
+    'offlineEmptyView',
+    'Offline, and no guests yet, for a member who can view',
+    'There is no Add guest, so on a phone the band goes by the whole message (no board)',
   ],
   [
     'remindOffline',
@@ -217,6 +232,9 @@ const TRANSLATED: readonly StateKey[] = [
   'guestSearched',
   'offline',
   'offlineEarlier',
+  'offlineNoMatch',
+  'offlineEmpty',
+  'offlineEmptyView',
   'remindOffline',
   'draftAsked',
   'draftAskedEnd',

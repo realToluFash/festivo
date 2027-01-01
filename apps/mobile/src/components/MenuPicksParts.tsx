@@ -14,7 +14,7 @@ import { AskLayer } from './AskLayer.tsx';
 import { SecondaryButton } from './Buttons.tsx';
 import { Glyph } from './Glyph.tsx';
 import { RadioMark } from './RadioMark.tsx';
-import { Text } from './Text.tsx';
+import { Text, type TextHandle } from './Text.tsx';
 import { EscapeAsBack } from './EscapeAsBack.tsx';
 
 export function useAllergens(): (codes: readonly string[]) => string {
@@ -79,9 +79,9 @@ export function Card({ children, testID }: { children: ReactNode; testID?: strin
   );
 }
 
-export function CardTitle({ words }: { words: string }) {
+export function CardTitle({ words, ref }: { words: string; ref?: Ref<TextHandle> }) {
   return (
-    <Text size={tokens.typeTitleSection.size} weight="bold" accessibilityRole="header">
+    <Text ref={ref} size={tokens.typeTitleSection.size} weight="bold" accessibilityRole="header">
       {words}
     </Text>
   );

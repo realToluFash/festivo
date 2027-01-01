@@ -31,6 +31,7 @@ import {
   asDeletionSession,
 } from './accountDeletion.ts';
 import {
+  type TokenDays,
   type EnterpriseAskAnswer,
   type EventPhase,
   type EventState,
@@ -3844,7 +3845,7 @@ export class ApiClient {
     );
   }
 
-  /** Pay separately: the date the organisation pays on its own, or null when, on Free, it already does. Refused 403, or 409 `only_organisation`. */
+  /** Pay separately: the date the organisation pays on its own, or null when, on Free, it already does. Refused 403, or 409 `only_organisation` or `plan_change_unavailable`. */
   async paySeparately(organisationId: string, other: string): Promise<string | null> {
     const body = await this.post<{ at?: unknown }>(
       this.billingPath(organisationId, `account/organisations/${encodeURIComponent(other)}/leave`),
@@ -11681,7 +11682,7 @@ function asGuestPageSentMessage(raw: unknown): GuestPageSentMessage | null {
 
 function asGuestPageHostMessage(raw: unknown): GuestPageHostMessage | null {
   if (typeof raw !== 'object' || raw == null) return null;
-  const { id, at, follows, kind, text, lines } = raw as Record<string, unknown>;
+  const { id, at, follows, kind, text, lines, eventDays } = raw as Record<string, unknown>;
   if (
     typeof id !== 'string' ||
     typeof at !== 'string' ||
@@ -11709,7 +11710,17 @@ function asGuestPageHostMessage(raw: unknown): GuestPageHostMessage | null {
           : [],
       ),
     ),
+    eventDays: asTokenDays(eventDays),
   };
+}
+
+function asTokenDays(raw: unknown): TokenDays | null {
+  if (typeof raw !== 'object' || raw == null) return null;
+  const { firstDay, lastDay, timeZone } = raw as Record<string, unknown>;
+
+  return typeof firstDay === 'string' && typeof lastDay === 'string' && typeof timeZone === 'string'
+    ? { firstDay, lastDay, timeZone }
+    : null;
 }
 
 const ASK_AGAIN_STATES = ['question', 'will', 'wont', 'none'] as const;

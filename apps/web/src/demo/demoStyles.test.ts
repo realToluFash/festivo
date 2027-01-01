@@ -102,7 +102,6 @@ const SHARED: readonly Family[] = [
       'switchToMenu.css',
       'thankYou.css',
       WIDE,
-      'zonePicker.css',
     ],
     part: 'the desk (desk-row, desk-ask, desk-dialog) every desk board is built from',
   },
@@ -251,6 +250,11 @@ const SHARED: readonly Family[] = [
     prefix: 'myn',
     sheets: ['briefing.css', 'myNight.css'],
     part: "a person's My night (MyNight), which the briefing's Preview as shows",
+  },
+  {
+    prefix: 'nt-switch',
+    sheets: ['night.css', 'schedule.css'],
+    part: 'the view switch of the Run of show (Night), which the Schedule stands under its trail on a phone',
   },
   {
     prefix: 'queue-initials',

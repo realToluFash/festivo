@@ -131,7 +131,7 @@ describe('Members at a desk (sc-29708)', () => {
       invited: 1,
       waiting: 1,
       suspended: 1,
-      former: 6,
+      former: 7,
     });
   });
 

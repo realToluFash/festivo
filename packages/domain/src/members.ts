@@ -50,6 +50,9 @@ export function historyLine(step: HistoryStep, member: string): { key: string; n
         ? { key: 'requestExpired', named: false }
         : { key: 'turnedDown', named: true };
     }
+    if (step.from === 'suspended' && step.channel === 'domain') {
+      return { key: 'suspensionExpired', named: false };
+    }
 
     return { key: 'removed', named: true };
   }

@@ -1,4 +1,12 @@
-import { Children, Fragment, type ReactNode, type RefObject, useRef, useState } from 'react';
+import {
+  Children,
+  Fragment,
+  type ReactNode,
+  type Ref,
+  type RefObject,
+  useRef,
+  useState,
+} from 'react';
 import { Pressable, StyleSheet, Switch, View, type ViewInstance } from 'react-native';
 
 import { PrimaryButton } from '../../components/Buttons.tsx';
@@ -44,7 +52,7 @@ export function PageTopBar({
         onPress={onBack}
         style={({ pressed }) => [styles.back, pressed && styles.pressed]}
         accessibilityRole="button"
-        accessibilityLabel={`Back to ${back}`}
+        accessibilityLabel={back === 'Back' ? back : `Back to ${back}`}
         testID="demo.pattern.back"
       >
         <Glyph name="back" size={tokens.sizeMark} ink={tokens.colorInk} weight={2.4} />
@@ -61,7 +69,7 @@ export function PageTopBar({
         {onActions != null && (
           <BarButton
             glyph="dots"
-            label="Page actions"
+            label="More actions"
             lit={actionsOpen}
             onPress={onActions}
             ref={actionsRef}
@@ -238,6 +246,43 @@ export function Row({ label, value }: { label: string; value: string }) {
   );
 }
 
+/** A detail that can no longer be changed, and why. */
+export function LockedRow({
+  label,
+  value,
+  why,
+  ref,
+  testID,
+}: {
+  label: string;
+  value: string;
+  why: string;
+  ref?: Ref<ViewInstance> | undefined;
+  testID: string;
+}) {
+  return (
+    <View
+      ref={ref}
+      style={styles.locked}
+      accessible
+      accessibilityLabel={`${label}, ${value}. ${why}`}
+      testID={testID}
+    >
+      <View style={styles.lockedPair}>
+        <LabelThenValue label={label} value={value} />
+      </View>
+      <View style={styles.why}>
+        <View style={styles.whyMark}>
+          <Glyph name="lock" size={15} ink={tokens.colorInkSecondary} />
+        </View>
+        <Text size={13} muted wholeLines={1.4} style={styles.whyWords}>
+          {why}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
 export function TapRow({
   glyph,
   label,
@@ -270,12 +315,20 @@ export function TapRow({
 }
 
 function LabelThenValue({ label, value }: { label: string; value: string }) {
+  const [under, setUnder] = useState(false);
+
   return (
     <View style={styles.pair}>
       <Text size={CONTROL.size} wholeLines={CONTROL.lineHeight} style={styles.label}>
         {label}
       </Text>
-      <Text size={CONTROL.size} muted wholeLines={CONTROL.lineHeight} style={styles.value}>
+      <Text
+        size={CONTROL.size}
+        muted
+        wholeLines={CONTROL.lineHeight}
+        style={[styles.value, under && styles.valueUnder]}
+        onLayout={({ nativeEvent }) => setUnder(nativeEvent.layout.y > 0)}
+      >
         {value}
       </Text>
     </View>
@@ -501,6 +554,11 @@ const styles = StyleSheet.create({
     gap: tokens.spaceLg,
     paddingVertical: tokens.spaceXs,
   },
+  locked: { gap: tokens.spaceXs, paddingVertical: tokens.spaceMd },
+  why: { flexDirection: 'row', gap: tokens.spaceSm },
+  whyMark: { paddingTop: 2 },
+  lockedPair: { flexDirection: 'row' },
+  whyWords: { flex: 1, minWidth: 0 },
   pair: {
     flex: 1,
     flexDirection: 'row',
@@ -511,6 +569,7 @@ const styles = StyleSheet.create({
   label: { flexShrink: 1 },
   labelWithHelp: { flex: 1, minWidth: 0 },
   value: { flexShrink: 1, textAlign: 'right' },
+  valueUnder: { textAlign: 'left' },
   input: { fontSize: CONTROL.size, minHeight: tokens.sizeHitPhonePrimary },
   menuItem: {
     minHeight: tokens.sizeHitPhonePrimary,

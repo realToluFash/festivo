@@ -239,7 +239,9 @@ export function nameOfKey(t: TFunction, board: QueueBoardRead, key: string): str
 
 export function placeLine(t: TFunction, place: QueuePlaceRead): string {
   return [
-    t('service.queue.servedOf', { served: place.course.served, count: place.course.due }),
+    place.course.due > 0
+      ? t('service.queue.servedOf', { served: place.course.served, count: place.course.due })
+      : '',
     place.course.choice > 0 ? t('service.queue.choice', { count: place.course.choice }) : '',
     place.toServe > 0 ? t('service.queue.toServe', { count: place.toServe }) : '',
     place.course.onTray > 0 ? t('service.queue.onTray', { count: place.course.onTray }) : '',
@@ -286,8 +288,10 @@ export function rowSaid(t: TFunction, section: QueueBoardSection, index: number)
     placeName(t, place),
     placeLine(t, place),
     ...tagWords(t, section, place).map((tag) => tag.label),
-    ...(flagged == null ? [] : [flagged]),
-  ].join('. ');
+    flagged ?? '',
+  ]
+    .filter((part) => part !== '')
+    .join('. ');
 }
 
 export function movedSaid(t: TFunction, name: string, at: number, count: number): string {
@@ -386,6 +390,8 @@ export function onItWords(
       return t('service.queue.nextLine', { table: nameOfKey(t, board, line.table) });
     case 'none':
       return t('service.queue.nobodyLeft');
+    case 'notYet':
+      return '';
   }
 }
 

@@ -113,6 +113,8 @@ fi
 # iOS lets the app use this host's passkeys only when this file names the app
 # as <team id>.<bundle id> (sc-86888), and opens a door code's /d/ link in the
 # app only when applinks names the path (sc-72). Written only when configured.
+# "?" matches a slash too, so the exclusion keeps /d/in/12345 on the web, and it
+# comes first because the first match decides (sc-224301).
 if [ -n "${SOIRELY_APPLE_APP_ID:-}" ]; then
     mkdir -p "$WELL_KNOWN"
     APPLE_APP_ID="$(json_string SOIRELY_APPLE_APP_ID "$SOIRELY_APPLE_APP_ID")"
@@ -125,7 +127,7 @@ if [ -n "${SOIRELY_APPLE_APP_ID:-}" ]; then
     "details": [
       {
         "appIDs": [${APPLE_APP_ID}],
-        "components": [{ "/": "/d/*" }]
+        "components": [{ "/": "/d/*/*", "exclude": true }, { "/": "/d/????????" }]
       }
     ]
   }

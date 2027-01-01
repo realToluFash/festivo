@@ -15,7 +15,13 @@ import en from '../../../i18n/locales/en.json';
 import { cssRule, mediaBlock } from '../../../test-styles.ts';
 import { ServiceRoomView } from './ServiceRoomView.tsx';
 
-vi.mock('./useHubTopics.ts', () => ({ useHubTopics: () => {} }));
+const hub = vi.hoisted(() => ({ heard: new Set<(data: unknown) => void>() }));
+
+vi.mock('./useHubTopics.ts', () => ({
+  useHubTopics: (_topics: unknown, _subscribe: unknown, onData: (data: unknown) => void) => {
+    hub.heard.add(onData);
+  },
+}));
 
 const NO_FLAGS = { allergens: [], allergenOther: null, diet: [], dietOther: null };
 
@@ -368,6 +374,30 @@ describe('Service room', () => {
     ).toEqual(['Section', 'Covers', 'State', 'Wait', 'On it'].map((word) => [word, 'true']));
   });
 
+  it.each([
+    [[], null],
+    [[22], 'minutes'],
+    [[22, 99], 'minutes'],
+    [[100, 22], 'hundreds'],
+  ])('tells List how long its longest behind table waits: %j is %s (sc-215199)', (waits, said) => {
+    const read = floorRead();
+    const keys = ['Table 10', 'Table 2'];
+    floor.read = {
+      ...read,
+      room: {
+        ...read.room,
+        tables: [
+          { key: 'Table 1', wait: 130, behind: false },
+          ...waits.map((wait, at) => ({ key: keys[at], wait, behind: true })),
+        ],
+      },
+    };
+    render(<ServiceRoomView eventId="e1" phase="on" />);
+    fireEvent.click(screen.getByRole('button', { name: 'List' }));
+
+    expect(screen.getByRole('table').getAttribute('data-behind')).toBe(said);
+  });
+
   it('opens on List with no plan to draw', () => {
     floor.read = { ...floorRead(), courses: [] };
     render(<ServiceRoomView eventId="e1" phase="on" />);
@@ -429,12 +459,132 @@ describe('Service room', () => {
     vi.spyOn(api, 'howItsGoing').mockRejectedValue(new Error('not here'));
     const board = vi.spyOn(api, 'queueBoard').mockResolvedValue({
       phase: 'notStarted',
-      sections: [{ id: 'a', name: 'Section A', version: 1, places: [], people: [] }],
+      sections: [
+        { id: 'a', name: 'Section A', version: 1, ordered: false, places: [], people: [] },
+      ],
     });
     render(<ServiceRoomView eventId="e1" phase="notStarted" />);
 
     expect(await screen.findByText('No tables in Section A yet.', { exact: false })).toBeTruthy();
     expect(board).toHaveBeenCalledWith('e1');
+    vi.restoreAllMocks();
+  });
+
+  it('keeps the queue open on its section, and one being built, when Start service is pressed elsewhere (sc-215894)', async () => {
+    localStorage.setItem('soirely.serviceRoom.view', 'going');
+    vi.spyOn(api, 'howItsGoing').mockRejectedValue(new Error('not here'));
+    const place = (n: number) => ({
+      key: `table:${n}`,
+      kind: 'table' as const,
+      name: `Table ${n}`,
+      seats: [],
+      seated: 8,
+      offered: false,
+      toServe: 0,
+      owed: 0,
+      owedSince: null,
+      served: false,
+      trays: [],
+      course: { due: 0, served: 0, choice: 0, onTray: 0, kitchen: 0 },
+      flags: [],
+    });
+    const section = { version: 1, ordered: false, people: [] };
+    vi.spyOn(api, 'queueBoard').mockResolvedValue({
+      phase: 'notStarted',
+      sections: [
+        { ...section, id: 'a', name: 'Section A', places: [place(1), place(2)] },
+        { ...section, id: 'b', name: 'Section B', places: [place(3), place(4)] },
+      ],
+    });
+    const view = render(<ServiceRoomView eventId="e1" phase="notStarted" />);
+    fireEvent.click(await screen.findByRole('button', { name: /^Section B/u }));
+    fireEvent.click(screen.getByRole('button', { name: 'Build the queue' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Table 4, not placed yet' }));
+    const placed = screen.getByRole('button', { name: 'Table 4, number 1 in the new queue' });
+
+    vi.spyOn(api, 'howItsGoing').mockResolvedValue({
+      phase: 'on',
+      course: { id: 'main', name: 'Mains' },
+      counts: { due: 0, served: 0, onTray: 0, kitchen: 0, choice: 0, toServe: 0, notHere: 0 },
+      sections: [],
+      kitchen: [],
+      alerts: [],
+      earlier: [],
+      tables: [],
+    });
+    view.rerender(<ServiceRoomView eventId="e1" phase="on" />);
+    expect(placed.isConnected).toBe(true);
+    act(() => hub.heard.forEach((heard) => heard({ type: 'service' })));
+
+    expect(
+      await screen.findByRole('heading', { name: '0 of 0 guests have had Mains' }),
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Section B/u })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Section B' })).toBeTruthy();
+    expect(placed.isConnected).toBe(true);
+    vi.restoreAllMocks();
+  });
+
+  it('marks the section the queue is on in the Sections card, one with no tables included (sc-215894)', async () => {
+    localStorage.setItem('soirely.serviceRoom.view', 'going');
+    const queued = { version: 1, ordered: false, people: [] };
+    const table = {
+      key: 'table:1',
+      kind: 'table' as const,
+      name: 'Table 1',
+      seats: [],
+      seated: 8,
+      offered: false,
+      toServe: 0,
+      owed: 0,
+      owedSince: null,
+      served: false,
+      trays: [],
+      course: { due: 0, served: 0, choice: 0, onTray: 0, kitchen: 0 },
+      flags: [],
+    };
+    vi.spyOn(api, 'queueBoard').mockResolvedValue({
+      phase: 'on',
+      sections: [
+        { ...queued, id: 'e', name: 'Section E', places: [] },
+        { ...queued, id: 'a', name: 'Section A', places: [table] },
+      ],
+    });
+    const row = {
+      people: 1,
+      due: 0,
+      served: 0,
+      toServe: 0,
+      behind: false,
+      leftEach: 0,
+      waiters: [],
+    };
+    vi.spyOn(api, 'howItsGoing').mockResolvedValue({
+      phase: 'on',
+      course: { id: 'main', name: 'Mains' },
+      counts: { due: 0, served: 0, onTray: 0, kitchen: 0, choice: 0, toServe: 0, notHere: 0 },
+      sections: [
+        { ...row, id: 'a', name: 'Section A' },
+        { ...row, id: 'e', name: 'Section E' },
+      ],
+      kitchen: [],
+      alerts: [],
+      earlier: [],
+      tables: [],
+    });
+    render(<ServiceRoomView eventId="e1" phase="on" />);
+    const inCard = (name: string) =>
+      screen.getByRole('button', { name: `Show ${name} in Queue` }).getAttribute('aria-pressed');
+
+    expect(await screen.findByRole('heading', { name: 'Section A' })).toBeTruthy();
+    await screen.findByRole('button', { name: 'Show Section A in Queue', pressed: true });
+    expect(inCard('Section E')).toBe('false');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show Section E in Queue' }));
+
+    expect(screen.getByRole('heading', { name: 'Section E' })).toBeTruthy();
+    expect(inCard('Section E')).toBe('true');
+    expect(inCard('Section A')).toBe('false');
     vi.restoreAllMocks();
   });
 

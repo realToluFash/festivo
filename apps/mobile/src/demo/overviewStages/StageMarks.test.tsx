@@ -3,10 +3,12 @@ import { type CSSProperties, type ReactNode, act } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { DottedParts } from './StageMarks.tsx';
+import { DottedParts, Words } from './StageMarks.tsx';
+
+const phone = vi.hoisted(() => ({ OS: 'ios' }));
 
 vi.mock('react-native', () => ({
-  Platform: { OS: 'ios', select: (of: { ios?: unknown }) => of.ios },
+  Platform: Object.assign(phone, { select: (of: { ios?: unknown }) => of.ios }),
   Pressable: () => null,
   StyleSheet: { create: (styles: object) => styles },
   View: ({ children, style }: { children?: ReactNode; style?: unknown }) => (
@@ -19,7 +21,9 @@ vi.mock('react-native', () => ({
 vi.mock('react-native-svg', () => ({ default: () => null, Circle: () => null, Path: () => null }));
 vi.mock('../../components/Glyph.tsx', () => ({ Glyph: () => null }));
 vi.mock('../../components/Text.tsx', async () => ({
-  Text: ({ children }: { children: ReactNode }) => <p>{children}</p>,
+  Text: ({ children, accessible }: { children: ReactNode; accessible: boolean }) => (
+    <p data-heard={accessible}>{children}</p>
+  ),
   TitleCap: (await import('react')).createContext<number | null>(null),
 }));
 
@@ -28,6 +32,7 @@ let root: Root;
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  phone.OS = 'ios';
   host = document.createElement('div');
   root = createRoot(host);
 });
@@ -59,4 +64,20 @@ describe('a line of facts (sc-190512)', () => {
     expect(drawn(['Bisi Okon was moved to Bar at 18:12'])).toHaveLength(1);
     expect(host.querySelector('div')).toBeNull();
   });
+});
+
+it.each([
+  ['ios', 'true'],
+  ['android', 'false'],
+])('marks a text to be read, and on Android leaves it off the keyboard’s way: %s', (os, heard) => {
+  phone.OS = os;
+  act(() =>
+    root.render(
+      <Words size={17} accessible accessibilityRole="header">
+        Channels
+      </Words>,
+    ),
+  );
+
+  expect(host.querySelector('p')?.dataset.heard).toBe(heard);
 });

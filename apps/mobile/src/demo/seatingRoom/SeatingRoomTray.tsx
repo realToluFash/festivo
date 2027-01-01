@@ -1,18 +1,18 @@
 import type { SeatingGuest, SeatingPlan } from '@soirely/api-client';
 import { type WaitingParty, partyTitle, seatingName } from '@soirely/domain';
-import { memo } from 'react';
+import { type Ref, type RefObject, memo } from 'react';
 import {
-  Pressable,
   ScrollView,
   type StyleProp,
   StyleSheet,
+  type TextInputInstance,
   View,
   type ViewInstance,
   type ViewStyle,
 } from 'react-native';
-import type { Ref } from 'react';
 
 import { Glyph } from '../../components/Glyph.tsx';
+import type { TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { KitMark, LOOK } from '../coverEditor/CoverEditorKit.tsx';
 import { Avatar } from '../guestList/GuestListParts.tsx';
@@ -26,6 +26,8 @@ import {
   useTextScale,
 } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
+import { Pressable, useWholeRow } from '../pressedRow.tsx';
+import { NobodyFound, type NobodyProps } from './SeatingRoomNobody.tsx';
 import {
   INK2,
   Rule,
@@ -92,7 +94,13 @@ export interface TrayHeadProps {
   /** The keyboard is coming up, over whatever stands low on the page. */
   onSearching: () => void;
   searchRef: Ref<ViewInstance>;
+  fieldRef: RefObject<TextInputInstance | null>;
+  /** The search opens with the keyboard up. */
+  searches: boolean;
   onUnsure: (on: boolean) => void;
+  unsureRef: Ref<ViewInstance>;
+  /** Some of the switch's row is under the bar, so it takes no press. */
+  unsureIsCut: () => boolean;
   onGroups: (groups: string[]) => void;
 }
 
@@ -104,7 +112,11 @@ export function TrayHead({
   onSearch,
   onSearching,
   searchRef,
+  fieldRef,
+  searches,
   onUnsure,
+  unsureRef,
+  unsureIsCut,
   onGroups,
 }: TrayHeadProps) {
   const { t } = useSpeech();
@@ -138,19 +150,27 @@ export function TrayHead({
         </Words>
         <Glyph name="up" size={chevron} ink={INK2} weight={2.2} />
       </Pressable>
-      <SwitchLine
-        label={t('seating.showUnsure')}
-        on={unsure}
-        onChange={onUnsure}
-        testID="demo.seatingRoom.unsure"
-      />
+      <View ref={unsureRef} collapsable={false} onStartShouldSetResponderCapture={unsureIsCut}>
+        <SwitchLine
+          label={t('seating.showUnsure')}
+          on={unsure}
+          onChange={onUnsure}
+          testID="demo.seatingRoom.unsure"
+        />
+      </View>
       {unsure && (
         <Words size={13} ink={INK2} figures accessible style={styles.more}>
           {t('seating.moreUnsure', { count: tray.undecided })}
         </Words>
       )}
       <View ref={searchRef} style={styles.search} collapsable={false}>
-        <SearchField value={search} onChange={onSearch} onFocus={onSearching} />
+        <SearchField
+          value={search}
+          opens={searches}
+          {...{ fieldRef }}
+          onChange={onSearch}
+          onFocus={onSearching}
+        />
       </View>
       {!finding && tray.groups.length > 0 && (
         <ScrollView
@@ -225,14 +245,17 @@ export function ResultHeading({
   words,
   alone,
   last,
+  ref,
 }: {
   words: string;
   alone: boolean;
   last: boolean;
+  ref?: Ref<TextHandle> | undefined;
 }) {
   return (
     <Slice last={last}>
       <Words
+        ref={ref}
         size={13}
         line={1.25}
         weight="semibold"
@@ -249,14 +272,10 @@ export function ResultHeading({
   );
 }
 
-export function Nobody() {
-  const { t } = useSpeech();
-
+export function Nobody(props: NobodyProps) {
   return (
     <Slice last>
-      <Words size={15} line={1.45} ink={INK2} accessible style={styles.nobody}>
-        {story(t, 'nobodyMatches')}
-      </Words>
+      <NobodyFound {...props} />
     </Slice>
   );
 }
@@ -418,7 +437,11 @@ export function WhereTheySit({ plan, guest, onShow, ref }: WhereProps) {
   const { name, place, section, said, seated } = seatNow(t, plan, guest);
 
   return (
-    <View style={[styles.found, stacked && styles.foundStacked]}>
+    <View
+      ref={useWholeRow()}
+      collapsable={false}
+      style={[styles.found, stacked && styles.foundStacked]}
+    >
       <View
         style={[
           styles.foundWho,
@@ -525,7 +548,6 @@ const styles = StyleSheet.create({
   chipOn: { borderColor: BOARD.colorNextBorder, backgroundColor: tokens.colorAccentTint },
   result: { paddingTop: 12, paddingBottom: 2, paddingHorizontal: 16 },
   resultAlone: { paddingBottom: 12 },
-  nobody: { paddingVertical: 22, paddingHorizontal: 24, textAlign: 'center' },
   done: {
     flexDirection: 'row',
     alignItems: 'flex-start',

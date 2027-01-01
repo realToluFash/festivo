@@ -1,9 +1,10 @@
 import { ApiError, type GuestMessagePreview, type OrganisationEvent } from '@soirely/api-client';
 import {
+  firstAndLastDay,
   INSERTABLE_TOKENS,
   type MessageToken,
   fillMessage,
-  formatEventClock,
+  guestCoverLine,
   messageSegments,
   tokenValues,
 } from '@soirely/domain';
@@ -337,18 +338,13 @@ function PagePreview({
   const values = tokenValues(
     { fullName: guest.name, greetAs: guest.greetAs },
     event,
+    { ...firstAndLastDay(event), timeZone: event.timeZone },
     guest.language,
     now,
   );
   const heading = subject.trim();
   const words = fillMessage(messageSegments(wire), values);
-  const cover = [
-    values.date,
-    formatEventClock(event.startsAt, event.timeZone, guest.language),
-    event.venue?.name,
-  ]
-    .filter((part) => part != null && part !== '')
-    .join(' · ');
+  const cover = guestCoverLine(event, guest.language);
   const photo = event.cover == null ? null : { cover: event.cover, type: event.type };
 
   return (
