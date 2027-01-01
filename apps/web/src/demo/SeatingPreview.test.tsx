@@ -5,7 +5,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 import { resetSample } from './events.ts';
-import { type Kind, type Point, landing, samplePlan, snapTo } from './seating.ts';
+import { drawnAt } from './SeatingRoom.tsx';
+import { type Item, type Kind, type Point, landing, samplePlan, snapTo } from './seating.ts';
 
 const tested = config();
 const SLOW = { timeout: 20000 };
@@ -51,6 +52,17 @@ function corner(inside: number): Point {
 function press([clientX, clientY]: Point): void {
   fireEvent.pointerDown(room(), { button: 0, pointerId: 1, clientX, clientY });
   fireEvent.pointerUp(window, { button: 0, pointerId: 1, clientX, clientY });
+}
+
+function pressOn(target: Element): void {
+  const at = { button: 0, pointerId: 1, clientX: 300, clientY: 300 };
+
+  fireEvent.pointerDown(target, at);
+  fireEvent.pointerUp(window, at);
+}
+
+function tables(): number {
+  return document.querySelectorAll('.st-item[role="button"]:not(.st-placing *)').length;
 }
 
 beforeAll(() => {
@@ -142,6 +154,45 @@ describe('the placing preview (sc-224200)', () => {
         .some((one) => one.closest('.st-placing') != null),
     ).toBe(false);
   });
+
+  it('places on a table just placed, whose handles wait until placing stops', SLOW, async () => {
+    await seating('placing');
+    hover([300, 300]);
+    press([300, 300]);
+    const count = tables();
+
+    expect(document.querySelector('.st-handle-hit')).toBeNull();
+    expect(document.querySelector('.st-chair-hit')).toBeNull();
+    hover([300, 300]);
+    expect(preview()).not.toBeNull();
+    pressOn([...document.querySelectorAll('.st-item[aria-pressed="true"]')].at(-1)!);
+    expect(tables()).toBe(count + 1);
+    fireEvent.click(screen.getByRole('button', { name: 'Stop placing' }));
+    expect(document.querySelector('.st-handle-hit')).not.toBeNull();
+  });
+
+  it('leaves no faded copy after Place at the centre with Place another off', SLOW, async () => {
+    await seating('placing');
+    const count = tables();
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Place another' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Place at the centre' }));
+    expect(tables()).toBe(count + 1);
+    expect(document.querySelector('[data-item="placing"]')).toBeNull();
+    expect(document.querySelector('.st-item.is-faint')).toBeNull();
+  });
+
+  it('places on a room feature without choosing or focusing it', SLOW, async () => {
+    await seating('rfPlan');
+    fireEvent.click(screen.getByRole('button', { name: 'Add row' }));
+    const feature = document.querySelector('.rf-feature')!;
+    const count = tables();
+
+    pressOn(feature);
+    expect(tables()).toBe(count + 1);
+    expect(feature.getAttribute('aria-pressed')).toBe('false');
+    expect(fireEvent.mouseDown(feature)).toBe(false);
+  });
 });
 
 describe('landing', () => {
@@ -167,4 +218,27 @@ describe('landing', () => {
       expect(y).toBeCloseTo(snapTo(y, units));
     }
   });
+
+  it.each([0.2, 0.53, 0.75, 1.5])(
+    'covers no name, badge or item, and keeps its own name clear, at %s px a cm',
+    (s) => {
+      const drawnOf = drawnAt(s);
+      const beside = (item: Item): Point[] => [
+        [item.x, item.y],
+        [item.x + 130, item.y + 90],
+      ];
+
+      for (const kind of kinds)
+        for (const snap of [true, false])
+          for (const at of plan.items.flatMap(beside)) {
+            const placed = landing(kind, floor, at, 'metric', snap, drawnOf);
+            const mine = drawnOf(placed);
+
+            for (const other of plan.items.map(drawnOf))
+              for (const a of [mine.chosen, ...mine.words])
+                for (const b of [other.body, ...other.words])
+                  expect(a.x1 <= b.x0 || b.x1 <= a.x0 || a.y1 <= b.y0 || b.y1 <= a.y0).toBe(true);
+          }
+    },
+  );
 });

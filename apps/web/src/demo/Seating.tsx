@@ -109,7 +109,7 @@ import {
 } from './seatingSeed.ts';
 import { SeatingPanel, ShapeTile } from './SeatingPanel.tsx';
 import { PaperPage, PrintPanel } from './SeatingPrint.tsx';
-import { type Box, type Handle, type Look, MiniMap, RoomDrawing } from './SeatingRoom.tsx';
+import { type Box, type Handle, type Look, MiniMap, RoomDrawing, drawnAt } from './SeatingRoom.tsx';
 import { floatBoxes, useTools } from '../routes/app/events/seatingTools.ts';
 import { ListView, TablesView } from './SeatingViews.tsx';
 import { focusChoice, focusPicked, focusUndo, moveAllOpener, takePlaced } from './seatingFocus.ts';
@@ -1341,7 +1341,7 @@ function Seating({
       if (now.placing == null || now.plan.room == null) return now;
       const { items, room } = now.plan;
       if (!onRoomFloor(at, room)) return now;
-      const item = landing(now.placing.kind, { items, room }, at, now.units, now.snap);
+      const item = landing(now.placing.kind, { items, room }, at, now.units, now.snap, drawnAt(s));
 
       return logged(
         now,
@@ -1367,7 +1367,14 @@ function Seating({
       if (now.placing == null || now.plan.room == null) return now;
       const centre: Point = [now.plan.room.w / 2, now.plan.room.l / 2];
       const draft = newItem(now.placing.kind, now.plan.items, centre);
-      const [x, y] = nearestFree(draft, now.plan.items, now.plan.room, centre);
+      const [x, y] = nearestFree(
+        draft,
+        now.plan.items,
+        now.plan.room,
+        centre,
+        undefined,
+        drawnAt(s),
+      );
       const item = { ...draft, x, y };
 
       return logged(
@@ -1380,6 +1387,7 @@ function Seating({
           save: 'saving',
           placing: now.placing.another ? now.placing : null,
           bar: now.placing.another ? now.bar : null,
+          ghost: null,
         },
         YOU.name,
       );
@@ -2258,7 +2266,11 @@ function Seating({
     rings: ui.rings,
     presence: ui.presence,
     handles:
-      ui.chosen.length === 1 && !ui.readOnly && ui.chair == null && ui.tab === 'arrange'
+      ui.chosen.length === 1 &&
+      !ui.readOnly &&
+      ui.placing == null &&
+      ui.chair == null &&
+      ui.tab === 'arrange'
         ? (ui.chosen[0] ?? null)
         : null,
     chair: ui.chair,
@@ -2267,7 +2279,7 @@ function Seating({
     label: ui.picked != null ? ui.chairLabel : null,
     notes: ui.readOnly ? undefined : tagsWithNeeds(ui.plan, ui.notes.list, ui.needs, ui.units),
     chairsFor:
-      detail === 'out'
+      detail === 'out' || ui.placing != null
         ? null
         : (ui.chosen[0] ?? ui.chair?.id ?? ui.pop?.table ?? (detail === 'near' ? '' : null)),
   };
@@ -2280,7 +2292,14 @@ function Seating({
 
     if (onRoomFloor(at, room))
       placingGhost = {
-        ...landing(ui.placing.kind, { items: ui.plan.items, room }, at, ui.units, ui.snap),
+        ...landing(
+          ui.placing.kind,
+          { items: ui.plan.items, room },
+          at,
+          ui.units,
+          ui.snap,
+          drawnAt(s),
+        ),
         id: 'placing',
       };
   }
@@ -2533,7 +2552,7 @@ function Seating({
                 onFloorMove={onFloorMove}
                 onFloorLeave={() => setPlacingAt(null)}
                 onFloorMouse={(event) => {
-                  if (spaceHeld.current) event.preventDefault();
+                  if (spaceHeld.current || ui.placing != null) event.preventDefault();
                 }}
                 hands={{
                   onItemDown,

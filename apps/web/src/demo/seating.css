@@ -444,7 +444,7 @@
 }
 
 .st-placing {
-  opacity: 0.5;
+  opacity: 0.8;
   pointer-events: none;
 }
 
@@ -607,6 +607,26 @@
   fill: var(--colorInkSecondary);
   font: 500 12px var(--fontFamily);
   font-variant-numeric: tabular-nums;
+}
+
+.st-placing .st-body {
+  stroke: var(--colorInkSecondary);
+  stroke-dasharray: 5 3;
+}
+
+.st-placing .st-body.is-single {
+  stroke-dasharray: 3 2.5;
+}
+
+.st-placing .st-chair.is-empty,
+.st-placing .st-row-tab {
+  stroke: var(--colorInkSecondary);
+}
+
+.st-placing .st-name,
+.st-placing .st-name.is-quiet,
+.st-placing .st-of {
+  fill: var(--colorInk);
 }
 
 /* Three marks, never confused: chosen is Tint, focus the Violet ring, a colleague their colour outside a white gap. */

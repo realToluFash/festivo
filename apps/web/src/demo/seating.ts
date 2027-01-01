@@ -1036,6 +1036,37 @@ function ringOf(ring: number): Point[] {
   return tries;
 }
 
+/** An item as the plan draws it, in cm: its outline, the tint round it once chosen, and its name or badge. */
+export interface Drawn {
+  body: Box;
+  chosen: Box;
+  words: readonly Box[];
+}
+
+export type DrawnOf = (item: Item) => Drawn;
+
+/** Whether an item moved to a point and chosen there covers no other item or its words, and has its own words clear and inside the walls. */
+function staysLegible(
+  item: Item,
+  others: readonly Item[],
+  room: Room,
+  drawnOf: DrawnOf | undefined,
+): (x: number, y: number) => boolean {
+  if (drawnOf == null) return () => true;
+  const own = drawnOf({ ...item, x: 0, y: 0 });
+  const theirs = others.map(drawnOf).flatMap(({ body, words }) => [body, ...words]);
+
+  return (x, y) => {
+    const words = own.words.map((box) => shifted(box, x, y));
+    const mine = [shifted(own.chosen, x, y), ...words];
+
+    return (
+      words.every((box) => box.x0 >= 0 && box.y0 >= 0 && box.x1 <= room.w && box.y1 <= room.l) &&
+      mine.every((box) => theirs.every((other) => apart(box, other, 0)))
+    );
+  };
+}
+
 const toTen = (value: number): number => Math.round(value / 10) * 10;
 
 export function nearestFree(
@@ -1044,6 +1075,7 @@ export function nearestFree(
   room: Room,
   from: Point,
   settle: (value: number) => number = toTen,
+  drawnOf?: DrawnOf,
 ): Point {
   const others = items.filter((other) => other.id !== item.id);
   const spaces = others.map((other) => placingBox(other));
@@ -1056,12 +1088,14 @@ export function nearestFree(
   const touching = nearOf(bodies, body, 0);
   const reachX = Math.max(room.w + 0.5 - body.x1 - from[0], from[0] + 0.5 + body.x0);
   const reachY = Math.max(room.l + 0.5 - body.y1 - from[1], from[1] + 0.5 + body.y0);
+  const legible = staysLegible(item, others, room, drawnOf);
   const last = Math.min(
     Math.ceil(Math.max(room.w, room.l) / RING_STEP),
     Math.ceil((Math.max(reachX, reachY) + RING_STEP) / RING_STEP),
   );
   let free: Point | null = null;
   let freeRing = 0;
+  let covering: Point | null = null;
 
   for (let ring = 0; ring <= last; ring += 1) {
     if (free != null && ring > freeRing + CLEAR_REACH) return free;
@@ -1073,7 +1107,9 @@ export function nearestFree(
       if (at.x0 < -0.5 || at.y0 < -0.5 || at.x1 > room.w + 0.5 || at.y1 > room.l + 0.5) continue;
       const mine = shifted(space, x, y);
 
-      if (crowding(x, y).every((i) => apart(mine, spaces[i]!, PLACE_CLEAR))) return [x, y];
+      const roomy = crowding(x, y).every((i) => apart(mine, spaces[i]!, PLACE_CLEAR));
+
+      if (roomy && legible(x, y)) return [x, y];
       if (free != null) continue;
       const moved = outlineAt(outline, x, y);
 
@@ -1082,13 +1118,15 @@ export function nearestFree(
           (i) => apart(at, bodies[i]!, 0) || !outlinesOverlap(moved, outlines[i]!),
         )
       ) {
+        covering ??= [x, y];
+        if (!legible(x, y)) continue;
         free = [x, y];
         freeRing = ring;
       }
     }
   }
 
-  return free ?? within(item, room, from);
+  return free ?? covering ?? within(item, room, from);
 }
 
 /** As the API's FloorGeometry::inReadingOrder, for Tab, the List, the grid and Renumber: a line holds the items whose centres sit within half the first one's depth of it, so tables a few centimetres out of line don't read in a zigzag. */
@@ -1616,10 +1654,12 @@ export function landing(
   at: Point,
   units: Units,
   snap: boolean,
+  drawnOf?: DrawnOf,
 ): Item {
   const draft = newItem(kind, plan.items, at);
   const settle = (value: number) => snapTo(value, units, snap);
-  const [x, y] = nearestFree(draft, plan.items, plan.room, [settle(at[0]), settle(at[1])], settle);
+  const from: Point = [settle(at[0]), settle(at[1])];
+  const [x, y] = nearestFree(draft, plan.items, plan.room, from, settle, drawnOf);
 
   return { ...draft, x, y };
 }
