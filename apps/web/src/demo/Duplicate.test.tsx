@@ -184,7 +184,7 @@ describe('Duplicate copies the guest list on request (sc-3656)', () => {
         within(refused).getByText('156 people · companions count as people · Free plan'),
       ).toBeDefined();
       expect(within(refused).getByText(DW.untick)).toBeDefined();
-      expect(within(refused).getByText('Solo has no limit on people per event.')).toBeDefined();
+      expect(within(refused).getByText('Solo allows 10,000 people per event.')).toBeDefined();
       expect(within(refused).getByRole('button', { name: 'Buy Solo' })).toBeDefined();
       expect(within(refused).queryByRole('button', { name: /Remove a guest/ })).toBeNull();
 

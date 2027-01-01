@@ -15,6 +15,7 @@ import { writtenTime } from './clock.ts';
 import { type Lang, count } from './credits.ts';
 import { viewerOf } from './budgetSample.ts';
 import { ORG } from './dataControl.ts';
+import { CEILING } from './eventCeiling.ts';
 import { size } from './planBillingA.ts';
 
 export type PlanKey = 'free' | 'solo' | 'agency' | 'enterprise';
@@ -479,8 +480,15 @@ function amountWords(amount: Amount, key: LimitKey, locale: string, w: Words): s
   return count(amount, locale);
 }
 
+/** What a buyer is told a plan allows: where the catalogue has no people limit, the most any event holds (sc-223959). */
+export function shownAmount(plan: PlanTerms, key: LimitKey): Amount {
+  const own = plan.limits[key];
+
+  return key === 'peoplePerEvent' && own === 'unlimited' ? CEILING : own;
+}
+
 export function limitCell(plan: PlanTerms, key: LimitKey, locale: string, lang: Lang): string {
-  return amountWords(plan.limits[key], key, locale, COMPARE_WORDS[lang]);
+  return amountWords(shownAmount(plan, key), key, locale, COMPARE_WORDS[lang]);
 }
 
 export function includes(plan: PlanTerms, feature: Feature): boolean {
@@ -627,7 +635,7 @@ export function changesFor(
       );
     }
     if (people == null && limitOf(current, 'peoplePerEvent') != null && meter.overPeople > 0) {
-      lines.push(w.peopleFreed(meter.overPeople, n(meter.overPeople)));
+      lines.push(w.peopleFreed(meter.overPeople, n(meter.overPeople), n(CEILING)));
     }
     const seatsWas = limitOf(current, 'seats');
     if (raised(seats, seatsWas, meter.seats)) {
@@ -735,10 +743,10 @@ export const COMPARE_WORDS = {
       now == null
         ? `You have ${have} live events; ${plan} allows ${allowed}. This plan has no limit.`
         : `You have ${have} live events. ${plan} allows up to ${allowed}. This plan allows up to ${now}.`,
-    peopleFreed: (n: number, shown: string) =>
+    peopleFreed: (n: number, shown: string, most: string) =>
       n === 1
-        ? '1 of your events has more than 100 people. This plan has no limit, so you can add to it again.'
-        : `${shown} of your events have more than 100 people. This plan has no limit, so you can add to them again.`,
+        ? `1 of your events has more than 100 people. On this plan you can add to it again, up to ${most} people.`
+        : `${shown} of your events have more than 100 people. On this plan you can add to them again, up to ${most} people per event.`,
     seatsFreed: (have: string, allowed: string, plan: string, now: string | null) =>
       `You use ${have} team seats. ${plan} allows up to ${allowed}. ${now == null ? 'This plan has no seat limit.' : `This plan allows up to ${now}.`}`,
     monthly: (now: Monthly, was: string) =>
@@ -920,10 +928,10 @@ export const COMPARE_WORDS = {
       now == null
         ? `Vous avez ${have} événements actifs ; ${plan} en permet ${allowed}. Ce forfait n’a pas de limite.`
         : `Vous avez ${have} événements actifs. Le forfait ${plan} en autorise jusqu’à ${allowed}. Celui-ci en autorise jusqu’à ${now}.`,
-    peopleFreed: (n: number, shown: string) =>
+    peopleFreed: (n: number, shown: string, most: string) =>
       n === 1
-        ? '1 de vos événements compte plus de 100 personnes. Ce forfait n’a pas de limite : vous pourrez de nouveau y ajouter des invités.'
-        : `${shown} de vos événements comptent plus de 100 personnes. Ce forfait n’a pas de limite : vous pourrez de nouveau y ajouter des invités.`,
+        ? `1 de vos événements compte plus de 100 personnes. Avec ce forfait, vous pourrez de nouveau y ajouter des invités, jusqu’à ${most} personnes.`
+        : `${shown} de vos événements comptent plus de 100 personnes. Avec ce forfait, vous pourrez de nouveau y ajouter des invités, jusqu’à ${most} personnes par événement.`,
     seatsFreed: (have: string, allowed: string, plan: string, now: string | null) =>
       `Vous utilisez ${have} places d’équipe. Le forfait ${plan} en autorise jusqu’à ${allowed}. ${now == null ? 'Les places sont illimitées avec ce forfait.' : `Celui-ci en autorise jusqu’à ${now}.`}`,
     monthly: (now: Monthly, was: string) =>

@@ -149,8 +149,16 @@ vi.mock('../TopBars.tsx', () => ({
   UprightTop: () => null,
 }));
 vi.mock('./HomeAlso.tsx', () => ({
-  HomeAlso: ({ others, onPress }: { others: { id: string }[]; onPress: () => void }) => (
-    <button data-testid="also" onClick={onPress}>
+  HomeAlso: ({
+    others,
+    rowRef,
+    onPress,
+  }: {
+    others: { id: string }[];
+    rowRef: Ref<HTMLButtonElement>;
+    onPress: () => void;
+  }) => (
+    <button ref={rowRef} data-testid="also" onClick={onPress}>
       {others.map(({ id }) => id).join(' ')}
     </button>
   ),
@@ -192,10 +200,18 @@ vi.mock('./HomeNow.tsx', () => ({
 }));
 vi.mock('./homePlaces.ts', () => ({
   BESIDE: 'side.',
-  useHomePlaces: () => ({ nodes: page.nodes, from: () => undefined }),
+  useHomePlaces: () => ({
+    nodes: page.nodes,
+    from: (key: string) => (node: object | null) => {
+      if (node == null) page.nodes.delete(key);
+      else page.nodes.set(key, node);
+    },
+  }),
 }));
 vi.mock('./HomeSide.tsx', () => ({ HomeSide: () => null }));
 vi.mock('./HomeWeek.tsx', () => ({ HomeWeek: () => <i data-testid="week" /> }));
+
+Object.assign(HTMLElement.prototype, { measureInWindow: () => undefined });
 
 const box = document.createElement('div');
 let root: Root;
@@ -365,6 +381,20 @@ describe('the other live event, from over Now (sc-203809)', () => {
       ['fr', 'L’événement Ire Events open evening est terminé.'],
       ['pt', 'Ire Events open evening terminou.'],
     ] as const;
+    const ends = [
+      ...words.map(
+        ([language, said]) => ['otherEnding', language, said, 'Adaeze & Tunde'] as const,
+      ),
+      ['leadEnding', 'en', 'Nkem’s book launch has ended.', 'Ire Events open evening'],
+      ['leadEnding', 'es', 'Nkem’s book launch ha terminado.', 'Ire Events open evening'],
+      [
+        'leadEnding',
+        'fr',
+        'L’événement Nkem’s book launch est terminé.',
+        'Ire Events open evening',
+      ],
+      ['leadEnding', 'pt', 'Nkem’s book launch terminou.', 'Ire Events open evening'],
+    ] as const;
 
     it.each(words)(
       'takes a screen reader on it to the heading once (%s)',
@@ -379,6 +409,29 @@ describe('the other live event, from over Now (sc-203809)', () => {
         expect(page.focused.mock.calls.map(([to]) => to)).toEqual([drawn('events')]);
         expect(page.said).toEqual([said]);
         await runsOn(60_000);
+        expect(page.said).toHaveLength(1);
+      },
+    );
+
+    it.each(ends)(
+      'takes a screen reader on Also live down to the heading once (%s, %s)',
+      async (state, language, said, leads) => {
+        opensLive(state, undefined, language);
+        page.reads = drawn('also');
+        await runsOn(20_000);
+        expect(page.went).toEqual([900 - 90 - 58 - 8]);
+        expect(drawn('also')).not.toBeNull();
+        expect(page.focused).not.toHaveBeenCalled();
+
+        page.at['card'] = [156, 440];
+        scrolls(744);
+        await runsOn(400);
+        expect(page.focused.mock.calls.map(([to]) => to)).toEqual([drawn('events')]);
+        expect(page.said).toEqual([said]);
+        expect(drawn('also')).toBeNull();
+        expect(drawn('now')?.textContent).toContain(leads);
+        await runsOn(60_000);
+        expect(page.focused).toHaveBeenCalledOnce();
         expect(page.said).toHaveLength(1);
       },
     );

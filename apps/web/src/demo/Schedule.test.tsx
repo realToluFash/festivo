@@ -976,6 +976,37 @@ describe('Long rows inside the card from 641 to 720 px (sc-220062)', () => {
   });
 });
 
+describe('Long rows inside the card from 721 to 1022 px (sc-221811)', () => {
+  it.each([
+    ['es-ES', 'Duración', 'Responsable', 'Mover Doors open'],
+    ['fr-FR', 'Durée', 'Responsable', 'Déplacer Doors open'],
+    ['pt-BR', 'Duração', 'Responsável', 'Mover Doors open'],
+  ])('heads the columns and names Move in %s', SLOW, async (locale, lasts, owner, move) => {
+    await open('card', `&locale=${locale}`);
+    expect(screen.getByRole('columnheader', { name: lasts })).toBeDefined();
+    expect(screen.getByRole('columnheader', { name: owner })).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: move }));
+    expect(screen.getByRole('dialog')).toBeDefined();
+  });
+
+  const RANGE = '@media (720px < width <= 1022px)';
+  const wide = mediaBlock('(720px < width <= 1022px)', SHEET.slice(SHEET.lastIndexOf(RANGE)));
+
+  it('shares what the other columns leave between a course and an owner, never more', () => {
+    const share = (rule: string) => Number(/var\(--roShared\) \* ([\d.]+)/u.exec(rule)?.[1]);
+    expect(
+      share(cssRule('.ro-table', wide)) + share(cssRule('.ro-table .ro-owner', wide)),
+    ).toBeCloseTo(1);
+    expect(cssRule('.ro-table', wide)).toContain('var(--roHandle)');
+  });
+
+  it('folds a card under 35rem as at 720 px, by the card’s width', () => {
+    const folded = wide.slice(wide.indexOf('@container (width < 35rem)'));
+    expect(cssRule('.ro-table .ro-wide', folded)).toContain('display: none');
+    expect(cssRule('.ro-under', folded)).toContain('display: block');
+  });
+});
+
 describe('The running day’s trail and switch at 320 px (sc-220063)', () => {
   it.each([
     ['en-GB', 'Events', 'Schedule', 'Run of show'],

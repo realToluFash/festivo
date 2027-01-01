@@ -1,14 +1,16 @@
 // @vitest-environment jsdom
-import { type ReactNode, act, useContext, useEffect } from 'react';
+import { type ComponentProps, type ReactNode, act, useContext, useEffect } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { TitleCap } from '../../components/Text.tsx';
-import { shell } from '../addingGuests/drawnForTests.tsx';
-import { type Begins, LinkOpens, linkOpening, useLinkedPress } from './linkOpens.ts';
-import { type Picking, PickerLayer, rememberOpener } from './MomentPick.tsx';
+import { shell } from '../../demo/addingGuests/drawnForTests.tsx';
+import type { Picking } from '../MomentPick.tsx';
+import { followSwipeBack } from '../swipeBackHold.ts';
+import { TitleCap } from '../Text.tsx';
+import { type Begins, DatePickerCard } from './DatePickerCard.tsx';
+import { rememberOpener } from './opener.ts';
 
-const drawn = vi.hoisted(() => () => import('../addingGuests/drawnForTests.tsx'));
+const drawn = vi.hoisted(() => () => import('../../demo/addingGuests/drawnForTests.tsx'));
 const ios = vi.hoisted(() => ({
   module: true,
   made: 0,
@@ -20,7 +22,7 @@ const ios = vi.hoisted(() => ({
   said: [] as (string | null)[],
   focus: [] as unknown[],
   cards: [] as { width?: number }[],
-  swipesBack: [] as [string, boolean | undefined][],
+  reader: false,
   /** The title’s cap over each of the card’s words, and whether it has a limit of its own. */
   caps: [] as (number | null)[],
   most: [] as boolean[],
@@ -38,22 +40,12 @@ vi.mock('react-native', async () => {
     View: (props: Props) => {
       if (props.onTouchStart != null) ios.touch = props as unknown as typeof ios.touch;
       if (props.onAccessibilityEscape != null) ios.escape = props.onAccessibilityEscape;
-      if (props.testID === 'demo.datePicker.card')
+      if (props.testID === 'datePicker.card')
         ios.cards.push(Object.assign({}, ...[props.style].flat(3).filter(Boolean)));
 
       return <Drawn {...props} />;
     },
   };
-});
-vi.mock('expo-router', () => {
-  const stack = (name: string, parent?: object) => ({
-    getParent: () => parent,
-    setOptions: ({ gestureEnabled }: { gestureEnabled?: boolean }) =>
-      ios.swipesBack.push([name, gestureEnabled]),
-  });
-  const demo = stack('demo', stack('root'));
-
-  return { useNavigation: () => demo };
 });
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({
@@ -89,47 +81,40 @@ vi.mock('../../../modules/day-choice/index.ts', () => {
     },
   };
 });
-vi.mock('../../components/MomentPick.tsx', () => ({
-  MomentBox: () => null,
-  PickerLayer: () => <p data-testid="clock" />,
-  pick: () => undefined,
-  rememberOpener: () => undefined,
-}));
-vi.mock('../../components/ReadOut.tsx', () => ({
+vi.mock('../ReadOut.tsx', () => ({
   useReadOut: (words: string | null) => {
     if (words !== (ios.said.at(-1) ?? null)) ios.said.push(words);
   },
 }));
-vi.mock('../../components/Screen.tsx', () => ({ bothRefs: () => () => undefined }));
-vi.mock('../../components/screenReaderFocus.ts', () => ({
+vi.mock('../screenReaderFocus.ts', () => ({
   moveScreenReaderFocus: (view: unknown) => ios.focus.push(view),
+  useScreenReaderOn: () => ios.reader,
 }));
-vi.mock('../../components/settingsShell.ts', async () => (await drawn()).SHELL);
-vi.mock('../../components/Text.tsx', async () => ({
-  TitleCap: (await import('react')).createContext<number | null>(null),
+vi.mock('../settingsShell.ts', async () => (await drawn()).SHELL);
+vi.mock('../TapPressable.tsx', async () => ({
+  TapPressable: (await drawn()).REACT_NATIVE.Pressable,
 }));
-vi.mock('../coverEditor/CoverEditorKit.tsx', async () => (await drawn()).KIT);
-vi.mock('../overviewStages/StageMarks.tsx', async () => {
-  const { MARKS } = await drawn();
-  const { TitleCap: Cap } = await import('../../components/Text.tsx');
+vi.mock('../Text.tsx', async () => {
+  const { Drawn } = await drawn();
+  const Cap = (await import('react')).createContext<number | null>(null);
 
   return {
-    ...MARKS,
-    Words: (props: Parameters<typeof MARKS.Words>[0]) => {
+    TitleCap: Cap,
+    Text: (props: ComponentProps<typeof Drawn>) => {
       ios.caps.push(useContext(Cap));
       ios.most.push('maxFontSizeMultiplier' in props);
 
-      return <MARKS.Words {...props} />;
+      return <Drawn {...props} />;
     },
   };
 });
 vi.mock('../Measured.tsx', () => ({
   Measured: ({ children }: { children: ReactNode }) => <aside data-unheard>{children}</aside>,
 }));
-vi.mock('../writeToGuests/WriteLayer.tsx', () => ({ StayingBar: () => <i data-testid="bar" /> }));
+vi.mock('../StayingBar.tsx', () => ({ StayingBar: () => <i data-testid="bar" /> }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 
-const ID = 'demo.datePicker';
+const ID = 'datePicker';
 const TODAY = { date: '2026-10-24', time: '23:59' };
 const EMPTY = { date: '', time: '23:59' };
 const UPRIGHT = { width: 375, height: 667 };
@@ -144,20 +129,19 @@ let shown: { picking: Partial<Picking>; begins?: Begins };
 const draw = () =>
   act(() =>
     root.render(
-      <LinkOpens.Provider value={linkOpening(shown.begins ?? {})}>
-        <PickerLayer
-          picking={{
-            title: 'Reply by',
-            mode: 'date',
-            field: EMPTY,
-            opensOn: TODAY,
-            take,
-            ...shown.picking,
-          }}
-          locale="en-GB"
-          onClose={closed}
-        />
-      </LinkOpens.Provider>,
+      <DatePickerCard
+        picking={{
+          title: 'Reply by',
+          mode: 'date',
+          field: EMPTY,
+          opensOn: TODAY,
+          take,
+          ...shown.picking,
+        }}
+        locale="en-GB"
+        onClose={closed}
+        begins={shown.begins ?? null}
+      />,
     ),
   );
 const lines = (title: number, days = 1) => {
@@ -216,7 +200,7 @@ beforeEach(() => {
     said: [],
     focus: [],
     cards: [],
-    swipesBack: [],
+    reader: false,
     caps: [],
     most: [],
   });
@@ -278,12 +262,6 @@ describe('closing it (sc-221458)', () => {
   });
 });
 
-it('leaves the clock to the app', () => {
-  open({ mode: 'time' });
-  expect(at('clock')).not.toBeNull();
-  expect(at(ID)).toBeNull();
-});
-
 describe('the calendar’s width', () => {
   it('is a limit, which iOS keeps to, and never a width', () => {
     open();
@@ -308,7 +286,7 @@ it('grows with the reader’s text, over a page that holds its own words down', 
   act(() =>
     root.render(
       <TitleCap.Provider value={43}>
-        <PickerLayer
+        <DatePickerCard
           picking={{ title: 'Reply by', mode: 'date', field: EMPTY, opensOn: TODAY, take }}
           locale="en-GB"
           onClose={closed}
@@ -424,16 +402,13 @@ describe('as it opens', () => {
 });
 
 it('holds the page’s own swipe back while it is open: iOS ends the calendar’s swipe for it', () => {
+  const held: boolean[] = [];
+  const left = followSwipeBack((now) => held.push(now));
   open();
-  expect(ios.swipesBack).toEqual([
-    ['demo', false],
-    ['root', false],
-  ]);
+  expect(held).toEqual([false, true]);
   act(() => root.render(null));
-  expect(ios.swipesBack.slice(2)).toEqual([
-    ['demo', true],
-    ['root', true],
-  ]);
+  expect(held).toEqual([false, true, false]);
+  left();
 });
 
 describe('the day by the button', () => {
@@ -498,6 +473,14 @@ describe('where the calendar scrolls', () => {
     expect(whole()).toBe('1111100');
   });
 
+  it('covers nothing for a screen reader, which turns the month with no touch to follow', () => {
+    ios.reader = true;
+    open();
+    expect(whole()).toBe('');
+    expect(at(`${ID}.day`)).not.toBeNull();
+    expect(at('bar')).not.toBeNull();
+  });
+
   it('keeps the calendar, its day and its month through a turn, and goes back to its top', () => {
     open();
     tapDay('2026-10-15');
@@ -528,37 +511,5 @@ describe('a link that opens on it', () => {
     expect(whole()).toBe('0001111');
     press(`${ID}.outside`);
     expect(take.mock.calls).toEqual([[{ date: '2026-10-25', time: '23:59' }]]);
-  });
-
-  it('presses the form’s date once, and leaves the next calendar to the form', () => {
-    const link = linkOpening({ day: '2026-10-25' });
-    const pressed = vi.fn();
-    const Form = ({ opened }: { opened: boolean }) => {
-      useLinkedPress(pressed);
-
-      return opened ? (
-        <PickerLayer
-          picking={{ title: '', mode: 'date', field: EMPTY, opensOn: TODAY, take }}
-          locale="en-GB"
-          onClose={closed}
-        />
-      ) : null;
-    };
-    const show = (opened: boolean) =>
-      act(() =>
-        root.render(
-          <LinkOpens.Provider value={link}>
-            <Form opened={opened} />
-          </LinkOpens.Provider>,
-        ),
-      );
-    show(false);
-    expect(pressed).toHaveBeenCalledTimes(1);
-    show(true);
-    expect(day()).toBe('Sun, 25 Oct 2026');
-    show(false);
-    show(true);
-    expect(day()).toBe('Sat, 24 Oct 2026');
-    expect(pressed).toHaveBeenCalledTimes(1);
   });
 });

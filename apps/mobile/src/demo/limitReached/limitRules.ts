@@ -3,7 +3,15 @@
 import { zoneShortName } from '../../kit/scheduledMessages.ts';
 import { askLiftsAt, liftsAtWords } from '../askLimited.ts';
 import { writtenTime } from '../clock.ts';
-import { ALLOWS, type Lifter, type OrgPlan, PLAN_NAME, liftLine, lifterOf } from './planLift.ts';
+import {
+  ALLOWS,
+  CEILING,
+  type Lifter,
+  type OrgPlan,
+  PLAN_NAME,
+  liftLine,
+  lifterOf,
+} from './planLift.ts';
 
 export const LIMITS = [
   'liveEvents',
@@ -28,7 +36,7 @@ export type Ask =
 
 export const ORGANISATION = 'Ìrè Events';
 export const PLAN = 'Free';
-export const CEILING = 10_000;
+export { CEILING };
 
 export interface FirstToEnd {
   name: string;

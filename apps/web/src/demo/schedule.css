@@ -1047,3 +1047,59 @@
     padding-right: var(--spaceSm);
   }
 }
+
+/* From 721 to 1022 px a card under 35rem keeps the fold of 720 px. A wider one keeps its five columns, and a course and an owner's word share what Move, Starts and Lasts leave, so together they never pass the card's edge (sc-221811). */
+@media (720px < width <= 1022px) {
+  .ro-pill {
+    white-space: normal;
+  }
+
+  .ro-pill svg {
+    flex: none;
+  }
+
+  .ro-fit {
+    --roStarts: 64px;
+    --roHandle: 0px;
+  }
+
+  .ro-fit:has(.is-next-day) {
+    --roStarts: 92px;
+  }
+
+  .ro-fit:has(.ro-handle) {
+    --roHandle: calc(94px + var(--spaceXs) + var(--spaceMd));
+  }
+
+  .ro-fit:has(.ro-mark) {
+    --roHandle: 108px;
+  }
+
+  .ro-table {
+    --roShared: calc(100cqw - var(--roHandle) - var(--roStarts) - 72px);
+    --roWordCap: calc(var(--roShared) * 0.55 - var(--spaceMd));
+  }
+
+  .ro-table .ro-owner {
+    --roWordCap: calc(var(--roShared) * 0.45 - var(--spaceMd));
+  }
+
+  @container (width < 35rem) {
+    .ro-table .ro-wide {
+      display: none;
+    }
+
+    .ro-table .ro-starts {
+      width: 72px;
+      padding-left: var(--spaceXs);
+    }
+
+    .ro-under {
+      display: block;
+    }
+
+    .ro-table {
+      --roWordCap: calc(100cqw - max(72px, var(--roStarts)) - var(--roHandle) - var(--spaceMd));
+    }
+  }
+}
