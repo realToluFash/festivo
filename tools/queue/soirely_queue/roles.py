@@ -232,9 +232,9 @@ DESIGN_BRANCH = "ux/"
 DEMO = ("apps/mobile/src/demo/", "apps/mobile/app/demo/", "apps/web/src/demo/")
 
 
-# The epics the owner's own design session draws: App presentation uplift and Soirely Guest
-# app. Nothing on their stories wakes ux, whose drawings there duplicated the owner's.
-OWNER_DRAWS = (190493, 221885)
+# The epics whose design goes to the owner and never to ux: Soirely guest app. Nothing on
+# their stories wakes ux, which drew the same screens twice when it did.
+OWNER_DRAWS = (221885,)
 
 
 def owner_draws(story):
