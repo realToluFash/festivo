@@ -49,8 +49,8 @@ import {
   roomCaption,
   textWidth,
   useFontsArrived,
-  edgeName,
 } from './seatingText.ts';
+import { NAME_LINE, edgeName } from '../routes/app/events/seatingCaption.ts';
 import type { Outline, Rect } from './selection.ts';
 
 export type Handle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
@@ -1025,8 +1025,6 @@ function footprint(item: Item, s: number, ox: number, oy: number): Box {
 function crosses(a: Box, b: Box): boolean {
   return a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
 }
-
-const NAME_LINE = 14;
 
 function nameWide(name: string): number {
   return textWidth(name, NAME_FONT, 6.2);

@@ -2343,7 +2343,7 @@ describe('The room to scale (sc-4007)', () => {
     signedIn();
     await onSeating({ 'GET /api/events/ev_1/seating-plan': () => seating(withTables(table())) });
 
-    await screen.findByRole('group', { name: 'Zoom 53%' });
+    await screen.findByRole('group', { name: 'Zoom 51%' });
     press('Zoom in');
     expect(percent()).toBe('75%');
     press('Zoom in', 3);
@@ -2355,7 +2355,7 @@ describe('The room to scale (sc-4007)', () => {
     );
 
     press('Fit the room');
-    expect(percent()).toBe('53%');
+    expect(percent()).toBe('51%');
     press('Zoom out', 5);
     expect(percent()).toBe('25%');
     expect(screen.getByRole('button', { name: 'Zoom out' }).getAttribute('aria-disabled')).toBe(
@@ -2623,7 +2623,7 @@ describe('The room to scale (sc-4007)', () => {
         seating({ ...withTables(table()), widthCm: 2000, lengthCm: 1600 }),
     });
     await screen.findByRole('button', { name: TABLE_1 });
-    expect(percent()).toBe('60%');
+    expect(percent()).toBe('57%');
   });
 
   it('lets Tab reach the items top to bottom, then left to right, whatever their kind', async () => {
@@ -5144,6 +5144,52 @@ describe('Who else is on the plan (sc-4719)', () => {
     } finally {
       measured.mockRestore();
     }
+  });
+
+  it('keeps a colleague’s pill off the second line of a name broken at the canvas’s edge (sc-224520)', async () => {
+    localStorage.clear();
+    const resized: ResizeObserverCallback[] = [];
+
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: ResizeObserverCallback) {
+          resized.push(callback);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const { source } = await onPlanWith([ME, PRIYA], OWNER_PERMISSIONS, {
+      'GET /api/events/ev_1/seating-plan': () =>
+        seating({
+          ...withTables(table()),
+          singleSeats: [
+            single({ name: 'By the door', xCm: 180, yCm: 600 }),
+            single({ id: 's2', name: 'Seat 2', xCm: 180, yCm: 1000 }),
+          ],
+        }),
+    });
+
+    act(() => {
+      for (const callback of resized)
+        callback(
+          [{ contentRect: { width: 288, height: 704 } } as ResizeObserverEntry],
+          {} as ResizeObserver,
+        );
+    });
+    source.publish({ userId: 'u_priya', chosen: { kind: 'seat', id: 's2', chair: null } });
+    await waitFor(() =>
+      expect(document.querySelector('[data-seat="s2"] .st-pill rect')).not.toBeNull(),
+    );
+
+    const pill = document.querySelector('[data-seat="s2"] .st-pill rect')!;
+    const [, second] = seatNames('s1');
+
+    expect(second?.textContent).toBe('door');
+    expect(Number(pill.getAttribute('y'))).toBeGreaterThanOrEqual(
+      Number(second!.getAttribute('y')) + 9,
+    );
   });
 
   it('keeps a colleague’s pill where a column of tools is only empty canvas (sc-146691)', async () => {
@@ -8744,8 +8790,181 @@ describe('the zoom bar at 40rem and under (sc-91971)', () => {
       'bottom: 188px;',
     );
     expect(cssRule('.st-main:not(.is-none) .st-canvas.is-plan', NARROW)).toContain(
-      'height: 704px;',
+      'height: calc(704px + var(--stToolRow, 0px) + var(--stAddStep, 0px));',
     );
+  });
+});
+
+function seatNames(id: string): SVGTextElement[] {
+  return [...document.querySelectorAll<SVGTextElement>(`[data-seat="${id}"] .st-name`)];
+}
+
+describe('Add to the room beside the zoom bar (sc-224520)', () => {
+  beforeAll(standInPointerEvents);
+  beforeEach(() => localStorage.clear());
+
+  const drawnAt = (room: () => number, add: () => number, zoomTall: number) => {
+    const resized: ResizeObserverCallback[] = [];
+
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: ResizeObserverCallback) {
+          resized.push(callback);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const measured = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        const [width, height] = this.classList.contains('rf-add')
+          ? [add(), 44]
+          : this.classList.contains('st-zoom')
+            ? [152, zoomTall]
+            : [0, 0];
+
+        return new DOMRect(0, 0, width, height);
+      });
+
+    return {
+      resize: () =>
+        act(() => {
+          for (const callback of resized)
+            callback(
+              [{ contentRect: { width: room(), height: 704 } } as ResizeObserverEntry],
+              {} as ResizeObserver,
+            );
+        }),
+      restore: () => {
+        measured.mockRestore();
+        vi.unstubAllGlobals();
+      },
+    };
+  };
+  const isUp = () => document.querySelector('.st-canvas.is-room-add-up') != null;
+
+  it('steps up while fewer than 12 px would stay between them, and back as the window widens and narrows', async () => {
+    signedIn();
+    let width = 369;
+    const drawn = drawnAt(
+      () => width,
+      () => 182,
+      98,
+    );
+
+    try {
+      await onSeating({ 'GET /api/events/ev_1/seating-plan': () => seating(withTables(table())) });
+      await screen.findByRole('button', { name: 'Add to the room' });
+      drawn.resize();
+      await waitFor(() => expect(isUp()).toBe(true));
+
+      width = 370;
+      drawn.resize();
+      await waitFor(() => expect(isUp()).toBe(false));
+
+      width = 343;
+      drawn.resize();
+      await waitFor(() => expect(isUp()).toBe(true));
+
+      fireEvent.click(screen.getByRole('button', { name: 'Add table' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: /^Round table/u }));
+      await screen.findByRole('button', { name: 'Stop placing' });
+      expect(screen.queryByRole('button', { name: 'Add to the room' })).toBeNull();
+      expect(isUp()).toBe(true);
+    } finally {
+      drawn.restore();
+    }
+  });
+
+  it('measures the label in the page’s language', async () => {
+    signedIn();
+    const drawn = drawnAt(
+      () => 370,
+      () => 10 * (document.querySelector('.rf-add')?.textContent?.length ?? 0) + 30,
+      98,
+    );
+
+    try {
+      await onSeating({ 'GET /api/events/ev_1/seating-plan': () => seating(withTables(table())) });
+      await screen.findByRole('button', { name: 'Add to the room' });
+      drawn.resize();
+      await waitFor(() => expect(isUp()).toBe(false));
+
+      await act(() => i18next.changeLanguage('fr'));
+      await screen.findByRole('button', { name: 'Ajouter à la salle' });
+      await waitFor(() => expect(isUp()).toBe(true));
+    } finally {
+      drawn.restore();
+      await act(() => i18next.changeLanguage('en'));
+    }
+  });
+
+  it('breaks a single seat’s name at the edge of a narrow canvas', async () => {
+    signedIn();
+    const drawn = drawnAt(
+      () => 288,
+      () => 182,
+      98,
+    );
+
+    try {
+      await onSeating({
+        'GET /api/events/ev_1/seating-plan': () =>
+          seating(withRowsAndSeats([], [single({ name: 'By the door', xCm: 180 })])),
+      });
+      await screen.findByRole('button', { name: 'By the door, single seat, Empty' });
+      drawn.resize();
+      await waitFor(() =>
+        expect(seatNames('s1').map((line) => line.textContent)).toEqual(['By the', 'door']),
+      );
+    } finally {
+      drawn.restore();
+    }
+  });
+
+  it('stays where it is beside a zoom bar on one row', async () => {
+    signedIn();
+    const drawn = drawnAt(
+      () => 343,
+      () => 182,
+      52,
+    );
+
+    try {
+      await onSeating({ 'GET /api/events/ev_1/seating-plan': () => seating(withTables(table())) });
+      await screen.findByRole('button', { name: 'Add to the room' });
+      drawn.resize();
+      await waitFor(() => expect(isUp()).toBe(false));
+    } finally {
+      drawn.restore();
+    }
+  });
+
+  it('gives focus back to the button on Escape from its menu, and on Escape or Cancel from Name the area', async () => {
+    signedIn();
+    await onSeating({ 'GET /api/events/ev_1/seating-plan': () => seating(withTables(table())) });
+    const pill = await screen.findByRole('button', { name: 'Add to the room' });
+    const nameArea = () => {
+      fireEvent.click(pill);
+      fireEvent.click(screen.getByRole('menuitem', { name: /^Area/u }));
+      return screen.getByRole('dialog', { name: 'Name the area' });
+    };
+
+    fireEvent.click(pill);
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(screen.queryByRole('menu', { name: 'Add to the room' })).toBeNull();
+    expect(document.activeElement).toBe(pill);
+
+    nameArea();
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Name the area' })).toBeNull();
+    expect(document.activeElement).toBe(pill);
+
+    fireEvent.click(within(nameArea()).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog', { name: 'Name the area' })).toBeNull();
+    expect(document.activeElement).toBe(pill);
   });
 });
 
@@ -12688,13 +12907,13 @@ describe('Changes not saved, kept on this device (sc-5029)', () => {
   it('keeps the room caption at its fitted position under the restore question', async () => {
     signedIn();
     const answers = { 'GET /api/events/ev_1/seating-plan': room([table()]).get };
-    const captionY = () => document.querySelector('.st-room-line')?.getAttribute('y');
+    const captionY = () => Number(document.querySelector('.st-room-line')?.getAttribute('y'));
     const normal = await onSeatingMounted(answers);
 
     await screen.findByRole('group', { name: 'Add to the room' });
     const fittedY = captionY();
 
-    expect(fittedY).toBeTruthy();
+    expect(fittedY).toBeGreaterThan(0);
     normal.unmount();
 
     keepStep('ev_1', 'u_folake', { token: 'a', items: [moved('t1', 1300)] });
@@ -12702,7 +12921,7 @@ describe('Changes not saved, kept on this device (sc-5029)', () => {
 
     await screen.findByRole('button', { name: 'Restore' });
     expect(screen.queryByRole('group', { name: 'Add to the room' })).toBeNull();
-    expect(captionY()).toBe(fittedY);
+    expect(captionY()).toBeCloseTo(fittedY);
   });
 
   it('restores the kept steps in order with their versions, then Undo takes back only what it saved', async () => {

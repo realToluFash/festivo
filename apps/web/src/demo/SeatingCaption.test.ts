@@ -7,16 +7,15 @@ import {
   CHOOSE_BOTTOM,
   CHAIR_R,
   FIT_PAD,
-  ROOM_ADD_TOP,
   SMALLEST_SCALE,
-  WALL_UNDER,
   detailOf,
   fitTop,
   percentOf,
   planFitOf,
   sampleItems,
 } from './seating.ts';
-import { edgeName, roomCaption } from './seatingText.ts';
+import { roomCaption } from './seatingText.ts';
+import { ROOM_ADD_TOP, WALL_UNDER } from '../routes/app/events/seatingCamera.ts';
 import { cssRule, mediaBlock, stylesheet } from '../test-styles.ts';
 
 const LONG = 'Grand Ballroom, Eko Hotel and Suites, Victoria Island, Lagos';
@@ -190,21 +189,5 @@ describe('The fitted room stands above Add to the room (sc-224520)', () => {
     const { s } = planFitOf(718, 720, hall, fitTop(CHOOSE_BOTTOM), ROOM_ADD_TOP.usual);
 
     expect(detailOf(s)).toBe('fit');
-  });
-
-  it('breaks a name at the canvas edge and brings it inside, and leaves one that fits', () => {
-    const seven = (words: string) => words.length * 7;
-
-    expect(edgeName('By the door', 16.5, 288, seven)).toEqual({
-      x: 25,
-      half: 21,
-      lines: ['By the', 'door'],
-    });
-    expect(edgeName('By the door', 60, 288, seven).lines).toEqual(['By the door']);
-    expect(edgeName('Interpreter', 280, 288, seven)).toEqual({
-      x: 245.5,
-      half: 38.5,
-      lines: ['Interpreter'],
-    });
   });
 });

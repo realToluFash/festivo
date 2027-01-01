@@ -1,12 +1,41 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
-import { AT_100, LARGEST_SCALE, SMALLEST_SCALE, ZOOMS, percentOf } from './seatingDraw.ts';
+import {
+  AT_100,
+  CHAIRS_FROM_SCALE,
+  LARGEST_SCALE,
+  SMALLEST_SCALE,
+  ZOOMS,
+  percentOf,
+} from './seatingDraw.ts';
 
 export const FIT_PAD = { top: 84, right: 16, bottom: 84, left: 16 } as const;
 /** The select bar's bottom in the canvas until it is measured (sc-115089). */
 export const CHOOSE_BOTTOM = 124;
 const UNDER_CHOOSE = 32;
 const STEP_SLACK = 0.5;
+
+/** Where Add to the room's top edge stands above the canvas's foot: its usual place, above the zoom bar, and above the stepped-up zoom bar (sc-224520). */
+export const ROOM_ADD_TOP = { usual: 124, zoomDown: 166, zoomUp: 234 } as const;
+/** What the canvas gains at the foot while Add to the room stands above the zoom bar (seating.css, --stAddStep). */
+export const ADD_STEP = { zoomDown: 56, zoomUp: 140 } as const;
+/** Between the room and Add to the room: below 50% an item's words hang under it (sc-224520). */
+const OVER_ROOM_ADD = { chairs: 12, words: 28 } as const;
+/** How much of the bottom wall may run under Add to the room, so a 24 × 18 m room keeps its chairs at 1280 × 800 (sc-224520). */
+export const WALL_UNDER = 16;
+
+/** Add to the room over the plan: its top edge above the canvas's foot, and how much of the canvas's height is there only for it. */
+export interface RoomAddAt {
+  top: number;
+  step: number;
+}
+
+export function roomAddAt(up: boolean, zoomUp: boolean): RoomAddAt {
+  if (!up) return { top: ROOM_ADD_TOP.usual, step: 0 };
+  const at = zoomUp ? 'zoomUp' : 'zoomDown';
+
+  return { top: ROOM_ADD_TOP[at], step: ADD_STEP[at] };
+}
 
 export type Point = [number, number];
 
@@ -47,6 +76,23 @@ export function planFitOf(
   top: number = FIT_PAD.top,
 ) {
   return centred(width, height, room, clampScale(fitOf(width, height, room, top).s), top);
+}
+
+/** Fit the room with Add to the room over the plan: the room stands above it, and one too tall for that at 25% starts at the top, under its caption (sc-224520). `height` leaves out what the canvas gained for the button. */
+export function fitAboveAdd(
+  width: number,
+  height: number,
+  room: { w: number; l: number },
+  top: number,
+  addTop: number,
+) {
+  const line = height - addTop;
+  const tallest = (line + WALL_UNDER - top) / room.l;
+  const s = clampScale(Math.min(fitOf(width, height, room, top).s, tallest));
+  const over = OVER_ROOM_ADD[s < CHAIRS_FROM_SCALE ? 'words' : 'chairs'];
+  const spare = line - over - top - room.l * s;
+
+  return { ...centred(width, height, room, s, top), oy: top + Math.max(0, spare / 2) };
 }
 
 function centred(
@@ -174,19 +220,25 @@ function keepView(eventId: string, room: { w: number; l: number }, camera: Camer
   }
 }
 
-/** The plan's view (sc-4007): fitted until zoomed or moved, and kept per event on this device for as long as the room keeps its size. `chooseBottom` is the select bar's bottom, null with no select bar; the fitted view holds when the bar comes or goes with the room's first or last item (sc-115089). */
+/** The plan's view (sc-4007): fitted until zoomed or moved, and kept per event on this device for as long as the room keeps its size. `chooseBottom` is the select bar's bottom, null with no select bar; the fitted view holds when the bar comes or goes with the room's first or last item (sc-115089). `roomAdd` is null with no Add to the room over the plan. */
 export function useCamera(
   eventId: string,
   room: { w: number; l: number } | null,
   size: { w: number; h: number },
   chooseBottom: number | null = null,
+  roomAdd: RoomAddAt | null = null,
 ) {
   const w = room?.w ?? 0;
   const l = room?.l ?? 0;
   const [camera, setCamera] = useState<Camera | null>(() =>
     room == null ? null : keptView(eventId, room),
   );
-  const fit = planFitOf(size.w, size.h, { w: w || 1, l: l || 1 }, fitTop(chooseBottom));
+  const sized = { w: w || 1, l: l || 1 };
+  const top = fitTop(chooseBottom);
+  const fit =
+    roomAdd == null
+      ? planFitOf(size.w, size.h, sized, top)
+      : fitAboveAdd(size.w, size.h - roomAdd.step, sized, top, roomAdd.top - roomAdd.step);
   const choosing = chooseBottom != null;
   const fitView: Camera = {
     s: fit.s,

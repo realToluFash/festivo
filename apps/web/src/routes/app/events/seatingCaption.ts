@@ -13,6 +13,33 @@ export const captionWidth = (text: string) =>
 export const nameWidth = (text: string) =>
   textWidth(text, NAME_FONT, (shown) => Array.from(shown).length * 6.2);
 
+const NAME_EDGE = 4;
+/** From one line of a broken name to the next. */
+export const NAME_LINE = 14;
+
+/** A name centred on its seat; one that would leave the canvas breaks at the space nearest its middle and stands inside the edge (sc-224520). */
+export function edgeName(
+  name: string,
+  cx: number,
+  width: number,
+  widthOf: (words: string) => number,
+): { x: number; half: number; lines: readonly string[] } {
+  const inside = (half: number) => cx - half >= NAME_EDGE && cx + half <= width - NAME_EDGE;
+  const whole = widthOf(name) / 2;
+
+  if (width === Infinity || cx < 0 || cx > width || inside(whole))
+    return { x: cx, half: whole, lines: [name] };
+
+  const middle = name.length / 2;
+  const space = [...name.matchAll(/\s/gu)]
+    .map((one) => one.index)
+    .sort((a, b) => Math.abs(a - middle) - Math.abs(b - middle))[0];
+  const lines = space == null ? [name] : [name.slice(0, space), name.slice(space + 1)];
+  const half = Math.max(...lines.map(widthOf)) / 2;
+
+  return { x: Math.max(NAME_EDGE + half, Math.min(width - NAME_EDGE - half, cx)), half, lines };
+}
+
 export interface CaptionWords {
   line: (name: string | null) => string;
   cut: (name: string) => string;
