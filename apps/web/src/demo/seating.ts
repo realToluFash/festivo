@@ -973,14 +973,16 @@ export function clampScale(s: number): number {
   return Math.min(LARGEST_SCALE, Math.max(SMALLEST_SCALE, s));
 }
 
-/** The plan's Fit the room, held to the zoom bar's 25% to 400%: a room too large to fit at 25% shows its centre (sc-57678). */
+/** The plan's Fit the room, held to the zoom bar's 25% to 400%: a room too large to fit at 25% shows its centre (sc-57678), unless the floor under the bars still takes it, when its top wall and caption stay clear of the select bar (sc-222875). */
 export function planFitOf(
   width: number,
   height: number,
   room: Room,
   top: number = FIT_PAD.top,
 ): { s: number; ox: number; oy: number } {
-  return centred(width, height, room, clampScale(fitOf(width, height, room, top).s), top);
+  const fit = centred(width, height, room, clampScale(fitOf(width, height, room, top).s), top);
+
+  return top + room.l * fit.s <= height ? { ...fit, oy: Math.max(fit.oy, top) } : fit;
 }
 
 function centred(width: number, height: number, room: Room, s: number, top: number) {
@@ -1698,6 +1700,11 @@ export const SEATING_STATES = [
     group: 'The plan',
   },
   {
+    key: 'planSlim',
+    name: 'A 12 m × 20 m room: the caption under the select bar at 641 to 720 (sc-222875)',
+    group: 'The plan',
+  },
+  {
     key: 'planLongRoom',
     name: 'A long room name under the select bar',
     group: 'The plan',
@@ -1908,6 +1915,11 @@ export const SEATING_STATES = [
     group: 'Choosing many',
   },
   { key: 'presenceOne', name: 'Priya Shah is here', group: 'Who else is here' },
+  {
+    key: 'presenceComesGoes',
+    name: 'Priya Shah joins, then leaves (sc-222875)',
+    group: 'Who else is here',
+  },
   { key: 'presenceChose', name: 'Priya Shah has chosen Table 7', group: 'Who else is here' },
   { key: 'presenceBoth', name: 'You and Priya Shah chose Table 7', group: 'Who else is here' },
   { key: 'presenceSix', name: 'Six people here', group: 'Who else is here' },

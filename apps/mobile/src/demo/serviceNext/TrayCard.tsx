@@ -17,6 +17,7 @@ import { Pressable } from '../pressedRow.tsx';
 import { Wording } from '../WholeLine.tsx';
 import { useSpeech } from '../writeToGuests/WriteSpeech.tsx';
 import {
+  Beside,
   Card,
   CardHead,
   FactTile,
@@ -90,7 +91,9 @@ function AtLine({
         </Wording>
         {paused != null && (
           <View style={[styles.pausedPill, tileFill(JEWELS.topaz[0])]}>
-            <Mark name="pause" size={mark} ink={tokens.colorInkOnDark} weight={2.4} />
+            <Beside words={12} mark={mark}>
+              <Mark name="pause" size={mark} ink={tokens.colorInkOnDark} weight={2.4} />
+            </Beside>
             <Words size={12} weight="bold" ink={tokens.colorInkOnDark} style={styles.shrink}>
               {paused}
             </Words>
@@ -274,16 +277,18 @@ function PlateRow({
           accessibilityState={{ checked: served, disabled: served || paused }}
           testID={`next.tick.${id}`}
         >
-          <View
-            style={[
-              styles.box,
-              { width: box, height: box },
-              served && styles.boxOn,
-              paused && styles.off,
-            ]}
-          >
-            {served && <Mark name="tick" size={mark} ink={tokens.colorInkOnDark} weight={3.2} />}
-          </View>
+          <Beside words={16} mark={box}>
+            <View
+              style={[
+                styles.box,
+                { width: box, height: box },
+                served && styles.boxOn,
+                paused && styles.off,
+              ]}
+            >
+              {served && <Mark name="tick" size={mark} ink={tokens.colorInkOnDark} weight={3.2} />}
+            </View>
+          </Beside>
           {facts}
         </Pressable>
       ) : (
@@ -349,7 +354,9 @@ function ServedFoot({ tray, paused, acts }: { tray: NextTray; paused: boolean; a
       <View style={styles.counts}>
         {paused ? (
           <View style={[styles.pausedTable, tileFill(JEWELS.topaz[0])]}>
-            <Mark name="pause" size={mark} ink={tokens.colorInkOnDark} weight={2.4} />
+            <Beside words={12} mark={mark}>
+              <Mark name="pause" size={mark} ink={tokens.colorInkOnDark} weight={2.4} />
+            </Beside>
             <Words size={12} weight="bold" ink={tokens.colorInkOnDark} style={styles.shrink}>
               {`${tray.table.name ?? ''} · ${t('service.floor.paused')}`}
             </Words>

@@ -65,6 +65,11 @@ interface Moving extends Pick<ReturnType<typeof watched>, 'at' | 'watch'> {
   settled: (move: () => void) => void;
   y: Animated.Value;
   by: (down: number) => void;
+  to: (y: number) => void;
+  /** How tall everything in it is together. */
+  content: () => number;
+  /** Where the list itself is in the window. */
+  frame: () => { top: number; height: number } | null;
   topOf: (node: ViewInstance | null) => number | null;
   into: (node: ViewInstance | null, sight: { covered: number; aboveKeys: boolean }) => void;
 }
@@ -75,6 +80,7 @@ const Shows = createContext<(node: ViewInstance | null) => void>(() => undefined
 export const useShowsOverKeys = () => useContext(Shows);
 
 const List = createContext<Moving | null>(null);
+export const useList = () => useContext(List);
 
 export function NextList({
   foot,
@@ -96,9 +102,6 @@ export function NextList({
   const scroll = useRef<ScrollViewInstance>(null);
   const waiting = useRef<(() => void)[]>([]);
   // Animated lets go of the device's list with each drawing, and has it again only after what is in the list has settled.
-  const keep = useCallback((node: ScrollViewInstance | null) => {
-    if (node != null) scroll.current = node;
-  }, []);
   useLayoutEffect(() => {
     waiting.current.splice(0).forEach((move) => move());
   });
@@ -118,6 +121,13 @@ export function NextList({
         const to = Math.max(0, moving.at().offset + down);
         scroll.current?.scrollTo({ y: to, animated: false });
       },
+      to: (down) => {
+        // The device tells of it only later, and a change meanwhile goes by where the list is sent.
+        moving.at().offset = down;
+        scroll.current?.scrollTo({ y: down, animated: false });
+      },
+      content: () => scroll.current?.getInnerViewRef()?.getBoundingClientRect().height ?? 0,
+      frame: () => scroll.current?.getNativeScrollRef()?.getBoundingClientRect() ?? null,
       topOf: (node) => {
         const all = scroll.current?.getInnerViewRef();
 
@@ -163,7 +173,7 @@ export function NextList({
   return (
     <List.Provider value={list}>
       <Animated.ScrollView
-        ref={keep as never}
+        ref={scroll}
         style={style}
         contentContainerStyle={[content, { paddingBottom: foot }]}
         contentOffset={{ x: 0, y: from }}

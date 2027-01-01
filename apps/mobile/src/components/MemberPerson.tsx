@@ -8,7 +8,6 @@ import {
   refusalTitle,
 } from '@soirely/api-client';
 import {
-  formatDay,
   type LimitRefusal,
   limitRefusalOf,
   type MemberStanding,
@@ -25,7 +24,7 @@ import { StyleSheet, View, type ViewInstance } from 'react-native';
 import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
 import { membersAfterWrite, withRemoved, withRestored } from '../kit/membersAfterWrite.ts';
-import { memberMark, memberRole, whenKey } from '../kit/membersSummary.ts';
+import { memberMark, memberRole, whenDay, whenKey } from '../kit/membersSummary.ts';
 import { FieldError } from './Field.tsx';
 import { LeadsBlock, LeadsNotIn, useLeadsCheck } from './Handover.tsx';
 import { type Handed, MemberHandover } from './MemberHandover.tsx';
@@ -238,7 +237,7 @@ export function PersonBody({
   const lines =
     said.length > 0 ? said : suspendedNow ? suspensionLines(t, member, standing, acts, named) : [];
   const onlyOwnerSuspended = member.suspension?.onlyOwner === true;
-  const asked = member.since == null ? '' : formatDay(member.since, dateLocale());
+  const asked = whenDay(member, dateLocale());
 
   return (
     <>

@@ -7,7 +7,7 @@ import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { Glyph } from '../queue/QueueParts.tsx';
 import { PATHS, shared } from './HowItsGoingParts.tsx';
-import { NO_NEXT_COURSE, OFFLINE_LINE } from './ServiceFireModel.ts';
+import { NO_END, NO_NEXT_COURSE, OFFLINE_LINE } from './ServiceFireModel.ts';
 import { NO_FIRING } from './ServiceRoomFire.ts';
 import type { View as RoomView } from './ServiceRoomModel.ts';
 import { fireParts, viewsA11y, viewsFor } from './serviceUprightLayout.ts';
@@ -117,13 +117,23 @@ export function FireControls({
             onPress={fire}
             testID={`${testPrefix}.fire`}
           />
-          <SecondaryButton
-            label="Next course"
-            off={!online}
-            grow={!wide}
-            onPress={() => press(NO_NEXT_COURSE)}
-            testID={`${testPrefix}.next`}
-          />
+          {number < line.of ? (
+            <SecondaryButton
+              label="Next course"
+              off={!online}
+              grow={!wide}
+              onPress={() => press(NO_NEXT_COURSE)}
+              testID={`${testPrefix}.next`}
+            />
+          ) : (
+            <SecondaryButton
+              label="End service…"
+              off={!online}
+              grow={!wide}
+              onPress={() => press(NO_END)}
+              testID={`${testPrefix}.end`}
+            />
+          )}
         </View>
       )}
       {parts.offline && (
