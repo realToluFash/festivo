@@ -459,6 +459,12 @@ it.each([
   }
 });
 
+interface HeldPage {
+  resize: (height: number) => Promise<void>;
+  turn: (expected: boolean, inset?: number) => Promise<void>;
+  scroll: (y: number) => Promise<void>;
+}
+
 it.each([
   ['android', 'Screen', Screen],
   ['android', 'ScrollColumn', ScrollColumn],
@@ -473,7 +479,7 @@ it.each([
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     const scrollTo = vi.fn();
     const scrollProps = () => renderScrollView.mock.lastCall![0];
-    const open = async () => {
+    const onPage = async (steps: (page: HeldPage) => Promise<void>) => {
       const root = createRoot(document.createElement('div'));
       let measure!: ReturnType<typeof measureOfflineBand>;
       function Frame({ expected, inset }: { expected: boolean; inset?: number }) {
@@ -512,63 +518,70 @@ it.each([
           } as Parameters<NonNullable<ScrollViewProps['onScroll']>>[0]);
         });
       const resize = (height: number) => act(() => measure.resize(height));
-      return { root, resize, turn, scroll };
+      try {
+        await steps({ resize, turn, scroll });
+      } finally {
+        await act(() => root.unmount());
+      }
     };
-    const before = await open();
-    const during = await open();
-    const twice = await open();
-    const cleared = await open();
+    const turnToSideHeld = async ({ resize, turn, scroll }: HeldPage) => {
+      await turn(false);
+      await scroll(900);
+      await turn(true);
+      await resize(57);
+      expect(scrollTo).toHaveBeenLastCalledWith({ y: 957, animated: false });
+      await scroll(957);
+      await turn(true, 0);
+      expect(scrollTo).toHaveBeenLastCalledWith({ y: 900, animated: false });
+      await turn(true, 57);
+      await scroll(957);
+    };
 
     try {
-      await before.turn(false);
-      await before.scroll(300);
-      await before.turn(false, 0);
-      await before.scroll(900);
-      await before.turn(false);
-      await before.turn(true);
-      await before.resize(57);
-      expect(scrollTo).toHaveBeenLastCalledWith({ y: 957, animated: false });
+      await onPage(async ({ resize, turn, scroll }) => {
+        await turn(false);
+        await scroll(300);
+        await turn(false, 0);
+        await scroll(900);
+        await turn(false);
+        await turn(true);
+        await resize(57);
+        expect(scrollTo).toHaveBeenLastCalledWith({ y: 957, animated: false });
+      });
 
       scrollTo.mockClear();
-      await during.turn(false);
-      await during.scroll(300);
-      await during.turn(true, 57);
-      await during.scroll(957);
-      await during.turn(true);
-      await during.resize(57);
-      expect(scrollTo).toHaveBeenLastCalledWith({ y: 957, animated: false });
+      await onPage(async ({ resize, turn, scroll }) => {
+        await turn(false);
+        await scroll(300);
+        await turn(true, 57);
+        await scroll(957);
+        await turn(true);
+        await resize(57);
+        expect(scrollTo).toHaveBeenLastCalledWith({ y: 957, animated: false });
+      });
 
-      for (const page of [twice, cleared]) {
-        await page.turn(false);
-        await page.scroll(900);
+      scrollTo.mockClear();
+      await onPage(async (page) => {
+        await turnToSideHeld(page);
         await page.turn(true);
         await page.resize(57);
         expect(scrollTo).toHaveBeenLastCalledWith({ y: 957, animated: false });
-        await page.scroll(957);
-        await page.turn(true, 0);
+        await page.turn(false);
+        await page.resize(0);
         expect(scrollTo).toHaveBeenLastCalledWith({ y: 900, animated: false });
-        await page.turn(true, 57);
-        await page.scroll(957);
-      }
+      });
 
-      await twice.turn(true);
-      await twice.resize(57);
-      expect(scrollTo).toHaveBeenLastCalledWith({ y: 957, animated: false });
-      await twice.turn(false);
-      await twice.resize(0);
-      expect(scrollTo).toHaveBeenLastCalledWith({ y: 900, animated: false });
-
-      await cleared.turn(false, 0);
-      await cleared.scroll(900);
       scrollTo.mockClear();
-      await cleared.turn(false);
-      await cleared.resize(0);
-      expect(scrollTo).not.toHaveBeenCalled();
+      await onPage(async (page) => {
+        await turnToSideHeld(page);
+        await page.turn(false, 0);
+        await page.scroll(900);
+        scrollTo.mockClear();
+        await page.turn(false);
+        await page.resize(0);
+        expect(scrollTo).not.toHaveBeenCalled();
+      });
     } finally {
-      await act(() => before.root.unmount());
-      await act(() => during.root.unmount());
-      await act(() => twice.root.unmount());
-      await act(() => cleared.root.unmount());
       renderScrollView.mockClear();
       nativeRecovery.available = false;
       Platform.OS = previousOS;
