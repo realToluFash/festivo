@@ -143,6 +143,15 @@ describe('Compare plans › the catalogue and what changes (sc-3935)', () => {
     expect(limitCell(CATALOGUE.enterprise, 'storageGb', 'fr-FR', 'fr')).toBe('100\u202fGo');
   });
 
+  it('says another event cannot be made live, for one live event and for several (sc-190495)', () => {
+    expect(changesFor(CATALOGUE.free, CATALOGUE.solo, SOLO_METER, 'en-US', 'en')[0]).toBe(
+      'You have 4 live events; this plan allows 2. All 4 stay live; you cannot make another event live until you’re under 2.',
+    );
+    expect(COMPARE_WORDS.en.eventsOver(1, '1', '0')).toBe(
+      'You have 1 live event; this plan allows 0. It stays live; you cannot make another event live until you’re under 0.',
+    );
+  });
+
   it('says nothing changes under the plan the organisation is on', () => {
     expect(changesFor(CATALOGUE.free, CATALOGUE.free, FREE_METER, 'en-US', 'en')).toEqual([
       'Nothing. This is the plan Ire Events is on.',

@@ -8,10 +8,15 @@ import { STAFF_TOP_BOARDS } from '../../src/demo/events/staffTop.ts';
 import { EVERY_AREA_BOARDS } from '../../src/demo/events/everyAreaAssistant.ts';
 import { DELETE_BOARDS } from '../../src/demo/deleteAccount/deleteAccountModel.ts';
 import { type Href, router } from 'expo-router';
+import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
+import { SearchField } from '../../src/components/EventsSearch.tsx';
+import { putKeysAway } from '../../src/components/keyboardWatch.ts';
+import { useReadOut } from '../../src/components/ReadOut.tsx';
 import { Text } from '../../src/components/Text.tsx';
+import { findDemos } from '../../src/demo/findDemo.ts';
 import { DemoScreen, NavBar } from '../../src/demo/DemoScreen.tsx';
 import { BELL_BOARDS } from '../../src/demo/bell/BellBoards.ts';
 import { USAGE_WARNING_BOARDS } from '../../src/demo/usageWarning/UsageWarningBoards.ts';
@@ -4596,13 +4601,36 @@ function leaveDemo(): void {
   else router.replace('/');
 }
 
+const NONE_FOUND = 'No demo has all of those words. Try its name or its story number.';
+
 export default function DemoHome() {
+  const [typed, setTyped] = useState('');
+  const found = findDemos(PAGES, typed);
+  useReadOut(found.length === 0 ? NONE_FOUND : null, { afterTyping: typed });
+
   return (
     <DemoScreen nav={<NavBar left="close" onLeft={leaveDemo} />}>
       <Heading
         title="Design demo"
         intro="Each board from the design, working on sample data. Nothing here reaches the API."
       />
+      <View style={styles.find}>
+        <SearchField
+          typed={typed}
+          off={false}
+          width={null}
+          onTyped={setTyped}
+          onSearch={() => putKeysAway()}
+          onClear={() => setTyped('')}
+          label="Find a demo"
+          testID="demo.find"
+        />
+      </View>
+      {found.length === 0 && (
+        <Text size={tokens.typeBody.size} style={styles.secondary}>
+          {NONE_FOUND}
+        </Text>
+      )}
       <View style={styles.panel}>
         {VALUES.map(([name, value]) => (
           <View key={name} style={styles.value}>
@@ -4623,7 +4651,7 @@ export default function DemoHome() {
           Anything else is refused, so the errors can be tried.
         </Text>
       </View>
-      {PAGES.map(({ page, boards }) => (
+      {found.map(({ page, boards }) => (
         <View key={page} style={styles.page}>
           <Text
             size={tokens.typeSmall.size}
@@ -4677,6 +4705,7 @@ export default function DemoHome() {
 }
 
 const styles = StyleSheet.create({
+  find: { marginTop: tokens.space3xl, marginBottom: tokens.spaceSm, flexDirection: 'row' },
   panel: {
     marginTop: tokens.space3xl,
     padding: tokens.spaceXl,

@@ -308,8 +308,8 @@ function firstFocus(state: MessagesState | null): string | null {
 
 /** Messages at a desk in B · Conversations: the event's sidebar, the list and the open conversation. */
 export function MessagesPage({
-  event,
-  state,
+  event: given,
+  state: opened,
   now,
   auto = null,
   linked = false,
@@ -324,6 +324,12 @@ export function MessagesPage({
 }) {
   useTranslation();
   const [params] = useSearchParams();
+  const [automatic, setAutomatic] = useState<AutoState>(() =>
+    autoSeed(cardOf(opened) ?? auto ?? (isDraftState(opened) ? 'draft' : 'live')),
+  );
+  const isLive = automatic.plan.published;
+  const event: SampleEvent = isLive ? given : { ...given, status: 'draft' };
+  const state = isLive && isDraftState(opened) ? null : opened;
   const drafting = draftStateOf(params.get('assistant'));
   /** sc-162660: any other `?assistant=` is the panel's own state, as on Guests; with none it is closed, so every top has Assistant before its bell as the product's does (#186389). */
   const panel = drafting == null ? (params.get('assistant') ?? 'closed') : null;
@@ -405,6 +411,8 @@ export function MessagesPage({
           state={state}
           to={to}
           mesh={event.mesh}
+          automatic={automatic}
+          onAutomatic={setAutomatic}
           auto={auto}
           linked={linked}
         />
@@ -436,6 +444,8 @@ function Messages({
   state,
   to,
   mesh,
+  automatic,
+  onAutomatic,
   auto,
   linked,
 }: {
@@ -445,6 +455,8 @@ function Messages({
   state: MessagesState | null;
   to: ToApi;
   mesh: SampleEvent['mesh'];
+  automatic: AutoState;
+  onAutomatic: (next: AutoState) => void;
   auto: AutoStateName | null;
   /** Now working in ‹name›. at the head of Messages until the person moves on: across both panes, or under the title when one pane shows (sc-133431). */
   linked: boolean;
@@ -473,13 +485,6 @@ function Messages({
   const titleId = useId();
   const groups = to.book.groups;
   const sections = useMemo(() => sectionsOf(inbox, groups), [inbox, groups]);
-  const [automatic, setAutomatic] = useState<AutoState>(() =>
-    autoSeed(
-      cardOf(state) ??
-        auto ??
-        (state === 'closedDraft' || state === 'closedDraftAnswer' ? 'draft' : 'live'),
-    ),
-  );
   const [autoOpen, setAutoOpen] = useState(auto != null);
   const navigate = useNavigate();
   const [autoAt, setAutoAt] = useState(auto);
@@ -892,7 +897,10 @@ function Messages({
     if (!autoOpen) return;
     setAutoOpen(false);
     if (auto == null) return;
-    if (id == null) navigate(isHeldState(state) ? `${MESSAGES_AT}?state=${state}` : MESSAGES_AT);
+    if (id == null)
+      navigate(
+        isHeldState(state) || isDraftState(state) ? `${MESSAGES_AT}?state=${state}` : MESSAGES_AT,
+      );
     else navigate(state == null ? MESSAGES_AT : `${MESSAGES_AT}?state=${state}&c=${id}`);
   }
 
@@ -1212,7 +1220,7 @@ function Messages({
         <section className="mg-pane">
           <AutomaticPane
             s={automatic}
-            onChange={setAutomatic}
+            onChange={onAutomatic}
             manage={to.manage}
             whyOff={to.manage ? null : NO_SWITCH}
           />
@@ -1296,6 +1304,9 @@ const CARD_FOR: Partial<Record<MessagesState, AutoStateName>> = {
   closedDraftAnswer: 'draft',
   noManage: 'viewOnly',
 };
+
+const isDraftState = (state: MessagesState | null): boolean =>
+  state != null && CARD_FOR[state] === 'draft';
 
 function automaticAt(state: MessagesState | null): string {
   if (isHeldState(state) || isCreditsWarningState(state))

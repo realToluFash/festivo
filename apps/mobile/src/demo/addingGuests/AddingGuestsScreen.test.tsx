@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { focusedField } from '../../components/focusedField.ts';
+import { formSays } from '../addGuest/guestFormWords.ts';
 import type { SampleEvent } from '../events/EventsSample.ts';
 import type { Within } from '../guestList/GuestListScreen.tsx';
 import type { Layout } from '../guestList/guestListRules.ts';
@@ -406,13 +407,23 @@ describe('what Add guest says of contacts before the phone asks for them', () =>
   const READS = STORY_WORDS.en.readsContacts;
 
   it.each([
-    ['form', speechIn('en').t('fromContacts.line')],
     ['older-android', READS],
     ['refused', READS],
   ] as const)('is its own on Android 16 and earlier: %s', (state, line) => {
     draw(state);
 
     expect(get(LINE).textContent).toBe(line);
+  });
+
+  it('is in a tip named for From contacts where the phone has its own picker', () => {
+    const { t } = speechIn('en');
+    draw('form');
+    expect(get(LINE).textContent).not.toContain(t('fromContacts.line'));
+    expect(get(`${FORM}.contactsTip`).getAttribute('aria-label')).toBe(
+      formSays(t, 'helpWith', { field: t('fromContacts.button') }),
+    );
+    press(`${FORM}.contactsTip`);
+    expect(get(`${FORM}.contactsTip.words`).textContent).toBe(t('fromContacts.line'));
   });
 
   it('is there again, with what was typed, after Choose people is closed', () => {
@@ -479,8 +490,9 @@ describe('what the empty list says of contacts before the phone asks for them', 
 });
 
 describe('the private note above the keys', () => {
-  it('is one field with the line under it, so a lift shows both', () => {
+  it('is one field with its tip under it, so a lift shows both', () => {
     draw('form');
+    press(`${NOTE}Tip`);
     act(() => get(NOTE).focus());
     const field = focusedField() as unknown as HTMLElement | null;
 
