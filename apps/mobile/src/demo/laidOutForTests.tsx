@@ -218,17 +218,14 @@ export function ScrollView({ ref, contentContainerStyle, children, ...props }: D
     const scroll = own.current == null ? null : scrolls.get(own.current);
     if (scroll != null) scroll.onScroll = onScroll;
   });
-  useImperativeHandle(
-    ref,
-    () => ({
-      scrollTo: ({ y }: { y: number }) => {
-        if (own.current != null) scrollTo(own.current, y);
-      },
-      getInnerViewRef: () => own.current?.firstElementChild,
-      getNativeScrollRef: () => own.current,
-    }),
-    [own],
-  );
+  // Animated's gives its ref anew with each drawing, so what is in it finds none while it settles.
+  useImperativeHandle(ref, () => ({
+    scrollTo: ({ y }: { y: number }) => {
+      if (own.current != null) scrollTo(own.current, y);
+    },
+    getInnerViewRef: () => own.current?.firstElementChild,
+    getNativeScrollRef: () => own.current,
+  }));
 
   return createElement(
     'div',

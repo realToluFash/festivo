@@ -375,6 +375,24 @@ it('leaves the trays alone as Not sent opens and closes beside them', () => {
   expect(topOf('station.tray.2')).toBe(was);
 });
 
+describe('a dish that runs out elsewhere while its times are open', () => {
+  it('takes the focus that was on them to its card', () => {
+    show('runs-out-elsewhere');
+    turn();
+
+    expect(on.focus.at(-1)).toMatch(/^Fried plantain/);
+  });
+
+  it('leaves the focus where it is once another dish is worked on', () => {
+    show('runs-out-elsewhere');
+    press('station.mark.curry.preparing');
+    turn();
+
+    expect(find('station.note')).not.toBeNull();
+    expect(on.focus).toEqual([]);
+  });
+});
+
 describe('a press', () => {
   it('that began before its mark was turned down does nothing, however long it is held', () => {
     show('turned-down');
