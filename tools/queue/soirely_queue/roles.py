@@ -303,6 +303,7 @@ MAY = {
     "archive": ("pm",),
     "to-draw": ("ux",),
     "drawn": ("ux",),
+    "not-drawn": ("ux",),
     "report": TESTERS,
     "unclaim": TESTERS + DEVS,
     "unhold": ("pm",),
