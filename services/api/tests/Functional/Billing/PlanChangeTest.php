@@ -115,6 +115,37 @@ final class PlanChangeTest extends ApiTestCase
     }
 
     #[Test]
+    public function paidPlansGiveTheEventCeilingForPeopleAndSayItOfEventsAlreadyOverFree(): void
+    {
+        foreach (['Full' => 10_000, 'Over' => 101, 'At the limit' => 100] as $name => $people) {
+            $event = new Event($this->organisation, $name, EventType::Wedding, new DateTimeImmutable('2027-04-01T12:00:00Z'), new DateTimeImmutable('2027-04-01T18:00:00Z'), 'GBP');
+            self::em()->persist($event);
+            self::em()->flush();
+            self::em()->getConnection()->executeStatement(
+                "INSERT INTO guests (id, event_id, full_name, name_key, position, created_at, updated_at, link_token, check_in_code) SELECT gen_random_uuid(), :event, 'Seeded ' || n, 'seeded ' || n, 0, NOW(), NOW(), LEFT(MD5(RANDOM()::TEXT) || MD5(RANDOM()::TEXT), 43), LEFT(MD5(RANDOM()::TEXT) || MD5(RANDOM()::TEXT), 43) FROM generate_series(1, :people) AS n",
+                ['event' => $event->getId()->toRfc4122(), 'people' => $people],
+            );
+        }
+        $this->signIn($this->owner);
+        $this->paddle(new MockResponse('', ['http_code' => 503]));
+
+        $this->client->request('GET', $this->path('plans'));
+
+        self::assertResponseIsSuccessful();
+        $plans = Json\typed((string) $this->client->getResponse()->getContent(), Type\shape(['plans' => Type\vec(Type\shape([
+            'plan' => Type\string(),
+            'limits' => Type\dict(Type\string(), Type\mixed()),
+            'changes' => Type\nullable(Type\dict(Type\string(), Type\mixed())),
+        ], true))], true))['plans'];
+        $freed = ['events' => 2, 'allowed' => 100, 'most' => 10_000];
+        self::assertSame(
+            [['free', 100, null], ['solo', 10_000, $freed], ['agency', 10_000, $freed], ['enterprise', 10_000, $freed]],
+            Vec\map($plans, static fn (array $plan): array => [$plan['plan'], $plan['limits']['peoplePerEvent'], $plan['changes']['peopleFreed'] ?? null]),
+        );
+        self::assertSame([null, null], [$plans[3]['limits']['liveEvents'], $plans[3]['limits']['teamSeats']]);
+    }
+
+    #[Test]
     public function onlyBillingManageComparesAsksOrChanges(): void
     {
         $this->signIn($this->member('admin@ire.events', SeededRole::Admin));
