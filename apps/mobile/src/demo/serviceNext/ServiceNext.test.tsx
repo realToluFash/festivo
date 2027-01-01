@@ -1,0 +1,50 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { LAYOUTS, pageForTests } from '../serviceForTests.tsx';
+import { WEDDING } from './nextEvening.ts';
+import type { StateKey } from './nextStates.ts';
+import { ServiceNextDemo } from './ServiceNextDemo.tsx';
+
+const parts = vi.hoisted(() => () => import('../serviceForTests.tsx'));
+vi.mock('react-native', () => import('../laidOutForTests.tsx'));
+vi.mock('react-native-svg', async () => (await parts()).svg);
+vi.mock('react-native-safe-area-context', async () => (await parts()).safeArea);
+vi.mock('../../components/settingsShell.ts', async () => (await parts()).settingsShell);
+vi.mock('../../components/TodayCover.tsx', async () => (await parts()).todayCover);
+vi.mock('../../components/UndoBand.tsx', async () => (await parts()).undoBand);
+vi.mock('../../components/Initials.tsx', async () => (await parts()).initials);
+vi.mock('../../components/intoView.ts', async () => (await parts()).intoView);
+vi.mock('../../components/Screen.tsx', async () => (await parts()).screen);
+vi.mock('../../components/screenReaderFocus.ts', async () => (await parts()).screenReaderFocus);
+vi.mock('../../components/ReadOut.tsx', async () => (await parts()).readOuts);
+vi.mock('../layerHooks.ts', async () => (await parts()).layerHooks);
+vi.mock('../DemoScreen.tsx', async () => (await parts()).demoScreen);
+vi.mock('../../components/keyboardWatch.ts', () => ({ useKeysUp: () => false }));
+vi.mock('../DrawnField.tsx', () => ({ DrawnField: () => null }));
+vi.mock('../underKeys.ts', () => ({ useStepsAsideForKeys: () => false }));
+vi.mock('../Welcome.tsx', async () => (await parts()).welcome);
+vi.mock('../pressedRow.tsx', async () => (await parts()).pressedRow);
+vi.mock('../WholeLine.tsx', async () => (await parts()).wholeLine);
+vi.mock('../overviewStages/StageMarks.tsx', async () => (await parts()).stageMarks);
+vi.mock('../overviewStages/StageToast.tsx', async () => (await parts()).stageToast);
+vi.mock('../coverEditor/CoverEditorKit.tsx', async () => (await parts()).coverEditorKit);
+vi.mock('../guestList/GuestListParts.tsx', async () => (await parts()).guestListParts);
+vi.mock('../guestPage/GuestPageParts.tsx', async () => (await parts()).guestPageParts);
+vi.mock('../writeToGuests/WriteLayer.tsx', async () => (await parts()).writeLayer);
+vi.mock('../writeToGuests/WriteParts.tsx', async () => (await parts()).writeParts);
+vi.mock('../automaticMessages/AutomaticParts.tsx', async () => (await parts()).automaticParts);
+
+const { begin, draw, end, wordsOf } = pageForTests();
+const READINGS: readonly StateKey[] = ['start', 'paused', 'offline', 'opening', 'did-not-load'];
+
+beforeEach(begin);
+afterEach(end);
+
+describe.each(LAYOUTS)('the event the work is at, %s', (layout) => {
+  it.each(READINGS)('is named over the title, %s', (state) => {
+    draw(<ServiceNextDemo state={state} language="en" />, layout);
+
+    expect(wordsOf('next.list')).toContain(`${WEDDING}\nNext`);
+  });
+});

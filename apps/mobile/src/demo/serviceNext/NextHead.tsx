@@ -97,6 +97,7 @@ export function FreshLine({
 }
 
 export function PageHead({
+  event = null,
   title,
   line,
   now,
@@ -105,6 +106,7 @@ export function PageHead({
   end,
   titleRef,
 }: {
+  event?: string | null;
   title: string;
   line: string | null;
   now: Now;
@@ -115,6 +117,11 @@ export function PageHead({
 }) {
   return (
     <View style={styles.head}>
+      {event != null && (
+        <Words size={13} weight="semibold" ink={INK2} accessible>
+          {event}
+        </Words>
+      )}
       <View style={styles.titleLine}>
         <View style={styles.grow}>
           <Wording

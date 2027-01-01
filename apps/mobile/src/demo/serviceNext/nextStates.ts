@@ -6,6 +6,7 @@ import {
   MAIN,
   SADE,
   WATER,
+  WEDDING,
   at,
   plateOf,
   request,
@@ -52,6 +53,7 @@ export type World =
 export type Reading = 'read' | 'opening' | 'failed' | 'noAccess';
 
 export interface Start {
+  event: string;
   now: Now;
   reading: Reading;
   /** Somebody else has the tray: said once, until the next step. */
@@ -362,7 +364,7 @@ export const stateKeyOf = (value: string | undefined): StateKey =>
 export function startOf(key: StateKey): Start {
   const start: Partial<Start> & { now: Now } = STATES[key]();
 
-  return { reading: 'read', lost: null, moved: null, turns: [], ...start };
+  return { event: WEDDING, reading: 'read', lost: null, moved: null, turns: [], ...start };
 }
 
 /** What the control offers once a state's own turns are done: what the floor could do to the screen as it is. */

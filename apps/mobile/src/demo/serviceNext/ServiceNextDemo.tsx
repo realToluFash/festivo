@@ -241,6 +241,7 @@ function Waiter({ state }: { state: StateKey }) {
       <View style={styles.whole}>
         <NextPage
           {...{ now, reading, acts, list }}
+          event={run.event}
           lost={run.lost}
           moved={run.moved}
           control={

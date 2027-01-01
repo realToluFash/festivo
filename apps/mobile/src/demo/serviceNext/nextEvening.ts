@@ -16,6 +16,8 @@ export const at = (clock: string) => `2026-11-05T${clock}${clock.length === 5 ? 
 /** When the plantain the whole table waits for is done. */
 export const PLANTAIN_BY = at('20:26');
 
+export const WEDDING = 'Adaeze & Tunde’s wedding';
+
 export const CHIDI = { id: 'chidi', name: 'Chidi Okeke' } as const;
 export const IFEOMA = { id: 'ifeoma', name: 'Ifeoma Nduka' } as const;
 export const SADE = { id: 'sade', name: 'Sade Bankole' } as const;

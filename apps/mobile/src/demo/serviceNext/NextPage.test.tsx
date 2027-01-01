@@ -97,6 +97,7 @@ const show = (now: Now) =>
     root.render(
       <NextPage
         {...{ now }}
+        event=""
         reading="read"
         lost={null}
         moved={null}
