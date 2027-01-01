@@ -185,16 +185,24 @@ export function FactTile({
 }) {
   const mark = useMarkSize(13);
   const stacked = useStacked();
+  const beside = across && !stacked;
 
   return (
-    <View style={[styles.fact, stacked && styles.factStacked, across && styles.factAcross]}>
-      <View style={styles.factLabel}>
+    <View
+      style={[
+        styles.fact,
+        stacked && styles.factStacked,
+        across && styles.factWhole,
+        beside && styles.factAcross,
+      ]}
+    >
+      <View style={[styles.factLabel, beside && styles.factLabelLow]}>
         <Mark name={glyph} size={mark} ink={INK2} weight={2.4} />
         <Words size={12} weight="semibold" ink={INK2} style={styles.shrink}>
           {label}
         </Words>
       </View>
-      <View>{children}</View>
+      <View style={beside && styles.grow}>{children}</View>
     </View>
   );
 }
@@ -512,10 +520,9 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: tokens.colorInset,
   },
-  factAcross: {
-    flexGrow: 0,
-    flexBasis: 'auto',
-  },
+  factWhole: { flexGrow: 0, flexBasis: 'auto' },
+  factAcross: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  factLabelLow: { paddingTop: 3 },
   factLabel: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   stage: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
   stageDisc: { flexShrink: 0, alignItems: 'center', justifyContent: 'center' },
