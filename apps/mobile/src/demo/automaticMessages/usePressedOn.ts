@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
-import type { ViewProps } from 'react-native';
+import type { GestureResponderEvent, PointerEvent, ViewProps } from 'react-native';
 
 /** What a press is for that no review was waiting for. */
 const NOTHING = -1;
@@ -8,17 +8,44 @@ const AIMED_MS = 700;
 /** How long after a finger lifts a browser may still send its click. */
 const CLICK_MS = 500;
 
+/** A browser's touch says where it is only among its fingers. */
+function pageYOf(event: (GestureResponderEvent | PointerEvent)['nativeEvent']): number {
+  const { pageY } = event as { pageY?: number };
+  if (pageY != null) return pageY;
+
+  return 'touches' in event ? (event.touches[0]?.pageY ?? 0) : 0;
+}
+
 /** Which review a press is for: the one that stood as the finger came down. A browser clicks a button that was off then. A key or a screen reader has no finger, and presses for what stands. */
-export function usePressedOn(stands: number | null, changed: boolean) {
+export function usePressedOn(
+  stands: number | null,
+  changed: boolean,
+  {
+    within = AIMED_MS,
+    isNew = false,
+    moved: inMoved = () => true,
+  }: {
+    within?: number;
+    /** What it holds has just taken the place of something else. */
+    isNew?: boolean;
+    /** Whether the finger came down where the change was. */
+    moved?: (pageY: number) => boolean;
+  } = {},
+) {
   const shown = useRef({ stands, since: -Infinity });
   const finger = useRef({ on: NOTHING, up: -Infinity });
   useLayoutEffect(() => {
     if (shown.current.stands === stands) return;
     shown.current = { stands, since: changed ? Date.now() : -Infinity };
   }, [stands, changed]);
+  useLayoutEffect(() => {
+    if (isNew) shown.current.since = Date.now();
+    // Only as it comes: a change after that is the one above.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  const down = () => {
-    const moved = Date.now() - shown.current.since < AIMED_MS;
+  const down = ({ nativeEvent }: GestureResponderEvent | PointerEvent) => {
+    const moved = Date.now() - shown.current.since < within && inMoved(pageYOf(nativeEvent));
     if (moved) shown.current.since = Date.now();
     finger.current = { on: moved ? NOTHING : (shown.current.stands ?? NOTHING), up: Infinity };
   };
@@ -54,5 +81,7 @@ export function usePressedOn(stands: number | null, changed: boolean) {
       Date.now() - finger.current.up < CLICK_MS
         ? finger.current.on
         : (shown.current.stands ?? NOTHING),
+    /** Whether the press was aimed at what it is on, even if something beside that has changed since. */
+    aimed: () => Date.now() - finger.current.up >= CLICK_MS || finger.current.on !== NOTHING,
   };
 }
