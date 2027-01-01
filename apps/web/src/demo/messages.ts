@@ -51,6 +51,7 @@ import {
   toLine,
   toSeedOf,
 } from './messagesTo.ts';
+import { SEAT_GROUP, SEAT_STATES, isSeatState } from './messagesSeats.ts';
 import { COUNT_GROUP, COUNT_STATES, isCountState } from './messagesCount.ts';
 import {
   EDIT_COUNT_GROUP,
@@ -528,6 +529,7 @@ export const MESSAGE_STATES = [
   ...RECEIPT_STATES,
   ...PREVIEW_HELD_STATES,
   ...SHORT_WINDOW_STATES,
+  ...SEAT_STATES,
 ] as const;
 
 export type MessagesState = (typeof MESSAGE_STATES)[number]['key'];
@@ -604,7 +606,8 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         !isCountState(one.key) &&
         !isInviteCountState(one.key) &&
         !isEditCountState(one.key) &&
-        !isPreviewHeldState(one.key),
+        !isPreviewHeldState(one.key) &&
+        !isSeatState(one.key),
     ).map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
   },
   {
@@ -806,6 +809,10 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
       to: `${MESSAGES_AT}?state=${one.key}`,
       name: one.name,
     })),
+  },
+  {
+    name: SEAT_GROUP,
+    states: SEAT_STATES.map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
   },
   {
     name: COUNT_GROUP,

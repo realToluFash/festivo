@@ -1,0 +1,169 @@
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { RouterProvider, createMemoryRouter } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { __setConfig, config } from '../config.ts';
+import { routes } from '../routes/index.tsx';
+import { resetSample } from './events.ts';
+import { resetInbox } from './messages.ts';
+import { SEAT_WORDS } from './messagesSeats.ts';
+
+const tested = config();
+const SLOW = { timeout: 20000 };
+const WAIT = { timeout: 8000 };
+const AT = '/demo/events/evt-wed-4/messages';
+const { needsSeat: SEATLESS, refused: REFUSED } = SEAT_WORDS.en;
+
+async function messages(state: string, more = '') {
+  const router = createMemoryRouter(routes, { initialEntries: [`${AT}?state=${state}${more}`] });
+
+  render(<RouterProvider router={router} />);
+  await screen.findByRole('heading', { level: 1, name: 'Messages' }, WAIT);
+}
+
+const popover = () => screen.getByRole('dialog', { name: 'To' });
+const count = () => popover().querySelector('.mg-pop-count [role=status]')?.textContent ?? '';
+const button = (name: string | RegExp) => within(popover()).getByRole('button', { name });
+const noButton = (name: string) =>
+  expect(within(popover()).queryByRole('button', { name })).toBeNull();
+const counted = (words: string) => vi.waitFor(() => expect(count()).toBe(words), WAIT);
+const draft = () => screen.getByRole('textbox', { name: 'Message' }).textContent;
+
+describe('To: guests whose party still needs a seat, at a desk (sc-216615)', () => {
+  beforeEach(() => {
+    __setConfig({ ...tested, environment: 'development' });
+    resetSample();
+    resetInbox();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('offers it between Not sure yet and Is in group, by its name alone', SLOW, async () => {
+    await messages('seatOption');
+    const words = [...popover().querySelectorAll('.mgt-add-item')].map((one) => one.textContent);
+    const at = words.indexOf(SEATLESS);
+
+    expect(words[at - 1]).toMatch(/^Not sure yet/u);
+    expect(words[at + 1]).toMatch(/^Is in group/u);
+
+    fireEvent.click(button(SEATLESS));
+    expect(button(`Remove condition: ${SEATLESS}`)).toBeDefined();
+    await counted('6 guests');
+  });
+
+  it('names each party once, by who replied for it', SLOW, async () => {
+    await messages('seatPicked');
+
+    expect(
+      within(within(popover()).getByRole('list', { name: 'See who' }))
+        .getAllByRole('listitem')
+        .map((one) => one.textContent?.split(' · ')[0]),
+    ).toEqual([
+      'Camille Dubois',
+      'Carmen Alves',
+      'Hana Diallo',
+      'Kemi Bankole',
+      'Lucía Ortega',
+      'Uche Okafor',
+    ]);
+  });
+
+  it('narrows with a group, from a saved audience', SLOW, async () => {
+    await messages('seatSaved');
+
+    expect(count()).toBe('2 guests');
+    expect(
+      within(popover()).getByText('From your saved audience “Family still to seat”'),
+    ).toBeDefined();
+  });
+
+  it.each(['seatNobody', 'seatNoPlan'])(
+    'matches nobody, Save still offered (%s)',
+    async (state) => {
+      await messages(state);
+
+      expect(count()).toBe('Nobody matches');
+      noButton('See who');
+      expect(button('Save this audience')).toBeDefined();
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      expect(screen.getByRole('alert').textContent).toBe(
+        'Nobody matches these conditions, so there is no one to send it to.',
+      );
+    },
+  );
+
+  it('leaves it and its saved audience out without seating access', SLOW, async () => {
+    await messages('seatNoAccess');
+
+    noButton(SEATLESS);
+    expect(button('Not sure yet')).toBeDefined();
+    expect(within(popover()).queryByRole('radio', { name: 'Family still to seat' })).toBeNull();
+  });
+
+  it('refuses in place of the count once access is lost, and keeps the draft', SLOW, async () => {
+    await messages('seatLost');
+    const written = draft();
+
+    expect(count()).toBe(REFUSED);
+    noButton('See who');
+    expect(screen.getByRole('button', { name: 'Guests who…' })).toBeDefined();
+    fireEvent.click(button('Save this audience'));
+    expect(within(popover()).queryByRole('textbox')).toBeNull();
+    expect(count()).toBe(REFUSED);
+
+    fireEvent.click(button(`Remove condition: ${SEATLESS}`));
+    await counted('18 guests');
+    fireEvent.click(button('Add a condition'));
+    noButton(SEATLESS);
+    expect(draft()).toBe(written);
+  });
+
+  it('finds access gone at the next change to To', SLOW, async () => {
+    await messages('seatLosing');
+    expect(count()).toBe('2 guests');
+
+    fireEvent.click(button('Remove condition: Is in group: Family'));
+    await counted(REFUSED);
+    expect(button(`Remove condition: ${SEATLESS}`)).toBeDefined();
+  });
+
+  it('finds access gone at Send, and opens no check', SLOW, async () => {
+    await messages('seatLosing');
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    expect(screen.getByRole('alert').textContent).toBe(REFUSED);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('opens on the refused Send, Preview off and no reach lines', SLOW, async () => {
+    await messages('seatLostSend');
+
+    expect(screen.getByRole('alert').textContent).toBe(REFUSED);
+    expect(screen.getByRole('button', { name: 'Preview' }).getAttribute('aria-disabled')).toBe(
+      'true',
+    );
+    expect(document.querySelector('.mg-to-head')?.textContent).not.toMatch(/\d/u);
+  });
+
+  it.each(['es', 'fr', 'pt'] as const)('says it in the page’s language (%s)', async (lang) => {
+    await messages('seatLost', `&locale=${lang}`);
+
+    expect(count()).toBe(SEAT_WORDS[lang].refused);
+    expect(popover().querySelector('.mg-cond.is-gone')?.textContent).toBe(
+      SEAT_WORDS[lang].needsSeat,
+    );
+  });
+
+  it('keeps a message nobody matched when it was due in Done', SLOW, async () => {
+    await messages('seatNobodyDue');
+    await act(() => Promise.resolve());
+
+    expect(screen.getByText(`To Guests who… ${SEATLESS}`)).toBeDefined();
+    expect(
+      screen.getByText('At 12:00 no guest matched its conditions, so it sent nothing.'),
+    ).toBeDefined();
+    expect(screen.queryByRole('button', { name: /Who it reached/u })).toBeNull();
+  });
+});
