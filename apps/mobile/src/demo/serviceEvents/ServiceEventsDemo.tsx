@@ -1,7 +1,8 @@
 import { useFocusEffect, useNavigation } from 'expo-router';
-import { type ComponentType, type ReactNode, useCallback, useEffect, useState } from 'react';
-import { BackHandler, StyleSheet } from 'react-native';
+import { type ComponentType, type ReactNode, useCallback, useState } from 'react';
+import { Platform, StyleSheet } from 'react-native';
 
+import { useSystemBack } from '../../components/useSystemBack.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
 import { Guarded } from '../kitchenStation/HeldList.tsx';
@@ -65,16 +66,7 @@ export function ServiceEventsDemo({ role, language }: { role: Role; language: La
     setPlace({ event, working: true });
   };
 
-  useEffect(() => {
-    if (!working) return;
-    const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      work?.leave();
-
-      return true;
-    });
-
-    return () => back.remove();
-  }, [working, work]);
+  useSystemBack(working && Platform.OS === 'android', () => work?.leave());
   // A swipe from the edge would close the whole demo, not one page of it.
   const navigation = useNavigation();
   useFocusEffect(
