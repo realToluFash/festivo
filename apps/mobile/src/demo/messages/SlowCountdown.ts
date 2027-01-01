@@ -31,19 +31,19 @@ export const LEFT_AFTER_SLOW_CHECK = 3;
 export const SLOW_COUNTDOWN_BOARDS: Record<SlowCountdownState, readonly [string, string]> = {
   slowSend: [
     'the check, a slow answer to Send, still open',
-    'Press Send to 96 people: the check waits 9 seconds with no number and no Cancel, then Sending in 10…, with Cancel',
+    'Press Send to 96 people: Waiting for confirmation… for 9 seconds, with no number and no Cancel, then Sending in 10…, with Cancel',
   ],
   slowSendSending: [
     'the check, a slow answer to Send, too late to cancel',
-    'Press Send to 96 people: after 14 seconds it goes straight to Sending…, never a number or Cancel',
+    'Press Send to 96 people: Waiting for confirmation… for 14 seconds, then it goes straight to Sending…, never a number or Cancel',
   ],
   slowSendSent: [
     'the check, a slow answer to Send, already sent',
-    'Press Send to 96 people: after 14 seconds it opens the sent message, never a number or Cancel',
+    'Press Send to 96 people: Waiting for confirmation… for 14 seconds, then it opens the sent message, never a number or Cancel',
   ],
   slowSendUnread: [
     'the check, a slow answer to Send, outcome not read',
-    'Press Send to 96 people: after 14 seconds Your message can no longer be cancelled. We could not load its status.; Check status finds it sent',
+    'Press Send to 96 people: Waiting for confirmation… for 14 seconds, then Your message can no longer be cancelled. We could not load its status.; Check status finds it sent',
   ],
   slowCheck: [
     'a slow Check status, still open',

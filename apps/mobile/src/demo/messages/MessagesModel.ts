@@ -2278,6 +2278,11 @@ export function answering(draft: Draft): boolean {
   return draft.step === 'check' && draft.going === 'waiting';
 }
 
+/** sc-224837: an immediate Send on its way, which Soirely has neither confirmed nor refused. */
+export function sendWaits(draft: Draft): boolean {
+  return answering(draft) && draft.chosen == null;
+}
+
 /** The message under the check is not to be changed or sent: its Send is unanswered, or unconfirmed (sc-203546). */
 export function heldAtCheck(draft: Draft): boolean {
   return answering(draft) || sendUnsure(draft);
@@ -4077,7 +4082,9 @@ export function draftLine(draft: Draft, thread: Thread | null = null, locale = '
       default:
         return thread != null && showsLatestSent(draft, thread)
           ? latestSentLine(thread, locale)
-          : say.notSentYet(toWordsOf(draft));
+          : sendWaits(draft)
+            ? W.sendWaiting
+            : say.notSentYet(toWordsOf(draft));
     }
   })();
 

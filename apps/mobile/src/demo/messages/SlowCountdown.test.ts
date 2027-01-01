@@ -12,9 +12,11 @@ import {
   ownThreads,
   reduce,
   reopenedApp,
+  sendWaits,
   startOf,
 } from './MessagesModel.ts';
 import { BODY, SUBJECT } from './MessagesSample.ts';
+import { W } from './MessagesWords.ts';
 import {
   LEFT_AFTER_SLOW_CHECK,
   SLOW_CLOSED_SECONDS,
@@ -22,7 +24,7 @@ import {
   SLOW_OPEN_SECONDS,
   type SlowCountdownState,
 } from './SlowCountdown.ts';
-import { CLOSED_UNREAD, LOOK_SECONDS } from './UnsureSend.ts';
+import { CLOSED_UNREAD, LOOK_SECONDS, UNSURE_SEND_WORDS } from './UnsureSend.ts';
 import { foundSaid } from './UnsureSendSaid.ts';
 
 const run = (m: Messages, ...actions: Action[]) => actions.reduce(reduce, m);
@@ -55,6 +57,20 @@ describe('A countdown Soirely is slow to confirm (sc-224837)', () => {
         expect(draftLine(draftOf(m), m.thread), state).not.toContain('Sending in');
         expect(reduce(m, { type: 'cancelCountdown' }), state).toEqual(m);
       }
+    }
+  });
+
+  it('says it waits for confirmation from the press of Send until the answer, in the row too, and never for a Check status', () => {
+    for (const state of SLOW_COUNTDOWN_STATES) {
+      const bySend = state.startsWith('slowSend');
+      expect(sendWaits(draftOf(startOf(state, false))), state).toBe(false);
+      for (const m of [pressed(state), ticks(pressed(state), waitOf(state) - 1)]) {
+        expect(sendWaits(draftOf(m)), state).toBe(bySend);
+        expect(draftLine(draftOf(m), m.thread), state).toBe(
+          bySend ? W.sendWaiting : UNSURE_SEND_WORDS.en.checking,
+        );
+      }
+      expect(sendWaits(draftOf(answered(state))), state).toBe(false);
     }
   });
 

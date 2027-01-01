@@ -5,7 +5,7 @@ import { moveThenSay, readOut, sayThenMove } from '../../components/ReadOut.tsx'
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import type { TextHandle } from '../../components/Text.tsx';
 import { type UnsureSeen, unsureMoment } from '../../kit/unconfirmedSend.ts';
-import type { Draft, Open } from './MessagesModel.ts';
+import { type Draft, type Open, sendWaits } from './MessagesModel.ts';
 import { W } from './MessagesWords.ts';
 import { unsureLine } from './UnsureSend.ts';
 import { foundSaid } from './UnsureSendSaid.ts';
@@ -73,11 +73,13 @@ export function useUnsureSend({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [unsure != null, looking, tries, message, shown]);
 
-  // sc-224837: a Send answered too late to cancel opens on its way or sent, with no countdown to have said so.
-  const waited = draft?.step === 'check' && draft.going === 'waiting' ? message : null;
+  // sc-224837: a Send says once that it waits. One answered too late to cancel opens on its way or sent, with no countdown to have said so.
+  const waited = draft != null && sendWaits(draft) ? message : null;
   const waitedFor = useRef(waited);
   const onAnswered = useEffectEvent((before: string | null) => {
-    if (before == null || before !== message || !shown || draft == null) return undefined;
+    if (!shown || draft == null) return undefined;
+    if (waited != null) return before === waited ? undefined : readOut(W.sendWaiting);
+    if (before == null || before !== message) return undefined;
     if (draft.step !== 'sending' && draft.step !== 'sent') return undefined;
     const said = foundSaid(draft, locale);
 
