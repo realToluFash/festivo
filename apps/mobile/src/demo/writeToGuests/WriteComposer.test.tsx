@@ -122,7 +122,7 @@ vi.mock('../coverEditor/CoverEditorKit.tsx', () => ({
   ),
 }));
 vi.mock('../BandPlace.tsx', () => ({ useBandPlace: () => ({ moving: null, spared: true }) }));
-vi.mock('../Measured.tsx', () => ({ Measured: () => null }));
+vi.mock('../../components/Measured.tsx', () => ({ Measured: () => null }));
 vi.mock('../WholeLine.tsx', () => ({ Wording: Drawn }));
 vi.mock('../FieldHint.tsx', () => ({ FieldHint: () => null }));
 vi.mock('../overviewStages/StageMarks.tsx', () => ({

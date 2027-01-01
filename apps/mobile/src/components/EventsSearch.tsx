@@ -481,6 +481,7 @@ export function EventsFilterMenu({
         mode: 'date',
         field: { date: between[end], time: '12:00' },
         opensOn: { date: calendar.today, time: '12:00' },
+        written: (day) => formatWallDay(day, locale),
         take: ({ date }) => onFilters({ ...filters, when: { ...between, [end]: date } }),
       },
       setPicking,

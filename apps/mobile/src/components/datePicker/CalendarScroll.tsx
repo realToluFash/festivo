@@ -1,9 +1,9 @@
 import { useState, useSyncExternalStore } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
 
-import { type Span } from '../writeToGuests/wholeRows.ts';
-import { StayingBar } from '../writeToGuests/WriteLayer.tsx';
-import { answering, fadesOver } from './datePickerRules.ts';
+import { answering, fadesOver } from '../../kit/datePicker.ts';
+import type { Span } from '../../kit/inSight.ts';
+import { StayingBar } from '../StayingBar.tsx';
 
 interface Scrolled {
   hear: (told: () => void) => () => void;
