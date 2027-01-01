@@ -52,10 +52,13 @@ export function QuestionsOnly({
   drafting,
   event,
   canBuy,
+  way = true,
 }: {
   drafting: AssistantDrafting;
   event: { id: string; organisationId: string };
   canBuy: boolean;
+  /** False where the floor plan's card already offers the way to more credits (sc-3996). */
+  way?: boolean;
 }) {
   const { t } = useTranslation();
 
@@ -64,13 +67,14 @@ export function QuestionsOnly({
       {drafting.backOn != null && (
         <p>{t('assistant.draftingOff', { date: backOnWords(drafting.backOn, dateLocale()) })}</p>
       )}
-      {canBuy ? (
-        <Link className="ap-pill is-secondary" to="/app/settings/plan-and-billing">
-          {t('assistant.addCredits')}
-        </Link>
-      ) : (
-        <AskOwner event={event} assistant />
-      )}
+      {way &&
+        (canBuy ? (
+          <Link className="ap-pill is-secondary" to="/app/settings/plan-and-billing">
+            {t('assistant.addCredits')}
+          </Link>
+        ) : (
+          <AskOwner event={event} assistant />
+        ))}
     </div>
   );
 }

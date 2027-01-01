@@ -3,6 +3,7 @@ import i18next from 'i18next';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { type SeatingPlan, asSeating, realtimeTopic } from '@soirely/api-client';
+import { floorCardOf } from '@soirely/domain';
 
 import { __setConfig, config } from '../../../config.ts';
 import fr from '../../../i18n/locales/fr.json';
@@ -14,7 +15,7 @@ import { deletePlanWords, sectionDeleteWords } from './SeatingArea.tsx';
 import { KeysStrip, Overlaps } from './SeatingArrange.tsx';
 import { pressedHandle } from './seatingItems.ts';
 import { keepStep, keptSteps } from './floorKept.ts';
-import { sharedNow } from './assistantShared.ts';
+import { shareFloor, sharedNow } from './assistantShared.ts';
 
 /** The status line's Undo, not the history's Undo button beside the save line (sc-5029). */
 function lineUndoOrNull(): HTMLElement | null {
@@ -37,6 +38,29 @@ function findLineUndo(): Promise<HTMLElement> {
 }
 
 afterEach(() => localStorage.removeItem('soirely:floorKept:ev_1:u_folake'));
+
+const PROPOSED_FLOOR = floorCardOf(
+  { interactionId: 'int_1', callId: 'call_1', file: 'main-hall-plan.jpg' },
+  {
+    parts: [
+      {
+        key: 'p1',
+        item: 'table',
+        kind: 'round',
+        name: 'Table 1',
+        planLabel: '',
+        seats: 10,
+        xCm: 300,
+        yCm: 300,
+        widthCm: 180,
+        lengthCm: 180,
+        rotation: 0,
+      },
+    ],
+    leftOut: [],
+    charged: { credits: 13, creditsLeft: 200, includedDraft: false },
+  },
+);
 
 const IRE = membership({ id: 'org_1', name: 'Ìrè Events' });
 
@@ -2790,6 +2814,18 @@ describe('The room to scale (sc-4007)', () => {
       await screen.findByText('Add your first table, row or seat from the bar below.'),
     ).toBeDefined();
     expect(screen.getByRole('group', { name: 'Zoom 57%' })).toBeDefined();
+  });
+
+  it('takes the first-table banner off an empty room while a floor plan’s proposal is drawn there (sc-3996)', async () => {
+    signedIn();
+    await onSeating({ 'GET /api/events/ev_1/seating-plan': () => seating(plan()) });
+    await screen.findByText('Add your first table, row or seat from the bar below.');
+
+    act(() => shareFloor('ev_1', PROPOSED_FLOOR));
+    expect(screen.queryByText('Add your first table, row or seat from the bar below.')).toBeNull();
+
+    act(() => shareFloor('ev_1', null));
+    expect(screen.getByText('Add your first table, row or seat from the bar below.')).toBeDefined();
   });
 
   it('sends nothing about the room when the plan opens, zooms and fits', async () => {
@@ -13252,6 +13288,67 @@ describe('The room’s other changes through Undo and Redo (sc-5029)', () => {
         expect(sent.find((one) => one.line.endsWith('/guests/undo'))?.body).toEqual({ moves }),
       );
       expect(keptSteps('ev_1', 'u_folake')).toEqual([]);
+    });
+  });
+
+  describe("the assistant's floor plan, accepted", () => {
+    const WORDS = 'Table 4 is in the room.';
+    const barUndo = () => document.querySelector<HTMLElement>('.st-bar [data-act="undo"]');
+
+    async function offered() {
+      signedIn();
+      await onSeating({
+        'GET /api/events/ev_1/seating-plan': () => seating(withTables(table())),
+      });
+      await screen.findByRole('button', { name: 'Table 1, round, 0 of 10 seats taken' });
+      vi.useFakeTimers();
+      const undo = vi.fn(async () => {});
+      const gone = vi.fn();
+
+      act(() => sharedNow('ev_1').bridge!.added(WORDS, undo, gone));
+      expect(barUndo()).not.toBeNull();
+      return { undo, gone };
+    }
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('offers Undo for 10 seconds, then says once that it has gone', async () => {
+      const { undo, gone } = await offered();
+
+      act(() => vi.advanceTimersByTime(9_999));
+      expect(barUndo()).not.toBeNull();
+      expect(gone).not.toHaveBeenCalled();
+
+      act(() => vi.advanceTimersByTime(1));
+      expect(barUndo()).toBeNull();
+      expect(gone).toHaveBeenCalledTimes(1);
+
+      act(() => vi.advanceTimersByTime(20_000));
+      expect(gone).toHaveBeenCalledTimes(1);
+      expect(undo).not.toHaveBeenCalled();
+    });
+
+    it('undoes on Undo, and does not say it has gone', async () => {
+      const { undo, gone } = await offered();
+
+      fireEvent.click(barUndo()!);
+      await act(() => vi.advanceTimersByTimeAsync(20_000));
+      expect(undo).toHaveBeenCalledTimes(1);
+      expect(gone).not.toHaveBeenCalled();
+    });
+
+    it('says it has gone once another message takes its place', async () => {
+      const { undo, gone } = await offered();
+
+      act(() => sharedNow('ev_1').bridge!.refuse('This change was not saved.'));
+      expect(barUndo()).toBeNull();
+      expect(gone).toHaveBeenCalledTimes(1);
+
+      act(() => vi.advanceTimersByTime(20_000));
+      expect(gone).toHaveBeenCalledTimes(1);
+      expect(undo).not.toHaveBeenCalled();
     });
   });
 

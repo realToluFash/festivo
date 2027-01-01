@@ -1222,3 +1222,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
   para la asignación común y «prefijo internacional» para el teléfono. Si cambia
   la lista del personal, confirme que no se ha añadido a nadie. Si se pierde la
   conexión, indique que se puede pulsar Añadir de nuevo sin cambiar nada.
+
+- **Proponer una distribución a partir de un plano** (sc-219893). El archivo es el
+  «plano» y lo que devuelve el asistente es la «propuesta». Esta incluye mesas y
+  elementos de la sala. Se acepta la propuesta para añadirlos y se recupera un
+  elemento descartado para volver a incluirlo en la propuesta.

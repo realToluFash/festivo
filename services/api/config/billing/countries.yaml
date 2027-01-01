@@ -1,6 +1,7 @@
 # sc-3940's per-country table: what Soirely bills in, what each country calls its tax, and how
-# prices are shown there. A row is configuration, reviewed by [ops], and never needs a code
-# change. A country with no row uses `default`.
+# prices are shown there. A row is configuration, reviewed by [ops]. A country with no row uses
+# `default`. A country sold to with a tax other than sales_tax, or shown prices before tax, is
+# also listed in apps/web/src/routes/public/pricing.ts, which pricing.test.ts beside it checks.
 #
 #   currency    ISO 4217, one of the catalogue's (USD, EUR, GBP)
 #   tax_name    vat, gst, iva or sales_tax; each client words it in the reader's language

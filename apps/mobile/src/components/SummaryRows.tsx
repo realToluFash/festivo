@@ -36,7 +36,7 @@ import { tokens } from '../theme/tokens.ts';
 import { Glyph, type GlyphName } from './Glyph.tsx';
 import { ReadOut } from './ReadOut.tsx';
 import { type MarkKind, ShapeMark } from './StatusMark.tsx';
-import { actionBox, cellBoxes, consequenceCell, labelBox } from './textActionBox.ts';
+import { actionBox, actionBoxes, cellBoxes, consequenceCell, labelBox } from './textActionBox.ts';
 
 const hidden = {
   accessibilityElementsHidden: true,
@@ -567,6 +567,7 @@ export function TextAction({
   renderMark,
   after,
   wraps = false,
+  ends = false,
   drawnAt,
   hit,
   consequence,
@@ -588,6 +589,8 @@ export function TextAction({
   renderMark?: (ink: string) => ReactNode;
   after?: GlyphName;
   wraps?: boolean;
+  /** Every line of a wrapping label ends at the right edge, for an action stacked there. */
+  ends?: boolean;
   /** The label's size already grown to the text size by the caller, drawn as it is (sc-75214). */
   drawnAt?: number | undefined;
   /** The least width and height of its tap target, where the kit's 44 is too small. */
@@ -619,6 +622,7 @@ export function TextAction({
       disabled={off}
       style={({ pressed }) => [
         ...actionBox(wraps, busy),
+        ends && actionBoxes.ends,
         hit != null && { minWidth: hit, minHeight: hit },
         pressed && !busy && styles.pressed,
       ]}
@@ -641,6 +645,7 @@ export function TextAction({
           figures && styles.figures,
           onFill && styles.onFill,
           labelBox(wraps),
+          ends && actionBoxes.endsLabel,
           drawnAt != null && { lineHeight: Math.ceil(drawnAt * LABEL_LINE) },
         ]}
       >
