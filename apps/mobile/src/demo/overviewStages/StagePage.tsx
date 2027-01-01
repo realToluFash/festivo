@@ -3,6 +3,9 @@ import { useState } from 'react';
 import { StyleSheet, type ViewInstance } from 'react-native';
 
 import { Behind } from '../Behind.tsx';
+import { sampleEvent } from '../events/EventsSample.ts';
+import { GuestAnswersProvider, GuestAnswersRow } from '../events/GuestAnswers.tsx';
+import { useGuestAnswers } from '../events/GuestAnswersContext.ts';
 import { EventsShell } from '../events/Route.tsx';
 import type { Choice } from '../guestList/guestListRules.ts';
 import { OverviewPageScreen, type Ways } from '../overviewHome/OverviewHomeScreen.tsx';
@@ -14,6 +17,7 @@ import type { StageState } from './overviewStagesRules.ts';
 import { type Told, VIEWER, VIEWER_LOOKING } from './overviewStagesSample.ts';
 import {
   type Switch,
+  answeredIn,
   arrive,
   eventOf,
   keepVisit,
@@ -63,6 +67,8 @@ interface PageProps {
   /** The event it is a page of, where the link names one. */
   event?: string | null;
   forms?: FormsStart;
+  /** sc-224230's sample state, where the link names one. */
+  answers?: string | undefined;
 }
 
 export function StagePage(props: PageProps) {
@@ -76,18 +82,46 @@ export function StagePage(props: PageProps) {
 
   return viewer ? (
     <EventsShell looking={VIEWER_LOOKING}>
-      <Page {...props} />
+      <Answered {...props} />
     </EventsShell>
   ) : (
     <EventsShell>
-      <Page {...props} />
+      <Answered {...props} />
     </EventsShell>
+  );
+}
+
+/** sc-224230: what the host has answered for every guest stands over the page that opens it. */
+function Answered(props: PageProps) {
+  const { page, state, event = null, answers } = props;
+  const [{ told, kept: left }] = useState(() => {
+    const visit = visitNow();
+    const found = toldFor(visit, state, event);
+
+    return { told: found, kept: visit.answers[found.event.id] };
+  });
+  if (page !== 'settings') return <Page {...props} />;
+  const named =
+    event == null || event === told.event.id ? told.event : (sampleEvent(event) ?? told.event);
+
+  return (
+    <GuestAnswersProvider
+      start={answers}
+      event={named}
+      kept={answers == null ? left : undefined}
+      canChange={told.reader.edits}
+      onPairs={(pairs) => keepVisit(answeredIn(visitNow(), told.event.id, pairs))}
+    >
+      <Page {...props} />
+    </GuestAnswersProvider>
   );
 }
 
 function Page({ page, state, event = null, forms: from }: PageProps) {
   const told = toldFor(useVisit(), state, event);
   const { id } = told.event;
+  const answers = useGuestAnswers();
+  const answering = answers != null && (answers.now.open || answers.now.draft != null);
   const [start] = useState(() => switchesOf(visitNow(), id, told.reader));
   const { openForm, forms, covered, dated, fromTop, datesRef } = useEventForms(
     told,
@@ -100,7 +134,7 @@ function Page({ page, state, event = null, forms: from }: PageProps) {
 
   return (
     <>
-      <Behind covered={covered} style={styles.fill}>
+      <Behind covered={covered || answering} style={styles.fill}>
         <OverviewPageScreen
           page={page}
           shown={pageShownOf(told)}
@@ -113,6 +147,7 @@ function Page({ page, state, event = null, forms: from }: PageProps) {
           notice={dated}
           fromTop={fromTop}
           datesRef={datesRef}
+          toGuests={<GuestAnswersRow />}
         />
       </Behind>
       {forms}

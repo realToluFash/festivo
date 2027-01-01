@@ -70,6 +70,10 @@ vi.mock('../Behind.tsx', () => ({
     return children;
   },
 }));
+vi.mock('../events/GuestAnswers.tsx', () => ({
+  GuestAnswersProvider: ({ children }: { children: ReactNode }) => children,
+  GuestAnswersRow: () => null,
+}));
 vi.mock('../events/Route.tsx', () => ({
   EventsShell: ({ children }: { children: ReactNode }) => children,
 }));

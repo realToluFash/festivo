@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react';
 
 import type { Rest } from '../addingGuests/addingGuestsRest.ts';
 import type { Unsure } from '../addingGuests/addingGuestsUnsure.ts';
+import type { Pair } from '../events/GuestAnswersModel.ts';
 import type { Guests } from '../events/GuestCounts.ts';
 import { guestsAlone, guestsFrom, peopleOf, seatsFrom } from '../guestList/eventGuests.ts';
 import { type Guest, type ListPlace, startFor, stateOf } from '../guestList/guestListRules.ts';
@@ -69,6 +70,8 @@ export interface Visit {
   list?: FromList;
   events: Readonly<Record<string, Seen>>;
   switches: Readonly<Record<string, Switches>>;
+  /** What a host has answered for every guest, once the event's settings have shown it. */
+  answers: Readonly<Record<string, readonly Pair[]>>;
   service: Readonly<Record<string, readonly RoomTable[]>>;
   /** Only the lists somebody has changed: any other is made from its event's counts. */
   lists: Readonly<Record<string, readonly Guest[]>>;
@@ -91,6 +94,7 @@ export const NO_VISIT: Visit = {
   now: null,
   events: {},
   switches: {},
+  answers: {},
   service: {},
   lists: {},
   plans: {},
@@ -106,6 +110,7 @@ export const NO_VISIT: Visit = {
 const PARTS = [
   'events',
   'switches',
+  'answers',
   'service',
   'lists',
   'plans',
@@ -214,6 +219,10 @@ export function switched(
       : { ...was, muted: on ? [...others, reader.id] : others };
 
   return { ...visit, switches: { ...visit.switches, [id]: next } };
+}
+
+export function answeredIn(visit: Visit, id: string, answers: readonly Pair[]): Visit {
+  return { ...visit, answers: { ...visit.answers, [id]: answers } };
 }
 
 export function tablesOf(visit: Visit, id: string): readonly RoomTable[] | null {

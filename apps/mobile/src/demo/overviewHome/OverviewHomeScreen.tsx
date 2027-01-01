@@ -234,6 +234,7 @@ export function OverviewPageScreen({
   notice = null,
   fromTop = 0,
   datesRef,
+  toGuests = null,
 }: {
   page: OverviewPage;
   shown: PageShown;
@@ -244,6 +245,8 @@ export function OverviewPageScreen({
   fromTop?: number;
   /** The Dates row, once it no longer opens. */
   datesRef?: Ref<ViewInstance>;
+  /** What every guest is shown, under Guests can write. */
+  toGuests?: ReactNode;
 }) {
   const { kind } = useLayout();
   const beside = kind !== 'phone';
@@ -252,7 +255,7 @@ export function OverviewPageScreen({
       ? peopleCards(shown, ways)
       : page === 'about'
         ? aboutCards(shown, ways, datesRef)
-        : settingsCards(shown, switches);
+        : settingsCards(shown, switches, toGuests);
 
   return (
     <PatternPage back="Overview" fromTop={fromTop}>
@@ -522,7 +525,11 @@ function aboutCards(
   };
 }
 
-function settingsCards({ edits, manage, flows }: PageShown, switches: Switches): Halves {
+function settingsCards(
+  { edits, manage, flows }: PageShown,
+  switches: Switches,
+  toGuests: ReactNode,
+): Halves {
   return {
     first: (
       <>
@@ -543,6 +550,7 @@ function settingsCards({ edits, manage, flows }: PageShown, switches: Switches):
               testID="demo.overviewHome.settings.guestsCanWrite"
             />
           )}
+          {toGuests}
         </SectionCard>
         <SectionCard heading="Just for you">
           <SwitchRow

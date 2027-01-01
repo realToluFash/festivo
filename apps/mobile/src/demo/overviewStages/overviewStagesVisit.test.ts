@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
+import { FIVE_PAIRS } from '../events/GuestAnswersModel.ts';
 import { type RoomTable, done, roomSeed, take } from '../service/ServiceRoomModel.ts';
 import { STAGE_STATES, cover, undoCover } from './overviewStagesRules.ts';
 import { BARS, MANAGER, TOLD, VIEWER, staged, wentLive } from './overviewStagesSample.ts';
 import {
   NO_VISIT,
+  answeredIn,
   arrive,
   arrived,
   beginAgain,
@@ -49,6 +51,14 @@ function table3(tables: readonly RoomTable[]) {
 }
 
 describe('a visit keeps its work, by event', () => {
+  it('keeps what a host answered for its own event until the visit begins again (sc-224230)', () => {
+    const visit = answeredIn(begun('planning'), WEDDING, FIVE_PAIRS);
+
+    expect(visit.answers[WEDDING]).toBe(FIVE_PAIRS);
+    expect(visit.answers[GALA]).toBeUndefined();
+    expect(arrived(visit, 'planning', null).visit.answers).toEqual({});
+  });
+
   it('starts again when a state is opened by its own link, with nothing kept for any event', () => {
     const { told, bar } = coveredBar();
     const worked = served(

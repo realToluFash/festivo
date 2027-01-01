@@ -1,5 +1,4 @@
 import { useGuestAnswers } from './GuestAnswersContext.ts';
-import { GuestAnswersRow } from './GuestAnswers.tsx';
 import { type Milestone, formattingLocale, takesCardStep, wallDay } from '@soirely/domain';
 import { getLocales } from 'expo-localization';
 import { type Href, router } from 'expo-router';
@@ -1765,7 +1764,6 @@ function GuestsPage({ write, onWrite }: { write: WriteSwitch; onWrite: () => voi
           <AlertLine text={lines.alert} />
         </View>
       )}
-      <GuestAnswersRow />
     </Section>
   );
 }

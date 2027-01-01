@@ -11,16 +11,16 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AlertLine } from '../../components/AlertLine.tsx';
-import { LineIcon } from '../../components/AccountCard.tsx';
 import { EventNotice } from '../../components/EventNotice.tsx';
 import { FocusNav, type FocusVerb } from '../../components/FocusNav.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { useKeysUp } from '../../components/keyboardWatch.ts';
 import { useShellLayout } from '../../components/settingsShell.ts';
-import { Row, TextAction } from '../../components/Summary.tsx';
+import { TextAction } from '../../components/Summary.tsx';
 import { Text, type TextHandle } from '../../components/Text.tsx';
 import { DOCKED_SHEET_WIDTH } from '../../kit/sheet.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { TapRow } from '../pagePattern/PagePatternParts.tsx';
 import { GuestAnswersContext, useGuestAnswers } from './GuestAnswersContext.ts';
 import { AnswerWords, EventLine, NARROW, RemoveAsk } from './GuestAnswersParts.tsx';
 import {
@@ -66,14 +66,29 @@ interface Hands {
 export function GuestAnswersProvider({
   start,
   event,
+  kept,
+  canChange = true,
+  onPairs,
   children,
 }: {
   start: string | undefined;
   event: SampleEvent | null;
+  /** The pairs as they were left, for a page that comes and goes over the same event. */
+  kept?: readonly Pair[] | undefined;
+  canChange?: boolean;
+  onPairs?: (pairs: readonly Pair[]) => void;
   children: ReactNode;
 }) {
   const GA = useWords();
-  const [now, setNow] = useState(() => answersStart(start));
+  const [now, setNow] = useState(() => {
+    const begun = answersStart(start);
+
+    return {
+      ...begun,
+      pairs: kept ?? begun.pairs,
+      canChange: begun.canChange && canChange,
+    };
+  });
   const told = useRef<((words: string) => void) | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -102,6 +117,11 @@ export function GuestAnswersProvider({
     );
     timer.current = setTimeout(() => setNow(removed), ANSWER_MS);
   };
+  const { pairs, load } = now;
+  useEffect(() => {
+    if (load === 'ready') onPairs?.(pairs);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pairs, load]);
   const use = useMemo(
     () => ({
       now,
@@ -475,31 +495,24 @@ function Removing({ now, setNow, onRemove, event }: Hands) {
   );
 }
 
-/** Overview's row under Guests can write. */
+/** Event settings' row under Guests can write, in the Guests' page card. */
 export function GuestAnswersRow() {
   const GA = useWords();
   const use = useGuestAnswers();
   if (use == null) return null;
   const { now, open } = use;
-  const line =
+  const value =
     now.load === 'loading'
       ? GA.loading
       : now.load === 'failed'
-        ? undefined
+        ? ''
         : now.pairs.length === 0
           ? GA.empty
           : GA.count(now.pairs.length, MOST_PAIRS);
 
   return (
     <View>
-      <Row
-        title={GA.title}
-        line={line}
-        lead={<LineIcon name="info" />}
-        opens
-        onPress={open}
-        testID="answers.row"
-      />
+      <TapRow glyph="info" label={GA.title} value={value} onPress={open} testID="answers.row" />
       {now.load === 'failed' && <AlertLine text={GA.failed} />}
     </View>
   );
