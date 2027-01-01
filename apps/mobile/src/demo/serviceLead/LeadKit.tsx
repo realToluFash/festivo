@@ -101,8 +101,8 @@ export function DiscRow({
   );
 }
 
-export const CountDisc = ({ of }: { of: CountKey }) => (
-  <StageDisc glyph={COUNTS[of].glyph} colour={COUNTS[of].colour} />
+export const CountDisc = ({ of, words }: { of: CountKey; words?: number }) => (
+  <StageDisc glyph={COUNTS[of].glyph} colour={COUNTS[of].colour} words={words} />
 );
 
 /** How many there are of each, as shares of one bar. */

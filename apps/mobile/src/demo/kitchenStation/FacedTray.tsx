@@ -14,7 +14,7 @@ import {
   useStacked,
 } from '../overviewStages/StageMarks.tsx';
 import { BOARD, jewelFill } from '../overviewStages/overviewStagesTokens.ts';
-import { Card, Hair, INK2, VIOLET } from '../serviceNext/NextKit.tsx';
+import { Beside, Card, Hair, INK2, VIOLET } from '../serviceNext/NextKit.tsx';
 import { hourOf } from '../serviceNext/nextWords.ts';
 import { Wording } from '../WholeLine.tsx';
 import { useSpeech } from '../writeToGuests/WriteSpeech.tsx';
@@ -193,11 +193,13 @@ function Plate({ plate }: { plate: FacedPlate }) {
 
   return (
     <View style={styles.plate}>
-      <View style={[styles.disc, { width: disc, height: disc, borderRadius: disc / 2 }]}>
-        <Words size={14} line={1} weight="bold" figures>
-          {String(plate.position)}
-        </Words>
-      </View>
+      <Beside words={big ? 19 : 17} mark={disc}>
+        <View style={[styles.disc, { width: disc, height: disc, borderRadius: disc / 2 }]}>
+          <Words size={14} line={1} weight="bold" figures>
+            {String(plate.position)}
+          </Words>
+        </View>
+      </Beside>
       <View style={[styles.grow, styles.plateWords]}>
         <Words size={big ? 19 : 17} weight="semibold" ink={INK2} figures>
           {[seatName(speech, plate), plate.variant].filter((one) => one != null).join(' · ')}
@@ -267,7 +269,9 @@ function Printed({ words }: { words: string }) {
 
   return (
     <View style={styles.printed} importantForAccessibility="no-hide-descendants">
-      <Mark name="printer" size={mark} ink={INK2} weight={2.2} />
+      <Beside words={14} mark={mark}>
+        <Mark name="printer" size={mark} ink={INK2} weight={2.2} />
+      </Beside>
       <Words size={14} ink={INK2} figures style={styles.shrink}>
         {words}
       </Words>
@@ -283,7 +287,9 @@ function PrintFailed({ words }: { words: string }) {
       style={[styles.failed, jewelFill('ruby')]}
       importantForAccessibility="no-hide-descendants"
     >
-      <Mark name="warn" size={mark} ink={tokens.colorInkOnDark} weight={2.4} />
+      <Beside words={13} line={1.25} mark={mark}>
+        <Mark name="warn" size={mark} ink={tokens.colorInkOnDark} weight={2.4} />
+      </Beside>
       <PillWords
         size={13}
         line={1.25}

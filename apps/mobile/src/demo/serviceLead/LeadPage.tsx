@@ -22,7 +22,7 @@ import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { Pressable } from '../pressedRow.tsx';
 import { ServiceTabBar } from '../serviceNext/NextFoot.tsx';
 import { FreshLine, Opening, TopLine } from '../serviceNext/NextHead.tsx';
-import { Card, INK2, Strip, useLanding } from '../serviceNext/NextKit.tsx';
+import { Beside, Card, INK2, Strip, useLanding } from '../serviceNext/NextKit.tsx';
 import { type ListHandle, NextList } from '../serviceNext/NextList.tsx';
 import { usePress } from '../serviceNext/PressZone.tsx';
 import { Wording } from '../WholeLine.tsx';
@@ -277,7 +277,9 @@ function NotStarted() {
 
   return (
     <View style={styles.notStarted} accessible testID="lead.fresh">
-      <Mark name="hourglass" size={mark} ink={INK2} weight={2.2} />
+      <Beside words={14} line={1.4} mark={mark}>
+        <Mark name="hourglass" size={mark} ink={INK2} weight={2.2} />
+      </Beside>
       <Words size={14} line={1.4} weight="semibold" style={styles.shrink}>
         {t('service.fresh.notStarted')}
       </Words>

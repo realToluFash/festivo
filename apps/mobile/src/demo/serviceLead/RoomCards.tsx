@@ -27,7 +27,7 @@ import {
 } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { Pressable } from '../pressedRow.tsx';
-import { Card, Hair, Heard, INK2, StageDisc, useLanding } from '../serviceNext/NextKit.tsx';
+import { Beside, Card, Hair, Heard, INK2, StageDisc, useLanding } from '../serviceNext/NextKit.tsx';
 import { spoken } from '../serviceNext/nextWords.ts';
 import { usePress } from '../serviceNext/PressZone.tsx';
 import type { Speech } from '../writeToGuests/writeWords.ts';
@@ -68,7 +68,7 @@ export function TableState({ table, size = 13 }: { table: FloorTable; size?: num
 
   return (
     <View style={styles.state}>
-      <StageDisc {...look} />
+      <StageDisc {...look} words={size} />
       <Words size={size} line={1.3} weight="semibold" figures style={styles.stateWord}>
         {stateWord(speech, table)}
       </Words>
@@ -94,7 +94,9 @@ function Extras({ floor, table }: { floor: FloorRead; table: FloorTable }) {
 
   return lines.map(({ glyph, word, ink }) => (
     <View key={glyph} style={styles.extra}>
-      <Mark name={glyph} size={mark} ink={ink} weight={2.4} />
+      <Beside words={13} mark={mark}>
+        <Mark name={glyph} size={mark} ink={ink} weight={2.4} />
+      </Beside>
       <Words size={13} line={1.3} weight="semibold" ink={ink} figures style={styles.shrink}>
         {word}
       </Words>
@@ -271,16 +273,20 @@ function Key({ floor }: { floor: FloorRead }) {
       <View style={styles.keyLines}>
         {keyWords(floorTables(floor)).map((word) => (
           <View key={word} style={styles.keyLine} accessible>
-            <StageDisc {...LOOKS[word]} size={16} />
+            <StageDisc {...LOOKS[word]} size={16} words={13} />
             {line(keyLine(i18n.t, word, floor.room?.behindAfter))}
           </View>
         ))}
         <View style={styles.keyLine} accessible>
-          <Mark name="message" size={mark} ink={tokens.colorInk} weight={2.4} />
+          <Beside words={13} mark={mark}>
+            <Mark name="message" size={mark} ink={tokens.colorInk} weight={2.4} />
+          </Beside>
           {line(t(KEY_REQUEST))}
         </View>
         <View style={styles.keyLine} accessible>
-          <Mark name="flag" size={mark} ink={SAID_RED} weight={2.4} />
+          <Beside words={13} mark={mark}>
+            <Mark name="flag" size={mark} ink={SAID_RED} weight={2.4} />
+          </Beside>
           {line(t(KEY_FLAGGED))}
         </View>
       </View>

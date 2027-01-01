@@ -750,7 +750,7 @@ export function panelOf(world: World): RunOutPanelRead | null {
     Number(isFlagged(b.flags)) - Number(isFlagged(a.flags)) ||
     a.table.localeCompare(b.table, 'en', { numeric: true }) ||
     a.seat - b.seat;
-  const waiting = choosing(world).toSorted(byFlagThenSeat);
+  const waiting = choosing(world).sort(byFlagThenSeat);
   const free = waiting.filter((guest) => guest.askedAt == null);
   const plain = free.filter((guest) => !isFlagged(guest.flags)).length;
 

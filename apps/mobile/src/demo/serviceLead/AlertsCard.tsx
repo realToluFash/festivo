@@ -186,7 +186,7 @@ function Row({
       ]}
       testID={`lead.alert.${alert.id}`}
     >
-      <StageDisc glyph={glyph} colour={colour} size={36} />
+      <StageDisc glyph={glyph} colour={colour} size={36} words={across ? undefined : 16} />
       <View style={styles.words} onLayout={({ nativeEvent }) => setWide(nativeEvent.layout.width)}>
         <Wording size={16} line={1.3} weight="semibold" figures accessible>
           {title}
