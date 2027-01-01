@@ -1052,7 +1052,6 @@ export interface Clearance {
   drawnOf: DrawnOf;
   /** Below 50%, where words grow past the gaps between items, only the items themselves are kept clear. */
   zoomedOut?: boolean;
-  /** Whether every room feature would still have a spot for its name. */
   namesKept?: (mine: readonly Box[]) => boolean;
   /** Whether the host can see it all where it lands, and how far from the pointer that can be. */
   sight?: { reach: number; sees: (mine: readonly Box[]) => boolean };
