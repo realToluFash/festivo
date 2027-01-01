@@ -48,7 +48,7 @@ describe('read-only after Enterprise ends (sc-222725)', () => {
   });
 
   it.each(['ended', 'endedNotSold', 'endedRead', 'endedNone'])(
-    'opens New event from Events in %s, refuses it on save and keeps what was typed',
+    'opens an empty New event from Events in %s',
     async (state) => {
       await opened(`read-only?state=${state}`);
       fireEvent.click(screen.getByRole('link', { name: 'New event' }));

@@ -26,7 +26,6 @@ import { legalLang } from './legal.ts';
 import { MessageRates } from './MessageRates.tsx';
 import {
   ORG_COUNTRY,
-  isEnded,
   RATES_WORDS,
   type RatesStart,
   type World,
@@ -44,6 +43,7 @@ import {
   type Row,
   type Rule,
   type Sample,
+  isEnded,
   periodRange,
   riseLines,
   rowsOf,

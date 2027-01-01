@@ -428,7 +428,9 @@ function PlanBox({
           <li key={line}>{line}</li>
         ))}
       </ul>
-      {step === 'talk' && <TalkStep lang={lang} locale={locale} talk={talk} onTalk={onTalk} />}
+      {step === 'talk' && (
+        <TalkStep called={called} lang={lang} locale={locale} talk={talk} onTalk={onTalk} />
+      )}
       {step === 'upgrade' && (
         <button type="button" className="button button-primary cp-go" onClick={onUpgrade}>
           {w.upgrade}
@@ -485,11 +487,13 @@ function TalkStep({
   lang,
   locale,
   talk,
+  called,
   onTalk,
 }: {
   lang: Lang;
   locale: string;
   talk: Talk;
+  called: string;
   onTalk: (talk: Talk) => void;
 }) {
   const w = COMPARE_WORDS[lang];
@@ -541,7 +545,7 @@ function TalkStep({
 
   return (
     <>
-      <p className="cp-talk-line">{w.talkLine}</p>
+      <p className="cp-talk-line">{w.talkLine.replace(ORG, called)}</p>
       <button
         type="button"
         className={sending ? 'button button-primary cp-go is-busy' : 'button button-primary cp-go'}
