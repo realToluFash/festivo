@@ -1134,7 +1134,7 @@ export function useScreenScrollView(
   const follow = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const { contentOffset, layoutMeasurement } = event.nativeEvent;
     offset.current = contentOffset.y;
-    if (holdOfflineScroll) band.onScroll(event);
+    band.onScroll(event);
     screenScroll.scrolled.forEach((scrolled) => scrolled(contentOffset.y));
     const asked = scrollAsked(askedTo.current, contentOffset.y);
     if (asked) askedTo.current = null;

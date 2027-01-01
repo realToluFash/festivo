@@ -458,6 +458,82 @@ it.each([
   }
 });
 
+it.each([
+  ['android', 'Screen', Screen],
+  ['android', 'ScrollColumn', ScrollColumn],
+  ['ios', 'Screen', Screen],
+  ['ios', 'ScrollColumn', ScrollColumn],
+] as const)(
+  'holds an upright %s %s from where it was scrolled on its side (sc-188919)',
+  async (os, _, Page) => {
+    const previousOS = Platform.OS;
+    Platform.OS = os;
+    nativeRecovery.available = os === 'android';
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const scrollTo = vi.fn();
+    const scrollProps = () => renderScrollView.mock.lastCall![0];
+    const open = async () => {
+      const root = createRoot(document.createElement('div'));
+      const measure = measureOfflineBand();
+      const turn = async (expected: boolean, inset?: number) => {
+        await act(() =>
+          root.render(
+            createElement(
+              OfflineBandMeasure.Provider,
+              {
+                value: { measure, expected, drawn: expected, ...(inset != null && { inset }) },
+              },
+              jsx(Page, { holdOfflineScroll: true, children: 'Leave' }),
+            ),
+          ),
+        );
+        const { ref } = scrollProps() as { ref?: { current: unknown } };
+        ref!.current = { scrollTo };
+      };
+      const scroll = (y: number) =>
+        act(() => {
+          scrollProps().onScroll?.({
+            nativeEvent: {
+              contentOffset: { x: 0, y },
+              contentSize: { width: 402, height: 2400 },
+              layoutMeasurement: { width: 402, height: 600 },
+            },
+          } as Parameters<NonNullable<ScrollViewProps['onScroll']>>[0]);
+        });
+      return { root, measure, turn, scroll };
+    };
+    const before = await open();
+    const during = await open();
+
+    try {
+      await before.turn(false);
+      await before.scroll(300);
+      await before.turn(false, 0);
+      await before.scroll(900);
+      await before.turn(false);
+      await before.turn(true);
+      await act(() => before.measure.resize(57));
+      expect(scrollTo).toHaveBeenLastCalledWith({ y: 957, animated: false });
+
+      scrollTo.mockClear();
+      await during.turn(false);
+      await during.scroll(300);
+      await during.turn(true, 57);
+      await during.scroll(957);
+      await during.turn(true);
+      await act(() => during.measure.resize(57));
+      expect(scrollTo).toHaveBeenLastCalledWith({ y: 957, animated: false });
+    } finally {
+      await act(() => before.root.unmount());
+      await act(() => during.root.unmount());
+      renderScrollView.mockClear();
+      nativeRecovery.available = false;
+      Platform.OS = previousOS;
+      vi.unstubAllGlobals();
+    }
+  },
+);
+
 it.each(['ios', 'android'] as const)(
   'holds a Settings pane at the top on %s and leaves room to scroll by the band',
   async (os) => {

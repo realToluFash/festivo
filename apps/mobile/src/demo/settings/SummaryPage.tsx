@@ -170,7 +170,7 @@ export function SummaryPage({
       }
       onScroll={(event) => {
         if (anchored) anchor.onScroll(event);
-        else hold.onScroll(event);
+        hold.onScroll(event);
         onScroll?.(event);
       }}
       scrollEventThrottle={anchored ? 16 : 64}

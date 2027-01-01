@@ -345,25 +345,30 @@ export function useBandHold(
     [hold],
   );
 
-  const onScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
-    const y = contentOffset.y;
-    const height = layoutMeasurement.height;
-    const growth = height - (lastScrollViewport.current ?? height);
-    // The viewport can grow and clamp the scroll offset before the band reports its removal.
-    if (
-      viewport.current != null &&
-      growth > 0 &&
-      y < offset.current &&
-      Math.abs(y - Math.max(0, contentSize.height - height)) < 1
-    ) {
-      clamp.current = { offset: offset.current, growth };
-    } else if (y !== offset.current || growth !== 0) {
-      clamp.current = null;
-    }
-    lastScrollViewport.current = height;
-    offset.current = y;
-  }, []);
+  const spacer = frame?.inset ?? 0;
+  const onScroll = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+      // A tablet turned upright loses the spacer, and this hold then adds the band's height itself.
+      const y = spacer > 0 ? Math.max(0, contentOffset.y - spacer) : contentOffset.y;
+      const height = layoutMeasurement.height;
+      const growth = height - (lastScrollViewport.current ?? height);
+      // The viewport can grow and clamp the scroll offset before the band reports its removal.
+      if (
+        viewport.current != null &&
+        growth > 0 &&
+        y < offset.current &&
+        Math.abs(y - Math.max(0, contentSize.height - spacer - height)) < 1
+      ) {
+        clamp.current = { offset: offset.current, growth };
+      } else if (y !== offset.current || growth !== 0) {
+        clamp.current = null;
+      }
+      lastScrollViewport.current = height;
+      offset.current = y;
+    },
+    [spacer],
+  );
 
   const onContentSize = useCallback((_width: number, height: number) => {
     content.current = height;
