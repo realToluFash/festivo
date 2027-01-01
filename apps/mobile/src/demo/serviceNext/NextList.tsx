@@ -102,9 +102,6 @@ export function NextList({
   const scroll = useRef<ScrollViewInstance>(null);
   const waiting = useRef<(() => void)[]>([]);
   // Animated lets go of the device's list with each drawing, and has it again only after what is in the list has settled.
-  const keep = useCallback((node: ScrollViewInstance | null) => {
-    if (node != null) scroll.current = node;
-  }, []);
   useLayoutEffect(() => {
     waiting.current.splice(0).forEach((move) => move());
   });
@@ -176,7 +173,7 @@ export function NextList({
   return (
     <List.Provider value={list}>
       <Animated.ScrollView
-        ref={keep as never}
+        ref={scroll}
         style={style}
         contentContainerStyle={[content, { paddingBottom: foot }]}
         contentOffset={{ x: 0, y: from }}
