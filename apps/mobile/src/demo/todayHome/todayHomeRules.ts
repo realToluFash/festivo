@@ -70,9 +70,8 @@ export const endingBy = (events: readonly HomeEvent[], now: Date, to: Date): Hom
 export function endsAlsoLive(events: readonly HomeEvent[], now: Date, to: Date): HomeEvent | null {
   const others = alsoLiveOf(events, now);
   if (others.length === 0 || alsoLiveOf(events, to).length > 0) return null;
-  const ending = endingBy(events, now, to);
 
-  return others.filter((event) => ending.includes(event)).at(-1) ?? ending[0] ?? null;
+  return others.filter((event) => over(event, to)).at(-1) ?? leadOf(events, now);
 }
 
 export type Group = 'overdue' | 'soon' | 'later';

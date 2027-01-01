@@ -441,6 +441,10 @@ describe('what is live beside the event that leads (sc-203809)', () => {
     expect(endsAlsoLive([lead, ends], before, after)).toBe(ends);
     expect(endsAlsoLive([lead, ends, stays], before, after)).toBeNull();
     expect(endsAlsoLive([ends, stays], before, after)).toBe(ends);
+
+    const draft = { ...ends, id: 'draft', draft: true };
+    const brief = until('brief', '2026-11-05T20:59:45Z', '2026-11-05T20:59:55Z');
+    expect(endsAlsoLive([draft, brief, ends, stays], before, after)).toBe(ends);
   });
 });
 

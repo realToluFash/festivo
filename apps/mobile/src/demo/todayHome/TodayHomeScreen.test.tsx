@@ -381,6 +381,20 @@ describe('the other live event, from over Now (sc-203809)', () => {
       ['fr', 'L’événement Ire Events open evening est terminé.'],
       ['pt', 'Ire Events open evening terminou.'],
     ] as const;
+    const ends = [
+      ...words.map(
+        ([language, said]) => ['otherEnding', language, said, 'Adaeze & Tunde'] as const,
+      ),
+      ['leadEnding', 'en', 'Nkem’s book launch has ended.', 'Ire Events open evening'],
+      ['leadEnding', 'es', 'Nkem’s book launch ha terminado.', 'Ire Events open evening'],
+      [
+        'leadEnding',
+        'fr',
+        'L’événement Nkem’s book launch est terminé.',
+        'Ire Events open evening',
+      ],
+      ['leadEnding', 'pt', 'Nkem’s book launch terminou.', 'Ire Events open evening'],
+    ] as const;
 
     it.each(words)(
       'takes a screen reader on it to the heading once (%s)',
@@ -399,10 +413,10 @@ describe('the other live event, from over Now (sc-203809)', () => {
       },
     );
 
-    it.each(words)(
-      'takes a screen reader on Also live down to the heading once (%s)',
-      async (language, said) => {
-        opensLive('otherEnding', undefined, language);
+    it.each(ends)(
+      'takes a screen reader on Also live down to the heading once (%s, %s)',
+      async (state, language, said, leads) => {
+        opensLive(state, undefined, language);
         page.reads = drawn('also');
         await runsOn(20_000);
         expect(page.went).toEqual([900 - 90 - 58 - 8]);
@@ -415,6 +429,7 @@ describe('the other live event, from over Now (sc-203809)', () => {
         expect(page.focused.mock.calls.map(([to]) => to)).toEqual([drawn('events')]);
         expect(page.said).toEqual([said]);
         expect(drawn('also')).toBeNull();
+        expect(drawn('now')?.textContent).toContain(leads);
         await runsOn(60_000);
         expect(page.focused).toHaveBeenCalledOnce();
         expect(page.said).toHaveLength(1);
