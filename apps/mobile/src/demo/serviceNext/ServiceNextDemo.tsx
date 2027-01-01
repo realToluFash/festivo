@@ -4,12 +4,13 @@ import { StyleSheet, View } from 'react-native';
 import { moveThenSay, readOut } from '../../components/ReadOut.tsx';
 import { moveFocusBack } from '../../components/screenReaderFocus.ts';
 import { useShellLayout } from '../../components/settingsShell.ts';
+import { useSystemBack } from '../../components/useSystemBack.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
 import { Words } from '../overviewStages/StageMarks.tsx';
 import { StageToast } from '../overviewStages/StageToast.tsx';
 import { Pressable } from '../pressedRow.tsx';
-import { useLayerBack } from '../useLayerBack.ts';
+import { useEscape } from '../useLayerBack.ts';
 import { useCoverStatusBar } from '../Welcome.tsx';
 import { SpeechProvider, useSpeech } from '../writeToGuests/WriteSpeech.tsx';
 import type { Language } from '../writeToGuests/writeWords.ts';
@@ -194,8 +195,9 @@ function Waiter({ state }: { state: StateKey }) {
     answer: (guest, choice) => press((was) => answer(was, guest, choice), { on: 'answer', guest }),
   };
 
-  const asking = phone && now.ask != null;
-  useLayerBack(asking, acts.closeAsk);
+  // On its side the question covers the tray alone, and Android's Back still leaves the page.
+  useSystemBack(phone && now.ask != null, acts.closeAsk);
+  useEscape(layout !== 'portrait' && now.ask != null, acts.closeAsk);
 
   const [listed, ...rest] = run.turns;
   const world = listed ?? turnAfter(run);

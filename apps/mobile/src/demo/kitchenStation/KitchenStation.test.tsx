@@ -12,6 +12,7 @@ import type { StateKey } from './stationStates.ts';
 
 const parts = vi.hoisted(() => () => import('../serviceForTests.tsx'));
 vi.mock('react-native', () => import('../laidOutForTests.tsx'));
+vi.mock('expo-router', async () => (await parts()).router);
 vi.mock('react-native-svg', async () => (await parts()).svg);
 vi.mock('react-native-safe-area-context', async () => (await parts()).safeArea);
 vi.mock('../../components/settingsShell.ts', async () => (await parts()).settingsShell);

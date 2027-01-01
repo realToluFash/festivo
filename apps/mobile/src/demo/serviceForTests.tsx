@@ -67,6 +67,9 @@ export const layerHooks = {
   useArrival: none,
   useRise: () => 0,
 };
+export const router = {
+  useFocusEffect: (run: () => undefined | (() => void)) => useEffect(run, [run]),
+};
 export const demoScreen = { goBack: nothing };
 export const welcome = { useCoverStatusBar: nothing };
 export const pressedRow = { Pressable };
