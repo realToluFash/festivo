@@ -9,7 +9,14 @@ import { tokens } from '../../theme/tokens.ts';
 import { MoreFade } from '../automaticMessages/AutomaticParts.tsx';
 import { NoticeCard } from '../guestPage/GuestPageParts.tsx';
 import { useArrival } from '../layerHooks.ts';
-import { Chevron, Mark, Words, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
+import {
+  AtFirstLine,
+  Chevron,
+  Mark,
+  Words,
+  useMarkSize,
+  useStacked,
+} from '../overviewStages/StageMarks.tsx';
 import { BOARD, tileFill } from '../overviewStages/overviewStagesTokens.ts';
 import { Pressable } from '../pressedRow.tsx';
 import { Beside, Card, Choice, Hair, INK2 } from '../serviceNext/NextKit.tsx';
@@ -349,25 +356,27 @@ function Answer({
       accessibilityState={{ checked: on, disabled: off }}
       testID={testID}
     >
-      <View
-        style={[
-          styles.ring,
-          { width: side, height: side, borderRadius: side / 2 },
-          on && styles.ringOn,
-          off && styles.ringOff,
-        ]}
-      >
-        {on && (
-          <View
-            style={{
-              width: dot,
-              height: dot,
-              borderRadius: dot / 2,
-              backgroundColor: tokens.colorAccent,
-            }}
-          />
-        )}
-      </View>
+      <AtFirstLine on words={17} mark={side}>
+        <View
+          style={[
+            styles.ring,
+            { width: side, height: side, borderRadius: side / 2 },
+            on && styles.ringOn,
+            off && styles.ringOff,
+          ]}
+        >
+          {on && (
+            <View
+              style={{
+                width: dot,
+                height: dot,
+                borderRadius: dot / 2,
+                backgroundColor: tokens.colorAccent,
+              }}
+            />
+          )}
+        </View>
+      </AtFirstLine>
       <View style={[styles.grow, styles.answerWords]}>
         <Words
           size={17}
