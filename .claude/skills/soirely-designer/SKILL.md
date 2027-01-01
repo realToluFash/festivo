@@ -70,19 +70,22 @@ desktop web board.
 
 ### The owner's run with no argument draws the list
 
-The manager draws the list by itself as well, one story at a time, oldest first: it starts a
-background session (`claude --bg`, which has the `Artifact` tool) under ux's account with the
-story's prompt, and stops it once `sq ux drawn sc-N` takes the story off the list. A story
-that fails twice stays on the list for this run.
+The manager draws the list by itself as well, one story at a time, those the design lead sent
+back first and then the oldest. It starts a background session (`claude --bg`, which has the
+`Artifact` tool) under ux's account with the story's prompt, and the session ends itself with
+one of two commands: `sq ux drawn sc-N`, which takes the story off the list, or
+`sq ux not-drawn sc-N --text "<why>"`, which leaves it there, undrawn, until it has a new
+prompt. It never ends on a question: it asks on the story, then ends. A story that fails
+twice stays on the list for this run.
 
 The unattended ux run cannot draw, so it lists what it could not draw with `sq ux to-draw`
 (below). When the owner runs `/soirely-designer` with no argument and that list is not
 empty, this run draws the list and does nothing else: no inbox, no comments, no sweep, and
 no routine scheduled, since the unattended run does those.
 
-1. `sq ux drawings` prints the list, oldest first, each story with its prompt. Leave the
-   one marked as being drawn by sq.
-2. Take them one at a time, oldest first. Hand each prompt, word for word, to its own
+1. `sq ux drawings` prints the list in the order to draw it, each story with its prompt.
+   Leave the one marked as being drawn by sq.
+2. Take them one at a time, in that order. Hand each prompt, word for word, to its own
    `general-purpose` agent with the `Agent` tool, and tell it to follow this skill from
    section 3 on for that one story, to answer no comment, and to end with
    `sq ux drawn sc-N` once the story's Design section links the artboard. Wait for it to
@@ -92,7 +95,8 @@ no routine scheduled, since the unattended run does those.
    long the list is.
 4. When `sq ux drawings` says nothing to draw, report those lines and stop.
 
-A story the agent could not finish stays on the list; say why in its line. A story named
+A story the agent could not finish stays on the list: it ends with `sq ux not-drawn sc-N` and
+why, which goes in its line. A story named
 in the argument (`/soirely-designer sc-56`) is drawn in this session as before.
 
 **Always on.** A run started by hand ends by scheduling this role's three-minute routine
@@ -186,7 +190,8 @@ EOF
 
 The prompt is all the session it is pasted into will have, so it stands on its own: name
 the page, the screens and every state rather than pointing back at this run. Listing
-the story again replaces its prompt. Leave the story in `In Design`: the session that
+the story again replaces its prompt, and `sq`, which stops after two failed tries, tries it
+afresh. Leave the story in `In Design`: the session that
 draws it sends it to `Design Review`. Never say a story is drawn when it is only listed.
 
 `/soirely-designer sc-56` draws what that story needs. `/soirely-designer 27` takes an
@@ -340,7 +345,9 @@ otherwise have to invent, and writing it down is what stops three people inventi
 three ways. "Where they disagree" is where the AC wins — say so, and leave the AC alone.
 
 A story drawn from the owner's list comes off it once its Design section links the
-artboard: `sq ux drawn sc-N`.
+artboard: `sq ux drawn sc-N`. One that could not be drawn is marked with what stopped it,
+`sq ux not-drawn sc-N`; your next run finds the reason in its notes, and lists the story
+again with a new prompt once it is settled.
 
 ## 8. Send it to be reviewed
 

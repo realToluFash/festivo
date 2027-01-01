@@ -285,6 +285,21 @@ def drawn(c, a):
     return f"sc-{story_id} is off the list to draw"
 
 
+def not_drawn(c, a):
+    """A drawing that cannot be made ends here, rather than on a question nobody answers."""
+    guard(c, "not-drawn")
+    story_id = story_number(a.story)
+    why = " ".join((a.text or "").split())
+    if not why:
+        raise Refused("say what stopped it, and what would let it be drawn, with --text")
+    if story_id not in {d["story_id"] for d in store.drawings(c.db)}:
+        return f"sc-{story_id} was not on the list to draw"
+    store.hold_drawing(c.db, story_id, why)
+    store.add_note(c.db, c.role, story_id, f"Not drawn: {why}")
+    return (f"sc-{story_id} stays on the list, not drawn again until `sq ux to-draw` gives it "
+            "a new prompt")
+
+
 # Moving and labelling
 
 
