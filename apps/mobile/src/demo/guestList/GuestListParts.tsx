@@ -980,6 +980,7 @@ export function EmptyCard({
   wide,
   compact = false,
   adds,
+  contactsNote,
   onWay,
   onFirst,
 }: {
@@ -987,6 +988,8 @@ export function EmptyCard({
   /** Under a notice, the draft line or Open check-in on a phone, so that Add guest is above the tab bar as the page opens. */
   compact?: boolean;
   adds: boolean;
+  /** What is said of From contacts on the empty list, where it is not the phone’s own picker. */
+  contactsNote?: string | undefined;
   onWay: (way: 'add' | 'contacts' | 'paste') => void;
   /** Add guest as it is laid out, or the whole message for a member who cannot add. */
   onFirst?: (event: LayoutChangeEvent) => void;
@@ -1085,12 +1088,12 @@ export function EmptyCard({
                 </Words>
               </Pressable>
             </View>
-            <View style={[styles.emptyNote, measure]}>
+            <View style={[styles.emptyNote, measure]} testID="demo.guestList.empty.note">
               <View style={styles.emptyNoteMark}>
                 <Glyph name="lock" size={small} ink={SECONDARY} weight={2.2} />
               </View>
               <Words size={13} line={1.4} ink={SECONDARY} style={styles.shrink}>
-                {WORDS.emptyNote}
+                {contactsNote ?? WORDS.emptyNote}
               </Words>
             </View>
           </View>
