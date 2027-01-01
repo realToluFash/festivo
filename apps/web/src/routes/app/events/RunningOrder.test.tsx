@@ -357,6 +357,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   shareSchedule('e1', null);
   shareScheduleBridge('e1', null);
@@ -419,6 +420,8 @@ describe('asking from Schedule (sc-3995)', () => {
 
   it('shows Questions only with drafting off, and no chips', async () => {
     spies({ tools: [], drafting: { ...DRAFTING, on: false, backOn: '2027-01-01' } });
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-06-15T12:00:00Z'));
     await open();
 
     expect(
