@@ -148,7 +148,7 @@ export function useAutomaticPage(
     if (!isMessage(landed.key) && landed.trouble != null) {
       if (landed.seen) showUnsaved(landed.key, true);
       if (!isInChannels(flow, landed.key)) {
-        if (landed.seen) readOut(unsavedWords(t, landed.key, landed.on));
+        if (landed.seen) readOut(unsavedWords(t, landed.key, landed.on, landed.trouble));
         return;
       }
     }

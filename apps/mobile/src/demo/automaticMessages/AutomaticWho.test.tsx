@@ -939,7 +939,7 @@ describe('the review of a resend', () => {
       await wait(SAVED_MS);
       const card = there(`${REVIEW}.card`);
       const change = there(`${REVIEW}.change`);
-      expect(device.said).toEqual(['No guests can receive this message. Nothing was sent.']);
+      expect(device.said).toEqual(['Nothing was sent. No guests can receive this message.']);
       expect(words(NOTICE)).toBe(device.said[0]);
       expect(words(`${REVIEW}.chosen`)).toBe('Selected channels: Email and SMS');
       expect([...card.querySelectorAll('button')]).toEqual([change]);
