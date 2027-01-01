@@ -140,6 +140,16 @@ describe('where a screen reader goes after a press', () => {
     expect(landsOn(last, answer(last, 'remi', null), { on: 'answer', guest: 'remi' })).toBe('told');
   });
 
+  it('leaves a question closed by an ordinary answer without saying an earlier refusal again', () => {
+    const late = answer(state('lead-chose'), 'remi', null);
+    const pressed: Pressed = { on: 'answer', guest: 'eleven-six' };
+    const closed = answer(late, 'eleven-six', 'curry');
+
+    expect(closed.ask).toBeNull();
+    expect(wordsAfter(en, late, closed, pressed)).toBeNull();
+    expect(landsOn(late, closed, pressed)).not.toBe('told');
+  });
+
   it('goes nowhere when the press did nothing', () => {
     const now = state('on-its-way');
 

@@ -2,6 +2,7 @@ import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import type { OrganisationEvent } from '@soirely/api-client';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { StyleSheet } from 'react-native';
 
 import { AppFrame } from '../../../src/components/AppFrame.tsx';
 import { BellInPane } from '../../../src/components/BellButton.tsx';
@@ -23,6 +24,7 @@ import { useServerNow } from '../../../src/kit/serverNow.ts';
 import { useLayout } from '../../../src/layout/useLayout.ts';
 import { NOT_OFFLINE, type ScreenOffline } from '../../../src/offline.ts';
 import { useSignedIn } from '../../../src/signedIn.ts';
+import { tokens } from '../../../src/theme/tokens.ts';
 
 /** Every milestone on the event, opened from Coming up's All dates (sc-3624); inside the event, so Overview is current; with its band and Refreshing… (sc-27086). */
 export default function EventDates() {
@@ -80,7 +82,7 @@ export default function EventDates() {
       <Screen
         edges={bodyEdges(kind)}
         topUnderBand={bare && upright ? 18 : undefined}
-        contentStyle={pushedBody(kind)}
+        contentStyle={{ ...pushedBody(kind), ...(bare && upright ? styles.bareUpright : null) }}
       >
         {!phone && (
           <PushedBack
@@ -107,3 +109,7 @@ export default function EventDates() {
     </AppFrame>
   );
 }
+
+const styles = StyleSheet.create({
+  bareUpright: { paddingTop: tokens.spaceXl },
+});

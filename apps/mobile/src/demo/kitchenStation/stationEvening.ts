@@ -10,7 +10,17 @@ import type {
 } from '@soirely/api-client';
 import type { ItemMark, ItemState, ServiceFlags } from '@soirely/domain';
 
-import { CHIDI, FIRED, HOT, IFEOMA, MAIN, PASS, SADE, at } from '../serviceNext/nextEvening.ts';
+import {
+  CHIDI,
+  FIRED,
+  HOT,
+  IFEOMA,
+  MAIN,
+  PASS,
+  SADE,
+  WEDDING,
+  at,
+} from '../serviceNext/nextEvening.ts';
 
 export { at };
 
@@ -370,7 +380,7 @@ export function stationsFor(you: string): KitchenStationsRead {
   const yours = WALK.filter(({ id }) => PEOPLE[id] === you).map(({ id }) => id);
 
   return {
-    event: 'Adaeze & Tunde’s wedding',
+    event: WEDDING,
     you,
     yours: yours[0] ?? null,
     allYours: [...yours],
