@@ -55,6 +55,12 @@ from a folder the designer builds with `scripts/ux-review.mjs`, because Codex ca
 artifact. Shortcut's GitHub link moves a story to Ready For Dev when a `ux/` branch is pushed
 or merged; sq undoes that from every design state but Demo Passed, so neither skips a review.
 
+**Two epics are drawn by the owner's own design session**: App presentation uplift (190493)
+and Soirely Guest app (221885), `OWNER_DRAWS` in `roles.py`. Nothing on their stories wakes
+`ux`: not a state, a `[ux]` comment, a finding on a demo's pull request or the list to draw.
+The unattended designer had drawn the same screens twice (1 Jan 2027). A demo there that the
+lead passes is still merged by sq. Every other role works on those stories as on any.
+
 ## Why each one
 
 **Needs Design and Ready For Dev split To Do.** Today To Do is queued by the product

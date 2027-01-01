@@ -92,6 +92,9 @@ A refusal with a resend button. Added as AC bullet 6. Rejected a fresh screen: i
 the address the person typed.
 ```
 
+- **`[ux]` on App presentation uplift (190493) or Soirely Guest app (221885)** wakes nobody:
+  the owner's design session draws those epics and reads the comment there. Do not wait on a
+  reply within a run, and do not ask again elsewhere.
 - **Answer only your part.** A comment tagged `[pm] [ux]` gets one reply from each role.
 - **Act before you reply.** If the answer changes an AC bullet, an artboard or the code,
   change it first and say in the reply that you did. An answer that only lives in a comment

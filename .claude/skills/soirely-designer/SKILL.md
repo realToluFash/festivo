@@ -122,6 +122,12 @@ truly need its full text again. Pick out the ones that need design:
 - a story in `Failed QA` whose report blames a screen against the artboards, which QA
   tags `[ux]`.
 
+**Two epics are not yours in an unattended run**: App presentation uplift (190493) and
+Soirely Guest app (221885). The owner's own design session draws them, and answers the
+`[ux]` comments and pull request findings on their stories. sq offers you nothing there, so
+draw, build, edit and answer nothing on them, whatever a comment elsewhere asks. The owner's
+session finds the comments waiting for it at the end of `sq ux queue`.
+
 **`Needs Design` is your queue.** The product manager moves a story there once its AC is
 settled and it needs a screen, and a developer sends one back when its demo is missing or
 lacks a state. Each story then goes through two reviews by the design lead, `[uxr]`
