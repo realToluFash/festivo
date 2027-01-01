@@ -105,6 +105,7 @@ const WORDED = (key: string, values?: Record<string, string | number>): string =
 
 /** sc-222725: New event while the organisation is read-only. The page holds the refusal and the links out of it. */
 export interface FormGate {
+  organisation: string;
   typed: NewTyped;
   refuses: boolean;
   onRefused: () => void;
@@ -617,7 +618,7 @@ export function NewEventForm({
             placeholder={N.currencyBlank}
             choices={CURRENCY_CHOICES}
             error={shown.currency}
-            help={currencyHelp(from, N.defaultsHint(ORGANISATION))}
+            help={currencyHelp(from, N.defaultsHint(gate?.organisation ?? ORGANISATION))}
             off={busy}
             onChange={(currency) => change({ currency })}
           />
