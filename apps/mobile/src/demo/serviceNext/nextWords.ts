@@ -14,6 +14,7 @@ interface StoryWords {
   seatSaid: (table: string, seat: string) => string;
   stage: string;
   onIt: string;
+  you: string;
   opened: string;
   nobody: string;
 }
@@ -28,6 +29,7 @@ const STORY: Record<Language, StoryWords> = {
     seatSaid: (table, seat) => `${table}, seat ${seat}`,
     stage: 'Stage',
     onIt: 'On it',
+    you: 'You',
     opened: 'Opened',
     nobody: 'Nobody',
   },
@@ -39,6 +41,7 @@ const STORY: Record<Language, StoryWords> = {
     seatSaid: (table, seat) => `${table}, asiento ${seat}`,
     stage: 'Estado',
     onIt: 'A cargo',
+    you: 'Usted',
     opened: 'Abierta',
     nobody: 'Nadie',
   },
@@ -50,6 +53,7 @@ const STORY: Record<Language, StoryWords> = {
     seatSaid: (table, seat) => `${table}, place ${seat}`,
     stage: 'État',
     onIt: 'Responsable',
+    you: 'Vous',
     opened: 'Ouverte',
     nobody: 'Personne',
   },
@@ -61,6 +65,7 @@ const STORY: Record<Language, StoryWords> = {
     seatSaid: (table, seat) => `${table}, lugar ${seat}`,
     stage: 'Estado',
     onIt: 'Responsável',
+    you: 'Você',
     opened: 'Aberto',
     nobody: 'Ninguém',
   },

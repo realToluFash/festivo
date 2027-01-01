@@ -671,11 +671,7 @@ export function RequestCard({
       <FactTiles>
         <FactTile glyph="person" label={story.onIt}>
           <Words size={15} weight="semibold">
-            {request.takenBy == null
-              ? story.nobody
-              : yours
-                ? t('eventPeople.you')
-                : request.takenBy.name}
+            {request.takenBy == null ? story.nobody : yours ? story.you : request.takenBy.name}
           </Words>
         </FactTile>
         <FactTile glyph="clock" label={story.opened}>
