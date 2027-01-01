@@ -968,6 +968,12 @@ describe('Long rows inside the card from 641 to 720 px (sc-220062)', () => {
     expect(cssRule('.ro-table tr.is-lit td:first-child', SHEET)).toContain('inset 3px 0 0');
   });
 
+  it('keeps Move’s focus ring within the 3px beside it, up to 41rem (sc-223248)', () => {
+    const tight = mediaBlock('(40rem < width <= 41rem)', SHEET);
+    const ring = cssRule('.ro-fit:has(.ro-course):has(.ro-grip) .ro-grip', tight);
+    expect(ring).toMatch(/--deskRing:\s*0 0 0 2px var\(--colorAccent\),\s*0 0 0 3px /u);
+  });
+
   it('leaves a card with a course and no Move as it was, up to 41rem', () => {
     const tight = mediaBlock('(40rem < width <= 41rem)', SHEET);
     const cards = tight.match(/\.ro-fit[^\s{]*/gu) ?? [];
