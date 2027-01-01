@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { DatesLoad, EventNeed } from '../kit/eventNeeds.ts';
+import type { ConversationCountsRead, DatesLoad, EventNeed } from '../kit/eventNeeds.ts';
 import type { CardStep, DayTile } from '../kit/eventsList.ts';
 import { EventCard } from './EventCard.tsx';
 import { EventNeedsCard } from './EventNeeds.tsx';
@@ -146,13 +146,17 @@ function drawCard(step: CardStep, tiles: DayTile[] | null = null, onOpen?: () =>
   );
 }
 
-function drawNeeds(rows: readonly EventNeed[] = [], dates: DatesLoad = 'loaded') {
+function drawNeeds(
+  rows: readonly EventNeed[] = [],
+  dates: DatesLoad = 'loaded',
+  messages: ConversationCountsRead | null = null,
+) {
   const nothing = () => undefined;
   return renderToStaticMarkup(
     <EventNeedsCard
       dates={dates}
       rows={rows}
-      messages={null}
+      messages={messages}
       onRetryDates={nothing}
       onRetryMessages={nothing}
       onOpenMessages={nothing}
@@ -214,6 +218,27 @@ describe('the Needs you heading is one TalkBack stop (sc-223540)', () => {
 
     expect(heading()).toMatchObject({ accessibilityRole: 'header', accessibilityLabel: said });
     expect(drawn).toContain(`<div data-hidden="true">todayScreen.needsYou|${count}</div>`);
+  });
+});
+
+describe('the Needs you status is a TalkBack stop after the heading (sc-223540)', () => {
+  const unread = (failed: boolean): ConversationCountsRead => ({ counts: null, failed });
+
+  it.each([
+    ['nothing needs you', 'loaded', null, 'todayScreen.nothingNeedsYou'],
+    ['the dates loading', 'loading', null, 'timeline.loading'],
+    ['the dates failed', 'failed', null, 'timeline.failed'],
+    ['the messages loading', 'loaded', unread(false), 'eventMessages.overviewLoading'],
+    ['the messages failed', 'loaded', unread(true), 'eventMessages.overviewFailed'],
+  ] as const)('leaves no words for the card to say first: %s', (_, dates, messages, status) => {
+    const drawn = drawNeeds([], dates, messages);
+    const stops = native.views.filter((props) => props['screenReaderFocusable'] === true);
+
+    expect(stops.map((props) => props['accessibilityLabel'])).toEqual([
+      'todayScreen.needsYou',
+      status,
+    ]);
+    expect(drawn.replaceAll(/<div data-hidden="true">.*?<\/div>/gu, '')).toBe('');
   });
 });
 
