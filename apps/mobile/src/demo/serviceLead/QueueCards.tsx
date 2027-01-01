@@ -18,6 +18,7 @@ import { Guarded } from '../kitchenStation/HeldList.tsx';
 import { Chevron, Mark, Words, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
 import { Pressable } from '../pressedRow.tsx';
 import {
+  Beside,
   Card,
   CardHead,
   Hair,
@@ -152,11 +153,13 @@ function Person({ name, title, line }: { name: string | null; title: string; lin
   return (
     <Heard said={spoken([title, line])} style={styles.person}>
       {name == null ? (
-        <View style={[styles.disc, { width: side, height: side, borderRadius: side / 2 }]}>
-          <Mark name="userX" size={mark} ink={tokens.colorInk} weight={2.2} />
-        </View>
+        <Beside words={15} mark={side}>
+          <View style={[styles.disc, { width: side, height: side, borderRadius: side / 2 }]}>
+            <Mark name="userX" size={mark} ink={tokens.colorInk} weight={2.2} />
+          </View>
+        </Beside>
       ) : (
-        <PersonDisc name={name} size={36} />
+        <PersonDisc name={name} size={36} words={15} />
       )}
       <View style={styles.personWords}>
         <Words size={15} line={1.3} weight="semibold">
@@ -484,28 +487,30 @@ function PlaceDisc({ number, look }: { number: number | null; look: 'quiet' | 'n
   const quiet = look === 'quiet';
 
   return (
-    <View
-      style={[
-        styles.disc,
-        { width: side, height: side, borderRadius: side / 2 },
-        look === 'next' && styles.discNext,
-        look === 'picked' && styles.discPicked,
-      ]}
-    >
-      {number != null && (
-        <Words
-          size={16}
-          line={1.1}
-          weight="bold"
-          figures
-          ink={quiet ? tokens.colorInk : tokens.colorInkOnDark}
-          maxFontSizeMultiplier={1.6}
-          importantForAccessibility="no"
-        >
-          {String(number)}
-        </Words>
-      )}
-    </View>
+    <Beside words={16} mark={side}>
+      <View
+        style={[
+          styles.disc,
+          { width: side, height: side, borderRadius: side / 2 },
+          look === 'next' && styles.discNext,
+          look === 'picked' && styles.discPicked,
+        ]}
+      >
+        {number != null && (
+          <Words
+            size={16}
+            line={1.1}
+            weight="bold"
+            figures
+            ink={quiet ? tokens.colorInk : tokens.colorInkOnDark}
+            maxFontSizeMultiplier={1.6}
+            importantForAccessibility="no"
+          >
+            {String(number)}
+          </Words>
+        )}
+      </View>
+    </Beside>
   );
 }
 

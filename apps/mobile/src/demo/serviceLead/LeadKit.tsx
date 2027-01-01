@@ -13,7 +13,7 @@ import {
 } from '../overviewStages/StageMarks.tsx';
 import { BOARD, JEWELS, tileFill } from '../overviewStages/overviewStagesTokens.ts';
 import { Pressable } from '../pressedRow.tsx';
-import { INK2, KITCHEN_BLUE, StageDisc, VIOLET } from '../serviceNext/NextKit.tsx';
+import { Beside, INK2, KITCHEN_BLUE, StageDisc, VIOLET } from '../serviceNext/NextKit.tsx';
 import { usePress } from '../serviceNext/PressZone.tsx';
 import type { CountKey } from '../../kit/runOutWords.ts';
 
@@ -67,17 +67,29 @@ export function CountPill({ count, colour = TOPAZ }: { count: number; colour?: s
   );
 }
 
-export function PersonDisc({ name, size = 28 }: { name: string; size?: number }) {
+export function PersonDisc({
+  name,
+  size = 28,
+  words,
+  inset = 0,
+}: {
+  name: string;
+  size?: number;
+  words: number;
+  inset?: number;
+}) {
   const side = useMarkSize(size);
 
   return (
-    <View
-      style={[styles.person, { width: side, height: side, borderRadius: side / 2 }]}
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-    >
-      <Initials name={name} size={size > 30 ? 13 : 12} weight="bold" />
-    </View>
+    <Beside words={words} mark={side} inset={inset}>
+      <View
+        style={[styles.person, { width: side, height: side, borderRadius: side / 2 }]}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
+        <Initials name={name} size={size > 30 ? 13 : 12} weight="bold" />
+      </View>
+    </Beside>
   );
 }
 
@@ -200,7 +212,11 @@ export function OptionRow({
         </Words>
         {line != null && (
           <View style={styles.optionLine}>
-            {locked && <Mark name="lock" size={lock} ink={INK2} weight={2.2} />}
+            {locked && (
+              <Beside words={13} line={1.35} mark={lock}>
+                <Mark name="lock" size={lock} ink={INK2} weight={2.2} />
+              </Beside>
+            )}
             <Words size={13} line={1.35} ink={INK2} figures style={styles.shrink}>
               {line}
             </Words>
