@@ -230,10 +230,24 @@
   }
 }
 
-/* The face stays, named to a screen reader, and opens the list of who is here; the line repeating it goes. */
+/* The face stays, named to a screen reader, and opens the list of who is here; the line repeating it goes. The list hangs from the header band, as the faces wrap to its left edge when there are many. */
 @media (40rem < width <= 56rem) {
   .st-faces + .st-presence-line {
     display: none;
+  }
+
+  .st-top {
+    position: relative;
+  }
+
+  .st-top .st-presence {
+    position: static;
+  }
+
+  .st-presence .st-on-plan {
+    top: 100%;
+    right: var(--spaceLg);
+    left: auto;
   }
 }
 
