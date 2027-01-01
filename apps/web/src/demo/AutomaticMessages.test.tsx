@@ -218,8 +218,10 @@ describe('The way in from the Messages list (sc-3974, #107681)', () => {
     await open('notLoaded');
     expect(within(pane()).getByRole('alert').textContent).toContain('The messages did not load.');
     expect(screen.queryByRole('switch')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Automatic messages' })).toBeTruthy();
     fireEvent.click(within(pane()).getByRole('button', { name: 'Try again' }));
     expect(screen.queryByRole('alert')).toBeNull();
+    expect(autoRow()).toBeTruthy();
     expect(toggle('Reminders to answer')).toBeTruthy();
     expect(document.activeElement?.id).toBe('am-auto');
   });
