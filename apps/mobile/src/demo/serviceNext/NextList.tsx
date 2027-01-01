@@ -64,7 +64,6 @@ interface Moving extends Pick<ReturnType<typeof watched>, 'at' | 'watch'> {
   settled: (move: () => void) => void;
   y: Animated.Value;
   by: (down: number) => void;
-  /** How far down the whole list something in it is, or null before it is there. */
   topOf: (node: ViewInstance | null) => number | null;
   into: (node: ViewInstance | null, sight: { covered: number; aboveKeys: boolean }) => void;
 }
