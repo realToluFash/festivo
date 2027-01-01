@@ -23,7 +23,7 @@ import type { DuplicateRun, Starts } from '../../kit/eventDuplicate.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { dateTitle } from '../../kit/dateTitle.ts';
 import { MomentBox, type Picking, PickerLayer, pick } from '../datePicker/MomentPick.tsx';
-import { type CopyOver, GW, copyLists, copyProblem, createdLine } from './DuplicateGuests.ts';
+import { type CopyOver, copyLists, copyProblem, createdLine } from './DuplicateGuests.ts';
 import { zoneCityOf } from './readableLabels.ts';
 
 type Opener = RefObject<ScreenReaderTarget | null>;
@@ -80,7 +80,7 @@ export function DuplicateGuestsScreen({
   onBack: () => void;
   testID: string;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { starts, status, error } = run;
   const [picking, setPicking] = useState<Picking | null>(null);
   const date = useRef<ViewInstance>(null);
@@ -88,7 +88,7 @@ export function DuplicateGuestsScreen({
   const busy = status === 'creating' || status === 'created';
   const gap = useShellLayout() === 'phone' ? tokens.spaceXl : tokens.spaceLg;
   const startsLabel = t('eventDuplicate.starts');
-  const lists = copyLists(guests != null && ticked, guests ?? 0, t);
+  const lists = copyLists(guests != null && ticked, guests ?? 0, t, i18n.language);
   const city = zoneCityOf(event.timeZone);
   const choose = (mode: 'date' | 'time') =>
     pick(
@@ -210,17 +210,17 @@ export function DuplicateGuestsScreen({
           onPress={onTick}
           accessibilityRole="checkbox"
           accessibilityState={{ checked: ticked, disabled: busy }}
-          accessibilityLabel={GW.copyGuests(guests)}
-          accessibilityHint={GW.copyGuestsHint}
+          accessibilityLabel={t('eventDuplicate.copyGuests', { count: guests })}
+          accessibilityHint={t('eventDuplicate.copyGuestsHint')}
           testID={`${testID}.guests`}
         >
           <CheckMark on={ticked} />
           <View style={styles.grow}>
             <Text size={15.5} weight="semibold" accessible={false} style={styles.lines}>
-              {GW.copyGuests(guests)}
+              {t('eventDuplicate.copyGuests', { count: guests })}
             </Text>
             <Text size={14} accessible={false} style={[styles.secondary, styles.said]}>
-              {GW.copyGuestsHint}
+              {t('eventDuplicate.copyGuestsHint')}
             </Text>
           </View>
         </Pressable>

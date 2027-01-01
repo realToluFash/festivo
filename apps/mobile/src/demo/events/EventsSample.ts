@@ -404,9 +404,30 @@ export const OPEN_EVENING: SampleEvent = {
   photo: false,
 };
 
+/** In no list: a second wedding a planner could take for the first (sc-224230). */
+const TWIN_WEDDING: SampleEvent = {
+  ...OPEN_EVENING,
+  id: 'evt-wed-twin',
+  name: 'Adaeze & Tobi’s wedding',
+  type: 'wedding',
+  venue: venue('Larkspur Hall', '3 Tallow Yard, London E2', 'London'),
+  startsAt: '2026-11-28T15:00:00Z',
+  endsAt: '2026-11-28T23:00:00Z',
+  hosts: ['Adaeze Eze', 'Tobi Lawal'],
+};
+
+/** In no list: a name that has to give way to its date (sc-224230). */
+const LONG_WEDDING: SampleEvent = {
+  ...TWIN_WEDDING,
+  id: 'evt-wed-long',
+  name: 'Oluwadamilola & Bartholomew’s wedding weekend at Wrenfield House and Gardens',
+};
+
 export function sampleEvent(id: string | undefined): SampleEvent | null {
   return (
-    [...EVENTS, REUNION, DOOR_WEDDING, DINER, OPEN_EVENING].find((event) => event.id === id) ?? null
+    [...EVENTS, REUNION, DOOR_WEDDING, DINER, OPEN_EVENING, TWIN_WEDDING, LONG_WEDDING].find(
+      (event) => event.id === id,
+    ) ?? null
   );
 }
 

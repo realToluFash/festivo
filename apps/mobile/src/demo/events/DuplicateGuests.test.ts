@@ -6,7 +6,6 @@ import { peopleOn } from '../guests/GuestsModel.ts';
 import {
   COPY_CEILING,
   COPY_PLAN,
-  GW,
   WEDDING_LIST,
   copyLists,
   copyProblem,
@@ -15,6 +14,7 @@ import {
   guestCopyStart,
   guestsOn,
   guestsToCopy,
+  notCopiedAnswers,
 } from './DuplicateGuests.ts';
 
 const HOST = ['events.read', 'events.create', 'events.manage', 'guests.manage'];
@@ -32,11 +32,6 @@ describe('Also copy the guest list (sc-101394)', () => {
     expect(guestsOn('evt-wed-4', peopleOn('evt-wed-4'))).toBe(WEDDING_LIST.guests);
     expect(peopleOn('evt-wed-4')).toBe(WEDDING_LIST.people);
     expect(guestsOn('evt-draft-4', peopleOn('evt-draft-4'))).toBe(12);
-  });
-
-  it('says its count in a plural family', () => {
-    expect(GW.copyGuests(1)).toBe('Also copy the guest list (1 guest)');
-    expect(GW.copyGuests(1280)).toBe('Also copy the guest list (1,280 guests)');
   });
 
   it('is off by default, and on in the ticked states', () => {
@@ -66,7 +61,7 @@ describe('Also copy the guest list (sc-101394)', () => {
       'eventDuplicate.notCopiedGuests',
       'eventDuplicate.notCopiedReplies',
       'eventDuplicate.notCopiedHappened',
-      GW.notCopiedAnswers,
+      notCopiedAnswers(),
     ]);
     expect(copyLists(false, 128, t).copied).toEqual([
       'eventDuplicate.copiedName',
@@ -81,9 +76,12 @@ describe('Also copy the guest list (sc-101394)', () => {
 
   it('ticked, names the guests copied and no longer Guests as not copied', () => {
     const lists = copyLists(true, 128, t);
-    expect(lists.copied.at(-1)).toBe('128 guests: names, contact details and companions');
+    expect(lists.copied.at(-1)).toBe('eventDuplicate.copiedGuests');
     expect(lists.notCopied).not.toContain('eventDuplicate.notCopiedGuests');
-    expect(lists.notCopied.slice(-2)).toEqual([GW.notCopiedGuestList, GW.notCopiedAnswers]);
+    expect(lists.notCopied.slice(-2)).toEqual([
+      'eventDuplicate.notCopiedGuestList',
+      notCopiedAnswers('en'),
+    ]);
   });
 
   it('joins the count the answer gave to the app’s line, and leaves it alone unticked', () => {

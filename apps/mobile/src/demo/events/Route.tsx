@@ -300,7 +300,11 @@ export function EventRoute() {
         ? { looking: AT_READ }
         : {})}
     >
-      <GuestAnswersProvider key={params.answers ?? ''} start={params.answers}>
+      <GuestAnswersProvider
+        key={params.answers ?? ''}
+        start={params.answers}
+        event={sampleEvent(params.id)}
+      >
         <EventScreen
           key={`${params.id ?? ''}:${state ?? ''}:${area ?? ''}:${messages ?? ''}:${auto ?? ''}:${seating ?? ''}:${guests ?? ''}:${budget ?? ''}:${costs ?? ''}:${staff ?? ''}:${briefing ?? ''}:${shift ?? ''}:${people ?? ''}:${from ?? ''}:${origin ?? ''}:${share ?? ''}:${kitchen ?? ''}`}
           id={params.id}

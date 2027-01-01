@@ -37,21 +37,26 @@ export function copyProblem(over: CopyOver, people: number): ApiError {
 
 const figure = (count: number) => count.toLocaleString('en-GB');
 
-/** The web's five eventDuplicate keys in English: the app's catalogues have none of them yet, and the developer adds all four locales from the web's. */
+/** What the app says once a copy with guests is made, in English: no catalogue has it. */
 export const GW = {
-  copyGuests: (count: number) =>
-    `Also copy the guest list (${figure(count)} ${count === 1 ? 'guest' : 'guests'})`,
-  copyGuestsHint: 'Replies are not copied, and nobody is invited or contacted.',
-  copiedGuests: (count: number) =>
-    count === 1
-      ? `${figure(count)} guest: name, contact details and companions`
-      : `${figure(count)} guests: names, contact details and companions`,
-  /** sc-224230: a copy starts with no questions and answers. */
-  notCopiedAnswers: 'Questions and answers on the guests’ page',
-  notCopiedGuestList:
-    'Replies, invitations, invitation links, check-ins, meal choices, seating, messages and history',
   guestsCopied: (count: number) =>
     `${figure(count)} ${count === 1 ? 'guest' : 'guests'} copied. Nobody was invited or contacted.`,
+};
+
+/** sc-224230: a copy starts with no questions and answers. l10n's row in sc-224699, until the catalogues have it. */
+const NOT_COPIED_ANSWERS = {
+  en: 'Questions and answers on the guests’ page',
+  es: 'Preguntas y respuestas en la página de los invitados',
+  fr: 'Questions et réponses sur la page des invités',
+  pt: 'Perguntas e respostas na página dos convidados',
+};
+
+export const notCopiedAnswers = (language = 'en'): string => {
+  const key = language.slice(0, 2);
+
+  return Object.hasOwn(NOT_COPIED_ANSWERS, key)
+    ? NOT_COPIED_ANSWERS[key as keyof typeof NOT_COPIED_ANSWERS]
+    : NOT_COPIED_ANSWERS.en;
 };
 
 /** The box's count, or null when it is not shown: no guest left on the list, or no Create events with guests.manage. */
@@ -69,15 +74,25 @@ export interface CopyLists {
 const COPIED = ['Name', 'Type', 'Venue', 'Cover', 'TimeZone', 'Currency', 'Length'] as const;
 
 /** Ticked, Guests and Replies give way to the guest list's own line, as the web's lists do; unticked, the lists are today's, in the app's own keys. */
-export function copyLists(ticked: boolean, guests: number, t: TFunction): CopyLists {
+export function copyLists(
+  ticked: boolean,
+  guests: number,
+  t: TFunction,
+  language?: string,
+): CopyLists {
   const copied = COPIED.map((key) => t(`eventDuplicate.copied${key}`));
   const hosts = t('eventDuplicate.notCopiedHosts');
   const happened = t('eventDuplicate.notCopiedHappened');
 
   return ticked
     ? {
-        copied: [...copied, GW.copiedGuests(guests)],
-        notCopied: [hosts, happened, GW.notCopiedGuestList, GW.notCopiedAnswers],
+        copied: [...copied, t('eventDuplicate.copiedGuests', { count: guests })],
+        notCopied: [
+          hosts,
+          happened,
+          t('eventDuplicate.notCopiedGuestList'),
+          notCopiedAnswers(language),
+        ],
       }
     : {
         copied,
@@ -86,7 +101,7 @@ export function copyLists(ticked: boolean, guests: number, t: TFunction): CopyLi
           t('eventDuplicate.notCopiedGuests'),
           t('eventDuplicate.notCopiedReplies'),
           happened,
-          GW.notCopiedAnswers,
+          notCopiedAnswers(language),
         ],
       };
 }

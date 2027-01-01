@@ -407,6 +407,25 @@ export const UTC_FALLBACK: SampleEvent = sample(
 let changed: Map<string, SampleEvent | null> = new Map();
 let copies: SampleEvent[] = [];
 
+/** In no list: a second wedding a planner could take for the first (sc-224230). */
+const TWIN_WEDDING: SampleEvent = sample(
+  'evt-wed-twin',
+  'Adaeze & Tobi’s wedding',
+  'wedding',
+  'live',
+  ['2026-11-28T15:00:00Z', '2026-11-28T23:00:00Z', 'Europe/London'],
+  at('Oslo Hall', 'London', '1 Oslo Street, London E2 8AB'),
+  ['Adaeze Eze', 'Tobi Lawal'],
+  'GBP',
+);
+
+/** In no list: a name that has to give way to its date (sc-224230). */
+const LONG_WEDDING: SampleEvent = {
+  ...TWIN_WEDDING,
+  id: 'evt-wed-long',
+  name: 'Oluwadamilola & Bartholomew’s wedding weekend at Wrenfield House and Gardens',
+};
+
 export function resetSample(): void {
   changed = new Map();
   copies = [];
@@ -422,7 +441,7 @@ export function sampleEvents(): SampleEvent[] {
 export function sampleEvent(id: string | undefined): SampleEvent | null {
   const event =
     sampleEvents().find((one) => one.id === id) ??
-    [REUNION, DINER, UTC_FALLBACK].find((one) => one.id === id) ??
+    [REUNION, DINER, UTC_FALLBACK, TWIN_WEDDING, LONG_WEDDING].find((one) => one.id === id) ??
     null;
   if (event == null) return null;
   const zone = usableZone(event.timeZone);

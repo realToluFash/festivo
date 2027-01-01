@@ -15,6 +15,13 @@ export const SHUTTLE: Pair = {
   answer: 'The shuttle leaves at six.',
 };
 
+/** One word apart from SHUTTLE, for the dialog that must say which of the two goes. */
+export const SHUTTLE_BACK: Pair = {
+  id: 'qa-shuttle-back',
+  question: 'When does the shuttle leave the party?',
+  answer: 'The last shuttle leaves the party at 01:15.',
+};
+
 const DRESS: Pair = {
   id: 'qa-dress',
   question: 'What should I wear?',
@@ -77,11 +84,17 @@ export interface Removal {
   failed: Exclude<Failure, 'full'> | null;
 }
 
+/** Why the list is open over something else: a refused sixth save keeps its draft, a full event keeps the reply. */
+export type Waiting = { kind: 'draft' } | { kind: 'reply'; answer: string };
+
 export interface Answers {
   pairs: readonly Pair[];
   load: 'ready' | 'loading' | 'failed';
   canChange: boolean;
+  /** Whether the count is known here: a conversation may not have read the list. */
+  counted: boolean;
   open: boolean;
+  waiting: Waiting | null;
   draft: Draft | null;
   removal: Removal | null;
   said: 'saved' | 'removed' | null;
@@ -102,7 +115,9 @@ const START: Answers = {
   pairs: TWO_PAIRS,
   load: 'ready',
   canChange: true,
+  counted: true,
   open: false,
+  waiting: null,
   draft: null,
   removal: null,
   said: null,
@@ -125,14 +140,24 @@ const write = (over: Partial<Draft>, rest: Partial<Answers> = {}): Answers => ({
   ...rest,
   draft: draftOf(over),
 });
+const ALIKE: readonly Pair[] = [SHUTTLE, SHUTTLE_BACK, DRESS];
 const ask = (over: Partial<Removal> = {}): Answers => ({
   ...LIST,
-  removal: { id: SHUTTLE.id, busy: false, failed: null, ...over },
+  pairs: ALIKE,
+  removal: { id: SHUTTLE_BACK.id, busy: false, failed: null, ...over },
 });
 const reply = (over: Partial<Draft> = {}): Answers => ({
   ...START,
   pairs: [DRESS],
   draft: draftOf({ from: 'reply', answer: PRIVATE_REPLY, ...over }),
+});
+const SIXTH = draftOf({ ...NEW_PAIR, failed: 'full' });
+const FOUR_PAIRS = FIVE_PAIRS.filter((one) => one.id !== GIFTS.id);
+const LONG_PAIR: Pair = { id: 'qa-cases', question: LONG_Q.slice(0, 120), answer: LONG_A };
+const askLong = (over: Partial<Removal> = {}): Answers => ({
+  ...LIST,
+  pairs: [SHUTTLE, LONG_PAIR],
+  removal: { id: LONG_PAIR.id, busy: false, failed: null, ...over },
 });
 
 /** Each state by its `?answers=`; the ones from a reply open over its conversation. */
@@ -153,8 +178,15 @@ export const ANSWER_STATES = {
   removing: ask({ busy: true }),
   removeRefused: ask({ failed: 'refused' }),
   removeLost: ask({ failed: 'lost' }),
-  removeRole: ask({ failed: 'role' }),
-  removed: { ...LIST, pairs: [DRESS], said: 'removed' },
+  removeRole: { ...ask({ failed: 'role' }), canChange: false },
+  removed: { ...LIST, pairs: [SHUTTLE, DRESS], said: 'removed' },
+  listAlike: { ...LIST, pairs: ALIKE },
+  listAlikeView: { ...LIST, pairs: ALIKE, canChange: false },
+  removeLong: askLong(),
+  removingLong: askLong({ busy: true }),
+  removeLongRefused: askLong({ failed: 'refused' }),
+  removeLongLost: askLong({ failed: 'lost' }),
+  removeLongRole: { ...askLong({ failed: 'role' }), canChange: false },
   add: write({}),
   edit: write({ id: SHUTTLE.id, ...WRITTEN }),
   saving: write({ ...NEW_PAIR, busy: true }),
@@ -162,10 +194,20 @@ export const ANSWER_STATES = {
   blankAnswer: write({ question: NEW_PAIR.question, tried: true }),
   longQuestion: write({ question: LONG_Q, answer: NEW_PAIR.answer, tried: true }),
   longAnswer: write({ question: NEW_PAIR.question, answer: LONG_A, tried: true }),
-  sixth: write({ ...NEW_PAIR, failed: 'full' }, { pairs: FIVE_PAIRS }),
+  same: write(WRITTEN, { pairs: [DRESS] }),
+  sixth: { ...LIST, pairs: FIVE_PAIRS, draft: SIXTH },
+  sixthList: { ...LIST, pairs: FIVE_PAIRS, draft: SIXTH, waiting: { kind: 'draft' } },
+  sixthRemoved: {
+    ...LIST,
+    pairs: FOUR_PAIRS,
+    draft: SIXTH,
+    waiting: { kind: 'draft' },
+    said: 'removed',
+  },
+  sixthBack: { ...LIST, pairs: FOUR_PAIRS, draft: { ...SIXTH, failed: null } },
   refused: write({ ...NEW_PAIR, failed: 'refused' }),
   lost: write({ ...NEW_PAIR, failed: 'lost' }),
-  role: write({ ...NEW_PAIR, failed: 'role' }),
+  role: { ...write({ ...NEW_PAIR, failed: 'role' }), canChange: false },
   saved: {
     ...LIST,
     pairs: [...TWO_PAIRS, { id: 'qa-bags', ...NEW_PAIR }],
@@ -181,8 +223,24 @@ export const ANSWER_STATES = {
     answer: LONG_REPLY,
     tried: true,
   }),
+  replyRole: { ...reply({ ...WRITTEN, failed: 'role' }), canChange: false },
   replySaved: { ...START, pairs: [DRESS, SHUTTLE], said: 'saved' },
   show: { ...START, pairs: [DRESS] },
+  showUnknown: { ...START, pairs: FIVE_PAIRS, counted: false },
+  showFull: { ...START, pairs: FIVE_PAIRS },
+  showFullList: {
+    ...START,
+    pairs: FIVE_PAIRS,
+    open: true,
+    waiting: { kind: 'reply', answer: PRIVATE_REPLY },
+  },
+  showFullRemoved: {
+    ...START,
+    pairs: FOUR_PAIRS,
+    open: true,
+    waiting: { kind: 'reply', answer: PRIVATE_REPLY },
+    said: 'removed',
+  },
   showView: { ...START, pairs: [DRESS], canChange: false },
 } satisfies Record<string, Answers>;
 
@@ -194,12 +252,47 @@ export const isAnswerState = (state: string | null | undefined): state is Answer
 export const answersStart = (state: string | null | undefined): Answers =>
   isAnswerState(state) ? ANSWER_STATES[state] : START;
 
-export const mayAdd = (now: Answers) => now.canChange && now.pairs.length < MOST_PAIRS;
+export const isFull = (now: Answers) => now.pairs.length >= MOST_PAIRS;
+
+export const mayAdd = (now: Answers) => now.canChange && !isFull(now);
+
+/** Show this to every guest…: a full event is explained before anything is written, when the count is known. */
+export const shownToAll = (now: Answers, answer: string): Answers =>
+  now.counted && isFull(now)
+    ? { ...now, open: true, said: null, waiting: { kind: 'reply', answer } }
+    : { ...now, open: false, said: null, waiting: null, draft: draftOf({ from: 'reply', answer }) };
+
+/** Choose one to remove: the list comes over the draft, which stays as it was. */
+export const chooseOne = (now: Answers): Answers => ({
+  ...now,
+  counted: true,
+  said: null,
+  waiting: { kind: 'draft' },
+});
+
+/** Both fields as they were; the refusal goes once there is room. */
+export const backToDraft = (now: Answers): Answers => ({
+  ...now,
+  said: null,
+  waiting: null,
+  draft: now.draft?.failed === 'full' && !isFull(now) ? { ...now.draft, failed: null } : now.draft,
+});
+
+export const draftClosed = (now: Answers): Answers => ({ ...now, draft: null, waiting: null });
+
+export const listClosed = (now: Answers): Answers => ({
+  ...now,
+  open: false,
+  said: null,
+  waiting: null,
+});
 
 /** A save that answers: an edited pair keeps its place, a new one goes last. */
 export function saved(now: Answers): Answers {
   const { draft } = now;
   if (draft == null) return now;
+  if (draft.id == null && isFull(now))
+    return { ...now, draft: { ...draft, busy: false, failed: 'full' } };
   const pair = {
     id: draft.id ?? `qa-${now.pairs.length + 1}-${counted(draft.question)}`,
     question: draft.question.trim(),
@@ -210,7 +303,7 @@ export function saved(now: Answers): Answers {
       ? [...now.pairs, pair]
       : now.pairs.map((one) => (one.id === draft.id ? pair : one));
 
-  return { ...now, pairs, draft: null, said: 'saved' };
+  return { ...now, pairs, draft: null, waiting: null, said: 'saved' };
 }
 
 export function removed(now: Answers): Answers {
