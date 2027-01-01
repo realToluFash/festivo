@@ -21,6 +21,7 @@ import { type Item, type Party, SW, YOU, initials, partyTitle, peopleIn } from '
 import { endedByAuto } from './seatAssist.ts';
 import { useSeating } from './seatingContext.ts';
 import { proposedUi } from './seatingSeed.ts';
+import { SeatFromListEntry } from './SeatFromListEntry.tsx';
 import './autoSeat.css';
 
 function byLine(auto: AutoSeat): string | null {
@@ -52,6 +53,7 @@ export function AutoSeatBlock() {
       >
         {AW.title}
       </button>
+      <SeatFromListEntry />
       {by != null && (
         <>
           <p className="st-auto-by">

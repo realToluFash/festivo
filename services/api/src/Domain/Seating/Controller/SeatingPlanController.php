@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Seating\Controller;
 
-use App\Domain\Seating\Http\SeatingSerialiser;
+use App\Domain\Seating\Http\SeatingForViewer;
 use App\Domain\Seating\SeatingPlanEditor;
 use App\Domain\Seating\TableSharer;
 use App\Entity\Event;
@@ -46,7 +46,7 @@ final readonly class SeatingPlanController
         private EventRepository $eventRepository,
         private SeatingPlanRepository $seatingPlanRepository,
         private SeatingPlanEditor $seatingPlanEditor,
-        private SeatingSerialiser $seatingSerialiser,
+        private SeatingForViewer $seatingForViewer,
         private SubscriberTokenIssuer $subscriberTokenIssuer,
         private MembershipDirectoryInterface $membershipDirectory,
         private TableSharer $tableSharer,
@@ -167,7 +167,7 @@ final readonly class SeatingPlanController
         return $this->seating($event, $plan);
     }
 
-    /** Of `shape`'s default size and seats, named "Table {n}", at the room's centre or the nearest free floor. */
+    /** Of `shape`'s default size and seats, named "Table {n}", at `at` where it fits in the room there, or else at the room's centre or the nearest free floor. */
     #[Route('/api/events/{eventId}/seating-plan/tables', name: 'seating_tables_add', methods: ['POST'])]
     #[InEvent(Permission::SeatingManage)]
     public function addTable(Request $request, string $eventId): JsonResponse
@@ -175,9 +175,10 @@ final readonly class SeatingPlanController
         $event = $this->event($eventId);
         $body = Input::body($request, Type\shape([
             'shape' => Type\backed_enum(TableShape::class),
+            'at' => Type\optional(Type\shape(['xCm' => Type\int(), 'yCm' => Type\int()])),
         ]));
 
-        $table = $this->seatingPlanEditor->addTable($event, $this->plan($event), $this->user(), $body['shape']);
+        $table = $this->seatingPlanEditor->addTable($event, $this->plan($event), $this->user(), $body['shape'], $body['at'] ?? null);
 
         return $this->seating($event, $table->getPlan(), Response::HTTP_CREATED, ['tableId' => $table->getId()->toRfc4122()]);
     }
@@ -519,7 +520,7 @@ final readonly class SeatingPlanController
     private function seating(Event $event, ?SeatingPlan $plan, int $status = Response::HTTP_OK, array $chosen = []): JsonResponse
     {
         return new JsonResponse(
-            ['seating' => $this->seatingSerialiser->seating($event, $plan)] + $chosen,
+            ['seating' => $this->seatingForViewer->seating($event, $plan, $this->user())] + $chosen,
             $status,
             null === $plan ? [] : ['ETag' => EntityTag::of($plan->getVersion())],
         );

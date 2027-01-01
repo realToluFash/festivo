@@ -491,6 +491,13 @@
   background: rgb(21 23 28 / 45%);
 }
 
+/* `scrollbar-gutter` keeps the page from shifting sideways where the scrollbar takes room. */
+html:has(.flr-sheet:not([inert])) {
+  overflow: hidden;
+  overscroll-behavior: none;
+  scrollbar-gutter: stable;
+}
+
 .flr-sheet {
   position: fixed;
   right: 0;
@@ -500,8 +507,9 @@
   flex-direction: column;
   gap: var(--spaceLg);
   box-sizing: border-box;
-  max-height: 90vh;
+  max-height: 90dvh;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: var(--spaceXl);
   border-radius: 20px 20px 0 0;
   background: var(--colorCard);

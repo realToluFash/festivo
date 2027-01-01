@@ -7,6 +7,7 @@ import {
   Platform,
   Pressable,
   StyleSheet,
+  type ViewStyle,
   View,
 } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
@@ -17,9 +18,15 @@ import { Text } from '../../components/Text.tsx';
 import { glide } from '../../motion.ts';
 import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { KitMark, LOOK } from '../coverEditor/CoverEditorKit.tsx';
+import { useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
+import { Wording } from '../WholeLine.tsx';
+import { Card, LinkButton } from '../writeToGuests/WriteParts.tsx';
 import {
   type Keyed,
+  LIST_WORDS,
   type ListDraft,
+  type ListWords,
   type RowBox,
   SWIPE_REVEAL,
   dragTarget,
@@ -36,20 +43,38 @@ import {
 
 const CARD_HEADING = 17;
 const ROW_GAP = 1;
+const FIELD_HIGH = 48;
 
 export interface RepeatingListProps<T extends Keyed> {
-  heading: string;
+  /** Left out where the page's own title says what the list is. Words are drawn as the list draws them. */
+  heading?: ReactNode;
+  /** Before the heading: a card's icon tile. */
+  lead?: ReactNode;
   help?: string;
   aside?: string;
   draft: ListDraft<T>;
   onDraft: (next: ListDraft<T>) => void;
   nameOf: (item: T, at: number) => string;
+  /** What the Undo strip says and a screen reader hears. */
+  removedWords: (item: T) => string;
   renderItem: (item: T, at: number) => ReactNode;
   addLabel: string;
   onAdd: () => void;
   most: number;
   mostWords: string;
-  onDragging: (dragging: boolean) => void;
+  /** Left out, the list keeps its order: no handle, no dragging and no moves. */
+  onDragging?: (dragging: boolean) => void;
+  words?: ListWords;
+  /** Said in place of the rows while there are none. */
+  none?: string;
+  /** Said over the add row, where the last row has to stay. */
+  lastStays?: string | undefined;
+  /** It reads as it stands, and nothing in it answers. */
+  off?: boolean;
+  /** How far down its row each field begins. Given, the list is drawn as the parts of an event are (sc-190515): the marks beside the field, not beside its label. */
+  fieldAt?: number | undefined;
+  /** The row whose moves are open from the start. */
+  movesFrom?: number | undefined;
   testID: string;
 }
 
@@ -60,29 +85,46 @@ interface Drag {
   span: number;
 }
 
-/** sc-190504's shared repeating list: one section card, rows with a handle, a remove icon and an iOS swipe, the add row last and Undo under the card. */
+/** sc-190504's shared repeating list: one section card, rows with a remove icon, an iOS swipe and, where order matters, a handle, the add row last and Undo under the card. */
 export function RepeatingList<T extends Keyed>({
   heading,
+  lead,
   help,
   aside,
   draft,
   onDraft,
   nameOf,
+  removedWords,
   renderItem,
   addLabel,
   onAdd,
   most,
   mostWords,
   onDragging,
+  words = LIST_WORDS,
+  none,
+  lastStays,
+  off = false,
+  fieldAt,
+  movesFrom,
   testID,
 }: RepeatingListProps<T>) {
   const [openKey, setOpenKey] = useState<number | null>(null);
-  const [movesKey, setMovesKey] = useState<number | null>(null);
+  const [movesKey, setMovesKey] = useState<number | null>(movesFrom ?? null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const boxes = useRef(new Map<number, RowBox>());
   const count = draft.items.length;
-  const handles = reorders(count);
+  const handles = onDragging != null && reorders(count);
+  const stays = lastStays != null && count === 1;
   const removedName = draft.removed?.name ?? null;
+  const drawn = fieldAt != null;
+  const Shell = drawn ? Card : View;
+  const line = (words: string, style?: ViewStyle) => (
+    <ListLine drawn={drawn} style={style}>
+      {words}
+    </ListLine>
+  );
+  const rule = <View style={[styles.hairline, drawn && styles.rule]} />;
 
   const remove = (at: number) => {
     const item = draft.items[at];
@@ -91,14 +133,14 @@ export function RepeatingList<T extends Keyed>({
     setOpenKey(null);
     setMovesKey(null);
     onDraft(removedAt(draft, at, name));
-    readOut(`${name} removed. Undo is under the list.`);
+    readOut(`${removedWords(item)} ${words.undoBelow}`);
   };
 
   const move = (from: number, to: number) => {
     const item = draft.items[from];
     if (item == null) return;
     onDraft(movedTo(draft, from, to));
-    readOut(`${nameOf(item, from)} moved to ${to + 1} of ${count}`);
+    readOut(words.moved(nameOf(item, from), to + 1, count));
   };
 
   const rowsInOrder = (): RowBox[] =>
@@ -108,27 +150,32 @@ export function RepeatingList<T extends Keyed>({
 
   return (
     <View style={styles.list}>
-      <View style={styles.card} testID={testID}>
-        <View style={styles.head}>
-          <Text size={CARD_HEADING} weight="bold" accessibilityRole="header" style={styles.grow}>
-            {heading}
-          </Text>
-          {aside != null && (
-            <Text
-              size={tokens.typeSmall.size}
-              weight="medium"
-              style={[styles.secondary, styles.figures]}
-            >
-              {aside}
+      <Shell
+        style={drawn ? [styles.partCard, heading != null && styles.headed] : styles.card}
+        testID={testID}
+      >
+        {typeof heading !== 'string' ? (
+          heading
+        ) : (
+          <View style={[styles.head, lead != null && styles.headLed]}>
+            {lead}
+            <Text size={CARD_HEADING} weight="bold" accessibilityRole="header" style={styles.grow}>
+              {heading}
             </Text>
-          )}
-        </View>
-        {help != null && (
-          <Text size={tokens.typeSmall.size} style={styles.secondary}>
-            {help}
-          </Text>
+            {aside != null && (
+              <Text
+                size={tokens.typeSmall.size}
+                weight="medium"
+                style={[styles.secondary, styles.figures]}
+              >
+                {aside}
+              </Text>
+            )}
+          </View>
         )}
+        {help != null && line(help)}
 
+        {none != null && count === 0 && line(none, styles.none)}
         <View>
           {draft.items.map((item, at) => (
             <Fragment key={item.key}>
@@ -137,6 +184,10 @@ export function RepeatingList<T extends Keyed>({
                 count={count}
                 name={nameOf(item, at)}
                 handles={handles}
+                stays={stays}
+                off={off}
+                words={words}
+                fieldAt={fieldAt}
                 open={openKey === item.key}
                 movesOpen={movesKey === item.key}
                 dragged={drag?.key === item.key}
@@ -154,7 +205,7 @@ export function RepeatingList<T extends Keyed>({
                   setOpenKey(null);
                   setMovesKey(null);
                   setDrag({ key: item.key, from: at, target: at, span: span(item.key) });
-                  onDragging(true);
+                  onDragging?.(true);
                 }}
                 onDragMove={(dy) => {
                   const target = dragTarget(at, dy, rowsInOrder());
@@ -165,47 +216,167 @@ export function RepeatingList<T extends Keyed>({
                 onDragEnd={(dy) => {
                   const target = dragTarget(at, dy, rowsInOrder());
                   setDrag(null);
-                  onDragging(false);
+                  onDragging?.(false);
                   if (target !== at) move(at, target);
                 }}
                 testID={`${testID}.row.${at}`}
               >
                 {renderItem(item, at)}
               </ListRow>
-              <View style={styles.hairline} />
+              {!stays && rule}
             </Fragment>
           ))}
+          {stays && line(lastStays, drawn ? styles.stays : styles.none)}
+          {(stays || (none != null && count === 0)) && rule}
           {count >= most ? (
             <View style={styles.addRow} testID={`${testID}.most`}>
-              <Text size={tokens.typeSmall.size} weight="medium" style={styles.secondary}>
-                {mostWords}
-              </Text>
+              {drawn ? (
+                line(mostWords)
+              ) : (
+                <Text size={tokens.typeSmall.size} weight="medium" style={styles.secondary}>
+                  {mostWords}
+                </Text>
+              )}
             </View>
+          ) : drawn ? (
+            <WideAdd label={addLabel} off={off} onPress={onAdd} testID={`${testID}.add`} />
           ) : (
             <View style={styles.addRow}>
-              <TextAction label={addLabel} glyph="plus" onPress={onAdd} testID={`${testID}.add`} />
+              <TextAction
+                label={addLabel}
+                glyph="plus"
+                off={off}
+                onPress={onAdd}
+                testID={`${testID}.add`}
+              />
             </View>
           )}
         </View>
-      </View>
+      </Shell>
 
       {draft.removed != null && removedName != null && (
-        <View style={styles.undo} testID={`${testID}.undo`}>
-          <Text size={tokens.typeSmall.size} weight="medium" style={styles.grow}>
-            {`${removedName} removed. It stays until you save.`}
-          </Text>
-          <TextAction
-            label="Undo"
-            glyph="undo"
-            accessibilityLabel={`Undo removing ${removedName}`}
-            onPress={() => {
-              onDraft(undone(draft));
-              readOut(`${removedName} is back`);
-            }}
-            testID={`${testID}.undo.action`}
-          />
-        </View>
+        <UndoStrip
+          drawn={drawn}
+          line={removedWords(draft.removed.item)}
+          label={words.undo}
+          said={words.undoNamed(removedName)}
+          off={off}
+          onUndo={() => {
+            onDraft(undone(draft));
+            readOut(words.back(removedName));
+          }}
+          testID={`${testID}.undo`}
+        />
       )}
+    </View>
+  );
+}
+
+function ListLine({
+  drawn,
+  style,
+  children,
+}: {
+  drawn: boolean;
+  style?: ViewStyle | undefined;
+  children: string;
+}) {
+  return drawn ? (
+    <View style={style}>
+      <Wording size={13} line={1.4} ink={tokens.colorInkSecondary} accessible>
+        {children}
+      </Wording>
+    </View>
+  ) : (
+    <Text size={tokens.typeSmall.size} style={[styles.secondary, style]}>
+      {children}
+    </Text>
+  );
+}
+
+function WideAdd({
+  label,
+  off,
+  onPress,
+  testID,
+}: {
+  label: string;
+  off: boolean;
+  onPress: () => void;
+  testID: string;
+}) {
+  const mark = useMarkSize(18);
+  const ink = off ? tokens.colorInkTertiary : tokens.colorAccent;
+
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={off}
+      style={({ pressed }) => [styles.wideAdd, pressed && styles.pressed]}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: off }}
+      testID={testID}
+    >
+      <KitMark name="plus" size={mark} ink={ink} weight={2.4} />
+      <View style={styles.grow}>
+        <Wording size={17} line={1.3} weight="semibold" ink={ink}>
+          {label}
+        </Wording>
+      </View>
+    </Pressable>
+  );
+}
+
+function UndoStrip({
+  drawn,
+  line,
+  label,
+  said,
+  off,
+  onUndo,
+  testID,
+}: {
+  drawn: boolean;
+  line: string;
+  label: string;
+  said: string;
+  off: boolean;
+  onUndo: () => void;
+  testID: string;
+}) {
+  const stacked = useStacked();
+  if (!drawn)
+    return (
+      <View style={styles.undo} testID={testID}>
+        <Text size={tokens.typeSmall.size} weight="medium" style={styles.grow}>
+          {line}
+        </Text>
+        <TextAction
+          label={label}
+          glyph="undo"
+          off={off}
+          accessibilityLabel={said}
+          onPress={onUndo}
+          testID={`${testID}.action`}
+        />
+      </View>
+    );
+
+  return (
+    <View style={[styles.strip, stacked && styles.stripStacked]} testID={testID}>
+      <View style={!stacked && styles.grow}>
+        <Wording size={15} line={1.35} accessible>
+          {line}
+        </Wording>
+      </View>
+      <LinkButton
+        label={label}
+        spoken={said}
+        off={off}
+        onPress={onUndo}
+        testID={`${testID}.action`}
+      />
     </View>
   );
 }
@@ -215,6 +386,10 @@ function ListRow({
   count,
   name,
   handles,
+  stays,
+  off,
+  words,
+  fieldAt,
   open,
   movesOpen,
   dragged,
@@ -235,6 +410,10 @@ function ListRow({
   count: number;
   name: string;
   handles: boolean;
+  stays: boolean;
+  off: boolean;
+  words: ListWords;
+  fieldAt: number | undefined;
   open: boolean;
   movesOpen: boolean;
   dragged: boolean;
@@ -256,7 +435,9 @@ function ListRow({
   const [gestures] = useState(() => rowGestures(now));
   useLayoutEffect(() => gestures.follow(now));
   const { across, down, aside } = gestures;
-  const swipes = Platform.OS === 'ios';
+  const drawn = fieldAt != null;
+  const beside = drawn && { marginTop: fieldAt + (FIELD_HIGH - tokens.sizeHit) / 2 };
+  const swipes = Platform.OS === 'ios' && !stays && !off;
   const moves = movesOf(at, count);
   const duration = reduced ? 0 : tokens.motionFast;
 
@@ -275,8 +456,8 @@ function ListRow({
   }, [shift, dragged, listDragging, down, aside, duration]);
 
   const actions = [
-    ...(moves.up ? [{ name: 'moveUp', label: `Move ${name} up` }] : []),
-    ...(moves.down ? [{ name: 'moveDown', label: `Move ${name} down` }] : []),
+    ...(moves.up ? [{ name: 'moveUp', label: words.moveUpNamed(name) }] : []),
+    ...(moves.down ? [{ name: 'moveDown', label: words.moveDownNamed(name) }] : []),
   ];
   const onAction = (event: AccessibilityActionEvent) => {
     if (event.nativeEvent.actionName === 'moveUp') onMove(at - 1);
@@ -300,13 +481,13 @@ function ListRow({
             onPress={onRemove}
             style={({ pressed }) => [styles.swipeRemove, pressed && styles.pressed]}
             accessibilityRole="button"
-            accessibilityLabel={`Remove ${name}`}
+            accessibilityLabel={words.removeNamed(name)}
             accessibilityElementsHidden={!open}
             importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}
             testID={`${testID}.swipeRemove`}
           >
             <Text size={tokens.typeSmall.size} weight="semibold" style={styles.onDark}>
-              Remove
+              {words.remove}
             </Text>
           </Pressable>
         </View>
@@ -318,14 +499,14 @@ function ListRow({
         <View style={styles.row}>
           {handles && (
             <View
-              {...gestures.handle}
-              style={styles.icon}
+              {...(off ? {} : gestures.handle)}
+              style={[styles.icon, beside, drawn && styles.handleDrawn]}
               accessible
               accessibilityRole="button"
-              accessibilityLabel={`Reorder ${name}, ${at + 1} of ${count}`}
-              accessibilityHint="Drag to move, or double tap for Move up and Move down."
-              accessibilityState={{ expanded: movesOpen }}
-              accessibilityActions={[{ name: 'activate' }, ...actions]}
+              accessibilityLabel={words.reorder(name, at + 1, count)}
+              accessibilityHint={words.reorderHint}
+              accessibilityState={{ expanded: movesOpen, disabled: off }}
+              accessibilityActions={off ? [] : [{ name: 'activate' }, ...actions]}
               onAccessibilityAction={onAction}
               testID={`${testID}.handle`}
             >
@@ -333,32 +514,41 @@ function ListRow({
             </View>
           )}
           <View style={styles.grow}>{children}</View>
-          <Pressable
-            onPress={onRemove}
-            style={({ pressed }) => [styles.icon, pressed && styles.pressed]}
-            accessibilityRole="button"
-            accessibilityLabel={`Remove ${name}`}
-            testID={`${testID}.remove`}
-          >
-            <RemoveMark />
-          </Pressable>
+          {!stays && (
+            <Pressable
+              onPress={onRemove}
+              disabled={off}
+              style={({ pressed }) => [
+                styles.icon,
+                beside,
+                drawn && styles.removeDrawn,
+                pressed && styles.pressed,
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel={words.removeNamed(name)}
+              accessibilityState={{ disabled: off }}
+              testID={`${testID}.remove`}
+            >
+              <RemoveMark />
+            </Pressable>
+          )}
         </View>
-        {handles && movesOpen && (
+        {handles && movesOpen && !off && (
           <View style={styles.moves} testID={`${testID}.moves`}>
             {moves.up && (
               <TextAction
-                label="Move up"
-                glyph="arrowUp"
-                accessibilityLabel={`Move ${name} up`}
+                label={words.moveUp}
+                {...(!drawn && { glyph: 'arrowUp' })}
+                accessibilityLabel={words.moveUpNamed(name)}
                 onPress={() => onMove(at - 1)}
                 testID={`${testID}.moveUp`}
               />
             )}
             {moves.down && (
               <TextAction
-                label="Move down"
-                glyph="down"
-                accessibilityLabel={`Move ${name} down`}
+                label={words.moveDown}
+                {...(!drawn && { glyph: 'down' })}
+                accessibilityLabel={words.moveDownNamed(name)}
                 onPress={() => onMove(at + 1)}
                 testID={`${testID}.moveDown`}
               />
@@ -370,7 +560,7 @@ function ListRow({
             onPress={() => onOpen(false)}
             style={StyleSheet.absoluteFill}
             accessibilityRole="button"
-            accessibilityLabel={`Keep ${name}`}
+            accessibilityLabel={words.keep(name)}
             testID={`${testID}.keep`}
           />
         )}
@@ -489,6 +679,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
   },
   head: { flexDirection: 'row', alignItems: 'baseline', gap: tokens.spaceSm },
+  headLed: { alignItems: 'center' },
   grow: { flex: 1, minWidth: 0 },
   secondary: { color: tokens.colorInkSecondary },
   figures: { fontVariant: ['tabular-nums'] },
@@ -526,6 +717,24 @@ const styles = StyleSheet.create({
     gap: tokens.spaceLg,
     paddingLeft: tokens.sizeHit + tokens.spaceXxs,
   },
+  none: { paddingVertical: tokens.spaceSm },
+  stays: { paddingBottom: 8 },
+  partCard: { paddingTop: 8, paddingHorizontal: 15, paddingBottom: 6 },
+  headed: { paddingTop: 14 },
+  rule: { backgroundColor: LOOK.hair },
+  handleDrawn: { marginLeft: -12, marginRight: -8 },
+  removeDrawn: { marginRight: -10 },
+  wideAdd: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  strip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 14,
+    backgroundColor: LOOK.soft,
+  },
+  stripStacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 4 },
   addRow: { minHeight: tokens.sizeHit + tokens.spaceSm, justifyContent: 'center' },
   undo: {
     flexDirection: 'row',

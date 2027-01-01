@@ -10,10 +10,6 @@
   align-items: start;
 }
 
-.sr-room[data-panel] {
-  grid-template-columns: minmax(0, 1fr) 400px;
-}
-
 .sr-floor {
   display: flex;
   flex-direction: column;
@@ -323,6 +319,10 @@
   font: var(--typeSmallStrong);
 }
 
+.sr-notice > svg {
+  flex: none;
+}
+
 .sr-buttons {
   display: flex;
   flex-wrap: wrap;
@@ -460,4 +460,125 @@
 
 .sr-skeleton-side {
   height: 520px;
+}
+
+.sr-fit {
+  container: sr-room / inline-size;
+}
+
+.sr-label {
+  display: none;
+}
+
+.sr-table td > span {
+  overflow-wrap: inherit;
+}
+
+/* sc-215199: the room's own width decides. From 58.5rem List's six columns fit beside the second column in all four languages; under 40rem its rows are blocks. */
+@container sr-room (width < 58.5rem) {
+  .sr-room {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sr-sections {
+    grid-template-columns: repeat(auto-fill, minmax(min(12.5rem, 100%), 1fr));
+  }
+
+  .sr-side {
+    position: static;
+    scroll-margin-top: var(--spaceXl);
+  }
+
+  .sr-panel-words {
+    min-width: 0;
+  }
+
+  .sr-room :is(span, strong, button, li, p, h2, h3) {
+    overflow-wrap: break-word;
+  }
+}
+
+@container sr-room (width < 40rem) {
+  .sr-zones {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sr-table,
+  .sr-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spaceSm);
+  }
+
+  .sr-table thead tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--spaceXxl);
+  }
+
+  .sr-table th {
+    padding: 0;
+    border: 0;
+  }
+
+  .sr-table th:not([aria-sort]) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .sr-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--spaceXs) var(--space3xl);
+    padding: var(--spaceSm) var(--spaceLg) var(--spaceLg);
+    border: var(--borderInset);
+    border-radius: var(--radiusInset);
+    background: var(--colorInset);
+  }
+
+  .sr-table tbody tr[data-open] {
+    border-color: var(--colorAccent);
+    background: var(--colorAccentTint);
+  }
+
+  .sr-table tbody td,
+  .sr-table tr[data-open] td {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0 var(--spaceLg);
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    overflow-wrap: break-word;
+  }
+
+  .sr-table tbody td > :is(span, .sr-cell) {
+    min-width: 0;
+  }
+
+  .sr-table tbody td:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .sr-table .sr-row-button {
+    flex: 1;
+    font: var(--typeRowTitle);
+  }
+
+  .sr-label {
+    display: block;
+    color: var(--colorInkSecondary);
+  }
+}
+
+@container sr-room (33rem <= width < 40rem) {
+  .sr-table tbody tr {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }

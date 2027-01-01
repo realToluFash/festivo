@@ -37,13 +37,14 @@ final readonly class ErasureRecords
                 'erasedAt' => $erasure->getAskedAt()->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z'),
                 'guests' => $erasure->getGuestIds(),
                 'events' => $erasure->getEventIds(),
+                'wholeEvents' => $erasure->isWholeEvents(),
             ]),
             'application/json',
         );
     }
 
     /**
-     * @return list<array{guests: list<string>, events: list<string>}> each entry a backup may still predate
+     * @return list<array{erasedAt: DateTimeImmutable, guests: list<string>, events: list<string>, wholeEvents: bool}> each entry a backup may still predate
      *
      * @throws EntriesUnreadable naming every entry it could not read, before any is returned
      */
@@ -51,10 +52,7 @@ final readonly class ErasureRecords
     {
         $expiredAt = $this->expiredAt();
 
-        return Vec\map(
-            Vec\filter($this->keptEntries->readAll(self::PREFIX, 'guest erasure', $this->parse(...)), static fn (array $record): bool => $record['erasedAt'] > $expiredAt),
-            static fn (array $record): array => ['guests' => $record['guests'], 'events' => $record['events']],
-        );
+        return Vec\filter($this->keptEntries->readAll(self::PREFIX, 'guest erasure', $this->parse(...)), static fn (array $record): bool => $record['erasedAt'] > $expiredAt);
     }
 
     public function discardExpired(): int
@@ -69,15 +67,16 @@ final readonly class ErasureRecords
         return $this->clock->now()->sub(new DateInterval(DeletionRecords::KEPT_FOR));
     }
 
-    /** @return array{erasedAt: DateTimeImmutable, guests: list<string>, events: list<string>} */
+    /** @return array{erasedAt: DateTimeImmutable, guests: list<string>, events: list<string>, wholeEvents: bool} an entry kept before sc-210687 does not say, and reads as one on request */
     private function parse(string $json): array
     {
         $record = Type\shape([
             'erasedAt' => Type\non_empty_string(),
             'guests' => Type\vec(Type\string()),
             'events' => Type\vec(Type\string()),
+            'wholeEvents' => Type\optional(Type\bool()),
         ])->coerce(Json\decode($json));
 
-        return ['erasedAt' => new DateTimeImmutable($record['erasedAt']), 'guests' => $record['guests'], 'events' => $record['events']];
+        return ['erasedAt' => new DateTimeImmutable($record['erasedAt']), 'guests' => $record['guests'], 'events' => $record['events'], 'wholeEvents' => $record['wholeEvents'] ?? false];
     }
 }

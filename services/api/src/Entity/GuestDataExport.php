@@ -32,8 +32,8 @@ class GuestDataExport implements PreparedFile
     private Organisation $organisation;
 
     #[ORM\ManyToOne(targetEntity: User::class)]
-    #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
-    private User $askedBy;
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    private ?User $askedBy;
 
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
     private DateTimeImmutable $askedAt;
@@ -107,7 +107,7 @@ class GuestDataExport implements PreparedFile
 
     public function isReady(): bool
     {
-        return OrganisationExportStatus::Ready === $this->status && null === $this->endedAt;
+        return OrganisationExportStatus::Ready === $this->status;
     }
 
     public function getAttempts(): int
@@ -147,6 +147,6 @@ class GuestDataExport implements PreparedFile
 
     public function isAskedBy(User $user): bool
     {
-        return $this->askedBy->getId()->equals($user->getId());
+        return true === $this->askedBy?->getId()->equals($user->getId());
     }
 }

@@ -34,6 +34,7 @@ import {
   reshaped,
   sameName,
   many,
+  membersOf,
   say,
   sectionLine,
   sectionName,
@@ -46,7 +47,10 @@ import {
   turns,
   withSeats,
 } from './seating.ts';
+import { AccessRequests } from './SeatingRequests.tsx';
 import { useSeating } from './seatingContext.ts';
+import { snapTurned } from './seatingSeed.ts';
+import { requestOf } from './seatingRequests.ts';
 import { isProposed } from './autoSeat.ts';
 import { StateMark } from './SeatingRoom.tsx';
 import { SelectionPanel } from './SeatingSelection.tsx';
@@ -403,7 +407,7 @@ function SnapRow() {
         className="ev-switch"
         aria-checked={ui.snap}
         aria-labelledby="st-snap"
-        onClick={() => set((now) => ({ ...now, snap: !now.snap }))}
+        onClick={() => set(snapTurned)}
       >
         <span className="ev-track" aria-hidden="true">
           <span className="ev-knob" />
@@ -1532,6 +1536,12 @@ function Tray({ chips = true }: { chips?: boolean }) {
                   <button
                     type="button"
                     className={ui.picked === party.id ? 'st-party is-on' : 'st-party'}
+                    aria-describedby={
+                      ui.picked === party.id &&
+                      membersOf(party).some((who) => requestOf(ui, who) != null)
+                        ? `st-asked-${party.id}`
+                        : undefined
+                    }
                     aria-pressed={ui.picked === party.id}
                     data-party={party.id}
                     disabled={ui.readOnly}
@@ -1557,6 +1567,9 @@ function Tray({ chips = true }: { chips?: boolean }) {
                     </span>
                   </button>
                   {chips && party.behind !== true && <NotesButton name={party.name} />}
+                  {ui.picked === party.id && (
+                    <AccessRequests id={`st-asked-${party.id}`} people={membersOf(party)} />
+                  )}
                 </li>
               ))}
             </ul>
@@ -1600,6 +1613,11 @@ function TableGuests({ item }: { item: Item }) {
                 </>
               );
               const on = ui.moving?.table === item.id && ui.moving.chair === index;
+              const who = chair.state === 'taken' ? (chair.who ?? null) : null;
+              const asked =
+                who != null && requestOf(ui, who) != null
+                  ? `st-asked-panel-${item.id}-${index}`
+                  : undefined;
 
               return (
                 <li key={index} className="st-row is-dense snote-with">
@@ -1608,6 +1626,7 @@ function TableGuests({ item }: { item: Item }) {
                       type="button"
                       className={on ? 'st-party is-seat is-on' : 'st-party is-seat'}
                       aria-pressed={on}
+                      aria-describedby={asked}
                       onClick={() => pickSeated(item.id, index)}
                     >
                       {words}
@@ -1615,7 +1634,10 @@ function TableGuests({ item }: { item: Item }) {
                   ) : (
                     words
                   )}
-                  {chair.state === 'taken' && chair.who != null && <NotesButton name={chair.who} />}
+                  {who != null && <NotesButton name={who} />}
+                  {asked != null && who != null && (
+                    <AccessRequests id={asked} people={[who]} at="panel" />
+                  )}
                 </li>
               );
             })}

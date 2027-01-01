@@ -66,6 +66,18 @@ class Designer(unittest.TestCase):
         self.assertIn("sc-1", lines[1])
         self.assertTrue(lines[3].startswith("Needs Design (1)"))
 
+    def test_the_owner_s_epics_are_counted_apart_with_the_comments_waiting(self):
+        owners = dict(ready(5), state="Needs Design", epic="Soirely guest app",
+                      epic_id=digests.R.OWNER_DRAWS[0], comments=[])
+        asked = dict(owners, id=6, state="To Do", comments=[
+            {"id": 1, "parent": None, "at": "2026-10-18T10:00:00Z", "text": "[ux] (from pm)\nx"}])
+        with mock.patch.object(digests.store, "handled", return_value=set()):
+            lines = self.lines([owners, asked, dict(ready(2), state="Needs Design")])
+        self.assertTrue(lines[0].startswith("Needs Design (1)"))
+        self.assertIn("sc-2", lines[1])
+        self.assertIn("draws 2 more, in Soirely guest app", lines[-2])
+        self.assertTrue(lines[-1].endswith("that session: sc-6"))
+
     def test_a_failed_story_a_developer_built_is_not_listed(self):
         failed = dict(ready(1), state="Failed QA", labels=["dev2"])
         self.assertTrue(self.lines([failed])[0].startswith("Needs Design (0)"))
@@ -268,6 +280,55 @@ class LinguistPick(unittest.TestCase):
         lines = self.render("sweep")
         self.assertEqual(sorted(self.offered(lines)), ["sc-1", "sc-2", "sc-3", "sc-4", "sc-5"])
         self.assertNotIn("This is a pick", " ".join(lines))
+
+
+class LinguistWaits(unittest.TestCase):
+    PAIRS = ((203268, 190515), (209435, 190512))
+
+    def pr(self, number, story_id, branch):
+        return {"number": number, "story_id": story_id, "state": "merged", "branch": branch,
+                "merged_at": "2026-12-30T05:00:00Z"}
+
+    def design(self, feature):
+        return self.pr(8652, feature, f"ux/sc-{feature}-demo")
+
+    def translation(self, feature):
+        return self.pr(8653, feature, f"l10n/sc-{feature}-copy")
+
+    def production(self, feature):
+        return self.pr(8654, feature, f"feature/sc-{feature}/production")
+
+    def waiting(self, id_, feature):
+        return dict(ticket(id_, "To Do"), comments=[],
+                    links=[{"subject": id_, "object": feature, "verb": "relates to"}])
+
+    def shown(self, story, prs, kind):
+        p = Digest("l10n")
+        with mock.patch.object(digests, "open_stories", return_value=[story]), \
+                mock.patch.object(digests.store, "prs", return_value=prs), \
+                mock.patch.object(digests.store, "get_meta", return_value=None):
+            digests.render(p, None, {"id": 5, "kind": kind})
+        return next(x for x in p.lines if x.startswith(f"  sc-{story['id']} "))
+
+    def test_a_design_or_translation_merge_leaves_the_wait(self):
+        for id_, feature in self.PAIRS:
+            story = self.waiting(id_, feature)
+            design, translation = self.design(feature), self.translation(feature)
+            for prs in ([], [design], [translation], [design, translation]):
+                for kind in ("pick", "sweep"):
+                    with self.subTest(ticket=id_, prs=[pr["branch"] for pr in prs], kind=kind):
+                        self.assertIn(f"waits on sc-{feature}", self.shown(story, prs, kind))
+                        self.assertEqual(digests.W.unblocked_items([story], prs), [])
+
+    def test_the_production_merge_clears_the_wait_and_wakes_the_linguist(self):
+        for id_, feature in self.PAIRS:
+            story = self.waiting(id_, feature)
+            prs = [self.design(feature), self.translation(feature), self.production(feature)]
+            for kind in ("pick", "sweep"):
+                with self.subTest(ticket=id_, kind=kind):
+                    self.assertNotIn("waits on", self.shown(story, prs, kind))
+            self.assertEqual([i["fingerprint"] for i in digests.W.unblocked_items([story], prs)],
+                             [f"l10n:unblocked:sc-{id_}:#8654"])
 
 
 class OpsPick(unittest.TestCase):

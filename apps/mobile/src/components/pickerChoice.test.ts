@@ -101,6 +101,37 @@ describe('the rows a tap puts the keys away on (sc-199003)', () => {
     );
   });
 
+  it('marks event time zone rows only when choosing closes the picker (qa3 #201458)', () => {
+    const zones = block(routes['Organisation General'], 'ZoneChoices');
+    expect(zones).toContain('nativeID={closesPicker ? PICKER_CHOICE : undefined}');
+    expect(zones).toContain('closesPicker = false');
+    expect(read('./NewEvent.tsx')).toMatch(/<ZoneChoices\s+closesPicker\b/u);
+    const edits = read('./EventEdits.tsx');
+    expect(edits).toContain('<ZoneChoices');
+    expect(edits).not.toMatch(/<ZoneChoices\b(?:(?!\/>)[\s\S])*closesPicker/u);
+    expect(read('./EnquiryConsultations.tsx')).not.toContain('closesPicker');
+  });
+
+  it('marks New event’s Type and Currency rows, and no list that stays open (sc-201479)', () => {
+    const edits = read('./EventEdits.tsx');
+    const choices = block(edits, 'Choices<Key extends string>');
+    expect(choices).toContain('closesPicker = false');
+    expect(choices).toContain('nativeID={closesPicker ? PICKER_CHOICE : undefined}');
+    for (const name of ['TypeChoices', 'CurrencyView']) {
+      expect(block(edits, name)).toContain('closesPicker = false');
+      expect(block(edits, name)).toContain('closesPicker={closesPicker}');
+      expect(read('./NewEvent.tsx')).toMatch(new RegExp(`<${name}\\s+closesPicker\\b`, 'u'));
+    }
+    expect(read('./EventPartEdits.tsx')).not.toContain('closesPicker');
+  });
+
+  it('marks Their role Done, which closes the picker after the role selection (qa3 #201458)', () => {
+    const people = read('./PeopleParts.tsx');
+    expect(element(people, 'testID="people.add.roles.done"')).toContain('nativeID={PICKER_CHOICE}');
+    expect(block(people, 'DoneAction')).toContain('nativeID={nativeID}');
+    expect(marks(people)).toBe(1);
+  });
+
   it('leaves the search fields unmarked', () => {
     for (const source of Object.values(routes)) {
       expect(element(source, '.search`}')).not.toContain('PICKER_CHOICE');

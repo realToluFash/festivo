@@ -13,9 +13,10 @@ import {
 } from '@soirely/domain';
 import { type EventStatus, type OrganisationEvent } from '@soirely/api-client';
 import { type RefObject, useEffect, useState } from 'react';
-import { PixelRatio, Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { PixelRatio, Platform, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
 import { SMALL_LINE, TITLE_LINE, rowsFloor } from '../layout/textSize.ts';
@@ -169,6 +170,7 @@ export function ComingUp({
   const { t } = useTranslation();
   const { fontScale } = useWindowDimensions();
   const { load, now, ended, retried, retry } = timeline;
+  const [linkFocused, setLinkFocused] = useState(false);
   const panel =
     load.kind === 'loaded'
       ? comingUpPanel(
@@ -180,11 +182,12 @@ export function ComingUp({
 
   return (
     <View style={cardFrame(kind)} testID="timeline.comingUp">
+      {/* A failure keeps the link while a keyboard's focus is on it: Android sends the focus of a removed view to the window's first control (sc-225158). */}
       <View style={styles.head}>
         <Text size={tokens.typeTitleSection.size} weight="bold" accessibilityRole="header">
           {t('timeline.comingUp')}
         </Text>
-        {load.kind === 'failed' ? (
+        {load.kind === 'failed' && !linkFocused ? (
           <View style={styles.linkHeld} {...HIDDEN}>
             <Text size={tokens.typeButton.size} weight="semibold">
               {t('timeline.allDates')}
@@ -194,6 +197,8 @@ export function ComingUp({
           <QuietButton
             label={t('timeline.allDates')}
             onPress={onAllDates}
+            onFocus={() => setLinkFocused(true)}
+            onBlur={() => setLinkFocused(false)}
             testID="timeline.allDates"
           />
         )}

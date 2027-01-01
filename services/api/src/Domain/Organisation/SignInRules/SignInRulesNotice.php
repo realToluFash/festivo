@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Organisation\SignInRules;
 
+use App\Domain\Messaging\Interfaces\NamesPeopleInterface;
 use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
 use App\Domain\Messaging\Model\EventTimes;
 use App\Domain\Messaging\Model\Recipient;
@@ -16,6 +17,7 @@ use App\Enum\NotificationCategory;
 use App\Enum\NotificationChannel;
 use App\Enum\NotificationEventRule;
 use App\Enum\NotificationPriority;
+use App\Locale\FormerMember;
 use DateInterval;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
@@ -25,7 +27,7 @@ use Psl\Vec;
 use Symfony\Component\Uid\Uuid;
 
 /** Not urgent: a verification code must not wait behind a million of these (sc-18317). */
-final readonly class SignInRulesNotice implements NotificationTypeInterface
+final readonly class SignInRulesNotice implements NotificationTypeInterface, NamesPeopleInterface
 {
     public const string NAME = 'sign_in_rules.notice';
 
@@ -42,6 +44,7 @@ final readonly class SignInRulesNotice implements NotificationTypeInterface
         private SignInRules $signInRules,
         private UserMailer $userMailer,
         private EntityManagerInterface $entityManager,
+        private FormerMember $formerMember,
     ) {
     }
 
@@ -76,6 +79,11 @@ final readonly class SignInRulesNotice implements NotificationTypeInterface
     public function name(): string
     {
         return self::NAME;
+    }
+
+    public function nameKeys(): array
+    {
+        return ['by.name' => 'by.id'];
     }
 
     public function audienceKind(): NotificationAudienceKind
@@ -167,13 +175,14 @@ final readonly class SignInRulesNotice implements NotificationTypeInterface
         $notice = self::shape($payloads[0]);
         $member = $this->entityManager->find(User::class, $recipient->id) ?? throw new LogicException('A recipient is an account.');
         $at = new DateTimeImmutable($notice['at']);
+        $by = $this->formerMember->named($notice['by']['name'], $recipient->locale) ?? '';
 
         if (self::BREAK_GLASS === $notice['email']) {
             return $this->signInRulesMailer->breakGlass(
                 $member,
                 $recipient->locale,
                 $notice['organisation'],
-                $notice['by']['name'],
+                $by,
                 $notice['provider'] ?? '',
                 $notice['method'] ?? '',
                 $at,
@@ -200,7 +209,7 @@ final readonly class SignInRulesNotice implements NotificationTypeInterface
             $member,
             $isActor ? $this->userMailer->localeFor($member, $notice['asked']) : $recipient->locale,
             $notice['organisation'],
-            $notice['by']['name'],
+            $by,
             $changes,
             true === ($changes['providerOnly'][1] ?? null) && !$this->signInRules->isLinked($member),
             $at,

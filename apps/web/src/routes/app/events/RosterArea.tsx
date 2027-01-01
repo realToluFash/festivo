@@ -24,15 +24,25 @@ import {
   staffLinkOwed,
   staffLinkTextSummary,
 } from '@soirely/domain';
-import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Fragment,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import type { TFunction } from 'i18next';
 import { Trans, useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 
 import { api } from '../../../api.ts';
 import { ConfirmDialog } from '../../../components/ConfirmDialog.tsx';
 import { Dialog } from '../../../components/SettingsParts.tsx';
-import { LayersContext, useDeskLayers } from '../../../layers.ts';
+import { LayersContext, focusWhenFree, useDeskLayers, useHandOver } from '../../../layers.ts';
 import { type CopyOutcome, copyIssued, plainItem } from '../../../copyIssued.ts';
 import { keptKeys, keptLoad, useAnsweredAgain, useKeptAsShown } from '../../../tabKept.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
@@ -49,14 +59,17 @@ import { codeChoice, phoneProblemMessage } from '../../../phoneProblem.ts';
 import { canOn, useSession } from '../../../session.ts';
 import { FieldWrong } from './GuestFields.tsx';
 import { useHubTopics } from './useHubTopics.ts';
+import { rosterArrival } from './rosterArrival.ts';
 import { useStartingCountry } from './useStartingCountry.ts';
 import { SmsWait } from './MessagesChannels.tsx';
 import { WaysPast } from './MessagesWaysPast.tsx';
 import { EventCrumb } from './EventOverview.tsx';
+import { RefusedPanel, SAVE_REFUSED } from './SaveRefused.tsx';
+import { HoursLink, STAFFING_ERASED, StaffingErased } from './StaffingErased.tsx';
 import { StaffTabs } from './StaffTabs.tsx';
 import { useBriefing } from './Briefing.tsx';
 import { removalLine } from './notices.ts';
-import { StationSelect } from './StationsArea.tsx';
+import { StationSelect } from './StationSelect.tsx';
 import { stationGroups } from './stationWords.ts';
 import { type StaffTimes, clockWords, rangeWords, shiftBreaks, staffTimes } from './staffTimes.ts';
 import { MovedHere } from './MovedHere.tsx';
@@ -77,6 +90,7 @@ const FIELD_IDS = {
   email: 'rs-f-email',
   job: 'rs-f-job',
 } as const;
+const TITLE = 'rs-title';
 const BAR_MS = 10_000;
 
 type Load = { kind: 'loading' } | { kind: 'failed' } | { kind: 'loaded'; plan: StaffPlan };
@@ -95,6 +109,13 @@ interface Draft {
   email: string;
   job: string;
   shift: string;
+}
+
+type FormTitle = 'roster.add' | 'roster.edit';
+
+interface Unsaved {
+  title: FormTitle;
+  refused: boolean;
 }
 
 type Problems = { name?: string; number?: string; email?: string; job?: string };
@@ -184,6 +205,10 @@ function draftOf(entry: StaffEntry | null, country: string): Draft {
   };
 }
 
+function draftChanged(draft: Draft, opened: Draft): boolean {
+  return (Object.keys(opened) as (keyof Draft)[]).some((field) => draft[field] !== opened[field]);
+}
+
 function firstWrong(problems: Problems): Field | null {
   return (['name', 'number', 'email', 'job'] as const).find((one) => problems[one] != null) ?? null;
 }
@@ -210,6 +235,11 @@ export function StaffRefused({ event }: { event: OrganisationEvent }) {
   );
 }
 
+/** The caret a refused form's field leaves in the Roster would land on the heading as Close takes the Roster away, and Orca then says nothing of the focus that follows (sc-221243). */
+function dropCaret(): void {
+  window.getSelection()?.removeAllRanges();
+}
+
 /** /app/events/:id/staff (sc-3906): the Roster on the event's Staff page, as its demo draws it at a desk. */
 export function RosterArea({
   event,
@@ -224,22 +254,82 @@ export function RosterArea({
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const answeredAgain = useAnsweredAgain();
+  const erased = load.kind === 'loaded' && load.plan.erased === true;
+  const unsaved = useRef<Unsaved | null>(null);
+  const [lost, setLost] = useState<Unsaved | null>(null);
+  const [saveRefused, setSaveRefused] = useState(false);
+  const [refusalsClosed, setRefusalsClosed] = useState(0);
+  const refusalStays = erased && lost?.refused === true;
+  const handOver = useHandOver();
+  const location = useLocation();
+  const navigate = useNavigate();
 
   usePageTitle(pageTitle(t, [t('roster.title'), event.name]));
+
+  /** An erased plan takes the Roster away: a form's unsaved draft is said to be lost (sc-213640), and focus moves only if what held it went. */
+  const receive = useCallback(
+    (plan: StaffPlan) => {
+      const losing = unsaved.current;
+      const holder = document.activeElement;
+      setLoad({ kind: 'loaded', plan });
+      if (plan.erased !== true) {
+        setLost(null);
+        return;
+      }
+      if (losing != null) setLost(losing);
+      handOver(() =>
+        holder?.isConnected === false
+          ? document.getElementById(losing == null ? STAFFING_ERASED : SAVE_REFUSED)
+          : null,
+      );
+    },
+    [handOver],
+  );
+
+  /** An answer to something pressed before the erasure arrived never draws the people back. */
+  function answered(plan: StaffPlan) {
+    setLoad((was) =>
+      was.kind === 'loaded' && was.plan.erased === true ? was : { kind: 'loaded', plan },
+    );
+  }
 
   useEffect(() => {
     let current = true;
 
     keptLoad(keptKeys.staff(event.id), api.staffPlan(event.id)).then(
-      (plan) => current && setLoad({ kind: 'loaded', plan }),
+      (plan) => current && receive(plan),
       () => current && setLoad((was) => (was.kind === 'loaded' ? was : { kind: 'failed' })),
     );
 
     return () => {
       current = false;
     };
-  }, [event.id, attempt, answeredAgain]);
+  }, [event.id, attempt, answeredAgain, receive]);
   useKeptAsShown(keptKeys.staff(event.id), load.kind === 'loaded' ? load.plan : null);
+
+  useEffect(() => {
+    if (!erased || rosterArrival(location.state) == null) return;
+    focusWhenFree(() => document.getElementById(STAFFING_ERASED));
+    void navigate({ pathname: location.pathname }, { replace: true, state: null });
+  }, [erased, location, navigate]);
+
+  /** The page behind a refused save is out of date: what stands now takes its place. */
+  async function closeRefused() {
+    const latest = await api.staffPlan(event.id).catch(() => null);
+    dropCaret();
+    setLost(null);
+    setSaveRefused(false);
+    setRefusalsClosed((n) => n + 1);
+    setLoad(latest == null ? { kind: 'failed' } : { kind: 'loaded', plan: latest });
+    focusWhenFree(() => document.getElementById(latest?.erased === true ? STAFFING_ERASED : TITLE));
+  }
+
+  function closeLost() {
+    dropCaret();
+    setLost(null);
+    setSaveRefused(false);
+    handOver(() => document.getElementById(STAFFING_ERASED));
+  }
 
   const topics = useMemo(() => [realtimeTopic('EventStaff', event.id)], [event.id]);
   useHubTopics(
@@ -248,7 +338,7 @@ export function RosterArea({
     (data) => {
       const plan = asStaffPlan(data);
       if (plan == null) setAttempt((n) => n + 1);
-      else setLoad({ kind: 'loaded', plan });
+      else receive(plan);
     },
     () => setAttempt((n) => n + 1),
   );
@@ -283,8 +373,10 @@ export function RosterArea({
           <MovedHere />
           <header className="gs-top">
             <div className="mn-head">
-              <h1 className="gs-title">{t('roster.title')}</h1>
-              <p className="mn-sub">{t('roster.sub')}</p>
+              <h1 id={TITLE} className="gs-title" tabIndex={-1}>
+                {t('roster.title')}
+              </h1>
+              {!erased && <p className="mn-sub">{t('roster.sub')}</p>}
             </div>
           </header>
           <StaffTabs on="roster" eventId={event.id} />
@@ -311,13 +403,28 @@ export function RosterArea({
               </div>
             </div>
           )}
-          {load.kind === 'loaded' && (
+          {erased && lost != null && !lost.refused && (
+            <div className="mn-split">
+              <RefusedPanel title={t(lost.title)} takesFocus={false} onClose={closeLost} />
+            </div>
+          )}
+          {(erased || saveRefused) && (
+            <StaffingErased waiting={!erased || lost != null}>
+              <HoursLink eventId={event.id} />
+            </StaffingErased>
+          )}
+          {load.kind === 'loaded' && (!erased || refusalStays) && (
             <Roster
+              key={refusalsClosed}
               event={event}
               plan={load.plan}
-              onStaff={(staff) => setLoad({ kind: 'loaded', plan: { ...load.plan, staff } })}
-              onPlan={(plan) => setLoad({ kind: 'loaded', plan })}
+              unsaved={unsaved}
+              onStaff={(staff) => answered({ ...load.plan, staff })}
+              onPlan={answered}
               reload={() => setAttempt((n) => n + 1)}
+              saveRefused={saveRefused}
+              onRefused={() => setSaveRefused(true)}
+              onRefusedClose={() => (erased ? closeLost() : void closeRefused())}
               onConcluded={() => {
                 setAttempt((n) => n + 1);
                 void api.taggedEvent(event.id).then(
@@ -337,21 +444,32 @@ export function RosterArea({
 function Roster({
   event,
   plan,
+  unsaved,
   onStaff,
   onPlan,
   reload,
+  saveRefused,
+  onRefused,
+  onRefusedClose,
   onConcluded,
 }: {
   event: OrganisationEvent;
   plan: StaffPlan;
+  /** What an erasure would take now: a form's changed draft, or a refused save. */
+  unsaved: RefObject<Unsaved | null>;
   onStaff: (staff: StaffEntry[]) => void;
   onPlan: (plan: StaffPlan) => void;
   reload: () => void;
+  saveRefused: boolean;
+  onRefused: () => void;
+  onRefusedClose: () => void;
   /** The API said the event is over on a page that did not know: the event and the roster are read again, so the page shows the Finished state. */
   onConcluded: () => void;
 }) {
   const { t } = useTranslation();
   const { staff } = plan;
+  // Only a refusal is drawn over an erased plan, in the element it was first drawn in: a new one would be read out again (sc-219329).
+  const gone = plan.erased === true;
   const times = staffTimes(event, plan.shifts, dateLocale());
   const clock = noticeClock(event, dateLocale());
   const session = useSession();
@@ -360,6 +478,7 @@ function Roster({
   const country = useStartingCountry(manage);
   const [panel, setPanel] = useState<Panel>(null);
   const [draft, setDraft] = useState<Draft>(() => draftOf(null, country));
+  const [opening, setOpening] = useState(draft);
   const [problems, setProblems] = useState<Problems>({});
   const [warning, setWarning] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -380,6 +499,26 @@ function Roster({
   const halt = useMessagesStop();
   const [stopRefused, setStopRefused] = useState<{ at: string; presses: number } | null>(null);
   const focusAfter = useRef<string | null>(null);
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  function say(lines: string[]) {
+    setBar(lines);
+    announce(lines.join(' '));
+  }
+
+  function announce(text: string) {
+    setLive((was) => ({ text, said: was.said + 1 }));
+  }
+
+  useEffect(() => {
+    const pasted = rosterArrival(location.state);
+    if (pasted == null) return;
+    focusAfter.current = 'rs-paste';
+    if (pasted > 0) window.setTimeout(() => say([t('rosterPaste.added', { count: pasted })]), 0);
+    void navigate({ pathname: location.pathname }, { replace: true, state: null });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each arrival, which its own navigation clears.
+  }, [location]);
 
   useEffect(() => {
     if (focusAfter.current == null) return;
@@ -404,7 +543,7 @@ function Roster({
     people: staff,
     rules: plan.rules,
     times,
-    manage,
+    manage: manage && !saveRefused,
     finished,
     onEntry: (entry) => relinked(entry),
     onRoster: onStaff,
@@ -432,14 +571,17 @@ function Roster({
   const editing = panel?.kind === 'edit' ? opened : null;
   const contact = editing == null || !editing.contactsErased;
   const lit = opened?.id ?? null;
+  const formTitle: FormTitle = panel?.kind === 'edit' ? 'roster.edit' : 'roster.add';
+  const drafting = manage && (panel?.kind === 'add' || editing != null);
+  const losing = saveRefused || (drafting && draftChanged(draft, opening));
+  useImperativeHandle<Unsaved | null, Unsaved | null>(
+    unsaved,
+    () => (losing ? { title: formTitle, refused: saveRefused } : null),
+    [losing, formTitle, saveRefused],
+  );
 
-  function say(lines: string[]) {
-    setBar(lines);
-    announce(lines.join(' '));
-  }
-
-  function announce(text: string) {
-    setLive((was) => ({ text, said: was.said + 1 }));
+  function pasteList() {
+    void navigate(`/app/events/${encodeURIComponent(event.id)}/staff/roster/paste`);
   }
 
   function relinked(entry: StaffEntry) {
@@ -590,8 +732,11 @@ function Roster({
     setProblems({});
     setWarning(null);
     setFailed(null);
-    if (next?.kind === 'add') setDraft(draftOf(null, country));
-    if (next?.kind === 'edit') setDraft(draftOf(shown(next.id), country));
+    if (next?.kind === 'add' || next?.kind === 'edit') {
+      const fields = draftOf(next.kind === 'edit' ? shown(next.id) : null, country);
+      setDraft(fields);
+      setOpening(fields);
+    }
     setPanel(next);
     focusAfter.current = 'sn-panel-title';
   }
@@ -701,6 +846,10 @@ function Roster({
       } else if (error instanceof ApiError && error.code === 'staff_number_shared') {
         setWarning(error.problem.sharedWith ?? '');
         focusAfter.current = 'rs-warning';
+      } else if (error instanceof ApiError && error.code === 'staffing_erased') {
+        onRefused();
+        setWarning(null);
+        setDraft(draftOf(null, country));
       } else if (error instanceof ApiError && error.code === 'validation_failed') {
         const fields = error.fieldErrors();
         refused({
@@ -759,7 +908,7 @@ function Roster({
   }
 
   const unsent = staff.some((one) => one.mobile != null && staffLinkOwed(one.link));
-  const acts = manage && !finished;
+  const acts = manage && !finished && !saveRefused;
   const owing = acts ? staff.filter(owed).length : 0;
   const summary = acts && owing === 0 ? staffLinkTextSummary(staff) : null;
   const next =
@@ -785,191 +934,212 @@ function Roster({
         </p>
       )}
       <p className="visually-hidden" role="status">
-        <span key={live.said}>{live.text}</span>
+        {!gone && <span key={live.said}>{live.text}</span>}
       </p>
       <div className={briefing.side ? 'bf is-side' : 'bf'}>
         <div className="mn-split">
-          <div className="mn-list">
-            {halt.stop != null && (
-              <StoppedNotice
-                organisation={halt.stop.organisation}
-                when={stoppedWhen(halt.stop.stoppedAt, event.timeZone, t)}
-              />
-            )}
-            {staff.length > 0 && briefing.card}
-            <section className="sn-card">
-              <div className="sn-card-top">
-                <div className="sn-card-names">
-                  <h2 id="rs-roster" tabIndex={-1}>
-                    {t('roster.roster')}
-                  </h2>
-                  {next != null && staff.length > 0 && <p className="mn-sub">{next}</p>}
-                </div>
-                {owing > 0 && (
-                  <button
-                    id="rs-bulk"
-                    type="button"
-                    className={asking === 'rs-bulk' ? 'desk-text is-busy' : 'desk-text'}
-                    aria-haspopup="dialog"
-                    aria-disabled={asking === 'rs-bulk' || undefined}
-                    aria-busy={asking === 'rs-bulk' || undefined}
-                    onClick={() => void askText(null)}
-                  >
-                    {asking === 'rs-bulk' ? (
-                      <span className="pending-spinner desk-turning" aria-hidden="true" />
-                    ) : (
-                      <Glyph name="sms" size={17} weight={2.3} />
-                    )}
-                    {t('roster.textLinks', { count: owing })}
-                  </button>
-                )}
-                {manage && staff.length > 0 && (
-                  <button
-                    id="rs-add"
-                    type="button"
-                    className="desk-text"
-                    onClick={() => open({ kind: 'add' })}
-                  >
-                    <Glyph name="plus" size={17} weight={2.3} />
-                    {t('roster.add')}
-                  </button>
-                )}
-              </div>
-              {stopRefused?.at === 'all' && stopWords != null && (
-                <StoppedRefusal
-                  key={stopRefused.presses}
-                  id={stoppedId('all')}
-                  words={stopWords}
-                  mark={NOT_SENT}
+          {!gone && (
+            <div className="mn-list">
+              {halt.stop != null && (
+                <StoppedNotice
+                  organisation={halt.stop.organisation}
+                  when={stoppedWhen(halt.stop.stoppedAt, event.timeZone, t)}
                 />
               )}
-              {staff.length === 0 ? (
-                <div className="rs-empty">
-                  <Glyph name="staff" size={28} weight={2} />
-                  <p className="rs-empty-title">{t('roster.empty')}</p>
-                  <p className="mn-sub">{t('roster.emptySub')}</p>
-                  {manage && (
+              {staff.length > 0 && !saveRefused && briefing.card}
+              <section className="sn-card">
+                <div className="sn-card-top">
+                  <div className="sn-card-names">
+                    <h2 id="rs-roster" tabIndex={-1}>
+                      {t('roster.roster')}
+                    </h2>
+                    {next != null && staff.length > 0 && <p className="mn-sub">{next}</p>}
+                  </div>
+                  {owing > 0 && (
+                    <button
+                      id="rs-bulk"
+                      type="button"
+                      className={asking === 'rs-bulk' ? 'desk-text is-busy' : 'desk-text'}
+                      aria-haspopup="dialog"
+                      aria-disabled={asking === 'rs-bulk' || undefined}
+                      aria-busy={asking === 'rs-bulk' || undefined}
+                      onClick={() => void askText(null)}
+                    >
+                      {asking === 'rs-bulk' ? (
+                        <span className="pending-spinner desk-turning" aria-hidden="true" />
+                      ) : (
+                        <Glyph name="sms" size={17} weight={2.3} />
+                      )}
+                      {t('roster.textLinks', { count: owing })}
+                    </button>
+                  )}
+                  {manage && !saveRefused && staff.length > 0 && (
                     <button
                       id="rs-add"
                       type="button"
-                      className="gs-pill is-primary"
+                      className="desk-text"
                       onClick={() => open({ kind: 'add' })}
                     >
+                      <Glyph name="plus" size={17} weight={2.3} />
                       {t('roster.add')}
                     </button>
                   )}
+                  {manage && !saveRefused && staff.length > 0 && (
+                    <button id="rs-paste" type="button" className="desk-text" onClick={pasteList}>
+                      <Glyph name="clipboard" size={17} weight={2.3} />
+                      {t('rosterPaste.title')}
+                    </button>
+                  )}
                 </div>
-              ) : (
-                // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- it scrolls sideways, so a keyboard has to reach it (WCAG 2.2 §2.1.1).
-                <div className="rs-frame" tabIndex={0} role="region" aria-labelledby="rs-roster">
-                  <table className="rs-table bf-table" aria-labelledby="rs-roster">
-                    <thead>
-                      <tr>
-                        <th scope="col">{t('roster.name')}</th>
-                        <th scope="col" className="rs-beside">
-                          {t('roster.job')}
-                        </th>
-                        <th scope="col" className="rs-gives rs-beside">
-                          {t('roster.station')}
-                        </th>
-                        <th scope="col" className="rs-beside">
-                          {t('roster.shift')}
-                        </th>
-                        <th scope="col" className="rs-gives">
-                          {t('briefing.card')}
-                        </th>
-                        <th scope="col" className="rs-link-col">
-                          {t('roster.link')}
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {staff.map((one) => (
-                        <Fragment key={one.id}>
-                          <tr className={lit === one.id ? 'is-lit' : undefined}>
-                            <th scope="row">
-                              <button
-                                id={`rs-name-${one.id}`}
-                                type="button"
-                                className="rs-name"
-                                aria-current={lit === one.id || undefined}
-                                onClick={() => open({ kind: 'details', id: one.id })}
+                {stopRefused?.at === 'all' && stopWords != null && (
+                  <StoppedRefusal
+                    key={stopRefused.presses}
+                    id={stoppedId('all')}
+                    words={stopWords}
+                    mark={NOT_SENT}
+                  />
+                )}
+                {staff.length === 0 ? (
+                  <div className="rs-empty">
+                    <Glyph name="staff" size={28} weight={2} />
+                    <p className="rs-empty-title">{t('roster.empty')}</p>
+                    <p className="mn-sub">{t('roster.emptySub')}</p>
+                    {manage && !saveRefused && (
+                      <div className="rs-empty-acts">
+                        <button
+                          id="rs-add"
+                          type="button"
+                          className="gs-pill is-primary"
+                          onClick={() => open({ kind: 'add' })}
+                        >
+                          {t('roster.add')}
+                        </button>
+                        <button
+                          id="rs-paste"
+                          type="button"
+                          className="gs-pill is-secondary"
+                          onClick={pasteList}
+                        >
+                          {t('rosterPaste.title')}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- it scrolls sideways, so a keyboard has to reach it (WCAG 2.2 §2.1.1).
+                  <div className="rs-frame" tabIndex={0} role="region" aria-labelledby="rs-roster">
+                    <table className="rs-table bf-table" aria-labelledby="rs-roster">
+                      <thead>
+                        <tr>
+                          <th scope="col">{t('roster.name')}</th>
+                          <th scope="col" className="rs-beside">
+                            {t('roster.job')}
+                          </th>
+                          <th scope="col" className="rs-gives rs-beside">
+                            {t('roster.station')}
+                          </th>
+                          <th scope="col" className="rs-beside">
+                            {t('roster.shift')}
+                          </th>
+                          <th scope="col" className="rs-gives">
+                            {t('briefing.card')}
+                          </th>
+                          <th scope="col" className="rs-link-col">
+                            {t('roster.link')}
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {staff.map((one) => (
+                          <Fragment key={one.id}>
+                            <tr className={lit === one.id ? 'is-lit' : undefined}>
+                              <th scope="row">
+                                <button
+                                  id={`rs-name-${one.id}`}
+                                  type="button"
+                                  className="rs-name"
+                                  aria-current={lit === one.id || undefined}
+                                  disabled={saveRefused}
+                                  onClick={() => open({ kind: 'details', id: one.id })}
+                                >
+                                  {one.fullName}
+                                </button>
+                                {cantLines(one, clock, t).map((line) => (
+                                  <span key={line} className="rs-note rs-cant">
+                                    <Glyph name="slash" size={15} weight={2.2} />
+                                    {line}
+                                  </span>
+                                ))}
+                              </th>
+                              <td className={one.job == null ? 'rs-quiet rs-beside' : 'rs-beside'}>
+                                {one.job?.name ?? t('roster.noJob')}
+                              </td>
+                              <td
+                                className={
+                                  one.station == null
+                                    ? 'rs-gives rs-quiet rs-beside'
+                                    : 'rs-gives rs-beside'
+                                }
                               >
-                                {one.fullName}
-                              </button>
-                              {cantLines(one, clock, t).map((line) => (
-                                <span key={line} className="rs-note rs-cant">
-                                  <Glyph name="slash" size={15} weight={2.2} />
-                                  {line}
-                                </span>
-                              ))}
-                            </th>
-                            <td className={one.job == null ? 'rs-quiet rs-beside' : 'rs-beside'}>
-                              {one.job?.name ?? t('roster.noJob')}
-                            </td>
-                            <td
-                              className={
-                                one.station == null
-                                  ? 'rs-gives rs-quiet rs-beside'
-                                  : 'rs-gives rs-beside'
-                              }
-                            >
-                              <StationWords entry={one} />
-                            </td>
-                            <td
-                              className={
-                                one.shifts.length === 0
-                                  ? 'rs-no-shift rs-quiet rs-beside'
-                                  : 'rs-shift rs-beside'
-                              }
-                            >
-                              <ShiftCell entry={one} times={times} />
-                            </td>
-                            <td className="rs-gives">{briefing.cell(one)}</td>
-                            <td>
-                              <LinkCell
-                                entry={one}
-                                times={times}
-                                acts={acts}
-                                busy={copying === one.id}
-                                missed={missed === one.id}
-                                onCopy={() => void copy(one)}
-                                onMark={() => void markSent(one)}
-                                asking={asking === `rs-text-${one.id}`}
-                                onText={() => void askText(one)}
-                              />
-                            </td>
-                          </tr>
-                          {stopRefused?.at === one.id && stopWords != null && (
-                            <tr className="rs-held-row">
-                              <td colSpan={span}>
-                                <StoppedRefusal
-                                  key={stopRefused.presses}
-                                  id={stoppedId(one.id)}
-                                  words={stopWords}
-                                  mark={NOT_SENT}
+                                <StationWords entry={one} />
+                              </td>
+                              <td
+                                className={
+                                  one.shifts.length === 0
+                                    ? 'rs-no-shift rs-quiet rs-beside'
+                                    : 'rs-shift rs-beside'
+                                }
+                              >
+                                <ShiftCell entry={one} times={times} />
+                              </td>
+                              <td className="rs-gives">{briefing.cell(one)}</td>
+                              <td>
+                                <LinkCell
+                                  entry={one}
+                                  times={times}
+                                  acts={acts}
+                                  busy={copying === one.id}
+                                  missed={missed === one.id}
+                                  onCopy={() => void copy(one)}
+                                  onMark={() => void markSent(one)}
+                                  asking={asking === `rs-text-${one.id}`}
+                                  onText={() => void askText(one)}
                                 />
                               </td>
                             </tr>
-                          )}
-                          {held?.id === one.id && (
-                            <tr className="rs-held-row">
-                              <td colSpan={span}>
-                                <HeldLink entry={one} url={held.url} />
-                              </td>
-                            </tr>
-                          )}
-                          {briefing.held(one, span)}
-                        </Fragment>
-                      ))}
-                    </tbody>
-                  </table>
-                  {!finished && <p className="sv-footnote">{t('notices.footnote')}</p>}
-                </div>
-              )}
-            </section>
-          </div>
-          {panel != null &&
+                            {stopRefused?.at === one.id && stopWords != null && (
+                              <tr className="rs-held-row">
+                                <td colSpan={span}>
+                                  <StoppedRefusal
+                                    key={stopRefused.presses}
+                                    id={stoppedId(one.id)}
+                                    words={stopWords}
+                                    mark={NOT_SENT}
+                                  />
+                                </td>
+                              </tr>
+                            )}
+                            {held?.id === one.id && (
+                              <tr className="rs-held-row">
+                                <td colSpan={span}>
+                                  <HeldLink entry={one} url={held.url} />
+                                </td>
+                              </tr>
+                            )}
+                            {briefing.held(one, span)}
+                          </Fragment>
+                        ))}
+                      </tbody>
+                    </table>
+                    {!finished && <p className="sv-footnote">{t('notices.footnote')}</p>}
+                  </div>
+                )}
+              </section>
+            </div>
+          )}
+          {saveRefused && <RefusedPanel title={t(formTitle)} onClose={onRefusedClose} />}
+          {!saveRefused &&
+            panel != null &&
             (panel.kind === 'add' || opened != null) &&
             (manage || panel.kind === 'details') && (
               <aside className="mn-panel" aria-labelledby="sn-panel-title">
@@ -1035,10 +1205,10 @@ function Roster({
                 )}
               </aside>
             )}
-          {briefing.panel}
+          {!gone && briefing.panel}
         </div>
       </div>
-      {briefing.check}
+      {!gone && briefing.check}
       {acts && checking != null && check != null && (
         <Dialog
           title={
@@ -1135,7 +1305,7 @@ function Roster({
           <p>{t('roster.replaceLine')}</p>
         </ConfirmDialog>
       )}
-      {bar != null && (
+      {bar != null && !gone && (
         <div className="rs-bar">
           <Glyph name="tick" size={18} weight={2.6} />
           <div className="rs-bar-lines">
@@ -1728,6 +1898,7 @@ function PersonForm({
       <PanelTop title={title} onClose={onCancel} />
       <div className="mn-panel-body">
         {failed != null && <Failed words={failed} />}
+        {!editing && <p className="desk-line is-ink">{t('staffAge.guidance')}</p>}
         <div className="desk-field">
           <label htmlFor={FIELD_IDS.name} className="desk-label">
             {t('roster.name')}

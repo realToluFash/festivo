@@ -482,6 +482,10 @@
   font: var(--typeSmallStrong);
 }
 
+.hg-refused > svg {
+  flex: none;
+}
+
 .hg-dialog {
   gap: var(--spaceMd);
 }
@@ -610,7 +614,14 @@
 
   .sf .ev-crumb-name {
     overflow: visible;
+    overflow-wrap: anywhere;
     white-space: normal;
+  }
+
+  /* A link's box ends where its words do: the wash's 6 px each side took the name past the page (sc-219607). */
+  .sf .ev-crumb a {
+    margin-inline: 0;
+    padding-inline: 0;
   }
 
   .hg-grid {

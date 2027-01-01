@@ -5,8 +5,9 @@ import { OverviewAside } from './OverviewAssistant.tsx';
 import { type OverviewState, overviewStart, overviewStateOf } from './overviewAnswers.ts';
 import { EventNotLoaded, KeptBox, KeptProvider } from './KeptOffline.tsx';
 import { type Kept, type TabStart, clockWords, tabStartOf, useKept } from './tabKept.ts';
-import { calledOff, eventPhase, formatEventRange, hostsLine } from '@soirely/domain';
+import { calledOff, currencyLabel, eventPhase, formatEventRange, hostsLine } from '@soirely/domain';
 import { type ComponentType, type ReactNode, useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 
 import {
@@ -18,7 +19,6 @@ import {
   type SampleEvent,
   AREAS,
   COMING,
-  currencyLabel,
   EVENT_WORDS as W,
   TYPE_WORDS,
   areaOf,
@@ -37,6 +37,8 @@ import {
   shownOf,
   stateFits,
 } from './events.ts';
+import { HOST_CARD_WORDS as C, cardIsStale, isHostCardState, withHostCard } from './hostCard.ts';
+import { StaleRow } from './HostCard.tsx';
 import { EndNowAsk, ThankYouCard } from './ThankYou.tsx';
 import { HowServiceWentRow } from './HowServiceWent.tsx';
 import { eventWhile } from './messagesScheduled.ts';
@@ -93,6 +95,8 @@ import { MW, menuAt } from './menuServed.ts';
 import { Glyph } from '../components/Glyph.tsx';
 import { BUDGET_EVENT } from './budget.ts';
 import { BudgetEntry } from './BudgetRoutes.tsx';
+import { LongCosts } from './LongAmounts.tsx';
+import { LONG_COSTS, LONG_TABLE } from './longAmounts.ts';
 import { WhatItCosts } from './WhatItCosts.tsx';
 import { costsViewOf, showsCard } from './whatItCosts.ts';
 import {
@@ -194,6 +198,7 @@ import {
   lw,
   maySend,
   offerOf,
+  closedOfferOf,
   phaseOf,
   seededEvent,
 } from './makeLive.ts';
@@ -446,11 +451,13 @@ function EventAt({
             state === 'coverPhotoUploading' ||
             state === 'coverChangeRefused'
           ? { ...event, photo: true }
-          : state === 'noteNoVenue' || state === 'noteWide' || state === 'noteMarkup'
-            ? withNote(event, state)
-            : isMakeLive(state)
-              ? seededEvent(event, state)
-              : event;
+          : isHostCardState(state)
+            ? withHostCard(event, state)
+            : state === 'noteNoVenue' || state === 'noteWide' || state === 'noteMarkup'
+              ? withNote(event, state)
+              : isMakeLive(state)
+                ? seededEvent(event, state)
+                : event;
 
     return { event: shown, state, seed };
   });
@@ -572,7 +579,10 @@ function EventView({
   linked?: boolean;
   assistant?: OverviewState | null;
 }) {
+  useTranslation();
   const [params] = useSearchParams();
+  const longTable = LONG_TABLE[params.get('state') ?? ''];
+  const longCost = longTable ?? LONG_COSTS[params.get('state') ?? ''];
   const navigate = useNavigate();
   const now = clock ?? clockOf(state);
   const area = fixedArea ?? areaOf(params.get('area'));
@@ -583,7 +593,10 @@ function EventView({
   const [event, setEvent] = useState(initial);
   const [replyBy, setReplyBy] = useState(() => replyByStart(state, initial.id));
   const [tellMoved, setTellMoved] = useState<string | null>(null);
-  const [part, setPart] = useState<Part | null>(partOf(state) ?? arrival.open ?? null);
+  const opening = partOf(state) ?? arrival.open ?? null;
+  const [part, setPart] = useState<Part | null>(opening);
+  const [cardStarted, setCardStarted] = useState(false);
+  if (!cardStarted && part !== opening) setCardStarted(true);
   const [dirty, setDirty] = useState(false);
   const [noPhoto, setNoPhoto] = useState(arrival.noPhoto ?? null);
   const [leaving, setLeaving] = useState<{ to: Part | null } | null>(null);
@@ -765,7 +778,7 @@ function EventView({
                       event={event}
                       now={now}
                       part={part}
-                      state={state}
+                      state={cardStarted && isHostCardState(state) ? null : state}
                       onOpen={open}
                       onDirty={setDirty}
                       onClose={() => {
@@ -873,7 +886,11 @@ function EventView({
                     area === 'reports' &&
                     event.id === BUDGET_EVENT &&
                     showsCard(params.get('as')) ? (
-                      <WhatItCosts event={event} view={costsViewOf(params.get('state'))} />
+                      longCost == null ? (
+                        <WhatItCosts event={event} view={costsViewOf(params.get('state'))} />
+                      ) : (
+                        <LongCosts event={event} cost={longCost} table={longTable != null} />
+                      )
                     ) : null
                   }
                 />
@@ -979,6 +996,7 @@ function EventView({
               event={event}
               phase={making}
               offer={maySend(live) ? offerOf(event, live) : null}
+              closedOffer={closedOfferOf(event, live)}
               stopped={live === 'makeLiveOfferStopped'}
               onLive={(host) =>
                 kept({ ...event, status: 'live', hosts: host == null ? event.hosts : [host] })
@@ -1329,7 +1347,7 @@ function Details({
             event.hosts.length === 0 ? `${W.hostedBy} · ${W.noHostsLine}` : W.hostedBy,
           )}
           {row('type', <Lead name="events" />, TYPE_WORDS[event.type], W.type)}
-          {row('currency', <Lead name="wallet" />, currencyLabel(event.currency), W.currency)}
+          {row('currency', <Lead name="wallet" />, currencyLabel(event.currency, 'en'), W.currency)}
           <FromEnquiryRow eventId={event.id} />
         </ul>
       </section>
@@ -1344,7 +1362,8 @@ function Details({
               <Thumb event={event} size={28} />
             </span>,
             event.photo ? W.yourPhoto : W.defaultCover,
-            event.photo ? W.coverMiddle : W.cover,
+            event.card?.guests === true ? C.rowOn : event.photo ? W.coverMiddle : W.cover,
+            event.card != null && cardIsStale(event.card, event) && <StaleRow />,
           )}
         </ul>
       </section>

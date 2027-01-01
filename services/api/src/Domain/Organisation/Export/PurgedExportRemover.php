@@ -53,7 +53,7 @@ final readonly class PurgedExportRemover implements PurgedFileRemoverInterface
                     $this->objectStore->discardKept($key);
                 }
             } catch (Throwable $e) {
-                $this->logger->error('A purged organisation\'s export files could not be deleted; nothing tries them again.', ['folder' => $folder, 'exception' => $e::class]);
+                $this->logger->error('A purged organisation\'s export files could not be deleted; app:prune-prepared-exports tries them again.', ['folder' => $folder, 'exception' => $e::class]);
             }
         }
     }

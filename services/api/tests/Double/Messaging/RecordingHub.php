@@ -21,7 +21,7 @@ final class RecordingHub implements HubInterface
 
     public int $failuresLeft = 0;
 
-    /** Thrown on every publish while set: a failure RealtimePublisher does not catch. */
+    /** Thrown on every publish while set, as a key too short to sign with is. */
     public ?Throwable $breaksWith = null;
 
     public function getUrl(): string

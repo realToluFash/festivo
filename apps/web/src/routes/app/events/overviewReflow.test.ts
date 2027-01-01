@@ -31,11 +31,8 @@ describe("an event's Overview at 400% zoom, 320 CSS px (sc-74933)", () => {
     expect(actions).not.toContain('flex-direction');
   });
 
-  it('puts each day above its time in Dates, and ends a long time zone in an ellipsis', () => {
+  it('puts each day above its time in Dates', () => {
     expect(cssRule('.event-overview .ev-when-pair', AT_320)).toContain('flex-direction: column;');
-    expect(cssRule('.ev .event-overview .ev-select select', AT_320)).toMatch(
-      /min-width: 0;\s+text-overflow: ellipsis;/u,
-    );
   });
 
   it('stacks Show the latest version?’s actions in their reading order', () => {

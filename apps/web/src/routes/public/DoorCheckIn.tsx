@@ -274,12 +274,15 @@ function DoorList({
   const locale = dateLocale();
   const [typed, setTyped] = useState('');
   const [failed, setFailed] = useState<string | null>(null);
-  const [said, setSaid] = useState<string | null>(null);
+  const [said, setSaid] = useState<{ id: string; words: string } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [walkIn, setWalkIn] = useState<WalkInStart | null>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const open = checkIn.state === 'open';
   const rows = doorRows(t, checkIn, typed, locale);
+  const unerased = doorRows(t, checkIn, '', locale).filter((row) => !row.erased);
+  const retryable = unerased.find((row) => row.id === failed)?.id;
+  const announced = unerased.some((row) => row.id === said?.id) ? said?.words : null;
   const looking = typed.trim() !== '';
   const everyone = checkIn.guests.length;
   const clock = (at: string) => formatEventClock(at, checkIn.timeZone, locale);
@@ -291,12 +294,16 @@ function DoorList({
       const read = await api.arrive(eventId, row.id);
       onRead(read);
       const now = arrivalOf(read, row.id);
-      setSaid(
-        t('checkIn.arrivedAnnounced', { name: row.name, time: now == null ? '' : clock(now) }),
-      );
+      setSaid({
+        id: row.id,
+        words: t('checkIn.arrivedAnnounced', {
+          name: row.name,
+          time: now == null ? '' : clock(now),
+        }),
+      });
     } catch {
       setFailed(row.id);
-      setSaid(t('checkIn.notRecorded'));
+      setSaid(null);
     }
   }
 
@@ -308,7 +315,7 @@ function DoorList({
       setToast(t('checkIn.undone'));
     } catch {
       setFailed(row.id);
-      setSaid(t('checkIn.notRecorded'));
+      setSaid(null);
     }
   }
 
@@ -380,8 +387,8 @@ function DoorList({
                     key={row.id}
                     row={row}
                     clock={clock}
-                    open={open}
-                    failed={failed === row.id}
+                    open={open && !row.erased}
+                    failed={retryable === row.id}
                     fresh={fresh.includes(row.id)}
                     onArrive={() => void arrived(row)}
                     onUndo={() => void undone(row)}
@@ -392,7 +399,7 @@ function DoorList({
           </>
         )}
         <p className="desk-unseen" role="status">
-          {said}
+          {announced ?? (retryable != null ? t('checkIn.notRecorded') : null)}
         </p>
         {walkIn != null && (
           <WalkIn
@@ -414,7 +421,10 @@ function DoorList({
               setTyped(name);
               setWalkIn(null);
               const at = arrivalOf(read, id);
-              setSaid(t('checkIn.walkedIn', { name, time: at == null ? '' : clock(at) }));
+              setSaid({
+                id,
+                words: t('checkIn.walkedIn', { name, time: at == null ? '' : clock(at) }),
+              });
             }}
           />
         )}
@@ -436,6 +446,7 @@ function arrivalOf(checkIn: CheckIn, id: string): string | null {
 function Search({ typed, onType }: { typed: string; onType: (typed: string) => void }) {
   const { t } = useTranslation();
   const id = useId();
+  const field = useRef<HTMLInputElement>(null);
 
   return (
     <div className="ci-search">
@@ -445,6 +456,7 @@ function Search({ typed, onType }: { typed: string; onType: (typed: string) => v
       <div className="ci-field">
         <Glyph name="search" size={20} weight={2.2} />
         <input
+          ref={field}
           id={id}
           type="search"
           value={typed}
@@ -457,7 +469,10 @@ function Search({ typed, onType }: { typed: string; onType: (typed: string) => v
             type="button"
             className="ci-clear"
             aria-label={t('checkIn.clearSearch')}
-            onClick={() => onType('')}
+            onClick={() => {
+              onType('');
+              field.current?.focus();
+            }}
           >
             <Glyph name="clear" size={18} weight={2.4} />
           </button>
@@ -496,21 +511,22 @@ function Row({
         {row.seat != null && <p className="ci-seat">{row.seat}</p>}
         <p className="ci-reply">
           <ReplyMark reply={row.reply} size={16} />
-          {t(REPLY_KEY[row.reply])}
+          <span className="ci-line">{t(REPLY_KEY[row.reply])}</span>
         </p>
         {row.arrival != null && (
           <p className="ci-here">
             <Glyph name="tick" size={16} weight={3} />
-            {t('checkIn.arrivedAtBy', {
-              time: clock(row.arrival.at),
-              name: row.arrival.by ?? '',
-            })}
+            <span className="ci-line">
+              {row.arrival.by == null
+                ? t('checkIn.arrivedAt', { time: clock(row.arrival.at) })
+                : t('checkIn.arrivedAtBy', { time: clock(row.arrival.at), name: row.arrival.by })}
+            </span>
           </p>
         )}
         {failed && (
           <p className="ci-failed">
             <Glyph name="alert" size={16} weight={2.2} />
-            {t('checkIn.notRecorded')}
+            <span className="ci-line">{t('checkIn.notRecorded')}</span>
           </p>
         )}
       </div>
@@ -695,6 +711,11 @@ export function LinkGone() {
           <h1 className="ci-title">{t('staffLink.goneTitle')}</h1>
           <p>{t('staffLink.goneBody')}</p>
           <p>{t('staffLink.goneNext')}</p>
+          <p>
+            <Link className="myn-delete-link" to="/delete-account">
+              {t('deleteAccount.public.title')}
+            </Link>
+          </p>
         </div>
         <p className="ci-foot">{t('staffLink.foot')}</p>
       </div>

@@ -9,7 +9,7 @@ import {
 } from '@soirely/api-client';
 import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 
 import { api } from '../../../api.ts';
 import { EnterpriseLockStep } from '../../../components/EnterpriseLockStep.tsx';
@@ -43,6 +43,8 @@ import {
   REASON_MOST,
   type RefusalWords,
   cardOf,
+  doorWords,
+  dueWords,
   holdRefusalWords,
   isFixed,
   pageRefusalWords,
@@ -50,6 +52,7 @@ import {
   questionOf,
   reasonFault,
   releasedWords,
+  reportWords,
 } from './deleteGuestData.ts';
 import { DATA_AND_CONTROL } from './ExportAllData.tsx';
 import { useGuestDataRetention } from './useGuestDataRetention.ts';
@@ -333,7 +336,16 @@ function Loaded({
           <Head title={t('guestData.nextRun', { when: page.nextRun.written })} />
           <NextRun
             run={page.nextRun.events}
-            ended={ended}
+            linesOf={(event) =>
+              fixed
+                ? [
+                    ended(event),
+                    dueWords(t, event),
+                    ...doorWords(t, event),
+                    ...reportWords(t, event),
+                  ]
+                : [ended(event)]
+            }
             busy={busy}
             onHold={
               fixed
@@ -344,10 +356,31 @@ function Loaded({
                   }
             }
           />
-          {page.nextRun.events.length > 0 && (
+          {!fixed && page.nextRun.events.length > 0 && (
+            <p className="desk-foot">{t('guestData.holdFoot')}</p>
+          )}
+          {fixed && page.nextRun.events.some((event) => event.guests) && (
+            <p className="desk-foot">{t('guestData.exportFirst')}</p>
+          )}
+          {fixed && page.nextRun.events.some((event) => event.staffing || event.service) && (
             <p className="desk-foot">
-              {fixed ? t('guestData.exportFirst') : t('guestData.holdFoot')}
+              {page.nextRun.events.some((event) => event.service)
+                ? t('guestData.staffServiceGone')
+                : t('guestData.staffGone')}
             </p>
+          )}
+          {fixed && page.nextRun.events.some((event) => event.staffing) && (
+            <>
+              <p className="desk-foot">
+                {page.ownerChanges ? t('guestData.staffOwner') : t('guestData.staffAdmin')}
+              </p>
+              {page.ownerChanges && (
+                <Link className="desk-text" to={`${DATA_AND_CONTROL}/export`}>
+                  {t('exportAllData.title')}
+                  <Glyph name="chevron" size={16} weight={2.4} />
+                </Link>
+              )}
+            </>
           )}
         </section>
       )}
@@ -517,12 +550,12 @@ function PeriodMenu({
 
 function NextRun({
   run,
-  ended,
+  linesOf,
   busy,
   onHold,
 }: {
   run: readonly RunEvent[];
-  ended: (event: RunEvent) => string;
+  linesOf: (event: RunEvent) => string[];
   busy: boolean;
   /** Null off Enterprise: nobody can hold an event back there. */
   onHold: ((event: RunEvent) => void) | null;
@@ -541,8 +574,18 @@ function NextRun({
   return (
     <ul className="desk-rows">
       {run.map((event) => (
-        <li key={event.id} className="desk-row">
-          <RowWords title={event.name} lines={[ended(event)]} />
+        <li key={event.id} className="desk-row data-run">
+          <RowWords title={event.name} lines={linesOf(event)} />
+          {onHold == null && event.service && event.serviceReport && (
+            <Link
+              className="desk-text"
+              aria-label={t('guestData.openServiceReportLabel', { event: event.name })}
+              to={`/app/events/${encodeURIComponent(event.id)}/how-service-went`}
+            >
+              {t('guestData.openServiceReport')}
+              <Glyph name="chevron" size={16} weight={2.4} />
+            </Link>
+          )}
           {onHold != null && (
             <button
               type="button"

@@ -21,12 +21,20 @@ final readonly class IdempotencyKey
     /** @param string $refusal the message an absent, blank or over-long key is refused with */
     public static function sent(Request $request, int $maximum, string $refusal): self
     {
-        $key = Str\trim($request->headers->get('Idempotency-Key') ?? '');
+        $key = self::keyWithin($request->headers->get('Idempotency-Key') ?? '', $maximum, $refusal);
+
+        return new self($key, \hash('sha256', $request->getMethod() . ' ' . $request->getPathInfo() . "\n" . $request->getContent()));
+    }
+
+    /** @param string $refusal the message a blank or over-long key is refused with */
+    public static function keyWithin(string $key, int $maximum, string $refusal): string
+    {
+        $key = Str\trim($key);
 
         if ('' === $key || Str\length($key) > $maximum) {
             throw new ApiException(ErrorCode::IdempotencyKeyRequired, $refusal);
         }
 
-        return new self($key, \hash('sha256', $request->getMethod() . ' ' . $request->getPathInfo() . "\n" . $request->getContent()));
+        return $key;
     }
 }

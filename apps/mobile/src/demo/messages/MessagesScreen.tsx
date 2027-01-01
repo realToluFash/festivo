@@ -1,20 +1,20 @@
 import { formattingLocale } from '@soirely/domain';
 import { getLocales } from 'expo-localization';
+import { useTranslation } from 'react-i18next';
 import {
   type ReactNode,
   type RefObject,
   useCallback,
   useContext,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from 'react';
 import {
-  Animated,
   Dimensions,
-  Easing,
   Keyboard,
   Platform,
   ScrollView,
@@ -30,7 +30,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { focusChecked } from '../../components/Field.tsx';
 import { OfflineBand } from '../../components/OfflineBand.tsx';
 import { blurNatively, putKeysDownThen, useKeysUp } from '../../components/keyboardWatch.ts';
-import { messageFootScrollTop, scrollTopAt } from '../../kit/checkSettle.ts';
+import { HEAD_SCROLLS_FROM } from '../../layout/titleFit.ts';
+import { checkScrollsWhole, messageFootScrollTop, scrollTopAt } from '../../kit/checkSettle.ts';
 import { onItsSideTyping } from '../../kit/createWalk.ts';
 import { sideInsets } from '../../components/bodyEdges.ts';
 import { phoneOnItsSide } from '../../kit/keyboard.ts';
@@ -50,6 +51,7 @@ import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { type AreaBadge, EventFrame } from '../events/EventFrame.tsx';
 import { PinHost, PinProvider, useHoldsRow, usePinStore } from '../events/PanePin.tsx';
+import { WindowWide } from '../events/WindowWide.tsx';
 import type { Shown } from '../events/EventsModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
 import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
@@ -58,15 +60,22 @@ import { Bell } from '../settings/Frame.tsx';
 import { BellPlace } from './BellPlace.tsx';
 import type { BellState } from './BellStates.ts';
 import { Back } from '../../components/SettingsParts.tsx';
-import { type Anchor, bringIntoView, useAnchorFollowsTurn } from '../../components/Summary.tsx';
+import {
+  type Anchor,
+  TextAction,
+  bringIntoView,
+  useAnchorFollowsTurn,
+} from '../../components/Summary.tsx';
+import { DemoOnly } from '../../steps/Lines.tsx';
 import { AnswerLinesInStream, MiniComposer, SendBeside } from './Composers.tsx';
 import { PhoneBar } from '../../components/messages/PhoneBar.tsx';
+import { Pushed } from '../../components/messages/Pushed.tsx';
 import {
   ComposerBesideSend,
   pageBesideSend,
 } from '../../components/messages/ComposerBesideSend.tsx';
 import { KeysClear } from './KeysClear.tsx';
-import { Resend, type Talk, partsOf } from './Conversation.tsx';
+import { HeldSteps, Resend, type Talk, partsOf } from './Conversation.tsx';
 import { MessagesList, rowName } from './MessagesList.tsx';
 import { onConfirmPress, onSendPress } from './SoirelyStop.ts';
 import {
@@ -80,6 +89,7 @@ import {
   type RowId,
   anyOnItsWay,
   headFixedOf,
+  heldReportIn,
   holding,
   badgeShown,
   checkOf,
@@ -89,6 +99,10 @@ import {
   bookOf,
   matchesNobody,
   canSend,
+  reachLines,
+  refusesText,
+  checkSaid,
+  smsNamesOf,
   overOf,
   refusalToSettleAt,
   refusedForTo,
@@ -97,12 +111,18 @@ import {
   resultOf,
   awaySaidAtOpen,
   isAway,
+  isOwn,
+  ownOpen,
   sameOpen,
   sectionsOf,
+  sendWaits,
   spokenAt,
   toChip,
 } from './MessagesModel.ts';
 import { unconfirmedShown } from './Unconfirmed.ts';
+import { sendUnsure } from './UnsureSend.ts';
+import { useUnsureSend } from './useUnsureSend.ts';
+import { scheduleWaits } from './UnsureSchedule.ts';
 import { FilterPicker, MatchPicker, TopToast, WhenItGoes } from './MessagesOverlays.tsx';
 import { AudiencePicker } from './AudiencePicker.tsx';
 import { LIST_VIEW, refusalOf as toRefusalOf } from './ToAudience.ts';
@@ -115,11 +135,18 @@ import {
   PARKING,
   SCHEDULE_AT,
 } from './MessagesSample.ts';
-import { CHANNEL_WORD, STOP, W, say, sayStop } from './MessagesWords.ts';
+import { STOP, W, say, sayStop } from './MessagesWords.ts';
 import { waitsCheckOf } from './CheckWaits.ts';
 import { SW, refusalLine } from './ScheduledSave.ts';
 import { outsideToken, tokenText } from './TokenText.ts';
-import { type ReachPerson, emailBounced, fixKindOf, reachViewOf, reachedLine } from './Reach.ts';
+import {
+  type ReachPerson,
+  emailBounced,
+  fixKindOf,
+  flyingOf,
+  reachViewOf,
+  reachedLine,
+} from './Reach.ts';
 import { ContactEdit, type RowActions, WhoReached } from './WhoReached.tsx';
 import { InsertMenu } from './WriteItOnce.tsx';
 import {
@@ -138,7 +165,8 @@ import {
 import { guestOf, matchFeedOf, nameOf, readsOnly, stillSeeded } from './NoticeStates.ts';
 import { NoManageCard } from './NoticeParts.tsx';
 import { StopActions, StopAsk } from '../../components/messages/StopWritingParts.tsx';
-import { HoldTop, useHeldStream } from './HoldTop.tsx';
+import { useCheckPage } from '../../components/messages/useCheckPage.ts';
+import { HoldBox, HoldTop, useHeldStream } from './HoldTop.tsx';
 import { useCreditsBanners } from './CreditsBanners.tsx';
 import { CreditsMarks } from './CreditsWarning.ts';
 import { markLooked } from '../guests/ChangedSince.ts';
@@ -148,6 +176,7 @@ import { AutomaticCard } from './AutomaticScreen.tsx';
 import { CopyCut, cutEntryLine } from './CopyCut.ts';
 import { heldCounts, heldOf, heldOpens } from './Held.ts';
 import { HeldPage } from './HeldPage.tsx';
+import { HELD_QUEUE_WORDS, eventQueueOf, shortcutShown } from './HeldSent.ts';
 import { AutoSentPage, BeforeSentHead } from './AutomaticSent.tsx';
 import type { KeptAsk } from './KeptAsk.ts';
 import { beforeSentOf } from './BeforeSent.ts';
@@ -157,6 +186,11 @@ import { AW, type AutoState, type AutoStateName, seed as autoSeed } from './Auto
 const ASK_AFTER_MS = 800;
 
 const MENU_AFTER_MS = 300;
+
+const LANDS_AFTER_MS = 4000;
+
+/** The room under a tablet's pane, as in the product. On its side the panel already stops above the home bar; upright the pane clears it too. */
+const PANE_FOOT = 22;
 
 function reachedTitle(m: Messages, of: ReachedOf): string {
   if (of === 'before') return beforeSentOf(m.autoBefore ?? 'emailOnly').title;
@@ -219,6 +253,7 @@ export function MessagesScreen({
   /** sc-155983: New message opened by a guest's Send reminder; Back returns to their details, with nothing sent. */
   leave?: (() => void) | null;
 }) {
+  useTranslation();
   const shell = useShell();
   const cut = useContext(CopyCut);
   const locale = formattingLocale('en', getLocales()[0]?.languageTag);
@@ -317,10 +352,17 @@ export function MessagesScreen({
     setAutoOpen(false);
     setTimeout(() => moveScreenReaderFocus(refs.current['row.automatic'] ?? null), 350);
   };
-  const heldList = heldOf(m.held);
+  const report = heldReportIn(m);
+  const heldList = report == null ? heldOf(m.held) : report.opensQueue ? eventQueueOf(report) : [];
   const credits = useCreditsBanners(m.credits);
   const banners = credits?.banners ?? null;
-  const [heldOpen, setHeldOpen] = useState(() => auto == null && heldOpens(m.held));
+  const [heldOpen, setHeldOpen] = useState(
+    () => auto == null && (heldOpens(m.held) || report?.startsInQueue === true),
+  );
+  // sc-203693: opened from a sent message, the queue goes back to it, and the message stays the one lit in the list.
+  const [heldFrom, setHeldFrom] = useState<'list' | 'message'>(
+    report?.startsInQueue === true ? 'message' : 'list',
+  );
   const [movedOn, setMovedOn] = useState(false);
   const [navBottom, setNavBottom] = useState<number | null>(null);
   if (linked && !movedOn && (m.open != null || autoOpen || heldOpen)) setMovedOn(true);
@@ -329,12 +371,27 @@ export function MessagesScreen({
     from('row.held');
     if (m.open != null) dispatch({ type: 'back' });
     setAutoOpen(false);
+    setHeldFrom('list');
     setHeldOpen(true);
     if (shell.layout !== 'landscape') setTimeout(() => moveScreenReaderFocus(headRef.current), 350);
   };
+  const openHeldFromMessage = () => {
+    dispatch({ type: 'heldStep', step: 'opening' });
+    setHeldFrom('message');
+    setHeldOpen(true);
+    setTimeout(() => moveScreenReaderFocus(headRef.current), 350);
+  };
   const closeHeld = () => {
     setHeldOpen(false);
-    setTimeout(() => moveScreenReaderFocus(refs.current['row.held'] ?? null), 350);
+    setTimeout(
+      () =>
+        moveScreenReaderFocus(
+          heldFrom === 'list'
+            ? (refs.current['row.held'] ?? null)
+            : (refs.current.heldQueue ?? headRef.current),
+        ),
+      350,
+    );
   };
   const closed = m.closed == null || reading ? null : CLOSED_WORDS[m.closed];
   const [typed, setTyped] = useState<Partial<Record<GuestKey, string>>>(m.typed);
@@ -399,7 +456,22 @@ export function MessagesScreen({
     return () => clearInterval(tick);
   }, [ticking, dispatch]);
   // sc-134137: the cancelled line only once Soirely has answered the Cancel, never at the press.
-  const onReached = m.open?.kind === 'reached' && m.open.of === 'draft';
+  // A state that opens on a Send again keeps it as drawn; only what the host sends here lands.
+  const [drawn] = useState(() => flyingOf(m));
+  const flying = flyingOf(m)
+    .filter((at) => !drawn.includes(at))
+    .join('|');
+  useEffect(() => {
+    if (flying === '') return undefined;
+    const timer = setTimeout(
+      () => dispatch({ type: 'landed', ats: flying.split('|') }),
+      LANDS_AFTER_MS,
+    );
+
+    return () => clearTimeout(timer);
+  }, [flying, dispatch]);
+  const onReached = m.open?.kind === 'reached' && isOwn(m.open.of);
+  const inOwn = m.open != null && JSON.stringify(m.open) === JSON.stringify(ownOpen(m));
   const cancelledBehind = useRef(false);
   const wasStep = useRef(step);
   useEffect(() => {
@@ -419,10 +491,10 @@ export function MessagesScreen({
   useEffect(() => {
     if (onReached || !cancelledBehind.current) return;
     cancelledBehind.current = false;
-    if (m.open?.kind !== 'draft' || draft?.cancelled !== true) return;
+    if (!inOwn || draft?.cancelled !== true) return;
     if (phone) dispatch({ type: 'told', words: W.cancelled });
     setTimeout(() => focusChecked(bodyRef), 350);
-  }, [onReached, m.open?.kind, draft?.cancelled, phone, dispatch]);
+  }, [onReached, inOwn, draft?.cancelled, phone, dispatch]);
   // ux #172989: a New message's Cancel answered while the host is elsewhere is said once; focus stays in their box.
   const awayCount = m.kept.filter((one) => one.away === true).length;
   const awaySaid = useRef(awaySaidAtOpen(m));
@@ -453,15 +525,34 @@ export function MessagesScreen({
     } else if (step === 'sending' && seconds === 0) readOut(say.queued(count));
   }, [step, seconds, count]);
 
+  // sc-203546: an unconfirmed send opened from its row says its status, then moves to Check status itself.
+  const opensUnsure = useEffectEvent(() => draft != null && sendUnsure(draft));
+  const opensOffline = useEffectEvent(
+    () => draft?.going === 'offline' && (m.thread?.earlier.length ?? 0) > 0,
+  );
   useEffect(() => {
+    if (opensUnsure()) return undefined;
     const later = setTimeout(() => {
-      if (step === 'check') moveScreenReaderFocus(checkRef.current);
+      if (step === 'check')
+        moveScreenReaderFocus(
+          opensOffline() ? (refs.current.go ?? checkRef.current) : checkRef.current,
+        );
       else if (step === 'countdown') moveScreenReaderFocus(refs.current.cancel ?? null);
       else if (step === 'failed') moveScreenReaderFocus(refs.current.retry ?? null);
     }, 350);
 
     return () => clearTimeout(later);
   }, [step]);
+
+  useUnsureSend({
+    draft,
+    locale,
+    message: m.thread?.id ?? null,
+    open: m.open,
+    forbidden: m.forbidden,
+    refs,
+    headRef,
+  });
 
   // A refused save (sc-3963) is said at once and takes focus, so the keys go down.
   const refused = m.refusedSave;
@@ -510,7 +601,7 @@ export function MessagesScreen({
       else if (focusBody.current) {
         focusBody.current = false;
         bodyRef.current?.focus();
-      } else moveScreenReaderFocus(headRef.current);
+      } else if (!opensUnsure()) moveScreenReaderFocus(headRef.current);
     }, 400);
 
     return () => clearTimeout(later);
@@ -585,6 +676,7 @@ export function MessagesScreen({
   };
   const onNew = (picking: boolean) => {
     if (m.closed != null || reading) return;
+    setHeldOpen(false);
     dispatch({ type: 'newMessage', latestWaiting: true });
     focusBody.current = !picking;
     if (picking) dispatch({ type: 'picking', open: true });
@@ -676,16 +768,25 @@ export function MessagesScreen({
         type: 'open',
         open: { kind: 'reached', of: m.receipts ? 'receipts' : 'parking' },
       }),
-    onWhoSent: () => dispatch({ type: 'open', open: { kind: 'reached', of: 'draft' } }),
+    onWhoSent: (of) => dispatch({ type: 'open', open: { kind: 'reached', of } }),
     onWhoInvited: () => dispatch({ type: 'open', open: { kind: 'reached', of: 'invite' } }),
     onMatch: () => dispatch({ type: 'matching', open: true }),
     onChannel: (key) => {
       dispatch({ type: 'channel', key });
-      if (draft?.step !== 'check') return;
+      if (draft == null) return;
+      if (
+        draft.step === 'write' &&
+        key === 'sms' &&
+        draft.cannotText != null &&
+        !draft.channels.sms
+      ) {
+        const ticked = { ...draft, channels: { ...draft.channels, sms: true } };
+        readOut([reachLines(ticked).sms, ...smsNamesOf(ticked)].join('. '));
+      }
+      if (draft.step !== 'check') return;
       const next = { ...draft, channels: { ...draft.channels, [key]: !draft.channels[key] } };
       const check = waitsCheckOf(next, m.balance, locale)?.check ?? checkOf(next);
-      const told = check.told.map((one) => `${CHANNEL_WORD[one.key]} · ${one.count}`);
-      readOut([...told, say.cantTell(check.cantTell)].join('. '));
+      readOut(checkSaid(next, key, check));
     },
     onLater: () => {
       from('go');
@@ -789,6 +890,7 @@ export function MessagesScreen({
     moreRef,
     insetRef,
     onActions: () => changeStop(openActions),
+    onHeldQueue: openHeldFromMessage,
     onLetAgain: (key) => {
       if (stop.saving == null) save(key, 'letAgain');
     },
@@ -845,7 +947,7 @@ export function MessagesScreen({
           ? null
           : {
               line: heldCounts(heldList),
-              selected: shell.layout === 'landscape' && heldOpen,
+              selected: shell.layout === 'landscape' && heldOpen && heldFrom === 'list',
               onPress: openHeld,
             }
       }
@@ -871,9 +973,25 @@ export function MessagesScreen({
       headRef={headRef}
     />
   );
-  const heldPage = heldOpen && shell.layout !== 'landscape' && (
-    <HeldPage list={heldList} state={m.held} phone headRef={headRef} />
-  );
+  const queue = {
+    list: heldList,
+    state: report?.canBill === false ? ('heldAsk' as const) : m.held,
+    headRef,
+    ...(report == null ? {} : { words: HELD_QUEUE_WORDS[report.language] }),
+    demo:
+      heldFrom === 'message' && report != null && shortcutShown(report) ? (
+        <DemoOnly title="Demo only">
+          <TextAction
+            label="This message’s last hold clears"
+            plain
+            wraps
+            onPress={() => dispatch({ type: 'heldStep', step: 'cleared' })}
+            testID="messages.held.demo.cleared"
+          />
+        </DemoOnly>
+      ) : null,
+  };
+  const heldPage = heldOpen && shell.layout !== 'landscape' && <HeldPage {...queue} phone />;
   const pushedPage =
     heldPage ||
     (autoOpen && shell.layout !== 'landscape' && (
@@ -889,7 +1007,9 @@ export function MessagesScreen({
       </CreditsMarks>
     ));
   const messagesBack = heldOpen
-    ? { label: AW.title, onPress: closeHeld }
+    ? heldFrom === 'message'
+      ? { label: W.back, onPress: closeHeld, plain: true }
+      : { label: AW.title, onPress: closeHeld }
     : autoOpen
       ? { label: AW.title, onPress: closeAutomatic }
       : { label: AW.title, onPress: () => dispatch({ type: 'back' }) };
@@ -916,7 +1036,7 @@ export function MessagesScreen({
     },
     onSendBySms: (person) => {
       dispatch({ type: 'sendBySms', key: person.key });
-      if (onConfirmPress(m.soirelyStop) === 'refuse') return;
+      if (onConfirmPress(m.soirelyStop) === 'refuse' || refusesText(m, person.key)) return;
       setTimeout(() => moveScreenReaderFocus(reachedHeadRef.current), 350);
     },
     onCancelSms: (person) => {
@@ -953,18 +1073,23 @@ export function MessagesScreen({
   };
   const resendFrom = (of: ReachedOf) => {
     if (onSendPress(m.soirelyStop) === 'refuse' || of === 'before') {
-      dispatch({ type: 'resending', open: true });
+      dispatch({ type: 'resending', open: true, of });
       return;
     }
     dispatch({
       type: 'open',
-      open: of === 'draft' ? { kind: 'draft' } : { kind: 'many', key: of },
+      open: isOwn(of) ? ownOpen(m) : { kind: 'many', key: of },
     });
-    dispatch({ type: 'resending', open: true });
+    dispatch({ type: 'resending', open: true, of });
   };
   const view = m.open?.kind === 'reached' ? reachViewOf(m, m.open.of) : null;
   const beforeHead = (
     <BeforeSentHead before={m.autoBefore ?? 'emailOnly'} phone={phone} headRef={headRef} />
+  );
+  const reachedHow = (of: ReachedOf) => (
+    <Text size={15} weight="medium" style={styles.secondary}>
+      {reachedLine(m, of, locale)}
+    </Text>
   );
   const reached = (of: ReachedOf, back: ReactNode, title: ReactNode, bottom: number) =>
     of === 'before' && m.resending ? (
@@ -988,6 +1113,11 @@ export function MessagesScreen({
             {back}
             {of === 'before' ? beforeHead : title}
           </>
+        }
+        demo={
+          of === 'draft' && draft?.heldReport != null ? (
+            <HeldSteps talk={talk} report={draft.heldReport} />
+          ) : null
         }
         refFor={refFor}
         bottom={bottom}
@@ -1107,7 +1237,9 @@ export function MessagesScreen({
         key={`when:${String(m.when)}`}
         open={m.when}
         phone={phone}
-        start={draft?.at ?? SCHEDULE_AT}
+        start={draft?.at ?? draft?.chosen ?? SCHEDULE_AT}
+        kept={draft?.at == null && draft?.chosen != null}
+        waiting={draft != null && scheduleWaits(draft)}
         locale={locale}
         opener={openerRef}
         onClose={() => dispatch({ type: 'when', open: false })}
@@ -1115,6 +1247,12 @@ export function MessagesScreen({
         onSchedule={(at) => {
           dispatch({ type: 'schedule', at });
           if (draft?.step === 'check' && onConfirmPress(m.soirelyStop) === 'refuse') return;
+          if (draft?.step === 'check' && draft.scheduleGoes != null) {
+            // The check's own line says it was not scheduled.
+            if (draft.scheduleGoes.finds === 'offline')
+              setTimeout(() => moveScreenReaderFocus(refs.current.later ?? null), 500);
+            return;
+          }
           readOut(say.scheduledSaid(dayWords(at.date, locale), at.time));
           setTimeout(() => moveScreenReaderFocus(headRef.current), 500);
         }}
@@ -1166,31 +1304,33 @@ export function MessagesScreen({
         onBell={() => dispatch({ type: 'bell', open: true })}
         overlay={
           <>
-            {m.open != null && !autoSentOpen && (
+            {m.open != null && !autoSentOpen && !heldOpen && (
               <Pushed key={m.open.kind === 'draft' ? 'draft' : JSON.stringify(m.open)}>
                 {m.open.kind === 'reached' ? (
-                  <View style={[styles.fill, styles.phoneReached, { paddingTop: insets.top }]}>
-                    {reached(
-                      m.open.of,
-                      <View style={styles.reachedTop}>
-                        <Back label={W.back} onPress={() => dispatch({ type: 'back' })} />
-                      </View>,
-                      <View style={styles.reachedTitle}>
-                        <Text
-                          ref={headRef}
-                          size={26}
-                          weight="bold"
-                          accessibilityRole="header"
-                          style={styles.title}
-                        >
-                          {reachedTitle(m, m.open.of)}
-                        </Text>
-                        <Text size={15} weight="medium" style={styles.secondary}>
-                          {reachedLine(m, m.open.of, locale)}
-                        </Text>
-                      </View>,
-                      Math.max(insets.bottom, tokens.spaceLg),
-                    )}
+                  <View
+                    style={[styles.fill, { paddingTop: insets.top }, sideInsets('phone', insets)]}
+                  >
+                    <View style={[styles.fill, styles.phoneReached]}>
+                      {reached(
+                        m.open.of,
+                        <View style={styles.reachedTop}>
+                          <Back label={W.back} onPress={() => dispatch({ type: 'back' })} />
+                        </View>,
+                        <View style={styles.reachedTitle}>
+                          <Text
+                            ref={headRef}
+                            size={26}
+                            weight="bold"
+                            accessibilityRole="header"
+                            style={styles.title}
+                          >
+                            {reachedTitle(m, m.open.of)}
+                          </Text>
+                          {reachedHow(m.open.of)}
+                        </View>,
+                        Math.max(insets.bottom, tokens.spaceLg),
+                      )}
+                    </View>
                   </View>
                 ) : (
                   <PhoneConversation
@@ -1222,7 +1362,7 @@ export function MessagesScreen({
           <Refusal said={notice} />
         ) : phonePage === false ? (
           <View style={styles.fill}>
-            {m.open == null && band}
+            {m.open == null && <WindowWide side={0}>{band}</WindowWide>}
             <PhoneList list={list} onNew={onNew} closed={closed} readOnly={reading} />
           </View>
         ) : (
@@ -1236,7 +1376,17 @@ export function MessagesScreen({
   if (m.forbidden) pane = null;
   else if (m.phase === 'loading') pane = <LoadingPane />;
   else if (heldOpen && landscape)
-    pane = <HeldPage list={heldList} state={m.held} phone={false} headRef={headRef} />;
+    pane = (
+      <HeldPage
+        {...queue}
+        phone={false}
+        back={
+          heldFrom === 'message' ? (
+            <Back label={reachedTitle(m, 'draft')} onPress={closeHeld} />
+          ) : null
+        }
+      />
+    );
   else if (autoOpen && landscape)
     pane = (
       <CreditsMarks value={credits?.marks ?? {}}>
@@ -1271,7 +1421,10 @@ export function MessagesScreen({
     pane = reached(
       m.open.of,
       m.open.of === 'before' ? null : (
-        <Back label={reachedTitle(m, m.open.of)} onPress={() => dispatch({ type: 'back' })} />
+        <View style={styles.reachedPane}>
+          <Back label={reachedTitle(m, m.open.of)} onPress={() => dispatch({ type: 'back' })} />
+          {reachedHow(m.open.of)}
+        </View>
       ),
       null,
       0,
@@ -1334,7 +1487,7 @@ export function MessagesScreen({
                 styles.pane,
                 {
                   paddingHorizontal: landscape ? 28 : 24,
-                  paddingBottom: Math.max(insets.bottom, 22),
+                  paddingBottom: landscape ? PANE_FOOT : insets.bottom + PANE_FOOT,
                 },
               ]}
             >
@@ -1417,34 +1570,6 @@ function PhoneList({
   );
 }
 
-/** A conversation pushed over the list: the platform's push, or a cross-fade with Reduce Motion. */
-function Pushed({ children }: { children: ReactNode }) {
-  const reduced = useReducedMotion();
-  const { width } = useWindowDimensions();
-  const [shift] = useState(() => new Animated.Value(reduced ? 0 : width));
-  const [shown] = useState(() => new Animated.Value(reduced ? 0 : 1));
-
-  useEffect(() => {
-    const run = reduced
-      ? Animated.timing(shown, { toValue: 1, duration: 150, useNativeDriver: true })
-      : Animated.timing(shift, {
-          toValue: 0,
-          duration: 300,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true,
-        });
-    run.start();
-
-    return () => run.stop();
-  }, [reduced, shift, shown]);
-
-  return (
-    <Animated.View style={[styles.pushed, { opacity: shown, transform: [{ translateX: shift }] }]}>
-      {children}
-    </Animated.View>
-  );
-}
-
 type Opened = Exclude<Open, null | { kind: 'reached' }>;
 
 function refusedAtOf(draft: Talk['m']['draft']): RefusedAt {
@@ -1510,7 +1635,11 @@ function PhoneConversation({
   const sideways = parts.head != null && onItsSideTyping({ phone: true, width, height, keysUp });
   const locked = parts.headPinned === true;
   const checking = locked && talk.m.draft?.step === 'check';
-  const checkOnPage = checking && phoneOnItsSide({ phone: true, width, height });
+  // From 1.35 the check, the bar over it and the box scroll as one page, so an unconfirmed follow-up's status and
+  // Check status fit together (sc-221370).
+  const checkAtLargeText = checking && fontScale >= HEAD_SCROLLS_FROM;
+  const checkOnPage =
+    checkAtLargeText || (checking && phoneOnItsSide({ phone: true, width, height }));
   const composerOnPage = sideways || (Platform.OS === 'android' && locked && keysUp && !checking);
   // A guest's conversation is the product's one scroll from 1.35, or on a phone under 660 tall: the bar, transcript,
   // notice and Write your answer scroll together, chosen from the window before the keys came up (sc-191235, #195740).
@@ -1529,7 +1658,7 @@ function PhoneConversation({
   const onePage = composerOnPage || whole || checkOnPage || sendOnPage || miniOnPage;
   // A short phone on its side keeps under 90 above the keys, less than the bar and one row, so the bar scrolls with the
   // page and Send stands beside it, whole whichever field has the focus (sc-199878, dev2 #200590).
-  const barScrolls = whole || sideways;
+  const barScrolls = whole || sideways || checkAtLargeText;
   const sendBeside = sideways && parts.send != null;
   // With the keys and iOS's suggestion bar up, the nav, the To and channel rows and the composer outgrow a phone,
   // and the composer went under the keys; the rows scroll with the stream instead, just above it (sc-31370), except
@@ -1598,7 +1727,8 @@ function PhoneConversation({
     [sendBeside, sendOnPage, onUnder, onSubjectFocus],
   );
   const held = useHeldStream(stream, toEnd, pageView);
-  const heldPage = useHeldStream(page, checkOnPage);
+  const subjectFocused = useCallback(() => subjectRef.current?.isFocused() === true, [subjectRef]);
+  const heldPage = useHeldStream(page, checkOnPage, undefined, pageView, subjectFocused);
   const { settle: settleHeldPage, resume: resumeHeldPage } = heldPage;
   useLayoutEffect(() => {
     if (checkOnPage) {
@@ -1765,6 +1895,7 @@ function PhoneConversation({
           onLayout={(event) => {
             pageView.current.streamAt = event.nativeEvent.layout.y;
             held.onLayout(event);
+            settleHeldPage();
             if (pageView.current.atTo) settlePage();
           }}
           onContentSizeChange={held.onContentSizeChange}
@@ -1798,14 +1929,18 @@ function PhoneConversation({
             ]}
             onLayout={(event) => {
               pageView.current.footAt = event.nativeEvent.layout.y;
+              settleHeldPage();
               settlePage();
             }}
+            onFocus={heldPage.onFootFocus}
+            onBlur={heldPage.onFootBlur}
           >
             <AnswerLinesInStream.Provider value={linesInStream}>
               <SendBeside.Provider value={besideSend}>{parts.foot}</SendBeside.Provider>
             </AnswerLinesInStream.Provider>
           </View>
         )}
+        {parts.foot == null && !keysUp && <View style={{ height: insets.bottom }} />}
       </ScrollView>
       {sendBeside && <ComposerBesideSend>{parts.send}</ComposerBesideSend>}
     </KeysClear>
@@ -1826,52 +1961,102 @@ function PaneConversation({
   const toEnd = parts.align === 'end';
   // With the keys up on an iPad on its side the stream is shorter than the check, which opened at its foot with its
   // heading under Let them know by; a held block opens at its top, as on the phone (sc-184034).
-  const held = useHeldStream(stream, toEnd);
+  const { fontScale } = useWindowDimensions();
+  const page = useRef<ScrollViewInstance>(null);
+  const checking = open.kind === 'draft' && talk.m.draft?.step === 'check';
+  const onePage = checkScrollsWhole(talk.columns, checking, fontScale);
+  const pageView = useRef({ on: onePage });
+  const held = useHeldStream(stream, toEnd, pageView);
+  const { draft } = talk.m;
+  const notSent = draft?.going === 'refused' || draft?.going === 'offline' ? draft.going : null;
+  const sendWaiting = draft != null && sendWaits(draft) ? 'waiting' : null;
+  const { subjectRef } = talk;
+  const subjectFocused = useCallback(() => subjectRef.current?.isFocused() === true, [subjectRef]);
+  const checkPage = useCheckPage(
+    page,
+    { checking, on: onePage },
+    draft?.unsure != null ? 'unsure' : (notSent ?? sendWaiting),
+    subjectFocused,
+  );
+  const { settle: settleHeld } = held;
+  useLayoutEffect(() => {
+    pageView.current.on = onePage;
+    (onePage ? stream : page).current?.scrollTo({ y: 0, animated: false });
+    if (!onePage) settleHeld();
+  }, [onePage, settleHeld]);
 
   return (
     <KeysClear style={styles.fill}>
-      {parts.bare !== true && (
-        <View style={[styles.paneHead, open.kind !== 'guest' && styles.paneHeadRule]}>
-          {parts.head ?? (
-            <View style={styles.paneHeadRow}>
-              {parts.lead}
-              <View style={styles.grow}>
-                <Text
-                  ref={headRef}
-                  size={18}
-                  weight="bold"
-                  accessibilityRole="header"
-                  numberOfLines={parts.titleLines}
-                  style={styles.paneTitle}
-                >
-                  {parts.title}
-                </Text>
-                {parts.line != null && (
-                  <Text size={13.5} weight="medium" style={[styles.secondary, styles.headLine]}>
-                    {parts.line}
-                  </Text>
-                )}
-              </View>
-              {parts.right}
-            </View>
-          )}
-        </View>
-      )}
-      {parts.under != null && <View style={styles.paneUnder}>{parts.under}</View>}
       <ScrollView
-        ref={stream}
+        ref={page}
         style={styles.fill}
-        contentContainerStyle={[
-          styles.paneStream,
-          parts.align === 'end' ? styles.toFoot : styles.toTop,
-        ]}
+        contentContainerStyle={onePage ? styles.page : styles.pageHeld}
+        scrollEnabled={onePage}
+        disableScrollViewPanResponder={!onePage}
         keyboardShouldPersistTaps="handled"
-        onLayout={held.onLayout}
-        onContentSizeChange={held.onContentSizeChange}
+        onScrollBeginDrag={onePage ? checkPage.keep : undefined}
+        onLayout={checkPage.onLayout}
+        onContentSizeChange={checkPage.onContentSizeChange}
       >
-        <HoldTop.Provider value={held.hold}>{parts.stream}</HoldTop.Provider>
+        {parts.bare !== true && (
+          <View style={[styles.paneHead, open.kind !== 'guest' && styles.paneHeadRule]}>
+            {parts.head ?? (
+              <View style={styles.paneHeadRow}>
+                {parts.lead}
+                <View style={styles.grow}>
+                  <Text
+                    ref={headRef}
+                    size={18}
+                    weight="bold"
+                    accessibilityRole="header"
+                    numberOfLines={parts.titleLines}
+                    style={styles.paneTitle}
+                  >
+                    {parts.title}
+                  </Text>
+                  {parts.line != null && (
+                    <Text size={13.5} weight="medium" style={[styles.secondary, styles.headLine]}>
+                      {parts.line}
+                    </Text>
+                  )}
+                </View>
+                {parts.right}
+              </View>
+            )}
+          </View>
+        )}
+        {parts.under != null && <View style={styles.paneUnder}>{parts.under}</View>}
+        <ScrollView
+          ref={stream}
+          style={onePage ? styles.wholeStream : styles.fill}
+          scrollEnabled={!onePage}
+          disableScrollViewPanResponder={onePage}
+          contentContainerStyle={[
+            styles.paneStream,
+            parts.align === 'end' ? styles.toFoot : styles.toTop,
+          ]}
+          keyboardShouldPersistTaps="handled"
+          onLayout={(event) => {
+            held.onLayout(event);
+            checkPage.onStream(event);
+          }}
+          onContentSizeChange={held.onContentSizeChange}
+        >
+          <HoldBox.Provider value={checkPage.box}>
+            <HoldTop.Provider value={held.hold}>{parts.stream}</HoldTop.Provider>
+          </HoldBox.Provider>
+        </ScrollView>
+        {parts.foot != null && (
+          <View
+            style={styles.paneFoot}
+            onLayout={checkPage.onFoot}
+            onFocus={checkPage.onFootFocus}
+            onBlur={checkPage.onFootBlur}
+          >
+            {parts.foot}
+          </View>
+        )}
       </ScrollView>
-      {parts.foot != null && <View style={styles.paneFoot}>{parts.foot}</View>}
     </KeysClear>
   );
 }
@@ -1923,14 +2108,6 @@ const styles = StyleSheet.create({
   title: { letterSpacing: -0.5, lineHeight: 26 * 1.15 },
   phoneList: { paddingHorizontal: tokens.spaceXxl, paddingTop: 14 },
   pinned: { position: 'absolute', left: 14, right: 14 },
-  pushed: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    backgroundColor: tokens.colorCard,
-  },
   headLine: { lineHeight: 14 * 1.4 },
   phoneUnder: { paddingTop: tokens.spaceMd, paddingHorizontal: tokens.spaceXxl },
   paneUnder: { paddingTop: tokens.spaceMd },
@@ -1960,6 +2137,7 @@ const styles = StyleSheet.create({
   reachedTop: { minHeight: 48, flexDirection: 'row', alignItems: 'center' },
   beforeResend: { gap: tokens.spaceXl },
   reachedTitle: { gap: tokens.spaceXxs },
+  reachedPane: { gap: tokens.spaceSm },
   panes: { flex: 1, flexDirection: 'row' },
   across: { paddingHorizontal: tokens.spaceXxl, paddingTop: tokens.spaceLg },
   under: { gap: tokens.spaceMd },

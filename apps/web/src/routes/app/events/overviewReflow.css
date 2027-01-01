@@ -24,11 +24,6 @@
     width: auto;
   }
 
-  .ev .event-overview .ev-select select {
-    min-width: 0;
-    text-overflow: ellipsis;
-  }
-
   /* Cancel and Save stay side by side, wrapping only in a language too long for one line. */
   .event-overview .ev-opened-actions {
     flex-wrap: wrap;

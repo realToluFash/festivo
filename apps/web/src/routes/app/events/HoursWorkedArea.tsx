@@ -13,6 +13,7 @@ import { Glyph } from '../../../components/Glyph.tsx';
 import { Skeleton } from '../../../components/Skeleton.tsx';
 import { useDeskTop } from '../../../deskTop.ts';
 import { dateLocale } from '../../../i18n/index.ts';
+import { focusWhenFree } from '../../../layers.ts';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
 import { useAnsweredAgain } from '../../../tabKept.ts';
 import {
@@ -30,7 +31,10 @@ import {
   trailWords,
   typedOf,
 } from './hoursWorked.ts';
-import { PanelFoot, PanelTop, When } from './JobsShiftsArea.tsx';
+import { PanelFoot, When } from './JobsShiftsArea.tsx';
+import { SaveRefused } from './SaveRefused.tsx';
+import { PanelTop } from './StaffPanelTop.tsx';
+import { STAFFING_ERASED, StaffingErased } from './StaffingErased.tsx';
 import { StaffTabs } from './StaffTabs.tsx';
 import { rangeWords, staffTimes } from './staffTimes.ts';
 import { MovedHere } from './MovedHere.tsx';
@@ -66,6 +70,7 @@ export function HoursWorkedArea({ event }: { event: OrganisationEvent }) {
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const answeredAgain = useAnsweredAgain();
+  const erased = load.kind === 'loaded' && load.hours.erased === true;
 
   usePageTitle(pageTitle(t, [t('hours.title'), event.name]));
 
@@ -109,11 +114,11 @@ export function HoursWorkedArea({ event }: { event: OrganisationEvent }) {
         <header className="gs-top">
           <div className="mn-head">
             <h1 className="gs-title">{t('roster.title')}</h1>
-            <p className="mn-sub">{t('hours.sub')}</p>
+            {!erased && <p className="mn-sub">{t('hours.sub')}</p>}
           </div>
         </header>
         <StaffTabs on="hours" eventId={event.id} />
-        {load.kind === 'loaded' && !load.hours.canCorrect && (
+        {load.kind === 'loaded' && !erased && !load.hours.canCorrect && (
           <p className="mn-lock">
             <Glyph name="lock" size={16} weight={2.2} />
             {t('hours.readOnly')}
@@ -140,7 +145,10 @@ export function HoursWorkedArea({ event }: { event: OrganisationEvent }) {
             </button>
           </div>
         )}
-        {load.kind === 'loaded' && (
+        {load.kind === 'loaded' && erased && (
+          <HoursErased minutes={load.hours.keptMinutes ?? null} />
+        )}
+        {load.kind === 'loaded' && !erased && (
           <Hours
             event={event}
             hours={load.hours}
@@ -149,6 +157,22 @@ export function HoursWorkedArea({ event }: { event: OrganisationEvent }) {
         )}
       </div>
     </div>
+  );
+}
+
+function HoursErased({ minutes }: { minutes: number | null }) {
+  const { t } = useTranslation();
+
+  return (
+    <>
+      {minutes != null && (
+        <section className="hw-summary" aria-label={t('hours.worked')}>
+          <p className="hw-eyebrow">{t('hours.worked')}</p>
+          <p className="hw-figure">{t('staffErased.worked', { hours: hoursWords(t, minutes) })}</p>
+        </section>
+      )}
+      <StaffingErased hidden={minutes == null} />
+    </>
   );
 }
 
@@ -167,6 +191,7 @@ function Hours({
   const [open, setOpen] = useState<Open | null>(null);
   const [said, setSaid] = useState('');
   const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState(false);
   const focusAfter = useRef<string | null>(null);
   const { rows, canCorrect } = hours;
   const editing = open == null ? null : (rows.find((one) => rowKey(one) === open.key) ?? null);
@@ -185,6 +210,14 @@ function Hours({
   function close(key: string) {
     setOpen(null);
     focusAfter.current = correctId(key);
+  }
+
+  /** The page behind a refused save is out of date: the erased one takes its place. */
+  async function closeRefused() {
+    const latest = await api.staffHours(event.id).catch(() => null);
+    if (latest == null) return;
+    onHours(latest);
+    focusWhenFree(() => document.getElementById(STAFFING_ERASED));
   }
 
   async function save() {
@@ -216,7 +249,7 @@ function Hours({
         };
         setOpen({ ...open, pressed: true, server });
         focusAfter.current = server.in != null ? IN_TIME : OUT_TIME;
-      }
+      } else if (error instanceof ApiError && error.code === 'staffing_erased') setRefused(true);
     } finally {
       setBusy(false);
     }
@@ -263,7 +296,8 @@ function Hours({
                 busy={busy}
                 onDraft={(draft) => setOpen({ ...open, draft, server: {} })}
                 onSave={() => void save()}
-                onCancel={() => close(open.key)}
+                refused={refused}
+                onCancel={() => (refused ? void closeRefused() : close(open.key))}
               />
             </aside>
           )}
@@ -466,6 +500,7 @@ function CorrectPanel({
   on,
   open,
   busy,
+  refused,
   onDraft,
   onSave,
   onCancel,
@@ -475,6 +510,7 @@ function CorrectPanel({
   on: HoursClock;
   open: Open;
   busy: boolean;
+  refused: boolean;
   onDraft: (draft: TimesDraft) => void;
   onSave: () => void;
   onCancel: () => void;
@@ -520,9 +556,23 @@ function CorrectPanel({
             onTime={(value) => onDraft({ ...draft, outTime: value })}
           />
         </div>
-        <p className="desk-help">{t('hours.keepsOriginal')}</p>
+        {refused ? (
+          <SaveRefused words={t('staffErased.refused')} />
+        ) : (
+          <p className="desk-help">{t('hours.keepsOriginal')}</p>
+        )}
       </div>
-      <PanelFoot cta={t('hours.save')} busy={busy} onSave={onSave} onCancel={onCancel} />
+      {refused ? (
+        <div className="mn-panel-foot">
+          <div className="mn-panel-acts">
+            <button type="button" className="gs-pill is-primary" onClick={onCancel}>
+              {t('jobs.close')}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <PanelFoot cta={t('hours.save')} busy={busy} onSave={onSave} onCancel={onCancel} />
+      )}
     </>
   );
 }

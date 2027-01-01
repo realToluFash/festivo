@@ -89,44 +89,47 @@ export function ZonePickerList({
           <Glyph name="search" size={18} ink={tokens.colorInkSecondary} weight={2.2} />
         </View>
       </View>
-      <FlatList
-        data={rows}
-        keyExtractor={(row) => row.id}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        automaticallyAdjustKeyboardInsets={LIFT.adjustScrollInsets}
-        style={styles.list}
-        contentContainerStyle={styles.rows}
-        ItemSeparatorComponent={Hairline}
-        ListEmptyComponent={
-          none == null ? undefined : <PickerNoMatchLine words={none} testID={`${testID}.noMatch`} />
-        }
-        renderItem={({ item }) => {
-          const on = item.id === value;
+      {none == null ? (
+        <FlatList
+          data={rows}
+          keyExtractor={(row) => row.id}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          automaticallyAdjustKeyboardInsets={LIFT.adjustScrollInsets}
+          style={styles.list}
+          contentContainerStyle={styles.rows}
+          ItemSeparatorComponent={Hairline}
+          renderItem={({ item }) => {
+            const on = item.id === value;
 
-          return (
-            <Row
-              title={item.title}
-              line={item.line ?? undefined}
-              weight={on ? 'semibold' : 'medium'}
-              accent={on}
-              pad={tokens.spaceSm}
-              trail={
-                on ? (
-                  <View {...hidden}>
-                    <Glyph name="tick" size={18} ink={tokens.colorAccentText} weight={2.6} />
-                  </View>
-                ) : undefined
-              }
-              onPress={() => onChoose(item.id)}
-              accessibilityLabel={heard(item)}
-              accessibilityState={{ selected: on }}
-              nativeID={PICKER_CHOICE}
-              testID={`${testID}.${item.id}`}
-            />
-          );
-        }}
-      />
+            return (
+              <Row
+                title={item.title}
+                line={item.line ?? undefined}
+                weight={on ? 'semibold' : 'medium'}
+                accent={on}
+                pad={tokens.spaceSm}
+                trail={
+                  on ? (
+                    <View {...hidden}>
+                      <Glyph name="tick" size={18} ink={tokens.colorAccentText} weight={2.6} />
+                    </View>
+                  ) : undefined
+                }
+                onPress={() => onChoose(item.id)}
+                accessibilityLabel={heard(item)}
+                accessibilityState={{ selected: on }}
+                nativeID={PICKER_CHOICE}
+                testID={`${testID}.${item.id}`}
+              />
+            );
+          }}
+        />
+      ) : (
+        <View style={styles.rows}>
+          <PickerNoMatchLine words={none} testID={`${testID}.noMatch`} />
+        </View>
+      )}
     </View>
   );
 }
@@ -137,11 +140,13 @@ export function ZoneChoices({
   value,
   testID,
   onPick,
+  closesPicker = false,
 }: {
   held: string;
   value: string;
   testID: string;
   onPick: (zone: string) => void;
+  closesPicker?: boolean;
 }) {
   const rows = useZoneRows(held, value, '');
 
@@ -160,6 +165,7 @@ export function ZoneChoices({
               accessibilityLabel={heard(row)}
               accessibilityRole="radio"
               accessibilityState={{ checked: row.id === value }}
+              nativeID={closesPicker ? PICKER_CHOICE : undefined}
               testID={`${testID}.${row.id}`}
             />
           ),

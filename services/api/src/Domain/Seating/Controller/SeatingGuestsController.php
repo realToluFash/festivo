@@ -6,7 +6,7 @@ namespace App\Domain\Seating\Controller;
 
 use App\Domain\Guest\Controller\GuestsTogetherController;
 use App\Domain\Seating\GuestSeater;
-use App\Domain\Seating\Http\SeatingSerialiser;
+use App\Domain\Seating\Http\SeatingForViewer;
 use App\Domain\Seating\Moved;
 use App\Entity\Event;
 use App\Entity\Guest;
@@ -24,6 +24,7 @@ use App\Http\Input;
 use App\Repository\EventRepository;
 use App\Repository\GuestRepository;
 use App\Repository\SeatingPlanRepository;
+use Psl\Dict;
 use Psl\Iter;
 use Psl\Type;
 use Psl\Vec;
@@ -42,7 +43,7 @@ final readonly class SeatingGuestsController
         private GuestRepository $guestRepository,
         private SeatingPlanRepository $seatingPlanRepository,
         private GuestSeater $guestSeater,
-        private SeatingSerialiser $seatingSerialiser,
+        private SeatingForViewer $seatingForViewer,
     ) {
     }
 
@@ -158,7 +159,7 @@ final readonly class SeatingGuestsController
         ]);
     }
 
-    /** All or nothing: 409 `seating_undo_stale` once any guest moved since or any chair they return to was taken. With `keepTaken`, Assign table's: everyone who can goes back, and `stayed` names the rest. */
+    /** All or nothing: 409 `seating_undo_stale` once any guest moved since or any chair they return to was taken. With `keepTaken`, Assign table's: everyone who can goes back, `stayed` names those whose old chair cannot be had and `changed` those whose seat changed since; a guest off the list since is passed over. */
     #[Route('/api/events/{eventId}/seating-plan/guests/undo', name: 'seating_guests_undo', methods: ['POST'])]
     #[InEvent(Permission::SeatingManage)]
     public function undo(Request $request, string $eventId): JsonResponse
@@ -172,12 +173,26 @@ final readonly class SeatingGuestsController
         ]));
         $keepTaken = $body['keepTaken'] ?? false;
 
+        $guests = Dict\from_entries(Vec\map(
+            $this->guestRepository->findManyInEvent($event->getId(), Vec\map($body['moves'], static fn (array $move): string => $move['guestId'])),
+            static fn (Guest $guest): array => [$guest->getId()->toRfc4122(), $guest],
+        ));
         $moves = [];
         $placeGone = [];
         foreach ($body['moves'] as $move) {
+            $guest = $guests[$move['guestId']] ?? null;
+
+            if (null === $guest) {
+                if ($keepTaken) {
+                    continue;
+                }
+
+                throw new ApiException(ErrorCode::SeatingUndoStale, 'seating.undo_stale');
+            }
+
             try {
                 $moves[] = [
-                    'guest' => $this->guest($event, $move['guestId']),
+                    'guest' => $guest,
                     'from' => null === $move['from'] ? null : ['place' => $this->guestSeater->placeIn($plan, $move['from']['kind'], $move['from']['id']), 'seat' => $move['from']['seat']],
                     'to' => null === $move['to'] ? null : ['place' => $this->guestSeater->placeIn($plan, $move['to']['kind'], $move['to']['id']), 'seat' => $move['to']['seat']],
                 ];
@@ -186,7 +201,6 @@ final readonly class SeatingGuestsController
                     throw new ApiException(ErrorCode::SeatingUndoStale, 'seating.undo_stale', previous: $gone);
                 }
 
-                $guest = $this->guest($event, $move['guestId']);
                 $to = $this->chairIfStillThere($plan, $move['to']);
 
                 if (null !== $to) {
@@ -204,9 +218,10 @@ final readonly class SeatingGuestsController
         }
 
         if ($keepTaken) {
-            [$done, $stayed] = $this->guestSeater->undoWhatCanBe($event, $plan, $this->user(), $moves, $placeGone);
+            $undone = $this->guestSeater->undoWhatCanBe($event, $plan, $this->user(), $moves, $placeGone);
+            $ids = static fn (array $guests): array => Vec\map($guests, static fn (Guest $one): string => $one->getId()->toRfc4122());
 
-            return $this->answered($event, $plan, $done, ['stayed' => Vec\map($stayed, static fn (Guest $one): string => $one->getId()->toRfc4122())]);
+            return $this->answered($event, $plan, $undone->moved, ['stayed' => $ids($undone->stayed), 'changed' => $ids($undone->changed)]);
         }
 
         $done = $this->guestSeater->undo($event, $plan, $this->user(), $moves);
@@ -237,12 +252,8 @@ final readonly class SeatingGuestsController
     {
         return new JsonResponse(
             [
-                'seating' => $this->seatingSerialiser->seating($event, $plan),
-                'moves' => Vec\map($done->moves, static fn (array $move): array => [
-                    'guestId' => $move['guest']->getId()->toRfc4122(),
-                    'from' => null === $move['from'] ? null : GuestSeater::refOf($move['from']['place'], $move['from']['seat']),
-                    'to' => null === $move['to'] ? null : GuestSeater::refOf($move['to']['place'], $move['to']['seat']),
-                ]),
+                'seating' => $this->seatingForViewer->seating($event, $plan, $this->user()),
+                'moves' => GuestSeater::refsOf($done),
                 'apart' => $done->apart,
                 ...$extra,
             ],

@@ -12,6 +12,7 @@ use App\Entity\Payer;
 use App\Entity\PayerPart;
 use App\Entity\User;
 use App\Enum\Actor;
+use App\Enum\CostBasis;
 use App\Enum\ErrorCode;
 use App\Enum\PayerSplit;
 use App\Http\Exception\ApiException;
@@ -92,12 +93,16 @@ final readonly class PayerEditor
         return $payer;
     }
 
-    /** Refused while they cover any cost, naming those costs, so nobody's agreed split changes by itself. */
+    /** Refused `staffing_erased` for anyone named on staff time whose pay was erased, and otherwise while they cover any cost, naming those costs, so nobody's agreed split changes by itself. */
     public function remove(Payer $payer, User $by): void
     {
         $event = $payer->getEvent();
         $this->locked($event, function () use ($event, $payer, $by): Payer {
             $covered = $this->coveredBy($event, $payer);
+
+            foreach ($covered as $line) {
+                BudgetEditor::refuseErased($line);
+            }
 
             if ([] !== $covered) {
                 throw new ApiException(
@@ -147,6 +152,12 @@ final readonly class PayerEditor
     public function choose(Event $event, array $sent, User $by): void
     {
         $this->locked($event, function () use ($event, $sent, $by): Event {
+            $staffTime = $this->budgetLineRepository->findOnlyLine($event, CostBasis::PerStaffHour);
+
+            if (null !== $staffTime && Iter\contains($sent['lineIds'] ?? [], $staffTime->getId()->toRfc4122())) {
+                BudgetEditor::refuseErased($staffTime);
+            }
+
             $chosen = $this->splitRules->split($event, $sent, $this->quantityResolver->factsFor($event));
 
             foreach ($chosen->lines as $line) {

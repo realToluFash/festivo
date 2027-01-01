@@ -19,6 +19,7 @@ import { Confetti, type Piece } from './Cover.tsx';
 import { EventMesh, eventColour } from './EventMesh.tsx';
 import { Glyph } from './Glyph.tsx';
 import { Fill, PhotoFill, hidden } from './EventThumb.tsx';
+import { heardOnly } from './heardOnly.ts';
 import { CardSays, GlassTag, OnCard, StepButton, SummaryCard } from './Summary.tsx';
 import { Text, type TextHandle } from './Text.tsx';
 import type { CoverLayout } from './TodayCover.tsx';
@@ -158,7 +159,7 @@ function DayTiles({ event, now, locale }: { event: Shown; now: Date; locale: str
           <View
             key={tile.key}
             style={[styles.tile, styles.tileGap]}
-            accessible
+            {...heardOnly()}
             accessibilityLabel={t('eventsScreen.moreDays', { count: tile.hidden })}
           >
             <View style={[StyleSheet.absoluteFill, styles.tileGlass]} />
@@ -170,7 +171,7 @@ function DayTiles({ event, now, locale }: { event: Shown; now: Date; locale: str
           <View
             key={tile.key}
             style={[styles.tile, tile.today && styles.tileToday]}
-            accessible
+            {...heardOnly()}
             accessibilityLabel={
               tile.today ? `${today}, ${tile.day}` : `${tile.weekday} ${tile.day}`
             }
@@ -205,6 +206,7 @@ function CardFoot({
   onStep,
   stepRef,
   sending,
+  unseen = false,
   testID,
 }: {
   step: CardStep;
@@ -212,6 +214,7 @@ function CardFoot({
   onStep: (step: Extract<CardStep, { kind: 'button' }>) => void;
   stepRef: Ref<ViewInstance> | undefined;
   sending: string | null;
+  unseen?: boolean;
   testID: string;
 }) {
   const { t } = useTranslation();
@@ -225,6 +228,7 @@ function CardFoot({
           onStep={() => undefined}
           stepRef={undefined}
           sending={null}
+          unseen
           testID={`${testID}.unseen`}
         />
       </View>
@@ -235,7 +239,7 @@ function CardFoot({
       <View
         style={styles.foot}
         pointerEvents="none"
-        accessible
+        {...heardOnly()}
         accessibilityLabel={[
           ...(step.you ? [t('timeline.owner_you')] : []),
           ...(step.overdue ? [t('timeline.overdue')] : []),
@@ -265,7 +269,8 @@ function CardFoot({
     );
 
   return (
-    <View style={styles.foot} pointerEvents="box-none">
+    // Flattened, the foot leaves its button beside the name, and Android's Tab takes the narrower of the two first (sc-223541).
+    <View style={styles.foot} pointerEvents="box-none" collapsable={false}>
       <View pointerEvents="none">
         <OnCard text={step.line} />
       </View>
@@ -276,6 +281,7 @@ function CardFoot({
           busyLabel={sending}
           busy={sending != null}
           onPress={() => onStep(step)}
+          unseen={unseen}
           testID={`${testID}.step`}
         />
       )}
@@ -340,6 +346,7 @@ export function EventCard({
           style={StyleSheet.absoluteFill}
           onPress={onOpen}
           accessible={false}
+          focusable={false}
           importantForAccessibility="no"
         />
       )}

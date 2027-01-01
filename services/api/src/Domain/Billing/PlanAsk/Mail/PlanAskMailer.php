@@ -69,30 +69,30 @@ final readonly class PlanAskMailer
             ])], "\n");
         }
 
-        $this->deliver($owner, $address, $organisation, $asker->name, $refusal, $lift?->value ?? $limit->value);
+        $this->deliver($owner, $address, $organisation, $asker, $refusal, $lift?->value ?? $limit->value);
     }
 
     /** One owner's copy of Ask an owner from a locked Enterprise page, naming the page (sc-72241). */
-    public function aboutEnterprise(User $owner, string $address, Organisation $organisation, string $asker, LockedPage $page): void
+    public function aboutEnterprise(User $owner, string $address, Organisation $organisation, User $asker, LockedPage $page): void
     {
         $locale = $this->userMailer->localeFor($owner);
         $title = $this->userMailer->line('planAsk.title.enterprise.' . $page->value, $locale);
 
-        $this->deliver($owner, $address, $organisation, $asker, $title, 'enterprise');
+        $this->deliver($owner, $address, $organisation, AskedBy::member($asker), $title, 'enterprise');
     }
 
-    public function aboutFeature(User $owner, string $address, Organisation $organisation, string $asker, PlanFeature $feature, Plan $plan): void
+    public function aboutFeature(User $owner, string $address, Organisation $organisation, User $asker, PlanFeature $feature, Plan $plan): void
     {
         $locale = $this->userMailer->localeFor($owner);
         $title = $this->userMailer->line('planAsk.title.feature.' . $feature->value, $locale, [
             'plan' => $plan->label($this->translator, $locale),
         ]);
 
-        $this->deliver($owner, $address, $organisation, $asker, $title, $plan->value);
+        $this->deliver($owner, $address, $organisation, AskedBy::member($asker), $title, $plan->value);
     }
 
     /** One owner's copy of Ask an owner past too few credits, naming the event, with the link to Plan and billing itself (sc-114844). */
-    public function aboutCredits(User $owner, string $address, Organisation $organisation, string $asker, Event $event): void
+    public function aboutCredits(User $owner, string $address, Organisation $organisation, User $asker, Event $event): void
     {
         $locale = $this->userMailer->localeFor($owner);
 
@@ -102,7 +102,7 @@ final readonly class PlanAskMailer
             $locale,
             'creditAsk.subject',
             [
-                $this->userMailer->line('creditAsk.opening', $locale, ['name' => $asker]),
+                $this->userMailer->line('creditAsk.opening', $locale, ['name' => $asker->getName()]),
                 $this->userMailer->line('creditAsk.event', $locale, ['event' => $event->getName()]),
                 $this->userMailer->line('creditAsk.link', $locale, [
                     'label' => $this->userMailer->line('creditAsk.linkLabel', $locale),
@@ -110,10 +110,11 @@ final readonly class PlanAskMailer
                 ]),
             ],
             ['organisation' => $organisation->getName()],
+            naming: [$asker],
         );
     }
 
-    private function deliver(User $owner, string $address, Organisation $organisation, string $asker, string $refusal, string $inView): void
+    private function deliver(User $owner, string $address, Organisation $organisation, AskedBy $asker, string $refusal, string $inView): void
     {
         $locale = $this->userMailer->localeFor($owner);
         $named = ['organisation' => $organisation->getName()];
@@ -126,7 +127,7 @@ final readonly class PlanAskMailer
             $locale,
             'planAsk.subject',
             [
-                $this->userMailer->line('planAsk.opening', $locale, ['name' => $asker]),
+                $this->userMailer->line('planAsk.opening', $locale, ['name' => $asker->name]),
                 $refusal,
                 $this->userMailer->line('planAsk.link', $locale, [
                     'label' => $this->userMailer->line('planAsk.linkLabel', $locale),
@@ -134,6 +135,7 @@ final readonly class PlanAskMailer
                 ]),
             ],
             $named,
+            naming: [$asker->user],
         );
     }
 

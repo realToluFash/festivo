@@ -3,10 +3,10 @@ import type {
   GuestMessageCheck,
   GuestMessageDetails,
 } from '@soirely/api-client';
-import { byGuest, dayLineWords, heldCountsOf, numberFormat } from '@soirely/domain';
+import { dayLineWords, heldCountsOf, numberFormat } from '@soirely/domain';
 import { type ReactNode, type Ref, type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
+import { Platform, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { currentLocale } from '../../i18n/index.ts';
 import {
@@ -15,6 +15,8 @@ import {
   type Going,
   messageDateTime,
   plainWords,
+  reachCounts,
+  reachWords,
   sentMessageTime,
 } from '../../kit/guestMessages.ts';
 import { morningWait, toldWords } from '../../kit/channelLines.ts';
@@ -30,6 +32,7 @@ import {
   releaseOnceSaid,
   sayQueued,
 } from '../../kit/queuedAtZero.ts';
+import { unsureLine } from '../../kit/unconfirmedSend.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { ReadOutAlertLine } from '../AlertLine.tsx';
 import { Glyph } from '../Glyph.tsx';
@@ -38,6 +41,7 @@ import { ReadOut, readOut } from '../ReadOut.tsx';
 import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
 import { TextAction, TurningMark } from '../Summary.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
+import { UnconfirmedSend } from './UnconfirmedSend.tsx';
 import { ChannelTicks, ReachLines } from './LetThemKnowBy.tsx';
 import { HeldSentLine } from './HeldPage.tsx';
 import { WaysPast } from './WaysPast.tsx';
@@ -410,16 +414,20 @@ export function SentMessage({
   message,
   notCancelled = null,
   onWho,
+  queueRef,
+  onQueue = null,
+  wide = false,
 }: {
   message: GuestMessageDetails;
   notCancelled?: ReactNode;
   onWho: () => void;
+  queueRef?: Ref<ViewInstance>;
+  /** Opens the event's Waiting for credits; null for a member whose list has no row for it. */
+  onQueue?: (() => void) | null;
+  wide?: boolean;
 }) {
   const { t } = useTranslation();
-  const counts = {
-    count: message.reached,
-    total: byGuest(message.deliveries).length + (message.untold?.length ?? 0),
-  };
+  const counts = reachCounts(message);
   const { id } = message;
   // One already done as it reads as sent reads as sending, its queued line drawn, while that line is said (sc-165308).
   const [telling, setTelling] = useState(() => heldAsSending(id));
@@ -438,17 +446,7 @@ export function SentMessage({
 
   return (
     <>
-      {sending ? (
-        <SendingLine
-          words={
-            message.reached === 0
-              ? t('eventMessages.sending')
-              : `${t('eventMessages.sending')} · ${t('eventMessages.reachedSoFar', counts)}`
-          }
-        />
-      ) : (
-        notCancelled
-      )}
+      {sending ? <SendingLine words={reachWords(t, message, true)} /> : notCancelled}
       {sending && message.deliveries.length > 0 && (
         <View style={styles.right}>
           <WhoItReached onWho={onWho} />
@@ -470,14 +468,19 @@ export function SentMessage({
             </View>
           )}
           <Text size={14} weight="semibold" style={[styles.figures, styles.end]}>
-            {message.noRecipientsLeft
-              ? t('eventMessages.noRecipientsLeft')
-              : t('eventMessages.reached', counts)}
+            {reachWords(t, message, false)}
           </Text>
           <WhoItReached onWho={onWho} />
         </View>
       )}
-      {!sending && <HeldSentLine counts={heldCountsOf(message.deliveries)} />}
+      {!sending && (
+        <HeldSentLine
+          counts={heldCountsOf(message.deliveries)}
+          queueRef={queueRef}
+          onQueue={onQueue}
+          wide={wide}
+        />
+      )}
     </>
   );
 }
@@ -523,6 +526,8 @@ export function CheckCard({
   onChannels,
   busy = false,
   going,
+  onCheckStatus,
+  statusRef,
   waysPast,
   resend,
   tickRef,
@@ -538,6 +543,9 @@ export function CheckCard({
   busy?: boolean | undefined;
   /** Send to {count} people pressed: everything greyed until Soirely answers, then the line saying why it was not sent (sc-134695). */
   going?: Going | undefined;
+  /** Check status, in place of every other action while the send is unconfirmed (sc-203546). */
+  onCheckStatus?: (() => void) | undefined;
+  statusRef?: Ref<ViewInstance> | undefined;
   headRef: RefObject<TextHandle | null>;
   goRef?: Ref<ViewInstance> | undefined;
   onGo: () => void;
@@ -565,24 +573,60 @@ export function CheckCard({
   const { t } = useTranslation();
   const [all, setAll] = useState(false);
   const told = channels.length > 0;
-  const names = told ? cantBeTold(check, t) : [];
+  const onlyPages =
+    check.cantBeTold.length === check.people &&
+    check.cantBeToldByTexts.some((guest) => guest.reason === 'sms_destination_unavailable');
+  const names = told ? cantBeTold(check, t, currentLocale()) : [];
   const figure = numberFormat(currentLocale());
   const send = t('eventMessages.sendTo', { count: check.people });
+  const android = Platform.OS === 'android';
+  const heading = t('eventMessages.cannotUndo', { count: check.people });
+  const lead =
+    instead ??
+    `${t('eventMessages.goesOnPage')} ${toldWords(onlyPages ? [] : channels, t, currentLocale())}`;
+  const emailCount = `${t('eventMessages.email')} · ${figure.format(check.toldByEmail)}`;
+  const smsCount = `${t('eventMessages.sms')} · ${figure.format(check.toldByTexts)}`;
+  const whatsAppCount = `${t('eventMessages.whatsApp')} · ${figure.format(check.toldByWhatsApp)}`;
+  const emailNoCredits = t('eventMessages.emailNoCredits');
   const smsOff =
     channels.includes('email') && !channels.includes('sms')
       ? check.cantBeTold.filter((one) => one.smsOff).length
       : 0;
-  const morning = told ? morningWait(check, channels, t, currentLocale()) : null;
+  const smsOffText = smsOff > 0 ? t('eventMessages.smsOff', { count: smsOff }) : null;
+  const notConfirmed =
+    resend != null && resend.notConfirmed > 0
+      ? t('eventMessages.who.notConfirmedIncluded', { count: resend.notConfirmed })
+      : null;
+  const cantBeToldText =
+    names.length === 0
+      ? null
+      : resend == null
+        ? t('eventMessages.cantBeTold', { count: names.length })
+        : t('eventMessages.who.stillCant', { count: names.length });
+  const unsure = going?.unsure;
+  const morning = told && unsure == null ? morningWait(check, channels, t, currentLocale()) : null;
   const waiting = answering(going);
   const notSent = going?.notSent ?? null;
 
   return (
     <View style={styles.card} testID="messages.check">
-      <Text ref={headRef} size={18} weight="bold" accessibilityRole="header">
-        {t('eventMessages.cannotUndo', { count: check.people })}
+      <Text
+        ref={headRef}
+        size={18}
+        weight="bold"
+        accessible
+        accessibilityRole="header"
+        accessibilityLabel={android ? `${heading} ${lead}` : undefined}
+      >
+        {heading}
       </Text>
-      <Text size={14} weight="medium" style={styles.secondary}>
-        {instead ?? `${t('eventMessages.goesOnPage')} ${toldWords(channels, t, currentLocale())}`}
+      <Text
+        size={14}
+        weight="medium"
+        style={styles.secondary}
+        importantForAccessibility={android ? 'no' : undefined}
+      >
+        {lead}
       </Text>
       {onChannels != null && (
         <ChannelTicks
@@ -594,52 +638,52 @@ export function CheckCard({
         />
       )}
       {resend != null && <LeftOut inProgress={resend.inProgress} held={resend.held} />}
-      {resend != null && resend.notConfirmed > 0 && (
-        <Text size={14} weight="medium" style={styles.figures}>
-          {t('eventMessages.who.notConfirmedIncluded', { count: resend.notConfirmed })}
+      {notConfirmed != null && (
+        <Text size={14} weight="medium" style={styles.figures} accessible>
+          {notConfirmed}
         </Text>
       )}
       <View style={styles.pills}>
         {resend == null && channels.includes('email') && check.toldByEmail > 0 && (
           <View style={styles.pill}>
             <Glyph name="mail" size={15} ink={tokens.colorInk} weight={2.2} />
-            <Text size={13.5} weight="semibold" style={styles.figures}>
-              {`${t('eventMessages.email')} · ${figure.format(check.toldByEmail)}`}
+            <Text size={13.5} weight="semibold" style={styles.figures} accessible>
+              {emailCount}
             </Text>
           </View>
         )}
         {resend == null && channels.includes('sms') && check.toldByTexts > 0 && (
           <View style={styles.pill}>
             <MessageGlyph name="sms" size={15} ink={tokens.colorInk} weight={2.2} />
-            <Text size={13.5} weight="semibold" style={styles.figures}>
-              {`${t('eventMessages.sms')} · ${figure.format(check.toldByTexts)}`}
+            <Text size={13.5} weight="semibold" style={styles.figures} accessible>
+              {smsCount}
             </Text>
           </View>
         )}
         {resend == null && channels.includes('whatsapp') && check.toldByWhatsApp > 0 && (
           <View style={styles.pill}>
             <MessageGlyph name="wa" size={15} ink={tokens.colorInk} weight={2.2} />
-            <Text size={13.5} weight="semibold" style={styles.figures}>
-              {`${t('eventMessages.whatsApp')} · ${figure.format(check.toldByWhatsApp)}`}
+            <Text size={13.5} weight="semibold" style={styles.figures} accessible>
+              {whatsAppCount}
             </Text>
           </View>
         )}
       </View>
-      {onChannels != null && resend == null && <ReachLines check={check} channels={channels} />}
-      {resend == null && smsOff > 0 && (
-        <Text size={14} weight="semibold" style={styles.figures}>
-          {t('eventMessages.smsOff', { count: smsOff })}
+      {(onChannels != null ||
+        check.cantBeToldByTexts.some((guest) => guest.reason === 'sms_destination_unavailable')) &&
+        resend == null && <ReachLines check={check} channels={channels} names="outsideCant" />}
+      {resend == null && smsOffText != null && (
+        <Text size={14} weight="semibold" style={styles.figures} accessible>
+          {smsOffText}
         </Text>
       )}
-      {names.length > 0 && (
+      {cantBeToldText != null && (
         <View style={styles.cant}>
-          <Text size={14} weight="semibold" style={styles.figures}>
-            {resend == null
-              ? t('eventMessages.cantBeTold', { count: names.length })
-              : t('eventMessages.who.stillCant', { count: names.length })}
+          <Text size={14} weight="semibold" style={styles.figures} accessible>
+            {cantBeToldText}
           </Text>
           {(all ? names : names.slice(0, CANT_SHOWN)).map((name, at) => (
-            <Text key={at} size={13.5} weight="medium" style={styles.secondary}>
+            <Text key={at} size={13.5} weight="medium" accessible style={styles.secondary}>
               {name}
             </Text>
           ))}
@@ -652,27 +696,56 @@ export function CheckCard({
           )}
         </View>
       )}
-      {(told ? creditLines(check, channels) : []).map((line) =>
-        line.kind === 'emailFree' ? (
-          <Text key={line.kind} size={13.5} weight="medium" style={[styles.small, styles.figures]}>
-            {t('eventMessages.emailNoCredits')}
-          </Text>
-        ) : line.kind === 'uses' ? (
-          <Text key={line.kind} size={13.5} weight="medium" style={[styles.small, styles.figures]}>
-            {line.after == null
-              ? t(`eventMessages.${line.key}`, { count: line.count })
-              : `${t(`eventMessages.${line.key}`, { count: line.count })} ${t('eventMessages.creditsAfter', { count: line.after })}`}
-          </Text>
-        ) : line.kind === 'emailEitherWay' ? (
-          <View key={line.kind} style={styles.waitRow}>
-            <View style={styles.markTop}>
-              <Glyph name="mail" size={15} ink={INK2} weight={2} />
-            </View>
-            <Text size={13.5} weight="medium" style={[styles.shrink, styles.small]}>
-              {t('eventMessages.emailEitherWay')}
+      {(told && !onlyPages && unsure == null ? creditLines(check, channels) : []).map((line) => {
+        if (line.kind === 'uses') {
+          const credits = t(`eventMessages.${line.key}`, { count: line.count });
+          const uses =
+            line.after == null
+              ? credits
+              : `${credits} ${t('eventMessages.creditsAfter', { count: line.after })}`;
+
+          return (
+            <Text
+              key={line.kind}
+              size={13.5}
+              weight="medium"
+              style={[styles.small, styles.figures]}
+              accessible
+            >
+              {uses}
             </Text>
-          </View>
-        ) : (
+          );
+        }
+
+        if (line.kind === 'emailFree') {
+          return (
+            <Text
+              key={line.kind}
+              size={13.5}
+              weight="medium"
+              style={[styles.small, styles.figures]}
+              accessible
+            >
+              {emailNoCredits}
+            </Text>
+          );
+        }
+
+        if (line.kind === 'emailEitherWay') {
+          return (
+            <View key={line.kind} style={styles.waitRow}>
+              <View style={styles.markTop}>
+                <Glyph name="mail" size={15} ink={INK2} weight={2} />
+              </View>
+              <Text size={13.5} weight="medium" accessible style={[styles.shrink, styles.small]}>
+                {t('eventMessages.emailEitherWay')}
+              </Text>
+            </View>
+          );
+        }
+
+        const waits = t(`eventMessages.${line.key}`, { count: line.count });
+        return (
           <View key={line.key} style={styles.waitRow} testID={`messages.check.waits.${line.key}`}>
             <View style={styles.markTop}>
               <DeliveryMark mark="sending" side={15} />
@@ -681,13 +754,14 @@ export function CheckCard({
               size={13.5}
               weight="semibold"
               style={[styles.shrink, styles.small, styles.figures]}
+              accessible
             >
-              {t(`eventMessages.${line.key}`, { count: line.count })}
+              {waits}
             </Text>
           </View>
-        ),
-      )}
-      {waysPast != null && (
+        );
+      })}
+      {waysPast != null && unsure == null && (
         <WaysPast check={check} channels={channels} busy={busy} off={waiting} {...waysPast} />
       )}
       {morning != null && (
@@ -695,51 +769,61 @@ export function CheckCard({
           <View style={styles.markTop}>
             <Glyph name="clock" size={15} ink={INK2} weight={2.2} />
           </View>
-          <Text size={13.5} weight="semibold" style={[styles.shrink, styles.small]}>
+          <Text size={13.5} weight="semibold" accessible style={[styles.shrink, styles.small]}>
             {morning}
           </Text>
         </View>
       )}
-      <View style={styles.actions}>
-        <Pressable
-          ref={goRef}
-          onPress={onGo}
-          disabled={busy || waiting}
-          style={({ pressed }) => [
-            styles.big,
-            (busy || waiting) && styles.bigOff,
-            pressed && styles.pressed,
-          ]}
-          accessibilityRole="button"
-          accessibilityLabel={send}
-          accessibilityState={{ disabled: busy || waiting, busy }}
-          testID="messages.check.go"
-        >
-          <Text
-            size={16}
-            weight="semibold"
-            accessible={false}
-            style={busy || waiting ? styles.secondary : styles.onAccent}
-          >
-            {send}
-          </Text>
-        </Pressable>
-        {onLater != null && (
-          <TextAction
-            ref={laterRef}
-            label={t('eventMessages.later')}
-            onPress={onLater}
-            off={waiting}
-            testID="messages.check.later"
-          />
-        )}
-        <TextAction
-          label={changeLabel ?? t('eventMessages.changeIt')}
-          onPress={onChange}
-          off={waiting}
-          testID={changeLabel == null ? 'messages.check.change' : 'messages.check.keep'}
+      {unsure != null ? (
+        <UnconfirmedSend
+          line={unsureLine(unsure, t)}
+          label={t('eventMessages.checkStatus')}
+          looking={unsure.looking}
+          statusRef={statusRef}
+          onCheck={() => onCheckStatus?.()}
         />
-      </View>
+      ) : (
+        <View style={styles.actions}>
+          <Pressable
+            ref={goRef}
+            onPress={onGo}
+            disabled={busy || waiting}
+            style={({ pressed }) => [
+              styles.big,
+              (busy || waiting) && styles.bigOff,
+              pressed && styles.pressed,
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel={send}
+            accessibilityState={{ disabled: busy || waiting, busy }}
+            testID="messages.check.go"
+          >
+            <Text
+              size={16}
+              weight="semibold"
+              accessible={false}
+              style={busy || waiting ? styles.secondary : styles.onAccent}
+            >
+              {send}
+            </Text>
+          </Pressable>
+          {onLater != null && (
+            <TextAction
+              ref={laterRef}
+              label={t('eventMessages.later')}
+              onPress={onLater}
+              off={waiting}
+              testID="messages.check.later"
+            />
+          )}
+          <TextAction
+            label={changeLabel ?? t('eventMessages.changeIt')}
+            onPress={onChange}
+            off={waiting}
+            testID={changeLabel == null ? 'messages.check.change' : 'messages.check.keep'}
+          />
+        </View>
+      )}
       {notSent != null && (
         <ReadOutAlertLine key={notSent} text={notSent} testID="messages.check.notSent" />
       )}
@@ -754,12 +838,12 @@ export function LeftOut({ inProgress, held }: { inProgress: number; held: number
   return (
     <>
       {inProgress > 0 && (
-        <Text size={14} weight="medium" style={styles.figures}>
+        <Text size={14} weight="medium" accessible style={styles.figures}>
           {t('eventMessages.who.leftOutInProgress', { count: inProgress })}
         </Text>
       )}
       {held > 0 && (
-        <Text size={14} weight="medium" style={styles.figures}>
+        <Text size={14} weight="medium" accessible style={styles.figures}>
           {t('eventMessages.who.leftOutHeld', { count: held })}
         </Text>
       )}

@@ -5,10 +5,12 @@ import {
   type WentCells,
   type WentWords,
   courseCells,
-  declinedCells,
+  declinedTable,
   flagCells,
   formatEventWeekday,
   kitchenCells,
+  noFlagsLine,
+  nobodyWorked,
   ranOutCells,
   requestCells,
   requestTotal,
@@ -96,7 +98,7 @@ export function HowServiceWentArea({
   }
 
   return (
-    <div className="desk ev desk-page ev-page">
+    <div className="desk ev desk-page ev-page went">
       <div className="ev-wide went-page">
         <header className="went-head">
           <div className="ev-crumb-row">
@@ -120,6 +122,9 @@ export function HowServiceWentArea({
               </p>
               {load.kind === 'loaded' && (
                 <p className="went-line">{wentHeader(load.read, words)}</p>
+              )}
+              {load.kind === 'loaded' && load.read.staffErased && (
+                <p className="went-gone">{t('howServiceWent.staffErased')}</p>
               )}
             </div>
             <button
@@ -196,27 +201,30 @@ function Loading({ line }: { line: string }) {
 function Card({
   id,
   words,
+  noted = true,
   children,
 }: {
   id: Exclude<WentCard, 'declined'>;
   words: WentWords;
+  noted?: boolean;
   children: ReactNode;
 }) {
   return (
     <section className="went-card" aria-labelledby={`went-${id}`}>
       <h2 id={`went-${id}`}>{words.say(`card.${id}`)}</h2>
       {children}
-      <p className="went-note">{words.say(`note.${id}`)}</p>
+      {noted && <p className="went-note">{words.say(`note.${id}`)}</p>}
     </section>
   );
 }
 
-function Columns({ card, words }: { card: WentCard; words: WentWords }) {
+/* eslint-disable jsx-a11y/no-redundant-roles, jsx-a11y/no-interactive-element-to-noninteractive-role -- a browser may drop a table's own roles once CSS stacks its rows, and the figures would lose their headings (WCAG 2.2 §1.3.1). */
+function Columns({ columns }: { columns: readonly string[] }) {
   return (
-    <thead>
-      <tr>
-        {wentColumns(card, words).map((column) => (
-          <th key={column} scope="col">
+    <thead role="rowgroup">
+      <tr role="row">
+        {columns.map((column) => (
+          <th key={column} scope="col" role="columnheader">
             {column}
           </th>
         ))}
@@ -226,10 +234,12 @@ function Columns({ card, words }: { card: WentCard; words: WentWords }) {
 }
 
 function Row({
+  columns,
   cells,
   inside,
   notFired = false,
 }: {
+  columns: readonly string[];
   cells: WentCells;
   inside?: string;
   notFired?: boolean;
@@ -237,30 +247,57 @@ function Row({
   const [first, ...rest] = cells;
 
   return (
-    <tr className={inside == null ? undefined : 'went-person'}>
-      <th scope="row">
+    <tr role="row" className={inside == null ? undefined : 'went-person'}>
+      <th scope="row" role="rowheader">
         {inside != null && <span className="visually-hidden">{inside} · </span>}
         {first}
       </th>
       {rest.map((cell, at) => (
-        <td key={at}>
-          {at === 0 && notFired ? (
-            <span className="went-not-fired">
-              <span className="went-ring" aria-hidden="true" />
-              <span className="went-not-fired-word">{cell}</span>
-            </span>
-          ) : typeof cell === 'string' ? (
-            cell
-          ) : (
-            cell.map((line) => (
-              <span key={line} className="went-line-of">
-                {line}
-              </span>
-            ))
-          )}
-        </td>
+        <Figure
+          key={at}
+          column={columns[at + 1] ?? ''}
+          cell={cell}
+          notFired={at === 0 && notFired}
+        />
       ))}
     </tr>
+  );
+}
+
+/** A blank cell stays in the row, so the figures after it keep their own column headings. */
+function Figure({
+  column,
+  cell,
+  notFired,
+}: {
+  column: string;
+  cell: WentCells[number];
+  notFired: boolean;
+}) {
+  if (cell === '') return <td role="cell" />;
+
+  return (
+    <td role="cell">
+      <span className="went-label" aria-hidden="true">
+        {column}
+      </span>
+      <span className="went-figure">
+        {notFired ? (
+          <span className="went-not-fired">
+            <span className="went-ring" aria-hidden="true" />
+            <span>{cell}</span>
+          </span>
+        ) : typeof cell === 'string' ? (
+          cell
+        ) : (
+          cell.map((line) => (
+            <span key={line} className="went-line-of">
+              {line}
+            </span>
+          ))
+        )}
+      </span>
+    </td>
   );
 }
 
@@ -269,26 +306,30 @@ function Table({
   card,
   rows,
   words,
+  columns = wentColumns(card, words),
+  empty = words.say(`empty.${card}`),
   total,
 }: {
   card: WentCard;
   rows: readonly WentCells[];
   words: WentWords;
+  columns?: readonly string[];
+  empty?: string;
   total?: WentCells;
 }) {
-  if (rows.length === 0) return <p className="went-empty">{words.say(`empty.${card}`)}</p>;
+  if (rows.length === 0) return <p className="went-empty">{empty}</p>;
 
   return (
-    <table className="went-table">
-      <Columns card={card} words={words} />
-      <tbody>
+    <table className="went-table" role="table">
+      <Columns columns={columns} />
+      <tbody role="rowgroup">
         {rows.map((cells, at) => (
-          <Row key={at} cells={cells} />
+          <Row key={at} columns={columns} cells={cells} />
         ))}
       </tbody>
       {total != null && (
-        <tfoot>
-          <Row cells={total} />
+        <tfoot role="rowgroup">
+          <Row columns={columns} cells={total} />
         </tfoot>
       )}
     </table>
@@ -296,15 +337,19 @@ function Table({
 }
 
 function Cards({ read, words }: { read: HowServiceWentRead; words: WentWords }) {
+  const declined = declinedTable(read, words);
+  const courseColumns = wentColumns('courses', words);
+
   return (
     <>
       <Card id="courses" words={words}>
-        <table className="went-table">
-          <Columns card="courses" words={words} />
-          <tbody>
+        <table className="went-table" role="table">
+          <Columns columns={courseColumns} />
+          <tbody role="rowgroup">
             {read.courses.map((course) => (
               <Row
                 key={course.id}
+                columns={courseColumns}
                 cells={courseCells(course, words)}
                 notFired={course.firedAt == null}
               />
@@ -334,10 +379,15 @@ function Cards({ read, words }: { read: HowServiceWentRead; words: WentWords }) 
           words={words}
         />
       </Card>
-      <Card id="flags" words={words}>
-        <Table card="flags" rows={read.flags.map((flag) => flagCells(flag, words))} words={words} />
+      <Card id="flags" words={words} noted={!read.guestsErased}>
+        <Table
+          card="flags"
+          rows={read.flags.map((flag) => flagCells(flag, words))}
+          words={words}
+          empty={noFlagsLine(read, words)}
+        />
       </Card>
-      <Card id="sections" words={words}>
+      <Card id="sections" words={words} noted={!read.staffErased}>
         <Sections read={read} words={words} />
       </Card>
       <Card id="requests" words={words}>
@@ -350,11 +400,7 @@ function Cards({ read, words }: { read: HowServiceWentRead; words: WentWords }) 
         {read.requests.length > 0 && (
           <div className="went-course">
             <h3>{words.say('card.declined')}</h3>
-            <Table
-              card="declined"
-              rows={read.declined.map((row) => declinedCells(row, words))}
-              words={words}
-            />
+            <Table card="declined" columns={declined.columns} rows={declined.rows} words={words} />
           </div>
         )}
       </Card>
@@ -366,25 +412,31 @@ function Sections({ read, words }: { read: HowServiceWentRead; words: WentWords 
   if (read.sections.length === 0)
     return <p className="went-empty">{words.say('empty.sections')}</p>;
 
+  const columns = wentColumns('sections', words);
+
   return (
-    <table className="went-table">
-      <Columns card="sections" words={words} />
+    <table className="went-table" role="table">
+      <Columns columns={columns} />
       {read.sections.map((section) => {
         const { id, row, people } = sectionRows(section, words);
 
         return (
-          <tbody key={id}>
-            <Row cells={row} />
-            {people.length === 0 ? (
-              <tr className="went-person">
-                <td colSpan={row.length}>{words.say('empty.nobodyOnSection')}</td>
+          <tbody key={id} role="rowgroup">
+            <Row columns={columns} cells={row} />
+            {nobodyWorked(read, section) && (
+              <tr role="row" className="went-person">
+                <td role="cell" colSpan={row.length}>
+                  {words.say('empty.nobodyOnSection')}
+                </td>
               </tr>
-            ) : (
-              people.map((cells, at) => <Row key={at} cells={cells} inside={String(row[0])} />)
             )}
+            {people.map((cells, at) => (
+              <Row key={at} columns={columns} cells={cells} inside={String(row[0])} />
+            ))}
           </tbody>
         );
       })}
     </table>
   );
 }
+/* eslint-enable jsx-a11y/no-redundant-roles, jsx-a11y/no-interactive-element-to-noninteractive-role */

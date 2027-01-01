@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams, type Href } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { Brand } from '../../src/components/Brand.tsx';
@@ -36,10 +36,10 @@ export default function Unreachable() {
     return () => clearTimeout(timer);
   }, [back, home, trying]);
 
-  return (
+  const renderWithTrigger = (trigger?: ReactNode) => (
     <WelcomeFrame
       cover
-      top={stillIn ? undefined : <LanguageChoice />}
+      top={trigger}
       brand={
         <>
           <Brand width={tablet ? 140 : 112} lockup header ink={tokens.colorInkOnDark} />
@@ -68,6 +68,8 @@ export default function Unreachable() {
       }
     />
   );
+
+  return !stillIn ? <LanguageChoice renderWithTrigger={renderWithTrigger} /> : renderWithTrigger();
 }
 
 const styles = StyleSheet.create({

@@ -229,6 +229,13 @@ framework:
             limit: 10
             interval: '1 minute'
 
+        account_deletion_code:
+            # Per IP, every code sent from the public deletion page (sc-206806), on top of the number's own
+            # resend cooldown, so one network cannot text its way through a list of numbers.
+            policy: fixed_window
+            limit: 10
+            interval: '1 hour'
+
         door_code_send:
             # Per IP, every code sent to redeem a door code signed out (sc-4235), on top of the number's
             # own resend cooldown, so one network cannot text its way through a list of numbers.

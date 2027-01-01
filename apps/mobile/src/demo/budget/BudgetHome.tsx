@@ -16,6 +16,7 @@ import {
   ShapeMark,
   TextAction,
 } from '../../components/Summary.tsx';
+import { Text } from '../../components/Text.tsx';
 import { useAccessibilitySizes } from '../../layout/useLayout.ts';
 import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
@@ -42,7 +43,10 @@ import {
   paymentOf,
   perHeadOf,
   headsOf,
-  planOf,
+  comparedCeilings,
+  planFor,
+  onlyErased,
+  staffPayErased,
   totalsOf,
   washes,
   whole,
@@ -53,7 +57,6 @@ import {
   LEAD,
   LINES,
   type Line as CostLine,
-  PAYERS,
   PAYMENTS,
   TODAY,
   VENDORS,
@@ -76,6 +79,7 @@ import {
   StateTag,
   UndoMark,
 } from './BudgetParts.tsx';
+import { STAFF_ERASED } from '../staffingErased.ts';
 import { W, say } from './BudgetWords.ts';
 
 const WASH_MS = 1600;
@@ -174,6 +178,9 @@ export function Wash({
   );
 }
 
+const excludesOf = (lines: readonly CostLine[]) =>
+  staffPayErased(lines) ? STAFF_ERASED.excludes : undefined;
+
 function PerHead({
   m,
   locale,
@@ -185,6 +192,9 @@ function PerHead({
 }) {
   const heads = headsOf(m.lines);
   const head = perHeadOf(totalsOf(m.lines), heads);
+  const more = excludesOf(m.lines);
+  const each = (pence: number) =>
+    onlyErased(m.lines) ? STAFF_ERASED.notCounted : money(pence, locale);
   return (
     <Wash on={washes(m, 'perHead')} onDone={onWashed}>
       <RowList
@@ -195,7 +205,8 @@ function PerHead({
               <MoneyRow
                 title={W.perHeadSettled}
                 line={say.coming(heads.settled)}
-                value={money(head.settled, locale)}
+                more={more}
+                value={each(head.settled)}
                 quiet
               />
             ),
@@ -206,7 +217,8 @@ function PerHead({
               <MoneyRow
                 title={W.perHeadIfAll}
                 line={say.coming(heads.ifAll)}
-                value={money(head.ifAll, locale)}
+                more={more}
+                value={each(head.ifAll)}
                 quiet
               />
             ),
@@ -326,6 +338,18 @@ function Ceiling({
   const totals = totalsOf(m.lines);
   const limit = m.ceilings.whole;
   if (limit == null) return null;
+  if (staffPayErased(m.lines))
+    return (
+      <View onLayout={onLayout}>
+        <Section title={W.ceiling}>
+          <MoneyRow
+            title={ceilingRowOf(limit, locale)}
+            line={STAFF_ERASED.notCompared}
+            testID="budget.ceiling"
+          />
+        </Section>
+      </View>
+    );
   const state = ceilingState(limit, totals.settled, totals.ifAll);
   const sentence = ceilingSentence(totals, locale, limit);
 
@@ -363,12 +387,13 @@ function AgainstPlan({
   onWashed: () => void;
 }) {
   const totals = totalsOf(m.lines);
-  const plan = planOf(m.ledger, totals);
+  const plan = planFor(m);
   const rows: [string, string, string | undefined, (string | undefined)?][] = [
     [
       W.planned,
-      money(plan.planned, locale),
+      onlyErased(m.lines) ? STAFF_ERASED.notCounted : money(plan.planned, locale),
       totals.notPriced > 0 ? say.notPriced(totals.notPriced) : undefined,
+      excludesOf(m.lines),
     ],
     [W.committed, money(plan.committed, locale), W.whatQuoted],
     [W.paid, money(plan.paid, locale), say.paymentsMarked(plan.paidCount)],
@@ -412,13 +437,13 @@ function WhoIsPaying({
   locale: string;
   onPayers: () => void;
 }) {
-  const payers = payersOf(m.lines);
+  const payers = payersOf(m.lines, m.payerList);
   const line =
     m.payers === 'none'
       ? W.noPayersYet
-      : m.payers === 'noCosts'
-        ? say.payers(PAYERS.length)
-        : say.payersLine(PAYERS.length, whole(payers.noPayer, locale));
+      : m.payers === 'noCosts' || payers.noPayerCosts === 0
+        ? say.payers(m.payerList.length)
+        : say.payersLine(m.payerList.length, whole(payers.noPayer, locale));
 
   return (
     <Section title={W.whoIsPaying}>
@@ -434,6 +459,7 @@ function WhoIsPaying({
 }
 
 function costLine(line: CostLine, locale: string): string {
+  if (line.erased) return STAFF_ERASED.pay;
   const amount = amountOf(line);
   if (amount.kind === 'notPriced') return W.noPriceYet;
   const rate =
@@ -450,11 +476,21 @@ function Costs({ m, locale, onWashed }: { m: BudgetModel; locale: string; onWash
     <Section title={W.costs}>
       {categoriesIn(m.lines).map((category) => {
         const state = categoryState(category, m.lines, m.ceilings);
+        const limit = m.ceilings.categories[category];
+        const erased = staffPayErased(m.lines.filter((line) => line.category === category));
         return (
           <View key={category}>
             <CapsHead
               title={category}
-              right={state == null ? undefined : <StateTag state={state} />}
+              right={
+                state != null ? (
+                  <StateTag state={state} />
+                ) : erased && limit != null ? (
+                  <Text size={13} weight="semibold" style={styles.ceiling}>
+                    {STAFF_ERASED.ceiling(whole(limit, locale))}
+                  </Text>
+                ) : undefined
+              }
             />
             <RowList
               items={m.lines
@@ -564,13 +600,16 @@ export function BudgetHome({
     );
 
   const totals = totalsOf(m.lines);
-  const next = canMark(m) ? cardSays(m.ledger, totals, locale, m.ceilings) : null;
+  const ceilings = comparedCeilings(m.ceilings, m.lines);
+  const next = canMark(m) ? cardSays(m.ledger, totals, locale, ceilings) : null;
   const nextId = next?.id ?? null;
   const card = (
     <BudgetCard
       event={event}
-      state={wholeState(m.ceilings, totals)}
+      state={wholeState(ceilings, totals)}
       notPriced={totals.notPriced}
+      excludes={excludesOf(m.lines) ?? null}
+      none={onlyErased(m.lines)}
       low={whole(totals.settled, locale)}
       high={whole(totals.ifAll, locale)}
       says={next?.words ?? null}
@@ -688,6 +727,7 @@ const styles = StyleSheet.create({
     borderRadius: tokens.radiusRow,
     backgroundColor: tokens.colorAccentTint,
   },
+  ceiling: { color: tokens.colorInkSecondary, fontVariant: ['tabular-nums'] },
   sunk: { height: 200, borderRadius: 26, backgroundColor: tokens.colorNeutralFill },
   columns: { flexDirection: 'row-reverse', alignItems: 'flex-start' },
   right: { gap: 18 },

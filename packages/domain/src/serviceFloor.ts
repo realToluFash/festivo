@@ -114,14 +114,15 @@ export interface ServiceTrayRead {
   id: string;
   courseId: string;
   table: string;
-  waiter: { id: string; name: string };
+  /** Null once who carried it is erased (sc-207713), as whoever paused it is. */
+  waiter: { id: string; name: string } | null;
   plates: string[];
   done: boolean;
   stops?: ServiceTrayStopRead[];
   /** Paused by its waiter until Carry on (sc-1361). */
-  paused?: { at: string; by: { id: string; name: string } } | null;
+  paused?: { at: string; by: { id: string; name: string } | null } | null;
   /** Who gave it to its waiter with Give to… (sc-34107), while it is still theirs. */
-  given?: { at: string; by: { id: string; name: string } } | null;
+  given?: { at: string; by: { id: string; name: string } | null } | null;
 }
 
 export interface ServiceCourseRead {
@@ -134,9 +135,9 @@ export interface ServiceCourseRead {
     readyIn: number | null;
     station?: { id: string; name: string } | null;
     /** While it is run out (sc-59384). */
-    runOut?: { at: string; by: string } | null;
+    runOut?: { at: string; by: string | null } | null;
     /** The bulk choice that stands while it is run out: `with` null is without, unless `ask`, Ask each guest (sc-59426). */
-    standing?: { with: string | null; ask?: boolean; at: string; by: string } | null;
+    standing?: { with: string | null; ask?: boolean; at: string; by: string | null } | null;
     /** The plates of the course waiting for a choice on it. */
     waiting?: number;
     /** Its guests asked at their tables in its last run out, including once it is available again (sc-59426). */
@@ -217,8 +218,8 @@ export type RoomAlertRead =
       id: string;
       table: string;
       tray: string;
-      waiter: { id: string; name: string };
-      pausedBy: { id: string; name: string };
+      waiter: { id: string; name: string } | null;
+      pausedBy: { id: string; name: string } | null;
       since: string;
     };
 
@@ -250,7 +251,7 @@ export interface FloorGuest extends ServiceGuestRead {
 
 export interface FloorTray {
   id: string;
-  waiter: string;
+  waiter: string | null;
   plates: number;
   stage: PlateStage | null;
   paused: boolean;
@@ -451,7 +452,7 @@ export function floorTables(floor: FloorRead): FloorTable[] {
       flagged: guests.filter((g) => hasFlags(g) && unserved.has(g.id)),
       trays: [...trays.values()].map((tray) => ({
         id: tray.id,
-        waiter: tray.waiter.name,
+        waiter: tray.waiter?.name ?? null,
         plates: tray.plates.length,
         stage: seated.flatMap(plates).find((plate) => plate.trayId === tray.id)?.stage ?? null,
         paused: tray.paused != null,
@@ -693,7 +694,7 @@ function withTrayTap(read: FloorRead, tap: FloorKeptTap, id: string): FloorRead 
     case 'pauseTray':
       return onTray(read, id, (tray) => ({
         ...tray,
-        paused: { at: tap.tappedAt, by: { id: read.you ?? '', name: tray.waiter.name } },
+        paused: { at: tap.tappedAt, by: { id: read.you ?? '', name: tray.waiter?.name ?? '' } },
       }));
     case 'carryOn':
       return onTray(read, id, (tray) => ({ ...tray, paused: null }));

@@ -230,3 +230,50 @@ describe('a locked link’s time (sc-94)', () => {
     expect(retryAt(0)).toBeNull();
   });
 });
+
+describe('a share whose staff pay is left out (sc-206777)', () => {
+  const STAFF = {
+    label: 'Staff',
+    category: 'staffing',
+    basis: 'per_staff_hour',
+    notPriced: false,
+    erased: true,
+    cost: null,
+  };
+  const rowsOf = (fields: Record<string, unknown>) =>
+    sharedView(t, share({ staffPayExcluded: true, lines: [STAFF], ...fields }), EN);
+
+  it('says so beside the total and each per head, and counts the line as nothing', () => {
+    const view = rowsOf({});
+
+    expect(view.sentence).toContain('Excludes staff pay.');
+    expect(view.blocks[0]?.rows[0]).toMatchObject({
+      line: '96 coming. Excludes staff pay.',
+      value: '£192',
+    });
+    expect(view.blocks[1]?.rows[0]?.value).toBe('Not counted');
+  });
+
+  it('gives no figure at all when it was the only cost', () => {
+    const view = rowsOf({ total: null, perHead: { confirmed: null, potential: null } });
+
+    expect(view.figure).toBe('Not counted');
+    expect(view.sentence).toBe('Excludes staff pay.');
+    expect(view.blocks[0]?.rows[0]?.value).toBe('Not counted');
+    expect(JSON.stringify(view)).not.toContain('£0');
+  });
+
+  it('tells a real nothing still to come from one it cannot count', () => {
+    const still = (left: unknown) =>
+      rowsOf({
+        scope: 'payer',
+        payer: { name: 'Mr and Mrs Obi' },
+        payments: { recorded: true, paid: '100.00', still: left, next: null },
+      })
+        .blocks.flatMap((block) => block.rows)
+        .find((row) => row.title === 'Still to come');
+
+    expect(still(null)).toMatchObject({ value: 'Not counted', line: 'Excludes staff pay.' });
+    expect(still({ confirmed: '0', potential: '0' })?.value).toBe('Nothing still to come');
+  });
+});

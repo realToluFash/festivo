@@ -197,8 +197,8 @@ def merge(p, pr, story, row):
         merges = (f"merges at the passed sha once it changes only {', '.join(R.DEMO)}; "
                   f"sc-{story['id']} stays {story['state']} and no tester is told")
         if R.DEMO_ONLY in story["labels"] and story["state"] == "Needs Design":
-            merges += (". It is demo only: once its demo is whole, move it to Ready For Dev, "
-                       "and the product manager sends it to QA")
+            merges += (". It is demo only: once its demo is whole, move it to In Demo and send "
+                       "it to Demo Review")
     elif W.ops_pr(story, pr):
         merges = (f"merges at the passed sha; sc-{story['id']} is "
                   f"{R.builder_of(story['labels'])}'s story and stays {story['state']}")
@@ -251,11 +251,11 @@ def demo_merged(p, db, row, story, pr):
         V.pr_status(p, pr, compact=True)
     if p.role == "ux":
         p.add("", "This story is demo only, so its merged demo is its whole build. Once the "
-                  "demo is whole and the Demo: line names its pull requests, hand it on: from "
-                  "Ready For Dev the product manager moves it to Ready For QA. If another "
+                  "demo is whole and the Demo: line names its pull requests, send it to the "
+                  "demo reviewer as your skill's section 8 says. If another "
                   "pull request of the demo is still to come, leave it here and say so in "
                   "the note.")
-        return next_lines(p, f"{SQ} {p.role} move sc-{story['id']} \"Ready For Dev\"",
+        return next_lines(p, f"{SQ} {p.role} move sc-{story['id']} \"In Demo\"",
                           f"{SQ} {p.role} done {row['id']} --note \"<one line>\"")
     p.add("", "This story is demo only, so its merged demo is its whole build: move it to "
               "Ready For QA for the testers.")
@@ -340,7 +340,7 @@ def main_red(p, db, row):
         p.add("", f"Failed jobs of {failing['databaseId']}, each with the 40 lines up to "
                   "its first error:",
               *run_failures(failing["databaseId"]))
-    next_lines(p, f"{SQ} ops rerun {failing['databaseId'] if failing else '<run id>'}",
+    next_lines(p, f"{SQ} ops rerun --run {failing['databaseId'] if failing else '<run id>'}",
                f"{SQ} ops done {row['id']} --note \"<one line>\"")
 
 
@@ -447,6 +447,19 @@ def render(p, db, row, cache):
         if p.role in R.DEVS + R.TESTERS and story["state"] in CLAIMABLE:
             return next_lines(p, f"{SQ} {p.role} claim sc-{story['id']}",
                               f"{SQ} {p.role} done {row['id']} --note \"<one line>\"")
+        if story["state"] == R.REVIEWED_IN.get(p.role):
+            stage = story["state"].split()[0]
+            return next_lines(p, f"{SQ} {p.role} comment sc-{story['id']} --reply-to <the "
+                                 f"designer's last [{p.role}] comment> --untagged --files <pdf>"
+                                 "   (the verdict)",
+                              f"{SQ} {p.role} move sc-{story['id']} \"{stage} Passed\" or "
+                              f"\"{stage} Failed\"",
+                              f"{SQ} {p.role} done {row['id']} --note \"<verdict, round, score>\"")
+        if p.role == "ux" and story["state"] in ("Needs Design", "Design Failed",
+                                                 "Design Passed", "Demo Failed"):
+            to = "In Design" if story["state"] in ("Needs Design", "Design Failed") else "In Demo"
+            return next_lines(p, f"{SQ} ux move sc-{story['id']} \"{to}\"",
+                              f"{SQ} ux done {row['id']} --note \"<one line>\"")
         return next_lines(p, f"{SQ} {p.role} done {row['id']} --note \"<one line>\"")
     if kind == store.OWNER:
         if story:

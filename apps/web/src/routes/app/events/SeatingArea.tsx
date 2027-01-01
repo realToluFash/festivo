@@ -47,16 +47,21 @@ import {
   readRoomSide,
   holdingName,
   type FloorBox,
-  floorBox,
   insideRoom,
   isRoundShape,
   keyStep,
   listFormat,
+  openFloorRows,
   rowExtent,
   shiftWithin,
   snapToGrid,
   visibleLength,
   withAssistSeats,
+  bringsNewGuests,
+  keepAccessRequests,
+  withoutAccessRequests,
+  placeNames,
+  FLOOR_UNDO_MS,
 } from '@soirely/domain';
 import {
   type KeyboardEvent as ReactKeyboardEvent,
@@ -73,7 +78,7 @@ import {
   useState,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 
 import { api } from '../../../api.ts';
 import { FromLayoutPanel, LayoutPreview, LayoutsPanel } from './SeatingLayouts.tsx';
@@ -149,7 +154,9 @@ import {
   raceWords,
   withPlacements,
 } from './seatingItems.ts';
-import { CHOOSE_BOTTOM, fitOf, intoView, useCamera } from './seatingCamera.ts';
+import { coversAt, landingOn } from './seatingPlacing.ts';
+import { type Point } from './seatingLanding.ts';
+import { CHOOSE_BOTTOM, fitOf, intoView, roomAddAt, useCamera } from './seatingCamera.ts';
 import {
   type TrayFilter,
   peopleIn,
@@ -194,8 +201,13 @@ import {
 } from './SeatingSelection.tsx';
 import { ShareTables } from './SeatingShare.tsx';
 import { type AutoSeatActs, AutoSeatBlock } from './AutoSeat.tsx';
+import { SeatFromListEntry } from './SeatFromListParts.tsx';
+import { type SavedList, forgetSavedList, listClosed, savedListOf } from './seatFromListArrival.ts';
+import { staysOf, undoneWords } from './seatFromListWords.ts';
 import { changedWords, inProposal, readyWords, seatedWords as seatedProposal } from './autoSeat.ts';
 import { AddToRoom, FeatureLayer, FeaturePanel } from './RoomFeatures.tsx';
+import { ProposedRoom } from './ProposedRoom.tsx';
+import { questionField } from './useFloorPlan.ts';
 import { featureName, notASeatWords } from './roomFeatures.ts';
 import {
   COLUMNS_MAX,
@@ -259,6 +271,7 @@ import {
   type SeatingBridge,
   shareBridge,
   sharePlan,
+  shareSystem,
   useAssistantShared,
 } from './assistantShared.ts';
 import '../../../components/SettingsParts.css';
@@ -276,6 +289,8 @@ const STEP_TRIES = 3;
 const STEP_RETRY_MS = 1_000;
 const SIZE_STEP_CM = 10;
 const FLOAT_MARGINS = 3 * 12;
+/** Taller than one row of the save line, Undo and Redo, and Print. */
+const ONE_TOOL_ROW = 60;
 const ITEM_ATTRIBUTES = ['data-table', 'data-row', 'data-seat'];
 const ITEM = ITEM_ATTRIBUTES.map((attribute) => `[${attribute}]`).join(', ');
 
@@ -579,27 +594,30 @@ function useCover(): [(node: HTMLDivElement | null) => void, FloorBox | null] {
   return [setNode, cover];
 }
 
-/** The select bar's bottom in the canvas, kept while the bar is away so the opening view does not jump (sc-115089). */
-function useChooseBottom(): [(node: HTMLDivElement | null) => void, number | null] {
+function measureChooseBottom(node: HTMLDivElement, setBottom: (bottom: number) => void): void {
+  const canvas = node.closest('.st-canvas')?.getBoundingClientRect();
+  const box = node.getBoundingClientRect();
+
+  if (canvas != null && box.height > 0) setBottom(Math.round(box.bottom - canvas.top));
+}
+
+/** The select bar's bottom in the canvas, kept while the bar is away so the opening view does not jump (sc-115089), and while `held`: a change being saved or tried again, whose longer words can step the bar down for a moment. */
+function useChooseBottom(held: boolean): [(node: HTMLDivElement | null) => void, number | null] {
   const [node, setNode] = useState<HTMLDivElement | null>(null);
   const [bottom, setBottom] = useState<number | null>(null);
 
+  // The tools above can move the bar without resizing it, so no observer sees it: measure after every render (sc-218861).
   useLayoutEffect(() => {
-    if (node == null) return;
-    const measure = () => {
-      const canvas = node.closest('.st-canvas')?.getBoundingClientRect();
-      const box = node.getBoundingClientRect();
+    if (node != null && !held) measureChooseBottom(node, setBottom);
+  });
 
-      if (canvas != null && box.height > 0) setBottom(Math.round(box.bottom - canvas.top));
-    };
-
-    measure();
-    if (typeof ResizeObserver === 'undefined') return;
-    const watch = new ResizeObserver(measure);
+  useLayoutEffect(() => {
+    if (node == null || held || typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(() => measureChooseBottom(node, setBottom));
 
     watch.observe(node);
     return () => watch.disconnect();
-  }, [node]);
+  }, [node, held]);
 
   return [setNode, bottom];
 }
@@ -638,10 +656,15 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
 
   useEffect(() => {
     let current = true;
+    const found = arrived.current;
 
     keptLoad(keptKeys.seating(event.id), api.seating(event.id)).then(
       (seating) => {
         if (!current) return;
+        if (arrived.current !== found) {
+          setAttempt((n) => n + 1);
+          return;
+        }
         arrived.current += 1;
         setLoad({ kind: 'loaded', seating });
       },
@@ -660,6 +683,7 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
   const [numbers, takeNumbers] = useSeatingNumbers(event.id, attempt);
 
   const editor = canOn(event, 'seating.manage');
+  const readsAccessRequests = editor && canOn(event, 'guests.manage');
   const [notes, setNotes] = useNotesBook(event.id, editor, attempt);
 
   const comingSeen = useRef<number | null>(null);
@@ -669,7 +693,15 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
   }, [comingNow]);
 
   useLiveSeating(event.id, editor, presence.controller, {
-    onSeating: take,
+    onSeating: (seating) => {
+      arrived.current += 1;
+      setLoad((was) => ({
+        kind: 'loaded',
+        seating: keepAccessRequests(seating, was.kind === 'loaded' ? was.seating : null),
+      }));
+      const shown = load.kind === 'loaded' ? load.seating : null;
+      if (readsAccessRequests && bringsNewGuests(seating, shown)) setAttempt((n) => n + 1);
+    },
     onNumbers: (raw) => {
       takeNumbers(raw);
       const now = asSeatingNumbers(raw);
@@ -828,7 +860,12 @@ function Plan({
   const [placeCanvas, size] = useCanvasSize();
   const [start, setStart] = useState({ name: '', width: '', length: '' });
   const fromLayout = panel?.kind === 'fromLayout';
-  const plan = fromLayout ? null : seating.plan;
+  const readsAccessRequests = canOn(event, 'seating.manage') && canOn(event, 'guests.manage');
+  const plan = useMemo(
+    () =>
+      fromLayout ? null : readsAccessRequests ? seating.plan : withoutAccessRequests(seating.plan),
+    [fromLayout, readsAccessRequests, seating.plan],
+  );
   useEffect(() => onFromLayout(fromLayout), [fromLayout, onFromLayout]);
   const system = seating.measurementSystem;
   const readOnly = !canOn(event, 'seating.manage');
@@ -848,15 +885,19 @@ function Plan({
   const locked = readOnly || held;
   const layouts = !readOnly && !fromOutside;
   const locale = currentLocale();
-  const [placeChoose, chooseBottom] = useChooseBottom();
+  const [save, setSave] = useState<SaveState>('saved');
+  const [placeChoose, chooseBottom] = useChooseBottom(save === 'saving' || save === 'retrying');
   const empty =
     plan == null || plan.counts.tables + plan.counts.rows + plan.counts.singleSeats === 0;
+  const [crowded, setCrowded] = useState(false);
+  const [roomAddUp, setRoomAddUp] = useState(false);
   const reserveChooseSpace = !readOnly && !empty;
   const camera = useCamera(
     event.id,
     plan == null ? null : { w: plan.widthCm, l: plan.lengthCm },
     size,
     reserveChooseSpace ? (chooseBottom ?? CHOOSE_BOTTOM) : null,
+    locked ? null : roomAddAt(roomAddUp, crowded),
   );
   const canvasNode = useRef<HTMLDivElement | null>(null);
   const [placeTools, tools] = useTools();
@@ -879,10 +920,14 @@ function Plan({
   const panned = useRef(false);
   const [several, setSeveral] = useState<string[]>([]);
   const [placements, setPlacements] = useState<Record<string, Placement>>({});
-  const [save, setSave] = useState<SaveState>('saved');
   const [snap, setSnap] = useState(true);
   const [placing, setPlacing] = useState<Placing | null>(null);
   const [another, setAnother] = useState(true);
+  /** Where the pointer is over the plan while placing, in the canvas's own pixels. */
+  const [pointed, setPointed] = useState<Point | null>(null);
+  /** Placed by a click and not yet in the plan: the next one keeps clear of them. */
+  const [landed, setLanded] = useState<FloorItem[]>([]);
+  const pressPlaced = useRef(false);
   const [tip, setTip] = useState<{ id: string; words: string } | null>(null);
   const [focusId, setFocusId] = useState<string | null>(null);
   const [keyboard, setKeyboard] = useState(false);
@@ -911,19 +956,62 @@ function Plan({
   const ownSteps = useRef(new Map<string, number>());
   const drag = useRef<Drag | null>(null);
   const dragged = useRef(false);
-  const assistCard = useAssistantShared(event.id).card;
+  const { card: assistCard, floor: floorCard } = useAssistantShared(event.id);
   const assisted = useMemo(
     () => (plan == null ? null : withAssistSeats(plan, assistCard)),
     [plan, assistCard],
   );
-  const shown = assisted == null ? null : withPlacements(assisted, placements);
+  const shown = useMemo(
+    () => (assisted == null ? null : withPlacements(assisted, placements)),
+    [assisted, placements],
+  );
+  const { s: scale, ox: left, oy: top } = camera;
+  const landingFor = useMemo(
+    () =>
+      placing == null || shown == null || locked
+        ? null
+        : landingOn({
+            t,
+            placing,
+            items: [...floorItems(shown), ...landed],
+            plan: shown,
+            system,
+            snap,
+            s: scale,
+            view: { ox: left, oy: top, w: size.w, h: size.h, tools },
+          }),
+    [t, placing, shown, locked, landed, system, snap, scale, left, top, size.w, size.h, tools],
+  );
   const overlaps = shown == null ? new Set<string>() : overlappingIds(shown);
   const where = useRef({ s: 1, ox: 0, oy: 0, snap: true });
   const [adding, setAdding] = useState(false);
   const [kindMenu, setKindMenu] = useState(false);
   const [fold, setFold] = useState<Fold | null>(null);
   const [grid, setGrid] = useState<GridDraft>({ columns: '3', gap: '1' });
-  const [bar, setBar] = useState<StepBar | null>(null);
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [savedList] = useState(() => (readOnly ? null : savedListOf(event.id)));
+  const [fromList] = useState(() => savedList != null || listClosed(location.state));
+  const undoSaved = useRef<(list: SavedList) => unknown>(() => undefined);
+  const [bar, setBar] = useState<StepBar | null>(() =>
+    savedList == null
+      ? null
+      : {
+          tone: 'undo',
+          words: savedList.words,
+          long: true,
+          undo: () => undoSaved.current(savedList),
+        },
+  );
+  useEffect(() => {
+    if (!fromList) return;
+    forgetSavedList();
+    focusWhenFree(() =>
+      document.querySelector<HTMLElement>(
+        savedList == null ? '[data-focus="list-entry"]' : '.st-bar [data-said="bar"]',
+      ),
+    );
+  }, [fromList, savedList]);
   const shownHist = histShown.of === (given.plan?.id ?? null) ? histShown.h : NO_HISTORY;
   const canUndo =
     !locked &&
@@ -934,6 +1022,22 @@ function Plan({
   /** The message whose Undo is saving, kept on screen with focus on its Undo until the answer (sc-109521). */
   const [heldBar, setHeldBar] = useState<StepBar | null>(null);
   const undoing = useRef(false);
+  useEffect(() => {
+    const gone = bar?.gone;
+
+    if (gone == null) return;
+    const out = setTimeout(() => {
+      const held = document.activeElement?.closest('.st-bar') != null;
+
+      setBar((was) => (was === bar ? null : was));
+      if (held) handOver(questionField);
+    }, FLOOR_UNDO_MS);
+
+    return () => {
+      clearTimeout(out);
+      if (!undoing.current) gone();
+    };
+  }, [bar, handOver]);
   /** An act in the List, or Move everyone to… on any view, hands focus to its message's Undo, or to the message when it refuses (sc-108939, sc-109521). */
   const barTakesFocus = useRef(false);
   useLayoutEffect(() => {
@@ -958,7 +1062,7 @@ function Plan({
   // The guest list's Change and Choose a seat open the plan with that guest picked (sc-4025).
   const [asked] = useState(() => new URLSearchParams(window.location.search).get('guest'));
   const [tab, setTab] = useState<'arrange' | 'seat'>(
-    asked == null || readOnly ? 'arrange' : 'seat',
+    (asked == null && !fromList) || readOnly ? 'arrange' : 'seat',
   );
   const [pickedGuest, setPickedGuest] = useState<string | null>(asked);
   const [pointedAt, setPointedAt] = useState<string | null>(null);
@@ -982,6 +1086,7 @@ function Plan({
     if (!movingAll.current) setMoveFrom(item.one.id);
   };
   const [rowDown, setRowDown] = useState(false);
+  const [toolsWrapped, setToolsWrapped] = useState(false);
 
   useLayoutEffect(() => {
     const views = canvasNode.current?.querySelector<HTMLElement>('.st-views');
@@ -993,7 +1098,24 @@ function Plan({
         views.getBoundingClientRect().width + right.getBoundingClientRect().width + FLOAT_MARGINS >
           size.w,
     );
+    setToolsWrapped(right != null && right.getBoundingClientRect().height > ONE_TOOL_ROW);
   }, [size.w, save, seatingView, readOnly, plan, t]);
+
+  // `tools` changes when a label's own width does: another language, or its font arriving.
+  useLayoutEffect(() => {
+    const add = canvasNode.current?.querySelector<HTMLElement>('.rf-add')?.getBoundingClientRect();
+    const zoom = canvasNode.current
+      ?.querySelector<HTMLElement>('.st-zoom')
+      ?.getBoundingClientRect();
+
+    if (add == null && placing != null) return;
+    setRoomAddUp(
+      add != null &&
+        zoom != null &&
+        zoom.height > ONE_TOOL_ROW &&
+        add.width + zoom.width + FLOAT_MARGINS > size.w,
+    );
+  }, [size.w, seatingView, placing, locked, plan, tools, t]);
 
   const [cardSection, setCardSection] = useState<string | null>(null);
   const [notesShown, setNotesShown] = useState<'without' | 'notes'>('without');
@@ -1888,9 +2010,9 @@ function Plan({
     setHeard('');
   };
   /** The message stays and says Undone; it takes focus only from the Undo that has gone, never from where the person has since put it (sc-109521). */
-  const undone = (words = t('seating.undone')) => {
+  const undone = (words = t('seating.undone'), long = false) => {
     barTakesFocus.current = false;
-    setBar({ tone: 'undo', words });
+    setBar({ tone: 'undo', words, long });
     setHeard('');
     handOver(() =>
       focusLost() || onSaveWords()
@@ -2374,6 +2496,30 @@ function Plan({
             : t('seating.notSaved'),
         ),
     );
+  /** One Undo for a whole pasted list (sc-214481): kept with its message when no answer comes back. */
+  const undoList = (list: SavedList) =>
+    api.undoAssignTable(event.id, list.moves).then(
+      (answer) => {
+        const after = answer.seating.plan;
+        const stays = staysOf(
+          list.world,
+          list.moves,
+          answer,
+          after,
+          after == null ? {} : placeNames(t, after),
+        );
+
+        onSeating(answer.seating);
+        undone(undoneWords(t, answer.moves.length, stays), true);
+      },
+      () => {
+        setBar({ tone: 'amber', words: t('seating.notSaved'), undo: () => undoList(list) });
+        setHeard('');
+      },
+    );
+  useEffect(() => {
+    undoSaved.current = undoList;
+  });
   const tableNames = (ids: readonly string[]) =>
     ids.map((id) => plan?.tables.find((one) => one.id === id)?.name ?? '');
   const autoSeatActs: AutoSeatActs = {
@@ -2439,6 +2585,15 @@ function Plan({
         setBar({ tone: 'undo', words, undo: () => undoMoves(moves, after) });
         setHeard(words);
       },
+      added: (words, back, gone) => {
+        setBar({ tone: 'undo', words, undo: back, gone });
+        setHeard(words);
+      },
+      undone: () => {
+        barTakesFocus.current = false;
+        undone();
+      },
+      refuse: refuseStep,
       clear: () => setBar(null),
     };
   });
@@ -2446,12 +2601,16 @@ function Plan({
     shareBridge(event.id, {
       take: (next) => lent.current?.take(next),
       seated: (words, moves, after) => lent.current?.seated(words, moves, after),
+      added: (words, back, gone) => lent.current?.added(words, back, gone),
+      undone: () => lent.current?.undone(),
+      refuse: (words) => lent.current?.refuse(words),
       clear: () => lent.current?.clear(),
     });
 
     return () => shareBridge(event.id, null);
   }, [event.id]);
   useEffect(() => sharePlan(event.id, plan), [event.id, plan]);
+  useEffect(() => shareSystem(event.id, system), [event.id, system]);
   useEffect(() => () => sharePlan(event.id, null), [event.id]);
   const seatedWords = (name: string, others: number, apart: boolean, place: string) =>
     others === 0
@@ -2864,14 +3023,18 @@ function Plan({
     setPanel(null);
     setSeveral([]);
     setNotice(null);
+    setPointed(null);
     setPlacing(next);
   };
 
-  const placeAt = async ([x, y]: [number, number]): Promise<void> => {
+  const placeAt = async (at: Point): Promise<void> => {
     const kind = placing;
+    const landing = landingFor?.(at) ?? null;
 
-    if (kind == null || plan == null) return;
+    setPointed(null);
+    if (kind == null || landing == null) return;
     if (!another) setPlacing(null);
+    setLanded((was) => [...was, landing]);
     const added = await place(() =>
       kind.kind === 'table'
         ? api.addSeatingTable(event.id, kind.shape)
@@ -2879,16 +3042,12 @@ function Plan({
           ? api.addSeatingRow(event.id)
           : api.addSingleSeat(event.id),
     );
+
+    setLanded((was) => was.filter((one) => one !== landing));
     const item = added == null ? null : itemOf(added.id, newest.current);
 
     if (item == null) return;
-    const at: [number, number] = [
-      snapToGrid(x, system, where.current.snap),
-      snapToGrid(y, system, where.current.snap),
-    ];
-    const box = floorBox(footprintOf(item), at);
-    const xCm = Math.round(at[0] + Math.max(0, -box.x0) - Math.max(0, box.x1 - plan.widthCm));
-    const yCm = Math.round(at[1] + Math.max(0, -box.y0) - Math.max(0, box.y1 - plan.lengthCm));
+    const { xCm, yCm } = landing.one;
 
     arrange([{ ...placementOf(item), xCm, yCm }], false, undefined, undoing.current, null);
     if (!another) open({ kind: item.kind, id: item.one.id });
@@ -3297,7 +3456,12 @@ function Plan({
         );
     }
     const words = { width: lengths(plan.widthCm), roomLength: lengths(plan.lengthCm) };
-    const banner = empty && !readOnly && placing == null && (bar ?? heldBar) == null;
+    const banner =
+      empty &&
+      !readOnly &&
+      placing == null &&
+      (bar ?? heldBar) == null &&
+      openFloorRows(floorCard).length === 0;
     const bannerTop = banner && plan.features.length > 0;
     const caption = roomCaption(
       plan.roomName,
@@ -3330,6 +3494,14 @@ function Plan({
     const litOn = (item: FloorItem) =>
       chosenIds.includes(item.one.id) || chosenItem === item.one.id;
     const ordered = inReadingOrder(floorItems(drawn));
+    const ghost =
+      pointed == null
+        ? null
+        : (landingFor?.([(pointed[0] - ox) / s, (pointed[1] - oy) / s]) ?? null);
+    const over =
+      drawn.features.length === 0
+        ? []
+        : coversAt(t, [...ordered, ...landed, ...(ghost == null ? [] : [ghost])], s);
     const pills = placePills(
       ordered.flatMap((item) =>
         ringStacks(
@@ -3359,12 +3531,17 @@ function Plan({
               ox,
               oy,
               party == null,
+              size.w,
             ) ?? [],
         ),
       ],
     );
     const handled =
-      !readOnly && tab === 'arrange' && shownPanel?.kind === 'table' && several.length < 2
+      !readOnly &&
+      placing == null &&
+      tab === 'arrange' &&
+      shownPanel?.kind === 'table' &&
+      several.length < 2
         ? (drawn.tables.find((one) => one.id === shownPanel.id) ?? null)
         : null;
     const tipped = tip == null ? null : itemOf(tip.id, drawn);
@@ -3520,17 +3697,31 @@ function Plan({
           viewBox={`0 0 ${size.w} ${size.h}`}
           role="group"
           onMouseDown={(event) => {
-            if (spaceHeld.current) event.preventDefault();
+            if (spaceHeld.current || placing != null || pressPlaced.current) event.preventDefault();
+          }}
+          onPointerMove={(event) => {
+            const box = canvasNode.current?.getBoundingClientRect();
+
+            if (placing == null || box == null || event.pointerType === 'touch') return;
+            setPointed([event.clientX - box.left, event.clientY - box.top]);
+          }}
+          onPointerLeave={() => setPointed(null)}
+          onClickCapture={(event) => {
+            if (pressPlaced.current && event.detail > 0) event.stopPropagation();
+            pressPlaced.current = false;
           }}
           onPointerDown={(event) => {
             panned.current = false;
-            if (event.button !== 0 || !isFloor(event.target)) return;
+            pressPlaced.current = false;
+            if (event.button !== 0) return;
             if (placing != null) {
               const at = toCm(event.clientX, event.clientY);
 
+              pressPlaced.current = true;
               if (at != null) void placeAt(at);
               return;
             }
+            if (!isFloor(event.target)) return;
             if (event.pointerType === 'touch') touches.current.add(event.pointerId);
             const at = toCm(event.clientX, event.clientY);
 
@@ -3611,6 +3802,8 @@ function Plan({
             chosen={shownPanel?.kind === 'feature' ? shownPanel.id : null}
             readOnly={locked}
             picking={party != null}
+            placing={placing != null}
+            over={over}
             toCm={toCm}
             onChoose={(feature) => {
               if (held) return;
@@ -3623,6 +3816,7 @@ function Plan({
             onArrange={(placement) => arrange([placement])}
             onRefused={refuseStep}
           />
+          <ProposedRoom card={floorCard} plan={drawn} s={s} ox={ox} oy={oy} />
           <PillsContext value={pills}>
             {ordered.map((item) => {
               const id = item.one.id;
@@ -3684,6 +3878,7 @@ function Plan({
                     s={s}
                     ox={ox}
                     oy={oy}
+                    width={size.w}
                     chosen={lit}
                     outside={outlined}
                     onChoose={() =>
@@ -3736,6 +3931,11 @@ function Plan({
               );
             })}
           </PillsContext>
+          {ghost != null && (
+            <g className="st-placing" aria-hidden="true">
+              <ItemPreview plan={drawn} item={ghost} s={s} ox={ox} oy={oy} />
+            </g>
+          )}
           {gridOutlines.map((one) => (
             <rect
               key={`${one.x0}-${one.y0}`}
@@ -3789,9 +3989,15 @@ function Plan({
         {placing != null && (
           <PlacingBars
             placing={placing}
+            snap={snap}
             another={another}
             onAnother={setAnother}
-            onCentre={() => void placeAt([(size.w / 2 - ox) / s, (size.h / 2 - oy) / s])}
+            onCentre={() =>
+              void placeAt([
+                Math.min(Math.max((size.w / 2 - ox) / s, 0), plan.widthCm),
+                Math.min(Math.max((size.h / 2 - oy) / s, 0), plan.lengthCm),
+              ])
+            }
             onStop={() => setPlacing(null)}
           />
         )}
@@ -3805,6 +4011,8 @@ function Plan({
             ctx={ctx}
             floor={size.w}
             placing={placing != null}
+            crowded={crowded}
+            onCrowded={setCrowded}
             onRow={addRow}
             onSeat={addSeat}
           />
@@ -4132,7 +4340,15 @@ function Plan({
         trayOf(true)
       ) : (
         <>
-          <AutoSeatBlock plan={plan} acts={autoSeatActs} />
+          <AutoSeatBlock plan={plan} acts={autoSeatActs}>
+            {plan.tables.length > 0 && (
+              <SeatFromListEntry
+                onOpen={() =>
+                  void navigate(`/app/events/${encodeURIComponent(event.id)}/seating/list`)
+                }
+              />
+            )}
+          </AutoSeatBlock>
           {trayOf(true, true)}
         </>
       );
@@ -4163,10 +4379,9 @@ function Plan({
                   : seatingView !== 'plan' && plan != null
                     ? 'st-canvas is-tables'
                     : 'st-canvas is-plan'
-              }${rowDown ? ' is-row-down' : ''}`}
+              }${rowDown ? ' is-row-down' : ''}${toolsWrapped ? ' is-tools-wrapped' : ''}${roomAddUp ? ' is-room-add-up' : ''}`}
               ref={placeCanvasNode}
             >
-              {seatingView !== 'plan' && plan != null ? cards : canvas}
               {plan != null && (
                 <ViewSwitch
                   view={seatingView}
@@ -4177,6 +4392,7 @@ function Plan({
                   }}
                 />
               )}
+              {seatingView !== 'plan' && plan != null ? cards : canvas}
             </div>
             <aside className="st-panel" aria-label={t('seating.panel')}>
               {plan != null && shownPanel?.kind !== 'start' && (
@@ -4277,6 +4493,26 @@ function control(target: EventTarget | null): boolean {
   return (
     target instanceof Element &&
     target.closest('button, a[href], [role="menuitem"], [role="option"], summary') != null
+  );
+}
+
+function ItemPreview({
+  item,
+  ...room
+}: {
+  plan: SeatingPlan;
+  item: FloorItem;
+  s: number;
+  ox: number;
+  oy: number;
+}) {
+  const drawing = { ...room, preview: true, chosen: false, outside: false, onChoose: () => {} };
+
+  if (item.kind === 'seat') return <SingleSeatDrawing {...drawing} seat={item.one} />;
+  return item.kind === 'row' ? (
+    <RowDrawing {...drawing} row={item.one} chosenSeat={null} onChair={() => {}} />
+  ) : (
+    <TableDrawing {...drawing} table={item.one} chosenSeat={null} onChair={() => {}} />
   );
 }
 

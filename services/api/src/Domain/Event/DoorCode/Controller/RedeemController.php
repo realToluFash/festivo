@@ -8,6 +8,7 @@ use App\Domain\Event\DoorCode\DoorCodeRedeemer;
 use App\Domain\Event\DoorCode\DoorCodeSignIn;
 use App\Domain\Staff\Attendance\JoinCodeShift;
 use App\Domain\User\Http\SignInResponse;
+use App\Domain\User\PhoneSignIn\AdultConfirmation;
 use App\Entity\DoorCode;
 use App\Entity\EventPerson;
 use App\Entity\User;
@@ -60,7 +61,7 @@ final readonly class RedeemController
         return new JsonResponse($answer, $redeemed['again'] ? Response::HTTP_OK : Response::HTTP_CREATED);
     }
 
-    /** Signed out (sc-4235): a name and a mobile number, and a code to it; answers the same whether or not the number has an account. */
+    /** Signed out (sc-4235): a name, a mobile number and the 18-or-older confirmation (sc-206778), and a code to it; answers the same whether or not the number has an account. */
     #[Route('/api/door-codes/{code}/sign-in/send', name: 'door_codes_sign_in_send', methods: ['POST'])]
     public function send(Request $request, string $code): JsonResponse
     {
@@ -68,8 +69,9 @@ final readonly class RedeemController
             'name' => Type\optional(Type\nullable(Type\string())),
             'number' => Type\optional(Type\nullable(Type\string())),
             'countryCode' => Type\optional(Type\nullable(Type\string())),
+            AdultConfirmation::FIELD => Type\optional(Type\mixed()),
         ]));
-        $handle = $this->doorCodeSignIn->send($code, $body['name'] ?? '', $body['number'] ?? '', $body['countryCode'] ?? '', $request);
+        $handle = $this->doorCodeSignIn->send($code, $body['name'] ?? '', $body['number'] ?? '', $body['countryCode'] ?? '', $body[AdultConfirmation::FIELD] ?? null, $request);
 
         return new JsonResponse(['handle' => $handle, 'cooldownSeconds' => VerificationChallenge::RESEND_COOLDOWN_SECONDS]);
     }

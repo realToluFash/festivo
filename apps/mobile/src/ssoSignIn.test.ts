@@ -23,8 +23,12 @@ vi.mock('expo-crypto', () => ({
   getRandomBytes: (size: number) => crypto.getRandomValues(new Uint8Array(size)),
 }));
 
-const { openSingleSignOnSession, runSingleSignOnTest, signInThroughSingleSignOn } =
-  await import('./ssoSignIn.ts');
+const {
+  openSingleSignOnSession,
+  runSingleSignOnTest,
+  signInThroughSingleSignOn,
+  singleSignOnHandle,
+} = await import('./ssoSignIn.ts');
 const callback = 'soirely://sign-in/sso?handle=h1';
 
 describe('single sign-on in the system browser (sc-610)', () => {
@@ -42,7 +46,12 @@ describe('single sign-on in the system browser (sc-610)', () => {
 
     await signInThroughSingleSignOn('ada@ire.events');
 
-    expect(startSingleSignOn).toHaveBeenCalledWith('ada@ire.events', expect.any(String), true);
+    expect(startSingleSignOn).toHaveBeenCalledWith(
+      'ada@ire.events',
+      expect.any(String),
+      true,
+      false,
+    );
     const challenge = startSingleSignOn.mock.calls[0]?.[1] as string;
     const verifier = signInWithSingleSignOn.mock.calls[0]?.[1] as string;
     expect(challenge).toBe(createHash('sha256').update(verifier).digest('base64url'));
@@ -65,6 +74,21 @@ describe('single sign-on in the system browser (sc-610)', () => {
     });
     expect(signInWithSingleSignOn).not.toHaveBeenCalled();
     expect(isAwaitedReturn(callback)).toBe(false);
+  });
+
+  it('brings back a handle to delete the account with, and signs nobody in (sc-206806)', async () => {
+    openAuthSessionAsync.mockResolvedValue({ type: 'success', url: callback });
+
+    const { handle, codeVerifier } = await singleSignOnHandle('ada@ire.events', true);
+
+    expect(startSingleSignOn).toHaveBeenCalledWith(
+      'ada@ire.events',
+      createHash('sha256').update(codeVerifier).digest('base64url'),
+      true,
+      true,
+    );
+    expect(handle).toBe('h1');
+    expect(signInWithSingleSignOn).not.toHaveBeenCalled();
   });
 
   it('releases the Android test return when the browser closes without a result', async () => {

@@ -186,6 +186,8 @@ function rowOf(name: string): HTMLElement {
 }
 
 beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-10-28T12:00:00Z'));
   window.localStorage.clear();
   signedIn();
 });
@@ -193,6 +195,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 describe('Import guests from a spreadsheet (sc-3781)', () => {
@@ -1671,6 +1674,15 @@ const OLD_RUN = {
 };
 
 describe('Imports so far (sc-3783)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-01T12:00:00Z'));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('is not shown with no runs, and the first step reads as before', async () => {
     onImport({ 'GET /api/events/ev_1/guests/imports': () => json({ runs: [] }) });
     await screen.findByRole('heading', { name: 'Import guests' });

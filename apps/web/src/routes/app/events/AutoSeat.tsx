@@ -1,5 +1,5 @@
 import type { SeatingPlan } from '@soirely/api-client';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { Ask, TextAction } from '../../../components/SettingsParts.tsx';
@@ -26,7 +26,16 @@ export interface AutoSeatActs {
 }
 
 /** Auto-seat by group at the top of the Seat tab (sc-4019): never there without seating.manage. */
-export function AutoSeatBlock({ plan, acts }: { plan: SeatingPlan; acts: AutoSeatActs }) {
+export function AutoSeatBlock({
+  plan,
+  acts,
+  children,
+}: {
+  plan: SeatingPlan;
+  acts: AutoSeatActs;
+  /** Another way to seat many at once, under this one's button. */
+  children?: ReactNode;
+}) {
   const { t } = useTranslation();
   const locale = currentLocale();
   const [asking, setAsking] = useState(false);
@@ -48,6 +57,7 @@ export function AutoSeatBlock({ plan, acts }: { plan: SeatingPlan; acts: AutoSea
       >
         {t('autoSeat.title')}
       </button>
+      {children}
       {proposal != null && (
         <>
           <p className="st-auto-by">

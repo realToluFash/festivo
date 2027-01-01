@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useLayoutEffect, useState } from 'react';
-import { Animated, StyleSheet, View, type ViewStyle, useWindowDimensions } from 'react-native';
+import { Animated, StyleSheet, View, type ViewStyle } from 'react-native';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import {
   SKELETON_AFTER_MS,
   type SkeletonRowHeight,

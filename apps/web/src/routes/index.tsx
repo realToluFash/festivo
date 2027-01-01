@@ -20,7 +20,10 @@ import {
   EventPeoplePage,
   EventJobsShifts,
   EventRoster,
+  EventRosterPaste,
+  EventSeatFromList,
   EventRun,
+  EventScheduleStart,
   EventStaff,
   EventStations,
   EventHoursWorked,
@@ -65,8 +68,10 @@ import { MealPreview } from './guest/MealPreview.tsx';
 import { StaffContract } from './support/StaffContract.tsx';
 import { SupportBilling } from './support/SupportBilling.tsx';
 import { RoomScreenPage } from './screen/RoomScreen.tsx';
+import { CrewPageRoute } from './crew/CrewPage.tsx';
 import { CuePageRoute } from './cue/CuePage.tsx';
 import { SharedBudgetPage } from './share/SharedBudgetPage.tsx';
+import { CrewPreview } from './app/events/CrewPreview.tsx';
 import { CuePreview } from './app/events/CuePreview.tsx';
 import { DoorCheckInPage } from './public/DoorCheckIn.tsx';
 import { RedeemPage } from './public/Redeem.tsx';
@@ -75,6 +80,7 @@ import { ShiftNightPage } from './public/ShiftNight.tsx';
 import { StaffLinkPage } from './public/StaffLink.tsx';
 import { ChangePhone } from './public/ChangePhone.tsx';
 import { CompleteProfile } from './public/CompleteProfile.tsx';
+import { DeleteAccountPage } from './public/DeleteAccountPage.tsx';
 import { ForgotPassword } from './public/ForgotPassword.tsx';
 import { Home } from './public/Home.tsx';
 import { Join } from './public/Join.tsx';
@@ -107,10 +113,13 @@ const appPages: RouteObject[] = [
   { path: 'events/:eventId/people', element: <EventPeoplePage /> },
   { path: 'events/:eventId/staff', element: <EventStaff /> },
   { path: 'events/:eventId/staff/roster', element: <EventRoster /> },
+  { path: 'events/:eventId/staff/roster/paste', element: <EventRosterPaste /> },
   { path: 'events/:eventId/staff/jobs', element: <EventJobsShifts /> },
   { path: 'events/:eventId/staff/stations', element: <EventStations /> },
   { path: 'events/:eventId/staff/hours', element: <EventHoursWorked /> },
   { path: 'events/:eventId/run', element: <EventRun /> },
+  { path: 'events/:eventId/schedule/start-from', element: <EventScheduleStart /> },
+  { path: 'events/:eventId/seating/list', element: <EventSeatFromList /> },
   { path: 'events/:eventId/menu/picks', element: <EventMenuPicks /> },
   { path: 'events/:eventId/menu/kitchen', element: <EventKitchenSheet /> },
   { path: 'events/:eventId/menu/costs', element: <EventMenuCosts /> },
@@ -189,6 +198,7 @@ export const routes = [
       { path: '/two-factor/again', element: <TwoFactorAgain /> },
       { path: '/two-factor/not-me', element: <RecoveryNotMe /> },
       { path: '/register', element: <Register /> },
+      { path: '/delete-account', element: <DeleteAccountPage /> },
       { path: '/forgot-password', element: <ForgotPassword /> },
       { path: '/reset-password', element: <ResetPassword /> },
       { path: '/oauth/google', element: <OAuthCallback provider="google" /> },
@@ -201,6 +211,7 @@ export const routes = [
       { path: '/pricing', element: <Pricing /> },
       { path: '/terms', element: <Legal doc="terms" /> },
       { path: '/privacy', element: <Legal doc="privacy" /> },
+      { path: '/refund-policy', element: <Legal doc="refund" /> },
       { path: '/join/:token', element: <Join /> },
       { path: '/unsubscribe/guest-replies', element: <GuestReplyEmails /> },
       { path: '/your-messages', element: <YourMessagesFromEmail /> },
@@ -215,6 +226,11 @@ export const routes = [
         path: '/app/events/:eventId/schedule/cues/:owner',
         element: <AppLayout bare />,
         children: [{ index: true, element: <CuePreview /> }],
+      },
+      {
+        path: '/app/events/:eventId/schedule/crew',
+        element: <AppLayout bare />,
+        children: [{ index: true, element: <CrewPreview /> }],
       },
       {
         path: '/preview',
@@ -250,6 +266,7 @@ export const routes = [
       { path: '/s/:token', element: <RoomScreenPage /> },
       { path: '/b/:token', element: <SharedBudgetPage /> },
       { path: '/c/:token', element: <CuePageRoute /> },
+      { path: '/crew/:token', element: <CrewPageRoute /> },
       { path: '/w/:token', element: <StaffLinkPage /> },
       { path: '/floor/:eventId', element: <FloorPage /> },
       { path: '/d', element: <RedeemPage /> },

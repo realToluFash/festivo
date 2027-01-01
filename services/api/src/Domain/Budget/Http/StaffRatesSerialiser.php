@@ -35,9 +35,9 @@ use Psr\Clock\ClockInterface;
  * @phpstan-type Job array{id: string, name: string, rate: ?Rate, changed: ?Changed, scheduledMinutes: int, shifts: int, openPlaces: int, people: int, cost: ?string, rateMinutes: int, fees: int, paidOnce: list<string>, keepOwn: list<string>, worked: ?JobWorkedShape}
  * @phpstan-type Own array{member: Named, job: Named, rate: Rate, changed: ?Changed, minutes: int, cost: string, worked: ?array{minutes: int, cost: string}}
  * @phpstan-type Worked array{total: string, minutes: int, scheduledMinutes: int, assumedMinutes: int, noAttendance: int}
- * @phpstan-type Page array{currency: string, headline: Headline, worked: ?Worked, jobs: list<Job>, own: list<Own>, candidates: list<array{member: Named, job: Named, minutes: int}>}
+ * @phpstan-type Page array{currency: string, erased: bool, keptMinutes: ?int, headline: ?Headline, worked: ?Worked, jobs: list<Job>, own: list<Own>, candidates: list<array{member: Named, job: Named, minutes: int}>}
  *
- * Once the event has ended, `worked` and each row's `worked` give the hours clocked beside the scheduled ones (sc-234); the headline stays the scheduled cost.
+ * Once the event has ended, `worked` and each row's `worked` give the hours clocked beside the scheduled ones (sc-234); the headline stays the scheduled cost. Once the retention run erased who worked it (`erased`, sc-206777), only `keptMinutes` is left, where it cannot say who.
  */
 final readonly class StaffRatesSerialiser
 {
@@ -53,6 +53,11 @@ final readonly class StaffRatesSerialiser
     public function page(Event $event): array
     {
         $currency = $event->getCurrency();
+
+        if ($event->isStaffingErased()) {
+            return ['currency' => $currency, 'erased' => true, 'keptMinutes' => $event->getKeptWorkedMinutes(), 'headline' => null, 'worked' => null, 'jobs' => [], 'own' => [], 'candidates' => []];
+        }
+
         $staff = $this->staffCosts->of($event);
         $jobs = Dict\from_entries(Vec\map($this->staffJobRepository->findOnEvent($event), static fn (StaffJob $job): array => [$job->getId()->toRfc4122(), $job]));
         $people = Dict\from_entries(Vec\map($this->staffMemberRepository->findOnEvent($event), static fn (StaffMember $person): array => [$person->getId()->toRfc4122(), $person]));
@@ -81,6 +86,8 @@ final readonly class StaffRatesSerialiser
 
         return [
             'currency' => $currency,
+            'erased' => false,
+            'keptMinutes' => null,
             'headline' => $this->headline($event, $staff),
             'worked' => null === $worked ? null : [
                 'total' => Money::written($worked->totalMinor, $currency),

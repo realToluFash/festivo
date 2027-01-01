@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Service\Summary;
 
 use App\Domain\Service\Model\ServingTable;
+use App\Domain\Service\TrayRead;
 use App\Domain\Staff\RosterNames;
 use App\Entity\GuestRequest;
 use App\Enum\RequestKind;
@@ -49,14 +50,13 @@ final readonly class RequestsRaised
             Vec\sort_by($declined, static fn (GuestRequest $one): ?DateTimeImmutable => $one->getClosedAt()),
             static function (GuestRequest $one) use ($nameOf, $night): array {
                 $table = Iter\search($night->tables, static fn (ServingTable $table): bool => $table->key === $one->getTableKey());
-                $by = $one->getClosedBy();
 
                 return [
                     'reason' => $one->getReason() ?? '',
                     'kind' => $one->getKind()->value,
                     'table' => null === $table ? null : ['kind' => $table->kind, 'name' => $table->name, 'seats' => $table->seats],
                     'at' => $night->time($one->getClosedAt() ?? $night->ended),
-                    'by' => null === $by ? null : $nameOf($by),
+                    'by' => TrayRead::person($one->getClosedBy(), $night->event, $nameOf)['name'] ?? null,
                 ];
             },
         );

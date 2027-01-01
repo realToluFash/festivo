@@ -1,13 +1,23 @@
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   Keyboard,
+  type LayoutRectangle,
+  Platform,
   Pressable,
   ScrollView,
+  type ScrollViewInstance,
   type StyleProp,
   StyleSheet,
   View,
   type ViewStyle,
-  type ScrollViewInstance,
   type ViewInstance,
   useWindowDimensions,
 } from 'react-native';
@@ -17,7 +27,10 @@ import { Glyph } from '../../components/Glyph.tsx';
 import { useKeyboardTop, useKeysCover } from '../../components/keyboardWatch.ts';
 import { ReadOut } from '../../components/ReadOut.tsx';
 import { useWindowOrigin } from '../../components/Screen.tsx';
+import { SeatingCaptionSizer } from '../../components/seating/SeatingCaptionSizer.tsx';
+import { SeatingKeysPanel } from '../../components/seating/SeatingKeysPanel.tsx';
 import { SeatingSidePanel } from '../../components/seating/SeatingSidePanel.tsx';
+import { useSeatingKeyboard } from '../../components/seating/useSeatingKeyboard.ts';
 import { Pill } from '../../components/SettingsParts.tsx';
 import {
   Ask,
@@ -30,6 +43,7 @@ import {
 import { Text } from '../../components/Text.tsx';
 import { Title } from '../../components/Title.tsx';
 import { atAccessibilitySizes } from '../../layout/textSize.ts';
+import { useReducedMotion } from '../../reducedMotion.ts';
 import { useShell } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { CardBackdrop } from '../../components/EventCard.tsx';
@@ -43,10 +57,12 @@ import type { Shown as EventShown } from '../events/EventsModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
 import { Bell } from '../settings/Frame.tsx';
 import type { Action } from './SeatingActs.ts';
-import { PAD_FRAME, PAD_UNDER_TOOLS, fit, free, pct } from './SeatingGeometry.ts';
+import { PAD_FRAME, fit, free, pct } from './SeatingGeometry.ts';
 import {
   type Seating,
+  type ViewName,
   addBarShown,
+  askingFor,
   editable,
   itemOf,
   length,
@@ -62,6 +78,7 @@ import {
   swapLine,
   whatGoes,
   SHAPE_CHOICES,
+  SHAPE_KIND,
 } from './SeatingModel.ts';
 import { LW } from './SeatingLayouts.ts';
 import { LayoutPreview, LayoutsPanel } from './SeatingLayoutsPanel.tsx';
@@ -87,25 +104,42 @@ import {
   SUNK,
   useSeatingFrameWords,
 } from './SeatingParts.tsx';
+import { ArrangeSwitch } from '../../components/seating/SeatingPanelFit.tsx';
+import { RevealContext, useReveal } from '../../components/seating/SeatingReveal.tsx';
+import { SeatingSideScroll } from './SeatingSideScroll.tsx';
 import { type BarBox, MiniMap, RoomSurface } from './SeatingRoom.tsx';
-import { COLOURS, type Kind, OFFLINE_AT } from './SeatingSample.ts';
+import { COLOURS, OFFLINE_AT } from './SeatingSample.ts';
+import { VIEWS_HEIGHT } from './SeatingTokens.ts';
 import { FailedView, ListView, OfflinePill, PrintSheet, TablesView } from './SeatingViews.tsx';
 import { W, say } from './SeatingWords.ts';
+import { ShareCard, ShareOverlays } from '../shareTables/Sharing.tsx';
+import { type CaptionSize, captionOnRow, padFor } from '../../kit/seatingCaption.ts';
+import { NO_WIDTHS, stripShown, widthLaid } from '../../kit/seatingStrip.ts';
 
 type Go = (action: Action) => void;
 
-const VIEWS = [
-  { key: 'Floor plan', label: W.floorPlan },
-  { key: 'Tables', label: W.tables },
-  { key: 'List', label: W.list },
-] as const;
+/** Whether the view switch and Print sit in the strip, and where each reports its width. */
+interface Strip {
+  shown: boolean;
+  onViews: (width: number) => void;
+  onPrint: (width: number) => void;
+  onRoom: (width: number) => void;
+}
+
+function useStrip(): Strip {
+  const { fontScale } = useWindowDimensions();
+  const [widths, setWidths] = useState(NO_WIDTHS);
+  const [laid] = useState(() => ({
+    onViews: (width: number) => setWidths((now) => widthLaid(now, 'views', width)),
+    onPrint: (width: number) => setWidths((now) => widthLaid(now, 'print', width)),
+    onRoom: (width: number) => setWidths((now) => widthLaid(now, 'room', width)),
+  }));
+
+  return { ...laid, shown: stripShown(fontScale, widths) };
+}
+
+const VIEWS: readonly ViewName[] = ['Floor plan', 'Tables', 'List'];
 const VIEW_GLYPHS = { 'Floor plan': 'map', Tables: 'cards', List: 'list' } as const;
-const ADD: readonly [Kind, string][] = [
-  ['round', 'Round table · 180 cm · 10 seats'],
-  ['rect', 'Rectangular table · 180 × 76 cm · 6 seats'],
-  ['head', 'Head table · 240 × 76 cm · 4 seats'],
-  ['cocktail', 'Cocktail table · 60 cm · 4 places'],
-];
 
 function Tool({
   label,
@@ -222,6 +256,29 @@ function FootPart({
   );
 }
 
+function AddMenu({ go, capped = false }: { go: Go; capped?: boolean }) {
+  const { addMenu } = useSeatingFrameWords();
+  return (
+    <View style={[styles.menuCard, styles.addMenu, capped && styles.addMenuCapped]}>
+      {addMenu.map(([kind, words]) => (
+        <Pressable
+          key={kind}
+          onPress={() => go({ type: 'startPlacing', kind })}
+          style={({ pressed }) => [styles.menuRow, pressed && styles.pressedFill]}
+          accessibilityRole="menuitem"
+          accessibilityLabel={words}
+          testID={`seating.add.${kind}`}
+        >
+          <ShapeTile kind={kind} hex={null} side={36} />
+          <Text size={15} weight="semibold" accessible={false} style={styles.grow}>
+            {words}
+          </Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
 function Pop({
   m,
   go,
@@ -240,32 +297,14 @@ function Pop({
   if (pop == null || v == null || m.size == null) return null;
   if (pop.kind === 'short' && m.view === 'List') return null;
   if (pop.kind === 'addMenu')
-    return (
-      <FootPart
-        part="addMenu"
-        onFoot={onFoot}
-        style={[styles.menu, styles.addMenu, out && styles.addMenuOut]}
-      >
-        {ADD.map(([kind, words]) => (
-          <Pressable
-            key={kind}
-            onPress={() => go({ type: 'startPlacing', kind })}
-            style={({ pressed }) => [styles.menuRow, pressed && styles.pressedFill]}
-            accessibilityRole="menuitem"
-            accessibilityLabel={words}
-            testID={`seating.add.${kind}`}
-          >
-            <ShapeTile kind={kind} hex={null} side={36} />
-            <Text size={15} weight="semibold" accessible={false} style={styles.grow}>
-              {words}
-            </Text>
-          </Pressable>
-        ))}
+    return out ? (
+      <FootPart part="addMenu" onFoot={onFoot} style={styles.addMenuOut}>
+        <AddMenu go={go} capped />
       </FootPart>
-    );
+    ) : null;
   if (pop.kind === 'people')
     return (
-      <View style={[styles.menu, styles.people]}>
+      <View style={[styles.menuCard, styles.menu, styles.people]}>
         <Text size={16} weight="bold" accessibilityRole="header">
           {W.onThisPlan}
         </Text>
@@ -308,7 +347,7 @@ function Pop({
   const short = pop.kind === 'short';
   const who = short ? null : (it.chairs[pop.chair]?.who ?? W.taken);
   return (
-    <View style={[styles.menu, styles.popCard, at]}>
+    <View style={[styles.menuCard, styles.menu, styles.popCard, at]}>
       <Text size={15} weight="semibold" style={styles.popText}>
         {short
           ? `${say.short(it.name, free(it))}. ${say.partyIs(lead, partySize(party))}`
@@ -338,14 +377,17 @@ function Pop({
   );
 }
 
+/** Each view as wide as its words: an equal share of a track with no width of its own is no width on Android (sc-203089). */
 function ViewSwitch({ m, go }: { m: Seating; go: Go }) {
+  const { views } = useSeatingFrameWords();
   return (
     <Segments
-      items={VIEWS}
+      items={VIEWS.map((key) => ({ key, label: views[key] }))}
       on={m.view}
       onPick={(view) => (m.load === 'ready' ? go({ type: 'setView', view }) : undefined)}
-      height={48}
+      height={VIEWS_HEIGHT}
       glyphs={VIEW_GLYPHS}
+      fit
       testID="seating.view"
     />
   );
@@ -384,6 +426,7 @@ function Bars({ m, go }: { m: Seating; go: Go }) {
 }
 
 function AddTools({ m, go }: { m: Seating; go: Go }) {
+  const words = useSeatingFrameWords();
   const ink = editable(m) ? tokens.colorInk : tokens.colorInkTertiary;
   return (
     <>
@@ -408,7 +451,7 @@ function AddTools({ m, go }: { m: Seating; go: Go }) {
       )}
       <View style={[styles.pill, styles.pillWraps]}>
         <Tool
-          label={W.addTable}
+          label={words.addTable}
           on={m.pop?.kind === 'addMenu' || m.placing != null}
           off={!editable(m)}
           after
@@ -420,7 +463,7 @@ function AddTools({ m, go }: { m: Seating; go: Go }) {
           <SeatIcon name="plus" size={18} ink={ink} weight={2.2} />
         </Tool>
         <Tool
-          label={W.addRow}
+          label={words.addRow}
           off={!editable(m)}
           onPress={() => go({ type: 'addRow' })}
           testID="seating.addRow"
@@ -428,7 +471,7 @@ function AddTools({ m, go }: { m: Seating; go: Go }) {
           <SeatIcon shape="row" size={18} ink={ink} weight={2.2} />
         </Tool>
         <Tool
-          label={W.addSeat}
+          label={words.addSeat}
           off={!editable(m)}
           onPress={() => go({ type: 'addSeat' })}
           testID="seating.addSeat"
@@ -485,8 +528,8 @@ function RoomOverlays({
 }: {
   m: Seating;
   go: Go;
-  onViews: (end: number) => void;
-  onPrint: (start: number) => void;
+  onViews: (at: LayoutRectangle) => void;
+  onPrint: (at: LayoutRectangle) => void;
   onBar: (bar: BarBox) => void;
   onFoot: OnFoot;
   tablesTop: number;
@@ -496,13 +539,10 @@ function RoomOverlays({
   const [zoomWidth, setZoomWidth] = useState(0);
   return (
     <>
-      <View
-        style={styles.topLeft}
-        onLayout={(e) => onViews(Math.ceil(e.nativeEvent.layout.x + e.nativeEvent.layout.width))}
-      >
+      <View style={styles.topLeft} onLayout={(e) => onViews(e.nativeEvent.layout)}>
         <ViewSwitch m={m} go={go} />
       </View>
-      <View style={styles.topRight} onLayout={(e) => onPrint(Math.floor(e.nativeEvent.layout.x))}>
+      <View style={styles.topRight} onLayout={(e) => onPrint(e.nativeEvent.layout)}>
         <PrintButton go={go} />
       </View>
       {m.bar != null && (
@@ -525,6 +565,7 @@ function RoomOverlays({
           onFoot={onFoot}
           style={[styles.bottomLeft, { right: tokens.spaceXl + zoomWidth + tokens.spaceSm }]}
         >
+          {m.pop?.kind === 'addMenu' && <AddMenu go={go} />}
           <AddTools m={m} go={go} />
         </FootPart>
       )}
@@ -541,32 +582,56 @@ function RoomOverlays({
   );
 }
 
-/** From the accessibility text sizes the room's tools leave the room: the View switch, Print, the room's name and the bars above it, Add and the zoom under it, each wrapping, so none covers a wall or another (sc-31783). */
+/** Where the View switch and Print do not fit side by side, and from the accessibility text sizes, the room's tools leave the room: the View switch, Print, the room's name and the bars above it, Add and the zoom under it, each wrapping, so none covers a wall or another (sc-31783, sc-204115). On its side the column scrolls with the View switch and Print pinned at its top, so there is always a way back to them. */
 function RoomOutside({
   m,
   go,
   inside,
-  onHold,
+  sharing,
+  strip,
+  scrolls,
+  held,
   onFoot,
 }: {
   m: Seating;
   go: Go;
   inside: ReactNode;
-  onHold: (held: boolean) => void;
+  sharing: ReactNode;
+  strip: Strip;
+  scrolls: boolean;
+  held: boolean;
   onFoot: OnFoot;
 }) {
   const ready = m.load === 'ready';
   const plan = ready && m.view === 'Floor plan';
   const p = m.shown == null ? null : pct(m.shown.s);
   const foot = plan && (addBarShown(m) || p != null);
-  return (
-    <>
-      {(ready || m.load === 'loading') && (
-        <View style={styles.strip}>
+  const column = useRef<ScrollViewInstance>(null);
+  const reduced = useReducedMotion();
+  const [sharingHeight, setSharingHeight] = useState(0);
+  const passSharing = useEffectEvent(() =>
+    column.current?.scrollTo({ y: sharingHeight, animated: !reduced }),
+  );
+  const asks = sharingHeight > 0 ? askingFor(m) : null;
+  useEffect(() => {
+    if (asks != null) passSharing();
+  }, [asks]);
+  const controls = (ready || m.load === 'loading') && (
+    <View style={styles.stripPinned}>
+      <View style={styles.strip} testID="seating.strip">
+        <View onLayout={(e) => strip.onViews(e.nativeEvent.layout.width)}>
           <ViewSwitch m={m} go={go} />
-          {ready && <PrintButton go={go} />}
         </View>
-      )}
+        {ready && (
+          <View onLayout={(e) => strip.onPrint(e.nativeEvent.layout.width)}>
+            <PrintButton go={go} />
+          </View>
+        )}
+      </View>
+    </View>
+  );
+  const room = (
+    <>
       {plan && (
         <Text
           size={12.5}
@@ -585,9 +650,6 @@ function RoomOutside({
       )}
       <View
         style={[styles.drawing, m.fields.focus != null && styles.drawingShort]}
-        onTouchStart={() => onHold(true)}
-        onTouchEnd={(e) => onHold(e.nativeEvent.touches.length > 0)}
-        onTouchCancel={() => onHold(false)}
         onLayout={(e) =>
           go({
             type: 'laid',
@@ -613,6 +675,28 @@ function RoomOutside({
       )}
     </>
   );
+  if (!scrolls)
+    return (
+      <>
+        {controls}
+        {room}
+      </>
+    );
+  return (
+    <ScrollView
+      ref={column}
+      style={styles.grow}
+      contentContainerStyle={styles.roomScroll}
+      stickyHeaderIndices={controls === false ? [] : [0]}
+      scrollEnabled={!held}
+      keyboardShouldPersistTaps="handled"
+      testID="seating.roomScroll"
+    >
+      {controls}
+      <View onLayout={(e) => setSharingHeight(e.nativeEvent.layout.height)}>{sharing}</View>
+      {room}
+    </ScrollView>
+  );
 }
 
 function RoomArea({
@@ -620,19 +704,36 @@ function RoomArea({
   go,
   event,
   style,
+  sharing,
+  strip,
+  scrolls = false,
+  held,
   onHold,
 }: {
   m: Seating;
   go: Go;
   event: EventShown;
   style: object;
+  /** Share tables with guests, where it scrolls with the column under the pinned View switch and Print. */
+  sharing?: ReactNode;
+  strip: Strip;
+  /** Whether the room is a column that scrolls by itself, rather than part of a page that does. */
+  scrolls?: boolean;
+  held: boolean;
   onHold: (held: boolean) => void;
 }) {
   const size = m.size;
-  const out = atAccessibilitySizes(useWindowDimensions().fontScale);
+  const out = strip.shown;
   const [viewsEnd, setViewsEnd] = useState(0);
   const [printStart, setPrintStart] = useState(0);
   const [barBox, setBarBox] = useState<BarBox | null>(null);
+  const [captionSize, setCaptionSize] = useState<CaptionSize | null>(null);
+  const captionRow = out ? null : captionOnRow(captionSize, viewsEnd, printStart);
+  const rowHeight = captionRow?.h ?? null;
+  const pad = useMemo(() => padFor(rowHeight), [rowHeight]);
+  useEffect(() => {
+    if (!out && size != null && size.pad !== pad) go({ type: 'laid', w: size.w, h: size.h, pad });
+  }, [go, out, pad, size]);
   const [feet, setFeet] = useState<Record<string, number>>({});
   const onFoot = useCallback<OnFoot>(
     (part, top) =>
@@ -704,33 +805,55 @@ function RoomArea({
           bar={m.bar == null ? null : barBox}
           foot={foot}
           caption={!out}
+          captionSize={captionSize}
+          captionRow={captionRow}
+          onHold={onHold}
         />
       );
   if (out)
     return (
-      <View style={[styles.room, style]}>
-        <RoomOutside m={m} go={go} inside={inside} onHold={onHold} onFoot={onFoot} />
+      <View style={[styles.room, style]} onLayout={(e) => strip.onRoom(e.nativeEvent.layout.width)}>
+        <RoomOutside
+          m={m}
+          go={go}
+          inside={inside}
+          sharing={sharing}
+          strip={strip}
+          scrolls={scrolls}
+          held={held}
+          onFoot={onFoot}
+        />
       </View>
     );
   return (
     <View
       style={[styles.room, style]}
-      onLayout={(e) =>
+      onLayout={(e) => {
+        strip.onRoom(e.nativeEvent.layout.width);
         go({
           type: 'laid',
           w: e.nativeEvent.layout.width,
           h: e.nativeEvent.layout.height,
-          pad: PAD_UNDER_TOOLS,
-        })
-      }
+          pad,
+        });
+      }}
     >
       {inside}
+      {m.load === 'ready' && m.view === 'Floor plan' && size != null && (
+        <SeatingCaptionSizer line={roomLine(m)} width={size.w} onSize={setCaptionSize} />
+      )}
       {m.load === 'ready' && (
         <RoomOverlays
           m={m}
           go={go}
-          onViews={setViewsEnd}
-          onPrint={setPrintStart}
+          onViews={({ x, width }) => {
+            setViewsEnd(Math.ceil(x + width));
+            strip.onViews(width);
+          }}
+          onPrint={({ x, width }) => {
+            setPrintStart(Math.floor(x));
+            strip.onPrint(width);
+          }}
           onBar={setBarBox}
           onFoot={onFoot}
           tablesTop={m.bar != null && barBox != null ? barBox.bottom + tokens.spaceMd : 76}
@@ -752,9 +875,21 @@ function panelShows(m: Seating): 'layouts' | 'loading' | 'arrange' | 'seat' {
   return m.tab === 'Arrange' || m.load === 'start' ? 'arrange' : 'seat';
 }
 
-/** Add a section is the panel's form: what docks its buttons above the keys on its side. */
+/** Add a section is the panel's form: on its side with the keys up, iOS docks its buttons above them and Android scrolls Name above them. */
 function addingSection(m: Seating): boolean {
   return panelShows(m) === 'arrange' && arrangeShows(m) === 'sectionAdd';
+}
+
+function ViewOnlyLine({ m, style }: { m: Seating; style?: StyleProp<ViewStyle> }) {
+  const { readOnly } = useSeatingFrameWords();
+  if (!m.readOnly || m.load !== 'ready') return null;
+  return (
+    <View style={style}>
+      <Text size={14} weight="medium" style={styles.secondary}>
+        {readOnly}
+      </Text>
+    </View>
+  );
 }
 
 function PanelBody({
@@ -768,6 +903,7 @@ function PanelBody({
   upright: boolean;
   docked?: boolean;
 }) {
+  const words = useSeatingFrameWords();
   const shows = panelShows(m);
   if (shows === 'layouts')
     return (
@@ -789,15 +925,13 @@ function PanelBody({
   return (
     <View style={styles.panelGap}>
       {m.load !== 'start' && (
-        <Segments
-          items={[
-            { key: 'Arrange', label: W.arrange },
-            { key: 'Seat', label: W.seat },
+        <ArrangeSwitch
+          tabs={[
+            { key: 'Arrange', label: words.arrange },
+            { key: 'Seat', label: words.seat },
           ]}
           on={m.tab}
           onPick={(tab) => go({ type: 'tab', tab })}
-          height={48}
-          testID="seating.tab"
         />
       )}
       {shows === 'arrange' ? (
@@ -880,6 +1014,7 @@ function HeadBeside({ m, go }: { m: Seating; go: Go }) {
 }
 
 export function Overlays({ m, go }: { m: Seating; go: Go }) {
+  const frame = useSeatingFrameWords();
   const opener = useRef<ViewInstance>(null);
   const ask = m.ask;
   const it = ask?.kind === 'deleteItem' || ask?.kind === 'swap' ? itemOf(m, ask.id) : null;
@@ -926,14 +1061,15 @@ export function Overlays({ m, go }: { m: Seating; go: Go }) {
     select === 'Section'
       ? [
           ...m.sections.map((s) => ({
+            value: s.name,
             label: s.name,
             hex: COLOURS.find(([c]) => c === s.colour)?.[1] ?? null,
           })),
-          { label: W.noSection, hex: null },
+          { value: W.noSection, label: frame.noSection, hex: null },
         ]
       : select === 'Shape'
-        ? SHAPE_CHOICES.map((label) => ({ label }))
-        : Array.from({ length: 24 }, (_, i) => ({ label: `${i * 15}°` }));
+        ? SHAPE_CHOICES.map((one) => ({ value: one, label: frame.shapeValue(SHAPE_KIND[one]) }))
+        : Array.from({ length: 24 }, (_, i) => ({ value: `${i * 15}°`, label: `${i * 15}°` }));
   const value =
     chosen == null
       ? ''
@@ -967,11 +1103,13 @@ export function Overlays({ m, go }: { m: Seating; go: Go }) {
       />
       <ChoiceSheet
         open={select != null}
-        title={select === 'Section' ? W.section : select === 'Shape' ? W.shape : W.rotation}
+        title={
+          select === 'Section' ? frame.section : select === 'Shape' ? frame.shapeLabel : W.rotation
+        }
         choices={choices}
         value={value}
         off={m.offline}
-        onPick={(label) => select != null && go({ type: 'choose', field: select, value: label })}
+        onPick={(one) => select != null && go({ type: 'choose', field: select, value: one })}
         onClose={() => go({ type: 'pop', pop: null })}
       />
       <PrintSheet m={m} go={go} />
@@ -1001,33 +1139,63 @@ export function SeatingTablet({
   const frameWord = useFrameWord();
   const insets = useSafeAreaInsets();
   const barRoom = useSeatBarRoom();
-  const out = atAccessibilitySizes(useWindowDimensions().fontScale);
+  const large = atAccessibilitySizes(useWindowDimensions().fontScale);
+  const strip = useStrip();
   const assistant = useAssistant();
   const [held, setHeld] = useState(false);
   const panel = m.load !== 'failed' && m.load !== 'noPlan';
   const keysTop = useKeyboardTop();
   const panelBox = useRef<ViewInstance>(null);
-  const docks = layout === 'landscape' && addingSection(m);
+  const adds = layout === 'landscape' && addingSection(m);
+  const docks = adds && Platform.OS === 'ios';
+  // Edit is tapped far down the panel: a scroller of its own opens the form at its Name.
+  const panelKey =
+    panelShows(m) === 'arrange' && arrangeShows(m) === 'sectionEdit' ? 'sectionEdit' : 'panel';
   const keys = useKeysCover(panelBox, useWindowOrigin(), { on: docks });
   const docked = docks && keys.cover > 0;
+  const seatingFrame = useRef<ViewInstance>(null);
+  const names = adds || (layout === 'landscape' && panelKey === 'sectionEdit');
+  const seatingKeyboard = useSeatingKeyboard(seatingFrame, names && Platform.OS === 'android');
   const panelBody = <PanelBody m={m} go={go} upright={layout !== 'landscape'} docked={docked} />;
   const roomBox = useRef<ViewInstance>(null);
-  const panelScroll = useRef<ScrollViewInstance>(null);
+  const { scroller: panelScroll, onScroll: panelScrolled, reveal } = useReveal(0);
+  const {
+    scroller: pageScroll,
+    offset: pageOffset,
+    onScroll: pageScrolled,
+    reveal: pageReveal,
+  } = useReveal(0);
+  const panelTop = useRef(0);
   const [roomTop, setRoomTop] = useState(0);
+  const [shareHeight, setShareHeight] = useState(0);
+  const uprightMost =
+    m.load === 'ready' && shareHeight > 0 ? UPRIGHT_ROOM - shareHeight - 14 : UPRIGHT_ROOM;
   const [panelNeed, setPanelNeed] = useState(0);
   const formUp =
     keysTop != null &&
     roomTop > 0 &&
     (m.load === 'start' || m.arrange === 'sectionAdd' || m.arrange === 'sectionEdit');
   const roomHeight = formUp
-    ? Math.min(UPRIGHT_ROOM, Math.max(UPRIGHT_ROOM_LEAST, keysTop - roomTop - 14 - panelNeed))
+    ? Math.min(uprightMost, Math.max(UPRIGHT_ROOM_LEAST, keysTop - roomTop - 14 - panelNeed))
     : null;
   useEffect(() => {
     if (roomHeight != null) panelScroll.current?.scrollTo({ y: 0, animated: true });
-  }, [roomHeight]);
+  }, [roomHeight, panelScroll]);
+  // Upright the scroller stays, for its place and its reveal, so the form's top is scrolled to.
+  useEffect(() => {
+    if (panelKey !== 'sectionEdit') return;
+    panelScroll.current?.scrollTo({ y: 0, animated: false });
+    if (pageOffset.current > panelTop.current)
+      pageScroll.current?.scrollTo({ y: panelTop.current, animated: false });
+  }, [panelKey, panelScroll, pageScroll, pageOffset]);
   useEffect(() => {
     if (m.offline) Keyboard.dismiss();
   }, [m.offline]);
+  const sharing = m.load === 'ready' && (
+    <View style={styles.stripLine}>
+      <ShareCard m={m} place="phone" />
+    </View>
+  );
   if (layout === 'landscape')
     return (
       <EventFrame
@@ -1042,15 +1210,19 @@ export function SeatingTablet({
           <>
             <Overlays m={m} go={go} />
             <Sheets m={m} go={go} />
+            <ShareOverlays m={m} />
           </>
         }
       >
-        <View style={styles.side}>
-          <View style={styles.head}>
+        <View ref={seatingFrame} style={styles.side} onLayout={seatingKeyboard.measureFrame}>
+          <View
+            style={[styles.head, seatingKeyboard.hideHeader && styles.away]}
+            onLayout={seatingKeyboard.measureHeader}
+          >
             {assistant == null ? (
               <>
                 <Title
-                  size={out ? SIDE_TITLE_STEPS : 24}
+                  size={large ? SIDE_TITLE_STEPS : 24}
                   accessibilityRole="header"
                   style={[styles.titleGrow, styles.title24]}
                 >
@@ -1063,7 +1235,7 @@ export function SeatingTablet({
                 <PaneTitleRow
                   title={
                     <Title
-                      size={out ? SIDE_TITLE_STEPS : 24}
+                      size={large ? SIDE_TITLE_STEPS : 24}
                       accessibilityRole="header"
                       style={[styles.grow, styles.title24]}
                     >
@@ -1081,36 +1253,44 @@ export function SeatingTablet({
               </>
             )}
           </View>
-          <SeatBanner />
+          <ViewOnlyLine m={m} style={styles.viewOnlySide} />
+          {!strip.shown && (
+            <View style={seatingKeyboard.cover > 0 && styles.away}>
+              <ShareCard m={m} place="side" />
+            </View>
+          )}
+          <View onLayout={seatingKeyboard.measureBanner}>
+            <SeatBanner />
+          </View>
           <View style={styles.body}>
-            {out ? (
-              <ScrollView
-                style={styles.grow}
-                contentContainerStyle={styles.roomScroll}
-                scrollEnabled={!held}
-                keyboardShouldPersistTaps="handled"
-                testID="seating.roomScroll"
-              >
-                <RoomArea m={m} go={go} event={event} style={styles.roomGrows} onHold={setHeld} />
-              </ScrollView>
-            ) : (
-              <RoomArea m={m} go={go} event={event} style={styles.grow} onHold={setHeld} />
-            )}
+            <RoomArea
+              m={m}
+              go={go}
+              event={event}
+              style={styles.grow}
+              sharing={sharing}
+              strip={strip}
+              scrolls
+              held={held}
+              onHold={setHeld}
+            />
             {panel && (
               <View ref={panelBox} style={styles.panel} onLayout={keys.measure}>
-                <SeatingSidePanel
-                  dock={
-                    docks
-                      ? {
-                          colourField: <SectionColour m={m} go={go} />,
-                          buttons: <SectionButtons m={m} go={go} />,
-                          keyboardCover: keys.cover,
-                        }
-                      : undefined
-                  }
-                >
-                  {panelBody}
-                </SeatingSidePanel>
+                {Platform.OS === 'android' ? (
+                  <SeatingKeysPanel key={panelKey}>{panelBody}</SeatingKeysPanel>
+                ) : docks ? (
+                  <SeatingSidePanel
+                    dock={{
+                      colourField: <SectionColour m={m} go={go} />,
+                      buttons: <SectionButtons m={m} go={go} />,
+                      keyboardCover: keys.cover,
+                    }}
+                  >
+                    {panelBody}
+                  </SeatingSidePanel>
+                ) : (
+                  <SeatingSideScroll key={panelKey}>{panelBody}</SeatingSideScroll>
+                )}
               </View>
             )}
           </View>
@@ -1130,6 +1310,8 @@ export function SeatingTablet({
         </Title>
         <HeadParts m={m} go={go} />
       </View>
+      <ViewOnlyLine m={m} />
+      <ShareCard m={m} place="upright" onHeight={setShareHeight} />
       {m.load === 'noPlan' ? (
         <NoPlanCard m={m} go={go} event={event} />
       ) : (
@@ -1142,14 +1324,17 @@ export function SeatingTablet({
             go={go}
             event={event}
             style={
-              out
+              strip.shown
                 ? styles.uprightGrows
                 : [
                     styles.uprightRoom,
+                    { height: uprightMost },
                     m.fields.focus != null && styles.uprightShort,
                     roomHeight != null && { height: roomHeight },
                   ]
             }
+            strip={strip}
+            held={held}
             onHold={setHeld}
           />
         </View>
@@ -1169,43 +1354,61 @@ export function SeatingTablet({
         <>
           <Overlays m={m} go={go} />
           <Sheets m={m} go={go} />
+          <ShareOverlays m={m} />
           <SeatBar bottom={Math.max(insets.bottom, tokens.spaceLg)} side={tokens.space5xl} />
         </>
       }
     >
-      {out ? (
-        <ScrollView
-          style={styles.upright}
-          contentContainerStyle={[
-            styles.uprightAll,
-            styles.uprightPanel,
-            { paddingBottom: UPRIGHT_PANEL_END + barRoom },
-          ]}
-          scrollEnabled={!held}
-          keyboardShouldPersistTaps="handled"
-          automaticallyAdjustKeyboardInsets
-          testID="seating.pageScroll"
-        >
-          {top}
-          {panel && panelBody}
-        </ScrollView>
+      {strip.shown ? (
+        <RevealContext.Provider value={pageReveal}>
+          <ScrollView
+            ref={pageScroll}
+            onScroll={pageScrolled}
+            scrollEventThrottle={16}
+            style={styles.upright}
+            contentContainerStyle={[
+              styles.uprightAll,
+              styles.uprightPanel,
+              { paddingBottom: UPRIGHT_PANEL_END + barRoom },
+            ]}
+            scrollEnabled={!held}
+            keyboardShouldPersistTaps="handled"
+            automaticallyAdjustKeyboardInsets
+            testID="seating.pageScroll"
+          >
+            {top}
+            {panel && (
+              <View
+                onLayout={(e) => {
+                  panelTop.current = e.nativeEvent.layout.y;
+                }}
+              >
+                {panelBody}
+              </View>
+            )}
+          </ScrollView>
+        </RevealContext.Provider>
       ) : (
         <View style={[styles.upright, styles.uprightAll]}>
           {top}
           {panel && (
-            <ScrollView
-              ref={panelScroll}
-              style={styles.grow}
-              contentContainerStyle={[
-                styles.uprightPanel,
-                { paddingBottom: UPRIGHT_PANEL_END + barRoom },
-              ]}
-              keyboardShouldPersistTaps="handled"
-              automaticallyAdjustKeyboardInsets
-              onContentSizeChange={(_, h) => setPanelNeed(h - UPRIGHT_PANEL_END)}
-            >
-              {panelBody}
-            </ScrollView>
+            <RevealContext.Provider value={reveal}>
+              <ScrollView
+                ref={panelScroll}
+                onScroll={panelScrolled}
+                scrollEventThrottle={16}
+                style={styles.grow}
+                contentContainerStyle={[
+                  styles.uprightPanel,
+                  { paddingBottom: UPRIGHT_PANEL_END + barRoom },
+                ]}
+                keyboardShouldPersistTaps="handled"
+                automaticallyAdjustKeyboardInsets
+                onContentSizeChange={(_, h) => setPanelNeed(h - UPRIGHT_PANEL_END)}
+              >
+                {panelBody}
+              </ScrollView>
+            </RevealContext.Provider>
           )}
         </View>
       )}
@@ -1241,6 +1444,13 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: tokens.colorBorder,
   },
+  away: { display: 'none' },
+  viewOnlySide: {
+    paddingHorizontal: tokens.space3xl,
+    paddingVertical: tokens.spaceSm,
+    borderBottomWidth: 1,
+    borderBottomColor: tokens.colorBorder,
+  },
   headRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   titleGrow: { flexGrow: 1 },
   title24: { letterSpacing: 24 * -0.02 },
@@ -1260,11 +1470,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: tokens.spaceLg,
   },
-  uprightRoom: { height: UPRIGHT_ROOM, borderRadius: tokens.spaceXxl },
+  uprightRoom: { borderRadius: tokens.spaceXxl },
   uprightShort: { height: 380 },
   uprightGrows: { borderRadius: tokens.spaceXxl },
   roomScroll: { flexGrow: 1 },
-  roomGrows: { flexGrow: 1 },
   centred: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: tokens.space3xl },
   noPlan: { width: 420, maxWidth: '100%' },
   steps: {
@@ -1300,6 +1509,7 @@ const styles = StyleSheet.create({
     gap: tokens.spaceSm,
     padding: tokens.spaceXl,
   },
+  stripPinned: { backgroundColor: tokens.colorInset },
   stripLine: { paddingHorizontal: tokens.spaceXl, paddingBottom: tokens.spaceSm },
   drawing: { height: 560, overflow: 'hidden' },
   drawingShort: { height: 380 },
@@ -1366,16 +1576,23 @@ const styles = StyleSheet.create({
     ...tokens.elevationNative.card.ios,
     elevation: 1,
   },
-  menu: {
-    position: 'absolute',
+  menuCard: {
     padding: tokens.spaceXs,
     borderRadius: 18,
     backgroundColor: tokens.colorCard,
     ...tokens.elevationNative.raised.ios,
     elevation: 8,
   },
-  addMenu: { left: tokens.spaceXl, bottom: 84, width: 380 },
-  addMenuOut: { bottom: tokens.spaceXl, maxWidth: '90%' },
+  menu: { position: 'absolute' },
+  addMenu: { width: 380 },
+  addMenuCapped: { maxWidth: '100%' },
+  addMenuOut: {
+    position: 'absolute',
+    left: tokens.spaceXl,
+    bottom: tokens.spaceXl,
+    width: 380,
+    maxWidth: '90%',
+  },
   menuRow: {
     minHeight: 52,
     flexDirection: 'row',

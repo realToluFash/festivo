@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit;
 
+use App\AI\Evaluation\Price;
 use App\Enum\AssistantContext;
 use App\Enum\Effort;
 use App\Enum\PromptSection;
@@ -40,6 +41,7 @@ final class AssistantContextTest extends TestCase
         'schedule' => '478353bea25885b5b0848e137be12e50235a459ff613066fe83a7a475173df80',
         'budget' => '6905ea84460fe73341bae49e28bb5e81c85dc598ec04dda69995147650d3966c',
         'enquiry_event' => 'c8613b18e408e5794ae2d881cc6999380a29bd3cba358b9220682a8e51b854f7',
+        'floor_plan' => 'd789decdf962875dc7a6bd0c818d51b70a8541155bf4de17fdce3e1be21841ed',
     ];
 
     /** sc-3987, "Decided, 12 Dec": the organiser's row is sc-141594's measurement. */
@@ -107,6 +109,29 @@ final class AssistantContextTest extends TestCase
             $tier = static fn (string $model): string => Str\split($model, '-')[1] ?? $model;
 
             self::assertNotSame($tier($models['primary'][0]), $tier($models['fallback'][0]), $context->value);
+        }
+    }
+
+    /** The spend check prices a model with no rate at the dearest, so a dearer one in use would be under-counted (sc-80909). */
+    #[Test]
+    public function everyModelAContextUsesHasARateNoneAboveTheDearest(): void
+    {
+        $dearest = Price::ofOrDearest(null);
+
+        foreach (AssistantContext::cases() as $context) {
+            $models = $context->models();
+
+            foreach ([$models['primary'][0], $models['fallback'][0]] as $model) {
+                $price = Price::of($model);
+                self::assertNotNull($price, "{$context->value} uses {$model}, which has no rate in Price");
+
+                foreach (Vec\filter_nulls([$price, $price->longPrompt]) as $rate) {
+                    self::assertGreaterThanOrEqual($rate->input, $dearest->input, "{$model}'s input rate is above the dearest");
+                    self::assertGreaterThanOrEqual($rate->cacheWrite, $dearest->cacheWrite, "{$model}'s cache write rate is above the dearest");
+                    self::assertGreaterThanOrEqual($rate->cacheRead, $dearest->cacheRead, "{$model}'s cache read rate is above the dearest");
+                    self::assertGreaterThanOrEqual($rate->output, $dearest->output, "{$model}'s output rate is above the dearest");
+                }
+            }
         }
     }
 

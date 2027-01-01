@@ -26,7 +26,7 @@ describe('a sent message’s receipt, as the demo draws it (qa6’s #142083 on s
 
   it('puts Who it reached under either receipt label in the same right-aligned block', () => {
     expect(sent).toMatch(
-      /<View style=\{styles\.right\}>[\s\S]*?\{message\.noRecipientsLeft\s*\? t\('eventMessages\.noRecipientsLeft'\)\s*: t\('eventMessages\.reached', counts\)\}\s*<\/Text>\s*<WhoItReached onWho=\{onWho\} \/>\s*<\/View>/,
+      /<View style=\{styles\.right\}>[\s\S]*?\{reachWords\(t, message, false\)\}\s*<\/Text>\s*<WhoItReached onWho=\{onWho\} \/>\s*<\/View>/,
     );
   });
 

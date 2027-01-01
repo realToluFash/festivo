@@ -3,14 +3,18 @@ import { join, relative } from 'node:path';
 
 import { realtimeTopic } from '@soirely/api-client';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import i18next from 'i18next';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
 import { __setSessionState, type Session } from '../../../session.ts';
 import { __setConfig, config } from '../../../config.ts';
+import es from '../../../i18n/locales/es.json';
+import fr from '../../../i18n/locales/fr.json';
+import pt from '../../../i18n/locales/pt.json';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
 import { routes } from '../../index.tsx';
-import { cssRule, mediaBlock, stylesheet } from '../../../test-styles.ts';
+import { STYLES, cssRule, mediaBlock, stylesheet } from '../../../test-styles.ts';
 import { atDeskWidth } from '../../../test-widths.ts';
 
 const tablesOf = (count: number) =>
@@ -29,6 +33,28 @@ function sheetsLeadingWithRs(): string[] {
       /\.rs(?![\w])/u.test(readFileSync(path, 'utf8').replaceAll(/\/\*[\s\S]*?\*\//gu, '')),
     )
     .map((path) => relative(WEB_SRC, path));
+}
+
+/** Every rule in the web's own sheets, outside `@media (width >= 80rem)`, that takes a cell or column of the Roster's table away. */
+function rulesHidingRosterCells(): string[] {
+  return readdirSync(WEB_SRC, { recursive: true, encoding: 'utf8' })
+    .filter((file) => file.endsWith('.css') && !file.startsWith('demo/'))
+    .flatMap((file) => {
+      const sheet = readFileSync(join(WEB_SRC, file), 'utf8').replaceAll(/\/\*[\s\S]*?\*\//gu, '');
+      const docked = sheet
+        .split('@media (width >= 80rem) {')
+        .slice(1)
+        .map((rest) => mediaBlock('(width >= 80rem)', `@media (width >= 80rem) {${rest}`));
+      const rest = docked.reduce((left, block) => left.replace(block, ''), sheet);
+
+      return [...rest.matchAll(/([^{}]+)\{([^{}]*)\}/gu)]
+        .filter(
+          ([, selector = '', body = '']) =>
+            /\.(?:rs-table|bf-table|rs-gives|rs-beside|rs-link-col)(?![\w-])/u.test(selector) &&
+            /display: none|visibility: (?:hidden|collapse)/u.test(body),
+        )
+        .map(([, selector = '']) => `${file}: ${selector.trim()}`);
+    });
 }
 
 const EVENT = {
@@ -237,7 +263,10 @@ describe('The Roster on the Staff page (sc-3906)', () => {
     const add = await screen.findByRole('button', { name: 'Add a person' });
     expect(add.closest('.desk.ev')).not.toBeNull();
     expect(
-      cssRule('.rs .sn-card-names', ROSTER_CSS.slice(ROSTER_CSS.indexOf('(width <= 720px)'))),
+      cssRule(
+        '.rs .sn-card-top > .sn-card-names',
+        ROSTER_CSS.slice(ROSTER_CSS.indexOf('(width <= 720px)')),
+      ),
     ).toContain('flex-basis: 12rem;');
   });
 
@@ -252,6 +281,13 @@ describe('The Roster on the Staff page (sc-3906)', () => {
     expect(add.closest('.shell-content .ev-page.desk-page')).not.toBeNull();
   });
 
+  it('adds no side padding to the shell’s 16 px on a narrow Staff page (sc-216601)', () => {
+    expect(cssRule('.rs.desk-page', mediaBlock('(width <= 720px)', ROSTER_CSS))).toMatch(
+      /^\s*padding: var\(--spaceXl\) 0 var\(--space3xl\);\s*$/u,
+    );
+    expect(STYLES).toContain('--shellInline: var(--spaceXl);');
+  });
+
   it('adds a person by name alone, refusing a blank name beside its field', async () => {
     signedIn();
     const sent = await onRoster({
@@ -263,6 +299,7 @@ describe('The Roster on the Staff page (sc-3906)', () => {
 
     expect(await screen.findByText('Nobody on the staff yet')).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Add a person' }));
+    expect(await screen.findByText('Only add and invite staff aged 18 or older.')).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
     expect(screen.getByText('Enter their name.')).toBeDefined();
     expect(sent.some((one) => one.line === 'POST /api/events/ev_1/staff')).toBe(false);
@@ -502,9 +539,10 @@ describe('The Roster on the Staff page (sc-3906)', () => {
       const reachable = [...document.querySelectorAll<HTMLElement>('button, [tabindex="0"]')];
       expect(reachable[reachable.indexOf(frame) + 1]).toBe(first);
       if (permissions === OWNER_PERMISSIONS) {
-        expect(reachable[reachable.indexOf(frame) - 1]).toBe(
+        expect(reachable.slice(reachable.indexOf(frame) - 2, reachable.indexOf(frame))).toEqual([
           screen.getByRole('button', { name: 'Add a person' }),
-        );
+          screen.getByRole('button', { name: 'Paste a list' }),
+        ]);
       }
     },
   );
@@ -548,6 +586,10 @@ describe('The Roster on the Staff page (sc-3906)', () => {
       ),
     ).toContain('min-width: 128px;');
     expect(ROSTER_CSS).not.toMatch(/^\.rs-table :is\(th, td\)/m);
+  });
+
+  it('hides no Roster column below 1280 px, so scrolling the frame reaches them all (sc-222948)', () => {
+    expect(rulesHidingRosterCells()).toEqual([]);
   });
 
   it('removes a person after asking', async () => {
@@ -1986,6 +2028,8 @@ describe('Texting each person their own link (sc-77904)', () => {
       (text) => text === PENDING_SUMMARY || text === SENT_SUMMARY,
     );
     expect(shown.map((line) => line.textContent)).toEqual(summary == null ? [] : [summary]);
+    expect(shown.every((line) => line.matches('.rs #rs-roster + .mn-sub'))).toBe(true);
+    expect(cssRule('.rs #rs-roster + .mn-sub', ROSTER_CSS)).toContain('max-width: 35rem;');
   });
 
   it('counts only eligible people alongside a first Briefing text waiting', async () => {
@@ -2497,5 +2541,445 @@ describe('Texting each person their own link (sc-77904)', () => {
       ),
     ).toBe(true);
     Reflect.deleteProperty(navigator, 'clipboard');
+  });
+});
+
+/** Read as the next focus lands: jsdom, unlike a browser, moves the selection to whatever takes focus. */
+function caretsLeftIn(from: Node | null): () => number[] {
+  const seen: number[] = [];
+  window.getSelection()?.collapse(from);
+  document.addEventListener('focusin', () => seen.push(window.getSelection()?.rangeCount ?? 0), {
+    once: true,
+  });
+
+  return () => seen;
+}
+
+/** The heading Close reveals, there before Close is pressed: Orca drops the focus of one added as it takes focus (sc-222947). */
+function waitingHeading(): HTMLElement {
+  const heading = screen.getByRole('heading', { name: 'Staff details were erased' });
+  expect(heading.closest('.visually-hidden')?.querySelector('a, button')).toBeNull();
+
+  return heading;
+}
+
+describe('The Roster once the event’s staffing is erased (sc-206777)', () => {
+  it('says who worked was erased, never that nobody is on the staff, and adds nobody', async () => {
+    signedIn();
+    await onRoster({
+      'GET /api/events/ev_1/staff': () =>
+        json({
+          erased: true,
+          staff: [],
+          jobs: [],
+          shifts: [],
+          stations: NO_STATIONS,
+          rules: null,
+        }),
+    });
+
+    expect(await screen.findByRole('heading', { name: 'Staff details were erased' })).toBeDefined();
+    expect(screen.queryByText('Nobody on the staff yet')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Add/u })).toBeNull();
+  });
+
+  it.each(['Add', 'Edit'])(
+    '%s from a stale page is refused, then Close shows the roster erased (sc-210538)',
+    async (way) => {
+      signedIn();
+      let gone = false;
+      const refuse = () => {
+        gone = true;
+
+        return problem('staffing_erased', 409);
+      };
+      const plan = { jobs: [], shifts: [], stations: NO_STATIONS, rules: null };
+      const sent = await onRoster(
+        {
+          'GET /api/events/ev_1/staff': () =>
+            json(
+              gone
+                ? { ...plan, erased: true, staff: [] }
+                : { ...plan, staff: [entry('kunle', 'Kunle Ajayi')] },
+            ),
+          'POST /api/events/ev_1/staff': refuse,
+          'PUT /api/events/ev_1/staff/kunle': refuse,
+          'PATCH /api/events/ev_1/staff/kunle': refuse,
+        },
+        OWNER_PERMISSIONS,
+        'finished',
+      );
+
+      if (way === 'Add')
+        fireEvent.click(await screen.findByRole('button', { name: 'Add a person' }));
+      else {
+        fireEvent.click(await screen.findByRole('button', { name: 'Kunle Ajayi' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+      }
+      const name = document.getElementById('rs-f-name') as HTMLInputElement;
+      fireEvent.change(name, { target: { value: 'Funmi Bakare' } });
+      const form = name.closest('aside') as HTMLElement;
+      fireEvent.click(form.querySelector('.mn-panel-foot .is-primary') as HTMLElement);
+
+      const alert = await screen.findByRole('alert');
+      expect(alert.textContent).toBe('Not saved. This event’s staff details were erased.');
+      expect(document.activeElement).toBe(alert);
+      const refused = screen.getByRole('complementary', {
+        name: way === 'Add' ? 'Add a person' : 'Edit',
+      });
+      expect(refused.querySelectorAll('input, select')).toHaveLength(0);
+      expect(refused.textContent).not.toMatch(/Funmi|Kunle/u);
+      const live = [
+        ...document.querySelectorAll<HTMLButtonElement>('.mn-list button:not(:disabled)'),
+      ];
+      expect(live.map((one) => one.textContent)).toEqual([]);
+      const closes = within(refused).getAllByRole('button', { name: 'Close' });
+      expect(within(refused).getAllByRole('button')).toEqual(closes);
+      const waiting = waitingHeading();
+      const carets = caretsLeftIn(refused.parentElement);
+      fireEvent.click(closes.at(-1) as HTMLElement);
+
+      await waitFor(() => expect(document.activeElement).toBe(waiting));
+      expect(waiting.closest('.visually-hidden')).toBeNull();
+      expect(waiting.closest('section')?.querySelector('a')?.textContent).toBe('Hours worked');
+      expect(carets()).toEqual([0]);
+      expect(document.body.textContent).not.toMatch(/Kunle Ajayi|Funmi Bakare/u);
+      expect(sent.filter((one) => /^(POST|PUT|PATCH) .*\/staff/u.test(one.line))).toHaveLength(1);
+    },
+  );
+});
+
+describe('The staffing erased while the Roster is open (sc-213640)', () => {
+  const NOTICE = 'Not saved. This event’s staff details were erased.';
+  const ERASED = 'Staff details were erased';
+  const NOTHING = { jobs: [], shifts: [], stations: NO_STATIONS, rules: null };
+  const KUNLE = entry('kunle', 'Kunle Ajayi', { mobile: '+447700900123', link: 'none' });
+  const OPEN = { ...NOTHING, staff: [KUNLE] };
+  const GONE = { ...NOTHING, erased: true, staff: [] };
+  const before = config();
+
+  class Hub {
+    static topics = new Map<string, Hub>();
+    onopen?: () => void;
+    onmessage?: (event: MessageEvent<string>) => void;
+    close = vi.fn();
+
+    constructor(url: URL) {
+      Hub.topics.set(url.searchParams.get('topic') ?? '', this);
+    }
+  }
+
+  const hub = () => Hub.topics.get(realtimeTopic('EventStaff', 'ev_1'));
+
+  afterEach(async () => {
+    Hub.topics.clear();
+    vi.unstubAllGlobals();
+    __setConfig(before);
+    await i18next.changeLanguage('en');
+  });
+
+  async function opened(answers: Record<string, Answer> = {}) {
+    signedIn();
+    __setConfig({ ...before, mercureUrl: 'http://hub.test/.well-known/mercure' });
+    vi.stubGlobal('EventSource', Hub);
+    let plan: object = OPEN;
+    const sent = await onRoster(
+      {
+        'GET /api/events/ev_1/staff': () => json(plan),
+        'POST /api/events/ev_1/staff/subscriptions': () =>
+          json({ token: 'staff', expiresAt: new Date(Date.now() + 3_600_000).toISOString() }),
+        ...answers,
+      },
+      OWNER_PERMISSIONS,
+      'finished',
+    );
+    await screen.findByRole('button', { name: 'Kunle Ajayi' });
+    await waitFor(() => expect(hub()?.onmessage).toBeTypeOf('function'));
+
+    return {
+      saves: () => sent.filter((one) => /^(POST|PUT|PATCH) .*\/staff(\/kunle)?$/u.test(one.line)),
+      push: (next: object) => {
+        plan = next;
+        act(() => hub()?.onmessage?.(new MessageEvent('message', { data: JSON.stringify(next) })));
+      },
+      reconnect: async (next: object) => {
+        plan = next;
+        await act(async () => hub()?.onopen?.());
+      },
+    };
+  }
+
+  const field = (name = 'name') => document.getElementById(`rs-f-${name}`) as HTMLInputElement;
+  const type = (value: string, name = 'name') =>
+    fireEvent.change(field(name), { target: { value } });
+  const panel = (name: string) => screen.getByRole('complementary', { name });
+
+  async function openForm(way: string) {
+    if (way === 'Add a person') fireEvent.click(screen.getByRole('button', { name: way }));
+    else {
+      fireEvent.click(screen.getByRole('button', { name: 'Kunle Ajayi' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    }
+    field().focus();
+  }
+
+  async function erasedWithFocus() {
+    const heading = await screen.findByRole('heading', { name: ERASED });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+    expect(heading.closest('.visually-hidden')).toBeNull();
+    expect(screen.queryByText(NOTICE)).toBeNull();
+    expect(document.body.textContent).not.toMatch(/Kunle|Funmi/u);
+  }
+
+  it.each([
+    ['Add a person', 'push'],
+    ['Add a person', 'reconnect'],
+    ['Edit', 'push'],
+    ['Edit', 'reconnect'],
+  ] as const)('says a changed %s draft was lost on a %s, until Close', async (way, trigger) => {
+    const roster = await opened();
+    await openForm(way);
+    type('Funmi Bakare');
+    type('funmi@example.com', 'email');
+    await roster[trigger](GONE);
+
+    const notice = await within(panel(way)).findByRole('alert');
+    expect(notice.textContent).toBe(NOTICE);
+    expect(document.activeElement).toBe(notice);
+    expect(notice.getAttribute('aria-live')).toBe('off');
+    expect(panel(way).querySelectorAll('input, select')).toHaveLength(0);
+    expect(screen.queryByRole('table')).toBeNull();
+    const waiting = waitingHeading();
+    expect(document.body.textContent).not.toMatch(/Kunle|Funmi|funmi/u);
+
+    await roster.reconnect(GONE);
+    expect(document.activeElement).toBe(within(panel(way)).getByRole('alert'));
+
+    fireEvent.click(within(panel(way)).getAllByRole('button', { name: 'Close' }).at(-1)!);
+    await erasedWithFocus();
+    expect(document.activeElement).toBe(waiting);
+    expect(roster.saves()).toEqual([]);
+  });
+
+  it('counts a changed country as a change', async () => {
+    const roster = await opened();
+    await openForm('Add a person');
+    const country = panel('Add a person').querySelector('select') as HTMLSelectElement;
+    const other = [...country.options].find((one) => one.value !== country.value)!;
+    fireEvent.change(country, { target: { value: other.value } });
+    roster.push(GONE);
+
+    expect(within(panel('Add a person')).getByRole('alert').textContent).toBe(NOTICE);
+  });
+
+  it.each(['Add a person', 'Edit'])('says nothing of an untouched %s', async (way) => {
+    const roster = await opened();
+    await openForm(way);
+    roster.push(GONE);
+
+    await erasedWithFocus();
+  });
+
+  it.each(['Add a person', 'Edit'])('says nothing of a %s changed and put back', async (way) => {
+    const roster = await opened();
+    await openForm(way);
+    const was = field().value;
+    type('Funmi Bakare');
+    type(was);
+    roster.push(GONE);
+
+    await erasedWithFocus();
+  });
+
+  it('says nothing with no form open, or once a changed form was cancelled', async () => {
+    const roster = await opened();
+    await openForm('Add a person');
+    type('Funmi Bakare');
+    fireEvent.click(within(panel('Add a person')).getByRole('button', { name: 'Cancel' }));
+    screen.getByRole('button', { name: 'Kunle Ajayi' }).focus();
+    roster.push(GONE);
+
+    await erasedWithFocus();
+  });
+
+  it.each([
+    ['Add a person', 'Funmi Bakare', NOTICE],
+    ['Edit', 'Funmi Bakare', NOTICE],
+    ['Add a person', '', ERASED],
+  ])('leaves the focus on a Staff tab the update keeps (%s, %s)', async (way, typed, shown) => {
+    const roster = await opened();
+    await openForm(way);
+    type(typed);
+    const tab = screen.getByRole('link', { name: 'Jobs and shifts' });
+    tab.focus();
+    roster.push(GONE);
+
+    expect(await screen.findByText(shown)).toBeDefined();
+    await new Promise((done) => window.setTimeout(done, 150));
+    expect(document.activeElement).toBe(tab);
+    expect(screen.queryByRole('alert')?.hasAttribute('aria-live') ?? false).toBe(false);
+  });
+
+  it.each(
+    ['Add a person', 'Edit'].flatMap((way) =>
+      ['notice', 'Close', 'Stations'].flatMap((held) =>
+        (['push', 'reconnect'] as const).map((trigger) => [way, held, trigger] as const),
+      ),
+    ),
+  )(
+    'keeps the same refused %s until Close, the focus on %s, over a %s (sc-219329)',
+    async (way, held, trigger) => {
+      const roster = await opened({
+        'POST /api/events/ev_1/staff': () => problem('staffing_erased', 409),
+        'PUT /api/events/ev_1/staff/kunle': () => problem('staffing_erased', 409),
+      });
+      await openForm(way);
+      type('Funmi Bakare');
+      fireEvent.click(document.querySelector('.mn-panel-foot .is-primary') as HTMLElement);
+      const notice = await screen.findByRole('alert');
+      expect(notice.textContent).toBe(NOTICE);
+      await waitFor(() => expect(document.activeElement).toBe(notice));
+      expect(screen.getByRole('table')).toBeDefined();
+
+      const closeButton = within(panel(way)).getAllByRole('button', { name: 'Close' }).at(-1)!;
+      const holder = {
+        notice,
+        Close: closeButton,
+        Stations: screen.getByRole('link', { name: 'Stations' }),
+      }[held]!;
+      holder.focus();
+      const focused = vi.fn();
+      document.addEventListener('focusin', focused);
+      await roster[trigger](GONE);
+      await waitFor(() => expect(screen.queryByRole('table')).toBeNull());
+      await new Promise((done) => window.setTimeout(done, 150));
+      document.removeEventListener('focusin', focused);
+
+      expect(focused).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(holder);
+      expect(within(panel(way)).getByRole('alert')).toBe(notice);
+      expect(notice.getAttribute('aria-live')).toBe('off');
+      const waiting = waitingHeading();
+      expect(document.body.textContent).not.toMatch(/Kunle|Funmi/u);
+
+      await roster.reconnect(GONE);
+      expect(within(panel(way)).getByRole('alert')).toBe(notice);
+      const carets = caretsLeftIn(panel(way).parentElement);
+      fireEvent.click(closeButton);
+      await erasedWithFocus();
+      expect(document.activeElement).toBe(waiting);
+      expect(carets()).toEqual([0]);
+      expect(roster.saves()).toHaveLength(1);
+    },
+  );
+
+  it('keeps one notice when the save is refused after the update has taken the form', async () => {
+    let answer: (response: Response) => void = () => undefined;
+    const roster = await opened({
+      'POST /api/events/ev_1/staff': () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    });
+    await openForm('Add a person');
+    type('Funmi Bakare');
+    fireEvent.click(within(panel('Add a person')).getByRole('button', { name: 'Add' }));
+    await waitFor(() => expect(roster.saves()).toHaveLength(1));
+    roster.push(GONE);
+    const notice = within(panel('Add a person')).getByRole('alert');
+    await act(async () => answer(problem('staffing_erased', 409)));
+
+    expect(within(panel('Add a person')).getByRole('alert')).toBe(notice);
+  });
+
+  it.each(['Add a person', 'Edit'])(
+    'puts away a refused %s and shows the Roster when Close reads a plan that is not erased (sc-222947)',
+    async (way) => {
+      const refuse = () => problem('staffing_erased', 409);
+      const roster = await opened({
+        'POST /api/events/ev_1/staff': refuse,
+        'PUT /api/events/ev_1/staff/kunle': refuse,
+      });
+      await openForm(way);
+      type('Funmi Bakare');
+      const form = document.getElementById('rs-f-name')?.closest('aside') as HTMLElement;
+      fireEvent.click(form.querySelector('.mn-panel-foot .is-primary') as HTMLElement);
+      const alert = await screen.findByRole('alert');
+      expect(alert.textContent).toBe(NOTICE);
+      waitingHeading();
+
+      const refused = alert.closest('aside') as HTMLElement;
+      fireEvent.click(within(refused).getAllByRole('button', { name: 'Close' }).at(-1)!);
+
+      await waitFor(() =>
+        expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 })),
+      );
+      expect(screen.queryByText(NOTICE)).toBeNull();
+      expect(screen.queryByRole('heading', { name: ERASED })).toBeNull();
+      expect(document.getElementById('rs-f-name')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Kunle Ajayi' })).toBeDefined();
+      expect(roster.saves()).toHaveLength(1);
+    },
+  );
+
+  it('never draws the people back when an earlier press is answered after the erasure', async () => {
+    let answer: (response: Response) => void = () => undefined;
+    let reread: () => Response | Promise<Response> = () => json(OPEN);
+    const roster = await opened({
+      'GET /api/events/ev_1/staff': () => reread(),
+      'PUT /api/events/ev_1/staff/kunle': () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    });
+    await openForm('Edit');
+    type('Kunle Bakare');
+    fireEvent.click(
+      panel('Edit Kunle Ajayi').querySelector('.mn-panel-foot .is-primary') as HTMLElement,
+    );
+    await waitFor(() => expect(roster.saves()).toHaveLength(1));
+    reread = () => new Promise<Response>(() => undefined);
+    roster.push(GONE);
+    await act(async () =>
+      answer(json({ staff: { ...KUNLE, fullName: 'Kunle Bakare' }, member: null })),
+    );
+
+    expect(within(panel('Edit')).getByRole('alert').textContent).toBe(NOTICE);
+    expect(document.body.textContent).not.toMatch(/Kunle/u);
+  });
+
+  it('keeps the draft over an ordinary update, and still adds the person', async () => {
+    const roster = await opened({
+      'POST /api/events/ev_1/staff': () =>
+        json({ staff: entry('st_2', 'Funmi Bakare'), member: null }, 201),
+    });
+    await openForm('Add a person');
+    type('Funmi Bakare');
+    roster.push({ ...OPEN, staff: [KUNLE, entry('st_3', 'Amina Yusuf')] });
+    expect(screen.getByRole('button', { name: 'Amina Yusuf' })).toBeDefined();
+    expect(field().value).toBe('Funmi Bakare');
+    fireEvent.click(within(panel('Add a person')).getByRole('button', { name: 'Add' }));
+
+    expect(await screen.findAllByText('Funmi Bakare added to the roster.')).toHaveLength(2);
+    expect(roster.saves()).toHaveLength(1);
+  });
+
+  it.each([
+    ['es', es],
+    ['fr', fr],
+    ['pt', pt],
+  ])('says it in %s', async (locale, words) => {
+    const roster = await opened();
+    await openForm('Edit');
+    type('Funmi Bakare');
+    await act(async () => {
+      await i18next.changeLanguage(locale);
+    });
+    roster.push(GONE);
+
+    const lost = panel(words.roster.edit);
+    expect(within(lost).getByRole('alert').textContent).toBe(words.staffErased.notSaved);
+    fireEvent.click(within(lost).getAllByRole('button', { name: words.jobs.close }).at(-1)!);
+    expect(await screen.findByRole('heading', { name: words.staffErased.title })).toBeDefined();
   });
 });

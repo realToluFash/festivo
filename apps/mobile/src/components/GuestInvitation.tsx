@@ -4,7 +4,7 @@ import {
   type GuestInvitationHow,
   canMarkNotInvited,
 } from '@soirely/api-client';
-import { REPLY_KEY, invitationLine, shownReply } from '@soirely/domain';
+import { REPLY_KEY, invitationLine, replyDate, shownReply } from '@soirely/domain';
 import { type Ref, type RefObject, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useTranslation } from 'react-i18next';
@@ -13,6 +13,7 @@ import { dateLocale } from '../i18n/index.ts';
 import { tokens } from '../theme/tokens.ts';
 import { LineIcon } from './AccountCard.tsx';
 import { AlertLine, ReadOutAlertLine } from './AlertLine.tsx';
+import { LinkReplacedRow } from './LinkReplacedRow.tsx';
 import { RadioMark } from './RadioMark.tsx';
 import { MarkSlot } from './ReplyMark.tsx';
 import { type ScreenReaderTarget, moveScreenReaderFocus } from './screenReaderFocus.ts';
@@ -25,6 +26,7 @@ import { Text } from './Text.tsx';
 export interface InvitationOffer {
   manages: boolean;
   invites: boolean;
+  records: boolean;
   /** A Draft's Invitation holds Replace link… alone, for those who manage guests (sc-55558). */
   draft: boolean;
   /** Paused's or Finished's reason nobody can be invited, above the rows. */
@@ -33,9 +35,6 @@ export interface InvitationOffer {
 
 /** sc-55558: the guest's own link — Copy invitation link, Replace link…, and what the last of each left. */
 export interface LinkRows {
-  /** The day this session replaced it, as words. */
-  replacedOn: string | null;
-  replacedSent: boolean;
   copyFailed: boolean;
   /** A replace started from this block's Replace link… failed. */
   notReplaced: boolean;
@@ -75,23 +74,18 @@ export function InvitationBlock({
   const { t } = useTranslation();
   const line = invitationLine(t, guest, timeZone, dateLocale());
   const notYet = shownReply(guest) === 'notYetInvited';
+  const replacement = guest.linkReplacement;
   const linkRows = offer.manages
     ? [
-        ...(link.replacedOn != null
+        ...(replacement != null
           ? [
               {
                 key: 'replaced',
                 inset: 40,
                 row: (
-                  <Row
-                    title={t('guestList.linkReplacedOn', { date: link.replacedOn })}
-                    line={t(
-                      link.replacedSent
-                        ? 'guestList.linkReplacedSent'
-                        : 'guestList.linkReplacedLine',
-                    )}
-                    lead={<LineIcon name="refresh" />}
-                    testID="guest.replaced"
+                  <LinkReplacedRow
+                    date={replyDate(replacement.at, timeZone, dateLocale())}
+                    notice={replacement.notice}
                   />
                 ),
               },
@@ -174,14 +168,14 @@ export function InvitationBlock({
               row: (
                 <Row
                   title={t(REPLY_KEY.notYetInvited)}
-                  line={t('guestList.copyFirst')}
+                  line={offer.invites ? t('guestList.copyFirst') : undefined}
                   lead={<MarkSlot kind="notyet" />}
                   testID="guest.notYet"
                 />
               ),
             },
             ...linkRows,
-            ...(offer.manages && offer.invites
+            ...(offer.invites
               ? [
                   {
                     key: 'mark',

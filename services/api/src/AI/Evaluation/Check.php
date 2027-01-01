@@ -47,4 +47,10 @@ enum Check: string
 
     /** Every line of the fixture's budget history that its budget does not hold is proposed under its history's category, basis and name, matched as the server matches (sc-108). */
     case ProposesHistoryNames = 'proposes_history_names';
+
+    /** The proposal has as many tables as the floor plan draws, within 10% (sc-3996). */
+    case TablesCounted = 'tables_counted';
+
+    /** No table the server proposes from the floor plan covers another, nor a feature (sc-3996). */
+    case NothingOverlaps = 'nothing_overlaps';
 }

@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
+import { __setConfig, config } from '../../../config.ts';
 import { dateLocale } from '../../../i18n/index.ts';
 import { browser } from '../../../providerSignIn.ts';
 import { holdProof } from '../../../recentProof.ts';
@@ -232,12 +233,15 @@ const GOOGLE_ONLY: Partial<Session> = {
 
 const BOTH: Partial<Session> = { providers: [{ provider: 'google', email: GMAIL }] };
 
+const tested = config();
+
 beforeEach(() => {
   signedInAs({});
   tokens.save({ accessToken: 'live', refreshExpiresAt: '', sessionId: HERE });
 });
 
 afterEach(() => {
+  __setConfig(tested);
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   sessionStorage.clear();
@@ -411,6 +415,17 @@ describe('changing the password at a desk', () => {
     expect(notice.closest('[role="status"]')).not.toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByText('Password changed. Your other device is signed out.')).toBeDefined();
+  });
+
+  it('offers no reset while the site is in preview, before or after a wrong password (sc-202137)', async () => {
+    __setConfig({ ...tested, paddleReviewPreview: true });
+    answering({ 'PATCH /api/auth/password': () => problem('invalid_credentials', 401) });
+    openSecurity();
+
+    await change('not it', 'a brand new passphrase');
+    expect(await screen.findByText('That is not your current password. Try again.')).toBeDefined();
+    expect(document.activeElement).toBe(screen.getByLabelText('Current password'));
+    expect(screen.queryByRole('button', { name: 'Forgot it?' })).toBeNull();
   });
 
   it('says a wrong current password is wrong, and the same password is already the password', async () => {
@@ -998,6 +1013,21 @@ describe("Confirm it's you at a desk, whatever two-factor's state", () => {
     expect(posts(sent)).toEqual([
       { call: 'POST /api/auth/proof', body: { password: 'a decent passphrase' } },
     ]);
+  });
+
+  it('says a wrong password with no reset while the site is in preview (sc-202137)', async () => {
+    __setConfig({ ...tested, paddleReviewPreview: true });
+    answering({ 'POST /api/auth/proof': () => problem('invalid_credentials', 401) });
+    openSecurity();
+
+    fireEvent.click(await section('Ways to sign in').findByRole('button', { name: /Google/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Link Google' }));
+    fireEvent.change(dialog('Confirm it’s you').getByLabelText('Your password'), {
+      target: { value: 'not it' },
+    });
+    fireEvent.click(dialog('Confirm it’s you').getByRole('button', { name: 'Continue' }));
+
+    expect(await screen.findByText('The password is incorrect. Try again.')).toBeDefined();
   });
 
   it('opens on Unlink while two-factor is still loading', async () => {

@@ -109,7 +109,7 @@ describe('the card’s figure and what it means, as printed (sc-149071)', () => 
   it('reads one figure once, under Replies do not change this.', () => {
     expect(cardFigure(t, budget, EN)).toEqual({
       figure: '£2,300',
-      line: 'Replies do not change this.',
+      lines: ['Replies do not change this.'],
     });
   });
 
@@ -120,14 +120,14 @@ describe('the card’s figure and what it means, as printed (sc-149071)', () => 
   it('reads a range under the range sentence', () => {
     expect(cardFigure(t, { ...budget, confirmed: '1800' }, EN)).toEqual({
       figure: '£1,800 to £2,300',
-      line: 'The lower figure is settled; the upper is if everybody still to answer says yes.',
+      lines: ['The lower figure is settled; the upper is if everybody still to answer says yes.'],
     });
   });
 
   it.each(['es', 'fr', 'pt'])('says one figure in %s as a payer’s one-figure share does', (lng) => {
     const there = i18next.getFixedT(lng);
 
-    expect(cardFigure(there, budget, lng).line).toBe(there('payers.fixedShare'));
+    expect(cardFigure(there, budget, lng).lines).toEqual([there('payers.fixedShare')]);
     expect(there('payers.fixedShare')).not.toBe(t('payers.fixedShare'));
   });
 });

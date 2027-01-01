@@ -30,17 +30,31 @@ export interface NoText {
   n: number;
 }
 
-/** While texts are on: the cues with no text, too close for one or with no credits left for it. */
+/** While texts are on: the cues with no text, too close for one or with no credits left for it, and those whose text waits for credits. */
 export function noTexts(
   cues: CueTexts['cues'],
   at: string,
-): { tooClose: NoText[]; noCredits: string[] } {
+): { tooClose: NoText[]; noCredits: string[]; waiting: CueTexts['cues'] } {
   return {
     tooClose: cues
       .filter((one) => (one.text == null || one.text === 'none') && !farEnough(at, one.startsAt))
       .map((one) => ({ title: one.title, n: minutesUntil(at, one.startsAt) })),
     noCredits: cues.filter((one) => one.text === 'uncovered').map((one) => one.title),
+    waiting: cues.filter((one) => one.text === 'waiting'),
   };
+}
+
+/** The cues ahead whose text started waiting for credits, or got them back, since the last answer (sc-201663), in running order. */
+export function creditChanges(
+  was: CueTexts['cues'],
+  now: CueTexts['cues'],
+): { title: string; waits: boolean }[] {
+  return now.flatMap(({ id, title, text }) => {
+    const waited = was.some((one) => one.id === id && one.text === 'waiting');
+    const waits = text === 'waiting';
+
+    return waits !== waited ? [{ title, waits }] : [];
+  });
 }
 
 export type Refusal =

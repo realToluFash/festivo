@@ -31,6 +31,7 @@ import { TextAction } from '../../components/Summary.tsx';
 import { DeliveryMark, MessageGlyph } from './MessageMarks.tsx';
 import {
   type Draft,
+  headNamesOf,
   MESSAGE_MOST,
   type NoticeCost,
   SUBJECT_MOST,
@@ -43,7 +44,7 @@ import { formatCount, piecesOf } from './MessagesSample.ts';
 import { fieldHint, typedBraces } from './PreviewModel.ts';
 import { PW } from './PreviewWords.ts';
 import { keepWhole, outsideToken, tokenText } from './TokenText.ts';
-import { ChannelReach, InsteadLine } from './WhatsAppParts.tsx';
+import { ChannelReach, InsteadLine, SmsNames } from './WhatsAppParts.tsx';
 import { CHANNEL_IN_LINE, CHANNEL_WORD, type ChannelKey, W, say } from './MessagesWords.ts';
 
 const INK2 = tokens.colorInkSecondary;
@@ -127,6 +128,7 @@ export function ToHead({
   draft,
   picking,
   locked = false,
+  held = false,
   toRef,
   onTo,
   onChannel,
@@ -134,6 +136,7 @@ export function ToHead({
   draft: Draft;
   picking: boolean;
   locked?: boolean;
+  held?: boolean;
   toRef?: Ref<ViewInstance> | undefined;
   onTo: () => void;
   onChannel: (key: ChannelKey) => void;
@@ -161,7 +164,14 @@ export function ToHead({
     <View style={styles.head}>
       <View style={styles.headRow}>
         {toWord}
-        <ToChip ref={toRef} text={draftChip(draft)} toWord={W.to} onPress={onTo} open={picking} />
+        <ToChip
+          ref={toRef}
+          text={draftChip(draft)}
+          toWord={W.to}
+          onPress={onTo}
+          off={held}
+          open={picking}
+        />
         {matchesNobody(draft) && (
           <View style={styles.nobody} testID="messages.nobody">
             <Glyph name="info" size={15} ink={INK2} weight={2.2} />
@@ -187,6 +197,7 @@ export function ToHead({
               channel={key}
               on={draft.channels[key]}
               onPress={() => onChannel(key)}
+              off={held}
               testID={`messages.channel.${key}`}
             />
           ))}
@@ -195,6 +206,7 @@ export function ToHead({
       {draft.channels.sms && !matchesNobody(draft) && (
         <ChannelReach channel="sms" line={lines.sms} />
       )}
+      <SmsNames names={headNamesOf(draft)} />
       {draft.channels.wa && <ChannelReach channel="wa" line={lines.wa} />}
       {instead != null && <InsteadLine line={instead} />}
     </View>

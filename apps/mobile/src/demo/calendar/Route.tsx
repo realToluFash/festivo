@@ -1,5 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { type ReactNode, useCallback, useMemo, useState } from 'react';
+import { I18nextProvider } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -8,22 +9,27 @@ import type { Tell } from '../../components/TodayParts.tsx';
 import { useLayout } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { OrgSwitcherProvider } from '../OrgSwitcher.tsx';
-import { switcherStateOf } from '../OrgSwitcherModel.ts';
+import { type Place, switcherStateOf } from '../OrgSwitcherModel.ts';
 import { useCoverStatusBar } from '../Welcome.tsx';
 import { layoutOf } from '../../components/settingsShell.ts';
 import { settingsHref } from '../settings/Route.tsx';
+import { useKeptUnder } from '../useKeptUnder.ts';
 import { lookingAs } from '../settings/sample.ts';
-import { calendarStateOf } from './CalendarModel.ts';
-import { CalendarPage } from './CalendarPage.tsx';
+import { placesOf } from './calendarPlaces.ts';
+import { CalendarScreen } from './CalendarScreen.tsx';
+import { languageOf, speechIn } from './calendarSpeech.ts';
+import { stateNamed } from './calendarStates.ts';
 import { type Shell, ShellContext, type ShellSection } from '../../components/settingsShell.ts';
 import { PageToast } from '../../components/Summary.tsx';
 
 /** The Calendar on sample data, in the tabs' shell: Today, Events and Settings a tab away. */
 export function CalendarShell({
   switcher,
+  places = null,
   children,
 }: {
   switcher?: string | undefined;
+  places?: readonly Place[] | null;
   children: ReactNode;
 }) {
   const layout = layoutOf(useLayout().kind);
@@ -64,7 +70,7 @@ export function CalendarShell({
 
   return (
     <ShellContext.Provider value={shell}>
-      <OrgSwitcherProvider state={switcherStateOf(switcher)} tell={tell}>
+      <OrgSwitcherProvider state={switcherStateOf(switcher)} places={places} tell={tell}>
         <View style={styles.fill}>
           {children}
           {told != null && (
@@ -84,15 +90,27 @@ export function CalendarShell({
   );
 }
 
-/** /demo/calendar: weeks as lanes, with ?state= for each of its states. */
+/** /demo/calendar, with ?state= for each of its states and ?words= for their language. */
 export function CalendarRoute() {
-  const params = useLocalSearchParams<{ state?: string; switcher?: string }>();
-  const state = calendarStateOf(params.state);
+  const params = useLocalSearchParams<{
+    state?: string;
+    words?: string;
+    switcher?: string;
+    n?: string;
+  }>();
+  const state = stateNamed(params.state);
+  const language = languageOf(params.words);
+  useKeptUnder();
 
   return (
-    <CalendarShell key={`${state ?? ''}:${params.switcher ?? ''}`} switcher={params.switcher}>
-      <CalendarPage state={state} />
-    </CalendarShell>
+    <I18nextProvider
+      key={`${state}.${language}.${params.switcher ?? ''}.${params.n ?? ''}`}
+      i18n={speechIn(language).i18n}
+    >
+      <CalendarShell switcher={params.switcher} places={placesOf(state)}>
+        <CalendarScreen state={state} language={language} />
+      </CalendarShell>
+    </I18nextProvider>
   );
 }
 

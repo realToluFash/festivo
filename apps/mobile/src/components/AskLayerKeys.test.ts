@@ -14,7 +14,7 @@ describe('an ask lowers the keys and gives them back only when it is kept (sc-10
 
   it('gives them back as it closes once Keep editing or the escape was used, and not when its verb was pressed or something else closed it', () => {
     expect(source).toMatch(
-      /return \(\) => \{\s*const field = giveKeysBack\(kept\.current && !confirmed\.current\);/u,
+      /return \(\) => \{\s*const field = leaveQuestion\(giveKeysBack, kept\.current && !confirmed\.current, goes\);/u,
     );
     expect(source).toMatch(/confirmed\.current = true;\s*onConfirm\?\.\(sendingSaid\)/u);
   });

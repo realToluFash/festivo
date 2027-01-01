@@ -2,6 +2,8 @@ import { createElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
+import { tokens } from '../theme/tokens.ts';
+
 interface Drawn {
   children?: ReactNode;
   size?: number;
@@ -9,7 +11,12 @@ interface Drawn {
   onLayout?: (event: { nativeEvent: { layout: { width: number } } }) => void;
 }
 
-const drawn = vi.hoisted(() => ({ texts: [] as Drawn[], width: 320, windowWidth: 320 }));
+const drawn = vi.hoisted(() => ({
+  texts: [] as Drawn[],
+  shapes: [] as { shape: string; props: Record<string, unknown> }[],
+  width: 320,
+  windowWidth: 320,
+}));
 
 vi.mock('react-native', () => {
   const box = ({ children }: { children?: ReactNode }) => children ?? null;
@@ -27,7 +34,23 @@ vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaFrame: () => ({ x: 0, y: 0, width: drawn.width, height: 700 }),
   useSafeAreaInsets: () => ({ left: 0, right: 0, top: 0, bottom: 0 }),
 }));
-vi.mock('react-native-svg', () => ({ default: () => null }));
+vi.mock('react-native-svg', () => {
+  const record = (shape: string) => {
+    return ({ children, ...props }: { children?: ReactNode }) => {
+      drawn.shapes.push({ shape, props });
+      return children ?? null;
+    };
+  };
+
+  return {
+    default: record('Svg'),
+    Circle: record('Circle'),
+    Defs: record('Defs'),
+    LinearGradient: record('LinearGradient'),
+    Rect: record('Rect'),
+    Stop: record('Stop'),
+  };
+});
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('./Text.tsx', async () => {
   const react = await import('react');
@@ -52,7 +75,7 @@ vi.mock('./OrgPill.tsx', () => ({ OPENER: {} }));
 vi.mock('./todayShell.ts', () => ({}));
 vi.mock('./usePillFit.tsx', () => ({}));
 
-const { TabBar } = await import('./TodayCover.tsx');
+const { TabBar, TabBarFade } = await import('./TodayCover.tsx');
 
 const WORDS = ['Today', 'Convidados'];
 
@@ -94,5 +117,37 @@ describe('the phone’s tab bar from its first frame (sc-99214)', () => {
     expect(firstRender(700).labels).toEqual(WORDS.map(() => ({ size: 12, hidden: false })));
     // Turned back upright: the frame is here with the insets, the window's width is still the sideways one.
     expect(firstRender(320, 700).labels).toEqual(WORDS.map(() => ({ size: 10, hidden: false })));
+  });
+});
+
+describe('the fade under the phone’s tab bar (sc-201968)', () => {
+  function fade() {
+    drawn.shapes = [];
+    renderToStaticMarkup(createElement(TabBarFade));
+
+    return (shape: string) =>
+      drawn.shapes.filter((one) => one.shape === shape).map((one) => one.props);
+  }
+
+  it('stretches one fixed box over its width, since Android keeps a percentage’s first width', () => {
+    const drew = fade();
+    const [, , width, height] = String(drew('Svg')[0]?.viewBox).split(' ');
+
+    expect(drew('Svg')).toMatchObject([
+      { width: '100%', height: '100%', preserveAspectRatio: 'none' },
+    ]);
+    expect(drew('Rect')).toMatchObject([{ width, height }]);
+    expect(width).toMatch(/^\d+$/u);
+    expect(height).toMatch(/^\d+$/u);
+  });
+
+  it('runs down from clear to the card’s white at 0.62', () => {
+    const drew = fade();
+
+    expect(drew('LinearGradient')).toMatchObject([{ x1: '0', y1: '0', x2: '0', y2: '1' }]);
+    expect(drew('Stop')).toEqual([
+      { offset: '0', stopColor: tokens.colorCard, stopOpacity: 0 },
+      { offset: '0.62', stopColor: tokens.colorCard, stopOpacity: 1 },
+    ]);
   });
 });

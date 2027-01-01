@@ -12,6 +12,8 @@ export interface AssistantAsk {
   messages: readonly AssistantMessage[];
   resources: readonly string[];
   sessionId: string;
+  /** The uploaded file a `floor_plan` turn is about, as the upload named it (sc-3996). */
+  floorPlan?: string;
 }
 
 /** A chat's answer (AssistantController): `lookedAt` is exactly what the server read for the turn, and `references` names each guest reference that resolves for this person. */

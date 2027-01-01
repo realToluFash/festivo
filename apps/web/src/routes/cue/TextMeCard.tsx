@@ -15,6 +15,7 @@ import { api } from '../../api.ts';
 import { retryAfter } from '../../codeCheck.ts';
 import { type CodeStatus, codeRefusal, openingStatus } from '../../codeScreen.ts';
 import { Glyph } from '../../components/Glyph.tsx';
+import { PrivacyLink } from '../../components/PrivacyLink.tsx';
 import { currentLocale } from '../../i18n/index.ts';
 import { offButton } from '../../offButton.ts';
 import { offField } from '../../offField.ts';
@@ -23,6 +24,7 @@ import { useResendCountdown } from '../../resendCountdown.ts';
 import {
   type Refusal,
   type TextLine,
+  creditChanges,
   noTexts,
   numberRefusal,
   refusalOf,
@@ -45,8 +47,9 @@ interface Local {
   refusal: Refusal | null;
   press: Press | null;
   stopped: boolean;
-  kept: boolean;
-  cantSend: boolean;
+  left: boolean;
+  kept: 'stays' | 'stopped' | null;
+  refusedAt: number | null;
   sent: boolean;
   said: string;
 }
@@ -56,12 +59,15 @@ export function TextMeCard({
   token,
   texts,
   at,
+  askedAt,
   offline,
   onChanged,
 }: {
   token: string;
   texts: CueTexts;
   at: string;
+  /** When this device asked for `texts`: a refusal here stands until an answer asked for after it. */
+  askedAt: number;
   offline: boolean;
   onChanged: () => void;
 }) {
@@ -75,24 +81,91 @@ export function TextMeCard({
     refusal: null,
     press: null,
     stopped: false,
-    kept: false,
-    cantSend: false,
+    left: false,
+    kept: null,
+    refusedAt: null,
     sent: false,
     said: '',
   }));
   const [busy, setBusy] = useState(false);
   const focusNext = useRef<Focus | null>(null);
   const [whatsAppFirst, setWhatsAppFirst] = useState<boolean | null>(null);
+  const textMe = useRef<HTMLButtonElement>(null);
   const refs = {
     number: useRef<HTMLInputElement>(null),
     code: useRef<HTMLInputElement>(null),
     change: useRef<HTMLButtonElement>(null),
-    textMe: useRef<HTMLButtonElement>(null),
+    textMe,
     keep: useRef<HTMLButtonElement>(null),
   };
   const set = (next: Partial<Local>) => setLocal((was) => ({ ...was, ...next }));
   const host = texts.host ?? '';
   const line = textLine(texts.cues, at);
+  const isOn = texts.on != null;
+  const [wasOn, setWasOn] = useState(isOn);
+  const left = wasOn && !isOn ? local.kept === 'stays' : local.left;
+  const cantSend =
+    (texts.refused === 'credits' && !left) ||
+    (local.refusedAt != null && askedAt < local.refusedAt);
+  const [couldNotSend, setCouldNotSend] = useState(cantSend);
+  const cardFocused = useRef(false);
+  const [seen, setSeen] = useState(texts);
+  const [creditsSaid, setCreditsSaid] = useState('');
+
+  // The page can turn texts off without a press here: a STOP sent from the number (sc-206843).
+  if (wasOn !== isOn) {
+    setWasOn(isOn);
+    if (!isOn)
+      set({
+        stopped: true,
+        changing: false,
+        left,
+        kept: null,
+        refusedAt: null,
+        press: null,
+        said:
+          local.kept === 'stopped' && texts.refused === 'credits'
+            ? t('cueTexts.cantSend')
+            : t('cueTexts.stopped'),
+      });
+    else if (local.stopped) set({ stopped: false, said: '' });
+  }
+
+  // The code's own SMS can be refused for credits after the code step is showing; a number still being typed stays.
+  if (couldNotSend !== cantSend) {
+    setCouldNotSend(cantSend);
+    if (cantSend && !isOn && (!local.entering || local.sent))
+      set({ entering: false, sent: false, said: t('cueTexts.cantSend') });
+    else if (!cantSend)
+      setLocal((was) => (was.said === t('cueTexts.cantSend') ? { ...was, said: '' } : was));
+  }
+
+  // The right code for a new number sets aside every text's credits: Texts on says so, with no line for the credits.
+  if (seen !== texts) {
+    setSeen(texts);
+    const changes = seen.on == null || texts.on == null ? [] : creditChanges(seen.cues, texts.cues);
+    const moved =
+      changes.every(({ waits }) => !waits) &&
+      (busy || local.said === t('cueTexts.onSaid', { number: texts.on?.number ?? '' }));
+    if (changes.length > 0 && !moved) {
+      const said = changes
+        .map(({ title, waits }) => t(waits ? 'cueTexts.waiting' : 'cueTexts.funded', { title }))
+        .join(' ');
+      setCreditsSaid(said);
+      set({ said });
+    } else if (seen.cues.some(({ id }) => !texts.cues.some((one) => one.id === id)))
+      setLocal((was) => (was.said === creditsSaid ? { ...was, said: '' } : was));
+  }
+
+  const on = texts.on;
+  const code = cantSend || left ? null : texts.code;
+  const changing = local.changing || (code?.changing ?? false);
+
+  // A press is answered for the card as it is by then: a STOP during the wait leaves no number to keep.
+  const latest = useRef({ on, changing });
+  useEffect(() => {
+    latest.current = { on, changing };
+  }, [on, changing]);
 
   useEffect(() => {
     const target = focusNext.current == null ? null : refs[focusNext.current].current;
@@ -101,6 +174,12 @@ export function TextMeCard({
     focusNext.current = null;
     target.focus();
   });
+
+  // The button in focus may have gone with the texts, which leaves the focus nowhere.
+  useEffect(() => {
+    if (!isOn && cardFocused.current && document.activeElement === document.body)
+      textMe.current?.focus();
+  }, [isOn]);
 
   useEffect(() => {
     if (!local.entering || local.country === '') return;
@@ -117,9 +196,6 @@ export function TextMeCard({
   }, [local.entering, local.country, token]);
 
   if (line.kind === 'gone') return null;
-
-  const on = texts.on;
-  const changing = local.changing || (texts.code?.changing ?? false);
 
   async function press(
     request: (signal: AbortSignal) => Promise<void>,
@@ -143,16 +219,18 @@ export function TextMeCard({
     }
   }
 
-  function startEntering(again: boolean): void {
+  function startEntering(again: boolean, stopped = false): void {
     set({
       entering: true,
       changing: again,
+      stopped,
+      left: false,
       typed: '',
       numberLine: null,
       refusal: null,
       press: null,
-      kept: false,
-      cantSend: false,
+      kept: null,
+      refusedAt: null,
       sent: false,
       said: '',
     });
@@ -166,14 +244,18 @@ export function TextMeCard({
       numberLine: null,
       refusal: null,
       press: null,
-      kept: false,
+      left: on == null && texts.code != null,
+      kept: null,
     });
     focusNext.current = on == null ? 'textMe' : 'change';
-    if (texts.code != null)
-      void api
-        .keepCueTextNumber(token)
-        .catch(() => {})
-        .finally(onChanged);
+    if (texts.code != null) keepNumber();
+  }
+
+  function keepNumber(): void {
+    void api
+      .keepCueTextNumber(token)
+      .catch(() => {})
+      .finally(onChanged);
   }
 
   function sendCode(): void {
@@ -206,18 +288,29 @@ export function TextMeCard({
   function afterRefusal(refusal: Refusal | null, error: unknown): void {
     if (refusal == null) return set({ press: unanswered(error) ? 'noAnswer' : null });
     if (refusal === 'number') return set({ numberLine: numberRefusal(error), press: null });
-    if (refusal === 'kept' || (refusal === 'credits' && changing)) {
+    const now = latest.current;
+    if (now.on != null && (refusal === 'kept' || (refusal === 'credits' && now.changing))) {
       set({
         entering: false,
-        kept: true,
+        kept: refusal === 'kept' ? 'stays' : 'stopped',
         press: null,
-        said: t('cueTexts.kept', { number: on?.number ?? '' }),
+        said: t('cueTexts.kept', { number: now.on.number }),
       });
       focusNext.current = 'keep';
+      // Said here, so a later STOP goes to Stopped; with no number on at the server, the refusal stands.
+      if (refusal === 'kept') keepNumber();
       return;
     }
-    if (refusal === 'credits')
-      return set({ entering: false, cantSend: true, press: null, said: t('cueTexts.cantSend') });
+    if (refusal === 'credits' || refusal === 'kept')
+      return set({
+        entering: false,
+        changing: false,
+        sent: false,
+        typed: '',
+        refusedAt: Date.now(),
+        press: null,
+        said: t('cueTexts.cantSend'),
+      });
     if (refusal === 'soon') return set({ entering: false, press: null });
 
     set({ entering: true, sent: false, refusal, numberLine: null, press: null });
@@ -247,12 +340,17 @@ export function TextMeCard({
         {local.press === 'offline' ? t('cueTexts.offline') : t('cueTexts.noAnswer')}
       </p>
     );
-  const { tooClose, noCredits } = noTexts(texts.cues, at);
-  const cantSend = texts.refused === 'credits' || local.cantSend;
+  const { tooClose, noCredits, waiting } = noTexts(texts.cues, at);
+  const stoppedLine = local.stopped && (
+    <p className="tm-text tm-aside">
+      <Glyph name="slash" size={22} weight={2.2} />
+      {t('cueTexts.stopped')}
+    </p>
+  );
 
   let body: ReactNode;
   let showsUnreachable = false;
-  if (local.kept)
+  if (local.kept != null)
     body = (
       <>
         <Head icon="phone" title={t('cueTexts.changeNumber')} />
@@ -269,9 +367,10 @@ export function TextMeCard({
         </div>
       </>
     );
-  else if (local.entering && !(local.sent && texts.code != null))
+  else if (local.entering && !(local.sent && code != null))
     body = (
       <>
+        {stoppedLine}
         {changing ? (
           <Head icon="phone" title={t('cueTexts.changeNumber')} />
         ) : (
@@ -291,30 +390,32 @@ export function TextMeCard({
         />
       </>
     );
-  else if (texts.code?.unreachable === true) {
+  else if (code?.unreachable === true) {
     showsUnreachable = true;
     body = (
       <>
+        {stoppedLine}
         <Head icon="phone" title={changing ? t('cueTexts.changeNumber') : t('cueTexts.offer')} />
-        <Refused message={t('cueTexts.unreachable', { number: texts.code.number })} alert />
+        <Refused message={t('cueTexts.unreachable', { number: code.number })} alert />
         <div className="tm-acts">
           <button
             className="button button-primary tm-button tm-primary"
             type="button"
-            onClick={() => startEntering(changing)}
+            onClick={() => startEntering(changing, local.stopped)}
           >
             {t('verifyPhone.changeIt')}
           </button>
         </div>
       </>
     );
-  } else if (texts.code != null)
+  } else if (code != null)
     body = (
       <>
+        {stoppedLine}
         <Head icon="phone" title={changing ? t('cueTexts.changeNumber') : t('cueTexts.offer')} />
         <CodeStep
-          key={texts.code.expiresAt}
-          code={texts.code}
+          key={code.expiresAt}
+          code={code}
           changing={changing}
           field={refs.code}
           busy={busy}
@@ -328,7 +429,7 @@ export function TextMeCard({
                   changing: false,
                   entering: false,
                   sent: false,
-                  said: t('cueTexts.onSaid', { number: texts.code?.number ?? '' }),
+                  said: t('cueTexts.onSaid', { number: code?.number ?? '' }),
                 });
                 focusNext.current = 'change';
               },
@@ -358,7 +459,7 @@ export function TextMeCard({
               },
             )
           }
-          onChange={() => startEntering(changing)}
+          onChange={() => startEntering(changing, local.stopped)}
         />
       </>
     );
@@ -378,10 +479,10 @@ export function TextMeCard({
           ...tooClose.map((one) => t('cueTexts.tooClose', { title: one.title, count: one.n })),
           ...noCredits.map((title) => t('cueTexts.noCredits', { title })),
         ].map((said) => (
-          <p key={said} className="tm-text tm-aside" dir="auto">
-            <Glyph name="clock" size={22} weight={2.2} />
-            {said}
-          </p>
+          <Aside key={said} said={said} />
+        ))}
+        {waiting.map(({ id, title }) => (
+          <Aside key={id} said={t('cueTexts.waiting', { title })} />
         ))}
         <div className="tm-acts">
           <button
@@ -413,12 +514,7 @@ export function TextMeCard({
           <Head icon="clock" title={t('cueTexts.soon', { count: line.n })} />
         ) : (
           <>
-            {local.stopped && (
-              <p className="tm-text tm-aside">
-                <Glyph name="slash" size={22} weight={2.2} />
-                {t('cueTexts.stopped')}
-              </p>
-            )}
+            {stoppedLine}
             <Head icon="phone" title={t('cueTexts.offer')} />
           </>
         )}
@@ -431,25 +527,46 @@ export function TextMeCard({
           </p>
         )}
         {!cantSend && line.kind === 'offer' && (
-          <button
-            ref={refs.textMe}
-            className="button button-primary tm-button tm-primary"
-            type="button"
-            onClick={() => startEntering(false)}
-          >
-            {t('cueTexts.textMe')}
-          </button>
+          <>
+            <button
+              ref={refs.textMe}
+              className="button button-primary tm-button tm-primary"
+              type="button"
+              onClick={() => startEntering(false)}
+            >
+              {t('cueTexts.textMe')}
+            </button>
+            <PrivacyLink className="is-card" />
+          </>
         )}
       </>
     );
 
   return (
-    <section className="tm-card" aria-labelledby="tm-h">
+    <section
+      className="tm-card"
+      aria-labelledby="tm-h"
+      onFocus={() => {
+        cardFocused.current = true;
+      }}
+      onBlur={() => {
+        cardFocused.current = false;
+      }}
+    >
       <p className="tm-said" role="status">
-        {showsUnreachable ? '' : local.said}
+        {showsUnreachable && local.said !== t('cueTexts.stopped') ? '' : local.said}
       </p>
       {body}
     </section>
+  );
+}
+
+function Aside({ said }: { said: string }) {
+  return (
+    <p className="tm-text tm-aside" dir="auto">
+      <Glyph name="clock" size={22} weight={2.2} />
+      {said}
+    </p>
   );
 }
 
@@ -575,7 +692,7 @@ function NumberForm({
           </p>
         )}
       </div>
-      <div className="tm-acts">
+      <div className="tm-acts is-stacked">
         <button
           className="button button-primary tm-button tm-primary"
           type="submit"
@@ -584,6 +701,7 @@ function NumberForm({
         >
           {busy ? t('cueTexts.sending') : t('cueTexts.sendCode')}
         </button>
+        <PrivacyLink className="is-card" />
         <button
           className="button button-secondary tm-button"
           type="button"

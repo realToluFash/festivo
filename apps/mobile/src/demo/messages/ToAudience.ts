@@ -19,6 +19,8 @@ import {
   TAKEN_NAME,
   folded,
   idOf,
+  pickables,
+  pickedOf,
 } from './ToSample.ts';
 import { CHW, TW, filled, guests } from './ToWords.ts';
 
@@ -341,9 +343,9 @@ export function flagWord(flag: Flag): string {
 
 export function matching(typed: string, addresses: boolean): readonly Pickable[] {
   const looked = folded(typed);
-  if (looked === '') return PICKABLE;
+  if (looked === '') return pickables();
 
-  return PICKABLE.filter(
+  return pickables().filter(
     (guest) =>
       folded(guest.name).includes(looked) ||
       (addresses && guest.email != null && folded(guest.email).includes(looked)),
@@ -379,17 +381,18 @@ export function chooseOpening(
     : { audience, first: 'retry' };
 }
 
-export type Reached = Pick<SampleGuest, 'name' | 'email' | 'mobile'>;
+export type Reached = Pick<SampleGuest, 'name' | 'email' | 'mobile'> &
+  Pick<Pickable, 'country' | 'stopped'>;
 
 export function resolvedOf(audience: Audience, book: Book): readonly Reached[] {
   if (audience.kind === 'all') return POPULATION;
   if (audience.pick === 'chosen') {
-    const ids = new Set(chosenOf(audience));
-
-    return PICKABLE.filter((one) => ids.has(one.id)).map((one) => ({
+    return pickedOf(chosenOf(audience)).map((one) => ({
       name: one.name,
       email: one.email != null,
       mobile: one.mobile,
+      ...(one.country == null ? {} : { country: one.country }),
+      ...(one.stopped === true ? { stopped: true } : {}),
     }));
   }
 

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,7 +7,13 @@ import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 import { PASSKEY_WORDS as P, SAVE_WORDS } from './passkeys.ts';
 import { SAMPLE, TRIES } from './rules.ts';
-import { DEVICES, NEW_PASSWORD, SECURITY_STATES, WEB_MOMENTS } from './security.ts';
+import {
+  DEVICES,
+  FACTOR_LOADING_MS,
+  NEW_PASSWORD,
+  SECURITY_STATES,
+  WEB_MOMENTS,
+} from './security.ts';
 
 const tested = config();
 const WAIT = { timeout: 3000 };
@@ -61,6 +67,7 @@ describe('Security at a desk (sc-30223)', () => {
     });
   });
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
     Reflect.deleteProperty(navigator, 'clipboard');
   });
@@ -111,13 +118,13 @@ describe('Security at a desk (sc-30223)', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
-  it('opens every state and moment the demo home links', async () => {
-    for (const state of [...SECURITY_STATES, ...WEB_MOMENTS]) {
-      const { view } = await security(`/demo/settings/security?state=${state}`);
+  it.each([...SECURITY_STATES, ...WEB_MOMENTS])(
+    'opens every state and moment the demo home links: %s',
+    async (state) => {
+      await security(`/demo/settings/security?state=${state}`);
       expect(screen.getByRole('heading', { level: 1, name: 'Security' }), state).toBeDefined();
-      view.unmount();
-    }
-  });
+    },
+  );
 
   it('saves nothing before Save, and asks before a typed password is thrown away', async () => {
     await security('/demo/settings/security');
@@ -164,6 +171,25 @@ describe('Security at a desk (sc-30223)', () => {
     fireEvent.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('changes a password with nothing leading to a reset while the site is in preview (sc-202137)', async () => {
+    await security('/demo/settings/security?state=previewChangeWrong');
+    await within(dialog()).findByText('That is not your current password. Try again.', {}, WAIT);
+    expect(document.activeElement).toBe(within(dialog()).getByLabelText('Current password'));
+    expect(within(dialog()).queryByRole('button', { name: 'Forgot it?' })).toBeNull();
+    expect(dialog().textContent).not.toMatch(/reset/iu);
+
+    type('Current password', SAMPLE.password);
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Save' }));
+    await screen.findByText(
+      'Password changed. Your 2 other devices are signed out.',
+      undefined,
+      WAIT,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Password/ }));
+    expect(within(dialog()).queryByRole('button', { name: 'Forgot it?' })).toBeNull();
   });
 
   it('unlinks after its Ask and a proof, then links without asking again inside 5 minutes', async () => {
@@ -424,6 +450,7 @@ describe('Security at a desk (sc-30223)', () => {
   });
 
   it('leaves focus where the user moved it when the card arrives', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     await security('/demo/settings/security?state=factorLoadingSignedOut');
     const line = screen.getByText('Soirely app on iPhone is signed out.');
     expect(document.activeElement).toBe(line);
@@ -432,11 +459,11 @@ describe('Security at a desk (sc-30223)', () => {
     title.setAttribute('tabindex', '-1');
     title.focus();
 
-    expect(
-      await screen.findByText('Two-factor is on', undefined, { timeout: 10_000 }),
-    ).toBeDefined();
+    expect(screen.queryByText('Two-factor is on')).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(FACTOR_LOADING_MS));
+    expect(screen.getByText('Two-factor is on')).toBeDefined();
     expect(document.activeElement).toBe(title);
-  }, 15_000);
+  });
 
   it('lists passkeys newest first, each with a shape and a word, and stops at ten with the line (sc-86885)', async () => {
     await security('/demo/settings/security?state=bothFactors');

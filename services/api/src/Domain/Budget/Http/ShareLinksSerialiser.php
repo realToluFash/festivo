@@ -11,6 +11,7 @@ use App\Entity\BudgetShareLink;
 use App\Entity\Event;
 use App\Entity\Payer;
 use App\Enum\CostCategory;
+use App\Locale\FormerMember;
 use App\Repository\BudgetLineRepository;
 use App\Repository\BudgetShareLinkRepository;
 use App\Repository\PayerRepository;
@@ -30,6 +31,7 @@ final readonly class ShareLinksSerialiser
         private BudgetLineRepository $budgetLineRepository,
         private PayerRepository $payerRepository,
         private ClockInterface $clock,
+        private FormerMember $formerMember,
     ) {
     }
 
@@ -47,18 +49,18 @@ final readonly class ShareLinksSerialiser
                 static fn (CostCategory $category): string => $category->value,
             ),
             'payers' => Vec\map($this->payerRepository->findOnEvent($event), static fn (Payer $payer): array => ['id' => $payer->getId()->toRfc4122(), 'name' => $payer->getName()]),
-            'links' => Vec\map($this->budgetShareLinkRepository->findOnEvent($event), static fn (BudgetShareLink $link): array => self::link($link, $today)),
+            'links' => Vec\map($this->budgetShareLinkRepository->findOnEvent($event), fn (BudgetShareLink $link): array => $this->link($link, $today)),
         ];
     }
 
     /** @return ShareLinkRead */
     public function one(BudgetShareLink $link): array
     {
-        return self::link($link, PaymentReminders::today($link->getEvent(), $this->clock->now()));
+        return $this->link($link, PaymentReminders::today($link->getEvent(), $this->clock->now()));
     }
 
     /** @return ShareLinkRead */
-    private static function link(BudgetShareLink $link, string $today): array
+    private function link(BudgetShareLink $link, string $today): array
     {
         $payer = $link->getPayer();
 
@@ -71,7 +73,7 @@ final readonly class ShareLinksSerialiser
             'passphrase' => null !== $link->getPassphraseHash(),
             'opens' => $link->getOpens(),
             'lastOpenedAt' => $link->getLastOpenedAt()?->format(\DATE_ATOM),
-            'createdBy' => $link->getCreatedByName(),
+            'createdBy' => $this->formerMember->named($link->getCreatedByName()) ?? '',
             'createdAt' => $link->getCreatedAt()->format(\DATE_ATOM),
             'revokedAt' => $link->getRevokedAt()?->format(\DATE_ATOM),
             'live' => ShareLinkRules::opens($link, $today),

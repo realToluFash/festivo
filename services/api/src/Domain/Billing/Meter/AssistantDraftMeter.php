@@ -6,11 +6,13 @@ namespace App\Domain\Billing\Meter;
 
 use App\AI\Exception\DraftingOff;
 use App\AI\Interfaces\DraftMeterInterface;
+use App\AI\Model\DraftCharge;
 use App\AI\Model\Drafting;
 use App\Domain\Billing\Catalogue\Catalogue;
 use App\Domain\Billing\Meter\Exception\ReservationRefused;
 use App\Domain\Billing\Meter\Model\MeteredUse;
 use App\Enum\UsageKind;
+use App\Enum\UsageLine;
 use App\Repository\SubscriptionRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ManagerRegistry;
@@ -49,18 +51,20 @@ final readonly class AssistantDraftMeter implements DraftMeterInterface
         );
     }
 
-    public function hold(Uuid $organisationId): Uuid
+    public function hold(Uuid $organisationId, UsageLine $line = UsageLine::Other): Uuid
     {
         try {
-            return $this->usageMeter->reserve($organisationId, self::draft())->reservationId;
+            return $this->usageMeter->reserve($organisationId, self::draft($line))->reservationId;
         } catch (ReservationRefused $e) {
             throw new DraftingOff($this->drafting($organisationId)->backOn(), $e);
         }
     }
 
-    public function charge(Uuid $holdId, Uuid $interactionId): Uuid
+    public function charge(Uuid $holdId, Uuid $interactionId): DraftCharge
     {
-        return $this->usageMeter->settle($holdId, $interactionId->toRfc4122(), self::draft())->getId();
+        $record = $this->usageMeter->settle($holdId, $interactionId->toRfc4122(), self::draft());
+
+        return new DraftCharge($record->getId(), $record->getCreditsTaken(), $record->getIncludedQuantity() > 0);
     }
 
     /** A tool that failed its flush closed the manager, which is opened again to give the hold back. */
@@ -73,8 +77,8 @@ final readonly class AssistantDraftMeter implements DraftMeterInterface
         $this->usageMeter->release($holdId);
     }
 
-    private static function draft(): MeteredUse
+    private static function draft(UsageLine $line = UsageLine::Other): MeteredUse
     {
-        return new MeteredUse(UsageKind::AiRequest);
+        return new MeteredUse(UsageKind::AiRequest, line: $line);
     }
 }

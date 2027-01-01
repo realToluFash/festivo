@@ -24,7 +24,7 @@ import { dateLocale } from '../../../i18n/index.ts';
 import { refusalWords as stoppedRefusalWords, useMessagesStop } from '../../../messagesStopped.ts';
 import { NightLead, NightShift } from '../../public/MyNight.tsx';
 import { headingOf, weekdayOf } from '../../public/myNight.ts';
-import { StationSelect } from './StationsArea.tsx';
+import { StationSelect } from './StationSelect.tsx';
 import { NoticeLines, ReminderCard, UnreachableWord } from './Notices.tsx';
 import { SmsWait } from './MessagesChannels.tsx';
 import { WaysPast } from './MessagesWaysPast.tsx';

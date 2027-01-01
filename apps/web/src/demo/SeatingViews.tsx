@@ -32,7 +32,9 @@ import {
   turn,
   usable,
 } from './seating.ts';
+import { AccessRequests } from './SeatingRequests.tsx';
 import { useSeating } from './seatingContext.ts';
+import { requestOf } from './seatingRequests.ts';
 import { type ListTab, MOVING } from './seatingSeed.ts';
 import { TextAction } from '../components/SettingsParts.tsx';
 import { ShapeTile, Swatch } from './SeatingPanel.tsx';
@@ -467,6 +469,10 @@ export function ListView() {
                     const who = chair.state === 'taken' ? (chair.who ?? null) : null;
                     const on = ui.moving?.table === item.id && ui.moving.chair === index;
                     const word = chairWord(chair);
+                    const asked =
+                      who != null && requestOf(ui, who) != null
+                        ? `st-asked-${item.id}-${index}`
+                        : undefined;
 
                     return (
                       <tr key={index} className="st-chair-row">
@@ -481,6 +487,7 @@ export function ListView() {
                                 type="button"
                                 className={on ? 'st-chair-pick is-on' : 'st-chair-pick'}
                                 aria-pressed={on}
+                                aria-describedby={asked}
                                 data-chair={`${item.id}:${index}`}
                                 onClick={() => pickSeated(item.id, index)}
                               >
@@ -499,6 +506,9 @@ export function ListView() {
                             <Whos choices={marks.filter((one) => one.seat === index)} />
                             <span className="desk-unseen">{seatChosenWords(marks, index)}</span>
                           </span>
+                          {asked != null && who != null && (
+                            <AccessRequests id={asked} people={[who]} at="chair" />
+                          )}
                         </td>
                         <td>
                           {chair.state === 'empty' && picking && (

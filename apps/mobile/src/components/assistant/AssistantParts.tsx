@@ -25,9 +25,9 @@ import {
   type TextInputInstance,
   View,
   type ViewInstance,
-  useWindowDimensions,
 } from 'react-native';
 
+import { useWindowDimensions } from '../../layout/useWindowDimensions.ts';
 import { dateLocale } from '../../i18n/index.ts';
 import {
   areaActions,
@@ -99,6 +99,7 @@ export function AssistantButton({
       height={tokens.sizeHit}
       grows
       fitWidth={measure ? null : fitWidth}
+      focusable={!measure}
       {...(measure
         ? {}
         : { onPress: () => assistant.setOpen(!assistant.open), testID: 'assistant.button' })}

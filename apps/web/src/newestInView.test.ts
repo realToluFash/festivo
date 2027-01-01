@@ -289,4 +289,48 @@ describe('A stream that marks where each new item starts (sc-149332)', () => {
 
     expect(list.scrollTop).toBe(3600);
   });
+
+  function countingBefore() {
+    const pane = marked([[0, 'm_1'], [1000, 'm_2'], [1040]], 1400);
+    const countdown = document.createElement('div');
+    countdown.dataset.newestEnd = '';
+    pane.list.lastElementChild?.append(countdown);
+    const check = () => {
+      pane.grow(2100);
+      pane.add(1400);
+      (pane.list.lastElementChild as HTMLElement).dataset.newest = 'resend';
+    };
+
+    return { ...pane, countdown, check };
+  }
+
+  it('opens at the start of a check drawn after a message still counting down, and stays there when the countdown goes (sc-207881)', async () => {
+    const { list, countdown, check } = countingBefore();
+    check();
+
+    newestMarkedInView(list);
+    expect(list.scrollTop).toBe(1400);
+
+    list.dispatchEvent(new Event('scroll'));
+    countdown.replaceWith('Sending…');
+    await settle();
+
+    expect(list.scrollTop).toBe(1400);
+  });
+
+  it('moves from a countdown at the foot to the start of a check added after it, and back to the foot when it closes (sc-207881)', async () => {
+    const { list, grow, check } = countingBefore();
+
+    newestMarkedInView(list);
+    expect(list.scrollTop).toBe(800);
+
+    check();
+    await settle();
+    expect(list.scrollTop).toBe(1400);
+
+    list.lastElementChild?.remove();
+    grow(1400);
+    await settle();
+    expect(list.scrollTop).toBe(800);
+  });
 });

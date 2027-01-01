@@ -112,6 +112,7 @@ describe('coverRow', () => {
       title: 'eventPage.yourPhoto',
       line: `eventPage.coverLine ${JSON.stringify({ showing: 'eventCover.showing_top' })}`,
     });
+    expect(coverRow({ ...cover, guestsCanOpen: true }, t).line).toBe('eventCover.rowGuestsCanOpen');
   });
 });
 

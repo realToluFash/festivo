@@ -49,6 +49,7 @@ import {
   nearestFree,
   nextName,
   overlap,
+  overlapsCorners,
   percentOf,
   percentWritten,
   planCounts,
@@ -63,6 +64,7 @@ import {
   readingOrder,
   reshaped,
   sampleItems,
+  turn,
   samplePlan,
   sampleTray,
   unsureLeft,
@@ -407,6 +409,55 @@ describe('moving and overlapping (sc-5028)', () => {
     expect(keepsClear({ ...placed, x: 1260, y: 900 }, [one])).toBe(false);
   });
 
+  it('measures an outline as it measures a table of the same shape', () => {
+    const items = sampleItems();
+    const box = { ...items.find((item) => item.kind === 'rect')!, rot: 30 };
+    const [ex, ey] = extent(box);
+    const outlineAt = (x: number, y: number) =>
+      (
+        [
+          [-ex, -ey],
+          [ex, -ey],
+          [ex, ey],
+          [-ex, ey],
+        ] as const
+      ).map((corner) => {
+        const [cx, cy] = turn(corner, box.rot);
+
+        return [x + cx, y + cy] as const;
+      });
+    const seen = new Set<boolean>();
+
+    for (const item of items)
+      for (let x = item.x - 400; x <= item.x + 400; x += 37)
+        for (let y = item.y - 400; y <= item.y + 400; y += 37) {
+          const both = overlap(item, { ...box, x, y });
+
+          seen.add(both);
+          expect(overlapsCorners(item, outlineAt(x, y)), `${item.name} ${x} ${y}`).toBe(both);
+        }
+    expect(seen.size).toBe(2);
+  });
+
+  it('takes a round table as its exact circle beside an outline', () => {
+    const round = sampleItems().find((item) => item.kind === 'round')!;
+    const [r] = extent(round);
+    const wallAt = (gap: number) => {
+      const x = round.x + r + gap;
+
+      return [
+        [x, round.y - 10],
+        [x + 20, round.y - 10],
+        [x + 20, round.y + 10],
+        [x, round.y + 10],
+      ] as const;
+    };
+
+    expect(overlapsCorners(round, wallAt(-1.1))).toBe(true);
+    expect(overlapsCorners(round, wallAt(-0.9))).toBe(false);
+    expect(overlapsCorners(round, wallAt(-r - 5))).toBe(true);
+  });
+
   it('falls back to no overlap when nothing keeps the clearance', () => {
     const room = { name: 'Box', w: 140, l: 60 };
     const one = { ...newItem('single', [], [30, 30]), x: 30, y: 30 };
@@ -613,10 +664,10 @@ describe('dates on paper (sc-4024)', () => {
 });
 
 describe('the states (§6)', () => {
-  it('links every state from the demo’s home, in eighteen groups', () => {
+  it('links every state from the demo’s home, in nineteen groups', () => {
     const links = SEATING_PAGES.flatMap((page) => page.states);
 
-    expect(SEATING_PAGES).toHaveLength(18);
+    expect(SEATING_PAGES).toHaveLength(19);
     expect(links).toHaveLength(SEATING_STATES.length);
     expect(links[0]?.to).toBe('/demo/events/evt-wed-4/seating');
   });
@@ -702,7 +753,7 @@ describe('a chair’s marks on a Tables card (sc-139836)', () => {
 });
 
 describe('the guests a deleted or emptied item frees', () => {
-  it('sends each taken chair back to Without a seat on their own, coming, and skips held or empty chairs', () => {
+  it('sends each taken chair back to Without a seat on their own, coming, a held chair’s companion too, and skips empty chairs', () => {
     const table: Item = {
       ...newItem('round', [], [0, 0]),
       chairs: [
@@ -710,12 +761,27 @@ describe('the guests a deleted or emptied item frees', () => {
         { state: 'held', who: 'Musa Bello' },
         { state: 'empty' },
         { state: 'taken', who: 'Kofi Mensah' },
+        { state: 'held' },
       ],
     };
 
     expect(freedFrom([table])).toEqual([
       { id: 'back-Ines Duarte', name: 'Ines Duarte', companions: [], group: null, reply: 'coming' },
+      {
+        id: `back-${table.id}-1`,
+        name: 'Musa Bello',
+        companions: [],
+        group: null,
+        reply: 'coming',
+      },
       { id: 'back-Kofi Mensah', name: 'Kofi Mensah', companions: [], group: null, reply: 'coming' },
+      {
+        id: `back-${table.id}-4`,
+        name: 'Guest of Kofi Mensah',
+        companions: [],
+        group: null,
+        reply: 'coming',
+      },
     ]);
   });
 });

@@ -2,14 +2,17 @@ import { forgetCountdowns } from '@soirely/domain';
 import { realtimeTopic } from '@soirely/api-client';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import i18next from 'i18next';
+import { Profiler, Suspense, use, type ProfilerOnRenderCallback } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { RouterProvider, createMemoryRouter, parsePath } from 'react-router';
+import { RouterProvider, createMemoryRouter, parsePath, useLocation } from 'react-router';
 
+import { api } from '../../../api.ts';
 import { meshFor } from '../../../mesh.ts';
 import { __setSessionState, type Session } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
 import { routes } from '../../index.tsx';
 import { ONE_PANE } from '../../../phoneWidth.ts';
+import { forgetConversations } from './assistantConversation.ts';
 import { sharedDraftNow, takeWaiting, waitInMessages } from './messageDraftStore.ts';
 
 const hub = vi.hoisted(() => ({ heard: new Map<string, (data: unknown) => void>() }));
@@ -293,11 +296,21 @@ function lineIn(group: string, bold: string): string | null | undefined {
 
 let router: ReturnType<typeof createMemoryRouter>;
 
+type WaitForRoute = (pathname: string) => Promise<void> | undefined;
+
+function RouteRenderGate({ waitForRoute }: { waitForRoute: WaitForRoute }) {
+  const pending = waitForRoute(useLocation().pathname);
+  if (pending != null) use(pending);
+  return null;
+}
+
 function onMessages(
   answers: Record<string, Answer> = {},
   event: Record<string, unknown> = {},
   arriving: unknown = null,
   pathname = '/app/events/ev_1/messages',
+  onRender?: ProfilerOnRenderCallback,
+  waitForRoute?: WaitForRoute,
 ) {
   const sent: {
     line: string;
@@ -334,13 +347,40 @@ function onMessages(
 
     return json({});
   });
-  router = createMemoryRouter(routes, {
+  const testRoutes =
+    waitForRoute == null
+      ? routes
+      : routes.map((route) => ({
+          ...route,
+          element: (
+            <>
+              <RouteRenderGate waitForRoute={waitForRoute} />
+              {route.element}
+            </>
+          ),
+        }));
+  router = createMemoryRouter(testRoutes, {
     initialEntries: [{ ...parsePath(pathname), state: arriving }],
   });
-  render(<RouterProvider router={router} />);
+  const provider = <RouterProvider router={router} />;
+  const view = waitForRoute == null ? provider : <Suspense>{provider}</Suspense>;
+  render(
+    onRender == null ? (
+      view
+    ) : (
+      <Profiler id="messages" onRender={onRender}>
+        {view}
+      </Profiler>
+    ),
+  );
 
   return sent;
 }
+
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-10-28T12:00:00Z'));
+});
 
 afterEach(() => {
   cleanup();
@@ -777,6 +817,32 @@ describe('Messages at a desk (sc-3942)', () => {
         .map((one) => one.textContent),
     ).toEqual([expect.stringContaining('Chidi Okeke'), expect.stringContaining('Ana Pereira')]);
     expect(queue.textContent).toContain('SMS · Automatic · Reminders to answer');
+  });
+
+  it('names the cue’s owner and the cue for a text before a cue, in the count with the rest (sc-201663)', async () => {
+    onMessages({
+      'GET /api/events/ev_1/messages/waiting': () =>
+        json({
+          held: [
+            {
+              id: 'd_1',
+              guestId: null,
+              guestName: 'Kemi Adebayo',
+              channel: 'sms',
+              messageId: null,
+              automatic: null,
+              cue: 'Speeches',
+            },
+          ],
+        }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Waiting for credits, SMS · 1' }));
+
+    const queue = await screen.findByRole('list', { name: 'Waiting for credits' });
+    const row = within(queue).getByRole('listitem');
+    expect(row.querySelector('.mg-person-name')?.textContent).toBe('Kemi Adebayo');
+    expect(row.querySelector('.mg-held-line')?.textContent).toBe('SMS · Speeches');
   });
 
   it('draws no Waiting for credits row while nothing waits (sc-3932)', async () => {
@@ -1792,7 +1858,10 @@ describe('Messages at a desk (sc-3942)', () => {
     await waitFor(() => expect(answerCancel).toBeDefined());
 
     await vi.advanceTimersByTimeAsync(21_000);
-    expect(await screen.findByText(/It went/u)).toBeTruthy();
+    expect(
+      (await screen.findAllByText(/We cannot yet confirm whether the message was cancelled\./u))
+        .length,
+    ).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole('button', { name: 'New' }));
     await screen.findByRole('textbox', { name: 'Subject' });
 
@@ -5179,7 +5248,8 @@ describe('Write it once (sc-3960)', () => {
     }
     retryLoad.reply(json({ guests: typing ? [GUESTS[0]] : [] }));
 
-    expect(await screen.findByText(/No guests chosen yet/)).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText('The guest list did not load.')).toBeNull());
+    expect(screen.queryByText(/No guests chosen yet/) == null).toBe(typing);
     expect(document.activeElement).toBe(
       typing ? field : screen.getByRole('button', { name: /^All guests/ }),
     );
@@ -5231,6 +5301,29 @@ describe('Write it once (sc-3960)', () => {
     );
   });
 
+  it('fills Date in the preview with the last day the event is still on (sc-220073)', async () => {
+    onMessages(
+      { 'GET /api/events/ev_1/messages/preview/g_ada': () => json(ADA_PREVIEW) },
+      {
+        startsAt: '2031-06-13T16:00:00+01:00',
+        endsAt: '2031-06-15T00:00:00+01:00',
+        timeZone: 'Europe/London',
+      },
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: 'New' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Insert' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Date' }));
+    await previewOn();
+
+    expect(
+      await screen.findByText('Friday, Jun 13 – Saturday, Jun 14, 2031', {
+        selector: 'blockquote',
+      }),
+    ).toBeTruthy();
+    expect(document.querySelector('.mg-page-when')?.textContent).toBe('Fri, Jun 13 · 16:00');
+  });
+
   it('previews as the first guest in To, A to Z, then as another, with the lines that say why', async () => {
     const sent = onMessages({
       'GET /api/events/ev_1/messages/preview/g_ada': () => json(ADA_PREVIEW),
@@ -5255,6 +5348,7 @@ describe('Write it once (sc-3960)', () => {
     expect(await screen.findByText('In English, the language you set for them.')).toBeTruthy();
     expect(screen.getByText('Bring a {plus one}', { selector: 'blockquote' })).toBeTruthy();
     const cover = (): Element | null => document.querySelector('.mg-page-cover');
+    expect(cover()?.querySelector('.mg-page-when')?.textContent).toBe('Fri, Nov 15 · 18:00');
     expect(cover()?.className).toBe(`mg-page-cover today-cover is-${meshFor('ev_1')}`);
     expect(cover()?.querySelectorAll('.desk-piece[aria-hidden="true"]')).toHaveLength(3);
     expect(
@@ -5283,6 +5377,7 @@ describe('Write it once (sc-3960)', () => {
       await screen.findByText('In French, the language they chose on their page.'),
     ).toBeTruthy();
     expect(cover()?.className).toBe(`mg-page-cover today-cover is-${meshFor('ev_1')}`);
+    expect(cover()?.querySelector('.mg-page-when')?.textContent).toBe('ven. 15 nov. · 18:00');
     expect(sent.some(({ line }) => line === 'GET /api/events/ev_1/messages/preview/g_kwame')).toBe(
       true,
     );
@@ -7823,6 +7918,188 @@ describe('Messages while its list loads (sc-130896)', () => {
   });
 });
 
+describe('Messages waits for both of its list’s requests (sc-214964)', () => {
+  const MESSAGES = 'GET /api/events/ev_1/messages';
+  const CONVERSATIONS = 'GET /api/events/ev_1/conversations';
+  const BOTH = [
+    { slow: CONVERSATIONS, other: MESSAGES },
+    { slow: MESSAGES, other: CONVERSATIONS },
+  ];
+  const FAILURES: { how: string; fail: Answer }[] = [
+    { how: 'HTTP 500', fail: () => problem('server_error', 500) },
+    {
+      how: 'a dropped connection',
+      fail: () => Promise.reject(new TypeError('Failed to fetch')),
+    },
+  ];
+  const FULL: Record<string, Answer> = {
+    [MESSAGES]: () =>
+      json({ messages: [{ ...SENT, state: 'sent', deliveries: SENT.deliveries.length }] }),
+    [CONVERSATIONS]: () =>
+      json({
+        waiting: 1,
+        notMatched: 0,
+        conversations: [
+          {
+            key: 'guest:g_1',
+            kind: 'guest',
+            guestId: 'g_1',
+            name: 'Marta Silva',
+            channel: 'email',
+            firstLine: 'Can I bring a guest?',
+            at: SENT.sentAt,
+            section: 'needsYou',
+            tag: null,
+            done: null,
+          },
+        ],
+      }),
+  };
+  const READ_ONLY = OWNER_PERMISSIONS.filter((one) => one !== 'messages.manage');
+
+  function held(answer: Answer): { answer: Answer; arrive: () => Promise<void> } {
+    let open = (): void => {};
+    const waiting = new Promise<void>((done) => {
+      open = done;
+    });
+
+    return {
+      answer: async (body) => {
+        await waiting;
+        return answer(body);
+      },
+      arrive: () => act(async () => open()),
+    };
+  }
+
+  const guestRow = () => screen.queryByRole('button', { name: /Marta Silva/ });
+  const sentRow = () => screen.queryByRole('button', { name: /^Dinner starts at seven/ });
+
+  function drawsLoading(): void {
+    expect(screen.getAllByText('Loading messages…')).toHaveLength(1);
+    expect(document.querySelectorAll('.mg-list .mg-loading .mg-bones')).toHaveLength(6);
+    expect(document.querySelectorAll('.mg-pane.is-loading > .mg-bone-bubble')).toHaveLength(4);
+    expect(document.querySelector('.mg-in')).toBeNull();
+    expect(screen.queryByText('No conversations yet')).toBeNull();
+    expect(screen.queryByText('The messages did not load.')).toBeNull();
+    expect(guestRow()).toBeNull();
+    expect(sentRow()).toBeNull();
+  }
+
+  function drawsFailed(): void {
+    expect(screen.getByRole('alert').textContent).toContain('The messages did not load.');
+    expect(screen.queryByText('No conversations yet')).toBeNull();
+    expect(screen.queryByText('Loading messages…')).toBeNull();
+    expect(guestRow()).toBeNull();
+    expect(sentRow()).toBeNull();
+  }
+
+  async function answered(sent: { line: string }[], line: string): Promise<void> {
+    await waitFor(() => expect(sent.some((one) => one.line === line)).toBe(true));
+    await act(() => new Promise((done) => setTimeout(done, 20)));
+  }
+
+  it.each(
+    BOTH.flatMap((one) => [
+      { ...one, who: 'an owner', permissions: OWNER_PERMISSIONS },
+      { ...one, who: 'a member who may only read', permissions: READ_ONLY },
+    ]),
+  )(
+    'draws no part of the list for $who until $slow answers',
+    async ({ slow, other, permissions }) => {
+      const late = held(FULL[slow]!);
+      signedInTo = membership({ id: 'org_1', name: 'Ìrè Events', permissions });
+      const sent = onMessages({ ...FULL, [slow]: late.answer }, { permissions });
+
+      await answered(sent, other);
+      drawsLoading();
+
+      await late.arrive();
+      const needsYou = await screen.findByRole('region', { name: /^Needs you/ });
+      expect(within(needsYou).getByRole('button', { name: /Marta Silva/ })).toBeTruthy();
+      expect(sentRow()).toBeTruthy();
+      expect(screen.queryByText('Loading messages…')).toBeNull();
+    },
+  );
+
+  it('never reads No conversations yet before a waiting guest arrives', async () => {
+    const late = held(FULL[CONVERSATIONS]!);
+    const sent = onMessages({ [CONVERSATIONS]: late.answer });
+
+    await answered(sent, MESSAGES);
+    drawsLoading();
+
+    await late.arrive();
+    await waitFor(() => expect(guestRow()).toBeTruthy());
+    expect(screen.queryByText('No conversations yet')).toBeNull();
+  });
+
+  it.each(BOTH.flatMap(({ slow }) => FAILURES.map((failure) => ({ ...failure, line: slow }))))(
+    'fails the whole list when $line ends in $how, and Try again asks for both',
+    async ({ line, fail }) => {
+      const answers = { ...FULL, [line]: fail };
+      const sent = onMessages(answers);
+      const reads = (one: string) => sent.filter((request) => request.line === one).length;
+      const tryAgain = () => fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+      await screen.findByText('The messages did not load.');
+      await answered(sent, MESSAGES);
+      await answered(sent, CONVERSATIONS);
+      drawsFailed();
+
+      const before = { messages: reads(MESSAGES), conversations: reads(CONVERSATIONS) };
+      const failing = held(fail);
+      answers[line] = failing.answer;
+      tryAgain();
+      await waitFor(() => {
+        expect(reads(MESSAGES)).toBe(before.messages + 1);
+        expect(reads(CONVERSATIONS)).toBe(before.conversations + 1);
+      });
+      await act(() => new Promise((done) => setTimeout(done, 20)));
+      drawsLoading();
+
+      await failing.arrive();
+      await screen.findByText('The messages did not load.');
+      drawsFailed();
+
+      const late = held(FULL[line]!);
+      answers[line] = late.answer;
+      tryAgain();
+      await waitFor(() => expect(reads(line)).toBe(before.messages + 2));
+      await act(() => new Promise((done) => setTimeout(done, 20)));
+      drawsLoading();
+
+      await late.arrive();
+      await waitFor(() => expect(guestRow()).toBeTruthy());
+      expect(sentRow()).toBeTruthy();
+    },
+  );
+
+  it.each(BOTH)(
+    'keeps every drawn row when a refresh of $slow is slow, then fails',
+    async ({ slow }) => {
+      const answers = { ...FULL };
+      const sent = onMessages(answers);
+      const reads = () => sent.filter(({ line }) => line === slow).length;
+      await waitFor(() => expect(guestRow()).toBeTruthy());
+      const drawn = [guestRow(), sentRow()];
+      const before = reads();
+
+      const failing = held(() => problem('server_error', 500));
+      answers[slow] = failing.answer;
+      act(() => hubMessage(realtimeTopic('EventReplies', 'ev_1'))?.({ type: 'reply' }));
+      await waitFor(() => expect(reads()).toBeGreaterThan(before));
+      expect([guestRow(), sentRow()]).toEqual(drawn);
+      expect(screen.queryByText('Loading messages…')).toBeNull();
+
+      await failing.arrive();
+      await act(() => new Promise((done) => setTimeout(done, 20)));
+      expect([guestRow(), sentRow()]).toEqual(drawn);
+      expect(screen.queryByText('The messages did not load.')).toBeNull();
+    },
+  );
+});
+
 describe('Messages while the event loads (sc-130910)', () => {
   const EVENT_AT = 'GET /api/events/ev_1';
 
@@ -9849,6 +10126,21 @@ describe('New message filled by the assistant’s draft (sc-3994)', () => {
     subject: 'Can you still make it?',
     message: 'greeting, would you let us know?',
   };
+  const subject = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Subject' });
+  const message = () => screen.getByRole('textbox', { name: 'Message' });
+  const focusSubjectAtEnd = () => {
+    const field = subject();
+    expect(document.activeElement).toBe(field);
+    expect(field.readOnly).toBe(false);
+    expect([field.selectionStart, field.selectionEnd]).toEqual([
+      field.value.length,
+      field.value.length,
+    ]);
+  };
+
+  beforeEach(() => {
+    forgetConversations();
+  });
 
   afterEach(() => {
     takeWaiting('ev_1');
@@ -9867,27 +10159,170 @@ describe('New message filled by the assistant’s draft (sc-3994)', () => {
     expect(sharedDraftNow('ev_1').waiting).toBeNull();
   });
 
-  it('lends the assistant New message’s words, replaces them, and Undo puts them back', async () => {
-    onMessages();
+  it('returns focus to Subject when the assistant fills the empty composer', async () => {
+    const requests = onMessages();
     fireEvent.click(await screen.findByRole('button', { name: 'New' }));
-    const subject = (await screen.findByRole('textbox', { name: 'Subject' })) as HTMLInputElement;
-    fireEvent.change(subject, { target: { value: 'Mine' } });
+    await screen.findByRole('textbox', { name: 'Subject' });
+    expect(subject().value).toBe('');
+
+    act(() => sharedDraftNow('ev_1').composer?.open(DRAFTED));
+
+    await waitFor(() => expect(subject().value).toBe(DRAFTED.subject));
+    expect(message().textContent).toBe('Greeting, would you let us know?');
+    expect(sharedDraftNow('ev_1').composer?.held?.who).toEqual(DRAFTED.who);
+    focusSubjectAtEnd();
+    expect(requests.some(({ line }) => line === 'POST /api/events/ev_1/messages')).toBe(false);
+  });
+
+  it('lends the assistant New message’s words, replaces them, and Undo puts them back', async () => {
+    const requests = onMessages();
+    fireEvent.click(await screen.findByRole('button', { name: 'New' }));
+    await screen.findByRole('textbox', { name: 'Subject' });
+    fireEvent.change(subject(), { target: { value: 'Mine' } });
+    writeMessage(message(), 'My words');
     await waitFor(() => expect(sharedDraftNow('ev_1').composer?.held?.subject).toBe('Mine'));
 
     act(() => sharedDraftNow('ev_1').composer?.replace(DRAFTED));
-    await waitFor(() =>
-      expect((screen.getByRole('textbox', { name: 'Subject' }) as HTMLInputElement).value).toBe(
-        'Can you still make it?',
-      ),
-    );
+    await waitFor(() => expect(subject().value).toBe(DRAFTED.subject));
+    expect(message().textContent).toBe('Greeting, would you let us know?');
     await waitFor(() => expect(sharedDraftNow('ev_1').composer?.held?.who).toEqual(DRAFTED.who));
+    focusSubjectAtEnd();
 
     act(() => sharedDraftNow('ev_1').composer?.undo());
-    await waitFor(() =>
-      expect((screen.getByRole('textbox', { name: 'Subject' }) as HTMLInputElement).value).toBe(
-        'Mine',
-      ),
+    await waitFor(() => expect(subject().value).toBe('Mine'));
+    expect(message().textContent).toBe('My words');
+    expect(sharedDraftNow('ev_1').composer?.held?.who).toEqual({ kind: 'all' });
+    focusSubjectAtEnd();
+    expect(requests.some(({ line }) => line === 'POST /api/events/ev_1/messages')).toBe(false);
+  });
+
+  it('keeps the existing composer and places the caret after the organiser’s subject', async () => {
+    const requests = onMessages();
+    const newButton = await screen.findByRole('button', { name: 'New' });
+    fireEvent.click(newButton);
+    await screen.findByRole('textbox', { name: 'Subject' });
+    const original = subject();
+    fireEvent.change(original, { target: { value: 'Mine' } });
+    writeMessage(message(), 'My words');
+    original.select();
+    newButton.focus();
+
+    act(() => sharedDraftNow('ev_1').composer?.keep());
+
+    expect(subject()).toBe(original);
+    expect(original.value).toBe('Mine');
+    expect(message().textContent).toBe('My words');
+    expect(sharedDraftNow('ev_1').composer?.held?.who).toEqual({ kind: 'all' });
+    focusSubjectAtEnd();
+    expect(requests.some(({ line }) => line === 'POST /api/events/ev_1/messages')).toBe(false);
+  });
+
+  function mockAssistantDraft(): void {
+    vi.spyOn(api, 'assistantTools').mockResolvedValue({
+      tools: ['propose_message'],
+      drafting: {
+        on: true,
+        includedLeft: 12,
+        includedTotal: 100,
+        creditsPerDraft: 13,
+        creditsLeft: 240,
+        backOn: null,
+      },
+    });
+    vi.spyOn(api, 'streamAssistant').mockResolvedValue({
+      text: '',
+      lookedAt: [],
+      references: {},
+      interactionId: 'i1',
+      toolCall: {
+        name: 'propose_message',
+        callId: 'c1',
+        args: { eventId: 'ev_1', conditions: DRAFTED.who.conditions },
+      },
+    });
+    vi.spyOn(api, 'callAssistantTool').mockResolvedValue({
+      parts: [
+        {
+          eventId: 'ev_1',
+          conditions: DRAFTED.who.conditions,
+          count: 1,
+          subject: DRAFTED.subject,
+          message: DRAFTED.message,
+        },
+      ],
+      leftOut: [],
+    });
+    vi.spyOn(api, 'recordProposalOutcome').mockResolvedValue(undefined);
+  }
+
+  async function offerAssistantDraft(): Promise<HTMLButtonElement> {
+    fireEvent.click(screen.getByRole('button', { name: 'Assistant' }));
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Ask about this event' }), {
+      target: { value: 'Draft a reminder to those who haven’t replied' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Ask' }));
+    return screen.findByRole('button', { name: 'Keep mine' });
+  }
+
+  it('keeps the follow-up words and focuses the Assistant confirmation', async () => {
+    const sent = { ...SENT, state: 'sent', follows: null };
+    const { message: _body, deliveries, ...summary } = sent;
+    const requests = onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({ messages: [{ ...summary, deliveries: deliveries.length }] }),
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: sent }),
+      'GET /api/orgs/org_1/assistant': () => json({ on: true, ownerChanges: true }),
+    });
+    mockAssistantDraft();
+
+    fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Write a follow-up' }), {
+      target: { value: 'Gates open at six' },
+    });
+    const followUp = await screen.findByRole('textbox', { name: 'Message' });
+    const keep = await offerAssistantDraft();
+    keep.focus();
+    fireEvent.click(keep);
+
+    const confirmation = await screen.findByText(
+      'Kept yours. The draft is gone, and nothing was sent.',
+      { selector: 'span' },
     );
+    expect(document.activeElement).toBe(confirmation.closest('[data-said="card"]'));
+    expect(message()).toBe(followUp);
+    expect(followUp.textContent).toBe('Gates open at six');
+    expect(requests.some(({ line }) => line === 'POST /api/events/ev_1/messages')).toBe(false);
+  });
+
+  it('focuses the Assistant confirmation when keeping a draft in Preview', async () => {
+    const requests = onMessages({
+      'GET /api/orgs/org_1/assistant': () => json({ on: true, ownerChanges: true }),
+      'GET /api/events/ev_1/messages/preview/g_ada': () => json(ADA_PREVIEW),
+    });
+    mockAssistantDraft();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'New' }));
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Subject' }), {
+      target: { value: 'Mine' },
+    });
+    writeMessage(message(), 'My words');
+    const keep = await offerAssistantDraft();
+    await previewOn();
+    expect(screen.queryByRole('textbox', { name: 'Subject' })).toBeNull();
+    keep.focus();
+    fireEvent.click(keep);
+
+    const confirmation = await screen.findByText(
+      'Kept yours. The draft is gone, and nothing was sent.',
+      { selector: 'span' },
+    );
+    await waitFor(() => expect(document.activeElement).toBe(confirmation.closest('[data-said]')));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    expect(subject().value).toBe('Mine');
+    expect(message().textContent).toBe('My words');
+    expect(sharedDraftNow('ev_1').composer?.held?.who).toEqual({ kind: 'all' });
+    expect(requests.some(({ line }) => line === 'POST /api/events/ev_1/messages')).toBe(false);
   });
 });
 
@@ -10375,6 +10810,37 @@ describe('Who it reached, per person (sc-3966)', () => {
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: 'Try SMS instead' })).toBeNull(),
     );
+  });
+
+  it('closes a stale SMS preview and announces the country on the guest’s row', async () => {
+    let closed = false;
+    await openWho({
+      'GET /api/events/ev_1/messages/m_1': () =>
+        json({ message: { ...sentWith({}), textable: closed ? [] : ['g_olu'] } }),
+      'POST /api/events/ev_1/messages/m_1/try-sms/g_olu/check': () => json(trySmsCheck()),
+      'POST /api/events/ev_1/messages/m_1/try-sms/g_olu': () => {
+        closed = true;
+        return json(
+          {
+            type: 'https://soirely.com/errors/conflict',
+            title: 'Conflict',
+            status: 409,
+            reason: 'sms_destination_unavailable',
+            country: 'NG',
+          },
+          409,
+        );
+      },
+    });
+    const row = within(screen.getByText('Olu Bello').closest('li') as HTMLElement);
+    fireEvent.click(row.getByRole('button', { name: 'Try SMS instead' }));
+    fireEvent.click(await row.findByRole('button', { name: 'Send by SMS' }));
+
+    expect(
+      (await row.findByText('SMS unavailable (Nigeria)')).closest('[role="alert"]'),
+    ).not.toBeNull();
+    expect(row.queryByRole('button', { name: 'Send by SMS' })).toBeNull();
+    await waitFor(() => expect(row.queryByRole('button', { name: 'Try SMS instead' })).toBeNull());
   });
 
   it('reads a message sent with no channel ticked as Reached 0 of {m}, each guest On their page only (Decided, 14 Dec)', async () => {
@@ -11020,6 +11486,27 @@ describe('Who it reached, per person (sc-3966)', () => {
     ).toEqual({ channels: ['email'], guestId: null, rates: 'sealed' });
   });
 
+  it('keeps the resend check last in the part of the conversation that scrolls, with its heading focused (sc-207881)', async () => {
+    await openWho({
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: sentWith({}) }),
+      'POST /api/events/ev_1/messages/m_1/resend/check': () => json(resendCheck()),
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Resend to the 2 not reached' }));
+    const check = await screen.findByRole('alertdialog');
+    const stream = screen.getByRole('log');
+
+    expect(stream.classList.contains('mg-stream')).toBe(true);
+    expect(stream.lastElementChild?.contains(check)).toBe(true);
+    expect([...stream.querySelectorAll('[data-newest]')].at(-1)?.contains(check)).toBe(true);
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        within(check).getByText('Sending to 2 people cannot be undone.'),
+      ),
+    );
+    expect(screen.queryByRole('textbox', { name: 'Write a follow-up' })).toBeNull();
+  });
+
   it('shows no Not confirmed line when nobody is, and Change it goes back to Who it reached', async () => {
     await openWho({
       'GET /api/events/ev_1/messages/m_1': () => json({ message: sentWith({}) }),
@@ -11382,6 +11869,111 @@ describe('Who it reached, per person (sc-3966)', () => {
     });
   });
 
+  describe('takes only a press begun on the count it shows (sc-224181)', () => {
+    const FIVE = { people: 5, of: 5, toldByEmail: 2, toldByTexts: 3 };
+
+    /** The card on Email's two, then SMS ticked; its counts wait for `answer`. */
+    async function recounting() {
+      const counts: ((answer: Response) => void)[] = [];
+      let holding = false;
+      const sent = await openWho({
+        'GET /api/events/ev_1/messages/m_1': () => json({ message: sentWith({}) }),
+        'POST /api/events/ev_1/messages/m_1/resend/check': () =>
+          holding ? new Promise<Response>((answer) => counts.push(answer)) : json(resendCheck()),
+        'POST /api/events/ev_1/messages/m_1/resend': () =>
+          json({ id: 'm_1', queued: { email: 2, sms: 3 }, notSent: {} }, 202),
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Resend to the 2 not reached' }));
+      const check = await screen.findByRole('alertdialog');
+      const send = () => within(check).getByRole('button', { name: /^Send to/u });
+      await waitFor(() => expect(send().getAttribute('aria-disabled')).toBe('false'));
+      holding = true;
+
+      return {
+        send,
+        tickSms: () => fireEvent.click(within(check).getByRole('checkbox', { name: 'SMS' })),
+        answer: async (over: Record<string, unknown> = FIVE) => {
+          await waitFor(() => expect(counts).toHaveLength(1));
+          await act(async () => counts.pop()?.(json(resendCheck(over))));
+          await waitFor(() => expect(send().getAttribute('aria-disabled')).toBe('false'));
+        },
+        resent: () =>
+          sent.filter(({ line }) => line === 'POST /api/events/ev_1/messages/m_1/resend'),
+      };
+    }
+
+    /** Send turns busy on the press itself, before its request leaves. */
+    const heldBack = async (card: Awaited<ReturnType<typeof recounting>>) => {
+      expect(card.send().getAttribute('aria-busy')).toBe('false');
+      await act(async () => new Promise((done) => setTimeout(done, 20)));
+      expect(card.resent()).toEqual([]);
+    };
+    const lift = (button: HTMLElement) => {
+      fireEvent.pointerUp(button);
+      fireEvent.click(button, { detail: 1 });
+    };
+
+    it('sends nothing for a press begun while it was counting and lifted on the answer, then sends once on a fresh one', async () => {
+      const card = await recounting();
+      card.tickSms();
+      fireEvent.pointerDown(card.send());
+      await card.answer();
+      expect(card.send().textContent).toBe('Send to 5 people');
+      lift(card.send());
+      await heldBack(card);
+      expect(card.send().textContent).toBe('Send to 5 people');
+
+      fireEvent.pointerDown(card.send());
+      lift(card.send());
+      await waitFor(() => expect(card.resent()).toHaveLength(1));
+      expect(card.resent()[0]?.body).toMatchObject({ channels: ['email', 'sms'] });
+    });
+
+    it('sends nothing for a press lifted before the answer', async () => {
+      const card = await recounting();
+      card.tickSms();
+      fireEvent.pointerDown(card.send());
+      lift(card.send());
+      await card.answer();
+      await heldBack(card);
+    });
+
+    it('sends nothing for a press begun on one count and lifted on another that reads the same', async () => {
+      const card = await recounting();
+      fireEvent.pointerDown(card.send());
+      card.tickSms();
+      await card.answer({ toldByTexts: 2 });
+      expect(card.send().textContent).toBe('Send to 2 people');
+      lift(card.send());
+      await heldBack(card);
+    });
+
+    it.each([
+      ['a right-click', (button: HTMLElement) => fireEvent.pointerDown(button, { button: 2 })],
+      [
+        'a cancelled touch',
+        (button: HTMLElement) => {
+          fireEvent.pointerDown(button, { pointerId: 7, pointerType: 'touch' });
+          fireEvent.pointerCancel(button, { pointerId: 7, pointerType: 'touch' });
+        },
+      ],
+    ])(
+      'sends once on the first screen reader click after %s and a count that reads the same (sc-225715)',
+      async (_how, abandon) => {
+        const card = await recounting();
+        abandon(card.send());
+        card.tickSms();
+        await card.answer({ toldByTexts: 2 });
+        expect(card.send().textContent).toBe('Send to 2 people');
+        await heldBack(card);
+
+        fireEvent.click(card.send());
+        await waitFor(() => expect(card.resent()).toHaveLength(1));
+        expect(card.resent()[0]?.body).toMatchObject({ channels: ['email', 'sms'] });
+      },
+    );
+  });
+
   it('turns Try SMS instead off on an event that can’t send, the reason read out, while Mark as told still works', async () => {
     await openWho(
       {
@@ -11416,7 +12008,50 @@ describe('New messages cancelled elsewhere (sc-173263)', () => {
   const dinner = () => screen.findByRole('button', { name: /Dinner starts at seven/ });
   const tagged = () => screen.getAllByRole('button', { name: /not sent yet.*Cancelled/ });
 
-  function deferredCancels() {
+  async function openAutomatic() {
+    fireEvent.click(screen.getByRole('link', { name: /^Automatic messages/ }));
+    await screen.findByRole('heading', { level: 2, name: 'Automatic messages' });
+  }
+
+  function automaticExit(delayed: boolean) {
+    let pending: Promise<void> | undefined;
+    const waitForRoute: WaitForRoute | undefined = delayed
+      ? (pathname) => (pathname === '/app/events/ev_1/messages' ? pending : undefined)
+      : undefined;
+
+    return {
+      waitForRoute,
+      async activate(button: HTMLElement) {
+        button.focus();
+        if (!delayed) {
+          fireEvent.click(button, { detail: 0 });
+          return;
+        }
+
+        let release!: () => void;
+        pending = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        const actEnvironment = Reflect.get(globalThis, 'IS_REACT_ACT_ENVIRONMENT');
+        Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', false);
+        try {
+          button.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+          // Keep the destination uncommitted beyond the handoff's frame retries.
+          for (let frame = 0; frame < 8; frame += 1)
+            await new Promise<number>((resolve) => window.requestAnimationFrame(resolve));
+          expect(
+            screen.getByRole('heading', { level: 2, name: 'Automatic messages' }),
+          ).toBeTruthy();
+          expect(screen.queryByRole('textbox', { name: 'Message' })).toBeNull();
+        } finally {
+          Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', actEnvironment);
+          await act(async () => release());
+        }
+      },
+    };
+  }
+
+  function deferredCancels(onRender?: ProfilerOnRenderCallback, waitForRoute?: WaitForRoute) {
     const dinnerMessage = { ...SENT, state: 'sent', follows: null };
     const first = {
       ...SENT,
@@ -11453,7 +12088,7 @@ describe('New messages cancelled elsewhere (sc-173263)', () => {
       routes[`DELETE /api/events/ev_1/messages/${one.id}/countdown`] = () =>
         new Promise<Response>((resolve) => answers.set(one.id, resolve));
     }
-    const sent = onMessages({
+    const replies = {
       ...routes,
       'GET /api/events/ev_1/messages/m_1': () => json({ message: dinnerMessage }),
       'GET /api/events/ev_1/messages': () =>
@@ -11483,7 +12118,8 @@ describe('New messages cancelled elsewhere (sc-173263)', () => {
           201,
         );
       },
-    });
+    };
+    const sent = onMessages(replies, {}, null, undefined, onRender, waitForRoute);
     const openCounting = async (name: RegExp) => {
       fireEvent.click(await screen.findByRole('button', { name }));
       return screen.findByRole('button', { name: 'Cancel' });
@@ -11491,19 +12127,36 @@ describe('New messages cancelled elsewhere (sc-173263)', () => {
     return {
       sent,
       openCounting,
-      async cancel(id: string, name: RegExp) {
-        fireEvent.click(await openCounting(name));
+      async cancel(id: string, name: RegExp, seconds?: number) {
+        const button = await openCounting(name);
+        if (seconds != null) {
+          await act(() => vi.advanceTimersByTimeAsync((10 - seconds) * 1_000 + 250));
+          expect(button.parentElement?.textContent).toContain(`Sending in ${seconds}…`);
+        }
+        fireEvent.click(button);
         await waitFor(() => expect(answers.has(id)).toBe(true));
         return () => answers.get(id)?.(new Response(null, { status: 204 }));
       },
     };
   }
 
-  it.each(['a follow-up', 'another New'] as const)(
-    'keeps focus and words in %s and opens the returned draft only from its row',
-    async (where) => {
-      const { cancel } = deferredCancels();
-      const answer = await cancel('m_band', /Band call at five/);
+  it.each(
+    ['a follow-up', 'another New'].flatMap((where) => [
+      { where, delay: 0, seconds: undefined },
+      { where, delay: 6_000, seconds: 9 },
+      { where, delay: 30_000, seconds: 1 },
+    ]),
+  )(
+    'keeps focus and words in $where with a $delay ms Cancel response and restores the draft from its row',
+    async ({ where, delay, seconds }) => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      let opening = false;
+      let focusedWhenOpened: boolean | undefined;
+      const { cancel } = deferredCancels(() => {
+        if (opening && focusedWhenOpened === undefined && screen.queryByText(restoredLine) != null)
+          focusedWhenOpened = document.activeElement === message();
+      });
+      const answer = await cancel('m_band', /Band call at five/, seconds);
       if (where === 'a follow-up') {
         fireEvent.click(await dinner());
         fireEvent.change(await screen.findByRole('textbox', { name: 'Write a follow-up' }), {
@@ -11520,11 +12173,17 @@ describe('New messages cancelled elsewhere (sc-173263)', () => {
       box.focus();
       const selection = window.getSelection();
       selection?.collapse(box.firstChild, 4);
-      answer();
+      if (delay > 0) await act(() => vi.advanceTimersByTimeAsync(delay));
+      expect(screen.queryByRole('button', { name: /not sent yet.*Cancelled/ })).toBeNull();
+      expect(screen.queryByText(restoredLine)).toBeNull();
+      await act(async () => answer());
       const row = await screen.findByRole('button', {
         name: /Band call at five.*not sent yet.*09:36.*Cancelled/,
       });
-      expect((await screen.findByText('Cancelled.')).getAttribute('role')).toBe('status');
+      const announcement = await screen.findAllByText('Cancelled.');
+      expect(announcement).toHaveLength(1);
+      expect(announcement[0]?.getAttribute('role')).toBe('status');
+      expect(tagged()).toHaveLength(1);
       expect(screen.queryByText(restoredLine)).toBeNull();
       expect(message()).toBe(box);
       expect(document.activeElement).toBe(box);
@@ -11533,10 +12192,12 @@ describe('New messages cancelled elsewhere (sc-173263)', () => {
       if (where === 'another New') expect(subject().value).toBe('Reply by Friday');
       else expect(screen.getByRole('log', { name: 'Dinner starts at seven' })).toBeTruthy();
 
+      opening = true;
       fireEvent.click(row);
       expect(await screen.findByText(restoredLine)).toBeTruthy();
       expect(subject().value).toBe('Band call at five');
       expect(message().textContent).toBe('The band plays from 17:00 in the garden.');
+      expect(focusedWhenOpened).toBe(true);
       await waitFor(() => expect(document.activeElement).toBe(message()));
       expect(screen.queryByRole('button', { name: /not sent yet.*Cancelled/ })).toBeNull();
       expect(screen.queryByRole('button', { name: 'Who it reached' })).toBeNull();
@@ -11554,6 +12215,52 @@ describe('New messages cancelled elsewhere (sc-173263)', () => {
           'Parking is round the back',
         );
       }
+    },
+  );
+
+  const automaticTransitions = [
+    { timing: 'immediately', delayed: false },
+    { timing: 'after a delayed render', delayed: true },
+  ];
+
+  it.each(automaticTransitions)(
+    'focuses the returned Message when its Cancelled row closes Automatic messages $timing',
+    async ({ delayed }) => {
+      const exit = automaticExit(delayed);
+      const { cancel } = deferredCancels(undefined, exit.waitForRoute);
+      const answer = await cancel('m_band', /Band call at five/);
+      fireEvent.click(await dinner());
+      answer();
+      const row = await screen.findByRole('button', { name: /Band call at five.*Cancelled/ });
+      await openAutomatic();
+
+      await exit.activate(row);
+
+      expect(await screen.findByText(restoredLine)).toBeTruthy();
+      expect(subject().value).toBe('Band call at five');
+      expect(message().textContent).toBe('The band plays from 17:00 in the garden.');
+      expect(document.activeElement).toBe(message());
+    },
+  );
+
+  it.each(automaticTransitions)(
+    'focuses the waiting Message when New closes Automatic messages $timing',
+    async ({ delayed }) => {
+      const exit = automaticExit(delayed);
+      deferredCancels(undefined, exit.waitForRoute);
+      await dinner();
+      fireEvent.click(newButton());
+      fireEvent.change(subject(), { target: { value: 'Reply by Friday' } });
+      writeMessage(message(), 'Parking is round the back');
+      await openAutomatic();
+
+      await exit.activate(newButton());
+
+      expect(
+        (await screen.findByRole<HTMLInputElement>('textbox', { name: 'Subject' })).value,
+      ).toBe('Reply by Friday');
+      expect(message().textContent).toBe('Parking is round the back');
+      expect(document.activeElement).toBe(message());
     },
   );
 

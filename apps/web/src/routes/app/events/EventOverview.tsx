@@ -31,6 +31,7 @@ import {
   ManageList,
   PartRow,
 } from '../../../components/EventPageParts.tsx';
+import { CoverAttention } from '../../../components/CoverEdit.tsx';
 import { type ButtonStep, EventCard } from '../../../components/EventCard.tsx';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { Ask, Head, TextAction } from '../../../components/SettingsParts.tsx';
@@ -640,7 +641,7 @@ function Details({
           {row(
             'currency',
             <Lead name="wallet" />,
-            `${event.currency} · ${currencyLabel(event.currency, currentLocale())}`,
+            currencyLabel(event.currency, currentLocale()),
             t('eventForm.currency'),
           )}
           <FromEnquiryRow enquiry={fromEnquiry} />
@@ -665,7 +666,14 @@ function Details({
             cover == null ? t('eventPage.defaultCover') : t('eventPage.yourPhoto'),
             cover == null
               ? t('eventCover.heading')
-              : `${t('eventCover.heading')} · ${t(`eventCover.showing_${positionPart(cover.position)}`)}`,
+              : cover.guestsCanOpen === true
+                ? t('eventCover.rowGuestsCanOpen')
+                : `${t('eventCover.heading')} · ${t(`eventCover.showing_${positionPart(cover.position)}`)}`,
+            manages && cover?.guestsCanOpen === true && cover.outOfDate === true && (
+              <CoverAttention>
+                <p>{t('eventCover.staleRow')}</p>
+              </CoverAttention>
+            ),
           )}
         </ul>
       </section>

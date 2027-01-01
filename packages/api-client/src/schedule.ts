@@ -33,6 +33,8 @@ export interface Schedule {
   /** The latest: the event's end. */
   latest: string;
   itemsMaximum: number;
+  /** Who ran it was erased a year on (sc-206777), and nobody can be named again. */
+  staffingErased?: boolean;
   items: ScheduleItem[];
 }
 
@@ -190,7 +192,14 @@ export function asSchedule(raw: unknown): Schedule | null {
   const rows = items.map(asScheduleItem);
 
   return rows.every((row) => row != null)
-    ? { timeZone, earliest, latest, itemsMaximum, items: rows as ScheduleItem[] }
+    ? {
+        timeZone,
+        earliest,
+        latest,
+        itemsMaximum,
+        staffingErased: raw.staffingErased === true,
+        items: rows as ScheduleItem[],
+      }
     : null;
 }
 

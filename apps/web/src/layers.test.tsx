@@ -1,8 +1,14 @@
-import { act, render, waitFor } from '@testing-library/react';
+import { act, render, renderHook, waitFor } from '@testing-library/react';
 import { useRef } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { LayersContext, focusWhenFree, useDeskDialog, useDeskLayers } from './layers.ts';
+import {
+  LayersContext,
+  focusWhenFree,
+  useDeskDialog,
+  useDeskLayers,
+  useHandOver,
+} from './layers.ts';
 
 function Ask() {
   const box = useRef<HTMLDivElement>(null);
@@ -141,5 +147,77 @@ describe('focusWhenFree', () => {
 
     main.removeAttribute('inert');
     await waitFor(() => expect(document.activeElement).toBe(heading));
+  });
+});
+
+/** Deleted rather than stubbed as undefined, so a bare read throws as it does after a teardown. */
+function withoutDocument(run: () => void): void {
+  const held = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  if (held == null) throw new Error('no document to remove');
+  Reflect.deleteProperty(globalThis, 'document');
+  try {
+    run();
+  } finally {
+    Object.defineProperty(globalThis, 'document', held);
+  }
+}
+
+describe('a page torn down before its focus timers fire (sc-214928)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const title = (): HTMLElement | null => document.querySelector('h1');
+
+  function closeDialog() {
+    const page = render(<Page asking={false} />);
+    page.getByRole('button', { name: 'Table 1' }).focus();
+    act(() => page.rerender(<Page asking />));
+    act(() => page.rerender(<Page asking={false} />));
+
+    return page;
+  }
+
+  it('leaves a closed dialog’s timer nothing to do', () => {
+    closeDialog();
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+
+    withoutDocument(() => {
+      expect(() => vi.runAllTimers()).not.toThrow();
+    });
+  });
+
+  it('leaves the frame that timer asked for nothing to do', () => {
+    const page = closeDialog();
+    page.container.querySelector('main')?.setAttribute('inert', '');
+    vi.advanceTimersByTime(0);
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+
+    withoutDocument(() => {
+      expect(() => vi.runAllTimers()).not.toThrow();
+    });
+  });
+
+  it('leaves focusWhenFree’s timer nothing to do', () => {
+    render(<Page asking={false} />);
+    focusWhenFree(title);
+
+    withoutDocument(() => {
+      expect(() => vi.runAllTimers()).not.toThrow();
+    });
+  });
+
+  it('leaves useHandOver’s timer nothing to do', () => {
+    render(<Page asking={false} />);
+    const { result } = renderHook(() => useHandOver());
+    result.current(title);
+
+    withoutDocument(() => {
+      expect(() => vi.runAllTimers()).not.toThrow();
+    });
   });
 });

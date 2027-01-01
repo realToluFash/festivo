@@ -1,3 +1,4 @@
+import type { GuestMessageChannel, NotSentReason } from './guestMessages.ts';
 import type { Plan } from './planChange.ts';
 
 /**
@@ -34,12 +35,19 @@ export interface Problem {
   detail?: string;
   correlationId?: string;
   violations?: Violation[];
+  matchedFields?: unknown;
+  /** On `guest_already_listed`: who already has the name. */
+  guest?: unknown;
   /** On a menu Cost refused 422 (sc-100): the event's currency now, which a form opened before it changed shows as the field's prefix. */
   currency?: string;
   /** On a 429 that names its instant for the reader, such as "Sunday, Oct 18 at 17:09 WAT". */
   retryAt?: string;
   /** On a refused two-factor code after the first factor passed: send it back with the next code instead. */
   pendingProof?: string;
+  /** On `two_factor_required` from a proof: which second factors the account has, for somebody not signed in (sc-206806). */
+  factors?: { app: boolean; passkeys: boolean };
+  /** On `account_being_deleted`: the day the account is gone by, YYYY-MM-DD (sc-206806). */
+  by?: string;
   /** On `plan_limit_reached`: which limit was met (sc-3930). */
   limit?: HardLimitKey;
   /** On `plan_limit_reached`: the organisation whose limit it is, which Ask an owner sends to, and whether it is on a contract (sc-100169). */
@@ -75,6 +83,8 @@ export interface Problem {
   providerEmail?: string;
   /** On `oauth_only`, `session_timed_out`, `provider_kept_by_rule` or `two_factor_kept_by_rule`: the organisation whose rule it is (sc-69, sc-609). */
   organisation?: string;
+  /** On support's Billing page for an organisation that does not exist, with `organisation: 'unknown'` (sc-205962): the agent's name, for the header. */
+  staff?: string;
   /** On a support plans version move (sc-147458): `withdrawn` for a version gone since the list loaded, `already_on` for the one the subscription is on. */
   plansVersion?: 'withdrawn' | 'already_on';
   /** On `domain_managed` (sc-563), with `organisation` naming the home organisation: the managed address's domain. */
@@ -86,6 +96,7 @@ export interface Problem {
   email?: string;
   /** On a contract the invoice provider refused (sc-613): its reason, in its own words. On a `service_unavailable` for a tax ID (sc-3940): `tax_id_unchecked` when the provider could not check the number, rather than our side failing. On a follow-up 409 (sc-184409): `no_follow_up_recipients` when no original recipients remain. */
   reason?: string;
+  country?: string | null;
   /** On an `internal_error` saving a contract (sc-121133): the provider had issued the invoice, and it has been cancelled. */
   invoice?: 'cancelled';
   /** On a `validation_failed` shift (sc-3908): how many people are on it as the API now has them. */
@@ -129,10 +140,14 @@ export interface Problem {
   repliedAt?: string;
   /** On `staff_number_shared`: the first roster entry already on that number (sc-3906). */
   sharedWith?: string;
+  /** On `staff_batch_changed` (sc-209812): the roster, jobs and shifts as they now stand, read with `asStaffPlan`. */
+  roster?: unknown;
   /** On `dish_name_shared`: whether the only dish holding the name is archived (sc-3901). */
   archived?: boolean;
   /** On a schedule item's `precondition_failed`: the item as it is stored now, which `asScheduleItem` reads (sc-3893). */
   current?: unknown;
+  /** On 409 `schedule_source_changed` (sc-206154): the preview as it is now, read with `asEarlierSchedule`. */
+  preview?: unknown;
   /** On `covered_records_changed`: Their data as a guest's request covers it now, which `asTheirDataPage` reads (sc-30193). */
   page?: unknown;
   /** On `terms_not_accepted` (sc-158263): the effective date of the Terms in force, YYYY-MM-DD, which a press accepts by sending it back. */
@@ -162,7 +177,11 @@ export interface Problem {
   guests?: {
     guestId: string;
     name: string;
-    reasons: { channel: string; reason: string | null }[];
+    reasons: {
+      channel: GuestMessageChannel;
+      reason: NotSentReason | null;
+      country?: string | null;
+    }[];
   }[];
 }
 

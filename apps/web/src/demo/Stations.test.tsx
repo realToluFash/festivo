@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
+import { cssRule, mediaBlock, stylesheet } from '../test-styles.ts';
+import { LONG_LEAD } from './stations.ts';
 
 const tested = config();
 
@@ -170,5 +172,61 @@ describe('A course fired during service (sc-4009)', () => {
     );
     expect(screen.queryByRole('combobox', { name: 'Served from, Rice, Main' })).toBeNull();
     expect(screen.getByRole('combobox', { name: 'Served from, Ice cream, Dessert' })).toBeTruthy();
+  });
+});
+
+describe('Stations at 400% zoom (sc-213934)', () => {
+  it('drops Add a place under its text when the two do not fit, as the product does', async () => {
+    await open('populated');
+    expect(button('Add a place')?.closest('.sn .sn-card-top > .desk-text')).toBeTruthy();
+
+    const narrow = mediaBlock('(width <= 720px)', stylesheet(import.meta.dirname, 'stations.css'));
+    expect(cssRule('.sn .sn-card-top', narrow)).toContain('flex-wrap: wrap;');
+    expect(cssRule('.sn .sn-card-top > .sn-card-names', narrow)).toContain('flex-basis: 12rem;');
+  });
+});
+
+describe('The Lead badge on a narrow row (sc-221302)', () => {
+  it('names the badge once, on the lead’s row alone, for a name of 50 characters', async () => {
+    await open('longLead');
+    expect(LONG_LEAD.name).toHaveLength(50);
+    const row = screen.getAllByText(LONG_LEAD.name)[0]?.closest('li');
+    expect(row?.querySelector('.sn-lead')?.textContent).toBe('Lead');
+    const other = screen.getAllByText('Yinka Hassan')[0]?.closest('li');
+    expect(other?.querySelector('.sn-lead')).toBeNull();
+  });
+
+  it('wraps the badge under the name whole, never inside its word', () => {
+    const sheet = stylesheet(import.meta.dirname, 'stations.css');
+    expect(cssRule('.sn-person', sheet)).toContain('flex-wrap: wrap;');
+    expect(cssRule('.sn-person', sheet)).toContain('max-width: 100%;');
+    expect(cssRule('.sn-lead', sheet)).toContain('white-space: nowrap;');
+  });
+
+  it('lists a station’s people by shift start, then name, wherever the lead falls', async () => {
+    await open('populated');
+    const names = (label: string) =>
+      [...screen.getByRole('list', { name: label }).querySelectorAll('.sn-person-name')].map(
+        (one) => one.textContent,
+      );
+    expect(names('People on Pass')).toEqual(['Ronke Alade', 'Yinka Hassan']);
+    expect(names('People on Bar')).toEqual(['Bola Ajayi', 'Sade Lawal']);
+    expect(names('People on Section A')).toEqual(['Chidi Okafor', 'Grace Udo', 'Kunle Ajayi']);
+    fireEvent.click(button('People and lead for Bar') as HTMLElement);
+    fireEvent.click(button('Move Gbenga Salami from Grill to Bar') as HTMLElement);
+    expect(names('People on Bar')).toEqual(['Gbenga Salami', 'Bola Ajayi', 'Sade Lawal']);
+  });
+
+  it('names both days of a shift past midnight, and lets that time wrap inside its row', async () => {
+    await open('datedShift');
+    const row = screen.getAllByText('Ronke Alade')[0]?.closest('li');
+    expect(row?.querySelector('.sn-time')?.textContent).toBe(
+      'Fri 6 Nov, 16:00 to Sat 7 Nov, 00:00',
+    );
+    expect(row?.querySelector('.sn-lead')?.textContent).toBe('Lead');
+    const sheet = stylesheet(import.meta.dirname, 'stations.css');
+    const time = cssRule('.sn-time', sheet);
+    expect(time).toContain('font-variant-numeric: tabular-nums;');
+    expect(time).not.toContain('nowrap');
   });
 });

@@ -77,6 +77,9 @@ class BillingAccount
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $closedAt = null;
 
+    #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $contactOwed = false;
+
     public function __construct(string $contactEmail, string $currency, string $countryCode)
     {
         $this->id = Uuid::v7();
@@ -93,6 +96,17 @@ class BillingAccount
     public function getContactEmail(): string
     {
         return $this->contactEmail;
+    }
+
+    /** The provider still holds the address of somebody who deleted their account (sc-206806). */
+    public function setContactOwed(bool $contactOwed): void
+    {
+        $this->contactOwed = $contactOwed;
+    }
+
+    public function isContactOwed(): bool
+    {
+        return $this->contactOwed;
     }
 
     public function setContactEmail(string $contactEmail): void

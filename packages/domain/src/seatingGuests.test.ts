@@ -1,11 +1,14 @@
-import type { SeatingGuest } from '@soirely/api-client';
+import type { Seating, SeatingGuest, SeatingPlan } from '@soirely/api-client';
 import { describe, expect, it } from 'vitest';
 
 import {
+  bringsNewGuests,
+  keepAccessRequests,
   partyTitle,
   peopleInParties,
   pickedParty,
   seatingName,
+  sharedCounts,
   shownParties,
   unseatedComing,
   waitingParties,
@@ -171,5 +174,52 @@ describe('shownParties', () => {
     expect(search('chief')).toEqual(['place']);
     expect(search('Okonkwo')).toEqual(['place']);
     expect(search('amaka')).toEqual(['Amaka Eze']);
+  });
+});
+
+describe('a plan heard live, which never says what its guests wrote (sc-202198)', () => {
+  const seating = (...guests: SeatingGuest[]): Seating => ({
+    measurementSystem: 'metric',
+    plan: { guests } as unknown as SeatingPlan,
+  });
+  const noPlan: Seating = { measurementSystem: 'metric', plan: null };
+  const ada = guest('ada', { accessRequest: 'Room for my guide dog.' });
+  const seat = { kind: 'table', id: 't1', seat: 1 } as const;
+
+  it('keeps the request of a guest already on screen, on the seat the plan now gives them', () => {
+    const kept = keepAccessRequests(seating(guest('ada', { seat }), guest('bo')), seating(ada));
+
+    expect(kept.plan?.guests).toEqual([{ ...ada, seat }, guest('bo')]);
+  });
+
+  it('brings nobody new when it moves, renames or drops a guest', () => {
+    const before = seating(ada, guest('bo'));
+
+    expect(bringsNewGuests(seating(guest('ada', { seat }), guest('bo')), before)).toBe(false);
+    expect(bringsNewGuests(seating(guest('ada', { fullName: 'Ada' })), before)).toBe(false);
+    expect(bringsNewGuests(noPlan, before)).toBe(false);
+  });
+
+  it('brings new guests when one joins, or when the screen had no plan', () => {
+    expect(bringsNewGuests(seating(guest('ada'), guest('bo')), seating(ada))).toBe(true);
+    expect(bringsNewGuests(seating(guest('ada')), noPlan)).toBe(true);
+    expect(bringsNewGuests(seating(guest('ada')), null)).toBe(true);
+    expect(bringsNewGuests(seating(), noPlan)).toBe(false);
+  });
+});
+
+describe('sharedCounts', () => {
+  const seat = { id: 'table-1', seat: 1 } as SeatingGuest['seat'];
+
+  it('counts Coming guests alone, by whether they have a chair', () => {
+    const guests = [
+      guest('ada', { seat }),
+      guest('ben'),
+      guest('cleo', { reply: 'maybe', seat }),
+      guest('dayo', { reply: 'noReply' }),
+    ];
+
+    expect(sharedCounts({ guests })).toEqual({ seated: 1, unseated: 1 });
+    expect(sharedCounts({ guests: [] })).toEqual({ seated: 0, unseated: 0 });
   });
 });

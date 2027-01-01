@@ -166,13 +166,15 @@ final class EventDuplicateTest extends ApiTestCase
     {
         $id = $this->original();
         $photo = $this->withCover($id, 30, 'Guests dancing under the lights');
+        self::em()->getConnection()->executeStatement("UPDATE event_covers SET width = 1080, height = 1920, guests_can_open = true, saved_starts_at = '2020-01-01 00:00:00', saved_ends_at = '2020-01-02 00:00:00'");
 
         $copy = $this->duplicate($id, '2027-05-15T16:00');
         $copied = $this->photoKeyOf($copy['id']);
 
         self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
-        $cover = Type\shape(['position' => Type\int(), 'description' => Type\nullable(Type\string())], true)->coerce($copy['cover']);
+        $cover = Type\shape(['position' => Type\int(), 'description' => Type\nullable(Type\string()), 'guestsCanOpen' => Type\bool(), 'outOfDate' => Type\bool()], true)->coerce($copy['cover']);
         self::assertSame([30, 'Guests dancing under the lights'], [$cover['position'], $cover['description']]);
+        self::assertSame([false, false], [$cover['guestsCanOpen'], $cover['outOfDate']], 'a copy starts with its card closed to guests and nothing to check it against');
         self::assertStringStartsWith('event_cover/' . $copy['id'] . '/', $copied);
         self::assertSame([true, true, true], $this->published($copied));
         self::assertSame([true, true, true], $this->published($photo));

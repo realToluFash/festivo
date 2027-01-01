@@ -7,6 +7,7 @@ import { pillBesideTabs } from '../kit/frameBand.ts';
 import { useAccessibilitySizes } from '../layout/useLayout.ts';
 import { CAPSULE_LABEL, LABEL_IN_BAND } from '../layout/capsuleFit.ts';
 import { tokens } from '../theme/tokens.ts';
+import { HeaderRow } from './HeaderRow.tsx';
 import { Text, type TextHandle } from './Text.tsx';
 import { capsuleLabelMultiplier, useCapsuleLabels } from './CapsuleLabels.tsx';
 import { Title } from './Title.tsx';
@@ -56,7 +57,7 @@ export function ListTop({
     labelled: kind !== 'phone',
   });
   const titleRow = (
-    <View style={[styles.titleRow, rowStyle]}>
+    <HeaderRow style={[styles.titleRow, rowStyle]}>
       <View style={styles.fill} onLayout={label.onSlot}>
         {label.measure}
         <Title
@@ -73,7 +74,7 @@ export function ListTop({
       {beside}
       {primary != null && <TopPrimary {...primary} wide={label.wide} />}
       {kind === 'tabletLandscape' && !bellUnder && bell}
-    </View>
+    </HeaderRow>
   );
 
   return (

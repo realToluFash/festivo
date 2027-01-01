@@ -78,11 +78,6 @@
   min-width: 0;
 }
 
-.py-choose .ev-select select {
-  min-width: 0;
-  text-overflow: ellipsis;
-}
-
 .py-choose-side .desk-rows {
   margin: 0;
   padding: 0;
@@ -176,4 +171,31 @@
 .py-info svg {
   flex: none;
   margin-top: 2px;
+}
+
+/* sc-212727: an amount too wide to leave its name 6rem goes under it, whole, at the row's end; the chevron stays beside the amount, in the room its padding keeps (17 px and the row's gap). With no amount before it the chevron keeps its own place. */
+.py-columns .bt-row {
+  flex-wrap: wrap;
+  row-gap: var(--spaceXs);
+}
+
+.py-columns .bt-row > .desk-row-words {
+  flex: 1 1 6rem;
+}
+
+.py-columns .bt-row > .bt-amount {
+  flex: 0 1 auto;
+  box-sizing: border-box;
+  max-width: 100%;
+  margin-inline-start: auto;
+  text-align: end;
+  white-space: normal;
+}
+
+.py-columns .ev-left .bt-row > .bt-amount {
+  padding-inline-end: calc(17px + var(--spaceLg));
+}
+
+.py-columns .ev-left .bt-row > .bt-amount + .desk-chevron {
+  margin-inline-start: calc(-17px - var(--spaceLg));
 }

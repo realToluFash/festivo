@@ -1,4 +1,6 @@
-import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import i18next from 'i18next';
+import { type FormEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { I18nextProvider } from 'react-i18next';
 import { Link, Navigate, useSearchParams } from 'react-router';
 
 import { Brand } from '../components/Brand.tsx';
@@ -6,8 +8,10 @@ import { Glyph } from '../components/Glyph.tsx';
 import { StaleBand } from '../components/OfflineBand.tsx';
 import { Toast } from '../components/Toast.tsx';
 import { useDialogKeys } from '../dialogFocus.ts';
+import { langOf } from './cueLinks.ts';
 import { DOOR_EVENT } from './doorCode.ts';
 import { MyNightAt } from './MyNight.tsx';
+import { PUBLIC } from './deleteAccount.ts';
 import {
   type CheckInStart,
   type DoorPerson,
@@ -30,6 +34,7 @@ import {
   jobOf,
   meOf,
   nameProblem,
+  rowWords,
   sameName,
   seatOf,
   seatingOf,
@@ -45,12 +50,15 @@ import './redeem.css';
 
 const LIVE_AFTER = 2500;
 
+type RowWords = ReturnType<typeof rowWords>;
+
 /** Check-in in the browser for door staff from a staff link or a door code (sc-28230): signed out of the app, 390 first, one centred 480 column wider. */
 export function DoorCheckIn() {
   const [params] = useSearchParams();
   const state = checkInStateOf(params.get('state'));
   const holder = holderOf(params.get('holder'));
   const seating = seatingOf(params.get('seats'));
+  const words = rowWords(langOf(params.get('lang')));
 
   return (
     <CheckInAt
@@ -58,6 +66,7 @@ export function DoorCheckIn() {
       start={checkInStart(state, holder)}
       holder={holder}
       seating={seating}
+      words={words}
     />
   );
 }
@@ -66,10 +75,12 @@ function CheckInAt({
   start,
   holder,
   seating,
+  words,
 }: {
   start: CheckInStart;
   holder: Holder;
   seating: Seating;
+  words: RowWords;
 }) {
   if (start.signedOut) return <NotSignedIn />;
   if (start.gone === 'level_view')
@@ -85,7 +96,7 @@ function CheckInAt({
     );
   if (start.gone != null) return <LinkPage gone={start.gone} />;
 
-  return <CheckInPage start={start} holder={holder} seating={seating} />;
+  return <CheckInPage start={start} holder={holder} seating={seating} words={words} />;
 }
 
 function Bar({ back }: { back: { to: string; words: string } | null }) {
@@ -126,10 +137,12 @@ function CheckInPage({
   start,
   holder,
   seating,
+  words,
 }: {
   start: CheckInStart;
   holder: Holder;
   seating: Seating;
+  words: RowWords;
 }) {
   const me = meOf(holder);
   const [people, setPeople] = useState(start.people);
@@ -146,6 +159,7 @@ function CheckInPage({
   const shown = shownPeople(people, typed);
   const looking = typed.trim() !== '';
   const count = countOf(people);
+  const bandWords = useMemo(() => i18next.cloneInstance({ lng: words.lang }), [words.lang]);
 
   useEffect(() => {
     if (!start.live) return;
@@ -212,14 +226,18 @@ function CheckInPage({
     <Page
       back={backOf(holder)}
       band={
-        <StaleBand
-          stale={
-            offline
-              ? { at: OFFLINE_SINCE, retry: () => setUnanswered((was) => was + 1), unanswered }
-              : null
-          }
-          className="offline-band ci-band"
-        />
+        <I18nextProvider i18n={bandWords}>
+          <div lang={words.lang}>
+            <StaleBand
+              stale={
+                offline
+                  ? { at: OFFLINE_SINCE, retry: () => setUnanswered((was) => was + 1), unanswered }
+                  : null
+              }
+              className="offline-band ci-band"
+            />
+          </div>
+        </I18nextProvider>
       }
     >
       <div className="ci-head">
@@ -275,7 +293,8 @@ function CheckInPage({
                   one={one}
                   name={shownName(one, people)}
                   seat={seatOf(one.id, seating)}
-                  open={open}
+                  words={words}
+                  open={open && !one.erased}
                   failed={failed === one.id}
                   fresh={fresh.includes(one.id)}
                   onArrive={() => arrived(one)}
@@ -332,6 +351,7 @@ function CheckInPage({
 
 function Search({ typed, onType }: { typed: string; onType: (typed: string) => void }) {
   const id = useId();
+  const field = useRef<HTMLInputElement>(null);
 
   return (
     <div className="ci-search">
@@ -341,6 +361,7 @@ function Search({ typed, onType }: { typed: string; onType: (typed: string) => v
       <div className="ci-field">
         <Glyph name="search" size={20} weight={2.2} />
         <input
+          ref={field}
           id={id}
           type="search"
           value={typed}
@@ -353,7 +374,10 @@ function Search({ typed, onType }: { typed: string; onType: (typed: string) => v
             type="button"
             className="ci-clear"
             aria-label={CW.clear}
-            onClick={() => onType('')}
+            onClick={() => {
+              onType('');
+              field.current?.focus();
+            }}
           >
             <Glyph name="clear" size={18} weight={2.4} />
           </button>
@@ -367,6 +391,7 @@ function Row({
   one,
   name,
   seat,
+  words,
   open,
   failed,
   fresh,
@@ -376,6 +401,7 @@ function Row({
   one: DoorPerson;
   name: string;
   seat: string | null;
+  words: RowWords;
   open: boolean;
   failed: boolean;
   fresh: boolean;
@@ -392,20 +418,20 @@ function Row({
       <div className="ci-who">
         <p className="ci-name">{name}</p>
         {seat != null && <p className="ci-seat">{seat}</p>}
-        <p className="ci-reply">
+        <p className="ci-reply" lang={words.lang}>
           <ReplyMark reply={one.reply} size={16} />
-          {CW.reply[one.reply]}
+          <span className="ci-line">{words.reply(one.reply)}</span>
         </p>
         {here && (
-          <p className="ci-here">
+          <p className="ci-here" lang={words.lang}>
             <Glyph name="tick" size={16} weight={3} />
-            {CW.arrivedAt(one.arrivedAt ?? '', one.by ?? '')}
+            <span className="ci-line">{words.arrivedAt(one.arrivedAt ?? '', one.by)}</span>
           </p>
         )}
         {failed && (
-          <p className="ci-failed">
+          <p className="ci-failed" lang={words.lang}>
             <Glyph name="alert" size={16} weight={2.2} />
-            {CW.notRecorded}
+            <span className="ci-line">{words.notRecorded}</span>
           </p>
         )}
       </div>
@@ -414,19 +440,21 @@ function Row({
           <button
             type="button"
             className="ci-secondary"
-            aria-label={CW.undoName(name)}
+            lang={words.lang}
+            aria-label={words.undoName(name)}
             onClick={onUndo}
           >
-            {CW.undo}
+            {words.undo}
           </button>
         ) : (
           <button
             type="button"
             className="ci-primary is-row"
-            aria-label={CW.arriveName(name)}
+            lang={words.lang}
+            aria-label={words.arriveName(name)}
             onClick={onArrive}
           >
-            {CW.arrived}
+            {words.arrived}
           </button>
         ))}
     </li>
@@ -572,6 +600,13 @@ function LinkPage({ gone }: { gone: Exclude<Gone, 'level_view'> }) {
         <h1 className="ci-title">{page.title}</h1>
         <p>{page.body}</p>
         <p>{page.next}</p>
+        {(gone === 'link_gone' || gone === 'outside_window_ended') && (
+          <p>
+            <Link className="myn-delete-link" to="/demo/delete-account">
+              {PUBLIC.fromStaff}
+            </Link>
+          </p>
+        )}
       </div>
       <p className="ci-foot">{page.foot}</p>
     </Page>

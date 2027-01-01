@@ -48,7 +48,12 @@ export const plainTimers: PresenceTimers = {
 export interface PresenceLine {
   list: () => Promise<unknown>;
   reconnect: () => void;
+  /** Opens the line again with a fresh token, no sooner than LIST_RETRY_MS after a {@link ListingRefused}. Without it the listing is asked for again on the same token. */
+  refused?: () => void;
 }
+
+/** The hub's 401: the token it was asked with will not be accepted again. */
+export class ListingRefused extends Error {}
 
 export type SayPresence = (key: 'joinedPlan' | 'leftPlan', name: string) => string;
 
@@ -87,7 +92,10 @@ export interface PresenceController {
 
 export function subscribersOn(hub: string, topic: string, token: string): Promise<unknown> {
   return fetch(subscribersUrl(hub, topic), { headers: { Authorization: `Bearer ${token}` } }).then(
-    (answer) => (answer.ok ? answer.json() : Promise.reject(new Error(String(answer.status)))),
+    (answer) => {
+      if (answer.ok) return answer.json();
+      throw answer.status === 401 ? new ListingRefused('401') : new Error(String(answer.status));
+    },
   );
 }
 
@@ -164,10 +172,11 @@ export function presenceController(wiring: PresenceWiring): PresenceController {
         );
         if (retell) tellAgain();
       },
-      () => {
+      (failure: unknown) => {
         if (!running || at !== opening) return;
         meanwhile = null;
         markLost();
+        if (failure instanceof ListingRefused && on.refused != null) return on.refused();
         stopListing = timers.after(LIST_RETRY_MS, () => list(retell));
       },
     );

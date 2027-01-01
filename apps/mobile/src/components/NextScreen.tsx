@@ -1,3 +1,4 @@
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { useFieldRefusal } from '../kit/fieldRefusal.ts';
 import type { ServiceTapStep } from '@soirely/api-client';
 import { ApiError } from '@soirely/api-client';
@@ -24,10 +25,11 @@ import {
   tapNow,
   typedWithin,
 } from '@soirely/domain';
+import { useIsFocused } from 'expo-router';
 import { type TFunction } from 'i18next';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api } from '../api.ts';
@@ -43,6 +45,7 @@ import {
   runOutChoices,
 } from '../kit/runOutWords.ts';
 import { type RequestLine, cardActions, refusalWords } from '../kit/floorRequestWords.ts';
+import type { NextCard } from '../kit/nextRequests.ts';
 import { type UndoKept, keptSubjects, undoLasts } from '../kit/nextUndo.ts';
 import { type RequestClosing, useFloor } from '../kit/useFloor.ts';
 import { toastFor } from '../kit/queueFollow.ts';
@@ -65,13 +68,16 @@ import {
 import { UndoBand, useBandFoot } from './UndoBand.tsx';
 import { AskCard, AskOpen, AskingLine, Offline, useAnswer } from './AskAtTable.tsx';
 import { Glyph } from './Glyph.tsx';
+import { NextRequestClosed } from './NextRequestClosed.tsx';
 import { NextTrayRefusal } from './NextTrayRefusal.tsx';
 import { NextTrayInHand, type TrayStep, Waiting, Who, dishOf } from './NextTrayInHand.tsx';
 import { KeptStepChip, ServiceOfflineNotice } from './ServiceOffline.tsx';
 import { MOVED_UP_PATHS, QueueGlyph, TagPill } from './QueueParts.tsx';
 import { ReadOut, useAnnounce } from './ReadOut.tsx';
 import { PageToast } from './Summary.tsx';
+import type { ScreenReaderTarget } from './screenReaderFocus.ts';
 import { Text } from './Text.tsx';
+import { useNextRequests } from './useNextRequests.ts';
 
 interface NextUndo extends UndoKept {
   tapKey?: string;
@@ -90,16 +96,6 @@ const SAID_UNREAD = {
 
 function stages(plates: readonly NextPlate[]): Record<string, PlateStage> {
   return Object.fromEntries(plates.map((one) => [one.plate.id, one.plate.stage]));
-}
-
-function closedLines(
-  rest: Record<string, RequestLine>,
-  id: string,
-  answer: RequestClosing,
-): Record<string, RequestLine> {
-  if (answer === 'closed' || answer === 'blank' || answer === 'refused') return rest;
-
-  return { ...rest, [id]: answer === 'failed' ? 'closeFailed' : answer };
 }
 
 /** Next (sc-1361): the tray in hand, the person's open requests, the next tray, and who is waiting on the kitchen, from Floor's read. */
@@ -125,7 +121,6 @@ export function NextScreen({
   const announce = useAnnounce();
   const [trayRefusal, setTrayRefusal] = useState<string | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
-  const [lines, setLines] = useState<Record<string, RequestLine>>({});
   const [afterTray, setAfterTray] = useState<string | null>(null);
   const [failedCheck, setFailedCheck] = useState<string | null>(null);
   const [sendingBack, setSendingBack] = useState<string | null>(null);
@@ -146,6 +141,15 @@ export function NextScreen({
   const view: NextView | null = read == null ? null : nextView(read, locale);
   const inHand = view?.tray ?? null;
   const keptOn = keptSubjects(floor.kept);
+  const inFront = useIsFocused();
+  const { cards, lines, heading, ...asked } = useNextRequests({
+    read,
+    view,
+    here: saysMoved && inFront,
+    floor,
+    refusalOf: (request, line) => refusalWords(t, request, line, locale),
+    announce,
+  });
   useHearQueue(eventId, read);
   const queue = useQueueFollow(eventId);
   const [toastN, setToastN] = useState(() => queue.told?.n ?? 0);
@@ -457,32 +461,22 @@ export function NextScreen({
       { subject: held.order.id, after: { [held.order.id]: held.order.stage } },
     );
 
-  const requests = {
-    take: (request: GuestRequestRead) => {
+  const requests: RequestPresses = {
+    take: (request) => {
       setUndo(null);
-      void floor
-        .takeRequest(request.id)
-        .then((answer) =>
-          setLines(({ [request.id]: _, ...rest }) =>
-            answer === 'taken' ? rest : { ...rest, [request.id]: answer },
-          ),
-        );
+      void asked.take(request);
     },
-    done: (request: GuestRequestRead) => {
+    done: (request) => {
       setUndo(null);
-      void floor
-        .finishRequest(request.id)
-        .then((answer) =>
-          setLines(({ [request.id]: _, ...rest }) => closedLines(rest, request.id, answer)),
-        );
+      void asked.done(request);
     },
-    decline: async (request: GuestRequestRead, reason: string) => {
+    decline: (request, reason) => {
       setUndo(null);
-      const answer = await floor.declineRequest(request.id, reason);
-      setLines(({ [request.id]: _, ...rest }) => closedLines(rest, request.id, answer));
 
-      return answer;
+      return asked.decline(request, reason);
     },
+    close: asked.close,
+    stop: asked.stop,
   };
 
   const trayPart = (
@@ -533,7 +527,7 @@ export function NextScreen({
   );
   const head = (
     <View style={styles.head}>
-      <Text size={30} weight="bold" accessibilityRole="header">
+      <Text ref={heading} size={30} weight="bold" accessibilityRole="header">
         {t('service.next.title')}
       </Text>
       <WhoLine read={read} />
@@ -620,14 +614,13 @@ export function NextScreen({
       withTray={!wide}
       trayPart={trayPart}
       refusalCard={phone && refusalCard}
+      cards={cards}
       lines={lines}
+      requests={requests}
       starting={starting}
       keptOn={keptOn}
       onStart={start}
       onPerTrip={perTrip}
-      onTake={requests.take}
-      onDone={requests.done}
-      onDecline={requests.decline}
       onChoose={choose}
     />
   );
@@ -706,7 +699,7 @@ export function NextScreen({
 function trayHasAnotherWaiter(read: FloorRead | null, trayId: string): boolean {
   return (
     read?.courses.some((course) =>
-      course.trays.some((tray) => tray.id === trayId && tray.waiter.id !== read.you),
+      course.trays.some((tray) => tray.id === trayId && tray.waiter?.id !== read.you),
     ) ?? false
   );
 }
@@ -740,14 +733,13 @@ function List({
   withTray,
   trayPart,
   refusalCard,
+  cards,
   lines,
+  requests,
   starting,
   keptOn,
   onStart,
   onPerTrip,
-  onTake,
-  onDone,
-  onDecline,
   onChoose,
 }: {
   view: NextView;
@@ -761,14 +753,13 @@ function List({
   withTray: boolean;
   trayPart: React.ReactNode;
   refusalCard: React.ReactNode;
+  cards: readonly NextCard[];
   lines: Record<string, RequestLine>;
+  requests: RequestPresses;
   starting: boolean;
   keptOn: ReadonlySet<string | undefined>;
   onStart: (offer: NextOffer) => void;
   onPerTrip: (plates: number) => void;
-  onTake: (request: GuestRequestRead) => void;
-  onDone: (request: GuestRequestRead) => void;
-  onDecline: (request: GuestRequestRead, reason: string) => Promise<RequestClosing>;
   onChoose: (held: NextHeld, choice: HeldChoice) => void;
 }) {
   const { t } = useTranslation();
@@ -834,7 +825,7 @@ function List({
           {t('service.ask.none')}
         </Text>
       )}
-      {view.open.map((one) => {
+      {cards.map((one) => {
         if (one.kind === 'request')
           return (
             <RequestCard
@@ -842,9 +833,8 @@ function List({
               request={one.request}
               read={read}
               line={lines[one.request.id]}
-              onTake={onTake}
-              onDone={onDone}
-              onDecline={onDecline}
+              phone={phone}
+              requests={requests}
             />
           );
         const key = askKey(one.ask);
@@ -879,7 +869,7 @@ function List({
         ),
         !refusalBeforeTray,
       )}
-      {nothing && view.open.length === 0 && (
+      {nothing && cards.length === 0 && (
         <Text size={17} weight="semibold" testID="next.nothing">
           {t('service.next.nothing')}
         </Text>
@@ -1269,36 +1259,40 @@ function AfterTray({
   );
 }
 
+interface RequestPresses {
+  take: (request: GuestRequestRead) => void;
+  done: (request: GuestRequestRead) => void;
+  decline: (request: GuestRequestRead, reason: string) => Promise<RequestClosing>;
+  close: (id: string) => void;
+  stop: (
+    stop: 'words' | 'actions' | 'notice',
+    id: string,
+  ) => (node: ScreenReaderTarget | null) => void;
+}
+
 function RequestCard({
   request,
   read,
   line,
-  onTake,
-  onDone,
-  onDecline,
+  phone,
+  requests,
 }: {
   request: GuestRequestRead;
   read: FloorRead;
   line: RequestLine | undefined;
-  onTake: (request: GuestRequestRead) => void;
-  onDone: (request: GuestRequestRead) => void;
-  onDecline: (request: GuestRequestRead, reason: string) => Promise<RequestClosing>;
+  phone: boolean;
+  requests: RequestPresses;
 }) {
   const { t } = useTranslation();
-  const [declining, setDeclining] = useState(false);
-  const [reason, setReason] = useState('');
-  const [wrong, setWrong, wrongAttempt] = useFieldRefusal(false);
   const table = read.courses[0]?.tables.find((one) => one.key === request.table);
   const tableName = table == null ? request.table : blockName(t, table);
   const where =
     request.seat == null
       ? tableName
       : t('service.next.requestSeat', { table: tableName, seat: request.seat });
-  const mine = request.takenBy?.you === true;
-  const opened = clock(new Date(request.openedAt));
   const refusal = refusalWords(t, request, line, dateLocale());
-  const actions = cardActions(request, line);
-  const press = mine ? 'done' : 'take';
+  const { closed } = request;
+  const close = t('service.room.close');
 
   return (
     <View style={styles.card} testID={`next.request.${request.id}`}>
@@ -1308,9 +1302,58 @@ function RequestCard({
           {t('service.next.request', { where })}
         </Text>
       </View>
-      <Text size={17} weight="semibold">
+      <Text ref={requests.stop('words', request.id)} size={17} weight="semibold">
         {request.words}
       </Text>
+      {closed == null ? (
+        <OpenRequest request={request} line={line} refusal={refusal} requests={requests} />
+      ) : (
+        <NextRequestClosed
+          notice={refusal ?? ''}
+          done={closed.outcome === 'done'}
+          outcome={t(`service.floor.requests.outcomes.${closed.outcome}`)}
+          reason={
+            closed.reason == null
+              ? null
+              : t('service.floor.requests.reasonLine', { reason: closed.reason })
+          }
+          close={{
+            label: close,
+            name: t('service.next.choiceFor', { choice: close, guest: request.words }),
+          }}
+          phone={phone}
+          noticeRef={requests.stop('notice', request.id)}
+          onClose={() => requests.close(request.id)}
+          testID={`next.closed.${request.id}`}
+        />
+      )}
+    </View>
+  );
+}
+
+function OpenRequest({
+  request,
+  line,
+  refusal,
+  requests,
+}: {
+  request: GuestRequestRead;
+  line: RequestLine | undefined;
+  refusal: string | null;
+  requests: RequestPresses;
+}) {
+  const { t } = useTranslation();
+  const [declining, setDeclining] = useState(false);
+  const [reason, setReason] = useState('');
+  const [wrong, setWrong, wrongAttempt] = useFieldRefusal(false);
+  const mine = request.takenBy?.you === true;
+  const opened = clock(new Date(request.openedAt));
+  const actions = cardActions(request, line);
+  const press = mine ? 'done' : 'take';
+  const actionsRef = requests.stop('actions', request.id);
+
+  return (
+    <>
       <Text size={14} style={styles.secondary}>
         {mine
           ? t('service.next.yours', { time: opened })
@@ -1325,7 +1368,7 @@ function RequestCard({
         </View>
       )}
       {declining ? (
-        <View style={styles.section}>
+        <View ref={actionsRef} collapsable={false} style={styles.section}>
           <Field
             label={t('service.floor.requests.reason')}
             error={wrong ? t('service.floor.requests.sayWhy') : null}
@@ -1356,7 +1399,7 @@ function RequestCard({
             <PrimaryButton
               label={t('service.floor.requests.declineSend')}
               onPress={() => {
-                void onDecline(request, reason).then((answer) => {
+                void requests.decline(request, reason).then((answer) => {
                   if (answer === 'blank') setWrong(true);
                   if (answer === 'closed') setDeclining(false);
                 });
@@ -1366,12 +1409,12 @@ function RequestCard({
           </View>
         </View>
       ) : (
-        <View style={styles.choices}>
+        <View ref={actionsRef} collapsable={false} style={styles.choices}>
           {actions.includes(press) && (
             <PrimaryButton
               label={t(`service.floor.requests.${press}`)}
               paired
-              onPress={() => (mine ? onDone(request) : onTake(request))}
+              onPress={() => requests[press](request)}
               testID={`next.request.${request.id}.${press}`}
             />
           )}
@@ -1385,7 +1428,7 @@ function RequestCard({
           )}
         </View>
       )}
-    </View>
+    </>
   );
 }
 
@@ -1402,7 +1445,7 @@ function GivenTray({ tray }: { tray: NextTray }) {
       <Text size={20} weight="bold" accessibilityRole="header">
         {t('service.next.trayTitle', { table, count: tray.plates.length })}
       </Text>
-      {tray.tray.given != null && (
+      {tray.tray.given?.by != null && (
         <ReadOut words={t('service.next.givenLine', { table, lead: tray.tray.given.by.name })}>
           <Text size={15} weight="semibold">
             {t('service.next.givenLine', { table, lead: tray.tray.given.by.name })}

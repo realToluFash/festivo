@@ -13,6 +13,7 @@ import { useLinkAnswer } from '../screen/useLinkAnswer.ts';
 import { TextMeCard, TextMePreview } from './TextMeCard.tsx';
 import { cueLanguage } from './cuePage.ts';
 import { textLine } from './textMe.ts';
+import { useOfflineFace } from './useOfflineFace.ts';
 import { type Wake, useWakeLock } from './useWakeLock.ts';
 import './cuePage.css';
 
@@ -35,6 +36,7 @@ function CueLive({ token }: { token: string }) {
   const eventId = shown != null && 'eventId' in shown ? shown.eventId : null;
   const over = shown != null && ended(shown);
   const wake = useWakeLock(shown?.kind === 'cues');
+  useOfflineFace();
 
   useEffect(() => () => void showLanguage(null), []);
 
@@ -56,7 +58,7 @@ function CueLive({ token }: { token: string }) {
           page={load.answer}
           asOf={load.offline ? load.answer.at : null}
           wake={wake}
-          texting={{ token, onChanged: ask }}
+          texting={{ token, askedAt: load.askedAt, onChanged: ask }}
         />
       )}
     </div>
@@ -78,20 +80,12 @@ export function CueView({
   page: Page;
   asOf: string | null;
   wake: Wake;
-  texting?: { token: string; onChanged: () => void };
+  texting?: { token: string; askedAt: number; onChanged: () => void };
 }) {
   const { t } = useTranslation();
   const time = (at: string) => screenTime(at, dateLocale());
 
-  if (page.kind === 'gone')
-    return (
-      <main className="cue-page is-said">
-        <h1 className="cue-said">{t('staffLink.goneTitle')}</h1>
-        <p className="cue-text">{t('staffLink.goneBody')}</p>
-        <p className="cue-text">{t('staffLink.goneNext')}</p>
-        <p className="cue-text cue-foot">{t('staffLink.foot')}</p>
-      </main>
-    );
+  if (page.kind === 'gone') return <LinkGone />;
   if (page.kind === 'ended' || page.kind === 'allDone')
     return (
       <main className="cue-page is-said">
@@ -159,6 +153,7 @@ export function CueView({
                 token={texting.token}
                 texts={page.texts}
                 at={page.at}
+                askedAt={texting.askedAt}
                 offline={asOf != null}
                 onChanged={texting.onChanged}
               />
@@ -198,7 +193,21 @@ export function CueView({
   );
 }
 
-function AsOf({ time }: { time: string }) {
+/** A link that opens nothing, and nothing about its event. */
+export function LinkGone() {
+  const { t } = useTranslation();
+
+  return (
+    <main className="cue-page is-said">
+      <h1 className="cue-said">{t('staffLink.goneTitle')}</h1>
+      <p className="cue-text">{t('staffLink.goneBody')}</p>
+      <p className="cue-text">{t('staffLink.goneNext')}</p>
+      <p className="cue-text cue-foot">{t('staffLink.foot')}</p>
+    </main>
+  );
+}
+
+export function AsOf({ time }: { time: string }) {
   const { t } = useTranslation();
 
   return (

@@ -1,4 +1,5 @@
 import i18next from 'i18next';
+import { LONG_PAGES } from './longAmounts.ts';
 import { describe, expect, it } from 'vitest';
 
 import '../i18n/index.ts';
@@ -18,9 +19,9 @@ import {
 const t = i18next.getFixedT('en');
 const start = (state: string, asked: string | null = null) => startOf(state, asked, t, 'en-GB');
 const minor = (amount: string): number => toMinor(amount, 'GBP');
-const pair = (range: { confirmed: string; potential: string }) => [
-  minor(range.confirmed),
-  minor(range.potential),
+const pair = (range: { confirmed: string; potential: string } | null) => [
+  minor(range?.confirmed ?? ''),
+  minor(range?.potential ?? ''),
 ];
 const read = (state: string) => {
   const demo = start(state);
@@ -50,8 +51,8 @@ describe('the demo’s stand-in for the server’s Who is paying (sc-91)', () =>
     expect(pair(payers.hasPayer)).toEqual([1883000, 2216000]);
     expect(pair(payers.noPayer)).toEqual([90000, 90000]);
     expect(payers.noPayer.costs).toBe(4);
-    expect(minor(payers.hasPayer.confirmed) + minor(payers.noPayer.confirmed)).toBe(
-      minor(payers.total.confirmed),
+    expect(minor(payers.hasPayer?.confirmed ?? '') + minor(payers.noPayer.confirmed)).toBe(
+      minor(payers.total?.confirmed ?? ''),
     );
   });
 
@@ -77,8 +78,12 @@ describe('the demo’s stand-in for the server’s Who is paying (sc-91)', () =>
         one.covers.filter((cover) => cover.lineId === line.id).map((cover) => pair(cover.part)),
       );
       if (line.split == null) continue;
-      expect(parts.reduce((all, part) => all + (part[0] ?? 0), 0)).toBe(minor(line.cost.confirmed));
-      expect(parts.reduce((all, part) => all + (part[1] ?? 0), 0)).toBe(minor(line.cost.potential));
+      expect(parts.reduce((all, part) => all + (part[0] ?? 0), 0)).toBe(
+        minor(line.cost?.confirmed ?? ''),
+      );
+      expect(parts.reduce((all, part) => all + (part[1] ?? 0), 0)).toBe(
+        minor(line.cost?.potential ?? ''),
+      );
     }
   });
 
@@ -106,8 +111,31 @@ describe('the demo’s stand-in for the server’s Who is paying (sc-91)', () =>
     const obi = payer(read('payer_paid_past'), 'obi');
 
     expect(minor(obi.paid ?? '')).toBe(1230000);
-    expect(minor(obi.paid ?? '')).toBeGreaterThan(minor(obi.share.potential));
+    expect(minor(obi.paid ?? '')).toBeGreaterThan(minor(obi.share?.potential ?? ''));
     expect(obi.stillToCome).toEqual({ confirmed: '0.00', potential: '0.00' });
+  });
+
+  it('gives one payer the whole of a cost in the millions, none of it paid', () => {
+    const millions = read('payers_millions');
+
+    expect(millions.payers.map((one) => one.id)).toEqual(['obi']);
+    expect(pair(millions.hasPayer)).toEqual([123456700, 123456700]);
+    expect(millions.noPayer.costs).toBe(0);
+    expect(payer(millions, 'obi')).toMatchObject({
+      paid: '0.00',
+      stillToCome: { confirmed: '1234567.00', potential: '1234567.00' },
+    });
+  });
+
+  it('gives Chief Bakare a per-head dinner whose share is a range, not sent yet, and opens there', () => {
+    const range = read('payers_millions_range');
+
+    expect(range.payers.map((one) => one.id)).toEqual(['obi', 'chief']);
+    expect(pair(payer(range, 'obi').share)).toEqual([123456700, 123456700]);
+    expect(pair(payer(range, 'chief').share)).toEqual([19200000, 26600000]);
+    expect(payer(range, 'chief')).toMatchObject({ note: null, paid: '0.00' });
+    expect(start('payers_millions_range').book.payers.at(-1)?.link).toBe('notSent');
+    expect(start('payers_millions_range').start.open).toBe('chief');
   });
 
   it('leaves out Paid and Still to come only on the share alone', () => {
@@ -177,10 +205,18 @@ describe('the demo’s states (budget-a-spec.md §9)', () => {
     'choose_fixed_blank',
     'choose_fixed_decimals',
     'choose_fixed_over',
+    'payers_millions',
+    'payers_millions_range',
+    'payers_long',
+    'payers_long_huge',
+    'payers_long_break',
+    'payers_long_small',
   ];
 
   it('has every name the spec gives, each linked from the demo’s home', () => {
-    const linked = PAYERS_PAGES.flatMap((page) => page.states.map((state) => state.to));
+    const linked = [...PAYERS_PAGES, ...LONG_PAGES].flatMap((page) =>
+      page.states.map((state) => state.to),
+    );
 
     expect([...PAYERS_STATES]).toEqual(names);
     for (const name of names)
@@ -238,7 +274,7 @@ describe('the demo’s states (budget-a-spec.md §9)', () => {
     const was = payer(served(SAMPLE_BOOK, PAYMENTS, true), 'obi');
     const now = payer(read('payers_live'), 'obi');
 
-    expect(minor(was.share.confirmed) - minor(now.share.confirmed)).toBe(315000);
+    expect(minor(was.share?.confirmed ?? '') - minor(now.share?.confirmed ?? '')).toBe(315000);
     expect(start('payers_live').start.live).toBe('Mr and Mrs Obi’s share went down by £3,150.00.');
   });
 });

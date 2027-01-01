@@ -10,8 +10,9 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { sidePadding } from '../../components/bodyEdges.ts';
 import { Back } from '../../components/SettingsParts.tsx';
-import { anchorsUnderBand } from '../../components/heldOffset.ts';
+import { demoAnchorsUnderBand } from '../../components/heldOffset.ts';
 import { kindOf, useShell } from '../../components/settingsShell.ts';
 import { RefreshingTitle } from '../../components/Refreshing.tsx';
 import { PageToast, type PageToastProps } from '../../components/Summary.tsx';
@@ -78,7 +79,7 @@ export function SummaryPage({
   const landscape = shell.layout === 'landscape';
   const foot = Math.max(insets.bottom - tokens.spaceXxs, tokens.spaceLg);
   const banded = band != null || reach?.band != null;
-  const anchored = reaching && anchorsUnderBand(Platform.OS, kindOf(shell.layout), anchorsBand);
+  const anchored = reaching && demoAnchorsUnderBand(Platform.OS, kindOf(shell.layout), anchorsBand);
   const fixedTop = phone && (anchored || banded);
   const hold = useBandHold(scroll, false, banded);
   const scrollInset = useOfflineScrollInset(anchored && banded);
@@ -97,7 +98,7 @@ export function SummaryPage({
     : phone
       ? {
           paddingTop: (fixedTop ? 0 : insets.top) + tokens.spaceXxs,
-          paddingHorizontal: tokens.spaceXxl,
+          ...sidePadding(tokens.spaceXxl, insets),
           paddingBottom: foot + bar + tokens.space6xl * 2,
         }
       : {
@@ -117,19 +118,22 @@ export function SummaryPage({
           reloading={reloading}
         />
       )}
-      <TitleCap.Provider value={cap}>{children}</TitleCap.Provider>
+      <TitleCap.Provider key="blocks" value={cap}>
+        <View style={styles.blocks}>{children}</View>
+      </TitleCap.Provider>
     </>
   ) : (
     <>
       <HoldsTopControls value={topControls}>
         <BandTopControls style={styles.top} topInset={phone && !fixedTop ? insets.top : 0}>
-          {backTo != null && (
-            <TitleCap.Provider value={cap}>
-              <Back {...backTo} />
-            </TitleCap.Provider>
-          )}
-          {phone && backTo == null && <OrgPill />}
-          <View style={styles.grow} />
+          <View style={styles.grow}>
+            {backTo != null && (
+              <TitleCap.Provider value={cap}>
+                <Back {...backTo} />
+              </TitleCap.Provider>
+            )}
+            {phone && backTo == null && <OrgPill />}
+          </View>
           {phone && <Bell tell={shell.tell} />}
         </BandTopControls>
       </HoldsTopControls>
@@ -145,7 +149,7 @@ export function SummaryPage({
           reloading={reloading}
         />
       )}
-      <TitleCap.Provider value={cap}>
+      <TitleCap.Provider key="blocks" value={cap}>
         <View style={styles.blocks}>{children}</View>
       </TitleCap.Provider>
     </>
@@ -190,22 +194,27 @@ export function SummaryPage({
     </ScrollView>
   );
 
-  if (landscape)
+  if (!phone)
     return (
       <Landscape
         column={column ?? shell.listColumn}
         band={slot}
         bandOverlay={bandOverlay}
         columnInset={scrollInset.inset}
+        uprightTop={landscape ? undefined : <PortraitTop />}
       >
         {scroller}
-        {toast != null && <PageToast {...toast} bottom={tokens.spaceLg} />}
+        {toast != null && (
+          <PageToast
+            {...toast}
+            bottom={landscape ? tokens.spaceLg : Math.max(insets.bottom, tokens.spaceLg)}
+          />
+        )}
       </Landscape>
     );
 
   return (
     <View style={styles.page}>
-      {!phone && <PortraitTop />}
       {fixedTop && <View style={{ height: insets.top }} />}
       {anchored ? (
         <View style={styles.grow}>
@@ -218,19 +227,10 @@ export function SummaryPage({
           {scroller}
         </>
       )}
-      {phone && (
-        <>
-          <View style={[styles.statusStrip, { height: insets.top }]} pointerEvents="none" />
-          {bar > 0 && <TabBarFade />}
-          <SettingsTabBar bottom={foot} />
-        </>
-      )}
-      {toast != null && (
-        <PageToast
-          {...toast}
-          bottom={phone ? foot + bar + tokens.spaceLg : Math.max(insets.bottom, tokens.spaceLg)}
-        />
-      )}
+      <View style={[styles.statusStrip, { height: insets.top }]} pointerEvents="none" />
+      {bar > 0 && <TabBarFade />}
+      <SettingsTabBar bottom={foot} />
+      {toast != null && <PageToast {...toast} bottom={foot + bar + tokens.spaceLg} />}
     </View>
   );
 }
@@ -283,7 +283,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
   },
   pane: { paddingTop: 26, paddingHorizontal: 30, paddingBottom: tokens.space6xl * 2, gap: 18 },
-  top: { flexDirection: 'row', alignItems: 'center' },
+  top: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   title: { paddingTop: 14, paddingBottom: tokens.spaceXl },
   untitled: { height: tokens.spaceXl },
   blocks: { gap: 18 },

@@ -5,7 +5,7 @@ import {
   type RedeemedDoorCode,
 } from '@soirely/api-client';
 import { listFormat, phoneLengthProblem } from '@soirely/domain';
-import { router } from 'expo-router';
+import { router, useIsFocused } from 'expo-router';
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, type TextInputInstance, View, type ViewInstance } from 'react-native';
 import { useTranslation } from 'react-i18next';
@@ -23,11 +23,13 @@ import {
   type Opening,
   openedTo,
   refusedTo,
+  sendStop,
   type TooMany,
   tryAgainWords,
 } from '../kit/redeem.ts';
 import { providerNames } from '../kit/signInRules.ts';
 import { meshFor } from '../kit/today.ts';
+import { useAccessibilitySizes } from '../layout/useLayout.ts';
 import { nextAfterSignIn } from '../challenge.ts';
 import { phoneProblemMessage } from '../phoneProblem.ts';
 import { reloadSignedIn, signOutThen } from '../signedIn.ts';
@@ -35,6 +37,7 @@ import { InsideField } from '../steps/InsideField.tsx';
 import { Heading, Says, stepTitle, useStepTitleSize } from '../steps/Lines.tsx';
 import { NavBar, StepScreen } from '../steps/StepScreen.tsx';
 import { tokens } from '../theme/tokens.ts';
+import { AdultConfirm } from './AdultConfirm.tsx';
 import { PrimaryButton, QuietButton } from './Buttons.tsx';
 import { EventThumb } from './EventThumb.tsx';
 import { FieldsAboveSend, useStatusInView } from './FieldsAboveSend.tsx';
@@ -42,11 +45,14 @@ import { Glyph } from './Glyph.tsx';
 import { focusChecked } from './Field.tsx';
 import { deviceNow } from './CreateWalkWindow.tsx';
 import { SingleSignOnContinue } from './SingleSignOnContinue.tsx';
+import { PrivacyLink } from './LegalLinks.tsx';
 import { ProviderButtons, failedOver } from './ProviderSignIn.tsx';
 import { useReadOut } from './ReadOut.tsx';
 import { ShapeMark } from './StatusMark.tsx';
 import { type CodeLeave, NumberFields, PhoneCodeScreen, shownNumber } from './RedeemPhone.tsx';
-import { AnswerInView } from './Screen.tsx';
+import { AnswerInView, SETTLED_MS } from './Screen.tsx';
+import { putKeysAway } from './keyboardWatch.ts';
+import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { TextAction } from './SummaryRows.tsx';
 import { Text } from './Text.tsx';
 
@@ -113,16 +119,20 @@ async function signedInAs(): Promise<Account | null> {
   return 'account' in me ? me.account : null;
 }
 
-/** Who this device is signed in as, then where the code leads for them. */
-async function opening(typed: string): Promise<Opened> {
+/** Where the code leads for whoever this device is signed in as. */
+async function leadsTo(typed: string): Promise<Opening> {
   const normal = normalCode(typed);
-  const account = await signedInAs();
-  const to = await api.openDoorCode(normal).then(
+
+  return api.openDoorCode(normal).then(
     (answer) => openedTo(normal, answer),
     (error: unknown) => refusedTo(error),
   );
+}
 
-  return { account, to };
+async function opening(typed: string): Promise<Opened> {
+  const account = await signedInAs();
+
+  return { account, to: await leadsTo(typed) };
 }
 
 /** Where the number starts: the event's country, or the device's when the opening names none. */
@@ -156,6 +166,16 @@ export function Redeem({ code, signedOut = false }: { code: string; signedOut?: 
     setAccount(who);
     if (to.kind === 'enter') go({ kind: 'enter', typed, line: to.line, busy: false });
     else go(to);
+  }
+
+  /** A code typed here and refused keeps the step it was typed on, so the focus and the keys stay (sc-209382). */
+  function answered(typed: string, answer: Opened): void {
+    if (answer.to.kind !== 'enter') {
+      opened(typed, answer);
+      return;
+    }
+    setAccount(answer.account);
+    setStep({ kind: 'enter', typed, line: answer.to.line, busy: false });
   }
 
   // A code in the link, as the QR carries it, is opened at once, as whoever this device is signed in as.
@@ -210,13 +230,22 @@ export function Redeem({ code, signedOut = false }: { code: string; signedOut?: 
     }
     const { outcome, redeemed } = leave.signedIn;
     if ('challenge' in outcome) {
-      // Two-factor is asked before the grant: its code screen, then the door code again as the account.
-      router.push(await nextAfterSignIn(outcome));
+      // Two-factor is asked before the grant: its code screens over the name and number, then the door code opened again as the account, to join (sc-209382).
+      const next = await nextAfterSignIn(outcome, { resume: (who) => resumed(at.code, who) });
+      router.push(next);
+      go(back);
       return;
     }
     await reloadSignedIn().catch(() => undefined);
     setAccount(outcome.account);
     if (redeemed != null) joined(redeemed, at.opened.event);
+  }
+
+  /** Opened again rather than shown from before, so a code stopped meanwhile is refused where it is typed. */
+  async function resumed(code: string, who: Account): Promise<() => void> {
+    const [to] = await Promise.all([leadsTo(code), reloadSignedIn().catch(() => undefined)]);
+
+    return () => opened(code, { account: who, to });
   }
 
   // A code that put them on its shift ends on My night over the event's Overview, where they clock in and out (sc-234).
@@ -239,8 +268,9 @@ export function Redeem({ code, signedOut = false }: { code: string; signedOut?: 
           step={step}
           onContinue={(typed) => {
             setStep({ ...step, typed, line: null, busy: true, signedOut: false });
-            void opening(typed).then((answer) => opened(typed, answer));
+            void opening(typed).then((answer) => answered(typed, answer));
           }}
+          onLine={(line) => setStep({ ...step, line })}
         />
       );
     case 'tooMany':
@@ -377,21 +407,24 @@ function SignedOutInView() {
 function EnterStep({
   step,
   onContinue,
+  onLine,
 }: {
   step: Extract<Step, { kind: 'enter' }>;
   onContinue: (typed: string) => void;
+  onLine: (line: CodeLine | null) => void;
 }) {
   const { t } = useTranslation();
   const field = useRef<TextInputInstance>(null);
-  const typed = useRef(step.typed);
-  const [line, setLine] = useState(step.line);
+  const [startedWith] = useState(step.typed);
+  const typed = useRef(startedWith);
+  const { line } = step;
   const said = line == null ? null : t(`redeem.line.${line}`);
 
   function send(): void {
     if (step.busy) return;
     const problem = codeProblem(typed.current);
-    setLine(problem);
     if (problem != null) {
+      onLine(problem);
       focusChecked(field);
       return;
     }
@@ -402,12 +435,15 @@ function EnterStep({
     <StepScreen
       nav={<NavBar onLeft={close} testID="redeem.nav" />}
       foot={
-        <PrimaryButton
-          label={t('redeem.continue')}
-          busy={step.busy}
-          onPress={send}
-          testID="redeem.enter.continue"
-        />
+        <>
+          <PrimaryButton
+            label={t('redeem.continue')}
+            busy={step.busy}
+            onPress={send}
+            testID="redeem.enter.continue"
+          />
+          <PrivacyLink docked />
+        </>
       }
     >
       {step.signedOut === true && <SignedOutInView />}
@@ -416,10 +452,10 @@ function EnterStep({
         <InsideField
           ref={field}
           label={t('redeem.doorCode')}
-          defaultValue={step.typed}
+          defaultValue={startedWith}
           onChangeText={(text) => {
             typed.current = text;
-            if (line != null) setLine(null);
+            if (line != null) onLine(null);
           }}
           state={said == null ? 'plain' : 'blank'}
           line={said}
@@ -431,7 +467,7 @@ function EnterStep({
           returnKeyType="go"
           submitBehavior="submit"
           onSubmitEditing={send}
-          autoFocus={step.typed === ''}
+          autoFocus={startedWith === ''}
           testID="redeem.enter.code"
         />
         {said != null && (
@@ -462,7 +498,7 @@ function TooManyStep({ step }: { step: TooMany }) {
   );
 }
 
-/** The event before anything is asked; signed out, a name and a number (sc-72, sc-4235), both kept above Send code with the keys up whenever they fit (sc-97734); signed in, Join as the account. */
+/** The event before anything is asked; signed out, a name and a number (sc-72, sc-4235), both kept above Send code with the keys up whenever they fit (sc-97734), and the 18-or-older box docked with it, or with the fields at the accessibility sizes, Privacy under it (sc-206779), where docked it would leave them a strip (sc-206778); signed in, Join as the account. */
 function EventStep({
   step,
   account,
@@ -499,6 +535,13 @@ function EventStep({
     step.back === 'alternative' ? t('redeem.phone.alternative') : null,
   );
   const [checked, setChecked] = useState(false);
+  const [adult, setAdult] = useState(false);
+  const [adultSaid, setAdultSaid] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const adultBox = useRef<ViewInstance>(null);
+  const [stoppedAtBox, setStoppedAtBox] = useState<object | null>(null);
+  useReadOut(adultSaid, { answer: attempt });
+  const over = useAccessibilitySizes();
   const [joining, setJoining] = useState(false);
   const [trouble, setTrouble] = useState<{ words: string; n: number } | null>(() =>
     step.back === 'refused' || step.back === 'failed'
@@ -507,6 +550,8 @@ function EventStep({
   );
   const signedIn = account != null;
   const { event } = step.opened;
+  // Set under the two-factor screens, its title waits for the way back to take the screen reader's focus (sc-209382).
+  const inFront = useIsFocused();
 
   function refused(error: unknown): void {
     const refusal = joinRefusal(error);
@@ -533,6 +578,12 @@ function EventStep({
     }
   }
 
+  function stopAtBox(): void {
+    putKeysAway();
+    setStoppedAtBox({});
+    setTimeout(() => moveScreenReaderFocus(adultBox.current), SETTLED_MS);
+  }
+
   /** Signed out, Send code: the code goes to the number typed, whether or not it has an account (sc-4235). */
   async function send(): Promise<void> {
     if (joining) return;
@@ -545,12 +596,12 @@ function EventStep({
     );
     setNameSaid(nameWrong);
     setNumberSaid(numberWrong);
-    if (nameWrong != null) {
-      focusChecked(field);
-      return;
-    }
-    if (numberWrong != null) {
-      focusChecked(numberField);
+    setAdultSaid(adult ? null : t('staffAge.blank'));
+    setAttempt((now) => now + 1);
+    const stop = sendStop({ name: nameWrong != null, number: numberWrong != null, adult: !adult });
+    if (stop != null) {
+      if (stop === 'adult') stopAtBox();
+      else focusChecked(stop === 'name' ? field : numberField);
       return;
     }
     setJoining(true);
@@ -560,11 +611,17 @@ function EventStep({
         name.current.trim(),
         country,
         number.current,
+        adult,
       );
       onSent(handle, { name: name.current, country, number: number.current });
     } catch (error) {
       const said = error instanceof ApiError && error.status === 422 ? error.fieldErrors() : {};
-      if (said.name == null && said.number == null) {
+      const stop = sendStop({
+        name: said.name != null,
+        number: said.number != null,
+        adult: said.adultConfirmed != null,
+      });
+      if (stop == null) {
         refused(error);
         return;
       }
@@ -572,9 +629,27 @@ function EventStep({
       setTrouble(null);
       setNameSaid(said.name ?? null);
       setNumberSaid(said.number ?? null);
-      focusChecked(said.name == null ? numberField : field);
+      setAdultSaid(said.adultConfirmed == null ? null : t('staffAge.blank'));
+      setAttempt((now) => now + 1);
+      if (stop === 'adult') stopAtBox();
+      else focusChecked(stop === 'name' ? field : numberField);
     }
   }
+
+  const confirm = (
+    <AdultConfirm
+      on={adult}
+      said={adultSaid}
+      busy={joining}
+      onChange={(on) => {
+        setAdult(on);
+        setAdultSaid(null);
+      }}
+      boxRef={adultBox}
+      stopped={stoppedAtBox}
+      testID="redeem.event.adult"
+    />
+  );
 
   return (
     <StepScreen
@@ -596,18 +671,28 @@ function EventStep({
             />
           </>
         ) : (
-          <PrimaryButton
-            label={t('redeem.phone.sendCode')}
-            busy={joining}
-            onPress={() => void send()}
-            testID="redeem.event.send"
-          />
+          <View style={styles.sendFoot}>
+            {!over && confirm}
+            <View style={styles.sendAndPrivacy}>
+              <PrimaryButton
+                label={t('redeem.phone.sendCode')}
+                busy={joining}
+                onPress={() => void send()}
+                testID="redeem.event.send"
+              />
+              {!over && <PrivacyLink docked />}
+            </View>
+          </View>
         )
       }
     >
       {step.signedOut === true && !signedIn && <SignedOutLine ref={status} />}
       <EventTile id={event.id} />
-      <Heading title={event.name} intro={eventLine(t, step.opened, dateLocale())} answer={step} />
+      <Heading
+        title={event.name}
+        intro={eventLine(t, step.opened, dateLocale())}
+        answer={inFront ? step : undefined}
+      />
       <FieldsAboveSend refs={blocks} style={styles.fields}>
         {trouble != null && (
           <View ref={refusalBlock}>
@@ -663,6 +748,12 @@ function EventStep({
           </View>
         )}
       </FieldsAboveSend>
+      {!signedIn && over && (
+        <View style={styles.adultInScroll}>
+          {confirm}
+          <PrivacyLink />
+        </View>
+      )}
     </StepScreen>
   );
 }
@@ -847,5 +938,8 @@ const styles = StyleSheet.create({
   fields: { marginTop: tokens.space3xl, gap: tokens.spaceLg },
   refused: { color: tokens.colorBrokenText },
   inFoot: { gap: tokens.spaceXl },
+  sendFoot: { gap: tokens.spaceMd },
+  sendAndPrivacy: { gap: tokens.spaceXs },
+  adultInScroll: { marginTop: tokens.spaceLg },
   you: { gap: tokens.spaceXs },
 });

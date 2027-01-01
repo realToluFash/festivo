@@ -11,6 +11,8 @@ import {
   type ReadOnlyRefusal,
   type VenueDraft,
   addressLookup,
+  type CoverSize,
+  coverOpensWhole,
   coverTypeOf,
   currencyChoices,
   endMovedLine,
@@ -51,7 +53,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../api.ts';
 import { currentLocale, dateLocale } from '../i18n/index.ts';
 import { useFieldRefusal } from '../kit/fieldRefusal.ts';
-import { coverRefusalOf, pickedFile, pickedRefusal } from '../kit/coverUpload.ts';
+import { coverRefusalOf, coverSizeOf, pickedFile, pickedRefusal } from '../kit/coverUpload.ts';
 import {
   type EventErrors,
   type EventTyped,
@@ -65,6 +67,7 @@ import {
 import { markCoverRefused } from '../kit/eventSaved.ts';
 import { type FilledFromEnquiry, createFrom } from '../kit/enquiryEvent.ts';
 import { pickedBytes } from '../kit/pickedBytes.ts';
+import { untilAnswered } from '../kit/untilAnswered.ts';
 import { tokens } from '../theme/tokens.ts';
 import { ReadOnlyRefusalLayer } from './ReadOnlyRefusal.tsx';
 import { AlertLine } from './AlertLine.tsx';
@@ -72,7 +75,7 @@ import { focusPicker } from './CountryPicker.tsx';
 import { discardCoverUpload } from './CoverField.tsx';
 import { useLeaveAsk } from './useLeaveAsk.ts';
 import { usePickerBack } from './usePickerBack.ts';
-import { useZoneTitle } from '../zoneCities.ts';
+import { useDateTitle, useZoneTitle } from '../zoneCities.ts';
 import { ZoneChoices } from './ZoneLists.tsx';
 import { EventCover } from './EventCover.tsx';
 import {
@@ -123,7 +126,14 @@ const OPENING_MS = 1600;
 type ListOpen = 'type' | 'zone' | 'currency';
 
 type Photo =
-  { kind: 'none' } | { kind: 'chosen'; uri: string; width: number; upload: Promise<StagedCover> };
+  | { kind: 'none' }
+  | {
+      kind: 'chosen';
+      uri: string;
+      width: number;
+      size: CoverSize | null;
+      upload: Promise<StagedCover>;
+    };
 
 interface FocusOn {
   field: EventFormField;
@@ -166,6 +176,7 @@ export function NewEventScreen({
   const [hostsChecked, setHostsChecked] = useState(false);
   const [unsent, setUnsent] = useState<{ count: number; keysGoDown: boolean } | null>(null);
   const [status, setStatus] = useState<Status>('editing');
+  const [sendOnce] = useState(untilAnswered);
   const [failedKey, setFailedKey] = useState('eventForm.notCreated');
   const [opening, setOpening] = useState<string | null>(null);
   const [picking, setPicking] = useState<Picking | null>(null);
@@ -186,7 +197,9 @@ export function NewEventScreen({
   const [coverRefused, setCoverRefused] = useState<string | null>(null);
   const [position, setPosition] = useState<Position>('middle');
   const [described, setDescribed] = useState('');
+  const [guestsCanOpen, setGuestsCanOpen] = useState(false);
   const [describeError, setDescribeError] = useState<string | null>(null);
+  const whole = photo.kind === 'chosen' && photo.size != null && coverOpensWhole(photo.size);
   const [focusDescribe, setFocusDescribe] = useState(0);
   const [seen, setSeen] = useState(NOTHING_SEEN);
   const [focusOn, setFocusOn] = useState<FocusOn | null>(null);
@@ -194,6 +207,12 @@ export function NewEventScreen({
   const [focusHost, setFocusHost] = useState<{ key: number } | null>(null);
   const readerOn = useScreenReaderOn();
   const staged = useRef<string | null>(null);
+  const uploading = useRef(false);
+  const latest = useRef({ photo, position, described, guestsCanOpen });
+  const settled = useRef({ photo, position, described, guestsCanOpen });
+  useEffect(() => {
+    latest.current = { photo, position, described, guestsCanOpen };
+  });
   const attempt = useRef(0);
   const nameInput = useRef<TextInputInstance>(null);
   const venueNameInput = useRef<TextInputInstance>(null);
@@ -231,6 +250,7 @@ export function NewEventScreen({
   }, [opening]);
   const { draft, venue, timeZone, currency, hosts } = typed;
   const zoneTitle = useZoneTitle(timeZone);
+  const overDate = useDateTitle(timeZone);
   const enquiry = useFromEnquiry(filled, { busy, currency, organisationId: organisation.id });
   const quietAfter = quietOn?.field ?? null;
   const dirty = isDirty(typed, from) || photo.kind !== 'none';
@@ -277,7 +297,7 @@ export function NewEventScreen({
         timeZone: next.timeZone,
       })),
     focusField: (field) => focusDrafted(field),
-    proceed: () => void send(true),
+    proceed: () => void sendOnce(() => send(true)),
     off: busy,
   });
 
@@ -408,8 +428,12 @@ export function NewEventScreen({
     }
 
     const mine = ++attempt.current;
+    // Read after the picker: an upload can fail while it is open, and a failed pick gives back what it replaced.
+    if (!uploading.current) settled.current = latest.current;
+    uploading.current = true;
     setPosition('middle');
     setDescribed('');
+    setGuestsCanOpen(false);
     setDescribeError(null);
     const file = pickedFile(chosen);
     const upload = (async (): Promise<StagedCover> => {
@@ -424,13 +448,19 @@ export function NewEventScreen({
           discardCoverUpload(organisation.id, signed.key);
           return null;
         }
+        uploading.current = false;
+        if (staged.current != null) discardCoverUpload(organisation.id, staged.current);
         staged.current = signed.key;
 
         return { key: signed.key };
       } catch (error) {
         const refused = coverRefusalOf(error, t);
         if (mine === attempt.current) {
-          setPhoto({ kind: 'none' });
+          uploading.current = false;
+          setPhoto(settled.current.photo);
+          setPosition(settled.current.position);
+          setDescribed(settled.current.described);
+          setGuestsCanOpen(settled.current.guestsCanOpen);
           setCoverRefused(refused);
         }
         return { refused };
@@ -438,16 +468,24 @@ export function NewEventScreen({
     })();
 
     setCoverRefused(null);
-    setPhoto({ kind: 'chosen', uri: chosen.uri, width: chosen.width, upload });
+    setPhoto({
+      kind: 'chosen',
+      uri: chosen.uri,
+      width: chosen.width,
+      size: coverSizeOf(chosen),
+      upload,
+    });
   }
 
   function removePhoto(): void {
     attempt.current += 1;
+    uploading.current = false;
     if (staged.current != null) discardCoverUpload(organisation.id, staged.current);
     staged.current = null;
     setPhoto({ kind: 'none' });
     setCoverRefused(null);
     setDescribed('');
+    setGuestsCanOpen(false);
     setDescribeError(null);
   }
 
@@ -536,6 +574,7 @@ export function NewEventScreen({
             uploadKey,
             position: POSITION_AT[position],
             description: described.trim() === '' ? null : described.trim(),
+            guestsCanOpen: guestsCanOpen && whole,
           }),
         (words) => markCoverRefused(created.id, words),
         (error) => coverRefusalOf(error, t),
@@ -579,10 +618,12 @@ export function NewEventScreen({
     }
   }
 
+  const titleOver = (mode: 'date' | 'time', none: string) =>
+    mode === 'date' ? overDate(none) : { title: t('eventForm.timesIn', { zone: timeZone }) };
   const pickStart = (mode: 'date' | 'time') =>
     pick(
       {
-        title: t('eventForm.timesIn', { zone: timeZone }),
+        ...titleOver(mode, t('eventForm.starts')),
         mode,
         field: { date: draft.startDate, time: draft.startTime },
         take: (next) => {
@@ -604,12 +645,10 @@ export function NewEventScreen({
   const pickEnd = (mode: 'date' | 'time') =>
     pick(
       {
-        title: t('eventForm.timesIn', { zone: timeZone }),
+        ...titleOver(mode, t('eventForm.ends')),
         mode,
-        field:
-          draft.endDate === ''
-            ? { date: draft.startDate, time: draft.startTime }
-            : { date: draft.endDate, time: draft.endTime },
+        field: { date: draft.endDate, time: draft.endTime },
+        opensOn: { date: draft.startDate, time: draft.startTime },
         take: (next) => {
           assistant?.touch('end');
           change('endsAt', { draft: { ...draft, endDate: next.date, endTime: next.time } });
@@ -649,6 +688,7 @@ export function NewEventScreen({
           title: t('eventForm.type'),
           body: (
             <TypeChoices
+              closesPicker
               type={draft.type === '' ? null : draft.type}
               onPick={(type) => {
                 assistant?.touch('type');
@@ -664,6 +704,7 @@ export function NewEventScreen({
             title: t('eventForm.timeZone'),
             body: (
               <ZoneChoices
+                closesPicker
                 held={from.timeZone}
                 value={timeZone}
                 onPick={(zone) => {
@@ -680,6 +721,7 @@ export function NewEventScreen({
               title: t('eventForm.currency'),
               body: (
                 <CurrencyView
+                  closesPicker
                   code={currency}
                   choices={currencies}
                   refused={false}
@@ -878,23 +920,34 @@ export function NewEventScreen({
             meshKey={draft.type === '' ? 'new-event' : draft.type}
           />
           {photo.kind === 'chosen' ? (
-            <CoverPhotoFields
-              position={position}
-              onPosition={setPosition}
-              described={described}
-              onDescribed={(next) => {
-                setDescribed(next);
-                if (visibleLength(next) <= COVER_DESCRIPTION_MAXIMUM) setDescribeError(null);
-                edited();
-              }}
-              count={visibleLength(described)}
-              most={COVER_DESCRIPTION_MAXIMUM}
-              describeError={describeError}
-              describeRef={describeInput}
-              onChange={() => void choosePhoto()}
-              onRemove={removePhoto}
-              off={busy}
-            />
+            <>
+              {coverRefused != null && (
+                <EventNotice tone="broken" words={coverRefused} interrupts />
+              )}
+              <CoverPhotoFields
+                position={position}
+                onPosition={setPosition}
+                described={described}
+                onDescribed={(next) => {
+                  setDescribed(next);
+                  if (visibleLength(next) <= COVER_DESCRIPTION_MAXIMUM) setDescribeError(null);
+                  edited();
+                }}
+                count={visibleLength(described)}
+                most={COVER_DESCRIPTION_MAXIMUM}
+                describeError={describeError}
+                describeRef={describeInput}
+                whole={whole}
+                guestsCanOpen={guestsCanOpen}
+                onGuestsCanOpen={(on) => {
+                  setGuestsCanOpen(on);
+                  edited();
+                }}
+                onChange={() => void choosePhoto()}
+                onRemove={removePhoto}
+                off={busy}
+              />
+            </>
           ) : (
             <CoverUpload
               refused={coverRefused}
@@ -1066,7 +1119,7 @@ export function NewEventScreen({
           label={t('eventForm.create')}
           busyLabel={status === 'sending' ? t('eventForm.creating') : undefined}
           busy={busy}
-          onPress={() => void send()}
+          onPress={() => void sendOnce(() => send())}
           testID="eventForm.send"
         />
       </View>

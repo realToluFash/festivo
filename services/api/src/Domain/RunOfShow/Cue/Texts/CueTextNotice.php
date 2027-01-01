@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Domain\RunOfShow\Cue\Texts;
 
+use App\Domain\Messaging\Interfaces\NamesPeopleInterface;
 use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
+use App\Domain\Messaging\Interfaces\SetAsideBeforeInterface;
 use App\Domain\Messaging\Interfaces\SpeaksForOrganisationInterface;
 use App\Domain\Messaging\Model\EventTimes;
 use App\Domain\Messaging\Model\Recipient;
@@ -13,6 +15,7 @@ use App\Domain\Messaging\Sms\PlainPunctuation;
 use App\Domain\Messaging\Sms\SmsNoticeText;
 use App\Domain\Messaging\Sms\SmsSenders;
 use App\Domain\Messaging\WhatsApp\Model\WhatsAppTemplateMessage;
+use App\Domain\RunOfShow\Cue\OwnerCues;
 use App\Domain\RunOfShow\EventLinks;
 use App\Domain\RunOfShow\ExpectedStarts;
 use App\Entity\EventLink;
@@ -22,6 +25,7 @@ use App\Enum\NotificationCategory;
 use App\Enum\NotificationChannel;
 use App\Enum\NotificationEventRule;
 use App\Enum\NotificationPriority;
+use App\Enum\UsageLine;
 use App\Locale\SupportedLocales;
 use App\Locale\TwoDigitHour;
 use App\Repository\EventLinkRepository;
@@ -30,6 +34,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use IntlDateFormatter;
 use LogicException;
+use Psl\Iter;
 use Psl\Str;
 use Psl\Type;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -37,9 +42,9 @@ use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
- * The text 10 minutes before a cue (sc-14611): the host first, then the person, the cue, its place when it has one, "about" its expected start and the cue link. Never "behind", never a planned time. On SMS within 3 parts, the title shortened with "…" to fit, then the name, the place and the host; on WhatsApp as a utility template, one with a place and one without. Already set aside, so never held for credits or quiet hours (Messaging §6, G10).
+ * The text 10 minutes before a cue (sc-14611): the host first, then the person, the cue, its place when it has one, "about" its expected start and the cue link. Never "behind", never a planned time. On SMS within 3 parts, the title shortened with "…" to fit, then the name, the place and the host; on WhatsApp as a utility template, one with a place and one without. Already set aside, so never held for quiet hours, or for credits unless a pack's refund took its own (Messaging §6, G10; sc-201663).
  */
-final readonly class CueTextNotice implements NotificationTypeInterface, SpeaksForOrganisationInterface
+final readonly class CueTextNotice implements NotificationTypeInterface, NamesPeopleInterface, SetAsideBeforeInterface, SpeaksForOrganisationInterface
 {
     public const string NAME = 'run_of_show.cue_soon';
 
@@ -47,6 +52,7 @@ final readonly class CueTextNotice implements NotificationTypeInterface, SpeaksF
         private ScheduleItemRepository $scheduleItemRepository,
         private EventLinkRepository $eventLinkRepository,
         private EventLinks $eventLinks,
+        private OwnerCues $ownerCues,
         private TranslatorInterface $translator,
         private SmsNoticeText $smsNoticeText,
         private SmsSenders $smsSenders,
@@ -62,6 +68,11 @@ final readonly class CueTextNotice implements NotificationTypeInterface, SpeaksF
     public function name(): string
     {
         return self::NAME;
+    }
+
+    public function nameKeys(): array
+    {
+        return ['name' => null, 'numberHash' => null];
     }
 
     public function audienceKind(): NotificationAudienceKind
@@ -132,6 +143,23 @@ final readonly class CueTextNotice implements NotificationTypeInterface, SpeaksF
     public function isStillDue(array $payload, ?Uuid $recipient = null): bool
     {
         return null !== $this->item($payload) && null !== $this->link($payload);
+    }
+
+    public function usageLine(array $payload): UsageLine
+    {
+        return UsageLine::Cues;
+    }
+
+    public function isTooLate(array $payload, DateTimeImmutable $now): bool
+    {
+        $link = $this->link($payload);
+
+        return null === $link || !Iter\any($this->ownerCues->of($link, $now), static fn (array $cue): bool => !$cue['running'] && $cue['item']->getId()->toRfc4122() === $payload['itemId']);
+    }
+
+    public function waitingAs(array $payload): array
+    {
+        return ['name' => Type\string()->coerce($payload['name']), 'title' => $this->item($payload)?->getTitle() ?? ''];
     }
 
     public function thread(array $payload): ?string

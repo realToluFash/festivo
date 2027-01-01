@@ -2,6 +2,7 @@ import i18next from 'i18next';
 
 import type { FrontPageWords } from '../routes/public/FrontPageContent.tsx';
 import { frontPageWords } from '../routes/public/frontPageWords.ts';
+import { REFUND_POLICY } from './legal.ts';
 import { OFFER, type PricingLang } from './pricing.ts';
 import type { DemoLink } from './settings.ts';
 
@@ -9,9 +10,30 @@ export interface FrontWords extends FrontPageWords {
   founding: (date: string) => string;
   signIn: string;
   status: string;
+  contact: string;
+  terms: string;
+  privacy: string;
+  refund: string;
+  footerLinks: string;
   language: string;
   automatic: string;
 }
+
+/** The footer's Contact (sc-201508), [bracketed] until l10n writes it. */
+const CONTACT: Record<PricingLang, string> = {
+  en: 'Contact',
+  es: '[Contacto]',
+  fr: '[Contact]',
+  pt: '[Contacto]',
+};
+
+/** What a screen reader calls the footer's links (sc-201508), [bracketed] until l10n writes it. */
+const FOOTER_LINKS: Record<PricingLang, string> = {
+  en: 'Policies and service status',
+  es: '[Políticas y estado del servicio]',
+  fr: '[Politiques et état du service]',
+  pt: '[Políticas e estado do serviço]',
+};
 
 /** The front page's words as / maps them (frontPageWords), plus the header and founding line the demo draws around them. */
 export function frontWords(lang: PricingLang): FrontWords {
@@ -21,6 +43,11 @@ export function frontWords(lang: PricingLang): FrontWords {
     founding: (date) => t('frontPage.founding', { date }),
     signIn: t('public.signIn'),
     status: t('status.title'),
+    contact: CONTACT[lang],
+    terms: t('legal.terms'),
+    privacy: t('legal.privacy'),
+    refund: REFUND_POLICY[lang],
+    footerLinks: FOOTER_LINKS[lang],
     language: t('language.label'),
     automatic: t('language.automatic'),
   };

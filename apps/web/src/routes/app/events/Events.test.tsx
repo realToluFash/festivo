@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterAll, afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import i18next from 'i18next';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import type { GuestMessageDetails } from '@soirely/api-client';
 import { connection, forgetEventsTab, resolvedInstant, serverClock } from '@soirely/domain';
@@ -185,8 +186,14 @@ function rowNames(): string[] {
   return listedRows().map((row) => row.querySelector('.desk-row-name')?.textContent ?? '');
 }
 
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-10-28T12:00:00Z'));
+});
+
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.useRealTimers();
   forgetEventsTab();
 });
 
@@ -1744,6 +1751,18 @@ describe('A time the clocks skip, in New event (sc-10638)', () => {
     expect(starts.hasAttribute('aria-describedby')).toBe(false);
   });
 
+  it.each(['start', 'end'])(
+    'keeps the %s pair and its empty line in one column, so the line adds no space (sc-223282)',
+    async (which) => {
+      answering({});
+      await form();
+
+      const column = document.getElementById(`event-${which}-gap`)!.parentElement!;
+      expect(column.className).toBe('ev-new-when');
+      expect(column.contains(document.getElementById(`event-${which}-date`))).toBe(true);
+    },
+  );
+
   it('shows it under Starts and Ends at once, keeping the Ends hint', async () => {
     answering({});
     await form();
@@ -2135,13 +2154,55 @@ describe("An event's Overview (sc-22103)", () => {
       'Venue to be confirmedVenue',
       'Funmi AdeyemiHosted by',
       'WeddingType',
-      expect.stringMatching(/^NGN · .+Currency$/u),
+      'Nigerian Naira (NGN)Currency',
     ]);
     expect(
       within(screen.getByRole('region', { name: 'Name and cover' }))
         .getAllByRole('button')
         .map((row) => spaced(row.textContent)),
     ).toEqual(['Adaeze and TundeEvent name', 'Default coverCover']);
+  });
+
+  it.each([
+    ['en', 'GBP', 'British Pound (GBP)'],
+    ['es', 'GBP', 'libra esterlina (GBP)'],
+    ['fr', 'NGN', 'naira nigérian (NGN)'],
+    ['pt', 'EUR', 'Euro (EUR)'],
+    ['fr', 'VED', 'Bolívar Soberano (VED)'],
+    ['en', 'QQQ', 'QQQ'],
+  ])('in %s, reads the currency %s as %s (sc-224793)', async (language, currency, label) => {
+    onTestFinished(async () => {
+      await i18next.changeLanguage('en');
+    });
+    await i18next.changeLanguage(language);
+    signedIn();
+    answering({ 'GET /api/events/ev_1': () => json({ event: event({ currency }) }) });
+    at('/app/events/ev_1');
+
+    const details = await screen.findByRole('region', { name: i18next.t('eventPage.details') });
+    const row = within(details)
+      .getAllByRole('button')
+      .find((one) => one.textContent?.endsWith(i18next.t('eventForm.currency')));
+
+    expect(spaced(row?.querySelector('.desk-row-name')?.textContent ?? null)).toBe(label);
+  });
+
+  it('keeps the saved currency and its label when its editor is cancelled (sc-224793)', async () => {
+    signedIn();
+    answering({ 'GET /api/events/ev_1': () => json({ event: event({ currency: 'GBP' }) }) });
+    at('/app/events/ev_1');
+    const details = await screen.findByRole('region', { name: 'Details' });
+
+    fireEvent.click(within(details).getByRole('button', { name: /Currency$/u }));
+    const [currency] = await within(details).findAllByRole('group', { name: 'Currency' });
+
+    expect(
+      within(currency!).getByRole<HTMLInputElement>('radio', { name: /British Pound/u }).checked,
+    ).toBe(true);
+    fireEvent.click(within(currency!).getByRole('button', { name: 'Cancel' }));
+
+    const row = await within(details).findByRole('button', { name: /Currency$/u });
+    expect(spaced(row.textContent)).toBe('British Pound (GBP)Currency');
   });
 
   it('reads Reply by as the day and the time replies close, in the event’s zone (sc-3780)', async () => {
@@ -2364,6 +2425,17 @@ describe("A request one test leaves unanswered, in the next test's 20 s (sc-2811
 });
 
 describe("An event's page", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-10-13T12:00:00Z'));
+    serverClock.observe(new Date().toUTCString());
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    serverClock.observe(new Date().toUTCString());
+  });
+
   it("opens on its cover card: the name, Draft, its days in the event's zone and a tile for each (sc-30413)", async () => {
     signedIn();
     answering({ 'GET /api/events/ev_1': () => json({ event: event() }) });
@@ -4571,7 +4643,7 @@ describe('The cover (sc-3590)', () => {
         );
       if (line === 'PUT /upload/1') return new Response(null, { status: 200 });
       if (line === 'POST /api/orgs/org_1/event-cover-uploads/preview')
-        return json({ preview: 'data:image/webp;base64,UklGRg==' });
+        return json({ preview: 'data:image/webp;base64,UklGRg==', ...nextImage });
       if (line === 'PUT /api/events/ev_1/cover') {
         const { position, description } = body as { position: number; description: string | null };
         held = event({ cover: { ...PHOTO, position, description } });
@@ -4636,6 +4708,7 @@ describe('The cover (sc-3590)', () => {
 
     expect(document.querySelector('.ev-new-cover')!.className).not.toBe(before);
     expect(document.querySelector('.ev-new-cover img')).toBeNull();
+    expect(document.querySelector('.ev-new-cover .ev-scrim')).not.toBeNull();
     expect(screen.getByRole('button', { name: 'Upload a photo' })).toBeDefined();
   });
 
@@ -4680,6 +4753,7 @@ describe('The cover (sc-3590)', () => {
     choose(file());
     await screen.findByRole('button', { name: 'Remove photo' });
     expect(document.querySelector('.ev-new-cover img')?.getAttribute('src')).toBe('blob:arch.jpg');
+    expect(document.querySelector('.ev-new-cover .ev-scrim')).toBeNull();
     expect(sent.map(({ line }) => line)).not.toContain('POST /api/orgs/org_1/event-cover-uploads');
 
     fireEvent.change(document.getElementById('event-name')!, { target: { value: 'Owambe' } });
@@ -4697,6 +4771,7 @@ describe('The cover (sc-3590)', () => {
         uploadKey: 'event_cover/org_1/2026/10/one.jpg',
         position: 50,
         description: null,
+        guestsCanOpen: false,
       }),
     );
   });
@@ -4736,6 +4811,7 @@ describe('The cover (sc-3590)', () => {
         uploadKey: 'event_cover/org_1/2026/10/one.jpg',
         position: 10,
         description: 'Adaeze under the arch',
+        guestsCanOpen: false,
       }),
     );
   });
@@ -4893,6 +4969,7 @@ describe('The cover (sc-3590)', () => {
         uploadKey: 'event_cover/org_1/2026/10/one.jpg',
         position: 80,
         description: 'The arch',
+        guestsCanOpen: false,
       });
       expect(await screen.findByText('Saved')).toBeDefined();
       expect(sent.map(({ line }) => line)).not.toContain(
@@ -4967,17 +5044,126 @@ describe('The cover (sc-3590)', () => {
       expect(sent.map(({ line }) => line)).not.toContain('PUT /api/events/ev_1/cover');
     });
 
-    it('refuses a file too small before it uploads, above Upload a photo', async () => {
+    it('takes a small photo, says it may look blurry and saves it (sc-203585)', async () => {
       const { sent } = await opened(null);
-      nextImage = { width: 1199, height: 900 };
+      nextImage = { width: 1080, height: 607 };
 
       pick(file());
 
-      expect((await within(part()).findByRole('alert')).textContent).toContain(
-        'That photo is smaller than 1200 × 675 pixels',
+      expect(
+        await within(part()).findByText('This photo is small, so it may look blurry.'),
+      ).toBeDefined();
+      expect(within(part()).queryByRole('switch')).toBeNull();
+      fireEvent.click(within(part()).getByRole('button', { name: 'Use this photo' }));
+      await waitFor(() =>
+        expect(sent.map(({ line }) => line)).toContain('PUT /api/events/ev_1/cover'),
       );
-      expect(part().querySelector('.ev-preview.is-photo')).toBeNull();
-      expect(sent.filter(({ line }) => line.includes('cover'))).toEqual([]);
+    });
+
+    describe('Guests can open the whole picture (sc-203585)', () => {
+      const CARD = { ...PHOTO, width: 1080, height: 1920, guestsCanOpen: true, outOfDate: false };
+      const guests = () =>
+        within(part()).getByRole('switch', { name: 'Guests can open the whole picture' });
+
+      it.each([
+        [1920, 1081, false],
+        [1616, 900, false],
+        [1617, 900, true],
+        [1080, 1920, true],
+      ])('%i × %i offers the switch: %s', async (width, height, offered) => {
+        await opened({ ...CARD, width, height, guestsCanOpen: false });
+
+        await within(part()).findByRole('button', { name: 'Change photo' });
+        expect(within(part()).queryByRole('switch') != null).toBe(offered);
+      });
+
+      it('says who can see it before it is on, and saves it on', async () => {
+        const { sent } = await opened({ ...CARD, guestsCanOpen: false });
+
+        expect(guests().getAttribute('aria-checked')).toBe('false');
+        expect(within(part()).getByText(/^Anyone with the image link can see/u).id).toBe(
+          guests().getAttribute('aria-describedby'),
+        );
+        fireEvent.click(guests());
+        expect(
+          within(part()).getByText(/guests hear that it is your invitation card/u),
+        ).toBeDefined();
+        fireEvent.click(within(part()).getByRole('button', { name: 'Save' }));
+
+        await waitFor(() =>
+          expect(sent.find(({ line }) => line === 'PUT /api/events/ev_1/cover')?.body).toEqual({
+            position: 30,
+            description: PHOTO.description,
+            guestsCanOpen: true,
+          }),
+        );
+      });
+
+      it('is off again for a new photo, and kept when a pick is refused', async () => {
+        await opened(CARD);
+
+        pick(file('notes.txt', 'text/plain'));
+        await within(part()).findByRole('alert');
+        expect(guests().getAttribute('aria-checked')).toBe('true');
+
+        pick(file());
+        await waitFor(() => expect(guests().getAttribute('aria-checked')).toBe('false'));
+      });
+
+      it('a failed save says guests still see the cover saved last', async () => {
+        await opened(CARD, { 'PUT /api/events/ev_1/cover': () => problem(500, 'server_error') });
+
+        fireEvent.click(guests());
+        fireEvent.click(within(part()).getByRole('button', { name: 'Save' }));
+
+        expect((await within(part()).findByRole('alert')).textContent).toContain(
+          'Not saved. Guests still see the cover you saved last. Try again.',
+        );
+        expect(guests().getAttribute('aria-checked')).toBe('false');
+      });
+
+      it('changes nothing while a save is on its way, so what is sent is what the host sees', async () => {
+        await opened(
+          { ...CARD, outOfDate: true },
+          { 'PUT /api/events/ev_1/cover': () => new Promise<Response>(() => undefined) },
+        );
+        fireEvent.change(within(part()).getByLabelText(/Describe the image/u), {
+          target: { value: 'The card' },
+        });
+        const files = vi.spyOn(HTMLInputElement.prototype, 'click');
+        fireEvent.click(within(part()).getByRole('button', { name: 'Save' }));
+        await waitFor(() => expect(guests().getAttribute('aria-busy')).toBe('true'));
+
+        fireEvent.click(guests());
+        fireEvent.click(within(part()).getByRole('button', { name: 'Stop showing it' }));
+        fireEvent.click(within(part()).getByRole('button', { name: 'Replace' }));
+
+        expect(guests().getAttribute('aria-checked')).toBe('true');
+        expect(files).not.toHaveBeenCalled();
+        files.mockRestore();
+      });
+
+      it('warns above the edit once the details have changed, and Stop showing it moves to the switch', async () => {
+        await opened({ ...CARD, outOfDate: true });
+
+        expect(within(part()).getByText('This card may show old details')).toBeDefined();
+        expect(within(part()).getByRole('button', { name: 'Replace' })).toBeDefined();
+        fireEvent.click(within(part()).getByRole('button', { name: 'Stop showing it' }));
+
+        expect(within(part()).queryByText('This card may show old details')).toBeNull();
+        expect(guests().getAttribute('aria-checked')).toBe('false');
+        expect(document.activeElement).toBe(guests());
+      });
+
+      it('warns under the Cover row while the edit is closed', async () => {
+        await opened({ ...CARD, outOfDate: true });
+        const words = /^The invitation card may show old details/u;
+
+        expect(screen.queryByText(words)).toBeNull();
+        fireEvent.click(within(part()).getByRole('button', { name: 'Cancel' }));
+        expect(screen.getByText(words)).toBeDefined();
+        expect(screen.getByText('Cover · Guests can open the whole picture')).toBeDefined();
+      });
     });
 
     it('an upload the server refuses is discarded, and says why above Upload a photo', async () => {
@@ -5160,7 +5346,7 @@ describe('A HEIC the browser cannot show, and a cover that will not load (sc-138
           201,
         );
       if (line === 'PUT /upload/1') return new Response(null, { status: 200 });
-      if (line === PREVIEW) return json({ preview: COPY });
+      if (line === PREVIEW) return json({ preview: COPY, width: 2400, height: 1600 });
       if (line === 'DELETE /api/orgs/org_1/event-cover-uploads')
         return new Response(null, { status: 204 });
       if (line === 'PUT /api/events/ev_1/cover') {
@@ -5227,6 +5413,7 @@ describe('A HEIC the browser cannot show, and a cover that will not load (sc-138
         uploadKey: 'event_cover/org_1/2026/10/one.heic',
         position: 50,
         description: null,
+        guestsCanOpen: false,
       }),
     );
     const lines = sent.map(({ line }) => line);
@@ -5279,7 +5466,7 @@ describe('A HEIC the browser cannot show, and a cover that will not load (sc-138
           new Promise<Response>((resolve) => {
             const key = (body as { uploadKey: string }).uploadKey;
             copies.push({
-              land: () => resolve(json({ preview: `${COPY}#${key}` })),
+              land: () => resolve(json({ preview: `${COPY}#${key}`, width: 2400, height: 1600 })),
               fail: () => resolve(new Response(null, { status: 500 })),
             });
           }),
@@ -5371,6 +5558,7 @@ describe('A HEIC the browser cannot show, and a cover that will not load (sc-138
         uploadKey: 'event_cover/org_1/2026/10/1.heic',
         position: 50,
         description: null,
+        guestsCanOpen: false,
       });
       expect(discarded(sent)).toEqual([]);
     });
@@ -5411,6 +5599,28 @@ describe('A HEIC the browser cannot show, and a cover that will not load (sc-138
         await screen.findByRole('heading', { level: 1, name: 'Adaeze and Tunde' }),
       ).toBeDefined();
       expect(sent.map(({ line }) => line)).not.toContain('PUT /api/events/ev_1/cover');
+    });
+
+    it('gives back the photo, its description and its switch when the copy of the next one fails (sc-203585)', async () => {
+      const { sent, copies } = await waiting();
+      await act(async () => copies[0]!.land());
+      fireEvent.change(await screen.findByLabelText(/Describe the image/u), {
+        target: { value: 'Our card' },
+      });
+      fireEvent.click(screen.getByRole('switch', { name: 'Guests can open the whole picture' }));
+
+      chooseHeic();
+      await waitFor(() => expect(copies).toHaveLength(2));
+      expect(document.querySelector('.ev-new-cover img')).toBeNull();
+      await act(async () => copies[1]!.fail());
+
+      expect(await screen.findByText('The photo did not upload. Try again.')).toBeDefined();
+      expect(document.querySelector('.ev-new-cover img')?.getAttribute('src')).toContain('1.heic');
+      expect(screen.getByLabelText(/Describe the image/u)).toHaveProperty('value', 'Our card');
+      expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('true');
+      await waitFor(() =>
+        expect(discarded(sent)).toEqual([{ uploadKey: 'event_cover/org_1/2026/10/2.heic' }]),
+      );
     });
 
     it('gives the frame to the last photo picked and discards the earlier copy, whichever lands first', async () => {

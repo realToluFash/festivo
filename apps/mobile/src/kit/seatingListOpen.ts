@@ -154,3 +154,36 @@ export function revealBy({
 
   return Math.max(0, Math.min(below, room));
 }
+
+/** `revealBy` for a List inside a column that scrolls too (sc-203931). The column goes first, by no more than brings the List's foot into it: a List at its own end cannot show what is below the screen. */
+export function revealInColumn({
+  column,
+  pane,
+  top,
+  opened,
+  gap,
+  tapped,
+}: Parameters<typeof revealBy>[0] & { column: { y: number; height: number } }): {
+  column: number;
+  pane: number;
+} {
+  const columnEnd = column.y + column.height;
+  const paneEnd = pane.y + pane.height;
+  const by = Math.min(
+    Math.max(0, paneEnd - columnEnd),
+    revealBy({ pane: column, top: 0, opened, gap, tapped }),
+  );
+  const from = Math.max(column.y, pane.y + top - by);
+  const to = Math.min(columnEnd, paneEnd - by);
+
+  return {
+    column: by,
+    pane: revealBy({
+      pane: { y: from, height: to - from },
+      top: 0,
+      opened: { y: opened.y - by, height: opened.height },
+      gap,
+      tapped: tapped - by,
+    }),
+  };
+}

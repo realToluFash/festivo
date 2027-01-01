@@ -2,7 +2,7 @@ import { EVENT, type HostNote, type Visit, type Words, eventTime, timeIn } from 
 import { CHANGE_WAS, type ChangeLine } from './guestChange.ts';
 
 function lineOf(line: ChangeLine, visit: Visit, words: Words): string {
-  if (line === 'calledOff') return words.changeLine(line, { event: EVENT.name });
+  if (line === 'calledOff') return words.changeLine(line, { event: visit.eventName });
   if (line === 'venue') {
     return words.changeLine(line, { new: EVENT.venue?.name ?? '', old: CHANGE_WAS.venue });
   }

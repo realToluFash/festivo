@@ -9,10 +9,12 @@ import {
 } from './roomScreen.ts';
 
 export type LinkLoad<T> =
-  { kind: 'asking' } | { kind: 'gone' } | { kind: 'shown'; answer: T; offline: boolean };
+  | { kind: 'asking' }
+  | { kind: 'gone' }
+  | { kind: 'shown'; answer: T; askedAt: number; offline: boolean };
 
 /**
- * A link's page with no sign-in, asked again every few seconds and on coming back online, as the room screen (sc-3897) and the cue page (sc-3896) are. An answer older than one already shown is dropped; asks failing past OUT_OF_TOUCH_MS mark the shown answer offline; a 404 is gone.
+ * A link's page with no sign-in, asked again every few seconds and on coming back online, as the room screen (sc-3897) and the cue page (sc-3896) are. An answer older than one already shown, or asked for before the browser went offline, is dropped; asks failing past OUT_OF_TOUCH_MS mark the shown answer offline; a 404 is gone.
  */
 export function useLinkAnswer<T>(
   fetchAnswer: (signal: AbortSignal) => Promise<T>,
@@ -23,6 +25,8 @@ export function useLinkAnswer<T>(
   const asks = useRef({
     sent: 0,
     applied: 0,
+    sentBeforeOffline: 0,
+    answered: false,
     lastSentAt: 0,
     failingSince: null as number | null,
     gone: false,
@@ -36,6 +40,11 @@ export function useLinkAnswer<T>(
     [],
   );
 
+  const wentOffline = useCallback(() => {
+    asks.current.sentBeforeOffline = asks.current.sent;
+    lost();
+  }, [lost]);
+
   const ask = useCallback(() => {
     const state = asks.current;
     const mine = ++state.sent;
@@ -46,6 +55,7 @@ export function useLinkAnswer<T>(
     state.lastSentAt = sentAt;
     state.open.add(abort);
 
+    const outdated = () => state.answered && mine <= state.sentBeforeOffline;
     const settle = (): boolean => {
       if (settled) return false;
       settled = true;
@@ -66,23 +76,30 @@ export function useLinkAnswer<T>(
 
     fetchAnswer(abort.signal).then(
       async (answer) => {
-        if (!settle()) return;
+        if (!settle() || outdated()) return;
         state.applied = mine;
         state.failingSince = null;
         clearTimeout(outOfTouch.current);
         await prepare(answer);
-        if (!state.gone && state.applied === mine)
-          setLoad({ kind: 'shown', answer, offline: false });
+        if (state.gone || state.applied !== mine || outdated()) return;
+        state.answered = true;
+        setLoad({
+          kind: 'shown',
+          answer,
+          askedAt: sentAt,
+          offline: mine <= state.sentBeforeOffline && !stopsAsking(answer),
+        });
       },
       (error: unknown) => {
         if (!(error instanceof ApiError && error.status === 404)) failed();
-        else if (settle()) {
+        else if (settle() && !outdated()) {
           state.applied = mine;
+          state.answered = true;
           setLoad({ kind: 'gone' });
         }
       },
     );
-  }, [fetchAnswer, prepare, lost]);
+  }, [fetchAnswer, prepare, stopsAsking, lost]);
 
   useEffect(() => {
     const state = asks.current;
@@ -106,14 +123,14 @@ export function useLinkAnswer<T>(
     }, ASK_AGAIN_FAILING_MS / 4);
 
     window.addEventListener('online', ask);
-    window.addEventListener('offline', lost);
+    window.addEventListener('offline', wentOffline);
 
     return () => {
       clearInterval(timer);
       window.removeEventListener('online', ask);
-      window.removeEventListener('offline', lost);
+      window.removeEventListener('offline', wentOffline);
     };
-  }, [ask, lost, stopped]);
+  }, [ask, wentOffline, stopped]);
 
   return { load, ask };
 }

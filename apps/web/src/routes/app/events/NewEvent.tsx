@@ -2,6 +2,8 @@ import { ApiError, type Enquiry, type Membership } from '@soirely/api-client';
 import {
   COVER_DESCRIPTION_MAXIMUM,
   COVER_MIDDLE,
+  type CoverSize,
+  coverOpensWhole,
   CURRENCY_CODES,
   EVENT_NAME_MAXIMUM,
   type EventDraft,
@@ -144,7 +146,7 @@ function FilledForm({ organisation, enquiryId }: { organisation: Membership; enq
 }
 
 /** A photo chosen for the cover; one this browser cannot show is `sent` at once, so the server's copy stands in. */
-type Chosen = { file: File; url: string; sent: string | null };
+type Chosen = { file: File; url: string; size: CoverSize; sent: string | null };
 
 /** The server's viewable copy of a photo sent for one. */
 type Copy = Chosen & { sent: string };
@@ -187,6 +189,7 @@ function EventForm({ organisation, from }: { organisation: Membership; from: Enq
   const [hostErrors, setHostErrors] = useState<HostErrors>({});
   const [hostsChecked, setHostsChecked] = useState(false);
   const [chosen, setChosen] = useState<Chosen | null>(null);
+  const [guestsCanOpen, setGuestsCanOpen] = useState(false);
   const [coverRefusal, setCoverRefusal] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [position, setPosition] = useState(COVER_MIDDLE);
@@ -202,6 +205,7 @@ function EventForm({ organisation, from }: { organisation: Membership; from: Enq
   const describe = useRef<HTMLInputElement>(null);
   const preview = useRef<HTMLImageElement>(null);
   const taken = useRef<string | null>(null);
+  const settled = useRef({ position, description, guestsCanOpen });
   const createdAt = useRef(0);
   const copying = useCoverSending<Copy>();
   const currencies = useMemo(() => currencyChoices('', currency, locale, t), [currency, locale, t]);
@@ -275,7 +279,7 @@ function EventForm({ organisation, from }: { organisation: Membership; from: Enq
 
   useEffect(() => {
     if (preview.current != null) preview.current.style.objectPosition = `50% ${position}%`;
-  }, [chosen, position]);
+  }, [chosen, sending, position]);
 
   useEffect(() => {
     const was = chosen;
@@ -354,16 +358,18 @@ function EventForm({ organisation, from }: { organisation: Membership; from: Enq
       return;
     }
 
+    if (!sending) settled.current = { position, description, guestsCanOpen };
     setCoverRefusal(null);
     setPosition(COVER_MIDDLE);
     setDescription('');
+    setGuestsCanOpen(false);
     setTooLong(false);
     touched();
 
-    if (checked.shows) {
+    if (checked.size != null) {
       copying.stop();
       setSending(false);
-      setChosen({ file, url: URL.createObjectURL(file), sent: null });
+      setChosen({ file, url: URL.createObjectURL(file), size: checked.size, sent: null });
       return;
     }
 
@@ -371,14 +377,18 @@ function EventForm({ organisation, from }: { organisation: Membership; from: Enq
       sendForCopy(file).then((sent): Copy => ({ file, ...sent })),
       (stale) => discardCoverUpload(organisation.id, stale.sent),
     );
-    setChosen(null);
     setSending(true);
 
     const landed = await copy;
     if (landed == null) return;
 
     setSending(false);
-    if ('refused' in landed) return setCoverRefusal(refusalOf(landed.refused, t));
+    if ('refused' in landed) {
+      setPosition(settled.current.position);
+      setDescription(settled.current.description);
+      setGuestsCanOpen(settled.current.guestsCanOpen);
+      return setCoverRefusal(refusalOf(landed.refused, t));
+    }
     setCoverRefusal(null);
     setChosen(landed.landed);
   }
@@ -386,13 +396,14 @@ function EventForm({ organisation, from }: { organisation: Membership; from: Enq
   function stopSending(): void {
     copying.stop();
     setSending(false);
+    setChosen(null);
     setCoverRefusal(null);
     touched();
     requestAnimationFrame(() => uploadButton.current?.focus());
   }
 
   /** The server reads every new photo whole, so a damaged one is refused before it is placed. */
-  async function sendForCopy(file: File): Promise<{ url: string; sent: string }> {
+  async function sendForCopy(file: File): Promise<Omit<Copy, 'file'>> {
     let key: string | null = null;
 
     try {
@@ -405,7 +416,11 @@ function EventForm({ organisation, from }: { organisation: Membership; from: Enq
       key = signed.key;
       const copy = await api.previewEventCoverUpload(organisation.id, signed.key);
 
-      return { url: copy, sent: signed.key };
+      return {
+        url: copy.url,
+        size: { width: copy.width, height: copy.height },
+        sent: signed.key,
+      };
     } catch (error) {
       if (key != null) discardCoverUpload(organisation.id, key);
       throw error;
@@ -428,6 +443,7 @@ function EventForm({ organisation, from }: { organisation: Membership; from: Enq
         uploadKey: key,
         position,
         description: description.trim() === '' ? null : description.trim(),
+        guestsCanOpen: guestsCanOpen && coverOpensWhole(photo.size),
       });
 
       return null;
@@ -650,7 +666,7 @@ function EventForm({ organisation, from }: { organisation: Membership; from: Enq
       <FormBlock title={t('eventForm.coverHeading')}>
         <div className="ev-new-frame">
           <CoverPreview
-            photo={chosen == null ? null : <img ref={preview} src={chosen.url} alt="" />}
+            photo={chosen == null || sending ? null : <img ref={preview} src={chosen.url} alt="" />}
             mesh={meshFor(draft.type === '' ? 'new-event' : draft.type)}
             className="ev-new-cover"
           />
@@ -690,30 +706,41 @@ function EventForm({ organisation, from }: { organisation: Membership; from: Enq
             )}
           </>
         ) : chosen != null ? (
-          <CoverPhotoFields
-            position={position}
-            onPosition={(next) => {
-              setPosition(next);
-              touched();
-            }}
-            description={description}
-            onDescription={(next) => {
-              setDescription(next);
-              setTooLong(false);
-              touched();
-            }}
-            tooLong={tooLong}
-            describeRef={describe}
-            off={busy}
-            onChange={() => fileInput.current?.click()}
-            onRemove={() => {
-              setChosen(null);
-              setDescription('');
-              setTooLong(false);
-              touched();
-              requestAnimationFrame(() => uploadButton.current?.focus());
-            }}
-          />
+          <>
+            {coverRefusal != null && <Broken>{coverRefusal}</Broken>}
+            <CoverPhotoFields
+              size={chosen.size}
+              guestsCanOpen={guestsCanOpen}
+              onGuestsCanOpen={(next) => {
+                setGuestsCanOpen(next);
+                touched();
+              }}
+              position={position}
+              onPosition={(next) => {
+                setPosition(next);
+                touched();
+              }}
+              description={description}
+              onDescription={(next) => {
+                setDescription(next);
+                setTooLong(false);
+                touched();
+              }}
+              tooLong={tooLong}
+              describeRef={describe}
+              off={busy}
+              onChange={() => fileInput.current?.click()}
+              onRemove={() => {
+                setChosen(null);
+                setDescription('');
+                setGuestsCanOpen(false);
+                setTooLong(false);
+                touched();
+                setCoverRefusal(null);
+                requestAnimationFrame(() => uploadButton.current?.focus());
+              }}
+            />
+          </>
         ) : (
           <CoverUpload
             words={{
@@ -730,54 +757,62 @@ function EventForm({ organisation, from }: { organisation: Membership; from: Enq
       </FormBlock>
 
       <FormBlock title={t('eventForm.whenHeading')}>
-        <Proposable assistant={assistant} field="start" className="ev-new-when">
-          <DateTime
-            id="event-start"
-            legend={t('eventForm.starts')}
-            wall={{ date: draft.startDate, time: draft.startTime }}
-            wrong={errors.startsAt != null}
-            told={told(errors.startsAt == null ? null : 'event-start-error', startSkipped, 'start')}
-            off={busy}
-            onChange={(wall) => {
-              setMoved(null);
-              assistant?.touch('start');
-              moveStart({ startDate: wall.date, startTime: wall.time });
-            }}
-          />
-          {error('event-start-error', errors.startsAt)}
-          <Gap id="event-start-gap" line={startSkipped} />
+        <Proposable assistant={assistant} field="start">
+          <div className="ev-new-when">
+            <DateTime
+              id="event-start"
+              legend={t('eventForm.starts')}
+              wall={{ date: draft.startDate, time: draft.startTime }}
+              wrong={errors.startsAt != null}
+              told={told(
+                errors.startsAt == null ? null : 'event-start-error',
+                startSkipped,
+                'start',
+              )}
+              off={busy}
+              onChange={(wall) => {
+                setMoved(null);
+                assistant?.touch('start');
+                moveStart({ startDate: wall.date, startTime: wall.time });
+              }}
+            />
+            {error('event-start-error', errors.startsAt)}
+            <Gap id="event-start-gap" line={startSkipped} />
+          </div>
         </Proposable>
-        <Proposable assistant={assistant} field="end" className="ev-new-when">
-          <DateTime
-            id="event-end"
-            legend={t('eventForm.ends')}
-            wall={{ date: draft.endDate, time: draft.endTime }}
-            wrong={errors.endsAt != null}
-            told={told(
-              errors.endsAt == null ? 'event-end-help' : 'event-end-error',
-              endSkipped,
-              'end',
+        <Proposable assistant={assistant} field="end">
+          <div className="ev-new-when">
+            <DateTime
+              id="event-end"
+              legend={t('eventForm.ends')}
+              wall={{ date: draft.endDate, time: draft.endTime }}
+              wrong={errors.endsAt != null}
+              told={told(
+                errors.endsAt == null ? 'event-end-help' : 'event-end-error',
+                endSkipped,
+                'end',
+              )}
+              off={busy}
+              onChange={(wall) => {
+                setMoved(null);
+                assistant?.touch('end');
+                if (wall.date !== draft.endDate) setEndChosen(wall.date !== '');
+                moveEnd({ endDate: wall.date, endTime: wall.time });
+              }}
+            />
+            {errors.endsAt != null ? (
+              error('event-end-error', errors.endsAt)
+            ) : moved != null ? (
+              <p id="event-end-help" className="ev-said" role="status">
+                {moved}
+              </p>
+            ) : (
+              <p id="event-end-help" className="desk-help">
+                {t('eventForm.endsHint')}
+              </p>
             )}
-            off={busy}
-            onChange={(wall) => {
-              setMoved(null);
-              assistant?.touch('end');
-              if (wall.date !== draft.endDate) setEndChosen(wall.date !== '');
-              moveEnd({ endDate: wall.date, endTime: wall.time });
-            }}
-          />
-          {errors.endsAt != null ? (
-            error('event-end-error', errors.endsAt)
-          ) : moved != null ? (
-            <p id="event-end-help" className="ev-said" role="status">
-              {moved}
-            </p>
-          ) : (
-            <p id="event-end-help" className="desk-help">
-              {t('eventForm.endsHint')}
-            </p>
-          )}
-          <Gap id="event-end-gap" line={endSkipped} />
+            <Gap id="event-end-gap" line={endSkipped} />
+          </div>
         </Proposable>
       </FormBlock>
 

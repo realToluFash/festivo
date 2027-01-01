@@ -117,6 +117,14 @@ describe('runtime configuration', () => {
     }
   });
 
+  it('keeps the privacy address, and names support when there is none (sc-206806)', async () => {
+    await load(respond({ apiBaseUrl: 'http://a', privacyAddress: 'privacy@example.test' }));
+    expect(config().privacyAddress).toBe('privacy@example.test');
+
+    await load(respond({ apiBaseUrl: 'http://a', privacyAddress: '' }));
+    expect(config().privacyAddress).toBe('support@soirely.com');
+  });
+
   it("takes Paddle's client token, and none when it is empty or missing", async () => {
     await load(respond({ apiBaseUrl: 'http://a', paddleClientToken: 'test_abc' }));
     expect(config().paddleClientToken).toBe('test_abc');

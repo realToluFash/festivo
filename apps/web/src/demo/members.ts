@@ -35,6 +35,7 @@ export interface Person {
   id: string;
   name: string;
   initials: string;
+  email: string | null;
   role: string | null;
   status: Status;
   gone: 'left' | 'removed' | null;
@@ -52,6 +53,18 @@ const DANIEL = 'daniel.kim@ire.events';
 export const TOM = 'tom.becker@gmail.com';
 export const KOFI = 'kofi@ire.events';
 
+/** One former person for each last line their history can end on, one whose remover's account is gone, one the end of a domain suspension removed (sc-217449), and one with nothing recorded (sc-214973). */
+export const FORMER = {
+  left: DANIEL,
+  removed: 'grace.adeyemi@ire.events',
+  turnedDown: 'mehmet.kaya@gmail.com',
+  expired: 'nora.lindqvist@outlook.com',
+  byNobodyHere: 'samuel.osei@ire.events',
+  domainEnded: 'rafael.costa@ire.events',
+  noRecord: 'elena-petrova',
+} as const;
+const ACCOUNT_GONE = 'account-gone';
+
 function person(
   id: string,
   name: string,
@@ -66,6 +79,7 @@ function person(
       .split(' ')
       .map((word) => word[0])
       .join(''),
+    email: id,
     role,
     status,
     gone: status === 'former' ? 'left' : null,
@@ -112,10 +126,48 @@ export function samplePeople(): Person[] {
       DANIEL,
       'Daniel Kim',
       'Member',
-      [{ what: `Left ${ORGANISATION}`, when: '2026-09-30' }],
+      [
+        { what: 'Joined with a company email address', when: '2025-09-08' },
+        { what: `Left ${ORGANISATION}`, when: '2026-09-30' },
+      ],
       'former',
     ),
+    ...formerPeople(),
   ].map((one, tone) => ({ ...one, tone }));
+}
+
+function formerPeople(): Omit<Person, 'tone'>[] {
+  const gone = (id: string, name: string, role: string | null, history: Step[]) => ({
+    ...person(id, name, role, history, 'former'),
+    gone: 'removed' as const,
+  });
+
+  return [
+    gone(FORMER.removed, 'Grace Adeyemi', 'Member', [
+      { what: 'Invited by', by: FOLAKE, when: '2026-01-14' },
+      { what: 'Accepted the invitation', when: '2026-01-16' },
+      { what: 'Suspended by', by: FOLAKE, when: '2026-10-19' },
+      { what: 'Removed by', by: JULIEN, when: '2026-10-22' },
+    ]),
+    gone(FORMER.turnedDown, 'Mehmet Kaya', null, [
+      { what: 'Asked to join', when: '2026-10-07' },
+      { what: 'Turned down by', by: JULIEN, when: '2026-10-09' },
+    ]),
+    gone(FORMER.expired, 'Nora Lindqvist', null, [
+      { what: 'Asked to join with a join code', when: '2026-09-14' },
+      { what: 'Removed, as nobody answered in 30 days', when: '2026-10-14' },
+    ]),
+    gone(FORMER.byNobodyHere, 'Samuel Osei', 'Member', [
+      { what: 'Joined with a join code', when: '2025-10-06' },
+      { what: 'Removed by', by: ACCOUNT_GONE, when: '2026-06-18' },
+    ]),
+    gone(FORMER.domainEnded, 'Rafael Costa', 'Member', [
+      { what: 'Joined with a company email address', when: '2026-03-04' },
+      { what: 'Suspended: company domain', when: '2026-09-21' },
+      { what: 'Automatically removed after the 30-day response period', when: '2026-10-21' },
+    ]),
+    { ...gone(FORMER.noRecord, 'Elena Petrova', 'Member', []), email: null },
+  ];
 }
 
 const MORE = [
@@ -424,7 +476,7 @@ export function historyRows(
     what:
       step.by == null
         ? step.what
-        : `${step.what} ${step.by === viewer.id ? 'you' : nameOf(people, step.by)}`,
+        : `${step.what} ${step.by === viewer.id ? 'you' : nameOf(people, step.by) || en.membersScreen.someone}`,
     when: say.date(step.when),
   }));
 }
@@ -781,7 +833,11 @@ export function membersCard({
   };
 }
 
-export type PersonEvent = 'justSuspended' | 'restored' | 'roleChanged' | 'handedOver';
+export type PersonEvent =
+  'justSuspended' | 'restored' | 'roleChanged' | 'handedOver' | 'alreadyRemoved';
+
+/** Said on the card, with the focus, when Suspend meets somebody another admin has already removed (sc-218041). */
+export const ALREADY_REMOVED = 'This person has already been removed from this organisation.';
 
 export interface PersonView {
   lines: string[];
@@ -866,6 +922,7 @@ export const ROLE_KEPT =
 function eventLines(person: Person, event: PersonEvent | null, say: SettingsSay): string[] {
   const role = person.role ?? '';
 
+  if (event === 'alreadyRemoved') return [ALREADY_REMOVED];
   if (person.status === 'domainSuspended')
     return [
       `${person.name}’s ${DOMAIN} address is no longer on their account.`,
@@ -1031,8 +1088,29 @@ export function approved(
   }));
 }
 
-export function removed(people: readonly Person[], id: string): Person[] {
-  return changed(people, id, (one) => ({ ...one, status: 'former', gone: 'removed' }));
+export function removed(people: readonly Person[], id: string, by: string): Person[] {
+  return changed(people, id, (one) => ({
+    ...one,
+    status: 'former',
+    gone: 'removed',
+    history: [
+      ...one.history,
+      {
+        what: one.status === 'pendingApproval' ? 'Turned down by' : 'Removed by',
+        by,
+        when: TODAY,
+      },
+    ],
+  }));
+}
+
+/** Removed by another admin while the viewer's page was open: Folake, or Julien when she is the one looking. */
+export function removedElsewhere(
+  people: readonly Person[],
+  id: string,
+  viewer: Pick<Viewer, 'id'>,
+): Person[] {
+  return removed(people, id, viewer.id === FOLAKE ? JULIEN : FOLAKE);
 }
 
 export function withRole(people: readonly Person[], id: string, role: string): Person[] {
@@ -1188,6 +1266,8 @@ export interface MembersStart {
   handed: Handed | null;
   /** Remove's row checking what the person leads, held for the link to show it, before its Ask opens (sc-120407). */
   removeChecking: boolean;
+  /** Who another admin has removed since the page loaded, which only Suspend's answer tells it (sc-218041). */
+  goneElsewhere: string | null;
   /** Become the owner refused with `owner_claim_managed`, and the refused response's `correlationId`, null when it carried none (sc-138902). */
   managed: { correlationId: string | null } | null;
 }
@@ -1222,6 +1302,14 @@ export const MEMBERS_STATES = [
   'turnedDown',
   'removed',
   'former',
+  'formerLeft',
+  'formerRemoved',
+  'formerTurnedDown',
+  'formerExpired',
+  'formerByNobodyHere',
+  'formerDomainEnded',
+  'formerDomainEndedAt320',
+  'formerNoRecord',
   'priya',
   'alsoMember',
   'longName',
@@ -1239,6 +1327,10 @@ export const MEMBERS_STATES = [
   'makeOwnerWrong',
   'marta',
   'suspending',
+  'suspendStale',
+  'suspendStaleAt320',
+  'suspendStaleDone',
+  'suspendStaleDoneAt320',
   'justSuspended',
   'suspended',
   'restored',
@@ -1446,6 +1538,8 @@ function dialogOf(state: MembersState, viewer: Pick<Viewer, 'id'>): MembersDialo
     case 'handoverNowFailed':
       return handOver({ phase: 'failed' });
     case 'suspending':
+    case 'suspendStale':
+    case 'suspendStaleAt320':
       return { kind: 'suspend', id: PRIYA };
     case 'makeOwner':
       return { ...role, id: ANA, picked: 'Owner', proving };
@@ -1495,6 +1589,10 @@ function openOf(state: MembersState, viewer: Pick<Viewer, 'id'>): string | null 
     case 'roleDiscard':
     case 'removing':
     case 'suspending':
+    case 'suspendStale':
+    case 'suspendStaleAt320':
+    case 'suspendStaleDone':
+    case 'suspendStaleDoneAt320':
     case 'justSuspended':
     case 'suspended':
     case 'restored':
@@ -1529,6 +1627,21 @@ function openOf(state: MembersState, viewer: Pick<Viewer, 'id'>): string | null 
     case 'handoverNowDone':
     case 'handoverReadOnly':
       return MARTA;
+    case 'formerLeft':
+      return FORMER.left;
+    case 'formerRemoved':
+      return FORMER.removed;
+    case 'formerTurnedDown':
+      return FORMER.turnedDown;
+    case 'formerExpired':
+      return FORMER.expired;
+    case 'formerByNobodyHere':
+      return FORMER.byNobodyHere;
+    case 'formerDomainEnded':
+    case 'formerDomainEndedAt320':
+      return FORMER.domainEnded;
+    case 'formerNoRecord':
+      return FORMER.noRecord;
     case 'self':
       return viewer.id;
     case 'folake':
@@ -1550,7 +1663,7 @@ function peopleOf(state: MembersState, viewer: Pick<Viewer, 'id'>): Person[] {
         history: one.history.slice(0, 1),
       }));
     case 'nobodyLeft':
-      return people.filter((one) => one.id !== DANIEL);
+      return people.filter((one) => one.status !== 'former');
     case 'ninetyNine':
     case 'crowd':
     case 'largest':
@@ -1561,16 +1674,19 @@ function peopleOf(state: MembersState, viewer: Pick<Viewer, 'id'>): Person[] {
     case 'approved':
       return approved(people, LUCIA, 'Member', viewer.id);
     case 'turnedDown':
-      return removed(people, LUCIA);
+      return removed(people, LUCIA, viewer.id);
     case 'removed':
     case 'former':
     case 'handoverDone':
-      return removed(people, PRIYA);
+      return removed(people, PRIYA, viewer.id);
     case 'handoverSearch':
     case 'handoverSearchNobody':
       return [...people, ...morePeople()];
     case 'handoverReadOnly':
       return withRole(people, MARTA, 'Owner');
+    case 'suspendStaleDone':
+    case 'suspendStaleDoneAt320':
+      return removedElsewhere(people, PRIYA, viewer);
     case 'justSuspended':
     case 'suspended':
       return byHand(people);
@@ -1638,12 +1754,24 @@ function noticeOf(state: MembersState): Notice | null {
 }
 
 const FILTERS: Partial<Record<MembersState, Filter>> = {
+  suspendStale: 'active',
+  suspendStaleAt320: 'active',
+  suspendStaleDone: 'active',
+  suspendStaleDoneAt320: 'active',
   nobodySuspended: 'suspended',
   nobodyLeft: 'former',
   invited: 'invited',
   revoked: 'invited',
   notDeliveredInvited: 'invited',
   former: 'former',
+  formerLeft: 'former',
+  formerRemoved: 'former',
+  formerTurnedDown: 'former',
+  formerExpired: 'former',
+  formerByNobodyHere: 'former',
+  formerDomainEnded: 'former',
+  formerDomainEndedAt320: 'former',
+  formerNoRecord: 'former',
 };
 
 function invitationsOf(state: MembersState, viewer: Pick<Viewer, 'id'>): Invitation[] {
@@ -1664,6 +1792,8 @@ function invitationsOf(state: MembersState, viewer: Pick<Viewer, 'id'>): Invitat
 
 const EVENTS: Partial<Record<MembersState, PersonEvent>> = {
   justSuspended: 'justSuspended',
+  suspendStaleDone: 'alreadyRemoved',
+  suspendStaleDoneAt320: 'alreadyRemoved',
   restored: 'restored',
   handoverNowDone: 'handedOver',
 };
@@ -1689,6 +1819,7 @@ export function membersStart(name: string, viewer: Pick<Viewer, 'id' | 'manages'
     leadsLoad: 'loaded',
     handed: null,
     removeChecking: false,
+    goneElsewhere: null,
     managed: null,
   };
 
@@ -1704,6 +1835,7 @@ export function membersStart(name: string, viewer: Pick<Viewer, 'id' | 'manages'
     leadsLoad:
       state === 'martaLoading' ? 'loading' : state === 'martaLoadFailed' ? 'failed' : 'loaded',
     removeChecking: state === 'removeChecking',
+    goneElsewhere: state === 'suspendStale' || state === 'suspendStaleAt320' ? PRIYA : null,
     people: peopleOf(state, viewer),
     invitations: invitationsOf(state, viewer),
     filter: FILTERS[state] ?? 'all',

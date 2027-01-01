@@ -13,7 +13,8 @@ from soirely_queue import actions, cli, github, roles, store, sync, text, work
 STATES = {"1": "To Do", "2": "In Progress", "3": "In Review", "4": "Ready For QA",
           "5": "In QA", "6": "Passsed QA", "7": "Failed QA", "8": "Backlog", "9": "Done",
           "10": "Ready For Dev", "11": "Needs Design", "12": "Passed Code Review",
-          "13": "Failed Code Review", "14": "Waiting On Owner"}
+          "13": "Failed Code Review", "14": "Waiting On Owner",
+          **{str(n): name for n, name in enumerate(roles.IN_DESIGN, 15)}}
 IDS = {name: int(i) for i, name in STATES.items()}
 HEAD = "a" * 40
 OLD = "b" * 40
@@ -447,13 +448,15 @@ class Writes(Base):
         with self.assertRaisesRegex(actions.Refused, "bm may not move"):
             actions.move(self.as_("bm"), args(story="sc-1", state="In Progress"))
 
-    def test_the_designer_hands_a_designed_story_to_the_developers(self):
-        self.fake.add(1, "Needs Design")
+    def test_the_designer_hands_on_only_a_story_the_design_lead_passed(self):
+        self.fake.add(1, "Design Passed")
         actions.move(self.as_("ux"), args(story="sc-1", state="Ready For Dev"))
         self.assertEqual(self.state(1), "Ready For Dev")
-        with self.assertRaisesRegex(actions.Refused, "only from Needs Design"):
-            self.fake.add(2, "To Do")
-            actions.move(self.as_("ux"), args(story="sc-2", state="Ready For Dev"))
+        for n, state in enumerate(("Needs Design", "In Design", "Design Review", "In Demo",
+                                   "Demo Review", "Demo Failed"), 2):
+            self.fake.add(n, state)
+            with self.assertRaisesRegex(actions.Refused, "only from Design Passed or Demo Passed"):
+                actions.move(self.as_("ux"), args(story=f"sc-{n}", state="Ready For Dev"))
 
     def test_a_label_change_keeps_the_other_labels(self):
         self.fake.add(1, "To Do", ["dev2", "backend"])
@@ -658,16 +661,16 @@ class DemoFirst(Base):
 
     def test_the_designer_moves_no_story_on_while_its_demo_is_half_merged(self):
         self.drawn("**Demo:** the app's `It` · PR #1387. The web's `It` · PR #1385")
-        self.fake.update(1, workflow_state_id=IDS["Needs Design"])
+        self.fake.update(1, workflow_state_id=IDS["Demo Passed"])
         states = {1387: {"state": "MERGED"}, 1385: {"state": "OPEN"}}
         with mock.patch("soirely_queue.github.live", side_effect=states.get), \
                 self.assertRaisesRegex(actions.Refused, "its demo #1385 is not merged yet"):
             actions.move(self.as_("ux"), args(story="sc-1", state="Ready For Dev"))
-        self.assertEqual(self.state(1), "Needs Design")
+        self.assertEqual(self.state(1), "Demo Passed")
 
     def test_the_designer_moves_a_story_on_once_its_demo_has_merged(self):
         self.drawn("**Demo:** the app's `It` · PR #1387. The web's `It` · PR #1385")
-        self.fake.update(1, workflow_state_id=IDS["Needs Design"])
+        self.fake.update(1, workflow_state_id=IDS["Demo Passed"])
         states = {1387: {"state": "MERGED"}, 1385: {"state": "MERGED"}}
         with mock.patch("soirely_queue.github.live", side_effect=states.get):
             actions.move(self.as_("ux"), args(story="sc-1", state="Ready For Dev"))
@@ -677,7 +680,7 @@ class DemoFirst(Base):
         self.drawn("**Demo:** being built.")
         self.fake.update(1, workflow_state_id=IDS["Backlog"])
         with mock.patch("soirely_queue.github.live", side_effect=AssertionError), \
-                self.assertRaisesRegex(actions.Refused, "only from Needs Design"):
+                self.assertRaisesRegex(actions.Refused, "only from Design Passed or Demo Passed"):
             actions.move(self.as_("ux"), args(story="sc-1", state="Ready For Dev"))
         self.assertEqual(self.state(1), "Backlog")
 
@@ -1165,6 +1168,13 @@ class Drawing(Base):
         actions.to_draw(self.as_("ux"), args(story="sc-1", text="/soirely-designer second"))
         self.assertEqual([d["prompt"] for d in store.drawings(self.db)],
                          ["/soirely-designer second"])
+
+    def test_a_story_the_owner_s_session_draws_is_refused(self):
+        self.fake.add(1, "Needs Design")
+        self.fake.raw[1]["epic_id"] = actions.R.OWNER_DRAWS[0]
+        with self.assertRaisesRegex(actions.Refused, "the owner's design session draws"):
+            actions.to_draw(self.as_("ux"), args(story="sc-1", text="x"))
+        self.assertEqual(store.drawings(self.db), [])
 
     def test_drawn_takes_it_off_the_list(self):
         self.fake.add(1, "Needs Design")
@@ -2786,6 +2796,88 @@ class DesignPullRequests(Base):
         reviews = {w["pr"] for w in store.waiting(self.db, "lead") if w["kind"] == "review"}
         # The story In Review still has no pull request of its own, and is flagged as one.
         self.assertEqual(reviews, set(range(21, 21 + len(self.STATES))) | {None})
+
+
+class DesignReview(Base):
+    MERGED = ("# Design\n**Demo:** `Pill` (`/demo/pill`) · PR #9")
+
+    def walk(self, *steps):
+        for role, state in steps:
+            actions.move(self.as_(role), args(story="sc-1", state=state))
+            self.assertEqual(self.state(1), state)
+
+    def woken(self, role):
+        return [w["kind"] for w in store.waiting(self.db, role) if w["kind"] not in ("pick", "sweep")]
+
+    def test_a_story_goes_through_both_reviews_and_back_from_each(self):
+        self.fake.add(1, "Needs Design")
+        self.walk(("ux", "In Design"), ("ux", "Design Review"), ("uxr", "Design Failed"),
+                  ("ux", "In Design"), ("ux", "Design Review"), ("uxr", "Design Passed"),
+                  ("ux", "In Demo"), ("ux", "Demo Review"), ("demo", "Demo Failed"),
+                  ("ux", "In Demo"), ("ux", "Demo Review"), ("demo", "Demo Passed"))
+
+    def test_the_designer_never_passes_its_own_work(self):
+        self.fake.add(1, "Design Review")
+        self.fake.add(2, "Demo Review")
+        for story, state in (("sc-1", "Design Passed"), ("sc-2", "Demo Passed")):
+            with self.assertRaisesRegex(actions.Refused, "ux never moves a story to"):
+                actions.move(self.as_("ux"), args(story=story, state=state))
+
+    def test_each_reviewer_only_comments_and_gives_its_own_verdict(self):
+        for role, stage in (("uxr", "Design"), ("demo", "Demo")):
+            self.assertEqual({command for command, allowed in roles.MAY.items()
+                              if role in allowed}, {"comment", "note", "permission-ask", "move"})
+            self.assertEqual(roles.MOVES[role], {f"{stage} Passed": (f"{stage} Review",),
+                                                 f"{stage} Failed": (f"{stage} Review",)})
+
+    def test_an_undrawn_story_does_not_skip_its_design_review(self):
+        self.fake.add(1, "Needs Design")
+        with self.assertRaisesRegex(actions.Refused, "send it to Design Review first"):
+            actions.move(self.as_("ux"), args(story="sc-1", state="In Demo"))
+        store.put_prs(self.db, [dict(design(), story_id=1)])
+        self.walk(("ux", "In Demo"))
+
+    def test_a_round_wakes_its_reviewer_once_and_the_verdict_wakes_the_designer_once(self):
+        for n, (role, drawn, stage) in enumerate((("uxr", "In Design", "Design"),
+                                                  ("demo", "In Demo", "Demo")), 1):
+            with self.subTest(role):
+                self.fake.add(n, drawn)
+                asked = actions.comment(self.as_("ux"), args(
+                    story=f"sc-{n}", to=role, reply_to=None, untagged=False, files=None,
+                    text="Review R1"))
+                self.assertIn("posted", asked)
+                actions.move(self.as_("ux"), args(story=f"sc-{n}", state=f"{stage} Review"))
+                cli.refresh_work(self.db, 10_000_000)
+                self.assertEqual(self.woken(role), ["story"])
+                actions.comment(self.as_(role), args(
+                    story=f"sc-{n}", to=None, untagged=True, files=None, text="**Hold** R1.",
+                    reply_to=self.fake.raw[n]["comments"][0]["id"]))
+                actions.move(self.as_(role), args(story=f"sc-{n}", state=f"{stage} Failed"))
+                cli.refresh_work(self.db, 10_000_060)
+                self.assertEqual(self.woken(role), [])
+                self.assertEqual(self.woken("ux"), ["story"] * n)
+
+    def passed(self, state="Demo Passed", demo="merged"):
+        self.fake.add(1, state)
+        self.fake.raw[1]["description"] += "\n\n" + self.MERGED
+        self.as_("ux").story("sc-1")
+        store.put_prs(self.db, [dict(design(), number=9, story_id=1, state=demo)])
+        live = {"state": "MERGED" if demo == "merged" else "OPEN"}
+        with mock.patch("soirely_queue.github.live", return_value=live):
+            return actions.hand_over_demos(self.as_("runner"))
+
+    def test_a_passed_demo_goes_to_the_developers_once_merged(self):
+        self.assertEqual(self.passed(), [1])
+        self.assertEqual(self.state(1), "Ready For Dev")
+
+    def test_a_passed_demo_waits_for_its_merge(self):
+        self.assertEqual(self.passed(demo="open"), [])
+        self.assertEqual(self.state(1), "Demo Passed")
+
+    def test_a_merged_demo_the_design_lead_has_not_passed_stays(self):
+        for state in ("In Demo", "Demo Review", "Demo Failed"):
+            self.assertEqual(self.passed(state), [])
+            self.assertEqual(self.state(1), state)
 
 
 class CounselMarketingAndStudio(Base):

@@ -6,6 +6,7 @@ import {
 import { SHIFT_NOTICE_BOARDS } from '../../src/demo/shiftNotices/shiftNoticesModel.ts';
 import { STAFF_TOP_BOARDS } from '../../src/demo/events/staffTop.ts';
 import { EVERY_AREA_BOARDS } from '../../src/demo/events/everyAreaAssistant.ts';
+import { DELETE_BOARDS } from '../../src/demo/deleteAccount/deleteAccountModel.ts';
 import { type Href, router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
@@ -27,6 +28,7 @@ import {
 import { TABLET_TABS_BOARDS } from '../../src/demo/tabletTabs/TabletTabsBoards.ts';
 import { TEXT_SIZE_BOARDS } from '../../src/demo/textSize/TextSizeBoards.ts';
 import { NARROW_BARS_BOARDS } from '../../src/demo/narrowBars/NarrowBarsBoards.ts';
+import { NOTICE_BUTTON_SIZE_BOARDS } from '../../src/demo/noticeButtonSize/NoticeButtonSizeBoards.ts';
 import { CHANGE_NOTE_MARKS_BOARDS } from '../../src/demo/changeNoteMarks/ChangeNoteMarksBoards.ts';
 import { CONVERSATION_TEXT_SIZE_BOARDS } from '../../src/demo/conversationTextSize/ConversationTextSizeBoards.ts';
 import {
@@ -36,6 +38,7 @@ import {
 } from '../../src/demo/messagesTextSize/MessagesTextSizeBoards.ts';
 import { GROWING_FIELD_BOARDS } from '../../src/demo/growingField/GrowingFieldBoards.ts';
 import { ORGANISATION_BAR_BOARDS } from '../../src/demo/organisationBar/OrganisationBarBoards.ts';
+import { ADD_GUEST_BOARDS } from '../../src/demo/addGuest/AddGuestBoards.ts';
 import { REPEATING_LIST_BOARDS } from '../../src/demo/repeatingList/RepeatingListBoards.ts';
 import { BARS_AND_TABS_BOARDS } from '../../src/demo/barsAndTabs/BarsAndTabsBoards.ts';
 import { SHARED_SHEET_BOARDS } from '../../src/demo/sharedSheet/SharedSheetBoards.ts';
@@ -70,7 +73,25 @@ import { FOCUSED_HEADER_BOARDS } from '../../src/demo/focusedHeader/FocusedHeade
 import { SIGN_OUT_SIZE_BOARDS } from '../../src/demo/signOutSize/SignOutSizeBoards.ts';
 import { PAGE_PATTERN_BOARDS } from '../../src/demo/pagePattern/PagePatternBoards.ts';
 import { OVERVIEW_HOME_BOARDS } from '../../src/demo/overviewHome/OverviewHomeBoards.ts';
+import { EDIT_PART_BOARDS } from '../../src/demo/editPart/EditPartBoards.ts';
+import { SCAN_CODE_BOARDS } from '../../src/demo/scanCode/ScanCodeBoards.ts';
+import { WAITER_NEXT_BOARDS } from '../../src/demo/serviceNext/ServiceNextBoards.ts';
+import { KITCHEN_STATION_BOARDS } from '../../src/demo/kitchenStation/KitchenStationBoards.ts';
+import { NEW_EVENT_BOARDS } from '../../src/demo/newEvent/NewEventBoards.ts';
+import { DATE_PICKER_BOARDS } from '../../src/demo/datePicker/DatePickerBoards.ts';
+import { OVERVIEW_STAGES_BOARDS } from '../../src/demo/overviewStages/OverviewStagesBoards.ts';
+import { EVENTS_HOME_BOARDS } from '../../src/demo/eventsHome/EventsHomeBoards.ts';
+import { TODAY_HOME_BOARDS } from '../../src/demo/todayHome/TodayHomeBoards.ts';
 import { COVER_CHOICE_BOARDS } from '../../src/demo/coverChoice/CoverChoiceBoards.ts';
+import { COVER_EDITOR_BOARDS } from '../../src/demo/coverEditor/CoverEditorBoards.ts';
+import { GUEST_LIST_BOARDS } from '../../src/demo/guestList/GuestListBoards.ts';
+import { ADDING_GUESTS_BOARDS } from '../../src/demo/addingGuests/AddingGuestsBoards.ts';
+import { REACH_BOARDS } from '../../src/demo/guestReach/guestReachRules.ts';
+import { GUEST_PAGE_BOARDS } from '../../src/demo/guestPage/GuestPageBoards.ts';
+import { WRITE_BOARDS } from '../../src/demo/writeToGuests/WriteBoards.ts';
+import { AUTOMATIC_BOARDS } from '../../src/demo/automaticMessages/AutomaticBoards.ts';
+import { SEATING_PAD_BOARDS } from '../../src/demo/seatingRoom/SeatingPadBoards.ts';
+import { SEATING_ROOM_BOARDS } from '../../src/demo/seatingRoom/SeatingRoomBoards.ts';
 import { SIDEBAR_SIZE_BOARDS } from '../../src/demo/sidebarSize/SidebarSizeBoards.ts';
 import { ROWS_SIZE_BOARDS } from '../../src/demo/rowsSize/RowsSizeBoards.ts';
 import {
@@ -98,6 +119,7 @@ import {
   BAND_HOLDS_BOARDS,
 } from '../../src/demo/bandHolds/BandHoldsBoards.ts';
 import { HELD_REFRESH_BOARDS } from '../../src/demo/settings/heldRefresh.ts';
+import { CALENDAR_BOARDS } from '../../src/demo/calendar/calendarStates.ts';
 import { CALENDAR_HEADER_BOARDS } from '../../src/demo/calendarHeader/CalendarHeaderBoards.ts';
 import { SWITCHER_BOARDS } from '../../src/demo/OrgSwitcherBoards.ts';
 import { GOOGLE_BOARDS } from '../../src/demo/googleChooser/googleChooser.ts';
@@ -116,6 +138,7 @@ import { NEXT_BOARDS, QUEUE_BOARDS } from '../../src/demo/queue/QueueBoards.ts';
 import { SERVICE_BOARDS, SERVICE_NEXT_BOARDS } from '../../src/demo/service/HowItsGoingBoards.ts';
 import { REQUEST_BOARDS } from '../../src/demo/service/RequestsBoards.ts';
 import { ROOM_BOARDS } from '../../src/demo/service/ServiceRoomBoards.ts';
+import { SERVICE_BACK_BOARDS } from '../../src/demo/service/ServiceBackBoards.ts';
 import { FIRE_BOARDS } from '../../src/demo/service/ServiceFireBoards.ts';
 import { HSW_BOARDS } from '../../src/demo/service/HowServiceWentBoards.ts';
 import { WENT_ROW_BOARDS } from '../../src/demo/service/HowServiceWentRowBoards.ts';
@@ -129,15 +152,19 @@ import { REQUESTS_WORDS_BOARDS } from '../../src/demo/undoDock/RequestsWordsBoar
 import { ASK_AT_TABLE_BOARDS } from '../../src/demo/askAtTable/AskAtTableBoards.ts';
 import { BELL_GROUP, isBellState } from '../../src/demo/messages/BellStates.ts';
 import { isToState } from '../../src/demo/messages/ToAudience.ts';
+import { CANNOT_TEXT_GROUP, isCannotTextState } from '../../src/demo/messages/CannotText.ts';
 import { MESSAGES_BOARDS } from '../../src/demo/messages/MessagesBoards.ts';
 import { AUTO_BOARDS } from '../../src/demo/messages/AutomaticBoards.ts';
 import { COPY_CUT_BOARDS } from '../../src/demo/messages/CopyCut.ts';
 import { isBeforeSentState } from '../../src/demo/messages/BeforeSent.ts';
+import { isHeldSentState } from '../../src/demo/messages/HeldSent.ts';
 import { isSmsState } from '../../src/demo/messages/Sms.ts';
 import { isStopState } from '../../src/demo/messages/StopWriting.ts';
 import { isSoirelyStopState } from '../../src/demo/messages/SoirelyStop.ts';
 import { isReasonState } from '../../src/demo/messages/TrySms.ts';
 import { SEATING_BOARDS } from '../../src/demo/seating/SeatingBoards.ts';
+import { KITCHEN_SHEET_BOARDS } from '../../src/demo/kitchenSheet/kitchenSheet.ts';
+import { SHARE_BOARDS } from '../../src/demo/shareTables/shareTables.ts';
 import { RUN_BOARDS, RUN_READ_BOARDS } from '../../src/demo/runView/runViewModel.ts';
 import { LOCK_CARD_BOARDS } from '../../src/demo/night/lockCard.ts';
 import { MY_NIGHT_BOARDS } from '../../src/demo/myNight/myNightModel.ts';
@@ -155,6 +182,8 @@ import {
   STAFF_TEXT_BOARDS,
 } from '../../src/demo/staffLink/StaffLinkBoards.ts';
 import { SHIFT_CLOCK_BOARDS, STAFF_HOURS_BOARDS } from '../../src/demo/shiftClock/boards.ts';
+import { CORRECT_TIMES_BOARDS } from '../../src/demo/correctTimes/HoursBoards.ts';
+import { HOURS_RECOVERY_BOARDS } from '../../src/demo/hoursRecovery/RecoveryBoards.ts';
 import { WHOS_HERE_BOARDS } from '../../src/demo/whosHere/WhosHereBoards.ts';
 import { tokens } from '../../src/theme/tokens.ts';
 
@@ -167,6 +196,14 @@ interface Board {
 
 /** Every board in the design artifact, by its page, working on sample data. */
 const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
+  {
+    page: '221885 · Soirely Guest · what the planner sees (sc-221904)',
+    boards: Object.entries(REACH_BOARDS).map(([step, { title, what }]) => ({
+      title,
+      what,
+      href: `/demo/guest-reach?step=${step}` as Href,
+    })),
+  },
   {
     page: '26 · Foundation · Search in A, a command palette (sc-39534)',
     boards: SEARCH_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
@@ -306,6 +343,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'Settings · Sign out at the largest text sizes (sc-66900)',
     boards: SIGN_OUT_SIZE_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'Shared parts · the notice and the primary button whole at the largest text size (sc-204108)',
+    boards: NOTICE_BUTTON_SIZE_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,
@@ -526,7 +571,11 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'Sidebar on its side · Your events on every place (sc-39340)',
     boards: [
-      { title: 'Today', what: 'Your events under the places', href: '/demo/today' },
+      {
+        title: 'Today',
+        what: 'Your events under the places',
+        href: '/demo/today?moment=plan',
+      },
       { title: 'Events', what: 'The same list', href: '/demo/events' },
       { title: 'Calendar', what: 'The same list', href: '/demo/calendar' },
       { title: 'Settings', what: 'The same list', href: '/demo/settings' },
@@ -585,7 +634,11 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'Today · where signing in lands',
     boards: [
-      { title: 'A planning day', what: 'Four things need you', href: '/demo/today' },
+      {
+        title: 'A planning day',
+        what: 'Four things need you',
+        href: '/demo/today?moment=plan',
+      },
       {
         title: 'A planning day · invitations not sent',
         what: 'The party with nobody invited',
@@ -1123,6 +1176,22 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         what: 'You on the card, what is left to verify',
         href: '/demo/settings/account',
       },
+      ...DELETE_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+      {
+        title: 'Delete organisation · the only owner',
+        what: 'A restore needs an active owner (sc-206806)',
+        href: '/demo/settings/organisation?state=deleteOnlyOwner',
+      },
+      {
+        title: 'Delete organisation · the only owner, the name mistyped',
+        what: 'The line under the name, below the warning',
+        href: '/demo/settings/organisation?state=deleteOnlyOwnerMistyped',
+      },
+      {
+        title: 'Delete organisation · the only owner, not counted',
+        what: 'The warning stays when the counts do not load',
+        href: '/demo/settings/organisation?state=deleteOnlyOwnerUncounted',
+      },
       {
         title: 'Your account · name',
         what: 'Cancel · Name · Save',
@@ -1132,6 +1201,16 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         title: 'Your account · make primary?',
         what: 'The Ask on a verified address',
         href: '/demo/settings/account?state=promote',
+      },
+      {
+        title: 'Your account · make primary? · long address',
+        what: 'In Spanish: Conservar wraps; Hacerla principal sends for 3 s',
+        href: '/demo/settings/account?state=promoteLong',
+      },
+      {
+        title: 'Your account · make primary? · long address, sending',
+        what: 'In Spanish: held on Haciendo principal…',
+        href: '/demo/settings/account?state=promoteLongPending',
       },
       {
         title: 'Your account · confirm it’s you',
@@ -1217,6 +1296,61 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         title: 'Your account · number verified',
         what: 'Both numbers verified',
         href: '/demo/settings/account?state=verifyPhoneDone',
+      },
+      {
+        title: 'Your account · add a number we can’t text',
+        what: 'No number saved yet',
+        href: '/demo/settings/account?state=addPhoneNoText',
+      },
+      {
+        title: 'Your account · add a number we can’t text, one saved',
+        what: 'The saved numbers have not changed',
+        href: '/demo/settings/account?state=replacePhoneNoText',
+      },
+      {
+        title: 'Your account · WhatsApp only',
+        what: 'No Text it to me instead',
+        href: '/demo/settings/account?state=codeWhatsAppOnly',
+      },
+      {
+        title: 'Your account · WhatsApp fails after 3 s',
+        what: 'And again after each new code',
+        href: '/demo/settings/account?state=codeWhatsAppFails',
+      },
+      {
+        title: 'Your account · WhatsApp did not deliver',
+        what: 'And we can’t text the number',
+        href: '/demo/settings/account?state=codeWhatsAppFailed',
+      },
+      {
+        title: 'Your account · texts close while it is open',
+        what: 'Press Text it to me instead',
+        href: '/demo/settings/account?state=codeTextCloses',
+      },
+      {
+        title: 'Your account · a text refused',
+        what: 'Text it to me instead has gone',
+        href: '/demo/settings/account?state=codeTextRefused',
+      },
+      {
+        title: 'Your account · a new code refused',
+        what: 'After a text; the last code still works',
+        href: '/demo/settings/account?state=codeResendRefused',
+      },
+      {
+        title: 'Your account · an expired code, a new one refused',
+        what: 'Press Send a new code: no last code to use',
+        href: '/demo/settings/account?state=codeSpentRefused',
+      },
+      {
+        title: 'Your account · a Canadian number',
+        what: '+1 as well, and texted as usual',
+        href: '/demo/settings/account?state=codeCanada',
+      },
+      {
+        title: 'Your account · use a different number',
+        what: 'Both places taken: the new one replaces the failed one',
+        href: '/demo/settings/account?state=editFailedPhone',
       },
       { title: 'Security', what: 'Ways in, two-factor, devices', href: '/demo/settings/security' },
       {
@@ -2172,6 +2306,11 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         href: '/demo/events?state=search',
       },
       {
+        title: 'Events · typing in Search, Android phone',
+        what: 'sc-201410 upright, sc-201460 on its side: tap Search and the bottom navigation hides while the keyboard is up; Android Back brings it back, the query and results kept; on its side, typing after a scroll brings Search back',
+        href: '/demo/events',
+      },
+      {
         title: 'Events · filtered',
         what: 'Weddings and birthdays',
         href: '/demo/events?state=filtered',
@@ -2243,7 +2382,7 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         href: '/demo/events?state=replyLands',
       },
       {
-        title: 'Events · Guests invited chosen',
+        title: 'Events · People invited chosen',
         what: 'The events with invited guests, and Clear',
         href: '/demo/events?state=tileInvited',
       },
@@ -2426,6 +2565,31 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         title: 'Make live · the event is no longer available',
         what: '404 after Send them: the composer’s reason, and Close alone',
         href: '/demo/events/evt-draft-4?state=makeLiveOfferNotAvailable',
+      },
+      {
+        title: 'Make live · two guests we can’t text',
+        what: 'The offer: who a text reaches, and both guests named with their country',
+        href: '/demo/events/evt-draft-4?state=makeLiveCannotText',
+      },
+      {
+        title: 'Make live · one guest we can’t text',
+        what: 'The offer still stands: the invitation goes by email',
+        href: '/demo/events/evt-draft-4?state=makeLiveCannotTextOne',
+      },
+      {
+        title: 'Make live · nobody can be reached, every country closed',
+        what: 'Add an email address for them in Guests; two named, and 1 more',
+        href: '/demo/events/evt-draft-4?state=makeLiveCannotTextNobody',
+      },
+      {
+        title: 'Make live · nobody can be reached, one with no mobile number',
+        what: 'An email address or a mobile number; every reason beside each name',
+        href: '/demo/events/evt-draft-4?state=makeLiveCannotTextMixed',
+      },
+      {
+        title: 'Make live · the last country closes after Send them',
+        what: 'The refusal takes the offer’s place, counted again',
+        href: '/demo/events/evt-draft-4?state=makeLiveCannotTextCloses',
       },
       {
         title: 'Make live · end has passed',
@@ -2864,6 +3028,46 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         title: 'Cover · a role changed (403)',
         what: 'Use this photo: nothing was changed, at the top',
         href: '/demo/events/evt-wed-4?state=coverForbidden',
+      },
+      {
+        title: 'Cover · a 16:9 photo',
+        what: 'No switch: there is no more of it to open',
+        href: '/demo/events/evt-wed-4?state=wholeWide',
+      },
+      {
+        title: 'Cover · guests can open it, off',
+        what: 'The hosts’ card, and who can see it whole',
+        href: '/demo/events/evt-wed-4?state=wholeOff',
+      },
+      {
+        title: 'Cover · guests can open it, on',
+        what: 'The switch on, the description’s help changed',
+        href: '/demo/events/evt-wed-4?state=wholeOn',
+      },
+      {
+        title: 'Cover · a failed pick',
+        what: 'The card, its position, description and switch stay',
+        href: '/demo/events/evt-wed-4?state=wholePickRefused',
+      },
+      {
+        title: 'Cover · a failed save',
+        what: 'Guests keep the last saved cover',
+        href: '/demo/events/evt-wed-4?state=wholeSaveRefused',
+      },
+      {
+        title: 'Cover · the card may show old details',
+        what: 'Replace, or Stop showing it',
+        href: '/demo/events/evt-wed-4?state=wholeStale',
+      },
+      {
+        title: 'Cover · old details, before Cover opens',
+        what: 'The warning under the Cover row',
+        href: '/demo/events/evt-wed-4?state=wholeStaleRow',
+      },
+      {
+        title: 'New event · the hosts’ card',
+        what: 'The switch after Describe the image, off',
+        href: '/demo/events?state=newWhole',
       },
       {
         title: 'New event',
@@ -3445,11 +3649,19 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         !isStopState(state) &&
         !isReasonState(state) &&
         !isSmsState(state) &&
+        !isCannotTextState(state) &&
         !isBellState(state) &&
         !isToState(state) &&
         !isBeforeSentState(state) &&
+        !isHeldSentState(state) &&
         !isSoirelyStopState(state),
     ).map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
+    page: 'A sent message whose notices wait for credits, and its way to the queue (sc-203693) · phone, tablet portrait and landscape',
+    boards: MESSAGES_BOARDS.filter(({ state }) => isHeldSentState(state)).map(
+      ({ title, what, href }) => ({ title, what, href: href as Href }),
+    ),
   },
   {
     page: 'To, as the web’s Who gets it (sc-31556) · phone, tablet portrait and landscape',
@@ -3476,6 +3688,12 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     ),
   },
   {
+    page: CANNOT_TEXT_GROUP,
+    boards: MESSAGES_BOARDS.filter(({ state }) => isCannotTextState(state)).map(
+      ({ title, what, href }) => ({ title, what, href: href as Href }),
+    ),
+  },
+  {
     page: 'Automatic messages: Reminders to answer and Before you come (sc-3974) · phone, tablet portrait and landscape',
     boards: AUTO_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
@@ -3490,6 +3708,142 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: '190493 · App presentation uplift · The event overview as a short home with three pages (sc-190512) · phone, tablet portrait and landscape',
     boards: OVERVIEW_HOME_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: '190493 · App presentation uplift · Scan a code, the camera a stand-in (sc-190529) · phone, tablet portrait and landscape',
+    boards: SCAN_CODE_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: '190493 · App presentation uplift · The waiter’s Next on the day (sc-215994, sc-215996, sc-216001) · phone, tablet portrait and landscape',
+    boards: WAITER_NEXT_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: '190493 · App presentation uplift · A kitchen station on the day (sc-215995, sc-215997) · phone, tablet portrait and landscape',
+    boards: KITCHEN_STATION_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: '190493 · App presentation uplift · New event as its own screen (sc-190509) · phone, tablet portrait and landscape',
+    boards: NEW_EVENT_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: '190493 · App presentation uplift · The date picker (sc-221460) · phone either way up, tablet portrait and landscape',
+    boards: DATE_PICKER_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: '190493 · App presentation uplift · The Events list (sc-204075) · phone, tablet portrait and landscape',
+    boards: EVENTS_HOME_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: '190493 · App presentation uplift · Editing one part of an event (sc-190515) · phone, tablet portrait and landscape',
+    boards: EDIT_PART_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: '190493 · App presentation uplift · Today (sc-203809) · phone, tablet portrait and landscape',
+    boards: TODAY_HOME_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: '190493 · App presentation uplift · The event overview by stage (sc-190512) · phone, tablet portrait and landscape',
+    boards: OVERVIEW_STAGES_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: '190493 · App presentation uplift · The guest list (sc-190518) · phone, tablet portrait and landscape',
+    boards: GUEST_LIST_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: '190493 · App presentation uplift · A guest’s page (sc-190519) · phone, tablet portrait and landscape',
+    boards: GUEST_PAGE_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: '190493 · App presentation uplift · Adding guests from contacts or a pasted list (sc-190517) · phone, tablet portrait and landscape',
+    boards: ADDING_GUESTS_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: '190493 · App presentation uplift · Write to guests (sc-190522) · phone, tablet portrait and landscape',
+    boards: WRITE_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: '190493 · App presentation uplift · Automatic messages (sc-190521) · phone, tablet portrait and landscape',
+    boards: AUTOMATIC_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: '190493 · App presentation uplift · Seating (sc-190527) and the room size presets (sc-190528) · phone',
+    boards: SEATING_ROOM_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: '190493 · App presentation uplift · Seating (sc-190524) and the room size presets (sc-190528) · tablet portrait and landscape',
+    boards: SEATING_PAD_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: '190493 · App presentation uplift · A cover photo framed in its editor (sc-190510) · phone, tablet portrait and landscape',
+    boards: COVER_EDITOR_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,
@@ -3512,6 +3866,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     boards: MESSAGES_BOARDS.filter(({ state }) => isBeforeSentState(state)).map(
       ({ title, what, href }) => ({ title, what, href: href as Href }),
     ),
+  },
+  {
+    page: '190493 · App presentation uplift · Add guest (sc-190516) · phone, tablet portrait and landscape',
+    boards: ADD_GUEST_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
   },
   {
     page: 'One shared repeating list: Hosted by and Companions (sc-190504) · phone, tablet portrait and landscape',
@@ -3611,6 +3973,10 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
       ...STAFF_STOP_BOARDS,
       ...BRIEFING_STOP_BOARDS,
     ].map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
+    page: 'Share tables with guests (sc-209020) · Overview and Seating, phone, tablet portrait and landscape',
+    boards: SHARE_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
   {
     page: 'Seating · A The room',
@@ -3721,6 +4087,22 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     })),
   },
   {
+    page: 'Staffing · Hours and Correct times, as the event’s forms are drawn (sc-190515) · phone, tablet portrait and landscape',
+    boards: CORRECT_TIMES_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'Staffing · Correct times, checking a save whose reply was lost (sc-203599) · phone, tablet portrait and landscape',
+    boards: HOURS_RECOVERY_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
     page: 'Staffing · Who’s here, the floor lead’s live list, the door and Cover (sc-3918) · phone, tablet portrait and landscape',
     boards: WHOS_HERE_BOARDS.map(({ title, what, href }) => ({
       title,
@@ -3761,6 +4143,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     boards: SERVICE_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
   {
+    page: 'Service · ‹ Aperçu above the Service title, in French at the default and the largest Font size (sc-210803) · Android phone',
+    boards: SERVICE_BACK_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
     page: 'Service · the waiter’s Next, a tray the lead paused or gave (sc-34107) · phone',
     boards: SERVICE_NEXT_BOARDS.map(({ title, what, href }) => ({
       title,
@@ -3779,6 +4169,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'Menu and dietary · the event’s Menu and its picks (sc-3914) · phone, tablet portrait and landscape',
     boards: MENU_PICKS_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
+    page: 'Give the kitchen final numbers from the app (sc-209019) · Overview, Menu and Kitchen sheet, phone, tablet portrait and landscape',
+    boards: KITCHEN_SHEET_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
   },
   {
     page: 'Service · Kitchen station, the tray model (sc-4015) · tablet landscape, tablet portrait and phone',
@@ -3872,131 +4270,10 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     page: 'Guests · A Summary first',
     boards: GUESTS_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
-  {
-    page: 'Calendar · A Weeks as lanes',
-    boards: [
-      {
-        title: 'Calendar',
-        what: 'Month, this week, events and milestones',
-        href: '/demo/calendar?state=populated',
-      },
-      {
-        title: 'Calendar · Agenda',
-        what: 'A list of days, landing on today',
-        href: '/demo/calendar?state=agenda',
-      },
-      {
-        title: 'Calendar · the Show menu',
-        what: 'Events only, chosen',
-        href: '/demo/calendar?state=showMenu',
-      },
-      {
-        title: 'Calendar · events only',
-        what: 'No milestones',
-        href: '/demo/calendar?state=eventsOnly',
-      },
-      {
-        title: 'Calendar · a busy day',
-        what: 'Sat, Nov 14 open, +2 more',
-        href: '/demo/calendar?state=busyDay',
-      },
-      {
-        title: 'Calendar · the month’s edge',
-        what: 'A reunion runs into December',
-        href: '/demo/calendar?state=monthEdge',
-      },
-      {
-        title: 'Calendar · another time zone',
-        what: 'Sat, Oct 10 open',
-        href: '/demo/calendar?state=otherZone',
-      },
-      {
-        title: 'Calendar · an empty month',
-        what: 'February 2027',
-        href: '/demo/calendar?state=emptyMonth',
-      },
-      {
-        title: 'Calendar · no events',
-        what: 'The first run, Subscribe kept',
-        href: '/demo/calendar?state=none',
-      },
-      {
-        title: 'Calendar · loading',
-        what: 'The weeks in Sunk',
-        href: '/demo/calendar?state=loading',
-      },
-      {
-        title: 'Calendar · failed',
-        what: 'Could not load, Try again',
-        href: '/demo/calendar?state=failed',
-      },
-      {
-        title: 'Calendar · Subscribe',
-        what: 'Your private link',
-        href: '/demo/calendar?state=subscribe',
-      },
-      {
-        title: 'Calendar · copy refused',
-        what: 'Press and hold the link',
-        href: '/demo/calendar?state=subscribeRefused',
-      },
-      {
-        title: 'Calendar · no calendar app',
-        what: 'Open in calendar app, nothing opened it',
-        href: '/demo/calendar?state=subscribeNoApp',
-      },
-      {
-        title: 'Calendar · reset your link?',
-        what: 'Reset link, or keep it',
-        href: '/demo/calendar?state=resetLink',
-      },
-    ],
-  },
-  {
-    page: 'Calendar · Only what needs you',
-    boards: [
-      {
-        title: 'Calendar · the Show menu',
-        what: 'Only what needs you, chosen',
-        href: '/demo/calendar?state=needsMenu',
-      },
-      {
-        title: 'Calendar · only what needs you',
-        what: 'Overdue on Nov 2 and 3, +1 more on Nov 4',
-        href: '/demo/calendar?state=needsMonth',
-      },
-      {
-        title: 'Calendar · today open',
-        what: 'Confirm the cake overdue, then the band',
-        href: '/demo/calendar?state=needsDay',
-      },
-      {
-        title: 'Calendar · Agenda',
-        what: 'Landing on today, Nov 2 overdue above',
-        href: '/demo/calendar?state=needsAgenda',
-      },
-      {
-        title: 'Calendar · a month with nothing for you',
-        what: 'December 2026',
-        href: '/demo/calendar?state=needsEmptyMonth',
-      },
-      {
-        title: 'Calendar · a day with nothing for you',
-        what: 'Sat, Nov 14 open, two events',
-        href: '/demo/calendar?state=needsEmptyDay',
-      },
-      {
-        title: 'Calendar · a reader who can only view',
-        what: 'Nothing needs you in November',
-        href: '/demo/calendar?state=needsReadOnly',
-      },
-      {
-        title: 'Calendar · Agenda, nothing today',
-        what: 'Today lands on Wed, Nov 4',
-        href: '/demo/calendar?state=needsTodayEmpty',
-      },
-    ],
-  },
+  ...CALENDAR_BOARDS.map(({ page, boards }) => ({
+    page,
+    boards: boards.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  })),
   {
     page: 'Sign-in',
     boards: [
@@ -4027,6 +4304,11 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         href: '/demo/welcome?state=languageFrUnder',
       },
       {
+        title: 'Welcome · Language sheet, the line goes on a turn',
+        what: 'A tablet with TalkBack on the line: turned, its focus goes to the heading',
+        href: '/demo/welcome?state=languageLineGoes',
+      },
+      {
         title: 'Welcome · Terms pressed',
         what: 'Under the last button; names what the in-app browser opens',
         href: '/demo/legal-link?doc=terms',
@@ -4042,6 +4324,46 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         href: '/demo/welcome?signIn=timedOut',
       },
       ...GOOGLE_BOARDS,
+    ],
+  },
+  {
+    page: 'Onboarding · sign-up closed (sc-202137)',
+    boards: [
+      {
+        title: 'Welcome · sign-up closed',
+        what: 'Create an account, Apple or Google with no account: the closed screen',
+        href: '/demo/welcome?signUp=closed',
+      },
+      {
+        title: 'A join link · sign-up closed',
+        what: 'The same screen, from Ask to join Ire Events',
+        href: '/demo/join?state=closed',
+      },
+      {
+        title: 'Create an account · refused as closed',
+        what: 'The form was already open: Create account opens the closed screen in its place',
+        href: '/demo/create?state=closed',
+      },
+      {
+        title: 'Sign-up closed',
+        what: 'The support address and Sign in, in the app’s language',
+        href: '/demo/sign-up-closed',
+      },
+      {
+        title: 'Sign-up closed · French',
+        what: 'The longest words, on the same screen',
+        href: '/demo/sign-up-closed?lang=fr',
+      },
+      {
+        title: 'Sign-up closed · Spanish',
+        what: 'The same screen, in Spanish',
+        href: '/demo/sign-up-closed?lang=es',
+      },
+      {
+        title: 'Sign-up closed · Portuguese',
+        what: 'The same screen, in Portuguese',
+        href: '/demo/sign-up-closed?lang=pt',
+      },
     ],
   },
   {
@@ -4097,6 +4419,46 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         title: 'Your mobile number · no code',
         what: 'The device names none: Choose a country.',
         href: '/demo/mobile?region=none',
+      },
+      {
+        title: 'Your mobile number · we can’t text it',
+        what: 'A US number refused: Carry on without it',
+        href: '/demo/mobile?state=detailsNoText',
+      },
+      {
+        title: 'Mobile code · WhatsApp only',
+        what: 'No Text it to me instead',
+        href: '/demo/phone-code?state=codeWhatsAppOnly',
+      },
+      {
+        title: 'Mobile code · WhatsApp fails after 3 s',
+        what: 'And again after each new code',
+        href: '/demo/phone-code?state=codeWhatsAppFails',
+      },
+      {
+        title: 'Mobile code · WhatsApp did not deliver',
+        what: 'And we can’t text the number',
+        href: '/demo/phone-code?state=codeWhatsAppFailed',
+      },
+      {
+        title: 'Mobile code · texts close while it is open',
+        what: 'Press Text it to me instead',
+        href: '/demo/phone-code?state=codeTextCloses',
+      },
+      {
+        title: 'Mobile code · a text refused',
+        what: 'Text it to me instead has gone',
+        href: '/demo/phone-code?state=codeTextRefused',
+      },
+      {
+        title: 'Mobile code · a new code refused',
+        what: 'After a text; the last code still works',
+        href: '/demo/phone-code?state=codeResendRefused',
+      },
+      {
+        title: 'Mobile code · a Canadian number',
+        what: '+1 as well, and texted as usual',
+        href: '/demo/phone-code?state=codeCanada',
       },
       { title: 'Join link · signed out', what: 'The same choices as welcome', href: '/demo/join' },
       {

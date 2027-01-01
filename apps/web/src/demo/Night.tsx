@@ -65,10 +65,11 @@ import {
   tryNow,
   withoutItem,
 } from './night.ts';
-import { scheduleAt } from './schedule.ts';
+import { crumbWords, scheduleAt } from './schedule.ts';
 import { useSwitcherStart } from './switcher.ts';
 import './guests.css';
 import './menu.css';
+import '../routes/app/events/runArea.css';
 import './runView.css';
 import './night.css';
 
@@ -356,14 +357,20 @@ function NightBody({
     },
   };
 
+  const words = crumbWords(locale);
+  /** sc-220063: opened by the switch on the running Schedule at 320 px, the switch goes back to it. */
+  const [params] = useSearchParams();
+  const from = params.get('from');
+  const asked = params.get('locale');
+
   return (
     <div className="desk-page ev-page gs mn rv nt">
       <div className="ev-wide mn-page">
         <div className="ev-crumb-row">
-          <nav className="ev-crumb" aria-label="Breadcrumb">
+          <nav className="ev-crumb" aria-label={words.crumb}>
             <ol>
               <li className="ev-crumb-part">
-                <Link to="/demo/events">Events</Link>
+                <Link to="/demo/events">{words.events}</Link>
               </li>
               <li className="ev-crumb-part">
                 <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
@@ -373,13 +380,20 @@ function NightBody({
               </li>
               <li className="ev-crumb-part" aria-current="page">
                 <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
-                <span className="ev-crumb-name">{NW.title}</span>
+                <span className="ev-crumb-name">{words.run}</span>
               </li>
             </ol>
           </nav>
-          <nav className="nt-switch" aria-label="Schedule or run of show">
-            <Link to={scheduleAt()}>{NW.schedule}</Link>
-            <span aria-current="page">{NW.title}</span>
+          <nav className="nt-switch" aria-label={words.views}>
+            <Link
+              to={scheduleAt(
+                from === 'narrowNight' ? from : undefined,
+                asked == null ? '' : `locale=${asked}`,
+              )}
+            >
+              {words.title}
+            </Link>
+            <span aria-current="page">{words.run}</span>
           </nav>
           <DemoBell tell={tell} />
         </div>

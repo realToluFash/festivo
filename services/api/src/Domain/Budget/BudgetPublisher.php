@@ -32,8 +32,10 @@ final readonly class BudgetPublisher
     /** Alone after a quote or payment change, which moves the margin after payments (sc-31468) and nothing on the budget topic. */
     public function publishMargin(Event $event): void
     {
-        if ($this->eventEntitlements->unlocks($event, PlanFeature::Margin)) {
-            $this->realtimePublisher->publish(RealtimeTopic::EventBudgetMargin, $event->getId()->toRfc4122(), $this->marginSerialiser->margin($event));
+        $margin = $this->eventEntitlements->unlocks($event, PlanFeature::Margin) ? $this->marginSerialiser->margin($event) : null;
+
+        if (null !== $margin) {
+            $this->realtimePublisher->publish(RealtimeTopic::EventBudgetMargin, $event->getId()->toRfc4122(), $margin);
         }
     }
 }

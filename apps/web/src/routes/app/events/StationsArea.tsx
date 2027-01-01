@@ -28,6 +28,8 @@ import { useServerNow } from '../../../serverNow.ts';
 import { canOn } from '../../../session.ts';
 import { useDeskTop } from '../../../deskTop.ts';
 import { FieldWrong } from './GuestFields.tsx';
+import { HoursLink, StaffingErased } from './StaffingErased.tsx';
+import { StationSelect } from './StationSelect.tsx';
 import { StaffTabs } from './StaffTabs.tsx';
 import { stationLabel } from './stationWords.ts';
 import { clockWords, rangeWords, staffTimes } from './staffTimes.ts';
@@ -133,7 +135,9 @@ export function StationsArea({ event }: { event: OrganisationEvent }) {
         <header className="gs-top">
           <div className="mn-head">
             <h1 className="gs-title">{t('roster.title')}</h1>
-            <p className="mn-sub">{t('roster.sub')}</p>
+            {!(load.kind === 'loaded' && load.plan.erased === true) && (
+              <p className="mn-sub">{t('roster.sub')}</p>
+            )}
           </div>
         </header>
         <StaffTabs on="stations" eventId={event.id} />
@@ -183,6 +187,7 @@ function Stations({
 }) {
   const { t, i18n } = useTranslation();
   const manage = canOn(event, 'staff.manage');
+  const erased = plan.erased === true;
   const times = staffTimes(event, plan.shifts, dateLocale());
   const now = useServerNow();
   const [panel, setPanel] = useState<Panel>(null);
@@ -314,7 +319,9 @@ function Stations({
       );
       if (next == null) return;
       setSaid(
-        placeId == null ? t('stations.saidAdded', { name }) : t('stations.saidRenamed', { name }),
+        placeId == null
+          ? t(erased ? 'stations.saidAddedErased' : 'stations.saidAdded', { name })
+          : t('stations.saidRenamed', { name }),
       );
       close();
     } catch (error) {
@@ -489,15 +496,17 @@ function Stations({
           </div>
           {manage && (
             <div className="sn-acts">
-              <button
-                id={`sn-people-${station.id}`}
-                type="button"
-                className="sn-act"
-                aria-label={t('stations.peopleAndLeadFor', { name: station.name })}
-                onClick={() => open({ kind: 'people', id: station.id })}
-              >
-                {t('stations.peopleAndLead')}
-              </button>
+              {!erased && (
+                <button
+                  id={`sn-people-${station.id}`}
+                  type="button"
+                  className="sn-act"
+                  aria-label={t('stations.peopleAndLeadFor', { name: station.name })}
+                  onClick={() => open({ kind: 'people', id: station.id })}
+                >
+                  {t('stations.peopleAndLead')}
+                </button>
+              )}
               {editable && (
                 <>
                   <button
@@ -541,10 +550,12 @@ function Stations({
             })}
           </ul>
         ) : (
-          <p className="sn-nobody">
-            <span className="sn-nobody-mark" aria-hidden="true" />
-            {t('stations.nobodyOn', { name: station.name })}
-          </p>
+          !erased && (
+            <p className="sn-nobody">
+              <span className="sn-nobody-mark" aria-hidden="true" />
+              {t('stations.nobodyOn', { name: station.name })}
+            </p>
+          )
         )}
         {station.people.length > 0 && station.lead == null && (
           <p className="mn-quiet">
@@ -626,7 +637,7 @@ function Stations({
               </button>
             </div>
           ))}
-          {inService && (
+          {inService && !erased && (
             <section className="sn-card" aria-labelledby="sn-tonight">
               <div className="sn-card-names">
                 <h2 id="sn-tonight">{t('stations.tonight')}</h2>
@@ -672,29 +683,35 @@ function Stations({
               <p className="sn-foot">{t('stations.tonightFoot')}</p>
             </section>
           )}
-          <section className="sn-card sn-floor" aria-labelledby="sn-floor-title">
-            <div className="sn-card-names">
-              <h2 id="sn-floor-title" className="sn-eyebrow">
-                {t('stations.floorLead')}
-              </h2>
-              <p className="sn-floor-name">{floor?.fullName ?? t('stations.noFloorLead')}</p>
-              <p className="mn-sub">
-                {floor == null
-                  ? t('stations.noFloorMeta')
-                  : t('stations.floorMeta', { job: jobOf(floor), shift: shiftOf(floor) })}
-              </p>
-            </div>
-            {manage && (
-              <button
-                id="sn-floor-open"
-                type="button"
-                className={floor == null ? 'gs-pill is-primary' : 'gs-pill is-secondary'}
-                onClick={() => open({ kind: 'floor' })}
-              >
-                {floor == null ? t('stations.chooseFloor') : t('stations.change')}
-              </button>
-            )}
-          </section>
+          {erased ? (
+            <StaffingErased>
+              <HoursLink eventId={event.id} />
+            </StaffingErased>
+          ) : (
+            <section className="sn-card sn-floor" aria-labelledby="sn-floor-title">
+              <div className="sn-card-names">
+                <h2 id="sn-floor-title" className="sn-eyebrow">
+                  {t('stations.floorLead')}
+                </h2>
+                <p className="sn-floor-name">{floor?.fullName ?? t('stations.noFloorLead')}</p>
+                <p className="mn-sub">
+                  {floor == null
+                    ? t('stations.noFloorMeta')
+                    : t('stations.floorMeta', { job: jobOf(floor), shift: shiftOf(floor) })}
+                </p>
+              </div>
+              {manage && (
+                <button
+                  id="sn-floor-open"
+                  type="button"
+                  className={floor == null ? 'gs-pill is-primary' : 'gs-pill is-secondary'}
+                  onClick={() => open({ kind: 'floor' })}
+                >
+                  {floor == null ? t('stations.chooseFloor') : t('stations.change')}
+                </button>
+              )}
+            </section>
+          )}
           <section className="sn-card" aria-labelledby="sn-places">
             <div className="sn-card-top">
               <div className="sn-card-names">
@@ -721,7 +738,9 @@ function Stations({
           <section className="sn-card" aria-labelledby="sn-sections">
             <div className="sn-card-names">
               <h2 id="sn-sections">{t('stations.sections')}</h2>
-              <p className="mn-sub">{t('stations.sectionsSub')}</p>
+              <p className="mn-sub">
+                {t(erased ? 'stations.sectionsSubErased' : 'stations.sectionsSub')}
+              </p>
             </div>
             {sections.length === 0 ? (
               <p className="sn-empty">{t('stations.noSections')}</p>
@@ -860,18 +879,20 @@ function Stations({
             )}
             <p className="sn-foot">{t('stations.walkFoot')}</p>
           </section>
-          <section className="sn-card" aria-labelledby="sn-none">
-            <h2 id="sn-none">{t('stations.noStation')}</h2>
-            <p className="sn-line">
-              {unstationed.length === 0
-                ? t('stations.everyone')
-                : t('stations.noStationLine', {
-                    count: unstationed.length,
-                    names: names(unstationed.map((one) => one.fullName)),
-                  })}
-            </p>
-            <p className="sn-foot">{manage ? t('stations.unFoot') : t('stations.lock')}</p>
-          </section>
+          {!erased && (
+            <section className="sn-card" aria-labelledby="sn-none">
+              <h2 id="sn-none">{t('stations.noStation')}</h2>
+              <p className="sn-line">
+                {unstationed.length === 0
+                  ? t('stations.everyone')
+                  : t('stations.noStationLine', {
+                      count: unstationed.length,
+                      names: names(unstationed.map((one) => one.fullName)),
+                    })}
+              </p>
+              <p className="sn-foot">{manage ? t('stations.unFoot') : t('stations.lock')}</p>
+            </section>
+          )}
         </div>
         {manage && panel != null && (panel.kind !== 'people' || peopleStation != null) && (
           <aside className="mn-panel" aria-labelledby="sn-panel-title">
@@ -1051,7 +1072,9 @@ function Stations({
                     </p>
                   </div>
                   <p className="mn-quiet">
-                    {panel.id == null ? t('stations.addNote') : t('stations.renameNote')}
+                    {panel.id == null
+                      ? t(erased ? 'stations.addNoteErased' : 'stations.addNote')
+                      : t(erased ? 'stations.renameNoteErased' : 'stations.renameNote')}
                   </p>
                 </div>
                 <PanelFoot
@@ -1132,71 +1155,6 @@ function PanelFoot({
   );
 }
 
-/** A native select under the shown words, as the Stations and Roster demos draw it. */
-interface StationOption {
-  value: string;
-  label: string;
-}
-
-/** A native select drawn as the demo's box; `groups` follow `options`, each an optgroup. */
 function CourseFired({ words }: { words: string | null }) {
   return words == null ? null : <FiredLine words={words} />;
-}
-
-export function StationSelect({
-  id,
-  value,
-  shown,
-  options,
-  groups = [],
-  label,
-  describedBy,
-  wrong = false,
-  dense = false,
-  onChange,
-}: {
-  id: string;
-  value: string;
-  shown: string;
-  options: readonly StationOption[];
-  groups?: readonly { label: string; options: readonly StationOption[] }[];
-  label?: string;
-  describedBy?: string;
-  wrong?: boolean;
-  dense?: boolean;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <div
-      className={['desk-box gs-select sn-select', dense && 'is-dense', wrong && 'is-wrong']
-        .filter(Boolean)
-        .join(' ')}
-    >
-      <span aria-hidden="true">{shown}</span>
-      <Glyph name="chevdown" size={15} weight={2.4} />
-      <select
-        id={id}
-        value={value}
-        aria-label={label}
-        aria-invalid={wrong || undefined}
-        aria-describedby={describedBy}
-        onChange={(change) => onChange(change.target.value)}
-      >
-        {options.map((one) => (
-          <option key={one.value} value={one.value}>
-            {one.label}
-          </option>
-        ))}
-        {groups.map((group) => (
-          <optgroup key={group.label} label={group.label}>
-            {group.options.map((one) => (
-              <option key={one.value} value={one.value}>
-                {one.label}
-              </option>
-            ))}
-          </optgroup>
-        ))}
-      </select>
-    </div>
-  );
 }

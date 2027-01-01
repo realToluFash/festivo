@@ -32,12 +32,18 @@
              a real transport, and a real environment variable beats .env.test.
              null:// keeps every assertion about mail in the test transport. -->
         <env name="MAILER_DSN" value="null://null" force="true" />
-        <env name="MAIL_INBOUND_SECRET" value="postmark:test-inbound-secret" force="true" />
+        <env name="MAIL_EVENTS_TOPIC_ARN" value="arn:aws:sns:eu-west-1:000000000000:mail-events" force="true" />
+        <env name="MAIL_INBOUND_TOPIC_ARN" value="arn:aws:sns:eu-west-1:000000000000:mail-inbound" force="true" />
+        <env name="MAIL_INBOUND_BUCKET" value="" force="true" />
         <env name="CORS_WEB_ORIGIN" value="https://app.soirely.test" force="true" />
         <env name="CORS_EXPO_WEB_ORIGIN" value="" force="true" />
         <env name="WEBAUTHN_RP_ID" value="soirely.test" force="true" />
         <!-- A second stack on other ports sets these too, and the suite assumes the defaults. -->
         <env name="STORAGE_PUBLIC_ENDPOINT" value="http://localhost:4566" force="true" />
+        <!-- Its own bucket, made by infra/storage/ready.d/buckets.sh: a scheduler on this stack
+             prunes the other one of files the test database alone knows. Both forms, as tests read $_SERVER. -->
+        <env name="STORAGE_BUCKET_PRIVATE" value="soirely-private-test" force="true" />
+        <server name="STORAGE_BUCKET_PRIVATE" value="soirely-private-test" force="true" />
         <env name="OAUTH_APPLE_RETURN_URI" value="http://localhost:8080/api/auth/oauth/apple/return" force="true" />
         <env name="OAUTH_GOOGLE_RETURN_URI" value="http://localhost:8080/api/auth/oauth/google/return" force="true" />
     </php>

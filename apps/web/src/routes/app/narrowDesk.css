@@ -1,4 +1,4 @@
-/* 641 to 960 px only, as the web demo's narrowDesk.css (sc-60699): 961 and up, and 640 and down, stay as on main. What runs on past 960 is in wideDesk.css. */
+/* 641 to 960 px only, but for the open panel at the end, as the web demo's narrowDesk.css (sc-60699): 961 and up, and 640 and down, stay as on main. What runs on past 960 is in wideDesk.css. */
 @media (40rem < width <= 60rem) {
   .shell-content.is-card {
     padding-inline: var(--spaceXxl);
@@ -57,6 +57,13 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .shell .ev-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* An open panel comes before its list from 960 px down, a phone included, as the demo's narrowDesk.css; the run of show keeps its own. */
+@media (width <= 60rem) {
   .shell .mn-split:not(.ro .mn-split):has(> .mn-panel) {
     flex-direction: column;
     align-items: stretch;
@@ -71,9 +78,5 @@
 
   .shell .mn-split:not(.ro .mn-split) > .mn-panel .mn-panel-body {
     overflow: visible;
-  }
-
-  .shell .ev-columns {
-    grid-template-columns: minmax(0, 1fr);
   }
 }

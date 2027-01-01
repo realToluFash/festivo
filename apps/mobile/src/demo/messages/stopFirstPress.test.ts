@@ -19,10 +19,12 @@ describe('Send pressed once with the keys up on an iPad on its side, while stopp
   it('reaches Send on the first press: nothing between it and the screen eats the tap to put the keys away', () => {
     const pane = between(screen, 'function PaneConversation(', 'function LoadingPane(');
     expect(pane).toContain('keyboardShouldPersistTaps="handled"');
-    expect(pane).toContain('<View style={styles.paneFoot}>{parts.foot}</View>');
+    expect(pane).toMatch(/<View\s+style=\{styles\.paneFoot\}[^<]*>\s*\{parts\.foot\}\s*<\/View>/u);
     expect(screen).toMatch(/<EventFrame[\s\S]*?fill=\{pushedPage === false\}/u);
     expect(
-      frame.match(/fill \? \(\s+<View style=\{styles\.grow\}>\{children\}<\/View>/gu),
+      frame.match(
+        /fill \? \(\s+<View style=\{(?:styles\.grow|\[styles\.grow, [^\]]+\])\}>\{children\}<\/View>/gu,
+      ),
     ).toHaveLength(2);
   });
 

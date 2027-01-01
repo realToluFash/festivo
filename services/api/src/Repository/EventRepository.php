@@ -188,6 +188,24 @@ final class EventRepository extends ServiceEntityRepository
             ->setParameter('now', $now->setTimezone(new DateTimeZone('UTC')), 'datetime_immutable');
     }
 
+    public function findEvenDeleted(Uuid $id): ?Event
+    {
+        $filters = $this->getEntityManager()->getFilters();
+        $filtered = $filters->isEnabled('soft_delete');
+
+        if ($filtered) {
+            $filters->disable('soft_delete');
+        }
+
+        try {
+            return $this->find($id);
+        } finally {
+            if ($filtered) {
+                $filters->enable('soft_delete');
+            }
+        }
+    }
+
     /**
      * Every event of the organisation, and those deleted after $deletedAfter, which a subscribed calendar is told are cancelled (sc-3626).
      *

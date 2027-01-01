@@ -1,6 +1,6 @@
 import { titleFitsBeside } from '@soirely/domain';
 
-import { besideGlyph, capUnderTitle, fitWidest } from './textSize.ts';
+import { besideGlyph, capUnderTitle, fitWidest, wholePixelRoom } from './textSize.ts';
 import { tokens } from '../theme/tokens.ts';
 
 /** (a) one row, as main; (b) Cancel and the verb on a row, the title under them; (c) Cancel, the title and the verb each on a row. */
@@ -38,14 +38,20 @@ export interface HeaderMeasures {
   verb: number;
   words: readonly number[];
   space: number;
+  /** Given on Android only, which breaks a word as wide as its room (sc-131074). */
+  pixelRatio?: number | undefined;
+}
+
+function drawnRoom(room: number, pixelRatio: number | undefined): number {
+  return pixelRatio == null ? room : wholePixelRoom(room, pixelRatio);
 }
 
 /** (a) holds when the title, every word whole at its full size, takes at most `lines` lines between the sides. */
 export function fitsOneRow(
-  { width, left, verb, words, space }: HeaderMeasures,
+  { width, left, verb, words, space, pixelRatio }: HeaderMeasures,
   lines: 1 | 2 = 2,
 ): boolean {
-  return titleFitsBeside(words, space, titleSlot(width, left, verb), lines);
+  return titleFitsBeside(words, space, drawnRoom(titleSlot(width, left, verb), pixelRatio), lines);
 }
 
 /** The first form that holds every word whole; `lefts` are Cancel's widths to try in turn, a back label before Back, and only the last may sit beside a two-line title (as main's FocusNav). */
@@ -65,8 +71,15 @@ export function headerForm(measures: Omit<HeaderMeasures, 'left'> & { lefts: rea
 }
 
 /** The title on its own row: its full size unless its widest word is wider than the row, never below 17 (sc-13496). */
-export function titleOnItsRow(scale: number, widest: number, width: number): number {
-  return fitWidest(HEADER_TEXT, HEADER_TEXT * scale, widest, width - 2 * TITLE_ROW_SIDE);
+export function titleOnItsRow(
+  scale: number,
+  widest: number,
+  width: number,
+  pixelRatio?: number,
+): number {
+  const room = drawnRoom(width - 2 * TITLE_ROW_SIDE, pixelRatio);
+
+  return fitWidest(HEADER_TEXT, HEADER_TEXT * scale, widest, room);
 }
 
 /** A back's word: `full` and the `least` it steps down to, the ‹ at `glyph` beside `least`, and its `sides`. */
@@ -87,12 +100,11 @@ export function pillBack(scale: number): BackSizing {
 }
 
 /** The word at `full` while it and its ‹ fit `room`, else the size that fits, never below `least`; a point of slack keeps `full` for a word measured hidden a hair wider than it lays out. */
-export function backWordSize(
-  { full, least, glyph, sides }: BackSizing,
-  word: number,
-  room: number,
-): number {
-  return besideGlyph(least, full, word, glyph / least, room - sides + 1);
+export function backWordSize(back: BackSizing, word: number, room: number): number {
+  const { full, least, glyph, sides } = back;
+  if (pillWidth(back, word, full) <= room + 1) return full;
+
+  return besideGlyph(least, full, word, glyph / least, room - sides);
 }
 
 /** A screen's name on ‹ while its pill at `full` sits whole in `room`, else Back: a name is never stepped down or cut, as the iOS navigation bar reads Back where the previous title will not fit (sc-108272). Judged by width, since at the default text size `full` is `least` and a size never steps down (sc-110944); the name is drawn until its width and room are known, to learn the room. */

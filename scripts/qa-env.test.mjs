@@ -13,7 +13,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { X509Certificate } from 'node:crypto';
+import { createVerify, X509Certificate } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,8 +25,10 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   servicesAfterMigrations,
   deliveredReport,
-  mailDeliveredReport,
-  outstandingEmailsSql,
+  mailEvent,
+  mailReceived,
+  reportableEmailsSql,
+  snsPost,
   talkbackConsoleRotation,
   talkbackSaid,
   talkbackPlan,
@@ -199,6 +201,7 @@ import {
   renewingSession,
   resumeBatch,
   runHeld,
+  finishBatch,
   KEPT_LOG_BYTES,
   trimMaestroLogs,
   maestroTarget,
@@ -338,6 +341,10 @@ describe('the QA .env', () => {
 
   it('names its own compose project', () => {
     expect(values.COMPOSE_PROJECT_NAME).toBe(COMPOSE_PROJECT);
+  });
+
+  it('sets the QA deployment kind in the generated environment', () => {
+    expect(values.DEPLOY_KIND).toBe('qa');
   });
 
   it('asks the address stand-in, never Google (sc-141233)', () => {
@@ -797,6 +804,32 @@ describe('the stack a person tests on', () => {
     expect(compose).toContain('- /ca/server.key:/certs/server.key:ro');
     expect(compose).not.toContain('ca.key');
     expect(compose).toContain("soirely.certificate: 'AB:CD'");
+  });
+
+  it('recreates a running proxy when its Caddyfile changes, and only then', () => {
+    const { ports } = qaConfig(LAN, '192.168.1.40');
+    const label = (address, fingerprint) =>
+      lanProxy(ports, address, '/ca', fingerprint).compose.match(
+        /^ {6}soirely\.caddyfile: '([0-9a-f]{64})'$/m,
+      )?.[1];
+
+    const before = label('192.168.1.40', 'AB:CD');
+    expect(before).toBeDefined();
+    expect(label('192.168.1.40', 'EF:01')).toBe(before);
+    expect(label('192.168.1.41', 'AB:CD')).not.toBe(before);
+  });
+
+  it('holds a stalled download through the proxy as long as the API image does', () => {
+    const { ports } = qaConfig(LAN, '192.168.1.40');
+    const { caddyfile } = lanProxy(ports, '192.168.1.40', '/ca');
+    const api = readFileSync(
+      new URL('../services/api/docker/caddy/options.caddyfile', import.meta.url),
+      'utf8',
+    );
+    const writeIdle = /^\s*write_idle (\S+)$/m;
+
+    const globalOptions = caddyfile.slice(0, caddyfile.indexOf('\n}\n'));
+    expect(globalOptions.match(writeIdle)?.[1]).toBe(api.match(writeIdle)[1]);
   });
 
   it('issues a certificate for the LAN address from a CA of its own, and re-issues it when the address moves', () => {
@@ -7524,6 +7557,46 @@ describe('talkback', () => {
     expect(talkbackSaid(seventeen)).toEqual(['Bottom left. Button']);
     expect(talkbackSaid('nothing here')).toEqual([]);
   });
+
+  it('omits an unquoted null entry but keeps a spoken "null"', () => {
+    const log = [
+      'I/talkback: Speaking fragment text="None of the 2", utteranceId=talkback_6, TtsSpan=null, locale=en_US, event=null',
+      'I/talkback: Speaking fragment text=null, utteranceId=talkback_6, TtsSpan=null, locale=null, event=null',
+      'I/talkback: Speaking fragment text="Add an email, or a phone", utteranceId=talkback_6, TtsSpan=null, locale=null',
+      'I/talkback: Speaking fragment text="null", utteranceId=talkback_7, TtsSpan=null, locale=null',
+      'I/talkback: Speaking fragment text="Null and void", utteranceId=talkback_8, TtsSpan=null, locale=null',
+    ].join('\n');
+    expect(talkbackSaid(log)).toEqual([
+      'None of the 2',
+      'Add an email, or a phone',
+      'null',
+      'Null and void',
+    ]);
+  });
+
+  it('gives nothing for a log of only null entries', () => {
+    const log = [
+      'text=null, utteranceId=talkback_1, TtsSpan=null, locale=null',
+      'text=null, utteranceId=talkback_2, TtsSpan=null, locale=null',
+    ]
+      .map((l) => `V/talkback: Speaking fragment ${l}`)
+      .join('\n');
+    expect(talkbackSaid(log)).toEqual([]);
+  });
+
+  it('replays an excerpt of the sc-204984 log: both spoken lines in order, no null', () => {
+    const log = [
+      'text="None of the 2 can be told yet", utteranceId=talkback_20, TtsSpan=null, locale=en_US',
+      'text=null, utteranceId=talkback_20, TtsSpan=null, locale=null',
+      'text="Add an email address or a phone number first, or mark them as told in person.", utteranceId=talkback_20, TtsSpan=null',
+    ]
+      .map((l) => `V/talkback: SpeechControllerImpl( 1171): Speaking fragment ${l}`)
+      .join('\n');
+    expect(talkbackSaid(log)).toEqual([
+      'None of the 2 can be told yet',
+      'Add an email address or a phone number first, or mark them as told in person.',
+    ]);
+  });
 });
 
 describe('serviceStatement', () => {
@@ -7569,38 +7642,85 @@ describe('deliveredReport', () => {
   });
 });
 
-describe('mailDeliveredReport', () => {
-  it("is Postmark's Delivery report, naming the delivery the email carried (sc-184098)", () => {
-    expect(JSON.parse(mailDeliveredReport('d-1', 'guest@example.com'))).toEqual({
-      RecordType: 'Delivery',
-      Recipient: 'guest@example.com',
-      Metadata: { delivery: 'd-1' },
-    });
-  });
+describe('snsPost', () => {
+  it("is signed as SNS signs, with the key a local stack's API trusts (sc-218916)", () => {
+    const pem = (name) =>
+      readFileSync(new URL(`../services/api/config/sns-stand-in/${name}.pem`, import.meta.url));
+    const post = JSON.parse(snsPost({ eventType: 'Delivery' }, 'mail-events', pem('key')));
+    const signed = ['Message', 'MessageId', 'Timestamp', 'TopicArn', 'Type']
+      .map((name) => `${name}\n${post[name]}\n`)
+      .join('');
 
-  it('leaves the address out when the delivery kept none', () => {
-    expect(JSON.parse(mailDeliveredReport('d-1', ''))).toEqual({
-      RecordType: 'Delivery',
-      Metadata: { delivery: 'd-1' },
-    });
+    expect(post.TopicArn).toBe('arn:aws:sns:eu-west-1:000000000000:mail-events');
+    expect(
+      createVerify('RSA-SHA256')
+        .update(signed)
+        .verify(pem('certificate'), post.Signature, 'base64'),
+    ).toBe(true);
   });
 });
 
-describe('outstandingEmailsSql', () => {
+describe('mailEvent', () => {
+  const email = { delivery: 'd-1', address: 'guest@example.com' };
+
+  it("is SES's event, tagged with the delivery the email carried", () => {
+    expect(mailEvent('delivered', email)).toEqual({
+      eventType: 'Delivery',
+      delivery: { smtpResponse: '250 ok' },
+      mail: {
+        destination: ['guest@example.com'],
+        tags: { delivery: ['d-1'] },
+      },
+    });
+  });
+
+  it("tells a hard bounce from a refusal by SES's own list", () => {
+    expect(mailEvent('bounced', email).bounce.bounceSubType).toBe('General');
+    expect(mailEvent('blocked', email).bounce.bounceSubType).toBe('Suppressed');
+  });
+
+  it('refuses an event it does not know', () => {
+    expect(() => mailEvent('opened', email)).toThrow(/none of delivered, bounced/);
+  });
+});
+
+describe('mailReceived', () => {
+  it("carries the guest's mail inside, with the verdict asked for", () => {
+    const received = mailReceived({
+      from: 'ada@example.com',
+      to: 'reply+0a@reply.example.com',
+      text: 'Est-ce qu’il y a un parking ?',
+      id: 'm-1',
+      spam: 'FAIL',
+    });
+    const [head, body] = Buffer.from(received.content, 'base64').toString().split('\r\n\r\n');
+
+    expect(head).toContain('From: ada@example.com');
+    expect(Buffer.from(body, 'base64').toString()).toBe('Est-ce qu’il y a un parking ?');
+    expect(received.receipt.recipients).toEqual(['reply+0a@reply.example.com']);
+    expect(received.receipt.spamVerdict.status).toBe('FAIL');
+  });
+});
+
+describe('reportableEmailsSql', () => {
   const id = '0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b';
 
   it('picks the sent emails no report has reached yet', () => {
-    expect(outstandingEmailsSql()).toMatch(
-      /channel = 'email' AND status = 'sent' AND provider_report IS NULL/,
+    expect(reportableEmailsSql()).toMatch(
+      /d\.channel = 'email' AND d\.status = 'sent' AND d\.provider_report IS NULL/,
     );
   });
 
+  it('takes a delivered email too for a bounce or a complaint', () => {
+    expect(reportableEmailsSql(id, 'complained')).not.toContain('provider_report');
+  });
+
   it("narrows to one message's emails", () => {
-    expect(outstandingEmailsSql(id)).toContain(`source_id = '${id}'`);
+    expect(reportableEmailsSql(id)).toContain(`d.source_id = '${id}'`);
   });
 
   it('refuses a message that is not an id, which goes into the statement', () => {
-    expect(() => outstandingEmailsSql("x' OR '1'='1")).toThrow(/is no id/);
+    expect(() => reportableEmailsSql("x' OR '1'='1")).toThrow(/is no id/);
   });
 });
 
@@ -8330,5 +8450,38 @@ describe('a renamed compose project (sc-182591)', () => {
     expect(composeProjectOverride(3, named('soirely-qa3b'))).toBe('soirely-qa3b');
     expect(() => composeProjectOverride('lan', named('x'))).toThrow(/lan/);
     expect(composeProjectOverride(3, named('soirely-qa3'))).toBeNull();
+  });
+});
+
+describe("finishing a batch's composed flows", () => {
+  const composed = () => {
+    const root = mkdtempSync(join(tmpdir(), 'batch-'));
+    const flows = join(root, '.batch');
+    const out = join(root, 'run');
+    mkdirSync(flows);
+    mkdirSync(out);
+    writeFileSync(join(flows, '_batch.yaml'), 'x');
+    return { root, flows, out };
+  };
+
+  it('prints the evidence line, then removes the flows once the batch passed', () => {
+    const { root, flows, out } = composed();
+    const said = [];
+    finishBatch(flows, out, {
+      passed: true,
+      say: (line) => said.push([line, existsSync(flows)]),
+    });
+    expect(said).toEqual([[`Evidence in ${out}`, true]]);
+    expect(existsSync(flows)).toBe(false);
+    expect(existsSync(out)).toBe(true);
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it('keeps them, stamped with when the run ended, when the batch failed', () => {
+    const { root, flows, out } = composed();
+    finishBatch(flows, out, { passed: false, say: () => {} });
+    expect(existsSync(join(flows, '_batch.yaml'))).toBe(true);
+    expect(existsSync(join(flows, '_ended'))).toBe(true);
+    rmSync(root, { recursive: true, force: true });
   });
 });

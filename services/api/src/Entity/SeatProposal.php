@@ -16,6 +16,7 @@ use Symfony\Component\Uid\Uuid;
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'seat_proposals')]
+#[ORM\Index(name: 'idx_seat_proposal_proposed_by', columns: ['proposed_by_id'], options: ['where' => 'proposed_by_id IS NOT NULL'])]
 class SeatProposal
 {
     #[ORM\Id]
@@ -29,6 +30,9 @@ class SeatProposal
     #[ORM\ManyToOne(targetEntity: SeatingPlan::class)]
     #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
     private SeatingPlan $plan;
+
+    #[ORM\Column(type: 'uuid', nullable: true)]
+    private ?Uuid $proposedById;
 
     #[ORM\Column(type: Types::STRING, length: 200)]
     private string $proposedByName;
@@ -48,12 +52,13 @@ class SeatProposal
      * @param list<LeftOver>        $leftOver
      * @param array<string, string> $stamps
      */
-    public function __construct(Event $event, SeatingPlan $plan, string $proposedByName, DateTimeImmutable $proposedAt, array $leftOver, array $stamps)
+    public function __construct(Event $event, SeatingPlan $plan, User $proposedBy, DateTimeImmutable $proposedAt, array $leftOver, array $stamps)
     {
         $this->id = Uuid::v7();
         $this->event = $event;
         $this->plan = $plan;
-        $this->proposedByName = $proposedByName;
+        $this->proposedById = $proposedBy->getId();
+        $this->proposedByName = $proposedBy->getName();
         $this->proposedAt = $proposedAt;
         $this->leftOver = $leftOver;
         $this->stamps = $stamps;

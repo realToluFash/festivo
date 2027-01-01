@@ -7,6 +7,7 @@ import { Choices } from '../../src/demo/Choices.tsx';
 import { DemoScreen, NavBar } from '../../src/demo/DemoScreen.tsx';
 import { ManagedBanner } from '../../src/demo/Managed.tsx';
 import { SAMPLE } from '../../src/demo/samples.ts';
+import { closedPath } from '../../src/demo/signUpClosed.ts';
 import { WelcomeFrame } from '../../src/demo/Welcome.tsx';
 import { tokens } from '../../src/theme/tokens.ts';
 
@@ -16,6 +17,8 @@ const ELSEWHERE = 'Lumen Feiras';
 /** An organisation's join link opened signed out: welcome's choices under its tile. */
 export default function JoinSignedOut() {
   const { state } = useLocalSearchParams<{ state?: string }>();
+  // Sign-up closed (sc-202137): somebody without an account cannot make one to ask with.
+  const closed = state === 'closed';
 
   if (state === 'managed') return <JoinManaged />;
 
@@ -45,9 +48,9 @@ export default function JoinSignedOut() {
       choices={
         <Choices
           onEmail={() => router.push('/demo/sign-in?after=join')}
-          onApple={() => router.push('/demo/join-message')}
-          onGoogle={() => router.push('/demo/join-message')}
-          onCreate={() => router.push('/demo/create?after=join')}
+          onApple={() => router.push(closed ? closedPath('join') : '/demo/join-message')}
+          onGoogle={() => router.push(closed ? closedPath('join') : '/demo/join-message')}
+          onCreate={() => router.push(closed ? closedPath('join') : '/demo/create?after=join')}
         />
       }
     />

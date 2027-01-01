@@ -7,7 +7,7 @@ import { holdProof } from '../../../recentProof.ts';
 import { __setSessionState, type Session } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
 import { oneMember, pagedMembers } from '../../../test-members.ts';
-import { cssRule, stylesheet } from '../../../test-styles.ts';
+import { cssRule, mediaBlock, stylesheet } from '../../../test-styles.ts';
 import { routes } from '../../index.tsx';
 
 const IRE = membership({ id: 'org_1', name: 'Ìrè Events' });
@@ -409,7 +409,7 @@ describe('Members at a desk (sc-34200)', () => {
     expect(page().getByRole('button', { name: 'See Former' })).toBeDefined();
   });
 
-  it('filters People from its menu, with Former not opened and an empty filter said', async () => {
+  it('filters People from its menu, and says an empty filter', async () => {
     signedIn();
     answering(READS);
     open();
@@ -419,13 +419,33 @@ describe('Members at a desk (sc-34200)', () => {
 
     expect(await page().findByText('Chidi Okoro')).toBeDefined();
     expect(page().getByText('Removed')).toBeDefined();
-    expect(page().queryByRole('button', { name: /^Chidi Okoro/ })).toBeNull();
 
     fireEvent.click(page().getByRole('button', { name: 'Former · 1' }));
     fireEvent.click(page().getByRole('menuitemradio', { name: /^Awaiting approval/ }));
     expect(page().getByText('Nobody is waiting')).toBeDefined();
     fireEvent.click(page().getByRole('button', { name: 'Show everyone' }));
     expect(page().getByRole('button', { name: 'All · 2' })).toBeDefined();
+  });
+
+  it('says a request was turned down when its decider is gone, and unanswered only when it was', async () => {
+    const ended = { from: 'pending_approval', to: 'left_or_removed', by: null };
+    const returned = member({
+      ...ACTIVE_BISI,
+      history: [
+        { ...ended, channel: 'settings', at: '2026-06-02T09:00:00+00:00' },
+        { ...ended, channel: 'expiry', at: '2026-07-12T09:00:00+00:00' },
+      ],
+    });
+    signedIn();
+    answering({
+      ...READS,
+      'GET /api/orgs/org_1/members': () => json({ ...LIST, members: [LIST.members[0], returned] }),
+    });
+    open();
+    await openPerson(BISI.name);
+
+    expect(page().getByText('Turned down by somebody no longer here')).toBeDefined();
+    expect(page().getAllByText('Removed, as nobody answered in 30 days')).toHaveLength(1);
   });
 
   it('shows each invitation’s dates, Revoke on a pending one, then Invite again in its place', async () => {
@@ -778,7 +798,8 @@ describe('a person at a desk (sc-34200)', () => {
     ).toBeDefined();
     fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
 
-    expect(await page().findByText('Bisi Adeyemi is now Member.')).toBeDefined();
+    const said = await page().findByText('Bisi Adeyemi is now Member.');
+    await waitFor(() => expect(document.activeElement).toBe(said.parentElement));
     expect(sent.find((one) => one.line.startsWith('PATCH'))?.body).toMatchObject({
       roleId: 'role_5',
     });
@@ -825,8 +846,27 @@ describe('a person at a desk (sc-34200)', () => {
     expect(page().getByText(/^Their role is kept while they’re suspended\./)).toBeDefined();
     fireEvent.click(page().getByRole('button', { name: 'Restore access' }));
 
-    expect(await page().findByText('Bisi Adeyemi has access again, as Admin.')).toBeDefined();
+    const said = await page().findByText('Bisi Adeyemi has access again, as Admin.');
+    await waitFor(() => expect(document.activeElement).toBe(said.parentElement));
     expect(sent.some((one) => one.line.endsWith('/restore'))).toBe(true);
+  });
+
+  it('leaves one gap above Change role while the card has nothing to say (sc-225807)', async () => {
+    signedIn();
+    answering({
+      'GET /api/orgs/org_1/members': () => json(listWith(ACTIVE_BISI)),
+      'GET /api/orgs/org_1/roles': () => json(ROLES),
+    });
+    open();
+
+    await openPerson('Bisi Adeyemi');
+    const parts = stylesheet(import.meta.dirname, '../../../components/SettingsParts.css');
+    const empty = '.desk-card.is-person .desk-said-lines:empty';
+    const step = page().getByRole('button', { name: 'Change role' });
+
+    expect(step.previousElementSibling?.matches(empty)).toBe(true);
+    expect(cssRule('.desk-card-inner', parts)).toContain('gap: var(--spaceLg);');
+    expect(cssRule(empty, parts)).toContain('margin-top: calc(-1 * var(--spaceLg));');
   });
 
   it('wraps Remove’s whole label, its last letters held with the “…”, and leaves Suspend on one line', async () => {
@@ -1354,6 +1394,173 @@ describe('when somebody else changed their access first (sc-9549)', () => {
     expect(await page().findByText(CONFLICT)).toBeDefined();
     expect(await page().findByRole('button', { name: 'Restore access' })).toBeDefined();
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('Suspend on somebody another admin has already removed (sc-218041)', () => {
+  const SAID = 'This person has already been removed from this organisation.';
+  const REFUSED = 'We could not find what you asked for.';
+  const gone = (former: 'left' | 'removed') =>
+    member({
+      ...ACTIVE_BISI,
+      status: 'left_or_removed',
+      former,
+      history: [
+        ...(LIST.members[1]?.history.slice(0, 1) ?? []),
+        {
+          from: 'active',
+          to: 'left_or_removed',
+          channel: 'settings',
+          by: former === 'left' ? BISI : { id: 'u_julien', name: 'Julien Moreau' },
+          at: '2026-10-14T09:00:00+00:00',
+        },
+      ],
+    });
+  const steps = () =>
+    [...document.querySelectorAll('.desk-row.is-plain')].map((one) => one.textContent);
+  const suspendRow = () => page().queryByRole('button', { name: 'Suspend…' });
+
+  function serving(code = 'not_found', status = 404, requests: unknown[] = []) {
+    let bisi = ACTIVE_BISI;
+    let known = true;
+    signedIn();
+    const sent = answering({
+      ...READS,
+      'GET /api/auth/recovery-requests': () => json({ requests }),
+      'GET /api/orgs/org_1/members': () => json(listWith(bisi)),
+      'GET /api/orgs/org_1/members/m_bisi': () =>
+        known ? json({ member: bisi }) : json({ code: 'not_found' }, 404),
+      'POST /api/orgs/org_1/members/m_bisi/suspend': () =>
+        json({ type: `/errors/${code}`, title: REFUSED, status }, status),
+    });
+    open();
+
+    return {
+      sent,
+      becomes: (next: ReturnType<typeof member>) => (bisi = next),
+      forget: () => (known = false),
+    };
+  }
+
+  async function onActive(): Promise<void> {
+    fireEvent.click(await page().findByRole('button', { name: /^All · / }));
+    fireEvent.click(page().getByRole('menuitemradio', { name: /^Active/ }));
+    await openPerson('Bisi Adeyemi');
+  }
+
+  async function confirm(before?: () => void): Promise<void> {
+    fireEvent.click(page().getByRole('button', { name: 'Suspend…' }));
+    const ask = within(await screen.findByRole('alertdialog'));
+    before?.();
+    fireEvent.click(ask.getByRole('button', { name: 'Suspend' }));
+  }
+
+  async function saidWithFocus(): Promise<void> {
+    const said = (await page().findByText(SAID)).parentElement;
+    await waitFor(() => expect(document.activeElement).toBe(said));
+  }
+
+  it.each(['before the confirmation opens', 'while it is open'])(
+    'closes on what happened, removed %s',
+    async (when) => {
+      const server = serving();
+      const removal = () => void server.becomes(gone('removed'));
+      await onActive();
+      if (when === 'while it is open') await confirm(removal);
+      else {
+        removal();
+        await confirm();
+      }
+
+      await saidWithFocus();
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(document.querySelectorAll('.desk-glass-tags li')[1]?.textContent).toContain('Removed');
+      expect(steps().at(-1)).toMatch(/^Removed by Julien Moreau/);
+      expect(steps().some((step) => step?.startsWith('Suspended'))).toBe(false);
+      expect(suspendRow()).toBeNull();
+      expect(page().queryByRole('button', { name: /^(Change role|Remove from)/ })).toBeNull();
+      expect(server.sent.filter((one) => one.line.endsWith('/suspend'))).toHaveLength(1);
+
+      fireEvent.click(page().getByRole('button', { name: 'Members' }));
+      await page().findByRole('button', { name: 'Active · 1' });
+      expect(page().queryByRole('button', { name: /^Bisi Adeyemi/ })).toBeNull();
+      fireEvent.click(page().getByRole('button', { name: 'Active · 1' }));
+      fireEvent.click(page().getByRole('menuitemradio', { name: /^Former/ }));
+      expect(await page().findByRole('button', { name: /^Bisi Adeyemi/ })).toBeDefined();
+    },
+  );
+
+  it('takes their request to get back in off Members, and leaves somebody else’s', async () => {
+    const asking = (userId: string, name: string) => ({
+      id: `rq_${userId}`,
+      userId,
+      name,
+      email: `${userId}@ire.events`,
+      provedPhone: true,
+      own: false,
+      organisations: ['Ìrè Events'],
+      organisationIds: ['org_1'],
+      askedAt: '2026-11-03T12:05:00+00:00',
+      asked: 'Tuesday 3 Nov at 13:05 WAT',
+      expiresAt: '2026-11-10T12:05:00+00:00',
+      expires: 'Tuesday 10 Nov at 13:05 WAT',
+    });
+    const server = serving('not_found', 404, [
+      asking(ACTIVE_BISI.user.id, 'Bisi Adeyemi'),
+      asking('u_kofi', 'Kofi Mensah'),
+    ]);
+    expect(await page().findByRole('article', { name: /^Bisi Adeyemi/ })).toBeDefined();
+    await onActive();
+    await confirm(() => server.becomes(gone('removed')));
+    await saidWithFocus();
+
+    fireEvent.click(page().getByRole('button', { name: 'Members' }));
+
+    expect(await page().findByRole('article', { name: /^Kofi Mensah/ })).toBeDefined();
+    expect(page().queryByRole('article', { name: /^Bisi Adeyemi/ })).toBeNull();
+  });
+
+  it('says the same when the removal lands as the request does', async () => {
+    const server = serving('conflict', 409);
+    await onActive();
+    await confirm(() => server.becomes(gone('removed')));
+
+    await saidWithFocus();
+    expect(suspendRow()).toBeNull();
+  });
+
+  it.each([
+    ['they are not found', (server: ReturnType<typeof serving>) => server.forget()],
+    ['they left', (server: ReturnType<typeof serving>) => server.becomes(gone('left'))],
+    ['they are still active', () => undefined],
+  ])('keeps the refusal, and the page as it was, when %s', async (_why, change) => {
+    const server = serving();
+    await onActive();
+    await confirm(() => void change(server));
+
+    const ask = within(await screen.findByRole('alertdialog'));
+    expect(await ask.findByText(REFUSED)).toBeDefined();
+    expect(page().queryByText(SAID)).toBeNull();
+    expect(steps().some((step) => /^(Left|Removed)/.test(step ?? ''))).toBe(false);
+  });
+
+  it('shows somebody suspended from Active as suspended, though Active no longer lists them', async () => {
+    signedIn();
+    let bisi = ACTIVE_BISI;
+    answering({
+      ...READS,
+      'GET /api/orgs/org_1/members': () => json({ ...listWith(bisi) }),
+      'POST /api/orgs/org_1/members/m_bisi/suspend': () => {
+        bisi = SUSPENDED_BISI;
+        return done();
+      },
+    });
+    open();
+    await onActive();
+    await confirm();
+
+    expect(await page().findByText(/listed under Suspended in Members/)).toBeDefined();
+    expect(suspendRow()).toBeNull();
   });
 });
 
@@ -2547,7 +2754,8 @@ describe('handing over a departing member’s events (sc-614)', () => {
     expect(ask.getByText('Restoring Bisi Adeyemi won’t give it back.')).toBeDefined();
     fireEvent.click(ask.getByRole('button', { name: 'Hand over' }));
 
-    expect(await page().findByText('Their 1 event is now led by you.')).toBeDefined();
+    const said = await page().findByText('Their 1 event is now led by you.');
+    await waitFor(() => expect(document.activeElement).toBe(said.parentElement));
     await waitFor(() =>
       expect(page().queryByRole('heading', { name: 'Leads 1 event' })).toBeNull(),
     );
@@ -2593,5 +2801,258 @@ describe('the first person opened at a desk keeps the focus on their row (sc-128
     const folake = await openRow('Folake Adeyemi');
     await waitFor(() => expect(document.activeElement).toBe(folake()));
     expect(document.activeElement?.getAttribute('aria-current')).toBe('true');
+  });
+});
+
+describe('the list beside a person meets the card as the demo draws it (sc-224238)', () => {
+  const members = stylesheet(import.meta.dirname, 'members.css');
+  const settingsPage = cssRule(
+    '.shell-content.is-card .settings-desk-page',
+    mediaBlock('(width > 60rem)'),
+  );
+  const demoPage = cssRule(
+    '.desk-page',
+    stylesheet(import.meta.dirname, '../../../components/SettingsParts.css'),
+  );
+
+  it('undoes the padding the Settings card gives its page', () => {
+    expect(settingsPage).toContain('padding: var(--space3xl) var(--space6xl) 48px;');
+    expect(cssRule('.members-split', members)).toContain(
+      'margin: calc(-1 * var(--space3xl)) 0 -48px calc(-1 * var(--space6xl));',
+    );
+  });
+
+  it('pads the person as the demo pads its page, the right edge left to the card', () => {
+    expect(demoPage).toContain('padding: var(--space3xl) var(--space6xl) 48px;');
+    expect(cssRule('.members-side', members)).toContain(
+      'padding: var(--space3xl) 0 48px var(--space6xl);',
+    );
+    expect(cssRule('.members-side', members)).toContain(
+      'max-width: calc(var(--deskColumn) + var(--space6xl));',
+    );
+  });
+});
+
+describe('somebody who has gone (sc-214973)', () => {
+  const MEMBER = { id: 'role_5', seededAs: 'member', name: null };
+  const JULIEN = { id: 'u_julien', name: 'Julien Moreau' };
+  const gone = (
+    id: string,
+    name: string,
+    former: 'left' | 'removed',
+    history: Record<string, unknown>[],
+    email: string | null = `${id}@ire.events`,
+  ) =>
+    member({
+      id: `m_${id}`,
+      user: { id: `u_${id}`, name, email },
+      role: MEMBER,
+      status: 'left_or_removed',
+      former,
+      channel: null,
+      self: false,
+      history,
+    });
+  const joined = (id: string, name: string) => ({
+    from: null,
+    to: 'active',
+    channel: 'join_code',
+    by: { id: `u_${id}`, name },
+    at: '2025-10-06T09:00:00+00:00',
+  });
+  const asked = (id: string, name: string) => ({
+    from: null,
+    to: 'pending_approval',
+    channel: 'request',
+    by: { id: `u_${id}`, name },
+    at: '2026-09-14T09:00:00+00:00',
+  });
+  const ended = (from: string, channel: string, by: unknown) => ({
+    from,
+    to: 'left_or_removed',
+    channel,
+    by,
+    at: '2026-10-14T09:00:00+00:00',
+  });
+  const DANIEL = { id: 'u_daniel', name: 'Daniel Kim' };
+  const SUSPENDED = {
+    from: 'active',
+    to: 'suspended',
+    channel: 'domain',
+    by: null,
+    at: '2026-09-14T09:00:00+00:00',
+  };
+  const FORMER = {
+    ...LIST,
+    members: [
+      member({}),
+      gone('daniel', 'Daniel Kim', 'left', [
+        joined('daniel', 'Daniel Kim'),
+        ended('active', 'settings', DANIEL),
+      ]),
+      gone('grace', 'Grace Adeyemi', 'removed', [
+        joined('grace', 'Grace Adeyemi'),
+        ended('active', 'settings', JULIEN),
+      ]),
+      gone('mehmet', 'Mehmet Kaya', 'removed', [
+        asked('mehmet', 'Mehmet Kaya'),
+        ended('pending_approval', 'settings', JULIEN),
+      ]),
+      gone('nora', 'Nora Lindqvist', 'removed', [
+        asked('nora', 'Nora Lindqvist'),
+        ended('pending_approval', 'expiry', null),
+      ]),
+      gone('samuel', 'Samuel Osei', 'removed', [
+        joined('samuel', 'Samuel Osei'),
+        ended('active', 'settings', null),
+      ]),
+      gone('rafael', 'Rafael Costa', 'removed', [
+        { ...joined('rafael', 'Rafael Costa'), channel: 'domain' },
+        SUSPENDED,
+        ended('suspended', 'domain', null),
+      ]),
+      gone('ines', 'Inês Duarte', 'removed', [
+        { ...joined('ines', 'Inês Duarte'), channel: 'domain' },
+        SUSPENDED,
+        ended('suspended', 'settings', JULIEN),
+      ]),
+      gone('elena', 'Elena Petrova', 'removed', [], null),
+    ],
+  };
+
+  async function onFormer(organisation = IRE): Promise<void> {
+    signedIn(organisation);
+    answering({
+      ...READS,
+      'GET /api/orgs/org_1/members': () => json(FORMER),
+      [`GET ${CLAIM_PATH}`]: () => json({ claim: null }),
+    });
+    open();
+    fireEvent.click(await page().findByRole('button', { name: /^All · / }));
+    fireEvent.click(page().getByRole('menuitemradio', { name: /^Former/ }));
+  }
+
+  const steps = () =>
+    [...document.querySelectorAll('.desk-row.is-plain')].map((one) => one.textContent);
+  const tags = () =>
+    [...document.querySelectorAll('.desk-glass-tags li')].map((one) => one.textContent);
+
+  const EACH = [
+    ['Daniel Kim', 'Member', 'Left', 'Left Ìrè Events'],
+    ['Grace Adeyemi', 'Member', 'Removed', 'Removed by Julien Moreau'],
+    ['Mehmet Kaya', 'No role yet', 'Removed', 'Turned down by Julien Moreau'],
+    ['Nora Lindqvist', 'No role yet', 'Removed', 'Removed, as nobody answered in 30 days'],
+    ['Samuel Osei', 'Member', 'Removed', 'Removed by somebody no longer here'],
+  ] as const;
+
+  it.each(
+    EACH.flatMap((one) => [
+      [...one, 'an Owner', IRE] as const,
+      [...one, 'an Admin', ADMINISTRATOR] as const,
+    ]),
+  )(
+    '%s reads %s, %s and “%s” last, with nothing to change, to %s',
+    async (name, role, tag, last, _who, viewer) => {
+      await onFormer(viewer);
+      await openPerson(name);
+
+      expect(tags()[0]).toBe(role);
+      expect(tags()[1]).toContain(tag);
+      expect(steps()).toHaveLength(2);
+      expect(steps()[1]?.startsWith(last)).toBe(true);
+      expect(document.querySelector('.desk-step')).toBeNull();
+      expect(
+        page().queryByRole('button', { name: /role|suspend|restore|remove|invite/i }),
+      ).toBeNull();
+    },
+  );
+
+  it.each([
+    ['en-US', 'Oct 6, 2025', 'Oct 14, 2026'],
+    ['en-GB', '6 Oct 2025', '14 Oct 2026'],
+  ])('dates each step with its year, in %s', async (region, first, last) => {
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue(region);
+    await onFormer();
+    await openPerson('Samuel Osei');
+
+    expect(steps()).toEqual([
+      `Joined with a join code${first}`,
+      `Removed by somebody no longer here${last}`,
+    ]);
+  });
+
+  it.each([
+    ['Rafael Costa', 'Automatically removed after the 30-day response period'],
+    ['Inês Duarte', 'Removed by Julien Moreau'],
+  ])(
+    'ends the domain suspension of %s with “%s”, dated, with nothing to change',
+    async (name, last) => {
+      await onFormer();
+      await openPerson(name);
+
+      expect(steps()).toEqual([
+        'Joined with a company email addressOct 6, 2025',
+        'Suspended: company domainSep 14, 2026',
+        `${last}Oct 14, 2026`,
+      ]);
+      expect(
+        page().queryByRole('button', { name: /role|suspend|restore|remove|invite/i }),
+      ).toBeNull();
+    },
+  );
+
+  it('leaves out the history, its heading and the email where nothing is recorded', async () => {
+    await onFormer();
+    await openPerson('Elena Petrova');
+
+    expect(page().queryByRole('heading', { name: 'How they got here' })).toBeNull();
+    expect(page().queryByText(/@ire\.events/)).toBeNull();
+  });
+
+  it('goes back to Former with the focus on the row that was opened', async () => {
+    await onFormer();
+    const name = await openPerson('Nora Lindqvist');
+    await waitFor(() => expect(document.activeElement).toBe(name));
+    fireEvent.click(page().getByRole('button', { name: 'Members' }));
+
+    await waitFor(() =>
+      expect(document.activeElement).toBe(page().getByRole('button', { name: /^Nora Lindqvist/ })),
+    );
+    expect(page().getByRole('button', { name: 'Former · 8' })).toBeDefined();
+  });
+
+  it('goes back from an active person to the Members title, as before', async () => {
+    signedIn();
+    answering(READS);
+    open();
+    await openPerson('Bisi Adeyemi');
+    fireEvent.click(page().getByRole('button', { name: 'Members' }));
+
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        page().getByRole('heading', { level: 1, name: 'Members' }),
+      ),
+    );
+  });
+
+  it('lights the open row beside the list at a desk', async () => {
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query) =>
+        ({
+          matches: query === '(width >= 96rem)',
+          media: query,
+          addEventListener() {},
+          removeEventListener() {},
+        }) as never,
+    );
+    await onFormer();
+    fireEvent.click(await page().findByRole('button', { name: /^Mehmet Kaya/ }));
+
+    expect(await page().findByRole('heading', { level: 2, name: 'Mehmet Kaya' })).toBeDefined();
+    expect(
+      page()
+        .getByRole('button', { name: /^Mehmet Kaya/ })
+        .getAttribute('aria-current'),
+    ).toBe('true');
   });
 });

@@ -14,6 +14,7 @@ import {
   actions,
   add,
   check,
+  closedLine,
   decline,
   dishOptions,
   done,
@@ -39,6 +40,7 @@ import {
   toggleLead,
   unreadLine,
   viewerLine,
+  noticeInPlace,
 } from './RequestsModel.ts';
 
 const byId = (id: string) => {
@@ -332,6 +334,50 @@ describe('what each action does to a request', () => {
       at: '20:23',
     });
     expect(d.notice.chair).toBe('Not closed. Grace Udo closed this request at 20:23.');
+  });
+
+  it('refuses I’ll do it on a request closed first, keeping that close and taking nothing (sc-215491)', () => {
+    const d = requestSeed('takeClosed');
+    const chair = d.list.find((r) => r.id === 'chair')!;
+    expect(chair.closed).toEqual({ outcome: 'Done', by: 'Grace Udo', at: '20:23' });
+    expect(chair.owner).toBeNull();
+    expect(offered(chair, d)).toEqual([]);
+    expect(d.notice.chair).toBe('Not taken. Grace Udo closed this request at 20:23.');
+    expect(requestSeed('takeClosedUnnamed').notice.chair).toBe(
+      'Not taken. Someone closed this request at 20:23.',
+    );
+  });
+
+  it('leaves an older notice as it was when I’ll do it or Done is refused beside it (sc-219938)', () => {
+    for (const [state, press, line] of [
+      ['takeClosedOlder', take, 'Not taken. Grace Udo closed this request at 20:23.'],
+      ['closedFirstOlder', done, 'Not closed. Grace Udo closed this request at 20:23.'],
+    ] as const) {
+      const before = requestSeed(state);
+      const older = noticeInPlace(before, 'chair');
+      expect(older).toBe('Not taken. Kemi Bello closed this request at 20:21.');
+      expect(noticeInPlace(before, 'blind')).toBeNull();
+      const after = press(before, 'blind');
+      expect(noticeInPlace(after, 'blind')).toBe(line);
+      expect(noticeInPlace(after, 'chair')).toBe(older);
+      expect(noticeInPlace({ ...after, view: 'next' }, 'blind')).toBeNull();
+    }
+  });
+
+  it('puts no notice in a card’s place when the request is still open or the press went through', () => {
+    expect(noticeInPlace(requestSeed('takeFailed'), 'chair')).toBeNull();
+    expect(noticeInPlace(done(requestSeed('yours'), 'chair'), 'chair')).toBeNull();
+  });
+
+  it('says Someone in both closed rows and the notice when the closer’s name was erased', () => {
+    const rows = requestSeed('closedUnnamed').list.filter(
+      (r) => r.table === 'Table 9' && r.closed != null,
+    );
+    expect(rows.map(closedLine)).toEqual(['Declined · Someone · 20:23', 'Done · Someone · 20:05']);
+    expect(rows[0]?.closed?.reason).toBe('No high chair left. Offered a booster cushion.');
+    const first = requestSeed('closedFirstUnnamed');
+    expect(first.notice.chair).toBe('Not closed. Someone closed this request at 20:23.');
+    expect(closedLine(first.list.find((r) => r.id === 'chair')!)).toBe('Done · Someone · 20:23');
   });
 
   it('leaves a request nobody’s when I’ll do it fails, says so on its card, and takes it on a second try', () => {

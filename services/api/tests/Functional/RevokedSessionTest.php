@@ -307,7 +307,7 @@ final class RevokedSessionTest extends ApiTestCase
 
         $link = Type\string()->coerce($this->as($owner, 'POST', $staffPath . '/' . $staffId . '/link')['url'] ?? null);
         $token = Str\after_last($link, '/') ?? self::fail('no token');
-        $handle = Type\string()->coerce($this->as(null, 'POST', '/api/staff-links/sign-in/send', ['token' => $token])['handle'] ?? null);
+        $handle = Type\string()->coerce($this->as(null, 'POST', '/api/staff-links/sign-in/send', ['token' => $token, 'adultConfirmed' => true])['handle'] ?? null);
         $this->as(null, 'POST', '/api/staff-links/sign-in', ['token' => $token, 'handle' => $handle, 'code' => $this->codeTo('+2348031110009')]);
         self::assertSame(200, $this->client->getResponse()->getStatusCode(), (string) $this->client->getResponse()->getContent());
         self::em()->clear();

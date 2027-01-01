@@ -34,9 +34,9 @@ import {
   type TextInputInstance,
   View,
   type ViewInstance,
-  useWindowDimensions,
 } from 'react-native';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { endCut, endCuts } from '../layout/endCut.ts';
 import { countLineDrawn, countLineStarts } from '../layout/countLineFit.ts';
 import { keptWhole, rowDrawn, rowStarts } from '../layout/menuRowFit.ts';
@@ -261,6 +261,7 @@ export function SearchField({
   height,
   testID = 'events.search',
   ref,
+  boxRef,
 }: {
   typed: string;
   off: boolean;
@@ -272,6 +273,7 @@ export function SearchField({
   height?: number;
   testID?: string;
   ref?: Ref<TextInputInstance>;
+  boxRef?: Ref<ViewInstance>;
 }) {
   const { t } = useTranslation();
   const [focused, setFocused] = useState(false);
@@ -280,6 +282,7 @@ export function SearchField({
   return (
     <View accessibilityRole="search" style={width == null ? styles.searchPhone : { width }}>
       <View
+        ref={boxRef}
         style={[
           styles.search,
           height != null && { height },
@@ -476,7 +479,9 @@ export function EventsFilterMenu({
       {
         title: t(end === 'from' ? 'eventsSearch.from' : 'eventsSearch.to'),
         mode: 'date',
-        field: { date: between[end] || calendar.today, time: '12:00' },
+        field: { date: between[end], time: '12:00' },
+        opensOn: { date: calendar.today, time: '12:00' },
+        written: (day) => formatWallDay(day, locale),
         take: ({ date }) => onFilters({ ...filters, when: { ...between, [end]: date } }),
       },
       setPicking,

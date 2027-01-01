@@ -55,7 +55,7 @@ describe("a table's seats at the accessibility sizes (sc-135108)", () => {
     expect(title).toMatch(
       /if \(!atAccessibilitySizes\(fontScale\)\) \{\s*return \(\s*<Text size=\{size\} \{\.\.\.rest\}>/u,
     );
-    expect(title).toMatch(/<ScaledWords size=\{size\} scale=\{fontScale\} room=\{room\}/u);
+    expect(title).toMatch(/<CappedWholeWords size=\{size\} room=\{room\} breakAfterHyphens/u);
   });
 
   it("keeps the seat's number in its 36 pt disc, at most 18 pt", () => {

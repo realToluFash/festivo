@@ -26,6 +26,7 @@ describe('opening the assistant (sc-3983)', () => {
       /\? t\('seatAssist\.withProposal'\)\s*: t\('assistant\.title'\);[\s\S]*?label=\{label\}/u,
     );
     expect(block(parts, 'AssistantButton')).toMatch(/glyph="sparkle"/u);
+    expect(block(parts, 'AssistantButton')).toMatch(/focusable=\{!measure\}/u);
   });
 
   it('lets the header pill grow with its label at larger text sizes', () => {
@@ -245,7 +246,7 @@ describe('Overview’s questions (sc-147479)', () => {
     expect(state).toMatch(/onDates: \(\) => \{\s*setOpen\(false\);\s*onDates\(\);/u);
     expect(state).toMatch(/areas: \[\.\.\.shown, 'dates'\]/u);
     expect(screen).toMatch(
-      /onDates=\{\(\) => router\.push\(`\/events\/\$\{encodeURIComponent\(eventId\)\}\/dates`\)\}/u,
+      /onDates=\{\(\) =>\s*leaveThen\(\(\) => router\.push\(`\/events\/\$\{encodeURIComponent\(eventId\)\}\/dates`\)\)\s*\}/u,
     );
   });
 });
@@ -418,10 +419,13 @@ describe('Seating’s and Budget’s title rows on their side count Assistant (s
       /<PaneTitleRow[\s\S]*?beside=\{headBeside\}[\s\S]*?testID="seating\.titleRow"/u,
     );
     expect(seating).toMatch(
-      /testID="seating\.titleRow"\s*\/>\s*\{plan != null && editable && <ReadOut words=\{saveWords\(t, arrange\.save\)\} \/>\}/u,
+      /const savesShown = plan != null && \(editable \|\| arrange\.save !== 'saved'\);/u,
     );
     expect(seating).toMatch(
-      /paneAssistant == null \? \(\s*<View style=\{styles\.head\}>\s*\{headTitle\}\s*\{headBeside\}\s*<PaneBell \/>/u,
+      /testID="seating\.titleRow"\s*\/>\s*\{savesShown && <ReadOut words=\{saveWords\(t, arrange\.save\)\} \/>\}/u,
+    );
+    expect(seating).toMatch(
+      /paneAssistant == null \? \(\s*<>\s*\{headTitle\}\s*\{headBeside\}\s*<PaneBell \/>/u,
     );
     expect(budget).toMatch(
       /<PaneTitleRow[\s\S]*?beside=\{[\s\S]*?<LiveMark[\s\S]*?testID="budget\.titleRow"/u,

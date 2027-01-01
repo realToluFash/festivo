@@ -130,6 +130,8 @@ final class JoinRequestsTest extends ApiTestCase
         $membership = $this->membershipOf($asker, $organisation);
         self::assertSame(MembershipStatus::LeftOrRemoved, $membership->getStatus());
         self::assertSame('membership.turned_down', $this->audited($membership)->getAction());
+        self::assertSame(MembershipChannel::Settings, $this->lastStep($membership)->getChannel());
+        self::assertTrue($this->lastStep($membership)->getActor()?->getId()->equals($owner->getId()));
         $mail = $this->mailTo('ada@okeke.ng', 'Your request to join Ìrè Events');
         self::assertStringContainsString('turned down', $mail);
         self::assertStringNotContainsString($owner->getName(), $mail);
@@ -334,6 +336,7 @@ final class JoinRequestsTest extends ApiTestCase
         self::assertSame(MembershipStatus::LeftOrRemoved, $membership->getStatus());
         self::assertSame('2026-11-11 08:40:00', $this->lastStep($membership)->getOccurredAt()->format('Y-m-d H:i:s'));
         self::assertNull($this->lastStep($membership)->getActor());
+        self::assertSame(MembershipChannel::Expiry, $this->lastStep($membership)->getChannel());
         self::assertSame('membership.request_expired', $this->audited($membership)->getAction());
         self::assertStringContainsString('mercredi 11 nov. à 09:40 UTC+1', $this->mailTo('ada@okeke.ng', self::service(UserMailer::class)->line('joinRequest.expired.subject', 'fr', ['{organisation}' => 'Ìrè Events'])));
     }

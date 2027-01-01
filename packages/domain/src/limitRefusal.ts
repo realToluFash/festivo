@@ -41,32 +41,18 @@ export interface LimitRefusal {
 export interface PlanWay {
   organisationId: string;
   limit: HardLimitKey;
-  /** The key of what Enterprise allows, beside Change plan; only on Free, where Enterprise is the plan that lifts the limit. */
-  enterpriseKey: string | null;
   lift?: NonNullable<Problem['lift']>;
   needed?: number;
 }
 
-const ENTERPRISE: Record<HardLimitKey, string> = {
-  live_events: 'limitReached.enterprise.live',
-  guests_per_event: 'limitReached.enterprise.people',
-  team_seats: 'limitReached.enterprise.seats',
-};
-
 function planWayFrom(problem: Problem, at: LimitMetAt): PlanWay | null {
-  const { limit, organisationId, onContract, plan, lift, raised } = problem;
+  const { limit, organisationId, onContract, lift, raised } = problem;
 
   if (limit == null || organisationId == null || onContract === true) return null;
-
-  const enterpriseKey =
-    lift === undefined && raised == null && at !== 'seatAccept' && plan === 'free'
-      ? ENTERPRISE[limit]
-      : null;
 
   return {
     organisationId,
     limit,
-    enterpriseKey,
     ...(lift == null || raised != null || at === 'seatAccept'
       ? {}
       : { lift, needed: (problem.used ?? 0) + (problem.adding ?? 1) }),
@@ -81,6 +67,9 @@ export function limitLiftLine(
 
   const { plan, allowed } = way.lift;
   const name = planNameOf(plan, t);
+
+  // The API always gives people a number, the event ceiling at most (sc-223959).
+  if (allowed == null && way.limit === 'guests_per_event') return null;
 
   return allowed == null
     ? t(`limitReached.lift.${way.limit}.unlimited`, { plan: name })

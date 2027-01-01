@@ -51,7 +51,10 @@ import {
 import { codeChoice, COUNTRIES, TRIES } from './rules.ts';
 import './today.css';
 import './redeem.css';
+import { AdultConfirm } from './AdultConfirm.tsx';
+import { ADULT_ID } from './adultStaff.ts';
 import { PasteCode } from './PasteCode.tsx';
+import { PrivacyLink } from './PrivacyLink.tsx';
 import { usePasteCode } from './usePasteCode.ts';
 
 /** The redeem page in a browser, signed out, for someone without the app: 390 first, one centred column wider (sc-72). */
@@ -62,11 +65,12 @@ export function Redeem() {
   return <RedeemPage key={state} state={state} />;
 }
 
-type Want = 'title' | 'field' | 'select' | 'number' | null;
+type Want = 'title' | 'field' | 'select' | 'number' | 'adult' | null;
 
 /** Where focus starts: the field being typed in, the heading of a step that shows the event, nothing on "Signed out." (a status). */
 function firstFocus(state: RedeemState): Want {
   if (state === 'signed-out') return null;
+  if (state === 'event-adult-blank') return 'adult';
   if (state === 'event-short' || state === 'second-number') return 'number';
   if (state === 'code-wrong') return 'select';
   if (state === 'code-expired' || state === 'code-expired-whatsapp' || state === 'code-exhausted')
@@ -100,6 +104,7 @@ function RedeemPage({ state }: { state: RedeemState }) {
       field: field.current,
       select: field.current,
       number: document.getElementById('rd-number'),
+      adult: document.getElementById(ADULT_ID),
       none: null,
     }[want.to ?? 'none'];
     to?.focus();
@@ -116,7 +121,19 @@ function RedeemPage({ state }: { state: RedeemState }) {
     if (step.kind === 'enter') {
       if (codeOpens(step.typed)) {
         setTries(0);
-        go({ kind: 'named', checked: false, busy: 'no', usedUp: false }, 'title');
+        go(
+          {
+            kind: 'event',
+            name: '',
+            number: '',
+            checked: false,
+            adult: false,
+            adultWrong: false,
+            busy: 'no',
+            usedUp: false,
+          },
+          'title',
+        );
         setName('');
         setNumber('');
         return;
@@ -164,7 +181,9 @@ function RedeemPage({ state }: { state: RedeemState }) {
               kind: 'event',
               name,
               number,
-              checked: true,
+              checked: false,
+              adult: false,
+              adultWrong: false,
               busy: 'no',
               usedUp: false,
               secondNumber: true,
@@ -224,6 +243,8 @@ function RedeemPage({ state }: { state: RedeemState }) {
         name: '',
         number: '',
         checked: false,
+        adult: false,
+        adultWrong: false,
         busy: 'no',
         usedUp: false,
         signedOut: true,
@@ -274,14 +295,23 @@ function RedeemPage({ state }: { state: RedeemState }) {
               if (step.secondNumber === true) setStep({ ...step, secondNumber: false });
             }}
             onCountry={setCountry}
+            onAdult={(adult) => setStep({ ...step, adult, adultWrong: false })}
             onSend={() => {
               const lines = eventLines(name, number, country);
-              setStep({ ...step, checked: true });
-              if (lines.name != null || lines.number != null) {
-                document.getElementById(lines.name != null ? 'rd-name' : 'rd-number')?.focus();
+              const refused = { ...step, checked: true, adultWrong: !step.adult };
+              if (lines.name != null) {
+                go(refused, 'field');
                 return;
               }
-              setStep({ ...step, checked: true, busy: 'busy' });
+              if (lines.number != null) {
+                go(refused, 'number');
+                return;
+              }
+              if (!step.adult) {
+                go(refused, 'adult');
+                return;
+              }
+              setStep({ ...step, checked: true, adultWrong: false, busy: 'busy' });
             }}
           />
         );
@@ -613,6 +643,7 @@ function EnterStep({
       <Primary submit busy={busy}>
         {R.continue}
       </Primary>
+      <PrivacyLink className="is-column" />
     </form>
   );
 }
@@ -682,6 +713,7 @@ function EventStep({
   onName,
   onNumber,
   onCountry,
+  onAdult,
   onSend,
 }: {
   step: Extract<Step, { kind: 'event' }>;
@@ -693,6 +725,7 @@ function EventStep({
   onName: (name: string) => void;
   onNumber: (number: string) => void;
   onCountry: (country: string) => void;
+  onAdult: (on: boolean) => void;
   onSend: () => void;
 }) {
   const lines: EventLines = step.checked ? eventLines(name, number, country) : {};
@@ -749,9 +782,16 @@ function EventStep({
         </div>
         {lines.number != null && <Says id="rd-number-line">{lines.number}</Says>}
       </div>
+      <AdultConfirm
+        on={step.adult}
+        wrong={step.adultWrong}
+        busy={step.busy !== 'no'}
+        onChange={onAdult}
+      />
       <Primary submit busy={step.busy !== 'no'}>
         {R.sendCode}
       </Primary>
+      <PrivacyLink className="is-column" />
     </form>
   );
 }

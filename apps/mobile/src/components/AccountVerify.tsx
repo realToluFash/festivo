@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import { useFieldRefusal } from '../kit/fieldRefusal.ts';
 import type { CodeError } from '../kit/accountPage.ts';
+import type { Resent } from '../steps/useCodeCheck.ts';
 import { tokens } from '../theme/tokens.ts';
 import {
   CodeField,
@@ -60,6 +61,8 @@ export function VerifyScreen({
   onResend,
   onTextInstead,
   note = null,
+  undelivered = null,
+  onUseAnother,
 }: {
   /** A code sent to a phone number: Paste code shows. It fills the field and sends nothing: Verify does (sc-99215). */
   pastes?: boolean;
@@ -82,11 +85,15 @@ export function VerifyScreen({
   refusesFirst?: ((code: string) => CodeError | null) | undefined;
   /** Resolves to why the code was not taken, or null once it is. */
   onVerify: (code: string) => Promise<CodeSays | null>;
-  onResend: () => Promise<boolean>;
+  onResend: () => Promise<Resent>;
   /** Offered while the code went by WhatsApp. */
-  onTextInstead: (() => Promise<void>) | null;
+  onTextInstead: (() => Promise<Resent>) | null;
   /** Why the last step went nowhere, as a text that could not be sent: each new `answer` brings it into sight above the keys (sc-149434). */
   note?: { words: string; answer: object } | null;
+  /** WhatsApp failed and no text can follow: the words in the lead's place (sc-201615). */
+  undelivered?: string | null;
+  /** Use a different number, offered while `undelivered` shows. */
+  onUseAnother?: () => void;
 }) {
   const { t } = useTranslation();
   const [sent, setSent] = useState(0);
@@ -130,10 +137,16 @@ export function VerifyScreen({
 
   async function sendAgain(): Promise<void> {
     setError(null);
-    if (!(await onResend())) return;
+    const resent = await onResend();
+    if (resent === 'refused') focusRefused(field);
+    if (resent !== 'sent') return;
     code.current = '';
     setPasted(null);
     setSent((count) => count + 1);
+  }
+
+  async function textInstead(): Promise<void> {
+    if ((await onTextInstead?.()) === 'refused') focusRefused(field);
   }
 
   return (
@@ -153,7 +166,7 @@ export function VerifyScreen({
       opener={opener}
       testID="account.verify.screen"
     >
-      <Line text={lead} />
+      {undelivered == null ? <Line text={lead} /> : <FieldError message={undelivered} />}
       {spent != null ? (
         <CodeExpired title={spent.title} line={spent.line} />
       ) : (
@@ -203,8 +216,15 @@ export function VerifyScreen({
       {onTextInstead != null && spent == null && (
         <TextAction
           label={t('verifyPhone.textInstead')}
-          onPress={() => void onTextInstead()}
+          onPress={() => void textInstead()}
           testID="account.verify.text"
+        />
+      )}
+      {undelivered != null && onUseAnother != null && (
+        <TextAction
+          label={t('verifyPhone.useAnother')}
+          onPress={onUseAnother}
+          testID="account.verify.another"
         />
       )}
       {note != null && (

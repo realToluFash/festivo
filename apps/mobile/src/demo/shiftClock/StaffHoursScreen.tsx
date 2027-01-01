@@ -6,7 +6,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PrimaryButton, QuietButton, SecondaryButton } from '../../components/Buttons.tsx';
 import { Field, TextField } from '../../components/Field.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
-import { MomentBox, PickerLayer, type Picking, pick } from '../../components/MomentPick.tsx';
 import { Notice } from '../../components/Notice.tsx';
 import { readOut } from '../../components/ReadOut.tsx';
 import { Sheet, SheetActions } from '../../components/Sheet.tsx';
@@ -17,7 +16,10 @@ import { Text } from '../../components/Text.tsx';
 import { useLayout } from '../../layout/useLayout.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
+import { MomentBox, PickerLayer, type Picking, pick } from '../datePicker/MomentPick.tsx';
 import { goBack } from '../DemoScreen.tsx';
+import { StaffingErased } from '../StaffingErased.tsx';
+import { erasedTotal } from '../staffingErased.ts';
 import {
   type TimesDraft,
   clock,
@@ -77,7 +79,7 @@ function StaffHours({ state }: { state: HoursState }) {
   const insets = useSafeAreaInsets();
   const { kind } = useLayout();
   const phone = kind === 'phone';
-  const { live, manage } = start;
+  const { live, manage, erased } = start;
   const editing = open == null ? null : rows.find((one) => one.id === open.id);
 
   useEffect(() => {
@@ -125,6 +127,22 @@ function StaffHours({ state }: { state: HoursState }) {
           testID="hours.retry"
         />
       </View>
+    );
+  else if (erased != null)
+    body = (
+      <>
+        {erased === 'total' && (
+          <View style={styles.card} testID="hours.total">
+            <Text size={14} weight="semibold" style={styles.secondary}>
+              {HW.worked}
+            </Text>
+            <Text size={20} weight="bold">
+              {erasedTotal()}
+            </Text>
+          </View>
+        )}
+        <StaffingErased hidden={erased === 'noTotal'} testID="hours.erased" />
+      </>
     );
   else if (rows.length === 0)
     body = (
@@ -241,7 +259,7 @@ function StaffHours({ state }: { state: HoursState }) {
   );
 }
 
-function SummaryCard({ rows, live }: { rows: readonly HoursRow[]; live: boolean }) {
+export function SummaryCard({ rows, live }: { rows: readonly HoursRow[]; live: boolean }) {
   if (live) {
     const on = rows.filter((one) => liveOf(one) === 'in').length;
 
@@ -310,7 +328,7 @@ function MarkLine({ one, live }: { one: HoursRow; live: boolean }) {
   );
 }
 
-function HoursRowView({
+export function HoursRowView({
   one,
   live,
   phone,

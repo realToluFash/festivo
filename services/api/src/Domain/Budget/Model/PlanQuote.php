@@ -28,12 +28,12 @@ final readonly class PlanQuote
     /** @param list<LineCost> $lines */
     public static function of(VendorEngagement $engagement, int $committedMinor, PaymentSums $sums, array $lines): self
     {
-        $planned = PlanFigures::planned($lines);
+        $planned = PlanFigures::ofLines($lines);
         $in = Vec\map($lines, static fn (LineCost $cost): CostCategory => $cost->line->getCategory());
 
         return new self(
             $engagement,
-            new PlanFigures($planned->plannedMinor, new Number($committedMinor), new Number($sums->paidMinor), new Number($sums->outstandingMinor), $planned->notPriced, $sums->paidCount, $sums->outstandingCount),
+            new PlanFigures($planned->plannedMinor, new Number($committedMinor), new Number($sums->paidMinor), new Number($sums->outstandingMinor), $planned->notPriced, $sums->paidCount, $sums->outstandingCount, $planned->counted, $planned->erased),
             $lines,
             Vec\filter(CostCategory::cases(), static fn (CostCategory $category): bool => Iter\contains($in, $category)),
         );
@@ -44,9 +44,9 @@ final readonly class PlanQuote
         return [] === $this->lines;
     }
 
-    /** Committed against planned, only where the quote covers a line and every one is priced: otherwise there is none, never 0 (pm, 31 Oct). */
+    /** Committed against planned, only where the quote covers a line and every one is priced and counted: otherwise there is none, never 0 (pm, 31 Oct). */
     public function variance(): ?Variance
     {
-        return $this->coversNoLine() || 0 < $this->figures->notPriced ? null : Variance::between($this->figures->plannedMinor, $this->figures->committedMinor);
+        return $this->coversNoLine() || 0 < $this->figures->notPriced || 0 < $this->figures->erased ? null : Variance::between($this->figures->plannedMinor, $this->figures->committedMinor);
     }
 }

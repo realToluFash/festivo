@@ -1,4 +1,5 @@
 import type { CoverLayout } from '../../components/TodayCover.tsx';
+import { MESSAGES_RETURN_BOARDS } from './messagesReturn.ts';
 
 export type RootBack = 'pushed' | 'contextual' | 'opener' | 'events';
 
@@ -75,6 +76,7 @@ export const TAB_ROOT_BOARDS: readonly { title: string; what: string; href: stri
     what: 'iPad upright: another event from the bell, then a tab switch; ‹ Event goes back to the first event at Guests, Coming',
     href: `${EVENT}?from=eventBell&area=guests&filter=changed`,
   },
+  ...MESSAGES_RETURN_BOARDS,
   {
     title: '‹ Events with no opener',
     what: 'A cold link straight to Guests: nothing in the app behind it, so ‹ Events opens Events',

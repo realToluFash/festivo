@@ -596,14 +596,25 @@ final class GuestImportTest extends ApiTestCase
         $this->import([['row' => 2, 'fullName' => 'Bisi Okoro']], [], 'old');
         self::em()->getConnection()->executeStatement("UPDATE guest_imports SET imported_at = imported_at - INTERVAL '25 hours'");
         $this->import([['row' => 2, 'fullName' => 'Ama Owusu']], [], 'fresh');
+        $this->as('POST', $this->guests(), ['fullName' => 'Older Add'], key: 'old-add');
+        self::assertSame(201, $this->statusCode());
+        $this->as('POST', $this->guests(), ['fullName' => 'Recent Add'], key: 'fresh-add');
+        self::assertSame(201, $this->statusCode());
+        $connection = self::em()->getConnection();
+        $connection->executeStatement('UPDATE guests SET created_at = :old WHERE add_key = :key', ['old' => '2026-11-30 12:20:00', 'key' => 'old-add']);
+        $connection->executeStatement('UPDATE guests SET created_at = :recent WHERE add_key = :key', ['recent' => '2026-12-01 12:20:00', 'key' => 'fresh-add']);
 
         $tester = new CommandTester(new Application(self::$kernel ?? throw new LogicException('No kernel.'))->find('app:guest-imports:expire'));
         $tester->execute(['--dry-run' => true]);
         self::assertStringContainsString('Would delete 1 guest import keys.', $tester->getDisplay());
+        self::assertStringContainsString('Would delete 1 guest add keys.', $tester->getDisplay());
+        self::assertIsString($connection->fetchOne("SELECT add_fingerprint FROM guests WHERE full_name = 'Older Add'"));
         $tester->execute([]);
         $tester->assertCommandIsSuccessful();
 
         self::assertSame([null, 'fresh'], self::em()->getConnection()->fetchFirstColumn('SELECT idempotency_key FROM guest_imports ORDER BY imported_at'), 'the 25-hour-old key is gone, its run and the fresh key kept');
+        self::assertSame(['add_key' => null, 'add_fingerprint' => null], $connection->fetchAssociative("SELECT add_key, add_fingerprint FROM guests WHERE full_name = 'Older Add'"));
+        self::assertSame('fresh-add', $connection->fetchOne("SELECT add_key FROM guests WHERE full_name = 'Recent Add'"));
     }
 
     #[Test]

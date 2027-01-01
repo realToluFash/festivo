@@ -59,6 +59,18 @@ describe('takeRequest', () => {
     expect(read).toHaveBeenCalledTimes(1);
   });
 
+  it('re-reads after a take of a closed request, so the card can name who closed it (sc-215491)', async () => {
+    const read = vi.fn(() => Promise.resolve());
+
+    await expect(
+      takeRequest(() => Promise.reject(refusal(409, 'request_already_closed')), {
+        keep: vi.fn(),
+        read,
+      }),
+    ).resolves.toBe('takeClosed');
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
   it('says a 500 failed and re-reads', async () => {
     const read = vi.fn(() => Promise.resolve());
 

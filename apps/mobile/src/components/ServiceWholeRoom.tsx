@@ -139,10 +139,10 @@ import { useReadOut } from './ReadOut.tsx';
 import { Sheet, SheetScrollView } from './Sheet.tsx';
 import { StatusChip } from './StatusChip.tsx';
 import {
+  focusScreenReaderWithFallback,
   moveTabletKeys,
   moveKeysBack,
   moveScreenReaderFocus,
-  takeScreenReaderFocus,
 } from './screenReaderFocus.ts';
 import { screenReaderNow } from './screenReaderNow.ts';
 import { Text } from './Text.tsx';
@@ -465,6 +465,7 @@ function Room({
   const openTable = tables.find((one) => one.key === open?.key) ?? null;
   const online = floor.freshness.state !== 'noConnection';
   const [queueChosen, setQueueChosen] = useState<string | null>(null);
+  const [queueShown, setQueueShown] = useState<string | null>(null);
   const [runOutRefused, setRunOutRefused] = useState<{ line: string; offline: boolean } | null>(
     null,
   );
@@ -480,11 +481,6 @@ function Room({
     onSaid: announce,
     onChanged: floor.retry,
   });
-  const queues = read.queues ?? [];
-  const queueSection =
-    queues.find((one) => one.section.id === queueChosen)?.section.id ??
-    queues.find((one) => one.places.length > 0)?.section.id ??
-    null;
 
   useReadOut(say, { answer: said });
 
@@ -498,9 +494,7 @@ function Room({
         return;
       }
       if (screenReaderNow() === false) return;
-      void takeScreenReaderFocus(title).then((focused) => {
-        if (!focused && heading.current === title) moveScreenReaderFocus(title);
-      });
+      void focusScreenReaderWithFallback(title, () => heading.current);
     };
     // TalkBack follows Android's keyboard focus event and drops moves issued before its tree catches up (sc-9950).
     if (settled && (!keys || Platform.OS !== 'android')) focusHeading();
@@ -518,9 +512,9 @@ function Room({
       panelHasKeys: () => focusedPanelStop.current != null,
       focusHeading: async (active) => {
         if (screenReaderNow() === false) return;
-        const title = heading.current;
-        const focused = await takeScreenReaderFocus(title);
-        if (active() && !focused && heading.current === title) moveScreenReaderFocus(title);
+        await focusScreenReaderWithFallback(heading.current, () =>
+          active() ? heading.current : null,
+        );
       },
       releaseAlert: () => {
         setAlertInHandoff((pending) => (pending === alertInHandoff ? null : pending));
@@ -924,6 +918,7 @@ function Room({
         eventId={eventId}
         freshness={floor.freshness}
         wide={!column}
+        started={started}
         giveFirst={giveFirst}
         onGiveOpened={() => setGiveFirst(null)}
         onTeam={onTeam}
@@ -932,27 +927,26 @@ function Room({
           openPanel(alert.table, alert.kind === 'request' ? alert.request : null);
         }}
         queue={
-          read.manage && started
+          read.manage && phase !== 'ended'
             ? {
-                selected: queueSection,
-                sections: queues.map((one) => one.section.id),
+                selected: queueShown,
                 onSelect: setQueueChosen,
-                panel: (
+                renderPanel: (withList) => (
                   <ServiceQueue
                     eventId={eventId}
                     manage={read.manage}
                     online={online}
                     layout={layout}
-                    picked={{ section: queueSection }}
+                    section={queueChosen}
+                    onSection={setQueueChosen}
+                    onShown={setQueueShown}
+                    withList={withList}
                   />
                 ),
               }
             : undefined
         }
       />
-      {read.manage && !started && (
-        <ServiceQueue eventId={eventId} manage={read.manage} online={online} layout={layout} />
-      )}
     </>
   );
   const sectionCards = <Sections sections={sections} column={column} />;
@@ -1966,7 +1960,7 @@ function Panel({
             <View key={tray.id} style={styles.wrap}>
               <Text size={14}>
                 {t('service.floor.tray', {
-                  waiter: tray.waiter,
+                  waiter: tray.waiter ?? t('service.unnamed'),
                   plates: t('service.floor.plates', { count: tray.plates }),
                   stage: tray.stage == null ? '' : t(`service.stage.${tray.stage}`),
                 })}

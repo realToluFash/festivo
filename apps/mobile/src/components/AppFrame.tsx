@@ -31,7 +31,6 @@ import {
   type ScrollViewInstance,
   type StyleProp,
   StyleSheet,
-  useWindowDimensions,
   View,
   type ViewInstance,
   type ViewStyle,
@@ -40,6 +39,8 @@ import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area
 import Svg, { Path } from 'react-native-svg';
 import { useTranslation } from 'react-i18next';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
+import { askToDelete } from '../deletionAsked.ts';
 import { api } from '../api.ts';
 import { useTermsInForce } from '../termsInForce.ts';
 import { usePushTaps } from '../appPush.ts';
@@ -66,6 +67,7 @@ import { useEventAssistant } from './assistant/EventAssistant.tsx';
 import { AssistantBar } from './assistant/RunningOrderCard.tsx';
 import { useServerNow } from '../kit/serverNow.ts';
 import {
+  CAME_FROM,
   chosenHref,
   outsideGroups,
   outsideHref,
@@ -75,7 +77,7 @@ import {
   switcherOutside,
 } from '../kit/outsideEvent.ts';
 import { leaveThen } from '../leaveHeld.ts';
-import { frameTitleSize } from '../layout/textSize.ts';
+import { SIDEBAR_WIDTH, frameTitleSize } from '../layout/textSize.ts';
 import { backScale } from '../layout/focusedHeader.ts';
 import {
   type LayoutKind,
@@ -88,6 +90,7 @@ import { type DropFrame, frameFor, openerAfterTurn, switcherSession } from '../k
 import {
   joinOrganisation,
   onMovedOn,
+  deletesOutsideSettings,
   signOutHere,
   switchOrganisation,
   useSignedIn,
@@ -100,8 +103,10 @@ import { tokens } from '../theme/tokens.ts';
 import { useTwoFactorStanding } from '../twoFactorStanding.ts';
 import { BellButton, BellInPane } from './BellButton.tsx';
 import { EventHeaderRow, FrameBack } from './EventHeaderRow.tsx';
+import { HeaderRow } from './HeaderRow.tsx';
 import { SearchAndBell } from './SearchButton.tsx';
 import { SEARCH_HREF, searchOffered } from '../kit/searchLinks.ts';
+import { DeleteWay } from './DeleteWay.tsx';
 import { CreateWalkWindow, type WalkOpening, deviceNow } from './CreateWalkWindow.tsx';
 import { Sheet, SheetScrollView } from './Sheet.tsx';
 import { Glyph, type GlyphName } from './Glyph.tsx';
@@ -148,6 +153,7 @@ import { BodyTop, SETTLED_MS, useFocusOnAnswer, useWindowOrigin } from './Screen
 import { moveScreenReaderFocus, type ScreenReaderTarget } from './screenReaderFocus.ts';
 import { type TextHandle, Text, TitleCap } from './Text.tsx';
 import { titleAtTop } from '../kit/shownTitles.ts';
+import { UnofferedFocus } from './UnofferedFocus.tsx';
 import { useShownTitle } from './useShownTitle.ts';
 import { PageTitleDrawn, Title, useTitleCap } from './Title.tsx';
 import { RefreshingTitle, type TitleRefresh } from './Refreshing.tsx';
@@ -165,6 +171,7 @@ import {
   useNewFrameOverlay,
 } from './FrameOverlay.tsx';
 import { type EdgeSwipeHandlers, EdgeSwipeStrip } from './useEdgeSwipeBack.ts';
+import { followSwipeBack } from './swipeBackHold.ts';
 import { useSystemBack } from './useSystemBack.ts';
 import { WayBackToNone, useWayBackToNone } from './wayBackToNone.ts';
 import { useOfflineBand } from './OfflineBand.tsx';
@@ -265,7 +272,7 @@ export interface InsideEvent {
   /** The landscape sidebar's ‹ when it goes somewhere other than Events, as a copy's ‹ Event up to its original. */
   up?: { label: string; onPress: () => void } | undefined;
   /** Held from outside an organisation (sc-71): its level's areas, no way back to Events, and in More the account's other events, a member's organisations (sc-68438), Your account and Sign out. */
-  outside?: { id: string; role: OutsideEvent['role'] } | undefined;
+  outside?: { id: string; role: OutsideEvent['role']; cameFrom?: string | undefined } | undefined;
   /** Areas the person's role on the event does not open: without staff.read, no Staff (sc-77903). */
   hidden?: readonly EventPlace[] | undefined;
   /** Nothing above the body: held from outside at a reading level, Overview's card heads the page, as the demo's `more-in` draws it (sc-71). */
@@ -293,8 +300,13 @@ function doorOf(inside: InsideEvent | null | undefined): string | null {
   return outside?.role === 'can_check_in' ? outside.id : null;
 }
 
-function openDoor(eventId: string): void {
-  router.push({ pathname: '/events/[id]/check-in', params: { id: eventId } });
+function openDoor(eventId: string, cameFrom: string | undefined): void {
+  leaveThen(() =>
+    router.push({
+      pathname: '/events/[id]/check-in',
+      params: { id: eventId, [CAME_FROM]: cameFrom },
+    }),
+  );
 }
 
 function areaEntry(t: (key: string) => string, inside: InsideEvent, area: EventPlace): NavEntry {
@@ -316,6 +328,7 @@ export function AppFrame({
   back,
   backInBody = false,
   titleRef,
+  hidePhoneTabs = false,
   aboutTheAccount = false,
   bodyTakesSwitch = false,
   ownChrome = false,
@@ -360,6 +373,7 @@ export function AppFrame({
   title: string;
   /** The title on a phone, where it stands for the page's own heading. */
   titleRef?: RefObject<TextHandle | null> | undefined;
+  hidePhoneTabs?: boolean;
   /** Security and Account stay open past an organisation's two-factor deadline, to set it up (sc-609), and Settings' list while an organisation is paused (sc-86077). */
   aboutTheAccount?: boolean;
   /** A heading in the body takes screen reader focus after a tapped switch of organisation, in place of the title (sc-11032). */
@@ -458,7 +472,10 @@ export function AppFrame({
   const [backRow] = useState(() => backRowHiding(setBackHidden));
   useEffect(() => backRow.stop, [backRow]);
   const stackSwipe = stackSwipes(kind, back, backInBody, edgeSwipe != null);
-  useEffect(() => navigation.setOptions({ gestureEnabled: stackSwipe }), [navigation, stackSwipe]);
+  useEffect(
+    () => followSwipeBack((held) => navigation.setOptions({ gestureEnabled: stackSwipe && !held })),
+    [navigation, stackSwipe],
+  );
   const signedIn = useSignedIn();
   usePushTaps(signedIn.account?.id);
   useHeldScreen(signedIn.account?.id);
@@ -485,7 +502,7 @@ export function AppFrame({
                   label: t('checkIn.checkGuestsIn'),
                   glyph: 'tick' as const,
                   on: false,
-                  onPress: () => openDoor(door),
+                  onPress: () => openDoor(door, inEvent?.outside?.cameFrom),
                   testID: 'event.nav.checkIn',
                 },
               ]),
@@ -678,7 +695,12 @@ export function AppFrame({
     (signedIn.account?.outsideEvents.length ?? 0) === 0 &&
     inEvent == null &&
     standIn == null;
-  const floatingTabs = framed && kind === 'phone' && inEvent == null && !openedFromNone;
+  const floatingTabs =
+    framed &&
+    kind === 'phone' &&
+    inEvent == null &&
+    !openedFromNone &&
+    (!hidePhoneTabs || standIn != null);
   const eventTabs = framed && kind === 'phone' && inEvent != null;
   const sideCard = framed && kind === 'tabletLandscape';
   const sidebar = sideCard && !openedFromNone;
@@ -692,6 +714,8 @@ export function AppFrame({
   const inset = anchorOfflineRows ? scrollInset.inset : undefined;
   const bandDrawn = inset == null ? offlineBand.drawn : inset > 0;
   const bandGuard = useOfflineBandGuard(bandDrawn, { enabled: inFront });
+  const bandUnderBareTabs =
+    framed && kind === 'tabletPortrait' && inEvent?.bare === true && bandDrawn;
   const band = (
     <OfflineBandBounds onBounds={bandGuard.onBounds}>{offlineBand.band}</OfflineBandBounds>
   );
@@ -813,6 +837,7 @@ export function AppFrame({
                 />
               )}
               <View
+                collapsable={false}
                 style={[
                   styles.column,
                   styles.besideRow,
@@ -836,7 +861,10 @@ export function AppFrame({
                   )}
                   {!anchorOfflineRows && (
                     <View
-                      style={bandOnTop && { paddingTop: insets.top }}
+                      style={[
+                        bandOnTop && { paddingTop: insets.top },
+                        bandUnderBareTabs && styles.bandUnderBareTabs,
+                      ]}
                       collapsable={false}
                       onLayout={(event) =>
                         bandMeasure.resize(
@@ -982,12 +1010,12 @@ export function AppFrame({
                   email={email}
                   managed={managedRefusal(waiting, () => {
                     closeSwitcher();
-                    setTimeout(() => router.push('/settings/account'), SETTLED_MS);
+                    setTimeout(() => leaveThen(() => router.push('/settings/account')), SETTLED_MS);
                   })}
                   events={switcherOutside(signedIn, now)}
                   onEvent={(eventId) => {
                     closeSwitcher();
-                    router.push(chosenHref(eventId));
+                    leaveThen(() => router.push(chosenHref(eventId)));
                   }}
                   onClose={closeSwitcher}
                   onPick={(id) => {
@@ -1395,18 +1423,18 @@ function ScreenTop({
   const TopControlsRow = holdTopControls ? BandTopControls : View;
   if (kind === 'phone')
     return (
-      <View style={[staysStyle, style]}>
+      <HeaderRow style={[staysStyle, style]}>
         <TopControlsRow style={styles.titleRow}>
           <View style={styles.fill}>{backView}</View>
           <BellButton />
         </TopControlsRow>
         {!untitled && titleRow}
         {under}
-      </View>
+      </HeaderRow>
     );
 
   return (
-    <View style={[staysStyle, style]}>
+    <HeaderRow style={[staysStyle, style]}>
       {kind === 'tabletPortrait' &&
         (holdTopControls && backView != null ? (
           <BandTopControls>{backView}</BandTopControls>
@@ -1415,7 +1443,7 @@ function ScreenTop({
         ))}
       {!untitled && titleRow}
       {under}
-    </View>
+    </HeaderRow>
   );
 }
 
@@ -1960,7 +1988,7 @@ function doorRows(
           opens
           onPress={() => {
             close();
-            openDoor(door);
+            openDoor(door, inside?.outside?.cameFrom);
           }}
           testID="event.nav.more.checkIn"
         />
@@ -2022,7 +2050,7 @@ function OutsideYou({
                 opens
                 onPress={() => {
                   onLeave();
-                  router.navigate(SECTION_HREF.account);
+                  leaveThen(() => router.navigate(SECTION_HREF.account));
                 }}
                 testID={`${idPrefix}.account`}
               />
@@ -2059,6 +2087,7 @@ function OutsideYouSheet({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
+  const deletes = deletesOutsideSettings(useSignedIn());
 
   return (
     <Sheet
@@ -2090,6 +2119,15 @@ function OutsideYouSheet({
         </View>
         <SheetScrollView style={styles.moreBody} contentContainerStyle={styles.moreRows}>
           <OutsideYou here={here} onLeave={onClose} idPrefix="frame.side.you" />
+          {deletes && (
+            <DeleteWay
+              opener={null}
+              onOpen={() => {
+                onClose();
+                setTimeout(() => askToDelete(opener), SETTLED_MS);
+              }}
+            />
+          )}
         </SheetScrollView>
       </View>
     </Sheet>
@@ -2246,9 +2284,11 @@ function FrameSidebar({
       creates: organisation != null && roleHolds(organisation, 'events.create'),
       search: searchOffered({ organisation, pausedIn }) && !inEvent,
       open: (opens) => {
-        if (opens.to === 'account') router.navigate(SECTION_HREF.account);
-        if (opens.to === 'event') router.push(`/events/${opens.id}`);
-        if (opens.to === 'search') router.push(SEARCH_HREF);
+        leaveThen(() => {
+          if (opens.to === 'account') router.navigate(SECTION_HREF.account);
+          if (opens.to === 'event') router.push(`/events/${opens.id}`);
+          if (opens.to === 'search') router.push(SEARCH_HREF);
+        });
       },
       useOrgOpener: useFrameOrgOpener,
     }),
@@ -2279,42 +2319,41 @@ function FrameSidebar({
           />
         ));
 
+  // The pill mounts after Back on a cold open, and Android would give Back the focus and Tab would miss the pill (sc-217674).
+  const column = (
+    <SidebarColumn listing={!inEvent}>
+      <SidebarHead>
+        {named != null && outside == null && (
+          <OrgPill organisation={named} waiting={waiting} onSwitch={onSwitch} sidebar ref={pill} />
+        )}
+      </SidebarHead>
+      {inEvent && outside == null && (
+        <SidebarBack
+          label={up?.label ?? t('todayScreen.tab.events')}
+          heard={up?.label ?? t('eventsScreen.backToEvents')}
+          onPress={up?.onPress ?? (() => goTo('events'))}
+          testID="frame.side.back"
+        />
+      )}
+      {inEvent && card != null && <SidebarEventCard event={card.event} now={card.now} />}
+      <SidebarPlaces>{places}</SidebarPlaces>
+      {inEvent ? <View style={styles.fill} /> : <SidebarEvents events={events} />}
+      <SidebarFoot
+        onTab={tabs.onTab}
+        at={inEvent ? null : tabs.at}
+        person={person}
+        settingsID={TAB_IDS.Settings}
+        settings={outside == null}
+        onPerson={outside != null ? () => setYou(true) : undefined}
+        personRef={outside != null ? youOpener : undefined}
+      />
+    </SidebarColumn>
+  );
+
   return (
     <TodayShellProvider value={shell}>
       <TitleCap.Provider value={inEvent && large ? cap : null}>
-        <SidebarColumn listing={!inEvent}>
-          <SidebarHead>
-            {named != null && outside == null && (
-              <OrgPill
-                organisation={named}
-                waiting={waiting}
-                onSwitch={onSwitch}
-                sidebar
-                ref={pill}
-              />
-            )}
-          </SidebarHead>
-          {inEvent && outside == null && (
-            <SidebarBack
-              label={up?.label ?? t('todayScreen.tab.events')}
-              heard={up?.label ?? t('eventsScreen.backToEvents')}
-              onPress={up?.onPress ?? (() => goTo('events'))}
-              testID="frame.side.back"
-            />
-          )}
-          {inEvent && card != null && <SidebarEventCard event={card.event} now={card.now} />}
-          <SidebarPlaces>{places}</SidebarPlaces>
-          {inEvent ? <View style={styles.fill} /> : <SidebarEvents events={events} />}
-          <SidebarFoot
-            onTab={tabs.onTab}
-            at={inEvent ? null : tabs.at}
-            person={person}
-            settingsID={TAB_IDS.Settings}
-            settings={outside == null}
-            onPerson={outside != null ? () => setYou(true) : undefined}
-            personRef={outside != null ? youOpener : undefined}
-          />
-        </SidebarColumn>
+        {inEvent ? <UnofferedFocus style={styles.eventSide}>{column}</UnofferedFocus> : column}
         {outside != null && (
           <OutsideYouSheet
             here={outside}
@@ -2411,6 +2450,7 @@ const styles = StyleSheet.create({
   besideRow: { flexDirection: 'row' },
   body: { flex: 1, minHeight: 0 },
   fill: { flex: 1 },
+  eventSide: { width: SIDEBAR_WIDTH, flexDirection: 'row' },
   titled: { gap: tokens.spaceXxs, flexShrink: 1 },
   shrink: { flexShrink: 1, minWidth: 0 },
   secondaryInk: { color: tokens.colorInkSecondary },
@@ -2424,6 +2464,7 @@ const styles = StyleSheet.create({
     paddingBottom: tokens.spaceXl,
   },
   flushFoot: { paddingBottom: 0 },
+  bandUnderBareTabs: { paddingTop: tokens.spaceXl },
   bareBackRow: { flexDirection: 'row', alignItems: 'center', minHeight: tokens.sizeHit },
   bareApart: { flex: 1, minWidth: tokens.spaceSm },
   bareBackPhone: { paddingHorizontal: tokens.spaceXxl, paddingBottom: tokens.spaceLg },

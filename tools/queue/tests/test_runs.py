@@ -164,7 +164,7 @@ class MainItem(unittest.TestCase):
         self.assertIn("  api line 50", text)
         self.assertNotIn("api line 10\n", text + "\n")
         self.assertNotIn('"result"', text)
-        self.assertIn(f"ops rerun {RUN}", text)
+        self.assertIn(f"ops rerun --run {RUN}", text)
         self.assertIn("ops done 7", text)
 
 

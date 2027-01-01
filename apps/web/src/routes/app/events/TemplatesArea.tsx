@@ -51,7 +51,20 @@ type Load<T> = { kind: 'loading' } | { kind: 'failed' } | { kind: 'loaded'; read
 
 const keyOf = (source: Pick<BudgetSource, 'kind' | 'id'>): string => `${source.kind}:${source.id}`;
 
-function Crumb({ event, name }: { event: OrganisationEvent; name: string }) {
+interface Parent {
+  name: string;
+  to: string;
+}
+
+function Crumb({
+  event,
+  name,
+  parent,
+}: {
+  event: OrganisationEvent;
+  name: string;
+  parent: Parent;
+}) {
   const { t } = useTranslation();
   const desk = useDeskTop();
 
@@ -70,8 +83,8 @@ function Crumb({ event, name }: { event: OrganisationEvent; name: string }) {
           </li>
           <li className="ev-crumb-part">
             <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
-            <Link className="ev-crumb-name" to={budgetPath(event.id)}>
-              {t('budget.title')}
+            <Link className="ev-crumb-name" to={parent.to}>
+              {parent.name}
             </Link>
           </li>
           <li className="ev-crumb-part" aria-current="page">
@@ -88,23 +101,27 @@ function Crumb({ event, name }: { event: OrganisationEvent; name: string }) {
 export function Page({
   event,
   name,
+  parent,
   titleRef,
   children,
 }: {
   event: OrganisationEvent;
   name: string;
+  /** The page the crumb goes back to; Budget when left out. */
+  parent?: Parent;
   titleRef: RefObject<HTMLHeadingElement | null>;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
   const { layers, covered, setHost } = useDeskLayers();
-  usePageTitle(pageTitle(t, [name, t('budget.title'), event.name]));
+  const above = parent ?? { name: t('budget.title'), to: budgetPath(event.id) };
+  usePageTitle(pageTitle(t, [name, above.name, event.name]));
 
   return (
     <LayersContext value={layers}>
       <div className="desk ev desk-page ev-page bt">
         <div className="ev-wide bt-page" inert={covered}>
-          <Crumb event={event} name={name} />
+          <Crumb event={event} name={name} parent={above} />
           <div className="bt-title-row">
             <h1 ref={titleRef} className="bt-title" tabIndex={-1}>
               {name}

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Staff;
 
 use App\Audit\Auditor;
-use App\Domain\Staff\Link\Text\StaffLinkTextWithdrawal;
+use App\Deletion\DeletionRecorder;
 use App\Domain\Staff\Model\StaffDetails;
 use App\Domain\Staff\ShiftNotice\ShiftNotices;
 use App\Entity\Event;
@@ -16,10 +16,10 @@ use App\Entity\User;
 use App\Enum\Actor;
 use App\Enum\ErrorCode;
 use App\Enum\EventPhase;
+use App\Enum\RecordedDeletionKind;
+use App\Enum\StaffSource;
 use App\Http\Exception\ApiException;
-use App\Repository\ShiftAttendanceRepository;
 use App\Repository\StaffMemberRepository;
-use App\Repository\StaffRateRepository;
 use App\Repository\StaffShiftRepository;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
@@ -27,7 +27,7 @@ use Psl\Iter;
 use Psr\Clock\ClockInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-/** The audit holds who and when only: no name or contact detail outlives the erasure. */
+/** The audit holds who, when and how they were added only: no name or contact detail outlives the erasure. */
 final readonly class StaffRoster
 {
     public const string ADDED = 'staff.added';
@@ -47,9 +47,8 @@ final readonly class StaffRoster
         private ShiftNotices $shiftNotices,
         private TranslatorInterface $translator,
         private ClockInterface $clock,
-        private ShiftAttendanceRepository $shiftAttendanceRepository,
-        private StaffRateRepository $staffRateRepository,
-        private StaffLinkTextWithdrawal $staffLinkTextWithdrawal,
+        private RosterEntryRemover $rosterEntryRemover,
+        private DeletionRecorder $deletionRecorder,
     ) {
     }
 
@@ -66,7 +65,7 @@ final readonly class StaffRoster
             $entry = new StaffMember($event, $details->fullName, $details->mobile, $details->email, $this->rosterMemberMatch->of($event->getOrganisation(), $details));
             $entry->setJob($job);
             $this->entityManager->persist($entry);
-            $this->audit(self::ADDED, $entry, $by);
+            self::recordAdded($this->auditor, $entry, $by, StaffSource::Typed);
 
             if (null !== $shift) {
                 $this->staffPlan->assignWithin($shift, $entry, $by);
@@ -124,20 +123,9 @@ final readonly class StaffRoster
             }
 
             $this->audit(self::REMOVED, $entry, $by);
-            $this->staffLinkTextWithdrawal->withdraw($entry);
             $this->shiftNotices->removed($entry);
-            $this->staffPlan->release($entry);
-            $ownRate = $this->staffRateRepository->findOneBy(['person' => $entry]);
-
-            foreach ($this->shiftAttendanceRepository->findOfPerson($entry) as $attendance) {
-                if ($attendance->worked()) {
-                    $attendance->outliveRemoval($ownRate);
-                } else {
-                    $this->entityManager->remove($attendance);
-                }
-            }
-
-            $this->entityManager->remove($entry);
+            $this->rosterEntryRemover->remove($entry);
+            $this->deletionRecorder->deleted(RecordedDeletionKind::StaffMember, [$entry->getId()], $this->clock->now(), $by->getId());
             $this->entityManager->flush();
         });
 
@@ -172,6 +160,11 @@ final readonly class StaffRoster
         }
 
         return $theirs;
+    }
+
+    public static function recordAdded(Auditor $auditor, StaffMember $entry, User $by, StaffSource $source): void
+    {
+        $auditor->record(self::ADDED, 'StaffMember', $entry->getId(), Actor::User, $by->getId(), $by->getName(), ['source' => [null, $source->value]]);
     }
 
     private function audit(string $action, StaffMember $entry, User $by): void

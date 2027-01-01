@@ -7,6 +7,7 @@ import {
   type RoomAlertRead,
   alertButton,
   alertTeamPlace,
+  countsSection,
   giveCandidates,
   goingSectionOf,
 } from '@soirely/domain';
@@ -23,12 +24,12 @@ import { type RunOutTarget, runOutOpener } from './runOutChoice.ts';
 import { AskCountLine } from './RunOutPanel.tsx';
 import './going.css';
 
-/** The section Queue shows (sc-36033): with service.manage, each section row with a queue picks it, and the queue sits beside the card. */
+/** The section Queue shows (sc-36033): with service.manage, each section row picks it, and the queue sits beside the card. */
 export interface GoingQueue {
   selected: string | null;
-  sections: readonly string[];
   onSelect: (section: string) => void;
-  panel: ReactNode;
+  /** `withList` while the Sections card is not drawn, when the queue lists the sections itself. */
+  renderPanel: (withList: boolean) => ReactNode;
 }
 
 /** An offline refusal leaves once the strip reads Connected again; a 409's line stays. */
@@ -52,6 +53,7 @@ const ALERT_GLYPH: Record<RoomAlertRead['kind'], GlyphName> = {
 export function HowItsGoing({
   eventId,
   online,
+  started = true,
   giveFirst = null,
   onGiveOpened,
   onGoToTable,
@@ -63,6 +65,8 @@ export function HowItsGoing({
 }: {
   eventId: string;
   online: boolean;
+  /** Before service starts only the queue is drawn, in the place it keeps once service is on. */
+  started?: boolean;
   queue?: GoingQueue | undefined;
   /** A paused tray's alert pressed on Plan or List, whose Give to… opens once the read is in. */
   giveFirst?: string | null;
@@ -110,19 +114,12 @@ export function HowItsGoing({
     onGiveOpened?.();
   };
 
-  if (seen.kind === 'loading') return <div className="hg-grid" aria-busy="true" />;
-  if (seen.kind === 'failed')
-    return (
-      <p className="mn-failed" role="alert">
-        <Glyph name="alert" size={17} weight={2.2} />
-        {t('service.going.loadFailed')}
-      </p>
-    );
-
-  const going = seen.read;
-  if (going.phase === 'notStarted' || going.course == null || going.counts == null) return null;
+  if (started && seen.kind === 'loading') return <div className="hg-grid" aria-busy="true" />;
+  const read = started && seen.kind === 'shown' ? seen.read : null;
+  const going = read?.course == null || read.counts == null ? null : read;
+  const course = going?.course;
   const nameOf = (key: string) => {
-    const table = going.tables.find((one) => one.key === key);
+    const table = going?.tables.find((one) => one.key === key);
 
     return table == null ? '' : servingTableName(t, table);
   };
@@ -148,7 +145,7 @@ export function HowItsGoing({
       await api.leadPauseTray(
         eventId,
         tray.id,
-        tray.waiter.id,
+        tray.waiter?.id ?? '',
         { plates: tray.expected },
         crypto.randomUUID(),
       );
@@ -167,63 +164,75 @@ export function HowItsGoing({
           <span>{refused.line}</span>
         </div>
       )}
+      {started && seen.kind === 'failed' && (
+        <p className="mn-failed" role="alert">
+          <Glyph name="alert" size={17} weight={2.2} />
+          {t('service.going.loadFailed')}
+        </p>
+      )}
       <div
-        className="hg-grid"
+        className={going == null ? undefined : 'hg-grid'}
         data-queue={queue != null || undefined}
-        data-first={going.earlier.length === 0 || undefined}
+        data-first={going?.earlier.length === 0 || undefined}
       >
-        <Course read={going} />
-        <section className="hg-card hg-sections" aria-labelledby="hg-sections-heading">
-          <h2 id="hg-sections-heading" className="hg-card-title">
-            {t('service.going.sections')}
-          </h2>
-          <p className="hg-meta">{t('service.going.sectionsMeta')}</p>
-          <ul className="hg-rows">
-            {going.sections.map((section) => (
-              <SectionRow
-                key={section.id}
-                section={section}
-                nameOf={nameOf}
-                onPause={(waiter, tray) => void pause(waiter, tray)}
-                selected={
-                  queue != null && queue.sections.includes(section.id)
-                    ? section.id === queue.selected
-                    : null
-                }
-                onSelect={() => queue?.onSelect(section.id)}
-              />
-            ))}
-          </ul>
-        </section>
-        {queue != null && <div className="hg-queue">{queue.panel}</div>}
-        <Kitchen items={going.kitchen} course={going.course.id} onChoose={onChoose} />
-        <section className="hg-card hg-alerts" aria-labelledby="hg-alerts-heading">
-          <h2 id="hg-alerts-heading" className="hg-card-title">
-            {t('service.room.alerts.title')}
-          </h2>
-          {going.alerts.length === 0 ? (
-            <p className="hg-meta">{t('service.room.alerts.none')}</p>
-          ) : (
+        {going != null && <Course read={going} />}
+        {going != null && (
+          <section className="hg-card hg-sections" aria-labelledby="hg-sections-heading">
+            <h2 id="hg-sections-heading" className="hg-card-title">
+              {t('service.going.sections')}
+            </h2>
+            <p className="hg-meta">{t('service.going.sectionsMeta')}</p>
             <ul className="hg-rows">
-              {going.alerts.map((alert) => (
-                <AlertRow
-                  key={alert.id}
-                  alert={alert}
+              {going.sections.map((section) => (
+                <SectionRow
+                  key={section.id}
+                  section={section}
                   nameOf={nameOf}
-                  onGive={(paused) => {
-                    if (refuseOffline()) return;
-                    setRefused(null);
-                    setGive(paused);
-                  }}
-                  onGo={onGoToTable}
-                  onTeam={onTeam}
-                  onChoose={onChoose}
+                  onPause={(waiter, tray) => void pause(waiter, tray)}
+                  selected={queue == null ? null : section.id === queue.selected}
+                  onSelect={() => queue?.onSelect(section.id)}
                 />
               ))}
             </ul>
-          )}
-        </section>
-        {going.earlier.length > 0 && (
+          </section>
+        )}
+        {queue != null && (
+          <div className={going == null ? undefined : 'hg-queue'}>
+            {queue.renderPanel(going == null)}
+          </div>
+        )}
+        {going != null && course != null && (
+          <Kitchen items={going.kitchen} course={course.id} onChoose={onChoose} />
+        )}
+        {going != null && (
+          <section className="hg-card hg-alerts" aria-labelledby="hg-alerts-heading">
+            <h2 id="hg-alerts-heading" className="hg-card-title">
+              {t('service.room.alerts.title')}
+            </h2>
+            {going.alerts.length === 0 ? (
+              <p className="hg-meta">{t('service.room.alerts.none')}</p>
+            ) : (
+              <ul className="hg-rows">
+                {going.alerts.map((alert) => (
+                  <AlertRow
+                    key={alert.id}
+                    alert={alert}
+                    nameOf={nameOf}
+                    onGive={(paused) => {
+                      if (refuseOffline()) return;
+                      setRefused(null);
+                      setGive(paused);
+                    }}
+                    onGo={onGoToTable}
+                    onTeam={onTeam}
+                    onChoose={onChoose}
+                  />
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
+        {going != null && going.earlier.length > 0 && (
           <section className="hg-card hg-earlier" aria-labelledby="hg-earlier-heading">
             <h2 id="hg-earlier-heading" className="hg-card-title">
               {t('service.going.earlier')}
@@ -243,7 +252,7 @@ export function HowItsGoing({
           </section>
         )}
       </div>
-      {giving != null && (
+      {going != null && giving != null && (
         <GiveDialog
           eventId={eventId}
           read={going}
@@ -349,18 +358,19 @@ function SectionRow({
   section: GoingSection;
   nameOf: (key: string) => string;
   onPause: (waiter: GoingWaiter, tray: GoingTray) => void;
-  /** Whether Queue shows this section; null when it has no queue to pick. */
+  /** Whether Queue shows this section; null when Queue is not on the page. */
   selected: boolean | null;
   onSelect: () => void;
 }) {
   const { t } = useTranslation();
   const nobody = section.people === 0;
-  const title = t('service.room.sectionLine', {
-    section: section.name,
-    people: nobody
-      ? t('service.going.nobodyOnIt')
-      : t('service.going.people', { count: section.people }),
-  });
+  const counted = countsSection(section);
+  const title = nobody
+    ? section.name
+    : t('service.room.sectionLine', {
+        section: section.name,
+        people: t('service.going.people', { count: section.people }),
+      });
 
   return (
     <li className="hg-section" data-selected={selected === true || undefined}>
@@ -403,11 +413,13 @@ function SectionRow({
                 </span>
               )}
             </div>
-            <span className="hg-meta">
-              {t('service.going.servedOf', { served: section.served, due: section.due })}
-            </span>
+            {counted && (
+              <span className="hg-meta">
+                {t('service.going.servedOf', { served: section.served, due: section.due })}
+              </span>
+            )}
           </div>
-          {section.leftEach != null && (
+          {counted && section.leftEach != null && (
             <span className="hg-left">
               {t('service.going.leftEach', { count: section.leftEach })}
             </span>
@@ -742,7 +754,10 @@ function GiveDialog({
   const box = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
   const section = goingSectionOf(read, paused.table);
-  const candidates = giveCandidates(read, { table: paused.table, waiter: paused.waiter.id });
+  const candidates = giveCandidates(read, {
+    table: paused.table,
+    waiter: paused.waiter?.id ?? null,
+  });
   const table = nameOf(paused.table);
 
   useDialogKeys(box, onClose, busy);
@@ -756,7 +771,7 @@ function GiveDialog({
     onSending();
     setBusy(true);
     try {
-      await api.giveServiceTray(eventId, paused.tray, user, paused.waiter.id);
+      await api.giveServiceTray(eventId, paused.tray, user, paused.waiter?.id ?? '');
       onGiven(t('service.going.saidGiven', { table, name }));
     } catch (error) {
       onFailed(error);
@@ -781,9 +796,9 @@ function GiveDialog({
         </h2>
         <p className="hg-meta">
           {t('service.going.giveLine', {
-            waiter: paused.waiter.name,
+            waiter: paused.waiter?.name ?? t('service.unnamed'),
             section: section?.name ?? t('service.room.noSection'),
-            lead: paused.pausedBy.name,
+            lead: paused.pausedBy?.name ?? t('service.unnamed'),
           })}
         </p>
         {refused !== '' && (

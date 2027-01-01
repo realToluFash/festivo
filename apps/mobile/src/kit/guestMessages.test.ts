@@ -44,6 +44,7 @@ import {
   reachedHeaderLine,
   inputOf,
   latestAsks,
+  heldTitle,
   messageTitle,
   missedBy,
   namesChannels,
@@ -54,6 +55,7 @@ import {
   messageRequest,
   sendProblem,
   sentMessageTime,
+  takesPress,
   answering,
   WAITING,
   toWords,
@@ -126,6 +128,24 @@ describe('the subtitle above the nobody-left receipt (sc-174692)', () => {
     expect(reachedHeaderLine(t, { ...invitation, channels: ['email', 'sms'] }, zone, 'en')).toBe(
       'eventMessages.toAll · eventMessages.email and eventMessages.sms · Mon, Oct 12, 10:00',
     );
+  });
+
+  it.each([
+    [[], 'eventMessages.toAll · Mon, Oct 12, 10:00'],
+    [['email'], 'eventMessages.toAll · eventMessages.email · Mon, Oct 12, 10:00'],
+    [
+      ['email', 'sms'],
+      'eventMessages.toAll · eventMessages.email and eventMessages.sms · Mon, Oct 12, 10:00',
+    ],
+  ] as const)('names only the channels a held send has told people by: %j', (toldBy, line) => {
+    expect(
+      reachedHeaderLine(
+        t,
+        { ...invitation, channels: ['email', 'sms', 'whatsapp'], toldBy: [...toldBy] },
+        zone,
+        'en',
+      ),
+    ).toBe(line);
   });
 
   it('shows the page label and time for a send without channels or a separate dispatch time', () => {
@@ -464,6 +484,16 @@ describe('the head of an opened message (sc-117928)', () => {
     expect(head({ kind: 'change', people: 2, channels: [...channels] })).toBe(line);
   });
 
+  it.each([
+    ['every notice held', [], 'on their page'],
+    ['Email gone and both paid channels held', ['email'], 'on their page · told by Email'],
+    ['the first text gone too', ['email', 'sms'], 'on their page · told by Email and SMS'],
+  ] as const)('names a paid channel only once it told someone, with %s', (_, toldBy, page) => {
+    expect(
+      head({ people: 64, channels: ['email', 'sms', 'whatsapp'], toldBy: [...toldBy] }),
+    ).toMatch(new RegExp(`· 64 · ${page}$`));
+  });
+
   it('keeps the original channel without the guest count after the only recipient is removed', () => {
     expect(
       head({
@@ -598,7 +628,7 @@ describe('the head of an opened message (sc-117928)', () => {
   it('counts one guest as 1, many in the reader’s language, and the ten seconds by the check', () => {
     expect(head({ people: 1 })).toBe('To all guests · 1 · on their page · told by Email');
     expect(head({ people: 1200 })).toBe('To all guests · 1,200 · on their page · told by Email');
-    expect(head({ state: 'countdown', people: 3 })).toBe(
+    expect(head({ state: 'countdown', people: 3, toldBy: ['email'] })).toBe(
       'To all guests · 3 · on their page · told by Email',
     );
   });
@@ -654,6 +684,25 @@ describe('a sent message in the list (sc-32077)', () => {
     expect(messageTitle(t, { ...row, kind: 'change', changes: ['startTime', 'venue'] })).toBe(
       'tellGuests.changeMany 2',
     );
+  });
+
+  it('titles what waits for credits by the cue, the automatic send or the message (sc-201663)', () => {
+    const waiting = {
+      id: 'd1',
+      guestId: null,
+      guestName: 'Kemi Adebayo',
+      channel: 'sms' as const,
+      messageId: null,
+      automatic: null,
+      cue: null,
+    };
+    const title = (one: Partial<Parameters<typeof heldTitle>[1]>) =>
+      heldTitle(t, { ...waiting, ...one }, [row], (name) => name.toUpperCase());
+
+    expect(title({ cue: 'Speeches' })).toBe('Speeches');
+    expect(title({ automatic: 'reminders' })).toBe('eventMessages.held.fromAutomatic REMINDERS');
+    expect(title({ messageId: 'm1' })).toBe(messageTitle(t, row));
+    expect(title({ messageId: 'gone' })).toBe('');
   });
 
   it('says whom it went to, how far it got and how many it missed', () => {
@@ -1400,4 +1449,22 @@ describe('retrying a follow-up after Cancel replaced its check', () => {
       );
     },
   );
+});
+
+describe('a press on a draft that has not been drawn again (sc-203546)', () => {
+  it('takes the first of two quick presses and no other', () => {
+    const taken = { current: null };
+    const draft = { written: BLANK };
+
+    expect([1, 2, 3].map(() => takesPress(taken, draft))).toEqual([true, false, false]);
+  });
+
+  it('takes the next press once the draft has changed', () => {
+    const taken = { current: null };
+    const draft = { written: BLANK };
+
+    takesPress(taken, draft);
+
+    expect(takesPress(taken, { ...draft })).toBe(true);
+  });
 });

@@ -27,6 +27,7 @@ use App\Enum\ErrorCode;
 use App\Enum\GuestChannel;
 use App\Enum\NotificationDeliveryStatus;
 use App\Enum\PriceGap;
+use App\Http\AfterResponse;
 use App\Http\Exception\ApiException;
 use App\Locale\SupportedLocales;
 use App\Repository\CueTextCodeRepository;
@@ -69,10 +70,13 @@ final readonly class CueTexts
         private GuestSuppressions $guestSuppressions,
         private CueCodeCharges $cueCodeCharges,
         private CueTextUses $cueTextUses,
+        private CueTextRefusals $cueTextRefusals,
+        private CueTextQueue $cueTextQueue,
         private UsageMeter $usageMeter,
         private UnitPricer $unitPricer,
         private OwnerCues $ownerCues,
         private ScreenSignal $screenSignal,
+        private AfterResponse $afterResponse,
         private EntityManagerInterface $entityManager,
         private Connection $connection,
         private ClockInterface $clock,
@@ -87,10 +91,16 @@ final readonly class CueTexts
         $pending = $this->cueTextNumberRepository->findPendingFor($link);
         $newest = $this->cueTextCodeRepository->findNewestFor($link);
         $texts = null === $on ? [] : Vec\filter($this->cueTextRepository->findFor($on), static fn (CueText $text): bool => null !== $text->getItem());
+        $waiting = null === $on ? [] : $this->cueTextQueue->waiting($on);
         $byItem = [];
 
         foreach ($texts as $text) {
-            $byItem[$text->getItem()?->getId()->toRfc4122() ?? ''] = $text;
+            $wait = $waiting[$text->getId()->toRfc4122()] ?? null;
+            $byItem[$text->getItem()?->getId()->toRfc4122() ?? ''] = match (true) {
+                null === $wait => self::textState($text),
+                $wait['tooLate'] => 'none',
+                default => 'waiting',
+            };
         }
 
         $cues = Vec\map(
@@ -99,7 +109,7 @@ final readonly class CueTexts
                 'id' => $cue['item']->getId()->toRfc4122(),
                 'title' => $cue['item']->getTitle(),
                 'startsAt' => $cue['startsAt']->format(\DATE_ATOM),
-                'text' => self::textState($byItem[$cue['item']->getId()->toRfc4122()] ?? null),
+                'text' => $byItem[$cue['item']->getId()->toRfc4122()] ?? null,
             ],
         );
         $event = $link->getEvent();
@@ -111,7 +121,7 @@ final readonly class CueTexts
             'host' => $event->getOrganisation()->getName(),
             'on' => null === $on ? null : ['number' => $on->masked(), 'channel' => $on->getChannel()?->value],
             'code' => null === $pending ? null : $this->codeState($pending, $newest, null !== $on),
-            'refused' => null !== $newest && $newest->isCreditsRefused() && null === $pending && !$this->coveredAgain($link, $newest->getCountry()) ? 'credits' : null,
+            'refused' => null === $pending && $this->isStillRefused($link, $newest) ? 'credits' : null,
         ];
     }
 
@@ -140,12 +150,7 @@ final readonly class CueTexts
         }
 
         $this->refuseUncovered($link, $channel, $phone->countryCode, $locale, $on);
-
-        $pending = $this->cueTextNumberRepository->findPendingFor($link);
-
-        if (null !== $pending) {
-            $this->erase($pending);
-        }
+        $this->erasePending($link);
 
         $number = new CueTextNumber($link, $phone->number, $phone->countryCode, $locale);
 
@@ -213,10 +218,7 @@ final readonly class CueTexts
         }
 
         if (null === $holds) {
-            $this->erase($number);
-            $this->signal($link);
-
-            throw self::textsRefused(null === $on ? 'cue_texts.no_credits' : 'cue_texts.cannot_move');
+            throw $this->refusedForCredits($link, $number->getCountryCode(), $number->getLocale(), $on);
         }
 
         $this->entityManager->wrapInTransaction(function () use ($on, $number, $channel, $cues, $holds): void {
@@ -239,12 +241,7 @@ final readonly class CueTexts
 
     public function keep(EventLink $link): void
     {
-        $pending = $this->cueTextNumberRepository->findPendingFor($link);
-
-        if (null !== $pending) {
-            $this->erase($pending);
-        }
-
+        $this->erasePending($link);
         $this->clearRefusal($link);
         $this->signal($link);
     }
@@ -259,12 +256,18 @@ final readonly class CueTexts
         $this->signal($link);
     }
 
-    public function stoppedByNumber(string $number): void
+    /** @param ?DateTimeImmutable $at a number asked for or proved after then stays */
+    public function stoppedByNumber(string $number, ?DateTimeImmutable $at = null): void
     {
         foreach ($this->cueTextNumberRepository->findByNumber($number) as $held) {
+            if (null !== $at && ($held->getVerifiedAt() ?? $held->getCreatedAt()) > $at) {
+                continue;
+            }
+
             $link = $held->getLink();
             $this->erase($held);
-            $this->signal($link);
+            // A WhatsApp STOP can run inside a transaction, and a screen told before the commit reads the old row.
+            $this->afterResponse->defer(fn () => $this->signal($link));
         }
     }
 
@@ -348,7 +351,9 @@ final readonly class CueTexts
         } catch (ReservationRefused|Unpriced $refused) {
             $this->forget($number);
 
-            throw $refused instanceof Unpriced ? self::unpriced($refused->gap) : self::textsRefused(null === $this->cueTextNumberRepository->findOnFor($link) ? 'cue_texts.no_credits' : 'cue_texts.cannot_move');
+            throw $refused instanceof Unpriced
+                ? self::unpriced($refused->gap)
+                : $this->refusedForCredits($link, $number->getCountryCode(), $number->getLocale(), $this->cueTextNumberRepository->findOnFor($link));
         }
 
         $this->entityManager->persist($code);
@@ -404,7 +409,27 @@ final readonly class CueTexts
             return;
         }
 
-        throw self::textsRefused(null === $on ? 'cue_texts.no_credits' : 'cue_texts.cannot_move');
+        throw $this->refusedForCredits($link, $country, $locale, $on);
+    }
+
+    /** Nothing refused can still turn texts on: the number waiting for its code goes with it, and Text me starts afresh once the credits return (sc-209954). */
+    private function refusedForCredits(EventLink $link, string $country, string $locale, ?CueTextNumber $on): ApiException
+    {
+        $this->erasePending($link);
+        $this->clearRefusal($link);
+        $this->cueTextRefusals->record($link, $country, $locale);
+        $this->signal($link);
+
+        return self::textsRefused(null === $on ? 'cue_texts.no_credits' : 'cue_texts.cannot_move');
+    }
+
+    private function erasePending(EventLink $link): void
+    {
+        $pending = $this->cueTextNumberRepository->findPendingFor($link);
+
+        if (null !== $pending) {
+            $this->erase($pending);
+        }
     }
 
     /** @param list<MeteredUse> $uses */
@@ -503,19 +528,30 @@ final readonly class CueTexts
             : GuestChannel::Texts;
     }
 
-    /** Once the host tops up, a code refused for credits stops holding Text me back: its SMS and a text per cue are covered again. */
-    private function coveredAgain(EventLink $link, string $country): bool
+    /** Once the host tops up, a refusal stops holding Text me back: a fresh code and a text per cue are covered. A code whose own SMS was refused waits for that SMS's price. */
+    private function isStillRefused(EventLink $link, ?CueTextCode $newest): bool
+    {
+        if (null !== $newest && $newest->isCreditsRefused()) {
+            return !$this->isCovered($link, $newest->getCountry(), GuestChannel::Texts, SupportedLocales::DEFAULT);
+        }
+
+        $refusal = $this->cueTextRefusals->of($link);
+
+        return null !== $refusal && !$this->isCovered($link, $refusal['country_code'], $this->firstChannel($refusal['country_code']), $refusal['locale']);
+    }
+
+    private function isCovered(EventLink $link, string $country, GuestChannel $codeChannel, string $locale): bool
     {
         $now = $this->clock->now();
-        $channel = $this->firstChannel($country);
         $cues = OwnerCues::textable($this->ownerCues->of($link, $now), $now, self::LEAD_MINUTES);
-        $uses = [$this->cueTextUses->code(GuestChannel::Texts, $country, SupportedLocales::DEFAULT), ...Vec\fill(Iter\count($cues), $this->cueTextUses->text($channel, $country))];
+        $uses = [$this->cueTextUses->code($codeChannel, $country, $locale), ...Vec\fill(Iter\count($cues), $this->cueTextUses->text($this->firstChannel($country), $country))];
 
         return !Iter\contains($this->usageMeter->forecast($link->getEvent()->getOrganisation()->getId(), $uses)->covered, false);
     }
 
     private function clearRefusal(EventLink $link): void
     {
+        $this->cueTextRefusals->forget($link);
         $newest = $this->cueTextCodeRepository->findNewestFor($link);
 
         if (null !== $newest && $newest->isCreditsRefused()) {
@@ -550,10 +586,9 @@ final readonly class CueTexts
             && $code->isSmsFailed();
     }
 
-    private static function textState(?CueText $text): ?string
+    private static function textState(CueText $text): string
     {
         return match (true) {
-            null === $text => null,
             $text->wasSent() => 'sent',
             $text->isOpen() => 'held',
             $text->isUncovered() => 'uncovered',

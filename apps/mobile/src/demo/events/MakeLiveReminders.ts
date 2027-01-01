@@ -18,7 +18,9 @@ import {
   type Credits,
   MAKE_LIVE_EVENT,
   OFFER_MOBILES,
+  cannotTextOfferOf,
   countryOf,
+  textableIn,
   whatsAppAgreedOf,
   whatsAppCost,
 } from './MakeLive.ts';
@@ -35,7 +37,9 @@ const byWhatsAppIn = (state: string | null) => {
 
 function offerPlan(state: string | null, event: SampleEvent): Plan {
   const byWhatsApp = byWhatsAppIn(state);
-  const reminded = OFFER_MOBILES.flatMap((one, at) =>
+  const cannotText = cannotTextOfferOf(state);
+  const mobiles = cannotText == null ? OFFER_MOBILES : textableIn(cannotText);
+  const reminded = mobiles.flatMap((one, at) =>
     invitedGuest(
       at,
       one.name,
@@ -105,6 +109,9 @@ const withoutEmail = (state: string | null) => {
 /** The offer's guests invited by SMS with no email address it may use: a guest invited by WhatsApp is never counted (sc-163997). */
 export function offerMissedOf(state: string | null, event: SampleEvent): number {
   if (event.id !== MAKE_LIVE_EVENT) return 0;
+  const cannotText = cannotTextOfferOf(state);
+  if (cannotText != null)
+    return textableIn(cannotText).filter((guest) => guest.email == null).length;
   const byWhatsApp = byWhatsAppIn(state);
   const missing = withoutEmail(state);
 

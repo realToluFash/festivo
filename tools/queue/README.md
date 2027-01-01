@@ -12,7 +12,7 @@ sq status | sync [--full] | install
 ```
 
 `sq` is `python3 .git/soirely-roles/sq/sq` once installed (`python3 tools/queue/sq install`),
-so a branch switch never takes it away. Roles: pm, ux, dev, dev2, dev3, dev4, dev5, qa, qa2, qa3, qa4, qa5, qa6, qa7, qa8, lead, bm,
+so a branch switch never takes it away. Roles: pm, ux, uxr, demo, dev, dev2, dev3, dev4, dev5, qa, qa2, qa3, qa4, qa5, qa6, qa7, qa8, lead, bm,
 ops, en, es, fr, pt, cd, legal, mkt, studio.
 
 ## Reads print each thing once
@@ -63,7 +63,7 @@ Every read goes through a ledger of what the role has already been shown.
 | `owner`                        | the role it was added for                      | what the owner wrote in **Add to queue** on `sq web`, with the story when one is named                                                                                                                                                                                                              |
 | `pick`, `sweep`                | the role                                       | the role's digest (below)                                                                                                                                                                                                                                                                           |
 
-The digests: queue order for developers and testers; To Do and Waiting On Owner for the PM, Needs Design for the designer, QA outstanding items,
+The digests: queue order for developers and testers; To Do and Waiting On Owner for the PM, the design states for the designer and its two reviewers, QA outstanding items,
 ideas and epics for the PM; stories with no Design section, or whose AC changed since, for
 the designer; owner-decision and billing stories for the BM; ideas and QA friction for the
 creative; translation tickets with their tasks and blocking stories for linguists; main's

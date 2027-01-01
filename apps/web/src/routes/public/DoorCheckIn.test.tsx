@@ -4,6 +4,7 @@ import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { __setSessionState } from '../../session.ts';
+import { cssRule, stylesheet } from '../../test-styles.ts';
 import { tokens } from '../../tokens.ts';
 import { routes } from '../index.tsx';
 
@@ -145,6 +146,171 @@ describe('check-in in the browser (sc-28230)', () => {
     expect(screen.getByRole('status').textContent).toContain('Amara Eze');
   });
 
+  it('gives an arrival its time alone once who recorded it was erased (sc-210692)', async () => {
+    signedIn();
+    const read = list(true);
+    const [amara, ...others] = read.guests as Record<string, unknown>[];
+    at('/door/ev_1', {
+      'GET /api/events/ev_1/check-in': () =>
+        json({
+          ...read,
+          guests: [{ ...amara, arrival: { at: '2030-11-14T19:05:00+00:00', by: null } }, ...others],
+        }),
+      'GET /api/events/ev_1/my-night': () => json(NIGHT),
+    });
+
+    expect((await screen.findByText(/^Arrived at/)).textContent).toMatch(/^Arrived at [\d:]+$/);
+  });
+
+  it('shows the erased as Erased guest with no arrival action, and still adds a walk-in (sc-212911)', async () => {
+    signedIn();
+    const gone = { fullName: 'Erased guest', erased: true, reply: 'coming' };
+    const arrival = { at: '2030-11-14T19:05:00+00:00', by: null };
+    const read = list();
+    const erased = [
+      {
+        id: 'g_gone',
+        ...gone,
+        arrival,
+        companions: [{ id: 'c_gone', ...gone, state: 'coming', arrival: null }],
+      },
+      { id: 'g_walked', ...gone, walkIn: true, arrival, companions: [] },
+    ];
+    const guests = [...(read.guests as unknown[]), ...erased];
+    const zainab = {
+      id: 'g_new',
+      fullName: 'Zainab Bello',
+      reply: 'noReply',
+      walkIn: true,
+      arrival: { at: '2030-11-14T19:10:00+00:00', by: 'Kemi Okafor' },
+      companions: [],
+    };
+    at('/door/ev_1', {
+      'GET /api/events/ev_1/check-in': () => json({ ...read, guests }),
+      'GET /api/events/ev_1/my-night': () => json(NIGHT),
+      'POST /api/events/ev_1/check-in/walk-ins': () =>
+        json({ ...read, guests: [...guests, zainab], walkIn: { id: 'g_new' } }, 201),
+    });
+
+    expect(await screen.findAllByText('Erased guest')).toHaveLength(3);
+    expect(screen.getAllByText(/^Arrived at [\d:]+$/)).toHaveLength(2);
+    expect(screen.getByText('Walk-in')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Erased guest/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Undo arrival/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Arrived: Amara Eze' })).toBeTruthy();
+
+    const search = screen.getByLabelText('Search by name');
+    fireEvent.change(search, { target: { value: 'erased' } });
+    expect(screen.queryByText('Erased guest')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+    expect(screen.getAllByText('Erased guest')).toHaveLength(3);
+
+    fireEvent.change(search, { target: { value: 'Zainab Bello' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add walk-in' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add and mark arrived' }));
+    expect(await screen.findByRole('button', { name: 'Undo arrival: Zainab Bello' })).toBeTruthy();
+  });
+
+  it('drops the retry message once the read after a refused arrival shows the guest erased (sc-212911)', async () => {
+    signedIn();
+    const read = list();
+    const [amara, ...others] = read.guests as Record<string, unknown>[];
+    const gone = { ...amara, fullName: 'Erased guest', erased: true };
+    let erased = false;
+    at('/door/ev_1', {
+      'GET /api/events/ev_1/check-in': () =>
+        json(erased ? { ...read, guests: [gone, ...others] } : read),
+      'GET /api/events/ev_1/my-night': () => json(NIGHT),
+      'POST /api/events/ev_1/check-in/arrivals': () => json(REFUSED(409), 409),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Arrived: Amara Eze' }));
+    expect(await screen.findAllByText('Not recorded. Try again.')).toHaveLength(2);
+    expect(screen.getByRole('status').textContent).toBe('Not recorded. Try again.');
+
+    erased = true;
+
+    expect(await screen.findByText('Erased guest', {}, { timeout: 7_000 })).toBeTruthy();
+    expect(screen.queryByText('Not recorded. Try again.')).toBeNull();
+  }, 10_000);
+
+  it('announces a refused arrival whose row a search has hidden (sc-212911)', async () => {
+    signedIn();
+    at('/door/ev_1', {
+      'GET /api/events/ev_1/check-in': () => json(list()),
+      'GET /api/events/ev_1/my-night': () => json(NIGHT),
+      'POST /api/events/ev_1/check-in/arrivals': () => json(REFUSED(409), 409),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Arrived: Amara Eze' }));
+    fireEvent.change(screen.getByLabelText('Search by name'), { target: { value: 'bisi' } });
+
+    expect(screen.queryByText('Amara Eze')).toBeNull();
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toBe('Not recorded. Try again.'),
+    );
+  });
+
+  it('drops an arrival’s announcement once the guest is erased (sc-212911)', async () => {
+    signedIn();
+    const read = list(true);
+    const [amara, ...others] = read.guests as Record<string, unknown>[];
+    const gone = { ...amara, fullName: 'Erased guest', erased: true };
+    let answer = list();
+    at('/door/ev_1', {
+      'GET /api/events/ev_1/check-in': () => json(answer),
+      'GET /api/events/ev_1/my-night': () => json(NIGHT),
+      'POST /api/events/ev_1/check-in/arrivals': () => json((answer = read)),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Arrived: Amara Eze' }));
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toMatch(/^Amara Eze arrived at/),
+    );
+
+    answer = { ...read, guests: [gone, ...others] };
+
+    expect(await screen.findByText('Erased guest', {}, { timeout: 7_000 })).toBeTruthy();
+    expect(document.body.textContent).not.toContain('Amara Eze');
+  }, 10_000);
+
+  it('drops a walk-in’s announcement once they are erased (sc-212911)', async () => {
+    signedIn();
+    const read = list();
+    const zainab = {
+      id: 'g_new',
+      fullName: 'Zainab Bello',
+      reply: 'noReply',
+      walkIn: true,
+      arrival: { at: '2030-11-14T19:10:00+00:00', by: 'Kemi Okafor' },
+      companions: [],
+    };
+    const guests = read.guests as unknown[];
+    const added = { ...read, guests: [...guests, zainab] };
+    let answer = read;
+    at('/door/ev_1', {
+      'GET /api/events/ev_1/check-in': () => json(answer),
+      'GET /api/events/ev_1/my-night': () => json(NIGHT),
+      'POST /api/events/ev_1/check-in/walk-ins': () =>
+        json({ ...(answer = added), walkIn: { id: 'g_new' } }, 201),
+    });
+
+    const search = await screen.findByLabelText('Search by name');
+    fireEvent.change(search, { target: { value: 'Zainab Bello' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add walk-in' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add and mark arrived' }));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Zainab Bello'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+    answer = {
+      ...read,
+      guests: [...guests, { ...zainab, fullName: 'Erased guest', erased: true }],
+    };
+
+    expect(await screen.findByText('Erased guest', {}, { timeout: 7_000 })).toBeTruthy();
+    expect(document.body.textContent).not.toContain('Zainab Bello');
+  }, 10_000);
+
   it('finds a guest by a name typed without its accents', async () => {
     signedIn();
     at('/door/ev_1', {
@@ -225,6 +391,43 @@ describe('check-in in the browser (sc-28230)', () => {
     expect(
       await screen.findByText('Offline · as of 18:10', { selector: '.offline-band-words span' }),
     ).toBeTruthy();
+  });
+
+  it('keeps the list and its update time through a Try again still offline, and clears once the list loads (sc-222104)', async () => {
+    vi.useFakeTimers({ now: new Date('2030-11-14T19:10:00Z'), toFake: ['Date'] });
+    signedIn();
+    let reaches = true;
+    let arrived = false;
+    const sent = at('/door/ev_1', {
+      'GET /api/events/ev_1/check-in': () => {
+        if (!reaches) throw new TypeError('Failed to fetch');
+
+        return json(list(arrived));
+      },
+      'GET /api/events/ev_1/my-night': () => json(NIGHT),
+    });
+    await screen.findByText('Amara Eze');
+    const words = { selector: '.offline-band-words span' };
+
+    reaches = false;
+    act(() => connection.deviceOffline());
+    const said = await screen.findByText('Offline · as of 19:10', words);
+    const retry = screen.getByRole('button', { name: 'Try again' });
+    expect(said.compareDocumentPosition(retry)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+
+    vi.setSystemTime(new Date('2030-11-14T19:25:00Z'));
+    const before = sent.length;
+    fireEvent.click(retry);
+    await waitFor(() => expect(sent.length).toBeGreaterThan(before));
+    await act(() => new Promise((settled) => setTimeout(settled, 20)));
+    expect(screen.getByText('Offline · as of 19:10', words)).toBeTruthy();
+    expect(screen.getByText('Amara Eze')).toBeTruthy();
+
+    reaches = true;
+    arrived = true;
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(document.querySelector('.offline-band')).toBeNull());
+    expect(await screen.findByRole('button', { name: 'Undo arrival: Amara Eze' })).toBeTruthy();
   });
 
   it('shows the link page in the list’s place once the grant has ended', async () => {
@@ -431,7 +634,7 @@ describe('the web shift page leads to Floor (sc-98893)', () => {
 });
 
 describe('the seat under each name in the browser (sc-60684)', () => {
-  const seated = (): Record<string, unknown> => {
+  const seated = (section: string | null, chair?: number): Record<string, unknown> => {
     const read = list();
     const [amara, bisi] = read.guests as Record<string, unknown>[];
 
@@ -439,23 +642,46 @@ describe('the seat under each name in the browser (sc-60684)', () => {
       ...read,
       seated: true,
       guests: [
-        { ...amara, seat: { kind: 'table', name: 'Table 4', section: 'Main hall' } },
+        { ...amara, seat: { kind: 'table', name: 'Table 4', seat: chair, section } },
         { ...bisi, seat: null },
       ],
     };
   };
 
-  it('shows each person’s seat under their name, and No seat yet for one without', async () => {
+  it.each([
+    ['Main hall', 'Table 4 · Main hall'],
+    [null, 'Table 4'],
+  ])('shows the table with section %s when the chair is missing', async (section, expected) => {
     signedIn();
     at('/door/ev_1', {
-      'GET /api/events/ev_1/check-in': () => json(seated()),
+      'GET /api/events/ev_1/check-in': () => json(seated(section)),
       'GET /api/events/ev_1/my-night': () => json(NIGHT),
     });
 
-    const seat = await screen.findByText('Table 4 · Main hall');
+    const seat = await screen.findByText(expected);
     expect(seat.previousElementSibling?.textContent).toBe('Amara Eze');
     expect(screen.getByText('No seat yet').previousElementSibling?.textContent).toBe('Bísí Adé');
   });
+
+  it('updates the chair under a searched name without clearing the search', async () => {
+    signedIn();
+    let chair = 7;
+    at('/door/ev_1', {
+      'GET /api/events/ev_1/check-in': () => json(seated('Main hall', chair)),
+      'GET /api/events/ev_1/my-night': () => json(NIGHT),
+    });
+    const search = await screen.findByLabelText('Search by name');
+    fireEvent.change(search, { target: { value: 'amara' } });
+    expect(await screen.findByText('Table 4, seat 7 · Main hall')).toBeTruthy();
+
+    chair = 8;
+
+    expect(
+      await screen.findByText('Table 4, seat 8 · Main hall', {}, { timeout: 7_000 }),
+    ).toBeTruthy();
+    expect(screen.queryByText('Table 4, seat 7 · Main hall')).toBeNull();
+    expect(search).toHaveProperty('value', 'amara');
+  }, 10_000);
 
   it('shows no seat line on an event nobody is seated on', async () => {
     signedIn();
@@ -467,5 +693,112 @@ describe('the seat under each name in the browser (sc-60684)', () => {
     expect(await screen.findByText('Amara Eze')).toBeTruthy();
     expect(screen.queryByText('No seat yet')).toBeNull();
     expect(document.querySelector('.ci-seat')).toBeNull();
+  });
+});
+
+describe('a check-in row too narrow for its words and its button (sc-216306)', () => {
+  it('moves the button under the words, and splits no word that fits the row', () => {
+    const sheet = stylesheet(import.meta.dirname, 'doorCheckIn.css');
+    const words = cssRule('.ci-who', sheet);
+
+    expect(cssRule('.ci-row', sheet)).toContain('flex-wrap: wrap;');
+    expect(words).toContain('flex: 9999 1 auto;');
+    expect(words).toContain('width: min-content;');
+    expect(words).toContain('min-width: min(120px, 100%);');
+    expect(sheet).toMatch(
+      /\.ci-row > \.ci-primary,\n\.ci-row > \.ci-secondary \{\n {2}flex: 1 1 auto;/u,
+    );
+    expect(cssRule('.ci-name', sheet)).toContain('overflow-wrap: break-word;');
+    expect(cssRule('.ci-line', sheet)).toContain('min-width: 0;');
+    expect(cssRule('.ci-line', sheet)).toContain('overflow-wrap: break-word;');
+  });
+
+  it('moves Try again under the offline words before a word or the time splits (sc-222104)', () => {
+    const sheet = stylesheet(import.meta.dirname, 'doorCheckIn.css');
+    const words = cssRule('.ci-band .offline-band-words', sheet);
+
+    expect(cssRule('.ci-band.offline-band', sheet)).toContain('flex-wrap: wrap;');
+    expect(words).toContain('flex: 9999 1 auto;');
+    expect(words).toContain('width: min-content;');
+    expect(cssRule('.ci-band .offline-band-words span', sheet)).toContain(
+      'overflow-wrap: break-word;',
+    );
+  });
+
+  it('keeps each name before its button, and lets the words beside an icon wrap', async () => {
+    signedIn();
+    at('/door/ev_1', {
+      'GET /api/events/ev_1/check-in': () => json(list(true)),
+      'GET /api/events/ev_1/my-night': () => json(NIGHT),
+      'POST /api/events/ev_1/check-in/arrivals': () => json(REFUSED(409), 409),
+    });
+
+    const undo = await screen.findByRole('button', { name: 'Undo arrival: Amara Eze' });
+    const arrive = screen.getByRole('button', { name: 'Arrived: Bísí Adé' });
+    for (const [name, button] of [
+      ['Amara Eze', undo],
+      ['Bísí Adé', arrive],
+    ] as const) {
+      expect(screen.getByText(name).compareDocumentPosition(button)).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+    }
+
+    fireEvent.click(arrive);
+    await waitFor(() =>
+      expect(document.querySelector('.ci-failed .ci-line')?.textContent).toBe(
+        'Not recorded. Try again.',
+      ),
+    );
+    expect(document.querySelector('.ci-here .ci-line')?.textContent).toContain('Kemi Okafor');
+    expect(document.querySelectorAll('.ci-reply .ci-line')).toHaveLength(2);
+  });
+});
+
+describe('the one Clear search control (sc-222106)', () => {
+  it('shows from the first character, and clearing restores the list and returns focus to the field', async () => {
+    const read = list(true);
+    const tobi = {
+      id: 'g_tobi',
+      fullName: 'Tobi Ojo',
+      reply: 'coming',
+      arrival: null,
+      companions: [{ id: 'c_femi', fullName: 'Femi Ojo', state: 'coming', arrival: null }],
+    };
+    const guests = [...(read.guests as unknown[]), tobi];
+    signedIn();
+    at('/door/ev_1', {
+      'GET /api/events/ev_1/check-in': () => json({ ...read, guests }),
+      'GET /api/events/ev_1/my-night': () => json(NIGHT),
+    });
+
+    const search = await screen.findByLabelText('Search by name');
+    const rows = () => [...document.querySelectorAll('.ci-row')].map((row) => row.textContent);
+    const before = rows();
+    expect(before).toHaveLength(4);
+    search.focus();
+    expect(screen.queryByRole('button', { name: 'Clear search' })).toBeNull();
+
+    fireEvent.change(search, { target: { value: 'a' } });
+    expect(screen.getAllByRole('button', { name: 'Clear search' })).toHaveLength(1);
+
+    fireEvent.change(search, { target: { value: 'Nobody here' } });
+    expect(rows()).toHaveLength(0);
+    const clear = screen.getByRole('button', { name: 'Clear search' });
+    clear.focus();
+    fireEvent.click(clear);
+
+    expect(search).toHaveProperty('value', '');
+    expect(document.activeElement).toBe(search);
+    expect(screen.queryByRole('button', { name: 'Clear search' })).toBeNull();
+    expect(rows()).toEqual(before);
+  });
+
+  it('hides the browser’s own cross in the search field', () => {
+    const sheet = stylesheet(import.meta.dirname, 'doorCheckIn.css');
+
+    expect(cssRule('.ci-field input::-webkit-search-cancel-button', sheet)).toContain(
+      'display: none;',
+    );
   });
 });

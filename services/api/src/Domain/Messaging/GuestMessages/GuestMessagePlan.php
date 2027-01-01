@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\GuestMessages;
 
 use App\Domain\Messaging\Model\PlannedDelivery;
+use App\Domain\Messaging\Sms\EventSmsDestinations;
 use App\Enum\DeliveryNotSentReason;
 use App\Enum\GuestChannel;
 use Psl\Dict;
@@ -129,7 +130,7 @@ final readonly class GuestMessagePlan
     /**
      * Guests no ticked channel reaches, each with why per channel: a guest who gets the text is not listed for having no email.
      *
-     * @return list<array{guestId: string, name: string, reasons: list<array{channel: string, reason: ?string}>, smsOff: bool}>
+     * @return list<array{guestId: string, name: string, reasons: list<array{channel: string, reason: ?string, country?: ?string}>, smsOff: bool}>
      */
     public function untold(): array
     {
@@ -157,7 +158,11 @@ final readonly class GuestMessagePlan
                     continue;
                 }
 
-                $reasons[] = ['channel' => 'sms', 'reason' => $text->notSent?->value];
+                $reasons[] = [
+                    'channel' => 'sms',
+                    'reason' => $text->notSent?->value,
+                    ...DeliveryNotSentReason::SmsDestinationUnavailable === $text->notSent ? ['country' => EventSmsDestinations::country($text->address)] : [],
+                ];
             }
 
             if (null !== $message) {
@@ -179,7 +184,7 @@ final readonly class GuestMessagePlan
     /**
      * The resend check's Still can't be told: with nothing ticked, everyone it is for, by name with no reason.
      *
-     * @return list<array{guestId: string, name: string, reasons: list<array{channel: string, reason: ?string}>, smsOff: bool}>
+     * @return list<array{guestId: string, name: string, reasons: list<array{channel: string, reason: ?string, country?: ?string}>, smsOff: bool}>
      */
     public function untoldOnResend(): array
     {
@@ -191,9 +196,9 @@ final readonly class GuestMessagePlan
     }
 
     /**
-     * @param array{channel: string, reason: ?string} $reason
+     * @param array{channel: string, reason: ?string, country?: ?string} $reason
      *
-     * @return array{channel: string, reason: ?string}
+     * @return array{channel: string, reason: ?string, country?: ?string}
      */
     private static function noWhatsAppNumberAsNotAgreed(array $reason): array
     {

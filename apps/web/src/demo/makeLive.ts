@@ -9,6 +9,15 @@ import {
   remindersWhatsAppCredits,
   whatsAppCheck,
 } from './automaticMessages.ts';
+import {
+  type Closed,
+  type Routes,
+  ALL_CLOSED,
+  TWO_CLOSED,
+  routesOfMobiles,
+  smsWhyOf,
+  smsWhyWords,
+} from './cannotText.ts';
 import { demoWords } from './demoWords.ts';
 import { CLOCKS, type SampleEvent } from './events.ts';
 import { DRAFT, type Guest, notYetInvited, replyByOf, sampleGuests } from './guests.ts';
@@ -55,6 +64,11 @@ const LIVE_BEHIND: readonly MakeLiveState[] = [
   'makeLiveOfferRefused',
   'makeLiveOfferForbidden',
   'makeLiveOfferNotAvailable',
+  'makeLiveCannotText',
+  'makeLiveCannotTextOne',
+  'makeLiveCannotTextNobody',
+  'makeLiveCannotTextMixed',
+  'makeLiveCannotTextCloses',
   'madeLive',
 ];
 
@@ -113,6 +127,9 @@ export function phaseOf(state: MakeLiveState | null): Phase | null {
     case 'makeLiveOfferWhatsAppOnly':
     case 'makeLiveOfferWhatsAppNoEmail':
     case 'makeLiveOfferWhatsAppWaits':
+    case 'makeLiveCannotText':
+    case 'makeLiveCannotTextOne':
+    case 'makeLiveCannotTextCloses':
       return { at: 'offer', failed: false };
     case 'makeLiveOfferNotSent':
       return { at: 'offer', failed: true };
@@ -122,6 +139,8 @@ export function phaseOf(state: MakeLiveState | null): Phase | null {
       return { at: 'sending' };
     case 'makeLiveOfferNobody':
     case 'makeLiveOfferRefused':
+    case 'makeLiveCannotTextNobody':
+    case 'makeLiveCannotTextMixed':
       return { at: 'cannot', why: 'nobody' };
     case 'makeLiveOfferForbidden':
       return { at: 'cannot', why: 'forbidden' };
@@ -162,6 +181,8 @@ export interface Offer {
   /** sc-181859's own figure and missed count, for the guests this send reaches by WhatsApp. */
   remindersWhatsApp: number;
   missedWhatsApp: number;
+  /** Who a text reaches and who it can't, while a guest's country is closed (sc-201616). */
+  routes?: Routes;
 }
 
 /** Who has agreed to WhatsApp in the states that send it, and the category Meta approved the template in. */
@@ -172,6 +193,20 @@ const WHATSAPP: Partial<Record<MakeLiveState, { category: Category; agreed: read
     makeLiveOfferWhatsAppNoEmail: { category: 'utility', agreed: ['tola', 'grace', 'ryan'] },
     makeLiveOfferWhatsAppWaits: { category: 'marketing', agreed: ['tola', 'grace'] },
   };
+
+const CLOSED_IN: Partial<Record<MakeLiveState, Closed>> = {
+  makeLiveCannotText: TWO_CLOSED,
+  makeLiveCannotTextOne: TWO_CLOSED,
+  makeLiveCannotTextNobody: ALL_CLOSED,
+  makeLiveCannotTextMixed: ALL_CLOSED,
+  makeLiveCannotTextCloses: TWO_CLOSED,
+};
+
+function abroad(waiting: readonly Guest[], ids: readonly string[], email = true): Guest[] {
+  return ids.flatMap((id) =>
+    waiting.filter((one) => one.id === id).map((one) => (email ? one : { ...one, email: null })),
+  );
+}
 
 function waitingOn(id: string, state: MakeLiveState | null): Guest[] {
   const waiting = notYetInvited(sampleGuests(id));
@@ -187,6 +222,22 @@ function waitingOn(id: string, state: MakeLiveState | null): Guest[] {
     case 'makeLiveOfferNobody':
     case 'makeLiveOfferRefused':
       return waiting.map((one) => ({ ...one, email: null, phone: null }));
+    case 'makeLiveCannotText':
+      return abroad(waiting, ['ryan', 'tola', 'grace']);
+    case 'makeLiveCannotTextOne':
+      return abroad(waiting, ['tola']);
+    case 'makeLiveCannotTextNobody':
+    case 'makeLiveCannotTextCloses':
+      return abroad(waiting, ['ryan', 'tola', 'grace'], false);
+    case 'makeLiveCannotTextMixed':
+      return [
+        ...abroad(waiting, ['tomas-os'], false).map((one) => ({
+          ...one,
+          id: 'joaquin',
+          name: 'Joaquín Ruiz',
+        })),
+        ...abroad(waiting, ['ryan', 'tola'], false),
+      ];
     default:
       return waiting;
   }
@@ -219,8 +270,19 @@ export function smsAboutOf(event: SampleEvent): SmsAbout {
 }
 
 /** What the offer counts on the event's list as the state seeds it; null when nobody is Not yet invited, so no offer is made. */
-export function offerOf(event: SampleEvent, state: MakeLiveState | null): Offer | null {
-  const guests = waitingOn(event.id, state);
+export function offerOf(
+  event: SampleEvent,
+  state: MakeLiveState | null,
+  closed: Closed | undefined = state == null ? undefined : CLOSED_IN[state],
+): Offer | null {
+  const listed = waitingOn(event.id, state);
+  const routes = closed == null ? null : routesIn(listed, closed);
+  const guests =
+    closed == null
+      ? listed
+      : listed.map((one) =>
+          smsWhyOf(numberOf(one), closed) == null ? one : { ...one, phone: null },
+        );
 
   if (guests.length === 0) return null;
 
@@ -276,6 +338,37 @@ export function offerOf(event: SampleEvent, state: MakeLiveState | null): Offer 
     missed,
     remindersWhatsApp: remindersWhatsAppCredits(plan),
     missedWhatsApp,
+    ...(routes == null ? {} : { routes }),
+  };
+}
+
+/** What Send them answers with when the last country closes while the offer is open; null when nothing closes. */
+export function closedOfferOf(event: SampleEvent, state: MakeLiveState | null): Offer | null {
+  return state === 'makeLiveCannotTextCloses' ? offerOf(event, state, ALL_CLOSED) : null;
+}
+
+const numberOf = (one: Guest) => ({ mobile: one.phone != null, country: one.phone?.country });
+
+function routesIn(guests: readonly Guest[], closed: Closed): Routes {
+  const routes = routesOfMobiles(
+    guests.map((one) => ({ ...numberOf(one), name: one.name })),
+    closed,
+  );
+  const nobody = guests.every(
+    (one) => one.email == null && smsWhyOf(numberOf(one), closed) != null,
+  );
+
+  if (routes.line == null || !nobody || routes.onlyEmailHelps) return routes;
+
+  return {
+    ...routes,
+    line: {
+      ...routes.line,
+      names: guests.map((one) => ({
+        name: one.name,
+        why: [MW.noEmail, smsWhyWords(numberOf(one), closed) ?? ''],
+      })),
+    },
   };
 }
 

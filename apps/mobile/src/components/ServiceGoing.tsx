@@ -8,6 +8,7 @@ import {
   type RoomAlertRead,
   alertButton,
   alertTeamPlace,
+  countsSection,
   giveCandidates,
   goingSectionOf,
 } from '@soirely/domain';
@@ -59,20 +60,24 @@ const hidden = {
   importantForAccessibility: 'no-hide-descendants',
 } as const;
 
-/** The section Queue shows (sc-36033): with service.manage, each section row with a queue picks it. The queue sits beside the Sections card on a tablet on its side, under it upright, and on a phone it is a sheet the row opens. */
+/** The section Queue shows (sc-36033): with service.manage, each section row picks it. The queue sits beside the Sections card on a tablet on its side, under it upright, and on a phone it is a sheet the row opens. */
 export interface GoingQueue {
   selected: string | null;
-  /** The sections with a queue; left out, every section has one. */
-  sections?: readonly string[];
   onSelect: (section: string, row: ViewInstance | null) => void;
-  panel: ReactNode;
+  /** Each section's row as it is drawn, so a sheet left open still has a row to hand focus back to. */
+  onRow?: (section: string, row: ViewInstance) => void;
+  /** `withList` while the Sections card is not drawn, when the queue lists the sections itself. */
+  renderPanel: (withList: boolean) => ReactNode;
 }
+
+type Part = 'course' | 'sections' | 'kitchen' | 'alerts' | 'earlier';
 
 /** How it's going (sc-34107), service.manage's view of the current course: one column on a phone, two on a tablet on its side, read column by column. */
 export function ServiceGoing({
   eventId,
   freshness,
   wide,
+  started = true,
   giveFirst = null,
   onGiveOpened,
   onGoToTable,
@@ -82,6 +87,8 @@ export function ServiceGoing({
   eventId: string;
   freshness: Freshness;
   wide: boolean;
+  /** Without it only the queue is drawn, in the place it keeps once service is on. */
+  started?: boolean;
   queue?: GoingQueue | undefined;
   /** A paused tray's alert pressed on Plan or List, whose Give to… opens once the read is in. */
   giveFirst?: string | null;
@@ -135,27 +142,16 @@ export function ServiceGoing({
     giveFirst == null || alerts == null ? null : alerts.find((one) => one.id === giveFirst);
   const giving = give ?? (pressed?.kind === 'paused' ? pressed : null);
 
-  if (seen.kind === 'loading')
+  if (started && seen.kind === 'loading')
     return (
       <View accessible accessibilityLabel={t('service.room.loading')} testID="going.loading">
         <View style={[styles.skeleton, { height: 160 }]} />
       </View>
     );
-  if (seen.kind === 'failed')
-    return (
-      <View accessibilityRole="alert" style={styles.refused} testID="going.failed">
-        <Glyph name="alert" ink={tokens.colorInk} />
-        <Text size={15} weight="semibold" style={styles.grow}>
-          {t('service.going.loadFailed')}
-        </Text>
-      </View>
-    );
-
-  const going = seen.read;
-  if (going.phase === 'notStarted' || going.course == null || going.counts == null) return null;
-  const courseId = going.course.id;
+  const read = started && seen.kind === 'shown' ? seen.read : null;
+  const going = read?.course == null || read.counts == null ? null : read;
   const nameOf = (key: string) => {
-    const table = going.tables.find((one) => one.key === key);
+    const table = going?.tables.find((one) => one.key === key);
 
     return table == null ? '' : blockName(t, table);
   };
@@ -175,7 +171,7 @@ export function ServiceGoing({
       await api.leadPauseTray(
         eventId,
         tray.id,
-        tray.waiter.id,
+        tray.waiter?.id ?? '',
         { plates: tray.expected },
         randomUUID(),
       );
@@ -204,104 +200,111 @@ export function ServiceGoing({
     onGiveOpened?.();
   };
 
-  const parts: Record<
-    'course' | 'sections' | 'queue' | 'kitchen' | 'alerts' | 'earlier',
-    ReactNode
-  > = {
-    course: <Course read={going} wide={wide} />,
-    sections: (
-      <View style={styles.card} testID="going.sections">
-        <Text size={20} weight="bold" accessibilityRole="header">
-          {t('service.going.sections')}
-        </Text>
-        <Text size={14} style={styles.secondary}>
-          {t('service.going.sectionsMeta')}
-        </Text>
-        {going.sections.map((section, at) => (
-          <SectionRow
-            key={section.id}
-            section={section}
-            first={at === 0}
-            nameOf={nameOf}
-            onPause={(waiter, tray) => void pause(waiter, tray)}
-            selected={
-              queue != null && (queue.sections?.includes(section.id) ?? true)
-                ? section.id === queue.selected
-                : null
-            }
-            onSelect={(row) => queue?.onSelect(section.id, row)}
-          />
-        ))}
-      </View>
-    ),
-    queue: queue?.panel,
-    kitchen: (
-      <Kitchen
-        items={going.kitchen}
-        onChoose={(item, from) => choose(item, item.course?.id ?? courseId, from)}
-      />
-    ),
-    alerts: (
-      <View style={styles.card} testID="going.alerts">
-        <Text size={20} weight="bold" accessibilityRole="header">
-          {t('service.room.alerts.title')}
-        </Text>
-        <Text size={14} style={styles.secondary}>
-          {t('service.room.alerts.newestFirst')}
-        </Text>
-        {going.alerts.length === 0 ? (
-          <Text size={15} style={styles.secondary}>
-            {t('service.room.alerts.none')}
-          </Text>
-        ) : (
-          going.alerts.map((alert, at) => (
-            <AlertRow
-              key={alert.id}
-              alert={alert}
-              first={at === 0}
-              nameOf={nameOf}
-              onGive={(paused, ref) => {
-                if (refuseOffline()) return;
-                setRefused(null);
-                opener.current = ref;
-                setGive(paused);
-              }}
-              onGo={onGoToTable}
-              onTeam={onTeam}
-              onChoose={(runOut, from) =>
-                choose({ ...runOut.item, waiting: runOut.waiting }, runOut.course.id, from)
-              }
-            />
-          ))
-        )}
-      </View>
-    ),
-    earlier: going.earlier.length > 0 && (
-      <View style={styles.card} testID="going.earlier">
-        <Text size={20} weight="bold" accessibilityRole="header">
-          {t('service.going.earlier')}
-        </Text>
-        {going.earlier.map((one, at) => (
-          <View key={one.course.id} style={[styles.earlier, at > 0 && styles.sep]}>
-            <View {...hidden}>
-              <Glyph name="tick" size={16} ink={tokens.colorInkSecondary} />
+  const courseId = going?.course?.id ?? '';
+  const parts: Partial<Record<Part, ReactNode>> =
+    going == null
+      ? {}
+      : {
+          course: <Course read={going} wide={wide} />,
+          sections: (
+            <View style={styles.card} testID="going.sections">
+              <Text size={20} weight="bold" accessibilityRole="header">
+                {t('service.going.sections')}
+              </Text>
+              <Text size={14} style={styles.secondary}>
+                {t('service.going.sectionsMeta')}
+              </Text>
+              {going.sections.map((section, at) => (
+                <SectionRow
+                  key={section.id}
+                  section={section}
+                  first={at === 0}
+                  nameOf={nameOf}
+                  onPause={(waiter, tray) => void pause(waiter, tray)}
+                  selected={queue == null ? null : section.id === queue.selected}
+                  onSelect={(row) => queue?.onSelect(section.id, row)}
+                  onRow={(row) => queue?.onRow?.(section.id, row)}
+                />
+              ))}
             </View>
-            <Text size={15} weight="medium" style={styles.grow}>
-              {t('service.going.earlierLine', {
-                course: one.course.name,
-                served: one.served,
-                due: one.due,
-                count: one.minutes,
-              })}
-            </Text>
-          </View>
-        ))}
-      </View>
-    ),
-  };
+          ),
+          kitchen: (
+            <Kitchen
+              items={going.kitchen}
+              onChoose={(item, from) => choose(item, item.course?.id ?? courseId, from)}
+            />
+          ),
+          alerts: (
+            <View style={styles.card} testID="going.alerts">
+              <Text size={20} weight="bold" accessibilityRole="header">
+                {t('service.room.alerts.title')}
+              </Text>
+              <Text size={14} style={styles.secondary}>
+                {t('service.room.alerts.newestFirst')}
+              </Text>
+              {going.alerts.length === 0 ? (
+                <Text size={15} style={styles.secondary}>
+                  {t('service.room.alerts.none')}
+                </Text>
+              ) : (
+                going.alerts.map((alert, at) => (
+                  <AlertRow
+                    key={alert.id}
+                    alert={alert}
+                    first={at === 0}
+                    nameOf={nameOf}
+                    onGive={(paused, ref) => {
+                      if (refuseOffline()) return;
+                      setRefused(null);
+                      opener.current = ref;
+                      setGive(paused);
+                    }}
+                    onGo={onGoToTable}
+                    onTeam={onTeam}
+                    onChoose={(runOut, from) =>
+                      choose({ ...runOut.item, waiting: runOut.waiting }, runOut.course.id, from)
+                    }
+                  />
+                ))
+              )}
+            </View>
+          ),
+          earlier: going.earlier.length > 0 && (
+            <View style={styles.card} testID="going.earlier">
+              <Text size={20} weight="bold" accessibilityRole="header">
+                {t('service.going.earlier')}
+              </Text>
+              {going.earlier.map((one, at) => (
+                <View key={one.course.id} style={[styles.earlier, at > 0 && styles.sep]}>
+                  <View {...hidden}>
+                    <Glyph name="tick" size={16} ink={tokens.colorInkSecondary} />
+                  </View>
+                  <Text size={15} weight="medium" style={styles.grow}>
+                    {t('service.going.earlierLine', {
+                      course: one.course.name,
+                      served: one.served,
+                      due: one.due,
+                      count: one.minutes,
+                    })}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          ),
+        };
+
+  const queuePanel = queue?.renderPanel(going == null);
 
   return (
-    <View style={styles.going} testID="going">
+    <View style={styles.going} collapsable={false} testID={going == null ? undefined : 'going'}>
+      {started && seen.kind === 'failed' && (
+        <View accessibilityRole="alert" style={styles.refused} testID="going.failed">
+          <Glyph name="alert" ink={tokens.colorInk} />
+          <Text size={15} weight="semibold" style={styles.grow}>
+            {t('service.going.loadFailed')}
+          </Text>
+        </View>
+      )}
       {refused != null && (
         <View accessibilityRole="alert" style={styles.refused} testID="going.refused">
           <Glyph name={online ? 'info' : 'wifiOff'} ink={tokens.colorInk} />
@@ -314,14 +317,16 @@ export function ServiceGoing({
       {wide ? (
         <>
           {parts.course}
-          <View style={styles.columns}>
+          <View style={styles.columns} collapsable={false}>
             {/* Not collapsable, so VoiceOver reads the left column, then the right, whatever the cards' heights. */}
+            {going != null && (
+              <View style={styles.column} collapsable={false}>
+                {parts.sections}
+                {parts.earlier}
+              </View>
+            )}
             <View style={styles.column} collapsable={false}>
-              {parts.sections}
-              {parts.earlier}
-            </View>
-            <View style={styles.column} collapsable={false}>
-              {parts.queue}
+              {queuePanel}
               {parts.kitchen}
               {parts.alerts}
             </View>
@@ -329,34 +334,36 @@ export function ServiceGoing({
         </>
       ) : (
         (['course', 'sections', 'queue', 'kitchen', 'alerts', 'earlier'] as const).map((part) => (
-          <Fragment key={part}>{parts[part]}</Fragment>
+          <Fragment key={part}>{part === 'queue' ? queuePanel : parts[part]}</Fragment>
         ))
       )}
-      <GiveSheet
-        eventId={eventId}
-        read={going}
-        paused={giving}
-        nameOf={nameOf}
-        online={online}
-        opener={opener}
-        onClose={closeGive}
-        onTeam={
-          onTeam == null
-            ? undefined
-            : (section) => {
-                // Team takes the screen reader's focus, so the sheet has no opener to hand it back to.
-                opener.current = null;
-                closeGive();
-                onTeam(section);
-              }
-        }
-        onGiven={(said) => {
-          closeGive();
-          announce(said);
-          void readAgain();
-        }}
-      />
-      <RunOutPanel {...choice.panel} stamp={going} />
+      {going != null && (
+        <GiveSheet
+          eventId={eventId}
+          read={going}
+          paused={giving}
+          nameOf={nameOf}
+          online={online}
+          opener={opener}
+          onClose={closeGive}
+          onTeam={
+            onTeam == null
+              ? undefined
+              : (section) => {
+                  // Team takes the screen reader's focus, so the sheet has no opener to hand it back to.
+                  opener.current = null;
+                  closeGive();
+                  onTeam(section);
+                }
+          }
+          onGiven={(said) => {
+            closeGive();
+            announce(said);
+            void readAgain();
+          }}
+        />
+      )}
+      {going != null && <RunOutPanel {...choice.panel} stamp={going} />}
     </View>
   );
 }
@@ -477,26 +484,29 @@ function SectionRow({
   onPause,
   selected,
   onSelect,
+  onRow,
 }: {
   section: GoingSection;
   first: boolean;
   nameOf: (key: string) => string;
   onPause: (waiter: GoingWaiter, tray: GoingTray) => void;
-  /** Whether Queue shows this section; null when it has no queue to pick. */
+  /** Whether Queue shows this section; null when Queue is not on the page. */
   selected: boolean | null;
   onSelect: (row: ViewInstance | null) => void;
+  onRow: (row: ViewInstance) => void;
 }) {
   const { t } = useTranslation();
   const nobody = section.people === 0;
+  const counted = countsSection(section);
   const row = useRef<ViewInstance | null>(null);
   const title = (
     <Text size={16} weight="semibold">
-      {t('service.room.sectionLine', {
-        section: section.name,
-        people: nobody
-          ? t('service.going.nobodyOnIt')
-          : t('service.going.people', { count: section.people }),
-      })}
+      {nobody
+        ? section.name
+        : t('service.room.sectionLine', {
+            section: section.name,
+            people: t('service.going.people', { count: section.people }),
+          })}
     </Text>
   );
 
@@ -509,7 +519,10 @@ function SectionRow({
         title
       ) : (
         <Pressable
-          ref={row}
+          ref={(node) => {
+            row.current = node;
+            if (node != null) onRow(node);
+          }}
           onPress={() => onSelect(row.current)}
           accessibilityRole="button"
           accessibilityLabel={t('service.queue.showSection', { section: section.name })}
@@ -525,29 +538,33 @@ function SectionRow({
           )}
         </Pressable>
       )}
-      <View style={styles.wrap}>
-        {nobody && <Chip word={t('service.going.nobodyOnIt')} glyph="userX" />}
-        {section.behind && <Chip word={t('service.room.behind')} glyph="behind" />}
-        <Text size={14} weight="medium" style={[styles.secondary, styles.number]}>
-          {t('service.going.servedOf', { served: section.served, due: section.due })}
-        </Text>
-        {section.leftEach != null && (
-          <Text
-            size={14}
-            weight="semibold"
-            accessible={false}
-            accessibilityElementsHidden
-            importantForAccessibility="no"
-          >
-            ·
-          </Text>
-        )}
-        {section.leftEach != null && (
-          <Text size={14} weight="semibold" style={styles.number}>
-            {t('service.going.leftEach', { count: section.leftEach })}
-          </Text>
-        )}
-      </View>
+      {(nobody || section.behind || counted) && (
+        <View style={styles.wrap} testID={`going.counts.${section.id}`}>
+          {nobody && <Chip word={t('service.going.nobodyOnIt')} glyph="userX" />}
+          {section.behind && <Chip word={t('service.room.behind')} glyph="behind" />}
+          {counted && (
+            <Text size={14} weight="medium" style={[styles.secondary, styles.number]}>
+              {t('service.going.servedOf', { served: section.served, due: section.due })}
+            </Text>
+          )}
+          {counted && section.leftEach != null && (
+            <Text
+              size={14}
+              weight="semibold"
+              accessible={false}
+              accessibilityElementsHidden
+              importantForAccessibility="no"
+            >
+              ·
+            </Text>
+          )}
+          {counted && section.leftEach != null && (
+            <Text size={14} weight="semibold" style={styles.number}>
+              {t('service.going.leftEach', { count: section.leftEach })}
+            </Text>
+          )}
+        </View>
+      )}
       {section.waiters.flatMap((waiter) =>
         waiter.trays.length === 0
           ? [
@@ -887,7 +904,9 @@ function GiveSheet({
   const section = paused == null ? null : goingSectionOf(read, paused.table);
   const sectionWord = section?.name ?? t('service.room.noSection');
   const candidates =
-    paused == null ? [] : giveCandidates(read, { table: paused.table, waiter: paused.waiter.id });
+    paused == null
+      ? []
+      : giveCandidates(read, { table: paused.table, waiter: paused.waiter?.id ?? null });
   const table = paused == null ? '' : nameOf(paused.table);
 
   const close = () => {
@@ -903,7 +922,7 @@ function GiveSheet({
     }
     setBusy(true);
     try {
-      await api.giveServiceTray(eventId, paused.tray, user, paused.waiter.id);
+      await api.giveServiceTray(eventId, paused.tray, user, paused.waiter?.id ?? '');
       setRefused(null);
       onGiven(t('service.going.saidGiven', { table, name }));
     } catch (error) {
@@ -929,9 +948,9 @@ function GiveSheet({
           </Text>
           <Text size={15} weight="medium" style={styles.secondary}>
             {t('service.going.giveLine', {
-              waiter: paused.waiter.name,
+              waiter: paused.waiter?.name ?? t('service.unnamed'),
               section: sectionWord,
-              lead: paused.pausedBy.name,
+              lead: paused.pausedBy?.name ?? t('service.unnamed'),
             })}
           </Text>
           {refused != null && (

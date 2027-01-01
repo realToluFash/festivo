@@ -233,6 +233,21 @@ final class SignInRulesTest extends ApiTestCase
     }
 
     #[Test]
+    public function aRetriedRenewalMeetsTheInactivityLimitLikeAnyRefresh(): void
+    {
+        $this->set(['inactivityTimeoutDays' => 7]);
+        $spent = $this->signedInToken('folake@ire.events');
+        $successor = Type\string()->coerce($this->refresh($spent, 'left-mid-load')['refreshToken'] ?? null);
+
+        self::mockTime('+8 days');
+        $body = $this->refresh($spent, 'left-mid-load');
+
+        self::assertSame(401, $this->statusCode(), Json\encode($body));
+        self::assertSame(ErrorCode::SessionTimedOut->type(), $body['type'] ?? null);
+        self::assertSame(ErrorCode::InvalidRefreshToken->type(), $this->refresh($successor)['type'] ?? null, 'the session ended, not only the request');
+    }
+
+    #[Test]
     public function aLimitSetLaterAppliesToSessionsAlreadyOpen(): void
     {
         $refreshToken = $this->signedInToken('folake@ire.events');
@@ -776,6 +791,20 @@ final class SignInRulesTest extends ApiTestCase
     }
 
     #[Test]
+    public function aRetriedRenewalMeetsThePasswordRuleLikeAnyRefresh(): void
+    {
+        $spent = $this->signedInToken('folake@ire.events');
+        $successor = Type\string()->coerce($this->refresh($spent, 'left-mid-load')['refreshToken'] ?? null);
+        $this->set(['providerOnly' => true]);
+
+        $body = $this->refresh($spent, 'left-mid-load');
+
+        self::assertSame(403, $this->statusCode(), Json\encode($body));
+        self::assertSame(ErrorCode::OAuthOnly->type(), $body['type'] ?? null);
+        self::assertSame(ErrorCode::InvalidRefreshToken->type(), $this->refresh($successor)['type'] ?? null, 'the session ended, not only the request');
+    }
+
+    #[Test]
     public function aSessionOpenedWithGoogleCarriesOnUnderTheRule(): void
     {
         $tokens = self::service(TokenIssuer::class)->issueFor($this->fresh($this->owner), null, IdentityProvider::Google);
@@ -928,9 +957,9 @@ final class SignInRulesTest extends ApiTestCase
     }
 
     /** @return array<string, mixed> */
-    private function refresh(#[SensitiveParameter] string $refreshToken): array
+    private function refresh(#[SensitiveParameter] string $refreshToken, ?string $renewal = null): array
     {
-        $this->client->request('POST', '/api/auth/refresh', server: ['CONTENT_TYPE' => 'application/json'], content: Json\encode(['refreshToken' => $refreshToken]));
+        $this->client->request('POST', '/api/auth/refresh', server: ['CONTENT_TYPE' => 'application/json'], content: Json\encode(['refreshToken' => $refreshToken, ...(null === $renewal ? [] : ['renewal' => $renewal])]));
 
         return $this->last();
     }

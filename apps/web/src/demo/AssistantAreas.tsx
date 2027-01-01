@@ -143,6 +143,14 @@ export const ASSISTANT_PAGES: readonly {
         name: DRAFT_STATE_NAMES[state],
       })),
       {
+        to: `/demo/events/${WEDDING}/messages?assistant=beside&state=countPending`,
+        name: 'beside, then Use this draft: Hasn’t replied is counted, then 25 guests (sc-203614)',
+      },
+      {
+        to: `/demo/events/${WEDDING}/messages?assistant=beside&state=countPendingNobody`,
+        name: 'beside, then Use this draft: Hasn’t replied is counted, then nobody (sc-203614)',
+      },
+      {
         to: `${AT(WEDDING)}?area=overview&draft=chipsReminder`,
         name: 'overview: Overview’s three chips, sc-3992’s two first, the reminder third',
       },

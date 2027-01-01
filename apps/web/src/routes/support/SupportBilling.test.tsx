@@ -84,6 +84,11 @@ const NO_OVERRIDES = {
   ended: [],
 };
 
+const UNLESS_GIVEN: Record<string, unknown> = {
+  overrides: NO_OVERRIDES,
+  cancellations: { purchases: [], cases: [] },
+};
+
 /** Answers each card from `cards`, and a change with its function; a card named in `failing` fails until `failing` drops it. */
 function answering(cards: Record<string, unknown>, failing = new Set<string>()) {
   const asked: string[] = [];
@@ -94,7 +99,7 @@ function answering(cards: Record<string, unknown>, failing = new Set<string>()) 
     if (!path.startsWith(prefix)) throw new TypeError('Failed to fetch');
     const card = path.slice(prefix.length).replace(/^\//u, '') || 'organisation';
     if (failing.has(card)) return json({ status: 500 }, 500);
-    const body = cards[card] ?? (card === 'overrides' ? NO_OVERRIDES : undefined);
+    const body = cards[card] ?? UNLESS_GIVEN[card];
     if (typeof body === 'function')
       return (body as Answer)(
         JSON.parse(typeof init?.body === 'string' ? init.body : '{}'),
@@ -114,6 +119,12 @@ function open(id = ORG) {
   render(<RouterProvider router={router} />);
 
   return router;
+}
+
+/** `fireEvent.click` leaves focus where it was; a browser puts it on the button, which a dialog returns it to. */
+function press(button: HTMLElement): void {
+  button.focus();
+  fireEvent.click(button);
 }
 
 function card(name: string): HTMLElement {
@@ -146,6 +157,7 @@ describe('Billing in the support console (sc-3952)', () => {
       'Billing account',
       'Payment rail',
       'Payments and invoices',
+      'Cancellations',
       'Usage',
       'Credits',
       'Held messages',
@@ -192,6 +204,113 @@ describe('Billing in the support console (sc-3952)', () => {
     expect(await within(subscription).findByText(/Solo.*Agency/u)).toBeTruthy();
   });
 
+  it.each([
+    ['solo', 'Solo', 'en', 'Subscription', 'Active', 'Monthly', /^2026-10-19, in force from /u],
+    ['agency', 'Agency', 'en', 'Subscription', 'Active', 'Monthly', /^2026-10-19, in force from /u],
+    ['solo', 'Solo', 'fr', 'Abonnement', 'Actif', 'Mensuelle', /^2026-10-19, en vigueur /u],
+    ['agency', 'Agency', 'fr', 'Abonnement', 'Actif', 'Mensuelle', /^2026-10-19, en vigueur /u],
+  ])(
+    'shows a subscription on %s as %s in %s (sc-205960)',
+    async (plan, name, locale, title, status, interval, version) => {
+      await i18next.changeLanguage(locale);
+      signedIn();
+      answering({ ...ENTERPRISE, subscription: { ...ENTERPRISE.subscription, plan } });
+      open();
+
+      const subscription = await screen.findByRole('region', { name: title });
+      expect(await within(subscription).findByText(name)).toBeTruthy();
+      expect(within(subscription).getByText(status)).toBeTruthy();
+      expect(within(subscription).getByText(interval)).toBeTruthy();
+      expect(within(subscription).getByText(version)).toBeTruthy();
+      expect(within(subscription).getByText(/14.*2026.*14.*2026/u)).toBeTruthy();
+    },
+  );
+
+  it.each([
+    ['solo', 'Solo'],
+    ['agency', 'Agency'],
+  ])(
+    'moves a subscription on %s to another plans version, keeping its plan and period (sc-205960)',
+    async (plan, name) => {
+      const on = '2026-10-19';
+      const to = '2027-01-04';
+      let subscription: Record<string, unknown> = {
+        ...ENTERPRISE.subscription,
+        plan,
+        history: [],
+      };
+      signedIn();
+      answering({
+        ...ENTERPRISE,
+        subscription: () => json(subscription),
+        'plans-versions': {
+          versions: [
+            { name: to, publishedAt: '2027-01-04T09:15:00Z', inForce: true, on: false },
+            { name: on, publishedAt: '2026-10-19T08:00:00Z', inForce: false, on: true },
+          ],
+        },
+        'plans-version': (body: unknown) => {
+          const { reason } = body as { reason: string };
+          subscription = {
+            ...subscription,
+            plansVersion: { name: to, effectiveFrom: '2027-01-04T00:00:00+00:00' },
+            history: [
+              {
+                id: 'move',
+                at: '2027-01-05T10:00:00Z',
+                kind: 'catalogue_version',
+                from: on,
+                to,
+                agent: { name: 'Ana Lima', reason },
+              },
+            ],
+          };
+
+          return new Response(null, { status: 204 });
+        },
+      });
+      open();
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Change plans version…' }));
+      const period = within(card('Subscription')).getByText(/14.*2026.*14.*2026/u).textContent;
+      const dialog = await screen.findByRole('dialog', { name: 'Change plans version' });
+      expect(await within(dialog).findByText('This subscription is on it')).toBeTruthy();
+      fireEvent.click(within(dialog).getAllByRole('radio')[0] as HTMLElement);
+      fireEvent.change(within(dialog).getByLabelText('Reason'), {
+        target: { value: 'Ticket 4311' },
+      });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Move' }));
+
+      expect(await screen.findByText(/^2027-01-04, in force from /u)).toBeTruthy();
+      const moved = within(card('Subscription'));
+      expect(moved.getByText(/^By Ana Lima · Reason: Ticket 4311/u)).toBeTruthy();
+      expect(moved.getByText(name)).toBeTruthy();
+      expect(moved.getByText(period ?? '')).toBeTruthy();
+    },
+  );
+
+  it('fails only Subscription on a plan it does not know, and recovers on Try again (sc-205960)', async () => {
+    let plan = 'platinum';
+    signedIn();
+    answering({
+      ...ENTERPRISE,
+      subscription: () => json({ ...ENTERPRISE.subscription, plan }),
+    });
+    open();
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('Subscription did not load.');
+    expect(screen.queryByRole('button', { name: 'Change plans version…' })).toBeNull();
+    expect(await within(card('Credits')).findByText('96 credits')).toBeTruthy();
+
+    plan = 'agency';
+    fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
+    expect(await within(card('Subscription')).findByText('Agency')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Change plans version…' })).toBeTruthy();
+    expect(within(card('Credits')).getByText('96 credits')).toBeTruthy();
+  });
+
   it('renders each long organisation name in one wrapping link to its Billing page', async () => {
     const others = [
       {
@@ -215,6 +334,31 @@ describe('Billing in the support console (sc-3952)', () => {
       expect(link.classList).toContain('is-wraps');
       expect(link.getAttribute('href')).toBe(`/support/organisations/${id}/billing`);
     }
+  });
+
+  it.each([
+    ['Hospitality and Events Collectives of Greater Manchester Ltd', 'en', 'This organisation'],
+    ['Hospitality and Events Collectives of Greater Manchester Ltd', 'fr', 'Cette organisation'],
+    ['OmotolaCelebrationsAndHospitalityLagosNG', 'en', 'This organisation'],
+    ['OmotolaCelebrationsAndHospitalityLagosNG', 'fr', 'Cette organisation'],
+  ])('runs the marker on from the name for %s in %s (sc-205961)', async (name, lang, words) => {
+    signedIn();
+    answering({
+      ...ENTERPRISE,
+      account: {
+        ...ENTERPRISE.account,
+        organisations: [
+          { id: ORG, name },
+          { id: 'org-other', name: 'Ìrè Events' },
+        ],
+      },
+    });
+    await i18next.changeLanguage(lang);
+    open();
+
+    const row = (await screen.findByText(words)).closest('li');
+    expect(row?.children).toHaveLength(1);
+    expect(row?.firstElementChild?.textContent).toBe(`${name} · ${words}`);
   });
 
   it('shows a Free organisation on manual with each empty card in one line', async () => {
@@ -268,17 +412,21 @@ describe('Billing in the support console (sc-3952)', () => {
     expect(asked.filter((path) => path.endsWith('/usage'))).toHaveLength(2);
   });
 
-  it('says the organisation was not found, and nothing else, for an id naming none', async () => {
+  it('says the organisation was not found under the staff header, and nothing else, for an id naming none', async () => {
     signedIn();
     vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
-      json({ ...NOT_FOUND, organisation: 'unknown' }, 404),
+      json({ ...NOT_FOUND, organisation: 'unknown', staff: 'Ana Lima' }, 404),
     );
     open('019a0000-0000-7000-8000-000000000000');
 
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Organisation not found' }),
     ).toBeTruthy();
+    expect(screen.getByText('Soirely Support')).toBeTruthy();
+    expect(screen.getByText('Staff only · Ana Lima, billing support')).toBeTruthy();
     expect(screen.queryAllByRole('heading', { level: 2 })).toHaveLength(0);
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+    expect(document.querySelector('.sb-org')).toBeNull();
   });
 
   it('shows the Not found page to anyone the API refuses, a customer or staff without the permission', async () => {
@@ -894,7 +1042,7 @@ describe('Credits in the support console (sc-147455)', () => {
       });
       const credit = card('Credits');
 
-      fireEvent.click(
+      press(
         within(credit).getByRole('button', {
           name: /^Credit back: WhatsApp · 312 messages, .+…$/u,
         }),
@@ -946,9 +1094,7 @@ describe('Credits in the support console (sc-147455)', () => {
         }),
       ).toBeTruthy();
 
-      fireEvent.click(
-        within(credit).getByRole('button', { name: 'Approve: Credit back · 524 credits…' }),
-      );
+      press(within(credit).getByRole('button', { name: 'Approve: Credit back · 524 credits…' }));
       const ask = await screen.findByRole('alertdialog', { name: 'Approve 524 credits?' });
       fireEvent.click(within(ask).getByRole('button', { name: 'Approve it' }));
 

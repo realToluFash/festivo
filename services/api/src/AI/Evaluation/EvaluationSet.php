@@ -70,6 +70,13 @@ final readonly class EvaluationSet
                     'called' => Type\optional(Type\bool()),
                     'locale' => Type\optional(Type\string()),
                 ])),
+                'floorPlan' => Type\optional(Type\shape([
+                    'file' => Type\non_empty_string(),
+                    'tables' => Type\positive_int(),
+                    'widthCm' => Type\positive_int(),
+                    'lengthCm' => Type\positive_int(),
+                    'real' => Type\bool(),
+                ])),
             ])),
         ]));
 
@@ -94,6 +101,13 @@ final readonly class EvaluationSet
                     $property['called'] ?? true,
                     $property['locale'] ?? null,
                 )),
+                isset($question['floorPlan']) ? new FloorPlanCase(
+                    $directory . '/' . $context->value . '/' . $question['floorPlan']['file'],
+                    $question['floorPlan']['tables'],
+                    $question['floorPlan']['widthCm'],
+                    $question['floorPlan']['lengthCm'],
+                    $question['floorPlan']['real'],
+                ) : null,
             )),
         );
     }

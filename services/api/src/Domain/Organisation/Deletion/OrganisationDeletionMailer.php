@@ -43,7 +43,7 @@ final readonly class OrganisationDeletionMailer
                 $this->userMailer->line('organisationDeleted.restore', $locale, ['{deadline}' => $this->userMailer->deadline(RestoreWindow::closesAt($at), $member, $locale)]),
                 '--',
                 $this->userMailer->line('organisationDeleted.footer', $locale, $named),
-            ], $named);
+            ], $named, naming: [$by]);
         }
     }
 }

@@ -293,12 +293,21 @@ final readonly class SeatingPlanEditor
         $this->published($event, $plan);
     }
 
-    /** Named "Table {n}" in the creator's language with the next free number, at the room's centre or the nearest free floor to it. */
-    public function addTable(Event $event, SeatingPlan $plan, User $by, TableShape $shape): SeatingTable
+    /**
+     * Named "Table {n}" in the creator's language with the next free number, where it was put if it fits in the room there, over another item too; or else at the room's centre or the nearest free floor to it.
+     *
+     * @param array{xCm: int, yCm: int}|null $at
+     */
+    public function addTable(Event $event, SeatingPlan $plan, User $by, TableShape $shape, ?array $at = null): SeatingTable
     {
-        $table = $this->locked($plan, function () use ($plan, $by, $shape): SeatingTable {
+        $table = $this->locked($plan, function () use ($plan, $by, $shape, $at): SeatingTable {
             $tables = $this->seatingTableRepository->findInPlan($plan);
             $table = $this->newTable($plan, $tables, $shape, Math\div($plan->getWidthCm(), 2), Math\div($plan->getLengthCm(), 2), $by);
+
+            if (null !== $at && FloorGeometry::inside(FloorGeometry::bounds($table, $at['xCm'], $at['yCm']), $plan->getWidthCm(), $plan->getLengthCm())) {
+                $table->moveTo($at['xCm'], $at['yCm']);
+            }
+
             $this->auditor->record(self::TABLE_ADDED, 'SeatingTable', $table->getId(), Actor::User, $by->getId(), $by->getName(), Auditor::diff([], self::tableRecorded($table)));
 
             return $table;
@@ -1055,7 +1064,7 @@ final readonly class SeatingPlanEditor
         $rotation = $fields['rotation'] ?? $feature->getRotation();
 
         try {
-            $this->seatingRules->featureLayout($widthCm, $lengthCm, $rotation, $plan, $system);
+            $this->seatingRules->featureLayout($widthCm, $lengthCm, $rotation, $plan->getWidthCm(), $plan->getLengthCm(), $system);
         } catch (ApiException $refused) {
             return self::under($path, $refused);
         }
@@ -1289,22 +1298,7 @@ final readonly class SeatingPlanEditor
      */
     private function nextTableName(array $tables): array
     {
-        $taken = Vec\map($tables, static fn (SeatingTable $table): string => $table->getNameKey());
-
-        $n = 1;
-
-        while (Iter\contains($taken, NameNormaliser::key($this->defaultTableName($n)))) {
-            ++$n;
-        }
-
-        $name = $this->defaultTableName($n);
-
-        return ['name' => $name, 'nameKey' => NameNormaliser::key($name)];
-    }
-
-    private function defaultTableName(int $n): string
-    {
-        return $this->translator->trans('seating.table_default_name', ['{n}' => $n]);
+        return $this->seatingRules->nextTableName(Vec\map($tables, static fn (SeatingTable $table): string => $table->getNameKey()));
     }
 
     private function sectionIn(SeatingPlan $plan, ?string $sectionId): ?SeatingSection
@@ -1533,7 +1527,7 @@ final readonly class SeatingPlanEditor
     }
 
     /** @return array<string, mixed> */
-    private static function tableRecorded(SeatingTable $table): array
+    public static function tableRecorded(SeatingTable $table): array
     {
         return [
             'name' => $table->getName(),

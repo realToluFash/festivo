@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { Fragment, type RefObject, useRef, useState } from 'react';
+import { Fragment, type ReactNode, type RefObject, useRef, useState } from 'react';
 import {
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -19,7 +20,9 @@ import { DemoOnly } from '../../steps/Lines.tsx';
 import { useLayout } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
+import { fresh as freshQueue, goOnline, select } from '../queue/QueueModel.ts';
 import { FlagLine, Glyph } from '../queue/QueueParts.tsx';
+import { QueueTitled, useQueue } from '../queue/QueueScreen.tsx';
 import {
   type Alert,
   EVENT,
@@ -36,12 +39,11 @@ import {
   nobodyElse,
   openGive,
   pause,
-  people,
+  queueOf,
   sectionName,
   seed,
   serviceStateOf,
   shownSummary,
-  waiterLine,
   waitersOn,
 } from './HowItsGoingModel.ts';
 import {
@@ -67,7 +69,16 @@ import {
   waitingWords,
 } from './RunOutModel.ts';
 import { Refusal, RunOutPanel } from './RunOutPanel.tsx';
+import {
+  type SectionWords,
+  type SectionsLang,
+  sectionWords,
+  sectionsLangOf,
+} from './SectionWords.ts';
+import { DESSERT_SINCE, countsQueue, countsSummary, hasDue } from './SectionCountsModel.ts';
 import { FireControls, ViewButtons } from './ServiceUprightParts.tsx';
+import { COURSES } from './ServiceFireModel.ts';
+import { BACK_SIZE, serviceBackOf, serviceBackSize } from './serviceBack.ts';
 import { GOING_ORDER } from './serviceUprightLayout.ts';
 import { FitTabBar, WholeTitle } from '../undoDock/UndoDock.tsx';
 import {
@@ -79,19 +90,27 @@ import {
   undoSizeOf,
 } from '../undoDock/undoDockRules.ts';
 
-/** ?size= stands in for the device's text size on the title and the tabs, ?lang=fr for their words (sc-126439, sc-135108). */
+/** ?size= stands in for the device's text size on the title, the tabs and the ‹, ?lang=fr for their words (sc-126439, sc-135108), and ?lang=es, fr or pt for the Sections card's (sc-223966). ?from=overview draws ‹ and the event page it opened from (sc-210803). */
 export function HowItsGoingRoute() {
-  const params = useLocalSearchParams<{ state?: string; size?: string; lang?: string }>();
+  const params = useLocalSearchParams<{
+    state?: string;
+    size?: string;
+    lang?: string;
+    from?: string;
+  }>();
   const state = serviceStateOf(params.state);
   const size = undoSizeOf(params.size);
   const language = tabLanguageOf(params.lang);
+  const sectionsIn = sectionsLangOf(params.lang);
 
   return (
     <ServiceLead
-      key={`${state}:${size}:${language}`}
+      key={`${state}:${size}:${sectionsIn}:${params.from ?? ''}`}
       start={state}
+      back={serviceBackOf(params.from, language)}
       size={size}
       language={language}
+      sectionsIn={sectionsIn}
     />
   );
 }
@@ -153,12 +172,16 @@ export function HowItsGoingInRoom({
 
 function ServiceLead({
   start,
+  back,
   size,
   language,
+  sectionsIn,
 }: {
   start: ReturnType<typeof serviceStateOf>;
+  back: string | null;
   size: ReturnType<typeof undoSizeOf>;
   language: TabLanguage;
+  sectionsIn: SectionsLang;
 }) {
   const insets = useSafeAreaInsets();
   const { fontScale } = useWindowDimensions();
@@ -172,6 +195,11 @@ function ServiceLead({
   const [tab, setTab] = useState<ServiceTab>(() => (seed(start).manage ? 'service' : 'next'));
   const [note, setNote] = useState<{ id: string; words: string } | null>(null);
   const [round, setRound] = useState(0);
+  const queue = useQueue(() => queueOf(start) ?? freshQueue());
+  const [queueOpen, setQueueOpen] = useState(false);
+  const queueOpener = useRef<ViewInstance | null>(null);
+  const hasQueue = queueOf(start) != null;
+  const phone = kind === 'phone';
   const opener = useRef<ViewInstance | null>(null);
   const runOpener = useRef<ViewInstance | null>(null);
   const can: Can = { online: s.online, manage: s.manage };
@@ -197,20 +225,49 @@ function ServiceLead({
     ? ['next', 'floor', 'service', ...(s.teamLanded ? (['team'] as const) : [])]
     : ['next', 'floor'];
   const shown = tabs.includes(tab) ? tab : (tabs[0] ?? 'next');
+  const titled = (
+    <QueueTitled s={queue.s} apply={queue.apply} phone={phone} controls={queue.controls} />
+  );
+  const sectionQueue: RowQueue = {
+    selected: phone && !queueOpen ? null : queue.s.selected,
+    onSelect: (id, row) => {
+      queueOpener.current = row;
+      queue.apply(select(queue.s, id));
+      setQueueOpen(true);
+    },
+    panel: phone ? null : titled,
+  };
   const strip = <Strip online={s.online} refused={s.give == null ? s.refused : ''} />;
 
   return (
     <View style={[styles.page, { paddingTop: insets.top }]}>
-      <ScrollView contentContainerStyle={styles.body}>
+      <ScrollView contentContainerStyle={[styles.body, kind === 'phone' && styles.bodyPhone]}>
         <Pressable
           onPress={goBack}
           accessibilityRole="button"
+          accessibilityLabel={back ?? 'Back'}
           style={styles.back}
           testID="service.back"
         >
-          <Text size={15} weight="semibold" style={shared.accent}>
-            Back
-          </Text>
+          {back == null ? (
+            <Text size={BACK_SIZE} weight="semibold" style={shared.accent}>
+              Back
+            </Text>
+          ) : (
+            <View style={styles.backTo}>
+              {['‹', back].map((part) => (
+                <Text
+                  key={part}
+                  size={serviceBackSize(size, Platform.OS, fontScale)}
+                  weight="semibold"
+                  allowFontScaling={false}
+                  style={shared.accent}
+                >
+                  {part}
+                </Text>
+              ))}
+            </View>
+          )}
         </Pressable>
         <View style={styles.header} onLayout={(e) => setTitleRoom(e.nativeEvent.layout.width)}>
           <WholeTitle
@@ -225,8 +282,13 @@ function ServiceLead({
           {!upright && strip}
           {shown === 'service' && s.started && (
             <FireControls
-              key={`${round}-${s.online}-${s.manage}`}
-              course="Mains"
+              key={`${round}-${s.online}-${s.manage}-${s.summary.course.name}`}
+              course={s.summary.course.name}
+              line={
+                s.summary.course.name === 'Dessert'
+                  ? { of: COURSES.length, since: DESSERT_SINCE }
+                  : undefined
+              }
               number={s.summary.earlier.length + 1}
               manage={s.manage}
               online={s.online}
@@ -260,6 +322,8 @@ function ServiceLead({
               opener={opener}
               wide={wide}
               onChoose={choose}
+              queue={hasQueue ? sectionQueue : null}
+              sectionsIn={sectionsIn}
             />
           ) : (
             <View style={shared.card}>
@@ -294,6 +358,7 @@ function ServiceLead({
             label="Start again"
             onPress={() => {
               setS(seed(start));
+              queue.setS(queueOf(start) ?? freshQueue());
               setNote(null);
               setRound((n) => n + 1);
             }}
@@ -301,14 +366,15 @@ function ServiceLead({
           />
           <SecondaryButton
             label={s.online ? 'Go offline' : 'Back online'}
-            onPress={() =>
+            onPress={() => {
               setS({
                 ...s,
                 online: !s.online,
                 refused: '',
                 runOut: s.runOut == null ? null : switchOnline(s.runOut, !s.online),
-              })
-            }
+              });
+              queue.setS(goOnline(queue.s, !s.online));
+            }}
             testID="service.demo.online"
           />
           <SecondaryButton
@@ -324,6 +390,16 @@ function ServiceLead({
             }}
             testID="service.demo.manage"
           />
+          {start === 'sectionServed' && s.summary.course.name === 'Mains' && (
+            <SecondaryButton
+              label="Everyone has had Mains, and the room moves to Dessert"
+              onPress={() => {
+                setS({ ...s, summary: countsSummary('Dessert') });
+                queue.setS(countsQueue('Dessert', queue.s));
+              }}
+              testID="service.demo.dessert"
+            />
+          )}
           {s.runOut?.runOut === true && (
             <SecondaryButton
               label="A guest arrives late and starts waiting"
@@ -343,6 +419,17 @@ function ServiceLead({
         scale={scale}
         language={language}
       />
+      {hasQueue && phone && (
+        <Sheet
+          open={queueOpen}
+          onClose={() => setQueueOpen(false)}
+          scrimLabel="Close the section"
+          opener={queueOpener}
+          testID="service.queue.sheet"
+        >
+          {titled}
+        </Sheet>
+      )}
       <GiveSheet s={s} apply={apply} opener={opener} setNote={setNote} />
       <RunOutPanel r={s.runOut} can={can} onChange={applyRunOut} opener={runOpener} />
     </View>
@@ -350,6 +437,13 @@ function ServiceLead({
 }
 
 type Note = { id: string; words: string } | null;
+
+/** The section Queue shows, as the product has it: beside Sections on a tablet on its side, under it upright, and on a phone a sheet the row opens. */
+interface RowQueue {
+  selected: Section['id'] | null;
+  onSelect: (id: Section['id'], row: ViewInstance | null) => void;
+  panel: ReactNode;
+}
 
 function Blocks({
   s,
@@ -359,6 +453,8 @@ function Blocks({
   opener,
   wide,
   onChoose,
+  queue = null,
+  sectionsIn = 'en',
 }: {
   s: ServiceState;
   apply: (next: ServiceState) => void;
@@ -367,20 +463,31 @@ function Blocks({
   opener: RefObject<ViewInstance | null>;
   wide: boolean;
   onChoose: (ref: ViewInstance | null) => void;
+  queue?: RowQueue | null;
+  sectionsIn?: SectionsLang;
 }) {
+  const words = sectionWords(sectionsIn);
   const sum = shownSummary(s);
   const runAlert = s.runOut == null ? null : alertOf(s.runOut);
   const course = <CourseBlock sum={sum} wide={wide} />;
   const sections = (
     <View style={shared.card}>
       <Text size={20} weight="bold" accessibilityRole="header">
-        Sections
+        {words.heading}
       </Text>
       <Text size={14} style={shared.secondary}>
-        Sections with nobody first, then the most left for each person.
+        {words.meta}
       </Text>
       {sum.sections.map((sec, i) => (
-        <SectionRow key={sec.id} s={s} sec={sec} first={i === 0} apply={apply} />
+        <SectionRow
+          key={sec.id}
+          s={s}
+          sec={sec}
+          first={i === 0}
+          apply={apply}
+          queue={queue}
+          words={words}
+        />
       ))}
     </View>
   );
@@ -483,7 +590,10 @@ function Blocks({
     return (
       <>
         {GOING_ORDER.map((b) => (
-          <Fragment key={b}>{parts[b]}</Fragment>
+          <Fragment key={b}>
+            {parts[b]}
+            {b === 'sections' && queue?.panel}
+          </Fragment>
         ))}
       </>
     );
@@ -497,6 +607,7 @@ function Blocks({
           {earlier}
         </View>
         <View style={styles.column} collapsable={false}>
+          {queue?.panel}
           {kitchen}
           {alerts}
         </View>
@@ -582,30 +693,65 @@ function SectionRow({
   sec,
   first,
   apply,
+  queue,
+  words,
 }: {
   s: ServiceState;
   sec: Section;
   first: boolean;
   apply: (next: ServiceState) => void;
+  queue: RowQueue | null;
+  words: SectionWords;
 }) {
+  const row = useRef<ViewInstance | null>(null);
   const ws = waitersOn(s.summary, sec.id);
+  const selected = queue?.selected === sec.id;
+  const title = (
+    <Text size={16} weight="semibold">
+      {words.title(sec.name, sec.people)}
+    </Text>
+  );
   return (
-    <View style={[styles.section, !first && shared.sep]} testID={`service.section.${sec.id}`}>
-      <Text size={16} weight="semibold">
-        {`${sec.name} · ${people(sec.people)}`}
-      </Text>
-      <View style={shared.wrap}>
-        {sec.people === 0 && <Chip word="Nobody on it" paths={PATHS.nobody} />}
-        {sec.behind && <Chip word="Behind" paths={PATHS.behind} />}
-        <Text size={14} weight="medium" style={[shared.secondary, styles.number]}>
-          {`${sec.served} of ${sec.due}`}
-        </Text>
-        {sec.people > 0 && (
-          <Text size={14} weight="semibold" style={styles.number}>
-            {` · ${sec.leftEach} left each`}
-          </Text>
-        )}
-      </View>
+    <View
+      style={[styles.section, !first && shared.sep, selected && styles.sectionOn]}
+      testID={`service.section.${sec.id}`}
+    >
+      {queue == null ? (
+        title
+      ) : (
+        <Pressable
+          ref={row}
+          onPress={() => queue.onSelect(sec.id, row.current)}
+          accessibilityRole="button"
+          accessibilityLabel={words.show(sec.name)}
+          accessibilityState={{ selected }}
+          style={({ pressed }) => [styles.select, pressed && styles.pressed]}
+          testID={`service.select.${sec.id}`}
+        >
+          {title}
+          {selected && (
+            <View style={shared.wrap}>
+              <Chip word={words.selected} paths={PATHS.check} />
+            </View>
+          )}
+        </Pressable>
+      )}
+      {(sec.people === 0 || sec.behind || hasDue(sec)) && (
+        <View style={shared.wrap}>
+          {sec.people === 0 && <Chip word={words.nobody} paths={PATHS.nobody} />}
+          {sec.behind && <Chip word={words.behind} paths={PATHS.behind} />}
+          {hasDue(sec) && (
+            <Text size={14} weight="medium" style={[shared.secondary, styles.number]}>
+              {words.served(sec.served, sec.due)}
+            </Text>
+          )}
+          {sec.people > 0 && hasDue(sec) && (
+            <Text size={14} weight="semibold" style={styles.number}>
+              {` · ${words.leftEach(sec.leftEach)}`}
+            </Text>
+          )}
+        </View>
+      )}
       {ws.map((w) => {
         const kind = lineKind(w);
         return (
@@ -615,18 +761,20 @@ function SectionRow({
             </View>
             <View style={[shared.grow, styles.waiterText]}>
               <Text size={14} weight="medium">
-                {waiterLine(w)}
+                {words.waiter(w)}
               </Text>
               {(w.asWell === sec.id || kind === 'paused') && (
                 <View style={shared.wrap}>
-                  {w.asWell === sec.id && <Chip word="As well" paths={PATHS.given} />}
-                  {kind === 'paused' && <Chip word="Paused" paths={PATHS.pause} tone="paused" />}
+                  {w.asWell === sec.id && <Chip word={words.asWell} paths={PATHS.given} />}
+                  {kind === 'paused' && (
+                    <Chip word={words.paused} paths={PATHS.pause} tone="paused" />
+                  )}
                 </View>
               )}
               {kind === 'started' && (
                 <TextAction
-                  label="Pause the tray"
-                  accessibilityLabel={`Pause ${w.name}’s tray for ${w.tray?.table ?? ''}`}
+                  label={words.pause}
+                  accessibilityLabel={words.pauseLabel(w.name, w.tray?.table ?? '')}
                   paths={PATHS.pause}
                   onPress={() => apply(pause(s, w.name))}
                   testID={`service.pause.${sec.id}.${w.name}`}
@@ -933,7 +1081,9 @@ function GiveSheet({
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: tokens.colorPage },
   body: { padding: tokens.spaceLg, gap: tokens.spaceMd, paddingBottom: tokens.spaceXl },
+  bodyPhone: { paddingTop: tokens.spaceSm, paddingHorizontal: tokens.spaceXl },
   back: { minHeight: tokens.sizeHit, justifyContent: 'center', alignSelf: 'flex-start' },
+  backTo: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXxs },
   header: { gap: tokens.spaceXs },
   kicker: { color: tokens.colorInkSecondary, letterSpacing: 0.6 },
   number: { fontVariant: ['tabular-nums'] },
@@ -968,6 +1118,15 @@ const styles = StyleSheet.create({
     borderColor: tokens.colorControlBorder,
   },
   section: { gap: 6, paddingVertical: 10 },
+  sectionOn: {
+    marginHorizontal: -10,
+    paddingHorizontal: 10,
+    borderRadius: tokens.radiusRow,
+    borderWidth: 2,
+    borderColor: tokens.colorAccent,
+    backgroundColor: tokens.colorAccentTint,
+  },
+  select: { gap: 6, minHeight: tokens.sizeHit, justifyContent: 'center' },
   waiter: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingTop: 4 },
   waiterText: { gap: 3 },
   kitchenHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },

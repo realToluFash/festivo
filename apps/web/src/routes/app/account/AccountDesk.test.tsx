@@ -704,6 +704,157 @@ describe('codes and proofs at a desk (sc-30411)', () => {
     expect(document.activeElement).toBe(field);
   });
 
+  describe('a number no code can reach (sc-201615)', () => {
+    const REFUSED = () => problem('phone_code_undeliverable', 422);
+    const numbers = () =>
+      screen
+        .getByRole('heading', { level: 2, name: 'Phone numbers' })
+        .closest('section') as HTMLElement;
+    const add = (country: string, number: string) => {
+      fireEvent.change(within(dialog()).getByRole('combobox'), { target: { value: country } });
+      fireEvent.change(within(dialog()).getByLabelText('Mobile number to add'), {
+        target: { value: number },
+      });
+      fireEvent.click(within(dialog()).getByRole('button', { name: 'Add' }));
+    };
+
+    it.each([
+      [ME.phoneNumbers, 'contacts.noTextSaved'],
+      [[], 'contacts.noTextFirst'],
+    ])('refuses it under the field, in place of the help', async (phoneNumbers, key) => {
+      answering({
+        'GET /api/auth/me': () => json({ ...ME, phoneNumbers }),
+        'POST /api/auth/phones': REFUSED,
+      });
+      open();
+      const opener = await screen.findByRole('button', { name: 'Add a phone number' });
+      opener.focus();
+      fireEvent.click(opener);
+      add('US', '202 555 0148');
+
+      expect(
+        await within(dialog()).findByText(i18next.t(key, { country: 'the United States' })),
+      ).toBeDefined();
+      expect(within(dialog()).queryByText(/^We text a code to prove/)).toBeNull();
+      expect(document.activeElement).toBe(within(dialog()).getByLabelText('Mobile number to add'));
+      expect(within(numbers()).queryByText(/\+1/)).toBeNull();
+
+      fireEvent.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      await waitFor(() => expect(document.activeElement).toBe(opener));
+    });
+
+    function failedOnWhatsApp(answers: Parameters<typeof answering>[0] = {}): Sent[] {
+      const sent = answering({
+        'GET /api/auth/me': () => json({ ...ME, phoneNumbers: [...ME.phoneNumbers, NEW_PHONE] }),
+        'GET /api/auth/verify/phone/resend': () =>
+          json({
+            cooldownSeconds: 30,
+            codeState: 'live',
+            route: 'whatsapp',
+            textAvailable: false,
+            whatsAppFailed: true,
+          }),
+        ...answers,
+      });
+      open();
+
+      return sent;
+    }
+
+    it('says WhatsApp failed in the code dialog, and Cancel leaves the number Unverified', async () => {
+      failedOnWhatsApp();
+      fireEvent.click(await within(card()).findByRole('button', { name: 'Verify…' }));
+
+      const said = await within(dialog()).findByText(
+        i18next.t('verifyPhone.undelivered', { number: '+234 803 555 0199' }),
+      );
+      expect(said.closest('[role=status]')).not.toBeNull();
+      expect(within(dialog()).queryByRole('button', { name: 'Text it to me instead' })).toBeNull();
+      fireEvent.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
+
+      const row = within(numbers()).getByRole('button', { name: /803 555 0199/ });
+      expect(within(row).getByText('Unverified')).toBeDefined();
+      fireEvent.click(row);
+      expect(within(numbers()).getByRole('button', { name: 'Remove' })).toBeDefined();
+    });
+
+    it('replaces the failed number by id, keeping it while the new one is refused', async () => {
+      let refuses = true;
+      const sent = failedOnWhatsApp({
+        'POST /api/auth/phones': () =>
+          refuses
+            ? problem('phone_code_undeliverable', 422)
+            : json({ ...NEW_PHONE, id: 'p3', number: '+14165550134', countryCode: 'CA' }, 201),
+      });
+      fireEvent.click(await within(card()).findByRole('button', { name: 'Verify…' }));
+      fireEvent.click(
+        await within(dialog()).findByRole('button', { name: 'Use a different number' }),
+      );
+
+      const field = await within(dialog()).findByLabelText('Mobile number to add');
+      expect(field).toHaveProperty('value', '0803 555 0199');
+      expect(within(dialog()).getByRole('combobox')).toHaveProperty('value', 'NG');
+      add('US', '202 555 0148');
+      expect(
+        await within(dialog()).findByText(
+          i18next.t('contacts.noTextSaved', { country: 'the United States' }),
+        ),
+      ).toBeDefined();
+      expect(within(numbers()).getByText('+234 803 555 0199')).toBeDefined();
+
+      refuses = false;
+      add('CA', '416 555 0134');
+      expect(await within(card()).findByText(/^Added\. It is unverified until/)).toBeDefined();
+      expect(sent.filter((one) => one.call === 'POST /api/auth/phones').at(-1)?.body).toEqual({
+        countryCode: 'CA',
+        number: '416 555 0134',
+        replaces: 'p2',
+      });
+    });
+
+    it('closes the unchanged number without asking', async () => {
+      failedOnWhatsApp();
+      fireEvent.click(await within(card()).findByRole('button', { name: 'Verify…' }));
+      fireEvent.click(
+        await within(dialog()).findByRole('button', { name: 'Use a different number' }),
+      );
+      fireEvent.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
+
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+    });
+
+    it('keeps the code and its field once a stale text or a new code is refused', async () => {
+      answering({
+        'GET /api/auth/me': () => json({ ...ME, phoneNumbers: [...ME.phoneNumbers, NEW_PHONE] }),
+        'GET /api/auth/verify/phone/resend': () =>
+          json({ cooldownSeconds: 0, codeState: 'live', route: 'whatsapp' }),
+        'POST /api/auth/verify/phone/text-instead': REFUSED,
+        'POST /api/auth/verify/phone/resend': REFUSED,
+      });
+      open();
+      fireEvent.click(await within(card()).findByRole('button', { name: 'Verify…' }));
+      const field = await within(dialog()).findByLabelText('Code from WhatsApp');
+      fireEvent.change(field, { target: { value: '482' } });
+      const text = within(dialog()).getByRole('button', { name: 'Text it to me instead' });
+      text.focus();
+      fireEvent.click(text);
+
+      expect(await within(dialog()).findByText(i18next.t('verifyPhone.textRefused'))).toBeDefined();
+      expect(within(dialog()).queryByRole('button', { name: 'Text it to me instead' })).toBeNull();
+      expect(document.activeElement).toBe(field);
+
+      fireEvent.click(within(dialog()).getByRole('button', { name: 'Send a new code' }));
+      expect(
+        await within(dialog()).findByText(i18next.t('verifyPhone.resendRefused')),
+      ).toBeDefined();
+      expect(field).toHaveProperty('value', '482');
+      expect(within(dialog()).getByRole('button', { name: 'Send a new code' })).toBeDefined();
+    });
+  });
+
   it('sends one new code for two quick presses, and keeps Send a new code when it fails', async () => {
     let answer: (response: Response) => void = () => {};
     const sent = answering({
@@ -962,5 +1113,81 @@ describe('Your account’s language (sc-39509)', () => {
     expect(radio('Português').checked).toBe(true);
     expect(radio('Français').checked).toBe(false);
     expect(document.activeElement).toBe(radio('Português'));
+  });
+});
+
+const TO_DELETE = {
+  ways: { password: true, providers: [], sso: null, phone: null, email: 'folake@ire.events' },
+  twoFactor: null,
+  contact: 'f•••@ire.events',
+  canTell: true,
+  apple: 'not_linked',
+  member: true,
+  leads: true,
+  terms: true,
+  organisations: [],
+};
+const OWNED = {
+  id: 'org_1',
+  name: 'Ire Events',
+  events: 4,
+  guests: 512,
+  members: 8,
+  canTransfer: false,
+};
+
+describe('deleting the account from Your account (sc-206806)', () => {
+  it('asks for the password, then once more, and shows the receipt signed out', async () => {
+    const sent = answering({
+      'GET /api/account/deletion': () => json(TO_DELETE),
+      'POST /api/account/deletion/proof': () =>
+        json({ proof: 'p1', expiresAt: '2099-01-17T12:05:00Z' }),
+      'POST /api/account/deletion': () =>
+        json(
+          {
+            by: '2027-02-16',
+            contact: 'f•••@ire.events',
+            canTell: true,
+            apple: 'not_linked',
+            terms: true,
+          },
+          202,
+        ),
+    });
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete your account…' }));
+    fireEvent.change(
+      await within(await screen.findByRole('dialog')).findByLabelText('Your password'),
+      {
+        target: { value: 'a long password' },
+      },
+    );
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Continue' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete my account' }));
+
+    expect(
+      await screen.findByRole('heading', { name: 'Your account is being deleted' }),
+    ).toBeDefined();
+    expect(sent.find((one) => one.call === 'POST /api/account/deletion')?.body).toEqual({
+      proof: 'p1',
+      withoutApple: false,
+    });
+    await waitFor(() => expect(tokens.access()).toBeNull());
+  });
+
+  it('puts organisations they are the only owner of first, and never deletes past one', async () => {
+    const sent = answering({
+      'GET /api/account/deletion': () => json({ ...TO_DELETE, organisations: [OWNED] }),
+    });
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete your account…' }));
+
+    expect(await screen.findByText('Ire Events')).toBeDefined();
+    expect(screen.queryByRole('button', { name: /^Transfer ownership/u })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(
+      await screen.findByText('Transfer or delete Ire Events before you continue.'),
+    ).toBeDefined();
+    expect(sent.some((one) => one.call === 'POST /api/account/deletion')).toBe(false);
   });
 });

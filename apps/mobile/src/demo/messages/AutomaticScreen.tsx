@@ -50,7 +50,7 @@ import {
 import { SAMPLE_EVENT_ID } from './MessagesSample.ts';
 import { CreditsRowMark } from './CreditsBanners.tsx';
 import { CreditsMarks } from './CreditsWarning.ts';
-import { CUT, CopyCut, copyCutOf, cutDelivery, cutRow } from './CopyCut.ts';
+import { CUT, CopyCut, copyCutOf, cutDelivery, cutRow, plainOff } from './CopyCut.ts';
 import { TipLine } from './CopyCutParts.tsx';
 
 const REPLY_BY = '/demo/events/evt-draft-4?state=replyByEmpty' as Href;
@@ -305,18 +305,24 @@ function Row({
           {row.name}
         </Text>
         <View ref={switches[k]}>
-          <OnOffSwitch
-            on={row.shownOn}
-            words={{ on: AW.on, off: AW.off }}
-            label={row.name}
-            hint={[manage ? null : NO_SWITCH, row.when].filter(Boolean).join(' ')}
-            disabled={!row.live || !manage}
-            onChange={() => {
-              const next = press(s, k);
-              apply(next, next.confirm == null ? k : null);
-            }}
-            testID={`auto.switch.${k}`}
-          />
+          {plainOff(s, cut) ? (
+            <Text size={15} weight="semibold" style={styles.secondary} testID={`auto.off.${k}`}>
+              {AW.off}
+            </Text>
+          ) : (
+            <OnOffSwitch
+              on={row.shownOn}
+              words={{ on: AW.on, off: AW.off }}
+              label={row.name}
+              hint={[manage ? null : NO_SWITCH, row.when].filter(Boolean).join(' ')}
+              disabled={!row.live || !manage}
+              onChange={() => {
+                const next = press(s, k);
+                apply(next, next.confirm == null ? k : null);
+              }}
+              testID={`auto.switch.${k}`}
+            />
+          )}
         </View>
       </View>
       {cut ? (

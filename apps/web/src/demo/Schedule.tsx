@@ -1,3 +1,4 @@
+import i18next from 'i18next';
 import {
   type Dispatch,
   type DragEvent,
@@ -8,21 +9,21 @@ import {
   useRef,
   useState,
 } from 'react';
-import { Link, Navigate, useParams, useSearchParams } from 'react-router';
+import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router';
 
 import { Glyph } from '../components/Glyph.tsx';
 import { type Tell, TextAction } from '../components/SettingsParts.tsx';
 import { Toast } from '../components/Toast.tsx';
 import { DemoBell } from './DemoBell.tsx';
-import { AssistantButton, AssistantProvider } from './AssistantPanel.tsx';
-import { panelStateOf, startOf } from './assistantPanel.ts';
+import { AssistantAside, AssistantButton, AssistantProvider } from './AssistantPanel.tsx';
+import { AREA_NAMES, panelStateOf, startOf } from './assistantPanel.ts';
 import { RunAside } from './RunningOrder.tsx';
 import { runStart, runStateOf } from './runningOrder.ts';
 import { EventsShell } from './EventParts.tsx';
 import { EventSidebar } from './EventSidebar.tsx';
-import { EVENT_WORDS, type SampleEvent, sampleEvent } from './events.ts';
+import { EVENT_WORDS, type SampleEvent, sampleEvent, shownOf } from './events.ts';
 import { EventNotLoaded, KeptBox } from './KeptOffline.tsx';
-import { NW, nightAtUrl } from './night.ts';
+import { nightAtUrl } from './night.ts';
 import { type Kept, clockWords, tabNow, tabStartOf, useKept } from './tabKept.ts';
 import { Pill } from './GuestsParts.tsx';
 import { clockOfKitchen } from './kitchen.ts';
@@ -60,6 +61,7 @@ import {
   type Reader,
   type ScheduleStart,
   EARLIEST,
+  HOME_READER,
   LATEST,
   MAIN,
   MOST_ITEMS,
@@ -82,6 +84,7 @@ import {
   goneOf,
   headingLine,
   holderOf,
+  isNextDay,
   itemOf,
   itemsOn,
   lastsCell,
@@ -96,7 +99,10 @@ import {
   readerOf,
   restoredAt,
   scheduleStart,
+  ownerless,
   startsCell,
+  crumbWords,
+  tableWords,
   tablesOn,
   timeOf,
   trackOf,
@@ -111,8 +117,13 @@ import {
 import { RW as RUN_WORDS, runViewAt } from './runView.ts';
 import { SHOW_WORDS } from './roomScreen.ts';
 import { ShowOnScreen } from './ShowOnScreen.tsx';
-import { CUE_LINK_WORDS, ownersOf } from './cueLinks.ts';
-import { CueLinks } from './CueLinks.tsx';
+import { langOf } from './cueLinks.ts';
+import { ERASED_CLOCK } from './staffingErased.ts';
+import { RefusedPanel } from './SaveRefused.tsx';
+import { ScheduleLinks } from './ScheduleLinks.tsx';
+import type { Copied } from './StartSchedule.tsx';
+import { sampleCopy, startScheduleAt } from './startSchedule.ts';
+import { startWords } from './startScheduleWords.ts';
 import { useSwitcherStart } from './switcher.ts';
 import './guests.css';
 import './menu.css';
@@ -143,6 +154,13 @@ export function SchedulePage() {
   );
 }
 
+/** Opens on the first day that has a copied item, so the copy never lands on an empty day. */
+function withCopy(from: ScheduleStart, items: Item[]): ScheduleStart {
+  const day = from.days.find((one) => itemsOn(items, one).length > 0) ?? from.day;
+
+  return { ...from, items, day };
+}
+
 function ScheduleAt({
   id,
   raw,
@@ -158,17 +176,20 @@ function ScheduleAt({
   assistant: string | null;
 }) {
   const [event] = useState(() => sampleEvent(id));
+  const handed = (useLocation().state as Partial<Copied> | null)?.copied;
   const [run] = useState(() => {
     const one = runStateOf(assistant);
 
     return one == null ? null : runStart(one);
   });
   const [first] = useState(() => {
-    const base = scheduleStart(raw);
+    const from = scheduleStart(raw);
+    const base = from.copy === 'added' ? withCopy(from, handed ?? sampleCopy()) : from;
 
     return run == null ? base : { ...base, items: run.items, manage: run.manage };
   });
   const [items, setItems] = useState<Item[]>(first.items);
+  const [finished, setFinished] = useState(first.terminal === 'finished');
   const kept = useKept(
     id ?? '',
     'schedule',
@@ -176,19 +197,30 @@ function ScheduleAt({
     tabStartOf(raw, tab),
   );
 
+  useEffect(() => {
+    if (first.terminal !== 'finishing') return;
+    const finish = window.setTimeout(() => setFinished(true), FINISHES_AFTER_MS);
+
+    return () => window.clearTimeout(finish);
+  }, [first]);
+
   if (event == null) return <Navigate to="/demo/events" replace />;
   if (event.id !== SCHEDULE_EVENT)
     return <Navigate to={`/demo/events/${event.id}?area=schedule`} replace />;
   if (kept.offline && kept.asOf == null)
     return <EventNotLoaded id={event.id} onRetry={kept.retry} />;
 
+  const shown = endedAs(event, first.terminal === 'calledOff' ? 'calledOff' : finished);
+  const now = first.ownersErased || first.staleErased ? ERASED_CLOCK : clockOfKitchen();
+  const closed = ['finished', 'calledOff'].includes(shownOf(shown, now));
+
   const page = (
     <EventsShell
       renderSide={(tell, covered) => (
         <EventSidebar
-          event={event}
+          event={shown}
           area="schedule"
-          now={clockOfKitchen()}
+          now={now}
           tell={tell}
           inert={covered}
           waiting={waitingLine(keptInbox())}
@@ -196,7 +228,18 @@ function ScheduleAt({
       )}
       renderAside={
         run == null
-          ? undefined
+          ? first.running === true
+            ? (tell, covered) => (
+                <AssistantAside
+                  start={startOf('closed')}
+                  eventId={event.id}
+                  eventName={event.name}
+                  areaName={AREA_NAMES.schedule}
+                  tell={tell}
+                  inert={covered}
+                />
+              )
+            : undefined
           : (tell, covered) => (
               <RunAside
                 start={run}
@@ -211,13 +254,14 @@ function ScheduleAt({
     >
       {(tell) =>
         kept.offline && !kept.areaKept ? (
-          <ScheduleNotKept event={event} kept={kept} tell={tell} />
+          <ScheduleNotKept event={event} kept={kept} reader={reader} tell={tell} />
         ) : (
           <ScheduleView
             first={first}
             items={items}
             setItems={setItems}
-            event={event}
+            event={shown}
+            closed={closed}
             reader={reader}
             tell={tell}
             kept={kept}
@@ -227,12 +271,26 @@ function ScheduleAt({
     </EventsShell>
   );
 
-  return run == null ? (
-    page
-  ) : (
-    <AssistantProvider start={startOf(panelStateOf('empty'))}>{page}</AssistantProvider>
+  if (run == null && first.running !== true) return page;
+
+  return (
+    <AssistantProvider start={startOf(run == null ? 'closed' : panelStateOf('empty'))}>
+      {page}
+    </AssistantProvider>
   );
 }
+
+const FINISHES_AFTER_MS = 5000;
+
+function endedAs(event: SampleEvent, how: 'calledOff' | boolean): SampleEvent {
+  if (how === false) return event;
+  const concludedAt = how === 'calledOff' ? '2026-10-01T09:00:00Z' : event.endsAt;
+
+  return { ...event, status: 'ended', concludedAt };
+}
+
+/** The status is empty as the page opens, so what goes into it after is read out. */
+const SAY_AFTER_MS = 100;
 
 const FIELD_IDS: Record<Field, string> = {
   title: 'ro-title',
@@ -245,13 +303,33 @@ const FIELD_IDS: Record<Field, string> = {
 };
 
 /** The crumb row; on the night, once this tab has loaded it, with the switch back to the Run of show (sc-65646). */
-function ScheduleCrumbs({ event, tell }: { event: SampleEvent; tell: Tell }) {
+function ScheduleCrumbs({
+  event,
+  reader,
+  night,
+  tell,
+}: {
+  event: SampleEvent;
+  reader: Reader;
+  /** sc-220063: the running day at 320 px shows the switch without the Run of show loaded first, and comes back to itself. */
+  night: boolean;
+  tell: Tell;
+}) {
+  const words = crumbWords(reader.locale);
+  const [params] = useSearchParams();
+  const back = [
+    night && 'from=narrowNight',
+    (night || params.has('locale')) && `locale=${reader.locale}`,
+  ]
+    .filter(Boolean)
+    .join('&');
+
   return (
     <div className="ev-crumb-row ro-chrome">
-      <nav className="ev-crumb" aria-label="Breadcrumb">
+      <nav className="ev-crumb" aria-label={words.crumb}>
         <ol>
           <li className="ev-crumb-part">
-            <Link to="/demo/events">Events</Link>
+            <Link to="/demo/events">{words.events}</Link>
           </li>
           <li className="ev-crumb-part">
             <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
@@ -261,29 +339,41 @@ function ScheduleCrumbs({ event, tell }: { event: SampleEvent; tell: Tell }) {
           </li>
           <li className="ev-crumb-part" aria-current="page">
             <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
-            <span className="ev-crumb-name">{RW.title}</span>
+            <span className="ev-crumb-name">{words.title}</span>
           </li>
         </ol>
       </nav>
-      {tabNow().night != null && (
-        <nav className="nt-switch" aria-label="Schedule or run of show">
-          <span aria-current="page">{NW.schedule}</span>
-          <Link to={nightAtUrl()}>{NW.title}</Link>
+      {(night || tabNow().night != null) && (
+        <nav className="nt-switch" aria-label={words.views}>
+          <span aria-current="page">{words.title}</span>
+          <Link to={nightAtUrl(undefined, back)}>{words.run}</Link>
         </nav>
       )}
-      <AssistantButton />
-      <DemoBell tell={tell} />
+      <div className="ap-top">
+        <AssistantButton words={words.assistant} />
+        <DemoBell tell={tell} />
+      </div>
     </div>
   );
 }
 
 /** Offline, a Schedule this tab never loaded: the kept event under the box, and the area's own failure line. */
-function ScheduleNotKept({ event, kept, tell }: { event: SampleEvent; kept: Kept; tell: Tell }) {
+function ScheduleNotKept({
+  event,
+  kept,
+  reader,
+  tell,
+}: {
+  event: SampleEvent;
+  kept: Kept;
+  reader: Reader;
+  tell: Tell;
+}) {
   return (
     <div className="desk-page ev-page gs mn sn ro">
       <div className="ev-wide mn-page">
         <KeptBox kept={kept} />
-        <ScheduleCrumbs event={event} tell={tell} />
+        <ScheduleCrumbs event={event} reader={reader} night={false} tell={tell} />
         <header className="gs-top ro-chrome ro-top">
           <div className="mn-head">
             <h1 className="gs-title">{RW.title}</h1>
@@ -303,6 +393,7 @@ function ScheduleView({
   items,
   setItems,
   event,
+  closed,
   reader,
   tell,
   kept,
@@ -312,6 +403,8 @@ function ScheduleView({
   items: Item[];
   setItems: Dispatch<SetStateAction<Item[]>>;
   event: SampleEvent;
+  /** Finished or called off: every shared link has stopped, so Schedule links goes too (sc-212706). */
+  closed: boolean;
   reader: Reader;
   tell: Tell;
   kept: Kept;
@@ -360,6 +453,8 @@ function ScheduleView({
   const [undoOffline, setUndoOffline] = useState(first.undoOffline);
   const [notUndone, setNotUndone] = useState<NotUndone | null>(null);
   const [marks, setMarks] = useState(first.marks);
+  const [ownersErased, setOwnersErased] = useState(first.ownersErased);
+  const [refused, setRefused] = useState(false);
   const clock = first.clock;
   const [dragging, setDragging] = useState<string | null>(null);
   const [dropAt, setDropAt] = useState<string | null>(null);
@@ -368,6 +463,8 @@ function ScheduleView({
   const focusAfter = useRef<string | null>(null);
   const added = useRef(0);
   const manage = first.manage;
+  const acts = manage && !refused;
+  const copyWords = startWords(reader.locale);
   const days = first.days;
 
   useEffect(() => {
@@ -393,6 +490,22 @@ function ScheduleView({
     const there = document.getElementById(at);
     (first.focus === 'dismiss' ? there?.querySelector('button') : there)?.focus();
   }, [first]);
+
+  useEffect(() => {
+    if (closed && cues != null) document.getElementById(SCHEDULE_TITLE)?.focus();
+  }, [closed, cues]);
+
+  useEffect(() => {
+    if (first.copy == null) return;
+    document.getElementById(first.copy === 'added' ? SCHEDULE_TITLE : 'ro-copy-refused')?.focus();
+    if (first.copy === 'refused') return;
+    const say = window.setTimeout(
+      () => setSaid(startWords(reader.locale).added(first.items.length)),
+      SAY_AFTER_MS,
+    );
+
+    return () => window.clearTimeout(say);
+  }, [first, reader.locale]);
 
   useEffect(() => {
     if (focusAfter.current == null) return;
@@ -625,6 +738,13 @@ function ScheduleView({
       focusAfter.current = FIELD_IDS[wrong];
       return;
     }
+    if (first.staleErased && !ownersErased) {
+      if (form.owner.trim() !== '') {
+        setRefused(true);
+        return;
+      }
+      readErased();
+    }
     if (stale && first.conflict != null) {
       setConflict(first.conflict);
       focusAfter.current = 'ro-conflict';
@@ -639,6 +759,18 @@ function ScheduleView({
       itemOf(`added-${added.current}`, form, formPlaces(items, form)),
       RW.added(form.title.trim()),
     );
+  }
+
+  /** The schedule as the API has it once its owners' names are gone. */
+  function readErased() {
+    setOwnersErased(true);
+    setItems(ownerless);
+  }
+
+  function closeRefused() {
+    setRefused(false);
+    readErased();
+    close(SCHEDULE_TITLE);
   }
 
   function useTheirs() {
@@ -722,7 +854,7 @@ function ScheduleView({
     >
       <div className="ev-wide mn-page">
         <KeptBox kept={kept} />
-        <ScheduleCrumbs event={event} tell={tell} />
+        <ScheduleCrumbs event={event} reader={reader} night={first.running === true} tell={tell} />
         <header className="gs-top ro-chrome ro-top">
           <div className="mn-head">
             <h1 id={SCHEDULE_TITLE} className="gs-title" tabIndex={-1}>
@@ -732,12 +864,15 @@ function ScheduleView({
             {clock != null && <p className="ro-demo-clock">{demoClock(timeOf(clock, reader))}</p>}
           </div>
           {items.length > 0 && (
-            <Link className="gs-pill is-secondary ro-run" to={runViewAt(undefined, !manage)}>
+            <Link
+              className="gs-pill is-secondary ro-run"
+              to={runViewAt(ownersErased ? 'ownersErased' : undefined, !manage)}
+            >
               <Glyph name="clock" size={17} weight={2.2} />
               {RUN_WORDS.openRun}
             </Link>
           )}
-          {manage && items.length > 0 && (
+          {acts && items.length > 0 && (
             <button
               id="ro-screens"
               type="button"
@@ -748,7 +883,7 @@ function ScheduleView({
               {SHOW_WORDS.open}
             </button>
           )}
-          {manage && ownersOf(items).length > 0 && (
+          {acts && !closed && items.length > 0 && (
             <button
               id="ro-cues"
               type="button"
@@ -756,10 +891,10 @@ function ScheduleView({
               onClick={() => setCues('list')}
             >
               <Glyph name="link" size={17} weight={2.2} />
-              {CUE_LINK_WORDS.open}
+              {i18next.getFixedT(langOf(reader.locale))('scheduleLinks.open')}
             </button>
           )}
-          {manage && (
+          {acts && (
             <button
               id="ro-add"
               type="button"
@@ -813,6 +948,17 @@ function ScheduleView({
             </>
           )}
         </p>
+        {first.copy === 'refused' && (
+          <div
+            id="ro-copy-refused"
+            className="sn-alert ro-gone ro-chrome"
+            role="alert"
+            tabIndex={-1}
+          >
+            <Glyph name="warn" size={18} weight={2.2} />
+            <p>{copyWords.filled}</p>
+          </div>
+        )}
         {notUndone != null && (
           <p id="ro-not-undone" className="ro-limit ro-unsaid ro-chrome" role="alert" tabIndex={-1}>
             <Broken />
@@ -866,7 +1012,22 @@ function ScheduleView({
                   {RW.empty}
                 </h2>
                 <p className="mn-sub">{RW.emptyLine}</p>
-                {manage && <Pill label={RW.addItem} primary onClick={openAdd} />}
+                {acts && (
+                  <div className="ro-empty-acts">
+                    <Pill label={RW.addItem} primary onClick={openAdd} />
+                    {items.length === 0 && first.earlier && (
+                      <Link
+                        className="gs-pill is-secondary"
+                        to={startScheduleAt(
+                          undefined,
+                          reader.locale === HOME_READER.locale ? '' : `locale=${reader.locale}`,
+                        )}
+                      >
+                        {copyWords.title}
+                      </Link>
+                    )}
+                  </div>
+                )}
               </section>
             ) : (
               <>
@@ -891,7 +1052,8 @@ function ScheduleView({
                     items={table.items}
                     day={day}
                     reader={reader}
-                    manage={manage}
+                    manage={acts}
+                    ownersErased={ownersErased}
                     courses={courses}
                     lit={editing?.id ?? null}
                     shown={table.place === shownPlace}
@@ -901,7 +1063,7 @@ function ScheduleView({
                       manage
                         ? {
                             mark: (one) => marks[one.id] ?? null,
-                            can: (one) => placesOf(one).length > 0,
+                            can: (one) => acts && placesOf(one).length > 0,
                             dragging,
                             dropAt,
                             dropWord:
@@ -932,13 +1094,21 @@ function ScheduleView({
               </>
             )}
           </div>
-          {manage && panel != null && form != null && (
+          {refused && (
+            <RefusedPanel
+              className="ro-refused"
+              title={editing == null ? RW.addItem : RW.editItem}
+              onClose={closeRefused}
+            />
+          )}
+          {manage && panel != null && form != null && !refused && (
             <ItemPanel
               items={items}
               form={form}
               editing={editing}
               errors={errors}
               reader={reader}
+              ownersErased={ownersErased}
               limit={limit}
               conflict={conflict}
               asking={asking}
@@ -995,10 +1165,11 @@ function ScheduleView({
           }}
         />
       )}
-      {cues != null && (
-        <CueLinks
+      {cues != null && !closed && (
+        <ScheduleLinks
           start={cues}
           items={items}
+          locale={reader.locale}
           onClose={() => {
             setCues(null);
             focusAfter.current = 'ro-cues';
@@ -1100,6 +1271,7 @@ function PlaceTable({
   day,
   reader,
   manage,
+  ownersErased,
   courses,
   lit,
   shown,
@@ -1112,6 +1284,7 @@ function PlaceTable({
   day: string;
   reader: Reader;
   manage: boolean;
+  ownersErased: boolean;
   courses: readonly Course[];
   lit: string | null;
   shown: boolean;
@@ -1120,6 +1293,7 @@ function PlaceTable({
   move: RowMove | null;
 }) {
   const id = placeHeadingId(place);
+  const words = tableWords(reader.locale);
   const over = (key: string) =>
     move == null
       ? {}
@@ -1154,25 +1328,26 @@ function PlaceTable({
         </h2>
         <p className="mn-sub ro-place-count">{RW.items(items.length)}</p>
       </div>
-      <div className="ro-fit">
+      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- it scrolls sideways, so a keyboard has to reach it (WCAG 2.2 §2.1.1). */}
+      <div className="ro-fit" tabIndex={0} role="group" aria-labelledby={id}>
         <table className="ro-table" aria-labelledby={id}>
           <thead>
             <tr className={move?.dropAt === 'start' ? 'is-drop' : undefined} {...over('start')}>
               {move != null && (
                 <th scope="col" className="ro-handle">
-                  <span className="visually-hidden">{MW.move}</span>
+                  <span className="visually-hidden">{words.move}</span>
                 </th>
               )}
               <th scope="col" className="ro-starts">
-                {RW.starts}
+                {words.starts}
                 {dropWords('start')}
               </th>
               <th scope="col" className="ro-wide ro-lasts">
-                {RW.lasts}
+                {words.lasts}
               </th>
-              <th scope="col">{RW.item}</th>
+              <th scope="col">{words.item}</th>
               <th scope="col" className="ro-wide ro-owner">
-                {RW.owner}
+                {ownersErased ? words.role : words.owner}
               </th>
             </tr>
           </thead>
@@ -1195,10 +1370,10 @@ function PlaceTable({
                 >
                   {move != null && (
                     <td className="ro-handle">
-                      <MoveCell one={one} move={move} />
+                      <MoveCell one={one} move={move} words={words} />
                     </td>
                   )}
-                  <td className="ro-starts">
+                  <td className={isNextDay(one, day) ? 'ro-starts is-next-day' : 'ro-starts'}>
                     {startsCell(one, day, reader)}
                     {dropWords(one.id)}
                   </td>
@@ -1220,25 +1395,25 @@ function PlaceTable({
                         )}
                         {course != null && (
                           <span className="ro-course" title={course.name}>
-                            {RW.courseTag(course.name)}
+                            {words.courseTag(course.name)}
                           </span>
                         )}
                       </span>
                       <span className="ro-under">
-                        <Words text={underLine(one)} />
+                        <Words text={underLine(one, ownersErased)} />
                       </span>
                       {(one.fixed || one.guests) && (
                         <span className="ro-pills">
                           {one.fixed && (
                             <span className="ro-pill">
                               <Glyph name="lock" size={13} weight={2.4} />
-                              {RW.fixed}
+                              {words.fixed}
                             </span>
                           )}
                           {one.guests && (
                             <span className="ro-pill">
                               <Glyph name="eye" size={13} weight={2.4} />
-                              {RW.shown}
+                              {words.shown}
                             </span>
                           )}
                         </span>
@@ -1246,8 +1421,13 @@ function PlaceTable({
                     </div>
                   </td>
                   <td className="ro-wide ro-owner">
-                    {one.owner == null ? (
-                      <span className="ro-quiet">{RW.noOwner}</span>
+                    {ownersErased ? (
+                      one.role
+                    ) : one.owner == null ? (
+                      <>
+                        <span className="ro-quiet">{RW.noOwner}</span>
+                        {one.role != null && <span className="ro-quiet">{one.role}</span>}
+                      </>
                     ) : (
                       <>
                         <span className="ro-owner-name">
@@ -1284,13 +1464,21 @@ interface RowMove {
 
 const MARK_GLYPH = { done: 'tick', running: 'clock', skipped: 'slash' } as const;
 
-function MoveCell({ one, move }: { one: Item; move: RowMove }) {
+function MoveCell({
+  one,
+  move,
+  words: { marks, move: word, moveOf },
+}: {
+  one: Item;
+  move: RowMove;
+  words: ReturnType<typeof tableWords>;
+}) {
   const mark = move.mark(one);
   if (mark != null)
     return (
       <span className="ro-mark">
         <Glyph name={MARK_GLYPH[mark]} size={14} weight={2.4} />
-        {MW.status[mark]}
+        {marks[mark]}
       </span>
     );
   if (!move.can(one)) return null;
@@ -1300,7 +1488,7 @@ function MoveCell({ one, move }: { one: Item; move: RowMove }) {
       id={`ro-grip-${one.id}`}
       type="button"
       className="ro-grip"
-      aria-label={MW.moveOf(one.title)}
+      aria-label={moveOf(one.title)}
       draggable
       onDragStart={(event) => {
         event.dataTransfer.effectAllowed = 'move';
@@ -1311,7 +1499,7 @@ function MoveCell({ one, move }: { one: Item; move: RowMove }) {
       onClick={() => move.onMove(one)}
     >
       <Glyph name="updown" size={15} weight={2.4} />
-      <span className="ro-grip-word">{MW.move}</span>
+      <span className="ro-grip-word">{word}</span>
     </button>
   );
 }
@@ -1336,6 +1524,7 @@ function ItemPanel({
   editing,
   errors,
   reader,
+  ownersErased,
   limit,
   conflict,
   asking,
@@ -1355,6 +1544,7 @@ function ItemPanel({
   editing: Item | null;
   errors: Errors;
   reader: Reader;
+  ownersErased: boolean;
   limit: boolean;
   conflict: Item | null;
   asking: boolean;
@@ -1551,14 +1741,16 @@ function ItemPanel({
             </p>
           )}
         </div>
-        <TextField
-          id="ro-owner"
-          label={RW.ownerLabel}
-          value={form.owner}
-          error={errors.owner}
-          optional
-          onChange={(owner) => onChange({ owner })}
-        />
+        {!ownersErased && (
+          <TextField
+            id="ro-owner"
+            label={RW.ownerLabel}
+            value={form.owner}
+            error={errors.owner}
+            optional
+            onChange={(owner) => onChange({ owner })}
+          />
+        )}
         <TextField
           id="ro-role"
           label={RW.role}
@@ -1569,7 +1761,7 @@ function ItemPanel({
         />
         <div className="desk-field">
           <label htmlFor="ro-note" className="desk-label gs-label">
-            {RW.note}
+            {ownersErased ? RW.noteAlone : RW.note}
             <Optional />
           </label>
           <div className={errors.note == null ? 'desk-box ro-area' : 'desk-box ro-area is-wrong'}>
@@ -1583,7 +1775,7 @@ function ItemPanel({
             />
           </div>
           <p id="ro-note-help" className="desk-help">
-            {RW.noteHelp(form.note.length)}
+            {ownersErased ? RW.noteAloneHelp(form.note.length) : RW.noteHelp(form.note.length)}
           </p>
           {errors.note != null && <Wrong id="ro-note-error">{errors.note}</Wrong>}
         </div>

@@ -28,17 +28,19 @@ describe('Send reminder from a guest’s details (sc-155983)', () => {
 
   it('opens a blank New message with that guest alone chosen', () => {
     expect(messages).toContain(
-      "setDraft({ ...NEW_DRAFT, written: { ...BLANK, to: { kind: 'chosen', ids: [remind] } } });",
+      "setDraft({ ...NEW_DRAFT, written: { ...BLANK, to: { kind: 'chosen', ids: [...remind] } } });",
     );
     expect(messages).toContain("setReminder({ at: 'draft' });");
   });
 
   it('goes back to the guest from a phone’s bar and an upright iPad’s top, saying Back', () => {
     expect(messages).toContain(
-      "const goesBack = pushes || (kind === 'tabletPortrait' && leavesReminder);",
+      "const goesBack = !forbidden && (pushes || (kind === 'tabletPortrait' && leavesReminder));",
     );
     expect(messages).toMatch(/leavesReminder\s*\? onLeaveReminder/);
-    expect(messages).toMatch(/leavesReminder \? 'focusedScreen\.back' : 'eventNav\.messages'/);
+    expect(messages).toMatch(
+      /\|\| leavesReminder\s*\? 'focusedScreen\.back'\s*: 'eventNav\.messages'/,
+    );
     expect(screen).toContain('opens={reminded ?? opensGuest}');
   });
 

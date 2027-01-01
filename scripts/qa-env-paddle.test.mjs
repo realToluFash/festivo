@@ -196,6 +196,8 @@ describe('paddleEvent', () => {
       payments: [
         {
           status: 'captured',
+          amount: '49000',
+          captured_at: '2026-12-02T10:00:00Z',
           method_details: { type: 'card', card: { last4: '4242', expiry_year: 2029 } },
         },
       ],

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Entity;
 
+use App\Doctrine\Interfaces\ServiceAttributionInterface;
 use App\Doctrine\Type\MillisecondDateTimeType;
 use DateTimeImmutable;
 use Doctrine\ORM\Mapping as ORM;
@@ -12,7 +13,7 @@ use Symfony\Component\Uid\Uuid;
 /** An event's service once Start service is pressed (sc-4009): the course the room is on and since when, and when it ended. */
 #[ORM\Entity]
 #[ORM\Table(name: 'service_runs')]
-class ServiceRun
+class ServiceRun implements ServiceAttributionInterface
 {
     #[ORM\Id]
     #[ORM\Column(type: 'uuid')]
@@ -104,5 +105,11 @@ class ServiceRun
     {
         $this->endedAt = $at;
         $this->endedBy = $by;
+    }
+
+    public function clearAttribution(): void
+    {
+        $this->startedBy = null;
+        $this->endedBy = null;
     }
 }

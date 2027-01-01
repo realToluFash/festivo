@@ -35,6 +35,7 @@ use App\Tests\Traits\OnboardsAccounts;
 use DateTimeImmutable;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use Psl\Dict;
 use Psl\Json;
 use Psl\Str;
@@ -68,7 +69,7 @@ final class PlanAndBillingTest extends ApiTestCase
         $this->signIn($this->owner);
 
         self::assertSame(
-            ['plan' => 'free', 'status' => 'active', 'invoiced' => false, 'interval' => null, 'price' => null, 'periodEnd' => null, 'timeZone' => 'Europe/London', 'onContract' => false, 'trial' => false, 'awaitsTerm' => false, 'selfServe' => false, 'sold' => true, 'movedFromAgency' => false, 'scheduled' => null],
+            ['plan' => 'free', 'status' => 'active', 'invoiced' => false, 'interval' => null, 'price' => null, 'periodEnd' => null, 'timeZone' => 'Europe/London', 'onContract' => false, 'trial' => false, 'awaitsTerm' => false, 'selfServe' => false, 'immediateCancellation' => null, 'sold' => true, 'movedFromAgency' => false, 'scheduled' => null],
             $this->read('plan'),
         );
 
@@ -108,11 +109,50 @@ final class PlanAndBillingTest extends ApiTestCase
         $this->signIn($this->owner);
 
         self::assertSame(
-            ['plan' => 'enterprise', 'status' => 'past_due', 'invoiced' => false, 'interval' => 'month', 'price' => ['amount' => $price->monthly, 'currency' => 'GBP'], 'periodEnd' => '2027-01-02T09:00:00+00:00', 'timeZone' => 'Europe/London', 'onContract' => false, 'trial' => false, 'awaitsTerm' => false, 'selfServe' => false, 'sold' => true, 'movedFromAgency' => false, 'scheduled' => null],
+            ['plan' => 'enterprise', 'status' => 'past_due', 'invoiced' => false, 'interval' => 'month', 'price' => ['amount' => $price->monthly, 'currency' => 'GBP'], 'periodEnd' => '2027-01-02T09:00:00+00:00', 'timeZone' => 'Europe/London', 'onContract' => false, 'trial' => false, 'awaitsTerm' => false, 'selfServe' => false, 'immediateCancellation' => null, 'sold' => true, 'movedFromAgency' => false, 'scheduled' => null],
             $this->read('plan'),
         );
         self::assertSame(['largest' => null, 'allowed' => 10_000, 'plan' => false], $this->read('usage')['peoplePerEvent']);
         self::assertSame(['used' => 0, 'allowed' => null], $this->read('usage')['liveEvents']);
+    }
+
+    #[Test]
+    #[TestWith([Plan::Solo, BillingInterval::Month, null])]
+    #[TestWith([Plan::Solo, BillingInterval::Year, null])]
+    #[TestWith([Plan::Agency, BillingInterval::Month, null])]
+    #[TestWith([Plan::Agency, BillingInterval::Year, null])]
+    #[TestWith([Plan::Solo, BillingInterval::Month, Plan::Free])]
+    #[TestWith([Plan::Agency, BillingInterval::Year, Plan::Solo])]
+    public function onlyTheBillingManagerReadsTheUndatedRouteWhenPurchaseEvidenceIsMissing(Plan $plan, BillingInterval $interval, ?Plan $scheduled): void
+    {
+        $version = self::service(CatalogueVersionRepository::class)->findOneByName(CataloguePart::Plans, '2026-12-16 solo and agency')
+            ?? self::fail('The Solo and Agency catalogue is missing.');
+        $periodEnd = new DateTimeImmutable(BillingInterval::Year === $interval ? '2027-12-17T09:00:00Z' : '2027-01-17T09:00:00Z');
+        self::service(SubscriptionChanger::class)->apply(
+            $this->subscription(),
+            new SubscriptionState(
+                SubscriptionSource::Paddle,
+                'sub_paid',
+                $plan,
+                SubscriptionStatus::Active,
+                $periodEnd,
+                interval: $interval,
+                scheduledPlan: $scheduled,
+                scheduledAt: null === $scheduled ? null : $periodEnd,
+            ),
+            ChangedBy::provider('evt_paid', new DateTimeImmutable('2026-12-17T09:00:00Z')),
+            purchase: self::service(Catalogue::class)->plansVersion($version->getId()),
+        );
+        $admin = $this->member('admin@ire.events', SeededRole::Admin);
+        $this->signIn($this->owner);
+        $card = $this->read('plan');
+        self::assertSame($plan->value, $card['plan']);
+        self::assertSame($interval->value, $card['interval']);
+        self::assertSame(null === $scheduled ? null : ['plan' => $scheduled->value, 'at' => $periodEnd->format(\DATE_ATOM)], $card['scheduled']);
+        self::assertSame(['kind' => 'undated'], $card['immediateCancellation']);
+
+        $this->signIn($admin);
+        self::assertNull($this->read('plan')['immediateCancellation']);
     }
 
     #[Test]

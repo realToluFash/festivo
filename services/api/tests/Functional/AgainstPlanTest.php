@@ -67,6 +67,7 @@ final class AgainstPlanTest extends ApiTestCase
             'currency' => 'GBP',
             'entitled' => true,
             'planned' => '0.00',
+            'staffPayExcluded' => false,
             'committed' => '0.00',
             'paid' => '0.00',
             'outstanding' => '0.00',
@@ -169,7 +170,7 @@ final class AgainstPlanTest extends ApiTestCase
         $read = $this->read();
         $lines = Type\vec(Type\shape(['label' => Type\string(), 'quantity' => Type\mixed(), 'notPriced' => Type\bool()], true))->coerce($read['lines'] ?? null);
 
-        self::assertSame(['currency', 'entitled', 'confirmed', 'potential', 'perHead', 'notPriced', 'lines'], Vec\keys($read));
+        self::assertSame(['currency', 'entitled', 'confirmed', 'potential', 'perHead', 'notPriced', 'staffPayExcluded', 'lines'], Vec\keys($read));
         self::assertSame(
             [false, '3350.00', '3350.00', ['confirmed' => ['amount' => '335.00', 'heads' => 10], 'potential' => ['amount' => '335.00', 'heads' => 10]], 2],
             [$read['entitled'], $read['confirmed'], $read['potential'], $read['perHead'], $read['notPriced']],

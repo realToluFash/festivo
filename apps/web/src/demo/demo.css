@@ -256,7 +256,7 @@
 
   .demo-page-links {
     flex-wrap: wrap;
-    column-gap: var(--spaceXl);
+    gap: 0 var(--spaceXl);
   }
 
   .demo-page-links .demo-link,
@@ -310,6 +310,13 @@
   margin: 0;
   font: var(--typeTitlePage);
   letter-spacing: var(--typeTitlePageTracking);
+}
+
+@media (width <= 40rem) {
+  .demo-heading h1 {
+    font: var(--typeTitlePhone);
+    letter-spacing: var(--typeTitlePhoneTracking);
+  }
 }
 
 .demo-notice {
@@ -794,6 +801,10 @@
 
 .demo-asides > .demo-link {
   align-self: flex-start;
+}
+
+.demo-asides > .demo-aside .demo-link {
+  text-decoration: underline;
 }
 
 .demo-steps {

@@ -1,7 +1,7 @@
 import { usePreventRemove } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 
-import { holdLeaving, keptEditing, leaveThen, leaveWithoutAsking } from '../leaveHeld.ts';
+import { holdLeaving, keptEditing, leaveInFront, leaveThen } from '../leaveHeld.ts';
 
 export type LeaveAsk = {
   leave: () => void;
@@ -22,6 +22,7 @@ export function useLeaveAsk(
   const opening = useRef(openAsk);
   const closing = useRef(close);
   const inFlight = useRef(sending);
+  const letGo = useRef<(() => void) | null>(null);
   useEffect(() => {
     opening.current = openAsk;
     closing.current = close;
@@ -30,29 +31,26 @@ export function useLeaveAsk(
 
   const drop = usePreventRemove(changed, ({ repeat }) => leaveThen(repeat, undefined, true));
 
-  useEffect(
-    () =>
-      changed
-        ? holdLeaving(
-            (go) => {
-              pending.current = go;
-              opening.current();
-            },
-            drop,
-            () => closing.current(),
-            () => inFlight.current,
-          )
-        : undefined,
-    [changed, drop],
-  );
+  useEffect(() => {
+    if (!changed) return;
+    const release = holdLeaving(
+      (go) => {
+        pending.current = go;
+        opening.current();
+      },
+      drop,
+      () => closing.current(),
+      () => inFlight.current,
+    );
+    letGo.current = release;
 
-  const leave = useCallback(
-    () =>
-      leaveThen((discarding) => {
-        if (!discarding) closing.current();
-      }),
-    [],
-  );
+    return () => {
+      letGo.current = null;
+      release();
+    };
+  }, [changed, drop]);
+
+  const leave = useCallback(() => leaveInFront(letGo.current != null, () => closing.current()), []);
   const keep = useCallback(() => {
     pending.current = null;
     keptEditing();
@@ -64,9 +62,9 @@ export function useLeaveAsk(
   }, []);
   const release = useCallback(() => {
     pending.current = null;
-    if (changed) leaveWithoutAsking();
+    letGo.current?.();
     drop();
-  }, [changed, drop]);
+  }, [drop]);
 
   return useMemo(() => ({ leave, keep, discard, release }), [leave, keep, discard, release]);
 }

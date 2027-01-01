@@ -14,7 +14,7 @@ final readonly class PlanDifference
      * @param ?array{events: int, allowed: int}                                            $peopleOver   live or draft events holding more people than the lower plan allows
      * @param ?array{have: int, allowed: int}                                              $seatsOver
      * @param ?array{have: int, allowed: int}                                              $eventsFreed
-     * @param ?array{events: int, allowed: int}                                            $peopleFreed
+     * @param ?array{events: int, allowed: int, most: int}                                 $peopleFreed  most is what an event on the other plan can hold
      * @param ?array{have: int, allowed: int}                                              $seatsFreed
      * @param array{email: ?int, assistantDrafts: ?int, storageBytes: ?int, credits: ?int} $monthly      null is unlimited
      * @param array{email: ?int, assistantDrafts: ?int, storageBytes: ?int, credits: ?int} $monthlyWas

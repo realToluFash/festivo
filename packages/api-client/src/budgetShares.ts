@@ -62,7 +62,9 @@ export interface SharedLine {
   category: VendorCategory;
   basis: string;
   notPriced: boolean;
-  cost: SharePair;
+  /** Staff pay since erased (sc-206777): its cost is null, never 0. */
+  erased?: boolean;
+  cost: SharePair | null;
 }
 
 export type SharedCoverHow = 'one' | 'percent' | 'fixed' | 'rest';
@@ -70,15 +72,16 @@ export type SharedCoverHow = 'one' | 'percent' | 'fixed' | 'rest';
 export interface SharedCover {
   label: string;
   notPriced: boolean;
-  part: SharePair;
-  how: SharedCoverHow;
+  erased?: boolean;
+  part: SharePair | null;
+  how: SharedCoverHow | null;
   percent: string | null;
 }
 
 export interface SharedPayments {
   recorded: boolean;
   paid: string;
-  still: SharePair;
+  still: SharePair | null;
   next: { amount: string; vendor: string | null; dueOn: string } | null;
 }
 
@@ -90,7 +93,8 @@ export interface SharedBudget {
   updatedAt: string;
   heads: { coming: number; ifAllCome: number; stillToAnswer: number };
   days: number;
-  total: SharePair;
+  total: SharePair | null;
+  staffPayExcluded?: boolean;
   notPriced: number;
   perHead: { confirmed: string | null; potential: string | null } | null;
   category: VendorCategory | null;
@@ -135,6 +139,8 @@ function asPair(value: unknown): SharePair {
 
   return { confirmed: text(one.confirmed) || '0', potential: text(one.potential) || '0' };
 }
+
+const pairOrNull = (value: unknown): SharePair | null => (value == null ? null : asPair(value));
 
 export function asShareLink(value: unknown): ShareLink {
   const one = record(value);
@@ -191,7 +197,8 @@ function asLine(value: unknown): SharedLine | null {
     category,
     basis: text(one.basis),
     notPriced: one.notPriced === true,
-    cost: asPair(one.cost),
+    erased: one.erased === true,
+    cost: pairOrNull(one.cost),
   };
 }
 
@@ -202,8 +209,9 @@ function asCover(value: unknown): SharedCover {
   return {
     label: text(one.label),
     notPriced: one.notPriced === true,
-    part: asPair(one.part),
-    how: how ?? 'one',
+    erased: one.erased === true,
+    part: pairOrNull(one.part),
+    how: one.erased === true ? null : (how ?? 'one'),
     percent: how === 'percent' ? textOrNull(one.percent) : null,
   };
 }
@@ -216,7 +224,7 @@ function asPayments(value: unknown): SharedPayments | null {
   return {
     recorded: one.recorded === true,
     paid: text(one.paid) || '0',
-    still: asPair(one.still),
+    still: pairOrNull(one.still),
     next:
       typeof next.amount === 'string' && typeof next.dueOn === 'string'
         ? { amount: next.amount, vendor: textOrNull(next.vendor), dueOn: next.dueOn }
@@ -250,7 +258,8 @@ export function asSharedBudget(
       stillToAnswer: whole(heads.stillToAnswer),
     },
     days: whole(body.days),
-    total: asPair(body.total),
+    total: pairOrNull(body.total),
+    staffPayExcluded: body.staffPayExcluded === true,
     notPriced: whole(body.notPriced),
     perHead:
       perHead == null

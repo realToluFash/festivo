@@ -23,8 +23,8 @@ async function open(state?: string): Promise<void> {
 
 const mail = () => screen.getByRole('region', { name: 'The email in a desktop mail client' });
 const LONG =
-  'Chief Olusegun Adebayo-Williams and Dr. Funmilayo Adebayo-Williams: Golden Wedding Thanksgiving is on November 14, 2026, 17:00 at The Lancaster Ballroom, The Savoy.';
-const SHORT = 'Ada and Tunde: Our wedding is on November 14, 2026, 17:00 at The Savoy.';
+  'Chief Olusegun Adebayo-Williams and Dr. Funmilayo Adebayo-Williams: Golden Wedding Thanksgiving is on 14 November 2026, 17:00 at The Lancaster Ballroom, The Savoy.';
+const SHORT = 'Ada and Tunde: Our wedding is on 14 November 2026, 17:00 at The Savoy.';
 const LINK = ' Your details and check-in code: https://soirely.com/g/k3Vq9TzX2mLp8RwY4nB7cA';
 const TAP = ' Tap My page for your details and check-in code.';
 
@@ -33,16 +33,16 @@ describe('/demo/before-you-come (sc-4329)', () => {
     await open();
     const email = mail();
     expect(
-      within(email).getByText('Adaeze and Tobi’s wedding on Saturday, Dec 19: before you come'),
+      within(email).getByText('Adaeze and Tobi’s wedding on Saturday 19 Dec: before you come'),
     ).toBeTruthy();
     expect(within(email).getByText('The time, the venue and your check-in code.')).toBeTruthy();
     expect(within(email).getByText('Dear Kwame,')).toBeTruthy();
     expect(
       within(email).getByText(
-        'Adaeze and Tobi’s wedding is on Saturday, Dec 19. Here is everything you need on the day.',
+        'Adaeze and Tobi’s wedding is on Saturday 19 Dec. Here is everything you need on the day.',
       ),
     ).toBeTruthy();
-    expect(within(email).getByText('Saturday, Dec 19 at 16:00')).toBeTruthy();
+    expect(within(email).getByText('Saturday 19 Dec at 16:00')).toBeTruthy();
     expect(within(email).getByText('222 Marylebone Road, London NW1 6JQ')).toBeTruthy();
     expect(within(email).getByText('Open in maps')).toBeTruthy();
     expect(within(email).getByRole('heading', { name: 'Your table' })).toBeTruthy();
@@ -149,10 +149,10 @@ describe('/demo/before-you-come (sc-4329)', () => {
     expect(within(mail()).queryByRole('heading', { name: 'Your hosts still need:' })).toBeNull();
   });
 
-  it('counts the SMS at long names: GSM-7, 241 characters, 2 parts, with each language’s parts', async () => {
+  it('counts the SMS at long names: GSM-7, 240 characters, 2 parts, with each language’s parts', async () => {
     await open('smsLong');
     expect(screen.getByText(`${LONG}${LINK}`)).toBeTruthy();
-    expect(screen.getByText('SMS · 2 parts · GSM-7 · 241 characters')).toBeTruthy();
+    expect(screen.getByText('SMS · 2 parts · GSM-7 · 240 characters')).toBeTruthy();
     const parts = screen.getByRole('table');
     const row = (language: string) =>
       within(parts).getByRole('rowheader', { name: language }).parentElement?.textContent;
@@ -161,10 +161,10 @@ describe('/demo/before-you-come (sc-4329)', () => {
     expect(row('Portuguese')).toBe('PortugueseUCS-2 · 4 partsUCS-2 · 3 parts');
   });
 
-  it('counts the SMS at short names: 148 characters in 1 part', async () => {
+  it('counts the SMS at short names: 147 characters in 1 part', async () => {
     await open('smsShort');
     expect(screen.getByText(`${SHORT}${LINK}`)).toBeTruthy();
-    expect(screen.getByText('SMS · 1 part · GSM-7 · 148 characters')).toBeTruthy();
+    expect(screen.getByText('SMS · 1 part · GSM-7 · 147 characters')).toBeTruthy();
   });
 
   it('sends WhatsApp with no link in its words, and My page as its button', async () => {

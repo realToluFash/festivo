@@ -38,10 +38,17 @@ const preflight = (env, backupEnv, journalConfig = journal) => {
   return stdout.split('\n');
 };
 
-const rangesLines = (ranges) =>
-  preflight(`MAIL_WEBHOOK_ALLOWED_RANGES="${ranges}"\n`).filter((line) =>
-    line.includes('MAIL_WEBHOOK_ALLOWED_RANGES holds'),
-  );
+const SES_MAIL = {
+  MAILER_DSN: 'ses+api://AKIAEXAMPLE:abc%2Fdef%2B@default',
+  MAIL_EVENTS_TOPIC_ARN: 'arn:aws:sns:eu-west-1:123456789012:mail-events',
+  MAIL_INBOUND_TOPIC_ARN: 'arn:aws:sns:eu-west-1:123456789012:mail-inbound',
+};
+const mailLines = (changes = {}, extra = '') =>
+  preflight(
+    Object.entries({ ...SES_MAIL, ...changes })
+      .map(([key, value]) => `${key}=${value}\n`)
+      .join('') + extra,
+  ).filter((line) => /^FAIL {2}(MAILER_DSN|MAIL_\w+) (is not (SES|an)|and)|ok .* mail /.test(line));
 
 // deploy/preflight.sh searches the whole history once for each secret that is set, which alone
 // can pass vitest's five seconds.
@@ -98,6 +105,12 @@ describe('the pre-flight', { timeout: 60_000 }, () => {
       expect(offerLines('2027-05-16')).toEqual([
         'ok    ENTERPRISE_OFFER_LAST_START is 2027-05-16: Pricing shows the Enterprise offer to that date',
       ]);
+    });
+
+    it('refuses to publish an offer date during Paddle review', () => {
+      expect(
+        preflight('PADDLE_REVIEW_PREVIEW=1\nENTERPRISE_OFFER_LAST_START=2027-05-16\n'),
+      ).toContain('FAIL  ENTERPRISE_OFFER_LAST_START must be empty during Paddle review preview');
     });
 
     it('refuses a value that is not a date, naming it', () => {
@@ -163,77 +176,32 @@ describe('the pre-flight', { timeout: 60_000 }, () => {
     expect(preflight('GUEST_COMPLAINT_KEY=\n')).toContain('FAIL  GUEST_COMPLAINT_KEY is not empty');
   });
 
-  it.each([
-    'not-a-range',
-    '10.0.0.0/33',
-    '300.1.2.3/32',
-    '3.4.5.0/',
-    '3.4.5.0/24/8',
-    '2600:1f18::/129',
-    '2600:zz::/32',
-  ])('refuses %s, which it cannot read', (range) => {
-    const lines = rangesLines(range);
-    expect(lines).toHaveLength(1);
-    expect(lines[0]).toMatch(/^FAIL/);
-    expect(lines[0]).toContain(range);
-  });
+  describe('the mail provider (sc-218916)', () => {
+    it('takes SES in Ireland, with both topics', () => {
+      expect(mailLines()).toEqual([
+        'ok    mail goes through, and is reported by, Amazon SES in eu-west-1',
+      ]);
+      expect(mailLines({ MAILER_DSN: `${SES_MAIL.MAILER_DSN}?region=eu-west-1` })[0]).toMatch(
+        /^ok/,
+      );
+    });
 
-  it.each([
-    '169.254.0.0/16',
-    '100.64.1.0/24',
-    '198.51.100.0/24',
-    '224.0.0.1',
-    '0.0.0.0/0',
-    '8.0.0.0/4',
-    '10.1.0.0/16',
-    '172.20.1.1',
-    '192.168.0.0/16',
-    '::1',
-    '::/0',
-    'fd00::/8',
-    'fe80::/10',
-    'ff02::1',
-    '::ffff:3.4.5.6',
-    '2001:db8::/32',
-  ])('refuses %s, which reaches addresses no internet caller comes from', (range) => {
-    const lines = rangesLines(`3.4.5.0/24, ${range}`);
-    expect(lines).toHaveLength(1);
-    expect(lines[0]).toMatch(/^FAIL/);
-    expect(lines[0]).toContain(range);
-    expect(lines[0]).not.toContain('3.4.5.0/24');
-  });
+    it.each([
+      ['MAILER_DSN', 'smtp://mailpit:1025'],
+      ['MAILER_DSN', 'postmark+api://token@default'],
+      ['MAILER_DSN', 'ses+api://AKIAEXAMPLE@default'],
+      ['MAILER_DSN', 'ses+api://AKIAEXAMPLE:secret@default?region=us-east-1'],
+      ['MAIL_EVENTS_TOPIC_ARN', 'arn:aws:sns:us-east-1:123456789012:mail-events'],
+      ['MAIL_INBOUND_TOPIC_ARN', 'arn:aws:sqs:eu-west-1:123456789012:mail-inbound'],
+    ])('refuses %s=%s in production', (key, value) => {
+      expect(mailLines({ [key]: value })).toEqual([expect.stringContaining(`FAIL  ${key} is not`)]);
+    });
 
-  it('names every refused item in one line', () => {
-    const lines = rangesLines('not-a-range, 3.4.5.0/24, fd00::/8, 10.1.0.0/16');
-    expect(lines).toHaveLength(1);
-    expect(lines[0]).toMatch(/^FAIL .*not-a-range fd00::\/8 10\.1\.0\.0\/16/);
-  });
-
-  it.each([',', ', ,'])('refuses %j, which holds no item', (ranges) => {
-    expect(rangesLines(ranges)).toEqual([expect.stringMatching(/^FAIL/)]);
-  });
-
-  it.each([
-    '3.4.5.0/24',
-    '3.4.5.6',
-    '3.4.5.6/24',
-    '3.4.5.0/24, 52.1.0.0/16',
-    '172.32.0.0/16',
-    '2600:1f18::/32',
-    '2a00:1450::/32',
-    ' 3.4.5.0/24 , 2600:1f18::/32 ',
-    '3.4.5.0/24,',
-  ])('accepts %j', (ranges) => {
-    expect(rangesLines(ranges)).toEqual([expect.stringMatching(/^ok/)]);
-  });
-
-  it.each([
-    ['MAIL_WEBHOOK_SECRET', 'postmark:development-webhook-secret'],
-    ['MAIL_INBOUND_SECRET', 'postmark:development-inbound-secret'],
-  ])('fails %s left at the value the repository carries', (key, value) => {
-    expect(preflight(`${key}=${value}\n`)).toContain(
-      `FAIL  ${key} appears in the repository's history: generate a fresh one`,
-    );
+    it('refuses one topic for both webhooks', () => {
+      expect(mailLines({ MAIL_INBOUND_TOPIC_ARN: SES_MAIL.MAIL_EVENTS_TOPIC_ARN })).toEqual([
+        'FAIL  MAIL_EVENTS_TOPIC_ARN and MAIL_INBOUND_TOPIC_ARN are the same topic',
+      ]);
+    });
   });
 
   describe('the QA mark (sc-127942)', () => {
@@ -246,7 +214,7 @@ describe('the pre-flight', { timeout: 60_000 }, () => {
       'WHATSAPP_BUSINESS_ACCOUNT_ID',
       'STORAGE_KEY',
       'ASSISTANT_API_KEY',
-      'MAIL_WEBHOOK_SECRET',
+      'MAIL_EVENTS_TOPIC_ARN',
       'OAUTH_GOOGLE_WEB_CLIENT_ID',
       'OAUTH_APPLE_WEB_PRIVATE_KEY',
     ];
@@ -285,7 +253,7 @@ describe('the pre-flight', { timeout: 60_000 }, () => {
       expect(lines).toContain('ok    Google sign-in is off (QA)');
       expect(lines).toContain('ok    Apple sign-in is off (QA)');
       expect(lines).toContain('ok    assistant is off (QA)');
-      expect(lines).toContain('ok    mail webhook is off (QA)');
+      expect(lines).toContain('ok    mail provider is off (QA)');
     });
 
     it('does not say a channel is off while one of its keys is set', () => {
@@ -432,7 +400,13 @@ describe('the pre-flight', { timeout: 60_000 }, () => {
       PADDLE_CLIENT_TOKEN: 'live_token',
     };
     const env = (values) =>
-      Object.entries(values)
+      Object.entries({
+        PADDLE_REVIEW_PREVIEW: '0',
+        PADDLE_REVIEW_ACCOUNT_IDS: '',
+        PUBLIC_EUR_PRICES: '0',
+        PADDLE_CHECKOUT_ENABLED: '0',
+        ...values,
+      })
         .map(([key, value]) => `${key}=${value}\n`)
         .join('');
     const fails = (lines) =>
@@ -493,7 +467,7 @@ describe('the pre-flight', { timeout: 60_000 }, () => {
     });
 
     it('names each key a deploy without Paddle keys lacks', () => {
-      expect(fails(preflight('APP_HOST=x\n'))).toEqual(
+      expect(fails(preflight(env({ APP_HOST: 'x' })))).toEqual(
         paddleKeys.map((key) => `FAIL  ${key} is set`),
       );
     });

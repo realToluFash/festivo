@@ -7,7 +7,6 @@ import {
   MW,
   REASONS_UNREACHED,
   changed,
-  earlierReachLine,
   emailBounced,
   filled,
   isQuiet,
@@ -554,15 +553,6 @@ describe('Who it reached, a message sent on their page only (sc-3966, pm 14 Dec)
     expect(lines(resent, 'tomas')).toEqual(['On their page only']);
     expect(resent.balance).toBe(pageOnly.balance);
     expect(whoIn(seedOf('sentPageOnlyResent'))).toEqual(whoIn(resent));
-  });
-
-  it('keeps Reached 0 of 96 in its line once another message follows it, and no seen by', () => {
-    const [out] = outsIn(pageOnly, 'new');
-    const [reached] = outsIn(seedOf('sentReached'), 'new');
-    if (out == null || reached == null) throw new Error('no message');
-
-    expect(earlierReachLine(out, GROUPS)).toBe('Reached 0 of 96');
-    expect(earlierReachLine(reached, GROUPS)).toBe('Reached 94 of 96 · seen by 3 on their page');
   });
 
   it('charges a resend by WhatsApp its credits, and holds it with none', () => {

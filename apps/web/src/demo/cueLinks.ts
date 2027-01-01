@@ -71,11 +71,11 @@ export function ownersOf(items: readonly Item[]): Owner[] {
   return [...owners.values()];
 }
 
-function doneAt(mark: Mark | undefined, at: string): boolean {
+export function doneAt(mark: Mark | undefined, at: string): boolean {
   return mark?.ended != null && mark.ended <= at;
 }
 
-function runningAt(mark: Mark | undefined, at: string): boolean {
+export function runningAt(mark: Mark | undefined, at: string): boolean {
   return mark != null && mark.started <= at && !doneAt(mark, at);
 }
 
@@ -137,7 +137,7 @@ export function cueTime(wall: string, lang: CueLang): string {
   return writtenTime(wall, LOCALES[lang]);
 }
 
-const LOCALES: Record<CueLang, string> = {
+export const LOCALES: Record<CueLang, string> = {
   en: 'en-GB',
   es: 'es-ES',
   fr: 'fr-FR',
@@ -242,39 +242,6 @@ export const CUE_WORDS: Record<CueLang, Words> = {
   },
 };
 
-export const CUE_LINK_WORDS = {
-  open: 'Cue links',
-  title: 'Cue links',
-  line: 'One link for each owner. They open it on their own phone, with no sign-in, and see only their own cues, at the times the event is running to.',
-  copy: 'Copy cue link',
-  preview: (name: string) => `Preview as ${name}`,
-  replace: 'Replace link',
-  close: 'Close',
-  copied: (name: string) => `Cue link for ${name} copied.`,
-  copyRefused: (name: string) =>
-    `Could not copy here. The link for ${name} is selected: press Ctrl+C or Command+C.`,
-  replaceTitle: (name: string) => `Replace the cue link for ${name}?`,
-  replaceBody:
-    'A phone showing the old link changes within a minute to say the link does not work, with nothing about the event on it. Copy the new link and send it again.',
-  keep: 'Keep this link',
-  replacedAt: (time: string) => `Replaced at ${time}. The old link shows nothing.`,
-  replacedSaid: (name: string) => `Cue link for ${name} replaced.`,
-  notReplaced: (name: string) =>
-    `The link for ${name} was not replaced, so the old link still works. Try again.`,
-  loading: 'Loading the cue links…',
-  notLoaded: 'The cue links did not load.',
-  tryAgain: 'Try again',
-} as const;
-
-export const PREVIEW_WORDS = {
-  badge: 'Preview',
-  line: (name: string) =>
-    `What ${name} sees on their cue link, in your language. Their phone shows it in theirs. Nothing here changes the event.`,
-  back: 'Back to the schedule',
-  loading: 'Loading the preview…',
-  notLoaded: 'The preview did not load.',
-} as const;
-
 export function slugOf(key: string): string {
   return key
     .normalize('NFD')
@@ -327,7 +294,7 @@ const AFTER_DINNER: Readonly<Record<string, Mark>> = {
   dinner: { started: '2026-11-06T17:41', ended: '2026-11-06T19:18' },
 };
 
-const AT_SPEECHES: Readonly<Record<string, Mark>> = {
+export const AT_SPEECHES: Readonly<Record<string, Mark>> = {
   ...AFTER_DINNER,
   speeches: { started: '2026-11-06T19:22' },
 };

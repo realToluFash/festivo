@@ -401,6 +401,13 @@ opens without it. A checkbox's or a chosen option's ✓ goes
 too, since its state is already read. A mark that is part of a control's name, such as
 **✓ Copied**, stays. (sc-10365, sc-10664, sc-10712)
 
+**On the app, a button drawn unseen, to be measured or held back, is also out of a
+keyboard's reach.** `pointerEvents` and `importantForAccessibility` do not do that: Tab
+still stops on it, with nothing on screen to show where focus is. On Android either
+disable it, or set both `accessible` and `focusable` to false. `focusable={false}` alone
+leaves it a Tab stop, because `Pressable` still sends `accessible`, which Android also
+reads as focusable. (sc-213753, sc-213938)
+
 Screen-reader focus on mobile, which fails silently — no test and no review sees it, only
 a TalkBack or VoiceOver pass:
 

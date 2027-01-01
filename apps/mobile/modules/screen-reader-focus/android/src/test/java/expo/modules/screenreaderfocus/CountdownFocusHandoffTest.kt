@@ -25,7 +25,7 @@ class CountdownFocusHandoffTest {
     override fun isShown() = true
   }
   private var focused: View? = null
-  private val handoff = CountdownFocusHandoff()
+  private val handoff = CountdownFocusHandoff(ArrivalFocusGuard { null })
   private val confirm = node("confirm")
   private val row = node("counting row")
 
@@ -44,6 +44,72 @@ class CountdownFocusHandoffTest {
 
     assertEquals(1, cancel.focusRequests)
     assertEquals(cancel, focused)
+  }
+
+  @Test
+  fun `a pushed conversation waits for its own arrival before moving to Cancel once`() {
+    handoff.watch(root, "send", "cancel", "bubble", waitForArrival = true)
+    val (cancel, bubble) = open()
+    handoff.arrive("previous-send")
+    mount {}
+    assertEquals(0, cancel.focusRequests)
+
+    focused = node("back to messages")
+    handoff.arrive("send")
+    handoff.arrive("send")
+    mount {}
+    assertEquals(1, cancel.focusRequests)
+    assertEquals(cancel, focused)
+
+    mount { root.removeView(cancel) }
+    assertEquals(1, bubble.focusRequests)
+    assertEquals(bubble, focused)
+  }
+
+  @Test
+  fun `arrival preserves focus on the countdown line and still hands off at zero`() {
+    handoff.watch(root, "send", "cancel", "bubble", waitForArrival = true)
+    val (cancel, bubble) = open()
+    val line = node("send.line")
+    focused = line
+
+    handoff.arrive("send")
+
+    assertEquals(0, cancel.focusRequests)
+    assertEquals(line, focused)
+
+    mount {
+      root.removeView(line)
+      root.removeView(cancel)
+    }
+    mount {}
+
+    assertEquals(1, bubble.focusRequests)
+    assertEquals(bubble, focused)
+  }
+
+  @Test
+  fun `arrival respects a focus move in the confirmation sheet before the send response`() {
+    handoff.watch(root, "send", "cancel", "bubble", waitForArrival = true)
+    focused = row
+    val (cancel, _) = open()
+
+    handoff.arrive("send")
+
+    assertEquals(0, cancel.focusRequests)
+    assertEquals(row, focused)
+  }
+
+  @Test
+  fun `arrival after Cancel has gone moves no focus`() {
+    handoff.watch(root, "send", "cancel", "bubble", waitForArrival = true)
+    val (cancel, bubble) = open()
+    mount { root.removeView(cancel) }
+
+    handoff.arrive("send")
+
+    assertEquals(0, cancel.focusRequests)
+    assertEquals(0, bubble.focusRequests)
   }
 
   @Test

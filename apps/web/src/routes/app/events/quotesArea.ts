@@ -212,6 +212,7 @@ export function lineLine(
   if (holder != null) return t('quotes.agreedIn', { vendor: holder });
   const category = t(`vendors.categories.${line.category}`);
   if (lineState(line) === 'notPriced') return t('quotes.notPricedLine', { category });
+  if (line.cost == null) return `${category} · ${t('budget.staffPayErased')}`;
   const low = minorMoney(line.cost.confirmed, line.currency, locale);
   const high = minorMoney(line.cost.potential, line.currency, locale);
 

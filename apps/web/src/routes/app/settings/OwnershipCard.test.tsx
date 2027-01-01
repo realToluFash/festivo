@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
+import { __setConfig, config } from '../../../config.ts';
 import { browser } from '../../../providerSignIn.ts';
 import { holdProof } from '../../../recentProof.ts';
 import { __setSessionState, switchOrganisation, type Session } from '../../../session.ts';
@@ -322,33 +323,47 @@ describe('Settings > General, ownership and leaving', () => {
     ).toBe('Transfer ownership');
   });
 
-  it('says a wrong password changed nothing', async () => {
-    signedIn();
-    answering({
-      'GET /api/orgs/org_1/members': () => json(MEMBERS),
-      'POST /api/auth/proof': () =>
-        json(
-          {
-            type: 'https://soirely.com/errors/invalid_credentials',
-            title: 'That is not your password.',
-            status: 401,
-          },
-          401,
-        ),
-    });
-    settings();
+  it.each([
+    {
+      preview: true,
+      words: 'The password is incorrect. Nothing was changed. Try again.',
+    },
+    {
+      preview: false,
+      words: 'That is not your password. Nothing was changed. Try again, or reset it by email.',
+    },
+  ])(
+    'says a wrong password changed nothing, in view with its field, preview $preview (sc-202137)',
+    async (site) => {
+      const tested = config();
+      __setConfig({ ...tested, paddleReviewPreview: site.preview });
+      const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
+      try {
+        signedIn();
+        answering({
+          'GET /api/orgs/org_1/members': () => json(MEMBERS),
+          'POST /api/auth/proof': () => problem('invalid_credentials', 401),
+        });
+        settings();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Transfer ownership' }));
-    fireEvent.click(await screen.findByRole('radio', { name: /Bisi Adeyemi/ }));
-    fireEvent.change(screen.getByLabelText('Your password'), { target: { value: 'wrong' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Make Bisi Adeyemi the owner' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Transfer ownership' }));
+        fireEvent.click(await screen.findByRole('radio', { name: /Bisi Adeyemi/ }));
+        const password = screen.getByLabelText('Your password');
+        fireEvent.change(password, { target: { value: 'wrong' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Make Bisi Adeyemi the owner' }));
 
-    expect(
-      await screen.findByText(
-        'That is not your password. Nothing was changed. Try again, or reset it by email.',
-      ),
-    ).toBeDefined();
-  });
+        const line = await screen.findByText(site.words);
+        expect(
+          scrolled.mock.contexts.some(
+            (whole) => whole instanceof Element && whole.contains(line) && whole.contains(password),
+          ),
+        ).toBe(true);
+      } finally {
+        scrolled.mockRestore();
+        __setConfig(tested);
+      }
+    },
+  );
 
   it('holds an only owner who presses Leave before the owners are counted, then tells them they are the only owner', async () => {
     signedIn();
@@ -488,6 +503,24 @@ describe('Settings > General, ownership and leaving', () => {
     expect(
       await screen.findByRole('heading', { name: 'You are not in an organisation' }),
     ).toBeDefined();
+  });
+
+  it.each([
+    ['the only owner', MEMBERS, true],
+    ['one of two owners', TWO_OWNERS, false],
+  ])('says to %s what ends a restore (sc-206806)', async (_who, members, told) => {
+    signedIn();
+    answering({
+      'GET /api/orgs/org_1/members': () => json(members),
+      'GET /api/orgs/org_1/deletion': () =>
+        json({ events: 5, guests: 1204, members: 9, restoreClosesAt: '', restoreCloses: 'then' }),
+    });
+    settings();
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete organisation…' }));
+    await screen.findByText(/^5 events, 1,204 guests/u);
+
+    const line = screen.queryByText(/support cannot restore this organisation/u);
+    expect(line != null).toBe(told);
   });
 
   it('states what deleting destroys and until when support can restore it', async () => {

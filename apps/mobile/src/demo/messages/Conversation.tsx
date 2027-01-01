@@ -9,7 +9,9 @@ import { Text, type TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { Avatar } from '../../components/SettingsParts.tsx';
 import { TextAction } from '../../components/Summary.tsx';
-import { BigButton, CancelAsk, CheckCard, ResendCheck } from './CheckCard.tsx';
+import { BigButton } from '../../components/messages/BigButton.tsx';
+import { UnsureStatus, useBesideSaid } from './UnsureStatus.tsx';
+import { CancelAsk, CheckCard, ResendCheck } from './CheckCard.tsx';
 import { sendWithout } from './CheckWaits.ts';
 import {
   AnswerBox,
@@ -22,6 +24,14 @@ import {
   ToHead,
 } from './Composers.tsx';
 import { HeldSentLine } from './HeldPage.tsx';
+import {
+  HELD_QUEUE_WORDS,
+  type HeldReport,
+  heldStepsOf,
+  shortcutShown,
+  stillHeldOf,
+  toldByOf,
+} from './HeldSent.ts';
 import { GroupTile } from './MessagesList.tsx';
 import {
   type Action,
@@ -29,10 +39,12 @@ import {
   type Messages,
   type NotSent,
   type Open,
+  type OwnOf,
   type ReachedOf,
   ANSWER_SECONDS,
   answeredOf,
-  answering,
+  heldAtCheck,
+  sendWaits,
   bubbleHeld,
   channelsWords,
   checkLine,
@@ -52,7 +64,13 @@ import {
   tellingBy,
   draftChip,
   followChip,
+  followChipLeft,
   followsUp,
+  matchedNobody,
+  earlierOf,
+  isOwn,
+  reachedOf,
+  writing,
 } from './MessagesModel.ts';
 import {
   type ResendTicks,
@@ -100,6 +118,8 @@ import { RefusedSave } from './RefusedSave.tsx';
 import { STW, caughtWholeLines, refusalOf } from './SoirelyStop.ts';
 import { StopNotice, StopRefusalLine } from './SoirelyStopParts.tsx';
 import { SW, pausedWaits, sayNobody, scheduledEnd } from './ScheduledSave.ts';
+import { cannotTextNote } from './CannotText.ts';
+import { CTW } from './CannotTextWords.ts';
 import { clockNote } from './Sms.ts';
 import { SMSW } from './SmsWords.ts';
 import { type Stopping, headOf, stoppedLine } from './StopWriting.ts';
@@ -176,7 +196,7 @@ export interface Talk {
   onInsert: () => void;
   onCaret: (at: number) => void;
   onWho: () => void;
-  onWhoSent: () => void;
+  onWhoSent: (of: OwnOf) => void;
   locale: string;
   onWhoInvited: () => void;
   onFollowUp: (base: ManyKey | null) => void;
@@ -197,6 +217,8 @@ export interface Talk {
   insetRef: Ref<TextHandle>;
   onActions: () => void;
   onLetAgain: (key: GuestKey) => void;
+  /** sc-203693: Waiting for credits, from the sent message that holds some of it. */
+  onHeldQueue: () => void;
 }
 
 export interface Parts {
@@ -688,6 +710,13 @@ export function Resend({ talk, of }: { talk: Talk; of: ReachedOf }) {
   );
 }
 
+/** The check for one of the hosts' own messages, always at the end of the conversation. */
+function ownResend(talk: Talk): ReactNode {
+  const of = reachedOf(talk.m);
+
+  return talk.m.resending && isOwn(of) ? <Resend talk={talk} of={of} /> : null;
+}
+
 function notSentWords(notSent: NotSent, locale: string): string {
   const offline = notSent.why === 'offline';
   if (notSent.at == null) return offline ? W.sendOffline : W.sendRefused;
@@ -761,23 +790,26 @@ function SentMessage({
   index?: number;
 }) {
   const result = resultOf(draft);
-  const pageOnly = isPageOnly({ draft }, 'draft');
+  const of = last || index == null ? 'draft' : earlierOf(draft, index);
   const retryRef = useRef<ViewInstance>(null);
   const cancelRef = useRef<ViewInstance>(null);
   useRetryAnswer(talk, draft, index, { retry: retryRef, cancel: cancelRef });
   useEarlierSaid(draft, !last && index != null);
-  const view = pageOnly && last && draft === talk.m.draft ? reachViewOf(talk.m, 'draft') : null;
+  useBesideSaid({
+    draft,
+    beside: !last && index != null,
+    locale: talk.locale,
+    refs: { cancel: cancelRef, retry: retryRef, head: talk.headRef },
+  });
+  const view = draft.step === 'sent' ? reachViewOf(talk.m, of) : null;
   const time = draft.step === 'sent' || !last || follow ? say.byAt(READER, draft.time) : draft.time;
-  const reached = say.reached(result.reached, result.count);
-  const reach =
-    last || draft.step === 'sending'
-      ? []
-      : [{ word: pageOnly ? reached : `${reached} · ${say.seenBy(result.seen)}` }];
   const held = last && bubbleHeld(talk.m, draft);
   const sendingCount = sendingReach(talk.m, draft);
-  const bits: Bit[] =
-    !held && (draft.step === 'sending' || draft.step === 'sent')
-      ? [{ word: W.onTheirPage, where: 'page' }, { word: time }, ...reach]
+  const nobody = matchedNobody(draft);
+  const bits: Bit[] = nobody
+    ? []
+    : !held && (draft.step === 'sending' || draft.step === 'sent')
+      ? [{ word: W.onTheirPage, where: 'page' }, { word: time }]
       : [{ word: draft.time }];
 
   return (
@@ -786,7 +818,8 @@ function SentMessage({
         subject={draft.subject}
         text={draft.body}
         bits={bits}
-        faded={draft.step === 'failed'}
+        greyed={nobody}
+        faded={draft.step === 'failed' || draft.unsure != null}
         settles={last && draft.step === 'sending'}
       />
       {last && draft.step === 'countdown' && !unconfirmedShown(draft) && (
@@ -801,7 +834,7 @@ function SentMessage({
           <SendingLine
             key={line.kind}
             {...(sendingCount == null ? {} : { reach: sendingCount })}
-            {...(last ? { onWho: talk.onWhoSent } : {})}
+            onWho={() => talk.onWhoSent(of)}
           />
         ) : line.kind === 'queued' ? (
           <StatusLine key={line.kind} text={line.text} />
@@ -811,14 +844,28 @@ function SentMessage({
           <NotCancelledLine key={line.kind} line={line.line} />
         ),
       )}
-      {last && draft.step === 'sent' && (
+      {nobody && <SystemLine text={sayNobody.line(draft.at?.time ?? draft.time)} glyph="x" />}
+      {!last && index != null && draft.unsure != null && (
+        <View style={styles.beside}>
+          <UnsureStatus
+            unsure={draft.unsure}
+            onCheck={() => talk.dispatch({ type: 'checkEarlier', index })}
+          />
+        </View>
+      )}
+      {view != null && (
         <Receipt
-          reached={view?.parts[0]?.count ?? result.reached}
+          reached={view.parts[0]?.count ?? result.reached}
           of={result.count}
           seen={result.seen}
-          onWho={talk.onWhoSent}
-          {...(view == null ? {} : { line: view.line, bar: view.parts })}
+          onWho={() => talk.onWhoSent(of)}
+          bar={view.parts}
+          {...(isPageOnly({ draft }, 'draft') ? { line: view.line } : {})}
+          {...(draft.heldReport == null ? {} : { line: null })}
         />
+      )}
+      {last && draft.step === 'sent' && draft.heldReport != null && (
+        <StillHeld talk={talk} report={draft.heldReport} />
       )}
       {last && draft.step === 'sent' && talk.m.heldAfterSend != null && (
         <HeldSentLine held={talk.m.heldAfterSend} />
@@ -841,8 +888,51 @@ function SentMessage({
           onRetry={() => talk.dispatch({ type: 'retryEarlier', index })}
         />
       )}
-      {last && talk.m.resending && <Resend talk={talk} of="draft" />}
+      {last && ownResend(talk)}
     </>
+  );
+}
+
+/** What of this message still waits for credits and the way to the event's queue, both gone with its last hold (sc-203693). */
+function StillHeld({ talk, report }: { talk: Talk; report: HeldReport }) {
+  return (
+    <>
+      <HeldSentLine
+        held={stillHeldOf(report)}
+        wide={talk.wide}
+        shortcutRef={talk.refFor('heldQueue')}
+        shortcut={
+          shortcutShown(report)
+            ? {
+                label: HELD_QUEUE_WORDS[report.language].title,
+                onPress: talk.onHeldQueue,
+              }
+            : null
+        }
+      />
+      {!talk.m.resending && <HeldSteps talk={talk} report={report} />}
+    </>
+  );
+}
+
+/** The same steps under the message and in Who it reached, so either can change while it is open (sc-203693). */
+export function HeldSteps({ talk, report }: { talk: Talk; report: HeldReport }) {
+  const steps = heldStepsOf(report);
+  if (steps.length === 0) return null;
+
+  return (
+    <DemoOnly title="Demo only">
+      {steps.map(({ step, label }) => (
+        <TextAction
+          key={step}
+          label={label}
+          plain
+          wraps
+          onPress={() => talk.dispatch({ type: 'heldStep', step })}
+          testID={`messages.held.demo.${step}`}
+        />
+      ))}
+    </DemoOnly>
   );
 }
 
@@ -881,6 +971,7 @@ function ownParts(talk: Talk, followUp: string): Own {
       draft={draft}
       picking={m.picking}
       locked={locked}
+      held={heldAtCheck(draft)}
       toRef={talk.refFor('to')}
       onTo={talk.onTo}
       onChannel={(key) => dispatch({ type: 'channel', key })}
@@ -896,7 +987,7 @@ function ownParts(talk: Talk, followUp: string): Own {
       <NewComposer
         draft={draft}
         tools={tools}
-        held={answering(draft)}
+        held={heldAtCheck(draft)}
         autoFocus={draft.cancelled}
         locale={talk.locale}
         subjectRef={talk.subjectRef}
@@ -915,6 +1006,20 @@ function ownParts(talk: Talk, followUp: string): Own {
     </>
   );
 
+  const resend = ownResend(talk);
+  if (resend != null && writing(draft))
+    return {
+      stream: (
+        <>
+          {earlier}
+          {resend}
+        </>
+      ),
+      align: 'end',
+      foot: null,
+      mini: false,
+      writing: false,
+    };
   if (draft.step === 'write')
     return {
       head,
@@ -965,7 +1070,8 @@ function ownParts(talk: Talk, followUp: string): Own {
       ),
       writing: true,
     };
-  const note = clockNote(m.clock);
+  const closedNote = cannotTextNote(draft.cannotText, m.clock);
+  const note = closedNote ?? clockNote(m.clock);
   if (draft.step === 'check')
     return {
       head: talk.wide ? head : undefined,
@@ -974,12 +1080,22 @@ function ownParts(talk: Talk, followUp: string): Own {
       stream: (
         <>
           {earlier}
-          <Held>
+          <Held
+            atFoot={
+              draft.unsure != null ||
+              sendWaits(draft) ||
+              draft.going === 'refused' ||
+              (draft.going === 'offline' && (draft.chosen != null || locked))
+            }
+          >
             <CheckCard
               draft={draft}
               locale={talk.locale}
               headRef={talk.checkRef}
               goRef={talk.refFor('go')}
+              laterRef={talk.refFor('later')}
+              statusRef={talk.refFor('status')}
+              onCheckStatus={() => dispatch({ type: 'checkStatus' })}
               onGo={talk.onConfirm}
               onLater={talk.onLater}
               onChange={talk.onChangeIt}
@@ -994,7 +1110,7 @@ function ownParts(talk: Talk, followUp: string): Own {
               }}
             />
             {note != null && (
-              <DemoOnly title={SMSW.demoTitle}>
+              <DemoOnly title={draft.cannotText?.closes == null ? SMSW.demoTitle : CTW.demoClosed}>
                 <Text size={13.5} weight="medium" style={styles.note}>
                   {note}
                 </Text>
@@ -1004,14 +1120,20 @@ function ownParts(talk: Talk, followUp: string): Own {
         </>
       ),
       align: 'end',
-      foot: composer(false, !talk.wide && locked ? talk.onConfirm : undefined),
+      foot: composer(
+        false,
+        !talk.wide && locked && draft.unsure == null ? talk.onConfirm : undefined,
+      ),
       writing: true,
     };
 
   return {
-    line: Object.values(draft.channels).some(Boolean)
-      ? `${toWord} · ${say.onPageTold(toldBy(draft.channels, talk.locale))}`
-      : `${toWord} · ${say.onPage}`,
+    line:
+      draft.heldReport != null
+        ? `${toWord} · ${many(talk.locale, toldByOf(draft.heldReport))}`
+        : Object.values(draft.channels).some(Boolean)
+          ? `${toWord} · ${say.onPageTold(toldBy(draft.channels, talk.locale))}`
+          : `${toWord} · ${say.onPage}`,
     stream: (
       <>
         {earlier}
@@ -1024,11 +1146,11 @@ function ownParts(talk: Talk, followUp: string): Own {
       : stopFoot(
           m,
           <MiniComposer
-            to={followChip(draft)}
+            to={followChipLeft(draft)}
             placeholder={followUp}
             locked
             off={draft.step !== 'sent' && draft.step !== 'sending'}
-            follow={composerFollowOf(draft)}
+            follow={matchedNobody(draft) ? 0 : composerFollowOf(draft)}
             kept={draft.followLeft === 0 ? talk.m.followRefused : undefined}
             onOpen={() => talk.onFollowUp(thread.base)}
           />,
@@ -1254,9 +1376,11 @@ function scheduledParts(talk: Talk, draft: Draft): Parts {
 function draftParts(talk: Talk): Parts {
   const { m } = talk;
   if (m.draft == null) return { title: W.newMessage, stream: null, align: 'end' };
-  if (m.draft.at != null || m.draft.step === 'cancelled') return scheduledParts(talk, m.draft);
+  const sentBefore = (m.thread?.earlier.length ?? 0) > 0;
+  const ownEnd = sentBefore && matchedNobody(m.draft);
+  if (!ownEnd && (m.draft.at != null || m.draft.step === 'cancelled'))
+    return scheduledParts(talk, m.draft);
   const own = ownParts(talk, W.writeAFollowUp);
-  const sent = m.draft.step !== 'write' || (m.thread?.earlier.length ?? 0) > 0;
 
   return {
     title: draftTitle(m.draft, m.thread),
@@ -1269,7 +1393,7 @@ function draftParts(talk: Talk): Parts {
     mini: own.mini,
     bare: own.bare,
     stream:
-      own.bare === true || (own.writing && !sent) ? (
+      own.bare === true || (own.writing && !sentBefore) ? (
         own.stream
       ) : (
         <>
@@ -1346,6 +1470,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
       />,
     );
   const mini = !m.resending && !readsOnly(m) && own?.writing !== true;
+  const resending = m.resending && reachedOf(m) === key;
   const today =
     own == null || (own.writing && (m.thread?.earlier.length ?? 0) === 0) ? null : (
       <DayRule text={W.today} />
@@ -1354,6 +1479,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
   if (key === 'parking' || key === 'receipts') {
     const held = key === 'receipts';
     const reach = held ? RECEIPTS : parkingListedOf(m, parkingReachOf(m.sample));
+    const { parts } = reachViewOf(m, key);
     const told = held ? HELD_CHANNELS : parkingWentOn(m.sample, m.parkingPageOnly);
     const mark = manyMark(talk, key, true);
 
@@ -1387,13 +1513,14 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
                 { word: say.byAt(READER, PARKING_TIME) },
               ]}
             />
-            {m.resending ? (
+            {resending ? (
               <Resend talk={talk} of={key} />
             ) : (
               <Receipt
-                reached={reach.reached}
+                reached={parts[0]?.count ?? reach.reached}
                 of={reach.of}
                 seen={reach.seen}
+                {...(parts.length === 0 ? {} : { bar: parts })}
                 gone={!held && parkingLeftOf(m) === 0}
                 onWho={talk.onWho}
               />
@@ -1496,7 +1623,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
                 bits={[{ word: W.onTheirPage, where: 'page' }, { word: say.byAt(READER, NOW) }]}
               />
             )}
-            {m.resending ? (
+            {resending ? (
               <Resend talk={talk} of="invite" />
             ) : (
               <Receipt
@@ -1529,6 +1656,7 @@ export function partsOf(talk: Talk, open: Exclude<Open, null | { kind: 'reached'
 }
 
 const styles = StyleSheet.create({
+  beside: { alignSelf: 'flex-end', maxWidth: '86%' },
   goesOverFoot: { marginBottom: tokens.spaceSm },
   stopFoot: { gap: tokens.spaceSm },
   numbersLost: { paddingBottom: tokens.spaceSm },

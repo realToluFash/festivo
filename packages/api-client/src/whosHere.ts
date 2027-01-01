@@ -46,6 +46,8 @@ export interface WhosHere {
   timeZone: string;
   countryCode: string | null;
   ended: boolean;
+  /** Who worked it was erased a year on (sc-206777). */
+  erased?: boolean;
   rosterSize: number;
   viewer: WhosHereViewer;
   notHere: WhosHereRow[];
@@ -202,6 +204,7 @@ export function asWhosHere(raw: unknown): WhosHere | null {
     timeZone: raw.timeZone,
     countryCode: raw.countryCode,
     ended: raw.ended,
+    erased: raw.erased === true,
     rosterSize: raw.rosterSize,
     viewer: {
       station: viewerStation,

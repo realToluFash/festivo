@@ -688,7 +688,7 @@ final class ClockingTest extends ApiTestCase
         }
 
         $token = $this->link($this->grace);
-        $this->post('/api/staff-links/sign-in/send', ['token' => $token]);
+        $this->post('/api/staff-links/sign-in/send', ['token' => $token, 'adultConfirmed' => true]);
         $handle = Type\string()->coerce($this->last()['handle'] ?? null);
         $this->post('/api/staff-links/sign-in', ['token' => $token, 'handle' => $handle, 'code' => $this->codeTo(self::NUMBER)]);
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));

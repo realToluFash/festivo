@@ -1,5 +1,5 @@
 import { type ReactNode, type Ref, useEffect, useState } from 'react';
-import { Animated, Easing, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
+import { Animated, Easing, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { Glyph } from '../../components/Glyph.tsx';
 import { Text, type TextHandle } from '../../components/Text.tsx';
@@ -9,58 +9,27 @@ import { tokens } from '../../theme/tokens.ts';
 import { Pill } from '../../components/SettingsParts.tsx';
 import { TextAction } from '../../components/Summary.tsx';
 import { OWNER, type Waits, toldLineOf, waitsCheckOf } from './CheckWaits.ts';
+import { BigButton } from '../../components/messages/BigButton.tsx';
 import { ChannelTick } from './Composers.tsx';
+import { REFUSED_WORDS } from './UnsureSend.ts';
+import { UnsureStatus } from './UnsureStatus.tsx';
 import { MessageGlyph } from './MessageMarks.tsx';
-import { type Draft, dayWords, shownCheckOf } from './MessagesModel.ts';
-import { BALANCE, MOBILES } from './MessagesSample.ts';
+import { UNSURE_SCHEDULE_WORDS, chosenShown } from './UnsureSchedule.ts';
+import type { Language } from './Unconfirmed.ts';
+import {
+  type Draft,
+  type Moment,
+  dayWords,
+  quietOf,
+  sendWaits,
+  shownCheckOf,
+} from './MessagesModel.ts';
+import { BALANCE } from './MessagesSample.ts';
 import { type ResendTicks, type ResendView, resendSaysOf } from './Reach.ts';
 import { QuietLine } from '../../components/messages/QuietLine.tsx';
-import { quietLineOf } from './Sms.ts';
-import { ChannelReach, InsteadLine } from './WhatsAppParts.tsx';
+import { ChannelReach, InsteadLine, SmsNames } from './WhatsAppParts.tsx';
 import { CHANNEL_WORD, type ChannelKey, W, say } from './MessagesWords.ts';
 import { WaitBlock, WaysPastFor } from './WaitBlock.tsx';
-
-/** The one filled button in the check: 48 tall, growing with its words. */
-export function BigButton({
-  label,
-  onPress,
-  why = null,
-  dim = false,
-  ref,
-  testID,
-}: {
-  label: string;
-  onPress: () => void;
-  why?: string | null | undefined;
-  /** sc-134137: greyed while Soirely answers, with nothing more to say than the label. */
-  dim?: boolean;
-  ref?: Ref<ViewInstance> | undefined;
-  testID: string;
-}) {
-  const off = why != null || dim;
-
-  return (
-    <Pressable
-      ref={ref}
-      onPress={off ? undefined : onPress}
-      disabled={off}
-      style={({ pressed }) => [styles.big, off && styles.bigOff, pressed && styles.pressed]}
-      accessibilityRole="button"
-      accessibilityLabel={why != null ? `${label}, ${why}` : label}
-      accessibilityState={{ disabled: off }}
-      testID={testID}
-    >
-      <Text
-        size={16}
-        weight="semibold"
-        accessible={false}
-        style={off ? styles.offInk : styles.onAccent}
-      >
-        {label}
-      </Text>
-    </Pressable>
-  );
-}
 
 export function ChannelPill({ channel, count }: { channel: ChannelKey; count: number }) {
   return (
@@ -109,12 +78,63 @@ function Rising({ children }: { children: ReactNode }) {
   );
 }
 
+function notScheduled(why: 'offline' | 'refused', at: Moment, locale: string): string {
+  const day = dayWords(at.date, locale);
+
+  return why === 'offline'
+    ? say.notScheduledOffline(day, at.time)
+    : say.notScheduledRefused(day, at.time);
+}
+
+/** sc-219202: the chosen time over an unanswered or unconfirmed Schedule, in the event's time zone. */
+function ChosenTime({ at, language, locale }: { at: Moment; language: Language; locale: string }) {
+  const words = UNSURE_SCHEDULE_WORDS[language];
+  const day = dayWords(at.date, language === 'en' ? locale : language);
+  const line = say.inZone(day, at.time, words.zone);
+
+  return (
+    <View
+      style={styles.chosen}
+      accessible
+      accessibilityLabel={`${words.dateAndTime}, ${line}`}
+      testID="messages.check.chosen"
+    >
+      <View style={styles.chosenMark}>
+        <Glyph name="calendar" size={15} ink={tokens.colorInkSecondary} weight={2.2} />
+      </View>
+      <Text
+        size={14}
+        weight="semibold"
+        accessible={false}
+        style={[styles.line, styles.figures, styles.chosenLine]}
+      >
+        {line}
+      </Text>
+    </View>
+  );
+}
+
+/** sc-224837: why the check is greyed, from the press until Soirely answers. */
+function SendWaiting() {
+  return (
+    <View style={styles.chosen} testID="messages.check.waiting">
+      <View style={styles.chosenMark}>
+        <Glyph name="clock" size={15} ink={tokens.colorInkSecondary} weight={2.2} />
+      </View>
+      <Text size={14} weight="semibold" style={[styles.line, styles.chosenLine]}>
+        {W.sendWaiting}
+      </Text>
+    </View>
+  );
+}
+
 /** Check it before it goes: a card in the conversation, never a dialog over it. */
 export function CheckCard({
   draft,
   locale,
   headRef,
   goRef,
+  laterRef,
   onGo,
   onLater,
   onChange,
@@ -125,6 +145,8 @@ export function CheckCard({
   waits,
   clock,
   onWithout,
+  statusRef,
+  onCheckStatus,
 }: {
   draft: Draft;
   locale: string;
@@ -134,6 +156,9 @@ export function CheckCard({
   onWithout?: (drops: readonly ChannelKey[]) => void;
   headRef?: Ref<TextHandle>;
   goRef?: Ref<ViewInstance> | undefined;
+  laterRef?: Ref<ViewInstance> | undefined;
+  statusRef?: Ref<ViewInstance> | undefined;
+  onCheckStatus?: () => void;
   onGo: () => void;
   onLater: () => void;
   onChange: () => void;
@@ -144,10 +169,20 @@ export function CheckCard({
   const waiting = draft.at == null ? waitsCheckOf(draft, balance, locale) : null;
   const check = shownCheckOf(draft, waiting);
   const at = draft.at;
-  const quiet = quietLineOf(MOBILES[draft.to], draft.channels, clock);
+  const quiet = quietOf(draft, clock);
   const answering = draft.going === 'waiting';
+  const unsure = draft.unsure;
+  // An unconfirmed send may already have spent, so the check stops saying what one will cost.
+  const costs = unsure == null && check.told.length > 0 && check.nobody !== true;
+  const chosen = chosenShown(draft);
   const notSent =
-    draft.going === 'offline' ? W.sendOffline : draft.going === 'refused' ? W.sendRefused : null;
+    draft.chosen != null && (draft.going === 'offline' || draft.going === 'refused')
+      ? notScheduled(draft.going, draft.chosen, locale)
+      : draft.going === 'offline'
+        ? W.sendOffline
+        : draft.going === 'refused'
+          ? REFUSED_WORDS[draft.refusedIn ?? 'en']
+          : null;
 
   return (
     <Rising>
@@ -162,7 +197,8 @@ export function CheckCard({
       </Text>
       <Text size={14} weight="medium" style={[styles.secondary, styles.line]}>
         {at == null
-          ? (waiting?.told ?? toldLineOf(draft.channels, locale))
+          ? (waiting?.told ??
+            (check.nobody === true ? W.nobodyTold : toldLineOf(draft.channels, locale)))
           : say.instead(dayWords(at.date, locale), at.time)}
       </Text>
       {at == null && (
@@ -173,7 +209,7 @@ export function CheckCard({
               channel={key}
               on={draft.channels[key]}
               onPress={() => onChannel(key)}
-              off={answering}
+              off={answering || unsure != null}
               testID={`messages.check.${key}`}
             />
           ))}
@@ -187,6 +223,7 @@ export function CheckCard({
         </View>
       )}
       {check.smsReach != null && <ChannelReach channel="sms" line={check.smsReach} />}
+      {check.smsNames != null && <SmsNames names={check.smsNames} />}
       {check.reach != null && <ChannelReach channel="wa" line={check.reach} />}
       {check.instead != null && <InsteadLine line={check.instead} />}
       {check.smsOff > 0 && (
@@ -213,7 +250,7 @@ export function CheckCard({
           )}
         </View>
       )}
-      {check.told.length === 0 ? null : waiting == null ? (
+      {!costs ? null : waiting == null ? (
         <Text size={13.5} weight="medium" style={[styles.small, styles.figures]}>
           {check.credits > 0
             ? say.credits(check.credits, check.after, check.whatsApp)
@@ -228,38 +265,45 @@ export function CheckCard({
         />
       )}
       {quiet != null && <QuietLine line={quiet} testID="messages.check.quiet" />}
-      <View style={styles.actions}>
-        <BigButton
-          ref={goRef}
-          label={say.sendTo(check.count)}
-          onPress={onGo}
-          dim={answering}
-          testID="messages.check.go"
-        />
-        {at == null ? (
-          <>
-            <TextAction
-              label={W.later}
-              onPress={onLater}
-              off={answering}
-              testID="messages.check.later"
-            />
-            <TextAction
-              label={W.changeIt}
-              onPress={onChange}
-              off={answering}
-              testID="messages.check.change"
-            />
-          </>
-        ) : (
-          <TextAction
-            label={W.keepScheduled}
-            onPress={onKeep}
-            off={answering}
-            testID="messages.check.keep"
+      {chosen != null && <ChosenTime at={chosen.at} language={chosen.language} locale={locale} />}
+      {sendWaits(draft) && <SendWaiting />}
+      {unsure != null ? (
+        <UnsureStatus unsure={unsure} statusRef={statusRef} onCheck={() => onCheckStatus?.()} />
+      ) : (
+        <View style={styles.actions}>
+          <BigButton
+            ref={goRef}
+            label={say.sendTo(check.count)}
+            onPress={onGo}
+            dim={answering}
+            testID="messages.check.go"
           />
-        )}
-      </View>
+          {at == null ? (
+            <>
+              <TextAction
+                ref={laterRef}
+                label={W.later}
+                onPress={onLater}
+                off={answering}
+                testID="messages.check.later"
+              />
+              <TextAction
+                label={W.changeIt}
+                onPress={onChange}
+                off={answering}
+                testID="messages.check.change"
+              />
+            </>
+          ) : (
+            <TextAction
+              label={W.keepScheduled}
+              onPress={onKeep}
+              off={answering}
+              testID="messages.check.keep"
+            />
+          )}
+        </View>
+      )}
       {notSent != null && (
         <ReadOutAlertLine key={notSent} text={notSent} testID="messages.check.notSent" />
       )}
@@ -425,9 +469,7 @@ export function ResendCheck({
 
 const styles = StyleSheet.create({
   secondary: { color: tokens.colorInkSecondary },
-  onAccent: { color: tokens.colorInkOnDark, textAlign: 'center' },
   figures: { fontVariant: ['tabular-nums'] },
-  pressed: { opacity: tokens.opacityPressed },
   card: {
     width: '100%',
     maxWidth: 520,
@@ -458,6 +500,9 @@ const styles = StyleSheet.create({
   },
   cant: { gap: 3 },
   waits: { gap: tokens.spaceXs },
+  chosen: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
+  chosenMark: { paddingTop: tokens.spaceHair },
+  chosenLine: { flex: 1, minWidth: 0 },
   ask: {
     width: '100%',
     maxWidth: 520,
@@ -478,15 +523,4 @@ const styles = StyleSheet.create({
     columnGap: 18,
   },
   actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 18 },
-  bigOff: { backgroundColor: tokens.colorInsetBorder },
-  offInk: { color: tokens.colorInkSecondary, textAlign: 'center' },
-  big: {
-    minHeight: tokens.sizeHitPhonePrimary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 22,
-    paddingVertical: tokens.spaceXs,
-    borderRadius: tokens.space3xl,
-    backgroundColor: tokens.colorAccent,
-  },
 });

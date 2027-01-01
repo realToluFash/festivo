@@ -11,3 +11,40 @@ async_aws:
                 # do not exist for a container called "storage". Production on real S3
                 # can use either; this keeps one code path.
                 pathStyleEndpoint: true
+        # For a read a page can do without: a store that hangs would otherwise hold the
+        # page with it (sc-203585). Its client is not retried, which would multiply the wait.
+        s3_brief:
+            type: s3
+            http_client: storage.brief_client
+            config:
+                endpoint: '%env(STORAGE_ENDPOINT)%'
+                region: '%env(STORAGE_REGION)%'
+                accessKeyId: '%env(STORAGE_KEY)%'
+                accessKeySecret: '%env(STORAGE_SECRET)%'
+                pathStyleEndpoint: true
+        # For ObjectStore::fetchKept(): a store gone quiet counts as a dropped connection.
+        s3_fetch:
+            type: s3
+            http_client: storage.fetch_client
+            config:
+                endpoint: '%env(STORAGE_ENDPOINT)%'
+                region: '%env(STORAGE_REGION)%'
+                accessKeyId: '%env(STORAGE_KEY)%'
+                accessKeySecret: '%env(STORAGE_SECRET)%'
+                pathStyleEndpoint: true
+
+framework:
+    http_client:
+        scoped_clients:
+            storage.brief_client:
+                base_uri: '%env(STORAGE_ENDPOINT)%'
+                timeout: 2
+                max_duration: 2
+            # Idle seconds, with no max_duration, which would cut a large file off. The silent tries
+            # fetchKept() makes have to fit inside PreparedFiles::FETCH_SECONDS, so a transport
+            # error (code 0) is not retried here as well.
+            storage.fetch_client:
+                base_uri: '%env(STORAGE_ENDPOINT)%'
+                timeout: 10
+                retry_failed:
+                    http_codes: [429, 500, 502, 503, 504]

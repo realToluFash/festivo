@@ -226,13 +226,14 @@ export function OfflineAnchoredPage({
   onLayout,
   children,
 }: {
-  inset: number;
+  /** Undefined while the band sits above the scroller. The same tree either way, so a turn keeps what the page holds (sc-201723). */
+  inset: number | undefined;
   onLayout: ReturnType<typeof useOfflineRowsAnchor>['onRowsLayout'];
   children: ReactNode;
 }) {
   return (
     <>
-      <View collapsable={false} style={{ height: inset }} />
+      <View collapsable={false} style={{ height: inset ?? 0 }} />
       <OfflineAnchoredRows inset={inset} onLayout={onLayout}>
         {children}
       </OfflineAnchoredRows>

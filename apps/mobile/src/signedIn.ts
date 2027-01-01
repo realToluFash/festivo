@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   type Account,
+  type AccountDeletionReceipt,
   type InvitationPreview,
   type Membership,
   type PausedOrganisation,
@@ -18,14 +19,19 @@ import { router } from 'expo-router';
 import i18next from 'i18next';
 import { useEffect, useSyncExternalStore } from 'react';
 
+import { holdDeletion } from './accountDeleted.ts';
 import { api } from './api.ts';
 import { registerAppPush } from './appPush.ts';
 import { forgetEventsRead } from './eventsRead.ts';
 import { dropHeldScreen, dropUncheckedScreen } from './heldScreen.ts';
 import { currentLocale } from './i18n/index.ts';
 import { forgetConversations } from './kit/assistantStore.ts';
+import { forgetAttempts } from './kit/attemptStore.ts';
 import { forgetAllFigures, pruneFigures } from './kit/budgetStore.ts';
 import { forgetDoor } from './kit/doorStore.ts';
+import { forgetPresses } from './kit/kitchenPress.ts';
+import { newsLeft } from './kit/messagesLeft.ts';
+import { forgetRefused } from './kit/messagesRefused.ts';
 import { forgetKeptPlans } from './kit/seatingKept.ts';
 import { leaveThen, leaveWithoutAsking } from './leaveHeld.ts';
 import { takeDownRunOfShowCards } from './runOfShowCards.ts';
@@ -301,6 +307,14 @@ export function onlyAPhoneCode(account: Account): boolean {
   return !account.hasPassword && account.providers.length === 0;
 }
 
+/** Held from outside with only a phone code: no organisation's Settings to start the deletion from, so it starts beside Sign out (sc-206806). */
+export function deletesOutsideSettings({
+  account,
+  organisations,
+}: Pick<SignedIn, 'account' | 'organisations'>): boolean {
+  return account != null && onlyAPhoneCode(account) && organisations.length === 0;
+}
+
 /** Every "Sign out": no confirmation of its own, though a form holding a change asks first (sc-82245). It lands where this account signs back in: welcome, or an empty door code for an account only a phone code signs in (sc-4235). */
 export function signOutHere(): void {
   leaveThen(() => {
@@ -324,6 +338,16 @@ export function signOutThen(then: () => void): void {
   });
 }
 
+/** The account is being deleted, and every session went with it (sc-206806). */
+export function deletedHere(receipt: AccountDeletionReceipt): void {
+  leaveWithoutAsking();
+  holdDeletion({ receipt });
+  void Promise.resolve(tokens.clear()).finally(() => {
+    forget();
+    router.replace('/account-deleted');
+  });
+}
+
 /** This device's session already ended elsewhere: only the tokens are left to clear, and a form holding a change does not ask. */
 export function endedHere(): void {
   leaveWithoutAsking();
@@ -339,6 +363,10 @@ function forget(): void {
   void forgetDoor();
   void forgetAllFigures();
   void forgetConversations();
+  void forgetAttempts();
+  void forgetPresses();
+  forgetRefused();
+  newsLeft.forget();
   forgetKeptPlans();
   ended = true;
   loading = null;

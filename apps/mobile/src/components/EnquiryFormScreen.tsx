@@ -50,6 +50,7 @@ import {
   sameClientAsked,
   sameClientWords,
 } from '../kit/enquiries.ts';
+import { untilAnswered } from '../kit/untilAnswered.ts';
 import { useAccessibilitySizes } from '../layout/useLayout.ts';
 import { useSignedIn } from '../signedIn.ts';
 import { tokens } from '../theme/tokens.ts';
@@ -66,7 +67,7 @@ import {
 import { Field, TextField, focusChecked } from './Field.tsx';
 import { Legend, SheetBody, SheetLayer } from './FormLayers.tsx';
 import { useFocusedFieldInSight } from './focusedFieldInSight.ts';
-import { type Picking, PickerLayer, pick } from './MomentPick.tsx';
+import { type Picking, PickerLayer, pick, rememberOpener } from './MomentPick.tsx';
 import { Notice } from './Notice.tsx';
 import { PhoneCountryRow } from './PhoneCountryRow.tsx';
 import { useSendingWords } from './ReadOut.tsx';
@@ -118,6 +119,7 @@ export function EnquiryFormScreen({
   const [flagged, setFlagged] = useState<ReadonlySet<EnquiryField>>(new Set());
   const [refused, setRefused] = useState<Refusals>({});
   const [status, setStatus] = useState<Status>('editing');
+  const [sendOnce] = useState(untilAnswered);
   const [same, setSame] = useState<Same>({});
   const [assignees, setAssignees] = useState<readonly EnquiryPerson[]>([]);
   const [list, setList] = useState<ListOpen | null>(null);
@@ -294,7 +296,7 @@ export function EnquiryFormScreen({
       setTarget({ field: first });
       return;
     }
-    void send();
+    void sendOnce(send);
   };
   const closeList = () => setList(null);
   const assigned = assignees.find((person) => person.membershipId === typed.assignedTo) ?? null;
@@ -400,7 +402,7 @@ export function EnquiryFormScreen({
             announce
             action={{
               label: t('enquiries.form.tryAgain'),
-              onPress: () => void send(),
+              onPress: () => void sendOnce(send),
               testID: 'enquiry.form.tryAgain',
             }}
           />
@@ -566,18 +568,20 @@ export function EnquiryFormScreen({
             }
             placeholder={t('enquiries.form.chooseDate')}
             wrong={shown.date != null}
-            onPress={() =>
-              !busy &&
+            onPress={() => {
+              if (busy) return;
+              rememberOpener(dateRef);
               pick(
                 {
                   title: t('enquiries.form.date'),
                   mode: 'date',
-                  field: { date: typed.date === '' ? today : typed.date, time: '12:00' },
+                  field: { date: typed.date, time: '12:00' },
+                  opensOn: { date: today, time: '12:00' },
                   take: (next) => change({ date: next.date }, ['date']),
                 },
                 setPicking,
-              )
-            }
+              );
+            }}
             testID="enquiry.form.date"
           />
         </Field>

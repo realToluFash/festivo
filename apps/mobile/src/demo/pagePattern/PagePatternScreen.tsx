@@ -10,6 +10,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { type Anchor, anchorUnder } from '../../components/Summary.tsx';
+import { TitleCap } from '../../components/Text.tsx';
+import { PageTitleDrawn, useTitleCap } from '../../components/Title.tsx';
 
 import { useLayout } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
@@ -61,6 +63,7 @@ export function PatternPage({
   menu,
   children,
   scrollTo,
+  fromTop = 0,
 }: {
   back: string;
   onActions?: (() => void) | undefined;
@@ -69,16 +72,23 @@ export function PatternPage({
   menu?: ReactNode;
   children: (side: number, tablet: boolean) => ReactNode;
   scrollTo?: number | undefined;
+  /** Counts the times the page has something to say at its top. */
+  fromTop?: number;
 }) {
   const insets = useSafeAreaInsets();
   const tablet = useLayout().kind !== 'phone';
   const side = pageSide(tablet);
   const scroll = useRef<ScrollViewInstance>(null);
+  const { size } = tablet ? tokens.typeTitleFrame : tokens.typeTitlePage;
+  const title = useTitleCap(`pagePattern|${tablet}`, size);
 
   useEffect(() => {
     if (scrollTo != null && scrollTo > 0)
       scroll.current?.scrollTo({ y: scrollTo, animated: false });
   }, [scrollTo]);
+  useEffect(() => {
+    if (fromTop > 0) scroll.current?.scrollTo({ y: 0, animated: false });
+  }, [fromTop]);
 
   return (
     <View style={[styles.page, { paddingTop: insets.top }]}>
@@ -98,7 +108,9 @@ export function PatternPage({
           { paddingHorizontal: side, paddingBottom: insets.bottom + tokens.space6xl },
         ]}
       >
-        {children(side, tablet)}
+        <PageTitleDrawn.Provider value={title.onDrawn}>
+          <TitleCap.Provider value={title.cap}>{children(side, tablet)}</TitleCap.Provider>
+        </PageTitleDrawn.Provider>
       </ScrollView>
       {menu}
     </View>

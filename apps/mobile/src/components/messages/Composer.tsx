@@ -128,6 +128,7 @@ export function ToHead({
   channels,
   onChannels,
   reach,
+  showingCheck = false,
   onLineFoot,
   channelsOff = false,
   locked = null,
@@ -145,6 +146,7 @@ export function ToHead({
   channelsOff?: boolean;
   onChannels: (next: GuestMessageChannel[]) => void;
   reach: GuestMessageCheck | null;
+  showingCheck?: boolean;
   /** Where the line refusing To ends, from the row's top. */
   onLineFoot?: (foot: number) => void;
   /** A follow-up's chip, which does not open: it goes to whom the first message went. */
@@ -182,6 +184,7 @@ export function ToHead({
           text={chip}
           toWord={t('eventMessages.to')}
           open={picking}
+          off={channelsOff}
           onPress={() => {
             if (phone) putKeysAway();
             onPicking(true);
@@ -202,7 +205,9 @@ export function ToHead({
         </View>
       )}
       <LetThemKnowBy channels={channels} onChange={onChannels} off={channelsOff} />
-      {reach != null && !nobody && <ReachLines check={reach} channels={channels} />}
+      {reach != null && !nobody && (
+        <ReachLines check={reach} channels={channels} names={showingCheck ? 'none' : 'all'} />
+      )}
     </View>
   );
 }

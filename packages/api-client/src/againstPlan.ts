@@ -2,11 +2,13 @@ import { type BudgetLine, type EventBudget, asBudgetLine, asEventBudget } from '
 import { VENDOR_CATEGORIES, type VendorCategory } from './vendors.ts';
 
 /** A cost as Against plan lists it: its planned figure only, never a share of a quote's (sc-89). */
-export type AgainstPlanLine = Omit<BudgetLine, 'cost'> & { planned: string };
+export type AgainstPlanLine = Omit<BudgetLine, 'cost'> & { planned: string | null };
 
 /** Planned, committed, paid and still to pay: three different numbers and a fourth, never one "actual". */
 export interface AgainstPlanFigures {
-  planned: string;
+  /** Null when all of it was staff pay since erased (sc-206777). */
+  planned: string | null;
+  staffPayExcluded?: boolean;
   committed: string;
   paid: string;
   outstanding: string;
@@ -56,7 +58,7 @@ export interface AgainstPlanComparison extends AgainstPlanFigures {
 export type AgainstPlanPlanning = Pick<
   EventBudget,
   'currency' | 'confirmed' | 'potential' | 'perHead' | 'notPriced' | 'lines'
-> & { entitled: false };
+> & { entitled: false; staffPayExcluded: boolean };
 
 export type AgainstPlan = AgainstPlanComparison | AgainstPlanPlanning;
 
@@ -77,7 +79,7 @@ function asPlannedLine(value: unknown): AgainstPlanLine | null {
   if (line == null) return null;
   const { cost: _cost, ...rest } = line;
 
-  return { ...rest, planned: text(record(value).planned) || '0' };
+  return { ...rest, planned: line.erased === true ? null : text(record(value).planned) || '0' };
 }
 
 const plannedLines = (value: unknown): AgainstPlanLine[] =>
@@ -90,7 +92,8 @@ function asFigures(value: unknown): AgainstPlanFigures {
   const payments = record(one.payments);
 
   return {
-    planned: text(one.planned) || '0',
+    planned: one.staffPayExcluded === true ? textOrNull(one.planned) : text(one.planned) || '0',
+    staffPayExcluded: one.staffPayExcluded === true,
     committed: text(one.committed) || '0',
     paid: text(one.paid) || '0',
     outstanding: text(one.outstanding) || '0',
@@ -115,7 +118,7 @@ function asQuote(value: unknown): AgainstPlanQuote | null {
     categories: list(one.categories)
       .map(asCategory)
       .filter((each): each is VendorCategory => each != null),
-    coversNoCost: one.planned == null,
+    coversNoCost: one.planned == null && one.staffPayExcluded !== true,
     variance:
       variance == null
         ? null
@@ -151,9 +154,19 @@ export function asAgainstPlan(value: unknown): AgainstPlan {
   const currency = text(body.currency);
 
   if (body.entitled !== true) {
-    const { confirmed, potential, perHead, notPriced, lines } = asEventBudget(body);
+    const { confirmed, potential, perHead, notPriced, staffPayExcluded, lines } =
+      asEventBudget(body);
 
-    return { entitled: false, currency, confirmed, potential, perHead, notPriced, lines };
+    return {
+      entitled: false,
+      currency,
+      confirmed,
+      potential,
+      perHead,
+      notPriced,
+      staffPayExcluded: staffPayExcluded === true,
+      lines,
+    };
   }
 
   return {

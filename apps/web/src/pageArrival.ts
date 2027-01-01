@@ -125,6 +125,17 @@ export function unasked(state: unknown): boolean {
 /** A page that opens on its own, such as Sign in after a session ended, says so in its navigation's state. */
 export const UNASKED = { unasked: true } as const;
 
+export const HANDLED_FOCUS = { focusHandled: true } as const;
+
+export function focusHandled(state: unknown): boolean {
+  return (
+    typeof state === 'object' &&
+    state != null &&
+    'focusHandled' in state &&
+    state.focusHandled === true
+  );
+}
+
 /** The page fades in as it opens, rising when the person goes on and dropping when they go back. */
 export function enter(page: HTMLElement | null, back: boolean): void {
   if (page == null) return;

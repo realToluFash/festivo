@@ -1,11 +1,17 @@
+import type { Language } from '../writeToGuests/writeWords.ts';
+
 export type ListKind = 'hosts' | 'companions';
-export type ListState = 'empty' | 'one' | 'many';
+export type ListState = 'empty' | 'one' | 'many' | 'full';
+
+export const HOSTS_MOST = 6;
+export const COMPANIONS_MOST = 10;
 
 export const KINDS: readonly ListKind[] = ['hosts', 'companions'];
 export const STATES: readonly { key: ListState; label: string }[] = [
   { key: 'empty', label: 'Empty' },
   { key: 'one', label: 'One item' },
   { key: 'many', label: 'Several items' },
+  { key: 'full', label: 'At the limit' },
 ];
 
 export const kindOf = (raw?: string): ListKind => KINDS.find((kind) => kind === raw) ?? 'hosts';
@@ -41,8 +47,11 @@ export function nextKey<T extends Keyed>(draft: ListDraft<T>): number {
   return Math.max(0, ...keys) + 1;
 }
 
-export function added<T extends Keyed>(draft: ListDraft<T>, item: T): ListDraft<T> {
-  return { ...draft, items: [...draft.items, item] };
+/** An item that takes the last place ends Undo, which could only bring the list back past its limit. */
+export function added<T extends Keyed>(draft: ListDraft<T>, item: T, most: number): ListDraft<T> {
+  const items = [...draft.items, item];
+
+  return { items, removed: items.length >= most ? null : draft.removed };
 }
 
 /** `name` is the item as the list called it before the removal, so Undo still says "host 3 of 3" once the list is shorter. */
@@ -69,6 +78,27 @@ export function undone<T extends Keyed>(draft: ListDraft<T>): ListDraft<T> {
   };
 }
 
+const UNNAMED_REMOVED: Record<ListKind, string> = {
+  hosts: 'Host removed.',
+  companions: 'Companion removed.',
+};
+
+export const removedLine = (kind: ListKind, name: string): string =>
+  name.trim() === '' ? UNNAMED_REMOVED[kind] : `${name.trim()} removed.`;
+
+const HOST_REMOVED: Record<Exclude<Language, 'en'>, { named: string; blank: string }> = {
+  es: { named: 'Se ha quitado a {{name}}.', blank: 'Se ha quitado un anfitrión.' },
+  fr: { named: 'Vous avez retiré {{name}}.', blank: 'Vous avez retiré un hôte.' },
+  pt: { named: 'Removeu {{name}}.', blank: 'Removeu um anfitrião.' },
+};
+
+export function hostRemovedLine(language: Language, name: string): string {
+  if (language === 'en') return removedLine('hosts', name);
+  const { named, blank } = HOST_REMOVED[language];
+
+  return name.trim() === '' ? blank : named.replace('{{name}}', () => name.trim());
+}
+
 export function movedTo<T extends Keyed>(
   draft: ListDraft<T>,
   from: number,
@@ -86,6 +116,41 @@ export function movedTo<T extends Keyed>(
 export function settled<T extends Keyed>(draft: ListDraft<T>): ListDraft<T> {
   return { ...draft, removed: null };
 }
+
+/** What the list says of its own accord. */
+export interface ListWords {
+  undo: string;
+  undoNamed: (name: string) => string;
+  undoBelow: string;
+  back: (name: string) => string;
+  moved: (name: string, place: number, count: number) => string;
+  moveUp: string;
+  moveDown: string;
+  moveUpNamed: (name: string) => string;
+  moveDownNamed: (name: string) => string;
+  reorder: (name: string, place: number, count: number) => string;
+  reorderHint: string;
+  remove: string;
+  removeNamed: (name: string) => string;
+  keep: (name: string) => string;
+}
+
+export const LIST_WORDS: ListWords = {
+  undo: 'Undo',
+  undoNamed: (name) => `Undo removing ${name}`,
+  undoBelow: 'Undo is under the list.',
+  back: (name) => `${name} is back`,
+  moved: (name, place, count) => `${name} moved to ${place} of ${count}`,
+  moveUp: 'Move up',
+  moveDown: 'Move down',
+  moveUpNamed: (name) => `Move ${name} up`,
+  moveDownNamed: (name) => `Move ${name} down`,
+  reorder: (name, place, count) => `Reorder ${name}, ${place} of ${count}`,
+  reorderHint: 'Drag to move, or double tap for Move up and Move down.',
+  remove: 'Remove',
+  removeNamed: (name) => `Remove ${name}`,
+  keep: (name) => `Keep ${name}`,
+};
 
 export const reorders = (count: number): boolean => count >= 2;
 
@@ -154,24 +219,43 @@ export const DIETS: readonly string[] = ['Vegetarian', 'Vegan', 'Halal', 'Kosher
 /** Sample data only: an event's hosts, and a guest with the people they bring. */
 export const SAMPLE = {
   eventName: 'Adaeze and Tunde’s wedding',
-  hosts: ['Mrs Folake Adeyemi', 'Mr Bayo Adeyemi', 'Chief Emeka Okafor'],
+  hosts: [
+    'Mrs Folake Adeyemi',
+    'Mr Bayo Adeyemi',
+    'Chief Emeka Okafor',
+    'Mrs Ngozi Okafor',
+    'Mrs Yewande Balogun',
+    'Mr Segun Balogun',
+  ],
   guest: 'Nadia Bello',
   companions: [
     { name: 'Kunle Bello', diet: ['Vegetarian'], note: '' },
     { name: 'Zara Bello', diet: [], note: 'Brings her own high chair.' },
     { name: '', diet: ['Halal'], note: '' },
+    { name: 'Amina Bello', diet: ['Halal'], note: '' },
+    { name: 'Sadiq Bello', diet: [], note: '' },
+    { name: 'Halima Bello', diet: ['Gluten free'], note: '' },
+    { name: 'Musa Bello', diet: [], note: '' },
+    { name: 'Tola Adeniyi', diet: ['Vegan'], note: '' },
+    { name: 'Femi Adeniyi', diet: [], note: '' },
+    { name: '', diet: [], note: '' },
   ],
 } as const;
 
-const COUNT: Record<ListState, number> = { empty: 0, one: 1, many: 3 };
+const COUNT = { empty: 0, one: 1, many: 3 } as const;
+
+const countOf = (state: ListState, most: number): number =>
+  state === 'full' ? most : COUNT[state];
 
 export function hostsOf(state: ListState): Host[] {
-  return SAMPLE.hosts.slice(0, COUNT[state]).map((name, at) => ({ key: at + 1, name }));
+  return SAMPLE.hosts
+    .slice(0, countOf(state, HOSTS_MOST))
+    .map((name, at) => ({ key: at + 1, name }));
 }
 
 export function companionsOf(state: ListState): Companion[] {
   return SAMPLE.companions
-    .slice(0, COUNT[state])
+    .slice(0, countOf(state, COMPANIONS_MOST))
     .map((one, at) => ({ key: at + 1, name: one.name, diet: [...one.diet], note: one.note }));
 }
 

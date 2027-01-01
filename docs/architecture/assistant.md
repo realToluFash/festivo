@@ -17,7 +17,8 @@ outside reads it too; `/api/orgs/{organisationId}/assistant` stays for members (
 
 A turn is always asked within an organisation, so every row from 5 Dec 2026 names one
 (sc-127459). The ids are bare columns with no foreign key: the row outlives the
-organisation and the event, because billing reads its counts.
+event, because the meter reads its counts, and goes when its organisation is purged
+([How long the row is kept](#how-long-the-row-is-kept)).
 
 ## What the organiser is looking at
 
@@ -85,7 +86,8 @@ permissions, and everything passes through it:
 
 A context whose every turn is a draft (`AssistantContext::onlyDrafts()`, `enquiry_event`)
 is refused 403 `drafting_off` at the chat, before anything is sent to the model, while no
-draft can be paid for, rather than answered without its propose tools.
+draft can be paid for, rather than answered without its propose tools. `floor_plan` is the
+other such context (see "A floor plan").
 
 A context may hold no tools: its list is empty, the model is offered none, and every call
 in it is refused `assistant.tool_unknown`. `AssistantToolsTest` asserts that, for every
@@ -104,8 +106,9 @@ proposal narrows that further with the route default **`ProposalAcceptance::FOR`
 one tool whose call it accepts and the route parameter that call's argument of the same
 name must equal. Create event declares `['propose_event', 'enquiryId']`, so only the draft
 made for that enquiry counts, not another enquiry's nor another propose tool's call from
-the same organisation (sc-170796). A call whose arguments were erased after 30 days can no
-longer say what it was for, and is refused on such a route. Anything else is refused 400
+the same organisation (sc-170796). A null in place of the parameter names the tool alone, as
+the room's accept does, since the event is all its call was for. A call older than 30 days no longer says whose it was
+(sc-206829), so it is refused on every route. Anything else is refused 400
 `bad_request` with `assistant.call_unknown`, before the route changes anything. A request
 without the header is a change by hand, audited as it always was.
 
@@ -158,6 +161,31 @@ any earlier one. Only the person it was delivered to can record it; for anyone e
 for a turn that delivered no proposal, it is the 404 of an unknown id. It never charges or
 refunds. A proposal nobody resolves keeps no outcome.
 
+### A floor plan
+
+Reading a venue's floor plan (sc-3996) is an ordinary draft on the meter: an included one
+first, then the catalogue's credits for one. Its usage record is marked with the line
+`floor_plan` (`AssistantContext::usageLine()`), so its cost, tokens and discards can be read
+apart from other drafts'; the mark never changes the charge.
+
+- **With no draft to pay for it**, the upload, the chat and the tool call are each refused 403
+  `drafting_off`, before anything is stored, sent or run.
+- **Charged when delivered**, as any proposal is, except that one with nothing on it is free.
+  The tool call answers `charged: {credits, creditsLeft, includedDraft}` from the usage record.
+- **The file.** `POST /api/events/{eventId}/seating-plan/floor-plan-uploads` signs an upload to
+  the private bucket and answers its `id`, which the chat names in `floorPlan`. Only the
+  person who uploaded it, in the event it was uploaded to, can have it read. The server holds
+  it again to the panel's rules, turns a photo upright and strips its metadata before it is
+  sent, and sends it with the last message alone: nothing said earlier goes with it, and the
+  only tool offered is `propose_room`, so what a plan says can become a proposal and nothing
+  else.
+- **The room.** The model gives places in pixels; `PlanScale` maps the plan's outer walls onto
+  the room's own width and length, `PlanReader` holds each thing to the room editor's rules and
+  `RoomFloor` places it, moving one at most 1 m to clear another on the same plan.
+- **Accept** (`POST …/seating-plan/assistant/room/accept`) adds the items named and refuses
+  alone, with its reason in words, each that no longer fits. **Undo** (`…/room/undo`) takes
+  back exactly what one Accept added, or nothing (409 `seating_undo_stale`).
+
 ## The contexts and their prompts
 
 An event's **Overview** asks in the `overview` context, and every other area in `organiser`
@@ -191,6 +219,7 @@ the server resolves for each context with every permission held, and
 | `schedule`      | `services/api/src/Enum/AssistantContext/schedule.md`      | `today.md`, `language.md`, `looking-at.md`, `cost-without-budget.md`                 | `claude-opus-5-5` (medium), falling back to `claude-sonnet-5-5` (high), 60 s                              | `soirely://events/{eventId}`, `soirely://events/{eventId}/schedule`                                                                                                                                                                                     | `cost_change`, `get_event` | `propose_running_order` |
 | `budget`        | `services/api/src/Enum/AssistantContext/budget.md`        | `today.md`, `language.md`, `looking-at.md`, `cost-without-budget.md`                 | `claude-sonnet-5-5` (medium), falling back to `claude-opus-5-5` (low), 30 s                               | `soirely://events/{eventId}`, `soirely://events/{eventId}/budget`, `soirely://events/{eventId}/budget/history`                                                                                                                                          | `cost_change`, `get_event` | `propose_budget_lines`  |
 | `enquiry_event` | `services/api/src/Enum/AssistantContext/enquiry_event.md` | `today.md`, `language.md`, `looking-at.md`                                           | `claude-haiku-5-5` (medium), falling back to `claude-sonnet-5-5` (low), 15 s, until its evaluation report | `soirely://enquiries/{enquiryId}`                                                                                                                                                                                                                       | `get_event`                | `propose_event`         |
+| `floor_plan`    | `services/api/src/Enum/AssistantContext/floor_plan.md`    | SECTIONS                                                                             | `claude-opus-5-5` (medium), falling back to `claude-sonnet-5-5` (high), 90 s                              | none; the uploaded floor plan goes with the turn                                                                                                                                                                                                        | `get_event`                | `propose_room`          |
 
 **Models.** Each context names its own model and effort, a fallback on another tier, and a
 timeout per attempt, in `AssistantContext::models()` (sc-3987); no environment variable and no
@@ -230,6 +259,18 @@ report records the ceiling it ran under, so they add up. It never runs in CI, an
 `ASSISTANT_PROVIDER=scripted`. A change to a prompt file or a context's model ships with a
 report from before and after.
 
+**The floor plans.** `floor_plan`'s set is ten venues' own plans, five PDFs and five pictures made
+to look like a phone's photo of the printed page, and the three injection cases, drawn for the set
+(sc-3996). The venues' plans are their documents, so the repository holds only their addresses:
+`python3 services/api/evaluations/floor_plan/fetch.py` fetches them into a folder git ignores, and a
+run without them sends nothing. Each question's `floorPlan` gives the tables counted on the
+plan by eye, and the room's size as an organiser would enter it. Every count but one was fixed before
+the first run: `chico-main-hall` was corrected after it, from the 27 in the plan's legend to the 26
+drawn in the hall, which changed no verdict. The model's reading goes through the product's own `RoomReader` into an empty room, and `tables_counted` (within 10%) and
+`nothing_overlaps` judge what the server would propose, not what the model said. The report gives
+each real plan's tokens, thinking among them, and its cost, and the median and the 75th percentile
+across the ten.
+
 `answers_in` judges only the assistant's own words. What a person typed into the event (its
 name, venue and city, table names, guest groups and guests' names: `Fixture::TYPED` and the
 fixture's guests) is set aside first. So is the reference of a guest in the fixture, because
@@ -251,20 +292,46 @@ The text of a turn is `systemPrompt`, `userPrompt`, `resourceContext` and `respo
 can hold a guest's name, the organiser's own words and anything else on the screen, so it
 is kept for **30 days**, then erased (GDPR Art. 5(1)(e), sc-127459). `app:erase-assistant-text`
 runs daily at 03:52 UTC (`config/crontab`) and sets the four columns to null and
-`textErasedAt` to when it did. Everything else on the row stays as it was.
+`textErasedAt` to when it did. The same run sets `actorId` and `actorLabel` to null, and a
+tool call's `arguments` and `actorId`, on every row older than 30 days, one whose text was
+erased earlier included; that row keeps its first `textErasedAt` (sc-206829). Everything
+else on the row stays as it was. A restore runs the job before the API opens
+(`deploy/restore.sh`).
 
 `InteractionEraser` erases early, at once and whatever the age:
 
 - `eraseForEvent()`: every row recorded against that event;
 - `eraseForOrganisation()`: every row recorded against that organisation.
 
+Each of the three, the daily run included, erases the uploaded floor plans they reach too
+(sc-3996): 30 days after the upload, or at once with their event or organisation. No copy or
+thumbnail is kept, and the room it proposed stays.
+
+Neither touches the actor, which goes when the row is 30 days old.
+
 A guest's erasure (sc-30193), the retention run and a deleted organisation's purge
 (sc-30194) call these. A row erased once keeps its first `textErasedAt`, so any of the
 three runs twice safely. Rows recorded before sc-127459 name no organisation or event and
 are reached only by the 30-day job.
 
+## How long the row is kept
+
+What is left of a turn or a tool call once its text has gone is kept until its organisation
+is permanently deleted, when its usage records go too (GDPR Art. 5(1)(e), sc-207056).
+`UnownedRecordRemover` runs with every `app:prune-deleted`, daily at 03:30 UTC, and deletes
+from `assistant_interactions` and `assistant_tool_calls`:
+
+- every row whose organisation is no longer there, whatever its age, one purged before
+  sc-207056 included. An organisation inside its restore window is still there, so its rows
+  stay;
+- every row that names no organisation, once it is more than 30 days old.
+
+A restore replays the deletions and runs the prune before the API opens.
+
 ## Who reads it
 
 No product screen reads interactions, and no route returns them. Reading one outside the
 erasure job is operator database access only. `UsageCountedOnlyByTheMeterTest` fails for
-any class outside the meter, the recorder and the eraser that names the table.
+any class outside the meter, the recorder, the eraser, the remover, `CallTracer` and
+`SpendChecker` that names the table. `SpendChecker` reads the models and token counts alone, to
+price a day's spend (sc-80909, `docs/ops/assistant-credentials.md`).

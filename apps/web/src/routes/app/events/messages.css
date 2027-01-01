@@ -72,9 +72,9 @@
   cursor: default;
 }
 
-.mg-title {
-  flex: 1;
-  margin: 0;
+.mg .mg-title {
+  flex: 0 1 auto;
+  margin: 0 auto 0 0;
   font: 700 26px/1.12 var(--fontFamily);
   letter-spacing: -0.02em;
 }
@@ -230,6 +230,10 @@
 .mg-idle-line {
   color: var(--colorInkSecondary);
   font: 500 14.5px/1.45 var(--fontFamily);
+}
+
+.mg-empty .desk-text {
+  align-self: center;
 }
 
 .mg-loading > p {
@@ -746,6 +750,10 @@
   border-bottom: 1px solid var(--colorBorder);
 }
 
+.mg-back-picks {
+  align-self: flex-start;
+}
+
 .mg-to-row {
   display: flex;
   flex-wrap: wrap;
@@ -799,6 +807,10 @@
   display: contents;
 }
 
+.mg .mg-title ~ .ap-top {
+  margin-left: 0;
+}
+
 /* Unavailable: its line takes a line of its own under the row, ending under Assistant and the bell. */
 .mg-to-row .ap-button-line {
   flex-basis: 100%;
@@ -841,14 +853,14 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  justify-content: flex-end;
   gap: 14px;
   min-height: 0;
   overflow-y: auto;
 }
 
-.mg-compose-body.is-top {
-  justify-content: flex-start;
+/* Not justify-content: flex-end, which puts what overflows above the top, where no scroll reaches it. */
+.mg-compose-body:not(.is-top) > :first-child {
+  margin-top: auto;
 }
 
 .mg-composer {
@@ -1063,6 +1075,11 @@ textarea.mg-field::placeholder {
   color: var(--colorAccent);
 }
 
+.mg-cond button[data-off] {
+  color: var(--colorInkSecondary);
+  cursor: default;
+}
+
 .mg-check {
   display: flex;
   flex-direction: column;
@@ -1084,6 +1101,18 @@ textarea.mg-field::placeholder {
 }
 
 .mg-check-line {
+  color: var(--colorInkSecondary);
+  font: 500 14px/1.45 var(--fontFamily);
+}
+
+.mg-recheck.is-empty {
+  position: absolute;
+}
+
+.mg-recheck-line {
+  display: flex;
+  gap: var(--spaceSm);
+  align-items: center;
   color: var(--colorInkSecondary);
   font: 500 14px/1.45 var(--fontFamily);
 }
@@ -1237,6 +1266,12 @@ textarea.mg-field::placeholder {
 .mg h1:focus,
 .mg [tabindex='-1']:focus {
   outline: none;
+}
+
+.mg :is(.mg-title, .am-heading):focus-visible {
+  border-radius: var(--radiusField);
+  outline: 2px solid var(--colorAccent);
+  outline-offset: 4px;
 }
 
 .mg .mg-bubble[tabindex='-1']:focus-visible {
@@ -1712,10 +1747,14 @@ textarea.mg-field::placeholder {
   overflow-wrap: anywhere;
 }
 
+.mg-not-cancelled.is-unconfirmed {
+  --mgLineMark: var(--colorInkSecondary);
+}
+
 .mg-not-cancelled svg {
   flex: none;
   margin-top: 3px;
-  color: var(--colorAttention);
+  color: var(--mgLineMark, var(--colorAttention));
 }
 
 .mg-conds {
@@ -1780,12 +1819,16 @@ textarea.mg-field::placeholder {
   justify-content: flex-end;
 }
 
-.mg-acts .desk-text[data-off] {
+.mg-to-head .desk-text[data-off],
+.mg-acts .desk-text[data-off],
+.mg-check-acts .desk-text[data-off] {
   color: var(--colorInkTertiary);
   cursor: default;
 }
 
-.mg-acts .desk-text[data-off]:hover {
+.mg-to-head .desk-text[data-off]:hover,
+.mg-acts .desk-text[data-off]:hover,
+.mg-check-acts .desk-text[data-off]:hover {
   text-decoration: none;
 }
 
@@ -2062,6 +2105,27 @@ textarea.mg-field::placeholder {
   background: var(--colorAccentTint);
   box-shadow: none;
   color: var(--colorAccent);
+}
+
+:is(.mg-stream, .mg-compose-body, .mg-reached-body):has(.mg-check) {
+  scroll-padding-block: var(--spaceLg);
+}
+
+@media (width <= 40rem) {
+  .mg-check :is(a, button, input, [tabindex]) {
+    scroll-margin-block: var(--spaceLg);
+  }
+}
+
+.mg-sms-named {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+
+.mg-sms-named.is-empty {
+  position: absolute;
 }
 
 .mg-sms-reach,

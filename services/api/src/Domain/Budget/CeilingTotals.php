@@ -31,6 +31,12 @@ final readonly class CeilingTotals
         ];
     }
 
+    /** Whether it can be held at all: not once staff pay it covered was erased (sc-206777), when a smaller total could read as within it. */
+    public static function comparable(BudgetRange $range, ?CostCategory $category): bool
+    {
+        return !LineCost::excludesStaffPay(Vec\filter($range->lines, static fn (LineCost $cost): bool => null === $category || $cost->line->getCategory() === $category));
+    }
+
     /**
      * The first ceiling a change raises a total above, the whole event's before a category's, and settled before if all come: the rate-edit warning's rule (sc-90, "Decided, 18 Oct"). A change that lowers a total says nothing, even while it is still over.
      *
@@ -41,6 +47,10 @@ final readonly class CeilingTotals
         $ordered = Vec\sort($ceilings, static fn (BudgetCeiling $a, BudgetCeiling $b): int => self::rank($a) <=> self::rank($b));
 
         foreach ($ordered as $ceiling) {
+            if (!self::comparable($now, $ceiling->getCategory())) {
+                continue;
+            }
+
             $limit = new Number($ceiling->getAmountMinor());
             [$confirmedNow, $potentialNow] = self::of($now, $ceiling->getCategory());
             [$confirmedThen, $potentialThen] = self::of($then, $ceiling->getCategory());

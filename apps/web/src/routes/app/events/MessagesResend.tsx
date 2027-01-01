@@ -1,12 +1,14 @@
 import { ApiError, type GuestMessageChannel, type ResendCheck } from '@soirely/api-client';
-import { untoldKeys } from '@soirely/domain';
+import { untoldLines } from '@soirely/domain';
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
+import { currentLocale } from '../../../i18n/index.ts';
 import { useMessagesStop } from '../../../messagesStopped.ts';
 import { offButton } from '../../../offButton.ts';
+import { useFreshPress } from '../../../useFreshPress.ts';
 import { LetThemKnowBy, SendCredits, SmsWait } from './MessagesChannels.tsx';
 import { WaysPast } from './MessagesWaysPast.tsx';
 
@@ -49,6 +51,9 @@ export function ResendCard({
   const [sending, setSending] = useState(false);
   const [refused, setRefused] = useState(false);
   const [listing, setListing] = useState(false);
+  const recounting = checkedFor !== channels;
+  const found = check === 'none' || check === 'failed' ? null : check;
+  const freshPress = useFreshPress(whyOff != null || sending || recounting ? null : found);
   const loaded = useRef(false);
   const checkConflict = useEffectEvent((error: unknown) => {
     if (onConflict == null || !(error instanceof ApiError) || error.status !== 409) return false;
@@ -110,13 +115,11 @@ export function ResendCard({
     );
 
   const none = check === 'none' || (check !== 'failed' && check.people === 0);
-  const found = check === 'none' || check === 'failed' ? null : check;
   const still = found?.cantBeTold ?? [];
   const stillCount = found == null ? 0 : found.of - found.people;
   const email = channels.includes('email');
   const sms = channels.includes('sms');
   const whatsApp = channels.includes('whatsapp');
-  const recounting = checkedFor !== channels;
 
   function send(ready: ResendCheck): void {
     if (sending || recounting) return;
@@ -171,8 +174,8 @@ export function ResendCard({
               <li key={one.guestId} className="mg-all-row">
                 <span className="mg-all-name">{one.name}</span>
                 <span>
-                  {untoldKeys(one)
-                    .map((key) => t(`eventMessages.${key}`))
+                  {untoldLines(one, currentLocale())
+                    .map(({ key, ...values }) => t(`eventMessages.${key}`, values))
                     .join(' · ')}
                 </span>
               </li>
@@ -220,9 +223,12 @@ export function ResendCard({
               </p>
               {still.slice(0, initiallyShown).map((one) => (
                 <p key={one.guestId}>
-                  {[one.name, ...untoldKeys(one).map((key) => t(`eventMessages.${key}`))].join(
-                    ' · ',
-                  )}
+                  {[
+                    one.name,
+                    ...untoldLines(one, currentLocale()).map(({ key, ...values }) =>
+                      t(`eventMessages.${key}`, values),
+                    ),
+                  ].join(' · ')}
                 </p>
               ))}
               {still.length > initiallyShown && (
@@ -275,7 +281,7 @@ export function ResendCard({
               data-focus="go"
               aria-describedby={whyOff}
               aria-busy={sending || recounting}
-              {...offButton(whyOff != null || sending || recounting)}
+              {...freshPress}
               onClick={() => send(found)}
             >
               {t('eventMessages.sendTo', { count: found.people })}

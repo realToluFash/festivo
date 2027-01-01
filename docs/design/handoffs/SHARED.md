@@ -267,9 +267,17 @@ A form never sends a request it already knows will be refused. Draw this for **e
   `span`. Decorative SVG gets `aria-hidden="true"`.
 - Anything designed around dragging needs a **click-click** path — pick, then place.
   Dragging alone is not an accessible interaction.
-- **Do not verify.** Do not render it, screenshot it, open it in a browser, or read your
-  own files back to check. This is both the type's instruction and a standing rule on this
+- **Do not verify.** `scripts/ux-review.mjs` renders the board for the design lead, whose
+  review is the check. Beyond that, do not render it, screenshot it, open it in a browser, or
+  read your own files back to check. This is both the type's instruction and a standing rule on this
   project. If you think a check is needed, ask first.
+
+### The design lead reviews it before its demo is built
+
+A drawn board goes to `[uxr]` as a folder of images, and its demo is built only once the
+story is in `Design Passed`. The finished demo goes to `[demo]`, who runs it, before it
+reaches a developer. The designer's skill, section 8, has the folder and the commands. The
+owner set this on 31 Dec 2026, and the demo's own reviewer on 1 Jan 2027.
 
 ## Step three: build it in the demo
 
@@ -337,10 +345,9 @@ head, its threads are resolved and its checks are green, merge it with `sq ux me
 merge refuses a pull request that changes anything outside the two demos
 (`apps/mobile/src/demo/`, `apps/mobile/app/demo/`, `apps/web/src/demo/`).
 
-**The story waits for its demo.** A story moves from `Needs Design` to `Ready For Dev` only
-once its demo's pull request is merged and its **Demo:** line names it; a drawn board whose
-demo is still open stays in `Needs Design`. That is the designer's one move: a design pull
-request does not tell QA, and the story moves on from `Ready For Dev` when the product is
+**The story waits for its demo.** A story reaches `Ready For Dev` only once the demo
+reviewer has passed its demo (`Demo Passed`), the demo's pull request is merged and its **Demo:** line
+names it. sq makes that move. A design pull request does not tell QA, and the story moves on from `Ready For Dev` when the product is
 built. A developer's `[ux]` request for a missing demo is answered first, after the inbox's
 replies: it is a developer waiting.
 
@@ -429,7 +436,7 @@ section. A partial value deletes the rest.
    so they can be decided together.
 3. **Anything the design shows that no story asks for.** A screen drawn and not ticketed
    matters as much as a story with no screen.
-4. Say plainly that you did not verify the artifact visually, because you were told not to.
+4. Say which review round each story is in, and what its reviewer held.
 5. Tell the user the artifact is **private until they share it** from the page's Share
    menu, since you cannot change its sharing.
 6. Where you were unsure, say so rather than choosing. An uncertainty named is worth more

@@ -443,6 +443,12 @@ ops work of its own kind, `machine`, in the queue `ops@<machine>`:
   simulator is `Shutdown`; one that is booted, or whose state cannot be read, waits for the
   next day's sweep. Its apps, their data and its settings stay, and the next boot starts a new
   log. The journal names each simulator, what was freed, and any that failed (sc-200597).
+- **On a Mac the same sweep also clears Maestro's simulator logs from the temp folder.** A
+  `device-simulator<number>.log` file at the top of the user's temporary folder, over a day old
+  and shown closed by `lsof`, is deleted; one that is open, or whose status `lsof` cannot tell
+  (the journal then carries a `warning: kept` line naming it), waits. Anything else there stays,
+  including `maestro_xctestrunner_xcodebuild_output*`, links, folders and anything below the top
+  level. The journal names each log swept and the total freed (sc-201722).
 - **Docker Desktop's socket answers** only when `GET /_ping` over it returns 200 within 5
   seconds. When it does not, the tick starts it, at most every 5 minutes, with
   `open -a Docker` on a Mac and `systemctl --user start docker-desktop` on Linux. While it
@@ -828,9 +834,10 @@ a thread; the boundary is that granting needs the owner at a keyboard.
 
 1. Check `agents.json` (workspace, roles, models and effort), and refuse what fails.
 2. `git fetch`, then compare the installed `sq` with `tools/queue` on `origin/main`.
-3. Reinstall `sq` if it differs, and only if CI is green on that commit. If it is not, or
-   the fetch fails because the machine is offline, start on the installed version and say
-   why.
+3. Reinstall `sq` if it differs, and only if CI is green on that commit, or on an earlier
+   one of `main`'s last 50 runs with the same `tools/queue`: merges cancel each other's runs,
+   so a busy `main` can go hours without a green tip. If neither is green, or the fetch fails
+   because the machine is offline, start on the installed version and say why.
 4. Rewrite the systemd units, or the launchd agent on a Mac, if their text changed.
 
 While running, `sq run` repeats steps 2–4 every ten minutes, and checks the `claude` CLI

@@ -13,15 +13,29 @@
   align-self: stretch;
 }
 
+/* The list's line runs to the card's foot when both columns end above it. */
+.settings-desk-page:has(> .members-desk .members-split),
+.members-desk:has(.members-split),
+.members-room:has(> .members-split) {
+  display: flex;
+  flex-direction: column;
+}
+
+.members-desk:has(.members-split),
+.members-room:has(> .members-split) {
+  flex: 1 0 auto;
+}
+
 .settings-desk .settings-desk-page > .members-desk > .members-room {
   max-width: none;
 }
 
+/* Its margins undo the padding the Settings card gives .settings-desk-page in styles.css, so the list meets the card's edges as the demo's does. */
 .members-split {
   display: flex;
+  flex: 1 0 auto;
   align-items: flex-start;
-  margin-block: calc(-1 * var(--shellBlock));
-  margin-inline-start: calc(-1 * var(--shellInline));
+  margin: calc(-1 * var(--space3xl)) 0 -48px calc(-1 * var(--space6xl));
 }
 
 .members-split > .desk-split {
@@ -34,8 +48,8 @@
   flex-direction: column;
   gap: 18px;
   min-width: 0;
-  max-width: var(--deskColumn);
-  padding: var(--shellBlock) 0 var(--shellBlock) var(--space3xl);
+  max-width: calc(var(--deskColumn) + var(--space6xl));
+  padding: var(--space3xl) 0 48px var(--space6xl);
 }
 
 .desk-refusal {

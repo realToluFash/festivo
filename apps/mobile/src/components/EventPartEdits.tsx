@@ -16,6 +16,8 @@ import {
   countsOf,
   roleHolds,
   arrivalNoteTooLong,
+  type CoverSize,
+  coverOpensWhole,
   coverTypeOf,
   heldFirstCurrencyChoices,
   draftOf,
@@ -55,6 +57,7 @@ import { currentLocale, dateLocale } from '../i18n/index.ts';
 import {
   coverRefusalOf,
   coverSaveRefusalOf,
+  coverSizeOf,
   pickedFile,
   pickedRefusal,
 } from '../kit/coverUpload.ts';
@@ -80,6 +83,7 @@ import {
   todayIn,
 } from '../kit/replyBy.ts';
 import { useServerNow } from '../kit/serverNow.ts';
+import { useLayout } from '../layout/useLayout.ts';
 import { tokens } from '../theme/tokens.ts';
 import { discardCoverUpload } from './CoverField.tsx';
 import { EventCover } from './EventCover.tsx';
@@ -104,11 +108,16 @@ import {
   pickerOver,
   useEditTitle,
 } from './EventEdits.tsx';
-import { MomentBox, type Picking, pick } from './MomentPick.tsx';
+import { MomentBox, type Picking, pick, rememberOpener } from './MomentPick.tsx';
 import { onceSendingSaid, useReadOut } from './ReadOut.tsx';
-import { type ScreenReaderTarget, moveScreenReaderFocus } from './screenReaderFocus.ts';
+import {
+  type ScreenReaderTarget,
+  moveFocusBack,
+  moveKeysBack,
+  moveScreenReaderFocus,
+} from './screenReaderFocus.ts';
 import { type AskProps, TextAction } from './Summary.tsx';
-import { useZoneTitle } from '../zoneCities.ts';
+import { useDateTitle, useZoneTitle } from '../zoneCities.ts';
 import { Text } from './Text.tsx';
 
 export interface PartEditProps {
@@ -366,6 +375,7 @@ function DatesEdit(props: PartEditProps) {
       : undefined,
   );
   const zoneTitle = useZoneTitle(zone);
+  const overDate = useDateTitle(zone);
   const typed = { ...typedOf(event), draft, timeZone: zone };
   const live = only(eventFormErrors(typed, t), ['startsAt', 'endsAt', 'timeZone']);
   const errors = { ...refused, ...live };
@@ -393,10 +403,12 @@ function DatesEdit(props: PartEditProps) {
     if (aim != null) moveScreenReaderFocus((aim.start ? startBox : endBox).current);
   }, [aim]);
 
+  const titleOver = (mode: 'date' | 'time', none: string) =>
+    mode === 'date' ? overDate(none) : { title: t('eventForm.timesIn', { zone }) };
   const pickStart = (mode: 'date' | 'time') =>
     pick(
       {
-        title: t('eventForm.timesIn', { zone }),
+        ...titleOver(mode, t('eventForm.starts')),
         mode,
         field: from,
         take: (next) => {
@@ -416,7 +428,7 @@ function DatesEdit(props: PartEditProps) {
   const pickEnd = (mode: 'date' | 'time') =>
     pick(
       {
-        title: t('eventForm.timesIn', { zone }),
+        ...titleOver(mode, t('eventForm.ends')),
         mode,
         field: to,
         take: (next) => {
@@ -581,7 +593,8 @@ function ReplyByEdit(props: PartEditProps) {
     else setAsking(check);
   }
 
-  const choose = () =>
+  const choose = () => {
+    rememberOpener(box);
     pick(
       {
         title: t('replyBy.label'),
@@ -595,6 +608,7 @@ function ReplyByEdit(props: PartEditProps) {
       },
       setPicking,
     );
+  };
   const closeAsk: AskProps | null =
     asking == null || value == null
       ? null
@@ -857,10 +871,10 @@ function HostsEdit(props: PartEditProps) {
 type Photo =
   | { kind: 'saved'; cover: Cover }
   | { kind: 'none' }
-  | { kind: 'uploading'; uri: string; width: number }
-  | { kind: 'ready'; uri: string; width: number; key: string };
+  | { kind: 'uploading'; uri: string; width: number; size: CoverSize | null }
+  | { kind: 'ready'; uri: string; width: number; size: CoverSize | null; key: string };
 
-/** Cover photo: a photo chosen uploads at once and is kept only by Use this photo; Remove photo brings the event's own cover back. */
+/** Cover photo: a photo chosen uploads at once and is kept only by the save; Remove photo brings the event's own cover back. */
 function CoverEdit(props: PartEditProps) {
   const { t } = useTranslation();
   const { event, onSaved } = props;
@@ -871,12 +885,21 @@ function CoverEdit(props: PartEditProps) {
   );
   const [position, setPosition] = useState<Position>(savedPosition);
   const [described, setDescribed] = useState(saved?.description ?? '');
+  const [guestsCanOpen, setGuestsCanOpen] = useState(saved?.guestsCanOpen === true);
   const [refused, setRefused] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [noticed, setNoticed] = useState(0);
   const [describeError, setDescribeError, describeAttempt] = useFieldRefusal<string | null>(null);
   const [busy, setBusy] = useState(false);
   const describe = useRef<TextInputInstance>(null);
+  const switchRef = useRef<ViewInstance>(null);
+  const changeRef = useRef<ViewInstance>(null);
+  const takeFocus = useLayout().kind === 'phone' ? moveFocusBack : moveKeysBack;
+  const latest = useRef({ photo, position, described, guestsCanOpen });
+  const settled = useRef({ photo, position, described, guestsCanOpen });
+  useEffect(() => {
+    latest.current = { photo, position, described, guestsCanOpen };
+  });
   const staged = useRef<string | null>(null);
   const attempt = useRef(0);
   const has = photo.kind !== 'none';
@@ -885,7 +908,12 @@ function CoverEdit(props: PartEditProps) {
     photo.kind === 'uploading' ||
     (photo.kind === 'none' && saved != null) ||
     (has && position !== savedPosition) ||
-    (has && described !== (saved?.description ?? ''));
+    (has && described !== (saved?.description ?? '')) ||
+    (has && guestsCanOpen !== (saved?.guestsCanOpen === true));
+  const size =
+    photo.kind === 'saved' ? coverSizeOf(photo.cover) : photo.kind === 'none' ? null : photo.size;
+  const whole = size != null && coverOpensWhole(size);
+  const stale = photo.kind === 'saved' && guestsCanOpen && photo.cover.outOfDate === true;
   const count = visibleLength(described);
 
   const letGo = useCallback((): void => {
@@ -901,7 +929,7 @@ function CoverEdit(props: PartEditProps) {
     props.onClose();
   }
 
-  async function choose(): Promise<void> {
+  async function choose(fromStale = false): Promise<void> {
     const picked = await launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 });
     const chosen = picked.canceled ? null : picked.assets[0];
     if (chosen == null) return;
@@ -913,10 +941,16 @@ function CoverEdit(props: PartEditProps) {
     }
 
     const mine = ++attempt.current;
+    const newSize = coverSizeOf(chosen);
+    // Read after the picker: an upload can land or fail while it is open, and a failed pick gives back what it replaced.
+    if (latest.current.photo.kind !== 'uploading') settled.current = latest.current;
     setRefused(null);
-    setPhoto({ kind: 'uploading', uri: chosen.uri, width: chosen.width });
+    setPhoto({ kind: 'uploading', uri: chosen.uri, width: chosen.width, size: newSize });
     setPosition('middle');
     setDescribed('');
+    setGuestsCanOpen(false);
+    setDescribeError(null);
+    if (fromStale) takeFocus(changeRef.current);
 
     const file = pickedFile(chosen);
     try {
@@ -929,10 +963,19 @@ function CoverEdit(props: PartEditProps) {
       if (mine !== attempt.current) return discardCoverUpload(event.organisationId, signed.key);
       if (staged.current != null) discardCoverUpload(event.organisationId, staged.current);
       staged.current = signed.key;
-      setPhoto({ kind: 'ready', uri: chosen.uri, width: chosen.width, key: signed.key });
+      setPhoto({
+        kind: 'ready',
+        uri: chosen.uri,
+        width: chosen.width,
+        size: newSize,
+        key: signed.key,
+      });
     } catch (error) {
       if (mine !== attempt.current) return;
-      setPhoto(saved == null ? { kind: 'none' } : { kind: 'saved', cover: saved });
+      setPhoto(settled.current.photo);
+      setPosition(settled.current.position);
+      setDescribed(settled.current.described);
+      setGuestsCanOpen(settled.current.guestsCanOpen);
       setRefused(coverRefusalOf(error, t));
     }
   }
@@ -960,6 +1003,7 @@ function CoverEdit(props: PartEditProps) {
                   ? (saved?.position ?? COVER_MIDDLE)
                   : POSITION_AT[position],
               description: trimmed === '' ? null : trimmed,
+              guestsCanOpen: guestsCanOpen && whole,
             });
       staged.current = null;
       await onceSendingSaid(t('eventEdit.saving'));
@@ -967,7 +1011,7 @@ function CoverEdit(props: PartEditProps) {
       onSaved(updated);
     } catch (error) {
       setBusy(false);
-      setFailed(coverSaveRefusalOf(error, t));
+      setFailed(coverSaveRefusalOf(error, t, saved != null));
       setNoticed((count) => count + 1);
     }
   }
@@ -987,13 +1031,39 @@ function CoverEdit(props: PartEditProps) {
     <EditShell
       {...useShellProps('cover', props)}
       onClose={close}
-      verb={t('eventCover.use')}
+      verb={t(has && saved == null ? 'eventCover.use' : 'eventEdit.savePart')}
       changed={changed && photo.kind !== 'uploading'}
       busy={busy}
       failed={failed}
       noticed={noticed}
       onSave={() => void use()}
     >
+      {stale && (
+        <EventNotice
+          tone="attention"
+          words={t('eventCover.staleTitle')}
+          body={t('eventCover.stale')}
+          actions={
+            <View style={styles.staleActions}>
+              <TextAction
+                label={t('eventCover.replace')}
+                off={busy}
+                onPress={() => void choose(true)}
+                testID="event.edit.cover.replace"
+              />
+              <TextAction
+                label={t('eventCover.stopShowing')}
+                off={busy}
+                onPress={() => {
+                  setGuestsCanOpen(false);
+                  takeFocus(switchRef.current);
+                }}
+                testID="event.edit.cover.stop"
+              />
+            </View>
+          }
+        />
+      )}
       <CoverPreview
         photo={
           shown == null ? null : <EventCover cover={shown} type={event.type} fill radius={0} />
@@ -1016,11 +1086,17 @@ function CoverEdit(props: PartEditProps) {
             describeError={describeError}
             describeAttempt={describeAttempt}
             describeRef={describe}
+            whole={whole}
+            guestsCanOpen={guestsCanOpen}
+            onGuestsCanOpen={setGuestsCanOpen}
+            switchRef={switchRef}
+            changeRef={changeRef}
             onChange={() => void choose()}
             onRemove={() => {
               letGo();
               setPhoto({ kind: 'none' });
               setDescribed('');
+              setGuestsCanOpen(false);
               setRefused(null);
             }}
             off={busy}
@@ -1039,6 +1115,7 @@ function CoverEdit(props: PartEditProps) {
 }
 
 const styles = StyleSheet.create({
+  staleActions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: tokens.spaceXl },
   pressed: { opacity: tokens.opacityPressed },
   lines: { lineHeight: 15 * 1.45 },
   start: { alignItems: 'flex-start' },

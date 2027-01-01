@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Organisation\Export;
 
 use App\Audit\Auditor;
+use App\Deletion\DeletionRecorder;
 use App\Domain\Organisation\Members\OwnerCheck;
 use App\Domain\User\Mail\UserMailer;
 use App\Entity\Organisation;
@@ -12,6 +13,7 @@ use App\Entity\OrganisationExport;
 use App\Entity\User;
 use App\Enum\Actor;
 use App\Enum\ErrorCode;
+use App\Enum\RecordedDeletionKind;
 use App\Http\AfterResponse;
 use App\Http\Exception\ApiException;
 use App\Repository\OrganisationExportRepository;
@@ -45,6 +47,7 @@ final readonly class OrganisationExports
         private OrganisationExportMailer $organisationExportMailer,
         private OwnerCheck $ownerCheck,
         private PreparedFiles $preparedFiles,
+        private DeletionRecorder $deletionRecorder,
         private Auditor $auditor,
         private EntityManagerInterface $entityManager,
         private AfterResponse $afterResponse,
@@ -98,9 +101,12 @@ final readonly class OrganisationExports
             return;
         }
 
+        $attempt = $export->getAttempts();
+
         try {
-            $key = Str\format('%s%s/%s-%d.zip', self::PREFIX, $export->getOrganisation()->getId()->toRfc4122(), $export->getId()->toRfc4122(), $export->getAttempts());
-            $this->preparedFiles->keepAt($key, self::CONTENT_TYPE, fn (string $path) => $this->organisationArchive->write($export->getOrganisation(), $path));
+            $key = Str\format('%s%s/%s-%d.zip', self::PREFIX, $export->getOrganisation()->getId()->toRfc4122(), $export->getId()->toRfc4122(), $attempt);
+            $working = fn () => $this->organisationExportRepository->working($export, $attempt, $this->clock->now());
+            $this->preparedFiles->keepAt($key, self::CONTENT_TYPE, fn (string $path) => $this->organisationArchive->write($export->getOrganisation(), $path, $working), $working);
         } catch (Throwable $e) {
             $this->logger->error('An organisation export failed to prepare.', ['export' => $export->getId()->toRfc4122(), 'attempt' => $export->getAttempts(), 'exception' => $e::class]);
             $this->organisationExportRepository->claimFailed($export, $this->clock->now());
@@ -108,8 +114,8 @@ final readonly class OrganisationExports
             return;
         }
 
-        if (!$this->organisationExportRepository->claimReady($export, $key, $this->clock->now())) {
-            $this->preparedFiles->discard($key);
+        if (!$this->organisationExportRepository->claimReady($export, $attempt, $key, $this->clock->now())) {
+            $this->preparedFiles->discardUnfinished($key);
 
             return;
         }
@@ -137,24 +143,46 @@ final readonly class OrganisationExports
     public function download(Organisation $organisation, string $exportId, User $by): DownloadedArchive
     {
         $export = $this->organisationExportRepository->findOneIn($organisation, $exportId);
-        $export = $this->preparedFiles->ready(null !== $export && $this->ownerCheck->holds($organisation, $by) ? $export : null, $by);
+        $export = $this->preparedFiles->asked(null !== $export && $this->ownerCheck->holds($organisation, $by) ? $export : null, $by);
 
+        // Before ready(): a restore may leave a used export with no file key (OrganisationExportRepository::markUsed).
         if (null !== $export->getDownloadedAt()) {
             throw new ApiException(ErrorCode::ExportUsed, 'organisation.export_used');
         }
 
+        $this->preparedFiles->ready($export, $by);
         $this->preparedFiles->unexpired($export, 'organisation.export_expired');
-        $chunks = $this->preparedFiles->chunks($export);
+        $file = $this->preparedFiles->fetched($export, 'organisation.export_expired');
 
-        if (!$this->organisationExportRepository->claimDownload($export, $this->clock->now())) {
+        $claimed = $this->entityManager->wrapInTransaction(function () use ($organisation, $export, $by): bool {
+            $now = $this->clock->now();
+
+            if (!$this->organisationExportRepository->claimDownload($export, $now)) {
+                return false;
+            }
+
+            $this->deletionRecorder->deleted(RecordedDeletionKind::OrganisationExport, [$export->getId()], $now, $by->getId());
+            $this->auditor->record(self::DOWNLOADED, self::SUBJECT, $organisation->getId(), Actor::User, $by->getId(), $by->getName(), [
+                'export' => [null, $export->getId()->toRfc4122()],
+            ]);
+
+            return true;
+        });
+
+        if (!$claimed) {
             throw new ApiException(ErrorCode::ExportUsed, 'organisation.export_used');
         }
 
-        $this->auditor->record(self::DOWNLOADED, self::SUBJECT, $organisation->getId(), Actor::User, $by->getId(), $by->getName(), [
-            'export' => [null, $export->getId()->toRfc4122()],
-        ]);
-        $this->entityManager->flush();
+        return new DownloadedArchive(Str\format('%s %s.zip', $organisation->getName(), $export->getAskedAt()->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d')), $file, fn () => $this->discardSent($export));
+    }
 
-        return new DownloadedArchive(Str\format('%s %s.zip', $organisation->getName(), $export->getAskedAt()->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d')), $chunks);
+    /** Only once the archive is sent whole: a download broken off before its end leaves it to app:prune-prepared-exports. */
+    private function discardSent(OrganisationExport $export): void
+    {
+        $key = $export->getFileKey();
+
+        if (null !== $key) {
+            $this->preparedFiles->discardUnfinished($key);
+        }
     }
 }

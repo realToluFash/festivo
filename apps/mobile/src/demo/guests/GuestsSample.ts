@@ -133,8 +133,7 @@ function guest(
 export const GUESTS: readonly SampleGuest[] = [
   guest('musa', 'Alhaji Musa Bello', 'coming', {
     when: '2026-10-14',
-    email: 'musa.bello@gmail.com',
-    phone: '+234 803 412 7730',
+    email: 'musa.bello@example.com',
     companions: [{ name: 'Guest of Alhaji Musa Bello', kind: 'coming' }],
     group: 'Bride’s side',
     needs: needsOf({ diet: ['halal'] }),
@@ -286,6 +285,14 @@ export const PAUSED_GUESTS: readonly SampleGuest[] = [
 export const PAUSED_NO_REPLY: SampleGuest = guest('ayo', 'Ayo Lawal', 'noreply', {
   email: 'ayo.lawal@ireevents.com',
 });
+
+/** sc-203067: the Paused event's guest not yet invited, whose reply could be recorded while it was Live. */
+export const PAUSED_NOT_YET: SampleGuest = guest('ife', 'Ifeoma Obi', 'notyet', {
+  email: 'ifeoma.obi@ireevents.com',
+});
+
+/** sc-203099: a link replaced before Soirely kept what its message did. */
+export const REPLACED_BEFORE = '2026-10-19';
 
 /** Only the wedding has a Reply by date; the Paused party and the Draft have none (as the web demo). */
 export function replyByOf(event: string): string | null {

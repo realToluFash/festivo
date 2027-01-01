@@ -62,8 +62,6 @@ export const W = {
   markAsInvited: 'Mark as invited',
   markLine: 'How you invited them, so they count as invited',
   recordNotYetLine: 'What they told you, so they count as invited',
-  linkReplacedLine: 'They still hold the old one until you send the new link.',
-  linkSentLine: 'The old link no longer works.',
   convTheirPage: 'Their page',
   convOnTheirPage: 'On their page',
   convEmail: 'Email',
@@ -77,6 +75,7 @@ export const W = {
   convRead: 'Read',
   convOneMessage: '1 message',
   recordReply: 'Record a reply',
+  recordCounts: 'This counts as their reply and will be marked as recorded by you.',
   sendReminder: 'Send reminder',
   letThemChange: 'Let them change their reply',
   copyFirst: 'Copying their link does not mark them. Mark them once you have sent it.',
@@ -248,6 +247,12 @@ export const W = {
   cameraOffBody:
     'Allow the camera for Soirely in Settings to scan codes. Searching by name works without it.',
   openSettings: 'Open Settings',
+  // the door grant ended (sc-202680): eventsScreen's and outsideEvent's settled words
+  eventUnavailable: 'This event is not available',
+  backToEvents: 'Back to Events',
+  askCheckCount: 'Ask the organiser to check the arrival count.',
+  // erased at the door (sc-213108): the API's own label, as sc-212911's browser list
+  erased: 'Erased guest',
   // the numbers
   openGuestList: 'Open the guest list',
   numbersFailed: 'Guest numbers didn’t load.',
@@ -380,7 +385,6 @@ export const say = {
     name.trim() === ''
       ? 'What you changed here is not saved.'
       : `Your changes to ${name.trim()} have not been saved.`,
-  forName: (name: string) => `For ${name}. It counts as their reply, marked as recorded by you.`,
   recordFoot: (name: string) =>
     `It counts in the numbers straight away and goes in the activity log. ${name} can still change it from their link.`,
   replacedThemselves: (name: string, reply: string, date: string) =>
@@ -413,7 +417,6 @@ export const say = {
     `Replies closed on ${date}. Record a reply opens again if you let them change their reply.`,
   reopened: (who: string, date: string) =>
     `Reply reopened by ${who}, ${date}. They can answer until the event starts.`,
-  linkReplaced: (date: string) => `Link replaced ${date}`,
   replaceTitle: (name: string) => `Replace ${name}’s link?`,
   flaggedLine: (name: string) =>
     `Someone who opened ${name}’s link told us it was not meant for them. The reply is unchanged. Replace the link so the old one stops working, then send ${name} the new one.`,
@@ -482,7 +485,8 @@ export const say = {
   firstOf: (picked: number) => `${picked} were picked; the first 250 are here.`,
   matches: (count: number) => `${count} match`,
   noOne: (typed: string) => `Nobody on the list matches “${typed}”.`,
-  arrivedAt: (time: string, who: string) => `Arrived at ${time} · ${who}`,
+  arrivedAt: (time: string, who: string | null) =>
+    who == null ? `Arrived at ${time}` : `Arrived at ${time} · ${who}`,
   arrivedName: (name: string) => `${name} arrived`,
   arrivedButton: (name: string) => `${name} arrived`,
   arrivedTime: (time: string) => `Arrived ${time}`,
@@ -492,6 +496,10 @@ export const say = {
       : waiting === 1
         ? `Offline since ${time} · 1 arrival waiting to sync`
         : `Offline since ${time} · ${waiting} arrivals waiting to sync`,
+  unsyncedArrivals: (count: number) =>
+    count === 1
+      ? '1 offline arrival could not be confirmed as synced'
+      : `${count} offline arrivals could not be confirmed as synced`,
   numbersLead: (says: string) => `${says}. Each number opens the guests it counts.`,
   notYetInvited: (count: number) => `${count} not yet invited`,
   opens: (word: string) => `opens ${word}`,

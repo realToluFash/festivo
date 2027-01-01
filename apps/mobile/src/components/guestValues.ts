@@ -80,6 +80,33 @@ export function addOf(values: Values, allowDuplicate: boolean): NewGuest {
   };
 }
 
+type AddConfirmation = 'name' | 'contact' | null;
+
+export interface GuestAddAttempt {
+  draft: string;
+  key: string;
+  confirmation: AddConfirmation;
+}
+
+export function prepareGuestAdd(
+  values: Values,
+  previous: GuestAddAttempt | null,
+  confirmation: AddConfirmation,
+  newKey: () => string,
+) {
+  const input = { ...addOf(values, false), checkContactMatches: true };
+  const draft = JSON.stringify(input);
+  const attempt: GuestAddAttempt =
+    previous?.draft === draft
+      ? { ...previous, confirmation: confirmation ?? previous.confirmation }
+      : { draft, key: newKey(), confirmation: null };
+
+  return {
+    attempt,
+    input: attempt.confirmation == null ? input : { ...input, allowDuplicate: true },
+  };
+}
+
 /** The group goes only when it changed, so a group a colleague renamed or emptied meanwhile stays as it is. */
 export function editOf(
   values: Values,

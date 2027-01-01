@@ -1,20 +1,32 @@
 import { MESSAGES_STATES, type MessagesState } from './MessagesModel.ts';
 import { SAMPLE_EVENT_ID } from './MessagesSample.ts';
+import { CANNOT_TEXT_BOARDS } from './CannotText.ts';
 import { BELL_BOARDS } from './BellStates.ts';
 import { BEFORE_SENT_BOARDS } from './BeforeSent.ts';
+import { HELD_SENT_BOARDS } from './HeldSent.ts';
 import { CREDITS_BOARDS } from './CreditsWarning.ts';
 import { CANCELLED_AWAY_BOARDS, FOLLOW_UP_ON_REACHED_BOARD } from './CancelledAway.ts';
+import { UNSURE_SEND_BOARDS } from './UnsureSend.ts';
+import { UNSURE_FOLLOW_BOARDS } from './UnsureFollow.ts';
+import { SLOW_COUNTDOWN_BOARDS } from './SlowCountdown.ts';
+import { UNSURE_SCHEDULE_BOARDS } from './UnsureSchedule.ts';
 import { FOLLOW_AUDIENCE_BOARDS, FOLLOW_NOBODY_BOARDS } from './FollowAudience.ts';
 
 /** The demo home's Messages group: each state's board as spec §7 names it, deep-linked into the wedding. */
 const BOARDS: Record<MessagesState, readonly [string, string]> = {
   ...BELL_BOARDS,
+  ...CANNOT_TEXT_BOARDS,
   ...BEFORE_SENT_BOARDS,
+  ...HELD_SENT_BOARDS,
   ...CREDITS_BOARDS,
   ...CANCELLED_AWAY_BOARDS,
   ...FOLLOW_UP_ON_REACHED_BOARD,
   ...FOLLOW_AUDIENCE_BOARDS,
   ...FOLLOW_NOBODY_BOARDS,
+  ...UNSURE_SEND_BOARDS,
+  ...UNSURE_FOLLOW_BOARDS,
+  ...SLOW_COUNTDOWN_BOARDS,
+  ...UNSURE_SCHEDULE_BOARDS,
   first: ['first time', 'No conversations; the composer waits'],
   numbersNotLoaded: [
     'Send with no connection',
@@ -306,6 +318,18 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   unconfirmedPt: [
     'a follow-up, Cancel not yet confirmed, in Portuguese',
     'Ainda não é possível confirmar se a mensagem foi cancelada.',
+  ],
+  twoReceipts: [
+    'a message and its follow-up, each with its own receipt',
+    'Reached 93 of 96, then 91 of 96; Who it reached opens the one it is under',
+  ],
+  twoReceiptsFirst: [
+    'who it reached, from the first of two messages',
+    'Tomás, Priyanka and Sophie; Fix email address, Send again, Resend to the 3',
+  ],
+  twoReceiptsFollowUp: [
+    'who it reached, from the follow-up',
+    'Tomás, Yuki, Amaka, Sophie and Joaquín; Resend to the 5',
   ],
   sentReached: ['who it reached, just sent', 'Reached 38 of 96 so far, filling in'],
   notMatched: ['a sender not matched', 'm.dubois@orange.fr, and Choose the guest'],

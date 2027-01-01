@@ -50,6 +50,14 @@ export function calEventOf(event: ListedEvent, phase: EventPhase): CalEvent {
   };
 }
 
+/** Whether the reader has nothing on the Calendar whatever Show is set to: never ask it of the days Show has filtered. */
+export function nothingToShow(
+  events: readonly unknown[],
+  consultations: readonly CalendarConsultation[],
+): boolean {
+  return events.length === 0 && consultations.length === 0;
+}
+
 export const REACH_MONTHS = 24;
 
 /** The weeks from `reach` months before `month` to `reach` after, one after another, each laid out by main's monthGrid. */

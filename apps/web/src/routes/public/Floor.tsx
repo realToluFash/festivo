@@ -292,9 +292,9 @@ function Floor({ eventId }: { eventId: string }) {
     answering.clear();
     setOpen(key);
   };
-  const closeSheet = (to: HTMLElement | null) => {
+  const closeSheet = (to: HTMLElement | null, options?: FocusOptions) => {
     setSending(null);
-    to?.focus();
+    to?.focus(options);
   };
 
   const undoLine = (
@@ -317,6 +317,7 @@ function Floor({ eventId }: { eventId: string }) {
               );
               setOffered(null);
               setHeard(t('service.floor.undone'));
+              heading.current?.focus();
             }}
           >
             <Glyph name="undo" size={16} />
@@ -341,7 +342,9 @@ function Floor({ eventId }: { eventId: string }) {
                 <span>{t('staffLink.night.title')}</span>
               </Link>
             )}
-            <h1>{t('service.floor.title')}</h1>
+            <h1 ref={wide ? undefined : heading} tabIndex={-1}>
+              {t('service.floor.title')}
+            </h1>
             <p className="flr-quiet">{listLine(t, read)}</p>
             <Strip freshness={floor.freshness} />
           </div>
@@ -400,7 +403,7 @@ function Floor({ eventId }: { eventId: string }) {
         <SendBackSheet
           sending={sending}
           lead={read.floorLead}
-          onCancel={() => closeSheet(opener.current)}
+          onCancel={() => closeSheet(opener.current, { preventScroll: true })}
           onSend={(reason) => {
             made(
               { kind: 'sendBack', plateId: sending.plate.id, reason },
@@ -710,7 +713,7 @@ function TableView({
           {trays.map((tray) => (
             <p key={tray.id} className="flr-card">
               {t('service.floor.tray', {
-                waiter: tray.waiter,
+                waiter: tray.waiter ?? t('service.unnamed'),
                 plates: t('service.floor.plates', { count: tray.plates }),
                 stage: tray.stage == null ? '' : t(`service.stage.${tray.stage}`),
               })}

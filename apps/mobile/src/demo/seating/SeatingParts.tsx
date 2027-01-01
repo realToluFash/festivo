@@ -10,6 +10,8 @@ import { RadioMark } from '../../components/RadioMark.tsx';
 import { ReadOut } from '../../components/ReadOut.tsx';
 import { Sheet, SheetScrollView } from '../../components/Sheet.tsx';
 import { Text } from '../../components/Text.tsx';
+import { breakableName } from '../../kit/nameBreaks.ts';
+import { SELECT_CHEVRON, SELECT_SIZE } from '../../kit/seatingValueRoom.ts';
 import { tokens } from '../../theme/tokens.ts';
 import type { FrameIn } from '../assistant/assistantModel.ts';
 import { useAssistant } from '../assistant/AssistantState.tsx';
@@ -316,6 +318,7 @@ export function MessageBar({
   onCancel,
   onCentre,
   onStop,
+  under,
   testID,
 }: {
   bar: Bar;
@@ -323,12 +326,19 @@ export function MessageBar({
   onCancel: () => void;
   onCentre: () => void;
   onStop: () => void;
+  /** Under the words and across the bar: on the phone, what the picked people wrote in Access, Other (sc-202198). */
+  under?: ReactNode;
   testID: string;
 }) {
   const look = BAR_LOOK[bar.kind];
   return (
     <View
-      style={[styles.bar, { backgroundColor: look.fill }, bar.kind === 'white' && styles.raised]}
+      style={[
+        styles.bar,
+        { backgroundColor: look.fill },
+        bar.kind === 'white' && styles.raised,
+        under != null && under !== false && styles.barOver,
+      ]}
       testID={testID}
     >
       <View style={styles.barMark}>
@@ -364,6 +374,7 @@ export function MessageBar({
           <TextAction label={W.cancel} onPress={onCancel} testID={`${testID}.cancel`} />
         )}
       </View>
+      {under}
     </View>
   );
 }
@@ -576,15 +587,21 @@ export function SelectBox({
         testID={testID}
       >
         <Text
-          size={15}
+          size={SELECT_SIZE}
           weight="medium"
-          numberOfLines={1}
           accessible={false}
           style={[styles.grow, off && styles.offInk]}
         >
-          {value}
+          {breakableName(value)}
         </Text>
-        {!off && <SeatIcon name="chevdown" size={16} ink={tokens.colorInkSecondary} weight={2.3} />}
+        {!off && (
+          <SeatIcon
+            name="chevdown"
+            size={SELECT_CHEVRON}
+            ink={tokens.colorInkSecondary}
+            weight={2.3}
+          />
+        )}
       </Pressable>
     </View>
   );
@@ -601,10 +618,10 @@ export function ChoiceSheet({
 }: {
   open: boolean;
   title: string;
-  choices: readonly { label: string; hex?: string | null }[];
+  choices: readonly { value: string; label: string; hex?: string | null }[];
   value: string;
   off?: boolean;
-  onPick: (label: string) => void;
+  onPick: (value: string) => void;
   onClose: () => void;
 }) {
   const opener = useRef<ViewInstance>(null);
@@ -627,20 +644,20 @@ export function ChoiceSheet({
       >
         {choices.map((choice) => (
           <Pressable
-            key={choice.label}
-            onPress={off ? undefined : () => onPick(choice.label)}
+            key={choice.value}
+            onPress={off ? undefined : () => onPick(choice.value)}
             disabled={off}
             style={({ pressed }) => [styles.choice, pressed && styles.pressed]}
             accessibilityRole="radio"
-            accessibilityState={{ checked: choice.label === value, disabled: off }}
+            accessibilityState={{ checked: choice.value === value, disabled: off }}
             accessibilityLabel={choice.label}
-            testID={`seating.choice.${choice.label}`}
+            testID={`seating.choice.${choice.value}`}
           >
-            <RadioMark on={choice.label === value} />
+            <RadioMark on={choice.value === value} />
             {choice.hex !== undefined && <Swatch hex={choice.hex} side={16} />}
             <Text
               size={16}
-              weight={choice.label === value ? 'semibold' : 'medium'}
+              weight={choice.value === value ? 'semibold' : 'medium'}
               accessible={false}
               style={off && styles.offInk}
             >
@@ -763,6 +780,7 @@ const styles = StyleSheet.create({
     paddingRight: tokens.spaceXl,
     borderRadius: tokens.spaceXl,
   },
+  barOver: { rowGap: 0 },
   raised: {
     ...tokens.elevationNative.raised.ios,
     elevation: tokens.elevationNative.raised.android.elevation,
@@ -818,6 +836,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: tokens.spaceSm,
     paddingHorizontal: tokens.spaceLg,
+    paddingVertical: tokens.spaceSm,
     borderWidth: 1,
     borderColor: tokens.colorFieldBorder,
     borderRadius: tokens.radiusField,

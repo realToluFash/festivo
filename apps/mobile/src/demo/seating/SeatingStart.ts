@@ -1,4 +1,5 @@
 import { startOf as assistantStartOf } from '../assistant/assistantModel.ts';
+import { membersOf } from '../assistant/seatProposal.ts';
 import { type Action, reduce } from './SeatingActs.ts';
 import { free } from './SeatingGeometry.ts';
 import {
@@ -36,6 +37,7 @@ import {
   SECTIONS,
   SIX,
   TOM,
+  longNameItems,
   sampleItems,
   sampleTray,
 } from './SeatingSample.ts';
@@ -82,11 +84,13 @@ export function blank(layout: Layout): Seating {
     items: sampleItems(day),
     sections: [...SECTIONS],
     tray: sampleTray(day),
+    requests: {},
     notYet: [...NOT_YET],
     view: 'Floor plan',
     tab: 'Arrange',
     arrange: 'room',
     sectionKey: null,
+    backToSection: null,
     chosen: null,
     chair: null,
     picked: null,
@@ -209,6 +213,15 @@ function seatEveryone(m: Seating): Seating {
   }, m);
 }
 
+/** sc-209020: everyone seated but one guest coming alone. */
+export function oneUnseated(m: Seating): Seating {
+  const last = m.tray.find((party) => partySize(party) === 1);
+  if (last == null) return m;
+  const others = seatEveryone({ ...m, tray: m.tray.filter((party) => party !== last) });
+
+  return settled({ ...others, tray: [last] });
+}
+
 /** sc-5223: the household coming without its named guest, first in Without a seat; or, with its named companions seated, only its unnamed place. */
 function household(m: Seating, placeLeft: boolean): Seating {
   if (!placeLeft) return { ...m, tray: [CHIEF_HOUSEHOLD, ...m.tray] };
@@ -244,6 +257,75 @@ function companionsLeft(m: Seating): Seating {
     trayOpen: m.trayOpen,
     tray: [...left, ...just.tray.filter((p) => !left.includes(p))],
   };
+}
+
+const LONG_REQUEST =
+  'Walks with a frame: a clear path from the door and a firm chair with arms that does not fold, please';
+
+/** sc-202198: a lead and their unnamed companion, or the `companion` named, each with their own Access, Other; `long` is 100 characters, the most it takes. */
+function asked(lead: string, long = false, companion = `Guest of ${lead}`): Seating['requests'] {
+  return {
+    [lead]: long ? LONG_REQUEST : 'A chair with arms, and room beside it for crutches',
+    [companion]: 'Lip-reads, so a seat facing the speeches',
+  };
+}
+
+type AccessState = Extract<SeatingState, `access${string}`>;
+
+/** sc-202198's states: the party picked at `table`'s side, its companion picked once the lead sits there, or both there with that table open. */
+function accessStates(
+  state: AccessState,
+  m: Seating,
+  party: string,
+  alone: string,
+  table: string,
+  open: (m: Seating) => Seating,
+): Seating {
+  const lead = m.tray.find((p) => p.id === party)?.lead ?? '';
+  const picked = run(m, { type: 'pick', id: party });
+  const both = open(settled(run(picked, { type: 'seatAt', id: table })));
+  switch (state) {
+    case 'accessPicked':
+      return { ...picked, requests: asked(lead) };
+    case 'accessPickedLow': {
+      const low = m.tray.findLast((p) => membersOf(p).length === 2);
+      if (low == null) return picked;
+      const [first = '', second] = membersOf(low);
+      return {
+        ...run(m, { type: 'pick', id: low.id }),
+        requests: { ...asked(lead), ...asked(first, false, second) },
+      };
+    }
+    case 'accessLong':
+      return { ...picked, requests: asked(lead, true) };
+    case 'accessPickedOne': {
+      const companion = `Guest of ${lead}`;
+      return { ...picked, requests: { [companion]: asked(lead)[companion] ?? '' } };
+    }
+    case 'accessPickedNone':
+    case 'accessNoGuests':
+      return picked;
+    case 'accessNone':
+      return { ...run(m, { type: 'pick', id: alone }), requests: asked(lead) };
+    case 'accessCompanion': {
+      const just = settled(
+        run({ ...picked, pop: { kind: 'short', id: table } }, { type: 'seatJust' }),
+      );
+      const left = just.tray.find((p) => p.lead === `Guest of ${lead}`);
+      const first = {
+        ...just,
+        trayOpen: m.trayOpen,
+        tray: [...(left == null ? [] : [left]), ...just.tray.filter((p) => p !== left)],
+      };
+      return { ...run(first, { type: 'pick', id: left?.id ?? '' }), requests: asked(lead) };
+    }
+    case 'accessTable':
+      return { ...both, requests: asked(lead) };
+    case 'accessLongSeated':
+      return { ...both, requests: asked(lead, true) };
+    case 'accessReadOnly':
+      return { ...both, chair: null, readOnly: true, people: [FOLAKE], requests: asked(lead) };
+  }
 }
 
 function withNobodyComing(m: Seating): Seating {
@@ -377,13 +459,19 @@ function tablet(state: SeatingState, b: Seating): Seating {
         say.outsideRoom('Table 4'),
       );
     case 'sectionAdd':
+    case 'sectionKeysUp':
     case 'sectionTaken':
     case 'sectionBlank': {
       const form = run(b, { type: 'arrange', shows: 'sectionAdd' });
-      const name = { sectionAdd: 'Window side', sectionTaken: 'Stage side', sectionBlank: '' }[
-        state
-      ];
+      const name = {
+        sectionAdd: 'Window side',
+        sectionKeysUp: 'Window side',
+        sectionTaken: 'Stage side',
+        sectionBlank: '',
+      }[state];
       const typed = run(form, { type: 'sectionName', name });
+      if (state === 'sectionKeysUp')
+        return { ...typed, sectionForm: { ...typed.sectionForm, keysUp: true } };
       return state === 'sectionAdd' ? typed : run(typed, { type: 'sectionAdd' });
     }
     case 'sectionLimit': {
@@ -437,11 +525,9 @@ function tablet(state: SeatingState, b: Seating): Seating {
     case 'addMenu':
       return { ...b, pop: { kind: 'addMenu' } };
     case 'placing':
-      return {
-        ...run(b, { type: 'startPlacing', kind: 'round' }),
-        ghost: itemOf(t11, 't11'),
-        save: 'saving',
-      };
+      return run(b, { type: 'startPlacing', kind: 'round' });
+    case 'placingFree':
+      return run(b, { type: 'snap' }, { type: 'startPlacing', kind: 'round' });
     case 'placed':
       return chosen(t11, 't11', { fields: { ...NO_FIELDS, added: say.added('Table 11') } });
     case 'rect':
@@ -736,6 +822,22 @@ function tablet(state: SeatingState, b: Seating): Seating {
       });
     case 'tapChooses':
       return chosen(b, 't4', { zoom: at(0.375, 1590, 820) });
+    case 'sectionChosen':
+      return chosen(b, 't7');
+    case 'sectionNone':
+      return chosen(moved(b, 't7', { sec: null }), 't7');
+    case 'sectionNames':
+      return { ...b, sections: NAMED_SECTIONS };
+    case 'sectionNamesView':
+      return { ...b, sections: NAMED_SECTIONS, readOnly: true, people: [FOLAKE] };
+    case 'sectionLong':
+      return chosen(
+        {
+          ...b,
+          sections: b.sections.map((s) => (s.key === 'garden' ? { ...s, name: LONG_SECTION } : s)),
+        },
+        't7',
+      );
     case 'seat':
       return seat;
     case 'householdWithout':
@@ -793,10 +895,30 @@ function tablet(state: SeatingState, b: Seating): Seating {
       return { ...seat, view: 'List' };
     case 'listOpen':
       return { ...kwame, view: 'List', listOpen: 't8' };
+    case 'listNames':
+      return { ...seat, view: 'List', listTab: 'All', items: [...seat.items, ...longNameItems()] };
     case 'listSwap':
       return { ...lucia, view: 'List', listOpen: 't4' };
     case 'listChair':
       return { ...seat, view: 'List', listOpen: 't4', chair: 1 };
+    case 'accessPicked':
+    case 'accessPickedLow':
+    case 'accessPickedOne':
+    case 'accessPickedNone':
+    case 'accessCompanion':
+    case 'accessNone':
+    case 'accessTable':
+    case 'accessLong':
+    case 'accessLongSeated':
+    case 'accessReadOnly':
+    case 'accessNoGuests':
+      return accessStates(state, seat, 'kwame', 'lucia', 't10', (now) => ({
+        ...now,
+        view: 'List',
+        listTab: 'All',
+        listOpen: 't10',
+        chair: 1,
+      }));
     case 'guestSeat':
     case 'guestCanView':
     case 'changePlan':
@@ -804,6 +926,10 @@ function tablet(state: SeatingState, b: Seating): Seating {
     case 'changeTables':
     case 'changeList':
       return fromDetails(state, { ...settled(kwameSeated), tab: 'Arrange' });
+    case 'listAllOpen':
+      return { ...kwame, view: 'List', listTab: 'All', listOpen: 't3' };
+    case 'listAllChair':
+      return { ...seat, view: 'List', listTab: 'All', listOpen: 't1', chair: 0 };
     case 'listRefused':
       return run(
         { ...seat, view: 'List', listOpen: 't4', chair: 1 },
@@ -828,6 +954,13 @@ function tablet(state: SeatingState, b: Seating): Seating {
   }
 }
 
+const LONG_SECTION = 'Garden-side conservatory tables';
+const NAMED_SECTIONS: Seating['sections'] = [
+  { key: 'garden', name: 'Garden side', colour: 'Teal' },
+  { key: 'stage', name: LONG_SECTION, colour: 'Plum' },
+  { key: 'bar', name: 'Terrasse côté jardin', colour: 'Olive' },
+  { key: 'word', name: 'Gartenterrassenhochzeitsbereich', colour: 'Blue' },
+];
 const LONG_TABLE = 'Table by the long window onto the garden';
 
 /** A colleague seated the picked guest, then someone took the chair tapped: the pick stays on their own chair, Being moved, and the refusal says where they are (sc-145506). */
@@ -1044,6 +1177,23 @@ function phone(state: SeatingState, b: Seating): Seating {
       return { ...open, showNotYet: true };
     case 'refresh':
       return { ...b, refreshing: true };
+    case 'accessPicked':
+    case 'accessPickedLow':
+    case 'accessPickedOne':
+    case 'accessPickedNone':
+    case 'accessCompanion':
+    case 'accessNone':
+    case 'accessTable':
+    case 'accessLong':
+    case 'accessLongSeated':
+    case 'accessReadOnly':
+    case 'accessNoGuests':
+      return accessStates(state, open, 'joaquin', 'marta', 't10', (now) => ({
+        ...now,
+        trayOpen: false,
+        listTab: 'All',
+        sheet: { kind: 'table', id: 't10' },
+      }));
     default:
       return common(state, b);
   }

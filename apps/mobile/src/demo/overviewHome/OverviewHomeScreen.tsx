@@ -1,7 +1,8 @@
 import { type Href, router } from 'expo-router';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, type Ref, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 
+import type { GlyphName } from '../../components/Glyph.tsx';
 import { type Anchor, anchorUnder } from '../../components/Summary.tsx';
 import { useLayout } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
@@ -10,6 +11,7 @@ import {
   ActionsMenu,
   EmptyState,
   KeyFacts,
+  LockedRow,
   PageGroup,
   PageHeader,
   Row,
@@ -18,6 +20,7 @@ import {
   TapRow,
 } from '../pagePattern/PagePatternParts.tsx';
 import { PatternPage } from '../pagePattern/PagePatternScreen.tsx';
+import { andList } from '../whosHere/WhosHereModel.ts';
 import { CoverBanner, LinkCard, ManageRow, Prose } from './OverviewHomeParts.tsx';
 import {
   type Destination,
@@ -26,9 +29,9 @@ import {
   type OverviewPage,
   type OverviewState,
   PAGES,
+  type PageShown,
   destinationHref,
   hrefOf,
-  manageFor,
   nextBesideLinks,
   pageHref,
   sampleOf,
@@ -209,22 +212,54 @@ export function OverviewHomeScreen({ state, menu }: { state: OverviewState; menu
   );
 }
 
+export interface Switches {
+  guestsWrite: boolean;
+  muted: boolean;
+  onChange?: (key: 'guestsWrite' | 'muted', on: boolean) => void;
+}
+
+const AS_SET: Switches = { guestsWrite: true, muted: false };
+
+/** Where a row goes in a demo that has drawn it, in place of the page that explains it. */
+export type Ways = Partial<Record<Destination | 'allDates', (from: ViewInstance | null) => void>>;
+
+const NO_WAYS: Ways = {};
+
 /** One of the three pages the home links to, pushed inside the event; Back returns to Overview. */
-export function OverviewPageScreen({ page, state }: { page: OverviewPage; state: OverviewState }) {
+export function OverviewPageScreen({
+  page,
+  shown,
+  switches = AS_SET,
+  ways = NO_WAYS,
+  notice = null,
+  fromTop = 0,
+  datesRef,
+}: {
+  page: OverviewPage;
+  shown: PageShown;
+  switches?: Switches;
+  ways?: Ways;
+  /** What was just saved, under the page's name. */
+  notice?: ReactNode;
+  fromTop?: number;
+  /** The Dates row, once it no longer opens. */
+  datesRef?: Ref<ViewInstance>;
+}) {
   const { kind } = useLayout();
   const beside = kind !== 'phone';
   const { first, second } =
     page === 'people'
-      ? peopleCards(state)
+      ? peopleCards(shown, ways)
       : page === 'about'
-        ? aboutCards(state)
-        : settingsCards(state);
+        ? aboutCards(shown, ways, datesRef)
+        : settingsCards(shown, switches);
 
   return (
-    <PatternPage back="Overview">
+    <PatternPage back="Overview" fromTop={fromTop}>
       {(_side, tablet) => (
         <View style={styles.stack}>
           <PageHeader title={PAGES[page].title} tablet={tablet} />
+          {notice}
           {beside ? (
             <View style={styles.columns}>
               <View style={[styles.column, styles.stack]}>{first}</View>
@@ -247,11 +282,50 @@ interface Halves {
   second: ReactNode;
 }
 
-function peopleCards(state: OverviewState): Halves {
-  const event = sampleOf(state);
+/** A detail the reader edits opens its form; anybody else reads it as a plain row. */
+function Detail({
+  edits,
+  glyph,
+  label,
+  value,
+  to,
+  ways,
+  testID,
+}: {
+  edits: boolean;
+  glyph: GlyphName;
+  label: string;
+  value: string;
+  to: Destination;
+  ways: Ways;
+  testID: string;
+}) {
+  return edits ? (
+    <TapRow
+      glyph={glyph}
+      label={label}
+      value={value}
+      onPress={ways[to] ?? open(to)}
+      testID={testID}
+    />
+  ) : (
+    <Row label={label} value={value} />
+  );
+}
 
+function peopleCards({ event, listed, edits }: PageShown, ways: Ways): Halves {
   const guests =
-    event.guests == null ? (
+    event.guests == null && listed != null ? (
+      <SectionCard heading="Guests">
+        <TapRow
+          glyph="users"
+          label="On the list"
+          value={String(listed)}
+          onPress={ways['people-listed'] ?? open('people-listed')}
+          testID="demo.overviewHome.people.listed"
+        />
+      </SectionCard>
+    ) : event.guests == null ? (
       <SectionCard heading="Guests">
         <EmptyState
           sentence="Nobody is on the guest list yet."
@@ -265,42 +339,44 @@ function peopleCards(state: OverviewState): Halves {
           glyph="tick"
           label="Coming"
           value={String(event.guests.coming)}
-          onPress={open('people-coming')}
+          onPress={ways['people-coming'] ?? open('people-coming')}
           testID="demo.overviewHome.people.coming"
         />
         <TapRow
           glyph="hourglass"
           label="Not replied"
           value={String(event.guests.notReplied)}
-          onPress={open('people-not-replied')}
+          onPress={ways['people-not-replied'] ?? open('people-not-replied')}
           testID="demo.overviewHome.people.notReplied"
         />
         <TapRow
           glyph="userX"
           label="Can’t make it"
           value={String(event.guests.cantMake)}
-          onPress={open('people-cant-make')}
+          onPress={ways['people-cant-make'] ?? open('people-cant-make')}
           testID="demo.overviewHome.people.cantMake"
         />
       </SectionCard>
     );
 
   const hosts =
-    event.hosts.length === 0 ? (
+    event.hosts.length === 0 && edits ? (
       <SectionCard heading="Hosts">
         <EmptyState
           sentence="No hosts are named yet."
           action="Add a host"
-          onAction={open('people-add-host')}
+          onAction={ways['people-add-host'] ?? open('people-add-host')}
         />
       </SectionCard>
     ) : (
       <SectionCard heading="Hosts">
-        <TapRow
+        <Detail
+          edits={edits}
           glyph="user"
           label="Hosts"
-          value={event.hosts.join(' and ')}
-          onPress={open('people-hosts')}
+          value={event.hosts.length === 0 ? 'No hosts yet' : andList(event.hosts)}
+          to="people-hosts"
+          ways={ways}
           testID="demo.overviewHome.people.hosts"
         />
       </SectionCard>
@@ -315,7 +391,7 @@ function peopleCards(state: OverviewState): Halves {
         glyph="people"
         label="Everyone on this event"
         value={String(event.team.length)}
-        onPress={open('people-team')}
+        onPress={ways['people-team'] ?? open('people-team')}
         testID="demo.overviewHome.people.team"
       />
     </SectionCard>
@@ -332,9 +408,13 @@ function peopleCards(state: OverviewState): Halves {
   };
 }
 
-function aboutCards(state: OverviewState): Halves {
-  const event = sampleOf(state);
+function aboutCards(
+  { event, edits, flows, locked = null }: PageShown,
+  ways: Ways,
+  datesRef: Ref<ViewInstance> | undefined,
+): Halves {
   const time = event.ends == null ? event.starts : `${event.starts} to ${event.ends}`;
+  const dates = event.when ?? `${event.dateShort} · ${time}`;
 
   return {
     first: (
@@ -342,38 +422,54 @@ function aboutCards(state: OverviewState): Halves {
         {event.description != null && (
           <SectionCard heading="Description">
             <Prose>{event.description}</Prose>
-            <TapRow
-              glyph="edit"
-              label="Edit description"
-              value=""
-              onPress={open('about-description')}
-              testID="demo.overviewHome.about.description"
-            />
+            {edits && (
+              <TapRow
+                glyph="edit"
+                label="Edit description"
+                value=""
+                onPress={open('about-description')}
+                testID="demo.overviewHome.about.description"
+              />
+            )}
           </SectionCard>
         )}
         <SectionCard heading="When and where">
-          <TapRow
-            glyph="calendar"
-            label="Dates"
-            value={`${event.dateShort} · ${time}`}
-            onPress={go(EXISTING_FLOWS.allDates)}
-            testID="demo.overviewHome.about.dates"
-          />
-          {event.replyBy != null && (
+          {locked == null ? (
             <TapRow
+              glyph="calendar"
+              label="Dates"
+              value={dates}
+              onPress={ways.allDates ?? go(flows.allDates)}
+              testID="demo.overviewHome.about.dates"
+            />
+          ) : (
+            <LockedRow
+              ref={datesRef}
+              label="Dates"
+              value={dates}
+              why={locked}
+              testID="demo.overviewHome.about.datesLocked"
+            />
+          )}
+          {event.replyBy != null && (
+            <Detail
+              edits={edits && locked == null}
               glyph="mail"
               label="Reply by"
               value={event.replyBy}
-              onPress={open('about-reply-by')}
+              to="about-reply-by"
+              ways={ways}
               testID="demo.overviewHome.about.replyBy"
             />
           )}
           {event.venue != null && (
-            <TapRow
+            <Detail
+              edits={edits}
               glyph="pin"
               label="Venue"
               value={event.venue}
-              onPress={open('about-venue')}
+              to="about-venue"
+              ways={ways}
               testID="demo.overviewHome.about.venue"
             />
           )}
@@ -383,33 +479,41 @@ function aboutCards(state: OverviewState): Halves {
     ),
     second: (
       <SectionCard heading="The event">
-        <TapRow
+        <Detail
+          edits={edits}
           glyph="edit"
           label="Name"
           value={event.name}
-          onPress={open('about-name')}
+          to="about-name"
+          ways={ways}
           testID="demo.overviewHome.about.name"
         />
-        <TapRow
+        <Detail
+          edits={edits}
           glyph="photo"
           label="Cover"
           value="Default cover"
-          onPress={open('about-cover')}
+          to="about-cover"
+          ways={ways}
           testID="demo.overviewHome.about.cover"
         />
-        <TapRow
+        <Detail
+          edits={edits}
           glyph="flag"
           label="Type"
           value={event.type}
-          onPress={open('about-type')}
+          to="about-type"
+          ways={ways}
           testID="demo.overviewHome.about.type"
         />
         {event.currency != null && (
-          <TapRow
+          <Detail
+            edits={edits}
             glyph="coin"
             label="Currency"
             value={event.currency}
-            onPress={open('about-currency')}
+            to="about-currency"
+            ways={ways}
             testID="demo.overviewHome.about.currency"
           />
         )}
@@ -418,7 +522,7 @@ function aboutCards(state: OverviewState): Halves {
   };
 }
 
-function settingsCards(state: OverviewState): Halves {
+function settingsCards({ edits, manage, flows }: PageShown, switches: Switches): Halves {
   return {
     first: (
       <>
@@ -430,18 +534,22 @@ function settingsCards(state: OverviewState): Halves {
             onPress={open('settings-preview')}
             testID="demo.overviewHome.settings.preview"
           />
-          <SwitchRow
-            label="Guests can write"
-            help="Changes it for everyone on this event."
-            start
-            testID="demo.overviewHome.settings.guestsCanWrite"
-          />
+          {edits && (
+            <SwitchRow
+              label="Guests can write"
+              help="Changes it for everyone on this event."
+              start={switches.guestsWrite}
+              onChange={(on) => switches.onChange?.('guestsWrite', on)}
+              testID="demo.overviewHome.settings.guestsCanWrite"
+            />
+          )}
         </SectionCard>
         <SectionCard heading="Just for you">
           <SwitchRow
             label="Mute this event"
             help="Nobody else on this event is affected."
-            start={false}
+            start={switches.muted}
+            onChange={(on) => switches.onChange?.('muted', on)}
             testID="demo.overviewHome.settings.mute"
           />
           <TapRow
@@ -454,15 +562,15 @@ function settingsCards(state: OverviewState): Halves {
         </SectionCard>
       </>
     ),
-    second: (
+    second: manage.length > 0 && (
       <SectionCard heading="Manage">
-        {manageFor(state).map((key) => (
+        {manage.map((key) => (
           <ManageRow
             key={key}
             glyph={MANAGE[key].glyph}
             label={MANAGE[key].label}
             line={MANAGE[key].line}
-            onPress={go(hrefOf(MANAGE[key].to))}
+            onPress={go(key === 'duplicate' ? flows.duplicate : hrefOf(MANAGE[key].to))}
             testID={`demo.overviewHome.settings.${key}`}
           />
         ))}

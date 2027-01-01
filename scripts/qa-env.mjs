@@ -1,7 +1,14 @@
 #!/usr/bin/env node
 // A separate stack for QA. How to use it: .claude/skills/soirely-qa-tester, section 4.
 import { spawn, spawnSync } from 'node:child_process';
-import { createHash, createHmac, randomBytes, X509Certificate } from 'node:crypto';
+import {
+  createHash,
+  createHmac,
+  createSign,
+  randomBytes,
+  randomUUID,
+  X509Certificate,
+} from 'node:crypto';
 import { createServer } from 'node:http';
 import { connect } from 'node:net';
 import {
@@ -227,6 +234,7 @@ export function qaConfig(
     app.EAS_PROJECT_ID = realPush.push.EAS_PROJECT_ID;
   }
   if (lan) overrides.COMPOSE_FILE = `compose.yaml:${LAN_PROXY_COMPOSE}`;
+  overrides.DEPLOY_KIND = 'qa';
   // No scheduler profile: `qa-env scheduler on` starts it for a story that needs a timed job.
   // Its jobs start every minute, and stacks on one machine must not start theirs together.
   overrides.SCHEDULER_DELAY_SECONDS = String((slot - 1) * 6);
@@ -339,7 +347,7 @@ export function lanProxy(ports, address, caDir, fingerprint = '') {
     (key) => `http://:${ports[key] + PLAIN_OFFSET} {\n\treverse_proxy ${PROXIED[key]}\n}`,
   );
   const caddyfile = [
-    `{\n\tadmin off\n\tauto_https off\n\tdefault_sni ${address}\n}`,
+    `{\n\tadmin off\n\tauto_https off\n\tdefault_sni ${address}\n\tservers {\n\t\ttimeouts {\n\t\t\twrite_idle 10m\n\t\t}\n\t}\n}`,
     `http://:${PROXY_HEALTH_PORT} {\n\trespond "ok"\n}`,
     ...sites,
     ...plainSites,
@@ -358,9 +366,11 @@ export function lanProxy(ports, address, caDir, fingerprint = '') {
     '  tls-proxy:',
     `    image: ${PROXY_IMAGE}`,
     '    restart: unless-stopped',
-    // A re-issued certificate changes the label, so compose recreates the proxy to load it.
+    // Compose ignores a change inside a mounted file and `admin off` rules out a reload, so a
+    // changed label is what recreates the proxy to load a new certificate or Caddyfile.
     '    labels:',
     `      soirely.certificate: '${fingerprint}'`,
+    `      soirely.caddyfile: '${createHash('sha256').update(caddyfile).digest('hex')}'`,
     '    depends_on:',
     ...services.map((name) => `      - ${name}`),
     '    ports:',
@@ -2498,6 +2508,10 @@ function checkout(args) {
   // A scheduler left up by an earlier story stays up through a rebuild; each story turns it on itself.
   ensureShared(root);
   run('docker', SCHEDULER_OFF, { cwd: root });
+  // A store from before its files were kept holds them in memory only; copy them out before the rebuild recreates it (sc-205453).
+  if (existsSync(join(root, 'scripts/seed-storage-volume.mjs'))) {
+    run('node', ['scripts/seed-storage-volume.mjs'], { cwd: root });
+  }
   const built = composeServices(root);
   for (const args of rebuildCommands(built, Object.keys(built).filter(runStandsIn))) {
     run('docker', args, { cwd: root });
@@ -4350,7 +4364,8 @@ export function talkbackSteps(
 // TalkBack 17 as `Speaking fragment text="…", key=value, …` (sc-164665).
 export function talkbackSaid(logcat) {
   return [...logcat.matchAll(/Speaking fragment text=(?:"(.*?)",|(.*?)(?= \w+=|$))/gm)]
-    .map((m) => (m[1] ?? m[2]).trim())
+    .map((m) => m[1] ?? (m[2].trim().replace(/,$/, '') === 'null' ? '' : m[2]))
+    .map((text) => text.trim())
     .filter(Boolean);
 }
 
@@ -5510,47 +5525,123 @@ async function whatsappDelivered(args) {
   console.log(`Reported ${id} ${status}: its code stays on WhatsApp.`);
 }
 
-// No provider runs on a QA stack, so a sent email never hears it was delivered and its message
-// never reaches Done. This is Postmark's Delivery report for each email still waiting on one,
-// with the basic auth the mail webhook asks for (sc-184098).
-export function mailDeliveredReport(delivery, address) {
+// No provider runs on a QA stack, so a sent email never hears it was delivered, and no guest's reply
+// arrives. These are SES's own events, posted as SNS posts them and signed with the key a local
+// stack's API trusts (sc-184098, sc-218916).
+const SNS_CERTIFICATE =
+  'https://sns.eu-west-1.amazonaws.com/SimpleNotificationService-00000000000000000000000000000000.pem';
+
+const MAIL_EVENTS = {
+  delivered: () => ({ eventType: 'Delivery', delivery: { smtpResponse: '250 ok' } }),
+  bounced: () => ({ eventType: 'Bounce', bounce: bounceOf('General') }),
+  complained: () => ({ eventType: 'Complaint', complaint: { complaintFeedbackType: 'abuse' } }),
+  blocked: () => ({ eventType: 'Bounce', bounce: bounceOf('Suppressed') }),
+};
+
+const bounceOf = (bounceSubType) => ({
+  bounceType: 'Permanent',
+  bounceSubType,
+  bouncedRecipients: [{ status: '5.1.1' }],
+});
+
+export function snsPost(message, topic, key) {
+  const fields = {
+    Message: JSON.stringify(message),
+    MessageId: randomUUID(),
+    Timestamp: new Date().toISOString(),
+    TopicArn: `arn:aws:sns:eu-west-1:000000000000:${topic}`,
+    Type: 'Notification',
+  };
+  const signed = Object.entries(fields)
+    .map(([name, value]) => `${name}\n${value}\n`)
+    .join('');
   return JSON.stringify({
-    RecordType: 'Delivery',
-    ...(address ? { Recipient: address } : {}),
-    Metadata: { delivery },
+    ...fields,
+    SignatureVersion: '2',
+    Signature: createSign('RSA-SHA256').update(signed).sign(key, 'base64'),
+    SigningCertURL: SNS_CERTIFICATE,
   });
 }
 
-export function outstandingEmailsSql(message) {
+export function mailEvent(event, { delivery, address }) {
+  if (!Object.hasOwn(MAIL_EVENTS, event))
+    throw new Error(`EVENT=${event} is none of ${Object.keys(MAIL_EVENTS).join(', ')}`);
+  return {
+    ...MAIL_EVENTS[event](),
+    mail: {
+      destination: [address],
+      tags: { delivery: [delivery] },
+    },
+  };
+}
+
+export function mailReceived({ from, to, text, id, spam }) {
+  const raw = [
+    `From: ${from}`,
+    `To: ${to}`,
+    'Subject: Re: The event',
+    'MIME-Version: 1.0',
+    'Content-Type: text/plain; charset=utf-8',
+    'Content-Transfer-Encoding: base64',
+    '',
+    Buffer.from(text).toString('base64'),
+  ].join('\r\n');
+  return {
+    notificationType: 'Received',
+    mail: { messageId: id },
+    receipt: {
+      recipients: [to],
+      spamVerdict: { status: spam },
+      virusVerdict: { status: 'PASS' },
+      action: { type: 'SNS', encoding: 'BASE64' },
+    },
+    content: Buffer.from(raw).toString('base64'),
+  };
+}
+
+export function reportableEmailsSql(message, event = 'delivered') {
   if (message !== undefined && !UUID.test(message)) throw new Error(`MESSAGE=${message} is no id`);
-  return `SELECT id, COALESCE(address, '') FROM notification_deliveries
-  WHERE channel = 'email' AND status = 'sent' AND provider_report IS NULL${
-    message ? ` AND source_id = '${message}'` : ''
-  } ORDER BY created_at`;
+  return `SELECT d.id, COALESCE(d.address, '')
+  FROM notification_deliveries d
+  WHERE d.channel = 'email' AND d.status = 'sent'${
+    event === 'delivered' ? ' AND d.provider_report IS NULL' : ''
+  }${message ? ` AND d.source_id = '${message}'` : ''} ORDER BY d.created_at`;
+}
+
+async function postMail(path, message, topic) {
+  const key = readFileSync(join(qaWorktree(), 'services/api/config/sns-stand-in/key.pem'), 'utf8');
+  const response = await fetch(`${CONFIG.urls.api}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain; charset=UTF-8' },
+    body: snsPost(message, topic, key),
+  });
+  if (!response.ok) throw new Error(`${path} answered ${response.status}`);
 }
 
 async function mailDelivered(args) {
-  const { MESSAGE: message } = parseVars(args);
-  const rows = lines(stackSql(qaWorktree(), outstandingEmailsSql(message)));
+  const { MESSAGE: message, EVENT: event = 'delivered', ADDRESS: given } = parseVars(args);
+  if (event !== 'delivered' && !message) throw new Error(`EVENT=${event} needs MESSAGE=<id>`);
+  const rows = lines(stackSql(qaWorktree(), reportableEmailsSql(message, event)));
   if (rows.length === 0) {
     console.log(`No sent email is waiting on a report${message ? ` for ${message}` : ''}.`);
     return;
   }
-  const secret = process.env.MAIL_WEBHOOK_SECRET ?? 'postmark:development-webhook-secret';
   for (const row of rows) {
-    const [delivery, address] = row.split('|');
-    const response = await fetch(`${CONFIG.urls.api}/api/webhooks/mail`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Basic ${Buffer.from(secret).toString('base64')}`,
-      },
-      body: mailDeliveredReport(delivery, address),
-    });
-    if (!response.ok)
-      throw new Error(`the mail webhook answered ${response.status} for ${delivery}`);
+    const [delivery, kept] = row.split('|');
+    const address = kept || given || (event === 'delivered' ? 'unknown@example.test' : '');
+    if (!address) throw new Error(`${delivery} kept no address: pass ADDRESS=<where it went>`);
+    await postMail('/api/webhooks/mail', mailEvent(event, { delivery, address }), 'mail-events');
   }
-  console.log(`Reported ${rows.length} email${rows.length === 1 ? '' : 's'} delivered.`);
+  console.log(`Reported ${rows.length} email${rows.length === 1 ? '' : 's'} ${event}.`);
+}
+
+async function mailReply(args) {
+  const { TO: to, FROM: from, TEXT: text, ID: id, SPAM: spam = 'PASS' } = parseVars(args);
+  if (!to || !from || !text)
+    throw new Error("mail-reply needs TO=<the notice's Reply-To> FROM=<the guest> TEXT=<words>");
+  const received = mailReceived({ from, to, text, id: id ?? randomUUID(), spam });
+  await postMail('/api/webhooks/mail/inbound', received, 'mail-inbound');
+  console.log(`Handed over the reply ${received.mail.messageId}: pass it as ID to replay it.`);
 }
 
 async function signIn(email, password, secret) {
@@ -6920,7 +7011,7 @@ async function batch(args) {
   const gone = resumed.bundlerGone ? bundler : null;
   for (const line of batchSummary(ids, { passed, begun, crashed, unstarted, bundlerGone: gone }))
     console.log(`  ${line}`);
-  console.log(`Evidence in ${out}`);
+  finishBatch(flows, out, { passed: !failed.length });
   if (failed.length) {
     const failures = runs.filter((run) => !passed.has(runId(run)));
     console.log('Re-run each alone, cold:');
@@ -6928,6 +7019,14 @@ async function batch(args) {
       console.log(`  ${hint}`);
     process.exitCode = 1;
   }
+}
+
+// A batch that passed no longer needs the copy of the checks it composed. One that failed keeps
+// it, stamped with when it ended, for the daily sweep to clear a day later.
+export function finishBatch(flows, out, { passed, say = console.log }) {
+  say(`Evidence in ${out}`);
+  if (passed) rmSync(flows, { recursive: true, force: true });
+  else writeFileSync(join(flows, '_ended'), String(Date.now()));
 }
 
 export async function runHeld(
@@ -7603,6 +7702,8 @@ export function paddleEvent(
         payments: [
           {
             status: 'captured',
+            amount,
+            captured_at: paddleTime(now),
             method_details: {
               type: 'card',
               card: {
@@ -8151,6 +8252,7 @@ const COMMANDS = {
   code,
   'whatsapp-delivered': whatsappDelivered,
   'mail-delivered': mailDelivered,
+  'mail-reply': mailReply,
   chrome,
   paddle,
   'paddle-stub': paddleStub,

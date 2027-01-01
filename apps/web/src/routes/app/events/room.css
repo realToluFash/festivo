@@ -73,6 +73,10 @@
   .sf .rk-views {
     padding-inline: 0;
   }
+
+  .sr-room .rk-card:not(.sr-section) {
+    padding: var(--spaceXl);
+  }
 }
 
 .rk-card {
@@ -212,15 +216,15 @@
   font: var(--typeSmallStrong);
 }
 
+.rk-refused > svg {
+  flex: none;
+}
+
 .sr-room {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 340px;
   gap: var(--spaceLg);
   align-items: start;
-}
-
-.sr-room[data-panel] {
-  grid-template-columns: minmax(0, 1fr) 400px;
 }
 
 .sr-floor {
@@ -312,6 +316,14 @@
   justify-content: space-between;
   gap: var(--spaceXs);
   width: 100%;
+}
+
+.sr-tile-head > strong {
+  min-width: 0;
+}
+
+.sr-tile-head > .rk-meta {
+  flex: none;
 }
 
 .sr-state,
@@ -483,6 +495,12 @@
   flex-direction: column;
   align-items: flex-start;
   gap: var(--spaceXs);
+  min-width: 0;
+}
+
+.sr-panel-head > .button {
+  flex: none;
+  white-space: nowrap;
 }
 
 .sr-part {
@@ -526,6 +544,10 @@
   font: var(--typeSmallStrong);
 }
 
+.sr-notice > svg {
+  flex: none;
+}
+
 .sr-buttons {
   display: flex;
   flex-wrap: wrap;
@@ -538,6 +560,11 @@
   flex-direction: column;
   gap: var(--spaceSm);
   margin-top: var(--spaceXs);
+}
+
+/* The demo's space, which .desk takes from every paragraph. */
+.sr-decline .field-error {
+  margin-block: 1em;
 }
 
 .sr-reason {
@@ -667,7 +694,149 @@
   height: 520px;
 }
 
-.sr-table .sr-row-button,
-.sr-table .sr-state {
-  white-space: nowrap;
+/* sc-215199: beside the second column a name keeps to one line up to 7rem or its longest word, and State has the room it asks for before Section and On it do. A cell's width only asks, so where the six columns are short of room a state wraps at its spaces and List stays inside its card. */
+.sr-table .sr-row-button {
+  width: max-content;
+  min-width: min-content;
+  max-width: 7rem;
+}
+
+.sr-table th:nth-child(4) {
+  width: 10.6875rem;
+}
+
+/* sc-215199: Behind and its minutes are longer in Spanish and Portuguese. English needs the width above, or the names under On it wrap. :where keeps these below the rule that hides the heading in List's blocks. */
+.sr-table:where([data-behind='minutes']:lang(pt)) th:nth-child(4) {
+  width: 10.75rem;
+}
+
+.sr-table:where([data-behind='minutes']:lang(es)) th:nth-child(4) {
+  width: 10.8125rem;
+}
+
+.sr-table:where([data-behind='hundreds']:is(:lang(es), :lang(pt))) th:nth-child(4) {
+  width: 11.1875rem;
+}
+
+.sr-fit {
+  container: sr-room / inline-size;
+}
+
+.sr-label {
+  display: none;
+}
+
+.sr-table :is(span, button) {
+  overflow-wrap: inherit;
+}
+
+/* sc-215199: the room's own width decides. From 58.5rem List's six columns fit beside the second column in all four languages; under 40rem its rows are blocks. */
+@container sr-room (width < 58.5rem) {
+  .sr-room {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sr-sections {
+    grid-template-columns: repeat(auto-fill, minmax(min(12.5rem, 100%), 1fr));
+  }
+
+  .sr-side {
+    position: static;
+    scroll-margin-top: var(--spaceXl);
+  }
+
+  .sr-room :is(span, strong, button, li, p, h2, h3) {
+    overflow-wrap: break-word;
+  }
+
+  .sr-table .sr-row-button {
+    width: auto;
+    max-width: none;
+  }
+}
+
+@container sr-room (width < 40rem) {
+  .sr-zones {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sr-table,
+  .sr-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spaceSm);
+  }
+
+  .sr-table thead tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--spaceXxl);
+  }
+
+  .sr-table th {
+    padding: 0;
+    border: 0;
+  }
+
+  .sr-table th:not([aria-sort]) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .sr-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--spaceXs) var(--space3xl);
+    padding: var(--spaceSm) var(--spaceLg) var(--spaceLg);
+    border: var(--borderInset);
+    border-radius: var(--radiusInset);
+    background: var(--colorInset);
+  }
+
+  .sr-table tbody tr[data-open] {
+    border-color: var(--colorAccent);
+    background: var(--colorAccentTint);
+  }
+
+  .sr-table tbody td,
+  .sr-table tr[data-open] td {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0 var(--spaceLg);
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    overflow-wrap: break-word;
+  }
+
+  .sr-table tbody td > :is(span, .sr-cell) {
+    min-width: 0;
+  }
+
+  .sr-table tbody td:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .sr-table .sr-row-button {
+    flex: 1;
+    min-width: 0;
+    font: var(--typeRowTitle);
+  }
+
+  .sr-label {
+    display: block;
+    color: var(--colorInkSecondary);
+  }
+}
+
+@container sr-room (33rem <= width < 40rem) {
+  .sr-table tbody tr {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }

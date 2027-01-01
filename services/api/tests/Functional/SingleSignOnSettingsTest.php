@@ -220,6 +220,7 @@ final class SingleSignOnSettingsTest extends ApiTestCase
         $this->testWorked($organisation, $owner);
         $page = $this->page($owner, $organisation);
         self::assertSame(['passed', 'folake@ire.events', 'Folake Adeyemi'], [$page['test'], $page['testedEmail'], $page['testedName']]);
+        self::assertSame($owner->getId()->toRfc4122(), self::em()->getConnection()->fetchOne('SELECT tested_by_id FROM organisation_sso_providers'));
         $on = $this->send('POST', $this->path($organisation, 'on'));
         self::assertResponseStatusCodeSame(200);
         self::assertTrue($on['on']);

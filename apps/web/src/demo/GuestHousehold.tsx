@@ -1,5 +1,5 @@
 import { Glyph } from '../components/Glyph.tsx';
-import { type Answer, GUEST, REPLY_BY, type Visit, type Words, dayOf } from './guest.ts';
+import { type Answer, REPLY_BY, type Visit, type Words, dayOf } from './guest.ts';
 import { ComingToggle, PartyRow } from './GuestCompanions.tsx';
 import { partyWords } from './guestCompanions.ts';
 import {
@@ -46,12 +46,12 @@ export function WhoComing({
       <ul className="gp-with-rows">
         <li className={party.own ? 'gp-with-row is-on' : 'gp-with-row'}>
           <span className="gp-with-words">
-            <span className="gp-with-name">{GUEST}</span>
+            <span className="gp-with-name">{visit.guestName}</span>
             <span className="gp-with-sub">{H.holder}</span>
           </span>
           <ComingToggle
             coming={party.own}
-            label={P.isComing(GUEST)}
+            label={P.isComing(visit.guestName)}
             words={P}
             onToggle={() => actions.change(ownToggled)}
           />
@@ -92,7 +92,7 @@ export function WhoComing({
 
 /** Who is coming and who is not, each with its mark: on Check and send and on the returning page. */
 export function HouseholdLines({ visit }: { visit: Visit }) {
-  const names = householdNames(visit.party, visit.lang);
+  const names = householdNames(visit.party, visit.lang, visit.guestName);
 
   return (
     <ul className="gh-lines">

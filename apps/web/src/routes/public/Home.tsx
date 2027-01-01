@@ -14,6 +14,7 @@ import { FrontPageContent } from './FrontPageContent.tsx';
 import { frontPageWords } from './frontPageWords.ts';
 import {
   PRICES_WAIT_MS,
+  SUPPORT,
   browserPricingCountry,
   isEnterpriseContract,
   lastStartWords,
@@ -71,10 +72,27 @@ export function Home() {
         }
         words={frontPageWords(t)}
       />
-      <footer className="front-footer">
-        <Link className="link-button link-button-quiet" to="/status">
-          {t('status.title')}
-        </Link>
+      <footer className="front-footer fp-footer">
+        <p className="fp-contact">
+          <a className="link-button fp-contact-link" href={`mailto:${SUPPORT}`}>
+            {t('frontPage.contact')}
+          </a>
+          <span className="fp-address">{SUPPORT}</span>
+        </p>
+        <nav className="fp-footer-links" aria-label={t('frontPage.footerLinks')}>
+          <Link className="link-button link-button-quiet" to="/terms">
+            {t('legal.terms')}
+          </Link>
+          <Link className="link-button link-button-quiet" to="/privacy">
+            {t('legal.privacy')}
+          </Link>
+          <Link className="link-button link-button-quiet" to="/refund-policy">
+            {t('legal.refund')}
+          </Link>
+          <Link className="link-button link-button-quiet" to="/status">
+            {t('status.title')}
+          </Link>
+        </nav>
       </footer>
     </div>
   );

@@ -80,6 +80,15 @@
   padding: var(--spaceXl) var(--spaceXxl);
 }
 
+/* sc-216604: when the two don't fit, Write to them goes under the heading, at the left. */
+.pk-waiting-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spaceSm) var(--spaceLg);
+}
+
 /* The Menu's course card (.mn-course): a light card, so the secondary lines keep 4.5:1. */
 .pk-host,
 .pk-course,

@@ -23,7 +23,7 @@ final readonly class EventChangeEntry
     ) {
     }
 
-    /** Who an item names for it: a member by id, a deleted account by the name it kept, or support. */
+    /** Who an item names for it: a member by id, a deleted account as nobody by name, or support. */
     public function person(): string
     {
         return $this->actorId ?? (null === $this->actorName ? 'support' : 'name:' . $this->actorName);

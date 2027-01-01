@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  TITLE_ROW_SIDE,
   backRoomIsLaid,
   backRoomStands,
   backScale,
@@ -10,6 +11,7 @@ import {
   headerForm,
   pillBack,
   pillTextSize,
+  pillWidth,
   titleOnItsRow,
   titleSlot,
 } from './focusedHeader.ts';
@@ -164,6 +166,17 @@ describe('a back’s size and room', () => {
     expect(backRoomIsLaid(back, 278.2, 40, 300)).toBe(true);
   });
 
+  it('sizes the French Settings label to the room before the bell at AX5', () => {
+    const accountBack = pillBack(43 / 15);
+    const word = 153.5;
+    const room = 229.6;
+    const size = backWordSize(accountBack, word, room);
+
+    expect(size).toBe(41);
+    expect(pillWidth(accountBack, word, size)).toBeLessThanOrEqual(room);
+    expect(pillWidth(accountBack, word, size + 1)).toBeGreaterThan(room);
+  });
+
   it('stops at 15 for a word wider than the window', () => {
     expect(backWordSize(back, 2780, 318)).toBe(15);
   });
@@ -176,5 +189,29 @@ describe('a back’s size and room', () => {
   it('drops a room laid stepped down for another width, so a stale width never holds the pill small (sc-74113)', () => {
     expect(backRoomStands(back, { size: 15, word: 2780 }, 259.6)).toBe(false);
     expect(backRoomStands(back, { size: 40, word: 278.2 }, 278.2)).toBe(true);
+  });
+});
+
+describe('Record a reply on a 375 dp Android phone at 200%', () => {
+  const bar = { width: 375, lefts: [132], verb: 103.333, words: [115.667, 17, 80], space: 8 };
+
+  it('leaves the row when the widest word is as wide as the room, which Android breaks', () => {
+    expect(titleSlot(375, 132, 103.333)).toBeCloseTo(115.667, 3);
+    expect(headerForm({ ...bar, pixelRatio: 3 }).form).toBe('under');
+  });
+
+  it('keeps the row for a word clear of the room by more than a pixel', () => {
+    expect(headerForm({ ...bar, words: [115, 17, 80], pixelRatio: 3 }).form).toBe('row');
+  });
+
+  it('keeps the row for the same widths with no pixel ratio, as on an iPhone', () => {
+    expect(headerForm({ ...bar, words: [115.666, 17, 80] }).form).toBe('row');
+  });
+
+  it('steps a title down on its own row when its widest word is as wide as that row', () => {
+    const row = 375 - 2 * TITLE_ROW_SIDE;
+
+    expect(titleOnItsRow(2, row, 375)).toBe(34);
+    expect(titleOnItsRow(2, row, 375, 3)).toBe(33);
   });
 });

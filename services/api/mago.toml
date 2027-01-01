@@ -133,6 +133,7 @@ external = [
     "BaconQrCode\\**",
     "Doctrine\\**",
     "Elao\\**",
+    "EmailReplyParser\\**",
     "Lcobucci\\**",
     "Lexik\\**",
     "libphonenumber\\**",
@@ -143,6 +144,7 @@ external = [
     "Psr\\**",
     "Sentry\\**",
     "Symfony\\**",
+    "ZBateson\\**",
 ]
 
 # The vocabulary every module reads. Entities are the persisted shape and enums
@@ -286,15 +288,24 @@ permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:repositor
 # language is one of SupportedLocales (sc-852), as AI's and Address's are. Every account
 # and security email is queued on the notification path (sc-4332), through UserMailer.
 # A staff link's sign-in holds its job's level (sc-4235): the account lists it, and a
-# browser session ends with it, read from StaffLinkGrants alone, as OutsideEvent.
+# browser session ends with it, read from StaffLinkGrants alone, as OutsideEvent. A deleted
+# account (sc-206806) is recorded for a restore to replay, and its export files are removed;
+# what it told the assistant goes through InteractionEraser, which the meter's rows need, and
+# its name in the answers kept for the day's service screens through ServiceTaps, and the cue
+# texts sent to its number through CueRecipientEraser.
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\User\\"
 permit = [
+    "App\\AI\\InteractionEraser",
+    "App\\Domain\\RunOfShow\\Cue\\Texts\\CueRecipientEraser",
+    "App\\Domain\\Service\\ServiceTaps",
     "App\\Domain\\Staff\\Link\\StaffLinkGrants",
     "App\\Domain\\Staff\\Link\\OutsideEvent",
     "@layer:native",
     "@layer:external",
     "@layer:shared",
+    "@layer:deletion",
+    "@layer:storage",
     "@layer:domain_user",
     "@layer:domain_organisation",
     "@layer:domain_messaging",
@@ -319,9 +330,13 @@ permit = [
 # ServiceQueues' actions, and names its places in the reader's language through
 # ServingPlaceNames (sc-36033); the service floor does not reach back. The
 # assistant reads the organisation's own switch through its interface (sc-3991).
+# The fixed retention run erases an event's staffing with its guests, through StaffingEraser (sc-206777).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Organisation\\"
 permit = [
+    "App\\Domain\\Staff\\Erasure\\DoorAttributionEraser",
+    "App\\Domain\\Staff\\Erasure\\ServiceAttributionEraser",
+    "App\\Domain\\Staff\\Erasure\\StaffingEraser",
     "App\\AI\\Interfaces\\AssistantSwitchInterface",
     "App\\Domain\\Service\\ServiceQueues",
     "App\\Domain\\Service\\ServingPlaceNames",
@@ -397,9 +412,10 @@ permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:locale", 
 # change's own subject, and emails staff through the account mailer (sc-3935).
 # The assistant's drafts are metered through the port the AI module declares (sc-3989).
 # A trial's ending-soon email is queued ahead through the account mailer's timing (sc-147457).
+# A refusal in the support console names a zone's city as the time zone list does (sc-202823).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Billing\\"
-permit = ["App\\AI\\Interfaces\\DraftMeterInterface", "App\\AI\\Model\\Drafting", "App\\AI\\Exception\\DraftingOff", "App\\Domain\\Organisation\\Plan\\EnterpriseSettings", "App\\Domain\\Organisation\\Plan\\PlanChanger", "App\\Domain\\Organisation\\Plan\\PlanChangeEffects", "App\\Domain\\User\\Mail\\UserMailer", "App\\Domain\\User\\Mail\\MailTiming", "@layer:native", "@layer:external", "@layer:shared", "@layer:domain_billing", "@layer:domain_messaging", "@layer:locale", "@layer:repository", "@layer:deletion", "@layer:audit", "@layer:realtime", "@layer:storage", "App\\Domain\\Organisation\\Regions"]
+permit = ["App\\AI\\Interfaces\\DraftMeterInterface", "App\\AI\\Model\\DraftCharge", "App\\AI\\Model\\Drafting", "App\\AI\\Exception\\DraftingOff", "App\\Domain\\Organisation\\Plan\\EnterpriseSettings", "App\\Domain\\Organisation\\Plan\\PlanChanger", "App\\Domain\\Organisation\\Plan\\PlanChangeEffects", "App\\Domain\\User\\Mail\\UserMailer", "App\\Domain\\User\\Mail\\MailTiming", "App\\Domain\\User\\Model\\AccountDeletionAccepted", "App\\Domain\\User\\TimeZone\\TimeZoneList", "@layer:native", "@layer:external", "@layer:shared", "@layer:domain_billing", "@layer:domain_messaging", "@layer:locale", "@layer:repository", "@layer:deletion", "@layer:audit", "@layer:realtime", "@layer:storage", "App\\Domain\\Organisation\\Regions"]
 
 # Events check their zone and currency as an organisation's are checked (Regions,
 # AccountTimeZone), and each create goes to the audit trail (sc-1486). A venue's
@@ -463,6 +479,9 @@ permit = [
     "@layer:locale",
     "@layer:pdf",
     "@layer:ai",
+    "App\\Storage\\JpegStream",
+    "App\\Storage\\ObjectStore",
+    "App\\Storage\\Model\\SignedUpload",
 ]
 
 # Guests: an event's list and adding to it (sc-1468). A mobile number is checked by the
@@ -515,9 +534,17 @@ permit = [
 # A change to a briefed person's shifts is told to them through messaging (sc-4333).
 # Hours worked are corrected only by a member who manages staff, read from the member's grants (sc-234).
 # A person's own link by text is forecast on the usage meter before the press, as a guest text is (sc-77904).
+# Somebody taken off the list is recorded, so a restore takes them off again (sc-207430).
+# Erased staffing is recorded in the object store for a restore to replay, as deletions are, and what the
+# assistant was told of it goes too (sc-206777),
+# and so do the links stored run-of-show cards keep to who pressed, through RunOfShowCardEraser (sc-210734).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Staff\\"
 permit = [
+    "App\\Domain\\RunOfShow\\Card\\RunOfShowCardEraser",
+    "App\\Doctrine\\Interfaces\\ServiceAttributionInterface",
+    "App\\AI\\InteractionEraser",
+    "@layer:storage",
     "App\\Domain\\Billing\\Meter\\**",
     "App\\Domain\\Organisation\\MembershipDirectory",
     "@layer:native",
@@ -530,6 +557,7 @@ permit = [
     "@layer:domain_user",
     "@layer:repository",
     "@layer:audit",
+    "@layer:deletion",
     "@layer:realtime",
     "@layer:locale",
 ]
@@ -697,12 +725,16 @@ permit = [
 # A cue link's holder proves a number with an account's phone code and its route (sc-62, sc-750),
 # and the texts before each cue are set aside and charged on the usage meter (sc-14611).
 # Its assistant resource and its running order are declared and loaded through the assistant's (sc-3995).
+# An item of an event whose staffing was erased takes no owner's name (StaffingWriteListener, sc-206777).
+# A number verified on an account being deleted gets no more cue texts (sc-206806).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\RunOfShow\\"
 permit = [
+    "App\\Domain\\Staff\\Erasure\\StaffingWriteListener",
     "@layer:ai",
     "App\\Domain\\Billing\\Meter\\**",
     "App\\Domain\\User\\Interfaces\\PhoneCodeTextGateInterface",
+    "App\\Domain\\User\\Model\\AccountDeletionAccepted",
     "App\\Domain\\User\\Phone\\PhoneNumberParser",
     "App\\Domain\\User\\Verification\\**",
     "@layer:native",
@@ -821,10 +853,15 @@ permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:domain_or
 namespace = "App\\Integrations\\SingleSignOn\\"
 permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:domain_organisation", "@layer:oidc", "OneLogin\\**"]
 
-# Critical lines on to Sentry (sc-86645). A log handler: it sees nothing of ours.
+# Critical lines and the first paid US subscription alert go to Sentry.
 [[guard.perimeter.rules]]
 namespace = "App\\Integrations\\Sentry\\"
-permit = ["@layer:native", "@layer:external", "App\\Integrations\\Sentry\\**"]
+permit = ["@layer:native", "@layer:external", "App\\Integrations\\Sentry\\**", "App\\Domain\\Billing\\Interfaces\\OwnerAlertSenderInterface"]
+
+# Amazon SES (sc-218916). It sees messaging's ports, and nothing else of ours.
+[[guard.perimeter.rules]]
+namespace = "App\\Integrations\\Ses\\"
+permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:domain_messaging", "App\\Integrations\\Ses\\**"]
 
 [[guard.perimeter.rules]]
 namespace = "App\\Integrations\\Google\\"

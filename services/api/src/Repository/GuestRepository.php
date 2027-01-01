@@ -251,20 +251,27 @@ final class GuestRepository extends ServiceEntityRepository implements EventScop
 
     public function findOneNamed(Event $event, string $nameKey, ?Guest $other = null): ?Guest
     {
+        return $this->findNamed($event, $nameKey, 1, $other)[0] ?? null;
+    }
+
+    /** @return list<Guest> guests and companions alike, at most `$most` */
+    public function findNamed(Event $event, string $nameKey, int $most, ?Guest $other = null): array
+    {
         $query = $this->createQueryBuilder('g')
             ->where('g.event = :event')
             ->andWhere('g.nameKey = :key')
             ->andWhere('g.removedAt IS NULL')
+            ->andWhere('g.erasedAt IS NULL')
             ->setParameter('event', $event->getId(), 'uuid')
             ->setParameter('key', $nameKey)
-            ->setMaxResults(1);
+            ->setMaxResults($most);
 
         if (null !== $other) {
             $query->andWhere('g.id <> :other')->setParameter('other', $other->getId(), 'uuid');
         }
 
-        /** @var ?Guest */
-        return $query->getQuery()->getOneOrNullResult();
+        /** @var list<Guest> */
+        return $query->getQuery()->getResult();
     }
 
     /** A guest on the list, not a companion, and only on this event: anything else is not found. */
@@ -368,6 +375,15 @@ final class GuestRepository extends ServiceEntityRepository implements EventScop
             ->getQuery()
             ->setLockMode(LockMode::PESSIMISTIC_WRITE)
             ->getResult();
+    }
+
+    /** Before a guest's own row is locked, the order a page message takes them in: the event taken second deadlocks with the message (sc-211699). */
+    public function holdEventOf(Uuid $guestId): void
+    {
+        $this->getEntityManager()->getConnection()->executeStatement(
+            'SELECT 1 FROM events WHERE id = (SELECT event_id FROM guests WHERE id = :guest) FOR KEY SHARE',
+            ['guest' => $guestId->toRfc4122()],
+        );
     }
 
     /** @return list<Guest> in their places under the host */

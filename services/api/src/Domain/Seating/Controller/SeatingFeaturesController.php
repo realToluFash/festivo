@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Seating\Controller;
 
-use App\Domain\Seating\Http\SeatingSerialiser;
+use App\Domain\Seating\Http\SeatingForViewer;
 use App\Domain\Seating\RoomFeatureEditor;
 use App\Entity\Event;
 use App\Entity\SeatingFeature;
@@ -36,7 +36,7 @@ final readonly class SeatingFeaturesController
         private EventRepository $eventRepository,
         private SeatingPlanRepository $seatingPlanRepository,
         private RoomFeatureEditor $roomFeatureEditor,
-        private SeatingSerialiser $seatingSerialiser,
+        private SeatingForViewer $seatingForViewer,
     ) {
     }
 
@@ -94,7 +94,7 @@ final readonly class SeatingFeaturesController
     private function seating(Event $event, SeatingPlan $plan, int $status = Response::HTTP_OK, array $extra = []): JsonResponse
     {
         return new JsonResponse(
-            ['seating' => $this->seatingSerialiser->seating($event, $plan)] + $extra,
+            ['seating' => $this->seatingForViewer->seating($event, $plan, $this->user())] + $extra,
             $status,
             ['ETag' => EntityTag::of($plan->getVersion())],
         );

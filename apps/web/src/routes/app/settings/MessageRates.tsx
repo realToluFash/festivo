@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../../../api.ts';
 import { countryName } from '../../public/pricing.ts';
 import { CountryField } from '../../../components/CountryField.tsx';
+import { ExternalMark } from '../../../components/ExternalMark.tsx';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { Dialog, TextAction } from '../../../components/SettingsParts.tsx';
 import { PROVIDER_PAGES, RATE_ROWS, ruleFigures } from './messageRates.ts';
@@ -165,21 +166,6 @@ function RuleMark() {
   );
 }
 
-function ExternalMark() {
-  return (
-    <svg className="mr-out-mark" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-      <path
-        d="M9 2.5h4.5V7M13.5 2.5 7.5 8.5M11.5 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
 function Rule({
   microDollarsPerCredit,
   locale,
@@ -207,12 +193,12 @@ function Rule({
           rel="noopener noreferrer"
         >
           {t('planAndBilling.rates.twilio')}
-          <ExternalMark />
+          <ExternalMark className="mr-out-mark" />
           <span className="mr-hidden">{t('planAndBilling.rates.newTab')}</span>
         </a>
         <a className="mr-out" href={PROVIDER_PAGES.meta} target="_blank" rel="noopener noreferrer">
           {t('planAndBilling.rates.meta')}
-          <ExternalMark />
+          <ExternalMark className="mr-out-mark" />
           <span className="mr-hidden">{t('planAndBilling.rates.newTab')}</span>
         </a>
       </p>

@@ -1,19 +1,13 @@
-import { type CeilingState } from '@soirely/api-client';
+import { type ComparedState } from '@soirely/api-client';
 import { type ReactNode, type Ref, useEffect, useState } from 'react';
-import {
-  Animated,
-  Pressable,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-  type ViewInstance,
-} from 'react-native';
+import { Animated, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 
+import { useWindowDimensions } from '../../layout/useWindowDimensions.ts';
 import { Glyph, type GlyphName } from '../Glyph.tsx';
 import { useReadOut } from '../ReadOut.tsx';
 import { ShapeMark } from '../Summary.tsx';
-import { TITLE_BESIDE_TAG } from '../SummaryRows.tsx';
+import { TITLE_BESIDE_TAG, TitleBesideTag } from '../SummaryRows.tsx';
 import { Text } from '../Text.tsx';
 import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { useReducedMotion } from '../../reducedMotion.ts';
@@ -50,7 +44,7 @@ export function RingMark({
   );
 }
 
-const FILL: Record<CeilingState, string | null> = {
+const FILL: Record<ComparedState, string | null> = {
   within: null,
   close: 'M12 12 L12 1.2 A10.8 10.8 0 0 1 22.8 12 Z',
   over_if_all_come: 'M12 12 L12 1.2 A10.8 10.8 0 0 1 12 22.8 Z',
@@ -63,7 +57,7 @@ export function CeilingMark({
   side = 14,
   ink,
 }: {
-  state: CeilingState;
+  state: ComparedState;
   side?: number;
   ink: string;
 }) {
@@ -81,7 +75,7 @@ export function CeilingMark({
 }
 
 /** A state as a shape and a word, amber unless Within; never colour alone (sc-90). */
-export function StateTag({ state, word }: { state: CeilingState; word: string }) {
+export function StateTag({ state, word }: { state: ComparedState; word: string }) {
   const within = state === 'within';
   const ink = within ? tokens.colorInkSecondary : tokens.colorAttentionText;
 
@@ -298,17 +292,20 @@ export function MoneyRow({
 
 export function CapsHead({ title, right }: { title: string; right?: ReactNode }) {
   return (
-    <View style={styles.caps}>
-      <Text
-        size={12.5}
-        weight="semibold"
-        accessibilityRole="header"
-        style={[styles.capsTitle, styles.secondary]}
-      >
-        {title.toUpperCase()}
-      </Text>
-      {right}
-    </View>
+    <TitleBesideTag
+      style={styles.caps}
+      title={
+        <Text
+          size={12.5}
+          weight="semibold"
+          accessibilityRole="header"
+          style={[styles.capsTitle, styles.secondary]}
+        >
+          {title.toUpperCase()}
+        </Text>
+      }
+      tag={right != null && <View style={styles.capsRight}>{right}</View>}
+    />
   );
 }
 
@@ -475,8 +472,14 @@ const styles = StyleSheet.create({
   amount: { fontVariant: ['tabular-nums'], flexShrink: 0, textAlign: 'right' },
   endUnder: { alignSelf: 'flex-start', paddingTop: 2 },
   markWord: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs, flexShrink: 0 },
-  caps: { minHeight: 36, flexDirection: 'row', alignItems: 'center', paddingTop: tokens.spaceXs },
-  capsTitle: { flex: 1, letterSpacing: 12.5 * 0.08 },
+  caps: {
+    minHeight: 36,
+    alignContent: 'center',
+    justifyContent: 'space-between',
+    paddingTop: tokens.spaceXs,
+  },
+  capsTitle: { ...TITLE_BESIDE_TAG, letterSpacing: 12.5 * 0.08 },
+  capsRight: { flexShrink: 0, maxWidth: '100%' },
   strip: {
     minHeight: tokens.sizeHit,
     flexDirection: 'row',

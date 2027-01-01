@@ -47,6 +47,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../../../api.ts';
 import { Glyph, type GlyphName } from '../../../components/Glyph.tsx';
 import { dateLocale } from '../../../i18n/index.ts';
+import { stillHeld } from '../../../layers.ts';
 import { type RequestClosing, type RequestTaken, useFloor } from '../../public/useFloor.ts';
 import { sectionName } from '../../../sectionName.ts';
 import { SKELETON_AFTER_MS, useShownAfter } from '../../../shownAfter.ts';
@@ -58,6 +59,7 @@ import { TeamView } from './TeamView.tsx';
 import { RunOutPanel } from './RunOutPanel.tsx';
 import type { RunOutTarget } from './runOutChoice.ts';
 import { servingTableName } from './servingTableName.ts';
+import { showPanel } from './showPanel.ts';
 import './room.css';
 
 const VIEW_KEY = 'soirely.serviceRoom.view';
@@ -97,7 +99,28 @@ const ALERT_GLYPH: Record<RoomAlertRead['kind'], GlyphName> = {
   runOut: 'slash',
 };
 
-type CardLine = 'offline' | 'notTaken' | 'failed' | 'notClosed' | 'closeFailed' | 'stage' | 'flag';
+type CardLine =
+  'offline' | 'notTaken' | 'takeClosed' | 'failed' | 'notClosed' | 'closeFailed' | 'stage' | 'flag';
+
+function closedFirstKey(line: CardLine | undefined) {
+  if (line === 'notClosed') return 'service.floor.requests.notClosed';
+
+  return line === 'takeClosed' ? 'service.floor.requests.notTakenClosed' : null;
+}
+
+interface LateNotice {
+  id: string;
+  pressed: Element | null;
+}
+
+/** False while the re-read has yet to bring the notice. Focus the person has moved since pressing stays theirs. */
+function settledLate({ id, pressed }: LateNotice): boolean {
+  const notice = document.getElementById(`sr-notice-${id}`);
+  if (notice == null) return false;
+  if (stillHeld(pressed)) notice.focus();
+
+  return true;
+}
 
 const NIGHT_MS = 16 * 60 * 60 * 1000;
 
@@ -177,6 +200,14 @@ function Mark({ shape }: { shape: Shape }) {
   if (shape === 'ban') return <Glyph name="slash" size={14} weight={2.2} />;
 
   return <span className="sr-shape" data-shape={shape} aria-hidden="true" />;
+}
+
+/** How long the longest behind table has waited, for the room List gives State; undefined with none behind. */
+function longestBehind(tables: readonly FloorTable[]): 'minutes' | 'hundreds' | undefined {
+  const waits = tables.filter((one) => roomWord(one) === 'behind').map((one) => one.wait ?? 0);
+  if (waits.length === 0) return undefined;
+
+  return Math.max(...waits) < 100 ? 'minutes' : 'hundreds';
 }
 
 function StateLine({ table }: { table: FloorTable }) {
@@ -299,16 +330,18 @@ function Loading() {
           storeView(next);
         }}
       />
-      <div className="sr-room" aria-busy="true" aria-label={t('service.room.loading')}>
-        {shown && (
-          <>
-            <div className="sr-floor">
-              <div className="sr-skeleton sr-skeleton-row" />
-              <div className="sr-skeleton sr-skeleton-plan" />
-            </div>
-            <div className="sr-skeleton sr-skeleton-side" />
-          </>
-        )}
+      <div className="sr-fit">
+        <div className="sr-room" aria-busy="true" aria-label={t('service.room.loading')}>
+          {shown && (
+            <>
+              <div className="sr-floor">
+                <div className="sr-skeleton sr-skeleton-row" />
+                <div className="sr-skeleton sr-skeleton-plan" />
+              </div>
+              <div className="sr-skeleton sr-skeleton-side" />
+            </>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -335,6 +368,7 @@ function Room({
   );
   const [giveFirst, setGiveFirst] = useState<string | null>(null);
   const [queueChosen, setQueueChosen] = useState<string | null>(null);
+  const [queueShown, setQueueShown] = useState<string | null>(null);
   const [teamOn, setTeamOn] = useState<{ place: string; at: number } | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [top, setTop] = useState<string | null>(null);
@@ -350,6 +384,7 @@ function Room({
   );
   const [changed, setChanged] = useState(0);
   const focusTo = useRef('');
+  const lateNotice = useRef<LateNotice | null>(null);
   const heard = useRef<Set<string> | null>(null);
   const started = phase !== 'notStarted';
   const alerts = read.manage && started ? roomAlerts(read) : [];
@@ -359,19 +394,18 @@ function Room({
     runOutCache.warm(runOutTargets(started ? read : null), online);
   }, [runOutCache, read, online, started]);
 
-  const queues = read.queues ?? [];
-  const queueSection =
-    queues.find((one) => one.section.id === queueChosen)?.section.id ??
-    queues.find((one) => one.places.length > 0)?.section.id ??
-    null;
-
   useEffect(() => {
-    if (focusTo.current === '') return;
+    if (focusTo.current === '') {
+      if (lateNotice.current != null && settledLate(lateNotice.current)) lateNotice.current = null;
+      return;
+    }
+    lateNotice.current = null;
     const first = focusTo.current
       .split(' | ')
       .map((selector) => document.querySelector<HTMLElement>(selector))
       .find((node) => node != null);
     first?.focus();
+    if (first?.id === 'sr-panel-title') showPanel(first);
     focusTo.current = '';
   });
 
@@ -430,7 +464,7 @@ function Room({
     setSay(t('service.room.offline'));
   }
 
-  function lineFor(id: string, line: CardLine | null): void {
+  function lineFor(id: string, line: CardLine | null, pressed: Element | null = null): void {
     setOffline(false);
     setLines((was) => {
       const next = { ...was };
@@ -439,32 +473,42 @@ function Room({
 
       return next;
     });
-    if (line != null && line !== 'offline') focusTo.current = `#sr-notice-${id}`;
+    if (line === 'notTaken' || line === 'takeClosed' || line === 'notClosed')
+      lateNotice.current = { id, pressed };
+    else if (line != null && line !== 'offline') focusTo.current = `#sr-notice-${id}`;
   }
 
   async function take(request: GuestRequestRead): Promise<void> {
+    const pressed = document.activeElement;
     const answer: RequestTaken = await floor.takeRequest(request.id);
     if (answer === 'offline') refusedOffline();
-    else lineFor(request.id, answer === 'taken' ? null : answer);
+    else lineFor(request.id, answer === 'taken' ? null : answer, pressed);
     if (answer === 'taken') setSay(t('service.room.said.taken', { words: request.words }));
   }
 
-  function closed(request: GuestRequestRead, answer: RequestClosing, said: string): void {
+  function closed(
+    request: GuestRequestRead,
+    answer: RequestClosing,
+    said: string,
+    pressed: Element | null,
+  ): void {
     if (answer === 'offline') refusedOffline();
     else if (answer === 'closed') {
       lineFor(request.id, null);
       setSay(t(said, { words: request.words }));
     } else if (answer === 'refused' || answer === 'failed') lineFor(request.id, 'closeFailed');
-    else if (answer !== 'blank') lineFor(request.id, answer);
+    else if (answer !== 'blank') lineFor(request.id, answer, pressed);
   }
 
   async function finish(request: GuestRequestRead): Promise<void> {
-    closed(request, await floor.finishRequest(request.id), 'service.room.said.done');
+    const pressed = document.activeElement;
+    closed(request, await floor.finishRequest(request.id), 'service.room.said.done', pressed);
   }
 
   async function decline(request: GuestRequestRead, reason: string): Promise<RequestClosing> {
+    const pressed = document.activeElement;
     const answer = await floor.declineRequest(request.id, reason);
-    closed(request, answer, 'service.room.said.declined');
+    closed(request, answer, 'service.room.said.declined', pressed);
 
     return answer;
   }
@@ -485,6 +529,7 @@ function Room({
           <HowItsGoing
             eventId={eventId}
             online={online}
+            started={started}
             onTeam={read.manage ? team : undefined}
             giveFirst={giveFirst}
             onGiveOpened={() => setGiveFirst(null)}
@@ -496,44 +541,63 @@ function Room({
               openPanel(alert.table, alert.kind === 'request' ? alert.request : null);
             }}
             queue={
-              read.manage && started
+              read.manage && phase !== 'ended'
                 ? {
-                    selected: queueSection,
-                    sections: queues.map((one) => one.section.id),
+                    selected: queueShown,
                     onSelect: setQueueChosen,
-                    panel: (
+                    renderPanel: (withList) => (
                       <SectionQueues
                         eventId={eventId}
                         online={online}
-                        selected={queueSection}
-                        withList={false}
+                        selected={queueChosen}
+                        onSelect={setQueueChosen}
+                        onShown={setQueueShown}
+                        withList={withList}
                       />
                     ),
                   }
                 : undefined
             }
           />
-          {read.manage && !started && (
-            <SectionQueues eventId={eventId} online={online} selected={null} withList />
-          )}
         </>
       ) : (
-        <div className="sr-room" data-panel={openTable != null || undefined}>
-          <div className="sr-floor">
-            {hasPlan && <Sections sections={sections} />}
-            {view === 'plan' ? (
-              hasPlan ? (
-                <Plan
+        <div className="sr-fit">
+          <div className="sr-room">
+            <div className="sr-floor">
+              {hasPlan && <Sections sections={sections} />}
+              {view === 'plan' ? (
+                hasPlan ? (
+                  <Plan
+                    read={read}
+                    sections={sections}
+                    open={open}
+                    last={last}
+                    onFocus={setLast}
+                    onOpen={(key) => openPanel(key)}
+                    onMove={(key) => {
+                      setLast(key);
+                      focusTo.current = `#${tileId(key)}`;
+                    }}
+                    onEscape={closePanel}
+                  />
+                ) : (
+                  <section className="rk-card sr-no-plan" aria-labelledby="sr-no-plan">
+                    <h2 id="sr-no-plan" className="rk-card-title">
+                      {t('service.room.noPlan')}
+                    </h2>
+                    <button className="button" type="button" onClick={() => choose('list')}>
+                      {t('service.room.showList')}
+                    </button>
+                  </section>
+                )
+              ) : hasPlan ? (
+                <List
                   read={read}
-                  sections={sections}
+                  tables={sortedRows(tables, sort, locale)}
+                  sort={sort}
                   open={open}
-                  last={last}
-                  onFocus={setLast}
+                  onSort={(key) => setSort(pressSort(sort, key))}
                   onOpen={(key) => openPanel(key)}
-                  onMove={(key) => {
-                    setLast(key);
-                    focusTo.current = `#${tileId(key)}`;
-                  }}
                   onEscape={closePanel}
                 />
               ) : (
@@ -541,60 +605,41 @@ function Room({
                   <h2 id="sr-no-plan" className="rk-card-title">
                     {t('service.room.noPlan')}
                   </h2>
-                  <button className="button" type="button" onClick={() => choose('list')}>
-                    {t('service.room.showList')}
-                  </button>
+                  <p className="rk-meta">{t('service.room.noPlanLine')}</p>
                 </section>
-              )
-            ) : hasPlan ? (
-              <List
+              )}
+            </div>
+            {openTable != null ? (
+              <Panel
                 read={read}
-                tables={sortedRows(tables, sort, locale)}
-                sort={sort}
-                open={open}
-                onSort={(key) => setSort(pressSort(sort, key))}
-                onOpen={(key) => openPanel(key)}
-                onEscape={closePanel}
+                table={openTable}
+                top={top}
+                freshness={floor.freshness}
+                lines={lines}
+                onClose={closePanel}
+                onTake={(request) => void take(request)}
+                onDone={(request) => void finish(request)}
+                onDecline={decline}
+                onOffline={refusedOffline}
               />
             ) : (
-              <section className="rk-card sr-no-plan" aria-labelledby="sr-no-plan">
-                <h2 id="sr-no-plan" className="rk-card-title">
-                  {t('service.room.noPlan')}
-                </h2>
-                <p className="rk-meta">{t('service.room.noPlanLine')}</p>
-              </section>
+              read.manage && (
+                <Alerts
+                  alerts={alerts}
+                  tables={tables}
+                  onGo={(alert) =>
+                    openPanel(alert.table, alert.kind === 'request' ? alert.request : null)
+                  }
+                  onGive={(alert) => {
+                    setGiveFirst(alert.id);
+                    choose('going');
+                  }}
+                  onTeam={team}
+                  onChoose={openRunOut}
+                />
+              )
             )}
           </div>
-          {openTable != null ? (
-            <Panel
-              read={read}
-              table={openTable}
-              top={top}
-              freshness={floor.freshness}
-              lines={lines}
-              onClose={closePanel}
-              onTake={(request) => void take(request)}
-              onDone={(request) => void finish(request)}
-              onDecline={decline}
-              onOffline={refusedOffline}
-            />
-          ) : (
-            read.manage && (
-              <Alerts
-                alerts={alerts}
-                tables={tables}
-                onGo={(alert) =>
-                  openPanel(alert.table, alert.kind === 'request' ? alert.request : null)
-                }
-                onGive={(alert) => {
-                  setGiveFirst(alert.id);
-                  choose('going');
-                }}
-                onTeam={team}
-                onChoose={openRunOut}
-              />
-            )
-          )}
         </div>
       )}
       {runOut != null && read.manage && (
@@ -786,6 +831,18 @@ function Key({ behindAfter, choice }: { behindAfter: number | undefined; choice:
   );
 }
 
+/** A column's name beside its value in List's blocks; a screen reader has it from the table. */
+function Label({ column }: { column: 'section' | 'covers' | 'state' | 'wait' | 'onIt' }) {
+  const { t } = useTranslation();
+
+  return (
+    <span className="sr-label" aria-hidden="true">
+      {t(`service.room.column.${column}`)}
+    </span>
+  );
+}
+
+/* eslint-disable jsx-a11y/no-redundant-roles, jsx-a11y/no-interactive-element-to-noninteractive-role -- a browser may drop a table's own roles once CSS stacks its rows, and the values would lose their headings (WCAG 2.2 §1.3.1). */
 function List({
   read,
   tables,
@@ -808,7 +865,7 @@ function List({
     const said = ariaSort(sort, key);
 
     return (
-      <th scope="col" aria-sort={said}>
+      <th scope="col" role="columnheader" aria-sort={said}>
         <button type="button" className="sr-sort" onClick={() => onSort(key)}>
           {t(`service.room.column.${key}`)}
           <span aria-hidden="true">
@@ -824,24 +881,30 @@ function List({
       <h2 id="sr-list-heading" className="visually-hidden">
         {t('service.room.view.list')}
       </h2>
-      <table className="sr-table">
-        <thead>
-          <tr>
+      <table className="sr-table" role="table" data-behind={longestBehind(tables)}>
+        <thead role="rowgroup">
+          <tr role="row">
             {head('table')}
             {head('section')}
-            <th scope="col">{t('service.room.column.covers')}</th>
-            <th scope="col">{t('service.room.column.state')}</th>
+            <th scope="col" role="columnheader">
+              {t('service.room.column.covers')}
+            </th>
+            <th scope="col" role="columnheader">
+              {t('service.room.column.state')}
+            </th>
             {head('wait')}
-            <th scope="col">{t('service.room.column.onIt')}</th>
+            <th scope="col" role="columnheader">
+              {t('service.room.column.onIt')}
+            </th>
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           {tables.map((table) => {
             const request = hasOpenRequest(read, table.key);
 
             return (
-              <tr key={table.key} data-open={open === table.key || undefined}>
-                <td>
+              <tr key={table.key} role="row" data-open={open === table.key || undefined}>
+                <td role="cell">
                   <button
                     id={tileId(table.key)}
                     type="button"
@@ -858,21 +921,34 @@ function List({
                     {tableName(t, table)}
                   </button>
                 </td>
-                <td>{sectionName(t, table.section)}</td>
-                <td className="sr-number">{table.covers}</td>
-                <td>
+                <td role="cell">
+                  <Label column="section" />
+                  <span>{sectionName(t, table.section)}</span>
+                </td>
+                <td className="sr-number" role="cell">
+                  <Label column="covers" />
+                  <span>{table.covers}</span>
+                </td>
+                <td role="cell">
+                  <Label column="state" />
                   <div className="sr-cell">
                     <StateLine table={table} />
                     <Extras table={table} request={request} />
                   </div>
                 </td>
-                <td className="sr-number">
-                  {table.wait == null
-                    ? t('service.room.nothingWaiting')
-                    : t('service.room.minutes', { count: table.wait })}
+                <td className="sr-number" role="cell">
+                  <Label column="wait" />
+                  <span>
+                    {table.wait == null
+                      ? t('service.room.nothingWaiting')
+                      : t('service.room.minutes', { count: table.wait })}
+                  </span>
                 </td>
-                <td>
-                  {table.people.length === 0 ? t('service.room.nobody') : peopleOf(table.people)}
+                <td role="cell">
+                  <Label column="onIt" />
+                  <span>
+                    {table.people.length === 0 ? t('service.room.nobody') : peopleOf(table.people)}
+                  </span>
                 </td>
               </tr>
             );
@@ -882,6 +958,8 @@ function List({
     </section>
   );
 }
+
+/* eslint-enable jsx-a11y/no-redundant-roles, jsx-a11y/no-interactive-element-to-noninteractive-role */
 
 function Alerts({
   alerts,
@@ -1022,6 +1100,12 @@ function Panel({
     return () => box?.removeEventListener('keydown', press);
   }, [onClose]);
 
+  const onItLine =
+    table.people.length === 0
+      ? t('service.floor.onItNobody', { section })
+      : t('service.floor.onIt', { section, people: peopleOf(table.people) });
+  const [onItWord = ''] = onItLine.split(' · ', 1);
+
   const owedLine = (plate: ServicePlateRead) => {
     const last = plate.sentBack.at(-1);
 
@@ -1117,7 +1201,7 @@ function Panel({
               <li key={tray.id} className="sr-tray">
                 <span>
                   {t('service.floor.tray', {
-                    waiter: tray.waiter,
+                    waiter: tray.waiter ?? t('service.unnamed'),
                     plates: t('service.floor.plates', { count: tray.plates }),
                     stage: tray.stage == null ? '' : t(`service.stage.${tray.stage}`),
                   })}
@@ -1196,50 +1280,53 @@ function Panel({
             {t('service.floor.requests.closedTitle')}
           </h3>
           <ul className="sr-requests">
-            {closed.map((request) => (
-              <li key={request.id} className="sr-request" data-closed>
-                {lines[request.id] === 'notClosed' && request.closed != null && (
-                  <p
-                    className="sr-notice"
-                    id={`sr-notice-${request.id}`}
-                    tabIndex={-1}
-                    role="status"
-                  >
-                    <Glyph name="warn" size={16} />
-                    <span>
-                      {t('service.floor.requests.notClosed', {
-                        name: request.closed.by?.name ?? '',
+            {closed.map((request) => {
+              const closedFirst = closedFirstKey(lines[request.id]);
+
+              return (
+                <li key={request.id} className="sr-request" data-closed>
+                  {closedFirst != null && request.closed != null && (
+                    <p
+                      className="sr-notice"
+                      id={`sr-notice-${request.id}`}
+                      tabIndex={-1}
+                      role="status"
+                    >
+                      <Glyph name="warn" size={16} />
+                      <span>
+                        {t(closedFirst, {
+                          name: request.closed.by?.name ?? t('service.unnamed'),
+                          time: formatTimeOfDay(request.closed.at, dateLocale()),
+                        })}
+                      </span>
+                    </p>
+                  )}
+                  <strong>{kindLine(t, request)}</strong>
+                  <span>{request.words}</span>
+                  {request.closed != null && (
+                    <span className="rk-meta">
+                      {t('service.floor.requests.closedLine', {
+                        outcome: t(`service.floor.requests.outcomes.${request.closed.outcome}`),
+                        name: request.closed.by?.name ?? t('service.unnamed'),
                         time: formatTimeOfDay(request.closed.at, dateLocale()),
                       })}
                     </span>
-                  </p>
-                )}
-                <strong>{kindLine(t, request)}</strong>
-                <span>{request.words}</span>
-                {request.closed != null && (
-                  <span className="rk-meta">
-                    {t('service.floor.requests.closedLine', {
-                      outcome: t(`service.floor.requests.outcomes.${request.closed.outcome}`),
-                      name: request.closed.by?.name ?? '',
-                      time: formatTimeOfDay(request.closed.at, dateLocale()),
-                    })}
-                  </span>
-                )}
-                {request.closed?.reason != null && (
-                  <span className="rk-meta">
-                    {t('service.room.why', { reason: request.closed.reason })}
-                  </span>
-                )}
-              </li>
-            ))}
+                  )}
+                  {request.closed?.reason != null && (
+                    <span className="rk-meta">
+                      {t('service.room.why', { reason: request.closed.reason })}
+                    </span>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </section>
       )}
 
       <p className="sr-on-it">
-        {table.people.length === 0
-          ? t('service.floor.onItNobody', { section })
-          : t('service.floor.onIt', { section, people: peopleOf(table.people) })}
+        <strong>{onItWord}</strong>
+        {onItLine.slice(onItWord.length)}
       </p>
     </aside>
   );

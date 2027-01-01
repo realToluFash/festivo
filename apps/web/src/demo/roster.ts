@@ -1,7 +1,10 @@
 import { emailProblem, phoneE164, phoneLengthProblem, staffLinkOwed } from '@soirely/domain';
 
+import { ADULT } from './adultStaff.ts';
 import type { BriefingStart } from './briefing.ts';
 import { bisiShifts, lineOf } from './cantMakeIt.ts';
+import { CREW, WAITER_SHIFT } from './crew.ts';
+import { inRosterOrder } from './rosterOrder.ts';
 import { countryName, sampleFields } from './rules.ts';
 import type { DemoLink } from './settings.ts';
 import { type Trail, NOW_AT, SAMPLE_LINK, YOU } from './staffLink.ts';
@@ -62,6 +65,7 @@ export const RW = {
   sub: 'Who works the event, where they work, and what each station serves.',
   roster: 'Roster',
   add: 'Add a person',
+  paste: 'Paste a list',
   empty: 'Nobody on the staff yet',
   emptySub: 'Add the people working this event. They are not made members of the organisation.',
   person: 'Name',
@@ -80,6 +84,7 @@ export const RW = {
   nameHelp: 'As they would like to be called. At most 200 characters.',
   mobileHelp: 'Their link is sent to this number.',
   addCta: 'Add',
+  adults: ADULT.guidance as string,
   addAnyway: 'Add anyway',
   saveChanges: 'Save changes',
   saveAnyway: 'Save anyway',
@@ -159,41 +164,8 @@ export function linkOf(entry: Entry, erased: boolean): LinkState {
   return entry.link;
 }
 
-const DAY = 24 * 60;
-const DAY_TURNS = 6 * 60;
-
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-/** Minutes from 06:00, so a start after midnight sorts last; a start that names its day ("Fri 6 Nov, 16:00") sorts by it. The product sorts on sc-3908's full start. */
-function startOf(entry: Entry): number | null {
-  const clock = entry.shift?.split(' to ')[0];
-  if (clock == null) return null;
-  const dated = /^\S+ (\d{1,2}) (\S+), (\d{2}):(\d{2})$/.exec(clock);
-  if (dated != null)
-    return (
-      Date.UTC(2026, MONTHS.indexOf(dated[2] as string), Number(dated[1])) / 60_000 +
-      Number(dated[3]) * 60 +
-      Number(dated[4])
-    );
-  const [hours, minutes] = clock.split(':').map(Number);
-
-  return ((hours as number) * 60 + (minutes as number) - DAY_TURNS + DAY) % DAY;
-}
-
-/** By shift start, then name; people with no shift after everyone with one. */
 export function sorted(entries: readonly Entry[]): Entry[] {
-  return [...entries].sort((a, b) => {
-    const left = startOf(a);
-    const right = startOf(b);
-    if (left !== right) {
-      if (left == null) return 1;
-      if (right == null) return -1;
-
-      return left < right ? -1 : 1;
-    }
-
-    return a.name.localeCompare(b.name, 'en');
-  });
+  return inRosterOrder(entries, (one) => one.shift?.split(' to ')[0] ?? null);
 }
 
 export function jobOf(name: string): (typeof JOBS)[number] | undefined {
@@ -444,10 +416,20 @@ export interface RosterStart {
   manage: boolean;
   finished: boolean;
   erased: boolean;
+  /** The whole of the event's staffing erased, not only the contact details `erased` covers. */
+  staffErased: boolean;
+  /** sc-210538: open since before that erasure, so a save is refused. */
+  stale: boolean;
+  /** sc-213640: the demo offers to send this open page the update that says the staffing was erased. */
+  erasing: boolean;
+  /** sc-213640: that update has taken a changed Add a person draft, and says so until Close. */
+  draftLost: boolean;
   draft: Draft;
   pressed: boolean;
   warning: string | null;
   bar: string[] | null;
+  /** Where focus lands on arriving from another page. */
+  focus: string | null;
   failed: string | null;
   /** What the demo's Copy link gets back: a link on the clipboard, no link issued, or a link the browser would not copy. */
   copy: 'works' | 'notIssued' | 'refused';
@@ -476,10 +458,15 @@ function start(o: Partial<RosterStart> & Pick<RosterStart, 'name' | 'note'>): Ro
     manage: true,
     finished: false,
     erased: false,
+    staffErased: false,
+    stale: false,
+    erasing: false,
+    draftLost: false,
     draft: draftOf(null),
     pressed: false,
     warning: null,
     bar: null,
+    focus: null,
     failed: null,
     copy: 'works',
     held: null,
@@ -523,6 +510,11 @@ function docked(name: string, lang: Partial<RosterStart>): RosterStart {
     ...lang,
   });
 }
+const pastedCrew = () =>
+  CREW.map((one, at) =>
+    entry(`crew${at}`, one.name, 'Waiter', null, WAITER_SHIFT, one.mobile, 'none'),
+  );
+
 const IN_LANG = {
   en: { lang: 'en', noShift: RW.noShift },
   fr: FRENCH,
@@ -547,7 +539,17 @@ export const LONG: Entry = entry(
   'oluwatimilehin.oluwadamilare@example.com',
 );
 
+/** A year on, with the contact details already gone and the staffing about to follow. */
+const beforeUpdate = () => ({
+  entries: erasedSample(),
+  finished: true,
+  erased: true,
+  erasing: true,
+});
+
 const erasedSample = () => sample().map((one) => ({ ...one, mobile: null, email: null }));
+
+const editedKunle = () => draftOf(erasedSample().find((one) => one.id === 'kunle') ?? null);
 
 const typed = (o: Partial<Draft>): Draft => ({ ...draftOf(null), ...o });
 const byId = (id: string) => sample().find((one) => one.id === id) as Entry;
@@ -1015,6 +1017,92 @@ const STATES = {
       panel: { kind: 'edit', id: 'kunle' },
       draft: { ...draftOf(byId('kunle')), number: '', email: '' },
     }),
+  staffErased: () =>
+    start({
+      name: 'The event’s staffing erased: where its hours are',
+      note: 'No names, rows, links or numbers, and never Nobody on the staff yet. Hours worked opens the event’s total.',
+      entries: [],
+      finished: true,
+      erased: true,
+      staffErased: true,
+    }),
+  staffErasedReadOnly: () =>
+    start({
+      name: 'The same words without staff.manage',
+      note: 'Nothing here can be changed by anyone, so there is no line about permission.',
+      entries: [],
+      manage: false,
+      finished: true,
+      erased: true,
+      staffErased: true,
+    }),
+  staffErasedStale: () =>
+    start({
+      name: 'A page left open across the run: Add to the roster is refused, then Close',
+      note: 'Press Add: nothing is saved, the form empties, and Close shows the erased page with focus on its heading.',
+      entries: erasedSample(),
+      finished: true,
+      erased: true,
+      stale: true,
+      panel: { kind: 'add' },
+      draft: typed({ name: 'Funmi Bakare', job: 'Waiter' }),
+    }),
+  staffErasedDraft: () =>
+    start({
+      name: 'The update arrives on a changed Add a person',
+      note: 'Send the update and put the focus back in the form: the notice takes the form’s place and the focus, no name is left on the page, and Close shows the erased page with focus on its heading.',
+      ...beforeUpdate(),
+      panel: { kind: 'add' },
+      draft: typed({
+        name: 'Funmi Bakare',
+        number: '07700 900599',
+        email: 'funmi@example.com',
+        job: 'Waiter',
+      }),
+      focus: 'rs-f-name',
+    }),
+  staffErasedUntouched: () =>
+    start({
+      name: 'The update arrives on an untouched Add a person',
+      note: 'Send the update: the erased page, with no notice. Type anything first and the notice shows.',
+      ...beforeUpdate(),
+      panel: { kind: 'add' },
+      focus: 'rs-f-name',
+    }),
+  staffErasedNoForm: () =>
+    start({
+      name: 'The update arrives with no form open',
+      note: 'Send the update: the erased page, with no notice.',
+      ...beforeUpdate(),
+    }),
+  staffErasedEdit: () =>
+    start({
+      name: 'The update arrives on a changed Edit',
+      note: 'Send the update and put the focus back in the form: the same notice, titled Edit. Put the name back to Kunle Ajayi first and there is no notice.',
+      ...beforeUpdate(),
+      panel: { kind: 'edit', id: 'kunle' },
+      draft: { ...editedKunle(), name: 'Kunle Ajayi-Cole' },
+      focus: 'rs-f-name',
+    }),
+  staffErasedEditUntouched: () =>
+    start({
+      name: 'The update arrives on an untouched Edit',
+      note: 'Send the update: the erased page, with no notice.',
+      ...beforeUpdate(),
+      panel: { kind: 'edit', id: 'kunle' },
+      draft: editedKunle(),
+      focus: 'rs-f-name',
+    }),
+  staffErasedDraftLost: () =>
+    start({
+      name: 'The notice, before Close',
+      note: 'Only the notice and Close: no field, name or row. Add &locale=es-ES, fr-FR or pt-BR for the other languages.',
+      entries: [],
+      finished: true,
+      erased: true,
+      staffErased: true,
+      draftLost: true,
+    }),
   nobodyOnShift: () =>
     start({
       name: 'Nobody on a shift yet',
@@ -1298,6 +1386,14 @@ const STATES = {
       entries: [...sample(), LONG],
       panel: { kind: 'details', id: 'long' },
     }),
+  crewAdded: () =>
+    start({
+      name: 'Fifteen people added from a pasted list',
+      note: 'Focus is on Paste a list, and the number added is said once.',
+      entries: [...sample(), ...pastedCrew()],
+      bar: [`${CREW.length} people added to the roster.`],
+      focus: 'rs-paste',
+    }),
   cantMakeIt: () =>
     start({
       name: 'A person marked Can’t make it: one line on their row',
@@ -1363,6 +1459,23 @@ export const ROSTER_PAGES: readonly { name: string; states: readonly DemoLink[] 
         'readOnly',
         'finishedEvent',
         'finishedErased',
+      ] as const
+    ).map(link),
+  },
+  {
+    name: 'Once the event’s staffing is erased (StaffRoster-Erased, sc-206777)',
+    states: (['staffErased', 'staffErasedReadOnly', 'staffErasedStale'] as const).map(link),
+  },
+  {
+    name: 'Staffing erased while the Roster is open (sc-213640)',
+    states: (
+      [
+        'staffErasedDraft',
+        'staffErasedUntouched',
+        'staffErasedNoForm',
+        'staffErasedEdit',
+        'staffErasedEditUntouched',
+        'staffErasedDraftLost',
       ] as const
     ).map(link),
   },

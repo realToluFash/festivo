@@ -1,7 +1,8 @@
 import { type ReactNode, type RefObject, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { PixelRatio, Platform, Pressable, StyleSheet, View } from 'react-native';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import {
   BACK_GLYPH,
   HEADER_TEXT,
@@ -114,10 +115,12 @@ export function FocusNav({
       : buttonWidth(
           widthOf('s', verbLabel ?? verb.label) + (turning ? BUSY_MARK + tokens.spaceXs : 0),
         );
+  const pixelRatio = Platform.OS === 'android' ? PixelRatio.get() : undefined;
   const { form, at } = known
-    ? headerForm({ width, lefts, verb: verbWidth, words, space })
+    ? headerForm({ width, lefts, verb: verbWidth, words, space, pixelRatio })
     : { form: 'row' as const, at: 0 };
-  const titleSize = form === 'row' ? size : titleOnItsRow(fontScale, Math.max(...words), width);
+  const titleSize =
+    form === 'row' ? size : titleOnItsRow(fontScale, Math.max(...words), width, pixelRatio);
   const leftWord = leftWords[at] ?? leftWords[0];
 
   const leftSide =

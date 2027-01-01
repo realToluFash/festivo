@@ -4,6 +4,7 @@ import { type TFunction } from 'i18next';
 
 import { dateLocale } from './i18n/index.ts';
 import { PROVIDER_NAMES } from './providerSignIn.ts';
+import { inPreview } from './sitePreview.ts';
 
 export type ChangeRefusal =
   | { field: 'currentPassword'; message: string }
@@ -28,7 +29,10 @@ export function changeRefusal(error: unknown, t: TFunction): ChangeRefusal {
   if (!(error instanceof ApiError))
     return { field: 'failed', message: t('passwordCard.failedBody') };
   if (error.is('invalid_credentials'))
-    return { field: 'currentPassword', message: t('passwordCard.wrongCurrent') };
+    return {
+      field: 'currentPassword',
+      message: t(inPreview() ? 'passwordCard.wrongCurrentPreview' : 'passwordCard.wrongCurrent'),
+    };
   if (error.is('too_many_attempts')) return { field: 'paused', message: pausedWords(error, t) };
 
   const violation = error.is('validation_failed')

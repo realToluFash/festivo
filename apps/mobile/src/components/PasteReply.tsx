@@ -1,16 +1,10 @@
 import { shownReply } from '@soirely/domain';
 import * as Clipboard from 'expo-clipboard';
 import { type RefObject, memo, useCallback, useState } from 'react';
-import {
-  type NativeSyntheticEvent,
-  Platform,
-  Pressable,
-  StyleSheet,
-  View,
-  useWindowDimensions,
-} from 'react-native';
+import { type NativeSyntheticEvent, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { markOf } from '../kit/guestRows.ts';
 import { LIST_EDGES } from './listFrame.ts';
 import { pasteHeight } from '../layout/textSize.ts';

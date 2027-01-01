@@ -1,4 +1,4 @@
-# sc-52652: tablet, PORTRAIT: an event with a cover, its description changed as Can edit, then Can view: Use this photo's refusal shows in the top notice above the preview; then the demo's coverForbidden at the same orientation.
+# sc-52652: tablet, PORTRAIT: an event with a cover, its description changed as Can edit, then Can view: Save's refusal shows in the top notice above the preview; then the demo's coverForbidden at the same orientation.
 appId: host.exp.Exponent
 ---
 - setOrientation: PORTRAIT

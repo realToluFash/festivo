@@ -62,6 +62,7 @@ const plan = {
     walk: [],
   },
   rules: null,
+  erased: false,
 };
 
 describe('asStaffPlan', () => {

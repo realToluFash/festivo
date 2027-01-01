@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -13,7 +16,37 @@ import {
 } from './pagePatternRules.ts';
 import { PAGE_PATTERN_BOARDS } from './PagePatternBoards.ts';
 
+const source = (name: string) => readFileSync(join(import.meta.dirname, name), 'utf8');
+
+function part(name: string, from: string): string {
+  const [, body] = source(name).split(`export function ${from}(`);
+  if (body == null) throw new Error(`${name} has no ${from}.`);
+
+  return body.split('\n}\n')[0] ?? '';
+}
+
 describe('the shared page pattern', () => {
+  it('draws its title in whole words, with the page capped under it and the back button held (sc-190512)', () => {
+    const header = part('PagePatternParts.tsx', 'PageHeader');
+    const bar = part('PagePatternParts.tsx', 'PageTopBar');
+    const page = part('PagePatternScreen.tsx', 'PatternPage');
+
+    expect(header).toMatch(/<BodyTitle size=\{type\.size\}[^>]*>\s*\{title\}\s*<\/BodyTitle>/);
+    expect(source('PagePatternParts.tsx')).toContain('const BAR_GROWS_TO = 1.2;');
+    expect(bar).toMatch(/maxFontSizeMultiplier=\{BAR_GROWS_TO\}\s*>\s*\{back\}/);
+    expect(page).toContain('<PageTitleDrawn.Provider value={title.onDrawn}>');
+    expect(page).toContain(
+      '<TitleCap.Provider value={title.cap}>{children(side, tablet)}</TitleCap.Provider>',
+    );
+  });
+
+  it('gives a manage row’s line all the lines it needs (sc-190512)', () => {
+    const row = part('../overviewHome/OverviewHomeParts.tsx', 'ManageRow');
+
+    expect(row).toMatch(/>\s*\{line\}\s*<\/Text>/);
+    expect(row).not.toContain('numberOfLines');
+  });
+
   it('reads its state and menu from the route', () => {
     expect(patternStateOf('sparse')).toBe('sparse');
     expect(patternStateOf('empty')).toBe('empty');

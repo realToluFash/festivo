@@ -1,13 +1,35 @@
+import {
+  type FloorBox as Box,
+  type Outline,
+  outlineOf as outlineAs,
+  outlinesOverlap,
+} from '@soirely/domain';
+
+import {
+  type Drawn,
+  type Clearance as Landing,
+  NAMES_REACH,
+  PLACE_CLEAR,
+  SEAT_NAME_ROOM,
+  type Standing,
+  apart,
+  freeSpots,
+  spaceOf,
+} from '../routes/app/events/seatingLanding.ts';
 import { writtenTime } from './clock.ts';
 import { demoWords } from './demoWords.ts';
 import { CRUMB_WORDS, type CrumbLang, LONG_NAME, QA_NAME, SW } from './seatingWords.ts';
 import type { DemoLink } from './settings.ts';
 import type { Feature } from './roomFeatures.ts';
 import { NOTE_GROUP, NOTE_KEYS, NOTE_STATES } from './seatingNotes.ts';
+import { LIST_GROUP, LIST_SEATING_KEYS, LIST_SEATING_STATES } from './seatListStates.ts';
 import { FEATURE_GROUP, FEATURE_KEYS, FEATURE_STATES } from './roomFeatureStates.ts';
 import { LAYOUT_GROUP, LAYOUT_KEYS, LAYOUT_STATES } from './seatingLayoutStates.ts';
 import { UNDO_GROUP, UNDO_KEYS, UNDO_STATES } from './floorUndo.ts';
 import { SHARE_STATES } from './shareTables.ts';
+import { fitAboveAdd } from '../routes/app/events/seatingCamera.ts';
+
+export { type Drawn, NAMES_REACH, PLACE_CLEAR, SEAT_NAME_ROOM };
 
 export { countryName } from './taxInvoices.ts';
 
@@ -38,6 +60,8 @@ export interface Chair {
   state: ChairState;
   who?: string | undefined;
   party?: string | undefined;
+  /** sc-214481: the guest they came with, when they were seated away from their party. */
+  host?: string | undefined;
   /** sc-5031: a companion entered with no name; `who` is the words the room prints for them, and their host is their party's name. */
   unnamed?: true | undefined;
   reply?: Reply | undefined;
@@ -108,10 +132,27 @@ export function freedParty(who: string): Party {
 
 export function freedFrom(items: readonly Item[]): Party[] {
   return items.flatMap((item) =>
-    item.chairs.flatMap((chair) =>
-      chair.state === 'taken' && chair.who != null ? [freedParty(chair.who)] : [],
-    ),
+    item.chairs.flatMap((chair, index) => {
+      if (chair.state === 'held') return [freedCompanion(item, index)];
+      return chair.state === 'taken' && chair.who != null ? [freedParty(chair.who)] : [];
+    }),
   );
+}
+
+export function guestBefore(item: Item, index: number): string | null {
+  return (
+    item.chairs
+      .slice(0, index)
+      .reverse()
+      .find((chair) => chair.state === 'taken' && chair.who != null)?.who ?? null
+  );
+}
+
+function freedCompanion(item: Item, index: number): Party {
+  const name = guestBefore(item, index) ?? item.name;
+  const who = item.chairs[index]?.who ?? say(SW.guestOf, { name });
+
+  return { ...freedParty(who), id: `back-${item.id}-${index}` };
 }
 
 export interface Person {
@@ -541,7 +582,11 @@ export function planSummary(
 ): { tables: number; seated: number; coming: number; free: number } {
   const seated = plan.items
     .flatMap((item) => item.chairs)
-    .filter((chair) => chair.state === 'taken' && (chair.reply ?? 'coming') === 'coming').length;
+    .filter(
+      (chair) =>
+        chair.state === 'held' ||
+        (chair.state === 'taken' && (chair.reply ?? 'coming') === 'coming'),
+    ).length;
   const waiting = tray
     .filter((party) => party.reply === 'coming')
     .reduce((sum, party) => sum + peopleIn(party), 0);
@@ -810,82 +855,24 @@ export function within(item: Item, room: Room, at: Point): Point {
   return [x + cx, y + cy];
 }
 
-function axesOf(rot: number): Point[] {
-  return [turn([1, 0], rot), turn([0, 1], rot)];
-}
-
-/** An item with what overlap needs of it worked out once: its extent, and a box's turned corners and axes. */
-type Outline = { item: Item; extent: Point; corners: Point[]; axes: Point[] };
-
 function outlineOf(item: Item): Outline {
-  const [ex, ey] = extent(item);
-
-  if (isRound(item)) return { item, extent: [ex, ey], corners: [], axes: [] };
-  const corners = (
-    [
-      [-ex, -ey],
-      [ex, -ey],
-      [ex, ey],
-      [-ex, ey],
-    ] as const
-  ).map((corner): Point => {
-    const [x, y] = turn(corner, item.rot);
-
-    return [item.x + x, item.y + y];
-  });
-
-  return { item, extent: [ex, ey], corners, axes: axesOf(item.rot) };
-}
-
-/** The outline of an item drawn at the origin, moved to x and y, as outlineOf would draw it there. */
-function outlineAt(origin: Outline, x: number, y: number): Outline {
-  return {
-    ...origin,
-    item: { ...origin.item, x, y },
-    corners: origin.corners.map(([cx, cy]): Point => [x + cx, y + cy]),
-  };
-}
-
-function project(points: readonly Point[], axis: Point): [number, number] {
-  let low = Infinity;
-  let high = -Infinity;
-
-  for (const [x, y] of points) {
-    const value = x * axis[0] + y * axis[1];
-
-    if (value < low) low = value;
-    if (value > high) high = value;
-  }
-  return [low, high];
+  return outlineAs(standing(item).at);
 }
 
 export function overlap(a: Item, b: Item): boolean {
   return outlinesOverlap(outlineOf(a), outlineOf(b));
 }
 
-function outlinesOverlap(a: Outline, b: Outline): boolean {
-  const gap = 1;
+/** Whether an item overlaps a convex outline given by its corners in order, as a room feature's are. */
+export function overlapsCorners(item: Item, corners: readonly Point[]): boolean {
+  const axes = corners.map(([x, y], index): Point => {
+    const [nx, ny] = corners[(index + 1) % corners.length]!;
+    const side = Math.hypot(nx - x, ny - y);
 
-  if (a.axes.length === 0 && b.axes.length === 0) {
-    return Math.hypot(a.item.x - b.item.x, a.item.y - b.item.y) < a.extent[0] + b.extent[0] - gap;
-  }
-  if (a.axes.length === 0 || b.axes.length === 0) {
-    const circle = a.axes.length === 0 ? a : b;
-    const box = a.axes.length === 0 ? b : a;
-    const [ex, ey] = box.extent;
-    const [lx, ly] = turn([circle.item.x - box.item.x, circle.item.y - box.item.y], -box.item.rot);
-    const nx = Math.max(-ex, Math.min(ex, lx));
-    const ny = Math.max(-ey, Math.min(ey, ly));
-
-    return Math.hypot(lx - nx, ly - ny) < circle.extent[0] - gap;
-  }
-
-  return [...a.axes, ...b.axes].every((axis) => {
-    const [a0, a1] = project(a.corners, axis);
-    const [b0, b1] = project(b.corners, axis);
-
-    return a1 - gap > b0 && b1 - gap > a0;
+    return [(ny - y) / side, (x - nx) / side];
   });
+
+  return outlinesOverlap(outlineOf(item), { corners, axes });
 }
 
 export function overlapsOf(item: Item, items: readonly Item[]): Item[] {
@@ -898,138 +885,62 @@ export function snapTo(value: number, units: Units, on = true): number {
   return on ? Math.round(value / step) * step : Math.round(value);
 }
 
-export const PLACE_CLEAR = 46;
-export const SEAT_NAME_ROOM = 160;
-
-function placingBox(item: Item, at: Point = [item.x, item.y]) {
-  const box = bounds(item, at);
-
-  return item.kind === 'single' ? { ...box, x1: box.x1 + SEAT_NAME_ROOM } : box;
-}
-
-type Box = { x0: number; y0: number; x1: number; y1: number };
-
-function apart(a: Box, b: Box, clear: number): boolean {
-  return (
-    a.x1 + clear <= b.x0 || b.x1 + clear <= a.x0 || a.y1 + clear <= b.y0 || b.y1 + clear <= a.y0
-  );
-}
-
-function shifted(box: Box, x: number, y: number): Box {
-  return { x0: box.x0 + x, y0: box.y0 + y, x1: box.x1 + x, y1: box.y1 + y };
+function standing(item: Item): Standing {
+  return {
+    at: {
+      xCm: item.x,
+      yCm: item.y,
+      rotation: item.rot,
+      round: isRound(item),
+      half: [...extent(item)],
+    },
+    single: item.kind === 'single',
+  };
 }
 
 export function keepsClear(item: Item, items: readonly Item[], clear = PLACE_CLEAR): boolean {
-  const a = placingBox(item);
+  const a = spaceOf(standing(item));
 
-  return items.every((other) => other.id === item.id || apart(a, placingBox(other), clear));
+  return items.every((other) => other.id === item.id || apart(a, spaceOf(standing(other)), clear));
 }
 
-function preferred([dx, dy]: Point): number {
-  if (Math.abs(dy) > Math.abs(dx)) return dy > 0 ? 0 : 1;
-  return dx > 0 ? 2 : 3;
+export type DrawnOf = (item: Item) => Drawn;
+
+/** What a new item keeps clear of, past the items themselves. */
+export interface Clearance {
+  drawnOf: DrawnOf;
+  zoomedOut?: boolean;
+  namesKept?: Landing['namesKept'];
+  sight?: Landing['sight'];
 }
 
-const RING_STEP = 10;
-const CLEAR_REACH = Math.ceil((PLACE_CLEAR + SEAT_NAME_ROOM) / RING_STEP);
-const NEAR_CELL = 100;
+const toTen = (value: number): number => Math.round(value / 10) * 10;
 
-/** The boxes that an own box moved to a point could come within clear of, looked up by the point's cell, so a full room is not searched box by box at every point. */
-function nearOf(
-  boxes: readonly Box[],
-  own: Box,
-  clear: number,
-): (x: number, y: number) => number[] {
-  const cells = new Map<number, number[]>();
-  const cell = (v: number) => Math.floor(v / NEAR_CELL);
-  const key = (cx: number, cy: number) => cx * 1_000_000 + cy;
-
-  boxes.forEach((box, i) => {
-    for (
-      let cx = cell(box.x0 - clear - own.x1 - 1);
-      cx <= cell(box.x1 + clear - own.x0 + 1);
-      cx += 1
-    )
-      for (
-        let cy = cell(box.y0 - clear - own.y1 - 1);
-        cy <= cell(box.y1 + clear - own.y0 + 1);
-        cy += 1
-      ) {
-        const near = cells.get(key(cx, cy));
-
-        if (near == null) cells.set(key(cx, cy), [i]);
-        else near.push(i);
-      }
-  });
-
-  return (x, y) => cells.get(key(cell(x), cell(y))) ?? [];
-}
-
-const rings: Point[][] = [];
-
-function ringOf(ring: number): Point[] {
-  const known = rings[ring];
-
-  if (known != null) return known;
-  const tries: Point[] = [];
-
-  for (let dx = -ring; dx <= ring; dx += 1) {
-    const edge = Math.abs(dx) === ring;
-
-    for (let dy = -ring; dy <= ring; dy += edge ? 1 : 2 * ring)
-      tries.push([dx * RING_STEP, dy * RING_STEP]);
-  }
-  tries.sort((a, b) => Math.hypot(...a) - Math.hypot(...b) || preferred(a) - preferred(b));
-  rings[ring] = tries;
-
-  return tries;
-}
-
-export function nearestFree(item: Item, items: readonly Item[], room: Room, from: Point): Point {
+export function nearestFree(
+  item: Item,
+  items: readonly Item[],
+  room: Room,
+  from: Point,
+  settle: (value: number) => number = toTen,
+  clearance?: Clearance,
+): Point {
   const others = items.filter((other) => other.id !== item.id);
-  const spaces = others.map((other) => placingBox(other));
-  const bodies = others.map((other) => bounds(other));
-  const outlines = others.map((other) => outlineOf(other));
-  const space = placingBox(item, [0, 0]);
-  const body = bounds(item, [0, 0]);
-  const outline = outlineOf({ ...item, x: 0, y: 0 });
-  const crowding = nearOf(spaces, space, PLACE_CLEAR);
-  const touching = nearOf(bodies, body, 0);
-  const reachX = Math.max(room.w + 0.5 - body.x1 - from[0], from[0] + 0.5 + body.x0);
-  const reachY = Math.max(room.l + 0.5 - body.y1 - from[1], from[1] + 0.5 + body.y0);
-  const last = Math.min(
-    Math.ceil(Math.max(room.w, room.l) / RING_STEP),
-    Math.ceil((Math.max(reachX, reachY) + RING_STEP) / RING_STEP),
-  );
-  let free: Point | null = null;
-  let freeRing = 0;
 
-  for (let ring = 0; ring <= last; ring += 1) {
-    if (free != null && ring > freeRing + CLEAR_REACH) return free;
-    for (const [dx, dy] of ringOf(ring)) {
-      const x = Math.round((from[0] + dx) / 10) * 10;
-      const y = Math.round((from[1] + dy) / 10) * 10;
-      const at = shifted(body, x, y);
-
-      if (at.x0 < -0.5 || at.y0 < -0.5 || at.x1 > room.w + 0.5 || at.y1 > room.l + 0.5) continue;
-      const mine = shifted(space, x, y);
-
-      if (crowding(x, y).every((i) => apart(mine, spaces[i]!, PLACE_CLEAR))) return [x, y];
-      if (free != null) continue;
-      const moved = outlineAt(outline, x, y);
-
-      if (
-        touching(x, y).every(
-          (i) => apart(at, bodies[i]!, 0) || !outlinesOverlap(moved, outlines[i]!),
-        )
-      ) {
-        free = [x, y];
-        freeRing = ring;
-      }
-    }
-  }
-
-  return free ?? within(item, room, from);
+  return freeSpots(
+    standing(item),
+    others.map(standing),
+    { widthCm: room.w, lengthCm: room.l },
+    settle,
+    clearance == null
+      ? undefined
+      : {
+          own: clearance.drawnOf({ ...item, x: 0, y: 0 }),
+          theirs: others.map(clearance.drawnOf).flatMap(({ body, words }) => [body, ...words]),
+          zoomedOut: clearance.zoomedOut === true,
+          namesKept: clearance.namesKept,
+          sight: clearance.sight,
+        },
+  )([from[0], from[1]]);
 }
 
 /** As the API's FloorGeometry::inReadingOrder, for Tab, the List, the grid and Renumber: a line holds the items whose centres sit within half the first one's depth of it, so tables a few centimetres out of line don't read in a zigzag. */
@@ -1065,14 +976,18 @@ export function clampScale(s: number): number {
   return Math.min(LARGEST_SCALE, Math.max(SMALLEST_SCALE, s));
 }
 
-/** The plan's Fit the room, held to the zoom bar's 25% to 400%: a room too large to fit at 25% shows its centre (sc-57678). */
+/** The plan's Fit the room, held to the zoom bar's 25% to 400%: a room too large to fit at 25% shows its centre (sc-57678), unless the floor under the bars still takes it, when its top wall and caption stay clear of the select bar (sc-222875). With Add to the room over the plan, the room stands above it, and one too tall for that starts at the top (sc-224520). */
 export function planFitOf(
   width: number,
   height: number,
   room: Room,
   top: number = FIT_PAD.top,
+  addTop: number | null = null,
 ): { s: number; ox: number; oy: number } {
-  return centred(width, height, room, clampScale(fitOf(width, height, room, top).s), top);
+  if (addTop != null) return fitAboveAdd(width, height, room, top, addTop);
+  const fit = centred(width, height, room, clampScale(fitOf(width, height, room, top).s), top);
+
+  return top + room.l * fit.s <= height ? { ...fit, oy: Math.max(fit.oy, top) } : fit;
 }
 
 function centred(width: number, height: number, room: Room, s: number, top: number) {
@@ -1545,6 +1460,23 @@ export function emptyChairs(count: number): Chair[] {
   return Array.from({ length: count }, () => ({ state: 'empty' }));
 }
 
+/** Where a click at a point puts a new item, which is also where its preview shows. */
+export function landing(
+  kind: Kind,
+  plan: { items: readonly Item[]; room: Room },
+  at: Point,
+  units: Units,
+  snap: boolean,
+  clearance?: Clearance,
+): Item {
+  const draft = newItem(kind, plan.items, at);
+  const settle = (value: number) => snapTo(value, units, snap);
+  const from: Point = [settle(at[0]), settle(at[1])];
+  const [x, y] = nearestFree(draft, plan.items, plan.room, from, settle, clearance);
+
+  return { ...draft, x, y };
+}
+
 /** sc-4000's squeeze: below 55 cm a chair, never on a cocktail table. */
 export function squeezed(item: Item): boolean {
   if (item.kind === 'cocktail' || item.kind === 'row' || item.kind === 'single') return false;
@@ -1773,6 +1705,11 @@ export const SEATING_STATES = [
     group: 'The plan',
   },
   {
+    key: 'planSlim',
+    name: 'A 12 m × 20 m room: the caption under the select bar at 641 to 720 (sc-222875)',
+    group: 'The plan',
+  },
+  {
     key: 'planLongRoom',
     name: 'A long room name under the select bar',
     group: 'The plan',
@@ -1854,6 +1791,11 @@ export const SEATING_STATES = [
   },
   { key: 'addMenu', name: 'Add table, the four shapes', group: 'Tables, rows and seats' },
   { key: 'placing', name: 'Placing a round table', group: 'Tables, rows and seats' },
+  {
+    key: 'placingFree',
+    name: 'Placing a round table, Snap to grid off',
+    group: 'Tables, rows and seats',
+  },
   { key: 'placed', name: 'Placed, its fields open', group: 'Tables, rows and seats' },
   {
     key: 'zoomAbove',
@@ -1978,6 +1920,11 @@ export const SEATING_STATES = [
     group: 'Choosing many',
   },
   { key: 'presenceOne', name: 'Priya Shah is here', group: 'Who else is here' },
+  {
+    key: 'presenceComesGoes',
+    name: 'Priya Shah joins, then leaves (sc-222875)',
+    group: 'Who else is here',
+  },
   { key: 'presenceChose', name: 'Priya Shah has chosen Table 7', group: 'Who else is here' },
   { key: 'presenceBoth', name: 'You and Priya Shah chose Table 7', group: 'Who else is here' },
   { key: 'presenceSix', name: 'Six people here', group: 'Who else is here' },
@@ -2127,6 +2074,71 @@ export const SEATING_STATES = [
     group: 'Seating guests',
   },
   { key: 'tablesUndone', name: 'The Tables view, Undone', group: 'Seating guests' },
+  {
+    key: 'accessPicked',
+    name: 'A party picked, what each wrote in Access, Other under their row (sc-202198)',
+    group: 'Seating guests',
+  },
+  {
+    key: 'accessPickedOne',
+    name: 'A party picked, only the unnamed companion wrote in Access, Other',
+    group: 'Seating guests',
+  },
+  {
+    key: 'accessPickedNone',
+    name: 'A party picked, neither wrote in Access, Other: no text and no label',
+    group: 'Seating guests',
+  },
+  {
+    key: 'accessCompanion',
+    name: 'The unnamed companion picked, their own Access, Other',
+    group: 'Seating guests',
+  },
+  {
+    key: 'accessNone',
+    name: 'A guest picked who wrote nothing in Access, Other',
+    group: 'Seating guests',
+  },
+  {
+    key: 'accessTable',
+    name: 'The List, All, Table 10 opened: each Access, Other on its own seat’s line',
+    group: 'Seating guests',
+  },
+  {
+    key: 'accessRow',
+    name: 'The List, All, Row A opened: each Access, Other on its own seat’s line',
+    group: 'Seating guests',
+  },
+  {
+    key: 'accessSeat',
+    name: 'The List, All, By the door opened: the unnamed companion’s Access, Other',
+    group: 'Seating guests',
+  },
+  {
+    key: 'accessFloor',
+    name: 'The Floor plan, Table 10 selected: each Access, Other on its own seat’s line in the panel',
+    group: 'Seating guests',
+  },
+  {
+    key: 'accessLong',
+    name: 'A party picked, a 100-character Access, Other',
+    group: 'Seating guests',
+  },
+  {
+    key: 'accessLongSeated',
+    name: 'The List, All, a 100-character Access, Other at Table 10',
+    group: 'Seating guests',
+  },
+  {
+    key: 'accessReadOnly',
+    name: 'The List, Can view: no Access, Other',
+    group: 'Seating guests',
+  },
+  {
+    key: 'accessNoGuests',
+    name: 'A party picked without Guests: Manage: no Access, Other',
+    group: 'Seating guests',
+  },
   { key: 'list', name: 'The List view', group: 'Seating guests' },
   { key: 'listOpen', name: 'The List, Table 8 opened', group: 'Seating guests' },
   {
@@ -2518,6 +2530,11 @@ export const SEATING_STATES = [
   { key: 'autoTables', name: 'Proposed, in the Tables view', group: AUTO_GROUP },
   { key: 'autoList', name: 'Proposed, in the List view', group: AUTO_GROUP },
   { key: 'autoReadOnly', name: 'Without seating.manage: no button', group: AUTO_GROUP },
+  ...LIST_SEATING_KEYS.map((key) => ({
+    key,
+    name: LIST_SEATING_STATES[key],
+    group: LIST_GROUP,
+  })),
   ...NOTE_KEYS.map((key) => ({ key, name: NOTE_STATES[key], group: NOTE_GROUP })),
   ...FEATURE_KEYS.map((key) => ({ key, name: FEATURE_STATES[key], group: FEATURE_GROUP })),
   ...LAYOUT_KEYS.map((key) => ({ key, name: LAYOUT_STATES[key], group: LAYOUT_GROUP })),

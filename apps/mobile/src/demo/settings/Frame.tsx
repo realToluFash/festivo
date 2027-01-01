@@ -20,6 +20,7 @@ import { SETTINGS_ID, type Tab, TabBar, TABS, WhiteCapsule } from '../../compone
 import type { Tell } from '../../components/TodayParts.tsx';
 import type { GlyphName } from '../../components/Glyph.tsx';
 import { DemoSidebar } from '../Sidebar.tsx';
+import type { ShownEvent } from '../../kit/today.ts';
 import { SIDEBAR_EVENTS } from '../sideEvents.ts';
 import { TodayShellProvider } from '../../components/todayShell.ts';
 import { demoShell } from '../demoShell.ts';
@@ -62,6 +63,10 @@ export function Landscape({
   bandOverlay,
   columnInset = 0,
   search = true,
+  events = SIDEBAR_EVENTS,
+  onEvent,
+  role,
+  uprightTop,
 }: {
   column: ReactNode;
   children: ReactNode;
@@ -74,9 +79,17 @@ export function Landscape({
   columnInset?: number;
   /** False drops the sidebar's Search row, as a member paused in the organisation in use has none (sc-82858). */
   search?: boolean;
+  events?: readonly ShownEvent[] | undefined;
+  /** Opens one of them; the older event page does where a page gives none. */
+  onEvent?: ((id: string) => void) | undefined;
+  /** The role under the person's name, where the organisation in use gives another (sc-205036). */
+  role?: string | undefined;
+  /** An upright tablet's top. Both ways up share this one tree, so a turn keeps the page's open forms (sc-201723). */
+  uprightTop?: ReactNode;
 }) {
   const shell = useShell();
   const org = useInAnOrganisation();
+  const upright = uprightTop != null;
   const side = useSideFrame();
   const fromNone = useWayBackToNone();
   const { fontScale } = useWindowDimensions();
@@ -84,7 +97,7 @@ export function Landscape({
   // The product's frame caps its Settings column under the page title's size, as everything under it (sc-67338).
   const columns = (
     <>
-      {column != null && (
+      {column != null && !upright && (
         <View style={[styles.column, { width: columnWidth, marginTop: columnInset }]}>
           <TitleCap.Provider value={titleSize(PAGE_TITLE, fontScale)}>{column}</TitleCap.Provider>
         </View>
@@ -94,18 +107,20 @@ export function Landscape({
   );
 
   return (
-    <View style={[styles.grow, side.chrome]}>
-      {sidebar ??
+    <View style={upright ? styles.page : [styles.grow, side.chrome]}>
+      {uprightTop ??
+        sidebar ??
         (fromNone == null && (
           <TodayShellProvider
             value={{
               ...demoShell(shell.tell, { search: () => openSearch(shell.looking.role) }),
               search,
-              person: shell.looking,
+              person: role == null ? shell.looking : { ...shell.looking, role },
             }}
           >
             <DemoSidebar
-              events={SIDEBAR_EVENTS}
+              events={events}
+              onEvent={onEvent}
               onTab={shell.onTab}
               at={at}
               onPerson={() => shell.openSection('account')}
@@ -115,12 +130,15 @@ export function Landscape({
           </TodayShellProvider>
         ))}
       {band == null ? (
-        <View style={[styles.main, side.card, fromNone != null && side.alone]}>
+        <View
+          collapsable={false}
+          style={[styles.main, !upright && [side.card, fromNone != null && side.alone]]}
+        >
           {columns}
           {bandOverlay}
         </View>
       ) : (
-        <View style={[styles.grow, side.card, fromNone != null && side.alone]}>
+        <View style={[styles.grow, !upright && [side.card, fromNone != null && side.alone]]}>
           {band}
           <View style={styles.main}>{columns}</View>
         </View>

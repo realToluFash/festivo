@@ -1,14 +1,13 @@
 import {
   ApiError,
   type SupportBillingAccount,
-  type SupportBillingOrganisation,
   type SupportHeld,
   type SupportPaymentRail,
   type SupportSubscription,
   type SupportSubscriptionChange,
   type SupportUsage,
 } from '@soirely/api-client';
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
 
@@ -17,12 +16,13 @@ import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import { dateLocale } from '../../i18n/index.ts';
 import { focusWhenFree, LayersContext, useDeskLayers } from '../../layers.ts';
 import { NotFound } from '../public/NotFound.tsx';
+import { CancellationsCard } from './SupportCancellations.tsx';
 import { ChangePlansVersion } from './ChangePlansVersion.tsx';
 import { CreditsCard } from './SupportCredits.tsx';
 import { OverridesCard } from './SupportOverrides.tsx';
 import { PaymentsCard } from './SupportPayments.tsx';
 import { TrialAction, TrialDialog, TrialFact } from './SupportTrial.tsx';
-import { CardOf, CardState } from './supportBillingCards.tsx';
+import { CardOf, CardState, DidNotLoad } from './supportBillingCards.tsx';
 import { type CardRead, useCard } from './supportBillingRead.ts';
 import { changeValue, lastCell, meterCell, supportDay } from './supportBillingWords.ts';
 import '../../components/SettingsParts.css';
@@ -33,13 +33,20 @@ import './supportBilling.css';
 
 type Page =
   | { kind: 'loading' }
-  | { kind: 'loaded'; value: SupportBillingOrganisation }
+  | { kind: 'loaded'; name: string }
   | { kind: 'unknown' }
   | { kind: 'refused' }
   | { kind: 'failed' };
 
+/** What one organisation's page holds; `staff` names the reader, so it outlasts a switch. */
+interface Visit {
+  organisationId: string;
+  page: Page;
+  staff: string | null;
+}
+
 /** A 404 naming no organisation only reaches staff the access layer let through; any other 404 is the access layer's own. */
-function isUnknownOrganisation(error: unknown): boolean {
+function isUnknownOrganisation(error: unknown): error is ApiError {
   return (
     error instanceof ApiError && error.status === 404 && error.problem.organisation === 'unknown'
   );
@@ -48,39 +55,86 @@ function isUnknownOrganisation(error: unknown): boolean {
 /** sc-3952: an organisation's billing for staff with the billing permission; its one change is the plans version (sc-147458). */
 export function SupportBilling() {
   const { organisationId = '' } = useParams();
-  const [page, setPage] = useState<Page>({ kind: 'loading' });
+  const [held, setVisit] = useState<Visit>({
+    organisationId,
+    page: { kind: 'loading' },
+    staff: null,
+  });
+  const [attempt, setAttempt] = useState(0);
+  const title = useRef<HTMLHeadingElement>(null);
+  // Reset in the render that changes the URL, not in an effect: one frame of the last organisation's name is the fault this guards (sc-207960).
+  const visit: Visit =
+    held.organisationId === organisationId
+      ? held
+      : { organisationId, page: { kind: 'loading' }, staff: held.staff };
+  if (visit !== held) setVisit(visit);
 
   useEffect(() => {
     let live = true;
+    const answered = (page: Page, staff?: string | null) => {
+      if (!live) return;
+      setVisit((now) => ({
+        organisationId,
+        page,
+        staff: staff === undefined ? now.staff : staff,
+      }));
+    };
     api.supportBillingOrganisation(organisationId).then(
-      (value) => {
-        if (live) setPage({ kind: 'loaded', value });
-      },
+      ({ organisation, staff }) => answered({ kind: 'loaded', name: organisation.name }, staff),
       (error: unknown) => {
-        if (!live) return;
-        if (isUnknownOrganisation(error)) setPage({ kind: 'unknown' });
-        else if (error instanceof ApiError && error.status === 404) setPage({ kind: 'refused' });
-        else setPage({ kind: 'failed' });
+        if (isUnknownOrganisation(error))
+          answered({ kind: 'unknown' }, error.problem.staff ?? null);
+        else if (error instanceof ApiError && error.status === 404)
+          answered({ kind: 'refused' }, null);
+        else answered({ kind: 'failed' });
       },
     );
 
     return () => {
       live = false;
     };
-  }, [organisationId]);
+  }, [organisationId, attempt]);
+
+  const { page, staff } = visit;
+
+  // After the commit that draws the answer: it can replace the loading title, and focus given to that one is lost.
+  useEffect(() => {
+    if (page.kind !== 'loading') focusWhenFree(() => title.current);
+  }, [page]);
+
+  const retry = () => {
+    setVisit({ ...visit, page: { kind: 'loading' } });
+    setAttempt((n) => n + 1);
+    focusWhenFree(() => title.current);
+  };
 
   if (page.kind === 'refused') return <NotFound />;
-  if (page.kind === 'loading') return <div className="ct-staff-page" aria-busy="true" />;
 
-  return <Staffed page={page} organisationId={organisationId} />;
+  return (
+    <Staffed
+      organisationId={organisationId}
+      page={page}
+      staff={staff}
+      title={title}
+      onRetry={retry}
+    />
+  );
 }
 
+type Title = RefObject<HTMLHeadingElement | null>;
+
 function Staffed({
-  page,
   organisationId,
+  page,
+  staff,
+  title,
+  onRetry,
 }: {
-  page: Exclude<Page, { kind: 'loading' } | { kind: 'refused' }>;
   organisationId: string;
+  page: Exclude<Page, { kind: 'refused' }>;
+  staff: string | null;
+  title: Title;
+  onRetry: () => void;
 }) {
   const { t } = useTranslation();
   const { layers, covered, setHost } = useDeskLayers();
@@ -90,30 +144,26 @@ function Staffed({
       <div className="ct-staff-page">
         <header className="ct-staff-header" inert={covered}>
           <p className="ct-strong">{t('support.contract.console')}</p>
-          {page.kind === 'loaded' && (
-            <p className="desk-line">
-              {t('support.contract.staffLine', { name: page.value.staff })}
-            </p>
+          {staff != null && (
+            <p className="desk-line">{t('support.contract.staffLine', { name: staff })}</p>
           )}
         </header>
         {page.kind === 'unknown' ? (
           <main className="sb-page" id="content">
-            <h1 className="ct-staff-title">{t('support.billing.notFound')}</h1>
+            <h1 ref={title} className="ct-staff-title" tabIndex={-1}>
+              {t('support.billing.notFound')}
+            </h1>
           </main>
-        ) : page.kind === 'failed' ? (
-          <main className="sb-page" id="content">
-            <h1 className="ct-staff-title">{t('support.billing.title')}</h1>
-            <p className="sb-failed-line" role="alert">
-              {t('support.billing.failedLine')}
-            </p>
-          </main>
-        ) : (
+        ) : page.kind === 'loaded' ? (
           <BillingPage
             key={organisationId}
             organisationId={organisationId}
-            name={page.value.organisation.name}
+            name={page.name}
+            title={title}
             covered={covered}
           />
+        ) : (
+          <UnconfirmedBilling failed={page.kind === 'failed'} title={title} onRetry={onRetry} />
         )}
       </div>
       <div ref={setHost} className="desk desk-layers" />
@@ -121,13 +171,43 @@ function Staffed({
   );
 }
 
+/** Billing before its organisation is confirmed: it names none, and offers nothing but Try again. */
+function UnconfirmedBilling({
+  failed,
+  title,
+  onRetry,
+}: {
+  failed: boolean;
+  title: Title;
+  onRetry: () => void;
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <main className="sb-page" id="content" aria-busy={!failed}>
+      <h1 ref={title} className="ct-staff-title" tabIndex={-1}>
+        {t('support.billing.title')}
+      </h1>
+      {failed ? (
+        <DidNotLoad line={t('support.billing.failedLine')} onRetry={onRetry} />
+      ) : (
+        <p className="sb-none" role="status">
+          {t('support.billing.loading.page')}
+        </p>
+      )}
+    </main>
+  );
+}
+
 function BillingPage({
   organisationId,
   name,
+  title,
   covered,
 }: {
   organisationId: string;
   name: string;
+  title: Title;
   covered: boolean;
 }) {
   const { t } = useTranslation();
@@ -141,17 +221,28 @@ function BillingPage({
   const invoices = useCard(
     useCallback(() => api.supportInvoices(organisationId), [organisationId]),
   );
+  const cancellations = useCard(
+    useCallback(() => api.supportCancellations(organisationId), [organisationId]),
+  );
   const usage = useCard(useCallback(() => api.supportUsage(organisationId), [organisationId]));
   const held = useCard(useCallback(() => api.supportHeld(organisationId), [organisationId]));
   const overrides = useCard(
     useCallback(() => api.supportOverrides(organisationId), [organisationId]),
   );
 
+  // A refund, a cancellation and notice evidence each change what both cards say.
+  const readBoth = () => {
+    invoices.readAgain();
+    cancellations.readAgain();
+  };
+
   return (
     <main className="sb-page" id="content" inert={covered}>
       <div className="sb-top">
         <p className="sb-org">{name}</p>
-        <h1 className="ct-staff-title">{t('support.billing.title')}</h1>
+        <h1 ref={title} className="ct-staff-title" tabIndex={-1}>
+          {t('support.billing.title')}
+        </h1>
       </div>
       <SubscriptionCard organisationId={organisationId} name={name} read={subscription} />
       <CardOf card="account" read={account}>
@@ -160,7 +251,12 @@ function BillingPage({
       <CardOf card="rail" read={rail}>
         {(value) => <Rail rail={value} />}
       </CardOf>
-      <PaymentsCard organisationId={organisationId} read={invoices} />
+      <PaymentsCard organisationId={organisationId} read={invoices} onChanged={readBoth} />
+      <CancellationsCard
+        organisationId={organisationId}
+        read={cancellations}
+        onChanged={readBoth}
+      />
       <CardOf card="usage" read={usage}>
         {(value) => <Usage usage={value} />}
       </CardOf>
@@ -366,7 +462,9 @@ function Account({
           {account.organisations.map((one) =>
             one.id === organisationId ? (
               <li key={one.id}>
-                {one.name} · <span className="ct-on">{t('support.billing.account.thisOne')}</span>
+                <span>
+                  {one.name} · <span className="ct-on">{t('support.billing.account.thisOne')}</span>
+                </span>
               </li>
             ) : (
               <li key={one.id}>

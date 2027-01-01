@@ -5,10 +5,12 @@ import {
   type OrganisationEvent,
 } from '@soirely/api-client';
 import {
+  firstAndLastDay,
   INSERTABLE_TOKENS,
   type MessageSegment,
   type MessageToken,
   fillMessage,
+  guestCoverLine,
   hasTokens,
   hasTypedBraces,
   invitationWords,
@@ -104,6 +106,43 @@ function caretToEnd(node: HTMLElement): void {
   window.getSelection()?.addRange(range);
 }
 
+const sizeOf = (part: MessageSegment) => (part.kind === 'text' ? part.text.length : 1);
+
+/** How far the caret is from the end of the box, a chip counting as one; null when it is not in the box. */
+function caretFromEnd(field: HTMLElement): number | null {
+  const at = window.getSelection();
+
+  if (at?.focusNode == null || document.activeElement !== field || !field.contains(at.focusNode))
+    return null;
+
+  const after = document.createRange();
+
+  after.setStart(at.focusNode, at.focusOffset);
+  after.setEnd(field, field.childNodes.length);
+
+  return read(after.cloneContents()).reduce((sum, part) => sum + sizeOf(part), 0);
+}
+
+function caretBack(field: HTMLElement, fromEnd: number): void {
+  const nodes = [...field.childNodes];
+  let left = fromEnd;
+  let at = nodes.length;
+
+  for (; at > 0; at -= 1) {
+    const node = nodes[at - 1]!;
+    const text = node.nodeType === Node.TEXT_NODE;
+    const size = text ? (node.textContent ?? '').length : 1;
+
+    if (text && left <= size) {
+      window.getSelection()?.collapse(node, size - left);
+      return;
+    }
+    if (left === 0) break;
+    left -= size;
+  }
+  window.getSelection()?.collapse(field, at);
+}
+
 export interface FieldHandle {
   insert: (token: MessageToken) => void;
 }
@@ -135,6 +174,8 @@ export function MessageField({
     const field = box.current;
 
     if (field == null || (drawn.current?.wire === wire && drawn.current.t === t)) return;
+    const typed = drawn.current?.wire ?? '';
+    const fromEnd = typed !== '' && wire.endsWith(typed) ? caretFromEnd(field) : null;
     drawn.current = { wire, t };
     field.replaceChildren(
       ...messageSegments(wire).map((part) =>
@@ -142,7 +183,10 @@ export function MessageField({
       ),
     );
     toEnd.current = field.childNodes.length > 0;
-    if (toEnd.current && document.activeElement === field) {
+    if (fromEnd != null) {
+      caretBack(field, fromEnd);
+      toEnd.current = false;
+    } else if (toEnd.current && document.activeElement === field) {
       caretToEnd(field);
       toEnd.current = false;
     }
@@ -530,6 +574,7 @@ function Filled({
   const values = tokenValues(
     { fullName: guest.name, greetAs: guest.greetAs },
     event,
+    { ...firstAndLastDay(event), timeZone: event.timeZone },
     guest.language,
     now,
   );
@@ -572,7 +617,7 @@ function Filled({
       >
         {invitation == null ? (
           <div className="mg-page" lang={lang}>
-            <PageCover event={event} date={values.date} />
+            <PageCover event={event} language={lang} />
             <figure className="mg-page-figure">
               {subject.trim() !== '' && <p className="mg-page-subject">{subject}</p>}
               <blockquote>{fillMessage(segments, values)}</blockquote>
@@ -586,7 +631,7 @@ function Filled({
               lang={lang}
               aria-label={t('eventMessages.invite.onTheirPage', { name: guest.name })}
             >
-              <PageCover event={event} date={values.date} />
+              <PageCover event={event} language={lang} />
               <div className="mgi-page-messages">
                 <h4 className="mgi-page-head">{t('eventNav.messages')}</h4>
                 <p className="mgi-page-meta">
@@ -676,14 +721,14 @@ function Filled({
   );
 }
 
-function PageCover({ event, date }: { event: { id: string; name: string }; date: string }) {
+function PageCover({ event, language }: { event: OrganisationEvent; language: string }) {
   return (
     <div className={`mg-page-cover today-cover is-${meshFor(event.id)}`}>
       {[1, 2, 4].map((piece) => (
         <span key={piece} className={`desk-piece p${piece}`} aria-hidden="true" />
       ))}
       <p className="mg-page-name">{event.name}</p>
-      <p className="mg-page-when">{date}</p>
+      <p className="mg-page-when">{guestCoverLine(event, language)}</p>
     </div>
   );
 }

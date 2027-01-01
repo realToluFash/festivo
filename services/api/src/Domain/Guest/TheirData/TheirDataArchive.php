@@ -25,13 +25,15 @@ use ZipArchive;
 /** Everything held on the records a request covers (sc-30193), as one JSON file and a CSV file per table in one .zip; every time in UTC, ISO 8601. */
 final readonly class TheirDataArchive
 {
-    private const array GUEST_COLUMNS = ['id', 'event_id', 'event_name', 'event_date', 'event_deleted', 'host_id', 'full_name', 'greet_as', 'email', 'mobile', 'reply', 'replied_at', 'arrived_at', 'other_allergy', 'other_diet', 'other_access', 'private_note', 'added_at'];
+    private const array GUEST_COLUMNS = ['id', 'event_id', 'event_name', 'event_date', 'event_deleted', 'host_id', 'full_name', 'greet_as', 'email', 'mobile', 'whatsapp_id', 'reply', 'replied_at', 'arrived_at', 'other_allergy', 'other_diet', 'other_access', 'private_note', 'added_at'];
 
     private const array NEED_COLUMNS = ['guest_id', 'kind', 'code'];
 
     private const array DELIVERY_COLUMNS = ['id', 'guest_id', 'event_id', 'type', 'channel', 'address', 'status', 'not_sent_reason', 'provider_report', 'provider_reported_at', 'queued_at', 'finished_at'];
 
     private const array OPT_OUT_COLUMNS = ['channel', 'address', 'how', 'at'];
+
+    private const array WHATSAPP_CONSENT_COLUMNS = ['guest_id', 'recorded_at', 'source', 'how', 'label', 'line', 'language'];
 
     public function __construct(
         private Connection $connection,
@@ -57,7 +59,8 @@ final readonly class TheirDataArchive
                 'guests' => self::GUEST_COLUMNS,
                 'needs' => self::NEED_COLUMNS,
                 'messages' => self::DELIVERY_COLUMNS,
-                default => self::OPT_OUT_COLUMNS,
+                'opt_outs' => self::OPT_OUT_COLUMNS,
+                'whatsapp_consents' => self::WHATSAPP_CONSENT_COLUMNS,
             };
             $zip->addFromString(Str\format('%s.csv', $name), CsvFile::of([
                 $columns,
@@ -73,7 +76,7 @@ final readonly class TheirDataArchive
     /**
      * @param list<string> $recordIds
      *
-     * @return array{guests: list<array<string, mixed>>, needs: list<array<string, mixed>>, messages: list<array<string, mixed>>, opt_outs: list<array<string, mixed>>}
+     * @return array{guests: list<array<string, mixed>>, needs: list<array<string, mixed>>, messages: list<array<string, mixed>>, opt_outs: list<array<string, mixed>>, whatsapp_consents: list<array<string, mixed>>}
      */
     private function tables(Organisation $organisation, array $recordIds): array
     {
@@ -81,7 +84,8 @@ final readonly class TheirDataArchive
         $guests = $this->connection->fetchAllAssociative(
             <<<'SQL'
                 SELECT g.id, g.event_id, e.name AS event_name, to_char(e.starts_at, 'YYYY-MM-DD') AS event_date, e.deleted_at IS NOT NULL AS event_deleted, g.host_id,
-                       g.full_name, g.greet_as, g.email, g.mobile, g.reply, g.replied_at, g.arrived_at,
+                       g.full_name, g.greet_as, g.email, g.mobile,
+                       (SELECT string_agg(i.user_id, ', ' ORDER BY i.user_id) FROM whatsapp_identities i WHERE i.number = g.mobile) AS whatsapp_id, g.reply, g.replied_at, g.arrived_at,
                        g.other_allergy, g.other_diet, g.other_access, g.needs_note AS private_note, g.created_at AS added_at
                 FROM   guests g
                 JOIN   events e ON e.id = g.event_id
@@ -122,7 +126,33 @@ final readonly class TheirDataArchive
             }
         }
 
-        return ['guests' => $guests, 'needs' => $needs, 'messages' => $messages, 'opt_outs' => $this->optOuts($organisation, $guests)];
+        return ['guests' => $guests, 'needs' => $needs, 'messages' => $messages, 'opt_outs' => $this->optOuts($organisation, $guests), 'whatsapp_consents' => $this->whatsAppConsents($organisation, $found)];
+    }
+
+    /**
+     * @param list<string> $guestIds matched by the guest recorded, never by number: people share numbers, and a number is reused (sc-206754)
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function whatsAppConsents(Organisation $organisation, array $guestIds): array
+    {
+        if ([] === $guestIds) {
+            return [];
+        }
+
+        return Vec\map(
+            $this->connection->fetchAllAssociative(
+                <<<'SQL'
+                    SELECT guest_id, recorded_at, source, how, label, line, language
+                    FROM   guest_whatsapp_consents
+                    WHERE  organisation_id = :organisation AND guest_id IN (:ids)
+                    ORDER  BY recorded_at, id
+                    SQL,
+                ['organisation' => $organisation->getId()->toRfc4122(), 'ids' => $guestIds],
+                ['ids' => ArrayParameterType::STRING],
+            ),
+            static fn (array $row): array => [...$row, 'recorded_at' => self::utcOf($row['recorded_at'])],
+        );
     }
 
     /**

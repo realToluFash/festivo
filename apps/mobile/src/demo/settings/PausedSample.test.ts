@@ -85,7 +85,6 @@ describe('sc-83881: the paused page in the reader language, its pill, the bell o
     expect(style('heldPhone')).toBe('  heldPhone: { flex: 1 }');
     expect(style('heldUpright')).toBe('  heldUpright: { flex: 1 }');
     expect(style('heldSide')).toBe('  heldSide: { flex: 1 }');
-    expect(style('heldRows')).toContain('paddingHorizontal: tokens.spaceXxl');
     expect(style('heldSideTop')).toContain('paddingHorizontal: 30');
     expect(styleIn('Frame.tsx')('heldTop')).toContain('paddingHorizontal: tokens.space4xl');
 
@@ -99,7 +98,9 @@ describe('sc-83881: the paused page in the reader language, its pill, the bell o
     expect(held).toMatch(/styles\.titleRow\}>\s*<View style=\{styles\.grow\}>\{title\}<\/View>/u);
     expect(held).not.toContain('heldSideHead');
 
-    expect(held).toMatch(/<View style=\{styles\.heldRows\}>[\s\S]*<\/View>\s*\{standIn\}/u);
+    expect(held).toMatch(
+      /<View style=\{sidePadding\(tokens\.spaceXxl, insets\)\}>[\s\S]*<\/View>\s*\{standIn\}/u,
+    );
     expect(held).toContain('<View style={styles.heldUpright}>{standIn}</View>');
     expect(held).toMatch(
       /<View style=\{styles\.heldSide\}>[\s\S]*\{standIn\}\s*<\/View>\s*<\/Landscape>/u,

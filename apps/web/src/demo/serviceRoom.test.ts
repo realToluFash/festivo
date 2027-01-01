@@ -7,6 +7,7 @@ import {
   OFFLINE_ACTION,
   alertsOf,
   ariaSort,
+  closedLine,
   decline,
   done,
   flaggedSeats,
@@ -154,6 +155,26 @@ describe('requests in the panel (sc-4026)', () => {
     const r = roomSeed('closedFirst');
     expect(tableOf(r, 9)?.requests.find((q) => q.id === 'blind')?.closed?.by).toBe('Grace Udo');
     expect(r.notice.blind).toBe('Not closed. Grace Udo closed this request at 20:23.');
+  });
+
+  it('refuses I’ll do it on a request closed first, keeping that close and taking nothing (sc-215491)', () => {
+    const r = roomSeed('takeClosed');
+    const chair = tableOf(r, 9)?.requests.find((q) => q.id === 'chair');
+    expect(chair?.closed).toEqual({ outcome: 'Done', by: 'Grace Udo', at: '20:23' });
+    expect(chair?.owner).toBeNull();
+    expect(chair == null ? null : offered(r, chair)).toEqual([]);
+    expect(r.notice.chair).toBe('Not taken. Grace Udo closed this request at 20:23.');
+    expect(r.say).toBe(r.notice.chair);
+    expect(roomSeed('takeClosedUnnamed').notice.chair).toBe(
+      'Not taken. Someone closed this request at 20:23.',
+    );
+  });
+
+  it('says Someone closed it first when the closer’s name was erased', () => {
+    const r = roomSeed('closedFirstUnnamed');
+    const blind = tableOf(r, 9)?.requests.find((q) => q.id === 'blind');
+    expect(blind == null ? '' : closedLine(blind)).toBe('Done · Someone · 20:23');
+    expect(r.notice.blind).toBe('Not closed. Someone closed this request at 20:23.');
   });
 
   it('sends nothing on a blank decline', () => {

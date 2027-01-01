@@ -10,6 +10,7 @@ import { AskAlert, CardStep, OnCard } from '../../../components/SettingsParts.ts
 import { dateLocale } from '../../../i18n/index.ts';
 import { openHostedCheckout } from '../../../paddle.ts';
 import { AgencyAsk } from './AgencyAsk.tsx';
+import { CancelNow } from './CancelNow.tsx';
 import { ComparePlans } from './ComparePlans.tsx';
 import { DowngradeAsk, UpgradeAsk, YearlyAsk } from './PlanAsk.tsx';
 import { planChangeDate, planName } from './planChange.ts';
@@ -239,6 +240,13 @@ export function PlanSteps({
   const [notKept, setNotKept] = useState(false);
   const [keepRefusedAt, setKeepRefusedAt] = useState<string | null>(null);
   const { payment, slow } = change;
+  const immediateCancellation = manages ? plan.immediateCancellation : null;
+  const cancelNow =
+    immediateCancellation == null ? null : (
+      <div className="cn-plan">
+        <CancelNow route={immediateCancellation} />
+      </div>
+    );
 
   if (payment != null) {
     return (
@@ -324,6 +332,7 @@ export function PlanSteps({
           )}
         </div>
         {notKept && <AskAlert>{t('planAndBilling.compare.notChanged')}</AskAlert>}
+        {cancelNow}
       </>
     );
   }
@@ -363,30 +372,37 @@ export function PlanSteps({
   }
 
   return (
-    <div className="pb-steps">
-      <CardStep
-        ref={changeButton}
-        label={t('planAndBilling.changePlan')}
-        onClick={change.compare}
-      />
-      {plan.selfServe && plan.interval === 'month' && (
-        <button type="button" className="desk-step" onClick={() => change.ask({ kind: 'yearly' })}>
-          {t('planAndBilling.compare.switchYearly')}
-        </button>
-      )}
-      {plan.selfServe && change.renewing && (
-        <BillingRenewalNotice line={t('planAndBilling.compare.cancelRenewing')} />
-      )}
-      {plan.selfServe && !change.renewing && (
-        <button
-          type="button"
-          className="desk-step"
-          onClick={() => change.ask({ kind: 'downgrade', plan: 'free', cancels: true })}
-        >
-          {t('planAndBilling.compare.cancelPlan')}
-        </button>
-      )}
-    </div>
+    <>
+      <div className="pb-steps">
+        <CardStep
+          ref={changeButton}
+          label={t('planAndBilling.changePlan')}
+          onClick={change.compare}
+        />
+        {plan.selfServe && plan.interval === 'month' && (
+          <button
+            type="button"
+            className="desk-step"
+            onClick={() => change.ask({ kind: 'yearly' })}
+          >
+            {t('planAndBilling.compare.switchYearly')}
+          </button>
+        )}
+        {plan.selfServe && change.renewing && (
+          <BillingRenewalNotice line={t('planAndBilling.compare.cancelRenewing')} />
+        )}
+        {plan.selfServe && !change.renewing && (
+          <button
+            type="button"
+            className="desk-step"
+            onClick={() => change.ask({ kind: 'downgrade', plan: 'free', cancels: true })}
+          >
+            {t('planAndBilling.compare.cancelPlan')}
+          </button>
+        )}
+      </div>
+      {plan.selfServe && change.renewing && cancelNow}
+    </>
   );
 }
 
@@ -480,6 +496,7 @@ export function PlanChangeLayers({
           cancels={asking.cancels}
           ends={plan.periodEnd}
           interval={plan.interval}
+          immediateCancellation={plan.immediateCancellation}
           onKeep={keep}
           onRenewing={() => change.afterRenewalRefusal(asking.plan)}
           onScheduled={() => {

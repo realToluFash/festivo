@@ -19,6 +19,7 @@ use App\Enum\UsageKind;
 use App\Enum\UsageLine;
 use App\Repository\CueTextCodeRepository;
 use Closure;
+use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Iter;
 use Psl\Str;
@@ -156,9 +157,9 @@ final readonly class CueCodeCharges implements PhoneCodeTextGateInterface, Numbe
         $this->chargeIfSettled($code, final: false);
     }
 
-    public function stopped(string $number): void
+    public function stopped(string $number, ?DateTimeImmutable $at = null): void
     {
-        ($this->cueTexts)()->stoppedByNumber($number);
+        ($this->cueTexts)()->stoppedByNumber($number, $at);
     }
 
     /** Twilio's report on a code's SMS; false when it names no cue code. */

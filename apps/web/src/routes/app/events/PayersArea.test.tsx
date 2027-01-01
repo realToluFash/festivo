@@ -5,8 +5,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { __setConfig, config } from '../../../config.ts';
 import { __setSessionState, type Session } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
+import { cssRule, stylesheet } from '../../../test-styles.ts';
 import { routes } from '../../index.tsx';
 import { apportion, checkPercents, percentOf } from './payersArea.ts';
+
+const PAYERS_CSS = stylesheet(import.meta.dirname, 'payers.css');
+const DEMO_CSS = stylesheet(`${import.meta.dirname}/../../../demo`, 'payers.css');
 
 const IRE = membership({ id: 'org_1', name: 'Ìrè Events' });
 
@@ -270,6 +274,10 @@ describe('Who is paying (sc-91)', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Who is paying' })).toBeTruthy();
     const card = screen.getByRole('region', { name: 'Has a payer' });
     expect(within(card).getByText('£8,528 to £11,044')).toBeTruthy();
+    expect(
+      [...card.querySelectorAll('.bt-figure-piece')].map((piece) => piece.textContent),
+    ).toEqual(['£8,528', 'to £11,044']);
+    expect(card.querySelector('.bt-figure-size')?.getAttribute('aria-hidden')).toBe('true');
     expect(within(card).getByText('3 payers')).toBeTruthy();
     expect(
       within(card).getByText(
@@ -290,6 +298,40 @@ describe('Who is paying (sc-91)', () => {
     const funmi = screen.getByRole('region', { name: 'Aunt Funmi' });
     expect(within(funmi).getByText('Nothing still to come')).toBeTruthy();
     expect(within(funmi).getByText('Replies do not change this.')).toBeTruthy();
+  });
+
+  it.each([
+    ['.bt-row', 'flex-wrap: wrap;'],
+    ['.bt-row > .desk-row-words', 'flex: 1 1 6rem;'],
+    ['.bt-row > .bt-amount', 'white-space: normal;'],
+    ['.ev-left .bt-row > .bt-amount', 'padding-inline-end: calc(17px + var(--spaceLg));'],
+    [
+      '.ev-left .bt-row > .bt-amount + .desk-chevron',
+      'margin-inline-start: calc(-17px - var(--spaceLg));',
+    ],
+  ])('%s gives a wide amount its own line, as the demo does (sc-212727)', (selector, line) => {
+    const product = cssRule(`.py-columns ${selector}`, PAYERS_CSS).trim();
+    const drawn = selector.startsWith('.ev-left')
+      ? `.bud ${selector}`
+      : `.bud :is(.ev-left, .py-pane) ${selector}`;
+
+    expect(product).toContain(line);
+    expect(product).toBe(cssRule(drawn, DEMO_CSS).trim());
+  });
+
+  it('holds every row and the pane inside the columns whose amounts wrap (sc-212727)', async () => {
+    signedIn();
+    serve({});
+
+    const row = await screen.findByRole('button', { name: /Mr and Mrs Obi/u });
+    expect(row.matches('.py-columns .ev-left .bt-row')).toBe(true);
+    expect(row.querySelector(':scope > .bt-amount + .desk-chevron')).not.toBeNull();
+    const pane = screen.getByRole('region', { name: 'Mr and Mrs Obi' });
+    const amounts = [...pane.querySelectorAll('.bt-amount')];
+    expect(amounts).toHaveLength(5);
+    for (const amount of amounts) {
+      expect(amount.matches('.py-columns .bt-row > .desk-row-words + .bt-amount')).toBe(true);
+    }
   });
 
   it('shows the share alone where nothing can be paid', async () => {
@@ -1245,5 +1287,58 @@ describe('Send to a payer (sc-1300)', () => {
     const obi = await pane();
 
     expect(within(obi).queryByRole('button', { name: /^Send/u })).toBeNull();
+  });
+});
+
+describe('Who is paying once staff pay is erased (sc-206777)', () => {
+  const STAFF = {
+    id: 'staff',
+    label: 'Staff',
+    category: 'staffing',
+    erased: true,
+    payerIds: ['obi', 'funmi'],
+    cost: null,
+    notPriced: false,
+    flagged: false,
+    split: null,
+  };
+  const COVER = {
+    lineId: 'staff',
+    label: 'Staff',
+    erased: true,
+    notPriced: false,
+    part: null,
+    how: null,
+  };
+  const ERASED = payers({
+    staffPayExcluded: true,
+    payers: [
+      { ...OBI, staffPayExcluded: true, covers: [...OBI.covers, COVER] },
+      BAKARE,
+      { ...FUNMI, staffPayExcluded: true, share: null, stillToCome: null, covers: [COVER] },
+    ],
+    lines: [DINNER, PHOTO, CARS, STAFF],
+  });
+  const answers = { 'GET /api/events/ev_1/budget/payers': () => json(ERASED) };
+
+  it('counts nothing for a payer whose only cost it was, and never offers to remove them', async () => {
+    signedIn();
+    serve(answers);
+
+    fireEvent.click(await screen.findByRole('button', { name: /Aunt Funmi/u }));
+    const still = (await screen.findByText('Still to come')).closest('li') as HTMLElement;
+    expect(still.textContent).toContain('Not counted');
+    expect(still.textContent).toContain('Excludes staff pay.');
+    expect(screen.queryByText('Nothing still to come')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull();
+  });
+
+  it('leaves the Staff line out of Choose who pays', async () => {
+    signedIn();
+    serve(answers);
+
+    fireEvent.click(await chooseWhoPays());
+    expect(await screen.findByRole('checkbox', { name: /Dinner/u })).toBeDefined();
+    expect(screen.queryByRole('checkbox', { name: /Staff/u })).toBeNull();
   });
 });

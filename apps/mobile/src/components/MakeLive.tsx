@@ -4,6 +4,9 @@ import {
   type ReadOnlyRefusal,
   changedWords,
   invitationOfferOf,
+  invitationRefusalNames,
+  smsDestinationGuests,
+  smsDestinationLine,
   limitRefusalOf,
   makeLiveHostError,
   makeLiveWithHost,
@@ -15,23 +18,19 @@ import {
 } from '@soirely/domain';
 import { randomUUID } from 'expo-crypto';
 import { type RefObject, useMemo, useRef, useState } from 'react';
-import {
-  StyleSheet,
-  type TextInputInstance,
-  View,
-  type ViewInstance,
-  useWindowDimensions,
-} from 'react-native';
+import { StyleSheet, type TextInputInstance, View, type ViewInstance } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { api } from '../api.ts';
-import { dateLocale } from '../i18n/index.ts';
+import { currentLocale, dateLocale } from '../i18n/index.ts';
 import {
   creditLines,
   remindersFigure,
   remindersTextsOffer,
   remindersWhatsAppOffer,
 } from '../kit/checkCredits.ts';
+import { smsReachWords } from '../kit/channelLines.ts';
 import { type EditPart } from '../kit/eventNav.ts';
 import { draftRowLayout } from '../layout/draftRow.ts';
 import { useSignedIn } from '../signedIn.ts';
@@ -46,6 +45,7 @@ import {
   refusalOf,
   toldOf,
 } from '../kit/makeLive.ts';
+import { untilAnswered } from '../kit/untilAnswered.ts';
 import { tokens } from '../theme/tokens.ts';
 import { PrimaryButton } from './Buttons.tsx';
 import { LimitRefusalSheet } from './LimitRefusal.tsx';
@@ -58,7 +58,8 @@ import {
   useMessagesStop,
   useStopRefusal,
 } from './MessagesStop.tsx';
-import { onceSendingSaid, readOut } from './ReadOut.tsx';
+import { ReadOut, onceSendingSaid, readOut } from './ReadOut.tsx';
+import { ReachLine } from './messages/LetThemKnowBy.tsx';
 import { RemindersTick } from './RemindersTick.tsx';
 import { type ScreenReaderTarget } from './screenReaderFocus.ts';
 import { Glyph } from './Glyph.tsx';
@@ -139,6 +140,7 @@ export function useMakeLive({
   const host = useRef<TextInputInstance>(null);
   const read = useRef<Promise<TaggedEvent> | null>(null);
   const [asking, setAsking] = useState<LiveAsking | null>(null);
+  const [liveOnce] = useState(untilAnswered);
   const [limited, setLimited] = useState<LimitRefusal | null>(null);
   const [refusedReadOnly, setRefusedReadOnly] = useState<ReadOnlyRefusal | null>(null);
   const stop = useMessagesStop();
@@ -217,7 +219,12 @@ export function useMakeLive({
         : ({ kind: 'none' } as const);
 
       if (offer.kind === 'nobody') {
-        setAsking({ kind: 'stopped', why: 'nobody', count: offer.count });
+        setAsking({
+          kind: 'stopped',
+          why: 'nobody',
+          count: offer.count,
+          ...(offer.guests == null ? {} : { guests: offer.guests }),
+        });
       } else if (offer.kind === 'offer') {
         setAsking({
           kind: 'offer',
@@ -328,6 +335,7 @@ export function useMakeLive({
         kind: 'stopped',
         why: sent.kind,
         count: sent.kind === 'nobody' ? sent.count : offer.count,
+        ...(sent.kind === 'nobody' && sent.guests != null ? { guests: sent.guests } : {}),
       });
     }
   }
@@ -349,7 +357,7 @@ export function useMakeLive({
 
   const confirm = () => {
     if (asking?.kind === 'confirm') {
-      if (!asking.pending) void go(asking);
+      if (!asking.pending) void liveOnce(() => go(asking));
     } else if (asking?.kind === 'offer') {
       if (asking.sending) return;
       if (stop != null) setStopPress((n) => n + 1);
@@ -372,6 +380,7 @@ export function useMakeLive({
           asking?.kind === 'offer' ? (
             <>
               <MessagesStopNotice timeZone={event.timeZone} testID="events.makeLive.stop.notice" />
+              <DestinationOffer offer={asking} />
               <OfferCost
                 offer={asking}
                 onTick={() =>
@@ -391,6 +400,15 @@ export function useMakeLive({
                 testID="events.makeLive.stop.refused"
               />
             </>
+          ) : asking?.kind === 'stopped' && asking.guests != null ? (
+            <DestinationNames
+              names={invitationRefusalNames(asking.guests, t, currentLocale())}
+              more={
+                asking.guests.length > 2
+                  ? t('eventMessages.inviteAndMore', { count: asking.guests.length - 2 })
+                  : null
+              }
+            />
           ) : undefined
         }
         onTyped={(typed) => {
@@ -422,6 +440,59 @@ export function useMakeLive({
     start,
     sheet,
   };
+}
+
+export function DestinationNames({
+  line,
+  names,
+  more,
+}: {
+  line?: string;
+  names: readonly string[];
+  more: string | null;
+}) {
+  return (
+    <ReadOut
+      words={[line, ...names, more].filter(Boolean).join('. ')}
+      style={styles.destinationNames}
+      testID="event.makeLive.reach"
+    >
+      {line != null && <ReachLine channel="sms" words={line} />}
+      {[...names, more]
+        .filter((words) => words != null)
+        .map((words, index) => (
+          <Text
+            key={index}
+            size={13.5}
+            weight="medium"
+            wholeLines={1.4}
+            style={styles.destinationName}
+          >
+            {words}
+          </Text>
+        ))}
+    </ReadOut>
+  );
+}
+
+function DestinationOffer({ offer }: { offer: LiveOffer }) {
+  const { t } = useTranslation();
+  const locale = currentLocale();
+  const guests = smsDestinationGuests(offer.check, false);
+  if (guests.length === 0) return null;
+
+  return (
+    <DestinationNames
+      line={smsReachWords(offer.check, t, locale)}
+      names={guests.slice(0, 2).map((guest) => {
+        const { key, ...values } = smsDestinationLine(guest.country, null, locale);
+        return [guest.name, t(`eventMessages.${key}`, values)].join(' · ');
+      })}
+      more={
+        guests.length > 2 ? t('eventMessages.inviteAndMore', { count: guests.length - 2 }) : null
+      }
+    />
+  );
 }
 
 /** What the texts and WhatsApp messages cost, as Messaging B's check says it: the credits and Credits after sending, or sc-3963's wait lines in its place; nothing when every guest is sent it by email (sc-3971). */
@@ -505,6 +576,8 @@ function offerLines(offer: LiveOffer) {
 
 const styles = StyleSheet.create({
   cost: { gap: tokens.spaceXs },
+  destinationNames: { gap: 3 },
+  destinationName: { color: tokens.colorInkSecondary },
   small: { lineHeight: 13.5 * 1.4, fontVariant: ['tabular-nums'] },
   waitRow: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
   markTop: { marginTop: 1 },

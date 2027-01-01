@@ -37,3 +37,28 @@ describe('an allergy concern’s line', () => {
     expect(alertWords(t, allergy(null), () => 'Table 9').line).toBe('Table 9 · Seat 3');
   });
 });
+
+describe('a paused tray’s alert', () => {
+  const paused = (waiter: string | null): RoomAlertRead => ({
+    kind: 'paused',
+    id: 'paused:t9',
+    table: 'table:9',
+    tray: 't9',
+    waiter: waiter === null ? null : { id: 'u1', name: waiter },
+    pausedBy: { id: 'lead', name: 'Ifeoma Nduka' },
+    since: '2026-12-14T12:00:00Z',
+  });
+
+  it('names the waiter whose tray it is', () => {
+    expect(alertWords(t, paused('Kunle Ajayi'), () => 'Table 9').title).toBe(
+      'Kunle Ajayi’s tray is paused',
+    );
+  });
+
+  it('names nobody once the waiter is erased, and keeps the table and who paused it', () => {
+    expect(alertWords(t, paused(null), () => 'Table 9')).toEqual({
+      title: 'The tray is paused',
+      line: 'Table 9 · paused by Ifeoma Nduka',
+    });
+  });
+});

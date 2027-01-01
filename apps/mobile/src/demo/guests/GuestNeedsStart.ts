@@ -12,6 +12,7 @@ import {
   sameGroup,
   typedProblem,
 } from './GuestNeeds.ts';
+import { matchStartOf } from './AddMatch.ts';
 import { type AddState, type EditState, KWAME_SAVED } from './GuestsModel.ts';
 import type { SampleGuest } from './GuestsSample.ts';
 
@@ -180,6 +181,15 @@ export function addNeedsStart(
     companionNeeds: [],
     companionOpen: [],
   };
+
+  const match = matchStartOf(state);
+  if (match != null)
+    return {
+      ...empty,
+      pick: pickOf(empty.groups, match.draft.group),
+      needs: match.draft.needs,
+      companionNeeds: [...match.draft.companionNeeds],
+    };
 
   if (state === 'addOtherTick')
     return { ...empty, open: true, companionNeeds: [NO_NEEDS], companionOpen: [0] };

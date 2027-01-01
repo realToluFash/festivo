@@ -9,6 +9,7 @@ use App\Domain\Organisation\SignInRules\SignInRules;
 use App\Domain\User\Mail\AccountLanguage;
 use App\Domain\User\TimeZone\AccountTimeZone;
 use App\Domain\User\Verification\ContactVerifier;
+use App\Domain\User\Verification\PhoneCodeChannels;
 use App\Domain\User\Verification\PhoneCodeDispatch;
 use App\Domain\User\Verification\ResendCooldown;
 use App\Domain\User\Verification\VerificationCodeIssuer;
@@ -61,6 +62,8 @@ final readonly class PhoneSignIns
         private Auditor $auditor,
         private SignInRules $signInRules,
         private ClockInterface $clock,
+        private PhoneCodeChannels $phoneCodeChannels,
+        private AdultConfirmation $adultConfirmation,
     ) {
     }
 
@@ -77,10 +80,17 @@ final readonly class PhoneSignIns
     /** Refused `429` inside the number's resend cooldown, whichever way in sent its last code. */
     public function send(PhoneSignIn $signIn): void
     {
+        $this->requireAdult($signIn);
         $left = $this->secondsLeftForNumber($signIn->getNumber());
 
         if ($left > 0) {
             throw self::wait($left);
+        }
+
+        $refusal = $this->phoneCodeChannels->nextCodeRefusal($signIn);
+
+        if (null !== $refusal) {
+            throw $refusal;
         }
 
         $this->entityManager->persist($signIn);
@@ -96,6 +106,8 @@ final readonly class PhoneSignIns
         if (null === $signIn || !$signIn->isOpenAt($this->clock->now())) {
             throw new ApiException(ErrorCode::VerificationCodeExpired, 'code.expired');
         }
+
+        $this->requireAdult($signIn);
 
         return $signIn;
     }
@@ -142,6 +154,10 @@ final readonly class PhoneSignIns
      */
     public function prove(PhoneSignIn $signIn, #[SensitiveParameter] string $code, string $name, ?Request $request, ?Closure $admits = null): array
     {
+        if ($signIn->isForDeletion()) {
+            throw new ApiException(ErrorCode::VerificationCodeExpired, 'code.expired');
+        }
+
         $refusal = $this->contactVerifier->attempt($signIn, $code);
 
         if (null !== $refusal) {
@@ -190,6 +206,24 @@ final readonly class PhoneSignIns
 
             return ['user' => $user, 'made' => true];
         });
+    }
+
+    /** The account whose verified primary number it is, or null for none, once the code is right: it makes, links and releases nothing. */
+    public function proveForDeletion(PhoneSignIn $signIn, #[SensitiveParameter] string $code): ?User
+    {
+        if (!$signIn->isForDeletion()) {
+            throw new ApiException(ErrorCode::VerificationCodeExpired, 'code.expired');
+        }
+
+        $refusal = $this->contactVerifier->attempt($signIn, $code);
+
+        if (null !== $refusal) {
+            throw $refusal;
+        }
+
+        $held = $this->phoneNumberRepository->findOneByNumber(Type\non_empty_string()->assert($signIn->getNumber()));
+
+        return null !== $held && $held->isVerified() && $held->isPrimary() ? $held->getUser() : null;
     }
 
     /** After two-factor when it is on, and before the session is issued: the token's cap reads the link's grant by DQL, so the entry is flushed once linked. */
@@ -245,6 +279,13 @@ final readonly class PhoneSignIns
             $this->entityManager->flush();
 
             throw $refusal;
+        }
+    }
+
+    private function requireAdult(PhoneSignIn $signIn): void
+    {
+        if (!$signIn->isForDeletion()) {
+            $this->adultConfirmation->require($signIn->isAdultConfirmed());
         }
     }
 

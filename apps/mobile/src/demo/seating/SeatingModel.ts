@@ -1,3 +1,4 @@
+import type { SectionContents } from '@soirely/api-client';
 import { usualPaper } from '@soirely/domain';
 
 import {
@@ -79,6 +80,7 @@ export const SEATING_STATES = [
   'roomChanged',
   'usCustomary',
   'sectionAdd',
+  'sectionKeysUp',
   'sectionTaken',
   'sectionBlank',
   'sectionLimit',
@@ -89,6 +91,7 @@ export const SEATING_STATES = [
   'sparse',
   'addMenu',
   'placing',
+  'placingFree',
   'placed',
   'rect',
   'head',
@@ -161,6 +164,11 @@ export const SEATING_STATES = [
   'left',
   'arriving',
   'tapChooses',
+  'sectionChosen',
+  'sectionNone',
+  'sectionLong',
+  'sectionNames',
+  'sectionNamesView',
   'seat',
   'householdWithout',
   'householdPlaceLeft',
@@ -186,14 +194,28 @@ export const SEATING_STATES = [
   'tablesPicked',
   'list',
   'listOpen',
+  'listNames',
   'listSwap',
   'listChair',
+  'listAllOpen',
+  'listAllChair',
   'listRefused',
   'listRaceSeated',
   'listReadOnly',
   'listShort',
   'liveListOpen',
   'liveListLeaves',
+  'accessPicked',
+  'accessPickedLow',
+  'accessPickedOne',
+  'accessPickedNone',
+  'accessCompanion',
+  'accessNone',
+  'accessTable',
+  'accessLong',
+  'accessLongSeated',
+  'accessReadOnly',
+  'accessNoGuests',
   'print',
   'printLetter',
   'printImage',
@@ -381,12 +403,16 @@ export interface Seating {
   items: Item[];
   sections: Section[];
   tray: Party[];
+  /** sc-202198: each person's Access, Other as they entered it, by the name the room shows; empty without Guests: Manage. */
+  requests: Readonly<Record<string, string>>;
   /** Not sure yet or No reply and without a seat: shown, and pickable, while Also show is on (sc-5033, 12 Dec). */
   notYet: Party[];
   view: ViewName;
   tab: Tab;
   arrange: ArrangeShows;
   sectionKey: string | null;
+  /** The section whose form just closed, which its list brings into view once. */
+  backToSection: string | null;
   chosen: string | null;
   chair: number | null;
   picked: string | null;
@@ -408,7 +434,7 @@ export interface Seating {
   roomDraft: { name: string; width: string; length: string; error: string | null };
   outside: string[];
   wallAt: number | null;
-  sectionForm: { name: string; colour: ColourName; error: string | null };
+  sectionForm: { name: string; colour: ColourName; error: string | null; keysUp?: boolean };
   zoom: Zoom | null;
   shown: View | null;
   size: { w: number; h: number; pad: Pad } | null;
@@ -530,6 +556,12 @@ export function litNow(m: Seating): readonly string[] {
 }
 export const partyWho = (p: Party): string => p.lead;
 
+/** A person's own Access, Other, or null: Can view never gets it, and nor does anyone without Guests: Manage (sc-202198). */
+export function requestOf(m: Seating, who: string): string | null {
+  const request = m.readOnly ? '' : (m.requests[who] ?? '').trim();
+  return request === '' ? null : request;
+}
+
 const SHAPE: Record<Kind, string> = {
   round: 'Round table',
   rect: 'Rectangular table',
@@ -620,31 +652,16 @@ export function listed(items: readonly Item[], tab: ListTab): Item[] {
   return tab === 'Full' ? fullOnes(ordered) : ordered;
 }
 
-/** Each section's row: its colour's name, its tables and its seats (sc-3998). */
-export function sectionRowLine(m: Seating, key: string): string {
-  const its = m.items.filter((it) => it.sec === key);
-  const colour = sectionOf(m, key)?.colour ?? 'Blue';
-  return say.sectionLine(
-    colour,
-    its.filter(isTable).length,
-    its.reduce((n, it) => n + it.chairs.length, 0),
-  );
-}
+/** What stands in a section, or in none for null: its tables, rows, single seats and all their seats. */
+export function sectionContents(m: Seating, key: string | null): SectionContents {
+  const its = m.items.filter((it) => (sectionOf(m, it.sec)?.key ?? null) === key);
 
-export function noSectionLine(m: Seating): string {
-  const its = m.items.filter((it) => sectionOf(m, it.sec) == null);
-  const count = (n: number, one: string, many: string) =>
-    n === 0 ? [] : [`${n} ${n === 1 ? one : many}`];
-  return [
-    ...count(its.filter(isTable).length, 'table', 'tables'),
-    ...count(its.filter((it) => it.kind === 'row').length, 'row', 'rows'),
-    ...count(its.filter((it) => it.kind === 'single').length, 'single seat', 'single seats'),
-    ...count(
-      its.reduce((n, it) => n + it.chairs.length, 0),
-      'seat',
-      'seats',
-    ),
-  ].join(' · ');
+  return {
+    tables: its.filter(isTable).length,
+    rows: its.filter((it) => it.kind === 'row').length,
+    singleSeats: its.filter((it) => it.kind === 'single').length,
+    seats: its.reduce((n, it) => n + it.chairs.length, 0),
+  };
 }
 
 export function sectionDeleteLine(m: Seating, key: string): string {
@@ -768,6 +785,11 @@ export function arrangeable(m: Seating): boolean {
 
 export function addBarShown(m: Seating): boolean {
   return !m.readOnly && m.picked == null;
+}
+
+/** The guest picked or the table being placed: what the room waits on a tap for. */
+export function askingFor(m: Seating): string | null {
+  return m.picked ?? m.placing;
 }
 
 export function handlesLive(m: Seating): boolean {

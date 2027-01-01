@@ -56,10 +56,11 @@ describe('a copied message', () => {
 
 describe('Paste a reply', () => {
   it('shows with guests.manage while replies are open, once somebody is invited', () => {
-    expect(pasteShown(true, null, 1)).toBe(true);
-    expect(pasteShown(false, null, 1)).toBe(false);
-    expect(pasteShown(true, '2026-11-05', 1)).toBe(false);
-    expect(pasteShown(true, null, 0)).toBe(false);
+    expect(pasteShown('live', true, null, 1)).toBe(true);
+    expect(pasteShown('live', false, null, 1)).toBe(false);
+    expect(pasteShown('live', true, '2026-11-05', 1)).toBe(false);
+    expect(pasteShown('live', true, null, 0)).toBe(false);
+    expect(pasteShown('paused', true, null, 1)).toBe(false);
   });
 });
 

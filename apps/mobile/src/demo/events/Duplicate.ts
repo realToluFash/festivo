@@ -7,6 +7,7 @@ import {
   pickedRun,
 } from '../../kit/eventDuplicate.ts';
 import type { SampleEvent } from './EventsSample.ts';
+import { copiedCard } from './HostCard.ts';
 import { t } from './EventsWords.ts';
 
 export const DUPLICATE_STATES = [
@@ -94,6 +95,7 @@ export function copyOf(event: SampleEvent, startsAt: string): SampleEvent {
 
   return {
     ...event,
+    ...(event.card == null ? {} : { card: copiedCard(event.card) }),
     startsAt,
     endsAt: new Date(Date.parse(startsAt) + length).toISOString(),
     hosts: [],

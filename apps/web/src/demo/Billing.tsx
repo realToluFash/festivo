@@ -27,8 +27,10 @@ import {
   waitLook,
 } from './billing.ts';
 import { type Hosted, HostedStandIn, WaitInset } from './BillingStandIns.tsx';
+import { windowOf } from './cancelNow.ts';
 import { buyerOf, moveClockOf } from './comparePlans.ts';
 import { rowOf } from './countryRows.ts';
+import { legalLang } from './legal.ts';
 import { buyerIn, providerRate } from './pricing.ts';
 import { countryOfCurrency } from './priceTier.ts';
 import { CardLedger, LedgerBones } from './Credits.tsx';
@@ -37,6 +39,8 @@ import {
   FEW_ENTRIES,
   type Lang,
   type LedgerEntry,
+  RESTORED_ENTRIES,
+  REVERSED_ENTRIES,
   SAMPLE_BALANCE,
   SAMPLE_ENTRIES,
   balanceOf,
@@ -158,6 +162,10 @@ function startOf(state: BillingState, now: number): Start {
       return { ...base, waits: [waiting(20_000)], offline: true };
     case 'few':
       return { ...base, entries: FEW_ENTRIES, balance: balanceOf(FEW_ENTRIES) };
+    case 'reversed':
+      return { ...base, entries: REVERSED_ENTRIES, balance: balanceOf(REVERSED_ENTRIES) };
+    case 'restored':
+      return { ...base, entries: RESTORED_ENTRIES, balance: balanceOf(RESTORED_ENTRIES) };
     case 'empty':
       return { ...base, entries: [], balance: 0 };
     case 'loading':
@@ -184,6 +192,8 @@ function changeStart(
   const shownRaw = params.get('shown');
   const shown = shownRaw != null && COUNTRY.test(shownRaw) ? shownRaw : null;
   const clock = moveClockOf(params.get('zone'), params.get('renewal'));
+  const window = windowOf(params.get('window'));
+  const copy = legalLang(params.get('lang') ?? '');
   if (given == null || !COUNTRY.test(given)) {
     return {
       state,
@@ -192,6 +202,8 @@ function changeStart(
       country: countryOfCurrency(currency),
       shown,
       clock,
+      window,
+      copy,
     };
   }
   const row = rowOf(given);
@@ -204,6 +216,8 @@ function changeStart(
     country: given,
     shown,
     clock,
+    window,
+    copy,
   };
 }
 
@@ -573,7 +587,13 @@ function BillingPage({
                       </div>
                     </>
                   )}
-                  <CardLedger lines={lines} lang={lang} locale={locale} dropped={dropped} />
+                  <CardLedger
+                    lines={lines}
+                    lang={lang}
+                    locale={locale}
+                    dropped={dropped}
+                    state={state}
+                  />
                 </>
               )}
             </section>

@@ -1,5 +1,5 @@
 import { ApiError, type DoorCodeCard, type DoorShift, refusalSaid } from '@soirely/api-client';
-import { withShift } from '@soirely/domain';
+import { formatWallDay, withShift } from '@soirely/domain';
 import { type RefObject, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, type TextInputInstance, View, type ViewInstance } from 'react-native';
@@ -28,6 +28,7 @@ import {
   wallOf,
 } from '../kit/doorCodes.ts';
 import { tokens } from '../theme/tokens.ts';
+import { AdultGuidance } from './AdultConfirm.tsx';
 import { AlertLine } from './AlertLine.tsx';
 import { Field, focusChecked, TextField } from './Field.tsx';
 import { Glyph } from './Glyph.tsx';
@@ -135,6 +136,7 @@ export function MakeDoorCode({
         title: t(mode === 'date' ? 'doorCodes.day' : 'doorCodes.time'),
         mode,
         field: at,
+        written: (day) => formatWallDay(day, locale),
         take,
       },
       setPicking,
@@ -315,6 +317,7 @@ export function MakeDoorCode({
           />
         </View>
       )}
+      <AdultGuidance testID="door.make.adults" />
       <View>
         <SectionHead title={t('doorCodes.shift')} />
         {shifts.length === 0 ? (

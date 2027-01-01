@@ -49,11 +49,11 @@ import {
   StyleSheet,
   View,
   type ViewInstance,
-  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, Path, Pattern, Rect } from 'react-native-svg';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { dateLocale } from '../i18n/index.ts';
 import { blockName } from '../kit/blockName.ts';
 import { flagWords } from '../kit/flagWords.ts';
@@ -62,13 +62,14 @@ import {
   headerWords,
   heldItem,
   onItWords,
-  withoutNotClosed,
+  withoutClosedFirst,
 } from '../kit/floorRequestWords.ts';
 import { scrollInsets } from '../kit/keyboard.ts';
 import { type QuickWords } from '../kit/quickWords.ts';
 import { seatShowsChoices } from '../kit/askWords.ts';
 import { itemName } from '../kit/goingWords.ts';
 import { heldRunOutLine } from '../kit/runOutWords.ts';
+import { serviceClock } from '../kit/serviceClock.ts';
 import { floorTitle } from '../kit/serviceTabs.ts';
 import { type RequestClosing, useFloor } from '../kit/useFloor.ts';
 import { useQueueFollow } from '../kit/useQueueFollow.ts';
@@ -157,11 +158,7 @@ const hidden = {
 } as const;
 
 export function clock(at: Date): string {
-  return new Intl.DateTimeFormat(dateLocale(), {
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).format(at);
+  return serviceClock(at, dateLocale());
 }
 
 export function seatName(t: TFunction, guest: ServiceGuestRead): string {
@@ -289,7 +286,7 @@ export function FloorScreen({
 
   function showTable(key: string | null): void {
     setOpen(key);
-    setRequestLines((was) => withoutNotClosed(was));
+    setRequestLines((was) => withoutClosedFirst(was));
   }
 
   useSystemBack(!wide && open != null, () => showTable(null));
@@ -1306,7 +1303,7 @@ function TableView({
             <View key={tray.id} style={styles.tray}>
               <Text size={15} weight="semibold">
                 {t('service.floor.tray', {
-                  waiter: tray.waiter,
+                  waiter: tray.waiter ?? t('service.unnamed'),
                   plates: t('service.floor.plates', { count: tray.plates }),
                   stage: tray.stage == null ? '' : t(`service.stage.${tray.stage}`),
                 })}

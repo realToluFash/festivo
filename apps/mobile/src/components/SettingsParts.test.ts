@@ -52,29 +52,36 @@ vi.mock('./Text.tsx', async () => {
 });
 vi.mock('./Title.tsx', () => ({ MeasuredWords: () => null }));
 
-it.each<[PillKind, boolean]>([
+it.each<[PillKind, boolean, number?]>([
   ['secondary', false],
   ['secondary', true],
   ['off', false],
   ['quiet', false],
-])('fits the grown %s label using its rendered sides (full: %s)', (kind, full) => {
-  fit.mockClear();
-  const pill = renderToStaticMarkup(
-    createElement(Pill, {
-      label: 'Assistant',
-      glyph: 'sparkle',
-      height: tokens.sizeHit,
-      kind,
-      full,
-      grows: true,
-    }),
-  );
+  ['primary', false, tokens.spaceXl],
+  ['quiet', false, tokens.spaceXl],
+])(
+  'fits the grown %s label using its rendered sides (full: %s, given: %s)',
+  (kind, full, given) => {
+    fit.mockClear();
+    const pill = renderToStaticMarkup(
+      createElement(Pill, {
+        label: 'Assistant',
+        glyph: 'sparkle',
+        height: tokens.sizeHit,
+        kind,
+        full,
+        grows: true,
+        ...(given != null && { sides: given }),
+      }),
+    );
 
-  expect(fit).toHaveBeenCalledOnce();
-  const sides = Number(/data-sides="([\d.]+)"/u.exec(pill)?.[1]);
-  expect(fit).toHaveBeenCalledWith(expect.objectContaining({ sides }));
-  if (kind === 'secondary' && !full) expect(fit).toHaveReturnedWith(29);
-});
+    expect(fit).toHaveBeenCalledOnce();
+    const sides = Number(/data-sides="([\d.]+)"/u.exec(pill)?.[1]);
+    expect(fit).toHaveBeenCalledWith(expect.objectContaining({ sides }));
+    if (given != null) expect(sides).toBe(given);
+    if (kind === 'secondary' && !full) expect(fit).toHaveReturnedWith(29);
+  },
+);
 
 it('fits to the room supplied by the row instead of its own measured width', () => {
   fit.mockClear();

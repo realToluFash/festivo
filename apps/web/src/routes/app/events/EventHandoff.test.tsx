@@ -390,6 +390,10 @@ describe('which pages hand over', () => {
       { kind: 'event', eventId: 'e1', area: 'overview', needs: null },
     ],
     [
+      '/app/events/e1/seating/list',
+      { kind: 'event', eventId: 'e1', area: 'seating', needs: 'seating.manage' },
+    ],
+    [
       '/app/events/e1/budget',
       { kind: 'event', eventId: 'e1', area: 'budget', needs: 'budget.read' },
     ],

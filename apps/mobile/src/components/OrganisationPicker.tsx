@@ -148,45 +148,48 @@ export function PickerList({
           <Glyph name="search" size={18} ink={tokens.colorInkSecondary} weight={2.2} />
         </View>
       </View>
-      <FlatList
-        data={shown}
-        keyExtractor={(choice) => choice.code}
-        getItemLayout={(_, index) => ({ length: ROW, offset: ROW * index, index })}
-        initialScrollIndex={current > 2 ? current - 2 : undefined}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        automaticallyAdjustKeyboardInsets={LIFT.adjustScrollInsets}
-        style={styles.list}
-        contentContainerStyle={styles.rows}
-        ItemSeparatorComponent={Hairline}
-        ListEmptyComponent={
-          none == null ? undefined : <PickerNoMatchLine words={none} testID={`${testID}.noMatch`} />
-        }
-        renderItem={({ item }) => {
-          const on = item.code === value;
+      {none == null ? (
+        <FlatList
+          data={shown}
+          keyExtractor={(choice) => choice.code}
+          getItemLayout={(_, index) => ({ length: ROW, offset: ROW * index, index })}
+          initialScrollIndex={wanted === '' && current > 2 ? current - 2 : undefined}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          automaticallyAdjustKeyboardInsets={LIFT.adjustScrollInsets}
+          style={styles.list}
+          contentContainerStyle={styles.rows}
+          ItemSeparatorComponent={Hairline}
+          renderItem={({ item }) => {
+            const on = item.code === value;
 
-          return (
-            <Row
-              title={item.name}
-              weight={on ? 'semibold' : 'medium'}
-              accent={on}
-              pad={tokens.spaceSm}
-              trail={
-                on ? (
-                  <View {...hidden}>
-                    <Glyph name="tick" size={18} ink={tokens.colorAccentText} weight={2.6} />
-                  </View>
-                ) : undefined
-              }
-              onPress={() => onChoose(item.code)}
-              accessibilityLabel={item.name}
-              accessibilityState={{ selected: on }}
-              nativeID={PICKER_CHOICE}
-              testID={`${testID}.${item.code}`}
-            />
-          );
-        }}
-      />
+            return (
+              <Row
+                title={item.name}
+                weight={on ? 'semibold' : 'medium'}
+                accent={on}
+                pad={tokens.spaceSm}
+                trail={
+                  on ? (
+                    <View {...hidden}>
+                      <Glyph name="tick" size={18} ink={tokens.colorAccentText} weight={2.6} />
+                    </View>
+                  ) : undefined
+                }
+                onPress={() => onChoose(item.code)}
+                accessibilityLabel={item.name}
+                accessibilityState={{ selected: on }}
+                nativeID={PICKER_CHOICE}
+                testID={`${testID}.${item.code}`}
+              />
+            );
+          }}
+        />
+      ) : (
+        <View style={styles.rows}>
+          <PickerNoMatchLine words={none} testID={`${testID}.noMatch`} />
+        </View>
+      )}
     </View>
   );
 }

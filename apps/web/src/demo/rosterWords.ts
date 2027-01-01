@@ -6,6 +6,8 @@ import pt from '../i18n/locales/pt.json';
 import { mw } from './menuServed.ts';
 import { LINK_WORDS, ORGANISATION, RW, type LinkState } from './roster.ts';
 import { SW } from './stations.ts';
+import { HW } from './hours.ts';
+import { STAFF_ERASED } from './staffingErased.ts';
 import { type Delivered, type Trail, LW, trailLine } from './staffLink.ts';
 
 /** The Roster's words in one language: the product's own where it has them, [bracketed] samples where l10n has not written them. */
@@ -18,6 +20,8 @@ export interface RosterWords {
   crumb: string;
   close: string;
   cancel: string;
+  /** The staffing erased (sc-206777), and what it did to a draft (sc-213640). */
+  gone: { title: string; line: string; notSaved: string; hours: string };
   trail: (link: Delivered, trail: Trail | null) => string | null;
 }
 
@@ -30,10 +34,13 @@ const EN: RosterWords = {
   crumb: 'Breadcrumb',
   close: SW.close,
   cancel: SW.cancel,
+  gone: { ...STAFF_ERASED, hours: HW.tab },
   trail: trailLine,
 };
 
 type Locale = typeof fr;
+
+const goneIn = (L: Locale): RosterWords['gone'] => ({ ...L.staffErased, hours: L.hours.tab });
 
 /** The Roster's words the product already has in a locale; what l10n has not written stays [bracketed]. */
 function productWords(L: Locale) {
@@ -95,6 +102,8 @@ const R = fr.roster;
 const RW_FR: typeof RW = {
   ...RW,
   ...productWords(fr),
+  paste: '[Coller une liste]',
+  adults: 'Ajoutez et invitez uniquement du personnel âgé de 18 ans ou plus.',
   emailShape:
     '[Cette adresse e-mail ne semble pas valide. Vérifiez qu’elle contient un @ et un domaine.]',
   phoneLength: (problem, country) =>
@@ -141,6 +150,7 @@ const FR: RosterWords = {
   crumb: R.crumb,
   close: R.close,
   cancel: R.cancel,
+  gone: goneIn(fr),
   trail: (link, trail) => {
     if (trail == null || link === 'none') return null;
     if (link === 'copied') return `[Copié par ${trail.by} · ${trail.at} · pas marqué comme envoyé]`;
@@ -159,6 +169,8 @@ const FR: RosterWords = {
 interface Samples {
   rw: Pick<
     typeof RW,
+    | 'paste'
+    | 'adults'
     | 'emailShape'
     | 'phoneLength'
     | 'removed'
@@ -182,6 +194,8 @@ interface Samples {
 
 const SAMPLES_ES: Samples = {
   rw: {
+    paste: '[Pegar una lista]',
+    adults: 'Añada e invite solo a miembros del equipo de 18 años o más.',
     emailShape:
       '[Esa dirección de correo electrónico no parece válida. Compruebe que tenga una @ y un dominio.]',
     phoneLength: (problem, country) =>
@@ -220,6 +234,8 @@ const SAMPLES_ES: Samples = {
 
 const SAMPLES_PT: Samples = {
   rw: {
+    paste: '[Colar uma lista]',
+    adults: 'Adicione e convide apenas membros da equipa com 18 ou mais anos.',
     emailShape: '[Este endereço de e-mail não parece válido. Verifique se tem um @ e um domínio.]',
     phoneLength: (problem, country) =>
       `[Este número parece demasiado ${problem === 'short' ? 'curto' : 'longo'} para ${country}. Verifique-o e tente novamente.]`,
@@ -282,6 +298,7 @@ function productRoster(L: Locale, lang: 'es' | 'pt', s: Samples): RosterWords {
     crumb: L.roster.crumb,
     close: L.roster.close,
     cancel: L.roster.cancel,
+    gone: goneIn(L),
     trail: (link, trail) => {
       if (trail == null || link === 'none') return null;
 

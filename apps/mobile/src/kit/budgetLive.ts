@@ -26,7 +26,8 @@ const sameLine = (a: BudgetLine, b: BudgetLine) =>
   a.category === b.category &&
   a.basis === b.basis &&
   a.notPriced === b.notPriced &&
-  a.cost.confirmed === b.cost.confirmed &&
+  a.erased === b.erased &&
+  a.cost?.confirmed === b.cost?.confirmed &&
   a.quantity.count === b.quantity.count;
 
 const planKey = (plan: AgainstPlan) =>

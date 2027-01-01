@@ -234,7 +234,9 @@ describe('Reports’ What it costs (sc-106)', () => {
     serve(plan(), budget({ confirmed: '2300.00', potential: '2300.40' }));
 
     const shown = await card();
-    expect(within(shown).getByText('£2,300', { selector: '.bt-figure' })).toBeTruthy();
+    expect(
+      within(shown).getByText('£2,300', { selector: '.bt-figure > .desk-unseen' }),
+    ).toBeTruthy();
     expect(within(shown).queryByText(/£2,300 to £2,300/)).toBeNull();
     expect(within(shown).getByText('Replies do not change this.')).toBeTruthy();
     expect(
@@ -285,6 +287,37 @@ describe('Reports’ What it costs (sc-106)', () => {
     expect(glow.textContent).toContain('Covers no budget line');
     expect(glow.textContent).toContain('Nothing planned');
     expect(glow.textContent).toContain('£300');
+  });
+
+  it('gives each amount its heading, read whole and drawn in groups of digits (sc-220651)', async () => {
+    const figure = '108449999.00';
+    const read = plan();
+    const [venue, flowers] = read.categories;
+    serve({
+      ...read,
+      categories: [{ ...venue, ...figures(figure, figure, figure, '0.00') }, flowers],
+    });
+
+    await card();
+    const cells = [...rowOf('Venue').querySelectorAll('.rc-cell')].map((cell) => [
+      cell.querySelector('.rc-key')?.textContent,
+      cell.querySelector('.rc-figure > .desk-unseen')?.textContent,
+      [...cell.querySelectorAll('.rc-group')].map((group) => group.textContent),
+    ]);
+    const groups = ['£108,', '449,', '999'];
+    expect(cells).toEqual([
+      ['Planned', '£108,449,999', groups],
+      ['Committed', '£108,449,999', groups],
+      ['Paid', '£108,449,999', groups],
+    ]);
+    expect(document.querySelector('.rc-table')?.classList.contains('is-long')).toBe(false);
+  });
+
+  it('asks for wider columns once any figure is too long for one (sc-220651)', async () => {
+    serve(plan({ paid: '999999999999.00' }));
+
+    await card();
+    expect(document.querySelector('.rc-table')?.classList.contains('is-long')).toBe(true);
   });
 
   it('without vendors shows the range and per head only, with no table', async () => {

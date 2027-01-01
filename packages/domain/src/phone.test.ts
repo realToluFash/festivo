@@ -12,6 +12,7 @@ import {
   pickPhoneCountry,
   refusedPhoneField,
   startingPhoneCountry,
+  typedPhoneCountry,
 } from './phone.ts';
 
 describe('the phone check before sending', () => {
@@ -162,5 +163,18 @@ describe('a number before sign-in completes (sc-4235)', () => {
   it('shows the country code and the last four digits', () => {
     expect(maskedPhone({ countryCode: 'PT', lastDigits: '4512' })).toBe('+351 ••• ••• 4512');
     expect(maskedPhone({ countryCode: null, lastDigits: '4512' })).toBe('••• ••• 4512');
+  });
+});
+
+describe('the country a typed number is in (sc-201615)', () => {
+  it('reads the whole number, so the two countries on +1 stay apart', () => {
+    expect(typedPhoneCountry('202 555 0148', 'US')).toBe('US');
+    expect(typedPhoneCountry('416 555 0134', 'US')).toBe('CA');
+    expect(typedPhoneCountry('+234 803 555 0142', 'GB')).toBe('NG');
+  });
+
+  it('keeps the country picked for a number it cannot place', () => {
+    expect(typedPhoneCountry('12', 'US')).toBe('US');
+    expect(typedPhoneCountry('', '')).toBe('');
   });
 });

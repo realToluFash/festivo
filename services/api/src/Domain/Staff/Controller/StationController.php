@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Staff\Controller;
 
+use App\Domain\Staff\Erasure\StaffingWrite;
 use App\Domain\Staff\Http\StaffSerialiser;
 use App\Domain\Staff\Station\StationPlan;
 use App\Entity\Event;
@@ -76,6 +77,7 @@ final readonly class StationController
 
     /** `station` is a place's id or a seating section's, or null for none. */
     #[Route('/api/events/{eventId}/stations/people/{staffId}', name: 'station_person', methods: ['PUT'])]
+    #[StaffingWrite]
     #[InEvent(Permission::StaffManage)]
     public function person(Request $request, #[InThisEvent('staffId')] StaffMember $person): JsonResponse
     {
@@ -86,6 +88,7 @@ final readonly class StationController
     }
 
     #[Route('/api/events/{eventId}/stations/floor-lead', name: 'station_floor_lead', methods: ['PUT'])]
+    #[StaffingWrite]
     #[InEvent(Permission::StaffManage)]
     public function floorLead(Request $request, string $eventId): JsonResponse
     {
@@ -121,6 +124,7 @@ final readonly class StationController
 
     /** `stationId` is a place's id or a seating section's. Refused `validation_failed` on `lead` for somebody not on it. */
     #[Route('/api/events/{eventId}/stations/{stationId}/lead', name: 'station_lead', methods: ['PUT'])]
+    #[StaffingWrite]
     #[InEvent(Permission::StaffManage)]
     public function lead(Request $request, string $eventId, string $stationId): JsonResponse
     {

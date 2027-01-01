@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
+import { cssRule, stylesheet } from '../test-styles.ts';
 
 const tested = config();
 
@@ -81,6 +82,56 @@ describe('/demo/service-room (sc-4026)', () => {
     expect(within(first() as HTMLElement).getByText('Nothing waiting')).toBeTruthy();
   });
 
+  it('names each List value by its column to a screen reader once, in blocks or in a table (sc-215199)', async () => {
+    await open('list');
+    const row = screen.getAllByRole('row')[1] as HTMLElement;
+    expect(within(row).getAllByRole('cell')).toHaveLength(6);
+    expect(
+      [...row.querySelectorAll('.sr-label')].map((l) => [
+        l.textContent,
+        l.getAttribute('aria-hidden'),
+      ]),
+    ).toEqual(['Section', 'Covers', 'State', 'Wait', 'On it'].map((word) => [word, 'true']));
+  });
+
+  it('writes List’s table roles out, which stacked rows would otherwise lose (sc-215199)', async () => {
+    await open('list');
+    const table = screen.getByRole('table');
+    const roles = (selector: string) => [
+      ...new Set([...table.querySelectorAll(selector)].map((e) => e.getAttribute('role'))),
+    ];
+    expect(table.getAttribute('role')).toBe('table');
+    expect(roles('thead, tbody')).toEqual(['rowgroup']);
+    expect(roles('tr')).toEqual(['row']);
+    expect(roles('th')).toEqual(['columnheader']);
+    expect(roles('td')).toEqual(['cell']);
+  });
+
+  it('brings an opened table’s panel into view only where it stands under the room (sc-215199)', async () => {
+    const seen: string[] = [];
+    const before = Element.prototype.scrollIntoView;
+    const side = document.createElement('style');
+    document.head.append(side);
+    Element.prototype.scrollIntoView = function (this: Element) {
+      seen.push(this.className);
+    };
+    try {
+      await open('populated');
+      side.textContent = '.sr-side { position: sticky; }';
+      fireEvent.click(button(NINE) as HTMLElement);
+      expect(seen).toEqual([]);
+      expect(document.activeElement?.id).toBe('sr-panel-title');
+
+      fireEvent.click(button('Close') as HTMLElement);
+      side.textContent = '.sr-side { position: static; }';
+      fireEvent.click(button(NINE) as HTMLElement);
+      expect(seen).toEqual(['hig-card sr-side sr-panel']);
+    } finally {
+      Element.prototype.scrollIntoView = before;
+      side.remove();
+    }
+  });
+
   it('takes a request nobody has, which also offers Done', async () => {
     await open('reqNobody');
     const card = within(panel())
@@ -110,6 +161,19 @@ describe('/demo/service-room (sc-4026)', () => {
     expect(document.activeElement?.getAttribute('aria-invalid')).toBe('true');
   });
 
+  it('focuses the notice of an I’ll do it refused by a close, under Closed at this table (sc-215491)', async () => {
+    await open('reqNobody');
+    fireEvent.click(button('Someone closed it first') as HTMLElement);
+    fireEvent.click(within(panel()).getByRole('button', { name: 'I’ll do it' }));
+    const line = 'Not taken. Grace Udo closed this request at 20:23.';
+    expect(document.activeElement?.textContent).toBe(line);
+    const part = within(panel())
+      .getByRole('heading', { name: 'Closed at this table' })
+      .closest('section') as HTMLElement;
+    expect(within(part).getByText(line)).toBeTruthy();
+    expect(within(panel()).queryByRole('button', { name: 'I’ll do it' })).toBeNull();
+  });
+
   it('moves a request closed first to Closed, with the notice focused', async () => {
     await open('reqOther');
     fireEvent.click(button('Someone closed it first') as HTMLElement);
@@ -120,6 +184,32 @@ describe('/demo/service-room (sc-4026)', () => {
     expect(document.activeElement?.textContent).toBe(
       'Not closed. Grace Udo closed this request at 20:23.',
     );
+  });
+
+  it('says Someone in the closed rows whose closer’s name was erased, with the reason kept', async () => {
+    await open('closedUnnamed');
+    const p = within(panel());
+    expect(p.getByText('Done · Someone · 20:09')).toBeTruthy();
+    const declined = p.getByText('Declined · Someone · 20:11').closest('li') as HTMLElement;
+    expect(within(declined).getByText('Why: The band’s level is set by the couple.')).toBeTruthy();
+  });
+
+  it('says Someone in the focused notice when the closer’s name was erased', async () => {
+    await open('reqOther');
+    fireEvent.click(button('Closed first, the closer’s name erased') as HTMLElement);
+    const card = within(panel())
+      .getAllByText('Could the blind behind them come down a little?')[0]
+      ?.closest('li') as HTMLElement;
+    fireEvent.click(within(card).getByRole('button', { name: 'Done' }));
+    expect(document.activeElement?.textContent).toBe(
+      'Not closed. Someone closed this request at 20:23.',
+    );
+    expect(within(panel()).getByText('Done · Someone · 20:23')).toBeTruthy();
+  });
+
+  it('keeps the notice’s warning icon its own size, however long the words beside it (sc-215200)', () => {
+    const css = stylesheet(import.meta.dirname, 'serviceRoom.css');
+    expect(cssRule('.sr-notice > svg', css)).toContain('flex: none;');
   });
 
   it('refuses every request button offline', async () => {

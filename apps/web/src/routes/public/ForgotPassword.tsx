@@ -8,11 +8,13 @@ import { api } from '../../api.ts';
 import { AuthPage } from '../../components/AuthPage.tsx';
 import { FieldError } from '../../components/FieldError.tsx';
 import { ColumnBack, HaveAccount } from '../../components/Onboarding.tsx';
+import { PreviewResetPage } from '../../components/PreviewClosed.tsx';
 import { emailMessage, useFormChecks } from '../../formChecks.ts';
 import { dateLocale } from '../../i18n/index.ts';
 import { useStepFocus } from '../../stepFocus.ts';
 import { offField } from '../../offField.ts';
 import { useSessionState } from '../../session.ts';
+import { inPreview } from '../../sitePreview.ts';
 
 type Status =
   | { kind: 'asking' }
@@ -23,6 +25,10 @@ type Status =
 
 /** "Reset your password": an address in, and the same answer whether or not it has an account. */
 export function ForgotPassword() {
+  return inPreview() ? <PreviewResetPage /> : <ResetRequest />;
+}
+
+function ResetRequest() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();

@@ -98,15 +98,25 @@ port and `REDIS_PASSWORD`; this path does not set it.
 - **`SUPPORT_EMAIL`**: the address the "nobody can confirm this" screen names (sc-509),
   and the web client's own pages. Set explicitly in every environment, even when it is
   the default `support@soirely.com`.
-- **`MAIL_WEBHOOK_SECRET` and `MAIL_WEBHOOK_ALLOWED_RANGES`** (sc-4332): the
-  provider's published ranges, set beside the secret. The pre-flight refuses an item it
-  cannot read as an address or range, and any range, IPv4 or IPv6, that reaches an
-  address no internet caller comes from (sc-87247). A refused bounce never reaches the rate check,
-  so the rate alert cannot catch a wrong value: **after each deploy, send a test webhook
-  from the provider and confirm it is recorded.**
+- **`MAIL_EVENTS_TOPIC_ARN`, `MAIL_INBOUND_TOPIC_ARN` and
+  `MAIL_INBOUND_BUCKET`** (sc-218916): the SNS topics Amazon SES's reports
+  and guests' replies come from, and the bucket the replies wait in. None is a secret. The
+  pre-flight refuses a topic outside eu-west-1, but cannot tell a wrong topic from the right one, and a
+  refused bounce never reaches the rate check: **after each deploy that changes one, send to SES's
+  mailbox simulator and confirm the bounce is recorded** (`docs/ops/mail-credentials.md`).
 - **Billing** (`PADDLE_API_BASE`, `PADDLE_API_KEY`, `PADDLE_WEBHOOK_SECRET`,
   `PADDLE_CLIENT_TOKEN`, sc-159404): all four or none. On production the pre-flight refuses
   Paddle's sandbox and a half-set group; `docs/ops/billing-credentials.md` says who makes each.
+- **Paddle review preview** (sc-202137). With owner approval, set `PADDLE_REVIEW_PREVIEW=1` in
+  `deploy/.env` and deploy. This closes account creation and guest access (provider webhooks and
+  unsubscribe links keep working), restricts live API
+  access to the privately prepared accounts named by comma-separated UUIDs in
+  `PADDLE_REVIEW_ACCOUNT_IDS`, and adds `X-Robots-Tag: noindex` to HTML. Prepare those
+  accounts in their test workspace before enabling preview. Keep `PUBLIC_EUR_PRICES=0`
+  until the owner records REP27 clearance on sc-147994. Keep `PADDLE_CHECKOUT_ENABLED=0`
+  until the separate checkout gates on sc-127742 are met. With owner authorization, set
+  `PADDLE_REVIEW_PREVIEW=0` and deploy to reopen registration and remove the preview
+  indexing directive. Restore `1` and deploy to withdraw public access again.
 - **`ENTERPRISE_OFFER_LAST_START`** (sc-197107, sc-200199): the last start date of the
   Enterprise founding offer, shared by Pricing and the staff contract form. **Leave it empty
   in production until the owner says Soirely is released**, and set it to R + 90
@@ -123,8 +133,8 @@ port and `REDIS_PASSWORD`; this path does not set it.
 `DEPLOY_KIND=qa` in `deploy/.env` marks a deploy as QA (sc-127942); empty, the default, is
 production, and `deploy/preflight.sh` refuses any other value. A QA deploy:
 
-- **may leave these empty, which turns them off**: the mail webhook
-  (`MAIL_WEBHOOK_SECRET`, `MAIL_WEBHOOK_ALLOWED_RANGES`), storage, SMS, WhatsApp, Google
+- **may leave these empty, which turns them off**: the mail provider
+  (both `MAIL_…_TOPIC_ARN` and `MAIL_INBOUND_BUCKET`), storage, SMS, WhatsApp, Google
   sign-in, Apple sign-in, the assistant and billing (the four `PADDLE_` keys; the
   all-or-none rule is production's, and QA may hold sandbox values). The pre-flight names each one it found off.
   It also may leave `ADDRESS_API_KEY` (no address suggestions) and
@@ -176,13 +186,25 @@ down or its month is used up, the journal has every line.
   On a paid plan its pay-as-you-go budget is USD 0. Seer and every other paid add-on stay
   off. Its one user is the owner's alert address (sc-86645).
 
-**How each kind alerts.** The first email comes within 5 minutes of the first line. While
-lines of that kind keep coming, it repeats at most once an hour, or once a day for the two
-kinds marked so below, which last until a person pays or raises a limit. A kind that has
-had no email for its interval emails again within 5 minutes of its next line. Ops sets
-this as two issue alert rules, each emailing the organisation's user: _daily_, for issues
-whose message is one of the two daily lines, with the action interval at one day; _hourly_,
-for every other issue, at one hour. Both fire on any event of the issue.
+**How each kind alerts.** For the daily and hourly rules, the first email comes within
+5 minutes of the first line. While lines of that kind keep coming, it repeats at most
+once per action interval. After that interval, the next line emails within 5 minutes.
+Ops sets three issue alert rules, each emailing the owner.
+
+- **Daily** fires on any event for the two daily lines below, with an action interval of one day.
+- **Hourly** fires on any event for the remaining lines, with an action interval of one hour.
+  Exclude the daily lines and add a **message does not start with** filter for
+  `First paid subscription from a US organisation on`.
+- **First paid US subscription** uses the **A new issue is created** trigger, the
+  production `API_HOST` as its environment, and a **message starts with** filter for
+  `First paid subscription from a US organisation on`. Set the action to email the owner.
+  Events with the `first-us-subscription-payment` fingerprint share one issue, including retries.
+
+Before enabling production payments (sc-127564), inspect the saved rule settings and
+verify email delivery with a different message and fingerprint. Keep the first paid US
+subscription event out of the production project during testing. A test event with its
+fixed fingerprint would create the issue early, so the real payment could join that issue
+without triggering an email.
 
 | Story     | The line's message                                                                                                                                                                                                                                                                                                                                             | Alert                         |
 | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
@@ -194,8 +216,10 @@ for every other issue, at one hour. Both fire on any event of the issue.
 | sc-30204  | `The database backup of <date> failed: …`, `The database backup of <date> is … bytes, less than half of the previous one (…)`, `No database backup for <date> is in the bucket by 06:00 UTC` and `No database backup could be found for <date> by 06:00 UTC: …`, from the `backup` container                                                                   | within 5 minutes, then hourly |
 | sc-80876  | `Anthropic refused an assistant request: the workspace's monthly spend limit is reached.`                                                                                                                                                                                                                                                                      | within 5 minutes, then daily  |
 | sc-80876  | `Anthropic refused an assistant request: the organisation's monthly usage cap for its tier is reached.`                                                                                                                                                                                                                                                        | within 5 minutes, then hourly |
+| sc-80909  | `The assistant's spend today is far above normal.`, with the UTC day, its total and the seven-day mean in USD in its context, on every hourly run of `app:assistant-spend:check` while the day is above both figures (USD 100, and three times the mean of the seven days before)                                                                              | within 5 minutes, then hourly |
 | sc-150600 | `People in Nigeria on guest lists are at <count>; at 200 Soirely Ltd is of major importance to the NDPC (sc-127912).`, from `app:people-in-nigeria:count` every Monday at 08:00 UTC, at 150 or more distinct `+234` guest mobiles                                                                                                                              | within 5 minutes, then hourly |
 | sc-158866 | `Soirely has <organisations> organisations and <contracts> contracts in <country code>; [legal] reads its law before more are sold there (sc-127912).`, from `app:organisations-by-country:count` every Monday at 08:00 UTC, for a billing country outside `services/api/config/legal/countries-read.yaml` with 5 or more organisations or 1 or more contracts | within 5 minutes, then hourly |
+| sc-201645 | `First paid subscription from a US organisation on <YYYY-MM-DD> (UTC). See sc-201497.`                                                                                                                                                                                                                                                                         | Once on issue creation        |
 | —         | every other `critical` line, such as `Billing reconciliation: …` and `An organisation's storage is above twice its included amount: …`                                                                                                                                                                                                                         | within 5 minutes, then hourly |
 
 ### How long a log line is kept
@@ -329,40 +353,51 @@ RESTORE_KEY=… RESTORE_SECRET=… deploy/restore.sh <YYYY-MM-DD> <identity file
 3. Drops the database and restores the backup into a new one.
 4. Runs the migrations, then `app:replay-deletions`, then every `app:prune-*` and `app:erase-*` in
    `services/api/config/crontab`, read from the API image about to serve, so nothing whose window has closed
-   (sc-3592, sc-68) and no guest or staff contact whose erasure is due is served again. Then
-   `app:replay-guest-erasures`.
+   (sc-3592, sc-68), no guest or staff contact whose erasure is due and no audit entry past its 365 days
+   (sc-206776) is served again. Then
+   `app:replay-guest-erasures` and `app:replay-staffing-erasures`.
 5. Starts what it stopped and waits for every health check.
 
 A step that fails stops the script with the API still closed, and says so. An entry under
-`deletions/` or `guest-erasures/` that `app:replay-deletions` or `app:replay-guest-erasures`
+`deletions/`, `guest-erasures/` or `staffing-erasures/` that its replay
 cannot read (not JSON, or a field missing or of the wrong kind) stops step 4: the replay reads
 its whole record first, logs every such entry by its full key, replays nothing from that record,
 and exits non-zero, so the API stays closed until a person has looked at each named entry and
 the restore is run again (sc-159352).
 
 The record of deletions and erasures is kept in the private bucket, outside the database. It
-holds ids and times only, never a name or a contact. Only a restore replays it; the scheduler
+holds ids and times, and each event's total hours worked where the run kept it, never a name
+or a contact. Only a restore replays it; the scheduler
 does not. An entry under `deletions/` is kept 40 days, so none goes before the last backup it
 covers, and `app:prune-deletion-records` discards it then, every night. One under
 `guest-erasures/` is kept 40 days too, and `app:prune-erasure-records` discards it, every
-night. An entry either discard cannot read cannot be dated, so it is left where it is and
+night, as `app:prune-staffing-records` does one under `staffing-erasures/`. An entry either discard cannot read cannot be dated, so it is left where it is and
 logged by its key at error level, and the rest are discarded as usual. It covers:
 
-| What                                                               | Under             | Step 4 replays it with      |
-| ------------------------------------------------------------------ | ----------------- | --------------------------- |
-| An organisation deleted in **Settings** > **Organisation** (sc-68) | `deletions/`      | `app:replay-deletions`      |
-| An organisation Soirely closed (sc-156089)                         | `deletions/`      | `app:replay-deletions`      |
-| An event deleted with **Delete event…** (sc-3592)                  | `deletions/`      | `app:replay-deletions`      |
-| An enquiry an Owner or Admin deleted (sc-31235)                    | `deletions/`      | `app:replay-deletions`      |
-| A guest taken off a list (sc-3774)                                 | `deletions/`      | `app:replay-deletions`      |
-| A companion removed by editing their guest (sc-156285)             | `deletions/`      | `app:replay-deletions`      |
-| A guest erased on request or by retention (sc-30193, sc-30194)     | `guest-erasures/` | `app:replay-guest-erasures` |
+| What                                                               | Under                | Step 4 replays it with         |
+| ------------------------------------------------------------------ | -------------------- | ------------------------------ |
+| An organisation deleted in **Settings** > **Organisation** (sc-68) | `deletions/`         | `app:replay-deletions`         |
+| An organisation Soirely closed (sc-156089)                         | `deletions/`         | `app:replay-deletions`         |
+| An event deleted with **Delete event…** (sc-3592)                  | `deletions/`         | `app:replay-deletions`         |
+| An enquiry an Owner or Admin deleted (sc-31235)                    | `deletions/`         | `app:replay-deletions`         |
+| A guest taken off a list (sc-3774)                                 | `deletions/`         | `app:replay-deletions`         |
+| A companion removed by editing their guest (sc-156285)             | `deletions/`         | `app:replay-deletions`         |
+| A team invitation erased unaccepted, with its emails (sc-206888)   | `deletions/`         | `app:replay-deletions`         |
+| A worker taken off an event's staff list (sc-207430)               | `deletions/`         | `app:replay-deletions`         |
+| An **Export all data** archive once downloaded (sc-209171)         | `deletions/`         | `app:replay-deletions`         |
+| A guest's **Export their data** ZIP once downloaded (sc-218116)    | `deletions/`         | `app:replay-deletions`         |
+| A guest erased on request or by retention (sc-30193, sc-30194)     | `guest-erasures/`    | `app:replay-guest-erasures`    |
+| An event's staffing, service or door names (sc-210692)             | `staffing-erasures/` | `app:replay-staffing-erasures` |
 
 `app:replay-deletions` (sc-156088) leaves each thing as its latest entry says it stood. An
 organisation, an event or a guest is deleted again at its original time, so its restore
 deadline, its purge and its erasure are the ones it had. One that support restored, or a host
 put back with Undo, stays put back, which is why the replay runs before any prune. An entry
 for something the backup does not hold is skipped.
+
+`app:replay-guest-erasures` also ends every **Export their data** ZIP covering a guest it erases
+(sc-218116), so its link is refused before the API reopens. Its file goes at the next
+`app:prune-prepared-exports`.
 
 A deletion reaches the bucket as soon as it has been answered. One the bucket refused waits in
 `unsent_deletions`, and the scheduler tries it again every five minutes
@@ -396,6 +431,30 @@ RESTORE_KEY=… RESTORE_SECRET=… RESTORE_PROJECT=soirely-qa RESTORE_COMPOSE_FI
 ```
 
 The identity file must be under a path Docker can mount (on Docker Desktop, not `/tmp`).
+
+A QA stack on the shared Postgres (`soirely-shared`) has no `postgres` service of its own, so
+the commands above do not fit it: `deploy/restore.sh` closes the API and then fails at
+"Replacing the database", where it runs `compose exec postgres`, and the API stays closed.
+Nothing is restored into the shared database. Rehearse on such a stack with a rendered
+compose file that gives the project a throwaway `postgres`, and name it in `RESTORE_COMPOSE_FILE`:
+
+1. Render from the base file only, `docker compose -p <project> -f compose.yaml config`. Without
+   `-f compose.yaml` the stack's `.env` adds the shared-stack file, which keeps the services on
+   the `soirely-shared-testers` network, where the shared server also answers to `postgres`.
+2. In the rendered file change `DATABASE_URL` on every service that has one (`api`,
+   `notification-worker`, `service-heartbeat`, and `scheduler` if its profile is on): the restore
+   starts each it finds again at the end. The host stays `postgres`; the user, password and
+   database become the rendered `postgres` service's `POSTGRES_USER`, `POSTGRES_PASSWORD` and
+   `POSTGRES_DB` (the throwaway is made with those, `soirely` by default), not the shared
+   stack's `soirely_<name>` ones, or the migrations cannot sign in. Give the `postgres` volume a throwaway name too.
+3. Take the backup from the shared server first: run `backup.sh` as
+   usual with a second network, `--network soirely-shared-testers`, added to the project's own
+   (which reaches `storage`), and with PGUSER, PGPASSWORD and PGDATABASE from the stack's
+   `DATABASE_URL`. `bucket.sh` keeps the one network. Then start the throwaway with
+   `docker compose -p <project> -f <rendered file> up -d --wait postgres`; `restore.sh` does not.
+4. Afterwards remove the throwaway `postgres` container first, so the name `postgres` has one
+   server behind it, then put the stack back with a plain `docker compose up -d`, then remove the
+   throwaway volume.
 
 ## Writing the scripts
 

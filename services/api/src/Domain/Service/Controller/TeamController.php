@@ -6,6 +6,7 @@ namespace App\Domain\Service\Controller;
 
 use App\Domain\Service\Team\TeamBoard;
 use App\Domain\Service\Team\TeamMoves;
+use App\Domain\Staff\Erasure\StaffingWrite;
 use App\Domain\Staff\Station\StationPlan;
 use App\Entity\Event;
 use App\Entity\StaffMember;
@@ -49,6 +50,7 @@ final readonly class TeamController
 
     /** `seen` is the person's stations as Team showed them; `instead` is false for As well, and left out for someone on no station. Answers Team as it is now. */
     #[Route('/api/events/{eventId}/service/team/moves', name: 'service_team_move', methods: ['POST'])]
+    #[StaffingWrite]
     #[InEvent(Permission::ServiceManage)]
     public function move(Request $request, string $eventId): JsonResponse
     {

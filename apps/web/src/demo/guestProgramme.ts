@@ -206,7 +206,7 @@ export function showsPlaces(items: readonly GuestItem[]): boolean {
 }
 
 /** A start past midnight carries its weekday, since it sits under the event day before, as on the Schedule page. */
-export function timeText(one: GuestItem, locale: string): string {
+export function timeText(one: Pick<GuestItem, 'startsAt' | 'day'>, locale: string): string {
   const time = writtenTime(one.startsAt, locale);
 
   if (one.startsAt.slice(0, 10) === one.day) return time;

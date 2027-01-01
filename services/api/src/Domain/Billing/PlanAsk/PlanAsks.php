@@ -66,7 +66,7 @@ final readonly class PlanAsks
             $plan = $unlocked ? null : $this->planFeatures->availableOn($organisationId, $feature);
 
             return null === $plan ? null : function (User $owner, string $address) use ($organisation, $by, $feature, $plan): void {
-                $this->planAskMailer->aboutFeature($owner, $address, $organisation, $by->getName(), $feature, $plan);
+                $this->planAskMailer->aboutFeature($owner, $address, $organisation, $by, $feature, $plan);
             };
         });
     }
@@ -125,7 +125,7 @@ final readonly class PlanAsks
     private function asker(Organisation $organisation, User $by): AskedBy
     {
         if (null !== $this->membershipDirectory->grantsIn($by, $organisation->getId())) {
-            return AskedBy::member($by->getName());
+            return AskedBy::member($by);
         }
 
         foreach ($by->getEmailAddresses() as $address) {
@@ -136,7 +136,7 @@ final readonly class PlanAsks
             $invitation = $this->invitationRepository->findPending($organisation, $address->getAddress());
 
             if (null !== $invitation && InvitationStatus::Pending === $invitation->getStatusAt($this->clock->now())) {
-                return AskedBy::invitee($invitation->getEmail());
+                return AskedBy::invitee($by, $invitation->getEmail());
             }
         }
 

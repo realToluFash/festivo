@@ -23,6 +23,8 @@ use App\Entity\User;
 use App\Enum\ItemState;
 use App\Enum\OwedReason;
 use App\Enum\PlateStage;
+use App\Repository\SeatingPlanRepository;
+use App\Repository\SeatingSectionRepository;
 use App\Repository\ServiceFiringRepository;
 use App\Repository\ServiceItemRepository;
 use App\Repository\ServicePlateRepository;
@@ -40,7 +42,7 @@ use Symfony\Component\Uid\Uuid;
 /**
  * @phpstan-type SectionFigures array{section: SeatingSection, people: list<StaffMember>, due: int, served: int, toServe: int, onTray: int}
  * @phpstan-type KitchenItem array{key: string, name: ?string, stop: ?array{id: string, name: string}, people: list<string>, state: ItemState, readyIn: ?int, waiting: int, heldUpMinutes: ?int, course: ?array{id: string, name: string}, runOut: ?array{at: string, by: ?array{id: string, name: string}}}
- * @phpstan-type Figures array{course: MenuCourse, counts: array{due: int, served: int, onTray: int, kitchen: int, choice: int, toServe: int, notHere: int}, sections: list<SectionFigures>, kitchen: list<KitchenItem>, trays: list<ServiceTray>, plates: list<ServicePlate>, alerts: list<array<string, mixed>>, accountOf: Closure(StaffMember): ?User, nameOf: Closure(User): string}
+ * @phpstan-type Figures array{course: MenuCourse, counts: array{due: int, served: int, onTray: int, kitchen: int, choice: int, toServe: int, notHere: int}, sections: list<SectionFigures>, kitchen: list<KitchenItem>, trays: list<ServiceTray>, plates: list<ServicePlate>, alerts: list<array<string, mixed>>, accountOf: Closure(StaffMember): ?User, nameOf: Closure(?User): string}
  */
 final readonly class CourseFigures
 {
@@ -51,6 +53,8 @@ final readonly class CourseFigures
         private ServingTables $servingTables,
         private ServingStationsInterface $servingStations,
         private ServiceTables $serviceTables,
+        private SeatingPlanRepository $seatingPlanRepository,
+        private SeatingSectionRepository $seatingSectionRepository,
         private ServicePlateRepository $servicePlateRepository,
         private ServiceItemRepository $serviceItemRepository,
         private ServiceTrayRepository $serviceTrayRepository,
@@ -126,8 +130,13 @@ final readonly class CourseFigures
             ++$counts[$status];
         }
 
+        $plan = $this->seatingPlanRepository->findOneForEvent($event);
         $sections = [];
         $toServeSince = [];
+
+        foreach (null === $plan ? [] : $this->seatingSectionRepository->findInPlan($plan) as $section) {
+            $sections[$section->getId()->toRfc4122()] = ['section' => $section, 'people' => $this->serviceTables->onSection($section), 'due' => 0, 'served' => 0, 'toServe' => 0, 'onTray' => 0];
+        }
 
         foreach ($tables as $table) {
             if (null === $table->section) {
@@ -135,7 +144,6 @@ final readonly class CourseFigures
             }
 
             $sectionId = $table->section->getId()->toRfc4122();
-            $sections[$sectionId] ??= ['section' => $table->section, 'people' => $this->serviceTables->onSection($table->section), 'due' => 0, 'served' => 0, 'toServe' => 0, 'onTray' => 0];
 
             foreach ($table->guests as $at) {
                 $id = $at['guest']->getId()->toRfc4122();
@@ -282,14 +290,13 @@ final readonly class CourseFigures
             $pause = $tray->pausedSince();
 
             if (null !== $pause) {
-                $by = $tray->getWaiter()->getId()->toRfc4122() === $pause['by'] ? $tray->getWaiter() : $this->userRepository->find(Uuid::fromString($pause['by']));
                 $alerts[] = [
                     'kind' => 'paused',
                     'id' => 'paused:' . $tray->getId()->toRfc4122(),
                     'table' => $tray->getTableKey(),
                     'tray' => $tray->getId()->toRfc4122(),
-                    'waiter' => ['id' => $tray->getWaiter()->getId()->toRfc4122(), 'name' => $nameOf($tray->getWaiter())],
-                    'pausedBy' => ['id' => $pause['by'], 'name' => null === $by ? '' : $nameOf($by)],
+                    'waiter' => TrayRead::waiter($tray, $nameOf),
+                    'pausedBy' => $this->trayRead->stepBy($tray, $pause, $nameOf),
                     'since' => new DateTimeImmutable($pause['at']),
                 ];
             }
@@ -309,15 +316,15 @@ final readonly class CourseFigures
     }
 
     /**
-     * @param Closure(User): string $nameOf
+     * @param Closure(?User): string $nameOf
      *
      * @return ?array{id: string, name: string}
      */
-    private function named(string $userId, Closure $nameOf): ?array
+    private function named(?string $userId, Closure $nameOf): ?array
     {
-        $user = $this->userRepository->find(Uuid::fromString($userId));
+        $user = null === $userId ? null : $this->userRepository->find(Uuid::fromString($userId));
 
-        return null === $user ? null : ['id' => $userId, 'name' => $nameOf($user)];
+        return TrayRead::kept($userId, $user, $nameOf);
     }
 
     /**

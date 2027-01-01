@@ -9,13 +9,13 @@ FROM dunglas/frankenphp:1.13.4-php8.4.27 AS base
 # the extension without naming what wanted it.
 RUN install-php-extensions \
     bcmath \
-    imagick \
+    imagick-3.8.1 \
     pdo_pgsql \
     intl \
     opcache \
     pcntl \
-    redis \
-    zip
+    redis-6.3.0 \
+    zip-1.22.8
 
 # PHP otherwise sends X-Powered-By: PHP/<patch release> on every response, and
 # an exact release tells a prober which advisories apply. Set in base so the
@@ -31,6 +31,11 @@ RUN echo 'memory_limit = ${PHP_MEMORY_LIMIT}' >> "$PHP_INI_DIR/conf.d/zz-soirely
 # 25 seconds from there (App\Pdf\Deadline, sc-144347): a container short of CPU
 # kept requests waiting a second or more before PHP's own clock started.
 ENV CADDY_SERVER_EXTRA_DIRECTIVES="request_header X-Request-Start {time.now.unix_ms}"
+
+# Caddy cuts off a response whose reader stalls for a minute, which ended a paused
+# export download part way (sc-209171). Bounded, since each one holds a PHP thread.
+COPY docker/caddy/options.caddyfile /etc/frankenphp/options.caddyfile
+ENV CADDY_GLOBAL_OPTIONS="import /etc/frankenphp/options.caddyfile"
 
 # WeasyPrint makes the kitchen sheet's PDF (sc-3911, sc-5821). trixie packages
 # 62.3 and the sheet needs at least 63, so it comes from PyPI at the versions in

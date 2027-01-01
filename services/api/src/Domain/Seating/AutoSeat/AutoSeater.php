@@ -81,7 +81,7 @@ final readonly class AutoSeater
             $proposal = new SeatProposal(
                 $event,
                 $plan,
-                $by->getName(),
+                $by,
                 $this->clock->now(),
                 $proposed['left'],
                 Dict\from_entries(Vec\map($tables, static fn (SeatingTable $table): array => [$table->getId()->toRfc4122(), ProposalReader::stamp($table, $assignments)])),

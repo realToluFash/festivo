@@ -50,6 +50,7 @@ jobs:
       render: ${{ steps.filter.outputs.render }}
       web: ${{ steps.filter.outputs.web }}
       mobile: ${{ steps.filter.outputs.mobile }}
+      guest: ${{ steps.filter.outputs.guest }}
       packages: ${{ steps.filter.outputs.packages }}
       everything: ${{ steps.filter.outputs.everything }}
     steps:
@@ -635,6 +636,30 @@ jobs:
         working-directory: apps/mobile
         run: npx expo export --platform web --output-dir dist
 
+  # ── The guests' own app ─────────────────────────────────────────────────────
+  guest:
+    name: Guest
+    needs: changes
+    if: needs.changes.outputs.guest == 'true' || needs.changes.outputs.everything == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Generate typed routes
+        working-directory: apps/guest
+        run: |
+          npx expo customize tsconfig.json
+          test -f .expo/types/router.d.ts || { echo "::error::typed routes were not generated"; exit 1; }
+      - run: npm run typecheck --workspace @soirely/guest
+      - run: npm run test --workspace @soirely/guest -- --reporter=verbose
+      - name: Bundle
+        working-directory: apps/guest
+        run: npx expo export --platform web --output-dir dist
+
   # The Kotlin unit tests of the app's native modules. Prebuild generates the
   # android/ project that links the modules; Gradle then runs their JVM tests,
   # so a failing case or a test that no longer compiles fails this job.
@@ -667,7 +692,7 @@ jobs:
         run: npx expo prebuild --platform android --no-install --clean
       - name: Module unit tests
         working-directory: apps/mobile/android
-        run: ./gradlew :screen-reader-focus:testDebugUnitTest :escape-as-back:testDebugUnitTest :sheet-drag-guard:testDebugUnitTest :offline-band-guard:testDebugUnitTest --no-daemon --max-workers=4
+        run: ./gradlew :screen-reader-focus:testDebugUnitTest :escape-as-back:testDebugUnitTest :sheet-drag-guard:testDebugUnitTest :offline-band-guard:testDebugUnitTest :seating-plan-hold:testDebugUnitTest :requests-at-once:testDebugUnitTest :turn-hold:testDebugUnitTest :door-link:testDebugUnitTest --no-daemon --max-workers=4
 
   # ── The shared packages ─────────────────────────────────────────────────────
   packages:
@@ -761,7 +786,19 @@ jobs:
     name: All checks
     if: always()
     needs:
-      [changes, lint, api, api-checks, render, web, web-tests, mobile, mobile-android, packages]
+      [
+        changes,
+        lint,
+        api,
+        api-checks,
+        render,
+        web,
+        web-tests,
+        mobile,
+        mobile-android,
+        guest,
+        packages,
+      ]
     runs-on: ubuntu-latest
     steps:
       - name: Fail if any check that ran did not pass

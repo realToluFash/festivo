@@ -50,14 +50,24 @@
 
 /* The web's own offline band, under the bar rather than bled into a shell, with check-in's 17 px. */
 .ci-band.offline-band {
+  flex-wrap: wrap;
+  row-gap: 0;
   margin: 0;
   padding: var(--spaceXxs) var(--spaceXl);
 }
 
+/* The words ask for their longest word; when Try again does not fit beside that, it wraps under them (sc-222104). */
 .ci-band .offline-band-words {
+  flex: 9999 1 auto;
+  width: min-content;
   padding-block: calc((var(--sizeHit) - 24px) / 2);
   font-size: 17px;
   line-height: 24px;
+}
+
+/* On the span itself: styles.css lets every span break anywhere, which would make its longest word one letter. */
+.ci-band .offline-band-words span {
+  overflow-wrap: break-word;
 }
 
 .ci-band .offline-band-retry {
@@ -154,6 +164,10 @@
   outline: none;
 }
 
+.ci-field input::-webkit-search-cancel-button {
+  display: none;
+}
+
 .ci-field:focus-within {
   outline: 2px solid var(--colorAccent);
   outline-offset: 2px;
@@ -177,6 +191,7 @@
 
 .ci-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--spaceLg);
   padding: var(--spaceLg) 0;
@@ -202,17 +217,20 @@
   background: var(--colorInset);
 }
 
+/* The words ask for their longest word and never less than 120px; when the button does not fit beside that, it wraps under them (sc-216306). */
 .ci-who {
   display: flex;
-  flex: 1;
+  flex: 9999 1 auto;
   flex-direction: column;
   gap: 2px;
-  min-width: 0;
+  box-sizing: border-box;
+  width: min-content;
+  min-width: min(120px, 100%);
 }
 
 .ci-name {
   font-weight: 600;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .ci-seat {
@@ -227,6 +245,11 @@
   display: flex;
   align-items: center;
   gap: var(--spaceXs);
+}
+
+.ci-line {
+  min-width: 0;
+  overflow-wrap: break-word;
 }
 
 .ci-reply {
@@ -273,6 +296,11 @@
   color: var(--colorInk);
 }
 
+.ci-row > .ci-primary,
+.ci-row > .ci-secondary {
+  flex: 1 1 auto;
+}
+
 .ci-none,
 .ci-amber {
   display: flex;
@@ -302,7 +330,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--spaceLg);
-  max-height: calc(100vh - 48px);
+  max-height: calc(100dvh - 48px);
   overflow-y: auto;
   box-sizing: border-box;
   padding: var(--spaceSm) var(--spaceXl) var(--space3xl);

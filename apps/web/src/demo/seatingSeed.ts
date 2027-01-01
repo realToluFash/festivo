@@ -137,6 +137,7 @@ import {
   say as sayLayout,
   sampleLayouts,
 } from './seatingLayouts.ts';
+import type { Floor } from './floorPlan.ts';
 import type { SeatAssist } from './seatAssist.ts';
 import { NOT_SHARED, SHARE_STATES, type Share, isShareState, shareOf } from './shareTables.ts';
 import {
@@ -151,6 +152,9 @@ import {
   tooBig,
   withMoved,
 } from './selection.ts';
+import type { GuestsBeyond, SeatMove } from './seatListPlan.ts';
+import { listSeedOf } from './seatListSample.ts';
+import { isListSeatingState } from './seatListStates.ts';
 
 const NGOZI: Person = { name: 'Ngozi Eze', initials: 'NE', tone: 1, viewer: false };
 /** Four colleagues on Table 3, beside the five on Table 4 at a desk, and four on Table 6, below it, so full cards meet side by side and row above row (sc-138508). */
@@ -222,6 +226,8 @@ export interface Bar {
   at?: 'floor';
   /** sc-5029: this Undo is the room history's latest step, not a seating's own one-step Undo. */
   room?: true;
+  /** sc-214481: the whole list's result or its Undo, focused as Seating opens; many names scroll inside it. */
+  list?: true;
 }
 
 export interface FieldSeed {
@@ -248,7 +254,8 @@ export type Asking =
   | { kind: 'deletePlan' }
   | { kind: 'deleteItems'; ids: string[] }
   | { kind: 'deleteSection'; id: string }
-  | { kind: 'deleteLayout'; id: string };
+  | { kind: 'deleteLayout'; id: string }
+  | { kind: 'clearProposal' };
 
 export interface Camera {
   s: number;
@@ -313,6 +320,10 @@ export interface Ui {
     stale?: boolean;
     auto?: AutoSeat;
     assist?: SeatAssist | null | undefined;
+    /** sc-214481: everyone one list seated, so Undo puts back whoever it can. */
+    list?: readonly SeatMove[] | undefined;
+    /** sc-3996: the rows one Accept added, so Undo removes those alone and proposes them again. */
+    floor?: readonly string[] | undefined;
   } | null;
   tablesSection: string | null;
   listTab: ListTab | null;
@@ -321,6 +332,8 @@ export interface Ui {
   spoken: string;
   colleague: { id: string; at: Point } | null;
   joining: Person | null;
+  /** Whoever joins leaves again (sc-222875). */
+  leaves: boolean;
   contest: { id: string; at: Point; by: string } | null;
   paper: Paper | null;
   start: {
@@ -343,10 +356,16 @@ export interface Ui {
   auto: AutoSeat;
   /** sc-3993: the assistant's seating proposal, the asker's own; its chairs are marked on the plan and stamped in `auto`. */
   assist?: SeatAssist | null | undefined;
+  /** sc-214481: guests a pasted list can name whom neither the plan nor Without a seat shows. */
+  beyond?: GuestsBeyond | undefined;
+  /** sc-3996: the room proposed from a floor plan, the asker's own; dashed on the plan until accepted. */
+  floor?: Floor | null | undefined;
   /** sc-1364: the host's notes on who sits together and who not at the same table. */
   notes: Notes;
   /** sc-4010: the guest list's access needs, checked against the room's features. */
   needs: Needs;
+  /** sc-202198: each person's Access, Other as they entered it, by the name the room shows. The response leaves it out without Guests: Manage. */
+  requests: Readonly<Record<string, string>>;
   rf: RoomUi;
   /** sc-4718: the organisation's layouts, saved from a plan's room and started from on an event with none. */
   lay: LayoutUi;
@@ -422,10 +441,12 @@ export function freshUi(): Ui {
     tablesSection: null,
     listTab: null,
     listOpen: null,
+    requests: {},
     focus: null,
     spoken: '',
     colleague: null,
     joining: null,
+    leaves: false,
     contest: null,
     paper: null,
     start: { name: 'Main hall', width: '24', length: '', errors: {} },
@@ -579,6 +600,39 @@ export function pickWords(party: Party): string {
 
 const NEW_SPOT: Point = [1200, 1440];
 
+function shapeWords(kind: Kind): string {
+  return {
+    round: 'round table',
+    rect: 'rectangular table',
+    head: 'head table',
+    cocktail: 'cocktail table',
+    row: 'row',
+    single: 'seat',
+  }[kind];
+}
+
+/** The placing bar's line: the grid is named only while Snap to grid is on (sc-215443). */
+export function placingWords(kind: Kind, snap: boolean): string {
+  return say(snap ? SW.placing : SW.placingFree, { shape: shapeWords(kind) });
+}
+
+export function addedWords(item: Item): string {
+  return item.kind === 'row'
+    ? say(SW.rowAdded, { label: item.label ?? '', n: item.chairs.length })
+    : say(SW.added, { name: item.name });
+}
+
+/** Snap to grid turned over: a placing bar that is showing changes its line with it, and placing carries on. */
+export function snapTurned(ui: Ui): Ui {
+  const snap = !ui.snap;
+  const bar =
+    ui.placing != null && ui.bar?.does === 'placing'
+      ? { ...ui.bar, words: placingWords(ui.placing.kind, snap) }
+      : ui.bar;
+
+  return { ...ui, snap, bar };
+}
+
 /** Each `?state=` as the boards draw it (seating-a-spec.md §6). */
 export function seedOf(state: SeatingState | null): Ui {
   const ui = freshUi();
@@ -586,6 +640,7 @@ export function seedOf(state: SeatingState | null): Ui {
   const at = (s: number, cx: number, cy: number) => ({ s, cx, cy });
 
   if (isAutoState(state)) return autoSeedOf(ui, state);
+  if (isListSeatingState(state)) return listSeedOf(state);
   if (isNoteState(state)) return notesSeedOf(ui, state);
   if (isFeatureState(state)) return featureSeedOf(ui, state);
   if (isLayoutState(state)) return layoutSeedOf(ui, state);
@@ -612,11 +667,13 @@ export function seedOf(state: SeatingState | null): Ui {
     case 'planWide':
     case 'planTall':
     case 'planNarrow':
+    case 'planSlim':
     case 'planLongRoom': {
       const room = {
         planWide: { ...ROOM, w: 4000 },
         planTall: { ...ROOM, w: 1800, l: 2400 },
         planNarrow: { ...ROOM, w: 1000, l: 3000 },
+        planSlim: { ...ROOM, w: 1200, l: 2000 },
         planLongRoom: { ...ROOM, name: 'The Grand Ballroom, North Wing' },
       }[state];
       const items = plan.items.filter((item) => item.x + 150 <= room.w && item.y + 150 <= room.l);
@@ -629,6 +686,8 @@ export function seedOf(state: SeatingState | null): Ui {
     }
     case 'presenceOne':
       return { ...ui, people: [], joining: PRIYA };
+    case 'presenceComesGoes':
+      return { ...ui, people: [], joining: PRIYA, leaves: true };
     case 'noPlan':
       return { ...ui, plan: { room: null, items: [], sections: [] }, people: [] };
     case 'startBlank':
@@ -836,8 +895,10 @@ export function seedOf(state: SeatingState | null): Ui {
         ...ui,
         placing: { kind: 'round', another: true },
         ghost: newAt(plan, 'round', NEW_SPOT, 'placing'),
-        bar: { kind: 'tint', words: say(SW.placing, { shape: 'round table' }), does: 'placing' },
+        bar: { kind: 'tint', words: placingWords('round', ui.snap), does: 'placing' },
       };
+    case 'placingFree':
+      return snapTurned(seedOf('placing'));
     case 'placed': {
       const item = newAt(plan, 'round', NEW_SPOT, 't11');
 
@@ -1613,6 +1674,57 @@ export function seedOf(state: SeatingState | null): Ui {
         },
       };
     }
+    case 'accessPicked':
+      return accessPicked(ui, ACCESS_REQUESTS);
+    case 'accessLong':
+      return accessPicked(ui, LONG_REQUESTS);
+    case 'accessPickedOne':
+      return accessPicked(ui, { [COMPANION]: ACCESS_REQUESTS[COMPANION] ?? '' });
+    case 'accessPickedNone':
+    case 'accessNoGuests':
+      return accessPicked(ui, {});
+    case 'accessNone':
+      return { ...picking(ui, 'lucia'), requests: ACCESS_REQUESTS };
+    case 'accessCompanion': {
+      const kwame = ui.tray.find((one) => one.id === 'kwame');
+      if (kwame == null) return { ...ui, tab: 'seat' };
+      const { first, rest } = splitFirst(kwame);
+      const next = seated(
+        plan,
+        [first, ...ui.tray.filter((one) => one !== kwame)],
+        first.id,
+        't10',
+      );
+      const left = {
+        ...ui,
+        plan: next.plan,
+        tray: [...(rest == null ? [] : [rest]), ...next.tray],
+      };
+
+      return { ...picking(left, 'kwame'), requests: ACCESS_REQUESTS };
+    }
+    case 'accessTable':
+      return accessSeated(ui, ACCESS_REQUESTS, ['t10', 1], ['t10', 2]);
+    case 'accessRow':
+      return accessSeated(ui, ACCESS_REQUESTS, ['rowA', 5], ['rowA', 6]);
+    case 'accessSeat':
+      return accessSeated(ui, ACCESS_REQUESTS, ['t10', 1], ['door', 1]);
+    case 'accessFloor':
+      return {
+        ...accessSeated(ui, ACCESS_REQUESTS, ['t10', 1], ['t10', 2]),
+        view: 'plan',
+        listTab: null,
+        listOpen: null,
+        chosen: ['t10'],
+      };
+    case 'accessLongSeated':
+      return accessSeated(ui, LONG_REQUESTS, ['t10', 1], ['t10', 2]);
+    case 'accessReadOnly':
+      return {
+        ...accessSeated(ui, ACCESS_REQUESTS, ['t10', 1], ['t10', 2]),
+        readOnly: true,
+        people: [YOU, PRIYA],
+      };
     case 'list':
       return { ...ui, tab: 'seat', view: 'list' };
     case 'listOpen':
@@ -1930,6 +2042,68 @@ function nobodySeated(ui: Ui): Pick<Ui, 'plan' | 'tray'> {
       })),
     },
     tray: [...ui.tray, ...freed],
+  };
+}
+
+const COMPANION = say(SW.guestOf, { name: 'Kwame Mensah' });
+const ACCESS_REQUESTS = {
+  'Kwame Mensah': 'A chair with arms, and room beside it for crutches',
+  [COMPANION]: 'Lip-reads, so a seat facing the speeches',
+};
+/** 100 characters, the most Access, Other takes. */
+const LONG_REQUESTS = {
+  ...ACCESS_REQUESTS,
+  'Kwame Mensah':
+    'Walks with a frame: a clear path from the door and a firm chair with arms that does not fold, please',
+};
+
+function picking(ui: Ui, id: string): Ui {
+  const party = ui.tray.find((one) => one.id === id);
+
+  return party == null
+    ? ui
+    : {
+        ...ui,
+        tab: 'seat',
+        picked: id,
+        bar: { kind: 'tint', words: pickWords(party), does: 'pick' },
+      };
+}
+
+const accessPicked = (ui: Ui, requests: Ui['requests']): Ui => ({
+  ...picking(ui, 'kwame'),
+  requests,
+});
+
+/** sc-202198: Kwame Mensah and his unnamed companion seated, the List on All with the companion's own table, row or seat open. */
+function accessSeated(
+  ui: Ui,
+  requests: Ui['requests'],
+  lead: readonly [string, number],
+  companion: readonly [string, number],
+): Ui {
+  const takes = (item: Item, [id, at]: readonly [string, number], who: Chair): Item =>
+    item.id !== id
+      ? item
+      : { ...item, chairs: item.chairs.map((chair, index) => (index === at - 1 ? who : chair)) };
+  const items = ui.plan.items.map((item) =>
+    takes(takes(item, lead, { state: 'taken', who: 'Kwame Mensah', party: 'kwame' }), companion, {
+      state: 'taken',
+      who: COMPANION,
+      party: 'kwame',
+      unnamed: true,
+    }),
+  );
+
+  return {
+    ...ui,
+    tab: 'seat',
+    view: 'list',
+    listTab: 'all',
+    listOpen: companion[0],
+    plan: { ...ui.plan, items },
+    tray: ui.tray.filter((party) => party.id !== 'kwame'),
+    requests,
   };
 }
 

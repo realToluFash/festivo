@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Domain\Organisation\Handover\ResponsibleFields;
+use App\Entity\AccountDeletion;
+use App\Entity\AppleAuthorisation;
 use App\Entity\AuditExport;
 use App\Entity\BudgetShareLink;
 use App\Entity\BudgetTemplate;
@@ -29,6 +31,7 @@ use App\Entity\GuestDataHold;
 use App\Entity\GuestErasure;
 use App\Entity\GuestImport;
 use App\Entity\GuestMessage;
+use App\Entity\GuestMessageClosedAttempt;
 use App\Entity\GuestMessageTold;
 use App\Entity\GuestReplyLook;
 use App\Entity\GuestRequest;
@@ -36,6 +39,7 @@ use App\Entity\GuestWhatsAppConsent;
 use App\Entity\Invitation;
 use App\Entity\JoinOfferDismissal;
 use App\Entity\KitchenCopy;
+use App\Entity\KitchenCopyClosedAttempt;
 use App\Entity\KnownDevice;
 use App\Entity\MealAnswer;
 use App\Entity\Membership;
@@ -62,6 +66,7 @@ use App\Entity\SchedulePress;
 use App\Entity\SeatingArrangementSave;
 use App\Entity\SeatingFeature;
 use App\Entity\SeatingLayout;
+use App\Entity\SeatingListSave;
 use App\Entity\SeatingPlan;
 use App\Entity\SeatingRow;
 use App\Entity\SeatingSeat;
@@ -79,6 +84,8 @@ use App\Entity\ServiceTray;
 use App\Entity\SignInProof;
 use App\Entity\SsoAttempt;
 use App\Entity\SsoHandoff;
+use App\Entity\SsoProvider;
+use App\Entity\StaffBatch;
 use App\Entity\StaffLinkText;
 use App\Entity\StaffMember;
 use App\Entity\StaffRate;
@@ -118,6 +125,8 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
 
     /** Every other field naming a person, and why it is not work a departing member hands over. */
     private const array NOT_WORK = [
+        AccountDeletion::class . '::user' => self::ACCOUNT,
+        AppleAuthorisation::class . '::user' => self::ACCOUNT,
         AuditExport::class . '::askedBy' => self::REQUEST,
         BudgetShareLink::class . '::createdBy' => self::HISTORY,
         BudgetTemplate::class . '::savedBy' => self::HISTORY,
@@ -153,6 +162,7 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         GuestImport::class . '::reversedBy' => self::HISTORY,
         GuestMessage::class . '::cancelledBy' => self::HISTORY,
         GuestMessage::class . '::createdBy' => self::HISTORY,
+        GuestMessageClosedAttempt::class . '::createdBy' => self::HISTORY,
         GuestMessageTold::class . '::markedBy' => self::HISTORY,
         GuestReplyLook::class . '::user' => self::ACCOUNT,
         GuestRequest::class . '::raisedBy' => self::HISTORY,
@@ -163,6 +173,7 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         Invitation::class . '::invitedBy' => self::HISTORY,
         JoinOfferDismissal::class . '::user' => self::ACCOUNT,
         KitchenCopy::class . '::recordedBy' => self::HISTORY,
+        KitchenCopyClosedAttempt::class . '::recordedBy' => self::HISTORY,
         KnownDevice::class . '::user' => self::ACCOUNT,
         MealAnswer::class . '::chosenBy' => self::HISTORY,
         Membership::class . '::user' => self::MEMBERSHIP,
@@ -191,6 +202,7 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         SeatingArrangementSave::class . '::savedBy' => self::HISTORY,
         SeatingFeature::class . '::changedBy' => self::HISTORY,
         SeatingLayout::class . '::savedBy' => self::HISTORY,
+        SeatingListSave::class . '::savedBy' => self::HISTORY,
         SeatingPlan::class . '::changedBy' => self::HISTORY,
         SeatingRow::class . '::changedBy' => self::HISTORY,
         SeatingSeat::class . '::changedBy' => self::HISTORY,
@@ -209,9 +221,11 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         SignInProof::class . '::user' => self::ACCOUNT,
         SsoAttempt::class . '::startedBy' => self::REQUEST,
         SsoHandoff::class . '::user' => self::ACCOUNT,
+        SsoProvider::class . '::testedBy' => self::HISTORY,
         StaffMember::class . '::account' => self::ROSTER,
         StaffMember::class . '::briefCopyBy' => self::HISTORY,
         StaffMember::class . '::linkBy' => self::HISTORY,
+        StaffBatch::class . '::addedBy' => self::HISTORY,
         StaffLinkText::class . '::beforeBy' => self::HISTORY,
         StaffLinkText::class . '::sentBy' => self::HISTORY,
         StaffMember::class . '::member' => self::ROSTER,

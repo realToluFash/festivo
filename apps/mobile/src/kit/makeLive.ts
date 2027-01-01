@@ -2,6 +2,8 @@ import { ApiError, type GuestMessageCheck, type OrganisationEvent } from '@soire
 import type { AskConfirm } from '../components/AskLayer.tsx';
 import {
   type EventPhase,
+  type InvitationRefusedGuest,
+  onlyEmailHelps,
   type MakeLiveRow,
   type Translate,
   makeLiveRow,
@@ -122,6 +124,7 @@ export interface LiveStopped {
   kind: 'stopped';
   why: 'nobody' | 'forbidden' | 'notAvailable';
   count: number;
+  guests?: InvitationRefusedGuest[];
 }
 
 export type LiveAsking = LiveQuestion | LiveTold | LiveOffer | LiveStopped;
@@ -185,7 +188,12 @@ export function liveAlertOf(
           ? t('eventLive.forbidden')
           : asking.why === 'notAvailable'
             ? t('eventMessages.failDeleted')
-            : t('eventLive.nobody', { count: asking.count }),
+            : t(
+                onlyEmailHelps(asking.guests ?? [])
+                  ? 'eventMessages.inviteEmailOnly'
+                  : 'eventLive.nobody',
+                { count: asking.count },
+              ),
       later: asking.why === 'nobody' ? t('eventLive.later', { count: asking.count }) : null,
       keep: { label: t('eventLive.close'), off: false },
       confirm: null,

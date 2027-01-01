@@ -1,13 +1,8 @@
 import { type ReactNode, createContext, useContext, useMemo, useState } from 'react';
-import {
-  type LayoutChangeEvent,
-  type StyleProp,
-  View,
-  type ViewStyle,
-  useWindowDimensions,
-} from 'react-native';
+import { type LayoutChangeEvent, type StyleProp, View, type ViewStyle } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { reportHeight, tallestAt } from './oneHeight.ts';
 
 interface Group {

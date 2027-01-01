@@ -18,7 +18,6 @@ import {
   ScrollView,
   StyleSheet,
   TextInput,
-  useWindowDimensions,
   View,
   type LayoutChangeEvent,
   type ViewInstance,
@@ -26,6 +25,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { QuietButton } from '../components/Buttons.tsx';
 import { controlTaken } from '../components/focusedField.ts';
 import {
@@ -47,6 +47,7 @@ import {
 } from '../components/Screen.tsx';
 import { watchTurn } from '../components/turnWatch.ts';
 import { dockInline, sheetPinnedBelowTop, stepAvoidsKeys, stepFoot } from '../kit/keyboard.ts';
+import { atAccessibilitySizes } from '../layout/textSize.ts';
 import { useLayout } from '../layout/useLayout.ts';
 import { glide } from '../motion.ts';
 import { useReducedMotion } from '../reducedMotion.ts';
@@ -100,9 +101,13 @@ export function NavBar({
   testID?: string;
 }) {
   const { t } = useTranslation();
+  const { fontScale } = useWindowDimensions();
+  // On one line, Sign out pushes Skip off a phone's screen at the largest text sizes.
+  const twoLines =
+    left != null && typeof left === 'object' && right != null && atAccessibilitySizes(fontScale);
 
   return (
-    <View style={styles.bar}>
+    <View style={[styles.bar, twoLines && styles.barTwoLines]}>
       {left === 'back' || left === 'close' ? (
         <Pressable
           style={styles.icon}
@@ -131,12 +136,14 @@ export function NavBar({
       ) : (
         <View style={styles.spare} />
       )}
-      {step != null ? <StepBar step={step[0]} steps={step[1]} /> : <View style={styles.grow} />}
-      {right != null ? (
-        <QuietButton label={right.label} onPress={right.onPress} testID={`${testID}.right`} />
-      ) : (
-        <View style={styles.spare} />
-      )}
+      <View style={[styles.rest, twoLines && styles.restBelow]}>
+        {step != null ? <StepBar step={step[0]} steps={step[1]} /> : <View style={styles.grow} />}
+        {right != null ? (
+          <QuietButton label={right.label} onPress={right.onPress} testID={`${testID}.right`} />
+        ) : (
+          <View style={styles.spare} />
+        )}
+      </View>
     </View>
   );
 }
@@ -455,6 +462,10 @@ const styles = StyleSheet.create({
   foot: { paddingTop: tokens.spaceLg },
   inlineFoot: { width: '100%' },
   bar: { minHeight: tokens.sizeHit, flexDirection: 'row', alignItems: 'center' },
+  barTwoLines: { flexDirection: 'column', alignItems: 'flex-start' },
+  rest: { flex: 1, flexDirection: 'row', alignItems: 'center' },
+  // The progress bar's own margin would set it in from Sign out above it.
+  restBelow: { flex: 0, alignSelf: 'stretch', marginLeft: -tokens.spaceLg },
   icon: {
     width: tokens.sizeHit,
     height: tokens.sizeHit,

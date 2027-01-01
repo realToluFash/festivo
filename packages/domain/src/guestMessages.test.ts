@@ -22,12 +22,28 @@ import {
   rowWhen,
   sendWithoutOf,
   shortTitle,
+  smsDestinationLine,
   smsFailed,
   smsFailureKey,
   smsFailureLine,
   untoldKeys,
   whatsAppFailed,
 } from './guestMessages.ts';
+
+describe('smsDestinationLine', () => {
+  it.each([
+    ['en-GB', 'United States'],
+    ['es-ES', 'Estados Unidos'],
+    ['fr-FR', 'États-Unis'],
+    ['pt-PT', 'Estados Unidos'],
+  ])('uses the standalone country label in %s and preserves the provider code', (locale, name) => {
+    expect(smsDestinationLine('US', '21408', locale)).toEqual({
+      key: 'smsCountryUnavailableCode',
+      country: name,
+      code: '21408',
+    });
+  });
+});
 
 describe('clearRestoredFollowUp', () => {
   const refusal = { body: 'Use the west gate.', words: 'Nobody left.', readAfter: 2 };
@@ -131,6 +147,8 @@ describe('a delivery’s words', () => {
     });
 
     expect(smsFailed(text('not_sent', 'opted_out'))).toBe(false);
+    expect(smsFailed(text('not_sent', 'sms_destination_unavailable'))).toBe(false);
+    expect(smsFailed(text('bounced', 'sms_destination_unavailable'))).toBe(true);
     expect(smsFailed(text('not_sent', 'no_address'))).toBe(false);
     expect(smsFailed(text('not_sent', 'too_late'))).toBe(false);
     expect(smsFailed(text('not_sent', 'failed'))).toBe(true);

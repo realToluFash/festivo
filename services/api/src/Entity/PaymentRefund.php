@@ -61,6 +61,15 @@ class PaymentRefund
     #[ORM\Column(type: Types::STRING, length: 64, nullable: true)]
     private ?string $askFingerprint = null;
 
+    /** The immediate cancellation it is for, once staff said so (sc-202823). */
+    #[ORM\ManyToOne(targetEntity: SupportCancellation::class)]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    private ?SupportCancellation $cancellation = null;
+
+    /** Who matched it to that cancellation after it was asked for; null when it was asked for it. */
+    #[ORM\Column(type: Types::STRING, length: 255, nullable: true)]
+    private ?string $matchedByName = null;
+
     public function __construct(
         #[ORM\ManyToOne(targetEntity: BillingAccount::class)]
         #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
@@ -100,6 +109,26 @@ class PaymentRefund
     public function getId(): Uuid
     {
         return $this->id;
+    }
+
+    public function getCancellation(): ?SupportCancellation
+    {
+        return $this->cancellation;
+    }
+
+    public function setCancellation(?SupportCancellation $cancellation): void
+    {
+        $this->cancellation = $cancellation;
+    }
+
+    public function getMatchedByName(): ?string
+    {
+        return $this->matchedByName;
+    }
+
+    public function setMatchedByName(?string $matchedByName): void
+    {
+        $this->matchedByName = $matchedByName;
     }
 
     public function getBillingAccount(): BillingAccount
@@ -180,6 +209,11 @@ class PaymentRefund
     public function getRequestedAt(): ?DateTimeImmutable
     {
         return $this->requestedAt;
+    }
+
+    public function getSettledAt(): ?DateTimeImmutable
+    {
+        return $this->settledAt;
     }
 
     /** Kept for Paddle, and Paddle's answer not heard: not taken, nor refused, by Paddle as far as Soirely knows (sc-166197). */

@@ -26,6 +26,7 @@ import { FieldLine, InsideField } from '../src/steps/InsideField.tsx';
 import { Heading, Says } from '../src/steps/Lines.tsx';
 import { NavBar, StepScreen } from '../src/steps/StepScreen.tsx';
 import { tokens } from '../src/theme/tokens.ts';
+import { isSignupClosed, replaceWithClosedSignup } from '../src/signupClosed.ts';
 import { signInOver } from '../src/steps/signInOver.ts';
 
 type Which = 'name' | 'email' | 'password';
@@ -124,6 +125,11 @@ export default function Register() {
       setStatus({ kind: 'ready' });
       router.push('/verify-email');
     } catch (error) {
+      if (isSignupClosed(error)) {
+        await replaceWithClosedSignup();
+        return;
+      }
+
       const refusal = registrationRefusal(error, dateLocale());
       setStatus(refusal);
       if (refusal.kind === 'refused') reportRefusal();

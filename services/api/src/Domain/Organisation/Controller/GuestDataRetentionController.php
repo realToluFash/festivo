@@ -91,12 +91,25 @@ final readonly class GuestDataRetentionController
             $unlocked => $retention?->getRunAt(),
             default => null,
         };
+        $events = null === $retention ? [] : $this->guestDataRetentions->nextRunEvents($retention);
+
+        if (null !== $retention && null !== $runAt && [] === $events) {
+            $followingAt = $this->guestDataRetentions->runAfter($runAt);
+            $projected = $this->guestDataRetentions->projectedEvents($retention, $followingAt);
+            [$runAt, $events] = [] === $projected ? [$runAt, []] : [$followingAt, $projected];
+        }
+
         [$firstRunAt, $firstRuns] = $this->guestDataRetentions->firstRuns($organisation);
         $event = fn (RunEvent $event): array => [
             'id' => $event->id,
             'name' => $event->name,
             'endedAt' => $event->endedAt->format(\DATE_ATOM),
             'ended' => $this->userMailer->day($event->endedAt, $user, $this->userMailer->formattingLocaleFor($user), year: true),
+            'guests' => $event->guests,
+            'staffing' => $event->staffing,
+            'service' => $event->service,
+            'serviceReport' => $event->serviceReport,
+            'door' => $event->door,
         ];
 
         return [
@@ -111,7 +124,7 @@ final readonly class GuestDataRetentionController
             'nextRun' => null === $runAt ? null : [
                 ...$this->instant('at', 'written', $runAt, $user),
                 ...$this->instant('followingAt', 'following', $this->guestDataRetentions->runAfter($runAt), $user),
-                'events' => null === $retention ? [] : Vec\map($this->guestDataRetentions->nextRunEvents($retention), $event),
+                'events' => Vec\map($events, $event),
             ],
             'firstRun' => $unlocked ? [
                 ...$this->instant('at', 'written', $firstRunAt, $user),

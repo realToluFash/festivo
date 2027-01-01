@@ -58,12 +58,12 @@ describe('New messages cancelled elsewhere (sc-173263)', () => {
     const rows = keepWaitingNew(keepWaitingNew([], reply), band);
     expect(rows).toEqual([reply, band]);
     expect(rows.filter((row) => row.id !== band.id)).toEqual([reply]);
-    const send = page.slice(
+    const went = page.slice(
+      page.indexOf('const newWent ='),
       page.indexOf('const send = (written:'),
-      page.indexOf('const stopCountdown ='),
     );
-    expect(send).toContain('was.filter((one) => one.draft.request !== requestKey)');
-    expect(send).toContain('was?.request === requestKey ? null : was');
+    expect(went).toContain('was.filter((one) => one.draft.request?.key !== request.key)');
+    expect(went).toContain('was?.request?.key === request.key ? null : was');
 
     const drafts = Array.from({ length: 20 }, (_, index) => ({
       id: String(index),

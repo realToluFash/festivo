@@ -378,6 +378,8 @@ export function TextAction({
   before,
   after,
   checking = false,
+  off = false,
+  heard,
   onClick,
   ref,
 }: {
@@ -386,6 +388,10 @@ export function TextAction({
   before?: 'plus' | 'copy' | 'tick';
   after?: 'chevron';
   checking?: boolean;
+  /** Takes no press for now, such as a new code before its wait is over. */
+  off?: boolean;
+  /** Its name read out, where the same words sit in several rows. */
+  heard?: string;
   onClick: () => void;
   ref?: Ref<HTMLButtonElement>;
 }) {
@@ -396,8 +402,9 @@ export function TextAction({
       className={['desk-text', red && 'is-red', checking && 'is-checking']
         .filter(Boolean)
         .join(' ')}
+      aria-label={heard}
       aria-busy={checking || undefined}
-      {...(checking && offButton(true, { dim: false }))}
+      {...((checking || off) && offButton(true, { dim: off }))}
       onClick={onClick}
     >
       {before != null && <Glyph name={before} size={17} weight={2.3} />}

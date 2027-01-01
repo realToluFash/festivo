@@ -4,17 +4,20 @@ declare(strict_types=1);
 
 namespace App\Domain\Staff\Absence;
 
+use App\Domain\Messaging\Interfaces\NamesPeopleInterface;
 use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
 use App\Domain\Messaging\Model\EventTimes;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
 use App\Domain\Staff\ShiftNotice\ShiftNoticeWording;
 use App\Entity\Event;
+use App\Entity\User;
 use App\Enum\NotificationAudienceKind;
 use App\Enum\NotificationCategory;
 use App\Enum\NotificationChannel;
 use App\Enum\NotificationEventRule;
 use App\Enum\NotificationPriority;
+use App\Locale\FormerMember;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\ORM\EntityManagerInterface;
@@ -24,7 +27,7 @@ use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /** Each Can't make it and each I can make it after all, at once, to the members who manage the event's staff (sc-112434); by push alone, and Mute this event does not hold it. */
-final readonly class ShiftAbsenceNotice implements NotificationTypeInterface
+final readonly class ShiftAbsenceNotice implements NotificationTypeInterface, NamesPeopleInterface
 {
     public const string NAME = 'staff.shift_absence';
 
@@ -32,15 +35,17 @@ final readonly class ShiftAbsenceNotice implements NotificationTypeInterface
         private EntityManagerInterface $entityManager,
         private ShiftNoticeWording $shiftNoticeWording,
         private TranslatorInterface $translator,
+        private FormerMember $formerMember,
     ) {
     }
 
     /** @return array<string, mixed> what the push says, kept as it was when they pressed */
-    public static function payload(Event $event, string $name, string $job, DateTimeImmutable $startsAt, DateTimeImmutable $endsAt, bool $cant): array
+    public static function payload(Event $event, User $by, string $name, string $job, DateTimeImmutable $startsAt, DateTimeImmutable $endsAt, bool $cant): array
     {
         return [
             'eventId' => $event->getId()->toRfc4122(),
             'name' => $name,
+            'accountId' => $by->getId()->toRfc4122(),
             'job' => $job,
             'startsAt' => $startsAt->format('Y-m-d\TH:i'),
             'endsAt' => $endsAt->format('Y-m-d\TH:i'),
@@ -51,6 +56,11 @@ final readonly class ShiftAbsenceNotice implements NotificationTypeInterface
     public function name(): string
     {
         return self::NAME;
+    }
+
+    public function nameKeys(): array
+    {
+        return ['name' => 'accountId'];
     }
 
     public function audienceKind(): NotificationAudienceKind
@@ -115,7 +125,7 @@ final readonly class ShiftAbsenceNotice implements NotificationTypeInterface
 
     public function isStillDue(array $payload, ?Uuid $recipient = null): bool
     {
-        return null !== $this->event($payload);
+        return false === $this->event($payload)?->isStaffingErased();
     }
 
     public function thread(array $payload): ?string
@@ -139,7 +149,7 @@ final readonly class ShiftAbsenceNotice implements NotificationTypeInterface
         return new RenderedNotification(
             $event->getName(),
             $this->translator->trans($said['cant'] ? 'staff.cant_make_it.marked' : 'staff.cant_make_it.unmarked', [
-                'name' => $said['name'],
+                'name' => $this->formerMember->named($said['name'], $recipient->locale) ?? '',
                 'job' => $said['job'],
                 ...$span,
             ], 'messages', $recipient->locale),

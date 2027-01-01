@@ -127,22 +127,28 @@ describe('arrivals waiting to sync (sc-1301)', () => {
     const obi = { ...ON_SEVEN, guestId: 'obi' };
     const musa = { ...ON_SEVEN, guestId: 'musa' };
     const sent: string[] = [];
+    const answered: string[] = [];
 
-    const result = await sendWaiting([ON_SEVEN, obi, musa], async (arrival) => {
+    const send = async (arrival: WaitingArrival) => {
       sent.push(arrival.guestId);
       if (arrival.guestId === 'adaeze') throw refusal(404, 'not_found');
       if (arrival.guestId === 'musa') throw refusal(503, 'server_error');
 
       return LIST;
+    };
+    const result = await sendWaiting([ON_SEVEN, obi, musa], send, (one) => {
+      answered.push(one.guestId);
     });
 
     expect(sent).toEqual(['adaeze', 'obi', 'musa']);
+    expect(answered).toEqual(['adaeze', 'obi']);
     expect(result).toEqual({ left: [musa], checkIn: LIST });
   });
 
   it('drops an arrival only when the guest is gone or the door was shut at that time', () => {
     expect(refusedForGood(refusal(404, 'not_found'))).toBe(true);
     expect(refusedForGood(refusal(409, 'check_in_closed'))).toBe(true);
+    expect(refusedForGood(refusal(409, 'guest_erased'))).toBe(true);
     expect(refusedForGood(refusal(503, 'server_error'))).toBe(false);
     expect(refusedForGood(refusal(429, 'too_many_requests'))).toBe(false);
     expect(refusedForGood(refusal(401, 'unauthorized'))).toBe(false);
@@ -175,5 +181,36 @@ describe('arrivals waiting to sync (sc-1301)', () => {
 
     expect(rescanned(list, 'adaeze')).toMatchObject({ kind: 'guest', arrived: arrival });
     expect(rescanned({ ...LIST, guests: [] }, 'adaeze')).toEqual({ kind: 'notOnList' });
+  });
+
+  it('keeps an open result on a guest since erased, with only the arrival the server has (sc-213108)', () => {
+    const erased = { ...ADAEZE, fullName: 'Erased guest', erased: true };
+    const list = { ...LIST, guests: [{ ...erased, code: null }] };
+    const shown = withWaiting(list, [ON_SEVEN, { ...ON_SEVEN, guestId: 'obi' }]);
+
+    expect(rescanned(shown, 'adaeze')).toMatchObject({
+      kind: 'guest',
+      arrived: null,
+      guest: { fullName: 'Erased guest', companions: [{ arrival: { by: 'Ana' } }, {}] },
+    });
+    expect(shown.count.attended).toBe(1);
+    expect(scanned({ ...LIST, guests: [erased] }, CODE_DIGEST)).toEqual({ kind: 'notOnList' });
+  });
+
+  it('says which refusals were for an erased guest, and sends the rest (sc-213108)', async () => {
+    const obi = { ...ON_SEVEN, guestId: 'obi' };
+    const answered: [string, boolean][] = [];
+    const send = async (arrival: WaitingArrival) => {
+      if (arrival.guestId === 'adaeze') throw refusal(409, 'guest_erased');
+      return LIST;
+    };
+
+    await sendWaiting([ON_SEVEN, obi], send, (one, erased) => {
+      answered.push([one.guestId, erased]);
+    });
+    expect(answered).toEqual([
+      ['adaeze', true],
+      ['obi', false],
+    ]);
   });
 });

@@ -1,4 +1,12 @@
-import { Children, Fragment, type ReactNode, type RefObject, useRef, useState } from 'react';
+import {
+  Children,
+  Fragment,
+  type ReactNode,
+  type Ref,
+  type RefObject,
+  useRef,
+  useState,
+} from 'react';
 import { Pressable, StyleSheet, Switch, View, type ViewInstance } from 'react-native';
 
 import { PrimaryButton } from '../../components/Buttons.tsx';
@@ -7,12 +15,14 @@ import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import { ShapeMark } from '../../components/StatusMark.tsx';
 import { type Anchor, AnchoredMenu } from '../../components/Summary.tsx';
 import { Text } from '../../components/Text.tsx';
+import { BodyTitle } from '../../components/Title.tsx';
 import type { ScreenReaderTarget } from '../../components/screenReaderFocus.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { PROPOSED } from './pagePatternTokens.ts';
 import { settingWord } from './pagePatternRules.ts';
 
 const CONTROL = PROPOSED.typeControl;
+const BAR_GROWS_TO = 1.2;
 
 export function PageTopBar({
   back,
@@ -42,11 +52,16 @@ export function PageTopBar({
         onPress={onBack}
         style={({ pressed }) => [styles.back, pressed && styles.pressed]}
         accessibilityRole="button"
-        accessibilityLabel={`Back to ${back}`}
+        accessibilityLabel={back === 'Back' ? back : `Back to ${back}`}
         testID="demo.pattern.back"
       >
         <Glyph name="back" size={tokens.sizeMark} ink={tokens.colorInk} weight={2.4} />
-        <Text size={tokens.typeBodyPhone.size} weight="semibold" numberOfLines={1}>
+        <Text
+          size={tokens.typeBodyPhone.size}
+          weight="semibold"
+          numberOfLines={1}
+          maxFontSizeMultiplier={BAR_GROWS_TO}
+        >
           {back}
         </Text>
       </Pressable>
@@ -54,7 +69,7 @@ export function PageTopBar({
         {onActions != null && (
           <BarButton
             glyph="dots"
-            label="Page actions"
+            label="More actions"
             lit={actionsOpen}
             onPress={onActions}
             ref={actionsRef}
@@ -113,9 +128,9 @@ export function PageHeader({
 
   return (
     <View style={styles.header}>
-      <Text size={type.size} weight="bold" wholeLines={1.15} accessibilityRole="header">
+      <BodyTitle size={type.size} line={1.15} accessibilityRole="header">
         {title}
-      </Text>
+      </BodyTitle>
       {status != null && <StatusPill word={status} />}
       {keyLine != null && (
         <Text size={tokens.typeBodyPhone.size} muted wholeLines={1.4}>
@@ -231,6 +246,43 @@ export function Row({ label, value }: { label: string; value: string }) {
   );
 }
 
+/** A detail that can no longer be changed, and why. */
+export function LockedRow({
+  label,
+  value,
+  why,
+  ref,
+  testID,
+}: {
+  label: string;
+  value: string;
+  why: string;
+  ref?: Ref<ViewInstance> | undefined;
+  testID: string;
+}) {
+  return (
+    <View
+      ref={ref}
+      style={styles.locked}
+      accessible
+      accessibilityLabel={`${label}, ${value}. ${why}`}
+      testID={testID}
+    >
+      <View style={styles.lockedPair}>
+        <LabelThenValue label={label} value={value} />
+      </View>
+      <View style={styles.why}>
+        <View style={styles.whyMark}>
+          <Glyph name="lock" size={15} ink={tokens.colorInkSecondary} />
+        </View>
+        <Text size={13} muted wholeLines={1.4} style={styles.whyWords}>
+          {why}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
 export function TapRow({
   glyph,
   label,
@@ -241,12 +293,15 @@ export function TapRow({
   glyph: GlyphName;
   label: string;
   value: string;
-  onPress: () => void;
+  onPress: (from: ViewInstance | null) => void;
   testID: string;
 }) {
+  const row = useRef<ViewInstance>(null);
+
   return (
     <Pressable
-      onPress={onPress}
+      ref={row}
+      onPress={() => onPress(row.current)}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
       accessibilityRole="button"
       accessibilityLabel={`${label}, ${value}`}
@@ -260,12 +315,20 @@ export function TapRow({
 }
 
 function LabelThenValue({ label, value }: { label: string; value: string }) {
+  const [under, setUnder] = useState(false);
+
   return (
     <View style={styles.pair}>
       <Text size={CONTROL.size} wholeLines={CONTROL.lineHeight} style={styles.label}>
         {label}
       </Text>
-      <Text size={CONTROL.size} muted wholeLines={CONTROL.lineHeight} style={styles.value}>
+      <Text
+        size={CONTROL.size}
+        muted
+        wholeLines={CONTROL.lineHeight}
+        style={[styles.value, under && styles.valueUnder]}
+        onLayout={({ nativeEvent }) => setUnder(nativeEvent.layout.y > 0)}
+      >
         {value}
       </Text>
     </View>
@@ -291,14 +354,20 @@ export function SwitchRow({
   label,
   help,
   start = true,
+  onChange,
   testID = 'demo.pattern.switch',
 }: {
   label: string;
   help?: string;
   start?: boolean;
+  onChange?: (on: boolean) => void;
   testID?: string;
 }) {
   const [on, setOn] = useState(start);
+  const set = (next: boolean) => {
+    setOn(next);
+    onChange?.(next);
+  };
 
   return (
     <View style={styles.row}>
@@ -321,7 +390,7 @@ export function SwitchRow({
       </Text>
       <Switch
         value={on}
-        onValueChange={setOn}
+        onValueChange={set}
         trackColor={{ true: tokens.colorAccent, false: tokens.colorTrack }}
         ios_backgroundColor={tokens.colorTrack}
         accessibilityLabel={label}
@@ -394,8 +463,10 @@ export function EmptyState({
 }: {
   sentence: string;
   action: string;
-  onAction: () => void;
+  onAction: (from: ViewInstance | null) => void;
 }) {
+  const button = useRef<ViewInstance>(null);
+
   return (
     <View style={styles.empty}>
       <View style={styles.emptyMark}>
@@ -404,7 +475,12 @@ export function EmptyState({
       <Text size={CONTROL.size} wholeLines={CONTROL.lineHeight} style={styles.centred}>
         {sentence}
       </Text>
-      <PrimaryButton label={action} onPress={onAction} testID="demo.pattern.emptyAction" />
+      <PrimaryButton
+        ref={button}
+        label={action}
+        onPress={() => onAction(button.current)}
+        testID="demo.pattern.emptyAction"
+      />
     </View>
   );
 }
@@ -478,6 +554,11 @@ const styles = StyleSheet.create({
     gap: tokens.spaceLg,
     paddingVertical: tokens.spaceXs,
   },
+  locked: { gap: tokens.spaceXs, paddingVertical: tokens.spaceMd },
+  why: { flexDirection: 'row', gap: tokens.spaceSm },
+  whyMark: { paddingTop: 2 },
+  lockedPair: { flexDirection: 'row' },
+  whyWords: { flex: 1, minWidth: 0 },
   pair: {
     flex: 1,
     flexDirection: 'row',
@@ -488,6 +569,7 @@ const styles = StyleSheet.create({
   label: { flexShrink: 1 },
   labelWithHelp: { flex: 1, minWidth: 0 },
   value: { flexShrink: 1, textAlign: 'right' },
+  valueUnder: { textAlign: 'left' },
   input: { fontSize: CONTROL.size, minHeight: tokens.sizeHitPhonePrimary },
   menuItem: {
     minHeight: tokens.sizeHitPhonePrimary,

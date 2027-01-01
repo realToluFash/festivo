@@ -9,6 +9,7 @@ use App\Domain\User\Mail\AccountLanguage;
 use App\Domain\User\Mail\UserMailer;
 use App\Entity\User;
 use App\Enum\EventChangeKind;
+use App\Locale\FormerMember;
 use App\Locale\SupportedLocales;
 use Closure;
 use DateTimeImmutable;
@@ -30,6 +31,7 @@ final readonly class EventChangeWording
         private EntityManagerInterface $entityManager,
         private AccountLanguage $accountLanguage,
         private UserMailer $userMailer,
+        private FormerMember $formerMember,
     ) {
     }
 
@@ -52,7 +54,7 @@ final readonly class EventChangeWording
 
     public function title(EventChangeSummary $summary, string $locale): string
     {
-        return $this->translator->trans('eventChanges.title.' . $summary->leading->kind->value, ['name' => $summary->leading->actorName ?? ''], 'messages', $locale);
+        return $this->translator->trans('eventChanges.title.' . $summary->leading->kind->value, ['name' => $this->formerMember->named($summary->leading->actorName, $locale) ?? ''], 'messages', $locale);
     }
 
     public function subject(EventChangeSummary $summary, string $event, string $locale): string
@@ -81,7 +83,7 @@ final readonly class EventChangeWording
 
         if (null !== $other) {
             $key = Str\format('eventChanges.others.%s%s', null === $other->actorName ? 'support' : 'name', 0 === $summary->more ? '' : 'AndMore');
-            $lines[] = $this->translator->trans($key, ['name' => $other->actorName ?? '', 'count' => $summary->more], 'messages', $locale);
+            $lines[] = $this->translator->trans($key, ['name' => $this->formerMember->named($other->actorName, $locale) ?? '', 'count' => $summary->more], 'messages', $locale);
         }
 
         return $lines;

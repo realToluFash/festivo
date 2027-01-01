@@ -1,4 +1,11 @@
-import { type ComponentProps, useEffect, useEffectEvent, useReducer, useRef } from 'react';
+import {
+  type ComponentProps,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useReducer,
+  useRef,
+} from 'react';
 
 import { useShell } from '../../components/settingsShell.ts';
 import type { Shown } from '../events/EventsModel.ts';
@@ -11,7 +18,8 @@ import { SeatingPhone } from './SeatingPhone.tsx';
 import { AreaAssistant } from '../assistant/AssistantState.tsx';
 import { type Seated, useSeatAssist } from '../assistant/SeatProposal.tsx';
 import { marksKey } from '../assistant/seatProposal.ts';
-import { assistantFor, planningOf, startOf } from './SeatingStart.ts';
+import { SharingContext } from '../shareTables/Sharing.tsx';
+import { assistantFor, oneUnseated, planningOf, startOf } from './SeatingStart.ts';
 import { SeatingTablet } from './SeatingTablet.tsx';
 
 const SAVE_MS = 700;
@@ -63,9 +71,13 @@ function SeatingArea({
 }) {
   const { layout } = useShell();
   const assist = useSeatAssist();
-  const [m, go] = useReducer(reduce, null, () =>
-    assist == null ? startOf(state, layout) : planningOf(assist.start.seating, layout),
-  );
+  const oneLeft = useContext(SharingContext)?.oneLeft === true;
+  const [m, go] = useReducer(reduce, null, () => {
+    if (assist != null) return planningOf(assist.start.seating, layout);
+    const plan = startOf(state, layout);
+
+    return oneLeft ? oneUnseated(plan) : plan;
+  });
   const applied = useRef<ReadonlyMap<string, Seated>>(new Map());
   const seated = assist?.seated;
   const marks = assist?.marks;

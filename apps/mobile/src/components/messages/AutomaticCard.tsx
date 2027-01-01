@@ -54,13 +54,13 @@ import { CreditsRowMark, sendsOn } from './CreditsBanners.tsx';
 
 const KEY = 'eventMessages.automatic';
 
-/** Automatic messages' lead in the Messages list: the group tile's cover with a clock where the group mark sits. */
-export function AutomaticTile({ eventId }: { eventId: string }) {
+/** Automatic messages' lead, 40 in the Messages list and 44 beside an opened page's title: the group tile's cover with a clock where the group mark sits. */
+export function AutomaticTile({ eventId, side = 40 }: { eventId: string; side?: 40 | 44 }) {
   return (
-    <View style={styles.tile}>
+    <View style={{ width: side, height: side }}>
       <EventThumb
         event={{ id: eventId, mesh: meshFor(eventId), photo: null }}
-        side={40}
+        side={side}
         radius={12}
       />
       <View
@@ -68,7 +68,7 @@ export function AutomaticTile({ eventId }: { eventId: string }) {
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
       >
-        <MessageGlyph name="clock" size={20} ink={tokens.colorInkOnDark} weight={2.4} />
+        <MessageGlyph name="clock" size={side / 2} ink={tokens.colorInkOnDark} weight={2.4} />
       </View>
     </View>
   );
@@ -681,7 +681,6 @@ function TurnOff({
 const INSET_BORDER = 1;
 
 const styles = StyleSheet.create({
-  tile: { width: 40, height: 40 },
   tileMark: {
     position: 'absolute',
     top: 0,

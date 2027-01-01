@@ -21,7 +21,10 @@ export function isStarted(item: ScheduleItem): boolean {
 }
 
 /** By planned start; items that start together keep the order the API lists them in, which is the order Move put them in. */
-export function byPlannedStart(a: ScheduleItem, b: ScheduleItem): number {
+export function byPlannedStart(
+  a: Pick<ScheduleItem, 'startsAt'>,
+  b: Pick<ScheduleItem, 'startsAt'>,
+): number {
   const one = wallOfZoned(a.startsAt);
   const other = wallOfZoned(b.startsAt);
 

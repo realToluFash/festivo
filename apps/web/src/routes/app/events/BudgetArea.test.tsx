@@ -230,7 +230,7 @@ describe('reading an event’s Budget (sc-85)', () => {
     const card = await screen.findByRole('region', { name: 'Budget' });
     expect(within(card).getByText('No figure yet')).toBeTruthy();
     expect(within(card).getByText('Nobody has said yes')).toBeTruthy();
-    expect(within(card).queryByText('£0')).toBeNull();
+    expect(within(card).queryByText('£0', { ignore: '[aria-hidden] *' })).toBeNull();
   });
 
   it('lists the costs under their categories, each saying where its quantity comes from', async () => {
@@ -2234,6 +2234,22 @@ describe('quotes on Budget’s home (sc-87)', () => {
 describe('a vendor’s page (sc-87)', () => {
   const at = '/app/events/ev_1/budget/vendors/v4';
 
+  it('keeps a long quoted amount in one piece, broken only between its groups of digits (sc-215667)', async () => {
+    signedIn();
+    const long = { ...SAVOUR, quote: { ...SAVOUR.quote, amount: '108639999.00' } };
+    serve({ 'GET /api/events/ev_1/budget/quotes': () => json(quotes({ quotes: [long] })) }, { at });
+
+    const read = await screen.findByText('£108,639,999', { selector: '.bt-figure > *' });
+    const drawn = read.nextElementSibling!;
+    expect(drawn.className).toBe('bt-figure-size is-12');
+    expect(drawn.querySelectorAll('.bt-figure-piece')).toHaveLength(1);
+    expect([...drawn.querySelectorAll('.bt-figure-group')].map((one) => one.textContent)).toEqual([
+      '£108,',
+      '639,',
+      '999',
+    ]);
+  });
+
   it('opens the vendor’s name on its row in the directory', async () => {
     signedIn();
     serve({ 'GET /api/events/ev_1/budget/quotes': () => json(quotes()) }, { at });
@@ -3230,5 +3246,60 @@ describe('the ceiling (sc-90)', () => {
 
     fireEvent.change(field, { target: { value: '60' } });
     expect(screen.queryByText('£60 takes the event over its ceiling.')).toBeNull();
+  });
+});
+
+describe('the Budget once staff pay is erased (sc-206777)', () => {
+  const STAFF = {
+    ...costed('staff', 'Staff', { category: 'staffing', basis: 'per_staff_hour' }, '0.00'),
+    erased: true,
+    notPriced: false,
+    cost: null,
+  };
+  const ERASED = budget({
+    staffingErased: true,
+    staffPayExcluded: true,
+    staff: null,
+    notPriced: 0,
+    lines: [DINNER, STAFF],
+    ceiling: {
+      whole: { amount: '5000.00', state: 'not_compared', confirmed: null, potential: null },
+      categories: {},
+    },
+  });
+  const serving = (body: unknown) => ({
+    'GET /api/events/ev_1/budget': () => json(body),
+    'GET /api/events/ev_1/budget/margin': () => json(margin()),
+  });
+
+  it('says what the total excludes, holds no ceiling against it and offers no margin', async () => {
+    signedIn();
+    serve(serving(ERASED), { at: '/app/events/ev_1/budget?face=margin' });
+
+    expect((await screen.findAllByText('Excludes staff pay.')).length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText('Not compared with the costs, because staff pay was erased.'),
+    ).toHaveLength(1);
+    expect(screen.queryByText(/Over the ceiling|Within the ceiling/u)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'See margin' })).toBeNull();
+  });
+
+  it('still offers margin where the budget never had a Staff line', async () => {
+    signedIn();
+    serve(serving({ ...ERASED, staffPayExcluded: false, lines: [DINNER] }));
+
+    expect(await screen.findByRole('button', { name: 'See margin' })).toBeDefined();
+  });
+
+  it('reads Not counted, never 0, when it was the only cost, and adds no other', async () => {
+    signedIn();
+    serve(serving({ ...ERASED, confirmed: null, potential: null, lines: [STAFF] }));
+
+    expect((await screen.findAllByText('Not counted')).length).toBeGreaterThan(2);
+    expect(screen.queryByText(/£0/u)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Add a cost' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add a cost' });
+    expect(within(dialog).queryByText(/staff hour/iu)).toBeNull();
+    expect(within(dialog).getAllByRole('radio').length).toBeGreaterThan(2);
   });
 });

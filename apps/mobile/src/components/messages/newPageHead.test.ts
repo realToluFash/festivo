@@ -27,7 +27,9 @@ describe('New message’s head (sc-32077, on ux’s #117841 on sc-93683)', () =>
   });
 
   it('takes the frame’s bell, title and tab bar away while it shows', () => {
-    expect(messages).toContain("const ownBar = phone && open?.kind === 'new';");
+    expect(messages).toContain(
+      "const ownBar = phone && (open?.kind === 'new' || givingWay != null);",
+    );
     expect(screen).toContain('const ownBar = phone && messages && messagesBack?.ownBar === true;');
     expect(screen).toContain('ownChrome={ownBar}');
   });
@@ -56,7 +58,14 @@ describe('New message’s head (sc-32077, on ux’s #117841 on sc-93683)', () =>
     expect(page).toContain('{!toFixed && !toFolded && toHead}');
   });
 
+  it('keeps TalkBack on Subject, not on ‹ Messages, as the keys open over the check (sc-204291)', () => {
+    expect(page).toContain(
+      'if (toFolded && keysUp) keepFieldFocusFrom(subjectRef.current, NEW_BACK_ID);',
+    );
+    expect(page).toContain('backId={NEW_BACK_ID}');
+  });
+
   it('rules To off from the stream on the iPad, as the demo’s pane head is', () => {
-    expect(page).toContain('styles.underBar : styles.toRuled}>{toHead}');
+    expect(page).toContain('[styles.underBar, styles.phonePad] : styles.toRuled}>{toHead}');
   });
 });

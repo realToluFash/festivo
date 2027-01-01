@@ -26,6 +26,16 @@ function marksIn(list: HTMLElement): ReadonlySet<unknown> {
   return new Set(Array.from(list.querySelectorAll('[data-newest]'), nameOf));
 }
 
+/** Whether the stream's last `data-newest-end` part belongs to its newest item, not to one before it. */
+function endsNewest(list: HTMLElement, newest: Element | null): boolean {
+  const end = Array.from(list.querySelectorAll('[data-newest-end]')).at(-1);
+  if (end == null) return false;
+
+  return (
+    newest == null || (end.compareDocumentPosition(newest) & Node.DOCUMENT_POSITION_FOLLOWING) === 0
+  );
+}
+
 type Following = {
   /** A newest item that was already marked before the change, as when the one after it is removed, is not an added one. */
   removalStays?: boolean;
@@ -44,9 +54,10 @@ function follow(
   let footFor: unknown = NOBODY;
   let pinned = true;
   const target = (): number => {
-    if (list.querySelector('[data-newest-end]') != null) footFor = newest;
+    const item = newestOf(list);
+    if (endsNewest(list, item)) footFor = newest;
 
-    return footFor === newest ? list.scrollHeight : topOf(list, newestOf(list));
+    return footFor === newest ? list.scrollHeight : topOf(list, item);
   };
   const go = (): void => {
     list.scrollTop = target();

@@ -35,7 +35,9 @@ export type ReturnPurpose =
       to: { email: string; again: string | null } | { member: string };
     }
   /** General's Transfer ownership (sc-18959): the organisation, and the member chosen to own it. */
-  | { kind: 'transfer'; organisation: string; owner: string };
+  | { kind: 'transfer'; organisation: string; owner: string }
+  /** Deleting the account (sc-206806), from Your account or /delete-account. */
+  | { kind: 'deleteAccount' };
 
 /** What Security finds on its return: the provider's code to send on, or that it did not finish. */
 export type ProviderReturn = { provider: Provider; purpose: ReturnPurpose } & (

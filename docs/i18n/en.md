@@ -66,6 +66,45 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Seat from a list** (sc-214825). The conflict title uses the first sentence of
+  the detail. The detail confirms that nobody was seated. Keep the pasted-name
+  limit in the reader distinct from the number of people the save can seat,
+  which includes companions. If the save cannot be confirmed, say so. The retry
+  notice says that choices are still there and confirms that trying again will
+  not seat anyone twice.
+
+- **Tablet Run view** (sc-211374). “Done and skipped” uses the item statuses.
+  For an item that never started, use “Planned {{planned}} · {{lasts}}”. A
+  Start or Finish confirmation puts the full item title first, then “started”
+  or “finished” and the time saved for the action.
+
+- **Kitchen sheet recovery** (sc-209123). Use “This copy was not saved.” only
+  for a confirmed result, including when somebody gave the kitchen another copy.
+  The closed-attempt API message starts with the same sentence and explains how
+  to save a copy with a new attempt.
+
+- **Table-sharing recovery** (sc-209491). Use “Check status” and “Checking status…”
+  when the app needs to find out whether tables are shared with guests. Both uncertainty
+  notices leave the result open. The confirmed stop failure asks the host to check their
+  connection and try again.
+
+- **Invitation cards and cover controls** (sc-204385). Use “invitation card” for the full image
+  guests open and “Cover” for the host’s section. The cover switch uses “Guests can open the whole
+  picture” in the editor, the Cover row and the audit log. The disclosure refers to the image link
+  and explicitly mentions phone numbers.
+
+- **SMS destination refusals** (sc-203179). Use “SMS unavailable ({{country}})”
+  with the country’s display name. With a provider code, use “SMS unavailable
+  ({{country}}, {{code}})”. The app, web and API all say “SMS unavailable for this
+  destination” when there is no country or code.
+
+- **sc-202222.** The problem title gives the temporary delivery failure. The detail adds
+  “Use a different number.” If the number being replaced has just been verified, say that it
+  remains on the account. On the clients, keep “Use a different number” distinct from “Carry
+  on without it”.
+
+- **Refund policy** (sc-202262, `web:legal.refund`). Use “Refund policy” for the public document in footer links, the page heading and the browser title. Use “Contact” beside the support email address. The homepage footer navigation announces “Policies and service status”.
+
 - **sc-190946.** Use “introductory offer” on public Pricing and “founding offer” on the staff form. “Founding customer” is the exact reason staff enter. Use the live field label “Discount, %” when asking staff to enter 40.
 
 - **sc-190946.** Use “introductory offer” on public Pricing and “founding offer” on the staff form. “Founding customer” is the exact reason staff enter. Use the live field label “Discount, %” when asking staff to enter 40.
@@ -1234,3 +1273,31 @@ startedToday|calledOffOn|showMore|moreShown|moreFailed`, `eventsScreen.*` the sa
   showing the message. Use "write from their page" for the writing controls so the scope is clear.
 
 - **Compare plans** (sc-183694). **Solo** and **Agency** keep these names in every locale. The checkout line gives the full displayed price and says the plan starts when payment is confirmed. The limit line gives current usage, the current plan’s cap and then the compared plan’s cap.
+
+- **Support Billing cancellations** (sc-204965). The buyer sends a cancellation request. Support
+  records its acknowledgement and handoff to Paddle. Paddle ends the plan and confirms refunds.
+  Use **notice evidence** for records about the cancellation notice and **cancellation deadline**
+  for the last day the buyer could cancel.
+
+- **25 Dec 2026. Starting from an earlier schedule** (sc-207077). An earlier schedule can
+  come from any eligible event the organiser chooses. Use **planned length** for the original
+  plan and **as it ran** for the recorded duration. The final sentence about the new preview
+  belongs in the conflict detail once a fresh preview is available.
+
+- **Staff details erased after an event** (sc-206833).
+  Use the same erased staff details card on web and in the app. The private Budget
+  names erased staff pay; the shared Budget labels what the figures exclude.
+
+- **Service reports after staff erasure** (sc-207793). Use the report title and
+  Download CSV button text in the retention settings and notice email. For an
+  event without a report, say that there is no report to download and that the
+  staff names will still be erased. When a paused tray has no waiter name, use
+  “The tray is paused”. Use “Someone” in service history where a name is unavailable.
+
+- **Pasting a crew list** (sc-210740). A roster conflict confirms that nobody was
+  added. When the connection drops, the outcome is unconfirmed. Tell the organiser
+  to retry the same list without edits and explain that nobody will be added twice.
+
+- **Floor-plan proposals** (sc-219893). A floor plan is the uploaded drawing. The assistant
+  proposes tables and room features alongside what is already in the room. Accept adds the
+  proposed items. The charge line counts an included draft or credits, as in the shared assistant.

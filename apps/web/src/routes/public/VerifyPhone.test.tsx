@@ -1,8 +1,10 @@
+import i18next from 'i18next';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
 import { __setSessionState, type Session } from '../../session.ts';
+import { cssRule } from '../../test-styles.ts';
 import { routes } from '../index.tsx';
 
 const SIGNED_IN: Session = {
@@ -60,7 +62,7 @@ function routedAt(path: string) {
   return router;
 }
 
-function answering(answers: Record<string, (body: unknown) => Response>) {
+function answering(answers: Record<string, (body: unknown) => Response | Promise<Response>>) {
   const sent: { method: string; path: string; body: unknown }[] = [];
 
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
@@ -436,6 +438,61 @@ describe('check your messages', () => {
         screen.getByRole('heading', { level: 1, name: 'Change your mobile number' }),
       ).toBeDefined(),
     );
+  });
+});
+
+describe('the sign-up code screen beside its demo (sc-201615, qa2 #217512)', () => {
+  const opened = async () => {
+    answering({
+      'GET /api/auth/me': () => json(account()),
+      'GET /api/auth/verify/phone/resend': () => json({ cooldownSeconds: 0 }),
+    });
+    at('/verify-phone?from=onboarding');
+
+    return screen.findByRole('button', { name: 'Carry on without it' });
+  };
+
+  it('underlines "Carry on without it", as "Change it" is', async () => {
+    const carryOn = await opened();
+
+    expect(carryOn.matches('.auth-asides .link-button')).toBe(true);
+    expect(cssRule('.auth-column .auth-asides .link-button')).toContain(
+      'text-decoration: underline;',
+    );
+  });
+
+  it('keeps the status line a WhatsApp failure fills in the page, with no gap while it is empty', async () => {
+    await opened();
+
+    expect(document.querySelector(".auth-heading > [role='status']:empty")).not.toBeNull();
+    expect(cssRule(".auth-heading > [role='status']:empty")).toContain('position: absolute;');
+  });
+
+  it('leaves the code field unfocused as it arrives, and as the route comes in after it', async () => {
+    let routed = (): void => {};
+    const waited = new Promise<void>((go) => {
+      routed = go;
+    });
+    answering({
+      'GET /api/auth/me': () => json(account()),
+      'GET /api/auth/verify/phone/resend': async () => {
+        await waited;
+        return json({
+          cooldownSeconds: 40,
+          codeState: 'live',
+          route: 'whatsapp',
+          textAvailable: false,
+        });
+      },
+    });
+    at('/verify-phone?from=onboarding');
+    await screen.findByLabelText('Code from the text');
+    expect(document.activeElement).toBe(document.body);
+
+    routed();
+
+    await screen.findByLabelText('Code from WhatsApp');
+    expect(document.activeElement).toBe(document.body);
   });
 });
 
@@ -832,5 +889,163 @@ describe('where focus goes once a code is refused or sent again (sc-11369)', () 
     );
     await waitFor(() => expect(document.activeElement).toBe(line));
     expect(line.getAttribute('aria-live')).toBe('off');
+  });
+});
+
+describe('a number whose texts are closed (sc-201615)', () => {
+  const WHATSAPP = {
+    cooldownSeconds: 40,
+    codeState: 'live',
+    route: 'whatsapp',
+    textAvailable: false,
+    whatsAppFailed: false,
+  };
+  const REFUSED = () => problem(422, 'phone_code_undeliverable');
+  const TEXT_REFUSED = i18next.t('verifyPhone.textRefused');
+  const RESEND_REFUSED = i18next.t('verifyPhone.resendRefused');
+  const FAILED = i18next.t('verifyPhone.undelivered', { number: '+234 803 555 0142' });
+  const NO_TEXT = i18next.t('verifyPhone.noText', { country: 'the United States' });
+  const offered = (name: string) => screen.queryByRole('button', { name });
+
+  it('offers no text once the server says none can go', async () => {
+    answering({
+      'GET /api/auth/me': () => json(account()),
+      'GET /api/auth/verify/phone/resend': () => json(WHATSAPP),
+    });
+    at('/verify-phone');
+
+    expect(await screen.findByText(/^We sent a code to your WhatsApp/)).toBeDefined();
+    expect(offered('Text it to me instead')).toBeNull();
+  });
+
+  it('says in place that WhatsApp failed, keeping the code, focus and the countdown', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let opening = WHATSAPP;
+    answering({
+      'GET /api/auth/me': () => json(account()),
+      'GET /api/auth/verify/phone/resend': () => json(opening),
+    });
+    at('/verify-phone?from=onboarding');
+    const field = await screen.findByLabelText('Code from WhatsApp');
+    field.focus();
+    fireEvent.change(field, { target: { value: '482' } });
+
+    opening = { ...WHATSAPP, whatsAppFailed: true };
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+
+    expect((await screen.findByText(FAILED)).closest('[role=status]')).not.toBeNull();
+    expect(screen.queryByText(/^We sent a code to your WhatsApp/)).toBeNull();
+    expect(document.activeElement).toBe(field);
+    expect(field).toHaveProperty('value', '482');
+    expect(screen.getByRole('button', { name: /^Send a new code in 0:/ })).toBeDefined();
+    expect(offered('Carry on without it')).not.toBeNull();
+    vi.useRealTimers();
+  });
+
+  it('opens the failed number to edit, and refuses one no code can reach there too', async () => {
+    const saved = { ...account([]), verified: true, complete: true };
+    const sent = answering({
+      'GET /api/auth/me': () => json(account()),
+      'GET /api/auth/verify/phone/resend': () => json({ ...WHATSAPP, whatsAppFailed: true }),
+      'PUT /api/auth/phone': REFUSED,
+      'PATCH /api/auth/complete-profile': () => json({ account: saved, verificationNeeded: false }),
+      'GET /api/orgs': () => json({ organisations: [] }),
+    });
+    const router = routedAt('/verify-phone?from=onboarding');
+    fireEvent.click(await screen.findByRole('link', { name: 'Use a different number' }));
+
+    const field = await screen.findByLabelText('Mobile number');
+    expect(field).toHaveProperty('value', '0803 555 0142');
+    expect(document.activeElement).toBe(field);
+    fireEvent.change(screen.getByLabelText('Code'), { target: { value: 'US' } });
+    fireEvent.change(field, { target: { value: '202 555 0148' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Text a code to this number' }));
+
+    expect(await screen.findByText(NO_TEXT)).toBeDefined();
+    expect(field).toHaveProperty('value', '202 555 0148');
+    expect(document.activeElement).toBe(field);
+    expect(screen.queryByText(/then type the number any way you like/)).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Carry on without it' }));
+    await waitFor(() =>
+      expect(sent.find((one) => one.method === 'PATCH')?.body).toEqual({ name: 'Folake Adeyemi' }),
+    );
+    await waitFor(() => expect(router.state.location.pathname).not.toBe('/phone'));
+  });
+
+  it('takes a stale Text it to me instead away, saying why, and the code still verifies', async () => {
+    answering({
+      'GET /api/auth/me': () => json(account()),
+      'GET /api/auth/verify/phone/resend': () => json({ ...WHATSAPP, textAvailable: true }),
+      'POST /api/auth/verify/phone/text-instead': REFUSED,
+      'POST /api/auth/verify/phone': () => json({ ...PHONE, verified: true }),
+    });
+    Element.prototype.scrollIntoView = vi.fn();
+    at('/verify-phone');
+    fireEvent.click(await screen.findByRole('button', { name: 'Text it to me instead' }));
+
+    expect((await screen.findByText(TEXT_REFUSED)).closest('[role=status]')).not.toBeNull();
+    expect(screen.queryByText('The text could not be sent. Try again in a moment.')).toBeNull();
+    expect(offered('Text it to me instead')).toBeNull();
+    const field = screen.getByLabelText('Code from WhatsApp');
+    expect(document.activeElement).toBe(field);
+    expect(screen.getByRole('button', { name: /^Send a new code in 0:/ })).toBeDefined();
+
+    fireEvent.change(field, { target: { value: '482913' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Verify number' }));
+    expect(await screen.findByRole('heading', { name: 'Number verified' })).toBeDefined();
+  });
+
+  it('drops the promise of a WhatsApp code once WhatsApp has failed', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let opening = { ...WHATSAPP, textAvailable: true };
+    answering({
+      'GET /api/auth/me': () => json(account()),
+      'GET /api/auth/verify/phone/resend': () => json(opening),
+      'POST /api/auth/verify/phone/text-instead': REFUSED,
+    });
+    at('/verify-phone');
+    fireEvent.click(await screen.findByRole('button', { name: 'Text it to me instead' }));
+    expect(await screen.findByText(TEXT_REFUSED)).toBeDefined();
+
+    opening = { ...WHATSAPP, whatsAppFailed: true };
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+
+    expect(await screen.findByText(FAILED)).toBeDefined();
+    expect(screen.queryByText(TEXT_REFUSED)).toBeNull();
+    vi.useRealTimers();
+  });
+
+  it('starts no countdown for a new code that cannot go, and keeps the last one', async () => {
+    answering({
+      'GET /api/auth/me': () => json(account()),
+      'GET /api/auth/verify/phone/resend': () =>
+        json({ ...WHATSAPP, cooldownSeconds: 0, route: 'sms_only' }),
+      'POST /api/auth/verify/phone/resend': REFUSED,
+    });
+    at('/verify-phone');
+    const field = await screen.findByLabelText('Code from the text');
+    fireEvent.change(field, { target: { value: '482' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Send a new code' }));
+
+    expect(await screen.findByText(RESEND_REFUSED)).toBeDefined();
+    await waitFor(() => expect(document.activeElement).toBe(field));
+    expect(offered('Send a new code')).not.toBeNull();
+    expect(field).toHaveProperty('value', '482');
+    expect(screen.queryByText('That did not work')).toBeNull();
+  });
+
+  it('promises nothing of a code that has expired', async () => {
+    answering({
+      'GET /api/auth/me': () => json(account()),
+      'GET /api/auth/verify/phone/resend': () =>
+        json({ ...WHATSAPP, cooldownSeconds: 0, codeState: 'expired', route: 'sms_only' }),
+      'POST /api/auth/verify/phone/resend': REFUSED,
+    });
+    at('/verify-phone');
+    fireEvent.click(await screen.findByRole('button', { name: 'Send a new code' }));
+
+    expect(await screen.findByText(i18next.t('verifyPhone.cannotText'))).toBeDefined();
+    expect(screen.queryByText(RESEND_REFUSED)).toBeNull();
   });
 });

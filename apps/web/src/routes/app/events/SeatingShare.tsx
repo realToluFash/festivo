@@ -1,5 +1,5 @@
 import { ApiError, type ChangeNoticeScope, type SeatingPlan } from '@soirely/api-client';
-import { formatWallDay, wallDay } from '@soirely/domain';
+import { formatWallDay, sharedCounts, wallDay } from '@soirely/domain';
 import { type RefObject, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -12,7 +12,7 @@ import { TellSheet } from './TellGuests.tsx';
 import { dateLocale } from '../../../i18n/index.ts';
 import { useServerNow } from '../../../serverNow.ts';
 import { type PlanApi } from './SeatingParts.tsx';
-import { sharedCounts, shareByRefusal } from './seatingShare.ts';
+import { shareByRefusal } from './seatingShare.ts';
 import '../../../components/eventPage.css';
 import './seatingShare.css';
 

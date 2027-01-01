@@ -10,21 +10,32 @@ use App\Enum\ErrorCode;
 use App\Http\Exception\ApiException;
 use App\Storage\ObjectStore;
 use App\Storage\ReadProgress;
+use AsyncAws\Core\Exception\Exception as StoreException;
+use AsyncAws\S3\Exception\NoSuchKeyException;
 use Psl\Filesystem;
 use Psl\Str;
 use Psr\Clock\ClockInterface;
+use Psr\Log\LoggerInterface;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
+use Throwable;
 
 /** How a PreparedFile is written, kept, refused and handed over; neither the file nor its download is ever held in memory whole. */
 final readonly class PreparedFiles
 {
     private const array REFUSED = ['/' => '-', '\\' => '-', ':' => '-', '*' => '-', '?' => '-', '<' => '-', '>' => '-', '|' => '-', '"' => ''];
 
+    /** Inside the 60 seconds deploy/Caddyfile waits for an answer to begin. */
+    private const int FETCH_SECONDS = 50;
+
+    private const int CHUNK = 16 * 1024;
+
     public function __construct(
         private ObjectStore $objectStore,
         private ClockInterface $clock,
+        private LoggerInterface $logger,
     ) {
     }
 
@@ -76,8 +87,32 @@ final readonly class PreparedFiles
         $this->objectStore->discardKept($key);
     }
 
+    /** For a file app:prune-prepared-exports deletes on its next run if the store refuses now. */
+    public function discardUnfinished(string $key): void
+    {
+        try {
+            $this->discard($key);
+        } catch (Throwable $e) {
+            $this->logger->error('A prepared export file could not be deleted; the next prune tries again.', ['key' => $key, 'exception' => $e::class]);
+        }
+    }
+
     /**
-     * Anyone but the person who asked is told it isn't there, and nothing is given before the file is ready.
+     * Anyone but the person who asked is told it isn't there.
+     *
+     * @template T of PreparedFile
+     *
+     * @param T|null $file
+     *
+     * @return T
+     */
+    public function asked(?PreparedFile $file, User $by): PreparedFile
+    {
+        return null !== $file && $file->isAskedBy($by) ? $file : throw ApiException::notFound('access.not_found');
+    }
+
+    /**
+     * The file asked() finds, and nothing is given before it is ready.
      *
      * @template T of PreparedFile
      *
@@ -87,9 +122,7 @@ final readonly class PreparedFiles
      */
     public function ready(?PreparedFile $file, User $by): PreparedFile
     {
-        if (null === $file || !$file->isAskedBy($by)) {
-            throw ApiException::notFound('access.not_found');
-        }
+        $file = $this->asked($file, $by);
 
         if (!$file->isReady() || null === $file->getFileKey() || null === $file->expiresAt()) {
             throw new ApiException(ErrorCode::ExportNotReady, 'organisation.export_not_ready');
@@ -107,26 +140,59 @@ final readonly class PreparedFiles
         }
     }
 
-    /** @return iterable<string> the kept file in pieces; asking for it already fails for a file that is not kept */
-    public function chunks(PreparedFile $file): iterable
+    /**
+     * Call before recording the download or sending anything: a store that fails must leave the link usable, never a short file under a 200.
+     *
+     * @return resource
+     */
+    public function fetched(PreparedFile $file, string $expired)
     {
-        return $this->objectStore->streamKept($file->getFileKey() ?? throw new RuntimeException('The prepared file has no key.'));
+        $key = $file->getFileKey() ?? throw new RuntimeException('The prepared file has no key.');
+
+        if (0 !== (int) \ini_get('max_execution_time')) {
+            \set_time_limit(self::FETCH_SECONDS);
+        }
+
+        try {
+            return $this->objectStore->fetchKept($key);
+        } catch (NoSuchKeyException) {
+            throw new ApiException(ErrorCode::ExportExpired, $expired);
+        } catch (StoreException|TransportExceptionInterface $e) {
+            throw new ApiException(ErrorCode::ServiceUnavailable, previous: $e);
+        }
     }
 
-    /** @param iterable<string> $chunks */
-    public function response(iterable $chunks, string $contentType, string $name, string $fallback): StreamedResponse
+    /**
+     * @param resource          $file from fetched()
+     * @param ?callable(): void $sent told once the last byte is handed over, and never for a download broken off before it
+     */
+    public function response($file, string $contentType, string $name, string $fallback, ?callable $sent = null): StreamedResponse
     {
-        $response = new StreamedResponse(static function () use ($chunks): void {
+        $size = \fstat($file)['size'] ?? throw new RuntimeException('The prepared file has no size.');
+        $response = new StreamedResponse(static function () use ($file, $sent): void {
+            // The request's max_execution_time counts the wait on a slow reader, and would cut the file short under a 200 already sent.
+            \set_time_limit(0);
             $output = \fopen('php://output', 'wb') ?: throw new RuntimeException('No output for a prepared file.');
 
-            foreach ($chunks as $chunk) {
+            while (!\feof($file)) {
+                $chunk = \fread($file, self::CHUNK);
+
+                if (false === $chunk) {
+                    throw new RuntimeException('The prepared file could not be read back.');
+                }
+
                 \fwrite($output, $chunk);
                 \flush();
             }
 
             \fclose($output);
+            \fclose($file);
+
+            if (null !== $sent) {
+                $sent();
+            }
         });
-        $response->headers->add(self::headers($contentType, $name, $fallback));
+        $response->headers->add([...self::headers($contentType, $name, $fallback), 'Content-Length' => (string) $size]);
 
         return $response;
     }

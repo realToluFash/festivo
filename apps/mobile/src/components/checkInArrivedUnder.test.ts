@@ -20,8 +20,9 @@ describe("Check-in's Arrived goes under a name whose widest word has no room bes
     );
   });
 
-  it('decides only for a guest not yet arrived while the door is open', () => {
-    expect(view).toMatch(/under=\{\n\s*row\.arrival == null &&\n\s*open &&\n\s*arrivedUnder\(/u);
+  it('decides only for a guest not yet arrived, nor erased, while the door is open', () => {
+    expect(view).toContain('const acts = open && !row.erased;');
+    expect(view).toMatch(/under=\{\n\s*row\.arrival == null &&\n\s*acts &&\n\s*arrivedUnder\(/u);
   });
 
   it('draws Arrived after the reply line, or after the seat and reply lines, and not at the row’s end', () => {

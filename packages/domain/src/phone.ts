@@ -127,6 +127,11 @@ export function phoneFields(e164: string): { country: string; number: string } |
     : { country: parsed.country, number: parsed.formatNational() };
 }
 
+/** Where the whole number is, which its calling code alone may not say: +1 416 picked as US is CA. */
+export function typedPhoneCountry(typed: string, picked: string): string {
+  return phoneFields(phoneE164(typed, picked) ?? '')?.country ?? picked;
+}
+
 /** The number typed beside a country, in E.164; null when it does not parse, for the API to refuse. */
 export function phoneE164(typed: string, country: string): string | null {
   return isPhoneCountry(country)

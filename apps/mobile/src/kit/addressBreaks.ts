@@ -27,6 +27,11 @@ export function breakableEmail(text: string): string {
   return text.replace('@', `@${BREAK}`);
 }
 
+/** An address in a sentence, going whole to the next line when it does not fit. A join is needed before the @, or Android takes it for an email and breaks before its dots (sc-202137). */
+export function unbrokenEmail(address: string): string {
+  return address.replace(/[@.-]/gu, `${JOIN}$&${JOIN}`);
+}
+
 /** A `local@` run whose @ wrapped alone onto a line of its own, given a break before the character ahead of the @, so that character goes down with it (sc-70353). */
 export function atWithItsLastCharacter(run: string): string {
   return run.length < 2 ? run : `${run.slice(0, -2)}${BREAK}${run.slice(-2)}`;

@@ -1,4 +1,4 @@
-# sc-52652 regression: as Can edit, Remove photo and Use this photo saves and closes Cover.
+# sc-52652 regression: as Can edit, Remove photo and Save saves and closes Cover.
 appId: host.exp.Exponent
 ---
 - runScript:

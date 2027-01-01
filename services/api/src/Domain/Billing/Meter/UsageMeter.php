@@ -29,6 +29,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use InvalidArgumentException;
 use LogicException;
@@ -129,7 +130,7 @@ final readonly class UsageMeter
             'SELECT credit_balance, credits_held FROM billing_accounts WHERE id = :id',
             ['id' => $subscription->getBillingAccount()->getId()->toRfc4122()],
         ));
-        $freed = $this->freed($organisationId, $freeing);
+        $freed = $this->freed($organisationId, $subscription->getBillingAccount()->getId(), $freeing);
         $free = $account['credit_balance'] - $account['credits_held'] + $freed['credits'];
         $included = [];
         $covered = [];
@@ -177,9 +178,9 @@ final readonly class UsageMeter
     /**
      * @param list<Uuid> $reservationIds
      *
-     * @return array{credits: int, included: array<string, int>} what those of the organisation's holds still open keep from the credits and from each kind's allowance
+     * @return array{credits: int, included: array<string, int>} what giving back those of the organisation's holds still open would leave free on the account, and of each kind's allowance
      */
-    private function freed(Uuid $organisationId, array $reservationIds): array
+    private function freed(Uuid $organisationId, Uuid $accountId, array $reservationIds): array
     {
         if ([] === $reservationIds) {
             return ['credits' => 0, 'included' => []];
@@ -187,12 +188,12 @@ final readonly class UsageMeter
 
         $rows = Type\vec(Type\shape(['kind' => Type\string(), 'included' => Type\int(), 'credits' => Type\int()]))->coerce($this->connection()->fetchAllAssociative(
             <<<'SQL'
-                SELECT kind, SUM(included_held)::int AS included, SUM(credit_units_held * credits_per_unit)::int AS credits
+                SELECT kind, SUM(included_held)::int AS included, COALESCE(SUM(credit_units_held * credits_per_unit) FILTER (WHERE billing_account_id = :account), 0)::int AS credits
                 FROM usage_reservations
                 WHERE organisation_id = :organisation AND released_at IS NULL AND id IN (:ids)
                 GROUP BY kind
                 SQL,
-            ['organisation' => $organisationId->toRfc4122(), 'ids' => Vec\map($reservationIds, static fn (Uuid $id): string => $id->toRfc4122())],
+            ['organisation' => $organisationId->toRfc4122(), 'account' => $accountId->toRfc4122(), 'ids' => Vec\map($reservationIds, static fn (Uuid $id): string => $id->toRfc4122())],
             ['ids' => ArrayParameterType::STRING],
         ));
         $included = [];
@@ -203,7 +204,7 @@ final readonly class UsageMeter
             $credits += $row['credits'];
         }
 
-        return ['credits' => $credits, 'included' => $included];
+        return ['credits' => $credits - $this->creditLedger->lapsingWith($accountId, $reservationIds), 'included' => $included];
     }
 
     /** @return array{int, int, int} the units the allowance takes, the units paid in credits, and those credits */
@@ -282,6 +283,83 @@ final readonly class UsageMeter
 
             return true;
         });
+    }
+
+    /** Whether its hold went because its credits were taken back, not because it ran out of time (sc-201663). */
+    public function isUnfunded(Uuid $reservationId): bool
+    {
+        return false !== $this->connection()->fetchOne('SELECT 1 FROM usage_reservations WHERE id = :id AND unfunded_at IS NOT NULL', ['id' => $reservationId->toRfc4122()]);
+    }
+
+    /** Credits held for what is already under way: a message handed to its channel, or anything held that is not a message. The caller holds the account's row lock. */
+    public function spokenFor(Uuid $accountId): int
+    {
+        return Type\int()->coerce($this->connection()->fetchOne(
+            <<<'SQL'
+                SELECT COALESCE(SUM(credit_units_held * credits_per_unit), 0)::int
+                FROM usage_reservations
+                WHERE billing_account_id = :account AND released_at IS NULL AND (handed_off_at IS NOT NULL OR kind NOT IN (:messages))
+                SQL,
+            ['account' => $accountId->toRfc4122(), 'messages' => self::messages()],
+            ['messages' => ArrayParameterType::STRING],
+        ));
+    }
+
+    /** @return list<array{id: string, credits: int}> what each hold keeps in credits that no ended month pays for yet, the earliest set aside first. The caller holds the account's row lock. */
+    public function creditHolds(Uuid $accountId, bool $underWayOnly): array
+    {
+        return Type\vec(Type\shape(['id' => Type\string(), 'credits' => Type\int()]))->coerce($this->connection()->fetchAllAssociative(
+            <<<'SQL'
+                SELECT held.id, held.credits
+                FROM (
+                    SELECT r.id, r.reserved_at, r.credit_units_held * r.credits_per_unit - (SELECT COALESCE(SUM(h.credits), 0) FROM included_credit_holds h WHERE h.reservation_id = r.id)::int AS credits
+                    FROM usage_reservations r
+                    WHERE r.billing_account_id = :account AND r.released_at IS NULL
+                      AND (NOT :underWayOnly OR r.handed_off_at IS NOT NULL OR r.kind NOT IN (:messages))
+                ) held
+                WHERE held.credits > 0
+                ORDER BY held.reserved_at, held.id
+                SQL,
+            ['account' => $accountId->toRfc4122(), 'underWayOnly' => $underWayOnly, 'messages' => self::messages()],
+            ['underWayOnly' => Types::BOOLEAN, 'messages' => ArrayParameterType::STRING],
+        ));
+    }
+
+    /** Once credits are taken back (sc-201663), the messages the balance no longer covers lose their holds, the last set aside first, so the earliest keep their credits. One an ended month pays for in full takes nothing from the others and keeps its own. The caller holds the account's row lock. */
+    public function unfund(Uuid $accountId): void
+    {
+        $holds = Type\vec(Type\string())->coerce($this->connection()->fetchFirstColumn(
+            <<<'SQL'
+                SELECT id
+                FROM usage_reservations
+                WHERE billing_account_id = :account AND released_at IS NULL AND handed_off_at IS NULL AND kind IN (:messages)
+                  AND credit_units_held * credits_per_unit > (SELECT COALESCE(SUM(credits), 0) FROM included_credit_holds WHERE reservation_id = usage_reservations.id)
+                ORDER BY reserved_at DESC, id DESC
+                SQL,
+            ['account' => $accountId->toRfc4122(), 'messages' => self::messages()],
+            ['messages' => ArrayParameterType::STRING],
+        ));
+
+        foreach ($holds as $id) {
+            $balance = $this->lockAccount($accountId);
+
+            if ($balance['credits_held'] <= $balance['credit_balance']) {
+                return;
+            }
+
+            $reservation = $this->locked(['organisation' => $accountId, 'account' => $accountId], Uuid::fromString($id));
+            $this->giveBack($reservation, \PHP_INT_MAX);
+            $reservation->setReleasedAt($this->now());
+            $reservation->setUnfundedAt($this->now());
+            $this->entityManager->flush();
+            $this->logger->info('A usage reservation lost its credits to a refund, a reversal or the end of its plan, and its message waits for others.', ['reservationId' => $id]);
+        }
+    }
+
+    /** @return list<string> */
+    private static function messages(): array
+    {
+        return Vec\map(Vec\filter(UsageKind::cases(), static fn (UsageKind $kind): bool => $kind->isMessage()), static fn (UsageKind $kind): string => $kind->value);
     }
 
     /** A cue text's hold whose text is now due: its 24 hours start, and the 24-hour release takes it if it is not handed off by then. */
@@ -537,7 +615,8 @@ final readonly class UsageMeter
         }
 
         $this->addToAccount($reservation->getBillingAccount()->getId(), held: -$held);
-        $this->creditLedger->used($reservation->getBillingAccount()->getId(), $organisationId, $credits, self::usedFor($record));
+        $this->creditLedger->used($reservation->getBillingAccount()->getId(), $organisationId, $credits, self::usedFor($record), $reservation->getId());
+        $this->letGo($reservation);
 
         if (UsageKind::AiRequest === $delivered->kind) {
             $this->usageWarnings->after($organisationId, $inForce->period, UsageKind::AiRequest, $this->used($organisationId, $periodStart, UsageKind::AiRequest), self::allowance($terms, UsageKind::AiRequest), $this->catalogue->unitCosts()->aiProposal);
@@ -617,8 +696,14 @@ final readonly class UsageMeter
         [$included, $creditUnits] = $this->takeFromHold($reservation, $units);
         $this->addToTotals($reservation->getOrganisation()->getId(), $reservation->getPeriodStart(), $reservation->getKind(), includedHeld: -$included);
         $this->addToAccount($reservation->getBillingAccount()->getId(), held: -($creditUnits * $reservation->getCreditsPerUnit()));
+        $this->letGo($reservation);
 
         return [$included, $creditUnits];
+    }
+
+    private function letGo(UsageReservation $reservation): void
+    {
+        $this->creditLedger->letGo($reservation->getBillingAccount()->getId(), $reservation->getId(), $reservation->getCreditUnitsHeld() * $reservation->getCreditsPerUnit());
     }
 
     /** @return array{organisation: Uuid, account: Uuid} */

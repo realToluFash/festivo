@@ -24,7 +24,9 @@ const followUpPage = messages.slice(
 
 describe('An opened message on its own screen (sc-125896)', () => {
   it('leaves the frame’s header, list and tab bar as they were under it on a phone, as ux has it on #129742', () => {
-    expect(messages).toContain("const ownBar = phone && open?.kind === 'new';");
+    expect(messages).toContain(
+      "const ownBar = phone && (open?.kind === 'new' || givingWay != null);",
+    );
   });
 
   it('is laid over the whole frame, as the demo’s EventFrame overlay, and goes with Back', () => {
@@ -64,8 +66,9 @@ describe('An opened message on its own screen (sc-125896)', () => {
     );
     expect(guest).toContain('const titleWraps = guestPhone || (sender && whole);');
     expect(bar).toContain(
-      'const under = wrapTitle && nameUnderBar(sides, tokens.spaceXl, action != null)',
+      'const under = wrapTitle && nameUnderBar(sides, tokens.spaceXl, BAR_INSET, action != null)',
     );
+    expect(bar).toContain('guestTitleSides(sides, action != null, tokens.spaceXl, BAR_INSET)');
     expect(bar).toContain('actionBesideBack(sides, tokens.spaceXl, BAR_INSET, detail != null)');
     expect(bar).toMatch(
       /\{under && \(\s*<Text ref=\{headRef\} size=\{17\} weight="bold" wholeLines=\{1\.3\} accessibilityRole="header">\s*\{title\}\s*<\/Text>\s*\)\}\s*\{detail\}/u,
@@ -108,7 +111,7 @@ describe('An opened message on its own screen (sc-125896)', () => {
       'utf8',
     );
     expect(guest).toContain('const compactMore = headLine == null && !phoneActions');
-    expect(guest).toContain('action={compactMore ? writing.more : undefined}');
+    expect(guest).toContain('action={compactMore && writing.more ? writing.more : undefined}');
     expect(guest).toMatch(/detailActions=\{\s*!compactMore &&/u);
   });
 
@@ -129,9 +132,12 @@ describe('An opened message on its own screen (sc-125896)', () => {
 
   it('is pushed over the list, which stays mounted and silent under it', () => {
     expect(messages).toMatch(
-      /const pushed = pushedOpen \? \(\s*<Pushed key=\{openId\} drag=\{swipe\.taking \? swipe\.shift : undefined\}>\s*\{page\}\s*<\/Pushed>/,
+      /const pushed = pushedOpen \? \(\s*<Pushed\s+key=\{openId \?\? sentDay\}\s+drag=\{swipe\.taking \? swipe\.shift : undefined\}\s+inPlace=\{givingWay != null\}\s+onDrawn=\{checkGaveWay\}\s*>\s*\{page\}/,
     );
-    expect(messages).toContain('{page != null && !pushedOpen ? (');
+    expect(messages).toContain(
+      'const underPushed = pushedOpen ? (givingWay == null ? null : newPage) : page;',
+    );
+    expect(messages).toContain('{underPushed != null ? (');
     expect(messages).toContain(
       "importantForAccessibility={pushedOpen ? 'no-hide-descendants' : 'auto'}",
     );
@@ -166,9 +172,7 @@ describe('An opened message on its own screen (sc-125896)', () => {
     expect(opened).toContain(
       'sideways={composerOnPage || checkOnPage || sendOnPage || miniOnPage}',
     );
-    expect(followUpPage).toContain(
-      'contentContainerStyle={onePage ? styles.wholePage : styles.pageHeld}',
-    );
+    expect(followUpPage).toContain('onePage ? styles.wholePage : styles.pageHeld,');
     expect(messages).toContain('pageHeld: { flex: 1, flexShrink: 1 }');
     expect(followUpPage).toContain('top: checkAt, content, height');
     expect(followUpPage).toContain("holdAfter(hold.current, { kind: 'drag', kept: true })");
@@ -214,6 +218,23 @@ describe('An opened message on its own screen (sc-125896)', () => {
     expect(opened).toContain('shrinks={footShrinks}');
     expect(opened).toContain(
       'footStyle={[phone && styles.phonePad, footShrinks && styles.shrink]}',
+    );
+  });
+
+  it('leaves the follow-up box its shadow: room under it on a phone, the pane’s own on a tablet (sc-203546)', () => {
+    expect(opened).toMatch(
+      /phone && !keysUp && foot != null[^]*?\? insets\.bottom \+ tokens\.spaceXs/u,
+    );
+    expect(opened).toContain('footRoom={footRoom}');
+    expect(opened).toContain('paneSide={phone ? null : paneSide}');
+    expect(followUpPage).toContain(
+      'footRoom > 0 && { paddingTop: tokens.spaceXs, paddingBottom: footRoom }',
+    );
+    expect(followUpPage).toContain(
+      'paneSide != null && { marginHorizontal: -paneSide, marginBottom: -PANE_FOOT }',
+    );
+    expect(followUpPage).toContain(
+      'paneSide != null && { paddingHorizontal: paneSide, paddingBottom: PANE_FOOT }',
     );
   });
 
@@ -304,7 +325,7 @@ describe('Who it reached on a phone (sc-3966, ux #131070)', () => {
 
   it('is laid over the whole frame as an opened message is', () => {
     expect(messages).toMatch(
-      /const pushedOpen =\s*phone &&\s*page != null &&\s*\(open\?\.kind === 'message' \|\| open\?\.kind === 'reached' \|\| open\?\.kind === 'person'\)/,
+      /const pushedOpen =\s*phone &&\s*page != null &&\s*\(open\?\.kind === 'message' \|\|\s*open\?\.kind === 'reached' \|\|\s*open\?\.kind === 'person' \|\|\s*beforeOpen\)/,
     );
   });
 
@@ -314,16 +335,72 @@ describe('Who it reached on a phone (sc-3966, ux #131070)', () => {
     expect(reached).toMatch(
       /<View style=\{styles\.reachedTop\}>\s*<Back\s+label=\{backLabel\}\s+onPress=\{\(\) => latestBack\.current\?\.\(\)\}/,
     );
+    expect(reached).toMatch(
+      /<View style=\{styles\.reachedPhone\}>\s*<View style=\{styles\.reachedTop\}>/,
+    );
+    expect(messages).toContain('reachedPhone: { gap: tokens.spaceXl },');
+    expect(reached).toMatch(/style=\{styles\.reachedName\}\s*>\s*\{title\}/);
+    expect(messages).toContain('reachedName: { letterSpacing: -0.5, lineHeight: 26 * 1.15 },');
     expect(reached.indexOf('styles.reachedTop')).toBeLessThan(
       reached.indexOf('styles.reachedTitle'),
     );
     expect(reached.indexOf('styles.reachedTitle')).toBeLessThan(reached.indexOf('{reachedLine}'));
   });
 
-  it('shows the sent metadata in the phone’s Who it reached header regardless of who is left', () => {
-    expect(opened).toMatch(
-      /const reachedLine =\s*phone && open\.kind === 'reached' && shown != null\s*\? reachedHeaderLine\(t, shown, zone, locale\)\s*: line;/,
+  it('insets the whole page by a camera or navigation bar at either side, outside its own padding (sc-224949)', () => {
+    expect(reached).toMatch(
+      /open\.kind === 'reached' \? \(\s*<View\s+style=\{\[\s*styles\.fill,\s*phone && \{ marginTop: insets\.top \},\s*phone && sideInsets\('phone', insets\),\s*\]\}\s*>\s*\{shown == null \?/,
     );
-    expect(reached).toMatch(/<Text size=\{15\}[^>]*>\s*\{reachedLine\}/);
+    expect(reached).toContain('gutter={phone ? tokens.spaceXxl : 0}');
+  });
+
+  it('leaves the room under Resend to the tablet’s pane, as the demo does', () => {
+    expect(
+      messages.match(/bottom=\{phone \? Math\.max\(insets\.bottom, tokens\.spaceLg\) : 0\}/g),
+    ).toHaveLength(2);
+  });
+
+  it('shows the sent metadata in every layout’s Who it reached header regardless of who is left', () => {
+    expect(opened).toMatch(
+      /const reachedLine =\s*open\.kind === 'reached' && shown != null\s*\? reachedHeaderLine\(t, shown, zone, locale\)\s*: line;/,
+    );
+    expect(reached.match(/<Text size=\{15\}[^>]*>\s*\{reachedLine\}/g)).toHaveLength(2);
+  });
+});
+
+describe('Before you come’s Who it reached, as its demo (sc-224596)', () => {
+  const sent = messages.slice(
+    messages.indexOf("else if (open?.kind === 'sent') {"),
+    messages.indexOf("} else if (open?.kind === 'new' && newPage != null)"),
+  );
+
+  it('is laid over the whole frame on a phone, and Reminders to answer is not', () => {
+    expect(messages).toContain(
+      "const beforeOpen = open?.kind === 'sent' && open.row.name === 'beforeYouCome';",
+    );
+    expect(messages).not.toMatch(/const pushedOpen =[^;]*'sent'/);
+  });
+
+  it('covers the receipt and its resend check alike, clear of the safe areas', () => {
+    expect(sent).toMatch(
+      /if \(beforeOpen && phone\)\s*page = \(\s*<View style=\{\[styles\.fill, \{ marginTop: insets\.top \}, sideInsets\('phone', insets\)\]\}>\s*\{page\}/,
+    );
+    expect(sent).toContain('paddingBottom: phone ? Math.max(insets.bottom, tokens.spaceLg) : 0,');
+  });
+
+  it('puts Back first on a phone only, then the heading', () => {
+    expect(sent).toMatch(
+      /\{phone && \(\s*<View style=\{styles\.reachedTop\}>\s*<Back\s[\s\S]*?<View style=\{styles\.beforeHead\}>\{sentHeader\}<\/View>/,
+    );
+  });
+
+  it('keeps one spaceMd between the heading and who it went to', () => {
+    const body = readFileSync(join('src', 'components', 'messages', 'AutomaticSent.tsx'), 'utf8');
+
+    expect(messages).toContain(
+      'beforeHead: { gap: tokens.spaceMd, paddingBottom: tokens.spaceMd },',
+    );
+    expect(body).toContain('beforeBody: { gap: tokens.spaceMd },');
+    expect(body).toContain("name === 'beforeYouCome' ? styles.beforeBody : styles.body");
   });
 });

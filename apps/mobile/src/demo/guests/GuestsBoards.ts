@@ -107,7 +107,10 @@ const GUESTS: Record<GuestsState, Board> = {
     'replies closed',
     'Let them change their reply is the step; Send reminder stays and reopens nothing (sc-155983)',
   ],
-  repliesClosedViewer: ['replies closed, Can view', 'Replies closed on Wed, Nov 4, and no step'],
+  repliesClosedViewer: [
+    'replies closed, Can view',
+    'Replies closed on Wed, Nov 4, 2026, and no step',
+  ],
   reopened: ['one reply reopened', 'They can answer until the event starts'],
   saved: ['saved', 'Back on the guest, Saved'],
   guestNeeds: [
@@ -118,8 +121,24 @@ const GUESTS: Record<GuestsState, Board> = {
   needsSaved: ['Group and Needs saved', 'sc-5519: Kwame Mensah, Family, Allergy · Milk, the note'],
   linkCopied: ['link copied', 'Link copied, then Mark as invited'],
   replaceAsk: ['Replace link…', 'The Ask: Keep it, Replace link'],
-  replaced: ['link replaced', 'They still hold the old one'],
-  replacedSent: ['link replaced, then Send', 'sc-4330: The old link no longer works'],
+  replaced: [
+    'link replaced, not sent',
+    'sc-203099: after Not now, and each time the details open again until it is sent',
+  ],
+  replacedPending: [
+    'link replaced, waiting to be sent',
+    'sc-203099: after Send, while no channel has sent it and one still waits',
+  ],
+  replacedSent: ['link replaced, sent', 'sc-203099: one channel or more sent the new link'],
+  replacedNotSent: [
+    'link replaced, could not send',
+    'sc-203099: Send was pressed, no channel sent it and none waits',
+  ],
+  replacedUnknown: [
+    'link replaced before the record',
+    'sc-203099: Oct 19, and no record of whether the new link was sent',
+  ],
+  replacedViewer: ['link replaced, Can view', 'sc-203099: no Link replaced row'],
   notReplaced: ['replace failed', 'The old link still works'],
   flagged: [
     'link reached the wrong person',
@@ -138,7 +157,30 @@ const GUESTS: Record<GuestsState, Board> = {
     'The longest line wraps under Copy invitation link and is never cut',
   ],
   draftLink: ['a Draft event’s guest', 'Invitation with Replace link… alone; no Send reminder'],
-  pausedLink: ['a Paused event’s guest', 'Why nobody can be invited, and Replace link…'],
+  pausedLink: [
+    'a Paused event’s guest',
+    'Why nobody can be invited, and Replace link…; replied, and no Record a reply (sc-203067)',
+  ],
+  pausedNotYet: [
+    'a Paused event’s guest, not yet invited',
+    'sc-203067: Ifeoma Obi, no Record a reply and no copy-and-mark line, on the card or in Invitation',
+  ],
+  pausedReopened: [
+    'a Paused event’s guest, reply reopened',
+    'sc-203067: Ayo Lawal, still no Record a reply; Send reminder stays',
+  ],
+  pausedClosed: [
+    'a Paused event’s guest, replies closed',
+    'sc-203670: Replies closed on Wed, Nov 4, 2026, the Reply by day, and Let them change their reply; no Record a reply, before or after',
+  ],
+  pausedClosedNow: [
+    'a Paused event’s guest, after Close replies now',
+    'sc-203670: Replies closed on Tue, Nov 3, 2026, the day the host closed them',
+  ],
+  pausedClosedViewer: [
+    'a Paused event’s guest, replies closed, Can view',
+    'sc-203670: the same sentence, and no step',
+  ],
   markAsInvited: ['Mark as invited', 'How did you invite them?, nothing chosen'],
   markRefused: ['Mark as invited refused', 'Choose how you invited them'],
   marked: ['marked as invited', 'Invited by Folake Adeyemi, WhatsApp, Nov 3'],
@@ -274,7 +316,7 @@ const GUESTS: Record<GuestsState, Board> = {
   ],
   remindPaused: [
     'Send reminder on a Paused event',
-    'sc-155983: Ayo Lawal has no reply; a paused event can still send. New message is drawn on the wedding',
+    'sc-155983: Ayo Lawal has no reply; a paused event can still send, and has no Record a reply (sc-203067). New message is drawn on the wedding',
   ],
   remindFinished: [
     'Send reminder, finished 30 days ago or less',
@@ -309,6 +351,19 @@ const GUESTS: Record<GuestsState, Board> = {
     'their conversation, an answer: email bounced, WhatsApp delivered',
     'sc-3976: Lucía Ortega, 2 messages; the answer · WhatsApp · Delivered, the bounced email not named',
   ],
+  guestAtRest: [
+    'a guest’s page at rest, on a phone',
+    'sc-215926: nothing reloading; where Refreshing… does not fit whole beside ‹ Guests, its line under the row is kept, empty',
+  ],
+  guestAtRestPt: [
+    'a guest’s page at rest, in Portuguese',
+    'sc-215926: as at rest, with ‹ Convidados and Assistente',
+  ],
+  guestRefreshing: [
+    'a guest’s page, Refreshing…',
+    'sc-215926: beside ‹ Guests where both fit whole, else on the line kept under the row; ‹ Guests, Assistant, the bell and the details stay where they are at rest',
+  ],
+  guestRefreshingPt: ['a guest’s page, A atualizar…', 'sc-215926: as Refreshing…, in Portuguese'],
   edit: ['Edit guest', 'sc-1468’s fields filled in, the keys up'],
   editErrors: ['Edit refused', 'A blank name and an email, under each field'],
   editDuplicate: ['Edit, a name on the list', 'Save anyway or Change the name'],
@@ -372,6 +427,14 @@ const GUESTS: Record<GuestsState, Board> = {
   recordReplace: ['replacing their own reply', 'Ngozi Eze replied themselves'],
   recordNotSaved: ['Record a reply failed', 'Nothing changed, the choices kept'],
   recordNotYet: ['Record a reply, not yet invited', 'sc-52829: Bisi Adewale, saving invites them'],
+  recordAlone: [
+    'Record a reply, no companions',
+    'sc-203100: Nadia Haddad named at the top, without Invitation holder',
+  ],
+  recordLongName: [
+    'Record a reply, a long name with a title',
+    'sc-203100: Chief Mrs Folasade Okonkwo-Williams in full, wrapping',
+  ],
   recordHousehold: [
     'Record a reply, a household',
     'sc-5223: Coming, Chief Okonkwo-Williams first and unticked, the three ticked',
@@ -390,7 +453,54 @@ const GUESTS: Record<GuestsState, Board> = {
   whatsAppNotSaved: ['Agreed to WhatsApp failed', 'Nothing changed, the pick kept'],
   add: ['Add guest', 'From contacts first, the keys up'],
   addRefused: ['Add guest refused', 'A blank name, a number too short'],
-  addDuplicate: ['Add guest, a name on the list', 'Add anyway or Cancel'],
+  addDuplicate: ['Add guest, a name on the list', 'Add anyway or Change the name'],
+  addNameOne: [
+    'Add guest, one person with the name',
+    'sc-202199: View guest details opens Marta Silva; ‹ Add guest comes back to the warning and the whole draft',
+  ],
+  addNameCompanion: [
+    'Add guest, one companion with the name',
+    'sc-202199: Rui Duarte comes with Inês Duarte; View guest details opens hers',
+  ],
+  addNameSeveral: [
+    'Add guest, two people with the name',
+    'sc-202199: a guest and a companion are both Marta Silva; no way to open either',
+  ],
+  addNameRemoved: [
+    'Add guest, the person with the name removed since',
+    'sc-202199: View guest details finds This guest is not on this list; back to the draft with no warning',
+  ],
+  addNameEs: ['Add guest, a name on the list, in Spanish', 'sc-202199: the warning alone'],
+  addNameFr: ['Add guest, a name on the list, in French', 'sc-202199: the warning alone'],
+  addNamePt: ['Add guest, a name on the list, in Portuguese', 'sc-202199: the warning alone'],
+  addMatchEmail: [
+    'Add guest, an email address on the list',
+    'sc-202200: Adjoa Mensah with an address already there; Back to editing or Add anyway',
+  ],
+  addMatchMobile: [
+    'Add guest, a mobile number on the list',
+    'sc-202200: 07700 900412 typed, +44 7700 900412 on the list; Mobile number alone is named',
+  ],
+  addMatchBoth: ['Add guest, both on the list', 'sc-202200: one guest has both; each field once'],
+  addMatchSplit: [
+    'Add guest, both on the list, two guests',
+    'sc-202200: the address is one guest’s, the number another’s; the same warning',
+  ],
+  addMatchShared: [
+    'Add guest, a number two guests share',
+    'sc-202200: the same warning as one guest’s, with no count',
+  ],
+  addMatchName: [
+    'Add guest, a name and an email address on the list',
+    'sc-202200: one warning, Full name first',
+  ],
+  addMatchReturned: [
+    'Add guest, back to editing',
+    'sc-202200: companions, needs and the private note kept, the keys up on Email address',
+  ],
+  addMatchEs: ['Add guest, all three on the list, in Spanish', 'sc-202200: the warning alone'],
+  addMatchFr: ['Add guest, all three on the list, in French', 'sc-202200: the longest heading'],
+  addMatchPt: ['Add guest, all three on the list, in Portuguese', 'sc-202200: the warning alone'],
   added: ['added', 'Bimpe Adeyemi added; the form cleared'],
   addNotAdded: ['Add guest failed', 'Everything typed is kept'],
   addOffline: ['Add guest offline', 'Nothing saved, the form kept'],
@@ -566,8 +676,15 @@ const GUESTS: Record<GuestsState, Board> = {
 };
 
 const DOOR: Record<DoorState, Board> = {
-  door: ['the door', '41 of 98 arrived; Arrived, or the time and Undo'],
+  door: [
+    'the door',
+    '41 of 98 arrived; Arrived, or the time and Undo. sc-202680: each table seat with its chair, Marta’s with none saved',
+  ],
   doorSearch: ['searching by name', '“okon fola” finds the guest and their companion'],
+  doorSearchTable: [
+    'searching, two chairs at one table',
+    'sc-202680: “duarte” finds Inês in Table 4, seat 7 and Rui in seat 8',
+  ],
   doorArrived: ['arrived', 'Not sure yet: 42 of 99'],
   doorUndone: ['Undo arrival', 'Arrived offered again, nothing asked'],
   doorNoMatch: ['nobody matches', 'Add walk-in'],
@@ -579,31 +696,120 @@ const DOOR: Record<DoorState, Board> = {
   beforeOpen: ['before it opens', '15:20: search works, nobody marked yet'],
   ended: ['after the event', '93 of 99 arrived, read-only'],
   doorEmpty: ['nobody on the list', 'Walk-ins only'],
+  mixedErased: [
+    'some guests erased',
+    'sc-213108: Erased guest, arrived or not, with no Arrived or Undo; Rui, whose host is erased, keeps his',
+  ],
+  allErased: [
+    'everybody erased',
+    'sc-213108: Erased guest on every row; the times stay, the names go',
+  ],
+  accessEnded: [
+    'the event refused, with nothing else open',
+    'sc-202680: This event is not available, and Continue; no list, card or ‹',
+  ],
+  accessEndedOther: [
+    'the event refused, another event still open',
+    'sc-202680: Back to the congress, the event they can still work',
+  ],
+  accessEndedMember: [
+    'the event refused, for a member of an organisation',
+    'sc-202680: Back to Events',
+  ],
 };
 
 const SCAN: Record<ScanState, Board> = {
   scanning: ['scanning', 'The camera, the count, Point at the code; press the code to read it'],
-  valid: ['a valid code', 'Inês Duarte and Rui Duarte, each with Arrived'],
+  valid: [
+    'a valid code',
+    'Inês Duarte and Rui Duarte, each with Arrived; sc-202680: Table 4, seats 7 and 8',
+  ],
   arrivedFromScan: ['Arrived pressed', 'Arrived at 18:41, Undo arrival; 42 of 98'],
   validHeld: ['a held companion', 'Held · until their host is coming'],
+  validNoSection: ['a table chair in no section', 'sc-202680: Kwame Mensah, Table 7, seat 4'],
+  validNoChair: [
+    'a table with no chair saved',
+    'sc-202680: Marta Silva, Table 6 · Garden side, no seat number',
+  ],
   alreadyArrived: ['scanned twice', 'Arrived at 18:12 · Ana Souza; nothing new recorded'],
   notComingNow: ['now Not coming', 'Camille Dubois, Not coming, Arrived still there'],
   notOnList: ['not on the list', 'One answer, with Search by name'],
   offline: ['offline', 'Offline since 18:31 · 12 arrivals waiting to sync'],
+  offlineValid: [
+    'offline, the downloaded chair',
+    'sc-202680: Inês in seat 3 as last downloaded, though the plan now has seat 7',
+  ],
   offlineNotOnList: ['offline, not on the list', 'The same answer from the list on the device'],
   offlineNoList: ['offline, no list', 'Connect once to scan codes; no button'],
   cameraOff: ['the camera not allowed', 'Open Settings, or Search by name'],
+  erasedScanning: [
+    'some guests erased',
+    'sc-213108: an erased guest’s code is not on the list; the rest scan as before',
+  ],
+  erasedHost: [
+    'the open result’s guest erased',
+    'sc-213108: Erased guest with no arrival and no action; Rui keeps Arrived',
+  ],
+  erasedArrived: [
+    'an erased guest with a saved arrival',
+    'sc-213108: Arrived at 18:12, for the guest and their companion, and no Undo arrival',
+  ],
+  allErasedScanning: ['everybody erased', 'sc-213108: no code is on the list'],
+  accessEnded: [
+    'access ended mid-shift',
+    'sc-202680: This event is not available; no organisation and no other event, so Continue',
+  ],
+  accessEndedOther: [
+    'access ended, another event still open',
+    'sc-202680: Back to the congress, the event they can still work',
+  ],
+  accessEndedMember: ['access ended, for a member of an organisation', 'sc-202680: Back to Events'],
 };
 
 const EVENTS: readonly (readonly [string, string, string])[] = [
   [
     'events',
     'Events · the two tiles',
-    'Guests invited and Replies in as figures; each row adds its guests',
+    'People invited and Replies in as figures; each row adds its guests',
   ],
   ['eventsFirst', 'Events · first run', 'The first-run card, no tiles'],
   ['eventsZero', 'Events · only drafts', '0, never blank'],
   ['eventsOffline', 'Events · offline', 'The last figures fetched'],
+];
+
+const UNSYNCED_REFUSALS: readonly (readonly [string, string, string])[] = [
+  [
+    'state=accessEnded&unsynced=1',
+    '1 arrival not confirmed',
+    'sc-203584: 1 offline arrival could not be confirmed as synced; ask the organiser. Continue',
+  ],
+  [
+    'state=accessEnded&unsynced=2',
+    '2 arrivals not confirmed',
+    'sc-203584: 2 offline arrivals could not be confirmed as synced; ask the organiser. Continue',
+  ],
+  [
+    'state=accessEndedOther&unsynced=2',
+    '2 arrivals not confirmed, another event still open',
+    'sc-203584: the same warning, over Back to the congress',
+  ],
+  [
+    'state=accessEndedMember&unsynced=2',
+    '2 arrivals not confirmed, for a member of an organisation',
+    'sc-203584: the same warning, over Back to Events',
+  ],
+];
+
+const ERASED_REFUSALS: readonly (readonly [string, string, string])[] = [
+  ['check-in?state=mixedErased', 'Check-in · some guests erased', 'over the list'],
+  ['check-in?state=allErased', 'Check-in · everybody erased', 'over the list'],
+  ['scan?state=erasedScanning', 'Scan a code · scanning', 'under the count'],
+  ['scan?state=erasedHost', 'Scan a code · the open result’s guest erased', 'over the result'],
+  [
+    'scan?state=erasedArrived',
+    'Scan a code · an erased guest with a saved arrival',
+    'over the result',
+  ],
 ];
 
 export const GUESTS_BOARDS: readonly { title: string; what: string; href: string }[] = [
@@ -657,5 +863,21 @@ export const GUESTS_BOARDS: readonly { title: string; what: string; href: string
     what: 'Inês and Rui with no seat line (sc-60684)',
     href: '/demo/guests/scan?state=valid&seats=none',
   },
+  ...UNSYNCED_REFUSALS.flatMap(([query, title, what]) => [
+    { title: `Check-in refused · ${title}`, what, href: `/demo/guests/check-in?${query}` },
+    { title: `Scan a code refused · ${title}`, what, href: `/demo/guests/scan?${query}` },
+  ]),
+  ...ERASED_REFUSALS.flatMap(([path, title, where]) => [
+    {
+      title: `${title}, 1 arrival refused`,
+      what: `sc-213108: 1 offline arrival was not recorded, ${where} until Got it`,
+      href: `/demo/guests/${path}&refused=1`,
+    },
+    {
+      title: `${title}, 2 arrivals refused`,
+      what: `sc-213108: 2 offline arrivals were not recorded, ${where} until Got it`,
+      href: `/demo/guests/${path}&refused=2`,
+    },
+  ]),
   ...EVENTS.map(([state, title, what]) => ({ title, what, href: `/demo/events?state=${state}` })),
 ];

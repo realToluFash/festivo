@@ -85,7 +85,7 @@ final readonly class TwoFactorRecoveryMailer
             $this->line('twoFactorRecovery.approver.review', $locale, ['{link}' => $this->origin() . '/app/settings#requests']),
             $this->line('twoFactorRecovery.approver.after', $locale),
             $this->line('twoFactorRecovery.approver.footer', $locale, ['{organisation}' => $organisation->getName()]),
-        ], ['{name}' => $user->getName()], headed: true);
+        ], ['{name}' => $user->getName()], headed: true, naming: [$user]);
     }
 
     public function sendApproved(TwoFactorRecovery $recovery, DateTimeImmutable $at): void

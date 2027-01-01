@@ -3,6 +3,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { padFor, rowPlace } from '../../kit/seatingCaption.ts';
 import { type Action, LIST_EMPTY, reduce, tight, readRoom } from './SeatingActs.ts';
 import {
   CARD_GAP,
@@ -91,12 +92,11 @@ import {
   isTable,
   litNow,
   listed,
-  noSectionLine,
   sectionDeleteLine,
   nobodyComing,
   placedCount,
   roomLine,
-  sectionRowLine,
+  sectionContents,
   seatedCount,
   seatingStateOf,
   summaryLine,
@@ -138,7 +138,7 @@ const item = (m: Seating, id: string) => {
 
 describe('the states', () => {
   it('are seating-a-spec §6’s, by the names both demos use', () => {
-    expect(SEATING_STATES).toHaveLength(171);
+    expect(SEATING_STATES).toHaveLength(192);
     expect(new Set(SEATING_STATES).size).toBe(SEATING_STATES.length);
     expect(SEATING_STATES.slice(0, 5)).toEqual([
       'plan',
@@ -230,9 +230,15 @@ describe('the sample agrees with Messaging B (142 invited, 96 coming)', () => {
     }
   });
 
-  it('names each section by its colour and counts, and what has none', () => {
-    expect(sectionRowLine(pad, 'stage')).toBe('Plum · 5 tables · 50 seats');
-    expect(noSectionLine(pad)).toBe('1 table · 1 row · 2 single seats · 16 seats');
+  it('counts what stands in each section, and in none', () => {
+    expect(sectionContents(pad, 'stage')).toEqual({
+      tables: 5,
+      rows: 0,
+      singleSeats: 0,
+      seats: 50,
+    });
+    expect(sectionContents({ ...pad, items: [] }, 'stage')).toMatchObject({ tables: 0, seats: 0 });
+    expect(sectionContents(pad, null)).toEqual({ tables: 1, rows: 1, singleSeats: 2, seats: 16 });
     expect(roomLine(pad)).toBe('Main hall · 24 m × 18 m');
     expect(roomLine({ ...pad, units: 'us' })).toBe('Main hall · 78 ft 9 in × 59 ft 1 in');
   });
@@ -611,6 +617,32 @@ describe('the room to scale', () => {
     expect(out.shown).toEqual(fit(786, 560, ROOM, PAD_FRAME));
     expect(out.shown?.s ?? 0).toBeGreaterThan(under.shown?.s ?? 0);
     expect(run(out, { type: 'fit' }).shown).toEqual(out.shown);
+  });
+
+  it('opens a room at 25% with its caption above the wall while the room ends inside the drawing', () => {
+    const caption = { w: 142, h: 18 };
+    const row = padFor(caption.h);
+    const opens = (h: number, l: number) => {
+      const v = fit(412, h, { ...ROOM, l }, row);
+      return { percent: pct(v.s), oy: v.oy, over: rowPlace(caption, v, 412, null).over };
+    };
+
+    for (const h of [330, 354, 374])
+      expect(opens(h, 1800), `18 m in ${h}`).toEqual({ percent: 25, oy: row[0], over: false });
+    expect(opens(354, 1500)).toEqual({ percent: 25, oy: row[0], over: false });
+    expect(opens(374, 3000)).toMatchObject({ percent: 25, over: true });
+  });
+
+  it('slides a longer room up to the centre with no jump', () => {
+    const row = padFor(18);
+    const at = (l: number) => fit(412, 374, { ...ROOM, l }, row).oy;
+    const centred = (l: number) => row[0] + (374 - row[0] - row[2] - l * 0.125) / 2;
+
+    for (let l = 1600; l < 3600; l += 10) {
+      expect(at(l) - at(l + 10), `${l} cm`).toBeGreaterThanOrEqual(0);
+      expect(at(l) - at(l + 10), `${l} cm`).toBeLessThanOrEqual(1.25 + 1e-9);
+    }
+    expect(at(3600)).toBeCloseTo(centred(3600));
   });
 
   it('draws outlines under 50% and each chair a target from 150%', () => {
@@ -1172,6 +1204,43 @@ describe('adding, placing and deleting', () => {
     expect(overlapping(item(m, m.chosen ?? ''), m.items)).toEqual([]);
   });
 
+  it.each([
+    ['round', 'round table'],
+    ['rect', 'rectangular table'],
+    ['head', 'head table'],
+    ['cocktail', 'cocktail table'],
+  ] as const)('names the grid for a %s only while Snap to grid is on', (kind, shape) => {
+    const on = run(pad, { type: 'startPlacing', kind });
+    expect(on.bar?.words).toBe(`Tap the floor to place a ${shape}. It snaps to the grid.`);
+    const off = run(on, { type: 'snap' });
+    expect([off.placing, off.bar?.placing]).toEqual([kind, true]);
+    expect(off.bar?.words).toBe(`Tap the floor to place a ${shape}.`);
+    expect(run(pad, { type: 'snap' }, { type: 'startPlacing', kind }).bar).toEqual(off.bar);
+    expect(run(off, { type: 'snap' }).bar).toEqual(on.bar);
+  });
+
+  it('opens placingFree with Snap to grid off and no grid in the line', () => {
+    for (const layout of ['landscape', 'portrait'] as const) {
+      const free = startOf('placingFree', layout);
+      expect(free.snap).toBe(false);
+      expect(free.bar?.words).toBe('Tap the floor to place a round table.');
+    }
+  });
+
+  it.each(['placing', 'placingFree'] as const)(
+    'opens %s with no table drawn and nothing saving before the tap',
+    (state) => {
+      for (const layout of ['landscape', 'portrait'] as const) {
+        const m = startOf(state, layout);
+        expect([m.placing, m.ghost, m.save]).toEqual(['round', null, 'saved']);
+      }
+    },
+  );
+
+  it('leaves the bar alone when Snap to grid turns with nothing being placed', () => {
+    expect(run(pad, { type: 'snap' }).bar).toEqual(pad.bar);
+  });
+
   it('adds a row with the next free letter', () => {
     expect(run(pad, { type: 'addRow' }).fields.added).toBe(
       'Row B added in the nearest free space, with 10 seats.',
@@ -1235,6 +1304,10 @@ describe('adding, placing and deleting', () => {
 describe('sections', () => {
   it('pick the least-used colour, and refuse a blank or used name', () => {
     expect(startOf('sectionAdd', 'landscape').sectionForm.colour).toBe('Blue');
+    expect(startOf('sectionKeysUp', 'landscape')).toMatchObject({
+      arrange: 'sectionAdd',
+      sectionForm: { name: 'Window side', error: null, keysUp: true },
+    });
     expect(startOf('sectionTaken', 'landscape').sectionForm.error).toBe(
       'This plan already has a section called Stage side.',
     );
@@ -2829,8 +2902,16 @@ describe('the drag label flips rather than be cut off (sc-150266)', () => {
       tablet.match(/<Pop m={m} go={go} out(={false})? onFoot={onFoot} tablesTop={[^}]+} \/>/g),
     ).toHaveLength(2);
     expect(tablet.match(/<FootPart\b/g)).toHaveLength(4);
-    expect(tablet).toContain('inside={inside} onHold={onHold} onFoot={onFoot} />');
+    expect(tablet).toMatch(/<RoomOutside[^>]*\sinside={inside}[^>]*\sonFoot={onFoot}\s+\/>/);
     expect(tablet).toMatch(/onBar={setBarBox}\s+onFoot={onFoot}/);
+  });
+
+  it('opens Add table’s menu above its own bar, however many rows the bar wraps to', () => {
+    const tablet = readFileSync(join(__dirname, 'SeatingTablet.tsx'), 'utf8');
+
+    expect(tablet).toMatch(
+      /part="add"[^/]*{m\.pop\?\.kind === 'addMenu' && <AddMenu go={go} \/>}\s+<AddTools /,
+    );
   });
 
   const TABLETS = [
@@ -3010,6 +3091,52 @@ describe('a seated lead’s unnamed companions in Without a seat (sc-177723)', (
   });
 });
 
+describe('Add a section’s buttons at a large text size (sc-202773)', () => {
+  const buttons = readFileSync(
+    join(__dirname, '..', '..', 'components', 'seating', 'SeatingSectionActions.tsx'),
+    'utf8',
+  );
+
+  it('lets Add section go under Cancel above the default text size, each label whole', () => {
+    expect(buttons).toContain("pairWraps: { flexWrap: 'wrap' }");
+    expect(buttons.match(/^ +grows$/gm)).toHaveLength(2);
+  });
+
+  it('gives each button the demo’s spaceXl sides, so French ends inside Name (sc-204195)', () => {
+    expect(buttons.match(/^ +sides=\{tokens\.spaceXl\}$/gm)).toHaveLength(2);
+  });
+
+  it('keeps the two in one row at the default text size in every language', () => {
+    expect(buttons).toContain("pair: { flexDirection: 'row', gap: tokens.spaceMd }");
+    expect(buttons).toContain('style={[styles.pair, fontScale > 1 && styles.pairWraps]}');
+  });
+});
+
+describe('the section colours at a large text size (sc-203932)', () => {
+  const panel = readFileSync(join(__dirname, 'SeatingPanel.tsx'), 'utf8');
+  const grid = panel.slice(
+    panel.indexOf('function ColourGrid('),
+    panel.indexOf('export function SectionButtons('),
+  );
+  const fit =
+    /\{\.\.\.\(!alone && \{\s*numberOfLines: linesFor\(colours\[name\]\),\s*adjustsFontSizeToFit: true,\s*minimumFontScale: 0\.75,\s*\}\)\}/;
+
+  it('gives each colour its own row above the default text size, with no line limit or fit', () => {
+    expect(grid).toContain('const alone = fontScale > 1;');
+    expect(grid).toContain('style={[styles.colour, alone && styles.colourAlone]}');
+    expect(panel).toContain("colourAlone: { width: '100%' }");
+    expect(grid.replace(fit, '')).not.toMatch(
+      /numberOfLines|adjustsFontSizeToFit|minimumFontScale/,
+    );
+  });
+
+  it('keeps two columns at the default text size, each name fitted as the app fits one', () => {
+    expect(panel).toMatch(/colours: \{ flexDirection: 'row', flexWrap: 'wrap'/);
+    expect(panel).toMatch(/colour: \{\s*width: '46%'/);
+    expect(grid).toMatch(fit);
+  });
+});
+
 describe('on its side with the keys up, Name stays put and Colour scrolls (sc-189648, #190126)', () => {
   const tablet = readFileSync(join(__dirname, 'SeatingTablet.tsx'), 'utf8');
   const panel = readFileSync(join(__dirname, 'SeatingPanel.tsx'), 'utf8');
@@ -3029,7 +3156,7 @@ describe('on its side with the keys up, Name stays put and Colour scrolls (sc-18
   it('puts Colour and the buttons in the docked layout only while the keys cover the panel', () => {
     expect(panel).toContain('{!docked && <SectionColour m={m} go={go} />}');
     expect(tablet).toMatch(
-      /dock=\{\s*docks\s*\?[\s\S]*?colourField: <SectionColour m=\{m\} go=\{go\} \/>/,
+      /docks \? \(\s*<SeatingSidePanel\s+dock=\{\{\s*colourField: <SectionColour m=\{m\} go=\{go\} \/>/,
     );
     expect(sidePanel).toMatch(
       /\{docked && \(\s*<>\s*<ScrollView\s+style=\{styles\.colourScroll\}[^>]*>\s*\{dock\.colourField\}\s*<\/ScrollView>/,

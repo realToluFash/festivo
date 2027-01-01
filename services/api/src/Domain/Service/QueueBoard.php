@@ -14,6 +14,7 @@ use App\Entity\Guest;
 use App\Entity\MenuCourse;
 use App\Entity\SeatingSection;
 use App\Entity\ServicePlate;
+use App\Entity\ServiceTray;
 use App\Entity\StaffMember;
 use App\Entity\User;
 use App\Enum\ItemState;
@@ -79,7 +80,7 @@ final readonly class QueueBoard
 
         return [
             'phase' => $phase->value,
-            'sections' => Vec\map($this->seatingSectionRepository->findInPlan($plan), function (SeatingSection $section) use ($orders, $kept, $place, $accountOf, $carrying): array {
+            'sections' => Vec\map($this->seatingSectionRepository->findInPlan($plan), function (SeatingSection $section) use ($orders, $kept, $place, $atTable, $accountOf, $carrying): array {
                 $id = $section->getId()->toRfc4122();
                 $queue = $kept[$id] ?? null;
 
@@ -87,6 +88,7 @@ final readonly class QueueBoard
                     'id' => $id,
                     'name' => $section->getName(),
                     'version' => $queue?->getVersion() ?? 0,
+                    'ordered' => Iter\any($orders[$id] ?? [], static fn (ServingTable $table): bool => Iter\any($atTable[$table->key] ?? [], static fn (ServicePlate $plate): bool => $plate->isOrder())),
                     'places' => Vec\map($orders[$id] ?? [], $place),
                     'people' => Vec\map($this->serviceTables->onSection($section), static function (StaffMember $person) use ($accountOf, $carrying): array {
                         $account = $accountOf($person);
@@ -106,7 +108,7 @@ final readonly class QueueBoard
     /**
      * @param list<ServicePlate>                              $plates  at the place
      * @param Closure(ServicePlate): array<string, ItemState> $stateOf
-     * @param Closure(User): string                           $nameOf
+     * @param Closure(?User): string                          $nameOf
      * @param array<string, GuestNeeds>                       $needs   by guest id
      */
     private static function place(ServingTable $table, array $plates, ?MenuCourse $course, Closure $stateOf, Closure $nameOf, array $needs): array
@@ -126,7 +128,7 @@ final readonly class QueueBoard
         $owedSince = Vec\sort(Vec\filter_nulls(Vec\map($owed, static fn (ServicePlate $plate): ?string => $plate->getOwedAt()?->format(\DATE_RFC3339_EXTENDED))));
         $onTrays = Dict\unique(Vec\filter_nulls(Vec\map(
             Vec\filter($plates, static fn (ServicePlate $plate): bool => null !== $plate->getTray() && PlateStage::Served !== $plate->getStage()),
-            static fn (ServicePlate $plate): ?User => $plate->getTray()?->getWaiter(),
+            static fn (ServicePlate $plate): ?ServiceTray => $plate->getTray(),
         )));
 
         return [
@@ -140,7 +142,7 @@ final readonly class QueueBoard
             'owedSince' => $owedSince[0] ?? null,
             'owed' => Iter\count($owed),
             'served' => [] !== $orders && Iter\all($orders, static fn (ServicePlate $plate): bool => PlateStage::Served === $plate->getStage()),
-            'trays' => Vec\map(Vec\values($onTrays), static fn (User $waiter): array => ['id' => $waiter->getId()->toRfc4122(), 'name' => $nameOf($waiter)]),
+            'trays' => Vec\values(Dict\unique_by(Vec\filter_nulls(Vec\map(Vec\values($onTrays), static fn (ServiceTray $tray): ?array => TrayRead::waiter($tray, $nameOf))), static fn (array $waiter): string => $waiter['id'])),
             'course' => [
                 'due' => Iter\count($ofCourse),
                 'served' => $counts['stages'][PlateStage::Served->value] ?? 0,
@@ -173,7 +175,12 @@ final readonly class QueueBoard
                 continue;
             }
 
-            $id = $tray->getWaiter()->getId()->toRfc4122();
+            $id = $tray->getWaiter()?->getId()->toRfc4122();
+
+            if (null === $id) {
+                continue;
+            }
+
             $carrying[$id] ??= ['table' => $tray->getTableKey(), 'plates' => Iter\count(Vec\filter($plates, static fn (ServicePlate $one): bool => $one->getTray() === $tray && self::isCarried($one, $stateOf($one))))];
         }
 

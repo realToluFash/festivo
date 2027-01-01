@@ -20,6 +20,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../api.ts';
 import { markPushAsked, pushAskDue, turnOnAppPush } from '../appPush.ts';
 import { currentLocale } from '../i18n/index.ts';
+import { leaveThen } from '../leaveHeld.ts';
 import { SECTION_HREF } from '../kit/appNav.ts';
 import { markAllRead, readOpened } from '../kit/notificationFeed.ts';
 import { appPlace, bellOpens, withNotice } from '../kit/notificationPlace.ts';
@@ -237,8 +238,10 @@ export function NotificationsFeed({ where }: { where: FeedWhere }) {
     const place = withNotice(found, item.title);
     if (where.kind === 'popover') where.onClose();
     const opens = bellOpens(place, pathname, where.kind);
-    if ('push' in opens) router.push(opens.push);
-    else router.setParams(opens.setParams);
+    leaveThen(() => {
+      if ('push' in opens) router.push(opens.push);
+      else router.setParams(opens.setParams);
+    });
   }
 
   async function readAll(): Promise<void> {
@@ -353,7 +356,7 @@ export function NotificationsFeed({ where }: { where: FeedWhere }) {
       onSettings={() => {
         nextAction();
         if (where.kind === 'popover') where.onClose();
-        router.push(SECTION_HREF.notifications);
+        leaveThen(() => router.push(SECTION_HREF.notifications));
       }}
       testID="notifications"
     />

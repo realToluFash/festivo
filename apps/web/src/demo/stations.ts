@@ -1,5 +1,6 @@
 import { type Course, courseItems, servedCourses } from './menuServed.ts';
 import { andList } from './queue.ts';
+import { inRosterOrder } from './rosterOrder.ts';
 import type { DemoLink } from './settings.ts';
 
 /** Stations on the event's Staff page (sc-3910, Stations-Desktop.dc.html on page e34): places and sections, who is on each, what each place serves, and the walking order. */
@@ -38,6 +39,8 @@ export interface Stations {
   courses: readonly CourseRow[];
   dishedAt: Readonly<Record<string, string>>;
   walk: readonly string[];
+  /** Tonight's roster where it is not the sample's own. */
+  roster?: readonly Person[];
 }
 
 export type Panel =
@@ -54,6 +57,7 @@ export const SW = {
   sections: 'Seating sections',
   sectionsSub:
     'From the seating plan, in its order. A table moved to another section takes its waiters with it.',
+  sectionsSubErased: 'From the seating plan, in its order.',
   sectionsFoot: 'Sections are added, renamed and removed in the seating plan.',
   noSections: 'No sections yet. Once the seating plan has sections, each one appears here.',
   dishes: 'What each station serves',
@@ -100,7 +104,9 @@ export const SW = {
   name: 'Name',
   nameHelp: 'At most 60 characters. Each station on this event has its own name.',
   addNote: 'It starts with nobody on it and serves nothing.',
+  addNoteErased: 'It starts with nothing to serve.',
   renameNote: 'The new name shows on the roster, on each person’s shift and on every tray.',
+  renameNoteErased: 'The new name shows on every tray.',
   addCta: 'Add place',
   saveName: 'Save name',
   blank: 'Enter a name for the station.',
@@ -289,7 +295,7 @@ export function checkName(state: Stations, raw: string, except: string | null): 
 
 let added = 0;
 
-export function addPlace(state: Stations, raw: string): Changed {
+export function addPlace(state: Stations, raw: string, erased = false): Changed {
   added += 1;
   const name = raw.trim();
   const place: Station = {
@@ -303,7 +309,7 @@ export function addPlace(state: Stations, raw: string): Changed {
 
   return {
     state: { ...state, stations: [...placesOf(state), place, ...sectionsOf(state)] },
-    said: `${name} added. Nobody is on it yet.`,
+    said: erased ? `${name} added.` : `${name} added. Nobody is on it yet.`,
   };
 }
 
@@ -324,7 +330,11 @@ export function stationOf(state: Stations, personId: string): Station | undefine
 }
 
 export function personById(personId: string): Person {
-  return ROSTER.find((one) => one.id === personId) as Person;
+  return [...ROSTER, LONG_LEAD, ...DATED_ROSTER].find((one) => one.id === personId) as Person;
+}
+
+export function rosterOf(state: Stations): readonly Person[] {
+  return inRosterOrder(state.roster ?? ROSTER, (one) => one.from);
 }
 
 export function shiftOf(person: Person): string {
@@ -372,6 +382,11 @@ export function inService(event: { startsAt: string; endsAt: string }, clock: Da
   return clock >= new Date(event.startsAt) && clock < new Date(event.endsAt);
 }
 
+/** A station lists its people as the roster does, its lead among them (sc-3906). */
+function stationOrder(ids: readonly string[]): string[] {
+  return inRosterOrder(ids.map(personById), (one) => one.from).map((one) => one.id);
+}
+
 /** Puts someone on a station, or takes them off it; a lead who leaves stops being its lead. */
 export function toggle(state: Stations, personId: string, stationId: string): Changed {
   const person = personById(personId);
@@ -386,7 +401,8 @@ export function toggle(state: Stations, personId: string, stationId: string): Ch
         people: one.people.filter((id) => id !== personId),
         lead: wasLead ? null : one.lead,
       };
-    if (!off && one.id === stationId) return { ...one, people: [...one.people, personId] };
+    if (!off && one.id === stationId)
+      return { ...one, people: stationOrder([...one.people, personId]) };
 
     return one;
   });
@@ -419,7 +435,7 @@ export function setLead(state: Stations, stationId: string, personId: string | n
 }
 
 export function noStation(state: Stations): Person[] {
-  return ROSTER.filter((one) => stationOf(state, one.id) == null);
+  return rosterOf(state).filter((one) => stationOf(state, one.id) == null);
 }
 
 export function noStationLine(state: Stations): string {
@@ -477,6 +493,25 @@ export const ROSTER: readonly Person[] = [
   person('sade', 'Sade Lawal', 'Bar', '16:00', '01:00'),
   person('bola', 'Bola Ajayi', 'Bar', '16:00', '01:00'),
 ];
+
+/** A name of 50 characters, for the narrowest row a lead's name and badge share (sc-221302). */
+export const LONG_LEAD = person(
+  'ronkeLong',
+  'Ronke Oluwafunmilayo Adebayo-Ogunlesi Alade-Bakare',
+  'Pass',
+  '16:00',
+  '00:00',
+);
+
+const datedId = (id: string) => `${id}Dated`;
+
+/** The roster on an event longer than 24 hours, where a shift names its days. */
+export const DATED_ROSTER: readonly Person[] = ROSTER.map((one) => ({
+  ...one,
+  id: datedId(one.id),
+  from: `Fri 6 Nov, ${one.from}`,
+  to: one.to <= one.from ? `Sat 7 Nov, ${one.to}` : one.to,
+}));
 
 const place = (id: string, name: string, people: string[] = [], lead: string | null = null) =>
   ({ id, name, kind: 'place', tables: 0, people, lead }) satisfies Station;
@@ -541,11 +576,13 @@ export interface StationsStart {
   clock: Date | null;
   /** The courses fired for any table (sc-4009), each with the time of its first fire. */
   fired: Readonly<Record<string, string>>;
+  erased: boolean;
 }
 
 function start(o: Partial<StationsStart> & Pick<StationsStart, 'name' | 'note'>): StationsStart {
+  const state = o.state ?? base();
+
   return {
-    state: base(),
     panel: null,
     manage: true,
     said: '',
@@ -556,7 +593,50 @@ function start(o: Partial<StationsStart> & Pick<StationsStart, 'name' | 'note'>)
     removed: false,
     clock: null,
     fired: {},
+    erased: false,
     ...o,
+    state: {
+      ...state,
+      stations: state.stations.map((one) => ({ ...one, people: stationOrder(one.people) })),
+    },
+  };
+}
+
+function longLead(): Stations {
+  const all = base();
+
+  return {
+    ...all,
+    roster: ROSTER.map((one) => (one.id === 'ronke' ? LONG_LEAD : one)),
+    stations: all.stations.map((one) =>
+      one.id === PASS ? { ...one, people: [LONG_LEAD.id, 'yinka'], lead: LONG_LEAD.id } : one,
+    ),
+  };
+}
+
+function datedShift(): Stations {
+  const all = base();
+  const dated = (id: string | null) => (id == null ? null : datedId(id));
+
+  return {
+    ...all,
+    floor: dated(all.floor),
+    roster: DATED_ROSTER,
+    stations: all.stations.map((one) => ({
+      ...one,
+      people: one.people.map(datedId),
+      lead: dated(one.lead),
+    })),
+  };
+}
+
+function withoutStaff(): Stations {
+  const all = base();
+
+  return {
+    ...all,
+    floor: null,
+    stations: all.stations.map((one) => ({ ...one, people: [], lead: null })),
   };
 }
 
@@ -569,6 +649,18 @@ const STATES = {
     start({
       name: 'Populated',
       note: 'Places with the Pass first, sections with their table count, who is on each, and what each station serves.',
+    }),
+  longLead: () =>
+    start({
+      name: 'A lead with a name of 50 characters',
+      note: 'At 320 px the Lead badge goes under the name whole.',
+      state: longLead(),
+    }),
+  datedShift: () =>
+    start({
+      name: 'Shifts that name their days',
+      note: 'An event longer than 24 hours. At 320 px these times fit on one line under the name. A longer one, as in Portuguese, wraps inside the row.',
+      state: datedShift(),
     }),
   tonight: () =>
     start({
@@ -709,6 +801,21 @@ const STATES = {
       },
       removed: true,
     }),
+  staffErased: () =>
+    start({
+      name: 'The event’s staffing erased: places and what they serve stay',
+      note: 'No people, leads or No station card, and no control to choose anyone.',
+      state: withoutStaff(),
+      erased: true,
+    }),
+  staffErasedReadOnly: () =>
+    start({
+      name: 'The same, without staff.manage',
+      note: 'The plan as text, and the same words.',
+      state: withoutStaff(),
+      erased: true,
+      manage: false,
+    }),
   noFloorLead: () =>
     start({
       name: 'No floor lead',
@@ -746,10 +853,16 @@ function link(state: StationsStateName): DemoLink {
 
 export const STATIONS_PAGES: readonly { name: string; states: readonly DemoLink[] }[] = [
   {
+    name: 'Once the event’s staffing is erased (Stations-Erased, sc-206777)',
+    states: (['staffErased', 'staffErasedReadOnly'] as const).map(link),
+  },
+  {
     name: 'Stations, places and sections',
     states: (
       [
         'populated',
+        'longLead',
+        'datedShift',
         'people',
         'readOnly',
         'noFloorLead',

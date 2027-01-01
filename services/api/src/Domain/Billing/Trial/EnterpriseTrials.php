@@ -8,6 +8,7 @@ use App\Audit\Auditor;
 use App\Domain\Billing\Catalogue\Catalogue;
 use App\Domain\Billing\Catalogue\Model\TrialTerms;
 use App\Domain\Billing\Contract\ContractCalendar;
+use App\Domain\Billing\Credits\IncludedCredits;
 use App\Domain\Billing\Model\ChangedBy;
 use App\Domain\Billing\SubscriptionChanger;
 use App\Domain\Billing\Trial\Mail\TrialMailer;
@@ -47,6 +48,7 @@ final readonly class EnterpriseTrials
         private SubscriptionChanger $subscriptionChanger,
         private PlanChangeEffects $planChangeEffects,
         private Catalogue $catalogue,
+        private IncludedCredits $includedCredits,
         private TrialMailer $trialMailer,
         private Auditor $auditor,
         private ClockInterface $clock,
@@ -71,7 +73,7 @@ final readonly class EnterpriseTrials
             return 'billing.trial_had';
         }
 
-        return Plan::Free === $subscription->getPlan() ? null : 'billing.trial_not_free';
+        return Plan::Free === $subscription->getPlan() && null === $subscription->getUnconfirmedPurchase() ? null : 'billing.trial_not_free';
     }
 
     public function refusalToExtend(Subscription $subscription, ?Trial $trial): ?string
@@ -190,10 +192,11 @@ final readonly class EnterpriseTrials
             );
             [, $effects] = $this->planChangeEffects->of($subscription, Plan::Free, $by);
 
-            $this->subscriptionChanger->moveOntoTerm($subscription, Plan::Free, SubscriptionSource::Manual, $subscription->getCatalogueVersion(), $trial->getEndsAt(), null, $by, function () use ($trial, $effects): void {
+            $this->subscriptionChanger->moveOntoTerm($subscription, Plan::Free, SubscriptionSource::Manual, $subscription->getCatalogueVersion(), $trial->getEndsAt(), null, $by, function () use ($subscription, $trial, $effects): void {
                 $trial->setEndedAt($this->clock->now());
                 $this->trialMailer->cancelEndingSoon($trial);
                 $effects();
+                $this->includedCredits->planEnded($subscription);
             });
         });
     }

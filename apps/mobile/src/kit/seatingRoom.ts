@@ -5,7 +5,6 @@ import {
   footprintOf,
   isRoundShape,
   rowSeatsOf,
-  shiftWithin,
 } from '@soirely/domain';
 
 export interface RoomView {
@@ -20,7 +19,8 @@ export interface Size {
 }
 
 export type Pad = readonly [number, number, number, number];
-export const PAD_UNDER_TOOLS: Pad = [72, 16, 76, 16];
+export const PAD_UNDER_TOOLS: Pad = [74, 16, 76, 16];
+export const PAD_FRAME: Pad = [16, 16, 16, 16];
 
 /** 100% draws a centimetre as half a point, as the web's and the demo's rooms do (seating-a-spec §2). */
 const AT_100 = 0.5;
@@ -49,9 +49,11 @@ export function detailOf(s: number): Detail {
 }
 
 function clampScale(s: number): number {
+  'worklet';
   return Math.min(LARGEST_SCALE, Math.max(SMALLEST_SCALE, s));
 }
 
+/** The whole room, never drawn below 25%. One too tall for its margins there keeps its top wall under them while it still ends inside the drawing, and slides up no further than the centre (sc-208108). */
 export function fitRoom(
   box: Size,
   room: { widthCm: number; lengthCm: number },
@@ -61,15 +63,17 @@ export function fitRoom(
   const w = Math.max(1, box.w - left - right);
   const h = Math.max(1, box.h - top - bottom);
   const s = clampScale(Math.min(w / room.widthCm, h / room.lengthCm));
+  const centred = top + (h - room.lengthCm * s) / 2;
 
   return {
     s,
     ox: left + (w - room.widthCm * s) / 2,
-    oy: top + (h - room.lengthCm * s) / 2,
+    oy: Math.max(centred, Math.min(top, box.h - room.lengthCm * s)),
   };
 }
 
 export function zoomAbout(view: RoomView, factor: number, cx: number, cy: number): RoomView {
+  'worklet';
   const s = clampScale(view.s * factor);
   const k = s / view.s;
 
@@ -86,10 +90,12 @@ export function zoomStep(view: RoomView, up: boolean, box: Size): RoomView {
 }
 
 export function toRoom(view: RoomView, x: number, y: number): [number, number] {
+  'worklet';
   return [(x - view.ox) / view.s, (y - view.oy) / view.s];
 }
 
 export function turn([x, y]: [number, number], degrees: number): [number, number] {
+  'worklet';
   const a = (degrees * Math.PI) / 180;
 
   return [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];
@@ -135,27 +141,6 @@ export function itemTarget(
   const cy = view.oy + item.one.yCm * view.s;
 
   return { left: cx - width / 2, top: cy - height / 2, width, height };
-}
-
-/** The item under a point of the room, in cm, the nearest when two reach it; `slop` widens each by that much. */
-export function itemAt(
-  items: readonly FloorItem[],
-  [x, y]: [number, number],
-  slop: number,
-): FloorItem | null {
-  let best: { item: FloorItem; d: number } | null = null;
-
-  for (const item of items) {
-    const { half, round } = footprintOf(item);
-    const [lx, ly] = turn([x - item.one.xCm, y - item.one.yCm], -rotationOf(item));
-    const d = round
-      ? Math.hypot(lx, ly) - half[0]
-      : Math.max(Math.abs(lx) - half[0], Math.abs(ly) - half[1]);
-
-    if (d <= slop && (best == null || d < best.d)) best = { item, d };
-  }
-
-  return best?.item ?? null;
 }
 
 export function resizable(item: FloorItem): boolean {
@@ -278,14 +263,10 @@ export function handlePoints(item: FloorItem, view: RoomView, floor: Floor): Poi
   });
 }
 
-export function handleAt(
-  item: FloorItem,
-  view: RoomView,
-  floor: Floor,
-  x: number,
-  y: number,
-): number | null {
-  const at = handlePoints(item, view, floor).findIndex(
+/** Which of these handles a point is on, each by its whole 48 target. */
+export function handleAt(handles: readonly Point[], x: number, y: number): number | null {
+  'worklet';
+  const at = handles.findIndex(
     (h) => Math.abs(h.x - x) <= TARGET / 2 && Math.abs(h.y - y) <= TARGET / 2,
   );
 
@@ -327,25 +308,9 @@ export function resizedBy(
   };
 }
 
-/** Where a one-finger drag puts an item: snapped, and held at the wall where it still fits (the demo's heldInside). */
-export function draggedTo(
-  item: FloorItem,
-  [dx, dy]: [number, number],
-  s: number,
-  snap: (cm: number) => number,
-  room: { widthCm: number; lengthCm: number },
-): [number, number] {
-  const { xCm, yCm } = item.one;
-  const [x, y] = shiftWithin([footprintOf(item)], room, [
-    snap(xCm + dx / s) - xCm,
-    snap(yCm + dy / s) - yCm,
-  ]);
-
-  return [xCm + x, yCm + y];
-}
-
-/** A two-finger twist turns in 15° steps (pm and ux, 7 Nov), kept within 0 to 345. */
+/** Where a two-finger twist leaves an item: on the nearest 15° (pm and ux, 7 Nov), kept within 0 to 345. */
 export function twisted(from: number, degrees: number): number {
+  'worklet';
   const stepped = Math.round((from + degrees) / 15) * 15;
 
   return ((stepped % 360) + 360) % 360;
@@ -367,17 +332,20 @@ export function tipArea(box: Size, barBottom: number, footTops: readonly number[
   return { x: 0, y: barBottom, w: box.w, h: Math.max(0, bottom - barBottom) };
 }
 
-/** The drag label's top left: right of and below its point, on the other side where that would cut it, against the edge where neither side fits or the point is past it (sc-150266). */
-export function tipPlace(at: Point, size: Size, area: TipArea): Point {
-  return {
-    x: tipSide(at.x, size.w, TIP_RIGHT, area.x, area.x + area.w),
-    y: tipSide(at.y, size.h, TIP_DOWN, area.y, area.y + area.h),
-  };
-}
-
+/** Declared above what calls it: a worklet takes a copy of what exists when it is made. */
 function tipSide(at: number, size: number, gap: number, start: number, end: number): number {
+  'worklet';
   if (at + gap + size <= end) return Math.max(start, at + gap);
   const before = at - gap - size;
 
   return Math.max(start, before >= start ? Math.min(before, end - size) : end - size);
+}
+
+/** The drag label's top left: right of and below its point, on the other side where that would cut it, against the edge where neither side fits or the point is past it (sc-150266). */
+export function tipPlace(at: Point, size: Size, area: TipArea): Point {
+  'worklet';
+  return {
+    x: tipSide(at.x, size.w, TIP_RIGHT, area.x, area.x + area.w),
+    y: tipSide(at.y, size.h, TIP_DOWN, area.y, area.y + area.h),
+  };
 }

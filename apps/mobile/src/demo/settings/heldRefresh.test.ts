@@ -74,3 +74,11 @@ describe('a Settings page’s held reload (sc-200744)', () => {
     expect(source).toContain('showsRefreshing ? (heldRefresh ?? reach?.reloading) : undefined');
   });
 });
+
+describe('a Settings page on a phone on its side', () => {
+  it.each(['SummaryPage.tsx', 'SettingsHome.tsx'])('%s sits past the notch, 20 in', (file) => {
+    const source = readFileSync(join('src', 'demo', 'settings', file), 'utf8');
+
+    expect(source).toContain('...sidePadding(tokens.spaceXxl, insets)');
+  });
+});

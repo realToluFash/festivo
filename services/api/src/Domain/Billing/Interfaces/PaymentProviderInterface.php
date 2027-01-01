@@ -78,6 +78,9 @@ interface PaymentProviderInterface
 
     public function subscriptionState(Subscription $subscription): ?SubscriptionState;
 
+    /** Whether the provider has taken a payment of the subscription, not refunded, at or after `$since` (sc-220506). */
+    public function paidSince(Subscription $subscription, DateTimeImmutable $since): bool;
+
     /** @return list<string> the events the provider gave up delivering after its last retry */
     public function undeliveredEvents(): array;
 
@@ -89,6 +92,9 @@ interface PaymentProviderInterface
 
     /** Removing one the provider no longer holds is not a failure. */
     public function removeTaxId(Subscription $subscription): void;
+
+    /** The account's contact address; with none left, nobody is written to for it again (sc-206806). */
+    public function updateContact(BillingAccount $account): void;
 
     public function invoicePdf(string $invoiceRef): string;
 

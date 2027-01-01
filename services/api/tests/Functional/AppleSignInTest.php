@@ -5,7 +5,12 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Domain\User\UserRegistrar;
+use App\Entity\EmailAddress;
+use App\Entity\ProviderIdentity;
+use App\Entity\User;
 use App\Enum\ErrorCode;
+use App\Enum\IdentityProvider;
+use App\Http\Access\SignupAvailability;
 use App\Repository\UserRepository;
 use App\Tests\ApiTestCase;
 use App\Tests\Fixtures\OpenIdConnect\TestCodeRedeemer;
@@ -27,6 +32,40 @@ final class AppleSignInTest extends ApiTestCase
     {
         parent::setUp();
         $this->client->disableReboot();
+    }
+
+    #[Test]
+    public function previewRefusesCreatingAnAccountThroughTheProvider(): void
+    {
+        self::getContainer()->set(SignupAvailability::class, new SignupAvailability(true));
+        $body = $this->signIn($this->token(['sub' => 'preview-new', 'email' => 'preview@example.com']));
+
+        self::assertSame(403, $this->statusCode());
+        self::assertSame(ErrorCode::SignupClosed->type(), $body['type']);
+        self::assertArrayNotHasKey('accessToken', $body);
+        self::assertSame(0, self::service(UserRepository::class)->count([]));
+        self::assertCount(0, self::getMailerMessages());
+    }
+
+    #[Test]
+    public function previewRefusesAnUnapprovedAccountAlreadyLinkedToTheProvider(): void
+    {
+        $user = new User('Linked Person');
+        $user->markDetailsSaved();
+        $email = new EmailAddress($user, 'linked@example.com', true);
+        $email->setVerifiedAt(new DateTimeImmutable());
+        self::em()->persist($user);
+        self::em()->persist($email);
+        self::em()->persist(new ProviderIdentity($user, IdentityProvider::Apple, 'a-unapproved', 'linked@example.com'));
+        self::em()->flush();
+        self::getContainer()->set(SignupAvailability::class, new SignupAvailability(true));
+
+        $body = $this->signIn($this->token(['sub' => 'a-unapproved', 'email' => 'linked@example.com']));
+
+        self::assertSame(403, $this->statusCode());
+        self::assertSame(ErrorCode::Forbidden->type(), $body['type']);
+        self::assertArrayNotHasKey('accessToken', $body);
+        self::assertArrayNotHasKey('refreshToken', $body);
     }
 
     /** Apple sends the name only once, so the first authorisation is the only chance to keep it. */

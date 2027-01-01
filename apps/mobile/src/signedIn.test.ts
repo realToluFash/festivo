@@ -1,7 +1,14 @@
-import { ApiError, type InvitationPreview } from '@soirely/api-client';
+import {
+  type Account,
+  type AccountDeletionReceipt,
+  ApiError,
+  type InvitationPreview,
+  type Membership,
+} from '@soirely/api-client';
 import { rememberedEntry } from '@soirely/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { Draft } from './components/messages/EventMessages.tsx';
 import { eventsRead } from './eventsRead.ts';
 
 const api = vi.hoisted(() => ({
@@ -39,7 +46,10 @@ vi.mock('react', () => ({
   useMemo: (make: () => unknown) => make(),
 }));
 
+const { heldDeletion } = await import('./accountDeleted.ts');
 const {
+  deletedHere,
+  deletesOutsideSettings,
   joinOrganisation,
   forgetPermission,
   launchSignedIn,
@@ -58,6 +68,7 @@ const { HOME_TAPPED } = await import('./kit/appNav.ts');
 const { useInvitationAnswers, useWaitingInvitations } = await import('./invitations.ts');
 const { waitingInvitations } = await import('@soirely/domain');
 const { default: i18next } = await import('i18next');
+const { newsLeft } = await import('./kit/messagesLeft.ts');
 const { holdScreen, takeHeldScreen } = await import('./heldScreen.ts');
 
 const account = {
@@ -106,6 +117,45 @@ describe('"Sign out" on the Settings list and the "This device" row', () => {
     api.signOut.mockResolvedValue(undefined);
     await reloadSignedIn();
     vi.clearAllMocks();
+  });
+
+  it('leaves a deleted account on its receipt, and sends no sign-out (sc-206806)', async () => {
+    const receipt = {
+      by: '2027-02-16',
+      contact: 'a•••@ire.events',
+      canTell: true,
+      apple: 'not_linked',
+      terms: true,
+    } as unknown as AccountDeletionReceipt;
+    deletedHere(receipt);
+    await settle();
+
+    expect(heldDeletion()).toEqual({ receipt });
+    expect(router.replace).toHaveBeenCalledWith('/account-deleted');
+    expect(useSignedIn().account).toBeNull();
+    expect(api.signOut).not.toHaveBeenCalled();
+  });
+
+  it('starts a deletion beside Sign out only where no organisation gives Settings (sc-206806)', () => {
+    const phoneOnly = { ...account, hasPassword: false } as unknown as Account;
+    const held = [organisation] as unknown as Membership[];
+
+    expect(deletesOutsideSettings({ account: phoneOnly, organisations: [] })).toBe(true);
+    expect(deletesOutsideSettings({ account: phoneOnly, organisations: held })).toBe(false);
+    expect(
+      deletesOutsideSettings({ account: { ...phoneOnly, hasPassword: true }, organisations: [] }),
+    ).toBe(false);
+  });
+
+  it('forgets the messages the account left unsent in Messages (sc-216604)', async () => {
+    const leave = newsLeft.taken('ev_1');
+    leave([{ id: 'new:1', draft: {} as Draft }]);
+
+    signOutHere();
+    await settle();
+    leave([{ id: 'new:1', draft: {} as Draft }]);
+
+    expect(newsLeft.of('ev_1')).toEqual([]);
   });
 
   it('asks for no confirmation and calls logout once', async () => {

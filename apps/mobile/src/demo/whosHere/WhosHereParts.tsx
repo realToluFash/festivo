@@ -127,6 +127,17 @@ export function PersonRow({
   );
 }
 
+export function CoverOff({ phone }: { phone: boolean }) {
+  return (
+    <View style={[styles.coverOff, phone && styles.coverOffPhone]} testID="wh.cover.off">
+      <Glyph name="wifiOff" size={15} ink={tokens.colorInkSecondary} weight={2.4} />
+      <Text size={14} weight="medium" style={styles.coverOffWords}>
+        {W.needsConnection}
+      </Text>
+    </View>
+  );
+}
+
 export function StationTile({ station, people }: { station: string; people: readonly string[] }) {
   const nobody = people.length === 0;
 
@@ -203,6 +214,9 @@ const styles = StyleSheet.create({
     gap: tokens.spaceXs,
     maxWidth: 360,
   },
+  coverOff: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs, maxWidth: '100%' },
+  coverOffPhone: { width: '100%' },
+  coverOffWords: { flexShrink: 1, color: tokens.colorInkSecondary },
   actionsPhone: { justifyContent: 'flex-start', maxWidth: undefined },
   tile: {
     gap: 2,

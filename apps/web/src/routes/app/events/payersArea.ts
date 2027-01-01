@@ -3,6 +3,7 @@ import {
   type Payer,
   type PayerCover,
   type PayerLine,
+  type PayerPair,
   type PayerSplit,
   type PayerTyped,
   type SplitTyped,
@@ -197,6 +198,7 @@ export function checkPercents(
   const parts = new Map<string, Range>();
 
   for (const line of payers.lines.filter((one) => ticked.includes(one.id))) {
+    if (line.cost == null) continue;
     const lows = apportion(toMinor(line.cost.confirmed, payers.currency), values, WHOLE);
     const highs = apportion(toMinor(line.cost.potential, payers.currency), values, WHOLE);
     payers.payers.forEach((one, index) => {
@@ -239,9 +241,9 @@ export function checkFixed(
   restId: string,
   language: MoneyLanguage,
 ): FixedCheck {
-  const line = payers.lines.find((one) => one.id === lineId);
-  const low = line == null ? 0 : toMinor(line.cost.confirmed, payers.currency);
-  const high = line == null ? 0 : toMinor(line.cost.potential, payers.currency);
+  const cost = payers.lines.find((one) => one.id === lineId)?.cost;
+  const low = cost == null ? 0 : toMinor(cost.confirmed, payers.currency);
+  const high = cost == null ? 0 : toMinor(cost.potential, payers.currency);
   const fields = payers.payers.filter((one) => one.id !== restId);
   const filled = fields.filter((one) => (typed[one.id] ?? '').trim() !== '');
   const errors: Record<string, FixedProblem> = {};
@@ -304,6 +306,36 @@ export function moneyRange(
     : t('budget.range', { low: lower, high: minorMoney(high, currency, locale) });
 }
 
+/** A pair as a range; none at all is staff pay since erased, never 0 (sc-206777). */
+export function pairWords(
+  t: TFunction,
+  pair: PayerPair | null,
+  currency: string,
+  locale: string,
+): string {
+  return pair == null
+    ? t('budget.notCounted')
+    : moneyRange(t, pair.confirmed, pair.potential, currency, locale);
+}
+
+/** Who was to pay the erased Staff line: names only, never an amount (sc-206777). */
+export function erasedPayerNames(
+  payers: EventPayers | null,
+  lineId: string,
+  locale: string,
+): string {
+  const ids = payers?.lines.find((one) => one.id === lineId)?.payerIds ?? [];
+
+  return listFormat(locale, { type: 'conjunction' }).format(
+    (payers?.payers ?? []).filter((one) => ids.includes(one.id)).map((one) => one.name),
+  );
+}
+
+/** The payers with only the costs somebody can still choose a payer for. */
+export function withoutErased(payers: EventPayers): EventPayers {
+  return { ...payers, lines: payers.lines.filter((line) => line.erased !== true) };
+}
+
 const nameOf = (payers: EventPayers, id: string): string =>
   payers.payers.find((one) => one.id === id)?.name ?? '';
 
@@ -354,7 +386,9 @@ export function howWords(
   cover: PayerCover,
   locale: string,
 ): string {
-  return coverWords(payersWords(t), payers, cover.how, locale);
+  return cover.how == null
+    ? t('budget.staffPayErased')
+    : coverWords(payersWords(t), payers, cover.how, locale);
 }
 
 export function flagWords(
@@ -383,7 +417,7 @@ export function flagWords(
     title: t('payers.flagTitle', { cost: line.label }),
     line: t('payers.flagLine', {
       cost: line.label,
-      now: minorMoney(line.cost.confirmed, payers.currency, locale),
+      now: minorMoney(line.cost?.confirmed ?? '0', payers.currency, locale),
       fixed: money(sum(fixed.map((one) => toMinor(one.amount, payers.currency)))),
       by: and.format(fixed.map((one) => nameOf(payers, one.payerId))),
       shares: and.format([...kept, ...rest]),

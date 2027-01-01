@@ -10,7 +10,7 @@ import {
 import { formatEventClock } from '@soirely/domain';
 import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 
 import { api } from '../../api.ts';
 import { Brand } from '../../components/Brand.tsx';
@@ -241,6 +241,9 @@ export function MyNightPage({
           onSignOut={onSignOut}
           stillSignedIn={stillSignedIn}
         />
+        <div className="myn-delete myn-delete-foot">
+          <DeleteLink />
+        </div>
       </div>
       {acts != null && night != null && cant.layer}
     </main>
@@ -616,6 +619,23 @@ function You({
         {t('redeem.signOut')}
       </button>
       {stillSignedIn && <StillSignedIn />}
+      {place === 'foot' && (
+        <div className="myn-delete">
+          <DeleteLink />
+        </div>
+      )}
     </div>
+  );
+}
+
+/** sc-206806: apart from Sign out and quieter, so nobody presses it mid-shift by mistake. */
+function DeleteLink() {
+  const { t } = useTranslation();
+  const { pathname, search } = useLocation();
+
+  return (
+    <Link className="myn-delete-link" to="/delete-account" state={{ from: `${pathname}${search}` }}>
+      {t('deleteAccount.wayIn')}
+    </Link>
   );
 }

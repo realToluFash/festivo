@@ -36,6 +36,7 @@ import { Glyph } from './Glyph.tsx';
 import { ChoseNote } from './GuestLanguage.tsx';
 import { GuestCover } from './GuestsCard.tsx';
 import { NeedsRows } from './GuestNeeds.tsx';
+import { GuestNotFound } from './GuestNotFound.tsx';
 import { receiptItems } from './GuestReceipts.tsx';
 import {
   type InvitationOffer,
@@ -110,6 +111,7 @@ export function GuestDetails({
   conversation,
   onAgree,
   onBack,
+  backWord,
   onRetry,
   seat,
 }: {
@@ -150,6 +152,8 @@ export function GuestDetails({
   conversation: { eventId: string; guestId: string; onOpen: () => void } | null;
   onAgree: () => void;
   onBack: () => void;
+  /** What the way back from a guest no longer there says, when it is not to Guests. */
+  backWord?: string | undefined;
   onRetry: () => void;
   /** The Seat card, over Details; null where Seating isn't offered. */
   seat?: ReactNode;
@@ -174,7 +178,15 @@ export function GuestDetails({
         />
       </View>
     );
-  if (pane.kind === 'notFound') return <NotFound onBack={onBack} />;
+  if (pane.kind === 'notFound')
+    return (
+      <GuestNotFound
+        title={t('guestList.notFound')}
+        line={t('guestList.notFoundLine')}
+        back={backWord ?? t('guestList.backToGuests')}
+        onBack={onBack}
+      />
+    );
 
   const { guest } = pane;
   const locale = dateLocale();
@@ -194,8 +206,9 @@ export function GuestDetails({
   const whatsApp = whatsAppReading == null ? null : whatsAppRowWords(whatsAppReading, t, dayOf);
   const group = guest.group?.name ?? null;
   const groupWords = group ?? t('guestGroups.noGroup');
-  const after = guestReplyBy(guest, shown, replies, manages, timeZone, locale, t);
-  const records = after.records && invitation != null;
+  const offered = invitation?.records === true;
+  const after = guestReplyBy(guest, shown, replies, manages, offered, timeZone, locale, t);
+  const { records } = after;
   const recordedBy = guest.replyRecorded ?? null;
   const greets =
     guest.greetAs == null
@@ -374,9 +387,9 @@ export function GuestDetails({
           after.card ??
           guestRepliedLine(guest, word, after.reply, timeZone, locale, t) ??
           (shown === 'notYetInvited'
-            ? invitation == null || invitation.draft
-              ? null
-              : t('guestList.copyFirst')
+            ? invitation?.invites
+              ? t('guestList.copyFirst')
+              : null
             : invitationLine(t, guest, timeZone, locale))
         }
         step={
@@ -388,7 +401,7 @@ export function GuestDetails({
                 ref: reopen.ref,
                 testID: 'guest.card.step',
               }
-            : shown === 'notYetInvited' && invitation?.manages === true && invitation.invites
+            : shown === 'notYetInvited' && invitation?.invites
               ? {
                   label: t('guestList.markAsInvited'),
                   ref: coverMarkRef,
@@ -779,27 +792,6 @@ function ValueRow({
   );
 }
 
-function NotFound({ onBack }: { onBack: () => void }) {
-  const { t } = useTranslation();
-  useReadOut(t('guestList.notFound'));
-
-  return (
-    <View style={styles.notFound} testID="guest.notFound">
-      <Text size={18} weight="bold" accessibilityRole="header">
-        {t('guestList.notFound')}
-      </Text>
-      <Text size={15} weight="medium" style={styles.secondary}>
-        {t('guestList.notFoundLine')}
-      </Text>
-      <TextAction
-        label={t('guestList.backToGuests')}
-        onPress={onBack}
-        testID="guest.notFound.back"
-      />
-    </View>
-  );
-}
-
 function GuestLoading() {
   const { t } = useTranslation();
   useReadOut(t('pending.loading'));
@@ -846,7 +838,6 @@ const styles = StyleSheet.create({
   saved: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
   savedMark: { paddingTop: 1 },
   savedWords: { flex: 1, minWidth: 0, lineHeight: 21 },
-  notFound: { gap: 6, paddingTop: tokens.spaceXs },
   sunkHead: { height: 28, width: '60%', borderRadius: 8, backgroundColor: tokens.colorNeutralFill },
   sunkRow: { height: 56, borderRadius: 12, backgroundColor: tokens.colorNeutralFill },
 });

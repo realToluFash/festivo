@@ -102,6 +102,10 @@ class Subscription
     #[ORM\Column(type: Types::JSON, nullable: true)]
     private ?array $purchasedPrice = null;
 
+    /** @var ?array<string, mixed> read through `UnconfirmedPurchase`; the plan stays Free while it is set (sc-220799) */
+    #[ORM\Column(type: Types::JSON, nullable: true)]
+    private ?array $unconfirmedPurchase = null;
+
     public function __construct(
         Organisation $organisation,
         BillingAccount $billingAccount,
@@ -131,6 +135,22 @@ class Subscription
     public function setPurchasedPrice(?array $purchasedPrice): void
     {
         $this->purchasedPrice = $purchasedPrice;
+    }
+
+    /** @return ?array<string, mixed> */
+    public function getUnconfirmedPurchase(): ?array
+    {
+        return $this->unconfirmedPurchase;
+    }
+
+    /**
+     * Only `SubscriptionChanger` calls this.
+     *
+     * @param ?array<string, mixed> $unconfirmedPurchase
+     */
+    public function setUnconfirmedPurchase(?array $unconfirmedPurchase): void
+    {
+        $this->unconfirmedPurchase = $unconfirmedPurchase;
     }
 
     public function getId(): Uuid
@@ -257,7 +277,7 @@ class Subscription
     }
 
     /** Only `SubscriptionChanger` calls this. */
-    public function linkToProvider(SubscriptionSource $source, string $externalRef): void
+    public function linkToProvider(SubscriptionSource $source, ?string $externalRef): void
     {
         $this->source = $source;
         $this->externalRef = $externalRef;

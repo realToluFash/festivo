@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -13,6 +13,7 @@ const SECTIONS = [
   'Billing account',
   'Payment rail',
   'Payments and invoices',
+  'Cancellations',
   'Usage',
   'Credits',
   'Held messages',
@@ -36,6 +37,18 @@ describe('Billing in the support console (sc-3952)', () => {
     expect(screen.getByText('Ìrè Events', { selector: '.sb-org' })).toBeDefined();
     const names = screen.getAllByRole('heading', { level: 2 }).map((one) => one.textContent);
     expect(names).toEqual(SECTIONS);
+  });
+
+  it('names the account’s currency as the product does, here and on the contract form', async () => {
+    await open('filled');
+    expect(screen.getByText('US Dollar (USD)')).toBeDefined();
+    cleanup();
+
+    const router = createMemoryRouter(routes, {
+      initialEntries: ['/demo/support/contract?state=blank'],
+    });
+    render(<RouterProvider router={router} />);
+    expect(await screen.findByText('Ire Events · US Dollar (USD)', {}, FIRST_LOAD)).toBeDefined();
   });
 
   it('links to Paddle in a new tab on paddle, and names the agent of a staff change', async () => {
@@ -122,5 +135,29 @@ describe('Billing in the support console (sc-3952)', () => {
     expect(
       await screen.findByText('OmotolaCelebrationsAndHospitalityLagosNG', { selector: '.sb-org' }),
     ).toBeDefined();
+  });
+
+  it.each([
+    ['org-collective', 'Hospitality and Events Collectives of Greater Manchester Ltd', 'en'],
+    ['org-collective', 'Hospitality and Events Collectives of Greater Manchester Ltd', 'fr'],
+    ['org-omotola', 'OmotolaCelebrationsAndHospitalityLagosNG', 'en'],
+    ['org-omotola', 'OmotolaCelebrationsAndHospitalityLagosNG', 'fr'],
+  ])('runs the marker on from the name for %s, %s, in %s (sc-205961)', async (org, name, lang) => {
+    await open(`filled&org=${org}&lang=${lang}`, lang === 'fr' ? 'Facturation' : 'Billing');
+
+    const marker = screen.getByText(lang === 'fr' ? 'Cette organisation' : 'This organisation');
+    const row = marker.closest('li');
+    expect(row?.children).toHaveLength(1);
+    expect(row?.firstElementChild?.textContent).toBe(`${name} · ${marker.textContent}`);
+  });
+
+  it('stays in the card’s language when another organisation is opened (sc-205961)', async () => {
+    await open('filled&org=org-omotola&lang=fr', 'Facturation');
+
+    fireEvent.click(screen.getByRole('link', { name: 'Ìrè Weddings, Facturation' }));
+    expect(await screen.findByText('Ìrè Weddings', { selector: '.sb-org' })).toBeDefined();
+    expect(screen.getByText('Cette organisation').parentElement?.textContent).toBe(
+      'Ìrè Weddings · Cette organisation',
+    );
   });
 });

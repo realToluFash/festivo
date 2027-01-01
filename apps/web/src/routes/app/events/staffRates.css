@@ -19,6 +19,10 @@
   font: 500 15px/1.45 var(--fontFamily);
 }
 
+.srt-editor .mn-failed:focus {
+  outline: none;
+}
+
 .srt-strip {
   display: flex;
   flex-wrap: wrap;

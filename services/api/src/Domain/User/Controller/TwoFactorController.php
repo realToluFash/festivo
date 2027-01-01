@@ -9,6 +9,7 @@ use App\Domain\User\TwoFactor\TwoFactorSettings;
 use App\Entity\User;
 use App\Enum\ErrorCode;
 use App\Enum\PasskeyStep;
+use App\Http\Access\OpenToAccountDeletion;
 use App\Http\Access\Policy\Authenticated;
 use App\Http\CodeField;
 use App\Http\Exception\ApiException;
@@ -69,6 +70,7 @@ final readonly class TwoFactorController
 
     /** The options a sheet opens with: to make a passkey (taking the current factor when on), or to use one. */
     #[Route('/api/auth/two-factor/passkeys/options', name: 'auth_two_factor_passkey_options', methods: ['POST'])]
+    #[OpenToAccountDeletion]
     public function passkeyOptions(Request $request): JsonResponse
     {
         $body = Input::body($request, Type\shape([

@@ -160,7 +160,7 @@ describe('a follow-up Cancel answered away from its conversation (sc-172489)', (
       "if (phone && saved.cancelled) tell(t('eventMessages.cancelledBack'));",
     );
     expect(page).toMatch(
-      /rowsWithNewMessages\(\s*list\.kind === 'loaded' \? list\.rows : null,[^;]+\)\.filter\(\(row\) => !cancelledMessages\.has\(row\.id\)\)/,
+      /rowsWithNewMessages\(\s*list\.kind === 'loaded'\s*\? withoutPending\(list\.rows, [^;]+\)\s*: null,[^;]+\)\.filter\(\(row\) => !cancelledMessages\.has\(row\.id\)\)/,
     );
     expect(page).toContain('followed?.messages.filter((one) => !cancelledMessages.has(one.id))');
   });
@@ -192,7 +192,7 @@ describe('a follow-up refused after Cancel replaced its check (sc-134137)', () =
   });
 
   it('retries the saved request even when a newer draft has changed the composer key', () => {
-    const retry = between('const retryFollowUp =', 'const send = (written:');
+    const retry = between('const retryFollowUp =', 'const newWent =');
     expect(retry).toContain('answeredWithin(failed.attempt(),');
     expect(retry).not.toMatch(/key\.current/);
   });

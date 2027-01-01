@@ -14,30 +14,36 @@ import {
   EMPTY,
   FAILED_LINE,
   type HswState,
+  type SectionRow,
   KIND_WORD,
   LOADING_LINE,
   NOTE,
   NOT_BUILT,
   NOT_DOWNLOADED,
   NOT_FIRED,
+  STAFF_GONE,
   type Summary,
   TITLE,
   TRY_AGAIN,
   courseCells,
-  declinedCells,
+  declinedTable,
   downloadedLine,
   eventLine,
   flagCells,
+  flagsNote,
   headerLine,
   hswStateOf,
   insteadWords,
   kitchenCells,
   markWord,
+  noFlagsLine,
+  nobodyLine,
   overviewLine,
   personCells,
   requestCells,
   requestTotal,
   sectionCells,
+  sectionsNote,
   sentBackCells,
   summaryOf,
 } from './howServiceWent.ts';
@@ -110,7 +116,11 @@ function HowServiceWent({ name }: { name: HswState }) {
           </Link>
           <div className="hig-event">
             <strong>{s.event}</strong>
-            <span className="hig-live-pill">Live · today</span>
+            {s.staffErased || s.guestsErased ? (
+              <span className="hsw-finished-pill">Finished</span>
+            ) : (
+              <span className="hig-live-pill">Live · today</span>
+            )}
           </div>
           <ul className="hig-areas">
             {AREAS.map((area) => (
@@ -124,7 +134,7 @@ function HowServiceWent({ name }: { name: HswState }) {
             ))}
           </ul>
         </nav>
-        <main id="content" className="hig-main">
+        <main id="content" className="hig-main hsw-main">
           <header className="hig-header hsw-header">
             <div className="hsw-head-row">
               <div className="hsw-head-words">
@@ -135,6 +145,7 @@ function HowServiceWent({ name }: { name: HswState }) {
                 <h1>{TITLE}</h1>
                 <p className="hig-meta">{eventLine(s)}</p>
                 {load === 'ready' && <p className="hsw-line">{headerLine(s)}</p>}
+                {load === 'ready' && s.staffErased && <p className="hsw-gone">{STAFF_GONE}</p>}
               </div>
               <button
                 type="button"
@@ -211,18 +222,19 @@ function Card({
 }: {
   id: string;
   title: string;
-  note: string;
+  note: string | null;
   children: ReactNode;
 }) {
   return (
     <section className="hsw-card" aria-labelledby={id}>
       <h2 id={id}>{title}</h2>
       {children}
-      <p className="hsw-note">{note}</p>
+      {note != null && <p className="hsw-note">{note}</p>}
     </section>
   );
 }
 
+/* eslint-disable jsx-a11y/no-redundant-roles, jsx-a11y/no-interactive-element-to-noninteractive-role -- a browser may drop a table's own roles once CSS stacks its rows, and the figures would lose their headings (WCAG 2.2 §1.3.1). */
 function Table({
   cols,
   children,
@@ -233,65 +245,132 @@ function Table({
   foot?: ReactNode;
 }) {
   return (
-    <table className="hsw-table">
-      <thead>
-        <tr>
+    <TableOf cols={cols}>
+      <tbody role="rowgroup">{children}</tbody>
+      {foot != null && <tfoot role="rowgroup">{foot}</tfoot>}
+    </TableOf>
+  );
+}
+
+function TableOf({ cols, children }: { cols: readonly string[]; children: ReactNode }) {
+  return (
+    <table className="hsw-table" role="table">
+      <thead role="rowgroup">
+        <tr role="row">
           {cols.map((col) => (
-            <th key={col} scope="col">
+            <th key={col} scope="col" role="columnheader">
               {col}
             </th>
           ))}
         </tr>
       </thead>
-      <tbody>{children}</tbody>
-      {foot != null && <tfoot>{foot}</tfoot>}
+      {children}
     </table>
   );
 }
 
-function Row({ cells, head }: { cells: readonly string[]; head?: ReactNode }) {
+function Row({
+  cols,
+  cells,
+  head,
+  person = false,
+}: {
+  cols: readonly string[];
+  cells: readonly ReactNode[];
+  head?: ReactNode;
+  person?: boolean;
+}) {
   const [first, ...rest] = cells;
 
   return (
-    <tr>
-      <th scope="row">{head ?? first}</th>
+    <tr role="row" className={person ? 'hsw-person' : undefined}>
+      <th scope="row" role="rowheader">
+        {head ?? first}
+      </th>
       {rest.map((cell, i) => (
-        <td key={i}>{cell}</td>
+        <Figure key={i} label={cols[i + 1] ?? ''}>
+          {cell}
+        </Figure>
       ))}
     </tr>
   );
 }
 
+/** A blank cell stays in the row, so the figures after it keep their own column headings. */
+function Figure({ label, children }: { label: string; children: ReactNode }) {
+  if (children === '') return <td role="cell" />;
+
+  return (
+    <td role="cell">
+      <span className="hsw-label" aria-hidden="true">
+        {label}
+      </span>
+      <span className="hsw-figure">{children}</span>
+    </td>
+  );
+}
+
+function SectionRows({ s, x }: { s: Summary; x: SectionRow }) {
+  const nobody = nobodyLine(s, x);
+
+  return (
+    <tbody role="rowgroup" className="hsw-section">
+      <Row cols={COLS.sections} cells={sectionCells(x)} />
+      {nobody != null && (
+        <tr role="row" className="hsw-person">
+          <td role="cell" colSpan={COLS.sections.length}>
+            {nobody}
+          </td>
+        </tr>
+      )}
+      {x.people.map((p) => (
+        <Row
+          key={p.name}
+          person
+          cols={COLS.sections}
+          cells={personCells(p)}
+          head={
+            <>
+              <span className="visually-hidden">{x.section} · </span>
+              {p.name}
+            </>
+          }
+        />
+      ))}
+    </tbody>
+  );
+}
+/* eslint-enable jsx-a11y/no-redundant-roles, jsx-a11y/no-interactive-element-to-noninteractive-role */
+
 function Empty({ line }: { line: string }) {
   return <p className="hsw-empty">{line}</p>;
 }
 
+function NotFired() {
+  return (
+    <span className="hsw-not-fired">
+      <span className="hsw-ring" aria-hidden="true" />
+      {NOT_FIRED}
+    </span>
+  );
+}
+
 function Cards({ s }: { s: Summary }) {
+  const declined = declinedTable(s);
+
   return (
     <>
       <Card id="hsw-courses" title={CARD.courses} note={NOTE.courses}>
         <Table cols={COLS.courses}>
-          {s.courses.map((c) => {
-            const cells = courseCells(c);
-
-            return (
-              <tr key={c.course}>
-                <th scope="row">{c.course}</th>
-                {cells.slice(1).map((cell, i) => (
-                  <td key={i}>
-                    {i === 0 && cell === NOT_FIRED ? (
-                      <span className="hsw-not-fired">
-                        <span className="hsw-ring" aria-hidden="true" />
-                        {cell}
-                      </span>
-                    ) : (
-                      cell
-                    )}
-                  </td>
-                ))}
-              </tr>
-            );
-          })}
+          {s.courses.map((c) => (
+            <Row
+              key={c.course}
+              cols={COLS.courses}
+              cells={courseCells(c).map((cell) =>
+                cell === NOT_FIRED ? <NotFired key={cell} /> : cell,
+              )}
+            />
+          ))}
         </Table>
       </Card>
 
@@ -301,7 +380,7 @@ function Cards({ s }: { s: Summary }) {
         ) : (
           <Table cols={COLS.sentBack}>
             {s.sentBack.map((r) => (
-              <Row key={r.course} cells={sentBackCells(r)} />
+              <Row key={r.course} cols={COLS.sentBack} cells={sentBackCells(r)} />
             ))}
           </Table>
         )}
@@ -316,7 +395,7 @@ function Cards({ s }: { s: Summary }) {
             ) : (
               <Table cols={COLS.kitchen}>
                 {k.items.map((i) => (
-                  <Row key={i.item} cells={kitchenCells(i)} />
+                  <Row key={i.item} cols={COLS.kitchen} cells={kitchenCells(i)} />
                 ))}
               </Table>
             )}
@@ -330,79 +409,49 @@ function Cards({ s }: { s: Summary }) {
         ) : (
           <Table cols={COLS.ranOut}>
             {s.ranOut.map((r) => (
-              <tr key={`${r.item}-${r.ranOut.at}`}>
-                <th scope="row">{r.item}</th>
-                <td>{r.course}</td>
-                <td>{r.station}</td>
-                <td>{markWord(r.ranOut)}</td>
-                <td>{markWord(r.again)}</td>
-                <td>
-                  {insteadWords(r).map((line) => (
+              <Row
+                key={`${r.item}-${r.ranOut.at}`}
+                cols={COLS.ranOut}
+                cells={[
+                  r.item,
+                  r.course,
+                  r.station,
+                  markWord(r.ranOut),
+                  markWord(r.again),
+                  insteadWords(r).map((line) => (
                     <span key={line} className="hsw-line-of">
                       {line}
                     </span>
-                  ))}
-                </td>
-                <td>{r.chosen}</td>
-              </tr>
+                  )),
+                  r.chosen,
+                ]}
+              />
             ))}
           </Table>
         )}
       </Card>
 
-      <Card id="hsw-flags" title={CARD.flags} note={NOTE.flags}>
+      <Card id="hsw-flags" title={CARD.flags} note={flagsNote(s)}>
         {s.flags.length === 0 ? (
-          <Empty line={EMPTY.flags} />
+          <Empty line={noFlagsLine(s)} />
         ) : (
           <Table cols={COLS.flags}>
             {s.flags.map((f) => (
-              <Row key={f.flag} cells={flagCells(f)} />
+              <Row key={f.flag} cols={COLS.flags} cells={flagCells(f)} />
             ))}
           </Table>
         )}
       </Card>
 
-      <Card id="hsw-sections" title={CARD.sections} note={NOTE.sections}>
+      <Card id="hsw-sections" title={CARD.sections} note={sectionsNote(s)}>
         {s.sections.length === 0 ? (
           <Empty line={EMPTY.sections} />
         ) : (
-          <table className="hsw-table">
-            <thead>
-              <tr>
-                {COLS.sections.map((col) => (
-                  <th key={col} scope="col">
-                    {col}
-                  </th>
-                ))}
-              </tr>
-            </thead>
+          <TableOf cols={COLS.sections}>
             {s.sections.map((x) => (
-              <tbody key={x.section} className="hsw-section">
-                <Row cells={sectionCells(x)} />
-                {x.people.length === 0 ? (
-                  <tr className="hsw-person">
-                    <td colSpan={COLS.sections.length}>{EMPTY.nobodyOnSection}</td>
-                  </tr>
-                ) : (
-                  x.people.map((p) => {
-                    const cells = personCells(p);
-
-                    return (
-                      <tr key={p.name} className="hsw-person">
-                        <th scope="row">
-                          <span className="visually-hidden">{x.section} · </span>
-                          {p.name}
-                        </th>
-                        {cells.slice(1).map((cell, i) => (
-                          <td key={i}>{cell}</td>
-                        ))}
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
+              <SectionRows key={x.section} s={s} x={x} />
             ))}
-          </table>
+          </TableOf>
         )}
       </Card>
 
@@ -411,10 +460,14 @@ function Cards({ s }: { s: Summary }) {
           <Empty line={EMPTY.requests} />
         ) : (
           <>
-            <Table cols={COLS.requests} foot={<Row cells={requestTotal(s.requests)} />}>
+            <Table
+              cols={COLS.requests}
+              foot={<Row cols={COLS.requests} cells={requestTotal(s.requests)} />}
+            >
               {s.requests.map((r) => (
                 <Row
                   key={r.kind}
+                  cols={COLS.requests}
                   cells={requestCells(r)}
                   head={
                     NOT_BUILT.includes(r.kind) ? (
@@ -432,9 +485,9 @@ function Cards({ s }: { s: Summary }) {
               {s.declined.length === 0 ? (
                 <Empty line={EMPTY.declined} />
               ) : (
-                <Table cols={COLS.declined}>
-                  {s.declined.map((d) => (
-                    <Row key={`${d.table}-${d.at}`} cells={declinedCells(d)} />
+                <Table cols={declined.cols}>
+                  {declined.rows.map((cells) => (
+                    <Row key={cells.join()} cols={declined.cols} cells={cells} />
                   ))}
                 </Table>
               )}

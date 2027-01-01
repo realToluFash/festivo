@@ -10,6 +10,7 @@ use App\Domain\Messaging\Conversations\GuestConversationQuery;
 use App\Domain\Messaging\Credits\WaitingForCredits;
 use App\Domain\Messaging\Interfaces\MealsNotChosenInterface;
 use App\Domain\Messaging\Interfaces\NotSeatedInterface;
+use App\Domain\Messaging\MemberNotices\MemberDeliveryEraser;
 use App\Domain\Messaging\Model\Audience;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
@@ -238,19 +239,20 @@ final readonly class GuestRepliesSummary extends GuestRepliesType
     /** @return list<EventSection> soonest event first */
     private function sections(Uuid $organisationId, Uuid $userId): array
     {
-        $last = $this->lastSummaryAt($organisationId, $userId);
+        // A summary whose record was erased covered everything up to then, so with none left it reaches no further back than the records do.
+        $last = $this->lastSummaryAt($organisationId, $userId) ?? $this->clock->now()->sub(new DateInterval(MemberDeliveryEraser::KEPT_FOR));
         $eventIds = $this->connection->fetchFirstColumn(
             <<<'SQL'
                 SELECT c.event_id
                 FROM guest_reply_changes c
                 JOIN events e ON e.id = c.event_id
-                WHERE e.organisation_id = :organisation AND (CAST(:last AS TIMESTAMP) IS NULL OR c.created_at >= :last)
+                WHERE e.organisation_id = :organisation AND c.created_at >= :last
                 UNION
                 SELECT i.event_id
                 FROM inbound_messages i
                 JOIN events e ON e.id = i.event_id
                 WHERE e.organisation_id = :organisation AND i.channel = :page AND i.kind = :words
-                  AND (CAST(:last AS TIMESTAMP) IS NULL OR i.received_at >= :last)
+                  AND i.received_at >= :last
                 SQL,
             ['organisation' => $organisationId->toRfc4122(), 'last' => $last, 'page' => InboundChannel::Page->value, 'words' => InboundKind::Message->value],
             ['last' => Types::DATETIME_IMMUTABLE],
@@ -266,7 +268,7 @@ final readonly class GuestRepliesSummary extends GuestRepliesType
             }
 
             $looked = $this->guestReplyLog->lookedAt($userId, $eventId);
-            $from = null === $last || (null !== $looked && $looked > $last) ? $looked : $last;
+            $from = null !== $looked && $looked > $last ? $looked : $last;
             $tally = $this->guestReplyLog->after($eventId, $from);
             $canReadMessages = $this->canSee($organisationId, $event, $userId, Permission::MessagesRead);
             $waiting = $canReadMessages ? $this->waitingForAnswer($eventId, $last) : [];
@@ -280,7 +282,7 @@ final readonly class GuestRepliesSummary extends GuestRepliesType
     }
 
     /** @return list<WaitingGuest> */
-    private function waitingForAnswer(string $eventId, ?DateTimeImmutable $since): array
+    private function waitingForAnswer(string $eventId, DateTimeImmutable $since): array
     {
         $zone = new DateTimeZone('UTC');
         $waiting = [];

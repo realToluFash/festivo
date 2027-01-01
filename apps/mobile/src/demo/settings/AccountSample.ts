@@ -12,6 +12,9 @@ import { SAMPLE } from '../samples.ts';
 
 export const SECOND_EMAIL = 'folake.adeyemi@gmail.com';
 
+/** Long enough that "Conservar" and it take two lines or more in the widest question dialog. */
+export const LONG_EMAIL = 'folake.adeyemi.weddings@london.ire.events';
+
 export const EMAILS: readonly Contact[] = [
   { id: 'email-1', shown: SAMPLE.email, verified: true, primary: true },
   { id: 'email-2', shown: SECOND_EMAIL, verified: false, primary: false },

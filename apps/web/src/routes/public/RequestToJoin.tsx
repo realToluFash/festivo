@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 
 import { ManagedBanner } from '../../components/Managed.tsx';
+import { goToClosedSignup, isSignupClosed } from '../../signupClosed.ts';
 import { api } from '../../api.ts';
 import { AuthPage } from '../../components/AuthPage.tsx';
 import { FieldError } from '../../components/FieldError.tsx';
@@ -37,6 +38,7 @@ type View =
 
 /** The page an organisation's request link opens (sc-562): its name, and Ask to join. */
 export function RequestToJoin({ token }: { token: string }) {
+  const navigate = useNavigate();
   const session = useSessionState();
   const [view, setView] = useState<View>({ kind: 'loading' });
   const [answer, arriveAtAnswer] = useStepFocus<HTMLDivElement>();
@@ -77,6 +79,10 @@ export function RequestToJoin({ token }: { token: string }) {
       },
       (error: unknown) => {
         if (!current) return;
+        if (isSignupClosed(error)) {
+          goToClosedSignup(navigate);
+          return;
+        }
         const dead = error instanceof ApiError && error.is('request_link_dead');
         setView({ kind: dead ? 'dead' : 'unreachable' });
         if (dead && retryArrives.current) {
@@ -90,7 +96,7 @@ export function RequestToJoin({ token }: { token: string }) {
     return () => {
       current = false;
     };
-  }, [settled, token, attempt, arrive]);
+  }, [settled, token, attempt, arrive, navigate]);
 
   function change(next: View): void {
     const dead = next.kind === 'dead';

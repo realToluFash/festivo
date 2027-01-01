@@ -41,6 +41,20 @@ describe("the lead's Team on the app (sc-36034)", () => {
   });
 });
 
+describe('the phone Team page beside Service and Floor (sc-212752)', () => {
+  it('sits 16 from the sides and 8 from the top, with 12 between its blocks', () => {
+    expect(team).toContain('body: { padding: tokens.spaceXl, gap: tokens.spaceLg }');
+    expect(team).toContain('bodyPhone: { paddingTop: tokens.spaceSm }');
+  });
+
+  it('keeps those insets while the team loads or fails to, so the back link does not move', () => {
+    const pages = team.match(/styles\.body,\s+phone && styles\.bodyPhone,/gu) ?? [];
+
+    expect(pages).toHaveLength(2);
+    expect(team.match(/styles\.body,/gu)).toHaveLength(2);
+  });
+});
+
 describe('the tablet Team keyboard cycle (sc-181756)', () => {
   it('uses the Android draw-order cycle for Team in both tablet layouts', () => {
     expect(serviceTabs).toContain("TabCycleView != null && kind !== 'phone' && chosen === 'team'");

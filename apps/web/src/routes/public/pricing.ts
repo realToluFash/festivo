@@ -1,10 +1,40 @@
 import type { FoundingOffer, PricedPlan, TaxName } from '@soirely/api-client';
-import { COUNTRY_CODES, countryChoices } from '@soirely/domain';
+import { COUNTRY_CODES, countryChoices, isNotSold } from '@soirely/domain';
 
 export const SUPPORT = 'support@soirely.com';
 
 /** The countries whose prices show before tax, followed by the tax's name, as the AC names them: what a loading plan knows before the prices arrive. */
 export const TAX_ADDED_IN: Readonly<Record<string, TaxName>> = { US: 'sales_tax', CA: 'gst' };
+
+/** What countries.yaml calls the tax in each country sold to with it, where that is not sales tax. */
+const TAX_INCLUDED_IN: Readonly<Partial<Record<TaxName, readonly string[]>>> = {
+  vat: [
+    ...['AT', 'BE', 'BG', 'CY', 'CZ', 'DE', 'DK', 'EE', 'FI', 'FR', 'GR', 'HR', 'HU'],
+    ...['IE', 'LT', 'LU', 'LV', 'MT', 'NG', 'NL', 'PL', 'RO', 'SE', 'SI', 'SK'],
+  ],
+  gst: ['AU', 'IN', 'NZ', 'SG'],
+  iva: ['ES', 'IT', 'PT'],
+};
+
+/** The tax a price may turn out to be with or before, which only the response says: before it when the provider gives no rate (sc-219436). Null where the page knows, and in GB, which has its own treatment (sc-197107). */
+export function taxInDoubt(country: string): TaxName | null {
+  if (isNotSold(country) || country in TAX_ADDED_IN || country === 'GB') return null;
+
+  return (
+    (['vat', 'gst', 'iva'] as const).find((name) => TAX_INCLUDED_IN[name]?.includes(country)) ??
+    'sales_tax'
+  );
+}
+
+/** Where a sentence of copy takes its amount, and where it takes its prices. */
+export const AMOUNT = '\u2063';
+export const PRICES = '\u2064';
+export const GAP = '\u00a0';
+/** The width of a price not yet known. */
+export const FIGURES = '\u2007'.repeat(7);
+
+/** A price before tax sets its long words on a line of their own, under its amount. */
+export const wordsUnder = (beforeTax: boolean) => (beforeTax ? 'pr-words-under' : undefined);
 
 export function offerEndsAt(offer: FoundingOffer): number {
   return Date.parse(`${offer.lastStart}T00:00:00Z`) + 86_400_000;

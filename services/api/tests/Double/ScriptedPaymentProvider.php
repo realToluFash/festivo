@@ -42,6 +42,7 @@ final class ScriptedPaymentProvider implements PaymentProviderInterface
         /** The tax, in percent, the provider adds to a price shown. */
         public int $taxPercent = 10,
         public ?string $pdf = 'https://paddle.test/invoices/inv.pdf',
+        public bool $paid = false,
     ) {
     }
 
@@ -132,6 +133,11 @@ final class ScriptedPaymentProvider implements PaymentProviderInterface
         return $this->held;
     }
 
+    public function paidSince(Subscription $subscription, DateTimeImmutable $since): bool
+    {
+        return $this->paid;
+    }
+
     public function undeliveredEvents(): array
     {
         return $this->undelivered;
@@ -156,6 +162,11 @@ final class ScriptedPaymentProvider implements PaymentProviderInterface
         if ('fails' === $this->taxIdAnswer) {
             throw new RuntimeException('The connection failed.');
         }
+    }
+
+    public function updateContact(BillingAccount $account): void
+    {
+        $this->answer(__FUNCTION__ . ' ' . $account->getContactEmail(), '');
     }
 
     public function invoicePdf(string $invoiceRef): string

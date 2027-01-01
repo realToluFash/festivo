@@ -69,7 +69,9 @@
                 },
                 "status": "paid",
                 "refunded": 0,
-                "refund": null
+                "refund": null,
+                "cancellationId": null,
+                "notice": null
             },
             {
                 "id": "019a4c2e-1d3f-7a80-b6c4-8e2f0a9d7b32",
@@ -85,7 +87,9 @@
                     "id": "019b1a7e-4c21-7d10-9f3e-2b8c6d0e5a17",
                     "status": "requested",
                     "amount": 3500
-                }
+                },
+                "cancellationId": null,
+                "notice": null
             }
         ],
         "refundAtOnceUpTo": [{ "currency": "USD", "amount": 10000 }],

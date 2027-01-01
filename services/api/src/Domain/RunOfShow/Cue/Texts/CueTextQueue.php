@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\RunOfShow\Cue\Texts;
 
 use App\Domain\Billing\Meter\UsageMeter;
+use App\Domain\Messaging\GuestMessages\GuestSuppressions;
 use App\Domain\Messaging\Model\Audience;
 use App\Domain\Messaging\Model\Trigger;
 use App\Entity\CueText;
@@ -19,17 +20,22 @@ use App\Enum\NotificationPriority;
 use App\Enum\ScheduledNotificationStatus;
 use DateTimeImmutable;
 use DateTimeZone;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Types\Types;
+use Psl\Dict;
 use Psl\Json;
+use Psl\Type;
+use Psl\Vec;
 use Symfony\Component\Uid\Uuid;
 
-/** A due text before a cue handed to the outbox (sc-104) at once, with the hold it was set aside under: the worker sends it on that hold, and its channel's report settles it (sc-3946, sc-110578). The number goes on the delivery alone, never in the audience. */
+/** A due text before a cue handed to the outbox (sc-104) at once, with the hold it was set aside under: the worker sends it on that hold, and its channel's report settles it (sc-3946, sc-110578). The number goes on the delivery alone, never in the audience; the payload has its keyed hash, by which an account's deletion finds the copy (sc-206806). */
 final readonly class CueTextQueue
 {
     public function __construct(
         private Connection $connection,
         private UsageMeter $usageMeter,
+        private GuestSuppressions $guestSuppressions,
     ) {
     }
 
@@ -102,6 +108,56 @@ final readonly class CueTextQueue
         );
     }
 
+    /**
+     * The number's texts whose credits a refund or a reversal took, until they go on others or their cue starts (sc-201663). One left too late is still here, so no correction is made for it.
+     *
+     * @return array<string, array{queued: bool, tooLate: bool}> by text id
+     */
+    public function waiting(CueTextNumber $number): array
+    {
+        $rows = Type\vec(Type\shape(['id' => Type\string(), 'status' => Type\nullable(Type\string())]))->coerce($this->connection->fetchAllAssociative(
+            <<<'SQL'
+                SELECT t.id, d.status
+                FROM cue_texts t
+                LEFT JOIN notification_deliveries d ON d.type = :type AND d.source_id = t.id::text
+                LEFT JOIN usage_reservations r ON r.id = COALESCE(t.hold, d.usage_reservation_id)
+                WHERE t.number_id = :number
+                  AND (r.unfunded_at IS NOT NULL OR d.waited_for_credits)
+                  AND (d.id IS NULL OR d.status IN (:unsent))
+                SQL,
+            [
+                'type' => CueTextNotice::NAME,
+                'number' => $number->getId()->toRfc4122(),
+                'unsent' => [NotificationDeliveryStatus::Pending->value, NotificationDeliveryStatus::TooLate->value],
+            ],
+            ['unsent' => ArrayParameterType::STRING],
+        ));
+
+        return Dict\from_entries(Vec\map($rows, static fn (array $row): array => [
+            $row['id'],
+            ['queued' => null !== $row['status'], 'tooLate' => NotificationDeliveryStatus::TooLate->value === $row['status']],
+        ]));
+    }
+
+    /** A queued text still waiting for credits gives its cue's expected start as it now stands. False once the worker has it, or it is over. */
+    public function startsAt(CueText $text, DateTimeImmutable $startsAt, DateTimeImmutable $now): bool
+    {
+        return 0 < $this->connection->executeStatement(
+            <<<'SQL'
+                WITH waiting AS (
+                    SELECT scheduled_notification_id FROM notification_deliveries
+                    WHERE type = :type AND source_id = :text AND status = :pending AND (claimed_until IS NULL OR claimed_until < :now)
+                    FOR UPDATE
+                )
+                UPDATE scheduled_notifications s
+                SET payload = jsonb_set(s.payload, '{startsAt}', to_jsonb(CAST(:startsAt AS text)))
+                FROM waiting WHERE s.id = waiting.scheduled_notification_id
+                SQL,
+            ['type' => CueTextNotice::NAME, 'text' => $text->getId()->toRfc4122(), 'pending' => NotificationDeliveryStatus::Pending->value, 'now' => $now, 'startsAt' => $startsAt->format(\DATE_ATOM)],
+            ['now' => Types::DATETIME_IMMUTABLE],
+        );
+    }
+
     private function insert(string $type, CueText $text, ?Uuid $hold, CueTextNumber $number, ScheduleItem $item, string $name, DateTimeImmutable $startsAt, DateTimeImmutable $now, ?DateTimeImmutable $sendBy): void
     {
         $event = $item->getEvent();
@@ -125,6 +181,7 @@ final readonly class CueTextQueue
                 'itemId' => $item->getId()->toRfc4122(),
                 'linkId' => $number->getLink()->getId()->toRfc4122(),
                 'name' => $name,
+                'numberHash' => $this->guestSuppressions->hashOf($number->getNumber()),
                 'startsAt' => $startsAt->format(\DATE_ATOM),
             ]),
             'priority' => NotificationPriority::Urgent->value,

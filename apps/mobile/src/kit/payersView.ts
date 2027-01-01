@@ -17,14 +17,15 @@ export function payersWords(t: TFunction): Translate {
     t(`eventBudget.payers.${key}`, values);
 }
 
-/** A summary rounds to whole units; a row keeps the minor unit, so rows add up to it exactly (sc-30200, "Amended, 7 Nov 2026"). */
+/** Null is staff pay since erased (sc-206777). A summary rounds to whole units; a row keeps the minor unit, so rows add up to it exactly (sc-30200, "Amended, 7 Nov 2026"). */
 export function pairWords(
   t: TFunction,
-  pair: PayerPair,
+  pair: PayerPair | null,
   currency: string,
   locale: string,
   whole = false,
 ): string {
+  if (pair == null) return t('eventBudget.notCounted');
   const money = whole ? wholeMoney : minorMoney;
   const low = money(pair.confirmed, currency, locale);
   const high = money(pair.potential, currency, locale);
@@ -58,7 +59,8 @@ export function payersRowLine(t: TFunction, figures: BudgetFigures, locale: stri
   });
 }
 
-export function outOfWords(t: TFunction, payers: EventPayers, locale: string): string {
+export function outOfWords(t: TFunction, payers: EventPayers, locale: string): string | null {
+  if (payers.total == null) return null;
   const range = pairWords(t, payers.total, payers.currency, locale, true);
   if (payers.noPayer.costs === 0) return t('eventBudget.payers.outOf', { range });
 
@@ -71,7 +73,9 @@ export function outOfWords(t: TFunction, payers: EventPayers, locale: string): s
 
 /** Paid and Still to come follow sc-91's rule: shown with `vendors`, or once the event has a payment marked paid. */
 export function paidShown(payers: EventPayers, payer: Payer): boolean {
-  return payers.paidShown && payer.paid != null && payer.stillToCome != null;
+  return (
+    payers.paidShown && payer.paid != null && (payer.stillToCome != null || payer.share == null)
+  );
 }
 
 export function stillWords(
@@ -81,6 +85,7 @@ export function stillWords(
   locale: string,
 ): string {
   const still = payer.stillToCome;
+  if (payer.share == null) return t('eventBudget.notCounted');
   if (still == null || (Number(still.confirmed) === 0 && Number(still.potential) === 0))
     return t('eventBudget.payers.nothingStillToCome');
 
@@ -88,7 +93,9 @@ export function stillWords(
 }
 
 /** Their share's sentence: one figure is fixed whatever the replies, a range says what its two ends mean (sc-30200, "Changed, 7 Nov"). */
-export function shareSentence(t: TFunction, payer: Payer): string {
+export function shareSentence(t: TFunction, payer: Payer): string | null {
+  if (payer.share == null) return null;
+
   return Number(payer.share.confirmed) === Number(payer.share.potential)
     ? t('eventBudget.payers.fixedShare')
     : t('eventBudget.rangeLine');
@@ -101,6 +108,7 @@ export function coverLine(
   cover: PayerCover,
   locale: string,
 ): string {
+  if (cover.how == null) return t('eventBudget.staffPayErased');
   const flagged = payers.lines.some((line) => line.id === cover.lineId && line.flagged);
 
   return flagged

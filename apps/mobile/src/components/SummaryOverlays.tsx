@@ -24,7 +24,6 @@ import {
   type ScrollViewInstance,
   type ScrollViewProps,
   StyleSheet,
-  useWindowDimensions,
   View,
   type ViewInstance,
 } from 'react-native';
@@ -32,6 +31,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useTranslation } from 'react-i18next';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { remeasureAfter } from './anchorRemeasure.ts';
 import { windowArrival, WindowArriving } from './openedFocus.ts';
 import {
@@ -79,6 +79,7 @@ import { menuFigure } from './menuFigure.ts';
 import { FocusNav, type FocusVerb } from './FocusNav.tsx';
 import { useShellLayout } from './settingsShell.ts';
 import { EscapeAsBack, type KeysBackAsk } from './EscapeAsBack.tsx';
+import { useSystemBack } from './useSystemBack.ts';
 
 export { AskLayer, type AskProps } from './AskLayer.tsx';
 
@@ -148,6 +149,8 @@ function Window({
   const here = useIsFocused();
   const clear = useClearOfGoing();
   const { shown, gone } = useWindowTurn(useModalOpen(open && here && clear));
+  // A picker's closing window hands its Back to the activity, past this one: unheard here, it takes the page beneath too (qa4 #217437).
+  useSystemBack(shown, onBack);
   const slidesIn = slides && Platform.OS === 'android';
   const arriving = useArriving(shown && slidesIn);
   const showing = useRef(false);

@@ -45,6 +45,9 @@ import {
 } from '../components/SettingsParts.tsx';
 import type { Tell } from '../components/SettingsParts.tsx';
 
+const landsOnLines = (event: PersonEvent | null) =>
+  event === 'handedOver' || event === 'alreadyRemoved';
+
 /** A person in the list's place: their card, how they got here, and what the viewer may do, by their standing. */
 export function PersonPage({
   person,
@@ -90,6 +93,7 @@ export function PersonPage({
 }) {
   const view = personView({ person, people, viewer, event, handed, say });
   const tag = tagOf(person);
+  const history = historyRows(person, people, viewer, say);
   const Name = level === 1 ? 'h1' : 'h2';
   const said = useRef<HTMLDivElement>(null);
   const lines = view.lines.map((line) => <OnCard key={line}>{line}</OnCard>);
@@ -97,7 +101,7 @@ export function PersonPage({
   const leads = seesLeads && leadsLoad === 'loaded' && events.length > 0;
 
   useEffect(() => {
-    if (event === 'handedOver') focusWhenFree(() => said.current);
+    if (landsOnLines(event)) focusWhenFree(() => said.current);
   }, [event]);
 
   return (
@@ -111,7 +115,7 @@ export function PersonPage({
             <Name className="desk-name" tabIndex={-1}>
               {person.name}
             </Name>
-            <OnCard>{person.id}</OnCard>
+            {person.email != null && <OnCard>{person.email}</OnCard>}
           </div>
         </div>
         <ul className="desk-glass-tags">
@@ -121,7 +125,7 @@ export function PersonPage({
             {tag.word}
           </li>
         </ul>
-        {event === 'handedOver' ? (
+        {landsOnLines(event) ? (
           <div ref={said} className="desk-said-lines" tabIndex={-1}>
             {lines}
           </div>
@@ -141,16 +145,18 @@ export function PersonPage({
       )}
       {leads && <LeadsBlock events={events} onHandOver={view.handOver ? onHandOver : null} />}
       {view.kept && <Note>{ROLE_KEPT}</Note>}
-      <section className="desk-block">
-        <Head title="How they got here" />
-        <ul className="desk-rows">
-          {historyRows(person, people, viewer, say).map((step) => (
-            <li key={`${step.what}${step.when}`} className="desk-row is-plain">
-              <RowWords title={step.what} lines={[step.when]} />
-            </li>
-          ))}
-        </ul>
-      </section>
+      {history.length > 0 && (
+        <section className="desk-block">
+          <Head title="How they got here" />
+          <ul className="desk-rows">
+            {history.map((step) => (
+              <li key={`${step.what}${step.when}`} className="desk-row is-plain">
+                <RowWords title={step.what} lines={[step.when]} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {view.after.length > 0 && (
         <div className="desk-after">
           {view.after.map((line) => (

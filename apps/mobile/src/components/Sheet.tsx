@@ -1,3 +1,4 @@
+import { DeviceType, deviceType } from 'expo-device';
 import {
   Fragment,
   type ReactNode,
@@ -30,6 +31,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { SheetTurnFocusView } from '../../modules/screen-reader-focus/index.ts';
 import { SheetDragGuardView, type SheetDragEvent } from '../../modules/sheet-drag-guard/index.ts';
 import {
   DIALOG_WIDTH,
@@ -46,7 +48,7 @@ import {
   sheetPadding,
   sheetWindows,
 } from '../kit/sheet.ts';
-import { useLayout } from '../layout/useLayout.ts';
+import { useLayout, useWindowFrame } from '../layout/useLayout.ts';
 import { tokens } from '../theme/tokens.ts';
 import { sheetKeepsScroll } from './sheetKeepsScroll.ts';
 import { useOpenSheet } from '../openSheets.ts';
@@ -76,10 +78,13 @@ type SheetProps = {
   keysBack?: boolean;
   /** Its heading takes screen reader focus as it opens, so TalkBack is given nothing to name the window by. */
   headingTakesFocus?: boolean;
+  turnFocusHeadingId?: string | undefined;
   /** On a tablet on its side, a panel docked at the right edge rather than a centred card (sc-3785's overlays). */
   docked?: boolean;
   /** On a tablet, a card as wide as a focused screen's dialog, as the refusals are drawn (sc-3937). */
   wide?: boolean;
+  /** Drawn over the sheet in its window, and as large as that: the sheet waits behind it. */
+  over?: ReactNode;
   testID?: string;
   children: ReactNode;
 };
@@ -154,18 +159,22 @@ function SheetFrame({
   opener,
   keysBack = false,
   headingTakesFocus = false,
+  turnFocusHeadingId,
   docked = false,
   wide = false,
+  over,
   testID,
   children,
 }: SheetProps) {
   const close = held ? () => undefined : onClose;
+  const covered = over != null && over !== false;
   // A sheet holding a request that closing would not stop stays open, as for the scrim and the escape; a push or link waits for its answer.
   useOpenSheet(open, onClose, held);
   const back = () => {
     if (!held && !pickerTookBack()) onBack();
   };
   const { kind, height } = useLayout();
+  const frameSize = useWindowFrame();
   const insets = useSafeAreaInsets();
   const phone = kind === 'phone';
   const docks = docked && kind === 'tabletLandscape';
@@ -218,7 +227,27 @@ function SheetFrame({
     Platform.OS === 'android' && headingTakesFocus && shown,
     onScreen,
   );
-  const content = <Revealed.Provider value={!unnamed}>{children}</Revealed.Provider>;
+  const keepsTurnFocus =
+    Platform.OS === 'android' &&
+    (deviceType === DeviceType.TABLET || !phone) &&
+    turnFocusHeadingId != null;
+  const content = (
+    <Revealed.Provider value={!unnamed}>
+      {keepsTurnFocus && SheetTurnFocusView != null ? (
+        <SheetTurnFocusView
+          style={styles.flexibleContent}
+          importantForAccessibility="no"
+          headingId={turnFocusHeadingId}
+          landscape={frameSize.width > frameSize.height}
+          watching={open && !unnamed}
+        >
+          {children}
+        </SheetTurnFocusView>
+      ) : (
+        children
+      )}
+    </Revealed.Provider>
+  );
   if (!shown && (onScreen || laidOut)) {
     setOnScreen(false);
     setLaidOut(false);
@@ -284,6 +313,8 @@ function SheetFrame({
               style={StyleSheet.absoluteFill}
               onPress={scrimTap}
               disabled={held}
+              accessible={!keepsTurnFocus}
+              importantForAccessibility={keepsTurnFocus ? 'no-hide-descendants' : 'auto'}
               accessibilityRole="button"
               accessibilityLabel={scrimLabel}
               accessibilityState={{ disabled: held }}
@@ -303,7 +334,8 @@ function SheetFrame({
                 : { paddingBottom: padding.frameBottom },
               frame,
             ]}
-            accessibilityViewIsModal
+            accessibilityViewIsModal={!covered}
+            accessibilityElementsHidden={covered}
             importantForAccessibility={unnamed ? 'no-hide-descendants' : 'auto'}
             onAccessibilityEscape={close}
             onLayout={drag.onLayout}
@@ -317,7 +349,7 @@ function SheetFrame({
                     content
                   ) : (
                     <Guard
-                      style={styles.dragGuard}
+                      style={styles.flexibleContent}
                       stripHeight={open && !scrolledAway ? SHEET_DRAG_STRIP : 0}
                       touchSlop={SHEET_DRAG_SLOP}
                       onSheetDrag={({ nativeEvent }) => {
@@ -333,6 +365,7 @@ function SheetFrame({
             {drags && <View style={styles.grabber} pointerEvents="none" />}
           </Animated.View>
         </View>
+        {over}
       </View>
     </Modal>
   );
@@ -765,7 +798,7 @@ export const SHEET_GRABBER_STRIP = tokens.spaceSm * 2 + GRABBER_HEIGHT;
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  dragGuard: { flexShrink: 1 },
+  flexibleContent: { flexShrink: 1 },
   // Above everything else in the window, so Android, which orders a window's texts top to bottom, takes it first.
   windowName: { position: 'absolute', top: -1, left: 0, width: 1, height: 1, opacity: 0 },
   scrim: { flex: 1 },
@@ -812,11 +845,11 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorControlBorder,
   },
   // Its hairline shows only while the content is scrolled from its top, so the cut reads as more above.
+  // Unpainted: the frame does not clip, so a fill here squares off its rounded corners.
   strip: {
     height: SHEET_GRABBER_STRIP,
     borderBottomWidth: 1,
-    borderBottomColor: tokens.colorCard,
-    backgroundColor: tokens.colorCard,
+    borderBottomColor: 'transparent',
   },
   stripScrolled: { borderBottomColor: tokens.colorBorder },
 });

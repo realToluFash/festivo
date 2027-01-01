@@ -28,6 +28,7 @@ use App\Http\Access\Interfaces\MembershipDirectoryInterface;
 use App\Http\Access\Policy\InEvent;
 use App\Http\EntityTag;
 use App\Http\Exception\ApiException;
+use App\Http\IdempotencyKey;
 use App\Http\Input;
 use App\Realtime\SubscriberTokenIssuer;
 use App\Repository\EventRepository;
@@ -96,6 +97,7 @@ final readonly class GuestsController
             'group' => Type\optional(Type\nullable(self::groupShape())),
             'invitedAsHousehold' => Type\optional(Type\bool()),
             'allowDuplicate' => Type\optional(Type\bool()),
+            'checkContactMatches' => Type\optional(Type\bool()),
         ]));
 
         $new = $this->guestRules->guest(
@@ -110,7 +112,10 @@ final readonly class GuestsController
             $body['greetAs'] ?? null,
             $body['invitedAsHousehold'] ?? false,
         );
-        $guest = $this->guestAdder->add($event, $new, $this->user(), $body['allowDuplicate'] ?? false);
+        $key = $request->headers->has('Idempotency-Key')
+            ? IdempotencyKey::sent($request, Guest::ADD_KEY_MAXIMUM, 'guest.idempotency_key_required')
+            : null;
+        $guest = $this->guestAdder->add($event, $new, $this->user(), $body['allowDuplicate'] ?? false, $body['checkContactMatches'] ?? false, $key);
 
         return new JsonResponse(['guest' => $this->guestSerialiser->row($guest, contacts: true)], Response::HTTP_CREATED);
     }

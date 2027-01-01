@@ -14,9 +14,9 @@ import {
   type TextLayoutEvent,
   View,
   type ViewInstance,
-  useWindowDimensions,
 } from 'react-native';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { type LayoutKind } from '../layout/classify.ts';
 import { titleSize } from '../layout/textSize.ts';
 import {
@@ -28,6 +28,8 @@ import {
 } from '../layout/titleFit.ts';
 import { tokens } from '../theme/tokens.ts';
 import { BellInPane, PaneBell, usePaneAssistant } from './BellButton.tsx';
+import { ExportButton } from './GuestExport.tsx';
+import { HeaderRow } from './HeaderRow.tsx';
 import { type TextHandle, TitleCap } from './Text.tsx';
 import { BodyTitle, MeasuredWords, PageTitleDrawn, usePageTitleDrawn } from './Title.tsx';
 import { TopPrimary, usePrimaryLabel } from './TopPrimary.tsx';
@@ -36,13 +38,18 @@ import { COLUMN_TITLE, PAGE_TITLE, columnTitle, pageTitle } from './topTitle.ts'
 /** Export's and the +'s room with no list for them: Sunk shapes until it is read, unseen where it is empty or failed. */
 export type HeldActions = 'sunk' | 'unseen' | null;
 
+export interface ExportAction {
+  onPress: () => void;
+  offline: boolean;
+  ref?: Ref<ViewInstance>;
+}
+
 /** Guests' title row as `/demo/guests` draws it: the title whole, stepping down from its slot's width, then Export, the + and on its side the bell; where the title at its default size has no room beside them, or broke there all the same, Export, the + and Assistant go together to a row under it, the bell staying on the title's row (sc-51444, sc-67659, sc-68417, sc-3983). Refreshing… is placed last, in the room they leave: on a tablet's title row where it fits, else on its own line under the heading (sc-71821). */
 export function GuestsHeading({
   kind,
   titleRef,
   refreshing,
   exports: listExports,
-  exportsWidest: listExportsWidest,
   onAdd: listAdd,
   held = null,
   addRef,
@@ -51,9 +58,7 @@ export function GuestsHeading({
   titleRef: RefObject<TextHandle | null>;
   /** Refreshing… while it shows and is the heading's to place: on a phone, only where it had no room beside Back. */
   refreshing: ReactNode;
-  exports: ReactNode;
-  /** Export again, drawn hidden and never pressed, measured at its widest. */
-  exportsWidest: ReactNode;
+  exports: ExportAction | null;
   onAdd: (() => void) | null;
   /** Export and the + hold their room, neither pressed nor read out, while there is no list for them. */
   held?: HeldActions;
@@ -69,7 +74,6 @@ export function GuestsHeading({
   const pane = usePaneAssistant();
   const drawsActions = held !== 'unseen' || pane != null;
   const exports = drawsActions ? listExports : null;
-  const exportsWidest = drawsActions ? listExportsWidest : null;
   const onAdd = drawsActions ? listAdd : null;
   const label = usePrimaryLabel({
     title,
@@ -194,7 +198,7 @@ export function GuestsHeading({
       <View onLayout={widthOf(setStatusWidth)}>{refreshing}</View>
     </View>
   );
-  const widest = exportsWidest != null && (
+  const widest = exports != null && (
     <View
       style={styles.measure}
       pointerEvents="none"
@@ -202,7 +206,9 @@ export function GuestsHeading({
       importantForAccessibility="no-hide-descendants"
     >
       <TitleCap.Provider value={titleSize(size, fontScale)}>
-        <View onLayout={widthOf(setExportWidest)}>{exportsWidest}</View>
+        <View onLayout={widthOf(setExportWidest)}>
+          <ExportButton kind={kind} offline={exports.offline} onPress={exports.onPress} measured />
+        </View>
       </TitleCap.Provider>
     </View>
   );
@@ -219,7 +225,9 @@ export function GuestsHeading({
           style={[under && styles.shrink, held === 'sunk' && styles.sunk]}
           onLayout={widthOf(setExportWidth)}
         >
-          <View style={held != null && styles.unseen}>{exports}</View>
+          <View style={held != null && styles.unseen}>
+            <ExportButton {...exports} kind={kind} focusable={held == null} />
+          </View>
         </View>
       )}
       {onAdd != null && (
@@ -234,6 +242,7 @@ export function GuestsHeading({
               label={t('guestList.addGuest')}
               onPress={onAdd}
               wide={label.wide && !under}
+              focusable={held == null}
               testID="guests.add"
             />
           </View>
@@ -261,7 +270,7 @@ export function GuestsHeading({
     );
 
   return (
-    <View
+    <HeaderRow
       style={(under || ownLine) && styles.stack}
       onLayout={widthOf(setRoom)}
       testID="guests.titleRow"
@@ -296,7 +305,7 @@ export function GuestsHeading({
         </View>
       )}
       {ownLine}
-    </View>
+    </HeaderRow>
   );
 }
 

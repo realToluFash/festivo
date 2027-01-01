@@ -155,17 +155,25 @@ describe("the Guests card's phase", () => {
 describe("a guest's Invitation by phase (sc-55558)", () => {
   const say = ((key: string) => key) as unknown as TFunction;
 
-  it('offers copying only while the phase invites', () => {
+  it('offers copying and marking when the member can invite', () => {
     expect(invitationOfferOf('live', true, say)?.invites).toBe(true);
+    expect(invitationOfferOf('live', false, say)?.invites).toBe(false);
     expect(invitationOfferOf('happening_now', true, say)?.invites).toBe(true);
     for (const phase of ['draft', 'paused', 'finished'] as const)
       expect(invitationOfferOf(phase, true, say)?.invites).toBe(false);
+  });
+
+  it('hides recording while paused and offers it again to guest managers after resuming', () => {
+    expect(invitationOfferOf('paused', true, say)?.records).toBe(false);
+    expect(invitationOfferOf('live', true, say)?.records).toBe(true);
+    expect(invitationOfferOf('live', false, say)?.records).toBe(false);
   });
 
   it('gives a Draft an Invitation for those who manage guests, and none for the rest', () => {
     expect(invitationOfferOf('draft', true, say)).toEqual({
       manages: true,
       invites: false,
+      records: true,
       draft: true,
       notInviting: null,
     });

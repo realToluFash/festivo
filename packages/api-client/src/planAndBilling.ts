@@ -1,6 +1,9 @@
 import type { SubscriptionStatus } from './client.ts';
 import { PLANS, isPlan, type Plan } from './planChange.ts';
 
+export type ImmediateCancellation =
+  { kind: 'dated'; day: string; zone: string } | { kind: 'undated' };
+
 /** Your plan's card (sc-3934): `price` only for an interval a provider bills; `invoiced` when paid by invoice (sc-613). */
 export interface BillingPlan {
   plan: Plan;
@@ -24,6 +27,7 @@ export interface BillingPlan {
   sold: boolean;
   /** The downgrade or cancellation waiting for the period to end. */
   scheduled: { plan: Plan; at: string } | null;
+  immediateCancellation?: ImmediateCancellation | null;
   movedFromAgency?: boolean;
 }
 
@@ -104,7 +108,17 @@ export type CreditChannel = 'whatsapp' | 'sms' | 'ai_request';
 
 /** One line of the credits list (sc-99054): an entry, or a day's use of one channel summed. A refund adds to the balance when support credits back use, and takes away when a pack's payment is refunded; a move adds on the account the credits arrive at and takes away on the one they leave. */
 export type CreditLine = { key: string; at: string; credits: number } & (
-  | { kind: 'bought' | 'included' | 'lapsed' | 'refunded' | 'granted' | 'moved' }
+  | {
+      kind:
+        | 'bought'
+        | 'included'
+        | 'lapsed'
+        | 'refunded'
+        | 'granted'
+        | 'moved'
+        | 'reversed'
+        | 'restored';
+    }
   | { kind: 'used'; channel: CreditChannel; units: number }
 );
 
@@ -206,8 +220,19 @@ export function asBillingPlan(raw: unknown): BillingPlan {
     selfServe: body.selfServe === true,
     sold: body.sold !== false,
     scheduled: asScheduled(body.scheduled),
+    immediateCancellation: asImmediateCancellation(body.immediateCancellation),
     ...(body.movedFromAgency === true ? { movedFromAgency: true } : {}),
   };
+}
+
+function asImmediateCancellation(raw: unknown): ImmediateCancellation | null {
+  const { kind, day, zone } = record(raw);
+  if (kind === 'undated') return { kind };
+  if (kind === 'dated' && typeof day === 'string' && typeof zone === 'string') {
+    return { kind, day, zone };
+  }
+
+  return null;
 }
 
 function asScheduled(raw: unknown): BillingPlan['scheduled'] {
@@ -571,7 +596,16 @@ export interface ContractSetUp {
   reason: string;
 }
 
-const LINE_KINDS = ['bought', 'included', 'lapsed', 'refunded', 'granted', 'moved'] as const;
+const LINE_KINDS = [
+  'bought',
+  'included',
+  'lapsed',
+  'refunded',
+  'granted',
+  'moved',
+  'reversed',
+  'restored',
+] as const;
 const CHANNELS: readonly CreditChannel[] = ['whatsapp', 'sms', 'ai_request'];
 
 export function creditLinesOf(raw: unknown): CreditLine[] {

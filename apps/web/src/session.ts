@@ -33,6 +33,7 @@ import { currentLocale } from './i18n/index.ts';
 import { forgetKept } from './tabKept.ts';
 import { forgetImportsKept } from './guestImportKept.ts';
 import { forgetConversations } from './routes/app/events/assistantConversation.ts';
+import { newsLeft } from './routes/app/events/messagesLeft.ts';
 import { startZoneCities } from './zoneCities.ts';
 
 export interface Session {
@@ -391,14 +392,16 @@ export function forgetSession(ended = false, why?: Problem): void {
   const providerOnly = providerOnlyBy(why);
   const ssoRequired = ssoRequiredBy(why);
   const arrived = ended && state.status !== 'signedIn';
+  const heldNone = arrived && why != null && new ApiError(why).is('unauthenticated');
 
   generation += 1;
   forgetKept();
   forgetImportsKept();
   forgetConversations();
+  newsLeft.forget();
   set({
     status: 'signedOut',
-    ended,
+    ended: ended && !heldNone,
     ...(arrived ? { arrived } : {}),
     ...(timedOut == null ? {} : { timedOut }),
     ...(providerOnly == null ? {} : { providerOnly }),

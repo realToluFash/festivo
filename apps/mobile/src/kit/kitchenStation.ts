@@ -349,7 +349,7 @@ export function stationView(
     const read: StationTray = {
       id: tray.id,
       table: trayName(t, tray.table, all),
-      waiter: tray.waiter.name,
+      waiter: tray.waiter?.name ?? t('service.unnamed'),
       plates: plates.length,
       flagged: plates.filter((plate) => isFlagged(flagsOf(plate))).length,
       needs: [...needs.values()],

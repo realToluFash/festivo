@@ -35,3 +35,15 @@
 .desk-card .data-refusal .desk-line {
   color: var(--deskOnCard);
 }
+
+/* An event's way to its service report goes under its words where the two would crowd each other (sc-207713). */
+@media (width <= 40rem) {
+  .desk-row.data-run:has(> a) {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+
+  .desk-row.data-run:has(> a) > .desk-row-words {
+    flex-basis: 100%;
+  }
+}

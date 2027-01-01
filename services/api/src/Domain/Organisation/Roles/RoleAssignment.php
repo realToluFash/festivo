@@ -37,9 +37,11 @@ final readonly class RoleAssignment
         $this->removalClock->wind($membership, $wasOwner, $at);
     }
 
-    /** Refused for the last owner: demoting, removing and leaving all pass through here. */
+    /** Refused for the last owner: demoting, removing and leaving all pass through here, one at a time in an organisation while the caller's transaction lasts. */
     public function release(Membership $membership): void
     {
+        $this->entityManager->getConnection()->executeQuery('SELECT id FROM organisations WHERE id = :id FOR NO KEY UPDATE', ['id' => $membership->getOrganisation()->getId()->toRfc4122()]);
+
         if ($this->isLastOwner($membership)) {
             throw new ApiException(ErrorCode::LastOwner, $this->translator->trans('roles.last_owner'));
         }

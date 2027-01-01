@@ -1,17 +1,10 @@
 import { type Ref, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  Animated,
-  PixelRatio,
-  Pressable,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-  type ViewInstance,
-} from 'react-native';
+import { Animated, PixelRatio, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Circle } from 'react-native-svg';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import {
   TAB_BAR_BORDER,
   coverRowSides,
@@ -59,6 +52,7 @@ import {
 import { tokens } from '../theme/tokens.ts';
 import { Confetti, Cover, type Piece } from './Cover.tsx';
 import { EventMesh } from './EventMesh.tsx';
+import { Fill } from './EventThumb.tsx';
 import { Glass } from './Glass.tsx';
 import { Glyph, type GlyphName } from './Glyph.tsx';
 import type { Box } from '../kit/confettiClearance.ts';
@@ -1471,15 +1465,14 @@ export function WhiteCapsule<T extends string>({
 export function TabBarFade() {
   return (
     <View style={styles.fade} pointerEvents="none">
-      <Svg width="100%" height="100%">
-        <Defs>
-          <LinearGradient id="tabBarFade" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor={tokens.colorCard} stopOpacity={0} />
-            <Stop offset="0.62" stopColor={tokens.colorCard} stopOpacity={1} />
-          </LinearGradient>
-        </Defs>
-        <Rect width="100%" height="100%" fill="url(#tabBarFade)" />
-      </Svg>
+      <Fill
+        id="tabBarFade"
+        down
+        stops={[
+          { at: '0', colour: tokens.colorCard, opacity: 0 },
+          { at: '0.62', colour: tokens.colorCard },
+        ]}
+      />
     </View>
   );
 }

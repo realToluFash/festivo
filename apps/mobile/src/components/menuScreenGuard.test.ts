@@ -122,6 +122,29 @@ describe('VoiceOver reads Menu before Kitchen sheet (sc-89255)', () => {
       /experimental_accessibilityOrder=\{hasMenu \? \[TITLE_ID, KITCHEN_SHEET_ID\] : undefined\}/u,
     );
     expect(screen).toMatch(/<View nativeID=\{TITLE_ID\} style=\{parts\.flex\}>/u);
-    expect(screen).toMatch(/<View nativeID=\{KITCHEN_SHEET_ID\}>\s*<KitchenSheetPill/u);
+    expect(screen).toMatch(
+      /<View nativeID=\{KITCHEN_SHEET_ID\}>\s*<KitchenSheetPill ref=\{kitchenRef\} onPress=\{onKitchenSheet\} \/>/u,
+    );
+  });
+});
+
+describe('Write to them on Who hasn’t picked (sc-216604)', () => {
+  const read = (...path: string[]) => readFileSync(join('src', 'components', ...path), 'utf8');
+  const head = read('WhoHasntHead.tsx');
+  const event = read('EventScreen.tsx');
+  const messages = read('messages', 'EventMessages.tsx');
+
+  it('is drawn only while it is offered', () => {
+    expect(head).toMatch(/\{write\.offered && \(\n\s*<SecondaryButton/u);
+  });
+
+  it('lands back on the button, or the heading once it has gone', () => {
+    expect(head).toContain('moveScreenReaderFocus(button.current ?? head.current)');
+  });
+
+  it('opens New message with the leads and comes back to the Menu', () => {
+    expect(event).toMatch(/setReminding\(guestIds\);\s*setWroteFromPicks\(true\);/u);
+    expect(event).toMatch(/\[EVENT_AREA\]: wroteFromPicks \? 'menu' : 'guests'/u);
+    expect(messages).toContain("to: { kind: 'chosen', ids: [...remind] }");
   });
 });

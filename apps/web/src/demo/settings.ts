@@ -244,6 +244,20 @@ export const SETTINGS_PAGES: readonly { name: string; states: readonly DemoLink[
     ],
   },
   {
+    name: 'Somebody who has gone',
+    states: [
+      members('formerLeft', 'Daniel left'),
+      members('formerRemoved', 'Grace, removed by Julien'),
+      members('formerRemoved', 'Grace, an admin looking: removed by you', VIEWERS.julien),
+      members('formerTurnedDown', 'Mehmet, turned down: No role yet'),
+      members('formerExpired', 'Nora, nobody answered in 30 days: No role yet'),
+      members('formerByNobodyHere', 'Samuel, removed by somebody no longer here'),
+      members('formerDomainEnded', 'Rafael, removed when a domain suspension ended'),
+      members('formerDomainEndedAt320', 'Rafael’s history in a 320 page’s column'),
+      members('formerNoRecord', 'Elena, nothing recorded: no How they got here'),
+    ],
+  },
+  {
     name: 'Requests to get back in',
     states: [
       members('recovery', 'Kofi’s and Priya’s requests'),
@@ -286,6 +300,10 @@ export const SETTINGS_PAGES: readonly { name: string; states: readonly DemoLink[
       members('makeOwnerWrong', 'Make owner, a wrong code'),
       members('marta', 'Marta Silva, suspended by the domain: Leads 2 events'),
       members('suspending', 'Suspending Priya'),
+      members('suspendStale', 'Suspending Priya, whom another admin has already removed'),
+      members('suspendStaleDone', 'Priya already removed, after Suspend'),
+      members('suspendStaleAt320', 'Suspending Priya, already removed, in a 320 page’s column'),
+      members('suspendStaleDoneAt320', 'Priya already removed, in a 320 page’s column'),
       members('justSuspended', 'Priya, just suspended'),
       members('suspended', 'Priya, suspended by hand: Leads 3 events'),
       members('restored', 'Priya, restored'),

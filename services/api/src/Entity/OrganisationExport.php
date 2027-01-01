@@ -47,6 +47,7 @@ class OrganisationExport implements PreparedFile
     #[ORM\Column(type: Types::SMALLINT, options: ['default' => 0])]
     private int $attempts = 0;
 
+    /** When the latest try started or was last seen writing or uploading its archive; a try quiet for PreparedFile::RETRY_AFTER has stopped. */
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $attemptedAt = null;
 

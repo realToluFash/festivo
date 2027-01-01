@@ -27,6 +27,8 @@ describe('a failed Text it to me instead on the staff link’s code step (sc-146
       cooldownSeconds: 0,
       codeState: 'live',
       route: 'whatsapp',
+      textAvailable: true,
+      whatsAppFailed: false,
     });
   });
 

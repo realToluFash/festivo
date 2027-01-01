@@ -40,7 +40,6 @@ import {
   type Messages,
   type RowId,
   answeredOf,
-  draftLine,
   isAway,
   ownRowTime,
   draftTitle,
@@ -61,6 +60,7 @@ import {
   WROTE_AGAIN,
 } from './MessagesSample.ts';
 import { W, say } from './MessagesWords.ts';
+import { headerWordsOf, messagesHeaderIn } from './messagesHeader.ts';
 import { STW } from './SoirelyStop.ts';
 import { addressesHidden, caseFor, guestOf, nameOf, readsOnly } from './NoticeStates.ts';
 import { NW } from './NoticeWords.ts';
@@ -71,7 +71,13 @@ import { AUTO_SENT_TITLE, AutoTile } from './AutomaticSent.tsx';
 import { HW } from './Held.ts';
 import { autoSentLine } from './AutoSentBoth.ts';
 import { beforeSentOf } from './BeforeSent.ts';
-import { inviteRowLineOf, manyRowLineOf, manyRowMissedOf, reachViewOf } from './Reach.ts';
+import {
+  inviteRowLineOf,
+  manyRowLineOf,
+  manyRowMissedOf,
+  ownRowLineOf,
+  reachViewOf,
+} from './Reach.ts';
 
 export type { RowId };
 
@@ -191,7 +197,7 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
             ? own.draft.subject.trim() || W.newMessage
             : draftTitle(own.draft, own.thread),
       titleLines: 1,
-      line: own == null ? '' : draftLine(own.draft, own.thread, locale),
+      line: own == null ? '' : ownRowLineOf(m, own, locale),
       time: ownRowTime(m, id.id, draft, locale, own?.thread ?? null),
       lead: <GroupTile />,
       tag,
@@ -463,24 +469,11 @@ export function MessagesList({
   said?: ReactNode;
 }) {
   const { i18n } = useTranslation();
-  const french = useMemo(() => i18n.getFixedT('fr'), [i18n]);
-  const portuguese = useMemo(() => i18n.getFixedT('pt'), [i18n]);
-  const inFrench = m.titleIn === 'fr';
-  const inPortuguese = useAssistant()?.titleIn === 'pt';
-  const heading = inFrench
-    ? french('eventNav.messages')
-    : inPortuguese
-      ? portuguese('eventNav.messages')
-      : W.messages;
-  const newWord = inFrench
-    ? french('eventMessages.new')
-    : inPortuguese
-      ? portuguese('eventMessages.new')
-      : W.newButton;
-  const why =
-    closed == null || !inFrench
-      ? closed
-      : french(m.closed === 'draft' ? 'eventMessages.closedDraft' : 'eventMessages.closedEnded');
+  const headerIn = messagesHeaderIn(m.titleIn, useAssistant()?.titleIn ?? 'en');
+  const { heading, newWord, why } = useMemo(
+    () => headerWordsOf(headerIn, closed, m.closed, i18n.getFixedT(headerIn)),
+    [headerIn, closed, m.closed, i18n],
+  );
   const writes = wide && !readsOnly(m);
   const size = wide ? 26 : 30;
   // sc-51444's rule reaching Messages (sc-107762): New keeps its label only where Messages at its size, it and the bell all fit on the row's one line.

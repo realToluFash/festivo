@@ -6,6 +6,8 @@ import { ComparePriceLookup } from '../components/ComparePriceLookup.tsx';
 import { Glyph } from '../components/Glyph.tsx';
 import { Ask, Dialog } from '../components/SettingsParts.tsx';
 import { type Currency, money } from './billing.ts';
+import { NOW_WORDS, type NowRoute } from './cancelNow.ts';
+import { CancelNow } from './CancelNow.tsx';
 import {
   type Buyer,
   COMPARE_WORDS,
@@ -19,13 +21,12 @@ import {
   termText,
   termsChanged,
   type Catalogue,
-  FEATURE_ORDER,
+  SHOWN_FEATURES,
   LIMIT_ORDER,
   type Meter,
   NEXT_MONTH,
   type PaidKey,
   type Period,
-  NEXT_YEAR,
   PLAN_ORDER,
   type PlanKey,
   type PlanTerms,
@@ -47,6 +48,7 @@ import {
 import { type Lang, count } from './credits.ts';
 import { CountryPicker } from './CountryPicker.tsx';
 import { rowOf } from './countryRows.ts';
+import type { LegalLang } from './legal.ts';
 import { buyerIn, countryName, providerRate } from './pricing.ts';
 import { tieredCatalogue } from './priceTier.ts';
 import './comparePlans.css';
@@ -227,7 +229,7 @@ export function ComparePlans({
                   ))}
                 </tr>
               ))}
-              {FEATURE_ORDER.map((feature) => (
+              {SHOWN_FEATURES.map((feature) => (
                 <tr key={feature}>
                   <th scope="row">{w.features[feature]}</th>
                   {plans.map((plan) => (
@@ -563,6 +565,7 @@ export function PlanAsk({
   lang,
   locale,
   ends,
+  yearEnds,
   clock,
   today = TODAY,
   period = 'month',
@@ -571,6 +574,8 @@ export function PlanAsk({
   declined,
   phase: startPhase = 'ask',
   renewing = false,
+  route = null,
+  copy = lang,
   onKeep,
   onGo,
   onUpdate,
@@ -583,6 +588,8 @@ export function PlanAsk({
   to?: PlanKey;
   /** The day the period ends: when a downgrade takes effect, and what a switch to yearly credits back. */
   ends: string;
+  /** The day a year paid for now would end. */
+  yearEnds: string;
   /** The viewer's zone and the period end's time, which date a move between Solo and Agency (sc-191451). */
   clock: MoveClock;
   /** The sample's today, from which a move up counts the days left. */
@@ -594,6 +601,10 @@ export function PlanAsk({
   phase?: AskPhase;
   /** The renewal cutoff has started, so a confirmation sent now, from a dialog opened earlier, is refused. */
   renewing?: boolean;
+  /** The way to cancel now, while the cooling-off window may be open (sc-201662): only a move to Free shows it. */
+  route?: NowRoute | null;
+  /** The language of its words. */
+  copy?: LegalLang;
   onKeep: () => void;
   onGo: () => void;
   onUpdate: () => void;
@@ -602,6 +613,7 @@ export function PlanAsk({
   const [ready, setReady] = useState(previewed || kind === 'downgrade' || kind === 'cancel');
   const [phase, setPhase] = useState<AskPhase>(startPhase);
   const listId = useId();
+  const nowId = useId();
   const confirm = () => (renewing ? setPhase('late') : onGo());
 
   useEffect(() => {
@@ -616,6 +628,8 @@ export function PlanAsk({
   const enterprise = catalogue.enterprise;
   const onPlan = catalogue[current];
   const end = movesOn(current, target, ends, locale, clock);
+  const showsNow = target === 'free' && route != null;
+  const cancelNow = showsNow ? <CancelNow route={route} copy={copy} wordsId={nowId} /> : null;
 
   if (kind === 'upgrade') {
     return (
@@ -657,12 +671,17 @@ export function PlanAsk({
   if ((kind === 'cancel' || (kind === 'downgrade' && target === 'free')) && phase === 'late') {
     return (
       <Ask
+        key="late"
         title={kind === 'cancel' ? w.askCancel(now) : w.askDowngrade(w.names[target])}
-        line={w.cancelLate}
+        line={NOW_WORDS[copy].late}
         told
+        titleFirst={showsNow}
         keep={w.close}
+        describedBy={showsNow ? nowId : undefined}
         onKeep={onKeep}
-      />
+      >
+        {cancelNow}
+      </Ask>
     );
   }
 
@@ -799,7 +818,7 @@ export function PlanAsk({
             ? w.yearlyLine(
                 priceText(onPlan.prices[currency].year, currency, buyer, locale, lang),
                 priceText(yearlyDue(onPlan, currency, ends, today), currency, buyer, locale, lang),
-                houseDate(NEXT_YEAR, locale),
+                houseDate(yearEnds, locale),
               )
             : w.previewing
         }
@@ -822,10 +841,12 @@ export function PlanAsk({
       keep={w.keep(now)}
       go={kind === 'cancel' ? w.goCancel : w.goDowngrade}
       red={false}
-      describedBy={listId}
+      titleFirst={showsNow}
+      describedBy={showsNow ? `${nowId} ${listId}` : listId}
       onKeep={onKeep}
       onGo={kind === 'downgrade' || kind === 'cancel' ? confirm : onGo}
     >
+      {cancelNow}
       <div id={listId} className="cp-ask">
         {kind === 'downgrade' && target !== 'free' && (
           <p>{w.keepUntilAsk(now, cutoffText(ends, locale, clock))}</p>

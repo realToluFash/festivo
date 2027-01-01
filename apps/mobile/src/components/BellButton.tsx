@@ -95,6 +95,9 @@ export function PaneBell() {
   return useContext(BellInPane) ? <BellButton /> : null;
 }
 
+/** Names the bell's end of its row, which an Android keyboard's Tab reaches before the page beside it (sc-217675). */
+export const BELL_ROW_END = 'pane.bellEnd';
+
 /** What heads the pane, ended by its bell at the top right: it wraps to the bell's left at the largest sizes, in a row as tall as the bell's target. */
 export function BellRow({ children = null }: { children?: ReactNode }) {
   if (!useContext(BellInPane)) return children;
@@ -102,7 +105,9 @@ export function BellRow({ children = null }: { children?: ReactNode }) {
   return (
     <View style={styles.row}>
       <View style={styles.beside}>{children}</View>
-      <BellButton />
+      <View nativeID={BELL_ROW_END}>
+        <BellButton />
+      </View>
     </View>
   );
 }

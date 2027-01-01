@@ -14,8 +14,10 @@ export interface PastedGuestLine {
   companions: number;
 }
 
-const HEADER =
-  /^\[\d{1,4}[./-]\d{1,2}(?:[./-]\d{1,4})?,?\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AP]M)?\]\s+[^:]+:\s+/iu;
+const BRACKETED_HEADER =
+  /^\[\d{1,4}[./-]\d{1,2}(?:[./-]\d{1,4})?,?\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AP]M)?\]\s+[^:]+:\s/iu;
+const UNBRACKETED_HEADER =
+  /^\d{1,2}\/\d{1,2}\/\d{4}, (?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)? - \s*[^\s:][^:]*: /u;
 const MARKER = /^(?:\d+[.)]|[-–•*·])\s+/u;
 const EMAIL = /[^\s,;:|/<>()[\]]*@[^\s,;:|/<>()[\]]*/u;
 const NUMBER_RUN = /(?:\+|\()?\d(?:[\s\-.()]*\d){6,}\)?/gu;
@@ -97,12 +99,25 @@ function numbersIn(run: string, country: string, written: boolean): NumberSpan[]
   return found;
 }
 
+/** A pasted line without its WhatsApp message header. A line with none keeps its leading tab, which is an empty first column. */
+export function withoutHeader(raw: string): string {
+  const line = raw.trimStart();
+  const header = BRACKETED_HEADER.exec(line) ?? UNBRACKETED_HEADER.exec(line);
+
+  return header == null ? raw : line.slice(header[0].length);
+}
+
+/** A pasted line without its message header and list marker, its contacts still on it. */
+export function withoutLineStart(raw: string): string {
+  return withoutHeader(raw).trimStart().replace(MARKER, '');
+}
+
 function readLine(
   raw: string,
   country: string,
   written: boolean,
 ): PastedGuestLine & { marked: boolean } {
-  let rest = raw.trimStart().replace(HEADER, '');
+  let rest = withoutHeader(raw).trimStart();
   const marked = MARKER.test(rest);
   rest = rest.replace(MARKER, '');
 

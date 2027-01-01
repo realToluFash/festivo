@@ -35,9 +35,13 @@ const EVENT = {
 
 const figures = { tables: 5, served: 38, trays: 31, done: 4, declined: 1 };
 
+const idle = { tables: 1, served: 0, trays: 0, done: 0, declined: 0 };
+
 const READ: HowServiceWentRead = {
   startedAt: '2026-11-28T19:32:00+01:00',
   endedAt: '2026-11-28T22:05:00+01:00',
+  staffErased: false,
+  guestsErased: false,
   firstDay: '2026-11-28',
   courses: [
     {
@@ -113,6 +117,7 @@ const READ: HowServiceWentRead = {
       people: [{ name: 'Mei Chen', ...figures }],
     },
     { id: null, name: null, ...figures, medianWait: null, people: [] },
+    { id: 's2', name: 'Terrace', ...idle, medianWait: null, people: [] },
   ],
   requests: [
     { kind: 'table', done: 8, declined: 1, open: 1 },
@@ -171,7 +176,12 @@ function card(name: string): HTMLElement {
 }
 
 function cellsOf(row: HTMLElement): string[] {
-  return [...row.querySelectorAll('th, td')].map((cell) => cell.textContent);
+  return [...row.querySelectorAll('th, td')].map((cell) => {
+    const read = cell.cloneNode(true) as HTMLElement;
+    for (const hidden of read.querySelectorAll('[aria-hidden]')) hidden.remove();
+
+    return read.textContent;
+  });
 }
 
 function rowsOf(name: string): string[][] {
@@ -246,8 +256,57 @@ describe('How service went (sc-4029)', () => {
       ['Section A', '5', '38', '17 min', '31', '4', '1'],
       ['Section A · Mei Chen', '5', '38', '', '31', '4', '1'],
       ['No section', '5', '38', 'None', '31', '4', '1'],
+      ['Terrace', '1', '0', 'None', '0', '0', '0'],
       ['Nobody worked this section.'],
     ]);
+  });
+
+  it('keeps every figure and names nobody once staff names are erased (sc-207713)', async () => {
+    const erased: HowServiceWentRead = {
+      ...READ,
+      staffErased: true,
+      ranOut: READ.ranOut.map((one) => ({ ...one, by: null })),
+      sections: READ.sections.map((one) => ({ ...one, people: [] })),
+      declined: READ.declined.map((one) => ({ ...one, by: null })),
+    };
+    open(PAGE, { [`${SERVICE}/how-it-went`]: () => json(erased) });
+
+    expect(await screen.findByText('Staff names were permanently erased.')).toBeTruthy();
+    expect(rowsOf('Sections and waiters').slice(1)).toEqual([
+      ['Section A', '5', '38', '17 min', '31', '4', '1'],
+      ['No section', '5', '38', 'None', '31', '4', '1'],
+      ['Terrace', '1', '0', 'None', '0', '0', '0'],
+    ]);
+    expect(card('Sections and waiters').querySelector('.went-note')).toBeNull();
+    expect(rowsOf('What ran out')[1]?.[3]).toBe('20:31');
+    expect(rowsOf('Requests')[7]).toEqual([
+      '“No more bread rolls.”',
+      'Something for the table',
+      'Table 7',
+      '20:48',
+    ]);
+    expect(screen.queryByText('Declined by')).toBeNull();
+  });
+
+  it.each([false, true])(
+    'says guest details were erased in place of the flags, staff names erased too: %s (sc-210687)',
+    async (staffErased) => {
+      const erased: HowServiceWentRead = { ...READ, staffErased, guestsErased: true, flags: [] };
+      open(PAGE, { [`${SERVICE}/how-it-went`]: () => json(erased) });
+      await screen.findByRole('region', { name: 'Flagged guests' });
+
+      expect(card('Flagged guests').textContent).toBe('Flagged guestsGuest details were erased.');
+      expect(screen.queryByText('Staff names were permanently erased.') != null).toBe(staffErased);
+    },
+  );
+
+  it('keeps the ordinary empty line and its note while guest details are intact', async () => {
+    open(PAGE, { [`${SERVICE}/how-it-went`]: () => json({ ...READ, flags: [] }) });
+    await screen.findByRole('region', { name: 'Flagged guests' });
+
+    expect(card('Flagged guests').textContent).toBe(
+      'Flagged guestsNo flagged guest was due an order.Counts only. A diet rules nothing out.',
+    );
   });
 
   it('totals the requests and gives the reason each was declined', async () => {
@@ -262,6 +321,57 @@ describe('How service went (sc-4029)', () => {
       'Table 7',
     ]);
     expect(rows[7]?.[4]).toBe('Tomi Ade');
+  });
+
+  it.each([
+    ['Courses', 'Mains'],
+    ['Sections and waiters', 'Section A · Mei Chen'],
+    ['Requests', 'All requests'],
+  ])(
+    'pairs every figure in %s’s %s row with its column heading, said once to a screen reader (sc-211473)',
+    async (name, rowName) => {
+      open(PAGE, { [`${SERVICE}/how-it-went`]: () => json(READ) });
+      await screen.findByRole('region', { name: 'Courses' });
+      const table = within(card(name)).getAllByRole('table')[0] as HTMLElement;
+      const heads = within(table)
+        .getAllByRole('columnheader')
+        .map((head) => head.textContent);
+      const row = within(table).getByRole('rowheader', { name: rowName }).closest('tr');
+      const cells = within(row as HTMLElement).getAllByRole('cell');
+
+      expect(cells).toHaveLength(heads.length - 1);
+      cells.forEach((cell, at) => {
+        const label = cell.querySelector('.went-label');
+        if (cell.childNodes.length === 0) return;
+        expect(label?.textContent).toBe(heads[at + 1]);
+        expect(label?.getAttribute('aria-hidden')).toBe('true');
+      });
+    },
+  );
+
+  it('keeps a person’s blank median as an empty cell, so Trays stays under Trays (sc-211473)', async () => {
+    open(PAGE, { [`${SERVICE}/how-it-went`]: () => json(READ) });
+    await screen.findByRole('region', { name: 'Courses' });
+    const row = within(card('Sections and waiters')).getByRole('row', { name: /Mei Chen/ });
+    const cells = within(row).getAllByRole('cell');
+
+    expect(cells[2]?.childNodes).toHaveLength(0);
+    expect(cells[3]?.textContent).toBe('Trays31');
+  });
+
+  it('writes out every table role, which stacked rows would otherwise lose (sc-211473)', async () => {
+    open(PAGE, { [`${SERVICE}/how-it-went`]: () => json(READ) });
+    await screen.findByRole('region', { name: 'Courses' });
+
+    for (const part of document.querySelectorAll('table, thead, tbody, tfoot, tr, th, td'))
+      expect(part.getAttribute('role'), part.outerHTML).not.toBeNull();
+  });
+
+  it('is the page whose desk padding the narrow sheet drops, so the cards fill the width (sc-211473)', async () => {
+    open(PAGE, { [`${SERVICE}/how-it-went`]: () => json(READ) });
+    const courses = await screen.findByRole('region', { name: 'Courses' });
+
+    expect(courses.closest('.desk-page')?.classList.contains('went')).toBe(true);
   });
 
   it('says what there was none of', async () => {
@@ -376,12 +486,11 @@ describe('How service went (sc-4029)', () => {
     );
   });
 
-  it('keeps Not fired whole beside its ring, a flex item never narrower than its longest word', () => {
+  it('gives a span in a table the cell’s own wrapping, not the page’s, so Not fired stays whole', () => {
     const sheet = stylesheet(import.meta.dirname, 'howServiceWent.css');
-    const word = cssRule('.went-not-fired-word', sheet);
 
-    expect(word).toContain('min-width: min-content;');
-    expect(word).toContain('overflow-wrap: normal;');
+    expect(cssRule('.went-table span', sheet)).toContain('overflow-wrap: inherit;');
+    expect(cssRule('.went-ring', sheet)).toContain('flex: none;');
   });
 });
 

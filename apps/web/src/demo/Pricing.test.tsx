@@ -3,7 +3,8 @@ import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
-import { FEATURE_ORDER, LIMIT_ORDER } from './comparePlans.ts';
+import { LIMIT_ORDER, SHOWN_FEATURES } from './comparePlans.ts';
+import { NO_RATE_PAIRS, steadyPath } from './pricing.ts';
 import { routes } from '../routes/index.tsx';
 
 const tested = config();
@@ -21,11 +22,14 @@ function plan(name: string) {
   return within(screen.getByRole('region', { name }));
 }
 
+/** Leaves out the form of the prices held only for its height, which nobody sees (sc-219436). */
+const SEEN = { ignore: '.pr-form-room *' };
+
 /** The paragraphs of a plan, as read: an amount and its words sit in separate spans. */
 function lines(name: string): string[] {
-  return [...screen.getByRole('region', { name }).querySelectorAll('p')].map(
-    (one) => one.textContent ?? '',
-  );
+  return [...screen.getByRole('region', { name }).querySelectorAll('p')]
+    .filter((one) => one.closest('.pr-form-room') == null)
+    .map((one) => one.textContent ?? '');
 }
 
 /** A row's value as read: the other word, held only for its width, is hidden. */
@@ -151,19 +155,77 @@ describe('Pricing (sc-131639)', () => {
     );
   });
 
+  it('shows France with no amount on any plan while euro prices are held, and keeps each plan’s button and rows (sc-202137)', async () => {
+    await open('/demo/pricing?state=eur-held&browser=en-FR&signUp=closed');
+
+    for (const name of ['Free', 'Solo', 'Agency']) {
+      expect(lines(name)).toEqual([]);
+      expect(plan(name).getByRole('link', { name: 'Get started' }).getAttribute('href')).toBe(
+        '/demo/sign-up-closed',
+      );
+      expect(plan(name).getByText('Live events')).toBeDefined();
+    }
+    expect(lines('Enterprise')).toEqual(['Sold by contract', 'support@soirely.com']);
+    expect(plan('Enterprise').getByRole('link', { name: 'Talk to us' }).getAttribute('href')).toBe(
+      `${SUBJECT}Soirely%20Enterprise%2C%20France`,
+    );
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText(/are not sold in/)).toBeNull();
+  });
+
+  it('shows prices again when a country not billed in euros is chosen while they are held (sc-202137)', async () => {
+    await open('/demo/pricing?state=eur-held&browser=en-FR');
+
+    const field = screen.getByRole('combobox', { name: 'Country' });
+    fireEvent.click(field);
+    fireEvent.change(field, { target: { value: 'united k' } });
+    fireEvent.click(within(screen.getByRole('listbox')).getAllByRole('option')[0]!);
+
+    expect(lines('Solo')[0]).toMatch(/^£/);
+    expect(lines('Enterprise')[0]).toBe('£238.80 a month');
+  });
+
   it('shows the rows Compare plans names, Unlimited where there is no limit', async () => {
     await open('/demo/pricing?state=gb');
 
     const free = plan('Free');
     expect(free.getByText('Live events').nextSibling?.textContent).toBe('2');
+    expect(free.getByText('People per event').nextSibling?.textContent).toBe('100');
     expect(free.getByText('Storage').nextSibling?.textContent).toBe('2 GB');
     expect(valueOf(free.getByText('Audit log'))).toBe('Not included');
     const enterprise = plan('Enterprise');
     expect(enterprise.getByText('Live events').nextSibling?.textContent).toBe('Unlimited');
+    expect(enterprise.getByText('Team seats').nextSibling?.textContent).toBe('Unlimited');
     expect(enterprise.getByText('Credits each month').nextSibling?.textContent).toBe('3,000');
     expect(valueOf(enterprise.getByText('Audit log'))).toBe('Included');
     expect(valueOf(free.getByText('Enquiries'))).toBe('Not included');
     expect(valueOf(enterprise.getByText('Enquiries'))).toBe('Included');
+  });
+
+  it.each([
+    ['gb', 'Pricing', 'People per event', '10,000'],
+    ['after-offer', 'Pricing', 'People per event', '10,000'],
+    ['fr', 'Tarifs', 'Personnes par événement', '10\u202f000'],
+  ])(
+    'shows the most an event holds on every paid plan on %s (sc-202137)',
+    async (state, title, row, most) => {
+      await open(`/demo/pricing?state=${state}`, title);
+
+      for (const name of ['Solo', 'Agency', 'Enterprise']) {
+        expect(plan(name).getByText(row).nextSibling?.textContent).toBe(most);
+      }
+    },
+  );
+
+  it.each(['gb', 'loading'])('draws no Branding or API row on %s (sc-215001)', async (state) => {
+    await open(`/demo/pricing?state=${state}`);
+
+    for (const one of document.querySelectorAll('.pr-plan')) {
+      const rows = [...one.querySelectorAll('.pr-row dt')].map((dt) => dt.textContent);
+      expect(rows.slice(-4)).toEqual(['Margin', 'Enquiries', 'Email domains', 'Audit log']);
+      expect(rows).not.toContain('Branding');
+      expect(rows).not.toContain('API');
+    }
   });
 
   it('holds each feature value at the wider of its two words, loading and loaded (dev4 #140913)', async () => {
@@ -172,10 +234,21 @@ describe('Pricing (sc-131639)', () => {
       const cells = [...document.querySelectorAll('.pr-feature')].map((cell) =>
         [...cell.querySelectorAll('.pr-mark')].map((mark) => mark.textContent),
       );
-      expect(cells).toHaveLength(4 * FEATURE_ORDER.length);
+      expect(cells).toHaveLength(4 * SHOWN_FEATURES.length);
       for (const words of cells) {
         expect(words).toEqual(expect.arrayContaining(['Inclus', 'Non inclus']));
       }
+      cleanup();
+    }
+  });
+
+  it('holds each limit at the width of Unlimited, loading and loaded (sc-219436)', async () => {
+    for (const state of ['br-loading', 'br-no-rate']) {
+      await open(`/demo/pricing?state=${state}&browser=fr-BR`, 'Tarifs');
+      const rooms = [...document.querySelectorAll<HTMLElement>('.pr-limit dd')].map(
+        (one) => one.dataset.room,
+      );
+      expect(rooms).toEqual(Array(4 * LIMIT_ORDER.length).fill('Illimité'));
       cleanup();
     }
   });
@@ -277,7 +350,7 @@ describe('Pricing (sc-131639)', () => {
     fireEvent.change(field, { target: { value: 'France' } });
     fireEvent.keyDown(field, { key: 'Enter' });
     expect(plan('Enterprise').getByText('€274.80')).toBeDefined();
-    expect(screen.getByText(/Introductory offer/)).toBeDefined();
+    expect(screen.getByText(/Introductory offer/, SEEN)).toBeDefined();
 
     fireEvent.click(field);
     fireEvent.change(field, { target: { value: 'Cuba' } });
@@ -341,7 +414,7 @@ describe('Pricing (sc-131639)', () => {
     await open('/demo/pricing?state=fr', 'Tarifs');
 
     expect(plan('Enterprise').getByText(/^274,80\s€$/)).toBeDefined();
-    expect(plan('Enterprise').getByText('Les prix incluent la TVA.')).toBeDefined();
+    expect(plan('Enterprise').getByText('Les prix incluent la TVA.', SEEN)).toBeDefined();
   });
 
   it('holds the plans’ shape while loading, with the Country picker usable', async () => {
@@ -371,7 +444,7 @@ describe('Pricing (sc-131639)', () => {
 
     const loaded = [...document.querySelectorAll('.pr-plan')].map(terms);
     for (const [i, rows] of loading.entries()) {
-      expect(rows).toHaveLength(LIMIT_ORDER.length + FEATURE_ORDER.length);
+      expect(rows).toHaveLength(LIMIT_ORDER.length + SHOWN_FEATURES.length);
       expect(rows).toEqual(loaded[i]);
     }
 
@@ -383,22 +456,149 @@ describe('Pricing (sc-131639)', () => {
     expect(us?.querySelector('.pr-offer')).not.toBeNull();
   });
 
-  it('sets a before-tax month line’s words under its amount, loading and loaded (qa2 #142607)', async () => {
-    for (const path of [
-      '/demo/pricing?state=es-419',
-      '/demo/pricing?state=loading&browser=es-419',
-    ]) {
-      await open(path, 'Precios');
+  it('sets a month line’s words under its amount, loading and loaded, before tax and with it (qa2 #142607, sc-218500)', async () => {
+    for (const [path, title, expected] of [
+      ['?state=es-419', 'Precios', ' más impuesto sobre las ventas al mes'],
+      ['?state=loading&browser=es-419', 'Precios', ' más impuesto sobre las ventas al mes'],
+      ['?state=gb', 'Pricing', ' a month'],
+      ['?state=loading', 'Pricing', ' a month'],
+    ] as const) {
+      await open(`/demo/pricing${path}`, title);
       const words = [...document.querySelectorAll('.pr-month .pr-month-words')].map((one) =>
         one.textContent?.replace(/\s/g, ' '),
       );
-      expect(words).toEqual(Array(3).fill(' más impuesto sobre las ventas al mes'));
+      expect(words).toHaveLength(4);
+      expect(words.slice(1)).toEqual(Array(3).fill(expected));
       cleanup();
     }
-
-    await open('/demo/pricing?state=loading');
-    expect(document.querySelector('.pr-month-words')).toBeNull();
   });
+
+  it.each([
+    ['en', 'Pricing'],
+    ['es', 'Precios'],
+    ['fr', 'Tarifs'],
+    ['pt', 'Preços'],
+  ] as const)(
+    'gives each price after the offer a line of its own, loading and loaded, in %s (sc-218500)',
+    async (lang, title) => {
+      const figures = /(?:GBP?|[\d.,\s£])+/gu;
+      const read = () =>
+        [...document.querySelectorAll('.pr-offer-after')].map((one) => ({
+          lead: one.textContent?.split(one.querySelector('.pr-after-price')?.textContent ?? '')[0],
+          prices: [...one.querySelectorAll('.pr-after-price')].map((price) =>
+            price.textContent?.replace(figures, ''),
+          ),
+        }));
+
+      await open(steadyPath('loading', lang), title);
+      const loading = read();
+      cleanup();
+      await open(steadyPath('gb', lang), title);
+
+      expect(loading).toHaveLength(1);
+      expect(loading[0]?.prices).toHaveLength(2);
+      expect(read()).toEqual(loading);
+    },
+  );
+
+  it.each([
+    ['en', 'Pricing', ' plus sales tax a year'],
+    ['es', 'Precios', ' más impuesto sobre las ventas al año'],
+  ] as const)(
+    'sets a before-tax year line’s words, and those after the offer, under the amount, loading and loaded, in %s (sc-218500)',
+    async (lang, title, words) => {
+      const read = (selector: string) =>
+        [...document.querySelectorAll(`${selector} .pr-words-under`)].map((one) =>
+          one.textContent?.replace(/\s/g, ' '),
+        );
+
+      for (const state of ['loading', 'us']) {
+        await open(`/demo/pricing?state=${state}&browser=${lang}-US`, title);
+        expect(read('.pr-year')).toEqual(Array(3).fill(words));
+        expect(read('.pr-after-price')).toHaveLength(2);
+        expect(document.querySelector('.pr-ghost .pr-words-under')).toBeNull();
+        cleanup();
+      }
+
+      await open(steadyPath('gb', lang), title);
+      expect(document.querySelector('.pr-words-under')).toBeNull();
+    },
+  );
+
+  it('loads the standard Enterprise card once the offer has ended (sc-218500)', async () => {
+    await open('/demo/pricing?state=loading-after');
+
+    expect(document.querySelectorAll('.pr-plan-loading')).toHaveLength(4);
+    expect(document.querySelector('.pr-offer')).toBeNull();
+  });
+
+  it.each([
+    ['en', 'Pricing', 'plus sales tax', 'Prices include'],
+    ['es', 'Precios', 'más impuesto sobre las ventas', 'Los precios incluyen'],
+    ['fr', 'Tarifs', '+ taxe de vente', 'Les prix incluent'],
+    ['pt', 'Preços', 'mais imposto sobre vendas', 'Os preços incluem'],
+  ] as const)(
+    'keeps room for both forms of a price, loading and loaded, where the provider gives no rate, in %s (sc-219436)',
+    async (lang, title, plus, included) => {
+      const rooms = () =>
+        [...document.querySelectorAll('.pr-plan')].map((card) =>
+          [...card.querySelectorAll('.pr-form-room')].map((one) => one.textContent),
+        );
+      const seen = () =>
+        [...document.querySelectorAll('.pr-form:not(.pr-form-room)')].map((one) => one.textContent);
+
+      for (const { loading, loaded } of NO_RATE_PAIRS) {
+        await open(steadyPath(loading, lang, 'BR'), title);
+        const held = rooms();
+        expect(held.map((one) => one.length)).toEqual([0, 2, 2, 2]);
+        for (const [withTax, before] of held.slice(1)) {
+          expect(withTax).toContain(included);
+          expect(withTax).not.toContain(plus);
+          expect(before).toContain(plus);
+          expect(before).not.toContain(included);
+        }
+        for (const text of seen()) {
+          expect(text).not.toContain(plus);
+          expect(text).not.toContain(included);
+        }
+        for (const room of document.querySelectorAll('.pr-form-room')) {
+          expect(room.closest('[aria-hidden="true"]')).not.toBeNull();
+        }
+        cleanup();
+
+        await open(steadyPath(loaded, lang, 'BR'), title);
+        expect(rooms()).toEqual(held);
+        expect(seen()).toHaveLength(3);
+        for (const text of seen()) {
+          expect(text).toContain(plus);
+          expect(text).not.toContain(included);
+        }
+        cleanup();
+      }
+    },
+  );
+
+  it('shows Brazil with tax and the tax line when the provider gives a rate, in the same room (sc-219436)', async () => {
+    await open('/demo/pricing?state=br-rate-after&browser=en-BR');
+
+    expect(lines('Enterprise')).toEqual([
+      '$273.90 a month',
+      'or $2,739 a year',
+      'Sold by contract',
+      'Prices include sales tax.',
+      'support@soirely.com',
+    ]);
+    expect(document.querySelectorAll('.pr-form-room')).toHaveLength(6);
+  });
+
+  it.each(['gb', 'loading', 'us', 'not-sold'])(
+    'holds no second form where the page knows it before the prices load: %s (sc-219436)',
+    async (state) => {
+      await open(`/demo/pricing?state=${state}`);
+
+      expect(document.querySelector('.pr-form-room')).toBeNull();
+    },
+  );
 
   it('says the plans did not load, and shows no price of its own', async () => {
     await open('/demo/pricing?state=failed');
@@ -468,6 +668,19 @@ describe('The Pricing header (sc-197107, qa4 #198258)', () => {
 
     const signIn = within(screen.getByRole('banner')).getByRole('link', { name: 'Sign in' });
     expect(signIn.className).toBe('button');
+  });
+});
+
+describe('The Pricing footer (sc-201508)', () => {
+  it('puts Refund policy after Terms and Privacy', async () => {
+    await open('/demo/pricing?state=gb');
+
+    const links = within(screen.getByRole('contentinfo')).getAllByRole('link');
+    expect(links.map((one) => [one.textContent, one.getAttribute('href')])).toEqual([
+      ['Terms', '/demo/terms'],
+      ['Privacy', '/demo/privacy'],
+      ['Refund policy', '/demo/refund-policy'],
+    ]);
   });
 });
 

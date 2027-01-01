@@ -122,7 +122,7 @@ final readonly class RunOfShowCard implements NotificationTypeInterface
 
     public function isStillDue(array $payload, ?Uuid $recipient = null): bool
     {
-        return null !== $this->eventRepository->find(self::eventId($payload));
+        return false === $this->eventRepository->find(self::eventId($payload))?->isStaffingErased();
     }
 
     public function thread(array $payload): ?string

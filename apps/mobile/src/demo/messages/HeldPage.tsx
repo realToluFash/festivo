@@ -1,5 +1,5 @@
-import type { RefObject } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import type { ReactNode, Ref, RefObject } from 'react';
+import { ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { Glyph } from '../../components/Glyph.tsx';
 import { ReadOut } from '../../components/ReadOut.tsx';
@@ -8,6 +8,7 @@ import { TextAction } from '../../components/Summary.tsx';
 import { Text, type TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { AutoTile } from './AutomaticSent.tsx';
+import { HELD_QUEUE_WORDS } from './HeldSent.ts';
 import {
   type Held,
   type HeldAfterSend,
@@ -22,35 +23,55 @@ import { MessageGlyph } from './MessageMarks.tsx';
 import { W, WW, say } from './MessagesWords.ts';
 import { useOwnerAsk } from './useOwnerAsk.ts';
 
-/** Waiting for credits opened (sc-3932): pushed under ‹ Messages on a phone and a tablet upright, in the pane on its side. The app sells nothing (sc-3948). */
+/** Waiting for credits opened (sc-3932): pushed under ‹ Messages on a phone and a tablet upright, in the pane on its side. The app sells nothing (sc-3948). Opened from a sent message (sc-203693), it stays when the queue is empty, and says so. */
 export function HeldPage({
   list,
   state,
   phone,
   headRef,
+  words = HELD_QUEUE_WORDS.en,
+  back,
+  demo,
 }: {
   list: readonly Held[];
   state: HeldState | undefined;
   phone: boolean;
   headRef: RefObject<TextHandle | null>;
+  words?: { title: string; empty: string };
+  /** The way back to the message it was opened from, in the pane; pushed, the bar has it. */
+  back?: ReactNode;
+  demo?: ReactNode;
 }) {
+  const waiting = list.length > 0;
   const page = (
     <View style={styles.page} testID="messages.held">
+      {back}
       <View style={styles.head}>
         <AutoTile side={44} />
         <View style={styles.grow}>
           <Text ref={headRef} size={phone ? 26 : 18} weight="bold" accessibilityRole="header">
-            {HW.waitingForCredits}
+            {words.title}
           </Text>
-          <Text size={14} weight="medium" style={styles.secondary}>
-            {heldCounts(list)}
-          </Text>
+          {waiting && (
+            <Text size={14} weight="medium" style={styles.secondary}>
+              {heldCounts(list)}
+            </Text>
+          )}
         </View>
       </View>
-      <Text size={14} weight="medium" style={styles.secondary}>
-        {HW.inOrder}
-      </Text>
-      <WayPast state={state} />
+      {waiting ? (
+        <>
+          <Text size={14} weight="medium" style={styles.secondary}>
+            {HW.inOrder}
+          </Text>
+          <WayPast state={state} />
+        </>
+      ) : (
+        <Text size={15} weight="medium" testID="messages.held.empty">
+          {words.empty}
+        </Text>
+      )}
+      {demo}
       <View style={styles.list} accessibilityRole="list">
         {list.map((one) => (
           <View
@@ -139,8 +160,19 @@ function HeldMark({ side }: { side: number }) {
 }
 
 /** The sender's line under a send that held paid messages, one line a channel (At 0 credits, first bullet). */
-export function HeldSentLine({ held }: { held: HeldAfterSend }) {
-  return (
+export function HeldSentLine({
+  held,
+  shortcut,
+  shortcutRef,
+  wide = false,
+}: {
+  held: HeldAfterSend;
+  /** sc-203693: the one way to the event's queue, however many channels wait; a member who cannot open it has none. */
+  shortcut?: { label: string; onPress: () => void } | null;
+  shortcutRef?: Ref<ViewInstance>;
+  wide?: boolean;
+}) {
+  const lines = (
     <View style={styles.ask} testID="messages.held.sentLine">
       {heldSentLines(held).map((line) => (
         <View key={line} style={styles.row}>
@@ -150,6 +182,23 @@ export function HeldSentLine({ held }: { held: HeldAfterSend }) {
           </Text>
         </View>
       ))}
+    </View>
+  );
+  if (shortcut == null) return lines;
+
+  return (
+    <View style={wide ? styles.beside : null}>
+      {wide ? <View style={styles.grow}>{lines}</View> : lines}
+      <View style={wide ? null : styles.under}>
+        <TextAction
+          ref={shortcutRef}
+          label={shortcut.label}
+          after="chevron"
+          wraps
+          onPress={shortcut.onPress}
+          testID="messages.held.open"
+        />
+      </View>
     </View>
   );
 }
@@ -162,6 +211,8 @@ const styles = StyleSheet.create({
   broken: { color: tokens.colorBroken },
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
   ask: { alignItems: 'flex-start', gap: tokens.spaceXxs },
+  beside: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceLg },
+  under: { alignItems: 'flex-start', paddingLeft: 15 + tokens.spaceXs },
   list: { gap: tokens.spaceSm },
   person: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd, minHeight: 44 },
   line: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs, flexWrap: 'wrap' },

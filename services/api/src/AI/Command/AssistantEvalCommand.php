@@ -10,6 +10,7 @@ use App\AI\Evaluation\Question;
 use App\AI\Evaluation\Report;
 use App\AI\Evaluation\SetRunner;
 use App\AI\Exception\CeilingUnkept;
+use App\AI\Exception\FloorPlanMissing;
 use App\AI\Factory\AssistantFactory;
 use App\AI\Model\Setting;
 use App\Enum\AssistantContext;
@@ -109,7 +110,7 @@ final readonly class AssistantEvalCommand
 
         try {
             $asked = $this->setRunner->run($assistant, $setting, $known, $questions, $set->fixtures, $limit, $io->writeln(...));
-        } catch (CeilingUnkept $e) {
+        } catch (CeilingUnkept|FloorPlanMissing $e) {
             return self::refuse($io, $e->getMessage());
         }
 

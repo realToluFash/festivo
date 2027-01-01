@@ -7,9 +7,9 @@ import {
   type TextStyle,
   View,
   type ViewInstance,
-  useWindowDimensions,
 } from 'react-native';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
 import { labelFits, rowRoom } from '../layout/titleFit.ts';
 import { titleSize } from '../layout/textSize.ts';
 import { tokens } from '../theme/tokens.ts';
@@ -31,12 +31,14 @@ export function TopPrimary({
   onPress,
   wide,
   off = false,
+  focusable = true,
   accessibilityLabel = label,
   testID,
   ref,
 }: TopPrimaryProps & {
   wide: boolean;
   off?: boolean;
+  focusable?: boolean;
   accessibilityLabel?: string;
   ref?: Ref<ViewInstance>;
 }) {
@@ -49,6 +51,7 @@ export function TopPrimary({
         height={tokens.sizeHit}
         full={false}
         grows
+        focusable={focusable}
         onPress={onPress}
         testID={testID}
       />
@@ -60,6 +63,8 @@ export function TopPrimary({
       onPress={onPress}
       disabled={off}
       style={({ pressed }) => [styles.round, off ? styles.off : pressed && styles.pressed]}
+      accessible={focusable}
+      focusable={focusable}
       accessibilityRole="button"
       accessibilityState={off ? { disabled: true } : undefined}
       accessibilityLabel={accessibilityLabel}
@@ -144,7 +149,14 @@ export function usePrimaryLabel({
           importantForAccessibility="no-hide-descendants"
         >
           <View onLayout={widthOf(setLabelledWidth)}>
-            <Pill label={label} glyph="plus" height={tokens.sizeHit} full={false} grows />
+            <Pill
+              label={label}
+              glyph="plus"
+              height={tokens.sizeHit}
+              full={false}
+              grows
+              focusable={false}
+            />
           </View>
         </View>
       </>

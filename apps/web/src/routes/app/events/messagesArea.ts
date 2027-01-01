@@ -7,6 +7,8 @@ import type {
 import { type Who, byGuest, overLimits } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
+import { HANDLED_FOCUS } from '../../../pageArrival.ts';
+
 export const NOT_REPLIED: Who = {
   kind: 'conditions',
   conditions: [{ type: 'notReplied' }],
@@ -49,6 +51,43 @@ export function remindingGuests(eventId: string, ids: readonly string[], left: L
     to: write.to,
     state: { ...write.state, leftOut: { replied: left.replied, notInvited: left.notInvited } },
   } as const;
+}
+
+/** Which Who hasn't picked a message was opened from: every course, or one course's own. */
+export interface FromPicks {
+  course: string | null;
+}
+
+/** Write to them on Who hasn't picked (sc-216604) opens New message to the party leads it chose, with ‹ See picks back to that list. */
+export function writingFromPicks(eventId: string, ids: readonly string[], from: FromPicks) {
+  const write = writingToGuests(eventId, ids);
+
+  return {
+    to: write.to,
+    state: { ...write.state, picks: { course: from.course }, ...HANDLED_FOCUS },
+  } as const;
+}
+
+export function fromPicks(state: unknown): FromPicks | null {
+  if (typeof state !== 'object' || state == null || !('picks' in state)) return null;
+  const picks = state.picks;
+
+  if (typeof picks !== 'object' || picks == null || !('course' in picks)) return null;
+
+  return { course: typeof picks.course === 'string' ? picks.course : null };
+}
+
+export function backToPicks(eventId: string, { course }: FromPicks) {
+  const list = `/app/events/${encodeURIComponent(eventId)}/menu/picks`;
+
+  return {
+    to: course == null ? list : `${list}?course=${encodeURIComponent(course)}`,
+    state: { wrote: true, ...HANDLED_FOCUS },
+  } as const;
+}
+
+export function wroteFromPicks(state: unknown): boolean {
+  return typeof state === 'object' && state != null && 'wrote' in state && state.wrote === true;
 }
 
 function count(value: unknown): number {
@@ -212,6 +251,31 @@ export function peopleOf(message: Pick<GuestMessageDetails, 'deliveries' | 'unto
   ]).size;
 }
 
+function summaryOf(message: GuestMessageDetails): GuestMessageRow {
+  const { message: _message, guestIds: _guestIds, deliveries: _deliveries, ...summary } = message;
+
+  return { ...summary, deliveries: peopleOf(message) };
+}
+
+/** Each message in its row's place, or, when the list no longer holds it, among the rest by when it was sent. */
+export function withMessages(
+  rows: readonly GuestMessageRow[],
+  messages: readonly GuestMessageDetails[],
+): GuestMessageRow[] {
+  const all = [...rows];
+
+  for (const message of messages) {
+    const row = summaryOf(message);
+    const at = all.findIndex((one) => one.id === message.id);
+    const older = all.findIndex((one) => Date.parse(one.sentAt) <= Date.parse(message.sentAt));
+
+    if (at !== -1) all[at] = row;
+    else all.splice(older === -1 ? all.length : older, 0, row);
+  }
+
+  return all;
+}
+
 /** The list as its read started at `readAt` found it, each message a conversation has read since standing in for its row, and one the list has yet to hold above the rest, newest first, of two sent in the same second the one heard later: a row counts down, goes back to Scheduled or out of the list with its stream, however long the list's own read waits (lead's review of #6741 on sc-134137). */
 export function withStream(
   rows: readonly GuestMessageRow[],
@@ -221,15 +285,7 @@ export function withStream(
   const newer = new Map<string, GuestMessageRow>();
 
   for (const { message, at } of stream.values())
-    if (at > readAt) {
-      const {
-        message: _message,
-        guestIds: _guestIds,
-        deliveries: _deliveries,
-        ...summary
-      } = message;
-      newer.set(message.id, { ...summary, deliveries: peopleOf(message) });
-    }
+    if (at > readAt) newer.set(message.id, summaryOf(message));
 
   const listed = new Set(rows.map((row) => row.id));
 

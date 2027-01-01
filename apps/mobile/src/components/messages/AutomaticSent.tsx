@@ -16,7 +16,7 @@ import {
   latestLines,
   legendOrder,
   listFormat,
-  notSentOnKey,
+  deliveryNotSentWords,
   numberFormat,
   receiptGroupOf,
   receiptGroups,
@@ -84,7 +84,10 @@ export function AutomaticSent({
   const { t } = useTranslation();
 
   return (
-    <View style={styles.body} testID="messages.autoSent">
+    <View
+      style={name === 'beforeYouCome' ? styles.beforeBody : styles.body}
+      testID="messages.autoSent"
+    >
       <Text size={15} weight="medium" style={styles.secondary}>
         {t(
           name === 'beforeYouCome'
@@ -270,12 +273,15 @@ function lineOf(t: TFunction, delivery: GuestMessageDelivery, eventZone: string)
   if (smsFailed(delivery))
     return {
       word: both(channel, t('eventMessages.receipt.failed')),
-      reason: smsFailureWords(t, delivery.reason, delivery.code) || null,
+      reason:
+        (delivery.reason === 'sms_destination_unavailable'
+          ? deliveryNotSentWords(delivery, currentLocale(), t)
+          : smsFailureWords(t, delivery.reason, delivery.code)) || null,
     };
 
   const why =
     delivery.state === 'not_sent'
-      ? t(`eventMessages.${notSentOnKey(delivery.channel, delivery.reason)}`)
+      ? deliveryNotSentWords(delivery, currentLocale(), t)
       : (providerWords(t, delivery.state, delivery.code) ??
         (delivery.at == null || delivery.state === 'queued'
           ? null
@@ -326,6 +332,7 @@ function BeforeInset({ deliveries }: { deliveries: readonly GuestMessageDelivery
 }
 
 const styles = StyleSheet.create({
+  beforeBody: { gap: tokens.spaceMd },
   body: { gap: tokens.spaceMd, paddingVertical: tokens.spaceMd },
   secondary: { color: tokens.colorInkSecondary },
   figures: { fontVariant: ['tabular-nums'] },

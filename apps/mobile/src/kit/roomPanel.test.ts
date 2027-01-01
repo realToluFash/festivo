@@ -263,10 +263,7 @@ describe('Go to table on its side puts the keys on the docked panel’s Close (s
       room.indexOf('useEffect(() => () => clearTimeout(panelFocus.current)'),
     );
     expect(handoff).toMatch(
-      /if \(keys\) moveTabletKeys\(tiles\.current\.get\(PANEL_CLOSE\) \?\? null\);[\s\S]*?takeScreenReaderFocus\(title\)[\s\S]*?else panelFocus\.current = setTimeout\(focusHeading, SETTLED_MS\);/u,
-    );
-    expect(handoff).toMatch(
-      /if \(!focused && heading\.current === title\) moveScreenReaderFocus\(title\);/u,
+      /if \(keys\) moveTabletKeys\(tiles\.current\.get\(PANEL_CLOSE\) \?\? null\);[\s\S]*?focusScreenReaderWithFallback\(title, \(\) => heading\.current\);[\s\S]*?else panelFocus\.current = setTimeout\(focusHeading, SETTLED_MS\);/u,
     );
   });
 
@@ -310,11 +307,9 @@ describe('TalkBack going to a table from Plan or List on its side (sc-180876)', 
     expect(handoff.match(/moveTabletKeys\([^\n]+/gu)).toEqual([
       'moveTabletKeys(tiles.current.get(PANEL_CLOSE) ?? null)',
     ]);
-    expect(handoff).toContain('const title = heading.current;');
-    expect(handoff.match(/(?:take|move)ScreenReaderFocus\([^\n]+/gu)).toEqual([
-      'takeScreenReaderFocus(title);',
-      'moveScreenReaderFocus(title);',
-    ]);
+    expect(handoff).toMatch(
+      /focusScreenReaderWithFallback\(heading\.current, \(\) =>\s*active\(\) \? heading\.current : null,\s*\)/u,
+    );
   });
 
   it.each([
@@ -483,6 +478,10 @@ describe('a press in a table’s panel leaves the keys on the next request (sc-1
   it('waits for I’ll do it to go, taken by you or refused as somebody else’s', () => {
     expect(pressSettles('take', 'taken')).toBe('taken');
     expect(pressSettles('take', 'notTaken')).toBe('taken');
+  });
+
+  it('waits for a take refused by a close to leave the list (sc-215491)', () => {
+    expect(pressSettles('take', 'takeClosed')).toBe('leaves');
   });
 
   it('waits on a take or close that ran out of wait, as it may still land', () => {

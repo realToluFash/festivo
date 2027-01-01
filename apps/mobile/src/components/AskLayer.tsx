@@ -5,11 +5,12 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useWindowDimensions } from '../layout/useWindowDimensions.ts';
+import { type GoesTo, leaveQuestion } from './backToField.ts';
 import { Glyph } from './Glyph.tsx';
 import { holdKeysUnderLayer } from './keyboardWatch.ts';
 import { useReadOut, useSendingWords } from './ReadOut.tsx';
@@ -39,6 +40,8 @@ export interface AskProps {
   /** `busy` while the answer is out: the turning mark and these words in Ink 2, off. None once nothing is left to decide. */
   confirm: AskConfirm | null;
   onKeep: () => void;
+  /** `onKeep` names a field here to go back to, with the keys up, rather than the one the ask opened over. The same ref while the ask is open. */
+  goesTo?: GoesTo;
   /** `sendingSaid` is awaited before the answer closes the ask (sc-166076). */
   onConfirm?: (sendingSaid: () => Promise<void>) => void;
   /** The line says the question no longer stands, with the alert mark, and is read out. */
@@ -63,6 +66,7 @@ export function AskLayer({
   keep,
   confirm,
   onKeep,
+  goesTo,
   onConfirm,
   alert = false,
   failed = null,
@@ -79,6 +83,7 @@ export function AskLayer({
   const heading = useRef<TextHandle>(null);
   const confirmed = useRef(false);
   const kept = useRef(false);
+  const [goes] = useState(goesTo);
   const sendingSaid = useSendingWords(confirm?.busy);
   const keepAsk = () => {
     kept.current = true;
@@ -112,18 +117,19 @@ export function AskLayer({
     setWidths((now) => (now[part] === width ? now : { ...now, [part]: width }));
   };
   const keepAction = (
-    <View key="keep" onLayout={laid('keep')}>
+    <View key="keep" style={stacked && styles.stacked} onLayout={laid('keep')}>
       <TextAction
         label={keep.label}
         onPress={keepAsk}
         off={keep.off ?? false}
+        ends={stacked}
         maxFontSizeMultiplier={actionScale}
         testID={keep.testID}
       />
     </View>
   );
   const confirmAction = confirm != null && (
-    <View key="confirm" onLayout={laid('confirm')}>
+    <View key="confirm" style={stacked && styles.stacked} onLayout={laid('confirm')}>
       {confirm.busy == null ? (
         <TextAction
           label={confirm.label}
@@ -132,6 +138,7 @@ export function AskLayer({
             onConfirm?.(sendingSaid);
           }}
           removes={confirm.removes ?? false}
+          ends={stacked}
           maxFontSizeMultiplier={actionScale}
           testID={confirm.testID}
         />
@@ -166,11 +173,11 @@ export function AskLayer({
     const giveKeysBack = holdKeysUnderLayer();
 
     return () => {
-      const field = giveKeysBack(kept.current && !confirmed.current);
+      const field = leaveQuestion(giveKeysBack, kept.current && !confirmed.current, goes);
       if (field == null) return;
       setTimeout(() => moveScreenReaderFocus(field), SETTLED_MS);
     };
-  }, []);
+  }, [goes]);
 
   useEffect(() => {
     if (failed != null) confirmed.current = false;
@@ -257,7 +264,8 @@ export function AskLayer({
         <ScrollView
           style={styles.grow}
           contentContainerStyle={styles.inside}
-          scrollEnabled={tall}
+          // Android drops TalkBack hover events inside a disabled scroll view (sc-199322).
+          scrollEnabled={tall || Platform.OS === 'android'}
           bounces={false}
           keyboardShouldPersistTaps="handled"
           onContentSizeChange={(_width, height) => setInside(height)}
@@ -317,9 +325,12 @@ const styles = StyleSheet.create({
     paddingTop: tokens.spaceXs,
   },
   askStack: { alignItems: 'flex-end', paddingTop: tokens.spaceXs },
+  stacked: { maxWidth: '100%' },
   busy: {
     minHeight: tokens.sizeHit,
     minWidth: tokens.sizeHit,
+    // Without it Yoga sizes this to the words' full width plus the mark, and the mark leaves the dialog's padding (sc-213754).
+    maxWidth: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     gap: tokens.spaceXs,

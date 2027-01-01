@@ -98,6 +98,7 @@ import { everywhereRefusal, wayRefusal, wayRefusalLine } from '../../../security
 import { opensSetUp } from '../settings/signInRulesDesk.ts';
 import { forgetSession, refreshAccount, rereadCredentials, useSession } from '../../../session.ts';
 import { useSignOut } from '../../../signOut.ts';
+import { inPreview } from '../../../sitePreview.ts';
 import { currentSessionId } from '../../../tokens.ts';
 import '../../../components/SettingsParts.css';
 
@@ -844,7 +845,9 @@ export function SecurityDesk() {
               sessionId: currentSessionId(),
             })
           }
-          onForgot={() => setDialog({ kind: 'forgot', typed: session.email })}
+          onForgot={
+            inPreview() ? undefined : () => setDialog({ kind: 'forgot', typed: session.email })
+          }
           onClose={() => setDialog(null)}
           onChanged={(signedOut) => {
             done(t('passwordCard.done', { count: signedOut }));

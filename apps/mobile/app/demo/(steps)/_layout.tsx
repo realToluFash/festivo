@@ -10,7 +10,7 @@ import { useReducedMotion } from '../../../src/reducedMotion.ts';
 import { tokens } from '../../../src/theme/tokens.ts';
 
 /** Where Back would leave the account, the bar says Sign out, and the back swipe is off. */
-const NO_SWIPE = ['organisation', 'apple', 'invited', 'waiting', 'ending', 'tfa-again'];
+const NO_SWIPE = ['organisation', 'apple', 'invited', 'mobile', 'waiting', 'ending', 'tfa-again'];
 
 export default function StepsLayout() {
   const reduced = useReducedMotion();

@@ -13,6 +13,7 @@ use App\Enum\InvoiceStatus;
 use App\Enum\Plan;
 use App\Repository\InvoiceRepository;
 use DateTimeImmutable;
+use DateTimeZone;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Iter;
 use Psl\Math;
@@ -64,6 +65,10 @@ final readonly class PaddleInvoices
             'origin' => Type\optional(Type\nullable(Type\string())),
             'billing_period' => Type\optional(Type\nullable(Type\shape(['starts_at' => Type\string(), 'ends_at' => Type\string()], true))),
             'custom_data' => Type\optional(Type\nullable(Type\dict(Type\string(), Type\mixed()))),
+            'payments' => Type\optional(Type\nullable(Type\vec(Type\shape([
+                'status' => Type\optional(Type\string()),
+                'captured_at' => Type\optional(Type\nullable(Type\string())),
+            ], true)))),
             'items' => Type\optional(Type\vec(Type\shape([
                 'price' => Type\optional(Type\nullable(Type\shape([
                     'name' => Type\optional(Type\nullable(Type\string())),
@@ -103,7 +108,7 @@ final readonly class PaddleInvoices
         $adjusted = $details['adjusted_totals']['grand_total'] ?? null;
         $contract = null !== ($transaction['custom_data']['contract_id'] ?? null);
         $providerStatus = $transaction['status'];
-        $incoming = $this->statusOf($providerStatus, $total, null === $adjusted ? null : (int) $adjusted);
+        $incoming = self::statusOf($providerStatus, $total, null === $adjusted ? null : (int) $adjusted);
         $was = $invoice?->getStatus();
 
         $number = $transaction['invoice_number'] ?? null;
@@ -178,11 +183,46 @@ final readonly class PaddleInvoices
         }
         $invoice->paysFor($subscriptionRef, $startsAt, $endsAt);
         $this->name($invoice, $contract, $transaction['items'] ?? [], $details['line_items'] ?? []);
+        $invoice->setPaidAt(self::capturedAt($transaction['payments'] ?? []) ?? $invoice->getPaidAt());
+        $invoice->setOrigin($transaction['origin'] ?? $invoice->getOrigin());
+
+        if (null === $invoice->getPurchaseCountry() && null !== $organisation && !$contract) {
+            $invoice->setPurchasedIn(self::countryOf($transaction['items'] ?? []) ?? $account->getCountryCode(), $organisation->getTimezone());
+        }
+
         if ($invoice->getProviderUpdatedAt() < $updatedAt) {
             $invoice->setProviderUpdatedAt($updatedAt);
         }
 
         return true;
+    }
+
+    /** Paddle's own statuses (Transactions, `status`); a refund shows as what is left to pay, nothing once the whole amount is back. */
+    public static function statusOf(string $status, int $total, ?int $adjusted): ?InvoiceStatus
+    {
+        return match ($status) {
+            'billed' => InvoiceStatus::Due,
+            'past_due' => InvoiceStatus::Failed,
+            'paid', 'completed' => $total > 0 && 0 === $adjusted ? InvoiceStatus::Refunded : InvoiceStatus::Paid,
+            default => null,
+        };
+    }
+
+    /** @param list<array{status?: string, captured_at?: ?string, ...}> $payments */
+    public static function capturedAt(array $payments): ?DateTimeImmutable
+    {
+        $captured = Vec\filter_nulls(Vec\map($payments, static fn (array $payment): ?string => 'captured' === ($payment['status'] ?? null) ? $payment['captured_at'] ?? null : null));
+
+        return [] === $captured ? null : new DateTimeImmutable(Vec\sort($captured)[0])->setTimezone(new DateTimeZone('UTC'));
+    }
+
+    /** @param list<array{price?: ?array{custom_data?: ?array<string, mixed>, ...}, ...}> $items */
+    private static function countryOf(array $items): ?string
+    {
+        $sold = $items[0]['price']['custom_data']['purchased_price'] ?? null;
+        $country = \is_array($sold) ? $sold['country'] ?? null : null;
+
+        return \is_string($country) && 2 === Str\length($country) ? $country : null;
     }
 
     private static function periodStartsAt(?string $start, ?string $billedAt, ?string $origin): ?DateTimeImmutable
@@ -232,16 +272,5 @@ final readonly class PaddleInvoices
 
         $name = Type\nullable(Type\string())->coerce($lineItems[0]['product']['name'] ?? null) ?? $items[0]['price']['name'] ?? $items[0]['price']['description'] ?? null;
         $invoice->setWhatFor(false, null, null, null, null === $name ? null : Str\slice($name, 0, 255));
-    }
-
-    /** Paddle's own statuses (Transactions, `status`); a refund shows as what is left to pay, nothing once the whole amount is back. */
-    private function statusOf(string $status, int $total, ?int $adjusted): ?InvoiceStatus
-    {
-        return match ($status) {
-            'billed' => InvoiceStatus::Due,
-            'past_due' => InvoiceStatus::Failed,
-            'paid', 'completed' => $total > 0 && 0 === $adjusted ? InvoiceStatus::Refunded : InvoiceStatus::Paid,
-            default => null,
-        };
     }
 }

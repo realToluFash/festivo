@@ -161,6 +161,7 @@ export const JW = {
   removeAsk: (job: string, shifts: number) =>
     `Remove ${job} and its ${shifts === 1 ? 'shift' : `${shifts} shifts`}?`,
   removeAskSub: 'Its shifts go with it. Nobody is on them.',
+  removeAskErased: 'Its shifts go with it.',
   removeRefused: 'Unassign its people first.',
   removeRefusedSub: (n: number) =>
     n === 1 ? '1 person is on its shifts.' : `${n} people are on its shifts.`,
@@ -585,6 +586,12 @@ export function samplePlan(): Plan {
   };
 }
 
+export function planWithoutStaff(): Plan {
+  const plan = samplePlan();
+
+  return { ...plan, people: [], shifts: plan.shifts.map((one) => ({ ...one, people: [] })) };
+}
+
 const on = (date: number, hours: number, minutes = 0) => (date - 7) * DAY + h(hours, minutes);
 
 export function weddingPlan(): Plan {
@@ -635,6 +642,7 @@ export interface JobsStart {
   overlap: string | null;
   server: number | null;
   meanwhile: { shift: string; person: string } | null;
+  erased: boolean;
 }
 
 function start(o: Partial<JobsStart> & Pick<JobsStart, 'name' | 'note'>): JobsStart {
@@ -650,6 +658,7 @@ function start(o: Partial<JobsStart> & Pick<JobsStart, 'name' | 'note'>): JobsSt
     overlap: null,
     server: null,
     meanwhile: null,
+    erased: false,
     ...o,
   };
 }
@@ -895,6 +904,21 @@ const STATES = {
       plan: { ...samplePlan(), cant: [cantKey('door1', 'tolu')] },
       manage: false,
     }),
+  staffErased: () =>
+    start({
+      name: 'The event’s staffing erased: the plan stays, without people or coverage',
+      note: 'Each job, each shift’s times and how many it needs. No place is filled, open or short, and nobody can be assigned.',
+      plan: planWithoutStaff(),
+      erased: true,
+    }),
+  staffErasedReadOnly: () =>
+    start({
+      name: 'The same, without staff.manage',
+      note: 'The plan as text, and the same words.',
+      plan: planWithoutStaff(),
+      erased: true,
+      manage: false,
+    }),
   longEventOverlap: () =>
     start({
       name: 'An event over 24 hours, an overlapping shift',
@@ -932,6 +956,10 @@ export const JOBS_PAGES: readonly { name: string; states: readonly DemoLink[] }[
   {
     name: 'Coverage, and the jobs with their shifts',
     states: (['populated', 'table', 'newEvent', 'readOnly'] as const).map(link),
+  },
+  {
+    name: 'Once the event’s staffing is erased (JobsShifts-Erased, sc-206777)',
+    states: (['staffErased', 'staffErasedReadOnly'] as const).map(link),
   },
   {
     name: 'Adding, editing and removing a job',

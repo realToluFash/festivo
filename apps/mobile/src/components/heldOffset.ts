@@ -4,6 +4,10 @@ export function anchorsUnderBand(os: string, layout: LayoutKind, opted: boolean)
   return opted && os === 'android' && (layout === 'phone' || layout === 'tabletLandscape');
 }
 
+export function demoAnchorsUnderBand(os: string, layout: LayoutKind, opted: boolean): boolean {
+  return anchorsUnderBand(os, layout, opted) || (opted && os === 'ios' && layout === 'phone');
+}
+
 export function heldOffset(offset: number, was: number, now: number): number {
   return Math.max(0, offset + now - was);
 }

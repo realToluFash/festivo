@@ -109,8 +109,8 @@ final readonly class GuestRequests
             $request->changePlate($at['guest'], $change->dish, $change->variant);
         }
 
-        $this->entityManager->persist($request);
-        $this->entityManager->flush();
+        // In one transaction, so ErasedServiceAttributionListener's lock on the event holds until the request is written.
+        $this->entityManager->wrapInTransaction(fn () => $this->entityManager->persist($request));
         $this->nudge($event);
 
         return $request;
@@ -151,7 +151,7 @@ final readonly class GuestRequests
         return $this->plateOptions->of($table, $grants, $viewer);
     }
 
-    /** The first to take it has it: a request already taken, and a moment, are refused with a 409 and change nothing. */
+    /** The first to take it has it: a request already taken or closed, and a moment, are refused with a 409 and change nothing. */
     public function take(Event $event, string $id, Grants $grants, User $by): GuestRequest
     {
         $grants->requireServiceAt(ServicePlace::Floor);
@@ -165,7 +165,11 @@ final readonly class GuestRequests
                 throw new ApiException(ErrorCode::RequestNotTaken, 'service.request_moment');
             }
 
-            if (null !== $request->getTakenBy() || $request->isClosed()) {
+            if ($request->isClosed()) {
+                throw new ApiException(ErrorCode::RequestAlreadyClosed, 'service.request_closed');
+            }
+
+            if ($request->isTaken()) {
                 throw new ApiException(ErrorCode::RequestNotTaken, 'service.request_taken');
             }
 
@@ -270,7 +274,7 @@ final readonly class GuestRequests
         $requests = $this->guestRequestRepository->findOnEvent($event);
         $plates = $this->plateCards($requests);
 
-        return Vec\map($requests, function (GuestRequest $request) use ($person, $viewer, $closesMoments, $manage, $plates): array {
+        return Vec\map($requests, function (GuestRequest $request) use ($person, $names, $viewer, $closesMoments, $manage, $plates): array {
             $taker = $request->getTakenBy();
             $closedAt = $request->getClosedAt();
             $plate = $plates[$request->getId()->toRfc4122()] ?? null;
@@ -286,12 +290,12 @@ final readonly class GuestRequests
                 'takenAt' => $request->getTakenAt()?->format(\DATE_ATOM),
                 'closed' => null === $closedAt ? null : [
                     'outcome' => $request->getOutcome()?->value ?? '',
-                    'by' => $person($request->getClosedBy()),
+                    'by' => $person($request->getClosedBy()) ?? ($request->getEvent()->isServiceAttributionErased() ? null : ['name' => $names(null), 'you' => false]),
                     'at' => $closedAt->format(\DATE_ATOM),
                     'reason' => $request->getReason(),
                 ],
                 'plate' => $plate,
-                'canTake' => !$request->isClosed() && null === $taker && RequestKind::Moment !== $request->getKind(),
+                'canTake' => !$request->isClosed() && !$request->isTaken() && RequestKind::Moment !== $request->getKind(),
                 'canDone' => null === ($plate['blocked'] ?? null) && $this->mayClose($request, $viewer, $closesMoments, $manage, needsManageWhenUntaken: true),
                 'canDecline' => $this->mayClose($request, $viewer, $closesMoments, $manage, needsManageWhenUntaken: false),
             ];
@@ -372,7 +376,7 @@ final readonly class GuestRequests
         return $closed;
     }
 
-    /** A moment is closed by whoever closes moments. Otherwise its taker closes it, anyone with service.manage closes any, and one nobody has taken is declined by anyone working the floor and marked Done only with service.manage. */
+    /** A moment is closed by whoever closes moments. Otherwise its taker closes it, anyone with service.manage closes any, one whose taker is erased (sc-207713) is closed by anyone working the floor, and one nobody has taken is declined by anyone working the floor and marked Done only with service.manage. */
     private function mayClose(GuestRequest $request, User $user, bool $closesMoments, bool $manage, bool $needsManageWhenUntaken): bool
     {
         if ($request->isClosed()) {
@@ -389,7 +393,7 @@ final readonly class GuestRequests
             return true;
         }
 
-        return $manage || (null === $taker && !$needsManageWhenUntaken);
+        return $manage || (null === $taker && ($request->isTaken() || !$needsManageWhenUntaken));
     }
 
     private function floorLead(Event $event): ?StaffMember

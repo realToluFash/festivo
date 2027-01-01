@@ -11,6 +11,14 @@ The runbook for any change that moves a base image tag (`services/api/Dockerfile
 3. Run `npm audit` and `node scripts/php-tool.mjs composer audit`, and list what the bump
    fixes or leaves open in the pull request.
 
+## When the update moves a PHP extension
+
+`redis`, `imagick` and `zip` come from PECL and are pinned in `services/api/Dockerfile`
+(`redis-6.3.0`). Unpinned, a new release changes the next uncached build: redis 6.4.0 broke
+it on 22 Dec 2026 (sc-202671). The other extensions come with PHP and move with the base
+image. After a bump, build without the cached layer:
+`docker buildx build services/api --target dev --no-cache-filter base`.
+
 ## When the update moves the kitchen sheet's PDF tools
 
 The kitchen sheet's PDF (sc-3911, sc-5821) is drawn by WeasyPrint from PyPI, checked by
@@ -46,6 +54,31 @@ veraPDF in the dev stage, and set in a font copied from the app.
 Then build the dev stage (`docker compose build api`): it fails on a broken WeasyPrint,
 font or veraPDF install. Once sc-3911's `KitchenSheetTest` is in, run it too, since it is
 what shows the sheet still passes PDF/UA-1.
+
+## When the update moves Caddy
+
+From 2.11.6, Caddy cuts off a response whose reader stalls for one minute, which ends a
+paused export download part way (sc-209171). Every Caddy a download passes through needs
+the same longer limit, `write_idle 10m`:
+
+- **The API image**, whose FrankenPHP base carries its own Caddy:
+  `services/api/docker/caddy/options.caddyfile`. `StalledDownloadTest` checks it.
+- **The QA LAN proxy** (`PROXY_IMAGE` in `scripts/qa-env.mjs`): the Caddyfile `lanProxy()`
+  writes. `scripts/qa-env.test.mjs` checks it against the API image's value.
+- **The front proxy** (`caddy` in `deploy/compose.yaml`): on 2.10.2, which has no such limit
+  and refuses to start with the setting in its file, so do not add it early. No test checks
+  it. The pull request that moves it to 2.11.6 or later adds this inside the global block at
+  the top of `deploy/Caddyfile`, beside `email`:
+
+  ```caddyfile
+  servers {
+  	timeouts {
+  		write_idle 10m
+  	}
+  }
+  ```
+
+A change to the value changes it in all of them.
 
 ## When the update bumps PHP's tzdata
 

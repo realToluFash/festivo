@@ -1,10 +1,11 @@
 import { formattingLocale } from '@soirely/domain';
 import { getLocales } from 'expo-localization';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Provider } from '@soirely/api-client';
 import Svg, { Path } from 'react-native-svg';
 import {
+  Keyboard,
   Platform,
   StyleSheet,
   type TextInputInstance,
@@ -34,14 +35,18 @@ import { useAccessibilitySizes } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Choices } from '../Choices.tsx';
 import { COUNTRIES } from '../countries.ts';
+import { AuthenticatorStep } from '../AuthenticatorStep.tsx';
 import { DemoScreen, NavBar } from '../DemoScreen.tsx';
 import { EventThumb } from '../../components/EventThumb.tsx';
 import { FieldsAboveSend } from '../../components/FieldsAboveSend.tsx';
 import { SETTLED_MS } from '../../components/intoView.ts';
+import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { useKeyboardTop } from '../../components/keyboardWatch.ts';
 import { HELD_MS } from '../people/PeopleSample.ts';
+import { PrivacyLink } from '../LegalLinks.tsx';
 import { SAMPLE } from '../samples.ts';
 import { SelectRow } from '../SelectRow.tsx';
+import { AdultConfirm } from '../staffAge/AdultConfirm.tsx';
 import { coverLine, WelcomeFrame } from '../Welcome.tsx';
 import { CameraStandIn } from './Camera.tsx';
 import {
@@ -49,7 +54,6 @@ import {
   eventLine,
   joinCodeProblem,
   nameProblem,
-  numberProblem,
   ORGANISATION,
   redeemed,
   TRIES_A_MINUTE,
@@ -64,6 +68,7 @@ import {
   resendIn,
   sentTo,
   tryAgainAt,
+  twoFactorIntro,
   W,
   wrongCode,
   youreIn,
@@ -76,13 +81,20 @@ import {
   BISI,
   type Flow,
   flowAt,
+  flowOn,
   freshFlow,
+  KEMI,
+  openedBy,
   phoneTitle,
   PROVIDER_ORG,
+  redeemKey,
   redeemStateOf,
   refusalOf,
+  refusedOnArrival,
+  sendCheck,
   signedOut,
   signedOutOnCode,
+  stateAfterAuthenticator,
 } from './RedeemModel.ts';
 
 type Go = (next: Partial<Flow>) => void;
@@ -90,12 +102,16 @@ type Go = (next: Partial<Flow>) => void;
 const PORTUGAL = COUNTRIES.find((one) => one.code === EVENT.country) ?? null;
 const NEXT_STEP_MS = 500;
 
-/** Joining with a door code (sc-72, sc-4235): the welcome or the camera, the code, the event and a name, then inside the event; the number and phone code wait for sc-4235. */
+/** Joining with a door code (sc-72, sc-4235): the welcome or the camera, the code, the event and a name, a number and the 18+ box (sc-206778), then inside the event. */
 export function RedeemRoute() {
-  const { state } = useLocalSearchParams<{ state?: string }>();
+  const params = useLocalSearchParams<{ state?: string; code?: string; back?: string }>();
+  const { state, code } = params;
   const name = redeemStateOf(state);
+  const door = code == null ? null : redeemed(code);
 
-  return <RedeemFlow key={name} start={flowAt(name)} />;
+  return (
+    <RedeemFlow key={redeemKey(params)} start={door == null ? flowAt(name) : flowOn(name, door)} />
+  );
 }
 
 function RedeemFlow({ start }: { start: Flow }) {
@@ -103,7 +119,17 @@ function RedeemFlow({ start }: { start: Flow }) {
   const [visit, setVisit] = useState(0);
   const locale = formattingLocale('en', getLocales()[0]?.languageTag);
   const go = useCallback<Go>((next) => {
-    setFlow((now) => ({ ...now, held: false, more: false, signedOut: false, ...next }));
+    setFlow((now) => ({
+      ...now,
+      held: false,
+      more: false,
+      signedOut: false,
+      authenticatorWrong: false,
+      joinRefused: false,
+      adult: false,
+      adultSaid: null,
+      ...next,
+    }));
     setVisit((now) => now + 1);
   }, []);
   const signOut = () => go(signedOut());
@@ -113,7 +139,11 @@ function RedeemFlow({ start }: { start: Flow }) {
     case 'welcome':
       return <Welcome onJoinCode={() => go({ step: 'enter', typed: '', said: null })} />;
     case 'camera':
-      return <CameraStandIn onChip={() => go({ step: 'named', code: flow.code })} />;
+      return (
+        <CameraStandIn
+          onChip={() => go({ ...freshFlow('event'), code: flow.code, role: flow.code.role })}
+        />
+      );
     case 'enter':
       return <EnterStep key={step} flow={flow} go={go} />;
     case 'tooMany':
@@ -127,28 +157,7 @@ function RedeemFlow({ start }: { start: Flow }) {
     case 'event':
       return <EventStep key={step} flow={flow} go={go} locale={locale} />;
     case 'joinAs':
-      return (
-        <DemoScreen
-          nav={<NavBar left="close" onLeft={() => go({ step: 'welcome' })} />}
-          foot={
-            <>
-              <PrimaryButton
-                label={joinAs(flow.who)}
-                onPress={() => go({ step: 'in' })}
-                testID="redeem.joinAs"
-              />
-              <QuietButton
-                label={W.signOut}
-                onPress={() => go(signedOutOnCode(flow.code))}
-                testID="redeem.joinAs.signOut"
-              />
-            </>
-          }
-        >
-          <EventTile />
-          <Heading title={EVENT.name} intro={eventLine(flow.code, locale)} answer={flow.step} />
-        </DemoScreen>
-      );
+      return <JoinAsStep key={step} flow={flow} go={go} locale={locale} />;
     case 'member':
       return (
         <DemoScreen
@@ -167,6 +176,8 @@ function RedeemFlow({ start }: { start: Flow }) {
       );
     case 'code':
       return <PhoneCodeStep key={step} flow={flow} go={go} />;
+    case 'twoFactor':
+      return <DoorAuthenticatorStep key={step} flow={flow} go={go} />;
     case 'providerOnly':
       return <ProviderOnlyStep key={step} flow={flow} go={go} />;
     case 'in':
@@ -180,7 +191,7 @@ function RedeemFlow({ start }: { start: Flow }) {
                 onPress={() => go({ step: 'inside' })}
                 testID="redeem.in.open"
               />
-              <You who={flow.who} onSignOut={signOut} />
+              <You who={flow.who} onSignOut={signOut} joining />
             </View>
           }
         >
@@ -203,6 +214,7 @@ function RedeemFlow({ start }: { start: Flow }) {
           who={flow.who}
           locale={locale}
           moreAtStart={flow.more}
+          deleting={null}
           onAt={(at) => go({ step: at === 'overview' ? 'inside' : 'peopleIn' })}
           onSignOut={signOut}
           onAccount={() => router.push('/demo/settings/account?as=noOrg')}
@@ -214,10 +226,10 @@ function RedeemFlow({ start }: { start: Flow }) {
 function Welcome({ onJoinCode }: { onJoinCode: () => void }) {
   const line = useLineSize();
 
-  return (
+  const renderWithTrigger = (trigger: ReactNode) => (
     <WelcomeFrame
       cover
-      top={<LanguageChoice />}
+      top={trigger}
       brand={
         <>
           <WelcomeBrand />
@@ -242,6 +254,8 @@ function Welcome({ onJoinCode }: { onJoinCode: () => void }) {
       }
     />
   );
+
+  return <LanguageChoice renderWithTrigger={renderWithTrigger} />;
 }
 
 /** The code's shift was full or over, so they joined without it (pm, 26 Nov). */
@@ -296,16 +310,13 @@ function EnterStep({ flow, go }: { flow: Flow; go: Go }) {
     const answer = setTimeout(
       () => {
         setSending(false);
-        const found = redeemed(typed.current);
+        const found = openedBy(flow, typed.current);
         if (found != null) {
           go({
-            step: 'named',
+            ...freshFlow('event'),
             code: found,
             role: found.role,
             typed: typed.current,
-            said: null,
-            name: '',
-            number: '',
           });
           return;
         }
@@ -321,7 +332,7 @@ function EnterStep({ flow, go }: { flow: Flow; go: Go }) {
     held.current = false;
 
     return () => clearTimeout(answer);
-  }, [sending, tries, go]);
+  }, [sending, tries, flow, go]);
 
   function send(): void {
     if (sending) return;
@@ -338,12 +349,15 @@ function EnterStep({ flow, go }: { flow: Flow; go: Go }) {
     <DemoScreen
       nav={<NavBar onLeft={() => go({ step: 'welcome' })} />}
       foot={
-        <TurningButton
-          label={W.continue}
-          busy={sending}
-          onPress={send}
-          testID="redeem.enter.continue"
-        />
+        <>
+          <TurningButton
+            label={W.continue}
+            busy={sending}
+            onPress={send}
+            testID="redeem.enter.continue"
+          />
+          <PrivacyLink docked />
+        </>
       }
     >
       {flow.signedOut && <SignedOutLine />}
@@ -368,7 +382,7 @@ function EnterStep({ flow, go }: { flow: Flow; go: Go }) {
           returnKeyType="go"
           submitBehavior="submit"
           onSubmitEditing={send}
-          autoFocus
+          autoFocus={!refusedOnArrival(flow)}
           testID="redeem.enter.code"
         />
         {said === W.refused ? <Refused words={said} /> : said != null && <Says words={said} />}
@@ -377,7 +391,7 @@ function EnterStep({ flow, go }: { flow: Flow; go: Go }) {
   );
 }
 
-/** Signed out, the device-held grant asks a name and nothing else (sc-72, until sc-4235). */
+/** Signed out, the device-held grant asked a name and nothing else (sc-72, until sc-4235): reached by link only. */
 function NameStep({ flow, go, locale }: { flow: Flow; go: Go; locale: string }) {
   const field = useRef<TextInputInstance>(null);
   const name = useRef(flow.name);
@@ -460,7 +474,7 @@ function NameStep({ flow, go, locale }: { flow: Flow; go: Go; locale: string }) 
   );
 }
 
-/** sc-4235's name and number; with the keys up, both stay above Send code whenever they fit, the refusal with them (sc-97734). */
+/** sc-4235's name and number; with the keys up, both stay above Send code whenever they fit, the refusal with them (sc-97734). The 18+ box is docked with Send code, and at the accessibility sizes scrolls with the fields, Privacy under it (sc-206779), as docked it would leave them a strip (sc-206778). */
 function EventStep({ flow, go, locale }: { flow: Flow; go: Go; locale: string }) {
   const nameField = useRef<TextInputInstance>(null);
   const numberField = useRef<TextInputInstance>(null);
@@ -482,7 +496,13 @@ function EventStep({ flow, go, locale }: { flow: Flow; go: Go; locale: string })
   const [country, setCountry] = useState(PORTUGAL);
   const [nameSaid, setNameSaid] = useState(flow.nameSaid);
   const [numberSaid, setNumberSaid] = useState(flow.numberSaid);
+  const [adult, setAdult] = useState(flow.adult);
+  const [adultSaid, setAdultSaid] = useState(flow.adultSaid);
+  const [attempt, setAttempt] = useState(0);
+  const adultBox = useRef<ViewInstance>(null);
+  const [stoppedAtBox, setStoppedAtBox] = useState<object | null>(null);
   const [sending, setSending] = useState(flow.held);
+  useReadOut(adultSaid, { answer: attempt });
   const over = useAccessibilitySizes();
 
   // Mobile number is reached as the product reaches it, Next from Your name once the keys have settled: focused as the step mounts, the dock and the lift measured it half arrived (qa #98882).
@@ -519,32 +539,67 @@ function EventStep({ flow, go, locale }: { flow: Flow; go: Go; locale: string })
 
   function send(): void {
     if (sending) return;
-    const nameWrong = nameProblem(name.current);
-    const numberWrong = country == null ? W.numberBlank : numberProblem(number.current);
-    setNameSaid(nameWrong);
-    setNumberSaid(numberWrong);
-    if (nameWrong != null) {
-      focusChecked(nameField);
-      return;
+    const check = sendCheck({
+      name: name.current,
+      number: number.current,
+      hasCountry: country != null,
+      adult,
+    });
+    setNameSaid(check.nameSaid);
+    setNumberSaid(check.numberSaid);
+    setAdultSaid(check.adultSaid);
+    setAttempt((now) => now + 1);
+    switch (check.stop) {
+      case 'name':
+        focusChecked(nameField);
+        break;
+      case 'country':
+        focusPicker(picker);
+        break;
+      case 'number':
+        focusChecked(numberField);
+        break;
+      case 'adult':
+        Keyboard.dismiss();
+        setStoppedAtBox({});
+        setTimeout(() => moveScreenReaderFocus(adultBox.current), SETTLED_MS);
+        break;
+      case null:
+        setSending(true);
     }
-    if (numberWrong != null) {
-      if (country == null) focusPicker(picker);
-      else focusChecked(numberField);
-      return;
-    }
-    setSending(true);
   }
+
+  const confirm = (
+    <AdultConfirm
+      on={adult}
+      said={adultSaid}
+      busy={sending}
+      onChange={(on) => {
+        setAdult(on);
+        setAdultSaid(null);
+      }}
+      boxRef={adultBox}
+      stopped={stoppedAtBox}
+      testID="redeem.event.adult"
+    />
+  );
 
   return (
     <DemoScreen
       nav={<NavBar left="close" onLeft={() => go({ step: 'welcome' })} />}
       foot={
-        <TurningButton
-          label={W.sendCode}
-          busy={sending}
-          onPress={send}
-          testID="redeem.event.send"
-        />
+        <View style={styles.sendFoot}>
+          {!over && confirm}
+          <View style={styles.sendAndPrivacy}>
+            <TurningButton
+              label={W.sendCode}
+              busy={sending}
+              onPress={send}
+              testID="redeem.event.send"
+            />
+            {!over && <PrivacyLink docked />}
+          </View>
+        </View>
       }
     >
       {flow.signedOut && <SignedOutLine />}
@@ -615,6 +670,12 @@ function EventStep({ flow, go, locale }: { flow: Flow; go: Go; locale: string })
           {numberSaid != null && <Says words={numberSaid} />}
         </View>
       </FieldsAboveSend>
+      {over && (
+        <View style={styles.adultInScroll}>
+          {confirm}
+          <PrivacyLink />
+        </View>
+      )}
     </DemoScreen>
   );
 }
@@ -777,6 +838,81 @@ function PhoneCodeStep({ flow, go }: { flow: Flow; go: Go }) {
   );
 }
 
+/** Two-factor before the grant (sc-209382): the right code goes back to the same door code to join as the account, Back to its name and number. */
+function DoorAuthenticatorStep({ flow, go }: { flow: Flow; go: Go }) {
+  const door = stateAfterAuthenticator(flow);
+
+  return (
+    <AuthenticatorStep
+      title={W.twoFactorTitle}
+      intro={twoFactorIntro(KEMI.email)}
+      label={W.codeLabel}
+      wrongWords={W.twoFactorWrong}
+      wrongAtStart={flow.authenticatorWrong}
+      onPassed={() => go(flowOn(door, flow.code))}
+      onRecovery={() =>
+        router.push({
+          pathname: '/demo/recovery',
+          params: { email: KEMI.email, door, code: flow.code.code },
+        })
+      }
+      onLost={() => router.push({ pathname: '/demo/lost', params: { email: KEMI.email } })}
+      onBack={() => go({ step: 'event' })}
+    />
+  );
+}
+
+/** Signed in, only Join as takes a use; on a code stopped meanwhile it meets the one refusal and stays (sc-209382). */
+function JoinAsStep({ flow, go, locale }: { flow: Flow; go: Go; locale: string }) {
+  const [joining, setJoining] = useState(false);
+  const [refusals, setRefusals] = useState(flow.joinRefused ? 1 : 0);
+  const stopped = flow.stops != null;
+
+  useEffect(() => {
+    if (!joining) return;
+    const answer = setTimeout(() => {
+      if (!stopped) {
+        go({ step: 'in' });
+        return;
+      }
+      setJoining(false);
+      setRefusals((now) => now + 1);
+    }, SEND_MS);
+
+    return () => clearTimeout(answer);
+  }, [joining, stopped, go]);
+
+  return (
+    <DemoScreen
+      nav={<NavBar left="close" onLeft={() => go({ step: 'welcome' })} />}
+      foot={
+        <>
+          <TurningButton
+            label={joinAs(flow.who)}
+            busy={joining}
+            onPress={() => setJoining(true)}
+            testID="redeem.joinAs"
+          />
+          <QuietButton
+            label={W.signOut}
+            off={joining}
+            onPress={() => go(signedOutOnCode(flow.code))}
+            testID="redeem.joinAs.signOut"
+          />
+        </>
+      }
+    >
+      <EventTile />
+      <Heading title={EVENT.name} intro={eventLine(flow.code, locale)} answer={flow.step} />
+      {refusals > 0 && (
+        <View style={styles.fields}>
+          <Refused key={refusals} words={W.refused} />
+        </View>
+      )}
+    </DemoScreen>
+  );
+}
+
 /** The app's phone-step refusals, in red above the boxes as the board draws them, read out as they come. */
 function Refusal({ title, body }: { title: string; body: string }) {
   useReadOut(`${title}. ${body}`, { interrupts: true });
@@ -856,5 +992,8 @@ const styles = StyleSheet.create({
   notOnWords: { flex: 1, minWidth: 0 },
   ways: { marginTop: tokens.spaceLg, alignItems: 'flex-start' },
   inFoot: { gap: tokens.spaceXl },
+  sendFoot: { gap: tokens.spaceMd },
+  sendAndPrivacy: { gap: tokens.spaceXs },
+  adultInScroll: { marginTop: tokens.spaceLg },
   providers: { gap: tokens.spaceLg },
 });

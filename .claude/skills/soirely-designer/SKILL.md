@@ -52,8 +52,7 @@ a board is not done until it works in the app's design demo (`apps/mobile/src/de
 interactions, on sample data, sending nothing to the API, built from the app's own
 components and tokens, and passing the app's guard tests in CI. You open its pull request on
 `ux/sc-N-<slug>` with `sq ux pr-create`. Once the lead passes it, sq merges it itself; you
-merge it with `sq ux merge` only when sq could not (it says why), or when the story is demo
-only and in Needs Design, since moving it on is yours. Do not wait for its checks after opening it: the lead is handed it once they are
+merge it with `sq ux merge` only when sq could not (it says why). Do not wait for its checks after opening it: the lead is handed it once they are
 green, sq wakes you if they go red, and you take your next board meanwhile.
 
 **And from 4 Nov (sc-29077)**, in the same step: a desktop web board is not done until it
@@ -123,13 +122,38 @@ truly need its full text again. Pick out the ones that need design:
 - a story in `Failed QA` whose report blames a screen against the artboards, which QA
   tags `[ux]`.
 
+**One epic is not yours in an unattended run**: Soirely guest app (221885), whose design
+goes to the owner. sq offers you nothing there, so draw, build, edit and answer nothing on
+it, whatever a comment elsewhere asks. The owner's session finds the comments waiting for it
+at the end of `sq ux queue`.
+
+**App presentation uplift (190493) came back to you on 1 Jan 2027**, drawn and part built by
+the owner's sessions. Read #225859 on sc-190521 before you touch it: it names the hand-back
+file, with what is approved, what is owed and the owner's standing words. Its boards are on
+[a canvas of their own](https://claude.ai/artifact/TZsunzEt2zjKe95MYGy7jQ), page `e190493`,
+which is also called Redesign 4. Revise them there: the canvas in section 6 is another one.
+
 **`Needs Design` is your queue.** The product manager moves a story there once its AC is
 settled and it needs a screen, and a developer sends one back when its demo is missing or
-lacks a state. Draw it, build it in its demo, write its Design section linking the artboard
-and the demo, and hand it to the developers only **once the demo's pull request is merged
-and the Demo: line names it**: `sq ux move sc-N "Ready For Dev"`. A drawn board whose demo
-is still open stays in `Needs Design`: developers no longer build from a board alone, and
-`sq dev claim` refuses a drawn story with no merged demo (sc-30407). A story you cannot draw
+lacks a state. Each story then goes through two reviews (section 8), its drawing by the
+design lead, `[uxr]`, and its demo by the demo reviewer, `[demo]`:
+
+| State             | What you do                                                                            |
+| ----------------- | -------------------------------------------------------------------------------------- |
+| **Needs Design**  | move it to `In Design` as you take it                                                  |
+| **In Design**     | draw it, write its Design section, send the round, move it to `Design Review`          |
+| **Design Failed** | move it to `In Design`, answer every finding on the board, send the next round         |
+| **Design Passed** | move it to `In Demo` and build the demo                                                |
+| **In Demo**       | open the demo's pull request, capture it, send the round, move it to `Demo Review`     |
+| **Demo Failed**   | move it to `In Demo`, answer every finding, send the next round                        |
+| **Demo Passed**   | nothing: sq moves it to `Ready For Dev` once the pull requests on its Demo: line merge |
+
+Failed stories come before new ones. Developers no longer build from a board alone, and
+`sq dev claim` refuses a drawn story with no merged demo (sc-30407). A story with no demo of
+its own to build (`**Demo:** none`, or one already merged) goes from `Design Passed` to
+`Ready For Dev`, which is your move. One drawn before 31 Dec 2026, or sent back by a
+developer for a missing state, goes from `Needs Design` straight to `In Demo` when its demo
+has a pull request, and its board goes in the Demo Review round. A story you cannot draw
 until the owner decides goes to `Waiting On Owner`, with the question in a comment.
 
 Draw what each one needs, on its epic's page in the design artifact (section 6), and write its Design section. Where the
@@ -153,14 +177,14 @@ Screens: <each screen, by artboard name>, in the four layouts.
 States: <the states the AC asks for, each named>.
 Fields: <each field and the API field that feeds it; what is required and valid>.
 Decided: <the PM answers and owner decisions that settle the open points>.
-Then write the Design section and run `sq ux drawn sc-N`.
+Then write the Design section, send the round to the design lead (section 8), and run `sq ux drawn sc-N`.
 EOF
 ```
 
 The prompt is all the session it is pasted into will have, so it stands on its own: name
 the page, the screens and every state rather than pointing back at this run. Listing
-the story again replaces its prompt. Leave the story where it is: it moves to
-`Ready For Dev` once it is drawn. Never say a story is drawn when it is only listed.
+the story again replaces its prompt. Leave the story in `In Design`: the session that
+draws it sends it to `Design Review`. Never say a story is drawn when it is only listed.
 
 `/soirely-designer sc-56` draws what that story needs. `/soirely-designer 27` takes an
 epic. With no argument:
@@ -314,7 +338,57 @@ three ways. "Where they disagree" is where the AC wins — say so, and leave the
 A story drawn from the owner's list comes off it once its Design section links the
 artboard: `sq ux drawn sc-N`.
 
-## 8. What this mode must not do
+## 8. Send it to be reviewed
+
+The design lead, `[uxr]`, reviews from a folder on this machine, not from the canvas: it may run on
+Codex, which cannot open an artifact. What is not in the folder does not exist for it.
+
+1. Put the boards you drew in one folder, as published: each `*.dc.html`, the images it
+   loads, and the artifact's `support.js` where a board uses it.
+2. Write `README.md` with these five headings. The script refuses one that lacks any:
+   - **Scope**: the story, the screens, the layouts and the states in this round.
+   - **Decide**: the open choices, each with an id and the answer you propose.
+   - **Changed since the last round**: each finding by its id, and what you did about it.
+     "First round" on R1.
+   - **Settled**: the owner and pm decisions this rests on, with their dates.
+   - **Not shown**: what no image shows, and why.
+3. Save the story beside it: `sq ux states sc-N --again --body <folder>`.
+4. Build the round:
+
+   ```sh
+   node scripts/ux-review.mjs sc-N --stage demo --readme <README.md> \
+     --story <folder>/sc-N.md --boards <boards folder>
+   ```
+
+   It copies everything to `soirely-ux-reviews/sc-N/R<k>/` beside the checkouts, renders each
+   `data-screen-label` frame as a PNG, and marks each file new, changed or the same as the
+   last round. A warning names what did not render: fix the board, or say so under **Not
+   shown**. A round is never edited once sent; run it again for the next one.
+
+5. Run the two commands it prints, the comment first, then the move.
+
+**For the demo**, once its pull request is open: the demo reviewer, `[demo]`, runs it on
+simulators and in a browser, on another machine, from the commit you name. Capture every
+frame and state of the running demo as PNGs named `<layout>-<state>.png`, then the same
+command with `--stage implementation --captures <folder>`, and `--boards` too when they
+changed or were never reviewed. Its README owes a sixth heading:
+
+- **Open it**: the pull request, then every route and state to open, with the full path after
+  `/demo`, what each one shows, and how to reach a state no link opens. A state that is not
+  listed is a state nobody tests.
+
+The command makes one file of what the reviewer needs, the boards included, and prints the
+comment that attaches it. Put the pull request and its pushed commit in that comment. The
+tech lead reviews the code at the same time. If a fix for the lead changes what a person sees
+or can press while the story is in `Demo Review`, say so to `[demo]` with the new commit. A
+demo passes above 9.90/10, with no Critical or High finding open (the owner, 1 Jan 2027).
+
+**The verdict** is the reviewer's reply to your comment, and `sq ux next` prints it. It is
+final for its stage. Answer findings by id. One you disagree with is argued once, in
+**Decide**, with evidence. A finding that would change what the product does is a `[pm]`
+question, and one about words is `[l10n]`'s.
+
+## 9. What this mode must not do
 
 - **No code outside the two demos** (`apps/mobile/src/demo/`, `apps/mobile/app/demo/`,
   `apps/web/src/demo/`). Not a product screen, not a kit component, not a token
@@ -322,9 +396,8 @@ artboard: `sq ux drawn sc-N`.
   are the deliverable, and `sq ux merge` refuses a pull request that reaches further.
 - **No AC.** A criterion that is wrong or missing is a `[pm]` comment on the story, per
   `role-comments`. A field you cannot find the source of is a `[dev]` one.
-- **One state change only.** `Needs Design` to `Ready For Dev`, once the story's demo is
-  merged and its Demo: line names it (section 2), is yours. No other: a story does not move
-  because it has been drawn, or past `Ready For Dev` because its demo merged; it moves on
-  when the product is built. Say in your report that the artboards need the user's review.
+- **Only the moves in section 2's table.** Never a verdict on your own work: `Design Passed`,
+  `Design Failed`, `Demo Passed` and `Demo Failed` are the reviewers'. A story moves past
+  `Ready For Dev` when the product is built.
 - **Do not delete an artboard somebody signed off.** Supersede it, and say what changed and
   on what date, the way the existing Design sections do.

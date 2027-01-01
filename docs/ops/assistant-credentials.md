@@ -76,14 +76,25 @@ when the month's spend passes **USD 750**.
 **The rule for changing it.** Each month the owner reads the previous month's spend on the
 production workspace's **Cost** page in Anthropic's console, and sets the limit to three
 times that, never below USD 1,500, with the email at half the limit. The console figure is
-the one the limit is enforced against; Soirely's own `assistant_interactions` log does not
-count cached prompt tokens, so it runs under the bill once a client sends tools (sc-80924).
+the one the limit is enforced against, so this rule reads it and not Soirely's own
+`assistant_interactions` log.
 
 The owner writes each month's reading here, dated:
 
 | Date | Previous month's spend (USD) | New limit (USD) | Email at (USD) |
 | ---- | ---------------------------- | --------------- | -------------- |
 |      |                              | 1,500           | 750            |
+
+**A day far above normal is caught the same day** (sc-80909). Every hour
+`app:assistant-spend:check` adds up the current UTC day's spend from `assistant_interactions`,
+cached prompt tokens included, at the rates in `App\AI\Evaluation\Price`. When the day is above
+both **USD 100** and **three times the mean of the seven days before** (those with any use), it
+writes the `critical` line `The assistant's spend today is far above normal.`, and Sentry
+emails the owner (`deploy/README.md`). The line repeats every hour until the UTC day ends, also
+after the fault is fixed or the assistant is switched off, because the day's total does not go
+down (sc-215115). The check stops nothing and changes no limit. When the
+email comes, the owner compares the day on the production workspace's **Cost** page. If it is a
+fault, the owner has ops set `ASSISTANT_ENABLED=false` until it is fixed.
 
 **At the limit** Anthropic refuses every request until the month ends or the limit is
 raised. The API answers `503 assistant_unavailable`, the switched-off answer, never

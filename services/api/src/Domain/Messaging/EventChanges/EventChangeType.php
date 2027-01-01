@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\EventChanges;
 
+use App\Domain\Messaging\Interfaces\ForgetsSendsInterface;
 use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
 use App\Domain\Messaging\Model\EventChangeSummary;
 use App\Domain\Messaging\Model\EventTimes;
@@ -22,7 +23,7 @@ use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /** Every change is sent as both kinds, and each delivery goes only if the member's summary is of its kind. */
-abstract readonly class EventChangeType implements NotificationTypeInterface
+abstract readonly class EventChangeType implements NotificationTypeInterface, ForgetsSendsInterface
 {
     public function __construct(
         protected EventChangeLog $eventChangeLog,

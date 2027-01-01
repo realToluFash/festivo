@@ -1,6 +1,7 @@
 import i18next from 'i18next';
 import { describe, expect, it } from 'vitest';
 
+import { cssRule, mediaBlock, stylesheet } from '../test-styles.ts';
 import type { Invoice } from './supportBilling.ts';
 import {
   BLANK_REFUND,
@@ -160,5 +161,19 @@ describe('refunds in the support console (sc-147456)', () => {
     );
     expect(refusalAt('refundApproveRefused', 'asking', number)).toBeNull();
     expect(refusalAt(null, 'saving', number)).toBeNull();
+  });
+});
+
+describe('a payment row in a narrow window (sc-208187)', () => {
+  const sheet = stylesheet(import.meta.dirname, 'supportRefund.css');
+
+  it('stacks through 768 px and keeps its columns above that', () => {
+    const stacked = mediaBlock('(width <= 48rem)', sheet);
+
+    expect(cssRule('.sr-payment', stacked)).toContain(
+      'grid-template-columns: minmax(0, 1fr) auto;',
+    );
+    expect(stacked).toContain('.sr-payment > .sr-acts');
+    expect(sheet.match(/@media/gu)).toHaveLength(1);
   });
 });

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Enum;
 
+use Psl\Iter;
+
 /** Something a plan may switch on; which plan has which is the catalogue's to say, never a test of the plan by name (sc-581, sc-3928). */
 enum PlanFeature: string
 {
@@ -23,6 +25,14 @@ enum PlanFeature: string
     case Branding = 'branding';
     case Api = 'api';
     case Enquiries = 'enquiries';
+
+    /** In the catalogue and not built yet. The web's `planFeatures.ts` holds the same list, and its `pricing.test.ts` compares the two (sc-218501). */
+    private const array NOT_BUILT = [self::Branding, self::Api];
+
+    public function isShownToBuyers(): bool
+    {
+        return !Iter\contains(self::NOT_BUILT, $this);
+    }
 
     /** Tracking spend or selling the event on presumes planning it, so no plan grants either without `budget` (sc-97). */
     public function requires(): ?self

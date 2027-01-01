@@ -6,7 +6,14 @@ export type MemberFilter = 'all' | 'active' | 'invited' | 'waiting' | 'suspended
 export type MemberState = 'pending_approval' | 'active' | 'suspended' | 'left_or_removed';
 
 export type JoinChannel =
-  'invitation' | 'self_created' | 'join_code' | 'domain' | 'request' | 'directory' | 'settings';
+  | 'invitation'
+  | 'self_created'
+  | 'join_code'
+  | 'domain'
+  | 'request'
+  | 'directory'
+  | 'settings'
+  | 'expiry';
 
 /** Whether `status` is listed under `filter`: former members only under Former, and nobody awaiting approval under All (sc-392). */
 export function memberIsShown(status: MemberState, filter: MemberFilter): boolean {
@@ -39,9 +46,12 @@ export function historyLine(step: HistoryStep, member: string): { key: string; n
   if (step.to === 'left_or_removed') {
     if (step.by === member) return { key: 'left', named: false };
     if (step.from === 'pending_approval') {
-      return step.by == null
+      return step.channel === 'expiry'
         ? { key: 'requestExpired', named: false }
         : { key: 'turnedDown', named: true };
+    }
+    if (step.from === 'suspended' && step.channel === 'domain') {
+      return { key: 'suspensionExpired', named: false };
     }
 
     return { key: 'removed', named: true };

@@ -217,7 +217,7 @@ describe('the lowest plan that lifts the limit, in the app (sc-181860)', () => {
     expect(refusalOf('liveEvents', 'none', SAMPLE.firstToEnd, 'agency').plan?.line).toBe(
       'Enterprise has no limit on live events.',
     );
-    expect(refusalOf('guestAdded').plan?.line).toBe('Solo has no limit on people per event.');
+    expect(refusalOf('guestAdded').plan?.line).toBe('Solo allows 10,000 people per event.');
     expect(refusalOf('seatInvite').plan?.line).toBe('Agency allows 10 team seats.');
     expect(refusalOf('seatInvite', 'none', SAMPLE.firstToEnd, 'agency').plan?.line).toBe(
       'Enterprise has no limit on team seats.',

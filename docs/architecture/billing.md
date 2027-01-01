@@ -240,7 +240,8 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
   older than the subscription's `provider_updated_at`, it changes nothing; otherwise each kind
   that changes writes one history line with the event id as who and the provider's time as
   when, and a partial unique index on (`actor_label`, `kind`) holds that to once per event.
-  A renewal moves only the period end; only `subscription.created` sets the period start.
+  A renewal moves only the period end. The period start moves with `subscription.created`, or with
+  whichever event first starts a paid plan from Free, as Paddle delivers in any order (sc-220349).
 - A completed transaction finds its account by its own subscription, or the organisation in
   its `custom_data`, never by Paddle customer: one founder's email is the customer of every
   organisation they found. A refund (`adjustment.*`) changes no subscription; a
@@ -282,6 +283,11 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
 - A contract organisation (invoiced, or put by hand on a plan sold by contract) never opens
   Compare plans. A contract plan's "From … a month" line follows `list_price_published` in the
   plans catalogue; a version without it reads as published.
+- The catalogue's features that are not built yet (`branding`, `api`) are left out of Pricing and
+  Compare plans, and of the lines that say what a move changes: `NOT_BUILT` in the web's
+  `planFeatures.ts` (sc-215001). The **Adds** line of Talk to us' email to staff leaves out the
+  same ones: `PlanFeature::NOT_BUILT` in the API (sc-218501). The story that ships one takes it
+  off both lists, and the web's `pricing.test.ts` fails while they differ.
 - The "Confirming your payment…" line is the paying tab's own (`sessionStorage`).
 
 ## Built, sc-3940: tax, currency and invoices by country
@@ -290,8 +296,10 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
   `App\Domain\Billing\Tax\CountryTable`: per country the currency (one the catalogue prices),
   the tax's name (`vat`, `gst`, `iva`, `sales_tax`, worded by each client), whether prices are
   shown with tax, whether a tax ID is offered, and whether plans are sold there. A country with
-  no row takes `default` (USD, with tax, no tax ID, sold). A row is configuration ops review; a
-  malformed table fails the container's boot. A new billing account takes its currency from the
+  no row takes `default` (USD, with tax, no tax ID, sold). A row is configuration ops review. A
+  country sold to with a tax other than `sales_tax`, or shown prices before tax, is also listed in
+  `apps/web/src/routes/public/pricing.ts`, which a loading Pricing page reads and
+  `pricing.test.ts` checks against the table. A malformed table fails the container's boot. A new billing account takes its currency from the
   table, not from the organisation.
 - **The tax ID** is the billing account's one (`tax_id`, `tax_id_country_code`,
   `provider_tax_ref`), saved only once Paddle accepts it as a business of the customer's, which
@@ -346,6 +354,28 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
   first, then what was bought. What a month left unused
   lapses when it ends, never more than the account has free beyond what pending sends hold, so a
   send already set aside is never left short.
+- **A plan that ends before its month does** (a cancellation at once, days without payment, an
+  Enterprise trial running out, or a contract's term ending with none to take over) cuts that month to what
+  Free includes, less what the month already used: `IncludedCredits::planEnded`, in the transaction
+  that moves the subscription to Free, writes the difference as a `lapsed` line
+  (`lapsed/<grant>/<id>`). Unlike a month that runs out, it also takes the credits of messages not
+  yet handed over, which wait for credits as they do after a pack's refund (sc-201663).
+- **What an ended month keeps for a hold** (sc-222309) is an `included_credit_holds` row per hold and
+  month, written when the plan ends, when a paid plan's own month replaces it, or when it runs out
+  with its last credits held. It pays for that hold only: other sends spend past it. When the hold is
+  settled for less or given back, `CreditLedger::letGo` lapses, in the same transaction, whatever the
+  month no longer allows: `included_credit_grants.kept_amount`, Free's allowance for a plan that
+  ended and 0 for a month that did. With 100 of 3,000 spent and four held, a release leaves nothing;
+  with 48 spent, it leaves two. A month whose hold a pack covers when it runs out keeps nothing.
+  A forecast that counts holds as given back first (a crew member changing number) leaves out what
+  would lapse with them.
+- **A paid plan that starts from Free** (a checkout Paddle confirms, or a contract's first day) starts
+  a month of its own then: `IncludedCredits::planStarted`, in the transaction that starts the plan,
+  lapses what the open month had free, gives the plan's whole monthly allowance from the
+  subscription's plans version and releases what waits for credits (sc-220349). What pending sends
+  hold stays in the old month, which pays for them. A trial, a renewal and a change between paid
+  plans start none. A contract signed after another ended can start at the moment Free's month did:
+  it takes that month's row over, so its `included` line is `included/<grant>/<id>`.
 - **Packs** are the catalogue's `unit_costs.packs`, smallest first, each priced in every
   currency the catalogue sells in. `GET /billing/credits` gives them with the account's currency
   (none where plans are not sold and the plan is Free). `POST /billing/credit-packs` opens
@@ -362,6 +392,44 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
   attempt forward to when it was held, so the worker, which takes the oldest attempt first,
   sends them in that order. `GET /api/events/{event}/messages/waiting` lists an event's, and a
   send's answer counts what it held (`held`: texts, WhatsApp messages and guests).
+
+## Built, sc-201663: a pack's payment refunded, reversed or reinstated
+
+- **Every adjustment Paddle confirms on a pack's transaction** is a `credit_pack_adjustments` row
+  with its outcome: approved refunds, whoever asked, chargebacks and their early warnings (Paddle
+  returns the money for both), and the reinstatement of either. The transaction is read for the
+  price paid; both totals include tax. Pending and declined ones, and a plan's, leave no row.
+- **What they cover** (`PackCover`) is worked out again over all of them each time: the share of the
+  price returned, of the pack's credits, rounded down once and never more than the pack. A refund
+  and a reversal can return the same money, so they add up only when Paddle's record puts them on
+  different lines of the payment (`items.item_id`, kept as `line_refs`). Otherwise the larger counts
+  and `credit_pack_purchases.overlap_unclear` marks the pack for reconciliation. A pack is sold as one
+  line, so today that is every pack with both, unless one of them returns it all. The transaction's
+  `details.adjusted_totals` proves nothing: it can count the same money twice. A later delivery that
+  names separate lines takes the rest, once. An adjustment's `type` counts for nothing: Paddle's
+  `full` can mean what was left. Paddle undoes a reversal twice, by the original's status and by a
+  new adjustment that names no original, so the larger of the two counts.
+- **What is unspent of a pack** (`PackReplay`) is read off the account's ledger from its first
+  line: a send spends included credits, then the oldest pack, then what support gave. Only the
+  increase in what is covered is taken, never more than is unspent, so nothing is owed later.
+- **The lines** are `refunded` or `reversed` (`pack/<transaction>/<adjustment>`), and `restored`
+  for a reinstated payment: what its reversal took, less what a refund still covers.
+- **Holds.** A message handed to its channel, and an assistant draft under way, keep their credits.
+  A message not yet handed over loses its hold when the balance no longer covers it, the last set
+  aside first (`usage_reservations.unfunded_at`), and waits for credits like any other; a type that
+  never waits, such as a clock-out reminder, is Not sent at once. The hand-off and the taking back
+  both hold the account's row, so one goes first.
+- **A cue text** has its credits set aside when its owner turns texts on, days before it goes. One
+  that loses them goes by its cue, not by the event (`SetAsideBeforeInterface`): it keeps up with a
+  start that moves or runs late, and is too late once the cue has started, been skipped or changed
+  hands. `CueTextRun`, every minute, sets it aside again as soon as the balance covers it, the
+  soonest cue first, and it then goes at its usual time.
+  The cue page says `waiting` meanwhile. From its usual time it is in `messages/waiting` and the
+  event's count too, by the cue owner's name and the cue's title. The guest replies email counts
+  guests only.
+- **Reconciliation.** `outcome` is `unmatched` for a transaction with no purchase, `incomparable`
+  for another currency, and `account_closed` where the original account closed, with `unrecovered`
+  the credits out of reach. Each is logged as an error, and no other account is touched.
 
 ## Built, sc-3944: one account pays for several organisations
 
@@ -410,3 +478,81 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
   staff once to refund it by hand.
 - `app:billing:reconcile` passes it as any term over a subscription Paddle cancelled (sc-147457);
   until Paddle confirms the cancel, it is still a difference.
+
+## Built, sc-202823: a consumer's immediate cancellation
+
+- A case in `support_cancellations` follows one Solo or Agency payment whose buyer cancelled by
+  message, to Soirely or to Paddle. Its `record` holds what staff entered; whether it is open, its
+  dates and what is still outstanding are worked out on every read by `CancellationBook`. The web
+  shows that answer and holds none of the rules.
+- Recording, correcting or closing a case asks Paddle for nothing. The refund is still the one on
+  the payment, and on a payment with an open case it must say whether it is for that case
+  (`payment_refunds.cancellation_id`).
+- `payment_adjustments` and `subscription_ends` keep what Paddle's webhooks say as it arrives,
+  because either can come before the case. When they contradict a closed case, it opens again. An
+  end is kept from the first event that says `canceled`, before it is applied, because applying it
+  clears the scheduled plan that tells a move to Free from an end made for the request.
+- `notice_evidence` holds what shows when the buyer got the cancellation notice, per payment and
+  with or without a case. An entry is corrected by a later one and never changed. From it
+  `NoticeReading` answers the last day to cancel, which decides whether a case may close as late.
+- What Paddle may keep of a payment is nothing unless it was taken on or after
+  `app.retained_share_from`, the first day Paddle's written confirmation covers. That is empty
+  until Legal records it on sc-134204, so until then every refund is due in full.
+- An organisation's cases change one writer at a time, under a lock taken after the payment's.
+
+## Built, sc-201662: how long the immediate cancellation route shows
+
+- `CancellationRouteResolver` answers the plan card's `immediateCancellation`: a last day with its
+  zone, `undated`, or null once it has passed. `QualifyingPayments` picks what it counts from: the
+  payment that started the subscription, a move to yearly, and each UK yearly renewal. Each has a
+  window of its own, from the country and zone kept on that payment and its `notice_evidence`, so a
+  buyer who started in France and renews yearly in the UK gets the UK window. In the EU and EEA a
+  move to yearly takes the first purchase's place.
+- Anything not established keeps the route undated: a payment recorded before those were kept, a
+  first payment never received, a report of a later day, a notice not shown to be on time outside
+  the UK, EU and EEA, or a move to yearly outside the EU and EEA with no UK yearly renewal since.
+  So does a UK yearly plan whose current period no payment held covers, since its renewal has not
+  reached us. The last day shows only when the newest window is the last to end.
+- In the UK a notice not shown to be on time keeps the route, undated, to the last London day of the
+  12 months beginning on the 14th day. A late notice counts its own day as day 1. Support's
+  `NoticeReading` keeps the same calendar.
+- In a country with several time zones the end is worked out in each and the last one stands, since
+  one purchase can fall on two dates.
+- An EU or EEA purchase never gives a date. When its window ends, `invoices.cancellation_window` keeps
+  what the end was worked out from.
+- `app.notice_coverage` is empty until Legal records Paddle's general process on sc-134204, so an
+  EU or EEA purchase with no evidence of its own runs to the outside limit.
+
+## Built, sc-220506: a plan bought while read-only
+
+- An organisation on Free can still be read-only from an ended contract's overdue invoice. A plan
+  it buys is active once Soirely holds both the subscription and a payment of that same
+  subscription, in either order: `ProviderStates::apply()` reads the invoice list for a payment
+  taken since `read_only_since`, and `paid()` covers the payment arriving second. A completed
+  payment holds the subscription's row, so the two handled at once never miss each other.
+- Once Paddle bills the organisation, the old contract's invoices no longer set its standing or
+  its banner (`ContractStanding`). The invoice stays owed and listed, and its emails still go
+  every 7 days, without the read-only words or the day-31 email (sc-220552). A contract still to
+  start keeps the warning: its invoice restricts from its first day, or day 31 if later.
+- A plan whose first payment is unconfirmed leaves the organisation read-only and the emails
+  saying so (sc-220799, below).
+- `app:billing:end-read-only` asks Paddle for a payment since `read_only_since` before anything
+  else, on any day of the 30. With one, the organisation takes the standing Paddle holds and
+  nothing is cancelled; when Paddle cannot be read, nothing is cancelled that night.
+
+## Built, sc-220799: a purchase waits beside Free for its payment
+
+- A plan bought while Free is read-only does not start with Paddle's subscription event. The
+  subscription links to it (`external_ref`) and keeps what Paddle said in `unconfirmed_purchase`;
+  its plan, source, status, period and credits stay Free's. The contract's invoices therefore still
+  set the standing, and paying the last overdue one restores access on Free.
+- The purchase's own payment starts it: plan, price, period and the month of credits, in one
+  transaction. That holds whether or not the invoice was paid first.
+- When Paddle ends it, the purchase is forgotten and the organisation stays as its invoices leave
+  it. `app:billing:end-read-only` asks Paddle about each held purchase nightly, starts one that was
+  paid, and cancels one unpaid for the plan's read-only days counted from the day it was bought.
+- While one is held, a second checkout, a trial, Pay separately and `app:set-plan` are refused. A
+  join waits (`due_at` null) as a past-due one does, and is carried out at the next run if the
+  purchase ends unpaid. `app:billing:reconcile` passes a held purchase unless Paddle has ended it,
+  which it reports and `app:billing:end-read-only` then forgets.
+  A contract's term that starts over it cancels it as it would a card subscription (sc-170199).

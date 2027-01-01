@@ -175,6 +175,48 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Placement à partir d’une liste** (sc-214825). Le titre du conflit reprend la
+  première phrase du détail, « Le plan de table a changé depuis la vérification
+  de la liste. ». Le détail confirme « Personne n’a été placé. ». La limite à
+  l’enregistrement inclut les accompagnants. La lecture de la liste a sa propre
+  limite de noms collés.
+  Dans la vérification, on écarte des lignes et on place les invités. « Ne vient
+  pas » reprend le libellé de la réponse. Si l’enregistrement reste incertain,
+  le message conserve les choix et précise que réessayer ne crée pas de doublon.
+
+- **Déroulé sur tablette** (sc-211374). Les confirmations reprennent le titre
+  complet entre guillemets, puis « a commencé » ou « a pris fin ». Ces verbes
+  conviennent quel que soit le genre du titre. « À » vaut pour toutes les heures.
+
+- **Vérification de l’enregistrement sur la fiche cuisine** (sc-209123).
+  Utilisez « Vérifier à nouveau » pour consulter l’état de la copie. L’écran et
+  l’API confirment le même résultat par « Cette copie n’a pas été enregistrée »,
+  même si une autre copie a été remise à la cuisine.
+
+- **Vérifier le partage des tables** (sc-209491). Le bouton indique « Vérifier l’état »,
+  puis « Vérification… ». Les deux avis laissent ouverte la possibilité que les tables
+  soient partagées avec les invités. Quand l’arrêt a échoué, le message invite à vérifier
+  la connexion et à réessayer.
+
+- **Carte d’invitation et image de couverture** (sc-204385). Utilisez « carte d’invitation » pour
+  l’image que l’invité ouvre et « Image de couverture » pour la rubrique. L’interrupteur, la ligne
+  de couverture et le journal d’audit reprennent « Les invités peuvent ouvrir l’image entière ».
+
+- **Nombre d’invités joignables par SMS** (sc-204303, `web|mobile:eventMessages.smsReaches_*`).
+  « Les SMS touchent {{count, number}} invité sur {{total, number}} » pour `one` (0 et 1),
+  « invités » pour `other` et « d’invités » pour `many`.
+
+- **Destinations sans SMS** (sc-203179). « SMS indisponibles ({{country}}) »,
+  avec le nom du pays tel qu’il apparaît dans le sélecteur. Ajoutez le code de
+  l’opérateur dans la même parenthèse. Sans pays ni code, le web, l’application
+  et l’API affichent « SMS indisponibles pour cette destination ».
+
+- **sc-202222.** Les trois refus par pays donnent le nom du pays entre parenthèses, par
+  exemple « (États-Unis) » ou « (Nigéria) ». Pour passer l’étape, le bouton dit « Continuer
+  sans numéro ».
+
+- **Politique de remboursement** (sc-202262, `web:legal.refund`). Reprenez le même intitulé dans le lien de pied de page, le titre de la page et celui de l’onglet. « Contact » ouvre un e-mail à l’assistance. La navigation du pied de la page d’accueil s’annonce comme « Mentions légales et état du service ».
+
 - **sc-190946.** Utilisez « offre de lancement » et « tarif standard ». Dans les consignes, citez le champ « Remise, % » et conservez « Founding customer », le motif exact à saisir.
 
 - **Suivi d’un changement envoyé** (sc-198316, `web|mobile:tellGuests.chip*`). La ligne de suivi et le formulaire indiquent le même groupe d’origine à côté de « À ». Le nombre indique combien de destinataires sont encore sur la liste et disparaît s’il est nul.
@@ -257,7 +299,7 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 - **8 déc. 2026. Le briefing par SMS** (sc-4286 pour sc-95657, `web|mobile:briefing.send*|held|sentTo|…`, `messages:staff.briefing_text*`). « Send again » est « Renvoyer » ; « Send to N changed », « Envoyer à N avec changements », sans accord. Held est « SMS retenu faute de crédits », comme pour le lien. Le SMS dit « Votre briefing… », en GSM-7, espaces ordinaires avant le deux-points.
 - **8 déc. 2026. Ce que les crédits ont payé** (sc-134178 pour sc-134121, `web:planAndBilling.usageLines.*`). Chaque ligne sous SMS et WhatsApp est un nom sans chiffre ni deux-points : le nombre s’affiche à part. « Messages aux invités », « Rappels de réponse », « Liens de consignes », « Lien du personnel », « Briefing du personnel » et « Autres ».
 - **6 déc. 2026. Crédits, packs et ce qui attend des crédits** (sc-132784 pour sc-3932, `web|mobile:eventMessages.held.*`, `web:planAndBilling.packs.*`, `billing.pack_not_priced|packs_not_sold_here`). Les messages retenus sont « en attente de crédits » et l’e-mail « a été envoyé » ; l’ordre est « l’ordre où ils ont été retenus », comme Retenu. Les crédits achetés « n’expirent jamais » ; les crédits inclus « ne sont pas reportés » au renouvellement. Les packs comptent des crédits : `_many` prend « de ». Le solde annoncé est « Vous avez maintenant {n} crédit(s) ». Les lignes « SMS · n » et « WhatsApp · n » ne changent pas (`same-as-english.json`).
-- **6 déc. 2026. L’attente d’une seule personne** (sc-129780, `web:eventMessages.smsWaits_one|bothWaits_one|whatsAppWaits_one`). Pour une personne, la ligne finit par « heure locale de cette personne » ; « heure locale de chacune » reste à `_many` et `_other`.
+- **6 déc. 2026. L’attente d’une seule personne** (sc-129780, sc-205117, `web|mobile:eventMessages.smsWaits_one|bothWaits_one|whatsAppWaits_one`). Pour une personne, la ligne finit par « heure locale de cette personne » ; « heure locale de chacune » reste à `_many` et `_other`.
 - **5 déc. 2026. Quand redemander à un invité « À confirmer »** (sc-126575 pour sc-1363, `web:guest.askAgain.*`, `web|mobile:guestList.*AskedAgain*`, `audit.*ask_again*|askAgain`). Ask again se dit **reposer la question** à l’invité ; son option est « Ne plus me demander », la même sur la page et dans le journal d’audit. Dans la liste de l’hôte, **nouvelle demande**, pour ne rien accorder.
 - **3 déc. 2026. « n sur n » ne se coupe pas** (sc-124136, `web:events.tile*Shown`, `mobile:eventsScreen.tile*Shown`). Une espace insécable (U+00A0) de chaque côté de « sur » dans la ligne Shown : sur un téléphone, le décompte reste entier.
 - **3 déc. 2026. Le décompte des personnes qui n’ont pas répondu** (sc-123847, `web|mobile:guestList.havent_*`). « {{count}} personne sans réponse », « {{count}} personnes sans réponse », « {{count}} de personnes sans réponse ». Le français compte 0 comme un singulier, et « 0 personne n’a pas répondu » se lisait comme une double négation.
@@ -278,7 +320,7 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 - **1 déc. 2026. Forfait et facturation : votre forfait, l’utilisation sur la période, les crédits et les cartes qui ne se chargent pas** (sc-114679 pour sc-3934 et sc-3931, `web:settings.sectionPlanAndBilling`, `web:planAndBilling.*` sauf la carte Moyen de paiement, `messagesCounts:usage_warning.email.open`). La page est **Forfait et facturation**, avec sa majuscule de nom dans le lien de l’e-mail (« Ouvrir Forfait et facturation ») et dans `didNotLoad.page`. Les lignes reprennent les noms de `limitReached` et des avertissements d’utilisation : **Événements publiés**, **Places d’équipe**, **Brouillons de l’assistant**, ce que comprend le forfait est **inclus**. Chaque chiffre est un libellé et un décompte (« Événements publiés : 3 sur 5 »), comme `limitReached.figure`, pour que rien ne s’accorde avec l’un ou l’autre nombre ; la ligne des personnes dit « 120 sur 150 personnes », le pluriel suivant le plafond. Les règles ne s’accordent pas avec la ligne : « Plus aucun ajout une fois la limite atteinte », « Vous prévient, puis utilise des crédits », « Attend si les crédits sont épuisés », « Vous prévient, sans jamais facturer ». Une ligne à sa limite affiche « Limite atteinte » (limite stricte) ou « Utilisé à 100 % » (qui continue en crédits ou ne fait que prévenir), espace fine insécable avant %. Sans plafond, « Sans limite », jamais « Illimité », qui s’accorderait. Une partie de SMS est un **segment**, comme `eventMessages.smsParts_*`. Le lien de l’e-mail, `usage_warning.email.open`, reste en anglais pour l’instant : `UsageWarningTest.php` épingle « Open Plan and billing » en français ; « Ouvrir Forfait et facturation » attend que [dev] déplace le test (sc-3931). Free est « Gratuit », comme `audit.value.free` ; Enterprise, SMS et WhatsApp ne se traduisent pas (`same-as-english.json`).
 - **1 déc. 2026. La carte Moyen de paiement de Forfait et facturation** (sc-28735 pour sc-3934 et sc-3933, `web:planAndBilling.paymentMethod|update|updateName|card|cardNoBrand|cardNote|notOpened|notOpenedLine|noMethod|invoice|didNotLoad.method`). Payment method est **Moyen de paiement**, jamais « méthode ». Une carte est « {{brand}} se terminant par {{last4}} · Expire fin {{expiry}} » : « fin » dit qu’elle vaut jusqu’au dernier jour du mois, comme sur la carte elle-même ; sans marque, « Carte se terminant par … ». `{{expiry}}` est « 03/2030 » dans toutes les langues. Le bouton est **Modifier**, nommé « Modifier le moyen de paiement » pour un lecteur d’écran. Le prestataire est « notre prestataire de paiement ». Plan reste **forfait**, comme dans `limitReached`. Depuis la QA de sc-28735 (#115566), U+00A0 entre `{{last4}}` et « · » dans `card` et `cardNoBrand`, pour qu’à 375 la ligne se coupe après le point, jamais avant.
 - **30 nov. 2026. Activer les notifications push dans Paramètres › Notifications, sur un appareil jamais sollicité** (sc-113227, `mobile:notificationSettings.pushNotAsked|turnOnPush`). Fixé sur la story elle-même (#113281, #113282), repris mot pour mot par dev3. La phrase garde la seconde moitié de `pushBlocked` : « elles ne vous parviendront pas ici », avec une espace insécable (U+00A0) avant les deux-points, que la démo n’a pas. L’étape est **Activer les notifications push**, le `pushAsk.title` de la cloche sans point d’interrogation, pour que l’action porte un seul nom partout. Elle passe sur deux lignes sur l’iPhone SE, comme le dessine l’artboard : c’est attendu. Rien de plus court ne garde à la fois « activer » et « push » sans jargon.
-- **30 nov. 2026. WhatsApp dans Nouveau message, la vérification et Qui l’a reçu** (sc-113242 pour sc-110578, `web:eventMessages.whatsAppReaches|stoppedWhatsAppCount_*|notAgreedWhatsApp_*|bothWaits_*|whatsAppWaits_*|whatsAppHeld_*|whatsAppUse_*|textsAndWhatsAppUse_*|whatsAppTemplate|hasNotAgreedWhatsApp|stoppedWhatsApp|stateRead|stateFailed`, `mobile:eventMessages.stateRead`). Chaque ligne suit sa sœur SMS : « a arrêté les messages WhatsApp » (et non « a arrêté WhatsApp », qui se lirait comme ne plus utiliser l’application), « restera en attente de crédits », « heure locale de chacune ». La ligne de portée est « WhatsApp touche 12 sur 142 », sans « invités » : la clé n’a pas de pluriel, et « 1 invités » serait faux (`smsReaches`, « {{count}} invités sur », a ce défaut à 1). Un message est un « message WhatsApp », sans « de » ; avec les SMS, « les SMS et messages WhatsApp ». « N’a pas donné son accord pour WhatsApp » reprend `guestList.whatsAppNotAgreed`. Les lignes de crédits comptent des crédits, pas des messages : le sujet reste au pluriel à 0 et 1. Le modèle de Meta est « le modèle approuvé ». États de l’accusé : « Lu » et « Échec ». Les puces `whatsApp` et `byWhatsApp` restent « WhatsApp » (`same-as-english.json`).
+- **30 nov. 2026. WhatsApp dans Nouveau message, la vérification et Qui l’a reçu** (sc-113242 pour sc-110578, `web:eventMessages.whatsAppReaches|stoppedWhatsAppCount_*|notAgreedWhatsApp_*|bothWaits_*|whatsAppWaits_*|whatsAppHeld_*|whatsAppUse_*|textsAndWhatsAppUse_*|whatsAppTemplate|hasNotAgreedWhatsApp|stoppedWhatsApp|stateRead|stateFailed`, `mobile:eventMessages.stateRead`). Chaque ligne suit sa sœur SMS : « a arrêté les messages WhatsApp » (et non « a arrêté WhatsApp », qui se lirait comme ne plus utiliser l’application), « restera en attente de crédits », « heure locale de chacune ». La ligne de portée est « WhatsApp touche 12 sur 142 », sans « invités » : la clé n’a pas de pluriel, et « 1 invités » serait faux. Un message est un « message WhatsApp », sans « de » ; avec les SMS, « les SMS et messages WhatsApp ». « N’a pas donné son accord pour WhatsApp » reprend `guestList.whatsAppNotAgreed`. Les lignes de crédits comptent des crédits, pas des messages : le sujet reste au pluriel à 0 et 1. Le modèle de Meta est « le modèle approuvé ». États de l’accusé : « Lu » et « Échec ». Les puces `whatsApp` et `byWhatsApp` restent « WhatsApp » (`same-as-english.json`).
 - **30 nov. 2026. Pourquoi un SMS n’a pas atteint un invité, dans « Qui l’a reçu » de l’app** (sc-112233 pour sc-105367 et sc-3946, `mobile:eventMessages.stoppedTexts|smsNumberNotInUse|smsNumberCannotReceiveTexts|smsPhoneOff|smsBlockedByNetwork|smsNoReasonGiven|smsNoReasonGivenCode`, et les mêmes `web:eventMessages.sms*` de #4652). Le motif s’affiche sous « SMS · Échec », sans point final, dans les mots que les opérateurs français font entendre : « Numéro non attribué », « Numéro incompatible avec les SMS », « Téléphone éteint ou hors réseau ». L’app dit exactement ce que dit le web (entrée de sc-4156) ; si l’un change, l’autre aussi. Ce qui s’accorde s’accorde avec le SMS, jamais avec la personne : « Bloqué par son opérateur ». `{{code}}` est le code de l’opérateur, toujours à la fin et entre parenthèses. L’invité qui a répondu STOP « A arrêté les SMS », comme `web:eventMessages.stoppedTexts_one`. Le web et l’app disent la même chose pour chaque état. « SMS » de l’app est dans `same-as-english.json`.
 - **30 nov. 2026. WhatsApp au lieu des SMS dans la vérification** (sc-4156 pour sc-3954, `web:eventMessages.insteadOfSms_*`). Compte des invités, comme `noMobile` : « 3 par WhatsApp plutôt que par SMS », sans participe qui s’accorde ; `_many` prend « d’invités » (« 1 000 000 d’invités par WhatsApp plutôt que par SMS »). `smsOff_*` (PR #4719) compte aussi des invités : « Les SMS étant désactivés, impossible de prévenir 3 invités de plus. », comme `cantBeTold` ; `smsIsOff`, qui clôt les motifs de la liste, est « SMS désactivés ».
 - **30 nov. 2026. Accepter WhatsApp : la case et l’interrupteur de l’invité, et l’accord saisi par l’hôte** (sc-111972 pour sc-3950, `web:guest.whatsAppBox|whatsAppHint`, `web:yourMessages.whatsAppUpdates`, `web|mobile:guestList.whatsApp*`). L’invité **donne son accord** pour WhatsApp et l’hôte le **saisit**, comme une réponse ; jamais « consentement » ni « s’abonner ». La case est « Recevoir les actualités sur WhatsApp ». {{organisation}} ne suivant jamais « de », « au nom de » est exclu : la ligne en fait le sujet, « {{organisation}} vous les envoie via Soirely. », et sous l’interrupteur « Sur WhatsApp, {{organisation}} vous envoie ses actualités via Soirely. ». **STOP** reste en anglais et en capitales, c’est le mot à répondre : « Répondez STOP à tout moment pour ne plus les recevoir. ». Tout s’accorde avec **l’accord**, jamais avec la personne : « N’a pas donné son accord pour WhatsApp », « Accord pour WhatsApp donné le {{date}} », « Accord pour WhatsApp donné en personne, saisi par {{name}} le {{date}} » (« par téléphone », « par écrit »). Le bouton est « La personne invitée a donné son accord pour WhatsApp », comme `onlyTheGuest` ; le titre, « Accord pour WhatsApp » ; la question, « Comment l’accord a-t-il été donné ? », et le refus, « Choisissez comment l’accord a été donné. ». Les puces sont « En personne », « Par téléphone », « Par écrit », toutes avec leur préposition (`whatsAppHowChip.byPhone` disait « Téléphone »). « L’accord apparaîtra comme saisi par vous » : rien n’est saisi avant Enregistrer. « WhatsApp », libellé de la ligne, est dans `same-as-english.json`.
@@ -1137,6 +1179,9 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 - **Le bandeau hors ligne** (sc-22586) : « Hors ligne · mis à jour à {{time}} », et « … le {{day}}
   à {{time}} » quand le chargement date d’un autre jour. « Mis à jour » dit de quand date ce qui
   s’affiche, plutôt que de calquer « as of ». Pendant la nouvelle tentative, « Actualisation… ».
+- **Les arrivées enregistrées hors ligne** (sc-205740, `mobile:checkIn.unsynced_*`). L’avertissement
+  reprend le terme du bandeau du scanner « Hors ligne depuis {{time}} ». La forme `many` prend
+  « d’arrivées ».
 - **Le cadre des pages hors session** (sc-29037) : « New to Soirely? » est « Pas encore de
   compte ? », avant « Créer un compte » ; « Nouveau sur Soirely ? » s’accorde avec un genre.
   « © {{year}} Soirely » reste identique à l’anglais. Le bouton de langue se lit « Langue : {{language}} ».
@@ -1243,3 +1288,45 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 - **18 déc. 2026. Reprendre une modification après un effacement** (sc-189520).
   Les données d’un accompagnant sont effacées et sa place compte toujours dans le total.
   Les modifications en attente restent « dans le formulaire » jusqu’au clic sur « Enregistrer ».
+- **Résiliations en Facturation** (sc-204965). L’acheteur envoie une « demande de résiliation ».
+  L’« accusé de réception » confirme son arrivée. L’assistance « transmet la demande » à Paddle,
+  qui met fin à l’abonnement et confirme les remboursements. Le « justificatif de l’avis »
+  documente la réception de l’avis et la date limite de résiliation. Pour un délai prolongé,
+  employer « date limite plus tardive » dans le justificatif et sa conclusion. Faire suivre
+  le libellé d’un deux-points et de la date.
+
+- **25 déc. 2026. Reprendre un programme antérieur** (sc-207077). L’**événement d’origine**
+  est celui que l’organisateur choisit. Dans l’aperçu, distinguer la **durée prévue** de la
+  **durée réelle**. L’avis de conflit mentionne le nouvel aperçu lorsqu’il est disponible.
+
+- **Suppression des données du personnel après un événement** (sc-206833).
+  Utilisez « Les données du personnel ont été supprimées » dans la fiche web et dans
+  l’application. Dans le Budget partagé, indiquez ce que les montants excluent.
+  Dans les consignes d’exportation des paramètres et des e-mails, utilisez
+  « dossiers du personnel » pour les documents à conserver. Après l’ajout
+  d’un lieu à un événement dont les données du personnel ont été supprimées,
+  affichez « Lieu {{name}} ajouté. ».
+
+- **Rapport de service après la suppression des données du personnel** (sc-207793).
+  Dans les paramètres et l’e-mail, indiquez le chemin Aperçu › Comment s’est
+  passé le service › Télécharger le CSV. En l’absence de rapport, précisez que
+  les noms du personnel seront tout de même supprimés. Si le nom de la personne
+  qui portait le plateau est absent, utilisez « Le plateau est en pause ».
+  Dans l’historique, utilisez « Quelqu’un » si le nom ne peut pas être affiché.
+
+- **Suppression d’un compte** (sc-207050). Employez « suppression définitive »
+  pour la fin du délai de restauration, « sous forme codée » pour les
+  coordonnées conservées afin de bloquer les envois, et « Avis de confidentialité »
+  pour le lien vers la notice. Dans la confirmation et l’e-mail, nommez le
+  « journal de sécurité » pour désigner la trace des actions dans Soirely.
+
+- **Coller une liste du personnel** (sc-210740). L’affectation commune s’intitule
+  « Fonction et service pour tous ». Pour le téléphone, utilisez « indicatif ».
+  Si la liste du personnel a changé, confirmez que personne n’a été ajouté.
+  Si la connexion a été coupée, invitez à cliquer de nouveau sur « Ajouter »
+  sans rien modifier.
+
+- **Proposer une disposition à partir d’un plan de salle** (sc-219893). Le « plan de
+  salle » est le document envoyé. La « proposition » contient des tables et des éléments
+  de la salle. « Rétablir » remet un élément écarté dans la proposition. Le « décompte »
+  désigne l’utilisation d’un brouillon inclus ou de crédits de l’assistant.

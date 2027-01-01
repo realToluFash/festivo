@@ -35,7 +35,7 @@ import {
 import type { TFunction } from 'i18next';
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useSearchParams } from 'react-router';
+import { Link, useLocation, useSearchParams } from 'react-router';
 
 import { api } from '../../../api.ts';
 import {
@@ -75,14 +75,41 @@ const RETRY_MS = 15_000;
 type Load = { kind: 'loading' } | { kind: 'failed' } | { kind: 'loaded'; schedule: Schedule };
 
 /** The Schedule's address while the event is happening opens Run of show (sc-3895); `?view=schedule` keeps the Schedule. */
-export function ScheduleOrNight({ event }: { event: OrganisationEvent }) {
+export function ScheduleOrNight({
+  event,
+  onReread,
+}: {
+  event: OrganisationEvent;
+  onReread: (event: OrganisationEvent, tag: string) => void;
+}) {
   const [params] = useSearchParams();
+  const { key: visit } = useLocation();
+  const [keptOn, setKeptOn] = useState<string | null>(null);
   const now = useServerNow();
   const loadedAt = useLoadedAt(event);
-  const happening = shownPhase(event, loadedAt, now) === 'happening_now';
+  const phase = shownPhase(event, loadedAt, now);
 
-  if (!happening) return <ScheduleArea event={event} />;
-  if (params.get('view') === 'schedule') return <ScheduleArea event={event} night />;
+  const [was, setWas] = useState({ event, loadedAt, phase });
+
+  if (was.event !== event || was.phase !== phase) {
+    setWas({ event, loadedAt, phase });
+
+    // A colleague's change that sets the event happening keeps an open Schedule, or a form open on it would be lost (sc-215890). The start passing still opens Run of show, even when a read brings it before this page's clock ticks.
+    const startPassed = shownPhase(was.event, was.loadedAt, loadedAt) === 'happening_now';
+    if (
+      was.event !== event &&
+      was.event.id === event.id &&
+      was.phase !== 'happening_now' &&
+      phase === 'happening_now' &&
+      !startPassed
+    )
+      setKeptOn(visit);
+  }
+
+  if (phase !== 'happening_now')
+    return <ScheduleArea event={event} loadedAt={loadedAt} onReread={onReread} />;
+  if (params.get('view') === 'schedule' || keptOn === visit)
+    return <ScheduleArea event={event} loadedAt={loadedAt} onReread={onReread} night />;
 
   return <NightArea event={event} />;
 }

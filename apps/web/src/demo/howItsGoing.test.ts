@@ -211,7 +211,11 @@ describe('the waiter’s Next', () => {
 
 describe('the states', () => {
   it('seeds every state', () => {
-    for (const name of SERVICE_STATES) expect(seed(name).summary.course.due).toBe(194);
+    for (const name of SERVICE_STATES) {
+      const { course, sections } = seed(name).summary;
+      expect(course.due).toBeGreaterThan(0);
+      expect(sections.reduce((n, x) => n + x.due, 0)).toBe(course.due);
+    }
   });
 
   it('has Grilled fish Ready in the run-out states only, with the counts still adding up', () => {

@@ -1,5 +1,7 @@
-import type { Plan, SubscriptionStatus } from './client.ts';
+import type { SubscriptionStatus } from './client.ts';
 import { type CreditLine, creditLinesOf } from './planAndBilling.ts';
+import { PLANS, type Plan } from './planChange.ts';
+import { type SupportNotice, asSupportNotice } from './supportCancellations.ts';
 import { type InvoiceStatus, invoiceStatusOf } from './taxAndInvoices.ts';
 
 /** sc-3952: an organisation's billing as support sees it, one read per card (SupportBillingController). */
@@ -87,6 +89,9 @@ export interface SupportInvoice {
   refunded: number;
   /** The refund in flight, or the last one Paddle rejected or never made; null when neither. */
   refund: { id: string; status: SupportRefundStatus; amount: number } | null;
+  /** The open cancellation this payment is on, which a refund says it is for or not (sc-202823). */
+  cancellationId: string | null;
+  notice: SupportNotice | null;
 }
 
 /** A refund above USD 100, waiting for a second agent; `mine` when the signed-in agent asked it. */
@@ -200,7 +205,6 @@ function shapeError(card: SupportBillingCard | 'organisation'): Error {
   );
 }
 
-const PLANS: readonly Plan[] = ['free', 'enterprise'];
 const STATUSES: readonly SubscriptionStatus[] = ['active', 'past_due', 'read_only', 'cancelled'];
 const SOURCES: readonly SubscriptionSourceName[] = [
   'paddle',
@@ -395,6 +399,8 @@ export function asSupportInvoices(raw: unknown): SupportInvoices {
         status: invoiceStatusOf(invoice.status),
         refunded: count(invoice.refunded) ?? 0,
         refund: refundOf(invoice.refund),
+        cancellationId: text(invoice.cancellationId),
+        notice: asSupportNotice(invoice.notice),
       },
     ];
   });

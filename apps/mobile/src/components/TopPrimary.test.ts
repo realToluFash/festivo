@@ -15,7 +15,7 @@ describe('the title row’s pills at the largest text sizes (sc-67659)', () => {
 
   it('chooses the words or the round + from the growing pill it draws, measured on one line', () => {
     expect(primary).toMatch(
-      /<Pill label=\{label\} glyph="plus" height=\{tokens\.sizeHit\} full=\{false\} grows \/>/u,
+      /<Pill\s+label=\{label\}\s+glyph="plus"\s+height=\{tokens\.sizeHit\}\s+full=\{false\}\s+grows\s+focusable=\{false\}\s+\/>/u,
     );
     expect(primary).toMatch(/measure: \{[^}]*width: 10000,/u);
   });

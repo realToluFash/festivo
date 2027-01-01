@@ -10,6 +10,7 @@ export interface Person {
   id: string;
   name: string;
   companion: boolean;
+  erased: boolean;
   /** Their seat or "No seat yet", under the name; null on an event nobody is seated on (sc-60684). */
   seat: string | null;
   line: string;
@@ -49,6 +50,7 @@ export function peopleOf(
       id: guest.id,
       name: guest.fullName,
       companion: false,
+      erased: guest.erased === true,
       seat: doorSeatLine(t, checkIn, guest.seat),
       line: hostLine,
       mark: guest.arrival != null ? 'arrived' : markOf(guest.reply),
@@ -58,6 +60,7 @@ export function peopleOf(
       id: one.id,
       name: companionShown(t, guest.fullName, names, at),
       companion: true,
+      erased: one.erased === true,
       seat: doorSeatLine(t, checkIn, one.seat),
       line:
         one.arrival != null

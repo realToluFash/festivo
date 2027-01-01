@@ -71,6 +71,7 @@ export type NotSentReason =
   | 'too_late'
   | 'stopped_after_24h'
   | 'messages_stopped'
+  | 'sms_destination_unavailable'
   | 'no_country_price'
   | 'no_credits'
   | SmsFailureReason;
@@ -139,7 +140,13 @@ export type { GuestMessageState } from '@soirely/domain';
 export interface GuestMessageRow extends GuestMessageSummary {
   /** The guests it went to, each once however many ways. */
   deliveries: number;
+  /** The Idempotency-Key it was sent with, on the reader's own sends (sc-203546). */
+  attempt?: string;
 }
+
+/** What became of a send whose answer was lost (sc-203546): `refused` means it was never accepted and no longer can be; `unknown`, no message found included, that it still might. */
+export type GuestMessageAttempt =
+  { state: 'accepted'; message: GuestMessageDetails } | { state: 'refused' } | { state: 'unknown' };
 
 export interface GuestMessageDelivery {
   recovery?: boolean;
@@ -148,7 +155,9 @@ export interface GuestMessageDelivery {
   channel: 'email' | 'sms' | 'whatsapp';
   state: DeliveryState;
   reason: NotSentReason | null;
+  country?: string | null;
   lackedPhone?: boolean;
+  lacksEmail?: boolean;
   /** Why a queued text or WhatsApp message waits: its credits do not cover it yet (sc-3946). On one too late, that it waited for credits (sc-4329). */
   held?: 'credits' | null;
   /** A queued text or WhatsApp message the credits cover, waiting for 09:00 the guest's time (sc-112821). */
@@ -161,6 +170,8 @@ export interface GuestMessageDelivery {
 }
 
 export interface GuestMessageDetails extends GuestMessageSummary {
+  /** Of `channels`, those a sent message says it told people by: one whose notices waited for credits only once one of the first send's was handed over (sc-203693). */
+  toldBy?: GuestMessageChannel[];
   /** Recipients still on the guest list for the conversation's sent first message. */
   followUpRecipients?: number | null;
   message: string;
@@ -248,13 +259,18 @@ export interface GuestMessageCheck {
     guestId: string;
     name: string;
     reason: NotSentReason | null;
-    reasons: { channel: GuestMessageChannel; reason: NotSentReason }[];
+    reasons: { channel: GuestMessageChannel; reason: NotSentReason; country?: string | null }[];
     /** SMS is not ticked and a text would have reached them (sc-3954). */
     smsOff: boolean;
   }[];
   /** Texts Soirely can send, and the guests it can't text with why; 0 and none when SMS is not ticked. */
   toldByTexts: number;
-  cantBeToldByTexts: { guestId: string; name: string; reason: NotSentReason }[];
+  cantBeToldByTexts: {
+    guestId: string;
+    name: string;
+    reason: NotSentReason;
+    country?: string | null;
+  }[];
   /** How many of the texts wait for 09:00 their time. */
   textsWaiting: number;
   textsHeld: number;
@@ -427,14 +443,15 @@ export interface GuestMessageSent {
   message?: GuestMessageDetails;
 }
 
-/** One row of Waiting for credits (sc-3932): a host's message by its id, or an automatic send by its name. */
+/** One row of Waiting for credits (sc-3932): a host's message by its id, an automatic send by its name, or the text before a cue by the cue's title, for the cue's owner and with no guest (sc-201663). */
 export interface HeldMessage {
   id: string;
-  guestId: string;
+  guestId: string | null;
   guestName: string | null;
   channel: 'sms' | 'whatsapp';
   messageId: string | null;
   automatic: string | null;
+  cue: string | null;
 }
 
 /** Edit on a Scheduled message: refused with 412 and `changedBy` after a colleague's save, 409 and `state` once it has ended. */

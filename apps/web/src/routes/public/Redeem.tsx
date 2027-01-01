@@ -13,6 +13,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { api } from '../../api.ts';
 import { Brand } from '../../components/Brand.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
+import { PrivacyLink } from '../../components/PrivacyLink.tsx';
 import { ProviderSignIn } from '../../components/ProviderSignIn.tsx';
 import { SingleSignOnContinue } from '../../components/SingleSignOnContinue.tsx';
 import { providerList } from '../../providerList.ts';
@@ -40,7 +41,7 @@ import {
   SignOutLine,
   Title,
 } from './RedeemPhone.tsx';
-import { type PhoneEntry, shownNumber, startingEntry } from './redeemEntry.ts';
+import { ADULT_ID, type PhoneEntry, shownNumber, startingEntry } from './redeemEntry.ts';
 import '../../components/desk.css';
 import './redeem.css';
 
@@ -221,6 +222,7 @@ function Redeem({ code, again }: { code: string; again: string | undefined }) {
         event.entry.named.trim(),
         event.entry.country,
         event.entry.number,
+        event.entry.adult,
       );
       go(
         { kind: 'code', code: event.code, opened: event.opened, entry: event.entry, handle },
@@ -228,7 +230,7 @@ function Redeem({ code, again }: { code: string; again: string | undefined }) {
       );
     } catch (error) {
       const said = error instanceof ApiError && error.status === 422 ? error.fieldErrors() : {};
-      if (said.name == null && said.number == null) {
+      if (said.name == null && said.number == null && said.adultConfirmed == null) {
         refused(event, error);
         return;
       }
@@ -239,10 +241,12 @@ function Redeem({ code, again }: { code: string; again: string | undefined }) {
         entry: {
           ...event.entry,
           checked: true,
+          adultWrong: said.adultConfirmed != null,
           refused: { name: said.name ?? null, number: said.number ?? null },
         },
       });
-      document.getElementById(said.name == null ? 'rd-number' : 'rd-name')?.focus();
+      const first = said.name != null ? 'rd-name' : said.number != null ? 'rd-number' : ADULT_ID;
+      document.getElementById(first)?.focus();
     }
   }
 
@@ -275,10 +279,10 @@ function Redeem({ code, again }: { code: string; again: string | undefined }) {
       opened: at.opened,
       busy: false,
       trouble: null,
-      entry: at.entry,
+      entry: { ...at.entry, adult: false, adultWrong: false },
     };
     if (leave.kind === 'alternative') {
-      go({ ...back, entry: { ...at.entry, alternative: true } });
+      go({ ...back, entry: { ...back.entry, alternative: true } });
       document.getElementById('rd-number')?.focus();
       return;
     }
@@ -668,6 +672,7 @@ function EnterStep({
       <Primary submit busy={step.busy}>
         {t('redeem.continue')}
       </Primary>
+      <PrivacyLink className="is-column" />
     </form>
   );
 }

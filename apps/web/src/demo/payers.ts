@@ -35,6 +35,8 @@ import {
   lineState,
   totals,
 } from './budget.ts';
+import { linesOf } from './budgetHome.ts';
+import { LONG_LINES, LONG_PAYERS, type LongCost } from './longAmounts.ts';
 import { type DemoGroup, type LinkState, PAYERS as SAMPLE, budgetAt } from './budgetSample.ts';
 
 /** The demo's stand-in for the server's Who is paying (sc-91): its sample costs, payers and splits, read as the API reads them, so the demo draws the product's own screen. */
@@ -92,7 +94,7 @@ const fixedSum = (split: Split): number =>
   split.kind === 'fixed' ? sum(split.amounts.map((one) => one.value)) : 0;
 
 function isFlagged(line: CostLine, split: Split | undefined): boolean {
-  return split?.kind === 'fixed' && rangeOf(line)[0] < fixedSum(split);
+  return !line.erased && split?.kind === 'fixed' && rangeOf(line)[0] < fixedSum(split);
 }
 
 const inOrder = (parts: readonly Part[], payers: readonly PayerEntry[]): Part[] => {
@@ -141,9 +143,10 @@ function partsOf(
 const mine = (book: Book, line: CostLine, payerId: string) => {
   const split = book.splits[line.id];
 
-  return split == null
-    ? undefined
-    : partsOf(line, split, book.payers).find((one) => one.payerId === payerId);
+  if (split == null) return undefined;
+  const found = partsOf(line, split, book.payers).find((one) => one.payerId === payerId);
+
+  return line.erased && found != null ? { ...found, part: [0, 0] as const } : found;
 };
 
 function shareOf(book: Book, payerId: string): Range {
@@ -314,7 +317,7 @@ export function served(book: Book, payments: readonly Payment[], paidShown: bool
   };
 }
 
-function chosen(split: SplitTyped | null): Split | null {
+export function chosen(split: SplitTyped | null): Split | null {
   if (split == null) return null;
   if (split.mode === 'one') return { kind: 'one', payerId: split.payerId ?? '' };
   if (split.mode === 'percent')
@@ -484,6 +487,69 @@ export const SAMPLE_BOOK: Book = {
   splits: SAMPLE_SPLITS,
 };
 
+export const STAFF_PAYER: PayerEntry = {
+  id: 'ifeoma',
+  name: 'Ifeoma Bakare',
+  note: 'Covering the staff',
+  link: 'sent',
+};
+
+export const CANDLES: CostLine = {
+  id: 'candles',
+  name: 'Candles, lent',
+  category: 'other',
+  basis: 'fixed',
+  rate: 0,
+};
+
+export const CANDLES_PAYER: PayerEntry = {
+  id: 'bisi',
+  name: 'Aunt Bisi',
+  note: 'Lending the candles',
+  link: 'sent',
+};
+
+/** A year on, staff pay erased (sc-206777): Mr and Mrs Obi and Aunt Bisi had each fixed an amount towards it, and Ifeoma Bakare covered the rest. */
+export const ERASED_BOOK: Book = {
+  lines: [...linesOf('staff_erased_range'), CANDLES],
+  payers: [...SAMPLE_PAYERS, STAFF_PAYER, CANDLES_PAYER, KAYODE],
+  splits: {
+    ...SAMPLE_SPLITS,
+    candles: { kind: 'one', payerId: 'bisi' },
+    staff: {
+      kind: 'fixed',
+      amounts: [
+        { payerId: 'obi', value: 40000 },
+        { payerId: 'bisi', value: 10000 },
+      ],
+      restId: 'ifeoma',
+    },
+  },
+};
+
+/** The same with staff pay the budget's only cost. */
+export const ERASED_ONLY_BOOK: Book = {
+  lines: linesOf('staff_erased_only'),
+  payers: [STAFF_PAYER],
+  splits: { staff: { kind: 'one', payerId: 'ifeoma' } },
+};
+
+/** Who was to pay the erased Staff line: names only, never an amount. */
+export const erasedPayerNames = (book: Book): string =>
+  new Intl.ListFormat('en-GB').format(
+    book.payers
+      .filter((payer) =>
+        book.lines.some((line) => line.erased && mine(book, line, payer.id) != null),
+      )
+      .map((payer) => payer.name),
+  );
+
+export const PAYERS_ERASED_STATES: readonly string[] = [
+  'payers_staff_erased',
+  'payers_staff_erased_only',
+  'choose_staff_erased',
+];
+
 const FLAGGED: Book = {
   lines: COST_LINES.map((line) => (line.id === 'cars' ? { ...line, rate: 35000 } : line)),
   payers: SAMPLE_PAYERS,
@@ -492,6 +558,34 @@ const FLAGGED: Book = {
     cars: { kind: 'fixed', amounts: [{ payerId: 'funmi', value: 40000 }], restId: 'obi' },
   },
 };
+
+/** One fixed cost of £1,234,567.00, all of it Mr and Mrs Obi's (sc-212727). */
+const MILLIONS: Book = {
+  lines: [{ id: 'room', name: 'Room hire', category: 'venue', basis: 'fixed', rate: 123456700 }],
+  payers: SAMPLE_PAYERS.filter((one) => one.id === 'obi'),
+  splits: { room: { kind: 'one', payerId: 'obi' } },
+};
+
+const CHIEF: PayerEntry = { id: 'chief', name: 'Chief Bakare', note: '', link: 'notSent' };
+
+/** The same room, and Chief Bakare's dinner at £2,000.00 a head: a share that is a range, £192,000.00 to £266,000.00, not sent yet (sc-212727). */
+const MILLIONS_RANGE: Book = {
+  lines: [
+    ...MILLIONS.lines,
+    { id: 'dinner', name: 'Dinner', category: 'catering', basis: 'perHead', rate: 200000 },
+  ],
+  payers: [...MILLIONS.payers, CHIEF],
+  splits: { ...MILLIONS.splits, dinner: { kind: 'one', payerId: CHIEF.id } },
+};
+
+/** sc-215667's event, one payer covering all of it. */
+const longBook = (cost: LongCost): Book => ({
+  lines: LONG_LINES[cost],
+  payers: MILLIONS.payers,
+  splits: Object.fromEntries(
+    LONG_LINES[cost].map((line) => [line.id, { kind: 'one', payerId: 'obi' }]),
+  ),
+});
 
 const NOT_PRICED: Book = {
   ...SAMPLE_BOOK,
@@ -550,6 +644,12 @@ const STATE_NAMES = [
   'choose_fixed_blank',
   'choose_fixed_decimals',
   'choose_fixed_over',
+  'payers_millions',
+  'payers_millions_range',
+  'payers_long',
+  'payers_long_huge',
+  'payers_long_break',
+  'payers_long_small',
 ] as const;
 
 export type PayersState = (typeof STATE_NAMES)[number];
@@ -647,7 +747,8 @@ export function startOf(
     ? (state as PayersState)
     : 'payers';
   const kind = SENT[name];
-  let book = SAMPLE_BOOK;
+  const long = LONG_PAYERS[name];
+  let book = long == null ? SAMPLE_BOOK : longBook(long);
 
   if (name === 'no_payers') book = { ...SAMPLE_BOOK, payers: [], splits: {} };
   if (name === 'no_costs') book = { lines: [], payers: SAMPLE_PAYERS, splits: {} };
@@ -663,6 +764,8 @@ export function startOf(
   if (name === 'payer_renamed') book = editPayer(SAMPLE_BOOK, 'obi', RENAMED, 'Adaeze’s parents');
   if (name === 'split_flag') book = FLAGGED;
   if (name === 'payer_not_priced') book = NOT_PRICED;
+  if (name === 'payers_millions') book = MILLIONS;
+  if (name === 'payers_millions_range') book = MILLIONS_RANGE;
   if (name === 'payer_cap')
     book = {
       ...SAMPLE_BOOK,
@@ -680,7 +783,12 @@ export function startOf(
   if (kind === 'copied' || kind === 'refused' || kind === 'shared')
     book = withLink(book, 'couple', 'sent');
 
-  const payments = name === 'payer_paid_past' ? PAID_PAST : PAYMENTS;
+  const payments =
+    name === 'payer_paid_past'
+      ? PAID_PAST
+      : name.startsWith('payers_millions') || long != null
+        ? []
+        : PAYMENTS;
   const paidShown = name !== 'payer_share_alone';
   const read = served(book, payments, paidShown);
   const problem = (typed: string) => nameProblem(t, typed, read.payers, null, locale);
@@ -714,7 +822,14 @@ export function startOf(
               : name === 'payer_edit'
                 ? { id: 'obi', name: RENAMED, note: 'Adaeze’s parents', ...blank }
                 : null;
-  const pane = name === 'link_all_revoked' ? 'bakare' : name === 'web_share' ? 'couple' : null;
+  const pane =
+    name === 'payers_millions_range'
+      ? CHIEF.id
+      : name === 'link_all_revoked'
+        ? 'bakare'
+        : name === 'web_share'
+          ? 'couple'
+          : null;
   const choosing: ChooseStart | null =
     name === 'payers_stale'
       ? { ticked: ['dj'], mode: 'one', stale: removedMeanwhile(KAYODE.name) }
@@ -805,6 +920,39 @@ export const PAYERS_PAGES: readonly DemoGroup[] = [
     ],
   },
   {
+    name: 'Staff pay erased (sc-206777)',
+    states: [
+      {
+        to: budgetAt('payers_staff_erased'),
+        name: 'Mr and Mrs Obi: a fixed amount towards staff, and other costs, with no Remove (payers_staff_erased)',
+      },
+      {
+        to: budgetAt('payers_staff_erased', { payer: 'ifeoma' }),
+        name: 'A payer who covered only staff: Not counted, and no Remove',
+      },
+      {
+        to: budgetAt('payers_staff_erased', { payer: 'bakare' }),
+        name: 'A payer with no staff pay: unchanged. Remove asks for their costs first',
+      },
+      {
+        to: budgetAt('payers_staff_erased', { payer: 'kayode' }),
+        name: 'A payer who covers nothing: Remove, with Undo',
+      },
+      {
+        to: budgetAt('payers_staff_erased', { payer: 'bisi' }),
+        name: 'A payer whose other cost is worth £0',
+      },
+      {
+        to: budgetAt('choose_staff_erased'),
+        name: 'Choose who pays, without the Staff line (choose_staff_erased)',
+      },
+      {
+        to: budgetAt('payers_staff_erased_only'),
+        name: 'Staff the budget’s only cost: nothing counted (payers_staff_erased_only)',
+      },
+    ],
+  },
+  {
     name: 'Sending',
     states: [
       { to: at('link_copied'), name: 'Link copied, said as a status (link_copied)' },
@@ -872,6 +1020,14 @@ export const PAYERS_PAGES: readonly DemoGroup[] = [
       {
         to: at('payer_share_alone'),
         name: 'No vendors and nothing paid: the share alone (payer_share_alone)',
+      },
+      {
+        to: at('payers_millions'),
+        name: 'A cost of £1,234,567.00, one payer: no sideways scroll at 320 px, Spanish and French too (payers_millions)',
+      },
+      {
+        to: at('payers_millions_range'),
+        name: 'Chief Bakare’s share from £192,000.00 to £266,000.00: at 320 px the range sits under the name (payers_millions_range)',
       },
     ],
   },

@@ -435,6 +435,178 @@ describe('Requests to get back in on Members at a desk (sc-30183)', () => {
   });
 });
 
+describe('Somebody who has gone (sc-214973)', () => {
+  beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  const lastLine = () =>
+    [...document.querySelectorAll('.desk-row.is-plain')].at(-1)?.textContent ?? null;
+
+  it.each([
+    ['formerLeft', 'Daniel Kim', 'Member', 'Left', 'Left Ire EventsSep 30, 2026'],
+    ['formerRemoved', 'Grace Adeyemi', 'Member', 'Removed', 'Removed by Julien MoreauOct 22, 2026'],
+    [
+      'formerTurnedDown',
+      'Mehmet Kaya',
+      'No role yet',
+      'Removed',
+      'Turned down by Julien MoreauOct 9, 2026',
+    ],
+    [
+      'formerExpired',
+      'Nora Lindqvist',
+      'No role yet',
+      'Removed',
+      'Removed, as nobody answered in 30 daysOct 14, 2026',
+    ],
+    [
+      'formerByNobodyHere',
+      'Samuel Osei',
+      'Member',
+      'Removed',
+      'Removed by somebody no longer hereJun 18, 2026',
+    ],
+    [
+      'formerDomainEnded',
+      'Rafael Costa',
+      'Member',
+      'Removed',
+      'Automatically removed after the 30-day response periodOct 21, 2026',
+    ],
+  ])('%s reads how they left and offers nothing', async (state, name, role, tag, last) => {
+    for (const as of ['', '&as=julien']) {
+      await members(`/demo/settings/members?state=${state}${as}`);
+      const main = document.querySelector<HTMLElement>('.desk-page')!;
+
+      expect(within(main).getByRole('heading', { level: 1, name })).toBeDefined();
+      expect(
+        [...main.querySelectorAll('.desk-glass-tags li')].map((one) => one.textContent),
+      ).toEqual([role, tag]);
+      expect(lastLine()).toBe(as === '' ? last : last.replace('Julien Moreau', 'you'));
+      expect(
+        within(main)
+          .queryAllByRole('button')
+          .map((one) => one.textContent)
+          .filter((word) => /role|suspend|restore|remove|invite/iu.test(word ?? '')),
+      ).toEqual([]);
+      cleanup();
+    }
+  });
+
+  it('leaves out the history, its heading and the email where nothing is recorded', async () => {
+    await members('/demo/settings/members?state=formerNoRecord');
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Elena Petrova' })).toBeDefined();
+    expect(screen.queryByRole('heading', { name: 'How they got here' })).toBeNull();
+    expect(screen.queryByText('elena-petrova')).toBeNull();
+  });
+
+  it('goes back to Former with the focus on the row that was opened', async () => {
+    await members('/demo/settings/members?state=former');
+
+    fireEvent.click(screen.getByRole('button', { name: /^Nora Lindqvist/u }));
+    await landed('Nora Lindqvist');
+    fireEvent.click(screen.getByRole('button', { name: 'Members' }));
+
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Nora Lindqvist/u })),
+    );
+    expect(screen.getByRole('button', { name: /Former/u })).toBeDefined();
+  });
+
+  it('lights the open row beside the list at a desk', async () => {
+    atDesk();
+    await members('/demo/settings/members?state=former');
+
+    fireEvent.click(screen.getByRole('button', { name: /^Mehmet Kaya/u }));
+    expect(screen.getByRole('button', { name: /^Mehmet Kaya/u }).getAttribute('aria-current')).toBe(
+      'true',
+    );
+    expect(screen.getByRole('heading', { level: 2, name: 'Mehmet Kaya' })).toBeDefined();
+  });
+
+  it('ends the history on what the viewer has just done', async () => {
+    await members('/demo/settings/members?state=turnedDown');
+
+    fireEvent.click(screen.getByRole('button', { name: 'See Former' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Lucía Gómez/u }));
+    expect(lastLine()).toBe('Turned down by youNov 4, 2026');
+  });
+});
+
+describe('Suspend on somebody another admin has already removed (sc-218041)', () => {
+  beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  const SAID = 'This person has already been removed from this organisation.';
+  const steps = () =>
+    [...document.querySelectorAll('.desk-row.is-plain')].map((one) => one.textContent);
+
+  it.each([
+    ['', 'Removed by Julien MoreauNov 4, 2026'],
+    ['&as=julien', 'Removed by Folake AdeyemiNov 4, 2026'],
+  ])('closes the confirm on what happened, said with the focus%s', async (as, last) => {
+    await members(`/demo/settings/members?state=suspendStale${as}`);
+    fireEvent.click(verb('Suspend'));
+
+    await landed(SAID);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(
+      [...document.querySelectorAll('.desk-glass-tags li')].map((one) => one.textContent),
+    ).toEqual(['Member', 'Removed']);
+    expect(steps().at(-1)).toBe(last);
+    expect(steps().some((step) => step?.startsWith('Suspended'))).toBe(false);
+    expect(screen.queryByRole('button', { name: 'Suspend…' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Remove from/u })).toBeNull();
+  });
+
+  it('meets the same end when the confirm is opened after the removal', async () => {
+    await members('/demo/settings/members?state=suspendStale');
+    fireEvent.click(verb('Keep Priya'));
+    expect(screen.queryByText(SAID)).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Suspend…' }));
+    fireEvent.click(verb('Suspend'));
+    await landed(SAID);
+  });
+
+  it('takes the row out of Active beside the page, and lists it under Former', async () => {
+    atDesk();
+    await members('/demo/settings/members?state=suspendStale');
+    const row = () => screen.queryByRole('button', { name: /^Priya Shah/u });
+    expect(row()).not.toBeNull();
+
+    fireEvent.click(verb('Suspend'));
+    await landed(SAID);
+    expect(row()).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /^Active/u }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /^Former/u }));
+    expect(row()).not.toBeNull();
+  });
+
+  it('opens on the result with the focus there', async () => {
+    await members('/demo/settings/members?state=suspendStaleDoneAt320');
+
+    await landed(SAID);
+    expect(screen.getByText('Demo only: a 320 page’s column, 288 wide')).toBeDefined();
+  });
+
+  it('still suspends somebody who is here', async () => {
+    await members('/demo/settings/members?state=suspending');
+    fireEvent.click(verb('Suspend'));
+
+    expect(screen.queryByText(SAID)).toBeNull();
+    expect(steps().at(-1)).toBe('Suspended by youNov 4, 2026');
+  });
+});
+
 describe('Remove from a long-named organisation, wrapped whole (sc-40153)', () => {
   beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
   afterEach(() => cleanup());

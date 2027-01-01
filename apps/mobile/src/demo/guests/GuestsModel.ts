@@ -1,7 +1,10 @@
 import {
   FIRST_ROWS as PRODUCT_FIRST_ROWS,
   emailProblem,
+  eventAllows,
+  formatWallDay,
   phoneLengthProblem,
+  type EventPhase,
 } from '@soirely/domain';
 
 import type { FrameIn } from '../assistant/assistantModel.ts';
@@ -21,12 +24,15 @@ import {
   PAUSED_COUNTS,
   PAUSED_GUESTS,
   PAUSED_NO_REPLY,
+  PAUSED_NOT_YET,
+  REPLACED_BEFORE,
   PICKED_COUNT,
   PLAN,
   PLAN_CEILING,
   PLAN_RAISED,
   PLAN_SAMPLES,
   READER,
+  REPLY_BY,
   TODAY,
   WALK_IN,
   type AskAgain,
@@ -36,12 +42,14 @@ import {
   WEDDING,
   replyByOf,
 } from './GuestsSample.ts';
+import type { Replacement } from './LinkReplaced.ts';
 import { type Change, changeLabel, changeWhen } from './ChangedSince.ts';
 import { asHouseholdReply } from './Household.ts';
 import { REPLY_WORD, type ReplyKind, SAY_ES, W, say } from './GuestsWords.ts';
 import { hasAllergy, needsOf } from './GuestNeeds.ts';
 import { EXPORT_STATES } from './GuestExportModel.ts';
 import { ADD_CHECK_STATES, ADD_CONFIRMED_STATES } from './AddCheckStates.ts';
+import { ADD_MATCH_STATES, ADD_NAME_STATES } from './AddMatch.ts';
 import { withOptOuts } from './OptOuts.ts';
 import type { Receipt } from './ReplyReceipt.ts';
 import { type HowAgreed, hostAgreed } from './WhatsAppConsent.ts';
@@ -108,7 +116,11 @@ export const GUEST_STATES = [
   'linkCopied',
   'replaceAsk',
   'replaced',
+  'replacedPending',
   'replacedSent',
+  'replacedNotSent',
+  'replacedUnknown',
+  'replacedViewer',
   'notReplaced',
   'flagged',
   'flaggedReplaceAsk',
@@ -119,6 +131,11 @@ export const GUEST_STATES = [
   'copyFailedPt',
   'draftLink',
   'pausedLink',
+  'pausedNotYet',
+  'pausedReopened',
+  'pausedClosed',
+  'pausedClosedNow',
+  'pausedClosedViewer',
   'markAsInvited',
   'markRefused',
   'marked',
@@ -183,6 +200,10 @@ export const GUEST_STATES = [
   'conversationStopped',
   'conversationTold',
   'conversationMixed',
+  'guestAtRest',
+  'guestAtRestPt',
+  'guestRefreshing',
+  'guestRefreshingPt',
 ] as const;
 
 export const EDIT_STATES = [
@@ -228,6 +249,8 @@ export const RECORD_STATES = [
   'recordReplace',
   'recordNotSaved',
   'recordNotYet',
+  'recordAlone',
+  'recordLongName',
   'recordHousehold',
   'recordHouseholdRefused',
   'recordHouseholdOffline',
@@ -258,6 +281,8 @@ export const ADD_STATES = [
   'addOtherTick',
   'pasteListNothing',
   ...ADD_CHECK_STATES,
+  ...ADD_MATCH_STATES,
+  ...ADD_NAME_STATES,
 ] as const;
 
 /** sc-171839: Pasted list, sc-7579's review list opened from Paste a list on Add guest. */
@@ -408,6 +433,7 @@ export type PastedState = (typeof PASTED_STATES)[number];
 export const DOOR_STATES = [
   'door',
   'doorSearch',
+  'doorSearchTable',
   'doorArrived',
   'doorUndone',
   'doorNoMatch',
@@ -419,6 +445,11 @@ export const DOOR_STATES = [
   'beforeOpen',
   'ended',
   'doorEmpty',
+  'mixedErased',
+  'allErased',
+  'accessEnded',
+  'accessEndedOther',
+  'accessEndedMember',
 ] as const;
 
 export type DoorState = (typeof DOOR_STATES)[number];
@@ -475,11 +506,13 @@ export function roleOf(state: GuestsState | null): Role {
     state === 'guestViewer' ||
     state === 'guestNeedsViewer' ||
     state === 'repliesClosedViewer' ||
+    state === 'pausedClosedViewer' ||
     state === 'overviewViewer' ||
     state === 'greetAsViewer' ||
     state === 'whatsAppViewer' ||
     state === 'optOutViewer' ||
     state === 'flaggedViewer' ||
+    state === 'replacedViewer' ||
     state === 'exportGrantView'
   )
     return 'viewer';
@@ -492,6 +525,15 @@ export function roleOf(state: GuestsState | null): Role {
 const OWN_SAMPLE = { draft: 'evt-draft-4', paused: 'evt-party-2' } as const;
 /** sc-55558: a guest's Invitation on a Draft and on a Paused event, each on that event's own sample. */
 const LINK_PHASE = { draftLink: 'draft', pausedLink: 'paused' } as const;
+/** sc-155983, sc-203067: the Paused event's guests who could have a reply recorded while it was Live. */
+const PAUSED_WAITING_STATES = [
+  'remindPaused',
+  'pausedNotYet',
+  'pausedReopened',
+  'pausedClosed',
+  'pausedClosedNow',
+  'pausedClosedViewer',
+] as const;
 type OwnState = keyof typeof OWN_SAMPLE;
 /** sc-111057: a Draft whose end has passed, with the draft's list, for a manager and for a Can view Member. */
 const PAST_DRAFT = 'evt-shower-2';
@@ -533,7 +575,7 @@ const PHASE_LINE: Record<Phase, string> = {
 export function eventOf(state: GuestsState | null): string {
   if (state === 'draft' || state === 'paused') return OWN_SAMPLE[state];
   if (draftNoticeOf(state) != null) return OWN_SAMPLE.draft;
-  if (state === 'remindPaused') return OWN_SAMPLE.paused;
+  if (isIn(PAUSED_WAITING_STATES, state)) return OWN_SAMPLE.paused;
   if (isIn(PAST_DRAFT_STATES, state)) return PAST_DRAFT;
   if (state === 'draftLink' || state === 'pausedLink') return OWN_SAMPLE[LINK_PHASE[state]];
   if (isIn(EMPTY_PHASE_STATES, state)) return EMPTY_PHASE[state].event;
@@ -1361,6 +1403,7 @@ export interface DoorPerson {
   arrivedAt: string | null;
   by: string | null;
   failed: boolean;
+  erased?: boolean;
 }
 
 export function doorPeople(): DoorPerson[] {
@@ -1401,10 +1444,11 @@ export function doorMatches(name: string, typed: string): boolean {
   return wanted.every((want) => words.some((word) => word.startsWith(want)));
 }
 
+/** Erased guest is a label, not a name, so no search finds it. */
 export function doorShown(people: readonly DoorPerson[], typed: string): DoorPerson[] {
   if (typed.trim() === '') return [...people];
   const hostOf = (p: DoorPerson) => p.key.split('.')[0];
-  const hit = new Set(people.filter((p) => doorMatches(p.name, typed)).map(hostOf));
+  const hit = new Set(people.filter((p) => !p.erased && doorMatches(p.name, typed)).map(hostOf));
   return people.filter((p) => hit.has(hostOf(p)));
 }
 
@@ -1664,7 +1708,12 @@ export function guestsAt(state: GuestsState | null): SampleGuest[] {
     case 'remindWalkIn':
       return [...GUESTS, WALK_IN].sort((a, b) => a.name.localeCompare(b.name));
     case 'remindPaused':
-      return [...PAUSED_GUESTS, PAUSED_NO_REPLY];
+    case 'pausedNotYet':
+    case 'pausedReopened':
+    case 'pausedClosed':
+    case 'pausedClosedNow':
+    case 'pausedClosedViewer':
+      return [...PAUSED_GUESTS, PAUSED_NO_REPLY, PAUSED_NOT_YET];
     default:
       return [...GUESTS];
   }
@@ -1691,6 +1740,17 @@ export function overviewCountsOf(event: string, phase: string): Counts | null {
   return event === WEDDING ? countsOf(GUESTS) : null;
 }
 
+/** sc-203670: the day replies closed: the save's after Close replies now, else the Reply by day. */
+export function closedOnAt(state: GuestsState | null, event: string): string | null {
+  if (state === 'pausedClosedNow') return TODAY;
+  if (state === 'pausedClosed' || state === 'pausedClosedViewer') return REPLY_BY;
+  return replyByOf(event);
+}
+
+/** sc-203670: Record a reply is named only where reopening the reply brings it back, so not while paused. */
+export const closedLine = (day: string, records: boolean, locale: string): string =>
+  (records ? say.closed : say.closedOn)(formatWallDay(day, locale, true));
+
 /** Guests as it opens on an event: the state, the list, the counts and the card, all from the event when the URL gives no state. */
 export function guestsOpening(given: GuestsState | null, event: string, locale: string) {
   const state = startStateOf(given, event);
@@ -1701,7 +1761,8 @@ export function guestsOpening(given: GuestsState | null, event: string, locale: 
   const replyBy = replyByOf(event);
   const counts = countsAt(state, event, guests, added);
   const card = cardWords(state, role, counts, start.empty, locale, replyBy);
-  return { state, start, role, guests, added, replyBy, counts, card };
+  const closedOn = closedOnAt(state, event);
+  return { state, start, role, guests, added, replyBy, closedOn, counts, card };
 }
 
 export type Overlay =
@@ -1737,9 +1798,8 @@ export interface AreaStart {
   overlay: Overlay;
   toast: GuestToastKind;
   replies: 'closed' | 'reopened' | null;
-  replaced: boolean;
-  /** sc-4330: Send was pressed on Tell {name}? after the replace, queued or not. */
-  replacedSent: boolean;
+  /** sc-203099: the open guest's latest replacement, or none ever. */
+  replaced: Replacement | null;
   notReplaced: 'replace' | 'notice' | null;
   /** sc-55558: the guests whose link someone told us reached the wrong person (GET …/guests/flagged). */
   flagged: readonly string[];
@@ -1761,9 +1821,6 @@ export const chooseChanged = (key: ListFilter, fails: boolean) => {
   return { failed, applies: !failed };
 };
 
-/** sc-4330 (#173675): the Link replaced row's body; after Send it no longer says to send. */
-export const replacedLine = (sent: boolean): string => (sent ? W.linkSentLine : W.linkReplacedLine);
-
 export const notCopiedLine = (state: GuestsState | null): string =>
   state === 'copyFailedPt' ? W.notCopiedPt : W.notCopied;
 
@@ -1781,8 +1838,7 @@ const QUIET: AreaStart = {
   overlay: null,
   toast: null,
   replies: null,
-  replaced: false,
-  replacedSent: false,
+  replaced: null,
   notReplaced: null,
   flagged: [],
   copyFailed: false,
@@ -1794,6 +1850,9 @@ const QUIET: AreaStart = {
   added: 0,
   walkIn: false,
 };
+
+export const guestPageInvites = (phase: EventPhase, role: Role): boolean =>
+  role === 'owner' && eventAllows(phase, 'invite');
 
 export function guestPageShows(
   phase: AreaStart['guestPhase'],
@@ -1827,6 +1886,12 @@ export function guestOf(state: GuestsState | null): string | null {
       return 'funke';
     case 'pausedLink':
       return 'daniel';
+    case 'pausedNotYet':
+      return PAUSED_NOT_YET.key;
+    case 'recordAlone':
+      return 'nadia';
+    case 'recordLongName':
+      return 'folasade';
     case 'recordReplace':
     case 'invitedWhenReplied':
       return 'ngozi';
@@ -1888,6 +1953,10 @@ export function guestOf(state: GuestsState | null): string | null {
     case 'remindWalkIn':
       return 'kofi';
     case 'remindPaused':
+    case 'pausedReopened':
+    case 'pausedClosed':
+    case 'pausedClosedNow':
+    case 'pausedClosedViewer':
       return PAUSED_NO_REPLY.key;
     case 'remindFinished':
     case 'remindLongFinished':
@@ -1978,6 +2047,24 @@ export function refreshingAt(state: GuestsState | null): boolean {
   return state === 'refreshing' || state === 'refreshingPt';
 }
 
+/** A guest's page held at rest or with Refreshing… showing, and the language its Back row speaks (sc-215926). */
+export function guestReloadOf(
+  state: GuestsState | null,
+): { locale: 'en' | 'pt'; showing: boolean } | null {
+  switch (state) {
+    case 'guestAtRest':
+      return { locale: 'en', showing: false };
+    case 'guestAtRestPt':
+      return { locale: 'pt', showing: false };
+    case 'guestRefreshing':
+      return { locale: 'en', showing: true };
+    case 'guestRefreshingPt':
+      return { locale: 'pt', showing: true };
+    default:
+      return null;
+  }
+}
+
 export function areaStart(state: GuestsState | null): AreaStart {
   const open = guestOf(state);
   const base = { ...QUIET, open };
@@ -2055,8 +2142,12 @@ export function areaStart(state: GuestsState | null): AreaStart {
     case 'repliesClosed':
     case 'repliesClosedViewer':
     case 'pasteClosed':
+    case 'pausedClosed':
+    case 'pausedClosedNow':
+    case 'pausedClosedViewer':
       return { ...base, replies: 'closed' };
     case 'reopened':
+    case 'pausedReopened':
       return { ...base, replies: 'reopened' };
     case 'saved':
     case 'greetAsSpaces':
@@ -2068,9 +2159,16 @@ export function areaStart(state: GuestsState | null): AreaStart {
     case 'replaceAsk':
       return { ...base, overlay: 'replace' };
     case 'replaced':
-      return { ...base, replaced: true };
+    case 'replacedViewer':
+      return { ...base, replaced: { day: TODAY, notice: 'unsent' } };
+    case 'replacedPending':
+      return { ...base, replaced: { day: TODAY, notice: 'pending' }, focus: 'replace' };
     case 'replacedSent':
-      return { ...base, replaced: true, replacedSent: true, focus: 'replace' };
+      return { ...base, replaced: { day: TODAY, notice: 'sent' } };
+    case 'replacedNotSent':
+      return { ...base, replaced: { day: TODAY, notice: 'notSent' } };
+    case 'replacedUnknown':
+      return { ...base, replaced: { day: REPLACED_BEFORE, notice: 'unknown' } };
     case 'notReplaced':
       return { ...base, notReplaced: 'replace' };
     case 'flagged':
@@ -2079,7 +2177,7 @@ export function areaStart(state: GuestsState | null): AreaStart {
     case 'flaggedReplaceAsk':
       return { ...base, flagged: ['emeka'], overlay: 'replace', focus: 'flagReplace' };
     case 'flaggedReplaced':
-      return { ...base, replaced: true, focus: 'replace' };
+      return { ...base, replaced: { day: TODAY, notice: 'unsent' }, focus: 'replace' };
     case 'flaggedNotReplaced':
       return { ...base, flagged: ['emeka'], notReplaced: 'notice' };
     case 'copyFailed':

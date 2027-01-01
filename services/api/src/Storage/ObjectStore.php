@@ -6,13 +6,20 @@ namespace App\Storage;
 
 use App\Enum\UploadPurpose;
 use App\Storage\Model\SignedUpload;
+use AsyncAws\Core\Exception\Http\NetworkException;
 use AsyncAws\S3\S3Client;
 use DateTimeImmutable;
 use InvalidArgumentException;
+use Psl\Str;
+use RuntimeException;
 use Symfony\Component\Uid\Uuid;
+use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 
 final readonly class ObjectStore
 {
+    /** Connections in a row that bring no byte before a fetch gives up. */
+    private const int FETCH_TRIES = 3;
+
     public function __construct(
         private S3Client $s3,
         private string $privateBucket,
@@ -20,6 +27,7 @@ final readonly class ObjectStore
         private string $publicEndpoint,
         private int $uploadTtlSeconds = 900,
         private int $downloadTtlSeconds = 300,
+        private ?S3Client $fetchingS3 = null,
     ) {
     }
 
@@ -112,10 +120,48 @@ final readonly class ObjectStore
         $this->s3->putObject(['Bucket' => $this->privateBucket, 'Key' => $key, 'Body' => $file, 'ContentType' => $contentType]);
     }
 
-    /** @return iterable<string> the kept file in pieces, for a response that passes each on as it arrives */
-    public function streamKept(string $key): iterable
+    /**
+     * The kept file on local disk, whole or not at all: a connection the store drops part way is taken up again from the byte it reached.
+     *
+     * @return resource at its start, and deleted when closed
+     */
+    public function fetchKept(string $key)
     {
-        return $this->s3->getObject(['Bucket' => $this->privateBucket, 'Key' => $key])->getBody()->getChunks();
+        $file = \tmpfile() ?: throw new RuntimeException('No temporary file for a kept file.');
+        $fetched = 0;
+        $etag = null;
+        $failures = 0;
+
+        while (true) {
+            $from = $fetched;
+
+            try {
+                $object = ($this->fetchingS3 ?? $this->s3)->getObject([
+                    'Bucket' => $this->privateBucket,
+                    'Key' => $key,
+                    ...(0 === $from ? [] : ['Range' => Str\format('bytes=%d-', $from), 'IfMatch' => $etag]),
+                ]);
+                $etag = $object->getEtag();
+
+                foreach ($object->getBody()->getChunks() as $chunk) {
+                    if (\fwrite($file, $chunk) !== Str\Byte\length($chunk)) {
+                        throw new RuntimeException('A kept file does not fit on the local disk.');
+                    }
+
+                    $fetched += Str\Byte\length($chunk);
+                }
+
+                \rewind($file);
+
+                return $file;
+            } catch (NetworkException|TransportExceptionInterface $dropped) {
+                $failures = $fetched > $from ? 0 : $failures + 1;
+
+                if ($failures >= self::FETCH_TRIES) {
+                    throw $dropped;
+                }
+            }
+        }
     }
 
     public function readKept(string $key): string

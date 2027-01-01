@@ -9,7 +9,7 @@ import type {
 import { formatLongDate, numberFormat } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
-import { orderPlanFeatures } from '../../../planFeatures.ts';
+import { buyerFeatures, isShownToBuyers } from '../../../planFeatures.ts';
 import { money, size } from './planAndBilling.ts';
 
 export const LIMITS = [
@@ -164,6 +164,9 @@ export function changeLines(
   if (changes == null) return [t('planAndBilling.compare.nothing', { organisation })];
   const { eventsOver, peopleOver, seatsOver, eventsFreed, peopleFreed, seatsFreed } = changes;
   const feature = (key: string) => t(`planAndBilling.compare.features.${key}`);
+  const settingsOff = changes.settingsOff.filter(isShownToBuyers);
+  const settingsBack = changes.settingsBack.filter(isShownToBuyers);
+  const adds = buyerFeatures(changes.adds);
   const lines: string[] = [];
   const own = planName(current, t);
 
@@ -208,6 +211,7 @@ export function changeLines(
       t('planAndBilling.compare.peopleFreed', {
         count: peopleFreed.events,
         allowed: peopleFreed.allowed,
+        most: peopleFreed.most,
       }),
     );
   }
@@ -234,24 +238,24 @@ export function changeLines(
     }),
   );
 
-  if (changes.settingsOff.length > 0) {
+  if (settingsOff.length > 0) {
     lines.push(
       t('planAndBilling.compare.settingsOff', {
-        names: changes.settingsOff.map(feature).join(', '),
+        names: settingsOff.map(feature).join(', '),
       }),
     );
   }
-  if (changes.settingsBack.length > 0) {
+  if (settingsBack.length > 0) {
     lines.push(
       t('planAndBilling.compare.settingsBack', {
-        names: changes.settingsBack.map(feature).join(', '),
+        names: settingsBack.map(feature).join(', '),
       }),
     );
   }
-  if (changes.adds.length > 0) {
+  if (adds.length > 0) {
     lines.push(
       t('planAndBilling.compare.adds', {
-        names: list(orderPlanFeatures(changes.adds).map(feature), locale),
+        names: list(adds.map(feature), locale),
       }),
     );
   }

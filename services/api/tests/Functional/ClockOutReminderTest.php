@@ -29,6 +29,7 @@ use App\Repository\ShiftAttendanceRepository;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\Messaging\RecordingPushSender;
 use App\Tests\Traits\OnboardsAccounts;
+use App\Tests\Traits\RefundsCreditPacks;
 use DateTimeImmutable;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
@@ -46,6 +47,7 @@ final class ClockOutReminderTest extends ApiTestCase
 {
     use ClockSensitiveTrait;
     use OnboardsAccounts;
+    use RefundsCreditPacks;
 
     /** @mago-expect lint:no-literal-password */
     private const string PASSWORD = 'a decent passphrase';
@@ -335,6 +337,27 @@ final class ClockOutReminderTest extends ApiTestCase
 
         self::assertSame([], $this->texts());
         self::assertSame([], $this->metered());
+    }
+
+    #[Test]
+    public function aTextWhoseCreditsARefundTakesBeforeItsHandOffIsNotSentAndNeverSentLater(): void
+    {
+        $this->setCredits(0);
+        $this->pack('txn_1');
+        $bisi = $this->texted('Bisi Ola', '0803 111 0010');
+        $this->clockedIn($bisi, $this->evening);
+        $this->takeBackPackBeforeTheNextHandOff('txn_1');
+        $this->at('2027-03-06T22:15:00Z');
+
+        self::assertSame([], $this->texts());
+        self::assertSame(['failed', 'no_credits'], self::em()->getConnection()->fetchNumeric(
+            'SELECT status, not_sent_reason FROM notification_deliveries WHERE type = ? AND recipient_id = ?',
+            [ClockOutReminderNotice::NAME, $bisi],
+        ));
+
+        $this->setCredits(100000);
+        $this->at('2027-03-06T22:16:00Z');
+        self::assertSame([], $this->texts());
     }
 
     #[Test]

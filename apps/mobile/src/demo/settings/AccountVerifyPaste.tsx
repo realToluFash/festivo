@@ -17,7 +17,11 @@ import type { ScreenReaderTarget } from '../../components/screenReaderFocus.ts';
 import { FocusedScreen, Line, TextAction } from '../../components/Summary.tsx';
 import type { CodeError } from '../../kit/accountPage.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { NO_TEXT } from '../numberNoText.ts';
 import { PasteCode, usePasteCode } from '../PasteCode.tsx';
+
+/** `refused`: no code can go this way, so the code field takes focus. */
+export type Sending = 'sent' | 'failed' | 'refused';
 
 /** Account's VerifyScreen with Paste code beside the field for a code sent to a phone number (sc-99215). The paste fills the field and sends nothing: Verify does. */
 export function VerifyPasteScreen({
@@ -38,6 +42,8 @@ export function VerifyPasteScreen({
   onResend,
   onTextInstead,
   note = null,
+  undelivered = null,
+  onEdit,
 }: {
   /** A code sent to a phone number: Paste code shows. */
   pastes: boolean;
@@ -58,11 +64,15 @@ export function VerifyPasteScreen({
   onClose: () => void;
   /** Resolves to why the code was not taken, or null once it is. */
   onVerify: (code: string) => Promise<CodeSays | null>;
-  onResend: () => Promise<boolean>;
+  onResend: () => Promise<Sending>;
   /** Offered while the code went by WhatsApp. */
-  onTextInstead: (() => Promise<void>) | null;
+  onTextInstead: (() => Promise<Sending>) | null;
   /** Why the last step went nowhere, as a text that could not be sent: each new `answer` brings it into sight above the keys (sc-149434). */
   note?: { words: string; answer: object } | null;
+  /** WhatsApp could not deliver and texts are closed: the words that take the lead's place (sc-201615). */
+  undelivered?: string | null;
+  /** Use a different number, offered while `undelivered` shows. */
+  onEdit?: () => void;
 }) {
   const { t } = useTranslation();
   const [sent, setSent] = useState(0);
@@ -92,10 +102,16 @@ export function VerifyPasteScreen({
 
   async function sendAgain(): Promise<void> {
     setError(null);
-    if (!(await onResend())) return;
+    const sending = await onResend();
+    if (sending === 'refused') focusRefused(field);
+    if (sending !== 'sent') return;
     code.current = '';
     setPasted(null);
     setSent((count) => count + 1);
+  }
+
+  async function textInstead(): Promise<void> {
+    if ((await onTextInstead?.()) === 'refused') focusRefused(field);
   }
 
   return (
@@ -115,7 +131,7 @@ export function VerifyPasteScreen({
       opener={opener}
       testID="account.verify.screen"
     >
-      <Line text={lead} />
+      {undelivered == null ? <Line text={lead} /> : <FieldError message={undelivered} />}
       {spent != null ? (
         <CodeExpired title={spent.title} line={spent.line} />
       ) : (
@@ -160,9 +176,12 @@ export function VerifyPasteScreen({
       {onTextInstead != null && spent == null && (
         <TextAction
           label={t('verifyPhone.textInstead')}
-          onPress={() => void onTextInstead()}
+          onPress={() => void textInstead()}
           testID="account.verify.text"
         />
+      )}
+      {undelivered != null && onEdit != null && (
+        <TextAction label={NO_TEXT.useAnother} onPress={onEdit} testID="account.verify.another" />
       )}
       {note != null && (
         <AnswerInView answer={note.answer}>

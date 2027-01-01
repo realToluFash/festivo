@@ -1,4 +1,10 @@
-import { type PhoneLengthProblem, callingCode, countryChoices } from '@soirely/domain';
+import {
+  type PhoneLengthProblem,
+  callingCode,
+  countryChoices,
+  countryInSentence,
+  typedPhoneCountry,
+} from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
 import { currentLocale } from './i18n/index.ts';
@@ -18,6 +24,18 @@ export function phoneProblemMessage(
 
   return t(problem === 'tooShort' ? 'verifyPhone.tooShort' : 'verifyPhone.tooLong', {
     country: name,
+  });
+}
+
+/** The refusal for a number no code can reach (sc-201615), naming the country the whole number is in. */
+export function noTextMessage(
+  key: 'verifyPhone.noText' | 'contacts.noTextFirst' | 'contacts.noTextSaved',
+  typed: string,
+  picked: string,
+  t: TFunction,
+): string {
+  return t(key, {
+    country: countryInSentence(typedPhoneCountry(typed, picked), currentLocale()),
   });
 }
 

@@ -54,6 +54,19 @@ describe('Compare plans with Solo and Agency (sc-181851)', () => {
     expect(within(deletion).getAllByText('Included')).toHaveLength(4);
   });
 
+  it.each(['compare', 'compare_solo', 'compare_agency', 'compare_enterprise'])(
+    'has no Branding or API row or line on %s (sc-215001)',
+    async (state) => {
+      await billing(`?state=${state}`);
+      const dialog = await screen.findByRole('dialog', { name: 'Compare plans' });
+      const rows = within(dialog)
+        .getAllByRole('rowheader')
+        .map((one) => one.textContent);
+      expect(rows.slice(-4)).toEqual(['Margin', 'Enquiries', 'Email domains', 'Audit log']);
+      expect(dialog.textContent).not.toMatch(/Branding|\bAPI\b/u);
+    },
+  );
+
   it('prices every plan for the interval chosen, and Buy charges that one', async () => {
     await billing('?state=compare&currency=GBP');
     const dialog = await screen.findByRole('dialog', { name: 'Compare plans' });

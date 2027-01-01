@@ -34,7 +34,7 @@ import {
   seatWhyWords,
   shownOpenAt,
   shownOpenOn,
-  withoutNotClosed,
+  withoutClosedFirst,
 } from './floorRequestWords.ts';
 
 const i18n = createInstance();
@@ -372,6 +372,34 @@ describe('closing words', () => {
     expect(shownOpenOn(floor, 't4', lines, false).map((one) => one.id)).toEqual(['open', 'theirs']);
   });
 
+  it('says a refused take of a closed request was closed, by whom and when, whether or not somebody had taken it (sc-215491)', async () => {
+    await i18n.changeLanguage('en');
+    const kemi = { takenBy: { name: 'Kemi Bello', you: false }, takenAt: '2026-11-29T20:01:00' };
+    const words = 'Not taken. Grace Udo closed this request at 20:23.';
+
+    expect(refusalWords(i18n.t, done, 'takeClosed', 'en')).toBe(words);
+    expect(refusalWords(i18n.t, { ...done, ...kemi }, 'takeClosed', 'en')).toBe(words);
+    expect(refusalWords(i18n.t, open, 'takeClosed', 'en')).toBeNull();
+    expect(refusalWords(i18n.t, declined, 'takeClosed', 'en')).toBeNull();
+    expect(closedFirstByOther(declined, 'takeClosed')).toBe(false);
+  });
+
+  it('brings no closed-first notice back when a request taken first is closed later (sc-215491)', () => {
+    const later = {
+      ...done,
+      id: 'later',
+      table: 't4',
+      takenBy: { name: 'Kemi Bello', you: false },
+      takenAt: at,
+    } as unknown as GuestRequestRead;
+    const floor = { requests: [later] } as unknown as FloorRead;
+
+    expect(closedFirstByOther(later, 'notTaken')).toBe(false);
+    expect(shownOpenAt(floor, 't4', { later: 'notTaken' })).toEqual([]);
+    expect(shownOpenAt(floor, 't4', { later: 'takeClosed' })).toHaveLength(1);
+    expect(shownOpenOn(floor, 't4', { later: 'takeClosed' }, true)).toEqual([]);
+  });
+
   it('says a close that failed was not closed, and to try again', async () => {
     await i18n.changeLanguage('en');
     expect(refusalWords(i18n.t, open, 'closeFailed', 'en')).toBe(
@@ -384,6 +412,35 @@ describe('closing words', () => {
     expect(closedWords(i18n.t, done, 'en')).toBe('Done · Grace Udo · 20:23');
     expect(closedWords(i18n.t, declined, 'en')).toBe('Declined · Bisi Lawal · 20:23');
   });
+
+  it.each([
+    ['en', 'Someone'],
+    ['es', 'Alguien'],
+    ['fr', 'Quelqu’un'],
+    ['pt', 'Alguém'],
+  ])(
+    'in %s says %s closed a request whose closer’s name was erased (sc-211459)',
+    async (locale, someone) => {
+      await i18n.changeLanguage(locale);
+      const erased = (outcome: 'done' | 'declined') =>
+        ({ closed: { outcome, by: null, at, reason: null } }) as unknown as GuestRequestRead;
+
+      for (const outcome of ['done', 'declined'] as const)
+        expect(closedWords(i18n.t, erased(outcome), locale)).toBe(
+          `${i18n.t(`service.floor.requests.outcomes.${outcome}`)} · ${someone} · 20:23`,
+        );
+
+      const notice = refusalWords(i18n.t, erased('done'), 'notClosed', locale);
+      expect(notice).toBe(
+        i18n.t('service.floor.requests.notClosed', { name: someone, time: '20:23' }),
+      );
+      expect(notice).toContain(someone);
+      expect(notice).toContain('20:23');
+      expect(refusalWords(i18n.t, erased('declined'), 'takeClosed', locale)).toBe(
+        i18n.t('service.floor.requests.notTakenClosed', { name: someone, time: '20:23' }),
+      );
+    },
+  );
 });
 
 describe('Change a plate words', () => {
@@ -556,21 +613,23 @@ describe('cardActions (sc-4026)', () => {
   });
 });
 
-describe('withoutNotClosed', () => {
+describe('withoutClosedFirst', () => {
   it('hands the same lines back when none is notClosed', () => {
     const lines = { a: 'offline', b: 'failed' } as const;
 
-    expect(withoutNotClosed(lines)).toBe(lines);
+    expect(withoutClosedFirst(lines)).toBe(lines);
   });
 
-  it('drops only the notClosed line', () => {
-    expect(withoutNotClosed({ a: 'notClosed', b: 'closeFailed', add: 'offline' })).toEqual({
+  it('drops only the lines about a request closed first', () => {
+    expect(
+      withoutClosedFirst({ a: 'notClosed', c: 'takeClosed', b: 'closeFailed', add: 'offline' }),
+    ).toEqual({
       b: 'closeFailed',
       add: 'offline',
     });
   });
 
   it('leaves nothing when every line is notClosed', () => {
-    expect(withoutNotClosed({ a: 'notClosed', b: 'notClosed' })).toEqual({});
+    expect(withoutClosedFirst({ a: 'notClosed', b: 'notClosed' })).toEqual({});
   });
 });

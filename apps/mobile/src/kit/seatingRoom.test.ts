@@ -8,11 +8,9 @@ import {
   TARGET,
   chairPoints,
   detailOf,
-  draggedTo,
   fitRoom,
   handleAt,
   handlePoints,
-  itemAt,
   itemTarget,
   percentOf,
   resizedBy,
@@ -55,7 +53,7 @@ describe('the zoom', () => {
 
     expect(v.ox).toBeGreaterThanOrEqual(16);
     expect(v.ox + room.widthCm * v.s).toBeLessThanOrEqual(box.w - 16 + 1e-9);
-    expect(v.oy).toBeGreaterThanOrEqual(72);
+    expect(v.oy).toBeGreaterThanOrEqual(74);
     expect(v.oy + room.lengthCm * v.s).toBeLessThanOrEqual(box.h - 76 + 1e-9);
   });
 
@@ -114,21 +112,15 @@ describe('what is a target at each zoom', () => {
 });
 
 describe('finding what a finger touched', () => {
-  it('finds the table under a point, and nothing on the empty floor', () => {
-    const items = [table({}), table({ id: 't2', xCm: 1500 })];
-
-    expect(itemAt(items, [520, 410], 0)?.one.id).toBe('t1');
-    expect(itemAt(items, [1000, 1000], 0)).toBeNull();
-  });
-
   it('finds a handle by its 48 target', () => {
     const item = table({ shape: 'rectangular', widthCm: 180, lengthCm: 76 });
     const v = { s: 1, ox: 0, oy: 0 };
     const floor = { room, items: [item] };
-    const east = handlePoints(item, v, floor)[3]!;
+    const handles = handlePoints(item, v, floor);
+    const east = handles[3]!;
 
-    expect(handleAt(item, v, floor, east.x + 20, east.y - 20)).toBe(3);
-    expect(handleAt(item, v, floor, 500, 400)).toBeNull();
+    expect(handleAt(handles, east.x + 20, east.y - 20)).toBe(3);
+    expect(handleAt(handles, 500, 400)).toBeNull();
   });
 });
 
@@ -213,19 +205,6 @@ describe('a handle drag and a twist', () => {
     expect(twisted(0, 22)).toBe(15);
     expect(twisted(0, -20)).toBe(345);
     expect(twisted(345, 16)).toBe(0);
-  });
-});
-
-describe('a one-finger drag', () => {
-  const tenCm = (cm: number) => Math.round(cm / 10) * 10;
-
-  it('moves by the finger at the zoom, snapped to the grid', () => {
-    expect(draggedTo(table({}), [123, -47], 0.5, tenCm, room)).toEqual([750, 310]);
-  });
-
-  it('is held at the wall where the table still fits, as the demo has it', () => {
-    expect(draggedTo(table({}), [5000, 0], 1, tenCm, room)).toEqual([1860, 400]);
-    expect(draggedTo(table({}), [0, -5000], 1, tenCm, room)).toEqual([500, 140]);
   });
 });
 

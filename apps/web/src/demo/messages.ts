@@ -45,11 +45,26 @@ import {
   countOf,
   READER,
   isSentTo,
+  resolvedCount,
   sentLine,
   sentToRow,
   toLine,
   toSeedOf,
 } from './messagesTo.ts';
+import { COUNT_GROUP, COUNT_STATES, isCountState } from './messagesCount.ts';
+import {
+  EDIT_COUNT_GROUP,
+  EDIT_COUNT_STATES,
+  INVITE_COUNT_GROUP,
+  INVITE_COUNT_STATES,
+  isEditCountState,
+  isInviteCountState,
+} from './messagesPreviewCount.ts';
+import {
+  PREVIEW_HELD_GROUP,
+  PREVIEW_HELD_STATES,
+  isPreviewHeldState,
+} from './messagesPreviewHeld.ts';
 import { type PersonId, previewDraftOf } from './messagesPreviewSample.ts';
 import {
   CHOSE_NOBODY,
@@ -89,6 +104,7 @@ import {
   firstOf,
   greetingOf,
   inviteCheckOf,
+  NOTE,
   inviteSeedOf,
   isInviteState,
 } from './messagesInvite.ts';
@@ -96,12 +112,14 @@ import {
   type Hour,
   type SmsReach,
   type SmsSample,
+  OPENS_AT,
   SMS_GROUP,
   SMS_STATES,
   failedWhy,
   isSmsState,
   smsReachLine,
   waitLine,
+  waitWords,
 } from './messagesSms.ts';
 import {
   type Extra,
@@ -129,6 +147,20 @@ import {
 } from './creditsWarning.ts';
 import { BELL_GROUP, BELL_STATES, isBellState } from './bellFeed.ts';
 import {
+  type CannotTextState,
+  type Closed,
+  type Since,
+  CANNOT_TEXT_GROUP,
+  CANNOT_TEXT_STATES,
+  cannotTextSeedOf,
+  goingOf,
+  isCannotTextState,
+  namedIn,
+  reachOfPicked,
+  smsWhyOfPicked,
+} from './cannotText.ts';
+import { cannotTextReached, cannotTextWho, recoveryOf } from './cannotTextReached.ts';
+import {
   LEFT_AT_OPEN,
   NOT_CANCELLED_GROUP,
   NOT_CANCELLED_STATES,
@@ -137,6 +169,39 @@ import {
   isNotCancelledState,
   notCancelledOf,
 } from './messagesNotCancelled.ts';
+import {
+  type SendCheckSeed,
+  FOLLOW_CHECK_STATES,
+  INVITE_ALL_CHECK_STATES,
+  INVITE_CHECK_STATES,
+  MESSAGE_CHECK_STATES,
+  SEND_CHECK_GROUPS,
+  sendCheckSeedOf,
+} from './messagesSendCheck.ts';
+import {
+  RECEIPT_STATES,
+  RECEIPTS_GROUP,
+  type ReceiptState,
+  isReceiptState,
+} from './messagesReceipts.ts';
+import {
+  SHORT_WINDOW_GROUP,
+  SHORT_WINDOW_STATES,
+  type ShortWindowEdge,
+  type ShortWindowState,
+  isShortWindowState,
+} from './messagesShortWindow.ts';
+import {
+  type Settles,
+  UNCONFIRMED_GROUP,
+  UNCONFIRMED_STATES,
+  UNCONFIRMED_WORDS,
+  type UnconfirmedState,
+  WAIT_SECONDS,
+  isUnconfirmedState,
+  unconfirmedOf,
+  unconfirmedRow,
+} from './messagesUnconfirmed.ts';
 import {
   AWAY,
   CANCELLED_AWAY_GROUP,
@@ -451,6 +516,18 @@ export const MESSAGE_STATES = [
   ...FAILED_STATES,
   ...LIST_FAILED_STATES,
   ...FOLLOW_REFUSED_STATES,
+  ...CANNOT_TEXT_STATES,
+  ...COUNT_STATES,
+  ...UNCONFIRMED_STATES,
+  ...FOLLOW_CHECK_STATES,
+  ...MESSAGE_CHECK_STATES,
+  ...INVITE_CHECK_STATES,
+  ...INVITE_ALL_CHECK_STATES,
+  ...INVITE_COUNT_STATES,
+  ...EDIT_COUNT_STATES,
+  ...RECEIPT_STATES,
+  ...PREVIEW_HELD_STATES,
+  ...SHORT_WINDOW_STATES,
 ] as const;
 
 export type MessagesState = (typeof MESSAGE_STATES)[number]['key'];
@@ -493,6 +570,7 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         !isStopState(one.key) &&
         !isInviteState(one.key) &&
         !isSmsState(one.key) &&
+        !isCannotTextState(one.key) &&
         !isTellState(one.key) &&
         !isTapState(one.key) &&
         !isRefusalState(one.key) &&
@@ -504,6 +582,10 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         !isHeldState(one.key) &&
         !SLOW_ANSWER_STATES.some((slow) => slow.key === one.key) &&
         !isNotCancelledState(one.key) &&
+        !isUnconfirmedState(one.key) &&
+        !isReceiptState(one.key) &&
+        !isShortWindowState(one.key) &&
+        sendCheckSeedOf(one.key) == null &&
         !isCancelledAwayState(one.key) &&
         !isStoppedState(one.key) &&
         !isCreditsWarningState(one.key) &&
@@ -518,7 +600,11 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         !FOLLOW_GONE_STATES.some((gone) => gone.key === one.key) &&
         !FAILED_STATES.some((failed) => failed.key === one.key) &&
         !LIST_FAILED_STATES.some((failed) => failed.key === one.key) &&
-        !FOLLOW_REFUSED_STATES.some((refused) => refused.key === one.key),
+        !FOLLOW_REFUSED_STATES.some((refused) => refused.key === one.key) &&
+        !isCountState(one.key) &&
+        !isInviteCountState(one.key) &&
+        !isEditCountState(one.key) &&
+        !isPreviewHeldState(one.key),
     ).map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
   },
   {
@@ -710,6 +796,66 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
   {
     name: 'A follow-up refused because its last guest was removed (sc-184409)',
     states: FOLLOW_REFUSED_STATES.map((one) => ({
+      to: `${MESSAGES_AT}?state=${one.key}`,
+      name: one.name,
+    })),
+  },
+  {
+    name: CANNOT_TEXT_GROUP,
+    states: CANNOT_TEXT_STATES.map((one) => ({
+      to: `${MESSAGES_AT}?state=${one.key}`,
+      name: one.name,
+    })),
+  },
+  {
+    name: COUNT_GROUP,
+    states: COUNT_STATES.map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
+  },
+  {
+    name: UNCONFIRMED_GROUP,
+    states: UNCONFIRMED_STATES.map((one) => ({
+      to: `${MESSAGES_AT}?state=${one.key}`,
+      name: one.name,
+    })),
+  },
+  ...SEND_CHECK_GROUPS.map((group) => ({
+    name: group.name,
+    states: group.states.map((one) => ({
+      to: `${MESSAGES_AT}?state=${one.key}`,
+      name: one.name,
+    })),
+  })),
+  {
+    name: INVITE_COUNT_GROUP,
+    states: INVITE_COUNT_STATES.map((one) => ({
+      to: `${MESSAGES_AT}?state=${one.key}`,
+      name: one.name,
+    })),
+  },
+  {
+    name: EDIT_COUNT_GROUP,
+    states: EDIT_COUNT_STATES.map((one) => ({
+      to: `${MESSAGES_AT}?state=${one.key}`,
+      name: one.name,
+    })),
+  },
+  {
+    name: RECEIPTS_GROUP,
+    states: RECEIPT_STATES.map((one) => ({
+      to: `${MESSAGES_AT}?state=${one.key}`,
+      name: one.name,
+    })),
+  },
+  {
+    name: PREVIEW_HELD_GROUP,
+    states: PREVIEW_HELD_STATES.map((one) => ({
+      to: `${MESSAGES_AT}?state=${one.key}`,
+      name: one.name,
+    })),
+  },
+  {
+    name: SHORT_WINDOW_GROUP,
+    states: SHORT_WINDOW_STATES.map((one) => ({
       to: `${MESSAGES_AT}?state=${one.key}`,
       name: one.name,
     })),
@@ -1359,6 +1505,7 @@ export function reachWords(reach: Omit<WhatsAppReach, 'credits'>): string {
 export function figuresOf(
   audience: Audience,
   ticks: Ticks = TICKS,
+  closed?: Closed,
 ): {
   counts: Record<Channel, number>;
   cantTell: number;
@@ -1366,7 +1513,7 @@ export function figuresOf(
   smsOff: number;
 } {
   if (audience.kind === 'who' && audience.pick === 'chosen')
-    return chosenFiguresOf(audience, ticks);
+    return chosenFiguresOf(audience, ticks, closed);
 
   const base = REACH[sampleOf(audience)];
   const counts = ticks.sms && ticks.whatsApp ? { ...base, sms: base.sms - base.whatsApp } : base;
@@ -1378,23 +1525,30 @@ export function figuresOf(
 }
 
 /** SMS's reach for an audience: the sample's, or the chosen guests' own mobiles. */
-export function smsSampleOf(audience: Audience): SmsSample | SmsReach {
+export function smsSampleOf(audience: Audience, closed?: Closed): SmsSample | SmsReach {
   if (audience.kind !== 'who' || audience.pick !== 'chosen') return sampleOf(audience);
 
   const people = pickedOf(chosenIds(audience));
+
+  if (closed != null) return reachOfPicked(people, closed);
+
   const reaches = people.filter((one) => one.mobile).length;
 
   return { reaches, noMobile: people.length - reaches, stopped: 0 };
 }
 
 /** The check for guests chosen one by one: each told by email unless flagged, by text with a mobile; nobody in the sample agreed to WhatsApp. */
-function chosenFiguresOf(audience: Audience, ticks: Ticks): ReturnType<typeof figuresOf> {
+function chosenFiguresOf(
+  audience: Audience,
+  ticks: Ticks,
+  closed: Closed | undefined,
+): ReturnType<typeof figuresOf> {
   const people = pickedOf(chosenIds(audience));
   const on = CHANNELS.filter((channel) => ticks[channel]);
   const reasons: Reasons[] = people.map((one) => ({
     name: one.name,
     email: one.flag == null ? null : flagWord(one.flag),
-    sms: one.mobile ? null : MW.noPhone,
+    sms: closed != null ? smsWhyOfPicked(one, closed) : one.mobile ? null : MW.noPhone,
     whatsApp: MW.hasNotAgreedWhatsApp,
   }));
   const names =
@@ -1405,7 +1559,7 @@ function chosenFiguresOf(audience: Audience, ticks: Ticks): ReturnType<typeof fi
           .map((one) => ({ name: one.name, why: whyOf(one, ticks) }));
   const counts = {
     email: people.filter((one) => one.flag == null).length,
-    sms: people.filter((one) => one.mobile).length,
+    sms: reasons.filter((one) => one.sms == null).length,
     whatsApp: 0,
   };
   const smsOff =
@@ -1441,6 +1595,8 @@ export interface Check {
   untold: readonly Untellable[];
   credits: string | null;
   sms: string | null;
+  /** Named under SMS's reach line: the guests it can't reach whom another channel can (sc-201616). */
+  smsNames?: readonly Untellable[];
   whatsApp: string | null;
   instead: string | null;
   wait: string | null;
@@ -1452,12 +1608,17 @@ export function checkOf(
   ticks: Ticks,
   groups: readonly Group[],
   hour?: Hour,
+  closed?: Closed,
 ): Check {
   const count = countOf(audience, groups) ?? 0;
-  const { counts, cantTell, names, smsOff } = figuresOf(audience, ticks);
+  const { counts, cantTell, names, smsOff } = figuresOf(audience, ticks, closed);
   const on = CHANNELS.filter((channel) => ticks[channel]);
+  const texts =
+    closed == null || chosenIds(audience).length === 0 ? null : goingOf(audience, closed, hour);
   const credits =
-    (ticks.sms ? counts.sms : 0) + (ticks.whatsApp ? whatsAppOf(audience).credits : 0);
+    (ticks.sms ? (texts?.credits ?? counts.sms) : 0) +
+    (ticks.whatsApp ? whatsAppOf(audience).credits : 0);
+  const nobody = on.length === 0 || (closed != null && cantTell >= count);
   const by = on.map((channel) =>
     channel === 'email' ? MW.byEmail : channel === 'sms' ? MW.bySms : MW.byWhatsApp,
   );
@@ -1465,16 +1626,28 @@ export function checkOf(
   return {
     count,
     pills: on.map((channel) => ({ channel, count: counts[channel] })),
-    told: on.length === 0 ? MW.nobodyTold : filled(MW.toldThere, { channels: listed(by) }),
+    told: nobody ? MW.nobodyTold : filled(MW.toldThere, { channels: listed(by) }),
     smsOff: smsOff > 0 ? many('smsOff', smsOff) : null,
     cantTell,
     cant: names.slice(0, 2),
     untold: names,
-    credits: checkCredits(ticks, credits),
-    sms: ticks.sms ? smsReachLine(smsSampleOf(audience)) : null,
+    credits: closed != null && nobody ? null : checkCredits(ticks, credits),
+    sms: ticks.sms ? smsReachLine(smsSampleOf(audience, closed)) : null,
+    ...(ticks.sms && closed != null
+      ? {
+          smsNames: namedIn(audience, closed).filter(
+            (one) => !names.some((other) => other.name === one.name),
+          ),
+        }
+      : {}),
     whatsApp: ticks.whatsApp ? whatsAppLine(audience) : null,
     instead: insteadOf(audience, ticks),
-    wait: waitLine(ticks, hour),
+    wait:
+      texts == null
+        ? waitLine(ticks, hour)
+        : ticks.sms && texts.waiting > 0
+          ? waitWords(true, false, texts.waiting, OPENS_AT)
+          : null,
   };
 }
 
@@ -1488,10 +1661,10 @@ function checkCredits(ticks: Ticks, credits: number): string | null {
 
 /** A follow-up's check: its first message's guests still on the list. Under a change, only the change's guests (lead on #7940, as the app's `changeCheckOf`): those it could not tell stay untold, each ticked channel tells at most the rest, the credits scale with them, and the To group's reach lines go, since they count other guests. */
 export function followCheckOf(
-  draft: Pick<Draft, 'to' | 'ticks' | 'hour' | 'listed' | 'followCannot'>,
+  draft: Pick<Draft, 'to' | 'ticks' | 'hour' | 'listed' | 'followCannot' | 'closed'>,
   groups: readonly Group[],
 ): Check {
-  const all = checkOf(draft.to, draft.ticks, groups, draft.hour);
+  const all = checkOf(draft.to, draft.ticks, groups, draft.hour, draft.closed);
   if (draft.listed == null) return all;
   if (draft.followCannot == null) return { ...all, count: draft.listed };
 
@@ -1601,8 +1774,8 @@ export type Texted = 'sent' | 'waiting' | 'held';
 export interface Update {
   fix: AddressFix;
   address: string;
-  sentOn: readonly ConvoId[];
-  laterOn: readonly ConvoId[];
+  sentOn: readonly MarksAt[];
+  laterOn: readonly MarksAt[];
 }
 
 interface Saved {
@@ -1612,7 +1785,7 @@ interface Saved {
   later: boolean;
 }
 
-function savedOn(inbox: Inbox, id: string, thread: ConvoId): readonly Saved[] {
+export function savedOn(inbox: Inbox, id: string, thread: MarksAt): readonly Saved[] {
   return (inbox.updates[id] ?? []).map(({ sentOn, laterOn, ...one }) => ({
     ...one,
     sent: sentOn.includes(thread),
@@ -1621,14 +1794,14 @@ function savedOn(inbox: Inbox, id: string, thread: ConvoId): readonly Saved[] {
 }
 
 const PAGE_LINE: Line = { mark: 'none', word: MW.theirPage, why: MW.notSeenYet };
-const NO_PHONE: Line = { mark: 'none', word: MW.sms, why: MW.noPhone };
-const NO_EMAIL: Line = { mark: 'none', word: MW.email, why: MW.noEmail };
+export const NO_PHONE: Line = { mark: 'none', word: MW.sms, why: MW.noPhone };
+export const NO_EMAIL: Line = { mark: 'none', word: MW.email, why: MW.noEmail };
 const NOTHING: readonly Line[] = [
   { mark: 'none', word: MW.noEmail },
   { mark: 'none', word: MW.noPhone },
 ];
 
-function person(
+export function person(
   id: string,
   name: string,
   kind: Kind,
@@ -1649,7 +1822,7 @@ export function emailBounced(one: Unreached): boolean {
   return one.lines.some((line) => line.word === `${MW.email} · ${MW.bounced}`);
 }
 
-const bounced = (why: string): Line => ({
+export const bounced = (why: string): Line => ({
   mark: 'bounced',
   word: `${MW.email} · ${MW.bounced}`,
   why,
@@ -1659,7 +1832,7 @@ const unconfirmed: Line = {
   word: `${MW.sms} · ${MW.sent}`,
   why: MW.notConfirmed,
 };
-const optedOut = (channel: 'email' | 'sms'): Line => ({
+export const optedOut = (channel: 'email' | 'sms'): Line => ({
   mark: 'optout',
   word: `${channel === 'email' ? MW.email : MW.sms} · ${MW.notSent}`,
   why: channel === 'email' ? MW.unsubscribed : MW.stoppedTexts,
@@ -1949,7 +2122,7 @@ export function tellOffered(one: Unreached): boolean {
   return one.phone != null && one.phone.stopped !== true && one.fixes.includes('toldInPerson');
 }
 
-function offeredTell(one: Unreached): Unreached {
+export function offeredTell(one: Unreached): Unreached {
   if (!tellOffered(one) || one.fixes.includes('tellWhatsApp')) return one;
 
   const at = one.fixes.indexOf('toldInPerson');
@@ -2067,7 +2240,7 @@ const smsAt = (at: string): Line => ({
   word: `${MW.sms} · ${MW.delivered}`,
   why: at,
 });
-const SMS_WAITING: Line = {
+export const SMS_WAITING: Line = {
   mark: 'held',
   word: MW.sms,
   why: filled(NW.waitingUntil, { time: QUIET_UNTIL }),
@@ -2573,7 +2746,11 @@ const CHANNEL_WORD: Record<keyof Ticks, string> = {
 const NOTHING_ON: Partial<Record<keyof Ticks, string>> = { email: MW.noEmail, sms: MW.noPhone };
 
 function derivedWhy(one: Unreached, channel: keyof Ticks): string | null {
-  if (channel === 'email') return one.address == null ? MW.noEmail : null;
+  if (channel === 'email') {
+    if (one.address == null) return MW.noEmail;
+
+    return pickedOf([one.id]).some((it) => it.bounces) ? MW.addressBouncing : null;
+  }
   if (channel === 'whatsApp') {
     return agreedWhatsApp(one.id) ? null : MW.hasNotAgreedWhatsApp;
   }
@@ -2607,6 +2784,29 @@ const RESENT_LINE: Record<'email' | 'whatsApp', Line> = {
 };
 
 const WHATSAPP_HELD: Line = { mark: 'held', word: `${MW.whatsApp} · ${MW.held}` };
+
+export function resentPerson(one: Unreached, resent: Resent | undefined): Unreached {
+  const told = resent?.people[one.id];
+
+  if (told == null) return one;
+
+  const textHeld = resent?.textHeld?.includes(one.id) === true;
+  const whatsAppHeld = resent?.whatsAppHeld?.includes(one.id) === true;
+  const went: readonly (readonly [boolean, string, Line])[] = [
+    [told.email, MW.email, RESENT_LINE.email],
+    [told.sms, MW.sms, TEXTED_LINE[textHeld ? 'held' : 'sent']],
+    [told.whatsApp, MW.whatsApp, whatsAppHeld ? WHATSAPP_HELD : RESENT_LINE.whatsApp],
+  ];
+  const lines = went
+    .filter(([on]) => on)
+    .reduce<readonly Line[]>(
+      (now, [, channel, line]) => sentInPlace(now, channel, line),
+      one.lines,
+    );
+  const going = told.email || (told.sms && !textHeld) || (told.whatsApp && !whatsAppHeld);
+
+  return { ...one, kind: going ? 'inProgress' : 'held', lines, fixes: ['toldInPerson'] };
+}
 
 function pageOnlyNow(
   one: Unreached,
@@ -2820,7 +3020,40 @@ export function isFixedThread(thread: ConvoId): thread is 'parking' | 'invite' |
   return thread === 'parking' || thread === 'invite' || thread === 'receipts';
 }
 
-export type MarksAt = ConvoId | `${'parking' | 'invite' | 'receipts'}+${number}`;
+/** One sent message, whose marks, fixes and resends are its own (sc-205047): its conversation's first message, or its nth follow-up. */
+export type MarksAt = ConvoId | `${ConvoId}+${number}`;
+
+type Sends = Pick<Inbox, 'outs'> & Partial<Pick<Inbox, 'pane' | 'resend'>>;
+
+/** A follow-up's place is kept from when it went, as a Cancel can take away one before it. */
+function nthOf(inbox: Pick<Inbox, 'outs'>, out: Out): number {
+  const before = isFixedThread(out.thread) ? 1 : 0;
+  const at = inbox.outs.filter((one) => one.thread === out.thread).indexOf(out);
+
+  return out.nth ?? Math.max(0, at) + before;
+}
+
+export function addressOf(inbox: Pick<Inbox, 'outs'>, out: Out): MarksAt {
+  const nth = nthOf(inbox, out);
+
+  return nth === 0 ? out.thread : `${out.thread}+${nth}`;
+}
+
+export function outAt(inbox: Pick<Inbox, 'outs'>, at: MarksAt): Out | undefined {
+  return inbox.outs.find((out) => addressOf(inbox, out) === at);
+}
+
+function nextNth(inbox: Pick<Inbox, 'outs'>, thread: ConvoId): number {
+  const outs = inbox.outs.filter((out) => out.thread === thread);
+
+  return Math.max(isFixedThread(thread) ? 0 : -1, ...outs.map((out) => nthOf(inbox, out))) + 1;
+}
+
+export function reachedOfOut(out: Out): ReachedOf {
+  if (channelsOf(out.ticks).length === 0) return 'pageOnly';
+
+  return out.closed == null ? 'new' : 'cannotText';
+}
 
 function pageOnlyFollowUp(inbox: Pick<Inbox, 'outs'> | undefined, thread: ConvoId): boolean {
   const last = inbox?.outs.filter((out) => out.thread === thread).at(-1);
@@ -2828,9 +3061,16 @@ function pageOnlyFollowUp(inbox: Pick<Inbox, 'outs'> | undefined, thread: ConvoI
   return isFixedThread(thread) && last != null && channelsOf(last.ticks).length === 0;
 }
 
-export function marksAt(inbox: Pick<Inbox, 'outs'>, thread: ConvoId, of: ReachedOf): MarksAt {
-  return of === 'pageOnly' && isFixedThread(thread)
-    ? `${thread}+${inbox.outs.filter((out) => out.thread === thread).length}`
+/** The message whose Who it reached or resend is open, else the conversation's last for a message sent from here. */
+export function marksAt(inbox: Sends, thread: ConvoId, of: ReachedOf): MarksAt {
+  if (inbox.resend?.thread === thread && inbox.resend.at != null) return inbox.resend.at;
+  if (inbox.pane?.kind === 'reached' && inbox.pane.thread === thread && inbox.pane.at != null)
+    return inbox.pane.at;
+
+  const last = inbox.outs.filter((out) => out.thread === thread).at(-1);
+
+  return last != null && (of === 'new' || of === 'pageOnly' || of === 'cannotText')
+    ? addressOf(inbox, last)
     : thread;
 }
 
@@ -2860,6 +3100,8 @@ export function reachedOfThread(
   if (isFixedThread(thread)) return thread;
 
   const last = inbox?.outs.filter((out) => out.thread === thread).at(-1);
+
+  if (last?.closed != null && channelsOf(last.ticks).length > 0) return 'cannotText';
 
   return last != null && channelsOf(last.ticks).length === 0 ? 'pageOnly' : 'new';
 }
@@ -3204,16 +3446,184 @@ function progressOf(inbox: Pick<Inbox, 'quietText'>): readonly Unreached[] {
   return inbox.quietText === true ? [VALENTINA, ...SO_FAR.progress] : SO_FAR.progress;
 }
 
-function markedLine(): Line {
+export function arrivedPerson({ updated: _updated, offer: _offer, ...one }: Unreached): Unreached {
+  return {
+    ...one,
+    kind: 'none',
+    lines: one.lines.map((line) =>
+      line.mark === 'sent' || line.mark === 'sending'
+        ? {
+            mark: 'delivered',
+            word: `${line.word.split(' · ')[0] ?? ''} · ${MW.delivered}`,
+            why: SENT_AGAIN_AT,
+          }
+        : line,
+    ),
+    fixes: [],
+  };
+}
+
+function nowOf(
+  inbox: Inbox,
+  at: MarksAt,
+  base: readonly Unreached[],
+  markable: readonly Unreached[] = base,
+): {
+  people: readonly Unreached[];
+  marked: readonly Unreached[];
+  arrived: readonly Unreached[];
+  told: ReachGroup;
+} {
+  const marks = inbox.marked[at] ?? [];
+  const landed = inbox.landed?.[at] ?? [];
+  const resent = inbox.resent?.[at];
+  const now = (one: Unreached, saved: readonly Saved[]) =>
+    offeredTell(
+      offeredSms(
+        resentPerson(textedPerson(updatedPerson(one, saved), textedIn(inbox, at, one.id)), resent),
+      ),
+    );
+  const mine = (one: Unreached) => now(one, savedOn(inbox, one.id, at));
+  const left = base.filter((one) => !marks.includes(one.id));
+  const marked = marks
+    .flatMap((id) => markable.filter((one) => one.id === id))
+    .map(mine)
+    .map(({ updated: _updated, offer: _offer, ...one }) => ({
+      ...one,
+      lines: [...one.lines, markedLine()],
+      fixes: [],
+    }));
+
+  return {
+    people: left.filter((one) => !landed.includes(one.id)).map(mine),
+    marked,
+    arrived: left
+      .filter((one) => landed.includes(one.id))
+      .map((one) =>
+        arrivedPerson(
+          now(
+            one,
+            savedOn(inbox, one.id, at).filter((saved) => saved.sent),
+          ),
+        ),
+      ),
+    told: { key: 'told', name: MW.markedAsTold, people: marked, count: marked.length, more: 0 },
+  };
+}
+
+function isSettled(out: Out): boolean {
+  return (
+    out.stage === 'sent' && (out.handedOff !== true || out.invite != null || out.change != null)
+  );
+}
+
+function sentWho(inbox: Inbox, at: MarksAt, groups: readonly Group[]): Who {
+  const out = outAt(inbox, at) ?? justSent;
+  const { count, reached: final, soFar } = outReach(out, groups);
+  const settled = isSettled(out);
+  const first = settled ? final : soFar;
+  const cant = (out.results?.unreached ?? SO_FAR.cant).slice(0, Math.max(0, count - first));
+  const going = settled ? 0 : Math.max(0, count - first - cant.length);
+  const drawnProgress = progressOf(inbox).slice(0, going);
+  const { people, marked, arrived, told } = nowOf(inbox, at, cant, [...drawnProgress, ...cant]);
+  const waiting = people.filter((one) => one.kind !== 'inProgress' && one.kind !== 'held');
+  const sent = people.filter((one) => one.kind === 'inProgress');
+  const untold = people.filter((one) => one.kind !== 'inProgress');
+  const delivered = first + arrived.length;
+  const reached = delivered + marked.length;
+  const drawn = [
+    ...arrived,
+    ...(inbox.smsFailed === true ? SMS_FAILED : []),
+    ...(out.results?.reached ?? SO_FAR.done),
+  ].slice(0, delivered);
+  const reachedGroup: ReachGroup = {
+    key: 'reached',
+    name: MW.legendReached,
+    people: drawn,
+    count: delivered,
+    more: delivered - drawn.length,
+  };
+
+  if (settled) {
+    const more = count - first - cant.length;
+    const kinds = KIND_ORDER.map((kind) => {
+      const these = people.filter((one) => one.kind === kind);
+      const extra = kind === 'none' ? more : 0;
+
+      return {
+        key: kind,
+        name: legendWord(kind),
+        people: these,
+        count: these.length + extra,
+        more: extra,
+      };
+    });
+    const reach: Reach = {
+      reached,
+      of: count,
+      seen: out.seen,
+      parts: [
+        { kind: 'reached', count: reached },
+        ...kinds
+          .filter((group) => group.count > 0)
+          .map((group) => ({ kind: group.key, count: group.count })),
+      ],
+    };
+
+    return {
+      reach,
+      line: reachLine(reach),
+      groups: [...kinds, told, reachedGroup],
+      waiting,
+      waitingCount: waiting.length + more,
+    };
+  }
+
+  const marks = inbox.marked[at] ?? [];
+  const left = drawnProgress.filter((one) => !marks.includes(one.id));
+  const progress = [...left, ...sent];
+  const inProgress = going - (drawnProgress.length - left.length) + sent.length;
+
+  return {
+    reach: {
+      reached,
+      of: count,
+      seen: out.seen,
+      parts: [
+        { kind: 'reached', count: reached },
+        { kind: 'inProgress', count: inProgress },
+        ...(untold.length > 0 ? [{ kind: 'cant' as const, count: untold.length }] : []),
+      ],
+    },
+    line: [
+      many('inProgressCount', inProgress),
+      ...(untold.length > 0 ? [many('cantBeToldCount', untold.length)] : []),
+    ].join(' · '),
+    groups: [
+      {
+        key: 'inProgress',
+        name: MW.legendInProgress,
+        people: progress,
+        count: inProgress,
+        more: inProgress - progress.length,
+      },
+      { key: 'cant', name: MW.legendCantBeTold, people: untold, count: untold.length, more: 0 },
+      told,
+      reachedGroup,
+    ],
+    waiting,
+  };
+}
+
+export function markedLine(): Line {
   return {
     mark: 'delivered',
     word: filled(MW.markedToldLine, { who: READER, when: SENT_AGAIN_AT }),
   };
 }
 
-function pageOnlyWho(inbox: Inbox, thread: ConvoId, groups: readonly Group[]): Who {
-  const of = countOf(outsIn(inbox, thread).at(-1)?.to ?? COMING, groups) ?? 0;
-  const at = marksAt(inbox, thread, 'pageOnly');
+function pageOnlyWho(inbox: Inbox, at: MarksAt, groups: readonly Group[]): Who {
+  const of = countOf(outAt(inbox, at)?.to ?? COMING, groups) ?? 0;
   const marks = inbox.marked[at] ?? [];
   const resent = inbox.resent?.[at];
   const drawn = PAGE_ONLY.slice(0, of).map((one) =>
@@ -3365,49 +3775,29 @@ export const offRefuses = (inbox: Inbox, thread: ConvoId): boolean =>
   openOf(inbox, thread) === 'before' && inbox.beforeOff != null;
 
 /** Who it reached for one message: its summary, its groups in Everyone's order, and who a resend is for; `groups` are the event's own. */
-export function whoOf(inbox: Inbox, of: ReachedOf, thread: ConvoId, groups: readonly Group[]): Who {
+export function whoOf(
+  inbox: Inbox,
+  of: ReachedOf,
+  thread: ConvoId,
+  groups: readonly Group[],
+  at: MarksAt = marksAt(inbox, thread, of),
+): Who {
   if (of === 'receipts') return receiptsWho();
   if (of === 'before') return beforeWho(inbox, thread);
-  if (of === 'pageOnly') return pageOnlyWho(inbox, thread, groups);
+  if (of === 'pageOnly') return pageOnlyWho(inbox, at, groups);
+  if (of === 'cannotText') return cannotTextWho(inbox, at);
   if (of === 'whatsAppInvite' || of === 'whatsAppInviteNoSms')
     return whatsAppInviteWho(of === 'whatsAppInvite');
 
-  const marks = inbox.marked[thread] ?? [];
-  const mine = (one: Unreached) =>
-    offeredTell(
-      offeredSms(
-        textedPerson(
-          updatedPerson(one, savedOn(inbox, one.id, thread)),
-          textedIn(inbox, thread, one.id),
-        ),
-      ),
-    );
-  const drawnProgress = progressOf(inbox);
-  const people = baseOf(of)
-    .filter((one) => !marks.includes(one.id))
-    .map(mine);
-  const toldLine = markedLine();
-  const markable = of === 'new' ? [...drawnProgress, ...baseOf(of)] : baseOf(of);
-  const marked = marks
-    .flatMap((id) => markable.filter((one) => one.id === id))
-    .map(mine)
-    .map(({ updated: _updated, offer: _offer, ...one }) => ({
-      ...one,
-      lines: [...one.lines, toldLine],
-      fixes: [],
-    }));
-  const told: ReachGroup = {
-    key: 'told',
-    name: MW.markedAsTold,
-    people: marked,
-    count: marked.length,
-    more: 0,
-  };
+  if (of === 'new') return sentWho(inbox, at, groups);
+
+  const base = baseOf(of);
+  const { people, marked, arrived, told } = nowOf(inbox, at, base);
   const waiting = people.filter((one) => one.kind !== 'inProgress' && one.kind !== 'held');
   const sched = of === 'sched' ? inbox.scheds.find((one) => one.id === thread) : undefined;
 
   if (sched != null) {
-    const { reached, of: total } = schedReach(sched, groups, marked.length);
+    const { reached, of: total } = schedReach(sched, groups, marked.length + arrived.length);
     const progress = people.filter((one) => one.kind === 'inProgress');
     const reach: Reach = {
       reached,
@@ -3420,7 +3810,7 @@ export function whoOf(inbox: Inbox, of: ReachedOf, thread: ConvoId, groups: read
       ],
     };
     const delivered = reached - marked.length;
-    const drawn = schedReached(sched);
+    const drawn = [...arrived, ...schedReached(sched)];
 
     return {
       reach,
@@ -3450,59 +3840,15 @@ export function whoOf(inbox: Inbox, of: ReachedOf, thread: ConvoId, groups: read
     };
   }
 
-  if (of === 'new') {
-    const reachedDone = inbox.smsFailed === true ? [...SMS_FAILED, ...SO_FAR.done] : SO_FAR.done;
-    const sent = people.filter((one) => one.kind === 'inProgress');
-    const left = drawnProgress.filter((one) => !marks.includes(one.id));
-    const progress = [...left, ...sent];
-    const inProgress = SO_FAR.inProgress - (drawnProgress.length - left.length) + sent.length;
-    const reached = SO_FAR.reached + marked.length;
-    const reach: Reach = {
-      reached,
-      of: countOf(outsIn(inbox, thread)[0]?.to ?? COMING, groups) ?? 0,
-      seen: 3,
-      parts: [
-        { kind: 'reached', count: reached },
-        { kind: 'inProgress', count: inProgress },
-        ...(waiting.length > 0 ? [{ kind: 'cant' as const, count: waiting.length }] : []),
-      ],
-    };
-
-    return {
-      reach,
-      line: [
-        many('inProgressCount', inProgress),
-        ...(waiting.length > 0 ? [many('cantBeToldCount', waiting.length)] : []),
-      ].join(' · '),
-      groups: [
-        {
-          key: 'inProgress',
-          name: MW.legendInProgress,
-          people: progress,
-          count: inProgress,
-          more: inProgress - progress.length,
-        },
-        { key: 'cant', name: MW.legendCantBeTold, people: waiting, count: waiting.length, more: 0 },
-        told,
-        {
-          key: 'reached',
-          name: MW.legendReached,
-          people: reachedDone,
-          count: SO_FAR.reached,
-          more: SO_FAR.reached - reachedDone.length,
-        },
-      ],
-      waiting,
-    };
-  }
-
   const reach =
     of === 'invite'
       ? reachFrom(INVITE_REACH.of, INVITE_REACH.seen, people)
       : parkingReach(inbox, people);
   const delivered = reach.reached - marked.length;
-  const drawn =
-    of === 'invite' ? INVITE_REACHED : of === 'reasons' ? REASONS_REACHED : PARKING_REACHED;
+  const drawn = [
+    ...arrived,
+    ...(of === 'invite' ? INVITE_REACHED : of === 'reasons' ? REASONS_REACHED : PARKING_REACHED),
+  ];
 
   return {
     reach,
@@ -3622,6 +3968,47 @@ export interface ResendCheck {
   whatsApps: number;
 }
 
+function tellableOf(
+  inbox: Inbox,
+  waiting: readonly Unreached[],
+  at: MarksAt,
+  ticks: Ticks,
+  of: ReachedOf,
+) {
+  const sampled = of === 'parking' || of === 'new';
+  const unsent = (id: string) => savedOn(inbox, id, at).filter((one) => !one.sent);
+  const byPhone = (one: Unreached) =>
+    (of === 'cannotText' &&
+      one.fixes.includes('trySms') &&
+      recoveryOf(inbox, at, one.id)?.shut == null) ||
+    ((of === 'reasons' || of === 'before') && one.phone != null && one.phone.stopped !== true);
+  const byEmail = (one: Unreached) =>
+    (sampled && EMAIL_NOW.includes(one.id)) ||
+    (of === 'cannotText' && pickedOf([one.id]).some((it) => it.flag == null && !it.bounces)) ||
+    unsent(one.id).some((update) => update.fix !== 'addPhone');
+  const newPhone = (one: Unreached) => unsent(one.id).some((update) => update.fix === 'addPhone');
+  const byText = (one: Unreached) =>
+    (sampled && TEXT_NOW.includes(one.id)) || byPhone(one) || newPhone(one);
+  const byWhatsApp = (one: Unreached) => ticks.whatsApp && agreedWhatsApp(one.id);
+  const tellable = waiting.filter(
+    (one) => (ticks.email && byEmail(one)) || (ticks.sms && byText(one)) || byWhatsApp(one),
+  );
+
+  return {
+    tellable,
+    emailed: ticks.email ? tellable.filter(byEmail) : [],
+    texted: ticks.sms
+      ? tellable.filter(
+          (one) =>
+            !byWhatsApp(one) && (one.kind === 'notConfirmed' || byPhone(one) || newPhone(one)),
+        )
+      : [],
+    whatsApped: tellable.filter(byWhatsApp),
+    byPhone,
+    newPhone,
+  };
+}
+
 function pageOnlyResend(inbox: Inbox, who: Who, ticks: Ticks): ResendCheck {
   const countIn = (key: ReachGroup['key']) =>
     who.groups.find((group) => group.key === key)?.count ?? 0;
@@ -3665,19 +4052,12 @@ export function resendOf(
 
   const { waiting, groups: listed } = who;
   const countIn = (key: ReachGroup['key']) => listed.find((group) => group.key === key)?.count ?? 0;
-  const unsent = (id: string) => savedOn(inbox, id, thread).filter((one) => !one.sent);
-  const byPhone = (one: (typeof waiting)[number]) =>
-    (of === 'reasons' || of === 'before') && one.phone != null && one.phone.stopped !== true;
-  const byEmail = (one: (typeof waiting)[number]) =>
-    (of === 'parking' && EMAIL_NOW.includes(one.id)) ||
-    unsent(one.id).some((update) => update.fix !== 'addPhone');
-  const byText = (one: (typeof waiting)[number]) =>
-    (of === 'parking' && TEXT_NOW.includes(one.id)) ||
-    byPhone(one) ||
-    unsent(one.id).some((update) => update.fix === 'addPhone');
-  const byWhatsApp = (one: (typeof waiting)[number]) => ticks.whatsApp && agreedWhatsApp(one.id);
-  const tellable = waiting.filter(
-    (one) => (ticks.email && byEmail(one)) || (ticks.sms && byText(one)) || byWhatsApp(one),
+  const { tellable, texted, whatsApped, byPhone } = tellableOf(
+    inbox,
+    waiting,
+    marksAt(inbox, thread, of),
+    ticks,
+    of,
   );
   const still = waiting.filter((one) => !tellable.includes(one));
   const shown =
@@ -3687,25 +4067,16 @@ export function resendOf(
           ...still.filter((one) => !STILL_FIRST.includes(one.id)),
         ].slice(0, 2)
       : still;
-  const texted = ticks.sms
-    ? tellable.filter(
-        (one) =>
-          !byWhatsApp(one) &&
-          (one.kind === 'notConfirmed' ||
-            byPhone(one) ||
-            unsent(one.id).some((update) => update.fix === 'addPhone')),
-      )
-    : [];
-  const whatsApped = tellable.filter(byWhatsApp);
+  const more = (who.waitingCount ?? waiting.length) - waiting.length;
   const whatsAppCredits = whatsAppCreditsFor(whatsApped.map((one) => one.id));
 
   return {
-    waiting: waiting.length,
+    waiting: waiting.length + more,
     count: tellable.length,
     inProgress: countIn('inProgress'),
     held: countIn('held'),
     unconfirmed: tellable.filter((one) => one.kind === 'notConfirmed').length,
-    still: still.length,
+    still: still.length + more,
     cant: shown.map((one) => [one.name, ...whyOnTicks(one, ticks, of !== 'before')].join(' · ')),
     credits:
       texted.reduce((sum, one) => sum + (byPhone(one) ? (one.phone?.perPart ?? 1) : 1), 0) +
@@ -3716,7 +4087,7 @@ export function resendOf(
   };
 }
 
-export type Stage = 'countdown' | 'sending' | 'sent' | 'failed';
+export type Stage = 'countdown' | 'unconfirmed' | 'sending' | 'sent' | 'failed';
 
 export interface Out {
   thread: ConvoId;
@@ -3743,7 +4114,18 @@ export interface Out {
   listed?: number | undefined;
   /** sc-134137: Cancel pressed and on its way; the countdown holds at its number until Soirely answers. Each hold has its own number, so each gets its own answer. */
   holding?: number;
-  setAside?: SetAside;
+  /** sc-203924: what Soirely says of its Cancel once the ten seconds and the browser's wait are both over. */
+  settles?: Settles;
+  /** Kept here, so leaving Messages and coming back does not say it again. */
+  unconfirmedSaid?: true;
+  nth?: number;
+  results?: Results;
+  gained?: number;
+  /** The countries Soirely could not text when it went, and those Twilio then refused (sc-201616). */
+  closed?: Closed | undefined;
+  smsRefused?: Closed | undefined;
+  since?: Since | undefined;
+  hour?: Hour | undefined;
   /** sc-134137: a Send or Schedule that failed after a Cancel closed its check; said under its own bubble, the box left as it is. */
   notSent?: NotSentOut | undefined;
 }
@@ -3755,10 +4137,9 @@ export interface NotSentOut {
   again?: 'offline' | 'refused';
 }
 
-export interface SetAside {
-  resent?: Resent;
-  marked?: readonly string[];
-  texted: Readonly<Record<string, Texted>>;
+export interface Results {
+  unreached: readonly Unreached[];
+  reached: readonly Unreached[];
 }
 
 export interface ChangeOut {
@@ -3798,10 +4179,17 @@ export interface Draft {
   goneSaid?: PersonId | undefined;
   /** Nobody was left in Preview as: Preview is not offered while To is this one. */
   nobodyLeft?: { name: string; to: Audience };
+  /** The confirmed Send was answered that this To reaches nobody, so nothing went (sc-203614). */
+  foundNobody?: Audience;
   /** sc-182975: the guest list did not load, and this many more Try agains fail too. */
   listFails?: number | undefined;
   seeAll?: boolean;
-  hour?: Hour;
+  hour?: Hour | undefined;
+  /** The countries Soirely cannot text, and what they are by the time Send reaches it (sc-201616). */
+  closed?: Closed | undefined;
+  closes?: Closed | undefined;
+  /** An invitation refused as Send was pressed: its last route had closed. */
+  shut?: boolean | undefined;
   invite?: InviteDraft;
   follows?: number | undefined;
   /** A change's follow-up: its locked chip beside To, since a change's audience is no To group (pm on #198276). */
@@ -3814,6 +4202,8 @@ export interface Draft {
   going?: 'waiting' | 'offline' | 'refused' | undefined;
   /** sc-3981: who Send reminder left out, said while To is still the guests it chose. */
   leftOut?: LeftOut & { to: Audience };
+  /** sc-216604: opened by Write to them, and the See picks list ‹ See picks goes back to. */
+  from?: string;
   /** ux #172989 on sc-172489: a New whose Cancel was answered while the host was elsewhere; its row reads Cancelled until it is opened. */
   cancelled?: { at: string } | undefined;
   /** sc-173263: a Cancelled row the host opened and left waits untagged, and still opens with the cancelled line. */
@@ -3867,6 +4257,7 @@ export type ReachedOf =
   | 'sched'
   | 'stopped'
   | 'before'
+  | 'cannotText'
   | WhatsAppInviteOf;
 
 export function inDraft(inbox: Inbox): boolean {
@@ -3880,7 +4271,7 @@ export type Pane =
   | { kind: 'idle' }
   | { kind: 'convo'; id: ConvoId }
   | { kind: 'compose' }
-  | { kind: 'reached'; of: ReachedOf; thread: ConvoId };
+  | { kind: 'reached'; of: ReachedOf; thread: ConvoId; at?: MarksAt | undefined };
 
 export interface Told {
   item: string;
@@ -3926,7 +4317,13 @@ export interface Inbox {
   /** Keyed by guest id: the addresses Who it reached saved for each guest, seen by every message. */
   updates: Readonly<Record<string, readonly Update[]>>;
   marked: Readonly<Partial<Record<MarksAt, readonly string[]>>>;
-  resend: { thread: ConvoId; ticks: Ticks; of?: ReachedOf } | null;
+  resend: {
+    thread: ConvoId;
+    ticks: Ticks;
+    of?: ReachedOf;
+    at?: MarksAt;
+    edge?: ShortWindowEdge;
+  } | null;
   untold: readonly Told[];
   toldAs?: SampleEvent | null;
   /** sc-3978: who stopped each guest writing from their page, and when. */
@@ -3943,6 +4340,7 @@ export interface Inbox {
   stoppedCaught?: boolean;
   texted?: Readonly<Record<string, Texted>>;
   resent?: Readonly<Partial<Record<MarksAt, Resent>>>;
+  landed?: Readonly<Partial<Record<MarksAt, readonly string[]>>>;
   quietText?: boolean;
   /** sc-112821: the day's Reminders to answer went by email and by SMS, each guest on their invitation's channels. */
   autoBoth?: boolean;
@@ -3973,6 +4371,7 @@ export interface Resent {
   people: Readonly<Record<string, Ticks>>;
   more: boolean;
   whatsAppHeld?: readonly string[];
+  textHeld?: readonly string[];
 }
 
 export const TICKS: Ticks = { email: true, sms: true, whatsApp: false };
@@ -3999,9 +4398,7 @@ export function resendTicksOf(
   thread: ConvoId,
   of: ReachedOf = openOf(inbox, thread),
 ): Ticks {
-  const went = isFixedThread(thread)
-    ? wentOnOf(inbox, thread)
-    : (outsIn(inbox, thread).at(-1)?.ticks ?? wentOnOf(inbox, thread));
+  const went = outAt(inbox, marksAt(inbox, thread, of))?.ticks ?? wentOnOf(inbox, thread);
 
   return channelsOf(went).length === 0 || of === 'pageOnly' ? EMAIL_ONLY : went;
 }
@@ -4154,7 +4551,7 @@ export function inviteDraftOf(to: Audience, thread: ConvoId = 'new'): Draft {
 
 /** The invitation's check, with Messages' own figures for whoever only it counts. */
 export function inviteCheck(
-  draft: Pick<Draft, 'to' | 'ticks' | 'invite'>,
+  draft: Pick<Draft, 'to' | 'ticks' | 'invite' | 'closed' | 'hour'>,
   balance: number,
   groups: readonly Group[],
 ) {
@@ -4162,12 +4559,15 @@ export function inviteCheck(
     draft.to,
     draft.ticks,
     draft.invite?.again === true,
-    figuresOf(draft.to, draft.ticks),
+    figuresOf(draft.to, draft.ticks, draft.closed),
     balance,
     groups,
     draft.invite?.wa,
     draft.invite?.remindersSms === true,
     draft.invite?.remindersWhatsApp === true,
+    draft.closed,
+    draft.hour,
+    draft.invite?.everyEmail === true,
   );
 }
 
@@ -4497,6 +4897,100 @@ export function seedOf(state: MessagesState | null): Inbox {
   };
 }
 
+/** Send as Soirely answers it: a country that closed while the check was open is closed from here on. */
+export function closedNow(draft: Draft): Draft {
+  return draft.closes == null
+    ? draft
+    : { ...draft, closed: draft.closes, closes: undefined, seeAll: false };
+}
+
+export function inviteShut(draft: Draft, balance: number, groups: readonly Group[]): boolean {
+  return (
+    draft.invite != null &&
+    draft.closes != null &&
+    inviteCheck(closedNow(draft), balance, groups).kind === 'refused'
+  );
+}
+
+/** Send by SMS refused: what closed while its preview was open is closed from here on. */
+function shutSince(out: Out): Out {
+  return out.since?.closes == null ? out : { ...out, since: { closed: out.since.closes } };
+}
+
+function cannotTextInbox(base: Inbox, state: CannotTextState): Inbox {
+  const { to, step, invite, ticks, sent, trying: _trying, ...countries } = cannotTextSeedOf(state);
+  const draft: Draft = {
+    ...(invite ? inviteDraftOf(to) : draftOf(to, step)),
+    ...countries,
+    ticks,
+    step,
+  };
+
+  if (sent == null) return { ...base, pane: { kind: 'compose' }, draft };
+
+  return {
+    ...base,
+    pane: { kind: 'reached', of: 'cannotText', thread: draft.thread },
+    outs: [
+      {
+        ...going(draft),
+        stage: 'sent',
+        left: 0,
+        handedOff: true,
+        smsRefused: sent.refused,
+        since: sent.since,
+      },
+    ],
+  };
+}
+
+/** sc-204301 and sc-204340: four guests, one of whom a text can reach, open on the send check. */
+function sendCheckInbox(base: Inbox, seed: SendCheckSeed): Inbox {
+  const { flow, ticks, closed, hour, credits } = seed;
+  const { to } = cannotTextSeedOf('cannotTextNotSent');
+  const inbox: Inbox = {
+    ...base,
+    ...(credits ? {} : { balance: 0 }),
+    pane: { kind: 'compose' },
+  };
+
+  if (flow === 'invite' || flow === 'inviteAll') {
+    const all = flow === 'inviteAll';
+    const draft = inviteDraftOf(all ? { kind: 'all' } : to);
+
+    return {
+      ...inbox,
+      draft: {
+        ...draft,
+        step: 'check',
+        ticks,
+        closed,
+        hour,
+        invite: { ...draft.invite!, note: NOTE, pressed: true, everyEmail: all },
+      },
+    };
+  }
+  if (flow === 'message')
+    return { ...inbox, draft: { ...draftOf(to, 'check'), ticks, closed, hour } };
+
+  const first = { ...draftOf(to), ticks: EMAIL_ONLY, closed, hour };
+  const sent: Inbox = {
+    ...inbox,
+    outs: [{ ...going(first), stage: 'sent', left: 0, handedOff: true }],
+  };
+
+  return {
+    ...sent,
+    draft: {
+      ...draftOf(to, 'check', false, first.thread),
+      ...routesAfter(sent.outs.at(-1)),
+      ...followUpOf(sent, first.thread, GROUPS),
+      body: [{ kind: 'text', text: FOLLOW_UP }],
+      ticks,
+    },
+  };
+}
+
 function stateSeedOf(state: MessagesState | null): Inbox {
   const base: Inbox = {
     loading: false,
@@ -4538,6 +5032,10 @@ function stateSeedOf(state: MessagesState | null): Inbox {
   const seeAll = (inbox: Inbox): Inbox =>
     inbox.draft == null ? inbox : { ...inbox, draft: { ...inbox.draft, seeAll: true } };
   const none: Ticks = { email: false, sms: false, whatsApp: false };
+  const sendCheck = sendCheckSeedOf(state);
+
+  if (isCannotTextState(state)) return cannotTextInbox(base, state);
+  if (sendCheck != null) return sendCheckInbox(base, sendCheck);
 
   switch (state) {
     case 'channelsWrite':
@@ -4905,7 +5403,7 @@ function stateSeedOf(state: MessagesState | null): Inbox {
       return {
         ...base,
         pane: open('new'),
-        outs: [outOf('sent')],
+        outs: [outOf('sent', { handedOff: true })],
         resend: { thread: 'new', ticks: TICKS },
       };
     case 'untold':
@@ -5021,6 +5519,20 @@ function stateSeedOf(state: MessagesState | null): Inbox {
         pane: { kind: 'compose' },
         draft: { ...draftOf(COMING), ...previewDraftOf(state) },
       };
+    case 'countPending':
+    case 'countPendingNobody':
+    case 'countNobody':
+    case 'countFailed':
+    case 'countFailedNobody':
+    case 'countFailedAgain':
+    case 'countTimedOut':
+    case 'countTimedOutAgain':
+    case 'countNamesLost':
+    case 'countNamesLostAgain':
+    case 'countNamesLostNobody':
+      return compose(base, NOT_REPLIED, 'write');
+    case 'countSwitched':
+      return compose(base, COMING, 'write');
     case 'previewNobody':
       return compose(base, { kind: 'who', conditions: [] }, 'write');
     case 'composeListFailed':
@@ -5076,6 +5588,8 @@ function stateSeedOf(state: MessagesState | null): Inbox {
     case 'newCancelledTwo':
       return cancelledAwaySeed(base, state);
     default: {
+      if (isEditCountState(state)) return { ...base, pane: open('sched') };
+
       const notice = noticeCaseOf(state);
 
       if (notice != null) return noticeSeed(base, notice);
@@ -5084,7 +5598,11 @@ function stateSeedOf(state: MessagesState | null): Inbox {
 
       if (tap != null) return tapSeed(base, tap);
 
-      const invite = inviteSeedOf(state === 'inviteStopped' ? 'inviteWrite' : state);
+      const invite = inviteSeedOf(
+        state === 'inviteStopped' || isInviteCountState(state) || isPreviewHeldState(state)
+          ? 'inviteWrite'
+          : state,
+      );
 
       if (invite?.kind === 'draft') {
         const seeded: Inbox = {
@@ -5130,6 +5648,9 @@ function stateSeedOf(state: MessagesState | null): Inbox {
 
       if (isRefusalState(state)) return refusedSeed(base, state);
       if (isNotCancelledState(state)) return notCancelledSeed(base, state);
+      if (isUnconfirmedState(state)) return unconfirmedSeed(base, state);
+      if (isReceiptState(state)) return twoReceiptsSeed(base, state);
+      if (isShortWindowState(state)) return shortWindowSeed(base, state);
       if (isChooseState(state)) {
         const seed = chooseSeedOf(state);
 
@@ -5329,27 +5850,29 @@ export function outReach(
   const count =
     out.invite?.count ?? out.change?.count ?? out.listed ?? countOf(out.to, groups) ?? 0;
 
+  if (out.closed != null && channelsOf(out.ticks).length > 0) {
+    const reached = cannotTextReached(out);
+
+    const marked = (out.soFar ?? 0) + (out.gained ?? 0);
+
+    return { count, reached: reached + marked, soFar: marked, seen: out.seen };
+  }
+
   const told =
-    channelsOf(out.ticks).length === 0 ? 0 : count - figuresOf(out.to, out.ticks).cantTell;
+    channelsOf(out.ticks).length === 0
+      ? 0
+      : count - (out.results?.unreached.length ?? figuresOf(out.to, out.ticks).cantTell);
 
   const soFar = out.soFar ?? (channelsOf(out.ticks).length === 0 ? 0 : Math.round(count * 0.4));
 
   return {
     count,
-    reached: out.invite?.reached ?? out.change?.reached ?? (out.handedOff === true ? soFar : told),
+    reached:
+      (out.invite?.reached ?? out.change?.reached ?? (out.handedOff === true ? soFar : told)) +
+      (out.gained ?? 0),
     soFar,
     seen: out.seen,
   };
-}
-
-/** An earlier message keeps its reach in its line; one sent on no channel, or a change's notice, has no seen by (sc-3978; sc-4330, #178523). */
-export function earlierReachLine(out: Out, groups: readonly Group[]): string {
-  const reach = outReach(out, groups);
-  const reached = filled(MW.reached, { count: reach.reached, total: reach.count });
-
-  return channelsOf(out.ticks).length === 0 || out.change != null
-    ? reached
-    : `${reached} · ${filled(MW.seenBy, { count: reach.seen })}`;
 }
 
 /** A sending or sent row names its audience (the conversation's first message; a change's own To words), who sent it and how, then its status (pm, 13 Dec, on sc-144027). */
@@ -5366,6 +5889,8 @@ export function outLine(
   switch (out.stage) {
     case 'countdown':
       return filled(MW.sendingIn, { count: out.left });
+    case 'unconfirmed':
+      return UNCONFIRMED_WORDS[out.settles?.language ?? 'en'];
     case 'sending':
       return about(filled(MW.reachedSoFar, { count: reach.soFar, total: reach.count }));
     case 'sent':
@@ -5402,8 +5927,48 @@ export function outsIn(inbox: Inbox, thread: ConvoId): readonly Out[] {
   return inbox.outs.filter((out) => out.thread === thread);
 }
 
+export type FollowUp = Pick<Draft, 'follows' | 'followTo' | 'listed' | 'followCannot'>;
+
+/** What makes a draft in this conversation a follow-up; empty where it is a New message or an invitation. */
+export function followUpOf(inbox: Inbox, thread: ConvoId, groups: readonly Group[]): FollowUp {
+  if (isSentTo(thread)) return { follows: resolvedCount(thread) };
+
+  const [first] = outsIn(inbox, thread);
+
+  if (thread === 'invite' || first?.invite != null) return {};
+
+  const listed =
+    thread === 'parking' && inbox.parkingGone != null ? { listed: parkingLeft(inbox) } : {};
+
+  if (first == null) return isFixedThread(thread) ? { follows: parkingLeft(inbox), ...listed } : {};
+
+  const { change } = first;
+
+  if (change == null) return { follows: outReach(first, groups).count, ...listed };
+
+  const left = change.gone === true ? 0 : outReach(first, groups).count;
+
+  return {
+    follows: left,
+    followTo: changeFollowChip(change, left),
+    listed: left,
+    followCannot: Math.min(left, change.count - change.reached),
+  };
+}
+
+/** What a follow-up starts from: the countries closed for the last send, as they are now (sc-201616). */
+export function routesAfter(out: Out | undefined): Pick<Draft, 'closed' | 'closes' | 'hour'> {
+  return out?.closed == null ? {} : { ...(out.since ?? { closed: out.closed }), hour: out.hour };
+}
+
 function busy(out: Out | undefined): boolean {
-  return out?.stage === 'countdown' || out?.stage === 'sending' || out?.stage === 'failed';
+  return out != null && out.stage !== 'sent';
+}
+
+function followUpLine(out: Out, groups: readonly Group[], to: Audience | string): string {
+  return out.stage === 'unconfirmed'
+    ? unconfirmedRow(out.settles?.language ?? 'en')
+    : `${MW.followUp} · ${outLine(out, groups, to)}`;
 }
 
 function manyRow(id: ConvoId, title: string, line: string, when: string, tag: Tag | null): Row {
@@ -5511,7 +6076,7 @@ export function rowOf(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row 
   const last = outsIn(inbox, id).at(-1);
   const sched = inbox.scheds.find((one) => one.id === id);
 
-  if (sched != null && last == null) return schedRow(sched, groups, inbox.marked[id]?.length ?? 0);
+  if (sched != null && last == null) return schedRow(sched, groups, gainedAt(inbox, id));
 
   const own = ownRow(inbox, id, groups);
 
@@ -5520,7 +6085,7 @@ export function rowOf(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row 
 
   const to = isSentTo(id) ? SENT_TO_MESSAGES[id].to : { kind: 'all' as const };
 
-  return { ...own, line: `${MW.followUp} · ${outLine(last, groups, to)}`, when: last.at };
+  return { ...own, line: followUpLine(last, groups, to), when: last.at };
 }
 
 /** A conversation whose first message the page starts with, so its row is its own until a follow-up is busy under it. */
@@ -5571,7 +6136,10 @@ function ownRow(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row | null
         channelsOf(INVITE_TICKS).map(channelWord),
         inbox.inviteGone === true
           ? MW.noRecipientsLeft
-          : filled(MW.reached, { count: INVITE_REACH.reached, total: INVITE_REACH.of }),
+          : filled(MW.reached, {
+              count: INVITE_REACH.reached + gainedAt(inbox, 'invite'),
+              total: INVITE_REACH.of,
+            }),
       ),
       last == null ? INVITE.row : last.at,
       null,
@@ -5613,19 +6181,17 @@ function threadRow(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row {
 
   const title = first.change == null ? outTitle(first) : changeTitle(first.change);
   const named = first.change?.to ?? first.to;
-  const reach = last.invite ?? last.change;
-  const missed =
-    reach == null ? figuresOf(last.to, last.ticks).cantTell : reach.count - reach.reached;
+  const missed = missedBy(inbox, last, groups);
 
   if (last.stage === 'sent' && (litOf(inbox) !== id || last.change != null) && missed > 0)
-    return manyRow(id, title, outLine(last, groups, named), last.at, {
+    return manyRow(id, title, outLine(withMarks(inbox, last, groups), groups, named), last.at, {
       kind: 'waiting',
       word: filled(MW.notReached, { count: missed }),
     });
 
   const line =
     outs.length > 1 && busy(last)
-      ? `${MW.followUp} · ${outLine(withMarks(inbox, last, groups), groups, named)}`
+      ? followUpLine(withMarks(inbox, last, groups), groups, named)
       : outLine(withMarks(inbox, last, groups), groups, named);
 
   return manyRow(
@@ -5637,13 +6203,40 @@ function threadRow(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row {
   );
 }
 
-/** A message still sending counts the guests marked as told on its thread so far, as its Who it reached heading does (sc-3966, #195148). */
-export function withMarks(inbox: Pick<Inbox, 'marked'>, out: Out, groups: readonly Group[]): Out {
-  const marked = inbox.marked[out.thread]?.length ?? 0;
+function missedBy(inbox: Inbox, out: Out, groups: readonly Group[]): number {
+  switch (reachedOfOut(out)) {
+    case 'pageOnly':
+      return figuresOf(out.to, out.ticks).cantTell;
+    case 'cannotText': {
+      const { count, reached } = outReach(withMarks(inbox, out, groups), groups);
 
-  return (out.stage !== 'sending' && out.handedOff !== true) || marked === 0
-    ? out
-    : { ...out, soFar: outReach(out, groups).soFar + marked };
+      return count - reached;
+    }
+    default: {
+      const who = sentWho(inbox, addressOf(inbox, out), groups);
+
+      return who.waitingCount ?? who.waiting.length;
+    }
+  }
+}
+
+function gainedAt(inbox: Pick<Inbox, 'marked' | 'landed'>, at: MarksAt): number {
+  return (inbox.marked[at]?.length ?? 0) + (inbox.landed?.[at]?.length ?? 0);
+}
+
+/** A message counts the guests marked as told on it, or reached again, as its Who it reached heading does (sc-3966, #195148; sc-205047). */
+export function withMarks(
+  inbox: Pick<Inbox, 'marked' | 'landed' | 'outs'>,
+  out: Out,
+  groups: readonly Group[],
+): Out {
+  const gained = gainedAt(inbox, addressOf(inbox, out));
+
+  if (gained === 0) return out;
+
+  return out.closed == null && !isSettled(out)
+    ? { ...out, soFar: outReach(out, groups).soFar + gained }
+    : { ...out, gained };
 }
 
 export function litOf(inbox: Inbox): ConvoId | null {
@@ -5698,7 +6291,13 @@ export function sectionsOf(inbox: Inbox, groups: readonly Group[]): Sections {
     const last = outsIn(inbox, id).at(-1);
     const row = rowOf(inbox, id, groups);
 
-    if (id === lit || last == null || last.stage === 'countdown' || last.stage === 'sending')
+    if (
+      id === lit ||
+      last == null ||
+      last.stage === 'countdown' ||
+      last.stage === 'unconfirmed' ||
+      last.stage === 'sending'
+    )
       top.push(row);
     else if (needing(row)) needs.push(row);
     else done.push(doneRow(row));
@@ -5717,7 +6316,7 @@ export function sectionsOf(inbox: Inbox, groups: readonly Group[]): Sections {
   const ended = scheds
     .filter((one) => one.cancelledAt != null || one.outcome != null)
     .map((one) => ({
-      row: schedRow(one, groups, inbox.marked[one.id]?.length ?? 0),
+      row: schedRow(one, groups, gainedAt(inbox, one.id)),
       at: stampOf(NW.today, one.time),
     }));
 
@@ -5846,20 +6445,24 @@ export type Change =
   | { kind: 'followRestored' }
   | { kind: 'tick' }
   | { kind: 'hold'; at?: number }
+  | { kind: 'waitedOut'; holding: number }
+  | { kind: 'unconfirmedSaid' }
+  | { kind: 'settled' }
   | { kind: 'cancel'; at?: number }
   | { kind: 'stage'; from: Stage; to: Stage }
   | { kind: 'tryAgain' }
   | { kind: 'answeredAgain' }
-  | { kind: 'asideAnswered'; thread: ConvoId }
-  | { kind: 'reached'; of: ReachedOf; thread: ConvoId }
+  | { kind: 'asideAnswered'; thread: ConvoId; nobody?: boolean }
+  | { kind: 'reached'; of: ReachedOf; thread: ConvoId; at?: MarksAt | undefined }
   | { kind: 'toldInPerson'; id: string; thread?: ConvoId }
   | { kind: 'undoTold'; id: string; thread: ConvoId }
   | { kind: 'fixed'; id: string; thread: ConvoId; fix: AddressFix; address: string }
   | { kind: 'notNow'; id: string; thread: ConvoId }
   | { kind: 'sendAgain'; id: string; thread: ConvoId }
   | { kind: 'textSms'; id: string; thread?: ConvoId }
-  | { kind: 'resend'; resend: Ticks | null; of?: ReachedOf }
+  | { kind: 'resend'; resend: Ticks | null; of?: ReachedOf; at?: MarksAt }
   | { kind: 'resent'; thread: ConvoId; ticks: Ticks }
+  | { kind: 'landed'; at: MarksAt; ids: readonly string[] }
   | { kind: 'untold'; untold: readonly Told[] }
   | { kind: 'tellSent'; untold: readonly Told[]; out: Out | null }
   | { kind: 'match'; name: string }
@@ -5879,7 +6482,11 @@ function lastAt(outs: readonly Out[], stage: Stage): number {
 
 /** The counting message a Cancel was pressed on, by its place in `outs`, or the last one counting (⌘ Z). */
 function countingAt(inbox: Inbox, at: number | undefined): number {
-  return at != null && inbox.outs[at]?.stage === 'countdown' ? at : lastAt(inbox.outs, 'countdown');
+  const stage = at == null ? undefined : inbox.outs[at]?.stage;
+
+  return at != null && (stage === 'countdown' || stage === 'unconfirmed')
+    ? at
+    : lastAt(inbox.outs, 'countdown');
 }
 
 /** Where a working Cancel leaves focus: a Scheduled row's Send now, back in its row, or the field the words went back to (sc-134174). */
@@ -6010,6 +6617,198 @@ function notCancelledSeed(base: Inbox, state: Parameters<typeof notCancelledOf>[
   }
 }
 
+function unreachedIn(...ids: readonly string[]): readonly Unreached[] {
+  return ids.flatMap((id) => PARKING_UNREACHED.filter((one) => one.id === id));
+}
+
+function followUpResults(emailAt: string, textAt: string): Results {
+  return {
+    unreached: unreachedIn('tomas', 'yuki', 'amaka', 'sophie', 'joaquin'),
+    reached: [
+      person(
+        'marta',
+        'Marta Silva',
+        'none',
+        [{ mark: 'delivered', word: `${MW.email} · ${MW.delivered}`, why: emailAt }],
+        [],
+      ),
+      person(
+        'priyanka',
+        'Priyanka Nair',
+        'none',
+        [{ mark: 'delivered', word: `${MW.sms} · ${MW.delivered}`, why: textAt }],
+        [],
+      ),
+    ],
+  };
+}
+
+function twoReceiptsSeed(base: Inbox, state: ReceiptState): Inbox {
+  const outs = [
+    outOf('sent', {
+      at: '09:12',
+      seen: 41,
+      results: { unreached: unreachedIn('tomas', 'priyanka', 'sophie'), reached: PARKING_REACHED },
+    }),
+    outOf('sent', {
+      subject: '',
+      body: textOf(FOLLOW_UP),
+      at: '09:30',
+      seen: 12,
+      results: followUpResults('09:30', '09:31'),
+    }),
+  ];
+  const reached = { kind: 'reached', of: 'new', thread: 'new' } as const;
+
+  switch (state) {
+    case 'twoReceipts':
+      return { ...base, pane: { kind: 'convo', id: 'new' }, outs };
+    case 'twoReceiptsFirst':
+      return { ...base, pane: { ...reached, at: 'new' }, outs };
+    case 'twoReceiptsFollowUp':
+      return { ...base, pane: { ...reached, at: 'new+1' }, outs };
+  }
+}
+
+/** The one guest a resend can tell: Email can reach them again, and their text waits, with no credits left, so the check is taller than a short window (sc-207881). */
+const SHORT_WINDOW_ONE: Unreached = {
+  ...person(
+    'yuki',
+    'Yuki Tanaka',
+    'notConfirmed',
+    [bounced(`${MW.inboxFull} (4.2.2)`), unconfirmed],
+    ['fixEmail', 'toldInPerson'],
+  ),
+  address: 'yuki.tanaka@icloud.com',
+};
+
+const SHORT_WINDOW_PROGRESS: readonly Unreached[] = (
+  [
+    ['pilar', 'Pilar Moreno'],
+    ['tariq', 'Tariq Aziz'],
+    ['hanna', 'Hanna Lindqvist'],
+  ] as const
+).map(([id, name]) =>
+  person(
+    id,
+    name,
+    'inProgress',
+    [{ mark: 'sent', word: `${MW.email} · ${MW.sent}`, why: '09:12' }, NO_PHONE],
+    ['toldInPerson'],
+  ),
+);
+
+function shortWindowSeed(base: Inbox, state: ShortWindowState): Inbox {
+  const sent = outOf('sent', {
+    at: '09:12',
+    seen: 41,
+    results: {
+      unreached: [SHORT_WINDOW_ONE, ...SHORT_WINDOW_PROGRESS],
+      reached: PARKING_REACHED,
+    },
+  });
+  const inbox: Inbox = { ...base, balance: 0, outs: [sent], pane: { kind: 'convo', id: 'new' } };
+  const resend = { thread: 'new', ticks: TICKS, of: 'new', at: 'new' } as const;
+
+  switch (state) {
+    case 'shortResend':
+      return inbox;
+    case 'shortResendWho':
+      return { ...inbox, pane: { kind: 'reached', of: 'new', thread: 'new', at: 'new' } };
+    case 'shortResendCheck':
+      return { ...inbox, resend };
+    case 'shortResendEdge':
+      return { ...inbox, resend: { ...resend, edge: 'forward' } };
+    case 'shortResendEdgeBack':
+      return { ...inbox, resend: { ...resend, edge: 'back' } };
+  }
+}
+
+function unconfirmedSeed(base: Inbox, state: UnconfirmedState): Inbox {
+  const { left, settles } = unconfirmedOf(state);
+
+  return {
+    ...base,
+    pane: { kind: 'convo', id: 'new' },
+    outs: [
+      outOf('sent', { seen: 41 }),
+      outOf(left === 0 ? 'unconfirmed' : 'countdown', {
+        subject: '',
+        body: textOf(FOLLOW_UP),
+        at: '10:05',
+        left,
+        settles,
+        results: followUpResults('10:05', '10:06'),
+        ...(left === 0 ? {} : { holding: 1 }),
+      }),
+    ],
+  };
+}
+
+/** The browser stops waiting for Cancel's answer: the ten seconds ran on meanwhile, so either some are left to try again in, or nothing can be said yet. */
+function waitedOut(out: Out): Out {
+  const { holding: _holding, ...rest } = out;
+  const left = Math.max(0, out.left - WAIT_SECONDS);
+
+  return left === 0
+    ? { ...rest, stage: 'unconfirmed', left }
+    : { ...rest, left, notCancelled: 'offline' };
+}
+
+export function unconfirmedAt(inbox: Inbox): number {
+  return lastAt(inbox.outs, 'unconfirmed');
+}
+
+/** The host confirmed this Send, so a late answer to an earlier Cancel waits for its answer rather than taking its box (sc-203924). */
+export function sendWaits(inbox: Pick<Inbox, 'draft' | 'followUps'>): boolean {
+  return [inbox.draft, ...(inbox.followUps ?? [])].some((one) => one?.going === 'waiting');
+}
+
+export function inConversation(inbox: Inbox, id: ConvoId): boolean {
+  return (
+    (inbox.pane.kind === 'convo' && inbox.pane.id === id) ||
+    (inbox.pane.kind === 'compose' && inbox.draft?.thread === id)
+  );
+}
+
+function settled(inbox: Inbox): Inbox {
+  const at = unconfirmedAt(inbox);
+  const out = inbox.outs[at];
+
+  if (out == null) return inbox;
+  if (out.settles?.by === 'went') {
+    const { settles: _settles, unconfirmedSaid: _said, ...rest } = out;
+    const went: Out = { ...rest, stage: 'sent', notCancelled: 'went' };
+
+    return { ...inbox, outs: inbox.outs.map((one, index) => (index === at ? went : one)) };
+  }
+  if (inConversation(inbox, out.thread)) return changed(inbox, { kind: 'cancel', at });
+
+  const outs = inbox.outs.filter((_, index) => index !== at);
+  const typed =
+    inbox.draft?.thread === out.thread
+      ? inbox.draft
+      : (inbox.followUps?.find((one) => one.thread === out.thread) ?? null);
+
+  return {
+    ...inbox,
+    outs,
+    draft: inbox.draft?.thread === out.thread ? null : inbox.draft,
+    followUps: [
+      ...(inbox.followUps ?? []).filter((one) => one.thread !== out.thread),
+      {
+        ...draftOf(out.to, 'write', false, out.thread),
+        ...followUpOf({ ...inbox, outs }, out.thread, GROUPS),
+        ...routesAfter(out),
+        ticks: out.ticks,
+        subject: out.subject,
+        body: backInTheBox(out, typed),
+        cancelled: { at: out.at },
+      },
+    ],
+  };
+}
+
 /** sc-134137: a Send or Schedule that failed after a Cancel closed its check, said with the check's own words; a Schedule names its time. */
 export function notSentWords(notSent: NotSentOut): string {
   const offline = notSent.why === 'offline';
@@ -6050,6 +6849,15 @@ export const GATES =
 
 export const NOT_SCHEDULED_AT = { day: '2026-11-05', time: '17:00' };
 
+/** The box of a follow-up to `new`'s sent message, its words given back by a Cancel. */
+function followUpDraft(base: Inbox, body: readonly Segment[]): Draft {
+  return {
+    ...draftOf(COMING, 'write', false),
+    ...followUpOf({ ...base, outs: [outOf('sent')] }, 'new', GROUPS),
+    body,
+  };
+}
+
 function cancelThenFailed(base: Inbox, scheduled: boolean, failsAgain: boolean): Inbox {
   const notSent: NotSentOut = scheduled
     ? { why: 'refused', at: NOT_SCHEDULED_AT }
@@ -6059,12 +6867,7 @@ function cancelThenFailed(base: Inbox, scheduled: boolean, failsAgain: boolean):
     ...base,
     pane: { kind: 'compose' },
     cancelled: true,
-    draft: {
-      ...draftOf(COMING, 'write'),
-      thread: 'new',
-      subject: '',
-      body: [{ kind: 'text', text: GATES }],
-    },
+    draft: followUpDraft(base, [{ kind: 'text', text: GATES }]),
     outs: [
       outOf('sent', { seen: 41 }),
       outOf('failed', {
@@ -6086,16 +6889,11 @@ function cancelledBeside(base: Inbox, state: (typeof CANCEL_BESIDE_STATES)[numbe
       : state.startsWith('cancelBesideSchedule')
         ? { why, at: NOT_SCHEDULED_AT }
         : { why };
-  const draft: Draft = {
-    ...draftOf(COMING, 'write'),
-    thread: 'new',
-    subject: '',
-    body: [
-      { kind: 'text', text: FOLLOW_UP },
-      { kind: 'text', text: '\n\n' },
-      { kind: 'text', text: GATES },
-    ],
-  };
+  const draft = followUpDraft(base, [
+    { kind: 'text', text: FOLLOW_UP },
+    { kind: 'text', text: '\n\n' },
+    { kind: 'text', text: GATES },
+  ]);
 
   return {
     ...base,
@@ -6165,12 +6963,7 @@ function cancelThenNewFailed(base: Inbox): Inbox {
     ...base,
     pane: { kind: 'compose' },
     cancelled: true,
-    draft: {
-      ...draftOf(COMING, 'write'),
-      thread: 'new',
-      subject: '',
-      body: [{ kind: 'text', text: GATES }],
-    },
+    draft: followUpDraft(base, [{ kind: 'text', text: GATES }]),
     asides: [
       {
         ...draftOf(COMING, 'check', false, 'new2'),
@@ -6243,6 +7036,34 @@ function openedCancelled(aside: Draft): boolean {
   return aside.cancelled != null || (aside.wasCancelled === true && aside.going == null);
 }
 
+function writesIn(inbox: Inbox, id: ConvoId): boolean {
+  const draft = inbox.draft;
+
+  return draft != null && draft.thread === id && draft.invite == null && hasWords(draft);
+}
+
+/** Who it reached and its resend come back to the box as it was left; an open resend check stays in its place (sc-205047). */
+function backInItsBox(inbox: Inbox, id: ConvoId): Inbox {
+  const resending = inbox.resend?.thread === id;
+
+  return {
+    ...inbox,
+    pane: resending ? { kind: 'convo', id } : { kind: 'compose' },
+    refused: undefined,
+    resend: resending ? inbox.resend : null,
+  };
+}
+
+function resendsIn(inbox: Inbox): ConvoId {
+  const pane = inbox.pane;
+
+  if (inbox.resend != null) return inbox.resend.thread;
+  if (pane.kind === 'convo') return pane.id;
+  if (pane.kind === 'reached') return pane.thread;
+
+  return (pane.kind === 'compose' ? inbox.draft?.thread : null) ?? 'parking';
+}
+
 /** A row set aside opens with its words; the box it displaces keeps them, a New as its own row and a follow-up in its own conversation (sc-172489). */
 function opened(inbox: Inbox, id: ConvoId): Inbox {
   const aside = asideOf(inbox, id);
@@ -6255,6 +7076,7 @@ function opened(inbox: Inbox, id: ConvoId): Inbox {
     pane: { kind: 'compose' },
     draft: {
       ...aside,
+      going: aside.foundNobody === aside.to ? undefined : aside.going,
       cancelled: undefined,
       wasCancelled: openedCancelled(aside),
       seed: (inbox.draft?.seed ?? 0) + 1,
@@ -6293,19 +7115,34 @@ function idled(inbox: Inbox): Inbox {
   return { ...left, draft: kept ? draft : null, cancelled: false };
 }
 
+/** Before a New opened from another page: the open box keeps its words, as opening another conversation keeps them. */
+export function setAside(inbox: Inbox): Inbox {
+  const left = idled(inbox);
+
+  return { ...left, ...displaced(left, freshId(left)), draft: null };
+}
+
 export function backTo(inbox: Pick<Inbox, 'asides'>, id: ConvoId): string | null {
   const aside = asideOf(inbox, id);
 
   if (aside == null) return null;
+  if (aside.foundNobody === aside.to) return 'refused';
   if (aside.going === 'waiting') return 'check';
 
   return aside.going == null ? 'body' : 'not-sent';
 }
 
-function asideAnswered(inbox: Inbox, thread: ConvoId): Inbox {
+function asideAnswered(inbox: Inbox, thread: ConvoId, nobody = false): Inbox {
   const aside = asideOf(inbox, thread);
 
   if (aside?.going !== 'waiting') return inbox;
+  if (nobody)
+    return {
+      ...inbox,
+      asides: asidesOf(inbox).map((one) =>
+        one === aside ? { ...aside, step: 'write', going: 'refused', foundNobody: aside.to } : one,
+      ),
+    };
 
   const { [thread]: fails, ...asideFails } = inbox.asideFails ?? {};
   const others = asidesOf(inbox).filter((one) => one !== aside);
@@ -6321,12 +7158,15 @@ function asideAnswered(inbox: Inbox, thread: ConvoId): Inbox {
 }
 
 function going(
-  draft: Pick<Draft, 'thread' | 'subject' | 'body' | 'to' | 'ticks'> & {
+  draft: Pick<Draft, 'thread' | 'subject' | 'body' | 'to' | 'ticks' | 'closed' | 'hour'> & {
     listed?: number | undefined;
   },
 ): Out {
+  const closed = chosenIds(draft.to).length === 0 ? undefined : draft.closed;
+
   return {
     ...(draft.listed == null ? {} : { listed: draft.listed }),
+    ...(closed == null ? {} : { closed, hour: draft.hour }),
     thread: draft.thread,
     subject: draft.subject,
     body: draft.body,
@@ -6335,7 +7175,7 @@ function going(
     stage: 'countdown',
     left: 10,
     at: NOW,
-    seen: 3,
+    seen: closed == null ? 3 : 1,
   };
 }
 
@@ -6406,7 +7246,7 @@ function beforeResent(inbox: Inbox, thread: ConvoId, ticks: Ticks): Inbox {
 function resentOn(inbox: Inbox, thread: ConvoId, ticks: Ticks): Inbox {
   if (offRefuses(inbox, thread)) return { ...inbox, beforeOff: { known: true } };
   if (openOf(inbox, thread) === 'before') return beforeResent(inbox, thread, ticks);
-  if (openOf(inbox, thread) !== 'pageOnly') return inbox;
+  if (openOf(inbox, thread) !== 'pageOnly') return sentAgainTo(inbox, thread, ticks);
 
   const kept = marksAt(inbox, thread, 'pageOnly');
   const marks = inbox.marked[kept] ?? [];
@@ -6450,38 +7290,117 @@ function resentOn(inbox: Inbox, thread: ConvoId, ticks: Ticks): Inbox {
   };
 }
 
-function isTextedIn(thread: ConvoId): (entry: [string, Texted]) => boolean {
-  return ([at]) => at.startsWith(textedAt(thread, ''));
-}
+/** Every other message's resend, sent: each guest its check counted is on their way again on that message only, and charged as the check said (sc-205047). */
+function sentAgainTo(inbox: Inbox, thread: ConvoId, ticks: Ticks): Inbox {
+  const of = openOf(inbox, thread);
+  const at = marksAt(inbox, thread, of);
+  const { waiting } = whoOf(inbox, of, thread, GROUPS, at);
+  const { tellable, emailed, texted, whatsApped, byPhone, newPhone } = tellableOf(
+    inbox,
+    waiting,
+    at,
+    ticks,
+    of,
+  );
+  const was = inbox.resent?.[at] ?? { people: {}, more: false };
+  const people: Record<string, Ticks> = { ...was.people };
+  const whatsAppHeld = [...(was.whatsAppHeld ?? [])];
+  const textHeld = [...(was.textHeld ?? [])];
+  const texts: Record<string, Texted> = { ...inbox.texted };
+  const updates = { ...inbox.updates };
+  let left = inbox.balance;
 
-/** A follow-up in a conversation the hosts started opens its own Who it reached: the last message's resend, texts and marks stay with it (sc-3966). */
-function followedUp(inbox: Inbox, thread: ConvoId): { inbox: Inbox; setAside?: SetAside } {
-  if (isFixedThread(thread) || outsIn(inbox, thread).length === 0) return { inbox };
+  for (const one of tellable) {
+    const saved = updates[one.id] ?? [];
+    const goes = (update: Update) => (update.fix === 'addPhone' ? ticks.sms : ticks.email);
+    const isSaved = saved.some((update) => !update.sentOn.includes(at) && goes(update));
 
-  const { [thread]: wasResent, ...resent } = inbox.resent ?? {};
-  const { [thread]: wasMarked, ...marked } = inbox.marked;
-  const all = Object.entries(inbox.texted ?? {});
-  const texted = Object.fromEntries(all.filter((entry) => !isTextedIn(thread)(entry)));
-  const setAside: SetAside = {
-    texted: Object.fromEntries(all.filter(isTextedIn(thread))),
-    ...(wasResent == null ? {} : { resent: wasResent }),
-    ...(wasMarked == null ? {} : { marked: wasMarked }),
-  };
+    if (isSaved)
+      updates[one.id] = saved.map((update) =>
+        update.sentOn.includes(at) || !goes(update)
+          ? update
+          : { ...update, sentOn: [...update.sentOn, at] },
+      );
+    if (texted.includes(one) && one.phone != null && byPhone(one)) {
+      const sent = textedOf(one.phone, left);
 
-  return { inbox: { ...inbox, resent, marked, texted }, setAside };
-}
+      texts[textedAt(at, one.id)] = sent;
+      if (sent !== 'held') left -= one.phone.perPart;
+      continue;
+    }
 
-function putBack(inbox: Inbox, out: Out): Inbox {
-  const aside = out.setAside;
+    const by: Ticks = {
+      email: emailed.includes(one) && !isSaved,
+      sms: texted.includes(one) && !newPhone(one),
+      whatsApp: whatsApped.includes(one),
+    };
+    const credits = by.whatsApp ? whatsAppCreditsFor([one.id]) : texted.includes(one) ? 1 : 0;
 
-  if (aside == null) return inbox;
+    if (channelsOf(by).length > 0) people[one.id] = by;
+    if (credits <= left) left -= credits;
+    else (by.whatsApp ? whatsAppHeld : textHeld).push(one.id);
+  }
 
   return {
     ...inbox,
-    texted: { ...inbox.texted, ...aside.texted },
-    ...(aside.resent == null ? {} : { resent: { ...inbox.resent, [out.thread]: aside.resent } }),
-    ...(aside.marked == null ? {} : { marked: { ...inbox.marked, [out.thread]: aside.marked } }),
+    balance: left,
+    texted: texts,
+    updates,
+    resent: { ...inbox.resent, [at]: { ...was, people, whatsAppHeld, textHeld } },
   };
+}
+
+export function flyingOf(inbox: Inbox): readonly { at: MarksAt; ids: readonly string[] }[] {
+  const outs = inbox.outs
+    .filter((out) => reachedOfOut(out) !== 'pageOnly')
+    .map((out) => ({ of: reachedOfOut(out), thread: out.thread, at: addressOf(inbox, out) }));
+  const samples = [
+    { of: parkingOf(inbox), thread: 'parking' as ConvoId },
+    { of: 'invite' as const, thread: 'invite' as ConvoId },
+    ...inbox.scheds
+      .filter((one) => one.outcome === 'sent')
+      .map((one) => ({ of: 'sched' as const, thread: one.id })),
+  ].map((one) => ({ ...one, at: one.thread as MarksAt }));
+
+  return [...samples, ...outs].flatMap(({ of, thread, at }) => {
+    const again = (id: string) => {
+      const saved = savedOn(inbox, id, at);
+
+      return (
+        textedIn(inbox, at, id) === 'sent' ||
+        inbox.resent?.[at]?.people[id] != null ||
+        (saved.length > 0 && saved.every((one) => one.sent))
+      );
+    };
+    const ids = whoOf(inbox, of, thread, GROUPS, at)
+      .groups.filter((group) => group.key === 'inProgress')
+      .flatMap((group) => group.people.map((one) => one.id))
+      .filter(again);
+
+    return ids.length === 0 ? [] : [{ at, ids }];
+  });
+}
+
+/** Those on their way that were not when the page opened: a state that opens on a Send again stays as drawn. */
+export function flyingSince(
+  inbox: Inbox,
+  drawn: ReturnType<typeof flyingOf>,
+): ReturnType<typeof flyingOf> {
+  return flyingOf(inbox).flatMap(({ at, ids }) => {
+    const were = drawn.filter((one) => one.at === at).flatMap((one) => one.ids);
+    const since = ids.filter((id) => !were.includes(id));
+
+    return since.length === 0 ? [] : [{ at, ids: since }];
+  });
+}
+
+/** A message going to guests whose address was put right first goes to the new one, so they are not among those it cannot tell. */
+function alreadyFixed(inbox: Inbox, out: Out): Out {
+  const unreached = SO_FAR.cant.filter((one) => (inbox.updates[one.id] ?? []).length === 0);
+
+  return reachedOfOut(out) !== 'new' || unreached.length === SO_FAR.cant.length
+    ? out
+    : { ...out, results: { unreached, reached: SO_FAR.done } };
 }
 
 export function changed(inbox: Inbox, change: Change): Inbox {
@@ -6505,12 +7424,19 @@ export function changed(inbox: Inbox, change: Change): Inbox {
           ...inbox,
           ...kept,
           pane: { kind: 'compose' },
-          draft: { ...waiting, seed: (inbox.draft?.seed ?? 0) + 1 },
+          draft: {
+            ...waiting,
+            ...(openedCancelled(waiting) ? { cancelled: undefined, wasCancelled: true } : {}),
+            seed: (inbox.draft?.seed ?? 0) + 1,
+          },
           followUps: kept.followUps?.filter((one) => one !== waiting),
-          cancelled: false,
+          cancelled: openedCancelled(waiting),
           refused: undefined,
+          resend: null,
         };
       }
+
+      if (writesIn(inbox, change.id)) return backInItsBox(inbox, change.id);
 
       return {
         ...opened(inbox, change.id),
@@ -6620,19 +7546,22 @@ export function changed(inbox: Inbox, change: Change): Inbox {
             failedBeside: besideAfter(inbox.failedBeside, change.draft),
           };
     case 'go': {
-      const draft = inbox.draft;
+      if (inbox.draft == null) return inbox;
+      if (inviteShut(inbox.draft, inbox.balance, GROUPS))
+        return { ...inbox, draft: { ...closedNow(inbox.draft), shut: true } };
 
-      if (draft == null) return inbox;
+      const draft = closedNow(inbox.draft);
+
       if (lastGoesAt(inbox, 'check')) return refusedFollowUp(inbox);
 
-      const follow = followedUp(inbox, draft.thread);
       const out = draft.invite == null ? going(draft) : invitationOut(draft, inbox);
+      const nth = nextNth(inbox, draft.thread);
 
       return {
-        ...follow.inbox,
+        ...inbox,
         outs: [
           ...unsaid(inbox.outs),
-          follow.setAside == null ? out : { ...out, setAside: follow.setAside },
+          { ...alreadyFixed(inbox, out), ...(nth === 0 ? {} : { nth }) },
         ],
         draft: null,
         cancelled: false,
@@ -6659,9 +7588,11 @@ export function changed(inbox: Inbox, change: Change): Inbox {
         outs: inbox.outs.map((out) =>
           out.stage !== 'countdown' || out.holding != null
             ? out
-            : out.left <= 1
-              ? { ...out, stage: 'sending', left: 0, notCancelled: atZero(out.notCancelled) }
-              : { ...out, left: out.left - 1 },
+            : out.left <= 1 && out.settles != null
+              ? { ...out, stage: 'unconfirmed', left: 0, notCancelled: undefined }
+              : out.left <= 1
+                ? { ...out, stage: 'sending', left: 0, notCancelled: atZero(out.notCancelled) }
+                : { ...out, left: out.left - 1 },
         ),
       };
     case 'hold': {
@@ -6675,6 +7606,20 @@ export function changed(inbox: Inbox, change: Change): Inbox {
         ),
       };
     }
+    case 'waitedOut':
+      return {
+        ...inbox,
+        outs: inbox.outs.map((out) => (out.holding === change.holding ? waitedOut(out) : out)),
+      };
+    case 'unconfirmedSaid':
+      return {
+        ...inbox,
+        outs: inbox.outs.map((out) =>
+          out.stage === 'unconfirmed' ? { ...out, unconfirmedSaid: true } : out,
+        ),
+      };
+    case 'settled':
+      return settled(inbox);
     case 'cancel': {
       const at = countingAt(inbox, change.at);
       const out = inbox.outs[at];
@@ -6685,12 +7630,13 @@ export function changed(inbox: Inbox, change: Change): Inbox {
 
       if (cancelsAway(inbox, at))
         return {
-          ...putBack(inbox, out),
+          ...inbox,
           outs: inbox.outs.filter((_, index) => index !== at),
           asides: [
             ...asidesOf(inbox),
             {
               ...draftOf(out.to, 'write', false, out.thread),
+              ...routesAfter(out),
               ticks: out.ticks,
               subject: out.subject,
               body: out.body,
@@ -6701,17 +7647,20 @@ export function changed(inbox: Inbox, change: Change): Inbox {
 
       if (sched != null)
         return {
-          ...putBack(inbox, out),
+          ...inbox,
           outs: inbox.outs.filter((_, index) => index !== at),
           pane: { kind: 'convo', id: sched.id },
         };
 
+      const outs = inbox.outs.filter((_, index) => index !== at);
+
       return {
-        ...putBack(inbox, out),
-        outs: inbox.outs.filter((_, index) => index !== at),
+        ...inbox,
+        outs,
         cancelled: true,
         failedBeside: failedBefore(inbox) ?? inbox.failedBeside,
         pane: { kind: 'compose' },
+        resend: null,
         draft: {
           thread: out.thread,
           to: out.to,
@@ -6720,8 +7669,9 @@ export function changed(inbox: Inbox, change: Change): Inbox {
           body: backInTheBox(out, inbox.draft),
           step: 'write',
           seed: (inbox.draft?.seed ?? 0) + 1,
+          ...(out.closed == null ? {} : { closed: out.closed, hour: out.hour }),
           ...(out.invite == null
-            ? {}
+            ? followUpOf({ ...inbox, outs }, out.thread, GROUPS)
             : {
                 invite: {
                   note: out.invite.note,
@@ -6744,14 +7694,14 @@ export function changed(inbox: Inbox, change: Change): Inbox {
     case 'answeredAgain':
       return answeredAgain(inbox);
     case 'asideAnswered':
-      return asideAnswered(inbox, change.thread);
+      return asideAnswered(inbox, change.thread, change.nobody);
     case 'reached':
       return {
         ...inbox,
         pane:
           change.of === 'before'
             ? { kind: 'convo', id: change.thread }
-            : { kind: 'reached', of: change.of, thread: change.thread },
+            : { kind: 'reached', of: change.of, thread: change.thread, at: change.at },
         resend: null,
       };
     case 'toldInPerson': {
@@ -6792,61 +7742,85 @@ export function changed(inbox: Inbox, change: Change): Inbox {
     case 'fixed':
     case 'notNow':
     case 'sendAgain': {
-      const { id, thread } = change;
+      const { id } = change;
+      const at = marksAt(inbox, change.thread, openOf(inbox, change.thread));
       const now = inbox.updates[id] ?? [];
       const next =
         change.kind === 'fixed'
           ? [...now, { fix: change.fix, address: change.address, sentOn: [], laterOn: [] }]
           : now.map((one) =>
-              one.sentOn.includes(thread)
+              one.sentOn.includes(at)
                 ? one
                 : change.kind === 'notNow'
-                  ? { ...one, laterOn: [...one.laterOn, thread] }
-                  : { ...one, sentOn: [...one.sentOn, thread] },
+                  ? { ...one, laterOn: [...one.laterOn, at] }
+                  : { ...one, sentOn: [...one.sentOn, at] },
             );
 
       return { ...inbox, updates: { ...inbox.updates, [id]: next } };
     }
     case 'textSms': {
-      const phone = [
-        ...REASONS_UNREACHED,
-        ...PAGE_ONLY,
-        ...BEFORE_SENT.beforeSentEmailOnly.unreached,
-      ].find((one) => one.id === change.id)?.phone;
+      const on = change.thread ?? (inbox.pane.kind === 'reached' ? inbox.pane.thread : 'parking');
+      const at = marksAt(inbox, on, openOf(inbox, on));
+      const recovery = recoveryOf(inbox, at, change.id);
+      const phone =
+        recovery?.phone ??
+        [...REASONS_UNREACHED, ...PAGE_ONLY, ...BEFORE_SENT.beforeSentEmailOnly.unreached].find(
+          (one) => one.id === change.id,
+        )?.phone;
 
       if (phone == null) return inbox;
+      if (recovery?.shut != null) return { ...inbox, outs: inbox.outs.map(shutSince) };
 
       const texted = textedOf(phone, inbox.balance);
       const { credits } = trySmsOf(phone, inbox.balance);
-      const on = change.thread ?? (inbox.pane.kind === 'reached' ? inbox.pane.thread : 'parking');
 
       return {
         ...inbox,
         balance: texted === 'held' ? inbox.balance : inbox.balance - credits,
         texted: {
           ...inbox.texted,
-          [textedAt(marksAt(inbox, on, openOf(inbox, on)), change.id)]: texted,
+          [textedAt(at, change.id)]: texted,
         },
       };
     }
     case 'resend': {
       const of = change.of ?? inbox.resend?.of;
+      const at = change.at ?? inbox.resend?.at;
+      const thread = resendsIn(inbox);
+
+      if (change.resend == null) {
+        const closed = { ...inbox, resend: null };
+
+        return inbox.resend != null && writesIn(inbox, thread)
+          ? backInItsBox(closed, thread)
+          : closed;
+      }
 
       return {
         ...inbox,
-        resend:
-          change.resend == null
-            ? null
-            : {
-                thread:
-                  inbox.resend?.thread ?? (inbox.pane.kind === 'convo' ? inbox.pane.id : 'parking'),
-                ticks: change.resend,
-                ...(of == null ? {} : { of }),
-              },
+        pane: { kind: 'convo', id: thread },
+        resend: {
+          thread,
+          ticks: change.resend,
+          ...(of == null ? {} : { of }),
+          ...(at == null ? {} : { at }),
+        },
       };
     }
     case 'resent':
       return resentOn(inbox, change.thread, change.ticks);
+    case 'landed':
+      return {
+        ...inbox,
+        unreached:
+          change.at === 'parking'
+            ? inbox.unreached.filter((one) => !change.ids.includes(one.id))
+            : inbox.unreached,
+        landed: {
+          ...inbox.landed,
+          [change.at]: [...(inbox.landed?.[change.at] ?? []), ...change.ids],
+        },
+      };
     case 'untold':
       return { ...inbox, untold: change.untold, toldAs: null };
     case 'tellSent':

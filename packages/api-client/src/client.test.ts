@@ -14,7 +14,7 @@ import {
   phoneAwaitingCode,
   primaryEmailAddress,
 } from './client.ts';
-import { asGuestList } from './guests.ts';
+import { asGuestList, guestMatchFields, guestToOpen } from './guests.ts';
 import { ApiError, ApiUnreachableError } from './problem.ts';
 
 function problem(status: number, code: string, extra: Record<string, unknown> = {}): Response {
@@ -92,6 +92,44 @@ describe('people per event room', () => {
       people: 149,
       raised: expected,
     });
+  });
+});
+
+describe('guest add contact warnings', () => {
+  test('keeps recognised fields once in form order', () => {
+    expect(guestMatchFields(['mobile', 'email', 'guestId', 'fullName', 'mobile', 0])).toEqual([
+      'fullName',
+      'email',
+      'mobile',
+    ]);
+    expect(guestMatchFields('email')).toEqual([]);
+    expect(guestMatchFields({ email: true })).toEqual([]);
+  });
+
+  test('reads the one guest to open, and nobody from anything else', () => {
+    expect(guestToOpen({ id: 'g1' })).toBe('g1');
+    expect(guestToOpen(undefined)).toBeNull();
+    expect(guestToOpen(null)).toBeNull();
+    expect(guestToOpen({ id: 7 })).toBeNull();
+    expect(guestToOpen('g1')).toBeNull();
+  });
+
+  test('sends the add key in the header and reads the contact warning', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+      problem(409, 'guest_already_listed', { matchedFields: ['email'] }),
+    );
+    const client = new ApiClient({ baseUrl: () => 'http://api.test', fetch });
+    const input = { fullName: 'Bisi', email: 'bisi@example.com', checkContactMatches: true };
+
+    await expect(client.addGuest('event-1', input, 'first-add')).rejects.toMatchObject({
+      code: 'guest_already_listed',
+      problem: { matchedFields: ['email'] },
+    });
+    expect(fetch).toHaveBeenCalledOnce();
+    const [url, options] = fetch.mock.calls[0] ?? [];
+    expect(url).toBe('http://api.test/api/events/event-1/guests');
+    expect(new Headers(options?.headers).get('Idempotency-Key')).toBe('first-add');
+    expect(options?.body).toBe(JSON.stringify(input));
   });
 });
 
@@ -747,6 +785,63 @@ describe('a browser never holds the refresh token', () => {
 
     expect(body).toEqual({ refreshTokenIn: 'cookie' });
     expect(credentials).toBe('include');
+  });
+
+  describe('a renewal is named until it is answered', () => {
+    const named = (answer: () => Response | Promise<Response>) => {
+      const renewalKeys = { current: vi.fn(() => 'renewal-1'), answered: vi.fn() };
+      const onSignedOut = vi.fn();
+      const bodies: unknown[] = [];
+      const client = new ApiClient({
+        baseUrl: () => 'http://api.test',
+        tokens: store('expired', null),
+        refreshTokenIn: 'cookie',
+        renewalKeys,
+        onSignedOut,
+        fetch: async (input, init) => {
+          if (!String(input).includes('/auth/refresh')) return problem(401, 'unauthenticated');
+          bodies.push(JSON.parse(String(init?.body)));
+          return answer();
+        },
+      });
+
+      return { client, renewalKeys, onSignedOut, bodies };
+    };
+
+    test.each([
+      ['fresh tokens', () => issued({ refreshToken: undefined })],
+      ['a refusal', () => problem(401, 'invalid_refresh_token')],
+    ])('%s settle it', async (_name, answer) => {
+      const { client, renewalKeys, bodies } = named(answer);
+
+      await client.get('/api/auth/me').catch(() => undefined);
+
+      expect(bodies[0]).toEqual({ refreshTokenIn: 'cookie', renewal: 'renewal-1' });
+      expect(renewalKeys.answered).toHaveBeenCalledWith('renewal-1');
+    });
+
+    test.each([
+      ['no answer', () => Promise.reject(new TypeError('Failed to fetch'))],
+      ['a server error', () => new Response('', { status: 502 })],
+    ])('%s keeps it for the next try', async (_name, answer) => {
+      const { client, renewalKeys, onSignedOut } = named(answer);
+
+      await expect(client.get('/api/auth/me')).rejects.toBeInstanceOf(ApiUnreachableError);
+
+      expect(renewalKeys.answered).not.toHaveBeenCalled();
+      expect(onSignedOut).not.toHaveBeenCalled();
+    });
+
+    test('an answer cut off partway does not sign out', async () => {
+      const cut = new ReadableStream({
+        start: (controller) => controller.error(new TypeError('network error')),
+      });
+      const { client, onSignedOut } = named(() => new Response(cut, { status: 200 }));
+
+      await expect(client.get('/api/auth/me')).rejects.toBeInstanceOf(ApiUnreachableError);
+
+      expect(onSignedOut).not.toHaveBeenCalled();
+    });
   });
 
   test('a response with no refresh token is the expected one, not a failure', async () => {
@@ -1407,6 +1502,29 @@ describe('a browser never holds the refresh token', () => {
 
     await expect(client.organisations()).rejects.toThrow(ApiError);
     expect(gates).toEqual(['profile_incomplete']);
+  });
+
+  test('a sign-in to an account being deleted names the day it is gone by, and still rejects', async () => {
+    const told: (string | null)[] = [];
+
+    const client = new ApiClient({
+      baseUrl: () => 'http://api.test',
+      tokens: store(null, null),
+      onBeingDeleted: (by) => told.push(by),
+      fetch: async () =>
+        new Response(
+          JSON.stringify({
+            type: 'https://soirely.com/errors/account_being_deleted',
+            title: 'This account is being deleted.',
+            status: 403,
+            by: '2027-02-16',
+          }),
+          { status: 403, headers: { 'Content-Type': 'application/problem+json' } },
+        ),
+    });
+
+    await expect(client.signIn('folake@ire.events', 'right')).rejects.toThrow(ApiError);
+    expect(told).toEqual(['2027-02-16']);
   });
 
   test('an ordinary refusal is not taken for a gate', async () => {
@@ -2987,6 +3105,41 @@ describe('invitations and members', () => {
     ]);
   });
 
+  test('a request nobody answered keeps its step, on the channel that says so', async () => {
+    const step = {
+      from: 'pending_approval',
+      to: 'left_or_removed',
+      channel: 'expiry',
+      by: null,
+      at: '2026-11-11T08:40:00+00:00',
+    };
+    const { api } = client(
+      json({
+        ...PAGE_REST,
+        members: [
+          {
+            id: 'm_ada',
+            user: { id: 'u3', name: 'Ada Okeke', email: 'ada@okeke.ng' },
+            role: { id: 'role_5', seededAs: 'member', name: null },
+            status: 'left_or_removed',
+            former: 'removed',
+            channel: 'request',
+            message: null,
+            since: '2026-11-11T08:40:00+00:00',
+            removesAt: null,
+            invitedBy: null,
+            invitedAt: null,
+            self: false,
+            history: [step],
+          },
+        ],
+        invitations: [],
+      }),
+    );
+
+    expect((await api.members('org_1')).members[0]?.history).toEqual([step]);
+  });
+
   test('somebody awaiting approval carries the instant they are removed, as the server wrote it', async () => {
     const { api } = client(
       json({
@@ -3683,6 +3836,72 @@ describe('events (sc-1486)', () => {
       '2026-11-14T15:00:00.000Z',
     ]);
     expect(bodies[2]).toMatchObject({ rates: 'sealed' });
+  });
+
+  test('gives final numbers with the press’s key, and asks by it what a lost answer came to (sc-209019)', async () => {
+    const asked: unknown[] = [];
+    let state: Record<string, unknown> = { state: 'saved', copyId: 'c1' };
+    const api = new ApiClient({
+      baseUrl: () => 'http://api.test',
+      fetch: async (url, init) => {
+        const { pathname } = new URL(String(url));
+        asked.push([init?.method, pathname, new Headers(init?.headers).get('Idempotency-Key')]);
+
+        return pathname.endsWith('/attempts')
+          ? new Response(
+              JSON.stringify({
+                ...state,
+                finalNumbers: { due: '2026-12-28', copies: [], changes: null },
+              }),
+              { status: 200, headers: { 'Content-Type': 'application/json' } },
+            )
+          : new Response(new Uint8Array([37, 80, 68, 70]), {
+              status: 200,
+              headers: { 'Content-Type': 'application/pdf' },
+            });
+      },
+    });
+
+    await api.giveFinalNumbers('e1', 'k1');
+    await api.giveFinalNumbers('e1');
+    await expect(api.kitchenCopyAttempt('e1', 'k1')).resolves.toMatchObject({
+      state: 'saved',
+      copyId: 'c1',
+      finalNumbers: { due: '2026-12-28' },
+    });
+    state = { state: 'notSaved', copyId: null };
+    await expect(api.kitchenCopyAttempt('e1', 'k1')).resolves.toMatchObject({ state: 'notSaved' });
+    state = { state: 'unheard of' };
+    await expect(api.kitchenCopyAttempt('e1', 'k1')).rejects.toThrow('a kitchen copy attempt');
+    expect(asked.slice(0, 3)).toEqual([
+      ['POST', '/api/events/e1/menu/kitchen-sheet/copies', 'k1'],
+      ['POST', '/api/events/e1/menu/kitchen-sheet/copies', null],
+      ['POST', '/api/events/e1/menu/kitchen-sheet/copies/attempts', null],
+    ]);
+  });
+
+  test('asks what became of a send by the key and press it went with (sc-203546)', async () => {
+    const asked: unknown[] = [];
+    const api = new ApiClient({
+      baseUrl: () => 'http://api.test',
+      fetch: async (url, init) => {
+        asked.push(init?.method, new URL(String(url)).pathname, JSON.parse(String(init?.body)));
+
+        return new Response(JSON.stringify({ state: 'unknown' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      },
+    });
+
+    await expect(api.guestMessageAttempt('e1', 'k1', '2026-12-24T09:00:00.000Z')).resolves.toEqual({
+      state: 'unknown',
+    });
+    expect(asked).toEqual([
+      'POST',
+      '/api/events/e1/messages/attempts',
+      { key: 'k1', pressedAt: '2026-12-24T09:00:00.000Z' },
+    ]);
   });
 
   test.each([
@@ -4525,12 +4744,17 @@ describe('door codes (sc-72)', () => {
       json({ handle: 'h1', cooldownSeconds: 60 }),
       store(null, null),
       sent,
-    ).sendDoorCodeSignIn('K7P2QX9M', 'João Pereira', 'PT', '912 344 512');
+    ).sendDoorCodeSignIn('K7P2QX9M', 'João Pereira', 'PT', '912 344 512', true);
 
     expect(answer).toEqual({ handle: 'h1', cooldownSeconds: 60 });
     expect(sent[0]).toEqual({
       path: 'POST /api/door-codes/K7P2QX9M/sign-in/send',
-      body: { name: 'João Pereira', countryCode: 'PT', number: '912 344 512' },
+      body: {
+        name: 'João Pereira',
+        countryCode: 'PT',
+        number: '912 344 512',
+        adultConfirmed: true,
+      },
       auth: null,
     });
   });
@@ -4632,5 +4856,87 @@ describe('door codes (sc-72)', () => {
 
     expect(people.people[0]?.doorCode).toBe('K7P2QX9M');
     expect(people.people[0]?.joinedAt).toBe('2026-11-14T13:31:00+00:00');
+  });
+});
+
+describe('a phone code no text can follow (sc-201615)', () => {
+  function answering(body: unknown, sent: unknown[] = []) {
+    return new ApiClient({
+      baseUrl: () => 'http://api.test',
+      fetch: async (_input, init) => {
+        sent.push(typeof init?.body === 'string' ? JSON.parse(init.body) : null);
+
+        return json(body);
+      },
+    });
+  }
+
+  test('reads whether a text may go and whether WhatsApp failed', async () => {
+    const closed = { route: 'whatsapp', textAvailable: false, whatsAppFailed: true };
+
+    await expect(answering(closed).phoneOpening()).resolves.toMatchObject(closed);
+    await expect(answering({ route: 'whatsapp' }).phoneOpening()).resolves.toMatchObject({
+      textAvailable: true,
+      whatsAppFailed: false,
+    });
+  });
+
+  test('names the number a new one replaces, and only then', async () => {
+    const sent: unknown[] = [];
+    const client = answering(
+      { id: 'p3', number: '+14165550134', countryCode: 'CA', verified: false, primary: false },
+      sent,
+    );
+    await client.addPhoneNumber('CA', '416 555 0134', 'p2');
+    await client.addPhoneNumber('CA', '416 555 0134');
+
+    expect(sent).toEqual([
+      { countryCode: 'CA', number: '416 555 0134', replaces: 'p2' },
+      { countryCode: 'CA', number: '416 555 0134' },
+    ]);
+  });
+});
+
+describe('a crew list onto the roster (sc-209812)', () => {
+  function client(answer: unknown, status = 201) {
+    const sent: { url: string; body: unknown; key: string | null }[] = [];
+    const api = new ApiClient({
+      baseUrl: () => 'http://api.test',
+      tokens: store('live', null),
+      fetch: async (url, init) => {
+        sent.push({
+          url: String(url),
+          body: JSON.parse(String(init?.body)),
+          key: new Headers(init?.headers).get('Idempotency-Key'),
+        });
+        return new Response(JSON.stringify(answer), {
+          status,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      },
+    });
+
+    return { api, sent };
+  }
+
+  test('sends everyone with the press’s key, and answers how many were added', async () => {
+    const { api, sent } = client({ added: 2 });
+    const people = [{ fullName: 'Ada Obi' }, { fullName: 'Ben Carter', sharedWith: ['s1'] }];
+
+    expect(await api.addStaffBatch('e1', people, 'press-1')).toBe(2);
+    expect(sent).toEqual([
+      { url: 'http://api.test/api/events/e1/staff/batch', body: { people }, key: 'press-1' },
+    ]);
+  });
+
+  test('answers a member’s name for each contact, and null for anything else', async () => {
+    const people = [
+      { mobile: '+2348031110042', email: null },
+      { mobile: null, email: 'ada@ire.events' },
+      { mobile: null, email: 'ben@ire.events' },
+    ];
+    const { api } = client({ members: ['Amara Obi', null] }, 200);
+
+    expect(await api.staffMemberMatches('e1', people)).toEqual(['Amara Obi', null, null]);
   });
 });

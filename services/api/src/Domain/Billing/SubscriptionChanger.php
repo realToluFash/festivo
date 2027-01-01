@@ -7,6 +7,7 @@ namespace App\Domain\Billing;
 use App\Domain\Billing\Catalogue\Model\PlanCatalogue;
 use App\Domain\Billing\Model\ChangedBy;
 use App\Domain\Billing\Model\SubscriptionState;
+use App\Domain\Billing\Model\UnconfirmedPurchase;
 use App\Entity\BillingAccount;
 use App\Entity\CatalogueVersion;
 use App\Entity\Subscription;
@@ -80,6 +81,7 @@ final readonly class SubscriptionChanger
 
         $this->entityManager->wrapInTransaction(function () use ($subscription, $state, $by, $at, $alongside, $ended, $purchase): void {
             $plan = self::planUnder($state);
+            $startsPaying = Plan::Free === $subscription->getPlan() && Plan::Free !== $plan;
 
             if (Plan::Solo === $plan || Plan::Agency === $plan) {
                 if (null !== $state->purchasedPrice || $subscription->getPlan() !== $plan
@@ -107,7 +109,7 @@ final readonly class SubscriptionChanger
             $periodEnd = $ended ? null : ($state->periodEnd ?? $subscription->getPeriodEnd());
             $interval = $ended ? null : ($state->interval ?? $subscription->getBillingInterval());
             $switchesToYearly = BillingInterval::Month === $subscription->getBillingInterval() && BillingInterval::Year === $interval;
-            $billedFrom = $state->billedFrom ?? ($switchesToYearly ? $state->currentPeriodStart : null);
+            $billedFrom = $state->billedFrom ?? ($switchesToYearly || $startsPaying ? $state->currentPeriodStart : null);
 
             if (!self::same($subscription->getPeriodEnd(), $periodEnd)) {
                 $this->record($subscription, SubscriptionChangeKind::PeriodEnd, $subscription->getPeriodEnd()?->format(DateTimeInterface::ATOM), $periodEnd?->format(DateTimeInterface::ATOM), $by);
@@ -141,6 +143,7 @@ final readonly class SubscriptionChanger
             }
 
             $subscription->linkToProvider($state->source, $state->externalRef);
+            $subscription->setUnconfirmedPurchase(null);
             $subscription->setProviderUpdatedAt($at);
 
             if (null !== $alongside) {
@@ -149,6 +152,44 @@ final readonly class SubscriptionChanger
         });
 
         $this->entitlements->forget($subscription->getOrganisation()->getId());
+
+        return true;
+    }
+
+    /**
+     * Keeps a purchase beside the subscription, whose plan, source and status stay as they are until it is paid for (sc-220799).
+     *
+     * @return bool false for a word older than the last applied
+     */
+    public function hold(Subscription $subscription, UnconfirmedPurchase $purchase, ChangedBy $by): bool
+    {
+        return $this->keep($subscription, $purchase->state->externalRef, $purchase, $by);
+    }
+
+    /**
+     * Forgets a held purchase the provider has ended. Unlinked too, or the organisation could never check out again.
+     *
+     * @return bool false for a word older than the last applied
+     */
+    public function dropPurchase(Subscription $subscription, ChangedBy $by): bool
+    {
+        return $this->keep($subscription, null, null, $by);
+    }
+
+    private function keep(Subscription $subscription, ?string $externalRef, ?UnconfirmedPurchase $purchase, ChangedBy $by): bool
+    {
+        $at = $by->at ?? $this->clock->now();
+        $last = $subscription->getProviderUpdatedAt();
+
+        if (null !== $last && $at < $last) {
+            return false;
+        }
+
+        $this->entityManager->wrapInTransaction(static function () use ($subscription, $externalRef, $purchase, $at): void {
+            $subscription->linkToProvider($subscription->getSource(), $externalRef);
+            $subscription->setUnconfirmedPurchase($purchase?->toArray());
+            $subscription->setProviderUpdatedAt($at);
+        });
 
         return true;
     }

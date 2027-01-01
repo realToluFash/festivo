@@ -7,11 +7,13 @@ import {
   type PlanPrice,
   RELEASE_FIXTURE,
   amountText,
+  amountsHeld,
   countryOptions,
   enterpriseView,
   introductoryPrice,
   lastStartFrom,
   lastStartDate,
+  mayLackRate,
   offerShows,
   pageLangOf,
   planPrice,
@@ -108,6 +110,16 @@ describe('The country’s row decides the currency, never the language', () => {
   });
 });
 
+describe('Euro prices held (sc-202137)', () => {
+  it('withholds every country billed in EUR, and no other', () => {
+    for (const country of ['FR', 'DE', 'IE']) {
+      expect(amountsHeld(rowOf(country), true)).toBe(true);
+      expect(amountsHeld(rowOf(country), false)).toBe(false);
+    }
+    for (const country of ['GB', 'US', 'NG']) expect(amountsHeld(rowOf(country), true)).toBe(false);
+  });
+});
+
 describe('The introductory offer (sc-127912, sc-197107)', () => {
   it('shows in every country plans are sold in, and in none they are not (sc-158800)', () => {
     const now = Date.UTC(2026, 11, 6);
@@ -196,6 +208,13 @@ describe('The Enterprise card (sc-197107)', () => {
     const view = enterpriseView({ country: 'FR', rate: null, published: true, offer: true });
     expect(view.offer).toBe('percent');
     expect(view.now.month?.plus).toBe('vat');
+  });
+});
+
+describe('Where the page cannot know a price’s form before it loads (sc-219436)', () => {
+  it('is every sold country whose prices normally come with tax, but the UK', () => {
+    for (const country of ['BR', 'NG', 'FR', 'AU', 'KE']) expect(mayLackRate(country)).toBe(true);
+    for (const country of ['GB', 'US', 'CA', 'RU', 'CU']) expect(mayLackRate(country)).toBe(false);
   });
 });
 

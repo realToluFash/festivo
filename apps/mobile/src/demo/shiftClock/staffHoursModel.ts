@@ -285,6 +285,10 @@ export const HOURS_STATES = [
   'loading',
   'failed',
   'empty',
+  'staff_erased',
+  'staff_erased_read_only',
+  'staff_erased_no_total',
+  'staff_erased_no_total_read_only',
 ] as const;
 
 export type HoursState = (typeof HOURS_STATES)[number];
@@ -296,10 +300,20 @@ export interface HoursStart {
   rows: HoursRow[];
   live: boolean;
   manage: boolean;
+  /** Set once the event's staffing is erased: whether its worked total could be kept. */
+  erased: 'total' | 'noTotal' | null;
   open: { id: string; draft: TimesDraft; pressed: boolean } | null;
 }
 
 export function hoursStart(state: HoursState): HoursStart {
+  if (state.startsWith('staff_erased'))
+    return {
+      rows: [],
+      live: false,
+      manage: !state.endsWith('read_only'),
+      erased: state.startsWith('staff_erased_no_total') ? 'noTotal' : 'total',
+      open: null,
+    };
   const rows = sampleRows();
   const tope = rows.find((one) => one.id === 'tope') as HoursRow;
   const yusuf = rows.find((one) => one.id === 'yusuf') as HoursRow;
@@ -337,6 +351,7 @@ export function hoursStart(state: HoursState): HoursStart {
               : rows,
     live: state === 'list_live',
     manage: state !== 'read_only',
+    erased: null,
     open: opened[state] ?? null,
   };
 }
@@ -358,4 +373,14 @@ export const HOURS_BOARD_TITLES: Record<HoursState, [string, string]> = {
   loading: ['Loading', 'Rows drawn as they will sit'],
   failed: ['Cannot load', 'Try again'],
   empty: ['Nobody on a shift', 'Empty'],
+  staff_erased: [
+    'The event’s staffing erased',
+    'The event’s worked total, and nothing for one person',
+  ],
+  staff_erased_read_only: ['Staffing erased, without staff.manage', 'The same words'],
+  staff_erased_no_total: ['Staffing erased, no total', 'It could show who worked, so no number'],
+  staff_erased_no_total_read_only: [
+    'Staffing erased, no total, without staff.manage',
+    'The same words',
+  ],
 };

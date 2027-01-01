@@ -16,6 +16,7 @@ import { Text } from '../../components/Text.tsx';
 import { useLayout } from '../../layout/useLayout.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
+import { StaffingErased } from '../StaffingErased.tsx';
 import { useBriefing } from '../briefing/StaffBriefing.tsx';
 import { refusalOf } from '../messages/SoirelyStop.ts';
 import { StopRefusalLine } from '../messages/SoirelyStopParts.tsx';
@@ -32,6 +33,8 @@ import {
   type OnRoster,
   RW,
   type RosterState,
+  holdsNobody,
+  isStaffErased,
   keep,
   resetKept,
   rosterOrder,
@@ -87,7 +90,7 @@ export function StaffRoster({
   const [people, setPeople] = useState<OnRoster[]>(() => {
     resetKept();
     setCredits(texts?.credits ?? BALANCE);
-    return state === 'empty' || state === 'smsEmpty' ? [] : rosterOrder(first());
+    return holdsNobody(state) ? [] : rosterOrder(first());
   });
   const [credits, setLeft] = useState(texts?.credits ?? BALANCE);
   const [checking, setChecking] = useState(texts?.checking ?? false);
@@ -110,7 +113,7 @@ export function StaffRoster({
   const counted = phase === 'ready' && people.length > 0;
 
   const reread = useCallback(() => {
-    if (state === 'empty' || state === 'smsEmpty') return;
+    if (holdsNobody(state)) return;
     setPeople(rosterOrder(withKept(base)));
     setLeft(creditsNow());
   }, [state, base]);
@@ -236,6 +239,7 @@ export function StaffRoster({
         />
       </View>
     );
+  else if (isStaffErased(state)) body = <StaffingErased toHours testID="staff.staffingErased" />;
   else if (people.length === 0)
     body = (
       <View style={styles.empty} testID="staff.empty">
@@ -329,20 +333,22 @@ export function StaffRoster({
     <View style={styles.page} testID={`staff.${state}`}>
       {brief?.card}
       {notices?.card}
-      <View style={styles.entries} testID="staff.entries">
-        <SecondaryButton
-          label={RW.hours}
-          link
-          onPress={() => router.push('/demo/staff-hours')}
-          testID="staff.hours"
-        />
-        <SecondaryButton
-          label={RW.whosHere}
-          link
-          onPress={() => router.push('/demo/whos-here')}
-          testID="staff.whosHere"
-        />
-      </View>
+      {!isStaffErased(state) && (
+        <View style={styles.entries} testID="staff.entries">
+          <SecondaryButton
+            label={RW.hours}
+            link
+            onPress={() => router.push('/demo/staff-hours')}
+            testID="staff.hours"
+          />
+          <SecondaryButton
+            label={RW.whosHere}
+            link
+            onPress={() => router.push('/demo/whos-here')}
+            testID="staff.whosHere"
+          />
+        </View>
+      )}
       <View style={styles.head}>
         <View
           ref={head}
@@ -384,11 +390,13 @@ export function StaffRoster({
       <DemoOnly title="Demo only: the board’s switches">
         {brief?.demo}
         {notices?.demo}
-        <SecondaryButton
-          label="A change on the web: Amina Yusuf’s link sent"
-          onPress={webChange}
-          testID="staff.demo.web"
-        />
+        {!isStaffErased(state) && (
+          <SecondaryButton
+            label="A change on the web: Amina Yusuf’s link sent"
+            onPress={webChange}
+            testID="staff.demo.web"
+          />
+        )}
         {later != null && (
           <SecondaryButton
             label={later.change}
@@ -427,7 +435,7 @@ export function StaffRoster({
             setPhase(state === 'loading' ? 'loading' : state === 'failed' ? 'failed' : 'ready');
             const people = startOf()?.people ?? again?.people ?? sampleRoster();
             setBase(people);
-            setPeople(state === 'empty' ? [] : rosterOrder(people));
+            setPeople(holdsNobody(state) ? [] : rosterOrder(people));
             brief?.restart();
             notices?.restart();
             setMoved(false);

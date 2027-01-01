@@ -55,8 +55,12 @@ export interface StepBar {
   givesWay?: boolean;
   /** Choices said beside the words, such as Seat just {name} and Cancel (sc-4013). */
   acts?: { label: string; run: () => void }[];
+  /** Words that may name many people, which scroll inside the bar (sc-214481). */
+  long?: boolean;
   /** The place the step seated, lit on Tables while its message stands. */
   lit?: string;
+  /** Its Undo runs out after 10 s (sc-3996), and this is told once it can no longer be pressed. */
+  gone?: () => void;
 }
 
 const EDGE_GLYPHS: Record<Edge, GlyphName> = {
@@ -266,7 +270,7 @@ export function StepLine({ bar, onUndo }: { bar: StepBar; onUndo: () => void }) 
         weight={2.2}
       />
       <div className="st-bar-body">
-        <p tabIndex={-1} data-said="bar">
+        <p tabIndex={-1} data-said="bar" className={bar.long === true ? 'sl-said' : undefined}>
           {bar.words}
         </p>
         {(bar.undo != null || (bar.acts?.length ?? 0) > 0) && (

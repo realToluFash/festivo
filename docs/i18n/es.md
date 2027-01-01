@@ -50,6 +50,38 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Sentar a partir de una lista** (sc-214825). El aviso de conflicto y su título
+  usan «El plano de mesas ha cambiado desde que se revisó la lista.». El detalle
+  confirma «No se ha sentado a nadie.». El límite al guardar incluye a los
+  acompañantes. El lector tiene su propio límite de nombres pegados.
+  En la revisión se omiten líneas y se sienta a invitados. «No viene» conserva
+  el texto de la respuesta. Si no se puede confirmar el guardado, el aviso
+  indica que las elecciones siguen ahí y que reintentar no duplicará asientos.
+
+- **Recuperación en la hoja de cocina** (sc-209123). Use «Volver a comprobar»
+  para consultar el estado de la copia. La confirmación «Esta copia no se ha
+  guardado» se comparte con la API y se mantiene si se entregó otra copia a cocina.
+
+- **Comprobar si las mesas están compartidas** (sc-209491). Use «Comprobar el estado»
+  y «Comprobando el estado…». Los dos avisos dejan abierta la posibilidad de que las mesas
+  estén compartidas. Si se confirma que no se han podido dejar de compartir, indique cómo
+  volver a intentarlo.
+
+- **Tarjeta de invitación y portada** (sc-204385). Use «tarjeta de invitación» para el diseño que
+  abre el invitado y «Portada» para la sección de edición. El interruptor, la fila de Portada y el
+  registro de actividad comparten «Los invitados pueden abrir la imagen completa».
+
+- **Destinos sin SMS** (sc-203179). «SMS no disponibles ({{country}})», con el
+  nombre del país tal como aparece en el selector. Si hay código del proveedor,
+  añádalo dentro del mismo paréntesis. Sin país ni código, la web, la aplicación
+  y la API muestran «SMS no disponibles para este destino».
+
+- **sc-202222.** Las tres negativas por país muestran el nombre del destino entre
+  paréntesis, por ejemplo «(Estados Unidos)» o «(Nigeria)». Para omitir el número, el botón
+  dice «Continuar sin número».
+
+- **Política de reembolso** (sc-202262, `web:legal.refund`). Use el mismo nombre en el enlace del pie, el encabezado y el título de la pestaña. «Contacto» abre el correo de asistencia. El menú del pie de la página de inicio se anuncia como «Información legal y estado del servicio».
+
 - **sc-190946.** Use «oferta de lanzamiento» y «precio estándar». En el formulario, cite el campo «Descuento, %» y conserve «Founding customer», el motivo exacto que debe introducir el personal.
 
 - **Mensaje de seguimiento de un cambio enviado** (sc-198316, `web|mobile:tellGuests.chip*`). Junto a «Para», la fila y el editor muestran el mismo grupo original. La cifra indica cuántos destinatarios siguen en la lista y se omite si es cero.
@@ -156,7 +188,7 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 - **8 dic. 2026. En qué se gastaron los créditos** (sc-134178 para sc-134121, `web:planAndBilling.usageLines.*`). Cada línea bajo SMS y WhatsApp es un nombre sin cifra ni dos puntos: la cantidad va aparte. «Mensajes a invitados», «Recordatorios de respuesta», «Enlaces de indicaciones», «Enlace del personal», «Briefing del personal» y «Otros».
 - **6 dic. 2026. Créditos, paquetes y lo que espera créditos** (sc-132784 para sc-3932, `web|mobile:eventMessages.held.*`, `web:planAndBilling.packs.*`, `billing.pack_not_priced|packs_not_sold_here`). Los mensajes retenidos están «a la espera de créditos» y el correo «ya se ha enviado»; el orden es «en el que quedaron retenidos», como Retenido. Los créditos que se compran «no caducan»; los incluidos «no se acumulan» al renovarse. Los paquetes cuentan créditos: `_many` lleva «de». El saldo anunciado es «Ahora tiene {n} crédito(s)». Las líneas «SMS · n» y «WhatsApp · n» no cambian (`same-as-english.json`).
 - **6 dic. 2026. Un código de puerta con turno** (sc-4286 para sc-234, `web|mobile:doorCodes.shift*|noShift*|notPutOn|placesFree_*`, `redeem.notOnFull|notOnEnded`). Shift es **turno**, como en el resto del personal; quien se une «pasa a» el turno y «ficha su entrada». `placesFree` cuenta por el total de plazas, así que «plaza(s) libre(s)» concuerda con `{{count}}` y `_many` lleva «de». «Sin turno» es la opción y también `shiftLock`.
-- **6 dic. 2026. La espera de una sola persona** (sc-129780, `web:eventMessages.smsWaits_one|bothWaits_one|whatsAppWaits_one`). Con una persona, la línea termina en «hora local de esa persona»; «hora de cada una» queda para `_many` y `_other`.
+- **6 dic. 2026. La espera de una sola persona** (sc-129780, sc-205117, `web|mobile:eventMessages.smsWaits_one|bothWaits_one|whatsAppWaits_one`). Con una persona, la línea termina en «hora local de esa persona»; «hora de cada una» queda para `_many` y `_other`.
 - **5 dic. 2026. Cuándo volver a preguntar a quien aún no lo sabe** (sc-126575 para sc-1363, `web:guest.askAgain.*`, `web|mobile:guestList.*AskedAgain*`, `audit.*ask_again*|askAgain`). Ask again es **volver a preguntar**; la opción del invitado es «No volver a preguntarme», igual en la página y en el registro de auditoría. En la lista del anfitrión, «se le volverá a preguntar», sin género.
 - **5 dic. 2026. Sentar a un invitado desde el teléfono** (sc-127084 para sc-4027, `mobile:seating.*`). Mover a un invitado es **trasladar** y el cambio entre dos, **intercambiar**, como en la web. El hueco numerado es **asiento** y el mueble, **silla**. El interruptor dice **Activado / Desactivado**. El botón de la ficha de un invitado sin asiento es **Sentar** (`seating.seatGuest`); el título de la tarjeta, **Asiento** (`seating.seatBlock`).
 - **6 dic. 2026. Una importación sin respuesta y sus negativas** (sc-130269 para sc-127254, `web:guestImport.failed`, `guest_import.idempotency_key_*` de la API). Sin saber si se creó, «No sabemos si se han creado los invitados», en primera persona del plural y sin género; «no se creará a nadie dos veces». Las negativas siguen a `run_of_show.idempotency_key_*` con «importación»: «No se ha creado a nadie.». La cabecera **Idempotency-Key** no se traduce.
@@ -1158,3 +1190,40 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 - **18 dic. 2026. Recuperar una edición tras el borrado de datos** (sc-189520).
   Se borran los datos de un acompañante y su plaza sigue contando en el total.
   Si se conservan cambios pendientes, siguen «en el formulario» hasta pulsar «Guardar».
+
+- **Cancelaciones en Facturación** (sc-204965). Use «solicitud de cancelación» para el mensaje
+  del comprador y «acuse de recibo» para la confirmación de que ha llegado. El personal
+  «remite» la solicitud a Paddle. Paddle da de baja el plan y confirma el reembolso.
+  Use «pruebas del aviso» y «plazo de cancelación». El caso, la consola y el registro de
+  auditoría identifican al equipo como «Soporte de Soirely».
+
+- **25 dic. 2026. Partir del programa de otro evento** (sc-207077). El **evento de origen**
+  es el evento anterior elegido. En la vista previa, distinga la **duración prevista** de la
+  **duración real**. El aviso de conflicto solo menciona la nueva vista previa cuando está
+  disponible.
+
+- **Eliminación de los datos del personal después de un evento** (sc-206833).
+  Use «Se eliminaron los datos del personal» en la ficha de la web y de la aplicación.
+  En el Presupuesto compartido, indique qué pagos quedan fuera de las cifras.
+
+- **Informe del servicio tras eliminar los datos del personal** (sc-207793).
+  En la configuración y el correo, indique la ruta Resumen › Cómo fue el
+  servicio › Descargar CSV. Si no hay informe, indique que se eliminarán de
+  todos modos los nombres del personal. Si falta el nombre de quien llevaba
+  una bandeja en pausa, use «La bandeja está en pausa». En el historial, use
+  «Alguien» cuando no se pueda mostrar el nombre.
+
+- **Eliminar una cuenta** (sc-207050). Use «eliminar definitivamente» cuando
+  termine el plazo de restauración, y «en forma codificada» para los datos
+  de contacto que se conservan para impedir nuevos envíos. El enlace lleva
+  al «Aviso de privacidad».
+
+- **Pegar una lista del personal** (sc-210740). Use «Puesto y turno para todos»
+  para la asignación común y «prefijo internacional» para el teléfono. Si cambia
+  la lista del personal, confirme que no se ha añadido a nadie. Si se pierde la
+  conexión, indique que se puede pulsar Añadir de nuevo sin cambiar nada.
+
+- **Proponer una distribución a partir de un plano** (sc-219893). El archivo es el
+  «plano» y lo que devuelve el asistente es la «propuesta». Esta incluye mesas y
+  elementos de la sala. Se acepta la propuesta para añadirlos y se recupera un
+  elemento descartado para volver a incluirlo en la propuesta.

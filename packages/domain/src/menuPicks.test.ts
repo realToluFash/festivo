@@ -1,4 +1,11 @@
-import type { MenuDish, PicksCourse, PicksWaiting } from '@soirely/api-client';
+import {
+  ApiError,
+  type EventPicks,
+  type MenuDish,
+  type PickableGuest,
+  type PicksCourse,
+  type PicksWaiting,
+} from '@soirely/api-client';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -6,8 +13,12 @@ import {
   defaultedOn,
   goesBackTo,
   hostCount,
+  leadsOwing,
+  leadsToWriteTo,
+  pressWriteToThem,
   showsDefaulted,
   waitingSplit,
+  writesFromPicks,
 } from './menuPicks.ts';
 
 const course = (over: Partial<PicksCourse> = {}): PicksCourse => ({
@@ -159,6 +170,130 @@ describe('Choose who gets it, taken back', () => {
   it('goes to Needs the host when the Everyone variant rules them out too', () => {
     expect(goesBackTo(course({ asksNothing: true }), dish, { allergens: ['celery'] })).toEqual({
       kind: 'needsHost',
+    });
+  });
+});
+
+describe('Write to them (sc-216604)', () => {
+  const person = (id: string, courses: string[], changed: string[] = []) => ({
+    id,
+    name: id,
+    courses,
+    changed: changed.map((one) => ({ course: one, picked: 'Chin chin' })),
+    excluded: [],
+  });
+  const picks = {
+    courses: [
+      course({ id: 'starter', closed: true }),
+      course({ id: 'main' }),
+      course({ id: 'dessert' }),
+      course({ id: 'cake', asksNothing: true }),
+    ],
+    waiting: [
+      {
+        id: 'bisi',
+        replier: 'Bisi Adewale',
+        people: [person('bisi', ['main', 'dessert']), person('femi', ['main', 'dessert'])],
+      },
+      { id: 'lucia', replier: 'Lucía Ortega', people: [person('mateo', ['dessert'])] },
+      { id: 'camille', replier: 'Camille Dubois', people: [person('hugo', ['starter'])] },
+      { id: 'kwame', replier: 'Kwame Mensah', people: [person('kwame', [], ['dessert'])] },
+      { id: 'ada', replier: 'Ada Obi', people: [person('ada', ['cake'])] },
+    ],
+  };
+
+  it('chooses each party’s lead once, for the picks guests can still make', () => {
+    expect(leadsOwing(picks, null)).toEqual(['bisi', 'lucia', 'kwame']);
+    expect(leadsOwing(picks, 'main')).toEqual(['bisi']);
+    expect(leadsOwing(picks, 'dessert')).toEqual(['bisi', 'lucia', 'kwame']);
+    expect(leadsOwing(picks, 'starter')).toEqual([]);
+  });
+
+  it('chooses nobody without the names', () => {
+    expect(leadsOwing({ ...picks, waiting: null }, null)).toEqual([]);
+  });
+
+  it('leaves out a lead Choose guests does not list, such as a walk-in', () => {
+    expect(leadsToWriteTo(picks, null, [{ id: 'kwame' }, { id: 'bisi' }])).toEqual([
+      'bisi',
+      'kwame',
+    ]);
+  });
+
+  it('needs messages.manage and an event that can send', () => {
+    const event = {
+      permissions: ['messages.manage'],
+      phase: 'live',
+      concludedAt: null,
+      endsAt: '2027-06-01T22:00:00Z',
+    };
+    const now = new Date('2027-07-15T12:00:00Z');
+
+    expect(writesFromPicks(event, now)).toBe(true);
+    expect(writesFromPicks({ ...event, permissions: ['guests.manage'] }, now)).toBe(false);
+    expect(writesFromPicks({ ...event, phase: 'draft' }, now)).toBe(false);
+    expect(writesFromPicks({ ...event, phase: 'finished' }, now)).toBe(false);
+  });
+
+  describe('pressed', () => {
+    const now = new Date('2027-05-15T12:00:00Z');
+    const fresh = picks as unknown as EventPicks;
+    const guests = [{ id: 'bisi' }, { id: 'kwame' }] as PickableGuest[];
+    const event = {
+      permissions: ['messages.manage'],
+      phase: 'live',
+      concludedAt: null,
+      endsAt: '2027-06-01T22:00:00Z',
+    };
+
+    it('writes to the leads still owing, on the course it was pressed for', async () => {
+      const read = async () => [fresh, guests, event] as const;
+
+      expect(await pressWriteToThem(read, null, now)).toEqual({
+        kind: 'write',
+        leads: ['bisi', 'kwame'],
+      });
+      expect(await pressWriteToThem(read, 'main', now)).toEqual({ kind: 'write', leads: ['bisi'] });
+    });
+
+    it('writes to nobody once the last party has picked, and hands back what was read', async () => {
+      const done = { ...fresh, waiting: [] };
+
+      expect(await pressWriteToThem(async () => [done, guests, event], null, now)).toEqual({
+        kind: 'nobody',
+        withdrawn: false,
+        picks: done,
+        guests,
+      });
+    });
+
+    it('is withdrawn when the event no longer lets them write, though picks are owed', async () => {
+      const read = async () => [fresh, guests, { ...event, permissions: [] }] as const;
+
+      expect(await pressWriteToThem(read, null, now)).toMatchObject({
+        kind: 'nobody',
+        withdrawn: true,
+      });
+    });
+
+    it.each([
+      [403, 'refused'],
+      [404, 'refused'],
+      [500, 'failed'],
+    ])('on a %i answer it is %s', async (status, kind) => {
+      const read = async () => {
+        throw new ApiError({ type: 'about:blank', title: 'No', status, code: 'no' } as never);
+      };
+
+      expect(await pressWriteToThem(read, null, now)).toEqual({ kind });
+    });
+
+    it('fails when Soirely was never reached', async () => {
+      const read = async () => {
+        throw new TypeError('Network request failed');
+      };
+
+      expect(await pressWriteToThem(read, null, now)).toEqual({ kind: 'failed' });
     });
   });
 });

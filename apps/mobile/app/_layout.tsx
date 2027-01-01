@@ -1,15 +1,17 @@
 import '../src/intl.ts';
 import { loadAsync } from 'expo-font';
 import { DefaultTheme, SplashScreen, Stack, ThemeProvider } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { type ReactElement, useEffect, useState } from 'react';
+import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { StatusBar } from 'expo-status-bar';
+import { setStatusBarStyle } from 'expo-status-bar';
 
 import { navigatorReady } from '../src/api.ts';
 import { showPushInForeground } from '../src/appPush.ts';
+import { HostedDeletion } from '../src/components/DeleteAccount.tsx';
 import { LandingToast } from '../src/components/LandingToast.tsx';
 import { WindowOrigin } from '../src/components/Screen.tsx';
+import { TurnHold } from '../src/components/TurnHold.tsx';
 import { opensOver } from '../src/steps/signInOver.ts';
 import { useStepsInSheet } from '../src/steps/StepScreen.tsx';
 import { Text } from '../src/components/Text.tsx';
@@ -22,6 +24,7 @@ import { useRereadOnMoves } from '../src/rereadOnMoves.ts';
 import { loadBoldText } from '../src/theme/boldText.ts';
 import { FONT_FACES, facesLoaded } from '../src/theme/fonts.ts';
 import { tokens } from '../src/theme/tokens.ts';
+import { ScreenWindow } from '../src/layout/ScreenWindow.tsx';
 import { useLayout } from '../src/layout/useLayout.ts';
 import { startZoneCities } from '../src/zoneCities.ts';
 
@@ -43,6 +46,9 @@ export default function RootLayout() {
   const phone = useLayout().kind === 'phone';
   useRereadOnMoves();
   const [message, setMessage] = useState('');
+
+  // Never a <StatusBar>: this layout renders again on a turn, and the component then puts its own style over the one the screen in front set (sc-224236).
+  useEffect(() => setStatusBarStyle('dark'), []);
 
   useEffect(() => {
     let live = true;
@@ -96,7 +102,7 @@ export default function RootLayout() {
 
   return (
     <SafeAreaProvider style={styles.root}>
-      <StatusBar style="dark" />
+      <TurnHold />
       {/* No header: every screen is built on `Screen`, which owns its own
           insets. A native header plus a safe-area wrapper double-pads the top,
           and the result is a gap nobody can find the source of. */}
@@ -104,11 +110,16 @@ export default function RootLayout() {
         <WindowOrigin>
           <UpdateGate>
             <Stack
+              {...(Platform.OS === 'android' && { screenLayout: inScreenWindow })}
               screenOptions={{
                 headerShown: false,
                 ...(reduced && { animation: 'fade', animationDuration: tokens.motionBase }),
               }}
             >
+              <Stack.Screen
+                name="sign-up-closed"
+                options={sheet ? { presentation: 'formSheet' } : {}}
+              />
               {/* On an iPad, email sign-in opens as a sheet over welcome and rises with the keys (sc-29076). Otherwise no presentation: Reset your password, opened from a step shown as a modal, would be a card pushed behind it (sc-82164). */}
               <Stack.Screen
                 name="(sign-in)"
@@ -134,11 +145,16 @@ export default function RootLayout() {
               />
             </Stack>
             <LandingToast />
+            <HostedDeletion />
           </UpdateGate>
         </WindowOrigin>
       </ThemeProvider>
     </SafeAreaProvider>
   );
+}
+
+function inScreenWindow({ route, children }: { route: { key: string }; children: ReactElement }) {
+  return <ScreenWindow routeKey={route.key}>{children}</ScreenWindow>;
 }
 
 // The splash, these views, the stack's container and every screen's card share the page colour, so no navigator grey shows between them (sc-13257).

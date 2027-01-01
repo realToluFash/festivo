@@ -14,6 +14,7 @@ use Symfony\Component\Uid\Uuid;
 #[ORM\Entity(readOnly: true)]
 #[ORM\Table(name: 'guest_messages')]
 #[ORM\Index(name: 'idx_guest_message_event', columns: ['event_id', 'created_at'])]
+#[ORM\Index(name: 'idx_guest_message_changed_by', columns: ['changed_by_id'], options: ['where' => '(changed_by_id IS NOT NULL)'])]
 #[ORM\UniqueConstraint(name: 'uniq_guest_message_scheduled', columns: ['scheduled_notification_id'])]
 #[ORM\UniqueConstraint(name: 'uniq_guest_message_idempotency', columns: ['event_id', 'created_by_id', 'idempotency_key'])]
 class GuestMessage
@@ -134,6 +135,10 @@ class GuestMessage
     #[ORM\Column(type: Types::STRING, length: 255, nullable: true)]
     private ?string $cancelledByName = null;
 
+    /** @var ?array{firstDay: string, lastDay: string, timeZone: string} the event's days as they were when it went, which its {date} keeps (sc-220073) */
+    #[ORM\Column(type: Types::JSON, nullable: true, options: ['jsonb' => true])]
+    private ?array $eventDays = null;
+
     /** @var ?array<string, mixed> the check as it stood when it went (sc-3957) */
     #[ORM\Column(type: Types::JSON, nullable: true, options: ['jsonb' => true])]
     private ?array $wentCheck = null;
@@ -147,6 +152,9 @@ class GuestMessage
 
     #[ORM\Column(type: Types::STRING, length: 255, nullable: true)]
     private ?string $changedByName = null;
+
+    #[ORM\Column(type: 'uuid', nullable: true)]
+    private ?Uuid $changedById = null;
 
     /** The sender's Idempotency-Key, so a retried Send answers as the send that reached Soirely. */
     #[ORM\Column(type: Types::STRING, length: self::IDEMPOTENCY_KEY_MAXIMUM, nullable: true)]
@@ -293,6 +301,12 @@ class GuestMessage
         return $this->wentAt;
     }
 
+    /** @return ?array{firstDay: string, lastDay: string, timeZone: string} */
+    public function getEventDays(): ?array
+    {
+        return $this->eventDays;
+    }
+
     public function getOutcome(): ?string
     {
         return $this->outcome;
@@ -328,6 +342,11 @@ class GuestMessage
     public function getVersion(): int
     {
         return $this->version;
+    }
+
+    public function getChangedById(): ?Uuid
+    {
+        return $this->changedById;
     }
 
     public function getChangedByName(): ?string

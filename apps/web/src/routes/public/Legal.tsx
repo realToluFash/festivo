@@ -8,9 +8,9 @@ import { showLanguage } from '../../i18n/index.ts';
 import { restoreSession, useSessionState } from '../../session.ts';
 import './legal.css';
 
-export type LegalDoc = 'terms' | 'privacy';
+export type LegalDoc = 'terms' | 'privacy' | 'refund';
 
-/** /terms and /privacy (sc-150305): open to anybody, and until Soirely's document is published (sc-28982), one line saying so. */
+/** /terms and /privacy (sc-150305), and /refund-policy (sc-201508): open to anybody, and until the owner approves Soirely's document (sc-28982, sc-127742), one line saying so. */
 export function Legal({ doc }: { doc: LegalDoc }) {
   const { t } = useTranslation();
   const [params] = useSearchParams();
@@ -34,7 +34,7 @@ export function Legal({ doc }: { doc: LegalDoc }) {
   }, [shown, signedIn]);
 
   return (
-    <AuthPage bare lang={shown}>
+    <AuthPage bare refund lang={shown}>
       <article className="legal-column">
         <div className="legal-heading">
           <h1>{t(`legal.${doc}`)}</h1>

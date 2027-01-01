@@ -34,15 +34,18 @@ export const cutDelivery = (footer: string, noSwitch: string | null): CutLines =
   label: CUT.delivery,
 });
 
+/** In a draft at `copy=cut` a row's state is the word Off, with no switch to press (sc-190521). */
+export const plainOff = (s: AutoState, cut: boolean): boolean => cut && draftLine(s) != null;
+
 /** The Messages list's Automatic messages row: a draft at `copy=cut` says the card's one line, otherwise the row reads as before. */
 export const cutEntryLine = (s: AutoState, cut: boolean): string =>
-  cut && draftLine(s) != null ? CUT.draft : entryLine(s);
+  plainOff(s, cut) ? CUT.draft : entryLine(s);
 
 export const copyCutOf = (param: string | undefined): boolean => param === 'cut';
 
 const CUT_STATES = [
   ['live', 'Live: each row’s one line, its tip opens its timing, limit and send time'],
-  ['draft', 'A draft: On when the event goes live'],
+  ['draft', 'A draft: On when the event goes live, and each message Off in plain words'],
   ['noReplyBy', 'No reply-by date: the tip keeps the 14 days before the event'],
   ['unavailable', 'No reply-by date and 9 days to go: Set a reply-by date'],
   ['viewOnly', 'Without messages.manage: why sits in the Delivery rules tip'],

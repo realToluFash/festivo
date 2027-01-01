@@ -22,9 +22,8 @@ internal class EdgeSwipe {
   fun pending(now: Long) = now < until
 }
 
-/** TalkBack never marks a window as leaving, so one that passes its Back on counts too. */
-internal fun swipeFollowsChoice(asks: Boolean, passes: Boolean, at: Long, choseAt: Long) =
-    asksAfterTap(asks || passes, at, choseAt)
+// A picker layer can close before the swipe starts while its form's window stays up.
+internal fun swipeFollowsChoice(at: Long, choseAt: Long) = at - choseAt in 0 until LATE
 
 /** The insets are where a system Back swipe can start; button navigation has none. */
 internal fun onSystemEdge(x: Float, width: Int, left: Int, right: Int) = x < left || x >= width - right

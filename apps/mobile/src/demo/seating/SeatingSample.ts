@@ -371,9 +371,8 @@ function chairsOf(plan: Plan, day: boolean): Chair[] {
   });
 }
 
-/** The room as the boards draw it; `day` is the iPhone's on-the-day counts (93 seated). */
-export function sampleItems(day: boolean): Item[] {
-  return PLAN.map((plan) => ({
+function itemsOf(plans: readonly Plan[], day: boolean): Item[] {
+  return plans.map((plan) => ({
     id: plan.id,
     kind: plan.kind,
     name: plan.name,
@@ -390,6 +389,40 @@ export function sampleItems(day: boolean): Item[] {
     chairs: chairsOf(plan, day),
   }));
 }
+
+/** The room as the boards draw it; `day` is the iPhone's on-the-day counts (93 seated). */
+export const sampleItems = (day: boolean): Item[] => itemsOf(PLAN, day);
+
+const LONG_NAMES: readonly Plan[] = [
+  { id: 't11', kind: 'round', name: 'Table 11', x: 1050, y: 1450, d: 180, seats: 10, taken: 0 },
+  {
+    id: 't12',
+    kind: 'rect',
+    name: 'Grandparents and their godchildren',
+    x: 1420,
+    y: 1450,
+    w: 240,
+    l: 76,
+    ends: 2,
+    seats: 8,
+    sec: 'bar',
+    taken: 0,
+  },
+  {
+    id: 't13',
+    kind: 'cocktail',
+    name: 'Schwiegerelternundgeschwistertisch',
+    x: 2200,
+    y: 1400,
+    d: 60,
+    seats: 4,
+    sec: 'bar',
+    taken: 0,
+  },
+];
+
+/** Table 11, a long name with spaces and a one-word name wider than its line at large text (sc-204943). */
+export const longNameItems = (): Item[] => itemsOf(LONG_NAMES, false);
 
 export const GROUPS = ['Adaeze’s family', 'Friends', 'Work'] as const;
 

@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { Back } from '../SettingsParts.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
-import { actionBesideBack, barTitlePlace, nameUnderBar } from './barTitlePlace.ts';
+import { actionBesideBack, barTitlePlace, guestTitleSides, nameUnderBar } from './barTitlePlace.ts';
 import { tokens } from '../../theme/tokens.ts';
 
 const BAR_INSET = 14;
@@ -16,6 +16,7 @@ export function PhoneBar({
   headFirst = false,
   startTitle = false,
   wrapTitle = false,
+  backId,
   testID,
   action,
   below,
@@ -31,6 +32,7 @@ export function PhoneBar({
   headFirst?: boolean;
   startTitle?: boolean;
   wrapTitle?: boolean;
+  backId?: string | undefined;
   testID: string;
   action?: ReactNode;
   below?: ReactNode;
@@ -44,34 +46,28 @@ export function PhoneBar({
     action == null ? { ...sides, right: 0 } : sides,
     action != null,
     tokens.spaceXl,
+    BAR_INSET,
   );
-  const under = wrapTitle && nameUnderBar(sides, tokens.spaceXl, action != null);
+  const under = wrapTitle && nameUnderBar(sides, tokens.spaceXl, BAR_INSET, action != null);
   const keepsBar =
     under && action != null && actionBesideBack(sides, tokens.spaceXl, BAR_INSET, detail != null);
   const besideAction = wrapTitle && !under && place.moved;
   const moveAction = under ? !keepsBar : place.moved && !besideAction;
-  const titleRight =
-    startTitle && action == null
-      ? tokens.spaceXl
-      : besideAction
-        ? sides.right + tokens.spaceXl
-        : place.right;
+  const titleSides = startTitle
+    ? guestTitleSides(sides, action != null, tokens.spaceXl, BAR_INSET)
+    : { left: place.left, right: place.right };
 
   useEffect(() => () => onBottom?.(null), [onBottom]);
   const back = (
     <View
       onLayout={(event) => setSides((now) => ({ ...now, left: event.nativeEvent.layout.width }))}
     >
-      <Back label={backLabel} onPress={onBack} testID={testID} />
+      <Back label={backLabel} onPress={onBack} nativeID={backId} testID={testID} />
     </View>
   );
   const head = under ? null : (
     <View
-      style={[
-        styles.title,
-        (startTitle || !place.centred) && styles.titleStart,
-        { left: place.left, right: titleRight },
-      ]}
+      style={[styles.title, (startTitle || !place.centred) && styles.titleStart, titleSides]}
       pointerEvents="none"
     >
       <Text ref={headRef} size={17} weight="bold" numberOfLines={1} accessibilityRole="header">

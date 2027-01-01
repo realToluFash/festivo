@@ -21,6 +21,17 @@ export function supportDay(iso: string, locale: string, timeZone: string): strin
   }).format(new Date(bare ? `${iso}T00:00:00Z` : iso));
 }
 
+export function atLine(iso: string, locale: string, t: TFunction): string {
+  const time = new Intl.DateTimeFormat(locale, {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone: 'UTC',
+  }).format(new Date(iso));
+
+  return t('support.billing.credits.atLine', { day: supportDay(iso, locale, 'UTC'), time });
+}
+
 function amount(kind: MeterKind, n: number, locale: string): string {
   return kind === 'storage_bytes' ? size(n, locale) : numberFormat(locale).format(n);
 }

@@ -1,3 +1,4 @@
+import { ApiError } from '@soirely/api-client';
 import { useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 
@@ -23,7 +24,9 @@ export function SingleSignOnReturn() {
     else
       finishSingleSignOn(handle)
         .then((outcome) => landAfterSignIn(outcome, navigate))
-        .catch(failed);
+        .catch((error: unknown) => {
+          if (!(error instanceof ApiError && error.is('account_being_deleted'))) failed();
+        });
   }, [handle, navigate]);
 
   return <Pending />;

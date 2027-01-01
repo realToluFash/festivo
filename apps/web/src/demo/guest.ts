@@ -40,6 +40,9 @@ import { U } from './unsubscribe.ts';
 import { type AskView, afterAnswer } from './guestAsk.ts';
 import { type ReplyByChoice, askStarts, isAskState } from './guestAskStates.ts';
 import { guestLinkStarts, isGuestLinkState } from './guestLink.ts';
+import { type GuestCard, type Viewer, guestCardStarts, isGuestCardState } from './guestCard.ts';
+import type { GuestCover } from './guestCover.ts';
+import { type EventDates, datesOf, guestDatesStarts, isGuestDatesState } from './guestDates.ts';
 
 /** The guest's own page in A · The cover card (sc-31306), on the boards' sample: main's evt-wed-4 and one guest. */
 export const EVENT: SampleEvent = sampleEvent('evt-wed-4') as SampleEvent;
@@ -279,6 +282,12 @@ export interface Visit {
   companionsComing: number;
   view: View;
   photo: boolean;
+  /** sc-203779: the sample cover asked for; null keeps the event's own colour or the photo's stand-in. */
+  cover: GuestCover | null;
+  guestName: string;
+  eventName: string;
+  /** sc-219529: null when the event has no start to show. */
+  dates: EventDates | null;
   lang: Lang;
   menuOpen: boolean;
   readerZone: string;
@@ -326,6 +335,9 @@ export interface Visit {
   tableMoves: boolean;
   /** sc-1291: none of sc-1439's Yes steps applies to this guest, so Coming records at once, as the other two do. */
   yesRecords: boolean;
+  /** sc-203585: null when the cover is not a picture guests could open whole. */
+  card: GuestCard | null;
+  viewer: Viewer;
 }
 
 export const OPEN: View = { kind: 'answer', busy: null, note: null };
@@ -359,6 +371,10 @@ const BASE: Visit = {
   companionsComing: COMPANIONS,
   view: OPEN,
   photo: false,
+  cover: null,
+  guestName: GUEST,
+  eventName: EVENT.name,
+  dates: datesOf(EVENT),
   lang: 'en',
   menuOpen: false,
   readerZone: READER_ZONE,
@@ -394,6 +410,8 @@ const BASE: Visit = {
   seating: null,
   tableMoves: false,
   yesRecords: false,
+  card: null,
+  viewer: 'closed',
 };
 
 const COMING = { answer: 'coming', on: TODAY } as const;
@@ -890,6 +908,7 @@ function startsOf(
   if (isAskState(value)) return askStarts(value, ask.replyBy, ask.days);
   if (isGuestKitchenState(value))
     return guestKitchenStarts(value, { earlier: EARLIER, companions: COMPANIONS });
+  if (isGuestDatesState(value)) return guestDatesStarts(value);
   if (isGuestNoteState(value)) return guestNoteStarts(value);
   if (isGuestLinkState(value)) return guestLinkStarts(value);
   if (isGuestChangeState(value)) return guestChangeStarts(value);
@@ -897,6 +916,7 @@ function startsOf(
   if (isGuestHouseholdState(value)) return guestHouseholdStarts(value);
   if (isGuestDayState(value)) return guestDayStarts(value);
   if (isGuestProgrammeState(value)) return guestProgrammeStarts(value);
+  if (isGuestCardState(value)) return guestCardStarts(value);
   const table = guestTableStateOf(value);
   if (table != null) return guestTableStarts(table);
 
@@ -1201,10 +1221,6 @@ export function twoColumns(layout: Layout): boolean {
 
 const TAGS: Record<Lang, string> = { en: 'en-US', es: 'es-ES', fr: 'fr-FR', pt: 'pt-PT' };
 
-export function tagOf(lang: Lang): string {
-  return TAGS[lang];
-}
-
 /** Money and dates in the reader's locale (CLDR): the shown language, refined by the browser's region when it speaks that language. */
 export function readerTag(
   lang: Lang,
@@ -1216,7 +1232,7 @@ export function readerTag(
 }
 
 function format(at: string | Date, lang: Lang, zone: string, options: Intl.DateTimeFormatOptions) {
-  return new Intl.DateTimeFormat(TAGS[lang], { timeZone: zone, ...options }).format(
+  return new Intl.DateTimeFormat(readerTag(lang), { timeZone: zone, ...options }).format(
     typeof at === 'string' ? new Date(at) : at,
   );
 }
@@ -1229,8 +1245,11 @@ export function dayOf(day: string, lang: Lang): string {
   });
 }
 
-export function eventDay(lang: Lang): string {
-  return format(EVENT.startsAt, lang, EVENT.timeZone, {
+export function eventDay(
+  lang: Lang,
+  dates: Pick<EventDates, 'startsAt' | 'timeZone'> = EVENT,
+): string {
+  return format(dates.startsAt, lang, dates.timeZone, {
     weekday: 'long',
     month: 'long',
     day: 'numeric',
@@ -1238,8 +1257,11 @@ export function eventDay(lang: Lang): string {
   });
 }
 
-export function eventTime(lang: Lang): string {
-  return writtenTime(EVENT.startsAt, TAGS[lang], EVENT.timeZone);
+export function eventTime(
+  lang: Lang,
+  dates: Pick<EventDates, 'startsAt' | 'timeZone'> = EVENT,
+): string {
+  return writtenTime(dates.startsAt, TAGS[lang], dates.timeZone);
 }
 
 export function shortDay(at: string, lang: Lang, zone: string): string {
@@ -1424,7 +1446,7 @@ function productWord(lang: Exclude<Lang, 'en'>, key: BoardKey): string | undefin
     : undefined;
 }
 
-export function wordsFor(lang: Lang) {
+export function wordsFor(lang: Lang, guestName: string = GUEST) {
   const t = i18next.getFixedT(lang);
   const numbers = new Intl.NumberFormat(TAGS[lang]);
   const board = (key: BoardKey, slots: Slots = {}): string =>
@@ -1503,7 +1525,7 @@ export function wordsFor(lang: Lang) {
             notSure: 'greetNotSure',
           } as const
         )[answer],
-        { name: GUEST },
+        { name: guestName },
       ),
     companions: board('companionsOnHold'),
     companionsNotComing: board('companionsNotComing'),
@@ -1554,9 +1576,9 @@ export function wordsFor(lang: Lang) {
     closed: board('closed'),
     didNotAnswer: board('didNotAnswer'),
     closing: board('closing'),
-    tell: board('tell', { name: GUEST }),
+    tell: board('tell', { name: guestName }),
     tellQuestion: board('tellQuestion', { hosts }),
-    tellLine: board('tellLine', { name: GUEST }),
+    tellLine: board('tellLine', { name: guestName }),
     tellThem: board('tellThem'),
     goBack: board('goBack'),
     tellFailed: board('tellFailed'),

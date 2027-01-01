@@ -5,10 +5,11 @@ import {
   type PricedPlan,
   type PublicPricing,
   type PublicPrice,
+  type TaxName,
 } from '@soirely/api-client';
 import { numberFormat } from '@soirely/domain';
 import type { TFunction } from 'i18next';
-import { Fragment, useEffect, useId, useState } from 'react';
+import { type ReactNode, useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
@@ -18,10 +19,13 @@ import { CountryField } from '../../components/CountryField.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { currentLocale, dateLocale } from '../../i18n/index.ts';
 import { pageTitle, usePageTitle } from '../../pageTitle.ts';
-import { PLAN_FEATURE_ORDER, orderPlanFeatures } from '../../planFeatures.ts';
+import { BUYER_FEATURES, buyerFeatures } from '../../planFeatures.ts';
 import { money } from '../app/settings/planAndBilling.ts';
 import { LIMITS, amountWords } from '../app/settings/planChange.ts';
 import {
+  AMOUNT,
+  FIGURES,
+  PRICES,
   PRICES_WAIT_MS,
   SUPPORT,
   TAX_ADDED_IN,
@@ -30,17 +34,17 @@ import {
   isEnterpriseContract,
   lastStartWords,
   talkHref,
+  taxInDoubt,
+  wordsUnder,
 } from './pricing.ts';
 import { EnterpriseOfferBlock } from './EnterpriseOfferBlock.tsx';
+import { Bar, BarWritten, OfferAfter, PriceRoom, Written } from './PriceWords.tsx';
 import { useActiveOffer } from './useActiveOffer.ts';
 import { useRegistrationSource, withRegistrationSource } from '../../registrationSource.ts';
 import './pricing.css';
 import './pricingCountry.css';
 
 const COMPARE = 'planAndBilling.compare';
-const AMOUNT = '⁣';
-const GAP = '\u00a0';
-const FIGURES = '\u2007'.repeat(7);
 
 type Load = { kind: 'loading' } | { kind: 'failed' } | { kind: 'ok'; pricing: PublicPricing };
 
@@ -50,7 +54,7 @@ export function Pricing() {
   const source = useRegistrationSource();
   const [country, setCountry] = useState(browserPricingCountry);
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
-  const [features, setFeatures] = useState<readonly string[]>(PLAN_FEATURE_ORDER);
+  const [features, setFeatures] = useState<readonly string[]>(BUYER_FEATURES);
   const [loadingOffer, setLoadingOffer] = useState<FoundingOffer | null>(null);
   const offer = useActiveOffer(load.kind === 'ok' ? load.pricing.offer : loadingOffer);
   usePageTitle(pageTitle(t, [t('pricing.title')]));
@@ -71,7 +75,7 @@ export function Pricing() {
       .publicPricing(country, controller.signal)
       .then((pricing) => {
         if (!live) return;
-        const orderedFeatures = orderPlanFeatures(pricing.features);
+        const orderedFeatures = buyerFeatures(pricing.features);
         setLoad({ kind: 'ok', pricing: { ...pricing, features: orderedFeatures } });
         setFeatures(orderedFeatures);
       })
@@ -92,6 +96,7 @@ export function Pricing() {
     <AuthPage
       bare
       wide
+      refund
       end={
         <Link className="button" to={withRegistrationSource('/sign-in', source)}>
           {t('public.signIn')}
@@ -197,29 +202,6 @@ function OfferWithoutPrices({ countryCode, offer }: { countryCode: string; offer
   );
 }
 
-function Written({
-  text,
-  amount,
-  amountClass = 'pr-whole',
-  wordsClass,
-}: {
-  text: string;
-  amount: string;
-  amountClass?: string | undefined;
-  wordsClass?: string | undefined;
-}) {
-  const [before = '', ...after] = text.split(AMOUNT);
-  const rest = after.join('');
-
-  return (
-    <>
-      {before}
-      <span className={amountClass}>{amount}</span>
-      {wordsClass == null ? rest : <span className={wordsClass}>{rest}</span>}
-    </>
-  );
-}
-
 /** Whether a price is written before tax, followed by the tax's name: 0 has nothing to add tax to. */
 const addsTax = (amount: number, pricing: PublicPricing) =>
   pricing.tax.shown === 'plus' && amount !== 0;
@@ -241,6 +223,7 @@ function priceSentence(
   return {
     amount: money(amount, pricing.currency, dateLocale()),
     text: t(line === 'perYear' ? 'pricing.perYear' : `${COMPARE}.${line}`, { price: frame }),
+    beforeTax: addsTax(amount, pricing),
   };
 }
 
@@ -251,18 +234,27 @@ function PriceLines({ price, pricing }: { price: PublicPrice; pricing: PublicPri
 
   if (primary == null) return null;
 
+  const first = priceSentence(primary, month == null ? 'perYear' : 'perMonth', pricing, t);
+  const second =
+    month != null && year != null && year !== 0 ? priceSentence(year, 'orYear', pricing, t) : null;
+
   return (
     <>
       <p className="pr-month">
         <Written
-          {...priceSentence(primary, month == null ? 'perYear' : 'perMonth', pricing, t)}
+          text={first.text}
+          amount={first.amount}
           amountClass="pr-amount"
-          wordsClass={addsTax(primary, pricing) ? 'pr-month-words' : undefined}
+          wordsClass="pr-month-words"
         />
       </p>
-      {month != null && year != null && year !== 0 && (
+      {second != null && (
         <p className="pr-year">
-          <Written {...priceSentence(year, 'orYear', pricing, t)} />
+          <Written
+            text={second.text}
+            amount={second.amount}
+            wordsClass={wordsUnder(second.beforeTax)}
+          />
         </p>
       )}
     </>
@@ -310,11 +302,9 @@ function EnterpriseOffer({
       : null;
   const date = lastStartWords(offer.lastStart, dateLocale());
   const words = offerWords(offer, t);
-  const amounts = [date, month?.amount, year?.amount].filter((amount) => amount != null);
-  const after = t('pricing.offerAfter', {
-    date: AMOUNT,
-    prices: [month?.text, year?.text].filter((text) => text != null).join(' '),
-  });
+  const after = [month, year]
+    .filter((one) => one != null)
+    .map(({ text, amount, beforeTax }) => ({ text, amount, wordsClass: wordsUnder(beforeTax) }));
 
   return (
     <EnterpriseOfferBlock
@@ -322,14 +312,13 @@ function EnterpriseOffer({
       price={month != null || year != null ? <PriceLines price={price} pricing={pricing} /> : null}
       terms={<Written text={words.terms(AMOUNT)} amount={date} />}
       after={
-        month == null && year == null
-          ? null
-          : after.split(AMOUNT).map((part, i) => (
-              <Fragment key={i}>
-                {i > 0 && <span className="pr-whole">{amounts[i - 1]}</span>}
-                {part}
-              </Fragment>
-            ))
+        after.length === 0 ? null : (
+          <OfferAfter
+            sentence={t('pricing.offerAfter', { date: AMOUNT, prices: PRICES })}
+            date={date}
+            prices={after}
+          />
+        )
       }
     />
   );
@@ -358,12 +347,12 @@ function Plan({
     enterprise && pricing.country === 'GB'
       ? { ...pricing, tax: { name: 'vat', shown: 'included' } }
       : pricing;
-  const taxLine =
-    presentation.tax.shown === 'included' &&
-    (offer == null
+  const priced =
+    offer == null
       ? (price?.month ?? price?.year ?? 0) !== 0
       : (price?.month != null && plan.foundingPrice?.month != null) ||
-        (price?.year != null && plan.foundingPrice?.year != null));
+        (price?.year != null && plan.foundingPrice?.year != null);
+  const taxLine = presentation.tax.shown === 'included' && priced;
 
   return (
     <section className={`pr-plan pr-plan-${plan.plan}`} aria-labelledby={id}>
@@ -372,21 +361,25 @@ function Plan({
       </h2>
       {pricing.sold ? (
         <>
-          {offer != null && (
-            <EnterpriseOffer
-              offer={offer}
-              pricing={presentation}
-              standard={price}
-              introductory={plan.foundingPrice}
-            />
-          )}
-          <div className="pr-price">
-            {offer == null && price != null && <PriceLines price={price} pricing={presentation} />}
-            {contract && <p className="pr-contract">{t(`${COMPARE}.soldByContract`)}</p>}
-            {taxLine && (
-              <p className="pr-tax">{t(`${COMPARE}.taxIncluded.${presentation.tax.name}`)}</p>
+          <EitherForm plan={plan.plan} country={pricing.country} offer={offer} held={priced}>
+            {offer != null && (
+              <EnterpriseOffer
+                offer={offer}
+                pricing={presentation}
+                standard={price}
+                introductory={plan.foundingPrice}
+              />
             )}
-          </div>
+            <div className="pr-price">
+              {offer == null && price != null && (
+                <PriceLines price={price} pricing={presentation} />
+              )}
+              {contract && <p className="pr-contract">{t(`${COMPARE}.soldByContract`)}</p>}
+              {taxLine && (
+                <p className="pr-tax">{t(`${COMPARE}.taxIncluded.${presentation.tax.name}`)}</p>
+              )}
+            </div>
+          </EitherForm>
           {contract ? (
             <EnterpriseContact country={country} offer={offer} />
           ) : (
@@ -406,9 +399,11 @@ function Plan({
       )}
       <dl className="pr-rows">
         {LIMITS.map((key) => (
-          <div key={key} className="pr-row">
+          <div key={key} className="pr-row pr-limit">
             <dt>{t(`${COMPARE}.limits.${key}`)}</dt>
-            <dd>{amountWords(plan.limits[key], key, t, locale)}</dd>
+            <dd data-room={t(`${COMPARE}.unlimited`)}>
+              {amountWords(plan.limits[key], key, t, locale)}
+            </dd>
           </div>
         ))}
         {pricing.features.map((feature) => (
@@ -463,37 +458,119 @@ function FeatureValue({ shown }: { shown: 'in' | 'out' | null }) {
   );
 }
 
-/** Words the plan will show, as a grey bar of their own size, so each line wraps and stands as it will. */
-function Bar({ text = GAP, className = '' }: { text?: string; className?: string }) {
-  return <span className={`pr-ghost ${className}`}>{text}</span>;
-}
-
-/** A price line's words as bars, its amount a bar of an amount's width. */
-function BarWritten({
-  text,
-  amountClass,
-  wordsClass,
+/** A plan's prices and what stands with them, as bars: before tax where plus names one, else with it. */
+function PriceBars({
+  plan,
+  offer,
+  plus,
+  taxLine,
 }: {
-  text: string;
-  amountClass: string;
-  wordsClass?: string | undefined;
+  plan: PlanKey;
+  offer: FoundingOffer | null;
+  plus?: TaxName | undefined;
+  taxLine?: TaxName | undefined;
 }) {
-  const [before = '', ...after] = text.split(AMOUNT);
-  const rest = after.join('');
+  const { t } = useTranslation();
+  const enterprise = plan === 'enterprise';
+  const paid = plan !== 'free';
+  const frame =
+    plus == null
+      ? AMOUNT
+      : t(`${COMPARE}.plusTax`, { price: AMOUNT, tax: t(`planAndBilling.taxNames.${plus}`) });
+  const month = t(`${COMPARE}.perMonth`, { price: frame });
+  const year = t(`${COMPARE}.orYear`, { price: frame });
+
+  const priceBars = (
+    <>
+      <p className="pr-month">
+        <BarWritten
+          text={month}
+          amountClass="pr-amount pr-ghost-amount"
+          wordsClass="pr-month-words"
+        />
+      </p>
+      {paid && (
+        <p className="pr-year">
+          <BarWritten
+            text={year}
+            amountClass="pr-ghost-year"
+            wordsClass={wordsUnder(plus != null)}
+          />
+        </p>
+      )}
+    </>
+  );
+  const words = offer == null ? null : offerWords(offer, t);
+  const date = offer == null ? '' : lastStartWords(offer.lastStart, dateLocale());
 
   return (
     <>
-      {before !== '' && <Bar text={before} />}
-      <Bar className={amountClass} />
-      {rest !== '' &&
-        (wordsClass == null ? (
-          <Bar text={rest} />
-        ) : (
-          <span className={wordsClass}>
-            <Bar text={rest} />
-          </span>
-        ))}
+      {words != null && (
+        <EnterpriseOfferBlock
+          heading={<Bar text={words.heading} />}
+          price={priceBars}
+          terms={<Bar text={<Written text={words.terms(AMOUNT)} amount={date} />} />}
+          after={
+            <OfferAfter
+              sentence={t('pricing.offerAfter', { date: AMOUNT, prices: PRICES })}
+              date={date}
+              prices={[month, year].map((text) => ({
+                text,
+                amount: FIGURES,
+                wordsClass: wordsUnder(plus != null),
+              }))}
+              pending
+            />
+          }
+        />
+      )}
+      <div className="pr-price">
+        {words == null && priceBars}
+        {enterprise && (
+          <p className="pr-contract">
+            <Bar text={t(`${COMPARE}.soldByContract`)} />
+          </p>
+        )}
+        {paid && plus == null && (
+          <p className="pr-tax">
+            {taxLine == null ? (
+              <Bar className="pr-ghost-tax" />
+            ) : (
+              <Bar text={t(`${COMPARE}.taxIncluded.${taxLine}`)} />
+            )}
+          </p>
+        )}
+      </div>
     </>
+  );
+}
+
+/** Where only the prices say whether they come with tax, both forms keep their room, loading and loaded (sc-219436). */
+function EitherForm({
+  plan,
+  country,
+  offer,
+  held,
+  children,
+}: {
+  plan: PlanKey;
+  country: string;
+  offer: FoundingOffer | null;
+  held: boolean;
+  children: ReactNode;
+}) {
+  const tax = held ? taxInDoubt(country) : null;
+  if (tax == null) return children;
+
+  return (
+    <PriceRoom
+      rooms={[
+        <PriceBars key="with" plan={plan} offer={offer} taxLine={tax} />,
+        <PriceBars key="before" plan={plan} offer={offer} plus={tax} />,
+      ]}
+    >
+      {children}
+    </PriceRoom>
   );
 }
 
@@ -512,67 +589,16 @@ function LoadingPlan({
   const { t } = useTranslation();
   const enterprise = plan === 'enterprise';
   const paid = plan !== 'free';
-  const plus = paid ? TAX_ADDED_IN[country] : undefined;
-  const frame =
-    plus == null
-      ? AMOUNT
-      : t(`${COMPARE}.plusTax`, { price: AMOUNT, tax: t(`planAndBilling.taxNames.${plus}`) });
-  const month = t(`${COMPARE}.perMonth`, { price: frame });
-  const year = t(`${COMPARE}.orYear`, { price: frame });
-
   const offer = enterprise ? activeOffer : null;
-  const priceBars = (
-    <>
-      <p className="pr-month">
-        <BarWritten
-          text={month}
-          amountClass="pr-amount pr-ghost-amount"
-          wordsClass={plus == null ? undefined : 'pr-month-words'}
-        />
-      </p>
-      {paid && (
-        <p className="pr-year">
-          <BarWritten text={year} amountClass="pr-ghost-year" />
-        </p>
-      )}
-    </>
-  );
-  const words = offer == null ? null : offerWords(offer, t);
-  const date = offer == null ? '' : lastStartWords(offer.lastStart, dateLocale());
 
   return (
     <div className={`pr-plan pr-plan-${plan} pr-plan-loading`} aria-hidden="true">
       <p className="pr-plan-name">
         <Bar text={t(`plan.name.${plan}`)} />
       </p>
-      {words != null && (
-        <EnterpriseOfferBlock
-          heading={<Bar text={words.heading} />}
-          price={priceBars}
-          terms={<Bar text={words.terms(date)} />}
-          after={
-            <Bar
-              text={t('pricing.offerAfter', { date, prices: `${month} ${year}` }).replaceAll(
-                AMOUNT,
-                FIGURES,
-              )}
-            />
-          }
-        />
-      )}
-      <div className="pr-price">
-        {words == null && priceBars}
-        {enterprise && (
-          <p className="pr-contract">
-            <Bar text={t(`${COMPARE}.soldByContract`)} />
-          </p>
-        )}
-        {paid && plus == null && (
-          <p className="pr-tax">
-            <Bar className="pr-ghost-tax" />
-          </p>
-        )}
-      </div>
+      <EitherForm plan={plan} country={country} offer={offer} held={paid}>
+        <PriceBars plan={plan} offer={offer} plus={paid ? TAX_ADDED_IN[country] : undefined} />
+      </EitherForm>
       {enterprise ? (
         <div className="pr-talk">
           <span className="pr-bar pr-bar-go" />
@@ -585,11 +611,11 @@ function LoadingPlan({
       )}
       <dl className="pr-rows">
         {LIMITS.map((key) => (
-          <div key={key} className="pr-row">
+          <div key={key} className="pr-row pr-limit">
             <dt>
               <Bar text={t(`${COMPARE}.limits.${key}`)} />
             </dt>
-            <dd>
+            <dd data-room={t(`${COMPARE}.unlimited`)}>
               <Bar className="pr-ghost-limit" />
             </dd>
           </div>

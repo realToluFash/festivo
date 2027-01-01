@@ -5,7 +5,11 @@ import { serverClock } from '@soirely/domain';
 
 import { __setSessionState, type Session } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
+import { cssRule, mediaBlock, stylesheet } from '../../../test-styles.ts';
 import { routes } from '../../index.tsx';
+
+const STATIONS_CSS = stylesheet(import.meta.dirname, 'stations.css');
+const ROSTER_CSS = stylesheet(import.meta.dirname, 'roster.css');
 
 const tablesOf = (count: number) =>
   Array.from({ length: count }, (_, n) => ({ id: `t${n + 1}`, name: `T${n + 1}` }));
@@ -229,6 +233,54 @@ describe('Stations on the Staff page (sc-3910)', () => {
       'Hours worked',
     ]);
     expect(tabs.querySelector('[aria-current="page"]')?.textContent).toBe('Stations');
+  });
+
+  it('puts the floor lead button under its text when narrow, and beside it at a desk', async () => {
+    signedIn();
+    await onStations({});
+
+    const card = screen.getByRole('region', { name: 'Floor lead' });
+    expect(card.matches('.sn .sn-card.sn-floor')).toBe(true);
+    expect(card.querySelector('.sn .sn-floor > .sn-card-names')).not.toBeNull();
+
+    const narrow = mediaBlock('(width <= 720px)', STATIONS_CSS);
+    expect(cssRule('.sn .sn-card.sn-floor', narrow)).toContain('flex-wrap: wrap;');
+    expect(cssRule('.sn .sn-floor > .sn-card-names', narrow)).toContain('flex-basis: 12rem;');
+
+    const desk = STATIONS_CSS.replace(narrow, '');
+    expect(cssRule('.sn .sn-card.sn-floor', desk)).not.toContain('flex-wrap');
+    expect(cssRule('.sn .sn-floor > .sn-card-names', desk)).toBe('');
+  });
+
+  it("leaves the floor lead line its card's full width, without the Roster line's cap", async () => {
+    signedIn();
+    await onStations({});
+
+    const line = screen
+      .getByRole('region', { name: 'Floor lead' })
+      .querySelector('.sn-card-names > .mn-sub');
+    const capped = [...ROSTER_CSS.matchAll(/([^{}]+)\{[^{}]*max-width: 35rem;/gu)].map((rule) =>
+      rule[1]!.trim(),
+    );
+    expect(capped).not.toEqual([]);
+    expect(capped.filter((selector) => line!.matches(selector))).toEqual([]);
+  });
+
+  it.each([
+    { button: 'Change', floorLead: 'ifeoma' },
+    { button: 'Choose a floor lead', floorLead: null },
+  ])('opens the Floor lead panel from $button', async ({ button, floorLead }) => {
+    signedIn();
+    await onStations({
+      'GET /api/events/ev_1/staff': () => json({ ...PLAN, stations: { ...STATIONS, floorLead } }),
+    });
+
+    expect(screen.queryByRole('complementary', { name: 'Floor lead' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: button }));
+
+    const panel = screen.getByRole('complementary', { name: 'Floor lead' });
+    const picker = within(panel).getByRole('combobox');
+    expect((picker as HTMLSelectElement).value).toBe(floorLead ?? '');
   });
 
   it('lists the places Pass first, the sections with their tables, and what each place dishes', async () => {
@@ -556,6 +608,50 @@ describe('Stations on the Staff page (sc-3910)', () => {
   });
 });
 
+describe('The Lead badge on a narrow row (sc-221302)', () => {
+  it('sits once on the lead’s row, beside a name of 50 characters, and on nobody else’s', async () => {
+    const longName = 'Tayo Oluwafunmilayo Adebayo-Ogunlesi Bamidele-Cole';
+    expect(longName).toHaveLength(50);
+    signedIn();
+    await onStations({
+      'GET /api/events/ev_1/staff': () =>
+        json({
+          ...PLAN,
+          staff: STAFF.map((one) => (one.id === 'tayo' ? { ...one, fullName: longName } : one)),
+        }),
+    });
+
+    const rows = within(screen.getByRole('list', { name: 'People on Grill' })).getAllByRole(
+      'listitem',
+    );
+    expect(rows.map((row) => row.querySelector('.sn-person-name')?.textContent)).toEqual([
+      longName,
+      'Gbenga Salami',
+    ]);
+    expect(rows.map((row) => row.querySelector('.sn-lead')?.textContent)).toEqual([
+      'Lead',
+      undefined,
+    ]);
+  });
+
+  it('goes under the name whole when the two do not fit, in a row no wider than its card', () => {
+    const row = cssRule('.sn-person', STATIONS_CSS);
+    expect(row).toContain('flex-wrap: wrap;');
+    expect(row).toContain('max-width: 100%;');
+    expect(cssRule('.sn-person-name', STATIONS_CSS)).toContain('overflow-wrap: anywhere;');
+
+    const badge = cssRule('.sn-lead', STATIONS_CSS);
+    expect(badge).toContain('flex: none;');
+    expect(badge).toContain('white-space: nowrap;');
+  });
+
+  it('lets a shift that names both its days wrap, so it cannot push the page sideways', () => {
+    const time = cssRule('.sn-time', STATIONS_CSS);
+    expect(time).not.toBe('');
+    expect(time).not.toContain('nowrap');
+  });
+});
+
 describe('Stations once a course is fired during service (sc-4009)', () => {
   it('reads a fired course’s Served from and the walking order as text, dated by its fire', async () => {
     signedIn();
@@ -587,5 +683,30 @@ describe('Stations once a course is fired during service (sc-4009)', () => {
       within(walk).getByText('Fired at 19:42. This can’t be changed during service.'),
     ).toBeDefined();
     expect(within(walk).queryByRole('button', { name: /^Move / })).toBeNull();
+  });
+});
+
+describe('Stations once the event’s staffing is erased (sc-206777)', () => {
+  it('keeps the plan and calls no station empty', async () => {
+    signedIn();
+    await onStations({
+      'GET /api/events/ev_1/staff': () =>
+        json({
+          ...PLAN,
+          erased: true,
+          staff: [],
+          stations: {
+            ...STATIONS,
+            floorLead: null,
+            places: STATIONS.places.map((one) => ({ ...one, people: [], lead: null })),
+            sections: STATIONS.sections.map((one) => ({ ...one, people: [], lead: null })),
+          },
+        }),
+    });
+
+    expect(screen.getByRole('heading', { name: 'Staff details were erased' })).toBeDefined();
+    expect(screen.getByRole('heading', { level: 3, name: 'Grill' })).toBeDefined();
+    expect(screen.getByRole('main').textContent).not.toMatch(/nobody/iu);
+    expect(screen.queryByRole('button', { name: /^People and lead for/u })).toBeNull();
   });
 });

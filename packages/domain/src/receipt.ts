@@ -87,6 +87,7 @@ export function receiptGroupOf(delivery: Delivered, now?: number): ReceiptGroup 
       switch (delivery.reason) {
         case 'no_address':
           return 'cant';
+        case 'sms_destination_unavailable':
         case 'no_whatsapp_consent':
         case 'us_number':
           return 'cantBeTold';
@@ -322,8 +323,12 @@ export function onlyEmailLackedPhone(lines: readonly { channel: string; lackedPh
   return lines.length === 1 && lines[0]?.channel === 'email' && lines[0].lackedPhone === true;
 }
 
+export function showsMissingEmail(lines: readonly { channel: string; lacksEmail?: boolean }[]) {
+  return !lines.some((line) => line.channel === 'email') && lines.some((line) => line.lacksEmail);
+}
+
 export function addressFixesOf(
-  lines: readonly (Delivered & { channel: string; lackedPhone?: boolean })[],
+  lines: readonly (Delivered & { channel: string; lackedPhone?: boolean; lacksEmail?: boolean })[],
   updated: readonly AddressUpdate[] = [],
 ): AddressFix[] {
   const email = lines.find((line) => line.channel === 'email');
@@ -336,7 +341,8 @@ export function addressFixesOf(
       (email.state === 'not_sent' && NOT_SENT_FIXABLE.includes(email.reason)))
   )
     fixes.push('fixEmail');
-  if (email?.state === 'not_sent' && email.reason === 'no_address') fixes.push('addEmail');
+  if ((email?.state === 'not_sent' && email.reason === 'no_address') || showsMissingEmail(lines))
+    fixes.push('addEmail');
   if (
     onlyEmailLackedPhone(lines) ||
     phones.some((line) => line.state === 'not_sent' && line.reason === 'no_address')

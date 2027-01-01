@@ -12,6 +12,7 @@ use App\Domain\Guest\Reminder\AnswerReminderDates;
 use App\Domain\Guest\Reminder\BeforeYouCome;
 use App\Domain\Messaging\Audience\GuestAudienceResolver;
 use App\Domain\Messaging\Channel\EmailSender;
+use App\Domain\Messaging\Credits\TextsEstimate;
 use App\Domain\Messaging\EmailSuppressions;
 use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
 use App\Domain\Messaging\Mail\MemberEmailHtml;
@@ -43,6 +44,7 @@ use App\Tests\ApiTestCase;
 use App\Tests\Double\Messaging\RecordingEmailSender;
 use App\Tests\Traits\OnboardsAccounts;
 use DateTimeImmutable;
+use DateTimeZone;
 use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -141,9 +143,9 @@ final class BeforeYouComeTest extends ApiTestCase
         self::assertSame(['ada@example.test'], $this->emailed());
         self::assertSame([], $this->texted());
         $email = $this->emailTo('ada@example.test');
-        self::assertSame("Amara and Tobi's wedding on Saturday, Dec 19: before you come", $email->subject);
+        self::assertSame("Amara and Tobi's wedding on Saturday 19 Dec: before you come", $email->subject);
         self::assertStringContainsString('Dear Ada Obi,', $email->body);
-        self::assertStringContainsString('Saturday, Dec 19 at 16:00', $email->body);
+        self::assertStringContainsString('Saturday 19 Dec at 16:00', $email->body);
         self::assertStringContainsString("Where\nThe Grand Ballroom", $email->body);
         self::assertStringContainsString('Show my check-in code: https://app.soirely.test/i/' . $this->token($ada), $email->body);
         self::assertStringContainsString('My page: https://app.soirely.test/i/' . $this->token($ada), $email->body);
@@ -407,7 +409,7 @@ final class BeforeYouComeTest extends ApiTestCase
 
         self::assertSame(['+447700900001', '+447700900004'], $this->texted());
         self::assertStringStartsWith(
-            "Funmi Adeyemi: Amara and Tobi's wedding is on December 19, 2026, 16:00 at The Grand Ballroom. Your details and check-in code: https://app.soirely.test/i/" . $this->token($ada),
+            "Funmi Adeyemi: Amara and Tobi's wedding is on 19 December 2026, 16:00 at The Grand Ballroom. Your details and check-in code: https://app.soirely.test/i/" . $this->token($ada),
             $this->textTo('+447700900001'),
         );
         self::assertFalse(SmsSegmentCounter::count($this->textTo('+447700900001'))->unicode, 'Intl\'s time carries no narrow space into the text');
@@ -415,29 +417,78 @@ final class BeforeYouComeTest extends ApiTestCase
     }
 
     #[Test]
-    public function withItsTextsOnANumberThatAgreedToWhatsAppGetsItsOwnTemplateWithMyPageAndNoText(): void
+    public function textsUseTheEventsLocalDateAndTheEstimateMatchesTheDeliveredSms(): void
     {
+        $this->eventId = $this->draft('Africa/Lagos');
+        $this->patch(['startsAt' => '2026-12-05T00:30', 'endsAt' => '2026-12-05T08:00', 'name' => 'Amara and Tobi’s wedding']);
+        $hosts = 'Chief Olusegun Adebayo-Williams and Dr. Funmilayo Adebayo-Williams';
+        $venue = 'The Lancaster Ballroom, The Savoy';
+        self::connection()->executeStatement('UPDATE events SET hosts = :hosts, venue_name = :venue WHERE id = :id', ['hosts' => Json\encode(['Chief Olusegun Adebayo-Williams', 'Dr. Funmilayo Adebayo-Williams']), 'venue' => $venue, 'id' => $this->eventId]);
+        self::em()->clear();
         $this->publish();
-        $this->patch(['name' => 'Amara and Tobi’s wedding']);
         $this->as('PUT', $this->switchPath() . '/texts', ['on' => true]);
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
         $ada = $this->add('Ada Obi', 'ada@example.test', '+447700900001', GuestReply::Coming);
-        $this->add('Dayo Ade', null, '+447700900004', GuestReply::Coming);
+        $dayo = $this->add('Dayo Ade', null, '+447700900004', GuestReply::Coming);
         self::service(WhatsAppConsents::class)->byHost(self::em()->find(Guest::class, $ada) ?? self::fail('no guest'), self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no owner'), WhatsAppConsentHow::InPerson);
         self::em()->clear();
 
-        $this->sendAt(self::DUE);
+        $credits = $this->row()['textsCredits'];
+        $event = self::em()->find(Event::class, $this->eventId) ?? self::fail('no event');
+        self::assertSame('2026-12-04 23:30', $event->getStartsAt()->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i'));
+        $guest = self::em()->find(Guest::class, $dayo) ?? self::fail('no guest');
+        $beforeYouCome = self::service(BeforeYouCome::class);
+        $preview = $beforeYouCome->smsPreview($event, $guest, 'en') ?? self::fail('no SMS preview');
+        $whatsApp = $beforeYouCome->render(
+            NotificationChannel::WhatsApp,
+            new Recipient(NotificationAudienceKind::Guest, Uuid::fromString($ada), '', 'en', '+447700900001'),
+            [['eventId' => $this->eventId, 'kind' => BeforeYouCome::DAY, 'day' => '2026-12-04']],
+        );
+
+        $this->sendAt('2026-12-04T09:00:00Z');
 
         $sent = self::service(RecordingWhatsAppSender::class)->templates;
-        self::assertCount(1, $sent);
+        self::assertCount(1, $sent, Json\encode($this->deliveriesOf($ada)));
         self::assertSame('+447700900001', $sent[0]['to']);
         self::assertSame(
-            ['soirely_before_you_come', 'en', ['Funmi Adeyemi', 'Amara and Tobi’s wedding', 'December 19, 2026', '16:00', 'The Grand Ballroom'], $this->token($ada)],
+            ['soirely_before_you_come', 'en', [$hosts, 'Amara and Tobi’s wedding', '5 December 2026', '00:30', $venue], $this->token($ada)],
             [$sent[0]['message']->name, $sent[0]['message']->language, $sent[0]['message']->body, $sent[0]['message']->button],
         );
+        self::assertSame("{$hosts}: Amara and Tobi’s wedding is on 5 December 2026, 00:30 at {$venue}. Tap My page for your details and check-in code.", $whatsApp->body);
         self::assertSame(['+447700900004'], $this->texted());
+        $sms = $this->textTo('+447700900004');
+        self::assertStringContainsString("Amara and Tobi's wedding is on 5 December 2026, 00:30 at {$venue}.", $sms);
+        self::assertSame($sms, $preview->text);
+        self::assertSame(2, $preview->count->parts);
+        self::assertFalse($preview->count->unicode);
+        self::assertSame(self::service(TextsEstimate::class)->credits([
+            ['number' => '+447700900004', 'text' => $sms],
+            ['number' => '+447700900001', 'text' => null],
+        ]), $credits);
         self::assertSame(['ada@example.test'], $this->emailed());
         self::assertSame([['email', 'sent', null], ['whatsapp', 'sent', null]], $this->deliveriesOf($ada));
+    }
+
+    #[Test]
+    #[DataProvider('nonEnglishSmsDates')]
+    public function smsPreviewsKeepTheDateFormatOfTheGuestsLanguage(string $locale, string $date): void
+    {
+        $this->patch(['startsAt' => '2026-12-05T16:00', 'endsAt' => '2026-12-05T20:00']);
+        $guestId = $this->add('Dayo Ade', null, '+447700900004', GuestReply::Coming);
+        $event = self::em()->find(Event::class, $this->eventId) ?? self::fail('no event');
+        $guest = self::em()->find(Guest::class, $guestId) ?? self::fail('no guest');
+
+        $preview = self::service(BeforeYouCome::class)->smsPreview($event, $guest, $locale) ?? self::fail('no SMS preview');
+
+        self::assertStringContainsString($date, $preview->text);
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function nonEnglishSmsDates(): iterable
+    {
+        yield 'Spanish' => ['es', '5 de diciembre de 2026'];
+        yield 'French' => ['fr', '5 décembre 2026'];
+        yield 'Portuguese' => ['pt', '5 de dezembro de 2026'];
     }
 
     #[Test]
@@ -1026,21 +1077,23 @@ final class BeforeYouComeTest extends ApiTestCase
     #[Test]
     public function itsEmailGoesAsItsPlainTextThenItsHtmlWhichShowsEveryLineAndLoadsNothing(): void
     {
+        $this->eventId = $this->draft('Africa/Lagos');
+        $this->patch(['startsAt' => '2027-11-05T00:30', 'endsAt' => '2027-11-05T02:00']);
         $this->publish();
         self::connection()->executeStatement('UPDATE events SET venue_address = :address WHERE id = :id', ['address' => '222 Marylebone Road, London', 'id' => $this->eventId]);
         $ada = $this->add('Ada Obi', 'ada@example.test', null, GuestReply::Coming);
 
-        $this->sendAt(self::DUE);
+        $this->sendAt('2027-11-04T09:00:00Z');
 
         $notification = $this->emailTo('ada@example.test');
         $page = 'https://app.soirely.test/i/' . $this->token($ada);
         self::assertSame(Str\join([
             'Dear Ada Obi,',
             '',
-            "Amara and Tobi's wedding is on Saturday, Dec 19. Here is everything you need on the day.",
+            "Amara and Tobi's wedding is on Friday 5 Nov. Here is everything you need on the day.",
             '',
             'When',
-            'Saturday, Dec 19 at 16:00',
+            'Friday 5 Nov at 00:30',
             '',
             'Where',
             'The Grand Ballroom',
@@ -1062,6 +1115,7 @@ final class BeforeYouComeTest extends ApiTestCase
         ], "\n"), $notification->body, 'its plain-text part is sc-4329\'s, word for word');
 
         $sent = $this->mailed($notification);
+        self::assertSame("Amara and Tobi's wedding on Friday 5 Nov: before you come", $sent->getSubject());
         self::assertSame($notification->body, $sent->getTextBody());
         $mime = $sent->toString();
         self::assertStringContainsString('Content-Type: multipart/alternative', $mime);

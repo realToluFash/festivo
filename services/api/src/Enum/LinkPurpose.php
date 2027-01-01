@@ -9,4 +9,5 @@ enum LinkPurpose: string
 {
     case RoomScreen = 'screen-link';
     case Cues = 'cue-link';
+    case Crew = 'crew-link';
 }

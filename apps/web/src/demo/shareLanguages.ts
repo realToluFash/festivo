@@ -23,6 +23,7 @@ export interface ReaderWords {
   coming: (n: number) => string;
   paid: string;
   stillToCome: string;
+  nothingStillToCome: string;
   stillToPay: string;
   noneScheduled: string;
   nextTo: (amount: string, vendor: string, day: string) => string;
@@ -35,6 +36,9 @@ export interface ReaderWords {
   nothingYet: string;
   notPriced: string;
   planningFee: string;
+  notCounted: string;
+  excludesStaffPay: string;
+  staffLine: string;
   print: string;
   asksTitle: string;
   asksLine: string;
@@ -72,6 +76,7 @@ const ENGLISH: ReaderWords = {
   coming: W.coming,
   paid: W.paid,
   stillToCome: W.stillToCome,
+  nothingStillToCome: W.nothingStillToCome,
   stillToPay: W.stillToPay,
   noneScheduled: 'No payments scheduled yet',
   nextTo: W.nextTo,
@@ -84,6 +89,9 @@ const ENGLISH: ReaderWords = {
   nothingYet: W.nothingYet,
   notPriced: W.notPriced,
   planningFee: W.planningFee,
+  notCounted: W.notCounted,
+  excludesStaffPay: W.excludesStaffPay,
+  staffLine: W.staffLine,
   print: W.print,
   asksTitle: W.asksTitle,
   asksLine: W.asksLine,
@@ -119,6 +127,7 @@ const SPANISH: ReaderWords = {
   coming: (n) => (isOne('es', n) ? `${n} asistente` : `${n} asistentes`),
   paid: 'Pagado',
   stillToCome: 'Pendiente',
+  nothingStillToCome: 'Nada pendiente',
   stillToPay: 'Por pagar',
   noneScheduled: 'Aún no hay pagos programados',
   nextTo: (amount, vendor, day) => `Siguiente: ${amount} a ${vendor}, vence el ${day}`,
@@ -131,6 +140,9 @@ const SPANISH: ReaderWords = {
   nothingYet: 'Aún nada',
   notPriced: 'Aún sin precio',
   planningFee: 'Honorarios de organización',
+  notCounted: 'Sin contar',
+  excludesStaffPay: 'No incluye los pagos al personal.',
+  staffLine: 'Personal',
   print: 'Imprimir',
   asksTitle: 'Este enlace pide una frase de acceso',
   asksLine: 'Quien lo compartió le da la frase de acceso por otra vía.',
@@ -179,6 +191,7 @@ const FRENCH: ReaderWords = {
   coming: (n) => (isOne('fr', n) ? `${n} présent` : `${n} présents`),
   paid: 'Payé',
   stillToCome: 'Reste à payer',
+  nothingStillToCome: 'Rien à régler',
   stillToPay: 'À payer',
   noneScheduled: 'Aucun paiement prévu pour l’instant',
   nextTo: (amount, vendor, day) => `Prochain\u00a0: ${amount} à ${vendor}, dû le ${day}`,
@@ -191,6 +204,9 @@ const FRENCH: ReaderWords = {
   nothingYet: 'Rien pour l’instant',
   notPriced: 'Pas encore chiffré',
   planningFee: 'Frais d’organisation',
+  notCounted: 'Non compté',
+  excludesStaffPay: 'Hors rémunération du personnel.',
+  staffLine: 'Personnel',
   print: 'Imprimer',
   asksTitle: 'Ce lien demande une phrase secrète',
   asksLine: 'La personne qui l’a partagé vous transmet la phrase secrète par un autre moyen.',
@@ -239,6 +255,7 @@ const PORTUGUESE: ReaderWords = {
   coming: (n) => (isOne('pt-PT', n) ? `${n} presente` : `${n} presentes`),
   paid: 'Pago',
   stillToCome: 'Ainda por pagar',
+  nothingStillToCome: 'Nada por pagar',
   stillToPay: 'Falta pagar',
   noneScheduled: 'Ainda sem pagamentos agendados',
   nextTo: (amount, vendor, day) => `Próximo: ${amount} a ${vendor}, até ${day}`,
@@ -251,6 +268,9 @@ const PORTUGUESE: ReaderWords = {
   nothingYet: 'Ainda nada',
   notPriced: 'Ainda sem preço',
   planningFee: 'Taxa de planeamento',
+  notCounted: 'Não contado',
+  excludesStaffPay: 'Não inclui a remuneração da equipa.',
+  staffLine: 'Equipa',
   print: 'Imprimir',
   asksTitle: 'Esta ligação pede uma frase-passe',
   asksLine: 'Quem a partilhou envia-lhe a frase-passe por outro meio.',

@@ -1,18 +1,21 @@
 import { isServiceLevel, type OrganisationEvent, type OutsideEvent } from '@soirely/api-client';
 import { placeWords, venueCity } from '@soirely/domain';
-import { type Ref, useEffect, useState } from 'react';
+import { type Ref, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, View, type ViewInstance } from 'react-native';
 
+import { useAccountDeletion } from '../accountDeletion.ts';
 import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
 import { cardWhen, levelLine } from '../kit/outsideEvent.ts';
 import { meshFor } from '../kit/today.ts';
-import { signOutHere } from '../signedIn.ts';
+import { deletesOutsideSettings, signOutHere, useSignedIn } from '../signedIn.ts';
 import { tokens } from '../theme/tokens.ts';
 import { LineIcon } from './AccountCard.tsx';
 import { AREA_GLYPH } from './areaGlyph.ts';
 import { CARD_PIECES, Confetti } from './Cover.tsx';
+import { DeleteFlow } from './DeleteAccount.tsx';
+import { DeleteWay } from './DeleteWay.tsx';
 import { EventMesh } from './EventMesh.tsx';
 import { CardSays, OnCard, Row, RowList, SummaryCard, TextAction } from './Summary.tsx';
 import { Text, type TextHandle } from './Text.tsx';
@@ -44,6 +47,9 @@ export function OutsideOverview({
   const { t } = useTranslation();
   const locale = dateLocale();
   const reads = !isServiceLevel(held.role);
+  const deletes = deletesOutsideSettings(useSignedIn());
+  const deletion = useAccountDeletion();
+  const deleteOpener = useRef<ViewInstance>(null);
   const onEvent = usePeopleCount(reads ? event.id : null);
   const place = event.venue?.name ?? event.venue?.address?.formatted ?? null;
   const placeLine = placeWords(place, venueCity(event.venue), (key, values) =>
@@ -128,8 +134,12 @@ export function OutsideOverview({
             onPress={signOutHere}
             testID="outside.signOut"
           />
+          {deletes && (
+            <DeleteWay checking={deletion.checking} onOpen={deletion.open} opener={deleteOpener} />
+          )}
         </View>
       )}
+      <DeleteFlow deletion={deletion} opener={deleteOpener} />
     </View>
   );
 }

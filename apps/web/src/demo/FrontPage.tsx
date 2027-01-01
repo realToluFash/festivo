@@ -6,13 +6,16 @@ import { Brand } from '../components/Brand.tsx';
 import { usePageTitle } from '../pageTitle.ts';
 import { FrontPageContent } from '../routes/public/FrontPageContent.tsx';
 import { type FrontState, frontStateOf, frontWords } from './frontPage.ts';
+import { legalPath } from './legal.ts';
 import {
-  PRICING_PATH,
   type PricingLang,
+  SUPPORT,
   foundingLineShows,
   lastStartDate,
   pageLangOf,
 } from './pricing.ts';
+import { signInPathFrom } from './previewSignIn.ts';
+import { getStartedPath, pricingPathFrom } from './signUpClosed.ts';
 import './frontPage.css';
 
 /** / as sc-166422 draws it: the guest list that keeps up, three supports, the ask, the second order. Signed in it is the same page. */
@@ -25,6 +28,7 @@ export function FrontPage() {
 }
 
 function FrontPageBoard({ state, browser }: { state: FrontState; browser: string }) {
+  const [params] = useSearchParams();
   const [chosen, setChosen] = useState<PricingLang | null>(null);
   const lang = chosen ?? pageLangOf(browser);
   const w = frontWords(lang);
@@ -70,33 +74,51 @@ function FrontPageBoard({ state, browser }: { state: FrontState; browser: string
             ))}
           </select>
         </label>
-        <Link className="link-button" to={PRICING_PATH}>
+        <Link className="link-button" to={pricingPathFrom(params, lang)}>
           {w.pricing}
         </Link>
-        <Link className="button" to="/demo/sign-in">
+        <Link className="button" to={signInPathFrom(params, lang)}>
           {w.signIn}
         </Link>
       </header>
       <FrontPageContent
         words={w}
         language={lang}
-        registerPath="/demo/create-account"
-        pricingPath={PRICING_PATH}
+        registerPath={getStartedPath(params, lang)}
+        pricingPath={pricingPathFrom(params, lang)}
         founding={founding}
         forceAskFirst={state.askUp === true}
       />
-      <footer className="front-footer">
-        <Link className="link-button link-button-quiet" to="/status">
-          {w.status}
-        </Link>
+      <footer className="front-footer fp-footer">
+        <p className="fp-contact">
+          <a className="link-button fp-contact-link" href={`mailto:${SUPPORT}`}>
+            {w.contact}
+          </a>
+          <span className="fp-address">{SUPPORT}</span>
+        </p>
+        <nav className="fp-footer-links" aria-label={w.footerLinks}>
+          <Link className="link-button link-button-quiet" to={legalPath('terms', lang)}>
+            {w.terms}
+          </Link>
+          <Link className="link-button link-button-quiet" to={legalPath('privacy', lang)}>
+            {w.privacy}
+          </Link>
+          <Link className="link-button link-button-quiet" to={legalPath('refund-policy', lang)}>
+            {w.refund}
+          </Link>
+          <Link className="link-button link-button-quiet" to="/status">
+            {w.status}
+          </Link>
+        </nav>
       </footer>
       <div className="fp-demo-only">
         <p>
           Demo only. Every word comes from the production catalogue, the keys the front page (/)
-          reads, in each language as it stands. The language pill is drawn here so each state can
-          hold its own language; the product keeps the header’s LanguagePicker pill as it is,
-          Automatic first. Automatic follows the sample browser ({browser}), and the founding date
-          is written as Pricing writes it for that browser.
+          reads, in each language as it stands, but Refund policy, Contact and the footer links’
+          spoken name, new here and in [brackets] until they are translated. The language pill is
+          drawn here so each state can hold its own language; the product keeps the header’s
+          LanguagePicker pill as it is, Automatic first. Automatic follows the sample browser (
+          {browser}), and the founding date is written as Pricing writes it for that browser.
         </p>
         <Link className="link-button" to="/demo">
           All states in the demo

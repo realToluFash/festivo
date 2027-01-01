@@ -44,7 +44,7 @@ describe('the Budget page at a desk in A (sc-31779)', () => {
       await open(at('populated'));
       const card = screen.getByRole('region', { name: 'Budget' });
 
-      expect(card.textContent).toContain('£19,730 to £23,060');
+      expect(card.textContent).toContain('This event will cost£19,730 to £23,060');
       expect(card.textContent).toContain('Over if all come');
       expect(card.textContent).toContain('2 costs not priced yet');
       expect(card.textContent).toContain('£206');

@@ -68,6 +68,7 @@ import {
   withShift,
 } from './doorCode.ts';
 import { focusWhenFree, LayersContext, useDeskDialog } from '../layers.ts';
+import { ADULT } from './adultStaff.ts';
 import type { OnEvent } from './people.ts';
 import { qrPath, qrSeed } from './security.ts';
 import {
@@ -653,6 +654,7 @@ function MakeDialog({
         </p>
       )}
       {phase === 'failed' && <TextAction label={W.tryAgain} onClick={makeIt} />}
+      <p className="desk-line is-ink">{ADULT.guidance}</p>
       <ShiftChoice
         offered={offered}
         picked={picked}

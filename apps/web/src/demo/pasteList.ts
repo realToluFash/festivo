@@ -133,7 +133,8 @@ function readLine(raw: string): Line {
   const email = found == null ? null : found.replace(EMAIL_ENDS, '');
   const numbers = (rest.match(NUMBER) ?? []).map((one) => one.trim());
   rest = rest.replace(NUMBER, ' ');
-  rest = rest.replace(ENDS, '');
+  const hasContact = found != null || numbers.length > 0;
+  rest = hasContact ? rest.replace(ENDS, '') : rest.trim();
   let companions = 0;
   const plus = rest.match(COMPANIONS);
   const count = Number(plus?.[1] ?? 0);
@@ -141,9 +142,8 @@ function readLine(raw: string): Line {
     companions = count;
     rest = rest.slice(0, plus.index);
   }
-  let name = rest.replace(/\s+/gu, ' ');
-  if (found != null || numbers.length > 0) name = name.replace(STRAY_MARK, '$1');
-  name = name.replace(ENDS, '');
+  let name = rest.replace(/\s+/gu, ' ').trim();
+  if (hasContact) name = name.replace(STRAY_MARK, '$1').replace(ENDS, '');
 
   return { name: READABLE.test(name) ? name : null, numbers, email, companions, marked, raw };
 }

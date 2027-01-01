@@ -6,7 +6,7 @@ import {
 } from '@soirely/api-client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
 
 import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
@@ -14,11 +14,11 @@ import { CardStep, OnCard, Says, TextAction } from '../../../components/Settings
 import { dateLocale } from '../../../i18n/index.ts';
 import { useAnsweredAgain } from '../../../tabKept.ts';
 import { Loading } from './BudgetArea.tsx';
-import { wholeMoney } from './budgetArea.ts';
-import { Pairs } from './BudgetParts.tsx';
+import { CardFigure, Pairs } from './BudgetParts.tsx';
+import { CostsTable } from './CostsTable.tsx';
 import { CoverCard } from './QuoteParts.tsx';
 import { budgetPath } from './quotesArea.ts';
-import { type CostRow, type CostsTable, costsCard } from './reportsCosts.ts';
+import { costsCard } from './reportsCosts.ts';
 import { useHubTopics } from './useHubTopics.ts';
 import '../../../components/SettingsParts.css';
 import './budget.css';
@@ -147,142 +147,17 @@ export function ReportsCosts({ event }: { event: OrganisationEvent }) {
               </li>
             </ul>
           )}
-          <p className="bt-figure">{card.range.figure}</p>
-          <OnCard>{card.range.line}</OnCard>
+          <CardFigure figure={card.range.figure} />
+          {card.range.lines.map((line) => (
+            <OnCard key={line}>{line}</OnCard>
+          ))}
           <Pairs pairs={card.range.pairs} />
         </CoverCard>
       </div>
       {card.table != null && (
-        <Table table={card.table} name={event.name} currency={load.budget.currency} />
+        <CostsTable table={card.table} name={event.name} currency={load.budget.currency} />
       )}
       {open}
     </section>
-  );
-}
-
-function Table({ table, name, currency }: { table: CostsTable; name: string; currency: string }) {
-  const { t } = useTranslation();
-  const locale = dateLocale();
-  const money = (amount: string) => wholeMoney(amount, currency, locale);
-
-  return (
-    <div className="rc-table">
-      <div className="rc-head" aria-hidden="true">
-        <span />
-        <span>{t('againstPlan.planned')}</span>
-        <span>{t('againstPlan.committed')}</span>
-        <span>{t('againstPlan.paid')}</span>
-      </div>
-      <ul className="rc-rows" aria-label={t('reportsCosts.title')}>
-        {table.categories.map((row) => (
-          <li key={row.key}>
-            <Row row={row} money={money} />
-          </li>
-        ))}
-      </ul>
-      {table.quotes.length > 0 && (
-        <>
-          <h3 className="rc-sub">{t('againstPlan.across')}</h3>
-          <ul className="rc-rows" aria-label={t('againstPlan.across')}>
-            {table.quotes.map((row) => (
-              <li key={row.key}>
-                <Row row={row} money={money} />
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      <div className="rc-row is-total">
-        <span className="rc-name">{name}</span>
-        <Planned
-          planned={table.event.planned}
-          notPriced={table.event.notPriced}
-          unpriced={false}
-          money={money}
-        />
-        <Figure label={t('againstPlan.committed')} value={money(table.event.committed)} />
-        <Figure label={t('againstPlan.paid')} value={money(table.event.paid)} />
-        <span />
-      </div>
-    </div>
-  );
-}
-
-function Row({ row, money }: { row: CostRow; money: (amount: string) => string }) {
-  const { t } = useTranslation();
-
-  return (
-    <Link className="rc-row" to={row.to}>
-      <span className="rc-name">
-        <span>{row.name}</span>
-        {row.line != null && <span className="rc-name-line">{row.line}</span>}
-      </span>
-      {row.planned == null ? (
-        <span className="rc-cell">
-          <span className="visually-hidden">{t('againstPlan.planned')}</span>
-          <span className="rc-quiet">{t('againstPlan.nothingPlannedShort')}</span>
-        </span>
-      ) : (
-        <Planned
-          planned={row.planned}
-          notPriced={row.notPriced}
-          unpriced={row.unpriced}
-          money={money}
-        />
-      )}
-      {row.committed == null || row.paid == null ? (
-        <span className="rc-cell is-span">
-          <span className="rc-quiet">{t('reportsCosts.plannedOnly')}</span>
-        </span>
-      ) : (
-        <>
-          <Figure label={t('againstPlan.committed')} value={money(row.committed)} />
-          <Figure label={t('againstPlan.paid')} value={money(row.paid)} />
-        </>
-      )}
-      <Glyph name="chevron" size={16} weight={2.4} className="rc-chev" />
-    </Link>
-  );
-}
-
-function Planned({
-  planned,
-  notPriced,
-  unpriced,
-  money,
-}: {
-  planned: string;
-  notPriced: number;
-  unpriced: boolean;
-  money: (amount: string) => string;
-}) {
-  const { t } = useTranslation();
-
-  return (
-    <span className="rc-cell">
-      <span className="visually-hidden">{t('againstPlan.planned')}</span>
-      <span className="rc-figure">
-        {unpriced ? (
-          <span className="bt-mark-word">
-            <span className="bt-dashed" aria-hidden="true" />
-            {t('budget.notPriced')}
-          </span>
-        ) : (
-          money(planned)
-        )}
-      </span>
-      {notPriced > 0 && !unpriced && (
-        <span className="rc-count">{t('budget.notPricedCount', { count: notPriced })}</span>
-      )}
-    </span>
-  );
-}
-
-function Figure({ label, value }: { label: string; value: string }) {
-  return (
-    <span className="rc-cell">
-      <span className="visually-hidden">{label}</span>
-      <span className="rc-figure">{value}</span>
-    </span>
   );
 }

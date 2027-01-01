@@ -30,11 +30,8 @@ import {
 import { HowItsGoingInRoom } from './HowItsGoingScreen.tsx';
 import { RequestCardView } from './RequestsScreen.tsx';
 import {
-  AS_OF,
   type Action,
   type Alert,
-  COURSE,
-  COURSE_NUMBER,
   EVENT,
   FLAGGED_KEY,
   keyOf,
@@ -90,6 +87,15 @@ import {
   waitWord,
   wordOf,
 } from './ServiceRoomModel.ts';
+import {
+  keepVisit,
+  roomAsLeft,
+  served,
+  tablesOf,
+  visitNow,
+} from '../overviewStages/overviewStagesVisit.ts';
+import { FireSheet } from './ServiceFireScreen.tsx';
+import { NO_START, fireApplied, fireOpened, roomFire } from './ServiceRoomFire.ts';
 import { FireControls, ViewButtons } from './ServiceUprightParts.tsx';
 import {
   type Block,
@@ -100,10 +106,11 @@ import {
 } from './serviceUprightLayout.ts';
 
 export function ServiceRoomRoute() {
-  const params = useLocalSearchParams<{ state?: string }>();
+  const params = useLocalSearchParams<{ state?: string; event?: string }>();
   const state = roomStateOf(params.state);
+  const event = typeof params.event === 'string' ? params.event : null;
 
-  return <ServiceRoom key={state} start={state} />;
+  return <ServiceRoom key={`${state}:${event ?? ''}`} start={state} event={event} />;
 }
 
 const WARN = [
@@ -113,7 +120,7 @@ const WARN = [
 ];
 
 const PENDING: readonly { p: Room['pending']; word: string }[] = [
-  { p: null, word: 'Done goes through' },
+  { p: null, word: 'I’ll do it and Done go through' },
   { p: 'closedFirst', word: 'Someone closed it first' },
   { p: 'plate_stage_invalid', word: 'The plate went Dishing' },
   { p: 'dish_not_for_guest', word: 'A flag rules the dish out' },
@@ -121,20 +128,33 @@ const PENDING: readonly { p: Room['pending']; word: string }[] = [
 
 type Aim = string | null;
 
-function ServiceRoom({ start }: { start: ReturnType<typeof roomStateOf> }) {
+function ServiceRoom({
+  start,
+  event,
+}: {
+  start: ReturnType<typeof roomStateOf>;
+  event: string | null;
+}) {
   const insets = useSafeAreaInsets();
   const kind = useLayout().kind;
   const wide = kind === 'tabletLandscape';
   const upright = kind === 'tabletPortrait';
-  const [r, setR] = useState<Room>(() => roomSeed(start));
+  const [r, setR] = useState<Room>(() =>
+    roomAsLeft(roomSeed(start), event == null ? null : tablesOf(visitNow(), event)),
+  );
   const [said, setSaid] = useState(0);
   const [aim, setAim] = useState<Aim>(null);
   const [round, setRound] = useState(0);
   const targets = useRef(new Map<string, ScreenReaderTarget | null>());
   const from = useRef('');
   const opener = useRef<ScreenReaderTarget | null>(null);
+  const fireButton = useRef<ViewInstance | null>(null);
+  const fire = roomFire(r);
 
   useReadOut(said === 0 || r.say === '' ? null : r.say, { answer: said });
+  useEffect(() => {
+    if (event != null) keepVisit(served(visitNow(), event, r.tables));
+  }, [event, r.tables]);
   useEffect(() => {
     if (aim == null) return;
     moveScreenReaderFocus(targets.current.get(aim) ?? null);
@@ -194,12 +214,16 @@ function ServiceRoom({ start }: { start: ReturnType<typeof roomStateOf> }) {
       {r.started && (
         <FireControls
           key={`${round}-${r.strip === 'offline'}-${r.manage}`}
-          course={COURSE}
-          number={COURSE_NUMBER}
+          course={r.sitting.course}
+          number={r.sitting.number}
           manage={r.manage}
           online={r.strip !== 'offline'}
           wide={wide}
           testPrefix="room"
+          line={r.sitting.line}
+          onFire={fire == null ? undefined : () => apply(fireOpened(r))}
+          fireRef={fireButton}
+          answer={r.fired.join(' ')}
         />
       )}
       {!r.started && <NotStarted manage={r.manage} online={r.strip !== 'offline'} />}
@@ -213,6 +237,7 @@ function ServiceRoom({ start }: { start: ReturnType<typeof roomStateOf> }) {
       upright={upright}
       testPrefix="room"
       manage={r.manage}
+      going={r.going}
     />
   );
   const loading = (
@@ -291,7 +316,10 @@ function ServiceRoom({ start }: { start: ReturnType<typeof roomStateOf> }) {
   return (
     <View style={[styles.page, { paddingTop: insets.top }]}>
       <View style={styles.row}>
-        <ScrollView style={shared.grow} contentContainerStyle={styles.body}>
+        <ScrollView
+          style={shared.grow}
+          contentContainerStyle={[styles.body, kind === 'phone' && styles.bodyPhone]}
+        >
           <Pressable
             onPress={goBack}
             accessibilityRole="button"
@@ -381,6 +409,14 @@ function ServiceRoom({ start }: { start: ReturnType<typeof roomStateOf> }) {
           {panel}
         </Sheet>
       )}
+      {fire != null && (
+        <FireSheet
+          s={fire}
+          apply={(next) => apply(fireApplied(r, next))}
+          opener={fireButton}
+          wide={wide}
+        />
+      )}
       <TabBar
         tabs={['next', 'floor', 'service']}
         current="service"
@@ -445,17 +481,13 @@ function NoPlanList() {
 }
 
 function RoomStrip({ r }: { r: Room }) {
-  const words = stripLine(r.strip);
+  const words = stripLine(r.strip, r.sitting);
   return (
     <View style={styles.strip} accessible accessibilityLabel={words} testID="room.strip">
       {r.strip === 'connected' && <View style={styles.dot} />}
       {r.strip === 'offline' && <Glyph paths={PATHS.offline} ink={tokens.colorInk} side={16} />}
       {r.strip === 'notStarted' && <Glyph paths={WARN} ink={tokens.colorInk} side={16} />}
-      <Text
-        size={14}
-        weight={r.strip === 'connected' ? 'medium' : 'semibold'}
-        style={r.strip === 'connected' ? shared.secondary : undefined}
-      >
+      <Text size={14} weight={r.strip === 'connected' ? 'medium' : 'semibold'}>
         {words}
       </Text>
     </View>
@@ -477,7 +509,7 @@ function NotStarted({ manage, online }: { manage: boolean; online: boolean }) {
           <PrimaryButton
             label="Start service"
             off={!online}
-            onPress={() => setNote('Starting service and firing are sc-4009’s.')}
+            onPress={() => setNote(NO_START)}
             testID="room.start"
           />
         </View>
@@ -760,7 +792,7 @@ function Alerts({
   target: (key: string) => (node: ScreenReaderTarget | null) => void;
   upright: boolean;
 }) {
-  const alerts = r.started ? alertsOf(r.tables) : [];
+  const alerts = r.started ? alertsOf(r.tables, r.sitting.now) : [];
   return (
     <View style={[shared.card, !upright && styles.side]} testID="room.alerts">
       <Text size={20} weight="bold" accessibilityRole="header">
@@ -872,9 +904,8 @@ function Panel({
   const offline = r.strip === 'offline';
 
   function press(q: Request, a: Action): void {
-    if (a === 'take') apply(take(r, q.id));
-    else if (a === 'done') {
-      const next = done(r, q.id);
+    if (a === 'take' || a === 'done') {
+      const next = a === 'take' ? take(r, q.id) : done(r, q.id);
       apply(next, next.notice[q.id] != null ? `notice.${q.id}` : null);
     } else apply(openDecline(r, q.id), `reason.${q.id}`);
   }
@@ -939,7 +970,7 @@ function Panel({
             words={q.words}
             plate={q.plate}
             flags={t.seats.find((s) => s.n === q.seat)?.flags ?? []}
-            owner={`${ownerLine(q, r.viewer)}${offline ? ` · as of ${AS_OF}` : ''}`}
+            owner={`${ownerLine(q, r.viewer, r.sitting.now)}${offline ? ` · as of ${r.sitting.asOf}` : ''}`}
             notice={r.notice[q.id]}
             declining={r.declining === q.id}
             reason={r.reason}
@@ -1168,6 +1199,7 @@ const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: tokens.colorPage },
   row: { flex: 1, flexDirection: 'row' },
   body: { padding: tokens.spaceLg, gap: tokens.spaceMd, paddingBottom: tokens.spaceXl },
+  bodyPhone: { paddingTop: tokens.spaceSm, paddingHorizontal: tokens.spaceXl },
   back: { minHeight: tokens.sizeHit, justifyContent: 'center', alignSelf: 'flex-start' },
   header: { gap: tokens.spaceXs },
   strip: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm, minHeight: 24 },

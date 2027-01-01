@@ -350,6 +350,27 @@ describe('/demo/how-its-going with Chicken run out (sc-59384)', () => {
       ).toBeTruthy();
   });
 
+  it('fits a narrow window as Service’s own room does, an opened table’s panel in view (sc-215199)', async () => {
+    const seen: string[] = [];
+    const before = Element.prototype.scrollIntoView;
+    const side = document.createElement('style');
+    side.textContent = '.sr-side { position: static; }';
+    document.head.append(side);
+    Element.prototype.scrollIntoView = function (this: Element) {
+      seen.push(this.className);
+    };
+    try {
+      await open('runOutPlan');
+      expect(document.querySelector('.sr-fit > .sr-room')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: /^Table 9, Waiting for a choice/ }));
+      expect(document.activeElement?.id).toBe('sr-panel-title');
+      expect(seen).toEqual(['hig-card sr-side sr-panel']);
+    } finally {
+      Element.prototype.scrollIntoView = before;
+      side.remove();
+    }
+  });
+
   it('without service.manage: no How it’s going, and a choice by link refused (403)', async () => {
     await open('runOutNoManage');
     expect(button('How it’s going')).toBeNull();

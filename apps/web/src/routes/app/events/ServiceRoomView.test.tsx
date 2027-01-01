@@ -15,7 +15,13 @@ import en from '../../../i18n/locales/en.json';
 import { cssRule, mediaBlock } from '../../../test-styles.ts';
 import { ServiceRoomView } from './ServiceRoomView.tsx';
 
-vi.mock('./useHubTopics.ts', () => ({ useHubTopics: () => {} }));
+const hub = vi.hoisted(() => ({ heard: new Set<(data: unknown) => void>() }));
+
+vi.mock('./useHubTopics.ts', () => ({
+  useHubTopics: (_topics: unknown, _subscribe: unknown, onData: (data: unknown) => void) => {
+    hub.heard.add(onData);
+  },
+}));
 
 const NO_FLAGS = { allergens: [], allergenOther: null, diet: [], dietOther: null };
 
@@ -312,6 +318,86 @@ describe('Service room', () => {
     );
   });
 
+  it.each(['Plan', 'List'])(
+    'brings the panel opened from %s into view only where it stands under the room (sc-215199)',
+    (view) => {
+      const seen: string[] = [];
+      const before = Element.prototype.scrollIntoView;
+      const side = document.createElement('style');
+      document.head.append(side);
+      Element.prototype.scrollIntoView = function (this: Element) {
+        seen.push(this.className);
+      };
+      try {
+        render(<ServiceRoomView eventId="e1" phase="on" />);
+        fireEvent.click(screen.getByRole('button', { name: view }));
+
+        side.textContent = '.sr-side { position: sticky; }';
+        fireEvent.click(screen.getByRole('button', { name: /^Table 10/u }));
+        expect(seen).toEqual([]);
+        expect(document.activeElement?.id).toBe('sr-panel-title');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+        expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Table 10/u }));
+
+        side.textContent = '.sr-side { position: static; }';
+        fireEvent.click(screen.getByRole('button', { name: 'Go to table' }));
+        expect(seen).toEqual(['rk-card sr-side sr-panel']);
+        expect(document.activeElement?.id).toBe('sr-panel-title');
+      } finally {
+        Element.prototype.scrollIntoView = before;
+        side.remove();
+      }
+    },
+  );
+
+  it('keeps List one table to a screen reader, each drawn column name hidden from it (sc-215199)', () => {
+    render(<ServiceRoomView eventId="e1" phase="on" />);
+    fireEvent.click(screen.getByRole('button', { name: 'List' }));
+
+    const table = screen.getByRole('table');
+    const roles = (selector: string) => [
+      ...new Set([...table.querySelectorAll(selector)].map((one) => one.getAttribute('role'))),
+    ];
+    expect(table.getAttribute('role')).toBe('table');
+    expect(roles('thead, tbody')).toEqual(['rowgroup']);
+    expect(roles('tr')).toEqual(['row']);
+    expect(roles('th')).toEqual(['columnheader']);
+    expect(roles('td')).toEqual(['cell']);
+
+    const row = within(table).getAllByRole('row')[1] as HTMLElement;
+    expect(
+      [...row.querySelectorAll('.sr-label')].map((one) => [
+        one.textContent,
+        one.getAttribute('aria-hidden'),
+      ]),
+    ).toEqual(['Section', 'Covers', 'State', 'Wait', 'On it'].map((word) => [word, 'true']));
+  });
+
+  it.each([
+    [[], null],
+    [[22], 'minutes'],
+    [[22, 99], 'minutes'],
+    [[100, 22], 'hundreds'],
+  ])('tells List how long its longest behind table waits: %j is %s (sc-215199)', (waits, said) => {
+    const read = floorRead();
+    const keys = ['Table 10', 'Table 2'];
+    floor.read = {
+      ...read,
+      room: {
+        ...read.room,
+        tables: [
+          { key: 'Table 1', wait: 130, behind: false },
+          ...waits.map((wait, at) => ({ key: keys[at], wait, behind: true })),
+        ],
+      },
+    };
+    render(<ServiceRoomView eventId="e1" phase="on" />);
+    fireEvent.click(screen.getByRole('button', { name: 'List' }));
+
+    expect(screen.getByRole('table').getAttribute('data-behind')).toBe(said);
+  });
+
   it('opens on List with no plan to draw', () => {
     floor.read = { ...floorRead(), courses: [] };
     render(<ServiceRoomView eventId="e1" phase="on" />);
@@ -341,12 +427,6 @@ describe('Service room', () => {
 
     expect(screen.getByRole('button', { name: 'List' }).getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByLabelText('Loading the room').getAttribute('aria-busy')).toBe('true');
-  });
-
-  it('keeps a table’s name and its Behind chip on one line in List', () => {
-    expect(cssRule('.sr-table .sr-row-button,\n.sr-table .sr-state', ROOM_CSS)).toMatch(
-      /white-space: nowrap/u,
-    );
   });
 
   it('remembers List and sorts Wait longest first', () => {
@@ -379,12 +459,132 @@ describe('Service room', () => {
     vi.spyOn(api, 'howItsGoing').mockRejectedValue(new Error('not here'));
     const board = vi.spyOn(api, 'queueBoard').mockResolvedValue({
       phase: 'notStarted',
-      sections: [{ id: 'a', name: 'Section A', version: 1, places: [], people: [] }],
+      sections: [
+        { id: 'a', name: 'Section A', version: 1, ordered: false, places: [], people: [] },
+      ],
     });
     render(<ServiceRoomView eventId="e1" phase="notStarted" />);
 
     expect(await screen.findByText('No tables in Section A yet.', { exact: false })).toBeTruthy();
     expect(board).toHaveBeenCalledWith('e1');
+    vi.restoreAllMocks();
+  });
+
+  it('keeps the queue open on its section, and one being built, when Start service is pressed elsewhere (sc-215894)', async () => {
+    localStorage.setItem('soirely.serviceRoom.view', 'going');
+    vi.spyOn(api, 'howItsGoing').mockRejectedValue(new Error('not here'));
+    const place = (n: number) => ({
+      key: `table:${n}`,
+      kind: 'table' as const,
+      name: `Table ${n}`,
+      seats: [],
+      seated: 8,
+      offered: false,
+      toServe: 0,
+      owed: 0,
+      owedSince: null,
+      served: false,
+      trays: [],
+      course: { due: 0, served: 0, choice: 0, onTray: 0, kitchen: 0 },
+      flags: [],
+    });
+    const section = { version: 1, ordered: false, people: [] };
+    vi.spyOn(api, 'queueBoard').mockResolvedValue({
+      phase: 'notStarted',
+      sections: [
+        { ...section, id: 'a', name: 'Section A', places: [place(1), place(2)] },
+        { ...section, id: 'b', name: 'Section B', places: [place(3), place(4)] },
+      ],
+    });
+    const view = render(<ServiceRoomView eventId="e1" phase="notStarted" />);
+    fireEvent.click(await screen.findByRole('button', { name: /^Section B/u }));
+    fireEvent.click(screen.getByRole('button', { name: 'Build the queue' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Table 4, not placed yet' }));
+    const placed = screen.getByRole('button', { name: 'Table 4, number 1 in the new queue' });
+
+    vi.spyOn(api, 'howItsGoing').mockResolvedValue({
+      phase: 'on',
+      course: { id: 'main', name: 'Mains' },
+      counts: { due: 0, served: 0, onTray: 0, kitchen: 0, choice: 0, toServe: 0, notHere: 0 },
+      sections: [],
+      kitchen: [],
+      alerts: [],
+      earlier: [],
+      tables: [],
+    });
+    view.rerender(<ServiceRoomView eventId="e1" phase="on" />);
+    expect(placed.isConnected).toBe(true);
+    act(() => hub.heard.forEach((heard) => heard({ type: 'service' })));
+
+    expect(
+      await screen.findByRole('heading', { name: '0 of 0 guests have had Mains' }),
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Section B/u })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Section B' })).toBeTruthy();
+    expect(placed.isConnected).toBe(true);
+    vi.restoreAllMocks();
+  });
+
+  it('marks the section the queue is on in the Sections card, one with no tables included (sc-215894)', async () => {
+    localStorage.setItem('soirely.serviceRoom.view', 'going');
+    const queued = { version: 1, ordered: false, people: [] };
+    const table = {
+      key: 'table:1',
+      kind: 'table' as const,
+      name: 'Table 1',
+      seats: [],
+      seated: 8,
+      offered: false,
+      toServe: 0,
+      owed: 0,
+      owedSince: null,
+      served: false,
+      trays: [],
+      course: { due: 0, served: 0, choice: 0, onTray: 0, kitchen: 0 },
+      flags: [],
+    };
+    vi.spyOn(api, 'queueBoard').mockResolvedValue({
+      phase: 'on',
+      sections: [
+        { ...queued, id: 'e', name: 'Section E', places: [] },
+        { ...queued, id: 'a', name: 'Section A', places: [table] },
+      ],
+    });
+    const row = {
+      people: 1,
+      due: 0,
+      served: 0,
+      toServe: 0,
+      behind: false,
+      leftEach: 0,
+      waiters: [],
+    };
+    vi.spyOn(api, 'howItsGoing').mockResolvedValue({
+      phase: 'on',
+      course: { id: 'main', name: 'Mains' },
+      counts: { due: 0, served: 0, onTray: 0, kitchen: 0, choice: 0, toServe: 0, notHere: 0 },
+      sections: [
+        { ...row, id: 'a', name: 'Section A' },
+        { ...row, id: 'e', name: 'Section E' },
+      ],
+      kitchen: [],
+      alerts: [],
+      earlier: [],
+      tables: [],
+    });
+    render(<ServiceRoomView eventId="e1" phase="on" />);
+    const inCard = (name: string) =>
+      screen.getByRole('button', { name: `Show ${name} in Queue` }).getAttribute('aria-pressed');
+
+    expect(await screen.findByRole('heading', { name: 'Section A' })).toBeTruthy();
+    await screen.findByRole('button', { name: 'Show Section A in Queue', pressed: true });
+    expect(inCard('Section E')).toBe('false');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show Section E in Queue' }));
+
+    expect(screen.getByRole('heading', { name: 'Section E' })).toBeTruthy();
+    expect(inCard('Section E')).toBe('true');
+    expect(inCard('Section A')).toBe('false');
     vi.restoreAllMocks();
   });
 
@@ -458,6 +658,28 @@ function openTable2(): () => void {
 
   return () => rerender(<ServiceRoomView eventId="e1" phase="on" />);
 }
+
+describe('Service room, the panel’s foot (sc-215199)', () => {
+  it.each([
+    ['en', 'On it'],
+    ['es', 'Personal de la mesa'],
+    ['fr', 'Équipe de la table'],
+    ['pt', 'Equipa da mesa'],
+  ])('sets who is on it apart in bold, its line unchanged, in %s', async (lng, word) => {
+    await i18next.changeLanguage(lng);
+    try {
+      render(<ServiceRoomView eventId="e1" phase="on" />);
+      fireEvent.click(document.querySelectorAll('.sr-tile')[1]!);
+      const foot = panel().querySelector('.sr-on-it')!;
+      expect(foot.querySelector('strong')?.textContent).toBe(word);
+      expect(foot.textContent).toBe(
+        i18next.t('service.floor.onIt', { section: 'Section B', people: 'Bisi Lawal' }),
+      );
+    } finally {
+      await i18next.changeLanguage('en');
+    }
+  });
+});
 
 describe('Service room, each state’s shape', () => {
   it('gives each word in the Key its own shape, and room.css draws every one', () => {
@@ -828,11 +1050,41 @@ describe('Service room, each request action from the panel', () => {
     const closedPart = () => screen.getByRole('region', { name: 'Closed at this table' });
     expect(screen.getByRole('heading', { name: 'Requests · 0' })).toBeTruthy();
     expect(within(closedPart()).getByText(notice)).toBeTruthy();
+    expect(within(closedPart()).getByText(/^Done · Kemi Bello · \S/u)).toBeTruthy();
 
     fireEvent.click(within(panel()).getByRole('button', { name: 'Close' }));
     fireEvent.click(tiles()[1]!);
     expect(within(closedPart()).getByText(notice)).toBeTruthy();
   });
+
+  it.each([
+    ['done', 'Done', null],
+    ['declined', 'Declined', 'No high chair left.'],
+  ] as const)(
+    'says Someone in the row and the notice of a %s request whose closer’s name was erased (sc-211459)',
+    async (outcome, word, reason) => {
+      floor.finishRequest.mockImplementation(async () => {
+        floor.read = withRequest({
+          closed: { outcome, by: null, at: '2026-11-27T19:14:00Z', reason },
+          canTake: false,
+          canDone: false,
+          canDecline: false,
+        });
+        return 'notClosed';
+      });
+      const reread = openTable2();
+
+      await act(async () => {
+        fireEvent.click(within(panel()).getByRole('button', { name: 'Done' }));
+      });
+      reread();
+
+      const closed = within(screen.getByRole('region', { name: 'Closed at this table' }));
+      expect(closed.getByText(/^Not closed\. Someone closed this request at \S/u)).toBeTruthy();
+      expect(closed.getByText(new RegExp(`^${word} · Someone · \\S`, 'u'))).toBeTruthy();
+      if (reason != null) expect(closed.getByText(`Why: ${reason}`)).toBeTruthy();
+    },
+  );
 
   it.each(['Done', 'Decline'])(
     'refuses %s while offline and keeps nothing to send',
@@ -853,6 +1105,197 @@ describe('Service room, each request action from the panel', () => {
       expect(screen.queryByRole('textbox')).toBeNull();
     },
   );
+});
+
+describe('Service room, focus on a refusal whose re-read is slow (sc-213366)', () => {
+  const AT = '2026-11-27T19:14:00Z';
+  const GONE = { canTake: false, canDone: false, canDecline: false };
+  const kemi = { name: 'Kemi Bello', you: false };
+  const closedBy = (by: typeof kemi | null, reason: string | null = null) =>
+    withRequest({
+      ...GONE,
+      closed: { outcome: reason == null ? 'done' : 'declined', by, at: AT, reason },
+    } as Partial<GuestRequestRead>);
+  const takenByKemi = () => withRequest({ takenBy: kemi, takenAt: AT, canTake: false });
+  const opener = () => document.querySelector<HTMLElement>('#sr-t-Table-2')!;
+  const NOT_CLOSED = /^Not closed\. Kemi Bello closed this request at \S/u;
+  const NOT_TAKEN = /^Not taken\. Kemi Bello took this request at \S/u;
+  const TAKE_CLOSED = /^Not taken\. Kemi Bello closed this request at \S/u;
+  const takenThenClosed = () => {
+    const read = closedBy(kemi);
+    const requests = read.requests?.map((one) => ({ ...one, takenBy: kemi, takenAt: AT }));
+
+    return { ...read, requests } as typeof read;
+  };
+
+  function openIn(view: 'Plan' | 'List'): () => void {
+    const { rerender } = render(<ServiceRoomView eventId="e1" phase="on" />);
+    fireEvent.click(screen.getByRole('button', { name: view }));
+    fireEvent.click(opener());
+
+    return () => rerender(<ServiceRoomView eventId="e1" phase="on" />);
+  }
+
+  async function press(name: string): Promise<void> {
+    const button = within(panel()).getByRole('button', { name });
+    button.focus();
+    await act(async () => {
+      fireEvent.click(button);
+    });
+  }
+
+  async function refused(action: string, take = 'notTaken'): Promise<void> {
+    floor.takeRequest.mockResolvedValue(take);
+    floor.finishRequest.mockResolvedValue('notClosed');
+    floor.declineRequest.mockResolvedValue('notClosed');
+    await press(action);
+    if (action !== 'Decline') return;
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'None left' } });
+    await press('Decline request');
+  }
+
+  const REFUSALS = [
+    ['Done', 'Plan', () => closedBy(kemi), NOT_CLOSED],
+    ['Done', 'List', () => closedBy(null), /^Not closed\. Someone closed this request at \S/u],
+    ['Decline', 'List', () => closedBy(kemi, 'No high chair left.'), NOT_CLOSED],
+    ['I’ll do it', 'Plan', takenByKemi, NOT_TAKEN],
+    ['I’ll do it', 'Plan', () => closedBy(kemi), TAKE_CLOSED, 'takeClosed'],
+    ['I’ll do it', 'List', () => closedBy(kemi, 'No high chair left.'), TAKE_CLOSED, 'takeClosed'],
+    ['I’ll do it', 'List', takenThenClosed, TAKE_CLOSED, 'takeClosed'],
+    [
+      'I’ll do it',
+      'Plan',
+      () => closedBy(null),
+      /^Not taken\. Someone closed this request at \S/u,
+      'takeClosed',
+    ],
+    [
+      'I’ll do it',
+      'Plan',
+      () => closedBy({ name: 'Ifeoma Owner', you: true }),
+      /^Not taken\. Ifeoma Owner closed this request at \S/u,
+      'takeClosed',
+    ],
+  ] as const;
+
+  it.each(REFUSALS)(
+    'focuses the notice of a refused %s in %s once, when the late re-read brings it',
+    async (action, view, after, notice, take?) => {
+      const reread = openIn(view);
+      await refused(action, take);
+      reread();
+      expect(screen.queryByText(notice)).toBeNull();
+
+      floor.read = after();
+      reread();
+      const shown = screen.getByText(notice).closest<HTMLElement>('.sr-notice');
+      expect(shown).not.toBeNull();
+      expect(document.activeElement).toBe(shown);
+
+      const close = within(panel()).getByRole('button', { name: 'Close' });
+      close.focus();
+      reread();
+      expect(document.activeElement).toBe(close);
+    },
+  );
+
+  it.each(REFUSALS)(
+    'leaves focus where the person moved it after a refused %s in %s',
+    async (action, view, after, notice, take?) => {
+      const reread = openIn(view);
+      await refused(action, take);
+      const close = within(panel()).getByRole('button', { name: 'Close' });
+      close.focus();
+
+      floor.read = after();
+      reread();
+      expect(screen.getByText(notice)).toBeTruthy();
+      expect(document.activeElement).toBe(close);
+
+      close.blur();
+      reread();
+      expect(document.activeElement).toBe(document.body);
+    },
+  );
+
+  it.each(REFUSALS)(
+    'keeps the panel closed and focus on its table after a refused %s in %s',
+    async (action, view, after, _notice, take?) => {
+      const reread = openIn(view);
+      await refused(action, take);
+      await press('Close');
+      expect(document.activeElement).toBe(opener());
+
+      floor.read = after();
+      reread();
+      expect(screen.queryByRole('heading', { level: 2, name: 'Table 2' })).toBeNull();
+      expect(document.activeElement).toBe(opener());
+    },
+  );
+
+  it.each([
+    ['Done', () => closedBy(kemi), NOT_CLOSED],
+    ['I’ll do it', takenByKemi, NOT_TAKEN],
+  ] as const)(
+    'focuses the notice of a refused %s when the re-read is already back',
+    async (action, after, notice) => {
+      const reread = openIn('Plan');
+      const answer = action === 'Done' ? 'notClosed' : 'notTaken';
+      const mock = action === 'Done' ? floor.finishRequest : floor.takeRequest;
+      let refuse = (_: string) => {};
+      mock.mockReturnValue(
+        new Promise<string>((resolve) => {
+          refuse = resolve;
+        }),
+      );
+      await press(action);
+      floor.read = after();
+      reread();
+      await act(async () => refuse(answer));
+
+      expect(document.activeElement).toBe(screen.getByText(notice).closest('.sr-notice'));
+    },
+  );
+
+  it('shows a take refused by a close under Closed at this table, with no button left', async () => {
+    const reread = openIn('Plan');
+    await refused('I’ll do it', 'takeClosed');
+    floor.read = closedBy(kemi);
+    reread();
+
+    const part = screen.getByRole('region', { name: 'Closed at this table' });
+    expect(within(part).getByText(TAKE_CLOSED)).toBeTruthy();
+    expect(within(panel()).queryByRole('button', { name: 'I’ll do it' })).toBeNull();
+  });
+
+  it('brings no notice back when a request somebody took first is closed later', async () => {
+    const reread = openIn('Plan');
+    await refused('I’ll do it');
+    floor.read = takenByKemi();
+    reread();
+    expect(screen.getByText(NOT_TAKEN)).toBeTruthy();
+
+    floor.read = takenThenClosed();
+    reread();
+    expect(document.querySelector('.sr-notice')).toBeNull();
+  });
+
+  it.each(['Done', 'I’ll do it'])('focuses the notice of a failed %s at once', async (action) => {
+    floor.finishRequest.mockResolvedValue('failed');
+    floor.takeRequest.mockResolvedValue('failed');
+    openIn('Plan');
+    await press(action);
+
+    expect(document.activeElement?.id).toBe('sr-notice-r1');
+  });
+
+  it('keeps the notice’s warning icon its own size, however long the words beside it (sc-215200)', () => {
+    expect(cssRule('.sr-notice > svg', ROOM_CSS)).toContain('flex: none;');
+  });
+
+  it('keeps the offline banner’s icon its own size too (sc-215200)', () => {
+    expect(cssRule('.rk-refused > svg', ROOM_CSS)).toContain('flex: none;');
+  });
 });
 
 describe('Service room, the Show switch in a narrow desk window (sc-159873, sc-160540)', () => {

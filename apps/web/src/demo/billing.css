@@ -210,6 +210,12 @@
   min-height: 24px;
 }
 
+.bl-demo-only button {
+  max-width: 100%;
+  text-align: start;
+  white-space: normal;
+}
+
 .bl-stand-in {
   padding: var(--spaceXxs) var(--spaceSm);
   border: var(--borderAdd);

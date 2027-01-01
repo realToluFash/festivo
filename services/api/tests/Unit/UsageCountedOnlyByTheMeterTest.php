@@ -28,8 +28,11 @@ final class UsageCountedOnlyByTheMeterTest extends TestCase
         '/src/Entity/AssistantInteraction.php',
         '/src/AI/InteractionRecorder.php',
         '/src/AI/InteractionEraser.php',
+        '/src/Domain/Organisation/Assistant/UnownedRecordRemover.php',
         // Reads whether an answer issued a call id, to trace a tool call to it (sc-79); it counts nothing.
         '/src/AI/Tool/CallTracer.php',
+        // Prices what Anthropic charges Soirely for a day's turns (sc-80909); it counts nothing against a plan.
+        '/src/AI/SpendChecker.php',
     ];
 
     #[Test]

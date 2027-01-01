@@ -64,6 +64,7 @@ import { stepOpeners } from '../kit/stepOpeners.ts';
 import { useReducedMotion } from '../reducedMotion.ts';
 import { tokens } from '../theme/tokens.ts';
 import { afterMount } from './afterMount.ts';
+import { focusAboveTabs } from './focusAboveTabs.ts';
 import { focusedField, watchCheckedField, watchFocusedField } from './focusedField.ts';
 import { fieldUnderToast, landingToastTop, watchLandingToastTop } from './landingToastTop.ts';
 import {
@@ -1058,10 +1059,12 @@ export function useScreenScrollView(
   top = 0,
   holdOfflineScroll = false,
   keepBandRoom = holdOfflineScroll,
+  scrollRef?: RefObject<ScrollViewInstance | null>,
 ) {
   const windowOrigin = useContext(Origin) - top;
   const origin = useRef(windowOrigin);
-  const scrollView = useRef<ScrollViewInstance>(null);
+  const ownScrollRef = useRef<ScrollViewInstance>(null);
+  const scrollView = scrollRef ?? ownScrollRef;
   const offset = useRef(0);
   const band = useBandHold(scrollView, holdOfflineScroll);
   const contentHeight = useRef(0);
@@ -1192,6 +1195,8 @@ export function ScrollColumn<Item>({
   children,
   style,
   contentContainerStyle,
+  hideScrollIndicator = false,
+  scrollRef,
   refreshControl,
   away = false,
   holdOfflineScroll = false,
@@ -1202,6 +1207,8 @@ export function ScrollColumn<Item>({
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
   contentContainerStyle?: StyleProp<ViewStyle>;
+  hideScrollIndicator?: boolean;
+  scrollRef?: RefObject<ScrollViewInstance | null> | undefined;
   refreshControl?: ReactElement<RefreshControlProps> | undefined;
   /** Out of the layout behind another column; back in, it shows where it was left. */
   away?: boolean;
@@ -1227,6 +1234,7 @@ export function ScrollColumn<Item>({
     0,
     holdsBand && pageInset == null,
     holdsBand && rows == null && pageInset == null,
+    scrollRef,
   );
   const docked = useContext(Dock)?.docked ?? false;
   const bandInset = band?.inset ?? 0;
@@ -1263,10 +1271,11 @@ export function ScrollColumn<Item>({
       if (anchorsRows) rowAnchor.onScrollBeginDrag();
       if (pageInset != null) pageAnchor.onScrollBeginDrag();
     },
+    onFocus: focusAboveTabs({ ...screenScroll, topInset: bandInset, bottomInset: underTabs }),
     style,
     refreshControl,
     keyboardShouldPersistTaps: 'handled' as const,
-    showsVerticalScrollIndicator: underTabs === 0,
+    showsVerticalScrollIndicator: !hideScrollIndicator && underTabs === 0,
     ...scrollInsets(LIFT, docked),
   };
   const tabsGap = underTabs > 0 && <View style={{ height: underTabs }} />;
@@ -1311,8 +1320,14 @@ export function ScrollColumn<Item>({
   }
 
   if (anchorsRows) {
-    const { paddingTop, gap, rowGap, ...column } = StyleSheet.flatten(contentContainerStyle) ?? {};
+    const { paddingTop, minHeight, gap, rowGap, ...column } =
+      StyleSheet.flatten(contentContainerStyle) ?? {};
     const top = typeof paddingTop === 'number' ? paddingTop : 0;
+    const heldHeight = rowAnchor.minHeight;
+    const minimum =
+      heldHeight != null && typeof minHeight === 'number'
+        ? Math.max(heldHeight, minHeight)
+        : (heldHeight ?? minHeight);
 
     return (
       <ScreenScroll.Provider value={screenScroll}>
@@ -1328,7 +1343,7 @@ export function ScrollColumn<Item>({
           contentContainerStyle={[
             styles.grow,
             column,
-            { paddingTop: top + bandInset, minHeight: rowAnchor.minHeight },
+            { paddingTop: top + bandInset, minHeight: minimum },
           ]}
         >
           <View collapsable={false} style={{ gap, rowGap }}>
@@ -1428,6 +1443,7 @@ export function bothRefs<T>(held: RefObject<T | null>, ref: Ref<T> | undefined):
  * over a full-bleed header — can say so. SafeAreaView is all or nothing.
  */
 export interface ScreenProps {
+  avoidKeyboard?: boolean;
   children: ReactNode;
   /** Scrolls by default. Off for a screen that owns its own scrolling. */
   scroll?: boolean;
@@ -1439,12 +1455,15 @@ export interface ScreenProps {
   refreshControl?: ReactElement<RefreshControlProps> | undefined;
   holdOfflineScroll?: boolean;
   holdOfflineAtTop?: boolean;
+  /** The content's top padding while the frame draws the Offline band over it, in place of `contentStyle`'s. */
+  topUnderBand?: number | undefined;
 }
 
 const ALL_EDGES = ['top', 'bottom', 'left', 'right'] as const;
 
 export function Screen({
   children,
+  avoidKeyboard = true,
   scroll = true,
   edges = ALL_EDGES,
   style,
@@ -1452,6 +1471,7 @@ export function Screen({
   refreshControl,
   holdOfflineScroll = false,
   holdOfflineAtTop = false,
+  topUnderBand,
 }: ScreenProps) {
   const insets = useSafeAreaInsets();
   const band = useContext(OfflineBandMeasure);
@@ -1479,7 +1499,14 @@ export function Screen({
   };
 
   const content = (
-    <View onLayout={onContentLayout} style={[styles.content, contentStyle]}>
+    <View
+      onLayout={onContentLayout}
+      style={[
+        styles.content,
+        contentStyle,
+        band?.drawn === true && topUnderBand != null && { paddingTop: topUnderBand },
+      ]}
+    >
       <HoldsTopControls value={bandInset == null ? topControls : anchor.topControls}>
         {children}
       </HoldsTopControls>
@@ -1517,16 +1544,16 @@ export function Screen({
       refreshControl={refreshControl}
       {...scrollInsets(LIFT, docked != null)}
     >
-      {bandInset == null ? (
-        <>
-          {content}
-          {tabsGap}
-        </>
-      ) : (
+      {holdOfflineScroll ? (
         <OfflineAnchoredPage inset={bandInset} onLayout={anchor.onRowsLayout}>
           {content}
           {tabsGap}
         </OfflineAnchoredPage>
+      ) : (
+        <>
+          {content}
+          {tabsGap}
+        </>
       )}
     </ScrollView>
   ) : (
@@ -1542,7 +1569,10 @@ export function Screen({
             onLayout={avoid}
             style={[
               styles.fill,
-              { paddingBottom: LIFT.avoid != null || docked != null ? keysCover : 0 },
+              {
+                paddingBottom:
+                  (avoidKeyboard && LIFT.avoid != null) || docked != null ? keysCover : 0,
+              },
             ]}
           >
             {body}

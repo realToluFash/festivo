@@ -153,8 +153,9 @@ function composer(held: Composed | null): ComposerLink & {
   open: ReturnType<typeof vi.fn>;
   replace: ReturnType<typeof vi.fn>;
   undo: ReturnType<typeof vi.fn>;
+  keep: ReturnType<typeof vi.fn>;
 } {
-  const link = { held, open: vi.fn(), replace: vi.fn(), undo: vi.fn() };
+  const link = { held, open: vi.fn(), replace: vi.fn(), undo: vi.fn(), keep: vi.fn() };
   shareComposer('e1', link);
 
   return link;
@@ -173,11 +174,14 @@ async function drafted(made: Spies) {
 }
 
 beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-10-28T12:00:00Z'));
   localStorage.clear();
   signedIn();
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   shareComposer('e1', null);
   takeWaiting('e1');
@@ -245,11 +249,12 @@ describe('drafting a message (sc-3994)', () => {
 
   it('keeps the person’s words with Keep mine, and records the draft discarded', async () => {
     const made = spies();
-    composer({ who: { kind: 'all' }, subject: 'Mine', message: '' });
+    const link = composer({ who: { kind: 'all' }, subject: 'Mine', message: '' });
     await open();
     await drafted(made);
 
     fireEvent.click(screen.getByRole('button', { name: 'Keep mine' }));
+    expect(link.keep).toHaveBeenCalledOnce();
     expect(
       await screen.findByText('Kept yours. The draft is gone, and nothing was sent.', {
         selector: 'span',

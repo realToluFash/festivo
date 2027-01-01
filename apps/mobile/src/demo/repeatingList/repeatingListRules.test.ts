@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  COMPANIONS_MOST,
   type Companion,
+  HOSTS_MOST,
+  type Keyed,
   added,
   blankNth,
   companionShown,
   companionsOf,
   dragTarget,
   draftOf,
+  hostRemovedLine,
   hostsOf,
   isSwipe,
   kindOf,
@@ -16,6 +20,7 @@ import {
   needsLine,
   nextKey,
   removedAt,
+  removedLine,
   settled,
   shiftOf,
   stateOf,
@@ -75,10 +80,38 @@ describe('the list draft', () => {
 
   it('keeps Undo across an add and a move, and ends it on a save', () => {
     const removed = removedAt(draftOf(hostsOf('many')), 0, 'Mrs Folake Adeyemi');
-    const later = movedTo(added(removed, { key: nextKey(removed), name: '' }), 0, 1);
+    const later = movedTo(added(removed, { key: nextKey(removed), name: '' }, 6), 0, 1);
 
     expect(later.removed).toEqual(removed.removed);
     expect(settled(later).removed).toBeNull();
+  });
+
+  it('ends Undo once an added item takes the last place, so the list never passes its limit', () => {
+    const removed = removedAt(draftOf(hostsOf('many')), 0, 'Mrs Folake Adeyemi');
+    const full = added(removed, { key: nextKey(removed), name: '' }, 3);
+
+    expect(full.items).toHaveLength(3);
+    expect(full.removed).toBeNull();
+    expect(undone(full).items).toHaveLength(3);
+  });
+
+  it('keeps Undo while a full list has a place left, and ends it with the last place', () => {
+    const lists: { items: readonly Keyed[]; most: number }[] = [
+      { items: hostsOf('full'), most: HOSTS_MOST },
+      { items: companionsOf('full'), most: COMPANIONS_MOST },
+    ];
+
+    for (const { items, most } of lists) {
+      expect(items).toHaveLength(most);
+      const two = removedAt(removedAt(draftOf(items), 0, 'first'), 0, 'second');
+      const below = added(two, { key: nextKey(two) }, most);
+      const full = added(below, { key: nextKey(below) }, most);
+
+      expect(below.removed).toEqual(two.removed);
+      expect(undone(below).items).toHaveLength(most);
+      expect(full.removed).toBeNull();
+      expect(undone(full).items).toHaveLength(most);
+    }
   });
 
   it('gives an added item a key no item and no removal has', () => {
@@ -163,10 +196,12 @@ describe('swiping', () => {
 });
 
 describe('the states and words', () => {
-  it('opens each list empty, with one item or with several', () => {
+  it('opens each list empty, with one item, with several or at its limit', () => {
     expect(hostsOf(stateOf('empty'))).toEqual([]);
     expect(companionsOf(stateOf('one'))).toHaveLength(1);
     expect(hostsOf(stateOf(undefined))).toHaveLength(3);
+    expect(hostsOf(stateOf('full'))).toHaveLength(HOSTS_MOST);
+    expect(companionsOf(stateOf('full'))).toHaveLength(COMPANIONS_MOST);
     expect(kindOf('companions')).toBe('companions');
     expect(kindOf('nonsense')).toBe('hosts');
   });
@@ -184,6 +219,26 @@ describe('the states and words', () => {
       'Nadia’s guest 2',
     );
   });
+
+  it('confirms a removal by the full name as entered, or by what was removed', () => {
+    expect(removedLine('hosts', ' Chief Emeka Okafor ')).toBe('Chief Emeka Okafor removed.');
+    expect(removedLine('companions', 'Kunle Bello')).toBe('Kunle Bello removed.');
+    expect(removedLine('hosts', ' ')).toBe('Host removed.');
+    expect(removedLine('companions', '')).toBe('Companion removed.');
+  });
+
+  it.each([
+    ['en', 'Chief Emeka Okafor removed.', 'Host removed.'],
+    ['es', 'Se ha quitado a Chief Emeka Okafor.', 'Se ha quitado un anfitrión.'],
+    ['fr', 'Vous avez retiré Chief Emeka Okafor.', 'Vous avez retiré un hôte.'],
+    ['pt', 'Removeu Chief Emeka Okafor.', 'Removeu um anfitrião.'],
+  ] as const)(
+    'says which host went, and that one with no name did: %s',
+    (language, named, blank) => {
+      expect(hostRemovedLine(language, ' Chief Emeka Okafor ')).toBe(named);
+      expect(hostRemovedLine(language, ' ')).toBe(blank);
+    },
+  );
 
   it('sums up needs on one line', () => {
     expect(needsLine({ key: 1, name: '', diet: [], note: '' })).toBe('None recorded');

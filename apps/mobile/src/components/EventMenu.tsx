@@ -13,14 +13,21 @@ import {
   menuCourseOf,
   waitingSplit,
 } from '@soirely/domain';
-import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  type Ref,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { AppState, RefreshControl, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { api } from '../api.ts';
 import { dateLocale, useShownLanguage } from '../i18n/index.ts';
 import { freshLine, headerClose, hostLine, openWords, picksAccess } from '../kit/menuPicksWords.ts';
-import { writeToShare } from '../kit/sharedFile.ts';
 import type { LayoutKind } from '../layout/classify.ts';
 import { Confirmed } from '../steps/Lines.tsx';
 import { tokens } from '../theme/tokens.ts';
@@ -35,7 +42,6 @@ import {
   ChooseButton,
   CourseCard,
   KitchenSheetPill,
-  SheetFailed,
   styles as parts,
   useAllergens,
 } from './MenuPicksParts.tsx';
@@ -46,13 +52,14 @@ import { Skeleton } from './Skeleton.tsx';
 import { Text, type TextHandle } from './Text.tsx';
 import { BodyTitle } from './Title.tsx';
 import { PAGE_TITLE, pageTitle } from './topTitle.ts';
+import { useWriteToThem } from './useWriteToThem.ts';
+import { WhoHasntHead } from './WhoHasntHead.tsx';
 
 /** Under 10 seconds, so counts move while the screen is open (sc-3914). */
 export const POLL_MS = 8000;
 // A pull's result waits until its bounce has settled: a layout change mid-bounce leaves the scroll view thinking it still moves, and it takes the next tap (sc-3914).
 const PULL_SHOWN_MS = 1000;
 
-const PDF = { mimeType: 'application/pdf', UTI: 'com.adobe.pdf' };
 const TITLE_ID = 'menu.title';
 const KITCHEN_SHEET_ID = 'menu.kitchenSheet.slot';
 
@@ -65,27 +72,39 @@ type Opened =
   | { kind: 'chooseFor'; personId: string; courseIds: string[]; given?: boolean }
   | { kind: 'chooseWho'; courseId: string; row: PicksRow };
 
-type Download = 'idle' | 'downloading' | 'failed';
-
-/** The event's Menu in the app (sc-3914): its picks as See picks counts them, Choose for them and Choose who gets it, the kitchen sheet to share; the menu itself is changed on the web. */
+/** The event's Menu in the app (sc-3914): its picks as See picks counts them, Choose for them and Choose who gets it, the way to its Kitchen sheet; the menu itself is changed on the web. */
 export function EventMenu({
   event,
   kind,
   titleRef,
   onGuests,
+  onKitchenSheet,
+  kitchenRef,
+  phase,
+  now,
+  onWrite,
+  returned,
+  onReturned,
   switched = null,
 }: {
   event: OrganisationEvent;
   kind: LayoutKind;
   titleRef: RefObject<TextHandle | null>;
   onGuests: () => void;
+  onKitchenSheet: () => void;
+  kitchenRef: Ref<ViewInstance>;
+  phase: OrganisationEvent['phase'];
+  now: Date;
+  /** Write to them (sc-216604): Messages' New message with these party leads chosen. */
+  onWrite: (guestIds: readonly string[]) => void;
+  returned: boolean;
+  onReturned: () => void;
   /** Now working in ‹name›. under the title, once a link from another organisation moved the account here (sc-133431). */
   switched?: ReactNode;
 }) {
   const { t } = useTranslation();
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [pulling, setPulling] = useState(false);
-  const [download, setDownload] = useState<Download>('idle');
   const [opened, setOpened] = useState<Opened | null>(null);
   const [said, setSaid] = useState<Said>([]);
   const opener = useRef<ViewInstance | null>(null);
@@ -146,17 +165,10 @@ export function EventMenu({
     read();
   };
 
-  const shareSheet = async (sendingSaid: () => Promise<void> = async () => {}) => {
-    setDownload('downloading');
-    try {
-      const { name, bytes } = await api.kitchenSheetPdf(event.id);
-      const file = await writeToShare(bytes, name ?? `${t('menuPicks.kitchenSheet')}.pdf`, PDF);
-      await sendingSaid();
-      setDownload('idle');
-      await file.hand();
-    } catch {
-      setDownload('failed');
-    }
+  const onSaved = (next: EventPicks, lines: Said) => {
+    drop();
+    setLoad((was) => (was.kind === 'loaded' ? { ...was, picks: next, stale: false } : was));
+    setSaid(lines);
   };
 
   const loaded = load.kind === 'loaded' ? load : null;
@@ -179,10 +191,7 @@ export function EventMenu({
       </View>
       {hasMenu && (
         <View nativeID={KITCHEN_SHEET_ID}>
-          <KitchenSheetPill
-            downloading={download === 'downloading'}
-            onPress={(sendingSaid) => void shareSheet(sendingSaid)}
-          />
+          <KitchenSheetPill ref={kitchenRef} onPress={onKitchenSheet} />
         </View>
       )}
     </View>
@@ -231,9 +240,14 @@ export function EventMenu({
         menu={load.menu}
         stale={load.stale}
         pulling={pulling}
-        download={download}
         said={said}
-        onRetrySheet={() => void shareSheet()}
+        phase={phase}
+        now={now}
+        onWrite={onWrite}
+        returned={returned}
+        onReturned={onReturned}
+        onPicks={(next) => onSaved(next, [])}
+        onStale={() => setLoad((was) => (was.kind === 'loaded' ? { ...was, stale: true } : was))}
         onGuests={onGuests}
         onOpen={(next, from) => {
           opener.current = from;
@@ -252,11 +266,6 @@ export function EventMenu({
     opened?.kind === 'chooseWho'
       ? picks?.courses.find((one) => one.id === opened.courseId)
       : undefined;
-  const onSaved = (next: EventPicks, lines: Said) => {
-    drop();
-    setLoad((was) => (was.kind === 'loaded' ? { ...was, picks: next, stale: false } : was));
-    setSaid(lines);
-  };
 
   return (
     <>
@@ -319,9 +328,14 @@ function Picks({
   menu,
   stale,
   pulling,
-  download,
   said,
-  onRetrySheet,
+  phase,
+  now,
+  onWrite,
+  returned,
+  onReturned,
+  onPicks,
+  onStale,
   onGuests,
   onOpen,
 }: {
@@ -331,9 +345,14 @@ function Picks({
   menu: Menu;
   stale: boolean;
   pulling: boolean;
-  download: Download;
   said: Said;
-  onRetrySheet: () => void;
+  phase: OrganisationEvent['phase'];
+  now: Date;
+  onWrite: (guestIds: readonly string[]) => void;
+  returned: boolean;
+  onReturned: () => void;
+  onPicks: (picks: EventPicks) => void;
+  onStale: () => void;
   onGuests: () => void;
   onOpen: (next: Opened, from: ViewInstance | null) => void;
 }) {
@@ -344,6 +363,14 @@ function Picks({
   const manage = access === 'manage';
   const names = access !== 'counts';
   const courseName = (id: string) => picks.courses.find((one) => one.id === id)?.name ?? '';
+  const write = useWriteToThem({
+    event: { ...event, phase },
+    now,
+    picks,
+    onPicks,
+    onStale,
+    onWrite,
+  });
   const close = headerClose(t, menu, event.timeZone, dateLocale());
   const figures = {
     answered: picks.answered,
@@ -373,12 +400,6 @@ function Picks({
           {freshLine(t, picks.updatedAt, false, dateLocale())}
         </Text>
       )}
-      {download === 'downloading' && (
-        <Text size={15} style={parts.secondary} testID="menu.downloading">
-          {t('menuPicks.downloadingLine')}
-        </Text>
-      )}
-      {download === 'failed' && <SheetFailed onRetry={onRetrySheet} />}
       {said.map((line) => (
         <Confirmed key={line} words={line} />
       ))}
@@ -495,7 +516,7 @@ function Picks({
   const waiting = !names ? null : (
     <>
       <Card testID="menu.whoHasnt">
-        <CardTitle words={t('menuPicks.whoHasnt')} />
+        <WhoHasntHead write={write} returned={returned} onReturned={onReturned} />
         {never.length > 0 && (
           <View style={styles.group} testID="menu.neverGiven">
             <View style={parts.markLine}>

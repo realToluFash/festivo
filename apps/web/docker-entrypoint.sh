@@ -32,8 +32,22 @@ APPLE_AUTHORIZE_URL="$(json_string SOIRELY_APPLE_AUTHORIZE_URL "${SOIRELY_APPLE_
 APPLE_CLIENT_ID="$(json_string SOIRELY_APPLE_CLIENT_ID "${SOIRELY_APPLE_CLIENT_ID:-}")"
 SCHEME="$(json_string SOIRELY_SCHEME "${SOIRELY_SCHEME:-}")"
 SUPPORT_ADDRESS="$(json_string SOIRELY_SUPPORT_EMAIL "${SOIRELY_SUPPORT_EMAIL:-support@soirely.com}")"
+PRIVACY_ADDRESS="$(json_string SOIRELY_PRIVACY_EMAIL "${SOIRELY_PRIVACY_EMAIL:-support@soirely.com}")"
 PADDLE_CLIENT_TOKEN="$(json_string SOIRELY_PADDLE_CLIENT_TOKEN "${SOIRELY_PADDLE_CLIENT_TOKEN:-}")"
 PADDLE_SCRIPT_URL="$(json_string SOIRELY_PADDLE_SCRIPT_URL "${SOIRELY_PADDLE_SCRIPT_URL:-}")"
+
+case "${PADDLE_REVIEW_PREVIEW:-0}" in
+    0) PREVIEW=false; PREVIEW_ROBOTS="" ;;
+    1) PREVIEW=true; PREVIEW_ROBOTS="noindex" ;;
+    *) echo "soirely: PADDLE_REVIEW_PREVIEW must be 0 or 1" >&2; exit 1 ;;
+esac
+
+cat > "${SOIRELY_PREVIEW_CONF_FILE:-/etc/nginx/conf.d/soirely-preview.conf}" <<CONF
+map \$sent_http_content_type \$soirely_preview_robots {
+    ~^text/html "${PREVIEW_ROBOTS}";
+    default "";
+}
+CONF
 
 ROOT="${SOIRELY_WEB_ROOT:-/usr/share/nginx/html}"
 TARGET="$ROOT/config.json"
@@ -43,6 +57,7 @@ cat > "$TARGET" <<JSON
   "apiBaseUrl": ${API_URL},
   "mercureUrl": ${MERCURE_URL},
   "environment": ${ENVIRONMENT},
+  "paddleReviewPreview": ${PREVIEW},
   "google": {
     "authorizeUrl": ${GOOGLE_AUTHORIZE_URL},
     "clientId": ${GOOGLE_CLIENT_ID}
@@ -53,6 +68,7 @@ cat > "$TARGET" <<JSON
   },
   "scheme": ${SCHEME},
   "supportAddress": ${SUPPORT_ADDRESS},
+  "privacyAddress": ${PRIVACY_ADDRESS},
   "paddleClientToken": ${PADDLE_CLIENT_TOKEN},
   "paddleScriptUrl": ${PADDLE_SCRIPT_URL}
 }
@@ -97,6 +113,8 @@ fi
 # iOS lets the app use this host's passkeys only when this file names the app
 # as <team id>.<bundle id> (sc-86888), and opens a door code's /d/ link in the
 # app only when applinks names the path (sc-72). Written only when configured.
+# "?" matches a slash too, so the exclusion keeps /d/in/12345 on the web, and it
+# comes first because the first match decides (sc-224301).
 if [ -n "${SOIRELY_APPLE_APP_ID:-}" ]; then
     mkdir -p "$WELL_KNOWN"
     APPLE_APP_ID="$(json_string SOIRELY_APPLE_APP_ID "$SOIRELY_APPLE_APP_ID")"
@@ -109,7 +127,7 @@ if [ -n "${SOIRELY_APPLE_APP_ID:-}" ]; then
     "details": [
       {
         "appIDs": [${APPLE_APP_ID}],
-        "components": [{ "/": "/d/*" }]
+        "components": [{ "/": "/d/*/*", "exclude": true }, { "/": "/d/????????" }]
       }
     ]
   }

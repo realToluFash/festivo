@@ -12,7 +12,7 @@ use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Uid\Uuid;
 
 /**
- * An event's replaceable no-sign-in link, one for each key of its purpose: a place for a room screen (sc-3897), an owner name for cues (sc-3896). Its token is never stored: the seed it is signed from is, with the token's SHA-256 to find the row by. A replaced link keeps its row, so its page can say it no longer works; each key has one link not yet replaced.
+ * An event's replaceable no-sign-in link, one for each key of its purpose: a place for a room screen (sc-3897), an owner name for cues (sc-3896), and only the empty one for the crew (sc-212706). Its token is never stored: the seed it is signed from is, with the token's SHA-256 to find the row by. A replaced link keeps its row, so its page can say it no longer works; each key has one link not yet replaced.
  */
 #[ORM\Entity]
 #[ORM\HasLifecycleCallbacks]
@@ -34,7 +34,7 @@ class EventLink
     #[ORM\Column(type: Types::STRING, length: 16, enumType: LinkPurpose::class)]
     private LinkPurpose $purpose;
 
-    /** A place as stored, empty for Main; or an owner name as OwnerName::keyOf makes it. */
+    /** A place as stored, empty for Main; an owner name as OwnerName::keyOf makes it; or empty for the crew. */
     #[ORM\Column(name: 'link_key', type: Types::STRING, length: 480)]
     private string $key;
 

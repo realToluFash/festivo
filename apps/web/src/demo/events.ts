@@ -1,3 +1,4 @@
+import { type HostCard, type HostCardState, HOST_CARD_STATES, copiedCard } from './hostCard.ts';
 import type { NeedsState } from './needsYou.ts';
 import type { WriteState } from './guestsWrite.ts';
 import { type ThankYouState, isCardState, isEndState } from './thankYou.ts';
@@ -14,6 +15,7 @@ import {
   eventPhase,
   eventsHome,
   calledOffDay,
+  currencyLabel,
   formatEventMoment,
   milestoneDistance,
   notThisYear,
@@ -55,26 +57,17 @@ export interface SampleEvent {
   currency: Currency;
   mesh: Mesh;
   photo: boolean;
+  /** sc-203585's cover, in that story's states alone; null once it has no photo. */
+  card?: HostCard | null;
 }
 
 export type Currency = 'GBP' | 'EUR' | 'USD' | 'CAD' | 'NGN' | 'GHS' | 'BRL' | 'MXN';
 
-export const CURRENCIES: Record<Currency, string> = {
-  GBP: 'Pound sterling',
-  EUR: 'Euro',
-  USD: 'US dollar',
-  CAD: 'Canadian dollar',
-  NGN: 'Nigerian naira',
-  GHS: 'Ghanaian cedi',
-  BRL: 'Brazilian real',
-  MXN: 'Mexican peso',
-};
+const CURRENCIES: readonly Currency[] = ['GBP', 'EUR', 'USD', 'CAD', 'NGN', 'GHS', 'BRL', 'MXN'];
 
-export const currencyLabel = (code: Currency): string => `${code} · ${CURRENCIES[code]}`;
-
-export const CURRENCY_CHOICES: readonly (readonly [Currency, string])[] = (
-  Object.keys(CURRENCIES) as Currency[]
-).map((code) => [code, currencyLabel(code)]);
+export const CURRENCY_CHOICES: readonly (readonly [Currency, string])[] = CURRENCIES.map(
+  (code) => [code, currencyLabel(code, 'en')] as const,
+).sort(([, one], [, other]) => one.localeCompare(other, 'en'));
 
 export const TYPE_WORDS: Record<EventType, string> = {
   wedding: 'Wedding',
@@ -457,6 +450,7 @@ export function keepCopy(of: SampleEvent, startsAt: string, withGuests = false):
     concludedAt: null,
     hosts: [],
   };
+  if (of.card !== undefined) copy.card = copiedCard(of.card) ?? null;
   if (withGuests) copy.guestsFrom = of.id;
   else delete copy.guestsFrom;
 
@@ -678,9 +672,8 @@ export const EVENT_WORDS = {
   yourPhoto: 'Your photo',
   coverLine: 'Soirely’s cover, in this event’s own colours. Add your own photo if you like.',
   upload: 'Upload a photo',
-  accepted: 'JPEG, PNG, WebP or HEIC, up to 15 MB, at least 1200 × 675 pixels.',
-  refusedDimensions:
-    'That photo is smaller than 1200 × 675 pixels, so it would look blurred. Choose a larger one.',
+  accepted:
+    'JPEG, PNG, WebP or HEIC, up to 15 MB. Photos smaller than 1200 × 675 pixels may look blurry.',
   refusedType: 'That file is not a photo we can use. Choose a JPEG, PNG, WebP or HEIC.',
   refusedSize: 'That photo is over 15 MB. Choose a smaller one.',
   uploadFailed: 'The photo did not upload. Try again.',
@@ -1301,6 +1294,7 @@ export type EditState =
   | 'coverPhotoUploading'
   | 'coverChangeRefused'
   | 'coverSaveRefused'
+  | HostCardState
   | 'replyBy'
   | 'replyByEmpty'
   | 'replyByError'
@@ -1409,6 +1403,16 @@ export const EVENT_STATES: Record<EventStateName, string> = {
   coverPhotoUploading: 'evt-wed-4',
   coverChangeRefused: 'evt-wed-4',
   coverSaveRefused: 'evt-wed-4',
+  wholeNone: 'evt-wed-4',
+  wholeWide: 'evt-wed-4',
+  wholeOff: 'evt-wed-4',
+  wholeOn: 'evt-wed-4',
+  wholeSmall: 'evt-wed-4',
+  wholeUploading: 'evt-wed-4',
+  wholePickRefused: 'evt-wed-4',
+  wholeSaveRefused: 'evt-wed-4',
+  wholeStale: 'evt-wed-4',
+  wholeStaleRow: 'evt-wed-4',
   replyBy: 'evt-wed-4',
   replyByEmpty: 'evt-draft-4',
   replyByError: 'evt-wed-4',
@@ -1558,6 +1562,15 @@ export function partOf(state: EventStateName | null): Part | null {
     case 'coverPhotoUploading':
     case 'coverChangeRefused':
     case 'coverSaveRefused':
+    case 'wholeNone':
+    case 'wholeWide':
+    case 'wholeOff':
+    case 'wholeOn':
+    case 'wholeSmall':
+    case 'wholeUploading':
+    case 'wholePickRefused':
+    case 'wholeSaveRefused':
+    case 'wholeStale':
       return 'cover';
     case 'replyBy':
     case 'replyByEmpty':
@@ -1733,6 +1746,10 @@ export const EVENTS_PAGES: readonly { name: string; states: readonly DemoLink[] 
         to: '/demo/events/new?state=zoneVenue',
         name: 'The venue’s zone in a spelling the list lacks: its city alone (sc-125903)',
       },
+      {
+        to: '/demo/events/new?state=zoneLong',
+        name: 'A long city in Time zone, whole at 320 px beside London in Filled (sc-220501)',
+      },
     ],
   },
   {
@@ -1866,6 +1883,16 @@ export const EVENTS_PAGES: readonly { name: string; states: readonly DemoLink[] 
       on('coverPhotoUploading', 'Cover, a new photo uploading over the photo'),
       on('coverChangeRefused', 'Cover, Change photo refused: the photo stays'),
       on('coverSaveRefused', 'Cover, the save refused by the server'),
+    ],
+  },
+  {
+    name: 'Cover, and whether guests can open the whole picture (sc-203585)',
+    states: [
+      ...(Object.keys(HOST_CARD_STATES) as HostCardState[]).map((state) =>
+        on(state, HOST_CARD_STATES[state]),
+      ),
+      { to: '/demo/events/new?state=whole', name: 'New event, the hosts’ card chosen' },
+      { to: '/demo/events/new?state=wholeSmall', name: 'New event, a small photo chosen' },
     ],
   },
   {

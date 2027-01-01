@@ -1,9 +1,11 @@
 import { ApiError, type TrySmsCheck } from '@soirely/api-client';
+import { smsDestinationRefusal } from '@soirely/domain';
 import { useEffect, useEffectEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
+import { currentLocale } from '../../../i18n/index.ts';
 import { offButton } from '../../../offButton.ts';
 import { useMessagesStop } from '../../../messagesStopped.ts';
 import { DeliveryMark } from './DeliveryMark.tsx';
@@ -22,6 +24,7 @@ export function TrySmsCard({
   onStopped,
   onCancel,
   onConflict,
+  onDestinationRefused,
 }: {
   event: { id: string; organisationId: string };
   messageId: string;
@@ -34,6 +37,7 @@ export function TrySmsCard({
   onStopped: () => void;
   onCancel: () => void;
   onConflict?: (() => void) | undefined;
+  onDestinationRefused: (words: string) => void;
 }) {
   const { t } = useTranslation();
   const halt = useMessagesStop();
@@ -41,7 +45,16 @@ export function TrySmsCard({
   const [sending, setSending] = useState(false);
   const [refused, setRefused] = useState(false);
   const [ask, setAsk] = useState(0);
+  function destinationRefused(error: unknown): boolean {
+    const refusal = smsDestinationRefusal(error, currentLocale());
+    if (refusal == null) return false;
+    const { key, ...values } = refusal;
+    onDestinationRefused(t(`eventMessages.${key}`, values));
+
+    return true;
+  }
   const checkConflict = useEffectEvent((error: unknown) => {
+    if (destinationRefused(error)) return true;
     if (onConflict == null || !(error instanceof ApiError) || error.status !== 409) return false;
     onConflict();
     return true;
@@ -106,6 +119,7 @@ export function TrySmsCard({
       .trySms(event.id, messageId, guestId, rates)
       .then(onSent, (error: unknown) => {
         if (halt.learn(error)) onStopped();
+        else if (destinationRefused(error)) return;
         else if (onConflict != null && error instanceof ApiError && error.status === 409)
           onConflict();
         else setRefused(true);

@@ -144,7 +144,11 @@ export function TeamTab({
     return (
       <ScrollView
         nativeID={cyclePageId}
-        contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 120 }]}
+        contentContainerStyle={[
+          styles.body,
+          phone && styles.bodyPhone,
+          { paddingBottom: insets.bottom + 120 },
+        ]}
       >
         <BackLink back={back} />
         <BodyTitle size={30} accessibilityRole="header">
@@ -716,7 +720,7 @@ function WarnLine({ words }: { words: string }) {
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: tokens.colorPage },
   body: { padding: tokens.spaceXl, gap: tokens.spaceLg },
-  bodyPhone: { padding: tokens.spaceLg },
+  bodyPhone: { paddingTop: tokens.spaceSm },
   accent: { color: tokens.colorAccentText },
   secondary: { color: tokens.colorInkSecondary },
   broken: { color: tokens.colorBrokenText },

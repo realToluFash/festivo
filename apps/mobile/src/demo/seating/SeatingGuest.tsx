@@ -6,8 +6,9 @@ import { tokens } from '../../theme/tokens.ts';
 import type { Shown as EventShown } from '../events/EventsModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
 import { BlockHead } from '../guests/GuestsParts.tsx';
-import { GUESTS, type SampleGuest } from '../guests/GuestsSample.ts';
+import type { SampleGuest } from '../guests/GuestsSample.ts';
 import { GuestsScreen } from '../guests/GuestsScreen.tsx';
+import type { Leave } from '../guests/HeldDraft.ts';
 import type { Action } from './SeatingActs.ts';
 import { type Seating, itemOf, seatOf, seatedId, sectionName, shapeWord } from './SeatingModel.ts';
 import { tile } from './SeatingSheets.tsx';
@@ -63,8 +64,8 @@ export function seatRow(m: Seating, go: Go, name: string) {
 }
 
 /** A guest's Seat card on a tablet (sc-145124): the Guests demo's block heading over the seat row. */
-function SeatCard({ m, go, name }: { m: Seating; go: Go; name: string }) {
-  const row = seatRow(m, go, name);
+function SeatCard({ m, go, name, leave }: { m: Seating; go: Go; name: string; leave: Leave }) {
+  const row = seatRow(m, (action) => leave(() => go(action)), name);
   if (row == null) return null;
   return (
     <View testID="seating.guest">
@@ -104,6 +105,7 @@ export function SeatingGuest({
       more={more}
       onMore={onMore}
       onArea={(area) => (area === 'seating' ? go({ type: 'closeGuest' }) : onArea(area))}
+      openArea="seating"
       badge={null}
       filterFrom={null}
       onWrite={() => onArea('messages')}
@@ -111,9 +113,7 @@ export function SeatingGuest({
       onRemind={onRemind}
       onMakeLive={() => undefined}
       openOn={open}
-      seats={Object.fromEntries(
-        GUESTS.map((g) => [g.key, <SeatCard key={g.key} m={m} go={go} name={g.name} />]),
-      )}
+      renderSeat={(guest, leave) => <SeatCard m={m} go={go} name={guest.name} leave={leave} />}
     />
   );
 }

@@ -510,7 +510,7 @@ function MovePanel({
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: tokens.colorPage },
   body: { padding: tokens.spaceXl, gap: tokens.spaceLg, paddingBottom: 96 },
-  bodyPhone: { padding: tokens.spaceLg, paddingBottom: 96 },
+  bodyPhone: { paddingTop: tokens.spaceSm },
   back: { minHeight: tokens.sizeHit, justifyContent: 'center', alignSelf: 'flex-start' },
   accent: { color: tokens.colorAccentText },
   secondary: { color: tokens.colorInkSecondary },

@@ -14,7 +14,9 @@ use Psl\Type;
 use Sentry\ClientBuilder;
 use Sentry\ClientInterface;
 use Sentry\Event;
+use Sentry\EventId;
 use Sentry\Severity;
+use Sentry\Transport\ResultStatus;
 use Sentry\Transport\TransportInterface;
 use Throwable;
 
@@ -61,6 +63,22 @@ final class SentryHandler extends AbstractHandler
         return false;
     }
 
+    public function sendOwnerAlert(string $message, string $eventId): bool
+    {
+        if ('' === $this->dsn) {
+            return false;
+        }
+
+        $event = Event::createEvent(new EventId(Str\replace($eventId, '-', '')));
+        $event->setMessage($message);
+        $event->setLevel(Severity::fatal());
+        $event->setFingerprint(['first-us-subscription-payment']);
+        $event->setEnvironment($this->environment);
+        $event->setTags(['container' => $this->container]);
+
+        return ResultStatus::success() === $this->clientBuilder()->getTransport()->send($event)->getStatus();
+    }
+
     /** The framework's critical lines quote the exception's text, which can hold a guest's data. */
     private static function withoutExceptionText(string $message, Throwable $exception): string
     {
@@ -93,30 +111,32 @@ final class SentryHandler extends AbstractHandler
 
     private function client(): ClientInterface
     {
-        if (null === $this->client) {
-            $builder = ClientBuilder::create([
-                'dsn' => $this->dsn,
-                'environment' => $this->environment,
-                'server_name' => $this->container,
-                'default_integrations' => false,
-                'integrations' => [],
-                'send_default_pii' => false,
-                'attach_stacktrace' => false,
-                'max_breadcrumbs' => 0,
-                'enable_logs' => false,
-                'enable_metrics' => false,
-                'traces_sample_rate' => null,
-                'profiles_sample_rate' => null,
-                'http_connect_timeout' => self::TIMEOUT_SECONDS,
-                'http_timeout' => self::TIMEOUT_SECONDS,
-                'before_send' => static fn (Event $event): Event => $event->setRequest([])->setUser(null)->setBreadcrumb([]),
-            ]);
-            if (null !== $this->transport) {
-                $builder->setTransport($this->transport);
-            }
-            $this->client = $builder->getClient();
+        return $this->client ??= $this->clientBuilder()->getClient();
+    }
+
+    private function clientBuilder(): ClientBuilder
+    {
+        $builder = ClientBuilder::create([
+            'dsn' => $this->dsn,
+            'environment' => $this->environment,
+            'server_name' => $this->container,
+            'default_integrations' => false,
+            'integrations' => [],
+            'send_default_pii' => false,
+            'attach_stacktrace' => false,
+            'max_breadcrumbs' => 0,
+            'enable_logs' => false,
+            'enable_metrics' => false,
+            'traces_sample_rate' => null,
+            'profiles_sample_rate' => null,
+            'http_connect_timeout' => self::TIMEOUT_SECONDS,
+            'http_timeout' => self::TIMEOUT_SECONDS,
+            'before_send' => static fn (Event $event): Event => $event->setRequest([])->setUser(null)->setBreadcrumb([]),
+        ]);
+        if (null !== $this->transport) {
+            $builder->setTransport($this->transport);
         }
 
-        return $this->client;
+        return $builder;
     }
 }

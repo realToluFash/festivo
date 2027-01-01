@@ -91,13 +91,13 @@ export function PrimaryButton({
       onBlur={onBlur}
       testID={testID}
     >
-      <Text
+      <GrownWords
         size={paired ? tokens.typeBodyPhone.size : CONTROL_TEXT_SIZE}
         weight="semibold"
         style={[styles.label, off ? styles.secondaryInk : styles.onAccent]}
       >
         {sending ?? label}
-      </Text>
+      </GrownWords>
     </PressFade>
   );
 }
@@ -253,6 +253,8 @@ export function QuietButton({
   off = false,
   inset = false,
   accessibilityLabel,
+  onFocus,
+  onBlur,
   ref,
   testID,
 }: {
@@ -262,6 +264,8 @@ export function QuietButton({
   accessibilityLabel?: string;
   /** Beside a pill, in a row: clear of it by its own padding, as a text action inside a notice is. */
   inset?: boolean;
+  onFocus?: () => void;
+  onBlur?: () => void;
   ref?: Ref<ViewInstance> | undefined;
   testID: string;
 }) {
@@ -274,7 +278,8 @@ export function QuietButton({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled: off }}
-      onFocus={controlTaken}
+      onFocus={controlTakenThen(onFocus)}
+      onBlur={onBlur}
       testID={testID}
     >
       <Text

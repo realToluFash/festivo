@@ -1,25 +1,20 @@
-import {
-  COVER_TYPES,
-  type CoverRefusal,
-  coverDimensionsRefusal,
-  coverFileRefusal,
-} from '@soirely/domain';
+import { COVER_TYPES, coverFileRefusal } from '@soirely/domain';
 import { useRef, useState } from 'react';
 
 import { EVENT_WORDS as W } from './events.ts';
 
 const COVER_ACCEPT = [...COVER_TYPES, '.heic', '.heif'].join(',');
-const PICK_REFUSED: Record<CoverRefusal, string> = {
-  type: W.refusedType,
-  size: W.refusedSize,
-  dimensions: W.refusedDimensions,
-};
 
-function sizeOf(file: File): Promise<{ width: number; height: number } | null> {
+interface Size {
+  width: number;
+  height: number;
+}
+
+function sizeOf(file: File): Promise<Size | null> {
   return new Promise((resolve) => {
     const url = URL.createObjectURL(file);
     const image = new Image();
-    const done = (size: { width: number; height: number } | null) => {
+    const done = (size: Size | null) => {
       URL.revokeObjectURL(url);
       resolve(size);
     };
@@ -30,8 +25,11 @@ function sizeOf(file: File): Promise<{ width: number; height: number } | null> {
   });
 }
 
-/** Upload's file chooser and its check of type, size and dimensions, so every cover picks a photo the same way. */
-export function useCoverPick(onChosen: (file: File) => void, refused: string | null = null) {
+/** Upload's file chooser and its check of type and size, so every cover picks a photo the same way; a small one is taken, and only said to look blurry (sc-203585). */
+export function useCoverPick(
+  onChosen: (file: File, size: Size | null, url: string | null) => void,
+  refused: string | null = null,
+) {
   const [refusal, setRefusal] = useState<string | null>(refused);
   const file = useRef<HTMLInputElement>(null);
 
@@ -40,11 +38,12 @@ export function useCoverPick(onChosen: (file: File) => void, refused: string | n
     if (file.current != null) file.current.value = '';
     if (one == null) return;
 
-    const refusing = coverFileRefusal(one) ?? coverDimensionsRefusal(await sizeOf(one));
-    if (refusing != null) return setRefusal(PICK_REFUSED[refusing]);
+    const refusing = coverFileRefusal(one);
+    if (refusing != null) return setRefusal(refusing === 'size' ? W.refusedSize : W.refusedType);
 
+    const size = await sizeOf(one);
     setRefusal(null);
-    onChosen(one);
+    onChosen(one, size, size == null ? null : URL.createObjectURL(one));
   };
 
   const input = (

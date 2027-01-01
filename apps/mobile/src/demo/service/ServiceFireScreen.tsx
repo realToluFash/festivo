@@ -18,7 +18,7 @@ import {
 } from '../../components/Buttons.tsx';
 import { RadioMark } from '../../components/RadioMark.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
-import { Sheet } from '../../components/Sheet.tsx';
+import { SHEET_GRABBER_STRIP, Sheet, SheetScrollView } from '../../components/Sheet.tsx';
 import { Text } from '../../components/Text.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { useLayout } from '../../layout/useLayout.ts';
@@ -30,7 +30,6 @@ import { FitTabBar } from '../undoDock/UndoDock.tsx';
 import { type ServiceTab, undoScale } from '../undoDock/undoDockRules.ts';
 import { PATHS, Strip, shared } from './HowItsGoingParts.tsx';
 import {
-  COURSES,
   ENDED_LINE,
   EVENT,
   type FireState,
@@ -38,7 +37,6 @@ import {
   NO_MENU_LINE,
   RUN_COURSE,
   RUN_ITEM,
-  SECTIONS,
   type Scope,
   THRESHOLD_MAX,
   THRESHOLD_MIN,
@@ -87,6 +85,7 @@ import {
   tableLine,
   threshold,
   toggle,
+  outOfDemo,
 } from './ServiceFireModel.ts';
 
 const FLAME = [
@@ -120,7 +119,8 @@ type Apply = (next: FireState, focus?: Focus) => void;
 
 function ServiceFire({ start }: { start: ReturnType<typeof fireStateOf> }) {
   const insets = useSafeAreaInsets();
-  const wide = useLayout().kind === 'tabletLandscape';
+  const kind = useLayout().kind;
+  const wide = kind === 'tabletLandscape';
   const scale = undoScale('device', useWindowDimensions().fontScale);
   const [s, setS] = useState<FireState>(() => seed(start));
   const [said, setSaid] = useState(0);
@@ -163,7 +163,7 @@ function ServiceFire({ start }: { start: ReturnType<typeof fireStateOf> }) {
 
   return (
     <View style={[styles.page, { paddingTop: insets.top }]}>
-      <ScrollView contentContainerStyle={styles.body}>
+      <ScrollView contentContainerStyle={[styles.body, kind === 'phone' && styles.bodyPhone]}>
         <Pressable
           onPress={goBack}
           accessibilityRole="button"
@@ -589,7 +589,7 @@ function Cue({
   );
 }
 
-function FireSheet({
+export function FireSheet({
   s,
   apply,
   opener,
@@ -604,7 +604,7 @@ function FireSheet({
   const phone = useLayout().kind === 'phone';
   const firstRef = useRef<ViewInstance | null>(null);
   const [focusFirst, setFocusFirst] = useState(0);
-  const scopes: Scope[] = ['all', ...SECTIONS, 'choose'];
+  const scopes: Scope[] = ['all', ...s.meal.sections, 'choose'];
   const first = firstTickable(s);
 
   useEffect(() => {
@@ -621,15 +621,21 @@ function FireSheet({
       testID="fire.sheet"
     >
       {f != null && (
-        <View style={[styles.sheet, phone && styles.sheetUnderGrabber]}>
+        <SheetScrollView
+          holdsHeading
+          style={styles.sheetScroll}
+          contentContainerStyle={[styles.sheet, phone && styles.sheetUnderGrabber]}
+          bounces={false}
+          testID="fire.sheet.scroll"
+        >
           <Text size={22} weight="bold" accessibilityRole="header">
-            {`Fire ${courseWord(f.course)}`}
+            {`Fire ${courseWord(f.course, s.meal)}`}
           </Text>
           <Text size={14} weight="semibold">
             Course
           </Text>
           <View accessibilityRole="radiogroup" style={styles.options}>
-            {COURSES.map((name, i) => (
+            {s.meal.courses.map((name, i) => (
               <Option
                 key={name}
                 on={f.course === i}
@@ -670,10 +676,11 @@ function FireSheet({
                   {NOTHING_TICKED}
                 </Text>
               )}
-              {[...SECTIONS.map((id) => `Section ${id}`), 'In no section'].map((group) => {
+              {[...s.meal.sections.map((id) => `Section ${id}`), 'In no section'].map((group) => {
                 const list = s.tables.filter((t) =>
                   group === 'In no section' ? t.section == null : `Section ${t.section}` === group,
                 );
+                if (list.length === 0) return null;
                 return (
                   <View key={group} style={styles.group}>
                     <Text size={13} weight="semibold" style={shared.secondary}>
@@ -730,7 +737,7 @@ function FireSheet({
           <View style={styles.sheetActions}>
             <PrimaryButton
               label={fireLabel(s, f)}
-              off={!s.online}
+              off={!s.online || outOfDemo(s, f.course)}
               onPress={() => {
                 const next = pressFire(s);
                 if (next.fire?.error === true) {
@@ -747,7 +754,7 @@ function FireSheet({
               testID="fire.cancel"
             />
           </View>
-        </View>
+        </SheetScrollView>
       )}
     </Sheet>
   );
@@ -855,6 +862,7 @@ const PHASE = StyleSheet.create({
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: tokens.colorPage },
   body: { padding: tokens.spaceLg, gap: tokens.spaceMd, paddingBottom: tokens.spaceXl },
+  bodyPhone: { paddingTop: tokens.spaceSm, paddingHorizontal: tokens.spaceXl },
   back: { minHeight: tokens.sizeHit, justifyContent: 'center', alignSelf: 'flex-start' },
   header: { gap: tokens.spaceSm },
   bar: { gap: tokens.spaceSm, paddingTop: tokens.spaceXs },
@@ -928,8 +936,9 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorAccentTint,
   },
   cueActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceSm },
+  sheetScroll: { flexShrink: 1 },
   sheet: { gap: tokens.spaceSm, padding: tokens.spaceXxl },
-  sheetUnderGrabber: { paddingTop: 27 },
+  sheetUnderGrabber: { paddingTop: 27 - SHEET_GRABBER_STRIP },
   options: { gap: tokens.spaceXs },
   option: {
     flexDirection: 'row',

@@ -56,6 +56,8 @@ import {
   windowOf,
 } from './shifts.ts';
 import { STATIONS_EVENT } from './stations.ts';
+import { HoursLink, StaffingErased } from './StaffingErased.tsx';
+import { ERASED_CLOCK, STAFF_ERASED } from './staffingErased.ts';
 import { PanelFoot, PanelTop, Select, StaffTabs } from './Stations.tsx';
 import { useSwitcherStart } from './switcher.ts';
 import './guests.css';
@@ -96,7 +98,7 @@ function JobsAt({ id, raw }: { id: string | undefined; raw: string | null }) {
           <EventSidebar
             event={event}
             area="staff"
-            now={clockOfKitchen()}
+            now={first.erased ? ERASED_CLOCK : clockOfKitchen()}
             tell={tell}
             inert={covered}
             waiting={waitingLine(keptInbox())}
@@ -338,10 +340,10 @@ function JobsView({ first, event, tell }: { first: JobsStart; event: SampleEvent
         <header className="gs-top">
           <div className="mn-head">
             <h1 className="gs-title">{RW.title}</h1>
-            <p className="mn-sub">{RW.sub}</p>
+            {!first.erased && <p className="mn-sub">{RW.sub}</p>}
           </div>
         </header>
-        <StaffTabs on={JW.tab} eventId={event.id} tell={tell} />
+        <StaffTabs on={JW.tab} eventId={event.id} tell={tell} erased={first.erased} />
         {!manage && (
           <p className="mn-lock">
             <Glyph name="lock" size={16} weight={2.2} />
@@ -358,7 +360,13 @@ function JobsView({ first, event, tell }: { first: JobsStart; event: SampleEvent
         </p>
         <div className="mn-split">
           <div className="mn-list">
-            <CoverageCard plan={plan} coverage={coverage} view={view} onView={setView} />
+            {first.erased ? (
+              <StaffingErased>
+                <HoursLink />
+              </StaffingErased>
+            ) : (
+              <CoverageCard plan={plan} coverage={coverage} view={view} onView={setView} />
+            )}
             {plan.cant != null && <CantDemo plan={plan} onPlan={setPlan} />}
             <section className="sn-card" aria-labelledby="js-jobs">
               <div className="sn-card-top">
@@ -438,6 +446,7 @@ function JobsView({ first, event, tell }: { first: JobsStart; event: SampleEvent
                               plan={plan}
                               shift={shift}
                               manage={manage}
+                              erased={first.erased}
                               lit={panelShift?.id === shift.id}
                               onAssign={() => open({ kind: 'assign', shift: shift.id })}
                               onTimes={() => open({ kind: 'editShift', shift: shift.id })}
@@ -471,6 +480,7 @@ function JobsView({ first, event, tell }: { first: JobsStart; event: SampleEvent
                 <RemoveJob
                   plan={plan}
                   jobId={panel.job}
+                  erased={first.erased}
                   onKeep={() => close(backOf(panel))}
                   onRemove={() => confirmRemove(panel.job)}
                 />
@@ -488,6 +498,7 @@ function JobsView({ first, event, tell }: { first: JobsStart; event: SampleEvent
                     setServer(null);
                     setShiftDraft({ ...shiftDraft, ...next });
                   }}
+                  erased={first.erased}
                   onDrop={(person) => drop(shiftOf((panel as { shift: string }).shift), person)}
                   onSave={saveShift}
                   onCancel={() => close(backOf(panel))}
@@ -730,6 +741,7 @@ function ShiftRow({
   plan,
   shift,
   manage,
+  erased,
   lit,
   onAssign,
   onTimes,
@@ -738,6 +750,7 @@ function ShiftRow({
   plan: Plan;
   shift: Shift;
   manage: boolean;
+  erased: boolean;
   lit: boolean;
   onAssign: () => void;
   onTimes: () => void;
@@ -752,7 +765,11 @@ function ShiftRow({
         <p className="js-shift-times" id={`js-shift-${shift.id}`} tabIndex={-1}>
           {rangeOf(plan, shift.start, shift.end)}
         </p>
-        <p className="mn-sub">{JW.filled(shift.people.length, shift.needed)}</p>
+        <p className="mn-sub">
+          {erased
+            ? STAFF_ERASED.needed(shift.needed)
+            : JW.filled(shift.people.length, shift.needed)}
+        </p>
         {manage && (
           <div className="js-job-acts">
             <button
@@ -764,7 +781,7 @@ function ShiftRow({
             >
               {JW.editTimes}
             </button>
-            {!full && (
+            {!full && !erased && (
               <button
                 type="button"
                 className="desk-text"
@@ -778,7 +795,7 @@ function ShiftRow({
           </div>
         )}
       </div>
-      <Places plan={plan} shift={shift} manage={manage} onDrop={onDrop} />
+      {!erased && <Places plan={plan} shift={shift} manage={manage} onDrop={onDrop} />}
       {full && manage && <p className="mn-quiet js-full">{JW.full}</p>}
     </li>
   );
@@ -860,11 +877,13 @@ function JobForm({
 function RemoveJob({
   plan,
   jobId,
+  erased,
   onKeep,
   onRemove,
 }: {
   plan: Plan;
   jobId: string;
+  erased: boolean;
   onKeep: () => void;
   onRemove: () => void;
 }) {
@@ -894,7 +913,7 @@ function RemoveJob({
                 <li key={one.id}>{JW.editShift(name, rangeOf(plan, one.start, one.end))}</li>
               ))}
             </ul>
-            <p className="mn-quiet">{JW.removeAskSub}</p>
+            <p className="mn-quiet">{erased ? JW.removeAskErased : JW.removeAskSub}</p>
           </>
         )}
       </div>
@@ -926,6 +945,7 @@ function ShiftForm({
   overlap,
   server,
   onChange,
+  erased,
   onDrop,
   onSave,
   onCancel,
@@ -937,6 +957,7 @@ function ShiftForm({
   overlap: string | null;
   server: number | null;
   onChange: (next: Partial<ShiftDraft>) => void;
+  erased: boolean;
   onDrop: (person: string) => void;
   onSave: () => void;
   onCancel: () => void;
@@ -963,7 +984,7 @@ function ShiftForm({
         />
       )}
       <div className="mn-panel-body">
-        {shift != null && (
+        {shift != null && !erased && (
           <div className="js-on-shift">
             <p className="desk-label">{JW.onShift(onIt)}</p>
             <Places plan={plan} shift={shift} manage onDrop={onDrop} />
@@ -1038,7 +1059,7 @@ function ShiftForm({
             <Wrong id={`${SHIFT_IDS.needed}-error`}>{problems.needed}</Wrong>
           )}
           <p id={`${SHIFT_IDS.needed}-help`} className="desk-help">
-            {shift == null ? JW.neededHelp : JW.neededHelpEdit}
+            {shift == null || erased ? JW.neededHelp : JW.neededHelpEdit}
           </p>
         </div>
       </div>

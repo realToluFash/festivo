@@ -39,6 +39,16 @@ describe('support billing (sc-3952)', () => {
     });
   });
 
+  it.each(['free', 'solo', 'agency', 'enterprise'])('reads a subscription on %s', (plan) => {
+    expect(asSupportSubscription({ ...(cards.subscription as object), plan }).plan).toBe(plan);
+  });
+
+  it('refuses a subscription on a plan it does not know', () => {
+    expect(() =>
+      asSupportSubscription({ ...(cards.subscription as object), plan: 'platinum' }),
+    ).toThrow(/SupportBillingController/);
+  });
+
   it('reads where the organisation stands on its Enterprise trial (sc-147457)', () => {
     expect(asSupportSubscription(cards.subscription).trial).toEqual({
       state: 'paid',

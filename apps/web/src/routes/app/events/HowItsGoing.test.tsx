@@ -148,12 +148,51 @@ describe('How it’s going (sc-34107)', () => {
   it('lists the sections in the API’s order, nobody on it first, with each waiter’s line', () => {
     show();
 
-    expect(screen.getByText('Section C · Nobody on it')).toBeTruthy();
+    expect(screen.getByText('Section C')).toBeTruthy();
     expect(screen.getByText('Nobody on it', { selector: '.hg-chip' })).toBeTruthy();
     expect(screen.getAllByText('C', { selector: '.hg-tile' })).toHaveLength(1);
     expect(screen.getByText('Section A · 2 people')).toBeTruthy();
     expect(screen.getByText('1 left each')).toBeTruthy();
     expect(screen.getByText('Kunle Ajayi · Table 9 · 2 plates · Checked')).toBeTruthy();
+    expect(screen.getByText('Bisi Lawal · No tray')).toBeTruthy();
+  });
+
+  it('leaves out a section’s counts while nobody is due there, and keeps its name, people and order (sc-223966)', () => {
+    const [c, a] = going().sections;
+    const words = () =>
+      [...document.querySelectorAll('.hg-section')].map((row) => [
+        row.querySelector('.hg-title')?.textContent,
+        row.querySelector('.hg-meta')?.textContent ?? null,
+        row.querySelector('.hg-left')?.textContent ?? null,
+      ]);
+    const showing = (sections: HowItsGoingRead['sections']) => {
+      read.now = { ...going(), sections };
+
+      return <HowItsGoing eventId="e1" online onGoToTable={vi.fn()} onChoose={vi.fn()} />;
+    };
+    const quiet = { due: 0, served: 0, toServe: 0, behind: false };
+
+    const { rerender } = render(
+      showing([
+        { ...c!, due: 8, served: 0 },
+        { ...a!, due: 8, served: 8, leftEach: 0 },
+      ]),
+    );
+    expect(words()).toEqual([
+      ['Section CNobody on itBehind', '0 of 8', null],
+      ['Section A · 2 people', '8 of 8', '0 left each'],
+    ]);
+
+    rerender(
+      showing([
+        { ...c!, ...quiet },
+        { ...a!, ...quiet, leftEach: 0 },
+      ]),
+    );
+    expect(words()).toEqual([
+      ['Section CNobody on it', null, null],
+      ['Section A · 2 people', null, null],
+    ]);
     expect(screen.getByText('Bisi Lawal · No tray')).toBeTruthy();
   });
 
@@ -189,6 +228,19 @@ describe('How it’s going (sc-34107)', () => {
     expect(within(alerts[1]!).queryByRole('button')).toBeNull();
     fireEvent.click(within(alerts[2]!).getByRole('button', { name: 'Go to table' }));
     expect(onGoToTable).toHaveBeenCalledWith(expect.objectContaining({ table: 'table:12' }));
+  });
+
+  it('names nobody in a paused alert once the waiter is erased, and keeps the table and who paused it', () => {
+    const now = going();
+    read.now = {
+      ...now,
+      alerts: now.alerts.map((one) => (one.kind === 'paused' ? { ...one, waiter: null } : one)),
+    };
+    show();
+    const alerts = within(screen.getByRole('region', { name: 'Alerts' }));
+
+    expect(alerts.getByText('The tray is paused')).toBeTruthy();
+    expect(alerts.getByText('Table 9 · paused by Ifeoma Nduka')).toBeTruthy();
   });
 
   it('pauses a tray at once, with its waiter and every plate on it as the lead saw them', async () => {
@@ -392,7 +444,11 @@ describe('How it’s going (sc-34107)', () => {
         online
         onGoToTable={vi.fn()}
         onChoose={vi.fn()}
-        queue={{ selected: 'a', sections: ['a', 'c'], onSelect, panel: <p>The queue</p> }}
+        queue={{
+          selected: 'a',
+          onSelect,
+          renderPanel: () => <p>The queue</p>,
+        }}
       />,
     );
 
@@ -509,6 +565,14 @@ it('uses secondary small text for service metadata (sc-59384)', () => {
   expect(metadata).toContain('font: var(--typeSmall);');
 });
 
+describe('How it’s going, a refused request’s notice (sc-215200)', () => {
+  it('keeps the icon its own size, however long the words beside it', () => {
+    expect(cssRule('.hg-refused > svg', stylesheet(import.meta.dirname, 'going.css'))).toContain(
+      'flex: none;',
+    );
+  });
+});
+
 describe('How it’s going in a narrow desk window (sc-156471)', () => {
   const sheet = stylesheet(import.meta.dirname, 'going.css');
   const narrow = mediaBlock('(40rem < width <= 60rem)', sheet);
@@ -527,7 +591,11 @@ describe('How it’s going in a narrow desk window (sc-156471)', () => {
         online
         onGoToTable={vi.fn()}
         onChoose={vi.fn()}
-        queue={{ sections: ['a'], selected: 'a', onSelect: vi.fn(), panel: <p>Panel</p> }}
+        queue={{
+          selected: 'a',
+          onSelect: vi.fn(),
+          renderPanel: () => <p>Panel</p>,
+        }}
       />,
     );
     const cards = [...container.querySelector('.hg-grid')!.children].map(
@@ -570,6 +638,13 @@ describe('How it’s going at 320 px, after Show this page anyway (sc-160540)', 
     expect(cssRule('.sf.desk-page', at320)).toContain('padding: var(--spaceXl) 0 48px;');
     expect(cssRule('.sf .ev-crumb ol', at320)).toContain('flex-wrap: wrap;');
     expect(cssRule('.sf .ev-crumb-name', at320)).toContain('white-space: normal;');
+  });
+
+  it('keeps the trail inside the page: a name breaks only where a line cannot hold it, and a link’s box is its words’ width (sc-219607)', () => {
+    expect(cssRule('.sf .ev-crumb-name', at320)).toContain('overflow: visible;');
+    expect(cssRule('.sf .ev-crumb-name', at320)).toContain('overflow-wrap: anywhere;');
+    expect(cssRule('.sf .ev-crumb a', at320)).toContain('margin-inline: 0;');
+    expect(cssRule('.sf .ev-crumb a', at320)).toContain('padding-inline: 0;');
   });
 
   it('stands in one column, each card the page’s width', () => {

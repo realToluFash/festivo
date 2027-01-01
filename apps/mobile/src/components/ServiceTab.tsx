@@ -30,11 +30,19 @@ import {
   useState,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
+import {
+  Pressable,
+  ScrollView,
+  type ScrollViewInstance,
+  StyleSheet,
+  View,
+  type ViewInstance,
+} from 'react-native';
 
 import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
 import { blockName } from '../kit/blockName.ts';
+import { serviceClock } from '../kit/serviceClock.ts';
 import { useServiceRoom } from '../kit/useServiceRoom.ts';
 import { roomShape } from '../kit/serviceUpright.ts';
 import { useLayout } from '../layout/useLayout.ts';
@@ -48,6 +56,7 @@ import { Glyph } from './Glyph.tsx';
 import { RadioMark } from './RadioMark.tsx';
 import { SETTLED_MS } from './Screen.tsx';
 import { useReadOut } from './ReadOut.tsx';
+import { openerIntoSight } from './intoView.ts';
 import { SHEET_GRABBER_STRIP, Sheet, SheetScrollView } from './Sheet.tsx';
 import { Text } from './Text.tsx';
 import { BodyTitle } from './Title.tsx';
@@ -71,16 +80,8 @@ interface Refusal {
   line: string;
 }
 
-function clock(at: string): string {
-  return new Intl.DateTimeFormat(dateLocale(), {
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).format(new Date(at));
-}
-
 function slot(at: string): { time: string; context?: 'hour1' } {
-  const time = clock(at);
+  const time = serviceClock(at, dateLocale());
 
   return { time, ...hourContext(time) };
 }
@@ -179,7 +180,7 @@ export function BackLink({ back, ref }: { back: BackTo; ref?: Ref<ViewInstance> 
       style={styles.back}
       testID="service.back"
     >
-      <View style={styles.wrap}>
+      <View style={styles.backTo}>
         {back.from != null && (
           <Text size={15} weight="semibold" style={styles.accent} importantForAccessibility="no">
             ‹
@@ -232,6 +233,9 @@ function Room({
   const [say, setSay] = useState<{ words: string; n: number } | null>(null);
   const [queueSheet, setQueueSheet] = useState<string | null>(null);
   const queueOpener = useRef<ViewInstance | null>(null);
+  const roomScroll = useRef<ScrollViewInstance | null>(null);
+  const roomOffset = useRef(0);
+  const roomOrigin = useRef(0);
   const [offlineTried, setOfflineTried] = useState(false);
   const [thresholdsOpen, setThresholdsOpen] = useState(false);
   const [now, setNow] = useState(() => new Date());
@@ -306,6 +310,14 @@ function Room({
   const offlineLine = t(
     room.phase === 'notStarted' ? 'service.run.offlineBefore' : 'service.run.offline',
   );
+
+  function closeQueue(): void {
+    setQueueSheet(null);
+    openerIntoSight(
+      { ref: roomScroll, offset: roomOffset, origin: roomOrigin },
+      queueOpener.current,
+    );
+  }
 
   function tryOffline(): boolean {
     if (online) return false;
@@ -573,45 +585,54 @@ function Room({
         />
       ) : (
         <ScrollView
+          ref={roomScroll}
+          onScroll={(event) => {
+            roomOffset.current = event.nativeEvent.contentOffset.y;
+          }}
+          scrollEventThrottle={16}
           contentContainerStyle={contentStyle}
           removeClippedSubviews={false}
           testID="service.room"
         >
           {top}
-          {manage && room.phase === 'on' && (
+          {manage && (
             <ServiceGoing
               eventId={eventId}
               freshness={freshness}
               wide={false}
+              started={room.phase === 'on'}
               onGoToTable={(alert) => onGoToTable(alert.table)}
               onTeam={onTeam}
               queue={{
-                selected: null,
+                selected: queueSheet,
                 onSelect: (section, row) => {
                   queueOpener.current = row;
                   setQueueSheet(section);
                 },
-                panel: (
+                onRow: (section, row) => {
+                  if (section === queueSheet) queueOpener.current = row;
+                },
+                renderPanel: (withList) => (
                   <ServiceQueue
                     eventId={eventId}
                     manage={manage}
                     online={online}
                     layout="phone"
-                    picked={{
-                      section: queueSheet,
-                      sheet: {
-                        open: queueSheet != null,
-                        onClose: () => setQueueSheet(null),
-                        opener: queueOpener,
-                      },
+                    section={queueSheet}
+                    onSection={(section, row) => {
+                      queueOpener.current = row;
+                      setQueueSheet(section);
+                    }}
+                    withList={withList}
+                    sheet={{
+                      open: queueSheet != null,
+                      onClose: closeQueue,
+                      opener: queueOpener,
                     }}
                   />
                 ),
               }}
             />
-          )}
-          {manage && room.phase !== 'on' && (
-            <ServiceQueue eventId={eventId} manage={manage} online={online} layout="phone" />
           )}
         </ScrollView>
       )}
@@ -1329,6 +1350,7 @@ const styles = StyleSheet.create({
   secondary: { color: tokens.colorInkSecondary },
   accent: { color: tokens.colorAccentText },
   back: { minHeight: tokens.sizeHit, justifyContent: 'center', alignSelf: 'flex-start' },
+  backTo: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXxs },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceXs },
   body: { paddingTop: tokens.spaceSm, gap: tokens.spaceMd, paddingBottom: tokens.spaceXl },
   header: { gap: tokens.spaceSm },

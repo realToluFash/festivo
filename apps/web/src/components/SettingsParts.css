@@ -106,6 +106,14 @@
   line-height: 1.1;
 }
 
+/* The same rule as the demo's deskReflow.css; the pages that fit a phone keep the size phoneFit.css gives them, and Vendors the desk's. */
+@media (width <= 40rem) {
+  .shell:not(.fits-phone) .desk-title:not(.vd-desk *) {
+    font: var(--typeTitlePhone);
+    hyphens: auto;
+  }
+}
+
 .desk-top.is-end {
   justify-content: flex-end;
 }
@@ -339,6 +347,11 @@
 
 .desk-card.is-column .desk-said-lines {
   gap: 9px;
+}
+
+/* Empty, the box stays to take focus after a change, so only its gap goes (sc-225807). */
+.desk-card.is-person .desk-said-lines:empty {
+  margin-top: calc(-1 * var(--spaceLg));
 }
 
 .desk-card :is(.desk-says, .desk-said-lines):focus {
@@ -1028,7 +1041,7 @@
   flex-direction: column;
   width: var(--deskDialog);
   max-width: calc(100vw - 2 * var(--spaceXl));
-  max-height: calc(100vh - 2 * var(--space6xl));
+  max-height: calc(100dvh - 2 * var(--space6xl));
   overflow: hidden;
   border: 1px solid var(--colorBorder);
   border-radius: var(--space3xl);
@@ -1114,7 +1127,7 @@
   gap: var(--spaceSm);
   width: var(--deskAsk);
   max-width: calc(100vw - 2 * var(--spaceXl));
-  max-height: calc(100vh - 2 * var(--space6xl));
+  max-height: calc(100dvh - 2 * var(--space6xl));
   overflow-y: auto;
   padding: var(--space3xl) var(--space3xl) var(--spaceLg);
   border-radius: var(--space3xl);

@@ -13,6 +13,7 @@ use App\Domain\Billing\Meter\UsageMeter;
 use App\Domain\Messaging\Audience\GuestAudienceResolver;
 use App\Domain\Messaging\ChangeNotices\ChangeLine;
 use App\Domain\Messaging\ChangeNotices\ChangeNoticeWording;
+use App\Domain\Messaging\ChangeNotices\ToldDetails;
 use App\Domain\Messaging\ChangeNotices\UntoldChanges;
 use App\Domain\Messaging\EventGate;
 use App\Domain\Messaging\Interfaces\BeforeYouComeNoticeInterface;
@@ -113,6 +114,7 @@ final readonly class GuestMessageSender
         private MessagesStop $messagesStop,
         private ReminderTextsInterface $reminderTexts,
         private ReminderWhatsAppInterface $reminderWhatsApp,
+        private GuestMessageAttempts $guestMessageAttempts,
     ) {
     }
 
@@ -295,8 +297,8 @@ final readonly class GuestMessageSender
         $id = Uuid::fromString($messageId);
         $scheduled = $this->notificationScheduler->scheduleFannedOut(GuestMessageNotice::NAME, $messageId, $audience, ['message' => $id->toRfc4122(), ...SmsMeteredUse::payload($rates)], $event, $plan->emails(), $plan->texts(), $plan->whatsApp());
         $this->connection->executeStatement(
-            'UPDATE guest_messages SET scheduled_notification_id = :scheduled, went_at = :now, went_check = :check, went_to = :to WHERE id = :id',
-            ['scheduled' => $scheduled->toRfc4122(), 'now' => $now, 'check' => Json\encode(self::checkOf($plan)), 'to' => self::wentTo($plan), 'id' => $messageId],
+            'UPDATE guest_messages SET scheduled_notification_id = :scheduled, went_at = :now, went_check = :check, went_to = :to, event_days = :days WHERE id = :id',
+            ['scheduled' => $scheduled->toRfc4122(), 'now' => $now, 'check' => Json\encode(self::checkOf($plan)), 'to' => self::wentTo($plan), 'days' => self::eventDays($event), 'id' => $messageId],
             ['now' => Types::DATETIME_IMMUTABLE],
         );
         $by = Type\nullable(Type\string())->coerce($row['created_by_id']);
@@ -369,6 +371,14 @@ final readonly class GuestMessageSender
             'whatsAppHeld' => $plan->whatsAppHeld(),
             'credits' => $plan->credits(),
         ];
+    }
+
+    /** What {date} reads on the guests' pages from now on, whatever becomes of the event's dates (sc-220073). */
+    private static function eventDays(Event $event): string
+    {
+        $told = ToldDetails::of($event);
+
+        return Json\encode(['firstDay' => $told->firstDay, 'lastDay' => $told->lastDay, 'timeZone' => $event->getTimeZone()]);
     }
 
     private static function wentTo(GuestMessagePlan $plan): string
@@ -456,6 +466,10 @@ final readonly class GuestMessageSender
     private function insert(Event $event, User $by, string $choice, array $guestIds, array $conditions, array $channels, array $dropped, ?string $subject, string $message, Uuid $id, ?GuestMessage $conversation, ?string $idempotencyKey, string $fingerprint, GuestMessageKind $kind, bool $again, array $rates, ?array $approvals, ?array $changeDetails, bool $remindersBySms, bool $remindersByWhatsApp): GuestMessageSent
     {
         return $this->connection->transactional(function () use ($event, $by, $choice, $guestIds, $conditions, $channels, $dropped, $subject, $message, $id, $conversation, $idempotencyKey, $fingerprint, $kind, $again, $rates, $approvals, $changeDetails, $remindersBySms, $remindersByWhatsApp): GuestMessageSent {
+            if (null !== $idempotencyKey) {
+                $this->guestMessageAttempts->requireOpen($event, $by, $idempotencyKey);
+            }
+
             $changeLines = self::changeLines($changeDetails);
             $plan = $this->plan($event, $choice, $guestIds, $conditions, $channels, $dropped, $kind, $again, $rates, $approvals, atOnce: GuestMessageKind::Change === $kind ? ChangeLine::atOnce($changeLines, $event, $this->clock->now()) : [], changeLines: $changeLines, followUp: null !== $conversation);
             $this->assertReachable($plan, $kind);
@@ -484,6 +498,7 @@ final readonly class GuestMessageSender
                 'went_at' => $now,
                 'went_check' => Json\encode(self::checkOf($plan)),
                 'went_to' => self::wentTo($plan),
+                'event_days' => self::eventDays($event),
                 'kind' => $kind->value,
                 'again' => $again,
                 'reminders_by_sms' => $remindersBySms,
@@ -524,6 +539,10 @@ final readonly class GuestMessageSender
     private function insertDue(Event $event, User $by, string $choice, array $guestIds, array $conditions, array $channels, array $dropped, ?string $subject, string $message, Uuid $id, ?GuestMessage $conversation, ?string $idempotencyKey, string $fingerprint, string $goes, ?DateTimeImmutable $at, GuestMessageKind $kind, bool $again, ?DateTimeImmutable $pressedAt, array $rates, ?array $approvals, bool $remindersBySms, bool $remindersByWhatsApp): GuestMessageSent
     {
         return $this->connection->transactional(function () use ($event, $by, $choice, $guestIds, $conditions, $channels, $dropped, $subject, $message, $id, $conversation, $idempotencyKey, $fingerprint, $goes, $at, $kind, $again, $pressedAt, $rates, $approvals, $remindersBySms, $remindersByWhatsApp): GuestMessageSent {
+            if (null !== $idempotencyKey) {
+                $this->guestMessageAttempts->requireOpen($event, $by, $idempotencyKey);
+            }
+
             $this->assertReachable($this->plan($event, $choice, $guestIds, $conditions, $channels, $dropped, $kind, $again, $rates, $approvals, followUp: null !== $conversation), $kind);
             $now = $this->clock->now();
             $dueAt = GuestMessage::LATER === $goes && null !== $at ? $at : self::unshownUntil($now, $pressedAt);

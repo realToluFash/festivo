@@ -59,6 +59,16 @@ describe('door staff check guests in from a browser (sc-28230)', () => {
     expect(screen.getByRole('button', { name: `Arrived: ${ADAEZE}` })).toBeDefined();
   });
 
+  it('shows the row’s buttons in French, after the name in the page', SLOW, async () => {
+    await open('/demo/check-in?state=arrived&lang=fr');
+
+    const undo = screen.getByRole('button', { name: `Annuler l’arrivée, ${ADAEZE}` });
+    const name = screen.getByText(ADAEZE);
+
+    expect(undo.textContent).toBe('Annuler l’arrivée');
+    expect(name.compareDocumentPosition(undo)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
   it('offers a walk-in when nobody matches, and checks the name first', SLOW, async () => {
     await open('/demo/check-in?state=no_match');
 
@@ -102,6 +112,35 @@ describe('door staff check guests in from a browser (sc-28230)', () => {
     fireEvent.click(screen.getByRole('switch', { name: 'Demo: the connection is back' }));
     expect(screen.queryByText('Offline · as of 19:45')).toBeNull();
     expect(screen.getByText('Arrived at 19:46 · Samuel Okafor')).toBeDefined();
+  });
+
+  it(
+    'says it is offline in French, with the words before Try again (sc-222104)',
+    SLOW,
+    async () => {
+      await open('/demo/check-in?state=offline&lang=fr');
+
+      const said = screen.getByText(/19:45/, { selector: '.offline-band-words span' });
+      const retry = screen.getByRole('button', { name: 'Réessayer' });
+
+      expect(said.textContent).toContain('Hors ligne');
+      expect(said.compareDocumentPosition(retry)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      fireEvent.click(retry);
+      expect(said.textContent).toContain('19:45');
+    },
+  );
+
+  it('clears the search once, and the next name goes in the field (sc-222106)', SLOW, async () => {
+    await open('/demo/check-in?state=companions');
+    const search = screen.getByLabelText('Search by name');
+
+    fireEvent.change(search, { target: { value: 'Nobody Here' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+
+    expect((search as HTMLInputElement).value).toBe('');
+    expect(document.activeElement).toBe(search);
+    expect(screen.queryByRole('button', { name: 'Clear search' })).toBeNull();
+    expect(screen.getAllByText(/^Guest of /).length).toBeGreaterThan(0);
   });
 
   it('adds no walk-in while offline, and the sheet says so', SLOW, async () => {
@@ -174,6 +213,33 @@ describe('door staff check guests in from a browser (sc-28230)', () => {
     await open('/demo/check-in?state=ended');
     expect(screen.queryByText('This event has ended.')).toBeNull();
   });
+
+  it(
+    'shows the erased as Erased guest with their arrivals, and clears a search back to them (sc-212911)',
+    SLOW,
+    async () => {
+      await open('/demo/check-in?state=mixed_erased');
+
+      expect(screen.getAllByText('Erased guest')).toHaveLength(3);
+      expect(screen.getByText('Walk-in')).toBeDefined();
+      expect(screen.getByText('Arrived at 19:38 · Samuel Okafor')).toBeDefined();
+      expect(screen.getByText('4 of 7 arrived')).toBeDefined();
+      expect(screen.queryByRole('button', { name: /Erased guest/ })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Undo arrival: Tunde Bakare' })).toBeDefined();
+
+      fireEvent.change(screen.getByLabelText('Search by name'), { target: { value: 'Adewale' } });
+      expect(screen.getByText('Nobody on the list matches “Adewale”.')).toBeDefined();
+      fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+      expect(screen.getAllByText('Erased guest')).toHaveLength(3);
+      cleanup();
+
+      await open('/demo/check-in?state=all_erased');
+      expect(screen.getAllByText('Erased guest')).toHaveLength(15);
+      expect(screen.getByText('Arrived at 19:38')).toBeDefined();
+      expect(screen.getByText('4 of 7 arrived')).toBeDefined();
+      expect(screen.queryByRole('button', { name: /arriv/i })).toBeNull();
+    },
+  );
 
   it('names nothing when not signed in, and offers a door code', SLOW, async () => {
     await open('/demo/check-in?state=not_signed_in');

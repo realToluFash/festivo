@@ -1,7 +1,9 @@
 import type { ExpoConfig } from 'expo/config';
 
 import { withAuthenticatorQueried } from './plugins/withAuthenticatorQueried.ts';
+import { withDoorLinkBeforeAndroid12 } from './plugins/withDoorLinkBeforeAndroid12.ts';
 import { withFontScaleKept } from './plugins/withFontScaleKept.ts';
+import { withPredictiveBackOnAndroid17 } from './plugins/withPredictiveBackOnAndroid17.ts';
 import { withScheme } from './src/theme/tokens.ts';
 
 // icon.png and splash-icon.png are drawn on the base, so the native shell keeps it under every scheme.
@@ -47,15 +49,27 @@ const associatedDomains = [
   ...(relyingParty == null ? [] : [`webcredentials:${relyingParty}`]),
 ];
 
+const doorLinks =
+  webLink == null
+    ? []
+    : [
+        // Android 11 and earlier skip pathAdvancedPattern, and a filter left with no path claims the whole host.
+        // This one keeps a path there; no code has a U. withDoorLinkBeforeAndroid12 opens their links.
+        { scheme: 'https', host: webLink.host, path: '/d/UUUUUUUU' },
+        { scheme: 'https', host: webLink.host, pathAdvancedPattern: '/d/[^/]{8}' },
+      ];
+
 const verifiedLinks = [
   ...(appleAppLink == null
     ? []
-    : [{ scheme: 'https', host: appleAppLink.host, pathPrefix: appleAppLink.pathname }]),
+    : [[{ scheme: 'https', host: appleAppLink.host, pathPrefix: appleAppLink.pathname }]]),
   ...(googleAppLink == null
     ? []
-    : [{ scheme: 'https', host: googleAppLink.host, pathPrefix: googleAppLink.pathname }]),
-  ...(webLink == null ? [] : [{ scheme: 'https', host: webLink.host, pathPrefix: '/d/' }]),
+    : [[{ scheme: 'https', host: googleAppLink.host, pathPrefix: googleAppLink.pathname }]]),
+  ...(doorLinks.length === 0 ? [] : [doorLinks]),
 ];
+
+const cameraPermission = 'Soirely uses the camera to scan the codes guests show at the door.';
 
 const config: ExpoConfig = {
   name: 'Soirely',
@@ -109,10 +123,10 @@ const config: ExpoConfig = {
       ? {}
       : {
           // One filter each: Android crosses every host in a filter with every path in it.
-          intentFilters: verifiedLinks.map((link) => ({
+          intentFilters: verifiedLinks.map((data) => ({
             action: 'VIEW',
             autoVerify: true,
-            data: [link],
+            data,
             category: ['BROWSABLE', 'DEFAULT'],
           })),
         }),
@@ -142,15 +156,16 @@ const config: ExpoConfig = {
     [
       'expo-camera',
       {
-        cameraPermission: 'Soirely uses the camera to scan the codes guests show at the door.',
+        cameraPermission,
         microphonePermission: false,
         recordAudioAndroid: false,
       },
     ],
     // The system's photo picker needs no library access, so nothing asks for it.
+    // A false cameraPermission here strips the camera from the whole Android app, the door scanner included (sc-223730).
     [
       'expo-image-picker',
-      { photosPermission: false, cameraPermission: false, microphonePermission: false },
+      { photosPermission: false, cameraPermission, microphonePermission: false },
     ],
     [
       'expo-splash-screen',
@@ -173,6 +188,7 @@ const config: ExpoConfig = {
     apiUrl: process.env.EXPO_PUBLIC_API_URL,
     webUrl: process.env.EXPO_PUBLIC_WEB_URL,
     environment: process.env.EXPO_PUBLIC_ENVIRONMENT ?? 'development',
+    privacyEmail: process.env.EXPO_PUBLIC_PRIVACY_EMAIL,
     mercureUrl: process.env.EXPO_PUBLIC_MERCURE_URL,
     // Google's endpoints and the iOS client's id; absent, src/config.ts uses the local sandbox.
     googleAuthorizeUrl: process.env.EXPO_PUBLIC_GOOGLE_AUTHORIZE_URL,
@@ -193,4 +209,7 @@ const config: ExpoConfig = {
   },
 };
 
-export default withAuthenticatorQueried(withFontScaleKept(config));
+export default withDoorLinkBeforeAndroid12(
+  withPredictiveBackOnAndroid17(withAuthenticatorQueried(withFontScaleKept(config))),
+  webLink?.host,
+);

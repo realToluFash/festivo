@@ -10,6 +10,11 @@
   padding: var(--spaceXxl) var(--spaceLg);
 }
 
+:where(.sb-page) button {
+  border: 0;
+  background: none;
+}
+
 .sb-top {
   display: flex;
   flex-direction: column;
@@ -44,8 +49,8 @@
 
 .sb-title {
   margin: 0;
-  font: var(--typeTitleFrame);
-  letter-spacing: var(--typeTitleFrameTracking);
+  font: 700 18px/1.25 var(--fontFamily);
+  letter-spacing: -0.01em;
 }
 
 .sb-sub {
@@ -69,12 +74,15 @@
   list-style: none;
 }
 
+:where(.sb-row) {
+  padding: var(--spaceXs) 0;
+}
+
 .sb-row {
   display: grid;
   align-items: center;
   gap: var(--spaceXs) var(--spaceMd);
   min-height: var(--sizeHit);
-  padding: var(--spaceXs) 0;
   border-top: 1px solid var(--colorBorder);
   font: var(--typeBody);
 }

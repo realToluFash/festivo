@@ -1,10 +1,10 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
-import { cssRule, stylesheet } from '../test-styles.ts';
+import { cssRule, mediaBlock, stylesheet } from '../test-styles.ts';
 
 const tested = config();
 const SLOW = { timeout: 20000 };
@@ -857,4 +857,263 @@ describe('Undo after a move that kept times, and the order held (sc-3894)', () =
       'Photos',
     ]);
   });
+});
+
+const SHEET = stylesheet(import.meta.dirname, 'schedule.css');
+
+describe('The item table at 320 px (sc-216033)', () => {
+  const words = {
+    'es-ES': ['Inicio', 'Elemento', 'Hora fija', 'Visible para los invitados', 'Terminado'],
+    'fr-FR': ['Début', 'Élément', 'Heure fixe', 'Visible par les invités', 'Terminé'],
+    'pt-BR': ['Início', 'Item', 'Hora fixa', 'Visível para os convidados', 'Concluído'],
+  };
+
+  it.each(Object.entries(words))(
+    'reads its headings, pills and marks in %s',
+    SLOW,
+    async (locale, all) => {
+      await open('narrowNight', `&locale=${locale}`);
+      const table = screen.getByRole('table');
+      for (const word of all) expect(within(table).getAllByText(word)).not.toHaveLength(0);
+    },
+  );
+
+  it('gives a Move button to every row, and none to a reader', SLOW, async () => {
+    await open('narrow');
+    expect(document.querySelectorAll('.ro-grip')).toHaveLength(5);
+    cleanup();
+    await open('narrowReadOnly');
+    expect(document.querySelectorAll('.ro-grip')).toHaveLength(0);
+  });
+
+  it('marks only the start after midnight as the next day’s', SLOW, async () => {
+    await open('narrow');
+    const marked = [...document.querySelectorAll('.is-next-day')];
+    expect(marked.map((one) => one.textContent)).toEqual(['Sat 00:30']);
+  });
+
+  const folded = mediaBlock(
+    '(width <= 720px)',
+    SHEET.slice(SHEET.lastIndexOf('@media (width <= 720px)')),
+  );
+  const small = mediaBlock('(width <= 24rem)', SHEET);
+
+  it('wraps a pill between words, and takes the columns beside Item from a word’s cap', () => {
+    expect(cssRule('.ro-pill', folded)).toContain('white-space: normal');
+    const cap = cssRule('.ro-fit', folded);
+    expect(cap).toMatch(/--roWordCap: [^;]*var\(--roStarts\)[^;]*var\(--roHandle\)/u);
+    expect(cssRule('.ro-fit:has(.ro-handle)', folded)).toContain('--roHandle: calc(');
+    expect(cssRule('.ro-fit:has(.is-next-day)', folded)).toContain('--roStarts: 92px');
+  });
+
+  it('stands a weekday above its time, and the night’s words under their mark, under 24rem', () => {
+    expect(cssRule('.ro-table td.ro-starts', small)).toContain('white-space: normal');
+    expect(cssRule('.ro-fit:has(.is-next-day)', small)).toContain('--roStarts: 72px');
+    expect(cssRule('.ro-mark', small)).toContain('flex-direction: column');
+    expect(cssRule('.ro-fit:has(.ro-mark) .ro-table .ro-starts', small)).toContain('width: 56px');
+    expect(cssRule('.ro-fit:has(.ro-mark)', small)).toContain('--roStarts: 56px');
+  });
+});
+
+const PHONE = mediaBlock(
+  '(width <= 40rem)',
+  SHEET.slice(SHEET.lastIndexOf('@media (width <= 40rem)')),
+);
+
+describe('Long rows inside the card from 641 to 720 px (sc-220062)', () => {
+  it.each([
+    ['es-ES', 'Mover'],
+    ['fr-FR', 'Déplacer'],
+    ['pt-BR', 'Mover'],
+  ])('writes Move in %s, and leaves it out for a reader', SLOW, async (locale, move) => {
+    await open('card', `&locale=${locale}`);
+    expect([...document.querySelectorAll('.ro-grip-word')].map((one) => one.textContent)).toEqual([
+      move,
+      move,
+      move,
+      move,
+    ]);
+    cleanup();
+    await open('cardReadOnly', `&locale=${locale}`);
+    expect(document.querySelectorAll('.ro-table tbody tr')).toHaveLength(4);
+    expect(document.querySelectorAll('.ro-grip')).toHaveLength(0);
+  });
+
+  it.each([
+    ['en-GB', 'Course · Dessert'],
+    ['es-ES', 'Pase · Dessert'],
+    ['fr-FR', 'Service · Dessert'],
+    ['pt-BR', 'Serviço · Dessert'],
+  ])('writes the course tag in %s as the product does', SLOW, async (locale, tag) => {
+    await open('card', `&locale=${locale}`);
+    expect(screen.getByText(tag)).toBeDefined();
+  });
+
+  it('takes Move’s word from a pill’s cap, and only its button at 40rem', () => {
+    const folded = mediaBlock(
+      '(width <= 720px)',
+      SHEET.slice(SHEET.lastIndexOf('@media (width <= 720px)')),
+    );
+    expect(cssRule('.ro-fit:has(.ro-handle)', folded)).toContain('var(--roGrip)');
+    expect(cssRule('.ro-fit', folded)).toContain('--roGrip: 94px');
+    expect(cssRule('.ro-fit', PHONE)).toContain('--roGrip: var(--sizeHit)');
+  });
+
+  it('tightens Move up to 41rem only, in a card with a course and Move, and leaves the lit row’s bar clear', () => {
+    const tight = mediaBlock('(40rem < width <= 41rem)', SHEET);
+    expect(cssRule('.ro-fit:has(.ro-course):has(.ro-grip)', tight)).toContain('--roGrip: 83px');
+    expect(cssRule('.ro-fit:has(.ro-course):has(.ro-grip) .ro-handle', tight)).toContain(
+      'padding-left: 3px',
+    );
+    expect(cssRule('.ro-table tr.is-lit td:first-child', SHEET)).toContain('inset 3px 0 0');
+  });
+
+  it('keeps Move’s focus ring within the 3px beside it, up to 41rem (sc-223248)', () => {
+    const tight = mediaBlock('(40rem < width <= 41rem)', SHEET);
+    const ring = cssRule('.ro-fit:has(.ro-course):has(.ro-grip) .ro-grip', tight);
+    expect(ring).toMatch(/--deskRing:\s*0 0 0 2px var\(--colorAccent\),\s*0 0 0 3px /u);
+  });
+
+  it('leaves a card with a course and no Move as it was, up to 41rem', () => {
+    const tight = mediaBlock('(40rem < width <= 41rem)', SHEET);
+    const cards = tight.match(/\.ro-fit[^\s{]*/gu) ?? [];
+    expect(cards).toHaveLength(3);
+    for (const card of cards) expect(card).toContain(':has(.ro-grip)');
+  });
+});
+
+describe('Long rows inside the card from 721 to 1022 px (sc-221811)', () => {
+  it.each([
+    ['es-ES', 'Duración', 'Responsable', 'Mover Doors open'],
+    ['fr-FR', 'Durée', 'Responsable', 'Déplacer Doors open'],
+    ['pt-BR', 'Duração', 'Responsável', 'Mover Doors open'],
+  ])('heads the columns and names Move in %s', SLOW, async (locale, lasts, owner, move) => {
+    await open('card', `&locale=${locale}`);
+    expect(screen.getByRole('columnheader', { name: lasts })).toBeDefined();
+    expect(screen.getByRole('columnheader', { name: owner })).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: move }));
+    expect(screen.getByRole('dialog')).toBeDefined();
+  });
+
+  const RANGE = '@media (720px < width <= 1022px)';
+  const wide = mediaBlock('(720px < width <= 1022px)', SHEET.slice(SHEET.lastIndexOf(RANGE)));
+
+  it('shares what the other columns leave between a course and an owner, never more', () => {
+    const share = (rule: string) => Number(/var\(--roShared\) \* ([\d.]+)/u.exec(rule)?.[1]);
+    expect(
+      share(cssRule('.ro-table', wide)) + share(cssRule('.ro-table .ro-owner', wide)),
+    ).toBeCloseTo(1);
+    expect(cssRule('.ro-table', wide)).toContain('var(--roHandle)');
+  });
+
+  it('folds a card under 35rem as at 720 px, by the card’s width', () => {
+    const folded = wide.slice(wide.indexOf('@container (width < 35rem)'));
+    expect(cssRule('.ro-table .ro-wide', folded)).toContain('display: none');
+    expect(cssRule('.ro-under', folded)).toContain('display: block');
+  });
+});
+
+describe('Five French rows inside the card from 1023 to 1100 px (sc-224581, sc-225354)', () => {
+  const HELD = '.ro-fit:has(.is-next-day):has(.ro-grip) .ro-course';
+
+  it(
+    'shortens the course only with Move and a next-day start, and only in that range',
+    SLOW,
+    async () => {
+      expect(cssRule(HELD, mediaBlock('(1022px < width <= 1100px)', SHEET))).toContain(
+        'min(18rem, calc(100cqw - 25rem))',
+      );
+      await open('narrow', '&locale=fr-FR');
+      expect(document.querySelectorAll(HELD)).toHaveLength(1);
+      expect(screen.getByRole('columnheader', { name: 'Responsable' })).toBeDefined();
+      cleanup();
+      await open('narrowReadOnly', '&locale=fr-FR');
+      expect(document.querySelectorAll('.ro-course')).toHaveLength(1);
+      expect(document.querySelectorAll(HELD)).toHaveLength(0);
+      cleanup();
+      await open('card', '&locale=fr-FR');
+      expect(document.querySelectorAll(HELD)).toHaveLength(0);
+    },
+  );
+});
+
+describe('The running night’s rows inside the card from 1023 to 1100 px (sc-224983)', () => {
+  const HELD = '.ro-fit:has(.ro-mark) .ro-course';
+
+  it('ends the course sooner in that range', () => {
+    expect(cssRule(HELD, mediaBlock('(1022px < width <= 1100px)', SHEET))).toContain(
+      'min(18rem, calc(100cqw - 25rem))',
+    );
+  });
+
+  it.each([
+    ['narrowNight', 1],
+    ['narrow', 0],
+    ['narrowReadOnly', 0],
+  ])('reaches the course in %s: %i', SLOW, async (state, held) => {
+    await open(state, '&locale=fr-FR');
+    expect(document.querySelectorAll('.ro-course')).toHaveLength(1);
+    expect(document.querySelectorAll(HELD)).toHaveLength(held);
+  });
+});
+
+describe('The running day’s trail and switch at 320 px (sc-220063)', () => {
+  it.each([
+    ['en-GB', 'Events', 'Schedule', 'Run of show'],
+    ['es-ES', 'Eventos', 'Programa', 'Escaleta'],
+    ['fr-FR', 'Événements', 'Programme', 'Déroulé'],
+    ['pt-BR', 'Eventos', 'Programa', 'Alinhamento'],
+  ])(
+    'shows both in %s, and the switch goes there and back',
+    SLOW,
+    async (locale, events, title, run) => {
+      await open('narrowNight', `&locale=${locale}`);
+      const shown = () => document.querySelector('.nt-switch [aria-current="page"]')?.textContent;
+      const crumb = document.querySelector('.ev-crumb') as HTMLElement;
+      expect(within(crumb).getByRole('link', { name: events })).toBeDefined();
+      expect(crumb.querySelector('[aria-current="page"]')?.textContent).toBe(title);
+      expect(shown()).toBe(title);
+      fireEvent.click(screen.getByRole('link', { name: run }));
+      await waitFor(() => expect(shown()).toBe(run));
+      const views = document.querySelector('.nt-switch') as HTMLElement;
+      fireEvent.click(within(views).getByRole('link', { name: title }));
+      await waitFor(() => expect(shown()).toBe(title));
+    },
+  );
+
+  it('stands the switch under the trail, up to 60rem beside the sidebar too (sc-223248)', () => {
+    const beside = mediaBlock('(width <= 60rem)', SHEET);
+    const row = '.ro .ev-crumb-row:has(.nt-switch)';
+    expect(cssRule(row, beside)).toContain('flex-wrap: wrap');
+    expect(cssRule(`${row} .ev-crumb`, beside)).toContain('flex: 1 0 100%');
+    expect(cssRule('.ro .ev-crumb-row .nt-switch', beside)).toContain('margin-inline-start: 0');
+  });
+
+  it('scrolls a wide table inside its card, where the keyboard reaches it (sc-223248)', async () => {
+    await open('narrowNight');
+    const table = screen.getByRole('table', { name: 'Main' });
+    const frame = screen.getByRole('group', { name: 'Main' });
+    expect(frame.tabIndex).toBe(0);
+    expect(table.parentElement).toBe(frame);
+    expect(cssRule('.ro-fit', SHEET)).toContain('overflow-x: auto');
+  });
+
+  it.each([
+    ['en-GB', 'Assistant'],
+    ['es-ES', 'Asistente'],
+    ['fr-FR', 'Assistant'],
+    ['pt-BR', 'Assistente'],
+  ])(
+    'groups Assistant with the bell in %s, and opens its panel (sc-223248)',
+    SLOW,
+    async (locale, word) => {
+      await open('narrowNight', `&locale=${locale}`);
+      const button = screen.getByRole('button', { name: word });
+      expect(button.parentElement?.className).toBe('ap-top');
+      expect(button.parentElement?.querySelector('.desk-bell')).not.toBeNull();
+      fireEvent.click(button);
+      expect(button.getAttribute('aria-expanded')).toBe('true');
+      expect(document.querySelector('aside.ap')).not.toBeNull();
+    },
+  );
 });

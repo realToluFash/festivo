@@ -13,6 +13,7 @@ export function GuestMessageComposer({
   tried,
   failure,
   busy = false,
+  canSend = true,
   words,
   onDraft,
   onSend,
@@ -21,6 +22,7 @@ export function GuestMessageComposer({
   tried: boolean;
   failure?: string | undefined;
   busy?: boolean | undefined;
+  canSend?: boolean | undefined;
   words: {
     writeTo: string;
     sendMessage: string;
@@ -31,7 +33,7 @@ export function GuestMessageComposer({
   onSend: () => void;
 }) {
   const box = useRef<HTMLTextAreaElement>(null);
-  const live = !busy && draft.trim() !== '';
+  const live = canSend && !busy && draft.trim() !== '';
   const length = codePoints(draft);
   const tooLong = tried && length > GUEST_PAGE_MESSAGE_MAXIMUM;
   const counting = length >= MESSAGE_COUNT_FROM;

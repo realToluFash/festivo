@@ -1,14 +1,21 @@
-import { PLAN_FEATURE_ORDER } from '../planFeatures.ts';
+import {
+  BUYER_FEATURES,
+  PLAN_FEATURE_ORDER,
+  type PlanFeature,
+  isShownToBuyers,
+} from '../planFeatures.ts';
 import { formatLongDate } from '@soirely/domain';
 
 import { shortDate } from '../routes/app/settings/planAndBilling.ts';
 import { freeMoveDate } from '../routes/app/settings/planChange.ts';
 import { browserZone, renewalCutoffText } from '../routes/app/settings/renewal.ts';
 import { type Currency, money } from './billing.ts';
+import { NOW_WORDS } from './cancelNow.ts';
 import { writtenTime } from './clock.ts';
 import { type Lang, count } from './credits.ts';
 import { viewerOf } from './budgetSample.ts';
 import { ORG } from './dataControl.ts';
+import { CEILING } from './eventCeiling.ts';
 import { size } from './planBillingA.ts';
 
 export type PlanKey = 'free' | 'solo' | 'agency' | 'enterprise';
@@ -19,7 +26,7 @@ type Amount = number | 'unlimited';
 export type LimitKey =
   'liveEvents' | 'peoplePerEvent' | 'seats' | 'emails' | 'assistant' | 'storageGb' | 'credits';
 
-export type Feature = (typeof PLAN_FEATURE_ORDER)[number];
+export type Feature = PlanFeature;
 
 export interface PlanTerms {
   key: PlanKey;
@@ -144,6 +151,9 @@ export const LIMIT_ORDER: readonly LimitKey[] = [
 ];
 export { PLAN_FEATURE_ORDER as FEATURE_ORDER };
 
+/** The features Pricing and Compare plans list. Support's overrides keep FEATURE_ORDER. */
+export const SHOWN_FEATURES: readonly Feature[] = BUYER_FEATURES;
+
 export type Catalogue = Readonly<Record<PlanKey, PlanTerms>>;
 
 export function catalogueOf(selfServe: boolean, fromLine = true): Catalogue {
@@ -217,10 +227,17 @@ export const ENTERPRISE_METER: Meter = {
   settings: ['email_domains'],
 };
 
+/** How many of the events, each given by its people, are over Free's 100. */
+export function overFree(people: readonly number[]): number {
+  const most = limitOf(CATALOGUE.free, 'peoplePerEvent') ?? Infinity;
+
+  return people.filter((one) => one > most).length;
+}
+
 /** On Solo (sc-181851): four live events and one over Free's 100 people, so Downgrade has something to say. */
 export const SOLO_METER: Meter = { liveEvents: 4, overPeople: 1, seats: 3, settings: [] };
 
-/** On Agency (sc-181853): over Solo's 10 live events and 3 seats, with Branding set, so the move down to Solo has something to say. */
+/** On Agency (sc-181853): over Solo's 10 live events and 3 seats, so the move down to Solo has something to say. Branding is set too, and no line names it (sc-215001). */
 export const AGENCY_METER: Meter = {
   liveEvents: 12,
   overPeople: 1,
@@ -308,7 +325,7 @@ export function moveClockOf(zone: string | null, renewsAt: string | null): MoveC
   };
 }
 
-function renewalInstant(renews: string, clock: MoveClock): string {
+export function renewalInstant(renews: string, clock: MoveClock): string {
   return `${renews}T${clock.renewsAt}:00Z`;
 }
 
@@ -399,6 +416,14 @@ export function renewalAfter(iso: string, period: Period): string {
   return at.toISOString().slice(0, 10);
 }
 
+/** The end of the billing period a moment falls in, counted from the purchase. */
+export function periodEndAfter(boughtAt: string, period: Period, at: string): string {
+  let end = boughtAt.slice(0, 10);
+  while (`${end}${boughtAt.slice(10)}` <= at) end = renewalAfter(end, period);
+
+  return end;
+}
+
 export function upgradeDue(plan: PlanTerms, currency: Currency): number {
   return plan.prices[currency].month;
 }
@@ -423,7 +448,9 @@ export function movesOn(
   clock: MoveClock,
 ): string {
   if (to === 'solo') return moveDate(ends, locale, clock);
-  if (to === 'free' && from !== 'free') return freeMoveDate(ends, locale, 'UTC');
+  if (to === 'free' && from !== 'free') {
+    return freeMoveDate(renewalInstant(ends, clock), locale, clock.zone);
+  }
 
   return houseDate(ends, locale);
 }
@@ -460,8 +487,15 @@ function amountWords(amount: Amount, key: LimitKey, locale: string, w: Words): s
   return count(amount, locale);
 }
 
+/** What a buyer is told a plan allows: where the catalogue has no people limit, the most any event holds (sc-223959). */
+export function shownAmount(plan: PlanTerms, key: LimitKey): Amount {
+  const own = plan.limits[key];
+
+  return key === 'peoplePerEvent' && own === 'unlimited' ? CEILING : own;
+}
+
 export function limitCell(plan: PlanTerms, key: LimitKey, locale: string, lang: Lang): string {
-  return amountWords(plan.limits[key], key, locale, COMPARE_WORDS[lang]);
+  return amountWords(shownAmount(plan, key), key, locale, COMPARE_WORDS[lang]);
 }
 
 export function includes(plan: PlanTerms, feature: Feature): boolean {
@@ -581,6 +615,7 @@ export function changesFor(
   const events = limitOf(target, 'liveEvents');
   const people = limitOf(target, 'peoplePerEvent');
   const seats = limitOf(target, 'seats');
+  const settings = meter.settings.filter(isShownToBuyers);
   const lines: string[] = [];
 
   if (down) {
@@ -607,7 +642,7 @@ export function changesFor(
       );
     }
     if (people == null && limitOf(current, 'peoplePerEvent') != null && meter.overPeople > 0) {
-      lines.push(w.peopleFreed(meter.overPeople, n(meter.overPeople)));
+      lines.push(w.peopleFreed(meter.overPeople, n(meter.overPeople), n(CEILING)));
     }
     const seatsWas = limitOf(current, 'seats');
     if (raised(seats, seatsWas, meter.seats)) {
@@ -620,14 +655,16 @@ export function changesFor(
   lines.push(w.monthly(monthly(target), list(monthly(current), locale)));
 
   if (down) {
-    const off = meter.settings.filter((one) => includes(current, one) && !includes(target, one));
+    const off = settings.filter((one) => includes(current, one) && !includes(target, one));
     if (off.length > 0) {
       lines.push(w.settingsOff(w.names[current.key], off.map((one) => w.features[one]).join(', ')));
     }
   } else {
-    const back = meter.settings.filter((one) => includes(target, one) && !includes(current, one));
+    const back = settings.filter((one) => includes(target, one) && !includes(current, one));
     if (back.length > 0) lines.push(w.settingsBack(back.map((one) => w.features[one]).join(', ')));
-    const gained = target.features.filter((one) => !includes(current, one) && !back.includes(one));
+    const gained = target.features.filter(
+      (one) => isShownToBuyers(one) && !includes(current, one) && !back.includes(one),
+    );
     if (gained.length > 0)
       lines.push(
         w.adds(
@@ -713,10 +750,10 @@ export const COMPARE_WORDS = {
       now == null
         ? `You have ${have} live events; ${plan} allows ${allowed}. This plan has no limit.`
         : `You have ${have} live events. ${plan} allows up to ${allowed}. This plan allows up to ${now}.`,
-    peopleFreed: (n: number, shown: string) =>
+    peopleFreed: (n: number, shown: string, most: string) =>
       n === 1
-        ? '1 of your events has more than 100 people. This plan has no limit, so you can add to it again.'
-        : `${shown} of your events have more than 100 people. This plan has no limit, so you can add to them again.`,
+        ? `1 of your events has more than 100 people. Each event on this plan can have up to ${most} people, including companion places.`
+        : `${shown} of your events have more than 100 people. Each event on this plan can have up to ${most} people, including companion places.`,
     seatsFreed: (have: string, allowed: string, plan: string, now: string | null) =>
       `You use ${have} team seats. ${plan} allows up to ${allowed}. ${now == null ? 'This plan has no seat limit.' : `This plan allows up to ${now}.`}`,
     monthly: (now: Monthly, was: string) =>
@@ -801,10 +838,7 @@ export const COMPARE_WORDS = {
       `It is too late to keep ${plan}. Your renewal is being processed and the move to ${target} will go ahead on ${date}.`,
     renewingLine:
       'Your renewal is being processed. You can change plans once renewal finishes and your subscription is active.',
-    cancelRenewing:
-      'Your renewal is being processed and will go ahead as scheduled. You can request cancellation once it finishes.',
-    cancelLate:
-      'Cancellation was not scheduled. Your renewal will go ahead as scheduled. You can request cancellation once renewal finishes.',
+    cancelRenewing: NOW_WORDS.en.cutoff,
     moveLate: (plan: string) =>
       `Your renewal is being processed. Nothing was charged and ${ORG} stays on ${plan}. You can change plans once renewal finishes and your subscription is active.`,
     downgradeLate: (plan: string, date: string) =>
@@ -860,7 +894,7 @@ export const COMPARE_WORDS = {
     limits: {
       liveEvents: 'Événements actifs',
       peoplePerEvent: 'Personnes par événement',
-      seats: 'Places dans l’équipe',
+      seats: 'Places d’équipe',
       emails: 'E-mails par mois',
       assistant: 'Demandes à l’assistant par mois',
       storageGb: 'Stockage',
@@ -896,15 +930,17 @@ export const COMPARE_WORDS = {
         ? `1 de vos événements compte plus de ${limit} personnes. Il garde tous ses invités ; vous ne pourrez pas en ajouter.`
         : `${shown} de vos événements comptent plus de ${limit} personnes. Ils gardent tous leurs invités ; vous ne pourrez pas en ajouter.`,
     seatsOver: (have: string, allows: string) =>
-      `Vous avez ${have} places dans l’équipe ; ce forfait en permet ${allows}. Chacun garde sa place ; vous ne pourrez inviter personne avant d’être sous ${allows}.`,
+      `Vous utilisez ${have} places d’équipe. Ce forfait en autorise ${allows}. Chacun garde sa place. Vous pourrez inviter à nouveau quand vous passerez sous ${allows}.`,
     eventsFreed: (have: string, allowed: string, plan: string, now: string | null) =>
-      `Vous avez ${have} événements actifs ; ${plan} en permet ${allowed}. ${now == null ? 'Ce forfait n’a pas de limite.' : `Ce forfait en permet ${now}.`}`,
-    peopleFreed: (n: number, shown: string) =>
+      now == null
+        ? `Vous avez ${have} événements actifs ; ${plan} en permet ${allowed}. Ce forfait n’a pas de limite.`
+        : `Vous avez ${have} événements actifs. Le forfait ${plan} en autorise jusqu’à ${allowed}. Celui-ci en autorise jusqu’à ${now}.`,
+    peopleFreed: (n: number, shown: string, most: string) =>
       n === 1
-        ? '1 de vos événements compte plus de 100 personnes. Ce forfait n’a pas de limite : vous pourrez de nouveau y ajouter des invités.'
-        : `${shown} de vos événements comptent plus de 100 personnes. Ce forfait n’a pas de limite : vous pourrez de nouveau y ajouter des invités.`,
+        ? `1 de vos événements compte plus de 100 personnes. Avec ce forfait, chaque événement peut compter jusqu’à ${most} personnes, places d’accompagnants comprises.`
+        : `${shown} de vos événements comptent plus de 100 personnes. Avec ce forfait, chaque événement peut compter jusqu’à ${most} personnes, places d’accompagnants comprises.`,
     seatsFreed: (have: string, allowed: string, plan: string, now: string | null) =>
-      `Vous utilisez ${have} places dans l’équipe ; ${plan} en permet ${allowed}. ${now == null ? 'Ce forfait n’a pas de limite.' : `Ce forfait en permet ${now}.`}`,
+      `Vous utilisez ${have} places d’équipe. Le forfait ${plan} en autorise jusqu’à ${allowed}. ${now == null ? 'Les places sont illimitées avec ce forfait.' : `Celui-ci en autorise jusqu’à ${now}.`}`,
     monthly: (now: Monthly, was: string) =>
       `Chaque mois comprend ${now[0]} e-mails, ${now[1]} demandes à l’assistant, ${now[2]} de stockage et ${now[3]} crédits, au lieu de ${was}.`,
     settingsOff: (plan: string, names: string) =>
@@ -937,7 +973,7 @@ export const COMPARE_WORDS = {
     backToPlans: 'Retour aux forfaits',
     buy: (plan: string) => `Acheter ${plan}`,
     buyLine: (price: string) =>
-      `Ouvre la page de paiement du prestataire à ${price}. Le forfait commence une fois le paiement confirmé.`,
+      `Réglez ${price} sur la page du prestataire de paiement. Votre forfait s’active dès confirmation du paiement.`,
     elsewhere: 'Le passage d’un forfait payant à un autre n’est pas encore proposé ici.',
     moveUp: (plan: string) => `Passer à ${plan}…`,
     moveUpLine: 'Affiche le montant à payer aujourd’hui avant tout prélèvement.',
@@ -990,10 +1026,7 @@ export const COMPARE_WORDS = {
       `Vous ne pouvez plus garder le forfait ${plan}. Votre renouvellement est en cours et le passage au forfait ${target} aura lieu le ${date}.`,
     renewingLine:
       'Votre renouvellement est en cours. Vous pourrez changer de forfait une fois le renouvellement terminé, si votre abonnement est actif.',
-    cancelRenewing:
-      'Votre renouvellement est en cours et aura lieu comme prévu. Vous pourrez demander la résiliation une fois le renouvellement terminé.',
-    cancelLate:
-      'La résiliation n’a pas été programmée. Votre renouvellement aura lieu comme prévu. Vous pourrez demander la résiliation une fois le renouvellement terminé.',
+    cancelRenewing: NOW_WORDS.fr.cutoff,
     moveLate: (plan: string) =>
       `Votre renouvellement est en cours. Rien n’a été débité et ${ORG} conserve le forfait ${plan}. Vous pourrez changer de forfait une fois le renouvellement terminé, si votre abonnement est actif.`,
     downgradeLate: (plan: string, date: string) =>

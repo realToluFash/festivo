@@ -999,8 +999,10 @@ span {
 .button.auth-new-button {
   --buttonHit: var(--sizeControlDense);
 
+  flex: none;
   padding-block: 0;
   text-decoration: none;
+  white-space: nowrap;
 }
 
 .auth-footer {
@@ -1029,7 +1031,7 @@ span {
   color: var(--colorInkSecondary);
 }
 
-/* The copyright on its own line, then Terms, Privacy and the language, each 44 high for a thumb (sc-150305). */
+/* The copyright on its own line, then the policy links and the language, each 44 high for a thumb (sc-150305). */
 @media (width <= 40rem) {
   .auth-footer {
     flex-direction: column;
@@ -1040,7 +1042,7 @@ span {
 
   .auth-footer-links {
     flex-wrap: wrap;
-    column-gap: var(--spaceXl);
+    gap: 0 var(--spaceXl);
   }
 
   .link-button.auth-footer-link,
@@ -1268,6 +1270,15 @@ span {
 
 .field-error p {
   margin: 0;
+}
+
+.phone-carry-on {
+  align-self: flex-start;
+}
+
+/* The line stays in the page, so what is put in it is read out. */
+.code-refused:not(:empty) {
+  margin-top: var(--spaceSm);
 }
 
 .button-primary:disabled,
@@ -2030,6 +2041,11 @@ span {
 
 .auth-heading p {
   color: var(--colorInkSecondary);
+}
+
+/* An empty status line stays in the page to be read out once filled, and takes no gap. */
+.auth-heading > [role='status']:empty {
+  position: absolute;
 }
 
 /* The rule is stated with a mark and a word, never by colour alone. */
@@ -6475,6 +6491,7 @@ button.members-row {
 
 .auth-bare .auth-main {
   padding-top: 88px;
+  padding-bottom: var(--space3xl);
 }
 
 .auth-column {
@@ -6546,6 +6563,15 @@ button.members-row {
 
 .auth-column .field-error .mark {
   display: none;
+}
+
+/* What became of a code is the screen's news, not a field's error, so it keeps its size and mark. */
+.auth-column [role='status'] .field-error {
+  font: var(--typeBody);
+}
+
+.auth-column [role='status'] .field-error .mark {
+  display: flex;
 }
 
 .auth-column .link-button {
@@ -6745,7 +6771,7 @@ button.members-row {
 }
 
 /* A button drawn as the demo's link: its own width, underlined. */
-.auth-column .auth-asides > .link-button {
+.auth-column .auth-asides .link-button {
   text-align: start;
   text-decoration: underline;
 }
@@ -7352,4 +7378,8 @@ button.members-row {
 .ho-anyway {
   width: 100%;
   min-height: var(--sizeHit);
+}
+
+.auth-heading .field-error p {
+  color: inherit;
 }

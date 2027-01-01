@@ -3,29 +3,30 @@ import { Link } from 'react-router';
 
 import { offButton } from '../offButton.ts';
 import { Glyph } from '../components/Glyph.tsx';
+import { CardArt } from './CardArt.tsx';
+import { useCoverPhoto } from './useCoverPhoto.tsx';
 import {
   ANSWERS,
   type Answer,
   EVENT,
-  GUEST,
   LANGUAGES,
   type Lang,
   type Visit,
   type Words,
-  eventDay,
   eventTime,
   pageEntries,
   sentWhen,
-  shortDay,
   codePath,
   offersWhatsApp,
 } from './guest.ts';
 import { hasWhere, inDayOrder, mapsLink, placeOf } from './guestDay.ts';
+import { EventDays } from './GuestDates.tsx';
 import { changeLines } from './GuestChange.tsx';
 import {
   GuestMessageComposer,
   GuestWrittenMessage,
 } from '../routes/guest/GuestMessageComposer.tsx';
+import { CoverWords } from '../routes/guest/CoverWords.tsx';
 import { HostMessage } from '../routes/guest/GuestHostMessages.tsx';
 import { Programme } from './GuestProgramme.tsx';
 import { WalletButton, WalletLine } from './Wallet.tsx';
@@ -128,26 +129,42 @@ export function Cover({
   const tagged = visit.recorded != null && !ended && visit.view.kind !== 'check';
   const shown = visit.recorded?.answer;
   const zoned = visit.readerZone !== EVENT.timeZone;
-  const time = eventTime(visit.lang);
-  const day = shortDay(EVENT.startsAt, visit.lang, EVENT.timeZone);
-  const when = zoned ? words.timeInZone(time, EVENT.timeZone) : time;
-  const look = visit.photo ? 'is-photo' : `today-cover is-${EVENT.mesh}`;
+  const { dates } = visit;
+  const time = dates == null ? null : eventTime(visit.lang, dates);
+  const when = time != null && zoned ? words.timeInZone(time, EVENT.timeZone) : time;
+  const saved = useCoverPhoto(visit.cover?.photo ?? null);
+  const card = visit.cover == null ? visit.card : null;
+  const standIn = visit.photo && visit.cover == null && card == null;
+  const pictured = card != null || standIn || saved.shown;
+  const look = pictured
+    ? `is-photo${card == null ? '' : ' is-card'}`
+    : `today-cover is-${visit.cover?.mesh ?? EVENT.mesh}`;
+  const art = card == null ? saved.art : <CardArt crop={50} earlier={card.stale} />;
   const place = placeOf(visit);
   const dayOrder = inDayOrder(visit);
-  const line = [day, dayOrder && hasWhere(place) ? null : when, dayOrder ? null : place.name]
+  const rest = [dayOrder && hasWhere(place) ? null : when, dayOrder ? null : place.name]
     .filter((part) => part != null)
-    .join(' · ');
+    .join('\u00a0· ');
+  const line = (
+    <>
+      {dates != null && (
+        <EventDays dates={dates} lang={visit.lang} place="cover" dot={rest !== ''} />
+      )}
+      {dates != null && rest !== '' && ' '}
+      {rest}
+    </>
+  );
   const head = ended ? (
     <h1 id="gp-h1" className="gp-cover-name" tabIndex={-1} data-focus="h1">
-      {EVENT.name}
+      {visit.eventName}
     </h1>
   ) : (
     <>
       <h1 id="gp-h1" className="gp-cover-h1" tabIndex={-1} data-focus="h1">
         {words.invited}
       </h1>
-      <p className="gp-cover-guest">{GUEST}</p>
-      <p className="gp-cover-name">{EVENT.name}</p>
+      <p className="gp-cover-guest">{visit.guestName}</p>
+      <p className="gp-cover-name">{visit.eventName}</p>
     </>
   );
 
@@ -155,6 +172,7 @@ export function Cover({
     return (
       <>
         <span className={`gp-band gp-left ev-card ${look}`} aria-hidden="true">
+          {art}
           <span className="ev-scrim" />
         </span>
         <section className="gp-head" aria-labelledby="gp-h1">
@@ -170,25 +188,28 @@ export function Cover({
       className={`gp-cover gp-left ev-card ${look}${visit.phase === 'calledOff' ? ' is-grey' : ''}`}
       aria-labelledby="gp-h1"
     >
+      {art}
       <span className="ev-scrim" aria-hidden="true" />
-      {visit.photo ? (
+      {standIn && (
         <span className="ev-card-photo" aria-hidden="true">
           <Glyph name="photo" size={64} weight={1.6} />
         </span>
-      ) : (
+      )}
+      {!pictured &&
         PIECES.map((piece) => (
           <span key={piece} className={`gp-piece p${piece}`} aria-hidden="true" />
-        ))
-      )}
+        ))}
       <div className={tagged ? 'gp-cover-inner has-tag' : 'gp-cover-inner'}>
-        {tagged && shown != null && (
-          <p className="gp-tag">
-            <Mark answer={shown} size={20} cover />
-            {words.answerWord(shown)}
-          </p>
-        )}
-        {head}
-        <p className="gp-cover-line">{line}</p>
+        <CoverWords>
+          {tagged && shown != null && (
+            <p className="gp-tag">
+              <Mark answer={shown} size={20} cover />
+              {words.answerWord(shown)}
+            </p>
+          )}
+          {head}
+          <p className="gp-cover-line">{line}</p>
+        </CoverWords>
       </div>
     </section>
   );
@@ -455,7 +476,8 @@ function Row({ lead, title, line }: { lead: ReactNode; title: ReactNode; line?: 
 
 /** When, where and who, as Events A writes them; the host's arrival note under the Where line, never translated; on the day a Coming guest reads when and where in Where instead. */
 export function Details({ visit, words, hosts }: { visit: Visit; words: Words; hosts: boolean }) {
-  const time = eventTime(visit.lang);
+  const { dates } = visit;
+  const time = dates == null ? null : eventTime(visit.lang, dates);
   const zoned = visit.readerZone !== EVENT.timeZone;
   const place = placeOf(visit);
   const { note } = place;
@@ -475,11 +497,13 @@ export function Details({ visit, words, hosts }: { visit: Visit; words: Words; h
 
   return (
     <div className="gp-details gp-left-after">
-      <Row
-        lead={<Glyph name="calendar" size={22} />}
-        title={eventDay(visit.lang)}
-        line={zoned ? words.timeInZone(time, EVENT.timeZone) : time}
-      />
+      {dates != null && time != null && (
+        <Row
+          lead={<Glyph name="calendar" size={22} />}
+          title={<EventDays dates={dates} lang={visit.lang} place="details" />}
+          line={zoned ? words.timeInZone(time, EVENT.timeZone) : time}
+        />
+      )}
       {line && (
         <div className={hosts ? 'gp-where has-rule' : 'gp-where'}>
           <Row

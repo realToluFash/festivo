@@ -304,6 +304,16 @@ export interface BareNumber {
 
 const ICU_SLOT = /\{\s*(\w+)\s*(?:,\s*(\w+)\s*(?:,\s*([^{}]*?))?)?\s*\}/g;
 
+const ICU_BRANCHING_HEAD = /\{\s*\w+\s*,\s*(?:plural|select|selectordinal)\s*,[^{}]*(?=\{)/g;
+
+/** Inside a slot ICU skips only an ordinary space: a no-break one loses the number or the whole message (sc-207581). */
+const NOT_ICU_SPACE = /[^\S\t-\r ]/g;
+
+const hasForeignSpace = (slot: string): boolean => slot.search(NOT_ICU_SPACE) !== -1;
+
+const codePoint = (space: string): string =>
+  `U+${space.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}`;
+
 const COUNTING_ARGUMENT = /^\{\s*\w+\s*,\s*(?:plural|selectordinal)\s*,/;
 
 /** `#` is the count only inside a plural or selectordinal branch; elsewhere it is a literal. */
@@ -329,7 +339,11 @@ function bareIn(text: string, syntax: NumberCatalogue['syntax']): string[] {
       .map(([slot]) => slot);
   }
 
-  const slots = [...text.matchAll(ICU_SLOT)].filter(([, name]) => NUMBER_SLOTS.includes(name!));
+  const slots = [...text.matchAll(ICU_SLOT)].filter(
+    ([slot, name, type]) =>
+      NUMBER_SLOTS.includes(name!) ||
+      (syntax === 'icu' && type === 'number' && hasForeignSpace(slot)),
+  );
 
   if (syntax === 'plain') return slots.map(([slot]) => slot);
 
@@ -337,14 +351,15 @@ function bareIn(text: string, syntax: NumberCatalogue['syntax']): string[] {
   return [
     ...slots
       .filter(
-        ([, , type, style]) =>
+        ([slot, , type, style]) =>
           type !== 'plural' &&
           type !== 'select' &&
-          !(type === 'number' && style === '::group-auto'),
+          !(type === 'number' && style === '::group-auto' && !hasForeignSpace(slot)),
       )
       .map(([slot]) => slot),
+    ...[...text.matchAll(ICU_BRANCHING_HEAD)].map(([head]) => head).filter(hasForeignSpace),
     ...(countsWithHash(text) ? ['#'] : []),
-  ];
+  ].map((slot) => slot.replace(NOT_ICU_SPACE, codePoint));
 }
 
 /** "1000000 de personnes" where French writes « 1 000 000 de personnes » (sc-15361). */
@@ -419,7 +434,7 @@ export function loosePunctuation(
         ...[...text.matchAll(LOOSE_AFTER)].map((m) => ({ key, space: m[1]!, mark: '«' })),
       ].map((loose) => ({
         ...loose,
-        space: `U+${loose.space.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}`,
+        space: codePoint(loose.space),
       }));
     });
 }

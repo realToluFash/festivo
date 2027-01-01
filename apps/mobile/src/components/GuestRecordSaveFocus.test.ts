@@ -18,9 +18,9 @@ describe('saving a reply for a guest nobody has invited focuses Record a reply (
   });
 
   it('keys each sheet apart, so one never reuses another', () => {
-    const keys = [...guests.matchAll(/key=\{`(\w+)\.\$\{(?:marking\.)?round\}`\}/gu)].map(
+    const keys = [...guests.matchAll(/key=\{`(\w+)\.\$\{(?:marking\.|adding\.)?round\}`\}/gu)].map(
       (m) => m[1],
     );
-    expect(keys).toEqual(['mark', 'whose', 'record', 'whatsApp', 'form']);
+    expect(keys).toEqual(['mark', 'whose', 'record', 'whatsApp', 'edit', 'add']);
   });
 });

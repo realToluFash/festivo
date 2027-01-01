@@ -26,6 +26,7 @@ enum ErrorCode: string
     case PlateStageInvalid = 'plate_stage_invalid';
     case RequestNotTaken = 'request_not_taken';
     case RequestNotClosed = 'request_not_closed';
+    case RequestAlreadyClosed = 'request_already_closed';
     case DishNotForGuest = 'dish_not_for_guest';
     case ItemRunOut = 'item_run_out';
     case ItemNotRunOut = 'item_not_run_out';
@@ -112,8 +113,11 @@ enum ErrorCode: string
     case SeatingNoteSame = 'seating_note_same';
     case SeatingNoteReplaces = 'seating_note_replaces';
     case SeatingProposalChanged = 'seating_proposal_changed';
+    case SeatingListChanged = 'seating_list_changed';
     case SeatingNoProposal = 'seating_no_proposal';
     case ScheduleItemLimit = 'schedule_item_limit';
+    case ScheduleHasItems = 'schedule_has_items';
+    case ScheduleSourceChanged = 'schedule_source_changed';
     case ItemStarted = 'item_started';
     case PlaceNotOffered = 'place_not_offered';
     case MoveOutside = 'move_outside';
@@ -136,9 +140,12 @@ enum ErrorCode: string
     case ContactInvalid = 'contact_invalid';
     case CheckInClosed = 'check_in_closed';
     case StaffNumberShared = 'staff_number_shared';
+    case StaffBatchChanged = 'staff_batch_changed';
     case StaffJobStaffed = 'staff_job_staffed';
     case StaffJobWorked = 'staff_job_worked';
     case StaffShiftWorked = 'staff_shift_worked';
+    /** The fixed retention run erased this event's staffing (sc-206777), so nothing of it can be written again. */
+    case StaffingErased = 'staffing_erased';
     case StaffShiftStarted = 'staff_shift_started';
     case StaffShiftFull = 'staff_shift_full';
     case StaffWorksAs = 'staff_works_as';
@@ -217,6 +224,7 @@ enum ErrorCode: string
     case RegistrationExpired = 'registration_expired';
     case TwoFactorChallengeInvalid = 'two_factor_challenge_invalid';
     case Forbidden = 'forbidden';
+    case SignupClosed = 'signup_closed';
     case PermissionRequired = 'permission_required';
     case AccountUnverified = 'account_unverified';
     case ProfileIncomplete = 'profile_incomplete';
@@ -225,6 +233,8 @@ enum ErrorCode: string
     case VerificationCodeInvalid = 'verification_code_invalid';
     case VerificationCodeExpired = 'verification_code_expired';
     case VerificationCodeExhausted = 'verification_code_exhausted';
+    /** No open channel carries a code to where this number is (sc-201615). */
+    case PhoneCodeUndeliverable = 'phone_code_undeliverable';
 
     case TwoFactorCodeInvalid = 'two_factor_code_invalid';
     case RecoveryCodeUsed = 'recovery_code_used';
@@ -233,6 +243,10 @@ enum ErrorCode: string
     case TwoFactorOff = 'two_factor_off';
     case TwoFactorRequired = 'two_factor_required';
     case ProofRequired = 'proof_required';
+    case AccountBeingDeleted = 'account_being_deleted';
+    case NoSuchAccount = 'no_such_account';
+    case OwnershipFirst = 'ownership_first';
+    case AppleConfirmationRequired = 'apple_confirmation_required';
     case OAuthOnly = 'oauth_only';
     case OAuthOnlyUnlinked = 'oauth_only_unlinked';
     case OrganisationTwoFactorRequired = 'organisation_two_factor_required';
@@ -265,12 +279,12 @@ enum ErrorCode: string
             self::BadRequest, self::IdempotencyKeyRequired, self::ExpectedRequired => 400,
             self::ValidationFailed => 422,
             self::MethodNotAllowed => 405,
-            self::NotFound, self::ResetLinkInvalid => 404,
+            self::NotFound, self::ResetLinkInvalid, self::NoSuchAccount => 404,
             self::ResetLinkUsed, self::ResetLinkExpired, self::RegistrationExpired => 410,
             self::Conflict, self::WhatsAppWindowClosed, self::PhoneTaken, self::ProviderTaken, self::LastSignInMethod, self::ProviderKeptByRule, self::TwoFactorAlreadyOn, self::TwoFactorNotEnrolled, self::TwoFactorOff, self::TwoFactorKeptByRule => 409,
             self::TwoFactorLastFactor, self::PasskeyLimit, self::PasskeysNotOffered => 409,
             self::RecoveryNobodyToApprove, self::RecoveryRequestClosed, self::RecoveryRequestProved, self::RecoveryRequestReplaced => 409,
-            self::LastOwner, self::TrayGiven, self::TeamMoved => 409,
+            self::LastOwner, self::OwnershipFirst, self::AppleConfirmationRequired, self::TrayGiven, self::TeamMoved => 409,
             self::AlreadyLinked, self::AddressLimitReached, self::AddressNotVerified, self::PrimaryAddress, self::LastVerifiedAddress => 409,
             self::RecoveryRequestInvalid => 404,
             self::InvitationNeedsEmail, self::PhoneAlternative => 409,
@@ -287,19 +301,19 @@ enum ErrorCode: string
             self::PreconditionRequired => 428,
             self::MessagesStopped => 409,
             self::EventCurrencyInUse, self::EventStateInvalid, self::EventConcluded, self::EventPaused, self::EventHostRequired, self::EventCallOffFirst, self::EnquiryHasEvent, self::EnquiryNotOpen => 409,
-            self::StaffShiftStarted => 409,
+            self::StaffShiftStarted, self::StaffingErased, self::StaffBatchChanged => 409,
             self::BudgetHasCosts, self::BudgetHasNoCosts, self::BudgetChangedSinceDraft, self::VendorAlreadyQuoted, self::QuoteUnchanged, self::PaymentsAlreadyScheduled, self::VendorOwed, self::PaymentAlreadyPaid, self::PaymentCancelled, self::PayerLimit, self::PayerCoversCosts => 409,
             self::PlanLimitReached, self::DraftingOff, self::EventCapacityReached, self::PlanRequired, self::BillingReadOnly => 403,
             self::PlanSoldByContract, self::PlanNotPriced, self::NothingPaidThroughProvider, self::PlanChangeUnavailable, self::PlanRenewing, self::PaymentRefused => 409,
             self::AlreadyOnAccount, self::OnContract, self::NoPaymentMethod, self::OpenPayment, self::NothingWaiting, self::OnlyOrganisation, self::AlreadyStaying, self::PaidSeparately => 409,
             self::BillingManageRequired => 403,
-            self::SeatingPlanExists, self::SeatingSectionLimit, self::SeatingLayoutLimit, self::SeatingItemsOutside, self::SeatingPlanTooDense, self::SeatingTableFull, self::SeatingTableShort, self::SeatingSeatTaken, self::SeatingUndoStale, self::SeatingTableGone, self::SeatingGuestsSeated, self::SeatingGuestNotWaiting, self::SeatingNoteSame, self::SeatingNoteReplaces, self::SeatingProposalChanged, self::SeatingNoProposal, self::ScheduleItemLimit, self::ItemStarted, self::PlaceNotOffered, self::MoveUndoStale, self::ItemNotStarted, self::ItemFinished, self::TrackBusy, self::GuestAlreadyListed, self::AudienceNameTaken, self::AudiencesFull, self::GuestArrived, self::ImportNotReversible, self::ImportReversed, self::CheckInClosed, self::StaffNumberShared, self::StaffJobStaffed, self::StaffJobWorked, self::StaffShiftWorked, self::StaffShiftFull, self::StaffWorksAs, self::StaffShiftOverlap, self::StaffOnShifts, self::RepliesClosed, self::RepliesOpen, self::GuestReplied, self::ReplyIsTheirs, self::ReplyChanged, self::WhatsAppOptedOut, self::GuestNotMarkedByHand, self::DishNameShared, self::DishInUse, self::MenuCourseLimit, self::MenuCoursePicked, self::MenuCourseLinked, self::MenuDishOnCourse, self::MenuSameOneDish, self::VariantLimit, self::VariantLastEveryone, self::ChoiceLimit, self::MealPicksClosed, self::MealPickRuledOut, self::MenuIsDefault, self::MenuDefaultMove, self::MenuChangeAsks, self::MenuEventOver => 409,
+            self::SeatingPlanExists, self::SeatingSectionLimit, self::SeatingLayoutLimit, self::SeatingItemsOutside, self::SeatingPlanTooDense, self::SeatingTableFull, self::SeatingTableShort, self::SeatingSeatTaken, self::SeatingUndoStale, self::SeatingTableGone, self::SeatingGuestsSeated, self::SeatingGuestNotWaiting, self::SeatingNoteSame, self::SeatingNoteReplaces, self::SeatingProposalChanged, self::SeatingListChanged, self::SeatingNoProposal, self::ScheduleItemLimit, self::ScheduleHasItems, self::ScheduleSourceChanged, self::ItemStarted, self::PlaceNotOffered, self::MoveUndoStale, self::ItemNotStarted, self::ItemFinished, self::TrackBusy, self::GuestAlreadyListed, self::AudienceNameTaken, self::AudiencesFull, self::GuestArrived, self::ImportNotReversible, self::ImportReversed, self::CheckInClosed, self::StaffNumberShared, self::StaffJobStaffed, self::StaffJobWorked, self::StaffShiftWorked, self::StaffShiftFull, self::StaffWorksAs, self::StaffShiftOverlap, self::StaffOnShifts, self::RepliesClosed, self::RepliesOpen, self::GuestReplied, self::ReplyIsTheirs, self::ReplyChanged, self::WhatsAppOptedOut, self::GuestNotMarkedByHand, self::DishNameShared, self::DishInUse, self::MenuCourseLimit, self::MenuCoursePicked, self::MenuCourseLinked, self::MenuDishOnCourse, self::MenuSameOneDish, self::VariantLimit, self::VariantLastEveryone, self::ChoiceLimit, self::MealPicksClosed, self::MealPickRuledOut, self::MenuIsDefault, self::MenuDefaultMove, self::MenuChangeAsks, self::MenuEventOver => 409,
             self::Unauthenticated, self::InvalidCredentials, self::InvalidRefreshToken, self::OAuthTokenInvalid, self::TwoFactorChallengeInvalid, self::SessionTimedOut => 401,
-            self::Forbidden, self::PermissionRequired, self::GrantNotHeld, self::TableNotYours, self::TrayNotYours, self::OwnEventRole, self::AccountUnverified, self::ProfileIncomplete, self::TwoFactorRequired, self::ProofRequired => 403,
+            self::Forbidden, self::SignupClosed, self::PermissionRequired, self::GrantNotHeld, self::TableNotYours, self::TrayNotYours, self::OwnEventRole, self::AccountUnverified, self::ProfileIncomplete, self::TwoFactorRequired, self::ProofRequired, self::AccountBeingDeleted => 403,
             self::OAuthOnly, self::OAuthOnlyUnlinked, self::SsoSignInRequired, self::OrganisationTwoFactorRequired, self::OrganisationTwoFactorOverdue, self::OwnerRequired, self::AssistantOff, self::AssistantNotOffered => 403,
             self::TooManyAttempts => 429,
             self::VerificationCodeInvalid, self::VerificationCodeExpired => 422,
-            self::VerificationCodeExhausted => 422,
+            self::VerificationCodeExhausted, self::PhoneCodeUndeliverable => 422,
             self::TwoFactorCodeInvalid, self::RecoveryCodeUsed, self::PasskeyRefused => 422,
             self::InternalError => 500,
             self::ServiceUnavailable => 503,
@@ -312,7 +326,7 @@ enum ErrorCode: string
             self::GuestErased, self::CoveredRecordsChanged => 409,
             self::LevelNotAllowedForCode, self::StationNotWorked => 422,
             self::GuestNotHousehold => 422,
-            self::PlateStageInvalid, self::PlateEmpty, self::TableNothingToServe, self::TrayCheckIncomplete, self::UndoExpired, self::ServiceChanged, self::RequestNotTaken, self::RequestNotClosed, self::DishNotForGuest, self::ItemRunOut, self::ItemNotRunOut, self::ItemNotForGuest => 409,
+            self::PlateStageInvalid, self::PlateEmpty, self::TableNothingToServe, self::TrayCheckIncomplete, self::UndoExpired, self::ServiceChanged, self::RequestNotTaken, self::RequestNotClosed, self::RequestAlreadyClosed, self::DishNotForGuest, self::ItemRunOut, self::ItemNotRunOut, self::ItemNotForGuest => 409,
             self::EventNotHappening, self::ServiceNotStarted, self::ServiceEnded, self::ServiceNotEnded, self::ServiceNoMenu, self::ServiceLastCourse, self::CourseFired => 409,
             self::SsoUntested, self::SsoNotOn, self::SsoRequiredOn, self::SsoDomainUnproved => 409,
         };

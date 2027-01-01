@@ -113,11 +113,17 @@ export function ownerWords(
 
 /** Why a card's take, Done or decline did not go through; stage and flag are Change a plate's Done (sc-105404). */
 export type RequestLine =
-  'offline' | 'notTaken' | 'failed' | 'notClosed' | 'closeFailed' | 'stage' | 'flag';
+  'offline' | 'notTaken' | 'takeClosed' | 'failed' | 'notClosed' | 'closeFailed' | 'stage' | 'flag';
+
+function saysClosedFirst(line: RequestLine | undefined): line is 'notClosed' | 'takeClosed' {
+  return line === 'notClosed' || line === 'takeClosed';
+}
 
 /** The lines a table keeps once the person leaves it: a request somebody else closed first shows only under Closed at this table on the way back (sc-105569). */
-export function withoutNotClosed(lines: Record<string, RequestLine>): Record<string, RequestLine> {
-  const kept = Object.entries(lines).filter(([, line]) => line !== 'notClosed');
+export function withoutClosedFirst(
+  lines: Record<string, RequestLine>,
+): Record<string, RequestLine> {
+  const kept = Object.entries(lines).filter(([, line]) => !saysClosedFirst(line));
 
   return kept.length === Object.keys(lines).length ? lines : Object.fromEntries(kept);
 }
@@ -130,12 +136,12 @@ export function cardActions(
   return requestActions(request, line === 'stage' || line === 'flag' ? line : null);
 }
 
-/** A refused close that keeps its card and line: one somebody else closed first. A 409 on a request this person had already closed is their own earlier press landing late (sc-105569). */
+/** A refused take or close that keeps its card and line: one somebody else closed first. A 409 on a request this person had already closed is their own earlier press landing late (sc-105569). */
 export function closedFirstByOther(
   request: GuestRequestRead,
   line: RequestLine | undefined,
 ): boolean {
-  return line === 'notClosed' && request.closed?.by?.you !== true;
+  return saysClosedFirst(line) && request.closed?.by?.you !== true;
 }
 
 /** The table's open list as its cards show it: a refused close of your own request leaves it, one somebody else closed first keeps its slot (sc-105569). */
@@ -179,11 +185,11 @@ export function refusalWords(
           seat: request.seat ?? '',
           dish: plateName(t, request.plate.next),
         });
-  if (line === 'notClosed')
+  if (saysClosedFirst(line))
     return request.closed == null || !closedFirstByOther(request, line)
       ? null
-      : t('service.floor.requests.notClosed', {
-          name: request.closed.by?.name ?? '',
+      : t(`service.floor.requests.${line === 'takeClosed' ? 'notTakenClosed' : 'notClosed'}`, {
+          name: request.closed.by?.name ?? t('service.unnamed'),
           time: formatTimeOfDay(request.closed.at, locale),
         });
   if (line !== 'notTaken' || request.takenBy == null || request.takenAt == null) return null;
@@ -200,7 +206,7 @@ export function closedWords(t: TFunction, request: GuestRequestRead, locale: str
 
   return t('service.floor.requests.closedLine', {
     outcome: t(`service.floor.requests.outcomes.${request.closed.outcome}`),
-    name: request.closed.by?.name ?? '',
+    name: request.closed.by?.name ?? t('service.unnamed'),
     time: formatTimeOfDay(request.closed.at, locale),
   });
 }

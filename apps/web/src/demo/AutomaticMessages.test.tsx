@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -212,6 +212,37 @@ describe('The way in from the Messages list (sc-3974, #107681)', () => {
     expect(autoRow()).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(screen.queryByRole('alert')).toBeNull();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole('heading', { level: 1, name: 'Messages' }),
+      ),
+    );
+  });
+
+  it('shows the card that did not load, and Try again brings its switches back', async () => {
+    await open('notLoaded');
+    expect(within(pane()).getByRole('alert').textContent).toContain('The messages did not load.');
+    expect(screen.queryByRole('switch')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Automatic messages' })).toBeTruthy();
+    fireEvent.click(within(pane()).getByRole('button', { name: 'Try again' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(autoRow()).toBeTruthy();
+    expect(toggle('Reminders to answer')).toBeTruthy();
+    expect(document.activeElement?.id).toBe('am-auto');
+  });
+
+  it.each([
+    ['es', 'Los mensajes no se han cargado.', 'Reintentar'],
+    ['fr', 'Les messages ne se sont pas chargés.', 'Réessayer'],
+    ['pt', 'As mensagens não carregaram.', 'Tentar novamente'],
+  ])('says both failures in %s with ?locale=', async (locale, words, again) => {
+    for (const path of [MESSAGES, `${MESSAGES}/automatic`]) {
+      await at(`${path}?state=notLoaded&locale=${locale}`);
+      const alert = screen.getByRole('alert');
+      expect(within(alert).getByText(words)).toBeTruthy();
+      expect(within(alert).getByRole('button', { name: again })).toBeTruthy();
+      cleanup();
+    }
   });
 
   it('reads the card’s draft line while the event is a draft', async () => {

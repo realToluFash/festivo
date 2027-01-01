@@ -50,6 +50,41 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **Sentar a partir de uma lista** (sc-214825). O título do conflito repete a
+  primeira frase do detalhe, «O plano de mesas mudou desde a verificação da
+  lista.». O detalhe confirma «Não foi atribuído lugar a ninguém.». O limite ao
+  guardar inclui os acompanhantes. O leitor tem um limite próprio de nomes
+  colados.
+  Na verificação, deixam-se linhas de fora e sentam-se convidados. «Não vem»
+  mantém a formulação da resposta. Quando não for possível confirmar se as
+  alterações foram guardadas, o aviso confirma que as escolhas se mantêm e que
+  tentar novamente não atribui lugares em duplicado.
+
+- **Verificação de uma cópia na folha da cozinha** (sc-209123).
+  Use «Voltar a verificar» para consultar o estado da cópia. A confirmação
+  «Esta cópia não foi guardada» é a mesma na aplicação e na API, mesmo quando
+  outra cópia foi entregue à cozinha. A data e a hora ficam separadas por vírgula.
+
+- **Verificar a partilha das mesas** (sc-209491). Use «Verificar estado» e
+  «A verificar o estado…». Os dois avisos deixam em aberto se as mesas estão partilhadas
+  com os convidados. Quando a tentativa de deixar de partilhar falha, peça para verificar
+  a ligação e tentar novamente.
+
+- **Cartão de convite e capa** (sc-204385). Use «cartão de convite» para a imagem que o convidado
+  abre e «Capa» para a secção de edição. O interruptor, a linha de Capa e o registo de auditoria
+  usam «Os convidados podem abrir a imagem completa».
+
+- **Destinos sem SMS** (sc-203179). «SMS indisponíveis ({{country}})», com o
+  nome do país tal como aparece no seletor. Se houver código do operador, inclua-o
+  no mesmo parêntese. Sem país nem código, a web, a aplicação e a API mostram
+  «SMS indisponíveis para este destino».
+
+- **sc-202222.** As três recusas por país apresentam o nome do país entre parênteses, por
+  exemplo «(Estados Unidos)» ou «(Nigéria)». Para avançar sem indicar um número, o botão diz
+  «Continuar sem número».
+
+- **Política de reembolso** (sc-202262, `web:legal.refund`). Use o mesmo nome na ligação do rodapé, no título da página e no separador. «Contacto» abre um e-mail para a assistência. A navegação no rodapé da página inicial anuncia-se como «Informação legal e estado do serviço».
+
 - **sc-190946.** Use «oferta de lançamento» e «preço normal». Nas instruções, cite o campo «Desconto, %» e mantenha «Founding customer», o motivo exato a introduzir.
 
 - **Seguimento de uma alteração enviada** (sc-198316, `web|mobile:tellGuests.chip*`). Junto de «Para», a linha de seguimento e o editor mostram o mesmo grupo original. O número indica quantos destinatários ainda estão na lista e é omitido se for zero.
@@ -103,7 +138,9 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
   subscrição como no histórico. «Fornecedor de pagamentos» pode ficar «Fornecedor»
   na ficha do meio de pagamento. A indicação para o leitor de ecrã é
   «abre num novo separador».
-  Quando não há periodicidade da faturação, o valor é «Nenhuma».
+  Na ficha da subscrição, quando não há periodicidade da faturação, use «Nenhuma».
+  No histórico, use «Nenhum valor» quando faltar o valor anterior ou o novo,
+  tanto nas alterações de periodicidade como nas de fim do período (sc-209784).
   Nas fichas que não carregam, use «Não foi possível carregar…» seguido
   do nome da ficha (sc-177980).
 
@@ -159,7 +196,7 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 - **8 dez. 2026. O que os créditos pagaram** (sc-134178 para sc-134121, `web:planAndBilling.usageLines.*`). Cada linha por baixo de SMS e WhatsApp é um nome sem número nem dois pontos: a contagem aparece à parte. «Mensagens a convidados», «Lembretes de resposta», «Ligações de indicações», «Ligação da equipa», «Briefing da equipa» e «Outros».
 - **6 dez. 2026. Créditos, pacotes e o que fica à espera de créditos** (sc-132784 para sc-3932, `web|mobile:eventMessages.held.*`, `web:planAndBilling.packs.*`, `billing.pack_not_priced|packs_not_sold_here`). As mensagens retidas estão «à espera de créditos» e o e-mail «foi enviado»; a ordem é «pela ordem em que ficaram retidos», como Retido. Os créditos comprados «nunca expiram»; os incluídos «não transitam» na renovação. Os pacotes contam créditos: `_many` leva «de». O saldo anunciado é «Passa a ter {n} crédito(s)». As linhas «SMS · n» e «WhatsApp · n» não mudam (`same-as-english.json`).
 - **6 dez. 2026. Um código de acesso com turno** (sc-4286 para sc-234, `web|mobile:doorCodes.shift*|noShift*|notPutOn|placesFree_*`, `redeem.notOnFull|notOnEnded`). Shift é **turno**; quem entra «fica no» turno e «tem a entrada picada». `placesFree` concorda com o total de vagas («1 de 5 vagas livres») e `_many` leva «de». A opção é «Sem turno».
-- **6 dez. 2026. A espera de uma só pessoa** (sc-129780, `web:eventMessages.smsWaits_one|bothWaits_one|whatsAppWaits_one`). Com uma pessoa, a linha termina em «hora local dessa pessoa»; «hora de cada uma» fica para `_many` e `_other`.
+- **6 dez. 2026. A espera de uma só pessoa** (sc-129780, sc-205117, `web|mobile:eventMessages.smsWaits_one|bothWaits_one|whatsAppWaits_one`). Com uma pessoa, a linha termina em «hora local dessa pessoa»; «hora de cada uma» fica para `_many` e `_other`.
 - **5 dez. 2026. Quando voltar a perguntar a quem ainda não sabe** (sc-126575 para sc-1363, `web:guest.askAgain.*`, `web|mobile:guestList.*AskedAgain*`, `audit.*ask_again*|askAgain`). Ask again é **voltar a perguntar**; a opção do convidado é «Não voltar a perguntar-me», igual na página e no registo de auditoria. Na lista do anfitrião, «voltará a receber a pergunta», sem género. Uma data com dia da semana vai depois de dois pontos, nunca depois de «no dia».
 - **5 Dez 2026. Sentar um convidado a partir do telefone** (sc-127084 para sc-4027, `mobile:seating.*`). Mudar um convidado é **Mudar para** e a troca é **Trocar**, como na web. A posição numerada é um **lugar** e o móvel uma **cadeira**. O interruptor diz **Ativado / Desativado**. O botão da ficha de um convidado sem lugar é **Sentar** (`seating.seatGuest`); o título do cartão, **Lugar** (`seating.seatBlock`).
 - **5 dez. 2026. Importação sem nada de novo, só com atualizações ou sem cabeçalhos reconhecidos** (sc-127596 para sc-127304, `web:guestImport.*`). Update **Atualizar**, em paralelo com Criar: «Vão ser atualizados», «A atualizar…», «Nada foi atualizado.». Depois de atualizar, «Os dados estão atualizados», que serve para um ou vários.
@@ -1189,3 +1226,43 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 - **18 dez. 2026. Retomar a edição após o apagamento de dados** (sc-189520).
   Apagam-se os dados de um acompanhante e o respetivo lugar continua a contar para o total.
   As alterações pendentes continuam «no formulário» até clicar em «Guardar».
+
+- **Cancelamentos em Faturação** (sc-204965). O comprador envia um «pedido de cancelamento».
+  A «confirmação de receção» acusa a chegada do pedido. O apoio «encaminha o pedido» para
+  a Paddle, que termina a subscrição e confirma os reembolsos. Use «comprovativo do aviso»
+  e «prazo de cancelamento». No comprovativo e na conclusão, use «Data limite posterior
+  concedida ao comprador» e separe o rótulo da data com dois pontos.
+
+- **25 dez. 2026. Partir de um programa anterior** (sc-207077). O **evento de origem** é o
+  evento anterior escolhido. Use **duração prevista** para a duração do plano e **duração real**
+  para a duração registada. O aviso de conflito menciona a nova pré-visualização quando está
+  disponível. Se outra pessoa já tiver adicionado itens, o aviso começa por «Durante a sua
+  seleção» para identificar quem estava a escolher. A web e a API usam o mesmo texto.
+
+- **Eliminação dos dados da equipa após um evento** (sc-206833).
+  Use «Os dados da equipa foram eliminados» no cartão da web e da aplicação.
+  No Orçamento partilhado, indique que valores ficam de fora.
+  Use «arquivo» para o ZIP nas definições, no e-mail e em Exportar todos os
+  dados. Cada JSON ou CSV dentro do arquivo é um «ficheiro».
+
+- **Relatório do serviço após o apagamento dos dados da equipa** (sc-207793).
+  Nas definições e no e-mail, indique o percurso Vista geral › Como correu o
+  serviço › Transferir CSV. Se não houver relatório, indique que os nomes da
+  equipa serão apagados na mesma. Se faltar o nome de quem levava um tabuleiro
+  em pausa, use «O tabuleiro está em pausa». No histórico, use «Alguém» quando
+  não for possível mostrar o nome.
+
+- **Eliminar uma conta** (sc-207050). Use «eliminar definitivamente» para
+  o fim do prazo de restauro e «sob forma codificada» para os dados de
+  contacto conservados para impedir novos envios. A ligação aponta para o
+  «Aviso de privacidade».
+
+- **Colar uma lista da equipa** (sc-210740). A atribuição comum chama-se
+  «Função e turno para todos». Use «indicativo» para o número de telefone.
+  Se a lista da equipa mudar, confirme que não foi adicionada nenhuma pessoa.
+  Se a ligação cair, indique que se pode voltar a clicar em «Adicionar»
+  sem alterar nada.
+
+- **Propor uma disposição a partir da planta da sala** (sc-219893). O ficheiro enviado é a
+  «planta da sala». A «proposta» inclui mesas e elementos da sala. «Recuperar» volta a pôr
+  na proposta um elemento retirado. O «débito» ocorre quando chega a proposta.

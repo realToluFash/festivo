@@ -4,7 +4,9 @@ import { type FormEvent, type ReactNode, type RefObject, useEffect, useRef, useS
 import { Glyph } from '../components/Glyph.tsx';
 import { offButton } from '../offButton.ts';
 import { offField } from '../offField.ts';
+import type { CueLang } from './cueLinks.ts';
 import { AfterResendWait, CodeField, Resend, useBusy } from './parts.tsx';
+import { PrivacyLink } from './PrivacyLink.tsx';
 import { COUNTRIES, SAMPLE } from './rules.ts';
 import { DEAD_TITLE, EXHAUSTED, useCodeCheck } from './useCodeCheck.ts';
 import {
@@ -12,15 +14,17 @@ import {
   type Answer,
   type Channel,
   type NoText,
+  type OnWords,
   TEXT_ME_WORDS as W,
   type TextLine,
   capRefusal,
   channelOf,
   maskedNumber,
   numberCheck,
+  waitingSaid,
 } from './textMe.ts';
 import './textMe.css';
-import type { Card, Press } from './useTextMe.ts';
+import { type Card, type Press, type SetCard, afterCredits, afterStop } from './useTextMe.ts';
 
 const COUNTRY_CHOICES = COUNTRIES.filter(({ code }) => callingCode(code) != null);
 
@@ -30,13 +34,20 @@ export function TextMeCard({
   line,
   offline,
   tooClose,
+  waiting,
+  words,
+  lang,
 }: {
   card: Card;
-  set: (next: Partial<Card>) => void;
+  set: SetCard;
   line: TextLine;
   offline: boolean;
   /** The cues too close for a text, worked out at the moment the code is right. */
   tooClose: () => NoText[];
+  /** The cues still ahead whose text waits for credits. */
+  waiting: readonly string[];
+  words: OnWords;
+  lang: CueLang;
 }) {
   const [busy, after] = useBusy();
   const numberField = useRef<HTMLInputElement>(null);
@@ -63,10 +74,11 @@ export function TextMeCard({
 
   const kept = card.on == null ? '' : maskedNumber(card.on.e164);
 
-  function startEntering(changing: boolean): void {
+  function startEntering(changing: boolean, stoppedInForm = false): void {
     set({
       step: 'entering',
       changing,
+      stoppedInForm,
       typed: '',
       numberLine: null,
       refusal: null,
@@ -78,8 +90,9 @@ export function TextMeCard({
 
   function leave(): void {
     set({
-      step: card.on == null ? 'off' : 'on',
+      step: card.on != null ? 'on' : card.stoppedInForm ? 'stopped' : 'off',
       changing: false,
+      stoppedInForm: false,
       numberLine: null,
       refusal: null,
       press: null,
@@ -117,11 +130,7 @@ export function TextMeCard({
           focus: 'number',
         });
       } else if (answer === 'credits') {
-        set(
-          card.changing
-            ? { step: 'kept', press: null, pending: null, said: W.kept(kept), focus: 'keep' }
-            : { step: 'cantSend', press: null, pending: null, typed: '', said: W.cantSend },
-        );
+        set(afterCredits);
       } else {
         const dialled = `${callingCode(card.country) ?? ''}${card.typed.replace(/\D/g, '')}`;
         const pending = { e164: checked.e164 ?? dialled, channel: channelOf(card.country) };
@@ -149,25 +158,18 @@ export function TextMeCard({
   function turnedOn(): void {
     if (card.pending == null) return;
 
-    const number = { ...card.pending, noText: tooClose(), noCredits: [] };
+    const number = { ...card.pending, noText: tooClose(), noCredits: [], waiting: [] };
     set({
       step: 'on',
       on: number,
       changing: false,
+      stoppedInForm: false,
       pending: null,
       typed: '',
       press: null,
       said: W.onSaid(maskedNumber(number.e164)),
       focus: 'change',
     });
-  }
-
-  function creditsShort(): void {
-    set(
-      card.changing
-        ? { step: 'kept', pending: null, press: null, said: W.kept(kept), focus: 'keep' }
-        : { step: 'cantSend', pending: null, typed: '', press: null, said: W.cantSend },
-    );
   }
 
   function stop(): void {
@@ -183,7 +185,7 @@ export function TextMeCard({
         return;
       }
 
-      set({ step: 'stopped', on: null, press: null, said: W.stopped, focus: 'textMe' });
+      set({ step: 'stopped', on: null, press: null, said: words.stopped, focus: 'textMe' });
     });
   }
 
@@ -191,7 +193,7 @@ export function TextMeCard({
     card.press == null ? null : (
       <p className="tm-press" id="tm-press">
         <Glyph name={card.press === 'offline' ? 'wifiOff' : 'refresh'} size={22} weight={2.2} />
-        {card.press === 'offline' ? W.offline : W.noAnswer}
+        {card.press === 'offline' ? words.offline : words.noAnswer}
       </p>
     );
 
@@ -207,13 +209,14 @@ export function TextMeCard({
               <Glyph name="tick" size={20} weight={3} />
             </span>
             <h2 id="tm-h" className="tm-title">
-              {W.textsOn}
+              {words.textsOn}
             </h2>
           </div>
-          <p className="tm-text">{W.onLine(kept)}</p>
+          <p className="tm-text">{words.onLine(kept)}</p>
           {[
-            ...card.on.noText.map((one) => W.tooClose(one)),
-            ...card.on.noCredits.map(W.noCredits),
+            ...card.on.noText.map((one) => words.tooClose(one)),
+            ...card.on.noCredits.map(words.noCredits),
+            ...waiting.map(words.waiting),
           ].map((said) => (
             <p key={said} className="tm-text tm-aside">
               <Glyph name="clock" size={22} weight={2.2} />
@@ -227,7 +230,7 @@ export function TextMeCard({
               type="button"
               onClick={() => startEntering(true)}
             >
-              {W.changeNumber}
+              {words.changeNumber}
             </button>
             <button
               className="button button-secondary tm-button"
@@ -237,14 +240,14 @@ export function TextMeCard({
               {...offButton(busy)}
               onClick={stop}
             >
-              {busy ? W.stopping : W.stopTexts}
+              {busy ? words.stopping : words.stopTexts}
             </button>
           </div>
           {pressLine}
         </>
       ) : (
         <>
-          <Head card={card} line={line} />
+          <Head card={card} line={line} words={words} />
           {card.step === 'cantSend' && (
             <p className="tm-text tm-aside">
               <span className="mark mark-attention tm-mark" aria-hidden="true">
@@ -254,14 +257,17 @@ export function TextMeCard({
             </p>
           )}
           {(card.step === 'off' || card.step === 'stopped') && line.kind === 'offer' && (
-            <button
-              ref={textMeButton}
-              className="button button-primary tm-button tm-primary"
-              type="button"
-              onClick={() => startEntering(false)}
-            >
-              {W.textMe}
-            </button>
+            <>
+              <button
+                ref={textMeButton}
+                className="button button-primary tm-button tm-primary"
+                type="button"
+                onClick={() => startEntering(false)}
+              >
+                {words.textMe}
+              </button>
+              <PrivacyLink className="is-card" lang={lang} />
+            </>
           )}
           {card.step === 'entering' && (
             <NumberForm
@@ -272,6 +278,7 @@ export function TextMeCard({
               onSend={() => sendCode(false)}
               onLeave={leave}
               pressLine={pressLine}
+              lang={lang}
             />
           )}
           {card.step === 'unreachable' && card.pending != null && (
@@ -286,7 +293,7 @@ export function TextMeCard({
                 <button
                   className="button button-primary tm-button tm-primary"
                   type="button"
-                  onClick={() => startEntering(card.changing)}
+                  onClick={() => startEntering(card.changing, card.stoppedInForm)}
                 >
                   {W.changeIt}
                 </button>
@@ -303,9 +310,9 @@ export function TextMeCard({
               pressLine={pressLine}
               onPress={(press) => set({ press })}
               onRight={turnedOn}
-              onCredits={creditsShort}
+              onCredits={() => set(afterCredits)}
               onResend={() => sendCode(true)}
-              onChange={() => startEntering(card.changing)}
+              onChange={() => startEntering(card.changing, card.stoppedInForm)}
             />
           )}
           {card.step === 'kept' && (
@@ -334,7 +341,7 @@ export function TextMeCard({
   );
 }
 
-function Head({ card, line }: { card: Card; line: TextLine }) {
+function Head({ card, line, words }: { card: Card; line: TextLine; words: OnWords }) {
   if (card.changing)
     return (
       <div className="tm-head">
@@ -356,16 +363,16 @@ function Head({ card, line }: { card: Card; line: TextLine }) {
 
   return (
     <>
-      {card.step === 'stopped' && (
+      {(card.step === 'stopped' || card.stoppedInForm) && (
         <p className="tm-text tm-aside">
           <Glyph name="slash" size={22} weight={2.2} />
-          {W.stopped}
+          {words.stopped}
         </p>
       )}
       <div className="tm-head">
         <Glyph name="phone" size={26} weight={2.2} />
         <h2 id="tm-h" className="tm-title">
-          {W.offer}
+          {words.offer}
         </h2>
       </div>
     </>
@@ -380,6 +387,7 @@ function NumberForm({
   onSend,
   onLeave,
   pressLine,
+  lang,
 }: {
   card: Card;
   set: (next: Partial<Card>) => void;
@@ -388,6 +396,7 @@ function NumberForm({
   onSend: () => void;
   onLeave: () => void;
   pressLine: ReactNode;
+  lang: CueLang;
 }) {
   const refusal =
     card.refusal == null
@@ -449,7 +458,7 @@ function NumberForm({
           {W.channel(channelOf(card.country))}
         </p>
       </div>
-      <div className="tm-acts">
+      <div className="tm-acts is-stacked">
         <button
           className="button button-primary tm-button tm-primary"
           type="submit"
@@ -458,6 +467,7 @@ function NumberForm({
         >
           {busy ? W.sending : W.sendCode}
         </button>
+        <PrivacyLink className="is-card" lang={lang} />
         <button
           className="button button-secondary tm-button"
           type="button"
@@ -623,8 +633,27 @@ export function TextMePreview({ line }: { line: TextLine }) {
 }
 
 /** The demo's own panel: what the server answers next, and what the number and the night do meanwhile. */
-export function TextMeDemo({ card, set }: { card: Card; set: (next: Partial<Card>) => void }) {
+export function TextMeDemo({
+  card,
+  set,
+  ahead,
+  words,
+}: {
+  card: Card;
+  set: (next: Partial<Card>) => void;
+  /** The titles of the owner's cues not yet started. */
+  ahead: readonly string[];
+  words: OnWords;
+}) {
   const on = card.on;
+  const texted = ahead.filter((title) => on?.noText.every((one) => one.title !== title));
+  const waits = texted.filter((title) => on?.waiting.includes(title));
+
+  function nowWaiting(waiting: readonly string[]): void {
+    if (on == null) return;
+
+    set({ on: { ...on, waiting }, said: waitingSaid(on.waiting, waiting, ahead, words) });
+  }
 
   return (
     <div className="tm-demo">
@@ -648,9 +677,8 @@ export function TextMeDemo({ card, set }: { card: Card; set: (next: Partial<Card
           <button
             type="button"
             className="rv-act"
-            onClick={() =>
-              set({ step: 'stopped', on: null, changing: false, press: null, said: W.stopped })
-            }
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => set(afterStop(card, words.stopped))}
           >
             STOP from the number
           </button>
@@ -664,11 +692,45 @@ export function TextMeDemo({ card, set }: { card: Card; set: (next: Partial<Card
             Move First dance to this owner, with no credits for its text
           </button>
         )}
+        {on != null &&
+          texted.map((title) => (
+            <button
+              key={title}
+              type="button"
+              className="rv-act"
+              onClick={() =>
+                nowWaiting(
+                  waits.includes(title) ? waits.filter((one) => one !== title) : [...waits, title],
+                )
+              }
+            >
+              {waits.includes(title)
+                ? `Credits return for the ${title} text`
+                : `A refund or reversal takes the credits for the ${title} text`}
+            </button>
+          ))}
+        {texted.length - waits.length > 1 && (
+          <button type="button" className="rv-act" onClick={() => nowWaiting(texted)}>
+            A refund or reversal takes the credits for every text ahead
+          </button>
+        )}
+        {waits.length > 1 && (
+          <button type="button" className="rv-act" onClick={() => nowWaiting([])}>
+            Credits return for every text ahead
+          </button>
+        )}
         {card.step === 'cantSend' && (
           <button
             type="button"
             className="rv-act"
-            onClick={() => set({ step: 'off', said: '', answer: 'ok' })}
+            onClick={() =>
+              set({
+                step: card.stoppedInForm ? 'stopped' : 'off',
+                stoppedInForm: false,
+                said: '',
+                answer: 'ok',
+              })
+            }
           >
             Credits topped up
           </button>

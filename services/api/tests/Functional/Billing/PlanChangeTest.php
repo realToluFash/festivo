@@ -115,6 +115,37 @@ final class PlanChangeTest extends ApiTestCase
     }
 
     #[Test]
+    public function paidPlansGiveTheEventCeilingForPeopleAndSayItOfEventsAlreadyOverFree(): void
+    {
+        foreach (['Full' => 10_000, 'Over' => 101, 'At the limit' => 100] as $name => $people) {
+            $event = new Event($this->organisation, $name, EventType::Wedding, new DateTimeImmutable('2027-04-01T12:00:00Z'), new DateTimeImmutable('2027-04-01T18:00:00Z'), 'GBP');
+            self::em()->persist($event);
+            self::em()->flush();
+            self::em()->getConnection()->executeStatement(
+                "INSERT INTO guests (id, event_id, full_name, name_key, position, created_at, updated_at, link_token, check_in_code) SELECT gen_random_uuid(), :event, 'Seeded ' || n, 'seeded ' || n, 0, NOW(), NOW(), LEFT(MD5(RANDOM()::TEXT) || MD5(RANDOM()::TEXT), 43), LEFT(MD5(RANDOM()::TEXT) || MD5(RANDOM()::TEXT), 43) FROM generate_series(1, :people) AS n",
+                ['event' => $event->getId()->toRfc4122(), 'people' => $people],
+            );
+        }
+        $this->signIn($this->owner);
+        $this->paddle(new MockResponse('', ['http_code' => 503]));
+
+        $this->client->request('GET', $this->path('plans'));
+
+        self::assertResponseIsSuccessful();
+        $plans = Json\typed((string) $this->client->getResponse()->getContent(), Type\shape(['plans' => Type\vec(Type\shape([
+            'plan' => Type\string(),
+            'limits' => Type\dict(Type\string(), Type\mixed()),
+            'changes' => Type\nullable(Type\dict(Type\string(), Type\mixed())),
+        ], true))], true))['plans'];
+        $freed = ['events' => 2, 'allowed' => 100, 'most' => 10_000];
+        self::assertSame(
+            [['free', 100, null], ['solo', 10_000, $freed], ['agency', 10_000, $freed], ['enterprise', 10_000, $freed]],
+            Vec\map($plans, static fn (array $plan): array => [$plan['plan'], $plan['limits']['peoplePerEvent'], $plan['changes']['peopleFreed'] ?? null]),
+        );
+        self::assertSame([null, null], [$plans[3]['limits']['liveEvents'], $plans[3]['limits']['teamSeats']]);
+    }
+
+    #[Test]
     public function onlyBillingManageComparesAsksOrChanges(): void
     {
         $this->signIn($this->member('admin@ire.events', SeededRole::Admin));
@@ -194,6 +225,51 @@ final class PlanChangeTest extends ApiTestCase
             'Plan asked about: Enterprise',
         ], Vec\take(Str\split($mail['body'], "\n\n"), 4));
         self::assertSame($contract, Str\contains($mail['body'], 'The contract'));
+    }
+
+    /**
+     * sc-218501: staff read the added features the owner was shown, never one that is not built.
+     *
+     * @param list<string> $expected
+     */
+    #[Test]
+    #[TestWith([Plan::Free, ['audit_log', 'email_domains', 'enquiries', 'margin']])]
+    #[TestWith([Plan::Solo, ['audit_log', 'email_domains']])]
+    #[TestWith([Plan::Agency, ['audit_log', 'email_domains']])]
+    public function talkToUsListsTheAddedFeaturesTheOwnerSees(Plan $from, array $expected): void
+    {
+        if (Plan::Free !== $from) {
+            self::service(SubscriptionChanger::class)->changePlan($this->subscription(), $from, SubscriptionSource::Manual, ChangedBy::staff('Ada at Soirely', 'For this test'));
+            self::em()->flush();
+        }
+        $this->signIn($this->owner);
+
+        self::assertTrue($this->enquire()['sent']);
+        $this->assertPlanChangeAudit('organisation.plan_enquiry_sent', [$from->value, 'enterprise']);
+
+        $adds = Vec\filter($this->enquiryLines(), static fn (string $line): bool => Str\starts_with($line, 'Adds'));
+        self::assertCount(1, $adds);
+        self::assertSame($expected, Vec\sort(Str\split(Str\strip_prefix($adds[0], 'Adds: '), ', ')));
+    }
+
+    #[Test]
+    public function talkToUsHasNoAddsLineWhenEveryAddedFeatureIsHiddenFromBuyers(): void
+    {
+        $terms = $this->subscription()->getCatalogueVersion()->getTerms();
+        $free = Type\shape(['features' => Type\vec(Type\string())], true)->coerce($terms['free']);
+        $terms['enterprise'] = [
+            ...Type\dict(Type\string(), Type\mixed())->coerce($terms['enterprise']),
+            'features' => [...$free['features'], 'branding', 'api'],
+        ];
+        $version = self::service(CatalogueKeeper::class)->publish(CataloguePart::Plans, 'only hidden features added', $terms, 'For this test', 'Ada at Soirely');
+        self::service(SubscriptionChanger::class)->moveToCatalogueVersion([$this->subscription()], $version, ChangedBy::staff('Ada at Soirely', 'For this test'));
+        $this->signIn($this->owner);
+
+        self::assertTrue($this->enquire()['sent']);
+
+        $lines = $this->enquiryLines();
+        self::assertContains('Plan asked about: Enterprise', $lines);
+        self::assertSame([], Vec\filter($lines, static fn (string $line): bool => Str\starts_with($line, 'Adds')));
     }
 
     #[Test]
@@ -673,6 +749,17 @@ final class PlanChangeTest extends ApiTestCase
         self::assertResponseIsSuccessful();
 
         return Json\typed((string) $this->client->getResponse()->getContent(), Type\shape(['sent' => Type\bool(), 'sentAt' => Type\string()]));
+    }
+
+    /** @return list<string> */
+    private function enquiryLines(): array
+    {
+        $mail = Json\typed(
+            Type\string()->coerce(self::em()->getConnection()->fetchOne("SELECT payload::text FROM scheduled_notifications WHERE type = 'mail.plan_enquiry'")),
+            Type\shape(['body' => Type\string()], true),
+        );
+
+        return Str\split($mail['body'], "\n\n");
     }
 
     private function enquiriesQueued(): mixed

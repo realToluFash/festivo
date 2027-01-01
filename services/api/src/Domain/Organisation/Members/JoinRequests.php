@@ -105,7 +105,7 @@ final readonly class JoinRequests
                     return null;
                 }
 
-                $this->membershipMachine->move($membership, MembershipStatus::LeftOrRemoved, MembershipChannel::Settings, null, $at);
+                $this->membershipMachine->move($membership, MembershipStatus::LeftOrRemoved, MembershipChannel::Expiry, null, $at);
                 $this->auditor->record(self::EXPIRED, self::SUBJECT, $membership->getId(), changes: [
                     'status' => [MembershipStatus::PendingApproval->value, MembershipStatus::LeftOrRemoved->value],
                 ]);

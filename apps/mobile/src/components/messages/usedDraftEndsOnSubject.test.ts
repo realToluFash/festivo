@@ -15,8 +15,8 @@ const between = (from: string, to: string) => {
 describe('A draft used beside the panel ends on Subject (sc-3994, lead’s #4911863530)', () => {
   it('makes the arrival effect stand down before it starts its own move', () => {
     const arrival = between(
-      "if (arrived === '') return undefined;",
-      'return () => clearTimeout(later);',
+      "if (arrived === '' || focusPushedHeading) return undefined;",
+      'clearTimeout(later);',
     );
     const standsDown = arrival.indexOf('if (subjectPending.current)');
     expect(standsDown).toBeGreaterThan(-1);

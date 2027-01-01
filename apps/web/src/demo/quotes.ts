@@ -595,7 +595,7 @@ function withSecondFlorist(full: Budget, vendors: readonly Vendor[]): Budget {
   };
 }
 
-function paidBy(payment: Payment): Payment {
+export function paidBy(payment: Payment): Payment {
   if (!owed(payment)) return payment;
   const on = payment.dueOn < TODAY ? payment.dueOn : TODAY;
 
@@ -657,6 +657,7 @@ export function quotesStart(
     case 'no_quotes':
     case 'early_on':
     case 'empty_no_quote':
+    case 'staff_erased_only':
       return { ...start, budget: { quotes: [], payments: [] } };
     case 'empty_add_quote':
       return {
@@ -673,6 +674,9 @@ export function quotesStart(
     case 'empty_read_only':
       return { ...start, budget: noCostsBudget(full), readOnly: true };
     case 'nothing_due':
+    case 'staff_erased':
+    case 'staff_erased_range':
+    case 'staff_erased_no_line':
       return { ...start, budget: { ...full, payments: full.payments.map(paidBy) } };
     case 'no_payments':
       return {
@@ -801,16 +805,20 @@ export function budgetAt(
   readOnly = false,
   noCosts = false,
   guard = false,
+  erased: string | null = null,
 ): BudgetAddresses {
-  const kept = guard
-    ? '&state=switch_read_only'
-    : noCosts
-      ? readOnly
-        ? '&state=empty_read_only'
-        : '&costs=none'
-      : readOnly
-        ? '&state=read_only'
-        : '';
+  const kept =
+    erased != null
+      ? `&state=${erased}`
+      : guard
+        ? '&state=switch_read_only'
+        : noCosts
+          ? readOnly
+            ? '&state=empty_read_only'
+            : '&costs=none'
+          : readOnly
+            ? '&state=read_only'
+            : '';
   const as = `${viewer.key === 'folake' ? '' : `&as=${viewer.key}`}${kept}`;
 
   return {

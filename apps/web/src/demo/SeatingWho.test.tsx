@@ -145,7 +145,7 @@ describe('Who sits where (sc-5031)', () => {
     );
 
     expect(within(sheet).getByRole('heading', { level: 1, name: 'Who sits where' })).toBeDefined();
-    expect(within(sheet).getByText('83 of 95 seated')).toBeDefined();
+    expect(within(sheet).getByText('84 of 96 seated')).toBeDefined();
     expect(within(sheet).getByText('Adaeze & Tunde’s wedding – Who sits where.pdf')).toBeDefined();
     expect(names(sheet)[0]).toBe('Abena Asante');
   });
@@ -158,7 +158,7 @@ describe('Who sits where (sc-5031)', () => {
       WAIT,
     );
 
-    expect(within(sheet).getByText('83 of 95 seated')).toBeDefined();
+    expect(within(sheet).getByText('84 of 96 seated')).toBeDefined();
     expect(names(sheet).at(-1)).toBe('Zoe Martin');
   });
 
@@ -167,7 +167,7 @@ describe('Who sits where (sc-5031)', () => {
     const sheet = await screen.findByRole('article', { name: /Page 1 of 1, A4/ }, WAIT);
 
     expect(within(sheet).getByText('Nobody is seated yet.')).toBeDefined();
-    expect(within(sheet).getByText('0 of 95 seated')).toBeDefined();
+    expect(within(sheet).getByText('0 of 96 seated')).toBeDefined();
   });
 
   it('puts an unnamed companion after their host, or where the host would sort', SLOW, async () => {
@@ -185,7 +185,7 @@ describe('Who sits where (sc-5031)', () => {
     const rows = document.querySelectorAll('tr[data-host="Amaka Eze"] td:first-of-type');
 
     expect([...rows].map((cell) => cell.textContent)).toEqual(['Row A, seat 5', 'Table 8']);
-    expect(screen.getAllByText('87 of 95 seated').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('88 of 96 seated').length).toBeGreaterThan(0);
   });
 });
 
@@ -229,7 +229,7 @@ describe('A head with a one-word name and venue (sc-137985)', () => {
     open('paperWhoLongWord');
     const sheet = await screen.findByRole('article', { name: /Page 1 of 4, A4/ }, WAIT);
 
-    expect(within(sheet).getByText('83 of 95 seated')).toBeDefined();
+    expect(within(sheet).getByText('84 of 96 seated')).toBeDefined();
     expect(names(sheet).length).toBeLessThan(31);
     expect(within(sheet).getByRole('columnheader', { name: 'Name' })).toBeDefined();
   });

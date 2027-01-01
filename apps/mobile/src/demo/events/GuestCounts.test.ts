@@ -64,6 +64,16 @@ describe('the guest counts on Events (sc-23284)', () => {
     expect(GUEST_WORDS.coming(1250, 'en-GB')).toBe('1,250 coming');
     expect(GUEST_WORDS.notReplied(1250)).toBe('1,250 haven’t replied');
   });
+
+  it('calls the first tile People, as its figure counts companions, and leaves Replies in as it was (OV-43)', () => {
+    expect([GUEST_WORDS.invited, GUEST_WORDS.replied]).toEqual(['People invited', 'Replies in']);
+    expect(GUEST_WORDS.tileReads.invited('142', GUEST_WORDS.coming(96))).toBe(
+      'People invited, 142. 96 coming. Shows events with invited guests.',
+    );
+    expect(GUEST_WORDS.tileReads.replied('117', GUEST_WORDS.notReplied(25))).toBe(
+      'Replies in, 117, 25 haven’t replied, shows the events with guests who haven’t replied',
+    );
+  });
 });
 
 describe('each event’s guest line as links (sc-3786, pm 12 Nov)', () => {

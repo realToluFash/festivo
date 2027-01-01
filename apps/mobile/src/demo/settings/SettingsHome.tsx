@@ -20,6 +20,7 @@ import {
   SearchAndBell,
   SettingsTabBar,
 } from './Frame.tsx';
+import { sidePadding } from '../../components/bodyEdges.ts';
 import { Back } from '../../components/SettingsParts.tsx';
 import { useWayBackToNone } from '../../components/wayBackToNone.ts';
 import { HeldStandIn } from './Held.tsx';
@@ -269,7 +270,7 @@ export function SettingsHome({
           style={styles.grow}
           contentContainerStyle={{
             paddingTop: insets.top + tokens.spaceXs,
-            paddingHorizontal: tokens.spaceXxl,
+            ...sidePadding(tokens.spaceXxl, insets),
             paddingBottom: foot + (fromNone == null ? PHONE_TAB_BAR : 0) + tokens.space6xl,
           }}
           showsVerticalScrollIndicator={false}
@@ -399,7 +400,7 @@ function HeldSettings({
           { paddingTop: insets.top + tokens.spaceXs, paddingBottom: foot + PHONE_TAB_BAR },
         ]}
       >
-        <View style={styles.heldRows}>
+        <View style={sidePadding(tokens.spaceXxl, insets)}>
           {back != null ? (
             <>
               <View style={styles.orgRow}>
@@ -490,8 +491,6 @@ const styles = StyleSheet.create({
   },
   orgRow: { flexDirection: 'row', alignItems: 'center', marginBottom: tokens.spaceSm },
   heldPhone: { flex: 1 },
-  // The pill and the bell at the header's edge; the stand-in keeps its own, as in the product (sc-85022).
-  heldRows: { paddingHorizontal: tokens.spaceXxl },
   heldUpright: { flex: 1 },
   // Upright, ‹ sits in the top's band, on the pill's, the bell's and the card's 28pt edge (sc-85022).
   heldBack: { flexDirection: 'row' },

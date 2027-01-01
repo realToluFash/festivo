@@ -25,9 +25,9 @@ const outer = page.slice(
 describe('New message on a phone on its side with the keys up (sc-31556, on qa6’s #153517)', () => {
   it('scrolls the whole page, To over the composer, only there', () => {
     expect(page).toContain('hasPageScroller && onItsSideTyping({ phone, ...frame, keysUp })');
-    expect(outer).toContain('contentContainerStyle={onePage ? styles.wholePage : styles.pageHeld}');
+    expect(outer).toContain('onePage ? styles.wholePage : styles.pageHeld,');
     expect(messages).toContain('pageHeld: { flex: 1, flexShrink: 1 }');
-    expect(compose).toContain('scrollEnabled={!onePage}');
+    expect(compose).toContain('scrollEnabled={!onePage ||');
     expect(compose.indexOf('{!toFixed && !toFolded && toHead}')).toBeGreaterThan(0);
     expect(compose.indexOf('<NewComposer')).toBeGreaterThan(compose.indexOf('toHead}'));
   });
@@ -109,7 +109,9 @@ describe('both follow-ups on a phone on its side with the keys up (sc-199878)', 
   it('measures the composer below notices, including when the keyboard comes up', () => {
     expect(composer).toContain('landscape?.onComposerLayout(height, underMessage);');
     expect(composer).toContain('useLayoutEffect(reportComposerLayout, [reportComposerLayout]);');
-    expect(follow).toMatch(/view\.current\.footAt = y;\s+view\.current\.footHeight = height;/u);
+    expect(follow).toMatch(
+      /view\.current\.footAt = y;\s+view\.current\.footHeight = height - footRoom;/u,
+    );
     expect(follow).toContain('view.current.composerHeight = height;');
     expect(follow).toContain(
       'sendBeside || sendOnPage ? subjectTopAt(footAt, footHeight, composerHeight) : footAt',
@@ -118,7 +120,7 @@ describe('both follow-ups on a phone on its side with the keys up (sc-199878)', 
 
   it('insets the pushed conversation page in landscape with or without the keyboard', () => {
     expect(messages).toMatch(
-      /if \(open\.kind === 'message' && phone\)\s+page = \(\s+<View\s+style=\{\[\s+styles\.fill,\s+\{ paddingTop: insets\.top, paddingBottom: keysUp \? 0 : insets\.bottom \},\s+phoneLandscape && sideInsets\('phone', insets\),\s+\]\}/u,
+      /if \(open\.kind === 'message' && phone\)\s+page = \(\s+<View\s+style=\{\[\s+styles\.fill,\s+\{ paddingTop: insets\.top, paddingBottom: keysUp \|\| footRoom > 0 \? 0 : insets\.bottom \},\s+phoneLandscape && sideInsets\('phone', insets\),\s+\]\}/u,
     );
   });
 });
@@ -129,10 +131,10 @@ describe('landscape message drafts with the keyboard down (sc-199878)', () => {
     expect(page).toContain(
       'const sendOnPage = phoneLandscape && !keysUp && !checking && preview == null;',
     );
-    expect(page).toContain('const onePage = sideways || sendOnPage;');
+    expect(page).toContain('const onePage = sideways || sendOnPage || checkOnPage;');
     expect(page).toContain('const toFixed = !sendOnPage && !(phone && keysUp);');
-    expect(outer).toContain('scrollEnabled={onePage || androidPhoneOnItsSide}');
-    expect(compose).toContain('scrollEnabled={!onePage}');
+    expect(outer).toContain('scrollEnabled={onePage || androidPageScroller}');
+    expect(compose).toContain('scrollEnabled={!onePage ||');
     expect(compose).toMatch(
       /\{!toFixed && !toFolded && toHead\}[\s\S]*?draft\.line[\s\S]*?<NewComposer/u,
     );
@@ -199,10 +201,10 @@ describe('New message touch exploration on Android (sc-198814, sc-199322)', () =
   it('uses only the conversation scroller on an upright phone across keyboard changes', () => {
     expect(page).toContain('const frame = useWindowFrame();');
     expect(page).toContain(
-      "const androidPhoneOnItsSide = Platform.OS === 'android' && phoneLandscape;",
+      "const hasPageScroller = !phone || Platform.OS !== 'android' || phoneLandscape;",
     );
     expect(page).toContain(
-      "const hasPageScroller = phone && (Platform.OS !== 'android' || androidPhoneOnItsSide);",
+      "const androidPageScroller = Platform.OS === 'android' && hasPageScroller;",
     );
     expect(page).toMatch(
       /\{hasPageScroller \? \(\s*<ScrollView\s+ref=\{page\}[\s\S]*?<\/ScrollView>\s*\) : \(\s*compose\s*\)\}/u,
@@ -213,15 +215,62 @@ describe('New message touch exploration on Android (sc-198814, sc-199322)', () =
   });
 
   it('keeps the landscape wrapper enabled for hover while the inner scroller handles the check', () => {
-    expect(outer).toContain('scrollEnabled={onePage || androidPhoneOnItsSide}');
+    expect(outer).toContain('scrollEnabled={onePage || androidPageScroller}');
     expect(outer).toContain('scrollsChildToFocus={!onePage}');
     expect(outer).toContain('disableScrollViewPanResponder={!onePage}');
-    expect(compose).toContain('nestedScrollEnabled={androidPhoneOnItsSide && !onePage}');
+    expect(compose).toContain('nestedScrollEnabled={androidPageScroller && !onePage}');
   });
 
   it('settles the landscape composer after the Android scroll view mounts', () => {
     expect(page).toMatch(
-      /if \(!onePage \|\| Platform\.OS !== 'android'\) \{\s*settleNow\(\);\s*\} else if \(pendingSettle\.current == null\) \{\s*pendingSettle\.current = afterMount/u,
+      /else if \(!onePage \|\| Platform\.OS !== 'android'\) \{\s*settleNow\(\);\s*\} else if \(pendingSettle\.current == null\) \{\s*pendingSettle\.current = afterMount/u,
     );
+  });
+});
+
+describe('New message check speech on Android (sc-199320)', () => {
+  const read = (name: string) => readFileSync(join('src', 'components', 'messages', name), 'utf8');
+  const between = (source: string, from: string, to: string) => {
+    const start = source.indexOf(from);
+    const end = source.indexOf(to, start);
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+
+    return source.slice(start, end);
+  };
+  const thread = read('Thread.tsx');
+  const check = between(thread, 'export function CheckCard(', 'const styles =');
+  const ways = between(
+    read('WaysPast.tsx'),
+    'export function WaysPast(',
+    'export function useAskOwner(',
+  );
+  const reach = between(
+    read('LetThemKnowBy.tsx'),
+    'export function SmsNames(',
+    'export function useTextsReach(',
+  );
+
+  it('reads the heading and lead together and keeps the lead out of swipe traversal', () => {
+    expect(check).toMatch(
+      /<Text[^>]*\saccessible\s+accessibilityRole="header"\s+accessibilityLabel=\{android \? `\$\{heading\} \$\{lead\}` : undefined\}\s*>\s*\{heading\}\s*<\/Text>/u,
+    );
+    expect(check).toMatch(
+      /<Text[^>]*importantForAccessibility=\{android \? 'no' : undefined\}\s*>\s*\{lead\}\s*<\/Text>/u,
+    );
+  });
+
+  // TalkBack 16 joins the lines that are not stops of their own into one, with "null" between them.
+  it.each([
+    ['the check', check, 15],
+    ['the ways past too few credits', ways, 1],
+    ['the reach lines', reach, 3],
+  ])('makes every line of %s a stop of its own', (_name, source, count) => {
+    const lines = [...source.matchAll(/<Text\b[^>]*>/gu)]
+      .map(([tag]) => tag)
+      .filter((tag) => !/accessible=\{false\}|importantForAccessibility=/u.test(tag));
+
+    expect(lines).toHaveLength(count);
+    expect(lines.filter((tag) => !/\saccessible[\s>]/u.test(tag))).toEqual([]);
   });
 });

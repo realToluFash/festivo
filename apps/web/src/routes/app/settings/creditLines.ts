@@ -14,6 +14,10 @@ export function lineWords(line: CreditLine, t: TFunction): string {
       );
     case 'refunded':
       return t(`planAndBilling.entries.${line.credits > 0 ? 'returned' : 'packRefunded'}`);
+    case 'reversed':
+      return t('planAndBilling.entries.packReversed');
+    case 'restored':
+      return t('planAndBilling.entries.packRestored');
     case 'moved':
       return t(`planAndBilling.entries.${line.credits > 0 ? 'movedIn' : 'movedOut'}`);
     default:

@@ -1,5 +1,7 @@
 import {
   type AgainstPlan,
+  type CeilingHeld,
+  type ComparedState,
   type DuePayment,
   type EventBudget,
   type EventQuotes,
@@ -104,9 +106,10 @@ export function planRows(
   return [
     {
       key: 'planned',
-      value: money(plan.planned),
+      value: plan.planned == null ? t('eventBudget.notCounted') : money(plan.planned),
       line:
         plan.notPriced > 0 ? t('eventBudget.notPricedCount', { count: plan.notPriced }) : undefined,
+      more: excludesStaffPay(t, plan),
     },
     { key: 'committed', value: money(plan.committed), line: t('eventBudget.plan.quoted') },
     {
@@ -126,15 +129,46 @@ export function planRows(
   ];
 }
 
+/** A ceiling the costs are held against; null with none, or once staff pay it covered was erased. */
+export function comparedOf(
+  held: CeilingHeld | null | undefined,
+): (CeilingHeld & { state: ComparedState }) | null {
+  return held == null || held.state === 'not_compared' ? null : { ...held, state: held.state };
+}
+
+/** Beside every figure that leaves out staff pay since erased (sc-206777). */
+export function excludesStaffPay(
+  t: TFunction,
+  of: { staffPayExcluded?: boolean },
+): string | undefined {
+  return of.staffPayExcluded === true ? t('eventBudget.excludesStaffPay') : undefined;
+}
+
+/** A per-head figure: with nobody to divide by it is No figure yet, and with only erased staff pay to divide, Not counted. */
+export function perHeadWords(
+  t: TFunction,
+  budget: EventBudget,
+  key: 'confirmed' | 'potential',
+  locale: string,
+): string {
+  const { amount, heads } = budget.perHead[key];
+  if (amount != null) return minorMoney(amount, budget.currency, locale);
+
+  return t(budget[key] == null && heads > 0 ? 'eventBudget.notCounted' : 'eventBudget.noFigure');
+}
+
 export function rangeWords(t: TFunction, budget: EventBudget, locale: string): string {
+  if (budget.confirmed == null || budget.potential == null) return t('eventBudget.notCounted');
   const low = wholeMoney(budget.confirmed, budget.currency, locale);
   const high = wholeMoney(budget.potential, budget.currency, locale);
 
   return low === high ? low : t('eventBudget.range', { low, high });
 }
 
-/** Under the card's figure, chosen from the figures as printed: one says replies do not change it, two say which is which (sc-149071). */
-export function figureLine(t: TFunction, budget: EventBudget, locale: string): string {
+/** Under the card's figure, chosen from the figures as printed: one says replies do not change it, two say which is which (sc-149071); nothing where no figure is counted. */
+export function figureLine(t: TFunction, budget: EventBudget, locale: string): string | null {
+  if (budget.confirmed == null || budget.potential == null) return null;
+
   return wholeMoney(budget.confirmed, budget.currency, locale) ===
     wholeMoney(budget.potential, budget.currency, locale)
     ? t('eventBudget.payers.fixedShare')

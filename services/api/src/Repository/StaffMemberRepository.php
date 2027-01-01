@@ -14,6 +14,7 @@ use App\Http\Access\Interfaces\EventScopedRepositoryInterface;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\Persistence\ManagerRegistry;
 use Psl\Type;
 use Symfony\Component\Uid\Uuid;
@@ -68,6 +69,25 @@ final class StaffMemberRepository extends ServiceEntityRepository implements Eve
             ->andWhere('EXISTS (SELECT 1 FROM App\Entity\StaffLinkToken t WHERE t.staffMember = s)')
             ->setParameter('account', $account->getId(), 'uuid')
             ->setParameter('event', $eventId, 'uuid')
+            ->getQuery()
+            ->getResult();
+    }
+
+    /**
+     * @param list<string> $emails
+     * @param list<string> $numbers
+     *
+     * @return list<StaffMember> on any event, linked to the account or carrying one of its contacts, which may be somebody else's entry
+     */
+    public function findPossiblyOf(User $user, array $emails, array $numbers): array
+    {
+        /** @var list<StaffMember> */
+        return $this->createQueryBuilder('s')
+            ->where('s.account = :user OR s.member = :user OR s.mobile IN (:numbers) OR LOWER(s.email) IN (:emails)')
+            ->setParameter('user', $user->getId(), 'uuid')
+            ->setParameter('numbers', $numbers, ArrayParameterType::STRING)
+            ->setParameter('emails', $emails, ArrayParameterType::STRING)
+            ->orderBy('s.id', 'ASC')
             ->getQuery()
             ->getResult();
     }

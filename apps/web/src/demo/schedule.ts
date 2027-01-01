@@ -121,6 +121,8 @@ export const RW = {
   fixedLine: 'It keeps this time when the items around it run late.',
   guestsLine: 'Guests see its time, title and place on their page.',
   count: (n: number, of: number) => `${n} of ${of}`,
+  noteAlone: 'Note',
+  noteAloneHelp: (n: number) => `${n} of ${NOTE_MAX}.`,
   noteHelp: (n: number) => `${n} of ${NOTE_MAX}. Only the owner sees it, on their cues.`,
   runsOn: 'With no length, it runs until the next item starts.',
   endsAt: (time: string) => `Ends at ${time}.`,
@@ -161,7 +163,6 @@ export const RW = {
   noCourse: 'No course',
   courseHelp: 'While it is linked, the menu shows this item’s start as the course’s served time.',
   courseList: 'Courses on the menu',
-  courseTag: (name: string) => `Course · ${name}`,
   served: (time: string) => `served ${time}`,
   linkedTo: (title: string) => `linked to ${title}`,
   moveAsk: (course: string, other: string) => `${course} is linked to ${other}.`,
@@ -475,9 +476,13 @@ export function dayAndTime(wall: string, reader: Reader): string {
   return `${dayName(wall.slice(0, 10), reader)}, ${timeOf(wall, reader)}`;
 }
 
+export function isNextDay(one: Item, day: string): boolean {
+  return one.starts.slice(0, 10) !== day;
+}
+
 /** A start after midnight carries its weekday, since it sits on the tab of the day before. */
 export function startsCell(one: Item, day: string, reader: Reader): string {
-  if (one.starts.slice(0, 10) === day) return timeOf(one.starts, reader);
+  if (!isNextDay(one, day)) return timeOf(one.starts, reader);
   const weekday = new Intl.DateTimeFormat(reader.locale, {
     timeZone: 'UTC',
     weekday: 'short',
@@ -518,8 +523,12 @@ export function lastsCell(one: Item): string {
   return one.lasts == null ? RW.noLength : RW.minutes(one.lasts);
 }
 
-export function underLine(one: Item): string {
-  return [one.lasts == null ? null : RW.minutes(one.lasts), one.role, one.owner ?? RW.noOwner]
+export function underLine(one: Item, ownersErased = false): string {
+  return [
+    one.lasts == null ? null : RW.minutes(one.lasts),
+    one.role,
+    one.owner ?? (ownersErased ? null : RW.noOwner),
+  ]
     .filter((part): part is string => part != null && part !== '')
     .join(' · ');
 }
@@ -761,6 +770,8 @@ export type Panel = { kind: 'add' } | { kind: 'edit'; id: string } | null;
 
 export interface ScheduleStart {
   name: string;
+  /** sc-220063: the running day, so the Schedule / Run of show switch shows as the page opens. */
+  running?: boolean;
   items: Item[];
   days: readonly string[];
   day: string;
@@ -800,8 +811,18 @@ export interface ScheduleStart {
   changedSince: { title: string; deleted: boolean } | null;
   undoOffline: boolean;
   marks: Readonly<Record<string, Mark>>;
+  /** sc-206154: whether there is an earlier schedule to start from. */
+  earlier: boolean;
+  /** sc-206154: back from Start from an earlier schedule, with its items or refused by someone else's. */
+  copy: 'added' | 'refused' | null;
   /** The sample clock, `YYYY-MM-DDTHH:mm`, which Move reads as a place is chosen (pm, 20 Dec). None: before the event, so Move judges the plan alone. */
   clock: string | null;
+  /** sc-206777: every owner's name erased a year on, so a role stands alone and nobody reads as missing. */
+  ownersErased: boolean;
+  /** Finished or called off (sc-212706): the header has no Schedule links. `finishing` ends the event while the page is open. */
+  terminal: 'finished' | 'calledOff' | 'finishing' | null;
+  /** sc-210538: open since before the erasure, so a save that names an owner is refused. */
+  staleErased: boolean;
 }
 
 /** sc-3894: an open Move. `gone` once the moved item itself was deleted under it (#154583). */
@@ -824,15 +845,31 @@ export interface NotDismissed {
   why: DismissFailure;
 }
 
-/** Where Cue links opens (sc-3896). */
+/** Where Schedule links opens (sc-212706), on the crew link or on an owner's cue link (sc-3896). */
 export type CuesStart =
-  'list' | 'replace' | 'replaced' | 'refused' | 'loading' | 'failed' | 'replaceFailed';
+  | 'list'
+  | 'replace'
+  | 'replaced'
+  | 'refused'
+  | 'loading'
+  | 'failed'
+  | 'replaceFailed'
+  | 'crewCopied'
+  | 'crewRefused'
+  | 'crewReplace'
+  | 'crewReplaced'
+  | 'crewReplaceFailed';
 
 /** Where Show on a screen opens (sc-3897). */
 export type ScreensStart =
   'list' | 'replace' | 'replaced' | 'refused' | 'loading' | 'failed' | 'replaceFailed';
 
 const FRIDAY = DAYS[1];
+
+export const ownerless = (items: readonly Item[]): Item[] =>
+  items.map((one) => ({ ...one, owner: null }));
+
+const withoutOwners = (): Item[] => ownerless(sampleItems());
 
 function start(over: Partial<ScheduleStart> & { name: string }): ScheduleStart {
   return {
@@ -864,12 +901,17 @@ function start(over: Partial<ScheduleStart> & { name: string }): ScheduleStart {
     deletedNext: false,
     staleNext: null,
     marksNext: null,
+    ownersErased: false,
+    terminal: null,
+    staleErased: false,
     offlineNext: false,
     moved: null,
     movedId: null,
     changedSince: null,
     undoOffline: false,
     marks: {},
+    earlier: true,
+    copy: null,
     clock: null,
     ...over,
   };
@@ -935,6 +977,93 @@ function longCourse(name: string, label: string): ScheduleStart {
 
 export const LONG_COURSE_NAMES = [LONG_FR, LONG_PT];
 
+/** sc-216033's rows: plain, both pills, a long course name, a long title with a long hyphenated owner, and both pills after midnight. */
+export function narrowItems(): Item[] {
+  return [
+    item('plain', 'Doors open', '2026-11-06T17:00', 30, null, 'Ebele Nwosu', 'Venue'),
+    item('pills', 'Grand entrance', '2026-11-06T17:30', 15, null, 'Ngozi Obi', 'Aunt', {
+      fixed: true,
+      guests: true,
+    }),
+    item('course', 'Dinner', '2026-11-06T18:00', 75, null, 'Femi Ade', 'Host', { course: 'k2' }),
+    item(
+      'long',
+      'The bride’s and the groom’s families thank everybody who travelled',
+      '2026-11-06T19:30',
+      30,
+      null,
+      'Oluwaseun Okonkwo-Williams',
+      'Father of the bride',
+    ),
+    item('late', 'Late food', '2026-11-07T00:30', 30, null, 'Amara Eze', 'Kitchen', {
+      fixed: true,
+      guests: true,
+    }),
+  ];
+}
+
+const narrow = (name: string, over: Partial<ScheduleStart> = {}): ScheduleStart =>
+  start({ ...longCourse(LONG_PT, name), items: narrowItems(), ...over });
+
+/** sc-220062's rows from 641 to 720 px, and sc-221811's to 1022 px: plain, a long course name, a short one that fits, and a long title with a long hyphenated owner. */
+const cardItems = (): Item[] => [
+  ...narrowItems().filter((one) => ['plain', 'course'].includes(one.id)),
+  item('short', 'Cake', '2026-11-06T19:15', 15, null, 'Ngozi Obi', 'Aunt', { course: 'k3' }),
+  ...narrowItems().filter((one) => one.id === 'long'),
+];
+
+/** The table's own words as the product writes them, so the demo is measured on the real lengths (sc-216033). */
+export function tableWords(locale: string): {
+  starts: string;
+  lasts: string;
+  item: string;
+  owner: string;
+  role: string;
+  fixed: string;
+  shown: string;
+  move: string;
+  moveOf: (title: string) => string;
+  courseTag: (name: string) => string;
+  marks: Readonly<Record<Mark, string>>;
+} {
+  const t = i18next.getFixedT(locale.slice(0, 2));
+
+  return {
+    starts: t('schedule.starts'),
+    lasts: t('schedule.lasts'),
+    item: t('schedule.item'),
+    owner: t('schedule.owner'),
+    role: t('schedule.role'),
+    fixed: t('schedule.fixed'),
+    shown: t('schedule.shown'),
+    move: t('runMove.move'),
+    moveOf: (title) => t('runMove.moveOf', { title }),
+    courseTag: (name) => t('schedule.courseTag', { name }),
+    marks: { done: t('runView.done'), running: t('night.now'), skipped: t('night.rowSkipped') },
+  };
+}
+
+/** The breadcrumb's and the switch's words as the product writes them, so 320 px is measured on the real lengths (sc-220063). */
+export function crumbWords(locale: string): {
+  crumb: string;
+  events: string;
+  title: string;
+  run: string;
+  views: string;
+  assistant: { assistant: string; unavailable: string };
+} {
+  const t = i18next.getFixedT(locale.slice(0, 2));
+
+  return {
+    crumb: t('schedule.crumb'),
+    events: t('schedule.events'),
+    title: t('schedule.title'),
+    run: t('runView.title'),
+    views: t('night.switch'),
+    assistant: { assistant: t('assistant.title'), unavailable: t('assistant.unavailable') },
+  };
+}
+
 const after = (id: string, title: string): Place => ({ kind: 'after', id, title });
 
 /** sc-3894: Speeches lasts 45 minutes now, as someone else saved it after the list was shown. */
@@ -953,6 +1082,14 @@ function cueItems(): Item[] {
     ...items.slice(at),
   ];
 }
+
+const ACTED: Readonly<Record<string, Mark>> = {
+  entrance: 'done',
+  dinner: 'done',
+  speeches: 'done',
+  dance: 'skipped',
+  dancing: 'running',
+};
 
 /** sc-3894's live update on the night: the Grand entrance and Dinner done, Speeches done, First dance running. */
 const DANCE_RUNNING: Readonly<Record<string, Mark>> = {
@@ -1004,7 +1141,19 @@ const STATES = {
   populated: () => start({ name: 'Friday, three places' }),
   onePlace: () => start({ name: 'Thursday, one place, headed Main', day: DAYS[0] }),
   emptyDay: () => start({ name: 'Saturday, a day with no items', day: DAYS[2] }),
-  empty: () => start({ name: 'Nothing scheduled yet', items: [] }),
+  empty: () =>
+    start({ name: 'Nothing scheduled yet, with Start from an earlier schedule', items: [] }),
+  emptyNoEarlier: () =>
+    start({ name: 'Nothing scheduled yet, and no earlier schedule', items: [], earlier: false }),
+  emptyReadOnly: () =>
+    start({ name: 'Nothing scheduled yet, read only', items: [], manage: false }),
+  copied: () => start({ name: 'Back from an earlier schedule: 13 items added', copy: 'added' }),
+  copyRefused: () =>
+    start({
+      name: 'Back from an earlier schedule: someone else added first',
+      items: sampleItems().filter((one) => one.id === 'seated'),
+      copy: 'refused',
+    }),
   addBlank: () =>
     start({
       name: 'Add item, Save pressed with nothing filled in',
@@ -1137,6 +1286,16 @@ const STATES = {
       focus: 'limit',
     }),
   readOnly: () => start({ name: 'Read only, without run_of_show.manage', manage: false }),
+  narrow: () => narrow('Five rows that fit 320 px, with Move'),
+  narrowReadOnly: () => narrow('The same rows, read only', { manage: false }),
+  narrowNight: () =>
+    narrow('The same rows on the night: two done, one running, one skipped', {
+      running: true,
+      marks: { plain: 'done', pills: 'running', course: 'skipped', late: 'done' },
+    }),
+  card: () => narrow('Four rows inside the card, with Move', { items: cardItems() }),
+  cardReadOnly: () =>
+    narrow('The same four rows, read only', { items: cardItems(), manage: false }),
   courseEmpty: () => editingLate({ name: 'Editing Late food, Course empty: No course' }),
   coursePicker: () =>
     editingLate({
@@ -1258,20 +1417,88 @@ const STATES = {
   screensFailed: () => start({ name: 'The links did not load, with Try again', screens: 'failed' }),
   screensReplaceFailed: () =>
     start({ name: 'Replace link failed: the old link kept', screens: 'replaceFailed' }),
-  cues: () => start({ name: 'Cue links: a link for each owner', cues: 'list' }),
+  cues: () =>
+    start({
+      name: 'Schedule links: the crew link first, then a cue link for each owner',
+      cues: 'list',
+    }),
   cuesReplace: () =>
     start({ name: 'Replace link for Kemi Adebayo, asking first in the row', cues: 'replace' }),
   cuesReplaced: () => start({ name: 'Kemi Adebayo’s cue link replaced', cues: 'replaced' }),
   cuesRefused: () =>
-    start({ name: 'Copy refused by the browser: the link selected', cues: 'refused' }),
-  cuesLoading: () => start({ name: 'The cue links loading', cues: 'loading' }),
-  cuesFailed: () => start({ name: 'The cue links did not load, with Try again', cues: 'failed' }),
+    start({ name: 'Copy refused by the browser: Kemi Adebayo’s link selected', cues: 'refused' }),
+  cuesLoading: () => start({ name: 'The links loading', cues: 'loading' }),
+  cuesFailed: () => start({ name: 'The links did not load, with Try again', cues: 'failed' }),
   cuesReplaceFailed: () =>
     start({ name: 'Replace link failed: Kemi Adebayo’s old link kept', cues: 'replaceFailed' }),
+  ownersErased: () =>
+    start({
+      name: 'Owner names erased a year on: the role stands alone, and a Finished event has no Schedule links',
+      items: withoutOwners(),
+      ownersErased: true,
+      marks: ACTED,
+    }),
+  ownersErasedEditing: () =>
+    start({
+      name: 'Editing an item whose owner name was erased: Role stays, no Owner field',
+      items: withoutOwners(),
+      ownersErased: true,
+      marks: ACTED,
+      panel: { kind: 'edit', id: 'speeches' },
+      form: formOf(withoutOwners().find((one) => one.id === 'speeches') as Item),
+    }),
+  ownersErasedReadOnly: () =>
+    start({
+      name: 'Owner names erased, read only',
+      items: withoutOwners(),
+      ownersErased: true,
+      marks: ACTED,
+      manage: false,
+    }),
+  ownersErasedStale: () =>
+    start({
+      name: 'A page left open across the run: Save item is refused, then Close',
+      staleErased: true,
+      marks: ACTED,
+      panel: { kind: 'edit', id: 'speeches' },
+      form: { ...formOf(speeches()), title: 'Speeches and toasts', owner: 'Bisi Adeleke' },
+    }),
   noOwners: () =>
     start({
-      name: 'No item has an owner: no Cue links offered',
+      name: 'No item has an owner: Schedule links still offered',
       items: sampleItems().map((one) => ({ ...one, owner: null, role: null })),
+    }),
+  crewNoOwners: () =>
+    start({
+      name: 'Schedule links with no owners: the crew link alone',
+      items: withoutOwners(),
+      cues: 'list',
+    }),
+  crewFinished: () =>
+    start({ name: 'The event Finished: no Schedule links, owners or not', terminal: 'finished' }),
+  crewCalledOff: () =>
+    start({ name: 'The event called off: no Schedule links', terminal: 'calledOff' }),
+  crewFinishing: () =>
+    start({
+      name: 'The event Finished while Schedule links is open: it closes by itself after 5 seconds here',
+      terminal: 'finishing',
+      cues: 'list',
+    }),
+  crewCopied: () =>
+    start({ name: 'The crew link copied: the line names which link', cues: 'crewCopied' }),
+  crewRefused: () =>
+    start({
+      name: 'Copy refused by the browser: the crew link selected',
+      cues: 'crewRefused',
+    }),
+  crewReplace: () =>
+    start({ name: 'Replace link for the crew link, asking first', cues: 'crewReplace' }),
+  crewReplaced: () =>
+    start({ name: 'The crew link replaced, the cue links untouched', cues: 'crewReplaced' }),
+  crewReplaceFailed: () =>
+    start({
+      name: 'Replace link failed: the old crew link kept',
+      cues: 'crewReplaceFailed',
     }),
   movePlaces: () =>
     start({
@@ -1441,13 +1668,7 @@ const STATES = {
   moveLate: () =>
     start({
       name: 'Later on the night: First dance skipped, Dancing running, so Late food has no place',
-      marks: {
-        entrance: 'done',
-        dinner: 'done',
-        speeches: 'done',
-        dance: 'skipped',
-        dancing: 'running',
-      },
+      marks: ACTED,
     }),
 } satisfies Record<string, () => ScheduleStart>;
 
@@ -1486,7 +1707,19 @@ function link(state: ScheduleStateName): DemoLink {
 export const SCHEDULE_PAGES: readonly { name: string; states: readonly DemoLink[] }[] = [
   {
     name: 'The page: day tabs, a table per place, empty',
-    states: (['populated', 'onePlace', 'emptyDay', 'empty', 'readOnly'] as const).map(link),
+    states: (
+      [
+        'populated',
+        'onePlace',
+        'emptyDay',
+        'empty',
+        'emptyNoEarlier',
+        'emptyReadOnly',
+        'copied',
+        'copyRefused',
+        'readOnly',
+      ] as const
+    ).map(link),
   },
   {
     name: 'The item form and its refusals',
@@ -1609,26 +1842,112 @@ export const SCHEDULE_PAGES: readonly { name: string; states: readonly DemoLink[
     ).map(link),
   },
   {
-    name: 'Cue links: each owner’s own cues on their phone (sc-3896)',
+    name: 'Schedule links: one link for the whole crew, then each owner’s cue link (sc-212706, sc-3896)',
     states: [
       ...(
         [
           'cues',
+          'crewNoOwners',
+          'crewFinished',
+          'crewCalledOff',
+          'crewFinishing',
+          'crewCopied',
+          'crewRefused',
+          'crewReplace',
+          'crewReplaced',
+          'crewReplaceFailed',
           'cuesReplace',
           'cuesReplaced',
           'cuesRefused',
+          'cuesReplaceFailed',
           'cuesLoading',
           'cuesFailed',
-          'cuesReplaceFailed',
           'noOwners',
         ] as const
       ).map(link),
-      { to: scheduleAt('readOnly'), name: 'Read only: no Cue links, as no Show on a screen' },
+      { to: scheduleAt('cues', 'locale=es-ES'), name: 'Schedule links, read in es-ES' },
+      { to: scheduleAt('cues', 'locale=fr-FR'), name: 'Schedule links, read in fr-FR' },
+      { to: scheduleAt('cues', 'locale=pt-BR'), name: 'Schedule links, read in pt-PT' },
+      { to: scheduleAt('empty'), name: 'An empty schedule: no Schedule links' },
+      { to: scheduleAt('readOnly'), name: 'Read only: no Schedule links, as no Show on a screen' },
     ],
+  },
+  {
+    name: 'Once owner names are erased (Schedule-OwnerErased, sc-206777)',
+    states: (
+      ['ownersErased', 'ownersErasedEditing', 'ownersErasedReadOnly', 'ownersErasedStale'] as const
+    ).map(link),
   },
   {
     name: 'At 40rem and under (narrow the window)',
     states: (['placePicker', 'formPage'] as const).map(link),
+  },
+  {
+    name: 'At 320, nothing scrolls sideways and words stay whole (sc-216033)',
+    states: (['narrow', 'narrowReadOnly', 'narrowNight'] as const).flatMap((state) => [
+      link(state),
+      ...(['es-ES', 'fr-FR', 'pt-BR'] as const).map((locale) => ({
+        to: scheduleAt(state, `locale=${locale}`),
+        name: `${STATES[state]().name}, in ${locale}`,
+      })),
+    ]),
+  },
+  {
+    name: 'At 641, 750 and 799, the breadcrumb and switch beside the sidebar (sc-223248)',
+    states: [
+      link('narrowNight'),
+      ...(['es-ES', 'fr-FR', 'pt-BR'] as const).map((locale) => ({
+        to: scheduleAt('narrowNight', `locale=${locale}`),
+        name: `${STATES.narrowNight().name}, in ${locale}`,
+      })),
+    ],
+  },
+  {
+    name: 'At 641, 680 and 720, long rows stay inside the card (sc-220062)',
+    states: (['card', 'cardReadOnly'] as const).flatMap((state) => [
+      link(state),
+      ...(['es-ES', 'fr-FR', 'pt-BR'] as const).map((locale) => ({
+        to: scheduleAt(state, `locale=${locale}`),
+        name: `${STATES[state]().name}, in ${locale}`,
+      })),
+    ]),
+  },
+  {
+    name: 'At 721, 1000 and 1022, the same rows stay inside the card (sc-221811)',
+    states: (['card', 'cardReadOnly'] as const).flatMap((state) => [
+      link(state),
+      ...(['es-ES', 'fr-FR', 'pt-BR'] as const).map((locale) => ({
+        to: scheduleAt(state, `locale=${locale}`),
+        name: `${STATES[state]().name}, in ${locale}`,
+      })),
+    ]),
+  },
+  {
+    name: 'At 1023, 1030 and 1040 in French, five rows keep the owner inside the card (sc-224581)',
+    states: (['narrow', 'narrowReadOnly'] as const).map((state) => ({
+      to: scheduleAt(state, 'locale=fr-FR'),
+      name: `${STATES[state]().name}, in fr-FR`,
+    })),
+  },
+  {
+    name: 'From 1061 to 1100, the planning day’s five rows need no sideways scroll (sc-225354)',
+    states: [
+      link('narrow'),
+      ...(['es-ES', 'fr-FR', 'pt-BR'] as const).map((locale) => ({
+        to: scheduleAt('narrow', `locale=${locale}`),
+        name: `${STATES.narrow().name}, in ${locale}`,
+      })),
+    ],
+  },
+  {
+    name: 'From 1023 to 1060, the running night’s five rows stay inside the card (sc-224983)',
+    states: [
+      link('narrowNight'),
+      ...(['es-ES', 'fr-FR', 'pt-BR'] as const).map((locale) => ({
+        to: scheduleAt('narrowNight', `locale=${locale}`),
+        name: `${STATES.narrowNight().name}, in ${locale}`,
+      })),
+    ],
   },
   {
     name: 'The day tabs keep their words whole, from 375 to 1440 (sc-64803)',

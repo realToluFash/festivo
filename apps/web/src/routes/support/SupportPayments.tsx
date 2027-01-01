@@ -7,7 +7,7 @@ import {
 } from '@soirely/api-client';
 import { numberFormat } from '@soirely/domain';
 import type { TFunction } from 'i18next';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../api.ts';
@@ -16,9 +16,11 @@ import { Notice, type NoticeKind } from '../../components/Notice.tsx';
 import { Ask, AskAlert, Choices, Dialog, Field } from '../../components/SettingsParts.tsx';
 import { dateLocale } from '../../i18n/index.ts';
 import { money } from '../app/settings/planAndBilling.ts';
+import { NoticeEvidence } from './SupportNoticeEvidence.tsx';
 import { CardOf } from './supportBillingCards.tsx';
 import type { CardRead } from './supportBillingRead.ts';
-import { supportDay } from './supportBillingWords.ts';
+import { atLine, supportDay } from './supportBillingWords.ts';
+import { Picked } from './supportCancellationForm.tsx';
 import { refundAmountOf } from './supportRefundAmount.ts';
 import '../../components/SettingsParts.css';
 import '../../components/desk.css';
@@ -51,13 +53,15 @@ interface Told {
 
 interface RefundForm {
   how: How;
+  /** Asked only on a payment with an open cancellation (sc-202823). */
+  whatFor: 'case' | 'other' | '';
   amount: string;
   reason: string;
 }
 
-type RefundErrors = Partial<Record<'amount' | 'reason', string>>;
+type RefundErrors = Partial<Record<'whatFor' | 'amount' | 'reason', string>>;
 
-const BLANK: RefundForm = { how: 'full', amount: '', reason: '' };
+const BLANK: RefundForm = { how: 'full', whatFor: '', amount: '', reason: '' };
 
 const LOOK_GLYPHS: Readonly<Record<Look, GlyphName | null>> = {
   paid: 'tick',
@@ -130,6 +134,7 @@ function usdWords(cents: number, locale: string, whole: boolean): string {
 function checkRefund(form: RefundForm, invoice: SupportInvoice, locale: string, t: TFunction) {
   const errors: RefundErrors = {};
   const currency = invoice.total.currency;
+  if (invoice.cancellationId != null && form.whatFor === '') errors.whatFor = t(k('whatBlank'));
   if (form.how === 'part') {
     const read = refundAmountOf(form.amount, currency, locale, leftOf(invoice));
     if ('problem' in read)
@@ -151,17 +156,6 @@ function requestName(request: SupportRefundRequest, locale: string, t: TFunction
     amount: money(request.amount, request.currency, locale),
     number: request.number,
   });
-}
-
-function atLine(iso: string, locale: string, t: TFunction): string {
-  const time = new Intl.DateTimeFormat(locale, {
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-    timeZone: 'UTC',
-  }).format(new Date(iso));
-
-  return t('support.billing.credits.atLine', { day: supportDay(iso, locale, 'UTC'), time });
 }
 
 function askedBy(request: SupportRefundRequest, locale: string, t: TFunction): string {
@@ -203,24 +197,22 @@ function approvedMeanwhile(error: unknown): boolean {
 export function PaymentsCard({
   organisationId,
   read,
+  onChanged,
 }: {
   organisationId: string;
   read: CardRead<SupportInvoices>;
+  onChanged: () => void;
 }) {
   const { t } = useTranslation();
   const locale = dateLocale();
   const [acting, setActing] = useState<string | null>(null);
   const [deciding, setDeciding] = useState<Deciding | null>(null);
   const [told, setTold] = useState<Told | null>(null);
-  const { readAgain } = read;
 
-  const done = useCallback(
-    (words: Told | null) => {
-      setTold(words);
-      readAgain();
-    },
-    [readAgain],
-  );
+  const done = (words: Told | null) => {
+    setTold(words);
+    onChanged();
+  };
 
   return (
     <CardOf card="invoices" read={read}>
@@ -235,6 +227,7 @@ export function PaymentsCard({
               told={told}
               onRefund={(invoice) => setActing(invoice.id)}
               onDecide={(request, how) => setDeciding({ request, how, refused: null })}
+              onNoticed={onChanged}
             />
             {paying != null && (
               <RefundDialog
@@ -340,12 +333,14 @@ function Payments({
   told,
   onRefund,
   onDecide,
+  onNoticed,
 }: {
   organisationId: string;
   invoices: SupportInvoices;
   told: Told | null;
   onRefund: (invoice: SupportInvoice) => void;
   onDecide: (request: SupportRefundRequest, how: Decision) => void;
+  onNoticed: () => void;
 }) {
   const { t } = useTranslation();
   const [failedOn, setFailedOn] = useState<string | null>(null);
@@ -403,7 +398,16 @@ function Payments({
               failed={failedOn === invoice.id}
               onRefund={() => onRefund(invoice)}
               onDownload={() => download(invoice)}
-            />
+            >
+              {invoice.notice != null && (
+                <NoticeEvidence
+                  organisationId={organisationId}
+                  invoice={invoice}
+                  notice={invoice.notice}
+                  onSaved={onNoticed}
+                />
+              )}
+            </PaymentRow>
           ))}
         </ul>
       )}
@@ -417,12 +421,14 @@ function PaymentRow({
   failed,
   onRefund,
   onDownload,
+  children,
 }: {
   invoice: SupportInvoice;
   timeZone: string;
   failed: boolean;
   onRefund: () => void;
   onDownload: () => void;
+  children: ReactNode;
 }) {
   const { t } = useTranslation();
   const locale = dateLocale();
@@ -488,6 +494,7 @@ function PaymentRow({
           {t('planAndBilling.taxInvoices.downloadFailed')}
         </p>
       )}
+      {children}
     </li>
   );
 }
@@ -580,7 +587,11 @@ function RefundDialog({
 
   useEffect(() => {
     if (focusFirst === 0) return;
-    document.querySelector<HTMLElement>('.desk-dialog [aria-invalid="true"]')?.focus();
+    document
+      .querySelector<HTMLElement>(
+        '.desk-dialog [aria-invalid="true"], .desk-dialog .sx-pick.is-wrong input',
+      )
+      ?.focus();
   }, [focusFirst]);
 
   const change = (next: RefundForm) => {
@@ -619,6 +630,9 @@ function RefundDialog({
           how: form.how,
           amount: form.how === 'part' ? amountSent(form.amount, invoice, locale) : '',
           reason: form.reason.trim(),
+          ...(invoice.cancellationId == null
+            ? {}
+            : { cancellationId: form.whatFor === 'case' ? invoice.cancellationId : null }),
         },
         key,
       )
@@ -635,7 +649,13 @@ function RefundDialog({
         }
         if (error instanceof ApiError && error.status === 422) {
           const said = error.fieldErrors();
+          // A cancellation recorded, or closed, since the page was read: the dialog cannot ask about it.
+          if (said.what != null && invoice.cancellationId == null) {
+            setRefused(`${said.what} ${t(k('reload'))}`);
+            return;
+          }
           setErrors({
+            ...(said.what == null ? {} : { whatFor: said.what }),
             ...(said.amount == null ? {} : { amount: said.amount }),
             ...(said.reason == null ? {} : { reason: said.reason }),
           });
@@ -695,6 +715,18 @@ function RefundDialog({
           <dd className="sc-figure ct-strong">{money(left, currency, locale)}</dd>
         </div>
       </dl>
+      {invoice.cancellationId != null && (
+        <Picked
+          legend={t(k('whatFor'))}
+          choices={[
+            { id: 'case', name: t(k('whatCase')), line: t(k('whatCaseLine')) },
+            { id: 'other', name: t(k('whatOther')), line: t(k('whatOtherLine')) },
+          ]}
+          picked={form.whatFor}
+          error={errors.whatFor}
+          onPick={(id) => change({ ...form, whatFor: id === 'case' ? 'case' : 'other' })}
+        />
+      )}
       <Choices
         legend={t(k('how'))}
         choices={[

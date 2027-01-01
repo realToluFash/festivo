@@ -7,6 +7,7 @@ namespace App\Tests\Functional\Messaging;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
 use App\Domain\Messaging\NotificationWorker;
+use App\Domain\Messaging\Sms\EventSmsDestinations;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
 use App\Domain\User\Verification\RecordingTextMessageSender;
@@ -217,6 +218,41 @@ final class InvitationsTest extends ApiTestCase
         self::assertSame(2, $refused['count'] ?? null);
         self::assertSame(['Femi', 'Gbenga'], Vec\sort(Vec\map(self::rows($refused['guests'] ?? null), static fn (array $one): mixed => $one['name'])));
         self::assertSame(0, (int) self::service(Connection::class)->fetchOne('SELECT COUNT(*) FROM guest_messages'));
+    }
+
+    #[Test]
+    public function closedSmsDestinationsRefuseAnInvitationOnCheckAndAfterAnOpenCheck(): void
+    {
+        $tola = $this->add('Tola', null, mobile: '+2348031234567');
+        $ryan = $this->add('Ryan', null, mobile: '+12025550123');
+        $body = ['kind' => 'invitation', 'audience' => 'conditions', 'conditions' => self::NOT_YET_INVITED, 'channels' => ['email', 'sms']];
+
+        $this->closeSmsDestinations('US');
+        $check = $this->as('POST', $this->messages() . '/check', $body);
+        self::assertSame([200, 1], [$this->statusCode(), $check['toldByTexts']], Json\encode($check));
+
+        $this->closeSmsDestinations('US,NG');
+        foreach ([$this->messages() . '/check', $this->messages()] as $path) {
+            $refusal = $this->as('POST', $path, [...$body, 'rates' => $check['rates']]);
+            self::assertSame(422, $this->statusCode(), Json\encode($refusal));
+            self::assertSame(2, $refusal['count']);
+            $guests = Vec\sort_by(self::rows($refusal['guests'] ?? null), static fn (array $guest): string => Type\string()->coerce($guest['name']));
+            self::assertSame(['Ryan', 'Tola'], Vec\map($guests, static fn (array $guest): mixed => $guest['name']));
+            self::assertContains(['channel' => 'sms', 'reason' => 'sms_destination_unavailable', 'country' => 'US'], self::rows($guests[0]['reasons'] ?? null));
+            self::assertContains(['channel' => 'sms', 'reason' => 'sms_destination_unavailable', 'country' => 'NG'], self::rows($guests[1]['reasons'] ?? null));
+        }
+
+        self::assertSame(0, (int) self::service(Connection::class)->fetchOne('SELECT COUNT(*) FROM guest_messages'));
+        self::em()->clear();
+        self::assertFalse($this->guest($tola)->isInvited());
+        self::assertFalse($this->guest($ryan)->isInvited());
+    }
+
+    private function closeSmsDestinations(string $countries): void
+    {
+        self::$kernel?->shutdown();
+        self::$kernel?->boot();
+        self::getContainer()->set(EventSmsDestinations::class, new EventSmsDestinations($countries));
     }
 
     #[Test]

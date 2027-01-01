@@ -14,10 +14,11 @@ import {
   type WhoRow,
   addressFixesOf,
   onlyEmailLackedPhone,
+  showsMissingEmail,
   beforeAddressFixesAllowed,
   beforeLineOf,
   beforeLines,
-  notSentOnKey,
+  deliveryNotSentWords,
   numberFormat,
   showAfter,
   showItems,
@@ -210,39 +211,52 @@ export function whoView(
       lines:
         group === 'pageOnly'
           ? [pageOnlyLine(t)]
-          : deliveryLines.map((line, index) => {
-              const delivery = shown[index];
-              const own = before && delivery ? beforeLineOf(delivery) : null;
-              if (!own || !delivery) return line;
-              if (own.kind === 'notReached' && lines.some((delivery) => delivery.recovery))
+          : [
+              ...(showsMissingEmail(lines)
+                ? [
+                    {
+                      channel: 'email',
+                      mark: 'none',
+                      held: false,
+                      word: t('eventMessages.noEmail'),
+                      details: [],
+                    } satisfies WhoReachLine,
+                  ]
+                : []),
+              ...deliveryLines.map<WhoReachLine>((line, index) => {
+                const delivery = shown[index];
+                const own = before && delivery ? beforeLineOf(delivery) : null;
+                if (!own || !delivery) return line;
+                if (own.kind === 'notReached' && lines.some((delivery) => delivery.recovery))
+                  return {
+                    ...line,
+                    mark: 'none',
+                    word: deliveryNotSentWords(delivery, locale, t),
+                    details: [],
+                  };
+                const channel = t(
+                  delivery.channel === 'whatsapp'
+                    ? 'eventMessages.whatsApp'
+                    : `eventMessages.${delivery.channel}`,
+                );
+                const word =
+                  own.kind === 'held'
+                    ? `${channel} · ${t('eventMessages.receipt.held')}`
+                    : own.kind === 'tooLate'
+                      ? `${channel} · ${t('eventMessages.notSentTooLate')}`
+                      : t('eventMessages.automatic.notReached');
                 return {
                   ...line,
-                  mark: 'none',
-                  word: t(`eventMessages.${notSentOnKey(delivery.channel, delivery.reason)}`),
-                  details: [],
+                  mark: own.kind === 'held' ? line.mark : 'none',
+                  word,
+                  details:
+                    own.kind === 'notReached' ? [deliveryNotSentWords(delivery, locale, t)] : [],
+                  ...(own.under == null
+                    ? {}
+                    : { under: t(`eventMessages.automatic.${own.under}`) }),
                 };
-              const channel = t(
-                delivery.channel === 'whatsapp'
-                  ? 'eventMessages.whatsApp'
-                  : `eventMessages.${delivery.channel}`,
-              );
-              const word =
-                own.kind === 'held'
-                  ? `${channel} · ${t('eventMessages.receipt.held')}`
-                  : own.kind === 'tooLate'
-                    ? `${channel} · ${t('eventMessages.notSentTooLate')}`
-                    : t('eventMessages.automatic.notReached');
-              return {
-                ...line,
-                mark: own.kind === 'held' ? line.mark : 'none',
-                word,
-                details:
-                  own.kind === 'notReached'
-                    ? [t(`eventMessages.${notSentOnKey(delivery.channel, delivery.reason)}`)]
-                    : [],
-                ...(own.under == null ? {} : { under: t(`eventMessages.automatic.${own.under}`) }),
-              };
-            }),
+              }),
+            ],
       deliveries: lines,
       updated,
       actions: sends ? actions : actions.filter((action) => action !== 'trySms'),

@@ -13,6 +13,7 @@ use App\Entity\Event;
 use App\Enum\NotificationAudienceKind;
 use App\Enum\NotificationChannel;
 use App\Enum\NotificationDeliveryStatus;
+use App\Enum\NotificationHold;
 use App\Enum\NotificationPriority;
 use App\Enum\ScheduledNotificationStatus;
 use DateTimeImmutable;
@@ -276,6 +277,7 @@ final readonly class NotificationScheduler
                 'status' => ($delivery->isQueued() ? NotificationDeliveryStatus::Pending : NotificationDeliveryStatus::Failed)->value,
                 'not_sent_reason' => $delivery->notSent?->value,
                 'held' => $delivery->held?->value,
+                'waited_for_credits' => NotificationHold::Credits === $delivery->held,
                 'address' => $delivery->address,
                 'due_at' => $now,
                 'send_by' => $sendBy,
@@ -290,6 +292,7 @@ final readonly class NotificationScheduler
                 'next_attempt_at' => Types::DATETIME_IMMUTABLE,
                 'finished_at' => Types::DATETIME_IMMUTABLE,
                 'created_at' => Types::DATETIME_IMMUTABLE,
+                'waited_for_credits' => Types::BOOLEAN,
             ]);
         }
 

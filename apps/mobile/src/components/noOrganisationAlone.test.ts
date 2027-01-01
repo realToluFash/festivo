@@ -60,7 +60,7 @@ describe('Settings opened from no organisation (sc-75471)', () => {
 
   it('has no tab bar and no sidebar', () => {
     expect(frame).toMatch(
-      /const floatingTabs = framed && kind === 'phone' && inEvent == null && !openedFromNone;/u,
+      /const floatingTabs =\s*framed &&\s*kind === 'phone' &&\s*inEvent == null &&\s*!openedFromNone &&\s*\(!hidePhoneTabs \|\| standIn != null\);/u,
     );
     expect(frame).toMatch(/const sideCard = framed && kind === 'tabletLandscape';/u);
     expect(frame).toMatch(/const sidebar = sideCard && !openedFromNone;/u);

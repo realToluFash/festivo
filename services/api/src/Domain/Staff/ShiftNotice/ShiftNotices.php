@@ -8,6 +8,7 @@ use App\Domain\Event\Interfaces\EventEndedInterface;
 use App\Domain\Messaging\Model\Audience;
 use App\Domain\Messaging\Model\Trigger;
 use App\Domain\Messaging\NotificationScheduler;
+use App\Domain\Staff\Link\Text\StaffTextStops;
 use App\Domain\Staff\ShiftClock;
 use App\Domain\Staff\ShiftNotice\Model\ShiftTold;
 use App\Entity\Event;
@@ -25,6 +26,9 @@ final readonly class ShiftNotices implements EventEndedInterface
 {
     public const string WAIT = 'PT15M';
 
+    /** Legal #207443 sets 48 hours as the hard limit on keeping a removed worker's number for the text that tells them, and the sweep runs every five minutes: a quarter of an hour short of it, so a missed run still leaves one in time. */
+    public const string REMOVAL_KEPT_FOR = 'PT47H45M';
+
     public function __construct(
         private ToldShifts $toldShifts,
         private NotificationScheduler $notificationScheduler,
@@ -33,6 +37,7 @@ final readonly class ShiftNotices implements EventEndedInterface
         private ShiftSnapshots $shiftSnapshots,
         private StaffMemberRepository $staffMemberRepository,
         private ShiftReminders $shiftReminders,
+        private StaffTextStops $staffTextStops,
     ) {
     }
 
@@ -79,23 +84,31 @@ final readonly class ShiftNotices implements EventEndedInterface
     /** Taken off the roster after their briefing went: one last message, by push or text as the audience finds them, and nothing after it. Called before the entry is removed. */
     public function removed(StaffMember $entry): void
     {
-        $this->notificationScheduler->cancel(ShiftChangeNotice::key($entry));
-        $this->shiftReminders->forget($entry);
-
         if (null === $entry->getTold()) {
             return;
         }
 
         $event = $entry->getEvent();
+        $now = $this->clock->now();
+        $mobile = null === $entry->getContactsErasedAt() ? $entry->getMobile() : null;
+        $textable = null !== $mobile && !$this->staffTextStops->stoppedNumber($event, $mobile);
         $this->notificationScheduler->schedule(
             StaffRemovedNotice::NAME,
             StaffRemovedNotice::NAME . ':' . $entry->getId()->toRfc4122(),
             $entry->getId()->toRfc4122(),
-            Trigger::at($this->clock->now()->add(new DateInterval(self::WAIT))),
-            Audience::removedStaffMember($event->getId(), $entry->getAccount()?->getId(), $entry->getId(), null === $entry->getContactsErasedAt() ? $entry->getMobile() : null, $entry->getFullName()),
+            Trigger::at($now->add(new DateInterval(self::WAIT))),
+            Audience::removedStaffMember($event->getId(), $entry->getAccount()?->getId(), $entry->getId(), $textable ? $mobile : null),
             ['eventId' => $event->getId()->toRfc4122(), 'startsAt' => Vec\map($this->shiftUrgency->startsOf($entry), static fn (DateTimeImmutable $start): string => $start->format(\DATE_ATOM))],
             $event,
+            $now->add(new DateInterval(self::REMOVAL_KEPT_FOR)),
         );
+    }
+
+    /** Every notice still waiting for them. */
+    public function withdraw(StaffMember $entry): void
+    {
+        $this->notificationScheduler->cancel(ShiftChangeNotice::key($entry));
+        $this->shiftReminders->forget($entry);
     }
 
     /** After End now, only to those with a shift still to start, dated the soonest of them. */

@@ -11,6 +11,7 @@ import {
   openedTo,
   providerOnlyRefusal,
   refusedTo,
+  sendStop,
   tryAgainWords,
 } from './redeem.ts';
 
@@ -72,6 +73,18 @@ describe('the name a person joins under', () => {
   it('is required, and spaces alone are none', () => {
     expect(nameProblem('   ')).toBe(true);
     expect(nameProblem(' Adébáyọ̀ ')).toBe(false);
+  });
+});
+
+describe('where a press on Send code lands (sc-206778)', () => {
+  it('is the first wrong field in the order name, number, box', () => {
+    expect(sendStop({ name: true, number: true, adult: true })).toBe('name');
+    expect(sendStop({ name: false, number: true, adult: true })).toBe('number');
+    expect(sendStop({ name: false, number: false, adult: true })).toBe('adult');
+  });
+
+  it('is nowhere, and the code goes, with nothing wrong', () => {
+    expect(sendStop({ name: false, number: false, adult: false })).toBeNull();
   });
 });
 

@@ -18,6 +18,7 @@ import {
   rowLine,
   underWay,
   wayBack,
+  withoutGrant,
 } from './OutsideModel.ts';
 
 const ids = (events: readonly { id: string }[]) => events.map((event) => event.id);
@@ -110,6 +111,14 @@ describe('the way back from a gone event', () => {
     expect(choose(both, E4)).toEqual({ kind: 'notFound', event: E4 });
     expect(wayBack(both, E4.id, E2.id, NOW)).toEqual({ kind: 'event', event: E1 });
     expect(ids(afterRequest(both).events)).toEqual(ids([E1, E3]));
+  });
+
+  it('opens on the event it names, the ended one off the list (sc-202680)', () => {
+    const left = withoutGrant(outsideOf('several'), E2.id);
+    expect(ids(left.events)).toEqual(ids([E1, E3, E4]));
+    expect(wayBack(outsideOf('several'), E2.id, null, NOW)).toEqual({ kind: 'event', event: E1 });
+    expect(left.here).toBe(E1.id);
+    expect(withoutGrant(outsideOf('several'), undefined)).toEqual(outsideOf('several'));
   });
 
   it('reads Continue with no live grant left', () => {

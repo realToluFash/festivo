@@ -219,6 +219,7 @@
 
 .ev .ev-select select {
   flex: 1;
+  min-width: 0;
   height: 100%;
   padding: 0 44px 0 var(--spaceXl);
   border: 0;
@@ -226,7 +227,13 @@
   outline: none;
   background: none;
   color: var(--colorInk);
-  font: 500 16px/1 var(--fontFamily);
+
+  /* A select clips its text to the line height: at 1, the tails of g and j and the accents are cut. */
+  font: 500 16px/1.4 var(--fontFamily);
+
+  /* Safari draws no ellipsis without it, and a long choice scrolls the page sideways. */
+  overflow: hidden;
+  text-overflow: ellipsis;
   appearance: none;
 }
 

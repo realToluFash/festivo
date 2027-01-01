@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
 import { __setSessionState } from '../../../session.ts';
@@ -138,8 +138,14 @@ async function onPeople(
   return sent;
 }
 
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-10-28T12:00:00Z'));
+});
+
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.useRealTimers();
   __forgetTab();
 });
 
@@ -187,6 +193,7 @@ describe('door codes on People, at a desk (sc-72)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Make a door code' }));
     const dialog = await screen.findByRole('dialog', { name: 'Door code' });
+    expect(within(dialog).getByText('Only add and invite staff aged 18 or older.')).toBeDefined();
 
     expect(within(dialog).getByRole('radio', { name: /Can view/u })).toHaveProperty(
       'checked',

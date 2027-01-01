@@ -33,8 +33,8 @@ export const BYC_PREVIEW_WHAT: Record<BycPreview, string> = {
   emailOwesBoth: 'A guest also due a reminder, owing names and meal choices',
   emailOwesNames: 'A guest also due a reminder, owing names only',
   emailOwesMeals: 'A guest also due a reminder, owing meal choices only',
-  smsLong: 'The SMS at long names: 237 characters, GSM-7, 2 parts',
-  smsShort: 'The SMS at short names: 148 characters, GSM-7, 1 part',
+  smsLong: 'The SMS at long names: 240 characters, GSM-7, 2 parts',
+  smsShort: 'The SMS at short names: 147 characters, GSM-7, 1 part',
   whatsAppLong: 'The WhatsApp message at long names, with My page',
   whatsAppShort: 'The WhatsApp message at short names, with My page',
 };
@@ -46,12 +46,12 @@ export function bycPreviewOf(raw: string | null): BycPreview {
 export const BYC_AT = '/demo/before-you-come';
 
 export const BYC_EMAIL = {
-  subject: `${EVENT} on Saturday, Dec 19: before you come`,
+  subject: `${EVENT} on Saturday 19 Dec: before you come`,
   preview: 'The time, the venue and your check-in code.',
   dear: 'Dear Kwame,',
-  intro: `${EVENT} is on Saturday, Dec 19. Here is everything you need on the day.`,
+  intro: `${EVENT} is on Saturday 19 Dec. Here is everything you need on the day.`,
   when: 'When',
-  whenIs: 'Saturday, Dec 19 at 16:00',
+  whenIs: 'Saturday 19 Dec at 16:00',
   where: 'Where',
   venue: 'The Landmark',
   address: '222 Marylebone Road, London NW1 6JQ',
@@ -130,7 +130,7 @@ const NAMES = {
   long: {
     hosts: 'Chief Olusegun Adebayo-Williams and Dr. Funmilayo Adebayo-Williams',
     event: 'Golden Wedding Thanksgiving',
-    date: 'November 14, 2026',
+    date: '14 November 2026',
     time: '17:00',
     venue: 'The Lancaster Ballroom, The Savoy',
     link: PAGE_LINK,
@@ -138,7 +138,7 @@ const NAMES = {
   short: {
     hosts: 'Ada and Tunde',
     event: 'Our wedding',
-    date: 'November 14, 2026',
+    date: '14 November 2026',
     time: '17:00',
     venue: 'The Savoy',
     link: PAGE_LINK,

@@ -1,44 +1,72 @@
 import { useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { type ReactNode, type RefObject, useEffect, useEffectEvent, useRef, useState } from 'react';
+import {
+  Platform,
+  Pressable,
+  ScrollView,
+  type ScrollViewInstance,
+  StyleSheet,
+  View,
+  type ViewInstance,
+  useWindowDimensions,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PrimaryButton, SecondaryButton } from '../../components/Buttons.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
+import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { Text } from '../../components/Text.tsx';
+import { stacksOnTablet } from '../../layout/textSize.ts';
 import { useLayout } from '../../layout/useLayout.ts';
+import { useReducedMotion } from '../../reducedMotion.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { NameOrBack } from '../../components/SettingsParts.tsx';
 import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { goBack } from '../DemoScreen.tsx';
 import { BellRow, EventFrame } from '../events/EventFrame.tsx';
+import { clockOf, shownEvent } from '../events/EventsModel.ts';
+import { type AreaKey, sampleEvent } from '../events/EventsSample.ts';
 import { EventsShell } from '../events/Route.tsx';
 import { NW } from '../night/nightModel.ts';
 import { RUN_NOW, RUN_SHOWN, toArea } from '../night/NightScreen.tsx';
+import { stacks } from '../overviewStages/overviewStagesFit.ts';
+import { useBehind } from '../overviewStages/useBehind.ts';
 import { Glyph } from '../queue/QueueParts.tsx';
+import { type HomeRun, type HomeRunLink, homeRunOf } from '../todayHome/homeRun.ts';
 import {
+  type Answer,
   type Figure,
   type Row,
   type Run,
   type RunItem,
   type TrackView,
+  RUN_EVENT,
   RW,
+  answerTo,
   figureSaid,
   figureWords,
   finishItem,
-  lastsOf,
+  isOver,
+  lengthAndOwner,
   nextLine,
+  ownerWords,
+  ranLine,
   later,
   runAt,
   startItem,
   trackView,
 } from './runViewModel.ts';
 
+const UNDER_WAY = { event: RUN_SHOWN, now: RUN_NOW };
+const ENDED_NOW = clockOf('finished');
+const ENDED = { event: shownEvent(sampleEvent(RUN_EVENT)!, ENDED_NOW), now: ENDED_NOW };
+
 const PATHS = {
   tick: ['M20 6 9 17l-5-5'],
   clock: ['M12 7v5l3 2'],
   arrow: ['M5 12h14', 'm13 6 6 6-6 6'],
+  strike: ['M5.6 18.4 18.4 5.6'],
   lock: ['M5 11h14v10H5z', 'M8 11V7a4 4 0 0 1 8 0v4'],
   warn: [
     'M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z',
@@ -47,52 +75,101 @@ const PATHS = {
   ],
 } as const;
 
+const MARK = {
+  now: { paths: PATHS.arrow, word: RW.now },
+  done: { paths: PATHS.tick, word: RW.done },
+  skipped: { paths: PATHS.strike, word: RW.skipped },
+} as const;
+
 export function RunViewRoute() {
-  const params = useLocalSearchParams<{ state?: string; as?: string }>();
+  const params = useLocalSearchParams<{ state?: string; as?: string } & HomeRunLink>();
   const manage = params.as !== 'reader';
+  const today = homeRunOf(params);
 
   return (
     <EventsShell>
       <RunViewBody
-        key={`${params.state ?? ''}|${manage}`}
-        first={runAt(params.state)}
+        key={`${params.state ?? ''}|${manage}|${params.today ?? ''}|${params.at ?? ''}`}
+        first={today?.run ?? runAt(params.state)}
+        today={today}
         manage={manage}
       />
     </EventsShell>
   );
 }
 
-function RunViewBody({ first, manage }: { first: Run; manage: boolean }) {
+function RunViewBody({
+  first,
+  today,
+  manage,
+}: {
+  first: Run;
+  /** What Today had when it opened this, with no page of the event's between the two. */
+  today: HomeRun | null;
+  manage: boolean;
+}) {
   const insets = useSafeAreaInsets();
-  const { kind } = useLayout();
+  const { kind, width } = useLayout();
   const [run, setRun] = useState(first);
   const [trackId, setTrackId] = useState(first.tracks[0]?.id ?? '');
   const views = run.tracks.map((track) => trackView(track, run.clock));
   const [more, setMore] = useState(false);
+  const behind = useBehind();
+  const { event, now } = today ?? (run.erased ? ENDED : UNDER_WAY);
+  const onArea = (area: AreaKey) => {
+    if (today == null || area !== 'schedule') toArea(area);
+  };
   const phone = kind === 'phone';
+  const { fontScale } = useWindowDimensions();
+  const large = phone ? stacks(fontScale) : stacksOnTablet(Platform.OS, fontScale);
   const bottom = phone
     ? Math.max(insets.bottom - tokens.spaceXxs, tokens.spaceLg) + PHONE_TAB_BAR + tokens.space4xl
     : insets.bottom + tokens.space4xl;
 
-  useReadOut(views.map((view) => figureSaid(view.track.name, view.figure)).join('. '), {
+  useReadOut(views.map((view) => trackSaid(view, run.erased)).join('. '), {
     quietAtMount: true,
   });
 
-  const start = (track: string, item: string) => setRun(startItem(run, track, item));
-  const finish = (track: string, item: string) => setRun(finishItem(run, track, item));
+  const reduced = useReducedMotion();
+  const [answer, setAnswer] = useState<Answer | null>(null);
+  const scroll = useRef<ScrollViewInstance>(null);
+  const nowCard = useRef<ViewInstance>(null);
+  const answerLine = useRef<ViewInstance>(null);
+  const act = (next: Run, track: string, item: string) => {
+    setRun(next);
+    setAnswer(answerTo(next, track, item));
+  };
+  const start = (track: string, item: string) => act(startItem(run, track, item), track, item);
+  const finish = (track: string, item: string) => act(finishItem(run, track, item), track, item);
+
+  const showAnswer = useEffectEvent(() => {
+    const content = scroll.current?.getInnerViewRef();
+    if (!large || content == null) return;
+    nowCard.current?.measureLayout(content, (_x, y) =>
+      scroll.current?.scrollTo({ y: Math.max(0, y - tokens.spaceLg), animated: !reduced }),
+    );
+    moveScreenReaderFocus(answerLine.current);
+  });
+
+  useEffect(() => {
+    if (answer != null) showAnswer();
+  }, [answer]);
 
   return (
     <EventFrame
-      event={RUN_SHOWN}
-      now={RUN_NOW}
+      event={event}
+      now={now}
       area="schedule"
-      onArea={toArea}
+      onArea={onArea}
       more={more}
       onMore={setMore}
       fill
-      phoneBack={{ label: NW.backToEvent, onPress: goBack, plain: true }}
+      {...(today == null
+        ? { phoneBack: { label: NW.backToEvent, onPress: goBack, plain: true } }
+        : { behind })}
     >
       <ScrollView
+        ref={scroll}
         style={styles.grow}
         contentContainerStyle={[
           styles.body,
@@ -104,7 +181,7 @@ function RunViewBody({ first, manage }: { first: Run; manage: boolean }) {
           { paddingBottom: bottom },
         ]}
       >
-        {!phone && (
+        {!phone && today == null && (
           <NameOrBack place={null} plain={NW.backToEvent} onPress={goBack} testID="run.back" />
         )}
         <View style={[styles.top, phone && styles.topPhone]}>
@@ -113,17 +190,19 @@ function RunViewBody({ first, manage }: { first: Run; manage: boolean }) {
               {RW.title}
             </Text>
           </BellRow>
-          <View style={styles.head}>
-            <Text size={15} style={[styles.secondary, styles.grow]}>
-              {RW.sub}
-            </Text>
-            <View style={styles.clock}>
-              <Glyph paths={PATHS.clock} ink={tokens.colorInk} side={16} circle />
-              <Text size={14} weight="semibold" style={styles.num}>
-                Now {run.clock}
+          {!run.erased && (
+            <View style={[styles.head, large && styles.stack]} testID="run.head">
+              <Text size={15} style={[styles.secondary, !large && styles.grow]}>
+                {RW.sub}
               </Text>
+              <View style={styles.clock}>
+                <Glyph paths={PATHS.clock} ink={tokens.colorInk} side={16} circle />
+                <Text size={14} weight="semibold" style={[styles.num, styles.shrink]}>
+                  Now {run.clock}
+                </Text>
+              </View>
             </View>
-          </View>
+          )}
         </View>
         {!manage && (
           <View style={styles.lock}>
@@ -133,16 +212,35 @@ function RunViewBody({ first, manage }: { first: Run; manage: boolean }) {
             </Text>
           </View>
         )}
-        <DemoOnly title={RW.demoOnly}>
-          <SecondaryButton
-            label={RW.later}
-            onPress={() => setRun(later(run, 5))}
-            testID="run.later"
-          />
-        </DemoOnly>
-        {phone ? (
-          <PhoneTrack
+        {run.refused != null && !large && (
+          <Text
+            size={15}
+            weight="semibold"
+            style={styles.attention}
+            accessibilityRole="alert"
+            testID="run.refused"
+          >
+            {run.refused}
+          </Text>
+        )}
+        {!run.erased && (
+          <DemoOnly title={RW.demoOnly}>
+            <SecondaryButton
+              label={RW.later}
+              onPress={() => setRun(later(run, 5))}
+              testID="run.later"
+            />
+          </DemoOnly>
+        )}
+        {phone || large ? (
+          <StackedTrack
+            phone={phone}
+            large={large}
+            answer={large ? answer : null}
+            nowCard={nowCard}
+            answerLine={answerLine}
             views={views}
+            erased={run.erased}
             trackId={trackId}
             onTrack={setTrackId}
             manage={manage}
@@ -154,7 +252,8 @@ function RunViewBody({ first, manage }: { first: Run; manage: boolean }) {
             <TabletTrack
               key={view.track.id}
               view={view}
-              narrow={kind === 'tabletPortrait'}
+              erased={run.erased}
+              ownerUnder={manage && width < OWNER_BESIDE_MIN_WIDTH}
               manage={manage}
               onStart={(item) => start(view.track.id, item)}
               onFinish={(item) => finish(view.track.id, item)}
@@ -190,25 +289,40 @@ function FigureMark({ figure }: { figure: Figure }) {
         side={14}
         circle={figure.kind === 'behind'}
       />
-      <Text size={14} weight="semibold" style={[styles.num, { color: ink }]}>
+      <Text size={14} weight="semibold" style={[styles.num, styles.shrink, { color: ink }]}>
         {figureWords(figure)}
       </Text>
     </View>
   );
 }
 
-function TrackTop({ view }: { view: TrackView }) {
+/** An event whose names are erased ended long ago, so its tracks are not on time, behind or on their last item. */
+function trackSaid(view: TrackView, erased: boolean): string {
+  return erased && view.figure.kind !== 'done'
+    ? view.track.name
+    : figureSaid(view.track.name, view.figure);
+}
+
+function TrackTop({
+  view,
+  erased,
+  large = false,
+}: {
+  view: TrackView;
+  erased: boolean;
+  large?: boolean;
+}) {
   return (
     <>
       <View
-        style={styles.trackTop}
+        style={[styles.trackTop, large && styles.stack]}
         accessible
-        accessibilityLabel={figureSaid(view.track.name, view.figure)}
+        accessibilityLabel={trackSaid(view, erased)}
       >
-        <Text size={20} weight="bold" accessibilityRole="header" style={styles.grow}>
+        <Text size={20} weight="bold" accessibilityRole="header" style={!large && styles.grow}>
           {view.track.name}
         </Text>
-        {view.figure.kind !== 'done' && <FigureMark figure={view.figure} />}
+        {!erased && view.figure.kind !== 'done' && <FigureMark figure={view.figure} />}
       </View>
       {view.collisions.map((words) => (
         <View key={words} style={styles.collision}>
@@ -224,38 +338,36 @@ function TrackTop({ view }: { view: TrackView }) {
 
 function TabletTrack({
   view,
-  narrow,
+  erased,
+  ownerUnder,
   manage,
   onStart,
   onFinish,
 }: {
   view: TrackView;
-  narrow: boolean;
+  erased: boolean;
+  ownerUnder: boolean;
   manage: boolean;
   onStart: (id: string) => void;
   onFinish: (id: string) => void;
 }) {
   return (
     <View style={styles.card}>
-      <TrackTop view={view} />
+      <TrackTop view={view} erased={erased} />
       <View
         style={styles.tableHead}
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
       >
-        {RW.columns.slice(0, 4).map((column, index) => (
+        {RW.columns.slice(0, ownerUnder ? 3 : 4).map((column, index) => (
           <Text
             key={column}
             accessible={false}
             size={12}
             weight="semibold"
-            style={[
-              styles.secondary,
-              COLUMN[index] ?? styles.grow,
-              narrow && index === 3 && styles.ownerNarrow,
-            ]}
+            style={[styles.secondary, COLUMN[index] ?? styles.grow]}
           >
-            {column}
+            {erased && index === 3 ? RW.role : column}
           </Text>
         ))}
         {manage && <View style={styles.actCol} />}
@@ -264,42 +376,42 @@ function TabletTrack({
         <TableRow
           key={row.item.id}
           row={row}
-          narrow={narrow}
+          ownerUnder={ownerUnder}
           manage={manage}
           onStart={onStart}
           onFinish={onFinish}
         />
       ))}
-      <Text size={14} style={[styles.secondary, styles.nextLine]}>
-        {nextLine(view, manage)}
-      </Text>
+      {(!erased || view.figure.kind === 'done') && (
+        <Text size={14} style={[styles.secondary, styles.nextLine]}>
+          {nextLine(view, manage)}
+        </Text>
+      )}
     </View>
   );
 }
 
 function TableRow({
   row,
-  narrow,
+  ownerUnder,
   manage,
   onStart,
   onFinish,
 }: {
   row: Row;
-  narrow: boolean;
+  ownerUnder: boolean;
   manage: boolean;
   onStart: (id: string) => void;
   onFinish: (id: string) => void;
 }) {
   const { item, second } = row;
+  const owner = ownerWords(item);
+  const unowned = item.owner == null && !item.ownerErased;
 
   return (
     <View style={[styles.row, item.phase === 'now' && styles.rowNow]}>
       <View style={styles.startsCol} accessible accessibilityLabel={startsSaid(row)}>
-        <Text
-          size={16}
-          weight="semibold"
-          style={[styles.num, item.phase === 'done' && styles.secondary]}
-        >
+        <Text size={16} weight="semibold" style={[styles.num, isOver(item) && styles.secondary]}>
           {item.planned}
         </Text>
         {second != null && <Second second={second} size={13} />}
@@ -314,16 +426,22 @@ function TableRow({
             {row.before}
           </Text>
         )}
+        {ownerUnder && owner != null && (
+          <Text size={14} style={unowned ? styles.none : styles.secondary}>
+            {owner}
+          </Text>
+        )}
       </View>
-      <Text
-        size={14}
-        style={[styles.ownerCol, narrow && styles.ownerNarrow, item.owner == null && styles.none]}
-      >
-        {item.owner ?? RW.noOwner}
-      </Text>
+      {!ownerUnder && (
+        <Text size={14} style={[styles.ownerCol, unowned && styles.none]}>
+          {owner}
+        </Text>
+      )}
       {manage && (
         <View style={styles.actCol}>
-          <Act item={item} onStart={onStart} onFinish={onFinish} />
+          <View>
+            <Act item={item} room={ACT_WIDTH} onStart={onStart} onFinish={onFinish} />
+          </View>
         </View>
       )}
     </View>
@@ -352,22 +470,23 @@ function Second({ second, size }: { second: NonNullable<Row['second']>; size: 12
 function ItemLine({ item }: { item: RunItem }) {
   return (
     <View style={styles.itemLine}>
-      <Text size={16} weight="semibold" style={item.phase === 'done' && styles.secondary}>
+      <Text size={16} weight="semibold" style={isOver(item) && styles.secondary}>
         {item.title}
       </Text>
       {item.phase !== 'waiting' && (
         <View style={[styles.tag, item.phase === 'now' && styles.tagNow]}>
           <Glyph
-            paths={item.phase === 'done' ? PATHS.tick : PATHS.arrow}
-            ink={item.phase === 'done' ? tokens.colorInkSecondary : tokens.colorAccentText}
+            paths={MARK[item.phase].paths}
+            ink={isOver(item) ? tokens.colorInkSecondary : tokens.colorAccentText}
             side={12}
+            circle={item.phase === 'skipped'}
           />
           <Text
             size={12}
             weight="semibold"
-            style={item.phase === 'done' ? styles.secondary : styles.accentText}
+            style={isOver(item) ? styles.secondary : styles.accentText}
           >
-            {item.phase === 'done' ? RW.done : RW.now}
+            {MARK[item.phase].word}
           </Text>
         </View>
       )}
@@ -385,10 +504,12 @@ function ItemLine({ item }: { item: RunItem }) {
 
 function Act({
   item,
+  room,
   onStart,
   onFinish,
 }: {
   item: RunItem;
+  room?: number;
   onStart: (id: string) => void;
   onFinish: (id: string) => void;
 }) {
@@ -397,6 +518,7 @@ function Act({
       <SecondaryButton
         label={RW.start}
         accessibilityLabel={`${RW.start} ${item.title}`}
+        room={room}
         onPress={() => onStart(item.id)}
         testID={`run.start.${item.id}`}
       />
@@ -414,15 +536,53 @@ function Act({
   return null;
 }
 
-function PhoneTrack({
+function AnswerLine({ answer, at }: { answer: Answer; at: RefObject<ViewInstance | null> }) {
+  return (
+    <View
+      ref={at}
+      style={styles.answer}
+      accessible
+      accessibilityLabel={answer.words}
+      testID="run.answer"
+    >
+      <Glyph
+        paths={answer.refused ? PATHS.warn : PATHS.tick}
+        ink={answer.refused ? tokens.colorAttentionText : tokens.colorAccentText}
+        side={16}
+      />
+      <Text
+        size={15}
+        weight="semibold"
+        style={[styles.grow, answer.refused ? styles.attention : styles.accentText]}
+      >
+        {answer.words}
+      </Text>
+    </View>
+  );
+}
+
+function StackedTrack({
+  phone,
+  large,
+  answer,
+  nowCard,
+  answerLine,
   views,
+  erased,
   trackId,
   onTrack,
   manage,
   onStart,
   onFinish,
 }: {
+  phone: boolean;
+  /** At the large text sizes, where on a tablet it stands in for the table and so keeps all the table shows (sc-210940). */
+  large: boolean;
+  answer: Answer | null;
+  nowCard: RefObject<ViewInstance | null>;
+  answerLine: RefObject<ViewInstance | null>;
   views: readonly TrackView[];
+  erased: boolean;
   trackId: string;
   onTrack: (id: string) => void;
   manage: boolean;
@@ -437,33 +597,43 @@ function PhoneTrack({
 
   return (
     <>
-      <View style={styles.segments} accessibilityRole="tablist">
-        {views.map((one) => (
-          <Pressable
-            key={one.track.id}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: one.track.id === id }}
-            onPress={() => onTrack(one.track.id)}
-            style={[styles.segment, one.track.id === id && styles.segmentOn]}
-            testID={`run.track.${one.track.id}`}
-          >
-            <Text
-              size={15}
-              weight="semibold"
-              style={one.track.id === id ? styles.accentText : styles.secondary}
+      {views.length > 1 && (
+        <View
+          style={[styles.segments, large && styles.segmentsStacked]}
+          accessibilityRole="tablist"
+        >
+          {views.map((one) => (
+            <Pressable
+              key={one.track.id}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: one.track.id === id }}
+              onPress={() => onTrack(one.track.id)}
+              style={[
+                styles.segment,
+                large && styles.segmentStacked,
+                one.track.id === id && styles.segmentOn,
+              ]}
+              testID={`run.track.${one.track.id}`}
             >
-              {one.track.name}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
+              <Text
+                size={15}
+                weight="semibold"
+                style={one.track.id === id ? styles.accentText : styles.secondary}
+              >
+                {one.track.name}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
       <View style={styles.card}>
-        <TrackTop view={view} />
+        <TrackTop view={view} erased={erased} large={large} />
       </View>
-      <View style={styles.card}>
+      <View ref={nowCard} style={styles.card}>
         <Text size={13} weight="semibold" style={styles.secondary}>
           {RW.now.toUpperCase()}
         </Text>
+        {answer?.track === id && <AnswerLine answer={answer} at={answerLine} />}
         {view.now.length === 0 ? (
           <Text size={18} weight="semibold" style={styles.secondary}>
             {view.figure.kind === 'done' ? RW.allDone : RW.nothingNow}
@@ -473,16 +643,21 @@ function PhoneTrack({
             <View key={item.id} style={[styles.nowItem, index > 0 && styles.nowAlso]}>
               <ItemLine item={item} />
               <Text size={14} style={styles.secondary}>
-                {`Started ${item.started ?? item.planned} · planned ${item.planned} · ${lastsOf(item)}`}
+                {ranLine(item)}
               </Text>
               {before != null && (
                 <Text size={14} style={styles.secondary}>
                   {before}
                 </Text>
               )}
-              <Text size={14} style={item.owner == null ? styles.none : styles.secondary}>
-                {item.owner ?? RW.noOwner}
-              </Text>
+              {ownerWords(item) != null && (
+                <Text
+                  size={14}
+                  style={item.owner == null && !item.ownerErased ? styles.none : styles.secondary}
+                >
+                  {ownerWords(item)}
+                </Text>
+              )}
               {manage && (
                 <Act item={item} onStart={() => undefined} onFinish={(one) => onFinish(id, one)} />
               )}
@@ -507,7 +682,7 @@ function PhoneTrack({
             )}
           </View>
           <Text size={14} style={styles.secondary}>
-            {`${lastsOf(view.next.item)} · ${view.next.item.owner ?? RW.noOwner}`}
+            {lengthAndOwner(view.next.item)}
           </Text>
           {manage && (
             <Act
@@ -528,28 +703,115 @@ function PhoneTrack({
               {RW.nothingThen}
             </Text>
           ) : (
-            view.then.map((row) => (
-              <View key={row.item.id} style={styles.thenRow}>
-                <View style={styles.thenTime} accessible accessibilityLabel={startsSaid(row)}>
-                  <Text size={15} weight="semibold" style={styles.num}>
-                    {row.item.planned}
-                  </Text>
-                  {row.second != null && <Second second={row.second} size={12} />}
+            view.then.map((row) =>
+              large ? (
+                <LargeRow key={row.item.id} row={row} withOwner={!phone}>
+                  {manage && !phone && (
+                    <Act
+                      item={row.item}
+                      onStart={(item) => onStart(id, item)}
+                      onFinish={() => undefined}
+                    />
+                  )}
+                </LargeRow>
+              ) : (
+                <View key={row.item.id} style={styles.thenRow}>
+                  <View style={styles.thenTime} accessible accessibilityLabel={startsSaid(row)}>
+                    <Text size={15} weight="semibold" style={styles.num}>
+                      {row.item.planned}
+                    </Text>
+                    {row.second != null && <Second second={row.second} size={12} />}
+                  </View>
+                  <View style={styles.grow}>
+                    <ItemLine item={row.item} />
+                    <Text
+                      size={13}
+                      style={row.item.length == null ? styles.none : styles.secondary}
+                    >
+                      {row.lasts}
+                    </Text>
+                  </View>
                 </View>
-                <View style={styles.grow}>
-                  <ItemLine item={row.item} />
-                  <Text size={13} style={row.item.length == null ? styles.none : styles.secondary}>
-                    {row.lasts}
-                  </Text>
-                </View>
-              </View>
-            ))
+              ),
+            )
           )}
+        </View>
+      )}
+      {large && !phone && view.over.length > 0 && (
+        <View style={styles.card} testID="run.over">
+          <Text size={13} weight="semibold" style={styles.secondary}>
+            {RW.over.toUpperCase()}
+          </Text>
+          {view.over.map((row) => (
+            <LargeRow key={row.item.id} row={row} withOwner />
+          ))}
         </View>
       )}
     </>
   );
 }
+
+/** One item of Later, or of Done and skipped, at the large text sizes: every line has the card's whole width. */
+function LargeRow({
+  row,
+  withOwner,
+  children,
+}: {
+  row: Row;
+  /** A phone's Later names no owner at the usual size, so it names none here. */
+  withOwner: boolean;
+  children?: ReactNode;
+}) {
+  const { item, second, before } = row;
+  const owner = withOwner ? ownerWords(item) : null;
+
+  return (
+    <View style={styles.largeRow}>
+      <ItemLine item={item} />
+      {isOver(item) ? (
+        <Text size={14} style={[styles.num, styles.secondary]}>
+          {ranLine(item)}
+        </Text>
+      ) : (
+        <>
+          <View style={styles.itemLine} accessible accessibilityLabel={startsSaid(row)}>
+            <Text size={16} weight="semibold" style={styles.num}>
+              {item.planned}
+            </Text>
+            {second != null && (
+              <Text size={16} weight="semibold" style={[styles.num, styles.attention]}>
+                {`→ about ${second.time}`}
+              </Text>
+            )}
+          </View>
+          <Text size={14} style={item.length == null ? styles.none : styles.secondary}>
+            {row.lasts}
+          </Text>
+        </>
+      )}
+      {before != null && (
+        <Text size={14} style={styles.secondary}>
+          {before}
+        </Text>
+      )}
+      {owner != null && (
+        <Text
+          size={14}
+          style={item.owner == null && !item.ownerErased ? styles.none : styles.secondary}
+        >
+          {owner}
+        </Text>
+      )}
+      {children}
+    </View>
+  );
+}
+
+/** Holds Commencer, the widest Start, whole at the largest text below the accessibility sizes. */
+const ACT_WIDTH = 148;
+
+/** An iPad mini on its side: any narrower, and the owner's column beside the buttons leaves titles too little room. */
+const OWNER_BESIDE_MIN_WIDTH = 1133;
 
 const styles = StyleSheet.create({
   body: { gap: tokens.spaceLg },
@@ -564,6 +826,8 @@ const styles = StyleSheet.create({
   none: { color: tokens.colorInkSecondary, fontStyle: 'italic' },
   num: { fontVariant: ['tabular-nums'] },
   grow: { flex: 1, minWidth: 0 },
+  shrink: { flexShrink: 1 },
+  stack: { flexDirection: 'column', alignItems: 'flex-start' },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceMd },
   clock: {
     flexDirection: 'row',
@@ -628,11 +892,10 @@ const styles = StyleSheet.create({
     borderBottomColor: tokens.colorBorder,
   },
   rowNow: { backgroundColor: tokens.colorAccentTint, borderRadius: tokens.radiusSmall },
-  startsCol: { width: 144 },
+  startsCol: { width: 160 },
   lastsCol: { width: 104 },
   ownerCol: { width: 150 },
-  ownerNarrow: { width: 112 },
-  actCol: { width: 104, alignItems: 'flex-end' },
+  actCol: { width: ACT_WIDTH, alignItems: 'flex-end' },
   itemLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceSm },
   tag: {
     flexDirection: 'row',
@@ -666,6 +929,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: tokens.radiusPill,
   },
+  segmentsStacked: { flexDirection: 'column', borderRadius: tokens.radiusCardPhone },
+  segmentStacked: {
+    flex: 0,
+    paddingHorizontal: tokens.spaceMd,
+    paddingVertical: tokens.spaceSm,
+    borderRadius: tokens.radiusCardPhone,
+  },
   segmentOn: { backgroundColor: tokens.colorCard },
   thenRow: {
     flexDirection: 'row',
@@ -675,6 +945,13 @@ const styles = StyleSheet.create({
     borderTopColor: tokens.colorBorder,
   },
   thenTime: { width: 112 },
+  largeRow: {
+    gap: tokens.spaceSm,
+    paddingTop: tokens.spaceMd,
+    borderTopWidth: 1,
+    borderTopColor: tokens.colorBorder,
+  },
+  answer: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   nowItem: { gap: tokens.spaceMd },
   nowAlso: {
     paddingTop: tokens.spaceMd,

@@ -6,6 +6,8 @@ import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 import { resetSample } from './events.ts';
 import { SEATING_STATES } from './seating.ts';
+import { placingWords } from './seatingSeed.ts';
+import { LIST_STATES } from './seatListStates.ts';
 
 const tested = config();
 const SLOW = { timeout: 20000 };
@@ -166,9 +168,9 @@ describe('the plan and the room (sc-3998, sc-4007)', () => {
     const page = toggle.closest('section') as HTMLElement;
     const links = within(page).getAllByRole('link');
 
-    expect(links).toHaveLength(SEATING_STATES.length);
+    expect(links).toHaveLength(SEATING_STATES.length + LIST_STATES.length);
     expect(links[0]?.getAttribute('href')).toBe(AT);
-    expect(links.at(-1)?.getAttribute('href')).toBe(`${AT}?state=crumbFocus`);
+    expect(links[SEATING_STATES.length - 1]?.getAttribute('href')).toBe(`${AT}?state=crumbFocus`);
   });
 
   it('is the event’s own Seating entry, lit while it is open', SLOW, async () => {
@@ -187,7 +189,7 @@ describe('the plan and the room (sc-3998, sc-4007)', () => {
   });
 
   it(
-    'opens on the room fitted at 53%, under the select bar (sc-115089), every item a named button in reading order, nothing chosen',
+    'opens on the room fitted at 51%, under the select bar (sc-115089), every item a named button in reading order, nothing chosen',
     SLOW,
     async () => {
       await seating();
@@ -200,7 +202,7 @@ describe('the plan and the room (sc-3998, sc-4007)', () => {
       expect(items[5]?.getAttribute('aria-label')).toBe(
         'Table 4, round, 8 of 10 seats taken, Stage side',
       );
-      expect(screen.getByText('53%')).toBeDefined();
+      expect(screen.getByText('51%')).toBeDefined();
       expect(within(panel()).getByText('Main hall · 24 m × 18 m')).toBeDefined();
       expect(
         within(panel()).getByRole('switch', { name: 'Snap to grid' }).getAttribute('aria-checked'),
@@ -318,7 +320,7 @@ describe('the plan and the room (sc-3998, sc-4007)', () => {
       expect(await within(panel()).findByLabelText('Name')).toBeDefined();
       expect(screen.getByText('57%')).toBeDefined();
       fireEvent.click(screen.getByRole('button', { name: 'Fit the room' }));
-      expect(screen.getByText('53%')).toBeDefined();
+      expect(screen.getByText('51%')).toBeDefined();
       fireEvent.click(within(panel()).getByRole('button', { name: 'Delete table' }));
       fireEvent.click(
         within(screen.getByRole('alertdialog', { name: /^Delete /u })).getByRole('button', {
@@ -328,7 +330,7 @@ describe('the plan and the room (sc-3998, sc-4007)', () => {
       await vi.waitFor(() =>
         expect(within(room()).queryAllByRole('button', { name: /^Table /u })).toHaveLength(0),
       );
-      expect(screen.getByText('53%')).toBeDefined();
+      expect(screen.getByText('51%')).toBeDefined();
     },
   );
 
@@ -429,7 +431,7 @@ describe('the plan and the room (sc-3998, sc-4007)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
     expect(screen.getByText('150%')).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Fit the room' }));
-    expect(screen.getByText('53%')).toBeDefined();
+    expect(screen.getByText('51%')).toBeDefined();
   });
 
   it(
@@ -936,6 +938,59 @@ describe('tables, rows and seats (sc-4000, sc-4003)', () => {
     expect(screen.queryByText(/Click the floor/u)).toBeNull();
   });
 
+  it.each([
+    ['round', 'round table'],
+    ['rect', 'rectangular table'],
+    ['head', 'head table'],
+    ['cocktail', 'cocktail table'],
+    ['row', 'row'],
+    ['single', 'seat'],
+  ] as const)('words placing a %s with and without the grid', (kind, shape) => {
+    expect(placingWords(kind, true)).toBe(
+      `Click the floor to place a ${shape}. It snaps to the grid. Esc stops.`,
+    );
+    expect(placingWords(kind, false)).toBe(`Click the floor to place a ${shape}. Esc stops.`);
+  });
+
+  it('opens placingFree with Snap to grid off and no grid in the line', SLOW, async () => {
+    await seating('placingFree');
+    expect(screen.getByRole('switch', { name: 'Snap to grid' })).toHaveProperty(
+      'ariaChecked',
+      'false',
+    );
+    expect(screen.getByText('Click the floor to place a round table. Esc stops.')).toBeDefined();
+  });
+
+  it.each([
+    ['Add row', 'row'],
+    ['Add seat', 'seat'],
+  ])('%s starts placing, its line following Snap to grid', SLOW, async (button, shape) => {
+    await seating();
+    fireEvent.click(screen.getByRole('button', { name: button }));
+    expect(
+      screen.getByText(`Click the floor to place a ${shape}. It snaps to the grid. Esc stops.`),
+    ).toBeDefined();
+    fireEvent.click(screen.getByRole('switch', { name: 'Snap to grid' }));
+    expect(screen.getByText(`Click the floor to place a ${shape}. Esc stops.`)).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Stop placing' }));
+    expect(screen.queryByText(/Click the floor/u)).toBeNull();
+  });
+
+  it('drops the grid from the placing line while Snap to grid is off', SLOW, async () => {
+    await seating('placing');
+    const snap = screen.getByRole('switch', { name: 'Snap to grid' });
+    const withGrid = 'Click the floor to place a round table. It snaps to the grid. Esc stops.';
+
+    expect(screen.getByText(withGrid)).toBeDefined();
+    fireEvent.click(snap);
+    expect(
+      screen.getByText('Click the floor to place a round table. Esc stops.').closest('[role]'),
+    ).toHaveProperty('role', 'status');
+    expect(screen.getByRole('button', { name: 'Stop placing' })).toBeDefined();
+    fireEvent.click(snap);
+    expect(screen.getByText(withGrid)).toBeDefined();
+  });
+
   it(
     'shows each shape’s fields: ends in words on a long table, places on a cocktail table',
     SLOW,
@@ -1158,6 +1213,16 @@ describe('tables, rows and seats (sc-4000, sc-4003)', () => {
     expect(within(panel()).getByText('20')).toBeDefined();
   });
 
+  it('counts a held companion before deleting their table', SLOW, async () => {
+    await seating();
+    press(item(/^Table 7,/u));
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Delete table' }));
+
+    expect(screen.getByRole('alertdialog', { name: 'Delete Table 7?' }).textContent).toContain(
+      '8 guests are seated here. They go back to Without a seat.',
+    );
+  });
+
   it('says Nobody is seated here before deleting an empty table', SLOW, async () => {
     await seating('deleteEmpty');
     expect(screen.getByRole('alertdialog', { name: 'Delete Table 10?' }).textContent).toContain(
@@ -1168,6 +1233,7 @@ describe('tables, rows and seats (sc-4000, sc-4003)', () => {
   it('adds a row and a single seat in the nearest free space', SLOW, async () => {
     await seating();
     fireEvent.click(screen.getByRole('button', { name: 'Add row' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Place at the centre' }));
     expect(
       await within(panel()).findByText('Row B added in the nearest free space, with 10 seats.'),
     ).toBeDefined();
@@ -1177,6 +1243,7 @@ describe('tables, rows and seats (sc-4000, sc-4003)', () => {
       await within(panel()).findByText('This plan already has a row labelled A.'),
     ).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Add seat' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Place at the centre' }));
     expect(
       await within(panel()).findByText('Seat 1 added in the nearest free space.'),
     ).toBeDefined();
@@ -1212,6 +1279,7 @@ describe('tables, rows and seats (sc-4000, sc-4003)', () => {
 
       expect(within(menu).getAllByRole('menuitem')).toHaveLength(6);
       fireEvent.click(within(menu).getByRole('menuitem', { name: 'Row of chairs' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Place at the centre' }));
       expect(
         await within(panel()).findByText('Row B added in the nearest free space, with 10 seats.'),
       ).toBeDefined();
@@ -1258,6 +1326,40 @@ describe('tables, rows and seats (sc-4000, sc-4003)', () => {
           expect(screen.getByRole('group', { name: /^Zoom/ }).closest('.is-zoom-up') != null).toBe(
             up,
           ),
+        );
+      } finally {
+        measured.mockRestore();
+      }
+    },
+  );
+
+  it.each([
+    [288, 98, true],
+    [500, 98, false],
+    [288, 52, false],
+  ])(
+    'in a %i px room with a %i px tall zoom bar, Add to the room steps above it: %s (sc-218861)',
+    SLOW,
+    async (room, tall, up) => {
+      const measured = vi
+        .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+        .mockImplementation(function (this: HTMLElement) {
+          const [width, height] = this.classList.contains('st-canvas')
+            ? [room, 704]
+            : this.classList.contains('rf-add')
+              ? [183, 44]
+              : this.classList.contains('st-zoom')
+                ? [152, tall]
+                : [0, 0];
+
+          return new DOMRect(0, 0, width, height);
+        });
+
+      try {
+        await seating();
+        await screen.findByRole('group', { name: /^Zoom/ }, WAIT);
+        await waitFor(() =>
+          expect(document.querySelector('.st-canvas.is-room-add-up') != null).toBe(up),
         );
       } finally {
         measured.mockRestore();
@@ -1490,7 +1592,7 @@ describe('moving without dragging, and the save line (sc-5028, WCAG 2.2 SC 2.5.7
     fireEvent.pointerMove(window, { pointerId: 1, clientX: 100, clientY: 160 });
     expect(screen.getByText(/^19\.80 m across · 1\d\.\d0 m down$/u)).toBeDefined();
     fireEvent.pointerUp(window, { pointerId: 1, clientX: 100, clientY: 160 });
-    expect(within(panel()).getByLabelText('Down')).toHaveProperty('value', '12.50 m');
+    expect(within(panel()).getByLabelText('Down')).toHaveProperty('value', '12.60 m');
     expect(said()).toContain('Saving…');
   });
 
@@ -1617,6 +1719,22 @@ describe('who else is here (sc-4719)', () => {
     await seating('left');
     expect(await screen.findByText('Priya Shah left the plan.')).toBeDefined();
   });
+
+  it(
+    'shows a colleague who joins, then clears them when they leave (sc-222875)',
+    SLOW,
+    async () => {
+      await seating('presenceComesGoes');
+      expect(
+        await screen.findByText('Priya Shah is on this plan', undefined, { timeout: 4000 }),
+      ).toBeDefined();
+      expect(
+        await screen.findByText('Priya Shah left the plan.', undefined, { timeout: 9000 }),
+      ).toBeDefined();
+      expect(screen.queryByText('Priya Shah is on this plan')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Priya Shah' })).toBeNull();
+    },
+  );
 
   it('refuses the later change when both chose the same table (412)', SLOW, async () => {
     await seating('presenceBoth');
@@ -2387,12 +2505,12 @@ describe('the Tables and List views (sc-4013, sc-4016)', () => {
     const line = () => document.querySelector('.st-top .st-summary');
 
     expect(line()?.getAttribute('role')).toBe('status');
-    expect(line()?.textContent).toBe('13 tables · 83 of 95 seated · 36 seats free');
+    expect(line()?.textContent).toBe('13 tables · 84 of 96 seated · 36 seats free');
     const seat10 = screen.getAllByRole('row').find((row) => row.textContent?.startsWith('Seat 10'));
 
     fireEvent.click(within(seat10!).getByRole('button', { name: 'Seat here' }));
     await waitFor(() =>
-      expect(line()?.textContent).toBe('13 tables · 85 of 95 seated · 34 seats free'),
+      expect(line()?.textContent).toBe('13 tables · 86 of 96 seated · 34 seats free'),
     );
 
     await seating('loading');
@@ -2939,6 +3057,37 @@ describe('room features (sc-4010)', () => {
       ['6 m × 3 m', '5 m × 5 m', '3 m × 0.8 m', '1.6 m × 0.3 m', '0.5 m', '1.5 m × 1.5 m'],
     );
   });
+
+  it.each(['rfAddMenu', 'rfAreaName'])(
+    'gives focus back to Add to the room on Escape from %s (sc-224520)',
+    SLOW,
+    async (state) => {
+      await seating(state);
+      const pill = screen.getByRole('button', { name: 'Add to the room' });
+
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+
+      await waitFor(() => expect(pill.getAttribute('aria-expanded')).toBe('false'));
+      expect(screen.queryByRole('dialog', { name: 'Name the area' })).toBeNull();
+      expect(document.activeElement).toBe(pill);
+    },
+  );
+
+  it(
+    'gives focus back to Add to the room on Cancel from the name step (sc-224520)',
+    SLOW,
+    async () => {
+      await seating('rfAreaName');
+      const naming = screen.getByRole('dialog', { name: 'Name the area' });
+
+      fireEvent.click(within(naming).getByRole('button', { name: 'Cancel' }));
+
+      await waitFor(() =>
+        expect(screen.queryByRole('dialog', { name: 'Name the area' })).toBeNull(),
+      );
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Add to the room' }));
+    },
+  );
 
   it('ticks a deleted exit and offers no Undo', SLOW, async () => {
     await seating('rfExitDeleted');

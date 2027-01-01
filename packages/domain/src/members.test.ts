@@ -59,11 +59,34 @@ describe('how a member got here', () => {
     const step = { from: 'pending_approval', to: 'left_or_removed', channel: 'settings' } as const;
 
     expect(historyLine({ ...step, by: 'u2' }, 'u1')).toEqual({ key: 'turnedDown', named: true });
-    expect(historyLine({ ...step, by: null }, 'u1')).toEqual({
+    expect(historyLine({ ...step, channel: 'expiry', by: null }, 'u1')).toEqual({
       key: 'requestExpired',
       named: false,
     });
     expect(historyLine({ ...step, by: 'u1' }, 'u1')).toEqual({ key: 'left', named: false });
+  });
+
+  it('keeps a request turned down once the account that decided it is gone', () => {
+    for (const channel of ['settings', 'domain', 'request'] as const) {
+      expect(
+        historyLine({ from: 'pending_approval', to: 'left_or_removed', channel, by: null }, 'u1'),
+      ).toEqual({ key: 'turnedDown', named: true });
+    }
+  });
+
+  it('names nobody when a domain suspension ran out, and still names who removed somebody during one', () => {
+    const step = { from: 'suspended', to: 'left_or_removed', channel: 'domain' } as const;
+
+    expect(historyLine({ ...step, by: null }, 'u1')).toEqual({
+      key: 'suspensionExpired',
+      named: false,
+    });
+    for (const by of ['u2', null]) {
+      expect(historyLine({ ...step, channel: 'settings', by }, 'u1')).toEqual({
+        key: 'removed',
+        named: true,
+      });
+    }
   });
 
   it('offers Member first and never Owner when approving', () => {

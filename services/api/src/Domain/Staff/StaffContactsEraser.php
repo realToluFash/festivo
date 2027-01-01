@@ -24,6 +24,7 @@ final readonly class StaffContactsEraser
         private StaffMemberRepository $staffMemberRepository,
         private Auditor $auditor,
         private StaffRosterPublisher $staffRosterPublisher,
+        private StaffTextEraser $staffTextEraser,
         private ClockInterface $clock,
     ) {
     }
@@ -48,6 +49,7 @@ final readonly class StaffContactsEraser
         }
 
         $this->entityManager->flush();
+        $this->staffTextEraser->eraseDue();
 
         foreach ($events as $event) {
             $this->staffRosterPublisher->publish($event);

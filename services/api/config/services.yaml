@@ -7,8 +7,17 @@
 # Put parameters here that don't need to change on each machine where the app is deployed
 # https://symfony.com/doc/current/best_practices.html#use-parameters-for-application-configuration
 parameters:
+    # The first day of payments covered by Paddle's written confirmation that it may keep a share, once Legal records it on sc-134204.
+    app.retained_share_from: ''
+    # Paddle's written confirmation that every EU and EEA buyer gets the cancellation notice on time, as `startsOn` (Y-m-d), `source` and `version`, once Legal records it on sc-134204.
+    app.notice_coverage: ~
     env(ENTERPRISE_OFFER_LAST_START): ''
     env(SIGNUP_SOURCE_NOTICE_PUBLISHED): '0'
+    env(DEPLOY_KIND): ''
+    env(PADDLE_REVIEW_PREVIEW): '0'
+    env(PADDLE_REVIEW_ACCOUNT_IDS): ''
+    env(PUBLIC_EUR_PRICES): '1'
+    env(PADDLE_CHECKOUT_ENABLED): '1'
     app.refresh_token_ttl: '%env(int:REFRESH_TOKEN_TTL)%'
 
 services:
@@ -39,6 +48,19 @@ services:
             $privateBucket: '%env(STORAGE_BUCKET_PRIVATE)%'
             $publicBucket: '%env(STORAGE_BUCKET_PUBLIC)%'
             $publicEndpoint: '%env(STORAGE_PUBLIC_ENDPOINT)%'
+            $fetchingS3: '@async_aws.client.s3_fetch'
+
+    app.storage.brief:
+        class: App\Storage\ObjectStore
+        arguments:
+            $s3: '@async_aws.client.s3_brief'
+            $privateBucket: '%env(STORAGE_BUCKET_PRIVATE)%'
+            $publicBucket: '%env(STORAGE_BUCKET_PUBLIC)%'
+            $publicEndpoint: '%env(STORAGE_PUBLIC_ENDPOINT)%'
+
+    App\Domain\Event\Cover\CoverMeasurer:
+        arguments:
+            $objectStore: '@app.storage.brief'
 
     # Autowires completely, so it needs no arguments — but the compiler removes
     # it as unused until a scope injects it, and a test cannot fetch what is
@@ -140,6 +162,13 @@ services:
     App\Integrations\Sentry\SendWindow:
         arguments:
             $directory: '%kernel.project_dir%/var/sentry-sent'
+    App\Domain\Billing\Interfaces\OwnerAlertSenderInterface: '@App\Integrations\Sentry\SentryOwnerAlertSender'
+    App\Integrations\Sentry\SentryOwnerAlertSender:
+        arguments:
+            $deployKind: '%env(DEPLOY_KIND)%'
+            $paddleApiBase: '%env(PADDLE_API_BASE)%'
+            $billingAlertCaptureLogger: '@monolog.logger.billing_alert_capture'
+            $qaCapturePauseFile: '%kernel.project_dir%/var/pause-billing-alert-capture'
 
     # A provider account for each payer (TextPayer, sc-556), and no default: each sender names the one it texts from.
     # In development both reach the SMS mock, whose history shows each request under its account.
@@ -198,16 +227,10 @@ services:
         arguments:
             $whatsAppEnabled: '%env(bool:WHATSAPP_ENABLED)%'
             $smsOnlyCountries: '%env(PHONE_CODES_SMS_ONLY_COUNTRIES)%'
-    # Basic-auth credentials as user:password, and the provider's published ranges, comma-separated (sc-4332).
-    App\Domain\Messaging\Controller\MailWebhookController:
-        arguments:
-            $secret: '%env(MAIL_WEBHOOK_SECRET)%'
-    App\Domain\Messaging\Webhook\MailProviderGate:
-        arguments:
-            $allowedRanges: '%env(MAIL_WEBHOOK_ALLOWED_RANGES)%'
-    App\Domain\Messaging\Controller\MailInboundController:
-        arguments:
-            $secret: '%env(MAIL_INBOUND_SECRET)%'
+            $smsClosedCountries: '%env(PHONE_CODES_SMS_CLOSED_COUNTRIES)%'
+    # Mail's provider, Amazon SES (sc-218916): its SNS topics and the mail it receives.
+    App\Domain\Messaging\Interfaces\SnsEndpointInterface: '@App\Integrations\Ses\SnsEndpoint'
+    App\Domain\Messaging\Interfaces\InboundMailStoreInterface: '@App\Integrations\Ses\SesInboundMail'
     # Paddle's sandbox until epic 552 sets production keys; an empty secret refuses every webhook (sc-3933).
     App\Integrations\Paddle\PaddleApi:
         arguments:
@@ -260,6 +283,7 @@ services:
             $appleRedemptionEndpoint: '%env(OAUTH_APPLE_TOKEN_URI)%'
             $appleWebClientId: '%env(OAUTH_APPLE_WEB_CLIENT_ID)%'
     App\Domain\User\Interfaces\CodeRedeemerInterface: '@App\Integrations\OpenIdConnect\HttpCodeRedeemer'
+    App\Domain\User\Interfaces\AppleGrantsInterface: '@App\Integrations\OpenIdConnect\HttpAppleGrants'
     App\Integrations\OpenIdConnect\SigningKeysInterface: '@App\Integrations\OpenIdConnect\HttpSigningKeys'
     App\Domain\Organisation\Controller\SingleSignOnCallbackController:
         arguments:
@@ -304,7 +328,7 @@ services:
     App\Domain\Guest\Link\InvitationLinks:
         arguments:
             $webOrigin: '%env(CORS_WEB_ORIGIN)%'
-    App\Domain\Marketing\FrontPageCard:
+    App\Domain\Marketing\PublicPageCard:
         arguments:
             $webOrigin: '%env(CORS_WEB_ORIGIN)%'
     App\Domain\Guest\Link\LinkCard:
@@ -403,14 +427,16 @@ services:
 
     App\Domain\Messaging\Interfaces\NotificationPreferencesInterface: '@App\Domain\Messaging\StoredNotificationPreferences'
 
-when@prod:
-    parameters:
-        env(ENTERPRISE_OFFER_LAST_START): '2027-05-16'
-
 when@dev:
     parameters:
         env(SSO_SANDBOX_ORIGINS): ''
     services:
+        # Mail events signed with the repository's own key, so SES's webhooks work without AWS (sc-218916).
+        App\Integrations\Ses\StandInSnsEndpoint:
+            arguments:
+                $real: '@App\Integrations\Ses\SnsEndpoint'
+                $certificateFile: '%kernel.project_dir%/config/sns-stand-in/certificate.pem'
+        App\Domain\Messaging\Interfaces\SnsEndpointInterface: '@App\Integrations\Ses\StandInSnsEndpoint'
         # The QA stack's identity provider (compose's `oidc`), connected from the form like a real one (sc-610).
         App\Domain\Organisation\SingleSignOn\SignOnSandbox:
             arguments:
@@ -440,6 +466,12 @@ when@dev:
 
 when@test:
     services:
+        # Mail events signed with the repository's own key, so SES's webhooks work without AWS (sc-218916).
+        App\Integrations\Ses\StandInSnsEndpoint:
+            arguments:
+                $real: '@App\Integrations\Ses\SnsEndpoint'
+                $certificateFile: '%kernel.project_dir%/config/sns-stand-in/certificate.pem'
+        App\Domain\Messaging\Interfaces\SnsEndpointInterface: '@App\Integrations\Ses\StandInSnsEndpoint'
         App\Tests\Double\Billing\ScriptedEuroRates:
             public: true
         App\Domain\Billing\Refund\Interfaces\EuroRatesInterface: '@App\Tests\Double\Billing\ScriptedEuroRates'
@@ -473,6 +505,9 @@ when@test:
                 $mailer: '@Symfony\Component\Mailer\MailerInterface'
                 $mailFrom: '%env(MAIL_FROM)%'
                 $memberEmailHtml: '@App\Domain\Messaging\Mail\MemberEmailHtml'
+        App\Tests\Double\Messaging\HeldInboundMail:
+            public: true
+        App\Domain\Messaging\Interfaces\InboundMailStoreInterface: '@App\Tests\Double\Messaging\HeldInboundMail'
         App\Tests\Double\Messaging\RecordingEmailSender:
             public: true
             autoconfigure: true
@@ -488,6 +523,11 @@ when@test:
         Symfony\Component\Mercure\HubInterface: '@App\Tests\Double\Messaging\RecordingHub'
         App\Tests\Double\Messaging\Meanwhile:
             public: true
+        App\Tests\Double\BeforeStatement:
+            public: true
+        App\Tests\Double\BeforeStatementMiddleware:
+            arguments: ['@App\Tests\Double\BeforeStatement']
+            tags: ['doctrine.middleware']
         test.notification.notice:
             class: App\Tests\Double\Messaging\ScriptedNotificationType
             autoconfigure: true
@@ -720,6 +760,9 @@ when@test:
         App\Tests\Fixtures\OpenIdConnect\TestCodeRedeemer:
             public: true
         App\Domain\User\Interfaces\CodeRedeemerInterface: '@App\Tests\Fixtures\OpenIdConnect\TestCodeRedeemer'
+        App\Tests\Fixtures\OpenIdConnect\TestAppleGrants:
+            public: true
+        App\Domain\User\Interfaces\AppleGrantsInterface: '@App\Tests\Fixtures\OpenIdConnect\TestAppleGrants'
 
         # No test sends a text; what would have been sent is kept for the test to read, with who it was sent for.
         App\Domain\User\Verification\RecordingTextMessageSender:

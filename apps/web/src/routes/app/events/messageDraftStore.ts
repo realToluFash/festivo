@@ -7,6 +7,7 @@ export interface ComposerLink {
   open: (filled: Composed) => void;
   replace: (filled: Composed) => void;
   undo: () => void;
+  keep: () => boolean;
 }
 
 export interface MessageDraftShared {

@@ -8,6 +8,7 @@ use App\Entity\Event;
 use App\Entity\Guest;
 use App\Entity\GuestMessage;
 use App\Entity\User;
+use App\Locale\FormerMember;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Psl\Dict;
@@ -23,6 +24,7 @@ final readonly class GuestMessageTolds
         private Connection $connection,
         private ClockInterface $clock,
         private GuestMessagesChanged $guestMessagesChanged,
+        private FormerMember $formerMember,
     ) {
     }
 
@@ -65,9 +67,9 @@ final readonly class GuestMessageTolds
             ['messageId' => $messageId instanceof Event ? $messageId->getId()->toRfc4122() : $messageId],
         ));
 
-        return Dict\from_entries(Vec\map($rows, static fn (array $row): array => [
+        return Dict\from_entries(Vec\map($rows, fn (array $row): array => [
             $row['guest_id'],
-            ['by' => $row['marked_by_name'], 'at' => GuestMessageSerialiser::moment($row['marked_at']) ?? $row['marked_at']],
+            ['by' => $this->formerMember->named($row['marked_by_name']) ?? '', 'at' => GuestMessageSerialiser::moment($row['marked_at']) ?? $row['marked_at']],
         ]));
     }
 

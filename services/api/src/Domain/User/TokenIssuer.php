@@ -9,7 +9,10 @@ use App\Domain\User\Model\IssuedTokens;
 use App\Domain\User\Model\SessionsEnded;
 use App\Entity\RefreshToken;
 use App\Entity\User;
+use App\Enum\ErrorCode;
 use App\Enum\IdentityProvider;
+use App\Http\Access\PaddleReviewAccess;
+use App\Http\Exception\ApiException;
 use DateInterval;
 use DateTimeImmutable;
 use Doctrine\DBAL\Types\Types;
@@ -34,6 +37,9 @@ final readonly class TokenIssuer
     /** OpenID Connect's session id claim: the refresh chain, which every access token of the session shares. */
     public const string SESSION_CLAIM = 'sid';
 
+    public const string DELETION_CLAIM = 'account_deletion';
+
+    private const int DELETION_MINUTES = 30;
     private const int REFRESH_BYTES = 32;
 
     /** The User-Agent column, which a client can otherwise exceed at will. */
@@ -50,21 +56,62 @@ final readonly class TokenIssuer
         private int $accessTokenTtl,
         private StaffLinkGrants $staffLinkGrants,
         private ClockInterface $clock,
+        private PaddleReviewAccess $paddleReviewAccess,
+        #[Autowire('%kernel.secret%')]
+        #[SensitiveParameter]
+        private string $secret,
     ) {
     }
 
     /** The caller flushes. `$signedInWith` is the provider the sign-in came through, null for a password; `$endsWithGrants` for a browser signed in by phone code (sc-4235). */
     public function issueFor(User $user, ?Request $request = null, ?IdentityProvider $signedInWith = null, bool $endsWithGrants = false, bool $bySingleSignOn = false): IssuedTokens
     {
+        $this->paddleReviewAccess->requireAccount($user);
+        self::refuseClosing($user);
+
         return $this->issue($user, null, $request, $signedInWith, $endsWithGrants, $bySingleSignOn);
     }
 
-    /** The caller flushes, so the revocation and the new row commit together. */
-    public function rotate(RefreshToken $used, ?Request $request = null): IssuedTokens
+    /** The caller flushes, so the revocation and the new row commit together. `$successor` is successorFor()'s, null for a random one. */
+    public function rotate(RefreshToken $used, ?Request $request = null, #[SensitiveParameter] ?string $successor = null): IssuedTokens
     {
+        $this->paddleReviewAccess->requireAccount($used->getUser());
+        self::refuseClosing($used->getUser());
         $used->setRevokedAt(new DateTimeImmutable());
 
-        return $this->issue($used->getUser(), $used->getChainId(), $request, $used->getSignedInWith(), $used->endsWithGrants(), $used->isBySingleSignOn());
+        return $this->issue($used->getUser(), $used->getChainId(), $request, $used->getSignedInWith(), $used->endsWithGrants(), $used->isBySingleSignOn(), $successor);
+    }
+
+    /** The answer to a renewal whose first answer never arrived (sc-211559): the same refresh token, with a new access token. */
+    public function answerAgain(RefreshToken $issued, #[SensitiveParameter] string $plain): IssuedTokens
+    {
+        $this->paddleReviewAccess->requireAccount($issued->getUser());
+        self::refuseClosing($issued->getUser());
+
+        return $this->answer($issued, $plain);
+    }
+
+    /** Derived, so a retry finds the token its first try was issued, and only with both the spent token and the renewal's key. */
+    public function successorFor(#[SensitiveParameter] string $plain, #[SensitiveParameter] string $renewal): string
+    {
+        return \hash_hmac('sha256', 'refresh-successor:' . $plain . ':' . $renewal, $this->secret);
+    }
+
+    /**
+     * For somebody who proved the account from the public page (sc-206806): it opens only what OpenToAccountDeletion marks, and nothing renews it.
+     *
+     * @return array{0: string, 1: DateTimeImmutable}
+     */
+    public function issueForDeletion(User $user): array
+    {
+        $this->paddleReviewAccess->requireAccount($user);
+        self::refuseClosing($user);
+        $expiresAt = $this->clock->now()->modify('+' . self::DELETION_MINUTES . ' minutes');
+
+        return [
+            $this->jwtTokenManager->createFromPayload($user, [self::SESSION_CLAIM => Uuid::v7()->toRfc4122(), self::DELETION_CLAIM => true, 'exp' => $expiresAt->getTimestamp()]),
+            $expiresAt,
+        ];
     }
 
     /** One session, ended from the devices list. The caller flushes. */
@@ -174,9 +221,9 @@ final readonly class TokenIssuer
         return true === $session?->endsWithGrants() ? $this->grantsEndFor($user) : null;
     }
 
-    private function issue(User $user, ?Uuid $chainId, ?Request $request, ?IdentityProvider $signedInWith, bool $endsWithGrants, bool $bySingleSignOn): IssuedTokens
+    private function issue(User $user, ?Uuid $chainId, ?Request $request, ?IdentityProvider $signedInWith, bool $endsWithGrants, bool $bySingleSignOn, #[SensitiveParameter] ?string $plain = null): IssuedTokens
     {
-        $plain = \bin2hex(SecureRandom\bytes(self::REFRESH_BYTES));
+        $plain ??= \bin2hex(SecureRandom\bytes(self::REFRESH_BYTES));
 
         $token = new RefreshToken(
             $user,
@@ -191,11 +238,18 @@ final readonly class TokenIssuer
         );
 
         $this->entityManager->persist($token);
+
+        return $this->answer($token, $plain);
+    }
+
+    private function answer(#[SensitiveParameter] RefreshToken $token, #[SensitiveParameter] string $plain): IssuedTokens
+    {
+        $user = $token->getUser();
         $claims = [self::SESSION_CLAIM => $token->getChainId()->toRfc4122()];
 
         // Never outliving the last grant's window, even by an access token's 15 minutes. With none live yet, a door code behind
         // two-factor takes its grant on the signed-in redeem just after, so the token keeps its usual life and a refresh ends it.
-        $end = $endsWithGrants ? $this->staffLinkGrants->lastEndFor($user) : null;
+        $end = $token->endsWithGrants() ? $this->staffLinkGrants->lastEndFor($user) : null;
 
         if (null !== $end) {
             $claims['exp'] = Math\minva($end->getTimestamp(), $this->clock->now()->getTimestamp() + $this->accessTokenTtl);
@@ -246,6 +300,14 @@ final readonly class TokenIssuer
         $this->ended(...$ended);
 
         return $ended;
+    }
+
+    /** The last line behind every way in: each has already refused it in its own words. */
+    private static function refuseClosing(User $user): void
+    {
+        if (null !== $user->getDeletionAcceptedAt()) {
+            throw new ApiException(ErrorCode::Unauthenticated, 'sign_in.session_ended');
+        }
     }
 
     private static function truncate(?string $userAgent): ?string

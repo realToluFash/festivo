@@ -70,7 +70,7 @@ final readonly class ExportController
     {
         $archive = $this->organisationExports->download($this->organisation($organisationId), $exportId, $this->user());
 
-        return $this->preparedFiles->response($archive->chunks, OrganisationExports::CONTENT_TYPE, $archive->name, 'export.zip');
+        return $this->preparedFiles->response($archive->file, OrganisationExports::CONTENT_TYPE, $archive->name, 'export.zip', $archive->sent);
     }
 
     /** @return array<string, mixed> */

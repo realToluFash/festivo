@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Staff\Controller;
 
 use App\Domain\Staff\Attendance\AttendanceCorrector;
+use App\Domain\Staff\Erasure\StaffingWrite;
 use App\Domain\Staff\Http\StaffHoursSerialiser;
 use App\Entity\Event;
 use App\Entity\StaffMember;
@@ -48,6 +49,7 @@ final readonly class StaffHoursController
 
     /** Refused `validation_failed` on `clockedInAt` or `clockedOutAt`, as the form checks them; 403 to a grant from outside and on the corrector's own shift. `staffId` is a row's, so it may be a person since removed from the roster. */
     #[Route('/api/events/{eventId}/staff/hours/{shiftId}/{staffId}', name: 'staff_hours_correct', methods: ['PUT'])]
+    #[StaffingWrite]
     #[InEvent(Permission::StaffManage)]
     public function correct(Request $request, #[InThisEvent('shiftId')] StaffShift $shift, string $staffId): JsonResponse
     {

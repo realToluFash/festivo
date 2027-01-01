@@ -105,6 +105,13 @@ export function useZoneTitle(held: string): string {
   return pickerZoneTitle(held, named);
 }
 
+/** Each zone's city as Account names it in the shown language, for a page that names several (sc-202823). */
+export function useShownZoneCity(): (timeZone: string) => string {
+  const cities = useListedCities(useShownLanguage());
+
+  return useCallback((timeZone) => listedZoneCity(timeZone, cities), [cities]);
+}
+
 /** Each zone's city as Organisation General's picker names it in the shown language (sc-122966). */
 export function usePickerZoneCity(): (timeZone: string) => string {
   const shown = useShownLanguage();

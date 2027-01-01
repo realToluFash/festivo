@@ -1,25 +1,47 @@
-import { type ReactNode, useEffect, useState } from 'react';
-import { Animated, Easing, StyleSheet, useWindowDimensions } from 'react-native';
+import { type ReactNode, useLayoutEffect, useState } from 'react';
+import { Animated, Easing, StyleSheet } from 'react-native';
 
-import { useReducedMotion } from '../../reducedMotion.ts';
+import { useWindowDimensions } from '../../layout/useWindowDimensions.ts';
+import { useReducedMotionSetting } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { PushFinished } from './pushFinished.ts';
 
-/** A page pushed over the list, which stays where it was left under it: the platform's push, or a cross-fade with Reduce Motion. */
-export function Pushed({
-  children,
-  drag,
-}: {
+interface PushedProps {
   children: ReactNode;
   drag?: Animated.Value | undefined;
-}) {
-  const reduced = useReducedMotion();
-  const { width } = useWindowDimensions();
-  const [shift] = useState(() => new Animated.Value(reduced ? 0 : width));
-  const [shown] = useState(() => new Animated.Value(reduced ? 0 : 1));
-  const [finished, setFinished] = useState(false);
+  /** Drawn at once where the page under it stood, with no slide or fade; read as it mounts. */
+  inPlace?: boolean;
+  /** On screen, so what it covers may change unseen. */
+  onDrawn?: () => void;
+}
 
-  useEffect(() => {
+export function Pushed(props: PushedProps) {
+  const reduced = useReducedMotionSetting();
+  const [inPlace] = useState(props.inPlace === true);
+
+  return reduced == null && !inPlace ? null : (
+    <PagePush {...props} inPlace={inPlace} reduced={reduced ?? false} />
+  );
+}
+
+function PagePush({
+  children,
+  drag,
+  inPlace = false,
+  onDrawn,
+  reduced,
+}: PushedProps & { reduced: boolean }) {
+  const { width } = useWindowDimensions();
+  const [shift] = useState(() => new Animated.Value(reduced || inPlace ? 0 : width));
+  const [shown] = useState(() => new Animated.Value(reduced && !inPlace ? 0 : 1));
+  const [finished, setFinished] = useState(inPlace);
+
+  useLayoutEffect(() => {
+    if (finished) return;
+
+    if (reduced) shift.setValue(0);
+    else shown.setValue(1);
+
     const run = reduced
       ? Animated.timing(shown, { toValue: 1, duration: 150, useNativeDriver: true })
       : Animated.timing(shift, {
@@ -33,10 +55,11 @@ export function Pushed({
     });
 
     return () => run.stop();
-  }, [reduced, shift, shown]);
+  }, [finished, reduced, shift, shown]);
 
   return (
     <Animated.View
+      onLayout={onDrawn}
       style={[
         styles.pushed,
         {

@@ -191,6 +191,10 @@
   gap: var(--spaceMd);
 }
 
+.rs .sn-card-top .desk-text + .desk-text {
+  margin-inline-start: 0;
+}
+
 .rs .sn-card-names {
   display: flex;
   flex: 1;
@@ -199,7 +203,7 @@
   min-width: 0;
 }
 
-.rs .sn-card-names .mn-sub {
+.rs #rs-roster + .mn-sub {
   max-width: 35rem;
 }
 
@@ -301,6 +305,12 @@
   text-decoration: underline;
 }
 
+.rs-name:disabled {
+  color: var(--colorInk);
+  text-decoration: none;
+  cursor: default;
+}
+
 .rs-link {
   display: inline-flex;
   align-items: center;
@@ -358,6 +368,13 @@
   padding: var(--spaceXxl) var(--spaceXl);
   color: var(--colorInkSecondary);
   text-align: center;
+}
+
+.rs-empty-acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--spaceMd);
 }
 
 .rs-empty-title {
@@ -481,20 +498,6 @@
   color: var(--colorInkOnDark);
 }
 
-/* Below about 920 px the panel drops under the table; at 400% zoom (320 CSS px) the desk is one column and only the table scrolls sideways (WCAG 2.2 1.4.10). */
-@media (width <= 920px) {
-  .rs .mn-split {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .rs .mn-panel {
-    position: static;
-    width: auto;
-    max-height: none;
-  }
-}
-
 /* From 961 to 1279 px, until the docked Roster keeps whole words at 1280 (sc-71607), an open person or form comes before the Roster at the card's width, as its demo's wideDesk.css (sc-73291); up to 960 narrowDesk.css already does. */
 @media (60rem < width < 80rem) {
   .rs .mn-split:has(> .mn-panel) {
@@ -515,8 +518,9 @@
 }
 
 @media (width <= 720px) {
+  /* The shell already pads the page 16 px at the sides, as the Staff demos have it (sc-216601). */
   .rs.desk-page {
-    padding: var(--spaceXl) var(--spaceLg) var(--space3xl);
+    padding: var(--spaceXl) 0 var(--space3xl);
   }
 
   .rs .ev-crumb ol,
@@ -526,7 +530,7 @@
     flex-wrap: wrap;
   }
 
-  .rs .sn-card-names {
+  .rs .sn-card-top > .sn-card-names {
     flex-basis: 12rem;
   }
 

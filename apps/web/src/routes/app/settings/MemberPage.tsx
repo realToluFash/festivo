@@ -10,7 +10,7 @@ import {
 import {
   PROOF_MINUTES,
   firstName,
-  formatDay,
+  formatEventShortDay,
   grantableRoles,
   historyLine,
   initials,
@@ -19,10 +19,11 @@ import {
   memberHeldNoRole,
   memberStanding,
   ownRoleLine,
+  readerZoneOf,
   roleName,
   withheldRoles,
 } from '@soirely/domain';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 
@@ -45,7 +46,7 @@ import {
   TextAction,
 } from '../../../components/SettingsParts.tsx';
 import { dateLocale } from '../../../i18n/index.ts';
-import { focusWhenFree } from '../../../layers.ts';
+import { useHandOver } from '../../../layers.ts';
 import { type Proving, dropProof, heldProof, howToProve } from '../../../recentProof.ts';
 import { type Handed, MemberHandover } from './MemberHandover.tsx';
 import { callerIn } from './membersCard.ts';
@@ -58,6 +59,7 @@ type Outcome =
   | { kind: 'restored'; role: string }
   | { kind: 'roleChanged'; role: string }
   | { kind: 'handedOver'; handed: Handed }
+  | { kind: 'alreadyRemoved' }
   | { kind: 'conflict' };
 
 type Asking = 'role' | 'suspend' | null;
@@ -74,8 +76,10 @@ export function MemberPage({
   level,
   returned,
   reread,
+  rereadPerson,
   onChanged,
   onRemoved,
+  onAlreadyRemoved,
   onBack,
 }: {
   organisation: Membership;
@@ -85,11 +89,14 @@ export function MemberPage({
   manages: boolean;
   level: 1 | 2;
   returned: OwnerReturn | null;
-  /** The rows on screen and the counts, read again once a change lands. */
   /** The rows on screen read again after a change to `changed`, with their row as it now is wherever it is held. */
   reread: (changed: string) => Promise<MembersList>;
+  /** The same read, with the changed person's own row beside the list. */
+  rereadPerson: (changed: string) => Promise<{ list: MembersList; person: OrganisationMember }>;
   onChanged: (list: MembersList) => void;
   onRemoved: (list: MembersList, name: string, handed: Handed | null) => void;
+  /** Another admin removed them first: the list without them, their page kept open. */
+  onAlreadyRemoved: (list: MembersList) => void;
   onBack: () => void;
 }) {
   const { t } = useTranslation();
@@ -101,6 +108,7 @@ export function MemberPage({
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [limited, setLimited] = useState<LimitRefusal | null>(null);
   const said = useRef<HTMLDivElement>(null);
+  const handOver = useHandOver();
   const owns = organisation.role.seededAs === 'owner';
   const standing = memberStanding(member, list.owners, {
     owns,
@@ -148,9 +156,9 @@ export function MemberPage({
     setLeadsAsked((now) => now + 1);
   }
 
-  useEffect(() => {
-    if (outcome != null) focusWhenFree(() => said.current);
-  }, [outcome]);
+  useLayoutEffect(() => {
+    if (outcome != null) handOver(() => said.current, { committed: true });
+  }, [outcome, handOver]);
 
   async function reload(): Promise<void> {
     onChanged(await reread(member.id));
@@ -176,9 +184,18 @@ export function MemberPage({
       setOutcome({ kind: 'suspended' });
       await reload();
     } catch (error) {
-      if (error instanceof ApiError && error.status === 409) {
+      const conflict = error instanceof ApiError && error.status === 409;
+      const missing = error instanceof ApiError && error.status === 404;
+      const now = conflict || missing ? await rereadPerson(member.id).catch(() => null) : null;
+
+      if (now?.person.former === 'removed') {
         setAsking(null);
-        changedElsewhere();
+        setOutcome({ kind: 'alreadyRemoved' });
+        onAlreadyRemoved(now.list);
+      } else if (conflict) {
+        setAsking(null);
+        setOutcome({ kind: 'conflict' });
+        if (now != null) onChanged(now.list);
       } else setFailed(refused(error));
     } finally {
       setBusy(false);
@@ -243,6 +260,9 @@ export function MemberPage({
     switch (outcome?.kind) {
       case 'conflict':
         return [t('membersScreen.accessConflict', { name })];
+      case 'alreadyRemoved':
+        if (member.former === 'removed') return [t('membersScreen.alreadyRemoved')];
+        break;
       case 'roleChanged':
         return [
           t('membersScreen.roleNow', { name, role: outcome.role }),
@@ -376,16 +396,21 @@ export function MemberPage({
         />
       )}
       {acts && suspended && <Note>{t('membersScreen.roleKeptWhileSuspended')}</Note>}
-      <section className="desk-block">
-        <Head title={t('membersScreen.howTheyGotHere')} />
-        <ul className="desk-rows">
-          {history.map((one, index) => (
-            <li key={index} className="desk-row is-plain">
-              <RowWords title={one.what} lines={[formatDay(one.at, dateLocale())]} />
-            </li>
-          ))}
-        </ul>
-      </section>
+      {history.length > 0 && (
+        <section className="desk-block">
+          <Head title={t('membersScreen.howTheyGotHere')} />
+          <ul className="desk-rows">
+            {history.map((one, index) => (
+              <li key={index} className="desk-row is-plain">
+                <RowWords
+                  title={one.what}
+                  lines={[formatEventShortDay(one.at, readerZoneOf(null), dateLocale(), true)]}
+                />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {after.length > 0 && (
         <div className="desk-after">
           {after.map((line) => (

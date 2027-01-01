@@ -59,7 +59,7 @@ export interface GoingTray {
   plates: number;
   stage: PlateStage | null;
   paused: boolean;
-  waiter: { id: string; name: string };
+  waiter: { id: string; name: string } | null;
   /** Every plate on it as it stands, for the lead's Pause the tray. */
   expected: Record<string, PlateStage>;
 }
@@ -169,7 +169,7 @@ export interface GiveCandidate {
 /** The other waiters on the paused tray's section who can take it, by name as the section lists them. */
 export function giveCandidates(
   read: HowItsGoingRead,
-  tray: { table: string; waiter: string },
+  tray: { table: string; waiter: string | null },
 ): GiveCandidate[] {
   const section = read.tables.find((one) => one.key === tray.table)?.section ?? null;
   const waiters = read.sections.find((one) => one.id === section)?.waiters ?? [];
@@ -185,6 +185,11 @@ export function goingSectionOf(read: HowItsGoingRead, table: string): GoingSecti
   const id = read.tables.find((one) => one.key === table)?.section ?? null;
 
   return read.sections.find((one) => one.id === id) ?? null;
+}
+
+/** Whether the Sections card counts a section: not while nobody is due there on the current course (sc-223966). */
+export function countsSection(section: Pick<GoingSection, 'due'>): boolean {
+  return section.due > 0;
 }
 
 export type ServiceView = 'going' | 'plan' | 'list' | 'team';

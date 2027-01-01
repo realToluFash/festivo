@@ -53,6 +53,8 @@ describe('cue links (sc-3896)', () => {
     };
 
     expect(asCueTexts(texts)).toEqual({ ...texts, code: null, preview: false });
+    const waiting = [{ ...texts.cues[0], text: 'waiting' }];
+    expect(asCueTexts({ ...texts, cues: waiting })?.cues).toEqual(waiting);
     expect(asCueTexts({ ...texts, cues: [{ id: 'i1' }] })).toBeNull();
   });
 

@@ -23,6 +23,7 @@ interface Drawn {
   style?: unknown;
   accessibilityElementsHidden?: boolean;
   pointerEvents?: string;
+  collapsable?: boolean;
   onLayout?: (event: { nativeEvent: { layout: { width: number } } }) => void;
 }
 
@@ -41,6 +42,7 @@ vi.mock('react-native', () => {
     style,
     accessibilityElementsHidden,
     pointerEvents,
+    collapsable,
     onLayout,
   }: Drawn) =>
     createElement(
@@ -49,6 +51,7 @@ vi.mock('react-native', () => {
         'data-testid': testID,
         'aria-hidden': accessibilityElementsHidden,
         'data-pointer': pointerEvents,
+        'data-collapsable': collapsable,
         ref: (node: Element | null) => {
           if (node == null) return;
           styles.set(node, style);
@@ -77,7 +80,7 @@ vi.mock('react-i18next', () => {
 
   return { useTranslation: () => words };
 });
-vi.mock('expo-router', () => ({ router: {} }));
+vi.mock('expo-router', () => ({ router: {}, useIsFocused: () => true }));
 vi.mock('expo-clipboard', () => ({ setStringAsync: () => {} }));
 vi.mock('../api.ts', () => ({
   api: {
@@ -118,8 +121,11 @@ vi.mock('./Title.tsx', () => ({
       },
     }),
 }));
+vi.mock('./HeaderRow.tsx', async () => ({ HeaderRow: (await import('react-native')).View }));
+vi.mock('./WrittenOrder.tsx', async () => ({ WrittenOrder: (await import('react-native')).View }));
 vi.mock('./TopPrimary.tsx', () => ({
-  TopPrimary: () => createElement('button', { 'data-testid': 'guests.add' }),
+  TopPrimary: ({ focusable }: { focusable: boolean }) =>
+    createElement('button', { 'data-testid': 'guests.add', tabIndex: focusable ? 0 : -1 }),
   usePrimaryLabel: () => ({ wide: false, onSlot: () => {}, measure: null }),
 }));
 vi.mock('./topTitle.ts', () => ({
@@ -149,7 +155,10 @@ vi.mock('./Summary.tsx', () => ({
   COLUMN: {},
   FailedBlock: () => createElement('p', { 'data-testid': 'guests.failed' }),
 }));
-vi.mock('./GuestsCard.tsx', () => none('GuestsCard'));
+vi.mock('./GuestsCard.tsx', () => ({
+  GuestsCard: () => createElement('div', { 'data-testid': 'guests.card' }),
+  GUESTS_CARD_HEIGHT: { phone: 180, tabletPortrait: 170, tabletLandscape: 140 },
+}));
 vi.mock('./EventsSearch.tsx', () => ({
   SearchField: () => createElement('input', { 'data-testid': 'guests.search' }),
 }));
@@ -164,7 +173,19 @@ vi.mock('./useEdgeSwipeBack.ts', () => ({
   useEdgeSwipeBack: () => ({ dragging: false, taking: false, shift: 0 }),
 }));
 vi.mock('./useSystemBack.ts', () => none('useSystemBack'));
-vi.mock('./GuestExport.tsx', () => none('ExportPanel', 'ExportSheet'));
+vi.mock('./useLeaveAsk.ts', () => {
+  const leaves = { release: () => {} };
+
+  return { useLeaveAsk: () => leaves };
+});
+vi.mock('./GuestExport.tsx', () => ({
+  ...none('ExportPanel', 'ExportSheet'),
+  ExportButton: ({ measured = false, focusable = !measured }: Record<string, boolean>) =>
+    createElement('button', {
+      'data-testid': measured ? undefined : 'guests.export',
+      tabIndex: focusable ? 0 : -1,
+    }),
+}));
 vi.mock('./Glyph.tsx', () => none('Glyph'));
 vi.mock('./GuestDetails.tsx', () => none('GuestDetails'));
 vi.mock('./GuestRecord.tsx', () => none('GuestRecord'));
@@ -239,6 +260,7 @@ function Guests() {
     event,
     phase: null,
     now: NOW,
+    refreshLine: null,
     heading: createElement(
       Fragment,
       null,
@@ -246,9 +268,7 @@ function Guests() {
         kind: shown.width > shown.height ? 'tabletLandscape' : 'tabletPortrait',
         titleRef: ref,
         refreshing: null,
-        exports:
-          top?.exports == null ? null : createElement('button', { 'data-testid': 'guests.export' }),
-        exportsWidest: null,
+        exports: top?.exports == null ? null : { onPress: top.exports, offline: false },
         onAdd: top?.add ?? null,
         held: top?.held ?? null,
         addRef: null,
@@ -397,6 +417,53 @@ describe('Assistant in Guests’ column on a tablet on its side (sc-200735)', ()
       }
     },
   );
+
+  it('holds a group’s rows inside its own view, so Tab reaches Show all after them (sc-213938)', async () => {
+    await open();
+    await act(async () => answer.arrives([{ ...guest, reply: 'coming' }]));
+
+    expect(at('guests.group.coming').getAttribute('data-collapsable')).toBe('false');
+  });
+
+  it('leaves Export and the + out of the keyboard’s order while they are held (sc-213938)', async () => {
+    const stops = () =>
+      ['guests.export', 'guests.add'].map((action) => at(action).getAttribute('tabindex'));
+    for (const { ends, says } of RESULTS) {
+      await open();
+      measured();
+      expect(stops()).toEqual(['-1', '-1']);
+
+      await act(async () => ends());
+
+      expect(stops()).toEqual(says === 'guests.search' ? ['0', '0'] : ['-1', '-1']);
+
+      act(() => root.unmount());
+      root = createRoot(container);
+    }
+  });
+
+  it('holds the card, the search field and two-line rows ruled apart while loading, in the order the list brings them', async () => {
+    await open();
+    const [card, field, rows, ...rest] = at('guests.loading').children;
+    if (card == null || field == null || rows == null) throw new Error('Expected three blocks');
+    expect(rest).toEqual([]);
+    expect(styleOf(card)).toMatchObject({ height: 140 });
+    expect(styleOf(field)).toMatchObject({ height: 48 });
+    expect(rows.children).toHaveLength(5);
+    [...rows.children].forEach((row, index) => {
+      const [disc, bars] = row.lastElementChild?.children ?? [];
+      expect(styleOf(disc ?? null)).toMatchObject({ width: 22 });
+      expect(bars?.children).toHaveLength(2);
+      expect(row.children).toHaveLength(index === 0 ? 1 : 2);
+      if (index > 0) expect(styleOf(row.firstElementChild)).toMatchObject({ height: 1 });
+    });
+
+    await act(async () => answer.arrives([guest]));
+
+    expect(find('guests.loading')).toBeNull();
+    const follows = at('guests.card').compareDocumentPosition(at('guests.search'));
+    expect(follows & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
 
   it('keeps no unseen room where there is no Assistant to keep still', async () => {
     shown.assistant = false;

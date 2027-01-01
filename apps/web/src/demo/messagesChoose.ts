@@ -18,6 +18,11 @@ export interface Pickable {
   email: string | null;
   mobile: boolean;
   flag: Flag | null;
+  /** The country of their number, null with none; left out, one is worked out from their name. */
+  country?: string | null;
+  stoppedTexts?: boolean;
+  /** The address looks fine until the email is sent. */
+  bounces?: boolean;
 }
 
 const DOMAINS = ['gmail.com', 'outlook.com', 'yahoo.com', 'icloud.com', 'proton.me'] as const;
@@ -72,6 +77,26 @@ export function adopt(extra: readonly Pickable[]): void {
 
   if (fresh.length === 0) return;
   made = [...pickable(), ...fresh].sort((one, other) => BY_NAME.compare(one.name, other.name));
+}
+
+/** These guests in place of any of the same name, so each state's own details win over an earlier state's. */
+export function seat(people: readonly Pickable[]): void {
+  const names = new Set(people.map((guest) => guest.name));
+
+  made = [...pickable().filter((guest) => !names.has(guest.name)), ...people].sort((one, other) =>
+    BY_NAME.compare(one.name, other.name),
+  );
+}
+
+const PICKED_COUNTRIES = ['NG', 'NG', 'GB'] as const;
+
+/** Nigerian or British, as the wedding's own guests' are, the same each time, for a guest whose number's country is not given. */
+export function mobileCountryOf(picked: Pickable): string | undefined {
+  if (!picked.mobile) return undefined;
+  if (picked.country != null) return picked.country;
+  const sum = [...picked.name].reduce((total, one) => total + (one.codePointAt(0) ?? 0), 0);
+
+  return PICKED_COUNTRIES[sum % PICKED_COUNTRIES.length];
 }
 
 export function idOf(name: string): string {

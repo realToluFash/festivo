@@ -18,9 +18,10 @@ import { settingsHref } from '../settings/Route.tsx';
 import { lookingAs } from '../settings/sample.ts';
 import { EventScreen } from './EventPage.tsx';
 import { AssistantProvider } from '../assistant/AssistantState.tsx';
-import { startOf } from '../assistant/assistantModel.ts';
 import { type Opened, openerOf } from './opener.ts';
 import { backToEvents } from './EventFrame.tsx';
+import { EventsHomeRoute } from '../eventsHome/EventsHomeRoute.tsx';
+import { type EventsLink, eventsStateOf } from '../eventsHome/eventsHomeLinks.ts';
 import { EventsList } from './EventsList.tsx';
 import { EventGone } from './EventGone.tsx';
 import { areaLinkStateOf, linkStateOf } from './EventLink.ts';
@@ -31,19 +32,23 @@ import { autoStateOf } from '../messages/AutomaticModel.ts';
 import { CopyCut, copyCutOf } from '../messages/CopyCut.ts';
 import { messagesStateOf } from '../messages/MessagesModel.ts';
 import { seatingStateOf } from '../seating/SeatingModel.ts';
+import { kitchenAreaOf, kitchenStateOf } from '../kitchenSheet/kitchenSheet.ts';
+import { kitchenLangOf } from '../kitchenSheet/kitchenWords.ts';
+import { shareStart, shareStateOf } from '../shareTables/shareTables.ts';
 import { guestsFromOf, guestsStateOf } from '../guests/GuestsModel.ts';
-import { budgetStateOf } from '../budget/BudgetModel.ts';
+import { budgetStateOf, isStaffPayErased } from '../budget/BudgetModel.ts';
 import { costsStateIn, costsStateOf } from '../costs/CostsModel.ts';
 import { WEDDING } from '../budget/BudgetSample.ts';
 import { briefingStateOf } from '../briefing/briefingModel.ts';
 import { shiftStateOf } from '../shiftNotices/shiftNoticesModel.ts';
-import { rosterStateOf } from '../staffLink/StaffRosterModel.ts';
+import { isStaffErased, rosterStateOf } from '../staffLink/StaffRosterModel.ts';
 import { cardStateOf } from '../people/PeopleCardModel.ts';
 import { areaOf, sampleEvent } from './EventsSample.ts';
 import { say } from './EventsWords.ts';
 import { originStateOf } from '../enquiries/EnquiryToEventModel.ts';
 import { staffTopStart } from './staffTop.ts';
 import { everyAreaStart } from './everyAreaAssistant.ts';
+import { messagesStart } from './messagesReturn.ts';
 import { CREATED_ID } from './NewEvent.tsx';
 import {
   type Looking,
@@ -74,7 +79,8 @@ export function EventsShell({
   const insets = useSafeAreaInsets();
   const back = reachBack(useLocalSearchParams<{ reach?: string }>().reach);
   const [told, setTold] = useState(start);
-  const tell = useCallback<Tell>((words) => setTold(words), []);
+  /** No words take the last ones away. */
+  const tell = useCallback<Tell>((words) => setTold(words || undefined), []);
 
   useCoverStatusBar('dark', false);
 
@@ -132,7 +138,9 @@ export function EventsShell({
 
 /** /demo/events: the list, with ?state= for each of its states and ?deleted= after a delete. */
 export function EventsRoute() {
-  const params = useLocalSearchParams<{ state?: string; deleted?: string; switcher?: string }>();
+  const params = useLocalSearchParams<EventsLink>();
+  const state = eventsStateOf(params);
+  if (state != null) return <EventsHomeRoute state={state} link={params} />;
   const wayIn = wayInStateOf(params.state);
   if (wayIn != null) return <WayInRoute state={wayIn} />;
 
@@ -195,7 +203,7 @@ function ListRoute({
   );
 }
 
-/** /demo/events/[id]: one event, with ?state= for each phase, edit and question, or the draft made from an enquiry (sc-31232), and ?area= for an area, ?people= for Overview's People card, ?link= for opening it from its link (sc-80863), with ?area=messages opening Messages (sc-133431), ?from= for what it was opened over, ?pushed=1 when that screen is under it and ?q= for Search's term, with ?lang=es and ?refreshing=1 (sc-83008), ?area=staff heading with sc-3983's controls (sc-198028), ?lang= putting them in Spanish, French or Portuguese (sc-200194), the sample wedding on its side heading every area with Assistant, ?lang=es, fr or pt putting its frame in that language (sc-199588), and ?bell=open for an iPad's bell open over it (sc-84453); with ?area=messages, ?state= is Messages' and ?auto= opens Automatic messages at that state (sc-3974). */
+/** /demo/events/[id]: one event, with ?state= for each phase, edit and question, or the draft made from an enquiry (sc-31232), and ?area= for an area, ?people= for Overview's People card, ?link= for opening it from its link (sc-80863), with ?area=messages opening Messages (sc-133431), ?from= for what it was opened over, ?pushed=1 when that screen is under it and ?q= for Search's term, with ?lang=es and ?refreshing=1 (sc-83008), ?area=staff heading with sc-3983's controls (sc-198028), ?lang= putting them in Spanish, French or Portuguese (sc-200194), the sample wedding on its side heading every area with Assistant, ?lang=es, fr or pt putting its frame in that language (sc-199588), and ?bell=open for an iPad's bell open over it (sc-84453); with ?area=messages, ?lang=es, fr or pt puts its frame in that language (sc-190507), ?state= is Messages' and ?auto= opens Automatic messages at that state (sc-3974). */
 export function EventRoute() {
   const params = useLocalSearchParams<{
     id?: string;
@@ -228,7 +236,8 @@ export function EventRoute() {
     refreshing: params.refreshing === '1',
     bell: params.bell === 'open',
   };
-  const area = areaOf(params.area);
+  const kitchen = kitchenStateOf(params.state);
+  const area = areaOf(params.area) ?? kitchenAreaOf(kitchen);
   const staff = area === 'staff' ? rosterStateOf(params.staff) : null;
   const briefing = area === 'staff' ? briefingStateOf(params.briefing) : null;
   const shift = area === 'staff' ? shiftStateOf(params.shift) : null;
@@ -242,7 +251,11 @@ export function EventRoute() {
         : guestsFromOf(params.filter);
   const messages = area === 'messages' ? messagesStateOf(params.state) : null;
   const auto = area === 'messages' && params.auto != null ? autoStateOf(params.auto) : null;
-  const seating = area === 'seating' ? seatingStateOf(params.state) : null;
+  const share = shareStateOf(params.state);
+  const shareOpens = shareStart(share);
+  const seating = shareOpens.plan ?? (area === 'seating' ? seatingStateOf(params.state) : null);
+  // Without seating.read the event has no Seating, as Budget and Staff without theirs (sc-209020).
+  const noSeating = shareOpens.reader === 'noSeating';
   const budget = area === 'budget' ? budgetStateOf(params.state) : null;
   // Only the wedding's Reports has the card, and without budget.read it keeps its coming panel (sc-106).
   const costs =
@@ -252,12 +265,14 @@ export function EventRoute() {
   // Can edit has no Budget: a deep link to it opens the event page, More open without it (sc-93).
   const noBudget = area === 'budget' && (budget === 'no_budget' || params.as === 'kemi');
   const state =
-    noBudget || noStaff
+    noBudget || noStaff || noSeating
       ? 'more'
-      : eventStateBeside(
-          params.state,
-          messages ?? (costs == null ? null : costsStateIn(params.state)),
-        );
+      : isStaffErased(staff) || isStaffPayErased(budget)
+        ? 'finished'
+        : eventStateBeside(
+            params.state,
+            messages ?? (costs == null ? null : costsStateIn(params.state)),
+          );
   const guests = area === 'guests' ? guestsStateOf(params.state) : null;
   const people = cardStateOf(params.people);
   const origin = params.id === CREATED_ID ? originStateOf(params.state) : null;
@@ -284,13 +299,16 @@ export function EventRoute() {
         : {})}
     >
       <EventScreen
-        key={`${params.id ?? ''}:${state ?? ''}:${area ?? ''}:${messages ?? ''}:${auto ?? ''}:${seating ?? ''}:${guests ?? ''}:${budget ?? ''}:${costs ?? ''}:${staff ?? ''}:${briefing ?? ''}:${shift ?? ''}:${people ?? ''}:${from ?? ''}:${origin ?? ''}`}
+        key={`${params.id ?? ''}:${state ?? ''}:${area ?? ''}:${messages ?? ''}:${auto ?? ''}:${seating ?? ''}:${guests ?? ''}:${budget ?? ''}:${costs ?? ''}:${staff ?? ''}:${briefing ?? ''}:${shift ?? ''}:${people ?? ''}:${from ?? ''}:${origin ?? ''}:${share ?? ''}:${kitchen ?? ''}`}
         id={params.id}
         state={state}
-        area={noBudget || noStaff ? null : area}
+        area={noBudget || noStaff || noSeating ? null : area}
         messages={messages}
         auto={auto}
         seating={seating}
+        share={share}
+        kitchen={kitchen}
+        kitchenLang={kitchenLangOf(params.lang)}
         guests={guests}
         budget={budget}
         costs={costs}
@@ -299,7 +317,7 @@ export function EventRoute() {
         shift={shift}
         people={people}
         guestsFrom={from}
-        without={noBudget ? 'budget' : noStaff ? 'staff' : undefined}
+        without={noBudget ? 'budget' : noStaff ? 'staff' : noSeating ? 'seating' : undefined}
         origin={origin}
         opened={opened}
       />
@@ -307,11 +325,11 @@ export function EventRoute() {
   );
 
   const staffTop = staffTopStart(area, staff, params.lang);
-  // Messages heads with Assistant beside its bell, closed, as the app's event top bar has it since sc-3983 (sc-182578, #185139).
-  if (area === 'messages')
+  const inMessages = messagesStart(area, params.lang);
+  if (inMessages != null)
     return (
       <CopyCut.Provider value={copyCutOf(params.copy)}>
-        <AssistantProvider start={startOf('titleMessages')}>{page}</AssistantProvider>
+        <AssistantProvider start={inMessages}>{page}</AssistantProvider>
       </CopyCut.Provider>
     );
 

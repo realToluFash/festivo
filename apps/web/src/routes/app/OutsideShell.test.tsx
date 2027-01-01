@@ -163,6 +163,7 @@ function areas(): string[] {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   __forgetTab();
 });
@@ -412,6 +413,8 @@ describe('an account with no organisation on two or more events (sc-68438)', () 
   });
 
   it('keeps the card of an event under way as Under way until its end', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-10-28T12:00:00Z'));
     const underWay = {
       ...WEDDING,
       startsAt: '2020-01-01T16:00:00+00:00',
@@ -450,6 +453,7 @@ describe('an account with no organisation on two or more events (sc-68438)', () 
     expect(router.state.location.pathname).toBe('/app/events/ev_2');
     fireEvent.click(await screen.findByRole('button', { name: 'Continue' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/app'));
+    await screen.findByRole('heading', { level: 1, name: 'You are not in an organisation' });
     expect(
       screen.queryByRole('heading', { level: 1, name: 'This event is not available' }),
     ).toBeNull();

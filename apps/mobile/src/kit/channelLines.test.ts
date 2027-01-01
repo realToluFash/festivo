@@ -1,8 +1,9 @@
 import type { GuestMessageCheck } from '@soirely/api-client';
 import { createInstance } from 'i18next';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import en from '../i18n/locales/en.json';
+import es from '../i18n/locales/es.json';
 import fr from '../i18n/locales/fr.json';
 import { morningWait, smsReachWords, toldWords, whatsAppReachWords } from './channelLines.ts';
 
@@ -11,9 +12,13 @@ const i18n = createInstance();
 beforeAll(async () => {
   await i18n.init({
     lng: 'en',
-    resources: { en: { translation: en }, fr: { translation: fr } },
+    resources: { en: { translation: en }, es: { translation: es }, fr: { translation: fr } },
     interpolation: { escapeValue: false },
   });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
 const CHECK: GuestMessageCheck = {
@@ -94,6 +99,37 @@ describe('Let them know by in the app (sc-126757)', () => {
       'Texts and WhatsApp messages to 5 people wait until 09:00, their time.',
     );
     expect(morningWait(waits, ['email'], t, 'en')).toBeNull();
+  });
+
+  it('waits until 09:00 in Spanish where the engine drops the zero, as Hermes does (sc-206909)', () => {
+    const RealFormat = Intl.DateTimeFormat;
+    function HermesFormat(locale?: string | string[], options?: Intl.DateTimeFormatOptions) {
+      const parts = (moment?: Date | number) =>
+        new RealFormat(locale, options)
+          .formatToParts(moment)
+          .map((part) =>
+            part.type === 'hour' ? { ...part, value: String(Number(part.value)) } : part,
+          );
+
+      return {
+        formatToParts: parts,
+        format: (moment?: Date | number) =>
+          parts(moment)
+            .map((part) => part.value)
+            .join(''),
+      };
+    }
+    vi.stubGlobal('Intl', {
+      ...Intl,
+      DateTimeFormat: HermesFormat,
+      NumberFormat: Intl.NumberFormat,
+    });
+    const t = i18n.getFixedT('es');
+    const waits = { ...CHECK, textsWaiting: 1, whatsAppWaiting: 1, peopleWaiting: 2 };
+
+    for (const channels of [['sms'], ['whatsapp'], ['sms', 'whatsapp']] as const) {
+      expect(morningWait(waits, channels, t, 'es')).toMatch(/(?<!\d)09:00/);
+    }
   });
 
   it('takes its words from the language, French included', () => {

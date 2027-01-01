@@ -29,6 +29,7 @@ use App\Enum\MembershipStatus;
 use App\Enum\Permission;
 use App\Enum\SeededRole;
 use App\Http\Access\Interfaces\MembershipDirectoryInterface;
+use App\Http\Access\OpenToAccountDeletion;
 use App\Http\Access\Policy\InOrganisation;
 use App\Http\Exception\ApiException;
 use App\Http\Exception\ShapeRefusal;
@@ -95,6 +96,7 @@ final readonly class MembersController
 
     /** The counts, the card's faces and Waiting are the whole organisation's on every page, the invitations only on a first page (sc-49170). */
     #[Route('/api/orgs/{organisationId}/members', name: 'orgs_members', methods: ['GET'])]
+    #[OpenToAccountDeletion]
     #[InOrganisation(Permission::MembersRead)]
     public function list(Request $request, string $organisationId): JsonResponse
     {
@@ -320,6 +322,7 @@ final readonly class MembersController
 
     /** `proof` comes from /api/auth/proof, which takes the password and, when it is on, the two-factor code. */
     #[Route('/api/orgs/{organisationId}/ownership', name: 'orgs_ownership_transfer', methods: ['POST'])]
+    #[OpenToAccountDeletion]
     #[InOrganisation(Permission::OrganisationManage)]
     public function transfer(Request $request, string $organisationId): Response
     {

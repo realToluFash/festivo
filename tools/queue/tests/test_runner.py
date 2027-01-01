@@ -104,9 +104,10 @@ class Run(unittest.TestCase):
                       mock.patch("soirely_queue.local.build_cache_gb", return_value=1.0),
                       mock.patch("soirely_queue.local.vm_disk_gb", return_value=None),
                       mock.patch("soirely_queue.local.docker_df", return_value=None),
-                      # Both clear this machine's own home, whatever `self.home` is.
+                      # All three clear this machine's own folders, whatever `self.home` is.
                       mock.patch("soirely_queue.local.sweep_maestro_runs"),
                       mock.patch("soirely_queue.local.sweep_simulator_logs"),
+                      mock.patch("soirely_queue.local.sweep_temp_simulator_logs"),
                       mock.patch.dict("soirely_queue.desktop.DOCKER_DESKTOP", clear=True)):
             patch.start()
             self.addCleanup(patch.stop)

@@ -42,16 +42,12 @@ class EdgeSwipeTest {
   }
 
   @Test
-  fun `follows a choice the picker has already committed, while its window still passes Back on`() {
-    assertTrue(swipeFollowsChoice(asks = true, passes = false, at = start + 500, choseAt = start))
-    assertTrue(swipeFollowsChoice(asks = false, passes = true, at = start + 500, choseAt = start))
-    assertFalse(swipeFollowsChoice(asks = false, passes = false, at = start + 500, choseAt = start))
-  }
-
-  @Test
-  fun `follows no choice when none was made or it is a second old`() {
-    assertFalse(swipeFollowsChoice(asks = true, passes = true, at = start, choseAt = NEVER))
-    assertFalse(swipeFollowsChoice(asks = true, passes = true, at = start + LATE, choseAt = start))
+  fun `follows a picker choice for the full handoff interval`() {
+    assertFalse(swipeFollowsChoice(at = start - 1, choseAt = start))
+    assertTrue(swipeFollowsChoice(at = start, choseAt = start))
+    assertTrue(swipeFollowsChoice(at = start + LATE - 1, choseAt = start))
+    assertFalse(swipeFollowsChoice(at = start + LATE, choseAt = start))
+    assertFalse(swipeFollowsChoice(at = start, choseAt = NEVER))
   }
 
   @Test

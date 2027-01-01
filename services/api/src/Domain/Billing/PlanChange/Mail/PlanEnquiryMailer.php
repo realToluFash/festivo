@@ -80,6 +80,7 @@ final readonly class PlanEnquiryMailer
                 ...$summary,
             ],
             $named,
+            naming: [$by],
         );
     }
 
@@ -112,7 +113,7 @@ final readonly class PlanEnquiryMailer
         foreach ([
             'settingsOff' => $difference->settingsOff,
             'settingsBack' => $difference->settingsBack,
-            'adds' => $difference->adds,
+            'adds' => Vec\filter($difference->adds, static fn (PlanFeature $feature): bool => $feature->isShownToBuyers()),
         ] as $key => $features) {
             if ([] !== $features) {
                 $lines[] = $this->line('planEnquiry.' . $key, ['{list}' => Str\join(

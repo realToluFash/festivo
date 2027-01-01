@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Billing;
 
+use App\Domain\Messaging\Interfaces\ForgetsRecipientsInterface;
 use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
 use App\Domain\Messaging\Model\EventTimes;
 use App\Domain\Messaging\Model\Recipient;
@@ -34,7 +35,7 @@ use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /** The email each change in what an organisation can do brings to everyone who reads its billing: past due, read-only and paid (sc-3937). Its body is the banner's words. */
-final readonly class BillingStatusNotice implements NotificationTypeInterface
+final readonly class BillingStatusNotice implements NotificationTypeInterface, ForgetsRecipientsInterface
 {
     public const string NAME = 'billing.status';
 

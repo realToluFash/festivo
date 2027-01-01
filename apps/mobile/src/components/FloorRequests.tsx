@@ -48,6 +48,7 @@ import {
   routeWords,
   seatWhyWords,
   shownOpenOn,
+  closedFirstByOther,
 } from '../kit/floorRequestWords.ts';
 import {
   type PlateDishesState,
@@ -74,6 +75,7 @@ import { moveScreenReaderFocus, moveTabletKeys } from './screenReaderFocus.ts';
 import { type TextHandle, Text } from './Text.tsx';
 import { GrownWords } from './Title.tsx';
 import { focusKeysDown } from './keyboardWatch.ts';
+import { useNoticeFocus } from './useNoticeFocus.ts';
 
 const CHIP_PAD = 10;
 const CHIP_GAP = 5;
@@ -250,18 +252,20 @@ export function RequestsPart({
     });
   }
 
-  const firstRefs = useRef(new Map<string, ViewInstance | null>());
-  const firstHeard = useRef(new Set<string>());
-  const firstKey = shownOpen
-    .filter((one) => one.closed != null)
-    .map((one) => one.id)
-    .join(' ');
-  useEffect(() => {
-    const firstIds = firstKey === '' ? [] : firstKey.split(' ');
-    const fresh = firstIds.find((id) => !firstHeard.current.has(id));
-    firstHeard.current = new Set(firstIds);
-    if (fresh != null) moveScreenReaderFocus(firstRefs.current.get(fresh) ?? null);
-  }, [firstKey]);
+  const noticeRef = useNoticeFocus(
+    table.key,
+    shownOpen.flatMap((one) =>
+      one.closed == null
+        ? []
+        : [
+            {
+              id: one.id,
+              at: one.closed.at,
+              words: `${refusalWords(t, one, lines[one.id], locale) ?? ''} ${one.words}`,
+            },
+          ],
+    ),
+  );
 
   function openDecline(request: GuestRequestRead): void {
     pressed.current = null;
@@ -344,9 +348,7 @@ export function RequestsPart({
             return (
               <View
                 key={request.id}
-                ref={(node) => {
-                  firstRefs.current.set(request.id, node);
-                }}
+                ref={noticeRef(request.id)}
                 accessible
                 accessibilityRole="alert"
                 style={styles.warn}
@@ -511,7 +513,7 @@ export function RequestsPart({
   );
 }
 
-/** Closed at this table (sc-105569): each closed request, with who closed it, when, and a decline's reason. On Service's panel (sc-4026), a Done or Decline somebody else beat says so above the request it closed. */
+/** Closed at this table (sc-105569): each closed request, with who closed it, when, and a decline's reason. On Service's panel (sc-4026), an I’ll do it, Done or Decline somebody else beat says so above the request it closed. */
 export function ClosedRequests({
   read,
   table,
@@ -524,18 +526,20 @@ export function ClosedRequests({
   const { t } = useTranslation();
   const closed = closedRequestsAt(read, table.key);
   const locale = dateLocale();
-  const noticeRefs = useRef(new Map<string, ViewInstance | null>());
-  const heard = useRef(new Set<string>());
-  const beaten = closed
-    .filter((one) => lines?.[one.id] === 'notClosed')
-    .map((one) => one.id)
-    .join(' ');
-  useEffect(() => {
-    const ids = beaten === '' ? [] : beaten.split(' ');
-    const fresh = ids.find((id) => !heard.current.has(id));
-    heard.current = new Set(ids);
-    if (fresh != null) moveScreenReaderFocus(noticeRefs.current.get(fresh) ?? null);
-  }, [beaten]);
+  const noticeRef = useNoticeFocus(
+    table.key,
+    closed.flatMap((one) =>
+      one.closed != null && closedFirstByOther(one, lines?.[one.id])
+        ? [
+            {
+              id: one.id,
+              at: one.closed.at,
+              words: refusalWords(t, one, lines?.[one.id], locale) ?? '',
+            },
+          ]
+        : [],
+    ),
+  );
 
   return (
     <>
@@ -550,11 +554,9 @@ export function ClosedRequests({
               style={[styles.closedEntry, at > 0 && styles.sep]}
               testID={`floor.request.closed.${request.id}`}
             >
-              {lines?.[request.id] === 'notClosed' && (
+              {closedFirstByOther(request, lines?.[request.id]) && (
                 <View
-                  ref={(node) => {
-                    noticeRefs.current.set(request.id, node);
-                  }}
+                  ref={noticeRef(request.id)}
                   accessible
                   accessibilityRole="alert"
                   style={styles.warn}
@@ -562,7 +564,7 @@ export function ClosedRequests({
                 >
                   <Glyph name="warn" ink={tokens.colorAttentionText} />
                   <Text size={16} weight="semibold" style={styles.grow}>
-                    {refusalWords(t, request, 'notClosed', locale)}
+                    {refusalWords(t, request, lines?.[request.id], locale)}
                   </Text>
                 </View>
               )}

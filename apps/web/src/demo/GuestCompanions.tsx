@@ -1,7 +1,7 @@
 import { useId } from 'react';
 
 import { Glyph } from '../components/Glyph.tsx';
-import { GUEST, type Visit, type Words } from './guest.ts';
+import { type Visit, type Words } from './guest.ts';
 import {
   type Companion,
   type PartyWords,
@@ -42,7 +42,7 @@ export function WithYou({
       <ul className="gp-with-rows">
         <li className="gp-with-row is-on">
           <span className="gp-with-words">
-            <span className="gp-with-name">{GUEST}</span>
+            <span className="gp-with-name">{visit.guestName}</span>
             <span className="gp-with-sub">{P.you}</span>
           </span>
           <span className="gp-with-tag">{P.coming}</span>

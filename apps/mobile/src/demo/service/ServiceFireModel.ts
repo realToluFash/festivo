@@ -27,7 +27,7 @@ export const SERVER_SAYS = {
 } as const;
 
 export type Phase = 'notStarted' | 'on' | 'ended';
-export type Section = (typeof SECTIONS)[number];
+export type Section = string;
 export type Scope = 'all' | 'choose' | Section;
 export type Confirm = 'next' | 'end' | null;
 export type RefusedAt = 'start' | 'fire' | 'next' | 'end' | 'threshold';
@@ -48,6 +48,20 @@ export interface FireTable {
   served: number;
   owed: boolean;
 }
+
+/** The courses, the sections and the minute a Fire reads: this demo's own, or those of another room that opens the same sheet. */
+export interface Meal {
+  courses: readonly string[];
+  sections: readonly Section[];
+  now: string;
+  /** The room keeps its course in this demo: a later one can be read about in the sheet and not fired. */
+  stays?: boolean;
+}
+
+export const NO_NEXT_COURSE = 'Moving on to the next course is not part of this demo.';
+export const NO_END = 'Ending service is not part of this demo.';
+
+const MEAL: Meal = { courses: COURSES, sections: SECTIONS, now: NOW };
 
 export interface FireChoice {
   course: number;
@@ -78,6 +92,7 @@ export interface FireState {
   refusing: boolean;
   refusal: Refusal | null;
   say: string;
+  meal: Meal;
 }
 
 function table(n: number, section: Section | null, extra: Partial<FireTable> = {}): FireTable {
@@ -213,6 +228,7 @@ function base(): FireState {
     refusing: false,
     refusal: null,
     say: '',
+    meal: MEAL,
   };
 }
 
@@ -288,12 +304,12 @@ export function seed(name: FireStateName): FireState {
   }
 }
 
-export function courseName(i: number): string {
-  return COURSES[i] ?? '';
+export function courseName(i: number, meal: Meal = MEAL): string {
+  return meal.courses[i] ?? '';
 }
 
-export function courseWord(i: number): string {
-  return courseName(i).toLowerCase();
+export function courseWord(i: number, meal: Meal = MEAL): string {
+  return courseName(i, meal).toLowerCase();
 }
 
 export function plural(n: number, one: string, many: string): string {
@@ -301,7 +317,7 @@ export function plural(n: number, one: string, many: string): string {
 }
 
 export function isLast(s: FireState): boolean {
-  return s.current === COURSES.length - 1;
+  return s.current === s.meal.courses.length - 1;
 }
 
 export function offlineLine(s: FireState): string {
@@ -336,13 +352,15 @@ function refuse(s: FireState, at: RefusedAt, course: number): FireState {
   }
   if (at === 'threshold') {
     const tables = s.tables.map((t) =>
-      t.seated > 0 && !isFired(t, course) ? { ...t, fired: { ...t.fired, [course]: NOW } } : t,
+      t.seated > 0 && !isFired(t, course)
+        ? { ...t, fired: { ...t.fired, [course]: s.meal.now } }
+        : t,
     );
     return {
       ...closed,
       tables,
       current: course,
-      since: NOW,
+      since: s.meal.now,
       notYetUntil: null,
       promptDone: true,
       refusal: { at, course, line: SERVER_SAYS.courseFired },
@@ -364,7 +382,7 @@ export function setRefusing(s: FireState, refusing: boolean): FireState {
 export function serviceLine(s: FireState): string {
   if (s.phase === 'notStarted') return 'Service hasn’t started';
   if (s.phase === 'ended') return 'Service has ended';
-  return `Service · ${courseName(s.current)} · course ${s.current + 1} of ${COURSES.length} since ${s.since}`;
+  return `Service · ${courseName(s.current, s.meal)} · course ${s.current + 1} of ${s.meal.courses.length} since ${s.since}`;
 }
 
 export const ENDED_LINE =
@@ -431,8 +449,8 @@ export function scopeLine(s: FireState, course: number, scope: Scope): string {
 
 export function fireLabel(s: FireState, f: FireChoice): string {
   const n = targets(s, f).length;
-  if (n === 0) return `Fire ${courseWord(f.course)}`;
-  return `Fire ${courseWord(f.course)} at ${plural(n, 'table', 'tables')}`;
+  if (n === 0) return `Fire ${courseWord(f.course, s.meal)}`;
+  return `Fire ${courseWord(f.course, s.meal)} at ${plural(n, 'table', 'tables')}`;
 }
 
 export function courseOffer(s: FireState, course: number): string {
@@ -450,14 +468,19 @@ export function movesOn(s: FireState, course: number): boolean {
   return course > s.current;
 }
 
+export function outOfDemo(s: FireState, course: number): boolean {
+  return s.meal.stays === true && movesOn(s, course);
+}
+
 export function choiceLine(s: FireState, f: FireChoice): string {
+  if (outOfDemo(s, f.course)) return NO_NEXT_COURSE;
   if (f.course < s.current) {
-    return `Only tables that never had ${courseWord(f.course)} can fire. The room stays on ${courseWord(s.current)}.`;
+    return `Only tables that never had ${courseWord(f.course, s.meal)} can fire. The room stays on ${courseWord(s.current, s.meal)}.`;
   }
   if (movesOn(s, f.course)) {
-    return `Firing ${courseWord(f.course)} moves the room on to ${courseWord(f.course)}.`;
+    return `Firing ${courseWord(f.course, s.meal)} moves the room on to ${courseWord(f.course, s.meal)}.`;
   }
-  return `Tables already fired for ${courseWord(f.course)} stay as they are.`;
+  return `Tables already fired for ${courseWord(f.course, s.meal)} stay as they are.`;
 }
 
 export function tableLine(t: FireTable, course: number): string {
@@ -502,7 +525,7 @@ export function firstTickable(s: FireState): string {
 /** Fire: every target gets the course; a later course moves the room on, and the header follows. */
 export function pressFire(s: FireState): FireState {
   const f = s.fire;
-  if (f == null) return s;
+  if (f == null || outOfDemo(s, f.course)) return s;
   if (!s.online) return offlineTry(s);
   if (f.scope === 'choose' && f.ticked.length === 0) {
     return { ...s, fire: { ...f, error: true }, say: NOTHING_TICKED };
@@ -511,7 +534,7 @@ export function pressFire(s: FireState): FireState {
   const to = targets(s, f);
   const refused = refusedIn(s, f);
   if (to.length === 0 && refused.length === 0) {
-    const line = `${courseName(f.course)} is already fired at every table in ${scopeName(f.scope)}. Nothing changed.`;
+    const line = `${courseName(f.course, s.meal)} is already fired at every table in ${scopeName(f.scope)}. Nothing changed.`;
     return { ...s, fire: null, result: [line], say: line };
   }
   const names = new Set(to.map((t) => t.name));
@@ -519,18 +542,18 @@ export function pressFire(s: FireState): FireState {
   const tables = s.tables.map((t) => {
     const reset = later ? { served: 0, owed: false } : {};
     if (!names.has(t.name)) return { ...t, ...reset };
-    return { ...t, ...reset, fired: { ...t.fired, [f.course]: NOW } };
+    return { ...t, ...reset, fired: { ...t.fired, [f.course]: s.meal.now } };
   });
   const result = [
-    `${courseName(f.course)} fired at ${plural(to.length, 'table', 'tables')}.`,
+    `${courseName(f.course, s.meal)} fired at ${plural(to.length, 'table', 'tables')}.`,
     ...refused.map((t) => `${t.name} was not fired: no one is seated there.`),
-    ...(later ? [`The room is on ${courseWord(f.course)} now.`] : []),
+    ...(later ? [`The room is on ${courseWord(f.course, s.meal)} now.`] : []),
   ];
   return {
     ...s,
     tables,
     current: later ? f.course : s.current,
-    since: later ? NOW : s.since,
+    since: later ? s.meal.now : s.since,
     notYetUntil: later ? null : s.notYetUntil,
     promptDone: s.promptDone || (to.length > 0 && f.course === RUN_COURSE),
     fire: null,
@@ -568,28 +591,28 @@ export function threshold(s: FireState, course: number): number {
 
 export function suggesting(s: FireState): boolean {
   if (!s.manage || !s.online || s.phase !== 'on' || isLast(s)) return false;
-  if (s.notYetUntil != null && minutesOf(NOW) < minutesOf(s.notYetUntil)) return false;
+  if (s.notYetUntil != null && minutesOf(s.meal.now) < minutesOf(s.notYetUntil)) return false;
   return share(s).of > 0 && sharePercent(s) >= threshold(s, s.current + 1);
 }
 
 export function suggestionLine(s: FireState): string {
   const { served, of } = share(s);
-  return `${served} of ${plural(of, 'table', 'tables')} served ${courseWord(s.current)}`;
+  return `${served} of ${plural(of, 'table', 'tables')} served ${courseWord(s.current, s.meal)}`;
 }
 
 export function suggestionWhy(s: FireState): string {
   const next = s.current + 1;
-  return `${courseName(next)} is suggested from ${threshold(s, next)}%. A table with no guest due ${courseWord(s.current)} yet is left out.`;
+  return `${courseName(next, s.meal)} is suggested from ${threshold(s, next)}%. A table with no guest due ${courseWord(s.current, s.meal)} yet is left out.`;
 }
 
 export function notYet(s: FireState): FireState {
-  const until = hhmm(minutesOf(NOW) + NOT_YET_MIN);
+  const until = hhmm(minutesOf(s.meal.now) + NOT_YET_MIN);
   return { ...s, notYetUntil: until, say: `Suggestion hidden until ${until}.` };
 }
 
 export function notYetLine(s: FireState): string {
   if (s.notYetUntil == null || !s.manage || !s.online || s.phase !== 'on') return '';
-  return `The ${courseWord(s.current + 1)} suggestion comes back at ${s.notYetUntil}.`;
+  return `The ${courseWord(s.current + 1, s.meal)} suggestion comes back at ${s.notYetUntil}.`;
 }
 
 /** The run of show's prompt: once, and not when its course is fired at every seated table. */
@@ -615,7 +638,7 @@ export function dismissPrompt(s: FireState): FireState {
 }
 
 export function steppable(s: FireState): number[] {
-  return COURSES.map((_, i) => i).filter((i) => s.tables.every((t) => !isFired(t, i)));
+  return s.meal.courses.map((_, i) => i).filter((i) => s.tables.every((t) => !isFired(t, i)));
 }
 
 export function step(s: FireState, course: number, by: 1 | -1): FireState {
@@ -627,7 +650,7 @@ export function step(s: FireState, course: number, by: 1 | -1): FireState {
     ...s,
     refusal: null,
     thresholds: s.thresholds.map((v, i) => (i === course ? next : v)),
-    say: `${courseName(course)} is suggested from ${next}% of tables served.`,
+    say: `${courseName(course, s.meal)} is suggested from ${next}% of tables served.`,
   };
 }
 
@@ -649,8 +672,8 @@ export function startService(s: FireState): FireState {
     refusal: null,
     phase: 'on',
     current: 0,
-    since: NOW,
-    say: `Service has started. The room is on ${courseWord(0)}.`,
+    since: s.meal.now,
+    say: `Service has started. The room is on ${courseWord(0, s.meal)}.`,
   };
 }
 
@@ -660,19 +683,24 @@ export function askNext(s: FireState): FireState {
 }
 
 export function confirmTitle(s: FireState): string {
-  return s.confirm === 'end' ? 'End service?' : `Move the room to ${courseWord(s.current + 1)}?`;
+  return s.confirm === 'end'
+    ? 'End service?'
+    : `Move the room to ${courseWord(s.current + 1, s.meal)}?`;
 }
 
 export function confirmLine(s: FireState): string {
   return s.confirm === 'end'
     ? 'No more courses can be fired after this. Orders already made can still be served.'
-    : `Tables still on ${courseWord(s.current)} keep their orders.`;
+    : `Tables still on ${courseWord(s.current, s.meal)} keep their orders.`;
 }
 
 export function confirmWords(s: FireState): { keep: string; go: string } {
   return s.confirm === 'end'
     ? { keep: 'Keep serving', go: 'End service' }
-    : { keep: `Stay on ${courseWord(s.current)}`, go: `Move to ${courseWord(s.current + 1)}` };
+    : {
+        keep: `Stay on ${courseWord(s.current, s.meal)}`,
+        go: `Move to ${courseWord(s.current + 1, s.meal)}`,
+      };
 }
 
 export function closeConfirm(s: FireState): FireState {
@@ -690,11 +718,11 @@ export function confirm(s: FireState): FireState {
     return {
       ...s,
       current,
-      since: NOW,
+      since: s.meal.now,
       confirm: null,
       notYetUntil: null,
       tables: s.tables.map((t) => ({ ...t, served: 0, owed: false })),
-      say: `The room is on ${courseWord(current)} now.`,
+      say: `The room is on ${courseWord(current, s.meal)} now.`,
     };
   }
   return s;

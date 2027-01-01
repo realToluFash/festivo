@@ -1,14 +1,25 @@
 import { describe, expect, it } from 'vitest';
 
-import { type Block, LEGAL_LANGS, documentFor, legalPath, longDate, updatedLine } from './legal.ts';
+import {
+  type Block,
+  LEGAL_LANGS,
+  type Run,
+  documentFor,
+  legalPath,
+  longDate,
+  updatedLine,
+} from './legal.ts';
+
+const said = (runs: readonly Run[]) =>
+  runs.map((run) => (typeof run === 'string' ? run : run.words));
 
 const words = (blocks: readonly Block[]) =>
   blocks
     .flatMap((block) =>
       block.kind === 'p'
-        ? block.runs.map((run) => (typeof run === 'string' ? run : run.words))
+        ? said(block.runs)
         : 'items' in block
-          ? block.items
+          ? block.items.flatMap((item) => (typeof item === 'string' ? [item] : said(item)))
           : [block.words],
     )
     .join(' ');
@@ -51,7 +62,7 @@ describe('the legal pages’ words (sc-28982)', () => {
   );
 
   it('writes no em dash and no time of night in the samples', () => {
-    for (const doc of ['terms', 'privacy'] as const)
+    for (const doc of ['terms', 'privacy', 'refund-policy'] as const)
       for (const lang of ['en', 'fr'] as const)
         expect(words(documentFor(doc, lang).blocks)).not.toMatch(/—|night|nuit|soirée/iu);
   });

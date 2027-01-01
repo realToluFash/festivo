@@ -18,6 +18,7 @@ use App\Tests\Double\Messaging\RecordingHub;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use Psl\Json;
 use Psl\Str;
 use Psl\Type;
@@ -361,16 +362,25 @@ final class GuestRequestsTest extends ServiceTestCase
         self::assertSame($first, $this->floorRequests()[0]['closed']);
     }
 
+    /** @param array<string, string> $body */
     #[Test]
-    public function aClosedRequestIsNotTakenAgain(): void
+    #[TestWith([false, 'done', []])]
+    #[TestWith([false, 'declined', ['reason' => 'No high chair left.']])]
+    #[TestWith([true, 'done', []])]
+    public function takingAClosedRequestIsRefusedAsClosedAndKeepsTheFirstClose(bool $takenFirst, string $close, array $body): void
     {
-        $id = $this->add('table');
+        $id = $takenFirst ? $this->takenBy($this->owner) : $this->add('table');
         $this->caller = $this->owner;
-        $this->post('/requests/' . $id . '/done');
+        $this->post('/requests/' . $id . '/' . $close, $body);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $before = $this->floorRequests()[0];
 
         $this->caller = $this->bisi;
         $this->post('/requests/' . $id . '/taken');
-        $this->assertRefused(409, ErrorCode::RequestNotTaken->type());
+        $this->assertRefused(409, ErrorCode::RequestAlreadyClosed->type());
+
+        $this->caller = $this->owner;
+        self::assertSame($before, $this->floorRequests()[0]);
     }
 
     #[Test]

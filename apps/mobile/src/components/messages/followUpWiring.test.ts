@@ -22,9 +22,7 @@ describe('Write a follow-up in the app (sc-129290)', () => {
   });
 
   it('uses the same confirmation for keyboard Go and the phone check button', () => {
-    expect(page).toContain(
-      'const confirmFollowUp = () => confirmCheckedFollowUp(draft, confirmedFollowUp, send);',
-    );
+    expect(page).toContain('const confirmFollowUp = () => confirmCheckedFollowUp(draft, send);');
     expect(page).toContain('onGo={phone ? confirmFollowUp : () => send(draft.written)}');
     expect(page).toContain(
       "onConfirm={phone && draft.step.kind === 'check' ? confirmFollowUp : undefined}",
@@ -62,7 +60,7 @@ describe('Write a follow-up in the app (sc-129290)', () => {
 
   it('reads again while the list or the open message last failed, and stops once each answers (sc-138230)', () => {
     expect(page).toMatch(
-      /\} else \{\s*failing\.failed\('list'\);\s*setList\(\(was\) => \(was\.kind === 'loaded' \? was : \{ kind: 'failed' \}\)\);/,
+      /\} else \{\s*failing\.failed\('list'\);\s*setList\(\(was\) =>\s*was\.kind === 'loaded' \|\| was\.kind === 'forbidden' \? was : \{ kind: 'failed' \},?\s*\);/,
     );
     expect(page).toMatch(
       /failing\.answered\('list'\);\s*const active = visible\.current;[\s\S]*?setList\(\(was\) => \{[\s\S]*?return \{ kind: 'loaded', rows, automatic: found\.automatic \};/,
@@ -132,7 +130,9 @@ describe('Write a follow-up in the app (sc-129290)', () => {
     );
 
     expect(page).toContain('followUpRecipientCount(conversation, followPeople)');
-    expect(opened).toContain('followRecipients={followRecipients}');
+    expect(opened).toMatch(
+      /followRecipients=\{\s*footing === 'off' && followRefusal == null \? undefined : followRecipients\s*\}/u,
+    );
     expect(mini).toContain("followRecipients === 0 ? t('eventMessages.noRecipientsLeft')");
     expect(mini).toContain('const off = held || reason != null || unavailable != null;');
     expect(mini).toContain('disabled={off}');

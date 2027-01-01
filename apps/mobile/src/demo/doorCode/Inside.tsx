@@ -11,6 +11,7 @@ import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import { Sheet } from '../../components/Sheet.tsx';
 import { Text } from '../../components/Text.tsx';
 import { MilestoneRow, OwnerKey } from '../../components/Timeline.tsx';
+import { sideInsets, sidePadding } from '../../components/bodyEdges.ts';
 import { TabBar } from '../../components/TodayCover.tsx';
 import { meshFor } from '../../kit/today.ts';
 import { useLayout } from '../../layout/useLayout.ts';
@@ -36,6 +37,9 @@ import { showsBehind } from '../heldBack/heldBackModel.ts';
 import { AssistantPanel, AssistantSheet } from '../assistant/AssistantFrame.tsx';
 import { AssistantButton, type Areas, UnavailableLine } from '../assistant/AssistantParts.tsx';
 import { useAssistant } from '../assistant/AssistantState.tsx';
+import { DeleteFlow, DeleteWay } from '../deleteAccount/DeleteFlow.tsx';
+import { type Flow, fromNight } from '../deleteAccount/deleteAccountModel.ts';
+import { useDeletion } from '../deleteAccount/useDeletion.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
 import { SidebarColumn, SidebarPlace, SidebarPlaces } from '../../components/TodaySidebar.tsx';
 import { EventThumb } from '../../components/EventThumb.tsx';
@@ -174,8 +178,11 @@ export function InsideEvent({
   onAt,
   onSignOut,
   onAccount,
+  deleting,
 }: {
   at: 'overview' | 'people';
+  /** Where Delete your account opens, null at rest; left out where the account has Settings to hold it (sc-206806). */
+  deleting?: Flow | null;
   locale: string;
   moreAtStart?: boolean;
   code?: Redeemable;
@@ -213,6 +220,15 @@ export function InsideEvent({
   const [more, setMore] = useState(moreAtStart);
   const [told, setTold] = useState<string | null>(null);
   const moreOpener = useRef<ViewInstance>(null);
+  const deletion = useDeletion(deleting ?? null);
+  const deleteOpener = useRef<ViewInstance>(null);
+  const deletes =
+    deleting === undefined
+      ? null
+      : () => {
+          setMore(false);
+          deletion.setFlow(fromNight());
+        };
   const foot = Math.max(insets.bottom - tokens.spaceXxs, tokens.spaceLg);
   const tell = (words: string) => setTold(words);
   const go = (area: InsideArea) => {
@@ -256,7 +272,9 @@ export function InsideEvent({
         onPeople={() => go('people')}
         onSignOut={onSignOut}
         tell={tell}
-      />
+      >
+        {deletes != null && <DeleteWay opener={deleteOpener} onOpen={deletes} />}
+      </Overview>
     ) : (
       <PeopleIn name={shown.name} onBack={() => onAt('overview')} />
     );
@@ -287,8 +305,11 @@ export function InsideEvent({
         setMore(false);
         onSignOut();
       }}
-    />
+    >
+      {side && deletes != null && <DeleteWay opener={null} onOpen={deletes} />}
+    </MoreSheet>
   );
+  const flow = <DeleteFlow deletion={deletion} opener={side ? moreOpener : deleteOpener} />;
   const toast = told != null && (
     <PageToast
       words={told}
@@ -339,6 +360,7 @@ export function InsideEvent({
           )}
         </View>
         {sheet}
+        {flow}
         {toast}
       </View>
     );
@@ -349,35 +371,39 @@ export function InsideEvent({
 
   return (
     <View style={styles.page}>
-      {topRow && (
-        <View
-          style={[
-            styles.backRow,
-            phone
-              ? { paddingTop: insets.top + tokens.spaceXxs, paddingHorizontal: tokens.spaceXxl }
-              : { paddingTop: insets.top + tokens.spaceMd, paddingHorizontal: tokens.space5xl },
-          ]}
-        >
-          {backRow && (
-            <NameOrBack
-              place={behind.name}
-              plain={behind.plain}
-              onPress={behind.onPress}
-              testID="inside.behind.back"
-            />
-          )}
-          <View style={styles.apart} />
-          {button}
-        </View>
-      )}
-      {assistant != null && (
-        <View style={phone ? styles.unavailablePhone : styles.unavailableUpright}>
-          <UnavailableLine assistant={assistant} />
-        </View>
-      )}
+      <View style={phone && sideInsets('phone', insets)}>
+        {topRow && (
+          <View
+            style={[
+              styles.backRow,
+              phone
+                ? { paddingTop: insets.top + tokens.spaceXxs, paddingHorizontal: tokens.spaceXxl }
+                : { paddingTop: insets.top + tokens.spaceMd, paddingHorizontal: tokens.space5xl },
+            ]}
+          >
+            {backRow && (
+              <NameOrBack
+                place={behind.name}
+                plain={behind.plain}
+                onPress={behind.onPress}
+                testID="inside.behind.back"
+              />
+            )}
+            <View style={styles.apart} />
+            {button}
+          </View>
+        )}
+        {assistant != null && (
+          <View style={phone ? styles.unavailablePhone : styles.unavailableUpright}>
+            <UnavailableLine assistant={assistant} />
+          </View>
+        )}
+      </View>
       <View style={styles.grow}>
         {band != null && (
-          <View style={{ paddingTop: top + (phone ? 0 : UPRIGHT_TOP) }}>{band}</View>
+          <View style={{ paddingTop: top + (phone ? (topRow ? tokens.spaceLg : 0) : UPRIGHT_TOP) }}>
+            {band}
+          </View>
         )}
         <ScrollView
           contentContainerStyle={[
@@ -385,7 +411,7 @@ export function InsideEvent({
             phone
               ? {
                   paddingTop: band != null ? BLOCK_GAP : top + tokens.spaceLg,
-                  paddingHorizontal: tokens.spaceXxl,
+                  ...sidePadding(tokens.spaceXxl, insets),
                   paddingBottom: foot + TAB_BAR + tokens.space6xl,
                 }
               : {
@@ -417,6 +443,7 @@ export function InsideEvent({
         />
       )}
       {sheet}
+      {flow}
       {toast}
       {assistant != null && (
         <AssistantSheet
@@ -524,6 +551,7 @@ function Overview({
   onPeople,
   onSignOut,
   tell,
+  children,
 }: {
   shown: Shown;
   role: InsideLevel;
@@ -538,6 +566,7 @@ function Overview({
   onPeople: () => void;
   onSignOut: () => void;
   tell: (words: string) => void;
+  children?: ReactNode;
 }) {
   const until = atWords(shown.ends, locale, shown.day);
   const checks = role === 'Can check guests in';
@@ -632,14 +661,27 @@ function Overview({
         />
       </SummaryCard>
       {rows.length > 0 && <RowList items={rows} />}
-      {you && <You who={who} onSignOut={onSignOut} />}
+      {you && (
+        <View>
+          <You who={who} onSignOut={onSignOut} />
+          {children}
+        </View>
+      )}
     </>
   );
 }
 
-export function You({ who, onSignOut }: { who: string; onSignOut: () => void }) {
+export function You({
+  who,
+  onSignOut,
+  joining = false,
+}: {
+  who: string;
+  onSignOut: () => void;
+  joining?: boolean;
+}) {
   return (
-    <View style={styles.you}>
+    <View style={joining ? styles.youJoining : styles.you}>
       <Text size={15} weight="semibold">
         {signedInAs(who)}
       </Text>
@@ -765,8 +807,10 @@ function MoreSheet({
   onRow,
   onAccount,
   onSignOut,
+  children,
 }: {
   open: boolean;
+  children?: ReactNode;
   opener: RefObject<ViewInstance | null>;
   who: string;
   title: string;
@@ -870,6 +914,7 @@ function MoreSheet({
             onPress={onSignOut}
             testID="inside.more.signOut"
           />
+          {children}
         </ScrollView>
       </View>
     </Sheet>
@@ -974,6 +1019,7 @@ const styles = StyleSheet.create({
   figures: { fontVariant: ['tabular-nums'] },
   blocks: { gap: BLOCK_GAP },
   you: { gap: tokens.spaceHair },
+  youJoining: { gap: tokens.spaceXs },
   title: { gap: tokens.spaceXxs, paddingTop: 14 },
   titleText: { letterSpacing: 30 * -0.02 },
   foot: { gap: tokens.spaceSm },

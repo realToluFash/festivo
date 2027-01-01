@@ -78,7 +78,7 @@ final readonly class SingleSignIn
         return new SingleSignOnTarget($provider->getOrganisation()->getName(), $provider->getName());
     }
 
-    public function start(string $email, string $clientChallenge, bool $toApp = false): SingleSignOnStart
+    public function start(string $email, string $clientChallenge, bool $toApp = false, bool $forDeletion = false): SingleSignOnStart
     {
         $provider = $this->liveFor($email);
 
@@ -91,12 +91,12 @@ final readonly class SingleSignIn
 
         if (SsoProtocol::Saml === $provider->getProtocol()) {
             [$url, $requestId] = $this->samlSignOn->signInUrl($provider, $state);
-            $this->entityManager->persist(new SsoAttempt($provider, null, TokenIssuer::hash($state), $requestId, '', $expiresAt, $clientChallenge));
+            $this->entityManager->persist(new SsoAttempt($provider, null, TokenIssuer::hash($state), $requestId, '', $expiresAt, $clientChallenge, $forDeletion));
         } else {
             $nonce = OidcExchange::random();
             $verifier = OidcExchange::random();
             $url = $this->oidcExchange->authorizationUrl($provider, $state, $nonce, $verifier);
-            $this->entityManager->persist(new SsoAttempt($provider, null, TokenIssuer::hash($state), $nonce, $verifier, $expiresAt, $clientChallenge));
+            $this->entityManager->persist(new SsoAttempt($provider, null, TokenIssuer::hash($state), $nonce, $verifier, $expiresAt, $clientChallenge, $forDeletion));
         }
 
         $this->entityManager->flush();
@@ -211,6 +211,11 @@ final readonly class SingleSignIn
             return $handle;
         }
 
+        // Deleting an account must not first make one (sc-206806).
+        if ($attempt->isForDeletion()) {
+            return $this->failed($organisation, 'no_account');
+        }
+
         // Somebody's proved address, but not their primary one: neither theirs to sign in by (sc-55) nor free for a new account.
         if ($this->userRegistrar->isTaken($email)) {
             return $this->failed($organisation, 'address_not_primary');
@@ -228,6 +233,20 @@ final readonly class SingleSignIn
     /** @return array{User, IssuedTokens|IssuedChallenge} once, within the minute, with the verifier that started it */
     public function exchange(#[SensitiveParameter] string $handle, #[SensitiveParameter] string $clientVerifier, Request $request): array
     {
+        $handoff = $this->identify($handle, $clientVerifier);
+        $user = $handoff->getUser();
+
+        // The device that opens the account is no news to its owner.
+        if ($handoff->opensAccount()) {
+            $this->knownDevices->remember($user, $request);
+        }
+
+        return [$user, $this->signInGate->admit($user, $request, bySingleSignOn: true)];
+    }
+
+    /** Whom the provider vouched for, with no session: spends the handle as `exchange` does. */
+    public function identify(#[SensitiveParameter] string $handle, #[SensitiveParameter] string $clientVerifier): SsoHandoff
+    {
         $handoff = '' === $handle ? null : $this->ssoHandoffRepository->findOneBy(['handleHash' => TokenIssuer::hash($handle)]);
 
         if (
@@ -239,14 +258,7 @@ final readonly class SingleSignIn
             throw new ApiException(ErrorCode::OAuthTokenInvalid, 'provider.unchecked');
         }
 
-        $user = $handoff->getUser();
-
-        // The device that opens the account is no news to its owner.
-        if ($handoff->opensAccount()) {
-            $this->knownDevices->remember($user, $request);
-        }
-
-        return [$user, $this->signInGate->admit($user, $request, bySingleSignOn: true)];
+        return $handoff;
     }
 
     private function failed(Organisation $organisation, string $why): null

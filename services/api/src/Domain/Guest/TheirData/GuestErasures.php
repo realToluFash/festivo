@@ -96,7 +96,7 @@ final readonly class GuestErasures
             static fn (mixed $id): string => (string) $id,
         );
         [$closed, $ended] = $this->close($ids, $this->clock->now());
-        $erasure = new GuestErasure($organisation, null, $at, $ids, $eventIds);
+        $erasure = new GuestErasure($organisation, null, $at, $ids, $eventIds, true);
         $this->entityManager->persist($erasure);
 
         return [$erasure, $closed, $ended];
@@ -115,6 +115,11 @@ final readonly class GuestErasures
             $this->entityManager->wrapInTransaction(function () use ($erasure): void {
                 $erasure->attempting();
                 $this->wipe($erasure->getGuestIds(), $erasure->getEventIds());
+
+                if ($erasure->isWholeEvents()) {
+                    $this->mark($erasure->getEventIds(), $erasure->getAskedAt());
+                }
+
                 $this->erasureRecords->keep($erasure);
                 $erasure->finish($this->clock->now());
                 $this->entityManager->flush();
@@ -159,7 +164,13 @@ final readonly class GuestErasures
         $replayed = 0;
 
         foreach ($this->erasureRecords->kept() as $record) {
+            $this->guestDataExportRepository->endCovering($record['guests'], $this->clock->now());
             $this->replay($record['guests'], $record['events']);
+
+            if ($record['wholeEvents']) {
+                $this->mark($record['events'], $record['erasedAt']);
+            }
+
             ++$replayed;
         }
 
@@ -200,7 +211,9 @@ final readonly class GuestErasures
             <<<'SQL'
                 SELECT id FROM guests
                 WHERE id IN (:ids)
-                  AND (erased_at IS NULL OR full_name IS NOT NULL OR email IS NOT NULL OR mobile IS NOT NULL OR link_token IS NOT NULL OR check_in_code IS NOT NULL OR greet_as IS NOT NULL OR needs_note IS NOT NULL)
+                  AND (erased_at IS NULL OR full_name IS NOT NULL OR email IS NOT NULL OR mobile IS NOT NULL OR link_token IS NOT NULL OR check_in_code IS NOT NULL
+                    OR greet_as IS NOT NULL OR needs_note IS NOT NULL OR add_key IS NOT NULL OR add_fingerprint IS NOT NULL
+                    OR EXISTS (SELECT 1 FROM guests host WHERE host.id = guests.host_id AND (host.add_key IS NOT NULL OR host.add_fingerprint IS NOT NULL)))
                 SQL,
             ['ids' => $guestIds],
             ['ids' => ArrayParameterType::STRING],
@@ -225,11 +238,21 @@ final readonly class GuestErasures
             <<<'SQL'
                 UPDATE guests
                 SET    erased_at = COALESCE(erased_at, :now), full_name = NULL, name_key = NULL, email = NULL, mobile = NULL, mobile_added_at = NULL, greet_as = NULL, link_token = NULL, check_in_code = NULL,
-                       other_allergy = NULL, other_diet = NULL, other_access = NULL, needs_note = NULL, updated_at = :now
+                       other_allergy = NULL, other_diet = NULL, other_access = NULL, needs_note = NULL, add_key = NULL, add_fingerprint = NULL, updated_at = :now
                 WHERE  id IN (:ids)
                 SQL,
             ['now' => $now, 'ids' => $guestIds],
             [...$ids, 'now' => Types::DATETIME_IMMUTABLE],
+        );
+        // The host's add fingerprint covers their companions' details too.
+        $this->connection->executeStatement(
+            <<<'SQL'
+                UPDATE guests SET add_key = NULL, add_fingerprint = NULL
+                WHERE id IN (SELECT host_id FROM guests WHERE id IN (:ids))
+                  AND (add_key IS NOT NULL OR add_fingerprint IS NOT NULL)
+                SQL,
+            ['ids' => $guestIds],
+            $ids,
         );
         $this->connection->executeStatement('DELETE FROM guest_needs WHERE guest_id IN (:ids)', ['ids' => $guestIds], $ids);
         $this->connection->executeStatement(
@@ -244,6 +267,16 @@ final readonly class GuestErasures
             $this->kitchenChangeListener->mark($event);
             $this->interactionEraser->eraseForEvent(Uuid::fromString($eventId));
         }
+    }
+
+    /** @param list<string> $eventIds */
+    private function mark(array $eventIds, DateTimeImmutable $at): void
+    {
+        $this->connection->executeStatement(
+            'UPDATE events SET guest_details_erased_at = COALESCE(guest_details_erased_at, :at) WHERE id IN (:events)',
+            ['at' => $at, 'events' => $eventIds],
+            ['at' => Types::DATETIME_IMMUTABLE, 'events' => ArrayParameterType::STRING],
+        );
     }
 
     /** A reference, never a query, so a deleted event inside its restore window is reached as a live one is. */

@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type Account } from '@soirely/api-client';
+import { connection, serverClock } from '@soirely/domain';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
 import { followAccount } from '../../../accountLanguage.ts';
@@ -9,7 +10,7 @@ import { setLanguage } from '../../../i18n/index.ts';
 import { __setSessionState, type Session } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
 import { routes } from '../../index.tsx';
-import { STYLES, cssRule, stylesheet } from '../../../test-styles.ts';
+import { STYLES, cssRule, mediaBlock, stylesheet } from '../../../test-styles.ts';
 
 const SCHEDULE_CSS = stylesheet(import.meta.dirname, 'schedule.css');
 
@@ -154,6 +155,7 @@ const BRUNCH = item('it_brunch', 'Brunch', '2030-11-16T11:00:00+00:00', '2030-11
 async function onSchedule(
   answers: Record<string, Answer>,
   permissions: string[] = OWNER_PERMISSIONS,
+  search = '',
 ): Promise<{ line: string; body: unknown; ifMatch: string | null }[]> {
   const sent: { line: string; body: unknown; ifMatch: string | null }[] = [];
   signedIn();
@@ -172,15 +174,45 @@ async function onSchedule(
   });
   render(
     <RouterProvider
-      router={createMemoryRouter(routes, { initialEntries: ['/app/events/ev_1/schedule'] })}
+      router={createMemoryRouter(routes, {
+        initialEntries: [`/app/events/ev_1/schedule${search}`],
+      })}
     />,
   );
 
   return sent;
 }
 
+/** Reads focus in the commit that shows the words: a wait would hide focus that arrives later. */
+function focusWhenSaid(words: string): Promise<Element | null> {
+  return new Promise((resolve) => {
+    const observer = new MutationObserver(() => {
+      if (document.querySelector('.ss-said')?.textContent !== words) return;
+      observer.disconnect();
+      resolve(document.activeElement);
+    });
+
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+  });
+}
+
+function heldAnswer() {
+  let release: (answer: Response) => void = () => {};
+  const answer = new Promise<Response>((resolve) => {
+    release = resolve;
+  });
+
+  return { answer, release: (response: Response) => release(response) };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-10-28T12:00:00Z'));
+});
+
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 describe('The event’s Schedule (sc-3893)', () => {
@@ -998,6 +1030,50 @@ describe('Show on a screen (sc-3897)', () => {
     expect(document.activeElement).toBe(within(row).getByRole('button', { name: 'Replace link' }));
   });
 
+  it.each([
+    {
+      outcome: 'success',
+      answer: () =>
+        json({
+          links: [
+            LINKS.links[0],
+            { place: 'Garden', token: 'tok_new', replacedAt: '2030-11-15T17:25:00+00:00' },
+          ],
+        }),
+      words: 'Screen link for Garden replaced.',
+      token: 'tok_new',
+      replaced: 1,
+    },
+    {
+      outcome: 'refusal',
+      answer: () => problem('internal', 500),
+      words: 'The link for Garden was not replaced, so the old link still works. Try again.',
+      token: 'tok_garden',
+      replaced: 0,
+    },
+  ])(
+    'has focus on that row’s Replace link when the $outcome first shows (sc-202189)',
+    async ({ answer, words, token, replaced }) => {
+      const held = heldAnswer();
+      await onSchedule(
+        withLinks({ 'POST /api/events/ev_1/screen-links/replace': () => held.answer }),
+      );
+      fireEvent.click(await screen.findByRole('button', { name: 'Show on a screen' }));
+      const row = (await rowsOf())[1]!;
+      fireEvent.click(within(row).getByRole('button', { name: 'Replace link' }));
+      const ask = within(row).getByRole('group', { name: 'Replace the screen link for Garden?' });
+      fireEvent.click(within(ask).getByRole('button', { name: 'Replace link' }));
+
+      const focused = focusWhenSaid(words);
+      held.release(answer());
+
+      expect(await focused).toBe(within(row).getByRole('button', { name: 'Replace link' }));
+      expect(within(row).queryByRole('group')).toBeNull();
+      expect(within(row).getByText(`${window.location.origin}/s/${token}`)).toBeDefined();
+      expect(within(row).queryAllByText(/Replaced at/)).toHaveLength(replaced);
+    },
+  );
+
   it('keeps the link when Keep this link is pressed, back on that row’s Replace link', async () => {
     const sent = await onSchedule(withLinks());
     fireEvent.click(await screen.findByRole('button', { name: 'Show on a screen' }));
@@ -1012,7 +1088,7 @@ describe('Show on a screen (sc-3897)', () => {
   });
 });
 
-describe('Cue links (sc-3896)', () => {
+describe('Schedule links (sc-212706, sc-3896)', () => {
   const LINKS = {
     links: [
       { owner: 'Ebele Nwosu', token: 'tok_ebele', replacedAt: null },
@@ -1025,6 +1101,7 @@ describe('Cue links (sc-3896)', () => {
   const withLinks = (more: Record<string, Answer> = {}) => ({
     'GET /api/events/ev_1/schedule': () => json({ schedule: schedule([DRINKS, PHOTOS, TUNDE]) }),
     'GET /api/events/ev_1/cue-links': () => json(LINKS),
+    'GET /api/events/ev_1/crew-link': () => json({ token: 'tok_crew', replacedAt: null }),
     ...more,
   });
 
@@ -1034,7 +1111,7 @@ describe('Cue links (sc-3896)', () => {
 
   const said = () => document.querySelector('.ss-said')?.textContent;
   const rowsOf = () =>
-    within(screen.getByRole('dialog', { name: 'Cue links' })).findAllByRole('listitem');
+    within(screen.getByRole('dialog', { name: 'Schedule links' })).findAllByRole('listitem');
 
   it('is offered only to those who manage the run of show', async () => {
     await onSchedule(
@@ -1043,23 +1120,552 @@ describe('Cue links (sc-3896)', () => {
     );
     await screen.findByRole('link', { name: 'Run view' });
 
-    expect(screen.queryByRole('button', { name: 'Cue links' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Schedule links' })).toBeNull();
   });
 
-  it('is not offered while no item has an owner', async () => {
-    await onSchedule({
-      'GET /api/events/ev_1/schedule': () => json({ schedule: schedule([PHOTOS]) }),
+  const crewOf = async () =>
+    within(screen.getByRole('dialog', { name: 'Schedule links' })).findByRole('region', {
+      name: 'Crew link',
     });
-    await screen.findByRole('button', { name: 'Show on a screen' });
 
-    expect(screen.queryByRole('button', { name: 'Cue links' })).toBeNull();
+  it('is offered from the first item, with the crew link alone while no item has an owner', async () => {
+    await onSchedule(
+      withLinks({
+        'GET /api/events/ev_1/schedule': () => json({ schedule: schedule([PHOTOS]) }),
+        'GET /api/events/ev_1/cue-links': () => json({ links: [] }),
+      }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Schedule links' }));
+
+    expect(await crewOf()).toBeDefined();
+    expect(screen.queryByRole('region', { name: 'Cue links' })).toBeNull();
+  });
+
+  it('is not offered on an empty schedule', async () => {
+    await onSchedule({
+      'GET /api/events/ev_1/schedule': () => json({ schedule: schedule([]) }),
+    });
+    await screen.findAllByRole('button', { name: 'Add item' });
+
+    expect(screen.queryByRole('button', { name: 'Schedule links' })).toBeNull();
+  });
+
+  it.each([
+    ['Finished', EVENT.endsAt],
+    ['called off', '2030-11-01T09:00:00+00:00'],
+  ])('is not offered once the event is %s, owners or not', async (_, concludedAt) => {
+    await onSchedule(
+      withLinks({
+        'GET /api/events/ev_1': () =>
+          json({ event: { ...EVENT, status: 'ended', phase: 'finished', concludedAt } }),
+      }),
+    );
+    await screen.findByRole('link', { name: 'Run view' });
+
+    expect(screen.queryByRole('button', { name: 'Schedule links' })).toBeNull();
+  });
+
+  it('closes when the event finishes, with focus on the Schedule’s heading', async () => {
+    await onSchedule(withLinks());
+    fireEvent.click(await screen.findByRole('button', { name: 'Schedule links' }));
+    await crewOf();
+
+    try {
+      vi.useFakeTimers({ toFake: ['Date'], now: Date.parse(EVENT.endsAt) + 1000 });
+      act(() => void document.dispatchEvent(new Event('visibilitychange')));
+
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Schedule links' })).toBeNull();
+      expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  describe('while a colleague changes the event (sc-215890)', () => {
+    const MINUTE = 60_000;
+    const FIRST_END = Date.parse(EVENT.endsAt);
+    const LATER_END = '2030-11-16T18:00:00+00:00';
+    let now = 0;
+    let told: () => Response = () => json({});
+
+    const tagged = (more: Record<string, unknown>, version: number) => () =>
+      new Response(JSON.stringify({ event: { ...EVENT, ...more } }), {
+        headers: {
+          ETag: `"${version}"`,
+          'Content-Type': 'application/json',
+          Date: new Date(now).toUTCString(),
+        },
+      });
+    const HAPPENING = { phase: 'happening_now' };
+    const OVER = { status: 'ended', phase: 'finished', concludedAt: '2030-11-16T14:00:00+00:00' };
+    const CALLED_OFF = { ...OVER, concludedAt: '2030-11-01T09:00:00+00:00' };
+    const later = async (ms: number) => {
+      for (let passed = 0; passed < ms; passed += 5_000) {
+        now += 5_000;
+        await act(() => vi.advanceTimersByTimeAsync(5_000));
+      }
+    };
+    const button = () => screen.queryByRole('button', { name: 'Schedule links' });
+    const heading = () => screen.getByRole('heading', { level: 1 });
+    const seen = (state: 'visible' | 'hidden') => {
+      vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state);
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+
+    async function opened(
+      first: () => Response,
+      at: number,
+      { permissions, view = '' }: { permissions?: string[]; view?: string } = {},
+    ) {
+      now = at;
+      told = first;
+      vi.useFakeTimers({ now });
+      const answers = withLinks({ 'GET /api/events/ev_1': () => told() });
+      const sent = await onSchedule(answers, permissions, view);
+      await later(5_000);
+
+      return sent;
+    }
+
+    afterEach(() => {
+      vi.useRealTimers();
+      serverClock.observe(new Date().toUTCString());
+    });
+
+    it.each([
+      ['calls it off', tagged({}, 1), Date.parse('2030-11-01T08:00:00Z'), CALLED_OFF],
+      ['ends it', tagged(HAPPENING, 1), FIRST_END - 60 * MINUTE, OVER],
+    ])('closes the dialog within a minute when a colleague %s', async (_, first, at, ended) => {
+      await opened(first, at, { view: '?view=schedule' });
+      fireEvent.click(button() as HTMLElement);
+      await later(5_000);
+      expect(screen.getByRole('button', { name: 'Copy crew link' })).toBeDefined();
+      const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+
+      told = tagged(ended, 2);
+      await later(MINUTE);
+
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(button()).toBeNull();
+      expect(document.activeElement).toBe(heading());
+      expect(focus.mock.calls.at(-1)).toEqual([{ preventScroll: true }]);
+      expect(screen.queryByRole('navigation', { name: 'Schedule or run of show' })).toBeNull();
+    });
+
+    it('moves focus from Schedule links to the heading when the button goes', async () => {
+      await opened(tagged(HAPPENING, 1), FIRST_END - 60 * MINUTE, { view: '?view=schedule' });
+      act(() => button()?.focus());
+
+      told = tagged(OVER, 2);
+      await later(MINUTE);
+
+      expect(button()).toBeNull();
+      expect(document.activeElement).toBe(heading());
+    });
+
+    it('keeps the dialog open past the old end once the end has moved later', async () => {
+      await opened(tagged(HAPPENING, 1), FIRST_END - 2 * MINUTE, { view: '?view=schedule' });
+      fireEvent.click(button() as HTMLElement);
+
+      told = tagged({ ...HAPPENING, endsAt: LATER_END }, 2);
+      await later(5 * MINUTE);
+
+      expect(now).toBeGreaterThan(FIRST_END);
+      expect(screen.getByRole('dialog', { name: 'Schedule links' })).toBeDefined();
+      expect(button()).not.toBeNull();
+    });
+
+    it.each([
+      ['at the address the switch opens', '?view=schedule'],
+      ['from Run of show', ''],
+    ])(
+      'offers the links again when the old end passed first, %s, with the form kept and the dialog shut',
+      async (_, view) => {
+        await opened(tagged(HAPPENING, 1), FIRST_END - MINUTE, { view });
+        if (view !== '') fireEvent.click(button() as HTMLElement);
+        await later(MINUTE + 15_000);
+        expect(button()).toBeNull();
+        expect(screen.queryByRole('dialog')).toBeNull();
+        fireEvent.click(screen.getAllByRole('button', { name: 'Add item' })[0] as HTMLElement);
+        fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Fireworks' } });
+
+        told = tagged({ ...HAPPENING, endsAt: LATER_END }, 2);
+        await later(MINUTE);
+
+        expect(button()).not.toBeNull();
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(screen.getByLabelText<HTMLInputElement>('Title').value).toBe('Fireworks');
+      },
+    );
+
+    it.each([
+      ['resumes a paused event', { status: 'paused', phase: 'paused' }],
+      ['makes a draft live', { status: 'draft', phase: 'draft' }],
+    ])('keeps the open form when a colleague %s during its hours', async (_, before) => {
+      await opened(tagged(before, 1), FIRST_END - 60 * MINUTE);
+      fireEvent.click(screen.getAllByRole('button', { name: 'Add item' })[0] as HTMLElement);
+      const title = screen.getByLabelText<HTMLInputElement>('Title');
+      fireEvent.change(title, { target: { value: 'Fireworks' } });
+
+      told = tagged(HAPPENING, 2);
+      await later(MINUTE);
+
+      expect(screen.getByRole('navigation', { name: 'Schedule or run of show' })).toBeDefined();
+      expect(heading().textContent).toContain('Schedule');
+      expect(screen.getByLabelText('Title')).toBe(title);
+      expect(title.value).toBe('Fireworks');
+    });
+
+    it.each([
+      ['on this page’s clock', false],
+      ['and a read brings it before this page’s clock ticks', true],
+    ])('still opens Run of show when the start passes %s', async (_, readFirst) => {
+      const start = Date.parse(EVENT.startsAt);
+      await opened(tagged({}, 1), start - 20_000);
+      await later(20_000);
+      expect(now).toBeGreaterThan(start);
+      expect(heading().textContent).toContain('Schedule');
+
+      if (readFirst) {
+        told = tagged(HAPPENING, 1);
+        act(() => void window.dispatchEvent(new Event('online')));
+      }
+      await later(15_000);
+
+      expect(heading().textContent).toContain('Run of show');
+    });
+
+    it('takes a phase the server has moved on to at the same version', async () => {
+      await opened(tagged({}, 1), Date.parse('2030-11-01T08:00:00Z'));
+      expect(button()).not.toBeNull();
+
+      told = tagged({ phase: 'finished' }, 1);
+      await later(MINUTE);
+      expect(button()).toBeNull();
+    });
+
+    it('asks nothing in the background, and at once when it is back in view or online', async () => {
+      const sent = await opened(tagged({}, 1), Date.parse('2030-11-01T08:00:00Z'));
+      const reads = () => sent.filter(({ line }) => line === 'GET /api/events/ev_1').length;
+
+      act(() => seen('hidden'));
+      const before = reads();
+      await later(5 * MINUTE);
+      expect(reads()).toBe(before);
+
+      act(() => seen('visible'));
+      await later(5_000);
+      expect(reads()).toBe(before + 1);
+      act(() => void window.dispatchEvent(new Event('online')));
+      await later(5_000);
+      expect(reads()).toBe(before + 2);
+
+      told = tagged(CALLED_OFF, 2);
+      act(() => seen('hidden'));
+      act(() => seen('visible'));
+      await later(5_000);
+      expect(button()).toBeNull();
+    });
+
+    it('keeps the page and the open form when the event cannot be read, and catches up later', async () => {
+      await opened(tagged({}, 1), Date.parse('2030-11-01T08:00:00Z'));
+      fireEvent.click(screen.getByRole('button', { name: 'Add item' }));
+      fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Fireworks' } });
+      const title = screen.getByLabelText('Title');
+
+      told = () => problem('server_error', 500);
+      await later(2 * MINUTE);
+      expect(button()).not.toBeNull();
+      expect(screen.queryByRole('alert')).toBeNull();
+
+      told = tagged(CALLED_OFF, 2);
+      await later(MINUTE);
+      expect(button()).toBeNull();
+      expect(screen.getByLabelText('Title')).toBe(title);
+      expect((title as HTMLInputElement).value).toBe('Fireworks');
+    });
+
+    it('keeps the page when the read after coming back online is refused', async () => {
+      await opened(tagged({}, 1), Date.parse('2030-11-01T08:00:00Z'));
+
+      told = () => problem('server_error', 500);
+      act(() => connection.deviceOffline());
+      act(() => connection.deviceOnline());
+      await later(5_000);
+
+      expect(button()).not.toBeNull();
+      expect(screen.queryByText('Could not load this event.')).toBeNull();
+    });
+
+    it('never offers the links to a member who does not manage the run of show', async () => {
+      const permissions = OWNER_PERMISSIONS.filter((one) => one !== 'run_of_show.manage');
+      await opened(tagged({ ...HAPPENING, permissions }, 1), FIRST_END - MINUTE, {
+        view: '?view=schedule',
+      });
+      expect(button()).toBeNull();
+
+      await later(2 * MINUTE);
+      expect(button()).toBeNull();
+      told = tagged({ ...HAPPENING, permissions, endsAt: LATER_END }, 2);
+      await later(MINUTE);
+      expect(button()).toBeNull();
+      expect(heading()).toBeDefined();
+    });
+  });
+
+  it('puts the crew link first, warned about before Copy, with Preview and Replace link', async () => {
+    await onSchedule(withLinks());
+    fireEvent.click(await screen.findByRole('button', { name: 'Schedule links' }));
+    const crew = await crewOf();
+    const copy = within(crew).getByRole('button', { name: 'Copy crew link' });
+    const warning = within(crew).getByText(
+      'Anyone with this link can see the full schedule, including items hidden from guests. Titles, places and roles appear as entered and may contain people’s names.',
+    );
+
+    expect(
+      within(screen.getByRole('dialog'))
+        .getAllByRole('heading', { level: 3 })
+        .map((one) => one.textContent),
+    ).toEqual(['Crew link', 'Cue links']);
+    expect(warning.compareDocumentPosition(copy)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(copy.getAttribute('aria-describedby')).toBe(warning.id);
+    expect(within(crew).getByText(`${window.location.origin}/crew/tok_crew`)).toBeDefined();
+    expect(within(crew).getByRole('link', { name: 'Preview' }).getAttribute('href')).toBe(
+      '/app/events/ev_1/schedule/crew',
+    );
+  });
+
+  it('names the crew link when it was copied, and selects it when the browser refuses', async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    await onSchedule(withLinks());
+    fireEvent.click(await screen.findByRole('button', { name: 'Schedule links' }));
+    const copy = within(await crewOf()).getByRole('button', { name: 'Copy crew link' });
+
+    fireEvent.click(copy);
+    await waitFor(() => expect(said()).toBe('Crew link copied.'));
+    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/crew/tok_crew`);
+
+    writeText.mockImplementation(() => Promise.reject(new Error('denied')));
+    fireEvent.click(copy);
+    await waitFor(() =>
+      expect(said()).toBe(
+        'Could not copy here. The crew link is selected. Press Ctrl+C or Command+C.',
+      ),
+    );
+    expect(window.getSelection()?.toString()).toBe(`${window.location.origin}/crew/tok_crew`);
+  });
+
+  it('replaces the crew link alone, asking first', async () => {
+    const sent = await onSchedule(
+      withLinks({
+        'POST /api/events/ev_1/crew-link/replace': () =>
+          json({ token: 'tok_new', replacedAt: '2030-11-15T17:25:00+00:00' }),
+      }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Schedule links' }));
+    const crew = await crewOf();
+
+    fireEvent.click(within(crew).getByRole('button', { name: 'Replace link' }));
+    const ask = within(crew).getByRole('group', { name: 'Replace the crew link?' });
+    expect(document.activeElement?.textContent).toBe('Keep this link');
+    fireEvent.click(within(ask).getByRole('button', { name: 'Replace link' }));
+
+    await within(crew).findByText(`${window.location.origin}/crew/tok_new`);
+    expect(said()).toBe('Crew link replaced.');
+    expect(screen.getByText(`${window.location.origin}/c/tok_tunde`)).toBeDefined();
+    expect(sent.filter(({ line }) => line.endsWith('/replace'))).toHaveLength(1);
+  });
+
+  it('keeps the old crew link when it was not replaced', async () => {
+    await onSchedule(
+      withLinks({ 'POST /api/events/ev_1/crew-link/replace': () => problem('internal', 500) }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Schedule links' }));
+    const crew = await crewOf();
+    fireEvent.click(within(crew).getByRole('button', { name: 'Replace link' }));
+    fireEvent.click(
+      within(within(crew).getByRole('group')).getByRole('button', { name: 'Replace link' }),
+    );
+
+    await waitFor(() =>
+      expect(said()).toBe('Could not replace the crew link. The old link still works. Try again.'),
+    );
+    expect(within(crew).getByText(`${window.location.origin}/crew/tok_crew`)).toBeDefined();
+    expect(document.activeElement).toBe(within(crew).getByRole('button', { name: 'Replace link' }));
+  });
+
+  const lost = () => Promise.reject(new TypeError('Failed to fetch'));
+
+  it.each([
+    ['the answer was lost', lost],
+    ['a proxy answered for the API', () => new Response('Gateway Timeout', { status: 504 })],
+  ])('shows the new crew link when it was replaced but %s', async (_, answer) => {
+    let token = 'tok_crew';
+    await onSchedule(
+      withLinks({
+        'GET /api/events/ev_1/crew-link': () => json({ token, replacedAt: null }),
+        'POST /api/events/ev_1/crew-link/replace': () => {
+          token = 'tok_new';
+
+          return answer();
+        },
+      }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Schedule links' }));
+    const crew = await crewOf();
+    fireEvent.click(within(crew).getByRole('button', { name: 'Replace link' }));
+    fireEvent.click(
+      within(within(crew).getByRole('group')).getByRole('button', { name: 'Replace link' }),
+    );
+
+    await waitFor(() => expect(said()).toBe('Crew link replaced.'));
+    expect(within(crew).getByText(`${window.location.origin}/crew/tok_new`)).toBeDefined();
+    expect(document.activeElement).toBe(within(crew).getByRole('button', { name: 'Replace link' }));
+  });
+
+  it('shows an owner’s new cue link when it was replaced but the answer was lost', async () => {
+    let links = LINKS.links;
+    await onSchedule(
+      withLinks({
+        'GET /api/events/ev_1/cue-links': () => json({ links }),
+        'POST /api/events/ev_1/cue-links/replace': () => {
+          links = [LINKS.links[0]!, { owner: 'Tunde', token: 'tok_new', replacedAt: null }];
+
+          return lost();
+        },
+      }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Schedule links' }));
+    const row = (await rowsOf())[1]!;
+    fireEvent.click(within(row).getByRole('button', { name: 'Replace link' }));
+    fireEvent.click(
+      within(within(row).getByRole('group')).getByRole('button', { name: 'Replace link' }),
+    );
+
+    await waitFor(() => expect(said()).toBe('Cue link for Tunde replaced.'));
+    expect(within(row).getByText(`${window.location.origin}/c/tok_new`)).toBeDefined();
+  });
+
+  it('says the old crew link still works when the request never reached the API', async () => {
+    await onSchedule(withLinks({ 'POST /api/events/ev_1/crew-link/replace': lost }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Schedule links' }));
+    const crew = await crewOf();
+    fireEvent.click(within(crew).getByRole('button', { name: 'Replace link' }));
+    fireEvent.click(
+      within(within(crew).getByRole('group')).getByRole('button', { name: 'Replace link' }),
+    );
+
+    await waitFor(() =>
+      expect(said()).toBe('Could not replace the crew link. The old link still works. Try again.'),
+    );
+    expect(within(crew).getByText(`${window.location.origin}/crew/tok_crew`)).toBeDefined();
+  });
+
+  it('claims nothing of the old link when the links cannot be read again, and offers Try again', async () => {
+    let online = true;
+    await onSchedule(
+      withLinks({
+        'GET /api/events/ev_1/crew-link': () =>
+          online ? json({ token: 'tok_crew', replacedAt: null }) : lost(),
+        'POST /api/events/ev_1/crew-link/replace': () => {
+          online = false;
+
+          return lost();
+        },
+      }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Schedule links' }));
+    const crew = await crewOf();
+    fireEvent.click(within(crew).getByRole('button', { name: 'Replace link' }));
+    fireEvent.click(
+      within(within(crew).getByRole('group')).getByRole('button', { name: 'Replace link' }),
+    );
+
+    await waitFor(() => expect(said()).toBe('The schedule links did not load.'));
+    expect(screen.queryByRole('button', { name: 'Copy crew link' })).toBeNull();
+    expect(document.activeElement?.id).toBe('cl-title');
+    online = true;
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(await crewOf()).toBeDefined();
+  });
+
+  it('says the links did not load when either kind fails, and Try again loads both', async () => {
+    let asks = 0;
+    await onSchedule(
+      withLinks({
+        'GET /api/events/ev_1/crew-link': () => {
+          asks += 1;
+
+          return asks === 1
+            ? problem('internal', 500)
+            : json({ token: 'tok_crew', replacedAt: null });
+        },
+      }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Schedule links' }));
+
+    await waitFor(() => expect(said()).toBe('The schedule links did not load.'));
+    expect(screen.queryByRole('region', { name: 'Cue links' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(await crewOf()).toBeDefined();
+    expect(await rowsOf()).toHaveLength(2);
+  });
+
+  it('previews what the crew link shows, opening at the current day', async () => {
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    const day = (on: string, title: string, state: string) => ({
+      day: on,
+      items: [
+        {
+          id: `it_${title}`,
+          title,
+          place: 'Hall',
+          role: 'MC',
+          lengthMinutes: 30,
+          startsAt: `${on}T19:00:00+00:00`,
+          state,
+        },
+      ],
+    });
+    await onSchedule(
+      withLinks({
+        'GET /api/events/ev_1/crew-link/preview': () =>
+          json({
+            kind: 'order',
+            eventId: 'ev_1',
+            locale: 'fr',
+            at: '2030-11-16T10:00:00+00:00',
+            opensAt: '2030-11-16',
+            days: [day('2030-11-15', 'Drinks', 'done'), day('2030-11-16', 'Brunch', 'now')],
+          }),
+      }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Schedule links' }));
+
+    fireEvent.click(within(await crewOf()).getByRole('link', { name: 'Preview' }));
+
+    expect(await screen.findByRole('heading', { name: 'Event schedule' })).toBeDefined();
+    expect(screen.getByText('This is what the crew sees, in your language.')).toBeDefined();
+    expect(screen.getAllByRole('listitem').map((one) => one.textContent)).toEqual([
+      '19:00\u00a030 min\u00a0Done\u00a0Drinks\u00a0Hall · MC',
+      '19:00\u00a030 min\u00a0Now\u00a0Brunch\u00a0Hall · MC',
+    ]);
+    expect(scrolled.mock.contexts).toEqual([
+      screen.getByRole('heading', { name: 'Saturday, November 16' }),
+    ]);
+    expect(screen.queryByRole('navigation')).toBeNull();
   });
 
   it('lists a link for each owner with Copy cue link, Preview as and Replace link', async () => {
     await onSchedule(withLinks());
-    fireEvent.click(await screen.findByRole('button', { name: 'Cue links' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Schedule links' }));
 
-    const dialog = screen.getByRole('dialog', { name: 'Cue links' });
+    const dialog = screen.getByRole('dialog', { name: 'Schedule links' });
     await within(dialog).findByText(`${window.location.origin}/c/tok_tunde`);
     expect(document.activeElement?.id).toBe('cl-title');
     const rows = within(dialog).getAllByRole('listitem');
@@ -1078,7 +1684,7 @@ describe('Cue links (sc-3896)', () => {
     const writeText = vi.fn(() => Promise.resolve());
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
     await onSchedule(withLinks());
-    fireEvent.click(await screen.findByRole('button', { name: 'Cue links' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Schedule links' }));
     const row = (await rowsOf())[1]!;
 
     fireEvent.click(within(row).getByRole('button', { name: 'Copy cue link' }));
@@ -1099,7 +1705,7 @@ describe('Cue links (sc-3896)', () => {
           }),
       }),
     );
-    fireEvent.click(await screen.findByRole('button', { name: 'Cue links' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Schedule links' }));
     const row = (await rowsOf())[1]!;
 
     fireEvent.click(within(row).getByRole('button', { name: 'Replace link' }));
@@ -1118,6 +1724,48 @@ describe('Cue links (sc-3896)', () => {
     expect(said()).toBe('Cue link for Tunde replaced.');
     expect(sent.find(({ line }) => line.endsWith('/replace'))?.body).toEqual({ owner: 'Tunde' });
   });
+
+  it.each([
+    {
+      outcome: 'success',
+      answer: () =>
+        json({
+          links: [
+            LINKS.links[0],
+            { owner: 'Tunde', token: 'tok_new', replacedAt: '2030-11-15T17:25:00+00:00' },
+          ],
+        }),
+      words: 'Cue link for Tunde replaced.',
+      token: 'tok_new',
+      replaced: 1,
+    },
+    {
+      outcome: 'refusal',
+      answer: () => problem('internal', 500),
+      words: 'The link for Tunde was not replaced, so the old link still works. Try again.',
+      token: 'tok_tunde',
+      replaced: 0,
+    },
+  ])(
+    'has focus on that row’s Replace link when the $outcome first shows (sc-202189)',
+    async ({ answer, words, token, replaced }) => {
+      const held = heldAnswer();
+      await onSchedule(withLinks({ 'POST /api/events/ev_1/cue-links/replace': () => held.answer }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Schedule links' }));
+      const row = (await rowsOf())[1]!;
+      fireEvent.click(within(row).getByRole('button', { name: 'Replace link' }));
+      const ask = within(row).getByRole('group', { name: 'Replace the cue link for Tunde?' });
+      fireEvent.click(within(ask).getByRole('button', { name: 'Replace link' }));
+
+      const focused = focusWhenSaid(words);
+      held.release(answer());
+
+      expect(await focused).toBe(within(row).getByRole('button', { name: 'Replace link' }));
+      expect(within(row).queryByRole('group')).toBeNull();
+      expect(within(row).getByText(`${window.location.origin}/c/${token}`)).toBeDefined();
+      expect(within(row).queryAllByText(/Replaced at/)).toHaveLength(replaced);
+    },
+  );
 
   it('previews exactly what the owner’s link shows, in the member’s language, full width outside the shell', async () => {
     const sent = await onSchedule(
@@ -1143,7 +1791,7 @@ describe('Cue links (sc-3896)', () => {
           }),
       }),
     );
-    fireEvent.click(await screen.findByRole('button', { name: 'Cue links' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Schedule links' }));
     const row = (await rowsOf())[1]!;
 
     fireEvent.click(within(row).getByRole('link', { name: 'Preview as Tunde' }));
@@ -1211,7 +1859,7 @@ describe('Cue links (sc-3896)', () => {
         },
       }),
     );
-    fireEvent.click(await screen.findByRole('button', { name: 'Cue links' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Schedule links' }));
     fireEvent.click(within((await rowsOf())[1]!).getByRole('link', { name: 'Preview as Tunde' }));
     const frame = await screen.findByRole('region', { name: 'Preview' });
 
@@ -1827,6 +2475,11 @@ describe('Move on the Schedule (sc-3894)', () => {
 
     await screen.findByRole('table', { name: 'Main' });
     expect(cells()).toEqual(['Done', 'Now', 'Skipped', '']);
+    expect([...document.querySelectorAll('.ro-mark')].map((one) => one.className)).toEqual([
+      'ro-mark is-done',
+      'ro-mark is-running',
+      'ro-mark is-skipped',
+    ]);
     expect(screen.queryByRole('button', { name: /^Move / })).toBeNull();
   });
 
@@ -2428,5 +3081,407 @@ describe('Move on the Schedule (sc-3894)', () => {
       'PUT /api/events/ev_1/schedule/items/it_dinner',
     ]);
     expect(writes[0]?.body).toMatchObject({ startsAt: '2030-11-15T20:30' });
+  });
+});
+
+describe('The Schedule once the event’s staffing is erased (sc-206777)', () => {
+  it('shows a role by itself, and nothing where none was saved', async () => {
+    const role = { ...DRINKS, ownerName: null };
+    await onSchedule({
+      'GET /api/events/ev_1/schedule': () =>
+        json({ schedule: schedule([role, PHOTOS], { staffingErased: true }) }),
+    });
+
+    const ownerOf = async (title: string) =>
+      (await screen.findByRole('button', { name: title }))
+        .closest('tr')
+        ?.querySelector('td.ro-owner')?.textContent;
+    expect(await ownerOf('Welcome drinks')).toBe('Venue');
+    expect(await ownerOf('Photos')).toBe('');
+    expect(screen.getAllByRole('columnheader', { name: 'Role' }).length).toBeGreaterThan(0);
+    expect(document.body.textContent).not.toMatch(/no owner/iu);
+  });
+
+  it('leaves an item open to edit, with nobody to name', async () => {
+    await onSchedule({
+      'GET /api/events/ev_1/schedule': () =>
+        json({ schedule: schedule([{ ...DRINKS, ownerName: null }], { staffingErased: true }) }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Welcome drinks' }));
+
+    expect(await screen.findByLabelText(/^Role/u)).toBeDefined();
+    expect(screen.queryByLabelText(/^Owner/u)).toBeNull();
+  });
+
+  it('refuses an owner saved from a stale page, then edits the title alone (sc-210538)', async () => {
+    let gone = false;
+    const nobody = { ...DRINKS, ownerName: null };
+    const sent = await onSchedule({
+      'GET /api/events/ev_1/schedule': () =>
+        json({
+          schedule: gone
+            ? schedule([nobody, PHOTOS], { staffingErased: true })
+            : schedule([DRINKS, PHOTOS]),
+        }),
+      'PUT /api/events/ev_1/schedule/items/it_drinks': (body) => {
+        const named = (body as { ownerName: string | null }).ownerName != null;
+        gone = true;
+
+        return named
+          ? problem('staffing_erased', 409)
+          : json({
+              schedule: schedule([{ ...nobody, title: 'Toasts' }, PHOTOS], {
+                staffingErased: true,
+              }),
+              itemId: 'it_drinks',
+            });
+      },
+    });
+    const retitle = (title: string) => {
+      fireEvent.change(document.getElementById('ro-title') as HTMLElement, {
+        target: { value: title },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Save item' }));
+    };
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Welcome drinks' }));
+    fireEvent.change(document.getElementById('ro-owner') as HTMLElement, {
+      target: { value: 'Bisi Adeleke' },
+    });
+    retitle('Speeches and toasts');
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('Not saved. This event’s staff details were erased.');
+    expect(document.activeElement).toBe(alert);
+    const form = screen.getByRole('complementary', { name: 'Edit item' });
+    expect(form.querySelectorAll('input, select, textarea')).toHaveLength(0);
+    expect(form.textContent).not.toMatch(/Bisi|Ebele|Speeches/u);
+    expect(document.querySelectorAll('.ro-top button, .ro-tables table button')).toHaveLength(0);
+    const closes = within(form).getAllByRole('button', { name: 'Close' });
+    expect(within(form).getAllByRole('button')).toEqual(closes);
+    fireEvent.click(closes.at(-1) as HTMLElement);
+
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 })),
+    );
+    expect(document.body.textContent).not.toMatch(/Ebele|Bisi|Speeches/u);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Welcome drinks' }));
+    expect(document.getElementById('ro-owner')).toBeNull();
+    retitle('Toasts');
+    expect(await screen.findByRole('button', { name: 'Toasts' })).toBeDefined();
+    expect(sent.filter((one) => one.line.startsWith('PUT'))).toHaveLength(2);
+  });
+});
+
+describe('The item table at 320 px (sc-216033)', () => {
+  it('marks only the start after midnight as the next day’s, with its weekday', async () => {
+    await onSchedule({
+      'GET /api/events/ev_1/schedule': () => json({ schedule: schedule([DRINKS, LATE]) }),
+    });
+
+    await screen.findByRole('table', { name: 'Main' });
+    const marked = [...document.querySelectorAll('.is-next-day')];
+    expect(marked.map((one) => one.textContent)).toEqual(['Sat 00:30']);
+    expect(document.querySelector('.is-long')).toBeNull();
+  });
+
+  it.each([
+    ['pt', 'pt-PT', ['sábado 00:30']],
+    ['pt', 'pt-BR', []],
+    ['fr', 'fr-FR', []],
+    ['fr', 'fr-CA', ['18\u00a0h\u00a000', 'sam. 00\u00a0h\u00a030']],
+  ])('gives a long start its room, in %s on a %s browser', async (language, browser, long) => {
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue(browser);
+    await setLanguage(language);
+    try {
+      await onSchedule({
+        'GET /api/events/ev_1/schedule': () => json({ schedule: schedule([DRINKS, LATE]) }),
+      });
+
+      await waitFor(() => expect(document.querySelector('.is-next-day')).not.toBeNull());
+      const marked = [...document.querySelectorAll('.is-long')];
+      expect(marked.map((one) => one.textContent)).toEqual(long);
+    } finally {
+      await setLanguage('en');
+    }
+  });
+
+  const folded = mediaBlock(
+    '(width <= 720px)',
+    SCHEDULE_CSS.slice(SCHEDULE_CSS.lastIndexOf('@media (width <= 720px)')),
+  );
+  const small = mediaBlock('(width <= 24rem)', SCHEDULE_CSS);
+
+  it('wraps a pill between words, and takes the columns beside Item from a word’s cap', () => {
+    expect(cssRule('.ro-pill', folded)).toContain('white-space: normal');
+    expect(cssRule('.ro-fit', folded)).toMatch(
+      /--roWordCap: [^;]*var\(--roStarts\)[^;]*var\(--roHandle\)/u,
+    );
+    expect(cssRule('.ro-fit:has(.ro-handle)', folded)).toContain('--roHandle: calc(');
+    expect(cssRule('.ro-fit:has(.is-next-day)', folded)).toContain('--roStarts: 92px');
+    expect(cssRule('.ro-fit:has(.is-next-day.is-long)', folded)).toContain('--roStarts: 118px');
+  });
+
+  it('stands a weekday above its time, and the night’s words under their mark, under 24rem', () => {
+    expect(cssRule('.ro-table td.ro-starts', small)).toContain('white-space: normal');
+    expect(cssRule('.ro-fit:has(.is-next-day)', small)).toContain('--roStarts: 72px');
+    expect(cssRule('.ro-mark', small)).toContain('flex-direction: column');
+    expect(cssRule('.ro-fit:has(.ro-mark) .ro-table .ro-starts', small)).toContain('width: 56px');
+    expect(cssRule('.ro-fit:has(.ro-mark)', small)).toContain('--roStarts: 56px');
+    expect(cssRule('.ro-fit:has(.ro-starts.is-long)', small)).toContain('--roStarts: 75px');
+  });
+
+  it('takes a long weekday’s room on the running day from the padding, not from the pill, under 24rem', () => {
+    const long = '.ro-fit:has(.ro-mark):has(.ro-starts.is-long)';
+    expect(cssRule(long, small)).toContain('--roStarts: 71px');
+    expect(cssRule(`${long} .ro-table .ro-starts`, small)).toContain('width: 71px');
+    expect(cssRule(`${long} .ro-table .ro-starts`, small)).toContain(
+      'padding-right: var(--spaceXs)',
+    );
+    expect(cssRule(`${long} .ro-table tbody .ro-handle`, small)).toContain(
+      'padding-right: var(--spaceXxs)',
+    );
+  });
+});
+
+describe('Long rows inside the card from 641 to 720 px (sc-220062)', () => {
+  const folded = mediaBlock(
+    '(width <= 720px)',
+    SCHEDULE_CSS.slice(SCHEDULE_CSS.lastIndexOf('@media (width <= 720px)')),
+  );
+  const phone = mediaBlock(
+    '(width <= 40rem)',
+    SCHEDULE_CSS.slice(SCHEDULE_CSS.lastIndexOf('@media (width <= 40rem)')),
+  );
+
+  it('takes Move’s word from a pill’s cap, and only its button at 40rem', () => {
+    expect(cssRule('.ro-fit:has(.ro-handle)', folded)).toContain('var(--roGrip)');
+    expect(cssRule('.ro-fit', folded)).toContain('--roGrip: 94px');
+    expect(cssRule('.ro-fit', folded)).toContain('--roGripPad: var(--spaceXs)');
+    expect(cssRule('.ro-fit', phone)).toContain('--roGrip: var(--sizeHit)');
+  });
+
+  const between = mediaBlock('(40rem < width <= 1022px)', SCHEDULE_CSS);
+  const capped = mediaBlock('(40rem < width <= 720px)', SCHEDULE_CSS);
+
+  it('wraps a pill or an owner’s word only past the room Starts and Move leave at their narrowest', () => {
+    expect(cssRule('.ro-fit', between)).toMatch(
+      /--roLineCap: [^;]*var\(--roStartsLeast\)[^;]*var\(--roHandleLeast\)/u,
+    );
+    expect(cssRule('.ro-fit .ro-pill', capped)).toContain('width: max-content');
+    expect(cssRule('.ro-fit .ro-pill', capped)).toContain('max-width: var(--roLineCap)');
+    expect(cssRule('.ro-fit .ro-word', capped)).toContain('max-width: var(--roLineCap)');
+  });
+
+  it('lets a pill into part of the last cell’s empty padding, so wider text keeps its line', () => {
+    expect(cssRule('.ro-fit', between)).toMatch(/--roLineCap: [^;]*- var\(--spaceXs\)\)/u);
+  });
+
+  it.each([
+    ['.ro-fit:lang(en):has(.is-next-day.is-long)', '104px'],
+    ['.ro-fit:lang(fr):has(.is-next-day.is-long)', '98px'],
+  ])('counts a long start after midnight at its own width, in %s', (rule, starts) => {
+    expect(cssRule(rule, between)).toContain(`--roStartsLeast: ${starts}`);
+  });
+
+  it('counts Move at its own width in each language', () => {
+    expect(cssRule('.ro-fit', between)).toContain('--roMove: 67px');
+    expect(cssRule('.ro-fit:lang(es)', between)).toContain('--roMove: 72px');
+    expect(cssRule('.ro-fit:lang(pt)', between)).toContain('--roMove: 72px');
+    expect(cssRule('.ro-fit:lang(fr)', between)).toContain('--roMove: 87px');
+    expect(cssRule('.ro-fit:has(.ro-grip)', between)).toContain('var(--roMove)');
+  });
+
+  it.each([
+    ['.ro-fit', '51px', '46px', '67px'],
+    ['.ro-fit:lang(es)', '84px', '56px', null],
+    ['.ro-fit:lang(fr)', '68px', '88px', '53px'],
+    ['.ro-fit:lang(pt)', '81px', '56px', '64px'],
+  ])('counts each mark of the night at its own width, in %s', (rule, done, now, skipped) => {
+    const widths = cssRule(rule, between);
+    expect(widths).toContain(`--roDone: ${done}`);
+    expect(widths).toContain(`--roNow: ${now}`);
+    if (skipped != null) expect(widths).toContain(`--roSkipped: ${skipped}`);
+  });
+
+  it('leaves a pill the room beside the marks its own card shows, and no fixed column', () => {
+    expect(between).not.toMatch(/--roHandleLeast: [1-9]/u);
+    expect(cssRule('.ro-fit:has(.ro-handle)', between)).toMatch(
+      /--roHandleLeast: calc\(\s*max\([^;]*--roMoveShown[^;]*--roDoneShown[^;]*--roNowShown[^;]*--roSkippedShown/u,
+    );
+    expect(cssRule('.ro-fit:has(.is-done)', between)).toContain('var(--roDone)');
+    expect(cssRule('.ro-fit:has(.is-running)', between)).toContain('var(--roNow)');
+    expect(cssRule('.ro-fit:has(.is-skipped)', between)).toContain('var(--roSkipped)');
+  });
+
+  it('gives Canada’s French its own Starts, before the weekday’s wider one', () => {
+    const long = '.ro-fit:lang(fr):has(.is-long)';
+    expect(cssRule(long, between)).toContain('--roStartsLeast: 65px');
+    expect(between.indexOf(long)).toBeLessThan(
+      between.indexOf('.ro-fit:has(.is-next-day.is-long)'),
+    );
+  });
+
+  it('sets the phone’s button after the 720 px word, so the later rule wins', () => {
+    const word = SCHEDULE_CSS.indexOf('--roGrip: 94px');
+    expect(word).toBeGreaterThan(-1);
+    expect(SCHEDULE_CSS.indexOf('--roGrip: var(--sizeHit)')).toBeGreaterThan(word);
+  });
+
+  it('tightens Move up to 41rem only, in a card with a course and Move, and leaves the lit row’s bar clear', () => {
+    const tight = mediaBlock('(40rem < width <= 41rem)', SCHEDULE_CSS);
+    expect(cssRule('.ro-fit:has(.ro-course):has(.ro-grip)', tight)).toContain('--roGrip: 83px');
+    expect(cssRule('.ro-fit:has(.ro-course):has(.ro-grip)', tight)).toContain('--roGripPad: 3px');
+    expect(cssRule('.ro-fit:has(.ro-course):has(.ro-grip)', tight)).toContain('--roMoveTrim: 6px');
+    expect(cssRule('.ro-fit:has(.ro-course):has(.ro-grip) .ro-handle', tight)).toContain(
+      'padding-left: 3px',
+    );
+    expect(cssRule('.ro-fit:has(.ro-course):has(.ro-grip) .ro-grip', tight)).toContain(
+      'padding-inline: 3px',
+    );
+    expect(cssRule('.ro-table tr.is-lit td:first-child', SCHEDULE_CSS)).toContain('inset 3px 0 0');
+  });
+
+  it('keeps Move’s focus ring within the 3px beside it, up to 41rem (sc-223248)', () => {
+    const tight = mediaBlock('(40rem < width <= 41rem)', SCHEDULE_CSS);
+    const ring = cssRule('.ro-fit:has(.ro-course):has(.ro-grip) .ro-grip', tight);
+    expect(ring).toMatch(/--deskRing:\s*0 0 0 2px var\(--colorAccent\),\s*0 0 0 3px /u);
+  });
+
+  it('leaves a card with a course and no Move as it was, up to 41rem', () => {
+    const tight = mediaBlock('(40rem < width <= 41rem)', SCHEDULE_CSS);
+    const cards = tight.match(/\.ro-fit[^\s{]*/gu) ?? [];
+    expect(cards).toHaveLength(3);
+    for (const card of cards) expect(card).toContain(':has(.ro-grip)');
+  });
+});
+
+describe('Long rows inside the card from 721 to 1022 px (sc-221811)', () => {
+  const wide = mediaBlock('(720px < width <= 1022px)', SCHEDULE_CSS);
+  const at = wide.indexOf('@container (width < 35rem)');
+  const columns = wide.slice(0, at);
+  const folded = wide.slice(at);
+
+  it('shares what the other columns leave between a course and an owner, never more', () => {
+    const share = (rule: string) =>
+      Number(/var\(--roShared\) \* ([\d.]+)/u.exec(cssRule(rule, columns))?.[1]);
+    expect(share('.ro-table') + share('.ro-table .ro-owner')).toBeCloseTo(1);
+    expect(cssRule('.ro-table', columns)).toMatch(
+      /--roShared: calc\(100cqw - var\(--roHandle\) - var\(--roStarts\) - 72px\)/u,
+    );
+  });
+
+  it.each([
+    ['.ro-fit', '64px'],
+    ['.ro-fit:has(.is-long)', '78px'],
+    ['.ro-fit:has(.is-next-day)', '93px'],
+    ['.ro-fit:has(.is-next-day.is-long)', '122px'],
+  ])('counts Starts at its widest in %s', (rule, starts) => {
+    expect(cssRule(rule, columns)).toContain(`--roStarts: ${starts}`);
+  });
+
+  it('folds a card under 35rem as at 720 px, by the card’s width', () => {
+    expect(at).toBeGreaterThan(-1);
+    expect(cssRule('.ro-table .ro-wide', folded)).toContain('display: none');
+    expect(cssRule('.ro-table .ro-starts', folded)).toContain('width: 72px');
+    expect(cssRule('.ro-under', folded)).toContain('display: block');
+    expect(cssRule('.ro-fit .ro-pill', folded)).toContain('max-width: var(--roLineCap)');
+    expect(cssRule('.ro-fit .ro-word', folded)).toContain('max-width: var(--roLineCap)');
+  });
+});
+
+describe('A course beside Move and a start after midnight from 1023 to 1060 px (sc-224581)', () => {
+  const HELD = '.ro-fit:has(.is-next-day):has(.ro-grip) .ro-course';
+  const DINNER = item('it_dinner', 'Dinner', '2030-11-15T20:00:00+00:00', '2030-11-15', {
+    course: { id: 'c_main', name: 'Plat principal : filet de bœuf et purée de patates douces' },
+  });
+
+  it('ends the course sooner in that range', () => {
+    expect(cssRule(HELD, mediaBlock('(1022px < width <= 1060px)', SCHEDULE_CSS))).toContain(
+      'max-width: min(18rem, calc(100cqw - 25rem))',
+    );
+  });
+
+  it.each([
+    ['for an editor', [DINNER, LATE], OWNER_PERMISSIONS, 1],
+    ['not for a viewer, who has no Move', [DINNER, LATE], ['events.read', 'run_of_show.read'], 0],
+    ['not with no start after midnight', [DINNER, DRINKS], OWNER_PERMISSIONS, 0],
+  ])('reaches the course %s', async (_, items, permissions, held) => {
+    await onSchedule(
+      { 'GET /api/events/ev_1/schedule': () => json({ schedule: schedule(items) }) },
+      permissions,
+    );
+
+    await screen.findByRole('table', { name: 'Main' });
+    expect(document.querySelectorAll('.ro-course')).toHaveLength(1);
+    expect(document.querySelectorAll(HELD)).toHaveLength(held);
+  });
+});
+
+describe('A course beside the night’s status words from 1023 to 1100 px (sc-224983)', () => {
+  const HELD = '.ro-fit:has(.ro-mark) .ro-course';
+  const DINNER = item('it_dinner', 'Dinner', '2030-11-15T20:00:00+00:00', '2030-11-15', {
+    course: { id: 'c_main', name: 'Prato principal: filé ao molho de pimenta com purê e farofa' },
+  });
+  const STARTED = { ...DRINKS, startedAt: '2030-11-15T18:00:00+00:00' };
+  const ENDED = { ...STARTED, endedAt: '2030-11-15T20:00:00+00:00' };
+
+  it('ends the course sooner in that range', () => {
+    expect(cssRule(HELD, mediaBlock('(1022px < width <= 1100px)', SCHEDULE_CSS))).toContain(
+      'max-width: min(18rem, calc(100cqw - 25rem))',
+    );
+  });
+
+  it.each([
+    ['beside a running item', [STARTED, DINNER], 1],
+    ['beside a done item', [ENDED, DINNER], 1],
+    ['on a skipped item', [DRINKS, { ...DINNER, skipped: true }], 1],
+    ['not with nothing started', [DRINKS, DINNER], 0],
+  ])('reaches the course %s', async (_, items, held) => {
+    await onSchedule({
+      'GET /api/events/ev_1/schedule': () => json({ schedule: schedule(items) }),
+    });
+
+    await screen.findByRole('table', { name: 'Main' });
+    expect(document.querySelectorAll('.ro-course')).toHaveLength(1);
+    expect(document.querySelectorAll(HELD)).toHaveLength(held);
+  });
+});
+
+describe('The running day’s trail and switch up to 60rem (sc-220063, sc-223248)', () => {
+  it('stands the switch under the trail, at the left edge and its own width', () => {
+    const phone = mediaBlock('(width <= 40rem)', SCHEDULE_CSS);
+    const beside = mediaBlock('(width <= 60rem)', SCHEDULE_CSS);
+    const row = '.ro:not(.nt) .ev-crumb-row:has(.nt-switch)';
+    expect(cssRule('.ro .ev-crumb ol', phone)).toContain('flex-wrap: wrap');
+    expect(cssRule(row, beside)).toContain('flex-wrap: wrap');
+    expect(cssRule(`${row} .ev-crumb`, beside)).toContain('flex: 1 0 100%');
+    expect(cssRule('.ro:not(.nt) .ev-crumb-row .nt-switch', beside)).toContain(
+      'margin-inline-start: 0',
+    );
+  });
+
+  it('leaves the Run of show’s header, which is .ro too, to its own rules (sc-223248)', () => {
+    const beside = mediaBlock('(width <= 60rem)', SCHEDULE_CSS);
+    const rows = beside.match(/\.ro\S* \.ev-crumb-row/gu) ?? [];
+    expect(rows).toHaveLength(3);
+    for (const row of rows) expect(row).toContain(':not(.nt)');
+  });
+
+  it('scrolls a wide table inside its card, where the keyboard reaches it (sc-223248)', async () => {
+    await onSchedule({
+      'GET /api/events/ev_1/schedule': () => json({ schedule: schedule([DRINKS, PHOTOS]) }),
+    });
+    for (const name of ['Main', 'Garden']) {
+      const table = await screen.findByRole('table', { name });
+      const frame = screen.getByRole('group', { name });
+      expect(frame.tabIndex).toBe(0);
+      expect(table.parentElement).toBe(frame);
+    }
+    const frame = cssRule('.ro-fit', SCHEDULE_CSS);
+    expect(frame).toContain('overflow-x: auto');
+    expect(frame).toContain('position: relative');
   });
 });
