@@ -144,6 +144,7 @@ const SAVE_MS = 700;
 const LOAD_MS = 1800;
 const PRINT_MS = 1500;
 const ARRIVES_MS = 1500;
+const STAYS_MS = 6000;
 const DEFAULT_SIZE = { w: 718, h: 719 };
 const FLOAT_MARGINS = 3 * 12;
 /** Saved, Undo, Redo and Print on one row are 52 px tall, and the zoom bar 48; taller is two rows. */
@@ -790,6 +791,23 @@ function Seating({
 
     return () => window.clearTimeout(join);
   }, [ui.joining, set, say$]);
+
+  useEffect(() => {
+    const going = ui.leaves ? ui.people[0] : undefined;
+
+    if (going == null) return;
+    const leave = window.setTimeout(() => {
+      set((now) => ({
+        ...now,
+        leaves: false,
+        onPlanOpen: false,
+        people: now.people.filter((one) => one !== going),
+      }));
+      say$(say(SW.left, { name: going.name }));
+    }, STAYS_MS);
+
+    return () => window.clearTimeout(leave);
+  }, [ui.leaves, ui.people, set, say$]);
 
   const commit = useCallback<SeatingApi['commit']>(
     (id, change, after = {}, step = {}) =>

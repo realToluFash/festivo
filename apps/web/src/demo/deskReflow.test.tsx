@@ -321,6 +321,18 @@ describe('every desk page at 400% zoom, 320 CSS px (sc-32279)', () => {
     expect(narrow).not.toContain('.st-crumb ol');
   });
 
+  it('gives the trail a line of its own up to 72rem, the chair count and who is here under it (sc-222875)', () => {
+    const seating = stylesheet(import.meta.dirname, 'seating.css');
+    const middle = mediaBlock('(40rem < width <= 72rem)', seating);
+
+    expect(cssRule('.st-top', middle)).toMatch(/flex-wrap: wrap;[\s\S]+height: auto;/u);
+    expect(cssRule('.st-crumb', middle)).toContain('flex: 1 0 100%;');
+    expect(cssRule('.st-summary', middle)).toContain('white-space: normal;');
+    expect(
+      cssRule('.st-faces + .st-presence-line', mediaBlock('(40rem < width <= 56rem)', seating)),
+    ).toContain('display: none;');
+  });
+
   it('stops the event’s name and its item at 44 px, after the base rules that let them shrink (sc-218861)', () => {
     const seating = stylesheet(import.meta.dirname, 'seating.css');
     const floor = '.st-crumb .st-crumb-event,\n  .st-crumb-event a';
