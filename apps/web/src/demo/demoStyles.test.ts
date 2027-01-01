@@ -85,6 +85,7 @@ const SHARED: readonly Family[] = [
       'messagesStop.css',
       'messagesWaits.css',
       NARROW,
+      'outstandingPurchase.css',
       'overviewReflow.css',
       'payers.css',
       'payments.css',

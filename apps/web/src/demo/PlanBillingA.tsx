@@ -19,6 +19,7 @@ import { bannerWords, contractStart, standingOf } from './contract.ts';
 import { CREDITS_WORDS, type Lang } from './credits.ts';
 import { type AddPlace, BillingAccount } from './BillingAccount.tsx';
 import { BA_WORDS, baStartOf, orgOf, paidFor } from './billingAccount.ts';
+import { catalogueCardWords } from './catalogueCompareWords.ts';
 import type { Talk } from './ComparePlans.tsx';
 import {
   type PaidKey,
@@ -112,6 +113,8 @@ export function PlanBillingA({
           plan: outstanding.seen.plan,
           standing: outstanding.readOnly ? 'read_only' : 'active',
         };
+  const readOnlyWord =
+    copy === 'es' || copy === 'pt' ? catalogueCardWords(copy).readOnly : undefined;
   const usageHead = useRef<HTMLHeadingElement>(null);
   const timer = useRef<number | undefined>(undefined);
   const manages = reader === 'owner';
@@ -254,7 +257,7 @@ export function PlanBillingA({
                   called: purchase?.organisation ?? ORGANISATION,
                   outstanding,
                   readOnlyTag: outstanding?.readOnly === true && (
-                    <StatusTag sample={sample} lang={lang} />
+                    <StatusTag sample={sample} lang={lang} word={readOnlyWord} />
                   ),
                   comparing: params.get('plans') === 'compare' ? arrival : null,
                   onPaid: (plan: PaidKey, period: Period) => {
@@ -311,6 +314,11 @@ export function PlanBillingA({
               manages={manages}
               place={addPlace(sample)}
               method={methodName(sample, lang)}
+              current={
+                outstanding == null
+                  ? undefined
+                  : { name: outstanding.organisation, plan: outstanding.seen.plan }
+              }
               onCount={setShared}
               onAlone={() => setSample(sampleOf('ba-free-left-self'))}
             />
@@ -566,7 +574,15 @@ function PlanCard({
   );
 }
 
-function StatusTag({ sample, lang }: { sample: Sample; lang: Lang }) {
+function StatusTag({
+  sample,
+  lang,
+  word,
+}: {
+  sample: Sample;
+  lang: Lang;
+  word?: string | undefined;
+}) {
   const status = statusOf(sample, lang);
   if (status == null) return null;
 
@@ -577,7 +593,7 @@ function StatusTag({ sample, lang }: { sample: Sample; lang: Lang }) {
       ) : (
         <span className="pb-diamond" aria-hidden="true" />
       )}
-      {status.word}
+      {word ?? status.word}
     </span>
   );
 }

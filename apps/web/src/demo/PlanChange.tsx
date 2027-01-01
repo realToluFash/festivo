@@ -1,5 +1,7 @@
+import { pluralLocale } from '@soirely/domain';
+
 import { BillingRenewalNotice } from '../components/BillingRenewalNotice.tsx';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
 import { Glyph } from '../components/Glyph.tsx';
 import { Card, CardStep, Dialog, OnCard, Says, type Tell } from '../components/SettingsParts.tsx';
@@ -7,9 +9,10 @@ import { BILLING_WORDS as W, WAIT_MS, longDate, money, slowIn, waitLook } from '
 import { HostedStandIn, WaitInset } from './BillingStandIns.tsx';
 import { NOW_WORDS, nowRoute, readAt, sampleLine } from './cancelNow.ts';
 import { CancelNow } from './CancelNow.tsx';
+import { catalogueCardWords } from './catalogueCompareWords.ts';
 import { ComparePlans, PlanAsk, type PlanAskKind, PriceForAsk } from './ComparePlans.tsx';
 import {
-  COMPARE_WORDS,
+  compareWords,
   NEXT_MONTH,
   NEXT_YEAR,
   type PaidKey,
@@ -27,6 +30,7 @@ import {
 } from './comparePlans.ts';
 import { CREDITS_WORDS, type Lang } from './credits.ts';
 import { OutstandingNotice, ProviderStandIn, PurchaseOutcome } from './OutstandingPurchase.tsx';
+import type { LegalLang } from './legal.ts';
 import { type PurchaseControl, useLanding } from './usePurchase.ts';
 import { A_WORDS } from './planBillingA.ts';
 import { type Buying, type PlanChangeStart, startFor } from './planChange.ts';
@@ -39,11 +43,19 @@ function cutoffRead(renews: string, clock: PlanChangeStart['clock']): string {
   return new Date(Date.parse(renewalInstant(renews, clock)) - READ_BEFORE_MS).toISOString();
 }
 
+function cardWords(lang: LegalLang, pageLocale: string) {
+  if (lang === 'en' || lang === 'fr')
+    return { w: A_WORDS[lang], cw: CREDITS_WORDS[lang], locale: pageLocale };
+  const w = { ...A_WORDS.en, ...catalogueCardWords(lang) };
+
+  return { w, cw: w, locale: pluralLocale(lang) };
+}
+
 /** Your plan on sc-3934's card, with what sc-3935 adds: Change plan, Switch to yearly, Cancel plan, the waits and the scheduled move, and the dialogs they open. */
 export function PlanChange({
   start: from,
-  lang,
-  locale,
+  lang: pageLang,
+  locale: pageLocale,
   manages,
   tell,
   comparing,
@@ -69,9 +81,9 @@ export function PlanChange({
   readOnlyTag?: ReactNode;
 }) {
   const { currency, buyer, country, clock, copy } = from;
-  const w = A_WORDS[lang];
-  const cw = CREDITS_WORDS[lang];
-  const pw = COMPARE_WORDS[lang];
+  const lang = outstanding == null ? pageLang : copy;
+  const { w, cw, locale } = useMemo(() => cardWords(lang, pageLocale), [lang, pageLocale]);
+  const pw = useMemo(() => compareWords(lang), [lang]);
   const [start] = useState(() => startFor(from.state, manages, Date.now(), from.window));
   const [plan, setPlan] = useState(start.plan);
   const [planPaidAt, setPlanPaidAt] = useState(() =>
@@ -87,7 +99,7 @@ export function PlanChange({
   const [keepRefused, setKeepRefused] = useState(false);
   const [downgraded, setDowngraded] = useState(start.downgraded);
   const [compare, setCompare] = useState(
-    comparing === undefined ? start.compare : comparing != null,
+    comparing === undefined ? start.compare : manages && comparing != null,
   );
   const [arrival, setArrival] = useState(comparing);
   const [ask, setAsk] = useState(start.ask);
@@ -124,7 +136,7 @@ export function PlanChange({
     onPlan == null ? w.free : onPlan === 'enterprise' ? w.enterprise : pw.names[onPlan];
   if (arrival !== comparing) {
     setArrival(comparing);
-    setCompare(comparing != null);
+    setCompare(manages && comparing != null);
   }
   const [read, setRead] = useState<NonNullable<PurchaseControl>['seen'] | null>(null);
   if (outstanding != null && outstanding.seen !== read) {
@@ -360,10 +372,15 @@ export function PlanChange({
           className={
             (ask === 'yearly' || ask === 'move_up') && declined ? 'cp-plan is-refused' : 'cp-plan'
           }
+          lang={outstanding == null ? undefined : lang}
         >
-          <h2 ref={yourPlan} className="pb-label is-on-card op-lands" tabIndex={-1}>
-            {w.yourPlan}
-          </h2>
+          {outstanding == null ? (
+            <p className="pb-label is-on-card">{w.yourPlan}</p>
+          ) : (
+            <h2 ref={yourPlan} className="pb-label is-on-card op-lands" tabIndex={-1}>
+              {w.yourPlan}
+            </h2>
+          )}
           <div className="pb-plan-name">
             <Says>
               <span ref={planName} tabIndex={-1}>

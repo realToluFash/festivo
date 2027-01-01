@@ -43,6 +43,7 @@ export function BillingAccount({
   manages,
   place,
   method,
+  current,
   onCount,
   onAlone,
 }: {
@@ -53,6 +54,8 @@ export function BillingAccount({
   place: AddPlace;
   /** The account's payment method as a question names it, such as "Visa ending 5556". */
   method: string;
+  /** What the page above last read of this organisation, where the sample's own row would differ (sc-223490). */
+  current?: Pick<Org, 'name' | 'plan'> | undefined;
   onCount: (count: number) => void;
   /** This organisation, on Free, has just left for an account of its own. */
   onAlone: () => void;
@@ -78,6 +81,12 @@ export function BillingAccount({
   const addButton = useRef<HTMLButtonElement>(null);
   const timer = useRef<number | undefined>(undefined);
   const count = paidFor(rows);
+  const shownRows =
+    current == null
+      ? rows
+      : rows.map((row) =>
+          row.org.id === start.here ? { ...row, org: { ...row.org, ...current } } : row,
+        );
   const staying = rows.filter((row) => row.line == null);
 
   useEffect(() => () => window.clearTimeout(timer.current), []);
@@ -290,7 +299,7 @@ export function BillingAccount({
             </div>
           )}
           <ul className="desk-rows ba-rows">
-            {ordered(rows, start.here, locale).map((row) => (
+            {ordered(shownRows, start.here, locale).map((row) => (
               <OrgRow
                 key={row.org.id}
                 row={row}

@@ -37,7 +37,7 @@
   flex: none;
 }
 
-.op-outcome:empty {
+.op-outcome:not(:has(.op-outcome-line)) {
   position: absolute;
 }
 

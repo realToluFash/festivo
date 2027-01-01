@@ -10,7 +10,7 @@ import { NOW_WORDS, type NowRoute } from './cancelNow.ts';
 import { CancelNow } from './CancelNow.tsx';
 import {
   type Buyer,
-  COMPARE_WORDS,
+  compareWords,
   type MoveClock,
   type MoveTerms,
   RECHECK_DRIFT,
@@ -46,7 +46,7 @@ import {
   yearlyDue,
 } from './comparePlans.ts';
 import { ORG } from './dataControl.ts';
-import { type Lang, count } from './credits.ts';
+import { count } from './credits.ts';
 import { CountryPicker } from './CountryPicker.tsx';
 import { rowOf } from './countryRows.ts';
 import type { LegalLang } from './legal.ts';
@@ -80,7 +80,7 @@ interface Shared {
   current: PlanKey;
   meter: Meter;
   currency: Currency;
-  lang: Lang;
+  lang: LegalLang;
   locale: string;
 }
 
@@ -138,7 +138,7 @@ export function ComparePlans({
   onDowngrade: (plan: PlanKey) => void;
   onClose: () => void;
 }) {
-  const w = COMPARE_WORDS[lang];
+  const w = compareWords(lang);
   const captionId = useId();
   const noticeId = useId();
   const held = outstanding?.seen.held ?? null;
@@ -148,7 +148,7 @@ export function ComparePlans({
   useLanding(outstanding, 'compare', {
     title: heldTitle,
     pay: payHeld,
-    heading: () => dialogTitle(body.current),
+    heading: () => dialogTitle(body.current, lang),
   });
   const onCompare = outstanding?.onCompare;
   useEffect(() => {
@@ -189,7 +189,7 @@ export function ComparePlans({
 
   return (
     <Dialog title={w.title} verb={null} dismiss={w.close} onDismiss={onClose} onConfirm={onClose}>
-      <div ref={body} className="cp">
+      <div ref={body} className="cp" lang={outstanding == null ? undefined : lang}>
         {outstanding != null && <PurchaseOutcome control={outstanding} view="compare" />}
         {outstanding != null && held != null && (
           <OutstandingNotice
@@ -341,10 +341,11 @@ export function ComparePlans({
   );
 }
 
-function dialogTitle(inside: HTMLElement | null): HTMLElement | null {
+function dialogTitle(inside: HTMLElement | null, lang: LegalLang): HTMLElement | null {
   const title = inside?.closest('.desk-dialog')?.querySelector<HTMLElement>('.desk-nav-title');
   if (title == null) return null;
   title.tabIndex = -1;
+  title.lang = lang;
   title.classList.add('op-lands');
 
   return title;
@@ -357,10 +358,10 @@ function PeriodChoice({
   onChoose,
 }: {
   period: Period;
-  lang: Lang;
+  lang: LegalLang;
   onChoose: (period: Period) => void;
 }) {
-  const w = COMPARE_WORDS[lang];
+  const w = compareWords(lang);
   const name = useId();
   const choices: readonly [Period, string][] = [
     ['month', w.monthlyChoice],
@@ -405,10 +406,10 @@ function PlanHead({
   currency: Currency;
   buyer: Buyer;
   sold: boolean;
-  lang: Lang;
+  lang: LegalLang;
   locale: string;
 }) {
-  const w = COMPARE_WORDS[lang];
+  const w = compareWords(lang);
   const price = periodLines(plan, period, currency, locale, lang, buyer);
 
   return (
@@ -464,7 +465,7 @@ function PlanBox({
   onMoveUp: (plan: PaidKey) => void;
   onDowngrade: (plan: PlanKey) => void;
 }) {
-  const w = COMPARE_WORDS[lang];
+  const w = compareWords(lang);
   const step = stepOf(plan, current, period, billed, moves, renewing);
   const paid: PaidKey | null = plan.key === 'free' ? null : plan.key;
   const lines = changesFor(plan, catalogue[current], meter, locale, lang).map((line) =>
@@ -548,13 +549,13 @@ function TalkStep({
   called,
   onTalk,
 }: {
-  lang: Lang;
+  lang: LegalLang;
   locale: string;
   talk: Talk;
   called: string;
   onTalk: (talk: Talk) => void;
 }) {
-  const w = COMPARE_WORDS[lang];
+  const w = compareWords(lang);
   const [sending, setSending] = useState(false);
   const said = useRef<HTMLParagraphElement>(null);
   const { say } = talk;
@@ -680,7 +681,7 @@ export function PlanAsk({
   onGo: () => void;
   onUpdate: () => void;
 }) {
-  const w = COMPARE_WORDS[lang];
+  const w = compareWords(lang);
   const [ready, setReady] = useState(previewed || kind === 'downgrade' || kind === 'cancel');
   const [phase, setPhase] = useState<AskPhase>(startPhase);
   const listId = useId();
@@ -931,8 +932,8 @@ export function PlanAsk({
   );
 }
 
-function taxText(terms: MoveTerms, buyer: Buyer, locale: string, lang: Lang): string {
-  const w = COMPARE_WORDS[lang];
+function taxText(terms: MoveTerms, buyer: Buyer, locale: string, lang: LegalLang): string {
+  const w = compareWords(lang);
   const tax = money(terms.tax, terms.currency, locale);
   const name = w.taxNames[buyer.tax];
 
@@ -945,10 +946,10 @@ function taxText(terms: MoveTerms, buyer: Buyer, locale: string, lang: Lang): st
     : w.taxIn(tax, name);
 }
 
-function ChangeList({ lines, lang }: { lines: readonly string[]; lang: Lang }) {
+function ChangeList({ lines, lang }: { lines: readonly string[]; lang: LegalLang }) {
   return (
     <>
-      <p className="cp-ask-title">{COMPARE_WORDS[lang].changes}</p>
+      <p className="cp-ask-title">{compareWords(lang).changes}</p>
       <ul className="cp-lines">
         {lines.map((line) => (
           <li key={line}>{line}</li>
@@ -979,12 +980,12 @@ export function PriceForAsk({
   shown: string;
   currency: Currency;
   buyer: Buyer;
-  lang: Lang;
+  lang: LegalLang;
   locale: string;
   onBack: () => void;
   onGo: () => void;
 }) {
-  const w = COMPARE_WORDS[lang];
+  const w = compareWords(lang);
   const billing = countryName(billingCountry, lang);
   const terms = tieredCatalogue(catalogue, billingCountry)[plan];
   const price = priceText(terms.prices[currency][period], currency, buyer, locale, lang);
@@ -993,7 +994,7 @@ export function PriceForAsk({
     <BillingCountryConfirmation
       title={w.priceFor}
       line={w.priceForLine(billing, countryName(shown, lang))}
-      youPay={`${w.youPay}: ${w.names[plan]}`}
+      youPay={w.youPay(w.names[plan])}
       amount={period === 'month' ? w.perMonth(price) : w.perYear(price)}
       billingLine={w.billingLine}
       keep={w.backToPlans}

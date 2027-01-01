@@ -1,4 +1,4 @@
-import { type Ref, useId } from 'react';
+import { type Ref, useEffect, useId, useState } from 'react';
 
 import { Glyph } from '../components/Glyph.tsx';
 import { Dialog } from '../components/SettingsParts.tsx';
@@ -104,7 +104,10 @@ export function OutstandingNotice({
   );
 }
 
-/** The live region stays mounted and empty until there is a result, or a screen reader misses it. */
+/** Longer than the burst of changes a refreshed comparison sends at 320 px, in which Orca drops a status (sc-223490). */
+const SPOKEN_AFTER_MS = 700;
+
+/** The line shows at once. The live region, mounted empty, says it once the page has settled. */
 export function PurchaseOutcome({
   control,
   view,
@@ -113,15 +116,27 @@ export function PurchaseOutcome({
   view: View;
 }) {
   const shown = control.outcome?.view === view ? control.outcome.outcome : null;
+  const words =
+    shown == null ? '' : outstandingWords(control.copy).outcome(shown, control.organisation);
+  const [spoken, setSpoken] = useState('');
+
+  useEffect(() => {
+    const timer = setTimeout(() => setSpoken(words), words === '' ? 0 : SPOKEN_AFTER_MS);
+
+    return () => clearTimeout(timer);
+  }, [words]);
 
   return (
-    <div className="op-outcome" role="status" lang={control.copy}>
+    <div className="op-outcome" lang={control.copy}>
       {shown != null && (
-        <p className={`op-outcome-line is-${shown.kind}`}>
+        <p className={`op-outcome-line is-${shown.kind}`} aria-hidden="true">
           <Glyph name={shown.kind === 'confirmed' ? 'tick' : 'info'} size={18} weight={2.4} />
-          <span>{outstandingWords(control.copy).outcome(shown, control.organisation)}</span>
+          <span>{words}</span>
         </p>
       )}
+      <p className="visually-hidden" role="status">
+        {spoken}
+      </p>
     </div>
   );
 }
