@@ -55,8 +55,7 @@ import { type OwnerReturn, provingOnReturn, signInOnReturn } from './ownerReturn
 
 /** What the last change on this page came to, said on the person's card (sc-3575). */
 type Outcome =
-  /** `stale`: the row it was done from, when reading the person again failed. Any newer row wins. */
-  | { kind: 'suspended'; stale: OrganisationMember | null }
+  | { kind: 'suspended' }
   | { kind: 'restored'; role: string }
   | { kind: 'roleChanged'; role: string }
   | { kind: 'handedOver'; handed: Handed }
@@ -108,7 +107,9 @@ export function MemberPage({
   const [failed, setFailed] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [limited, setLimited] = useState<LimitRefusal | null>(null);
-  const unread = outcome?.kind === 'suspended' && outcome.stale === read;
+  /** The row a Suspend was done from, when reading the person again failed. Any newer row wins. */
+  const [stale, setStale] = useState<OrganisationMember | null>(null);
+  const unread = stale === read;
   const member: OrganisationMember = unread ? { ...read, status: 'suspended' } : read;
   const said = useRef<HTMLDivElement>(null);
   const handOver = useHandOver();
@@ -188,7 +189,8 @@ export function MemberPage({
       await api.suspendMember(organisation.id, member.id);
       const changed = await reread(member.id).catch(() => null);
       setAsking(null);
-      setOutcome({ kind: 'suspended', stale: changed == null ? read : null });
+      setStale(changed == null ? read : null);
+      setOutcome({ kind: 'suspended' });
       if (changed != null) onChanged(changed);
     } catch (error) {
       const conflict = error instanceof ApiError && error.status === 409;
@@ -244,6 +246,7 @@ export function MemberPage({
 
     try {
       await api.restoreMember(organisation.id, member.id);
+      setStale(null);
       setOutcome({ kind: 'restored', role });
       await reload();
     } catch (error) {

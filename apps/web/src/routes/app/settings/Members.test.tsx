@@ -1410,7 +1410,10 @@ describe('the Suspend result and the focus (sc-225951)', () => {
   });
 
   /** Suspends Bisi with the reads after it held, recording what each element that takes focus then says. */
-  async function suspending(language: keyof typeof SAYS = 'en') {
+  async function suspending(
+    language: keyof typeof SAYS = 'en',
+    answers: Parameters<typeof answering>[0] = {},
+  ) {
     await act(() => setLanguage(language));
     signedIn();
     let bisi = ACTIVE_BISI;
@@ -1428,6 +1431,7 @@ describe('the Suspend result and the focus (sc-225951)', () => {
         held = new Promise((resolve) => (release = resolve));
         return done();
       },
+      ...answers,
     });
     open();
     await openPerson('Bisi Adeyemi');
@@ -1455,6 +1459,7 @@ describe('the Suspend result and the focus (sc-225951)', () => {
       sent,
       release: () => release(),
       fail: () => (failing = true),
+      recover: () => (failing = false),
       restoredElsewhere: () => {
         failing = false;
         bisi = { ...ACTIVE_BISI };
@@ -1517,6 +1522,55 @@ describe('the Suspend result and the focus (sc-225951)', () => {
     expect(document.querySelectorAll('.desk-glass-tags li')[1]?.textContent).toContain(
       'Avec accès',
     );
+  });
+
+  it('stays Suspended through a hand over whose read fails too', async () => {
+    let led: unknown = { events: [{ id: 'evt_owambe', title: 'Owambe' }] };
+    const { fail, recover, release, sent, stop } = await suspending('en', {
+      'GET /api/orgs/org_1/members/m_bisi/work': () => json(led),
+      'POST /api/orgs/org_1/members/m_bisi/handover': () => {
+        led = { events: [] };
+        return done();
+      },
+    });
+    fail();
+    release();
+    await page().findByText(SAYS.en.said);
+    stop();
+
+    recover();
+    fireEvent.click(await page().findByRole('button', { name: 'Hand over now' }));
+    const ask = within(
+      await screen.findByRole('alertdialog', { name: 'Hand over Bisi Adeyemi’s event?' }),
+    );
+    fail();
+    fireEvent.click(ask.getByRole('button', { name: 'Hand over' }));
+    await page().findByText('Their 1 event is now led by you.');
+    const handed = sent.findIndex((one) => one.line.endsWith('/handover'));
+    await waitFor(() =>
+      expect(sent.slice(handed).some((one) => /\/members(\/m_bisi)?$/.test(one.line))).toBe(true),
+    );
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+
+    expect(document.querySelectorAll('.desk-glass-tags li')[1]?.textContent).toContain('Suspended');
+    expect(page().getByRole('button', { name: 'Restore access' })).toBeDefined();
+    expect(page().queryByRole('button', { name: 'Change role' })).toBeNull();
+    expect(page().queryByRole('button', { name: 'Suspend…' })).toBeNull();
+  });
+
+  it('goes back to Active once Restore access succeeds, though every read still fails', async () => {
+    const { fail, release, stop } = await suspending('en', {
+      'POST /api/orgs/org_1/members/m_bisi/restore': done,
+    });
+    fail();
+    release();
+    await page().findByText(SAYS.en.said);
+    stop();
+
+    fireEvent.click(page().getByRole('button', { name: 'Restore access' }));
+
+    expect(await page().findByRole('button', { name: 'Change role' })).toBeDefined();
+    expect(page().queryByRole('button', { name: 'Restore access' })).toBeNull();
   });
 
   it('says nothing and stays Active when Suspend is cancelled', async () => {
