@@ -15,14 +15,18 @@ import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import { ShapeMark } from '../../components/StatusMark.tsx';
 import { type Anchor, AnchoredMenu } from '../../components/Summary.tsx';
 import { Text } from '../../components/Text.tsx';
-import { BodyTitle } from '../../components/Title.tsx';
+import { BodyTitle, GrownWords } from '../../components/Title.tsx';
 import type { ScreenReaderTarget } from '../../components/screenReaderFocus.ts';
+import { useWindowDimensions } from '../../layout/useWindowDimensions.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { useWholeWords, WordProbe } from '../nextTray/WholeWords.tsx';
+import { actionsMenuWidth, factsAcross } from './pagePatternFit.ts';
 import { PROPOSED } from './pagePatternTokens.ts';
 import { settingWord } from './pagePatternRules.ts';
 
 const CONTROL = PROPOSED.typeControl;
 const BAR_GROWS_TO = 1.2;
+const TILE_EDGES = 2 * (tokens.spaceLg + 1);
 
 export function PageTopBar({
   back,
@@ -165,32 +169,60 @@ export interface Fact {
 }
 
 export function KeyFacts({ facts }: { facts: readonly Fact[] }) {
+  const [room, setRoom] = useState(0);
+  const [words, setWords] = useState<Readonly<Record<string, number>>>({});
+  const needs = facts.map((fact) => (words[fact.testID] ?? 0) + TILE_EDGES);
+  const across = factsAcross(room, needs, tokens.spaceLg);
+
   return (
-    <View style={styles.facts}>
+    <View
+      style={[styles.facts, !across && styles.factsStacked]}
+      onLayout={(event) => setRoom(event.nativeEvent.layout.width)}
+    >
       {facts.map((fact) => (
-        <FactTile key={fact.testID} fact={fact} />
+        <WordProbe
+          key={`words.${fact.testID}`}
+          lines={[
+            { words: fact.value, size: PROPOSED.typeTileValue.size },
+            { words: fact.label, size: tokens.typeSmall.size },
+          ]}
+          onLayout={(event) => {
+            const widest = Math.ceil(event.nativeEvent.layout.width);
+            setWords((now) =>
+              now[fact.testID] === widest ? now : { ...now, [fact.testID]: widest },
+            );
+          }}
+        />
+      ))}
+      {facts.map((fact, index) => (
+        <FactTile key={fact.testID} fact={fact} atLeast={across ? needs[index] : undefined} />
       ))}
     </View>
   );
 }
 
-export function FactTile({ fact }: { fact: Fact }) {
+/** One of the key facts: across, never narrower than its longest word; stacked, as wide as the page. */
+export function FactTile({ fact, atLeast }: { fact: Fact; atLeast?: number | undefined }) {
   return (
     <Pressable
       onPress={fact.onPress}
-      style={({ pressed }) => [styles.tile, pressed && styles.pressed]}
+      style={({ pressed }) => [
+        styles.tile,
+        atLeast != null && [styles.tileAcross, { minWidth: atLeast }],
+        pressed && styles.pressed,
+      ]}
       accessibilityRole="button"
       accessibilityLabel={`${fact.label}, ${fact.value}`}
       testID={fact.testID}
     >
       <Glyph name={fact.glyph} size={tokens.sizeMark} ink={tokens.colorAccent} />
-      <Text
+      <GrownWords
         size={PROPOSED.typeTileValue.size}
         weight={PROPOSED.typeTileValue.weight}
         wholeLines={PROPOSED.typeTileValue.lineHeight}
       >
         {fact.value}
-      </Text>
+      </GrownWords>
       <Text size={tokens.typeSmall.size} muted wholeLines={tokens.typeSmall.lineHeight}>
         {fact.label}
       </Text>
@@ -368,35 +400,47 @@ export function SwitchRow({
     setOn(next);
     onChange?.(next);
   };
+  const { minWidth, onRow, onWord } = useWholeWords();
 
   return (
-    <View style={styles.row}>
-      {help === undefined ? (
-        <Text size={CONTROL.size} wholeLines={CONTROL.lineHeight} style={styles.label}>
+    <View style={[styles.row, styles.switchRow]} onLayout={onRow}>
+      <WordProbe
+        lines={[
+          { words: label, size: CONTROL.size },
+          ...(help === undefined ? [] : [{ words: help, size: tokens.typeSmall.size }]),
+        ]}
+        onLayout={onWord}
+      />
+      <View style={[styles.labelWithHelp, { minWidth }]}>
+        <Text size={CONTROL.size} wholeLines={CONTROL.lineHeight}>
           {label}
         </Text>
-      ) : (
-        <View style={styles.labelWithHelp}>
-          <Text size={CONTROL.size} wholeLines={CONTROL.lineHeight}>
-            {label}
-          </Text>
+        {help !== undefined && (
           <Text size={tokens.typeSmall.size} muted wholeLines={tokens.typeSmall.lineHeight}>
             {help}
           </Text>
-        </View>
-      )}
-      <Text size={CONTROL.size} muted wholeLines={CONTROL.lineHeight} accessible={false}>
-        {settingWord(on)}
-      </Text>
-      <Switch
-        value={on}
-        onValueChange={set}
-        trackColor={{ true: tokens.colorAccent, false: tokens.colorTrack }}
-        ios_backgroundColor={tokens.colorTrack}
-        accessibilityLabel={label}
-        accessibilityHint={help}
-        testID={testID}
-      />
+        )}
+      </View>
+      <View style={styles.setting}>
+        <Text
+          size={CONTROL.size}
+          muted
+          wholeLines={CONTROL.lineHeight}
+          accessible={false}
+          style={styles.settingWord}
+        >
+          {settingWord(on)}
+        </Text>
+        <Switch
+          value={on}
+          onValueChange={set}
+          trackColor={{ true: tokens.colorAccent, false: tokens.colorTrack }}
+          ios_backgroundColor={tokens.colorTrack}
+          accessibilityLabel={label}
+          accessibilityHint={help}
+          testID={testID}
+        />
+      </View>
     </View>
   );
 }
@@ -420,6 +464,7 @@ export function ActionsMenu({
   onClose: () => void;
 }) {
   const first = useRef<ViewInstance>(null);
+  const { width, fontScale } = useWindowDimensions();
 
   return (
     <AnchoredMenu
@@ -427,7 +472,11 @@ export function ActionsMenu({
       opener={opener as RefObject<ScreenReaderTarget | null>}
       first={first as RefObject<ScreenReaderTarget | null>}
       onClose={onClose}
-      width={PROPOSED.sizeMenu}
+      width={actionsMenuWidth(
+        items.map((item) => item.label),
+        fontScale,
+        width,
+      )}
       align="end"
       testID="demo.pattern.menu"
     >
@@ -446,9 +495,9 @@ export function ActionsMenu({
             testID={item.testID}
           >
             <Glyph name={item.glyph} size={tokens.sizeMark} ink={tokens.colorInk} />
-            <Text size={CONTROL.size} wholeLines={CONTROL.lineHeight} style={styles.label}>
+            <GrownWords size={CONTROL.size} wholeLines={CONTROL.lineHeight} style={styles.label}>
               {item.label}
-            </Text>
+            </GrownWords>
           </Pressable>
         </Fragment>
       ))}
@@ -526,8 +575,9 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorNeutralFill,
   },
   facts: { flexDirection: 'row', gap: tokens.spaceLg },
+  factsStacked: { flexDirection: 'column' },
+  tileAcross: { flex: 1 },
   tile: {
-    flex: 1,
     minHeight: PROPOSED.sizeFactTile,
     padding: tokens.spaceLg,
     gap: tokens.spaceXxs,
@@ -536,7 +586,7 @@ const styles = StyleSheet.create({
     borderColor: tokens.colorBorder,
     backgroundColor: tokens.colorCard,
   },
-  group: { gap: tokens.spaceLg },
+  group: { gap: tokens.spaceXl },
   groupName: { textTransform: 'uppercase', letterSpacing: PROPOSED.trackingGroupName },
   card: {
     padding: tokens.spaceXl,
@@ -548,7 +598,7 @@ const styles = StyleSheet.create({
   },
   hairline: { height: 1, backgroundColor: tokens.colorBorder },
   row: {
-    minHeight: tokens.sizeHit,
+    minHeight: tokens.sizeHitPhonePrimary,
     flexDirection: 'row',
     alignItems: 'center',
     gap: tokens.spaceLg,
@@ -567,7 +617,16 @@ const styles = StyleSheet.create({
     columnGap: tokens.spaceLg,
   },
   label: { flexShrink: 1 },
-  labelWithHelp: { flex: 1, minWidth: 0 },
+  switchRow: { flexWrap: 'wrap', alignContent: 'center', rowGap: tokens.spaceXs },
+  labelWithHelp: { flexGrow: 1, flexShrink: 1, flexBasis: 0 },
+  setting: {
+    flexShrink: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceLg,
+    marginLeft: 'auto',
+  },
+  settingWord: { flexShrink: 0 },
   value: { flexShrink: 1, textAlign: 'right' },
   valueUnder: { textAlign: 'left' },
   input: { fontSize: CONTROL.size, minHeight: tokens.sizeHitPhonePrimary },

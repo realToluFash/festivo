@@ -14,6 +14,7 @@ import {
   patternStateOf,
   settingWord,
 } from './pagePatternRules.ts';
+import { actionsMenuWidth, factsAcross } from './pagePatternFit.ts';
 import { PAGE_PATTERN_BOARDS } from './PagePatternBoards.ts';
 
 const source = (name: string) => readFileSync(join(import.meta.dirname, name), 'utf8');
@@ -72,6 +73,22 @@ describe('the shared page pattern', () => {
     expect(opensSentence('row-guests')).toBe(
       'In a screen built on this pattern, the Guest list row opens its own page.',
     );
+  });
+
+  it('stands the key facts side by side only while each longest word fits whole (PP-02)', () => {
+    expect(factsAcross(335, [71, 71, 118], 12)).toBe(true);
+    expect(factsAcross(335, [120, 125, 210], 12)).toBe(false);
+    expect(factsAcross(284, [80, 80, 100], 12)).toBe(true);
+    expect(factsAcross(283, [80, 80, 100], 12)).toBe(false);
+  });
+
+  it('widens the actions menu for a word larger text makes longer, never past the window (PP-05)', () => {
+    const labels = ['Edit', 'Share', 'Duplicate'];
+
+    expect(actionsMenuWidth(labels, 1, 375)).toBe(264);
+    expect(actionsMenuWidth(labels, 3.1, 375)).toBeGreaterThan(300);
+    expect(actionsMenuWidth(labels, 3.1, 375)).toBeLessThanOrEqual(343);
+    expect(actionsMenuWidth(labels, 3.1, 320)).toBe(288);
   });
 
   it('says the switch’s setting in a word', () => {
