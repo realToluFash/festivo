@@ -191,6 +191,7 @@ import {
   type ShortWindowState,
   isShortWindowState,
 } from './messagesShortWindow.ts';
+import { USE_ANSWER_GROUP, USE_ANSWER_STATES, isUseAnswerState } from './messagesUseAnswer.ts';
 import {
   type Settles,
   UNCONFIRMED_GROUP,
@@ -528,6 +529,7 @@ export const MESSAGE_STATES = [
   ...RECEIPT_STATES,
   ...PREVIEW_HELD_STATES,
   ...SHORT_WINDOW_STATES,
+  ...USE_ANSWER_STATES,
 ] as const;
 
 export type MessagesState = (typeof MESSAGE_STATES)[number]['key'];
@@ -585,6 +587,7 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         !isUnconfirmedState(one.key) &&
         !isReceiptState(one.key) &&
         !isShortWindowState(one.key) &&
+        !isUseAnswerState(one.key) &&
         sendCheckSeedOf(one.key) == null &&
         !isCancelledAwayState(one.key) &&
         !isStoppedState(one.key) &&
@@ -856,6 +859,13 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
   {
     name: SHORT_WINDOW_GROUP,
     states: SHORT_WINDOW_STATES.map((one) => ({
+      to: `${MESSAGES_AT}?state=${one.key}`,
+      name: one.name,
+    })),
+  },
+  {
+    name: USE_ANSWER_GROUP,
+    states: USE_ANSWER_STATES.map((one) => ({
       to: `${MESSAGES_AT}?state=${one.key}`,
       name: one.name,
     })),
@@ -5651,6 +5661,7 @@ function stateSeedOf(state: MessagesState | null): Inbox {
       if (isUnconfirmedState(state)) return unconfirmedSeed(base, state);
       if (isReceiptState(state)) return twoReceiptsSeed(base, state);
       if (isShortWindowState(state)) return shortWindowSeed(base, state);
+      if (isUseAnswerState(state)) return { ...base, pane: open('lucia') };
       if (isChooseState(state)) {
         const seed = chooseSeedOf(state);
 

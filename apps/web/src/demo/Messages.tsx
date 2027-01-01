@@ -81,6 +81,7 @@ import { answerSaid } from './messagesAnswer.ts';
 import { demoWords } from './demoWords.ts';
 import { IW } from './messagesInvite.ts';
 import { isNoticeState, readerOf } from './messagesNotice.ts';
+import { isUseAnswerState, opensPicker, draftOfUseAnswer } from './messagesUseAnswer.ts';
 import { waitsTicksOf } from './messagesWaits.ts';
 import { InboxContext, type InboxApi } from './messagesContext.ts';
 import { type Group, type ToApi, countOf, useTo } from './messagesTo.ts';
@@ -301,6 +302,8 @@ function firstFocus(state: MessagesState | null): string | null {
       return 'cancel';
     default:
       if (isNoticeState(state)) return state === 'readOnly' ? null : 'answer';
+      if (isUseAnswerState(state))
+        return opensPicker(state) || draftOfUseAnswer(state) === '' ? null : 'answer';
 
       return waitsTicksOf(state) == null ? null : 'check';
   }
