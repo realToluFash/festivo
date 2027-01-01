@@ -4126,10 +4126,14 @@ export function draftLine(draft: Draft, thread: Thread | null = null, locale = '
   const result = resultOf(draft);
   if (draft.step === 'cancelled')
     return say.cancelledRow(draft.cancelledBy ?? READER, draft.cancelledAt ?? CANCELLED_AT);
-  if (draft.outcome === 'nobody') return sayNobody.row(draft.at?.time ?? '');
+  const followUp = (thread?.earlier.length ?? 0) > 0;
+  if (draft.outcome === 'nobody') {
+    const line = sayNobody.row(draft.at?.time ?? '');
+
+    return followUp ? say.followUpRow(line) : line;
+  }
   if (draft.at != null)
     return `${say.toGroup(toWordsOf(draft))} · ${say.dayTime(dayWords(draft.at.date, locale), draft.at.time)}`;
-  const followUp = (thread?.earlier.length ?? 0) > 0;
   if (draft.unconfirmed != null && unconfirmedShown(draft))
     return unconfirmedRow(draft.unconfirmed, followUp);
   if (draft.unsure != null && sendUnsure(draft)) {

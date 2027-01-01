@@ -21,6 +21,7 @@ import {
   startOf,
 } from './MessagesModel.ts';
 import { FOLLOW_UP, SUBJECT } from './MessagesSample.ts';
+import { sayNobody } from './ScheduledSave.ts';
 import { UNSURE_FOLLOW_STATES, type UnsureFollowState } from './UnsureFollow.ts';
 import { FOUND_AT_SECONDS, LOOK_SECONDS, UNSURE_SEND_WORDS } from './UnsureSend.ts';
 import { foundSaid } from './UnsureSendSaid.ts';
@@ -108,6 +109,8 @@ describe('a follow-up whose answer to Send is lost (sc-221370)', () => {
     expect(foundSaid(draftOf(m))).toContain('At 10:05 no guest matched');
     expect(draftTitle(draftOf(m), m.thread)).toBe(SUBJECT);
     expect(followChipLeft(draftOf(m))).not.toMatch(/\d/u);
+    expect(draftLine(draftOf(m), m.thread)).toBe(`Follow-up · ${sayNobody.row('10:05')}`);
+    expect(draftLine(draftOf(m))).toBe(sayNobody.row('10:05'));
   });
 
   it('gives Send back only once refused, or at once when offline, and a retry makes one follow-up', () => {
@@ -190,15 +193,13 @@ describe('a follow-up whose answer to Send is lost (sc-221370)', () => {
   it('says its row in each language', () => {
     for (const [state, language, start] of [
       ['followUnsureEs', 'es', 'Seguimiento'],
-      ['followUnsureFr', 'fr', 'Relance'],
+      ['followUnsureFr', 'fr', 'Suivi'],
       ['followUnsurePt', 'pt', 'Seguimento'],
     ] as const) {
       const m = opens(state);
-      const line = draftLine(draftOf(m), m.thread);
-      expect(line.endsWith(` · ${UNSURE_SEND_WORDS[language].status}`), `${start}: ${line}`).toBe(
-        true,
+      expect(draftLine(draftOf(m), m.thread)).toBe(
+        `${start} · ${UNSURE_SEND_WORDS[language].status}`,
       );
-      expect(line.startsWith('Follow-up')).toBe(false);
     }
   });
 
