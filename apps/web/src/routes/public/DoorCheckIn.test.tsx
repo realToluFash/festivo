@@ -393,6 +393,43 @@ describe('check-in in the browser (sc-28230)', () => {
     ).toBeTruthy();
   });
 
+  it('keeps the list and its update time through a Try again still offline, and clears once the list loads (sc-222104)', async () => {
+    vi.useFakeTimers({ now: new Date('2030-11-14T19:10:00Z'), toFake: ['Date'] });
+    signedIn();
+    let reaches = true;
+    let arrived = false;
+    const sent = at('/door/ev_1', {
+      'GET /api/events/ev_1/check-in': () => {
+        if (!reaches) throw new TypeError('Failed to fetch');
+
+        return json(list(arrived));
+      },
+      'GET /api/events/ev_1/my-night': () => json(NIGHT),
+    });
+    await screen.findByText('Amara Eze');
+    const words = { selector: '.offline-band-words span' };
+
+    reaches = false;
+    act(() => connection.deviceOffline());
+    const said = await screen.findByText('Offline · as of 19:10', words);
+    const retry = screen.getByRole('button', { name: 'Try again' });
+    expect(said.compareDocumentPosition(retry)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+
+    vi.setSystemTime(new Date('2030-11-14T19:25:00Z'));
+    const before = sent.length;
+    fireEvent.click(retry);
+    await waitFor(() => expect(sent.length).toBeGreaterThan(before));
+    await act(() => new Promise((settled) => setTimeout(settled, 20)));
+    expect(screen.getByText('Offline · as of 19:10', words)).toBeTruthy();
+    expect(screen.getByText('Amara Eze')).toBeTruthy();
+
+    reaches = true;
+    arrived = true;
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(document.querySelector('.offline-band')).toBeNull());
+    expect(screen.getByRole('button', { name: 'Undo arrival: Amara Eze' })).toBeTruthy();
+  });
+
   it('shows the link page in the list’s place once the grant has ended', async () => {
     signedIn();
     at('/door/ev_1', {
@@ -674,6 +711,18 @@ describe('a check-in row too narrow for its words and its button (sc-216306)', (
     expect(cssRule('.ci-name', sheet)).toContain('overflow-wrap: break-word;');
     expect(cssRule('.ci-line', sheet)).toContain('min-width: 0;');
     expect(cssRule('.ci-line', sheet)).toContain('overflow-wrap: break-word;');
+  });
+
+  it('moves Try again under the offline words before a word or the time splits (sc-222104)', () => {
+    const sheet = stylesheet(import.meta.dirname, 'doorCheckIn.css');
+    const words = cssRule('.ci-band .offline-band-words', sheet);
+
+    expect(cssRule('.ci-band.offline-band', sheet)).toContain('flex-wrap: wrap;');
+    expect(words).toContain('flex: 9999 1 auto;');
+    expect(words).toContain('width: min-content;');
+    expect(cssRule('.ci-band .offline-band-words span', sheet)).toContain(
+      'overflow-wrap: break-word;',
+    );
   });
 
   it('keeps each name before its button, and lets the words beside an icon wrap', async () => {
