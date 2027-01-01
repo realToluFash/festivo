@@ -129,7 +129,7 @@ maestro test --udid=<udid> --test-output-dir=<folder in $SQ_RUN_DIR> <flow.yaml>
 xcrun simctl shutdown <udid>
 ```
 
-The first open after a boot can time out: wait ten seconds and open it once more. **Cannot reach Soirely** in place of a demo means the stand-in is down or the simulator holds a sign-in: that is the setup, not a finding.
+The first open only starts the app, on its welcome screen, and can time out after a boot: wait ten seconds, then open the route again. **Cannot reach Soirely** in place of a demo means the stand-in is down or the simulator holds a sign-in: that is the setup, not a finding.
 
 Write the flows in `$SQ_RUN_DIR`, with `appId: host.exp.Exponent`. A flow taps, types, scrolls, turns the iPad with `setOrientation`, and keeps a picture with `takeScreenshot`. Give `simctl` and `maestro` your simulator's UDID every time, never `booted` or `all`: other sessions use this Mac. Put the text size back to `large` before you shut a simulator down.
 
