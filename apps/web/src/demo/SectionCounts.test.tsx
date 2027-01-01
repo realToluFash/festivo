@@ -10,9 +10,9 @@ const tested = config();
 beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
 afterEach(() => __setConfig(tested));
 
-async function open(state: string): Promise<void> {
+async function open(state: string, lang = 'en'): Promise<void> {
   const router = createMemoryRouter(routes, {
-    initialEntries: [`/demo/how-its-going?state=${state}`],
+    initialEntries: [`/demo/how-its-going?state=${state}&lang=${lang}`],
   });
   render(<RouterProvider router={router} />);
   await screen.findByRole('heading', { level: 1, name: 'Service' }, { timeout: 8000 });
@@ -41,6 +41,7 @@ describe('/demo/how-its-going’s section counts (sc-223966)', () => {
     for (const name of ['Section A', 'Section C', 'Section E'])
       expect(within(row(name)).queryByText(COUNTS)).toBeNull();
     expect(within(row('Section C')).getByText('Nobody on it')).toBeTruthy();
+    expect(select('Section C').textContent).toBe('Section C');
     expect(within(row('Section A')).getByText('Kunle Ajayi · No tray')).toBeTruthy();
     expect(within(row('Section D')).getByText('0 of 8')).toBeTruthy();
   });
@@ -52,5 +53,20 @@ describe('/demo/how-its-going’s section counts (sc-223966)', () => {
     expect(within(row('Section A')).queryByText(COUNTS)).toBeNull();
     expect(select('Section E').getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByText(/No tables in Section E yet/u)).toBeTruthy();
+  });
+  it('ends service on the last course, where Mains moves on', async () => {
+    await open('sectionServed');
+    expect(screen.getByRole('button', { name: 'Next course' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /the room moves to Dessert$/u }));
+    expect(screen.queryByRole('button', { name: 'Next course' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'End service…' })).toBeTruthy();
+  });
+
+  it('drops the counts in another language as in English', async () => {
+    await open('nobodyDue', 'fr');
+    const a = screen.getByRole('button', { name: 'Afficher Section A dans File d’attente' });
+    const found = a.closest('.hig-section');
+    expect(found?.textContent).toContain('Kunle Ajayi · Sans plateau');
+    expect(found?.textContent).not.toMatch(/\d+ sur \d+|par personne/u);
   });
 });

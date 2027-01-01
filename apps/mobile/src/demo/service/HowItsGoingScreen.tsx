@@ -39,13 +39,11 @@ import {
   nobodyElse,
   openGive,
   pause,
-  people,
   queueOf,
   sectionName,
   seed,
   serviceStateOf,
   shownSummary,
-  waiterLine,
   waitersOn,
 } from './HowItsGoingModel.ts';
 import {
@@ -71,6 +69,12 @@ import {
   waitingWords,
 } from './RunOutModel.ts';
 import { Refusal, RunOutPanel } from './RunOutPanel.tsx';
+import {
+  type SectionWords,
+  type SectionsLang,
+  sectionWords,
+  sectionsLangOf,
+} from './SectionWords.ts';
 import { DESSERT_SINCE, countsQueue, countsSummary, hasDue } from './SectionCountsModel.ts';
 import { FireControls, ViewButtons } from './ServiceUprightParts.tsx';
 import { COURSES } from './ServiceFireModel.ts';
@@ -86,7 +90,7 @@ import {
   undoSizeOf,
 } from '../undoDock/undoDockRules.ts';
 
-/** ?size= stands in for the device's text size on the title, the tabs and the ‹, ?lang=fr for their words (sc-126439, sc-135108). ?from=overview draws ‹ and the event page it opened from (sc-210803). */
+/** ?size= stands in for the device's text size on the title, the tabs and the ‹, ?lang=fr for their words (sc-126439, sc-135108), and ?lang=es, fr or pt for the Sections card's (sc-223966). ?from=overview draws ‹ and the event page it opened from (sc-210803). */
 export function HowItsGoingRoute() {
   const params = useLocalSearchParams<{
     state?: string;
@@ -97,14 +101,16 @@ export function HowItsGoingRoute() {
   const state = serviceStateOf(params.state);
   const size = undoSizeOf(params.size);
   const language = tabLanguageOf(params.lang);
+  const sectionsIn = sectionsLangOf(params.lang);
 
   return (
     <ServiceLead
-      key={`${state}:${size}:${language}:${params.from ?? ''}`}
+      key={`${state}:${size}:${sectionsIn}:${params.from ?? ''}`}
       start={state}
       back={serviceBackOf(params.from, language)}
       size={size}
       language={language}
+      sectionsIn={sectionsIn}
     />
   );
 }
@@ -169,11 +175,13 @@ function ServiceLead({
   back,
   size,
   language,
+  sectionsIn,
 }: {
   start: ReturnType<typeof serviceStateOf>;
   back: string | null;
   size: ReturnType<typeof undoSizeOf>;
   language: TabLanguage;
+  sectionsIn: SectionsLang;
 }) {
   const insets = useSafeAreaInsets();
   const { fontScale } = useWindowDimensions();
@@ -221,7 +229,7 @@ function ServiceLead({
     <QueueTitled s={queue.s} apply={queue.apply} phone={phone} controls={queue.controls} />
   );
   const sectionQueue: RowQueue = {
-    selected: phone ? null : queue.s.selected,
+    selected: phone && !queueOpen ? null : queue.s.selected,
     onSelect: (id, row) => {
       queueOpener.current = row;
       queue.apply(select(queue.s, id));
@@ -315,6 +323,7 @@ function ServiceLead({
               wide={wide}
               onChoose={choose}
               queue={hasQueue ? sectionQueue : null}
+              sectionsIn={sectionsIn}
             />
           ) : (
             <View style={shared.card}>
@@ -445,6 +454,7 @@ function Blocks({
   wide,
   onChoose,
   queue = null,
+  sectionsIn = 'en',
 }: {
   s: ServiceState;
   apply: (next: ServiceState) => void;
@@ -454,20 +464,30 @@ function Blocks({
   wide: boolean;
   onChoose: (ref: ViewInstance | null) => void;
   queue?: RowQueue | null;
+  sectionsIn?: SectionsLang;
 }) {
+  const words = sectionWords(sectionsIn);
   const sum = shownSummary(s);
   const runAlert = s.runOut == null ? null : alertOf(s.runOut);
   const course = <CourseBlock sum={sum} wide={wide} />;
   const sections = (
     <View style={shared.card}>
       <Text size={20} weight="bold" accessibilityRole="header">
-        Sections
+        {words.heading}
       </Text>
       <Text size={14} style={shared.secondary}>
-        Sections with nobody first, then the most left for each person.
+        {words.meta}
       </Text>
       {sum.sections.map((sec, i) => (
-        <SectionRow key={sec.id} s={s} sec={sec} first={i === 0} apply={apply} queue={queue} />
+        <SectionRow
+          key={sec.id}
+          s={s}
+          sec={sec}
+          first={i === 0}
+          apply={apply}
+          queue={queue}
+          words={words}
+        />
       ))}
     </View>
   );
@@ -674,19 +694,21 @@ function SectionRow({
   first,
   apply,
   queue,
+  words,
 }: {
   s: ServiceState;
   sec: Section;
   first: boolean;
   apply: (next: ServiceState) => void;
   queue: RowQueue | null;
+  words: SectionWords;
 }) {
   const row = useRef<ViewInstance | null>(null);
   const ws = waitersOn(s.summary, sec.id);
   const selected = queue?.selected === sec.id;
   const title = (
     <Text size={16} weight="semibold">
-      {`${sec.name} · ${people(sec.people)}`}
+      {words.title(sec.name, sec.people)}
     </Text>
   );
   return (
@@ -701,7 +723,7 @@ function SectionRow({
           ref={row}
           onPress={() => queue.onSelect(sec.id, row.current)}
           accessibilityRole="button"
-          accessibilityLabel={`Show ${sec.name} in Queue`}
+          accessibilityLabel={words.show(sec.name)}
           accessibilityState={{ selected }}
           style={({ pressed }) => [styles.select, pressed && styles.pressed]}
           testID={`service.select.${sec.id}`}
@@ -709,23 +731,23 @@ function SectionRow({
           {title}
           {selected && (
             <View style={shared.wrap}>
-              <Chip word="Selected" paths={PATHS.check} />
+              <Chip word={words.selected} paths={PATHS.check} />
             </View>
           )}
         </Pressable>
       )}
       {(sec.people === 0 || sec.behind || hasDue(sec)) && (
         <View style={shared.wrap}>
-          {sec.people === 0 && <Chip word="Nobody on it" paths={PATHS.nobody} />}
-          {sec.behind && <Chip word="Behind" paths={PATHS.behind} />}
+          {sec.people === 0 && <Chip word={words.nobody} paths={PATHS.nobody} />}
+          {sec.behind && <Chip word={words.behind} paths={PATHS.behind} />}
           {hasDue(sec) && (
             <Text size={14} weight="medium" style={[shared.secondary, styles.number]}>
-              {`${sec.served} of ${sec.due}`}
+              {words.served(sec.served, sec.due)}
             </Text>
           )}
           {sec.people > 0 && hasDue(sec) && (
             <Text size={14} weight="semibold" style={styles.number}>
-              {` · ${sec.leftEach} left each`}
+              {` · ${words.leftEach(sec.leftEach)}`}
             </Text>
           )}
         </View>
@@ -739,7 +761,7 @@ function SectionRow({
             </View>
             <View style={[shared.grow, styles.waiterText]}>
               <Text size={14} weight="medium">
-                {waiterLine(w)}
+                {words.waiter(w)}
               </Text>
               {(w.asWell === sec.id || kind === 'paused') && (
                 <View style={shared.wrap}>
