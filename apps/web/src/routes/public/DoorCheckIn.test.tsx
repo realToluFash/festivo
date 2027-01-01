@@ -705,3 +705,51 @@ describe('a check-in row too narrow for its words and its button (sc-216306)', (
     expect(document.querySelectorAll('.ci-reply .ci-line')).toHaveLength(2);
   });
 });
+
+describe('the one Clear search control (sc-222106)', () => {
+  it('shows from the first character, and clearing restores the list and returns focus to the field', async () => {
+    const read = list(true);
+    const tobi = {
+      id: 'g_tobi',
+      fullName: 'Tobi Ojo',
+      reply: 'coming',
+      arrival: null,
+      companions: [{ id: 'c_femi', fullName: 'Femi Ojo', state: 'coming', arrival: null }],
+    };
+    const guests = [...(read.guests as unknown[]), tobi];
+    signedIn();
+    at('/door/ev_1', {
+      'GET /api/events/ev_1/check-in': () => json({ ...read, guests }),
+      'GET /api/events/ev_1/my-night': () => json(NIGHT),
+    });
+
+    const search = await screen.findByLabelText('Search by name');
+    const rows = () => [...document.querySelectorAll('.ci-row')].map((row) => row.textContent);
+    const before = rows();
+    expect(before).toHaveLength(4);
+    search.focus();
+    expect(screen.queryByRole('button', { name: 'Clear search' })).toBeNull();
+
+    fireEvent.change(search, { target: { value: 'a' } });
+    expect(screen.getAllByRole('button', { name: 'Clear search' })).toHaveLength(1);
+
+    fireEvent.change(search, { target: { value: 'Nobody here' } });
+    expect(rows()).toHaveLength(0);
+    const clear = screen.getByRole('button', { name: 'Clear search' });
+    clear.focus();
+    fireEvent.click(clear);
+
+    expect(search).toHaveProperty('value', '');
+    expect(document.activeElement).toBe(search);
+    expect(screen.queryByRole('button', { name: 'Clear search' })).toBeNull();
+    expect(rows()).toEqual(before);
+  });
+
+  it('hides the browser’s own cross in the search field', () => {
+    const sheet = stylesheet(import.meta.dirname, 'doorCheckIn.css');
+
+    expect(cssRule('.ci-field input::-webkit-search-cancel-button', sheet)).toContain(
+      'display: none;',
+    );
+  });
+});

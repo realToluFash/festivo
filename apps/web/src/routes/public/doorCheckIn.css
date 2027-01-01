@@ -154,6 +154,10 @@
   outline: none;
 }
 
+.ci-field input::-webkit-search-cancel-button {
+  display: none;
+}
+
 .ci-field:focus-within {
   outline: 2px solid var(--colorAccent);
   outline-offset: 2px;
