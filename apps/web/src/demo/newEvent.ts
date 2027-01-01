@@ -99,9 +99,9 @@ export interface NewTyped {
   photo: boolean;
   position: number;
   described: string;
-  /** sc-203585's states alone: the picture itself, and whether guests can open it whole. */
-  picture?: CoverPicture | null;
-  guests?: boolean;
+  /** sc-203585: the picture itself, and whether guests can open it whole. */
+  picture: CoverPicture | null;
+  guests: boolean;
   start: Wall;
   end: Wall;
   venueName: string;
@@ -112,8 +112,9 @@ export interface NewTyped {
 }
 
 /** A photo just chosen, and none: the cover edit's middle and no description either way. */
-export const CHOSEN = { photo: true, position: COVER_MIDDLE, described: '' } as const;
-export const NO_PHOTO = { photo: false, position: COVER_MIDDLE, described: '' } as const;
+const UNPLACED = { position: COVER_MIDDLE, described: '', picture: null, guests: false } as const;
+export const CHOSEN = { photo: true, ...UNPLACED } as const;
+export const NO_PHOTO = { photo: false, ...UNPLACED } as const;
 
 export const ORG_DEFAULTS = { timeZone: 'Europe/London', currency: 'GBP' };
 
@@ -121,9 +122,7 @@ export const BLANK: NewTyped = {
   name: '',
   type: '',
   hosts: [''],
-  photo: false,
-  position: COVER_MIDDLE,
-  described: '',
+  ...NO_PHOTO,
   start: { date: '', time: '' },
   end: { date: '', time: '' },
   venueName: '',
@@ -136,9 +135,7 @@ export const FILLED: NewTyped = {
   name: 'Adaeze & Tunde’s wedding',
   type: 'wedding',
   hosts: ['Adaeze Obi', 'Tunde Bakare'],
-  photo: false,
-  position: COVER_MIDDLE,
-  described: '',
+  ...NO_PHOTO,
   start: { date: '2027-03-13', time: '14:00' },
   end: { date: '2027-03-13', time: '23:00' },
   venueName: 'The Savoy',
@@ -198,13 +195,12 @@ export function typedFor(state: NewEventState | null): NewTyped {
     case 'photoRefused':
       return { ...FILLED, photo: true };
     case 'whole':
-      return { ...FILLED, photo: true, picture: SAMPLE_PICTURE, guests: false };
+      return { ...FILLED, photo: true, picture: SAMPLE_PICTURE };
     case 'wholeSmall':
       return {
         ...FILLED,
         photo: true,
         picture: { ...SAMPLE_PICTURE, small: true },
-        guests: false,
       };
     case 'zoneVenue':
       return { ...FILLED, timeZone: VENUE_SPELLING };

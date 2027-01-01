@@ -188,7 +188,8 @@ def diff_stat(files):
 def queue_lines(stories):
     order = {state: i for i, state in enumerate((
         "Failed Code Review", "Failed QA", "In Progress", "In Review", "Passed Code Review",
-        "Ready For QA", "In QA", "Ready For Dev", "Needs Design", "To Do", R.WAITING,
+        "Ready For QA", "In QA", "Ready For Dev", *reversed(R.IN_DESIGN),
+        "Needs Design", "To Do", R.WAITING,
         "Backlog"))}
     out = []
     for story in sorted(stories, key=lambda s: (order.get(s["state"], 9), s["position"] or 0)):

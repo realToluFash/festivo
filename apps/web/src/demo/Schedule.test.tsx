@@ -959,11 +959,57 @@ describe('Long rows inside the card from 641 to 720 px (sc-220062)', () => {
     expect(cssRule('.ro-fit', PHONE)).toContain('--roGrip: var(--sizeHit)');
   });
 
-  it('tightens Move up to 41rem only, on a day with a course, and leaves the lit row’s bar clear', () => {
+  it('tightens Move up to 41rem only, in a card with a course and Move, and leaves the lit row’s bar clear', () => {
     const tight = mediaBlock('(40rem < width <= 41rem)', SHEET);
-    expect(cssRule('.ro-fit:has(.ro-course)', tight)).toContain('--roGrip: 83px');
-    expect(cssRule('.ro-fit:has(.ro-course) .ro-handle', tight)).toContain('padding-left: 3px');
+    expect(cssRule('.ro-fit:has(.ro-course):has(.ro-grip)', tight)).toContain('--roGrip: 83px');
+    expect(cssRule('.ro-fit:has(.ro-course):has(.ro-grip) .ro-handle', tight)).toContain(
+      'padding-left: 3px',
+    );
     expect(cssRule('.ro-table tr.is-lit td:first-child', SHEET)).toContain('inset 3px 0 0');
+  });
+
+  it('keeps Move’s focus ring within the 3px beside it, up to 41rem (sc-223248)', () => {
+    const tight = mediaBlock('(40rem < width <= 41rem)', SHEET);
+    const ring = cssRule('.ro-fit:has(.ro-course):has(.ro-grip) .ro-grip', tight);
+    expect(ring).toMatch(/--deskRing:\s*0 0 0 2px var\(--colorAccent\),\s*0 0 0 3px /u);
+  });
+
+  it('leaves a card with a course and no Move as it was, up to 41rem', () => {
+    const tight = mediaBlock('(40rem < width <= 41rem)', SHEET);
+    const cards = tight.match(/\.ro-fit[^\s{]*/gu) ?? [];
+    expect(cards).toHaveLength(3);
+    for (const card of cards) expect(card).toContain(':has(.ro-grip)');
+  });
+});
+
+describe('Long rows inside the card from 721 to 1022 px (sc-221811)', () => {
+  it.each([
+    ['es-ES', 'Duración', 'Responsable', 'Mover Doors open'],
+    ['fr-FR', 'Durée', 'Responsable', 'Déplacer Doors open'],
+    ['pt-BR', 'Duração', 'Responsável', 'Mover Doors open'],
+  ])('heads the columns and names Move in %s', SLOW, async (locale, lasts, owner, move) => {
+    await open('card', `&locale=${locale}`);
+    expect(screen.getByRole('columnheader', { name: lasts })).toBeDefined();
+    expect(screen.getByRole('columnheader', { name: owner })).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: move }));
+    expect(screen.getByRole('dialog')).toBeDefined();
+  });
+
+  const RANGE = '@media (720px < width <= 1022px)';
+  const wide = mediaBlock('(720px < width <= 1022px)', SHEET.slice(SHEET.lastIndexOf(RANGE)));
+
+  it('shares what the other columns leave between a course and an owner, never more', () => {
+    const share = (rule: string) => Number(/var\(--roShared\) \* ([\d.]+)/u.exec(rule)?.[1]);
+    expect(
+      share(cssRule('.ro-table', wide)) + share(cssRule('.ro-table .ro-owner', wide)),
+    ).toBeCloseTo(1);
+    expect(cssRule('.ro-table', wide)).toContain('var(--roHandle)');
+  });
+
+  it('folds a card under 35rem as at 720 px, by the card’s width', () => {
+    const folded = wide.slice(wide.indexOf('@container (width < 35rem)'));
+    expect(cssRule('.ro-table .ro-wide', folded)).toContain('display: none');
+    expect(cssRule('.ro-under', folded)).toContain('display: block');
   });
 });
 
@@ -991,10 +1037,39 @@ describe('The running day’s trail and switch at 320 px (sc-220063)', () => {
     },
   );
 
-  it('stands the switch under the trail', () => {
-    expect(cssRule('.ro .ev-crumb-row:has(.nt-switch)', PHONE)).toContain('flex-wrap: wrap');
-    expect(cssRule('.ro .ev-crumb-row:has(.nt-switch) .ev-crumb', PHONE)).toContain(
-      'flex: 1 0 100%',
-    );
+  it('stands the switch under the trail, up to 60rem beside the sidebar too (sc-223248)', () => {
+    const beside = mediaBlock('(width <= 60rem)', SHEET);
+    const row = '.ro .ev-crumb-row:has(.nt-switch)';
+    expect(cssRule(row, beside)).toContain('flex-wrap: wrap');
+    expect(cssRule(`${row} .ev-crumb`, beside)).toContain('flex: 1 0 100%');
+    expect(cssRule('.ro .ev-crumb-row .nt-switch', beside)).toContain('margin-inline-start: 0');
   });
+
+  it('scrolls a wide table inside its card, where the keyboard reaches it (sc-223248)', async () => {
+    await open('narrowNight');
+    const table = screen.getByRole('table', { name: 'Main' });
+    const frame = screen.getByRole('group', { name: 'Main' });
+    expect(frame.tabIndex).toBe(0);
+    expect(table.parentElement).toBe(frame);
+    expect(cssRule('.ro-fit', SHEET)).toContain('overflow-x: auto');
+  });
+
+  it.each([
+    ['en-GB', 'Assistant'],
+    ['es-ES', 'Asistente'],
+    ['fr-FR', 'Assistant'],
+    ['pt-BR', 'Assistente'],
+  ])(
+    'groups Assistant with the bell in %s, and opens its panel (sc-223248)',
+    SLOW,
+    async (locale, word) => {
+      await open('narrowNight', `&locale=${locale}`);
+      const button = screen.getByRole('button', { name: word });
+      expect(button.parentElement?.className).toBe('ap-top');
+      expect(button.parentElement?.querySelector('.desk-bell')).not.toBeNull();
+      fireEvent.click(button);
+      expect(button.getAttribute('aria-expanded')).toBe('true');
+      expect(document.querySelector('aside.ap')).not.toBeNull();
+    },
+  );
 });

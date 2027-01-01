@@ -117,7 +117,7 @@ import {
   moveScreenReaderFocus,
 } from './screenReaderFocus.ts';
 import { type AskProps, TextAction } from './Summary.tsx';
-import { useZoneTitle } from '../zoneCities.ts';
+import { useDateTitle, useZoneTitle } from '../zoneCities.ts';
 import { Text } from './Text.tsx';
 
 export interface PartEditProps {
@@ -375,6 +375,7 @@ function DatesEdit(props: PartEditProps) {
       : undefined,
   );
   const zoneTitle = useZoneTitle(zone);
+  const overDate = useDateTitle(zone);
   const typed = { ...typedOf(event), draft, timeZone: zone };
   const live = only(eventFormErrors(typed, t), ['startsAt', 'endsAt', 'timeZone']);
   const errors = { ...refused, ...live };
@@ -402,10 +403,12 @@ function DatesEdit(props: PartEditProps) {
     if (aim != null) moveScreenReaderFocus((aim.start ? startBox : endBox).current);
   }, [aim]);
 
+  const titleOver = (mode: 'date' | 'time', none: string) =>
+    mode === 'date' ? overDate(none) : { title: t('eventForm.timesIn', { zone }) };
   const pickStart = (mode: 'date' | 'time') =>
     pick(
       {
-        title: t('eventForm.timesIn', { zone }),
+        ...titleOver(mode, t('eventForm.starts')),
         mode,
         field: from,
         take: (next) => {
@@ -425,7 +428,7 @@ function DatesEdit(props: PartEditProps) {
   const pickEnd = (mode: 'date' | 'time') =>
     pick(
       {
-        title: t('eventForm.timesIn', { zone }),
+        ...titleOver(mode, t('eventForm.ends')),
         mode,
         field: to,
         take: (next) => {

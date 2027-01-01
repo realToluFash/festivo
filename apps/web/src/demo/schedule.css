@@ -216,11 +216,13 @@
   display: block;
 }
 
-/* The cap is what Starts (64), Lasts (72), two cell paddings and 5.5rem kept for the title leave a word (sc-63743). */
+/* A table wider than its card scrolls here, so the page and its header stay put (sc-223248). The cap is what Starts (64), Lasts (72), two cell paddings and 5.5rem kept for the title leave a word (sc-63743). */
 .ro-fit {
   --roWordCap: calc(100cqw - 136px - 2 * var(--spaceMd) - 5.5rem);
 
   container-type: inline-size;
+  position: relative;
+  overflow-x: auto;
 }
 
 /* One box per word, so a name never breaks at a hyphen unless the word is wider than the cap (sc-63743). */
@@ -982,18 +984,22 @@
   }
 }
 
-/* Up to 41rem, on a day with a course, Move's word stands closer to its edges, so "Serviço · Dessert" (111.5px), the longest of the four languages, stays whole at 641 px beside a 15px scrollbar with Déplacer; wider, or with no course, there is room without it. The 3px left of the button is the lit row's bar (sc-220062). */
+/* Up to 41rem, in a card with both a course and Move, Move's word stands closer to its edges, so "Serviço · Dessert" (111.5px), the longest of the four languages, stays whole at 641 px beside a 15px scrollbar with Déplacer; wider, or without either, the card keeps its layout. The 3px left of the button is the lit row's bar (sc-220062). */
 @media (40rem < width <= 41rem) {
-  .ro-fit:has(.ro-course) {
+  .ro-fit:has(.ro-course):has(.ro-grip) {
     --roGrip: 83px;
     --roGripPad: 3px;
   }
 
-  .ro-fit:has(.ro-course) .ro-handle {
+  .ro-fit:has(.ro-course):has(.ro-grip) .ro-handle {
     padding-left: 3px;
   }
 
-  .ro-fit:has(.ro-course) .ro-grip {
+  .ro-fit:has(.ro-course):has(.ro-grip) .ro-grip {
+    --deskRing:
+      0 0 0 2px var(--colorAccent),
+      0 0 0 3px color-mix(in srgb, var(--colorAccent) 18%, transparent);
+
     padding-inline: 3px;
   }
 }
@@ -1002,8 +1008,10 @@
   .ro-fit {
     --roGrip: var(--sizeHit);
   }
+}
 
-  /* The switch stands under the trail, as it does on the Run of show, so no word of either breaks (sc-220063). */
+@media (width <= 60rem) {
+  /* Up to 60rem, beside the sidebar too, the switch stands under the trail, as it does on the Run of show, and Assistant and the bell end its line or take the next together, so no word breaks (sc-220063, sc-223248). */
   .ro .ev-crumb-row:has(.nt-switch) {
     flex-wrap: wrap;
     row-gap: var(--spaceMd);
@@ -1041,5 +1049,61 @@
   .ro-fit:has(.ro-mark) .ro-table .ro-starts {
     width: 56px;
     padding-right: var(--spaceSm);
+  }
+}
+
+/* From 721 to 1022 px a card under 35rem keeps the fold of 720 px. A wider one keeps its five columns, and a course and an owner's word share what Move, Starts and Lasts leave, so together they never pass the card's edge (sc-221811). */
+@media (720px < width <= 1022px) {
+  .ro-pill {
+    white-space: normal;
+  }
+
+  .ro-pill svg {
+    flex: none;
+  }
+
+  .ro-fit {
+    --roStarts: 64px;
+    --roHandle: 0px;
+  }
+
+  .ro-fit:has(.is-next-day) {
+    --roStarts: 92px;
+  }
+
+  .ro-fit:has(.ro-handle) {
+    --roHandle: calc(94px + var(--spaceXs) + var(--spaceMd));
+  }
+
+  .ro-fit:has(.ro-mark) {
+    --roHandle: 108px;
+  }
+
+  .ro-table {
+    --roShared: calc(100cqw - var(--roHandle) - var(--roStarts) - 72px);
+    --roWordCap: calc(var(--roShared) * 0.55 - var(--spaceMd));
+  }
+
+  .ro-table .ro-owner {
+    --roWordCap: calc(var(--roShared) * 0.45 - var(--spaceMd));
+  }
+
+  @container (width < 35rem) {
+    .ro-table .ro-wide {
+      display: none;
+    }
+
+    .ro-table .ro-starts {
+      width: 72px;
+      padding-left: var(--spaceXs);
+    }
+
+    .ro-under {
+      display: block;
+    }
+
+    .ro-table {
+      --roWordCap: calc(100cqw - max(72px, var(--roStarts)) - var(--roHandle) - var(--spaceMd));
+    }
   }
 }

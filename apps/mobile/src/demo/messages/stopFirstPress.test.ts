@@ -22,7 +22,9 @@ describe('Send pressed once with the keys up on an iPad on its side, while stopp
     expect(pane).toMatch(/<View\s+style=\{styles\.paneFoot\}[^<]*>\s*\{parts\.foot\}\s*<\/View>/u);
     expect(screen).toMatch(/<EventFrame[\s\S]*?fill=\{pushedPage === false\}/u);
     expect(
-      frame.match(/fill \? \(\s+<View style=\{styles\.grow\}>\{children\}<\/View>/gu),
+      frame.match(
+        /fill \? \(\s+<View style=\{(?:styles\.grow|\[styles\.grow, [^\]]+\])\}>\{children\}<\/View>/gu,
+      ),
     ).toHaveLength(2);
   });
 
