@@ -138,6 +138,24 @@ describe('a jump down the page (sc-203809)', () => {
     expect(page.went).toEqual([[600, true]]);
   });
 
+  it('says when it has settled, landed or given up, and at once with none going', async () => {
+    const told: string[] = [];
+    const tells = (what: string) => jump.settled().then(() => told.push(what));
+    await tells('none');
+    jump.go({ to: () => 600, lands: () => told.push('lands') });
+    void tells('landed');
+    scrolled(600);
+    await act(async () => vi.advanceTimersByTime(300));
+    expect(told).toEqual(['none', 'lands', 'landed']);
+
+    jump.go({ to: () => 0, lands });
+    void tells('given up');
+    await act(async () => vi.advanceTimersByTime(50));
+    expect(told).toHaveLength(3);
+    await act(async () => jump.stop());
+    expect(told.at(-1)).toBe('given up');
+  });
+
   it('goes nowhere while the place is not drawn', () => {
     jump.go({ to: () => null, lands });
     expect(jump.isGoing()).toBe(false);

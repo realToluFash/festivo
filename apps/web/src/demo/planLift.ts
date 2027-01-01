@@ -7,6 +7,7 @@ import {
   type LimitKey,
   PLAN_ORDER,
   type PlanKey,
+  shownAmount,
   stepOf,
 } from './comparePlans.ts';
 
@@ -42,9 +43,9 @@ const lifterNamed = (key: PlanKey): Lifter => WORDS.names[key] as Lifter;
 
 const above = (on: OrgPlan): readonly PlanKey[] => PLAN_ORDER.slice(PLAN_ORDER.indexOf(on) + 1);
 
-/** What the catalogue lets this plan have of a limit; null is no limit. */
+/** What this plan allows of a limit, people up to the most any event holds; null is no limit. */
 export function allowsOn(kind: LimitKind, plan: PlanKey): number | null {
-  const amount = CATALOGUE[plan].limits[LIMIT_OF[kind]];
+  const amount = shownAmount(CATALOGUE[plan], LIMIT_OF[kind]);
 
   return amount === 'unlimited' ? null : amount;
 }
