@@ -1416,6 +1416,15 @@
   fill: var(--colorInk);
 }
 
+/* sc-224520: below 50% an item's words can cross the room's wall. */
+.st-name.is-haloed,
+.st-of.is-haloed {
+  paint-order: stroke;
+  stroke: var(--colorCard);
+  stroke-linejoin: round;
+  stroke-width: 3px;
+}
+
 .st-zoom,
 .st-minimap {
   display: flex;
@@ -1613,7 +1622,7 @@
   }
 
   .st-main:not(.is-none) .st-canvas.is-plan {
-    height: 704px;
+    height: calc(704px + var(--stToolRow, 0px) + var(--stAddStep, 0px));
   }
 
   .st-minimap,
@@ -1631,6 +1640,29 @@
 
   .st-canvas:has(> .st-add.is-crowded) .st-keys {
     bottom: 188px;
+  }
+
+  /* sc-224520: where Add to the room would come within 12 px of the zoom bar, it stands 12 px above it instead; the room gains the height they take (ADD_STEP and ROOM_ADD_TOP in seatingCamera.ts), and the small map and the keys stand above both. */
+  .st-canvas.is-room-add-up {
+    --stAddStep: 56px;
+    --stRoomAdd: 122px;
+  }
+
+  .st-canvas.is-room-add-up:has(> .st-add.is-crowded) {
+    --stAddStep: 140px;
+    --stRoomAdd: 190px;
+  }
+
+  .st-canvas.is-room-add-up .rf-add {
+    bottom: var(--stRoomAdd);
+  }
+
+  .st-canvas.is-room-add-up :is(.rf-menu, .rf-name) {
+    bottom: calc(var(--stRoomAdd) + 60px);
+  }
+
+  .st-main .st-canvas.is-plan.is-room-add-up :is(.st-minimap, .st-keys) {
+    bottom: calc(var(--stRoomAdd) + 56px);
   }
 }
 
@@ -2897,8 +2929,8 @@
     max-height: calc(100% - var(--stUnderTools) - 194px);
   }
 
-  .st-main:not(.is-none) .st-canvas.is-plan.is-tools-wrapped {
-    height: 764px;
+  .st-canvas.is-tools-wrapped {
+    --stToolRow: 60px;
   }
 }
 

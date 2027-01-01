@@ -70,7 +70,7 @@ import { chairKey } from './seatingPills.ts';
 import { sayChosen, usePills, useRings } from './seatingRings.ts';
 import { footprintOf, itemName, placementOf } from './seatingItems.ts';
 import { hasProposed, proposedAt, proposedChairWord } from './autoSeat.ts';
-import { nameWidth } from './seatingCaption.ts';
+import { NAME_LINE, edgeName, nameWidth } from './seatingCaption.ts';
 import { type ChairState, chairStateOf, freeAt, initialsOf, takenAt } from './seatingGuests.ts';
 import { NoteTag, NotesButton, namedWithNotes, useBrokenAt, useNotes } from './SeatingNotes.tsx';
 import { WheelchairGlyph } from './roomFeatureGlyphs.tsx';
@@ -236,12 +236,16 @@ export function AddTable({
   ctx,
   floor,
   placing,
+  crowded,
+  onCrowded,
   onRow,
   onSeat,
 }: {
   ctx: PlanApi;
   floor: number;
   placing: boolean;
+  crowded: boolean;
+  onCrowded: (crowded: boolean) => void;
   onRow: () => Promise<void>;
   onSeat: () => Promise<void>;
 }) {
@@ -249,7 +253,6 @@ export function AddTable({
   const locale = currentLocale();
   const [menu, setMenu] = useState(false);
   const [folded, setFolded] = useState(false);
-  const [crowded, setCrowded] = useState(false);
   const [fromMenu, setFromMenu] = useState<'table' | 'other' | null>(null);
   const [wasPlacing, setWasPlacing] = useState(placing);
   const first = useRef<HTMLButtonElement>(null);
@@ -265,8 +268,8 @@ export function AddTable({
       box.parentElement?.querySelector<HTMLElement>('.st-zoom')?.getBoundingClientRect().width ?? 0;
 
     setFolded(unfolded.current + zoom + FLOAT_MARGINS > floor);
-    setCrowded(folded && box.getBoundingClientRect().width + zoom + FLOAT_MARGINS > floor);
-  }, [floor, folded, locale]);
+    onCrowded(folded && box.getBoundingClientRect().width + zoom + FLOAT_MARGINS > floor);
+  }, [floor, folded, locale, onCrowded]);
 
   useEffect(() => {
     if (menu) first.current?.focus();
@@ -779,6 +782,7 @@ export function OutWords({
   taken,
   seats,
   proposed = false,
+  within = Infinity,
 }: {
   x: number;
   y: number;
@@ -786,21 +790,27 @@ export function OutWords({
   taken: number;
   seats: number | null;
   proposed?: boolean;
+  /** The canvas's width, for a name that breaks at its edge; a name over a bar and a count never moves from them. */
+  within?: number;
 }) {
   const { t } = useTranslation();
+  const at = edgeName(name, x, within, nameWidth);
 
   return (
     <g aria-hidden="true">
       {proposed && <NameEdge x={x} y={y} name={name} />}
-      <text
-        className={proposed ? 'st-name is-proposed' : 'st-name'}
-        x={f(x)}
-        y={f(y)}
-        textAnchor="middle"
-        dominantBaseline="central"
-      >
-        {name}
-      </text>
+      {at.lines.map((line, index) => (
+        <text
+          key={index}
+          className={proposed ? 'st-name is-proposed' : 'st-name is-haloed'}
+          x={f(at.x)}
+          y={f(y + NAME_LINE * index)}
+          textAnchor="middle"
+          dominantBaseline="central"
+        >
+          {line}
+        </text>
+      ))}
       {seats != null && (
         <>
           <rect
@@ -820,7 +830,7 @@ export function OutWords({
             rx="2.5"
           />
           <text
-            className="st-of"
+            className="st-of is-haloed"
             x={f(x)}
             y={f(y + 25)}
             textAnchor="middle"

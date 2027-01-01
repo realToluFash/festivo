@@ -2343,7 +2343,7 @@ describe('The room to scale (sc-4007)', () => {
     signedIn();
     await onSeating({ 'GET /api/events/ev_1/seating-plan': () => seating(withTables(table())) });
 
-    await screen.findByRole('group', { name: 'Zoom 53%' });
+    await screen.findByRole('group', { name: 'Zoom 51%' });
     press('Zoom in');
     expect(percent()).toBe('75%');
     press('Zoom in', 3);
@@ -2355,7 +2355,7 @@ describe('The room to scale (sc-4007)', () => {
     );
 
     press('Fit the room');
-    expect(percent()).toBe('53%');
+    expect(percent()).toBe('51%');
     press('Zoom out', 5);
     expect(percent()).toBe('25%');
     expect(screen.getByRole('button', { name: 'Zoom out' }).getAttribute('aria-disabled')).toBe(
@@ -8744,8 +8744,147 @@ describe('the zoom bar at 40rem and under (sc-91971)', () => {
       'bottom: 188px;',
     );
     expect(cssRule('.st-main:not(.is-none) .st-canvas.is-plan', NARROW)).toContain(
-      'height: 704px;',
+      'height: calc(704px + var(--stToolRow, 0px) + var(--stAddStep, 0px));',
     );
+  });
+});
+
+describe('Add to the room beside the zoom bar (sc-224520)', () => {
+  beforeAll(standInPointerEvents);
+
+  const drawnAt = (room: () => number, add: () => number, zoomTall: number) => {
+    const resized: ResizeObserverCallback[] = [];
+
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: ResizeObserverCallback) {
+          resized.push(callback);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const measured = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        const [width, height] = this.classList.contains('rf-add')
+          ? [add(), 44]
+          : this.classList.contains('st-zoom')
+            ? [152, zoomTall]
+            : [0, 0];
+
+        return new DOMRect(0, 0, width, height);
+      });
+
+    return {
+      resize: () =>
+        act(() => {
+          for (const callback of resized)
+            callback(
+              [{ contentRect: { width: room(), height: 704 } } as ResizeObserverEntry],
+              {} as ResizeObserver,
+            );
+        }),
+      restore: () => {
+        measured.mockRestore();
+        vi.unstubAllGlobals();
+      },
+    };
+  };
+  const isUp = () => document.querySelector('.st-canvas.is-room-add-up') != null;
+
+  it('steps up while fewer than 12 px would stay between them, and back as the window widens and narrows', async () => {
+    signedIn();
+    let width = 369;
+    const drawn = drawnAt(
+      () => width,
+      () => 182,
+      98,
+    );
+
+    try {
+      await onSeating({ 'GET /api/events/ev_1/seating-plan': () => seating(withTables(table())) });
+      await screen.findByRole('button', { name: 'Add to the room' });
+      drawn.resize();
+      await waitFor(() => expect(isUp()).toBe(true));
+
+      width = 370;
+      drawn.resize();
+      await waitFor(() => expect(isUp()).toBe(false));
+
+      width = 343;
+      drawn.resize();
+      await waitFor(() => expect(isUp()).toBe(true));
+    } finally {
+      drawn.restore();
+    }
+  });
+
+  it('measures the label in the page’s language', async () => {
+    signedIn();
+    const drawn = drawnAt(
+      () => 370,
+      () => 10 * (document.querySelector('.rf-add')?.textContent?.length ?? 0) + 30,
+      98,
+    );
+
+    try {
+      await onSeating({ 'GET /api/events/ev_1/seating-plan': () => seating(withTables(table())) });
+      await screen.findByRole('button', { name: 'Add to the room' });
+      drawn.resize();
+      await waitFor(() => expect(isUp()).toBe(false));
+
+      await act(() => i18next.changeLanguage('fr'));
+      await screen.findByRole('button', { name: 'Ajouter à la salle' });
+      await waitFor(() => expect(isUp()).toBe(true));
+    } finally {
+      drawn.restore();
+      await act(() => i18next.changeLanguage('en'));
+    }
+  });
+
+  it('stays where it is beside a zoom bar on one row', async () => {
+    signedIn();
+    const drawn = drawnAt(
+      () => 343,
+      () => 182,
+      52,
+    );
+
+    try {
+      await onSeating({ 'GET /api/events/ev_1/seating-plan': () => seating(withTables(table())) });
+      await screen.findByRole('button', { name: 'Add to the room' });
+      drawn.resize();
+      await waitFor(() => expect(isUp()).toBe(false));
+    } finally {
+      drawn.restore();
+    }
+  });
+
+  it('gives focus back to the button on Escape from its menu, and on Escape or Cancel from Name the area', async () => {
+    signedIn();
+    await onSeating({ 'GET /api/events/ev_1/seating-plan': () => seating(withTables(table())) });
+    const pill = await screen.findByRole('button', { name: 'Add to the room' });
+    const nameArea = () => {
+      fireEvent.click(pill);
+      fireEvent.click(screen.getByRole('menuitem', { name: /^Area/u }));
+      return screen.getByRole('dialog', { name: 'Name the area' });
+    };
+
+    fireEvent.click(pill);
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(screen.queryByRole('menu', { name: 'Add to the room' })).toBeNull();
+    expect(document.activeElement).toBe(pill);
+
+    nameArea();
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Name the area' })).toBeNull();
+    expect(document.activeElement).toBe(pill);
+
+    fireEvent.click(within(nameArea()).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog', { name: 'Name the area' })).toBeNull();
+    expect(document.activeElement).toBe(pill);
   });
 });
 
