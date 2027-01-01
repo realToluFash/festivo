@@ -1,0 +1,324 @@
+/* sc-108: a budget draft and a cost answer in the assistant panel, and pending lines in the budget beside it. Colours are tokens. */
+
+.bx-status {
+  align-self: flex-start;
+  margin: 0;
+  padding: var(--spaceXxs) var(--spaceSm);
+  border-radius: var(--radiusPill);
+  background: var(--colorInset);
+  font: var(--typeSmallStrong);
+}
+
+.bx-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceMd);
+  padding: var(--spaceMd);
+  border: var(--borderCard);
+  border-radius: var(--radiusInset);
+  background: var(--colorCard);
+}
+
+.bx-card p,
+.bx-will p,
+.bx-row p,
+.bx-banner p {
+  margin: 0;
+}
+
+.bx-no-total,
+.bx-detail,
+.bx-meta {
+  color: var(--colorInkSecondary);
+  font: var(--typeSmall);
+}
+
+.bx-lines,
+.bx-used,
+.bx-rows,
+.bx-answer .bx-lines,
+.bx-answer .bx-used,
+.bx-answer .bx-left-out {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bx-line {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+  padding: var(--spaceMd);
+  border: 1.5px dashed var(--colorAttentionBorder);
+  border-radius: var(--radiusRow);
+}
+
+.bx-line.is-accepted,
+.bx-line.is-discarded {
+  border-style: solid;
+  border-color: var(--colorBorder);
+}
+
+.bx-line.is-discarded {
+  color: var(--colorInkSecondary);
+}
+
+.bx-line-top,
+.bx-row,
+.bx-used > li,
+.bx-category-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--spaceMd);
+}
+
+.bx-line-name,
+.bx-row-words {
+  min-width: 0;
+}
+
+.bx-name {
+  font: var(--typeBodyStrong);
+}
+
+.bx-rate {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.bx-rate-figure {
+  font: var(--typeTitleSection);
+}
+
+.bx-rate-unit {
+  color: var(--colorInkSecondary);
+  font: var(--typeSmall);
+}
+
+.bx-source,
+.bx-done,
+.bx-refused,
+.bx-unknown,
+.bx-headline,
+.bx-tag {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spaceSm);
+}
+
+.bx-ring {
+  flex: none;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  margin-top: 3px;
+  border: 2px solid var(--colorInkTertiary);
+  border-radius: var(--radiusPill);
+}
+
+.bx-ring.is-guess {
+  border: 2px dashed var(--colorAttentionText);
+}
+
+.bx-ring.is-unknown {
+  border: 2px dashed var(--colorInkTertiary);
+}
+
+.bx-source-words {
+  font: var(--typeSmallStrong);
+}
+
+.bx-source-words.is-guess,
+.bx-refused {
+  color: var(--colorAttentionText);
+}
+
+.bx-line-acts,
+.bx-card-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceSm);
+}
+
+.bx-small {
+  height: 36px;
+  padding: 0 var(--spaceMd);
+}
+
+.bx-done {
+  align-items: center;
+  color: var(--colorInk);
+  font: var(--typeSmallStrong);
+}
+
+.bx-done.is-quiet {
+  color: var(--colorInkSecondary);
+}
+
+.bx-answer .bx-left-out {
+  color: var(--colorInkSecondary);
+  font: var(--typeSmall);
+}
+
+.bx-stale {
+  display: flex;
+  gap: var(--spaceSm);
+  padding: var(--spaceMd);
+  border: 1px solid var(--colorAttentionBorder);
+  border-radius: var(--radiusInset);
+  background: var(--colorAttentionTint);
+  font: var(--typeSmallStrong);
+}
+
+.bx-again {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spaceXs);
+}
+
+.bx-collapsed {
+  margin: 0;
+  color: var(--colorInkSecondary);
+}
+
+.bx-headline-figure {
+  font: var(--typeTitleSection);
+}
+
+.bx-up {
+  color: var(--colorInkSecondary);
+  font: var(--typeSmall);
+  line-height: 28px;
+}
+
+.bx-label {
+  color: var(--colorInkSecondary);
+  font: var(--typeSmallStrong);
+}
+
+.bx-delta,
+.bx-amount {
+  flex: none;
+  font: var(--typeBodyStrong);
+  font-variant-numeric: tabular-nums;
+}
+
+.bx-amount.is-not {
+  color: var(--colorAttentionText);
+  font: var(--typeSmallStrong);
+}
+
+.bx-unknown {
+  flex: none;
+  align-items: center;
+  font: var(--typeSmallStrong);
+}
+
+.bx-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spaceXs);
+  margin-bottom: var(--spaceSm);
+}
+
+.bx-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceXs);
+  min-height: 32px;
+  padding: 0 var(--spaceMd);
+  border-radius: var(--radiusPill);
+  background: var(--colorCard);
+  box-shadow: inset 0 0 0 1.5px var(--colorControlBorder);
+  color: var(--colorInk);
+  font: var(--typeSmallStrong);
+}
+
+.bx-chip:disabled {
+  background: var(--colorNeutralFill);
+  box-shadow: none;
+  color: var(--colorInkSecondary);
+  cursor: not-allowed;
+}
+
+.bx-chip:hover:enabled {
+  background: var(--colorInset);
+}
+
+.bx-price {
+  margin: var(--spaceSm) 0 0;
+  color: var(--colorInkSecondary);
+  font: var(--typeSmall);
+}
+
+.bx-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceMd);
+  margin-bottom: var(--spaceLg);
+  padding: var(--spaceMd) var(--spaceLg);
+  border: 1.5px dashed var(--colorAttentionBorder);
+  border-radius: var(--radiusInset);
+  background: var(--colorAttentionTint);
+}
+
+.bx-banner > p {
+  flex: 1;
+  min-width: 200px;
+  font: var(--typeSmallStrong);
+}
+
+.bx-will {
+  margin-bottom: var(--spaceLg);
+  padding: var(--spaceLg);
+  border-radius: var(--radiusInset);
+  background: var(--colorInset);
+}
+
+.bx-will-figure {
+  font: var(--typeDisplay);
+  letter-spacing: var(--typeDisplayTracking);
+}
+
+.bx-empty {
+  color: var(--colorInkSecondary);
+}
+
+.bx-category {
+  margin-bottom: var(--spaceLg);
+}
+
+.bx-category-head {
+  margin: 0 0 var(--spaceSm);
+  font: var(--typeTitleSection);
+}
+
+.bx-row {
+  padding: var(--spaceMd);
+  border: var(--borderCard);
+  border-radius: var(--radiusRow);
+}
+
+.bx-row.is-pending {
+  border: 1.5px dashed var(--colorAttentionBorder);
+}
+
+.bx-tag {
+  align-items: center;
+  margin-top: var(--spaceXxs);
+  color: var(--colorInkSecondary);
+  font: var(--typeSmallStrong);
+}
+
+.bx-tag.is-pending {
+  color: var(--colorAttentionText);
+}

@@ -1,0 +1,49 @@
+# sc-200735: N cold launches straight to ROUTE on a landscape iPad; Assistant is tapped once, the moment it is there. Each launch logs HIT or MISS and is shot; the flow always fails at its end, so the harness keeps the log with each tap's coordinates. Needs a signed-in iPad, ROUTE, K and N.
+appId: host.exp.Exponent
+---
+- evalScript: ${output.n = 0; output.hit = 0; output.miss = 0; output.none = 0}
+- repeat:
+    times: ${N}
+    commands:
+      - evalScript: ${output.n = output.n + 1; output.got = 'none'}
+      - stopApp
+      - setOrientation: LANDSCAPE_LEFT
+      # Expo Go drops the route of a link that launches it, so the relaunch lands on Today first.
+      - openLink: ${METRO_URL}
+      - extendedWaitUntil:
+          visible:
+            id: 'home\.openSettings|frame\.bell'
+          timeout: 45000
+          optional: true
+      - openLink: ${METRO_URL}/--/${ROUTE}
+      - extendedWaitUntil:
+          visible:
+            id: assistant.button
+            enabled: true
+          timeout: 45000
+          optional: true
+      - runFlow:
+          when:
+            visible:
+              id: assistant.button
+          commands:
+            - tapOn:
+                id: assistant.button
+            - evalScript: ${output.got = 'miss'}
+      - extendedWaitUntil:
+          visible:
+            id: assistant.close
+          timeout: 4000
+          optional: true
+      - waitForAnimationToEnd:
+          timeout: 2000
+      - takeScreenshot: ${K + '-' + output.n}
+      - runFlow:
+          when:
+            visible:
+              id: assistant.close
+          commands:
+            - evalScript: ${output.got = 'hit'}
+      - evalScript: ${output[output.got] = output[output.got] + 1; console.log('TRIAL ' + K + ' ' + output.n + ' ' + output.got + ' ' + new Date().toISOString())}
+- evalScript: ${console.log('TOTAL ' + K + ' hit=' + output.hit + ' miss=' + output.miss + ' none=' + output.none)}
+- assertTrue: ${output.hit == 'always fails, to keep the log'}

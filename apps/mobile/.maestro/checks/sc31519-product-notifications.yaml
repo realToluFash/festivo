@@ -1,0 +1,11 @@
+# sc-31519 regression: the product's Notification settings (signed in) still read 21:00 and 08:00. Takes TAG.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/notifications
+- waitForAnimationToEnd: { timeout: 6000 }
+- runFlow: ../developer-menu-close.yaml
+- scrollUntilVisible: { element: '.*21:00.*', direction: DOWN, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: '.*21:00.*08:00.*'
+- assertNotVisible: '.*\d\s?(AM|PM|a\.m\.|p\.m\.).*'
+- takeScreenshot: product-notifications-${TAG}

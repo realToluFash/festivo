@@ -1,0 +1,56 @@
+# sc-183559 (qa6): the mobile Messages demo on an iPad, keys up in newCancelledInFollowUp and newCancelledInNew: one tap on the Cancelled row, one tap on a regular row. ORIENT, LAYOUT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runFlow:
+    file: _qa6-sc183559-demo-state.yaml
+    env:
+      STATE: newCancelledInFollowUp
+- assertVisible: 'Band call at five.*'
+- takeScreenshot: fu-keysup-before-${LAYOUT}-demo
+- tapOn: 'Band call at five.*'
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.subject
+    text: 'Band call at five.*'
+- assertVisible: '(?i)(shift|delete)'
+- takeScreenshot: fu-cancelled-onetap-${LAYOUT}-demo
+- inputText: X
+- assertVisible:
+    id: messages.body
+    text: '.*garden\.X'
+- takeScreenshot: fu-cancelled-typed-${LAYOUT}-demo
+- runFlow:
+    file: _qa6-sc183559-demo-state.yaml
+    env:
+      STATE: newCancelledInFollowUp
+- tapOn: 'Dinner starts at seven.*'
+- waitForAnimationToEnd
+- assertNotVisible: '(?i)(shift|delete)'
+- takeScreenshot: fu-regular-onetap-${LAYOUT}-demo
+- runFlow:
+    file: _qa6-sc183559-demo-state.yaml
+    env:
+      STATE: newCancelledInNew
+- assertVisible: 'Band call at five.*'
+- takeScreenshot: new-keysup-before-${LAYOUT}-demo
+- tapOn: 'Band call at five.*'
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.subject
+    text: 'Band call at five.*'
+- assertVisible: '(?i)(shift|delete)'
+- takeScreenshot: new-cancelled-onetap-${LAYOUT}-demo
+- inputText: X
+- assertVisible:
+    id: messages.body
+    text: '.*garden\.X'
+- takeScreenshot: new-cancelled-typed-${LAYOUT}-demo
+- runFlow:
+    file: _qa6-sc183559-demo-state.yaml
+    env:
+      STATE: newCancelledInNew
+- tapOn: 'Dinner starts at seven.*'
+- waitForAnimationToEnd
+- assertNotVisible: '(?i)(shift|delete)'
+- takeScreenshot: new-regular-onetap-${LAYOUT}-demo

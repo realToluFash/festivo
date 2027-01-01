@@ -1,0 +1,25 @@
+# sc-158854: A few details on the iPad turned to LANDSCAPE_LEFT, Cuba chosen and Save and continue pressed, left on screen with the line, for the landscape pair. No hideKeyboard after the name: in landscape it presses return, which submits the form on the device's country. Needs ${LAYOUT}.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'completeProfile.organisation' }, timeout: 60000 }
+- takeScreenshot: details-${LAYOUT}-opened
+- tapOn: { id: 'completeProfile.organisation' }
+- inputText: 'QA Details'
+- tapOn: { id: 'completeProfile.country' }
+- extendedWaitUntil: { visible: { id: 'completeProfile.country.search' }, timeout: 15000 }
+- tapOn: { id: 'completeProfile.country.search' }
+- inputText: 'Cuba'
+- extendedWaitUntil: { visible: { id: 'completeProfile.country.CU' }, timeout: 15000 }
+- extendedWaitUntil: { visible: { id: 'completeProfile.country.CU' }, timeout: 15000 }
+- takeScreenshot: details-${LAYOUT}-search-cuba
+- tapOn: { id: 'completeProfile.country.CU' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'completeProfile.save' }, timeout: 15000 }
+- takeScreenshot: details-${LAYOUT}-cu-picked
+- tapOn: { id: 'completeProfile.save' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'completeProfile.save' }, timeout: 15000 }
+- assertVisible: 'QA Details'
+- takeScreenshot: details-${LAYOUT}-cu-saved-product

@@ -1,0 +1,26 @@
+# sc-59384: on ${EVENT_ID}'s tray in hand, tap Bring after on plate ${PLATE}'s run-out Chicken, take plate ${EMPTY} (nothing else on it) off the tray, then Check the tray: it passes with Bring after on a run-out item. L names the layout. Needs ${METRO_URL}, ${EVENT_ID}, ${PLATE}, ${EMPTY}, ${L}, ${ORIENT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}/floor?tab=service
+- extendedWaitUntil: { visible: { id: 'service.tab.next' }, timeout: 30000 }
+- tapOn: { id: 'service.tab.next' }
+- scrollUntilVisible:
+    { element: { id: 'next.bringAfter.${PLATE}.chicken' }, timeout: 30000, centerElement: true }
+- tapOn: { id: 'next.bringAfter.${PLATE}.chicken' }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'next.*' }, timeout: 5000 }
+- takeScreenshot: tray-${L}-runOutBringAfter-tapped-product
+- scrollUntilVisible:
+    { element: { id: 'next.takeOff.${EMPTY}.chicken' }, timeout: 30000, centerElement: true }
+- tapOn: { id: 'next.takeOff.${EMPTY}.chicken' }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'next.*' }, timeout: 5000 }
+- takeScreenshot: tray-${L}-runOutBringAfter-takenOff-product
+- scrollUntilVisible: { element: { id: 'next.check' }, timeout: 30000, centerElement: true }
+- tapOn: { id: 'next.check' }
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil: { visible: { id: 'next.take|next.*' }, timeout: 10000 }
+- scrollUntilVisible: { element: { id: 'next.inHand' }, direction: UP, timeout: 30000 }
+- extendedWaitUntil: { visible: { id: 'next.inHand' }, timeout: 5000 }
+- takeScreenshot: tray-${L}-runOutBringAfter-product

@@ -1,0 +1,13 @@
+# sc-116514 helper, not a check: run alone with STEPS=4 (a batch has no STEPS); the tap at 200,481 that finishes the AC bullet is made by hand. Keys up on Event name, then the form swiped up in fixed steps, left there to read where Arrival note sits.
+appId: host.exp.Exponent
+---
+- runFlow: sc116514/open.yaml
+- tapOn: { id: 'eventForm.name' }
+- waitForAnimationToEnd
+- repeat:
+    times: ${STEPS}
+    commands:
+      - swipe: { start: '50%,50%', end: '50%,20%', duration: 800 }
+      - waitForAnimationToEnd
+- swipe: { start: '50%,50%', end: '50%,29%', duration: 1200 }
+- waitForAnimationToEnd

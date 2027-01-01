@@ -1,0 +1,60 @@
+# sc-173226 on an Android release build, signed in or out: signs out if needed from Settings, types EMAIL on Sign in, taps Continue to the provider, signs in as WHO on the stack's provider in the Custom Tab, and screenshots where the app lands.
+appId: com.soirely.app
+---
+- runFlow:
+    when:
+      notVisible:
+        id: '(welcome\.email|signIn\.email)'
+    commands:
+      - openLink: soirely://settings
+      - extendedWaitUntil:
+          visible:
+            id: 'settings\..*'
+          timeout: 20000
+      - runFlow: settings-sign-out-tap.yaml
+- extendedWaitUntil:
+    visible:
+      id: '(welcome\.email|signIn\.email)'
+    timeout: 30000
+- runFlow:
+    when:
+      visible:
+        id: 'welcome.email'
+    commands:
+      - tapOn:
+          id: 'welcome.email'
+- extendedWaitUntil:
+    visible:
+      id: 'signIn.email'
+    timeout: 20000
+- tapOn:
+    id: 'signIn.email'
+- eraseText: 120
+- inputText: ${EMAIL}
+- hideKeyboard
+- tapOn:
+    id: 'signIn.password'
+- extendedWaitUntil:
+    visible:
+      id: 'signIn.sso.continue'
+    timeout: 15000
+- takeScreenshot: a-handoff
+- tapOn:
+    id: 'signIn.sso.continue'
+- extendedWaitUntil:
+    visible: '.*signed in as.*'
+    timeout: 20000
+- tapOn:
+    point: 50%,70%
+- tapOn:
+    point: 70%,16%
+- eraseText: 80
+- inputText: ${WHO}
+- takeScreenshot: b-typed
+- pressKey: Enter
+- extendedWaitUntil:
+    visible:
+      id: '(home\.openSettings|signIn\..*)'
+    timeout: 40000
+- waitForAnimationToEnd
+- takeScreenshot: c-landed

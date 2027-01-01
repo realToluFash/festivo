@@ -1,0 +1,32 @@
+# sc-201615: the mobile step with a number no code can reach, then Use a different number after WhatsApp fails.
+# Starts signed in on /phone?from=onboarding, on an API with PHONE_CODES_SMS_CLOSED_COUNTRIES=US,NG and a WhatsApp
+# sender that fails for FAILS (a Nigerian mobile, national digits). Layout L names the screenshots.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/phone?from=onboarding
+- extendedWaitUntil: { visible: { id: 'phone.number' }, timeout: 30000 }
+- tapOn: { id: 'phone.country' }
+- tapOn: { id: 'phone.country.search' }
+- inputText: 'United States'
+- tapOn: { id: 'phone.country.US' }
+- tapOn: { id: 'phone.number' }
+- inputText: '2025550148'
+- tapOn: { id: 'phone.send' }
+- extendedWaitUntil: { visible: { id: 'phone.carryOn' }, timeout: 20000 }
+- assertVisible: { id: 'phone.number' }
+- takeScreenshot: no-text-${L}-refused-keys-up
+- tapOn: { id: 'phone.country' }
+- tapOn: { id: 'phone.country.search' }
+- inputText: 'Nigeria'
+- tapOn: { id: 'phone.country.NG' }
+- assertNotVisible: { id: 'phone.carryOn' }
+- tapOn: { id: 'phone.number' }
+- eraseText: 20
+- inputText: ${FAILS}
+- tapOn: { id: 'phone.send' }
+- extendedWaitUntil: { visible: { id: 'verifyPhone.useAnother' }, timeout: 40000 }
+- assertNotVisible: { id: 'verifyPhone.textInstead' }
+- takeScreenshot: no-text-${L}-whatsapp-failed
+- tapOn: { id: 'verifyPhone.useAnother' }
+- extendedWaitUntil: { visible: { id: 'phone.number' }, timeout: 20000 }
+- takeScreenshot: no-text-${L}-number-to-edit
