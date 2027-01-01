@@ -448,7 +448,11 @@ function EventMain({
           <AssistantButton />
         </div>
       )}
-      <section className={`ev-card today-cover is-${cover}`} aria-labelledby="no-org-event">
+      <section
+        className={`ev-card no-org-card today-cover is-${cover}`}
+        aria-labelledby="no-org-event"
+      >
+        <span className="ev-scrim" aria-hidden="true" />
         {PIECES.map((piece) => (
           <span key={piece} className={`desk-piece p${piece}`} aria-hidden="true" />
         ))}

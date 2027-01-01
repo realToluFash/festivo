@@ -433,6 +433,17 @@
   overscroll-behavior: contain;
 }
 
+.no-org-card {
+  container: no-org-card / inline-size;
+}
+
+/* sc-77292's rule: no confetti on a card under 560 px, where it would sit behind the words. */
+@container no-org-card (width < 560px) {
+  .no-org-card > .desk-piece {
+    display: none;
+  }
+}
+
 .no-org-lead {
   display: flex;
   flex: none;
