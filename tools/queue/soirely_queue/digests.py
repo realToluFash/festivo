@@ -102,6 +102,23 @@ def tester(p, db, stories):
         p.add("", "Next:", f"  {SQ} {p.role} claim sc-{pick['id']}")
 
 
+DESIGN_STEPS = (
+    ("Demo Failed", "answer the design lead's findings in the demo, then send it back to review"),
+    ("Design Failed", "answer the design lead's findings on the board, then send it back"),
+    ("Design Passed", "build the demo, or move it to Ready For Dev when it has none to build"),
+    ("In Demo", "being built: finish it, then send it to Demo Review"),
+    ("In Design", "being drawn: finish it, then send it to Design Review"),
+    (R.DEMO_PASSED, "sq moves it to Ready For Dev once every pull request on its Demo: line has "
+                    "merged; one that stays needs its Demo: line put right"),
+)
+
+
+def design_lead(p, db, stories):
+    waiting = sorted([s for s in stories if s["state"] in R.ROLES[p.role]["queue"]],
+                     key=lambda s: s["moved_at"] or "")
+    p.add(f"Waiting for your review ({len(waiting)}), longest first:", *[line(s) for s in waiting])
+
+
 def designer(p, db, stories):
     failed = [s for s in ordered(W.queued(p.role, stories, prs=store.prs(db)))
               if s["state"] == "Failed QA"]
@@ -110,7 +127,12 @@ def designer(p, db, stories):
               "merges pm moves it to Ready For QA:", *[line(s) for s in failed], "")
     waiting = [s for s in ordered(stories) if s["state"] == "Needs Design"
                and "translation" not in s["labels"]]
-    p.add(f"Needs Design ({len(waiting)}): draw each, link it, then move it to Ready For Dev:")
+    for state, step in DESIGN_STEPS:
+        held = [s for s in ordered(stories) if s["state"] == state
+                and "translation" not in s["labels"]]
+        if held:
+            p.add(f"{state} ({len(held)}): {step}:", *[line(s) for s in held], "")
+    p.add(f"Needs Design ({len(waiting)}): move one to In Design and draw it:")
     p.add(*[line(s) for s in waiting])
     candidates = [s for s in ordered(stories) if s["state"] in ("To Do", "Backlog")
                   and "translation" not in s["labels"]
@@ -222,7 +244,7 @@ LEGAL_WORDS = ("terms", "privacy", "consent", "gdpr", "ndpa", "dpa", "dpia", "co
                "data export", "delete their account", "minimum age", "wallet", "app store")
 MARKETING_WORDS = ("marketing", "pricing page", "front page", "landing", "launch", "listing",
                    "app store", "play store", "founding", "seo", "social", "press")
-BEFORE_BUILD = ("To Do", "Needs Design", "Ready For Dev")
+BEFORE_BUILD = ("To Do", "Needs Design", *R.IN_DESIGN, "Ready For Dev")
 
 
 def mentions(story, words):
@@ -314,7 +336,8 @@ def ops_pick(p, db, stories):
               "leaves your queue rather than coming back each pick.")
 
 
-DIGESTS = {"pm": product_manager, "ux": designer, "bm": business_manager, "cd": creative,
+DIGESTS = {"pm": product_manager, "ux": designer, "uxr": design_lead,
+           "bm": business_manager, "cd": creative,
            "legal": counsel, "mkt": marketing, "studio": marketing,
            "ops": ops, **{d: developer for d in R.DEVS}, **{t: tester for t in R.TESTERS},
            **{lang: linguist for lang in R.LINGUISTS}}
