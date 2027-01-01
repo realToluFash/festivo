@@ -73,10 +73,12 @@ export function typedOf(form: Recovery['form']): NewTyped {
 /** What the tab remembers between the demo's pages, in memory only. */
 let typed: NewTyped | null = null;
 let active = false;
+let settled = false;
 
 export const kept = {
   typed: () => typed,
   active: () => active,
+  settled: () => settled,
   keep: (form: NewTyped) => {
     typed = form;
   },
@@ -86,8 +88,14 @@ export const kept = {
   paid: () => {
     active = true;
   },
+  /** The contract's invoice is paid, so its row reads Paid too. A plan paid for leaves it Due. */
+  settle: () => {
+    active = true;
+    settled = true;
+  },
   forget: () => {
     typed = null;
     active = false;
+    settled = false;
   },
 };

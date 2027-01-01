@@ -81,14 +81,17 @@ export function PlanBillingA({
   const w = A_WORDS[lang];
   const navigate = useNavigate();
   const locale = useMemo(() => formattingLocale(lang, navigator.language), [lang]);
-  const [sample, setSample] = useState(() => sampleOf(state));
+  const ended = isEnded(state);
+  const [settled] = useState(() => ended && kept.settled());
+  const [sample, setSample] = useState<Sample>(() =>
+    settled ? { ...sampleOf(state), standing: 'active' } : sampleOf(state),
+  );
   const [page, setPage] = useState(sample.page);
   const [failed, setFailed] = useState<readonly CardKey[]>(sample.failed);
   const [refreshing, setRefreshing] = useState(false);
   const [notOpened, setNotOpened] = useState(false);
   const [params] = useSearchParams();
   const { key: arrival } = useLocation();
-  const ended = isEnded(state);
   const copy = legalLang(params.get('lang') ?? '');
   const usageHead = useRef<HTMLHeadingElement>(null);
   const timer = useRef<number | undefined>(undefined);
@@ -383,6 +386,7 @@ export function PlanBillingA({
                 manages={manages}
                 tell={tell}
                 onTaxId={setTaxId}
+                settled={settled}
               />
             )}
           </>

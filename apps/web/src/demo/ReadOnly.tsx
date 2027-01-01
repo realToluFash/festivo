@@ -184,6 +184,7 @@ function ReadOnlyPage({
     setNotOpened(null);
     setOpen(null);
     setLeaving(true);
+    if (recovery != null) kept.settle();
     timer.current = window.setTimeout(() => {
       setLeaving(false);
       setStatus('paid');
@@ -246,7 +247,9 @@ function ReadOnlyPage({
                   : 'no billing permission'}
             </strong>
             . The provider and the server are stood in for.{' '}
-            <Link to="/demo#demo-page-37">All the states</Link>
+            <Link to="/demo#demo-page-37" onClick={kept.forget}>
+              All the states
+            </Link>
           </p>
           {owes(status) && (
             <button type="button" className="desk-text" onClick={pay}>

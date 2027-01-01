@@ -24,6 +24,7 @@ import {
   invoiceDate,
   taxCountries,
   taxNameOf,
+  settledFrom,
   tiStartOf,
 } from './taxInvoices.ts';
 import './billing.css';
@@ -44,6 +45,7 @@ export function TaxInvoices({
   manages,
   tell,
   onTaxId,
+  settled = false,
 }: {
   state: TiState;
   lang: Lang;
@@ -52,9 +54,11 @@ export function TaxInvoices({
   tell: Tell;
   /** Whether the account holds a tax ID, so Compare plans prices for the same buyer as this card. */
   onTaxId?: (held: boolean) => void;
+  /** sc-222725: what was due when the page before took the payment. */
+  settled?: boolean;
 }) {
   const w = tiWords(lang);
-  const [start] = useState(() => tiStartOf(state));
+  const [start] = useState(() => (settled ? settledFrom(tiStartOf(state)) : tiStartOf(state)));
   const [loaded, setLoaded] = useState(start.loaded);
   const [refreshing, setRefreshing] = useState(false);
   const timer = useRef<number | undefined>(undefined);
