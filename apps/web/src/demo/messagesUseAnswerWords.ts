@@ -11,8 +11,10 @@ interface Words {
   added: string;
 }
 
+type Language = 'en' | 'es' | 'fr' | 'pt';
+
 /** l10n's settled lines (sc-224699), read by `?locale=`; the developer moves them into the catalogue. */
-const WORDS: Record<ReturnType<typeof narrowLocale>, Words> = {
+const WORDS: Record<Language, Words> = {
   en: {
     use: 'Use an answer',
     loading: 'Loading published answers…',
@@ -56,15 +58,13 @@ const NUMBERS = { en: 'en-GB', es: 'es-ES', fr: 'fr-FR', pt: 'pt-PT' } as const;
 export function useAnswerWords() {
   const [params] = useSearchParams();
   const { t } = useTranslation();
-  const lang = narrowLocale(params.get('locale') ?? 'en');
+  const lang = narrowLocale(params.get('locale') ?? 'en') as Language;
   const { over, ...words } = WORDS[lang];
 
   return {
     ...words,
     lang,
-    over: over(
-      new Intl.NumberFormat(NUMBERS[lang], { useGrouping: 'always' }).format(MESSAGE_MAXIMUM),
-    ),
+    over: over(new Intl.NumberFormat(NUMBERS[lang]).format(MESSAGE_MAXIMUM)),
     tryAgain: t('eventMessages.tryAgain', { lng: lang }),
   };
 }

@@ -6,6 +6,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -19,8 +20,15 @@ import {
   type ViewInstance,
 } from 'react-native';
 
+import { useLocalSearchParams } from 'expo-router';
+
 import { ReadOutAlertLine } from '../../components/AlertLine.tsx';
-import { FieldError, TextField, type TextFieldProps } from '../../components/Field.tsx';
+import {
+  FieldError,
+  TextField,
+  type TextFieldProps,
+  focusChecked,
+} from '../../components/Field.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { Text } from '../../components/Text.tsx';
 import { MiniTo, ToChip } from '../../components/messages/ComposerAudience.tsx';
@@ -28,6 +36,8 @@ import { MeasuredWords } from '../../components/Title.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { Pill } from '../../components/SettingsParts.tsx';
 import { TextAction } from '../../components/Summary.tsx';
+import { SETTLED_MS } from '../../components/Screen.tsx';
+import { useShell } from '../../components/settingsShell.ts';
 import { DeliveryMark, MessageGlyph } from './MessageMarks.tsx';
 import {
   type Draft,
@@ -44,6 +54,16 @@ import { formatCount, piecesOf } from './MessagesSample.ts';
 import { fieldHint, typedBraces } from './PreviewModel.ts';
 import { PW } from './PreviewWords.ts';
 import { keepWhole, outsideToken, tokenText } from './TokenText.ts';
+import {
+  ANSWER_SENDS_MS,
+  FIELD_MOST,
+  type UseAnswerState,
+  fieldMostWithNote,
+  opensPicker,
+} from './UseAnswer.ts';
+import { AnswerNote, UseAnswer } from './UseAnswerParts.tsx';
+import { useAnswerPicker } from './useAnswerPicker.ts';
+import { answerWordsIn } from './UseAnswerWords.ts';
 import { ChannelReach, InsteadLine, SmsNames } from './WhatsAppParts.tsx';
 import { CHANNEL_IN_LINE, CHANNEL_WORD, type ChannelKey, W, say } from './MessagesWords.ts';
 
@@ -550,6 +570,9 @@ export type AnswerLinesProps = {
 /** True where the transcript draws the answer's lines, so the answer box leaves them out (sc-190829). */
 export const AnswerLinesInStream = createContext(false);
 
+/** What the keys leave for a guest's transcript and composer together; null with the keys down (sc-224271). */
+export const AnswerRoom = createContext<number | null>(null);
+
 export function AnswerLines({
   name,
   channel,
@@ -643,11 +666,16 @@ export function AnswerBox({
   autoFocus = false,
   reason = null,
   fieldRef,
+  useAnswer = null,
+  starts = false,
   onChange,
   onSend,
   ...lines
 }: AnswerLinesProps & {
   value: string;
+  /** sc-224271: the state of Use an answer, and whether this is the conversation it opens in. */
+  useAnswer?: UseAnswerState | null | undefined;
+  starts?: boolean;
   autoFocus?: boolean;
   reason?: string | null | undefined;
   fieldRef?: RefObject<TextInputInstance | null>;
@@ -655,33 +683,107 @@ export function AnswerBox({
   onSend: () => void;
 }) {
   const closed = reason != null;
-  const on = !closed && value.trim() !== '';
+  const [sending, setSending] = useState(starts && useAnswer === 'useAnswerSending');
+  const on = !closed && !sending && value.trim() !== '';
   const [focused, setFocused] = useState(false);
   const inStream = useContext(AnswerLinesInStream);
+  const room = useContext(AnswerRoom);
+  const { layout } = useShell();
+  const words = answerWordsIn(useLocalSearchParams<{ lang?: string }>().lang);
+  const own = useRef<TextInputInstance>(null);
+  const field = fieldRef ?? own;
+  const button = useRef<ViewInstance>(null);
+  const use = useAnswerPicker({
+    state: useAnswer,
+    starts,
+    phone: layout === 'phone',
+    words,
+    text: value,
+    field,
+    button,
+    onText: onChange,
+  });
+  const [tall, setTall] = useState({ box: 0, field: 0 });
+  const fieldMost =
+    use.note === 'over'
+      ? fieldMostWithNote({ layout, lang: words.lang, room, around: tall.box - tall.field })
+      : FIELD_MOST;
+  const [pressed, setPressed] = useState(0);
+  const sent = useEffectEvent(onSend);
+  const toEnd = useEffectEvent(() => field.current?.setSelection(value.length, value.length));
+  const typesAtOpen = useEffectEvent(
+    () => starts && useAnswer != null && !sending && value !== '' && !opensPicker(useAnswer),
+  );
+
+  useEffect(() => {
+    const later = typesAtOpen()
+      ? setTimeout(() => {
+          focusChecked(field);
+          toEnd();
+        }, SETTLED_MS)
+      : undefined;
+
+    return () => clearTimeout(later);
+  }, [field]);
+  useEffect(() => {
+    if (pressed === 0) return undefined;
+    const answered = setTimeout(() => {
+      setSending(false);
+      sent();
+    }, ANSWER_SENDS_MS);
+
+    return () => clearTimeout(answered);
+  }, [pressed]);
+
+  const send = () => {
+    use.typed();
+    if (useAnswer == null) {
+      onSend();
+      return;
+    }
+    setSending(true);
+    setPressed((now) => now + 1);
+  };
 
   return (
-    <View style={styles.answer}>
+    <View
+      style={styles.answer}
+      onLayout={(event) => {
+        const box = event.nativeEvent.layout.height;
+        setTall((now) => (now.box === box ? now : { ...now, box }));
+      }}
+    >
       {closed ? <WhyNot words={reason} /> : inStream ? null : <AnswerLines {...lines} />}
+      <AnswerNote use={use} />
+      {use.offered && !closed && !sending && <UseAnswer use={use} field={field} button={button} />}
       <View style={styles.answerRow}>
         <TextField
-          ref={fieldRef}
+          ref={field}
           value={value}
-          onChangeText={onChange}
+          onChangeText={(text) => {
+            onChange(text);
+            use.typed();
+          }}
+          onLayout={(event) => {
+            const high = event.nativeEvent.layout.height;
+            setTall((now) => (now.field === high ? now : { ...now, field: high }));
+          }}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           placeholder={W.writeYourAnswer}
           multiline
           editable={!closed}
+          {...(sending ? { readOnly: true } : {})}
           autoFocus={autoFocus && !closed}
           autoCorrect
           spellCheck
           autoCapitalize="sentences"
-          style={[styles.answerField, focused && styles.answerFieldOn]}
+          style={[styles.answerField, { maxHeight: fieldMost }, focused && styles.answerFieldOn]}
           accessibilityLabel={closed ? `${W.writeYourAnswer}, ${reason}` : W.writeYourAnswer}
-          accessibilityState={{ disabled: closed }}
+          accessibilityState={{ disabled: closed || sending, busy: sending }}
           testID="messages.answer"
         />
-        <SendButton on={on} onPress={onSend} why={reason} testID="messages.answer.send" />
+        <SendButton on={on} onPress={send} why={reason} testID="messages.answer.send" />
       </View>
     </View>
   );
@@ -919,7 +1021,6 @@ const styles = StyleSheet.create({
   answerField: {
     flex: 1,
     minHeight: tokens.sizeHit,
-    maxHeight: 140,
     paddingHorizontal: 14,
     paddingVertical: tokens.spaceMd,
     borderRadius: 22,

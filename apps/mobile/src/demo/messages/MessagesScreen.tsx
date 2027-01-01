@@ -66,7 +66,7 @@ import {
   useAnchorFollowsTurn,
 } from '../../components/Summary.tsx';
 import { DemoOnly } from '../../steps/Lines.tsx';
-import { AnswerLinesInStream, MiniComposer, SendBeside } from './Composers.tsx';
+import { AnswerLinesInStream, AnswerRoom, MiniComposer, SendBeside } from './Composers.tsx';
 import { PhoneBar } from '../../components/messages/PhoneBar.tsx';
 import { Pushed } from '../../components/messages/Pushed.tsx';
 import {
@@ -190,6 +190,9 @@ const LANDS_AFTER_MS = 4000;
 
 /** The room under a tablet's pane, as in the product. On its side the panel already stops above the home bar; upright the pane clears it too. */
 const PANE_FOOT = 22;
+
+const PHONE_FOOT_PAD = tokens.spaceMd * 2 + 1;
+const PANE_FOOT_PAD = 14;
 
 function reachedTitle(m: Messages, of: ReachedOf): string {
   if (of === 'before') return beforeSentOf(m.autoBefore ?? 'emailOnly').title;
@@ -1806,30 +1809,42 @@ function PhoneConversation({
     };
   }, [sideways, sendOnPage, reduced, toHeadRef, refusedRef]);
 
+  // D5 (sc-224271): with the keys up, the name stays over the one scroll; the address and Mark as done go with it.
+  const namePinned =
+    whole && keysUp && !phoneOnItsSide({ phone: true, width, height }) && parts.rightBelow === true;
+  const line =
+    parts.line == null ? null : (
+      <Text size={14} weight="semibold" wholeLines={1.4} style={styles.secondary}>
+        {parts.line}
+      </Text>
+    );
+  const [pageHeight, setPageHeight] = useState(0);
+  const nameBar = (
+    <PhoneBar
+      title={parts.title}
+      onBack={onBack}
+      backLabel={backLabel}
+      headRef={headRef}
+      startTitle={open.kind === 'guest'}
+      wrapTitle={open.kind === 'guest'}
+      testID="messages.conversation.back"
+      action={parts.rightBelow === true ? undefined : parts.right}
+      detailActions={parts.rightBelow === true && !namePinned ? parts.right : undefined}
+      below={band}
+      onBottom={barScrolls ? scrollsAway : onNavBottom}
+      detail={headFixed ? parts.head : parts.head == null && !namePinned ? line : null}
+    />
+  );
   const bar = (
     <>
-      <PhoneBar
-        title={parts.title}
-        onBack={onBack}
-        backLabel={backLabel}
-        headRef={headRef}
-        startTitle={open.kind === 'guest'}
-        wrapTitle={open.kind === 'guest'}
-        testID="messages.conversation.back"
-        action={parts.rightBelow === true ? undefined : parts.right}
-        detailActions={parts.rightBelow === true ? parts.right : undefined}
-        below={band}
-        onBottom={barScrolls ? scrollsAway : onNavBottom}
-        detail={
-          headFixed ? (
-            parts.head
-          ) : parts.head == null && parts.line != null ? (
-            <Text size={14} weight="semibold" wholeLines={1.4} style={styles.secondary}>
-              {parts.line}
-            </Text>
-          ) : null
-        }
-      />
+      {namePinned ? (
+        <View style={styles.underName}>
+          {line}
+          <View style={styles.underNameActions}>{parts.right}</View>
+        </View>
+      ) : (
+        nameBar
+      )}
       {parts.under != null && <View style={styles.phoneUnder}>{parts.under}</View>}
     </>
   );
@@ -1842,6 +1857,7 @@ function PhoneConversation({
         narrow == null ? sideInsets('phone', insets) : [styles.narrow, { width: narrow }],
       ]}
     >
+      {namePinned && nameBar}
       {!barScrolls && bar}
       <ScrollView
         ref={page}
@@ -1858,6 +1874,7 @@ function PhoneConversation({
         }}
         onLayout={(event) => {
           pageView.current.height = event.nativeEvent.layout.height;
+          setPageHeight(event.nativeEvent.layout.height);
           heldPage.onLayout(event);
           settlePage();
         }}
@@ -1920,7 +1937,9 @@ function PhoneConversation({
             }}
           >
             <AnswerLinesInStream.Provider value={linesInStream}>
-              <SendBeside.Provider value={besideSend}>{parts.foot}</SendBeside.Provider>
+              <AnswerRoom.Provider value={keysUp ? pageHeight - PHONE_FOOT_PAD : null}>
+                <SendBeside.Provider value={besideSend}>{parts.foot}</SendBeside.Provider>
+              </AnswerRoom.Provider>
             </AnswerLinesInStream.Provider>
           </View>
         )}
@@ -1962,6 +1981,8 @@ function PaneConversation({
     draft?.unsure != null ? 'unsure' : (notSent ?? sendWaiting),
     subjectFocused,
   );
+  const keysUp = useKeysUp();
+  const [room, setRoom] = useState({ page: 0, head: 0 });
   const { settle: settleHeld } = held;
   useLayoutEffect(() => {
     pageView.current.on = onePage;
@@ -1970,78 +1991,98 @@ function PaneConversation({
   }, [onePage, settleHeld]);
 
   return (
-    <KeysClear style={styles.fill}>
-      <ScrollView
-        ref={page}
-        style={styles.fill}
-        contentContainerStyle={onePage ? styles.page : styles.pageHeld}
-        scrollEnabled={onePage}
-        disableScrollViewPanResponder={!onePage}
-        keyboardShouldPersistTaps="handled"
-        onScrollBeginDrag={onePage ? checkPage.keep : undefined}
-        onLayout={checkPage.onLayout}
-        onContentSizeChange={checkPage.onContentSizeChange}
-      >
-        {parts.bare !== true && (
-          <View style={[styles.paneHead, open.kind !== 'guest' && styles.paneHeadRule]}>
-            {parts.head ?? (
-              <View style={styles.paneHeadRow}>
-                {parts.lead}
-                <View style={styles.grow}>
-                  <Text
-                    ref={headRef}
-                    size={18}
-                    weight="bold"
-                    accessibilityRole="header"
-                    numberOfLines={parts.titleLines}
-                    style={styles.paneTitle}
-                  >
-                    {parts.title}
-                  </Text>
-                  {parts.line != null && (
-                    <Text size={13.5} weight="medium" style={[styles.secondary, styles.headLine]}>
-                      {parts.line}
-                    </Text>
-                  )}
-                </View>
-                {parts.right}
+    <AnswerRoom.Provider value={keysUp ? room.page - room.head - PANE_FOOT_PAD : null}>
+      <KeysClear style={styles.fill}>
+        <View
+          style={styles.fill}
+          onLayout={(event) => {
+            const pageHeight = event.nativeEvent.layout.height;
+            setRoom((now) => (now.page === pageHeight ? now : { ...now, page: pageHeight }));
+          }}
+        >
+          <ScrollView
+            ref={page}
+            style={styles.fill}
+            contentContainerStyle={onePage ? styles.page : styles.pageHeld}
+            scrollEnabled={onePage}
+            disableScrollViewPanResponder={!onePage}
+            keyboardShouldPersistTaps="handled"
+            onScrollBeginDrag={onePage ? checkPage.keep : undefined}
+            onLayout={checkPage.onLayout}
+            onContentSizeChange={checkPage.onContentSizeChange}
+          >
+            {parts.bare !== true && (
+              <View
+                style={[styles.paneHead, open.kind !== 'guest' && styles.paneHeadRule]}
+                onLayout={(event) => {
+                  const head = event.nativeEvent.layout.height;
+                  setRoom((now) => (now.head === head ? now : { ...now, head }));
+                }}
+              >
+                {parts.head ?? (
+                  <View style={styles.paneHeadRow}>
+                    {parts.lead}
+                    <View style={styles.grow}>
+                      <Text
+                        ref={headRef}
+                        size={18}
+                        weight="bold"
+                        accessibilityRole="header"
+                        numberOfLines={parts.titleLines}
+                        style={styles.paneTitle}
+                      >
+                        {parts.title}
+                      </Text>
+                      {parts.line != null && (
+                        <Text
+                          size={13.5}
+                          weight="medium"
+                          style={[styles.secondary, styles.headLine]}
+                        >
+                          {parts.line}
+                        </Text>
+                      )}
+                    </View>
+                    {parts.right}
+                  </View>
+                )}
               </View>
             )}
-          </View>
-        )}
-        {parts.under != null && <View style={styles.paneUnder}>{parts.under}</View>}
-        <ScrollView
-          ref={stream}
-          style={onePage ? styles.wholeStream : styles.fill}
-          scrollEnabled={!onePage}
-          disableScrollViewPanResponder={onePage}
-          contentContainerStyle={[
-            styles.paneStream,
-            parts.align === 'end' ? styles.toFoot : styles.toTop,
-          ]}
-          keyboardShouldPersistTaps="handled"
-          onLayout={(event) => {
-            held.onLayout(event);
-            checkPage.onStream(event);
-          }}
-          onContentSizeChange={held.onContentSizeChange}
-        >
-          <HoldBox.Provider value={checkPage.box}>
-            <HoldTop.Provider value={held.hold}>{parts.stream}</HoldTop.Provider>
-          </HoldBox.Provider>
-        </ScrollView>
-        {parts.foot != null && (
-          <View
-            style={styles.paneFoot}
-            onLayout={checkPage.onFoot}
-            onFocus={checkPage.onFootFocus}
-            onBlur={checkPage.onFootBlur}
-          >
-            {parts.foot}
-          </View>
-        )}
-      </ScrollView>
-    </KeysClear>
+            {parts.under != null && <View style={styles.paneUnder}>{parts.under}</View>}
+            <ScrollView
+              ref={stream}
+              style={onePage ? styles.wholeStream : styles.fill}
+              scrollEnabled={!onePage}
+              disableScrollViewPanResponder={onePage}
+              contentContainerStyle={[
+                styles.paneStream,
+                parts.align === 'end' ? styles.toFoot : styles.toTop,
+              ]}
+              keyboardShouldPersistTaps="handled"
+              onLayout={(event) => {
+                held.onLayout(event);
+                checkPage.onStream(event);
+              }}
+              onContentSizeChange={held.onContentSizeChange}
+            >
+              <HoldBox.Provider value={checkPage.box}>
+                <HoldTop.Provider value={held.hold}>{parts.stream}</HoldTop.Provider>
+              </HoldBox.Provider>
+            </ScrollView>
+            {parts.foot != null && (
+              <View
+                style={styles.paneFoot}
+                onLayout={checkPage.onFoot}
+                onFocus={checkPage.onFootFocus}
+                onBlur={checkPage.onFootBlur}
+              >
+                {parts.foot}
+              </View>
+            )}
+          </ScrollView>
+        </View>
+      </KeysClear>
+    </AnswerRoom.Provider>
   );
 }
 
@@ -2093,6 +2134,14 @@ const styles = StyleSheet.create({
   phoneList: { paddingHorizontal: tokens.spaceXxl, paddingTop: 14 },
   pinned: { position: 'absolute', left: 14, right: 14 },
   headLine: { lineHeight: 14 * 1.4 },
+  underName: {
+    gap: tokens.spaceXs,
+    paddingVertical: tokens.spaceLg,
+    paddingHorizontal: tokens.spaceXxl,
+    borderBottomWidth: 1,
+    borderBottomColor: tokens.colorBorder,
+  },
+  underNameActions: { flexDirection: 'row', justifyContent: 'flex-end' },
   phoneUnder: { paddingTop: tokens.spaceMd, paddingHorizontal: tokens.spaceXxl },
   paneUnder: { paddingTop: tokens.spaceMd },
   streamBody: {

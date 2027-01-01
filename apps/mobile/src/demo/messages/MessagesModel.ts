@@ -270,6 +270,12 @@ import {
   scheduleWaits,
   unsureScheduleOpens,
 } from './UnsureSchedule.ts';
+import {
+  USE_ANSWER_STATES,
+  type UseAnswerState,
+  draftOfUseAnswer,
+  isUseAnswerState,
+} from './UseAnswer.ts';
 
 /** sc-107762: the title row in French on a tablet on its side, live, a draft and long finished; + Nouveau goes round where Messages, it and the bell do not all fit (sc-51444). */
 export const TITLE_FR_STATES = ['titleFr', 'titleFrDraft', 'titleFrEnded'] as const;
@@ -414,6 +420,7 @@ export const MESSAGES_STATES = [
   ...FOLLOW_AUDIENCE_STATES,
   ...FOLLOW_NOBODY_STATES,
   ...RECEIPT_STATES,
+  ...USE_ANSWER_STATES,
   ...UNSURE_SEND_STATES,
   ...SLOW_COUNTDOWN_STATES,
   ...UNSURE_SCHEDULE_STATES,
@@ -751,6 +758,8 @@ export interface Messages {
   /** Answered guests who wrote again: the answer they had, shown above what they wrote. */
   wroteAgain?: Partial<Record<GuestKey, Answer>>;
   typed: Partial<Record<GuestKey, string>>;
+  /** sc-224271: what the state draws of Use an answer; without it the event has published answers and the picker loads them. */
+  useAnswer?: UseAnswerState;
   balance: number;
   tellBy: Partial<Record<GuestKey, ChannelKey>>;
   heldTooLong: boolean;
@@ -1713,6 +1722,13 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
   if (isSoirelyStopState(state)) return soirelyStopStart(state, wide);
   if (isUnconfirmedState(state)) return unconfirmedStart(state);
   if (isReceiptState(state)) return receiptStart(state);
+  if (isUseAnswerState(state))
+    return {
+      ...BASE,
+      open: { kind: 'guest', key: 'lucia' },
+      typed: { lucia: draftOfUseAnswer(state) },
+      useAnswer: state,
+    };
   if (isUnsureSendState(state)) return unsureSendStart(state);
   if (isUnsureScheduleState(state)) return unsureScheduleStart(state);
   if (isSlowCountdownState(state)) return slowCountdownStart(state);

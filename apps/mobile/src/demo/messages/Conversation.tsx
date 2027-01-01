@@ -1,4 +1,12 @@
-import { type ReactNode, type Ref, type RefObject, useEffect, useEffectEvent, useRef } from 'react';
+import {
+  Fragment,
+  type ReactNode,
+  type Ref,
+  type RefObject,
+  useEffect,
+  useEffectEvent,
+  useRef,
+} from 'react';
 import { StyleSheet, type TextInputInstance, View, type ViewInstance } from 'react-native';
 
 import { readOut } from '../../components/ReadOut.tsx';
@@ -361,6 +369,7 @@ function unknownParts(talk: Talk): Parts {
         value={talk.typed}
         reason={talk.closed}
         fieldRef={talk.answerRef}
+        useAnswer={m.useAnswer}
         onChange={talk.onTyped}
         onSend={() => talk.onAnswer('unknown')}
       />
@@ -590,15 +599,19 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
     ) : (
       stopFoot(
         m,
-        <AnswerBox
-          {...lines}
-          value={talk.typed}
-          reason={talk.closed}
-          fieldRef={talk.answerRef}
-          autoFocus={(key === 'kwame' || kase != null) && talk.typed !== ''}
-          onChange={talk.onTyped}
-          onSend={() => talk.onAnswer(key)}
-        />,
+        <Fragment key={key}>
+          <AnswerBox
+            {...lines}
+            value={talk.typed}
+            reason={talk.closed}
+            fieldRef={talk.answerRef}
+            autoFocus={(key === 'kwame' || kase != null) && talk.typed !== ''}
+            useAnswer={m.useAnswer}
+            starts={key === 'lucia'}
+            onChange={talk.onTyped}
+            onSend={() => talk.onAnswer(key)}
+          />
+        </Fragment>,
       )
     ),
   };
