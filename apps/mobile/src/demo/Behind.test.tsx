@@ -26,14 +26,18 @@ const device = vi.hoisted(() => ({
 }));
 
 const { Drawn } = vi.hoisted(() => ({
-  Drawn(props: DrawnProps) {
+  Drawn({ ref, ...props }: DrawnProps) {
     const { children, screenId, accessibilityElementsHidden } = props;
     if (props.onFocus != null) device.heard = props.onFocus;
     if (props.onBlur != null) device.left = props.onBlur;
     if (props.onTouchStart != null) device.touched = props.onTouchStart;
 
     return (
-      <div data-screen={screenId} data-hidden={accessibilityElementsHidden}>
+      <div
+        ref={ref as Ref<HTMLDivElement>}
+        data-screen={screenId}
+        data-hidden={accessibilityElementsHidden}
+      >
         {children}
       </div>
     );
@@ -107,6 +111,19 @@ describe('what a layer stands over (sc-190522, WG-11)', () => {
     draw(false);
     expect(screens()).toEqual(['behind']);
     expect(host.querySelector('p')).toBe(page);
+  });
+
+  it.each([
+    ['web', 1],
+    ['ios', 0],
+  ])('is out of a browser’s Tab while it is covered, and only there: %s', (OS, inert) => {
+    device.OS = OS;
+    draw(false);
+    expect(host.querySelectorAll('[inert]')).toHaveLength(0);
+    draw(true);
+    expect(host.querySelectorAll('[inert] p')).toHaveLength(inert);
+    draw(false);
+    expect(host.querySelectorAll('[inert]')).toHaveLength(0);
   });
 
   it('puts the focus back on the control that opened the layer, once it is gone', () => {
