@@ -20,12 +20,13 @@ import {
 } from '../../components/focusedField.ts';
 import { Legend, SheetBody, SheetLayer } from '../../components/FormLayers.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
-import { bringIntoView } from '../../components/intoView.ts';
-import { ScreenScroll } from '../../components/Screen.tsx';
+import { keyboardTopNow } from '../../components/keyboardWatch.ts';
+import { ScreenScroll, type ScreenScrollView } from '../../components/Screen.tsx';
 import { Text } from '../../components/Text.tsx';
+import { type InContent, shownAboveKeys } from '../../kit/keyboard.ts';
 import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { type Summary, markOf } from './requiredFieldsRules.ts';
+import { type Summary, markOf, refusedOffset } from './requiredFieldsRules.ts';
 
 /** At the form's top after a refused save; each save mounts it again, so a screen reader hears it every time. */
 export function MissingSummary({
@@ -208,17 +209,50 @@ export interface Refusal {
 const FOLLOW_MS = 900;
 const SETTLE_MS = 450;
 
+type Laid = (at: InContent | null) => void;
+
+function bringBoth(scroll: ScreenScrollView, { shown, keep }: Refusal, offset: number): void {
+  const view = scroll.ref.current;
+  const content = view?.getInnerViewRef();
+  const host = view?.getNativeScrollRef();
+  if (view == null || content == null || host == null) return;
+  const lay = (part: ViewInstance | null, then: Laid) =>
+    part == null
+      ? then(null)
+      : part.measureLayout(
+          content,
+          (_x, contentY, _w, height) => then({ contentY, height }),
+          () => then(null),
+        );
+
+  lay(shown.current, (field) =>
+    lay(keep.current, (summary) =>
+      host.measureInWindow((_x, y, _w, height) => {
+        if (field == null) return;
+        const to = refusedOffset(
+          {
+            ...field,
+            offset,
+            shown: shownAboveKeys(keyboardTopNow(scroll.origin.current), { y, height }),
+            margin: tokens.spaceLg,
+          },
+          summary,
+        );
+        if (to != null) view.scrollTo({ y: to, animated: true });
+      }),
+    ),
+  );
+}
+
 /** Brings a refused field wholly into sight above the keys, measured again once the keys have finished closing or opening, which the first measure cannot wait for (sc-190501). A field already wholly in sight holds the scroll. */
 export function BringRefused({ refusal }: { refusal: Refusal | null }) {
   const scroll = useContext(ScreenScroll);
 
   useEffect(() => {
     if (refusal == null || scroll == null) return;
-    const bring = () =>
-      bringIntoView(scroll, refusal.shown.current, true, {
-        aboveKeys: true,
-        keep: refusal.keep.current,
-      });
+    // Focus scrolls to the field by itself, and a field already in sight would leave the summary above it.
+    const offset = scroll.offset.current;
+    const bring = () => bringBoth(scroll, refusal, offset);
     const keys = [
       Keyboard.addListener('keyboardDidHide', bring),
       Keyboard.addListener('keyboardDidShow', bring),
