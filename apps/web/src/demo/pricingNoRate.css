@@ -19,3 +19,25 @@
 .pr-form-room p {
   margin: 0;
 }
+
+/* Every limit keeps the width of "Unlimited", loading and loaded: only the response says which rows show it, and the label wraps the same way in what is left (sc-219436). */
+.pr-limit {
+  flex-wrap: nowrap;
+}
+
+.pr-limit dt {
+  flex-basis: 0;
+}
+
+.pr-limit dd {
+  flex: none;
+  white-space: nowrap;
+}
+
+.pr-limit dd::after {
+  display: block;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  content: attr(data-room);
+}

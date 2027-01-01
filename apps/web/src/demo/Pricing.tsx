@@ -374,9 +374,11 @@ function Plan({
       )}
       <dl className="pr-rows">
         {LIMIT_ORDER.map((key) => (
-          <div key={key} className="pr-row">
+          <div key={key} className="pr-row pr-limit">
             <dt>{t(`${COMPARE}.limits.${LIMIT_KEYS[key]}`)}</dt>
-            <dd>{limitText(plan, key, locale) ?? t(`${COMPARE}.unlimited`)}</dd>
+            <dd data-room={t(`${COMPARE}.unlimited`)}>
+              {limitText(plan, key, locale) ?? t(`${COMPARE}.unlimited`)}
+            </dd>
           </div>
         ))}
         {SHOWN_FEATURES.map((feature) => (
@@ -666,11 +668,11 @@ function LoadingPlan({
       )}
       <dl className="pr-rows">
         {LIMIT_ORDER.map((key) => (
-          <div key={key} className="pr-row">
+          <div key={key} className="pr-row pr-limit">
             <dt>
               <Bar text={t(`${COMPARE}.limits.${LIMIT_KEYS[key]}`)} />
             </dt>
-            <dd>
+            <dd data-room={t(`${COMPARE}.unlimited`)}>
               <Bar className="pr-ghost-limit" />
             </dd>
           </div>
