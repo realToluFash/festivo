@@ -131,14 +131,11 @@ export function EventNeedsCard({
       </HeardAsOne>
       <Panel>
         {messagesLoading && (
-          <Text
-            size={15}
-            weight="medium"
-            style={[styles.secondary, styles.line, datesBelow && styles.ruled]}
+          <Loading
+            words={t('eventMessages.overviewLoading')}
+            ruled={datesBelow}
             testID="event.needsYou.messagesLoading"
-          >
-            {t('eventMessages.overviewLoading')}
-          </Text>
+          />
         )}
         {entry != null && (
           <OpenRow
@@ -168,14 +165,7 @@ export function EventNeedsCard({
           rowPrefix={OPENS_PREFIX}
         >
           {dates === 'loading' && (
-            <Text
-              size={15}
-              weight="medium"
-              style={[styles.secondary, styles.line]}
-              testID="event.needsYou.loading"
-            >
-              {t('timeline.loading')}
-            </Text>
+            <Loading words={t('timeline.loading')} testID="event.needsYou.loading" />
           )}
           {dates === 'failed' && (
             <Failed
@@ -188,14 +178,18 @@ export function EventNeedsCard({
             />
           )}
           {allClear && (
-            <View style={styles.clear} testID="event.needsYou.nothing">
+            <HeardAsOne
+              said={t('todayScreen.nothingNeedsYou')}
+              style={styles.clear}
+              testID="event.needsYou.nothing"
+            >
               <View style={styles.tick}>
                 <Glyph name="tick" size={22} ink={tokens.colorAccentText} weight={2.6} />
               </View>
               <Text size={16} weight="semibold" style={styles.fill}>
                 {t('todayScreen.nothingNeedsYou')}
               </Text>
-            </View>
+            </HeardAsOne>
           )}
           {rows.map((need, index) => {
             const last = index === rows.length - 1;
@@ -310,6 +304,24 @@ function OpenRow({
   );
 }
 
+function Loading({
+  words,
+  testID,
+  ruled = false,
+}: {
+  words: string;
+  testID: string;
+  ruled?: boolean;
+}) {
+  return (
+    <HeardAsOne said={words} style={[styles.line, ruled && styles.ruled]} testID={testID}>
+      <Text size={15} weight="medium" style={styles.secondary}>
+        {words}
+      </Text>
+    </HeardAsOne>
+  );
+}
+
 function Failed({
   words,
   retryLabel,
@@ -329,9 +341,11 @@ function Failed({
 }) {
   return (
     <View style={[styles.line, ruled && styles.ruled]}>
-      <Text size={15} weight="medium">
-        {words}
-      </Text>
+      <HeardAsOne said={words}>
+        <Text size={15} weight="medium">
+          {words}
+        </Text>
+      </HeardAsOne>
       <TextAction
         label={retryLabel}
         onPress={onRetry}
