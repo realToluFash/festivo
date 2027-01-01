@@ -32,14 +32,17 @@ const PAGE = 797;
 const BAR = 130;
 const CHECK_TOP = 400;
 const BOX = 320;
+const KEYS_UP = 450;
 
 const place = { current: { streamAt: 0, footAt: 0 } };
+let subject = false;
+const subjectFocused = () => subject;
 let held: ReturnType<typeof useHeldStream>;
 let host: HTMLElement;
 let root: Root;
 
 function Phone({ atFoot }: { atFoot: boolean }) {
-  const made = useHeldStream(page, true, undefined, place);
+  const made = useHeldStream(page, true, undefined, place, subjectFocused);
   useLayoutEffect(() => {
     held = made;
   }, [made]);
@@ -69,6 +72,7 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.clearAllMocks();
   place.current = { streamAt: 0, footAt: 0 };
+  subject = false;
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
 });
@@ -108,6 +112,59 @@ describe("the phone's check as one page (sc-221370)", () => {
 
     expect(scrollTo).not.toHaveBeenCalled();
   });
+
+  it('keeps the message box above the keys as they come up and as lines are typed', () => {
+    const footAt = lay(false, 400);
+    held.keep();
+    held.onFootFocus();
+    held.onLayout(laid(0, KEYS_UP));
+    expect(restsAt()).toBe(footAt + BOX - KEYS_UP);
+
+    held.onContentSizeChange(390, footAt + BOX + 40);
+    expect(restsAt()).toBe(footAt + BOX + 40 - KEYS_UP);
+  });
+
+  it('shows the Subject being written in when the box is taller than the page', () => {
+    const footAt = lay(false, 400);
+    subject = true;
+    held.onFootFocus();
+    held.onLayout(laid(0, BOX - 100));
+
+    expect(restsAt()).toBe(footAt);
+  });
+
+  it('lets the host drag away while writing, and brings the box back with the keys', () => {
+    const footAt = lay(false, 400);
+    held.onFootFocus();
+    held.onLayout(laid(0, KEYS_UP));
+    held.keep();
+    scrollTo.mockClear();
+    held.onContentSizeChange(390, footAt + BOX);
+    held.onLayout(laid(0, PAGE));
+    expect(scrollTo).not.toHaveBeenCalled();
+
+    held.onLayout(laid(0, KEYS_UP));
+    expect(restsAt()).toBe(footAt + BOX - KEYS_UP);
+  });
+
+  it('stays put once the field lets go and the keys go down', () => {
+    lay(false, 400);
+    held.onFootFocus();
+    held.onLayout(laid(0, KEYS_UP));
+    held.onFootBlur();
+    scrollTo.mockClear();
+    held.onLayout(laid(0, PAGE));
+
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('shows how the Send ended though the message box still has the focus', () => {
+    lay(false, 1200);
+    held.onFootFocus();
+    const footAt = lay(true, 1300);
+
+    expect(restsAt()).toBe(footAt - PAGE);
+  });
 });
 
 describe('the phone uses it', () => {
@@ -117,7 +174,8 @@ describe('the phone uses it', () => {
   ).replace(/\s+/gu, ' ');
 
   it.each([
-    'const heldPage = useHeldStream(page, checkOnPage, undefined, pageView);',
+    'const heldPage = useHeldStream(page, checkOnPage, undefined, pageView, subjectFocused);',
+    'onFocus={heldPage.onFootFocus} onBlur={heldPage.onFootBlur}',
     'pageView.current.streamAt = event.nativeEvent.layout.y; held.onLayout(event); settleHeldPage();',
     'pageView.current.footAt = event.nativeEvent.layout.y; settleHeldPage();',
   ])('%s', (wired) => {

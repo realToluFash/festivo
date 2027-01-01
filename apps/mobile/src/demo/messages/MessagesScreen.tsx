@@ -1727,7 +1727,8 @@ function PhoneConversation({
     [sendBeside, sendOnPage, onUnder, onSubjectFocus],
   );
   const held = useHeldStream(stream, toEnd, pageView);
-  const heldPage = useHeldStream(page, checkOnPage, undefined, pageView);
+  const subjectFocused = useCallback(() => subjectRef.current?.isFocused() === true, [subjectRef]);
+  const heldPage = useHeldStream(page, checkOnPage, undefined, pageView, subjectFocused);
   const { settle: settleHeldPage, resume: resumeHeldPage } = heldPage;
   useLayoutEffect(() => {
     if (checkOnPage) {
@@ -1931,6 +1932,8 @@ function PhoneConversation({
               settleHeldPage();
               settlePage();
             }}
+            onFocus={heldPage.onFootFocus}
+            onBlur={heldPage.onFootBlur}
           >
             <AnswerLinesInStream.Provider value={linesInStream}>
               <SendBeside.Provider value={besideSend}>{parts.foot}</SendBeside.Provider>

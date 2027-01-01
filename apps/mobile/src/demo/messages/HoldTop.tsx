@@ -11,6 +11,7 @@ import {
 import { type LayoutChangeEvent, type ScrollViewInstance, StyleSheet, View } from 'react-native';
 
 import { type HeldBox, useMovedOnceMounted } from '../../components/messages/useCheckPage.ts';
+import { writingPageAt } from '../../kit/checkSettle.ts';
 import { heldAt, heldOnPageAt } from './heldAt.ts';
 
 /** Set by the phone's conversation and the tablet's pane: where a block that must open whole sits in its stream. */
@@ -52,6 +53,7 @@ export function Held({ children, atFoot = false }: { children: ReactNode; atFoot
 }
 
 const neverPaused = { current: { on: false } };
+const noSubject = () => false;
 
 /** What a stream ending in a held block needs: the phone's conversation and the tablet's pane both open one this way. */
 export function useHeldStream(
@@ -60,6 +62,7 @@ export function useHeldStream(
   paused: RefObject<{ on: boolean }> = neverPaused,
   /** Set where the whole page scrolls: where the stream and the message box under it start on that page. */
   onPage?: RefObject<{ streamAt: number; footAt: number }>,
+  subjectFocused: () => boolean = noSubject,
 ) {
   const view = useRef<{ content: number; height: number; held: number | null }>({
     content: 0,
@@ -67,14 +70,31 @@ export function useHeldStream(
     held: null,
   });
   const kept = useRef(false);
+  const focused = useRef(false);
+  const writing = useRef(false);
   const keep = useCallback(() => {
+    writing.current = false;
     kept.current = true;
   }, []);
   const resume = useCallback(() => {
+    writing.current = false;
     kept.current = false;
   }, []);
+  const write = useCallback(() => {
+    writing.current = true;
+    kept.current = true;
+  }, []);
   const move = useCallback(() => {
-    if (!toEnd || paused.current.on || kept.current) return;
+    if (!toEnd || paused.current.on || (kept.current && !writing.current)) return;
+    if (writing.current && onPage != null) {
+      const y = writingPageAt({
+        ...view.current,
+        footAt: onPage.current.footAt,
+        subject: subjectFocused(),
+      });
+      if (y != null) stream.current?.scrollTo({ y, animated: false });
+      return;
+    }
     const at =
       onPage == null
         ? heldAt(view.current)
@@ -85,7 +105,7 @@ export function useHeldStream(
           });
     if (at === 'end') stream.current?.scrollToEnd({ animated: false });
     else stream.current?.scrollTo({ y: at, animated: false });
-  }, [onPage, paused, stream, toEnd]);
+  }, [onPage, paused, stream, subjectFocused, toEnd]);
   const settle = useMovedOnceMounted(move);
   const hold = useCallback(
     (y: number | null) => {
@@ -95,12 +115,25 @@ export function useHeldStream(
     },
     [resume, settle],
   );
+  const onFootFocus = useCallback(() => {
+    focused.current = true;
+    if (!toEnd) return;
+    write();
+    settle();
+  }, [settle, toEnd, write]);
+  const onFootBlur = useCallback(() => {
+    focused.current = false;
+    writing.current = false;
+  }, []);
   const onLayout = useCallback(
     (event: LayoutChangeEvent) => {
-      view.current.height = event.nativeEvent.layout.height;
+      const { height } = event.nativeEvent.layout;
+      // The keys can come back up for a field that never lost its focus.
+      if (toEnd && focused.current && height < view.current.height) write();
+      view.current.height = height;
       settle();
     },
-    [settle],
+    [settle, toEnd, write],
   );
   const onContentSizeChange = useCallback(
     (_: number, height: number) => {
@@ -110,7 +143,16 @@ export function useHeldStream(
     [settle],
   );
 
-  return { hold, onLayout, onContentSizeChange, settle, keep, resume };
+  return {
+    hold,
+    onLayout,
+    onContentSizeChange,
+    onFootFocus,
+    onFootBlur,
+    settle,
+    keep,
+    resume,
+  };
 }
 
 const styles = StyleSheet.create({
