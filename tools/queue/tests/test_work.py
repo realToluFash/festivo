@@ -561,7 +561,7 @@ class Queue(unittest.TestCase):
         for state, woken in (("Backlog", ["bm", "pm"]), ("To Do", ["pm"]),
                              ("Needs Design", ["ux"]), ("Failed Code Review", ["dev2"]),
                              ("Design Review", ["uxr"]), ("Design Failed", ["ux"]),
-                             ("Design Passed", ["ux"]), ("Demo Review", ["uxr"]),
+                             ("Design Passed", ["ux"]), ("Demo Review", ["demo"]),
                              ("Demo Failed", ["ux"]), ("Demo Passed", []),
                              ("Failed QA", ["dev2"]), ("In Progress", ["dev2"])):
             items = work.queue_items([story(state=state, labels=["dev2"])])
