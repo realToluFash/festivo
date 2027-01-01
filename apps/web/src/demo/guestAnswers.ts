@@ -82,6 +82,8 @@ export interface Removal {
   id: string;
   busy: boolean;
   failed: Exclude<Failure, 'full'> | null;
+  /** How the next try ends, when it is not a removal. */
+  next?: Exclude<Failure, 'full'>;
 }
 
 /** Why the list is open over something else: a refused sixth save keeps its draft, a full event keeps the reply. */
@@ -160,6 +162,20 @@ const askLong = (over: Partial<Removal> = {}): Answers => ({
   removal: { id: LONG_PAIR.id, busy: false, failed: null, ...over },
 });
 
+const SHUTTLE_GOES: Removal = { id: SHUTTLE.id, busy: false, failed: null };
+const FROM_REPLY: Answers = {
+  ...START,
+  pairs: FIVE_PAIRS,
+  open: true,
+  waiting: { kind: 'reply', answer: PRIVATE_REPLY },
+};
+const OVER_DRAFT: Answers = {
+  ...LIST,
+  pairs: FIVE_PAIRS,
+  draft: SIXTH,
+  waiting: { kind: 'draft' },
+};
+
 /** Each state by its `?answers=`; the ones from a reply open over its conversation. */
 export const ANSWER_STATES = {
   none: { ...START, pairs: [] },
@@ -196,7 +212,7 @@ export const ANSWER_STATES = {
   longAnswer: write({ question: NEW_PAIR.question, answer: LONG_A, tried: true }),
   same: write(WRITTEN, { pairs: [DRESS] }),
   sixth: { ...LIST, pairs: FIVE_PAIRS, draft: SIXTH },
-  sixthList: { ...LIST, pairs: FIVE_PAIRS, draft: SIXTH, waiting: { kind: 'draft' } },
+  sixthList: OVER_DRAFT,
   sixthRemoved: {
     ...LIST,
     pairs: FOUR_PAIRS,
@@ -217,7 +233,7 @@ export const ANSWER_STATES = {
   replyCut: reply(WRITTEN),
   replySaving: reply({ ...WRITTEN, busy: true }),
   replyLost: reply({ ...WRITTEN, failed: 'lost' }),
-  replyLong: reply({ question: 'Where do we leave our bags?', answer: LONG_REPLY }),
+  replyLong: reply({ answer: LONG_REPLY }),
   replyLongTried: reply({
     question: 'Where do we leave our bags?',
     answer: LONG_REPLY,
@@ -228,12 +244,7 @@ export const ANSWER_STATES = {
   show: { ...START, pairs: [DRESS] },
   showUnknown: { ...START, pairs: FIVE_PAIRS, counted: false },
   showFull: { ...START, pairs: FIVE_PAIRS },
-  showFullList: {
-    ...START,
-    pairs: FIVE_PAIRS,
-    open: true,
-    waiting: { kind: 'reply', answer: PRIVATE_REPLY },
-  },
+  showFullList: FROM_REPLY,
   showFullRemoved: {
     ...START,
     pairs: FOUR_PAIRS,
@@ -241,6 +252,13 @@ export const ANSWER_STATES = {
     waiting: { kind: 'reply', answer: PRIVATE_REPLY },
     said: 'removed',
   },
+  showFullAsk: { ...FROM_REPLY, removal: SHUTTLE_GOES },
+  showFullLost: { ...FROM_REPLY, removal: { ...SHUTTLE_GOES, failed: 'lost' } },
+  showFullLoses: { ...FROM_REPLY, removal: { ...SHUTTLE_GOES, next: 'lost' } },
+  sixthAsk: { ...OVER_DRAFT, removal: SHUTTLE_GOES },
+  sixthLost: { ...OVER_DRAFT, removal: { ...SHUTTLE_GOES, failed: 'lost' } },
+  twoAsk: { ...LIST, removal: SHUTTLE_GOES },
+  twoLost: { ...LIST, removal: { ...SHUTTLE_GOES, failed: 'lost' } },
   showView: { ...START, pairs: [DRESS], canChange: false },
 } satisfies Record<string, Answers>;
 
@@ -307,9 +325,13 @@ export function saved(now: Answers): Answers {
 }
 
 export function removed(now: Answers): Answers {
+  const { removal } = now;
+  if (removal?.next != null)
+    return { ...now, removal: { id: removal.id, busy: false, failed: removal.next } };
+
   return {
     ...now,
-    pairs: now.pairs.filter((one) => one.id !== now.removal?.id),
+    pairs: now.pairs.filter((one) => one.id !== removal?.id),
     removal: null,
     said: 'removed',
   };

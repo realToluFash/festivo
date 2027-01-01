@@ -1,6 +1,13 @@
 import { formatEventDate } from '@soirely/domain';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, View } from 'react-native';
+import {
+  Platform,
+  ScrollView,
+  type StyleProp,
+  StyleSheet,
+  View,
+  type ViewStyle,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AlertLine } from '../../components/AlertLine.tsx';
@@ -28,35 +35,46 @@ export const NARROW = 360;
 const RING = 2;
 const RING_GAP = 2;
 
-/** The form's header with the event under its title: a long name gives way, the date never does, and both are read in full. */
+/** Which event is about to change: a long name gives way, the date never does, and both are read in full. */
+function EventWords({ event, style }: { event: SampleEvent; style: StyleProp<ViewStyle> }) {
+  const day = formatEventDate(event.startsAt, event.timeZone, dateLocale(), false);
+
+  return (
+    <View
+      style={[styles.event, style]}
+      pointerEvents="none"
+      accessible
+      accessibilityLabel={`${event.name} · ${day}`}
+      testID="answers.event"
+    >
+      <Text size={14} weight="medium" numberOfLines={1} style={styles.eventName}>
+        {event.name}
+      </Text>
+      <Text size={14} weight="medium" style={styles.eventDay}>
+        {` · ${day}`}
+      </Text>
+    </View>
+  );
+}
+
+/** The sheet's header with the event under its title. */
 export function EventLine({ event, children }: { event: SampleEvent | null; children: ReactNode }) {
   const { fontScale, width } = useWindowDimensions();
   const [nav, setNav] = useState(0);
   if (event == null) return children;
-  const day = formatEventDate(event.startsAt, event.timeZone, dateLocale(), false);
   const starts = nav >= TITLE_ROW_FROM * fontScale;
 
   return (
     <View style={styles.head}>
       <View onLayout={(laid) => setNav(laid.nativeEvent.layout.height)}>{children}</View>
-      <View
+      <EventWords
+        event={event}
         style={[
-          styles.event,
+          styles.underNav,
           starts ? styles.eventStart : styles.eventMiddle,
-          width < NARROW && styles.eventNarrow,
+          width < NARROW && styles.underNavNarrow,
         ]}
-        pointerEvents="none"
-        accessible
-        accessibilityLabel={`${event.name} · ${day}`}
-        testID="answers.event"
-      >
-        <Text size={14} weight="medium" numberOfLines={1} style={styles.eventName}>
-          {event.name}
-        </Text>
-        <Text size={14} weight="medium" style={styles.eventDay}>
-          {` · ${day}`}
-        </Text>
-      </View>
+      />
     </View>
   );
 }
@@ -135,9 +153,10 @@ export function AnswerWords({
   );
 }
 
-/** Which pair goes, whole in every state; the sentence under it is all that changes. Wrapped, the verb is on top. */
+/** Which event's pair goes, and which pair, whole in every state; the sentence under it is all that changes. Wrapped, the verb is on top. */
 export function RemoveAsk({
   title,
+  event,
   question,
   line,
   failed,
@@ -148,6 +167,7 @@ export function RemoveAsk({
   onGo,
 }: {
   title: string;
+  event: SampleEvent | null;
   question: string;
   line: string;
   /** Takes the line's place, since the line would no longer be true. */
@@ -159,6 +179,7 @@ export function RemoveAsk({
   onGo: () => void;
 }) {
   const phone = useLayout().kind === 'phone';
+  const narrow = useWindowDimensions().width < NARROW;
   const insets = useSafeAreaInsets();
   const heading = useRef<TextHandle>(null);
   const waits = busy != null;
@@ -186,13 +207,22 @@ export function RemoveAsk({
       >
         <ScrollView
           style={styles.dialogScroll}
-          contentContainerStyle={styles.dialogInside}
+          contentContainerStyle={[styles.dialogInside, narrow && styles.dialogNarrow]}
           bounces={false}
           scrollEnabled
         >
-          <Text ref={heading} size={18} weight="bold" accessibilityRole="header" style={styles.ask}>
-            {title}
-          </Text>
+          <View style={styles.askHead}>
+            <Text
+              ref={heading}
+              size={18}
+              weight="bold"
+              accessibilityRole="header"
+              style={styles.ask}
+            >
+              {title}
+            </Text>
+            {event != null && <EventWords event={event} style={styles.eventStart} />}
+          </View>
           <View style={styles.which}>
             <Text size={15.5} weight="bold" style={styles.readWords} testID="answers.which">
               {question}
@@ -233,16 +263,16 @@ export function RemoveAsk({
 
 const styles = StyleSheet.create({
   head: { borderBottomWidth: 1, borderBottomColor: tokens.colorBorder },
+  event: { flexDirection: 'row' },
   /** Up over the nav's own rule, which moves under the event. */
-  event: {
-    flexDirection: 'row',
+  underNav: {
     marginTop: -9,
     paddingBottom: 9,
     paddingHorizontal: tokens.spaceXxl,
     backgroundColor: tokens.colorCard,
   },
   /** What keeps the longest notice and its Try again whole above a 320 phone's keyboard. */
-  eventNarrow: { marginTop: -12, paddingBottom: tokens.spaceXs },
+  underNavNarrow: { marginTop: -12, paddingBottom: tokens.spaceXs },
   eventMiddle: { justifyContent: 'center' },
   eventStart: { justifyContent: 'flex-start' },
   eventName: { flexShrink: 1, color: tokens.colorInkSecondary, lineHeight: 18 },
@@ -299,6 +329,9 @@ const styles = StyleSheet.create({
   },
   dialogScroll: { flexGrow: 0, flexShrink: 1 },
   dialogInside: { gap: 10, padding: tokens.space3xl, paddingBottom: tokens.spaceXxl },
+  /** What keeps the longest question and failure whole on a 320 x 568 phone, with no scrolling. */
+  dialogNarrow: { padding: tokens.spaceXl, paddingBottom: tokens.spaceLg },
+  askHead: { gap: 3 },
   ask: { lineHeight: 18 * 1.3 },
   which: {
     paddingVertical: 10,

@@ -149,7 +149,6 @@ function Editor({ use, onSaved }: { use: Use; onSaved?: () => void }) {
   return (
     <AnswersDialog
       title={draft.from === 'reply' ? GA.showTitle : draft.id == null ? GA.add : GA.editTitle}
-      forEvent
       dismiss={ended ? GA.close : GA.cancel}
       verb={ended ? null : GA.save}
       busy={draft.busy ? GA.saving : undefined}

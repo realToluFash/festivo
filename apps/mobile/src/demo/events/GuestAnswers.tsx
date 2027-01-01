@@ -49,7 +49,6 @@ import type { SampleEvent } from './EventsSample.ts';
 
 const ANSWER_MS = 700;
 const SHEET_GAP = 8;
-/** Under it the sides give way, so a notice and its Try again stay whole above the keys. */
 
 const useWords = () => wordsIn(useTranslation().i18n.language);
 
@@ -218,7 +217,7 @@ function AnswersSheet(hands: Hands) {
             accessibilityElementsHidden={asking}
             importantForAccessibility={asking ? 'no-hide-descendants' : 'auto'}
           >
-            <EventLine event={draft == null ? null : event}>
+            <EventLine event={event}>
               <FocusNav
                 key={`${title}:${String(ended)}`}
                 title={title}
@@ -448,7 +447,7 @@ function OnePair({
   );
 }
 
-function Removing({ now, setNow, onRemove }: Hands) {
+function Removing({ now, setNow, onRemove, event }: Hands) {
   const GA = useWords();
   const { pairs, removal } = now;
   const pair = pairs.find((one) => one.id === removal?.id);
@@ -459,6 +458,7 @@ function Removing({ now, setNow, onRemove }: Hands) {
   return (
     <RemoveAsk
       title={GA.removeTitle}
+      event={event}
       question={pair.question}
       line={GA.removeLine}
       failed={

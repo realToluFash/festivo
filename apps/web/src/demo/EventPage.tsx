@@ -36,6 +36,7 @@ import {
   sampleEvent,
   shownOf,
   stateFits,
+  TWIN_EVENT,
 } from './events.ts';
 import { HOST_CARD_WORDS as C, cardIsStale, isHostCardState, withHostCard } from './hostCard.ts';
 import { StaleRow } from './HostCard.tsx';
@@ -487,7 +488,7 @@ function EventAt({
 
   const telling = said === 'tell' || said === 'tellPlace' || seed != null;
 
-  if (messages && first.event.id === SAMPLE_EVENT && !telling)
+  if (messages && [SAMPLE_EVENT, TWIN_EVENT].includes(first.event.id) && !telling)
     return (
       <KeptProvider kept={kept}>
         <MessagesPage

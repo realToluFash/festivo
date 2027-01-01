@@ -408,8 +408,9 @@ let changed: Map<string, SampleEvent | null> = new Map();
 let copies: SampleEvent[] = [];
 
 /** In no list: a second wedding a planner could take for the first (sc-224230). */
+export const TWIN_EVENT = 'evt-wed-twin';
 const TWIN_WEDDING: SampleEvent = sample(
-  'evt-wed-twin',
+  TWIN_EVENT,
   'Adaeze & Tobi’s wedding',
   'wedding',
   'live',

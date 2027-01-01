@@ -127,14 +127,11 @@
 /* Which event, under the title and out of the part that scrolls. */
 .qa-head {
   flex: none;
-}
-
-.qa-head.has-event {
   padding-bottom: var(--spaceMd);
   border-bottom: 1px solid var(--colorBorder);
 }
 
-.qa-head.has-event > .desk-nav.actions-pair {
+.qa-head > .desk-nav.actions-pair {
   min-height: 46px;
   border-bottom: 0;
 }
@@ -147,7 +144,7 @@
   font: 500 14px/1.3 var(--fontFamily);
 }
 
-.qa-head.has-event > .is-under + .qa-event {
+.qa-head > .is-under + .qa-event {
   justify-content: flex-start;
 }
 
@@ -161,6 +158,14 @@
 .qa-event-day {
   flex: none;
   white-space: pre;
+}
+
+.desk .desk-ask p.qa-event {
+  justify-content: flex-start;
+  margin-top: calc(var(--spaceXs) - var(--spaceSm));
+  padding-inline: 0;
+  color: var(--colorInkSecondary);
+  font: 500 14px/1.3 var(--fontFamily);
 }
 
 /* The field keeps its own edge; the ring is a second one outside it. */

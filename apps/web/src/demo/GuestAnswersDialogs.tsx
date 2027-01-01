@@ -29,7 +29,6 @@ function EventLine({ id }: { id: string }) {
 
 interface DialogProps {
   title: string;
-  forEvent?: boolean;
   /** None for a list, where the verb is the one way out. */
   dismiss?: string;
   /** Null once nothing more can be saved: the way out is all that is left. */
@@ -50,7 +49,6 @@ export function AnswersDialog(props: DialogProps) {
 
 function DialogBox({
   title,
-  forEvent = false,
   dismiss,
   verb,
   busy,
@@ -82,11 +80,11 @@ function DialogBox({
         role="dialog"
         aria-modal="true"
         aria-labelledby={`${id}-title`}
-        aria-describedby={forEvent ? `${id}-event` : undefined}
+        aria-describedby={`${id}-event`}
         tabIndex={-1}
         inert={covered}
       >
-        <div className={forEvent ? 'qa-head has-event' : 'qa-head'}>
+        <div className="qa-head">
           <ActionPair
             className={under ? 'desk-nav is-under' : 'desk-nav'}
             stacks={false}
@@ -131,7 +129,7 @@ function DialogBox({
               )
             }
           />
-          {forEvent && <EventLine id={`${id}-event`} />}
+          <EventLine id={`${id}-event`} />
         </div>
         <div className="desk-dialog-body">{children}</div>
       </div>
@@ -179,9 +177,10 @@ function AskBox({ title, question, line, failed, keep, go, busy, onKeep, onGo }:
         role="alertdialog"
         aria-modal="true"
         aria-labelledby={`${id}-title`}
-        aria-describedby={`${id}-question ${id}-line`}
+        aria-describedby={`${id}-event ${id}-question ${id}-line`}
       >
         <h2 id={`${id}-title`}>{title}</h2>
+        <EventLine id={`${id}-event`} />
         <p id={`${id}-question`} className="qa-which">
           {question}
         </p>

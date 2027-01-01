@@ -56,6 +56,15 @@ describe('questions and answers', () => {
     expect(back.pairs).toHaveLength(5);
   });
 
+  it('keeps the pair through an unconfirmed removal, then removes it on the retry', () => {
+    const lost = removed(ANSWER_STATES.showFullLoses);
+
+    expect(lost.pairs).toHaveLength(5);
+    expect(lost.removal).toEqual({ id: 'qa-shuttle', busy: false, failed: 'lost' });
+    expect(removed(lost).pairs).toHaveLength(4);
+    expect(removed(lost).said).toBe('removed');
+  });
+
   it('still saves an edit when the event is full', () => {
     const { pairs } = ANSWER_STATES.five;
     const draft = { ...ANSWER_STATES.edit.draft, id: pairs[1]!.id, question: 'Is there a code?' };
