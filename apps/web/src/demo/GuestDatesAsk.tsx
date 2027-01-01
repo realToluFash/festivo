@@ -1,7 +1,13 @@
 import { Glyph } from '../components/Glyph.tsx';
 import { type DaySpan, oneDay, spanWords } from './daySpan.ts';
 import { type Visit, readerTag } from './guest.ts';
-import { type DateAnswer, companionWords, dateAsked, dateWords } from './guestDatesAsk.ts';
+import {
+  type DateAnswer,
+  companionWords,
+  dateAsked,
+  dateWords,
+  filledDates,
+} from './guestDatesAsk.ts';
 import { DATE_WORDS } from './guestDatesWords.ts';
 import { Notice, TextAction } from './GuestParts.tsx';
 import './guestDatesAsk.css';
@@ -83,7 +89,7 @@ export function GuestDatesAsk({
             </TextAction>
           }
         >
-          {words.unconfirmed}
+          {`${filledDates(words.answered, { answer: words[ask.unconfirmed] })} ${words.unconfirmed}`}
         </Notice>
       )}
       <div className="gp-dates-answers">

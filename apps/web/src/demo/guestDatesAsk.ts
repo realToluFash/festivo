@@ -230,10 +230,18 @@ export const GUEST_DATES_ASK_STATES = {
     },
   },
   datesUnconfirmed: {
-    name: 'Not confirmed as saved: Try again',
+    name: 'Still coming, not confirmed as saved: Try again',
     starts: {
       ...ASKED,
       datesAsk: asks(AGREED, MOVED, { unconfirmed: 'still' }),
+      want: 'datesRetry',
+    },
+  },
+  datesUnconfirmedCant: {
+    name: 'Can’t come, not confirmed as saved: Try again',
+    starts: {
+      ...ASKED,
+      datesAsk: asks(AGREED, MOVED, { unconfirmed: 'cant' }),
       want: 'datesRetry',
     },
   },

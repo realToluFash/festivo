@@ -48,6 +48,9 @@ describe('new dates, on the pages (sc-219127)', () => {
       await screen.findByRole('button', { name: 'Still coming' }, SLOW);
       press('Still coming');
       await screen.findByRole('button', { name: 'Try again' }, SLOW);
+      expect(
+        screen.getByText(/^You answered “Still coming”\. We could not confirm/u),
+      ).toBeDefined();
 
       expect(question()).not.toBeNull();
       press('Try again');

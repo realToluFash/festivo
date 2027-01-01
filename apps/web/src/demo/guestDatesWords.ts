@@ -17,6 +17,8 @@ interface DateWords {
   closedBy: string;
   closed: string;
   thanks: string;
+  /** The button's own words for the answer Try again sends once more (#224963). */
+  answered: string;
   unconfirmed: string;
   retry: string;
   movedAgain: ByLength;
@@ -40,6 +42,7 @@ export const DATE_WORDS: Record<Lang, DateWords> = {
     closedBy: 'Answers closed on {{date}}. You can still answer the question about the change.',
     closed: 'Answers are closed. You can still answer the question about the change.',
     thanks: 'Thank you for confirming you can still come.',
+    answered: 'You answered “{{answer}}”.',
     unconfirmed:
       'We could not confirm that your answer was saved. Check your connection and try again.',
     retry: 'Try again',
@@ -66,6 +69,7 @@ export const DATE_WORDS: Record<Lang, DateWords> = {
     closed:
       'El plazo para responder ha terminado. Aún puede responder a la pregunta sobre el cambio.',
     thanks: 'Gracias por confirmar que puede venir.',
+    answered: 'Respondió «{{answer}}».',
     unconfirmed:
       'No hemos podido confirmar que se haya guardado su respuesta. Compruebe la conexión y vuelva a intentarlo.',
     retry: 'Reintentar',
@@ -92,6 +96,7 @@ export const DATE_WORDS: Record<Lang, DateWords> = {
     closed:
       'Les réponses sont closes. Vous pouvez encore répondre à la question sur le changement.',
     thanks: 'Merci d’avoir confirmé votre présence.',
+    answered: 'Vous avez répondu «\u00a0{{answer}}\u00a0».',
     unconfirmed:
       'Nous n’avons pas pu vérifier que votre réponse a été enregistrée. Vérifiez votre connexion et réessayez.',
     retry: 'Réessayer',
@@ -117,6 +122,7 @@ export const DATE_WORDS: Record<Lang, DateWords> = {
       'Fim do prazo de resposta: {{date}}. Ainda pode responder à pergunta sobre a alteração.',
     closed: 'O prazo de resposta terminou. Ainda pode responder à pergunta sobre a alteração.',
     thanks: 'Agradecemos a confirmação da sua presença.',
+    answered: 'Respondeu «{{answer}}».',
     unconfirmed:
       'Não foi possível confirmar que a resposta foi guardada. Verifique a ligação e tente novamente.',
     retry: 'Tentar novamente',

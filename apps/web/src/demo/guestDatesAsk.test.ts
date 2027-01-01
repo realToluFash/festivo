@@ -151,6 +151,28 @@ describe('the question about new dates on the guest’s page (sc-219127)', () =>
     }
   });
 
+  it('names the answer Try again sends by its own button, in the four languages (#224963)', () => {
+    const line = (lang: Lang, answer: 'still' | 'cant') =>
+      filledDates(DATE_WORDS[lang].answered, { answer: DATE_WORDS[lang][answer] });
+
+    expect([line('en', 'still'), line('en', 'cant')]).toEqual([
+      'You answered “Still coming”.',
+      'You answered “Can’t come”.',
+    ]);
+    expect([line('es', 'still'), line('es', 'cant')]).toEqual([
+      'Respondió «Sí, puedo ir».',
+      'Respondió «No puedo ir».',
+    ]);
+    expect([line('fr', 'still'), line('fr', 'cant')]).toEqual([
+      'Vous avez répondu «\u00a0Je confirme\u00a0».',
+      'Vous avez répondu «\u00a0Je ne peux pas venir\u00a0».',
+    ]);
+    expect([line('pt', 'still'), line('pt', 'cant')]).toEqual([
+      'Respondeu «Sim, posso ir».',
+      'Respondeu «Não posso ir».',
+    ]);
+  });
+
   it('starts every state it lists', () => {
     for (const state of Object.keys(GUEST_DATES_ASK_STATES) as GuestDatesAskState[])
       expect(at(state).recorded, state).not.toBeNull();
