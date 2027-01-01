@@ -1,7 +1,7 @@
 import type { OrganisationMember, OwnerClaimBanner, RecoveryRequest } from '@soirely/api-client';
 import { formatDay } from '@soirely/domain';
 import { init, t } from 'i18next';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import en from '../i18n/locales/en.json';
 
@@ -347,6 +347,10 @@ describe('a person’s page with no title over its card (sc-37693)', () => {
 describe("the date on a person's page (sc-221451)", () => {
   const joined = '2025-02-10T12:00:00Z';
 
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it.each([
     ['en-GB', '10 Feb 2025'],
     ['en-US', 'Feb 10, 2025'],
@@ -355,6 +359,15 @@ describe("the date on a person's page (sc-221451)", () => {
     ['pt', '10 de fev. de 2025'],
   ])('writes Member since with its year and no weekday, in %s', (locale, date) => {
     expect(whenDay(member('priya', 'Priya Shah', 'active', { since: joined }), locale)).toBe(date);
+  });
+
+  it('writes the day it was on the device: just after midnight UTC, read from Los Angeles', () => {
+    vi.stubEnv('TZ', 'America/Los_Angeles');
+    const since = '2025-02-11T02:00:00Z';
+
+    expect(whenDay(member('priya', 'Priya Shah', 'active', { since }), 'en-GB')).toBe(
+      '10 Feb 2025',
+    );
   });
 
   it('writes the year of somebody who joined this year', () => {
