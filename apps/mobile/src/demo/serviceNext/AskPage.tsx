@@ -47,20 +47,22 @@ function useAsked(now: Now, ask: OpenAsk): { table: string; asked: Asked[] } {
 
     return {
       table,
-      asked: open.guests.map((one) => ({
-        guest: one.guest,
-        options: refusedLast(
-          askOptions(
-            i18n.t,
-            course,
-            one.guest,
-            ask.item,
-            one.ask,
-            one.guest.name ?? i18n.t('service.floor.seat', { seat: one.guest.seat }),
+      asked: open.guests
+        .filter((one) => ask.guests.includes(one.guest.id))
+        .map((one) => ({
+          guest: one.guest,
+          options: refusedLast(
+            askOptions(
+              i18n.t,
+              course,
+              one.guest,
+              ask.item,
+              one.ask,
+              one.guest.name ?? i18n.t('service.floor.seat', { seat: one.guest.seat }),
+            ),
           ),
-        ),
-        late: ask.late[one.guest.id] ?? null,
-      })),
+          late: ask.late[one.guest.id] ?? null,
+        })),
     };
   }, [now.before, now.steps, ask, i18n]);
 }
