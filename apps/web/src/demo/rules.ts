@@ -83,12 +83,15 @@ export function signInProblems(email: string, password: string): SignInProblems 
   };
 }
 
-/** After a refused sign-in, typing clears a required line once something is there, and leaves a shape line for leaving the field (sc-190501). */
-export function problemAfterTyping<P extends SignInProblem>(
-  shown: P | undefined,
+/** After a refused sign-in, typing clears a required line once the next submit would accept the field as filled, which a space does for Password and not for Email, and leaves a shape line for leaving the field (sc-190501). */
+export function problemAfterTyping<F extends keyof SignInProblems>(
+  field: F,
+  shown: SignInProblems[F],
   typed: string,
-): P | undefined {
-  return shown === 'blank' && typed.trim() !== '' ? undefined : shown;
+): SignInProblems[F] {
+  const filled = (field === 'email' ? typed.trim() : typed) !== '';
+
+  return shown === 'blank' && filled ? undefined : shown;
 }
 
 /** Leaving Email rechecks its shape: a wrong address says so, a right or empty one clears it, and a required line waits for the next submit. */

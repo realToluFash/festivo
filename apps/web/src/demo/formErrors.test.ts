@@ -21,12 +21,18 @@ describe('Sign in after a refused submit', () => {
   });
 
   it('clears a required line as soon as something is typed', () => {
-    expect(problemAfterTyping('blank', 'f')).toBeUndefined();
-    expect(problemAfterTyping('blank', '  ')).toBe('blank');
+    expect(problemAfterTyping('email', 'blank', 'f')).toBeUndefined();
+    expect(problemAfterTyping('password', 'blank', 'x')).toBeUndefined();
+  });
+
+  it('counts a space as typed in Password, as the next submit does, and not in Email', () => {
+    expect(problemAfterTyping('password', 'blank', ' ')).toBeUndefined();
+    expect(signInProblems('folake@ire.events', ' ')).toEqual({});
+    expect(problemAfterTyping('email', 'blank', ' ')).toBe('blank');
   });
 
   it('keeps a shape line while the address is edited', () => {
-    expect(problemAfterTyping('shape', 'folake@ire')).toBe('shape');
+    expect(problemAfterTyping('email', 'shape', 'folake@ire')).toBe('shape');
   });
 
   it('rechecks the shape on leaving Email', () => {

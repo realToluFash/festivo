@@ -1,5 +1,4 @@
 import { type InContent, type InScroll, offsetShowingFoot } from '../../kit/keyboard.ts';
-import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import type { Check } from './requiredFieldsRules.ts';
 
 /** sc-190501: why a field shows its inline error, which decides what clears it. */
@@ -79,9 +78,4 @@ export function offsetShowingRefused(field: InScroll, summary: InContent | null)
   return height <= field.shown
     ? offsetShowingFoot({ ...field, contentY: summary.contentY, height })
     : alone;
-}
-
-/** At accessibility text sizes a footer pinned over the keys leaves no room for the field being typed in, so it goes to the form's end while they are up. */
-export function footInForm(keysUp: boolean, fontScale: number): boolean {
-  return keysUp && atAccessibilitySizes(fontScale);
 }

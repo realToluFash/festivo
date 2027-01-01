@@ -59,6 +59,50 @@ describe('Sign in’s errors in the language chosen (sc-190501)', () => {
   );
 });
 
+describe('Single sign-on in the language chosen (sc-190501)', () => {
+  const names = { organisation: 'Ire Events', provider: 'Okta' };
+
+  it.each(LOCALES.filter(({ code }) => code !== 'en'))(
+    'hands over in $name, and marks the demo’s own note as English',
+    async ({ code, nativeName }) => {
+      const t = i18next.getFixedT(code);
+      at('/demo/sign-in?state=sso_handoff');
+      await screen.findByText('Ire Events signs in through Okta.');
+      choose(nativeName);
+
+      expect(screen.getByText(t('signIn.ssoLine', names))).toBeDefined();
+      expect(screen.getByRole('button', { name: t('signIn.ssoAnother') })).toBeDefined();
+      fireEvent.click(screen.getByRole('button', { name: t('signIn.ssoContinue', names) }));
+      expect(screen.getByText(/^Demo: in the product/u).closest<HTMLElement>('[lang]')?.lang).toBe(
+        'en',
+      );
+      expect(screen.getByText('Come back signed in').closest<HTMLElement>('[lang]')?.lang).toBe(
+        'en',
+      );
+    },
+  );
+
+  it('refuses a password in French', async () => {
+    const t = i18next.getFixedT('fr');
+    at('/demo/sign-in?state=sso_required');
+    await screen.findByText('Ire Events signs you in through Okta.');
+    choose('Français');
+
+    expect(screen.getByText(t('signIn.ssoNotice', names))).toBeDefined();
+    expect(screen.getByRole('button', { name: t('signIn.ssoContinue', names) })).toBeDefined();
+  });
+
+  it('marks the notice with no translation as English', async () => {
+    at('/demo/sign-in?state=being-deleted');
+    await screen.findByText('This account is being deleted.');
+    choose('Français');
+
+    const notice = screen.getByText('This account is being deleted.');
+    expect(notice.closest<HTMLElement>('[lang]')?.lang).toBe('en');
+    expect(notice.closest<HTMLElement>('.demo-page')?.lang).toBe('fr');
+  });
+});
+
 describe('Invite somebody, refused while the address is being replaced (sc-190501)', () => {
   async function sent(): Promise<HTMLElement> {
     at('/demo/settings/members?state=invite');

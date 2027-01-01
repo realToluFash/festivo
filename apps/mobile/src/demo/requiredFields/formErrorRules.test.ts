@@ -4,7 +4,6 @@ import {
   afterChange,
   afterLeave,
   firstRefused,
-  footInForm,
   offsetShowingRefused,
   refusalStands,
   serverTakesFocus,
@@ -126,13 +125,5 @@ describe('where a refusal scrolls to', () => {
   it('shows the box and error of a field taller than the sight, not its label alone', () => {
     const tall = { ...type, height: 320, shown: 246 };
     expect(offsetShowingRefused(tall, summary)).toBe(230 + 320 + 16 - 246);
-  });
-});
-
-describe('the footer at accessibility text sizes', () => {
-  it('leaves the keys for the form only while they are up', () => {
-    expect(footInForm(true, 3.1)).toBe(true);
-    expect(footInForm(false, 3.1)).toBe(false);
-    expect(footInForm(true, 1.35)).toBe(false);
   });
 });

@@ -15,7 +15,6 @@ import { EventField } from '../../components/EventField.tsx';
 import { DoneLine, SheetBody, SheetLayer } from '../../components/FormLayers.tsx';
 import { focusChecked } from '../../components/Field.tsx';
 import { BoxField } from '../../components/MomentPick.tsx';
-import { useKeysUp } from '../../components/keyboardWatch.ts';
 import { ReadOut } from '../../components/ReadOut.tsx';
 import {
   type ScreenReaderTarget,
@@ -24,7 +23,6 @@ import {
 import { Pill } from '../../components/SettingsParts.tsx';
 import { FocusedBodyScroll, FocusedScreen, TextAction } from '../../components/Summary.tsx';
 import { saidInFullMs } from '../../kit/readOut.ts';
-import { useWindowDimensions } from '../../layout/useWindowDimensions.ts';
 import { tokens } from '../../theme/tokens.ts';
 import {
   CoverPreview,
@@ -46,7 +44,6 @@ import {
   afterChange,
   afterLeave,
   firstRefused,
-  footInForm,
   shownCheck,
 } from './formErrorRules.ts';
 import {
@@ -132,7 +129,6 @@ export function NewEventRequired({
   onClose: () => void;
 }) {
   const insets = useSafeAreaInsets();
-  const inForm = footInForm(useKeysUp(), useWindowDimensions().fontScale);
   const [typed, setTyped] = useState<NewTyped>(() => eventStart(start));
   const refusedStart = start === 'refused' || start === 'oneFixed';
   const [errors, setErrors] = useState<ShownErrors>(() =>
@@ -291,18 +287,6 @@ export function NewEventRequired({
           ),
           onClose: closeSheet,
         };
-
-  const ending = (
-    <>
-      {foot != null && (
-        <ReadOut words={foot} answer={attempt}>
-          <AlertLine text={foot} />
-        </ReadOut>
-      )}
-      {created && <DoneLine text="Created. The demo stays on the form." size={14.5} />}
-      <Pill label={W.create} grows onPress={create} testID="required.newEvent.create" />
-    </>
-  );
 
   return (
     <FocusedScreen
@@ -584,11 +568,16 @@ export function NewEventRequired({
             </EventField>
           </Shown>
         </Part>
-        {inForm && <View style={styles.ending}>{ending}</View>}
       </FocusedBodyScroll>
-      {!inForm && (
-        <View style={[styles.foot, { paddingBottom: insets.bottom > 0 ? 12 : 34 }]}>{ending}</View>
-      )}
+      <View style={[styles.foot, { paddingBottom: insets.bottom > 0 ? 12 : 34 }]}>
+        {foot != null && (
+          <ReadOut words={foot} answer={attempt}>
+            <AlertLine text={foot} />
+          </ReadOut>
+        )}
+        {created && <DoneLine text="Created. The demo stays on the form." size={14.5} />}
+        <Pill label={W.create} grows onPress={create} testID="required.newEvent.create" />
+      </View>
     </FocusedScreen>
   );
 }
@@ -609,7 +598,6 @@ const styles = StyleSheet.create({
   },
   row: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   grow: { flex: 1, minWidth: 0 },
-  ending: { gap: 8 },
   foot: {
     gap: 8,
     paddingTop: 12,

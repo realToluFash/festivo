@@ -293,7 +293,8 @@ import './demo.css';
 
 const BUSY_MS = 900;
 
-type SignInNotice = { title: string; body: string };
+/** `lang` is set where the words have no catalogue key and stay English. */
+type SignInNotice = { title: string; body: string; lang?: 'en' };
 
 /** The states the board draws, each opened from the demo's home. */
 const TODAY_MOMENTS: { key: string; name: string }[] = [
@@ -347,6 +348,7 @@ const SIGN_IN_STATES: {
     notice: () => ({
       title: 'This account is being deleted.',
       body: `It will be gone by ${GONE_BY}.`,
+      lang: 'en',
     }),
   },
   {
@@ -1598,7 +1600,7 @@ function SignInForm({ state }: { state: string }) {
 
   function edited(field: keyof SignInProblems): void {
     const typed = (field === 'email' ? email : password).current?.value ?? '';
-    setLines((was) => ({ ...was, [field]: problemAfterTyping(was[field], typed) }));
+    setLines((was) => ({ ...was, [field]: problemAfterTyping(field, was[field], typed) }));
   }
 
   function leftEmail(): void {
@@ -1651,12 +1653,13 @@ function SignInForm({ state }: { state: string }) {
           <Notice
             title={shown.title}
             body={shown.body}
+            lang={shown.lang}
             alert={locked || state.endsWith('failed')}
           />
         )}
-        {ssoRefused && <Notice title={SIGN_IN_SSO.notice} alert />}
+        {ssoRefused && <Notice title={t('signIn.ssoNotice', SIGN_IN_SSO.names)} alert />}
       </div>
-      {ssoRefused && <SsoRefusedStep gone={gone} onGo={() => setGone(true)} />}
+      {ssoRefused && <SsoRefusedStep t={t} gone={gone} onGo={() => setGone(true)} />}
 
       {providerOnly ? (
         <>
@@ -1782,7 +1785,7 @@ function SignInForm({ state }: { state: string }) {
             </div>
 
             {handoff ? (
-              <SsoHandoff busy={busy} gone={gone} onAnother={() => setAnother(true)} />
+              <SsoHandoff t={t} busy={busy} gone={gone} onAnother={() => setAnother(true)} />
             ) : (
               <button
                 className="button button-primary demo-wide"
