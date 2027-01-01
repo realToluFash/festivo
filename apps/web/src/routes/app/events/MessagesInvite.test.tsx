@@ -583,7 +583,7 @@ describe('The invitation in New message (sc-3971)', () => {
       'WhatsApp reaches 1 of 2 · 1 has a US number',
     );
     expect(screen.getByTestId('instead-of-sms').textContent).toBe('1 by WhatsApp instead of SMS');
-    expect(checks(sent)[0]?.body).toMatchObject({
+    expect(checks(sent).at(-1)?.body).toMatchObject({
       channels: ['email', 'sms', 'whatsapp'],
       kind: 'invitation',
     });
