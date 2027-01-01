@@ -10511,8 +10511,7 @@
       "guests_per_event": {
         "allowed_one": "Le forfait {{plan}} permet {{count, number}} personne par événement.",
         "allowed_other": "Le forfait {{plan}} permet {{count, number}} personnes par événement.",
-        "allowed_many": "Le forfait {{plan}} permet {{count, number}} de personnes par événement.",
-        "unlimited": "Le forfait {{plan}} ne limite pas le nombre de personnes par événement."
+        "allowed_many": "Le forfait {{plan}} permet {{count, number}} de personnes par événement."
       },
       "team_seats": {
         "allowed_one": "Le forfait {{plan}} permet {{count, number}} place d’équipe.",
@@ -10630,11 +10629,6 @@
     "askSent_other": "Le lien vers Comparer les forfaits a été envoyé aux propriétaires.",
     "askLimited": "Envoi impossible. Réessayez à {{time}}.",
     "askNotSent": "Envoi impossible. Réessayez dans un instant.",
-    "enterprise": {
-      "live": "Le forfait Enterprise n’a pas de limite d’événements publiés.",
-      "people": "Le forfait Enterprise n’a pas de limite de personnes par événement.",
-      "seats": "Le forfait Enterprise n’a pas de limite de places d’équipe."
-    },
     "importOver_one": "Rien n’a été importé. Le fichier compte {{count, number}} personne et les places restantes pour cet événement sont au nombre de {{room, number}}.",
     "importOver_other": "Rien n’a été importé. Le fichier compte {{count, number}} personnes et les places restantes pour cet événement sont au nombre de {{room, number}}.",
     "importOver_many": "Rien n’a été importé. Le fichier compte {{count, number}} de personnes et les places restantes pour cet événement sont au nombre de {{room, number}}."
@@ -10945,9 +10939,9 @@
       "eventsFreed_one": "Vous avez {{count, number}} événement actif ; {{plan}} en permet {{allowed, number}}. Ce forfait n’a pas de limite.",
       "eventsFreed_many": "Vous avez {{count, number}} événements actifs ; {{plan}} en permet {{allowed, number}}. Ce forfait n’a pas de limite.",
       "eventsFreed_other": "Vous avez {{count, number}} événements actifs ; {{plan}} en permet {{allowed, number}}. Ce forfait n’a pas de limite.",
-      "peopleFreed_one": "{{count, number}} de vos événements compte plus de {{allowed, number}} personnes. Ce forfait n’a pas de limite : vous pourrez de nouveau y ajouter des invités.",
-      "peopleFreed_many": "{{count, number}} de vos événements comptent plus de {{allowed, number}} personnes. Ce forfait n’a pas de limite : vous pourrez de nouveau y ajouter des invités.",
-      "peopleFreed_other": "{{count, number}} de vos événements comptent plus de {{allowed, number}} personnes. Ce forfait n’a pas de limite : vous pourrez de nouveau y ajouter des invités.",
+      "peopleFreed_one": "{{count, number}} de vos événements compte plus de {{allowed, number}} personnes. Avec ce forfait, chaque événement peut compter jusqu’à {{most, number}} personnes, places d’accompagnants comprises.",
+      "peopleFreed_many": "{{count, number}} de vos événements comptent plus de {{allowed, number}} personnes. Avec ce forfait, chaque événement peut compter jusqu’à {{most, number}} personnes, places d’accompagnants comprises.",
+      "peopleFreed_other": "{{count, number}} de vos événements comptent plus de {{allowed, number}} personnes. Avec ce forfait, chaque événement peut compter jusqu’à {{most, number}} personnes, places d’accompagnants comprises.",
       "seatsFreed_one": "Vous utilisez {{count, number}} place d’équipe. Le forfait {{plan}} en autorise jusqu’à {{allowed, number}}. Les places sont illimitées avec ce forfait.",
       "seatsFreed_many": "Vous utilisez {{count, number}} de places d’équipe. Le forfait {{plan}} en autorise jusqu’à {{allowed, number}}. Les places sont illimitées avec ce forfait.",
       "seatsFreed_other": "Vous utilisez {{count, number}} places d’équipe. Le forfait {{plan}} en autorise jusqu’à {{allowed, number}}. Les places sont illimitées avec ce forfait.",

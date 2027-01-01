@@ -10511,8 +10511,7 @@
       "guests_per_event": {
         "allowed_one": "O plano {{plan}} permite {{count, number}} pessoa por evento.",
         "allowed_other": "O plano {{plan}} permite {{count, number}} pessoas por evento.",
-        "allowed_many": "O plano {{plan}} permite {{count, number}} de pessoas por evento.",
-        "unlimited": "O plano {{plan}} não limita o número de pessoas por evento."
+        "allowed_many": "O plano {{plan}} permite {{count, number}} de pessoas por evento."
       },
       "team_seats": {
         "allowed_one": "O plano {{plan}} permite {{count, number}} lugar de equipa.",
@@ -10630,11 +10629,6 @@
     "askSent_other": "A ligação para Comparar planos foi enviada aos proprietários.",
     "askLimited": "Não foi possível enviar. Tente novamente a partir desta hora: {{time}}.",
     "askNotSent": "Não foi possível enviar. Tente novamente dentro de momentos.",
-    "enterprise": {
-      "live": "O plano Enterprise não tem limite de eventos publicados.",
-      "people": "O plano Enterprise não tem limite de pessoas por evento.",
-      "seats": "O plano Enterprise não tem limite de lugares de equipa."
-    },
     "importOver_one": "Nada foi importado. O ficheiro tem {{count, number}} pessoa e os lugares livres neste evento são {{room, number}}.",
     "importOver_other": "Nada foi importado. O ficheiro tem {{count, number}} pessoas e os lugares livres neste evento são {{room, number}}.",
     "importOver_many": "Nada foi importado. O ficheiro tem {{count, number}} de pessoas e os lugares livres neste evento são {{room, number}}."
@@ -10945,9 +10939,9 @@
       "eventsFreed_one": "Tem {{count, number}} evento ativo; {{plan}} permite {{allowed, number}}. Este plano não tem limite.",
       "eventsFreed_many": "Tem {{count, number}} eventos ativos; {{plan}} permite {{allowed, number}}. Este plano não tem limite.",
       "eventsFreed_other": "Tem {{count, number}} eventos ativos; {{plan}} permite {{allowed, number}}. Este plano não tem limite.",
-      "peopleFreed_one": "{{count, number}} dos seus eventos tem mais de {{allowed, number}} pessoas. Este plano não tem limite, por isso pode voltar a adicionar convidados.",
-      "peopleFreed_many": "{{count, number}} dos seus eventos têm mais de {{allowed, number}} pessoas. Este plano não tem limite, por isso pode voltar a adicionar convidados.",
-      "peopleFreed_other": "{{count, number}} dos seus eventos têm mais de {{allowed, number}} pessoas. Este plano não tem limite, por isso pode voltar a adicionar convidados.",
+      "peopleFreed_one": "{{count, number}} of your events has more than {{allowed, number}} people. Each event on this plan can have up to {{most, number}} people, including companion places.",
+      "peopleFreed_many": "{{count, number}} of your events have more than {{allowed, number}} people. Each event on this plan can have up to {{most, number}} people, including companion places.",
+      "peopleFreed_other": "{{count, number}} of your events have more than {{allowed, number}} people. Each event on this plan can have up to {{most, number}} people, including companion places.",
       "seatsFreed_one": "Usa {{count, number}} lugar de equipa. O plano {{plan}} permite até {{allowed, number}}. Este plano tem lugares ilimitados.",
       "seatsFreed_many": "Usa {{count, number}} de lugares de equipa. O plano {{plan}} permite até {{allowed, number}}. Este plano tem lugares ilimitados.",
       "seatsFreed_other": "Usa {{count, number}} lugares de equipa. O plano {{plan}} permite até {{allowed, number}}. Este plano tem lugares ilimitados.",

@@ -106,6 +106,42 @@ describe('Compare plans’ lines name only features that work (sc-215001)', () =
   });
 });
 
+describe('Compare plans gives the event ceiling for people (sc-223959)', () => {
+  const freed = (events: number, locale: string) =>
+    changeLines(
+      { ...upgrade(PRO), peopleFreed: { events, allowed: 100, most: 10_000 } },
+      'free',
+      'QA',
+      i18next.getFixedT(locale),
+      locale,
+    )[0];
+
+  it('counts the events over today’s limit, then gives the most any event can hold', () => {
+    expect(freed(1, 'en')).toBe(
+      '1 of your events has more than 100 people. Each event on this plan can have up to 10,000 people, including companion places.',
+    );
+    expect(freed(3, 'en')).toBe(
+      '3 of your events have more than 100 people. Each event on this plan can have up to 10,000 people, including companion places.',
+    );
+  });
+
+  it.each([
+    ['en', '10,000'],
+    ['es', '10.000'],
+    ['fr', '10\u202f000'],
+    ['pt', '10\u00a0000'],
+  ])('groups the ceiling as %s writes numbers', (locale, grouped) => {
+    expect(freed(1, locale)).toContain(grouped);
+    expect(freed(2, locale)).toContain(grouped);
+    expect(
+      i18next.getFixedT(locale)('limitReached.lift.guests_per_event.allowed', {
+        plan: 'Solo',
+        count: 10_000,
+      }),
+    ).toContain(grouped);
+  });
+});
+
 describe('Compare plans’ tax follows the buyer (sc-3940)', () => {
   const en = i18next.getFixedT('en');
   const before = { name: 'vat', shown: 'plus' } as const;
