@@ -81,7 +81,7 @@ export function catalogueCompareWords(lang: CatalogueLang, english: CompareWords
     ),
     changes: say('changes', { organisation }),
     nothing: say('nothing', { organisation }),
-    eventsOver: (have, allowed) => say('eventsOver', { count: have, allowed }, amountIn(have)),
+    eventsOver: (n, have, allowed) => say('eventsOver', { count: have, allowed }, n),
     peopleOver: (n, count, allowed) => say('peopleOver', { count, allowed }, n),
     seatsOver: (have, allowed) => say('seatsOver', { count: have, allowed }, amountIn(have)),
     eventsFreed: (have, allowed, plan, next) =>

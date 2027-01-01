@@ -17,11 +17,14 @@ import {
   useSearchParams,
 } from 'react-router';
 
+import i18next, { type TFunction } from 'i18next';
+
+import { Glyph } from '../components/Glyph.tsx';
 import { NotFound } from '../routes/public/NotFound.tsx';
 import { offButton } from '../offButton.ts';
 import { offField } from '../offField.ts';
 import { ALL_DATES_PAGES } from './allDates.ts';
-import { BoardPage, OrLine, Providers } from './BoardPage.tsx';
+import { BoardPage, NewHere, OrLine, Providers } from './BoardPage.tsx';
 import { Billing } from './Billing.tsx';
 import { BILLING_PAGES, COMPARE_PAGES } from './billing.ts';
 import { BA_PAGES } from './billingAccount.ts';
@@ -142,7 +145,7 @@ import { MenuLibraryPage } from './MenuLibrary.tsx';
 import { LIBRARY_PAGES } from './menuLibrary.ts';
 import { CHANGES_PAGES, KITCHEN_PAGES, SHEET_A_PAGES } from './kitchen.ts';
 import { LegalPage } from './Legal.tsx';
-import { LEGAL_PAGES, REFUND_PAGES } from './legal.ts';
+import { LEGAL_PAGES, type LegalLang, REFUND_PAGES } from './legal.ts';
 import { FrontPage } from './FrontPage.tsx';
 import { FrontPricing } from './FrontPricing.tsx';
 import { FRONT_PAGES } from './frontPage.ts';
@@ -272,26 +275,26 @@ import { VENDORS_PAGES } from './vendors.ts';
 import { WaysInBoard } from './WaysIn.tsx';
 import {
   backIn,
-  emailLineOnLeave,
-  fieldLines,
-  type FieldLines,
+  emailProblemOnLeave,
   GET_BACK_IN_PAGES,
-  lineAfterTyping,
   LOCK_MS,
   NEW_ACCOUNT_PAGES,
+  problemAfterTyping,
   refuse,
   SAMPLE,
+  type SignInProblems,
+  signInProblems,
   timeOfDay,
   TWO_FACTOR_PAGES,
   twoFactorAt,
   WAYS_IN_PAGES,
-  withLine,
 } from './rules.ts';
 import './demo.css';
 
 const BUSY_MS = 900;
 
-type SignInNotice = { title: string; body: string };
+/** `lang` is set where the words have no catalogue key and stay English. */
+type SignInNotice = { title: string; body: string; lang?: 'en' };
 
 /** The states the board draws, each opened from the demo's home. */
 const TODAY_MOMENTS: { key: string; name: string }[] = [
@@ -327,57 +330,69 @@ const TODAY_MOMENTS: { key: string; name: string }[] = [
 ];
 
 /** `fillsEmail`: the sign-in knew whose it was, so Email arrives filled. */
-const SIGN_IN_STATES: { key: string; name: string; notice?: SignInNotice; fillsEmail?: true }[] = [
+const SIGN_IN_STATES: {
+  key: string;
+  name: string;
+  notice?: (t: TFunction, language: LegalLang) => SignInNotice;
+  fillsEmail?: true;
+}[] = [
   { key: 'first-visit', name: 'Signed out, first visit' },
   {
     key: 'signed-out',
     name: 'You were signed out',
-    notice: { title: 'You were signed out', body: 'Sign in again to carry on.' },
+    notice: (t) => ({ title: t('signIn.endedTitle'), body: t('signIn.endedBody') }),
   },
   {
     key: 'being-deleted',
     name: 'Signing in to an account being deleted (sc-206806)',
-    notice: { title: 'This account is being deleted.', body: `It will be gone by ${GONE_BY}.` },
+    notice: () => ({
+      title: 'This account is being deleted.',
+      body: `It will be gone by ${GONE_BY}.`,
+      lang: 'en',
+    }),
   },
   {
     key: 'code-timed-out',
     name: 'That sign-in timed out',
-    notice: { title: 'That sign-in timed out', body: 'Sign in again to carry on.' },
+    notice: (t) => ({ title: t('signIn.codeTimedOutTitle'), body: t('signIn.endedBody') }),
     fillsEmail: true,
   },
   {
     key: 'rule',
     name: 'Signed out by Ire Events’s rule',
-    notice: {
-      title: 'Signed out by Ire Events’s rule',
-      body: 'Ire Events signs people out after 30 days without use. Sign in again to carry on.',
-    },
+    notice: (t) => ({
+      title: t('signIn.timedOutTitle', { organisation: SAMPLE.organisation }),
+      body: t('signIn.timedOutBody', { organisation: SAMPLE.organisation, count: 30 }),
+    }),
     fillsEmail: true,
   },
   {
     key: 'google-failed',
     name: 'Google sign-in did not work',
-    notice: {
-      title: 'Google sign-in did not work',
-      body: 'Nothing was changed. Try Google again, or sign in with your email and password.',
-    },
+    notice: (t) => ({
+      title: t('signIn.providerFailedTitle', { provider: 'Google' }),
+      body: t('signIn.providerFailedBody', { provider: 'Google' }),
+    }),
   },
   {
     key: 'failed',
     name: 'Signing in did not work',
-    notice: {
-      title: 'Signing in did not work',
-      body: 'Something went wrong on the way. Try again in a moment.',
-    },
+    notice: (t) => ({ title: t('signIn.failedTitle'), body: t('signIn.failedBody') }),
   },
   { key: 'locked', name: 'Too many tries' },
   {
     key: 'provider-only',
     name: 'Ire Events signs in with Google or Apple only',
-    notice: {
-      title: 'Ire Events signs in with Google or Apple only',
-      body: 'Password sign-in is off in Ire Events. Use Google or Apple instead.',
-    },
+    notice: (t, language) => ({
+      title: t('signIn.providerOnlyTitle', { organisation: SAMPLE.organisation }),
+      body: t('signIn.providerOnlyBody', {
+        organisation: SAMPLE.organisation,
+        providers: new Intl.ListFormat(language, { type: 'disjunction' }).format([
+          'Google',
+          'Apple',
+        ]),
+      }),
+    }),
     fillsEmail: true,
   },
 ];
@@ -1489,14 +1504,16 @@ function SignInForm({ state }: { state: string }) {
   const arrival = (useLocation().state as Arrival | null) ?? {};
   const [twoFactor, setTwoFactor] = useState(false);
   const drawn = SIGN_IN_STATES.find((each) => each.key === state);
-  const [notice, setNotice] = useState<SignInNotice | null>(drawn?.notice ?? null);
+  const [language, setLanguage] = useState<LegalLang>('en');
+  const t = i18next.getFixedT(language);
+  const [noticed, setNoticed] = useState(true);
   const [providerOnly, setProviderOnly] = useState(state === 'provider-only');
   const [liftsAt, setLiftsAt] = useState<number | null>(() =>
     state === 'locked' ? Date.now() + LOCK_MS : null,
   );
   const [refusals, setRefusals] = useState(0);
   const [refused, setRefused] = useState(false);
-  const [lines, setLines] = useState<FieldLines>({});
+  const [lines, setLines] = useState<SignInProblems>({});
   const [busy, setBusy] = useState(false);
   const [revealed, setRevealed] = useState(false);
   const email = useRef<HTMLInputElement>(null);
@@ -1520,7 +1537,7 @@ function SignInForm({ state }: { state: string }) {
     const lift = window.setTimeout(
       () => {
         if (password.current != null) password.current.value = '';
-        setNotice(null);
+        setNoticed(false);
         setLiftsAt(null);
       },
       Math.max(0, liftsAt - Date.now()),
@@ -1546,7 +1563,7 @@ function SignInForm({ state }: { state: string }) {
     }
 
     const typed = { email: email.current?.value ?? '', password: password.current?.value ?? '' };
-    const found = fieldLines(typed.email, typed.password);
+    const found = signInProblems(typed.email, typed.password);
 
     setLines(found);
     setRefused(false);
@@ -1581,17 +1598,16 @@ function SignInForm({ state }: { state: string }) {
     });
   }
 
-  function edited(field: keyof FieldLines): void {
-    if (lines[field] == null) return;
-
+  function edited(field: keyof SignInProblems): void {
     const typed = (field === 'email' ? email : password).current?.value ?? '';
-    setLines((was) => withLine(was, field, lineAfterTyping(was[field], typed)));
+    setLines((was) => ({ ...was, [field]: problemAfterTyping(field, was[field], typed) }));
   }
 
   function leftEmail(): void {
-    setLines((was) =>
-      withLine(was, 'email', emailLineOnLeave(was.email, email.current?.value ?? '')),
-    );
+    setLines((was) => ({
+      ...was,
+      email: emailProblemOnLeave(was.email, email.current?.value ?? ''),
+    }));
   }
 
   function provider(): void {
@@ -1605,10 +1621,17 @@ function SignInForm({ state }: { state: string }) {
 
   const until = liftsAt == null ? null : timeOfDay(liftsAt);
   const shown: SignInNotice | null =
-    until == null ? notice : { title: 'Too many tries', body: `Try again at ${until}.` };
+    until != null
+      ? { title: t('signIn.lockedTitle'), body: t('signIn.lockedBody', { time: until }) }
+      : noticed
+        ? (drawn?.notice?.(t, language) ?? null)
+        : null;
 
   return (
     <BoardPage
+      language={language}
+      onLanguage={setLanguage}
+      end={<NewHere language={language} />}
       controls={
         <>
           {sso === 'required' && <BreakGlassControl />}
@@ -1625,37 +1648,42 @@ function SignInForm({ state }: { state: string }) {
       }
     >
       <div className="demo-heading">
-        <h1>Sign in</h1>
+        <h1>{t('signIn.title')}</h1>
         {shown != null && (
           <Notice
             title={shown.title}
             body={shown.body}
+            lang={shown.lang}
             alert={locked || state.endsWith('failed')}
           />
         )}
-        {ssoRefused && <Notice title={SIGN_IN_SSO.notice} alert />}
+        {ssoRefused && <Notice title={t('signIn.ssoNotice', SIGN_IN_SSO.names)} alert />}
       </div>
-      {ssoRefused && <SsoRefusedStep gone={gone} onGo={() => setGone(true)} />}
+      {ssoRefused && <SsoRefusedStep t={t} gone={gone} onGo={() => setGone(true)} />}
 
       {providerOnly ? (
         <>
           <div className="demo-field">
-            <label htmlFor="email">Email</label>
+            <label htmlFor="email">{t('signIn.email')}</label>
             <input className="demo-input" id="email" type="email" value={SAMPLE.email} readOnly />
           </div>
-          <Providers busy={busy} onChoose={provider} />
+          <Providers
+            busy={busy}
+            onChoose={provider}
+            label={(name) => t('signIn.withGoogle', { provider: name })}
+          />
           <p className="demo-muted">
-            A rule set by Ire Events: password sign-in is off for everyone in it.
+            {t('signIn.providerOnlyFootnote', { organisation: SAMPLE.organisation })}
           </p>
           <button
             className="link-button demo-link"
             type="button"
             onClick={() => {
               setProviderOnly(false);
-              setNotice(null);
+              setNoticed(false);
             }}
           >
-            Sign in with another account
+            {t('signIn.anotherAccount')}
           </button>
         </>
       ) : (
@@ -1663,7 +1691,7 @@ function SignInForm({ state }: { state: string }) {
           <form className="demo-form" noValidate onSubmit={submit}>
             <div className="demo-fields">
               <div className={lines.email == null ? 'demo-field' : 'demo-field demo-field-wrong'}>
-                <label htmlFor="email">Email</label>
+                <label htmlFor="email">{t('signIn.email')}</label>
                 <input
                   ref={email}
                   className="demo-input"
@@ -1685,8 +1713,11 @@ function SignInForm({ state }: { state: string }) {
                   onBlur={leftEmail}
                 />
                 {lines.email != null && (
-                  <p className="demo-line" id="email-line">
-                    {lines.email}
+                  <p className="demo-line demo-line-marked" id="email-line">
+                    <Glyph name="warn" size={14} weight={2.2} />
+                    <span>
+                      {lines.email === 'blank' ? t('forms.emailBlank') : t('forms.emailShape')}
+                    </span>
                   </p>
                 )}
               </div>
@@ -1696,7 +1727,7 @@ function SignInForm({ state }: { state: string }) {
                   className={lines.password == null ? 'demo-field' : 'demo-field demo-field-wrong'}
                 >
                   <div className="demo-label-row">
-                    <label htmlFor="password">Password</label>
+                    <label htmlFor="password">{t('signIn.password')}</label>
                     <Link
                       className="link-button demo-link"
                       to={backIn('reset')}
@@ -1710,7 +1741,7 @@ function SignInForm({ state }: { state: string }) {
                         });
                       }}
                     >
-                      Forgot your password?
+                      {t('recovery.forgot')}
                     </Link>
                   </div>
                   <div className="demo-reveal">
@@ -1734,16 +1765,19 @@ function SignInForm({ state }: { state: string }) {
                       aria-pressed={revealed}
                       onClick={() => setRevealed((was) => !was)}
                     >
-                      {revealed ? 'Hide' : 'Show'}
+                      {revealed ? t('signIn.conceal') : t('signIn.reveal')}
                     </button>
                   </div>
                   {(lines.password != null || refused) && (
                     <p
-                      className="demo-line"
+                      className="demo-line demo-line-marked"
                       id="password-line"
                       role={refused ? 'alert' : undefined}
                     >
-                      {lines.password ?? 'That email and password do not match.'}
+                      <Glyph name="warn" size={14} weight={2.2} />
+                      <span>
+                        {lines.password != null ? t('signIn.passwordBlank') : t('signIn.noMatch')}
+                      </span>
                     </p>
                   )}
                 </div>
@@ -1751,7 +1785,7 @@ function SignInForm({ state }: { state: string }) {
             </div>
 
             {handoff ? (
-              <SsoHandoff busy={busy} gone={gone} onAnother={() => setAnother(true)} />
+              <SsoHandoff t={t} busy={busy} gone={gone} onAnother={() => setAnother(true)} />
             ) : (
               <button
                 className="button button-primary demo-wide"
@@ -1759,15 +1793,23 @@ function SignInForm({ state }: { state: string }) {
                 aria-busy={busy}
                 {...offButton(locked)}
               >
-                {until != null ? `Try again at ${until}` : busy ? 'Signing in…' : 'Sign in'}
+                {until != null
+                  ? t('signIn.lockedUntil', { time: until })
+                  : busy
+                    ? t('signIn.submitting')
+                    : t('signIn.submit')}
               </button>
             )}
           </form>
 
           {!handoff && (
             <>
-              <OrLine />
-              <Providers busy={busy} onChoose={provider} />
+              <OrLine words={t('signIn.or')} />
+              <Providers
+                busy={busy}
+                onChoose={provider}
+                label={(name) => t('signIn.withGoogle', { provider: name })}
+              />
             </>
           )}
         </>

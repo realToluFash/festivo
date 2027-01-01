@@ -37,7 +37,7 @@ import {
   UNWATCHED,
 } from './AddingGuestsParts.tsx';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
-import { NameTip, useFitsHelper } from './AddingGuestsTip.tsx';
+import { NameTip, useFitsHelper, useGuidance } from './AddingGuestsTip.tsx';
 import { story } from './addingGuestsWords.ts';
 
 interface CardProps {
@@ -50,8 +50,10 @@ export function WhoCard({
   form,
   onFrom,
   startsTip,
+  startsGreetTip,
 }: CardProps & {
   startsTip: boolean;
+  startsGreetTip: boolean;
 }) {
   const { t } = useSpeech();
   const { draft, marked } = form;
@@ -97,7 +99,13 @@ export function WhoCard({
         blockRef={marked.blocks.greetAs}
         error={marked.lineOf('greetAs')}
         typed={draft.greetAs}
-        help={t('guestList.greetAsHint')}
+        guidance={{
+          words: t('guestList.greetAsHint'),
+          of: t('guestList.greetAs'),
+          startsOpen: startsGreetTip,
+          onOpen: () => setTip(false),
+          testID: 'demo.addingGuests.form.greetTip',
+        }}
         counter={counterWords(t, draft.greetAs, GREET_AS_MAXIMUM)}
       >
         <Box
@@ -153,25 +161,40 @@ export function WaysCard({
   const { t } = useSpeech();
   const stacked = useStacked();
   const disc = { width: useMarkSize(WAY_DISC) };
+  /** What Soirely reads of every contact is said before the phone asks, so it is never behind a mark. */
+  const guided = useGuidance(
+    readsContacts
+      ? null
+      : {
+          words: t('fromContacts.line'),
+          of: t('fromContacts.button'),
+          atRowEnd: true,
+          testID: 'demo.addingGuests.form.contactsTip',
+        },
+  );
+  const line = readsContacts ? story(t, 'readsContacts') : guided.help;
 
   return (
     <View style={styles.ways}>
       <Card style={styles.waysCard}>
-        <Pressable
-          onPress={onContacts}
-          style={({ pressed }) => [styles.way, pressed && styles.pressed]}
-          accessibilityRole="button"
-          accessibilityLabel={t('fromContacts.button')}
-          testID="demo.addingGuests.form.contacts"
-        >
-          <View style={[styles.wayGlyph, disc]}>
-            <TintDisc glyph="users" />
-          </View>
-          <Wording size={17} weight="semibold" style={styles.grow}>
-            {t('fromContacts.button')}
-          </Wording>
-          <Chevron />
-        </Pressable>
+        <View style={styles.wayMarked}>
+          <Pressable
+            onPress={onContacts}
+            style={({ pressed }) => [styles.way, styles.grow, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel={t('fromContacts.button')}
+            testID="demo.addingGuests.form.contacts"
+          >
+            <View style={[styles.wayGlyph, disc]}>
+              <TintDisc glyph="users" />
+            </View>
+            <Wording size={17} weight="semibold" style={styles.grow}>
+              {t('fromContacts.button')}
+            </Wording>
+            <Chevron />
+          </Pressable>
+          {guided.mark}
+        </View>
         <Hairline />
         <View style={[styles.way, styles.wayPaste, stacked && styles.wayStacked]}>
           <View style={[styles.wayLine, stacked && styles.wayFills]}>
@@ -186,7 +209,10 @@ export function WaysCard({
         </View>
       </Card>
       <View style={styles.hint} testID="demo.addingGuests.form.contactsLine">
-        <Helper whole>{readsContacts ? story(t, 'readsContacts') : t('fromContacts.line')}</Helper>
+        <View>
+          {line != null && <Helper whole>{line}</Helper>}
+          {guided.tip}
+        </View>
       </View>
       {refused && (
         <Notice
@@ -243,7 +269,14 @@ export function ContactCard({ form, onFrom }: CardProps) {
           testID="demo.addingGuests.form"
         />
       </Labelled>
-      <Labelled label={t('language.label')} help={t('guestList.languageHint')}>
+      <Labelled
+        label={t('language.label')}
+        guidance={{
+          words: t('guestList.languageHint'),
+          of: t('language.label'),
+          testID: 'demo.addingGuests.form.languageTip',
+        }}
+      >
         <Choice
           ref={language}
           label={t('language.label')}
@@ -285,16 +318,22 @@ export function PrivateNote({
   const watch = useFocusedFieldWatch(box);
   const stacked = useStacked();
   const counter = counterWords(t, note, NEED_NOTE_MAXIMUM);
+  const title = t('guestNeeds.privateNote');
+  const guided = useGuidance({
+    words: t('guestNeeds.noteHint'),
+    of: title,
+    testID: `${testID}.noteTip`,
+  });
   useReadOut(error, { quietAtMount: true, afterTyping: note });
 
   return (
     <PlainCard cardRef={cardRef}>
-      <FormHeading glyph="lock" title={t('guestNeeds.privateNote')} />
+      <FormHeading glyph="lock" title={title} end={guided.mark} />
       <View ref={box} {...watch} {...(stacked && UNWATCHED)} style={styles.note}>
         <View ref={blockRef} style={styles.noteBlock}>
           <Box
             multiline
-            label={t('guestNeeds.privateNote')}
+            label={title}
             value={note}
             error={error}
             fieldRef={fieldRef}
@@ -304,7 +343,8 @@ export function PrivateNote({
           />
           {error != null && <ErrorLine words={error} />}
         </View>
-        <Helper whole>{t('guestNeeds.noteHint')}</Helper>
+        {guided.help != null && <Helper whole>{guided.help}</Helper>}
+        {guided.tip}
         {counter != null && <Counter words={counter} />}
       </View>
     </PlainCard>
@@ -344,6 +384,7 @@ const styles = StyleSheet.create({
     gap: WAY_GAP,
     paddingVertical: 4,
   },
+  wayMarked: { flexDirection: 'row', alignItems: 'center' },
   wayPaste: { minHeight: 48, flexWrap: 'wrap', paddingTop: 0 },
   wayGlyph: { alignItems: 'center' },
   wayWords: { flexGrow: 1, flexShrink: 1 },

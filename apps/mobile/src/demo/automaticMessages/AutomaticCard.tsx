@@ -115,6 +115,7 @@ export function AutomaticCard({
         ref={hold(`${message}.preview`)}
         words={story(t, SUMMARY[message])}
         link={story(t, 'previewHeading')}
+        whole
         spoken={previewSaid(t, message)}
         onPress={() => act({ do: 'preview', message })}
         testID={`${id}.preview`}

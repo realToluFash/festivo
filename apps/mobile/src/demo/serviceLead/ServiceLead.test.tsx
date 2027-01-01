@@ -7,7 +7,7 @@ import { SETTLE_MS } from '../serviceNext/settle.ts';
 import { ServiceLeadDemo } from './ServiceLeadDemo.tsx';
 import { TABLE_BESIDE } from './TablePanel.tsx';
 import type { Language } from '../writeToGuests/writeWords.ts';
-import type { StateKey } from './leadStates.ts';
+import { STATE_KEYS, type StateKey } from './leadStates.ts';
 
 const parts = vi.hoisted(() => () => import('../serviceForTests.tsx'));
 vi.mock('react-native', () => import('../laidOutForTests.tsx'));
@@ -637,17 +637,11 @@ it.each([
   expect(laid(box)).toMatchObject({ width });
 });
 
-describe('every state', () => {
-  it.each(LAYOUTS)('draws, and none of its words is a key, %s', async (layout) => {
-    const { STATE_KEYS } = await import('./leadStates.ts');
-    for (const state of STATE_KEYS) {
-      show(state, layout);
-      const all = drawn().length;
+describe.each(LAYOUTS)('every state, %s', (layout) => {
+  it.each(STATE_KEYS)('draws, and none of its words is a key, %s', (state) => {
+    show(state, layout);
 
-      expect(all, state).toBeGreaterThan(3);
-      expect(markup(), state).not.toMatch(/\bservice\.\w+\.\w+/);
-      end();
-      begin();
-    }
+    expect(drawn().length).toBeGreaterThan(3);
+    expect(markup()).not.toMatch(/\bservice\.\w+\.\w+/);
   });
 });

@@ -860,10 +860,7 @@ export function passwordOutcome(
 
 export const SIGN_IN_SSO = {
   sample: 'ade@ire.events',
-  line: `${ORG} signs in through Okta.`,
-  notice: `${ORG} signs you in through Okta.`,
-  go: 'Continue to Okta',
-  another: 'Sign in another way',
+  names: { organisation: ORG, provider: 'Okta' },
   demoGone: 'Demo: in the product this tab goes to Okta, and comes back here signed in.',
   back: 'Come back signed in',
   ownerStill: `Demo: an owner’s own address, ${SAMPLE.email}, still signs in another way, and the other owners get an email.`,
