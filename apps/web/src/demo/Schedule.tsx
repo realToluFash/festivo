@@ -1328,7 +1328,8 @@ function PlaceTable({
         </h2>
         <p className="mn-sub ro-place-count">{RW.items(items.length)}</p>
       </div>
-      <div className="ro-fit">
+      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- it scrolls sideways, so a keyboard has to reach it (WCAG 2.2 §2.1.1). */}
+      <div className="ro-fit" tabIndex={0} role="group" aria-labelledby={id}>
         <table className="ro-table" aria-labelledby={id}>
           <thead>
             <tr className={move?.dropAt === 'start' ? 'is-drop' : undefined} {...over('start')}>

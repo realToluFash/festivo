@@ -1008,6 +1008,15 @@ describe('The running day’s trail and switch at 320 px (sc-220063)', () => {
     expect(cssRule('.ro .ev-crumb-row .nt-switch', beside)).toContain('margin-inline-start: 0');
   });
 
+  it('scrolls a wide table inside its card, where the keyboard reaches it (sc-223248)', async () => {
+    await open('narrowNight');
+    const table = screen.getByRole('table', { name: 'Main' });
+    const frame = screen.getByRole('group', { name: 'Main' });
+    expect(frame.tabIndex).toBe(0);
+    expect(table.parentElement).toBe(frame);
+    expect(cssRule('.ro-fit', SHEET)).toContain('overflow-x: auto');
+  });
+
   it.each([
     ['en-GB', 'Assistant'],
     ['es-ES', 'Asistente'],

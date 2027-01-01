@@ -216,11 +216,13 @@
   display: block;
 }
 
-/* The cap is what Starts (64), Lasts (72), two cell paddings and 5.5rem kept for the title leave a word (sc-63743). */
+/* A table wider than its card scrolls here, so the page and its header stay put (sc-223248). The cap is what Starts (64), Lasts (72), two cell paddings and 5.5rem kept for the title leave a word (sc-63743). */
 .ro-fit {
   --roWordCap: calc(100cqw - 136px - 2 * var(--spaceMd) - 5.5rem);
 
   container-type: inline-size;
+  position: relative;
+  overflow-x: auto;
 }
 
 /* One box per word, so a name never breaks at a hyphen unless the word is wider than the cap (sc-63743). */
