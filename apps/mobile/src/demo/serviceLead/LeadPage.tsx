@@ -150,7 +150,7 @@ export function LeadPage(props: PageProps) {
         <TopLine
           back={t(reads.manage ? 'eventNav.overview' : 'myNight.title')}
           onBack={acts.back}
-          control={phone ? null : control}
+          control={control}
           testID="lead.back"
         />
         <NextList
@@ -199,9 +199,6 @@ export function LeadPage(props: PageProps) {
             phone
             style={[styles.tabsPhone, { bottom: tabBarFoot(insets.bottom) }]}
           />
-        )}
-        {phone && control != null && (
-          <View style={[styles.demo, { bottom: Math.max(4, insets.bottom - 30) }]}>{control}</View>
         )}
       </View>
       {opened != null && (
@@ -615,5 +612,4 @@ const styles = StyleSheet.create({
     borderTopColor: BOARD.colorHairline,
     backgroundColor: BOARD.colorPage,
   },
-  demo: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
 });
