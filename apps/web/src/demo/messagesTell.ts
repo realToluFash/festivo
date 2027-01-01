@@ -21,6 +21,7 @@ import {
   keepInbox,
   keptInbox,
   many,
+  messageLines,
   toldOf,
   usesKey,
 } from './messages.ts';
@@ -276,16 +277,10 @@ function namedOf(changes: readonly Told[]): Set<string> | null {
     : null;
 }
 
-const asksDate = (told: Told): boolean => told.field === 'date';
-
-function linesOf(changes: readonly Told[]): string[] {
-  return [...changes.map((told) => told.line), ...(changes.some(asksDate) ? [MW.stillCome] : [])];
-}
-
 function askedHint(changes: readonly Told[], figures: Figures): string[] {
-  const date = changes.find(asksDate);
-  if (date == null) return [];
-  const who = date.item === MW.newDates ? MW.askedDates : MW.askedDate;
+  const asked = changes.find((told) => told.asked != null)?.asked;
+  if (asked == null) return [];
+  const who = asked === 'dates' ? MW.askedDates : MW.askedDate;
   const texts = figures.pills.some((pill) => pill.channel === 'sms' && pill.count > 0);
 
   return [texts ? `${who} ${MW.askedInTexts}` : who];
@@ -315,7 +310,7 @@ export function sheetOf(changes: readonly Told[], figures: Figures | null = null
 
     return {
       who: WHO[kind],
-      lines: linesOf(inOrder(changes)),
+      lines: messageLines(inOrder(changes)),
       parts: null,
       hints: hintsFor(of),
       figures: of,
@@ -333,7 +328,7 @@ export function sheetOf(changes: readonly Told[], figures: Figures | null = null
 
       return {
         heading: of.map((told) => told.item).join(', '),
-        lines: linesOf(of),
+        lines: messageLines(of),
         guests: first == null ? 0 : guestsOf(first),
       };
     }),

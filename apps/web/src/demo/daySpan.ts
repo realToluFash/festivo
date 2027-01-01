@@ -1,25 +1,11 @@
-import { localDay } from './events.ts';
-
 /** An event's first and last calendar day in its own time zone; the same day twice for an event of one day. */
 export interface DaySpan {
   first: string;
   last: string;
 }
 
-/** sc-4330's rule: an end at midnight belongs to the day before. */
-export function spanOf(event: { startsAt: string; endsAt: string; timeZone: string }): DaySpan {
-  return {
-    first: localDay(event.startsAt, event.timeZone),
-    last: localDay(new Date(Date.parse(event.endsAt) - 1), event.timeZone),
-  };
-}
-
 export function oneDay(span: DaySpan): boolean {
   return span.first === span.last;
-}
-
-export function sameSpan(one: DaySpan, two: DaySpan): boolean {
-  return one.first === two.first && one.last === two.last;
 }
 
 /** The day, or the first and last joined as the reader's language joins them. */

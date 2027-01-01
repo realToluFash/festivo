@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { sampleEvent } from './events.ts';
 import { GROUPS } from './messagesTo.ts';
 import {
+  MW,
   NEW_PLACE,
   STARTS_LATER,
   type Told,
@@ -69,6 +70,32 @@ describe('Tell guests, every kind (sc-4330)', () => {
     expect(words(1, 2)).toBe(
       'The date question makes 1 text use more parts. The total includes 2 extra credits for this.',
     );
+  });
+
+  it('asks about one date or several, as the message says it, and keeps the question once sent (sc-219127)', () => {
+    const said = (state: TellState) => {
+      const seed = tellSeedOf(state);
+      const changes = seed?.changes ?? [];
+      const sheet = sheetOf(changes, seed?.figures);
+
+      return { sheet, sent: changeFor(changes, sheet.figures, '', 'change').change?.lines };
+    };
+    const oneDay = said('tellDateTime');
+    const several = said('tellAsked');
+
+    expect(oneDay.sheet.lines[0]).toMatch(/^The date is now /u);
+    expect(oneDay.sheet.hints[0]).toBe(`${MW.askedDate} ${MW.askedInTexts}`);
+    expect(several.sheet.lines[0]).toMatch(/^The dates are now /u);
+    expect(several.sheet.hints[0]).toBe(`${MW.askedDates} ${MW.askedInTexts}`);
+    for (const { sheet, sent } of [oneDay, several]) {
+      expect(sheet.lines.at(-1)).toBe(MW.stillCome);
+      expect(sent).toEqual(sheet.lines);
+    }
+
+    const [dates, venue] = said('tellMixed').sent ?? [];
+    expect(dates).toMatch(/^The dates are now .+\. Can you still come\?$/u);
+    expect(venue).not.toContain(MW.stillCome);
+    expect(said('tellPause').sent).not.toContain(MW.stillCome);
   });
 
   it('gives each kind its own who, figures and title', () => {

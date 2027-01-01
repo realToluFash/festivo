@@ -39,6 +39,7 @@ import {
   heldWords,
   longerWords,
   messageLines,
+  sentLines,
   pressSend,
   quietWords,
   runOf,
@@ -345,6 +346,17 @@ describe('sc-4330: tell guests about a change', () => {
     const [dates, venue] = sheet('tellMixed').parts ?? [];
     expect(dates == null ? [] : messageLines(dates)).toContain(W.stillCome);
     expect(venue == null ? [] : messageLines(venue)).not.toContain(W.stillCome);
+  });
+
+  it('keeps the question in the change Send leaves in Messages (sc-219127)', () => {
+    expect(sentLines(sheet('tellAsked'))).toEqual(messageLines(sheet('tellAsked')));
+    expect(sentLines(sheet('tellAsked'))).toContain(W.stillCome);
+    expect(sentLines(sheet('tellMerged'))).not.toContain(W.stillCome);
+    expect(sentLines(sheet('tellMixed'))).toEqual([
+      expect.stringMatching(/^The dates are now /u),
+      W.stillCome,
+      expect.stringMatching(/^The venue is now /u),
+    ]);
   });
 
   it('says what the question adds only when it makes a text longer (sc-219127)', () => {

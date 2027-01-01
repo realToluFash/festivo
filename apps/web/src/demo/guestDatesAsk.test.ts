@@ -1,6 +1,7 @@
+import { firstAndLastDay } from '@soirely/domain';
 import { describe, expect, it } from 'vitest';
 
-import { oneDay, sameSpan, spanOf, spanWords } from './daySpan.ts';
+import { spanWords } from './daySpan.ts';
 import { type Lang, type Visit, startOf } from './guest.ts';
 import {
   AGREED,
@@ -105,6 +106,28 @@ describe('the question about new dates on the guest’s page (sc-219127)', () =>
     );
   });
 
+  it('asks about the days the cover shows, in every state and after a date moves again', () => {
+    const shown = (visit: Visit) => {
+      if (visit.dates == null) throw new Error('no dates on the cover');
+      const { firstDay, lastDay } = firstAndLastDay(visit.dates);
+
+      return { first: firstDay, last: lastDay };
+    };
+    const asking = (Object.keys(GUEST_DATES_ASK_STATES) as GuestDatesAskState[]).filter(
+      (state) => at(state).datesAsk != null,
+    );
+
+    expect(asking).toEqual(expect.arrayContaining(['datesAsked', 'datesLastDay']));
+    for (const state of asking)
+      expect(shown(at(state)), state).toEqual(at(state).datesAsk?.current);
+
+    const was = at('datesLastDay');
+    const moved = after(was, failed(was, 'still', 'moved'));
+    const untold = after(was, failed(was, 'still', 'movedUntold'));
+    expect(shown(moved)).toEqual(moved.datesAsk?.current);
+    expect(shown(untold)).toEqual(untold.datesNow);
+  });
+
   it('leaves companions out at none, and numbers them only from two', () => {
     expect(companionWords('en', 0)).toBeNull();
     expect(companionWords('en', 1)).toBe('Your answer is for you and your companion.');
@@ -129,18 +152,6 @@ describe('the question about new dates on the guest’s page (sc-219127)', () =>
 });
 
 describe('an event’s days', () => {
-  it('counts an end at midnight as the day before, in the event’s own time zone', () => {
-    const span = spanOf({
-      startsAt: '2026-07-10T17:00:00Z',
-      endsAt: '2026-07-10T23:00:00Z',
-      timeZone: 'Europe/London',
-    });
-
-    expect(span).toEqual({ first: '2026-07-10', last: '2026-07-10' });
-    expect(oneDay(span)).toBe(true);
-    expect(sameSpan(span, { ...span, last: '2026-07-11' })).toBe(false);
-  });
-
   it('writes one day once and several as a range', () => {
     expect(spanWords({ first: MOVED.first, last: MOVED.first }, 'en-US')).toBe(
       'Friday, November 13',

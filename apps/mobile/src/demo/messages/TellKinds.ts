@@ -404,6 +404,11 @@ export function messageLines({
   return asked == null ? lines : [...lines, W.stillCome];
 }
 
+/** The message as Send leaves it in Messages, each part's lines in turn when the changes went to different guests. */
+export function sentLines(change: TellChange): readonly string[] {
+  return (change.parts ?? [change]).flatMap(messageLines);
+}
+
 /** sc-219127: who gets the question, and what a text says in its place when any go. */
 export function askedHint(change: TellChange): string | null {
   const asked = change.asked ?? change.parts?.find((part) => part.asked != null)?.asked;

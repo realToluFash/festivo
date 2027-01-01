@@ -225,7 +225,7 @@ describe('Tell guests, every kind and after Send (sc-4330)', () => {
           .getAllByRole('listitem')
           .map((one) => one.textContent),
       ).toEqual([
-        `The dates are now Fri, Nov 6 – Sun, Nov 8 (was Thu, Nov 5 – Sat, Nov 7).${counts[0]}`,
+        `The dates are now Fri, Nov 6 – Sun, Nov 8 (was Thu, Nov 5 – Sat, Nov 7). Can you still come?${counts[0]}`,
         `The venue is now Rosewood London (was The Landmark).${counts[1]}`,
       ]);
     },
