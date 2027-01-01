@@ -32,7 +32,7 @@ const SHARED: readonly Family[] = [
   },
   {
     prefix: 'button',
-    sheets: ['demo.css', 'unsubscribe.css'],
+    sheets: ['demo.css', 'readOnly.css', 'unsubscribe.css'],
     part: 'the web Button as the demo sizes it',
   },
   {

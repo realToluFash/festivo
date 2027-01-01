@@ -30,7 +30,9 @@ import { HeldStandIn } from './OrgSwitcher.tsx';
 import { Personalisation } from './Personalisation.tsx';
 import { PlanBillingA } from './PlanBillingA.tsx';
 import { ORGS, baStartOf, orgOf } from './billingAccount.ts';
-import type { AState } from './planBillingA.ts';
+import { type AState, isEnded } from './planBillingA.ts';
+import { ORGANISATION } from './readOnly.ts';
+import { ENDED_EVENTS } from './readOnlyRecovery.ts';
 import type { PlanChangeStart } from './planChange.ts';
 import type { Lang } from './credits.ts';
 import { PersonalTile } from './SchemeArt.tsx';
@@ -52,6 +54,7 @@ import {
   PAUSED,
   startBillingFrom,
   useHeld,
+  useNamedIre,
   usePaused,
   useSwitcherStart,
   useWhere,
@@ -97,6 +100,8 @@ export function Settings({
   const names = useSavedNames();
   const seen = useMemo(() => underSavedName(viewer, names), [viewer, names]);
   useSwitcherStart();
+  const ended = billing != null && isEnded(billing.state);
+  useNamedIre(ended ? ORGANISATION : null);
   useState(() => {
     if (billing == null) return;
     const here = orgOf(baStartOf(billing.state).here);
@@ -134,7 +139,7 @@ export function Settings({
       <div className={shell}>
         <DeskSearch reach={reachOfRole(viewer.role)} tell={tell}>
           <TodaySidebar
-            events={SIDEBAR_EVENTS}
+            events={ended ? ENDED_EVENTS : SIDEBAR_EVENTS}
             tell={tell}
             settings
             person={seen}

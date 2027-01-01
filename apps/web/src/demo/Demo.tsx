@@ -47,6 +47,7 @@ import { LIMIT_PAGES } from './limitReached.ts';
 import { PlanLock } from './PlanLock.tsx';
 import { PLAN_LOCK_PAGES } from './planLock.ts';
 import { READ_ONLY_PAGES } from './readOnly.ts';
+import { kept } from './readOnlyRecovery.ts';
 import { Calendar } from './Calendar.tsx';
 import { Consultations } from './Consultations.tsx';
 import { CONSULTATION_PAGES } from './consultations.ts';
@@ -598,6 +599,7 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
   useEffect(() => {
     forgetBudget();
     forgetAnyway();
+    kept.forget();
   }, []);
 
   return (
