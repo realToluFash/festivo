@@ -416,6 +416,19 @@ describe.each(LAYOUTS)('a section’s queue, %s', (layout) => {
     });
   });
 
+  it('keeps up and down together where larger text sends them to a line of their own', () => {
+    show('queue', layout);
+    const pair = there('lead.steps.table-11');
+
+    expect(laid(there('lead.move.forward.table-11').parentElement)).toMatchObject({
+      flexWrap: 'wrap',
+    });
+    expect(laid(pair).flexWrap).toBeUndefined();
+    for (const way of ['up', 'down']) {
+      expect(pair.contains(there(`lead.move.${way}.table-11`))).toBe(true);
+    }
+  });
+
   it('keeps somebody else’s order when they saved first', () => {
     show('queue-taken', layout);
     turn();

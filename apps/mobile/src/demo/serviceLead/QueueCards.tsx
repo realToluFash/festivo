@@ -411,28 +411,33 @@ function Moves({
   const speech = useSpeech();
   const press = usePress();
 
+  const [forward, ...steps] = moves.map((move, index) =>
+    move == null ? (
+      keep && <View key={index} style={index === 0 ? styles.forwardRoom : styles.stepRoom} />
+    ) : (
+      <MovePress
+        key={index}
+        move={move}
+        label={move === 'forward' ? storyWords(speech).forward : null}
+        says={
+          move === 'forward'
+            ? storyWords(speech).forwardSaid(name)
+            : speech.t(`service.queue.move.${move}`, { table: name })
+        }
+        lands={`move.${move}.${table}`}
+        off={now.queue.notice?.kind === 'offline'}
+        onPress={() => press(() => acts.move(section.id, table, move))}
+        testID={`lead.move.${move}.${table}`}
+      />
+    ),
+  );
+
   return (
     <View style={styles.moves}>
-      {moves.map((move, index) =>
-        move == null ? (
-          keep && <View key={index} style={index === 0 ? styles.forwardRoom : styles.stepRoom} />
-        ) : (
-          <MovePress
-            key={index}
-            move={move}
-            label={move === 'forward' ? storyWords(speech).forward : null}
-            says={
-              move === 'forward'
-                ? storyWords(speech).forwardSaid(name)
-                : speech.t(`service.queue.move.${move}`, { table: name })
-            }
-            lands={`move.${move}.${table}`}
-            off={now.queue.notice?.kind === 'offline'}
-            onPress={() => press(() => acts.move(section.id, table, move))}
-            testID={`lead.move.${move}.${table}`}
-          />
-        ),
-      )}
+      {forward}
+      <View style={styles.steps} testID={`lead.steps.${table}`}>
+        {steps}
+      </View>
     </View>
   );
 }
@@ -604,6 +609,7 @@ const styles = StyleSheet.create({
   placeLines: { gap: 4 },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   moves: { flexDirection: 'row', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 8 },
+  steps: { flexDirection: 'row', gap: 8 },
   forwardRoom: { width: 149, height: 48 },
   stepRoom: { width: 48, height: 48 },
   move: {

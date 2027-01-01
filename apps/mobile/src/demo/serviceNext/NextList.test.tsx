@@ -83,6 +83,7 @@ it.each([
       </NextList>,
     ),
   );
+  settle((told) => act(told));
   down(400);
 
   expect(host.querySelector('[data-testid="notice"]')?.getBoundingClientRect().top).toBeCloseTo(
