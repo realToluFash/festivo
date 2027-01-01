@@ -127,7 +127,7 @@ describe('an outstanding purchase (sc-223490)', () => {
     await focused(`The first payment for ${SOLO} is being confirmed.`);
   });
 
-  it('leaves the focus alone when the dialog closed before Check again answered', async () => {
+  it('gives the page the answer, and leaves the focus alone, when the dialog closed first', async () => {
     await opened('solo-check-confirmed&plans=compare');
     pressIn(compare(), 'Check again');
     pressIn(compare(), 'Close');
@@ -135,7 +135,24 @@ describe('an outstanding purchase (sc-223490)', () => {
     await act(() => new Promise((done) => setTimeout(done, 50)));
 
     expect(document.activeElement?.textContent).not.toBe('Your plan');
-    expect(screen.queryByText(/Payment confirmed/)).toBeNull();
+    expect(document.querySelector('.desk-card .op-outcome-line')?.textContent).toBe(
+      'Payment confirmed. Ìrè Events is now on Solo.',
+    );
+  });
+
+  it('answers in the dialog when it opened after Check again was pressed on the page', async () => {
+    await opened('solo-check-confirmed');
+    press('Check again');
+    press('Change plan');
+    expect(
+      within(compare()).getByRole('button', { name: 'Check again' }).getAttribute('aria-busy'),
+    ).toBe('true');
+    await focused('Compare plans');
+
+    expect(compare().querySelector('.op-outcome-line')?.textContent).toBe(
+      'Payment confirmed. Ìrè Events is now on Solo.',
+    );
+    expect(document.querySelectorAll('.op-outcome-line')).toHaveLength(1);
   });
 
   it('offers no Buy while a purchase is held, and links its box to the notice', async () => {
@@ -168,6 +185,31 @@ describe('an outstanding purchase (sc-223490)', () => {
     expect(within(compare()).queryByRole('button', { name: /^Buy/ })).toBeNull();
   });
 
+  it('refuses Buy in a second tab once the first purchase is confirmed', async () => {
+    await opened('second-tab');
+    press('It is confirmed');
+    press('Change plan');
+    pressIn(compare(), /^Buy Agency/);
+    await focused('Compare plans');
+
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(compare().querySelector('.op-outcome-line')?.textContent).toBe(
+      'This plan change is not available for this subscription.',
+    );
+    expect(document.querySelector('.pb-plan-name')?.textContent).toBe('Solo');
+    expect(within(compare()).queryByRole('button', { name: /^Buy/ })).toBeNull();
+  });
+
+  it('names the organisation in a fresh checkout', async () => {
+    await opened('ended&org=london&plans=compare');
+    pressIn(compare(), /^Buy Solo/);
+
+    expect(
+      screen.getByText('The organisation: Adunni & Daughters Weddings and Celebrations, London'),
+    ).toBeDefined();
+    expect(screen.queryByText(/Ire Events/)).toBeNull();
+  });
+
   it('opens a fresh checkout for either plan once the purchase has ended', async () => {
     await opened('ended&plans=compare');
     expect(within(compare()).getByRole('button', { name: /^Buy Solo/ })).toBeDefined();
@@ -192,6 +234,19 @@ describe('an outstanding purchase (sc-223490)', () => {
     expect(document.querySelector('.desk-card .cp-plan-inset')).toBeNull();
     expect(notice().textContent).toContain(`The first payment for ${SOLO} failed.`);
     expect(screen.getByRole('button', { name: 'Change plan' })).toBeDefined();
+  });
+
+  it('puts the tab that just paid back on Free once a read finds the purchase ended', async () => {
+    await opened('just-paid');
+    press('The purchase ends');
+    expect(document.querySelector('.desk-card .cp-plan-inset')).not.toBeNull();
+    press('Reload the page');
+
+    expect(document.querySelector('.desk-card .cp-plan-inset')).toBeNull();
+    expect(document.querySelector('.pb-plan-name')?.textContent).toBe('Free');
+    press('Change plan');
+    expect(within(compare()).getByRole('button', { name: /^Buy Solo/ })).toBeDefined();
+    expect(within(compare()).getByRole('button', { name: /^Buy Agency/ })).toBeDefined();
   });
 
   it.each([

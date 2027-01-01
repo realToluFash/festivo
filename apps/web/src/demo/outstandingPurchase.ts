@@ -23,7 +23,7 @@ export interface BillingRead {
   enterprise: 'due' | 'paid';
 }
 
-export type Outcome = { kind: 'confirmed'; plan: PaidKey } | { kind: 'ended' };
+export type Outcome = { kind: 'confirmed'; plan: PaidKey } | { kind: 'ended' | 'refused' };
 
 export type View = 'page' | 'compare';
 
@@ -54,6 +54,7 @@ const WORDS = {
     boxHeld: 'You started buying {{name}}. <check>Check the payment status above.</check>',
     confirmed: 'Payment confirmed. {{organisation}} is now on {{plan}}.',
     ended: 'This purchase has ended. {{organisation}} is still on Free.',
+    refused: 'This plan change is not available for this subscription.',
     boxOther: 'You cannot buy {{plan}} while your purchase of {{held}} is pending.',
     payName: 'Pay now for {{name}}',
   },
@@ -86,6 +87,7 @@ const WORDS = {
       'Ha iniciado la compra de {{name}}. <check>Consulte arriba el estado del pago.</check>',
     confirmed: 'Pago confirmado. {{organisation}} ya está en el plan {{plan}}.',
     ended: 'Esta compra ya no está activa. {{organisation}} sigue en el plan Gratuito.',
+    refused: 'Este cambio de plan no está disponible para esta suscripción.',
     boxOther: 'No puede comprar {{plan}} mientras esté pendiente la compra de {{held}}.',
     payName: 'Pagar {{name}}',
   },
@@ -117,6 +119,7 @@ const WORDS = {
       'Vous avez commencé l’achat du forfait {{name}}. <check>Consultez le statut du paiement plus haut.</check>',
     confirmed: 'Paiement confirmé. {{organisation}} est désormais au forfait {{plan}}.',
     ended: 'Cet achat n’est plus en cours. {{organisation}} reste au forfait Gratuit.',
+    refused: 'Ce changement de forfait n’est pas disponible pour cet abonnement.',
     boxOther:
       'Vous ne pouvez pas acheter {{plan}} tant que l’achat du forfait {{held}} est en attente.',
     payName: 'Payer le forfait {{name}}',
@@ -150,6 +153,7 @@ const WORDS = {
       'A compra de {{name}} já foi iniciada. <check>Consulte o estado do pagamento acima.</check>',
     confirmed: 'Pagamento confirmado. {{organisation}} passou para o plano {{plan}}.',
     ended: 'Esta compra já não está em curso. {{organisation}} continua no plano Gratuito.',
+    refused: 'Esta alteração de plano não está disponível para esta subscrição.',
     boxOther: 'Não pode comprar {{plan}} enquanto a compra de {{held}} estiver pendente.',
     payName: 'Pagar {{name}}',
   },
@@ -202,7 +206,7 @@ export function outstandingWords(lang: LegalLang) {
     outcome: (outcome: Outcome, organisation: string) =>
       outcome.kind === 'confirmed'
         ? fill(w.confirmed, { organisation, plan: PLAN_NAMES[outcome.plan] })
-        : fill(w.ended, { organisation }),
+        : fill(w[outcome.kind], { organisation }),
   };
 }
 

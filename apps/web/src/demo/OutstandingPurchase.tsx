@@ -39,7 +39,7 @@ export function OutstandingNotice({
 }) {
   const w = outstandingWords(control.copy);
   const whose = useId();
-  const checking = control.checking === view;
+  const checking = control.checking != null;
   const support = w.checkOr();
 
   return (

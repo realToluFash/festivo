@@ -103,12 +103,14 @@ export function usePurchase(start: PurchaseStart | undefined, copy: LegalLang) {
       reading.current = window.setTimeout(() => {
         const read = latest.current ?? server;
         const found = outcomeOf(read);
+        const open = comparing.current ? 'compare' : 'page';
+        const inNotice = document.activeElement?.closest('.op') != null;
         setChecking(null);
         setSeen(read);
         setAlready(false);
-        if (view === 'compare' && !comparing.current) return;
-        setOutcome(found == null ? null : { view, outcome: found });
-        land(view, found == null ? 'title' : 'heading');
+        setOutcome(found == null ? null : { view: open, outcome: found });
+        if (open === 'page' && view === 'compare' && !inNotice) return;
+        land(open, found == null ? 'title' : 'heading');
       }, READ_MS);
     },
     pay: (view: View) => {
@@ -118,14 +120,18 @@ export function usePurchase(start: PurchaseStart | undefined, copy: LegalLang) {
         setHosted(view);
         return;
       }
-      opening.current = window.setTimeout(() => setNotOpened(view), OPENS_MS);
+      opening.current = window.setTimeout(
+        () => setNotOpened(comparing.current ? 'compare' : 'page'),
+        OPENS_MS,
+      );
     },
-    /** POST /billing/checkout answers 409, so the plan is read again. False when no purchase is held. */
+    /** POST /billing/checkout answers 409, so the plan is read again. False when nothing is held and the plan is Free. */
     refusesBuy: () => {
-      if (server.held == null) return false;
+      if (server.held == null && server.plan === 'free') return false;
       setSeen(server);
-      setAlready(true);
-      land('compare', 'title');
+      setAlready(server.held != null);
+      setOutcome(server.held == null ? { view: 'compare', outcome: { kind: 'refused' } } : null);
+      land('compare', server.held == null ? 'heading' : 'title');
 
       return true;
     },

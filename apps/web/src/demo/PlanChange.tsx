@@ -152,20 +152,23 @@ export function PlanChange({
   const [read, setRead] = useState<NonNullable<PurchaseControl>['seen'] | null>(null);
   if (outstanding != null && outstanding.seen !== read) {
     setRead(outstanding.seen);
-    if (outstanding.seen.held != null) {
-      setPlan('free');
+    const { held: holds, plan: on, period: billed } = outstanding.seen;
+    /* The tab that has just paid opens on a read with neither, and stays on Confirming your payment… until the next. */
+    if (read != null || holds != null || on !== 'free') {
+      setPlan(on);
       setPlanPaidAt(null);
       setBuying(null);
-    } else if (outstanding.seen.plan !== 'free') {
-      setPlan(outstanding.seen.plan);
-      setPeriod(outstanding.seen.period);
-      setRenews(outstanding.seen.period === 'year' ? NEXT_YEAR : NEXT_MONTH);
+    }
+    if (on !== 'free') {
+      setPeriod(billed);
+      setRenews(firstRenewal(billed));
     }
   }
   const [reloads, setReloads] = useState(0);
   if (outstanding != null && outstanding.reloads !== reloads) {
     setReloads(outstanding.reloads);
     setCompare(false);
+    setSaid('');
   }
   const held = outstanding?.seen.held ?? null;
   const yourPlan = useRef<HTMLHeadingElement>(null);
