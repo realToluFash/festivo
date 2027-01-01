@@ -268,8 +268,10 @@ export function ScrollView({
       View,
       {
         style: contentContainerStyle,
-        onLayout: ({ nativeEvent }: { nativeEvent: { layout: { height: number } } }) =>
-          sized?.(353, nativeEvent.layout.height),
+        onLayout: (event: object) => {
+          const { nativeEvent } = event as { nativeEvent: { layout: { height: number } } };
+          sized?.(353, nativeEvent.layout.height);
+        },
       },
       children,
     ),
