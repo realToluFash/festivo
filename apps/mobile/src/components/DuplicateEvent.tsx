@@ -34,6 +34,7 @@ import { useShellLayout } from './settingsShell.ts';
 import { CheckMark } from './SecurityTwoFactor.tsx';
 import { FocusedScreen, SectionHead } from './Summary.tsx';
 import { Text } from './Text.tsx';
+import { useDateTitle } from '../zoneCities.ts';
 
 type Opener = RefObject<ScreenReaderTarget | null>;
 type Original = Pick<OrganisationEvent, 'name' | 'startsAt' | 'endsAt' | 'timeZone'>;
@@ -220,10 +221,13 @@ export function DuplicateScreen({
   const gap = useShellLayout() === 'phone' ? tokens.spaceXl : tokens.spaceLg;
   const startsLabel = t('eventDuplicate.starts');
   const lists = copyLists(guests != null && ticked, guests ?? 0, t);
+  const overDate = useDateTitle(event.timeZone);
   const choose = (mode: 'date' | 'time') =>
     pick(
       {
-        title: t('eventForm.timesIn', { zone: event.timeZone }),
+        ...(mode === 'date'
+          ? overDate(startsLabel)
+          : { title: t('eventForm.timesIn', { zone: event.timeZone }) }),
         mode,
         field: starts,
         take: onPick,
