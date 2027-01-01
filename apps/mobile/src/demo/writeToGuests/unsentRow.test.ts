@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { heardOf, openingOf, unsentRow } from './unsentRow.ts';
 import { nameAlone, writtenTo } from './writeFlow.ts';
 import { draftLine } from './writeLines.ts';
-import { BEGUN } from './writeSample.ts';
+import { BEGUN, WIRE } from './writeSample.ts';
 import { type StateKey, STARTS } from './writeStates.ts';
 import { LANGUAGES, type Language, speechIn } from './writeWords.ts';
 
@@ -184,6 +184,20 @@ describe('how much of it is heard', () => {
     );
     expect(greeted).toBe(
       'Greeting, we would love to know whether you can join us and you can reply from…',
+    );
+  });
+
+  it('passes the comma after a greeting, and reads who it goes to in full', () => {
+    const { flow } = STARTS['unsent-greeting']();
+    const written = {
+      ...flow.written,
+      title: '',
+      wire: WIRE,
+      to: { kind: 'preset' as const, preset: 'all' as const },
+    };
+    const line = draftLine(en, written, writtenTo(flow, written).length, flow.saved, null);
+    expect(`${unsentRow(en, written.title, written.wire).heard} ${line.said}`).toBe(
+      'Greeting, two shuttles leave the car park at The Ashcombe Rooms for the… To All guests, 105 guests. Not sent yet.',
     );
   });
 
