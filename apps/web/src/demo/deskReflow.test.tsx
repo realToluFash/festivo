@@ -321,6 +321,20 @@ describe('every desk page at 400% zoom, 320 CSS px (sc-32279)', () => {
     expect(narrow).not.toContain('.st-crumb ol');
   });
 
+  it('stops the event’s name and its item at 44 px, after the base rules that let them shrink (sc-218861)', () => {
+    const seating = stylesheet(import.meta.dirname, 'seating.css');
+    const floor = '.st-crumb .st-crumb-event,\n  .st-crumb-event a';
+    const [before, after] = seating.split(`  ${floor} {`);
+
+    expect(cssRule(floor, mediaBlock('(width <= 40rem)', seating))).toContain(
+      'min-width: var(--sizeHit);',
+    );
+    for (const base of ['.st-crumb .st-crumb-event', '.st-crumb-event a']) {
+      expect(cssRule(base, before)).toContain('min-width: 0;');
+      expect(cssRule(base, after)).toBe('');
+    }
+  });
+
   it('lets the open conversation’s header wrap, its name breaking inside its own line (sc-91763)', () => {
     expect(cssRule(`${DESK} .mg-head`, AT_320)).toContain('flex-wrap: wrap;');
     expect(cssRule(`${DESK} .mg-head-words`, AT_320)).toMatch(
