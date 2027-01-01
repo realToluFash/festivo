@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Glyph } from '../../components/Glyph.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
-import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
+import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { AssistantProvider } from '../assistant/AssistantState.tsx';
 import { startOf } from '../assistant/assistantModel.ts';
@@ -24,6 +24,7 @@ import { UnderBand, useBandFitted } from '../BandPlace.tsx';
 import { OfflineBandBox } from '../OfflineBandBox.tsx';
 import { PhoneFoot, TabFade } from '../phoneFoot.tsx';
 import { Landscape } from '../settings/Frame.tsx';
+import { overFade, tabFoot } from '../tabFoot.ts';
 import type { Layout } from './guestListRules.ts';
 import { useListWords } from './GuestListSpeech.tsx';
 import { FOOT_FADE } from './footFade.ts';
@@ -33,7 +34,7 @@ export function sideOf(layout: Layout): number {
 }
 
 export function phoneFoot(bottomInset: number): number {
-  return tabBarFoot(bottomInset) + PHONE_TAB_BAR + tokens.spaceXl;
+  return overFade(tabFoot(bottomInset) + PHONE_TAB_BAR + tokens.spaceXl);
 }
 
 export interface FrameProps {
@@ -208,7 +209,7 @@ function Framed({
         <>
           <TabFade />
           <EventBar
-            bottom={tabBarFoot(insets.bottom)}
+            bottom={tabFoot(insets.bottom)}
             at={AREA_WORDS.guests}
             badge={null}
             onTab={(area) => (area == null ? setMore(true) : onArea(area))}

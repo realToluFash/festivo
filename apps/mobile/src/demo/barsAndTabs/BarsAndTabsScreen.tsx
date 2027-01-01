@@ -13,8 +13,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AREA_GLYPH } from '../../components/areaGlyph.ts';
 import { TAB_BAR_BORDER, tabBarFit } from '../../components/bodyEdges.ts';
-import { Glyph } from '../../components/Glyph.tsx';
-import { Back, Pill, RoundButton } from '../../components/SettingsParts.tsx';
+import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
+import { Pill } from '../../components/SettingsParts.tsx';
 import { Text } from '../../components/Text.tsx';
 import { PHONE_TAB_BAR, TABS, type Tab } from '../../components/TodayCover.tsx';
 import type { EventPlace } from '../../kit/eventNav.ts';
@@ -23,11 +23,14 @@ import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { NavBar, goBack } from '../DemoScreen.tsx';
 import { Choices } from '../focusedHeader/FocusedHeaderScreen.tsx';
+import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
+import { tabFoot } from '../tabFoot.ts';
 import {
   type BarsLanguage,
   type BarsState,
   CONTENT_BELOW_BAR,
   CUE,
+  CUE_NAMES,
   HIGHLIGHT_INSET,
   LANGUAGES,
   STATES,
@@ -45,7 +48,6 @@ import {
   phoneState,
   placesFor,
   restOffsets,
-  tabBarFootProposed,
 } from './barsAndTabsRules.ts';
 
 const SCROLLED_TO = 180;
@@ -97,7 +99,7 @@ export function BarsAndTabsScreen({
       {phoneState(state) ? (
         <PhoneStage key={state} state={state} controls={controls} />
       ) : (
-        <TabletStage key={state} state={state} controls={controls} />
+        <TabletStage key={state} state={state} language={language} controls={controls} />
       )}
     </I18nextProvider>
   );
@@ -115,7 +117,7 @@ function PhoneStage({ state, controls }: { state: BarsState; controls: ReactNode
   const [at, setAt] = useState<Tab>('Today');
   const [opened, setOpened] = useState<string | null>(null);
   const [backdrop] = useState(() => new Animated.Value(0));
-  const foot = tabBarFootProposed(insets.bottom);
+  const foot = tabFoot(insets.bottom);
 
   useEffect(() => {
     Animated.timing(backdrop, {
@@ -182,8 +184,10 @@ function PhoneStage({ state, controls }: { state: BarsState; controls: ReactNode
           testID="demo.bars.backdrop"
         />
         <View style={styles.topRow}>
-          <Back
-            label={t('todayScreen.tab.today')}
+          <BarButton
+            glyph="back"
+            label={t('frame.backTo', { place: t('todayScreen.tab.today') })}
+            words={t('todayScreen.tab.today')}
             onPress={() => setOpened('Today, as Back does today')}
             testID="demo.bars.today"
           />
@@ -198,7 +202,7 @@ function PhoneStage({ state, controls }: { state: BarsState; controls: ReactNode
             onPress={() => setOpened('Assistant, its sheet')}
             testID="demo.bars.assistant"
           />
-          <RoundButton
+          <BarButton
             glyph="bell"
             label={t('notifications.bell')}
             onPress={() => setOpened('Notifications')}
@@ -209,6 +213,42 @@ function PhoneStage({ state, controls }: { state: BarsState; controls: ReactNode
 
       <ProposedTabBar at={at} onTab={setAt} width={width} foot={foot} />
     </View>
+  );
+}
+
+/** White on the uplift's tinted page, as the page pattern's own buttons are. */
+function BarButton({
+  glyph,
+  label,
+  words,
+  onPress,
+  testID,
+}: {
+  glyph: GlyphName;
+  label: string;
+  words?: string;
+  onPress: () => void;
+  testID: string;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.barButton,
+        words != null && styles.barWords,
+        pressed && styles.pressed,
+      ]}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      testID={testID}
+    >
+      <Glyph name={glyph} size={19} ink={tokens.colorInk} />
+      {words != null && (
+        <Text size={tokens.typeBodyPhone.size} weight="semibold" numberOfLines={1}>
+          {words}
+        </Text>
+      )}
+    </Pressable>
   );
 }
 
@@ -269,7 +309,15 @@ function ProposedTabBar({
   );
 }
 
-function TabletStage({ state, controls }: { state: BarsState; controls: ReactNode }) {
+function TabletStage({
+  state,
+  language,
+  controls,
+}: {
+  state: BarsState;
+  language: BarsLanguage;
+  controls: ReactNode;
+}) {
   const insets = useSafeAreaInsets();
   const places = placesFor(state);
   const [area, setArea] = useState<EventPlace>('overview');
@@ -287,7 +335,13 @@ function TabletStage({ state, controls }: { state: BarsState; controls: ReactNod
         <Text size={tokens.typeTitlePage.size} weight="bold" accessibilityRole="header">
           Sample event
         </Text>
-        <EventTabRow places={places} at={area} onArea={setArea} startAtEnd={state === 'end'} />
+        <EventTabRow
+          places={places}
+          at={area}
+          onArea={setArea}
+          startAtEnd={state === 'end'}
+          cueNames={CUE_NAMES[language]}
+        />
       </View>
       <View style={styles.tabletBody}>{controls}</View>
     </ScrollView>
@@ -299,11 +353,13 @@ function EventTabRow({
   at,
   onArea,
   startAtEnd,
+  cueNames,
 }: {
   places: readonly EventPlace[];
   at: EventPlace;
   onArea: (place: EventPlace) => void;
   startAtEnd: boolean;
+  cueNames: { start: string; end: string };
 }) {
   const { t } = useTranslation();
   const reduced = useReducedMotion();
@@ -386,8 +442,8 @@ function EventTabRow({
           );
         })}
       </ScrollView>
-      {cues.start && <Cue side="start" onPress={() => page('start')} label="Show earlier tabs" />}
-      {cues.end && <Cue side="end" onPress={() => page('end')} label="Show more tabs" />}
+      {cues.start && <Cue side="start" onPress={() => page('start')} label={cueNames.start} />}
+      {cues.end && <Cue side="end" onPress={() => page('end')} label={cueNames.end} />}
     </View>
   );
 }
@@ -417,7 +473,7 @@ function Cue({
 }
 
 const styles = StyleSheet.create({
-  phone: { flex: 1, backgroundColor: tokens.colorPage },
+  phone: { flex: 1, backgroundColor: BOARD.colorPage },
   phoneBody: { gap: tokens.spaceXl, paddingHorizontal: tokens.spaceXxl },
   card: {
     gap: tokens.spaceSm,
@@ -437,7 +493,7 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     left: 0,
-    backgroundColor: tokens.colorPage,
+    backgroundColor: BOARD.colorPage,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: tokens.colorBorder,
   },
@@ -447,6 +503,17 @@ const styles = StyleSheet.create({
     gap: tokens.spaceSm,
     paddingHorizontal: tokens.spaceXxl,
   },
+  barButton: {
+    minWidth: tokens.sizeHit,
+    minHeight: tokens.sizeHit,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: tokens.spaceXxs,
+    borderRadius: tokens.radiusPill,
+    backgroundColor: tokens.colorCard,
+  },
+  barWords: { flexShrink: 1, paddingLeft: tokens.spaceMd, paddingRight: tokens.spaceXl },
   tabBar: {
     position: 'absolute',
     height: PHONE_TAB_BAR,

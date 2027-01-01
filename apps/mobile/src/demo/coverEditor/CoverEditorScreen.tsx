@@ -10,7 +10,7 @@ import { useShell } from '../../components/settingsShell.ts';
 import { useSendingWords } from '../../components/ReadOut.tsx';
 import { useSystemBack } from '../../components/useSystemBack.ts';
 import type { TextHandle } from '../../components/Text.tsx';
-import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
+import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { EventFrame } from '../events/EventFrame.tsx';
 import { shownEvent } from '../events/EventsModel.ts';
@@ -53,6 +53,7 @@ import {
   startOf,
 } from './coverEditorRules.ts';
 import type { Language } from '../writeToGuests/writeWords.ts';
+import { tabFoot } from '../tabFoot.ts';
 import { CoverSpeech, useCoverLanguage, useCoverWords } from './CoverSpeech.tsx';
 import { PartScroll, partSight } from './PartScroll.tsx';
 import { PartWindow } from './PartWindow.tsx';
@@ -426,6 +427,7 @@ function EventPage({
         onMore={onMore}
         fill
         phoneBack={{ label: 'Back to event', onPress: toEvent, plain: true }}
+        barFoot={tabFoot(insets.bottom)}
       >
         <View style={styles.page}>
           <AboutPage
@@ -450,7 +452,7 @@ function EventPage({
           onHeight={setToastTall}
           bottom={
             device === 'phone'
-              ? tabBarFoot(insets.bottom) + PHONE_TAB_BAR + tokens.spaceLg
+              ? tabFoot(insets.bottom) + PHONE_TAB_BAR + tokens.spaceLg
               : Math.max(insets.bottom, tokens.space3xl)
           }
           wide={device !== 'phone'}

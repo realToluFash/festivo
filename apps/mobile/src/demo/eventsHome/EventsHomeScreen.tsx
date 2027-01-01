@@ -21,7 +21,7 @@ import { useShell } from '../../components/settingsShell.ts';
 import { type Anchor, anchorUnder } from '../../components/SummaryOverlays.tsx';
 import { SwitchedNotice } from '../../components/SwitchedNotice.tsx';
 import { TitleCap } from '../../components/Text.tsx';
-import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
+import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { barAwayForSearch } from '../../kit/eventsSearchKeyboard.ts';
 import { titleSize } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
@@ -43,6 +43,7 @@ import { type Language, speechIn } from '../todayHome/todayHomeSpeech.ts';
 import { useTodayClock } from '../todayHome/useTodayClock.ts';
 import { PhoneTabs, PhoneTop, UprightTop } from '../TopBars.tsx';
 import { useFirstTall } from '../useFirstTall.ts';
+import { tabFoot } from '../tabFoot.ts';
 import { EventsCard, type OnPage } from './EventsCard.tsx';
 import {
   EmptyTab,
@@ -544,7 +545,7 @@ export function EventsHomeScreen({
   const foot = barAway
     ? tokens.spaceXl + (rest?.covered ?? 0)
     : phone
-      ? tabBarFoot(insets.bottom) + PHONE_TAB_BAR + tokens.sizeHit
+      ? tabFoot(insets.bottom) + PHONE_TAB_BAR + tokens.sizeHit
       : PAD_FADE + insets.bottom;
   const leastTall = Math.max(room > 0 ? tall + room - (phone ? foot : 0) : 0, rest?.minHeight ?? 0);
 
@@ -701,7 +702,7 @@ export function EventsHomeScreen({
                 {!barAway && (
                   <>
                     <TabFade testID="demo.eventsHome.fade" />
-                    <PhoneTabs at="Events" bottom={tabBarFoot(insets.bottom)} />
+                    <PhoneTabs at="Events" bottom={tabFoot(insets.bottom)} />
                   </>
                 )}
               </View>

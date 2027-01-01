@@ -3,7 +3,7 @@ import { ScrollView, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useShellLayout } from '../../components/settingsShell.ts';
-import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
+import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { Behind } from '../Behind.tsx';
 import { StationSheet } from '../kitchenStation/StationSheets.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
@@ -11,6 +11,7 @@ import { ServiceTabBar } from '../serviceNext/NextFoot.tsx';
 import { TopLine } from '../serviceNext/NextHead.tsx';
 import { PressZone } from '../serviceNext/PressZone.tsx';
 import { useSpeech } from '../writeToGuests/WriteSpeech.tsx';
+import { tabFoot } from '../tabFoot.ts';
 import { FireSheet } from './FireSheet.tsx';
 import { GiveSheet } from './GiveSheet.tsx';
 import type { Now, Open } from './leadNow.ts';
@@ -119,7 +120,7 @@ function RunOutOnPhone({
 }) {
   const { t } = useSpeech();
   const insets = useSafeAreaInsets();
-  const bar = tabBarFoot(insets.bottom);
+  const bar = tabFoot(insets.bottom);
 
   return (
     <Behind
