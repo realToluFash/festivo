@@ -106,3 +106,79 @@
     animation-duration: 120ms;
   }
 }
+
+.ro-refusal .button:focus-visible {
+  outline: 2px solid var(--colorAccent);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+/* sc-222725: Invoices and payments and Compare plans, with the one line beside Compare plans. */
+.ro-recover {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spaceSm) var(--spaceMd);
+}
+
+.ro-recover.is-banner {
+  flex: 1 1 100%;
+  align-items: center;
+}
+
+.ro-recover.is-refusal {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spaceMd);
+}
+
+.ro-recover-plan {
+  display: flex;
+  flex: 1 1 24rem;
+  align-items: center;
+  gap: var(--spaceSm) var(--spaceMd);
+  min-width: 0;
+}
+
+.is-refusal > .ro-recover-plan {
+  flex: none;
+  width: 100%;
+}
+
+.is-refusal > .ro-recover-plan > .button {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.ro-recover-plan > .desk-line {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+}
+
+.ro-recover-plan > a {
+  flex: none;
+}
+
+@media (width <= 40rem) {
+  .ro-refusal .button {
+    --buttonHit: var(--sizeHitPhonePrimary);
+  }
+
+  .ro-recover,
+  .ro-recover.is-refusal,
+  .ro-recover-plan {
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+  }
+
+  .ro-recover-plan,
+  .ro-recover-plan > .desk-line {
+    flex: none;
+  }
+
+  .ro-recover .desk-step {
+    justify-content: center;
+    text-align: center;
+  }
+}

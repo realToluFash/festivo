@@ -1,14 +1,17 @@
 import { type Membership } from '@soirely/api-client';
 import {
   type EventPhase,
+  type ReadOnlyRecovery,
   type ReadOnlyRefusal,
   billingBannerOf,
+  readOnlyRecoveryOf,
   readOnlyWayPastOf,
   roleHolds,
   runsNormally,
 } from '@soirely/domain';
-import { useEffect, useRef, useState } from 'react';
+import { type MouseEvent, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 
 import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
@@ -16,6 +19,7 @@ import { openHostedCheckout } from '../paddle.ts';
 import { useSessionState } from '../session.ts';
 
 import { Glyph } from './Glyph.tsx';
+import { recoveryFollowed } from './recoveryFollowed.ts';
 import { Dialog } from './SettingsParts.tsx';
 import './ruleNotices.css';
 import './LimitRefusal.css';
@@ -106,11 +110,64 @@ function UpdatePaymentMethod({ look }: { look: 'banner' | 'refusal' }) {
   );
 }
 
+/** For billing.manage only, in place of Update payment method, which has nothing to update once the contract has ended (sc-222725). */
+function recoveryFor(organisation: Membership | null): ReadOnlyRecovery | null {
+  return organisation != null && holds(organisation, 'billing.manage')
+    ? readOnlyRecoveryOf(organisation)
+    : null;
+}
+
+const PLAN_AND_BILLING = '/app/settings/plan-and-billing';
+
+function RecoveryLinks({
+  look,
+  recovery,
+}: {
+  look: 'banner' | 'refusal';
+  recovery: ReadOnlyRecovery;
+}) {
+  const { t } = useTranslation();
+  const id = useId();
+  // A link opened in another tab leaves this page, and what is typed on it, as it is.
+  const follow = (click: MouseEvent) => {
+    if (click.metaKey || click.ctrlKey || click.shiftKey || click.altKey) return;
+    recoveryFollowed();
+  };
+
+  return (
+    <div className={`ro-recover is-${look}`}>
+      <Link
+        className={look === 'banner' ? 'desk-step' : 'button button-primary'}
+        to={`${PLAN_AND_BILLING}#invoices-and-payments`}
+        onClick={follow}
+      >
+        {t('planAndBilling.taxInvoices.invoices')}
+      </Link>
+      {recovery.plans && (
+        <div className="ro-recover-plan">
+          <Link
+            className={look === 'banner' ? 'desk-step' : 'button'}
+            to={`${PLAN_AND_BILLING}?plans=compare`}
+            aria-describedby={`${id}-guidance`}
+            onClick={follow}
+          >
+            {t('planAndBilling.compare.title')}
+          </Link>
+          <p id={`${id}-guidance`} className="desk-line is-ink">
+            {t('readOnly.planGuidance')}
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** sc-3937: past due and read-only above every web page, for billing.read; billing.manage also gets Update payment method. It cannot be closed, and fades once paid. */
 export function BillingBanner() {
   const { t } = useTranslation();
   const organisation = useOrganisation();
-  const banner =
+  const recovery = recoveryFor(organisation);
+  const said =
     organisation == null
       ? null
       : billingBannerOf(
@@ -124,10 +181,16 @@ export function BillingBanner() {
           dateLocale(),
           organisation.overdueInvoice ?? null,
         );
+  const banner = said == null ? null : { ...said, recovery };
   const [shown, setShown] = useState(banner);
   const [leaving, setLeaving] = useState(false);
 
-  if (banner != null && (shown?.words !== banner.words || shown.update !== banner.update)) {
+  if (
+    banner != null &&
+    (shown?.words !== banner.words ||
+      shown.update !== banner.update ||
+      shown.recovery?.plans !== banner.recovery?.plans)
+  ) {
     setShown(banner);
     setLeaving(false);
   }
@@ -156,7 +219,11 @@ export function BillingBanner() {
         <p className="ro-banner-words" role="status">
           {shown.words}
         </p>
-        {shown.update && <UpdatePaymentMethod look="banner" />}
+        {shown.recovery != null ? (
+          <RecoveryLinks look="banner" recovery={shown.recovery} />
+        ) : (
+          shown.update && <UpdatePaymentMethod look="banner" />
+        )}
       </div>
     </div>
   );
@@ -204,15 +271,20 @@ export function ReadOnlyRefusalDialog({
 }) {
   const { t } = useTranslation();
   const organisation = useOrganisation();
+  const recovery = recoveryFor(organisation);
+  const pays =
+    recovery == null && readOnlyWayPastOf(holds(organisation, 'billing.manage'), 'web') === 'pay';
 
   return (
     <Dialog title={refusal.title} verb={null} cancel={false} onDismiss={onBack} onConfirm={onBack}>
-      <div className="lr lr-hard-limit">
+      <div className={pays ? 'lr lr-hard-limit' : 'lr lr-hard-limit ro-refusal'}>
         <p className="lr-safe">
           <Glyph name="shield" size={16} weight={2.2} />
           {refusal.safe}
         </p>
-        {readOnlyWayPastOf(holds(organisation, 'billing.manage'), 'web') === 'pay' ? (
+        {recovery != null ? (
+          <RecoveryLinks look="refusal" recovery={recovery} />
+        ) : pays ? (
           <div className="ro-way-past">
             <UpdatePaymentMethod look="refusal" />
           </div>
