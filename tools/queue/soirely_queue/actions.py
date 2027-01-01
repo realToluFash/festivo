@@ -86,7 +86,7 @@ def void_passes(c):
 
 
 def hand_over_demos(c):
-    """A demo the design lead passed goes to the developers once it has merged: nothing about
+    """A demo its reviewer passed goes to the developers once it has merged: nothing about
     that is a judgment, so sq makes the move, which wakes a developer like any other."""
     moved = []
     prs = store.prs(c.db)
