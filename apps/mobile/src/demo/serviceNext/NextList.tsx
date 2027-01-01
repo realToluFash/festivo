@@ -27,6 +27,7 @@ import { bringIntoView } from '../../components/intoView.ts';
 import { useWindowOrigin } from '../../components/Screen.tsx';
 import { useScreenReaderOn } from '../../components/screenReaderFocus.ts';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
+import { useKeptAt } from './keptAt.ts';
 import { type Sight, linesStay, sightOf } from './nextEdges.ts';
 
 export const KEPT_GAP = 8;
@@ -259,24 +260,10 @@ export function KeptCard({
     return list?.watch(look);
   }, [list, card, lines, row]);
   const keeps = !reader && stay && lines > 0 && card.tall > lines;
-  const edge = card.top - KEPT_GAP;
-  const most = Math.max(1, card.tall - lines);
-  const shift =
-    list != null && keeps
-      ? list.y.interpolate({
-          inputRange: [edge, edge + most],
-          outputRange: [0, most],
-          extrapolate: 'clamp',
-        })
-      : 0;
-  const lifted =
-    list != null && keeps
-      ? list.y.interpolate({
-          inputRange: [edge, edge + 1],
-          outputRange: [0, 1],
-          extrapolate: 'clamp',
-        })
-      : 0;
+  const { shift, lifted } = useKeptAt(
+    list?.y,
+    keeps ? { edge: card.top - KEPT_GAP, most: card.tall - lines } : null,
+  );
   const shows = reader || sight === 'whole';
   const covered = keeps ? lines + KEPT_GAP : 0;
   // A key goes on to buttons that are not in view: the list brings them there whole.

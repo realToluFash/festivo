@@ -255,12 +255,16 @@ class Value {
   removeListener() {}
   stopAnimation() {}
 }
+const worked = () => new Value();
 const atOnce = () => ({
   start: (done?: (end: { finished: boolean }) => void) => done?.({ finished: true }),
   stop: () => undefined,
 });
 export const Animated = {
   Value,
+  subtract: worked,
+  divide: worked,
+  multiply: worked,
   View,
   Text,
   ScrollView,

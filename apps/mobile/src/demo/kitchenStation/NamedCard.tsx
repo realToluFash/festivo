@@ -21,6 +21,7 @@ import { useScreenReaderOn } from '../../components/screenReaderFocus.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { useStacked } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
+import { useKeptAt } from '../serviceNext/keptAt.ts';
 import { KEPT_GAP, useList } from '../serviceNext/NextList.tsx';
 import { useTop } from './HeldList.tsx';
 import { type Laid, buttonsOf, nameRow } from './holding.ts';
@@ -115,14 +116,7 @@ export function NamedCard({
     () => ({ covered: now.covered, under: () => (keeps ? full + KEPT_GAP : 0), laid }),
     [now.covered, keeps, full, laid],
   );
-  const shift =
-    list != null && keeps && most > 0
-      ? list.y.interpolate({
-          inputRange: [edge, edge + most],
-          outputRange: [0, most],
-          extrapolate: 'clamp',
-        })
-      : 0;
+  const { shift } = useKeptAt(list?.y, keeps && most > 0 ? { edge, most } : null);
   const measure =
     (part: keyof typeof tall) =>
     ({ nativeEvent }: LayoutChangeEvent) => {
