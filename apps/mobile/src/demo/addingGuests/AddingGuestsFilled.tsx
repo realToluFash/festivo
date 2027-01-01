@@ -55,6 +55,7 @@ export interface NoticeAction {
   onPressOut?: () => void;
   onPress: () => void;
   onFocus?: () => void;
+  onBlur?: () => void;
   testID: string;
 }
 
@@ -137,6 +138,7 @@ export function FilledNotice({
       onPressOut={action.onPressOut}
       onPress={action.busy ? undefined : action.onPress}
       onFocus={action.onFocus}
+      onBlur={action.onBlur}
       style={({ pressed }) => [
         styles.action,
         stacked && [styles.round, { paddingHorizontal: buttonSide }],

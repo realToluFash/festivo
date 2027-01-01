@@ -160,7 +160,7 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
   });
   const { openForm, forms, covered, dated, fromTop: datedTop } = useEventForms(told, setTold);
   const toMessages = useToMessages(told);
-  const { statusRef, aimedAtResume, ...resume } = useResume(id, setTold, setBar);
+  const { statusRef, resume, held } = useResume(id, setTold, setBar);
   const event = useMemo(() => staged(told), [told]);
   const now = useMemo(() => new Date(told.now), [told.now]);
   const shown = useMemo(() => shownSample(told), [told]);
@@ -198,9 +198,6 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
       const view = whosHereView(to, phone, told);
       router.push((view == null ? wayTo(to, told) : whosHereHref(id, view)) as Href);
     }
-  };
-  const openHere: Open = (to, from) => {
-    if (!aimedAtResume()) open(to, from);
   };
   const onRetry = () => {
     setTold((was) => readAgain(seen, was));
@@ -256,13 +253,14 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
               event={event}
               allOpen={seen.allOpen}
               onAll={() => keepVisit(kept(visitNow(), id, { allOpen: true }))}
-              open={openHere}
+              open={open}
               onCover={covering.onCover}
               onRetry={onRetry}
               coverRef={covering.opener}
               dated={dated}
               resume={resume}
               statusRef={statusRef}
+              held={held}
             />
           )}
         </StageFrame>
@@ -294,6 +292,7 @@ function Loaded({
   dated,
   resume,
   statusRef,
+  held,
 }: {
   state: StageState;
   event: StageSample;
@@ -306,6 +305,7 @@ function Loaded({
   dated: ReactNode;
   resume: Resume;
   statusRef: RefObject<ViewInstance | null>;
+  held: ReturnType<typeof useResume>['held'];
 }) {
   const { layout } = useShell();
   const phone = layout === 'phone';
@@ -364,7 +364,7 @@ function Loaded({
   };
 
   return (
-    <View style={styles.cards}>
+    <View ref={held.page} collapsable={false} style={styles.cards} {...held.around}>
       <View style={styles.top}>
         <StageCover event={event} layout={layout} statusRef={statusRef} />
         {dated}
@@ -387,6 +387,7 @@ function Loaded({
         </View>
       )}
       <DoorsCard event={event} across={across} open={openDoor} />
+      {held.over}
     </View>
   );
 }
