@@ -42,6 +42,12 @@ function hover([clientX, clientY]: Point): void {
   fireEvent.pointerMove(room(), { pointerId: 1, clientX, clientY });
 }
 
+function corner(inside: number): Point {
+  const floor = document.querySelector('.st-floor')!;
+
+  return [Number(floor.getAttribute('x')) + inside, Number(floor.getAttribute('y')) + inside];
+}
+
 function press([clientX, clientY]: Point): void {
   fireEvent.pointerDown(room(), { button: 0, pointerId: 1, clientX, clientY });
   fireEvent.pointerUp(window, { button: 0, pointerId: 1, clientX, clientY });
@@ -91,11 +97,7 @@ describe('the placing preview (sc-224200)', () => {
     SLOW,
     async (state) => {
       await seating(state);
-      for (const at of [
-        [303, 297],
-        [233, 331],
-        [5, 5],
-      ] as const) {
+      for (const at of [[303, 297], [233, 331], corner(4)] as Point[]) {
         hover(at);
         const shown = shapes(preview());
         const before = new Set(shapes(room().innerHTML.replace(preview() ?? '', '')));
@@ -110,6 +112,20 @@ describe('the placing preview (sc-224200)', () => {
       }
     },
   );
+
+  it('shows no preview past the walls, where a click adds nothing', SLOW, async () => {
+    await seating('placing');
+    hover(corner(4));
+    expect(preview()).not.toBeNull();
+    hover(corner(-4));
+    expect(preview()).toBeNull();
+    const before = shapes(room().innerHTML);
+
+    press(corner(-4));
+    expect(shapes(room().innerHTML)).toEqual(before);
+    hover(corner(4));
+    expect(preview()).not.toBeNull();
+  });
 
   it('clears on Stop placing and stays clear when placing starts again', SLOW, async () => {
     await seating('placing');

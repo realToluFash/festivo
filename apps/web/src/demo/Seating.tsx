@@ -66,6 +66,7 @@ import {
   nearestFree,
   planFitOf,
   newItem,
+  onRoomFloor,
   overlap,
   peopleIn,
   splitFirst,
@@ -1326,6 +1327,7 @@ function Seating({
     set((now) => {
       if (now.placing == null || now.plan.room == null) return now;
       const { items, room } = now.plan;
+      if (!onRoomFloor(at, room)) return now;
       const item = landing(now.placing.kind, { items, room }, at, now.units, now.snap);
 
       return logged(
@@ -2263,10 +2265,11 @@ function Seating({
     const at: Point =
       'cm' in placingAt ? placingAt.cm : [(placingAt.px[0] - ox) / s, (placingAt.px[1] - oy) / s];
 
-    placingGhost = {
-      ...landing(ui.placing.kind, { items: ui.plan.items, room }, at, ui.units, ui.snap),
-      id: 'placing',
-    };
+    if (onRoomFloor(at, room))
+      placingGhost = {
+        ...landing(ui.placing.kind, { items: ui.plan.items, room }, at, ui.units, ui.snap),
+        id: 'placing',
+      };
   }
   const zoomUp = !ui.readOnly && (ui.zoomStep || crowded);
   const atSmallest = s <= SMALLEST_SCALE + 1e-9;

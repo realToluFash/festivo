@@ -1583,6 +1583,11 @@ export function emptyChairs(count: number): Chair[] {
   return Array.from({ length: count }, () => ({ state: 'empty' }));
 }
 
+/** Past the walls a new item has no preview, and a click adds none. */
+export function onRoomFloor([x, y]: Point, room: Room): boolean {
+  return x >= 0 && y >= 0 && x <= room.w && y <= room.l;
+}
+
 /** Where a click at a point puts a new item, which is also where its preview shows. */
 export function landing(
   kind: Kind,
