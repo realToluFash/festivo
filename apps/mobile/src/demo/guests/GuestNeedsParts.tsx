@@ -1,4 +1,4 @@
-import { type ReactNode, type RefObject, useRef, useState } from 'react';
+import { type ReactNode, type Ref, type RefObject, useRef, useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -344,6 +344,7 @@ export function NeedsSection({
   lines,
   marks = { note: W.optional },
   refs,
+  shown,
   testID,
 }: {
   title: string;
@@ -355,6 +356,8 @@ export function NeedsSection({
   /** The word beside a ticked Other's own field, and beside the Private note. */
   marks?: { other?: string | undefined; note?: string | undefined };
   refs?: NeedsRefs;
+  /** Takes each field's whole view, label to error, for the refusal that brings it into sight. */
+  shown?: (field: NeedsField) => Ref<ViewInstance>;
   testID: string;
 }) {
   const wide = useShellLayout() === 'landscape';
@@ -413,6 +416,7 @@ export function NeedsSection({
               pill: marks.other,
             }}
             otherRef={refs?.otherAllergy}
+            otherShown={shown?.('otherAllergy')}
             wide={wide}
             testID={`${testID}.allergies`}
           />
@@ -431,6 +435,7 @@ export function NeedsSection({
               pill: marks.other,
             }}
             otherRef={refs?.otherDiet}
+            otherShown={shown?.('otherDiet')}
             wide={wide}
             testID={`${testID}.diet`}
           />
@@ -449,10 +454,11 @@ export function NeedsSection({
               pill: marks.other,
             }}
             otherRef={refs?.otherAccess}
+            otherShown={shown?.('otherAccess')}
             wide={wide}
             testID={`${testID}.access`}
           />
-          <View style={styles.tight}>
+          <View ref={shown?.('note')} collapsable={false} style={styles.tight}>
             <Field
               label={NW.privateNote}
               pill={marks.note}
@@ -491,6 +497,7 @@ function NeedsGroup<T extends string>({
   onTick,
   other,
   otherRef,
+  otherShown,
   wide,
   testID,
 }: {
@@ -509,6 +516,7 @@ function NeedsGroup<T extends string>({
     pill: string | undefined;
   };
   otherRef: RefObject<TextInputInstance | null> | undefined;
+  otherShown: Ref<ViewInstance> | undefined;
   wide: boolean;
   testID: string;
 }) {
@@ -548,17 +556,19 @@ function NeedsGroup<T extends string>({
         ))}
       </View>
       {otherOn && (
-        <Field label={other.label} pill={other.pill} error={other.error}>
-          <TextField
-            ref={field}
-            value={other.value}
-            wrong={other.error != null}
-            onChangeText={other.onChange}
-            accessibilityLabel={other.label}
-            aria-invalid={other.error != null}
-            testID={`${testID}.other`}
-          />
-        </Field>
+        <View ref={otherShown} collapsable={false}>
+          <Field label={other.label} pill={other.pill} error={other.error}>
+            <TextField
+              ref={field}
+              value={other.value}
+              wrong={other.error != null}
+              onChangeText={other.onChange}
+              accessibilityLabel={other.label}
+              aria-invalid={other.error != null}
+              testID={`${testID}.other`}
+            />
+          </Field>
+        </View>
       )}
     </View>
   );

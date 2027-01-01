@@ -7,7 +7,6 @@ import {
   type TextInputInstance,
   View,
   type ViewInstance,
-  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -15,7 +14,6 @@ import { AlertLine } from '../../components/AlertLine.tsx';
 import { EventField } from '../../components/EventField.tsx';
 import { DoneLine, SheetBody, SheetLayer } from '../../components/FormLayers.tsx';
 import { focusChecked } from '../../components/Field.tsx';
-import { useKeysUp } from '../../components/keyboardWatch.ts';
 import { BoxField } from '../../components/MomentPick.tsx';
 import { ReadOut } from '../../components/ReadOut.tsx';
 import {
@@ -25,7 +23,6 @@ import {
 import { Pill } from '../../components/SettingsParts.tsx';
 import { FocusedBodyScroll, FocusedScreen, TextAction } from '../../components/Summary.tsx';
 import { saidInFullMs } from '../../kit/readOut.ts';
-import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
 import {
   CoverPreview,
@@ -135,10 +132,6 @@ export function NewEventRequired({
 }) {
   const insets = useSafeAreaInsets();
   const staysInSight = useTypedStaysInSight();
-  const large = atAccessibilitySizes(useWindowDimensions().fontScale);
-  const keysUp = useKeysUp();
-  /** Create's whole label and the keys leave no room for the field between them, so it follows the form while they are up. */
-  const footScrolls = large && keysUp;
   const [typed, setTyped] = useState<NewTyped>(() => eventStart(start));
   const refusedStart = start === 'refused' || start === 'oneFixed';
   const [errors, setErrors] = useState<ShownErrors>(() =>
@@ -296,24 +289,6 @@ export function NewEventRequired({
           ),
           onClose: closeSheet,
         };
-
-  const createFoot = (
-    <View
-      style={
-        footScrolls
-          ? styles.footInBody
-          : [styles.foot, { paddingBottom: insets.bottom > 0 ? 12 : 34 }]
-      }
-    >
-      {foot != null && (
-        <ReadOut words={foot} answer={attempt}>
-          <AlertLine text={foot} />
-        </ReadOut>
-      )}
-      {created && <DoneLine text="Created. The demo stays on the form." size={14.5} />}
-      <Pill label={W.create} grows onPress={create} testID="required.newEvent.create" />
-    </View>
-  );
 
   return (
     <FocusedScreen
@@ -606,9 +581,16 @@ export function NewEventRequired({
             </EventField>
           </Shown>
         </Part>
-        {footScrolls && createFoot}
       </FocusedBodyScroll>
-      {!footScrolls && createFoot}
+      <View style={[styles.foot, { paddingBottom: insets.bottom > 0 ? 12 : 34 }]}>
+        {foot != null && (
+          <ReadOut words={foot} answer={attempt}>
+            <AlertLine text={foot} />
+          </ReadOut>
+        )}
+        {created && <DoneLine text="Created. The demo stays on the form." size={14.5} />}
+        <Pill label={W.create} grows onPress={create} testID="required.newEvent.create" />
+      </View>
     </FocusedScreen>
   );
 }
@@ -629,7 +611,6 @@ const styles = StyleSheet.create({
   },
   row: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   grow: { flex: 1, minWidth: 0 },
-  footInBody: { gap: 8 },
   foot: {
     gap: 8,
     paddingTop: 12,

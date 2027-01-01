@@ -15,14 +15,7 @@ import { useReadOut } from '../../components/ReadOut.tsx';
 import type { ScreenReaderTarget } from '../../components/screenReaderFocus.ts';
 import { FocusedBodyScroll, FocusedScreen, TextAction } from '../../components/Summary.tsx';
 import { tokens } from '../../theme/tokens.ts';
-import {
-  NEEDS_FIELDS,
-  NO_NEEDS,
-  NW,
-  type Needs,
-  type NeedsField,
-  needsLines,
-} from '../guests/GuestNeeds.ts';
+import { NEEDS_FIELDS, NO_NEEDS, NW, type Needs } from '../guests/GuestNeeds.ts';
 import { NeedsSection, useNeedsRefs } from '../guests/GuestNeedsParts.tsx';
 import {
   type ShownErrors,
@@ -33,16 +26,21 @@ import {
   shownCheck,
 } from './formErrorRules.ts';
 import {
-  GUEST_LABELS,
   type GuestDraft,
   MOBILE_REFUSED,
   REQUIRED_WORD,
   type RequiredState,
+  afterNeeds,
   emptyProblem,
+  guestErrors,
   guestFieldRequired,
+  guestLabelOf,
+  guestLineOf,
+  guestOrder,
   guestProblems,
   guestReadLine,
   guestStart,
+  isNeed,
   markOf,
   serverRefusesMobile,
   summaryOf,
@@ -59,75 +57,21 @@ import {
 
 const COMPANIONS_MOST = 10;
 const LANGUAGES = ['English', 'Español', 'Français', 'Português'] as const;
-const WORDS: Record<string, string> = {
-  blank: 'Enter their full name.',
-  tooLong: 'Shorten the name to 200 characters or fewer.',
-  greetAsTooLong: 'Shorten the greeting to 40 characters or fewer.',
-  emailShape: 'That does not look like an email address. Check it has an @ and a domain.',
-  phoneTooShort: 'That number is too short for the United Kingdom.',
-  phoneTooLong: 'That number is too long for the United Kingdom.',
-  noCountry: 'Choose the country this number is from.',
-};
-
-type TextKey = 'fullName' | 'greetAs' | 'email' | 'mobile';
-
-const TEXT_KEYS: readonly TextKey[] = ['fullName', 'greetAs', 'email', 'mobile'];
-
 /** How long the demo's stand-in for the server takes to answer. */
 const ANSWER_MS = 700;
 
-const NEEDS_LABELS: Record<NeedsField, string> = {
-  otherAllergy: NW.whichAllergy,
-  otherDiet: NW.whichDiet,
-  otherAccess: NW.whatElse,
-  note: NW.privateNote,
-};
-
 /** How long an opening Needs takes to draw the field a refusal focuses. */
 const NEEDS_OPEN_MS = 60;
-
-function isNeed(key: string): key is NeedsField {
-  return (NEEDS_FIELDS as readonly string[]).includes(key);
-}
-
-function orderOf(draft: GuestDraft): string[] {
-  return [...TEXT_KEYS, ...NEEDS_FIELDS, ...draft.companions.map((_, at) => `companion-${at}`)];
-}
-
-function labelOf(key: string): string {
-  return (
-    GUEST_LABELS[key] ??
-    NEEDS_LABELS[key as NeedsField] ??
-    `Companion ${Number(key.slice('companion-'.length)) + 1}`
-  );
-}
-
-function wordsOf(problem: unknown): string {
-  if (typeof problem === 'string') return WORDS[problem] ?? problem;
-
-  return (problem as { refused: string }).refused;
-}
-
-/** What the client checks refuse now, each as a required or a format error (sc-190501). */
-function checked(draft: GuestDraft, needs: Needs): ShownErrors {
-  const found: Record<string, { kind: 'required' | 'format'; line: string }> = {};
-  for (const [key, problem] of Object.entries(guestProblems(draft)))
-    found[key] = { kind: emptyProblem(problem) ? 'required' : 'format', line: wordsOf(problem) };
-  for (const [key, line] of Object.entries(needsLines(needs)))
-    found[key] = { kind: needs[key as NeedsField].trim() === '' ? 'required' : 'format', line };
-
-  return found;
-}
 
 /** What leaving a field rechecks: its format, never its presence. */
 function formatLine(draft: GuestDraft, key: string): string | null {
   const problem = guestProblems(draft)[key];
 
-  return problem == null || emptyProblem(problem) ? null : wordsOf(problem);
+  return problem == null || emptyProblem(problem) ? null : guestLineOf(problem);
 }
 
 function startErrors(start: RequiredState): ShownErrors {
-  if (start === 'refused' || start === 'badEmail') return checked(guestStart(start), NO_NEEDS);
+  if (start === 'refused' || start === 'badEmail') return guestErrors(guestStart(start), NO_NEEDS);
   if (start === 'serverRefused') return { mobile: { kind: 'server', line: MOBILE_REFUSED } };
 
   return {};
@@ -165,8 +109,8 @@ export function AddGuestRequired({
   const staysInSight = useTypedStaysInSight();
   const opening = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const answer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const order = orderOf(draft);
-  const check = shownCheck(order, errors, labelOf);
+  const order = guestOrder(draft);
+  const check = shownCheck(order, errors, guestLabelOf);
   const summary = summaryOf(check);
   const words = (key: string): string | null => errors[key]?.line ?? null;
   const mark = (key: string) => markOf(guestFieldRequired(key));
@@ -187,18 +131,18 @@ export function AddGuestRequired({
   const leave = (key: string) => setErrors(afterLeave(errors, key, formatLine(draft, key)));
   const add = () => {
     if (sending) return;
-    const found = checked(draft, needs);
+    const found = guestErrors(draft, needs);
     setErrors(found);
     const first = firstRefused(order, found);
     if (first != null) {
       setAttempt(attempt + 1);
-      setSaid(guestReadLine(shownCheck(order, found, labelOf)));
+      setSaid(guestReadLine(shownCheck(order, found, guestLabelOf)));
       if (isNeed(first)) {
         setNeedsOpen(true);
         clearTimeout(opening.current);
         opening.current = setTimeout(() => {
           focusChecked(needsRefs[first]);
-          setRefusal({ shown: needsRefs[first], keep: summaryView, settled: () => {} });
+          bring(first);
         }, NEEDS_OPEN_MS);
         return;
       }
@@ -223,16 +167,10 @@ export function AddGuestRequired({
     }, ANSWER_MS);
   };
 
-  /** A need's error goes as its words pass the rules, or as Other is unticked and takes its field away. */
   const changeNeeds = (next: Needs) => {
-    const lines = needsLines(next);
     setNeeds(next);
     setAdded(null);
-    setErrors(
-      Object.fromEntries(
-        Object.entries(errors).filter(([key]) => !isNeed(key) || lines[key] != null),
-      ),
-    );
+    setErrors(afterNeeds(errors, next));
   };
 
   useEffect(
@@ -402,6 +340,7 @@ export function AddGuestRequired({
           )}
           marks={{ other: REQUIRED_WORD }}
           refs={needsRefs}
+          shown={field}
           testID="required.addGuest.needs"
         />
         <View style={styles.tight}>

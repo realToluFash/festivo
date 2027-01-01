@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from 'react';
+import { type ReactNode, act } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -14,7 +14,24 @@ vi.mock('../../layout/useLayout.ts', () => ({ useLayout: () => device }));
 vi.mock('../../components/AccountCard.tsx', () => ({ LineIcon: () => null }));
 vi.mock('../../components/Field.tsx', async () => ({
   ...(await drawn()).FIELD,
-  Field: (await drawn()).Drawn,
+  Field: ({
+    label,
+    pill,
+    error,
+    children,
+  }: {
+    label: string;
+    pill?: string;
+    error?: string | null;
+    children: ReactNode;
+  }) => (
+    <div>
+      {label}
+      {pill}
+      {children}
+      {error}
+    </div>
+  ),
   FieldError: () => null,
 }));
 vi.mock('../../components/Glyph.tsx', () => ({ Glyph: () => null }));
@@ -54,5 +71,29 @@ describe('Needs on a page outside Settings', () => {
     );
 
     expect(host.textContent).toContain(NW.allergies);
+  });
+
+  it('marks a ticked Other and hands over its whole field, label and box', () => {
+    const views = new Map<string, unknown>();
+    act(() =>
+      root.render(
+        <NeedsSection
+          title="Needs"
+          needs={{ ...NO_NEEDS, allergies: ['other'] }}
+          onChange={() => undefined}
+          open
+          onToggle={() => undefined}
+          lines={{ otherAllergy: NW.sayWhich }}
+          marks={{ other: 'Required' }}
+          shown={(field) => (view) => void views.set(field, view)}
+          testID="needs"
+        />,
+      ),
+    );
+
+    const whole = views.get('otherAllergy') as HTMLElement;
+    expect(whole.querySelector('[data-testid="needs.allergies.other"]')).not.toBeNull();
+    expect(whole.textContent).toBe(`${NW.whichAllergy}Required${NW.sayWhich}`);
+    expect(views.has('otherDiet')).toBe(false);
   });
 });
