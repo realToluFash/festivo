@@ -10,10 +10,10 @@ import {
   type LimitKey,
   type PlanKey,
   type TaxName,
+  shownAmount,
   taxed,
 } from './comparePlans.ts';
 import { count } from './credits.ts';
-import { CEILING } from './eventCeiling.ts';
 import { size } from './planBillingA.ts';
 import { type CountryRow, rowOf } from './countryRows.ts';
 import { tieredPlan } from './priceTier.ts';
@@ -179,8 +179,7 @@ export const NAMED_PLANS: Readonly<Partial<Record<PlanKey, string>>> = {
 };
 
 export function limitText(plan: PlanKey, key: LimitKey, locale: string): string | null {
-  const own = CATALOGUE[plan].limits[key];
-  const amount = key === 'peoplePerEvent' && own === 'unlimited' ? CEILING : own;
+  const amount = shownAmount(CATALOGUE[plan], key);
   if (amount === 'unlimited') return null;
   if (key === 'storageGb') return size(amount * 1e9, locale);
 

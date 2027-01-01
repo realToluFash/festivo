@@ -22,6 +22,7 @@ import {
 
 import { useWindowOrigin } from '../components/Screen.tsx';
 import { useScreenReaderOn } from '../components/screenReaderFocus.ts';
+import { inWindowOver, outFrom } from '../components/viewsOut.ts';
 import { BOARD } from './overviewStages/overviewStagesTokens.ts';
 import { isPressedRow, isWholeRow } from './pressedRow.tsx';
 
@@ -30,7 +31,6 @@ const LAYOUT_HAIR = 0.01;
 const CLEAR = 8;
 const SETTLES_MS = 160;
 const TAP_MS = 1000;
-const WINDOW_OVER = 'RN:ModalHostView';
 const FIELD = /TextInput/u;
 
 interface Foot {
@@ -105,17 +105,6 @@ export function bandOf(view: ViewInstance | null): Band | null {
   return band;
 }
 
-export function* outFrom(
-  target: number | ViewInstance | undefined,
-  page?: number | ViewInstance,
-): Generator<ViewInstance> {
-  let view = typeof target === 'object' ? target : null;
-  while (view != null && view !== page) {
-    yield view;
-    view = view.parentElement as ViewInstance | null;
-  }
-}
-
 const never = () => false;
 const none = () => 0;
 
@@ -141,9 +130,9 @@ export function usePressEnds({ frame, scrollsBy, covered = none, tapGoesOn = nev
   const takes: TakesPress = ({ nativeEvent, target, currentTarget }) => {
     const edge = reader ? null : edgeNow();
     if (edge == null) return false;
-    const out = [...outFrom(target, currentTarget)];
-    if (out.some(({ tagName }) => tagName === WINDOW_OVER)) return false;
+    if (inWindowOver(target, currentTarget)) return false;
     if (nativeEvent.pageY + origin >= edge) return true;
+    const out = [...outFrom(target, currentTarget)];
     const row = bandOf(out.find((view) => isPressedRow(view)) ?? null);
 
     return row != null && row.bottom > edge + LAYOUT_HAIR && edge - row.top < LEAST - LAYOUT_HAIR;

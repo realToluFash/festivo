@@ -617,7 +617,7 @@ describe('more people than the plan has room for (AG-06)', () => {
   ] as const)(
     'names the plan with room only where it is the plan that is full: %s',
     (state, named) => {
-      const line = 'Solo has no limit on people per event.';
+      const line = 'Solo allows 10,000 people per event.';
       draw(state);
       expect(get(LIMIT).textContent.includes(line)).toBe(named);
       press(`${REVIEW}.add`);

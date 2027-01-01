@@ -155,6 +155,7 @@ vi.mock('../../components/screenReaderFocus.ts', () => {
   return {
     moveScreenReaderFocus: (view: HTMLElement | null) => seen.focus.push(at(view)),
     moveTabletKeys: (view: HTMLElement | null) => seen.keys.push(at(view)),
+    useScreenReaderOn: () => false,
   };
 });
 vi.mock('../../components/settingsShell.ts', () => {
@@ -567,7 +568,7 @@ describe('the title over a calendar and over a clock', () => {
   ])('is short over the date, and as it was over the time: %s', (language, date, time) => {
     draw('filled', { language });
     openPicker('starts.date');
-    expect(at('demo.datePicker.title')?.textContent).toBe(date);
+    expect(host.querySelector('[data-testid="datePicker.title"]')?.textContent).toBe(date);
     click(scrim());
     openPicker('ends.time');
     expect(host.querySelector('[data-modal="true"]')?.textContent).toContain(time);
