@@ -159,23 +159,6 @@
   gap: var(--spaceMd);
 }
 
-/* At 320 px the trail takes its own line above the plan's tools and wraps, so no step is clipped (sc-32279). */
-@media (width <= 40rem) {
-  .st-top {
-    flex-wrap: wrap;
-    height: auto;
-  }
-
-  .st-crumb {
-    flex: 1 0 100%;
-  }
-
-  .st-crumb ol {
-    flex-wrap: wrap;
-    white-space: normal;
-  }
-}
-
 .st-crumb svg {
   flex: none;
 }
@@ -190,14 +173,6 @@
   white-space: nowrap;
 }
 
-@media (width <= 40rem) {
-  .st-summary {
-    flex: 1 1 auto;
-    min-width: 0;
-    white-space: normal;
-  }
-}
-
 /* Only the event name gives way (sc-55300): the chevrons, Events and Seating keep their size. */
 .st-crumb .st-crumb-event {
   flex: 0 1 auto;
@@ -206,6 +181,29 @@
 
 .st-crumb-event a {
   min-width: 0;
+}
+
+/* At 40rem and under the trail takes the first line whole, on one line, and the chair count goes under it; the name and the item that flexes around it both stop at 44 px (sc-218861). */
+@media (width <= 40rem) {
+  .st-top {
+    flex-wrap: wrap;
+    height: auto;
+  }
+
+  .st-crumb {
+    flex: 1 0 100%;
+  }
+
+  .st-crumb .st-crumb-event,
+  .st-crumb-event a {
+    min-width: var(--sizeHit);
+  }
+
+  .st-summary {
+    flex: 1 1 auto;
+    min-width: 0;
+    white-space: normal;
+  }
 }
 
 .st-crumb-name {
