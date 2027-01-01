@@ -376,11 +376,11 @@ describe('asking from Seating (sc-3993)', () => {
   });
 
   it('shows Questions only with drafting off', async () => {
-    spies({ tools: [], drafting: { ...DRAFTING, on: false, backOn: '2027-01-01' } });
+    spies({ tools: [], drafting: { ...DRAFTING, on: false, backOn: '2099-01-01' } });
     await open();
 
     expect(
-      await screen.findByText(/^Drafting is off until .*2027, or sooner if credits are added\.$/),
+      await screen.findByText(/^Drafting is off until .*2099, or sooner if credits are added\.$/),
     ).toBeTruthy();
     expect(chip('Seat everyone without a seat')).toBeNull();
   });
