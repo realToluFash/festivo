@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { type Under, openedFrom, screenUnder } from './openedFrom.ts';
+import { type Under, openedFrom, screenUnder, withOver } from './openedFrom.ts';
 
 const routes = (...names: string[]) => names.map((name) => ({ name }));
 
@@ -20,6 +20,25 @@ describe('the top screen an event was opened from', () => {
   it('is none where none is open, or where the overview’s own list is nearer', () => {
     expect(screenUnder(routes('index', 'overview-stages'))).toBeNull();
     expect(screenUnder(routes('today', 'overview-stages-events', 'overview-stages'))).toBeNull();
+  });
+
+  it.each(['notifications', 'event'] as const)(
+    'is the %s it was opened over, from every tab',
+    (over) => {
+      const opened = { name: 'guest-list', params: { over } };
+      const behind = routes('today', 'overview-stages');
+
+      expect(screenUnder([...behind, opened])).toEqual({ screen: over, pages: 1 });
+      expect(screenUnder([...behind, opened, ...routes('event-area')])).toEqual({
+        screen: over,
+        pages: 2,
+      });
+    },
+  );
+
+  it('is named in the link, and left out where there is none', () => {
+    expect(withOver('/demo/overview-stages', 'event')).toBe('/demo/overview-stages?over=event');
+    expect(withOver('/demo/guest-list?event=x', null)).toBe('/demo/guest-list?event=x');
   });
 });
 

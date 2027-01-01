@@ -62,6 +62,15 @@ vi.mock('../events/EventFrame.tsx', () => ({
   useFrameWord: () => (key: string) => key,
 }));
 vi.mock('../overviewStages/AreaStrip.tsx', () => ({ AreaStrip: () => null }));
+vi.mock('../overviewStages/RootBack.tsx', () => ({ RootBack: () => null }));
+vi.mock('../overviewStages/useStageBell.tsx', () => ({
+  useStageBell: () => ({
+    onBell: () => undefined,
+    bellRef: { current: null },
+    place: null,
+    covered: null,
+  }),
+}));
 vi.mock('../overviewStages/StageMarks.tsx', async () => {
   const { View } = await import('react-native');
 
@@ -78,7 +87,10 @@ vi.mock('../settings/Frame.tsx', () => ({
   Landscape: ({ children }: { children: ReactNode }) => children,
 }));
 vi.mock('./SeatingPadWords.tsx', () => ({ usePadGrown: () => false }));
-vi.mock('./SeatingRoomFrame.tsx', () => ({ PageBar: () => null }));
+vi.mock('./SeatingRoomFrame.tsx', async () => ({
+  PageBar: () => null,
+  SeatingBell: (await import('react')).createContext(null),
+}));
 vi.mock('./SeatingRoomNoPlan.tsx', () => ({ TablePicture: () => null }));
 vi.mock('./SeatingRoomParts.tsx', () => ({
   INK2: '',

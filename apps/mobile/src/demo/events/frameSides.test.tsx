@@ -141,6 +141,7 @@ vi.mock('../deleteAccount/DeleteFlow.tsx', () => ({
 }));
 vi.mock('../deleteAccount/useDeletion.ts', () => ({ useDeletion: () => ({}) }));
 vi.mock('../demoShell.ts', () => ({ demoShell: () => ({}) }));
+vi.mock('../overviewStages/RootBack.tsx', () => ({ RootBack: () => null }));
 vi.mock('../people/PeopleRole.tsx', () => ({ Face: () => null }));
 vi.mock('../settings/Frame.tsx', () => ({
   Bell: () => <i data-testid="bell" />,

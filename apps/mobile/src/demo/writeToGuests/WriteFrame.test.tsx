@@ -81,10 +81,20 @@ vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0 }),
 }));
 vi.mock('../../components/Glyph.tsx', () => ({ Glyph: () => null }));
-vi.mock('../../components/useSystemBack.ts', () => ({
-  useSystemBack: (active: boolean, onBack: () => void) => {
-    if (active) app.back = onBack;
+vi.mock('../overviewStages/RootBack.tsx', () => ({
+  RootBack: ({ onBack }: { onBack: () => void }) => {
+    app.back = onBack;
+
+    return null;
   },
+}));
+vi.mock('../overviewStages/useStageBell.tsx', () => ({
+  useStageBell: () => ({
+    onBell: () => undefined,
+    bellRef: { current: null },
+    place: null,
+    covered: null,
+  }),
 }));
 vi.mock('../../components/ReadOut.tsx', () => ({
   useReadOut: (words: string | null) => app.said.push(words),

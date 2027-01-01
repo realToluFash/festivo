@@ -193,7 +193,7 @@ describe('the forms behind This event (sc-190512)', () => {
     for (const way of ['allDates', 'about-venue', 'people-hosts'] as const)
       expect(page().ways?.[way]).toBeUndefined();
     press('people-team');
-    expect(drawn.href).toBe('/demo/overview-stages-to?what=people&event=evt-wed-4');
+    expect(drawn.href).toBe('/demo/event-area?event=evt-wed-4&area=people');
   });
 
   it('opens on its own event when its link is opened alone', () => {

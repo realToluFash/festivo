@@ -252,8 +252,11 @@ it('Guests closes a guest’s page left open on the list, each time it is presse
   vi.useRealTimers();
 });
 
-it('Back leaves for the page the box was opened from', () => {
+it('Back is the event’s own on Messages, and leaves a reminder for the page it was opened from (sc-190507)', () => {
   at(LIST, OVERVIEW, BOX);
+  expect(box().frame.leave).toBeUndefined();
+
+  at(LIST, OVERVIEW, REMINDER);
   act(() => box().frame.leave?.());
 
   expect(names()).toEqual(['guest-list', 'overview-stages']);

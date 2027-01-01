@@ -138,6 +138,15 @@ vi.mock('../OfflineBandBox.tsx', async () => {
 vi.mock('../settings/Frame.tsx', () => ({
   Landscape: ({ children }: { children: ReactNode }) => children,
 }));
+vi.mock('./RootBack.tsx', () => ({ RootBack: () => null }));
+vi.mock('./useStageBell.tsx', () => ({
+  useStageBell: () => ({
+    onBell: () => undefined,
+    bellRef: { current: null },
+    place: null,
+    covered: null,
+  }),
+}));
 vi.mock('./AreaStrip.tsx', () => ({ AreaStrip: () => null }));
 vi.mock('./useAssistantWord.ts', () => ({
   useAssistantWord: () => ({ worded: false, widthOf: () => undefined }),

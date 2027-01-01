@@ -44,10 +44,20 @@ vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0 }),
 }));
 vi.mock('../../components/Glyph.tsx', () => ({ Glyph: () => null }));
-vi.mock('../../components/useSystemBack.ts', () => ({
-  useSystemBack: (active: boolean, onBack: () => void) => {
-    frame.back = active ? onBack : null;
+vi.mock('../overviewStages/RootBack.tsx', () => ({
+  RootBack: ({ onBack }: { onBack: () => void }) => {
+    frame.back = onBack;
+
+    return null;
   },
+}));
+vi.mock('../overviewStages/useStageBell.tsx', () => ({
+  useStageBell: () => ({
+    onBell: () => undefined,
+    bellRef: { current: null },
+    place: null,
+    covered: null,
+  }),
 }));
 vi.mock('../../components/ReadOut.tsx', () => ({ useReadOut: () => undefined }));
 vi.mock('../../components/Text.tsx', async () => ({
@@ -119,6 +129,7 @@ function draw(
   backToList: FrameProps['backToList'] = null,
   covered = false,
 ) {
+  frame.back = null;
   act(() =>
     root.render(
       <ListSpeech language={language}>

@@ -47,9 +47,7 @@ describe('where a row of Events goes', () => {
         'upcomingTab',
       );
 
-    expect(due('finalNumbers')).toBe(
-      `/demo/overview-stages-to?what=menu&event=${TOLD.planning.event.id}`,
-    );
+    expect(due('finalNumbers')).toBe(`/demo/event-area?event=${TOLD.planning.event.id}&area=menu`);
     expect(due('picksClose')).toBe(overviewWay(party, 'upcomingTab'));
   });
 
