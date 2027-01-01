@@ -1,3 +1,4 @@
+import type { PlanKey } from './comparePlans.ts';
 import type { Lang } from './credits.ts';
 import type { Method } from './billing.ts';
 import type { DemoLink } from './settings.ts';
@@ -80,7 +81,7 @@ export interface Usage {
 }
 
 export interface Sample {
-  plan: 'free' | 'enterprise';
+  plan: PlanKey;
   sold: boolean;
   /** On a staff-given Enterprise trial, the day it ends (sc-147457); null otherwise. */
   trialEnds: string | null;
@@ -211,6 +212,8 @@ export function sampleOf(state: AState): Sample {
       return { ...BASE, trialEnds: DAY_BOUNDARY, method: null, usage: FREE_USE, balance: 50 };
     case 'invoices-contract-ended':
       return { ...BASE, ...free, usage: ENDED_USE, standing: 'read_only' };
+    case 'invoices-contract-settled':
+      return { ...BASE, ...free, usage: ENDED_USE };
     case 'invoices-contract-ended-unsold':
       return { ...BASE, ...free, usage: ENDED_USE, standing: 'read_only', sold: false };
     case 'a-not-sold':
@@ -302,6 +305,8 @@ export function sampleOf(state: AState): Sample {
 /** sc-3928's catalogue and sc-3930's ceiling. */
 export const ALLOWANCE = {
   free: { liveEvents: 2, seats: 3, people: 100, drafts: 5, storageGb: 2, credits: 50 },
+  solo: { liveEvents: 10, seats: 3, people: CEILING, drafts: 25, storageGb: 20, credits: 500 },
+  agency: { liveEvents: 30, seats: 10, people: CEILING, drafts: 50, storageGb: 50, credits: 1500 },
   enterprise: {
     liveEvents: null,
     seats: null,

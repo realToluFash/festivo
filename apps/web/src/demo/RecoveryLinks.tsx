@@ -9,16 +9,19 @@ export function RecoveryLinks({
   look,
   sold,
   lang,
+  stays,
   onFollow,
 }: {
   look: 'banner' | 'refusal';
   sold: boolean;
   lang: LegalLang;
+  /** The query of a page that keeps its own state under its banner (sc-223490). */
+  stays?: string | undefined;
   /** Keeps New event's values before the page goes; a link opened in another tab leaves this one as it is. */
   onFollow?: (() => void) | undefined;
 }) {
   const w = recoveryWords(lang);
-  const paths = recoveryPaths(sold, lang);
+  const paths = recoveryPaths(sold, lang, stays);
   const id = useId();
   const follow = (click: MouseEvent) => {
     if (click.metaKey || click.ctrlKey || click.shiftKey || click.altKey) return;

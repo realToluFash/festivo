@@ -29,17 +29,21 @@ const [HERE] = TABS.phone;
 /** The service's own tabs, as tall at any text size. */
 export function ServiceTabBar({
   phone,
+  tabs = TABS[phone ? 'phone' : 'pad'],
+  here: current = HERE,
   onTab,
   style,
 }: {
   phone: boolean;
+  /** The words of each, by their keys, and which of them this is. */
+  tabs?: readonly string[];
+  here?: string;
   onTab: (tab: string) => void;
   style?: StyleProp<ViewStyle>;
 }) {
   const { t } = useSpeech();
   const { fontScale } = useWindowDimensions();
   const [bar, setBar] = useState(0);
-  const tabs = TABS[phone ? 'phone' : 'pad'];
   const labels = tabs.map((tab) => t(tab));
   const fit = useTabLabels(labels, fontScale, bar);
 
@@ -52,7 +56,7 @@ export function ServiceTabBar({
     >
       {fit.measure}
       {tabs.map((tab, at) => {
-        const here = tab === HERE;
+        const here = tab === current;
 
         return (
           <Pressable
