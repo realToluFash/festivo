@@ -108,6 +108,7 @@ export function SharedSheet({
   const [placed, setPlaced] = useState(chosen == null && !toEnd);
   const [waiting, setWaiting] = useState(takesCaret);
   const [tall, setTall] = useState(0);
+  const [full, setFull] = useState(height);
   const [under, setUnder] = useState(false);
   const { cover, measure } = useKeysCover(layer, useWindowOrigin());
   useSystemBack(true, onClose);
@@ -174,7 +175,10 @@ export function SharedSheet({
   return (
     <View
       ref={layer}
-      onLayout={measure}
+      onLayout={(event) => {
+        setFull(event.nativeEvent.layout.height);
+        measure();
+      }}
       style={[
         StyleSheet.absoluteFill,
         docked ? styles.docked : !phone && [styles.centred, { paddingBottom: cover }],
@@ -197,7 +201,7 @@ export function SharedSheet({
               ? [
                   styles.layerPhone,
                   { left: insets.left, right: insets.right, paddingBottom: cover },
-                  large && { maxHeight: height - insets.top - tokens.spaceSm },
+                  large && { maxHeight: full - insets.top - tokens.spaceSm },
                 ]
               : styles.layerWide
         }
