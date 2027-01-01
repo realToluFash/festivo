@@ -1,6 +1,6 @@
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { formatEventDate } from '@soirely/domain';
-import { useContext, useEffect, useRef, useState } from 'react';
+import { type ComponentProps, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   type LayoutChangeEvent,
@@ -9,23 +9,10 @@ import {
   type ScrollViewInstance,
   StyleSheet,
   View,
-  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DayChoiceView } from '../../../modules/day-choice/index.ts';
-import type { Picking as AppPicking } from '../../components/MomentPick.tsx';
-import { useReadOut } from '../../components/ReadOut.tsx';
-import { useShellLayout } from '../../components/settingsShell.ts';
-import { TitleCap } from '../../components/Text.tsx';
-import { pickedDate, pickedInto, pickerValue } from '../../kit/eventForm.ts';
-import { tokens } from '../../theme/tokens.ts';
-import { longestWordAt } from '../automaticMessages/longestWord.ts';
-import { LOOK, jewelled } from '../coverEditor/CoverEditorKit.tsx';
-import { Measured } from '../Measured.tsx';
-import { Words, useTextScale } from '../overviewStages/StageMarks.tsx';
-import { Pressable } from '../pressedRow.tsx';
-import { Covers, Edges, useScrolled } from './CalendarScroll.tsx';
 import {
   AWAY,
   BUTTON_LEAST,
@@ -42,42 +29,59 @@ import {
   longestDay,
   overCalendar,
   partsOf,
-} from './datePickerRules.ts';
-import { LinkOpens } from './linkOpens.ts';
+} from '../../kit/datePicker.ts';
+import { pickedDate, pickedInto, pickerValue } from '../../kit/eventForm.ts';
+import { longestWordAt } from '../../kit/longestWord.ts';
+import { useWindowDimensions } from '../../layout/useWindowDimensions.ts';
+import { tokens } from '../../theme/tokens.ts';
+import { Measured } from '../Measured.tsx';
+import type { Picking } from '../MomentPick.tsx';
+import { useReadOut } from '../ReadOut.tsx';
+import { useScreenReaderOn } from '../screenReaderFocus.ts';
+import { useShellLayout } from '../settingsShell.ts';
+import { useNoSwipeBack } from '../swipeBackHold.ts';
+import { TapPressable } from '../TapPressable.tsx';
+import { Text, TitleCap } from '../Text.tsx';
+import { Covers, Edges, useScrolled } from './CalendarScroll.tsx';
 import { focusOpener } from './opener.ts';
 import { useMonthInView } from './useMonthInView.ts';
-import { useNoSwipeBack } from './useNoSwipeBack.ts';
 
-export interface Picking extends AppPicking {
-  /** The day as the form’s field writes it, where that is not with its year. */
-  written?: (day: string) => string;
+/** What a design demo opens the calendar on, in place of what its form would. */
+export interface Begins {
+  /** Pressed already. */
+  day?: string;
+  title?: string;
+  /** Scrolled to its end. */
+  atEnd?: true;
 }
 
-const ID = 'demo.datePicker';
+const ID = 'datePicker';
 const TITLE = 18;
 const TITLE_LINE = 1.25;
 const WORDS = 15;
+const WORDS_LINE = 1.2;
 const SHOWN_BY_MS = 500;
 
-function Title(props: Omit<Parameters<typeof Words>[0], 'size'>) {
-  return <Words size={TITLE} line={TITLE_LINE} weight="bold" tracking={-0.01} {...props} />;
+type WordsProps = Omit<ComponentProps<typeof Text>, 'size' | 'weight' | 'wholeLines' | 'style'>;
+
+function Title(props: WordsProps) {
+  return (
+    <Text size={TITLE} wholeLines={TITLE_LINE} weight="bold" style={styles.title} {...props} />
+  );
 }
 
-function Day({
-  children,
-  ...props
-}: Omit<Parameters<typeof Words>[0], 'size' | 'children'> & { children: string }) {
+function Day({ children, ...props }: Omit<WordsProps, 'children'> & { children: string }) {
   return (
-    <Words
+    <Text
       size={WORDS}
-      line={1.2}
+      wholeLines={WORDS_LINE}
       weight="semibold"
-      figures
+      style={styles.figures}
       accessibilityLabel={children}
       {...props}
     >
       {breakable(children)}
-    </Words>
+    </Text>
   );
 }
 
@@ -85,9 +89,15 @@ function DoneWords() {
   const { t } = useTranslation();
 
   return (
-    <Words size={WORDS} line={1.2} weight="semibold" ink={tokens.colorInkOnDark}>
+    <Text
+      size={WORDS}
+      wholeLines={WORDS_LINE}
+      weight="semibold"
+      accessible={false}
+      style={styles.doneWords}
+    >
       {t('eventForm.pickerDone')}
-    </Words>
+    </Text>
   );
 }
 
@@ -96,14 +106,14 @@ export function DatePickerCard({
   picking,
   locale,
   onClose,
+  begins = null,
 }: {
   picking: Picking;
   locale: string;
   onClose: () => void;
+  begins?: Begins | null;
 }) {
   const { t } = useTranslation();
-  const link = useContext(LinkOpens);
-  const [begins] = useState(link.peek);
   const { field, opensOn = field } = picking;
   const from = field.date === '' ? opensOn : field;
   const [held, setHeld] = useState(() =>
@@ -127,8 +137,7 @@ export function DatePickerCard({
   const [given, setGiven] = useState<Size | null>(null);
   const calendar = given ?? calendarExpected(screen, fontScale);
   const [talls, setTalls] = useState<Readonly<Record<string, number>>>({});
-  const scale = useTextScale();
-  const line = TITLE * scale * TITLE_LINE;
+  const line = TITLE * fontScale * TITLE_LINE;
   const columns = columnsOf(screen, fontScale, calendar.width);
   const turned = isBeside(screen);
   const [longest] = useState(() => longestDay(Number(next.date.slice(0, 4)), write));
@@ -139,8 +148,8 @@ export function DatePickerCard({
     day: Math.max(tallOf(`day.${wide}`), turned ? tallOf(`longest.${wide}`) : 0),
     button: tallOf(`button.${wide}`),
     breaks:
-      longestWordAt(TITLE * scale, title) > wide ||
-      longestWordAt(WORDS * scale, partsOf(longest)) > wide,
+      longestWordAt(TITLE * fontScale, title) > wide ||
+      longestWordAt(WORDS * fontScale, partsOf(longest)) > wide,
   }));
   const overWide = overCalendar(fontScale);
   const laid = layOut(screen, calendar, measured, line, tallOf('title.over'));
@@ -167,6 +176,8 @@ export function DatePickerCard({
   const placed = useRef('');
   const [said, setSaid] = useState<string | null>(null);
   const covered = scrolls && given != null && !month.wheels;
+  // A screen reader scrolls to what it is on, and turns the month with no touch to follow it by.
+  const reader = useScreenReaderOn();
   const end = begins?.atEnd === true && scrolls && shows != null ? content - shows : 0;
 
   useReadOut(said, { quietAtMount: true });
@@ -177,7 +188,6 @@ export function DatePickerCard({
     return () => clearTimeout(late);
   }, []);
   useEffect(() => focusOpener, []);
-  useEffect(() => link.letGo(), [link]);
   useEffect(() => {
     const place = `${beside}.${scrolls}.${titleScrolls}`;
     if (!settled || placed.current === place) return;
@@ -212,7 +222,12 @@ export function DatePickerCard({
     />
   );
   const heading = (
-    <Title accessible accessibilityRole="header" testID={`${ID}.title`}>
+    <Title
+      accessible
+      accessibilityRole="header"
+      accessibilityLanguage={picking.lang}
+      testID={`${ID}.title`}
+    >
       {title}
     </Title>
   );
@@ -287,7 +302,7 @@ export function DatePickerCard({
                   <DayChoiceView onChooseDay={() => setChosen(true)}>{picker}</DayChoiceView>
                 )}
               </View>
-              {covered && (
+              {covered && !reader && (
                 <Covers {...{ bands, scrolled }} room={shows ?? 0} testID={`${ID}.cover`} />
               )}
             </ScrollView>
@@ -315,19 +330,15 @@ export function DatePickerCard({
                   {write(next.date)}
                 </Day>
               )}
-              <Pressable
+              <TapPressable
                 onPress={done}
-                style={({ pressed }) => [
-                  styles.done,
-                  jewelled('violet', 18),
-                  pressed && styles.pressed,
-                ]}
+                style={({ pressed }) => [styles.done, pressed && styles.pressed]}
                 accessibilityRole="button"
                 accessibilityLabel={t('eventForm.pickerDone')}
                 testID="events.pick.done"
               >
                 <DoneWords />
-              </Pressable>
+              </TapPressable>
             </View>
           </View>
         </View>
@@ -373,7 +384,7 @@ const styles = StyleSheet.create({
   space: { flexGrow: 1, flexBasis: 0 },
   card: {
     flexShrink: 0,
-    borderRadius: LOOK.radiusLayer,
+    borderRadius: tokens.space3xl,
     backgroundColor: tokens.colorCard,
     boxShadow: '0 24px 60px rgba(13,13,18,0.28)',
   },
@@ -392,7 +403,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingVertical: 4,
     paddingHorizontal: SIDE,
-    borderRadius: 26,
+    borderRadius: tokens.radiusPill,
+    backgroundColor: tokens.colorAccent,
   },
+  doneWords: { color: tokens.colorInkOnDark, textAlign: 'center' },
+  title: { letterSpacing: TITLE * -0.01 },
+  figures: { fontVariant: ['tabular-nums'] },
   pressed: { opacity: tokens.opacityPressed },
 });

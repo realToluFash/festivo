@@ -6,7 +6,7 @@ interface Stack {
   setOptions: (options: { gestureEnabled: boolean }) => void;
 }
 
-/** From iOS 26 any swipe to the right may be the page’s Back, and ends the touch for JavaScript as it begins: the calendar’s swipe to the last month would go unseen, and one beside it would take the form away. */
+/** The demos’ pages have no AppFrame to follow the app’s own hold (swipeBackHold.ts). */
 export function useNoSwipeBack(): void {
   const page = useNavigation<Stack>();
 

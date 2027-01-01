@@ -40,7 +40,7 @@ import { FieldBox, KitMark, Notice } from '../coverEditor/CoverEditorKit.tsx';
 import { FieldHint } from '../FieldHint.tsx';
 import { onEarlierDay } from '../guestList/guestListRules.ts';
 import { HeardAsOne } from '../../components/HeardAsOne.tsx';
-import { Measured } from '../Measured.tsx';
+import { Measured } from '../../components/Measured.tsx';
 import {
   AtFirstLine,
   PillWords,

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { fieldCity, zoneShown, zonesIn } from '../editPart/partLines.ts';
 import { EVENT } from './datePickerStates.ts';
 import { type Language, speechIn } from '../replyBy/replyByWords.ts';
-import { dateTitle } from './dateTitle.ts';
+import { dateTitle } from '../../kit/dateTitle.ts';
 
 const over = (language: Language, zone: string) => {
   const speech = speechIn(language);
