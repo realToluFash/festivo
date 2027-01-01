@@ -1,4 +1,11 @@
-import { type FloorBox, type Footprint, floorBox } from '@soirely/domain';
+import {
+  type FloorBox,
+  type Footprint,
+  floorBox,
+  outlineAt,
+  outlineOf,
+  outlinesOverlap,
+} from '@soirely/domain';
 
 import { turned } from './seatingDraw.ts';
 
@@ -186,92 +193,6 @@ function ringOf(ring: number): Point[] {
   rings[ring] = tries;
 
   return tries;
-}
-
-type Corner = readonly [number, number];
-
-export interface Outline {
-  circle?: { at: Corner; r: number };
-  corners: readonly Corner[];
-  axes: readonly Corner[];
-}
-
-export function outlineOf({ xCm, yCm, rotation, round, half: [ex, ey] }: Footprint): Outline {
-  if (round) return { circle: { at: [xCm, yCm], r: ex }, corners: [], axes: [] };
-
-  return {
-    corners: (
-      [
-        [-ex, -ey],
-        [ex, -ey],
-        [ex, ey],
-        [-ex, ey],
-      ] as Point[]
-    ).map((corner): Corner => {
-      const [x, y] = turned(corner, rotation);
-
-      return [xCm + x, yCm + y];
-    }),
-    axes: [turned([1, 0], rotation), turned([0, 1], rotation)],
-  };
-}
-
-function outlineAt(origin: Outline, x: number, y: number): Outline {
-  return {
-    ...origin,
-    ...(origin.circle && { circle: { ...origin.circle, at: [x, y] } }),
-    corners: origin.corners.map(([cx, cy]): Corner => [x + cx, y + cy]),
-  };
-}
-
-function project(points: readonly Corner[], axis: Corner): [number, number] {
-  let low = Infinity;
-  let high = -Infinity;
-
-  for (const [x, y] of points) {
-    const value = x * axis[0] + y * axis[1];
-
-    if (value < low) low = value;
-    if (value > high) high = value;
-  }
-  return [low, high];
-}
-
-function distanceTo(corners: readonly Corner[], [px, py]: Corner): number {
-  let inside = true;
-  let nearest = Infinity;
-
-  corners.forEach(([x, y], index) => {
-    const [nx, ny] = corners[(index + 1) % corners.length]!;
-    const [dx, dy] = [nx - x, ny - y];
-    const [ox, oy] = [px - x, py - y];
-    const along = Math.max(0, Math.min(1, (ox * dx + oy * dy) / (dx * dx + dy * dy)));
-
-    if (dx * oy - dy * ox < 0) inside = false;
-    nearest = Math.min(nearest, Math.hypot(ox - along * dx, oy - along * dy));
-  });
-  return inside ? 0 : nearest;
-}
-
-/** As the domain's overlapping, on outlines already worked out. */
-export function outlinesOverlap(a: Outline, b: Outline): boolean {
-  const gap = 1;
-
-  if (a.circle != null && b.circle != null) {
-    const [ax, ay] = a.circle.at;
-    const [bx, by] = b.circle.at;
-
-    return Math.hypot(ax - bx, ay - by) < a.circle.r + b.circle.r - gap;
-  }
-  if (a.circle != null) return distanceTo(b.corners, a.circle.at) < a.circle.r - gap;
-  if (b.circle != null) return distanceTo(a.corners, b.circle.at) < b.circle.r - gap;
-
-  return [...a.axes, ...b.axes].every((axis) => {
-    const [a0, a1] = project(a.corners, axis);
-    const [b0, b1] = project(b.corners, axis);
-
-    return a1 - gap > b0 && b1 - gap > a0;
-  });
 }
 
 type Allowed = (x: number, y: number) => boolean;

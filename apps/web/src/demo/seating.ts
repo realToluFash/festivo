@@ -1,4 +1,9 @@
-import type { FloorBox as Box } from '@soirely/domain';
+import {
+  type FloorBox as Box,
+  type Outline,
+  outlineOf as outlineAs,
+  outlinesOverlap,
+} from '@soirely/domain';
 
 import {
   type Drawn,
@@ -8,10 +13,7 @@ import {
   SEAT_NAME_ROOM,
   type Standing,
   apart,
-  type Outline,
   freeSpots,
-  outlineOf as outlineAs,
-  outlinesOverlap,
   spaceOf,
 } from '../routes/app/events/seatingLanding.ts';
 import { writtenTime } from './clock.ts';
