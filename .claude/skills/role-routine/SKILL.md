@@ -48,7 +48,8 @@ names its role first: `sq <role> tick`, `sq l10n next`, `sq dev2 done 41`.
 | Role                        | Woken by                                                                                                                         | Heartbeat                                             |
 | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
 | `/soirely-product-manager`  | `[pm]`, new in To Do                                                                                                             | 2 hours; a sweep every 4 hours however busy           |
-| `/soirely-designer`         | `[ux]`, new in Needs Design                                                                                                      | 2 hours; a sweep every 4 hours however busy           |
+| `/soirely-designer`         | `[ux]`, new in Needs Design, Design Failed, Design Passed, Demo Failed                                                           | 2 hours; a sweep every 4 hours however busy           |
+| `/soirely-design-lead`      | `[uxr]`, new in Design Review or Demo Review                                                                                     | 30 minutes, if work is waiting                        |
 | `/soirely-developer` (×N)   | its tag, new in Failed Code Review, Failed QA, In Progress, Ready For Dev; its PR's checks finish, its pass                      | 30 minutes, if work is waiting                        |
 | `/soirely-qa-tester` (×3)   | its tag (`[qa]`, `[qa2]`, `[qa3]`), new in Ready For QA                                                                          | 30 minutes, if work is waiting                        |
 | `/soirely-tech-lead`        | `[lead]`, new in In Review, a push after a pass                                                                                  | 30 minutes, if work is waiting                        |
@@ -174,7 +175,7 @@ fails>'`, note it on your story, do what you can without it, and move on. Only t
   - QA tester N works in `~/Projects/soirely-qa<n>` (its skill, section 4).
   - Ops works in its own worktree, `../soirely-ops`.
   - The linguist works in its own worktree, `../soirely-l10n`.
-  - The tech lead, product manager, designer, business manager and creative director read
+  - The tech lead, product manager, designer, design lead, business manager and creative director read
     code at a pull request's head with `sq <role> diff <pr> [paths…]` and
     `git show origin/<branch>:<path>`, and never check anything out.
 - **In an isolated worktree, no command starts with `cd`, git or not.** The session already

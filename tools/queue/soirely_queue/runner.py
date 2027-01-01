@@ -141,6 +141,20 @@ def void_passes(db, now, say):
     return None
 
 
+def hand_over_demos(db, now, say):
+    from . import actions
+    from .cli import refresh_work
+    try:
+        moved = actions.hand_over_demos(actions.Context(db, "runner", None))
+    except Exception as error:  # noqa: BLE001 — Shortcut down: the next minute tries again
+        return say(f"warning: could not move a passed demo to Ready For Dev ({error})"[:240])
+    for story_id in moved:
+        say(f"sc-{story_id}: demo passed and merged, now Ready For Dev")
+    if moved:
+        refresh_work(db, now)
+    return None
+
+
 def any_active(platform, config, role):
     count = machine.settings(config, role).get("workers")
     return any(platform.worker_active(name) for name in machine.worker_names(role, count))
@@ -357,6 +371,7 @@ def tick(db, home, platform, sq, python, now, dry_run, say, remote, config, read
     refresh_work(db, now)
     if not dry_run:
         void_passes(db, now, say)
+        hand_over_demos(db, now, say)
     if not dry_run and update.check(db, home, now, say):
         say("the new sq takes over from the next minute")
         platform.restart_web()
