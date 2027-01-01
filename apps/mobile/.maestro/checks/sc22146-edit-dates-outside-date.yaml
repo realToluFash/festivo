@@ -1,0 +1,32 @@
+# sc-22146: on iOS, Edit details' dates of EVENT (starting on the 12th), Starts date card, DAY tapped and the card closed by a tap outside; Starts' date shows DAY.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT}/edit?at=starts&back=1
+- extendedWaitUntil:
+    visible:
+      id: 'event.edit.dates.startDate'
+    timeout: 30000
+- assertNotVisible:
+    id: 'event.edit.dates.startDate'
+    text: '.*\b${DAY}\b.*'
+- takeScreenshot: before
+- tapOn:
+    id: 'event.edit.dates.startDate'
+- extendedWaitUntil:
+    visible:
+      id: 'events.pick.done'
+    timeout: 10000
+- tapOn:
+    text: '${DAY}'
+- assertVisible:
+    id: 'events.pick.done'
+- takeScreenshot: picked
+- tapOn:
+    point: '50%,8%'
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: 'events.pick.done'
+- assertVisible:
+    id: 'event.edit.dates.startDate'
+    text: '.*\b${DAY}\b.*'
+- takeScreenshot: kept

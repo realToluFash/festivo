@@ -1,0 +1,28 @@
+# sc-140932 (qa8): regressions beside the Floor plan: Tables cards with five on Table 2 (four rings and +1) and two on Table 4's chair 2, then the List.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- runScript: { file: ../scripts/sc140932-ask.js, env: { ASK: '/clear?who=a,b,c,d,e,f,g' } }
+- runScript: { file: ../scripts/sc140932-ask.js, env: { ASK: '/here?who=a,b,c,d,e,f,g' } }
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: seating.view.tables }, timeout: 30000 }
+- tapOn: { id: seating.view.tables }
+- runScript: { file: ../scripts/sc140932-ask.js, env: { ASK: '/choose?who=a&n=2' } }
+- runScript: { file: ../scripts/sc140932-ask.js, env: { ASK: '/choose?who=b&n=2' } }
+- runScript: { file: ../scripts/sc140932-ask.js, env: { ASK: '/choose?who=c&n=2' } }
+- runScript: { file: ../scripts/sc140932-ask.js, env: { ASK: '/choose?who=d&n=2' } }
+- runScript: { file: ../scripts/sc140932-ask.js, env: { ASK: '/choose?who=e&n=2' } }
+- runScript: { file: ../scripts/sc140932-ask.js, env: { ASK: '/choose?who=f&n=4&chair=2' } }
+- runScript: { file: ../scripts/sc140932-ask.js, env: { ASK: '/choose?who=g&n=4&chair=2' } }
+- swipe: { duration: 2500, start: '99%,99%', end: '99%,98%' }
+- assertVisible: { id: seating.view.tables }
+- takeScreenshot: ${SHOT}-cards
+- tapOn: { id: seating.view.list }
+- swipe: { duration: 2500, start: '99%,99%', end: '99%,98%' }
+- assertVisible: { id: seating.view.list }
+- takeScreenshot: ${SHOT}-list
+- tapOn: { id: seating.view.plan }
+- swipe: { duration: 2500, start: '99%,99%', end: '99%,98%' }
+- assertVisible: { id: seating.roomSurface }
+- takeScreenshot: ${SHOT}-plan-after

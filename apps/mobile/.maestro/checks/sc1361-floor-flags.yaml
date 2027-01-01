@@ -1,0 +1,44 @@
+# sc-1361: open ${EV}'s service, choose Floor, open Table 4, and read how its flagged guests are worded (a diet as the meal, the flag glyph).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil:
+    visible:
+      id: 'service.tab.floor'
+    timeout: 40000
+- tapOn:
+    id: 'service.tab.floor'
+- extendedWaitUntil:
+    visible:
+      id: 'floor.list'
+    timeout: 20000
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'floor.list'
+- takeScreenshot: list
+- tapOn:
+    id: 'floor.row.Table 4'
+- extendedWaitUntil:
+    visible:
+      id: 'floor.table'
+    timeout: 20000
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'floor.table'
+- takeScreenshot: table-1
+- scroll
+- assertVisible:
+    id: 'floor.table'
+- takeScreenshot: table-2
+- tapOn:
+    id: 'floor.table.back'
+- extendedWaitUntil:
+    visible:
+      id: 'service.tab.next'
+    timeout: 20000
+- tapOn:
+    id: 'service.tab.next'
+- extendedWaitUntil:
+    visible:
+      id: 'service.tab.next'
+    timeout: 20000

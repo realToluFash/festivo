@@ -1,0 +1,10 @@
+# sc-177136: opens Single sign-on in Settings › Sign-in rules and waits for its card.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/sign-in-rules/single-sign-on
+- extendedWaitUntil:
+    visible:
+      id: sso.card
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: sso-open
