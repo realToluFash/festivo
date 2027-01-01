@@ -9,7 +9,6 @@ import {
   useRef,
   useState,
 } from 'react';
-import { useParams } from 'react-router';
 
 import { offButton } from '../offButton.ts';
 import { Glyph } from '../components/Glyph.tsx';
@@ -24,7 +23,6 @@ import {
   type Out,
   type Sched,
   ANSWERS,
-  SAMPLE_EVENT,
   WROTE_AGAIN,
   HELD_TOO_LONG,
   MATCHES,
@@ -768,13 +766,11 @@ function AnswerBox({
   const [closed, setClosed] = useState(kase?.windowClosed === true);
   const stop = useSendingStopped('composer', `answer:${id}`);
   const fail = useFailOnce(state, 'answer');
-  const { id: event = SAMPLE_EVENT } = useParams();
   const field = useRef<HTMLTextAreaElement>(null);
   const [landing, setLanding] = useState<{ toEnd: boolean } | null>(null);
   const use = useAnswerPicker({
     state,
     starts: id === 'lucia',
-    own: event === SAMPLE_EVENT,
     text,
     onText: setText,
     onBox: (toEnd) => setLanding({ toEnd }),

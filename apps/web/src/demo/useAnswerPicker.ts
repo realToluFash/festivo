@@ -18,7 +18,6 @@ type Picker =
 export function useAnswerPicker({
   state,
   starts,
-  own,
   text,
   onText,
   onBox,
@@ -27,7 +26,6 @@ export function useAnswerPicker({
   state: string | null;
   /** The conversation `?state=` draws: only it opens with the picker or the limit's line up. */
   starts: boolean;
-  own: boolean;
   text: string;
   onText: (text: string) => void;
   /** Focus to the reply box: at the draft's end after a pick, else where the caret was. */
@@ -47,7 +45,7 @@ export function useAnswerPicker({
   function load(): void {
     window.clearTimeout(timer.current);
     setPicker({ kind: 'loading' });
-    const read = readPublished(state, own, opening.current, attempt.current);
+    const read = readPublished(state, opening.current, attempt.current);
 
     if (read === 'never') return;
     timer.current = window.setTimeout(() => {
@@ -73,7 +71,7 @@ export function useAnswerPicker({
   }
 
   const firstRead = useEffectEvent(() => {
-    const read = readPublished(state, own, 0, 0);
+    const read = readPublished(state, 0, 0);
 
     if (read === 'never') return;
     timer.current = window.setTimeout(() => {

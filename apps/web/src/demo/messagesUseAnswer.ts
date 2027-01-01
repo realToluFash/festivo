@@ -73,25 +73,14 @@ const EDITED: PublishedPair = {
   answer: 'Yes. Parking is free for guests, and the entrance is now on the north side.',
 };
 
-export const OTHER_EVENT: readonly PublishedPair[] = [
-  {
-    question: 'Where do we check in?',
-    answer: 'At the desk inside the main doors. Your name is on the list.',
-  },
-  { question: 'Is lunch included?', answer: 'Yes. Lunch is served at 13:00 for everyone.' },
-];
-
 export type PublishedRead = readonly PublishedPair[] | 'failed' | 'never';
 
 /** `opening` is 0 for the read that only settles whether the action shows; `attempt` counts Try again. */
 export function readPublished(
   state: string | null,
-  own: boolean,
   opening: number,
   attempt: number,
 ): PublishedRead {
-  if (!own) return OTHER_EVENT;
-
   switch (state) {
     case 'useAnswerNone':
       return [];

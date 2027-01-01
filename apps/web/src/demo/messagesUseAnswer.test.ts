@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
   ONE_LETTER,
-  OTHER_EVENT,
   PUBLISHED,
   longDraft,
   readPublished,
@@ -46,25 +45,24 @@ describe('an answer placed in a draft (sc-224271)', () => {
 
 describe('the event’s published answers, read again at each opening', () => {
   it('lists the pairs in guest-page order, at the sizes sc-224230 allows', () => {
-    expect(readPublished(null, true, 1, 0)).toBe(PUBLISHED);
+    expect(readPublished(null, 1, 0)).toBe(PUBLISHED);
     expect(PUBLISHED.map((pair) => visibleLength(pair.question))).toContain(120);
     expect(PUBLISHED.map((pair) => visibleLength(pair.answer))).toContain(500);
   });
 
   it('shows an edit and a removal at the next opening, and nothing once the last is gone', () => {
-    const before = readPublished('useAnswerChanged', true, 1, 0);
-    const after = readPublished('useAnswerChanged', true, 2, 0);
+    const before = readPublished('useAnswerChanged', 1, 0);
+    const after = readPublished('useAnswerChanged', 2, 0);
 
     expect(before).toBe(PUBLISHED);
     expect(after).toHaveLength(4);
     expect(after).not.toContainEqual(PUBLISHED[1]);
-    expect(readPublished('useAnswerGone', true, 0, 0)).toHaveLength(1);
-    expect(readPublished('useAnswerGone', true, 1, 0)).toEqual([]);
+    expect(readPublished('useAnswerGone', 0, 0)).toHaveLength(1);
+    expect(readPublished('useAnswerGone', 1, 0)).toEqual([]);
   });
 
-  it('loads after Try again, and lists only its own event’s', () => {
-    expect(readPublished('useAnswerFailed', true, 1, 0)).toBe('failed');
-    expect(readPublished('useAnswerFailed', true, 1, 1)).toBe(PUBLISHED);
-    expect(readPublished(null, false, 1, 0)).toBe(OTHER_EVENT);
+  it('loads after Try again', () => {
+    expect(readPublished('useAnswerFailed', 1, 0)).toBe('failed');
+    expect(readPublished('useAnswerFailed', 1, 1)).toBe(PUBLISHED);
   });
 });
