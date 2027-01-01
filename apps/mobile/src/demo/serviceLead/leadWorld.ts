@@ -146,7 +146,6 @@ export function beforeService(): World {
   };
 }
 
-/** The same rooms on Sunday, with Sunday's guests. */
 export function sunday(): World {
   return {
     ...beforeService(),
