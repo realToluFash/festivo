@@ -4,7 +4,7 @@ import { type BulkRow, bulkRows, confirmNote, confirmTitle } from '../../kit/run
 import { AskDialog } from '../serviceNext/AskDialog.tsx';
 import type { Speech } from '../writeToGuests/writeWords.ts';
 import { useSpeech } from '../writeToGuests/WriteSpeech.tsx';
-import type { Bulk, Now } from './leadNow.ts';
+import { type Bulk, type Now, isOnline } from './leadNow.ts';
 import type { LeadActs } from './leadScreen.ts';
 import { courseWord, leavesOut } from './leadWords.ts';
 import { isCourse, isFlagged } from './leadWorld.ts';
@@ -31,7 +31,8 @@ export function StepQuestion({
   const next = word(nextCourse(room));
   const asks = {
     asked,
-    state: now.sent == null ? ('on' as const) : ('waits' as const),
+    state:
+      now.sent != null ? ('waits' as const) : isOnline(now) ? ('on' as const) : ('off' as const),
     onGo: acts.confirm,
     onStay: acts.close,
     testID: 'lead.question',

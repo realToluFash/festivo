@@ -27,7 +27,7 @@ import { type ListHandle, NextList } from '../serviceNext/NextList.tsx';
 import { usePress } from '../serviceNext/PressZone.tsx';
 import { Wording } from '../WholeLine.tsx';
 import { useSpeech } from '../writeToGuests/WriteSpeech.tsx';
-import { AlertsCard } from './AlertsCard.tsx';
+import { AlertsCard, useAlertsSaid } from './AlertsCard.tsx';
 import {
   Cues,
   EarlierCard,
@@ -110,6 +110,13 @@ export function LeadPage(props: PageProps) {
   const side = layout === 'landscape';
   const read = reading === 'read';
   const running = reads.room.phase === 'on';
+  const requests = reads.floor.requests ?? [];
+  useAlertsSaid({
+    alerts: reads.going.alerts,
+    requests,
+    now,
+    on: read && reads.manage && running,
+  });
   const table = now.open?.kind === 'table' ? now.open.table : null;
   const opened =
     side && table != null ? floorTables(reads.floor).find(({ key }) => key === table) : null;
@@ -126,7 +133,7 @@ export function LeadPage(props: PageProps) {
     <Block name="alerts">
       <AlertsCard
         alerts={reads.going.alerts}
-        requests={reads.floor.requests ?? []}
+        requests={requests}
         now={now}
         form={phone ? 'phone' : side ? 'rail' : 'across'}
         acts={acts}

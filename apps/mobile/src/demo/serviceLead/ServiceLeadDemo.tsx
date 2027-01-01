@@ -41,6 +41,7 @@ import {
   isOnline,
   leaveBuild,
   move,
+  notNow,
   notYet,
   openFire,
   passes,
@@ -255,18 +256,21 @@ function FloorLead({ state }: { state: StateKey }) {
       change((was) => sendStep(was, step));
     },
     checkAgain: () => {
+      if (checkAgain(now) === now) return;
       change(checkAgain);
       say(null, ...STEPS);
     },
     fireNow: () => change(fireSuggested),
     notYet: () => {
       const at = clock();
+      if (notYet(now, at) === now) return;
       const until = notYet(now, at).server.suggests?.heldUntil;
       change((was) => notYet(was, at));
       say(until == null ? null : t('service.run.saidHeld', { time: hourOf(until) }), ...STEPS);
     },
     notNow: () => {
-      change((was) => ({ ...was, server: { ...was.server, prompt: false } }));
+      if (notNow(now) === now) return;
+      change(notNow);
       say(t('service.run.saidPromptDismissed'), ...STEPS);
     },
     thresholds: () => change((was) => ({ ...was, thresholds: !was.thresholds })),

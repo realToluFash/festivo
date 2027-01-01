@@ -43,7 +43,7 @@ import { Wording } from '../WholeLine.tsx';
 import { useSpeech } from '../writeToGuests/WriteSpeech.tsx';
 import { CountDisc, DiscRow, GREEN, Meter, PersonDisc, SAID_RED } from './LeadKit.tsx';
 import { StepPress } from '../serviceNext/StepPress.tsx';
-import { isOnline, type Now } from './leadNow.ts';
+import { type Now, canStep, isOnline } from './leadNow.ts';
 import type { LeadActs } from './leadScreen.ts';
 import { courseWord, dishWord } from './leadWords.ts';
 import { isCourse, nameOfTable } from './leadWorld.ts';
@@ -672,7 +672,7 @@ function Cue({
   acts: LeadActs;
   testID: string;
 }) {
-  const state = now.sent == null ? 'on' : 'off';
+  const state = canStep(now) ? 'on' : 'off';
 
   return (
     <Card style={styles.cue} testID={testID}>

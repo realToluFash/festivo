@@ -65,7 +65,6 @@ export function AlertsCard({
   const title = useLanding('alerts');
   const words = (alert: RoomAlertRead) =>
     alertLines(speech, alert, requests, now.at, now.offlineSince);
-  useSaidAsTheyCome(alerts, words);
 
   return (
     <Guarded changes={alerts.map(({ id }) => id).join('|')}>
@@ -111,13 +110,27 @@ export function AlertsCard({
   );
 }
 
-/** One that comes while the page is open is read out once: a request's with both its lines, any other's title. */
-function useSaidAsTheyCome(
-  alerts: readonly RoomAlertRead[],
-  words: (alert: RoomAlertRead) => { title: string; line: string },
-) {
+/** One that comes while the page is open is read out once, whether or not its card is on the page: a request's with both its lines, any other's title. */
+export function useAlertsSaid({
+  alerts,
+  requests,
+  now,
+  on,
+}: {
+  alerts: readonly RoomAlertRead[];
+  requests: readonly GuestRequestRead[];
+  now: Now;
+  /** Off, nothing is said, and what stands as it comes on is known already. */
+  on: boolean;
+}) {
+  const speech = useSpeech();
   const known = useRef<Set<string> | null>(null);
   useEffect(() => {
+    if (!on) {
+      known.current = null;
+
+      return;
+    }
     const before = known.current;
     known.current = new Set([...(before ?? []), ...alerts.map(({ id }) => id)]);
     if (before == null) return;
@@ -126,7 +139,7 @@ function useSaidAsTheyCome(
     readOut(
       come
         .map((alert) => {
-          const { title, line } = words(alert);
+          const { title, line } = alertLines(speech, alert, requests, now.at, now.offlineSince);
 
           return alert.kind === 'request' ? `${title}. ${line}` : title;
         })
