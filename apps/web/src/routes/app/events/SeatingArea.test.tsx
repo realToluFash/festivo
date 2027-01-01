@@ -5147,6 +5147,7 @@ describe('Who else is on the plan (sc-4719)', () => {
   });
 
   it('keeps a colleague’s pill off the second line of a name broken at the canvas’s edge (sc-224520)', async () => {
+    localStorage.clear();
     const resized: ResizeObserverCallback[] = [];
 
     vi.stubGlobal(
@@ -8800,6 +8801,7 @@ function seatNames(id: string): SVGTextElement[] {
 
 describe('Add to the room beside the zoom bar (sc-224520)', () => {
   beforeAll(standInPointerEvents);
+  beforeEach(() => localStorage.clear());
 
   const drawnAt = (room: () => number, add: () => number, zoomTall: number) => {
     const resized: ResizeObserverCallback[] = [];
