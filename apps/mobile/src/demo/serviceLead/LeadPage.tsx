@@ -61,7 +61,6 @@ const LEADS = [
   'service.room.alerts.team',
 ] as const;
 
-/** The service's own tabs, with Service the one that is here. */
 export const serviceTabs = (manage: boolean, acts: LeadActs) => ({
   tabs: manage ? LEADS : LEADS.slice(0, 3),
   here: 'service.run.title',
