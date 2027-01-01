@@ -80,7 +80,7 @@ describe('an event nearly as full as its plan allows (AG-06)', () => {
       'Morayo’s naming ceremony has 93 on its list. Make room for 1 more to add these:',
       'Remove rows or places for companions here.',
       'Remove a guest from the list, on the web.',
-      'Solo has no limit on people per event.',
+      'Solo allows 10,000 people per event.',
     ]);
   });
 
@@ -131,7 +131,7 @@ describe('who reads the limit, and whose limit it is (AG-06)', () => {
 
     expect([way, ...words.slice(-2)]).toEqual([
       'inApp',
-      'Solo has no limit on people per event.',
+      'Solo allows 10,000 people per event.',
       'The plan cannot be changed in the app.',
     ]);
     expect(notAddedWords(t, roomAt('billing'), at(8, roomAt('billing')), EIGHT).way).toBe('inApp');
