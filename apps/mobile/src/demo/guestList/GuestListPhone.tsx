@@ -127,6 +127,7 @@ export interface ListProps {
   caps: Capabilities;
   stage: Stage;
   empty: boolean;
+  contactsNote: string | undefined;
   pressed: ReadonlyMap<string, boolean>;
   inHand: InHand | null;
   reminder: number | null;
@@ -1010,6 +1011,7 @@ export function PhoneList({
                 wide={false}
                 compact={props.notices != null || stage !== 'planning'}
                 adds={caps.adds}
+                contactsNote={props.contactsNote}
                 onFirst={onNobody}
                 onWay={(way) =>
                   props.onElse(
