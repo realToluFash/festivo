@@ -129,6 +129,61 @@ it('has a card’s lines and buttons stop under a notice that stays', () => {
   expect(there('card.decisions').getAttribute('aria-hidden')).toBe('true');
 });
 
+it('knows where a card is once something over it has grown', () => {
+  const drawUnder = (over: number) => {
+    act(() =>
+      root.render(
+        <NextList foot={0} style={{ height: device.height }} testID="list">
+          <View style={{ height: over }} />
+          <View>
+            <KeptCard
+              head={<View style={{ height: 60 }} />}
+              decisions={<View style={{ height: 48 }} />}
+              testID="card"
+            >
+              <View style={{ height: 200 }} />
+            </KeptCard>
+          </View>
+          <View style={{ height: 2000 }} />
+        </NextList>,
+      ),
+    );
+    settle((told) => act(told));
+  };
+  const takes = () => there('card.decisions').dataset.pointers;
+  drawUnder(0);
+  const whole = device.height - there('card.decisions').getBoundingClientRect().bottom;
+  drawUnder(whole);
+  expect(takes()).toBe('auto');
+  drawUnder(whole + 20);
+  expect(takes()).toBe('none');
+  down(20);
+  expect(takes()).toBe('auto');
+  down(whole + 20 + 100);
+  expect(there('card.lines').getBoundingClientRect().top).toBeCloseTo(KEPT_GAP);
+});
+
+it('takes no browser’s word that a screen reader is on', () => {
+  on.reader = true;
+  Platform.OS = 'web';
+  act(() =>
+    root.render(
+      <NextList foot={0} style={{ height: device.height }} testID="list">
+        <View style={{ height: device.height }} />
+        <KeptCard head={<View />} decisions={<View style={{ height: 48 }} />} testID="card">
+          <View />
+        </KeptCard>
+      </NextList>,
+    ),
+  );
+  settle((told) => act(told));
+  const takes = there('card.decisions').dataset.pointers;
+  on.reader = false;
+  Platform.OS = 'ios';
+
+  expect(takes).toBe('none');
+});
+
 const drawButton = () => {
   act(() =>
     root.render(

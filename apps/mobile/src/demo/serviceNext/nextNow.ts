@@ -1,6 +1,7 @@
 import {
   type FloorRead,
   type HeldChoice,
+  type ItemMark,
   type NextAsk,
   type NextHeld,
   type NextPlate,
@@ -282,9 +283,19 @@ const marking = (now: Now): NextTray | null => {
   return tray == null || tray.tray.paused != null || legOf(now, tray) !== 'filling' ? null : tray;
 };
 
+/** A dish marked as it is already is no change: it waits for nothing and leaves the Undo that stands. */
+const isMarked = (tray: NextTray, plate: string, item: string, as: ItemMark) =>
+  tray.stops.some((stop) =>
+    stop.rows.some(
+      (row) =>
+        row.plate.plate.id === plate &&
+        row.items.some((one) => one.key === item && one.mark === as),
+    ),
+  );
+
 export function mark(now: Now, plate: string, item: string, to: 'on' | 'notOn'): Now {
   const tray = marking(now);
-  if (tray == null) return now;
+  if (tray == null || isMarked(tray, plate, item, to)) return now;
   const tap: Tap = {
     kind: 'mark',
     tray: tray.tray.id,
@@ -296,7 +307,7 @@ export function mark(now: Now, plate: string, item: string, to: 'on' | 'notOn'):
 
 export function bringAfter(now: Now, plate: string, item: string): Now {
   const tray = marking(now);
-  if (tray == null) return now;
+  if (tray == null || isMarked(tray, plate, item, 'bringAfter')) return now;
   const tap: Tap = {
     kind: 'mark',
     tray: tray.tray.id,

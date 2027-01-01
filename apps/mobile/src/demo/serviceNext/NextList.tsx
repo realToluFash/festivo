@@ -45,7 +45,7 @@ export interface ListHandle {
 
 function watched(from: number) {
   const looks = new Set<() => void>();
-  const at = { offset: from, tall: 0 };
+  const at = { offset: from, tall: 0, content: 0 };
   const told = (change: Partial<typeof at>) => {
     Object.assign(at, change);
     looks.forEach((look) => look());
@@ -209,6 +209,7 @@ export function NextList({
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
         onLayout={({ nativeEvent }) => moving.told({ tall: nativeEvent.layout.height })}
+        onContentSizeChange={(_, all) => moving.told({ content: all })}
         testID={testID}
       >
         <Above.Provider value={top}>{children}</Above.Provider>
@@ -271,10 +272,11 @@ export function StaysAtTop({ children, testID }: { children: ReactNode; testID: 
     isNew.current = false;
   }, [list, setAbove]);
   useLayoutEffect(() => {
-    let room: number | undefined;
+    let was = '';
     const look = () => {
-      if (room === list?.at().tall) return;
-      room = list?.at().tall;
+      const now = `${list?.at().tall}|${list?.at().content}`;
+      if (was === now) return;
+      was = now;
       measure();
     };
     measure();
@@ -311,7 +313,8 @@ export function KeptCard({
 }) {
   const list = useContext(List);
   const { above } = useContext(Above);
-  const reader = useScreenReaderOn();
+  // A browser cannot tell, and React Native Web says that one is on.
+  const reader = useScreenReaderOn() && Platform.OS !== 'web';
   const own = useRef<ViewInstance>(null);
   const buttons = useRef<ViewInstance>(null);
   const [card, setCard] = useState({ top: 0, tall: 0 });
@@ -324,7 +327,10 @@ export function KeptCard({
     laid.current = { card, lines, row };
     const look = () => {
       if (list == null) return;
-      const at = { ...laid.current, ...list.at(), gap: KEPT_GAP, above };
+      // What is over the card can grow without the card being told.
+      const top = list.topOf(own.current) ?? card.top;
+      setCard((was) => (Math.abs(top - was.top) < 0.5 ? was : { ...was, top }));
+      const at = { ...laid.current, ...list.at(), card: { ...card, top }, gap: KEPT_GAP, above };
       setSight(sightOf(at));
       setStay(linesStay({ ...at, gap: above + KEPT_GAP }));
     };

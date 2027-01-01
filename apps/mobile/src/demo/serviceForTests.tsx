@@ -23,6 +23,7 @@ export const LAYOUTS = Object.keys(SCREENS) as Layout[];
 export const on = {
   layout: 'phone' as Layout,
   larger: false,
+  reader: false,
   said: [] as string[],
   focus: [] as string[],
   shown: [] as string[],
@@ -41,7 +42,7 @@ export const undoBand = { TAB_GAP: 12, useTabLabels: () => true };
 export const intoView = { bringIntoView: nothing };
 export const screen = { useWindowOrigin: () => 0 };
 export const screenReaderFocus = {
-  useScreenReaderOn: () => false,
+  useScreenReaderOn: () => on.reader,
   screenReaderHolds: () => Promise.resolve(false),
   moveFocusBack: (node: HTMLElement) =>
     on.focus.push(node.getAttribute('aria-label') ?? node.textContent ?? ''),
