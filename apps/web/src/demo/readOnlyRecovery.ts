@@ -13,7 +13,6 @@ export interface Recovery {
   form: 'filled' | 'restored' | 'reloaded';
 }
 
-/** The organisation's two events: one live, which leaves Free room for another, and one draft. */
 export const ENDED_EVENTS: readonly EventKey[] = ['ireti', 'draft'];
 
 export const INVOICES_ID = 'invoices-and-payments';
@@ -26,7 +25,6 @@ const GUIDANCE: Record<LegalLang, string> = {
   pt: 'O acesso é reposto assim que o pagamento do novo plano for confirmado. A fatura do contrato Enterprise continua por pagar.',
 };
 
-/** Every word but the guidance is the product's own, so each language reads as the catalogue does. */
 export function recoveryWords(lang: LegalLang) {
   const t = i18next.getFixedT(lang);
 
