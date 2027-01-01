@@ -241,7 +241,10 @@ function ItemRow({
   const row = (
     <View style={across}>
       {words}
-      <View style={[styles.answers, paused && styles.off]} accessibilityRole="radiogroup">
+      <View
+        style={[styles.answers, stacked && styles.answersStacked, paused && styles.off]}
+        accessibilityRole="radiogroup"
+      >
         <Answer
           ref={landing}
           label={t('service.mark.on')}
@@ -540,6 +543,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     backgroundColor: tokens.colorNeutralFill,
   },
+  answersStacked: { flexDirection: 'column', alignSelf: 'stretch' },
   answer: {
     minHeight: 48,
     flexShrink: 1,
