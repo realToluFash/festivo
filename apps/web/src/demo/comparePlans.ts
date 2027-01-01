@@ -634,7 +634,7 @@ export function changesFor(
 
   if (down) {
     if (events != null && meter.liveEvents > events) {
-      lines.push(w.eventsOver(n(meter.liveEvents), n(events)));
+      lines.push(w.eventsOver(meter.liveEvents, n(meter.liveEvents), n(events)));
     }
     if (people != null && meter.overPeople > 0) {
       lines.push(w.peopleOver(meter.overPeople, n(meter.overPeople), n(people)));
@@ -752,8 +752,10 @@ export const COMPARE_WORDS = {
     } as Readonly<Record<Feature, string>>,
     changes: `What changes for ${ORG}`,
     nothing: `Nothing. This is the plan ${ORG} is on.`,
-    eventsOver: (have: string, allows: string) =>
-      `You have ${have} live events; this plan allows ${allows}. All ${have} stay live; you can’t publish another until you’re under ${allows}.`,
+    eventsOver: (n: number, have: string, allows: string) =>
+      n === 1
+        ? `You have ${have} live event; this plan allows ${allows}. It stays live; you cannot make another event live until you’re under ${allows}.`
+        : `You have ${have} live events; this plan allows ${allows}. All ${have} stay live; you cannot make another event live until you’re under ${allows}.`,
     peopleOver: (n: number, shown: string, limit: string) =>
       n === 1
         ? `1 of your events has more than ${limit} people. It keeps every guest; you can’t add more to it.`
@@ -937,8 +939,10 @@ export const COMPARE_WORDS = {
     } as Readonly<Record<Feature, string>>,
     changes: `Ce qui change pour ${ORG}`,
     nothing: `Rien. ${ORG} est déjà sur ce forfait.`,
-    eventsOver: (have: string, allows: string) =>
-      `Vous avez ${have} événements actifs ; ce forfait en permet ${allows}. Les ${have} restent actifs ; vous ne pourrez pas en publier d’autre avant d’être sous ${allows}.`,
+    eventsOver: (n: number, have: string, allows: string) =>
+      n === 1
+        ? `Vous avez ${have} événement actif ; ce forfait en permet ${allows}. Il reste actif ; vous ne pourrez pas en publier d’autre avant d’être sous ${allows}.`
+        : `Vous avez ${have} événements actifs ; ce forfait en permet ${allows}. Les ${have} restent actifs ; vous ne pourrez pas en publier d’autre avant d’être sous ${allows}.`,
     peopleOver: (n: number, shown: string, limit: string) =>
       n === 1
         ? `1 de vos événements compte plus de ${limit} personnes. Il garde tous ses invités ; vous ne pourrez pas en ajouter.`

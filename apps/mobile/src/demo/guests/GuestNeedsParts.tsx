@@ -46,6 +46,7 @@ import {
 } from './GuestNeeds.ts';
 import { type GroupNeedsStart, shownProblem } from './GuestNeedsStart.ts';
 import { W } from './GuestsWords.ts';
+import { useFollowTyping } from './useFollowTyping.ts';
 import { useOtherCursor } from './useOtherCursor.ts';
 
 const hidden = { accessibilityElementsHidden: true, importantForAccessibility: 'no' } as const;
@@ -366,6 +367,15 @@ export function NeedsSection({
   const wide = useShellLayout() === 'landscape';
   const head = needsHeadLine(needs);
   const recorded = needsChips(needs).length > 0;
+  const follow = useFollowTyping();
+  const typeIn = (next: Needs) => {
+    follow.typed();
+    onChange(next);
+  };
+  const tick = (next: Needs) => {
+    follow.ticked();
+    onChange(next);
+  };
 
   return (
     <View style={styles.needs} testID={testID}>
@@ -400,7 +410,10 @@ export function NeedsSection({
           </Text>
         ))}
       {open && (
-        <View style={styles.groups}>
+        <View
+          style={styles.groups}
+          onLayout={(event) => follow.laidOut(event.nativeEvent.layout.y)}
+        >
           <NeedsGroup
             title={NW.allergies}
             hint={NW.allergiesHint}
@@ -409,12 +422,12 @@ export function NeedsSection({
             nameOf={NW.allergen}
             ticked={needs.allergies}
             onTick={(code: Allergen) =>
-              onChange({ ...needs, allergies: toggled(needs.allergies, code) })
+              tick({ ...needs, allergies: toggled(needs.allergies, code) })
             }
             other={{
               label: NW.whichAllergy,
               value: needs.otherAllergy,
-              onChange: (otherAllergy) => onChange({ ...needs, otherAllergy }),
+              onChange: (otherAllergy) => typeIn({ ...needs, otherAllergy }),
               error: lines.otherAllergy ?? null,
               pill: marks.other,
             }}
@@ -429,11 +442,11 @@ export function NeedsSection({
             codes={DIETS}
             nameOf={NW.dietName}
             ticked={needs.diet}
-            onTick={(code: Diet) => onChange({ ...needs, diet: toggled(needs.diet, code) })}
+            onTick={(code: Diet) => tick({ ...needs, diet: toggled(needs.diet, code) })}
             other={{
               label: NW.whichDiet,
               value: needs.otherDiet,
-              onChange: (otherDiet) => onChange({ ...needs, otherDiet }),
+              onChange: (otherDiet) => typeIn({ ...needs, otherDiet }),
               error: lines.otherDiet ?? null,
               pill: marks.other,
             }}
@@ -448,11 +461,11 @@ export function NeedsSection({
             codes={ACCESS}
             nameOf={NW.accessName}
             ticked={needs.access}
-            onTick={(code: Access) => onChange({ ...needs, access: toggled(needs.access, code) })}
+            onTick={(code: Access) => tick({ ...needs, access: toggled(needs.access, code) })}
             other={{
               label: NW.whatElse,
               value: needs.otherAccess,
-              onChange: (otherAccess) => onChange({ ...needs, otherAccess }),
+              onChange: (otherAccess) => typeIn({ ...needs, otherAccess }),
               error: lines.otherAccess ?? null,
               pill: marks.other,
             }}
@@ -476,7 +489,7 @@ export function NeedsSection({
                     wrong={lines.note != null}
                     multiline
                     style={styles.note}
-                    onChangeText={(note) => onChange({ ...needs, note })}
+                    onChangeText={(note) => typeIn({ ...needs, note })}
                     accessibilityLabel={NW.privateNote}
                     aria-invalid={lines.note != null}
                     testID={`${testID}.note`}

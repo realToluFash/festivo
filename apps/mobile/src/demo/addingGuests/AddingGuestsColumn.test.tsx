@@ -100,6 +100,7 @@ vi.mock('./useReturns.ts', () => ({
   useReturns: () => ({ title: { current: null }, onFrom: () => undefined }),
 }));
 vi.mock('../coverEditor/CoverEditorKit.tsx', () => ({
+  HELPER_SIZE: 13,
   Helper: Drawn,
   KitMark: () => null,
   LOOK: {},

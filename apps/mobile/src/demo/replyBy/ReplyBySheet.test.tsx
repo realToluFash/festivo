@@ -65,6 +65,7 @@ vi.mock('../../components/screenReaderFocus.ts', () => ({
     seen.focus.push(view?.dataset.testid ?? view?.textContent ?? ''),
 }));
 vi.mock('../../components/settingsShell.ts', async () => (await drawn()).SHELL);
+vi.mock('../../components/Title.tsx', async () => (await drawn()).TITLE);
 vi.mock('../addingGuests/AddingGuestsColumn.tsx', () => ({
   useFormColumn: () => ({ column: seen.column, measure: null }),
 }));

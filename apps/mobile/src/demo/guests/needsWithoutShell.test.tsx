@@ -26,6 +26,9 @@ vi.mock('../../components/AccountCard.tsx', () => ({ LineIcon: () => null }));
 vi.mock('../../components/Text.tsx', () => ({
   Text: ({ children }: { children?: ReactNode }) => children,
 }));
+vi.mock('./useOtherCursor.ts', () => ({
+  useOtherCursor: (_on: boolean, _field: unknown, onTick: unknown) => onTick,
+}));
 vi.mock('../requiredFields/RequiredParts.tsx', () => ({
   Shown: ({ children }: { children?: ReactNode }) => children,
   TypedBox: ({ children }: { children?: ReactNode }) => children,
