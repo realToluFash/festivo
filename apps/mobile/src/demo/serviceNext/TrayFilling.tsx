@@ -10,7 +10,7 @@ import type { Ref } from 'react';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { tokens } from '../../theme/tokens.ts';
-import { Mark, Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
+import { Mark, Words, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { Pressable } from '../pressedRow.tsx';
 import { Wording } from '../WholeLine.tsx';
@@ -173,6 +173,8 @@ function ItemRow({
   const key = `${id}.${item.key}`;
   const landing = useLanding(key);
   const press = usePress();
+  const stacked = useStacked();
+  const across = stacked ? styles.itemStacked : styles.item;
   const waits = now.steps.some(
     (step) =>
       now.kept.includes(step.id) &&
@@ -185,7 +187,7 @@ function ItemRow({
   const notOn = item.mark === 'notOn';
   const brings = canBringAfter(tray, id, item.key);
   const words = (
-    <View style={styles.itemWords}>
+    <View style={!stacked && styles.itemWords}>
       <Wording size={16} weight="semibold">
         {name}
       </Wording>
@@ -203,7 +205,7 @@ function ItemRow({
   );
   if (item.toFollow)
     return (
-      <View style={styles.item}>
+      <View style={across}>
         {words}
         <Words size={14} weight="semibold" ink={INK2}>
           {t('service.owed.toFollow')}
@@ -212,7 +214,7 @@ function ItemRow({
     );
   if (item.mark === 'bringAfter')
     return (
-      <View style={styles.item} ref={landing} accessible>
+      <View style={across} ref={landing} accessible>
         {words}
         <Words size={14} weight="semibold">
           {t('service.mark.bringAfter')}
@@ -225,7 +227,7 @@ function ItemRow({
         ref={landing}
         onPress={() => press(() => acts.mark(id, item.key, 'notOn'))}
         disabled={paused}
-        style={({ pressed }) => [styles.item, pressed && styles.pressed]}
+        style={({ pressed }) => [across, pressed && styles.pressed]}
         accessibilityRole="button"
         accessibilityLabel={t('service.runOut.markNotOnSaid', { item: name, who })}
         accessibilityState={{ disabled: paused }}
@@ -237,7 +239,7 @@ function ItemRow({
   const says = (mark: 'on' | 'notOn') =>
     t('service.next.markLabel', { item: name, who, mark: t(`service.mark.${mark}`) });
   const row = (
-    <View style={styles.item}>
+    <View style={across}>
       {words}
       <View style={[styles.answers, paused && styles.off]} accessibilityRole="radiogroup">
         <Answer
@@ -514,6 +516,13 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     alignItems: 'center',
     gap: 8,
+  },
+  itemStacked: {
+    minHeight: 52,
+    alignItems: 'flex-start',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 6,
   },
   itemWords: {
     flexGrow: 1,
