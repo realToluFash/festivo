@@ -1,5 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
-import { StyleSheet, View, type ViewInstance, useWindowDimensions } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { HeardAsOne } from '../../components/HeardAsOne.tsx';
 import type { FacedPlate, StationTray } from '../../kit/kitchenStation.ts';
@@ -20,6 +19,7 @@ import { hourOf } from '../serviceNext/nextWords.ts';
 import { Wording } from '../WholeLine.tsx';
 import { useSpeech } from '../writeToGuests/WriteSpeech.tsx';
 import { Guarded } from './HeldList.tsx';
+import { KeptRoom } from './KeptRoom.tsx';
 import { Chip, StatePill, TintPress, useIPad } from './StationKit.tsx';
 import {
   type First,
@@ -140,59 +140,47 @@ export function FacedTray({
   );
 }
 
-/** What goes first, with clean tools. Its room stays as tall as it has been, so that no plate under it moves up as its lines go. */
+/** What goes first, with clean tools. */
 function DishFirst({ lines }: { lines: readonly First[] }) {
   const speech = useSpeech();
   const { t } = speech;
   const words = storyWords(speech);
   const big = useIPad();
   const mark = useMarkSize(17);
-  const { width, fontScale } = useWindowDimensions();
-  const size = `${width}|${fontScale}`;
   const said = lines
     .map(({ plate, items }) => [plate.plateId, ...items.map((item) => item.key)].join())
     .join('|');
-  const own = useRef<ViewInstance>(null);
-  const [room, setRoom] = useState({ size, tall: 0 });
-  useLayoutEffect(() => {
-    const tall = own.current?.getBoundingClientRect().height ?? 0;
-    setRoom((was) => (was.size !== size ? { size, tall } : tall > was.tall ? { size, tall } : was));
-  }, [size, said]);
-  const kept = room.size === size ? room.tall : 0;
-  if (lines.length === 0 && kept === 0) return null;
 
   return (
-    <View style={[styles.room, { minHeight: kept }]}>
-      <View ref={own} collapsable={false}>
-        {lines.length > 0 && (
-          <View style={styles.first} testID="station.dishFirst">
-            <View style={styles.firstHead}>
-              <AtFirstLine on words={big ? 17 : 15} mark={mark}>
-                <Mark name="warn" size={mark} ink={FIRST_INK} weight={2.4} />
-              </AtFirstLine>
-              <Words size={big ? 17 : 15} weight="bold" ink={FIRST_INK} style={styles.grow}>
-                {t('station.dishFirst')}
+    <KeptRoom as={said} style={lines.length > 0 && styles.room}>
+      {lines.length > 0 && (
+        <View style={styles.first} testID="station.dishFirst">
+          <View style={styles.firstHead}>
+            <AtFirstLine on words={big ? 17 : 15} mark={mark}>
+              <Mark name="warn" size={mark} ink={FIRST_INK} weight={2.4} />
+            </AtFirstLine>
+            <Words size={big ? 17 : 15} weight="bold" ink={FIRST_INK} style={styles.grow}>
+              {t('station.dishFirst')}
+            </Words>
+          </View>
+          {lines.map(({ plate, items }, index) => (
+            <View key={plate.plateId} style={[styles.firstPlate, index > 0 && styles.firstNext]}>
+              <View style={styles.firstWho}>
+                <Words size={big ? 17 : 15} weight="semibold" figures style={styles.shrink}>
+                  {`${words.position(plate.position)} · ${seatName(speech, plate)}`}
+                </Words>
+                {plateFlags(speech, plate).map((flag) => (
+                  <AllergyChip key={flag} word={flag} />
+                ))}
+              </View>
+              <Words size={big ? 18 : 16} line={1.25} weight="bold">
+                {items.map((item) => dishName(speech, item)).join(', ')}
               </Words>
             </View>
-            {lines.map(({ plate, items }, index) => (
-              <View key={plate.plateId} style={[styles.firstPlate, index > 0 && styles.firstNext]}>
-                <View style={styles.firstWho}>
-                  <Words size={big ? 17 : 15} weight="semibold" figures style={styles.shrink}>
-                    {`${words.position(plate.position)} · ${seatName(speech, plate)}`}
-                  </Words>
-                  {plateFlags(speech, plate).map((flag) => (
-                    <AllergyChip key={flag} word={flag} />
-                  ))}
-                </View>
-                <Words size={big ? 18 : 16} line={1.25} weight="bold">
-                  {items.map((item) => dishName(speech, item)).join(', ')}
-                </Words>
-              </View>
-            ))}
-          </View>
-        )}
-      </View>
-    </View>
+          ))}
+        </View>
+      )}
+    </KeptRoom>
   );
 }
 
@@ -319,7 +307,7 @@ const styles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   chipsUnder: { paddingTop: 8 },
   flags: { paddingTop: 2 },
-  room: { marginTop: 10 },
+  room: { paddingTop: 10 },
   first: {
     gap: 8,
     paddingVertical: 10,

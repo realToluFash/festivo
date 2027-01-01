@@ -65,6 +65,8 @@ interface Moving extends Pick<ReturnType<typeof watched>, 'at' | 'watch'> {
   to: (y: number) => void;
   /** How tall everything in it is together. */
   content: () => number;
+  /** Where the list itself is in the window. */
+  frame: () => { top: number; height: number } | null;
   /** How far down the whole list something in it is, or null before it is there. */
   topOf: (node: ViewInstance | null) => number | null;
   into: (node: ViewInstance | null, sight: { covered: number; aboveKeys: boolean }) => void;
@@ -108,8 +110,13 @@ export function NextList({
         const to = Math.max(0, moving.at().offset + down);
         scroll.current?.scrollTo({ y: to, animated: false });
       },
-      to: (down) => scroll.current?.scrollTo({ y: down, animated: false }),
+      to: (down) => {
+        // The device tells of it only later, and a change meanwhile goes by where the list is sent.
+        moving.at().offset = down;
+        scroll.current?.scrollTo({ y: down, animated: false });
+      },
       content: () => scroll.current?.getInnerViewRef()?.getBoundingClientRect().height ?? 0,
+      frame: () => scroll.current?.getNativeScrollRef()?.getBoundingClientRect() ?? null,
       topOf: (node) => {
         const all = scroll.current?.getInnerViewRef();
 

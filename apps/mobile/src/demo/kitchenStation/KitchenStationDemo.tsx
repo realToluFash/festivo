@@ -80,6 +80,7 @@ function Disher({ state }: { state: StateKey }) {
   const [sheet, setSheet] = useState<Sheet | null>(start.sheet);
   const [refusal, setRefusal] = useState<PrintRefusal | null>(null);
   const [worked, setWorked] = useState<Dish | null>(start.worked);
+  const [asks, setAsks] = useState(0);
   const [jumps, setJumps] = useState(0);
   const [told, setTold] = useState<string | null>(null);
   const [heard, setHeard] = useState<Heard>(nothing);
@@ -164,7 +165,10 @@ function Disher({ state }: { state: StateKey }) {
   useEffect(() => {
     if (shown == null) return arrivals.forget();
     arrivals.show(shown, here, (tray, said) =>
-      readOut(t('station.hereNow', { table: tray.table }), { onSaid: said, last: true }),
+      readOut(t('station.arrived', { table: tray.table, count: tray.plates }), {
+        onSaid: said,
+        last: true,
+      }),
     );
   });
   useEffect(() => () => arrivals.forget(), [arrivals]);
@@ -190,7 +194,7 @@ function Disher({ state }: { state: StateKey }) {
   };
   const closeQuestion = (next: (now: Now) => Now) => {
     const dish = now.question?.dish;
-    setJumps((was) => was + 1);
+    setAsks((was) => was + 1);
     change((was) => next({ ...was, at: clock() }));
     setHeard({ words: null, lands: dish == null ? [] : [`runOut.${dish}`, `dish.${dish}`] });
   };
@@ -340,7 +344,7 @@ function Disher({ state }: { state: StateKey }) {
       <View style={styles.whole}>
         <View style={styles.whole} {...hiddenBehind(covered)}>
           <StationPage
-            {...{ now, view, reading, worked, acts, jumps, list, dishes }}
+            {...{ now, view, reading, worked, acts, asks, jumps, list, dishes }}
             startAt={start.startAt}
             control={
               world != null && (

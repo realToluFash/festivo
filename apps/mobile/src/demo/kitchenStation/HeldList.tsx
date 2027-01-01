@@ -117,7 +117,13 @@ export function Holds({
   const asked = useRef<Asked | null>(
     startAt == null ? null : { do: 'show', name: startAt, under: START_UNDER },
   );
-  const kept = useRef<{ stand: Stand; origin: string } | null>(null);
+  const kept = useRef<{ stand: Stand; origin: string; edge: number } | null>(null);
+  const edge = useRef<number | null>(null);
+  const outer = useRef<ViewInstance>(null);
+  const inner = useRef<ViewInstance>(null);
+  const [floor, setFloor] = useState(0);
+  const again = useRef(false);
+  const tallOf = (node: ViewInstance | null) => node?.getBoundingClientRect().height ?? 0;
   const size = `${width}|${height}|${fontScale}`;
   const sized = useRef(size);
 
@@ -129,17 +135,26 @@ export function Holds({
       if (top != null)
         spots.set(key, { top, tall: node.getBoundingClientRect().height - (drops[key] ?? 0) });
     }
-    const { offset, tall } = list.at();
-    if (spots.size === 0 || tall === 0) return;
+    const { offset } = list.at();
+    const frame = list.frame();
+    if (spots.size === 0 || frame == null || frame.height === 0) return;
+    const tall = frame.height;
     const turned = sized.current !== size;
     if (turned) {
       sized.current = size;
       stand.current = null;
       kept.current = null;
+      edge.current = null;
     }
+    // What is over the list can grow or go, and takes the list's own edge with it.
+    const lower = (from: number | null) => (from == null ? 0 : frame.top - from);
+    const down = lower(edge.current);
+    edge.current = frame.top;
     const was: Stand = stand.current ?? { offset, tall, spots, drops: turned ? LEVEL : drops };
-    const from = { ...was, offset: stand.current == null ? offset : was.offset, tall };
-    const content = list.content();
+    const from = { ...was, offset: stand.current == null ? offset : was.offset + down, tall };
+    const own = tallOf(inner.current);
+    const around = list.content() - tallOf(outer.current);
+    const content = around + own + (stand.current == null ? 0 : tall);
     const ask = asked.current;
     const back = ask?.do === 'back' ? kept.current : null;
     asked.current = null;
@@ -148,50 +163,67 @@ export function Holds({
       back == null
         ? held(from, { spots, content }, { first, worked, rows })
         : held(
-            { ...back.stand, tall },
+            { ...back.stand, offset: back.stand.offset + lower(back.edge), tall },
             { spots, content },
             { first, worked: inSight(back.stand, worked) ? worked : back.origin, rows },
           );
     const shown = ask?.do === 'show' ? spots.get(ask.name) : null;
     const to =
       ask?.do === 'show' && shown != null
-        ? Math.min(Math.max(0, shown.top - ask.under), Math.max(0, content - tall))
+        ? Math.min(Math.max(0, shown.top - ask.under), Math.max(0, around + own - tall))
         : next.offset;
     stand.current = { offset: to, tall, spots, drops: next.drops };
-    if (Math.abs(to - offset) > SAME) list.to(to);
+    if (Math.abs(to - offset) > SAME || again.current) list.to(to);
+    // At the list's end a card that gets shorter leaves its room behind, or everything over it would come down.
+    const needs = Math.max(own, to + tall - around);
+    again.current = needs - Math.max(own, floor) > SAME;
+    if (Math.abs(needs - floor) > SAME) setFloor(needs);
     if (!alike(next.drops, drops)) setDrops(next.drops);
     next.moved.forEach((key) => all.guardOf(key).shut());
     const tops = new Map([...spots].map(([key, { top }]) => [key, top + (next.drops[key] ?? 0)]));
     if ([...tops].some(([key, top]) => all.topOf(key) !== top)) all.place(tops);
   };
 
+  const letGo = () => {
+    const { offset, tall } = list?.at() ?? { offset: 0, tall: 0 };
+    const own = tallOf(inner.current);
+    if (floor <= own + SAME) return;
+    const around = (list?.content() ?? 0) - tallOf(outer.current);
+    const needs = Math.max(own, offset + tall - around);
+    if (needs < floor - SAME) setFloor(needs);
+  };
+
   useLayoutEffect(hold);
-  const latest = useRef(hold);
+  const latest = useRef({ hold, letGo });
   useLayoutEffect(() => {
-    latest.current = hold;
+    latest.current = { hold, letGo };
   });
   useEffect(
     () =>
       list?.watch(() => {
-        if (stand.current == null || asked.current != null) latest.current();
-        else stand.current = { ...stand.current, ...list.at() };
+        if (stand.current == null || asked.current != null) return latest.current.hold();
+        stand.current = { ...stand.current, ...list.at() };
+        latest.current.letGo();
       }),
     [list],
   );
 
   useImperativeHandle(ref, () => ({
     show: (name, under, and = null) => {
-      const top = stand.current?.spots.get(name)?.top;
-      if (list == null || top == null) return;
+      const now = stand.current;
+      const top = now?.spots.get(name)?.top;
+      if (list == null || now == null || top == null) return;
       const { tall } = list.at();
       const end = list.topOf(and);
       const foot = and == null || end == null ? 0 : end + and.getBoundingClientRect().height;
       const to = Math.max(top - under, foot + under - tall);
-      list.to(Math.min(Math.max(0, to), Math.max(0, list.content() - tall)));
+      const offset = Math.min(Math.max(0, to), Math.max(0, list.content() - tall));
+      stand.current = { ...now, offset };
+      list.to(offset);
     },
     remember: (origin) => {
       const now = stand.current;
-      if (now != null) kept.current = { stand: now, origin };
+      if (now != null) kept.current = { stand: now, origin, edge: edge.current ?? 0 };
     },
     goBack: () => {
       if (kept.current != null) asked.current = { do: 'back' };
@@ -201,8 +233,10 @@ export function Holds({
   return (
     <Desk.Provider value={all}>
       <Dropped.Provider value={drops}>
-        <View style={style} onLayout={hold}>
-          {children}
+        <View ref={outer} collapsable={false} style={{ minHeight: floor }} onLayout={hold}>
+          <View ref={inner} collapsable={false} style={style}>
+            {children}
+          </View>
         </View>
       </Dropped.Provider>
     </Desk.Provider>

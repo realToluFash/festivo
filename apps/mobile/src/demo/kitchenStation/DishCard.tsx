@@ -4,7 +4,7 @@ import type { StationItemLine } from '../../kit/kitchenStation.ts';
 import { heardOnly } from '../../components/heardOnly.ts';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { NoticeCard } from '../guestPage/GuestPageParts.tsx';
-import { Words } from '../overviewStages/StageMarks.tsx';
+import { Words, useStacked } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { INK2, useLanding } from '../serviceNext/NextKit.tsx';
 import { hourOf, spoken } from '../serviceNext/nextWords.ts';
@@ -157,6 +157,7 @@ function Marks({ now, line, dish, acts }: Props & { dish: Dish }) {
   const undo = undoOf(now, dish);
   const how = dishLine(speech, line);
   const late = line.heldUp != null;
+  const stacked = useStacked();
 
   return (
     <>
@@ -237,8 +238,15 @@ function Marks({ now, line, dish, acts }: Props & { dish: Dish }) {
       </ButtonRow>
       {undo != null && (
         <ButtonRow name="undo">
-          <View style={styles.undo}>
-            <Words size={13} line={1.4} ink={INK2} figures accessible style={styles.grow}>
+          <View style={[styles.undo, stacked && styles.undoStacked]}>
+            <Words
+              size={13}
+              line={1.4}
+              ink={INK2}
+              figures
+              accessible
+              style={!stacked && styles.grow}
+            >
               {t(undo.to === 'ready' ? 'station.undoReady' : 'station.undoPreparing', {
                 time: hourOf(undo.at),
                 count: 2,
@@ -374,6 +382,7 @@ const styles = StyleSheet.create({
   start: { alignSelf: 'flex-start' },
   times: { gap: 6 },
   undo: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  undoStacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 6 },
   refused: {
     minHeight: 48,
     justifyContent: 'center',

@@ -31,6 +31,7 @@ import { useSpeech } from '../writeToGuests/WriteSpeech.tsx';
 import { DishCard, partOfDish } from './DishCard.tsx';
 import { FacedTray, partOfTray } from './FacedTray.tsx';
 import { Guarded, type HeldHandle, Holds, Part } from './HeldList.tsx';
+import { KeptRoom } from './KeptRoom.tsx';
 import type { StationActs } from './stationActs.ts';
 import { TARIQ, stationsFor } from './stationEvening.ts';
 import { PickStation, Tools } from './StationSheets.tsx';
@@ -51,7 +52,9 @@ export interface PageProps {
   /** The dish last pressed. */
   worked: string | null;
   acts: StationActs;
-  /** Goes up by one with each jump and each question put away: what it brings under a finger waits for a new press. */
+  /** Goes up by one with each question put away: what it uncovers waits for a new press. */
+  asks: number;
+  /** Goes up by one with each jump of the dishes' list: what it brings under a finger waits too. */
   jumps: number;
   /** What the page opens at, if not its top. */
   startAt: string | null;
@@ -62,7 +65,7 @@ export interface PageProps {
 
 /** A kitchen station: the trays here as they are faced, what is left to dish, and what is on its way. */
 export function StationPage(props: PageProps) {
-  const { now, view, reading, worked, acts, jumps, startAt, control, list, dishes } = props;
+  const { now, view, reading, worked, acts, asks, jumps, startAt, control, list, dishes } = props;
   const speech = useSpeech();
   const { t } = speech;
   const layout = useShellLayout();
@@ -121,7 +124,7 @@ export function StationPage(props: PageProps) {
 
   if (side && read && view.fired)
     return (
-      <Guarded changes={jumps} style={[styles.page, { paddingTop: insets.top }]}>
+      <Guarded changes={asks} style={[styles.page, { paddingTop: insets.top }]}>
         {top}
         <View style={styles.sideHead}>{head}</View>
         <View style={styles.columns}>
@@ -136,56 +139,60 @@ export function StationPage(props: PageProps) {
               {here}
             </Holds>
           </NextList>
-          <NextList
-            foot={foot}
-            style={styles.dishesRoom}
-            content={styles.dishesColumn}
-            testID="station.left"
-          >
-            <Holds
-              ref={dishes}
-              worked={worked == null ? null : partOfDish(worked)}
-              startAt={startAt}
-              style={styles.sections}
+          <Guarded changes={jumps} style={styles.dishesRoom}>
+            <NextList
+              foot={foot}
+              style={styles.grow}
+              content={styles.dishesColumn}
+              testID="station.left"
             >
-              {left}
-              {heading}
-            </Holds>
-          </NextList>
+              <Holds
+                ref={dishes}
+                worked={worked == null ? null : partOfDish(worked)}
+                startAt={startAt}
+                style={styles.sections}
+              >
+                {left}
+                {heading}
+              </Holds>
+            </NextList>
+          </Guarded>
         </View>
       </Guarded>
     );
 
   return (
-    <Guarded changes={jumps} style={[styles.page, { paddingTop: insets.top }]}>
+    <Guarded changes={asks} style={[styles.page, { paddingTop: insets.top }]}>
       {top}
-      <NextList
-        ref={list}
-        foot={foot}
-        style={styles.grow}
-        content={[styles.column, { paddingHorizontal: gutter }]}
-        testID="station.page"
-      >
-        <Holds
-          ref={dishes}
-          first={held}
-          worked={worked == null ? null : partOfDish(worked)}
-          rows={pairs == null ? [] : pairs.map((row) => row.map(({ key }) => partOfDish(key)))}
-          startAt={startAt}
-          style={styles.sections}
+      <Guarded changes={jumps} style={styles.grow}>
+        <NextList
+          ref={list}
+          foot={foot}
+          style={styles.grow}
+          content={[styles.column, { paddingHorizontal: gutter }]}
+          testID="station.page"
         >
-          <Part name="head">{head}</Part>
-          {pick}
-          {read && !view.fired && nothing}
-          {read && view.fired && (
-            <>
-              {here}
-              {left}
-              {heading}
-            </>
-          )}
-        </Holds>
-      </NextList>
+          <Holds
+            ref={dishes}
+            first={held}
+            worked={worked == null ? null : partOfDish(worked)}
+            rows={pairs == null ? [] : pairs.map((row) => row.map(({ key }) => partOfDish(key)))}
+            startAt={startAt}
+            style={styles.sections}
+          >
+            <Part name="head">{head}</Part>
+            {pick}
+            {read && !view.fired && nothing}
+            {read && view.fired && (
+              <>
+                {here}
+                {left}
+                {heading}
+              </>
+            )}
+          </Holds>
+        </NextList>
+      </Guarded>
       {phone && control != null && (
         <View style={[styles.demo, { bottom: Math.max(4, insets.bottom - 30) }]}>{control}</View>
       )}
@@ -248,9 +255,9 @@ function StationHead({ now, view, reading }: Pick<PageProps, 'now' | 'view' | 'r
         </Words>
       )}
       {(read || picks) && (
-        <View style={styles.freshRoom}>
+        <KeptRoom as={now.offlineSince ?? ''} style={styles.freshRoom}>
           <FreshLine now={now} testID="station" />
-        </View>
+        </KeptRoom>
       )}
     </View>
   );
