@@ -5,6 +5,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 import { resetSample } from './events.ts';
+import { clearanceAt, featureNames } from './placingClear.ts';
+import type { Box, Feature } from './roomFeatures.ts';
 import { drawnAt } from './SeatingRoom.tsx';
 import { type Item, type Kind, type Point, landing, samplePlan, snapTo } from './seating.ts';
 
@@ -231,7 +233,7 @@ describe('landing', () => {
       for (const kind of kinds)
         for (const snap of [true, false])
           for (const at of plan.items.flatMap(beside)) {
-            const placed = landing(kind, floor, at, 'metric', snap, drawnOf);
+            const placed = landing(kind, floor, at, 'metric', snap, { drawnOf });
             const mine = drawnOf(placed);
 
             for (const other of plan.items.map(drawnOf))
@@ -241,4 +243,92 @@ describe('landing', () => {
           }
     },
   );
+
+  const stage: Feature = {
+    id: 'stage',
+    kind: 'stage',
+    name: '',
+    shape: 'rect',
+    w: 600,
+    l: 300,
+    x: 500,
+    y: 250,
+    rot: 0,
+  };
+  const overlaps = (a: Box, b: Box) => a.x1 > b.x0 && b.x1 > a.x0 && a.y1 > b.y0 && b.y1 > a.y0;
+
+  it.each([true, false])(
+    'lands a row on the Stage, whose name moves clear of it, snap %s',
+    (snap) => {
+      const s = 0.53;
+      const on = { ...empty, features: [stage] };
+      const row = landing('row', empty, [500, 250], 'metric', snap, clearanceAt(s, on, on.room));
+      const [x, y] = featureNames([stage], [row], s, empty.room).get('stage')!;
+      const name = { x0: x - 25 / s, y0: y - 11 / s, x1: x + 25 / s, y1: y + 11 / s };
+      const { chosen, words } = drawnAt(s)(row);
+
+      expect([row.x, row.y]).toEqual([500, 250]);
+      expect([x, y]).not.toEqual([500, 250]);
+      expect(Math.abs(y - 250)).toBeLessThan(150);
+      for (const box of [chosen, ...words]) expect(overlaps(box, name)).toBe(false);
+      expect(featureNames([stage], [], s, empty.room).get('stage')).toEqual([500, 250]);
+    },
+  );
+
+  it('keeps off a feature too small to give its name another spot', () => {
+    const bar: Feature = { ...stage, id: 'bar', kind: 'bar', w: 80, l: 50 };
+    const on = { ...empty, features: [bar] };
+    const row = landing('row', empty, [500, 250], 'metric', true, clearanceAt(0.53, on, on.room));
+
+    expect([row.x, row.y]).not.toEqual([500, 250]);
+  });
+
+  it.each([true, false])('lands where no tool or edge of the canvas hides it, snap %s', (snap) => {
+    const s = 0.75;
+    const tool = { x0: 12, y0: 330, x1: 400, y1: 390 };
+    const view = { ox: 0, oy: 0, w: 860, h: 400, tools: [tool] };
+    const at: Point = [400, 470];
+    const seen = landing('row', empty, at, 'metric', snap, clearanceAt(s, empty, empty.room, view));
+    const { body, words } = drawnAt(s)(seen);
+
+    expect(landing('row', empty, at, 'metric', snap, clearanceAt(s, empty, empty.room)).y).toBe(
+      470,
+    );
+    for (const box of [body, ...words]) {
+      const px = { x0: box.x0 * s, y0: box.y0 * s, x1: box.x1 * s, y1: box.y1 * s };
+
+      expect(overlaps(px, tool)).toBe(false);
+      expect(px.x0 >= 0 && px.y0 >= 0 && px.x1 <= 860 && px.y1 <= 400).toBe(true);
+    }
+  });
+
+  it('stays under the pointer on clear floor below 50%, where words outgrow the gaps', () => {
+    const room = { ...plan.room!, w: 1000, l: 800 };
+    const near = {
+      room,
+      items: [landing('round', { items: [], room }, [300, 400], 'metric', false)],
+    };
+    const lands = (s: number, clearance = clearanceAt(s, near, room)) => {
+      const { x, y } = landing('round', near, [700, 500], 'metric', false, clearance);
+
+      return [x, y];
+    };
+
+    expect(lands(0.2)).toEqual([700, 500]);
+    expect(lands(0.2, { drawnOf: drawnAt(0.2) })).not.toEqual([700, 500]);
+  });
+
+  it('still places when the view is too small to show the whole row', () => {
+    const view = { ox: 0, oy: 0, w: 200, h: 200, tools: [] };
+    const row = landing(
+      'row',
+      empty,
+      [600, 470],
+      'metric',
+      false,
+      clearanceAt(1.5, empty, empty.room, view),
+    );
+
+    expect([row.x, row.y]).toEqual([600, 470]);
+  });
 });

@@ -62,11 +62,9 @@ import {
   lengthOf,
   listed,
   many,
-  landing,
   nearestFree,
   planFitOf,
   newItem,
-  onRoomFloor,
   overlap,
   peopleIn,
   splitFirst,
@@ -109,7 +107,8 @@ import {
 } from './seatingSeed.ts';
 import { SeatingPanel, ShapeTile } from './SeatingPanel.tsx';
 import { PaperPage, PrintPanel } from './SeatingPrint.tsx';
-import { type Box, type Handle, type Look, MiniMap, RoomDrawing, drawnAt } from './SeatingRoom.tsx';
+import { type Box, type Handle, type Look, MiniMap, RoomDrawing } from './SeatingRoom.tsx';
+import { type Pointed, clearanceAt, featureNames, ghostAt, landingIn } from './placingClear.ts';
 import { floatBoxes, useTools } from '../routes/app/events/seatingTools.ts';
 import { ListView, TablesView } from './SeatingViews.tsx';
 import { focusChoice, focusPicked, focusUndo, moveAllOpener, takePlaced } from './seatingFocus.ts';
@@ -599,7 +598,7 @@ function Seating({
   const [focusId, setFocusId] = useState<string | null>(null);
   const keyed = useRef<string | null>(null);
   const [keyboard, setKeyboard] = useState(first.focus?.startsWith('item:') === true);
-  const [placingAt, setPlacingAt] = useState<{ cm: Point } | { px: Point } | null>(
+  const [placingAt, setPlacingAt] = useState<Pointed | null>(
     first.ghost != null && first.placing != null ? { cm: [first.ghost.x, first.ghost.y] } : null,
   );
   const ui$ = useRef(ui);
@@ -635,6 +634,7 @@ function Seating({
   const s = ui.camera?.s ?? fit.s;
   const ox = ui.camera == null ? fit.ox : size.w / 2 - ui.camera.cx * s;
   const oy = ui.camera == null ? fit.oy : size.h / 2 - ui.camera.cy * s;
+  const inView = { ox, oy, w: size.w, h: size.h, tools };
   const detail = detailOf(s);
   const set = useCallback(
     (change: (now: Ui) => Ui) => setUi((now) => leftFeature(now, withTidyProposal(change(now)))),
@@ -1338,10 +1338,9 @@ function Seating({
 
   function place(at: Point): void {
     set((now) => {
-      if (now.placing == null || now.plan.room == null) return now;
-      const { items, room } = now.plan;
-      if (!onRoomFloor(at, room)) return now;
-      const item = landing(now.placing.kind, { items, room }, at, now.units, now.snap, drawnAt(s));
+      const item = landingIn(now, at, s, inView);
+
+      if (now.placing == null || item == null) return now;
 
       return logged(
         now,
@@ -1373,7 +1372,7 @@ function Seating({
         now.plan.room,
         centre,
         undefined,
-        drawnAt(s),
+        clearanceAt(s, now.plan, now.plan.room),
       );
       const item = { ...draft, x, y };
 
@@ -2284,25 +2283,19 @@ function Seating({
         : (ui.chosen[0] ?? ui.chair?.id ?? ui.pop?.table ?? (detail === 'near' ? '' : null)),
   };
   const drawn = ui.ghost != null && ui.placing == null ? [...items, ui.ghost] : items;
-  let placingGhost: Item | null = null;
-
-  if (ui.placing != null && placingAt != null && room != null) {
-    const at: Point =
-      'cm' in placingAt ? placingAt.cm : [(placingAt.px[0] - ox) / s, (placingAt.px[1] - oy) / s];
-
-    if (onRoomFloor(at, room))
-      placingGhost = {
-        ...landing(
-          ui.placing.kind,
-          { items: ui.plan.items, room },
-          at,
-          ui.units,
-          ui.snap,
-          drawnAt(s),
-        ),
-        id: 'placing',
-      };
-  }
+  const placingGhost = useMemo(
+    () => ghostAt(ui, placingAt, s, { ox, oy, w: size.w, h: size.h, tools }),
+    [ui, placingAt, s, ox, oy, size.w, size.h, tools],
+  );
+  const names =
+    room == null
+      ? new Map<string, Point>()
+      : featureNames(
+          ui.plan.features ?? [],
+          placingGhost == null ? drawn : [...drawn, placingGhost],
+          s,
+          room,
+        );
   const atSmallest = s <= SMALLEST_SCALE + 1e-9;
   const atLargest = s >= LARGEST_SCALE - 1e-9;
   const rowDown = ui.rowStep || rowMet;
@@ -2544,7 +2537,7 @@ function Seating({
                 }
                 under={
                   <>
-                    <FeatureLayer s={s} ox={ox} oy={oy} toCm={toCm} />
+                    <FeatureLayer s={s} ox={ox} oy={oy} toCm={toCm} names={names} />
                     <ProposedLayer s={s} ox={ox} oy={oy} />
                   </>
                 }
