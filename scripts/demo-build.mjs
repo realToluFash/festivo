@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { execFileSync, spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   closeSync,
   existsSync,
@@ -27,7 +27,9 @@ export const PORTS = { app: 8481, web: 5473, standIn: 8482 };
 const KEPT = new Set(['node_modules', '.serve']);
 const START_MS = 90_000;
 const BUNDLE_MS = 300_000;
-const STOP_MS = 5_000;
+const STOP_MS = 10_000;
+const GRACE_MS = 3_000;
+const STAND_IN = `http://127.0.0.1:${PORTS.standIn}`;
 
 export class Refused extends Error {}
 
@@ -75,9 +77,14 @@ export function withoutApi(config) {
 }
 
 /** The app opens no screen, a demo included, until something answers who is signed in. */
-export function standIn() {
+export function standIn(token, end) {
   return createServer((request, answer) => {
     request.resume();
+    if (token && request.url === `/${token}`) {
+      answer.writeHead(200).end();
+      if (request.method === 'DELETE') end();
+      return undefined;
+    }
     answer.setHeader('Access-Control-Allow-Origin', request.headers.origin ?? '*');
     answer.setHeader('Access-Control-Allow-Credentials', 'true');
     answer.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE');
@@ -107,30 +114,26 @@ async function answers(url, ms, what, log) {
 
 const tail = (log) => readFileSync(log, 'utf8').trim().split('\n').slice(-15).join('\n');
 
-const alive = (pid) => {
-  try {
-    process.kill(-pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-};
-
 function stateOf(build) {
   const file = join(build, '.serve', 'state.json');
   return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;
 }
 
+const ask = (state, method) =>
+  fetch(`${STAND_IN}/${state.token}`, { method, signal: AbortSignal.timeout(2_000) })
+    .then((answer) => answer.ok)
+    .catch(() => false);
+
+/** Over its port and not by a signal: Codex runs each command in a sandbox of its own, and one
+ * sandbox may not signal another's processes. */
 export async function stop(build) {
   const state = stateOf(build);
   if (!state) return false;
-  const running = state.pids.filter(alive);
-  for (const pid of running) process.kill(-pid, 'SIGTERM');
-  for (const until = Date.now() + STOP_MS; running.some(alive) && Date.now() < until;)
-    await wait(100);
-  for (const pid of running.filter(alive)) process.kill(-pid, 'SIGKILL');
+  const running = await ask(state, 'DELETE');
+  for (const until = Date.now() + STOP_MS; running && (await ask(state, 'GET')); await wait(100))
+    if (Date.now() > until) throw new Refused(`the build served since ${state.since} did not stop`);
   rmSync(join(build, '.serve', 'state.json'));
-  return running.length > 0;
+  return running;
 }
 
 async function free(port) {
@@ -140,18 +143,51 @@ async function free(port) {
   if (taken) throw new Refused(`something this script did not start is on port ${port}`);
 }
 
-function started(build, name, folder, [command, ...args], env) {
-  const log = join(build, '.serve', `${name}.log`);
-  const out = openSync(log, 'w');
+const logOf = (build, name) => join(build, '.serve', `${name}.log`);
+
+function started(build, name, folder, [command, ...args], more) {
+  const out = openSync(logOf(build, name), 'w');
   const child = spawn(command, args, {
     cwd: join(build, folder),
-    env: { ...process.env, ...env },
     stdio: ['ignore', out, out],
-    detached: true,
+    ...more,
   });
   closeSync(out);
-  child.unref();
-  return { pid: child.pid, log };
+  return child;
+}
+
+/** Runs detached, and owns both servers: they share its process group and end with it. */
+function keep(build, token) {
+  const bin = (name) => join(build, 'node_modules', '.bin', name);
+  process.on('SIGTERM', () => {});
+  const end = () => {
+    process.kill(-process.pid, 'SIGTERM');
+    setTimeout(() => process.kill(-process.pid, 'SIGKILL'), GRACE_MS);
+  };
+  started(build, 'web', 'apps/web', [
+    bin('vite'),
+    '--host',
+    '127.0.0.1',
+    '--port',
+    String(PORTS.web),
+    '--strictPort',
+  ]);
+  started(
+    build,
+    'app',
+    'apps/mobile',
+    [bin('expo'), 'start', '--go', '--localhost', '--port', String(PORTS.app)],
+    {
+      env: {
+        ...process.env,
+        CI: '1',
+        EXPO_NO_TELEMETRY: '1',
+        EXPO_PUBLIC_ENVIRONMENT: 'qa',
+        EXPO_PUBLIC_API_URL: STAND_IN,
+      },
+    },
+  );
+  standIn(token, end).listen(PORTS.standIn, '127.0.0.1');
 }
 
 export async function serve(root, text) {
@@ -187,43 +223,19 @@ export async function serve(root, text) {
   const config = join(build, 'apps/web/public/config.json');
   writeFileSync(config, JSON.stringify(withoutApi(JSON.parse(readFileSync(config, 'utf8')))));
 
-  const bin = (name) => join(build, 'node_modules', '.bin', name);
-  const api = started(build, 'stand-in', '.', [
-    process.execPath,
-    fileURLToPath(import.meta.url),
-    'stand-in',
-  ]);
-  const web = started(build, 'web', 'apps/web', [
-    bin('vite'),
-    '--host',
-    '127.0.0.1',
-    '--port',
-    String(PORTS.web),
-    '--strictPort',
-  ]);
-  const app = started(
-    build,
-    'app',
-    'apps/mobile',
-    [bin('expo'), 'start', '--go', '--localhost', '--port', String(PORTS.app)],
-    {
-      CI: '1',
-      EXPO_NO_TELEMETRY: '1',
-      EXPO_PUBLIC_ENVIRONMENT: 'qa',
-      EXPO_PUBLIC_API_URL: `http://127.0.0.1:${PORTS.standIn}`,
-    },
-  );
-  const state = {
-    sha,
-    asked: text,
-    pids: [api.pid, web.pid, app.pid],
-    since: new Date().toISOString(),
-  };
+  const state = { sha, asked: text, token: randomUUID(), since: new Date().toISOString() };
   writeFileSync(join(build, '.serve', 'state.json'), JSON.stringify(state));
+  started(
+    build,
+    'stand-in',
+    '.',
+    [process.execPath, fileURLToPath(import.meta.url), 'keep', build, state.token],
+    { detached: true },
+  ).unref();
+  await answers(`${STAND_IN}/`, START_MS, 'the stand-in', logOf(build, 'stand-in'));
   await Promise.all([
-    answers(`http://127.0.0.1:${PORTS.standIn}/`, START_MS, 'the stand-in', api.log),
-    answers(`http://127.0.0.1:${PORTS.web}/`, START_MS, 'the web demo', web.log),
-    answers(`http://127.0.0.1:${PORTS.app}/status`, START_MS, 'the app demo', app.log),
+    answers(`http://127.0.0.1:${PORTS.web}/`, START_MS, 'the web demo', logOf(build, 'web')),
+    answers(`http://127.0.0.1:${PORTS.app}/status`, START_MS, 'the app demo', logOf(build, 'app')),
   ]);
   console.log('Bundling the app, so the simulator does not wait for it…');
   const manifest = await fetch(`http://127.0.0.1:${PORTS.app}/`, {
@@ -242,7 +254,7 @@ const shown = (state) => `Serving ${state.sha} (${state.asked}) since ${state.si
 
 On a booted simulator: xcrun simctl openurl <udid> "exp://127.0.0.1:${PORTS.app}/--/demo/<route>"`;
 
-async function main([command, text]) {
+async function main([command, text, token]) {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
   const build = join(root, '.demo-build');
   if (command === 'serve') {
@@ -257,9 +269,11 @@ async function main([command, text]) {
     return console.log((await stop(build)) ? 'Stopped.' : 'Nothing was being served.');
   if (command === 'status') {
     const state = stateOf(build);
-    return console.log(state?.pids.every(alive) ? shown(state) : 'Nothing is being served.');
+    return console.log(
+      state && (await ask(state, 'GET')) ? shown(state) : 'Nothing is being served.',
+    );
   }
-  if (command === 'stand-in') return standIn().listen(PORTS.standIn, '127.0.0.1');
+  if (command === 'keep') return keep(text, token);
   console.log(USAGE);
   process.exitCode = command === undefined || command === '--help' ? 0 : 2;
 }

@@ -67,6 +67,19 @@ describe('demo-build', () => {
     expect(await refused.json()).toMatchObject({ status: 401 });
   });
 
+  it('ends only when asked by the token it was started with', async () => {
+    let ended = 0;
+    const server = standIn('secret', () => (ended += 1)).listen(0, '127.0.0.1');
+    await new Promise((done) => server.once('listening', done));
+    const at = `http://127.0.0.1:${server.address().port}`;
+    const wrong = await fetch(`${at}/guess`, { method: 'DELETE' });
+    const looked = await fetch(`${at}/secret`);
+    expect([wrong.status, looked.status, ended]).toEqual([401, 200, 0]);
+    await fetch(`${at}/secret`, { method: 'DELETE' });
+    server.close();
+    expect(ended).toBe(1);
+  });
+
   it('leaves the web client no API to reach', () => {
     const config = withoutApi({ apiBaseUrl: 'http://localhost:8080', environment: 'development' });
     expect(config).toMatchObject({
