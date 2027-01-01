@@ -12,7 +12,7 @@ import { useArrival } from '../layerHooks.ts';
 import { Chevron, Mark, Words, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
 import { BOARD, tileFill } from '../overviewStages/overviewStagesTokens.ts';
 import { Pressable } from '../pressedRow.tsx';
-import { Card, Choice, Hair, INK2 } from '../serviceNext/NextKit.tsx';
+import { Beside, Card, Choice, Hair, INK2 } from '../serviceNext/NextKit.tsx';
 import { hourOf, spoken } from '../serviceNext/nextWords.ts';
 import { usePress } from '../serviceNext/PressZone.tsx';
 import { Wording } from '../WholeLine.tsx';
@@ -220,9 +220,11 @@ export function PickStation({ you, onOpen }: { you: string; onOpen: (id: string)
           accessibilityLabel={spoken(said)}
           testID={`station.pick.${id}`}
         >
-          <View style={[styles.pickTile, { width: side, height: side }, tileFill(PLUM)]}>
-            <Mark name="pin" size={mark} ink={tokens.colorInkOnDark} weight={2.2} />
-          </View>
+          <Beside words={17} mark={side}>
+            <View style={[styles.pickTile, { width: side, height: side }, tileFill(PLUM)]}>
+              <Mark name="pin" size={mark} ink={tokens.colorInkOnDark} weight={2.2} />
+            </View>
+          </Beside>
           <View style={[styles.grow, styles.stationWords]}>
             <Words size={17} weight="semibold">
               {name}
@@ -467,9 +469,11 @@ export function PrintingSheet({ now, acts, refusal }: Props & { refusal: PrintRe
           )}
           {auto && printer != null && (
             <Card style={styles.printer}>
-              <View style={[styles.pickTile, { width: side, height: side }, tileFill(PLUM)]}>
-                <Mark name="printer" size={mark} ink={tokens.colorInkOnDark} weight={2.2} />
-              </View>
+              <Beside words={13} mark={side}>
+                <View style={[styles.pickTile, { width: side, height: side }, tileFill(PLUM)]}>
+                  <Mark name="printer" size={mark} ink={tokens.colorInkOnDark} weight={2.2} />
+                </View>
+              </Beside>
               <View
                 style={[styles.printerName, styles.answerWords]}
                 accessible

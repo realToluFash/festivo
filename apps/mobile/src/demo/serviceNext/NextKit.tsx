@@ -10,6 +10,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { PillButton, jewelled } from '../coverEditor/CoverEditorKit.tsx';
 import { AllergyChip } from '../guestList/GuestListParts.tsx';
 import {
+  AtFirstLine,
   Mark,
   PillWords,
   type StageGlyph,
@@ -54,6 +55,17 @@ export function Card({
   );
 }
 
+/** A mark beside words: as its row has it, and at larger text at the middle of the words' first line. */
+export function Beside(props: { words: number; line?: number; mark: number; children: ReactNode }) {
+  const stacked = useStacked();
+
+  return (
+    <View style={stacked && styles.beside}>
+      <AtFirstLine on={stacked} {...props} />
+    </View>
+  );
+}
+
 export function CardHead({
   glyph,
   colour = VIOLET,
@@ -72,9 +84,11 @@ export function CardHead({
 
   return (
     <View style={styles.head}>
-      <View style={[styles.tile, { width: side, height: side }, tileFill(colour)]}>
-        <Mark name={glyph} size={mark} ink={tokens.colorInkOnDark} weight={2.2} />
-      </View>
+      <Beside words={17} mark={side}>
+        <View style={[styles.tile, { width: side, height: side }, tileFill(colour)]}>
+          <Mark name={glyph} size={mark} ink={tokens.colorInkOnDark} weight={2.2} />
+        </View>
+      </Beside>
       <Words
         ref={ref}
         size={17}
@@ -135,11 +149,13 @@ export function SeatDisc({ seat }: { seat: number | string }) {
   const side = useMarkSize(36);
 
   return (
-    <View style={[styles.disc, { width: side, height: side, borderRadius: side / 2 }]}>
-      <Words size={15} line={1} weight="bold" figures maxFontSizeMultiplier={1.4}>
-        {String(seat)}
-      </Words>
-    </View>
+    <Beside words={16} mark={side}>
+      <View style={[styles.disc, { width: side, height: side, borderRadius: side / 2 }]}>
+        <Words size={15} line={1} weight="bold" figures maxFontSizeMultiplier={1.4}>
+          {String(seat)}
+        </Words>
+      </View>
+    </Beside>
   );
 }
 
@@ -148,13 +164,15 @@ export function CookLine({ name, line }: { name: string; line: string }) {
 
   return (
     <View style={styles.cook}>
-      <View
-        style={[styles.disc, { width: side, height: side, borderRadius: side / 2 }]}
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-      >
-        <Initials name={name} size={12} weight="bold" />
-      </View>
+      <Beside words={14} line={1.35} mark={side}>
+        <View
+          style={[styles.disc, { width: side, height: side, borderRadius: side / 2 }]}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          <Initials name={name} size={12} weight="bold" />
+        </View>
+      </Beside>
       <Words size={14} line={1.35} ink={INK2} accessible style={styles.grow}>
         {line}
       </Words>
@@ -199,15 +217,22 @@ export function StageWord({ served, word }: { served: boolean; word: string }) {
 
   return (
     <View style={styles.stage}>
-      <View
-        style={[
-          styles.stageDisc,
-          { width: side, height: side, borderRadius: side / 2 },
-          tileFill(served ? BOARD.colorReady : KITCHEN_BLUE),
-        ]}
-      >
-        <Mark name={served ? 'tick' : 'inbox'} size={mark} ink={tokens.colorInkOnDark} weight={3} />
-      </View>
+      <Beside words={14} mark={side}>
+        <View
+          style={[
+            styles.stageDisc,
+            { width: side, height: side, borderRadius: side / 2 },
+            tileFill(served ? BOARD.colorReady : KITCHEN_BLUE),
+          ]}
+        >
+          <Mark
+            name={served ? 'tick' : 'inbox'}
+            size={mark}
+            ink={tokens.colorInkOnDark}
+            weight={3}
+          />
+        </View>
+      </Beside>
       <Words size={14} weight="semibold" style={[styles.grow, styles.stageWord]}>
         {word}
       </Words>
@@ -254,7 +279,11 @@ export function Tag({
 
   return (
     <View style={[styles.tag, TAGS[look]]}>
-      {glyph != null && <Mark name={glyph} size={mark} ink={ink} weight={2.4} />}
+      {glyph != null && (
+        <Beside words={13} mark={mark}>
+          <Mark name={glyph} size={mark} ink={ink} weight={2.4} />
+        </Beside>
+      )}
       {wraps ? (
         <Words {...words} style={styles.shrink}>
           {word}
@@ -289,9 +318,9 @@ export function Strip({
       accessibilityLabel={words}
       testID={testID}
     >
-      <View style={styles.stripMark}>
+      <AtFirstLine on words={13} line={1.35} mark={mark}>
         <Mark name={glyph} size={mark} ink={tokens.colorInkOnDark} weight={2.6} />
-      </View>
+      </AtFirstLine>
       <Words
         size={13}
         line={1.35}
@@ -510,7 +539,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderRadius: 14,
   },
-  stripMark: { paddingTop: 1 },
+  beside: { alignSelf: 'flex-start' },
   centred: { alignSelf: 'center' },
   textPress: {
     alignSelf: 'flex-start',
