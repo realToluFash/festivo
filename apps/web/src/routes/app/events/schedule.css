@@ -1284,8 +1284,8 @@
   }
 }
 
-/* From 641 to 720 px a pill or an owner's word wraps only when it is wider than Starts and Move leave at their narrowest, so a row that fits on one line keeps it and Starts gives up its spare room. The cap takes 4px of the last cell's empty 10px, since text is up to 2px wider on a screen that does not round it to whole pixels. Move's column is as wide as the widest word the card shows in it: Move, or a mark of the night (sc-220062). */
-@media (40rem < width <= 720px) {
+/* From 641 to 720 px, and in a card that folds up to 1022 px, a pill or an owner's word wraps only when it is wider than Starts and Move leave at their narrowest, so a row that fits on one line keeps it and Starts gives up its spare room. The cap takes 4px of the last cell's empty 10px, since text is up to 2px wider on a screen that does not round it to whole pixels. Move's column is as wide as the widest word the card shows in it: Move, or a mark of the night (sc-220062, sc-221811). */
+@media (40rem < width <= 1022px) {
   .ro-fit {
     --roStartsLeast: 52px;
     --roMove: 67px;
@@ -1376,7 +1376,9 @@
   .ro-fit:lang(fr):has(.is-next-day.is-long) {
     --roStartsLeast: 98px;
   }
+}
 
+@media (40rem < width <= 720px) {
   .ro-fit .ro-pill {
     width: max-content;
     max-width: var(--roLineCap);
@@ -1454,5 +1456,80 @@
 
   .ro-fit:has(.ro-mark):has(.ro-starts.is-long) .ro-table tbody .ro-handle {
     padding-right: var(--spaceXxs);
+  }
+}
+
+/* From 721 to 1022 px a card under 35rem keeps the fold of 720 px. A wider one keeps its five columns, and a course and an owner's word share what Move, Starts and Lasts leave, so together they never pass the card's edge (sc-221811). */
+@media (720px < width <= 1022px) {
+  .ro-pill {
+    white-space: normal;
+  }
+
+  .ro-pill svg {
+    flex: none;
+  }
+
+  .ro-fit {
+    --roStarts: 64px;
+    --roHandle: 0px;
+    --roGrip: 94px;
+    --roGripPad: var(--spaceXs);
+  }
+
+  .ro-fit:has(.ro-handle) {
+    --roHandle: calc(var(--roGrip) + var(--roGripPad) + var(--spaceMd));
+  }
+
+  .ro-fit:has(.ro-mark) {
+    --roHandle: 108px;
+  }
+
+  .ro-fit:has(.is-long) {
+    --roStarts: 78px;
+  }
+
+  .ro-fit:has(.is-next-day) {
+    --roStarts: 93px;
+  }
+
+  .ro-fit:has(.is-next-day.is-long) {
+    --roStarts: 122px;
+  }
+
+  .ro-table {
+    --roShared: calc(100cqw - var(--roHandle) - var(--roStarts) - 72px);
+    --roWordCap: calc(var(--roShared) * 0.55 - var(--spaceMd));
+  }
+
+  .ro-table .ro-owner {
+    --roWordCap: calc(var(--roShared) * 0.45 - var(--spaceMd));
+  }
+
+  @container (width < 35rem) {
+    .ro-table .ro-wide {
+      display: none;
+    }
+
+    .ro-table .ro-starts {
+      width: 72px;
+      padding-left: var(--spaceXs);
+    }
+
+    .ro-under {
+      display: block;
+    }
+
+    .ro-table {
+      --roWordCap: calc(100cqw - max(72px, var(--roStarts)) - var(--roHandle) - var(--spaceMd));
+    }
+
+    .ro-fit .ro-pill {
+      width: max-content;
+      max-width: var(--roLineCap);
+    }
+
+    .ro-fit .ro-word {
+      max-width: var(--roLineCap);
+    }
   }
 }

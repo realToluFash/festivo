@@ -3257,15 +3257,16 @@ describe('Long rows inside the card from 641 to 720 px (sc-220062)', () => {
     expect(cssRule('.ro-fit', phone)).toContain('--roGrip: var(--sizeHit)');
   });
 
-  const between = mediaBlock('(40rem < width <= 720px)', SCHEDULE_CSS);
+  const between = mediaBlock('(40rem < width <= 1022px)', SCHEDULE_CSS);
+  const capped = mediaBlock('(40rem < width <= 720px)', SCHEDULE_CSS);
 
   it('wraps a pill or an owner’s word only past the room Starts and Move leave at their narrowest', () => {
     expect(cssRule('.ro-fit', between)).toMatch(
       /--roLineCap: [^;]*var\(--roStartsLeast\)[^;]*var\(--roHandleLeast\)/u,
     );
-    expect(cssRule('.ro-fit .ro-pill', between)).toContain('width: max-content');
-    expect(cssRule('.ro-fit .ro-pill', between)).toContain('max-width: var(--roLineCap)');
-    expect(cssRule('.ro-fit .ro-word', between)).toContain('max-width: var(--roLineCap)');
+    expect(cssRule('.ro-fit .ro-pill', capped)).toContain('width: max-content');
+    expect(cssRule('.ro-fit .ro-pill', capped)).toContain('max-width: var(--roLineCap)');
+    expect(cssRule('.ro-fit .ro-word', capped)).toContain('max-width: var(--roLineCap)');
   });
 
   it('lets a pill into part of the last cell’s empty padding, so wider text keeps its line', () => {
@@ -3348,6 +3349,40 @@ describe('Long rows inside the card from 641 to 720 px (sc-220062)', () => {
     const cards = tight.match(/\.ro-fit[^\s{]*/gu) ?? [];
     expect(cards).toHaveLength(3);
     for (const card of cards) expect(card).toContain(':has(.ro-grip)');
+  });
+});
+
+describe('Long rows inside the card from 721 to 1022 px (sc-221811)', () => {
+  const wide = mediaBlock('(720px < width <= 1022px)', SCHEDULE_CSS);
+  const at = wide.indexOf('@container (width < 35rem)');
+  const columns = wide.slice(0, at);
+  const folded = wide.slice(at);
+
+  it('shares what the other columns leave between a course and an owner, never more', () => {
+    const share = (rule: string) =>
+      Number(/var\(--roShared\) \* ([\d.]+)/u.exec(cssRule(rule, columns))?.[1]);
+    expect(share('.ro-table') + share('.ro-table .ro-owner')).toBeCloseTo(1);
+    expect(cssRule('.ro-table', columns)).toMatch(
+      /--roShared: calc\(100cqw - var\(--roHandle\) - var\(--roStarts\) - 72px\)/u,
+    );
+  });
+
+  it.each([
+    ['.ro-fit', '64px'],
+    ['.ro-fit:has(.is-long)', '78px'],
+    ['.ro-fit:has(.is-next-day)', '93px'],
+    ['.ro-fit:has(.is-next-day.is-long)', '122px'],
+  ])('counts Starts at its widest in %s', (rule, starts) => {
+    expect(cssRule(rule, columns)).toContain(`--roStarts: ${starts}`);
+  });
+
+  it('folds a card under 35rem as at 720 px, by the card’s width', () => {
+    expect(at).toBeGreaterThan(-1);
+    expect(cssRule('.ro-table .ro-wide', folded)).toContain('display: none');
+    expect(cssRule('.ro-table .ro-starts', folded)).toContain('width: 72px');
+    expect(cssRule('.ro-under', folded)).toContain('display: block');
+    expect(cssRule('.ro-fit .ro-pill', folded)).toContain('max-width: var(--roLineCap)');
+    expect(cssRule('.ro-fit .ro-word', folded)).toContain('max-width: var(--roLineCap)');
   });
 });
 
