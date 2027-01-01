@@ -59,10 +59,10 @@ describe('the costs table under What it costs (sc-220651)', () => {
     await open('/demo/events/evt-wed-4?area=reports&state=costs_table');
 
     const venue = screen.getByRole('link', { name: /^Venue/u });
-    const cells = [...venue.querySelectorAll('.wic-cell')].map((cell) => [
-      cell.querySelector('.wic-key')?.textContent,
+    const cells = [...venue.querySelectorAll('.rc-cell')].map((cell) => [
+      cell.querySelector('.rc-key')?.textContent,
       cell.querySelector('.desk-unseen')?.textContent,
-      cell.querySelectorAll('.wic-group').length,
+      cell.querySelectorAll('.rc-group').length,
     ]);
     expect(cells).toEqual([
       ['Planned', '£108,449,999', 3],
@@ -74,7 +74,7 @@ describe('the costs table under What it costs (sc-220651)', () => {
   });
 
   it('stays stacked for longer only where a figure is too long for a column', SLOW, async () => {
-    const isLong = () => document.querySelector('.wic-table')?.classList.contains('is-long');
+    const isLong = () => document.querySelector('.rc-table')?.classList.contains('is-long');
 
     await open('/demo/events/evt-wed-4?area=reports&state=costs_table');
     expect(isLong()).toBe(false);
@@ -91,11 +91,11 @@ describe('the costs table under What it costs (sc-220651)', () => {
       await open('/demo/events/evt-wed-4?area=reports&state=costs_table_staff');
 
       const staffing = screen.getByRole('link', { name: /^Staffing/u });
-      expect(staffing.querySelector('.wic-value')?.textContent).toBe('Not counted');
+      expect(staffing.querySelector('.rc-value')?.textContent).toBe('Not counted');
       expect(staffing.textContent).not.toContain('Nothing planned');
-      const planned = document.querySelector('.wic-row.is-total .wic-value');
+      const planned = document.querySelector('.rc-row.is-total .rc-value');
       expect(planned?.querySelector('.desk-unseen')?.textContent).toBe('£108,639,999');
-      expect(planned?.querySelector('.wic-count')?.textContent).toBe('Excludes staff pay.');
+      expect(planned?.querySelector('.rc-count')?.textContent).toBe('Excludes staff pay.');
     },
   );
 });
