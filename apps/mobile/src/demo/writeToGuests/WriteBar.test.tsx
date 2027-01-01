@@ -78,7 +78,7 @@ vi.mock('../coverEditor/CoverEditorKit.tsx', () => ({
   LOOK: {},
   jewelled: () => ({}),
 }));
-vi.mock('../Measured.tsx', () => ({
+vi.mock('../../components/Measured.tsx', () => ({
   Measured: ({ children }: { children: ReactNode }) => <aside>{children}</aside>,
 }));
 vi.mock('../SteadyWords.tsx', () => ({ SteadyWords: () => null }));

@@ -86,7 +86,10 @@ vi.mock('../signedIn.ts', () => {
 });
 vi.mock('../i18n/index.ts', () => ({ currentLocale: () => 'en', dateLocale: () => 'en-GB' }));
 vi.mock('../layout/useLayout.ts', () => ({ useAccessibilitySizes: () => false }));
-vi.mock('../zoneCities.ts', () => ({ useZoneTitle: () => () => '' }));
+vi.mock('../zoneCities.ts', () => ({
+  useDateTitle: () => (title: string) => ({ title }),
+  useZoneTitle: () => () => '',
+}));
 vi.mock('../kit/pickedBytes.ts', () => none('pickedBytes'));
 vi.mock('./settingsShell.ts', () => ({ useShellLayout: () => 'phone' }));
 vi.mock('./Summary.tsx', () => ({

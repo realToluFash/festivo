@@ -1,7 +1,6 @@
-export interface Span {
-  y: number;
-  high: number;
-}
+import { SLACK, type Span, isInSight } from '../../kit/inSight.ts';
+
+export { type Span, isInSight };
 
 /** Where a view stands, by its way in from the page, as `to/line/who` is, and at first within what holds it. */
 export type Spans = ReadonlyMap<string, Span>;
@@ -18,8 +17,6 @@ export interface Row extends Span {
   parts: readonly Span[];
 }
 
-/** Layout is rounded to the screen’s own dots, so less than this is no cut. */
-const SLACK = 1;
 /** iOS moves a page this little for the whole of a caret to show, and only the blank at the top of a row goes. */
 export const NUDGE = 4;
 
@@ -102,10 +99,6 @@ export function cutByFoot(wholes: readonly Span[], y: number, room: number): Spa
 
 export function isPast(one: Span | undefined, y: number): boolean {
   return one != null && endOf(one) <= y + SLACK;
-}
-
-export function isInSight(one: Span, y: number, room: number, slack = SLACK): boolean {
-  return y <= one.y + slack && one.y + Math.min(one.high, room) <= y + room + SLACK;
 }
 
 /** Some of it is in sight and some is not. */

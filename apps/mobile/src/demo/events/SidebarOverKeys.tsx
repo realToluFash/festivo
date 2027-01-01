@@ -13,9 +13,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useKeyboardTopAhead } from '../../components/keyboardWatch.ts';
 import { useScreenReaderOn } from '../../components/screenReaderFocus.ts';
+import { outFrom } from '../../components/viewsOut.ts';
 import { SIDEBAR_WIDTH } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { type Band, bandOf, outFrom } from '../phoneFoot.tsx';
+import { type Band, bandOf } from '../phoneFoot.tsx';
 
 const LAYOUT_HAIR = 0.01;
 const CLEAR = 8;

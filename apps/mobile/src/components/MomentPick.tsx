@@ -11,12 +11,12 @@ import {
   type ViewInstance,
 } from 'react-native';
 
-import { DayChoiceView } from '../../modules/day-choice/index.ts';
 import { BOX_FIELD, BOX_FIELD_LIT } from './boxField.ts';
 import { fieldStyles, focusEdge, TextField, type TextFieldProps, useDrawnSize } from './Field.tsx';
 import { grownIn } from './grownField.ts';
+import { DatePickerCard } from './datePicker/DatePickerCard.tsx';
+import { focusOpener, rememberOpener } from './datePicker/opener.ts';
 import { bothRefs } from './Screen.tsx';
-import { moveScreenReaderFocus, type ScreenReaderTarget } from './screenReaderFocus.ts';
 import { TapPressable } from './TapPressable.tsx';
 import { Text } from './Text.tsx';
 import { CappedWholeWords } from './Title.tsx';
@@ -26,12 +26,18 @@ import { tokens } from '../theme/tokens.ts';
 import { useTranslation } from 'react-i18next';
 import { Pill } from './SettingsParts.tsx';
 
+export { rememberOpener };
+
 export interface Picking {
   title: string;
+  /** The title's language while the screen shows another, as ZoneLine has it. */
+  lang?: string | undefined;
   mode: 'date' | 'time';
   field: { date: string; time: string };
   /** Where an empty field's picker opens. The field itself stays empty, so closing the calendar with no day chosen leaves it so (sc-221458). */
   opensOn?: { date: string; time: string };
+  /** The day as the form's field writes it, where that is not with its year. */
+  written?: (day: string) => string;
   take: (next: { date: string; time: string }) => void;
 }
 
@@ -56,81 +62,55 @@ export function pick(picking: Picking, hold: (picking: Picking) => void): void {
   hold(picking);
 }
 
-let opener: { current: ScreenReaderTarget | null } | null = null;
-
-/** The button that opened the picker, which gets the screen reader's focus back when the card closes (sc-22146). Kept as its ref, read once the card has gone: an empty box is replaced by the filled one, a new view, when the pick lands. iOS only, as Android's dialog has no card to close. */
-export function rememberOpener(ref: { current: ScreenReaderTarget | null }): void {
-  if (Platform.OS !== 'android') opener = ref;
-}
-
-/** The calendar or the clock in a card over the screen, as main's picker sheet has it, with Done. */
-export function PickerLayer({
-  picking,
-  locale,
-  onClose,
-}: {
+interface LayerProps {
   picking: Picking;
   locale: string;
   onClose: () => void;
-}) {
+}
+
+/** The calendar or the clock in a card over the screen, with Done. */
+export function PickerLayer(props: LayerProps) {
+  return props.picking.mode === 'date' ? <DatePickerCard {...props} /> : <ClockCard {...props} />;
+}
+
+function ClockCard({ picking, locale, onClose }: LayerProps) {
   const { t } = useTranslation();
   const from = opening(picking);
   const [held, setHeld] = useState(() => pickerValue(from.date, from.time, new Date()));
-  const [chosen, setChosen] = useState(false);
-  const next = pickedInto(picking.mode, held, from);
-  const keeps = picking.mode === 'time' || chosen || next.date === picking.field.date;
   const done = () => {
-    picking.take(next);
+    picking.take(pickedInto('time', held, from));
     onClose();
   };
-  const dismiss = keeps ? done : onClose;
-  const calendar = (
-    <DateTimePicker
-      value={held}
-      mode={picking.mode}
-      display={picking.mode === 'date' ? 'inline' : 'spinner'}
-      timeZoneName="UTC"
-      locale={locale}
-      onChange={(_event, picked) => {
-        if (picked == null) return;
-        setHeld(picked);
-        if (DayChoiceView == null) setChosen(true);
-      }}
-    />
-  );
 
-  useEffect(
-    () => () => {
-      const back = opener;
-      opener = null;
-      // The card's own view is still on screen at this point; the button answers once it has gone.
-      setTimeout(() => moveScreenReaderFocus(back?.current ?? null), 300);
-    },
-    [],
-  );
+  useEffect(() => focusOpener, []);
 
   return (
     <View
       style={[StyleSheet.absoluteFill, styles.scrim]}
       accessibilityViewIsModal
-      onAccessibilityEscape={dismiss}
+      onAccessibilityEscape={done}
     >
       <Pressable
         style={StyleSheet.absoluteFill}
-        onPress={dismiss}
-        onAccessibilityTap={dismiss}
+        onPress={done}
+        onAccessibilityTap={done}
         accessibilityRole="button"
-        accessibilityLabel={t(keeps ? 'eventForm.pickerDone' : 'toast.close')}
+        accessibilityLabel={t('eventForm.pickerDone')}
       />
       <View style={styles.card}>
         <Text size={18} weight="bold" accessibilityRole="header">
           {picking.title}
         </Text>
-        {picking.mode === 'time' || DayChoiceView == null ? (
-          calendar
-        ) : (
-          <DayChoiceView onChooseDay={() => setChosen(true)}>{calendar}</DayChoiceView>
-        )}
+        <DateTimePicker
+          value={held}
+          mode="time"
+          display="spinner"
+          timeZoneName="UTC"
+          locale={locale}
+          onChange={(_event, picked) => {
+            if (picked != null) setHeld(picked);
+          }}
+        />
         <Pill label={t('eventForm.pickerDone')} onPress={done} testID="events.pick.done" />
       </View>
     </View>

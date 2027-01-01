@@ -249,6 +249,12 @@ export const TWO_LIVE_LONG = besideTheWedding(
 
 export const THREE_LIVE = besideTheWedding(bookLaunch(), openEvening(OTHER_LIVE));
 
+export const LEAD_ENDS = [
+  bookLaunch({ endsAt: OTHER_LIVE.endsAt }),
+  openEvening({ ...OTHER_LIVE, endsAt: '2026-11-05T23:00:00Z' }),
+  ...WEDDING_DAY.slice(1),
+];
+
 /** Names, a title and counts as long as they come: what the page has to fit. */
 export const CROWDED = [
   wedding({
