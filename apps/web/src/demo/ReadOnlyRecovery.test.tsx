@@ -177,14 +177,50 @@ describe('read-only after Enterprise ends (sc-222725)', () => {
     }
   });
 
-  it('takes the banner away and lets the save through once a plan is paid', async () => {
-    kept.paid();
+  it.each(['paid', 'settle'] as const)('lets the save through after %s', async (way) => {
+    kept[way]();
     await opened('read-only?state=endedCreate');
     expect(document.querySelector('.ro-banner')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Create event' }));
 
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByRole('button', { name: 'Creating…' })).toBeDefined();
+  });
+
+  it('carries the invoice’s payment from Events into New event', async () => {
+    await opened('read-only?state=ended');
+    fireEvent.click(screen.getByRole('button', { name: 'The payment is made' }));
+    fireEvent.click(screen.getByRole('link', { name: 'New event' }));
+    await waitFor(() => expect(nameField().value).toBe(''), FIRST_LOAD);
+
+    expect(document.querySelector('.ro-banner')).toBeNull();
+    expect(screen.getByText('paid')).toBeDefined();
+  });
+
+  it('shows the contract’s invoice Paid, with no banner, once it is settled', async () => {
+    kept.settle();
+    await opened('settings/plan-and-billing?state=invoices-contract-ended');
+
+    expect(
+      within(screen.getByText('SOI-2026-0152').closest('tr')!).getByText('Paid'),
+    ).toBeDefined();
+    expect(document.querySelector('.ro-banner')).toBeNull();
+  });
+
+  it('leaves the contract’s invoice Due once a plan is paid', async () => {
+    kept.paid();
+    await opened('settings/plan-and-billing?state=invoices-contract-ended');
+
+    expect(within(screen.getByText('SOI-2026-0152').closest('tr')!).getByText('Due')).toBeDefined();
+  });
+
+  it('is read-only again once the demo’s states are opened afresh', async () => {
+    await opened('read-only?state=ended');
+    fireEvent.click(screen.getByRole('button', { name: 'The payment is made' }));
+    expect(kept.active()).toBe(true);
+    fireEvent.click(screen.getByRole('link', { name: 'All the states' }));
+
+    expect(kept.active()).toBe(false);
   });
 
   it.each(['en', 'es', 'fr', 'pt'] as const)('has every word in %s', (lang) => {

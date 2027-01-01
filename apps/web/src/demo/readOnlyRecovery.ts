@@ -13,7 +13,6 @@ export interface Recovery {
   form: 'filled' | 'restored' | 'reloaded';
 }
 
-/** The organisation's two events: one live, which leaves Free room for another, and one draft. */
 export const ENDED_EVENTS: readonly EventKey[] = ['ireti', 'draft'];
 
 export const INVOICES_ID = 'invoices-and-payments';
@@ -26,7 +25,6 @@ const GUIDANCE: Record<LegalLang, string> = {
   pt: 'O acesso é reposto assim que o pagamento do novo plano for confirmado. A fatura do contrato Enterprise continua por pagar.',
 };
 
-/** Every word but the guidance is the product's own, so each language reads as the catalogue does. */
 export function recoveryWords(lang: LegalLang) {
   const t = i18next.getFixedT(lang);
 
@@ -75,10 +73,12 @@ export function typedOf(form: Recovery['form']): NewTyped {
 /** What the tab remembers between the demo's pages, in memory only. */
 let typed: NewTyped | null = null;
 let active = false;
+let settled = false;
 
 export const kept = {
   typed: () => typed,
   active: () => active,
+  settled: () => settled,
   keep: (form: NewTyped) => {
     typed = form;
   },
@@ -88,8 +88,14 @@ export const kept = {
   paid: () => {
     active = true;
   },
+  /** The contract's invoice is paid, so its row reads Paid too. A plan paid for leaves it Due. */
+  settle: () => {
+    active = true;
+    settled = true;
+  },
   forget: () => {
     typed = null;
     active = false;
+    settled = false;
   },
 };

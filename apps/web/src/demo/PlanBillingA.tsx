@@ -95,14 +95,17 @@ export function PlanBillingA({
   const w = A_WORDS[lang];
   const navigate = useNavigate();
   const locale = useMemo(() => formattingLocale(lang, navigator.language), [lang]);
-  const [base, setSample] = useState(() => sampleOf(state));
+  const ended = isEnded(state);
+  const [settled] = useState(() => ended && purchase == null && kept.settled());
+  const [base, setSample] = useState<Sample>(() =>
+    settled ? { ...sampleOf(state), standing: 'active' } : sampleOf(state),
+  );
   const [page, setPage] = useState(base.page);
   const [failed, setFailed] = useState<readonly CardKey[]>(base.failed);
   const [refreshing, setRefreshing] = useState(false);
   const [notOpened, setNotOpened] = useState(false);
   const [params] = useSearchParams();
   const { key: arrival } = useLocation();
-  const ended = isEnded(state);
   const copy = legalLang(params.get('lang') ?? '');
   const outstanding = usePurchase(purchase, copy);
   const sample: Sample =
@@ -427,6 +430,7 @@ export function PlanBillingA({
                 manages={manages}
                 tell={tell}
                 onTaxId={setTaxId}
+                settled={settled}
               />
             )}
           </>

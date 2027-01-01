@@ -361,6 +361,16 @@ const NONE: TiStart = {
   readsOnly: false,
 };
 
+/** The same page once every Due invoice is paid. */
+export function settledFrom(start: TiStart): TiStart {
+  return {
+    ...start,
+    invoices: start.invoices.map((one) =>
+      one.status === 'due' ? { ...one, status: 'paid' } : one,
+    ),
+  };
+}
+
 export function tiStartOf(state: TiState): TiStart {
   const added = { ...NONE, tax: ADDED };
   switch (state) {
