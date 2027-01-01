@@ -2376,6 +2376,15 @@ describe("A request one test leaves unanswered, in the next test's 20 s (sc-2811
 });
 
 describe("An event's page", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-10-13T12:00:00Z'));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("opens on its cover card: the name, Draft, its days in the event's zone and a tile for each (sc-30413)", async () => {
     signedIn();
     answering({ 'GET /api/events/ev_1': () => json({ event: event() }) });
