@@ -75,8 +75,7 @@
 }
 
 .mg-title {
-  flex: 1;
-  margin: 0;
+  margin: 0 auto 0 0;
   font: 700 26px/1.12 var(--fontFamily);
   letter-spacing: -0.02em;
 }
@@ -2113,8 +2112,9 @@
 }
 
 .mg :is(.mg-title, .am-heading):focus-visible {
-  border-radius: var(--radiusInset);
-  box-shadow: var(--deskRing);
+  border-radius: var(--radiusField);
+  outline: 2px solid var(--colorAccent);
+  outline-offset: 4px;
 }
 
 .mg .mg-bubble[tabindex='-1']:focus-visible {
