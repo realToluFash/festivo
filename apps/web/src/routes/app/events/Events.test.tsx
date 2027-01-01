@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterAll, afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import i18next from 'i18next';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import type { GuestMessageDetails } from '@soirely/api-client';
 import { connection, forgetEventsTab, resolvedInstant, serverClock } from '@soirely/domain';
@@ -2147,13 +2148,55 @@ describe("An event's Overview (sc-22103)", () => {
       'Venue to be confirmedVenue',
       'Funmi AdeyemiHosted by',
       'WeddingType',
-      expect.stringMatching(/^NGN · .+Currency$/u),
+      'Nigerian Naira (NGN)Currency',
     ]);
     expect(
       within(screen.getByRole('region', { name: 'Name and cover' }))
         .getAllByRole('button')
         .map((row) => spaced(row.textContent)),
     ).toEqual(['Adaeze and TundeEvent name', 'Default coverCover']);
+  });
+
+  it.each([
+    ['en', 'GBP', 'British Pound (GBP)'],
+    ['es', 'GBP', 'libra esterlina (GBP)'],
+    ['fr', 'NGN', 'naira nigérian (NGN)'],
+    ['pt', 'EUR', 'Euro (EUR)'],
+    ['fr', 'VED', 'Bolívar Soberano (VED)'],
+    ['en', 'QQQ', 'QQQ'],
+  ])('in %s, reads the currency %s as %s (sc-224793)', async (language, currency, label) => {
+    onTestFinished(async () => {
+      await i18next.changeLanguage('en');
+    });
+    await i18next.changeLanguage(language);
+    signedIn();
+    answering({ 'GET /api/events/ev_1': () => json({ event: event({ currency }) }) });
+    at('/app/events/ev_1');
+
+    const details = await screen.findByRole('region', { name: i18next.t('eventPage.details') });
+    const row = within(details)
+      .getAllByRole('button')
+      .find((one) => one.textContent?.endsWith(i18next.t('eventForm.currency')));
+
+    expect(spaced(row?.querySelector('.desk-row-name')?.textContent ?? null)).toBe(label);
+  });
+
+  it('keeps the saved currency and its label when its editor is cancelled (sc-224793)', async () => {
+    signedIn();
+    answering({ 'GET /api/events/ev_1': () => json({ event: event({ currency: 'GBP' }) }) });
+    at('/app/events/ev_1');
+    const details = await screen.findByRole('region', { name: 'Details' });
+
+    fireEvent.click(within(details).getByRole('button', { name: /Currency$/u }));
+    const [currency] = await within(details).findAllByRole('group', { name: 'Currency' });
+
+    expect(
+      within(currency!).getByRole<HTMLInputElement>('radio', { name: /British Pound/u }).checked,
+    ).toBe(true);
+    fireEvent.click(within(currency!).getByRole('button', { name: 'Cancel' }));
+
+    const row = await within(details).findByRole('button', { name: /Currency$/u });
+    expect(spaced(row.textContent)).toBe('British Pound (GBP)Currency');
   });
 
   it('reads Reply by as the day and the time replies close, in the event’s zone (sc-3780)', async () => {
