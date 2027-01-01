@@ -216,15 +216,12 @@ it('calls a row’s removal by its own words where it is given them', () => {
   expect(at('row.0.swipeRemove')?.getAttribute('aria-label')).toBe('Remove Nadia Bello’s guest');
 });
 
-it('gives the confirmation and the count lines of their own at the largest text', () => {
-  const inRow = (view: Element | null | undefined) => view?.getAttribute('data-in-row');
+it('gives Undo a line of its own at the largest text', () => {
   const removed = removedAt(THREE, 2, 'Chief Obi');
-  draw(removed, { heading: 'Companions', aside: '2 of 10' });
-  const head = () =>
-    [...host.querySelectorAll('div')].find((one) => one.textContent === 'Companions2 of 10');
-  expect([inRow(at('undo')), inRow(head())]).toEqual(['true', 'true']);
+  draw(removed);
+  expect(at('undo')?.getAttribute('data-in-row')).toBe('true');
   shell.stacked = true;
-  draw(removed, { heading: 'Companions', aside: '2 of 10' });
-  expect([inRow(at('undo')), inRow(head())]).toEqual(['false', 'false']);
+  draw(removed);
+  expect(at('undo')?.getAttribute('data-in-row')).toBe('false');
   shell.stacked = false;
 });

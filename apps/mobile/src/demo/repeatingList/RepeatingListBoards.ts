@@ -43,7 +43,7 @@ export const REPEATING_LIST_BOARDS: readonly RepeatingListBoard[] = [
   },
   {
     title: 'Companions · empty',
-    what: 'Add guest with no companions: None yet · 0 of 10 and Add a companion, which opens their own sheet with the name taking the keys; Done adds the row, Cancel adds nothing',
+    what: 'Add guest with no companions: the heading and Add a companion, which opens their own sheet with the name taking the keys; Done adds the row, Cancel adds nothing',
     href: '/demo/repeating-list?list=companions&state=empty',
   },
   {

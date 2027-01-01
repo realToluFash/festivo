@@ -15,6 +15,7 @@ import { useGuestForm } from '../addGuest/useGuestForm.ts';
 import { CompanionSheet } from '../addingGuests/AddingGuestsCompanion.tsx';
 import { NeedChips, chipsSaid } from '../addingGuests/AddingGuestsCompanions.tsx';
 import { FormAsk } from '../addingGuests/AddingGuestsFormAsk.tsx';
+import { FormHeading } from '../addingGuests/AddingGuestsFormParts.tsx';
 import { SpeechProvider, useSpeech } from '../addingGuests/AddingGuestsSpeech.tsx';
 import { useReturns } from '../addingGuests/useReturns.ts';
 import { Behind } from '../Behind.tsx';
@@ -82,12 +83,7 @@ function Companions({ state }: { state: ListState }) {
           }}
         >
           <RepeatingList
-            heading={t('guestList.companionsTitle')}
-            aside={
-              items.length === 0
-                ? t('guestList.noneYet', { most: MOST_COMPANIONS })
-                : t('guestList.ofMost', { n: items.length, most: MOST_COMPANIONS })
-            }
+            heading={<FormHeading glyph="users" title={t('guestList.companionsTitle')} />}
             draft={draft.companions}
             onDraft={(companions) => form.typed({ companions })}
             nameOf={(_one, at) => wordsAt(at).shown}
@@ -101,6 +97,7 @@ function Companions({ state }: { state: ListState }) {
             most={MOST_COMPANIONS}
             mostWords={t('guestList.mostCompanions', { most: MOST_COMPANIONS })}
             words={listWords(speechIn(language))}
+            fieldAt={0}
             centred
             lastRef={add}
             renderItem={(one, at) => {
@@ -152,7 +149,7 @@ function Companions({ state }: { state: ListState }) {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   person: {
-    minHeight: tokens.sizeHit,
+    minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
     gap: tokens.spaceLg,

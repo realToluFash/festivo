@@ -75,7 +75,18 @@ vi.mock('../coverEditor/CoverEditorKit.tsx', async () => (await drawn()).KIT);
 vi.mock('../DemoScreen.tsx', () => ({ NavBar: nothing }));
 vi.mock('../overviewStages/StageMarks.tsx', async () => (await drawn()).MARKS);
 vi.mock('../WholeLine.tsx', async () => (await drawn()).WHOLE_LINE);
-vi.mock('../writeToGuests/WriteParts.tsx', () => ({ Card: nothing, LinkButton: nothing }));
+vi.mock('../writeToGuests/WriteParts.tsx', async () => {
+  const { Pressable, View } = (await drawn()).REACT_NATIVE;
+
+  return {
+    Card: View,
+    LinkButton: ({ label, spoken, off: _off, ...rest }: Record<string, unknown>) => (
+      <Pressable {...rest} accessibilityLabel={String(spoken)}>
+        {String(label)}
+      </Pressable>
+    ),
+  };
+});
 
 let host: HTMLElement;
 let root: Root;
@@ -174,11 +185,10 @@ const typeName = (name: string) =>
 const inDraft = () => at('draft')?.textContent ?? '';
 
 it.each([
-  ['en', 'Companions', '3 of 10', 'Kunle Bello removed.', 'Companion removed.', 'Undo'],
+  ['en', 'Companions', 'Kunle Bello removed.', 'Companion removed.', 'Undo'],
   [
     'es',
     'Acompañantes',
-    '3 de 10',
     'Se ha quitado a Kunle Bello.',
     'Se ha quitado un acompañante.',
     'Deshacer',
@@ -186,19 +196,17 @@ it.each([
   [
     'fr',
     'Accompagnants',
-    '3 sur 10',
     'Vous avez retiré Kunle Bello.',
     'Vous avez retiré un accompagnant.',
     'Annuler',
   ],
-  ['pt', 'Acompanhantes', '3 de 10', 'Removeu Kunle Bello.', 'Removeu um acompanhante.', 'Anular'],
+  ['pt', 'Acompanhantes', 'Removeu Kunle Bello.', 'Removeu um acompanhante.', 'Anular'],
 ] as const)(
   'says Companions whole in %s, with no handle',
-  (language, heading, count, named, blank, undo) => {
+  (language, heading, named, blank, undo) => {
     draw('companions', 'many', language);
     const list = at('companions')?.textContent;
     expect(list).toContain(heading);
-    expect(list).toContain(count);
     expect(at('companions.row.0.handle')).toBeNull();
     press('companions.row.2.remove');
     expect(at('companions.undo')?.textContent).toBe(`${blank}${undo}`);

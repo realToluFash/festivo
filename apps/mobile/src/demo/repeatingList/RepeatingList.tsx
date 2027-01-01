@@ -60,7 +60,6 @@ export interface RepeatingListProps<T extends Keyed> {
   /** Before the heading: a card's icon tile. */
   lead?: ReactNode;
   help?: string;
-  aside?: string;
   draft: ListDraft<T>;
   onDraft: (next: ListDraft<T>) => void;
   nameOf: (item: T, at: number) => string;
@@ -106,7 +105,6 @@ export function RepeatingList<T extends Keyed>({
   heading,
   lead,
   help,
-  aside,
   draft,
   onDraft,
   nameOf,
@@ -137,7 +135,6 @@ export function RepeatingList<T extends Keyed>({
   const handles = onDragging != null && reorders(count);
   const stays = lastStays != null && count === 1;
   const removedName = draft.removed?.name ?? null;
-  const stacked = useStacked();
   const drawn = fieldAt != null;
   const Shell = drawn ? Card : View;
   const line = (words: string, style?: ViewStyle) => (
@@ -178,35 +175,11 @@ export function RepeatingList<T extends Keyed>({
         {typeof heading !== 'string' ? (
           heading
         ) : (
-          <View
-            style={[
-              styles.head,
-              lead != null && styles.headLed,
-              stacked && lead == null && styles.headStacked,
-            ]}
-          >
+          <View style={[styles.head, lead != null && styles.headLed]}>
             {lead}
-            <Wording
-              size={CARD_HEADING}
-              weight="bold"
-              accessible
-              heading
-              style={stacked && lead == null ? styles.whole : styles.grow}
-            >
+            <Wording size={CARD_HEADING} weight="bold" accessible heading style={styles.grow}>
               {heading}
             </Wording>
-            {aside != null && (
-              <Wording
-                size={tokens.typeSmall.size}
-                weight="medium"
-                ink={tokens.colorInkSecondary}
-                accessible
-                figures
-                style={stacked && styles.whole}
-              >
-                {aside}
-              </Wording>
-            )}
           </View>
         )}
         {help != null && line(help)}
@@ -486,7 +459,7 @@ function ListRow({
   useLayoutEffect(() => gestures.follow(now));
   const { across, down, aside } = gestures;
   const drawn = fieldAt != null;
-  const beside = drawn && { marginTop: fieldAt + (FIELD_HIGH - tokens.sizeHit) / 2 };
+  const beside = drawn && !centred && { marginTop: fieldAt + (FIELD_HIGH - tokens.sizeHit) / 2 };
   const swipes = Platform.OS === 'ios' && !stays && !off;
   const moves = movesOf(at, count);
   const duration = reduced ? 0 : tokens.motionFast;
@@ -730,7 +703,6 @@ const styles = StyleSheet.create({
   },
   head: { flexDirection: 'row', alignItems: 'baseline', gap: tokens.spaceSm },
   headLed: { alignItems: 'center' },
-  headStacked: { flexDirection: 'column', alignItems: 'flex-start', gap: tokens.spaceXxs },
   grow: { flex: 1, minWidth: 0 },
   whole: { alignSelf: 'stretch' },
   secondary: { color: tokens.colorInkSecondary },
