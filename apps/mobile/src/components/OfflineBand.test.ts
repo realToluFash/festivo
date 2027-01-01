@@ -21,6 +21,7 @@ import { useOfflineBand } from './OfflineBand.tsx';
 import {
   OfflineBandMeasure,
   useBandHold,
+  useOfflineBandMeasure,
   useOfflinePageAnchor,
   useOfflineRowsAnchor,
   useOfflineScrollInset,
@@ -474,18 +475,28 @@ it.each([
     const scrollProps = () => renderScrollView.mock.lastCall![0];
     const open = async () => {
       const root = createRoot(document.createElement('div'));
-      const measure = measureOfflineBand();
+      let measure!: ReturnType<typeof measureOfflineBand>;
+      function Frame({ expected, inset }: { expected: boolean; inset?: number }) {
+        const band = useOfflineBandMeasure(inset != null);
+        useEffect(() => {
+          measure = band;
+        }, [band]);
+        return createElement(
+          OfflineBandMeasure.Provider,
+          {
+            value: {
+              measure: band,
+              expected,
+              drawn: expected,
+              ...(inset != null && { inset }),
+            },
+          },
+          jsx(Page, { holdOfflineScroll: true, children: 'Leave' }),
+        );
+      }
       const turn = async (expected: boolean, inset?: number) => {
         await act(() =>
-          root.render(
-            createElement(
-              OfflineBandMeasure.Provider,
-              {
-                value: { measure, expected, drawn: expected, ...(inset != null && { inset }) },
-              },
-              jsx(Page, { holdOfflineScroll: true, children: 'Leave' }),
-            ),
-          ),
+          root.render(createElement(Frame, { expected, ...(inset != null && { inset }) })),
         );
         const { ref } = scrollProps() as { ref?: { current: unknown } };
         ref!.current = { scrollTo };
@@ -500,10 +511,13 @@ it.each([
             },
           } as Parameters<NonNullable<ScrollViewProps['onScroll']>>[0]);
         });
-      return { root, measure, turn, scroll };
+      const resize = (height: number) => act(() => measure.resize(height));
+      return { root, resize, turn, scroll };
     };
     const before = await open();
     const during = await open();
+    const twice = await open();
+    const cleared = await open();
 
     try {
       await before.turn(false);
@@ -512,7 +526,7 @@ it.each([
       await before.scroll(900);
       await before.turn(false);
       await before.turn(true);
-      await act(() => before.measure.resize(57));
+      await before.resize(57);
       expect(scrollTo).toHaveBeenLastCalledWith({ y: 957, animated: false });
 
       scrollTo.mockClear();
@@ -521,11 +535,40 @@ it.each([
       await during.turn(true, 57);
       await during.scroll(957);
       await during.turn(true);
-      await act(() => during.measure.resize(57));
+      await during.resize(57);
       expect(scrollTo).toHaveBeenLastCalledWith({ y: 957, animated: false });
+
+      for (const page of [twice, cleared]) {
+        await page.turn(false);
+        await page.scroll(900);
+        await page.turn(true);
+        await page.resize(57);
+        expect(scrollTo).toHaveBeenLastCalledWith({ y: 957, animated: false });
+        await page.scroll(957);
+        await page.turn(true, 0);
+        expect(scrollTo).toHaveBeenLastCalledWith({ y: 900, animated: false });
+        await page.turn(true, 57);
+        await page.scroll(957);
+      }
+
+      await twice.turn(true);
+      await twice.resize(57);
+      expect(scrollTo).toHaveBeenLastCalledWith({ y: 957, animated: false });
+      await twice.turn(false);
+      await twice.resize(0);
+      expect(scrollTo).toHaveBeenLastCalledWith({ y: 900, animated: false });
+
+      await cleared.turn(false, 0);
+      await cleared.scroll(900);
+      scrollTo.mockClear();
+      await cleared.turn(false);
+      await cleared.resize(0);
+      expect(scrollTo).not.toHaveBeenCalled();
     } finally {
       await act(() => before.root.unmount());
       await act(() => during.root.unmount());
+      await act(() => twice.root.unmount());
+      await act(() => cleared.root.unmount());
       renderScrollView.mockClear();
       nativeRecovery.available = false;
       Platform.OS = previousOS;

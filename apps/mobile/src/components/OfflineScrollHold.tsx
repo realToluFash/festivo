@@ -31,7 +31,7 @@ import {
   type BandTopHold,
   type ViewportClamp,
 } from './heldOffset.ts';
-import { type measureOfflineBand } from './measureOfflineBand.ts';
+import { measureOfflineBand } from './measureOfflineBand.ts';
 
 export const OfflineBandMeasure = createContext<{
   measure?: ReturnType<typeof measureOfflineBand>;
@@ -39,6 +39,17 @@ export const OfflineBandMeasure = createContext<{
   drawn: boolean;
   inset?: number;
 } | null>(null);
+
+export function useOfflineBandMeasure(anchored: boolean) {
+  const [measure] = useState(measureOfflineBand);
+
+  useLayoutEffect(() => {
+    // Anchored, the in-layout band slot is unmounted and reports no height of its own.
+    if (anchored) measure.resize(0);
+  }, [anchored, measure]);
+
+  return measure;
+}
 
 export function useOfflineScrollInset(drawn: boolean) {
   const [measured, setMeasured] = useState(0);
@@ -324,12 +335,17 @@ export function useBandHold(
     [hold, updateFloor],
   );
 
+  const anchored = frame?.inset != null;
   useLayoutEffect(() => {
-    if (measure == null) return;
+    if (measure == null) {
+      // The native anchor adds the band's height again, so this hold gives its own back.
+      if (anchored) onBandHeight(0);
+      return;
+    }
     heights.current.set('band', measure.height());
     updateFloor();
     return measure.subscribe(onBandHeight);
-  }, [measure, onBandHeight, updateFloor]);
+  }, [anchored, measure, onBandHeight, updateFloor]);
 
   useLayoutEffect(() => {
     // The iOS viewport can draw at its new origin before the empty slot emits onLayout.
