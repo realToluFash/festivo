@@ -646,9 +646,7 @@ export function answer(now: Now, guest: string, choice: string | null): Now {
       refused: null,
     });
 
-    return stillAsked(told, ask).length === 0 && Object.keys(ask.late).length === 0
-      ? changed({ ...told, ask: null })
-      : told;
+    return stillAsked(told, ask).length === 0 ? changed({ ...told, ask: null }) : told;
   }
   const floor = floorNow(now);
   const table = floor.courses

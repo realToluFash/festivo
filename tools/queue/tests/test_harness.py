@@ -37,7 +37,7 @@ class Refresh(unittest.TestCase):
         self.folder.cleanup()
 
     def runs(self, conclusion):
-        store.set_meta(self.db, "main_runs", [{"headSha": self.main, "conclusion": conclusion}])
+        store.set_meta(self.db, "main_history", [{"headSha": self.main, "conclusion": conclusion}])
 
     def test_a_stale_copy_on_a_green_main_is_replaced(self):
         self.runs("success")
@@ -78,7 +78,7 @@ class Refresh(unittest.TestCase):
     def test_a_cancelled_tip_takes_the_newest_green_commit_before_it(self):
         green = self.main
         tip = self.commit_harness("console.log('tip');\n")
-        store.set_meta(self.db, "main_runs", [{"headSha": tip, "conclusion": "cancelled"},
+        store.set_meta(self.db, "main_history", [{"headSha": tip, "conclusion": "cancelled"},
                                               {"headSha": green, "conclusion": "success"}])
         line = harness.refresh(self.db, self.path, tip)
         self.assertEqual(line, "Your QA harness (.qa/bin/qa-env.mjs) was updated to main at "
@@ -91,7 +91,7 @@ class Refresh(unittest.TestCase):
         aside = self.commit_harness("console.log('aside');\n")
         git(self.path, "checkout", "--quiet", "main")
         tip = self.commit_harness("console.log('tip');\n")
-        store.set_meta(self.db, "main_runs", [{"headSha": tip, "conclusion": "cancelled"},
+        store.set_meta(self.db, "main_history", [{"headSha": tip, "conclusion": "cancelled"},
                                               {"headSha": aside, "conclusion": "success"}])
         line = harness.refresh(self.db, self.path, tip)
         self.assertIn("was kept: main at", line)
@@ -101,7 +101,7 @@ class Refresh(unittest.TestCase):
         self.copy.write_text(MAIN_HARNESS)
         green = self.main
         tip = self.commit_harness("console.log('tip');\n")
-        store.set_meta(self.db, "main_runs", [{"headSha": tip, "conclusion": "cancelled"},
+        store.set_meta(self.db, "main_history", [{"headSha": tip, "conclusion": "cancelled"},
                                               {"headSha": green, "conclusion": "success"}])
         line = harness.refresh(self.db, self.path, tip)
         self.assertEqual(line, "Your QA harness (.qa/bin/qa-env.mjs) was kept: main at "

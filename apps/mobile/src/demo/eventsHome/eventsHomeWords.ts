@@ -168,7 +168,10 @@ export function nextWords(event: Listed, step: NextStep, now: Date, speech: Spee
 export function guideWords(step: Exclude<Step, NextStep>, speech: Speech) {
   const { t } = speech;
   if (step.kind === 'paused')
-    return { line: story('paused', speech), action: step.acts ? t('eventPause.resume') : null };
+    return {
+      line: story('paused', speech),
+      action: step.acts ? story('reviewPause', speech) : null,
+    };
   if (!step.ended)
     return {
       line: t('eventLive.guestsBlocked'),
@@ -238,11 +241,11 @@ export function countAsOfWords(at: number, event: Listed, now: Date, speech: Spe
 
 export function arrivedWords(
   figures: Exclude<Figures, { kind: 'replies' }>,
-  { t }: Speech,
+  speech: Speech,
 ): string {
   return figures.kind === 'arrived'
-    ? t('todayScreen.arrivedAlone', { count: figures.arrived })
-    : t('todayScreen.arrivedOf', { count: figures.arrived, expected: figures.coming });
+    ? story('checkedIn', speech, { count: figures.arrived })
+    : speech.t('todayScreen.arrivedOf', { count: figures.arrived, expected: figures.coming });
 }
 
 export const comingWords = (count: number, { t }: Speech) =>

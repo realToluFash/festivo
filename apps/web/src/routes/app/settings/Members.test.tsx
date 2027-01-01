@@ -798,7 +798,8 @@ describe('a person at a desk (sc-34200)', () => {
     ).toBeDefined();
     fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
 
-    expect(await page().findByText('Bisi Adeyemi is now Member.')).toBeDefined();
+    const said = await page().findByText('Bisi Adeyemi is now Member.');
+    await waitFor(() => expect(document.activeElement).toBe(said.parentElement));
     expect(sent.find((one) => one.line.startsWith('PATCH'))?.body).toMatchObject({
       roleId: 'role_5',
     });
@@ -845,8 +846,27 @@ describe('a person at a desk (sc-34200)', () => {
     expect(page().getByText(/^Their role is kept while they’re suspended\./)).toBeDefined();
     fireEvent.click(page().getByRole('button', { name: 'Restore access' }));
 
-    expect(await page().findByText('Bisi Adeyemi has access again, as Admin.')).toBeDefined();
+    const said = await page().findByText('Bisi Adeyemi has access again, as Admin.');
+    await waitFor(() => expect(document.activeElement).toBe(said.parentElement));
     expect(sent.some((one) => one.line.endsWith('/restore'))).toBe(true);
+  });
+
+  it('leaves one gap above Change role while the card has nothing to say (sc-225807)', async () => {
+    signedIn();
+    answering({
+      'GET /api/orgs/org_1/members': () => json(listWith(ACTIVE_BISI)),
+      'GET /api/orgs/org_1/roles': () => json(ROLES),
+    });
+    open();
+
+    await openPerson('Bisi Adeyemi');
+    const parts = stylesheet(import.meta.dirname, '../../../components/SettingsParts.css');
+    const empty = '.desk-card.is-person .desk-said-lines:empty';
+    const step = page().getByRole('button', { name: 'Change role' });
+
+    expect(step.previousElementSibling?.matches(empty)).toBe(true);
+    expect(cssRule('.desk-card-inner', parts)).toContain('gap: var(--spaceLg);');
+    expect(cssRule(empty, parts)).toContain('margin-top: calc(-1 * var(--spaceLg));');
   });
 
   it('wraps Remove’s whole label, its last letters held with the “…”, and leaves Suspend on one line', async () => {
@@ -2734,7 +2754,8 @@ describe('handing over a departing member’s events (sc-614)', () => {
     expect(ask.getByText('Restoring Bisi Adeyemi won’t give it back.')).toBeDefined();
     fireEvent.click(ask.getByRole('button', { name: 'Hand over' }));
 
-    expect(await page().findByText('Their 1 event is now led by you.')).toBeDefined();
+    const said = await page().findByText('Their 1 event is now led by you.');
+    await waitFor(() => expect(document.activeElement).toBe(said.parentElement));
     await waitFor(() =>
       expect(page().queryByRole('heading', { name: 'Leads 1 event' })).toBeNull(),
     );

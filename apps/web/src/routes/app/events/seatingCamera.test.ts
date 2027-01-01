@@ -1,8 +1,21 @@
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { CHOOSE_BOTTOM, fitOf, fitTop, intoView, planFitOf, useCamera } from './seatingCamera.ts';
-import { percentOf } from './seatingDraw.ts';
+import { cssRule, mediaBlock, stylesheet } from '../../../test-styles.ts';
+import {
+  ADD_STEP,
+  CHOOSE_BOTTOM,
+  ROOM_ADD_TOP,
+  WALL_UNDER,
+  fitAboveAdd,
+  fitOf,
+  fitTop,
+  intoView,
+  planFitOf,
+  roomAddAt,
+  useCamera,
+} from './seatingCamera.ts';
+import { CHAIRS_FROM_SCALE, SMALLEST_SCALE, percentOf } from './seatingDraw.ts';
 
 describe('the view following keyboard focus (sc-4007)', () => {
   it('slides by the least distance that shows a box whole and clear of the bars, and not at all when it shows', () => {
@@ -144,6 +157,91 @@ describe("the opening view keeps the room's caption clear of the select bar (sc-
 
     rerender({ bottom: null });
     expect(result.current.oy).toBeCloseTo(156);
+    window.localStorage.clear();
+  });
+});
+
+describe('the fitted room stands above Add to the room (sc-224520)', () => {
+  const hall = { w: 2400, l: 1800 };
+  const sheet = stylesheet(import.meta.dirname, 'seating.css');
+  const narrow = mediaBlock('(width <= 40rem)', sheet.slice(sheet.indexOf('sc-91971')));
+  const up = '.st-canvas.is-room-add-up';
+  const crowded = `${up}:has(> .st-add.is-crowded)`;
+  const px = (name: string, rule: string) =>
+    Number(new RegExp(`(?:^|[;{\\s])${name}: (\\d+)px;`, 'u').exec(rule)?.[1]);
+
+  it('takes the button’s top and the canvas’s gain from where the CSS puts them', () => {
+    const features = stylesheet(import.meta.dirname, 'roomFeatures.css');
+
+    expect(cssRule('.rf-add-pill', features)).toContain('height: var(--sizeHit);');
+    expect(ROOM_ADD_TOP).toEqual({
+      usual: px('bottom', cssRule('.rf-add', features)) + 44,
+      zoomDown: px('--stRoomAdd', cssRule(up, narrow)) + 44,
+      zoomUp: px('--stRoomAdd', cssRule(crowded, narrow)) + 44,
+    });
+    expect(ADD_STEP).toEqual({
+      zoomDown: px('--stAddStep', cssRule(up, narrow)),
+      zoomUp: px('--stAddStep', cssRule(crowded, narrow)),
+    });
+  });
+
+  it('moves the button, its menu and its name step up together, and the small map and keys above them', () => {
+    expect(cssRule(`${up} .rf-add`, narrow)).toContain('bottom: var(--stRoomAdd);');
+    expect(cssRule(`${up} :is(.rf-menu, .rf-name)`, narrow)).toContain(
+      'bottom: calc(var(--stRoomAdd) + 60px);',
+    );
+    expect(
+      cssRule('.st-main .st-canvas.is-plan.is-room-add-up :is(.st-minimap, .st-keys)', narrow),
+    ).toContain('bottom: calc(var(--stRoomAdd) + 56px);');
+  });
+
+  it.each([
+    [1280, 718, 720, 124, roomAddAt(false, false), 51],
+    [410, 378, 704, 276, roomAddAt(false, false), 29],
+    [375, 343, 760, 276, roomAddAt(true, false), 26],
+    [320, 288, 904, 382, roomAddAt(true, true), 25],
+  ])(
+    'at %i px, keeps the caption under the select bar and the room above the button',
+    (_, w, h, bar, add, percent) => {
+      const { s, oy } = fitAboveAdd(w, h - add.step, hall, fitTop(bar), add.top - add.step);
+
+      expect(percentOf(s)).toBe(percent);
+      expect(s).toBeGreaterThanOrEqual(SMALLEST_SCALE);
+      expect(oy - 22).toBeGreaterThanOrEqual(bar + 10 - 1e-9);
+      expect(oy + hall.l * s).toBeLessThanOrEqual(h - add.top + WALL_UNDER + 1e-9);
+    },
+  );
+
+  it('still draws the chairs at 1280 × 800', () => {
+    const { s } = fitAboveAdd(718, 720, hall, fitTop(CHOOSE_BOTTOM), ROOM_ADD_TOP.usual);
+
+    expect(s).toBeGreaterThanOrEqual(CHAIRS_FROM_SCALE);
+  });
+
+  it('starts a room too tall for it at 25% at the top, under its caption', () => {
+    const top = fitTop(276);
+    const { s, oy } = fitAboveAdd(343, 704, { w: 2400, l: 6000 }, top, 110);
+
+    expect(percentOf(s)).toBe(25);
+    expect(oy).toBe(top);
+  });
+
+  it('fits again above the button after a zoom, and by the room alone with no button', () => {
+    const size = { w: 343, h: 760 };
+    const add = roomAddAt(true, false);
+    const { result, rerender } = renderHook(
+      ({ at }: { at: typeof add | null }) => useCamera('sc-224520', hall, size, 276, at),
+      { initialProps: { at: add as typeof add | null } },
+    );
+    const opened = { s: result.current.s, oy: result.current.oy };
+
+    act(() => result.current.step(1));
+    expect(result.current.s).toBeGreaterThan(opened.s);
+    act(() => result.current.fitRoom());
+    expect({ s: result.current.s, oy: result.current.oy }).toEqual(opened);
+
+    rerender({ at: null });
+    expect(result.current.oy).toBe(planFitOf(343, 760, hall, fitTop(276)).oy);
     window.localStorage.clear();
   });
 });

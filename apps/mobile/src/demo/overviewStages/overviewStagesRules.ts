@@ -1070,8 +1070,8 @@ export function destinationOf(name: string | undefined): Destination | null {
 
 /** The page that says what the product opens, where no other demo shows these events with these numbers. Service during dinner has this wedding's own state in the Service demo. */
 export function hrefOf(to: Destination, service: string | null, event?: string): string {
-  if (to !== 'floor' || service == null) return `/demo/overview-stages-to?what=${to}`;
   const kept = event == null ? '' : `&event=${encodeURIComponent(event)}`;
+  if (to !== 'floor' || service == null) return `/demo/overview-stages-to?what=${to}${kept}`;
 
   return `/demo/service-room?state=${service}${kept}`;
 }
@@ -1087,8 +1087,8 @@ export function heardNeed(row: NeedRow): string {
   return row.to == null ? row.heard : `${row.heard} Opens ${DESTINATIONS[row.to].opens}.`;
 }
 
-export function opensSentence(to: Destination): string {
-  return `In the product, this opens ${DESTINATIONS[to].opens} for the same event.`;
+export function opensSentence(to: Destination, event = 'the same event'): string {
+  return `In the product, this opens ${DESTINATIONS[to].opens} for ${event}.`;
 }
 
 export function doorHref(door: Door, state: StageState, event: string | null = null): string {

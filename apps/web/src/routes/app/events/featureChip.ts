@@ -1,3 +1,5 @@
+import { visibleLength } from '@soirely/domain';
+
 import { textWidth } from '../../../textWidth.ts';
 
 export const CHIP_FONT = '600 12px "Instrument Sans", sans-serif';
@@ -6,7 +8,8 @@ export const CHIP_MOST = 160;
 export const CHIP_FLOOR = 64;
 export const CHIP_LINE = 18;
 export const CHIP_EDGE = 2;
-const WALL_GAP = 4;
+export const WALL_GAP = 4;
+const EXIT_H = 22;
 
 export type Measure = (text: string) => number;
 
@@ -112,5 +115,22 @@ export function chipLayout(
     h,
     cx: within(x, w, walls.x0, walls.x1),
     cy: within(y, h, walls.y0, walls.y1),
+  };
+}
+
+/** The Exit chip, one line with its picture, kept inside the walls. */
+export function exitChip(
+  words: string,
+  x: number,
+  y: number,
+  walls: Walls,
+): Omit<ChipLayout, 'lines'> {
+  const w = visibleLength(words) * 7.2 + 40;
+
+  return {
+    w,
+    h: EXIT_H,
+    cx: Math.min(Math.max(x, walls.x0 + w / 2 + WALL_GAP), walls.x1 - w / 2 - WALL_GAP),
+    cy: Math.min(Math.max(y, walls.y0 + EXIT_H / 2 + WALL_GAP), walls.y1 - EXIT_H / 2 - WALL_GAP),
   };
 }

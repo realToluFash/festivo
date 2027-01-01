@@ -103,6 +103,13 @@ describe('Assistant on the bare Overview of an event held from outside (sc-16946
     expect(dates).toMatch(/topUnderBand=\{bare && upright \? 18 : undefined\}/u);
   });
 
+  it('starts Back to event 16 under the tabs on that All dates upright, and nowhere else (sc-225326)', () => {
+    expect(dates).toMatch(
+      /contentStyle=\{\{ \.\.\.pushedBody\(kind\), \.\.\.\(bare && upright \? styles\.bareUpright : null\) \}\}/u,
+    );
+    expect(dates).toMatch(/bareUpright: \{ paddingTop: tokens\.spaceXl \}/u);
+  });
+
   it('opens the sheet on a phone and upright and the panel beside the pane on its side', () => {
     expect(screen).toMatch(/\{frame\}\s*<AssistantSheet \/>\s*<\/EventAssistant>/u);
     expect(appFrame).toMatch(/\{sideCard && <AssistantBeside \/>\}/u);

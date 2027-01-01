@@ -38,7 +38,7 @@ export function messagesWay(visit: Visit, told: Told, language: string): string 
 
   return drafts.length + messages.length > 0
     ? writeHref(id, null, language)
-    : hrefOf('messages', null);
+    : hrefOf('messages', null, id);
 }
 
 const GROUP_IDS = Object.keys(GROUPS) as (keyof typeof GROUPS)[];

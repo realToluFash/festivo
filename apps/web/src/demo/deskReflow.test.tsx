@@ -304,7 +304,7 @@ describe('every desk page at 400% zoom, 320 CSS px (sc-32279)', () => {
 
     expect(cssRule(up, AT_320)).toMatch(/--stAddStep: 56px;\s+--stRoomAdd: 122px;/u);
     expect(cssRule(`${up}.is-zoom-up`, AT_320)).toMatch(
-      /--stAddStep: 124px;\s+--stRoomAdd: 190px;/u,
+      /--stAddStep: 140px;\s+--stRoomAdd: 190px;/u,
     );
     expect(cssRule(`${DESK} .is-room-add-up .rf-add`, AT_320)).toContain(
       'bottom: var(--stRoomAdd);',

@@ -6,6 +6,7 @@ import {
   MAIN,
   SADE,
   WATER,
+  WEDDING,
   at,
   plateOf,
   request,
@@ -52,6 +53,7 @@ export type World =
 export type Reading = 'read' | 'opening' | 'failed' | 'noAccess';
 
 export interface Start {
+  event: string;
   now: Now;
   reading: Reading;
   /** Somebody else has the tray: said once, until the next step. */
@@ -233,6 +235,10 @@ const STATES = {
         answer(now, 'kunle', 'curry'),
       ),
     ),
+  'lead-chose-without': () =>
+    gone(
+      play(away('20:16'), askNow, leadChose('kunle', null), (now) => answer(now, 'kunle', 'curry')),
+    ),
   'last-answer': () =>
     gone(
       play(
@@ -252,6 +258,16 @@ const STATES = {
         (now) => answer(now, 'eleven-six', 'curry'),
         leadChose('remi', 'jollof'),
         (now) => answer(now, 'remi', null),
+      ),
+    ),
+  'last-answer-another': () =>
+    gone(
+      play(
+        away('20:16', tonight({ asksTwelve: true })),
+        askNow,
+        (now) => answer(now, 'kunle', 'jollof'),
+        (now) => answer(now, 'eleven-six', 'curry'),
+        leadChose('remi', 'jollof'),
       ),
     ),
   'run-out': () => gone(ranOut('20:16')),
@@ -362,7 +378,7 @@ export const stateKeyOf = (value: string | undefined): StateKey =>
 export function startOf(key: StateKey): Start {
   const start: Partial<Start> & { now: Now } = STATES[key]();
 
-  return { reading: 'read', lost: null, moved: null, turns: [], ...start };
+  return { event: WEDDING, reading: 'read', lost: null, moved: null, turns: [], ...start };
 }
 
 /** What the control offers once a state's own turns are done: what the floor could do to the screen as it is. */

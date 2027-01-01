@@ -65,7 +65,7 @@ function asLeft(event: ListEvent, seen: Seen | undefined): ListEvent {
 export interface AsLeft {
   events: readonly ListEvent[];
   list: FromList;
-  /** The events opened from the list offline and read again since, on their own pages. */
+  /** The events whose own pages have read them since the list last did. */
   read: readonly string[];
 }
 

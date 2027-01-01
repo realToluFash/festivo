@@ -72,6 +72,7 @@ vi.mock('react-i18next', () => {
   return { useTranslation: () => ({ t }) };
 });
 vi.mock('react-native', () => ({
+  AppState: { addEventListener: () => ({ remove: () => undefined }) },
   Linking: {},
   Platform: { OS: 'ios' },
   Pressable: ({ testID, onPress }: Drawn) => <button data-testid={testID} onClick={onPress} />,
@@ -98,7 +99,7 @@ vi.mock('expo-camera', () => ({
     device.scan = onBarcodeScanned;
     return null;
   },
-  useCameraPermissions: () => [{ status: 'granted', granted: true }, vi.fn()],
+  useCameraPermissions: () => [{ status: 'granted', granted: true }, vi.fn(), vi.fn()],
 }));
 vi.mock('../steps/StepScreen.tsx', () => ({ StepScreen: ({ children }: Drawn) => children }));
 vi.mock('./Events.tsx', () => ({

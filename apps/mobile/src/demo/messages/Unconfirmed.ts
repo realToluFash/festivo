@@ -60,7 +60,11 @@ const FOLLOW_UP_WORD: Record<Language, string> = {
 export function unconfirmedRow(status: Unconfirmed, followUp: boolean): string {
   const words = UNCONFIRMED_WORDS[status.language];
 
-  return followUp ? `${FOLLOW_UP_WORD[status.language]} · ${words}` : words;
+  return followUp ? followUpRowIn(status.language, words) : words;
+}
+
+export function followUpRowIn(language: Language, words: string): string {
+  return `${FOLLOW_UP_WORD[language]} · ${words}`;
 }
 
 export function unconfirmedOf(state: UnconfirmedState): Unconfirmed {

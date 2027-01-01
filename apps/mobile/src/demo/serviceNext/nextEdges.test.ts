@@ -46,6 +46,24 @@ describe('a request’s two buttons', () => {
     expect(long(970)).toBe('none');
   });
 
+  it('are not there once they would go under a notice that stays above their lines', () => {
+    const under = (offset: number, lines = 82) =>
+      sightOf({
+        card: { top: 500, tall: 217 },
+        lines,
+        row: { top: 69, tall: 50 },
+        offset,
+        tall: 600,
+        gap: 8,
+        above: 90,
+      });
+
+    expect(under(471)).toBe('whole');
+    expect(under(472)).toBe('none');
+    expect(under(879, 400 + 60)).toBe('whole');
+    expect(under(940, 400 + 60)).toBe('none');
+  });
+
   it('are there until the list has been measured', () => {
     expect(at(0, 0)).toBe('whole');
   });

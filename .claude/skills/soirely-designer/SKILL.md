@@ -122,16 +122,21 @@ truly need its full text again. Pick out the ones that need design:
 - a story in `Failed QA` whose report blames a screen against the artboards, which QA
   tags `[ux]`.
 
-**Two epics are not yours in an unattended run**: App presentation uplift (190493) and
-Soirely Guest app (221885). The owner's own design session draws them, and answers the
-`[ux]` comments and pull request findings on their stories. sq offers you nothing there, so
-draw, build, edit and answer nothing on them, whatever a comment elsewhere asks. The owner's
-session finds the comments waiting for it at the end of `sq ux queue`.
+**One epic is not yours in an unattended run**: Soirely guest app (221885), whose design
+goes to the owner. sq offers you nothing there, so draw, build, edit and answer nothing on
+it, whatever a comment elsewhere asks. The owner's session finds the comments waiting for it
+at the end of `sq ux queue`.
+
+**App presentation uplift (190493) came back to you on 1 Jan 2027**, drawn and part built by
+the owner's sessions. Read #225859 on sc-190521 before you touch it: it names the hand-back
+file, with what is approved, what is owed and the owner's standing words. Its boards are on
+[a canvas of their own](https://claude.ai/artifact/TZsunzEt2zjKe95MYGy7jQ), page `e190493`,
+which is also called Redesign 4. Revise them there: the canvas in section 6 is another one.
 
 **`Needs Design` is your queue.** The product manager moves a story there once its AC is
 settled and it needs a screen, and a developer sends one back when its demo is missing or
-lacks a state. Each story then goes through two reviews by the design lead, `[uxr]`
-(section 8):
+lacks a state. Each story then goes through two reviews (section 8), its drawing by the
+design lead, `[uxr]`, and its demo by the demo reviewer, `[demo]`:
 
 | State             | What you do                                                                            |
 | ----------------- | -------------------------------------------------------------------------------------- |
@@ -333,9 +338,9 @@ three ways. "Where they disagree" is where the AC wins — say so, and leave the
 A story drawn from the owner's list comes off it once its Design section links the
 artboard: `sq ux drawn sc-N`.
 
-## 8. Send it to the design lead
+## 8. Send it to be reviewed
 
-The design lead reviews from a folder on this machine, not from the canvas: it may run on
+The design lead, `[uxr]`, reviews from a folder on this machine, not from the canvas: it may run on
 Codex, which cannot open an artifact. What is not in the folder does not exist for it.
 
 1. Put the boards you drew in one folder, as published: each `*.dc.html`, the images it
@@ -362,12 +367,23 @@ Codex, which cannot open an artifact. What is not in the folder does not exist f
 
 5. Run the two commands it prints, the comment first, then the move.
 
-**For the demo**, once its pull request is open: capture every frame and state of the
-running demo as PNGs named `<layout>-<state>.png`, then the same command with
-`--stage implementation --captures <folder>`, and `--boards` too when they changed or were
-never reviewed. The tech lead reviews the code at the same time.
+**For the demo**, once its pull request is open: the demo reviewer, `[demo]`, runs it on
+simulators and in a browser, on another machine, from the commit you name. Capture every
+frame and state of the running demo as PNGs named `<layout>-<state>.png`, then the same
+command with `--stage implementation --captures <folder>`, and `--boards` too when they
+changed or were never reviewed. Its README owes a sixth heading:
 
-**The verdict** is the design lead's reply to your comment, and `sq ux next` prints it. It is
+- **Open it**: the pull request, then every route and state to open, with the full path after
+  `/demo`, what each one shows, and how to reach a state no link opens. A state that is not
+  listed is a state nobody tests.
+
+The command makes one file of what the reviewer needs, the boards included, and prints the
+comment that attaches it. Put the pull request and its pushed commit in that comment. The
+tech lead reviews the code at the same time. If a fix for the lead changes what a person sees
+or can press while the story is in `Demo Review`, say so to `[demo]` with the new commit. A
+demo passes above 9.90/10, with no Critical or High finding open (the owner, 1 Jan 2027).
+
+**The verdict** is the reviewer's reply to your comment, and `sq ux next` prints it. It is
 final for its stage. Answer findings by id. One you disagree with is argued once, in
 **Decide**, with evidence. A finding that would change what the product does is a `[pm]`
 question, and one about words is `[l10n]`'s.
@@ -381,7 +397,7 @@ question, and one about words is `[l10n]`'s.
 - **No AC.** A criterion that is wrong or missing is a `[pm]` comment on the story, per
   `role-comments`. A field you cannot find the source of is a `[dev]` one.
 - **Only the moves in section 2's table.** Never a verdict on your own work: `Design Passed`,
-  `Design Failed`, `Demo Passed` and `Demo Failed` are the design lead's. A story moves past
+  `Design Failed`, `Demo Passed` and `Demo Failed` are the reviewers'. A story moves past
   `Ready For Dev` when the product is built.
 - **Do not delete an artboard somebody signed off.** Supersede it, and say what changed and
   on what date, the way the existing Design sections do.

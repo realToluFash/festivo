@@ -79,6 +79,12 @@ vi.mock('react-native-safe-area-context', () => ({
 vi.mock('react-native-svg', () => ({ default: () => null, Circle: () => null, Path: () => null }));
 vi.mock('expo-router', () => ({ router: {}, useFocusEffect: () => undefined }));
 vi.mock('expo-localization', () => ({ getLocales: () => [{ languageTag: 'en-GB' }] }));
+vi.mock('../focusSettled.ts', () => ({
+  useFocusSettled:
+    ({ settled }: { settled: (view: unknown) => void }) =>
+    ({ target }: { target: unknown }) =>
+      setTimeout(() => settled(target), 160),
+}));
 vi.mock('../../components/Glyph.tsx', () => ({ Glyph: () => null }));
 vi.mock('../../components/ReadOut.tsx', () => ({ useReadOut: () => undefined }));
 vi.mock('../../components/Screen.tsx', () => ({ useWindowOrigin: () => 0 }));

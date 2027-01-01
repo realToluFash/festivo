@@ -16,6 +16,8 @@ export const at = (clock: string) => `2026-11-05T${clock}${clock.length === 5 ? 
 /** When the plantain the whole table waits for is done. */
 export const PLANTAIN_BY = at('20:26');
 
+export const WEDDING = 'Adaeze & Tunde’s wedding';
+
 export const CHIDI = { id: 'chidi', name: 'Chidi Okeke' } as const;
 export const IFEOMA = { id: 'ifeoma', name: 'Ifeoma Nduka' } as const;
 export const SADE = { id: 'sade', name: 'Sade Bankole' } as const;
@@ -222,6 +224,8 @@ export interface Tonight {
   requests?: readonly GuestRequestRead[];
   /** Table 12's guests, for a second tray. */
   twelve?: boolean;
+  /** Somebody at Table 12 is asked too. */
+  asksTwelve?: boolean;
   onSection?: boolean;
   /** Kunle waits for the floor lead's choice and is asked nothing. */
   leadChooses?: boolean;
@@ -231,7 +235,8 @@ export function tonight({
   nine = [HALIMA, MUSA, AISHA, TOBI],
   asks = true,
   requests = [WATER],
-  twelve = false,
+  asksTwelve = false,
+  twelve = asksTwelve,
   onSection = true,
   leadChooses = false,
 }: Tonight = {}): FloorRead {
@@ -249,13 +254,17 @@ export function tonight({
           readyIn: PREPARING.includes(key) ? 8 : null,
           station: { id: HOT.id, name: HOT.name },
           ...(key === 'suya' && !leadChooses
-            ? { asks: eleven.map((one) => asked(one.id, one.id === 'remi')) }
+            ? {
+                asks: [...eleven, ...(asksTwelve ? [FEMI] : [])].map((one) =>
+                  asked(one.id, one.id === 'remi'),
+                ),
+              }
             : {}),
         })),
         tables: [
           table(9, nine),
           ...(eleven.length > 0 ? [table(11, eleven)] : []),
-          ...(twelve ? [table(12, TWELVE)] : []),
+          ...(twelve ? [table(12, asksTwelve ? [...TWELVE, FEMI] : TWELVE)] : []),
           table(10, []),
         ],
         trays: [],
@@ -271,6 +280,13 @@ export function tonight({
   };
 }
 
+const FEMI: Seated = {
+  id: 'femi',
+  seat: 3,
+  name: 'Femi Martins',
+  dishes: ['suya', 'plantain'],
+  waits: true,
+};
 const TWELVE: readonly Seated[] = [
   { id: 'dayo', seat: 1, name: 'Dayo Martins', dishes: ['jollof'] },
   { id: 'ene', seat: 2, name: 'Ene Martins', dishes: ['curry'] },

@@ -247,7 +247,7 @@ import { SWITCHER_PAGES } from './switcher.ts';
 import { QUOTES_PAGES, forgetBudget } from './quotes.ts';
 import { BUDGET_PAGES } from './budgetPages.ts';
 import { DECIDE_PAGES } from './decide.ts';
-import { LONG_PAGES } from './longAmounts.ts';
+import { LONG_PAGES, TABLE_PAGES } from './longAmounts.ts';
 import { PAYERS_PAGES } from './payers.ts';
 import { PAYMENTS_PAGES } from './payments.ts';
 import { PLAN_PAGES } from './plan.ts';
@@ -937,6 +937,7 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
           <BoardPages pages={COSTS_PAGES} />
           <h3>Long amounts on Budget’s cards (sc-215667) · desktop, reflowed to 320 px</h3>
           <BoardPages pages={LONG_PAGES} />
+          <BoardPages pages={TABLE_PAGES} />
           <h3>Templates and calibration · desktop</h3>
           <BoardPages pages={TEMPLATES_PAGES} />
           <BoardPages pages={TEMPLATE_LIST_PAGES} />
