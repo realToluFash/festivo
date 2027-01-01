@@ -50,6 +50,7 @@ import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { type AreaBadge, EventFrame } from '../events/EventFrame.tsx';
 import { PinHost, PinProvider, useHoldsRow, usePinStore } from '../events/PanePin.tsx';
+import { WindowWide } from '../events/WindowWide.tsx';
 import type { Shown } from '../events/EventsModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
 import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
@@ -1349,7 +1350,7 @@ export function MessagesScreen({
           <Refusal said={notice} />
         ) : phonePage === false ? (
           <View style={styles.fill}>
-            {m.open == null && band}
+            {m.open == null && <WindowWide side={0}>{band}</WindowWide>}
             <PhoneList list={list} onNew={onNew} closed={closed} readOnly={reading} />
           </View>
         ) : (
