@@ -216,6 +216,7 @@ function ReadOnlyPage({
             <NewEventForm
               state={arrived ? null : 'whole'}
               gate={{
+                organisation: ORGANISATION,
                 typed: given ?? (arrived ? typedFor(null) : typedOf(recovery.form)),
                 refuses: refuses(status),
                 onRefused: () => setOpen('createEvent'),

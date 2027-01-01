@@ -95,15 +95,27 @@ describe('read-only after Enterprise ends (sc-222725)', () => {
     },
   );
 
-  it('closes on Back to the form with the values kept and Create event focused', async () => {
+  it('names the organisation in the currency hint as the rest of the page does', async () => {
     await opened('read-only?state=endedCreate');
-    fireEvent.click(within(refusal()).getByRole('button', { name: 'Back to the form' }));
 
-    expect(nameField().value).toBe('Adaeze & Tunde’s wedding');
-    await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Create event' })),
-    );
+    expect(screen.getByText(/Filled in from Ìrè Events/)).toBeDefined();
+    expect(document.body.textContent).not.toContain('Ire Events');
   });
+
+  it.each(['Back to the form', 'Escape'])(
+    'closes on %s with the values kept and Create event focused',
+    async (way) => {
+      await opened('read-only?state=endedCreate');
+      if (way === 'Escape') fireEvent.keyDown(refusal(), { key: 'Escape' });
+      else fireEvent.click(within(refusal()).getByRole('button', { name: way }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+      expect(nameField().value).toBe('Adaeze & Tunde’s wedding');
+      await waitFor(() =>
+        expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Create event' })),
+      );
+    },
+  );
 
   it.each(['banner', 'refusal'])(
     'leaves by the %s without asking, and gives the form back on Back',
