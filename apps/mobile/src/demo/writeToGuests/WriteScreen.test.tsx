@@ -465,7 +465,7 @@ describe('a schedule whose reply is lost (sc-219202)', () => {
     waits(CHECK_MS);
 
     expect(find('state')?.textContent).toBe('scheduled 0');
-    expect(seen.heard).toEqual(['Scheduled for Sat, Oct 31 at 10:00.']);
+    expect(seen.heard).toEqual(['Scheduled for Sat 31 Oct at 10:00.']);
   });
 
   it('keeps waiting where a board holds the reply', () => {
