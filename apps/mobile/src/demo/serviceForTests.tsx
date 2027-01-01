@@ -1,4 +1,11 @@
-import { type ReactElement, type ReactNode, act, useEffect, useImperativeHandle } from 'react';
+import {
+  type Ref,
+  type ReactElement,
+  type ReactNode,
+  act,
+  useEffect,
+  useImperativeHandle,
+} from 'react';
 import { type Root, createRoot } from 'react-dom/client';
 import { vi } from 'vitest';
 
@@ -88,15 +95,19 @@ export const guestListParts = {
 
 interface Notice {
   title: string;
+  aloud?: string;
+  place?: Ref<unknown>;
   line?: string;
   fix?: { label: string; onPress: () => void; off?: boolean; testID: string };
   testID: string;
 }
 export const guestPageParts = {
-  NoticeCard: ({ title, line, fix, testID }: Notice) => (
+  NoticeCard: ({ title, aloud = title, line, fix, place, testID }: Notice) => (
     <View testID={testID}>
-      <Text>{title}</Text>
-      {line != null && <Text>{line}</Text>}
+      <View ref={place} accessibilityLabel={line == null ? aloud : `${aloud}. ${line}`}>
+        <Text>{title}</Text>
+        {line != null && <Text>{line}</Text>}
+      </View>
       {fix != null && (
         <Pressable
           style={{ height: 40 }}

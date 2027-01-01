@@ -147,12 +147,9 @@ function DishFirst({ lines }: { lines: readonly First[] }) {
   const words = storyWords(speech);
   const big = useIPad();
   const mark = useMarkSize(17);
-  const said = lines
-    .map(({ plate, items }) => [plate.plateId, ...items.map((item) => item.key)].join())
-    .join('|');
 
   return (
-    <KeptRoom as={said} style={lines.length > 0 && styles.room}>
+    <KeptRoom style={lines.length > 0 && styles.room}>
       {lines.length > 0 && (
         <View style={styles.first} testID="station.dishFirst">
           <View style={styles.firstHead}>

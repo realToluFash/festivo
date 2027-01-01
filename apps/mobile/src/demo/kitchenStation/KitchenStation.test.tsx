@@ -219,11 +219,12 @@ it('leaves the trays alone as Not sent opens and closes beside them', () => {
 });
 
 describe('a dish that runs out elsewhere while its times are open', () => {
-  it('takes the focus that was on them to its card', () => {
+  it('takes the focus that was on them to its notice', () => {
     show('runs-out-elsewhere');
     turn();
 
-    expect(on.focus.at(-1)).toMatch(/^Fried plantain/);
+    expect(on.focus).toEqual([there('station.note').firstElementChild?.ariaLabel]);
+    expect(on.focus.at(-1)).toMatch(/Tariq/);
   });
 
   it('leaves the focus where it is once another dish is worked on', () => {
@@ -357,6 +358,37 @@ describe('a press', () => {
     press('station.available.plantain');
     expect(there(card('plantain')).textContent).toContain('5 to dish');
   });
+});
+
+describe('an Undo with no connection', () => {
+  it('is counted as waiting, said so, and there once the connection is back', () => {
+    show('undo');
+    turn();
+    press('station.undo.jollof');
+
+    expect(there('station.offline').textContent).toContain('1 tap waiting');
+    expect(there(card('jollof')).textContent).toContain('Waiting to send');
+    expect(on.said.at(-1)).toMatch(/^Undone\b.*Waiting to send/);
+    turn();
+    expect(there(card('jollof')).textContent).not.toContain('Preparing ·');
+    expect(find('station.notSent')).toBeNull();
+    expect(find('station.undo.jollof')).toBeNull();
+  });
+
+  it('says it came too late, in the dish and in the box', () => {
+    show('undo-late');
+
+    for (const where of [card('jollof'), 'station.notSent'])
+      expect(there(where).textContent).toContain('Too late to undo: 2 minutes had passed.');
+  });
+});
+
+it('has not started until a course is fired, and is up to date from then', () => {
+  show('not-started');
+  expect(there('station.fresh').ariaLabel).toBe('Not started yet');
+  turn();
+
+  expect(there('station.fresh').ariaLabel).toMatch(/^Connected/);
 });
 
 it('says each tray that arrives once, and none of those there as it opens', () => {
