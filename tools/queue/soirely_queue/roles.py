@@ -9,8 +9,10 @@ TRANSLATION_QUEUE = ["To Do", "Ready For Dev", "Failed Code Review", "In Progres
 # A developer's queue, rework first: findings, then a failed test, then its own build, then
 # a new story. Passed Code Review is not queued: the pull request's pass wakes the merge.
 BUILD_QUEUE = ["Failed Code Review", "Failed QA", "In Progress", "Ready For Dev"]
-# The designer's drawing and its demo, each reviewed by the design lead before the next step.
+# The designer's drawing is reviewed by the design lead and its demo by the demo reviewer, each
+# before the next step.
 DESIGN_REVIEW, DEMO_REVIEW, DEMO_PASSED = "Design Review", "Demo Review", "Demo Passed"
+REVIEWED_IN = {"uxr": DESIGN_REVIEW, "demo": DEMO_REVIEW}
 IN_DESIGN = ("In Design", DESIGN_REVIEW, "Design Failed", "Design Passed",
              "In Demo", DEMO_REVIEW, "Demo Failed", DEMO_PASSED)
 # The designer's own queue, what came back from review first. Demo Passed is not in it: sq
@@ -98,8 +100,11 @@ ROLES = {
            "filter": not_translation, "heartbeat": 120, "sweeps": True, "sweepOverdue": 240},
     # The design lead reads each round from a folder of images, not the board, so it is not
     # `background` and may run on Codex.
-    "uxr": {"skill": "soirely-design-lead", "queue": [DEMO_REVIEW, DESIGN_REVIEW],
+    "uxr": {"skill": "soirely-design-lead", "queue": [DESIGN_REVIEW],
             "filter": not_translation, "heartbeat": 30},
+    # The demo reviewer runs the demo itself: a bundler, a web server and a simulator's driver.
+    "demo": {"skill": "soirely-demo-reviewer", "queue": [DEMO_REVIEW],
+             "filter": not_translation, "heartbeat": 30, "memoryMax": "8G"},
     # `background`: the worker runs as `claude --bg`, which has the Artifact tool the design
     # is read with.
     **{role: {"skill": "soirely-developer", "queue": BUILD_QUEUE,
@@ -227,9 +232,9 @@ DESIGN_BRANCH = "ux/"
 DEMO = ("apps/mobile/src/demo/", "apps/mobile/app/demo/", "apps/web/src/demo/")
 
 
-# The epics the owner's own design session draws: App presentation uplift and Soirely Guest
-# app. Nothing on their stories wakes ux, whose drawings there duplicated the owner's.
-OWNER_DRAWS = (190493, 221885)
+# The epics whose design goes to the owner and never to ux: Soirely guest app. Nothing on
+# their stories wakes ux, which drew the same screens twice when it did.
+OWNER_DRAWS = (221885,)
 
 
 def owner_draws(story):
@@ -286,7 +291,7 @@ MAY = {
     "note": EVERYONE,
     "permission-ask": EVERYONE,
     "claim": DEVS + TESTERS,
-    "move": DEVS + TESTERS + LINGUISTS + ("lead", "pm", "ux", "uxr", "ops"),
+    "move": DEVS + TESTERS + LINGUISTS + ("lead", "pm", "ux", "uxr", "demo", "ops"),
     "label": DEVS + TESTERS + LINGUISTS + ("pm", "cd", "ops"),
     "edit": LINGUISTS + ("pm", "ux", "cd", "bm", "legal", "mkt"),
     "new-story": DEVS + LINGUISTS + ("pm", "cd", "ops"),
@@ -336,8 +341,8 @@ MOVES = {
            "In Demo": ("Design Passed", "Demo Failed", "Needs Design"),
            DEMO_REVIEW: ("In Demo",), "Ready For Dev": ("Design Passed", DEMO_PASSED),
            WAITING: ("Needs Design", "In Design", "Design Failed", "In Demo", "Demo Failed")},
-    "uxr": {"Design Passed": (DESIGN_REVIEW,), "Design Failed": (DESIGN_REVIEW,),
-            DEMO_PASSED: (DEMO_REVIEW,), "Demo Failed": (DEMO_REVIEW,)},
+    "uxr": {"Design Passed": (DESIGN_REVIEW,), "Design Failed": (DESIGN_REVIEW,)},
+    "demo": {DEMO_PASSED: (DEMO_REVIEW,), "Demo Failed": (DEMO_REVIEW,)},
     "qa": {"In QA": ("Ready For QA", "In QA"), "Passsed QA": ("In QA",),
            "Failed QA": ("In QA",)},
     # From review too: a developer's pull request on the ticket can leave it there.

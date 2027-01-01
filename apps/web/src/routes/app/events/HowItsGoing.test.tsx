@@ -148,12 +148,51 @@ describe('How it’s going (sc-34107)', () => {
   it('lists the sections in the API’s order, nobody on it first, with each waiter’s line', () => {
     show();
 
-    expect(screen.getByText('Section C · Nobody on it')).toBeTruthy();
+    expect(screen.getByText('Section C')).toBeTruthy();
     expect(screen.getByText('Nobody on it', { selector: '.hg-chip' })).toBeTruthy();
     expect(screen.getAllByText('C', { selector: '.hg-tile' })).toHaveLength(1);
     expect(screen.getByText('Section A · 2 people')).toBeTruthy();
     expect(screen.getByText('1 left each')).toBeTruthy();
     expect(screen.getByText('Kunle Ajayi · Table 9 · 2 plates · Checked')).toBeTruthy();
+    expect(screen.getByText('Bisi Lawal · No tray')).toBeTruthy();
+  });
+
+  it('leaves out a section’s counts while nobody is due there, and keeps its name, people and order (sc-223966)', () => {
+    const [c, a] = going().sections;
+    const words = () =>
+      [...document.querySelectorAll('.hg-section')].map((row) => [
+        row.querySelector('.hg-title')?.textContent,
+        row.querySelector('.hg-meta')?.textContent ?? null,
+        row.querySelector('.hg-left')?.textContent ?? null,
+      ]);
+    const showing = (sections: HowItsGoingRead['sections']) => {
+      read.now = { ...going(), sections };
+
+      return <HowItsGoing eventId="e1" online onGoToTable={vi.fn()} onChoose={vi.fn()} />;
+    };
+    const quiet = { due: 0, served: 0, toServe: 0, behind: false };
+
+    const { rerender } = render(
+      showing([
+        { ...c!, due: 8, served: 0 },
+        { ...a!, due: 8, served: 8, leftEach: 0 },
+      ]),
+    );
+    expect(words()).toEqual([
+      ['Section CNobody on itBehind', '0 of 8', null],
+      ['Section A · 2 people', '8 of 8', '0 left each'],
+    ]);
+
+    rerender(
+      showing([
+        { ...c!, ...quiet },
+        { ...a!, ...quiet, leftEach: 0 },
+      ]),
+    );
+    expect(words()).toEqual([
+      ['Section CNobody on it', null, null],
+      ['Section A · 2 people', null, null],
+    ]);
     expect(screen.getByText('Bisi Lawal · No tray')).toBeTruthy();
   });
 

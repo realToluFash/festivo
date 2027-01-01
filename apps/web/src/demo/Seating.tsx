@@ -53,7 +53,6 @@ import {
   freedFrom,
   freedParty,
   fitOf,
-  ROOM_ADD_TOP,
   fitTop,
   focusReach,
   free,
@@ -108,6 +107,7 @@ import { SeatingPanel, ShapeTile } from './SeatingPanel.tsx';
 import { PaperPage, PrintPanel } from './SeatingPrint.tsx';
 import { type Box, type Handle, type Look, MiniMap, RoomDrawing } from './SeatingRoom.tsx';
 import { type Pointed, featureNames, ghostAt, landingIn } from './placingClear.ts';
+import { ADD_STEP, ROOM_ADD_TOP } from '../routes/app/events/seatingCamera.ts';
 import { floatBoxes, useTools } from '../routes/app/events/seatingTools.ts';
 import { ListView, TablesView } from './SeatingViews.tsx';
 import {
@@ -156,8 +156,6 @@ const DEFAULT_SIZE = { w: 718, h: 719 };
 const FLOAT_MARGINS = 3 * 12;
 /** Saved, Undo, Redo and Print on one row are 52 px tall, and the zoom bar 48; taller is two rows. */
 const ONE_ROW = 60;
-/** What the room gains at the foot when Add to the room stands above the zoom bar (deskReflow.css, --stAddStep). */
-const ADD_STEP = { zoomDown: 56, zoomUp: 140 } as const;
 
 /** Seating at a desk in A · The room (page e31, Seating-A-Desk-1 to -4): the room is the page, the panel at its right. */
 export function SeatingPage() {

@@ -13,7 +13,7 @@ SOURCE = "scripts/qa-env.mjs"
 def last_green(db, path, main):
     """The newest commit of main's last runs that CI passed, or None. main's runs are cancelled
     as the next merge lands, so its tip is often unpassed while an earlier commit is green."""
-    for run in store.get_meta(db, "main_runs") or []:
+    for run in store.get_meta(db, "main_history") or []:
         sha = run.get("headSha")
         if not sha or sha == main or not update.green(db, sha):
             continue

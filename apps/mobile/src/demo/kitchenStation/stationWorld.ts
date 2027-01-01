@@ -226,6 +226,7 @@ export const leadChooses = (now: Now, dish: Dish): Now =>
 export const leadMoves = (now: Now, to: string, aswell: boolean): Now =>
   settled({
     ...now,
+    assigned: aswell ? [...now.assigned, to] : [to],
     stations: aswell ? [...now.stations, to] : [to],
     order: aswell ? now.order : [],
     choosing: null,

@@ -180,10 +180,10 @@ function PeopleLine({ people, station }: { people: readonly string[]; station: s
   );
 }
 
-function useStations(you: string) {
+function useStations({ you, assigned }: Now) {
   const { t } = useSpeech();
 
-  return stationsFor(you).stations.map(({ id, name, people }) => ({
+  return stationsFor(you, assigned).stations.map(({ id, name, people }) => ({
     id,
     name,
     people: people.map((one) => (one.you ? t('station.you', { name: one.name }) : one.name)),
@@ -202,9 +202,9 @@ function useStations(you: string) {
 export function StationsSheet({ now, acts }: Props) {
   const { t } = useSpeech();
   const press = usePress();
-  const stations = useStations(now.you);
+  const stations = useStations(now);
   const stacked = useStacked();
-  const { event } = stationsFor(now.you);
+  const { event } = stationsFor(now.you, now.assigned);
 
   return (
     <StationSheet
@@ -250,7 +250,7 @@ export function StationsSheet({ now, acts }: Props) {
 }
 
 /** Somebody on no station by the roster, with none opened on this device, is asked which. */
-export function PickStation({ you, onOpen }: { you: string; onOpen: (id: string) => void }) {
+export function PickStation({ now, onOpen }: { now: Now; onOpen: (id: string) => void }) {
   const { t } = useSpeech();
   const press = usePress();
   const side = useMarkSize(32);
@@ -258,7 +258,7 @@ export function PickStation({ you, onOpen }: { you: string; onOpen: (id: string)
 
   return (
     <View style={styles.picks}>
-      {useStations(you).map(({ id, name, people, said }) => (
+      {useStations(now).map(({ id, name, people, said }) => (
         <Pressable
           key={id}
           onPress={() => press(() => onOpen(id))}

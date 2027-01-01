@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import type { StationItemLine } from '../../kit/kitchenStation.ts';
@@ -12,6 +13,7 @@ import { usePress } from '../serviceNext/PressZone.tsx';
 import { Wording } from '../WholeLine.tsx';
 import { useSpeech } from '../writeToGuests/WriteSpeech.tsx';
 import { Guarded } from './HeldList.tsx';
+import { KeptRoom } from './KeptRoom.tsx';
 import { ButtonRow, NamedCard } from './NamedCard.tsx';
 import type { StationActs } from './stationActs.ts';
 import { type Dish, nameOfDish } from './stationEvening.ts';
@@ -24,6 +26,8 @@ export const partOfDish = (dish: string) => `dish.${dish}`;
 interface Props {
   now: Now;
   line: StationItemLine;
+  /** The dish last pressed. */
+  worked: string | null;
   acts: StationActs;
 }
 
@@ -43,7 +47,7 @@ function changesOf(now: Now, { item, runOut }: StationItemLine, dish: Dish): str
   ].join('|');
 }
 
-export function DishCard({ now, line, acts }: Props) {
+export function DishCard({ now, line, worked, acts }: Props) {
   const dish = line.key as Dish;
 
   return (
@@ -60,7 +64,7 @@ export function DishCard({ now, line, acts }: Props) {
         ) : line.runOut != null ? (
           <HasRunOut {...{ line, dish, acts }} />
         ) : (
-          <Marks {...{ now, line, dish, acts }} />
+          <Marks {...{ now, line, dish, worked, acts }} />
         )}
         {now.notes[dish] != null && !isLinked(now, dish) && (
           <Told
@@ -150,7 +154,7 @@ function State(props: { now: Now; line: StationItemLine; dish: Dish }) {
 
 const etaKey = (eta: Eta) => (eta == null ? 'none' : String(eta));
 
-function Marks({ now, line, dish, acts }: Props & { dish: Dish }) {
+function Marks({ now, line, dish, worked, acts }: Props & { dish: Dish }) {
   const speech = useSpeech();
   const { t } = speech;
   const item = dishName(speech, line);
@@ -173,9 +177,11 @@ function Marks({ now, line, dish, acts }: Props & { dish: Dish }) {
           {...(late ? { ink: BOARD.colorReplyMaybeInk, weight: 'semibold' } : {})}
         />
       )}
-      {now.kept.some((one) => one.dish === dish) && (
-        <StatePillLine word={t('service.waitingToSend')} />
-      )}
+      <Waiting
+        waits={now.kept.some((one) => one.dish === dish)}
+        online={now.held == null}
+        {...{ dish, worked }}
+      />
       <ButtonRow name="switch">
         <Switch
           options={[
@@ -280,11 +286,33 @@ function Marks({ now, line, dish, acts }: Props & { dish: Dish }) {
   );
 }
 
-const StatePillLine = ({ word }: { word: string }) => (
-  <View style={styles.start} {...heardOnly()} accessibilityLabel={word}>
-    <StatePill word={word} glyph="clock" />
-  </View>
-);
+interface WaitingProps {
+  waits: boolean;
+  dish: Dish;
+  worked: string | null;
+  online: boolean;
+}
+
+/** Once the connection has sent what waited, its line's room stays until another dish is pressed, or Run out… would come up to where a time was. */
+function Waiting({ waits, dish, worked, online }: WaitingProps) {
+  const word = useSpeech().t('service.waitingToSend');
+  const [was, setWas] = useState({ waits, worked, room: waits });
+  const sameHand = worked === was.worked || worked === dish;
+  const room = waits || (was.waits ? online : was.room && sameHand);
+  if (was.waits !== waits || was.worked !== worked || was.room !== room)
+    setWas({ waits, worked, room });
+  if (!room) return null;
+
+  return (
+    <KeptRoom>
+      {waits && (
+        <View style={styles.start} {...heardOnly()} accessibilityLabel={word}>
+          <StatePill word={word} glyph="clock" />
+        </View>
+      )}
+    </KeptRoom>
+  );
+}
 
 function HasRunOut({ line, dish, acts }: { line: StationItemLine; dish: Dish; acts: StationActs }) {
   const speech = useSpeech();
@@ -311,11 +339,12 @@ function TurnedDown({ now, dish, acts }: { now: Now; dish: Dish; acts: StationAc
   const speech = useSpeech();
   const words = storyWords(speech);
   const refused = now.box.find((one) => one.dish === dish);
+  const stacked = useStacked();
   if (refused == null) return null;
 
   return (
     <>
-      <View style={styles.refused}>
+      <View style={[styles.refused, stacked && styles.refusedStacked]}>
         <Words size={14} line={1.35} weight="medium" figures accessible>
           {refusalLine(speech, now, refused)}
         </Words>
@@ -408,4 +437,5 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     backgroundColor: BOARD.colorReplyMaybeFill,
   },
+  refusedStacked: { paddingHorizontal: 8 },
 });

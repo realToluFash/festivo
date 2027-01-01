@@ -17,7 +17,10 @@ import { hiddenBehind } from './layerHooks.ts';
 
 const NO_HEADER = { hidden: true } as const;
 
-interface Inertable {
+interface InBrowser {
+  ownerDocument: { activeElement: InBrowser | null };
+  contains: (one: InBrowser | null) => boolean;
+  focus: (how: { preventScroll: boolean }) => void;
   toggleAttribute: (name: 'inert', on: boolean) => void;
 }
 
@@ -25,10 +28,14 @@ interface Inertable {
 export function Behind({ covered, children, ...rest }: ViewProps & { covered: boolean }) {
   const watched = useFocusBack(covered);
   const own = useRef<ViewInstance>(null);
+  const opener = useRef<InBrowser | null>(null);
   useLayoutEffect(() => {
-    if (Platform.OS !== 'web') return;
-    const page = own.current as unknown as Inertable | null;
-    page?.toggleAttribute('inert', covered);
+    const page = own.current as unknown as InBrowser | null;
+    if (Platform.OS !== 'web' || page == null) return;
+    const { activeElement } = page.ownerDocument;
+    if (covered) opener.current = page.contains(activeElement) ? activeElement : null;
+    page.toggleAttribute('inert', covered);
+    if (!covered) opener.current?.focus({ preventScroll: true });
   }, [covered]);
   if (Platform.OS !== 'android') {
     return (

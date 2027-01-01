@@ -2,6 +2,7 @@ import { type ColleagueRing, type SeatingTable } from '@soirely/api-client';
 import { type FloorBox } from '@soirely/domain';
 import { describe, expect, it } from 'vitest';
 
+import { NAME_LINE } from './seatingCaption.ts';
 import { AT_100 } from './seatingDraw.ts';
 import { type FloorItem } from './seatingItems.ts';
 import {
@@ -189,6 +190,17 @@ describe('the Floor plan places every stack in reading order (sc-146691)', () =>
         stackPlaces(chair.places, BOTTOM_LEFT),
       );
     }
+  });
+
+  it('takes both lines of a single seat’s name broken at the canvas’s edge (sc-224520)', () => {
+    const seat = { kind: 'seat', one: { id: 's1', xCm: 180, yCm: 600 } } as FloorItem;
+    const whole = nameBox(seat, 'By the door', 0.125, -6, 0, false)!;
+    const broken = nameBox(seat, 'By the door', 0.125, -6, 0, false, 288)!;
+
+    expect(whole.x0).toBeLessThan(0);
+    expect(broken.x0).toBe(4);
+    expect(broken.y0).toBe(whole.y0);
+    expect(broken.y1).toBe(whole.y1 + NAME_LINE);
   });
 
   it('rings every colleague on the table itself below 50%, where no chair is drawn', () => {

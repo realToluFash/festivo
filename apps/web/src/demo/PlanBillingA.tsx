@@ -1,7 +1,7 @@
 import { formatLongDate, formattingLocale } from '@soirely/domain';
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 
 import { Glyph } from '../components/Glyph.tsx';
 import {
@@ -22,6 +22,7 @@ import { BA_WORDS, baStartOf, orgOf, paidFor } from './billingAccount.ts';
 import type { Talk } from './ComparePlans.tsx';
 import { COMPARE_WORDS, answerTalk, moveClockOf, renewsOn, sentWhen } from './comparePlans.ts';
 import { DemoBell } from './DemoBell.tsx';
+import { legalLang } from './legal.ts';
 import { MessageRates } from './MessageRates.tsx';
 import {
   ORG_COUNTRY,
@@ -42,6 +43,7 @@ import {
   type Row,
   type Rule,
   type Sample,
+  isEnded,
   periodRange,
   riseLines,
   rowsOf,
@@ -50,7 +52,9 @@ import {
 import { PlanChange } from './PlanChange.tsx';
 import type { PlanChangeStart } from './planChange.ts';
 import { BillingBanner } from './ReadOnly.tsx';
-import { RW, SAMPLE, dayOf, readOnlyOn } from './readOnly.ts';
+import { ORGANISATION, RW, SAMPLE, dayOf, readOnlyOn } from './readOnly.ts';
+import { kept, recoveryWords } from './readOnlyRecovery.ts';
+import { RecoveryLinks } from './RecoveryLinks.tsx';
 import { TaxInvoices } from './TaxInvoices.tsx';
 import { tiStartOf, tiStateOf } from './taxInvoices.ts';
 import '../routes/app/settings/planAndBilling.css';
@@ -77,11 +81,18 @@ export function PlanBillingA({
   const w = A_WORDS[lang];
   const navigate = useNavigate();
   const locale = useMemo(() => formattingLocale(lang, navigator.language), [lang]);
-  const [sample, setSample] = useState(() => sampleOf(state));
+  const ended = isEnded(state);
+  const [settled] = useState(() => ended && kept.settled());
+  const [sample, setSample] = useState<Sample>(() =>
+    ended && kept.active() ? { ...sampleOf(state), standing: 'active' } : sampleOf(state),
+  );
   const [page, setPage] = useState(sample.page);
   const [failed, setFailed] = useState<readonly CardKey[]>(sample.failed);
   const [refreshing, setRefreshing] = useState(false);
   const [notOpened, setNotOpened] = useState(false);
+  const [params] = useSearchParams();
+  const { key: arrival } = useLocation();
+  const copy = legalLang(params.get('lang') ?? '');
   const usageHead = useRef<HTMLHeadingElement>(null);
   const timer = useRef<number | undefined>(undefined);
   const manages = reader === 'owner';
@@ -139,12 +150,15 @@ export function PlanBillingA({
   );
 
   return (
-    <div className="desk-page">
+    <div className={ended ? 'desk-page ro-ended' : 'desk-page'}>
       <div className="desk-column pb">
         {banner != null && (
           <BillingBanner
-            words={banner}
-            update={manages}
+            words={ended ? recoveryWords(copy).banner : banner}
+            update={manages && !ended}
+            recovery={
+              ended && manages && <RecoveryLinks look="banner" sold={sample.sold} lang={copy} />
+            }
             leaving={false}
             onUpdate={() => tell('Opens the payment provider’s hosted page (sc-3933).')}
           />
@@ -158,6 +172,18 @@ export function PlanBillingA({
             </>
           )}
         </p>
+
+        {ended && (
+          <div className="bl-demo-only">
+            <p>In the demo only: New event, opened again from here or by the browser’s Back.</p>
+            <Link
+              className="desk-text"
+              to={`/demo/read-only?state=${sample.sold ? 'endedCreate' : 'endedCreateNotSold'}`}
+            >
+              Open New event again
+            </Link>
+          </div>
+        )}
 
         {page === 'loading' && <Bones />}
         {page === 'loading' && sample.page === 'loading' && (
@@ -191,6 +217,21 @@ export function PlanBillingA({
                 locale={locale}
                 manages={manages}
                 tell={tell}
+                {...(ended && {
+                  meter: {
+                    liveEvents: sample.usage.liveEvents,
+                    overPeople: 0,
+                    seats: sample.usage.seats,
+                    settings: [],
+                  },
+                  called: ORGANISATION,
+                  comparing: params.get('plans') === 'compare' ? arrival : null,
+                  bought: kept.bought(),
+                  onPaid: (plan) => {
+                    kept.paid(plan);
+                    setSample((was) => ({ ...was, standing: 'active' }));
+                  },
+                })}
               />
             ) : (
               <PlanCard
@@ -346,6 +387,7 @@ export function PlanBillingA({
                 manages={manages}
                 tell={tell}
                 onTaxId={setTaxId}
+                settled={settled}
               />
             )}
           </>
