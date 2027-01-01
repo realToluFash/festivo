@@ -108,6 +108,26 @@ export function useAddRowAndSeat(ctx: PlanApi): {
   };
 }
 
+const SPAN_PAST_TAB = 5;
+
+/** Below 50%, where a row's seats aren't drawn, the floor they will take, to scale. Its near end shows past the badge, which stays 24 px wide. */
+function RowSpan({ row, s, cx, cy }: { row: SeatingRow; s: number; cx: number; cy: number }) {
+  const [ex, ey] = rowExtent(row);
+  const left = Math.min(-ex * s, rowTabAt(row)[0] * s - 12 - SPAN_PAST_TAB);
+
+  return (
+    <rect
+      className="st-row-span"
+      transform={`translate(${f(cx)} ${f(cy)}) rotate(${row.rotation})`}
+      x={f(left)}
+      y={f(-ey * s)}
+      width={f(ex * s - left)}
+      height={f(2 * ey * s)}
+      rx="3"
+    />
+  );
+}
+
 /** A row at s px per cm, as the demo draws it: its label in a tab past seat 1, then its seats, numbered once near. */
 export function RowDrawing({
   plan,
@@ -120,6 +140,7 @@ export function RowDrawing({
   outside,
   picking = false,
   tinted = false,
+  preview = false,
   onChoose,
   onChair,
   onChairSpace,
@@ -135,6 +156,8 @@ export function RowDrawing({
   outside: boolean;
   picking?: boolean;
   tinted?: boolean;
+  /** Only drawn: no button, no focus stop. */
+  preview?: boolean;
   onChoose: () => void;
   onChair: (seat: number) => void;
   onChairSpace?: (seat: number, repeat: boolean) => void;
@@ -197,7 +220,7 @@ export function RowDrawing({
             square={false}
             label={near ? chairLabel(state, guest, chair.seat) : undefined}
           />
-          {(chosen || picking || pointer) && (!picking || seatsOn(state)) && (
+          {!preview && (chosen || picking || pointer) && (!picking || seatsOn(state)) && (
             <circle
               className={pointer ? 'st-chair-hit' : 'st-chair-hit is-keys'}
               role="button"
@@ -249,23 +272,26 @@ export function RowDrawing({
   return (
     <g
       className={itemClass(plan, row)}
-      role="button"
-      tabIndex={0}
-      aria-label={chosenBy(
-        sayChosen(t),
-        currentLocale(),
-        namedWithNotes(
-          t,
-          section == null ? said : t('seating.inSection', { name: said, section: section.name }),
-          broken,
+      {...(!preview && {
+        role: 'button',
+        tabIndex: 0,
+        'aria-label': chosenBy(
+          sayChosen(t),
+          currentLocale(),
+          namedWithNotes(
+            t,
+            section == null ? said : t('seating.inSection', { name: said, section: section.name }),
+            broken,
+          ),
+          rings,
         ),
-        rings,
-      )}
-      aria-pressed={lit}
-      data-row={row.id}
-      onClick={onChoose}
-      onKeyDown={onKeys(onChoose)}
+        'aria-pressed': lit,
+        'data-row': row.id,
+        onClick: onChoose,
+        onKeyDown: onKeys(onChoose),
+      })}
     >
+      {preview && s < CHAIRS_FROM_SCALE && <RowSpan row={row} s={s} cx={cx} cy={cy} />}
       {(lit || tinted) && box(10, 'st-lit')}
       <g transform={`translate(${f(cx)} ${f(cy)}) rotate(${row.rotation})`}>
         <rect
@@ -343,6 +369,7 @@ export function SingleSeatDrawing({
   oy,
   chosen,
   outside,
+  preview = false,
   onChoose,
 }: {
   plan: SeatingPlan;
@@ -352,6 +379,8 @@ export function SingleSeatDrawing({
   oy: number;
   chosen: boolean;
   outside: boolean;
+  /** Only drawn: no button, no focus stop. */
+  preview?: boolean;
   onChoose: () => void;
 }) {
   const { t } = useTranslation();
@@ -371,22 +400,24 @@ export function SingleSeatDrawing({
   return (
     <g
       className={itemClass(plan, seat)}
-      role="button"
-      tabIndex={0}
-      aria-label={chosenBy(
-        sayChosen(t),
-        currentLocale(),
-        namedWithNotes(
-          t,
-          section == null ? said : t('seating.inSection', { name: said, section: section.name }),
-          broken,
+      {...(!preview && {
+        role: 'button',
+        tabIndex: 0,
+        'aria-label': chosenBy(
+          sayChosen(t),
+          currentLocale(),
+          namedWithNotes(
+            t,
+            section == null ? said : t('seating.inSection', { name: said, section: section.name }),
+            broken,
+          ),
+          rings,
         ),
-        rings,
-      )}
-      aria-pressed={chosen}
-      data-seat={seat.id}
-      onClick={onChoose}
-      onKeyDown={onKeys(onChoose)}
+        'aria-pressed': chosen,
+        'data-seat': seat.id,
+        onClick: onChoose,
+        onKeyDown: onKeys(onChoose),
+      })}
     >
       {chosen && <circle className="st-lit" cx={f(cx)} cy={f(cy)} r={f(r + 10)} />}
       <circle className="st-hit" cx={f(cx)} cy={f(cy)} r={f(Math.max(r, 22))} />

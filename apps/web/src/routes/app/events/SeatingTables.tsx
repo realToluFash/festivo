@@ -394,6 +394,7 @@ export function TableDrawing({
   outside,
   picking = false,
   tinted = false,
+  preview = false,
   onChoose,
   onChair,
   onChairSpace,
@@ -409,6 +410,8 @@ export function TableDrawing({
   outside: boolean;
   picking?: boolean;
   tinted?: boolean;
+  /** Only drawn: no button, no focus stop. */
+  preview?: boolean;
   onChoose: () => void;
   onChair: (seat: number) => void;
   onChairSpace?: (seat: number, repeat: boolean) => void;
@@ -528,7 +531,7 @@ export function TableDrawing({
             space={table.wheelchairSpaces.includes(chair.seat)}
             proposed={proposed != null}
           />
-          {(chosen || picking || pointer) && (!picking || seatsOn(state)) && (
+          {!preview && (chosen || picking || pointer) && (!picking || seatsOn(state)) && (
             <circle
               className={pointer ? 'st-chair-hit' : 'st-chair-hit is-keys'}
               role="button"
@@ -597,26 +600,28 @@ export function TableDrawing({
   return (
     <g
       className={section == null ? 'st-item is-none' : `st-item is-${section.colour}`}
-      role="button"
-      tabIndex={0}
-      aria-label={chosenBy(
-        sayChosen(t),
-        currentLocale(),
-        namedWithNotes(
-          t,
-          section == null ? name : t('seating.inSection', { name, section: section.name }),
-          broken,
+      {...(!preview && {
+        role: 'button',
+        tabIndex: 0,
+        'aria-label': chosenBy(
+          sayChosen(t),
+          currentLocale(),
+          namedWithNotes(
+            t,
+            section == null ? name : t('seating.inSection', { name, section: section.name }),
+            broken,
+          ),
+          rings,
         ),
-        rings,
-      )}
-      aria-pressed={lit}
-      data-table={table.id}
-      onClick={onChoose}
-      onKeyDown={(event: KeyboardEvent) => {
-        if (event.target !== event.currentTarget || event.key !== 'Enter') return;
-        event.preventDefault();
-        onChoose();
-      }}
+        'aria-pressed': lit,
+        'data-table': table.id,
+        onClick: onChoose,
+        onKeyDown: (event: KeyboardEvent) => {
+          if (event.target !== event.currentTarget || event.key !== 'Enter') return;
+          event.preventDefault();
+          onChoose();
+        },
+      })}
     >
       {(lit || tinted) && box(10, 'st-lit', 'lit')}
       {round ? (

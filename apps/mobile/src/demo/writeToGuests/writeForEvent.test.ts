@@ -138,9 +138,9 @@ describe('a reminder, in the event’s own message box (sc-190522)', () => {
     });
     const left = (flow: typeof written) => ({ ...visit, letters: { [WEDDING]: shut(flow) } });
 
-    expect(messagesWay(visit, told, 'en')).toBe(hrefOf('messages', null));
+    expect(messagesWay(visit, told, 'en')).toBe(hrefOf('messages', null, WEDDING));
     expect(messagesWay(left(flowIn(visit, WEDDING, NOT_REPLIED)), told, 'en')).toBe(
-      hrefOf('messages', null),
+      hrefOf('messages', null, WEDDING),
     );
     expect(messagesWay(left(written), told, 'es')).toBe(writeHref(WEDDING, null, 'es'));
   });

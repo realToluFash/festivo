@@ -25,7 +25,7 @@ const conversation = read('Conversation.tsx');
 
 describe('a phone on its side with the keys up keeps the focused field and a whole Send (sc-199878, dev2 #200590)', () => {
   it('scrolls the bar away with the page, so all the room above the keys is the composer’s', () => {
-    expect(phone).toContain('const barScrolls = whole || sideways;');
+    expect(phone).toContain('const barScrolls = whole || sideways || checkAtLargeText;');
     expect(phone).toContain('{!barScrolls && bar}');
     expect(phone).toContain('{barScrolls && bar}');
   });
@@ -164,7 +164,8 @@ describe('a sent message on a phone on its side keeps Write a follow-up in reach
     expect(phone).toMatch(
       /const miniOnPage =\s+!keysUp && parts\.mini === true && phoneOnItsSide\(\{ phone: true, width, height \}\);/u,
     );
-    expect(phone).toMatch(/const barScrolls = whole \|\| sideways;/u);
+    expect(phone).toMatch(/const barScrolls = whole \|\| sideways \|\| checkAtLargeText;/u);
+    expect(phone).toContain('const checkAtLargeText = checking && fontScale >= HEAD_SCROLLS_FROM;');
   });
 
   it('settles again as Write a follow-up opens the composer, wherever the page was dragged', () => {

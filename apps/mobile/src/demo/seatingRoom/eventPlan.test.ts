@@ -193,7 +193,7 @@ describe('a change saved in Seating (sc-190524)', () => {
     expect([figureIn(without), waitingIn(without)]).toEqual(['48', 48]);
     expect(pageOf(without, SEATED)).toBe('Not seated yet');
     expect(figureIn(gone)).toBeUndefined();
-    expect(wayTo('seating', toldIn(gone))).toBe(hrefOf('seating', null));
+    expect(wayTo('seating', toldIn(gone))).toBe(hrefOf('seating', null, ID));
     expect([eventFloor(gone, ID), seatIn(gone, ID, SEATED)]).toEqual([null, null]);
   });
 });
@@ -252,7 +252,8 @@ describe('a change to the guest list (sc-190524)', () => {
 
 describe('who can open it, and for which event (sc-190524)', () => {
   const opens = (state: StageState) =>
-    wayTo('seating', TOLD[state]) !== hrefOf('seating', TOLD[state].serviceDemo);
+    wayTo('seating', TOLD[state]) !==
+    hrefOf('seating', TOLD[state].serviceDemo, TOLD[state].event.id);
 
   it('is the wedding while it is planned, and every other stage and event keeps the notice', () => {
     expect(STAGE_STATES.filter(opens)).toEqual([
@@ -267,7 +268,7 @@ describe('who can open it, and for which event (sc-190524)', () => {
     for (const state of STAGE_STATES)
       expect(eventFloor(begun(state), eventOf(state)) != null, state).toBe(opens(state));
     for (const { told } of listedIn(begun('day')))
-      expect(wayTo('seating', told)).toBe(hrefOf('seating', null));
+      expect(wayTo('seating', told)).toBe(hrefOf('seating', null, told.event.id));
   });
 
   it('is only looked at by a reader who cannot edit the event', () => {
@@ -288,7 +289,7 @@ describe('who can open it, and for which event (sc-190524)', () => {
     const told = { ...seen.told, reader: { ...seen.told.reader, seating: false } };
 
     expect(eventFloor({ ...OPEN, events: { [ID]: { ...seen, told } } }, ID)).toBeNull();
-    expect(wayTo('seating', told)).toBe(hrefOf('seating', null));
+    expect(wayTo('seating', told)).toBe(hrefOf('seating', null, ID));
   });
 
   it('cues only the access needs the guests’ own pages have', () => {

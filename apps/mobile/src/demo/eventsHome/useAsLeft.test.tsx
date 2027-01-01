@@ -18,6 +18,7 @@ import {
   startVisit,
   visitNow,
 } from '../overviewStages/overviewStagesVisit.ts';
+import type { Read } from './eventsHomeReads.ts';
 import { homeOf, repliesOf, totalsOf } from './eventsHomeRules.ts';
 import type { ListEvent } from './eventsHomeSample.ts';
 import { startOf } from './eventsHomeStates.ts';
@@ -221,6 +222,24 @@ it('says when an event it opened offline has been read again', () => {
 
   keepVisit(backOnline(visitNow(), 'evt-wed-4'));
   comesBack();
+  expect(left.read).toEqual(['evt-wed-4']);
+});
+
+it('says so at once of an event opened with a connection, where the list’s own read of it is old (EL-05)', () => {
+  act(() => root.render(<Page events={LISTED} />));
+  const now = new Date('2026-11-05T19:14:00Z');
+  const [event] = homeOf([listed('evt-wed-4')], now, 'en-GB').upcoming;
+  const open = (people: Read) => {
+    openListed(
+      left.list,
+      seenOf(event!, { now, reads: { ...reads, people: { 'evt-wed-4': people } }, can }),
+    );
+    comesBack();
+  };
+  open({ kind: 'fresh' });
+  expect(left.read).toEqual([]);
+  open({ kind: 'kept', at: now.getTime() - 240_000 });
+
   expect(left.read).toEqual(['evt-wed-4']);
 });
 

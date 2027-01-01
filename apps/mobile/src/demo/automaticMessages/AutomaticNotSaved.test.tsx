@@ -125,6 +125,7 @@ vi.mock('react-native-svg', () => ({ default: () => null, Circle: () => null }))
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0 }),
 }));
+vi.mock('../focusSettled.ts', () => ({ useFocusSettled: () => () => undefined }));
 vi.mock('../../components/Screen.tsx', async () => ({
   SETTLED_MS: 0,
   ScreenScroll: (await import('react')).createContext(null),

@@ -1930,6 +1930,16 @@ export const SCHEDULE_PAGES: readonly { name: string; states: readonly DemoLink[
     })),
   },
   {
+    name: 'From 1061 to 1100, the planning day’s five rows need no sideways scroll (sc-225354)',
+    states: [
+      link('narrow'),
+      ...(['es-ES', 'fr-FR', 'pt-BR'] as const).map((locale) => ({
+        to: scheduleAt('narrow', `locale=${locale}`),
+        name: `${STATES.narrow().name}, in ${locale}`,
+      })),
+    ],
+  },
+  {
     name: 'From 1023 to 1060, the running night’s five rows stay inside the card (sc-224983)',
     states: [
       link('narrowNight'),

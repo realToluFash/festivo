@@ -24,7 +24,9 @@ export const FLOOR_STEPS: Record<RoomUnits, { grid: number; key: number; bigKey:
   us: { grid: 6 * CM_PER_INCH, key: 3 * CM_PER_INCH, bigKey: 12 * CM_PER_INCH },
 };
 
-function turned([x, y]: [number, number], degrees: number): [number, number] {
+type Corner = readonly [number, number];
+
+function turned([x, y]: Corner, degrees: number): [number, number] {
   const a = (degrees * Math.PI) / 180;
 
   return [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];
@@ -84,56 +86,91 @@ export function keyStep(units: RoomUnits, big: boolean): number {
   return big ? FLOOR_STEPS[units].bigKey : FLOOR_STEPS[units].key;
 }
 
-function corners(item: Footprint): [number, number][] {
-  const [ex, ey] = item.half;
-
-  return (
-    [
-      [-ex, -ey],
-      [ex, -ey],
-      [ex, ey],
-      [-ex, ey],
-    ] as [number, number][]
-  ).map((corner) => {
-    const [x, y] = turned(corner, item.rotation);
-
-    return [item.xCm + x, item.yCm + y];
-  });
+export interface Outline {
+  circle?: { at: Corner; r: number };
+  corners: readonly Corner[];
+  axes: readonly Corner[];
 }
 
-function spread(points: readonly [number, number][], axis: [number, number]): [number, number] {
-  const values = points.map(([x, y]) => x * axis[0] + y * axis[1]);
+export function outlineOf({ xCm, yCm, rotation, round, half: [ex, ey] }: Footprint): Outline {
+  if (round) return { circle: { at: [xCm, yCm], r: ex }, corners: [], axes: [] };
 
-  return [Math.min(...values), Math.max(...values)];
+  return {
+    corners: (
+      [
+        [-ex, -ey],
+        [ex, -ey],
+        [ex, ey],
+        [-ex, ey],
+      ] as Corner[]
+    ).map((corner): Corner => {
+      const [x, y] = turned(corner, rotation);
+
+      return [xCm + x, yCm + y];
+    }),
+    axes: [turned([1, 0], rotation), turned([0, 1], rotation)],
+  };
+}
+
+/** An outline worked out with its item at 0, 0, moved to a spot. */
+export function outlineAt(origin: Outline, x: number, y: number): Outline {
+  return {
+    ...origin,
+    ...(origin.circle && { circle: { ...origin.circle, at: [x, y] } }),
+    corners: origin.corners.map(([cx, cy]): Corner => [x + cx, y + cy]),
+  };
+}
+
+function project(points: readonly Corner[], axis: Corner): [number, number] {
+  let low = Infinity;
+  let high = -Infinity;
+
+  for (const [x, y] of points) {
+    const value = x * axis[0] + y * axis[1];
+
+    if (value < low) low = value;
+    if (value > high) high = value;
+  }
+  return [low, high];
+}
+
+function distanceTo(corners: readonly Corner[], [px, py]: Corner): number {
+  let inside = true;
+  let nearest = Infinity;
+
+  corners.forEach(([x, y], index) => {
+    const [nx, ny] = corners[(index + 1) % corners.length]!;
+    const [dx, dy] = [nx - x, ny - y];
+    const [ox, oy] = [px - x, py - y];
+    const along = Math.max(0, Math.min(1, (ox * dx + oy * dy) / (dx * dx + dy * dy)));
+
+    if (dx * oy - dy * ox < 0) inside = false;
+    nearest = Math.min(nearest, Math.hypot(ox - along * dx, oy - along * dy));
+  });
+  return inside ? 0 : nearest;
 }
 
 /** Two items whose chairs cross by more than a centimetre: circle against circle, circle against a turned box, or two turned boxes by their axes. */
-export function overlapping(a: Footprint, b: Footprint): boolean {
+export function outlinesOverlap(a: Outline, b: Outline): boolean {
   const gap = 1;
 
-  if (a.round && b.round)
-    return Math.hypot(a.xCm - b.xCm, a.yCm - b.yCm) < a.half[0] + b.half[0] - gap;
-  if (a.round !== b.round) {
-    const circle = a.round ? a : b;
-    const box = a.round ? b : a;
-    const [ex, ey] = box.half;
-    const [lx, ly] = turned([circle.xCm - box.xCm, circle.yCm - box.yCm], -box.rotation);
-    const nx = Math.max(-ex, Math.min(ex, lx));
-    const ny = Math.max(-ey, Math.min(ey, ly));
+  if (a.circle != null && b.circle != null) {
+    const [ax, ay] = a.circle.at;
+    const [bx, by] = b.circle.at;
 
-    return Math.hypot(lx - nx, ly - ny) < circle.half[0] - gap;
+    return Math.hypot(ax - bx, ay - by) < a.circle.r + b.circle.r - gap;
   }
-  const pa = corners(a);
-  const pb = corners(b);
-  const axes = [a.rotation, b.rotation].flatMap((rotation) => [
-    turned([1, 0], rotation),
-    turned([0, 1], rotation),
-  ]);
+  if (a.circle != null) return distanceTo(b.corners, a.circle.at) < a.circle.r - gap;
+  if (b.circle != null) return distanceTo(a.corners, b.circle.at) < b.circle.r - gap;
 
-  return axes.every((axis) => {
-    const [a0, a1] = spread(pa, axis);
-    const [b0, b1] = spread(pb, axis);
+  return [...a.axes, ...b.axes].every((axis) => {
+    const [a0, a1] = project(a.corners, axis);
+    const [b0, b1] = project(b.corners, axis);
 
     return a1 - gap > b0 && b1 - gap > a0;
   });
+}
+
+export function overlapping(a: Footprint, b: Footprint): boolean {
+  return outlinesOverlap(outlineOf(a), outlineOf(b));
 }

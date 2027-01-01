@@ -1013,14 +1013,14 @@ describe('Long rows inside the card from 721 to 1022 px (sc-221811)', () => {
   });
 });
 
-describe('Five French rows inside the card from 1023 to 1060 px (sc-224581)', () => {
+describe('Five French rows inside the card from 1023 to 1100 px (sc-224581, sc-225354)', () => {
   const HELD = '.ro-fit:has(.is-next-day):has(.ro-grip) .ro-course';
 
   it(
     'shortens the course only with Move and a next-day start, and only in that range',
     SLOW,
     async () => {
-      expect(cssRule(HELD, mediaBlock('(1022px < width <= 1060px)', SHEET))).toContain(
+      expect(cssRule(HELD, mediaBlock('(1022px < width <= 1100px)', SHEET))).toContain(
         'min(18rem, calc(100cqw - 25rem))',
       );
       await open('narrow', '&locale=fr-FR');

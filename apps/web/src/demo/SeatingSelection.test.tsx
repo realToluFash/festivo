@@ -5,7 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 import { resetSample } from './events.ts';
-import { CHOOSE_BOTTOM, ROOM, type Point, fitTop, planFitOf } from './seating.ts';
+import { CHOOSE_BOTTOM, ROOM, ROOM_ADD_TOP, type Point, fitTop, planFitOf } from './seating.ts';
 
 const tested = config();
 const SLOW = { timeout: 20000 };
@@ -56,7 +56,13 @@ function press(target: Element, options: { shiftKey?: boolean } = {}): void {
 }
 
 function onScreen([x, y]: Point): Point {
-  const { s, ox, oy } = planFitOf(CANVAS.w, CANVAS.h, ROOM, fitTop(CHOOSE_BOTTOM));
+  const { s, ox, oy } = planFitOf(
+    CANVAS.w,
+    CANVAS.h,
+    ROOM,
+    fitTop(CHOOSE_BOTTOM),
+    ROOM_ADD_TOP.usual,
+  );
 
   return [ox + x * s, oy + y * s];
 }
