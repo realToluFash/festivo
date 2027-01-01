@@ -136,6 +136,7 @@ function Section({
   const error = marked.lineOf(field);
   const guided = useGuidance({ words: hint, of: title, testID: `${testID}.${id}.tip` });
   const [row, setRow] = useState(0);
+  const below = under?.(list);
 
   return (
     <View style={[styles.needs, id === 'allergy' && styles.needsFirst]}>
@@ -182,7 +183,7 @@ function Section({
           </Labelled>
         </View>
       )}
-      {under?.(list)}
+      {below != null && <View style={styles.below}>{below}</View>}
     </View>
   );
 }
@@ -190,6 +191,7 @@ function Section({
 const styles = StyleSheet.create({
   needs: { gap: 4, paddingTop: 8, paddingBottom: 6 },
   needsFirst: { paddingTop: 14 },
+  below: { paddingBottom: 8 },
   title: { flexDirection: 'row', alignItems: 'center', columnGap: 8 },
   titleWords: { flexShrink: 1, minWidth: 0 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingVertical: 4 },

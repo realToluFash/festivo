@@ -283,9 +283,7 @@ function ChangedNotice({ form }: { form: EditForm }) {
     <View style={styles.changed} testID={`${FORM}.changed`}>
       <NoticeCard
         look="sapphire"
-        title={
-          conflicts.length === 0 ? changedTitle(t('guestList.conflict')) : t('guestList.conflict')
-        }
+        title={left === 0 ? changedTitle(t('guestList.conflict')) : t('guestList.conflict')}
         place={words}
         testID={`${FORM}.changed.notice`}
       />
@@ -321,7 +319,7 @@ function ChangedNotice({ form }: { form: EditForm }) {
   );
 }
 
-/** The app’s sentence without its second, which shows a version that is not there where nothing clashes. */
+/** The app’s sentence without its second, which shows a version that is not there once nothing is left to choose. */
 function changedTitle(words: string): string {
   return /^.*?[.](?=\s|$)/u.exec(words)?.[0] ?? words;
 }
