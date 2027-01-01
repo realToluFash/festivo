@@ -1,0 +1,84 @@
+# sc-131183 follow-up: on a phone, New message's check card taller than the room above the composer scrolls clear of it, so its last action (Change it, messages.check.change) can be reached. Needs EV, a live event with guests who agreed to WhatsApp. Run with --lang pt, where the card is tallest.
+# On iOS the harness types the body through the simulator's hardware keyboard (sc-167478).
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /keys?to=on
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 30000
+- tapOn:
+    id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.channel.whatsapp
+    timeout: 10000
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.channel.sms
+- tapOn:
+    id: messages.channel.whatsapp
+- tapOn:
+    id: messages.body
+- runFlow:
+    when: { platform: iOS }
+    commands:
+      - runScript:
+          file: ../batch/helper.js
+          env:
+            ASK: /keys?to=off&text=Gates%20open%20at%20five.
+- runFlow:
+    when: { platform: Android }
+    commands:
+      - inputText: 'Gates open at five.'
+- waitForAnimationToEnd
+- runFlow:
+    when: { platform: Android }
+    commands:
+      - hideKeyboard
+- runFlow:
+    when: { platform: iOS }
+    commands:
+      - assertNotVisible:
+          text: '(?i)(shift|delete|return)'
+- assertVisible:
+    text: 'Gates open at five\.'
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: check-opened
+- swipe:
+    from:
+      id: messages.check
+    direction: UP
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.check
+- takeScreenshot: check-dragged-up
+- scrollUntilVisible:
+    element:
+      id: messages.check.change
+    direction: DOWN
+    visibilityPercentage: 100
+    timeout: 10000
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.check.change
+- takeScreenshot: check-change-reached
+- tapOn:
+    id: messages.check.change
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: messages.check
+- assertVisible:
+    id: messages.body
+- takeScreenshot: check-change-tapped

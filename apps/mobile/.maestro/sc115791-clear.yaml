@@ -1,0 +1,11 @@
+# sc-115791, iOS release build, after sc115791-fix's refusal (which focuses the number to fix): the keys put away with Done, then Clear the number on row ROW.
+appId: com.soirely.app
+---
+- tapOn: 'Done'
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    { element: { id: 'guests.review.${ROW}.clear' }, timeout: 15000, centerElement: true }
+- takeScreenshot: before-clear
+- tapOn: { id: 'guests.review.${ROW}.clear' }
+- waitForAnimationToEnd
+- takeScreenshot: cleared

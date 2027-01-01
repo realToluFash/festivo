@@ -1,0 +1,21 @@
+# sc-185025 (qa1): a Draft's Guests while the list loads, at default text on a tablet. Needs ${EV} (a Draft's event id), ${ORIENT} (PORTRAIT or LANDSCAPE_LEFT), ${METRO_URL}.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+  - setOrientation: PORTRAIT
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}
+- extendedWaitUntil: { visible: { id: 'event.nav.guests' }, timeout: 30000 }
+- waitForAnimationToEnd
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=paused
+- tapOn: { id: 'event.nav.guests' }
+- extendedWaitUntil: { visible: { id: 'events.makeLive' }, timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: loading

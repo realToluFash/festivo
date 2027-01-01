@@ -1,0 +1,158 @@
+.del-page {
+  display: contents;
+}
+
+.del-strong {
+  font: var(--typeBodyStrong);
+}
+
+.del-facts,
+.del-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+  margin: 0;
+  padding-inline-start: var(--spaceXxl);
+  color: var(--colorInk);
+}
+
+.del-facts {
+  list-style: disc;
+}
+
+.del-link-line,
+.del-help p {
+  margin: 0;
+}
+
+.del-link {
+  color: var(--colorAccentText);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.del-answers {
+  margin-top: var(--spaceMd);
+  gap: var(--spaceMd);
+}
+
+.del-orgs .del-org {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spaceSm);
+  padding: var(--spaceLg) var(--spaceXl);
+}
+
+.del-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--spaceMd);
+}
+
+.demo-column:has(.del-public, .del-sort) {
+  max-width: 640px;
+}
+
+.del-public,
+.del-sort,
+.del-summary,
+.del-stuck {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space3xl);
+}
+
+.del-starts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spaceMd);
+}
+
+.del-start {
+  flex: 1 1 auto;
+}
+
+.del-summary section,
+.del-stuck {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+}
+
+.del-summary,
+.del-stuck {
+  padding-top: var(--space3xl);
+  border-top: var(--borderHairline);
+}
+
+.del-public h2 {
+  margin: 0;
+  font: var(--typeBodyStrong);
+  font-size: 18px;
+}
+
+.del-public ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXs);
+  margin: 0;
+  padding-inline-start: var(--spaceXxl);
+}
+
+.del-stuck li .del-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+}
+
+.del-lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+}
+
+.del-line {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spaceXs);
+}
+
+.del-help-line {
+  font: var(--typeSmall);
+  color: var(--colorInkSecondary);
+}
+
+.del-number {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--spaceMd);
+}
+
+.del-quiet {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spaceXs);
+}
+
+.del-quiet .link-button {
+  font-variant-numeric: tabular-nums;
+}
+
+.del-quiet .link-button[data-off] {
+  color: var(--colorInkSecondary);
+  cursor: default;
+}
+
+@media (width <= 40rem) {
+  .del-starts {
+    flex-direction: column;
+  }
+
+  .del-stuck li .del-link {
+    min-height: var(--sizeHit);
+  }
+}

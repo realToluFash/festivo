@@ -1,0 +1,26 @@
+# sc-205117: the waiting line in Tell guests on ${T1}, an event with an untold change and one person waiting.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${T1}?area=messages
+- extendedWaitUntil: { visible: { id: messages.untold.tell }, timeout: 60000 }
+- tapOn: { id: messages.untold.tell }
+- extendedWaitUntil: { visible: { id: messages.tell }, timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- scrollUntilVisible:
+    {
+      element: { id: messages.tell.quiet },
+      direction: DOWN,
+      timeout: 15000,
+      visibilityPercentage: 100,
+    }
+- scrollUntilVisible:
+    {
+      element: { id: messages.tell.send },
+      direction: DOWN,
+      timeout: 10000,
+      visibilityPercentage: 100,
+    }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: messages.tell.quiet }
+- takeScreenshot: ${PRE}-tell

@@ -1,0 +1,12 @@
+# sc-151339 (qa6), Android regression: Back with no sheet open from an enquiry's page returns to Enquiries.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/enquiries
+- extendedWaitUntil: { visible: { id: 'enquiries.search' }, timeout: 30000 }
+- tapOn: 'Dayo Back.*'
+- extendedWaitUntil: { visible: { id: 'enquiry.createEvent' }, timeout: 30000 }
+- takeScreenshot: nosheet-page
+- back
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'enquiries.search' }, timeout: 10000 }
+- takeScreenshot: nosheet-after-back

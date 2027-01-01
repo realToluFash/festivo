@@ -1,0 +1,38 @@
+# sc-107451: Settings > Sign-in rules > Single sign-on, top and scrolled, in the account's language.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/sign-in-rules/single-sign-on
+- extendedWaitUntil:
+    visible:
+      text: '{{t:sso.title}}'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: sso
+- swipe:
+    start: 50%, 80%
+    end: 50%, 30%
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      notVisible:
+        id: sso.field.clientSecret
+    commands:
+      - extendedWaitUntil:
+          visible:
+            id: sso.testAgain
+          timeout: 5000
+- takeScreenshot: sso-scrolled
+- swipe:
+    start: 50%, 80%
+    end: 50%, 30%
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      notVisible:
+        id: sso.save
+    commands:
+      - extendedWaitUntil:
+          visible:
+            id: sso.remove
+          timeout: 5000
+- takeScreenshot: sso-end

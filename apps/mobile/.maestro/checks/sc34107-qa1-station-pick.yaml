@@ -1,0 +1,24 @@
+# sc-34107 (qa): ${EVENT_ID}'s kitchen station: the landing, then ${PICK} (station name) with its Heading here, as ${L}. Needs ${METRO_URL}, ${EVENT_ID}, ${PICK}, ${L}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}/station
+- extendedWaitUntil: { visible: { id: 'station\.title|station\.landing' }, timeout: 60000 }
+- waitForAnimationToEnd
+- takeScreenshot: station-${L}-landing-product
+- runFlow:
+    when: { visible: { id: station.landing } }
+    commands:
+      - tapOn: '${PICK}.*'
+- extendedWaitUntil: { visible: { id: station.title }, timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: station-${L}-top-product
+- scrollUntilVisible:
+    {
+      element: { text: '{{t:station.headingHere}}' },
+      direction: DOWN,
+      centerElement: true,
+      timeout: 20000,
+    }
+- waitForAnimationToEnd
+- assertVisible: '{{t:station.headingHere}}'
+- takeScreenshot: station-${L}-heading-product

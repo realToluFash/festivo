@@ -1,0 +1,12 @@
+# sc-175192 (qa7): Settings › Your account › the address matching ADDR (a regex) › Make primary, its dialog open on an account already proved, stopping before Make it primary is pressed. Vars: METRO_URL, ADDR.
+appId: host.exp.Exponent
+---
+- runFlow: ../open-settings.yaml
+- tapOn: { id: 'settings.account' }
+- extendedWaitUntil: { visible: '{{t:account.title}}', timeout: 30000 }
+- scrollUntilVisible: { element: '${ADDR}', direction: DOWN, centerElement: true }
+- tapOn: '${ADDR}'
+- extendedWaitUntil: { visible: { id: '.*\.primary' }, timeout: 10000 }
+- tapOn: { id: '.*\.primary' }
+- extendedWaitUntil: { visible: { id: 'account.promote.confirm' }, timeout: 10000 }
+- takeScreenshot: proved-dialog

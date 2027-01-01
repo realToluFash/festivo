@@ -1,0 +1,23 @@
+# Release build, already signed in and running: the tail of release-sign-in-allow-push.yaml from its openLink, plus iOS's Open in "Soirely"? answer.
+# It does not sign in or relaunch because the retest flows run it on a build that is already past both (sc-102662).
+appId: com.soirely.app
+---
+- openLink: soirely://notifications
+- runFlow:
+    when:
+      visible: 'Open in .*Soirely.*'
+    commands:
+      - tapOn: 'Open'
+- extendedWaitUntil:
+    visible:
+      id: '.*pushAsk\.turnOn'
+    timeout: 20000
+- tapOn:
+    id: '.*pushAsk\.turnOn'
+- extendedWaitUntil:
+    visible: 'Allow'
+    timeout: 15000
+- tapOn: 'Allow'
+- takeScreenshot: allowed
+- assertNotVisible:
+    id: '.*pushAsk\.turnOn'
