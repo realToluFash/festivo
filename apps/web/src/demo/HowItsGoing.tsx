@@ -55,6 +55,7 @@ import {
   waitingWord,
   withRunOut,
 } from './runOut.ts';
+import { DESSERT_SINCE, countsQueue, countsSummary, hasDue } from './sectionCounts.ts';
 import {
   BAN_GLYPH,
   CHEVRON_GLYPH,
@@ -199,8 +200,9 @@ function HowItsGoing({ name, lang }: { name: ServiceStateName; lang: ShowLang })
           )}
           {state.started && (
             <ServiceUnderWay
-              key={`${round}-${state.online}-${state.manage}`}
-              course="Mains"
+              key={`${round}-${state.online}-${state.manage}-${state.summary.course.name}`}
+              course={state.summary.course.name}
+              since={state.summary.course.name === 'Dessert' ? DESSERT_SINCE : undefined}
               number={state.summary.earlier.length + 1}
               manage={state.manage}
               online={state.online}
@@ -346,6 +348,18 @@ function HowItsGoing({ name, lang }: { name: ServiceStateName; lang: ShowLang })
           >
             {state.manage ? 'View without service.manage' : 'View with service.manage'}
           </button>
+          {name === 'sectionServed' && state.summary.course.name === 'Mains' && (
+            <button
+              className="button demo-dense"
+              type="button"
+              onClick={() => {
+                act({ ...state, summary: countsSummary('Dessert') });
+                setQueue(countsQueue('Dessert', queue));
+              }}
+            >
+              Everyone has had Mains, and the room moves to Dessert
+            </button>
+          )}
         </div>
         {ro != null && (
           <div className="hig-demo-buttons" role="group" aria-label="Elsewhere in the room">
@@ -449,12 +463,14 @@ const MAINS_FIRED_AT = '20:12';
 export function ServiceUnderWay({
   course,
   number,
+  since = MAINS_FIRED_AT,
   manage,
   online,
   className,
 }: {
   course: string;
   number: number;
+  since?: string | undefined;
   manage: boolean;
   online: boolean;
   className?: string;
@@ -467,7 +483,7 @@ export function ServiceUnderWay({
       <div className="sf-bar-row">
         <p className="sf-line" data-phase="on">
           <span className="sf-phase" data-phase="on" aria-hidden="true" />
-          <span>{`Service · ${course} · course ${number} of ${COURSES.length} since ${MAINS_FIRED_AT}`}</span>
+          <span>{`Service · ${course} · course ${number} of ${COURSES.length} since ${since}`}</span>
         </p>
         {manage && (
           <div className="sf-controls">
@@ -744,11 +760,13 @@ function SectionRow({
                 </span>
               )}
             </div>
-            <span className="hig-meta">
-              {sec.served} of {sec.due}
-            </span>
+            {hasDue(sec) && (
+              <span className="hig-meta">
+                {sec.served} of {sec.due}
+              </span>
+            )}
           </div>
-          {!nobody && <span className="hig-left">{sec.leftEach} left each</span>}
+          {!nobody && hasDue(sec) && <span className="hig-left">{sec.leftEach} left each</span>}
         </div>
         {waitersOn(state.summary, sec.id).length > 0 && (
           <ul className="hig-waiters">
