@@ -417,7 +417,7 @@ function AskCard({ floor, go, tell }: { floor: Floor; go: (step: FloorStep) => v
       {step.at === 'outOfCredits' && (
         <>
           <FileRow file={step.file} onRemove={reset} />
-          <Trouble title={FP.out} line={outWords(allowance.credits)} />
+          <Trouble title={FP.short} line={outWords(allowance.credits)} />
           {cost}
           <CreditsWay floor={floor} tell={tell} />
         </>

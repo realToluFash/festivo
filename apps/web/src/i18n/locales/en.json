@@ -4061,7 +4061,6 @@
     "short": "Not enough credits for a floor plan",
     "shortLine_one": "A floor-plan proposal needs {{needed}}. You have {{count, number}} left. You can still ask questions.",
     "shortLine_other": "A floor-plan proposal needs {{needed}}. You have {{count, number}} left. You can still ask questions.",
-    "out": "Out of credits",
     "outLine_one": "The floor plan was not read. It needs {{needed}} and {{count, number}} is left. Nothing was charged.",
     "outLine_other": "The floor plan was not read. It needs {{needed}} and {{count, number}} are left. Nothing was charged.",
     "sizeFirst": "The room’s size comes first. Set its width and length before sending a floor plan.",

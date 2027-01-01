@@ -4290,7 +4290,6 @@
     "shortLine_one": "La propuesta requiere {{needed}}. Le queda {{count, number}} crédito. Puede seguir haciendo preguntas.",
     "shortLine_other": "La propuesta requiere {{needed}}. Le quedan {{count, number}} créditos. Puede seguir haciendo preguntas.",
     "shortLine_many": "La propuesta requiere {{needed}}. Le quedan {{count, number}} de créditos. Puede seguir haciendo preguntas.",
-    "out": "Créditos insuficientes",
     "outLine_one": "No se ha leído el plano. Se necesitan {{needed}} y le queda {{count, number}} crédito. No se ha aplicado ningún cargo.",
     "outLine_other": "No se ha leído el plano. Se necesitan {{needed}} y le quedan {{count, number}} créditos. No se ha aplicado ningún cargo.",
     "outLine_many": "No se ha leído el plano. Se necesitan {{needed}} y le quedan {{count, number}} de créditos. No se ha aplicado ningún cargo.",
