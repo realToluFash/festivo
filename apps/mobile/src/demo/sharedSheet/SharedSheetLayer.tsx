@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   type LayoutChangeEvent,
   Platform,
@@ -18,15 +18,22 @@ import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { useShellLayout } from '../../components/settingsShell.ts';
 import { TextAction } from '../../components/Summary.tsx';
 import { Row } from '../../components/SummaryRows.tsx';
-import { Text } from '../../components/Text.tsx';
+import { Title } from '../../components/Title.tsx';
 import { useSystemBack } from '../../components/useSystemBack.ts';
 import { Glyph } from '../../components/Glyph.tsx';
+import { SETTLED_MS } from '../../kit/keyboard.ts';
 import { LAYER_WIDTH, layerSheetFoot } from '../../kit/sheet.ts';
+import { atAccessibilitySizes, titleSize } from '../../layout/textSize.ts';
+import { useWindowDimensions } from '../../layout/useWindowDimensions.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { type PickerKey, docksRight, scrollToChosen } from './sharedSheetRules.ts';
 
 /** The rows' first line sits this far under the pinned head, clear of the phone's 30 pt corners. */
 export const ROWS_TOP = tokens.spaceSm;
+
+const TITLE = 20;
+/** The list's new height and its scroll land a frame or two after the keys' cover is measured. */
+const RESIZED_MS = 50;
 
 export interface SheetRow {
   key: string;
@@ -46,7 +53,10 @@ export function SharedSheet({
   title,
   cancel,
   onClose,
-  lead,
+  line = null,
+  box,
+  query = '',
+  takesCaret = false,
   rows,
   chosen,
   toEnd = false,
@@ -57,8 +67,14 @@ export function SharedSheet({
   title: string;
   cancel: string;
   onClose: () => void;
-  /** Pinned under the title: a picker's line and its text box. */
-  lead?: ReactNode;
+  /** What the picker is for, pinned under the title; at the accessibility sizes it scrolls with the rows, and gives way to what a query finds. */
+  line?: ReactNode;
+  /** The picker's text box, pinned at every text size. */
+  box?: ReactNode;
+  /** What is typed in the box: a new query shows its rows from the first. */
+  query?: string;
+  /** The box takes the caret as the sheet opens, so the rows wait for the keys' height. */
+  takesCaret?: boolean;
   rows: readonly SheetRow[];
   chosen: number | null;
   toEnd?: boolean;
@@ -70,13 +86,19 @@ export function SharedSheet({
   const phone = layout === 'phone';
   const docked = docksRight(picker, layout);
   const insets = useSafeAreaInsets();
+  const { fontScale, height } = useWindowDimensions();
+  const large = atAccessibilitySizes(fontScale);
   const layer = useRef<ViewInstance>(null);
   const head = useRef<ViewInstance>(null);
   const scroll = useRef<ScrollViewInstance>(null);
   const tops = useRef<Record<number, { top: number; height: number }>>({});
+  const listTop = useRef<number | null>(null);
+  const moved = useRef(false);
+  const asked = useRef(query);
   const viewport = useRef(0);
   const content = useRef(0);
   const [placed, setPlaced] = useState(chosen == null && !toEnd);
+  const [waiting, setWaiting] = useState(takesCaret);
   const [under, setUnder] = useState(false);
   const { cover, measure } = useKeysCover(layer, useWindowOrigin());
   useSystemBack(true, onClose);
@@ -86,8 +108,23 @@ export function SharedSheet({
     return () => clearTimeout(later);
   }, []);
 
+  useEffect(() => {
+    if (!waiting) return;
+    const later = setTimeout(() => setWaiting(false), cover > 0 ? RESIZED_MS : SETTLED_MS);
+    return () => clearTimeout(later);
+  }, [waiting, cover]);
+
+  useLayoutEffect(() => {
+    if (asked.current === query) return;
+    asked.current = query;
+    moved.current = true;
+    scroll.current?.scrollTo({ y: 0, animated: false });
+    setUnder(false);
+    setPlaced(true);
+  }, [query]);
+
   const place = () => {
-    if (placed || viewport.current === 0 || content.current === 0) return;
+    if (moved.current || viewport.current === 0 || content.current === 0) return;
     if (toEnd) {
       scroll.current?.scrollToEnd({ animated: false });
       setPlaced(true);
@@ -95,9 +132,9 @@ export function SharedSheet({
     }
     if (chosen == null) return;
     const row = tops.current[chosen];
-    if (row == null) return;
+    if (row == null || listTop.current == null) return;
     const y = scrollToChosen({
-      rowTop: row.top,
+      rowTop: listTop.current + row.top,
       rowHeight: row.height,
       viewport: viewport.current,
       content: content.current,
@@ -140,6 +177,7 @@ export function SharedSheet({
               ? [
                   styles.layerPhone,
                   { left: insets.left, right: insets.right, paddingBottom: cover },
+                  large && { maxHeight: height - insets.top - tokens.spaceSm },
                 ]
               : styles.layerWide
         }
@@ -147,7 +185,10 @@ export function SharedSheet({
         onAccessibilityEscape={onClose}
         testID={`${testID}.${docked ? 'dock' : 'sheet'}`}
       >
-        <View style={[styles.head, under && styles.headOver]} testID={`${testID}.head`}>
+        <View
+          style={[styles.head, large && styles.headLarge, under && styles.headOver]}
+          testID={`${testID}.head`}
+        >
           <View style={styles.headRow}>
             <View
               ref={head}
@@ -156,21 +197,30 @@ export function SharedSheet({
               accessibilityRole="header"
               accessibilityLabel={title}
             >
-              <Text size={20} weight="bold" accessible={false}>
+              <Title size={TITLE} accessible={false}>
                 {title}
-              </Text>
+              </Title>
             </View>
-            <TextAction label={cancel} onPress={onClose} testID={`${testID}.cancel`} />
+            <TextAction
+              label={cancel}
+              onPress={onClose}
+              maxFontSizeMultiplier={large ? titleSize(TITLE, fontScale) / TITLE : undefined}
+              testID={`${testID}.cancel`}
+            />
           </View>
-          {lead}
+          {!large && line}
+          {box}
         </View>
         <ScrollView
           ref={scroll}
-          style={[styles.rows, !placed && styles.placing]}
+          style={[styles.rows, (!placed || waiting) && styles.placing]}
           contentContainerStyle={[styles.rowsIn, { paddingBottom: foot }]}
           bounces={false}
           keyboardShouldPersistTaps="handled"
           scrollEventThrottle={16}
+          onScrollBeginDrag={() => {
+            moved.current = true;
+          }}
           onLayout={(event) => {
             viewport.current = event.nativeEvent.layout.height;
             place();
@@ -182,14 +232,21 @@ export function SharedSheet({
           onScroll={(event) => setUnder(event.nativeEvent.contentOffset.y > 0)}
           testID={`${testID}.rows`}
         >
+          {large && query === '' && line}
           {rows.length === 0 ? (
             empty
           ) : (
-            <View accessibilityRole={rows[0]?.mark === 'radio' ? 'radiogroup' : undefined}>
+            <View
+              accessibilityRole={rows[0]?.mark === 'radio' ? 'radiogroup' : undefined}
+              onLayout={(event) => {
+                listTop.current = event.nativeEvent.layout.y;
+                place();
+              }}
+            >
               {rows.map((row, at) => (
                 <View key={row.key} onLayout={rowLaid(at)}>
                   {at > 0 && !row.on && rows[at - 1]?.on !== true && <View style={styles.rule} />}
-                  <ChoiceRow row={row} />
+                  <ChoiceRow row={row} large={large} />
                 </View>
               ))}
             </View>
@@ -200,7 +257,7 @@ export function SharedSheet({
   );
 }
 
-function ChoiceRow({ row }: { row: SheetRow }) {
+function ChoiceRow({ row, large }: { row: SheetRow; large: boolean }) {
   if (row.mark === 'radio') {
     return (
       <Row
@@ -224,7 +281,8 @@ function ChoiceRow({ row }: { row: SheetRow }) {
           <Glyph name="plus" size={17} ink={tokens.colorAccentText} weight={2.4} />
         ) : undefined
       }
-      value={row.count}
+      line={large ? row.count : undefined}
+      value={large ? undefined : row.count}
       trail={
         row.on ? <Glyph name="tick" size={18} ink={tokens.colorAccentText} weight={2.6} /> : null
       }
@@ -270,7 +328,13 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
   },
   headOver: { borderBottomColor: tokens.colorBorder },
-  headRow: { minHeight: tokens.sizeHit, flexDirection: 'row', alignItems: 'center' },
+  headLarge: { gap: tokens.spaceMd, paddingTop: tokens.spaceMd, paddingBottom: tokens.spaceMd },
+  headRow: {
+    minHeight: tokens.sizeHit,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceMd,
+  },
   rows: { flexGrow: 0, flexShrink: 1 },
   rowsIn: { paddingTop: ROWS_TOP, paddingHorizontal: tokens.spaceXxl },
   placing: { opacity: 0 },

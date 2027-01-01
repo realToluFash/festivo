@@ -1,3 +1,6 @@
+import { CONTROL_TEXT_SIZE, LABEL_LINE } from '../../layout/textSize.ts';
+import { tokens } from '../../theme/tokens.ts';
+
 export type SheetState =
   | 'below'
   | 'none'
@@ -7,6 +10,7 @@ export type SheetState =
   | 'keysNoBox'
   | 'keysBox'
   | 'keysType'
+  | 'keysCurrency'
   | 'keysDown'
   | 'closing';
 
@@ -21,6 +25,7 @@ export const STATES: readonly SheetState[] = [
   'keysNoBox',
   'keysBox',
   'keysType',
+  'keysCurrency',
   'keysDown',
   'closing',
 ];
@@ -111,6 +116,8 @@ export function openingOf(state: SheetState, picker: PickerKey | null): Opening 
       return { ...start, values: { ...DRAFT, group: FAR_DOWN.group }, focused: 'guest' };
     case 'keysType':
       return { ...start, values: { ...DRAFT, type: FAR_DOWN.type }, focused: 'name' };
+    case 'keysCurrency':
+      return { ...start, values: { ...DRAFT, currency: FAR_DOWN.currency }, focused: 'name' };
     case 'keysDown':
       return { ...start, open: picker == null || picker === 'zone' ? 'type' : picker };
     case 'closing':
@@ -124,6 +131,13 @@ export function chosenAt<Key>(keys: readonly Key[], current: Key | null): number
   const at = keys.indexOf(current);
 
   return at < 0 ? null : at;
+}
+
+/** A search box as tall as the words typed in it at the text size, never under the kit's 48. */
+export function searchHeight(fontScale: number): number {
+  const words = Math.ceil(CONTROL_TEXT_SIZE * fontScale * LABEL_LINE);
+
+  return Math.max(tokens.sizeHitPhonePrimary, words + 2 * tokens.spaceXs);
 }
 
 /** How far to scroll so the chosen row shows whole just under the pinned head, a gap above it; none when it already shows whole from the top. */

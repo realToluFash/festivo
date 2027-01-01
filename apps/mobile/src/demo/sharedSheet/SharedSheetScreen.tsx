@@ -7,7 +7,6 @@ import {
   type TextInputInstance,
   View,
   type ViewInstance,
-  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -20,6 +19,7 @@ import { useReadOut } from '../../components/ReadOut.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { TextAction } from '../../components/Summary.tsx';
 import { Text } from '../../components/Text.tsx';
+import { useWindowDimensions } from '../../layout/useWindowDimensions.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { NavBar } from '../DemoScreen.tsx';
@@ -39,6 +39,7 @@ import {
   boxesOf,
   chosenAt,
   openingOf,
+  searchHeight,
   sheetFocus,
 } from './sharedSheetRules.ts';
 
@@ -257,6 +258,7 @@ export function SharedSheetScreen({
           typed={typed}
           groups={groups}
           toEnd={toEnd && open === opening.open}
+          takesCaret={takesCaret}
           box={box}
           boxFocus={boxFocus}
           onTyped={setTyped}
@@ -281,6 +283,7 @@ function Sheet({
   typed,
   groups,
   toEnd,
+  takesCaret,
   box,
   boxFocus,
   onTyped,
@@ -292,6 +295,7 @@ function Sheet({
   typed: string;
   groups: readonly GuestGroup[];
   toEnd: boolean;
+  takesCaret: boolean;
   box: RefObject<TextInputInstance | null>;
   boxFocus: { onFocus: () => void; onBlur: () => void };
   onTyped: (typed: string) => void;
@@ -299,18 +303,22 @@ function Sheet({
   onClose: () => void;
 }) {
   const testID = `demo.sharedSheet.${picker}Sheet`;
+  const { fontScale } = useWindowDimensions();
   const search = (label: string) => (
-    <SearchField
-      ref={box}
-      typed={typed}
-      off={false}
-      width={null}
-      onTyped={onTyped}
-      onSearch={() => undefined}
-      onClear={() => onTyped('')}
-      label={label}
-      testID={`${testID}.search`}
-    />
+    <View style={styles.search}>
+      <SearchField
+        ref={box}
+        typed={typed}
+        off={false}
+        width={null}
+        height={searchHeight(fontScale)}
+        onTyped={onTyped}
+        onSearch={() => undefined}
+        onClear={() => onTyped('')}
+        label={label}
+        testID={`${testID}.search`}
+      />
+    </View>
   );
 
   if (picker === 'type') {
@@ -321,7 +329,9 @@ function Sheet({
         title={W.type}
         cancel={W.cancel}
         onClose={onClose}
-        lead={search(W.searchTypes)}
+        box={search(W.searchTypes)}
+        query={typed}
+        takesCaret={takesCaret}
         rows={shown.map((one) => ({
           key: one,
           title: TYPE_WORDS[one],
@@ -371,7 +381,9 @@ function Sheet({
         title={W.currency}
         cancel={W.cancel}
         onClose={onClose}
-        lead={search(W.searchCurrencies)}
+        box={search(W.searchCurrencies)}
+        query={typed}
+        takesCaret={takesCaret}
         rows={shown.map((one) => ({
           key: one.code,
           title: currencyShown(one.code) ?? one.code,
@@ -438,34 +450,36 @@ function Sheet({
       title={GW.group}
       cancel={W.cancel}
       onClose={onClose}
-      lead={
-        <View style={styles.lead}>
-          {values.guest.trim() !== '' && (
-            <Text size={14.5} weight="medium" style={styles.secondary}>
-              {GW.forWhom(values.guest.trim())}
-            </Text>
-          )}
-          <TextField
-            ref={box}
-            value={typed}
-            onChangeText={onTyped}
-            onSubmitEditing={() => {
-              const result = returnPick(groups, typed);
-              if ('pick' in result) {
-                const pick = result.pick;
-                onChoose({ group: pick == null ? null : 'id' in pick ? pick.id : pick.name });
-              }
-            }}
-            autoCapitalize="words"
-            autoCorrect={false}
-            returnKeyType="done"
-            submitBehavior="submit"
-            placeholder={GW.chooseOrType}
-            accessibilityLabel={GW.chooseOrType}
-            testID={`${testID}.field`}
-            {...boxFocus}
-          />
-        </View>
+      line={
+        values.guest.trim() === '' ? null : (
+          <Text size={14.5} weight="medium" style={styles.secondary}>
+            {GW.forWhom(values.guest.trim())}
+          </Text>
+        )
+      }
+      query={typed}
+      takesCaret={takesCaret}
+      box={
+        <TextField
+          ref={box}
+          value={typed}
+          onChangeText={onTyped}
+          onSubmitEditing={() => {
+            const result = returnPick(groups, typed);
+            if ('pick' in result) {
+              const pick = result.pick;
+              onChoose({ group: pick == null ? null : 'id' in pick ? pick.id : pick.name });
+            }
+          }}
+          autoCapitalize="words"
+          autoCorrect={false}
+          returnKeyType="done"
+          submitBehavior="submit"
+          placeholder={GW.chooseOrType}
+          accessibilityLabel={GW.chooseOrType}
+          testID={`${testID}.field`}
+          {...boxFocus}
+        />
       }
       rows={rows}
       chosen={chosenAt(
@@ -509,6 +523,6 @@ const styles = StyleSheet.create({
   formTablet: { maxWidth: FORM_WIDTH, alignSelf: 'center' },
   secondary: { color: tokens.colorInkSecondary },
   readout: { lineHeight: tokens.typeSmall.size * 1.5 },
-  lead: { gap: tokens.spaceSm },
+  search: { flexDirection: 'row' },
   none: { gap: tokens.spaceSm, paddingVertical: tokens.spaceLg },
 });
