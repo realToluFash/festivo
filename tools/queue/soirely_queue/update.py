@@ -29,10 +29,25 @@ def installed(home):
 def green(db, sha):
     """CI's word on `sha` from main's last runs: True, False, or None when they do not
     name it."""
-    runs = [r for r in store.get_meta(db, "main_runs") or [] if r.get("headSha") == sha]
+    runs = [r for r in store.get_meta(db, "main_history") or [] if r.get("headSha") == sha]
     if not runs:
         return None
     return all(r.get("conclusion") in ("success", "skipped") for r in runs)
+
+
+def passed_before(db, home, tree):
+    """Whether CI passed this same `sq` on an earlier commit of main. main's runs are cancelled
+    as the next merge lands, so on a busy day its tip may go hours without a pass."""
+    for run in store.get_meta(db, "main_history") or []:
+        sha = run.get("headSha")
+        if not sha or not green(db, sha):
+            continue
+        try:
+            if git(home, "rev-parse", f"{sha}:tools/queue") == tree:
+                return True
+        except subprocess.CalledProcessError:
+            continue
+    return False
 
 
 def copy(source, home, tree):
@@ -72,7 +87,7 @@ def check(db, home, now, say, force=False, fetch=True):
     if installed(home) == tree:
         return False
     verdict = green(db, sha)
-    if not verdict:
+    if not verdict and not passed_before(db, home, tree):
         say(f"warning: main at {sha[:7]} changes sq, but CI has "
             f"{'not passed it' if verdict is False else 'no result for it yet'}; "
             "running the installed one")
