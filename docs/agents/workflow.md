@@ -58,11 +58,12 @@ it from the design lead, which only ever saw pictures of them: it serves the exa
 above 9.90/10 with no Critical or High finding open. Shortcut's GitHub link moves a story to Ready For Dev when a `ux/` branch is pushed
 or merged; sq undoes that from every design state but Demo Passed, so neither skips a review.
 
-**Two epics are drawn by the owner's own design session**: App presentation uplift (190493)
-and Soirely Guest app (221885), `OWNER_DRAWS` in `roles.py`. Nothing on their stories wakes
-`ux`: not a state, a `[ux]` comment, a finding on a demo's pull request or the list to draw.
-The unattended designer had drawn the same screens twice (1 Jan 2027). A demo there that the
-lead passes is still merged by sq. Every other role works on those stories as on any.
+**One epic's design goes to the owner and not to `ux`**: Soirely guest app (221885),
+`OWNER_DRAWS` in `roles.py`. Nothing on its stories wakes `ux`: not a state, a `[ux]`
+comment, a finding on a demo's pull request or the list to draw. A demo there that the lead
+passes is still merged by sq. Every other role works on those stories as on any. App
+presentation uplift (190493) was on the list on 1 Jan 2027, while the owner's sessions drew
+it, and came off it when they handed it back.
 
 ## Why each one
 

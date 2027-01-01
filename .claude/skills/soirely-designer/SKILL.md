@@ -122,11 +122,16 @@ truly need its full text again. Pick out the ones that need design:
 - a story in `Failed QA` whose report blames a screen against the artboards, which QA
   tags `[ux]`.
 
-**Two epics are not yours in an unattended run**: App presentation uplift (190493) and
-Soirely Guest app (221885). The owner's own design session draws them, and answers the
-`[ux]` comments and pull request findings on their stories. sq offers you nothing there, so
-draw, build, edit and answer nothing on them, whatever a comment elsewhere asks. The owner's
-session finds the comments waiting for it at the end of `sq ux queue`.
+**One epic is not yours in an unattended run**: Soirely guest app (221885), whose design
+goes to the owner. sq offers you nothing there, so draw, build, edit and answer nothing on
+it, whatever a comment elsewhere asks. The owner's session finds the comments waiting for it
+at the end of `sq ux queue`.
+
+**App presentation uplift (190493) came back to you on 1 Jan 2027**, drawn and part built by
+the owner's sessions. Read #225859 on sc-190521 before you touch it: it names the hand-back
+file, with what is approved, what is owed and the owner's standing words. Its boards are on
+[a canvas of their own](https://claude.ai/artifact/TZsunzEt2zjKe95MYGy7jQ), page `e190493`,
+which is also called Redesign 4. Revise them there: the canvas in section 6 is another one.
 
 **`Needs Design` is your queue.** The product manager moves a story there once its AC is
 settled and it needs a screen, and a developer sends one back when its demo is missing or
