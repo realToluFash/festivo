@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { type Spot, type Stand, anchorOf, held, nameRow } from './holding.ts';
+import { type Spot, type Stand, anchorOf, buttonsOf, held, nameRow } from './holding.ts';
 import { pressGuard } from './pressGuard.ts';
 
 const spots = (all: Record<string, readonly [top: number, tall: number]>) =>
@@ -151,6 +151,27 @@ describe('the name row at the list’s edge', () => {
       for (const row of card.rows)
         if (!covered.includes(row.key)) expect(row.top).toBeGreaterThanOrEqual(end);
     }
+  });
+});
+
+describe('a row whose buttons stand one over the other', () => {
+  const row = (top: number, tall: number, within: string | null = null) => ({ top, tall, within });
+
+  it('is each of its buttons, where they are in the card', () => {
+    expect(
+      buttonsOf({
+        'times.5': row(24, 44, 'times'),
+        runOut: row(260, 44),
+        'times.10': row(68, 44, 'times'),
+        times: row(60, 190),
+        switch: row(0, 50),
+      }),
+    ).toEqual([
+      { key: 'switch', top: 0, tall: 50 },
+      { key: 'times.5', top: 84, tall: 44 },
+      { key: 'times.10', top: 128, tall: 44 },
+      { key: 'runOut', top: 260, tall: 44 },
+    ]);
   });
 });
 

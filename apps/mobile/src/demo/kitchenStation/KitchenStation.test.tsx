@@ -4,12 +4,14 @@ import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { device, scrollTo, settle } from '../laidOutForTests.tsx';
+import { KEPT_GAP } from '../serviceNext/NextList.tsx';
 import { SETTLE_MS } from '../serviceNext/settle.ts';
 import { KitchenStationDemo } from './KitchenStationDemo.tsx';
 import type { StateKey } from './stationStates.ts';
 
 const on = vi.hoisted(() => ({
   layout: 'phone' as 'phone' | 'landscape' | 'portrait',
+  larger: false,
   said: [] as string[],
   focus: [] as string[],
 }));
@@ -75,7 +77,7 @@ vi.mock('../overviewStages/StageMarks.tsx', async () => {
     PillWords: Text,
     Words: Text,
     useMarkSize: (size: number) => size,
-    useStacked: () => false,
+    useStacked: () => on.larger,
   };
 });
 vi.mock('../overviewStages/StageToast.tsx', () => ({ StageToast: () => null }));
@@ -194,6 +196,7 @@ beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   vi.useFakeTimers();
   vi.setSystemTime(new Date('2027-01-01T20:00:00Z'));
+  on.larger = false;
   on.said = [];
   on.focus = [];
   host = document.createElement('div');
@@ -390,6 +393,32 @@ describe('a dish that runs out elsewhere while its times are open', () => {
 
     expect(find('station.note')).not.toBeNull();
     expect(on.focus).toEqual([]);
+  });
+});
+
+describe('a dish at larger text, under the list’s edge', () => {
+  const ETAS = ['5', '10', '15', 'none'].map((key) => `station.eta.plantain.${key}`);
+  const hidden = (id: string) => there(id).closest('[data-pointers="none"]') != null;
+
+  it('loses its choices one by one, and never shows one partly under its name', () => {
+    on.larger = true;
+    show('left-to-dish');
+    const at = there('station.page');
+    const name = there(`${card('plantain')}.name`);
+    const seen = new Set<number>();
+    for (let y = 0; y < 2400; y += 9) {
+      scrollTo(at, y);
+      rest();
+      const shown = ETAS.filter((id) => !hidden(id));
+      const edge = topOf('station.page') + KEPT_GAP;
+      const foot =
+        Math.max(edge, topOf(`${card('plantain')}.name`)) + name.getBoundingClientRect().height;
+      if (topOf(card('plantain')) < edge)
+        for (const id of shown) expect(topOf(id)).toBeGreaterThanOrEqual(foot);
+      seen.add(shown.length);
+    }
+
+    expect([...seen].sort()).toEqual([0, 1, 2, 3, 4]);
   });
 });
 

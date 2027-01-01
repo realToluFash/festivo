@@ -9,7 +9,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { MoreFade } from '../automaticMessages/AutomaticParts.tsx';
 import { NoticeCard } from '../guestPage/GuestPageParts.tsx';
 import { useArrival } from '../layerHooks.ts';
-import { Chevron, Mark, Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
+import { Chevron, Mark, Words, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
 import { BOARD, tileFill } from '../overviewStages/overviewStagesTokens.ts';
 import { Pressable } from '../pressedRow.tsx';
 import { Card, Choice, Hair, INK2 } from '../serviceNext/NextKit.tsx';
@@ -156,6 +156,7 @@ export function StationsSheet({ now, acts }: Props) {
   const { t } = useSpeech();
   const press = usePress();
   const stations = useStations(now.you);
+  const stacked = useStacked();
   const { event } = stationsFor(now.you);
 
   return (
@@ -169,6 +170,7 @@ export function StationsSheet({ now, acts }: Props) {
       <Card style={styles.rows}>
         {stations.map(({ id, name, people, said }, index) => {
           const open = now.stations.includes(id);
+          const mark = <Chip word={t('station.openNow')} glyph="tick" jewel="emerald" />;
 
           return (
             <View key={id}>
@@ -185,12 +187,9 @@ export function StationsSheet({ now, acts }: Props) {
                     {name}
                   </Words>
                   <PeopleLine {...{ people }} station={name} />
+                  {open && stacked && mark}
                 </View>
-                {open ? (
-                  <Chip word={t('station.openNow')} glyph="tick" jewel="emerald" />
-                ) : (
-                  <Chevron small />
-                )}
+                {open ? !stacked && mark : <Chevron small />}
               </Pressable>
             </View>
           );

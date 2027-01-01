@@ -25,6 +25,7 @@ import { Pressable } from '../pressedRow.tsx';
 import { Card, INK2, KITCHEN_BLUE, VIOLET, useLanding } from '../serviceNext/NextKit.tsx';
 import { usePress } from '../serviceNext/PressZone.tsx';
 import { Wording } from '../WholeLine.tsx';
+import { ButtonRow } from './NamedCard.tsx';
 
 const HEADING = '#0B5F73';
 const SECTION = {
@@ -155,6 +156,7 @@ export function TintPress({
   wide = false,
   off = null,
   busy = false,
+  most,
   lands = '',
   onPress,
   testID,
@@ -167,6 +169,8 @@ export function TintPress({
   /** It keeps its place this faint, and does not answer. */
   off?: number | null;
   busy?: boolean;
+  /** How many times their size its words grow at most, in the page's own bar. */
+  most?: number;
   lands?: string;
   onPress: () => void;
   testID: string;
@@ -199,6 +203,7 @@ export function TintPress({
         line={1.2}
         weight="semibold"
         ink={tokens.colorAccent}
+        {...(most == null ? {} : { maxFontSizeMultiplier: most })}
         style={[styles.shrink, styles.centred]}
       >
         {label}
@@ -247,7 +252,7 @@ export function Switch<Key extends string>({
       {options.map(({ key, word, says: aloud, glyph, ink = tokens.colorAccent }) => {
         const on = key === chosen;
 
-        return (
+        const choice = (
           <Pressable
             key={key}
             onPress={() => press(() => onChoose(key))}
@@ -277,6 +282,14 @@ export function Switch<Key extends string>({
               {word}
             </Words>
           </Pressable>
+        );
+
+        return stacked ? (
+          <ButtonRow key={key} name={key}>
+            {choice}
+          </ButtonRow>
+        ) : (
+          choice
         );
       })}
     </View>

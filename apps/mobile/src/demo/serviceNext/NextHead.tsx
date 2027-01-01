@@ -19,6 +19,9 @@ import { gets } from './nextGets.ts';
 import { type Now, keptOnRunOut } from './nextNow.ts';
 import { hourOf, seatOf, spoken, storyWords } from './nextWords.ts';
 
+/** The words of the page's own bar grow this many times at most, so that it leaves the page its room. */
+export const BAR_MOST = 1.35;
+
 /** The way back, and beside it the demo's own control. */
 export function TopLine({
   back,
@@ -46,7 +49,7 @@ export function TopLine({
         testID={testID}
       >
         <Mark name="back" size={20} ink={tokens.colorInk} weight={2.4} />
-        <Words size={15} weight="semibold" maxFontSizeMultiplier={1.35} style={styles.shrink}>
+        <Words size={15} weight="semibold" maxFontSizeMultiplier={BAR_MOST} style={styles.shrink}>
           {back}
         </Words>
       </Pressable>
@@ -401,7 +404,7 @@ const styles = StyleSheet.create({
   },
   back: {
     minHeight: 44,
-    flexShrink: 1,
+    flexShrink: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
