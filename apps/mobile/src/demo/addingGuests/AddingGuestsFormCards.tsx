@@ -161,25 +161,40 @@ export function WaysCard({
   const { t } = useSpeech();
   const stacked = useStacked();
   const disc = { width: useMarkSize(WAY_DISC) };
+  /** What Soirely reads of every contact is said before the phone asks, so it is never behind a mark. */
+  const guided = useGuidance(
+    readsContacts
+      ? null
+      : {
+          words: t('fromContacts.line'),
+          of: t('fromContacts.button'),
+          atRowEnd: true,
+          testID: 'demo.addingGuests.form.contactsTip',
+        },
+  );
+  const line = readsContacts ? story(t, 'readsContacts') : guided.help;
 
   return (
     <View style={styles.ways}>
       <Card style={styles.waysCard}>
-        <Pressable
-          onPress={onContacts}
-          style={({ pressed }) => [styles.way, pressed && styles.pressed]}
-          accessibilityRole="button"
-          accessibilityLabel={t('fromContacts.button')}
-          testID="demo.addingGuests.form.contacts"
-        >
-          <View style={[styles.wayGlyph, disc]}>
-            <TintDisc glyph="users" />
-          </View>
-          <Wording size={17} weight="semibold" style={styles.grow}>
-            {t('fromContacts.button')}
-          </Wording>
-          <Chevron />
-        </Pressable>
+        <View style={styles.wayMarked}>
+          <Pressable
+            onPress={onContacts}
+            style={({ pressed }) => [styles.way, styles.grow, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel={t('fromContacts.button')}
+            testID="demo.addingGuests.form.contacts"
+          >
+            <View style={[styles.wayGlyph, disc]}>
+              <TintDisc glyph="users" />
+            </View>
+            <Wording size={17} weight="semibold" style={styles.grow}>
+              {t('fromContacts.button')}
+            </Wording>
+            <Chevron />
+          </Pressable>
+          {guided.mark}
+        </View>
         <Hairline />
         <View style={[styles.way, styles.wayPaste, stacked && styles.wayStacked]}>
           <View style={[styles.wayLine, stacked && styles.wayFills]}>
@@ -194,7 +209,8 @@ export function WaysCard({
         </View>
       </Card>
       <View style={styles.hint} testID="demo.addingGuests.form.contactsLine">
-        <Helper whole>{readsContacts ? story(t, 'readsContacts') : t('fromContacts.line')}</Helper>
+        {line != null && <Helper whole>{line}</Helper>}
+        {guided.tip}
       </View>
       {refused && (
         <Notice
@@ -366,6 +382,7 @@ const styles = StyleSheet.create({
     gap: WAY_GAP,
     paddingVertical: 4,
   },
+  wayMarked: { flexDirection: 'row', alignItems: 'center' },
   wayPaste: { minHeight: 48, flexWrap: 'wrap', paddingTop: 0 },
   wayGlyph: { alignItems: 'center' },
   wayWords: { flexGrow: 1, flexShrink: 1 },

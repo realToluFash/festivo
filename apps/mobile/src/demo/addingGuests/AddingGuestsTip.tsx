@@ -43,6 +43,8 @@ export interface Guidance {
   /** What its tip is called, by the field it helps with. */
   of: string;
   startsOpen?: boolean;
+  /** Its mark ends a row 44 high or more, and not a label's line. */
+  atRowEnd?: boolean;
   onOpen?: () => void;
   testID: string;
 }
@@ -70,7 +72,11 @@ export function useGuidance(guidance: Guidance | null): {
           if (!open) guidance.onOpen?.();
           setOpen(!open);
         }}
-        style={({ pressed }) => [styles.mark, styles.markAtLabel, pressed && styles.pressed]}
+        style={({ pressed }) => [
+          styles.mark,
+          !guidance.atRowEnd && styles.markAtLabel,
+          pressed && styles.pressed,
+        ]}
         accessibilityRole="button"
         accessibilityLabel={formSays(t, 'helpWith', { field: guidance.of })}
         accessibilityState={{ expanded: open }}
