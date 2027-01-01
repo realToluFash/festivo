@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { ComponentProps, ReactNode } from 'react';
+import type { ComponentProps, PropsWithChildren, ReactNode } from 'react';
 import { act, useContext } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -24,10 +24,8 @@ const drawn = vi.hoisted(() => ({
   boxes: [] as unknown[],
   top: 0,
   textScale: 0,
-  aimed: false,
   statusRef: { current: null },
   coverRef: null as unknown,
-  open: (_to: string): void => undefined,
 }));
 
 vi.mock('expo-router', () => ({
@@ -73,11 +71,7 @@ vi.mock('../../components/ReadOut.tsx', () => ({}));
 vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 0, tabBarFoot: () => 0 }));
 vi.mock('./StageCards.tsx', () => ({
   ...{ ComingUpCard: () => null, FiguresCard: () => null },
-  NeedsCard: ({ open }: { open: (to: string) => void }) => {
-    drawn.open = open;
-
-    return null;
-  },
+  NeedsCard: () => null,
 }));
 vi.mock('./StageCover.tsx', () => ({
   StageCover: ({ statusRef }: { statusRef: unknown }) => {
@@ -92,11 +86,12 @@ vi.mock('./StageCovering.tsx', () => ({
 }));
 vi.mock('./StageDoors.tsx', () => ({ DoorsCard: () => null, GuestsCard: () => null }));
 vi.mock('./StageMarks.tsx', async () => ({ Grown: (await import('react')).createContext(1) }));
+vi.mock('./HeldSpot.tsx', () => ({ HeldSpot: ({ children }: PropsWithChildren) => children }));
 vi.mock('./StageStanding.tsx', () => ({
   StageStanding: () => null,
   useResume: () => ({
-    ...{ busy: false, statusRef: drawn.statusRef },
-    aimedAtResume: () => drawn.aimed,
+    busy: false,
+    statusRef: drawn.statusRef,
   }),
 }));
 vi.mock('./StageToast.tsx', () => ({}));
@@ -115,7 +110,7 @@ let root: Root;
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   Object.assign(drawn, { frame: null, href: null, routes: [], dismissed: 0 });
-  Object.assign(drawn, { layout: 'phone', boxes: [], aimed: false, coverRef: null });
+  Object.assign(drawn, { layout: 'phone', boxes: [], coverRef: null });
   root = createRoot(document.createElement('div'));
 });
 
@@ -179,17 +174,6 @@ const drawPage = () => {
   const { children } = frame();
   act(() => root.render(children));
 };
-
-it('opens nothing from a tap that was aimed at Resume, and what is tapped otherwise (sc-204075)', () => {
-  drawPage();
-  drawn.aimed = true;
-  act(() => drawn.open('guests'));
-  expect(drawn.href).toBeNull();
-
-  drawn.aimed = false;
-  act(() => drawn.open('guests'));
-  expect(drawn.href).not.toBeNull();
-});
 
 it('gives the cover the place a screen reader is taken to once Resume lands (sc-204075)', () => {
   drawPage();
