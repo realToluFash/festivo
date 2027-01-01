@@ -15,8 +15,8 @@ import { Glyph } from '../components/Glyph.tsx';
 import { type Tell, TextAction } from '../components/SettingsParts.tsx';
 import { Toast } from '../components/Toast.tsx';
 import { DemoBell } from './DemoBell.tsx';
-import { AssistantButton, AssistantProvider } from './AssistantPanel.tsx';
-import { panelStateOf, startOf } from './assistantPanel.ts';
+import { AssistantAside, AssistantButton, AssistantProvider } from './AssistantPanel.tsx';
+import { AREA_NAMES, panelStateOf, startOf } from './assistantPanel.ts';
 import { RunAside } from './RunningOrder.tsx';
 import { runStart, runStateOf } from './runningOrder.ts';
 import { EventsShell } from './EventParts.tsx';
@@ -228,7 +228,18 @@ function ScheduleAt({
       )}
       renderAside={
         run == null
-          ? undefined
+          ? first.running === true
+            ? (tell, covered) => (
+                <AssistantAside
+                  start={startOf('closed')}
+                  eventId={event.id}
+                  eventName={event.name}
+                  areaName={AREA_NAMES.schedule}
+                  tell={tell}
+                  inert={covered}
+                />
+              )
+            : undefined
           : (tell, covered) => (
               <RunAside
                 start={run}
@@ -260,10 +271,12 @@ function ScheduleAt({
     </EventsShell>
   );
 
-  return run == null ? (
-    page
-  ) : (
-    <AssistantProvider start={startOf(panelStateOf('empty'))}>{page}</AssistantProvider>
+  if (run == null && first.running !== true) return page;
+
+  return (
+    <AssistantProvider start={startOf(run == null ? 'closed' : panelStateOf('empty'))}>
+      {page}
+    </AssistantProvider>
   );
 }
 
@@ -336,8 +349,10 @@ function ScheduleCrumbs({
           <Link to={nightAtUrl(undefined, back)}>{words.run}</Link>
         </nav>
       )}
-      <AssistantButton />
-      <DemoBell tell={tell} />
+      <div className="ap-top">
+        <AssistantButton words={words.assistant} />
+        <DemoBell tell={tell} />
+      </div>
     </div>
   );
 }

@@ -1002,8 +1002,10 @@
   .ro-fit {
     --roGrip: var(--sizeHit);
   }
+}
 
-  /* The switch stands under the trail, as it does on the Run of show, so no word of either breaks (sc-220063). */
+@media (width <= 60rem) {
+  /* Up to 60rem, beside the sidebar too, the switch stands under the trail, as it does on the Run of show, and Assistant and the bell end its line or take the next together, so no word breaks (sc-220063, sc-223248). */
   .ro .ev-crumb-row:has(.nt-switch) {
     flex-wrap: wrap;
     row-gap: var(--spaceMd);

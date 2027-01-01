@@ -1042,6 +1042,7 @@ export function crumbWords(locale: string): {
   title: string;
   run: string;
   views: string;
+  assistant: { assistant: string; unavailable: string };
 } {
   const t = i18next.getFixedT(locale.slice(0, 2));
 
@@ -1051,6 +1052,7 @@ export function crumbWords(locale: string): {
     title: t('schedule.title'),
     run: t('runView.title'),
     views: t('night.switch'),
+    assistant: { assistant: t('assistant.title'), unavailable: t('assistant.unavailable') },
   };
 }
 
@@ -1881,6 +1883,16 @@ export const SCHEDULE_PAGES: readonly { name: string; states: readonly DemoLink[
         name: `${STATES[state]().name}, in ${locale}`,
       })),
     ]),
+  },
+  {
+    name: 'At 641, 750 and 799, the breadcrumb and switch beside the sidebar (sc-223248)',
+    states: [
+      link('narrowNight'),
+      ...(['es-ES', 'fr-FR', 'pt-BR'] as const).map((locale) => ({
+        to: scheduleAt('narrowNight', `locale=${locale}`),
+        name: `${STATES.narrowNight().name}, in ${locale}`,
+      })),
+    ],
   },
   {
     name: 'At 641, 680 and 720, long rows stay inside the card (sc-220062)',

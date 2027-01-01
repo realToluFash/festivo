@@ -1000,10 +1000,30 @@ describe('The running day’s trail and switch at 320 px (sc-220063)', () => {
     },
   );
 
-  it('stands the switch under the trail', () => {
-    expect(cssRule('.ro .ev-crumb-row:has(.nt-switch)', PHONE)).toContain('flex-wrap: wrap');
-    expect(cssRule('.ro .ev-crumb-row:has(.nt-switch) .ev-crumb', PHONE)).toContain(
-      'flex: 1 0 100%',
-    );
+  it('stands the switch under the trail, up to 60rem beside the sidebar too (sc-223248)', () => {
+    const beside = mediaBlock('(width <= 60rem)', SHEET);
+    const row = '.ro .ev-crumb-row:has(.nt-switch)';
+    expect(cssRule(row, beside)).toContain('flex-wrap: wrap');
+    expect(cssRule(`${row} .ev-crumb`, beside)).toContain('flex: 1 0 100%');
+    expect(cssRule('.ro .ev-crumb-row .nt-switch', beside)).toContain('margin-inline-start: 0');
   });
+
+  it.each([
+    ['en-GB', 'Assistant'],
+    ['es-ES', 'Asistente'],
+    ['fr-FR', 'Assistant'],
+    ['pt-BR', 'Assistente'],
+  ])(
+    'groups Assistant with the bell in %s, and opens its panel (sc-223248)',
+    SLOW,
+    async (locale, word) => {
+      await open('narrowNight', `&locale=${locale}`);
+      const button = screen.getByRole('button', { name: word });
+      expect(button.parentElement?.className).toBe('ap-top');
+      expect(button.parentElement?.querySelector('.desk-bell')).not.toBeNull();
+      fireEvent.click(button);
+      expect(button.getAttribute('aria-expanded')).toBe('true');
+      expect(document.querySelector('aside.ap')).not.toBeNull();
+    },
+  );
 });
