@@ -422,14 +422,21 @@ def add_drawing(db, story_id, name, prompt, now=None):
     drawing that fails and lists itself again would never stop."""
     db.execute("insert or replace into drawings (story_id, name, prompt, at) "
                "values (?, ?, ?, ?)", (story_id, name, prompt, now or time.time()))
-    if (get_meta(db, "drawing") or {}).get("story_id") != story_id:
+    current = get_meta(db, "drawing") or {}
+    if current.get("story_id") != story_id or current.get("outcome"):
         forget_tries(db, story_id)
 
 
+def hold_drawing(db, story_id, why):
+    """Keeps the story on the list but undrawn until it has a new prompt."""
+    set_meta(db, "not_drawn", {**(get_meta(db, "not_drawn") or {}), str(story_id): why})
+
+
 def forget_tries(db, story_id):
-    tries = get_meta(db, "draw_tries") or {}
-    if tries.pop(str(story_id), None) is not None:
-        set_meta(db, "draw_tries", tries)
+    for key in ("draw_tries", "not_drawn"):
+        kept = get_meta(db, key) or {}
+        if kept.pop(str(story_id), None) is not None:
+            set_meta(db, key, kept)
 
 
 def drop_drawing(db, story_id):
