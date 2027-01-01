@@ -100,11 +100,11 @@ it.each(LAYOUTS)('lists what a guest can have first, and then what they cannot, 
 
 describe.each(LAYOUTS)('a late answer where Next was further down, %s', (layout) => {
   const list = layout === 'landscape' ? 'next.pane' : 'next.list';
-  const answered = (room: number | null) => {
+  const answered = (room: number | null, down = 300) => {
     draw(<ServiceNextDemo state="last-answer" language="en" />, layout);
     if (room != null) device.height = topOf(list) + room;
     rest();
-    scrollTo(there(list), 300);
+    scrollTo(there(list), down);
     rest();
     wait(1000);
     press('next.answer.remi.without');
@@ -119,6 +119,14 @@ describe.each(LAYOUTS)('a late answer where Next was further down, %s', (layout)
     device.height += 10;
     wait(1000);
     expect(topOf('next.told')).toBeLessThan(0);
+  });
+
+  it('has the whole notice in sight where the list was at its start', () => {
+    answered(60, 0);
+    const notice = there('next.toldStays').getBoundingClientRect();
+
+    expect(atTheTop()).toBeGreaterThanOrEqual(0);
+    expect(notice.bottom).toBeLessThanOrEqual(there(list).getBoundingClientRect().bottom);
   });
 
   it('keeps its place under a notice that stays', () => {

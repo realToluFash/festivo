@@ -231,7 +231,7 @@ export function GrowsUp({
   );
 }
 
-/** A notice that stays at the list's top edge however far down the list is, with what follows it going under. One that would take over half the list scrolls away with it, and the list goes to it as it comes. */
+/** A notice that stays at the list's top edge however far down the list is, with what follows it going under. One that would take over half the list scrolls away with it. Where it comes without being whole in sight, the list goes to it. */
 export function StaysAtTop({ children, testID }: { children: ReactNode; testID: string }) {
   const list = useContext(List);
   const { setAbove } = useContext(Above);
@@ -247,7 +247,9 @@ export function StaysAtTop({ children, testID }: { children: ReactNode; testID: 
     setAbove(stays ? tall + KEPT_GAP : 0);
     if (list == null || top == null || tall === 0 || room === 0) return;
     const to = Math.max(0, top - KEPT_GAP);
-    if (isNew.current && !stays && list.at().offset > to) list.settled(() => list.to(to));
+    const { offset } = list.at();
+    const inSight = (stays || offset <= to) && top + tall <= offset + room;
+    if (isNew.current && !inSight) list.settled(() => list.to(to));
     isNew.current = false;
   }, [list, setAbove]);
   useLayoutEffect(() => {
