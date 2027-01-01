@@ -10,7 +10,7 @@ const tested = config();
 const SLOW = { timeout: 30000 };
 const WAIT = { timeout: 10000 };
 const ACTION = 'Propose the room from a floor plan';
-const COST = /A floor plan costs 40 credits/u;
+const COST = /included drafts? left this month|A draft costs/u;
 
 async function seating(state: string) {
   cleanup();
@@ -49,7 +49,7 @@ afterEach(() => {
 describe('the floor-plan action (sc-3996)', () => {
   it('sends the file chosen and shows the proposal it was charged for', SLOW, async () => {
     await seating('floorAsk');
-    expect(panel().textContent).toContain('A floor plan costs 40 credits · 240 credits left');
+    expect(panel().textContent).toContain('12 of 100 included drafts left this month');
     press('Choose a file');
     vi.useFakeTimers();
     press('Send the floor plan');
@@ -57,7 +57,7 @@ describe('the floor-plan action (sc-3996)', () => {
     for (let step = 0; step < 5; step += 1) pass(400);
 
     expect(button('Accept all 14')).toBeTruthy();
-    expect(panel().textContent).toContain('Charged 40 credits · 200 credits left');
+    expect(panel().textContent).toContain('Used 1 included draft');
     expect(panel().textContent).not.toMatch(COST);
   });
 
@@ -69,12 +69,51 @@ describe('the floor-plan action (sc-3996)', () => {
     expect(button('Choose a file')).toBeTruthy();
   });
 
-  it('is offered with exactly 40 credits, and not with 39', SLOW, async () => {
+  it('is offered with an included draft at 0 credits', SLOW, async () => {
+    await seating('floorAskNoCredits');
+
+    expect(button('Choose a file')).toBeTruthy();
+    expect(panel().textContent).toContain('1 of 100 included drafts left this month');
+  });
+
+  it('speaks of no cost or charge on a plan with unlimited included drafts', SLOW, async () => {
+    await seating('floorAskUncapped');
+    const silent = () => {
+      expect(panel().textContent).not.toMatch(COST);
+      expect(panel().textContent).not.toMatch(/charged/iu);
+    };
+
+    silent();
+    press('Choose a file');
+    expect(panel().textContent).toContain('The file is erased 30 days after you send it.');
+    silent();
+    vi.useFakeTimers();
+    press('Send the floor plan');
+    expect(within(panel()).getByRole('progressbar')).toBeTruthy();
+    silent();
+  });
+
+  it('is refused by the server once another draft took the last included one', SLOW, async () => {
+    await seating('floorLastDraft');
+    expect(panel().textContent).toContain('1 of 100 included drafts left this month');
+    vi.useFakeTimers();
+    press('Send the floor plan');
+    for (let step = 0; step < 5; step += 1) pass(400);
+
+    expect(within(panel()).getByRole('alert').textContent).toContain(
+      'It needs 13 credits and 4 are left. Nothing was charged.',
+    );
+    expect(panel().textContent).toContain('A draft costs 13 credits · 4 credits left');
+    expect(button('Add credits')).toBeTruthy();
+    expect(noButton('Try again')).toBeNull();
+  });
+
+  it('is offered with exactly 13 credits, and not with 12', SLOW, async () => {
     await seating('floorExactly');
     expect(button('Choose a file')).toBeTruthy();
     await seating('floorShort');
     expect(noButton('Choose a file')).toBeNull();
-    expect(panel().textContent).toContain('A floor plan costs 40 credits · 39 credits left');
+    expect(panel().textContent).toContain('A draft costs 13 credits · 12 credits left');
     expect(button('Add credits')).toBeTruthy();
     expect(noButton('Ask an owner')).toBeNull();
   });
@@ -176,7 +215,7 @@ describe('Start again (#218499)', () => {
 
     press('Start again');
     expect(ask()!.textContent).toContain(
-      'This proposal cost 40 credits. Discarding it won’t return those credits.',
+      'This proposal used 1 included draft. Discarding it won’t return that draft.',
     );
     leave();
 
@@ -187,7 +226,11 @@ describe('Start again (#218499)', () => {
   });
 
   it('Discard clears what is undecided and keeps what was added', SLOW, async () => {
-    await seating('floorStartAgain');
+    await seating('floorStartAgainCredits');
+    expect(panel().textContent).toContain('Charged 13 credits · 227 credits left');
+    expect(ask()!.textContent).toContain(
+      'This proposal cost 13 credits. Discarding it won’t return those credits.',
+    );
     expect(inRoom('Table 4')).toBe(true);
     answer('Discard');
 
@@ -196,7 +239,7 @@ describe('Start again (#218499)', () => {
     expect(noButton('Start again')).toBeNull();
     expect(dashed()).toBe(0);
     expect(inRoom('Table 4')).toBe(true);
-    expect(panel().textContent).toContain('200 credits left');
+    expect(panel().textContent).toContain('A draft costs 13 credits · 227 credits left');
     await vi.waitFor(() =>
       expect(document.activeElement).toBe(within(panel()).getByRole('textbox')),
     );

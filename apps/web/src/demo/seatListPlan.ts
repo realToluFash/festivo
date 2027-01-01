@@ -6,6 +6,7 @@ import {
   type Party,
   type Plan,
   firstFree,
+  guestBefore,
   isTable,
   membersOf,
   samplePlan,
@@ -71,11 +72,8 @@ interface Found extends Omit<ListPerson, 'host'> {
 function seatedAt(item: Item): Found[] {
   return item.chairs.flatMap((chair, index): Found[] => {
     if (chair.state !== 'taken' && chair.state !== 'held') return [];
-    const beside = item.chairs
-      .slice(0, index)
-      .reverse()
-      .find((one) => one.state === 'taken' && one.who != null)?.who;
-    const hostName = chair.who == null ? (beside ?? null) : hostOf(chair);
+    const beside = guestBefore(item, index);
+    const hostName = chair.who == null ? beside : hostOf(chair);
 
     return [
       {

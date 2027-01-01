@@ -195,6 +195,7 @@ export function Guests({
   list,
   filter,
   ways: added,
+  contactsNote,
   notices = null,
   onPageOver,
   onRead,
@@ -206,6 +207,7 @@ export function Guests({
   filter: Choice | null;
   /** A demo's own ways to add to the list, beside the event's. */
   ways?: Within['ways'];
+  contactsNote?: Within['contactsNote'];
   notices?: Within['notices'];
   onPageOver?: Within['onPageOver'];
   onRead?: Within['onRead'];
@@ -454,6 +456,7 @@ export function Guests({
           within={{
             start: list,
             ways,
+            contactsNote,
             notices,
             onPageOver,
             onRead,

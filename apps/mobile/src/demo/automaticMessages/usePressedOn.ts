@@ -21,15 +21,18 @@ export function usePressedOn(
   stands: number | null,
   changed: boolean,
   {
-    within = AIMED_MS,
+    within,
     isNew = false,
     moved: inMoved = () => true,
+    onFinger,
   }: {
+    /** The whole of the guard, from the change itself. Left out, a finger inside it starts it again. */
     within?: number;
     /** What it holds has just taken the place of something else. */
     isNew?: boolean;
     /** Whether the finger came down where the change was. */
     moved?: (pageY: number) => boolean;
+    onFinger?: (pageY: number) => void;
   } = {},
 ) {
   const shown = useRef({ stands, since: -Infinity });
@@ -45,9 +48,11 @@ export function usePressedOn(
   }, []);
 
   const down = ({ nativeEvent }: GestureResponderEvent | PointerEvent) => {
-    const moved = Date.now() - shown.current.since < within && inMoved(pageYOf(nativeEvent));
-    if (moved) shown.current.since = Date.now();
+    const moved =
+      Date.now() - shown.current.since < (within ?? AIMED_MS) && inMoved(pageYOf(nativeEvent));
+    if (moved && within == null) shown.current.since = Date.now();
     finger.current = { on: moved ? NOTHING : (shown.current.stands ?? NOTHING), up: Infinity };
+    onFinger?.(pageYOf(nativeEvent));
   };
   const up = () => {
     finger.current.up = Date.now();

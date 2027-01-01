@@ -14,6 +14,7 @@ import {
   kept,
   listGuests,
   listedIn,
+  openEvent,
   triedAgain,
   visitNow,
 } from '../overviewStages/overviewStagesVisit.ts';
@@ -24,11 +25,18 @@ import type { RecordSheet } from '../guestPage/GuestPageRecord.tsx';
 import { menuOf, sectionsOf } from '../guestPage/guestPageRules.ts';
 import type { FrameProps } from './GuestListFrame.tsx';
 import type { ListProps } from './GuestListPhone.tsx';
-import { GuestPageScreen } from '../guestPage/GuestPageScreen.tsx';
+import { GuestPageScreen, Guests, GuestsShell } from '../guestPage/GuestPageScreen.tsx';
 import { type Act, reduce } from '../writeToGuests/writeFlow.ts';
 import { NOT_REPLIED, flowIn } from '../writeToGuests/writeForEvent.ts';
 import { GuestListRoute } from './Route.tsx';
-import { type Choice, type Guest, type Layout, type StateKey, stateOf } from './guestListRules.ts';
+import {
+  type Choice,
+  type Guest,
+  type Layout,
+  type StateKey,
+  startFor,
+  stateOf,
+} from './guestListRules.ts';
 import { LONG_LIST, longListAt } from './longList.ts';
 
 const drawn = vi.hoisted(() => ({
@@ -394,6 +402,24 @@ describe('an event’s own list, opened and gone back to (sc-190518)', () => {
 
     expect(first.length).toBeGreaterThan(0);
     expect(first.every((id) => id.startsWith(`${WEDDING}.`))).toBe(true);
+  });
+});
+
+describe('what is read of contacts, said on the list (sc-190517)', () => {
+  it.each(['phone', 'landscape'] as const)('hands the note on to the list, %s', (layout) => {
+    drawn.layout = layout;
+    keepVisit(begun('day'));
+    const opened = openEvent(eventOf('day'));
+    const note = 'Soirely reads every contact.';
+    act(() =>
+      root.render(
+        <GuestsShell language="en" views={false}>
+          <Guests seen={opened} list={startFor(opened.told)} filter={null} contactsNote={note} />
+        </GuestsShell>,
+      ),
+    );
+
+    expect(seen().list.contactsNote).toBe(note);
   });
 });
 

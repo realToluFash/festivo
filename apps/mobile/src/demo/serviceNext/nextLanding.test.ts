@@ -25,6 +25,7 @@ import {
   takeRequest,
   takeToTable,
   tick,
+  turns,
   undo,
   viewNow,
 } from './nextNow.ts';
@@ -109,6 +110,22 @@ describe('where a screen reader goes after a press', () => {
     expect(landsOn(asking, closeAsk(asking), { on: 'closeAsk' })).toBe(
       `ask.${askKey(firstAsk(was))}`,
     );
+  });
+
+  it('closes a question that has cleared to the tray, or to Next with none in hand', () => {
+    const was = state('last-answer');
+    expect(was.ask).not.toBeNull();
+    expect(viewNow(was).asks).toEqual([]);
+    expect(landsOn(was, closeAsk(was), { on: 'closeAsk' })).toBe('tray');
+
+    const alone = state('ask-alone');
+    const cleared = (alone.ask?.guests ?? []).reduce(
+      (now, guest) => turns(now, { kind: 'leadChose', guest, item: 'suya', with: 'jollof' }),
+      alone,
+    );
+    expect(viewNow(cleared).asks).toEqual([]);
+    expect(viewNow(cleared).tray).toBeNull();
+    expect(landsOn(cleared, closeAsk(cleared), { on: 'closeAsk' })).toBe('title');
   });
 
   it('goes from one guest to the next, and stays with one the floor lead chose for', () => {

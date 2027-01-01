@@ -65,7 +65,7 @@ const STORY: Record<Language, StoryWords> = {
     seatSaid: (table, seat) => `${table}, lugar ${seat}`,
     stage: 'Estado',
     onIt: 'Responsável',
-    you: 'Você',
+    you: 'A seu cargo',
     opened: 'Aberto',
     nobody: 'Ninguém',
   },

@@ -98,11 +98,13 @@ describe('a place whose controls have just changed', () => {
     vi.advanceTimersByTime(5000);
     show(1, { strict: true });
     tap();
-    vi.advanceTimersByTime(SETTLE_MS - 1);
+    vi.advanceTimersByTime(300);
+    tap();
+    vi.advanceTimersByTime(SETTLE_MS - 301);
     tap();
     expect(pressed).not.toHaveBeenCalled();
 
-    vi.advanceTimersByTime(SETTLE_MS);
+    vi.advanceTimersByTime(1);
     tap();
     expect(pressed).toHaveBeenCalledTimes(1);
   });

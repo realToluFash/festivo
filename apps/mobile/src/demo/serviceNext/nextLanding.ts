@@ -80,6 +80,14 @@ function workAfter(was: Now, now: Now, id: string): string {
   return left.find((one) => one.id === next)?.lands ?? trayPlace(now);
 }
 
+/** A question's card, or the tray or the page once the question has cleared and its card with it. */
+function afterAsk(now: Now, key: string): string {
+  const { asks, tray } = viewNow(now);
+  if (asks.some((one) => askKey(one) === key)) return `ask.${key}`;
+
+  return tray == null ? 'title' : 'tray';
+}
+
 function afterTray(was: Now, now: Now, pressed: Pressed): string | null {
   const before = viewNow(was).tray;
   const { tray } = viewNow(now);
@@ -200,7 +208,7 @@ export function landsOn(was: Now, now: Now, pressed: Pressed): string | null {
     case 'openAsk':
       return 'ask';
     case 'closeAsk':
-      return was.ask == null ? null : `ask.${was.ask.key}`;
+      return was.ask == null ? null : afterAsk(now, was.ask.key);
     case 'answer': {
       if (refusedNow || was.ask == null) return null;
       if (now.told != null && was.told !== now.told) return 'told';

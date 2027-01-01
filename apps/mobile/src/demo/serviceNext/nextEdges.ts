@@ -5,6 +5,19 @@ interface Box {
   tall: number;
 }
 
+/** Whether a request's lines can stay at the edge and leave its buttons room under them. Where they can't, the lines scroll away with the card. */
+export const linesStay = ({
+  lines,
+  row,
+  tall,
+  gap,
+}: {
+  lines: number;
+  row: Box;
+  tall: number;
+  gap: number;
+}) => tall === 0 || gap + lines + row.tall <= tall;
+
 /** Whether a request's buttons stand whole between its own lines and the list's end: in part they are not shown at all. */
 export function sightOf({
   card,
@@ -27,7 +40,7 @@ export function sightOf({
   if (tall === 0 || row.tall === 0) return 'whole';
   const top = card.top - offset;
   const from = top + lines + row.top;
-  const under = Math.max(top, gap) + lines;
+  const under = linesStay({ lines, row, tall, gap }) ? Math.max(top, gap) + lines : 0;
 
   return from >= under && from + row.tall <= tall ? 'whole' : 'none';
 }

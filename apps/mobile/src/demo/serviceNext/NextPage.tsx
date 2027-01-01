@@ -1,5 +1,5 @@
 import { type FloorRead, type NextView, openWork } from '@soirely/domain';
-import { type ReactNode, type RefObject, useState } from 'react';
+import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -30,6 +30,7 @@ import {
   NothingToServe,
   Opening,
   PageHead,
+  ToldNotice,
   TopLine,
 } from './NextHead.tsx';
 import { INK2, useLanding } from './NextKit.tsx';
@@ -38,7 +39,7 @@ import type { NextActs } from './nextActs.ts';
 import { type Now, askKey, floorNow, stillWaiting, viewNow } from './nextNow.ts';
 import type { Reading } from './nextStates.ts';
 import { storyWords } from './nextWords.ts';
-import { PressZone } from './PressZone.tsx';
+import { Allows, PressZone } from './PressZone.tsx';
 import { TrayCard } from './TrayCard.tsx';
 
 /** What the page is made of, one part a card, in the order a phone has them. */
@@ -62,7 +63,11 @@ function partsOf(
   const offer = view.tray == null && !still && view.onSection ? view.offer : null;
   // One somebody else took first stays where it was, to say so.
   const beaten = (floor.requests ?? []).filter((one) => now.beaten.includes(one.id));
-  const open = openWork([...view.requests, ...beaten], view.asks).sort((a, b) =>
+  const asks =
+    !inPlace || now.ask == null || view.asks.some((one) => askKey(one) === now.ask?.key)
+      ? view.asks
+      : [...view.asks, now.ask.opened];
+  const open = openWork([...view.requests, ...beaten], asks).sort((a, b) =>
     a.at.localeCompare(b.at),
   );
   const held = view.waiting.some((one) => one.runOut.length > 0);
@@ -128,6 +133,7 @@ export interface PageProps {
   list: RefObject<ListHandle | null>;
 }
 
+const ALWAYS = () => true;
 const SIDE_LIST = 440;
 const BAR_TOP = 8;
 const ABOVE_TABS = 12;
@@ -149,6 +155,14 @@ export function NextPage({ now, reading, lost, moved, acts, control, list }: Pag
   const floor = floorNow(now);
   const view = viewNow(now);
   const read = reading === 'read';
+  const pressed = useRef({ last: 0, broughtUndo: 0 });
+  const pressesAt = (pageY: number) => {
+    pressed.current.last = pageY;
+  };
+  const step = now.undo?.step ?? 0;
+  useLayoutEffect(() => {
+    pressed.current.broughtUndo = pressed.current.last;
+  }, [step]);
   const has = partsOf(now, floor, view, acts, layout === 'portrait');
   const aside = useStepsAsideForKeys();
   const undoes = read && now.undo != null && !aside;
@@ -180,6 +194,7 @@ export function NextPage({ now, reading, lost, moved, acts, control, list }: Pag
       titleRef={title}
     />
   );
+  const told = read && <ToldNotice {...{ now, floor }} />;
   const notices = read && <HeadNotices {...{ now, view, floor, lost, acts }} moved={moved} />;
   const instead =
     reading === 'opening' ? (
@@ -203,23 +218,27 @@ export function NextPage({ now, reading, lost, moved, acts, control, list }: Pag
         {children}
       </PressZone>
     );
+  // Only where the press that brought the line was under it can a second one be meant for that.
   const undo = undoes && (
-    <PressZone
-      stands={now.undo?.step ?? 0}
-      strict
-      isNew
-      style={[
-        styles.undo,
-        side ? styles.undoSide : phone ? styles.undoPhone : styles.undoUpright,
-        { bottom: undoAt },
-      ]}
-    >
-      <UndoLine
-        {...{ now, floor }}
-        onUndo={acts.undo}
-        onTall={(tall) => setLine((was) => ({ tall, most: Math.max(was.most, tall) }))}
-      />
-    </PressZone>
+    <Allows.Provider value={ALWAYS}>
+      <PressZone
+        stands={step}
+        strict
+        isNew
+        moved={() => pressed.current.broughtUndo >= above}
+        style={[
+          styles.undo,
+          side ? styles.undoSide : phone ? styles.undoPhone : styles.undoUpright,
+          { bottom: undoAt },
+        ]}
+      >
+        <UndoLine
+          {...{ now, floor }}
+          onUndo={acts.undo}
+          onTall={(tall) => setLine((was) => ({ tall, most: Math.max(was.most, tall) }))}
+        />
+      </PressZone>
+    </Allows.Provider>
   );
   const bar = aside ? null : phone ? (
     <ServiceTabBar
@@ -239,7 +258,11 @@ export function NextPage({ now, reading, lost, moved, acts, control, list }: Pag
     const empty = read && view.onSection && (inHand === false || inHand == null);
 
     return (
-      <PressZone stands={now.moves} style={[styles.page, { paddingTop: insets.top }]}>
+      <PressZone
+        stands={now.moves}
+        onFinger={pressesAt}
+        style={[styles.page, { paddingTop: insets.top }]}
+      >
         <TopLine back={t('myNight.title')} onBack={acts.back} control={control} />
         <View style={styles.panes}>
           <NextList
@@ -249,16 +272,14 @@ export function NextPage({ now, reading, lost, moved, acts, control, list }: Pag
             content={styles.listRoom}
             testID="next.list"
           >
-            {zone(
-              <>
-                {head}
-                {view.tray == null && notices}
-                {instead}
-                {read && tray(has.offer)}
-                {read && has.work}
-                {read && has.kitchen}
-              </>,
-            )}
+            <View style={styles.cards}>
+              {head}
+              {view.tray == null && notices}
+              {instead}
+              {read && tray(has.offer)}
+              {read && has.work}
+              {read && has.kitchen}
+            </View>
           </NextList>
           <View style={styles.trayPane}>
             <View style={styles.grow} {...hiddenBehind(ask != null)}>
@@ -270,6 +291,7 @@ export function NextPage({ now, reading, lost, moved, acts, control, list }: Pag
               >
                 {zone(
                   <>
+                    {told}
                     {view.tray != null && notices}
                     {tray(read && inHand)}
                     {empty && has.nothing && <NothingToServe />}
@@ -291,9 +313,13 @@ export function NextPage({ now, reading, lost, moved, acts, control, list }: Pag
                   content={styles.askRoom}
                   testID="next.askPane"
                 >
-                  <AskHead {...{ now, ask, acts }} within={false} />
-                  <AskIntro />
-                  <AskGuests {...{ now, ask, acts }} />
+                  {zone(
+                    <>
+                      <AskHead {...{ now, ask, acts }} within={false} />
+                      <AskIntro />
+                      <AskGuests {...{ now, ask, acts }} />
+                    </>,
+                  )}
                 </NextList>
               </PressZone>
             )}
@@ -306,7 +332,11 @@ export function NextPage({ now, reading, lost, moved, acts, control, list }: Pag
   }
 
   return (
-    <PressZone stands={now.moves} style={[styles.page, { paddingTop: insets.top }]}>
+    <PressZone
+      stands={now.moves}
+      onFinger={pressesAt}
+      style={[styles.page, { paddingTop: insets.top }]}
+    >
       <View style={styles.grow} {...hiddenBehind(phone && ask != null)}>
         <TopLine back={t('myNight.title')} onBack={acts.back} control={control} />
         <NextList
@@ -319,6 +349,7 @@ export function NextPage({ now, reading, lost, moved, acts, control, list }: Pag
           {zone(
             <>
               {head}
+              {told}
               {notices}
               {instead}
               {read && tray(has.tray === false ? has.offer : has.tray)}
@@ -344,19 +375,22 @@ export function NextPage({ now, reading, lost, moved, acts, control, list }: Pag
             content={styles.phoneRoom}
             testID="next.askPage"
           >
-            <View style={styles.cards}>
-              <PageHead
-                title={t('service.ask.openTitle', {
-                  table: floor.courses[0]?.tables.find((one) => one.key === ask.table)?.name ?? '',
-                })}
-                line={t('service.ask.ranOut', { item: askedItem(ask) })}
-                now={now}
-                upright={false}
-                titleRef={asking}
-              />
-              <AskIntro />
-              <AskGuests {...{ now, ask, acts }} />
-            </View>
+            {zone(
+              <>
+                <PageHead
+                  title={t('service.ask.openTitle', {
+                    table:
+                      floor.courses[0]?.tables.find((one) => one.key === ask.table)?.name ?? '',
+                  })}
+                  line={t('service.ask.ranOut', { item: askedItem(ask) })}
+                  now={now}
+                  upright={false}
+                  titleRef={asking}
+                />
+                <AskIntro />
+                <AskGuests {...{ now, ask, acts }} />
+              </>,
+            )}
           </NextList>
         </PressZone>
       )}
@@ -385,7 +419,7 @@ const styles = StyleSheet.create({
   listRoom: { paddingTop: 4, paddingHorizontal: 24 },
   trayPane: { flex: 1, minWidth: 0 },
   trayRoom: { paddingTop: 12, paddingHorizontal: 28 },
-  askRoom: { gap: 16, paddingTop: 4, paddingHorizontal: 28 },
+  askRoom: { paddingTop: 4, paddingHorizontal: 28 },
   noTray: { padding: 4 },
   undo: { position: 'absolute' },
   undoPhone: { left: 12, right: 12 },

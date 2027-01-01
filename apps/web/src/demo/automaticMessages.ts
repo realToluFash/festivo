@@ -20,6 +20,7 @@ export const AUTO_STATES = [
   'nextNone',
   'nextOne',
   'loading',
+  'notLoaded',
   'confirmReminders',
   'confirmRemindersOne',
   'confirmBefore',
@@ -63,6 +64,7 @@ export const AUTO_STATE_WHAT: Record<AutoStateName, string> = {
   nextNone: 'Everyone has replied: the next one goes to nobody',
   nextOne: 'One guest still owes a reply',
   loading: 'Loading',
+  notLoaded: 'The card did not load: Try again centred under the error (sc-223494)',
   confirmReminders: 'Turning off Reminders to answer, many waiting',
   confirmRemindersOne: 'Turning off Reminders to answer, one waiting',
   confirmBefore: 'Turning off Before you come, many waiting (9 it can reach by email)',
@@ -141,6 +143,7 @@ export type AutoState = {
   /** sc-1363's saved ask still due, which goes on its own date with Reminders to answer off: the WhatsApp switch stays so the host can withdraw it. */
   savedAsk?: { day: string; guest: number };
   loading: boolean;
+  notLoaded?: boolean;
   confirm: AutoKey | null;
   said: string;
   /** Before you come's texts and WhatsApps from Who it reached still waiting (sc-172092): Turn off counts and cancels them, never charged. */
@@ -1193,6 +1196,8 @@ export function seed(name: AutoStateName): AutoState {
       };
     case 'loading':
       return { ...base, loading: true };
+    case 'notLoaded':
+      return { ...base, notLoaded: true };
     case 'confirmReminders':
       return { ...base, confirm: 'reminders' };
     case 'confirmRemindersOne': {

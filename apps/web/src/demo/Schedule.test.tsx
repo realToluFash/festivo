@@ -968,6 +968,12 @@ describe('Long rows inside the card from 641 to 720 px (sc-220062)', () => {
     expect(cssRule('.ro-table tr.is-lit td:first-child', SHEET)).toContain('inset 3px 0 0');
   });
 
+  it('keeps Move’s focus ring within the 3px beside it, up to 41rem (sc-223248)', () => {
+    const tight = mediaBlock('(40rem < width <= 41rem)', SHEET);
+    const ring = cssRule('.ro-fit:has(.ro-course):has(.ro-grip) .ro-grip', tight);
+    expect(ring).toMatch(/--deskRing:\s*0 0 0 2px var\(--colorAccent\),\s*0 0 0 3px /u);
+  });
+
   it('leaves a card with a course and no Move as it was, up to 41rem', () => {
     const tight = mediaBlock('(40rem < width <= 41rem)', SHEET);
     const cards = tight.match(/\.ro-fit[^\s{]*/gu) ?? [];
@@ -1007,6 +1013,30 @@ describe('Long rows inside the card from 721 to 1022 px (sc-221811)', () => {
   });
 });
 
+describe('Five French rows inside the card from 1023 to 1060 px (sc-224581)', () => {
+  const HELD = '.ro-fit:has(.is-next-day):has(.ro-grip) .ro-course';
+
+  it(
+    'shortens the course only with Move and a next-day start, and only in that range',
+    SLOW,
+    async () => {
+      expect(cssRule(HELD, mediaBlock('(1022px < width <= 1060px)', SHEET))).toContain(
+        'min(18rem, calc(100cqw - 25rem))',
+      );
+      await open('narrow', '&locale=fr-FR');
+      expect(document.querySelectorAll(HELD)).toHaveLength(1);
+      expect(screen.getByRole('columnheader', { name: 'Responsable' })).toBeDefined();
+      cleanup();
+      await open('narrowReadOnly', '&locale=fr-FR');
+      expect(document.querySelectorAll('.ro-course')).toHaveLength(1);
+      expect(document.querySelectorAll(HELD)).toHaveLength(0);
+      cleanup();
+      await open('card', '&locale=fr-FR');
+      expect(document.querySelectorAll(HELD)).toHaveLength(0);
+    },
+  );
+});
+
 describe('The running day’s trail and switch at 320 px (sc-220063)', () => {
   it.each([
     ['en-GB', 'Events', 'Schedule', 'Run of show'],
@@ -1031,10 +1061,39 @@ describe('The running day’s trail and switch at 320 px (sc-220063)', () => {
     },
   );
 
-  it('stands the switch under the trail', () => {
-    expect(cssRule('.ro .ev-crumb-row:has(.nt-switch)', PHONE)).toContain('flex-wrap: wrap');
-    expect(cssRule('.ro .ev-crumb-row:has(.nt-switch) .ev-crumb', PHONE)).toContain(
-      'flex: 1 0 100%',
-    );
+  it('stands the switch under the trail, up to 60rem beside the sidebar too (sc-223248)', () => {
+    const beside = mediaBlock('(width <= 60rem)', SHEET);
+    const row = '.ro .ev-crumb-row:has(.nt-switch)';
+    expect(cssRule(row, beside)).toContain('flex-wrap: wrap');
+    expect(cssRule(`${row} .ev-crumb`, beside)).toContain('flex: 1 0 100%');
+    expect(cssRule('.ro .ev-crumb-row .nt-switch', beside)).toContain('margin-inline-start: 0');
   });
+
+  it('scrolls a wide table inside its card, where the keyboard reaches it (sc-223248)', async () => {
+    await open('narrowNight');
+    const table = screen.getByRole('table', { name: 'Main' });
+    const frame = screen.getByRole('group', { name: 'Main' });
+    expect(frame.tabIndex).toBe(0);
+    expect(table.parentElement).toBe(frame);
+    expect(cssRule('.ro-fit', SHEET)).toContain('overflow-x: auto');
+  });
+
+  it.each([
+    ['en-GB', 'Assistant'],
+    ['es-ES', 'Asistente'],
+    ['fr-FR', 'Assistant'],
+    ['pt-BR', 'Assistente'],
+  ])(
+    'groups Assistant with the bell in %s, and opens its panel (sc-223248)',
+    SLOW,
+    async (locale, word) => {
+      await open('narrowNight', `&locale=${locale}`);
+      const button = screen.getByRole('button', { name: word });
+      expect(button.parentElement?.className).toBe('ap-top');
+      expect(button.parentElement?.querySelector('.desk-bell')).not.toBeNull();
+      fireEvent.click(button);
+      expect(button.getAttribute('aria-expanded')).toBe('true');
+      expect(document.querySelector('aside.ap')).not.toBeNull();
+    },
+  );
 });

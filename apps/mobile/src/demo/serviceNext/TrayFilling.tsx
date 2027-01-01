@@ -187,7 +187,7 @@ function ItemRow({
   const notOn = item.mark === 'notOn';
   const brings = canBringAfter(tray, id, item.key);
   const words = (
-    <View style={!stacked && styles.itemWords}>
+    <View style={[styles.itemWords, !stacked && styles.itemWordsBeside]}>
       <Wording size={16} weight="semibold">
         {name}
       </Wording>
@@ -527,12 +527,12 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingVertical: 6,
   },
-  itemWords: {
+  itemWords: { gap: 4 },
+  itemWordsBeside: {
     flexGrow: 1,
     flexShrink: 1,
     flexBasis: 128,
     minWidth: 0,
-    gap: 4,
     paddingVertical: 4,
   },
   answers: {

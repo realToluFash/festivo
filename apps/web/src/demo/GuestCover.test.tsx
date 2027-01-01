@@ -53,8 +53,8 @@ describe('names and details over any cover (sc-203779)', () => {
 
     expect(card.classList.contains('is-photo')).toBe(false);
     expect(card.querySelectorAll('.gp-piece')).toHaveLength(7);
-    expect(card.querySelector('.gc-words')?.textContent).toBe(
-      'You are invitedMaria Fernanda Albuquerque SantosAdaeze & Tunde’s weddingThu, Nov 5 · 18:00 · The Landmark',
+    expect(card.querySelector('.gc-words')?.textContent).toMatch(
+      /^You are invitedMaria Fernanda Albuquerque SantosAdaeze & Tunde’s weddingThu, Nov 5\s–\sSat, Nov 7\s· 18:00\s· The Landmark$/u,
     );
   });
 

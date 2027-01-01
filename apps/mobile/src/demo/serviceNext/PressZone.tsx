@@ -6,12 +6,13 @@ import { SETTLE_MS } from './settle.ts';
 
 export const Allows = createContext<() => boolean>(() => true);
 
-/** A part of the page whose controls change under a finger. The rest of a repeated tap does nothing in it; `strict`, neither does a press that began before the change. */
+/** A part of the page whose controls change under a finger. For half a second after a change no press that starts in it does anything; `strict`, neither does a press that began before the change. */
 export function PressZone({
   stands,
   strict = false,
   isNew = false,
   moved,
+  onFinger,
   style,
   children,
 }: {
@@ -21,6 +22,8 @@ export function PressZone({
   isNew?: boolean;
   /** The part of the page that changed, by how far down the screen a finger came. */
   moved?: (pageY: number) => boolean;
+  /** Told how far down the screen each finger came, after what it came down on. */
+  onFinger?: (pageY: number) => void;
   style?: StyleProp<ViewStyle>;
   children: ReactNode;
 }) {
@@ -29,6 +32,7 @@ export function PressZone({
     within: SETTLE_MS,
     isNew,
     ...(moved == null ? {} : { moved }),
+    ...(onFinger == null ? {} : { onFinger }),
   });
   const allows = () => outer() && (strict ? pressedOn() === stands : aimed());
 
