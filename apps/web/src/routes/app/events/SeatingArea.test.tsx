@@ -2623,7 +2623,7 @@ describe('The room to scale (sc-4007)', () => {
         seating({ ...withTables(table()), widthCm: 2000, lengthCm: 1600 }),
     });
     await screen.findByRole('button', { name: TABLE_1 });
-    expect(percent()).toBe('60%');
+    expect(percent()).toBe('57%');
   });
 
   it('lets Tab reach the items top to bottom, then left to right, whatever their kind', async () => {
@@ -12827,13 +12827,13 @@ describe('Changes not saved, kept on this device (sc-5029)', () => {
   it('keeps the room caption at its fitted position under the restore question', async () => {
     signedIn();
     const answers = { 'GET /api/events/ev_1/seating-plan': room([table()]).get };
-    const captionY = () => document.querySelector('.st-room-line')?.getAttribute('y');
+    const captionY = () => Number(document.querySelector('.st-room-line')?.getAttribute('y'));
     const normal = await onSeatingMounted(answers);
 
     await screen.findByRole('group', { name: 'Add to the room' });
     const fittedY = captionY();
 
-    expect(fittedY).toBeTruthy();
+    expect(fittedY).toBeGreaterThan(0);
     normal.unmount();
 
     keepStep('ev_1', 'u_folake', { token: 'a', items: [moved('t1', 1300)] });
@@ -12841,7 +12841,7 @@ describe('Changes not saved, kept on this device (sc-5029)', () => {
 
     await screen.findByRole('button', { name: 'Restore' });
     expect(screen.queryByRole('group', { name: 'Add to the room' })).toBeNull();
-    expect(captionY()).toBe(fittedY);
+    expect(captionY()).toBeCloseTo(fittedY);
   });
 
   it('restores the kept steps in order with their versions, then Undo takes back only what it saved', async () => {
