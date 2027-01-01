@@ -13,15 +13,14 @@ import {
   type Lang,
   type Visit,
   type Words,
-  eventDay,
   eventTime,
   pageEntries,
   sentWhen,
-  shortDay,
   codePath,
   offersWhatsApp,
 } from './guest.ts';
 import { hasWhere, inDayOrder, mapsLink, placeOf } from './guestDay.ts';
+import { EventDays } from './GuestDates.tsx';
 import { changeLines } from './GuestChange.tsx';
 import {
   GuestMessageComposer,
@@ -130,9 +129,9 @@ export function Cover({
   const tagged = visit.recorded != null && !ended && visit.view.kind !== 'check';
   const shown = visit.recorded?.answer;
   const zoned = visit.readerZone !== EVENT.timeZone;
-  const time = eventTime(visit.lang);
-  const day = shortDay(EVENT.startsAt, visit.lang, EVENT.timeZone);
-  const when = zoned ? words.timeInZone(time, EVENT.timeZone) : time;
+  const { dates } = visit;
+  const time = dates == null ? null : eventTime(visit.lang, dates);
+  const when = time != null && zoned ? words.timeInZone(time, EVENT.timeZone) : time;
   const saved = useCoverPhoto(visit.cover?.photo ?? null);
   const card = visit.cover == null ? visit.card : null;
   const standIn = visit.photo && visit.cover == null && card == null;
@@ -143,9 +142,18 @@ export function Cover({
   const art = card == null ? saved.art : <CardArt crop={50} earlier={card.stale} />;
   const place = placeOf(visit);
   const dayOrder = inDayOrder(visit);
-  const line = [day, dayOrder && hasWhere(place) ? null : when, dayOrder ? null : place.name]
+  const rest = [dayOrder && hasWhere(place) ? null : when, dayOrder ? null : place.name]
     .filter((part) => part != null)
-    .join(' · ');
+    .join('\u00a0· ');
+  const line = (
+    <>
+      {dates != null && (
+        <EventDays dates={dates} lang={visit.lang} place="cover" dot={rest !== ''} />
+      )}
+      {dates != null && rest !== '' && ' '}
+      {rest}
+    </>
+  );
   const head = ended ? (
     <h1 id="gp-h1" className="gp-cover-name" tabIndex={-1} data-focus="h1">
       {visit.eventName}
@@ -468,7 +476,8 @@ function Row({ lead, title, line }: { lead: ReactNode; title: ReactNode; line?: 
 
 /** When, where and who, as Events A writes them; the host's arrival note under the Where line, never translated; on the day a Coming guest reads when and where in Where instead. */
 export function Details({ visit, words, hosts }: { visit: Visit; words: Words; hosts: boolean }) {
-  const time = eventTime(visit.lang);
+  const { dates } = visit;
+  const time = dates == null ? null : eventTime(visit.lang, dates);
   const zoned = visit.readerZone !== EVENT.timeZone;
   const place = placeOf(visit);
   const { note } = place;
@@ -488,11 +497,13 @@ export function Details({ visit, words, hosts }: { visit: Visit; words: Words; h
 
   return (
     <div className="gp-details gp-left-after">
-      <Row
-        lead={<Glyph name="calendar" size={22} />}
-        title={eventDay(visit.lang)}
-        line={zoned ? words.timeInZone(time, EVENT.timeZone) : time}
-      />
+      {dates != null && time != null && (
+        <Row
+          lead={<Glyph name="calendar" size={22} />}
+          title={<EventDays dates={dates} lang={visit.lang} place="details" />}
+          line={zoned ? words.timeInZone(time, EVENT.timeZone) : time}
+        />
+      )}
       {line && (
         <div className={hosts ? 'gp-where has-rule' : 'gp-where'}>
           <Row

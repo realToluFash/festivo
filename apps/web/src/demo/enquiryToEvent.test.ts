@@ -72,6 +72,8 @@ describe('filledFrom (sc-31232)', () => {
       photo: false,
       position: 50,
       described: '',
+      picture: null,
+      guests: false,
       start: { date: '2027-02-14', time: '' },
       end: { date: '2027-02-14', time: '' },
       venueName: 'Mayfair, London',
