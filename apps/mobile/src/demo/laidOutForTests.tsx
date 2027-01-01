@@ -124,6 +124,22 @@ HTMLElement.prototype.getBoundingClientRect = function rect(this: HTMLElement) {
   return { top, height, y: top, bottom: top + height, x: 0, left: 0, width: 353 } as DOMRect;
 };
 
+Object.assign(HTMLElement.prototype, {
+  measureLayout(
+    this: HTMLElement,
+    within: HTMLElement,
+    found: (x: number, y: number, wide: number, tall: number) => void,
+  ) {
+    found(0, topOf(this) - topOf(within), 353, tallOf(this));
+  },
+  measureInWindow(
+    this: HTMLElement,
+    found: (x: number, y: number, wide: number, tall: number) => void,
+  ) {
+    found(0, topOf(this), 353, tallOf(this));
+  },
+});
+
 const most = (frame: Element) =>
   Math.max(0, tallOf(frame.firstElementChild as HTMLElement) - tallOf(frame as HTMLElement));
 
@@ -361,6 +377,7 @@ export const BackHandler = { addEventListener: () => ({ remove: () => undefined 
 export const Dimensions = { get: () => device };
 export const Easing = { out: (one: unknown) => one, cubic: () => 0, bezier: () => () => 0 };
 export const Keyboard = {
+  isVisible: () => false,
   addListener: () => ({ remove: () => undefined }),
   dismiss: () => undefined,
 };

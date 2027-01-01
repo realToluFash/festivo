@@ -75,7 +75,19 @@ interface Moving extends Pick<ReturnType<typeof watched>, 'at' | 'watch'> {
   /** Where the list itself is in the window. */
   frame: () => { top: number; height: number } | null;
   topOf: (node: ViewInstance | null) => number | null;
-  into: (node: ViewInstance | null, sight: { covered: number; aboveKeys: boolean }) => void;
+  into: (
+    node: ViewInstance | null,
+    sight: { covered: number; aboveKeys: boolean; foot?: number },
+  ) => void;
+  /** What a control says of itself as a key reaches it, before the list hears of the key and moves once for both edges. */
+  reaches: (reach: Reach) => void;
+}
+
+interface Reach {
+  /** How much of the list's top is taken where the control is. */
+  covered: number;
+  /** The buttons it is one of, where they are put away: they come whole. */
+  hidden: ViewInstance | null;
 }
 
 const Shows = createContext<(node: ViewInstance | null) => void>(() => undefined);
@@ -111,6 +123,7 @@ export function NextList({
 }) {
   const scroll = useRef<ScrollViewInstance>(null);
   const waiting = useRef<(() => void)[]>([]);
+  const reach = useRef<Reach | null>(null);
   // Animated lets go of the device's list with each drawing, and has it again only after what is in the list has settled.
   useLayoutEffect(() => {
     waiting.current.splice(0).forEach((move) => move());
@@ -148,18 +161,22 @@ export function NextList({
           ? null
           : node.getBoundingClientRect().top - all.getBoundingClientRect().top;
       },
-      into: (node, { covered, aboveKeys }) =>
+      into: (node, { covered, aboveKeys, foot: bottomInset = 0 }) =>
         bringIntoView(
           {
             ref: scroll,
             offset: { current: moving.at().offset },
             origin: { current: origin },
             topInset: covered,
+            bottomInset,
           },
           node,
           false,
           { aboveKeys },
         ),
+      reaches: (one) => {
+        reach.current = { ...one, hidden: one.hidden ?? reach.current?.hidden ?? null };
+      },
     }),
     [y, moving, origin],
   );
@@ -185,13 +202,11 @@ export function NextList({
 
   // Android brings what a keyboard reaches only just inside the list, which goes on under the system's own bar. A field has the keys to stay over instead.
   const reached = ({ target }: FocusEvent) => {
-    if (Platform.OS !== 'android' || target === TextInput.State.currentlyFocusedInput()) return;
-    const offset = { current: moving.at().offset };
-    bringIntoView(
-      { ref: scroll, offset, origin: { current: origin }, bottomInset: foot },
-      target as ViewInstance,
-      false,
-    );
+    const { covered, hidden } = reach.current ?? { covered: above, hidden: null };
+    reach.current = null;
+    const left = Platform.OS !== 'android' || target === TextInput.State.currentlyFocusedInput();
+    const node = hidden ?? (left ? null : (target as ViewInstance));
+    if (node != null) list.into(node, { covered, aboveKeys: false, foot });
   };
 
   return (
@@ -346,9 +361,7 @@ export function KeptCard({
   const shows = reader || sight === 'whole';
   const covered = above + (keeps ? lines + KEPT_GAP : 0);
   // A key goes on to buttons that are not in view: the list brings them there whole.
-  const reached = () => {
-    if (!shows) list?.into(buttons.current, { covered, aboveKeys: false });
-  };
+  const reached = () => list?.reaches({ covered, hidden: shows ? null : buttons.current });
   const showsForm = useCallback(
     (node: ViewInstance | null) => list?.into(node, { covered, aboveKeys: true }),
     [list, covered],
@@ -376,7 +389,7 @@ export function KeptCard({
         <Animated.View style={[styles.raised, { opacity: lifted }]} pointerEvents="none" />
         <View style={styles.lines}>{head}</View>
       </Animated.View>
-      <View style={styles.rest}>
+      <View style={styles.rest} onFocus={() => list?.reaches({ covered, hidden: null })}>
         <Shows.Provider value={showsForm}>{children}</Shows.Provider>
         {decisions != null && (
           <View
