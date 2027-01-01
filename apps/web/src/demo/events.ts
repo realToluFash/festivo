@@ -15,6 +15,7 @@ import {
   eventPhase,
   eventsHome,
   calledOffDay,
+  currencyLabel,
   formatEventMoment,
   milestoneDistance,
   notThisYear,
@@ -62,22 +63,11 @@ export interface SampleEvent {
 
 export type Currency = 'GBP' | 'EUR' | 'USD' | 'CAD' | 'NGN' | 'GHS' | 'BRL' | 'MXN';
 
-export const CURRENCIES: Record<Currency, string> = {
-  GBP: 'Pound sterling',
-  EUR: 'Euro',
-  USD: 'US dollar',
-  CAD: 'Canadian dollar',
-  NGN: 'Nigerian naira',
-  GHS: 'Ghanaian cedi',
-  BRL: 'Brazilian real',
-  MXN: 'Mexican peso',
-};
+const CURRENCIES: readonly Currency[] = ['GBP', 'EUR', 'USD', 'CAD', 'NGN', 'GHS', 'BRL', 'MXN'];
 
-export const currencyLabel = (code: Currency): string => `${code} · ${CURRENCIES[code]}`;
-
-export const CURRENCY_CHOICES: readonly (readonly [Currency, string])[] = (
-  Object.keys(CURRENCIES) as Currency[]
-).map((code) => [code, currencyLabel(code)]);
+export const CURRENCY_CHOICES: readonly (readonly [Currency, string])[] = CURRENCIES.map(
+  (code) => [code, currencyLabel(code, 'en')] as const,
+).sort(([, one], [, other]) => one.localeCompare(other, 'en'));
 
 export const TYPE_WORDS: Record<EventType, string> = {
   wedding: 'Wedding',
@@ -682,9 +672,8 @@ export const EVENT_WORDS = {
   yourPhoto: 'Your photo',
   coverLine: 'Soirely’s cover, in this event’s own colours. Add your own photo if you like.',
   upload: 'Upload a photo',
-  accepted: 'JPEG, PNG, WebP or HEIC, up to 15 MB, at least 1200 × 675 pixels.',
-  refusedDimensions:
-    'That photo is smaller than 1200 × 675 pixels, so it would look blurred. Choose a larger one.',
+  accepted:
+    'JPEG, PNG, WebP or HEIC, up to 15 MB. Photos smaller than 1200 × 675 pixels may look blurry.',
   refusedType: 'That file is not a photo we can use. Choose a JPEG, PNG, WebP or HEIC.',
   refusedSize: 'That photo is over 15 MB. Choose a smaller one.',
   uploadFailed: 'The photo did not upload. Try again.',

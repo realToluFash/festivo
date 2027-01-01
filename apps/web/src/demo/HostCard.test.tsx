@@ -288,7 +288,7 @@ describe('New event, with the hosts’ card chosen (sc-203585)', () => {
     expect(guests.getAttribute('aria-checked')).toBe('true');
     fireEvent.click(screen.getByRole('button', { name: W.removePhoto }));
     expect(screen.queryByRole('switch', { name: C.guests })).toBeNull();
-    expect(screen.getByText(C.accepted)).toBeDefined();
+    expect(screen.getByText(W.accepted)).toBeDefined();
   });
 
   it('says a small photo may look blurry', SLOW, async () => {

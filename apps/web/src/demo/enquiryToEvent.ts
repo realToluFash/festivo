@@ -1,5 +1,4 @@
 import {
-  COVER_MIDDLE,
   EVENT_NAME_MAXIMUM,
   type EventType,
   HOST_NAME_MAXIMUM,
@@ -8,7 +7,7 @@ import {
 
 import { PEOPLE, type Person } from './enquiries.ts';
 import { type SampleEvent, TYPE_WORDS } from './events.ts';
-import { type NewEventState, type NewTyped, ORG_DEFAULTS } from './newEvent.ts';
+import { type NewEventState, type NewTyped, NO_PHOTO, ORG_DEFAULTS } from './newEvent.ts';
 import type { DemoLink } from './settings.ts';
 
 /** UAX #29's common clusters, as `clusterLength` in @soirely/domain's visibleText.ts counts them for a runtime without Intl.Segmenter. */
@@ -71,9 +70,7 @@ export function filledFrom(
     name: cutVisible(named, EVENT_NAME_MAXIMUM),
     type: enquiry.type ?? '',
     hosts: [cutVisible(enquiry.client, HOST_NAME_MAXIMUM)],
-    photo: false,
-    position: COVER_MIDDLE,
-    described: '',
+    ...NO_PHOTO,
     start: day,
     end: { ...day },
     venueName: enquiry.where == null ? '' : cutVisible(enquiry.where, VENUE_NAME_MAXIMUM),
