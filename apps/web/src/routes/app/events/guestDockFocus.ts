@@ -1,0 +1,122 @@
+import { type RefObject, useEffect, useLayoutEffect } from 'react';
+import type { RemovedTogether } from '@soirely/api-client';
+
+import {
+  emptyGuestCardRevealBy,
+  guestListRevealBy,
+  guestRemovalNeedsReveal,
+} from '../../../guestRemovalReveal.ts';
+import { revealAbove, scrollBy, scrollContainer } from '../../../shellScroll.ts';
+
+export function useGuestDockFocus(
+  page: RefObject<HTMLDivElement | null>,
+  dockRef: RefObject<HTMLDivElement | null>,
+  dockShown: boolean,
+): void {
+  useEffect(() => {
+    const area = page.current;
+    if (!dockShown || area == null) return;
+
+    let tabbing = false;
+    let frame = 0;
+
+    function keyDown(event: KeyboardEvent): void {
+      tabbing = event.key === 'Tab';
+    }
+
+    function stopTabbing(): void {
+      tabbing = false;
+    }
+
+    function pointerDown(): void {
+      stopTabbing();
+      cancelAnimationFrame(frame);
+    }
+
+    function reveal(event: FocusEvent): void {
+      const target = event.target;
+      const dock = dockRef.current;
+      if (
+        !tabbing ||
+        !(target instanceof HTMLElement) ||
+        dock == null ||
+        dock.contains(target) ||
+        getComputedStyle(dock).position !== 'fixed'
+      ) {
+        return;
+      }
+
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        if (document.activeElement === target && dock.isConnected) revealAbove(target, dock);
+      });
+    }
+
+    window.addEventListener('keydown', keyDown, true);
+    window.addEventListener('keyup', stopTabbing, true);
+    window.addEventListener('pointerdown', pointerDown, true);
+    area.addEventListener('focusin', reveal);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('keydown', keyDown, true);
+      window.removeEventListener('keyup', stopTabbing, true);
+      window.removeEventListener('pointerdown', pointerDown, true);
+      area.removeEventListener('focusin', reveal);
+    };
+  }, [page, dockRef, dockShown]);
+}
+
+export function useRevealAfterRemoval(
+  page: RefObject<HTMLDivElement | null>,
+  dockRef: RefObject<HTMLDivElement | null>,
+  removal: RemovedTogether | null,
+): void {
+  useLayoutEffect(() => {
+    const area = page.current;
+    const dock = dockRef.current;
+    if (
+      !removal?.guests ||
+      area == null ||
+      dock == null ||
+      getComputedStyle(dock).position !== 'fixed'
+    ) {
+      return;
+    }
+
+    const listContent = area.querySelectorAll<HTMLElement>('.gs-list :is(.gs-row, .gs-none)');
+    const target =
+      listContent[listContent.length - 1] ?? area.querySelector<HTMLElement>('.gs-card.is-page');
+    if (target == null) return;
+
+    const scroller = scrollContainer(target);
+    const top = scroller?.getBoundingClientRect().top ?? 0;
+    const dockTop = dock.getBoundingClientRect().top - top;
+    const bounds = target.getBoundingClientRect();
+    const targetTop = bounds.top - top;
+    const targetBottom = bounds.bottom - top;
+    const pixelRatio = window.devicePixelRatio;
+
+    const heading = target.querySelector('.gs-says');
+    const action = target.querySelector('.ev-card-foot .desk-step');
+    if (heading != null && action != null) {
+      if (!guestRemovalNeedsReveal(targetTop, targetBottom, dockTop, pixelRatio)) return;
+
+      const distance = emptyGuestCardRevealBy(
+        heading.getBoundingClientRect().top - top,
+        action.getBoundingClientRect().bottom - top,
+        dockTop,
+      );
+      scrollBy(scroller, distance);
+      return;
+    }
+
+    const distance = guestListRevealBy(
+      targetTop,
+      targetBottom,
+      dockTop,
+      target.matches('.gs-none'),
+      pixelRatio,
+    );
+    if (distance !== 0) scrollBy(scroller, distance);
+  }, [page, dockRef, removal]);
+}

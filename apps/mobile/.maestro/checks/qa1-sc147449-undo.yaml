@@ -1,0 +1,30 @@
+# sc-147449 (qa1): open Seating's assistant, press Undo under the message after Accept or Accept all. Pass EVENT, SHOT.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=seating
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 40000
+- tapOn:
+    id: assistant.button
+- extendedWaitUntil:
+    visible:
+      id: assistant.sheet
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: seat.undo
+    direction: DOWN
+    centerElement: true
+    speed: 40
+    timeout: 90000
+- tapOn:
+    id: seat.undo
+- extendedWaitUntil:
+    notVisible:
+      id: seat.undo
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: ${SHOT}-undone

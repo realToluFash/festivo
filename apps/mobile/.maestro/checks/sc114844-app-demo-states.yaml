@@ -1,0 +1,163 @@
+# sc-114844: shoots the app demo's too-few-credits states, each at its top and scrolled to the ways past, for side-by-side pairs.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=checkWaitsWa
+- extendedWaitUntil:
+    visible:
+      text: '.*(Messages|Sending|credits|owner).*'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: checkWaitsWa
+- swipe:
+    direction: UP
+    duration: 600
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertVisible:
+    text: '.*'
+- takeScreenshot: checkWaitsWa-down
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=checkWaitsSms
+- extendedWaitUntil:
+    visible:
+      text: '.*(Messages|Sending|credits|owner).*'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: checkWaitsSms
+- swipe:
+    direction: UP
+    duration: 600
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertVisible:
+    text: '.*'
+- takeScreenshot: checkWaitsSms-down
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=checkWaitsBoth
+- extendedWaitUntil:
+    visible:
+      text: '.*(Messages|Sending|credits|owner).*'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: checkWaitsBoth
+- swipe:
+    direction: UP
+    duration: 600
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertVisible:
+    text: '.*'
+- takeScreenshot: checkWaitsBoth-down
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=checkWaitsNoEmail
+- extendedWaitUntil:
+    visible:
+      text: '.*(Messages|Sending|credits|owner).*'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: checkWaitsNoEmail
+- swipe:
+    direction: UP
+    duration: 600
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertVisible:
+    text: '.*'
+- takeScreenshot: checkWaitsNoEmail-down
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=checkWaitsOnly
+- extendedWaitUntil:
+    visible:
+      text: '.*(Messages|Sending|credits|owner).*'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: checkWaitsOnly
+- swipe:
+    direction: UP
+    duration: 600
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertVisible:
+    text: '.*'
+- takeScreenshot: checkWaitsOnly-down
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=askOwner
+- extendedWaitUntil:
+    visible:
+      text: '.*(Messages|Sending|credits|owner).*'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: askOwner
+- swipe:
+    direction: UP
+    duration: 600
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertVisible:
+    text: '.*'
+- takeScreenshot: askOwner-down
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=askSent
+- extendedWaitUntil:
+    visible:
+      text: '.*(Messages|Sending|credits|owner).*'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: askSent
+- swipe:
+    direction: UP
+    duration: 600
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertVisible:
+    text: '.*'
+- takeScreenshot: askSent-down
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=askSentOne
+- extendedWaitUntil:
+    visible:
+      text: '.*(Messages|Sending|credits|owner).*'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: askSentOne
+- swipe:
+    direction: UP
+    duration: 600
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertVisible:
+    text: '.*'
+- takeScreenshot: askSentOne-down
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=askFailed
+- extendedWaitUntil:
+    visible:
+      text: '.*(Messages|Sending|credits|owner).*'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: askFailed
+- swipe:
+    direction: UP
+    duration: 600
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertVisible:
+    text: '.*'
+- takeScreenshot: askFailed-down
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=sendWithout
+- extendedWaitUntil:
+    visible:
+      text: '.*(Messages|Sending|credits|owner).*'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: sendWithout
+- swipe:
+    direction: UP
+    duration: 600
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertVisible:
+    text: '.*'
+- takeScreenshot: sendWithout-down

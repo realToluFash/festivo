@@ -1,0 +1,32 @@
+# sc-179924: the Tell guests sheet scrolled to its credit lines and Send, at any text size. ${EV} an event with an untold change.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.untold.tell'
+    timeout: 30000
+- tapOn:
+    id: 'messages.untold.tell'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.tell'
+    timeout: 15000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'messages.tell.send'
+    direction: DOWN
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages.tell.send'
+- takeScreenshot: tell-send
+- scrollUntilVisible:
+    element:
+      id: 'messages.tell.figures'
+    direction: UP
+    centerElement: true
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages.tell.figures'
+- takeScreenshot: tell-figures

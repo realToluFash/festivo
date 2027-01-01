@@ -1,0 +1,23 @@
+# sc-112821: the app's Messages demo at automaticSentBoth (an automatic send by email and SMS, opened), at ${ORIENT}, for the pair with the product; shots tagged ${TAG}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd:
+    timeout: 5000
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=automaticSentBoth
+- waitForAnimationToEnd:
+    timeout: 6000
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil:
+    visible:
+      id: 'messages.autoSent'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: sent-${TAG}-demo
+- scroll
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'messages.autoSent'
+    timeout: 5000
+- takeScreenshot: sent-${TAG}-demo-2

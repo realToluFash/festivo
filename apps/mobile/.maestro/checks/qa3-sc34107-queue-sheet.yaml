@@ -1,0 +1,17 @@
+# sc-34107 (qa3): a phone's How it's going on ${EVENT_ID}, section ${SECTION} opened to the queue's sheet and screenshotted for its padding, then closed. Phone only: a tablet opens no sheet there. L names the layout. Needs ${METRO_URL}, ${EVENT_ID}, ${SECTION}, ${L}, ${ORIENT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}/floor?tab=service
+- extendedWaitUntil: { visible: { id: 'going.course' }, timeout: 30000 }
+- scrollUntilVisible:
+    {
+      element: { id: 'going.select.${SECTION}' },
+      direction: DOWN,
+      centerElement: true,
+      timeout: 15000,
+    }
+- tapOn: { id: 'going.select.${SECTION}' }
+- extendedWaitUntil: { visible: { id: 'queue.sheet.scroll' }, timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: queue-${L}-sheet-product

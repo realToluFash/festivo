@@ -1,0 +1,30 @@
+# sc-5033: ${EV}'s Seating on a tablet in ${ORIENT}: the Floor plan as it arrives, then Tables, then List, then back. Vars: METRO_URL, EV, ORIENT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runFlow:
+    when:
+      true: ${ORIENT != 'PORTRAIT'}
+    commands:
+      - runScript:
+          file: ../batch/helper.js
+          env:
+            ASK: /landscape # setOrientation alone leaves the Android QA tablet upright (qa7, #142491)
+      - waitForAnimationToEnd:
+          timeout: 3000
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.roomSurface' }, timeout: 40000 }
+- waitForAnimationToEnd
+- takeScreenshot: floor
+- tapOn: { id: 'seating\.view\.tables' }
+- extendedWaitUntil: { visible: { id: 'seating\.tables' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: tables
+- tapOn: { id: 'seating\.view\.list' }
+- extendedWaitUntil: { notVisible: { id: 'seating\.tables' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: list
+- tapOn: { id: 'seating\.view\.plan' }
+- extendedWaitUntil: { visible: { id: 'seating\.roomSurface' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: floor-again

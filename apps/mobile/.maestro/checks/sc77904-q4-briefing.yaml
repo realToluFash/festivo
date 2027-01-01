@@ -1,0 +1,21 @@
+# sc-77904 (qa4): the briefing's changed-briefings check, short of credits (unchanged by PR #5892)
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/01a25fe1-17bf-723a-96e2-96df94eefe6e?area=staff
+- extendedWaitUntil:
+    visible:
+      id: staff.roster
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: briefing.changed
+    direction: UP
+    centerElement: true
+- tapOn:
+    id: briefing.changed
+- extendedWaitUntil:
+    visible:
+      id: briefing.check.waits
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: app-briefing-phone-check-${WHO_TAG}-product

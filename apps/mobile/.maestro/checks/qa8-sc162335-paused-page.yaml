@@ -1,0 +1,6 @@
+# sc-162335 (qa8): a paused event's page with Resume on screen, for a TalkBack double-tap. Vars: EV.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}
+- extendedWaitUntil: { visible: { id: 'events.resume' }, timeout: 30000 }
+- takeScreenshot: paused-page

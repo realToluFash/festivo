@@ -1,0 +1,13 @@
+# sc-138902: Lost two-factor opened when nobody can confirm: Contact Soirely support with no Reference line. Needs a two-factor EMAIL whose organisations have no other owner or admin before the flow starts.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runFlow: ../sign-out.yaml
+- runFlow: ../sc33828-to-code-signed-out.yaml
+- runFlow: ../sc29072-close-code-pad.yaml
+- scrollUntilVisible: { element: { id: 'twoFactor.lostBoth' } }
+- tapOn: { id: 'twoFactor.lostBoth' }
+- extendedWaitUntil: { visible: '{{t:lostTwoFactor.nobodyTitle}}', timeout: 30000 }
+- waitForAnimationToEnd
+- assertNotVisible: { id: 'lostTwoFactor.reference' }
+- takeScreenshot: lost-arrival

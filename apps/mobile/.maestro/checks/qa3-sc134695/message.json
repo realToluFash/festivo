@@ -1,0 +1,12 @@
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "violations": [
+    {
+      "propertyPath": "message",
+      "message": "This message was refused.",
+      "code": "validation_failed"
+    }
+  ]
+}
