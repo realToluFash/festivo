@@ -12,7 +12,7 @@ export type PlanAmount = number | null;
 
 export interface PlanLimits {
   liveEvents: PlanAmount;
-  peoplePerEvent: PlanAmount;
+  peoplePerEvent: number;
   teamSeats: PlanAmount;
   email: PlanAmount;
   assistantDrafts: PlanAmount;

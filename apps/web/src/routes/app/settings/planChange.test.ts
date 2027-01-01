@@ -59,7 +59,7 @@ function selfServe(month: number, year: number): ComparedPlan {
     basePrice: { month, year },
     limits: {
       liveEvents: null,
-      peoplePerEvent: null,
+      peoplePerEvent: 10_000,
       teamSeats: null,
       ...PRO,
     },
