@@ -1,0 +1,15 @@
+# sc-152731: five colleagues on Table 2 by the top wall, tablet in ORIENT (demo): from the opening fit, small drags on empty floor, then the same at 100%. P names the run. Needs no outside state; the demo holds the five.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=presenceStackWall
+- extendedWaitUntil: { visible: { id: seating.view.Floor plan }, timeout: 30000 }
+- tapOn: { id: seating.view.Floor plan, optional: true }
+- tapOn: { id: seating.fit }
+- waitForAnimationToEnd: { timeout: 2000 }
+- extendedWaitUntil: { visible: { id: 'seating.person.Julien Moreau' }, timeout: 10000 }
+- runFlow: { file: sc152731/wall-pan.yaml, env: { S: '${P}-fit' } }
+- tapOn: { id: seating.fit }
+- runFlow: sc152731/to-100.yaml
+- runFlow: { file: sc152731/wall-pan.yaml, env: { S: '${P}-z100' } }

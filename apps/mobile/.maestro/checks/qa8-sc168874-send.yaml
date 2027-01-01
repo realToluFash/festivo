@@ -1,0 +1,21 @@
+# sc-168874 qa8: regression of sc-1300 with current figures: Send to a payer opens the share sheet and the page then reads Send again. Needs ${EV}, ${PAYER}, a payer not yet sent to. iOS only: the share sheet is closed by a tap and found by its iOS labels.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=budget&budget=payers
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil: { visible: { id: 'budget.payer.${PAYER}' }, timeout: 30000 }
+- tapOn: { id: 'budget.payer.${PAYER}', retryTapIfNoChange: true }
+- waitForAnimationToEnd: { timeout: 4000 }
+- extendedWaitUntil: { visible: { id: 'budget.send.${PAYER}' }, timeout: 15000 }
+- scroll
+- assertNotVisible: '{{t:eventBudget.payers.whenCurrent}}'
+- assertNotVisible: '{{t:eventBudget.payers.needsConnection}}'
+- assertNotVisible: '{{t:eventBudget.payers.sendAgain}}.*'
+- tapOn: { id: 'budget.send.${PAYER}' }
+- extendedWaitUntil: { visible: '(Copy|Close|AirDrop|Messages|Mail).*', timeout: 20000 }
+- takeScreenshot: share-sheet
+- tapOn: { point: '50%,8%' }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'budget.send.${PAYER}' }, timeout: 15000 }
+- assertVisible: '{{t:eventBudget.payers.sendAgain}}.*'
+- takeScreenshot: after-send

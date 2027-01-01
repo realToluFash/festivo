@@ -1,0 +1,82 @@
+# sc-112251: on Floor for ${EV}, Table 1's flagged guests, then Change a plate's flag chips for seats 1 (tree nuts), 2 (other: kiwi), 3 and 4 (every allergen), 5 (tree nuts and a long other) and 6 (peanuts and other with diacritics). L names the layout.
+appId: host.exp.Exponent
+---
+- evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- takeScreenshot: floor-${L}
+- scrollUntilVisible: { element: { id: 'floor.row.Table 1' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'floor.row.Table 1' }
+- extendedWaitUntil:
+    {
+      visible: '(?:Flagged guests|Requests|Invitados con avisos|Solicitudes|Peticiones|Invités signalés|Demandes|Convidados assinalados|Pedidos).*',
+      timeout: 30000,
+    }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: table-a-${L}
+- scrollUntilVisible: { element: { id: floor.requests.add }, timeout: 30000 }
+- assertVisible: { id: floor.requests.add }
+- takeScreenshot: table-b-${L}
+- tapOn: { id: floor.requests.add }
+- extendedWaitUntil: { visible: { id: floor.requests.form }, timeout: 10000 }
+- scrollUntilVisible: { element: { id: floor.requests.kind.plate }, direction: UP, timeout: 10000 }
+- tapOn: { id: floor.requests.kind.plate }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: floor.requests.form }
+- takeScreenshot: plate-who-${L}
+- scroll
+- assertVisible: { id: floor.requests.form }
+- takeScreenshot: plate-who-b-${L}
+- scrollUntilVisible: { element: { id: floor.requests.who.1 }, direction: UP, timeout: 10000 }
+- tapOn: { id: floor.requests.who.1 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: floor.requests.form }
+- takeScreenshot: seat1-${L}
+- assertNotVisible: '.*(guestNeeds|otherAllergyOf).*'
+- scrollUntilVisible: { element: { id: floor.requests.who.2 }, timeout: 10000 }
+- tapOn: { id: floor.requests.who.2 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: floor.requests.form }
+- takeScreenshot: seat2-${L}
+- assertNotVisible: '.*(guestNeeds|otherAllergyOf).*'
+- scrollUntilVisible: { element: { id: floor.requests.who.3 }, timeout: 10000 }
+- tapOn: { id: floor.requests.who.3 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: floor.requests.form }
+- takeScreenshot: seat3-${L}
+- assertNotVisible: '.*(guestNeeds|otherAllergyOf).*'
+- scroll
+- assertVisible: { id: floor.requests.form }
+- takeScreenshot: seat3-b-${L}
+- assertNotVisible: '.*(guestNeeds|otherAllergyOf).*'
+- scrollUntilVisible: { element: { id: floor.requests.who.4 }, direction: UP, timeout: 10000 }
+- tapOn: { id: floor.requests.who.4 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: floor.requests.form }
+- takeScreenshot: seat4-${L}
+- assertNotVisible: '.*(guestNeeds|otherAllergyOf).*'
+- scroll
+- assertVisible: { id: floor.requests.form }
+- takeScreenshot: seat4-b-${L}
+- assertNotVisible: '.*(guestNeeds|otherAllergyOf).*'
+- scrollUntilVisible: { element: { id: floor.requests.who.5 }, direction: UP, timeout: 10000 }
+- tapOn: { id: floor.requests.who.5 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: floor.requests.form }
+- takeScreenshot: seat5-${L}
+- assertNotVisible: '.*(guestNeeds|otherAllergyOf).*'
+- scroll
+- assertVisible: { id: floor.requests.form }
+- takeScreenshot: seat5-b-${L}
+- assertNotVisible: '.*(guestNeeds|otherAllergyOf).*'
+- scrollUntilVisible: { element: { id: floor.requests.who.6 }, direction: UP, timeout: 10000 }
+- tapOn: { id: floor.requests.who.6 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: floor.requests.form }
+- takeScreenshot: seat6-${L}
+- assertNotVisible: '.*(guestNeeds|otherAllergyOf).*'
+- scroll
+- assertVisible: { id: floor.requests.form }
+- takeScreenshot: seat6-b-${L}
+- assertNotVisible: '.*(guestNeeds|otherAllergyOf).*'

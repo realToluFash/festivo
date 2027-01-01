@@ -1,0 +1,29 @@
+# sc-147449: with the bar up on the phone, Seating scrolled to its foot: does the last row clear the bar? Needs a proposal already pending on ${EVENT} (run qa6-sc147449-propose first), or it times out waiting for seat.bar. Pass EVENT, TABLE, SHOT.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=seating
+- extendedWaitUntil:
+    visible:
+      id: seat.bar
+    timeout: 40000
+- swipe:
+    start: 50%, 75%
+    end: 50%, 20%
+- swipe:
+    start: 50%, 75%
+    end: 50%, 20%
+- swipe:
+    start: 50%, 75%
+    end: 50%, 20%
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertVisible:
+    id: seat.bar
+- takeScreenshot: ${SHOT}-foot
+- tapOn:
+    id: 'seating\.act\.${TABLE}'
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertVisible:
+    id: 'seating\.sheet'
+- takeScreenshot: ${SHOT}-sheet

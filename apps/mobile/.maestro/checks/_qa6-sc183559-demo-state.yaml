@@ -1,0 +1,15 @@
+# sc-183559 (qa6), a step: open the Messages demo at STATE with the keys up.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=${STATE}
+- extendedWaitUntil:
+    visible: 'Band call at five.*'
+    timeout: 60000
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      notVisible: '(?i)(shift|delete)'
+    commands:
+      - tapOn:
+          id: '${STATE == "newCancelledInNew" ? "messages.subject" : "messages.body"}'
+- assertVisible: '(?i)(shift|delete)'

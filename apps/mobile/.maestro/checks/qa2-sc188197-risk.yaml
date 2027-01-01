@@ -1,0 +1,67 @@
+# sc-188197 (qa2): a follow-up to ${MB} in EV; the To row while writing (keys up and down), at the check, after Change it, and after tapping the chip. EV, MB.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${MB}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+      text: '{{t:eventMessages.writeFollowUp}}'
+    timeout: 90000
+- tapOn:
+    id: messages.mini
+    text: '{{t:eventMessages.writeFollowUp}}'
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- eraseText: 200
+- inputText: 'Bring a warm coat'
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.to
+- takeScreenshot: risk-write-keys
+- hideKeyboard
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.to
+- takeScreenshot: risk-write
+- copyTextFrom:
+    id: messages.body
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.to
+    timeout: 20000
+- takeScreenshot: risk-check
+- scrollUntilVisible:
+    element:
+      id: messages.check.change
+    direction: DOWN
+- tapOn:
+    id: messages.check.change
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: messages.check.to
+- assertVisible:
+    id: messages.body
+    text: ${maestro.copiedText}
+- assertVisible:
+    id: messages.to
+- takeScreenshot: risk-changed
+- tapOn:
+    id: messages.to
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.to
+- assertNotVisible:
+    id: messages.to.close
+- takeScreenshot: risk-chip-tapped
+- tapOn:
+    id: messages.body
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.to
+- takeScreenshot: risk-changed-keys

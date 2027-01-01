@@ -1,0 +1,71 @@
+# sc-147449 (qa7): with a proposal pending, the API goes away: the card's Accept, Accept all, both Discards are off with sc-5034's line; back by themselves when it returns. Then Start again clears the card and the bar. Pass EVENT, SHOT.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=seating
+- extendedWaitUntil:
+    visible:
+      id: seat.bar
+    timeout: 40000
+- takeScreenshot: ${SHOT}-1-bar
+- tapOn:
+    id: seat.review
+- extendedWaitUntil:
+    visible:
+      id: seat.card
+    timeout: 15000
+- takeScreenshot: ${SHOT}-2-review
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=offline
+- extendedWaitUntil:
+    visible:
+      id: seat.offline
+    timeout: 60000
+- takeScreenshot: ${SHOT}-3-offline
+- scrollUntilVisible:
+    element:
+      id: seat.acceptAll
+    timeout: 10000
+- tapOn:
+    id: seat.acceptAll
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertNotVisible:
+    id: seat.done
+- takeScreenshot: ${SHOT}-4-offline-tapped
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=up
+- extendedWaitUntil:
+    notVisible:
+      id: seat.offline
+    timeout: 90000
+- assertVisible:
+    id: seat.card
+- takeScreenshot: ${SHOT}-5-back-online
+- scrollUntilVisible:
+    element:
+      id: assistant.startAgain
+    direction: UP
+    timeout: 10000
+- tapOn:
+    id: assistant.startAgain
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertNotVisible:
+    id: seat.card
+- takeScreenshot: ${SHOT}-6-started-again
+- tapOn:
+    id: assistant.close
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertNotVisible:
+    id: seat.bar
+- takeScreenshot: ${SHOT}-7-no-bar

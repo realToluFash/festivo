@@ -1,0 +1,31 @@
+# sc-4027: on ${EV}'s Seating, the party ${PARTY} picked and Seat here on ${TABLE}: the party choice.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil:
+    visible:
+      id: 'seating\.without'
+    timeout: 40000
+- tapOn:
+    id: 'seating.without'
+- scrollUntilVisible:
+    element:
+      id: 'seating\.party\.${PARTY}'
+    direction: DOWN
+- tapOn:
+    id: 'seating\.party\.${PARTY}'
+- scrollUntilVisible:
+    element:
+      id: 'seating\.act\.${TABLE}'
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: 'seating\.act\.${TABLE}'
+- extendedWaitUntil:
+    visible:
+      id: 'seating\.choice\.cancel'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: short
+- tapOn:
+    id: 'seating\.choice\.cancel'
