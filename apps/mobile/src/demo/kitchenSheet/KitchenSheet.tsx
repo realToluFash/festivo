@@ -21,6 +21,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { BellRow, PANE_SIDE } from '../events/EventFrame.tsx';
 import { OfflineBand } from '../events/EventsList.tsx';
 import type { Shown } from '../events/EventsModel.ts';
+import { WindowWide } from '../events/WindowWide.tsx';
 import { Card, CardTitle, CourseCard, DownloadMark } from '../menuPicks/MenuPicksParts.tsx';
 import { type MenuWorld, MW, header, sampleMenu } from '../menuPicks/menuPicksModel.ts';
 import {
@@ -142,9 +143,9 @@ export function KitchenSheetPage({
         </BellRow>
       )}
       {s.offline && (
-        <View style={BAND_EDGES[layout]}>
+        <WindowWide side={PAGE_SIDE[layout]}>
           <OfflineBand onRetry={() => go({ type: 'reconnect' })} />
-        </View>
+        </WindowWide>
       )}
       {heading}
       {s.load === 'loading' && <LoadingSheet words={w.loading} />}
@@ -613,11 +614,7 @@ export function KitchenMenu({
   );
 }
 
-const BAND_EDGES = {
-  phone: { marginHorizontal: -tokens.spaceXxl },
-  portrait: { marginHorizontal: -tokens.space5xl },
-  landscape: { marginHorizontal: -PANE_SIDE },
-};
+const PAGE_SIDE = { phone: tokens.spaceXxl, portrait: tokens.space5xl, landscape: PANE_SIDE };
 
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
