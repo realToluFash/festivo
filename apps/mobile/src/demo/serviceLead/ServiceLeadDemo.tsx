@@ -12,6 +12,7 @@ import { hiddenBehind } from '../layerHooks.ts';
 import { Words } from '../overviewStages/StageMarks.tsx';
 import { StageToast } from '../overviewStages/StageToast.tsx';
 import { Pressable } from '../pressedRow.tsx';
+import { WEDDING } from '../serviceNext/nextEvening.ts';
 import { Landing } from '../serviceNext/NextKit.tsx';
 import type { ListHandle } from '../serviceNext/NextList.tsx';
 import { hourOf } from '../serviceNext/nextWords.ts';
@@ -72,7 +73,6 @@ import {
 /** How long the stand-in for the server takes to answer, and to be read. */
 const ANSWERS_MS = 1100;
 const READS_MS = 1400;
-const EVENT = 'Adaeze & Tunde’s wedding';
 
 /** The floor lead's service on a sample evening, with the team, the kitchen, the connection and the server standing in. */
 export function ServiceLeadDemo({ state, language }: { state: StateKey; language: Language }) {
@@ -196,7 +196,7 @@ function FloorLead({ state }: { state: StateKey }) {
     going: goingOf(world, asOf),
     floor: floorOf(world, asOf),
     board: boardOf(world),
-    event: EVENT,
+    event: WEDDING,
     manage: world.manage,
   };
   const panel = panelOf(world);

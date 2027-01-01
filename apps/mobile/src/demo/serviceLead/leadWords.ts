@@ -32,6 +32,7 @@ interface StoryWords {
   more: (count: number) => string;
   someoneOnIt: ((minutes: number) => string) | null;
   forward: string;
+  forwardSaid: (table: string) => string;
 }
 
 const one = (time: string) => time.startsWith('01');
@@ -64,7 +65,8 @@ const STORY: Record<Language, StoryWords> = {
     leavesMany: (names) => `This choice leaves out ${names} because they have flags.`,
     more: (count) => (count === 1 ? '1 more guest' : `${count} more guests`),
     someoneOnIt: null,
-    forward: 'Bring forward',
+    forward: 'Move to front',
+    forwardSaid: (table) => `Move ${table} to the front of the queue`,
   },
   es: {
     course: (course, number, total, time) =>
@@ -93,7 +95,8 @@ const STORY: Record<Language, StoryWords> = {
     leavesMany: (names) => `Esta elección deja fuera a ${names} porque tienen alertas.`,
     more: (count) => (count === 1 ? '1 invitado más' : `${count} invitados más`),
     someoneOnIt: (minutes) => `La atiende alguien · abierta hace ${minutes} min`,
-    forward: 'Adelantar',
+    forward: 'Poner al principio',
+    forwardSaid: (table) => `Poner ${table} al principio de la cola`,
   },
   fr: {
     course: (course, number, total, time) => `${course} · ${number} sur ${total} · depuis ${time}`,
@@ -121,7 +124,8 @@ const STORY: Record<Language, StoryWords> = {
     leavesMany: (names) => `Ce choix exclut ${names} en raison de leurs alertes.`,
     more: (count) => (count < 2 ? `${count} autre invité` : `${count} autres invités`),
     someoneOnIt: null,
-    forward: 'Avancer',
+    forward: 'Mettre en tête',
+    forwardSaid: (table) => `Mettre ${table} en tête de file`,
   },
   pt: {
     course: (course, number, total, time) =>
@@ -150,7 +154,8 @@ const STORY: Record<Language, StoryWords> = {
     leavesMany: (names) => `Esta escolha deixa de fora ${names}, que têm alertas.`,
     more: (count) => (count === 1 ? 'mais 1 convidado' : `mais ${count} convidados`),
     someoneOnIt: null,
-    forward: 'Adiantar',
+    forward: 'Pôr no início',
+    forwardSaid: (table) => `Pôr ${table} no início da fila`,
   },
 };
 

@@ -323,9 +323,9 @@ function Place({
   const count = section.places.length;
 
   return (
-    <View style={[styles.place, beside && styles.placeBeside]} testID={`lead.place.${place.key}`}>
-      <PlaceDisc number={index + 1} look={next ? 'next' : 'quiet'} />
-      <View style={styles.placeWords}>
+    <View style={styles.placeAll} testID={`lead.place.${place.key}`}>
+      <View style={[styles.place, beside && styles.placeBeside]}>
+        <PlaceDisc number={index + 1} look={next ? 'next' : 'quiet'} />
         <Heard
           said={spoken([
             t('service.queue.placeOf', { at: index + 1, count }),
@@ -333,7 +333,7 @@ function Place({
             ...tags.map(({ label }) => label),
             line,
           ])}
-          style={styles.placeLines}
+          style={styles.placeWords}
         >
           <Words size={16} line={1.3} weight="semibold">
             {name}
@@ -360,9 +360,9 @@ function Place({
             </Words>
           )}
         </Heard>
-        {!beside && controls}
+        {beside && controls}
       </View>
-      {beside && controls}
+      {!beside && controls}
     </View>
   );
 }
@@ -420,7 +420,11 @@ function Moves({
             key={index}
             move={move}
             label={move === 'forward' ? storyWords(speech).forward : null}
-            says={speech.t(`service.queue.move.${move}`, { table: name })}
+            says={
+              move === 'forward'
+                ? storyWords(speech).forwardSaid(name)
+                : speech.t(`service.queue.move.${move}`, { table: name })
+            }
             lands={`move.${move}.${table}`}
             off={now.queue.notice?.kind === 'offline'}
             onPress={() => press(() => acts.move(section.id, table, move))}
@@ -532,14 +536,14 @@ function PickPlace({
   return (
     <Pressable
       onPress={() => press(() => acts.pick(place.key))}
-      style={({ pressed }) => [styles.place, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.place, styles.placePick, pressed && styles.pressed]}
       accessibilityRole="button"
       accessibilityLabel={spoken([pickSaid(i18n.t, name, picked, place.key), line])}
       accessibilityState={{ selected: at >= 0 }}
       testID={`lead.pick.${place.key}`}
     >
       <PlaceDisc number={at < 0 ? null : at + 1} look={at < 0 ? 'quiet' : 'picked'} />
-      <View style={[styles.placeWords, styles.placeLines]}>
+      <View style={styles.placeWords}>
         <Words size={16} line={1.3} weight="semibold">
           {name}
         </Words>
@@ -591,10 +595,11 @@ const styles = StyleSheet.create({
   notice: { paddingVertical: 6 },
   building: { gap: 4, paddingBottom: 4 },
   saves: { gap: 4, paddingTop: 8, paddingBottom: 6 },
-  place: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 12 },
+  placeAll: { gap: 8, paddingVertical: 12 },
+  place: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  placePick: { paddingVertical: 12 },
   placeBeside: { alignItems: 'center' },
-  placeWords: { flex: 1, minWidth: 0, gap: 8 },
-  placeLines: { gap: 4 },
+  placeWords: { flex: 1, minWidth: 0, gap: 4 },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   moves: { flexDirection: 'row', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 8 },
   forwardRoom: { width: 149, height: 48 },
