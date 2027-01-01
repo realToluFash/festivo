@@ -15,6 +15,9 @@ import {
   type Flow,
   NO_COVER,
   STATES,
+  choiceOf,
+  chose,
+  coloured,
   done,
   editorCancelled,
   editorDiscarded,
@@ -22,7 +25,9 @@ import {
   flowOf,
   framed,
   hasPhoto,
+  missing,
   picked,
+  shownCover,
 } from '../coverEditor/coverEditorRules.ts';
 import { NewEventCover } from '../coverEditor/CoverPart.tsx';
 import { CoverSpeech, useCoverWords } from '../coverEditor/CoverSpeech.tsx';
@@ -45,7 +50,7 @@ import type { BodyHandle } from '../writeToGuests/WriteLayer.tsx';
 import { LeadCard, type Opens as OpensList, TypeField, ZoneCard } from './NewEventCards.tsx';
 import { NewEventFrame } from './NewEventFrame.tsx';
 import { type Listed, NewEventLists } from './NewEventLists.tsx';
-import { createdFrom } from './newEventRules.ts';
+import { createdFrom, wrongsOf } from './newEventRules.ts';
 import { ENQUIRY, NEW_EVENT, ORG, PLACES, TODAY } from './newEventSample.ts';
 import type { CardKey, Opener, Opens, Start } from './newEventStates.ts';
 import { WAYS, backTo, openCreated, tabOf } from './newEventWays.ts';
@@ -58,12 +63,15 @@ const ID = 'demo.newEvent';
 const SHOWN_MS = 80;
 const DEVICE = { phone: 'phone', landscape: 'side', portrait: 'upright' } as const;
 
+const COVER_AT: Readonly<Record<NonNullable<Opens['cover']>, Flow>> = {
+  photo: STATES.newDone.flow,
+  crop: picked(flowOf(NO_COVER), 'wide'),
+  colour: chose(flowOf(NO_COVER), 'colour'),
+  swatch: coloured(flowOf(NO_COVER), 'forest'),
+};
+
 const coverAt = (cover: Opens['cover']): Flow =>
-  cover === 'photo'
-    ? STATES.newDone.flow
-    : cover === 'crop'
-      ? picked(flowOf(NO_COVER), 'wide')
-      : flowOf(NO_COVER);
+  cover == null ? flowOf(NO_COVER) : COVER_AT[cover];
 
 const listedAt = ({ shows, search }: Opens): Listed | null =>
   shows == null || shows === 'leaving' || shows === 'readOnly'
@@ -128,6 +136,8 @@ function Page({ start, language, opener }: NewEventProps) {
   const cancelRef = useRef<ViewInstance>(null);
   const createRef = useRef<ViewInstance>(null);
   const [cover, setCover] = useState<Flow>(() => coverAt(opens.cover));
+  const [coverAsked, setCoverAsked] = useState(opens.coverRefused === true);
+  const coverCard = useRef<ViewInstance>(null);
   const [list, setList] = useState<Listed | null>(() => listedAt(opens));
   const [picking, setPicking] = useState<Picking | null>(null);
   const pickedFrom = useRef<ViewInstance>(null);
@@ -141,13 +151,18 @@ function Page({ start, language, opener }: NewEventProps) {
       onFrom(createRef.current);
       setReadOnly(true);
     },
-    onOpen: (draft) => leaving.go(() => openCreated(createdFrom(draft, hasPhoto(cover)))),
+    onOpen: (draft) => {
+      const shown = shownCover(cover);
+      const colour = shown.kind === 'colour' ? shown.swatch : null;
+      leaving.go(() => openCreated(createdFrom(draft, hasPhoto(cover), colour)));
+    },
   });
   const { draft, onDraft, lead, hold, at } = made;
   const { editor } = cover;
+  const coverRefused = coverAsked && missing(cover) != null;
   const home = () => backTo(opener);
   const leaving = useLeaving({
-    typed: made.typed || hasPhoto(cover),
+    typed: made.typed || cover.choice !== choiceOf(NO_COVER.cover),
     stays: hold !== 'none',
     asked: opens.shows === 'leaving',
     home,
@@ -212,7 +227,13 @@ function Page({ start, language, opener }: NewEventProps) {
         ? ({ kind: 'done', words: t('eventForm.created'), heard: false } as const)
         : made.fixing != null
           ? ({ kind: 'fail', words: made.fixing, heard: true } as const)
-          : null;
+          : coverRefused && made.summary == null
+            ? ({
+                kind: 'fail',
+                words: t('eventForm.problems', { count: 1 }),
+                heard: false,
+              } as const)
+            : null;
 
   const left = (
     <>
@@ -284,17 +305,20 @@ function Page({ start, language, opener }: NewEventProps) {
         </Spot>
       )}
       <Spot card="cover" opened={opened}>
-        <PartCard
-          heading={<Heading glyph="photo" title={t('eventForm.coverHeading')} />}
-          testID={`${ID}.cover`}
-        >
-          <NewEventCover
-            flow={hold === 'none' ? cover : { ...cover, saving: 0 }}
-            actions={actions}
-            chooseRef={chooseRef}
-            adjustRef={adjustRef}
-          />
-        </PartCard>
+        <View ref={coverCard} collapsable={false}>
+          <PartCard
+            heading={<Heading glyph="photo" title={coverWords.title} />}
+            testID={`${ID}.cover`}
+          >
+            <NewEventCover
+              refused={coverRefused}
+              flow={hold === 'none' ? cover : { ...cover, saving: 0 }}
+              actions={actions}
+              chooseRef={chooseRef}
+              adjustRef={adjustRef}
+            />
+          </PartCard>
+        </View>
       </Spot>
       <Spot card="zone" opened={opened}>
         <ZoneCard
@@ -326,6 +350,13 @@ function Page({ start, language, opener }: NewEventProps) {
         busyLabel: t('eventForm.creating'),
         at: at === 'sending' ? 'busy' : at === 'created' ? 'spent' : null,
         onPress: () => {
+          const unfinished = missing(cover) != null;
+          setCoverAsked(unfinished);
+          if (unfinished && wrongsOf(draft).length === 0) {
+            putKeysAway();
+            body.current?.show(coverCard.current);
+            return;
+          }
           if (made.create()) putKeysAway();
         },
       }}

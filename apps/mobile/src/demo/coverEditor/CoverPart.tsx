@@ -4,6 +4,8 @@ import { StyleSheet, View, type ViewInstance } from 'react-native';
 import type { TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { Words, useStacked } from '../overviewStages/StageMarks.tsx';
+import type { SwatchName } from '../coverChoice/coverChoiceRules.ts';
+import { withColour } from '../coverChoice/coverChoiceWords.ts';
 import { CoverFrame } from './CoverArt.tsx';
 import {
   Card,
@@ -16,24 +18,30 @@ import {
   UnsavedMark,
 } from './CoverEditorKit.tsx';
 import {
+  type Choice,
   DESCRIBE_MOST,
   type Flow,
   footOfWords,
   hasPhoto,
   isDraft,
   lineHeard,
+  missing,
   saysWebsiteUnderChange,
   saysWhatGuestsLose,
   sharedWhole,
   showsStale,
   showsSwitch,
   shownCover,
+  takesPhoto,
 } from './coverEditorRules.ts';
 import { type CoverWords, describeCount } from './coverEditorWords.ts';
 import { useCoverLanguage, useCoverWords } from './CoverSpeech.tsx';
+import { CoverChoices, InfoLine, NoColourYet, SwatchPicker } from './CoverColour.tsx';
 import type { PartSight } from './PartScroll.tsx';
 
 export interface PartActions {
+  onChoice: (choice: Choice) => void;
+  onSwatch: (swatch: SwatchName) => void;
   onUpload: () => void;
   /** Upload from the old-details notice's own button. */
   onReplace: () => void;
@@ -53,9 +61,10 @@ export interface CropOpeners {
 /** What a screen reader hears for the frame: the description typed, or what the frame holds. */
 export function frameLabel(flow: Flow, W: CoverWords): string {
   const cover = shownCover(flow);
+  if (cover.kind === 'default') return W.theCover;
+  if (cover.kind === 'colour') return `${W.theCover}. ${withColour(W, 'rowColour', cover.swatch)}`;
   const typed = flow.described.trim();
   if (typed !== '') return typed;
-  if (cover.kind === 'default') return W.theCover;
   if (cover.kind === 'whole' && cover.photo === 'card') return W.theCard;
 
   return flow.shown === 'pending' && sharedWhole(flow) ? W.theNewCard : W.theCrop;
@@ -151,6 +160,94 @@ function PhotoControls({
   );
 }
 
+/** The frame, or the gap a colour will fill. */
+function Framed({ flow, across, radius }: { flow: Flow; across: number; radius?: number }) {
+  const W = useCoverWords();
+
+  return missing(flow) === 'swatch' ? (
+    <NoColourYet across={across} radius={radius} />
+  ) : (
+    <CoverFrame
+      cover={shownCover(flow)}
+      across={across}
+      radius={radius}
+      label={frameLabel(flow, W)}
+      testID="demo.coverEditor.part.frame"
+    />
+  );
+}
+
+/** Default, Photo or Colour, then what the chosen one needs. `refused` is New event's: Create was pressed before the choice was finished. */
+function ChoiceControls({
+  flow,
+  actions,
+  chooseRef,
+  adjustRef,
+  quiet = false,
+  refused = false,
+}: CropOpeners & { flow: Flow; actions: PartActions; quiet?: boolean; refused?: boolean }) {
+  const W = useCoverWords();
+  const needs = missing(flow);
+  const off = flow.saving != null;
+
+  return (
+    <>
+      <CoverChoices on={flow.choice} off={off} onPick={actions.onChoice} />
+      <Hair />
+      {flow.choice === 'default' && !quiet && (
+        <Words
+          size={15}
+          line={1.45}
+          weight="medium"
+          ink={tokens.colorInkSecondary}
+          accessible
+          style={styles.sentence}
+        >
+          {W.meshLine}
+        </Words>
+      )}
+      {flow.choice === 'colour' && (
+        <SwatchPicker on={flow.swatch} off={off} onPick={actions.onSwatch} />
+      )}
+      {flow.choice === 'photo' &&
+        (hasPhoto(flow) ? (
+          <PhotoControls
+            flow={flow}
+            top={12}
+            actions={actions}
+            chooseRef={chooseRef}
+            adjustRef={adjustRef}
+          />
+        ) : (
+          <View style={styles.uploadLow}>
+            <PillButton
+              ref={chooseRef}
+              label={W.upload}
+              kind="primary"
+              glyph="camera"
+              off={off}
+              onPress={actions.onUpload}
+              testID="demo.coverEditor.part.upload"
+            />
+            <View style={styles.across}>
+              <Helper whole>{W.hint}</Helper>
+            </View>
+          </View>
+        ))}
+      {needs != null && (
+        <InfoLine refused={refused} testID="demo.coverEditor.part.needs">
+          {needs === 'swatch' ? W.needsSwatch : W.needsPhoto}
+        </InfoLine>
+      )}
+      {takesPhoto(flow) != null && (
+        <InfoLine testID="demo.coverEditor.part.takes">
+          {takesPhoto(flow) === 'colour' ? W.colourTakesPhoto : W.defaultTakesPhoto}
+        </InfoLine>
+      )}
+    </>
+  );
+}
+
 function keep(place: RefObject<number | null>, foot: number | null) {
   place.current = foot;
 }
@@ -222,12 +319,7 @@ export function CoverPartBody({
       <Measured>
         {(across) => (
           <View>
-            <CoverFrame
-              cover={shownCover(flow)}
-              across={across}
-              label={frameLabel(flow, W)}
-              testID="demo.coverEditor.part.frame"
-            />
+            <Framed flow={flow} across={across} />
             {isDraft(flow) && (
               <UnsavedMark
                 preview={W.preview}
@@ -245,7 +337,7 @@ export function CoverPartBody({
       {loses && (
         <Notice
           kind="heed"
-          words={flow.shown === 'removed' ? W.noViewer : `${W.noViewer} ${W.onWeb}`}
+          words={flow.choice !== 'photo' ? W.noViewer : `${W.noViewer} ${W.onWeb}`}
           wordsRef={sight.sentence}
           leads={stacked}
           quiet={opensOn != null}
@@ -255,149 +347,60 @@ export function CoverPartBody({
         />
       )}
       <Card testID="demo.coverEditor.part.card">
-        {hasPhoto(flow) ? (
-          <PhotoControls
-            flow={flow}
-            top={8}
-            actions={actions}
-            chooseRef={chooseRef}
-            adjustRef={adjustRef}
-          />
-        ) : (
-          <>
-            {notOpened ? (
-              <View style={styles.noSentence} />
-            ) : (
-              <Words
-                size={15}
-                line={1.45}
-                weight="medium"
-                ink={tokens.colorInkSecondary}
-                accessible
-                style={styles.sentence}
-              >
-                {W.meshLine}
-              </Words>
-            )}
-            <View style={styles.uploadLow}>
-              <PillButton
-                ref={chooseRef}
-                label={W.upload}
-                kind="primary"
-                glyph="camera"
-                off={flow.saving != null}
-                onPress={actions.onUpload}
-                testID="demo.coverEditor.part.upload"
-              />
-              <View style={styles.across}>
-                <Helper whole>{W.hint}</Helper>
-              </View>
-            </View>
-          </>
-        )}
+        <ChoiceControls
+          flow={flow}
+          actions={actions}
+          chooseRef={chooseRef}
+          adjustRef={adjustRef}
+          quiet={notOpened}
+        />
       </Card>
     </>
   );
 }
 
-/** New event's Cover photo card: the default cover beside the app's sentence until a photo is in, then the crop with the part's own buttons and field. */
+/** New event's Cover card: the frame, then the same choice and controls as a saved event's. It starts on Default. */
 export function NewEventCover({
   flow,
   actions,
   chooseRef,
   adjustRef,
-}: CropOpeners & { flow: Flow; actions: PartActions }) {
+  refused = false,
+}: CropOpeners & { flow: Flow; actions: PartActions; refused?: boolean }) {
   const W = useCoverWords();
-  const stacked = useStacked();
-
-  if (!hasPhoto(flow))
-    return (
-      <>
-        {flow.line === 'notOpened' && (
-          <View style={styles.formLine}>
-            <Notice kind="fail" words={W.notOpened} whole testID="demo.coverEditor.part.line" />
-          </View>
-        )}
-        <View style={[styles.formTop, stacked && styles.formTopStacked]}>
-          <View style={styles.formThumb} />
-          <Words
-            size={15}
-            line={1.35}
-            ink={tokens.colorInkSecondary}
-            accessible
-            style={!stacked && styles.shrink}
-          >
-            {W.meshLine}
-          </Words>
-        </View>
-        <View style={styles.formLow}>
-          <PillButton
-            ref={chooseRef}
-            label={W.upload}
-            glyph="camera"
-            off={flow.saving != null}
-            onPress={actions.onUpload}
-            testID="demo.coverEditor.part.upload"
-          />
-          <View style={styles.across}>
-            <Helper whole>{W.hint}</Helper>
-          </View>
-        </View>
-      </>
-    );
 
   return (
     <>
+      {flow.line === 'notOpened' && (
+        <View style={styles.formLine}>
+          <Notice kind="fail" words={W.notOpened} whole testID="demo.coverEditor.part.line" />
+        </View>
+      )}
       <Measured>
         {(across) => (
           <View style={styles.formFrame}>
-            <CoverFrame
-              cover={shownCover(flow)}
-              across={across}
-              radius={12}
-              label={frameLabel(flow, W)}
-              testID="demo.coverEditor.part.frame"
-            />
+            <Framed flow={flow} across={across} radius={12} />
           </View>
         )}
       </Measured>
-      <PhotoControls
+      <ChoiceControls
         flow={flow}
-        top={12}
         actions={actions}
         chooseRef={chooseRef}
         adjustRef={adjustRef}
+        refused={refused}
       />
     </>
   );
 }
 
 const styles = StyleSheet.create({
-  shrink: { flex: 1, minWidth: 0 },
   across: { alignSelf: 'stretch' },
   changeRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   hint: { gap: 2, paddingTop: 8, paddingBottom: 4 },
   removeRow: { alignItems: 'flex-start', gap: 6, paddingTop: 12, paddingBottom: 8 },
-  sentence: { paddingTop: 8, paddingBottom: 12 },
-  noSentence: { height: 8 },
-  uploadLow: { alignItems: 'flex-start', gap: 8, paddingBottom: 10 },
+  sentence: { paddingTop: 12, paddingBottom: 12 },
+  uploadLow: { alignItems: 'flex-start', gap: 8, paddingTop: 12, paddingBottom: 10 },
   formLine: { paddingTop: 8 },
-  formTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingTop: 8,
-    paddingBottom: 12,
-  },
-  formTopStacked: { flexDirection: 'column', alignItems: 'flex-start' },
-  formThumb: {
-    width: 112,
-    height: 63,
-    flexShrink: 0,
-    borderRadius: 10,
-    backgroundColor: '#5A3DF0',
-    backgroundImage: 'linear-gradient(135deg, #5A3DF0 0%, #6A3FE0 55%, #8A42C8 100%)',
-  },
-  formLow: { alignItems: 'flex-start', gap: 8, paddingBottom: 12 },
-  formFrame: { paddingTop: 8 },
+  formFrame: { paddingTop: 8, paddingBottom: 4 },
 });

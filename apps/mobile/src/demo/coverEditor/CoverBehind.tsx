@@ -29,10 +29,12 @@ import { tokens } from '../../theme/tokens.ts';
 import { PaneBell, useBellInPane } from '../events/EventFrame.tsx';
 import { AtFirstLine, BarWords, Words, useStacked } from '../overviewStages/StageMarks.tsx';
 import { DrawnField } from '../DrawnField.tsx';
+import { withColour } from '../coverChoice/coverChoiceWords.ts';
 import { CoverThumb } from './CoverArt.tsx';
 import { FieldBox, Helper, type KitGlyph, KitMark, LOOK, PillButton } from './CoverEditorKit.tsx';
 import { type CropOpeners, NewEventCover, type PartActions } from './CoverPart.tsx';
-import { type Flow, type SavedCover, coverRowLine } from './coverEditorRules.ts';
+import { type Cover, type Flow, type SavedCover, coverRowLine } from './coverEditorRules.ts';
+import type { CoverWords } from './coverEditorWords.ts';
 import { useCoverWords } from './CoverSpeech.tsx';
 
 const TEAL = '#2A9D8F';
@@ -93,7 +95,8 @@ interface RowProps {
   help?: string | null;
   trail?: ReactNode;
   first?: boolean;
-  onPress: () => void;
+  /** Null where the reader may not open it. */
+  onPress: (() => void) | null;
   ref?: RefObject<ViewInstance | null>;
   testID: string;
 }
@@ -126,19 +129,23 @@ function Row({ glyph, label, value, help, trail, first = false, onPress, ref, te
       <KitMark name={glyph} size={16} ink={tokens.colorAccent} weight={2.2} />
     </View>
   );
-  const chevron = <KitMark name="chevron" size={16} ink={tokens.colorInkTertiary} weight={2.2} />;
+  const chevron = onPress != null && (
+    <KitMark name="chevron" size={16} ink={tokens.colorInkTertiary} weight={2.2} />
+  );
 
   return (
     <>
       {!first && <View style={styles.rowHair} />}
       <Pressable
         ref={ref}
-        onPress={onPress}
+        onPress={onPress ?? undefined}
+        disabled={onPress == null}
+        accessible
         style={({ pressed }) => [
           stacked ? styles.rowStacked : styles.row,
           pressed && styles.pressed,
         ]}
-        accessibilityRole="button"
+        accessibilityRole={onPress == null ? 'text' : 'button'}
         accessibilityLabel={[label, value, help].filter((part) => part != null).join(', ')}
         testID={testID}
       >
@@ -194,9 +201,16 @@ function Row({ glyph, label, value, help, trail, first = false, onPress, ref, te
   );
 }
 
+function coverValue(cover: Cover, W: CoverWords): string {
+  if (cover.kind === 'colour') return withColour(W, 'rowColour', cover.swatch);
+
+  return cover.kind === 'default' ? W.defaultCover : W.yourPhoto;
+}
+
 /** About this event, as the overview's board lays it, with the Cover row as the event has it saved. */
 export function AboutPage({
   saved,
+  canManage = true,
   wide,
   atEnd,
   confirming,
@@ -207,6 +221,8 @@ export function AboutPage({
   onElse,
 }: {
   saved: SavedCover;
+  /** Without events.manage the Cover row reads and opens nothing. */
+  canManage?: boolean;
   wide: boolean;
   atEnd: boolean;
   /** A save has just been confirmed, and the row it changed is the page's last. */
@@ -325,10 +341,10 @@ export function AboutPage({
         ref={coverRow}
         glyph="photo"
         label="Cover"
-        value={saved.cover.kind === 'default' ? W.defaultCover : W.yourPhoto}
+        value={coverValue(saved.cover, W)}
         help={coverLine && W[coverLine]}
         trail={<CoverThumb cover={saved.cover} />}
-        onPress={onCover}
+        onPress={canManage ? onCover : null}
         testID="demo.coverEditor.about.cover"
       />
     </PageCard>

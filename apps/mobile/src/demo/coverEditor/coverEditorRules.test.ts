@@ -86,6 +86,10 @@ import {
   DONE_LEAST,
   editorBar,
   pillAcross,
+  chose,
+  coloured,
+  missing,
+  takesPhoto,
 } from './coverEditorRules.ts';
 
 const { wide, tall, square, tiny, card } = PHOTOS;
@@ -1072,9 +1076,78 @@ describe('the sentence about what guests lose, in sight', () => {
   });
 });
 
+describe('a colour as the cover (sc-190511)', () => {
+  const berry = STATES.colourSaved.flow;
+  const went = (flow: Flow) => {
+    const out = save(flow);
+
+    return saveAnswered(out, out.saving ?? -1, true);
+  };
+
+  it('opens on what is saved, with nothing to save', () => {
+    for (const [flow, choice] of [
+      [flowOf(NO_COVER), 'default'],
+      [flowOf(crop), 'photo'],
+      [berry, 'colour'],
+    ] as const) {
+      expect(flow.choice).toBe(choice);
+      expect(partChanged(flow)).toBe(false);
+      expect(missing(flow)).toBeNull();
+    }
+    expect(berry.swatch).toBe('berry');
+  });
+
+  it('can be saved only once a swatch is chosen, and only when it is another', () => {
+    const open = chose(flowOf(NO_COVER), 'colour');
+    expect(missing(open)).toBe('swatch');
+    expect(partChanged(open)).toBe(false);
+    expect(partChanged(coloured(open, 'forest'))).toBe(true);
+    expect(partChanged(coloured(berry, 'berry'))).toBe(false);
+    expect(partChanged(coloured(berry, 'cobalt'))).toBe(true);
+  });
+
+  it('takes the photo, its description and its switch away once it is saved', () => {
+    const over = coloured(flowOf(sharedCard), 'violet');
+    expect(takesPhoto(over)).toBe('colour');
+    expect(guestWarning(over)).toBe('colour');
+    expect(went(over).saved).toEqual({
+      ...NO_COVER,
+      cover: { kind: 'colour', swatch: 'violet' },
+    });
+  });
+
+  it('goes back to the saved photo when another choice was only looked at', () => {
+    const looked = chose(coloured(chose(flowOf(crop), 'default'), 'berry'), 'photo');
+    expect(shownCover(looked)).toEqual(crop.cover);
+    expect(partChanged(looked)).toBe(false);
+  });
+
+  it('keeps the colour in the frame until a photo is in, which the save then needs', () => {
+    const photo = chose(berry, 'photo');
+    expect(shownCover(photo)).toEqual(berry.saved.cover);
+    expect(missing(photo)).toBe('photo');
+    expect(partChanged(photo)).toBe(false);
+    const sent = done(picked(photo, 'wide'));
+    const back = uploadAnswered(sent, sent.attempts, 'uploaded');
+    expect(missing(back)).toBeNull();
+    expect(partChanged(back)).toBe(true);
+  });
+
+  it('keeps the earlier cover when the save is refused or the edit is left', () => {
+    const out = save(coloured(flowOf(crop), 'terracotta'));
+    const refused = saveAnswered(out, out.saving ?? -1, false);
+    expect(refused).toMatchObject({ saved: crop, swatch: 'terracotta', line: 'notSaved' });
+    expect(reopened(partCancelled(refused))).toMatchObject({ saved: crop, choice: 'photo' });
+  });
+
+  it('brings the event’s own cover back with Default', () => {
+    expect(went(chose(berry, 'default')).saved).toEqual(NO_COVER);
+  });
+});
+
 describe('the states and their links', () => {
   it('starts every state as its board draws it', () => {
-    expect(STATE_ORDER).toHaveLength(28);
+    expect(STATE_ORDER).toHaveLength(37);
     expect(STATES.moved.flow.editor?.framing).toEqual(MOVED);
     expect(STATES.sending.flow.editor?.sending).toBe(1);
     expect(STATES.leaving.flow.editor?.asking).toBe(true);
@@ -1111,8 +1184,8 @@ describe('the states and their links', () => {
 
   it('reads a state, its scroll, its photo and its failures from the link', () => {
     expect(coverStateOf('stale')).toBe('stale');
-    expect(coverStateOf('nonsense')).toBe('none');
-    expect(coverStateOf(undefined)).toBe('none');
+    expect(coverStateOf('nonsense')).toBe('default');
+    expect(coverStateOf(undefined)).toBe('default');
     expect(opensAtEnd('end')).toBe(true);
     expect(opensAtEnd(undefined)).toBe(false);
     expect(handsOf('tiny', 'none')).toBe('tiny');

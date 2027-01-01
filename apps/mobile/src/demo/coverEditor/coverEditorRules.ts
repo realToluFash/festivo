@@ -4,6 +4,7 @@ import {
   fitsOneRow,
   headerForm,
 } from '../../layout/focusedHeader.ts';
+import type { SwatchName } from '../coverChoice/coverChoiceRules.ts';
 
 export const FRAME_RATIO = 9 / 16;
 export const ZOOM_MOST = 4;
@@ -330,10 +331,26 @@ export function stageLeast(across: number): number {
 
 export type Cover =
   | { kind: 'default' }
+  | { kind: 'colour'; swatch: SwatchName }
   | { kind: 'crop'; photo: PhotoKey; framing: Framing }
   | { kind: 'whole'; photo: PhotoKey; position: number };
 
-export function framingOf(cover: Exclude<Cover, { kind: 'default' }>): Framing {
+export type PhotoCover = Extract<Cover, { photo: PhotoKey }>;
+
+export function isPhoto(cover: Cover): cover is PhotoCover {
+  return cover.kind === 'crop' || cover.kind === 'whole';
+}
+
+/** sc-190511: what the host uses as the cover. */
+export type Choice = 'default' | 'photo' | 'colour';
+
+export const CHOICES: readonly Choice[] = ['default', 'photo', 'colour'];
+
+export function choiceOf(cover: Cover): Choice {
+  return isPhoto(cover) ? 'photo' : cover.kind;
+}
+
+export function framingOf(cover: PhotoCover): Framing {
   return cover.kind === 'crop'
     ? held(PHOTOS[cover.photo], cover.framing)
     : atPosition(PHOTOS[cover.photo], cover.position);
@@ -382,6 +399,9 @@ export interface Editor {
 
 export interface Flow {
   saved: SavedCover;
+  choice: Choice;
+  /** Kept while another choice is looked at. */
+  swatch: SwatchName | null;
   shown: 'saved' | 'pending' | 'removed';
   pending: Pending | null;
   described: string;
@@ -404,6 +424,8 @@ export const NEVER_FAILS: Record<Step, number> = { open: 0, prepare: 0, upload: 
 export function flowOf(saved: SavedCover, fails: Partial<Record<Step, number>> = {}): Flow {
   return {
     saved,
+    choice: choiceOf(saved.cover),
+    swatch: saved.cover.kind === 'colour' ? saved.cover.swatch : null,
     shown: 'saved',
     pending: null,
     described: saved.described,
@@ -433,10 +455,11 @@ function failing(flow: Flow, step: Step): { fails: boolean; flow: Flow } {
 export function picked(flow: Flow, photo: PhotoKey, opening = false): Flow {
   if (flow.saving != null || flow.editor != null) return flow;
   const open = failing(flow, 'open');
-  if (open.fails) return { ...open.flow, line: 'notOpened' };
+  if (open.fails) return { ...open.flow, choice: 'photo', line: 'notOpened' };
 
   return {
     ...flow,
+    choice: 'photo',
     line: flow.line === 'notOpened' ? null : flow.line,
     heard: flow.noticed,
     editor: {
@@ -521,6 +544,7 @@ export function uploadAnswered(flow: Flow, attempt: number, answer: UploadAnswer
     ...flow,
     uploads: flow.uploads + 1,
     pending: { photo: editor.photo, framing: editor.framing, upload: attempt },
+    choice: 'photo',
     shown: 'pending',
     described: editor.from === 'adjust' ? flow.described : '',
     guestsCanOpen: false,
@@ -560,6 +584,7 @@ export function removed(flow: Flow): Flow {
 
   return {
     ...flow,
+    choice: 'default',
     shown: 'removed',
     pending: null,
     described: '',
@@ -568,27 +593,60 @@ export function removed(flow: Flow): Flow {
   };
 }
 
-export function shownCover(flow: Flow): Cover {
-  if (flow.shown === 'removed') return { kind: 'default' };
-  if (flow.shown === 'pending' && flow.pending != null)
-    return { kind: 'crop', photo: flow.pending.photo, framing: flow.pending.framing };
+export function chose(flow: Flow, choice: Choice): Flow {
+  if (flow.saving != null || flow.editor != null || flow.choice === choice) return flow;
 
-  return flow.saved.cover;
+  return { ...flow, choice, line: null };
+}
+
+export function coloured(flow: Flow, swatch: SwatchName): Flow {
+  if (flow.saving != null) return flow;
+
+  return { ...flow, choice: 'colour', swatch, line: null };
+}
+
+/** What the frame shows. Photo with none picked yet leaves a saved colour standing. */
+export function shownCover(flow: Flow): Cover {
+  const { choice, swatch, shown, pending, saved } = flow;
+  if (choice === 'colour') return swatch == null ? { kind: 'default' } : { kind: 'colour', swatch };
+  if (choice === 'default') return { kind: 'default' };
+  if (shown === 'pending' && pending != null)
+    return { kind: 'crop', photo: pending.photo, framing: pending.framing };
+
+  return shown === 'saved' ? saved.cover : { kind: 'default' };
 }
 
 export function hasPhoto(flow: Flow): boolean {
-  return shownCover(flow).kind !== 'default';
+  return isPhoto(shownCover(flow));
+}
+
+/** What the choice still needs before it can be saved. */
+export function missing(flow: Flow): 'swatch' | 'photo' | null {
+  if (flow.choice === 'colour' && flow.swatch == null) return 'swatch';
+
+  return flow.choice === 'photo' && !hasPhoto(flow) ? 'photo' : null;
+}
+
+/** What saving this choice takes from a cover that holds a photo. */
+export function takesPhoto(flow: Flow): 'default' | 'colour' | null {
+  return isPhoto(flow.saved.cover) && flow.choice !== 'photo' ? flow.choice : null;
 }
 
 export function isDraft(flow: Flow): boolean {
-  return (
-    (flow.shown === 'pending' && flow.pending != null) ||
-    (flow.shown === 'removed' && flow.saved.cover.kind !== 'default')
-  );
+  const { cover } = flow.saved;
+  if (missing(flow) != null) return false;
+  switch (flow.choice) {
+    case 'photo':
+      return flow.shown === 'pending';
+    case 'default':
+      return cover.kind !== 'default';
+    case 'colour':
+      return cover.kind !== 'colour' || cover.swatch !== flow.swatch;
+  }
 }
 
 export function showsSwitch(flow: Flow): boolean {
-  return flow.shown === 'saved' && opensWhole(flow.saved.cover);
+  return flow.choice === 'photo' && flow.shown === 'saved' && opensWhole(flow.saved.cover);
 }
 
 export function showsStale(flow: Flow): boolean {
@@ -611,7 +669,9 @@ export function saysWhatGuestsLose(flow: Flow): boolean {
 export function guestWarning(flow: Flow): string | null {
   if (!saysWhatGuestsLose(flow)) return null;
 
-  return flow.shown === 'removed' ? 'removed' : `pending ${flow.pending?.upload ?? 0}`;
+  if (flow.choice === 'photo') return `pending ${flow.pending?.upload ?? 0}`;
+
+  return flow.choice === 'default' ? 'removed' : 'colour';
 }
 
 /** The page is rebuilt when Crop photo closes on a tablet: there a warning already brought into sight stays out of the way of the red line, and any other comes back into sight. */
@@ -718,7 +778,8 @@ export function warningKept(
 export function partChanged(flow: Flow): boolean {
   return (
     isDraft(flow) ||
-    (flow.shown === 'saved' &&
+    (flow.choice === 'photo' &&
+      flow.shown === 'saved' &&
       hasPhoto(flow) &&
       (flow.described !== flow.saved.described || flow.guestsCanOpen !== flow.saved.guestsCanOpen))
   );
@@ -743,7 +804,7 @@ export function saveFails(flow: Flow): { fails: boolean; flow: Flow } {
 export function coverToSave(flow: Flow): SavedCover {
   const cover = shownCover(flow);
   const described = flow.described.trim();
-  if (cover.kind === 'default') return NO_COVER;
+  if (!isPhoto(cover)) return { ...NO_COVER, cover };
 
   return {
     cover,
@@ -759,20 +820,21 @@ export function saveAnswered(flow: Flow, attempt: number, went: boolean): Flow {
     return {
       ...flow,
       saving: null,
-      line: flow.saved.cover.kind === 'default' ? 'notSavedFirst' : 'notSaved',
+      line:
+        flow.saved.cover.kind === 'default' && flow.choice === 'photo'
+          ? 'notSavedFirst'
+          : 'notSaved',
       noticed: flow.noticed + 1,
     };
   const saved = coverToSave(flow);
 
   return {
-    ...flow,
-    saved,
-    shown: 'saved',
-    pending: null,
-    described: saved.described,
-    guestsCanOpen: saved.guestsCanOpen,
-    saving: null,
-    line: null,
+    ...flowOf(saved, flow.fails),
+    noticed: flow.noticed,
+    heard: flow.heard,
+    attempts: flow.attempts,
+    uploads: flow.uploads,
+    saves: flow.saves,
     closed: 'saved',
   };
 }
@@ -829,6 +891,7 @@ const NEW_CARD: Framing = { zoom: 1.25, x: 0, y: 0.096 };
 const FAR: Framing = { zoom: 3.6, x: 0, y: 0.12 };
 
 export type CoverState =
+  | 'default'
   | 'none'
   | 'opening'
   | 'open'
@@ -856,20 +919,34 @@ export type CoverState =
   | 'firstNotSaved'
   | 'cardNotSaved'
   | 'cardRemoved'
-  | 'cardRemovedNotSaved';
+  | 'cardRemovedNotSaved'
+  | 'colourOpen'
+  | 'colourPicked'
+  | 'colourSaved'
+  | 'photoFromColour'
+  | 'colourLeaving'
+  | 'colourNotSaved'
+  | 'cardToColour'
+  | 'viewOnly';
 
 export interface StateStart {
   board: string;
   title: string;
   what: string;
-  group: 'path' | 'more' | 'fails' | 'card';
+  group: 'path' | 'more' | 'fails' | 'card' | 'colour';
   host: 'event' | 'form';
   flow: Flow;
   hands: PhotoKey;
   closed?: boolean;
   thirds?: boolean;
   slow?: boolean;
+  /** Opens with Discard your change? up. */
+  leaves?: boolean;
+  /** Without events.manage. */
+  reads?: boolean;
 }
+
+const BERRY: SavedCover = { ...NO_COVER, cover: { kind: 'colour', swatch: 'berry' } };
 
 function inEditor(flow: Flow, photo: PhotoKey, framing: Framing, more: Partial<Editor> = {}): Flow {
   const start = picked(flow, photo);
@@ -892,13 +969,22 @@ function withPending(
 }
 
 export const STATES: Record<CoverState, StateStart> = {
-  none: {
-    board: '01',
-    title: 'Cover photo, no photo yet',
-    what: 'The default cover, the app’s sentence and Upload a photo; Save rests',
+  default: {
+    board: 'CoverChoice, default',
+    title: 'Cover, as it opens with no photo or colour',
+    what: 'Default is selected and Save rests; Photo and Colour each open their own controls',
     group: 'path',
     host: 'event',
     flow: flowOf(NO_COVER),
+    hands: 'wide',
+  },
+  none: {
+    board: '01',
+    title: 'Photo chosen, none uploaded yet',
+    what: 'The default cover stays in the frame, over Upload a photo; Save rests and the line says why',
+    group: 'path',
+    host: 'event',
+    flow: chose(flowOf(NO_COVER), 'photo'),
     hands: 'wide',
   },
   opening: {
@@ -1023,8 +1109,8 @@ export const STATES: Record<CoverState, StateStart> = {
   },
   newNone: {
     board: '15',
-    title: 'New event, no photo yet',
-    what: 'The form’s Cover photo card; Upload a photo opens the same editor',
+    title: 'New event, the cover as it starts',
+    what: 'The form’s Cover card starts on Default; Photo opens the same editor, and Colour the same swatches',
     group: 'more',
     host: 'form',
     flow: flowOf(NO_COVER),
@@ -1155,12 +1241,87 @@ export const STATES: Record<CoverState, StateStart> = {
     flow: { ...removed(flowOf(CARD)), line: 'notSaved', saves: 1, noticed: 1 },
     hands: 'card',
   },
+  colourOpen: {
+    board: 'CoverChoice, colourOpen',
+    title: 'Colour, none chosen',
+    what: 'Six named swatches, none selected; Save rests and the line says why',
+    group: 'colour',
+    host: 'event',
+    flow: chose(flowOf(NO_COVER), 'colour'),
+    hands: 'wide',
+  },
+  colourPicked: {
+    board: 'CoverChoice, colourPicked',
+    title: 'Colour, Forest chosen',
+    what: 'The swatch in the cover’s frame, not saved yet; Save keeps it and the row reads Colour · Forest',
+    group: 'colour',
+    host: 'event',
+    flow: coloured(flowOf(NO_COVER), 'forest'),
+    hands: 'wide',
+  },
+  colourSaved: {
+    board: 'CoverChoice, colourSaved',
+    title: 'A saved colour, reopened',
+    what: 'Berry is selected and Save rests until something changes; Default brings the event’s own cover back',
+    group: 'colour',
+    host: 'event',
+    flow: flowOf(BERRY),
+    hands: 'wide',
+  },
+  photoFromColour: {
+    board: 'CoverChoice, photoFromColour',
+    title: 'Photo, from a saved colour',
+    what: 'Berry stays in the frame and Save rests until a photo is uploaded and cropped',
+    group: 'colour',
+    host: 'event',
+    flow: chose(flowOf(BERRY), 'photo'),
+    hands: 'wide',
+  },
+  colourLeaving: {
+    board: 'CoverChoice, leave',
+    title: 'Leaving with a colour not saved',
+    what: 'Discard closes the edit and the photo stays; Keep editing goes back to Cobalt',
+    group: 'colour',
+    host: 'event',
+    flow: coloured(flowOf(CROP), 'cobalt'),
+    hands: 'tall',
+    leaves: true,
+  },
+  colourNotSaved: {
+    board: 'CoverChoice, refused',
+    title: 'A colour whose save is refused once',
+    what: 'Press Save: the line comes into sight, Terracotta stays chosen, and Save tries again',
+    group: 'colour',
+    host: 'event',
+    flow: coloured(flowOf(CROP, { save: 1 }), 'terracotta'),
+    hands: 'tall',
+  },
+  cardToColour: {
+    board: 'CoverChoice, a shared card',
+    title: 'A colour over a card guests can open',
+    what: 'Before Save: the photo and its description go, and guests can’t open the picture any more',
+    group: 'colour',
+    host: 'event',
+    flow: coloured(flowOf(CARD), 'violet'),
+    hands: 'card',
+  },
+  viewOnly: {
+    board: 'CoverChoice, viewOnly',
+    title: 'Without events.manage',
+    what: 'The Cover row reads Colour · Berry and opens nothing; no editing controls',
+    group: 'colour',
+    host: 'event',
+    flow: flowOf(BERRY),
+    hands: 'wide',
+    closed: true,
+    reads: true,
+  },
 };
 
 export const STATE_ORDER = Object.keys(STATES) as CoverState[];
 
 export function coverStateOf(name: string | undefined): CoverState {
-  return STATE_ORDER.find((state) => state === name) ?? 'none';
+  return STATE_ORDER.find((state) => state === name) ?? 'default';
 }
 
 export function opensAtEnd(at: string | undefined): boolean {

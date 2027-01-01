@@ -42,7 +42,7 @@ describe('the cover sheet’s words', () => {
       }
     }
     expect(coverWordsIn('fr').save).toBe('Enregistrer');
-    expect(coverWordsIn('pt').title).toBe('Fotografia de capa');
+    expect(coverWordsIn('pt').title).toBe('Capa');
   });
 
   it('leaves no English in the other languages, on the screen or spoken', () => {
@@ -53,7 +53,7 @@ describe('the cover sheet’s words', () => {
         .map(([word]) => `${language} ${word}`),
     );
 
-    expect(same).toEqual(['fr photo']);
+    expect(same).toEqual(['fr photo', 'fr violet', 'fr cobalt']);
   });
 
   it('says the zoom with one percentage, written as the language writes it', () => {

@@ -3,13 +3,16 @@ import { StyleSheet, View } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
 import { Text } from '../../components/Text.tsx';
+import { swatchOf } from '../coverChoice/coverChoiceRules.ts';
 import {
   type Cover,
   FRAME_RATIO,
   PHOTOS,
+  type PhotoCover,
   type PhotoKey,
   drawn,
   framingOf,
+  isPhoto,
 } from './coverEditorRules.ts';
 
 const BLOOMS = ['#F3A7B8', '#FFFFFF', '#FBD38D', '#E8798F'] as const;
@@ -388,7 +391,7 @@ function DefaultCover() {
 }
 
 /** Where a picture sits in a frame of that width: its drawn size and its corner against the frame's. */
-export function placed(cover: Exclude<Cover, { kind: 'default' }>, frame: number) {
+export function placed(cover: PhotoCover, frame: number) {
   const framing = framingOf(cover);
   const size = drawn(PHOTOS[cover.photo], framing.zoom);
 
@@ -398,6 +401,16 @@ export function placed(cover: Exclude<Cover, { kind: 'default' }>, frame: number
     left: (-(size.across - 1) / 2 + framing.x) * frame,
     top: (-(size.down - FRAME_RATIO) / 2 + framing.y) * frame,
   };
+}
+
+function PhotoPlaced({ cover, across }: { cover: PhotoCover; across: number }) {
+  const at = placed(cover, across);
+
+  return (
+    <View style={{ position: 'absolute', left: at.left, top: at.top }}>
+      <PhotoArt photo={cover.photo} across={at.across} down={at.down} />
+    </View>
+  );
 }
 
 /** What a cover's 16:9 frame shows. */
@@ -414,8 +427,6 @@ export function CoverFrame({
   label?: string;
   testID?: string;
 }) {
-  const at = cover.kind === 'default' ? null : placed(cover, across);
-
   return (
     <View
       style={[styles.frame, { width: across, height: across * FRAME_RATIO, borderRadius: radius }]}
@@ -426,13 +437,14 @@ export function CoverFrame({
       importantForAccessibility={label == null ? 'no-hide-descendants' : 'yes'}
       testID={testID}
     >
-      {cover.kind === 'default' || at == null ? (
-        <DefaultCover />
-      ) : (
-        <View style={{ position: 'absolute', left: at.left, top: at.top }}>
-          <PhotoArt photo={cover.photo} across={at.across} down={at.down} />
-        </View>
+      {cover.kind === 'default' && <DefaultCover />}
+      {cover.kind === 'colour' && (
+        <View
+          style={[StyleSheet.absoluteFill, { backgroundColor: swatchOf(cover.swatch).hex }]}
+          testID={`demo.cover.swatch.${cover.swatch}`}
+        />
       )}
+      {isPhoto(cover) && <PhotoPlaced cover={cover} across={across} />}
     </View>
   );
 }

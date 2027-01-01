@@ -17,6 +17,7 @@ import { useAccessibilitySizes } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { useBandNeeds } from '../BandPlace.tsx';
 import { cardShadeFill } from '../eventsHome/cardWash.ts';
+import { swatchOf } from '../coverChoice/coverChoiceRules.ts';
 import { across as washed } from '../todayHome/homeWash.ts';
 import { useLaid } from '../useLaid.ts';
 import { DotKept } from './DotKept.tsx';
@@ -114,6 +115,7 @@ export function StageCover({
   const phone = layout === 'phone';
   const across = layout === 'landscape' && !stacked;
   const day = event.stage === 'day';
+  const solid = event.event.colour == null ? null : swatchOf(event.event.colour).hex;
   const when = event.when.split(' · ');
   const place = [when.join(onOneLine(' · ')), event.venue]
     .filter((part) => part != null)
@@ -197,13 +199,16 @@ export function StageCover({
           phone ? (day ? styles.phoneDay : styles.phone) : across ? styles.across : styles.upright,
           !phone && !across && day && styles.uprightDay,
           event.colours != null && washed(event.colours),
+          solid != null && washed([solid, solid]),
         ]}
         testID="demo.overviewStages.cover"
       >
-        <CoverShapes
-          look={across ? 'across' : phone && day ? 'day' : 'tall'}
-          {...(event.colours != null && { shade: cardShadeFill(event.colours) })}
-        />
+        {solid == null && (
+          <CoverShapes
+            look={across ? 'across' : phone && day ? 'day' : 'tall'}
+            {...(event.colours != null && { shade: cardShadeFill(event.colours) })}
+          />
+        )}
         {across ? (
           <>
             <View

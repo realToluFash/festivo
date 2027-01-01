@@ -11,6 +11,7 @@ const GROUP = {
   more: 'More',
   fails: 'What fails',
   card: 'A picture guests can open',
+  colour: 'A colour (sc-190511)',
 } as const;
 
 const AS_DRAWN: readonly CoverEditorBoard[] = STATE_ORDER.flatMap((state) => {

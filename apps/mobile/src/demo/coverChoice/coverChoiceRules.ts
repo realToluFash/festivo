@@ -1,4 +1,6 @@
 import { schemes, tokens } from '../../theme/tokens.ts';
+import type { CoverState as EditorState } from '../coverEditor/coverEditorRules.ts';
+import type { StateKey } from '../newEvent/newEventStates.ts';
 
 export type SwatchName = 'violet' | 'cobalt' | 'forest' | 'berry' | 'terracotta' | 'charcoal';
 
@@ -44,85 +46,8 @@ export function whiteContrast(hex: string): number {
   return 1.05 / (luminance(hex) + 0.05);
 }
 
-export type Choice = 'default' | 'photo' | 'colour';
-
-export const CHOICES: readonly { key: Choice; title: string }[] = [
-  { key: 'default', title: 'Default' },
-  { key: 'photo', title: 'Photo' },
-  { key: 'colour', title: 'Colour' },
-];
-
-export type Saved =
-  | { kind: 'default' }
-  | { kind: 'photo'; description: string }
-  | { kind: 'colour'; swatch: SwatchName };
-
-export interface Draft {
-  choice: Choice;
-  swatch: SwatchName | null;
-  photo: 'saved' | 'new' | null;
-  photoEdited: boolean;
-}
-
-/** Opening the editor selects what is saved; each choice keeps what it had, so Photo from a photo cover still holds that photo. */
-export function draftFor(saved: Saved): Draft {
-  return {
-    choice: saved.kind,
-    swatch: saved.kind === 'colour' ? saved.swatch : null,
-    photo: saved.kind === 'photo' ? 'saved' : null,
-    photoEdited: false,
-  };
-}
-
-export function canSave(saved: Saved, draft: Draft): boolean {
-  switch (draft.choice) {
-    case 'default':
-      return saved.kind !== 'default';
-    case 'colour':
-      return draft.swatch != null && !(saved.kind === 'colour' && saved.swatch === draft.swatch);
-    case 'photo':
-      return draft.photo === 'new' || (draft.photo === 'saved' && draft.photoEdited);
-  }
-}
-
-/** Why Save is off, when it is off for want of something rather than for want of a change. */
-export function missingLine(draft: Draft): string | null {
-  if (draft.choice === 'colour' && draft.swatch == null) return 'Choose a colour to save it.';
-  if (draft.choice === 'photo' && draft.photo == null) return 'Upload a photo to save it.';
-
-  return null;
-}
-
-/** What saving this choice takes away, said before Save rather than after. */
-export function replacesLine(saved: Saved, draft: Draft): string | null {
-  if (saved.kind !== 'photo' || draft.choice === 'photo') return null;
-
-  return draft.choice === 'colour'
-    ? 'Saving a colour removes the photo and its description.'
-    : 'Saving the default removes the photo and its description.';
-}
-
-export function savedOf(draft: Draft, description: string): Saved {
-  if (draft.choice === 'colour' && draft.swatch != null)
-    return { kind: 'colour', swatch: draft.swatch };
-  if (draft.choice === 'photo' && draft.photo != null) return { kind: 'photo', description };
-
-  return { kind: 'default' };
-}
-
-export function coverWords(saved: Saved): string {
-  switch (saved.kind) {
-    case 'default':
-      return 'Default';
-    case 'photo':
-      return 'Photo';
-    case 'colour':
-      return `Colour · ${swatchOf(saved.swatch).label}`;
-  }
-}
-
-export const REFUSED_LINE =
-  'The cover was not saved, so the previous one stays. Choose a colour and save again.';
+/** A cover as a surface that only shows it has it. */
+export type Shown = { kind: 'default' } | { kind: 'colour'; swatch: SwatchName };
 
 export const SAMPLE = {
   name: 'Summer garden party',
@@ -132,80 +57,50 @@ export const SAMPLE = {
   venue: 'The Glasshouse',
   meshKey: 'evt-garden-1',
   link: 'soirely.app/i/summer-garden-party',
-  description: 'Lanterns over the long table in the garden',
 } as const;
 
-export type CoverState =
-  | 'new'
-  | 'default'
-  | 'photo'
-  | 'colourOpen'
-  | 'colourPicked'
-  | 'colourSaved'
-  | 'photoFromColour'
-  | 'leave'
-  | 'refused'
-  | 'viewOnly'
-  | 'shows';
+/** Where each of sc-190511's states opens: the event's own Cover edit, or New event's Cover card. `shows` is a page of its own. */
+const OPENS = {
+  new: { on: 'form', state: 'cover-default' },
+  newColour: { on: 'form', state: 'cover-colour' },
+  newColourOpen: { on: 'form', state: 'cover-colour-none' },
+  newRefused: { on: 'form', state: 'cover-colour-refused' },
+  default: { on: 'event', state: 'default' },
+  photo: { on: 'event', state: 'reopened' },
+  colourOpen: { on: 'event', state: 'colourOpen' },
+  colourPicked: { on: 'event', state: 'colourPicked' },
+  colourSaved: { on: 'event', state: 'colourSaved' },
+  photoFromColour: { on: 'event', state: 'photoFromColour' },
+  leave: { on: 'event', state: 'colourLeaving' },
+  refused: { on: 'event', state: 'colourNotSaved' },
+  card: { on: 'event', state: 'cardToColour' },
+  viewOnly: { on: 'event', state: 'viewOnly' },
+  shows: { on: 'page' },
+} as const satisfies Record<
+  string,
+  { on: 'form'; state: StateKey } | { on: 'event'; state: EditorState } | { on: 'page' }
+>;
 
-export interface CoverStart {
-  state: CoverState;
-  saved: Saved;
-  draft: Draft;
-  editing: boolean;
-  canManage: boolean;
-  asking: 'discard' | null;
-  refuses: boolean;
-}
-
-const START: Record<CoverState, Omit<CoverStart, 'state'>> = (() => {
-  const plain = { editing: true, canManage: true, asking: null, refuses: false } as const;
-  const asDefault: Saved = { kind: 'default' };
-  const asPhoto: Saved = { kind: 'photo', description: SAMPLE.description };
-  const asBerry: Saved = { kind: 'colour', swatch: 'berry' };
-
-  return {
-    new: { ...plain, saved: asDefault, draft: draftFor(asDefault) },
-    default: { ...plain, saved: asDefault, draft: draftFor(asDefault) },
-    photo: { ...plain, saved: asPhoto, draft: draftFor(asPhoto) },
-    colourOpen: { ...plain, saved: asDefault, draft: { ...draftFor(asDefault), choice: 'colour' } },
-    colourPicked: {
-      ...plain,
-      saved: asDefault,
-      draft: { ...draftFor(asDefault), choice: 'colour', swatch: 'forest' },
-    },
-    colourSaved: { ...plain, saved: asBerry, draft: draftFor(asBerry) },
-    photoFromColour: { ...plain, saved: asBerry, draft: { ...draftFor(asBerry), choice: 'photo' } },
-    leave: {
-      ...plain,
-      saved: asPhoto,
-      draft: { ...draftFor(asPhoto), choice: 'colour', swatch: 'cobalt' },
-      asking: 'discard',
-    },
-    refused: {
-      ...plain,
-      saved: asPhoto,
-      draft: { ...draftFor(asPhoto), choice: 'colour', swatch: 'terracotta' },
-      refuses: true,
-    },
-    viewOnly: {
-      ...plain,
-      saved: asBerry,
-      draft: draftFor(asBerry),
-      editing: false,
-      canManage: false,
-    },
-    shows: { ...plain, saved: asBerry, draft: draftFor(asBerry), editing: false },
-  };
-})();
+export type CoverState = keyof typeof OPENS;
 
 export const COVER_STATES: readonly { key: CoverState; title: string; what: string }[] = [
   { key: 'new', title: 'New event · Cover', what: 'A new event starts on Default' },
+  { key: 'newColour', title: 'New event · a colour chosen', what: 'Forest in the card’s frame' },
+  {
+    key: 'newColourOpen',
+    title: 'New event · Colour, none chosen',
+    what: 'Six named swatches and the line that says one is needed',
+  },
+  {
+    key: 'newRefused',
+    title: 'New event · Create pressed with no colour',
+    what: 'Nothing is sent, and the card says what is missing',
+  },
   { key: 'default', title: 'Cover · Default', what: 'A saved event on its default cover' },
   {
     key: 'photo',
     title: 'Cover · Photo',
-    what: 'Today’s photo: Change photo, position, description, Remove',
+    what: 'The saved crop: Change photo opens Crop photo, with its pan and zoom',
   },
   {
     key: 'colourOpen',
@@ -230,17 +125,22 @@ export const COVER_STATES: readonly { key: CoverState; title: string; what: stri
   {
     key: 'leave',
     title: 'Cover · leaving without saving',
-    what: 'Discard changes? The photo cover stays',
+    what: 'Discard closes the edit, and the photo cover stays',
   },
   {
     key: 'refused',
-    title: 'Cover · the save refused (422)',
-    what: 'The previous photo stays, with a message',
+    title: 'Cover · the save refused once (422)',
+    what: 'Press Save: the message comes into sight and the previous photo stays',
+  },
+  {
+    key: 'card',
+    title: 'Cover · a colour over a card guests can open',
+    what: 'What guests lose is said before Save',
   },
   {
     key: 'viewOnly',
     title: 'Without events.manage',
-    what: 'The cover shows; no Cover row, no editing controls',
+    what: 'The Cover row reads and opens nothing',
   },
   {
     key: 'shows',
@@ -253,8 +153,8 @@ export function coverStateOf(name: string | undefined): CoverState {
   return COVER_STATES.find((one) => one.key === name)?.key ?? 'default';
 }
 
-export function startOf(state: CoverState): CoverStart {
-  return { state, ...START[state] };
+export function opensAs(state: CoverState) {
+  return OPENS[state];
 }
 
 export function coverHref(state: CoverState): string {

@@ -33,6 +33,19 @@ const SAYS: Readonly<Record<StateKey, readonly [title: string, what: string]>> =
   'currency-none': ['No such currency', 'Clear search'],
   cover: ['A cover photo chosen', 'Change, adjust or remove it'],
   'cover-crop': ['Crop photo', 'The Cover editor’s own, over the form'],
+  'cover-default': ['Cover, as it starts', 'Default is selected; Photo and Colour beside it'],
+  'cover-colour': [
+    'Cover, a colour chosen',
+    'Forest in the frame; Create event makes the event with it',
+  ],
+  'cover-colour-none': [
+    'Cover, Colour with none chosen',
+    'Six named swatches, and the line that says one is needed',
+  ],
+  'cover-colour-refused': [
+    'Cover, Create pressed with no colour',
+    'Nothing is sent; choosing a swatch clears the line',
+  ],
   'next-not-created': ['Press Create event: not created', 'The next press goes through'],
   'next-read-only': ['Press Create event: read-only', 'The next press goes through'],
 };

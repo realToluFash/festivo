@@ -117,6 +117,22 @@ vi.mock('expo-router', async () => {
     useFocusEffect: (run: () => undefined | (() => void)) => useEffect(run, [run]),
   };
 });
+vi.mock('./CoverColour.tsx', () => ({
+  CoverChoices: ({ onPick }: { onPick: (choice: string) => void }) => (
+    <>
+      {['default', 'photo', 'colour'].map((choice) => (
+        <button key={choice} data-testid={`choice.${choice}`} onClick={() => onPick(choice)} />
+      ))}
+    </>
+  ),
+  SwatchPicker: ({ on, onPick }: { on: string | null; onPick: (swatch: string) => void }) => (
+    <button data-testid="swatch" data-on={on} onClick={() => onPick('cobalt')} />
+  ),
+  NoColourYet: () => null,
+  InfoLine: ({ children, testID }: { children: string; testID: string }) => (
+    <p data-testid={testID}>{children}</p>
+  ),
+}));
 vi.mock('../../components/keyboardWatch.ts', () => ({ putKeysAway: () => undefined }));
 vi.mock('../../components/screenReaderFocus.ts', () => ({ moveScreenReaderFocus: vi.fn() }));
 vi.mock('../../components/screenReaderNow.ts', () => ({ screenReaderNow: () => null }));

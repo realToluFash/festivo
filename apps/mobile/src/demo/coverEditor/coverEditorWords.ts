@@ -1,5 +1,6 @@
 import { numberFormat } from '@soirely/domain';
 
+import { COLOUR_WORDS, type ColourWords } from '../coverChoice/coverChoiceWords.ts';
 import { LOCALE } from '../overviewStages/eventNamed.ts';
 import { type Language, speechIn } from '../writeToGuests/writeWords.ts';
 
@@ -38,7 +39,7 @@ const NEW = {
 
 /** The words the app already has, by their key in its catalogue. */
 const APP = {
-  title: 'eventCover.dialogTitle',
+  title: 'eventCover.heading',
   cancel: 'eventCover.cancel',
   done: 'eventPeople.done',
   save: 'eventEdit.savePart',
@@ -73,7 +74,8 @@ const APP = {
   notUploaded: 'eventCover.uploadFailed',
 } as const;
 
-export type CoverWords = Readonly<Record<keyof typeof APP | keyof typeof NEW, string>>;
+export type CoverWords = Readonly<Record<keyof typeof APP | keyof typeof NEW, string>> &
+  ColourWords;
 
 /** sc-206890, and the linguist's words for the rest of the edit (#218629). */
 const STORY: Record<Exclude<Language, 'en'>, Record<keyof typeof NEW, string>> = {
@@ -181,7 +183,12 @@ export function coverWordsIn(language: Language): CoverWords {
     Object.entries(APP).map(([word, key]) => [word, t(key)]),
   ) as Record<keyof typeof APP, string>;
 
-  return { ...NEW, ...app, ...(language === 'en' ? {} : STORY[language]) };
+  return {
+    ...NEW,
+    ...app,
+    ...(language === 'en' ? {} : STORY[language]),
+    ...COLOUR_WORDS[language],
+  };
 }
 
 const ZOOMED: Record<Language, (share: string) => string> = {

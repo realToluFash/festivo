@@ -12,6 +12,7 @@ import { useSystemBack } from '../../components/useSystemBack.ts';
 import type { TextHandle } from '../../components/Text.tsx';
 import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
 import { tokens } from '../../theme/tokens.ts';
+import { withColour } from '../coverChoice/coverChoiceWords.ts';
 import { EventFrame } from '../events/EventFrame.tsx';
 import { shownEvent } from '../events/EventsModel.ts';
 import { type AreaKey, type SampleEvent, sampleEvent } from '../events/EventsSample.ts';
@@ -62,7 +63,7 @@ const NOW = '2026-10-24T09:41:00Z';
 const TO_EVENT = '/demo/overview-stages?state=planning';
 const TITLE_ID = 'demo.coverEditor.page.titled';
 const NAMED_ID = 'demo.coverEditor.page.named';
-const NOT_HERE = 'This demo is of the cover photo. The rest of the page stands still.';
+const NOT_HERE = 'This demo is of the cover. The rest of the page stands still.';
 
 function weddingOf(): SampleEvent {
   const wedding = sampleEvent('evt-wed-4');
@@ -115,13 +116,13 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
     const first = startOf(state, fails);
 
     return start.closed === true
-      ? { flow: { ...first, closed: 'saved' }, toast: true }
+      ? { flow: { ...first, closed: 'saved' }, toast: start.reads !== true }
       : { flow: first, toast: false };
   });
   const [asLinked] = useState(flow);
   const [sight] = useState(partSight);
   const brought = useRef(notSaved(asLinked) ? guestWarning(asLinked) : null);
-  const [leaving, setLeaving] = useState(false);
+  const [leaving, setLeaving] = useState(start.leaves === true);
   const [more, setMore] = useState(false);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const coverRow = useRef<ViewInstance>(null);
@@ -255,6 +256,7 @@ function Demo({ state, atEnd, hands, fails }: CoverEditorProps) {
         device={device}
         atEnd={device === 'phone'}
         toast={toast && flow.closed != null}
+        canManage={start.reads !== true}
         onToastClose={() => setShown((was) => ({ ...was, toast: false }))}
         coverRow={coverRow}
         more={more}
@@ -385,6 +387,7 @@ function EventPage({
   device,
   atEnd,
   toast,
+  canManage,
   onToastClose,
   coverRow,
   more,
@@ -396,6 +399,7 @@ function EventPage({
   device: Device;
   atEnd: boolean;
   toast: boolean;
+  canManage: boolean;
   onToastClose: () => void;
   coverRow: React.RefObject<ViewInstance | null>;
   more: boolean;
@@ -430,6 +434,7 @@ function EventPage({
         <View style={styles.page}>
           <AboutPage
             saved={flow.saved}
+            canManage={canManage}
             wide={device !== 'phone'}
             atEnd={atEnd}
             confirming={toast}
@@ -443,7 +448,11 @@ function EventPage({
       </EventFrame>
       {toast && (
         <StageToast
-          words={W.saved}
+          words={
+            flow.saved.cover.kind === 'colour'
+              ? withColour(W, 'savedColour', flow.saved.cover.swatch)
+              : W.saved
+          }
           good
           onUndo={null}
           onClose={onToastClose}

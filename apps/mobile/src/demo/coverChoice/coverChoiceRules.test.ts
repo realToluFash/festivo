@@ -1,20 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
+import { STATE_ORDER } from '../coverEditor/coverEditorRules.ts';
+import { STATE_KEYS } from '../newEvent/newEventStates.ts';
 import {
   COVER_STATES,
   SWATCHES,
-  canSave,
   coverHref,
   coverStateOf,
-  coverWords,
-  draftFor,
-  missingLine,
-  replacesLine,
-  savedOf,
-  startOf,
+  opensAs,
   swatchNamed,
   whiteContrast,
 } from './coverChoiceRules.ts';
+import { COLOUR_WORDS, withColour } from './coverChoiceWords.ts';
 
 describe('the cover choice', () => {
   it('offers the six named swatches in the story’s order, with the story’s values', () => {
@@ -39,71 +36,27 @@ describe('the cover choice', () => {
     expect(swatchNamed(null)).toBeNull();
   });
 
-  it('opens on what is saved', () => {
-    expect(draftFor({ kind: 'default' }).choice).toBe('default');
-    expect(draftFor({ kind: 'colour', swatch: 'berry' })).toMatchObject({
-      choice: 'colour',
-      swatch: 'berry',
-    });
-    expect(draftFor({ kind: 'photo', description: '' })).toMatchObject({
-      choice: 'photo',
-      photo: 'saved',
-    });
-  });
-
-  it('saves a colour only once a swatch is chosen, and only when it differs', () => {
-    const fromDefault = draftFor({ kind: 'default' });
-    expect(canSave({ kind: 'default' }, { ...fromDefault, choice: 'colour' })).toBe(false);
-    expect(
-      canSave({ kind: 'default' }, { ...fromDefault, choice: 'colour', swatch: 'forest' }),
-    ).toBe(true);
-    const berry = { kind: 'colour', swatch: 'berry' } as const;
-    expect(canSave(berry, draftFor(berry))).toBe(false);
-    expect(canSave(berry, { ...draftFor(berry), swatch: 'cobalt' })).toBe(true);
-  });
-
-  it('asks for a new photo before Photo can be saved over a colour', () => {
-    const berry = { kind: 'colour', swatch: 'berry' } as const;
-    const photo = { ...draftFor(berry), choice: 'photo' as const };
-    expect(canSave(berry, photo)).toBe(false);
-    expect(missingLine(photo)).toBe('Upload a photo to save it.');
-    expect(canSave(berry, { ...photo, photo: 'new' })).toBe(true);
-  });
-
-  it('saves Default only when the cover is not already the default', () => {
-    expect(canSave({ kind: 'default' }, draftFor({ kind: 'default' }))).toBe(false);
-    const berry = { kind: 'colour', swatch: 'berry' } as const;
-    expect(canSave(berry, { ...draftFor(berry), choice: 'default' })).toBe(true);
-  });
-
-  it('says what Save is waiting for, and what saving over a photo removes', () => {
-    expect(missingLine({ ...draftFor({ kind: 'default' }), choice: 'colour' })).toBe(
-      'Choose a colour to save it.',
-    );
-    expect(missingLine(draftFor({ kind: 'default' }))).toBeNull();
-    const photo = { kind: 'photo', description: 'x' } as const;
-    expect(replacesLine(photo, { ...draftFor(photo), choice: 'colour' })).toBe(
-      'Saving a colour removes the photo and its description.',
-    );
-    expect(replacesLine(photo, draftFor(photo))).toBeNull();
-    expect(replacesLine({ kind: 'default' }, { ...draftFor(photo), choice: 'colour' })).toBeNull();
-  });
-
-  it('stores the swatch’s name, not its value', () => {
-    expect(
-      savedOf({ ...draftFor({ kind: 'default' }), choice: 'colour', swatch: 'cobalt' }, ''),
-    ).toEqual({ kind: 'colour', swatch: 'cobalt' });
-    expect(coverWords({ kind: 'colour', swatch: 'cobalt' })).toBe('Colour · Cobalt');
-  });
-
-  it('opens every state from the route, and Default for anything else', () => {
+  it('opens every state on a screen that has it, and Default for anything else', () => {
     for (const { key } of COVER_STATES) {
       expect(coverStateOf(key)).toBe(key);
       expect(coverHref(key)).toBe(`/demo/cover-choice?state=${key}`);
+      const opens = opensAs(key);
+      if (opens.on === 'form') expect(STATE_KEYS).toContain(opens.state);
+      if (opens.on === 'event') expect(STATE_ORDER).toContain(opens.state);
     }
     expect(coverStateOf('nope')).toBe('default');
-    expect(startOf('viewOnly').canManage).toBe(false);
-    expect(startOf('colourSaved').draft.swatch).toBe('berry');
-    expect(startOf('refused').refuses).toBe(true);
+  });
+
+  it('says every word in each language, with the swatch’s own name in the whole message', () => {
+    const english = Object.keys(COLOUR_WORDS.en);
+    for (const words of Object.values(COLOUR_WORDS)) expect(Object.keys(words)).toEqual(english);
+
+    expect(withColour(COLOUR_WORDS.en, 'savedColour', 'forest')).toBe(
+      'Cover saved · Colour · Forest',
+    );
+    expect(withColour(COLOUR_WORDS.pt, 'savedColour', 'charcoal')).toBe(
+      'Capa guardada · Cor · Cinzento-carvão',
+    );
+    expect(withColour(COLOUR_WORDS.fr, 'rowColour', 'berry')).toBe('Couleur · Fruits rouges');
   });
 });

@@ -17,6 +17,7 @@ import {
   hostsWrong,
   savedAs,
 } from '../editPart/partRules.ts';
+import type { SwatchName } from '../coverChoice/coverChoiceRules.ts';
 import type { SampleEvent } from '../events/EventsSample.ts';
 import type { Speech } from '../replyBy/replyByWords.ts';
 import { NEW_EVENT } from './newEventSample.ts';
@@ -146,12 +147,17 @@ export const isTyped = (draft: Draft, first: Draft): boolean => asTyped(draft) !
 /** The time zone goes in with the dates, before the venue, which only moves them where it is another. */
 const SAVED: readonly Part[] = ['name', 'type', 'dates', 'venue', 'hosts', 'currency'];
 
-export function createdFrom(draft: Draft, photo: boolean): SampleEvent {
+export function createdFrom(
+  draft: Draft,
+  photo: boolean,
+  colour: SwatchName | null = null,
+): SampleEvent {
   const { items } = draft.hosts;
   const sent = { ...draft, hosts: { items: newEventHosts(items), removed: null } };
 
   return {
     ...SAVED.reduce((event, part) => savedAs(part, sent, event), NEW_EVENT),
     photo,
+    colour,
   };
 }

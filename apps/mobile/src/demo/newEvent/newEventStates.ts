@@ -28,7 +28,9 @@ export interface Opens {
   /** The host whose moves are open. */
   moves?: number;
   noLead?: true;
-  cover?: 'photo' | 'crop';
+  cover?: 'photo' | 'crop' | 'colour' | 'swatch';
+  /** Create was pressed before the cover's choice was finished. */
+  coverRefused?: true;
 }
 
 export interface Start {
@@ -86,6 +88,10 @@ const STARTS = {
   'currency-none': filled({}, { at: 'zone', shows: 'currency', search: 'zloti' }),
   cover: filled({}, { at: 'cover', cover: 'photo' }),
   'cover-crop': filled({}, { at: 'cover', cover: 'crop' }),
+  'cover-default': filled({}, { at: 'cover' }),
+  'cover-colour': filled({}, { at: 'cover', cover: 'swatch' }),
+  'cover-colour-none': filled({}, { at: 'cover', cover: 'colour' }),
+  'cover-colour-refused': filled({}, { at: 'cover', cover: 'colour', coverRefused: true }),
   'next-not-created': { ...filled({}), answers: ['failed'] },
   'next-read-only': { ...filled({}), answers: ['readOnly'] },
 } as const satisfies Record<string, Start>;

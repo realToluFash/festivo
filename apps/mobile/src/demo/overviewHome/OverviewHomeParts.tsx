@@ -19,7 +19,6 @@ export function CoverBanner({ event, tablet }: { event: SampleEvent; tablet: boo
     <View>
       <CoverFrame
         shown={{ kind: 'default' }}
-        id="overview-home"
         title={event.name}
         line={bannerLine(event)}
         aspect={tablet ? BANNER_TABLET : BANNER_PHONE}

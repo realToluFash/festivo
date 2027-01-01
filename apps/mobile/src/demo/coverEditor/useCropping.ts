@@ -12,6 +12,8 @@ import {
   SLOW_UPLOAD_MS,
   UPLOAD_MS,
   adjusting,
+  chose,
+  coloured,
   describedAs,
   guestsMayOpen,
   opened,
@@ -99,6 +101,11 @@ export function useCropping({
     change((now) => picked(now, hands, true));
   };
   const actions: PartActions = {
+    onChoice: (choice) => {
+      putKeysAway();
+      change((now) => chose(now, choice));
+    },
+    onSwatch: (swatch) => change((now) => coloured(now, swatch)),
     onUpload: () => choose(false),
     onReplace: () => choose(true),
     onAdjust: () => {

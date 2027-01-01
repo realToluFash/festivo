@@ -1,3 +1,4 @@
+import type { SwatchName } from '../coverChoice/coverChoiceRules.ts';
 import type { HostCard } from './HostCard.ts';
 import {
   EVENT_AREAS,
@@ -34,6 +35,8 @@ export interface SampleEvent {
   status: EventState;
   concludedAt: string | null;
   photo: boolean;
+  /** sc-190511: the named colour it has for its cover. */
+  colour?: SwatchName | null;
   /** sc-203585's cover, in that story's states alone; null once it has no photo. */
   card?: HostCard | null;
 }

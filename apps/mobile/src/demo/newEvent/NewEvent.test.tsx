@@ -800,7 +800,7 @@ describe('in every layout', () => {
         'Venue',
         'Hosted by',
         'Lead',
-        'Cover photo',
+        'Cover',
         'Time zone and currency',
       ]);
     },
