@@ -5,11 +5,11 @@ import { CardStep, OnCard } from '../components/SettingsParts.tsx';
 import { dateLocale } from '../i18n/index.ts';
 import { cardFigure, perHeadPairs, wholeMoney } from '../routes/app/events/budgetArea.ts';
 import { CardFigure } from '../routes/app/events/BudgetParts.tsx';
+import { CostsTable } from '../routes/app/events/CostsTable.tsx';
 import { shortDay } from '../routes/app/events/quotesArea.ts';
 import { CURRENCY, QUOTES } from './budget.ts';
 import { BudgetCard, BudgetShell, CardPairs, GlassTags, PageTitle } from './BudgetParts.tsx';
 import { budgetAt } from './budgetSample.ts';
-import { CostsTable } from './CostsTable.tsx';
 import { type SampleEvent } from './events.ts';
 import {
   LONG_BUDGET,
@@ -21,6 +21,7 @@ import {
   longTable,
 } from './longAmounts.ts';
 import './longAmounts.css';
+import './whatItCosts.css';
 
 const VENDOR = 'The Landmark';
 
@@ -92,7 +93,7 @@ export function LongCosts({
       </div>
       {table && (
         <>
-          <CostsTable table={longTable(t, cost)} name={event.name} />
+          <CostsTable table={longTable(t, cost)} name={event.name} currency={CURRENCY} />
           <div className="wic-foot">
             <CardStep
               label={t('againstPlan.openBudget')}
