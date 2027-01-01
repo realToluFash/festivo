@@ -160,6 +160,19 @@ it('leaves out an event made before the page was opened', () => {
   expect(row).toBeNull();
 });
 
+it('lists one a link made just now, once, where Events opens after it (DR-190508-04)', () => {
+  making('Ada’s dinner');
+  keepVisit({ ...visitNow(), justMade: true });
+  act(() => root.render(<Page />));
+  comesBack();
+  expect(row?.name).toBe('Ada’s dinner');
+  expect(visitNow().justMade).toBeUndefined();
+
+  act(() => root.render(<Page key="another" />));
+  comesBack();
+  expect(row).toBeNull();
+});
+
 it('leaves every event as it was where nothing was done on it', () => {
   act(() => root.render(<Page events={LISTED} />));
   LISTED.filter(({ id }) => !id.startsWith('evt-past-')).forEach(({ id }) => opens(id));

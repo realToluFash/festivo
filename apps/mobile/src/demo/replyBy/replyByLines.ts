@@ -8,7 +8,7 @@ import {
 } from '@soirely/domain';
 
 import { CLOSES_AT, replyByHint, todayIn } from '../../kit/replyBy.ts';
-import { cityOf } from '../enquiries/TellClientModel.ts';
+import { cityIn } from '../events/readableLabels.ts';
 import { type Speech, story } from './replyByWords.ts';
 
 export interface NoReply {
@@ -50,11 +50,11 @@ export const longDay = ({ locale }: Speech, day: string): string =>
 const closing = (speech: Speech, day: string, zone: string) => ({
   date: longDay(speech, day),
   time: formatWallClock(CLOSES_AT, speech.locale),
-  zone: cityOf(zone, speech.language),
+  zone: cityIn(zone, speech.language),
 });
 
 export const hintLine = ({ t, locale, language }: Speech, zone: string): string =>
-  replyByHint(cityOf(zone, language), locale, t);
+  replyByHint(cityIn(zone, language), locale, t);
 
 export const quoteLine = (speech: Speech, day: string): string =>
   story(speech, 'quote', {
