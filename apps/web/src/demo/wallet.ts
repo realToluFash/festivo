@@ -59,6 +59,13 @@ export function namesOf(param: string | null): Names {
 /** Who issued the pass: the same in every language (sc-9956, Decided, 24 Oct: the pass's face). */
 export const ISSUER = 'Soirely';
 
+/** The same in every language. The phone is an Ofcom drama number until the owner chooses the real one (sc-9956, Decided, 30 Dec). */
+export const CONTACT = {
+  address: 'Soirely Ltd, 128 City Road, London, EC1V 2NX',
+  email: 'support@soirely.com',
+  phone: '+44 20 7946 0958',
+} as const;
+
 interface WalletWords {
   apple: string;
   google: string;
@@ -69,6 +76,9 @@ interface WalletWords {
   description: (event: string) => string;
   eventLabel: string;
   guestLabel: string;
+  addressLabel: string;
+  emailLabel: string;
+  phoneLabel: string;
 }
 
 /** English from the AC and #9968, #10020; es, fr and pt are [bracketed] samples until l10n words them. */
@@ -83,6 +93,9 @@ export const WALLET_WORDS: Record<Lang, WalletWords> = {
     description: (event) => `Your check-in code for ${event}`,
     eventLabel: 'Event',
     guestLabel: 'Guest',
+    addressLabel: 'Address',
+    emailLabel: 'Email',
+    phoneLabel: 'Phone',
   },
   es: {
     apple: '[Añadir a Apple Wallet]',
@@ -94,6 +107,9 @@ export const WALLET_WORDS: Record<Lang, WalletWords> = {
     description: (event) => `[Su código de entrada para ${event}]`,
     eventLabel: '[Evento]',
     guestLabel: '[Invitado]',
+    addressLabel: '[Dirección]',
+    emailLabel: '[Correo electrónico]',
+    phoneLabel: '[Teléfono]',
   },
   fr: {
     apple: '[Ajouter à Apple Wallet]',
@@ -106,6 +122,9 @@ export const WALLET_WORDS: Record<Lang, WalletWords> = {
     description: (event) => `[Votre code d’entrée pour ${event}]`,
     eventLabel: '[Événement]',
     guestLabel: '[Invité]',
+    addressLabel: '[Adresse]',
+    emailLabel: '[E-mail]',
+    phoneLabel: '[Téléphone]',
   },
   pt: {
     apple: '[Adicionar à Apple Wallet]',
@@ -117,6 +136,9 @@ export const WALLET_WORDS: Record<Lang, WalletWords> = {
     description: (event) => `[O seu código de entrada para ${event}]`,
     eventLabel: '[Evento]',
     guestLabel: '[Convidado]',
+    addressLabel: '[Morada]',
+    emailLabel: '[E-mail]',
+    phoneLabel: '[Telefone]',
   },
 };
 

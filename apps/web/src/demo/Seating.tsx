@@ -146,6 +146,10 @@ const PRINT_MS = 1500;
 const ARRIVES_MS = 1500;
 const DEFAULT_SIZE = { w: 718, h: 719 };
 const FLOAT_MARGINS = 3 * 12;
+/** Saved, Undo, Redo and Print on one row are 52 px tall, and the zoom bar 48; taller is two rows. */
+const ONE_ROW = 60;
+/** What the room gains at the foot when Add to the room stands above the zoom bar (deskReflow.css, --stAddStep). */
+const ADD_STEP = { zoomDown: 56, zoomUp: 124 } as const;
 
 /** Seating at a desk in A · The room (page e31, Seating-A-Desk-1 to -4): the room is the page, the panel at its right. */
 export function SeatingPage() {
@@ -582,6 +586,8 @@ function Seating({
   const [setTools, tools] = useTools();
   const [crowded, setCrowded] = useState(false);
   const [rowMet, setRowMet] = useState(false);
+  const [toolsWrapped, setToolsWrapped] = useState(false);
+  const [roomAddUp, setRoomAddUp] = useState(false);
   const press = useRef<Press | null>(null);
   const held = useRef<string | null>(null);
   const spaceHeld = useRef(false);
@@ -599,10 +605,17 @@ function Seating({
   ui$.current = ui;
   const room = ui.plan.room;
   const choosing = !ui.readOnly && ui.plan.items.length > 0;
+  const zoomUp = !ui.readOnly && (ui.zoomStep || crowded);
+  const addStep = roomAddUp ? ADD_STEP[zoomUp ? 'zoomUp' : 'zoomDown'] : 0;
   const fit =
     room == null
       ? { s: 0.3, ox: 0, oy: 0 }
-      : planFitOf(size.w, size.h, room, fitTop(choosing ? (chooseBottom ?? CHOOSE_BOTTOM) : null));
+      : planFitOf(
+          size.w,
+          size.h - addStep,
+          room,
+          fitTop(choosing ? (chooseBottom ?? CHOOSE_BOTTOM) : null),
+        );
   const fitView = {
     s: fit.s,
     cx: (size.w / 2 - fit.ox) / fit.s,
@@ -2264,7 +2277,6 @@ function Seating({
     ui.placing != null && placingAt != null
       ? { ...newItem(ui.placing.kind, items, placingAt), id: 'placing' }
       : null;
-  const zoomUp = !ui.readOnly && (ui.zoomStep || crowded);
   const atSmallest = s <= SMALLEST_SCALE + 1e-9;
   const atLargest = s >= LARGEST_SCALE - 1e-9;
   const rowDown = ui.rowStep || rowMet;
@@ -2316,7 +2328,21 @@ function Seating({
         views.getBoundingClientRect().width + right.getBoundingClientRect().width + FLOAT_MARGINS >
           size.w,
     );
+    setToolsWrapped(right != null && right.getBoundingClientRect().height > ONE_ROW);
   }, [size.w, ui.load, ui.view, ui.save, room, showSave]);
+
+  useLayoutEffect(() => {
+    const add = canvas.current?.querySelector<HTMLElement>('.rf-add')?.getBoundingClientRect();
+    const zoom = canvas.current?.querySelector<HTMLElement>('.st-zoom')?.getBoundingClientRect();
+
+    if (add == null && ui.placing != null) return;
+    setRoomAddUp(
+      add != null &&
+        zoom != null &&
+        zoom.height > ONE_ROW &&
+        add.width + zoom.width + FLOAT_MARGINS > size.w,
+    );
+  }, [size.w, ui.load, ui.view, ui.placing, ui.readOnly, ui.kept, room]);
 
   const crumb = (
     <>
@@ -2414,7 +2440,7 @@ function Seating({
     main = (
       <div className="st-main">
         <div
-          className={`st-canvas is-${ui.view}${zoomUp ? ' is-zoom-up' : ''}${rowDown ? ' is-row-down' : ''}`}
+          className={`st-canvas is-${ui.view}${zoomUp ? ' is-zoom-up' : ''}${rowDown ? ' is-row-down' : ''}${toolsWrapped ? ' is-tools-wrapped' : ''}${roomAddUp ? ' is-room-add-up' : ''}`}
           ref={placeCanvas}
         >
           <ViewSwitch />
@@ -2686,6 +2712,7 @@ function SaveLine() {
       className={`st-save is-${ui.save === 'notSaved' ? 'not-saved' : ui.save}`}
       role="status"
       aria-live="polite"
+      data-other={ui.save === 'saved' ? SW.saving : ui.save === 'saving' ? SW.saved : undefined}
     >
       {ui.save === 'saved' && <Mark kind="yes" />}
       {ui.save === 'saving' && <span className="st-turning" aria-hidden="true" />}
@@ -3452,10 +3479,7 @@ function Asking() {
       />
     );
   }
-  const n = doomed.reduce(
-    (sum, item) => sum + item.chairs.filter((chair) => chair.state === 'taken').length,
-    0,
-  );
+  const n = seatedOf(doomed);
   const name = doomed.map((item) => item.name);
   const title = say(SW.deleteNamed, { name: listed(name) });
 

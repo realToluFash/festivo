@@ -94,7 +94,7 @@ import {
   type UnsureGuestStart,
   type UnsureStart,
 } from './addingGuestsStates.ts';
-import type { Language, Say } from './addingGuestsWords.ts';
+import { type Language, type Say, story } from './addingGuestsWords.ts';
 import { SpeechProvider, useSpeech } from './AddingGuestsSpeech.tsx';
 import {
   type Answer,
@@ -682,6 +682,7 @@ function AddingPage({
               [WORDS.fromContacts]: pick,
               [WORDS.paste]: paste,
             }}
+            contactsNote={start.readsContacts ? story(t, 'readsContacts') : undefined}
             notices={added == null && rest == null && unsure.length === 0 ? null : onList}
           />
         </GuestSpeech>

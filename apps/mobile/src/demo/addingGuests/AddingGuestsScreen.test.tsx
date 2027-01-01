@@ -28,7 +28,7 @@ import type { EventRoom } from './addingGuestsRoom.ts';
 import type { Judged, Saving } from './addingGuestsRules.ts';
 import type { StateKey } from './addingGuestsStates.ts';
 import { SIX } from './addingGuestsSample.ts';
-import { STORY_WORDS, speechIn } from './addingGuestsWords.ts';
+import { LANGUAGES, type Language, STORY_WORDS, speechIn } from './addingGuestsWords.ts';
 import { NO_LIST, shell } from './drawnForTests.tsx';
 
 const { WORDS } = listWords('en');
@@ -86,15 +86,18 @@ vi.mock('../overviewStages/StageMarks.tsx', async () => (await drawn()).MARKS);
 vi.mock('../guestPage/GuestPageScreen.tsx', () => ({
   Guests: ({
     ways,
+    contactsNote,
     notices,
   }: {
     ways: Readonly<Record<string, () => void>>;
+    contactsNote: Within['contactsNote'];
     notices: Within['notices'];
   }) => (
     <>
       {Object.entries(ways).map(([way, open]) => (
         <button key={way} data-testid={way} onClick={open} />
       ))}
+      <p data-testid="contactsNote">{contactsNote}</p>
       {notices?.(LANDS, () => undefined, NO_LIST)}
     </>
   ),
@@ -188,9 +191,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const draw = (state: StateKey, layout: Layout = 'phone') => {
+const draw = (state: StateKey, layout: Layout = 'phone', language: Language = 'en') => {
   shell.layout = layout;
-  act(() => root.render(<AddingGuestsScreen key={state} state={state} language="en" />));
+  act(() =>
+    root.render(
+      <AddingGuestsScreen key={`${state}.${language}`} state={state} language={language} />,
+    ),
+  );
 };
 const find = <T extends HTMLElement>(testID: string) =>
   host.querySelector<T>(`[data-testid="${testID}"]`);
@@ -444,6 +451,30 @@ describe('what Add guest says of contacts before the phone asks for them', () =>
 
     expect(find('choose.review')).toBeNull();
     expect(find('picker.done')).not.toBeNull();
+  });
+});
+
+describe('what the empty list says of contacts before the phone asks for them', () => {
+  it.each(LANGUAGES)('is what Add guest says on Android 16 and earlier, in %s', (language) => {
+    for (const state of ['older-android-empty', 'refused-empty'] as const) {
+      draw(state, 'phone', language);
+      expect(get('contactsNote').textContent).toBe(STORY_WORDS[language].readsContacts);
+    }
+  });
+
+  it('is left to the list with the phone’s own picker', () => {
+    draw('empty');
+    expect(get('contactsNote').textContent).toBe('');
+  });
+
+  it('goes straight to Choose people, or to the picker for one where access was refused', () => {
+    draw('older-android-empty');
+    press(WORDS.fromContacts);
+    expect([find('choose.review') != null, find('picker.done') != null]).toEqual([true, false]);
+
+    draw('refused-empty');
+    press(WORDS.fromContacts);
+    expect([find('choose.review') != null, find('picker.done') != null]).toEqual([false, true]);
   });
 });
 
