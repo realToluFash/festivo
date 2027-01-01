@@ -1849,6 +1849,7 @@ function barMeetsZoom() {
 
 describe('At a narrow desk (sc-55937)', () => {
   beforeAll(standInPointerEvents);
+  beforeEach(() => localStorage.clear());
 
   it('folds Add row and Add seat into one Add menu when the bar meets the zoom', async () => {
     signedIn();
