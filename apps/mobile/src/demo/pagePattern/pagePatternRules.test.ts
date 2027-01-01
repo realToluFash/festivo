@@ -8,13 +8,14 @@ import {
   KEY_LINE,
   destinationHref,
   destinationOf,
+  eventTitleOf,
   groupsSideBySide,
   menuOpenOf,
   opensSentence,
   patternStateOf,
   settingWord,
 } from './pagePatternRules.ts';
-import { actionsMenuWidth, factsAcross } from './pagePatternFit.ts';
+import { actionsMenuWidth, factsAcross, titleAway } from './pagePatternFit.ts';
 import { PAGE_PATTERN_BOARDS } from './PagePatternBoards.ts';
 
 const source = (name: string) => readFileSync(join(import.meta.dirname, name), 'utf8');
@@ -24,6 +25,13 @@ function part(name: string, from: string): string {
   if (body == null) throw new Error(`${name} has no ${from}.`);
 
   return body.split('\n}\n')[0] ?? '';
+}
+
+function styleOf(name: string): string {
+  const found = new RegExp(`\\n  ${name}: \\{([^}]*)\\}`).exec(source('PagePatternParts.tsx'));
+  if (found?.[1] == null) throw new Error(`PagePatternParts.tsx has no style ${name}.`);
+
+  return found[1];
 }
 
 describe('the shared page pattern', () => {
@@ -70,6 +78,9 @@ describe('the shared page pattern', () => {
     expect(destinationOf('hasOwnProperty')).toBeNull();
     expect(destinationOf(undefined)).toBeNull();
     expect(destinationHref('menu-edit')).toBe('/demo/page-pattern-to?what=menu-edit');
+    expect(destinationHref('menu-edit', 'Summer garden party')).toBe(
+      '/demo/page-pattern-to?what=menu-edit&from=Summer%20garden%20party',
+    );
     expect(opensSentence('row-guests')).toBe(
       'In a screen built on this pattern, the Guest list row opens its own page.',
     );
@@ -89,6 +100,40 @@ describe('the shared page pattern', () => {
     expect(actionsMenuWidth(labels, 3.1, 375)).toBeGreaterThan(300);
     expect(actionsMenuWidth(labels, 3.1, 375)).toBeLessThanOrEqual(343);
     expect(actionsMenuWidth(labels, 3.1, 320)).toBe(288);
+    expect(actionsMenuWidth(['Edit'], 3.1, 500, 'Anniversary celebrations')).toBeGreaterThan(
+      actionsMenuWidth(['Edit'], 3.1, 500),
+    );
+  });
+
+  it('names the page in its menu once any of the title has gone under the bar (PP-06)', () => {
+    expect(titleAway(0, 8, 32)).toBe(false);
+    expect(titleAway(8, 8, 32)).toBe(false);
+    expect(titleAway(9, 8, 32)).toBe(true);
+    expect(titleAway(200, 8, 0)).toBe(false);
+    expect(eventTitleOf('lunch')).not.toBe(eventTitleOf(undefined));
+
+    const menu = part('PagePatternParts.tsx', 'ActionsMenu');
+    const page = part('PagePatternScreen.tsx', 'SampleActionsPage');
+    expect(page).toContain('heading={away ? title : undefined}');
+    expect(menu).toMatch(/<GrownWords[^>]*>\s*\{heading\}\s*<\/GrownWords>/);
+    expect(menu).not.toContain('numberOfLines');
+  });
+
+  it('builds its parts with the sizes the first review asked for (PP-02, PP-04, PP-05)', () => {
+    const tile = part('PagePatternParts.tsx', 'FactTile');
+    const row = part('PagePatternParts.tsx', 'SwitchRow');
+
+    expect(tile).toContain('[styles.tileAcross, { minWidth: atLeast }]');
+    expect(tile.indexOf('{fact.label}')).toBeLessThan(tile.indexOf('{fact.value}'));
+    expect(row).toContain('style={[styles.labelWithHelp, { minWidth }]}');
+    expect(styleOf('row')).toContain('minHeight: tokens.sizeHitPhonePrimary');
+    expect(styleOf('cards')).toContain('gap: tokens.spaceXl');
+    expect(styleOf('group')).toContain('gap: tokens.spaceSm');
+    expect(styleOf('facts')).toContain('gap: TILE_GAP');
+    expect(part('PagePatternParts.tsx', 'KeyFacts')).toContain(
+      'factsAcross(room, needs, TILE_GAP)',
+    );
+    expect(part('PagePatternParts.tsx', 'PageGroup')).toContain('<View style={styles.cards}>');
   });
 
   it('says the switch’s setting in a word', () => {
@@ -111,6 +156,7 @@ describe('the shared page pattern', () => {
       '/demo/page-pattern?state=sparse',
       '/demo/page-pattern?state=empty',
       '/demo/page-pattern?state=populated&menu=open',
+      '/demo/page-pattern?state=populated&menu=open&event=lunch',
     ]);
   });
 });

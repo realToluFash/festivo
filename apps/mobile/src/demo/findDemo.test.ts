@@ -42,6 +42,7 @@ describe('finding a demo by name', () => {
 
   it('reads past accents and the shape of an apostrophe', () => {
     expect(found("zoe's")).toEqual([['30 · Guests', ['Zoë’s page']]]);
+    expect(found('zoe‘s')).toEqual([['30 · Guests', ['Zoë’s page']]]);
   });
 
   it('finds nothing for words no demo holds', () => {

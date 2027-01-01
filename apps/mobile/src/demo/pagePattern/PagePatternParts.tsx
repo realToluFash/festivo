@@ -2,6 +2,7 @@ import {
   Children,
   Fragment,
   type ReactNode,
+  isValidElement,
   type Ref,
   type RefObject,
   useRef,
@@ -20,6 +21,7 @@ import type { ScreenReaderTarget } from '../../components/screenReaderFocus.ts';
 import { useWindowDimensions } from '../../layout/useWindowDimensions.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { useWholeWords, WordProbe } from '../nextTray/WholeWords.tsx';
+import { MenuMark, type MenuGlyph } from './MenuMark.tsx';
 import { actionsMenuWidth, factsAcross } from './pagePatternFit.ts';
 import { PROPOSED } from './pagePatternTokens.ts';
 import { settingWord } from './pagePatternRules.ts';
@@ -27,6 +29,8 @@ import { settingWord } from './pagePatternRules.ts';
 const CONTROL = PROPOSED.typeControl;
 const BAR_GROWS_TO = 1.2;
 const TILE_EDGES = 2 * (tokens.spaceLg + 1);
+const TILE_GAP = tokens.spaceSm;
+const LABEL_INSET = tokens.sizeMark + tokens.spaceLg;
 
 export function PageTopBar({
   back,
@@ -122,19 +126,26 @@ export function PageHeader({
   status,
   keyLine,
   tablet,
+  onTitleHeight,
 }: {
   title: string;
   status?: string | undefined;
   keyLine?: string | undefined;
   tablet: boolean;
+  onTitleHeight?: ((height: number) => void) | undefined;
 }) {
   const type = tablet ? tokens.typeTitleFrame : tokens.typeTitlePage;
 
   return (
     <View style={styles.header}>
-      <BodyTitle size={type.size} line={1.15} accessibilityRole="header">
-        {title}
-      </BodyTitle>
+      <View
+        style={styles.title}
+        onLayout={(event) => onTitleHeight?.(event.nativeEvent.layout.height)}
+      >
+        <BodyTitle size={type.size} line={1.15} accessibilityRole="header">
+          {title}
+        </BodyTitle>
+      </View>
       {status != null && <StatusPill word={status} />}
       {keyLine != null && (
         <Text size={tokens.typeBodyPhone.size} muted wholeLines={1.4}>
@@ -172,7 +183,7 @@ export function KeyFacts({ facts }: { facts: readonly Fact[] }) {
   const [room, setRoom] = useState(0);
   const [words, setWords] = useState<Readonly<Record<string, number>>>({});
   const needs = facts.map((fact) => (words[fact.testID] ?? 0) + TILE_EDGES);
-  const across = factsAcross(room, needs, tokens.spaceLg);
+  const across = factsAcross(room, needs, TILE_GAP);
 
   return (
     <View
@@ -216,6 +227,9 @@ export function FactTile({ fact, atLeast }: { fact: Fact; atLeast?: number | und
       testID={fact.testID}
     >
       <Glyph name={fact.glyph} size={tokens.sizeMark} ink={tokens.colorAccent} />
+      <Text size={tokens.typeSmall.size} muted wholeLines={tokens.typeSmall.lineHeight}>
+        {fact.label}
+      </Text>
       <GrownWords
         // Remounted when the tiles stack: it keeps the narrow room it first wrapped in.
         key={atLeast == null ? 'stacked' : 'across'}
@@ -225,9 +239,6 @@ export function FactTile({ fact, atLeast }: { fact: Fact; atLeast?: number | und
       >
         {fact.value}
       </GrownWords>
-      <Text size={tokens.typeSmall.size} muted wholeLines={tokens.typeSmall.lineHeight}>
-        {fact.label}
-      </Text>
     </Pressable>
   );
 }
@@ -244,7 +255,7 @@ export function PageGroup({ name, children }: { name: string; children: ReactNod
       >
         {name}
       </Text>
-      {children}
+      <View style={styles.cards}>{children}</View>
     </View>
   );
 }
@@ -264,12 +275,23 @@ export function SectionCard({ heading, children }: { heading: string; children: 
       </Text>
       {parts.map((part, index) => (
         <Fragment key={index}>
-          {index > 0 && <View style={styles.hairline} />}
+          {index > 0 && (
+            <View
+              style={[
+                styles.hairline,
+                isTapRow(parts[index - 1]) && isTapRow(part) && styles.hairlineAtLabel,
+              ]}
+            />
+          )}
           {part}
         </Fragment>
       ))}
     </View>
   );
+}
+
+function isTapRow(part: ReactNode): boolean {
+  return isValidElement(part) && part.type === TapRow;
 }
 
 export function Row({ label, value }: { label: string; value: string }) {
@@ -341,7 +363,7 @@ export function TapRow({
       accessibilityLabel={`${label}, ${value}`}
       testID={testID}
     >
-      <Glyph name={glyph} size={tokens.sizeMark} ink={tokens.colorAccent} />
+      <Glyph name={glyph} size={tokens.sizeMark} ink={tokens.colorInkSecondary} />
       <LabelThenValue label={label} value={value} />
       <Glyph name="chevron" size={PROPOSED.sizeChevron} ink={tokens.colorInkSecondary} />
     </Pressable>
@@ -448,7 +470,7 @@ export function SwitchRow({
 }
 
 export interface MenuItem {
-  glyph: GlyphName;
+  glyph: MenuGlyph;
   label: string;
   onPress: () => void;
   testID: string;
@@ -457,11 +479,14 @@ export interface MenuItem {
 export function ActionsMenu({
   at,
   opener,
+  heading,
   items,
   onClose,
 }: {
   at: Anchor | null;
   opener: RefObject<ViewInstance | null>;
+  /** The page's own title, given once it has scrolled out of view, so the menu says what it acts on (PP-06). */
+  heading?: string | undefined;
   items: readonly MenuItem[];
   onClose: () => void;
 }) {
@@ -478,15 +503,34 @@ export function ActionsMenu({
         items.map((item) => item.label),
         fontScale,
         width,
+        heading,
       )}
       align="end"
       testID="demo.pattern.menu"
     >
+      {heading != null && (
+        <View
+          ref={first}
+          style={styles.menuHeading}
+          accessible
+          accessibilityRole="header"
+          accessibilityLabel={heading}
+          testID="demo.pattern.menuHeading"
+        >
+          <GrownWords
+            size={tokens.typeRowTitle.size}
+            weight="semibold"
+            wholeLines={tokens.typeRowTitle.lineHeight}
+          >
+            {heading}
+          </GrownWords>
+        </View>
+      )}
       {items.map((item, index) => (
         <Fragment key={item.testID}>
-          {index > 0 && <View style={styles.menuHairline} />}
+          {(index > 0 || heading != null) && <View style={styles.menuHairline} />}
           <Pressable
-            ref={index === 0 ? first : undefined}
+            ref={index === 0 && heading == null ? first : undefined}
             onPress={() => {
               onClose();
               item.onPress();
@@ -496,10 +540,14 @@ export function ActionsMenu({
             accessibilityLabel={item.label}
             testID={item.testID}
           >
-            <Glyph name={item.glyph} size={tokens.sizeMark} ink={tokens.colorInk} />
-            <GrownWords size={CONTROL.size} wholeLines={CONTROL.lineHeight} style={styles.label}>
+            <GrownWords
+              size={CONTROL.size}
+              wholeLines={CONTROL.lineHeight}
+              style={styles.menuLabel}
+            >
               {item.label}
             </GrownWords>
+            <MenuMark name={item.glyph} size={tokens.sizeMark} ink={tokens.colorInkSecondary} />
           </Pressable>
         </Fragment>
       ))}
@@ -567,6 +615,7 @@ const styles = StyleSheet.create({
   ends: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   pressed: { opacity: tokens.opacityPressed },
   header: { gap: tokens.spaceSm, alignItems: 'flex-start' },
+  title: { alignSelf: 'stretch' },
   status: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -576,7 +625,7 @@ const styles = StyleSheet.create({
     borderRadius: tokens.radiusPill,
     backgroundColor: tokens.colorNeutralFill,
   },
-  facts: { flexDirection: 'row', gap: tokens.spaceLg },
+  facts: { flexDirection: 'row', gap: TILE_GAP },
   factsStacked: { flexDirection: 'column' },
   tileAcross: { flex: 1 },
   tile: {
@@ -588,7 +637,8 @@ const styles = StyleSheet.create({
     borderColor: tokens.colorBorder,
     backgroundColor: tokens.colorCard,
   },
-  group: { gap: tokens.spaceXl },
+  group: { gap: tokens.spaceSm },
+  cards: { gap: tokens.spaceXl },
   groupName: { textTransform: 'uppercase', letterSpacing: PROPOSED.trackingGroupName },
   card: {
     padding: tokens.spaceXl,
@@ -599,6 +649,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
   },
   hairline: { height: 1, backgroundColor: tokens.colorBorder },
+  hairlineAtLabel: { marginLeft: LABEL_INSET },
   row: {
     minHeight: tokens.sizeHitPhonePrimary,
     flexDirection: 'row',
@@ -639,6 +690,8 @@ const styles = StyleSheet.create({
     gap: tokens.spaceLg,
     paddingHorizontal: tokens.spaceXl,
   },
+  menuLabel: { flex: 1 },
+  menuHeading: { paddingHorizontal: tokens.spaceXl, paddingVertical: tokens.spaceLg },
   menuHairline: { height: 1, backgroundColor: tokens.colorBorder },
   empty: {
     alignItems: 'center',

@@ -11,6 +11,7 @@ const drawn = vi.hoisted(() => () => import('../addingGuests/drawnForTests.tsx')
 
 vi.mock('react-native', async () => (await drawn()).REACT_NATIVE);
 vi.mock('expo-router', () => ({ router: {} }));
+vi.mock('react-native-svg', () => ({ default: () => null, Path: () => null }));
 vi.mock('../../components/Glyph.tsx', () => ({ Glyph: () => null }));
 vi.mock('../../components/Summary.tsx', () => ({}));
 vi.mock('../../components/Buttons.tsx', () => ({}));

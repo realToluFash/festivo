@@ -12,11 +12,21 @@ export function actionsMenuWidth(
   labels: readonly string[],
   fontScale: number,
   windowWidth: number,
+  heading = '',
 ): number {
   const beside = 2 * tokens.spaceXl + tokens.sizeMark + tokens.spaceLg;
   const words = Math.max(
     ...labels.map((label) => longestWordAt(PROPOSED.typeControl.size * fontScale, label)),
   );
+  const named = longestWordAt(tokens.typeRowTitle.size * fontScale, heading) + 2 * tokens.spaceXl;
 
-  return Math.min(Math.max(PROPOSED.sizeMenu, words + beside), windowWidth - 2 * tokens.spaceXl);
+  return Math.min(
+    Math.max(PROPOSED.sizeMenu, words + beside, named),
+    windowWidth - 2 * tokens.spaceXl,
+  );
+}
+
+/** Whether any of the page's title has gone under the bar, when the menu names the page itself (PP-06). */
+export function titleAway(scrolled: number, above: number, title: number): boolean {
+  return title > 0 && scrolled > above;
 }
