@@ -107,7 +107,7 @@ export function OutstandingNotice({
 /** Longer than the burst of changes a refreshed comparison sends at 320 px, in which Orca drops a status (sc-223490). */
 const SPOKEN_AFTER_MS = 700;
 
-/** The line shows at once. The live region, mounted empty, says it once the page has settled. */
+/** Mounted empty and not atomic: Orca keeps an atomic region it met empty as having no text, and says nothing. */
 export function PurchaseOutcome({
   control,
   view,
@@ -134,7 +134,7 @@ export function PurchaseOutcome({
           <span>{words}</span>
         </p>
       )}
-      <p className="visually-hidden" role="status">
+      <p className="visually-hidden" role="status" aria-atomic="false">
         {spoken}
       </p>
     </div>

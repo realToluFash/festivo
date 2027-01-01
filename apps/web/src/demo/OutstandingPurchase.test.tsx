@@ -253,6 +253,7 @@ describe('an outstanding purchase (sc-223490)', () => {
     pressIn(compare(), 'Check again');
     await focused('Compare plans');
     expect(spoken.textContent).toBe('');
+    expect(spoken.getAttribute('aria-atomic')).toBe('false');
 
     await waitFor(
       () => expect(spoken.textContent).toBe('Payment confirmed. Ìrè Events is now on Solo.'),
