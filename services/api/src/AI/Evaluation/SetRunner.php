@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\AI\Evaluation;
 
 use App\AI\Exception\CeilingUnkept;
+use App\AI\Exception\FloorPlanMissing;
 use App\AI\Interfaces\AssistantInterface;
 use App\AI\Model\Setting;
 use App\Enum\AssistantContext;
@@ -27,7 +28,8 @@ final readonly class SetRunner
      * @param array<string, Fixture> $fixtures
      * @param Closure(string): void  $progress
      *
-     * @throws CeilingUnkept when a ceiling is given for a model with no known price
+     * @throws CeilingUnkept    when a ceiling is given for a model with no known price
+     * @throws FloorPlanMissing when a floor plan is not here to send
      */
     public function run(AssistantInterface $assistant, Setting $setting, AssistantContext $context, array $questions, array $fixtures, ?Ceiling $ceiling, Closure $progress): SetRun
     {
@@ -35,6 +37,10 @@ final readonly class SetRunner
 
         if (null !== $ceiling && null === $price) {
             throw new CeilingUnkept(Str\format('No price is known for %s, so a ceiling cannot be kept.', $setting->model));
+        }
+
+        foreach ($questions as $question) {
+            $question->floorPlan?->bytes();
         }
 
         $runs = [];

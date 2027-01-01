@@ -10,8 +10,13 @@ use Anthropic\Core\Exceptions\APIException;
 use Anthropic\Core\Exceptions\BadRequestException;
 use Anthropic\Core\Exceptions\InternalServerException;
 use Anthropic\Core\Exceptions\RateLimitException;
+use Anthropic\Messages\Base64ImageSource;
+use Anthropic\Messages\Base64PDFSource;
 use Anthropic\Messages\CacheControlEphemeral;
+use Anthropic\Messages\DocumentBlockParam;
+use Anthropic\Messages\ImageBlockParam;
 use Anthropic\Messages\InputJSONDelta;
+use Anthropic\Messages\MessageDeltaUsage;
 use Anthropic\Messages\MessageParam;
 use Anthropic\Messages\MessageParam\Role;
 use Anthropic\Messages\OutputConfig\Effort;
@@ -41,6 +46,7 @@ use App\AI\Interfaces\AssistantInterface;
 use App\AI\Interfaces\FragmentWriterInterface;
 use App\AI\Model\Answer;
 use App\AI\Model\Ask;
+use App\AI\Model\Attachment;
 use App\AI\Model\Setting;
 use App\AI\Model\Tokens;
 use App\AI\Model\ToolCall;
@@ -48,6 +54,7 @@ use App\AI\Model\ToolDefinition;
 use App\AI\Model\Turn;
 use App\AI\SystemPrompt;
 use App\Enum\TurnRole;
+use Psl\Encoding\Base64;
 use Psl\Json;
 use Psl\Str;
 use Psl\Type;
@@ -171,6 +178,7 @@ final readonly class AnthropicAssistant implements AssistantInterface
                             output: $event->usage->outputTokens,
                             cacheCreationInput: $event->usage->cacheCreationInputTokens ?? $tokens->cacheCreationInput,
                             cacheReadInput: $event->usage->cacheReadInputTokens ?? $tokens->cacheReadInput,
+                            thinking: self::thinkingOf($event->usage),
                         );
                     }
 
@@ -208,7 +216,18 @@ final readonly class AnthropicAssistant implements AssistantInterface
             output: $usage->outputTokens,
             cacheCreationInput: $usage->cacheCreationInputTokens ?? 0,
             cacheReadInput: $usage->cacheReadInputTokens ?? 0,
+            thinking: self::thinkingOf($usage),
         );
+    }
+
+    /** This version of the SDK has no property for the breakdown, and keeps it as it came. */
+    private static function thinkingOf(MessageDeltaUsage|Usage $usage): int
+    {
+        $counted = Json\typed(Json\encode($usage), Type\shape([
+            'output_tokens_details' => Type\optional(Type\nullable(Type\shape(['thinking_tokens' => Type\int()], allowUnknownFields: true))),
+        ], allowUnknownFields: true));
+
+        return $counted['output_tokens_details']['thinking_tokens'] ?? 0;
     }
 
     /** Per call, since the SDK lays each call's defaults (two retries) over the client's; its own timeout reaches no transport (sc-3987). */
@@ -329,7 +348,7 @@ final readonly class AnthropicAssistant implements AssistantInterface
     private function conversation(Ask $ask): array
     {
         return Vec\map($ask->conversation, static fn (Turn $turn): MessageParam => match ($turn->role) {
-            TurnRole::User => MessageParam::with(content: $turn->text ?? '', role: Role::USER),
+            TurnRole::User => MessageParam::with(content: self::said($turn), role: Role::USER),
             TurnRole::Assistant => MessageParam::with(content: $turn->text ?? '', role: Role::ASSISTANT),
             TurnRole::ToolCall => MessageParam::with(
                 content: [ToolUseBlockParam::with(
@@ -348,6 +367,25 @@ final readonly class AnthropicAssistant implements AssistantInterface
                 role: Role::USER,
             ),
         });
+    }
+
+    /** @return string|list<DocumentBlockParam|ImageBlockParam|TextBlockParam> the file before the words, as the provider reads it best */
+    private static function said(Turn $turn): string|array
+    {
+        $attachment = $turn->attachment;
+
+        if (null === $attachment) {
+            return $turn->text ?? '';
+        }
+
+        $data = Base64\encode($attachment->bytes);
+
+        return [
+            Attachment::PDF === $attachment->mediaType
+                ? DocumentBlockParam::with(source: Base64PDFSource::with(data: $data))
+                : ImageBlockParam::with(source: Base64ImageSource::with(data: $data, mediaType: $attachment->mediaType)),
+            TextBlockParam::with(text: $turn->text ?? ''),
+        ];
     }
 
     /** @return list<Tool>|null */

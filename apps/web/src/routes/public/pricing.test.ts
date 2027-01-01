@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { PLAN_FEATURE_ORDER, isShownToBuyers } from '../../planFeatures.ts';
-import { TAX_ADDED_IN, offerEndsAt } from './pricing.ts';
+import { TAX_ADDED_IN, offerEndsAt, taxInDoubt } from './pricing.ts';
 
 const API = join(import.meta.dirname, '../../../../../services/api');
 const read = (path: string) => readFileSync(join(API, path), 'utf8');
@@ -41,6 +41,20 @@ describe("What a loading plan knows matches the API's own (sc-131639)", () => {
     );
 
     expect(Object.fromEntries(beforeTax)).toEqual(TAX_ADDED_IN);
+  });
+
+  it("names each countries.yaml row's tax wherever prices are sold with it, except the United Kingdom (sc-219436)", () => {
+    const source = read('config/billing/countries.yaml');
+    const rows = Array.from(
+      source.matchAll(/^\s*([A-Z]{2}): \{.*tax_name: (\w+), with_tax: (\w+),.*sold: (\w+) \}/gm),
+      ([, country = '', name = '', withTax, sold]) =>
+        [country, withTax === 'true' && sold === 'true' && country !== 'GB' ? name : null] as const,
+    );
+
+    expect(rows.length).toBeGreaterThan(50);
+    expect(rows.map(([country]) => [country, taxInDoubt(country)])).toEqual(rows);
+    expect(source).toMatch(/^default: .*tax_name: sales_tax, with_tax: true,.*sold: true/m);
+    expect(taxInDoubt('BR')).toBe('sales_tax');
   });
 });
 
