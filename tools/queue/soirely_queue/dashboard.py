@@ -66,7 +66,8 @@ def run_view(entry):
 def drawing_view(db):
     current = store.get_meta(db, "drawing")
     tries = store.get_meta(db, "draw_tries") or {}
-    return {"current": current, "tries": tries, "max_tries": drawing.MAX_TRIES}
+    return {"current": current, "tries": tries, "max_tries": drawing.MAX_TRIES,
+            "not_drawn": store.get_meta(db, "not_drawn") or {}}
 
 
 def spend(home, days, today=None):

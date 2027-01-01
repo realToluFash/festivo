@@ -271,9 +271,12 @@ def cmd_drawings(s, a):
     if not found:
         print("nothing to draw")
     busy = (store.get_meta(s.db, "drawing") or {}).get("story_id")
+    held = store.get_meta(s.db, "not_drawn") or {}
     for drawing in found:
         now = "  (sq is drawing it now: leave it)" if drawing["story_id"] == busy else ""
         print(f"sc-{drawing['story_id']}  {drawing['name']}{now}")
+        if str(drawing["story_id"]) in held:
+            print(f"    not drawn, waits for a new prompt: {held[str(drawing['story_id'])]}")
         print("\n".join("    " + line for line in drawing["prompt"].splitlines()))
 
 
@@ -545,9 +548,10 @@ def history_source(entry):
 # Writes
 
 
-TAKES_BODY = {actions.comment, actions.note, actions.to_draw, actions.report, actions.edit, actions.new_story,
-              actions.new_epic, actions.review, actions.pr_reply, actions.pr_create,
-              actions.pr_close, actions.pr_edit, actions.unclaim, actions.unhold}
+TAKES_BODY = {actions.comment, actions.note, actions.to_draw, actions.not_drawn,
+              actions.report, actions.edit, actions.new_story, actions.new_epic,
+              actions.review, actions.pr_reply, actions.pr_create, actions.pr_close,
+              actions.pr_edit, actions.unclaim, actions.unhold}
 
 
 def write(fn):
@@ -580,8 +584,8 @@ READS = [
     ("solo", cmd_solo, "hand one comment of a batch back, to run by itself next",
      lambda p: p.add_argument("id")),
     ("queue", cmd_queue, "your queue or sweep list, one line per story", None),
-    ("drawings", cmd_drawings, "the stories listed to draw, oldest first, each with its "
-     "prompt", None),
+    ("drawings", cmd_drawings, "the stories listed to draw, those sent back first, then the "
+     "oldest, each with its prompt", None),
     ("story", cmd_story, "a story as you work on it; --section or --headings for a slice",
      lambda p: (p.add_argument("story"), p.add_argument("--section"),
                 p.add_argument("--headings", action="store_true"))),
@@ -643,8 +647,12 @@ DETAILS = {
                "owner pastes into a /soirely-designer session, so it stands on its own: the "
                "epic's page in Soirely — Redesign and its URL, the screens and layouts to "
                "draw, the states each needs, and the decisions already made. Listing the "
-               "story again replaces its prompt.",
+               "story again replaces its prompt, and sq, which stops after two failed tries, "
+               "tries it afresh.",
     "drawn": "Take a story off the list to draw, once its artboard is linked on the story.",
+    "not-drawn": "End a drawing that cannot be made. The body says what stopped it and what "
+                 "would let it be drawn. The story stays on the list, and sq leaves it alone "
+                 "until to-draw gives it a new prompt.",
     "comment": "Post a tagged comment. --to takes roles, dev, and the language tags en, es, "
                "fr and pt, which reach the linguist.",
 }
@@ -719,6 +727,8 @@ WRITES = [
      "draws it", lambda p: (p.add_argument("story"), body(p))),
     ("drawn", actions.drawn, "take a story off the list to draw once its screens exist",
      lambda p: p.add_argument("story")),
+    ("not-drawn", actions.not_drawn, "end a drawing that cannot be made, saying why",
+     lambda p: (p.add_argument("story"), body(p))),
     ("pr-create", actions.pr_create, "open a pull request from a pushed branch",
      lambda p: (p.add_argument("--head", required=True), p.add_argument("--title", required=True),
                 p.add_argument("--draft", action="store_true"), body(p))),
