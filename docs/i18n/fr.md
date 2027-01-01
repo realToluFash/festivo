@@ -1325,3 +1325,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
   Si la liste du personnel a changé, confirmez que personne n’a été ajouté.
   Si la connexion a été coupée, invitez à cliquer de nouveau sur « Ajouter »
   sans rien modifier.
+
+- **Proposer une disposition à partir d’un plan de salle** (sc-219893). Le « plan de
+  salle » est le document envoyé. La « proposition » contient des tables et des éléments
+  de la salle. « Rétablir » remet un élément écarté dans la proposition. Le « décompte »
+  désigne l’utilisation d’un brouillon inclus ou de crédits de l’assistant.

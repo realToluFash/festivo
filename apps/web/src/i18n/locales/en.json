@@ -4032,7 +4032,7 @@
   },
   "floorAssist": {
     "title": "Propose the room from a floor plan",
-    "lead": "The tables and features on it are proposed beside what is already here. Nothing changes until you accept.",
+    "lead": "The assistant suggests tables and room features from the plan alongside what is already in the room. Nothing changes until you accept.",
     "whenCharged": "Charged when the proposal arrives.",
     "notCharged": "Nothing is charged until the proposal arrives.",
     "choose": "Choose a file",
@@ -4064,7 +4064,7 @@
     "out": "Out of credits",
     "outLine_one": "The floor plan was not read. It needs {{needed}} and {{count, number}} is left. Nothing was charged.",
     "outLine_other": "The floor plan was not read. It needs {{needed}} and {{count, number}} are left. Nothing was charged.",
-    "sizeFirst": "The room’s size comes first. Once the room has a width and a length, you can send its floor plan here.",
+    "sizeFirst": "The room’s size comes first. Set its width and length before sending a floor plan.",
     "sent": "Propose the room from this floor plan.",
     "asked": "Propose the room from {{file}}",
     "summary": "{{tables}}, {{seats}} and {{features}}",
