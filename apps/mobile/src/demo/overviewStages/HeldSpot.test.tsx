@@ -11,9 +11,6 @@ interface Drawn {
   testID?: string;
   ref?: Ref<object>;
   onLayout?: () => void;
-  onStartShouldSetResponderCapture?: (event: object) => boolean;
-  onResponderGrant?: () => void;
-  onResponderRelease?: () => void;
   onTouchStart?: (event: object) => void;
   onTouchEnd?: (event: object) => void;
   onTouchCancel?: (event: object) => void;
@@ -26,9 +23,7 @@ vi.mock('react-native', () => ({
   StyleSheet: { create: (styles: unknown) => styles },
   View: ({ ref, children, ...props }: Drawn) => {
     const held = props.testID != null;
-    useImperativeHandle(ref, () => ({
-      measureInWindow: (done: (...box: readonly number[]) => void) => done(...RESUME),
-    }));
+    useImperativeHandle(ref, () => ({}));
     useEffect(() => {
       if (!held) drawn.page = props;
       else drawn.held = props;
@@ -42,7 +37,6 @@ vi.mock('react-native', () => ({
   },
 }));
 vi.mock('../layerHooks.ts', () => ({ hiddenBehind: () => ({}) }));
-vi.mock('../pressedRow.tsx', () => ({ isPressedRow: () => true }));
 
 let root: Root;
 let spot: Spot;
@@ -65,18 +59,6 @@ const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 const isHeld = () => drawn.held != null;
 const finger = (to: 'onTouchStart' | 'onTouchEnd' | 'onTouchCancel') =>
   act(() => drawn.held?.[to]?.({ nativeEvent: { changedTouches: [{}] } }));
-const refuses = (...box: readonly number[]) =>
-  drawn.page.onStartShouldSetResponderCapture?.({
-    target: {
-      tagName: 'View',
-      parentElement: null,
-      measureInWindow: (done: (...at: readonly number[]) => void) => done(...box),
-    },
-    currentTarget: null,
-  });
-const COMING = [20, 290, 180, 78];
-const NO_REPLY = [200, 290, 180, 78];
-
 beforeEach(() => {
   box = RESUME;
   vi.useFakeTimers();
@@ -131,6 +113,16 @@ describe('where Resume was (sc-204075, 344, 346, 348, 349)', () => {
     expect(isHeld()).toBe(false);
   });
 
+  it('waits for a finger that comes back during the wait and stays down', async () => {
+    act(() => spot.hold());
+    act(() => spot.giveWay());
+    await wait(600);
+    finger('onTouchStart');
+    await wait(3000);
+
+    expect(isHeld()).toBe(true);
+  });
+
   it('waits again after each repeated tap, and after one that became a scroll', async () => {
     act(() => spot.hold());
     act(() => spot.giveWay());
@@ -143,22 +135,6 @@ describe('where Resume was (sc-204075, 344, 346, 348, 349)', () => {
     expect(isHeld()).toBe(true);
     await wait(1);
     expect(isHeld()).toBe(false);
-  });
-
-  it('refuses the rest of the figure that rose there, and nothing beside it', async () => {
-    act(() => spot.hold());
-    expect(refuses(...COMING)).toBe(false);
-
-    act(() => spot.giveWay());
-    expect([refuses(...COMING), refuses(...NO_REPLY)]).toEqual([true, false]);
-
-    act(() => drawn.page.onResponderGrant?.());
-    await wait(2000);
-    act(() => drawn.page.onResponderRelease?.());
-    await wait(699);
-    expect(refuses(...COMING)).toBe(true);
-    await wait(1);
-    expect(refuses(...COMING)).toBe(false);
   });
 
   it('gives Resume back at once where it did not land', () => {

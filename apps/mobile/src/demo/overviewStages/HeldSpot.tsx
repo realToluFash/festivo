@@ -8,18 +8,9 @@ import {
   useRef,
   useState,
 } from 'react';
-import {
-  type GestureResponderEvent,
-  type StyleProp,
-  StyleSheet,
-  View,
-  type ViewInstance,
-  type ViewStyle,
-} from 'react-native';
+import { type StyleProp, StyleSheet, View, type ViewInstance, type ViewStyle } from 'react-native';
 
-import { outFrom } from '../../components/viewsOut.ts';
 import { hiddenBehind } from '../layerHooks.ts';
-import { isPressedRow } from '../pressedRow.tsx';
 
 const CLEAR_MS = 700;
 
@@ -30,26 +21,6 @@ interface Box {
   height: number;
 }
 
-function inWindow(view: ViewInstance | null | undefined): Box | null {
-  let box: Box | null = null;
-  view?.measureInWindow((left, top, width, height) => {
-    box = { left, top, width, height };
-  });
-
-  return box;
-}
-
-function meet(one: Box | null, other: Box | null): boolean {
-  return (
-    one != null &&
-    other != null &&
-    one.left < other.left + other.width &&
-    other.left < one.left + one.width &&
-    one.top < other.top + other.height &&
-    other.top < one.top + one.height
-  );
-}
-
 export interface Spot {
   hold: () => void;
   /** The button has gone, and what was below it may have moved up. */
@@ -57,7 +28,7 @@ export interface Spot {
   drop: () => void;
 }
 
-/** A page whose button goes once it is answered. A press meant for that button never reaches what takes its place, which answers a new press once nothing has touched it, or where the button was, for 700 ms. The rest of the page answers as ever, and so does a screen reader's press. */
+/** A page whose button goes once it is answered. Where that button was, and nowhere else, a press reaches nothing until the place has been clear of touch for 700 ms: what moves up there would take one meant for the button. */
 export function HeldSpot({
   ref,
   buttonRef,
@@ -69,7 +40,6 @@ export function HeldSpot({
   style?: StyleProp<ViewStyle>;
 }>) {
   const page = useRef<ViewInstance>(null);
-  const cover = useRef<ViewInstance>(null);
   const [box, setBox] = useState<Box | null>(null);
   const replaced = useRef(false);
   const down = useRef(0);
@@ -107,13 +77,6 @@ export function HeldSpot({
 
   useImperativeHandle(ref, () => ({ hold, giveWay, drop }), [hold, giveWay, drop]);
 
-  const takesPress = ({ target, currentTarget }: GestureResponderEvent) => {
-    if (!replaced.current) return false;
-    const row = [...outFrom(target, currentTarget)].find((view) => isPressedRow(view));
-
-    return meet(inWindow(row), inWindow(cover.current));
-  };
-
   return (
     <View
       ref={page}
@@ -122,15 +85,10 @@ export function HeldSpot({
       onLayout={() => {
         if (box != null) hold();
       }}
-      onStartShouldSetResponderCapture={takesPress}
-      onResponderGrant={() => touched(1)}
-      onResponderRelease={() => lifted(1)}
-      onResponderTerminate={() => lifted(1)}
     >
       {children}
       {box != null && (
         <View
-          ref={cover}
           collapsable={false}
           style={[styles.held, box]}
           onTouchStart={({ nativeEvent }) => touched(nativeEvent.changedTouches.length)}
