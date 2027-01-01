@@ -705,3 +705,6 @@ export function passes(now: Now, at: string): Now {
 
   return over ? undoOver({ ...now, at }) : { ...now, at };
 }
+
+/** As it stands at the second of a press, from which its Undo runs two whole minutes. */
+export const pressedAt = (now: Now, at: string): Now => ({ ...passes(now, at), at });

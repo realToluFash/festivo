@@ -37,6 +37,7 @@ import {
   passes,
   pause,
   perTrip,
+  pressedAt,
   sendBack,
   setDown,
   start,
@@ -144,7 +145,7 @@ function Waiter({ state }: { state: StateKey }) {
   }, [heard, place]);
 
   const press = (change: (now: Now) => Now, pressed: Pressed) => {
-    const was = passes(now, clock());
+    const was = pressedAt(now, clock());
     const next = change(was);
     setRun({ ...run, now: next, lost: null });
     setHeard({
@@ -230,7 +231,7 @@ function Waiter({ state }: { state: StateKey }) {
   const world = listed ?? turnAfter(run);
   const turn = () => {
     if (world == null) return;
-    const was = passes(now, clock());
+    const was = pressedAt(now, clock());
     const next = turned(was, world);
     setRun({
       ...run,

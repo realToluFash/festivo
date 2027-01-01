@@ -7,7 +7,7 @@ import { useReadOut } from '../../components/ReadOut.tsx';
 import type { TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { NoticeCard } from '../guestPage/GuestPageParts.tsx';
-import { Mark, Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
+import { AtFirstLine, Mark, Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { Pressable } from '../pressedRow.tsx';
 import { Wording } from '../WholeLine.tsx';
@@ -66,7 +66,9 @@ export function FreshLine({ now }: { now: Now }) {
 
   return (
     <View style={styles.fresh} accessible accessibilityLabel={words} testID="next.fresh">
-      <View style={[styles.dot, { width: dot, height: dot, borderRadius: dot / 2 }]} />
+      <AtFirstLine on words={14} line={1.4} mark={dot}>
+        <View style={[styles.dot, { width: dot, height: dot, borderRadius: dot / 2 }]} />
+      </AtFirstLine>
       <Words size={14} line={1.4} ink={INK2} figures style={styles.shrink}>
         {words}
       </Words>
@@ -398,7 +400,7 @@ const styles = StyleSheet.create({
   head: { gap: 4 },
   titleLine: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 12 },
   freshRoom: { paddingTop: 4 },
-  fresh: { minHeight: 20, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  fresh: { minHeight: 20, flexDirection: 'row', gap: 8 },
   dot: { backgroundColor: BOARD.colorDone },
   moved: {
     flexDirection: 'row',

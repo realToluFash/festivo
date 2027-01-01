@@ -26,6 +26,7 @@ import {
   passes,
   pause,
   perTrip,
+  pressedAt,
   reconnects,
   rowsIn,
   sendBack,
@@ -232,6 +233,14 @@ describe('after the last plate', () => {
     expect(gone.changes).toBe(after.changes);
     expect(gone.moves).toBe(after.moves);
     expect(gone.steps).toBe(after.steps);
+  });
+
+  it('lasts two whole minutes from a press late in its minute', () => {
+    const late = allServed(pressedAt(state('down'), '2026-11-05T20:16:40.000Z'));
+
+    expect(late.undo?.until).toBe('2026-11-05T20:18:40.000Z');
+    expect(passes(late, '2026-11-05T20:18:39.999Z').undo).not.toBeNull();
+    expect(passes(late, '2026-11-05T20:18:40.000Z').undo).toBeNull();
   });
 
   it('does nothing when Undo is pressed after it has gone', () => {
