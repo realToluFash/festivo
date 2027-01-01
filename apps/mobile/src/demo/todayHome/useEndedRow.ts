@@ -9,29 +9,43 @@ import {
 import type { TextHandle } from '../../components/Text.tsx';
 import type { HomeEvent } from './todayHomeSample.ts';
 
-/** Before the rows of `ending` leave Your events: a screen reader on one of them goes to the heading, and hears that its event has ended. One that is anywhere else is left there. Null with no row to ask about. */
+/** Also live, over Now, among the page's nodes. */
+export const ALSO = 'also';
+
+/** Before the rows of `ending` leave Your events, and Also live with `also`: a screen reader on one of them goes to the heading, and hears that its event has ended. One that is anywhere else is left there. Null with no row to ask about. */
 export function useEndedRow({
   nodes,
   heading,
+  settled,
+  bring,
   words,
 }: {
   nodes: ReadonlyMap<string, ViewInstance>;
   heading: RefObject<TextHandle | null>;
+  /** Waits for a jump that is on its way, which moves the focus as it lands. */
+  settled: () => Promise<void>;
+  /** Takes the page from Also live to the heading, which stands far under it. */
+  bring: () => Promise<void>;
   words: (event: HomeEvent) => string;
-}): (ending: readonly HomeEvent[]) => Promise<void> | null {
+}): (ending: readonly HomeEvent[], also: HomeEvent | null) => Promise<void> | null {
   const say = useAnnounce();
 
-  return (ending) => {
-    const leaving = ending.flatMap((event) => {
-      const row = nodes.get(`event.${event.id}`);
+  return (ending, also) => {
+    const leaving = [
+      ...ending.map((event) => ({ event, key: `event.${event.id}` })),
+      ...(also == null ? [] : [{ event: also, key: ALSO }]),
+    ].flatMap(({ event, key }) => {
+      const row = nodes.get(key);
 
-      return row == null ? [] : [{ event, row }];
+      return row == null ? [] : [{ event, key, row }];
     });
     if (leaving.length === 0) return null;
 
-    return Promise.all(leaving.map(({ row }) => screenReaderHolds(row))).then(async (holds) => {
+    return settled().then(async () => {
+      const holds = await Promise.all(leaving.map(({ row }) => screenReaderHolds(row)));
       const left = leaving[holds.indexOf(true)];
       if (left == null) return;
+      if (left.key === ALSO) await bring();
       await focusScreenReaderWithFallback(heading.current, () => heading.current);
       say(words(left.event));
     });
