@@ -37,6 +37,8 @@ describe('Sign in’s errors in the language chosen (sc-190501)', () => {
       await screen.findByRole('heading', { level: 1, name: 'Sign in' });
       fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
       expect(screen.getByText('Enter your email address.')).toBeDefined();
+      for (const id of ['email-line', 'password-line'])
+        expect(document.getElementById(id)?.querySelector('svg')).not.toBeNull();
 
       choose(nativeName);
       expect(screen.queryByText('Enter your email address.')).toBeNull();

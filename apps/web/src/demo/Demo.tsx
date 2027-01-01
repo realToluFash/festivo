@@ -19,6 +19,7 @@ import {
 
 import i18next, { type TFunction } from 'i18next';
 
+import { Glyph } from '../components/Glyph.tsx';
 import { NotFound } from '../routes/public/NotFound.tsx';
 import { offButton } from '../offButton.ts';
 import { offField } from '../offField.ts';
@@ -1709,8 +1710,11 @@ function SignInForm({ state }: { state: string }) {
                   onBlur={leftEmail}
                 />
                 {lines.email != null && (
-                  <p className="demo-line" id="email-line">
-                    {lines.email === 'blank' ? t('forms.emailBlank') : t('forms.emailShape')}
+                  <p className="demo-line demo-line-marked" id="email-line">
+                    <Glyph name="warn" size={14} weight={2.2} />
+                    <span>
+                      {lines.email === 'blank' ? t('forms.emailBlank') : t('forms.emailShape')}
+                    </span>
                   </p>
                 )}
               </div>
@@ -1763,11 +1767,14 @@ function SignInForm({ state }: { state: string }) {
                   </div>
                   {(lines.password != null || refused) && (
                     <p
-                      className="demo-line"
+                      className="demo-line demo-line-marked"
                       id="password-line"
                       role={refused ? 'alert' : undefined}
                     >
-                      {lines.password != null ? t('signIn.passwordBlank') : t('signIn.noMatch')}
+                      <Glyph name="warn" size={14} weight={2.2} />
+                      <span>
+                        {lines.password != null ? t('signIn.passwordBlank') : t('signIn.noMatch')}
+                      </span>
                     </p>
                   )}
                 </div>
