@@ -1,0 +1,160 @@
+.op {
+  align-items: center;
+  row-gap: var(--spaceMd);
+  scroll-margin-block: var(--spaceXl);
+}
+
+.op.is-compare {
+  margin-top: 0;
+}
+
+.op .pb-inset-words {
+  gap: var(--spaceXs);
+}
+
+.op-organisation {
+  color: var(--colorInk);
+  font: var(--typeBodyStrong);
+  overflow-wrap: anywhere;
+}
+
+.op-already {
+  font: var(--typeBodyStrong);
+  padding-bottom: var(--spaceSm);
+  border-bottom: 1px solid var(--colorBorder);
+  margin-bottom: var(--spaceXs) !important;
+}
+
+.op-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--colorInkSecondary);
+  font: var(--typeSmallStrong);
+}
+
+.op-status svg {
+  flex: none;
+}
+
+.op-outcome:empty {
+  position: absolute;
+}
+
+.op-outcome-line {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spaceSm);
+  padding: var(--spaceMd) var(--spaceLg);
+  border: var(--borderInset);
+  border-radius: var(--radiusInset);
+  background: var(--colorInset);
+  color: var(--colorInk);
+  font: var(--typeBodyStrong);
+}
+
+.op-outcome-line > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.op-outcome-line svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--colorInkSecondary);
+}
+
+.op-outcome-line.is-confirmed svg {
+  color: var(--colorAccentText);
+}
+
+.op-status.is-failed,
+.op-status.is-unknown {
+  color: var(--colorAttentionText);
+}
+
+.op-status.is-failed svg,
+.op-status.is-unknown svg {
+  color: var(--colorAttention);
+}
+
+.op-title {
+  align-self: flex-start;
+  font: var(--typeRowTitle);
+}
+
+.op-mail {
+  display: inline-block;
+  min-height: 24px;
+  color: var(--colorAccentText);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* 44 tall, and 48 up to 40rem, for both of the notice's buttons. */
+.op-go {
+  flex: none;
+}
+
+.op-not-opened {
+  flex: 1 0 100%;
+  margin: 0;
+}
+
+@media (width <= 40rem) {
+  .op .op-go {
+    --buttonHit: var(--sizeHitPhonePrimary);
+
+    flex: 1 0 100%;
+  }
+}
+
+/* The shared ring is the button's own colour and touches it, so on Pay now it cannot be seen: this one stands 2px off. */
+.op.op .op-go.button-primary:focus-visible {
+  outline: 2px solid var(--colorAccent);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+.op-box-link {
+  display: inline-block;
+  min-height: 24px;
+  margin-block: 6px;
+  color: var(--colorAccentText);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+
+/* Where the focus lands after Check again shows its ring whichever way the button was pressed. */
+.desk .op-title:focus,
+.desk .op-lands:focus {
+  outline: 2px solid var(--colorAccent);
+  outline-offset: 2px;
+  border-radius: 4px;
+  box-shadow: none;
+}
+
+.desk .desk-card .op-lands:focus {
+  outline-color: var(--colorInkOnDark);
+}
+
+.desk .desk-card h2.op-lands {
+  align-self: flex-start;
+}
+
+@media (width > 40rem) {
+  .desk .desk-nav-title.op-lands:focus {
+    flex: 0 1 auto;
+    margin-inline: auto;
+    padding-inline: var(--spaceMd);
+    outline-offset: 0;
+  }
+}
+
+@media (width <= 40rem) {
+  .desk .desk-nav-title.op-lands:focus {
+    outline-offset: -2px;
+  }
+}

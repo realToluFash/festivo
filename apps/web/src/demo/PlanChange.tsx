@@ -1,5 +1,5 @@
 import { BillingRenewalNotice } from '../components/BillingRenewalNotice.tsx';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { Glyph } from '../components/Glyph.tsx';
 import { Card, CardStep, Dialog, OnCard, Says, type Tell } from '../components/SettingsParts.tsx';
@@ -26,6 +26,8 @@ import {
   type Meter,
 } from './comparePlans.ts';
 import { CREDITS_WORDS, type Lang } from './credits.ts';
+import { OutstandingNotice, ProviderStandIn, PurchaseOutcome } from './OutstandingPurchase.tsx';
+import { type PurchaseControl, useLanding } from './usePurchase.ts';
 import { A_WORDS } from './planBillingA.ts';
 import { type Buying, type PlanChangeStart, startFor } from './planChange.ts';
 import { priceDiffers, tierOf, tieredCatalogue } from './priceTier.ts';
@@ -48,6 +50,8 @@ export function PlanChange({
   onPaid,
   meter,
   called,
+  outstanding = null,
+  readOnlyTag,
 }: {
   start: PlanChangeStart;
   lang: Lang;
@@ -56,10 +60,13 @@ export function PlanChange({
   tell: Tell;
   /** sc-222725: each arrival by `?plans=compare` by its own key, or null on a page opened without it; undefined leaves it to the state. */
   comparing?: string | null;
-  onPaid?: () => void;
+  onPaid?: (plan: PaidKey, period: Period) => void;
   /** What the page under the comparison counts, where the state's own count is another organisation's. */
   meter?: Meter;
   called?: string;
+  /** sc-223490: a Solo or Agency purchase whose first payment is not confirmed. */
+  outstanding?: PurchaseControl;
+  readOnlyTag?: ReactNode;
 }) {
   const { currency, buyer, country, clock, copy } = from;
   const w = A_WORDS[lang];
@@ -119,6 +126,33 @@ export function PlanChange({
     setArrival(comparing);
     setCompare(comparing != null);
   }
+  const [read, setRead] = useState<NonNullable<PurchaseControl>['seen'] | null>(null);
+  if (outstanding != null && outstanding.seen !== read) {
+    setRead(outstanding.seen);
+    if (outstanding.seen.held != null) {
+      setPlan('free');
+      setPlanPaidAt(null);
+      setBuying(null);
+    } else if (outstanding.seen.plan !== 'free') {
+      setPlan(outstanding.seen.plan);
+      setPeriod(outstanding.seen.period);
+      setRenews(outstanding.seen.period === 'year' ? NEXT_YEAR : NEXT_MONTH);
+    }
+  }
+  const [reloads, setReloads] = useState(0);
+  if (outstanding != null && outstanding.reloads !== reloads) {
+    setReloads(outstanding.reloads);
+    setCompare(false);
+  }
+  const held = outstanding?.seen.held ?? null;
+  const yourPlan = useRef<HTMLHeadingElement>(null);
+  const heldTitle = useRef<HTMLParagraphElement>(null);
+  const payHeld = useRef<HTMLButtonElement>(null);
+  useLanding(outstanding, 'page', {
+    title: heldTitle,
+    pay: payHeld,
+    heading: () => yourPlan.current,
+  });
   const planWaiting = plan === 'confirming' && planPaidAt != null;
   const pending = scheduled || yearPaidAt != null;
   const planLine = (on: Period = period, until = renews) =>
@@ -199,6 +233,7 @@ export function PlanChange({
   };
 
   const buy = (target: PaidKey, on: Period, seen: string) => {
+    if (outstanding?.refusesBuy() === true) return;
     if (tierOf(country) == null) {
       setConfirm(null);
       setCompare(false);
@@ -238,6 +273,8 @@ export function PlanChange({
   };
 
   const planPaid = () => {
+    if (buying != null && buying.plan !== 'enterprise')
+      outstanding?.started(buying.plan, buying.period);
     setHosted(null);
     setPlan('confirming');
     setPlanPaidAt(Date.now());
@@ -250,7 +287,7 @@ export function PlanChange({
     const on = buying?.period ?? 'month';
     const until = on === 'year' ? NEXT_YEAR : NEXT_MONTH;
     setPlan(bought);
-    onPaid?.();
+    onPaid?.(bought, on);
     setPeriod(on);
     setRenews(until);
     setBuying(null);
@@ -324,15 +361,29 @@ export function PlanChange({
             (ask === 'yearly' || ask === 'move_up') && declined ? 'cp-plan is-refused' : 'cp-plan'
           }
         >
-          <p className="pb-label is-on-card">{w.yourPlan}</p>
+          <h2 ref={yourPlan} className="pb-label is-on-card op-lands" tabIndex={-1}>
+            {w.yourPlan}
+          </h2>
           <div className="pb-plan-name">
             <Says>
               <span ref={planName} tabIndex={-1}>
                 {onName}
               </span>
             </Says>
+            {readOnlyTag}
           </div>
           {onPlan != null && <OnCard>{planLine()}</OnCard>}
+          {outstanding != null && held != null && (
+            <OutstandingNotice
+              control={outstanding}
+              held={held}
+              view="page"
+              manages={manages}
+              title={heldTitle}
+              pay={payHeld}
+            />
+          )}
+          {outstanding != null && <PurchaseOutcome control={outstanding} view="page" />}
           {downgraded && plan !== 'confirming' && (
             <OnCard>
               {current === 'free' ? pw.downgraded : pw.downgradedPaid(pw.names[current])}
@@ -421,6 +472,7 @@ export function PlanChange({
         {said}
       </p>
 
+      {outstanding != null && manages && <ProviderStandIn control={outstanding} />}
       {(start.selfServe || scheduled || planWaiting || purchase != null) && (
         <div className="bl-demo-only">
           {purchase != null && <p>{sampleLine(purchase, readsAt)}</p>}
@@ -457,10 +509,11 @@ export function PlanChange({
           shown={shown}
           onShow={setShown}
           lookup={lookup}
-          period={onPlan == null ? start.comparePeriod : period}
+          period={onPlan == null ? (held?.interval ?? start.comparePeriod) : period}
           billed={period}
           moves={start.moves}
           called={called}
+          outstanding={outstanding}
           renewing={renewing && !(start.late && ask != null)}
           onTalk={setTalk}
           onUpgrade={() => openAsk('upgrade')}

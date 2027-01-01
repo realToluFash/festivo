@@ -1,5 +1,5 @@
 import { BillingRenewalNotice } from '../components/BillingRenewalNotice.tsx';
-import { useEffect, useId, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 
 import { BillingCountryConfirmation } from '../components/BillingCountryConfirmation.tsx';
 import { ComparePriceLookup } from '../components/ComparePriceLookup.tsx';
@@ -50,6 +50,8 @@ import { type Lang, count } from './credits.ts';
 import { CountryPicker } from './CountryPicker.tsx';
 import { rowOf } from './countryRows.ts';
 import type { LegalLang } from './legal.ts';
+import { HeldPlanLine, OutstandingNotice, PurchaseOutcome } from './OutstandingPurchase.tsx';
+import { type PurchaseControl, useLanding } from './usePurchase.ts';
 import { buyerIn, countryName, providerRate } from './pricing.ts';
 import { tieredCatalogue } from './priceTier.ts';
 import './comparePlans.css';
@@ -101,6 +103,7 @@ export function ComparePlans({
   moves = true,
   renewing = false,
   called = ORG,
+  outstanding = null,
   onTalk,
   onUpgrade,
   onBuy,
@@ -126,6 +129,7 @@ export function ComparePlans({
   renewing?: boolean;
   /** The organisation's name as the page under this has it. */
   called?: string | undefined;
+  outstanding?: PurchaseControl;
   onTalk: (talk: Talk) => void;
   onUpgrade: () => void;
   /** Solo or Agency at the interval chosen, with the country whose prices were shown: Paddle's hosted checkout opens at the billing country's price (sc-181851, sc-181855). */
@@ -136,6 +140,22 @@ export function ComparePlans({
 }) {
   const w = COMPARE_WORDS[lang];
   const captionId = useId();
+  const noticeId = useId();
+  const held = outstanding?.seen.held ?? null;
+  const body = useRef<HTMLDivElement>(null);
+  const heldTitle = useRef<HTMLParagraphElement>(null);
+  const payHeld = useRef<HTMLButtonElement>(null);
+  useLanding(outstanding, 'compare', {
+    title: heldTitle,
+    pay: payHeld,
+    heading: () => dialogTitle(body.current),
+  });
+  const onCompare = outstanding?.onCompare;
+  useEffect(() => {
+    onCompare?.(true);
+
+    return () => onCompare?.(false);
+  }, [onCompare]);
   const [period, setPeriod] = useState<Period>(startPeriod);
   const [lookup, setLookup] = useState<Lookup | null>(startLookup);
   const own = shown === billingCountry;
@@ -169,7 +189,19 @@ export function ComparePlans({
 
   return (
     <Dialog title={w.title} verb={null} dismiss={w.close} onDismiss={onClose} onConfirm={onClose}>
-      <div className="cp">
+      <div ref={body} className="cp">
+        {outstanding != null && <PurchaseOutcome control={outstanding} view="compare" />}
+        {outstanding != null && held != null && (
+          <OutstandingNotice
+            id={noticeId}
+            control={outstanding}
+            held={held}
+            view="compare"
+            manages
+            title={heldTitle}
+            pay={payHeld}
+          />
+        )}
         {selfServe && <p className="cp-test">{w.testCatalogue}</p>}
         <div className="cp-for">
           <CountryPicker
@@ -276,6 +308,19 @@ export function ComparePlans({
               moves={moves}
               renewing={renewing}
               called={called}
+              heldLine={
+                outstanding != null &&
+                held != null &&
+                (plan.key === 'solo' || plan.key === 'agency') ? (
+                  <HeldPlanLine
+                    plan={plan.key}
+                    held={held}
+                    copy={outstanding.copy}
+                    notice={noticeId}
+                    onShow={() => outstanding.land('compare', 'title')}
+                  />
+                ) : null
+              }
               currency={shownCurrency}
               buyer={shownBuyer}
               sold={priced}
@@ -294,6 +339,15 @@ export function ComparePlans({
       </div>
     </Dialog>
   );
+}
+
+function dialogTitle(inside: HTMLElement | null): HTMLElement | null {
+  const title = inside?.closest('.desk-dialog')?.querySelector<HTMLElement>('.desk-nav-title');
+  if (title == null) return null;
+  title.tabIndex = -1;
+  title.classList.add('op-lands');
+
+  return title;
 }
 
 /** Monthly or yearly, for every price in the table and for what Buy charges. */
@@ -377,6 +431,7 @@ function PlanBox({
   moves,
   renewing,
   called,
+  heldLine,
   currency,
   buyer,
   sold,
@@ -396,6 +451,8 @@ function PlanBox({
   moves: boolean;
   renewing: boolean;
   called: string;
+  /** Said where Buy stood, while a purchase is held (sc-223490). */
+  heldLine: ReactNode;
   buyer: Buyer;
   sold: boolean;
   /** Whether Buy is offered: not while the prices for a country just chosen are loading or did not load (sc-181855). */
@@ -436,7 +493,8 @@ function PlanBox({
           {w.upgrade}
         </button>
       )}
-      {step === 'buy' && paid != null && offered && (
+      {step === 'buy' && heldLine}
+      {step === 'buy' && heldLine == null && paid != null && offered && (
         <>
           {sold && (
             <p className="cp-talk-line">
