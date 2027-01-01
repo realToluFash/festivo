@@ -1,5 +1,6 @@
 import { type Course, courseItems, servedCourses } from './menuServed.ts';
 import { andList } from './queue.ts';
+import { inRosterOrder } from './rosterOrder.ts';
 import type { DemoLink } from './settings.ts';
 
 /** Stations on the event's Staff page (sc-3910, Stations-Desktop.dc.html on page e34): places and sections, who is on each, what each place serves, and the walking order. */
@@ -333,7 +334,7 @@ export function personById(personId: string): Person {
 }
 
 export function rosterOf(state: Stations): readonly Person[] {
-  return state.roster ?? ROSTER;
+  return inRosterOrder(state.roster ?? ROSTER, (one) => one.from);
 }
 
 export function shiftOf(person: Person): string {
@@ -381,12 +382,9 @@ export function inService(event: { startsAt: string; endsAt: string }, clock: Da
   return clock >= new Date(event.startsAt) && clock < new Date(event.endsAt);
 }
 
-/** A station lists its people as the roster does: by shift start, then name, its lead among them (sc-3906). */
-function inRosterOrder(ids: readonly string[]): string[] {
-  return ids
-    .map(personById)
-    .sort((a, b) => a.from.localeCompare(b.from, 'en') || a.name.localeCompare(b.name, 'en'))
-    .map((one) => one.id);
+/** A station lists its people as the roster does, its lead among them (sc-3906). */
+function stationOrder(ids: readonly string[]): string[] {
+  return inRosterOrder(ids.map(personById), (one) => one.from).map((one) => one.id);
 }
 
 /** Puts someone on a station, or takes them off it; a lead who leaves stops being its lead. */
@@ -404,7 +402,7 @@ export function toggle(state: Stations, personId: string, stationId: string): Ch
         lead: wasLead ? null : one.lead,
       };
     if (!off && one.id === stationId)
-      return { ...one, people: inRosterOrder([...one.people, personId]) };
+      return { ...one, people: stationOrder([...one.people, personId]) };
 
     return one;
   });
@@ -516,21 +514,14 @@ export const DATED_ROSTER: readonly Person[] = ROSTER.map((one) => ({
 }));
 
 const place = (id: string, name: string, people: string[] = [], lead: string | null = null) =>
-  ({
-    id,
-    name,
-    kind: 'place',
-    tables: 0,
-    people: inRosterOrder(people),
-    lead,
-  }) satisfies Station;
+  ({ id, name, kind: 'place', tables: 0, people, lead }) satisfies Station;
 const section = (
   id: string,
   name: string,
   tables: number,
   people: string[] = [],
   lead: string | null = null,
-) => ({ id, name, kind: 'section', tables, people: inRosterOrder(people), lead }) satisfies Station;
+) => ({ id, name, kind: 'section', tables, people, lead }) satisfies Station;
 
 function rowsOf(courses: readonly Course[]): CourseRow[] {
   return courses.map((one) => ({ id: one.id, name: one.name, items: courseItems(one) }));
@@ -589,8 +580,9 @@ export interface StationsStart {
 }
 
 function start(o: Partial<StationsStart> & Pick<StationsStart, 'name' | 'note'>): StationsStart {
+  const state = o.state ?? base();
+
   return {
-    state: base(),
     panel: null,
     manage: true,
     said: '',
@@ -603,6 +595,10 @@ function start(o: Partial<StationsStart> & Pick<StationsStart, 'name' | 'note'>)
     fired: {},
     erased: false,
     ...o,
+    state: {
+      ...state,
+      stations: state.stations.map((one) => ({ ...one, people: stationOrder(one.people) })),
+    },
   };
 }
 

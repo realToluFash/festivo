@@ -17,6 +17,7 @@ import {
   placesOf,
   removeLine,
   removePlace,
+  rosterOf,
   sectionLabel,
   setDishedAt,
   setLead,
@@ -114,6 +115,15 @@ describe('stations (sc-3910)', () => {
     );
     expect(checkName(state, 'Grill', 'grill')).toBeNull();
     expect(checkName(state, 'Cloakroom', null)).toBeNull();
+  });
+
+  it.each(STATIONS_STATES)('lists people by shift start, then name, in %s', (name) => {
+    const { state } = stationsStart(name);
+    const key = (id: string) => `${personById(id).from} ${personById(id).name}`;
+    for (const one of state.stations)
+      expect(one.people.map(key), one.name).toEqual(one.people.map(key).sort());
+    const roster = rosterOf(state).map((one) => key(one.id));
+    expect(roster).toEqual([...roster].sort());
   });
 
   it('ignores accents when it compares names', () => {
