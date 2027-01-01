@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { tokens } from '../../theme/tokens.ts';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
 import { useArrival, useRise } from '../layerHooks.ts';
-import { Words } from '../overviewStages/StageMarks.tsx';
+import { Words, useStacked } from '../overviewStages/StageMarks.tsx';
 import { Wording } from '../WholeLine.tsx';
 import { LayerBody, useWholeWindow } from '../writeToGuests/WriteLayer.tsx';
 import { INK2, TextPress } from './NextKit.tsx';
@@ -12,6 +12,8 @@ import { PressZone } from './PressZone.tsx';
 import { StepPress, type StepState } from './StepPress.tsx';
 
 const WIDTH = 320;
+/** As wide as larger text has on an iPad. */
+const LARGER = 520;
 const EDGE = 16;
 
 /** Asks before what lasts. Its button takes no press in its first half second. */
@@ -43,6 +45,7 @@ export function AskDialog({
 }) {
   const { width, height } = useWholeWindow();
   const { top, bottom } = useSafeAreaInsets();
+  const most = useStacked() ? LARGER : WIDTH;
   const heading = useArrival(false);
   const rise = useRise(tokens.motionRise);
 
@@ -52,7 +55,7 @@ export function AskDialog({
         style={[
           styles.box,
           {
-            width: Math.min(WIDTH, width - 2 * EDGE),
+            width: Math.min(most, width - 2 * EDGE),
             maxHeight: height - top - bottom - 2 * EDGE,
             transform: [{ translateY: rise }],
           },

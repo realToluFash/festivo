@@ -1,11 +1,11 @@
 import { type QueueBoardSection, type RunOutPanelRead, floorTables } from '@soirely/domain';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useShellLayout } from '../../components/settingsShell.ts';
 import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
+import { Behind } from '../Behind.tsx';
 import { StationSheet } from '../kitchenStation/StationSheets.tsx';
-import { hiddenBehind } from '../layerHooks.ts';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { ServiceTabBar } from '../serviceNext/NextFoot.tsx';
 import { TopLine } from '../serviceNext/NextHead.tsx';
@@ -119,9 +119,9 @@ function RunOutOnPhone({
   const bar = tabBarFoot(insets.bottom);
 
   return (
-    <View
+    <Behind
       style={[StyleSheet.absoluteFill, styles.page, { paddingTop: insets.top }]}
-      {...hiddenBehind(covered)}
+      covered={covered}
       accessibilityViewIsModal={!covered}
       testID="lead.runOut"
     >
@@ -142,7 +142,7 @@ function RunOutOnPhone({
         phone
         style={[styles.tabs, { bottom: bar }]}
       />
-    </View>
+    </Behind>
   );
 }
 

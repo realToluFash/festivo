@@ -20,6 +20,7 @@ vi.mock('../../components/intoView.ts', async () => (await parts()).intoView);
 vi.mock('../../components/Screen.tsx', async () => (await parts()).screen);
 vi.mock('../../components/screenReaderFocus.ts', async () => (await parts()).screenReaderFocus);
 vi.mock('../../components/ReadOut.tsx', async () => (await parts()).readOuts);
+vi.mock('../Behind.tsx', () => import('../behindForTests.tsx'));
 vi.mock('../layerHooks.ts', async () => (await parts()).layerHooks);
 vi.mock('../DemoScreen.tsx', async () => (await parts()).demoScreen);
 vi.mock('../Welcome.tsx', async () => (await parts()).welcome);
@@ -448,6 +449,29 @@ it('opens a table the whole height beside the page, and over it on an upright iP
   begin();
   show('table', 'portrait');
   expect(laid(there('lead.opened'))).not.toMatchObject({ flex: 1, width: TABLE_BESIDE });
+});
+
+it('puts away what it said of another demo as something opens', () => {
+  show('on');
+  press('next.tab.floor');
+  expect(find('toast')).not.toBeNull();
+  press('lead.fire');
+
+  expect(find('toast')).toBeNull();
+});
+
+it.each([
+  ['phone', false, 320],
+  ['portrait', false, 320],
+  ['phone', true, 361],
+  ['portrait', true, 520],
+] as const)('asks as wide as its words need, %s, larger %s', (layout, larger, width) => {
+  on.larger = larger;
+  show('dessert', layout);
+  press(find('lead.next') == null ? 'lead.end' : 'lead.next');
+  const box = there('lead.question').firstElementChild as HTMLElement;
+
+  expect(laid(box)).toMatchObject({ width });
 });
 
 describe('every state', () => {
