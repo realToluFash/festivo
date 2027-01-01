@@ -3,7 +3,19 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { CHOOSE_BOTTOM, FIT_PAD, fitTop, planFitOf } from './seating.ts';
+import {
+  CHOOSE_BOTTOM,
+  CHAIR_R,
+  FIT_PAD,
+  ROOM_ADD_TOP,
+  SMALLEST_SCALE,
+  WALL_UNDER,
+  detailOf,
+  fitTop,
+  planFitOf,
+  sampleItems,
+} from './seating.ts';
+import { edgeName } from './seatingText.ts';
 import { roomCaption } from './seatingText.ts';
 
 const LONG = 'Grand Ballroom, Eko Hotel and Suites, Victoria Island, Lagos';
@@ -121,5 +133,50 @@ describe("The opening view keeps the room's caption clear of the select bar (sc-
   it('leaves the opening view as it was with no select bar', () => {
     expect(fitTop(null)).toBe(FIT_PAD.top);
     expect(planFitOf(718, 720, rooms[0]!, fitTop(null))).toEqual(planFitOf(718, 720, rooms[0]!));
+  });
+});
+
+describe('The fitted room stands above Add to the room (sc-224520)', () => {
+  const hall = { name: 'Main hall', w: 2400, l: 1800 };
+  const door = sampleItems().find((item) => item.id === 'door')!;
+
+  // Each canvas without the height it gains for the button, as Seating fits it.
+  it.each([
+    [1280, 718, 720, 124, ROOM_ADD_TOP.usual],
+    [410, 378, 704, 276, ROOM_ADD_TOP.usual],
+    [375, 343, 704, 276, ROOM_ADD_TOP.zoomDown - 56],
+    [320, 288, 764, 382, ROOM_ADD_TOP.zoomUp - 140],
+  ])(
+    'keeps By the door clear of it at %i px, the caption still under the bar',
+    (_, w, h, bar, up) => {
+      const { s, oy } = planFitOf(w, h, hall, fitTop(bar), up);
+
+      expect(oy + (door.y + CHAIR_R) * s).toBeLessThan(h - up);
+      expect(oy + hall.l * s).toBeLessThanOrEqual(h - up + WALL_UNDER + 1e-9);
+      expect(oy - 22).toBeGreaterThanOrEqual(bar + 10 - 1e-9);
+      expect(s).toBeGreaterThanOrEqual(SMALLEST_SCALE);
+    },
+  );
+
+  it('still draws the chairs at 1280 × 800', () => {
+    const { s } = planFitOf(718, 720, hall, fitTop(CHOOSE_BOTTOM), ROOM_ADD_TOP.usual);
+
+    expect(detailOf(s)).toBe('fit');
+  });
+
+  it('breaks a name at the canvas edge and brings it inside, and leaves one that fits', () => {
+    const seven = (words: string) => words.length * 7;
+
+    expect(edgeName('By the door', 16.5, 288, seven)).toEqual({
+      x: 25,
+      half: 21,
+      lines: ['By the', 'door'],
+    });
+    expect(edgeName('By the door', 60, 288, seven).lines).toEqual(['By the door']);
+    expect(edgeName('Interpreter', 280, 288, seven)).toEqual({
+      x: 245.5,
+      half: 38.5,
+      lines: ['Interpreter'],
+    });
   });
 });

@@ -3042,6 +3042,21 @@ describe('room features (sc-4010)', () => {
     );
   });
 
+  it.each(['rfAddMenu', 'rfAreaName'])(
+    'gives focus back to Add to the room on Escape from %s (sc-224520)',
+    SLOW,
+    async (state) => {
+      await seating(state);
+      const pill = screen.getByRole('button', { name: 'Add to the room' });
+
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+
+      await waitFor(() => expect(pill.getAttribute('aria-expanded')).toBe('false'));
+      expect(screen.queryByRole('dialog', { name: 'Name the area' })).toBeNull();
+      expect(document.activeElement).toBe(pill);
+    },
+  );
+
   it('ticks a deleted exit and offers no Undo', SLOW, async () => {
     await seating('rfExitDeleted');
     const bar = screen.getByText('Exit deleted. Access notes updated.').closest('.st-bar');

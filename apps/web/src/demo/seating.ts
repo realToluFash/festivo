@@ -633,6 +633,13 @@ export function fitTop(chooseBottom: number | null): number {
   return chooseBottom == null ? FIT_PAD.top : Math.max(FIT_PAD.top, chooseBottom + UNDER_CHOOSE);
 }
 
+/** Where Add to the room's top edge stands above the canvas's foot: its usual place, above the zoom bar, and above the stepped-up zoom bar (sc-224520). */
+export const ROOM_ADD_TOP = { usual: 124, zoomDown: 166, zoomUp: 234 } as const;
+/** Between the room and Add to the room: below 50% an item's words hang under it (sc-224520). */
+export const OVER_ROOM_ADD = { chairs: 12, words: 28 } as const;
+/** How much of the bottom wall may run under Add to the room, so a 24 × 18 m room keeps its chairs at 1280 × 800 (sc-224520). */
+export const WALL_UNDER = 16;
+
 export type Point = readonly [number, number];
 
 export function turn([x, y]: Point, deg: number): Point {
@@ -1211,14 +1218,24 @@ export function clampScale(s: number): number {
   return Math.min(LARGEST_SCALE, Math.max(SMALLEST_SCALE, s));
 }
 
-/** The plan's Fit the room, held to the zoom bar's 25% to 400%: a room too large to fit at 25% shows its centre (sc-57678). */
+/** The plan's Fit the room, held to the zoom bar's 25% to 400%: a room too large to fit at 25% shows its centre (sc-57678). With Add to the room over the plan, the room stands above it, and one too tall for that starts at the top (sc-224520). */
 export function planFitOf(
   width: number,
   height: number,
   room: Room,
   top: number = FIT_PAD.top,
+  addTop: number | null = null,
 ): { s: number; ox: number; oy: number } {
-  return centred(width, height, room, clampScale(fitOf(width, height, room, top).s), top);
+  if (addTop == null)
+    return centred(width, height, room, clampScale(fitOf(width, height, room, top).s), top);
+
+  const line = height - addTop;
+  const tallest = (line + WALL_UNDER - top) / room.l;
+  const s = clampScale(Math.min(fitOf(width, height, room, top).s, tallest));
+  const over = OVER_ROOM_ADD[detailOf(s) === 'out' ? 'words' : 'chairs'];
+  const spare = line - over - top - room.l * s;
+
+  return { ...centred(width, height, room, s, top), oy: top + Math.max(0, spare / 2) };
 }
 
 function centred(width: number, height: number, room: Room, s: number, top: number) {
