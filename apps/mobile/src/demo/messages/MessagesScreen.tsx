@@ -1727,7 +1727,7 @@ function PhoneConversation({
     [sendBeside, sendOnPage, onUnder, onSubjectFocus],
   );
   const held = useHeldStream(stream, toEnd, pageView);
-  const heldPage = useHeldStream(page, checkOnPage);
+  const heldPage = useHeldStream(page, checkOnPage, undefined, pageView);
   const { settle: settleHeldPage, resume: resumeHeldPage } = heldPage;
   useLayoutEffect(() => {
     if (checkOnPage) {
@@ -1894,6 +1894,7 @@ function PhoneConversation({
           onLayout={(event) => {
             pageView.current.streamAt = event.nativeEvent.layout.y;
             held.onLayout(event);
+            settleHeldPage();
             if (pageView.current.atTo) settlePage();
           }}
           onContentSizeChange={held.onContentSizeChange}
@@ -1927,6 +1928,7 @@ function PhoneConversation({
             ]}
             onLayout={(event) => {
               pageView.current.footAt = event.nativeEvent.layout.y;
+              settleHeldPage();
               settlePage();
             }}
           >

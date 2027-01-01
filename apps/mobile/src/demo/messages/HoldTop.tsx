@@ -11,7 +11,7 @@ import {
 import { type LayoutChangeEvent, type ScrollViewInstance, StyleSheet, View } from 'react-native';
 
 import { type HeldBox, useMovedOnceMounted } from '../../components/messages/useCheckPage.ts';
-import { heldAt } from './heldAt.ts';
+import { heldAt, heldOnPageAt } from './heldAt.ts';
 
 /** Set by the phone's conversation and the tablet's pane: where a block that must open whole sits in its stream. */
 export const HoldTop = createContext<((y: number | null) => void) | null>(null);
@@ -58,6 +58,8 @@ export function useHeldStream(
   stream: RefObject<ScrollViewInstance | null>,
   toEnd: boolean,
   paused: RefObject<{ on: boolean }> = neverPaused,
+  /** Set where the whole page scrolls: where the stream and the message box under it start on that page. */
+  onPage?: RefObject<{ streamAt: number; footAt: number }>,
 ) {
   const view = useRef<{ content: number; height: number; held: number | null }>({
     content: 0,
@@ -73,10 +75,17 @@ export function useHeldStream(
   }, []);
   const move = useCallback(() => {
     if (!toEnd || paused.current.on || kept.current) return;
-    const at = heldAt(view.current);
+    const at =
+      onPage == null
+        ? heldAt(view.current)
+        : heldOnPageAt({
+            ...view.current,
+            streamAt: onPage.current.streamAt,
+            footAt: onPage.current.footAt,
+          });
     if (at === 'end') stream.current?.scrollToEnd({ animated: false });
     else stream.current?.scrollTo({ y: at, animated: false });
-  }, [paused, stream, toEnd]);
+  }, [onPage, paused, stream, toEnd]);
   const settle = useMovedOnceMounted(move);
   const hold = useCallback(
     (y: number | null) => {
