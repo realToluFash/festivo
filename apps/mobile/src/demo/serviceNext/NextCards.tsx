@@ -717,12 +717,14 @@ function DeclineForm({
   const form = useRef<ViewInstance>(null);
   const shows = useShowsOverKeys();
   const keys = useKeysUp();
+  const { reason } = declining;
+  // As the keys come up, and as it is typed in: iOS brings back a field scrolled away only to the list's edge, under the lines that stay there.
   useEffect(() => {
     if (!keys) return;
     const up = setTimeout(() => shows(form.current), SETTLED_MS);
 
     return () => clearTimeout(up);
-  }, [keys, shows]);
+  }, [keys, shows, reason]);
 
   return (
     <View ref={form} collapsable={false} style={styles.form}>
