@@ -70,7 +70,7 @@ export function NowCard({ course, counts }: { course: string; counts: GoingCount
     return tiles ? (
       <Heard key={key} said={`${word}, ${count}`} place={styles.grow} style={styles.tile}>
         <View style={styles.tileWord}>
-          <CountDisc of={key} />
+          <CountDisc of={key} words={14} />
           <Words size={14} line={1.3} weight="semibold" style={styles.grow}>
             {word}
           </Words>

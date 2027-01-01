@@ -5,7 +5,7 @@ import { StyleSheet, View } from 'react-native';
 import { RadioMark } from '../../components/RadioMark.tsx';
 import { type AskOption, askOptions } from '../../kit/askWords.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { Mark, Words, useStacked } from '../overviewStages/StageMarks.tsx';
+import { AtFirstLine, Mark, Words, useStacked } from '../overviewStages/StageMarks.tsx';
 import { Pressable } from '../pressedRow.tsx';
 import { Wording } from '../WholeLine.tsx';
 import { useSpeech } from '../writeToGuests/WriteSpeech.tsx';
@@ -88,9 +88,9 @@ function OptionRow({
         accessibilityLabel={spoken([option.said, refused.line, refused.note])}
         testID={testID}
       >
-        <View style={styles.mark}>
+        <AtFirstLine on words={17} mark={22} inset={1}>
           <Mark name="missed" size={22} ink={tokens.colorBrokenText} weight={2.2} />
-        </View>
+        </AtFirstLine>
         <View style={styles.optionWords}>
           <Wording size={17} ink={INK2}>
             {option.label}
@@ -112,9 +112,9 @@ function OptionRow({
       accessibilityState={{ checked: chosen, disabled: off }}
       testID={testID}
     >
-      <View style={styles.mark}>
+      <AtFirstLine on words={17} mark={22} inset={1}>
         <RadioMark on={chosen} />
-      </View>
+      </AtFirstLine>
       <View style={styles.optionWords}>
         <Wording size={17} weight={chosen ? 'semibold' : 'regular'}>
           {option.label}
@@ -342,7 +342,6 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingVertical: 10,
   },
-  mark: { paddingTop: 1 },
   optionWords: { flex: 1, minWidth: 0, gap: 2 },
   intro: { paddingHorizontal: 4 },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },

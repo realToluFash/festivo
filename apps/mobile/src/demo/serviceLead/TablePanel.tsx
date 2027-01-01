@@ -285,7 +285,7 @@ function Seat({
         )}
         <FactTile glyph="clock" label={storyWords(speech).stage}>
           <View style={styles.stage}>
-            <StageDisc glyph={stage.glyph} colour={stage.colour} />
+            <StageDisc glyph={stage.glyph} colour={stage.colour} words={14} />
             <Words size={14} line={1.3} weight="semibold" style={styles.stageWord}>
               {stage.word}
             </Words>

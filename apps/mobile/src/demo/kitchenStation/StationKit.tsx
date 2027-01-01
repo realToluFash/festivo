@@ -22,7 +22,7 @@ import {
   tileFill,
 } from '../overviewStages/overviewStagesTokens.ts';
 import { Pressable } from '../pressedRow.tsx';
-import { Card, INK2, KITCHEN_BLUE, VIOLET, useLanding } from '../serviceNext/NextKit.tsx';
+import { Beside, Card, INK2, KITCHEN_BLUE, VIOLET, useLanding } from '../serviceNext/NextKit.tsx';
 import { usePress } from '../serviceNext/PressZone.tsx';
 import { Wording } from '../WholeLine.tsx';
 import { ButtonRow } from './NamedCard.tsx';
@@ -50,16 +50,19 @@ export function SectionHead({
   const { glyph, colour } = SECTION[section];
   const side = useMarkSize(28);
   const mark = useMarkSize(16);
+  const size = useIPad() ? 22 : 20;
   const landing = useLanding(`section.${section}`);
 
   return (
     <View style={styles.section}>
-      <View style={[styles.tile, { width: side, height: side }, tileFill(colour)]}>
-        <Mark name={glyph} size={mark} ink={tokens.colorInkOnDark} weight={2.2} />
-      </View>
+      <Beside words={size} line={1.25} mark={side}>
+        <View style={[styles.tile, { width: side, height: side }, tileFill(colour)]}>
+          <Mark name={glyph} size={mark} ink={tokens.colorInkOnDark} weight={2.2} />
+        </View>
+      </Beside>
       <Words
         ref={landing}
-        size={useIPad() ? 22 : 20}
+        size={size}
         line={1.25}
         weight="bold"
         accessible
@@ -104,7 +107,9 @@ export function Chip({
       style={[styles.chip, { minHeight: tall, borderRadius: tall / 2 }, jewelFill(jewel)]}
       importantForAccessibility="no-hide-descendants"
     >
-      <Mark name={glyph} size={mark} ink={tokens.colorInkOnDark} weight={2.6} />
+      <Beside words={12} mark={mark}>
+        <Mark name={glyph} size={mark} ink={tokens.colorInkOnDark} weight={2.6} />
+      </Beside>
       <PillWords
         size={12}
         line={1.3}
@@ -135,11 +140,13 @@ export function StatePill({
 
   return (
     <View style={[styles.pill, quiet ? styles.pillQuiet : jewelFill(look)]}>
-      {glyph == null ? (
-        <View style={[styles.dot, { width: dot, height: dot, borderRadius: dot / 2 }]} />
-      ) : (
-        <Mark name={glyph} size={mark} ink={ink} weight={2.4} />
-      )}
+      <Beside words={13} line={1.25} mark={glyph == null ? dot : mark}>
+        {glyph == null ? (
+          <View style={[styles.dot, { width: dot, height: dot, borderRadius: dot / 2 }]} />
+        ) : (
+          <Mark name={glyph} size={mark} ink={ink} weight={2.4} />
+        )}
+      </Beside>
       <PillWords size={13} line={1.25} weight="semibold" figures ink={ink} style={styles.shrink}>
         {word}
       </PillWords>
@@ -303,9 +310,11 @@ export function EmptyLine({ glyph, words }: { glyph: StageGlyph; words: string }
 
   return (
     <Card style={styles.empty}>
-      <View style={[styles.emptyDisc, { width: side, height: side, borderRadius: side / 2 }]}>
-        <Mark name={glyph} size={mark} ink={INK2} weight={2.4} />
-      </View>
+      <Beside words={15} line={1.35} mark={side}>
+        <View style={[styles.emptyDisc, { width: side, height: side, borderRadius: side / 2 }]}>
+          <Mark name={glyph} size={mark} ink={INK2} weight={2.4} />
+        </View>
+      </Beside>
       <Wording size={15} line={1.35} weight="semibold" accessible style={styles.grow}>
         {words}
       </Wording>
