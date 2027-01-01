@@ -5,6 +5,7 @@ import {
   AT,
   BISI,
   type Dish,
+  type DishNow,
   ELEVEN,
   FIVE,
   FOUR,
@@ -25,6 +26,7 @@ import {
   USUAL,
   WAITING,
   WAITING_BEFORE,
+  WALE,
   at,
   kitchen,
   trayOf,
@@ -133,6 +135,17 @@ const TEN_STARTS: Laid = {
     one.seat === 1 ? { ...one, dishes: [...one.dishes, 'rolls'] } : one,
   ),
   tray: { waiter: CHIDI, started: '20:19' },
+};
+const OPENED = '18:40';
+const ALL_READY: DishNow = { state: 'ready', changed: OPENED };
+/** As the first course is fired, before anything has run out. */
+const FIRST_TRAYS: Tonight = {
+  laid: [
+    { ...TWO_STARTS, tray: { waiter: WALE, started: OPENED } },
+    { ...TEN, tray: { waiter: CHIDI, started: OPENED } },
+  ],
+  dishes: { plantain: ALL_READY, suya: ALL_READY },
+  fired: OPENED,
 };
 const INTERRUPTED: Tonight = {
   laid: [TWO, FOUR, TEN_STARTS, WAITING_BEFORE, ONE_CURRY, ...NOT_STARTED],
@@ -509,10 +522,8 @@ const STATES = {
   'not-started': {
     title: 'No course fired',
     what: 'What is here once the first course is',
-    now: begun({ at: at('18:40'), server: [] }),
-    turns: [
-      turn('Lead fires', (now) => ({ ...begun({ at: now.at, server: kitchen(HOT_EVENING) }) })),
-    ],
+    now: begun({ at: at(OPENED), server: [] }),
+    turns: [turn('Lead fires', (now) => begun({ at: now.at, server: kitchen(FIRST_TRAYS) }))],
   },
   opening: {
     title: 'Opening',

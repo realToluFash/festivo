@@ -52,6 +52,7 @@ import {
   trayLeaves,
   trayPaused,
 } from './stationWorld.ts';
+import { STATE_KEYS, startOf } from './stationStates.ts';
 import { refusalLine } from './stationWords.ts';
 
 const { t } = speechIn('en').i18n;
@@ -182,6 +183,27 @@ describe('a mark', () => {
     expect(undoOf(over, 'jollof')).toBeNull();
     expect(state(undo(nearly, 'jollof'), 'jollof')).toBe('ready');
     expect(undo(over, 'jollof')).toBe(over);
+  });
+
+  it.each([
+    ['connected', hot],
+    ['with no connection', () => offline(hot())],
+  ])('made twice is one, and its Undo goes back to what it was, %s', (_, begins) => {
+    const once = mark(begins(), 'jollof', 'preparing', 10);
+    const twice = mark(once, 'jollof', 'preparing', 10);
+    const other = mark(once, 'jollof', 'preparing', 15);
+
+    expect(twice).toBe(once);
+    expect(state(undo(twice, 'jollof'), 'jollof')).toBe('ready');
+    expect(itemOf(readsOf(undo(other, 'jollof')), 'jollof')?.readyIn).toBe(10);
+  });
+
+  it('gives a new estimate of the same time once its Undo has gone', () => {
+    const later = passes(mark(hot(), 'jollof', 'preparing', 10), at('20:31'));
+    const again = mark(later, 'jollof', 'preparing', 10);
+
+    expect(itemOf(again.server, 'jollof')?.changedAt).toBe(at('20:31'));
+    expect(undoOf(again, 'jollof')).not.toBeNull();
   });
 
   it('loses its Undo to somebody else’s', () => {
@@ -384,5 +406,16 @@ describe('an allergy recorded once the tray is here', () => {
     const [two] = viewOf(flagAdded(hot(), 2, 7, 'milk'), t).here;
 
     expect(two?.faced.map((plate) => plate.flagged)).toEqual([true, true, false]);
+  });
+});
+
+describe('the clock of every state', () => {
+  const times = (reads: Now['server']) =>
+    JSON.stringify(reads).match(/\d{4}-\d\d-\d\dT[\d:.]+Z/g) ?? [];
+
+  it.each(STATE_KEYS)('has nothing later than the read that holds it: %s', (key) => {
+    const { now, turns } = startOf(key);
+    for (const one of turns.reduce((all, { does }) => [...all, does(all.at(-1) ?? now)], [now]))
+      expect(times(readsOf(one)).filter((time) => time > one.at)).toEqual([]);
   });
 });

@@ -52,6 +52,8 @@ export interface PageProps {
   /** The dish last pressed. */
   worked: string | null;
   acts: StationActs;
+  /** Whether a question or a sheet is over it: then it takes no press, from a finger or a key. */
+  covered: boolean;
   /** Goes up by one with each question put away: what it uncovers waits for a new press. */
   asks: number;
   /** Goes up by one with each jump of the dishes' list: what it brings under a finger waits too. */
@@ -65,7 +67,8 @@ export interface PageProps {
 
 /** A kitchen station: the trays here as they are faced, what is left to dish, and what is on its way. */
 export function StationPage(props: PageProps) {
-  const { now, view, reading, worked, acts, asks, jumps, startAt, control, list, dishes } = props;
+  const { now, view, reading, worked, acts, covered, asks, jumps, startAt } = props;
+  const { control, list, dishes } = props;
   const speech = useSpeech();
   const { t } = speech;
   const layout = useShellLayout();
@@ -94,10 +97,10 @@ export function StationPage(props: PageProps) {
     </View>
   );
   const here = <Here {...{ view, now, acts }} />;
-  const left = <Left {...{ view, now, acts, pairs }} />;
+  const left = <Left {...{ view, now, worked, acts, pairs }} />;
   const heading = !view.pass && <Heading view={view} />;
   const nothing = <NothingFired {...twoSentences(t('station.empty.noCourse'))} />;
-  const pick = reading === 'noStation' && <PickStation you={now.you} onOpen={acts.openStation} />;
+  const pick = reading === 'noStation' && <PickStation now={now} onOpen={acts.openStation} />;
   const top = (
     <TopLine
       back={t(now.you === TARIQ ? 'myNight.title' : 'eventNav.overview')}
@@ -125,7 +128,7 @@ export function StationPage(props: PageProps) {
 
   if (side && read && view.fired)
     return (
-      <Guarded changes={asks} style={[styles.page, { paddingTop: insets.top }]}>
+      <Guarded changes={asks} shut={covered} style={[styles.page, { paddingTop: insets.top }]}>
         {top}
         <View style={styles.sideHead}>{head}</View>
         <View style={styles.columns}>
@@ -163,7 +166,7 @@ export function StationPage(props: PageProps) {
     );
 
   return (
-    <Guarded changes={asks} style={[styles.page, { paddingTop: insets.top }]}>
+    <Guarded changes={asks} shut={covered} style={[styles.page, { paddingTop: insets.top }]}>
       {top}
       <Guarded changes={jumps} style={styles.grow}>
         <NextList
@@ -220,7 +223,7 @@ function StationHead({ now, view, reading }: Pick<PageProps, 'now' | 'view' | 'r
   const big = useIPad();
   const picks = reading === 'noStation';
   const read = reading === 'read';
-  const { event } = stationsFor(now.you);
+  const { event } = stationsFor(now.you, now.assigned);
 
   return (
     <View style={styles.names}>
@@ -312,11 +315,13 @@ function Here({ view, now, acts }: { view: StationView; now: Now; acts: StationA
 function Left({
   view,
   now,
+  worked,
   acts,
   pairs,
 }: {
   view: StationView;
   now: Now;
+  worked: string | null;
   acts: StationActs;
   pairs: StationItemLine[][] | null;
 }) {
@@ -324,7 +329,7 @@ function Left({
   const { t } = speech;
   const card = (line: StationItemLine) => (
     <Part key={line.key} name={partOfDish(line.key)} style={pairs != null && styles.grow}>
-      <DishCard {...{ now, line, acts }} />
+      <DishCard {...{ now, line, worked, acts }} />
     </Part>
   );
 
@@ -365,15 +370,16 @@ function NotSentBox({ now, acts }: { now: Now; acts: StationActs }) {
   const speech = useSpeech();
   const { t } = speech;
   const mark = useMarkSize(18);
+  const stacked = useStacked();
 
   return (
     <Guarded changes={now.box.length}>
       <Card style={styles.box} testID="station.notSent">
-        <View style={styles.boxRow}>
-          <AtFirstLine on words={15} line={1.35} mark={mark}>
+        <View style={[styles.boxRow, stacked && styles.boxStacked]}>
+          <AtFirstLine on={!stacked} words={15} line={1.35} mark={mark}>
             <Mark name="undo" size={mark} ink={tokens.colorInk} weight={2.2} />
           </AtFirstLine>
-          <View style={[styles.grow, styles.boxWords]}>
+          <View style={[!stacked && styles.grow, styles.boxWords]}>
             <Wording size={15} line={1.35} weight="semibold" accessible heading>
               {t('service.notSent.heading')}
             </Wording>
@@ -577,6 +583,7 @@ const styles = StyleSheet.create({
   freshRoom: { paddingTop: 4 },
   box: { paddingTop: 8, paddingBottom: 6 },
   boxRow: { flexDirection: 'row', gap: 10, paddingTop: 6, paddingBottom: 10 },
+  boxStacked: { flexDirection: 'column' },
   boxWords: { gap: 8 },
   boxLines: { gap: 4 },
   rows: { paddingTop: 0, paddingBottom: 0 },
