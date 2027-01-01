@@ -77,13 +77,30 @@ describe('Assistant on the bare Overview of an event held from outside (sc-16946
     );
   });
 
-  it('keeps the Offline band 18 off the card on a phone and 16 under the tabs upright, and only while it is drawn (sc-223427)', () => {
-    expect(screen).toMatch(/topUnderBand=\{phone && bare \? 18 : undefined\}/u);
+  it('keeps the Offline band 18 off the card on a phone and upright, and 16 under the tabs upright, only while it is drawn (sc-223427, sc-225242)', () => {
+    expect(screen).toMatch(
+      /topUnderBand=\{bare && kind !== 'tabletLandscape' \? 18 : undefined\}/u,
+    );
     expect(appFrame).toMatch(
       /const bandUnderBareTabs =\s*framed && kind === 'tabletPortrait' && inEvent\?\.bare === true && bandDrawn;/u,
     );
     expect(appFrame).toMatch(/bandUnderBareTabs && styles\.bandUnderBareTabs,/u);
     expect(appFrame).toMatch(/bandUnderBareTabs: \{ paddingTop: tokens\.spaceXl \}/u);
+  });
+
+  it('starts the card 16 under the tabs upright and 18 under Assistant on its side (sc-225242)', () => {
+    expect(screen).toMatch(
+      /\.\.\.\(bare && kind === 'tabletPortrait' \? styles\.bareUpright : null\),\s*\}\}/u,
+    );
+    expect(screen).toMatch(/bareUpright: \{ paddingTop: tokens\.spaceXl \}/u);
+    expect(screen).toMatch(
+      /<Arrived style=\{styles\.bareStack\}>\s*\{kind === 'tabletLandscape' && <AssistantAtPaneTop \/>\}/u,
+    );
+    expect(screen).toMatch(/bareStack: \{ gap: 18 \}/u);
+  });
+
+  it('keeps Back to event 18 under the Offline band on that All dates upright (sc-225242)', () => {
+    expect(dates).toMatch(/topUnderBand=\{bare && upright \? 18 : undefined\}/u);
   });
 
   it('opens the sheet on a phone and upright and the panel beside the pane on its side', () => {
