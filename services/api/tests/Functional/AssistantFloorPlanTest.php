@@ -78,9 +78,7 @@ final class AssistantFloorPlanTest extends ApiTestCase
         $this->owner = $this->account('owner@ire.events');
         $this->organisation = self::service(OrganisationFounder::class)->found($this->owner, 'Ìrè Events', 'NG', 'Africa/Lagos');
         self::em()->flush();
-        $this->eventId = $this->newEvent();
-        $this->as($this->owner, 'POST', $this->plan(), ['roomName' => 'Main hall', 'widthCm' => 2000, 'lengthCm' => 1200]);
-        self::assertSame(201, $this->statusCode());
+        $this->eventId = $this->newEventWithARoom();
         $this->credit(100);
     }
 
@@ -468,6 +466,28 @@ final class AssistantFloorPlanTest extends ApiTestCase
     }
 
     #[Test]
+    public function erasingItsOrganisationEarlyTakesTheFileAtOnceAndLeavesAnotherOrganisations(): void
+    {
+        $erased = $this->organisation->getId();
+        $this->upload($this->photo());
+        $owner = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no owner');
+        $this->organisation = self::service(OrganisationFounder::class)->found($owner, 'Òwò Events', 'NG', 'Africa/Lagos');
+        self::em()->flush();
+        $this->eventId = $this->newEventWithARoom();
+        $this->upload($this->photo());
+        $files = self::em()->getRepository(FloorPlanUpload::class);
+        $gone = $files->findOneBy(['organisationId' => $erased])?->getObjectKey() ?? self::fail('no upload to erase');
+        $kept = $files->findOneBy(['organisationId' => $this->organisation->getId()])?->getObjectKey() ?? self::fail('no upload to keep');
+        $store = self::service(ObjectStore::class);
+        self::assertNotNull($store->uploadSize(UploadPurpose::FloorPlan, $gone));
+
+        self::service(InteractionEraser::class)->eraseForOrganisation($erased);
+
+        self::assertNull($store->uploadSize(UploadPurpose::FloorPlan, $gone));
+        self::assertNotNull($store->uploadSize(UploadPurpose::FloorPlan, $kept));
+    }
+
+    #[Test]
     public function anAcceptNamesItsOwnProposeCall(): void
     {
         $parts = $this->proposed($this->photo())['parts'];
@@ -698,6 +718,15 @@ final class AssistantFloorPlanTest extends ApiTestCase
         self::assertSame(201, $this->statusCode(), Json\encode($body));
 
         return Type\shape(['id' => Type\string()], true)->coerce($body['event'] ?? null)['id'];
+    }
+
+    private function newEventWithARoom(): string
+    {
+        $event = $this->newEvent();
+        $this->as($this->owner, 'POST', '/api/events/' . $event . '/seating-plan', ['roomName' => 'Main hall', 'widthCm' => 2000, 'lengthCm' => 1200]);
+        self::assertSame(201, $this->statusCode());
+
+        return $event;
     }
 
     private function plan(): string
