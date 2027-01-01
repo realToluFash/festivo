@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { device, scrollTo } from '../laidOutForTests.tsx';
@@ -10,6 +11,7 @@ import { ServiceNextDemo } from './ServiceNextDemo.tsx';
 
 const parts = vi.hoisted(() => () => import('../serviceForTests.tsx'));
 vi.mock('react-native', () => import('../laidOutForTests.tsx'));
+vi.mock('expo-router', async () => (await parts()).router);
 vi.mock('react-native-svg', async () => (await parts()).svg);
 vi.mock('react-native-safe-area-context', async () => (await parts()).safeArea);
 vi.mock('../../components/settingsShell.ts', async () => (await parts()).settingsShell);
@@ -20,6 +22,7 @@ vi.mock('../../components/intoView.ts', async () => (await parts()).intoView);
 vi.mock('../../components/Screen.tsx', async () => (await parts()).screen);
 vi.mock('../../components/screenReaderFocus.ts', async () => (await parts()).screenReaderFocus);
 vi.mock('../../components/ReadOut.tsx', async () => (await parts()).readOuts);
+vi.mock('../Behind.tsx', () => import('../behindForTests.tsx'));
 vi.mock('../layerHooks.ts', async () => (await parts()).layerHooks);
 vi.mock('../DemoScreen.tsx', async () => (await parts()).demoScreen);
 vi.mock('../../components/keyboardWatch.ts', () => ({ useKeysUp: () => false }));
@@ -72,6 +75,19 @@ it.each(['phone', 'landscape'] as const)(
     expect(find('next.asked.kunle')).toBeNull();
   },
 );
+
+it.each([
+  ['phone', 'closes'],
+  ['landscape', 'closes'],
+  ['portrait', 'leaves'],
+] as const)('has Escape close a question that covers what is under it, %s: %s', (layout, does) => {
+  draw(<ServiceNextDemo state="ask" language="en" />, layout);
+  there('next.ask.close');
+  act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
+  rest();
+
+  expect(find('next.ask.close') == null).toBe(does === 'closes');
+});
 
 it.each(['phone', 'portrait'] as const)(
   'keeps a late answer in sight however far down Next is, %s',

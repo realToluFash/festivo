@@ -290,12 +290,15 @@ export function Part({
 export function Guarded({
   name = null,
   changes,
+  shut = false,
   style,
   children,
 }: {
   /** The part of the list it is, which its moving guards too. */
   name?: string | null;
   changes: string | number;
+  /** Takes none at all. */
+  shut?: boolean;
   style?: StyleProp<ViewStyle>;
   children: ReactNode;
 }) {
@@ -309,7 +312,7 @@ export function Guarded({
     was.current = changes;
     guard.shut();
   }, [changes, guard]);
-  const allows = () => outer() && guard.allows();
+  const allows = () => !shut && outer() && guard.allows();
 
   return (
     <Allows.Provider value={allows}>

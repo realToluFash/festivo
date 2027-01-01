@@ -21,6 +21,7 @@ interface DrawnProps extends PropsWithChildren {
   onLayout?: (event: object) => void;
   onPress?: () => void;
   onScroll?: (event: object) => void;
+  onContentSizeChange?: (wide: number, tall: number) => void;
   contentContainerStyle?: unknown;
   contentOffset?: { y: number };
   disabled?: boolean;
@@ -33,6 +34,8 @@ interface DrawnProps extends PropsWithChildren {
   onPointerUp?: () => void;
   onTouchStart?: () => void;
   onTouchEnd?: () => void;
+  onFocus?: (event: object) => void;
+  scrollsToTop?: boolean;
 }
 
 /** react-native for a page's test, laid out in a column of boxes as Yoga would, so that what moves and what stays can be asked. A line of words is as tall as its line. */
@@ -121,6 +124,22 @@ HTMLElement.prototype.getBoundingClientRect = function rect(this: HTMLElement) {
   return { top, height, y: top, bottom: top + height, x: 0, left: 0, width: 353 } as DOMRect;
 };
 
+Object.assign(HTMLElement.prototype, {
+  measureLayout(
+    this: HTMLElement,
+    within: HTMLElement,
+    found: (x: number, y: number, wide: number, tall: number) => void,
+  ) {
+    found(0, topOf(this) - topOf(within), 353, tallOf(this));
+  },
+  measureInWindow(
+    this: HTMLElement,
+    found: (x: number, y: number, wide: number, tall: number) => void,
+  ) {
+    found(0, topOf(this), 353, tallOf(this));
+  },
+});
+
 const most = (frame: Element) =>
   Math.max(0, tallOf(frame.firstElementChild as HTMLElement) - tallOf(frame as HTMLElement));
 
@@ -173,6 +192,8 @@ const attributes = ({ style, ...props }: DrawnProps) => ({
   onPointerUp: props.onPointerUp,
   onTouchStart: props.onTouchStart,
   onTouchEnd: props.onTouchEnd,
+  onFocus: props.onFocus,
+  'data-to-top': props.scrollsToTop,
 });
 
 function useOwn({ ref, onLayout, style }: DrawnProps) {
@@ -218,7 +239,13 @@ export function Pressable(props: DrawnProps) {
   );
 }
 
-export function ScrollView({ ref, contentContainerStyle, children, ...props }: DrawnProps) {
+export function ScrollView({
+  ref,
+  contentContainerStyle,
+  onContentSizeChange: sized,
+  children,
+  ...props
+}: DrawnProps) {
   const own = useOwn(props);
   const { onScroll } = props;
   const from = props.contentOffset?.y ?? 0;
@@ -253,7 +280,17 @@ export function ScrollView({ ref, contentContainerStyle, children, ...props }: D
   return createElement(
     'div',
     { ...attributes(props), ref: own },
-    createElement(View, { style: contentContainerStyle }, children),
+    createElement(
+      View,
+      {
+        style: contentContainerStyle,
+        onLayout: (event: object) => {
+          const { nativeEvent } = event as { nativeEvent: { layout: { height: number } } };
+          sized?.(353, nativeEvent.layout.height);
+        },
+      },
+      children,
+    ),
   );
 }
 
@@ -340,6 +377,7 @@ export const BackHandler = { addEventListener: () => ({ remove: () => undefined 
 export const Dimensions = { get: () => device };
 export const Easing = { out: (one: unknown) => one, cubic: () => 0, bezier: () => () => 0 };
 export const Keyboard = {
+  isVisible: () => false,
   addListener: () => ({ remove: () => undefined }),
   dismiss: () => undefined,
 };
@@ -354,4 +392,5 @@ export const StyleSheet = {
   absoluteFill: { position: 'absolute' },
   hairlineWidth: 1,
 };
+export const TextInput = { State: { currentlyFocusedInput: () => null as unknown } };
 export const useWindowDimensions = () => ({ ...device });

@@ -5,6 +5,7 @@ import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
 import { heardOnly } from '../../components/heardOnly.ts';
 import { useShellLayout } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { hiddenBehind } from '../layerHooks.ts';
 import {
   AtFirstLine,
   Mark,
@@ -52,14 +53,33 @@ export function SectionHead({
   const mark = useMarkSize(16);
   const size = useIPad() ? 22 : 20;
   const landing = useLanding(`section.${section}`);
+  const stacked = useStacked();
+  const counted = count != null && (
+    <View
+      style={[styles.count, tileFill(colour)]}
+      {...(stacked ? hiddenBehind(true) : { ...heardOnly(), accessibilityLabel: said })}
+    >
+      <Words
+        size={15}
+        line={1.2}
+        weight="bold"
+        figures
+        ink={tokens.colorInkOnDark}
+        importantForAccessibility="no"
+      >
+        {count}
+      </Words>
+    </View>
+  );
 
   return (
-    <View style={styles.section}>
-      <Beside words={size} line={1.25} mark={side}>
+    <View style={[styles.section, stacked && styles.sectionStacked]}>
+      <View style={styles.marks}>
         <View style={[styles.tile, { width: side, height: side }, tileFill(colour)]}>
           <Mark name={glyph} size={mark} ink={tokens.colorInkOnDark} weight={2.2} />
         </View>
-      </Beside>
+        {stacked && counted}
+      </View>
       <Words
         ref={landing}
         size={size}
@@ -67,24 +87,12 @@ export function SectionHead({
         weight="bold"
         accessible
         accessibilityRole="header"
-        style={styles.grow}
+        {...(stacked && count != null && { accessibilityLabel: `${title}, ${said}` })}
+        style={!stacked && styles.grow}
       >
         {title}
       </Words>
-      {count != null && (
-        <View style={[styles.count, tileFill(colour)]} {...heardOnly()} accessibilityLabel={said}>
-          <Words
-            size={15}
-            line={1.2}
-            weight="bold"
-            figures
-            ink={tokens.colorInkOnDark}
-            importantForAccessibility="no"
-          >
-            {count}
-          </Words>
-        </View>
-      )}
+      {!stacked && counted}
     </View>
   );
 }
@@ -442,6 +450,8 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingHorizontal: 4,
   },
+  sectionStacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 6 },
+  marks: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   tile: { flexShrink: 0, alignItems: 'center', justifyContent: 'center', borderRadius: 9 },
   count: {
     minWidth: 34,

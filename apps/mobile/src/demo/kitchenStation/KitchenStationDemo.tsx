@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { moveThenSay, readOut } from '../../components/ReadOut.tsx';
 import { moveFocusBack } from '../../components/screenReaderFocus.ts';
@@ -8,8 +8,8 @@ import type { StationTray } from '../../kit/kitchenStation.ts';
 import { dueToPrint, printable, sent, switchedOn, tried } from '../../kit/passPrinting.ts';
 import { trayArrivals } from '../../kit/trayArrivals.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { Behind } from '../Behind.tsx';
 import { goBack } from '../DemoScreen.tsx';
-import { hiddenBehind } from '../layerHooks.ts';
 import { Words } from '../overviewStages/StageMarks.tsx';
 import { StageToast } from '../overviewStages/StageToast.tsx';
 import { Pressable } from '../pressedRow.tsx';
@@ -17,6 +17,7 @@ import { Landing } from '../serviceNext/NextKit.tsx';
 import type { ListHandle } from '../serviceNext/NextList.tsx';
 import { spoken } from '../serviceNext/nextWords.ts';
 import { places } from '../serviceNext/places.ts';
+import { useLayerBack } from '../useLayerBack.ts';
 import { useCoverStatusBar } from '../Welcome.tsx';
 import { SpeechProvider, useSpeech } from '../writeToGuests/WriteSpeech.tsx';
 import type { Language } from '../writeToGuests/writeWords.ts';
@@ -201,6 +202,7 @@ function Disher({ state }: { state: StateKey }) {
   const open = (which: Sheet) => {
     opener.current = `tool.${which}`;
     setRefusal(null);
+    setTold(null);
     setSheet(which);
   };
   const close = () => {
@@ -304,20 +306,7 @@ function Disher({ state }: { state: StateKey }) {
   };
 
   const covered = sheet != null || now.question != null;
-  const closes = useRef<() => void>(close);
-  useEffect(() => {
-    closes.current = now.question != null ? acts.keepDish : close;
-  });
-  useEffect(() => {
-    if (!covered) return;
-    const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      closes.current();
-
-      return true;
-    });
-
-    return () => back.remove();
-  }, [covered]);
+  useLayerBack(covered, now.question != null ? acts.keepDish : close);
 
   // A dish run out elsewhere takes its open times with it, and a screen reader that was on them goes to what says so; from anywhere else it stays where it is.
   const took = Object.entries(now.notes).find(([, note]) => note?.kind === 'ranOut')?.[0] ?? null;
@@ -345,9 +334,9 @@ function Disher({ state }: { state: StateKey }) {
   return (
     <Landing.Provider value={place.refOf}>
       <View style={styles.whole}>
-        <View style={styles.whole} {...hiddenBehind(covered)}>
+        <Behind style={styles.whole} covered={covered}>
           <StationPage
-            {...{ now, view, reading, worked, acts, asks, jumps, list, dishes }}
+            {...{ now, view, reading, worked, acts, covered, asks, jumps, list, dishes }}
             startAt={start.startAt}
             control={
               world != null && (
@@ -375,7 +364,7 @@ function Disher({ state }: { state: StateKey }) {
               )
             }
           />
-        </View>
+        </Behind>
         {sheet === 'stations' && <StationsSheet {...{ now, acts }} />}
         {sheet === 'tickets' && <TicketsSheet {...{ now, acts, here }} />}
         {sheet === 'printing' && <PrintingSheet {...{ now, acts, refusal }} />}
