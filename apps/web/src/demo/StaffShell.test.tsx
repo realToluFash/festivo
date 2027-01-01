@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 import { atPhoneWidth, atWideWidth } from '../test-widths.ts';
+import { RW } from './roster.ts';
 
 const tested = config();
 
@@ -23,17 +24,21 @@ async function open(path: string, title: string | RegExp = 'Staff'): Promise<voi
 }
 
 describe('the Staff page’s Assistant (sc-213934 #221015)', () => {
-  it.each(['roster', 'roster?state=staffErased', 'jobs', 'stations?state=populated', 'hours'])(
-    'ends the crumb row of %s with Assistant, closed, then the bell',
-    async (path) => {
-      await open(path);
-      const button = screen.getByRole('button', { name: 'Assistant' });
-      expect(button.getAttribute('aria-expanded')).toBe('false');
-      expect(button.closest('.ev-crumb-row')).not.toBeNull();
-      expect(button.nextElementSibling?.classList.contains('desk-bell')).toBe(true);
-      expect(screen.queryByRole('complementary', { name: 'Assistant' })).toBeNull();
-    },
-  );
+  it.each([
+    ['roster', 'Staff'],
+    ['roster?state=staffErased', 'Staff'],
+    ['roster/paste', RW.paste],
+    ['jobs', 'Staff'],
+    ['stations?state=populated', 'Staff'],
+    ['hours', 'Staff'],
+  ])('ends the crumb row of %s with Assistant, closed, then the bell', async (path, title) => {
+    await open(path, title);
+    const button = screen.getByRole('button', { name: 'Assistant' });
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(button.closest('.ev-crumb-row')).not.toBeNull();
+    expect(button.nextElementSibling?.classList.contains('desk-bell')).toBe(true);
+    expect(screen.queryByRole('complementary', { name: 'Assistant' })).toBeNull();
+  });
 
   it('opens the panel on Staff and closes it again', async () => {
     await open('stations?state=noFloorLead');
