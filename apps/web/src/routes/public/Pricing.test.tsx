@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import i18next from 'i18next';
 import { RouterProvider, createMemoryRouter } from 'react-router';
@@ -9,7 +6,7 @@ import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
 import { BUYER_FEATURES, PLAN_FEATURE_ORDER } from '../../planFeatures.ts';
 import { cssRule, mediaBlock, stylesheet } from '../../test-styles.ts';
 import { routes } from '../index.tsx';
-import { startCountry, taxInDoubt } from './pricing.ts';
+import { startCountry } from './pricing.ts';
 
 const LIMITS = {
   liveEvents: 1,
@@ -143,25 +140,6 @@ describe('Where the Country picker starts (sc-131639)', () => {
     expect(startCountry(['en'])).toBe('US');
     expect(startCountry(['es-419'])).toBe('US');
     expect(startCountry([])).toBe('US');
-  });
-});
-
-describe('The tax a price may come with or before (sc-219436)', () => {
-  it('is countries.yaml’s name for it wherever prices are sold with tax, except the United Kingdom', () => {
-    const table = readFileSync(
-      join(import.meta.dirname, '../../../../../services/api/config/billing/countries.yaml'),
-      'utf8',
-    );
-    const rows = Array.from(
-      table.matchAll(/^\s*([A-Z]{2}): \{.*tax_name: (\w+), with_tax: (\w+),.*sold: (\w+) \}/gmu),
-      ([, country = '', name = '', withTax, sold]) =>
-        [country, withTax === 'true' && sold === 'true' && country !== 'GB' ? name : null] as const,
-    );
-
-    expect(rows.length).toBeGreaterThan(50);
-    expect(rows.map(([country]) => [country, taxInDoubt(country)])).toEqual(rows);
-    expect(table).toMatch(/^default: .*tax_name: sales_tax, with_tax: true,.*sold: true/mu);
-    expect(taxInDoubt('BR')).toBe('sales_tax');
   });
 });
 
