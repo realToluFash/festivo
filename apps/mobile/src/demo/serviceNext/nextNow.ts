@@ -542,7 +542,7 @@ export function undo(now: Now): Now {
     gone: now.gone + 1,
     refused: null,
     failed: false,
-    servedAt: null,
+    servedAt: line.done.kind === 'choice' ? now.servedAt : null,
     down: line.done.kind === 'takeToTable' ? null : now.down,
   };
 

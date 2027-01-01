@@ -21,6 +21,7 @@ import {
   type Now,
   allServed,
   answer,
+  askKey,
   bringAfter,
   carryOn,
   check,
@@ -105,7 +106,8 @@ interface Heard {
 function Waiter({ state }: { state: StateKey }) {
   useCoverStatusBar('dark', false);
   const speech = useSpeech();
-  const phone = useShellLayout() === 'phone';
+  const layout = useShellLayout();
+  const phone = layout === 'phone';
   const [run, setRun] = useState(() => startOf(state));
   const [told, setTold] = useState<string | null>(null);
   const [heard, setHeard] = useState<Heard | null>(null);
@@ -203,9 +205,9 @@ function Waiter({ state }: { state: StateKey }) {
     decline: () => press(declineRequest, { on: 'decline' }),
     openAsk: (ask) => {
       // Upright the question closes where it was opened; beside the list it stays.
-      if (now.ask == null || now.ask.table !== ask.table.key)
+      if (now.ask == null || now.ask.key !== askKey(ask))
         press((was) => openAsk(was, ask), { on: 'openAsk' });
-      else if (phone === false) acts.closeAsk();
+      else if (layout === 'portrait') acts.closeAsk();
     },
     closeAsk: () => press(closeAsk, { on: 'closeAsk' }),
     answer: (guest, choice) => press((was) => answer(was, guest, choice), { on: 'answer', guest }),

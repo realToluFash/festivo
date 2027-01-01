@@ -30,6 +30,7 @@ import {
   NothingToServe,
   Opening,
   PageHead,
+  ToldNotice,
   TopLine,
 } from './NextHead.tsx';
 import { INK2, useLanding } from './NextKit.tsx';
@@ -180,6 +181,7 @@ export function NextPage({ now, reading, lost, moved, acts, control, list }: Pag
       titleRef={title}
     />
   );
+  const told = read && <ToldNotice {...{ now, floor }} />;
   const notices = read && <HeadNotices {...{ now, view, floor, lost, acts }} moved={moved} />;
   const instead =
     reading === 'opening' ? (
@@ -191,6 +193,7 @@ export function NextPage({ now, reading, lost, moved, acts, control, list }: Pag
     ) : (
       !view.onSection && <NoSection lead={floor.floorLead ?? null} />
     );
+  // What the Undo line stands over, and is left to when it goes.
   const zone = (children: ReactNode) => (
     <PressZone stands={now.gone} moved={(pageY) => pageY >= above} style={styles.cards}>
       {children}
@@ -249,16 +252,14 @@ export function NextPage({ now, reading, lost, moved, acts, control, list }: Pag
             content={styles.listRoom}
             testID="next.list"
           >
-            {zone(
-              <>
-                {head}
-                {view.tray == null && notices}
-                {instead}
-                {read && tray(has.offer)}
-                {read && has.work}
-                {read && has.kitchen}
-              </>,
-            )}
+            <View style={styles.cards}>
+              {head}
+              {view.tray == null && notices}
+              {instead}
+              {read && tray(has.offer)}
+              {read && has.work}
+              {read && has.kitchen}
+            </View>
           </NextList>
           <View style={styles.trayPane}>
             <View style={styles.grow} {...hiddenBehind(ask != null)}>
@@ -270,6 +271,7 @@ export function NextPage({ now, reading, lost, moved, acts, control, list }: Pag
               >
                 {zone(
                   <>
+                    {told}
                     {view.tray != null && notices}
                     {tray(read && inHand)}
                     {empty && has.nothing && <NothingToServe />}
@@ -291,9 +293,13 @@ export function NextPage({ now, reading, lost, moved, acts, control, list }: Pag
                   content={styles.askRoom}
                   testID="next.askPane"
                 >
-                  <AskHead {...{ now, ask, acts }} within={false} />
-                  <AskIntro />
-                  <AskGuests {...{ now, ask, acts }} />
+                  {zone(
+                    <>
+                      <AskHead {...{ now, ask, acts }} within={false} />
+                      <AskIntro />
+                      <AskGuests {...{ now, ask, acts }} />
+                    </>,
+                  )}
                 </NextList>
               </PressZone>
             )}
@@ -319,6 +325,7 @@ export function NextPage({ now, reading, lost, moved, acts, control, list }: Pag
           {zone(
             <>
               {head}
+              {told}
               {notices}
               {instead}
               {read && tray(has.tray === false ? has.offer : has.tray)}
@@ -344,19 +351,22 @@ export function NextPage({ now, reading, lost, moved, acts, control, list }: Pag
             content={styles.phoneRoom}
             testID="next.askPage"
           >
-            <View style={styles.cards}>
-              <PageHead
-                title={t('service.ask.openTitle', {
-                  table: floor.courses[0]?.tables.find((one) => one.key === ask.table)?.name ?? '',
-                })}
-                line={t('service.ask.ranOut', { item: askedItem(ask) })}
-                now={now}
-                upright={false}
-                titleRef={asking}
-              />
-              <AskIntro />
-              <AskGuests {...{ now, ask, acts }} />
-            </View>
+            {zone(
+              <>
+                <PageHead
+                  title={t('service.ask.openTitle', {
+                    table:
+                      floor.courses[0]?.tables.find((one) => one.key === ask.table)?.name ?? '',
+                  })}
+                  line={t('service.ask.ranOut', { item: askedItem(ask) })}
+                  now={now}
+                  upright={false}
+                  titleRef={asking}
+                />
+                <AskIntro />
+                <AskGuests {...{ now, ask, acts }} />
+              </>,
+            )}
           </NextList>
         </PressZone>
       )}
@@ -385,7 +395,7 @@ const styles = StyleSheet.create({
   listRoom: { paddingTop: 4, paddingHorizontal: 24 },
   trayPane: { flex: 1, minWidth: 0 },
   trayRoom: { paddingTop: 12, paddingHorizontal: 28 },
-  askRoom: { gap: 16, paddingTop: 4, paddingHorizontal: 28 },
+  askRoom: { paddingTop: 4, paddingHorizontal: 28 },
   noTray: { padding: 4 },
   undo: { position: 'absolute' },
   undoPhone: { left: 12, right: 12 },

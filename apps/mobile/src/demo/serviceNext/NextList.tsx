@@ -27,7 +27,7 @@ import { bringIntoView } from '../../components/intoView.ts';
 import { useWindowOrigin } from '../../components/Screen.tsx';
 import { useScreenReaderOn } from '../../components/screenReaderFocus.ts';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
-import { type Sight, sightOf } from './nextEdges.ts';
+import { type Sight, linesStay, sightOf } from './nextEdges.ts';
 
 export const KEPT_GAP = 8;
 const CARD_ROUND = 20;
@@ -198,7 +198,7 @@ export function GrowsUp({
   );
 }
 
-/** A card whose first lines stay at the list's edge until the whole of it has gone, and whose buttons are there whole or not at all. */
+/** A card whose first lines stay at the list's edge until the whole of it has gone, where its buttons have room under them, and whose buttons are there whole or not at all. */
 export function KeptCard({
   head,
   decisions,
@@ -218,17 +218,21 @@ export function KeptCard({
   const [lines, setLines] = useState(0);
   const [row, setRow] = useState({ top: 0, tall: 0 });
   const [sight, setSight] = useState<Sight>('whole');
+  const [stay, setStay] = useState(true);
   const laid = useRef({ card, lines, row });
   useLayoutEffect(() => {
     laid.current = { card, lines, row };
     const look = () => {
-      if (list != null) setSight(sightOf({ ...laid.current, ...list.at(), gap: KEPT_GAP }));
+      if (list == null) return;
+      const at = { ...laid.current, ...list.at(), gap: KEPT_GAP };
+      setSight(sightOf(at));
+      setStay(linesStay(at));
     };
     look();
 
     return list?.watch(look);
   }, [list, card, lines, row]);
-  const keeps = !reader && lines > 0 && card.tall > lines;
+  const keeps = !reader && stay && lines > 0 && card.tall > lines;
   const edge = card.top - KEPT_GAP;
   const most = Math.max(1, card.tall - lines);
   const shift =

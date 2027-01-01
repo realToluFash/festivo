@@ -214,6 +214,14 @@ describe('after the last plate', () => {
     expect(floorNow(back).requests).toEqual(floorNow(after).requests);
   });
 
+  it('gives both rows back when a choice among them is taken back', () => {
+    const waiting = (now: Now) => stillWaiting(now).map((row) => row.guest.id);
+    const chosen = choose(state('after'), plateOf('tobi'), 'whatsReadyNow');
+    expect(waiting(chosen)).toEqual(['aisha']);
+
+    expect(waiting(undo(chosen))).toEqual(['aisha', 'tobi']);
+  });
+
   it('keeps what was done since when an earlier step is taken back', () => {
     const taken = takeRequest(state('after'), WATER.id);
     const back = undo(taken);

@@ -18,6 +18,9 @@ import { gets } from './nextGets.ts';
 import { type Now, keptOnRunOut } from './nextNow.ts';
 import { hourOf, seatOf, spoken, storyWords } from './nextWords.ts';
 
+const tableName = (floor: FloorRead, key: string) =>
+  floor.courses[0]?.tables.find((one) => one.key === key)?.name ?? '';
+
 /** The way back, and beside it the demo's own control. */
 export function TopLine({
   back,
@@ -125,6 +128,27 @@ export function PageHead({
   );
 }
 
+/** What the guest is getting where the floor lead chose before the waiter's last answer. */
+export function ToldNotice({ now, floor }: { now: Now; floor: FloorRead }) {
+  const speech = useSpeech();
+  const landing = useLanding('told');
+  const { told } = now;
+  if (told == null) return null;
+  const table = tableName(floor, told.table);
+
+  return (
+    <View ref={landing} collapsable={false}>
+      <NoticeCard
+        look="ruby"
+        title={speech.t('service.next.requestSeat', { table, seat: told.seat })}
+        aloud={storyWords(speech).seatSaid(table, String(told.seat))}
+        line={gets(speech, told)}
+        testID="next.told"
+      />
+    </View>
+  );
+}
+
 /** What has changed on the floor since the waiter last looked, over everything to do. */
 export function HeadNotices({
   now,
@@ -143,32 +167,18 @@ export function HeadNotices({
 }) {
   const speech = useSpeech();
   const { t } = speech;
-  const landing = useLanding('told');
   const waiting = keptOnRunOut(now);
-  const table = (key: string) =>
-    floor.courses[0]?.tables.find((one) => one.key === key)?.name ?? '';
 
   return (
     <>
       {moved != null && (
         <MovedStrip
-          words={t('service.queue.told', { name: floor.floorLead ?? '', table: table(moved) })}
+          words={t('service.queue.told', {
+            name: floor.floorLead ?? '',
+            table: tableName(floor, moved),
+          })}
           onClose={acts.closeMoved}
         />
-      )}
-      {now.told != null && (
-        <View ref={landing} collapsable={false}>
-          <NoticeCard
-            look="ruby"
-            title={t('service.next.requestSeat', {
-              table: table(now.told.table),
-              seat: now.told.seat,
-            })}
-            aloud={storyWords(speech).seatSaid(table(now.told.table), String(now.told.seat))}
-            line={gets(speech, now.told)}
-            testID="next.told"
-          />
-        </View>
       )}
       {lost != null && (
         <NoticeCard
