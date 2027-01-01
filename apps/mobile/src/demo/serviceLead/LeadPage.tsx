@@ -256,7 +256,7 @@ function Head({
         {reads.event}
       </Words>
       {reading === 'read' && (
-        <KeptRoom as={now.offlineSince ?? ''} style={styles.fresh}>
+        <KeptRoom style={styles.fresh}>
           {reads.room.phase === 'notStarted' && online ? (
             <NotStarted />
           ) : (
