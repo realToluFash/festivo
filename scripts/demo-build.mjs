@@ -1,0 +1,234 @@
+#!/usr/bin/env node
+import { execFileSync, spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  rmdirSync,
+  writeFileSync,
+} from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const USAGE = `node scripts/demo-build.mjs serve main | <pull request> | <commit>
+node scripts/demo-build.mjs status | stop
+
+Serves the app's and the web's design demos from one exact commit, in .demo-build/ beside
+the checkout, which stays where it is. Nothing it serves can reach an API.`;
+
+export const PORTS = { app: 8481, web: 5473 };
+const KEPT = new Set(['node_modules', '.serve']);
+/** Nothing listens on the discard port, so no demo can touch a stack that is up on this machine. */
+const NO_API = 'http://localhost:9';
+const START_MS = 90_000;
+const BUNDLE_MS = 300_000;
+const STOP_MS = 5_000;
+
+export class Refused extends Error {}
+
+export function asked(text) {
+  if (text === 'main') return { kind: 'main' };
+  const pull = /^#?(\d{1,6})$/.exec(text ?? '');
+  if (pull) return { kind: 'pull', number: Number(pull[1]) };
+  if (/^[0-9a-f]{7,40}$/.test(text ?? '')) return { kind: 'commit', sha: text };
+  throw new Refused('serve what? main, a pull request number or a commit');
+}
+
+/** Empties the last build but keeps its packages, which are the slow part. */
+export function emptied(folder) {
+  if (!existsSync(folder)) return;
+  for (const entry of readdirSync(folder, { withFileTypes: true })) {
+    const path = join(folder, entry.name);
+    if (KEPT.has(entry.name)) continue;
+    if (!entry.isDirectory()) {
+      rmSync(path);
+      continue;
+    }
+    emptied(path);
+    if (!readdirSync(path).length) rmdirSync(path);
+  }
+}
+
+const lockOf = (build) =>
+  createHash('sha256')
+    .update(readFileSync(join(build, 'package-lock.json')))
+    .digest('hex');
+
+export function needsPackages(build) {
+  const stamp = join(build, 'node_modules', '.demo-lock');
+  return !existsSync(stamp) || readFileSync(stamp, 'utf8') !== lockOf(build);
+}
+
+export function withoutApi(config) {
+  return { ...config, apiBaseUrl: NO_API, mercureUrl: '', google: null, apple: null };
+}
+
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+
+async function answers(url, ms, what, log) {
+  const until = Date.now() + ms;
+  while (Date.now() < until) {
+    const answer = await fetch(url, { signal: AbortSignal.timeout(2_000) }).catch(() => null);
+    if (answer?.ok) return answer;
+    await wait(500);
+  }
+  throw new Refused(`${what} did not start; the end of ${log}:\n${tail(log)}`);
+}
+
+const tail = (log) => readFileSync(log, 'utf8').trim().split('\n').slice(-15).join('\n');
+
+const alive = (pid) => {
+  try {
+    process.kill(-pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+function stateOf(build) {
+  const file = join(build, '.serve', 'state.json');
+  return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;
+}
+
+export async function stop(build) {
+  const state = stateOf(build);
+  if (!state) return false;
+  const running = state.pids.filter(alive);
+  for (const pid of running) process.kill(-pid, 'SIGTERM');
+  for (const until = Date.now() + STOP_MS; running.some(alive) && Date.now() < until;)
+    await wait(100);
+  for (const pid of running.filter(alive)) process.kill(-pid, 'SIGKILL');
+  rmSync(join(build, '.serve', 'state.json'));
+  return running.length > 0;
+}
+
+async function free(port) {
+  const taken = await fetch(`http://localhost:${port}/`, { signal: AbortSignal.timeout(1_000) })
+    .then(() => true)
+    .catch((error) => error.name === 'TimeoutError');
+  if (taken) throw new Refused(`something this script did not start is on port ${port}`);
+}
+
+function started(build, name, folder, args, env) {
+  const log = join(build, '.serve', `${name}.log`);
+  const out = openSync(log, 'w');
+  const child = spawn(join(build, 'node_modules', '.bin', args[0]), args.slice(1), {
+    cwd: join(build, folder),
+    env: { ...process.env, ...env },
+    stdio: ['ignore', out, out],
+    detached: true,
+  });
+  closeSync(out);
+  child.unref();
+  return { pid: child.pid, log };
+}
+
+export async function serve(root, text) {
+  const what = asked(text);
+  const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
+  const build = join(root, '.demo-build');
+  await stop(build);
+  await Promise.all(Object.values(PORTS).map(free));
+  git('fetch', '--quiet', 'origin', what.kind === 'pull' ? `pull/${what.number}/head` : 'main');
+  const sha = git(
+    'rev-parse',
+    '--verify',
+    `${{ main: 'origin/main', pull: 'FETCH_HEAD', commit: what.sha }[what.kind]}^{commit}`,
+  );
+  mkdirSync(join(build, '.serve'), { recursive: true });
+  emptied(build);
+  const archive = join(build, '.serve', 'build.tar');
+  git('archive', '--output', archive, sha);
+  execFileSync('tar', ['-xf', archive, '-C', build]);
+  rmSync(archive);
+  if (needsPackages(build)) {
+    console.log('Installing the packages this commit asks for…');
+    const cache = process.env.SQ_RUN_DIR && {
+      npm_config_cache: join(process.env.SQ_RUN_DIR, 'npm'),
+    };
+    execFileSync('npm', ['ci', '--no-audit', '--no-fund', '--loglevel=error'], {
+      cwd: build,
+      stdio: 'inherit',
+      env: { ...process.env, ...cache },
+    });
+    writeFileSync(join(build, 'node_modules', '.demo-lock'), lockOf(build));
+  }
+  const config = join(build, 'apps/web/public/config.json');
+  writeFileSync(config, JSON.stringify(withoutApi(JSON.parse(readFileSync(config, 'utf8')))));
+
+  const web = started(build, 'web', 'apps/web', [
+    'vite',
+    '--host',
+    '127.0.0.1',
+    '--port',
+    String(PORTS.web),
+    '--strictPort',
+  ]);
+  const app = started(
+    build,
+    'app',
+    'apps/mobile',
+    ['expo', 'start', '--go', '--localhost', '--port', String(PORTS.app)],
+    {
+      CI: '1',
+      EXPO_NO_TELEMETRY: '1',
+      EXPO_PUBLIC_ENVIRONMENT: 'qa',
+      EXPO_PUBLIC_API_URL: NO_API,
+    },
+  );
+  const state = { sha, asked: text, pids: [web.pid, app.pid], since: new Date().toISOString() };
+  writeFileSync(join(build, '.serve', 'state.json'), JSON.stringify(state));
+  await Promise.all([
+    answers(`http://127.0.0.1:${PORTS.web}/`, START_MS, 'the web demo', web.log),
+    answers(`http://127.0.0.1:${PORTS.app}/status`, START_MS, 'the app demo', app.log),
+  ]);
+  console.log('Bundling the app, so the simulator does not wait for it…');
+  const manifest = await fetch(`http://127.0.0.1:${PORTS.app}/`, {
+    headers: { 'expo-platform': 'ios', accept: 'application/expo+json,application/json' },
+  }).then((answer) => answer.json());
+  const bundle = await fetch(manifest.launchAsset.url, { signal: AbortSignal.timeout(BUNDLE_MS) });
+  if (!bundle.ok)
+    throw new Refused(`the app does not bundle:\n${(await bundle.text()).slice(0, 800)}`);
+  await bundle.arrayBuffer();
+  return state;
+}
+
+const shown = (state) => `Serving ${state.sha} (${state.asked}) since ${state.since}
+  web  http://localhost:${PORTS.web}/demo
+  app  exp://127.0.0.1:${PORTS.app}/--/demo
+
+On a booted simulator: xcrun simctl openurl <udid> "exp://127.0.0.1:${PORTS.app}/--/demo/<route>"`;
+
+async function main([command, text]) {
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+  const build = join(root, '.demo-build');
+  if (command === 'serve') {
+    try {
+      return console.log(shown(await serve(root, text)));
+    } catch (error) {
+      await stop(build);
+      throw error;
+    }
+  }
+  if (command === 'stop')
+    return console.log((await stop(build)) ? 'Stopped.' : 'Nothing was being served.');
+  if (command === 'status') {
+    const state = stateOf(build);
+    return console.log(state?.pids.every(alive) ? shown(state) : 'Nothing is being served.');
+  }
+  console.log(USAGE);
+  process.exitCode = command === undefined || command === '--help' ? 0 : 2;
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main(process.argv.slice(2)).catch((error) => {
+    console.error(error instanceof Refused ? `error: ${error.message}` : error);
+    process.exitCode = 1;
+  });
+}
