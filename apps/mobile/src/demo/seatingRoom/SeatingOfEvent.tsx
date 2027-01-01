@@ -52,7 +52,7 @@ export function SeatingOfEvent({ id, children }: { id: string; children: ReactNo
     [id],
   );
 
-  if (floor == null) return <StageDestination to="seating" />;
+  if (floor == null) return <StageDestination to="seating" event={id} />;
   const page = (
     <Within key={times} seen={seen} floor={floor} keep={keep}>
       {children}
