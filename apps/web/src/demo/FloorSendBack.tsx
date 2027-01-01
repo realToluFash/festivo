@@ -17,6 +17,7 @@ import {
   servedAt,
 } from './floorSendBack.ts';
 import '../routes/public/floor.css';
+import './floorSendBack.css';
 
 interface Sent {
   table: string;
@@ -99,7 +100,7 @@ function FloorAt({ state }: { state: FloorState }) {
   );
 
   return (
-    <main id="content" className="flr">
+    <main id="content" className="flr fsb">
       <p className="visually-hidden" role="status">
         {said}
       </p>

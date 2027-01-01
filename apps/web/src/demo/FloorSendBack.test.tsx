@@ -74,6 +74,23 @@ describe('Floor stays put while Send back is open (sc-216357)', () => {
     expect(screen.queryByText('Sent back · Wrong dish · Goat curry')).toBeNull();
   });
 
+  it('chooses one reason at a time, and Allergy concern from its hint', SLOW, async () => {
+    await openTable();
+    pressSendBack();
+    const sheet = within(screen.getByRole('dialog'));
+    const chosen = () =>
+      sheet
+        .getAllByRole<HTMLInputElement>('radio')
+        .filter((radio) => radio.checked)
+        .map((radio) => radio.closest('label')?.querySelector('.flr-strong')?.textContent);
+
+    expect(chosen()).toEqual([]);
+    fireEvent.click(sheet.getByText('Dropped'));
+    expect(chosen()).toEqual(['Dropped']);
+    fireEvent.click(sheet.getByText('Also alerts the floor lead, Ngozi Eze.'));
+    expect(chosen()).toEqual(['Allergy concern']);
+  });
+
   it('opens on the sheet from its own link', SLOW, async () => {
     openFloor('sendBack');
 
