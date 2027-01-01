@@ -260,7 +260,7 @@ function edited(guest: GuestDetails, draft: GuestDraft): GuestDetails {
 
       return {
         id: `${guest.id}.edit.${one.key}`,
-        state: guest.invitation == null ? ('notYetInvited' as const) : ('noReply' as const),
+        state: guest.invitation == null ? ('notYetInvited' as const) : ('held' as const),
         coming: true,
         ...was,
         namedByGuest: was?.fullName === name && was.namedByGuest,
