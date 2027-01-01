@@ -3479,10 +3479,7 @@ function Asking() {
       />
     );
   }
-  const n = doomed.reduce(
-    (sum, item) => sum + item.chairs.filter((chair) => chair.state === 'taken').length,
-    0,
-  );
+  const n = seatedOf(doomed);
   const name = doomed.map((item) => item.name);
   const title = say(SW.deleteNamed, { name: listed(name) });
 

@@ -315,6 +315,7 @@ const draw = (
   notices: ComponentProps<typeof GuestListPage>['within']['notices'] = null,
   guests: typeof SORTED | null = null,
   choice: Choice | null = null,
+  contactsNote?: string,
 ) => {
   const start = startOf(state, layout);
   shell.layout = layout;
@@ -325,6 +326,7 @@ const draw = (
           start: { ...start, at: at ?? start.at, choice: choice ?? start.choice },
           guests: guests ?? (start.empty ? [] : SORTED),
           ways: {},
+          contactsNote,
           language,
           notices,
         }}
@@ -705,6 +707,14 @@ describe('a list with nobody on it yet, under a phone’s tab bar (sc-217228)', 
         const [one] = all(`demo.guestList.${step}`);
         expect(card && one?.compareDocumentPosition(card)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
       }
+    });
+
+    it('says what it is given of contacts in place of its own note', () => {
+      const NOTE = 'demo.guestList.empty.note';
+      draw('empty', layout);
+      expect(says(NOTE)).toEqual([listWords('en').WORDS.emptyNote]);
+      draw('empty', layout, 'en', null, null, null, null, 'Reads them all.');
+      expect(says(NOTE)).toEqual(['Reads them all.']);
     });
 
     it('is not shown for a search or a filter that finds none of its guests', () => {

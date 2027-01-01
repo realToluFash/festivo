@@ -19,7 +19,7 @@ import {
   worldIn,
 } from './seatListSample.ts';
 import { LIST_SEATING_KEYS, LIST_STATES } from './seatListStates.ts';
-import type { Plan } from './seating.ts';
+import { type Plan, planSummary } from './seating.ts';
 import type { Ui } from './seatingSeed.ts';
 
 const wedding = (): Ui => listStart('box', null).ui;
@@ -202,5 +202,11 @@ describe('the states', () => {
     expect(said('fromListUndone')).toBe('Undone. 13 people are back where they were.');
     expect(said('fromListExampleSeated')).toBe('Seated 4 guests at 2 tables. 2 lines left out.');
     expect(said('fromListHeadingOutSeated')).toBe('Seated 3 guests at 1 table. 3 lines left out.');
+  });
+
+  it('counts a held companion as coming and seated in the header (sc-103)', () => {
+    const { plan, tray } = listSeedOf('fromListExampleSeated');
+
+    expect(planSummary(plan, tray)).toEqual({ tables: 2, seated: 4, coming: 6, free: 12 });
   });
 });
