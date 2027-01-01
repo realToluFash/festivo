@@ -162,7 +162,7 @@ export function TypedBox({ children }: { children: ReactNode }) {
   return (
     <View
       ref={box}
-      onLayout={watch.onLayout}
+      {...watch}
       onFocus={(event) => {
         if (!alone) return;
         event.stopPropagation();
