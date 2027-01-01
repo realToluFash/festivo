@@ -74,6 +74,12 @@ export const useShowsOverKeys = () => useContext(Shows);
 
 const List = createContext<Moving | null>(null);
 
+/** How much of the list's top a notice that stays there has, and how it says so. */
+const Above = createContext<{ above: number; setAbove: (above: number) => void }>({
+  above: 0,
+  setAbove: () => undefined,
+});
+
 export function NextList({
   foot,
   style,
@@ -94,6 +100,8 @@ export function NextList({
   const scroll = useRef<ScrollViewInstance>(null);
   const [y] = useState(() => new Animated.Value(from));
   const [moving] = useState(() => watched(from));
+  const [above, setAbove] = useState(0);
+  const top = useMemo(() => ({ above, setAbove }), [above]);
   const origin = useWindowOrigin();
   const list = useMemo<Moving>(
     () => ({
@@ -160,7 +168,7 @@ export function NextList({
         onLayout={({ nativeEvent }) => moving.told({ tall: nativeEvent.layout.height })}
         testID={testID}
       >
-        {children}
+        <Above.Provider value={top}>{children}</Above.Provider>
       </Animated.ScrollView>
     </List.Provider>
   );
@@ -198,6 +206,43 @@ export function GrowsUp({
   );
 }
 
+/** A notice that stays at the list's top edge however far down the list is, with what follows it going under. */
+export function StaysAtTop({ children, testID }: { children: ReactNode; testID: string }) {
+  const list = useContext(List);
+  const { setAbove } = useContext(Above);
+  const own = useRef<ViewInstance>(null);
+  const [top, setTop] = useState<number | null>(null);
+  const measure = useCallback(() => {
+    const tall = own.current?.getBoundingClientRect().height ?? 0;
+    setTop(list?.topOf(own.current) ?? null);
+    setAbove(tall === 0 ? 0 : tall + KEPT_GAP);
+  }, [list, setAbove]);
+  useLayoutEffect(() => {
+    measure();
+
+    return () => setAbove(0);
+  }, [measure, setAbove]);
+  const edge = (top ?? 0) - KEPT_GAP;
+  const over = (outputRange: [number, number], extrapolateRight: 'extend' | 'clamp') =>
+    list == null || top == null
+      ? 0
+      : list.y.interpolate({
+          inputRange: [edge, edge + 1],
+          outputRange,
+          extrapolateLeft: 'clamp',
+          extrapolateRight,
+        });
+
+  return (
+    <View ref={own} collapsable={false} style={styles.stays} onLayout={measure} testID={testID}>
+      <Animated.View style={{ transform: [{ translateY: over([0, 1], 'extend') }] }}>
+        <Animated.View style={[styles.under, { opacity: over([0, 1], 'clamp') }]} />
+        {children}
+      </Animated.View>
+    </View>
+  );
+}
+
 /** A card whose first lines stay at the list's edge until the whole of it has gone, where its buttons have room under them, and whose buttons are there whole or not at all. */
 export function KeptCard({
   head,
@@ -211,6 +256,7 @@ export function KeptCard({
   testID: string;
 }) {
   const list = useContext(List);
+  const { above } = useContext(Above);
   const reader = useScreenReaderOn();
   const own = useRef<ViewInstance>(null);
   const buttons = useRef<ViewInstance>(null);
@@ -224,16 +270,16 @@ export function KeptCard({
     laid.current = { card, lines, row };
     const look = () => {
       if (list == null) return;
-      const at = { ...laid.current, ...list.at(), gap: KEPT_GAP };
+      const at = { ...laid.current, ...list.at(), gap: KEPT_GAP, above };
       setSight(sightOf(at));
-      setStay(linesStay(at));
+      setStay(linesStay({ ...at, gap: above + KEPT_GAP }));
     };
     look();
 
     return list?.watch(look);
-  }, [list, card, lines, row]);
+  }, [list, above, card, lines, row]);
   const keeps = !reader && stay && lines > 0 && card.tall > lines;
-  const edge = card.top - KEPT_GAP;
+  const edge = card.top - above - KEPT_GAP;
   const most = Math.max(1, card.tall - lines);
   const shift =
     list != null && keeps
@@ -252,7 +298,7 @@ export function KeptCard({
         })
       : 0;
   const shows = reader || sight === 'whole';
-  const covered = keeps ? lines + KEPT_GAP : 0;
+  const covered = above + (keeps ? lines + KEPT_GAP : 0);
   // A key goes on to buttons that are not in view: the list brings them there whole.
   const reached = () => {
     if (!shows) list?.into(buttons.current, { covered, aboveKeys: false });
@@ -311,6 +357,15 @@ export function KeptCard({
 
 const styles = StyleSheet.create({
   card: { borderRadius: CARD_ROUND, backgroundColor: '#FFFFFF', boxShadow: BOARD.shadowCard },
+  stays: { zIndex: 2 },
+  under: {
+    position: 'absolute',
+    top: -KEPT_GAP,
+    left: 0,
+    right: 0,
+    bottom: -KEPT_GAP,
+    backgroundColor: BOARD.colorPage,
+  },
   head: { zIndex: 1 },
   behind: {
     position: 'absolute',

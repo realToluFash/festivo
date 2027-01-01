@@ -34,7 +34,7 @@ import {
   TopLine,
 } from './NextHead.tsx';
 import { INK2, useLanding } from './NextKit.tsx';
-import { type ListHandle, NextList } from './NextList.tsx';
+import { type ListHandle, NextList, StaysAtTop } from './NextList.tsx';
 import type { NextActs } from './nextActs.ts';
 import { type Now, askKey, floorNow, stillWaiting, viewNow } from './nextNow.ts';
 import type { Reading } from './nextStates.ts';
@@ -181,7 +181,11 @@ export function NextPage({ now, reading, lost, moved, acts, control, list }: Pag
       titleRef={title}
     />
   );
-  const told = read && <ToldNotice {...{ now, floor }} />;
+  const told = read && now.told != null && (
+    <StaysAtTop testID="next.toldStays">
+      <ToldNotice {...{ now, floor }} />
+    </StaysAtTop>
+  );
   const notices = read && <HeadNotices {...{ now, view, floor, lost, acts }} moved={moved} />;
   const instead =
     reading === 'opening' ? (
