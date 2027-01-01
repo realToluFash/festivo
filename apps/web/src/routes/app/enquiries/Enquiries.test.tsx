@@ -117,6 +117,7 @@ function at(path: string) {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   cleanup();
   vi.restoreAllMocks();
 });
@@ -360,6 +361,8 @@ describe('An enquiry’s page (sc-31226)', () => {
   });
 
   it('books nothing on an enquiry closed since the page loaded, and shows it as it now is (sc-31228)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-10-28T12:00:00Z'));
     signedIn();
     let won = false;
     answering((path, _url, init) => {

@@ -47,6 +47,7 @@ import { LIMIT_PAGES } from './limitReached.ts';
 import { PlanLock } from './PlanLock.tsx';
 import { PLAN_LOCK_PAGES } from './planLock.ts';
 import { READ_ONLY_PAGES } from './readOnly.ts';
+import { kept } from './readOnlyRecovery.ts';
 import { Calendar } from './Calendar.tsx';
 import { Consultations } from './Consultations.tsx';
 import { CONSULTATION_PAGES } from './consultations.ts';
@@ -57,7 +58,7 @@ import { CREATE_PAGES } from './createOrg.ts';
 import { TERMS_AT_FOUNDING_PAGES, TERMS_REFUSED_PAGES } from './termsAtFounding.ts';
 import { DOOR_PAGES } from './doorCode.ts';
 import { NO_ORG_PAGE } from './noOrg.ts';
-import { OUTSIDE_MEMBER_PAGE, OUTSIDE_PAGE } from './outsideEvents.ts';
+import { OUTSIDE_MEMBER_PAGE, OUTSIDE_PAGE, OUTSIDE_SERVICE_PAGE } from './outsideEvents.ts';
 import { AREA_LINK_PAGE, LINK_PAGE } from './eventLink.ts';
 import { EVENT_LOAD_PAGE } from './messagesEventLoad.ts';
 import { EventPage } from './EventPage.tsx';
@@ -247,7 +248,7 @@ import { SWITCHER_PAGES } from './switcher.ts';
 import { QUOTES_PAGES, forgetBudget } from './quotes.ts';
 import { BUDGET_PAGES } from './budgetPages.ts';
 import { DECIDE_PAGES } from './decide.ts';
-import { LONG_PAGES } from './longAmounts.ts';
+import { LONG_PAGES, TABLE_PAGES } from './longAmounts.ts';
 import { PAYERS_PAGES } from './payers.ts';
 import { PAYMENTS_PAGES } from './payments.ts';
 import { PLAN_PAGES } from './plan.ts';
@@ -598,6 +599,7 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
   useEffect(() => {
     forgetBudget();
     forgetAnyway();
+    kept.forget();
   }, []);
 
   return (
@@ -937,6 +939,7 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
           <BoardPages pages={COSTS_PAGES} />
           <h3>Long amounts on Budget’s cards (sc-215667) · desktop, reflowed to 320 px</h3>
           <BoardPages pages={LONG_PAGES} />
+          <BoardPages pages={TABLE_PAGES} />
           <h3>Templates and calibration · desktop</h3>
           <BoardPages pages={TEMPLATES_PAGES} />
           <BoardPages pages={TEMPLATE_LIST_PAGES} />
@@ -995,7 +998,15 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
           <h3>An event’s link from another organisation · desktop (sc-80863)</h3>
           <BoardPages pages={[LINK_PAGE, AREA_LINK_PAGE]} />
           <h3>Working an event without joining in A · The door code · desktop</h3>
-          <BoardPages pages={[...DOOR_PAGES, NO_ORG_PAGE, OUTSIDE_PAGE, OUTSIDE_MEMBER_PAGE]} />
+          <BoardPages
+            pages={[
+              ...DOOR_PAGES,
+              NO_ORG_PAGE,
+              OUTSIDE_PAGE,
+              OUTSIDE_MEMBER_PAGE,
+              OUTSIDE_SERVICE_PAGE,
+            ]}
+          />
           <h3>The door code’s redeem pages, signed out · phone, tablet and desk</h3>
           <BoardPages pages={REDEEM_PAGES} />
           <h3>

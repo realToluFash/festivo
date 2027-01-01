@@ -23,8 +23,8 @@ describe('On a phone on its side the check opens at its top as Send puts the key
   });
 
   it('settles the held check from the same rule as its layout does', () => {
-    expect(holdTop).toContain(
-      'return { hold, onLayout, onContentSizeChange, settle, keep, resume };',
+    expect(holdTop).toMatch(
+      /return \{\s*hold,\s*onLayout,\s*onContentSizeChange,\s*onFootFocus,\s*onFootBlur,\s*settle,\s*keep,\s*resume,\s*\};/u,
     );
   });
 
@@ -34,6 +34,6 @@ describe('On a phone on its side the check opens at its top as Send puts the key
     );
     expect(screen).toContain('value={checkOnPage ? heldPage.hold : held.hold}');
     expect(screen).toContain('heldPage.keep();');
-    expect(holdTop).toContain('paused.current.on || kept.current');
+    expect(holdTop).toContain('paused.current.on || (kept.current && !writing.current)');
   });
 });

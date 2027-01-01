@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { moveThenSay, readOut } from '../../components/ReadOut.tsx';
-import { type ScreenReaderTarget, moveFocusBack } from '../../components/screenReaderFocus.ts';
+import { moveFocusBack } from '../../components/screenReaderFocus.ts';
 import { useShellLayout } from '../../components/settingsShell.ts';
+import { useSystemBack } from '../../components/useSystemBack.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
 import { Words } from '../overviewStages/StageMarks.tsx';
 import { StageToast } from '../overviewStages/StageToast.tsx';
 import { Pressable } from '../pressedRow.tsx';
+import { useEscape } from '../useLayerBack.ts';
 import { useCoverStatusBar } from '../Welcome.tsx';
 import { SpeechProvider, useSpeech } from '../writeToGuests/WriteSpeech.tsx';
 import type { Language } from '../writeToGuests/writeWords.ts';
@@ -16,7 +18,7 @@ import { Landing } from './NextKit.tsx';
 import type { ListHandle } from './NextList.tsx';
 import { NextPage } from './NextPage.tsx';
 import type { NextActs } from './nextActs.ts';
-import { type Pressed, landsOn, placeOf, wordsAfter } from './nextLanding.ts';
+import { type Pressed, landsOn, placeOf, saysItself, wordsAfter } from './nextLanding.ts';
 import {
   type Now,
   allServed,
@@ -52,6 +54,7 @@ import {
   writeReason,
 } from './nextNow.ts';
 import { type StateKey, type World, startOf, turnAfter, turned } from './nextStates.ts';
+import { places } from './places.ts';
 import { pausedWords } from './TrayCard.tsx';
 
 const CONTROL: Record<World, string> = {
@@ -73,27 +76,6 @@ export function ServiceNextDemo({ state, language }: { state: StateKey; language
       <Waiter state={state} />
     </SpeechProvider>
   );
-}
-
-/** Everything a screen reader can be sent to, by its name; each name's ref stays the same. */
-function places() {
-  const nodes = new Map<string, ScreenReaderTarget>();
-  const refs = new Map<string, (node: ScreenReaderTarget | null) => void>();
-
-  return {
-    refOf: (key: string) => {
-      const known = refs.get(key);
-      if (known != null) return known;
-      const ref = (node: ScreenReaderTarget | null) => {
-        if (node == null) nodes.delete(key);
-        else nodes.set(key, node);
-      };
-      refs.set(key, ref);
-
-      return ref;
-    },
-    at: (key: string) => nodes.get(key) ?? null,
-  };
 }
 
 interface Heard {
@@ -138,10 +120,10 @@ function Waiter({ state }: { state: StateKey }) {
   useEffect(() => {
     if (heard == null) return;
     if (heard.top) list.current?.toTop();
-    const node = heard.lands == null ? null : place.at(heard.lands);
-    const { words } = heard;
-    if (node == null) return words == null ? undefined : readOut(words, {});
-    if (words == null) return void moveFocusBack(node);
+    const { lands, words } = heard;
+    const node = lands == null ? null : place.at(lands);
+    if (lands == null || node == null) return words == null ? undefined : readOut(words, {});
+    if (words == null || saysItself(lands)) return void moveFocusBack(node);
 
     return moveThenSay(words, () => moveFocusBack(node));
   }, [heard, place]);
@@ -213,21 +195,9 @@ function Waiter({ state }: { state: StateKey }) {
     answer: (guest, choice) => press((was) => answer(was, guest, choice), { on: 'answer', guest }),
   };
 
-  const asking = phone && now.ask != null;
-  const closes = useRef(acts.closeAsk);
-  useEffect(() => {
-    closes.current = acts.closeAsk;
-  });
-  useEffect(() => {
-    if (!asking) return;
-    const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      closes.current();
-
-      return true;
-    });
-
-    return () => back.remove();
-  }, [asking]);
+  // On its side the question covers the tray alone, and Android's Back still leaves the page.
+  useSystemBack(phone && now.ask != null, acts.closeAsk);
+  useEscape(layout !== 'portrait' && now.ask != null, acts.closeAsk);
 
   const [listed, ...rest] = run.turns;
   const world = listed ?? turnAfter(run);
@@ -261,6 +231,7 @@ function Waiter({ state }: { state: StateKey }) {
       <View style={styles.whole}>
         <NextPage
           {...{ now, reading, acts, list }}
+          event={run.event}
           lost={run.lost}
           moved={run.moved}
           control={

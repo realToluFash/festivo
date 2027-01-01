@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, useEffect } from 'react';
+import { act, useEffect, useImperativeHandle } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -13,11 +13,23 @@ import { openListed, visitNow } from './overviewStagesVisit.ts';
 
 const page = vi.hoisted(() => ({
   said: [] as (string | undefined)[],
+  announced: [] as string[],
   focus: 0,
+  keys: 0,
+  readerOn: false,
+  spot: [] as string[],
   bar: null as string | null,
-  opened: 0,
   fronts: new Set<() => void | (() => void)>(),
   leaves: [] as (() => void)[],
+}));
+
+const { announce, spot } = vi.hoisted(() => ({
+  announce: (words: string) => page.announced.push(words),
+  spot: {
+    hold: () => page.spot.push('hold'),
+    giveWay: () => page.spot.push('giveWay'),
+    drop: () => page.spot.push('drop'),
+  },
 }));
 
 vi.mock('expo-router', () => ({
@@ -38,9 +50,14 @@ vi.mock('./StageCoverWindow.tsx', () => ({}));
 vi.mock('../../components/ReadOut.tsx', () => ({
   onceSendingSaid: () => Promise.resolve(),
   useSendingWords: (words: string | undefined) => page.said.push(words),
+  useAnnounce: () => announce,
 }));
 vi.mock('../../components/Screen.tsx', () => ({ SETTLED_MS: 300 }));
-vi.mock('../../components/screenReaderFocus.ts', () => ({ moveKeysBack: () => (page.focus += 1) }));
+vi.mock('../../components/screenReaderFocus.ts', () => ({
+  moveKeysBack: () => (page.focus += 1),
+  moveTabletKeys: () => (page.keys += 1),
+  screenReaderHolds: () => Promise.resolve(page.readerOn),
+}));
 vi.mock('../../components/settingsShell.ts', () => ({ useShell: () => ({ layout: 'phone' }) }));
 vi.mock('../addingGuests/AddingGuestsFilled.tsx', () => ({
   FilledNotice: ({
@@ -50,12 +67,23 @@ vi.mock('../addingGuests/AddingGuestsFilled.tsx', () => ({
   }: {
     kind: string;
     lines: { words: string }[];
-    action?: { label: string; busy: boolean; onPress: () => void };
+    action?: {
+      label: string;
+      busy: boolean;
+      onPress: () => void;
+      onFocus: () => void;
+      onBlur: () => void;
+    };
   }) => (
     <section data-kind={kind}>
       <p>{lines.map(({ words }) => words).join(' ')}</p>
       {action != null && (
-        <button disabled={action.busy} onClick={action.onPress}>
+        <button
+          disabled={action.busy}
+          onClick={action.onPress}
+          onFocus={action.onFocus}
+          onBlur={action.onBlur}
+        >
           {action.label}
         </button>
       )}
@@ -81,7 +109,8 @@ function openedFrom(state: StateName, id: string) {
 
 function Page({ from }: { from: ReturnType<typeof openedFrom> }) {
   const { told, setTold, bar, setBar } = useVisitEvent(from);
-  const { statusRef, aimedAtResume, ...resume } = useResume(told.event.id, setTold, setBar);
+  const { buttonRef, spotRef, ...resume } = useResume(told.event.id, setTold, setBar);
+  useImperativeHandle(spotRef, () => spot, []);
   useEffect(() => {
     page.bar = bar?.words ?? null;
   }, [bar]);
@@ -90,8 +119,7 @@ function Page({ from }: { from: ReturnType<typeof openedFrom> }) {
   return (
     <>
       <h1>{event.pills.map(({ word }) => word).join(' · ')}</h1>
-      <StageStanding event={event} resume={resume} />
-      <a onClick={() => (page.opened += aimedAtResume() ? 0 : 1)}>Coming</a>
+      <StageStanding event={event} resume={resume} resumeRef={buttonRef} />
     </>
   );
 }
@@ -115,7 +143,8 @@ const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  Object.assign(page, { said: [], focus: 0, bar: null, opened: 0, leaves: [] });
+  Object.assign(page, { said: [], announced: [], spot: [], leaves: [] });
+  Object.assign(page, { focus: 0, keys: 0, readerOn: false, bar: null });
   page.fronts.clear();
   host = document.createElement('div');
   root = createRoot(host);
@@ -140,23 +169,36 @@ describe('a paused event, opened from Events (sc-204075, 331 to 336)', () => {
     expect(cover()).toBe('Live · In 6 days');
     expect(host.querySelector('section')).toBeNull();
     await wait(300);
-    expect([page.focus, page.bar]).toEqual([1, null]);
+    expect([page.announced, page.focus, page.keys, page.bar]).toEqual([['Live'], 0, 0, null]);
   });
 
-  it('keeps a repeated tap on Resume from opening what has moved up under it', async () => {
-    const tapComing = () => act(() => host.querySelector('a')?.click());
+  it('takes a screen reader that was on Resume to the cover, which says Live, and announces nothing', async () => {
+    page.readerOn = true;
     draw('pausedLead', IRETI);
     press();
-    await wait(1200);
-    for (let taps = 0; taps < 6; taps += 1) {
-      tapComing();
-      await wait(500);
-    }
-    expect([cover(), page.opened]).toEqual(['Live · In 6 days', 0]);
+    await wait(1500);
 
-    await wait(200);
-    tapComing();
-    expect(page.opened).toBe(1);
+    expect([page.focus, page.announced]).toEqual([1, []]);
+  });
+
+  it('takes a keyboard that was on Resume to the cover, and still announces Live', async () => {
+    const focus = (type: string) =>
+      act(() => button()?.dispatchEvent(new FocusEvent(type, { bubbles: true })));
+    draw('pausedLead', IRETI);
+    press();
+    focus('focusin');
+    await wait(1500);
+
+    expect([page.keys, page.focus, page.announced]).toEqual([1, 0, ['Live']]);
+  });
+
+  it('holds the place of Resume from its press, until what rose there may be pressed', async () => {
+    draw('pausedLead', IRETI);
+    press();
+    expect(page.spot).toEqual(['hold']);
+
+    await wait(1200);
+    expect(page.spot).toEqual(['hold', 'giveWay']);
   });
 
   it('stays paused where Resume did not land, and lands on the next press', async () => {
@@ -166,6 +208,7 @@ describe('a paused event, opened from Events (sc-204075, 331 to 336)', () => {
     expect(page.bar).toBe('Not resumed. Try again in a moment.');
     expect([cover(), button()?.textContent]).toEqual(['Paused · In 6 days', 'Resume']);
     expect([page.focus, visitNow().events[IRETI]?.resumeFails]).toEqual([0, 0]);
+    expect([page.spot, page.announced]).toEqual([['hold', 'drop'], []]);
 
     press();
     expect(page.bar).toBeNull();

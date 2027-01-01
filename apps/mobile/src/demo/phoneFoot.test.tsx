@@ -21,6 +21,7 @@ interface Drawn {
   onStartShouldSetResponderCapture?: (event: object) => boolean;
 }
 
+const KEYS_GO_MS = 400;
 const phone = vi.hoisted(() => ({
   reader: false,
   origin: 0,
@@ -28,6 +29,12 @@ const phone = vi.hoisted(() => ({
   at: {} as Record<string, readonly [top: number, tall: number]>,
   y: 0,
   pressed: [] as string[],
+  os: 'ios',
+  /** Android's keys: whether they are up, what hears them rise, and the field they were put away for. */
+  keys: false,
+  rises: new Set<() => void>(),
+  away: [] as unknown[],
+  typing: null as unknown,
   drawn: {} as Record<string, Record<string, unknown>>,
   takes: new WeakMap<Element, (event: object) => boolean>(),
   presses: new WeakMap<Element, (event: object) => void>(),
@@ -82,12 +89,35 @@ vi.mock('react-native', async () => {
   };
 
   return {
+    Keyboard: {
+      isVisible: () => phone.keys,
+      addListener: (_name: string, heard: () => void) => {
+        phone.rises.add(heard);
+
+        return { remove: () => phone.rises.delete(heard) };
+      },
+    },
+    Platform: {
+      get OS() {
+        return phone.os;
+      },
+    },
     Pressable: Box,
     ScrollView,
     StyleSheet: { create: (styles: unknown) => styles },
+    TextInput: { State: { currentlyFocusedInput: () => phone.typing } },
     View: Box,
   };
 });
+vi.mock('../components/keyboardWatch.ts', () => ({
+  putKeysDownThen: (then: () => void, _settledMs: number, field: unknown) => {
+    phone.keys = false;
+    phone.away.push(field);
+    const down = setTimeout(then, KEYS_GO_MS);
+
+    return () => clearTimeout(down);
+  },
+}));
 vi.mock('../components/Screen.tsx', () => ({ useWindowOrigin: () => phone.origin }));
 vi.mock('../components/screenReaderFocus.ts', () => ({ useScreenReaderOn: () => phone.reader }));
 
@@ -109,6 +139,8 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers();
   Object.assign(phone, { reader: false, origin: 0, y: 0, pressed: [], drawn: {} });
+  Object.assign(phone, { os: 'ios', keys: false, away: [], typing: null });
+  phone.rises.clear();
   phone.at = { fade: [FADE_AT, TALL], page: [PAGE_AT, FADE_AT + TALL - PAGE_AT] };
   Object.assign(HTMLElement.prototype, {
     measureInWindow(this: HTMLElement, measured: (...at: number[]) => void) {
@@ -395,6 +427,77 @@ describe('a text field under the fade (sc-190505)', () => {
     act(() => vi.advanceTimersByTime(400));
 
     expect([document.activeElement, phone.y]).toEqual([named('field'), 0]);
+  });
+});
+
+describe('Tab on from a field on Android (sc-204075, EL-10)', () => {
+  const page = (tall: number | null = TALL) => {
+    phone.os = 'android';
+    draw([<Row key="field" name="field" />, <Row key="row" name="row" />], tall);
+    Object.assign(phone.at, { field: [PAGE_AT, 48], row: [FADE_AT - 20, 66] });
+    Object.defineProperty(named('field'), 'tagName', { value: 'RN:AndroidTextInput' });
+  };
+  const goesTo = (name: string) => act(() => named(name).focus());
+  const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+  const rise = () => {
+    phone.keys = true;
+    act(() => phone.rises.forEach((heard) => heard()));
+  };
+
+  it('puts the keys away, and brings what has focus over the fade once they are down', () => {
+    page();
+    goesTo('field');
+    rise();
+    expect(phone.away).toEqual([]);
+
+    goesTo('row');
+    expect([phone.away, phone.keys]).toEqual([[named('field')], false]);
+    wait(KEYS_GO_MS - 1);
+    expect(phone.y).toBe(0);
+    wait(1);
+    expect(phone.y).toBe(66 - 20 + 8);
+  });
+
+  it('puts away keys that rise once focus has gone on', () => {
+    page();
+    goesTo('field');
+    goesTo('row');
+    wait(400);
+    rise();
+
+    expect(phone.away).toEqual([named('field')]);
+  });
+
+  it('puts them away on an iPad-sized tablet too', () => {
+    page(null);
+    goesTo('field');
+    rise();
+    goesTo('row');
+
+    expect(phone.away).toEqual([named('field')]);
+  });
+
+  it.each([
+    ['another field raised them', () => (phone.typing = {})],
+    ['a screen reader is on', () => (phone.reader = true)],
+  ])('leaves them where %s', (_why, set) => {
+    set();
+    page();
+    goesTo('field');
+    goesTo('row');
+    rise();
+
+    expect(phone.away).toEqual([]);
+  });
+
+  it('leaves them on iOS, which draws them over the page’s own room', () => {
+    page();
+    phone.os = 'ios';
+    goesTo('field');
+    phone.keys = true;
+    goesTo('row');
+
+    expect(phone.away).toEqual([]);
   });
 });
 

@@ -5,6 +5,7 @@ import Svg, { G, Path, Rect } from 'react-native-svg';
 
 import { useReadOut } from '../../components/ReadOut.tsx';
 import type { TextHandle } from '../../components/Text.tsx';
+import { useShellLayout } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { NoticeCard } from '../guestPage/GuestPageParts.tsx';
 import { AtFirstLine, Mark, Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
@@ -18,6 +19,9 @@ import { gets } from './nextGets.ts';
 import { type Now, keptOnRunOut } from './nextNow.ts';
 import { hourOf, seatOf, spoken, storyWords } from './nextWords.ts';
 
+/** The words of the page's own bar grow this many times at most, so that it leaves the page its room. */
+export const BAR_MOST = 1.35;
+
 const tableName = (floor: FloorRead, key: string) =>
   floor.courses[0]?.tables.find((one) => one.key === key)?.name ?? '';
 
@@ -26,22 +30,29 @@ export function TopLine({
   back,
   onBack,
   control,
+  gutter,
+  testID = 'next.back',
 }: {
   back: string;
   onBack: () => void;
   control: ReactNode;
+  /** How far in from the page's sides it stands. */
+  gutter?: number;
+  testID?: string;
 }) {
+  const upright = useShellLayout() === 'portrait';
+
   return (
-    <View style={styles.top}>
+    <View style={[styles.top, { paddingHorizontal: gutter ?? (upright ? 24 : 20) }]}>
       <Pressable
         onPress={onBack}
         style={({ pressed }) => [styles.back, pressed && styles.pressed]}
         accessibilityRole="button"
         accessibilityLabel={back}
-        testID="next.back"
+        testID={testID}
       >
         <Mark name="back" size={20} ink={tokens.colorInk} weight={2.4} />
-        <Words size={15} weight="semibold" maxFontSizeMultiplier={1.35} style={styles.shrink}>
+        <Words size={15} weight="semibold" maxFontSizeMultiplier={BAR_MOST} style={styles.shrink}>
           {back}
         </Words>
       </Pressable>
@@ -51,12 +62,24 @@ export function TopLine({
 }
 
 /** Whether the floor is as it is on the server, and how much of the waiter's waits on this device. */
-export function FreshLine({ now }: { now: Now }) {
+export function FreshLine({
+  now,
+  notStarted = false,
+  testID = 'next',
+}: {
+  now: Pick<Now, 'at' | 'offlineSince'> & { kept: readonly unknown[] };
+  /** No course has been fired, so there is nothing to be up to date with. */
+  notStarted?: boolean;
+  testID?: string;
+}) {
   const { t } = useSpeech();
   const dot = useMarkSize(8);
+  const glass = useMarkSize(16);
   const words =
     now.offlineSince == null
-      ? t('service.fresh.connected', { time: hourOf(now.at) })
+      ? t(notStarted ? 'service.fresh.notStarted' : 'service.fresh.connected', {
+          time: hourOf(now.at),
+        })
       : now.kept.length === 0
         ? t('service.fresh.noConnection', { time: hourOf(now.offlineSince) })
         : t('service.fresh.noConnectionWaiting', {
@@ -65,14 +88,24 @@ export function FreshLine({ now }: { now: Now }) {
           });
   useReadOut(now.offlineSince == null ? null : words, { quietAtMount: true });
   if (now.offlineSince != null)
-    return <Strip look="topaz" glyph="wifiOff" words={words} testID="next.offline" />;
+    return <Strip look="topaz" glyph="wifiOff" words={words} testID={`${testID}.offline`} />;
 
   return (
-    <View style={styles.fresh} accessible accessibilityLabel={words} testID="next.fresh">
-      <AtFirstLine on words={14} line={1.4} mark={dot}>
-        <View style={[styles.dot, { width: dot, height: dot, borderRadius: dot / 2 }]} />
+    <View style={styles.fresh} accessible accessibilityLabel={words} testID={`${testID}.fresh`}>
+      <AtFirstLine on words={14} line={1.4} mark={notStarted ? glass : dot}>
+        {notStarted ? (
+          <Mark name="hourglass" size={glass} ink={INK2} weight={2.2} />
+        ) : (
+          <View style={[styles.dot, { width: dot, height: dot, borderRadius: dot / 2 }]} />
+        )}
       </AtFirstLine>
-      <Words size={14} line={1.4} ink={INK2} figures style={styles.shrink}>
+      <Words
+        size={14}
+        line={1.4}
+        {...(notStarted ? { weight: 'semibold' } : { ink: INK2 })}
+        figures
+        style={styles.shrink}
+      >
         {words}
       </Words>
     </View>
@@ -80,6 +113,7 @@ export function FreshLine({ now }: { now: Now }) {
 }
 
 export function PageHead({
+  event = null,
   title,
   line,
   now,
@@ -88,6 +122,7 @@ export function PageHead({
   end,
   titleRef,
 }: {
+  event?: string | null;
   title: string;
   line: string | null;
   now: Now;
@@ -98,6 +133,11 @@ export function PageHead({
 }) {
   return (
     <View style={styles.head}>
+      {event != null && (
+        <Words size={13} weight="semibold" ink={INK2} accessible>
+          {event}
+        </Words>
+      )}
       <View style={styles.titleLine}>
         <View style={styles.grow}>
           <Wording
@@ -137,15 +177,14 @@ export function ToldNotice({ now, floor }: { now: Now; floor: FloorRead }) {
   const table = tableName(floor, told.table);
 
   return (
-    <View ref={landing} collapsable={false}>
-      <NoticeCard
-        look="ruby"
-        title={speech.t('service.next.requestSeat', { table, seat: told.seat })}
-        aloud={storyWords(speech).seatSaid(table, String(told.seat))}
-        line={gets(speech, told)}
-        testID="next.told"
-      />
-    </View>
+    <NoticeCard
+      look="ruby"
+      title={speech.t('service.next.requestSeat', { table, seat: told.seat })}
+      aloud={storyWords(speech).seatSaid(table, String(told.seat))}
+      line={gets(speech, told)}
+      place={landing}
+      testID="next.told"
+    />
   );
 }
 
@@ -394,11 +433,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
-    paddingHorizontal: 20,
   },
   back: {
     minHeight: 44,
-    flexShrink: 1,
+    flexShrink: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,

@@ -3,8 +3,20 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { CHOOSE_BOTTOM, FIT_PAD, fitTop, planFitOf } from './seating.ts';
+import {
+  CHOOSE_BOTTOM,
+  CHAIR_R,
+  FIT_PAD,
+  SMALLEST_SCALE,
+  detailOf,
+  fitTop,
+  percentOf,
+  planFitOf,
+  sampleItems,
+} from './seating.ts';
 import { roomCaption } from './seatingText.ts';
+import { ROOM_ADD_TOP, WALL_UNDER } from '../routes/app/events/seatingCamera.ts';
+import { cssRule, mediaBlock, stylesheet } from '../test-styles.ts';
 
 const LONG = 'Grand Ballroom, Eko Hotel and Suites, Victoria Island, Lagos';
 const seven = (text: string) => Array.from(text).length * 7;
@@ -118,8 +130,64 @@ describe("The opening view keeps the room's caption clear of the select bar (sc-
     }
   });
 
+  it('keeps a 12 m × 20 m room’s caption clear in the 560 px canvas at 641 px, at 25% (sc-222875)', () => {
+    // The bar takes two rows there and ends at 230 in the canvas, 379 px wide.
+    const fit = planFitOf(379, 560, { name: 'Main hall', w: 1200, l: 2000 }, fitTop(230));
+
+    expect(percentOf(fit.s)).toBe(25);
+    expect(fit.oy - 22).toBeGreaterThanOrEqual(230 + 10);
+    expect(fit.oy + 2000 * fit.s).toBeLessThanOrEqual(560);
+  });
+
   it('leaves the opening view as it was with no select bar', () => {
     expect(fitTop(null)).toBe(FIT_PAD.top);
     expect(planFitOf(718, 720, rooms[0]!, fitTop(null))).toEqual(planFitOf(718, 720, rooms[0]!));
+  });
+});
+
+describe('The fitted room stands above Add to the room (sc-224520)', () => {
+  const hall = { name: 'Main hall', w: 2400, l: 1800 };
+  const door = sampleItems().find((item) => item.id === 'door')!;
+
+  it('takes the button’s top from where the CSS stands it, plus its 44 px', () => {
+    const features = stylesheet(import.meta.dirname, 'roomFeatures.css');
+    const narrow = mediaBlock(
+      '(width <= 40rem)',
+      stylesheet(import.meta.dirname, 'deskReflow.css'),
+    );
+    const up = '.today.desk:not(.dp-fit) .st-canvas.is-room-add-up';
+    const px = (name: string, rule: string) =>
+      Number(new RegExp(`(?:^|[;{\\s])${name}: (\\d+)px;`, 'u').exec(rule)?.[1]);
+
+    expect(cssRule('.rf-add-pill', features)).toContain('height: var(--sizeHit);');
+    expect(ROOM_ADD_TOP).toEqual({
+      usual: px('bottom', cssRule('.rf-add', features)) + 44,
+      zoomDown: px('--stRoomAdd', cssRule(up, narrow)) + 44,
+      zoomUp: px('--stRoomAdd', cssRule(`${up}.is-zoom-up`, narrow)) + 44,
+    });
+  });
+
+  // Each canvas without the height it gains for the button, as Seating fits it.
+  it.each([
+    [1280, 718, 720, 124, 124],
+    [410, 378, 704, 276, 124],
+    [375, 343, 704, 276, 110],
+    [320, 288, 764, 382, 94],
+  ])(
+    'keeps By the door clear of it at %i px, the caption still under the bar',
+    (_, w, h, bar, up) => {
+      const { s, oy } = planFitOf(w, h, hall, fitTop(bar), up);
+
+      expect(oy + (door.y + CHAIR_R) * s).toBeLessThan(h - up);
+      expect(oy + hall.l * s).toBeLessThanOrEqual(h - up + WALL_UNDER + 1e-9);
+      expect(oy - 22).toBeGreaterThanOrEqual(bar + 10 - 1e-9);
+      expect(s).toBeGreaterThanOrEqual(SMALLEST_SCALE);
+    },
+  );
+
+  it('still draws the chairs at 1280 × 800', () => {
+    const { s } = planFitOf(718, 720, hall, fitTop(CHOOSE_BOTTOM), ROOM_ADD_TOP.usual);
+
+    expect(detailOf(s)).toBe('fit');
   });
 });

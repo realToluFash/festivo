@@ -427,7 +427,7 @@ describe('check-in in the browser (sc-28230)', () => {
     arrived = true;
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(document.querySelector('.offline-band')).toBeNull());
-    expect(screen.getByRole('button', { name: 'Undo arrival: Amara Eze' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Undo arrival: Amara Eze' })).toBeTruthy();
   });
 
   it('shows the link page in the list’s place once the grant has ended', async () => {

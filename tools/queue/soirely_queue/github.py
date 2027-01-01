@@ -387,7 +387,7 @@ def rest_pull_requests(owner, name, known):
     return out
 
 
-def main_runs(limit=5):
+def main_runs(limit=50):
     out = gh("run", "list", "-R", "/".join(repository()), "--branch", "main",
              "--limit", str(limit), "--json",
              "databaseId,headSha,conclusion,status,url,displayTitle,createdAt,workflowName")

@@ -59,6 +59,7 @@ export interface Meal {
 }
 
 export const NO_NEXT_COURSE = 'Moving on to the next course is not part of this demo.';
+export const NO_END = 'Ending service is not part of this demo.';
 
 const MEAL: Meal = { courses: COURSES, sections: SECTIONS, now: NOW };
 

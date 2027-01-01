@@ -226,6 +226,7 @@ import {
   type UnconfirmedState,
   isUnconfirmedState,
   opensHeld,
+  followUpRowIn,
   unconfirmedOf,
   unconfirmedRow,
   unconfirmedShown,
@@ -259,6 +260,14 @@ import {
   slowCountdownDraft,
   slowSettled,
 } from './SlowCountdown.ts';
+import {
+  UNSURE_FOLLOW_STATES,
+  type UnsureFollowState,
+  besideSettled,
+  followReopened,
+  isUnsureFollowState,
+  unsureFollowDraft,
+} from './UnsureFollow.ts';
 import { attemptChannels } from './attemptChannels.ts';
 import {
   type ScheduleGoes,
@@ -416,6 +425,7 @@ export const MESSAGES_STATES = [
   ...FOLLOW_NOBODY_STATES,
   ...RECEIPT_STATES,
   ...UNSURE_SEND_STATES,
+  ...UNSURE_FOLLOW_STATES,
   ...SLOW_COUNTDOWN_STATES,
   ...UNSURE_SCHEDULE_STATES,
   ...SOIRELY_STOP_STATES,
@@ -650,7 +660,7 @@ function keptTicked(kept: Kept): Kept {
       !holding(draft) &&
       draft.cancelled);
 
-  return { ...kept, earlier: kept.earlier.map(tickDraft), draft, ...(away ? { away } : {}) };
+  return { ...kept, earlier: kept.earlier.map(tickEarlier), draft, ...(away ? { away } : {}) };
 }
 
 type DraftMarks = Pick<
@@ -975,6 +985,15 @@ export function followChip(draft: Draft): string {
   const words = audienceWords(audience, groups);
 
   return count === 0 ? words : countKept(words, count);
+}
+
+/** sc-221370: a follow-up that matched nobody names the first message's audience with no count, since none is left. */
+export function matchedNobody(draft: Draft): boolean {
+  return draft.outcome === 'nobody';
+}
+
+export function followChipLeft(draft: Draft): string {
+  return matchedNobody(draft) ? TO_WORD[draft.to] : followChip(draft);
 }
 
 /** A thread that follows up what it already sent: its To is locked. */
@@ -1421,6 +1440,40 @@ function unsureSendStart(state: UnsureSendState): Messages {
   return opensReopened(state) ? reopenedApp(atCheck) : atCheck;
 }
 
+/** sc-221370: a follow-up at its check under the message it follows up, its Send unanswered, unconfirmed or offline. */
+function unsureFollowStart(state: UnsureFollowState): Messages {
+  const check: Draft = {
+    ...sampleDraft('check'),
+    subject: '',
+    body: FOLLOW_UP,
+    channels: { email: true, sms: true, wa: false },
+    time: '10:05',
+    seen: 12,
+    results: followUpResults('10:05', '10:06'),
+  };
+  const gates: Draft = {
+    ...sampleDraft('countdown'),
+    subject: '',
+    body: GATES,
+    time: '10:04',
+    seconds: 4,
+    answerIn: ANSWER_SECONDS + 1,
+  };
+  const first: Draft = { ...sampleDraft('sent'), seen: 41 };
+  const atCheck: Messages = {
+    ...BASE,
+    open: { kind: 'draft' },
+    thread: {
+      ...NEW_THREAD,
+      earlier: state === 'followUnsureBeside' ? [first, gates] : [first],
+    },
+    ...(state === 'followUnsureQuiet' ? { clock: QUIET_NOW } : {}),
+    draft: unsureFollowDraft(state, check, ANSWER_SECONDS),
+  };
+
+  return followReopened(state) ? reopenedApp(atCheck) : atCheck;
+}
+
 /** sc-224837: a New message at its check, or unconfirmed, its countdown slow to be confirmed. */
 function slowCountdownStart(state: SlowCountdownState): Messages {
   return {
@@ -1457,7 +1510,11 @@ export function reopenedApp(m: Messages): Messages {
     ...parked,
     open: null,
     when: false,
-    kept: parked.kept.map((kept) => ({ ...kept, draft: afterReopen(kept.draft) })),
+    kept: parked.kept.map((kept) => ({
+      ...kept,
+      earlier: kept.earlier.map(afterReopen),
+      draft: afterReopen(kept.draft),
+    })),
   };
 }
 
@@ -1728,6 +1785,7 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
   if (isUnconfirmedState(state)) return unconfirmedStart(state);
   if (isReceiptState(state)) return receiptStart(state);
   if (isUnsureSendState(state)) return unsureSendStart(state);
+  if (isUnsureFollowState(state)) return unsureFollowStart(state);
   if (isUnsureScheduleState(state)) return unsureScheduleStart(state);
   if (isSlowCountdownState(state)) return slowCountdownStart(state);
   if (state === 'numbersNotLoaded')
@@ -2193,6 +2251,7 @@ export type Action =
   | { type: 'retryEarlier'; index: number }
   | { type: 'answeredEarlier'; index: number }
   | { type: 'cancelEarlier'; index: number }
+  | { type: 'checkEarlier'; index: number }
   | { type: 'when'; open: boolean }
   | { type: 'schedule'; at: Moment }
   | { type: 'editScheduled' }
@@ -2367,6 +2426,10 @@ export function tickDraft(draft: Draft): Draft {
   return draft;
 }
 
+function tickEarlier(draft: Draft): Draft {
+  return besideSettled(draft, tickDraft(draft));
+}
+
 /** sc-219202: When it goes stays open while its Schedule waits, and closes once the answer is given up on. */
 function sheetClosed(m: Messages, next: Messages): Messages {
   const waited = m.draft != null && scheduleWaits(m.draft);
@@ -2450,9 +2513,10 @@ function answeredEarlier(m: Messages, index: number): Messages {
 function backFromEarlier(m: Messages): Messages {
   const back = m.thread?.earlier.find((one) => one.step === 'write' && one.cancelled);
   if (m.thread == null || m.draft == null || back == null) return m;
-  if (heldAtCheck(m.draft)) return m;
+  const unsureSend = sendUnsure(m.draft) && m.draft.unsure?.at == null;
+  if (heldAtCheck(m.draft) && !unsureSend) return m;
   const earlier = m.thread.earlier.filter((one) => one !== back);
-  if (writing(m.draft)) {
+  if (writing(m.draft) && !unsureSend) {
     const held = m.draft.body.trim() === '' ? '' : `\n\n${m.draft.body}`;
     const failed = failedBefore(m.draft);
 
@@ -3041,9 +3105,7 @@ export function reduce(m: Messages, action: Action): Messages {
     case 'checkStatus':
       return withDraft(m, lookedUp);
     case 'tick':
-      if (
-        [m.draft, ...m.kept.map((kept) => kept.draft)].some((one) => one != null && accessGone(one))
-      )
+      if (everyDraft(m).some((one) => one != null && accessGone(one)))
         return { ...m, forbidden: true, open: null, thread: null, draft: null, kept: [] };
       if (
         lastGoesAt(m, 'check') &&
@@ -3056,7 +3118,7 @@ export function reduce(m: Messages, action: Action): Messages {
         ...sendingWith(m, sheetClosed(m, withDraft(m, tickDraft))),
         ...(m.thread == null
           ? {}
-          : { thread: { ...m.thread, earlier: m.thread.earlier.map(tickDraft) } }),
+          : { thread: { ...m.thread, earlier: m.thread.earlier.map(tickEarlier) } }),
         kept: m.kept.map(keptTicked),
       });
     case 'retryEarlier':
@@ -3067,6 +3129,8 @@ export function reduce(m: Messages, action: Action): Messages {
       return earlierAt(m, action.index, (one) =>
         one.step === 'countdown' && !holding(one) ? { ...one, answerIn: ANSWER_SECONDS } : one,
       );
+    case 'checkEarlier':
+      return earlierAt(m, action.index, lookedUp);
     case 'cancelCountdown':
       return withDraft(m, (draft) =>
         draft.step === 'countdown' && !holding(draft) && draft.unconfirmed == null
@@ -4076,13 +4140,21 @@ export function draftLine(draft: Draft, thread: Thread | null = null, locale = '
   const result = resultOf(draft);
   if (draft.step === 'cancelled')
     return say.cancelledRow(draft.cancelledBy ?? READER, draft.cancelledAt ?? CANCELLED_AT);
-  if (draft.outcome === 'nobody') return sayNobody.row(draft.at?.time ?? '');
+  const followUp = (thread?.earlier.length ?? 0) > 0;
+  if (draft.outcome === 'nobody') {
+    const line = sayNobody.row(draft.at?.time ?? '');
+
+    return followUp ? say.followUpRow(line) : line;
+  }
   if (draft.at != null)
     return `${say.toGroup(toWordsOf(draft))} · ${say.dayTime(dayWords(draft.at.date, locale), draft.at.time)}`;
-  const followUp = (thread?.earlier.length ?? 0) > 0;
   if (draft.unconfirmed != null && unconfirmedShown(draft))
     return unconfirmedRow(draft.unconfirmed, followUp);
-  if (draft.unsure != null && sendUnsure(draft)) return unsureLine(draft.unsure);
+  if (draft.unsure != null && sendUnsure(draft)) {
+    const words = unsureLine(draft.unsure);
+
+    return followUp ? followUpRowIn(draft.unsure.language, words) : words;
+  }
   const line = (() => {
     switch (draft.step) {
       case 'countdown':
@@ -4114,7 +4186,8 @@ function showsLatestSent(draft: Draft, thread: Thread): boolean {
     writing(draft) &&
     draft.at == null &&
     draft.outcome == null &&
-    !(draft.unconfirmed != null && unconfirmedShown(draft))
+    !(draft.unconfirmed != null && unconfirmedShown(draft)) &&
+    !sendUnsure(draft)
   );
 }
 

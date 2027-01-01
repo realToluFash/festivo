@@ -12,7 +12,7 @@ export interface Asked {
   /** A pull's own mark, until the list is back. */
   pulled: boolean;
   tryAgain: () => void;
-  /** Takes the events read on their own pages as read here too, and asks for the rest. */
+  /** Takes the events read on their own pages as read here too, and asks for the rest where the list itself is old. */
   take: (ids: readonly string[]) => void;
   pull: () => void;
 }
@@ -94,7 +94,7 @@ export function useEventsReads(
         beforeChange();
         setReads((was) => had.reduce((then, key) => landed(then, key), was));
       }
-      ask();
+      if (reads.list.kind !== 'fresh') ask();
     },
     pull: () => {
       if (ask()) setPulled(true);

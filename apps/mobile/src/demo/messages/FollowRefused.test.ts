@@ -78,7 +78,7 @@ describe('a follow-up whose last guest goes as it is sent (sc-184409)', () => {
     const composers = readFileSync(join(demo, 'Composers.tsx'), 'utf8');
 
     expect(conversation).toContain(
-      'foot: composer(false, !talk.wide && locked ? talk.onConfirm : undefined),',
+      '!talk.wide && locked && draft.unsure == null ? talk.onConfirm : undefined,',
     );
     expect(composers).toContain("returnKeyType={onConfirm == null ? undefined : 'go'}");
     expect(composers).toContain('onSubmitEditing={onConfirm}');

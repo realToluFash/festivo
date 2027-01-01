@@ -5,7 +5,7 @@ import { StyleSheet, View } from 'react-native';
 import { RadioMark } from '../../components/RadioMark.tsx';
 import { type AskOption, askOptions } from '../../kit/askWords.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { Mark, Words, useStacked } from '../overviewStages/StageMarks.tsx';
+import { AtFirstLine, Mark, Words, useStacked } from '../overviewStages/StageMarks.tsx';
 import { Pressable } from '../pressedRow.tsx';
 import { Wording } from '../WholeLine.tsx';
 import { useSpeech } from '../writeToGuests/WriteSpeech.tsx';
@@ -47,20 +47,22 @@ function useAsked(now: Now, ask: OpenAsk): { table: string; asked: Asked[] } {
 
     return {
       table,
-      asked: open.guests.map((one) => ({
-        guest: one.guest,
-        options: refusedLast(
-          askOptions(
-            i18n.t,
-            course,
-            one.guest,
-            ask.item,
-            one.ask,
-            one.guest.name ?? i18n.t('service.floor.seat', { seat: one.guest.seat }),
+      asked: open.guests
+        .filter((one) => ask.guests.includes(one.guest.id))
+        .map((one) => ({
+          guest: one.guest,
+          options: refusedLast(
+            askOptions(
+              i18n.t,
+              course,
+              one.guest,
+              ask.item,
+              one.ask,
+              one.guest.name ?? i18n.t('service.floor.seat', { seat: one.guest.seat }),
+            ),
           ),
-        ),
-        late: ask.late[one.guest.id] ?? null,
-      })),
+          late: ask.late[one.guest.id] ?? null,
+        })),
     };
   }, [now.before, now.steps, ask, i18n]);
 }
@@ -88,9 +90,9 @@ function OptionRow({
         accessibilityLabel={spoken([option.said, refused.line, refused.note])}
         testID={testID}
       >
-        <View style={styles.mark}>
+        <AtFirstLine on words={17} mark={22} inset={1}>
           <Mark name="missed" size={22} ink={tokens.colorBrokenText} weight={2.2} />
-        </View>
+        </AtFirstLine>
         <View style={styles.optionWords}>
           <Wording size={17} ink={INK2}>
             {option.label}
@@ -112,9 +114,9 @@ function OptionRow({
       accessibilityState={{ checked: chosen, disabled: off }}
       testID={testID}
     >
-      <View style={styles.mark}>
+      <AtFirstLine on words={17} mark={22} inset={1}>
         <RadioMark on={chosen} />
-      </View>
+      </AtFirstLine>
       <View style={styles.optionWords}>
         <Wording size={17} weight={chosen ? 'semibold' : 'regular'}>
           {option.label}
@@ -123,6 +125,9 @@ function OptionRow({
     </Pressable>
   );
 }
+
+/** Over a guest's answers. */
+const TOP = 4;
 
 function GuestAsked({
   now,
@@ -138,10 +143,14 @@ function GuestAsked({
   const speech = useSpeech();
   const { t } = speech;
   const [tall, setTall] = useState(0);
+  const [said, setSaid] = useState(0);
+  const [rows, setRows] = useState<Readonly<Record<string, number>>>({});
   const landing = useLanding(`guest.${guest.id}`);
+  const refusal = useLanding(`late.${guest.id}`);
   const refused =
     now.refused?.kind === 'answer' && now.refused.guest === guest.id ? now.refused : null;
   const chosen = late == null ? null : (options.find((one) => one.with === late.with) ?? null);
+  const chosenTall = TOP + (rows[chosen?.with ?? 'without'] ?? 0);
   const where = t('service.next.requestSeat', { table, seat: guest.seat });
   const whereSaid = storyWords(speech).seatSaid(table, String(guest.seat));
 
@@ -177,7 +186,12 @@ function GuestAsked({
           accessibilityRole="radiogroup"
         >
           {options.map((option, index) => (
-            <View key={option.with ?? 'without'}>
+            <View
+              key={option.with ?? 'without'}
+              onLayout={({ nativeEvent: { layout } }) =>
+                setRows((had) => ({ ...had, [option.with ?? 'without']: layout.height }))
+              }
+            >
               {index > 0 && <Hair inset={34} />}
               <OptionRow
                 option={option}
@@ -191,15 +205,19 @@ function GuestAsked({
         </View>
         {late != null && (
           <View style={{ minHeight: tall }}>
-            <View style={styles.told}>
+            <View
+              style={styles.told}
+              onLayout={({ nativeEvent }) => setSaid(nativeEvent.layout.height)}
+            >
               <Strip
+                ref={refusal}
                 look="ruby"
                 glyph="x"
                 words={gets(speech, late)}
                 testID={`next.late.${guest.id}`}
               />
             </View>
-            {chosen != null && (
+            {chosen != null && said > 0 && said + chosenTall <= tall && (
               <View style={[styles.options, styles.over]}>
                 <OptionRow
                   option={chosen}
@@ -332,7 +350,7 @@ const styles = StyleSheet.create({
   card: { paddingBottom: 4 },
   who: { gap: 3 },
   told: { paddingTop: 10 },
-  options: { paddingTop: 4 },
+  options: { paddingTop: TOP },
   over: { opacity: 0.45 },
   unseen: { position: 'absolute', top: 0, left: 0, right: 0, opacity: 0 },
   option: {
@@ -342,7 +360,6 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingVertical: 10,
   },
-  mark: { paddingTop: 1 },
   optionWords: { flex: 1, minWidth: 0, gap: 2 },
   intro: { paddingHorizontal: 4 },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },

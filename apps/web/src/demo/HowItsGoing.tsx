@@ -25,13 +25,11 @@ import {
   openGive,
   openingView,
   pause,
-  people,
   queueOf,
   sectionName,
   sectionOrder,
   seed,
   serviceStateOf,
-  waiterLine,
   waitersOn,
 } from './howItsGoing.ts';
 import { COURSES, OFFLINE_BEFORE_LINE, OFFLINE_LINE } from './serviceFire.ts';
@@ -55,6 +53,8 @@ import {
   waitingWord,
   withRunOut,
 } from './runOut.ts';
+import { type SectionWords, sectionWords } from './sectionWords.ts';
+import { DESSERT_SINCE, countsQueue, countsSummary, hasDue } from './sectionCounts.ts';
 import {
   BAN_GLYPH,
   CHEVRON_GLYPH,
@@ -199,8 +199,9 @@ function HowItsGoing({ name, lang }: { name: ServiceStateName; lang: ShowLang })
           )}
           {state.started && (
             <ServiceUnderWay
-              key={`${round}-${state.online}-${state.manage}`}
-              course="Mains"
+              key={`${round}-${state.online}-${state.manage}-${state.summary.course.name}`}
+              course={state.summary.course.name}
+              since={state.summary.course.name === 'Dessert' ? DESSERT_SINCE : undefined}
               number={state.summary.earlier.length + 1}
               manage={state.manage}
               online={state.online}
@@ -265,6 +266,7 @@ function HowItsGoing({ name, lang }: { name: ServiceStateName; lang: ShowLang })
                 note={note}
                 setNote={setNote}
                 choose={choose}
+                words={sectionWords(lang)}
               />
             )}
           </div>
@@ -346,6 +348,18 @@ function HowItsGoing({ name, lang }: { name: ServiceStateName; lang: ShowLang })
           >
             {state.manage ? 'View without service.manage' : 'View with service.manage'}
           </button>
+          {name === 'sectionServed' && state.summary.course.name === 'Mains' && (
+            <button
+              className="button demo-dense"
+              type="button"
+              onClick={() => {
+                act({ ...state, summary: countsSummary('Dessert') });
+                setQueue(countsQueue('Dessert', queue));
+              }}
+            >
+              Everyone has had Mains, and the room moves to Dessert
+            </button>
+          )}
         </div>
         {ro != null && (
           <div className="hig-demo-buttons" role="group" aria-label="Elsewhere in the room">
@@ -445,16 +459,18 @@ export function ServiceNotStarted({
 
 const MAINS_FIRED_AT = '20:12';
 
-/** The service line once started, as the product's Service page draws it: Fire and Next course for service.manage only, both off offline with the line saying why. */
+/** The service line once started, as the product's Service page draws it: Fire and Next course, End service on the last one, for service.manage only, both off offline with the line saying why. */
 export function ServiceUnderWay({
   course,
   number,
+  since = MAINS_FIRED_AT,
   manage,
   online,
   className,
 }: {
   course: string;
   number: number;
+  since?: string | undefined;
   manage: boolean;
   online: boolean;
   className?: string;
@@ -467,7 +483,7 @@ export function ServiceUnderWay({
       <div className="sf-bar-row">
         <p className="sf-line" data-phase="on">
           <span className="sf-phase" data-phase="on" aria-hidden="true" />
-          <span>{`Service · ${course} · course ${number} of ${COURSES.length} since ${MAINS_FIRED_AT}`}</span>
+          <span>{`Service · ${course} · course ${number} of ${COURSES.length} since ${since}`}</span>
         </p>
         {manage && (
           <div className="sf-controls">
@@ -481,7 +497,7 @@ export function ServiceUnderWay({
               <span>Fire {course.toLowerCase()}</span>
             </button>
             <button type="button" className="button sf-control" {...offProps} onClick={press}>
-              Next course
+              {number < COURSES.length ? 'Next course' : 'End service…'}
             </button>
           </div>
         )}
@@ -497,7 +513,8 @@ export function ServiceUnderWay({
       </div>
       {pressed === 'online' && online && (
         <p className="hig-note" role="status">
-          Firing and moving the room on are sc-4009’s, in their own demo (/demo/service-fire).
+          Firing, moving the room on and ending service are sc-4009’s, in their own demo
+          (/demo/service-fire).
         </p>
       )}
     </div>
@@ -512,6 +529,7 @@ function Going({
   note,
   setNote,
   choose,
+  words,
 }: {
   state: ServiceState;
   act: (next: ServiceState) => void;
@@ -520,6 +538,7 @@ function Going({
   note: string;
   setNote: (n: string) => void;
   choose: (from: 'choose' | 'kitchen') => void;
+  words: SectionWords;
 }) {
   const ro = state.runOut;
   const s = withRunOut(state.summary, ro);
@@ -582,11 +601,9 @@ function Going({
 
         <section className="hig-card hig-sections" aria-labelledby="hig-sections-heading">
           <h2 id="hig-sections-heading" className="hig-card-title">
-            Sections
+            {words.heading}
           </h2>
-          <p className="hig-meta">
-            Sections with nobody first, then the most left for each person.
-          </p>
+          <p className="hig-meta">{words.meta}</p>
           <ul className="hig-rows">
             {[...s.sections].sort(sectionOrder).map((sec) => (
               <SectionRow
@@ -596,6 +613,7 @@ function Going({
                 act={act}
                 selected={queue == null ? null : sec.id === queue.selected}
                 onSelect={() => queue != null && setQueue(selectQueue(queue, sec.id))}
+                words={words}
               />
             ))}
           </ul>
@@ -692,6 +710,7 @@ function SectionRow({
   act,
   selected,
   onSelect,
+  words,
 }: {
   sec: Section;
   state: ServiceState;
@@ -699,9 +718,10 @@ function SectionRow({
   /** Whether Queue shows this section; null when Queue is not on the page. */
   selected: boolean | null;
   onSelect: () => void;
+  words: SectionWords;
 }) {
   const nobody = sec.people === 0;
-  const title = `${sec.name} · ${people(sec.people)}`;
+  const title = words.title(sec.name, sec.people);
 
   return (
     <li className="hig-section" data-selected={selected === true || undefined}>
@@ -719,7 +739,7 @@ function SectionRow({
                   className="hig-select"
                   type="button"
                   aria-pressed={selected}
-                  aria-label={`Show ${sec.name} in Queue`}
+                  aria-label={words.show(sec.name)}
                   onClick={onSelect}
                 >
                   {title}
@@ -728,32 +748,32 @@ function SectionRow({
               {selected === true && (
                 <span className="hig-chip hig-selected">
                   <Glyph paths={TICK_GLYPH} size={12} />
-                  Selected
+                  {words.selected}
                 </span>
               )}
               {nobody && (
                 <span className="hig-chip">
                   <Glyph paths={NOBODY_GLYPH} size={12} />
-                  Nobody on it
+                  {words.nobody}
                 </span>
               )}
               {sec.behind && (
                 <span className="hig-chip">
                   <Glyph paths={BEHIND_GLYPH} size={12} />
-                  Behind
+                  {words.behind}
                 </span>
               )}
             </div>
-            <span className="hig-meta">
-              {sec.served} of {sec.due}
-            </span>
+            {hasDue(sec) && <span className="hig-meta">{words.served(sec.served, sec.due)}</span>}
           </div>
-          {!nobody && <span className="hig-left">{sec.leftEach} left each</span>}
+          {!nobody && hasDue(sec) && (
+            <span className="hig-left">{words.leftEach(sec.leftEach)}</span>
+          )}
         </div>
         {waitersOn(state.summary, sec.id).length > 0 && (
           <ul className="hig-waiters">
             {waitersOn(state.summary, sec.id).map((w) => (
-              <WaiterRow key={w.name} w={w} sec={sec} state={state} act={act} />
+              <WaiterRow key={w.name} w={w} sec={sec} state={state} act={act} words={words} />
             ))}
           </ul>
         )}
@@ -767,11 +787,13 @@ function WaiterRow({
   sec,
   state,
   act,
+  words,
 }: {
   w: Waiter;
   sec: Section;
   state: ServiceState;
   act: (next: ServiceState) => void;
+  words: SectionWords;
 }) {
   const kind = lineKind(w);
 
@@ -781,12 +803,12 @@ function WaiterRow({
         {initials(w.name)}
       </span>
       <span className="hig-waiter-line">
-        {waiterLine(w)}
-        {w.asWell === sec.id && <span className="hig-tag">As well</span>}
+        {words.waiter(w)}
+        {w.asWell === sec.id && <span className="hig-tag">{words.asWell}</span>}
         {kind === 'paused' && (
           <span className="hig-chip hig-paused">
             <Glyph paths={PAUSE_GLYPH} size={12} />
-            Paused
+            {words.paused}
           </span>
         )}
       </span>
@@ -794,10 +816,10 @@ function WaiterRow({
         <button
           className="hig-text-button"
           type="button"
-          aria-label={`Pause ${w.name}’s tray for ${w.tray?.table ?? ''}`}
+          aria-label={words.pauseLabel(w.name, w.tray?.table ?? '')}
           onClick={() => act(pause(state, w.name))}
         >
-          Pause the tray
+          {words.pause}
         </button>
       )}
     </li>

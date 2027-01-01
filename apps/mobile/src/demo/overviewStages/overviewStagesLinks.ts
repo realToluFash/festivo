@@ -68,7 +68,7 @@ export function listHref(told: Told, asked: number): string {
 export function rowHref({ told, listOnly }: Seen, filter: Choice | null, guests: boolean): string {
   if (guests) return isOver(told) ? wayTo('guests', told) : guestsHref(told.event.id, filter);
 
-  return listOnly ? hrefOf('overview', null) : eventHref(told.event.id);
+  return listOnly ? hrefOf('overview', null, told.event.id) : eventHref(told.event.id);
 }
 
 export interface Route {

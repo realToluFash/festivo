@@ -547,7 +547,7 @@ export function queueStateOf(raw: string | null | undefined): QueueStateName {
   return QUEUE_STATES.find((s) => s === raw) ?? 'populated';
 }
 
-const NOTHING_DUE = {
+export const NOTHING_DUE = {
   served: 0,
   total: 0,
   choice: 0,

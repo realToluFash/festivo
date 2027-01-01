@@ -73,6 +73,9 @@ export function pageShownOf(told: Told): PageShown {
     locked,
     edits: reader.edits,
     manage: manage.filter((key) => (key === 'duplicate' ? reader.creates : reader.edits)),
-    flows: { allDates: hrefOf('allDates', null), duplicate: hrefOf('duplicate', null) },
+    flows: {
+      allDates: hrefOf('allDates', null, event.id),
+      duplicate: hrefOf('duplicate', null, event.id),
+    },
   };
 }

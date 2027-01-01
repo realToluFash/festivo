@@ -103,7 +103,7 @@ def tester(p, db, stories):
 
 
 DESIGN_STEPS = (
-    ("Demo Failed", "answer the design lead's findings in the demo, then send it back to review"),
+    ("Demo Failed", "answer the demo reviewer's findings in the demo, then send it back"),
     ("Design Failed", "answer the design lead's findings on the board, then send it back"),
     ("Design Passed", "build the demo, or move it to Ready For Dev when it has none to build"),
     ("In Demo", "being built: finish it, then send it to Demo Review"),
@@ -113,7 +113,7 @@ DESIGN_STEPS = (
 )
 
 
-def design_lead(p, db, stories):
+def reviewer(p, db, stories):
     waiting = sorted([s for s in stories if s["state"] in R.ROLES[p.role]["queue"]],
                      key=lambda s: s["moved_at"] or "")
     p.add(f"Waiting for your review ({len(waiting)}), longest first:", *[line(s) for s in waiting])
@@ -351,8 +351,8 @@ def ops_pick(p, db, stories):
               "leaves your queue rather than coming back each pick.")
 
 
-DIGESTS = {"pm": product_manager, "ux": designer, "uxr": design_lead,
-           "bm": business_manager, "cd": creative,
+DIGESTS = {"pm": product_manager, "ux": designer, "uxr": reviewer,
+           "demo": reviewer, "bm": business_manager, "cd": creative,
            "legal": counsel, "mkt": marketing, "studio": marketing,
            "ops": ops, **{d: developer for d in R.DEVS}, **{t: tester for t in R.TESTERS},
            **{lang: linguist for lang in R.LINGUISTS}}

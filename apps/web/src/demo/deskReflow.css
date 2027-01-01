@@ -170,7 +170,7 @@
   }
 
   .today.desk:not(.dp-fit) .st-canvas.is-room-add-up.is-zoom-up {
-    --stAddStep: 124px;
+    --stAddStep: 140px;
     --stRoomAdd: 190px;
   }
 

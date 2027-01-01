@@ -11,6 +11,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { Avatar } from '../../components/SettingsParts.tsx';
 import { TextAction } from '../../components/Summary.tsx';
 import { BigButton } from '../../components/messages/BigButton.tsx';
+import { UnsureStatus, useBesideSaid } from './UnsureStatus.tsx';
 import { CancelAsk, CheckCard, ResendCheck } from './CheckCard.tsx';
 import { sendWithout } from './CheckWaits.ts';
 import {
@@ -64,7 +65,9 @@ import {
   tellingBy,
   draftChip,
   followChip,
+  followChipLeft,
   followsUp,
+  matchedNobody,
   earlierOf,
   isOwn,
   reachedOf,
@@ -799,12 +802,20 @@ function SentMessage({
   const cancelRef = useRef<ViewInstance>(null);
   useRetryAnswer(talk, draft, index, { retry: retryRef, cancel: cancelRef });
   useEarlierSaid(draft, !last && index != null);
+  useBesideSaid({
+    draft,
+    beside: !last && index != null,
+    locale: talk.locale,
+    refs: { cancel: cancelRef, retry: retryRef, head: talk.headRef },
+  });
   const view = draft.step === 'sent' ? reachViewOf(talk.m, of) : null;
   const time = draft.step === 'sent' || !last || follow ? say.byAt(READER, draft.time) : draft.time;
   const held = last && bubbleHeld(talk.m, draft);
   const sendingCount = sendingReach(talk.m, draft);
-  const bits: Bit[] =
-    !held && (draft.step === 'sending' || draft.step === 'sent')
+  const nobody = matchedNobody(draft);
+  const bits: Bit[] = nobody
+    ? []
+    : !held && (draft.step === 'sending' || draft.step === 'sent')
       ? [{ word: W.onTheirPage, where: 'page' }, { word: time }]
       : [{ word: draft.time }];
 
@@ -814,7 +825,8 @@ function SentMessage({
         subject={draft.subject}
         text={draft.body}
         bits={bits}
-        faded={draft.step === 'failed'}
+        greyed={nobody}
+        faded={draft.step === 'failed' || draft.unsure != null}
         settles={last && draft.step === 'sending'}
       />
       {last && draft.step === 'countdown' && !unconfirmedShown(draft) && (
@@ -838,6 +850,15 @@ function SentMessage({
         ) : (
           <NotCancelledLine key={line.kind} line={line.line} />
         ),
+      )}
+      {nobody && <SystemLine text={sayNobody.line(draft.at?.time ?? draft.time)} glyph="x" />}
+      {!last && index != null && draft.unsure != null && (
+        <View style={styles.beside}>
+          <UnsureStatus
+            unsure={draft.unsure}
+            onCheck={() => talk.dispatch({ type: 'checkEarlier', index })}
+          />
+        </View>
       )}
       {view != null && (
         <Receipt
@@ -1071,7 +1092,7 @@ function ownParts(talk: Talk, followUp: string): Own {
               draft.unsure != null ||
               sendWaits(draft) ||
               draft.going === 'refused' ||
-              (draft.going === 'offline' && draft.chosen != null)
+              (draft.going === 'offline' && (draft.chosen != null || locked))
             }
           >
             <CheckCard
@@ -1106,7 +1127,10 @@ function ownParts(talk: Talk, followUp: string): Own {
         </>
       ),
       align: 'end',
-      foot: composer(false, !talk.wide && locked ? talk.onConfirm : undefined),
+      foot: composer(
+        false,
+        !talk.wide && locked && draft.unsure == null ? talk.onConfirm : undefined,
+      ),
       writing: true,
     };
 
@@ -1129,11 +1153,11 @@ function ownParts(talk: Talk, followUp: string): Own {
       : stopFoot(
           m,
           <MiniComposer
-            to={followChip(draft)}
+            to={followChipLeft(draft)}
             placeholder={followUp}
             locked
             off={draft.step !== 'sent' && draft.step !== 'sending'}
-            follow={composerFollowOf(draft)}
+            follow={matchedNobody(draft) ? 0 : composerFollowOf(draft)}
             kept={draft.followLeft === 0 ? talk.m.followRefused : undefined}
             onOpen={() => talk.onFollowUp(thread.base)}
           />,
@@ -1359,9 +1383,11 @@ function scheduledParts(talk: Talk, draft: Draft): Parts {
 function draftParts(talk: Talk): Parts {
   const { m } = talk;
   if (m.draft == null) return { title: W.newMessage, stream: null, align: 'end' };
-  if (m.draft.at != null || m.draft.step === 'cancelled') return scheduledParts(talk, m.draft);
-  const own = ownParts(talk, W.writeAFollowUp);
   const sentBefore = (m.thread?.earlier.length ?? 0) > 0;
+  const ownEnd = sentBefore && matchedNobody(m.draft);
+  if (!ownEnd && (m.draft.at != null || m.draft.step === 'cancelled'))
+    return scheduledParts(talk, m.draft);
+  const own = ownParts(talk, W.writeAFollowUp);
 
   return {
     title: draftTitle(m.draft, m.thread),
@@ -1637,6 +1663,7 @@ export function partsOf(talk: Talk, open: Exclude<Open, null | { kind: 'reached'
 }
 
 const styles = StyleSheet.create({
+  beside: { alignSelf: 'flex-end', maxWidth: '86%' },
   goesOverFoot: { marginBottom: tokens.spaceSm },
   stopFoot: { gap: tokens.spaceSm },
   numbersLost: { paddingBottom: tokens.spaceSm },
