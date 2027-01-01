@@ -60,6 +60,20 @@ describe('new dates, on the pages (sc-219127)', () => {
     },
   );
 
+  it(
+    'names Can’t come when that is the answer not confirmed, and Try again sends it',
+    LONG,
+    async () => {
+      open('/demo/guest?state=datesUnconfirmedCant');
+      await screen.findByRole('button', { name: 'Try again' }, SLOW);
+      expect(screen.getByText(/^You answered “Can’t come”\. We could not confirm/u)).toBeDefined();
+
+      press('Try again');
+      expect(await screen.findByText(/^You answered Not coming on /u, {}, SLOW)).toBeDefined();
+      expect(question()).toBeNull();
+    },
+  );
+
   it('shows the host the figure and who is yet to confirm', LONG, async () => {
     open('/demo/guests?state=newDates');
 
