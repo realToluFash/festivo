@@ -30,6 +30,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { focusChecked } from '../../components/Field.tsx';
 import { OfflineBand } from '../../components/OfflineBand.tsx';
 import { blurNatively, putKeysDownThen, useKeysUp } from '../../components/keyboardWatch.ts';
+import { HEAD_SCROLLS_FROM } from '../../layout/titleFit.ts';
 import { checkScrollsWhole, messageFootScrollTop, scrollTopAt } from '../../kit/checkSettle.ts';
 import { onItsSideTyping } from '../../kit/createWalk.ts';
 import { sideInsets } from '../../components/bodyEdges.ts';
@@ -526,10 +527,16 @@ export function MessagesScreen({
 
   // sc-203546: an unconfirmed send opened from its row says its status, then moves to Check status itself.
   const opensUnsure = useEffectEvent(() => draft != null && sendUnsure(draft));
+  const opensOffline = useEffectEvent(
+    () => draft?.going === 'offline' && (m.thread?.earlier.length ?? 0) > 0,
+  );
   useEffect(() => {
     if (opensUnsure()) return undefined;
     const later = setTimeout(() => {
-      if (step === 'check') moveScreenReaderFocus(checkRef.current);
+      if (step === 'check')
+        moveScreenReaderFocus(
+          opensOffline() ? (refs.current.go ?? checkRef.current) : checkRef.current,
+        );
       else if (step === 'countdown') moveScreenReaderFocus(refs.current.cancel ?? null);
       else if (step === 'failed') moveScreenReaderFocus(refs.current.retry ?? null);
     }, 350);
@@ -1628,7 +1635,11 @@ function PhoneConversation({
   const sideways = parts.head != null && onItsSideTyping({ phone: true, width, height, keysUp });
   const locked = parts.headPinned === true;
   const checking = locked && talk.m.draft?.step === 'check';
-  const checkOnPage = checking && phoneOnItsSide({ phone: true, width, height });
+  // From 1.35 the check, the bar over it and the box scroll as one page, so an unconfirmed follow-up's status and
+  // Check status fit together (sc-221370).
+  const checkAtLargeText = checking && fontScale >= HEAD_SCROLLS_FROM;
+  const checkOnPage =
+    checkAtLargeText || (checking && phoneOnItsSide({ phone: true, width, height }));
   const composerOnPage = sideways || (Platform.OS === 'android' && locked && keysUp && !checking);
   // A guest's conversation is the product's one scroll from 1.35, or on a phone under 660 tall: the bar, transcript,
   // notice and Write your answer scroll together, chosen from the window before the keys came up (sc-191235, #195740).
@@ -1647,7 +1658,7 @@ function PhoneConversation({
   const onePage = composerOnPage || whole || checkOnPage || sendOnPage || miniOnPage;
   // A short phone on its side keeps under 90 above the keys, less than the bar and one row, so the bar scrolls with the
   // page and Send stands beside it, whole whichever field has the focus (sc-199878, dev2 #200590).
-  const barScrolls = whole || sideways;
+  const barScrolls = whole || sideways || checkAtLargeText;
   const sendBeside = sideways && parts.send != null;
   // With the keys and iOS's suggestion bar up, the nav, the To and channel rows and the composer outgrow a phone,
   // and the composer went under the keys; the rows scroll with the stream instead, just above it (sc-31370), except
