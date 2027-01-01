@@ -75,6 +75,7 @@ export function StaffHoursScreen({ eventId, onBack }: { eventId: string; onBack:
   const [open, setOpen] = useState<Open | null>(null);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [picking, setPicking] = useState<Picking | null>(null);
   const opener = useRef<ViewInstance | null>(null);
   const insets = useSafeAreaInsets();
   const { kind } = useLayout();
@@ -203,6 +204,7 @@ export function StaffHoursScreen({ eventId, onBack }: { eventId: string; onBack:
               manage={seen.hours.canCorrect}
               onCorrect={(ref) => {
                 opener.current = ref;
+                setPicking(null);
                 setOpen({ key: rowKey(one), draft: draftOf(one), pressed: false, refused: {} });
               }}
             />
@@ -240,6 +242,12 @@ export function StaffHoursScreen({ eventId, onBack }: { eventId: string; onBack:
         held={saving}
         opener={opener}
         docked
+        over={
+          open != null &&
+          picking != null && (
+            <PickerLayer picking={picking} locale={locale} onClose={() => setPicking(null)} />
+          )
+        }
         testID="hours.correct"
       >
         {open != null && editing != null && (
@@ -250,6 +258,7 @@ export function StaffHoursScreen({ eventId, onBack }: { eventId: string; onBack:
             phone={phone}
             locale={locale}
             onDraft={(draft) => setOpen({ ...open, draft })}
+            onPicking={setPicking}
             onSave={save}
             onCancel={() => setOpen(null)}
           />
@@ -443,6 +452,7 @@ function CorrectForm({
   phone,
   locale,
   onDraft,
+  onPicking,
   onSave,
   onCancel,
 }: {
@@ -452,13 +462,14 @@ function CorrectForm({
   phone: boolean;
   locale: string;
   onDraft: (draft: TimesDraft) => void;
+  /** Opens the calendar, which needs the whole window and not the sheet's part of it. */
+  onPicking: (picking: Picking) => void;
   onSave: (sendingSaid: () => Promise<void>) => void;
   onCancel: () => void;
 }) {
   const { t } = useTranslation();
   const [first] = useState(open.draft);
   const sendingSaid = useSendingWords(saving ? t('staffHours.saving') : undefined);
-  const [picking, setPicking] = useState<Picking | null>(null);
   const outField = useRef<TextInputInstance>(null);
   const { draft } = open;
   const problem = open.pressed ? timesProblem(draft, one.stillOn) : null;
@@ -494,7 +505,7 @@ function CorrectForm({
                     : { ...draft, outDate: next.date },
                 ),
             },
-            setPicking,
+            onPicking,
           )
         }
         testID={`hours.f.${side}Date`}
@@ -570,9 +581,6 @@ function CorrectForm({
           </>
         )}
       </SheetActions>
-      {picking != null && (
-        <PickerLayer picking={picking} locale={locale} onClose={() => setPicking(null)} />
-      )}
     </View>
   );
 }

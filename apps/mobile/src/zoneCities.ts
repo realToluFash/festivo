@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 
 import { api } from './api.ts';
 import { currentLocale, prepareLanguagesWith, useShownLanguage } from './i18n/index.ts';
+import { dateTitle } from './kit/dateTitle.ts';
 
 const RETRY_MS = 5000;
 const START_WAIT_MS = 1500;
@@ -68,6 +69,18 @@ export function useZoneCity(timeZone: string): ZoneLine {
     }),
     [city, language, shown],
   );
+}
+
+/** The title over an event form's calendar, "Heure de Lisbonne", and the language it is in where the screen shows another; `none` with no zone (sc-221460). */
+export function useDateTitle(
+  timeZone: string,
+): (none: string) => { title: string; lang?: string | undefined } {
+  const { city, language, lang, t } = useZoneCity(timeZone);
+
+  return (none) =>
+    timeZone.trim() === ''
+      ? { title: none }
+      : { title: dateTitle(t, { city, zone: timeZone, locale: language, none }), lang };
 }
 
 /** The shared time zone list's names in the shown language, as Account's list has them (sc-125903); null until they come, while each zone shows its city alone. */

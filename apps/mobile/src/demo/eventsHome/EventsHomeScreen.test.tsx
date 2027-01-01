@@ -24,6 +24,7 @@ type Scrolled = { nativeEvent: { contentOffset: { y: number }; layoutMeasurement
 
 const page = vi.hoisted(() => ({
   layout: 'phone',
+  width: 375,
   place: { id: 'org-ire-events', name: 'Ire Events', role: 'Owner' } as {
     id: string;
     name: string;
@@ -31,9 +32,11 @@ const page = vi.hoisted(() => ({
   } | null,
   went: [] as (number | 'end')[],
   laid: {} as Record<string, (event: object) => void>,
+  laidOut: new WeakMap<Element, (event: object) => void>(),
   scroll: (_event: Scrolled) => undefined as void,
   pull: undefined as (() => void) | undefined,
   retry: () => undefined as void,
+  fits: (_tall: number) => undefined as void,
   said: [] as string[],
   focused: vi.fn(),
   opened: vi.fn(),
@@ -47,7 +50,16 @@ vi.mock('react-native', () => {
   const View = ({ children, testID, onLayout }: Drawn) => {
     if (testID != null && onLayout != null) page.laid[testID.split('.').at(-1) ?? ''] = onLayout;
 
-    return <div data-testid={testID}>{children}</div>;
+    return (
+      <div
+        ref={(node) => {
+          if (node != null && onLayout != null) page.laidOut.set(node, onLayout);
+        }}
+        data-testid={testID}
+      >
+        {children}
+      </div>
+    );
   };
 
   return {
@@ -59,8 +71,9 @@ vi.mock('react-native', () => {
       return null;
     },
     StyleSheet: { create: (styles: unknown) => styles, absoluteFill: {} },
+    TextInput: { State: { currentlyFocusedInput: () => null } },
     View,
-    useWindowDimensions: () => ({ fontScale: 1 }),
+    useWindowDimensions: () => ({ width: page.width, fontScale: 1 }),
   };
 });
 vi.mock('react-native-safe-area-context', () => ({
@@ -99,18 +112,6 @@ vi.mock('../../components/Text.tsx', async () => ({
 vi.mock('../../components/Title.tsx', () => ({ MeasuredWords: () => null }));
 vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 64, tabBarFoot: () => 20 }));
 vi.mock('../../reducedMotion.ts', () => ({ useReducedMotion: () => true }));
-vi.mock('../BandPlace.tsx', () => ({
-  BandFirst: () => null,
-  BandOver: ({ over, children }: { over: { staying: ReactNode }; children: ReactNode }) => (
-    <>
-      {over.staying}
-      {children}
-    </>
-  ),
-  useBandFitted: () => () => undefined,
-  useBandNeeds: () => undefined,
-  useBandOver: (band: ReactNode) => ({ staying: band, first: null }),
-}));
 vi.mock('../Behind.tsx', () => ({ Behind: ({ children }: Drawn) => children }));
 vi.mock('../correctTimes/HoursPicture.tsx', () => ({ ClockPicture: () => null }));
 vi.mock('../coverEditor/CoverEditorKit.tsx', () => ({
@@ -145,8 +146,17 @@ vi.mock('../HintedField.tsx', () => ({
 vi.mock('../layerHooks.ts', () => ({ hiddenBehind: () => ({}) }));
 vi.mock('../menuSettles.ts', () => ({ openOnceSettled: () => () => undefined }));
 vi.mock('../OfflineBandBox.tsx', () => ({
-  OfflineBandBox: ({ words, onRetry }: { words: string; onRetry: () => void }) => {
+  OfflineBandBox: ({
+    words,
+    onRetry,
+    onFitted,
+  }: {
+    words: string;
+    onRetry: () => void;
+    onFitted: (tall: number) => void;
+  }) => {
     page.retry = onRetry;
+    page.fits = onFitted;
 
     return <p data-testid="band">{words}</p>;
   },
@@ -165,6 +175,7 @@ vi.mock('../overviewStages/StageMarks.tsx', () => {
     Words,
     useMarkSize: (size: number) => size,
     useStacked: () => false,
+    useTextScale: () => 1,
   };
 });
 vi.mock('../phoneFoot.tsx', () => ({
@@ -309,6 +320,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   Object.assign(page, {
     layout: 'phone',
+    width: 375,
     place: { id: 'org-ire-events', name: 'Ire Events', role: 'Owner' },
     went: [],
     laid: {},
@@ -616,5 +628,149 @@ describe('Events on an iPad (sc-204075)', () => {
     draw('noConnection');
     press('filter');
     expect(page.filter).toBeNull();
+  });
+});
+
+describe('the offline band over Events (sc-218616)', () => {
+  const BAND = 200;
+  const ROOM = 600;
+  const LEFT = { phone: ROOM - BAND - 112, portrait: ROOM - BAND - 56 };
+  const sizes = new WeakMap<Element, string>();
+  /** As React Native does, says nothing of a part whose size has not changed. */
+  const lay = (node: Element | null | undefined, height: number, width = 335) => {
+    const laid = node == null ? null : page.laidOut.get(node);
+    if (node == null || laid == null) throw new Error('nothing to lay out');
+    if (sizes.get(node) === `${width}.${height}`) return;
+    sizes.set(node, `${width}.${height}`);
+    act(() => laid({ nativeEvent: { layout: { x: 0, y: 0, width, height } } }));
+  };
+  /** What holds a part and says how tall it is. */
+  const layAround = (name: string, height: number) => lay(drawn(name)?.parentElement, height);
+  /** A row is narrower than the lead card by its own card's padding. */
+  const ROW = 295;
+  const layRow = (id: string, height: number) =>
+    lay(drawn(`row.${id}`)?.parentElement, height, ROW);
+  const layFirstRow = (height: number) => lay(rows()[0]?.parentElement?.parentElement, height, ROW);
+  const place = () => {
+    const bands = box.querySelectorAll('[data-testid="band"]');
+    if (bands.length !== 1) return `${bands.length} bands`;
+    act(() => page.fits(BAND));
+
+    return box.querySelector('main [data-testid="band"]') == null ? 'stays' : 'moves';
+  };
+  const opens = (state: StateName) => {
+    draw(state);
+    lay(box.querySelector('[data-testid="demo.bandRoom"]'), ROOM);
+  };
+
+  it.each(['phone', 'portrait'] as const)(
+    'stays while the first event fits whole over the fade, and goes first in the page where it does not, on %s',
+    (layout) => {
+      page.layout = layout;
+      opens('offlineTwo');
+      layAround('lead', LEFT[layout]);
+      expect(place()).toBe('stays');
+      layAround('lead', LEFT[layout] + 1);
+      expect(place()).toBe('moves');
+      expect(words('band')).toBe('Offline · as of 19:02');
+      layAround('lead', LEFT[layout]);
+      expect(place()).toBe('stays');
+    },
+  );
+
+  it('is left alone by any event but the first', () => {
+    opens('offlineTwo');
+    layAround('lead', LEFT.phone);
+    layRow('evt-halden-dinner-1', LEFT.phone + 200);
+
+    expect(place()).toBe('stays');
+  });
+
+  it('is not brought back over what is read, and is worked out again at the top', () => {
+    opens('offlineTwo');
+    layAround('lead', LEFT.phone + 1);
+    expect(place()).toBe('moves');
+    scrolls(300);
+    press('tab.past');
+    layFirstRow(60);
+    expect(place()).toBe('moves');
+
+    scrolls(0);
+    expect(place()).toBe('stays');
+  });
+
+  it.each([
+    ['a tile', () => press('tile.invited')],
+    [
+      'a search',
+      () => {
+        types('adaeze');
+        wait(400);
+      },
+    ],
+  ])('is not brought back by %s that puts the same event first as a row', (_, lists) => {
+    opens('offlineTwo');
+    layAround('lead', LEFT.phone + 1);
+    scrolls(300);
+    lists();
+    expect(drawn('lead')).toBeNull();
+    expect(rows()[0]?.getAttribute('data-testid')).toContain('evt-wed-4');
+    layFirstRow(60);
+    expect(place()).toBe('moves');
+
+    scrolls(0);
+    expect(place()).toBe('stays');
+  });
+
+  it('is worked out again at the top after one tile straight to the other', () => {
+    opens('offlineTwo');
+    layAround('lead', LEFT.phone + 1);
+    scrolls(300);
+    press('tile.invited');
+    layFirstRow(60);
+    const first = rows()[0]?.getAttribute('data-testid');
+    press('tile.replied');
+    expect(rows()[0]?.getAttribute('data-testid')).toBe(first);
+    layFirstRow(60);
+    expect(place()).toBe('moves');
+
+    scrolls(0);
+    expect(place()).toBe('stays');
+  });
+
+  it('is worked out again at the top after a tab whose first card is as tall as the last', () => {
+    opens('offlineTwo');
+    scrolls(300);
+    press('tab.past');
+    layFirstRow(LEFT.phone + 1);
+    press('tab.upcoming');
+    layAround('lead', 60);
+    press('tab.drafts');
+    layAround('lead', 60);
+    expect(place()).toBe('moves');
+
+    scrolls(0);
+    expect(place()).toBe('stays');
+  });
+
+  it('is worked out again after a turn, away from the top', () => {
+    opens('offlineTwo');
+    layAround('lead', LEFT.phone + 1);
+    scrolls(300);
+    page.width = 667;
+    draw('offlineTwo');
+    lay(drawn('lead')?.parentElement, LEFT.phone, 627);
+
+    expect(place()).toBe('stays');
+  });
+
+  it('keeps its words and its place after a Try again the list does not answer yet', () => {
+    opens('offlineCuesFirst');
+    layAround('lead', LEFT.phone + 1);
+    expect(place()).toBe('moves');
+    act(() => page.retry());
+    wait(900);
+
+    expect([place(), words('band')]).toEqual(['moves', 'Offline · as of 19:02']);
   });
 });

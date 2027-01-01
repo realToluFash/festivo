@@ -1,6 +1,7 @@
 import type { ExpoConfig } from 'expo/config';
 
 import { withAuthenticatorQueried } from './plugins/withAuthenticatorQueried.ts';
+import { withDoorLinkBeforeAndroid12 } from './plugins/withDoorLinkBeforeAndroid12.ts';
 import { withFontScaleKept } from './plugins/withFontScaleKept.ts';
 import { withPredictiveBackOnAndroid17 } from './plugins/withPredictiveBackOnAndroid17.ts';
 import { withScheme } from './src/theme/tokens.ts';
@@ -48,14 +49,24 @@ const associatedDomains = [
   ...(relyingParty == null ? [] : [`webcredentials:${relyingParty}`]),
 ];
 
+const doorLinks =
+  webLink == null
+    ? []
+    : [
+        // Android 11 and earlier skip pathAdvancedPattern, and a filter left with no path claims the whole host.
+        // This one keeps a path there; no code has a U. withDoorLinkBeforeAndroid12 opens their links.
+        { scheme: 'https', host: webLink.host, path: '/d/UUUUUUUU' },
+        { scheme: 'https', host: webLink.host, pathAdvancedPattern: '/d/[^/]{8}' },
+      ];
+
 const verifiedLinks = [
   ...(appleAppLink == null
     ? []
-    : [{ scheme: 'https', host: appleAppLink.host, pathPrefix: appleAppLink.pathname }]),
+    : [[{ scheme: 'https', host: appleAppLink.host, pathPrefix: appleAppLink.pathname }]]),
   ...(googleAppLink == null
     ? []
-    : [{ scheme: 'https', host: googleAppLink.host, pathPrefix: googleAppLink.pathname }]),
-  ...(webLink == null ? [] : [{ scheme: 'https', host: webLink.host, pathPrefix: '/d/' }]),
+    : [[{ scheme: 'https', host: googleAppLink.host, pathPrefix: googleAppLink.pathname }]]),
+  ...(doorLinks.length === 0 ? [] : [doorLinks]),
 ];
 
 const cameraPermission = 'Soirely uses the camera to scan the codes guests show at the door.';
@@ -112,10 +123,10 @@ const config: ExpoConfig = {
       ? {}
       : {
           // One filter each: Android crosses every host in a filter with every path in it.
-          intentFilters: verifiedLinks.map((link) => ({
+          intentFilters: verifiedLinks.map((data) => ({
             action: 'VIEW',
             autoVerify: true,
-            data: [link],
+            data,
             category: ['BROWSABLE', 'DEFAULT'],
           })),
         }),
@@ -198,4 +209,7 @@ const config: ExpoConfig = {
   },
 };
 
-export default withPredictiveBackOnAndroid17(withAuthenticatorQueried(withFontScaleKept(config)));
+export default withDoorLinkBeforeAndroid12(
+  withPredictiveBackOnAndroid17(withAuthenticatorQueried(withFontScaleKept(config))),
+  webLink?.host,
+);

@@ -122,7 +122,7 @@ vi.mock('../coverEditor/CoverEditorKit.tsx', () => ({
   ),
 }));
 vi.mock('../BandPlace.tsx', () => ({ useBandPlace: () => ({ moving: null, spared: true }) }));
-vi.mock('../Measured.tsx', () => ({ Measured: () => null }));
+vi.mock('../../components/Measured.tsx', () => ({ Measured: () => null }));
 vi.mock('../WholeLine.tsx', () => ({ Wording: Drawn }));
 vi.mock('../FieldHint.tsx', () => ({ FieldHint: () => null }));
 vi.mock('../overviewStages/StageMarks.tsx', () => ({
@@ -775,7 +775,7 @@ describe('to one guest who was ticked (GP-03)', () => {
     typing();
 
     expect(words()).toEqual([
-      'To Abimbola Lawal, Change',
+      'To Abimbola Lawal, change recipient',
       null,
       'To Abimbola Lawal',
       'The message appears on their page, with a notice by email.',
@@ -787,17 +787,23 @@ describe('to one guest who was ticked (GP-03)', () => {
   });
 
   it.each([
-    ['es', 'Para', 'A', 'Cambiar'],
-    ['fr', 'À', 'À', 'Modifier'],
-    ['pt', 'Para', 'Para', 'Alterar'],
-  ] as const)('says it as the app does, %s', (language, label, to, change) => {
+    ['es', 'Para', 'Para Abimbola Lawal, cambiar de destinatario', 'Cambiar'],
+    ['fr', 'À', 'À Abimbola Lawal, modifier le destinataire', 'Modifier'],
+    ['pt', 'Para', 'Para Abimbola Lawal, alterar o destinatário', 'Alterar'],
+  ] as const)('shows Change and says what it changes, %s', (language, label, spoken, change) => {
     draw(flowOf('one-guest'), language);
 
     expect([find(ONE)?.textContent, said(CHANGE), find(CHANGE)?.textContent]).toEqual([
       `${label}Abimbola Lawal`,
-      `${to} Abimbola Lawal, ${change}`,
+      spoken,
       change,
     ]);
+  });
+
+  it('says a long name whole, with its titles', () => {
+    draw(flowOf('typing-one-long-name'));
+
+    expect(said(CHANGE)).toBe('To Chief Mrs Folasade Okonkwo-Williams, change recipient');
   });
 
   it('is one control for a screen reader, which has the name nowhere else', () => {
@@ -817,7 +823,11 @@ describe('to one guest who was ticked (GP-03)', () => {
     draw(flowOf('one-guest'));
     typing();
     draw(flowOf('one-guest', chosen('abena-owusu')));
-    expect(words().slice(0, 3)).toEqual(['To Abena Owusu, Change', null, 'To Abena Owusu']);
+    expect(words().slice(0, 3)).toEqual([
+      'To Abena Owusu, change recipient',
+      null,
+      'To Abena Owusu',
+    ]);
     draw(flowOf('one-guest', chosen('abena-owusu', ABIMBOLA)));
 
     expect(words()).toEqual([
@@ -834,10 +844,10 @@ describe('to one guest who was ticked (GP-03)', () => {
     const [first, ...rest] = flow.people;
     const twins = [{ ...first!, name: 'Abimbola Lawal', companions: 4 }, ...rest];
     draw({ ...flow, people: twins });
-    expect(said(CHANGE)).toBe('To Abimbola Lawal, Change');
+    expect(said(CHANGE)).toBe('To Abimbola Lawal, change recipient');
     const renamed = twins.map((one) => (one.id === ABIMBOLA ? { ...one, name: 'Bim Lawal' } : one));
     draw({ ...flow, people: renamed });
-    expect(said(CHANGE)).toBe('To Bim Lawal, Change');
+    expect(said(CHANGE)).toBe('To Bim Lawal, change recipient');
     draw({ ...flow, people: twins.filter((one) => one.id !== ABIMBOLA) });
 
     expect(find(ONE)).toBeNull();

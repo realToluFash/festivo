@@ -121,6 +121,21 @@ const BOARDS: readonly (readonly [StateKey, string, string])[] = [
     'The band says the day too, on two lines beside Try again (board 106)',
   ],
   [
+    'offlineNoMatch',
+    'Offline, and nobody matches a search',
+    'On a phone the band stays while Clear search fits whole under it, and goes first in the page where it does not (no board)',
+  ],
+  [
+    'offlineEmpty',
+    'Offline, and no guests yet',
+    'On a phone the band goes by Add guest in the same way (no board)',
+  ],
+  [
+    'offlineEmptyView',
+    'Offline, and no guests yet, for a member who can view',
+    'There is no Add guest, so on a phone the band goes by the whole message (no board)',
+  ],
+  [
     'remindOffline',
     'A reminder prepared offline',
     'Prepare reminder opens New message, whose To has the time of its count. On an iPad Try again counts again: 213, as one guest has replied by then (boards 91, 92 and 93)',
@@ -217,6 +232,9 @@ const TRANSLATED: readonly StateKey[] = [
   'guestSearched',
   'offline',
   'offlineEarlier',
+  'offlineNoMatch',
+  'offlineEmpty',
+  'offlineEmptyView',
   'remindOffline',
   'draftAsked',
   'draftAskedEnd',

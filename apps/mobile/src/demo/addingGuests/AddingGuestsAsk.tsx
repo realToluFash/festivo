@@ -15,7 +15,7 @@ import { PillWords, useMarkSize, useStacked } from '../overviewStages/StageMarks
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { WholeLine, Wording } from '../WholeLine.tsx';
 import { useArrival } from '../layerHooks.ts';
-import { Measured } from '../Measured.tsx';
+import { Measured } from '../../components/Measured.tsx';
 import { WideButton } from './AddingGuestsParts.tsx';
 import { type Leaving, askWidth, askWidths } from './addingGuestsRules.ts';
 import type { Source } from './addingGuestsStates.ts';

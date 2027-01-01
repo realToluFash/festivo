@@ -374,9 +374,35 @@ describe('the web entrypoint', () => {
     expect(json(root, '.well-known/apple-app-site-association')).toEqual({
       webcredentials: { apps: ['TEAM123.com.soirely.app'] },
       applinks: {
-        details: [{ appIDs: ['TEAM123.com.soirely.app'], components: [{ '/': '/d/*' }] }],
+        details: [
+          {
+            appIDs: ['TEAM123.com.soirely.app'],
+            components: [{ '/': '/d/*/*', exclude: true }, { '/': '/d/????????' }],
+          },
+        ],
       },
     });
+  });
+
+  it.each([
+    ['/d/K7P2QX9M', true],
+    ['/d/k7p2qx9m', true],
+    ['/d/', false],
+    ['/d/K7P2QX9', false],
+    ['/d/K7P2QX9/', false],
+    ['/d/K7P2QX9MA', false],
+    ['/d/K7P2QX9M/again', false],
+    ['/d/in/12345', false],
+    ['/d/in/01977b1c-4f0e-7a51-9d3e-2f6b8c1d4e5a', false],
+  ])('on iOS, %s opens the app: %s (sc-224301)', (path, opens) => {
+    const root = run({ SOIRELY_APPLE_APP_ID: 'TEAM123.com.soirely.app' });
+    const [{ components }] = json(root, '.well-known/apple-app-site-association').applinks.details;
+    // As iOS reads them: the first component that matches decides, and both wildcards match a slash.
+    const matches = (pattern) =>
+      new RegExp(`^${pattern.replaceAll('*', '.*').replaceAll('?', '.')}$`).test(path);
+    const first = components.find((component) => matches(component['/']));
+
+    expect(first != null && first.exclude !== true).toBe(opens);
   });
 
   it('writes neither passkey file when nothing names the app', () => {

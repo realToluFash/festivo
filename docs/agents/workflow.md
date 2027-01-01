@@ -12,7 +12,10 @@ sweep: until then, the developers find nothing new to build.
 ## The states
 
 ```
-Backlog → To Do (PM) → Needs Design (UX, skipped with no screen) → Ready For Dev
+Backlog → To Do (PM) → Needs Design (UX, skipped with no screen)
+        → In Design → Design Review (design lead) → Design Passed
+        → In Demo → Demo Review (design lead) → Demo Passed → merged → Ready For Dev
+                  ↘ Design Failed → In Design    ↘ Demo Failed → In Demo
         → In Progress → In Review (lead) → Passed Code Review → merged → Ready For QA
         → In QA → Passed QA → Done (owner)
                                  ↘ Failed QA → In Progress
@@ -20,24 +23,37 @@ Backlog → To Do (PM) → Needs Design (UX, skipped with no screen) → Ready F
 Any state → Waiting On Owner → back where it came from
 ```
 
-| State                  | Wakes                            | Leaves when                                         |
-| ---------------------- | -------------------------------- | --------------------------------------------------- |
-| Backlog                | business manager                 | the product manager takes it into To Do             |
-| To Do                  | product manager                  | the AC is settled: to Needs Design or Ready For Dev |
-| **Needs Design**       | designer                         | screens are linked: to Ready For Dev                |
-| **Ready For Dev**      | the developers (one claims it)   | a developer claims it: to In Progress               |
-| In Progress            | that story's developer           | its pull request is open: to In Review              |
-| In Review              | tech lead, once checks are green | the review: to Passed or Failed Code Review         |
-| **Passed Code Review** | that story's developer           | merged at the passed commit: to Ready For QA        |
-| **Failed Code Review** | that story's developer           | the findings are fixed: back to In Review           |
-| Ready For QA           | the testers (one claims it)      | a tester claims it: to In QA                        |
-| In QA                  | that tester                      | the test: to Passed QA or Failed QA                 |
-| Failed QA              | that story's developer           | fixed: to In Review                                 |
-| Passed QA              | nobody                           | the owner moves it to Done                          |
-| **Waiting On Owner**   | nobody                           | the owner decides: back to the state it came from   |
+| State                  | Wakes                            | Leaves when                                                              |
+| ---------------------- | -------------------------------- | ------------------------------------------------------------------------ |
+| Backlog                | business manager                 | the product manager takes it into To Do                                  |
+| To Do                  | product manager                  | the AC is settled: to Needs Design or Ready For Dev                      |
+| **Needs Design**       | designer                         | the designer takes it: to In Design                                      |
+| In Design              | designer                         | the boards are drawn and the round is sent: to Design Review             |
+| Design Review          | design lead                      | the review: to Design Passed or Design Failed                            |
+| Design Failed          | designer                         | the designer takes the findings: back to In Design                       |
+| Design Passed          | designer                         | the demo is begun: to In Demo, or to Ready For Dev with no demo to build |
+| In Demo                | designer                         | the demo's pull request is open and the round is sent: to Demo Review    |
+| Demo Review            | design lead                      | the review: to Demo Passed or Demo Failed                                |
+| Demo Failed            | designer                         | the designer takes the findings: back to In Demo                         |
+| Demo Passed            | nobody                           | sq sees the demo merged: to Ready For Dev                                |
+| **Ready For Dev**      | the developers (one claims it)   | a developer claims it: to In Progress                                    |
+| In Progress            | that story's developer           | its pull request is open: to In Review                                   |
+| In Review              | tech lead, once checks are green | the review: to Passed or Failed Code Review                              |
+| **Passed Code Review** | that story's developer           | merged at the passed commit: to Ready For QA                             |
+| **Failed Code Review** | that story's developer           | the findings are fixed: back to In Review                                |
+| Ready For QA           | the testers (one claims it)      | a tester claims it: to In QA                                             |
+| In QA                  | that tester                      | the test: to Passed QA or Failed QA                                      |
+| Failed QA              | that story's developer           | fixed: to In Review                                                      |
+| Passed QA              | nobody                           | the owner moves it to Done                                               |
+| **Waiting On Owner**   | nobody                           | the owner decides: back to the state it came from                        |
 
 The new states are in bold. Their names must match exactly, because `sq` matches states by
 name.
+
+The design states came on 31 Dec 2026, asked for by the owner. The design lead (`uxr`) works
+from a folder the designer builds with `scripts/ux-review.mjs`, because Codex cannot open the
+artifact. Shortcut's GitHub link moves a story to Ready For Dev when a `ux/` branch is pushed
+or merged; sq undoes that from every design state but Demo Passed, so neither skips a review.
 
 ## Why each one
 

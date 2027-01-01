@@ -14,10 +14,13 @@ const ABOVE: Record<OrgPlan, readonly Lifter[]> = {
   agency: ['Enterprise'],
 };
 
-/** sc-181851's hard limits; null is no limit. */
+/** The most people an event holds, which no plan lifts (sc-3930). */
+export const CEILING = 10_000;
+
+/** What each plan allows: sc-181851's hard limits, and for people the ceiling where the plan has none (sc-223959). Null is no limit. */
 export const ALLOWS: Record<LimitKind, Record<OrgPlan | 'enterprise', number | null>> = {
   live: { free: 2, solo: 10, agency: 30, enterprise: null },
-  people: { free: 100, solo: null, agency: null, enterprise: null },
+  people: { free: 100, solo: CEILING, agency: CEILING, enterprise: CEILING },
   seats: { free: 3, solo: 3, agency: 10, enterprise: null },
 };
 

@@ -1,4 +1,4 @@
-import { hostProblems } from '@soirely/domain';
+import { HOST_NAME_MAXIMUM, hostNameOf, hostProblems } from '@soirely/domain';
 import { useEffect, useRef, useState } from 'react';
 import {
   Keyboard,
@@ -21,6 +21,9 @@ import { Text } from '../../components/Text.tsx';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { NavBar } from '../DemoScreen.tsx';
+import { listWords } from '../editPart/partWords.ts';
+import { type Language, speechIn } from '../replyBy/replyByWords.ts';
+import { hostSaid } from './hostWords.ts';
 import { RepeatingList } from './RepeatingList.tsx';
 import {
   COMPANIONS_MOST,
@@ -37,6 +40,7 @@ import {
   companionShown,
   companionsOf,
   draftOf,
+  hostRemovedLine,
   hostsOf,
   needsLine,
   nextKey,
@@ -49,10 +53,18 @@ const READING_COLUMN = 600;
 const TABLET = 700;
 const ADD_ROOM = 72;
 
-const HOSTS_HELP =
-  'Guests read these names on their invitation and their page, in this order. Write them the way you want guests to see them.';
-
-export function RepeatingListScreen({ kind, state }: { kind: ListKind; state: ListState }) {
+export function RepeatingListScreen({
+  kind,
+  state,
+  language,
+}: {
+  kind: ListKind;
+  state: ListState;
+  /** Hosted by is said in it. Companions stays in English. */
+  language: Language;
+}) {
+  const speech = speechIn(language);
+  const { t } = speech;
   const insets = useSafeAreaInsets();
   const window = useWindowDimensions();
   const tablet = window.width >= TABLET;
@@ -114,15 +126,15 @@ export function RepeatingListScreen({ kind, state }: { kind: ListKind; state: Li
         problem == null
           ? null
           : problem.problem === 'hostBlank'
-            ? 'Enter a name or remove this host.'
+            ? t('eventHosts.blank')
             : problem.problem === 'hostTooLong'
-              ? `A host’s name can be at most 60 characters. This one has ${problem.length}.`
-              : `${problem.name} is already a host.`,
+              ? t('eventHosts.tooLong', { most: HOST_NAME_MAXIMUM, length: problem.length })
+              : t('eventHosts.duplicate', { name: problem.name }),
       )
     : [];
 
   const hostName = (host: Host, at: number) =>
-    host.name.trim() === '' ? `host ${placeWords(at, hosts.items.length)}` : host.name.trim();
+    hostNameOf(host.name) || t('eventHosts.label', { position: at + 1 });
 
   const companionName = (companion: Companion, at: number) =>
     companionShown(companion, SAMPLE.guest, blankNth(companions.items, at));
@@ -185,22 +197,23 @@ export function RepeatingListScreen({ kind, state }: { kind: ListKind; state: Li
 
           {kind === 'hosts' ? (
             <>
-              <ContextField label="Event name" value={SAMPLE.eventName} />
+              <ContextField label={t('eventForm.name')} value={SAMPLE.eventName} />
               <RepeatingList
-                heading="Hosted by"
-                help={HOSTS_HELP}
+                heading={t('eventHosts.heading')}
+                help={t('eventHosts.explainer')}
                 draft={hosts}
                 onDraft={setHosts}
                 nameOf={hostName}
-                removedWords={(host) => removedLine('hosts', host.name)}
-                addLabel="Add a host"
+                removedWords={(host) => hostRemovedLine(language, host.name)}
+                addLabel={t('eventHosts.add')}
                 onAdd={() => {
                   const key = nextKey(hosts);
                   setHosts(added(hosts, { key, name: '' }, HOSTS_MOST));
                   pending.current = key;
                 }}
                 most={HOSTS_MOST}
-                mostWords={`${HOSTS_MOST} is the most hosts an event can have.`}
+                mostWords={t('eventHosts.most', { most: HOSTS_MOST })}
+                words={listWords(speech)}
                 onDragging={setDragging}
                 renderItem={(host, at) => (
                   <View style={styles.item}>
@@ -221,8 +234,11 @@ export function RepeatingListScreen({ kind, state }: { kind: ListKind; state: Li
                       submitBehavior="blurAndSubmit"
                       autoCapitalize="words"
                       autoCorrect={false}
-                      placeholder="Host’s name"
-                      accessibilityLabel={`Host’s name, ${placeWords(at, hosts.items.length)}`}
+                      placeholder={hostSaid(language, 'label')}
+                      accessibilityLabel={hostSaid(language, 'field', {
+                        position: at + 1,
+                        count: hosts.items.length,
+                      })}
                       testID={`demo.repeatingList.host.${at}`}
                     />
                     {hostErrors[at] != null && <AlertLine text={hostErrors[at]} />}

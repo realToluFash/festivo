@@ -171,6 +171,7 @@ import {
   useNewFrameOverlay,
 } from './FrameOverlay.tsx';
 import { type EdgeSwipeHandlers, EdgeSwipeStrip } from './useEdgeSwipeBack.ts';
+import { followSwipeBack } from './swipeBackHold.ts';
 import { useSystemBack } from './useSystemBack.ts';
 import { WayBackToNone, useWayBackToNone } from './wayBackToNone.ts';
 import { useOfflineBand } from './OfflineBand.tsx';
@@ -471,7 +472,10 @@ export function AppFrame({
   const [backRow] = useState(() => backRowHiding(setBackHidden));
   useEffect(() => backRow.stop, [backRow]);
   const stackSwipe = stackSwipes(kind, back, backInBody, edgeSwipe != null);
-  useEffect(() => navigation.setOptions({ gestureEnabled: stackSwipe }), [navigation, stackSwipe]);
+  useEffect(
+    () => followSwipeBack((held) => navigation.setOptions({ gestureEnabled: stackSwipe && !held })),
+    [navigation, stackSwipe],
+  );
   const signedIn = useSignedIn();
   usePushTaps(signedIn.account?.id);
   useHeldScreen(signedIn.account?.id);

@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PrimaryButton, QuietButton, SecondaryButton } from '../../components/Buttons.tsx';
 import { Field, TextField } from '../../components/Field.tsx';
+import { NextRequestClosed } from '../../components/NextRequestClosed.tsx';
 import { ReadOut, useReadOut } from '../../components/ReadOut.tsx';
 import {
   type ScreenReaderTarget,
@@ -19,7 +20,6 @@ import { goBack } from '../DemoScreen.tsx';
 import { type Ask, askTitle } from '../askAtTable/askAtTableModel.ts';
 import { Glyph } from '../queue/QueueParts.tsx';
 import { Chip, PATHS, TextAction, shared } from '../service/HowItsGoingParts.tsx';
-import { WARN } from '../service/RequestsScreen.tsx';
 import { DockedUndo, FitTabBar, useFoot } from '../undoDock/UndoDock.tsx';
 import {
   type ServiceTab,
@@ -619,42 +619,17 @@ function RequestCard({
         </Text>
       )}
       {r.closed != null ? (
-        <View style={styles.section}>
-          <View
-            ref={(n) => focus.hold(noticeOf(r.id), n)}
-            accessible
-            accessibilityLabel={r.closed.notice}
-            style={styles.notice}
-            testID={`nextTray.closed.${r.id}`}
-          >
-            <Glyph paths={WARN} ink={tokens.colorAttentionText} side={18} />
-            <Text size={15} weight="semibold" style={shared.grow}>
-              {r.closed.notice}
-            </Text>
-          </View>
-          <View style={styles.rowCenter}>
-            <Glyph
-              paths={r.closed.outcome === 'Done' ? PATHS.check : PATHS.close}
-              ink={tokens.colorInk}
-              side={16}
-            />
-            <Text size={15} weight="semibold">
-              {r.closed.outcome}
-            </Text>
-          </View>
-          {r.closed.reason !== '' && (
-            <Text size={15}>{`Why it can’t be done: ${r.closed.reason}`}</Text>
-          )}
-          <View style={styles.start}>
-            <SecondaryButton
-              label="Close"
-              tall={z.phone}
-              onPress={() => focus.close(r.id)}
-              accessibilityLabel={`Close, ${r.words}`}
-              testID={`nextTray.closed.${r.id}.close`}
-            />
-          </View>
-        </View>
+        <NextRequestClosed
+          notice={r.closed.notice}
+          done={r.closed.outcome === 'Done'}
+          outcome={r.closed.outcome}
+          reason={r.closed.reason === '' ? null : `Why it can’t be done: ${r.closed.reason}`}
+          close={{ label: 'Close', name: `Close, ${r.words}` }}
+          phone={z.phone}
+          noticeRef={(n) => focus.hold(noticeOf(r.id), n)}
+          onClose={() => focus.close(r.id)}
+          testID={`nextTray.closed.${r.id}`}
+        />
       ) : r.declining ? (
         <View style={styles.section}>
           <Field label="Why it can’t be done" error={r.reasonWrong ? DECLINE_BLANK : null}>

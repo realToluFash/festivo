@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { View, useWindowDimensions } from 'react-native';
 
 import type { WeightName } from '../theme/fonts.ts';
-import { Measured } from './Measured.tsx';
+import { Measured } from '../components/Measured.tsx';
 import { WholeLine } from './WholeLine.tsx';
 
 export interface Turns {

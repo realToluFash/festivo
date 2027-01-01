@@ -21,7 +21,8 @@ describe('the lowest plan that lifts a wall (sc-181860)', () => {
     expect(liftLine('live', 'Solo')).toBe('Solo allows 10 live events at once.');
     expect(liftLine('live', 'Agency')).toBe('Agency allows 30 live events at once.');
     expect(liftLine('live', 'Enterprise')).toBe('Enterprise has no limit on live events.');
-    expect(liftLine('people', 'Solo')).toBe('Solo has no limit on people per event.');
+    expect(liftLine('people', 'Solo')).toBe('Solo allows 10,000 people per event.');
+    expect(liftLine('people', 'Enterprise')).toBe('Enterprise allows 10,000 people per event.');
     expect(liftLine('seats', 'Agency')).toBe('Agency allows 10 team seats.');
     expect(liftLine('seats', 'Enterprise')).toBe('Enterprise has no limit on team seats.');
   });

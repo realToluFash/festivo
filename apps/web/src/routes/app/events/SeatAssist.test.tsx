@@ -300,6 +300,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   sharePlan('e1', null);
   shareBridge('e1', null);
@@ -373,6 +374,8 @@ describe('asking from Seating (sc-3993)', () => {
 
   it('shows Questions only with drafting off', async () => {
     spies({ tools: [], drafting: { ...DRAFTING, on: false, backOn: '2027-01-01' } });
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-06-15T12:00:00Z'));
     await open();
 
     expect(

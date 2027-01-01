@@ -1,5 +1,5 @@
 import { ApiError, type DoorCodeCard, type DoorShift, refusalSaid } from '@soirely/api-client';
-import { withShift } from '@soirely/domain';
+import { formatWallDay, withShift } from '@soirely/domain';
 import { type RefObject, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, type TextInputInstance, View, type ViewInstance } from 'react-native';
@@ -136,6 +136,7 @@ export function MakeDoorCode({
         title: t(mode === 'date' ? 'doorCodes.day' : 'doorCodes.time'),
         mode,
         field: at,
+        written: (day) => formatWallDay(day, locale),
         take,
       },
       setPicking,
