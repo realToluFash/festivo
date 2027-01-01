@@ -127,12 +127,15 @@ it.each([
     'Not closed. Grace Udo closed this request at 20:23.',
   ],
 ])(
-  'lands once on the new notice, not the older one, and says nothing beside it (%s, %s; sc-219938)',
+  'lands once on the new notice, not the older one, counts both its lines and says nothing beside it (%s, %s; sc-219938)',
   (kind, state, action, words) => {
     open(state, kind);
     press(`requests.${action}.blind`);
     act(() => vi.runAllTimers());
-    expect(page.did).toEqual([`reads ${words}`, 'focus on requests.first.blind']);
+    expect(page.did).toEqual([
+      `reads ${words} Could the blind behind them come down a little?`,
+      'focus on requests.first.blind',
+    ]);
     press('requests.demo.quickFails');
     act(() => vi.runAllTimers());
     expect(page.did).toHaveLength(2);

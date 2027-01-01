@@ -116,10 +116,10 @@ function Requests({ start }: { start: ReturnType<typeof requestStateOf> }) {
   }
 
   /** The focus reads the notice it lands on, so nothing else says it. */
-  function landOnNotice(next: Demo, id: string): boolean {
-    const reads = noticeInPlace(next, id);
-    if (reads == null) return false;
-    apply({ ...next, say: '' }, { id, reads });
+  function landOnNotice(next: Demo, r: GuestRequest): boolean {
+    const notice = noticeInPlace(next, r.id);
+    if (notice == null) return false;
+    apply({ ...next, say: '' }, { id: r.id, reads: `${notice} ${r.words}` });
 
     return true;
   }
@@ -127,13 +127,13 @@ function Requests({ start }: { start: ReturnType<typeof requestStateOf> }) {
   function press(r: GuestRequest, a: Action): void {
     if (a === 'take') {
       const next = take(d, r.id);
-      if (landOnNotice(next, r.id)) return;
+      if (landOnNotice(next, r)) return;
       const closed = next.list.find((q) => q.id === r.id)?.closed != null;
       const to = next.notice[r.id] == null ? 'done' : 'notice';
       apply(next, closed ? { id: 'heading' } : { id: r.id, to });
     } else if (a === 'done') {
       const next = done(d, r.id);
-      if (landOnNotice(next, r.id)) return;
+      if (landOnNotice(next, r)) return;
       apply(next, next.list.find((q) => q.id === r.id)?.closed ? { id: 'heading' } : null);
     } else apply(openDecline(d, r.id), { id: r.id, to: 'reason' });
   }
