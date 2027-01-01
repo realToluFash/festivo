@@ -1,0 +1,17 @@
+{
+    "source": "text.json, answered after three seconds, past a one-second attempt (sc-3987)",
+    "anthropic": {
+        "status": 200,
+        "sleep": 3,
+        "body": {
+            "id": "msg_01SyntheticSlow000000000",
+            "type": "message",
+            "role": "assistant",
+            "model": "claude-haiku-5-5",
+            "content": [{ "type": "text", "text": "Too late." }],
+            "stop_reason": "end_turn",
+            "stop_sequence": null,
+            "usage": { "input_tokens": 42, "output_tokens": 84 }
+        }
+    }
+}

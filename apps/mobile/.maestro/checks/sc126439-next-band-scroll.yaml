@@ -1,0 +1,27 @@
+# sc-126439: Next of ${EV}: Start the tray, then scroll inside the Undo band's words to read the rest of the line. Vars: METRO_URL, EV.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: 'service.tab.next' }, timeout: 40000 }
+- tapOn: { id: 'service.tab.next' }
+- scrollUntilVisible:
+    {
+      element: { id: 'next.start' },
+      direction: DOWN,
+      timeout: 30000,
+      centerElement: true,
+      visibilityPercentage: 100,
+    }
+- tapOn: { id: 'next.start' }
+- extendedWaitUntil: { visible: { id: 'floor.undo' }, timeout: 20000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'floor.undo.words' }
+- takeScreenshot: a-band
+- swipe: { start: '50%, 76%', end: '50%, 60%', duration: 600 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'floor.undo.press' }
+- takeScreenshot: b-band-scrolled
+- tapOn: { id: 'floor.undo.press' }
+- extendedWaitUntil: { notVisible: { id: 'floor.undo' }, timeout: 20000 }
+- assertVisible: { id: 'next.start' }
+- takeScreenshot: c-undone

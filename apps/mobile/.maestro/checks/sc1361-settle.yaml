@@ -1,0 +1,70 @@
+# sc-1361: on Next of ${EV}, with every item On but ${P1}'s plantain Not on, tap Bring after, check the tray, then take it to the table.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil:
+    visible:
+      id: 'next.inHand'
+    timeout: 40000
+- scrollUntilVisible:
+    element:
+      id: 'next.bringAfter.${P1}.plantain'
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: 'next.bringAfter.${P1}.plantain'
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: bringafter
+- scrollUntilVisible:
+    element:
+      id: 'next.check'
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: 'next.check'
+- extendedWaitUntil:
+    visible:
+      id: 'next.take'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: checked-foot
+- scrollUntilVisible:
+    element:
+      id: 'next.inHand'
+    direction: UP
+    timeout: 20000
+- scroll
+- scrollUntilVisible:
+    element:
+      id: 'floor.undo'
+    direction: UP
+    timeout: 20000
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: checked-top
+- scrollUntilVisible:
+    element:
+      id: 'next.take'
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: 'next.take'
+- extendedWaitUntil:
+    visible:
+      id: 'next.allServed'
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: 'floor.undo'
+    direction: UP
+    timeout: 20000
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: attable-1
+- scroll
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: attable-2

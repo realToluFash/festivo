@@ -1,0 +1,22 @@
+# sc-150266: open one state of the app's design demo, Seating, on its side or upright. Vars: METRO_URL, ORIENT, STATE.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runFlow:
+    when:
+      true: ${ORIENT == 'PORTRAIT'}
+    commands:
+      - runScript: { file: ../batch/helper.js, env: { ASK: /portrait } }
+      - waitForAnimationToEnd: { timeout: 3000 }
+- runFlow:
+    when:
+      true: ${ORIENT != 'PORTRAIT'}
+    commands:
+      - runScript: { file: ../batch/helper.js, env: { ASK: /landscape } }
+      - waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4
+- extendedWaitUntil: { notVisible: { id: 'seating\.tab\.arrange' }, timeout: 40000 }
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=${STATE}
+- extendedWaitUntil: { visible: { id: 'seating\.tab\.arrange' }, timeout: 40000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: demo-${STATE}

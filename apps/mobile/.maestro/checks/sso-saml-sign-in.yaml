@@ -1,0 +1,42 @@
+# sc-107455: SAML sign-in through the system browser and back, against a stand-in identity provider
+appId: host.exp.Exponent
+---
+- runFlow: ../sign-out.yaml
+- tapOn:
+    id: welcome.email
+- extendedWaitUntil:
+    visible:
+      id: signIn.email
+    timeout: 15000
+- tapOn:
+    id: signIn.email
+- inputText: tunde@ire.events
+- pressKey: Enter
+- extendedWaitUntil:
+    visible:
+      id: signIn.sso.continue
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: address
+- tapOn:
+    id: signIn.sso.continue
+- extendedWaitUntil:
+    visible:
+      text: '(Continue|Continuer|Continuar)'
+    timeout: 10000
+    optional: true
+- runFlow:
+    when:
+      visible: '(Continue|Continuer|Continuar)'
+    commands:
+      - tapOn:
+          text: '(Continue|Continuer|Continuar)'
+          index: 0
+- extendedWaitUntil:
+    notVisible:
+      id: signIn.sso.continue
+    timeout: 30000
+- waitForAnimationToEnd
+- assertNotVisible:
+    text: 'Stand-in IdP'
+- takeScreenshot: landed

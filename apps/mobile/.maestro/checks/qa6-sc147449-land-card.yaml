@@ -1,0 +1,144 @@
+# sc-147449 (qa6): tablet on its side, a proposal pending: open the assistant's 372 pt panel and read the card from its first row down, a screenshot per swipe inside the panel. Pass EVENT, SHOT.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=seating
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 40000
+- runFlow:
+    when: { notVisible: { id: assistant.sheet } }
+    commands:
+      - tapOn: { id: assistant.button }
+- extendedWaitUntil:
+    visible:
+      id: seat.card
+    timeout: 20000
+- runFlow:
+    when: { platform: iOS }
+    commands:
+      - hideKeyboard
+- waitForAnimationToEnd:
+    timeout: 2000
+- swipe:
+    start: 85%, 30%
+    end: 85%, 70%
+    duration: 600
+- swipe:
+    start: 85%, 30%
+    end: 85%, 70%
+    duration: 600
+- swipe:
+    start: 85%, 30%
+    end: 85%, 70%
+    duration: 600
+- swipe:
+    start: 85%, 30%
+    end: 85%, 70%
+    duration: 600
+- swipe:
+    start: 85%, 30%
+    end: 85%, 70%
+    duration: 600
+- swipe:
+    start: 85%, 30%
+    end: 85%, 70%
+    duration: 600
+- swipe:
+    start: 85%, 30%
+    end: 85%, 70%
+    duration: 600
+- swipe:
+    start: 85%, 30%
+    end: 85%, 70%
+    duration: 600
+- swipe:
+    start: 85%, 30%
+    end: 85%, 70%
+    duration: 600
+- swipe:
+    start: 85%, 30%
+    end: 85%, 70%
+    duration: 600
+- swipe:
+    start: 85%, 30%
+    end: 85%, 70%
+    duration: 600
+- swipe:
+    start: 85%, 30%
+    end: 85%, 70%
+    duration: 600
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-top
+- swipe:
+    start: 85%, 65%
+    end: 85%, 35%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-01
+- swipe:
+    start: 85%, 65%
+    end: 85%, 35%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-02
+- swipe:
+    start: 85%, 65%
+    end: 85%, 35%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-03
+- swipe:
+    start: 85%, 65%
+    end: 85%, 35%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-04
+- swipe:
+    start: 85%, 65%
+    end: 85%, 35%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-05
+- swipe:
+    start: 85%, 65%
+    end: 85%, 35%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-06
+- swipe:
+    start: 85%, 65%
+    end: 85%, 35%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-07
+- swipe:
+    start: 85%, 65%
+    end: 85%, 35%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-08
+- swipe:
+    start: 85%, 65%
+    end: 85%, 35%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-09
+- swipe:
+    start: 85%, 65%
+    end: 85%, 35%
+    duration: 700
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: ${SHOT}-10

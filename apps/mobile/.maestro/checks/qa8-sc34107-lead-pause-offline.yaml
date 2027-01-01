@@ -1,0 +1,93 @@
+# sc-34107 (qa8): on How it's going, a lead who gave away their own tray pauses it on its new waiter's line and gives it back; then the API alone stops, the strip turns to No connection, Pause the tray is refused with the connection line, and once the strip reads Connected again the line leaves and the next tap is sent. Fixture: tray ${T1} given by the lead (${KUID}) to another waiter, ${T2} that waiter's own, neither paused. Vars: METRO_URL, HELPER_URL, EV, T1, T2, KUID, LEAD (the lead's name, as the paused line shows it), ORIENT.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}/floor?tab=service
+- extendedWaitUntil: { visible: { id: 'going.course' }, timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: app-top
+- scrollUntilVisible:
+    { element: { id: 'going.pause.${T1}' }, direction: DOWN, centerElement: true, timeout: 15000 }
+- extendedWaitUntil: { visible: { id: 'going.pause.${T1}' }, timeout: 5000 }
+- takeScreenshot: app-given-before-pause
+- tapOn: { id: 'going.pause.${T1}' }
+- scrollUntilVisible:
+    {
+      element: { text: '.*(?:paused by|en pausa por|mis en pause par|em pausa por) ${LEAD}.*' },
+      direction: DOWN,
+      centerElement: true,
+      timeout: 15000,
+    }
+- extendedWaitUntil:
+    {
+      visible: '.*(?:paused by|en pausa por|mis en pause par|em pausa por) ${LEAD}.*',
+      timeout: 5000,
+    }
+- waitForAnimationToEnd
+- takeScreenshot: app-leadgave-paused
+- scrollUntilVisible:
+    {
+      element: { text: '{{t:service.room.alerts.giveTo}}' },
+      direction: DOWN,
+      centerElement: true,
+      timeout: 15000,
+    }
+- tapOn: '{{t:service.room.alerts.giveTo}}'
+- extendedWaitUntil: { visible: { id: 'going.give.to.${KUID}' }, timeout: 8000 }
+- waitForAnimationToEnd
+- takeScreenshot: app-leadgave-giveTo
+- tapOn: { id: 'going.give.to.${KUID}' }
+- extendedWaitUntil: { notVisible: { id: 'going.giveSheet' }, timeout: 8000 }
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    {
+      notVisible: '.*(?:paused by|en pausa por|mis en pause par|em pausa por) ${LEAD}.*',
+      timeout: 8000,
+    }
+- takeScreenshot: app-leadgave-givenback
+- scrollUntilVisible: { element: { id: 'going.course' }, direction: UP, timeout: 15000 }
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=stopped
+- extendedWaitUntil:
+    { visible: '(?:No connection|Sin conexión|Hors ligne|Sem ligação).*', timeout: 75000 }
+- waitForAnimationToEnd
+- takeScreenshot: app-api-stopped-strip
+- scrollUntilVisible:
+    { element: { id: 'going.pause.${T2}' }, direction: DOWN, centerElement: true, timeout: 15000 }
+- tapOn: { id: 'going.pause.${T2}' }
+- scrollUntilVisible: { element: { id: 'going.refused' }, direction: UP, timeout: 15000 }
+- assertVisible: '{{t:service.going.offline}}'
+- assertVisible: { id: 'going.refused' }
+- takeScreenshot: app-api-stopped-refused
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=up
+- extendedWaitUntil:
+    { visible: '(?:Connected|Con conexión|En ligne|Com ligação).*', timeout: 75000 }
+- extendedWaitUntil: { notVisible: { id: 'going.refused' }, timeout: 5000 }
+- assertNotVisible: '{{t:service.going.offline}}'
+- takeScreenshot: app-connected-line-gone
+- scrollUntilVisible:
+    { element: { id: 'going.pause.${T2}' }, direction: DOWN, centerElement: true, timeout: 15000 }
+- tapOn: { id: 'going.pause.${T2}' }
+- scrollUntilVisible:
+    {
+      element: { text: '.*(?:paused by|en pausa por|mis en pause par|em pausa por) ${LEAD}.*' },
+      direction: DOWN,
+      centerElement: true,
+      timeout: 15000,
+    }
+- extendedWaitUntil:
+    {
+      visible: '.*(?:paused by|en pausa por|mis en pause par|em pausa por) ${LEAD}.*',
+      timeout: 5000,
+    }
+- takeScreenshot: app-connected-next-tap-sent
