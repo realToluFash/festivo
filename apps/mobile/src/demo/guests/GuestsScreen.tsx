@@ -27,6 +27,7 @@ import { type AreaBadge, type Behind, EventFrame, backToEvents } from '../events
 import { backName } from '../events/opener.ts';
 import { PinHost, PinProvider, useHoldsRow, usePinStore } from '../events/PanePin.tsx';
 import { OfflineBand } from '../events/EventsList.tsx';
+import { WindowWide } from '../events/WindowWide.tsx';
 import type { Shown } from '../events/EventsModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
 import { useShell } from '../../components/settingsShell.ts';
@@ -1078,7 +1079,9 @@ export function GuestsScreen({
         {whose != null ? (
           <>
             {band && (
-              <View style={layout === 'phone' ? styles.bandPhone : styles.bandWide}>{band}</View>
+              <WindowWide side={layout === 'phone' ? tokens.spaceXxl : tokens.space5xl}>
+                {band}
+              </WindowWide>
             )}
             {whose}
           </>
@@ -1090,9 +1093,9 @@ export function GuestsScreen({
             {page ?? (
               <>
                 {band && (
-                  <View style={layout === 'phone' ? styles.bandPhone : styles.bandWide}>
+                  <WindowWide side={layout === 'phone' ? tokens.spaceXxl : tokens.space5xl}>
                     {band}
-                  </View>
+                  </WindowWide>
                 )}
                 {list}
               </>
@@ -1124,8 +1127,6 @@ const styles = StyleSheet.create({
   listTop: { paddingTop: 22, paddingHorizontal: 20, paddingBottom: 18 },
   listUnder: { paddingTop: 0 },
   guestBody: { paddingTop: 22, paddingHorizontal: 32, paddingBottom: tokens.space6xl * 2, gap: 18 },
-  bandPhone: { marginHorizontal: -tokens.spaceXxl },
-  bandWide: { marginHorizontal: -tokens.space5xl },
   backToForm: { alignItems: 'flex-start' },
   nobody: { paddingTop: 120, alignItems: 'center' },
   pasteBelow: { gap: tokens.spaceSm },

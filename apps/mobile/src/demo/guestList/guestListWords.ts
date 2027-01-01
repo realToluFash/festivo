@@ -156,6 +156,7 @@ function wordsIn(language: Language) {
     title: t('eventNav.guests'),
     backToGuests: t('guestList.backToGuests'),
     assistant: t('assistant.title'),
+    moreActions: t('guestPageWriting.more'),
     bell: t('notifications.heading'),
     find: t('guestList.find'),
     clearSearch: t('search.clear'),

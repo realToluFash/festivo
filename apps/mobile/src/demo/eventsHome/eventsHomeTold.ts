@@ -25,6 +25,7 @@ export interface AsListed {
   now: Date;
   reads: Reads;
   can: Can;
+  resumeFails?: number;
 }
 
 function stageAt(phase: Listed['phase']): StageState {
@@ -136,7 +137,7 @@ function asOfWords(at: number, now: Date, zone: string): string {
 
 /** One event of the list as its own pages have it, at the minute the list stands at. Offline they have only what the list still holds of it. */
 export function seenOf(event: Listed, at: AsListed): Seen & { first: Told } {
-  const { now, reads, can } = at;
+  const { now, reads, can, resumeFails } = at;
   const minute = Math.floor(now.getTime() / MINUTE) * MINUTE;
   const state = stageAt(event.phase);
   const offline = keptAt(reads.list) != null;
@@ -164,6 +165,7 @@ export function seenOf(event: Listed, at: AsListed): Seen & { first: Told } {
 
   return {
     ...{ state, told: first, first, bar: null, allOpen: false },
+    ...(resumeFails != null && event.phase === 'paused' && { resumeFails }),
     ...(offline && { since: liveBy(minute, minute) }),
   };
 }

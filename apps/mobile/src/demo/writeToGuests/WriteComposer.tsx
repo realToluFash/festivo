@@ -86,7 +86,6 @@ import {
   laterTime,
   plannedLines,
   toLine,
-  toOne,
   unbroken,
 } from './writeLines.ts';
 import {
@@ -670,7 +669,7 @@ function ToOne({
         <LinkButton
           ref={changeRef}
           label={t('eventMessages.change')}
-          spoken={`${toOne(t, name)}, ${t('eventMessages.change')}`}
+          spoken={story(t, 'changeOne', { name })}
           onPress={onPress}
           onFocus={onFocus}
           testID="demo.write.to.change"

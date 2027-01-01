@@ -13,7 +13,7 @@ import { Card, LinkButton, WideButton } from './WriteParts.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
 import { MessageWords } from './WriteWords.tsx';
 import type { Act, Flow, Message } from './writeFlow.ts';
-import { goesLines, headLine, laterTime, titleOr } from './writeLines.ts';
+import { goesLines, headLine, laterTime, reachedSaid, titleOr } from './writeLines.ts';
 import { WRITER } from './writeSample.ts';
 import { story } from './writeWords.ts';
 
@@ -28,14 +28,16 @@ export function MessagePage({
   act,
   sends,
   cancelRef,
-  onElse,
+  whoRef,
+  onWho,
 }: {
   message: Message;
   flow: Flow;
   act: (one: Act) => void;
   sends: boolean;
   cancelRef: Ref<ViewInstance>;
-  onElse: (what: string) => void;
+  whoRef: Ref<ViewInstance>;
+  onWho: () => void;
 }) {
   const speech = useSpeech();
   const { t } = speech;
@@ -82,7 +84,7 @@ export function MessagePage({
       {state === 'scheduled' && (
         <Goes message={message} act={act} sends={sends} cancelRef={cancelRef} />
       )}
-      {state === 'sent' && <Reached message={message} act={act} onElse={onElse} />}
+      {state === 'sent' && <Reached message={message} act={act} whoRef={whoRef} onWho={onWho} />}
     </View>
   );
 }
@@ -226,11 +228,13 @@ function Goes({
 function Reached({
   message,
   act,
-  onElse,
+  whoRef,
+  onWho,
 }: {
   message: Message;
   act: (one: Act) => void;
-  onElse: (what: string) => void;
+  whoRef: Ref<ViewInstance>;
+  onWho: () => void;
 }) {
   const speech = useSpeech();
   const { t } = speech;
@@ -247,7 +251,6 @@ function Reached({
     whatsApp > 0 ? t('eventMessages.held.whatsAppAlone', { count: whatsApp }) : null,
     sms > 0 ? t('eventMessages.held.smsAlone', { count: sms }) : null,
   ].filter((part) => part != null);
-  const who = t('eventMessages.whoItReached');
   const stacked = useStacked();
   const wide = useShellLayout() !== 'phone' && !stacked;
 
@@ -274,13 +277,14 @@ function Reached({
           />
         </View>
         <Words size={15} line={1.35} weight="bold" figures accessible testID="demo.write.reached">
-          {t('eventMessages.reached', { count: reached, total: people })}
+          {reachedSaid(t, message)}
         </Words>
         <LinkButton
-          label={who}
+          ref={whoRef}
+          label={t('eventMessages.whoItReached')}
           size={15.5}
           chevron
-          onPress={() => onElse(who)}
+          onPress={onWho}
           style={styles.who}
           testID="demo.write.whoReached"
         />

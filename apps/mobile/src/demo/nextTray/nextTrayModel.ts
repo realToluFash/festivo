@@ -1,7 +1,8 @@
 /** Next on epic 35's tray model (sc-1361): the next tray, its route, the check, the table, the held guests after it, requests, pause and kept taps, on sample data. */
 
+import { type Ask, asks, minutes, seed as askSeed } from '../askAtTable/askAtTableModel.ts';
 import { undoUntil } from '../floor/FloorModel.ts';
-import { OFFLINE_ACTION } from '../service/RequestsModel.ts';
+import { OFFLINE_ACTION, notClosedLine, notTakenLine } from '../service/RequestsModel.ts';
 
 export const WAITER = 'Bisi Lawal';
 export const SECTION = 'Section B';
@@ -107,6 +108,12 @@ export interface Tray {
   paused: { at: string; by: string } | null;
 }
 
+export interface Close {
+  outcome: 'Done' | 'Declined';
+  by: string | null;
+  reason: string;
+}
+
 export interface Request {
   id: string;
   table: string;
@@ -117,6 +124,7 @@ export interface Request {
   declining: boolean;
   reason: string;
   reasonWrong: boolean;
+  closed: (Close & { notice: string }) | null;
 }
 
 export interface Kept {
@@ -131,6 +139,7 @@ export interface NextState {
   plates: readonly Plate[];
   tray: Tray | null;
   requests: readonly Request[];
+  asks: readonly Ask[];
   kept: readonly Kept[];
   waiting: readonly string[];
   refused: string;
@@ -141,6 +150,7 @@ export interface NextState {
   afterTray: string | null;
   servedLine: string;
   leadTookOff: string | null;
+  closedFirst: ClosedFirst;
 }
 
 export const TRAY_STATES = [
@@ -159,6 +169,15 @@ export const TRAY_STATES = [
   'offline',
   'offlineAtTable',
   'notSent',
+  'closing',
+  'takeClosed',
+  'doneClosed',
+  'declineClosedDone',
+  'declineClosedDeclined',
+  'closedUnnamed',
+  'closedLongName',
+  'closedLast',
+  'closedAmong',
 ] as const;
 
 export type TrayStateName = (typeof TRAY_STATES)[number];
@@ -215,6 +234,33 @@ export const TRAY_STATE_WHAT: Readonly<Record<TrayStateName, readonly [string, s
     'Not sent, on reconnecting',
     'Ada Obi’s mark and the check kept offline; the lead took her off meanwhile: one Not sent line',
   ],
+  closing: [
+    'A request somebody else closed, before the press',
+    'Choose who closed it first, then press I’ll do it, Done, or Decline with a reason: the card stays with the refusal until Close',
+  ],
+  takeClosed: [
+    'I’ll do it refused',
+    'Not taken, with who closed it and when, Done, and Close among the other requests',
+  ],
+  doneClosed: ['Done refused', 'Not closed, with who closed it and when, Done, and Close'],
+  declineClosedDone: [
+    'Decline request refused, closed by Done',
+    'The reason form is gone and the typed reason with it: Not closed, Done, and no reason',
+  ],
+  declineClosedDeclined: [
+    'Decline request refused, closed by Decline',
+    'Not closed, Declined, and the other person’s reason instead of the typed one',
+  ],
+  closedUnnamed: ['Closed by somebody whose name is erased', 'Someone closed this request'],
+  closedLongName: ['Closed by somebody with a long name', 'The notice wraps, with Close under it'],
+  closedLast: [
+    'The last open work, refused',
+    'The closed card alone, then Close: Nothing to serve at your tables right now',
+  ],
+  closedAmong: [
+    'Refused among a tray, a run-out ask and a request',
+    'The tray in hand, the closed card, table 9’s ask, then an open request: Close goes past the ask to that request',
+  ],
 };
 
 export function trayStateOf(raw: string | undefined): TrayStateName {
@@ -222,6 +268,28 @@ export function trayStateOf(raw: string | undefined): TrayStateName {
     ? (raw as TrayStateName)
     : 'nextTray';
 }
+
+export const CLOSED_FIRST = ['nobody', 'done', 'declined', 'unnamed', 'longName', 'you'] as const;
+export type ClosedFirst = (typeof CLOSED_FIRST)[number];
+
+export const CLOSED_FIRST_WHAT: Readonly<Record<ClosedFirst, string>> = {
+  nobody: 'Nobody closed it first',
+  done: `${LEAD} pressed Done`,
+  declined: `${LEAD} declined it`,
+  unnamed: 'Someone with an erased name pressed Done',
+  longName: 'Someone with a long name pressed Done',
+  you: 'You closed it on another device',
+};
+
+export const WINNING_REASON = 'The bar is out of still water until 20:40.';
+const TYPED_REASON = 'No water left at this station.';
+
+const WINNING_CLOSE: Readonly<Record<Exclude<ClosedFirst, 'nobody' | 'you'>, Close>> = {
+  done: { outcome: 'Done', by: LEAD, reason: '' },
+  declined: { outcome: 'Declined', by: LEAD, reason: WINNING_REASON },
+  unnamed: { outcome: 'Done', by: null, reason: '' },
+  longName: { outcome: 'Done', by: 'Oluwaseun Adeyemi-Okonkwo', reason: '' },
+};
 
 export const START_OFFLINE = 'Starting a tray needs a connection.';
 export const REQUEST_OFFLINE = OFFLINE_ACTION;
@@ -263,6 +331,28 @@ function plate(
   return { id, guest, items, stage: 'toServe', owed: null, held: null, ...more };
 }
 
+function openRequest(
+  id: string,
+  table: string,
+  seat: number,
+  words: string,
+  opened: string,
+  mine: boolean,
+): Request {
+  return {
+    id,
+    table,
+    seat,
+    words,
+    opened,
+    mine,
+    declining: false,
+    reason: '',
+    reasonWrong: false,
+    closed: null,
+  };
+}
+
 function base(): NextState {
   return {
     online: true,
@@ -288,19 +378,8 @@ function base(): NextState {
       plate('bo', 'bo', [item('Plantain'), item('Jollof rice'), item('Grilled fish')]),
     ],
     tray: null,
-    requests: [
-      {
-        id: 'water',
-        table: 'Table 10',
-        seat: 1,
-        words: 'Still water for seat 1.',
-        opened: '20:18',
-        mine: false,
-        declining: false,
-        reason: '',
-        reasonWrong: false,
-      },
-    ],
+    requests: [openRequest('water', 'Table 10', 1, 'Still water for seat 1.', '20:18', false)],
+    asks: [],
     kept: [],
     waiting: [],
     refused: '',
@@ -311,7 +390,28 @@ function base(): NextState {
     afterTray: null,
     servedLine: '',
     leadTookOff: null,
+    closedFirst: 'nobody',
   };
+}
+
+function closing(closedFirst: ClosedFirst): NextState {
+  const s = base();
+  return {
+    ...s,
+    closedFirst,
+    requests: [
+      ...s.requests,
+      openRequest('napkins', 'Table 4', 6, 'More napkins for seat 6.', '20:19', true),
+      openRequest('spoon', 'Table 2', 2, 'A clean spoon for seat 2.', '20:21', false),
+    ],
+  };
+}
+
+function declineRefused(closedFirst: ClosedFirst): NextState {
+  return sendDecline(
+    reasonFor(startDecline(closing(closedFirst), 'water'), 'water', TYPED_REASON),
+    'water',
+  );
 }
 
 export function plateOf(s: NextState, id: string): Plate {
@@ -414,6 +514,38 @@ export function seed(name: TrayStateName): NextState {
       t = setMark(t, 'ao', 'Jollof rice', 'on');
       t = check(mark({ ...t, online: false }, 'ao', 'Chicken', 'on'));
       return { ...t, say: '', leadTookOff: 'ao' };
+    }
+    case 'closing':
+      return closing('done');
+    case 'takeClosed':
+      return takeRequest(closing('done'), 'water');
+    case 'doneClosed':
+      return doneRequest(closing('done'), 'napkins');
+    case 'declineClosedDone':
+      return declineRefused('done');
+    case 'declineClosedDeclined':
+      return declineRefused('declined');
+    case 'closedUnnamed':
+      return takeRequest(closing('unnamed'), 'water');
+    case 'closedLongName':
+      return doneRequest(closing('longName'), 'napkins');
+    case 'closedLast':
+      return takeRequest(
+        { ...seed('nothing'), requests: s.requests, closedFirst: 'done' },
+        'water',
+      );
+    case 'closedAmong': {
+      const t = {
+        ...startTray(s),
+        undo: null,
+        asks: asks(askSeed('askNext')).filter((a) => a.table === 9),
+        requests: [
+          openRequest('water', 'Table 10', 1, 'Still water for seat 1.', '20:10', false),
+          openRequest('spoon', 'Table 2', 2, 'A clean spoon for seat 2.', '20:21', false),
+        ],
+        closedFirst: 'done' as const,
+      };
+      return takeRequest(t, 'water');
     }
   }
 }
@@ -784,7 +916,68 @@ function request(s: NextState, id: string, change: (r: Request) => Request | nul
   };
 }
 
+/** What a press finds when the request is already closed, or null when it is still open. The person's own close elsewhere takes the card away with no notice. */
+function refusedByClose(
+  s: NextState,
+  id: string,
+  line: (by: string | null) => string,
+): NextState | null {
+  if (!s.online || s.closedFirst === 'nobody') return null;
+  const quiet = { ...s, refused: '', say: '' };
+  if (s.closedFirst === 'you') return { ...quiet, requests: s.requests.filter((r) => r.id !== id) };
+  const close = WINNING_CLOSE[s.closedFirst];
+  return {
+    ...quiet,
+    requests: s.requests.map((r) =>
+      r.id === id
+        ? {
+            ...r,
+            declining: false,
+            reason: '',
+            reasonWrong: false,
+            closed: { ...close, notice: line(close.by) },
+          }
+        : r,
+    ),
+  };
+}
+
+export function closeCard(s: NextState, id: string): NextState {
+  return { ...s, say: '', requests: s.requests.filter((r) => r.id !== id) };
+}
+
+export function leaveNext(s: NextState): NextState {
+  return { ...s, say: '', requests: s.requests.filter((r) => r.closed == null) };
+}
+
+export type OpenItem = { kind: 'request'; request: Request } | { kind: 'ask'; ask: Ask };
+
+/** Requests and run-out asks as one list, oldest first; a closed card keeps its place. */
+export function openList(s: NextState): readonly OpenItem[] {
+  const aged: { at: string; item: OpenItem }[] = [
+    ...s.requests.map((request) => ({
+      at: request.opened,
+      item: { kind: 'request' as const, request },
+    })),
+    ...s.asks.map((ask) => ({ at: ask.since, item: { kind: 'ask' as const, ask } })),
+  ];
+  return aged.sort((a, b) => minutes(a.at) - minutes(b.at)).map((x) => x.item);
+}
+
+/** Where focus goes after Close: the next open request below, past any ask or closed card, else the first one left, else null for the Next heading. */
+export function afterClose(s: NextState, id: string): string | null {
+  const list = openList(s);
+  const at = list.findIndex((it) => it.kind === 'request' && it.request.id === id);
+  const openIds = (items: readonly OpenItem[]) =>
+    items.flatMap((it) =>
+      it.kind === 'request' && it.request.closed == null ? [it.request.id] : [],
+    );
+  return openIds(list.slice(at + 1))[0] ?? openIds(list)[0] ?? null;
+}
+
 export function takeRequest(s: NextState, id: string): NextState {
+  const refused = refusedByClose(s, id, (by) => notTakenLine(by));
+  if (refused != null) return refused;
   return {
     ...request(s, id, (r) => ({ ...r, mine: true })),
     say: s.online ? 'The request is yours.' : '',
@@ -792,6 +985,8 @@ export function takeRequest(s: NextState, id: string): NextState {
 }
 
 export function doneRequest(s: NextState, id: string): NextState {
+  const refused = refusedByClose(s, id, (by) => notClosedLine(by));
+  if (refused != null) return refused;
   return { ...request(s, id, () => null), say: s.online ? 'The request is done.' : '' };
 }
 
@@ -823,6 +1018,8 @@ export function sendDecline(s: NextState, id: string): NextState {
       ...s,
       requests: s.requests.map((x) => (x.id === id ? { ...x, reasonWrong: true } : x)),
     };
+  const refused = refusedByClose(s, id, (by) => notClosedLine(by));
+  if (refused != null) return refused;
   return { ...request(s, id, () => null), say: s.online ? 'The request is declined.' : '' };
 }
 

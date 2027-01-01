@@ -42,6 +42,7 @@ import { homeSpot, topInWindow, useStaysPut } from '../todayHome/staysPut.ts';
 import { type Language, speechIn } from '../todayHome/todayHomeSpeech.ts';
 import { useTodayClock } from '../todayHome/useTodayClock.ts';
 import { PhoneTabs, PhoneTop, UprightTop } from '../TopBars.tsx';
+import { useFirstTall } from '../useFirstTall.ts';
 import { EventsCard, type OnPage } from './EventsCard.tsx';
 import {
   EmptyTab,
@@ -106,8 +107,8 @@ const MORE_MS = 700;
 const MENU_AFTER_MS = 400;
 const NONE: readonly ListEvent[] = [];
 const REPLIES_ALONE = { cue: null, cueOld: null, step: null, countOld: null };
-/** What the band leaves of the page under it, or it goes first in the page. */
-const LEFT_UNDER_BAND = 200;
+/** What comes first where no event is listed. */
+const NO_ROWS = 'none';
 
 const HELD = {
   phone: 'phone',
@@ -143,6 +144,7 @@ export function EventsHomeScreen({
     now: new Date(start.at),
     reads: start.reads,
     can: start.can,
+    resumeFails: start.resumeFails,
   });
   const goes = useEventsPlaces(phone, tell, list, asListed);
   const may = place == null ? start.can.create : place.role !== 'Member';
@@ -178,7 +180,7 @@ export function EventsHomeScreen({
   const asked = useEventsReads(start, can, live, beforeChange);
   const { reads } = asked;
   useLayoutEffect(() => {
-    asListed.current = { now, reads, can };
+    asListed.current = { now, reads, can, resumeFails: start.resumeFails };
   });
   const load = holds ? asked.load : 'loaded';
 
@@ -235,7 +237,7 @@ export function EventsHomeScreen({
         }}
       />
     ),
-    { foot: phone ? PHONE_FADE : 0 },
+    { foot: phone ? PHONE_FADE : PAD_FADE },
   );
   const stays = band.staying != null;
   useLayoutEffect(() => {
@@ -346,6 +348,20 @@ export function EventsHomeScreen({
     [events, searched, filters, now, locale],
   );
   useReadOut(results == null ? null : matchesWords(results, speech));
+  const listedNow =
+    results != null
+      ? results.groups.flatMap((group) => group.events)
+      : tile == null
+        ? home[tab]
+        : eventsOfTile(home, tile);
+  /** The same event is a card in one list and a row in another. */
+  const inList = (id: string) => `${results != null ? 'results' : (tile ?? tab)}.${id}`;
+  const {
+    tall: firstTall,
+    onRow,
+    scrolled: firstScrolled,
+  } = useFirstTall(inList(listedNow[0]?.id ?? NO_ROWS), at);
+  const onFirst = (id: string) => onRow(inList(id));
   const hosts = useMemo(() => hostsOf(events, locale), [events, locale]);
   const loaded = load === 'loaded';
   const none = loaded && events.length === 0;
@@ -367,15 +383,19 @@ export function EventsHomeScreen({
     };
   };
   const row = (event: Listed) => (
-    <EventsRow event={event} on={onPage(event, false)} among="tab" {...shown} />
+    <View onLayout={onFirst(event.id)}>
+      <EventsRow event={event} on={onPage(event, false)} among="tab" {...shown} />
+    </View>
   );
   const counted = (event: Listed) => (
-    <EventsRow
-      event={event}
-      on={{ ...REPLIES_ALONE, figures: repliesOf(event, can) }}
-      among="tab"
-      {...shown}
-    />
+    <View onLayout={onFirst(event.id)}>
+      <EventsRow
+        event={event}
+        on={{ ...REPLIES_ALONE, figures: repliesOf(event, can) }}
+        among="tab"
+        {...shown}
+      />
+    </View>
   );
 
   const tabList = () => {
@@ -398,8 +418,10 @@ export function EventsHomeScreen({
         </View>
         {all.length === 0 && (
           <EmptyTab
+            key={tab}
             tab={tab}
             speech={speech}
+            onFirst={onFirst(NO_ROWS)}
             action={
               tab !== 'upcoming' || drafts === 0 ? null : (
                 <PillButton
@@ -412,7 +434,11 @@ export function EventsHomeScreen({
             }
           />
         )}
-        {lead != null && <EventsCard event={lead} on={onPage(lead, true)} {...shown} />}
+        {lead != null && (
+          <View key={lead.id} onLayout={onFirst(lead.id)}>
+            <EventsCard event={lead} on={onPage(lead, true)} {...shown} />
+          </View>
+        )}
         {rows.length > 0 && (
           <RowsCard items={rows} testID="demo.eventsHome.rows">
             {row}
@@ -445,9 +471,9 @@ export function EventsHomeScreen({
           testID="demo.eventsHome.tile.clear"
         />
         {found.length === 0 ? (
-          <EmptyTile tile={chosen} speech={speech} />
+          <EmptyTile key={chosen} tile={chosen} speech={speech} onFirst={onFirst(NO_ROWS)} />
         ) : (
-          <RowsCard items={found} testID="demo.eventsHome.rows">
+          <RowsCard key={chosen} items={found} testID="demo.eventsHome.rows">
             {counted}
           </RowsCard>
         )}
@@ -464,6 +490,7 @@ export function EventsHomeScreen({
           {...{ query, filters, now, speech }}
           onClearSearch={clearSearch}
           onClearFilters={clearFilters}
+          onFirst={onFirst(NO_ROWS)}
         />
       );
     const [groups, chosen] = [groupsWords(results, speech), filtered(filters)];
@@ -481,13 +508,15 @@ export function EventsHomeScreen({
         {results.groups.map((group) => (
           <ResultsGroup key={group.tab} {...group} speech={speech}>
             {(event) => (
-              <EventsRow
-                event={event}
-                on={onPage(event, false)}
-                among="results"
-                query={query}
-                {...shown}
-              />
+              <View onLayout={onFirst(event.id)}>
+                <EventsRow
+                  event={event}
+                  on={onPage(event, false)}
+                  among="results"
+                  query={query}
+                  {...shown}
+                />
+              </View>
             )}
           </ResultsGroup>
         ))}
@@ -541,6 +570,7 @@ export function EventsHomeScreen({
             onScroll={({ nativeEvent }) => {
               spot.scrolled(nativeEvent.contentOffset.y, nativeEvent.layoutMeasurement.width);
               at.current = nativeEvent.contentOffset.y;
+              firstScrolled();
               look();
             }}
             onLayout={({ nativeEvent }) =>
@@ -570,7 +600,7 @@ export function EventsHomeScreen({
             showsVerticalScrollIndicator={false}
             testID="demo.eventsHome.page"
           >
-            <BandLeaves />
+            <BandLeaves tall={firstTall} />
             <BandFirst band={band} above={above} side={side} gap={gap} />
             <SwitchedNotice />
             <View
@@ -709,8 +739,8 @@ export function EventsHomeScreen({
   );
 }
 
-function BandLeaves() {
-  useBandNeeds(LEFT_UNDER_BAND);
+function BandLeaves({ tall }: { tall: number | null }) {
+  useBandNeeds(tall);
 
   return null;
 }

@@ -49,6 +49,10 @@ const { Drawn, Pressed, flat } = vi.hoisted(() => {
     onPress?: () => void;
     onPressIn?: () => void;
     onPressOut?: () => void;
+    onPointerDown?: () => void;
+    onPointerUp?: () => void;
+    onPointerLeave?: () => void;
+    onPointerCancel?: () => void;
     accessibilityLabel?: string;
     accessibilityRole?: string;
     accessibilityElementsHidden?: boolean;
@@ -105,6 +109,10 @@ const { Drawn, Pressed, flat } = vi.hoisted(() => {
         data-unheard={rest.accessibilityElementsHidden}
         role={rest.accessibilityRole}
         aria-label={accessibilityLabel}
+        onPointerDown={rest.onPointerDown}
+        onPointerUp={rest.onPointerUp}
+        onPointerLeave={rest.onPointerLeave}
+        onPointerCancel={rest.onPointerCancel}
       >
         {children}
       </div>
@@ -326,6 +334,7 @@ const COUNTED_MS = 700;
 const ABIODUN = 'demo.automatic.who.guest.abiodun-salako';
 const CARD = 'demo.automatic.before';
 const ROW = 'demo.automatic.inbox.before.2026-11-04';
+const SHUTTLE = 'demo.automatic.inbox.shuttle';
 const RECEIPT = 'demo.automatic.who';
 const REVIEW = 'demo.automatic.resend';
 const SEND = `${REVIEW}.send`;
@@ -352,8 +361,22 @@ const words = (testID: string) => {
 const inSight = (testID: string) => find(testID)?.closest('[data-unheard="true"]') === null;
 const press = (...testIDs: string[]) =>
   testIDs.forEach((testID) => act(() => there(testID).click()));
-const touch = (testID: string, kind: 'mousedown' | 'mouseup') =>
+const touch = (testID: string, kind: 'pointerdown' | 'pointerup' | 'pointercancel') =>
   act(() => void there(testID).dispatchEvent(new MouseEvent(kind, { bubbles: true })));
+/** The pointer goes off it, to nothing the page is told of. */
+const leave = (testID: string) =>
+  act(
+    () =>
+      void there(testID).dispatchEvent(
+        new MouseEvent('pointerout', { bubbles: true, relatedTarget: document.body }),
+      ),
+  );
+/** A finger that comes down and lifts on it, as a browser tells a press. */
+const tap = (testID: string) => {
+  touch(testID, 'pointerdown');
+  touch(testID, 'pointerup');
+  press(testID);
+};
 const wait = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
 const open = (
   state: StateKey,
@@ -411,6 +434,61 @@ describe('who a sent message reached', () => {
       expect([find(RECEIPT), inSight('list')]).toEqual([null, true]);
     },
   );
+
+  it.each(['phone', 'landscape', 'portrait'] as const)(
+    'opens for a written message too, from its row in Done, on a %s (AM-24)',
+    async (layout) => {
+      open('before-sent', layout);
+      if (layout === 'phone') press('back');
+      expect(words(SHUTTLE)).toContain('Reached 63 of 64');
+      await wait(0);
+      device.focus.length = 0;
+      press(SHUTTLE);
+      expect(words(RECEIPT)).toContain('Shuttle times');
+      expect(words(RECEIPT)).toContain('Reached 63 of 64');
+      expect(device.told).toEqual([]);
+      expect(there(ROW).ariaSelected).toBe('false');
+      expect(there(SHUTTLE).ariaSelected).toBe(String(layout !== 'phone'));
+      if (layout !== 'phone') return;
+      await wait(0);
+      press('back');
+      await wait(0);
+
+      expect(find(RECEIPT)).toBeNull();
+      expect(device.focus).toEqual(['Shuttle times', expect.stringContaining('Shuttle times')]);
+    },
+  );
+
+  it.each(
+    (['landscape', 'portrait'] as const).flatMap((layout) => [
+      [layout, ROW, SHUTTLE, 'Shuttle times'] as const,
+      [layout, SHUTTLE, ROW, 'Automatic · Before you come'] as const,
+    ]),
+  )(
+    'starts afresh, at its title, from another one open on a %s: %s to %s',
+    async (layout, first, next, title) => {
+      open('before-sent', layout);
+      press(first);
+      await wait(0);
+      const pane = there(RECEIPT);
+      device.focus.length = 0;
+      press(next);
+      await wait(0);
+
+      expect(words(RECEIPT)).toContain(title);
+      expect(there(RECEIPT)).not.toBe(pane);
+      expect(device.focus).toEqual([title]);
+    },
+  );
+
+  it('goes to the title of another one from a review of a resend', async () => {
+    open('resend', 'landscape');
+    device.focus.length = 0;
+    press(SHUTTLE);
+    await wait(0);
+
+    expect([find(REVIEW), device.focus]).toEqual([null, ['Shuttle times']]);
+  });
 
   it('takes the screen reader to its title, and back to the row', async () => {
     open('before-sent');
@@ -706,13 +784,13 @@ describe('the review of a resend', () => {
     press(by('sms'), SEND);
     await wait(COUNTED_MS);
     press(by('sms'));
-    touch(SEND, 'mousedown');
+    touch(SEND, 'pointerdown');
     await wait(COUNTED_MS);
     press(SEND);
-    touch(SEND, 'mouseup');
+    touch(SEND, 'pointerup');
     await wait(COUNTED_MS + SAVED_MS);
     expect([inSight(REVIEW), device.said]).toEqual([true, []]);
-    touch(SEND, 'mousedown');
+    touch(SEND, 'pointerdown');
     press(SEND);
     await wait(SAVED_MS);
 
@@ -753,19 +831,104 @@ describe('the review of a resend', () => {
 
   it('takes a held press and rapid presses through a swap that leaves the same total for none', async () => {
     open('resend-two-change');
-    touch(SEND, 'mousedown');
+    touch(SEND, 'pointerdown');
     press(SEND, SEND, SEND);
     await wait(SAVED_MS);
     press(SEND);
-    touch(SEND, 'mouseup');
+    touch(SEND, 'pointerup');
     await wait(2 * SAVED_MS);
     expect(words(SEND)).toBe('Send to 2 people');
     expect(device.said).toEqual([words(NOTICE)]);
-    touch(SEND, 'mousedown');
-    press(SEND);
+    tap(SEND);
     await wait(SAVED_MS);
 
     expect([find(REVIEW), device.said.length]).toEqual([null, 2]);
+  });
+
+  it('refuses a second finger that came down while the list was checked, however late it lifts (AM-19)', async () => {
+    open('resend-both-change');
+    tap(SEND);
+    await wait(300);
+    touch(SEND, 'pointerdown');
+    await wait(3 * SAVED_MS);
+    expect(find(NOTICE)).not.toBeNull();
+    touch(SEND, 'pointerup');
+    press(SEND);
+    await wait(2 * SAVED_MS);
+    expect(words(SEND)).toBe('Send to 2 people');
+
+    tap(SEND);
+    await wait(SAVED_MS);
+    expect(find(REVIEW)).toBeNull();
+  });
+
+  it('refuses a finger still coming down on what the change moved, and takes the next one (AM-20)', async () => {
+    open('resend-five');
+    tap(SEND);
+    await wait(SAVED_MS);
+    expect(find(NOTICE)).not.toBeNull();
+    for (let taps = 0; taps < 4; taps += 1) {
+      tap(SEND);
+      await wait(500);
+    }
+    await wait(SAVED_MS);
+    expect(find(REVIEW)).not.toBeNull();
+
+    tap(SEND);
+    await wait(SAVED_MS);
+    expect(find(REVIEW)).toBeNull();
+  });
+
+  it.each(['leaves', 'is cancelled'] as const)(
+    'takes a key after a pointer that came down on Send and %s',
+    async (ends) => {
+      open('resend');
+      touch(SEND, 'pointerdown');
+      if (ends === 'leaves') leave(SEND);
+      else touch(SEND, 'pointercancel');
+      press(by('sms'));
+      await wait(COUNTED_MS);
+      press(SEND);
+      await wait(SAVED_MS);
+
+      expect(find(REVIEW)).toBeNull();
+    },
+  );
+
+  it('still refuses a mouse held across the check that leaves Send and comes back to lift', async () => {
+    open('resend-both-change');
+    tap(SEND);
+    await wait(300);
+    touch(SEND, 'pointerdown');
+    leave(SEND);
+    await wait(3 * SAVED_MS);
+    touch(SEND, 'pointerup');
+    press(SEND);
+    await wait(SAVED_MS);
+
+    expect([find(REVIEW) != null, find(NOTICE) != null]).toEqual([true, true]);
+  });
+
+  it('takes a key straight after a click whose mouse has since gone off Send', async () => {
+    open('resend-both-change');
+    tap(SEND);
+    await wait(SAVED_MS);
+    leave(SEND);
+    press(SEND);
+    await wait(SAVED_MS);
+
+    expect(find(REVIEW)).toBeNull();
+  });
+
+  it('takes a key or a screen reader at once, which no finger comes before', async () => {
+    open('resend-both-change');
+    press(SEND);
+    await wait(SAVED_MS);
+    expect(find(NOTICE)).not.toBeNull();
+    press(SEND);
+    await wait(SAVED_MS);
+
+    expect(find(REVIEW)).toBeNull();
   });
 
   it.each(['phone', 'landscape', 'portrait'] as const)(

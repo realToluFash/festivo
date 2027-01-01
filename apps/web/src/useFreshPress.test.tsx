@@ -1,0 +1,100 @@
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { useFreshPress } from './useFreshPress.ts';
+
+function Send({ shown, onSend }: { shown: object | null; onSend: () => void }) {
+  const freshPress = useFreshPress(shown);
+
+  return (
+    <>
+      <button type="button" {...freshPress} onClick={onSend}>
+        Send
+      </button>
+      <button type="button">Change it</button>
+    </>
+  );
+}
+
+const FIRST = { people: 2 };
+const SAME_AGAIN = { people: 2 };
+
+function card(shown: object | null) {
+  const onSend = vi.fn();
+  const page = render(<Send shown={shown} onSend={onSend} />);
+
+  return {
+    onSend,
+    show: (next: object | null) => page.rerender(<Send shown={next} onSend={onSend} />),
+    send: screen.getByRole('button', { name: 'Send' }),
+    changeIt: screen.getByRole('button', { name: 'Change it' }),
+  };
+}
+
+afterEach(cleanup);
+
+describe('a Send that takes only a press begun on the check it shows (sc-224181)', () => {
+  it.each([
+    ['a wait', null],
+    ['an earlier check with the same people', FIRST],
+  ])('sends nothing for a press begun on %s, and sends on the next one', (_on, before) => {
+    const { onSend, show, send } = card(before);
+
+    fireEvent.pointerDown(send);
+    show(null);
+    show(SAME_AGAIN);
+    fireEvent.pointerUp(send);
+    fireEvent.click(send, { detail: 1 });
+    expect(onSend).not.toHaveBeenCalled();
+
+    fireEvent.pointerDown(send);
+    fireEvent.pointerUp(send);
+    fireEvent.click(send, { detail: 1 });
+    expect(onSend).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends nothing for Space held across a check, though it repeats', () => {
+    const { onSend, show, send } = card(null);
+
+    fireEvent.keyDown(send, { key: ' ' });
+    show(FIRST);
+    fireEvent.keyDown(send, { key: ' ', repeat: true });
+    fireEvent.keyUp(send, { key: ' ' });
+    fireEvent.click(send);
+
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it('stops the click a browser makes of a repeated Enter, wherever its press began', () => {
+    const { send } = card(FIRST);
+
+    expect(fireEvent.keyDown(send, { key: 'Enter', repeat: true })).toBe(false);
+    expect(fireEvent.keyDown(send, { key: 'Enter' })).toBe(true);
+    expect(fireEvent.keyDown(send, { key: 'Tab', repeat: true })).toBe(true);
+  });
+
+  it.each([
+    ['pointer', () => fireEvent.pointerDown, () => fireEvent.pointerUp],
+    ['Space', () => fireEvent.keyDown, () => fireEvent.keyUp],
+  ] as const)('forgets a %s press lifted off the button', (_how, down, up) => {
+    const { onSend, show, send, changeIt } = card(FIRST);
+
+    down()(send, { key: ' ' });
+    up()(changeIt, { key: ' ' });
+    show(SAME_AGAIN);
+    fireEvent.click(send);
+
+    expect(onSend).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes a click with no press before it, as a screen reader makes, only while a check stands', () => {
+    const { onSend, show, send } = card(null);
+
+    fireEvent.click(send);
+    expect(onSend).not.toHaveBeenCalled();
+
+    show(FIRST);
+    fireEvent.click(send);
+    expect(onSend).toHaveBeenCalledTimes(1);
+  });
+});

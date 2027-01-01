@@ -2,7 +2,7 @@ import type { GuestMessageDelivery } from '@soirely/api-client';
 import { type AddressUpdate, type WhoItReached, whoItReached } from '@soirely/domain';
 
 import { notReached } from '../../kit/whoReached.ts';
-import { type Channel, CHANNELS } from '../writeToGuests/writeRules.ts';
+import { type Channel, CHANNELS, coverageOf } from '../writeToGuests/writeRules.ts';
 import { byName } from '../writeToGuests/writeSample.ts';
 import {
   type Guest,
@@ -79,7 +79,9 @@ function linesTo(setup: Setup, sent: Sent, guest: Guest): GuestMessageDelivery[]
     at,
     ...more,
   });
-  const again = againTo(sent, guest).map((one) => line(one.channel, { state: 'sent', at: one.at }));
+  const again = againTo(sent, guest).map(({ channel, held, at }) =>
+    line(channel, held ? { state: 'queued', held: 'credits', at } : { state: 'sent', at }),
+  );
   const first = waysOf(setup, sent, then).map((channel) =>
     line(channel, sent.missed?.[guest.id]?.[channel] ?? {}),
   );
@@ -90,8 +92,31 @@ function linesTo(setup: Setup, sent: Sent, guest: Guest): GuestMessageDelivery[]
     ...(then.mobile ? [] : (['sms'] as const)),
   ].filter((channel) => !again.some((one) => (one.channel === 'email') === (channel === 'email')));
   if (again.length > 0) return [...again, ...lacked.map((channel) => line(channel, none))];
+  if (!isWent(sent))
+    return whyNot(sent.channels, then).map((one) => line(one.channel, { ...none, ...one }));
 
   return [line('email', { ...none, lackedPhone: !then.mobile })];
+}
+
+type Why = Pick<GuestMessageDelivery, 'channel' | 'reason'> & { lackedPhone?: boolean };
+
+/** Why none of the channels a planner chose tells this guest, as the API records it for each. */
+function whyNot(channels: readonly Channel[], { email, mobile }: Guest): Why[] {
+  const byEmail: Why =
+    email == null
+      ? { channel: 'email', reason: 'no_address', lackedPhone: !mobile }
+      : { channel: 'email', reason: 'unsubscribed' };
+  const byWhatsApp: Why = {
+    channel: 'whatsapp',
+    reason: mobile ? 'no_whatsapp_consent' : 'no_address',
+  };
+
+  return channels.flatMap((channel) => {
+    if (channel === 'email') return [byEmail];
+    if (channel === 'sms') return [{ channel, reason: 'no_address' }];
+
+    return channels.includes('sms') ? [] : [byWhatsApp];
+  });
 }
 
 /** Every line of what a message came to, guest by guest. All the counts of who it reached are counts of this. */
@@ -101,15 +126,42 @@ export function deliveriesOf(setup: Setup, sent: Sent): GuestMessageDelivery[] {
   );
 }
 
+/** Whom only their email address was missing for: nobody tried their phone. */
+export const noEmailIn = (sent: Sent, deliveries: readonly GuestMessageDelivery[]): string[] =>
+  deliveries
+    .filter((one) => isWent(sent) || (emailAlone(sent) && one.lackedPhone === false))
+    .map(({ guestId }) => guestId);
+
+const emailAlone = ({ channels }: Written) => channels.length === 1 && channels[0] === 'email';
+
+export const onPageOnly = (sent: Sent): boolean => !isWent(sent) && sent.channels.length === 0;
+
+/** Whom a message went to by no channel at all: it is on their page. */
+export function untoldBy(setup: Setup, sent: Sent): { guestId: string; name: string }[] {
+  if (!onPageOnly(sent)) return [];
+
+  return byName(setup.guests.filter(({ id }) => sent.to.includes(id))).map(({ id, name }) => ({
+    guestId: id,
+    name,
+  }));
+}
+
 export function reachedBy(setup: Setup, sent: Sent): WhoItReached<GuestMessageDelivery> {
   const deliveries = deliveriesOf(setup, sent);
 
   return whoItReached(deliveries, {
     now: nowOf(setup),
     ...(sent.told && { told: sent.told }),
-    ...(isWent(sent) && { noEmail: deliveries.map(({ guestId }) => guestId) }),
+    noEmail: noEmailIn(sent, deliveries),
+    untold: untoldBy(setup, sent),
   });
 }
+
+/** Whether it is still going to anybody: a text that waits for credits is not. */
+export const isOnItsWay = (setup: Setup, sent: Sent): boolean =>
+  reachedBy(setup, sent).groups.some(
+    ({ group, guests }) => group === 'inProgress' && guests.length > 0,
+  );
 
 export function updatesTo(sent: Sent, guest: Guest): AddressUpdate[] {
   const then = asOf(sent, guest);
@@ -161,6 +213,8 @@ export interface Audience {
   left: readonly { id: string; name: string; why: 'neither' | 'noEmail' | 'noPhone' }[];
   uses: number;
   after: number;
+  /** What the credits left do not cover. */
+  waits: readonly { id: string; channel: Channel }[];
 }
 
 /** Whom a resend by the channels ticked tells now, whom it still cannot, and what it takes. */
@@ -176,7 +230,16 @@ export function audienceOf(setup: Setup, sent: Sent, ticked: readonly Channel[])
   const left = all
     .filter(({ by }) => by.length === 0)
     .map((guest) => ({ id: guest.id, name: guest.name, why: why(guest) }) as const);
-  const uses = people.flatMap(({ by }) => by).filter((channel) => channel !== 'email').length;
+  const told = (channel: Channel) => {
+    const ids = new Set(people.filter(({ by }) => by.includes(channel)).map(({ id }) => id));
+
+    return setup.guests.filter(({ id }) => ids.has(id));
+  };
+  const { used, waits } = coverageOf(
+    { sms: told('sms'), whatsapp: told('whatsapp') },
+    setup.credits,
+    setup.guests,
+  );
 
   return {
     ticked,
@@ -186,8 +249,9 @@ export function audienceOf(setup: Setup, sent: Sent, ticked: readonly Channel[])
       ...left.filter((one) => one.why !== 'neither'),
       ...left.filter((one) => one.why === 'neither'),
     ],
-    uses,
-    after: setup.credits - uses,
+    uses: used,
+    after: setup.credits - used,
+    waits: waits.map(({ person, channel }) => ({ id: person.id, channel })),
   };
 }
 

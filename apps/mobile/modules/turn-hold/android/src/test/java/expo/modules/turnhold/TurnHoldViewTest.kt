@@ -1,6 +1,7 @@
 package expo.modules.turnhold
 
 import android.app.Activity
+import android.content.res.Configuration
 import android.graphics.Insets
 import android.view.View
 import android.view.WindowInsets
@@ -49,22 +50,21 @@ class TurnHoldViewTest {
   }
 
   @Test
-  fun `a page that takes three seconds to turn is still refused`() = withHoldView { view ->
+  fun `a page that takes a second and a half to turn is still refused`() = withHoldView { view ->
     view.page = portrait
     turnToLandscape(view)
-    assertFalse(draws(view))
-
-    ShadowSystemClock.advanceBy(Duration.ofSeconds(3))
+    ShadowSystemClock.advanceBy(Duration.ofMillis(1500))
     assertFalse(draws(view))
   }
 
   @Test
-  fun `a page that never turns is drawn before Android stops waiting`() = withHoldView { view ->
+  fun `a page that first draws late is drawn before Android stops waiting`() = withHoldView { view ->
     view.page = portrait
     turnToLandscape(view)
+    ShadowSystemClock.advanceBy(Duration.ofMillis(700))
     assertFalse(draws(view))
 
-    ShadowSystemClock.advanceBy(Duration.ofMillis(4500))
+    ShadowSystemClock.advanceBy(Duration.ofMillis(1000))
     assertTrue(draws(view))
   }
 
@@ -85,6 +85,9 @@ class TurnHoldViewTest {
   }
 
   private fun turnToLandscape(view: View) {
+    view.rootView.dispatchConfigurationChanged(
+      Configuration(view.resources.configuration).apply { orientation = Configuration.ORIENTATION_LANDSCAPE },
+    )
     resize(view, width = 2400, height = 1080)
     ShadowWindow.insets = sides(cutoutLeft = 141, barRight = 144)
   }

@@ -77,6 +77,15 @@ describe('Assistant on the bare Overview of an event held from outside (sc-16946
     );
   });
 
+  it('keeps the Offline band 18 off the card on a phone and 16 under the tabs upright, and only while it is drawn (sc-223427)', () => {
+    expect(screen).toMatch(/topUnderBand=\{phone && bare \? 18 : undefined\}/u);
+    expect(appFrame).toMatch(
+      /const bandUnderBareTabs =\s*framed && kind === 'tabletPortrait' && inEvent\?\.bare === true && bandDrawn;/u,
+    );
+    expect(appFrame).toMatch(/bandUnderBareTabs && styles\.bandUnderBareTabs,/u);
+    expect(appFrame).toMatch(/bandUnderBareTabs: \{ paddingTop: tokens\.spaceXl \}/u);
+  });
+
   it('opens the sheet on a phone and upright and the panel beside the pane on its side', () => {
     expect(screen).toMatch(/\{frame\}\s*<AssistantSheet \/>\s*<\/EventAssistant>/u);
     expect(appFrame).toMatch(/\{sideCard && <AssistantBeside \/>\}/u);

@@ -91,6 +91,7 @@ const STORY = {
     toFiltered_one: 'To {{count, number}} matching guest',
     toFiltered_other: 'To {{count, number}} matching guests',
     toFilter: 'To filtered guests',
+    changeOne: 'To {{name}}, change recipient',
   },
   es: {
     write: 'Escribir a los invitados',
@@ -179,6 +180,7 @@ const STORY = {
     toFiltered_other: 'Para {{count, number}} invitados del filtro',
     toFiltered_many: 'Para {{count, number}} de invitados del filtro',
     toFilter: 'Para: Invitados con filtro',
+    changeOne: 'Para {{name}}, cambiar de destinatario',
   },
   fr: {
     write: 'Écrire aux invités',
@@ -269,6 +271,7 @@ const STORY = {
     toFiltered_other: 'À {{count, number}} invités filtrés',
     toFiltered_many: 'À {{count, number}} d’invités filtrés',
     toFilter: 'À\u00a0: Invités filtrés',
+    changeOne: 'À {{name}}, modifier le destinataire',
   },
   pt: {
     write: 'Escrever aos convidados',
@@ -357,6 +360,7 @@ const STORY = {
     toFiltered_other: 'Para {{count, number}} convidados do filtro',
     toFiltered_many: 'Para {{count, number}} de convidados do filtro',
     toFilter: 'Para: Convidados com filtro',
+    changeOne: 'Para {{name}}, alterar o destinatário',
   },
 } as const;
 

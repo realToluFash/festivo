@@ -1,6 +1,6 @@
 import { addDays, resolvedInstant, wallDay } from '@soirely/domain';
 
-import type { Channel, Person } from '../writeToGuests/writeRules.ts';
+import type { Channel, Person, Saved, To } from '../writeToGuests/writeRules.ts';
 import type { Language } from '../writeToGuests/writeWords.ts';
 
 export type Message = 'reminders' | 'before';
@@ -50,11 +50,12 @@ export interface Outcome {
   /** What was not delivered, by guest and channel. */
   missed?: Readonly<Record<string, Partial<Record<Channel, Missed>>>>;
   /** What was sent to one guest again, later. */
-  again?: readonly { guest: string; channel: Channel; at: string }[];
+  again?: readonly { guest: string; channel: Channel; at: string; held?: boolean }[];
   told?: Readonly<Record<string, { by: string; at: string }>>;
 }
 
-export type Missed = { state: 'sent' } | { state: 'bounced'; code: string };
+export type Missed =
+  { state: 'sent' } | { state: 'bounced'; code: string } | { state: 'queued'; held: 'credits' };
 
 export interface Went extends Outcome {
   message: Message;
@@ -67,6 +68,8 @@ export interface Written extends Outcome {
   title: string;
   at: string;
   channels: readonly Channel[];
+  audience: To;
+  saved: readonly Saved[];
 }
 
 export type Refusal = 'notAllowed' | 'eventState';

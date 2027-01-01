@@ -55,7 +55,14 @@ import { AddChoiceButton, type ChoiceAsk, ChoiceInsets, NotOffered } from './Cho
 import { dayWords, pickWords } from './courseDefault.ts';
 import { CourseWarnings } from './DietaryNeeds.tsx';
 import { describedBy } from './eventFieldOrder.ts';
-import { DishPicks, SeePicksLink, WhoHasntLink, useCanChoose, useMenuPicks } from './menuPicks.tsx';
+import {
+  DishPicks,
+  OpenWhoHasntLink,
+  SeePicksLink,
+  WhoHasntLink,
+  useCanChoose,
+  useMenuPicks,
+} from './menuPicks.tsx';
 import {
   DishItemsField,
   FiredDishItems,
@@ -612,6 +619,7 @@ export function CourseCard({
               {t('eventMenu.addDish')}
             </button>
           )}
+          {close?.closed !== true && <OpenWhoHasntLink courseId={course.id} course={name} />}
           <SeePicksLink courseId={course.id} course={name} />
         </div>
       )}

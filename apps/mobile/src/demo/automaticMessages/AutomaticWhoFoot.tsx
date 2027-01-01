@@ -33,9 +33,9 @@ export function useWhoFoot(
   const { paddingHorizontal: side } = useWhoInset(0);
   const { bottom } = useSafeAreaInsets();
   const [high, setHigh] = useState(BUTTON);
-  const under = phone ? plain : OVER_EDGE;
-  const tall = under + high + FADED;
   const alone = phone && who?.receipt === 'written';
+  const under = alone ? Math.max(bottom, CLEAR) : phone ? plain : OVER_EDGE;
+  const tall = under + high + FADED;
   if (who == null || page?.foot == null || who.offers != null || who.resend != null)
     return { room: alone ? bottom + CLEAR : plain, foot: null };
   const standing = (children: ReactNode) => (

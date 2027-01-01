@@ -1,6 +1,9 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { StyleSheet } from 'react-native';
 
+import { SCAN_BACK } from '../../../src/components/ScannerTop.tsx';
 import { ScannerView } from '../../../src/components/ScannerView.tsx';
+import { UnofferedFocus } from '../../../src/components/UnofferedFocus.tsx';
 import { CHECK_IN_FROM, checkInHrefOf } from '../../../src/kit/myNight.ts';
 import { CAME_FROM } from '../../../src/kit/outsideEvent.ts';
 import { useLayout } from '../../../src/layout/useLayout.ts';
@@ -23,16 +26,20 @@ export default function EventScan() {
   };
 
   return (
-    <ScannerView
-      key={id}
-      eventId={id}
-      kind={kind}
-      cameFrom={cameFrom}
-      onBack={() => {
-        if (router.canGoBack()) router.back();
-        else router.replace(checkIn());
-      }}
-      onSearch={() => router.dismissTo(checkIn({ focus: 'search', tap: String(Date.now()) }))}
-    />
+    <UnofferedFocus style={styles.fill} headId={SCAN_BACK}>
+      <ScannerView
+        key={id}
+        eventId={id}
+        kind={kind}
+        cameFrom={cameFrom}
+        onBack={() => {
+          if (router.canGoBack()) router.back();
+          else router.replace(checkIn());
+        }}
+        onSearch={() => router.dismissTo(checkIn({ focus: 'search', tap: String(Date.now()) }))}
+      />
+    </UnofferedFocus>
   );
 }
+
+const styles = StyleSheet.create({ fill: { flex: 1 } });

@@ -88,11 +88,14 @@
 
 .mn-course-foot {
   display: flex;
+  flex-wrap: wrap;
+  gap: var(--spaceSm);
 }
 
 .mn-add-dish {
   display: inline-flex;
   flex: 1;
+  white-space: nowrap;
   align-items: center;
   justify-content: center;
   gap: var(--spaceXs);

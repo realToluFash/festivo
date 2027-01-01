@@ -842,14 +842,17 @@ export function PhoneList({
     first && closedRow(first.key, shapeOf(first.row, says, false, caps, large), scale),
     scale,
   );
+  const [nobody, setNobody] = useState<number | null>(null);
+  const onNobody = ({ nativeEvent }: LayoutChangeEvent) => setNobody(nativeEvent.layout.height);
+  const nobodyTall = first == null ? nobody : null;
   const reader = useScreenReaderOn();
   // A screen reader scrolls what it goes back up to only as far as the list's own top, where the event would lie over it.
   const namedOver = !beside && reader ? null : props.event;
   const kept = useEventKept(namedOver, {
     above: KEPT_ABOVE,
-    controls,
+    controls: nobodyTall == null ? controls : 0,
     foot: Math.max(foot, FOOT_FADE),
-    row: firstRow.tall,
+    row: nobodyTall ?? firstRow.tall,
   });
   useEffect(() => {
     if (!beside) room.current = kept.tall + controls;
@@ -862,7 +865,8 @@ export function PhoneList({
     },
     [scale],
   );
-  const band = useBandPlace(beside ? null : tallest.tall + foot + firstRow.tall);
+  const least = nobodyTall ?? tallest.tall + firstRow.tall;
+  const band = useBandPlace(beside ? null : least + foot);
   const moving = band.moving != null && <View style={styles.movingBand}>{band.moving}</View>;
   const [scrolls] = useState(scrollsOf);
   const goesTo = (y: number) => {
@@ -1006,6 +1010,7 @@ export function PhoneList({
                 wide={false}
                 compact={props.notices != null || stage !== 'planning'}
                 adds={caps.adds}
+                onFirst={onNobody}
                 onWay={(way) =>
                   props.onElse(
                     way === 'add'
@@ -1175,7 +1180,12 @@ export function PhoneList({
           ListEmptyComponent={
             view.narrowed ? (
               <View onStartShouldSetResponderCapture={press.takesPress}>
-                <NoMatch view={view} onTyped={props.onTyped} onChoice={props.onChoice} />
+                <NoMatch
+                  view={view}
+                  onTyped={props.onTyped}
+                  onChoice={props.onChoice}
+                  onFirst={onNobody}
+                />
               </View>
             ) : undefined
           }

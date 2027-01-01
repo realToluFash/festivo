@@ -119,6 +119,8 @@ export type Stage = 'setup' | 'planning' | 'day' | 'finished';
 
 export interface Dated {
   draft: boolean;
+  paused?: boolean;
+  calledOff?: boolean;
   startsAt: string;
   endsAt: string;
   zone: string;
@@ -128,11 +130,12 @@ export interface Dated {
 export function stageOf(event: Omit<Dated, 'zone'>, now: string): Stage {
   const at = Date.parse(now);
   if (event.draft) return 'setup';
+  if (event.calledOff === true) return 'finished';
   if (at < Date.parse(event.startsAt)) return 'planning';
   return at < Date.parse(event.endsAt) ? 'day' : 'finished';
 }
 
-export type PillMark = 'draft' | 'live' | 'now' | 'finished';
+export type PillMark = 'draft' | 'live' | 'paused' | 'now' | 'finished' | 'calledOff';
 
 export interface Pill {
   word: string;
@@ -142,6 +145,7 @@ export interface Pill {
 /** The cover's status and how far off the event is, with calendar days counted in the event's own time zone, never the device's. */
 export function coverPills(event: Dated, now: string): Pill[] {
   const stage = stageOf(event, now);
+  if (event.calledOff === true) return [{ word: 'Called off', mark: 'calledOff' }];
   if (stage === 'finished') return [{ word: 'Finished', mark: 'finished' }];
 
   const today = wallDayNumber(now, event.zone);
@@ -155,7 +159,9 @@ export function coverPills(event: Dated, now: string): Pill[] {
 
   const status: Pill = event.draft
     ? { word: 'Draft', mark: 'draft' }
-    : { word: 'Live', mark: 'live' };
+    : event.paused === true
+      ? { word: 'Paused', mark: 'paused' }
+      : { word: 'Live', mark: 'live' };
   if (Date.parse(event.startsAt) <= Date.parse(now)) return [status];
   const away = first - today;
 
@@ -194,6 +200,11 @@ export function whenWords(event: Pick<Dated, 'startsAt' | 'endsAt' | 'zone'>): s
       : dayWords(first);
 
   return `${from} to ${dayWords(last)} · ${time}`;
+}
+
+/** The days one called off had been planned for. No hour of them came. */
+export function plannedWords(event: Pick<Dated, 'startsAt' | 'endsAt' | 'zone'>): string {
+  return `Planned for ${whenWords(event).split(' · ')[0]}`;
 }
 
 export function untilWords(today: string, day: string): string {
@@ -329,6 +340,8 @@ export interface NeedRow {
   line: string | null;
   /** The line's two facts, where it is two: they part at the dot when they no longer share a line. */
   parts?: readonly [string, string];
+  /** Past its day, which its first fact says in heavier ink. */
+  late?: boolean;
   warn?: string;
   heard: string;
   to: Destination | null;
@@ -438,10 +451,10 @@ function inviteRow(guests: Listed): NeedRow {
   };
 }
 
-function dueWords(due: string, today: string): string {
-  const late = daysBetween(due, today);
+function dueWords(due: string, late: number): string {
+  if (late > 0) return `${late} ${late === 1 ? 'day' : 'days'} overdue`;
 
-  return late > 0 ? `${late} ${late === 1 ? 'day' : 'days'} overdue` : `Due ${dayWords(due)}`;
+  return late === 0 ? 'Due today' : `Due ${dayWords(due)}`;
 }
 
 export function planningNeeds(input: {
@@ -462,13 +475,16 @@ export function planningNeeds(input: {
     ...(waiting == null || waiting === 0 ? [] : [messagesRow(waiting)]),
     ...(warning == null ? [] : [warning]),
     ...tasks.map((task) => {
-      const due = dueWords(task.due, input.today);
+      const days = daysBetween(task.due, input.today);
+      const late = days > 0;
+      const due = dueWords(task.due, days);
       const line = `${due} · ${ON_THE_WEB}`;
 
       return {
         key: task.key,
-        tone: 'violet' as const,
-        mark: 'flag' as const,
+        tone: late ? ('topaz' as const) : ('violet' as const),
+        mark: late ? ('clock' as const) : ('flag' as const),
+        late,
         title: task.title,
         line,
         parts: [due, ON_THE_WEB] as const,
@@ -972,7 +988,7 @@ export function heardRun(run: Run, now: string, zone: string): string {
 }
 
 export type Section =
-  'setUp' | 'needs' | 'thanks' | 'run' | 'service' | 'went' | 'coming' | 'guests';
+  'standing' | 'setUp' | 'needs' | 'thanks' | 'run' | 'service' | 'went' | 'coming' | 'guests';
 
 export const SECTIONS: Record<
   Stage,
@@ -986,6 +1002,13 @@ export const SECTIONS: Record<
     right: ['service', 'coming'],
   },
   finished: { phone: ['thanks', 'went', 'coming'], left: ['thanks', 'went'], right: ['coming'] },
+};
+
+/** One called off has nothing left to do. On a tablet its notice stands beside Coming up. */
+export const CALLED_OFF_SECTIONS: (typeof SECTIONS)[Stage] = {
+  phone: ['coming'],
+  left: ['standing'],
+  right: ['coming'],
 };
 
 export const DOORS = ['people', 'about', 'settings'] as const;

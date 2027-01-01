@@ -33,8 +33,7 @@ import { TWICE } from './SeatingRoomBar.tsx';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
 import { SeatingInEvent, useToArea, useTold } from './seatingInEvent.ts';
 import { lastSeen } from './seatingRoomWords.ts';
-
-const PAGE_ACTIONS = 'Page actions';
+import { EDGE_FADE } from './useListPlaces.ts';
 
 /** From the window's foot to where a page's own words may end, over the floating tab bar. */
 export function useOverTabs(): number {
@@ -46,8 +45,8 @@ interface FrameProps {
   /** The event stands under the bar, over a list that has gone past its title. */
   named: boolean;
   onNamed: (event: LayoutChangeEvent) => void;
-  /** Its foot fades under the tabs. A prompt that stays there has the list end over it instead. */
-  fades: boolean;
+  /** A prompt stays over the tabs. The list ends over that, under a shorter fade of its own. */
+  stays: boolean;
   onElse: (what: string) => void;
   children: ReactNode;
 }
@@ -58,7 +57,7 @@ export function SeatingRoomFrame(props: FrameProps) {
 
   return (
     <AssistantProvider start={{ ...startOf('titleMessages'), area: 'seating', titleIn: language }}>
-      <PhoneFoot tall={props.fades ? FOOT_FADE : 0}>
+      <PhoneFoot tall={props.stays ? EDGE_FADE : FOOT_FADE}>
         <Framed {...props} />
       </PhoneFoot>
     </AssistantProvider>
@@ -114,10 +113,10 @@ export function PageBar({
           )}
         </Pressable>
         <Pressable
-          onPress={() => onElse(PAGE_ACTIONS)}
+          onPress={() => onElse(t('guestPageWriting.more'))}
           style={({ pressed }) => [styles.round, pressed && styles.pressed]}
           accessibilityRole="button"
-          accessibilityLabel={PAGE_ACTIONS}
+          accessibilityLabel={t('guestPageWriting.more')}
           testID="demo.seatingRoom.actions"
         >
           <Dots />

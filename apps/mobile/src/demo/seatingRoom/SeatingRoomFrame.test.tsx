@@ -62,6 +62,7 @@ vi.mock('../overviewStages/useAssistantWord.ts', () => ({
 }));
 vi.mock('../OfflineBandBox.tsx', () => ({ useBrokenAtDot: () => ({ fitted: true, drawn: null }) }));
 vi.mock('./SeatingRoomBar.tsx', () => ({ TWICE: 2 }));
+vi.mock('./useListPlaces.ts', () => ({ EDGE_FADE: 28 }));
 vi.mock('./seatingInEvent.ts', () => ({
   SeatingInEvent: Box,
   useToArea: () => () => undefined,

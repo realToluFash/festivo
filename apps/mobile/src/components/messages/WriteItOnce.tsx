@@ -4,7 +4,7 @@ import {
   INSERTABLE_TOKENS,
   type MessageToken,
   fillMessage,
-  formatEventClock,
+  guestCoverLine,
   messageSegments,
   tokenValues,
 } from '@soirely/domain';
@@ -344,13 +344,7 @@ function PagePreview({
   );
   const heading = subject.trim();
   const words = fillMessage(messageSegments(wire), values);
-  const cover = [
-    values.date,
-    formatEventClock(event.startsAt, event.timeZone, guest.language),
-    event.venue?.name,
-  ]
-    .filter((part) => part != null && part !== '')
-    .join(' · ');
+  const cover = guestCoverLine(event, guest.language);
   const photo = event.cover == null ? null : { cover: event.cover, type: event.type };
 
   return (

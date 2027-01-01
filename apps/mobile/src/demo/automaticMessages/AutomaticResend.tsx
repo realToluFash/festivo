@@ -40,6 +40,7 @@ import {
   nobodyWords,
   resendWords,
 } from './automaticResend.ts';
+import { onPageOnly, sentOf } from './automaticReceipt.ts';
 import type { Setup } from './automaticRules.ts';
 import { useWords } from './AutomaticSpeech.tsx';
 import { story } from './automaticWords.ts';
@@ -47,14 +48,13 @@ import type { WhoPage } from './automaticWho.ts';
 import { type Resend, type Who, canBeChosen, isHeld } from './automaticWhoFlow.ts';
 import { ON_ITS_WAY, Refused } from './AutomaticWhoGuest.tsx';
 import { LINE_KEPT, WhoHead, useWhoInset } from './AutomaticWhoHead.tsx';
+import { usePressedOn } from './usePressedOn.ts';
 
 const GAP = 10;
 const PAD = 14;
 const EDGE = 2;
 /** Names given of those who still cannot be told, before See all. */
 const LEFT_NAMED = 2;
-/** What a Send counts for that began while the card was being counted again. */
-const NOTHING = -1;
 
 /** The app's own review of a resend: over it how many were missed, in it who gets it, who still cannot, and the cost. */
 export function ResendReview({
@@ -288,10 +288,10 @@ function Review({
   const words = resendWords(speech, says, found);
   const forms = useMemo(() => formsOf(speech, receipt, opened), [speech, receipt, opened]);
   const { keeps, part, onPart } = useKept(usable);
-  const pressedOn = useRef<number | null>(null);
+  const sent = sentOf(setup, receipt);
+  const { touches, pressedOn } = usePressedOn(waits == null ? saying : null, found != null);
   const checking = waits?.for === 'check';
-  const send = () =>
-    act({ do: 'who', act: { do: 'sendAll', saying: pressedOn.current ?? saying } });
+  const send = () => act({ do: 'who', act: { do: 'sendAll', saying: pressedOn() } });
   const onAll = () => act({ do: 'who', act: { do: 'namesAll' } });
 
   return (
@@ -327,7 +327,11 @@ function Review({
           </Room>
           <View onLayout={onPart('already')}>
             <Words size={14} line={1.45} weight="medium" ink={INK2} accessible>
-              {t('eventMessages.who.alreadyOnPage')}
+              {t(
+                sent != null && onPageOnly(sent)
+                  ? 'eventMessages.who.alreadyOnPageFirstTell'
+                  : 'eventMessages.who.alreadyOnPage',
+              )}
             </Words>
           </View>
         </>
@@ -373,7 +377,7 @@ function Review({
           )}
         </Room>
       )}
-      <View style={styles.actions} onLayout={onPart('actions')}>
+      <View style={styles.actions} onLayout={onPart('actions')} {...touches}>
         {nobody == null && (
           <WideButton
             label={words.send}
@@ -381,14 +385,6 @@ function Review({
             glyph="plane"
             tall
             dim={checking ? ON_ITS_WAY : undefined}
-            onPressIn={() => {
-              pressedOn.current = waits == null ? saying : NOTHING;
-            }}
-            onPressOut={() => {
-              setTimeout(() => {
-                pressedOn.current = null;
-              }, 0);
-            }}
             onPress={send}
             testID="demo.automatic.resend.send"
           />

@@ -397,7 +397,7 @@ export function EventScreen({
     setSeatingOpens(opens);
     chooseArea('seating');
   };
-  const [reminding, setReminding] = useState<string | null>(null);
+  const [reminding, setReminding] = useState<readonly string[] | null>(null);
   const reminderOpened = useCallback(() => setReminding(null), []);
   const [remindedFrom, setRemindedFrom] = useState<RemindedFrom | null>(null);
   const guestShown = useCallback(
@@ -406,8 +406,18 @@ export function EventScreen({
   );
   const reminded = returnsTo(remindedFrom, changedSince);
   const remind = (guestId: string) => {
-    setReminding(guestId);
+    setReminding([guestId]);
+    setWroteFromPicks(false);
     setRemindedFrom({ guestId, since: changedSince });
+    navigation.setParams({ [EVENT_AREA]: 'messages' });
+  };
+  /** Messages was opened by Write to them on the Menu (sc-216604), so its Back, and Menu in the sidebar, land on Who hasn't picked. */
+  const [wroteFromPicks, setWroteFromPicks] = useState(false);
+  if (wroteFromPicks && area !== 'menu' && area !== 'messages') setWroteFromPicks(false);
+  const backOnPicks = useCallback(() => setWroteFromPicks(false), []);
+  const writeToThem = (guestIds: readonly string[]) => {
+    setReminding(guestIds);
+    setWroteFromPicks(true);
     navigation.setParams({ [EVENT_AREA]: 'messages' });
   };
   const toGuests = (choice?: Choice) => {
@@ -851,6 +861,11 @@ export function EventScreen({
           onGuests={() => toGuests()}
           onKitchenSheet={() => kitchenWay.open('menu')}
           kitchenRef={kitchenWay.pillRef}
+          phase={phase ?? event.phase}
+          now={now}
+          onWrite={writeToThem}
+          returned={wroteFromPicks}
+          onReturned={backOnPicks}
           switched={switched}
         />
       ) : budget && event != null ? (
@@ -889,7 +904,10 @@ export function EventScreen({
           opens={opensMessage}
           remind={reminding}
           onReminded={reminderOpened}
-          onLeaveReminder={() => navigation.setParams({ [EVENT_AREA]: 'guests' })}
+          fromPicks={wroteFromPicks}
+          onLeaveReminder={() =>
+            navigation.setParams({ [EVENT_AREA]: wroteFromPicks ? 'menu' : 'guests' })
+          }
           kind={kind}
           titleRef={title}
           onBack={setMessagesBack}
@@ -905,6 +923,7 @@ export function EventScreen({
         <UnofferedFocus style={styles.fill} headId={area === 'overview' ? BELL_ROW_END : undefined}>
           <Screen
             edges={bodyEdges(kind)}
+            topUnderBand={phone && bare ? 18 : undefined}
             contentStyle={{
               ...(phone
                 ? cardNamed

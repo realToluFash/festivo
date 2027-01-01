@@ -1,4 +1,4 @@
-import { wallDay } from '@soirely/domain';
+import { calledOff, wallDay } from '@soirely/domain';
 
 import { type Shown, shownEvent } from '../events/EventsModel.ts';
 import { type SampleEvent, sampleEvent } from '../events/EventsSample.ts';
@@ -25,6 +25,7 @@ import {
   dayNeeds,
   dayWords,
   nextMove,
+  plannedWords,
   planningNeeds,
   setUpOf,
   stageOf,
@@ -90,6 +91,15 @@ export interface Told {
   colours?: readonly [string, string];
 }
 
+/** What holds an event back from its guests: a pause that can end, or having been called off, which cannot. */
+export type Standing = 'paused' | 'calledOff';
+
+function standingOf({ event }: Told): Standing | null {
+  if (event.status === 'paused') return 'paused';
+
+  return calledOff(event) ? 'calledOff' : null;
+}
+
 export interface StageSample extends Told {
   stage: Stage;
   name: string;
@@ -98,6 +108,7 @@ export interface StageSample extends Told {
   when: string;
   venue: string | null;
   pills: readonly Pill[];
+  standing: Standing | null;
   asOf: string | null;
   figures: readonly Figure[];
   setUp: SetUp | null;
@@ -777,7 +788,8 @@ function figuresOf(told: Told, stage: Stage): Figure[] {
       key: 'noReply',
       label: 'No reply',
       value: String(guests.noReply),
-      line: told.replyBy == null ? null : `Reply by ${dateOf(told.replyBy)}`,
+      line:
+        told.replyBy == null ? `of ${guests.invited} invited` : `Reply by ${dateOf(told.replyBy)}`,
       to: 'noReply',
     },
   ];
@@ -869,7 +881,7 @@ function needsOf(told: Told, stage: Stage): Needs {
 function peopleOf(told: Told, stage: Stage): StageSample['people'] {
   const { guests, event } = told;
   if (stage === 'setup') return { strong: null, line: `${guests.list} on the list` };
-  if (stage === 'planning' || guests.invited === 0)
+  if (stage === 'planning' || guests.invited === 0 || calledOff(event))
     return { strong: null, line: `Hosts · ${event.hosts.join(' and ')}` };
 
   return { strong: `${guests.coming} coming`, line: `of ${guests.invited} invited` };
@@ -878,7 +890,12 @@ function peopleOf(told: Told, stage: Stage): StageSample['people'] {
 export function staged(told: Told): StageSample {
   const { event, now } = told;
   const zone = event.timeZone;
-  const dated = { draft: event.status === 'draft', zone, ...event };
+  const standing = standingOf(told);
+  const off = standing === 'calledOff';
+  const dated = {
+    ...{ draft: event.status === 'draft', paused: standing === 'paused', calledOff: off },
+    ...{ zone, ...event },
+  };
   const stage = stageOf(dated, now);
   const today = todayOf(now, zone);
   const venue = event.venue?.place ?? null;
@@ -889,17 +906,18 @@ export function staged(told: Told): StageSample {
     name: event.name,
     zone,
     today,
-    when: whenWords(dated),
+    when: off ? plannedWords(dated) : whenWords(dated),
     venue,
     pills: coverPills(dated, now),
+    standing,
     asOf: stage === 'day' && told.offlineAsOf == null ? timeWords(now, zone) : null,
-    figures: figuresOf(told, stage),
+    figures: off ? [] : figuresOf(told, stage),
     setUp:
       stage === 'setup'
         ? setUpOf({ ...event, venue, replyBy: told.replyBy }, now, told.reader.edits)
         : null,
     needs: needsOf(told, stage),
-    coming: comingOf(told, stage, today),
+    coming: off ? [] : comingOf(told, stage, today),
     people: peopleOf(told, stage),
   };
 }

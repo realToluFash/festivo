@@ -16,7 +16,7 @@ import {
 } from './automaticPaid.ts';
 import { type Load, arrived, asksFor } from './automaticPreview.ts';
 import { isCounted } from './automaticReceipt.ts';
-import { type Message, type Paid, type Switch, withReplyBy } from './automaticRules.ts';
+import { type Message, type Paid, type Setup, type Switch, withReplyBy } from './automaticRules.ts';
 import type { Meanwhile, Start } from './automaticStates.ts';
 import {
   type Who,
@@ -86,6 +86,7 @@ export type Act =
   | { do: 'tab'; channel: Channel }
   | { do: 'read'; key: string; ok: boolean }
   | { do: 'credits'; credits: number }
+  | { do: 'report'; sent: Pick<Setup, 'now' | 'event' | 'guests' | 'written'> }
   | { do: 'filter' | 'lists' }
   | { do: 'who'; act: WhoAct };
 
@@ -266,6 +267,15 @@ function step(was: Flow, act: Act): Flow {
     }
     case 'who':
       return stepWho(flow, act.act);
+    case 'report': {
+      const left = leaveWho(flow);
+      const setup = { ...left.live.setup, ...act.sent };
+
+      return stepWho(
+        { ...left, live: { ...left.live, setup } },
+        { do: 'open', receipt: 'written', from: 'messages' },
+      );
+    }
     case 'credits':
       return live.setup.credits === act.credits
         ? flow

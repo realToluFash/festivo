@@ -11,6 +11,7 @@ export * from './assistantAnswer.ts';
 export * from './assistantTalk.ts';
 export * from './sentenceStops.ts';
 export * from './guestName.ts';
+export * from './guestCover.ts';
 export * from './guestLanguage.ts';
 export * from './doorList.ts';
 export * from './guestForm.ts';

@@ -21,15 +21,17 @@ import {
   whoView,
 } from '../../kit/whoReached.ts';
 import { rowTo } from '../writeToGuests/writeLines.ts';
-import { COMING } from '../writeToGuests/writeStates.ts';
 import { channelsWords, nameOf, sentWords } from './automaticLines.ts';
 import { channelsGone, reachOf } from './automaticPaid.ts';
 import {
   type Receipt,
   canBeTold,
   deliveriesOf,
+  isOnItsWay,
   sentAt,
+  noEmailIn,
   sentOf,
+  untoldBy,
   updatesTo,
 } from './automaticReceipt.ts';
 import { type Setup, nowOf } from './automaticRules.ts';
@@ -123,9 +125,9 @@ export function whoPageOf(
       deliveries,
       told,
       textable: [],
-      untold: [],
+      untold: untoldBy(setup, sent),
       updated: Object.fromEntries(guests.map((guest) => [guest.id, updatesTo(sent, guest)])),
-      ...(before && { noEmailGuests: deliveries.map(({ guestId }) => guestId) }),
+      noEmailGuests: noEmailIn(sent, deliveries),
       recoveryGuests: canBeTold(setup, sent),
     },
     {
@@ -141,7 +143,10 @@ export function whoPageOf(
   const guestOf = (group: WhoGroup, { guestId, name, ...person }: WhoPerson): WhoGuest => ({
     id: guestId,
     name,
-    lines: linesOf(speech, person.deliveries, when, !before),
+    lines:
+      group === 'pageOnly'
+        ? person.lines.map(({ mark, word }) => ({ mark, word, more: null }))
+        : linesOf(speech, person.deliveries, when, !before),
     updated: person.updated.map((one) => t(UPDATE_WORD[one])),
     told:
       person.told == null
@@ -167,22 +172,24 @@ export function whoPageOf(
   const reached = { count: view.reached, total: view.of };
   const looks = !setup.may.manage && view.reached < view.of;
   const empty = EMPTY_SHOW[view.show];
-  const soFar = view.parts.some(({ key }) => key === 'inProgress');
 
   return {
     title:
       'title' in sent
         ? sent.title
         : t('eventMessages.automatic.sentTitle', { name: nameOf(t, sent.message) }),
-    under: before
+    under: !('title' in sent)
       ? under
       : [
-          rowTo(t, COMING, []).shown,
-          under,
+          rowTo(t, sent.audience, sent.saved).shown,
+          ...(under === '' ? [] : [under]),
           `${formatEventDate(at, zone, locale, false)}, ${formatEventClock(at, zone, locale)}`,
         ].join(' · '),
     sentOn: 'day' in sent ? sentWords(speech, reachOf(setup, sent)) : null,
-    reached: t(soFar ? 'eventMessages.reachedSoFar' : 'eventMessages.reached', reached),
+    reached: t(
+      isOnItsWay(setup, sent) ? 'eventMessages.reachedSoFar' : 'eventMessages.reached',
+      reached,
+    ),
     sum: [
       sumLine(
         speech.i18n.t,
@@ -221,6 +228,6 @@ export function whoPageOf(
       guests: people.map((person) => guestOf(group, person)),
     })),
     empty: view.sections.length > 0 || empty == null ? null : t(empty),
-    foot: !before ? null : view.resend > 0 ? 'resend' : looks ? 'readOnly' : null,
+    foot: view.resend > 0 ? 'resend' : looks ? 'readOnly' : null,
   };
 }

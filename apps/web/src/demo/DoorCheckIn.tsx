@@ -1,4 +1,6 @@
-import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import i18next from 'i18next';
+import { type FormEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { I18nextProvider } from 'react-i18next';
 import { Link, Navigate, useSearchParams } from 'react-router';
 
 import { Brand } from '../components/Brand.tsx';
@@ -157,6 +159,7 @@ function CheckInPage({
   const shown = shownPeople(people, typed);
   const looking = typed.trim() !== '';
   const count = countOf(people);
+  const bandWords = useMemo(() => i18next.cloneInstance({ lng: words.lang }), [words.lang]);
 
   useEffect(() => {
     if (!start.live) return;
@@ -223,14 +226,18 @@ function CheckInPage({
     <Page
       back={backOf(holder)}
       band={
-        <StaleBand
-          stale={
-            offline
-              ? { at: OFFLINE_SINCE, retry: () => setUnanswered((was) => was + 1), unanswered }
-              : null
-          }
-          className="offline-band ci-band"
-        />
+        <I18nextProvider i18n={bandWords}>
+          <div lang={words.lang}>
+            <StaleBand
+              stale={
+                offline
+                  ? { at: OFFLINE_SINCE, retry: () => setUnanswered((was) => was + 1), unanswered }
+                  : null
+              }
+              className="offline-band ci-band"
+            />
+          </div>
+        </I18nextProvider>
       }
     >
       <div className="ci-head">
@@ -344,6 +351,7 @@ function CheckInPage({
 
 function Search({ typed, onType }: { typed: string; onType: (typed: string) => void }) {
   const id = useId();
+  const field = useRef<HTMLInputElement>(null);
 
   return (
     <div className="ci-search">
@@ -353,6 +361,7 @@ function Search({ typed, onType }: { typed: string; onType: (typed: string) => v
       <div className="ci-field">
         <Glyph name="search" size={20} weight={2.2} />
         <input
+          ref={field}
           id={id}
           type="search"
           value={typed}
@@ -365,7 +374,10 @@ function Search({ typed, onType }: { typed: string; onType: (typed: string) => v
             type="button"
             className="ci-clear"
             aria-label={CW.clear}
-            onClick={() => onType('')}
+            onClick={() => {
+              onType('');
+              field.current?.focus();
+            }}
           >
             <Glyph name="clear" size={18} weight={2.4} />
           </button>

@@ -41,6 +41,8 @@ export function languageOf(value: string | undefined): Language {
 /** The story's words. Everything else on these screens is the app's own and is read from its catalogue. */
 const STORY = {
   en: {
+    readsContacts:
+      'Soirely reads all the contacts on your phone to show them in a list. Only the contact details of people you tick are sent to Soirely.',
     include: 'Include anyway',
     includeSaid: 'Include {{name}} anyway',
     listedOut:
@@ -140,6 +142,8 @@ const STORY = {
     pastedSaid_other: '{{count, number}} guests from a pasted list, sent {{when}}',
   },
   es: {
+    readsContacts:
+      'Soirely lee todos los contactos de su móvil para mostrarlos en una lista. Solo se envían a Soirely los datos de contacto de las personas que marque.',
     include: 'Incluir de todos modos',
     includeSaid: 'Incluir a {{name}} de todos modos',
     listedOut:
@@ -254,6 +258,8 @@ const STORY = {
     pastedSaid_other: '{{count, number}} invitados de una lista pegada, envío {{when}}',
   },
   fr: {
+    readsContacts:
+      'Soirely lit tous les contacts de votre téléphone pour les afficher dans une liste. Seules les coordonnées des personnes que vous cochez sont envoyées à Soirely.',
     include: 'Inclure quand même',
     includeSaid: 'Inclure {{name}} quand même',
     listedOut:
@@ -369,6 +375,8 @@ const STORY = {
     pastedSaid_other: '{{count, number}} invités issus d’une liste collée, envoi {{when}}',
   },
   pt: {
+    readsContacts:
+      'A Soirely lê todos os contactos do seu telemóvel para os mostrar numa lista. Só são enviados à Soirely os dados de contacto das pessoas que marcar.',
     include: 'Incluir na mesma',
     includeSaid: 'Incluir {{name}} na mesma',
     listedOut:

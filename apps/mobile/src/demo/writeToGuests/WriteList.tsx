@@ -35,7 +35,7 @@ import {
   nameAlone,
   writtenTo,
 } from './writeFlow.ts';
-import { draftLine, laterTime, rowTo, titleOr, totalsLine } from './writeLines.ts';
+import { draftLine, laterTime, reachedSaid, rowTo, titleOr, totalsLine } from './writeLines.ts';
 import { MISSED_INVITATION } from './writeSample.ts';
 import { type Say, story } from './writeWords.ts';
 import { unsentRow } from './unsentRow.ts';
@@ -450,12 +450,10 @@ function MessageRow({
   const speech = useSpeech();
   const { t, locale } = speech;
   const unbroken = useUnbroken();
-  const { id, state, written, people, reached } = message;
+  const { id, state, written, onItsWay } = message;
   const to = rowTo(t, written.to, flow.saved);
-  const done =
-    state === 'sent'
-      ? unbroken(t('eventMessages.reached', { count: reached, total: people }))
-      : null;
+  const said = state === 'sent' ? reachedSaid(t, message) : null;
+  const done = said == null || onItsWay ? said : unbroken(said);
   const when =
     state === 'scheduled'
       ? new Intl.DateTimeFormat(locale, {

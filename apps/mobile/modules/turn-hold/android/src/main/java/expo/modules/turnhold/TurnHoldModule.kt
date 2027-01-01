@@ -1,6 +1,7 @@
 package expo.modules.turnhold
 
 import android.content.Context
+import android.content.res.Configuration
 import android.os.SystemClock
 import android.view.ViewTreeObserver
 import androidx.core.view.ViewCompat
@@ -13,8 +14,8 @@ import expo.modules.kotlin.records.Record
 import expo.modules.kotlin.views.ExpoView
 import kotlin.math.roundToInt
 
-// Longer than a heavy page takes to turn, which can pass 2 s. Below the 5 s Android waits for a turned window to draw.
-private const val HOLD_LIMIT_MILLIS = 4000L
+// Android waits 2 s from the start of a turn for the window to draw, then shows the old picture beside black. The rest is for the turn to reach the app and the page to draw.
+private const val HOLD_LIMIT_MILLIS = 1600L
 
 class PageSides(
   @Field val landscape: Boolean = false,
@@ -37,6 +38,12 @@ class TurnHoldView(context: Context, appContext: AppContext) : ExpoView(context,
   override fun onAttachedToWindow() {
     super.onAttachedToWindow()
     observer = viewTreeObserver.also { it.addOnPreDrawListener(beforeDraw) }
+  }
+
+  // The first draw can come long after the turn, and Android's wait is already running. No check of the orientation: it is the same from one landscape side to the other.
+  override fun onConfigurationChanged(newConfig: Configuration) {
+    super.onConfigurationChanged(newConfig)
+    hold.turned(SystemClock.uptimeMillis())
   }
 
   override fun onDetachedFromWindow() {

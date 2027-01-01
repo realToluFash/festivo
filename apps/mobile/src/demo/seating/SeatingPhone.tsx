@@ -10,6 +10,7 @@ import {
 import { useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { pastSides } from '../../components/bodyEdges.ts';
 import { Glyph } from '../../components/Glyph.tsx';
 import { Row, RowList, TextAction } from '../../components/SummaryRows.tsx';
 import { Text } from '../../components/Text.tsx';
@@ -396,14 +397,20 @@ export function SeatingPhone({
           <Overlays m={m} go={go} />
           <ShareOverlays m={m} />
           {!guest && !barInPage && (
-            <SeatBar
-              bottom={foot + PHONE_TAB_BAR + tokens.spaceSm + undoRoom}
-              side={tokens.spaceXxl}
-            />
+            <View style={[StyleSheet.absoluteFill, pastSides(0, insets)]} pointerEvents="box-none">
+              <SeatBar
+                bottom={foot + PHONE_TAB_BAR + tokens.spaceSm + undoRoom}
+                side={tokens.spaceXxl}
+              />
+            </View>
           )}
           {m.bar != null && !guest && (
             <View
-              style={[styles.pinned, { bottom: foot + PHONE_TAB_BAR + tokens.spaceSm }]}
+              style={[
+                styles.pinned,
+                pastSides(tokens.spaceXl, insets),
+                { bottom: foot + PHONE_TAB_BAR + tokens.spaceSm },
+              ]}
               onLayout={undoMeasured}
             >
               {barInPage && asks ? (
@@ -506,7 +513,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  pinned: { position: 'absolute', left: tokens.spaceXl, right: tokens.spaceXl },
+  pinned: { position: 'absolute' },
   shape: { borderRadius: 14, backgroundColor: SUNK },
   failed: { minHeight: 360 },
   noPlan: { gap: 14, paddingTop: tokens.spaceSm },

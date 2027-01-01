@@ -50,6 +50,7 @@ import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { type AreaBadge, EventFrame } from '../events/EventFrame.tsx';
 import { PinHost, PinProvider, useHoldsRow, usePinStore } from '../events/PanePin.tsx';
+import { WindowWide } from '../events/WindowWide.tsx';
 import type { Shown } from '../events/EventsModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
 import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
@@ -119,6 +120,7 @@ import {
 import { unconfirmedShown } from './Unconfirmed.ts';
 import { sendUnsure } from './UnsureSend.ts';
 import { useUnsureSend } from './useUnsureSend.ts';
+import { scheduleWaits } from './UnsureSchedule.ts';
 import { FilterPicker, MatchPicker, TopToast, WhenItGoes } from './MessagesOverlays.tsx';
 import { AudiencePicker } from './AudiencePicker.tsx';
 import { LIST_VIEW, refusalOf as toRefusalOf } from './ToAudience.ts';
@@ -536,6 +538,7 @@ export function MessagesScreen({
 
   useUnsureSend({
     draft,
+    locale,
     message: m.thread?.id ?? null,
     open: m.open,
     forbidden: m.forbidden,
@@ -1226,7 +1229,9 @@ export function MessagesScreen({
         key={`when:${String(m.when)}`}
         open={m.when}
         phone={phone}
-        start={draft?.at ?? SCHEDULE_AT}
+        start={draft?.at ?? draft?.chosen ?? SCHEDULE_AT}
+        kept={draft?.at == null && draft?.chosen != null}
+        waiting={draft != null && scheduleWaits(draft)}
         locale={locale}
         opener={openerRef}
         onClose={() => dispatch({ type: 'when', open: false })}
@@ -1234,6 +1239,12 @@ export function MessagesScreen({
         onSchedule={(at) => {
           dispatch({ type: 'schedule', at });
           if (draft?.step === 'check' && onConfirmPress(m.soirelyStop) === 'refuse') return;
+          if (draft?.step === 'check' && draft.scheduleGoes != null) {
+            // The check's own line says it was not scheduled.
+            if (draft.scheduleGoes.finds === 'offline')
+              setTimeout(() => moveScreenReaderFocus(refs.current.later ?? null), 500);
+            return;
+          }
           readOut(say.scheduledSaid(dayWords(at.date, locale), at.time));
           setTimeout(() => moveScreenReaderFocus(headRef.current), 500);
         }}
@@ -1339,7 +1350,7 @@ export function MessagesScreen({
           <Refusal said={notice} />
         ) : phonePage === false ? (
           <View style={styles.fill}>
-            {m.open == null && band}
+            {m.open == null && <WindowWide side={0}>{band}</WindowWide>}
             <PhoneList list={list} onNew={onNew} closed={closed} readOnly={reading} />
           </View>
         ) : (

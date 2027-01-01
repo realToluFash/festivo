@@ -99,7 +99,6 @@ export interface NextView {
   given: NextTray | null;
   requests: GuestRequestRead[];
   asks: NextAsk[];
-  open: NextOpen[];
   available: { courseId: string; key: string; name: string | null }[];
   offer: NextOffer | null;
   waiting: NextHeld[];
@@ -650,16 +649,13 @@ export function nextView(read: FloorRead, locale: string): NextView {
   const tray = nextTrayOf(read, held);
   const given = yoursInHand(read).find((one) => one.id !== held?.id && one.given != null) ?? null;
   const perTrip = read.platesPerTrip ?? PLATES_PER_TRIP.first;
-  const requests = nextRequests(read);
-  const asks = nextAsks(read);
 
   return {
     onSection: read.yours.length > 0,
     tray,
     given: nextTrayOf(read, given),
-    requests,
-    asks,
-    open: openWork(requests, asks),
+    requests: nextRequests(read),
+    asks: nextAsks(read),
     available: availableAgain(read),
     offer: tray == null ? nextOffer(read, locale, perTrip) : null,
     waiting: heldGuests(read, myTables(read, locale)),

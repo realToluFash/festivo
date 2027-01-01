@@ -36,9 +36,14 @@ import { laterFirst } from '../../kit/scheduledMessages.ts';
 import { useSideListWidth } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { AutomaticLayers, AutomaticPane } from '../automaticMessages/AutomaticPane.tsx';
-import { AutomaticWords } from '../automaticMessages/AutomaticSpeech.tsx';
+import { countOf } from '../automaticMessages/automaticPaid.ts';
+import { isOnItsWay } from '../automaticMessages/automaticReceipt.ts';
+import { AutomaticWords, useWords } from '../automaticMessages/AutomaticSpeech.tsx';
 import { AutomaticSummary } from '../automaticMessages/AutomaticSummary.tsx';
 import { useAutomaticPage } from '../automaticMessages/useAutomaticPage.ts';
+import { WhoReached } from '../automaticMessages/AutomaticWho.tsx';
+import { whoPageOf } from '../automaticMessages/automaticWho.ts';
+import { useWhoFoot } from '../automaticMessages/AutomaticWhoFoot.tsx';
 import { EventsShell } from '../events/Route.tsx';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
 import {
@@ -71,6 +76,7 @@ import {
   type Act,
   type Flow,
   type Guests,
+  type Message,
   type Sheet,
   goesBack,
   maySend,
@@ -78,7 +84,8 @@ import {
   reduce,
   unsaved,
 } from './writeFlow.ts';
-import { laterDate, laterTime } from './writeLines.ts';
+import { laterDate, laterTime, titleOr } from './writeLines.ts';
+import { reportOf } from './writeReport.ts';
 import type { EventFacts } from './writeSample.ts';
 import { type Retry, useTriesAgain } from './useTriesAgain.ts';
 import { type Start, type StateKey, STARTS } from './writeStates.ts';
@@ -158,6 +165,7 @@ function Page({ start, about }: { start: Start; about: About | null }) {
   const whenRef = useRef<ViewInstance>(null);
   const sendRef = useRef<ViewInstance>(null);
   const cancelRef = useRef<ViewInstance>(null);
+  const whoRef = useRef<ViewInstance>(null);
   const asRef = useRef<ViewInstance>(null);
   const body = useRef<TextInputInstance>(null);
   const caretRef = useRef<{ at: number; next: number | null }>({ at: AT_THE_END, next: null });
@@ -188,6 +196,29 @@ function Page({ start, about }: { start: Start; about: About | null }) {
     away: !listed,
   });
   const timeline = listed && automatic.shown;
+  const { setup } = automatic.flow.live;
+  const { who } = automatic.flow;
+  const [reported, setReported] = useState<string | null>(null);
+  const words = useWords();
+  const report = useMemo(
+    () => (who == null ? null : whoPageOf(words, setup, who.receipt, who.picked)),
+    [words, setup, who],
+  );
+  const { room, foot: standing } = useWhoFoot(who, report, automatic.act, automatic.hold);
+  const unplaced = useRef(undefined);
+  // A press in the report still lands once its page is left, so this does not wait on it being open.
+  useEffect(() => {
+    if (reported == null) return;
+    const { written, credits } = setup;
+    act({
+      do: 'heard',
+      id: reported,
+      outcome: written,
+      reached: countOf(setup, written).reached,
+      onItsWay: isOnItsWay(setup, written),
+      credits,
+    });
+  }, [reported, setup]);
   const told = about?.told ?? TOLD[start.stage === 'draft' ? 'setup' : 'planning'];
   const [lost, setLost] = useState(start.offlineAsOf ?? null);
   const asOf = told.offlineAsOf ?? lost;
@@ -271,7 +302,10 @@ function Page({ start, about }: { start: Start; about: About | null }) {
     else go({ do: 'list' });
   };
 
-  useSystemBack(area === 'messages' && (page.kind !== 'list' || sheet != null), back);
+  useSystemBack(
+    area === 'messages' && who == null && (page.kind !== 'list' || sheet != null),
+    back,
+  );
   useEffect(() => {
     if (!counting) return undefined;
     const beat = setInterval(() => act({ do: 'tick' }), SECOND);
@@ -345,6 +379,14 @@ function Page({ start, about }: { start: Start; about: About | null }) {
         : !phone && page.kind === 'list'
           ? last
           : null;
+  const openReport = (one: Message) => {
+    const { language } = setup.event;
+    const sent = reportOf(flow, one, event, language, titleOr(t, one.written.title));
+    if (sent == null) return;
+    setReported(one.id);
+    automatic.act({ do: 'report', sent });
+  };
+  useReturnTo(whoRef, who != null, message?.id === reported);
   const detail =
     message != null ? (
       <MessagePage
@@ -353,7 +395,8 @@ function Page({ start, about }: { start: Start; about: About | null }) {
         act={go}
         sends={start.sends}
         cancelRef={cancelRef}
-        onElse={onElse}
+        whoRef={whoRef}
+        onWho={() => openReport(message)}
       />
     ) : page.kind === 'waiting' ? (
       <WaitingPage flow={flow} />
@@ -390,12 +433,15 @@ function Page({ start, about }: { start: Start; about: About | null }) {
           shown={shown}
           now={now}
           backToList={
-            phone && timeline
+            phone && (timeline || who != null)
               ? toList
               : phone && area === 'messages' && detail != null
                 ? () => go({ do: 'list' })
                 : null
           }
+          backWords={who == null ? undefined : { name: t('frame.back'), said: t('frame.back') }}
+          alone={who != null}
+          over={standing}
           leave={about?.leave}
           ways={about?.ways}
           offlineAsOf={asOf}
@@ -492,12 +538,30 @@ function Page({ start, about }: { start: Start; about: About | null }) {
                       </View>
                     </ScrollView>
                   ) : (
-                    <Detail
-                      key={page.kind === 'message' ? page.id : page.kind}
-                      startsAtEnd={message != null && opensAtEnd(message)}
+                    <Behind
+                      covered={who != null}
+                      style={[styles.fill, who != null && styles.behind]}
+                      pointerEvents={who == null ? 'auto' : 'none'}
                     >
-                      {detail}
-                    </Detail>
+                      <Detail
+                        key={page.kind === 'message' ? page.id : page.kind}
+                        startsAtEnd={message != null && opensAtEnd(message)}
+                      >
+                        {detail}
+                      </Detail>
+                    </Behind>
+                  )}
+                  {who != null && report != null && (
+                    <WhoReached
+                      automatic={automatic}
+                      who={who}
+                      page={report}
+                      room={room}
+                      over={standing}
+                      placeRef={unplaced}
+                      onMessage={toList}
+                      onElse={onElse}
+                    />
                   )}
                 </View>
               )}
@@ -609,6 +673,23 @@ function Anchored({
   children: (at: Spot | null) => ReactNode;
 }) {
   return children(useSpot(root, by, under));
+}
+
+/** The screen reader goes back to the way into a page once that has shut, where the page it was opened from is still there. */
+function useReturnTo(way: RefObject<ViewInstance | null>, open: boolean, there: boolean): void {
+  const was = useRef(open);
+
+  useEffect(() => {
+    const before = was.current;
+    was.current = open;
+    if (!before || open || !there) return undefined;
+    const wait = setTimeout(() => {
+      if (way.current != null) moveScreenReaderFocus(way.current);
+    }, SETTLED_MS);
+
+    return () => clearTimeout(wait);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 }
 
 /** The screen reader goes back to what opened a sheet, and to Write once the box has shut. The timeline takes it itself. */

@@ -38,8 +38,6 @@ import { FIELD_MOST, smallBand } from './composerFit.ts';
 import type { Watched } from './useTriesAgain.ts';
 import { story } from './writeWords.ts';
 
-const PAGE_ACTIONS = 'Page actions';
-
 export type Area = Extract<AreaKey, 'messages' | 'guests'>;
 
 export function useGutter(): number {
@@ -231,10 +229,10 @@ function Framed({
               )}
             </Pressable>
             <Pressable
-              onPress={() => onElse(PAGE_ACTIONS)}
+              onPress={() => onElse(t('guestPageWriting.more'))}
               style={({ pressed }) => [styles.round, pressed && styles.pressed]}
               accessibilityRole="button"
-              accessibilityLabel={PAGE_ACTIONS}
+              accessibilityLabel={t('guestPageWriting.more')}
               testID="demo.write.actions"
             >
               <Dots />
@@ -260,10 +258,14 @@ function Framed({
           <View style={styles.grow}>{children}</View>
         </BandOver>
       </ListSpeech>
-      {phone && !bare && (
+      {phone && (over != null || !bare) && (
         <>
           <TabFade {...(over != null && { image: over.image })} />
           {over?.children}
+        </>
+      )}
+      {phone && !bare && (
+        <>
           <EventBar
             bottom={tabBarFoot(insets.bottom)}
             at={AREA_WORDS[area]}
@@ -282,7 +284,7 @@ function Framed({
     </View>
   );
   const page = (
-    <PhoneFoot tall={!phone ? null : bare ? 0 : (over?.tall ?? FOOT_FADE)}>{drawn}</PhoneFoot>
+    <PhoneFoot tall={!phone ? null : (over?.tall ?? (bare ? 0 : FOOT_FADE))}>{drawn}</PhoneFoot>
   );
 
   if (phone) return page;

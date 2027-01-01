@@ -47,6 +47,8 @@ export interface Start {
   /** How many tries for more of Past fail before one lands; -1 for a state that opens with one failed. */
   moreFails: number;
   moreFailed: boolean;
+  /** How many tries to resume a paused event fail before one lands. */
+  resumeFails: number;
   load: 'loading' | 'failed' | 'loaded';
   reads: Reads;
   order: Order;
@@ -76,6 +78,7 @@ const from = (at: string, events: readonly ListEvent[], rest: Partial<Start> = {
   pastShown: PAST_PAGE,
   moreFails: 0,
   moreFailed: false,
+  resumeFails: 0,
   load: 'loaded',
   reads: FRESH,
   order: 'together',
@@ -240,6 +243,7 @@ export const STATES = {
   twoDraftsWait: saturday({}, DRAFTS_ONLY),
   pausedLead: saturday({}, PAUSED_FIRST),
   pausedViewed: saturday({ who: 'efe', can: EFE }, PAUSED_FIRST),
+  resumeFailsOnce: saturday({ resumeFails: 1 }, PAUSED_FIRST),
   nobodyReplied: saturday({}, NOBODY_REPLIED),
   starting: from('2026-11-05T16:59:40Z', WEDDING_ON),
   ending: from('2026-11-07T14:59:40Z', WEDDING_ON),
