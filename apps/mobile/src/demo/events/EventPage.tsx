@@ -1,3 +1,5 @@
+import { useGuestAnswers } from './GuestAnswersContext.ts';
+import { GuestAnswersRow } from './GuestAnswers.tsx';
 import { type Milestone, formattingLocale, takesCardStep, wallDay } from '@soirely/domain';
 import { getLocales } from 'expo-localization';
 import { type Href, router } from 'expo-router';
@@ -124,7 +126,7 @@ import { RunSchedule, useRun } from '../assistant/RunningOrder.tsx';
 import { useAssistant } from '../assistant/AssistantState.tsx';
 import type { FrameIn } from '../assistant/assistantModel.ts';
 import { LoadingBlock, Row, Section, TextAction } from '../../components/Summary.tsx';
-import { type MessagesState, startOf } from '../messages/MessagesModel.ts';
+import { type MessagesState, asAda, startOf } from '../messages/MessagesModel.ts';
 import { isTapPaused } from '../messages/TapStates.ts';
 import { reduceReach } from '../messages/Reach.ts';
 import { TellGuests } from '../messages/MessagesOverlays.tsx';
@@ -457,8 +459,10 @@ export function EventScreen({
   useEffect(() => {
     if (figureOpens === 'changed') markLooked(now);
   }, [figureOpens, now]);
+  const answersUse = useGuestAnswers();
   const [m, dispatch] = useReducer(reduceReach, null, () => {
-    const begun = startOf(messages, shell.layout !== 'phone');
+    const started = startOf(messages, shell.layout !== 'phone');
+    const begun = answersUse?.ada === true ? asAda(started) : started;
     if (isTellKind(messages)) {
       const fields = fieldEvents(messages, sampleEvent(id) ?? event);
       const lines = fields == null ? null : tellChange(fields.told, fields.now, locale);
@@ -1761,6 +1765,7 @@ function GuestsPage({ write, onWrite }: { write: WriteSwitch; onWrite: () => voi
           <AlertLine text={lines.alert} />
         </View>
       )}
+      <GuestAnswersRow />
     </Section>
   );
 }

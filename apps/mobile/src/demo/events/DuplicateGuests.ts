@@ -46,6 +46,8 @@ export const GW = {
     count === 1
       ? `${figure(count)} guest: name, contact details and companions`
       : `${figure(count)} guests: names, contact details and companions`,
+  /** sc-224230: a copy starts with no questions and answers. */
+  notCopiedAnswers: 'Questions and answers on the guests’ page',
   notCopiedGuestList:
     'Replies, invitations, invitation links, check-ins, meal choices, seating, messages and history',
   guestsCopied: (count: number) =>
@@ -75,7 +77,7 @@ export function copyLists(ticked: boolean, guests: number, t: TFunction): CopyLi
   return ticked
     ? {
         copied: [...copied, GW.copiedGuests(guests)],
-        notCopied: [hosts, happened, GW.notCopiedGuestList],
+        notCopied: [hosts, happened, GW.notCopiedGuestList, GW.notCopiedAnswers],
       }
     : {
         copied,
@@ -84,6 +86,7 @@ export function copyLists(ticked: boolean, guests: number, t: TFunction): CopyLi
           t('eventDuplicate.notCopiedGuests'),
           t('eventDuplicate.notCopiedReplies'),
           happened,
+          GW.notCopiedAnswers,
         ],
       };
 }

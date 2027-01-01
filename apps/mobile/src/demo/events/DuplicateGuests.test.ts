@@ -60,12 +60,13 @@ describe('Also copy the guest list (sc-101394)', () => {
     });
   });
 
-  it('leaves the lists as today unticked', () => {
+  it('leaves the guests out unticked', () => {
     expect(copyLists(false, 128, t).notCopied).toEqual([
       'eventDuplicate.notCopiedHosts',
       'eventDuplicate.notCopiedGuests',
       'eventDuplicate.notCopiedReplies',
       'eventDuplicate.notCopiedHappened',
+      GW.notCopiedAnswers,
     ]);
     expect(copyLists(false, 128, t).copied).toEqual([
       'eventDuplicate.copiedName',
@@ -82,7 +83,7 @@ describe('Also copy the guest list (sc-101394)', () => {
     const lists = copyLists(true, 128, t);
     expect(lists.copied.at(-1)).toBe('128 guests: names, contact details and companions');
     expect(lists.notCopied).not.toContain('eventDuplicate.notCopiedGuests');
-    expect(lists.notCopied.at(-1)).toBe(GW.notCopiedGuestList);
+    expect(lists.notCopied.slice(-2)).toEqual([GW.notCopiedGuestList, GW.notCopiedAnswers]);
   });
 
   it('joins the count the answer gave to the app’s line, and leaves it alone unticked', () => {

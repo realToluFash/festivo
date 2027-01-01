@@ -1,3 +1,4 @@
+import { PRIVATE_REPLY } from '../events/GuestAnswersModel.ts';
 import { listFormat } from '@soirely/domain';
 
 import { instantOf } from '../events/EventsModel.ts';
@@ -746,6 +747,8 @@ export interface Messages {
   /** A message to many marked done, and when (AC 23): it stays in Done, whatever bounces later. */
   manyDone: Partial<Record<ManyKey, string>>;
   answers: Partial<Record<GuestKey, Answer>>;
+  /** sc-224230's sample guest in the first conversation's place. */
+  ada?: boolean;
   /** sc-3976 (Decided, 17 Dec): guests whose latest message is answered; they sit in Done with neither Mark as done nor Mark as waiting until they write again. */
   answered?: readonly GuestKey[];
   /** Answered guests who wrote again: the answer they had, shown above what they wrote. */
@@ -1059,6 +1062,17 @@ const INES_ANSWERED: Answer = {
 };
 
 /** A guest whose latest message the hosts answered: in Done, offering neither Mark as done nor Mark as waiting (sc-3976, Decided, 17 Dec). */
+/** sc-224230: the same conversation with the sample guest whose name is in the reply. */
+export function asAda(m: Messages): Messages {
+  const { ines } = m.answers;
+
+  return {
+    ...m,
+    ada: true,
+    ...(ines == null ? {} : { answers: { ...m.answers, ines: { ...ines, text: PRIVATE_REPLY } } }),
+  };
+}
+
 export function answeredOf(m: Pick<Messages, 'answered'>, key: GuestKey): boolean {
   return (m.answered ?? []).includes(key);
 }

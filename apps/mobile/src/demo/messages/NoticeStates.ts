@@ -5,6 +5,7 @@ import type { Messages } from './MessagesModel.ts';
 import {
   ANSWERS,
   DAYS,
+  ADA,
   GUESTS,
   MATCHES,
   type GuestKey,
@@ -458,9 +459,9 @@ export function caseFor(m: Pick<Messages, 'notice'>, key: GuestKey): NoticeCase 
 }
 
 /** A guest as the open state has them: sc-3976's states change one fact of the sample, such as the channel they wrote by. */
-export function guestOf(m: Pick<Messages, 'notice'>, key: GuestKey): SampleGuest {
+export function guestOf(m: Pick<Messages, 'notice' | 'ada'>, key: GuestKey): SampleGuest {
   const turn = caseFor(m, key)?.turn;
-  const guest = GUESTS[key];
+  const guest = key === 'ines' && m.ada === true ? ADA : GUESTS[key];
 
   if (turn == null) return guest;
 

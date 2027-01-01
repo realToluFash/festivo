@@ -1,3 +1,4 @@
+import { GuestAnswersProvider } from './GuestAnswers.tsx';
 import { type Href, router, useLocalSearchParams } from 'expo-router';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { I18nextProvider, useTranslation } from 'react-i18next';
@@ -225,6 +226,7 @@ export function EventRoute() {
     bell?: string;
     auto?: string;
     copy?: string;
+    answers?: string;
   }>();
   const linksTo = params.area === 'messages' ? 'messages' : null;
   const link = linksTo == null ? linkStateOf(params.link) : areaLinkStateOf(params.link);
@@ -298,29 +300,31 @@ export function EventRoute() {
         ? { looking: AT_READ }
         : {})}
     >
-      <EventScreen
-        key={`${params.id ?? ''}:${state ?? ''}:${area ?? ''}:${messages ?? ''}:${auto ?? ''}:${seating ?? ''}:${guests ?? ''}:${budget ?? ''}:${costs ?? ''}:${staff ?? ''}:${briefing ?? ''}:${shift ?? ''}:${people ?? ''}:${from ?? ''}:${origin ?? ''}:${share ?? ''}:${kitchen ?? ''}`}
-        id={params.id}
-        state={state}
-        area={noBudget || noStaff || noSeating ? null : area}
-        messages={messages}
-        auto={auto}
-        seating={seating}
-        share={share}
-        kitchen={kitchen}
-        kitchenLang={kitchenLangOf(params.lang)}
-        guests={guests}
-        budget={budget}
-        costs={costs}
-        staff={staff}
-        briefing={briefing}
-        shift={shift}
-        people={people}
-        guestsFrom={from}
-        without={noBudget ? 'budget' : noStaff ? 'staff' : noSeating ? 'seating' : undefined}
-        origin={origin}
-        opened={opened}
-      />
+      <GuestAnswersProvider key={params.answers ?? ''} start={params.answers}>
+        <EventScreen
+          key={`${params.id ?? ''}:${state ?? ''}:${area ?? ''}:${messages ?? ''}:${auto ?? ''}:${seating ?? ''}:${guests ?? ''}:${budget ?? ''}:${costs ?? ''}:${staff ?? ''}:${briefing ?? ''}:${shift ?? ''}:${people ?? ''}:${from ?? ''}:${origin ?? ''}:${share ?? ''}:${kitchen ?? ''}`}
+          id={params.id}
+          state={state}
+          area={noBudget || noStaff || noSeating ? null : area}
+          messages={messages}
+          auto={auto}
+          seating={seating}
+          share={share}
+          kitchen={kitchen}
+          kitchenLang={kitchenLangOf(params.lang)}
+          guests={guests}
+          budget={budget}
+          costs={costs}
+          staff={staff}
+          briefing={briefing}
+          shift={shift}
+          people={people}
+          guestsFrom={from}
+          without={noBudget ? 'budget' : noStaff ? 'staff' : noSeating ? 'seating' : undefined}
+          origin={origin}
+          opened={opened}
+        />
+      </GuestAnswersProvider>
     </EventsShell>
   );
 

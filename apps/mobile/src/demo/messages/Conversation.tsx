@@ -1,3 +1,4 @@
+import { ShowToEveryGuest } from '../events/GuestAnswers.tsx';
 import { type ReactNode, type Ref, type RefObject, useEffect, useEffectEvent, useRef } from 'react';
 import { StyleSheet, type TextInputInstance, View, type ViewInstance } from 'react-native';
 
@@ -505,6 +506,12 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
           text={answer.text}
           settles={answer.seen == null}
           bits={answerBits(answer, reader)}
+        />
+      )}
+      {answer != null && (
+        <ShowToEveryGuest
+          reply={answer.text}
+          onTold={(words) => talk.dispatch({ type: 'told', words })}
         />
       )}
       {doneLine && at != null && <SystemLine text={say.doneBy(reader, at)} glyph="tick" />}

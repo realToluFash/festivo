@@ -72,6 +72,20 @@ export interface SampleGuest {
   asked: { text: string; where: Where; day: string; time: string };
 }
 
+/** sc-224230: whose reply Show this to every guest… starts from. */
+export const ADA: SampleGuest = {
+  initials: 'AN',
+  name: 'Ada Nwosu',
+  channel: 'email',
+  head: 'ada.nwosu@gmail.com',
+  asked: {
+    text: 'Hello! Which time does the bus to the party go, please?',
+    where: 'page',
+    day: DAYS.today,
+    time: '08:12',
+  },
+};
+
 export const GUESTS: Record<GuestKey, SampleGuest> = {
   ines: {
     initials: 'ID',
