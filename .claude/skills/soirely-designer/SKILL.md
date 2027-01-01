@@ -186,7 +186,8 @@ EOF
 
 The prompt is all the session it is pasted into will have, so it stands on its own: name
 the page, the screens and every state rather than pointing back at this run. Listing
-the story again replaces its prompt. Leave the story in `In Design`: the session that
+the story again replaces its prompt, and `sq`, which stops after two failed tries, tries it
+afresh. Leave the story in `In Design`: the session that
 draws it sends it to `Design Review`. Never say a story is drawn when it is only listed.
 
 `/soirely-designer sc-56` draws what that story needs. `/soirely-designer 27` takes an

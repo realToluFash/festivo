@@ -163,6 +163,37 @@ class Tick(unittest.TestCase):
         self.tick(NOW + 600)
         self.assertEqual(self.claude.calls, [])
 
+    def fail(self, now):
+        self.tick(now)
+        self.claude.states = {"ab12cd34": "idle"}
+        self.tick(now + 60)
+
+    def test_a_new_prompt_gets_its_own_tries(self):
+        store.add_drawing(self.db, 7, "Calendar", "p", NOW)
+        self.fail(NOW)
+        self.fail(NOW + 120)
+        self.claude.calls.clear()
+        store.add_drawing(self.db, 7, "Calendar", "p, on the new canvas", NOW + 300)
+        self.tick(NOW + 360)
+        self.assertTrue(self.claude.calls[0][0][-1].startswith("p, on the new canvas"))
+
+    def test_a_prompt_the_drawing_session_wrote_itself_keeps_the_count(self):
+        store.add_drawing(self.db, 7, "Calendar", "p", NOW)
+        for attempt in range(2):
+            self.tick(NOW + attempt * 120)
+            store.add_drawing(self.db, 7, "Calendar", f"the rest, {attempt}", NOW + 30)
+            self.claude.states = {"ab12cd34": "idle"}
+            self.tick(NOW + attempt * 120 + 60)
+        self.claude.calls.clear()
+        self.tick(NOW + 600)
+        self.assertEqual(self.claude.calls, [])
+
+    def test_a_drawn_story_listed_again_later_starts_from_no_tries(self):
+        store.add_drawing(self.db, 7, "Calendar", "p", NOW)
+        self.fail(NOW)
+        store.drop_drawing(self.db, 7)
+        self.assertEqual(store.get_meta(self.db, "draw_tries"), {})
+
     def test_a_session_past_its_time_limit_is_stopped(self):
         store.add_drawing(self.db, 7, "Calendar", "p", NOW)
         self.tick()

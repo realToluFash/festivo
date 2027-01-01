@@ -72,7 +72,6 @@ def tick(db, home, config, values, platform, now=None, say=print, run=subprocess
     """One minute of the drawing: settle the session that is running, or start the next."""
     now = now or time.time()
     current = store.get_meta(db, "drawing")
-    tries = store.get_meta(db, "draw_tries") or {}
     listed = store.drawings(db)
     if current:
         story = current["story_id"]
@@ -104,6 +103,7 @@ def tick(db, home, config, values, platform, now=None, say=print, run=subprocess
                  "duration_ms": int((now - current["at"]) * 1000), "report": outcome}
         runlog.append(home, "ux", entry)
         if failed:
+            tries = store.get_meta(db, "draw_tries") or {}
             tries[str(story)] = tries.get(str(story), 0) + 1
             store.set_meta(db, "draw_tries", tries)
             if tries[str(story)] >= MAX_TRIES:
@@ -111,6 +111,7 @@ def tick(db, home, config, values, platform, now=None, say=print, run=subprocess
                                 f"{outcome}; it stays on the list for /soirely-designer")
         store.set_meta(db, "drawing", None)
         return say(f"{WORKER}: {outcome}")
+    tries = store.get_meta(db, "draw_tries") or {}
     waiting = [d for d in listed if tries.get(str(d["story_id"]), 0) < MAX_TRIES
                and not roles.owner_draws(store.story(db, d["story_id"]))]
     if not waiting:

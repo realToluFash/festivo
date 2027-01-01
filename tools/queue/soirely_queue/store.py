@@ -418,11 +418,22 @@ def add_note(db, role, story_id, note, now=None):
 
 
 def add_drawing(db, story_id, name, prompt, now=None):
+    """A new prompt gets its own tries. One the story's drawing session wrote does not, or a
+    drawing that fails and lists itself again would never stop."""
     db.execute("insert or replace into drawings (story_id, name, prompt, at) "
                "values (?, ?, ?, ?)", (story_id, name, prompt, now or time.time()))
+    if (get_meta(db, "drawing") or {}).get("story_id") != story_id:
+        forget_tries(db, story_id)
+
+
+def forget_tries(db, story_id):
+    tries = get_meta(db, "draw_tries") or {}
+    if tries.pop(str(story_id), None) is not None:
+        set_meta(db, "draw_tries", tries)
 
 
 def drop_drawing(db, story_id):
+    forget_tries(db, story_id)
     return db.execute("delete from drawings where story_id = ?", (story_id,)).rowcount
 
 
