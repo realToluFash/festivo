@@ -1324,6 +1324,40 @@ describe('tables, rows and seats (sc-4000, sc-4003)', () => {
   );
 
   it.each([
+    [288, 98, true],
+    [500, 98, false],
+    [288, 52, false],
+  ])(
+    'in a %i px room with a %i px tall zoom bar, Add to the room steps above it: %s (sc-218861)',
+    SLOW,
+    async (room, tall, up) => {
+      const measured = vi
+        .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+        .mockImplementation(function (this: HTMLElement) {
+          const [width, height] = this.classList.contains('st-canvas')
+            ? [room, 704]
+            : this.classList.contains('rf-add')
+              ? [183, 44]
+              : this.classList.contains('st-zoom')
+                ? [152, tall]
+                : [0, 0];
+
+          return new DOMRect(0, 0, width, height);
+        });
+
+      try {
+        await seating();
+        await screen.findByRole('group', { name: /^Zoom/ }, WAIT);
+        await waitFor(() =>
+          expect(document.querySelector('.st-canvas.is-room-add-up') != null).toBe(up),
+        );
+      } finally {
+        measured.mockRestore();
+      }
+    },
+  );
+
+  it.each([
     ['zoomAbove', false],
     ['zoomAboveMap', true],
   ])(
