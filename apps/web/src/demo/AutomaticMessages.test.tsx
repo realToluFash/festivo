@@ -23,7 +23,7 @@ async function at(path: string): Promise<ReturnType<typeof createMemoryRouter>> 
 }
 
 const MESSAGES = '/demo/events/evt-wed-4/messages';
-const DRAFT = 'These are off while the event is a draft, and turn on when you publish it.';
+const DRAFT = 'On when the event goes live.';
 const autoRow = () => screen.getByRole('link', { name: /^Automatic messages, / });
 const conversation = (name: RegExp) =>
   within(document.querySelector<HTMLElement>('.mg-list-body') as HTMLElement).getByRole('link', {
@@ -78,19 +78,30 @@ describe('/demo/automatic-messages (sc-3974)', () => {
     expect(toggle('Reminders to answer').getAttribute('aria-checked')).toBe('false');
   });
 
-  it('keeps both off in a draft with one reason, and publishing switches them on', async () => {
+  it('keeps both off in a draft with one reason, and Make live switches them on', async () => {
     await open('draft');
     expect(within(pane()).getAllByText(DRAFT)).toHaveLength(1);
     fireEvent.click(toggle('Reminders to answer'));
     expect(toggle('Reminders to answer').getAttribute('aria-checked')).toBe('false');
-    fireEvent.click(screen.getByRole('button', { name: 'Publish the event' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Make live' }));
     expect(toggle('Reminders to answer').getAttribute('aria-checked')).toBe('true');
-    expect(screen.queryByText(/while the event is a draft/)).toBeNull();
+    expect(screen.queryByText(DRAFT)).toBeNull();
   });
 
-  it('skips the 7-day reminder when published 4 days before replies close', async () => {
+  it('calls the event Draft beside the card until Make live, and Live after it, back in Messages too (sc-190495)', async () => {
+    const side = () => screen.getByRole('navigation', { name: /Wedding|Ire|Ada/ }).textContent;
+    await open('draft');
+    expect(side()).toContain('Draft');
+    expect(side()).not.toContain('Live');
+    fireEvent.click(screen.getByRole('button', { name: 'Make live' }));
+    expect(side()).toContain('Live');
+    expect(side()).not.toContain('Draft');
+    expect(screen.queryByTestId('messages-closed')).toBeNull();
+  });
+
+  it('skips the 7-day reminder when made live 4 days before replies close', async () => {
     await open('publishLate');
-    fireEvent.click(screen.getByRole('button', { name: 'Publish the event' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Make live' }));
     expect(screen.getByText('Next on Tuesday 8 Dec, to 3 guests as things stand.')).toBeTruthy();
   });
 
@@ -496,10 +507,10 @@ describe('Before you come’s Also by SMS and WhatsApp (sc-4329)', () => {
     expect(paid().getAttribute('aria-checked')).toBe('false');
   });
 
-  it('is not shown in a draft, and appears off once published', async () => {
+  it('is not shown in a draft, and appears off once live', async () => {
     await open('draft');
     expect(screen.queryByRole('switch', { name: 'Also by SMS and WhatsApp' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Publish the event' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Make live' }));
     expect(paid().getAttribute('aria-checked')).toBe('false');
   });
 });
