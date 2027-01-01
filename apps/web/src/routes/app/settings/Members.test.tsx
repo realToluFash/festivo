@@ -2810,6 +2810,28 @@ describe('the list beside a person meets the card as the demo draws it (sc-22423
       'max-width: calc(var(--deskColumn) + var(--space6xl));',
     );
   });
+
+  it('leaves no gap above Change role for an Active person’s empty lines', async () => {
+    const selector = '.members-side .desk-card.is-person .desk-said-lines:empty';
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query) =>
+        ({
+          matches: query === '(width >= 96rem)',
+          media: query,
+          addEventListener() {},
+          removeEventListener() {},
+        }) as never,
+    );
+    signedIn();
+    answering({ ...READS, 'GET /api/orgs/org_1/members': () => json(listWith(ACTIVE_BISI)) });
+    open();
+
+    fireEvent.click(await page().findByRole('button', { name: /^Bisi Adeyemi/ }));
+    const step = await page().findByRole('button', { name: 'Change role' });
+
+    expect(step.previousElementSibling?.matches(selector)).toBe(true);
+    expect(cssRule(selector, members)).toContain('margin-top: calc(-1 * var(--spaceLg));');
+  });
 });
 
 describe('somebody who has gone (sc-214973)', () => {

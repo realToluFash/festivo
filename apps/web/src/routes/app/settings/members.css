@@ -52,6 +52,11 @@
   padding: var(--space3xl) 0 48px var(--space6xl);
 }
 
+/* Empty, the box still takes focus after a change, so only its gap goes. */
+.members-side .desk-card.is-person .desk-said-lines:empty {
+  margin-top: calc(-1 * var(--spaceLg));
+}
+
 .desk-refusal {
   display: flex;
   flex-direction: column;
