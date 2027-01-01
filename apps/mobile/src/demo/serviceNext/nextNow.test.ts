@@ -294,6 +294,18 @@ describe('a question at the table', () => {
     expect(viewNow(two).asks).toEqual([]);
   });
 
+  it('closes on the last answer though the floor lead chose for somebody before it, and says nothing again', () => {
+    const late = answer(leadChooses(asking(), 'kunle'), 'kunle', 'curry');
+    const one = answer(late, 'remi', null);
+    expect(one.ask?.late.kunle).toBeDefined();
+    const two = answer(one, 'eleven-six', 'curry');
+
+    expect(two.ask).toBeNull();
+    expect(two.told).toBeNull();
+    expect(two.changes).toBe(one.changes + 1);
+    expect(trayIn(two)).toEqual(trayIn(one));
+  });
+
   it('says what a guest is getting when the floor lead chose first, and records no second choice', () => {
     const late = answer(leadChooses(asking(), 'kunle'), 'kunle', 'curry');
 

@@ -38,10 +38,18 @@ const SAYS: Readonly<Record<StateKey, readonly [title: string, what: string]>> =
     'The floor lead chose first',
     'The card keeps its height and says what the guest gets',
   ],
+  'lead-chose-without': [
+    'The floor lead chose to serve without',
+    'The card says so, and nobody’s answers move',
+  ],
   'last-answer': ['The last guest, chosen for', 'Answer: the notice is at the head of Next'],
   'last-answer-late': [
     'A late answer for the last guest',
     'The notice stays until another ask is opened',
+  ],
+  'last-answer-another': [
+    'The last guest, with another question open',
+    'Answer: Table 12 is asked about in the list, and opens only when pressed',
   ],
   'run-out': ['A dish on the tray runs out', 'Its whole row marks it Not on'],
   landed: ['A replacement for a plate on the tray', 'New, instead of'],
