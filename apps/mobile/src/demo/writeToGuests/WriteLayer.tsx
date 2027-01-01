@@ -395,6 +395,7 @@ export function Over({
   white = false,
   grabbed = true,
   covered = false,
+  beside = 'dimmed',
   onClose,
   head,
   children,
@@ -411,12 +412,15 @@ export function Over({
   /** False where a phone's sheet is drawn with no handle over its title. */
   grabbed?: boolean;
   covered?: boolean;
+  /** How the page looks beside a panel docked on an iPad on its side. */
+  beside?: 'dimmed' | 'clear';
   onClose: () => void;
   head?: ReactNode;
   children: ReactNode;
   testID: string;
 }) {
   const layout = useShellLayout();
+  const clear = beside === 'clear' && form === 'panel' && layout === 'landscape';
   const phone = layout === 'phone';
   const { height } = useWholeWindow();
   const keys = useKeysAtFoot();
@@ -431,7 +435,7 @@ export function Over({
       covered={covered}
       style={[
         StyleSheet.absoluteFill,
-        (phone || form === 'panel' || form === 'middle') && styles.scrim,
+        (phone || form === 'panel' || form === 'middle') && !clear && styles.scrim,
       ]}
       testID={testID}
     >
