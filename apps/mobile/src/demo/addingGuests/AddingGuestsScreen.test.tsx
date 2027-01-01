@@ -479,8 +479,9 @@ describe('what the empty list says of contacts before the phone asks for them', 
 });
 
 describe('the private note above the keys', () => {
-  it('is one field with the line under it, so a lift shows both', () => {
+  it('is one field with its tip under it, so a lift shows both', () => {
     draw('form');
+    press(`${NOTE}Tip`);
     act(() => get(NOTE).focus());
     const field = focusedField() as unknown as HTMLElement | null;
 

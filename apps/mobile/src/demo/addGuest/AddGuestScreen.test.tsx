@@ -533,6 +533,28 @@ describe('the fields', () => {
     expect(noted()).toBe('2 noted');
   });
 
+  it.each(LANGUAGES)(
+    'in %s, keeps Greet as’s guidance in a named tip under its field',
+    (language) => {
+      Object.assign(shell, { layout: 'phone', room: 340 });
+      draw('tip', language);
+      const { t } = speechIn(language);
+      const tip = get(`${FORM}.greetTip`);
+
+      expect(get(FORM).textContent).not.toContain(t('guestList.greetAsHint'));
+      expect(tip.getAttribute('aria-label')).toBe(
+        formSays(t, 'helpWith', { field: t('guestList.greetAs') }),
+      );
+      press(`${FORM}.greetTip`);
+      expect(get(`${FORM}.greetTip.words`).textContent).toBe(t('guestList.greetAsHint'));
+      expect(find(`${FORM}.tip.words`)).toBeNull();
+      type(`${FORM}.greet`, 'Auntie Bisi');
+      expect(find(`${FORM}.greetTip.words`)).not.toBeNull();
+      press(`${FORM}.greetTip`);
+      expect(find(`${FORM}.greetTip.words`)).toBeNull();
+    },
+  );
+
   it('closes the tip as Greet as takes the cursor', () => {
     draw('tip');
     expect(get(`${FORM}.tip`).dataset.expanded).toBe('true');

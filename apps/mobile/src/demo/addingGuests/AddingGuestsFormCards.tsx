@@ -37,7 +37,7 @@ import {
   UNWATCHED,
 } from './AddingGuestsParts.tsx';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
-import { NameTip, useFitsHelper } from './AddingGuestsTip.tsx';
+import { NameTip, useFitsHelper, useGuidance } from './AddingGuestsTip.tsx';
 import { story } from './addingGuestsWords.ts';
 
 interface CardProps {
@@ -50,8 +50,10 @@ export function WhoCard({
   form,
   onFrom,
   startsTip,
+  startsGreetTip,
 }: CardProps & {
   startsTip: boolean;
+  startsGreetTip: boolean;
 }) {
   const { t } = useSpeech();
   const { draft, marked } = form;
@@ -97,7 +99,13 @@ export function WhoCard({
         blockRef={marked.blocks.greetAs}
         error={marked.lineOf('greetAs')}
         typed={draft.greetAs}
-        help={t('guestList.greetAsHint')}
+        guidance={{
+          words: t('guestList.greetAsHint'),
+          of: t('guestList.greetAs'),
+          startsOpen: startsGreetTip,
+          onOpen: () => setTip(false),
+          testID: 'demo.addingGuests.form.greetTip',
+        }}
         counter={counterWords(t, draft.greetAs, GREET_AS_MAXIMUM)}
       >
         <Box
@@ -243,7 +251,14 @@ export function ContactCard({ form, onFrom }: CardProps) {
           testID="demo.addingGuests.form"
         />
       </Labelled>
-      <Labelled label={t('language.label')} help={t('guestList.languageHint')}>
+      <Labelled
+        label={t('language.label')}
+        guidance={{
+          words: t('guestList.languageHint'),
+          of: t('language.label'),
+          testID: 'demo.addingGuests.form.languageTip',
+        }}
+      >
         <Choice
           ref={language}
           label={t('language.label')}
@@ -285,16 +300,22 @@ export function PrivateNote({
   const watch = useFocusedFieldWatch(box);
   const stacked = useStacked();
   const counter = counterWords(t, note, NEED_NOTE_MAXIMUM);
+  const title = t('guestNeeds.privateNote');
+  const guided = useGuidance({
+    words: t('guestNeeds.noteHint'),
+    of: title,
+    testID: `${testID}.noteTip`,
+  });
   useReadOut(error, { quietAtMount: true, afterTyping: note });
 
   return (
     <PlainCard cardRef={cardRef}>
-      <FormHeading glyph="lock" title={t('guestNeeds.privateNote')} />
+      <FormHeading glyph="lock" title={title} end={guided.mark} />
       <View ref={box} {...watch} {...(stacked && UNWATCHED)} style={styles.note}>
         <View ref={blockRef} style={styles.noteBlock}>
           <Box
             multiline
-            label={t('guestNeeds.privateNote')}
+            label={title}
             value={note}
             error={error}
             fieldRef={fieldRef}
@@ -304,7 +325,8 @@ export function PrivateNote({
           />
           {error != null && <ErrorLine words={error} />}
         </View>
-        <Helper whole>{t('guestNeeds.noteHint')}</Helper>
+        {guided.help != null && <Helper whole>{guided.help}</Helper>}
+        {guided.tip}
         {counter != null && <Counter words={counter} />}
       </View>
     </PlainCard>

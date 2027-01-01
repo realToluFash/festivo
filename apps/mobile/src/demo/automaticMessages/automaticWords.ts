@@ -228,7 +228,7 @@ const STORY = {
   },
   pt: {
     remindersLine: 'Lembretes de prazos',
-    beforeLine: 'Para os convidados que vêm',
+    beforeLine: 'Para quem vem',
     whenLive: 'Ativam-se ao publicar o evento.',
     replies7: '7 dias antes do fim do prazo de resposta',
     follow3: '3 dias antes do fim do prazo de resposta',

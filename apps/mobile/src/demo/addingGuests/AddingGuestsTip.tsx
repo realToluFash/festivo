@@ -11,9 +11,13 @@ import { Mark, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx'
 import { Wording } from '../WholeLine.tsx';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
 
-/** Whether `words` take one line of a field's help at the default text size, whatever the device's is. Until they are measured, as the boards draw it in English. */
-export function useFitsHelper(words: string): { fits: boolean; measure: ReactNode } {
-  const upright = useShellLayout() === 'portrait';
+/** Whether `words` take one line of a field's help at the default text size, whatever the device's is. Until they are measured, as the boards draw it in English, or `unmeasured`. */
+export function useFitsHelper(
+  words: string,
+  unmeasured?: boolean,
+): { fits: boolean; measure: ReactNode } {
+  const portrait = useShellLayout() === 'portrait';
+  const upright = unmeasured ?? portrait;
   const [room, setRoom] = useState(0);
   const {
     widths: [wide],
@@ -30,6 +34,67 @@ export function useFitsHelper(words: string): { fits: boolean; measure: ReactNod
       >
         {measure}
       </View>
+    ),
+  };
+}
+
+export interface Guidance {
+  words: string;
+  /** What its tip is called, by the field it helps with. */
+  of: string;
+  startsOpen?: boolean;
+  onOpen?: () => void;
+  testID: string;
+}
+
+/** A field's guidance: a line of its own where it takes only one, and otherwise a tip, marked at the field's label. The tip pushes what follows down, so it hides neither the field nor what is typed in it. */
+export function useGuidance(guidance: Guidance | null): {
+  help: string | null;
+  mark: ReactNode;
+  tip: ReactNode;
+} {
+  const { t } = useSpeech();
+  const words = guidance?.words ?? '';
+  const [open, setOpen] = useState(guidance?.startsOpen === true);
+  const { fits, measure } = useFitsHelper(words, false);
+  const size = useMarkSize(18);
+  useReadOut(open && !fits ? words : null, { interrupts: true });
+  if (guidance == null) return { help: null, mark: null, tip: null };
+  if (fits) return { help: words, mark: null, tip: measure };
+
+  return {
+    help: null,
+    mark: (
+      <Pressable
+        onPress={() => {
+          if (!open) guidance.onOpen?.();
+          setOpen(!open);
+        }}
+        style={({ pressed }) => [styles.mark, styles.markAtLabel, pressed && styles.pressed]}
+        accessibilityRole="button"
+        accessibilityLabel={formSays(t, 'helpWith', { field: guidance.of })}
+        accessibilityState={{ expanded: open }}
+        testID={guidance.testID}
+      >
+        <Mark
+          name="info"
+          size={size}
+          ink={open ? tokens.colorAccent : tokens.colorInkSecondary}
+          weight={2}
+        />
+      </Pressable>
+    ),
+    tip: (
+      <>
+        {open && (
+          <View style={styles.tip} testID={`${guidance.testID}.words`}>
+            <Wording size={15} line={1.45} accessible>
+              {words}
+            </Wording>
+          </View>
+        )}
+        {measure}
+      </>
     ),
   };
 }
@@ -93,6 +158,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginRight: -13,
   },
+  /** 44 each way to touch, in the room over the label and against the box under it. */
+  markAtLabel: { marginTop: -12, marginBottom: -6, marginRight: 0, marginLeft: -5 },
   tipOver: { position: 'absolute', right: -4, top: 38, width: 264, maxWidth: '100%' },
   tipUnder: { marginTop: 4 },
   tip: {

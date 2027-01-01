@@ -167,7 +167,12 @@ function FormSheet({
             testID={`${FORM}.cards`}
           >
             <View style={[styles.cards, beside ? styles.half : styles.whole]}>
-              <WhoCard form={form} onFrom={onFrom} startsTip={start.open === 'tip'} />
+              <WhoCard
+                form={form}
+                onFrom={onFrom}
+                startsTip={start.open === 'tip'}
+                startsGreetTip={start.open === 'greetTip'}
+              />
               <WaysCard
                 readsContacts={readsContacts}
                 refused={refused}
