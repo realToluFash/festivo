@@ -25,11 +25,10 @@ vi.mock('react-native', () => ({
 vi.mock('./screenReaderNow.ts', () => ({ screenReaderNow: () => native.reader }));
 
 const { focusAboveTabs } = await import('./focusAboveTabs.ts');
+const { WINDOW_OVER } = await import('./viewsOut.ts');
 
 const SCROLL_HEIGHT = 360;
 const BAR = 88;
-
-const MODAL = 'RN:ModalHostView';
 
 interface Node {
   tagName: string;
@@ -130,14 +129,17 @@ describe("a control Tab reaches rests above the phone's tab bar (sc-223541)", ()
     ["the menu's full-window close button, above the page's offset", 0, 400],
     ['a row low in the window', 300, 0],
   ])('makes no scroll of the page under a pop-up it draws, for %s', (_, windowY, offset) => {
-    const { focus, scrollTo } = tabTo(windowY, { offset, within: ['RN:View', MODAL, 'RN:View'] });
+    const { focus, scrollTo } = tabTo(windowY, {
+      offset,
+      within: ['RN:View', WINDOW_OVER, 'RN:View'],
+    });
     focus();
 
     expect(scrollTo).not.toHaveBeenCalled();
   });
 
   it('still scrolls a page that is itself inside a modal', () => {
-    const { focus, scrollTo } = tabTo(300, { around: [MODAL, 'RN:View'] });
+    const { focus, scrollTo } = tabTo(300, { around: [WINDOW_OVER, 'RN:View'] });
     focus();
 
     expect(scrollTo).toHaveBeenCalledOnce();
@@ -149,7 +151,7 @@ describe("a control Tab reaches rests above the phone's tab bar (sc-223541)", ()
       readFileSync(join(native, 'ReactCommon/react/renderer', path), 'utf8');
 
     expect(source('components/modal/ModalHostViewShadowNode.cpp')).toContain(
-      `ModalHostViewComponentName[] = "${MODAL.replace('RN:', '')}"`,
+      `ModalHostViewComponentName[] = "${WINDOW_OVER.replace('RN:', '')}"`,
     );
     expect(source('dom/DOM.cpp')).toContain('canonicalComponentName.insert(0, "RN:")');
   });
