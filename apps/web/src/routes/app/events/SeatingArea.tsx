@@ -47,7 +47,6 @@ import {
   readRoomSide,
   holdingName,
   type FloorBox,
-  floorBox,
   insideRoom,
   isRoundShape,
   keyStep,
@@ -155,6 +154,8 @@ import {
   raceWords,
   withPlacements,
 } from './seatingItems.ts';
+import { coversAt, landingOn } from './seatingPlacing.ts';
+import { type Point } from './seatingLanding.ts';
 import { CHOOSE_BOTTOM, fitOf, intoView, useCamera } from './seatingCamera.ts';
 import {
   type TrayFilter,
@@ -919,6 +920,11 @@ function Plan({
   const [snap, setSnap] = useState(true);
   const [placing, setPlacing] = useState<Placing | null>(null);
   const [another, setAnother] = useState(true);
+  /** Where the pointer is over the plan while placing, in the canvas's own pixels. */
+  const [pointed, setPointed] = useState<Point | null>(null);
+  /** Placed by a click and not yet in the plan: the next one keeps clear of them. */
+  const [landed, setLanded] = useState<FloorItem[]>([]);
+  const pressPlaced = useRef(false);
   const [tip, setTip] = useState<{ id: string; words: string } | null>(null);
   const [focusId, setFocusId] = useState<string | null>(null);
   const [keyboard, setKeyboard] = useState(false);
@@ -952,7 +958,27 @@ function Plan({
     () => (plan == null ? null : withAssistSeats(plan, assistCard)),
     [plan, assistCard],
   );
-  const shown = assisted == null ? null : withPlacements(assisted, placements);
+  const shown = useMemo(
+    () => (assisted == null ? null : withPlacements(assisted, placements)),
+    [assisted, placements],
+  );
+  const { s: scale, ox: left, oy: top } = camera;
+  const landingFor = useMemo(
+    () =>
+      placing == null || shown == null || locked
+        ? null
+        : landingOn({
+            t,
+            placing,
+            items: [...floorItems(shown), ...landed],
+            plan: shown,
+            system,
+            snap,
+            s: scale,
+            view: { ox: left, oy: top, w: size.w, h: size.h, tools },
+          }),
+    [t, placing, shown, locked, landed, system, snap, scale, left, top, size.w, size.h, tools],
+  );
   const overlaps = shown == null ? new Set<string>() : overlappingIds(shown);
   const where = useRef({ s: 1, ox: 0, oy: 0, snap: true });
   const [adding, setAdding] = useState(false);
@@ -2978,14 +3004,18 @@ function Plan({
     setPanel(null);
     setSeveral([]);
     setNotice(null);
+    setPointed(null);
     setPlacing(next);
   };
 
-  const placeAt = async ([x, y]: [number, number]): Promise<void> => {
+  const placeAt = async (at: Point): Promise<void> => {
     const kind = placing;
+    const landing = landingFor?.(at) ?? null;
 
-    if (kind == null || plan == null) return;
+    setPointed(null);
+    if (kind == null || landing == null) return;
     if (!another) setPlacing(null);
+    setLanded((was) => [...was, landing]);
     const added = await place(() =>
       kind.kind === 'table'
         ? api.addSeatingTable(event.id, kind.shape)
@@ -2993,16 +3023,12 @@ function Plan({
           ? api.addSeatingRow(event.id)
           : api.addSingleSeat(event.id),
     );
+
+    setLanded((was) => was.filter((one) => one !== landing));
     const item = added == null ? null : itemOf(added.id, newest.current);
 
     if (item == null) return;
-    const at: [number, number] = [
-      snapToGrid(x, system, where.current.snap),
-      snapToGrid(y, system, where.current.snap),
-    ];
-    const box = floorBox(footprintOf(item), at);
-    const xCm = Math.round(at[0] + Math.max(0, -box.x0) - Math.max(0, box.x1 - plan.widthCm));
-    const yCm = Math.round(at[1] + Math.max(0, -box.y0) - Math.max(0, box.y1 - plan.lengthCm));
+    const { xCm, yCm } = landing.one;
 
     arrange([{ ...placementOf(item), xCm, yCm }], false, undefined, undoing.current, null);
     if (!another) open({ kind: item.kind, id: item.one.id });
@@ -3449,6 +3475,14 @@ function Plan({
     const litOn = (item: FloorItem) =>
       chosenIds.includes(item.one.id) || chosenItem === item.one.id;
     const ordered = inReadingOrder(floorItems(drawn));
+    const ghost =
+      pointed == null
+        ? null
+        : (landingFor?.([(pointed[0] - ox) / s, (pointed[1] - oy) / s]) ?? null);
+    const over =
+      drawn.features.length === 0
+        ? []
+        : coversAt(t, [...ordered, ...landed, ...(ghost == null ? [] : [ghost])], s);
     const pills = placePills(
       ordered.flatMap((item) =>
         ringStacks(
@@ -3483,7 +3517,11 @@ function Plan({
       ],
     );
     const handled =
-      !readOnly && tab === 'arrange' && shownPanel?.kind === 'table' && several.length < 2
+      !readOnly &&
+      placing == null &&
+      tab === 'arrange' &&
+      shownPanel?.kind === 'table' &&
+      several.length < 2
         ? (drawn.tables.find((one) => one.id === shownPanel.id) ?? null)
         : null;
     const tipped = tip == null ? null : itemOf(tip.id, drawn);
@@ -3639,17 +3677,31 @@ function Plan({
           viewBox={`0 0 ${size.w} ${size.h}`}
           role="group"
           onMouseDown={(event) => {
-            if (spaceHeld.current) event.preventDefault();
+            if (spaceHeld.current || placing != null || pressPlaced.current) event.preventDefault();
+          }}
+          onPointerMove={(event) => {
+            const box = canvasNode.current?.getBoundingClientRect();
+
+            if (placing == null || box == null || event.pointerType === 'touch') return;
+            setPointed([event.clientX - box.left, event.clientY - box.top]);
+          }}
+          onPointerLeave={() => setPointed(null)}
+          onClickCapture={(event) => {
+            if (pressPlaced.current && event.detail > 0) event.stopPropagation();
+            pressPlaced.current = false;
           }}
           onPointerDown={(event) => {
             panned.current = false;
-            if (event.button !== 0 || !isFloor(event.target)) return;
+            pressPlaced.current = false;
+            if (event.button !== 0) return;
             if (placing != null) {
               const at = toCm(event.clientX, event.clientY);
 
+              pressPlaced.current = true;
               if (at != null) void placeAt(at);
               return;
             }
+            if (!isFloor(event.target)) return;
             if (event.pointerType === 'touch') touches.current.add(event.pointerId);
             const at = toCm(event.clientX, event.clientY);
 
@@ -3730,6 +3782,8 @@ function Plan({
             chosen={shownPanel?.kind === 'feature' ? shownPanel.id : null}
             readOnly={locked}
             picking={party != null}
+            placing={placing != null}
+            over={over}
             toCm={toCm}
             onChoose={(feature) => {
               if (held) return;
@@ -3856,6 +3910,11 @@ function Plan({
               );
             })}
           </PillsContext>
+          {ghost != null && (
+            <g className="st-placing" aria-hidden="true">
+              <ItemPreview plan={drawn} item={ghost} s={s} ox={ox} oy={oy} />
+            </g>
+          )}
           {gridOutlines.map((one) => (
             <rect
               key={`${one.x0}-${one.y0}`}
@@ -3912,7 +3971,12 @@ function Plan({
             snap={snap}
             another={another}
             onAnother={setAnother}
-            onCentre={() => void placeAt([(size.w / 2 - ox) / s, (size.h / 2 - oy) / s])}
+            onCentre={() =>
+              void placeAt([
+                Math.min(Math.max((size.w / 2 - ox) / s, 0), plan.widthCm),
+                Math.min(Math.max((size.h / 2 - oy) / s, 0), plan.lengthCm),
+              ])
+            }
             onStop={() => setPlacing(null)}
           />
         )}
@@ -4406,6 +4470,26 @@ function control(target: EventTarget | null): boolean {
   return (
     target instanceof Element &&
     target.closest('button, a[href], [role="menuitem"], [role="option"], summary') != null
+  );
+}
+
+function ItemPreview({
+  item,
+  ...room
+}: {
+  plan: SeatingPlan;
+  item: FloorItem;
+  s: number;
+  ox: number;
+  oy: number;
+}) {
+  const drawing = { ...room, preview: true, chosen: false, outside: false, onChoose: () => {} };
+
+  if (item.kind === 'seat') return <SingleSeatDrawing {...drawing} seat={item.one} />;
+  return item.kind === 'row' ? (
+    <RowDrawing {...drawing} row={item.one} chosenSeat={null} onChair={() => {}} />
+  ) : (
+    <TableDrawing {...drawing} table={item.one} chosenSeat={null} onChair={() => {}} />
   );
 }
 
