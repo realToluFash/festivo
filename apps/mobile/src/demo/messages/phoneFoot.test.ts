@@ -23,3 +23,11 @@ describe("a phone message with no box clears the home bar (sc-203546, qa2's #221
     );
   });
 });
+
+describe("a phone's Who it reached keeps clear of a bar or a camera at either side (sc-224596, lead's #224635)", () => {
+  it('insets the page by the sides, outside its own padding', () => {
+    expect(read('demo', 'messages', 'MessagesScreen.tsx')).toMatch(
+      /m\.open\.kind === 'reached' \? \(\s+<View\s+style=\{\[styles\.fill, \{ paddingTop: insets\.top \}, sideInsets\('phone', insets\)\]\}\s*>\s+<View style=\{\[styles\.fill, styles\.phoneReached\]\}>/u,
+    );
+  });
+});
