@@ -1,0 +1,192 @@
+/* sc-3996: the floor plan's card in the assistant panel, and its proposal dashed in the room. */
+.fp-lead,
+.fp-small {
+  color: var(--colorInkSecondary);
+  font: var(--typeSmall);
+}
+
+.fp-cost {
+  color: var(--colorInk);
+  font: var(--typeSmallStrong);
+  font-variant-numeric: tabular-nums;
+}
+
+.fp-drop {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+  padding: var(--spaceMd);
+  border: 1.5px dashed var(--colorFieldBorder);
+  border-radius: var(--radiusInset);
+  background: var(--colorInset);
+}
+
+.fp-pick,
+.fp-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceSm) var(--spaceMd);
+}
+
+.fp-file {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceSm);
+  padding: var(--spaceSm) var(--spaceXs) var(--spaceSm) var(--spaceMd);
+  border: 1px solid var(--colorInsetBorder);
+  border-radius: var(--radiusInset);
+  background: var(--colorInset);
+}
+
+.fp-file-mark {
+  display: inline-flex;
+  flex: none;
+  color: var(--colorInkSecondary);
+}
+
+.fp-file-words {
+  flex: 1;
+  min-width: 0;
+}
+
+.fp-file-name {
+  overflow-wrap: anywhere;
+  font: var(--typeSmallStrong);
+}
+
+.fp-file-what {
+  color: var(--colorInkSecondary);
+  font: var(--typeSmall);
+}
+
+.fp-trouble {
+  display: flex;
+  gap: var(--spaceSm);
+  padding: var(--spaceMd);
+  border: 1px solid var(--colorAttentionBorder);
+  border-radius: var(--radiusInset);
+  background: var(--colorAttentionTint);
+  font: var(--typeSmall);
+}
+
+.fp-trouble > svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--colorAttention);
+}
+
+.fp-trouble-title {
+  font: var(--typeSmallStrong);
+}
+
+.fp-bar {
+  display: block;
+  width: 100%;
+  height: 8px;
+  margin: var(--spaceXs) 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radiusPill);
+  background: var(--colorTrack);
+  appearance: none;
+}
+
+.fp-bar::-webkit-progress-bar {
+  background: var(--colorTrack);
+}
+
+.fp-bar::-webkit-progress-value {
+  border-radius: var(--radiusPill);
+  background: var(--colorAccent);
+}
+
+.fp-bar::-moz-progress-bar {
+  background: var(--colorAccent);
+}
+
+.fp-row {
+  gap: var(--spaceXxs);
+}
+
+.fp-row.is-discarded {
+  border: 1px solid var(--colorInsetBorder);
+  background: var(--colorInset);
+}
+
+.fp-row-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--spaceXxs) var(--spaceSm);
+}
+
+.fp-row-words {
+  flex: 1;
+  min-width: 128px;
+}
+
+.fp-row-words .sa-count {
+  margin: 0;
+}
+
+.fp-row .sa-acts {
+  flex-wrap: nowrap;
+  gap: 0;
+  margin-inline: auto calc(-1 * var(--spaceSm));
+}
+
+.fp-card.sa-card ul {
+  padding: 0;
+}
+
+.fp-legend {
+  fill: var(--colorAttentionText);
+  font: 600 12px/1 var(--fontFamily);
+}
+
+.fp-refused,
+.fp-gone {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceXxs);
+  font: var(--typeSmallStrong);
+}
+
+.fp-refused {
+  color: var(--colorAttentionText);
+}
+
+.fp-gone {
+  color: var(--colorInkSecondary);
+}
+
+.fp-shape {
+  fill: var(--colorAttentionWash);
+  stroke: var(--colorAttention);
+  stroke-width: 1.6;
+  stroke-dasharray: 5 3;
+}
+
+.fp-tag {
+  fill: var(--colorAttentionWash);
+  stroke: var(--colorAttention);
+  stroke-width: 1.2;
+  stroke-dasharray: 4 2.5;
+}
+
+.fp-layer {
+  pointer-events: none;
+}
+
+.fp-short {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+}
+
+.fp-short p,
+.fp-card p {
+  margin: 0;
+}

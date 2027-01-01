@@ -1,0 +1,44 @@
+# sc-172092: opens an event's Before you come Who it reached (${EV}) in ${ORIENT} and screenshots it top to foot, then opens its Filter. ${SHOT} names the screenshots.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible: '.*{{t:eventMessages.automatic.before}}.*'
+    timeout: 30000
+- tapOn:
+    text: '.*{{t:eventMessages.automatic.before}}.*'
+    index: 1
+- extendedWaitUntil:
+    visible:
+      id: 'messages.autoSent'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: ${SHOT}-1
+- scroll
+- extendedWaitUntil:
+    visible:
+      id: 'messages\..*'
+    timeout: 5000
+- takeScreenshot: ${SHOT}-2
+- scroll
+- extendedWaitUntil:
+    visible:
+      id: 'messages\..*'
+    timeout: 5000
+- takeScreenshot: ${SHOT}-3
+- scroll
+- extendedWaitUntil:
+    visible:
+      id: 'messages\..*'
+    timeout: 5000
+- takeScreenshot: ${SHOT}-4
+- scrollUntilVisible:
+    element: '{{t:eventMessages.who.filter}}'
+    direction: UP
+- tapOn: '{{t:eventMessages.who.filter}}'
+- extendedWaitUntil:
+    visible:
+      id: 'messages\..*'
+    timeout: 5000
+- takeScreenshot: ${SHOT}-filter

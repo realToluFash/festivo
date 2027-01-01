@@ -1,0 +1,68 @@
+# sc-185392 (qa1) iPad (ORIENT, L): a Cancel that never reaches Soirely, rereads failing: the unconfirmed status; then reads succeed: Not cancelled. It went… and Who it reached, draft not restored. PROXY_URL is QA_API_URL pointed at node scripts/qa-slow-proxy.mjs --target <api url> --method DELETE --path '^/api/events/[^/]+/messages/[^/]+/countdown$' --delay 0; /__qa/reads fails the event's messages and conversations GETs (its default --reads).
+appId: host.exp.Exponent
+onFlowComplete:
+  - evalScript: ${http.get(PROXY_URL + '/__qa/reset')}
+---
+- setOrientation: ${ORIENT}
+- evalScript: ${http.get(PROXY_URL + '/__qa/reset')}
+- evalScript: ${http.get(PROXY_URL + '/__qa/holds/drop')}
+- evalScript: ${http.get(PROXY_URL + '/__qa/reads/status:503')}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${FIRST}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 90000
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- eraseText: 300
+- inputText: ${TAG}
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 20000
+- hideKeyboard:
+    optional: true
+- tapOn:
+    id: messages.check.go
+- extendedWaitUntil:
+    visible: '(?:Sending in|Envío en|Envoi dans|Envio dentro de) [3-7]…'
+    timeout: 40000
+- tapOn:
+    id: messages.countdown.cancel
+    waitToSettleTimeoutMs: 1
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible:
+      id: messages.cancelUnconfirmed
+    timeout: 40000
+- waitForAnimationToEnd
+- takeScreenshot: ipad-${L}-went-unconfirmed
+- assertNotVisible: '{{t:eventMessages.notCancelledWent}}'
+- evalScript: ${http.get(PROXY_URL + '/__qa/reads/off')}
+- extendedWaitUntil:
+    visible: '{{t:eventMessages.notCancelledWent}}'
+    timeout: 60000
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: messages.body
+    text: '.*${TAG}.*'
+- assertNotVisible: '{{t:eventMessages.cancelledBack}}'
+- takeScreenshot: ipad-${L}-went-went
+- extendedWaitUntil:
+    visible: '.*{{t:eventMessages.whoItReached}}.*'
+    timeout: 30000
+- takeScreenshot: ipad-${L}-went-went-reached
+- extendedWaitUntil:
+    visible: '.*(?:Reached|Ha llegado a|Reçu par|Chegou a) \d+ (?:of|de|sur) \d+.*'
+    timeout: 10000
+- assertNotVisible: '.*{{t:eventMessages.cancelUnconfirmed}}.*'
+- takeScreenshot: ipad-${L}-went-went-list

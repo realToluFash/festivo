@@ -1,0 +1,13 @@
+# sc-169200: Today with Sign-in rules changed in sight, its Later on screen, for TalkBack to take over.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/
+- scrollUntilVisible:
+    element:
+      id: 'signInRules.later'
+    direction: DOWN
+    timeout: 20000
+    centerElement: true
+- assertVisible:
+    id: 'signInRules.later'
+- takeScreenshot: later-visible

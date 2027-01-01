@@ -1,0 +1,16 @@
+# sc-173226 on an Android release build on Single sign-on after a test that worked: taps the Single sign-on switch and expects it on.
+appId: com.soirely.app
+---
+- scrollUntilVisible:
+    element:
+      id: sso.switch
+    direction: DOWN
+    centerElement: true
+- takeScreenshot: a-switch-before
+- tapOn:
+    id: sso.switch
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '(On|.*sign in through.*)'
+    timeout: 15000
+- takeScreenshot: b-switch-on

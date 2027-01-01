@@ -1,0 +1,74 @@
+import type { ComponentProps } from 'react';
+import { StyleSheet } from 'react-native';
+
+import { tokens } from '../../theme/tokens.ts';
+import { PillWords } from '../overviewStages/StageMarks.tsx';
+import { Pressable } from '../pressedRow.tsx';
+import { TickBox } from './WriteParts.tsx';
+
+/** A channel to tell guests by, ticked or not. */
+export function ChannelChip({
+  word,
+  on,
+  alone = false,
+  ...press
+}: Omit<ComponentProps<typeof Pressable>, 'style' | 'children'> & {
+  word: string;
+  on: boolean;
+  /** In a card of its own, with no line of a form around it. */
+  alone?: boolean;
+}) {
+  return (
+    <Pressable
+      hitSlop={{ top: 2, bottom: 2 }}
+      {...press}
+      style={({ pressed }) => [
+        styles.chip,
+        alone && styles.chipAlone,
+        on && styles.chipOn,
+        alone && on && styles.chipFilled,
+        pressed && styles.pressed,
+      ]}
+      accessibilityRole="checkbox"
+      accessibilityLabel={word}
+      accessibilityState={{ checked: on, ...(press.disabled === true && { disabled: true }) }}
+    >
+      <TickBox on={on} small />
+      <PillWords
+        size={alone ? 15 : 14}
+        line={1.25}
+        weight="semibold"
+        ink={on ? tokens.colorAccent : tokens.colorInk}
+      >
+        {word}
+      </PillWords>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  pressed: { opacity: tokens.opacityPressed },
+  chip: {
+    minHeight: 43,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 6,
+    paddingLeft: 10,
+    paddingRight: 12,
+    borderWidth: 1.5,
+    borderColor: tokens.colorFieldBorder,
+    borderRadius: 22,
+    backgroundColor: tokens.colorCard,
+  },
+  chipAlone: {
+    minHeight: 44,
+    gap: 7,
+    paddingLeft: 11,
+    paddingRight: 11,
+    borderWidth: 1,
+    borderColor: tokens.colorBorder,
+  },
+  chipOn: { borderColor: '#DBD4FC', backgroundColor: tokens.colorAccentTint },
+  chipFilled: { borderColor: tokens.colorAccentTint },
+});

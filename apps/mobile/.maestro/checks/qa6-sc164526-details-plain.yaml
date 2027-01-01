@@ -1,0 +1,23 @@
+# sc-164526 (qa6: opens each guest by link rather than searching) regression: a guest who isn't a household shows Companions and no Answered as a household; a guest with no places neither. Needs ${METRO_URL}, ${EV}, ${PLAIN}, ${PLAIN_NAME}, ${SOLO}, ${SOLO_NAME}, ${NONE}, ${NONE_NAME}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests&guest=${PLAIN}
+- extendedWaitUntil: { visible: { id: 'guest.${PLAIN}' }, timeout: 20000 }
+- scrollUntilVisible:
+    { element: { id: 'guest.companion.0' }, direction: DOWN, timeout: 10000, centerElement: true }
+- assertNotVisible: { id: 'guest.answeredAsHousehold' }
+- assertNotVisible: { id: 'guest.household' }
+- takeScreenshot: plain
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests&guest=${SOLO}
+- extendedWaitUntil: { visible: { id: 'guest.${SOLO}' }, timeout: 20000 }
+- assertNotVisible: { id: 'guest.household' }
+- assertNotVisible: { id: 'guest.companion.0' }
+- assertVisible: { id: 'guest.${SOLO}' }
+- takeScreenshot: solo
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests&guest=${NONE}
+- extendedWaitUntil: { visible: { id: 'guest.${NONE}' }, timeout: 20000 }
+- scrollUntilVisible:
+    { element: { id: 'guest.companion.0' }, direction: DOWN, timeout: 10000, centerElement: true }
+- assertNotVisible: { id: 'guest.answeredAsHousehold' }
+- assertNotVisible: { id: 'guest.household' }
+- takeScreenshot: noreply
