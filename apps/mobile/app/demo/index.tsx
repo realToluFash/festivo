@@ -148,6 +148,7 @@ import { FLAGGED_WORDS_BOARDS } from '../../src/demo/undoDock/FlaggedWordsBoards
 import { REQUESTS_WORDS_BOARDS } from '../../src/demo/undoDock/RequestsWordsBoards.ts';
 import { ASK_AT_TABLE_BOARDS } from '../../src/demo/askAtTable/AskAtTableBoards.ts';
 import { BELL_GROUP, isBellState } from '../../src/demo/messages/BellStates.ts';
+import { MEAL_GROUP, isMealState } from '../../src/demo/messages/MealCondition.ts';
 import { isToState } from '../../src/demo/messages/ToAudience.ts';
 import { CANNOT_TEXT_GROUP, isCannotTextState } from '../../src/demo/messages/CannotText.ts';
 import { MESSAGES_BOARDS } from '../../src/demo/messages/MessagesBoards.ts';
@@ -3641,6 +3642,7 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         !isCannotTextState(state) &&
         !isBellState(state) &&
         !isToState(state) &&
+        !isMealState(state) &&
         !isBeforeSentState(state) &&
         !isHeldSentState(state) &&
         !isSoirelyStopState(state),
@@ -3654,7 +3656,13 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   },
   {
     page: 'To, as the web’s Who gets it (sc-31556) · phone, tablet portrait and landscape',
-    boards: MESSAGES_BOARDS.filter(({ state }) => isToState(state) || state === 'noManage').map(
+    boards: MESSAGES_BOARDS.filter(
+      ({ state }) => (isToState(state) && !isMealState(state)) || state === 'noManage',
+    ).map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
+    page: MEAL_GROUP,
+    boards: MESSAGES_BOARDS.filter(({ state }) => isMealState(state)).map(
       ({ title, what, href }) => ({ title, what, href: href as Href }),
     ),
   },

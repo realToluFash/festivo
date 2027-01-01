@@ -842,7 +842,7 @@ export function MessagesScreen({
             : bodyRef.current
           : null;
       if (canSend(draft) && field == null) Keyboard.dismiss();
-      const toRefused = toRefusalOf(draft.audience, bookOf(m).groups);
+      const toRefused = toRefusalOf(draft.audience, bookOf(m));
       if (toRefused != null) {
         if (field != null && canSend(draft)) blurNatively(field);
         dispatch({ type: 'send' });

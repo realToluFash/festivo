@@ -51,6 +51,8 @@ import {
   groupOptions,
   isGroup,
   leftToAdd,
+  mealLost,
+  mealRefusal,
   nameRefusal,
   pickOf,
   quickWord,
@@ -58,6 +60,7 @@ import {
   saveRefusal,
   savedInOrder,
   savedOf,
+  usableSaved,
   whoMatches,
   withName,
   withSaved,
@@ -190,8 +193,13 @@ export function AudiencePicker({
   const recount = (next: Audience) => {
     onAudience(next);
     if (next.kind !== 'who' || next.pick === 'chosen' || offline) return;
-    setView((now) => ({ ...now, counting: true, seeing: false, saveRefused: null, first: null }));
     if (counted.current != null) clearTimeout(counted.current);
+    if (mealLost(next, book)) {
+      change({ counting: false, seeing: false, saveRefused: null });
+      readOut(mealRefusal(book));
+      return;
+    }
+    setView((now) => ({ ...now, counting: true, seeing: false, saveRefused: null, first: null }));
     counted.current = setTimeout(() => {
       setView((now) => ({ ...now, counting: false }));
       readOut(countWords(countIn(next.conditions, book.groups)));
@@ -227,7 +235,7 @@ export function AudiencePicker({
     onAudience(chosenAudience(next));
   };
   const done = () => {
-    const refused = refusalOf(audience, book.groups);
+    const refused = refusalOf(audience, book);
     if (refused?.at === 'to') {
       onRefuse(refused);
       return;
@@ -238,6 +246,10 @@ export function AudiencePicker({
   const namedFrom = panel.kind === 'rename' ? `more:${panel.id}` : 'save';
 
   const askSave = () => {
+    if (mealLost(audience, book)) {
+      readOut(mealRefusal(book));
+      return;
+    }
     if (conditions.length === 0) {
       change({ saveRefused: TW.noCondition, first: 'save' });
       return;
@@ -515,13 +527,13 @@ function ToList({
         />
       )}
       <View accessibilityRole="radiogroup">
-        {(savedLoaded ? savedInOrder(book.saved) : []).map((saved) => (
+        {(savedLoaded ? savedInOrder(usableSaved(book)) : []).map((saved) => (
           <View key={saved.id}>
             <PickRow
               rowRef={refFor(`row:saved:${saved.id}`)}
               on={pick === `saved:${saved.id}`}
               title={saved.name}
-              line={conditionsLine(saved.conditions, book.groups)}
+              line={conditionsLine(saved.conditions, book.groups, book.mealLanguage)}
               onPress={() => onSaved(saved)}
               testID={`messages.to.saved.${saved.id}`}
               more={
@@ -751,7 +763,8 @@ function WhoBlock({
   const conditions = audience.conditions;
   const from = savedOf(book, pickOf(audience, book));
   const gone = deletedIn(conditions, book.groups);
-  const count = countIn(conditions, book.groups);
+  const lost = mealLost(audience, book);
+  const count = lost ? null : countIn(conditions, book.groups);
   const showsCount = !offline && !view.counting && count != null;
 
   return (
@@ -766,8 +779,13 @@ function WhoBlock({
           {conditions.map((condition) => (
             <ConditionChip
               key={condition}
-              words={conditionWord(condition, book.groups)}
-              gone={isGroup(condition) && gone.some((group) => condition === `group:${group.id}`)}
+              words={conditionWord(condition, book.groups, book.mealLanguage)}
+              language={condition === 'mealPending' ? book.mealLanguage : undefined}
+              gone={
+                isGroup(condition)
+                  ? gone.some((group) => condition === `group:${group.id}`)
+                  : lost && condition === 'mealPending'
+              }
               onRemove={() => onConditions(conditions.filter((one) => one !== condition))}
             />
           ))}
@@ -793,6 +811,7 @@ function WhoBlock({
           adding={view.adding}
           conditions={conditions}
           book={book}
+          refFor={refFor}
           onAdd={(condition) => {
             onAdding(null);
             onConditions([...conditions, condition]);
@@ -809,7 +828,11 @@ function WhoBlock({
         </Text>
       )}
       <View accessibilityRole="summary" testID="messages.to.count">
-        {offline ? (
+        {lost ? (
+          <View accessibilityLanguage={book.mealLanguage ?? 'en'} testID="messages.to.mealLost">
+            <AlertLine text={mealRefusal(book)} />
+          </View>
+        ) : offline ? (
           <Text size={15} weight="semibold" style={styles.secondary}>
             {TW.countOffline}
           </Text>
@@ -845,21 +868,27 @@ function WhoBlock({
 
 function ConditionChip({
   words,
+  language,
   gone,
   onRemove,
 }: {
   words: string;
+  language: string | undefined;
   gone: boolean;
   onRemove: () => void;
 }) {
   return (
     <View style={[styles.chip, gone && styles.chipGone]}>
-      <Text size={14.5} weight="semibold" style={[styles.chipWords, gone && styles.broken]}>
+      <Text
+        size={14.5}
+        weight="semibold"
+        style={[styles.chipWords, gone && styles.broken]}
+        {...(language == null ? {} : { accessibilityLanguage: language })}
+      >
         {words}
       </Text>
       <Pressable
         onPress={onRemove}
-        hitSlop={tokens.spaceXs}
         style={({ pressed }) => [styles.chipX, pressed && styles.pressed]}
         accessibilityRole="button"
         accessibilityLabel={filled(TW.removeCondition, { condition: words })}
@@ -880,12 +909,14 @@ function AddList({
   adding,
   conditions,
   book,
+  refFor,
   onAdd,
   onGroup,
 }: {
   adding: 'top' | 'group';
   conditions: readonly Condition[];
   book: Book;
+  refFor: (key: string) => (node: ScreenReaderTarget | null) => void;
   onAdd: (condition: Condition) => void;
   onGroup: () => void;
 }) {
@@ -913,21 +944,29 @@ function AddList({
 
   return (
     <View style={styles.addCard} testID="messages.to.adds">
-      {leftToAdd(conditions, book.groups).map((kind: Addable) => (
+      {leftToAdd(conditions, book).map((kind: Addable) => (
         <Pressable
           key={kind}
+          ref={refFor(`add:${kind}`)}
           onPress={() => (kind === 'group' ? onGroup() : onAdd(kind))}
           style={({ pressed }) => [styles.addItem, pressed && styles.pressed]}
           accessibilityRole="button"
-          accessibilityLabel={`${addWord(kind)}, ${addLine(kind)}`}
+          accessibilityLabel={[addWord(kind, book.mealLanguage), addLine(kind)]
+            .filter(Boolean)
+            .join(', ')}
+          {...(kind === 'mealPending' && book.mealLanguage != null
+            ? { accessibilityLanguage: book.mealLanguage }
+            : {})}
           testID={`messages.to.addKind.${kind}`}
         >
           <Text size={16} weight="semibold">
-            {addWord(kind)}
+            {addWord(kind, book.mealLanguage)}
           </Text>
-          <Text size={13.5} weight="medium" style={styles.secondary}>
-            {addLine(kind)}
-          </Text>
+          {addLine(kind) != null && (
+            <Text size={13.5} weight="medium" style={styles.secondary}>
+              {addLine(kind)}
+            </Text>
+          )}
         </Pressable>
       ))}
     </View>
@@ -1069,9 +1108,10 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorAccentTint,
   },
   chipGone: { borderColor: tokens.colorBroken },
-  chipWords: { flexShrink: 1, color: tokens.colorAccent },
+  chipWords: { flexShrink: 1, paddingVertical: tokens.spaceSm, color: tokens.colorAccent },
   chipX: {
-    width: 36,
+    flexShrink: 0,
+    width: tokens.sizeHit,
     height: tokens.sizeHit,
     alignItems: 'center',
     justifyContent: 'center',

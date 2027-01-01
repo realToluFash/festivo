@@ -101,7 +101,7 @@ describe('the To list', () => {
 
 describe('Guests who…', () => {
   it('offers only conditions not in use, and the groups A to Z then No group', () => {
-    expect(leftToAdd(['coming'], GROUPS)).not.toContain('coming');
+    expect(leftToAdd(['coming'], BOOK)).not.toContain('coming');
     expect(groupOptions([], GROUPS).map((one) => one.word)).toEqual([
       'Family',
       'Old school friends',
@@ -116,22 +116,25 @@ describe('Guests who…', () => {
   });
 
   it('refuses Send with no condition, nobody, a deleted group or nobody chosen', () => {
-    expect(refusalOf({ kind: 'who', conditions: [], pick: 'who' }, GROUPS)).toEqual({
+    expect(refusalOf({ kind: 'who', conditions: [], pick: 'who' }, BOOK)).toEqual({
       words: TW.noCondition,
       at: 'send',
     });
     expect(
-      refusalOf({ kind: 'who', conditions: ['group:family', 'group:work'], pick: 'who' }, GROUPS)
+      refusalOf({ kind: 'who', conditions: ['group:family', 'group:work'], pick: 'who' }, BOOK)
         ?.words,
     ).toBe(TW.nobodyLine);
     expect(
-      refusalOf({ kind: 'who', conditions: ['group:family'], pick: 'who' }, deleted)?.words,
+      refusalOf(
+        { kind: 'who', conditions: ['group:family'], pick: 'who' },
+        { ...BOOK, groups: deleted },
+      )?.words,
     ).toBe(
       'Nobody matches, because Family was deleted. Remove that condition or choose another audience to send it.',
     );
-    expect(refusalOf(chosenAudience([]), GROUPS)).toEqual({ words: TW.chooseOne, at: 'to' });
-    expect(refusalOf(chosenAudience(['g1']), GROUPS)).toBeNull();
-    expect(refusalOf({ kind: 'all' }, GROUPS)).toBeNull();
+    expect(refusalOf(chosenAudience([]), BOOK)).toEqual({ words: TW.chooseOne, at: 'to' });
+    expect(refusalOf(chosenAudience(['g1']), BOOK)).toBeNull();
+    expect(refusalOf({ kind: 'all' }, BOOK)).toBeNull();
   });
 });
 
