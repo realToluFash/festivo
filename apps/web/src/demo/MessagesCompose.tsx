@@ -504,13 +504,13 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
               ) : null
             }
             previewOff={
-              listFailed ? null : draft.nobodyLeft?.to === draft.to ? (
+              listFailed || lost ? null : draft.nobodyLeft?.to === draft.to ? (
                 filled(PW.nobodyLeft, { name: draft.nobodyLeft.name })
               ) : !counted.unknown && (counted.count ?? 0) === 0 ? (
                 <span lang={words.lang}>{words.nobodyToPreview}</span>
               ) : null
             }
-            previewWaits={counted.unknown || counted.unnamed}
+            previewWaits={lost || counted.unknown || counted.unnamed}
             onDraft={(next) => {
               if (next.subject != null) fixed('subject', next);
               if (next.body != null) fixed('body', next);

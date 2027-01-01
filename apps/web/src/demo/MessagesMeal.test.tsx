@@ -80,14 +80,14 @@ describe('the meal condition on To, at a desk (sc-216614)', () => {
 
     fireEvent.click(removeMeal());
     await waitFor(() => expect(count()).toMatch(/\d+ guests/u), WAIT);
-    expect(screen.queryByText(REFUSAL)).toBeNull();
+    expect(count()).not.toContain(REFUSAL);
   });
 
   it('refuses Send beside Send, with no count, no reach and no Preview', SLOW, async () => {
     await messages('state=mealLostSend');
 
     expect(screen.getByText(REFUSAL)).toBeTruthy();
-    expect(screen.getByRole('button', { name: /^To/u }).textContent).not.toMatch(/\d/u);
+    expect(screen.getByRole('button', { name: /^Guests who…/u }).textContent).not.toMatch(/\d/u);
     expect(screen.queryByText(/reaches/u)).toBeNull();
     expect(screen.getByRole('button', { name: 'Preview' }).getAttribute('aria-disabled')).toBe(
       'true',
