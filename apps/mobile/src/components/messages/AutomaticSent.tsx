@@ -84,7 +84,10 @@ export function AutomaticSent({
   const { t } = useTranslation();
 
   return (
-    <View style={styles.body} testID="messages.autoSent">
+    <View
+      style={name === 'beforeYouCome' ? styles.beforeBody : styles.body}
+      testID="messages.autoSent"
+    >
       <Text size={15} weight="medium" style={styles.secondary}>
         {t(
           name === 'beforeYouCome'
@@ -329,6 +332,7 @@ function BeforeInset({ deliveries }: { deliveries: readonly GuestMessageDelivery
 }
 
 const styles = StyleSheet.create({
+  beforeBody: { gap: tokens.spaceMd },
   body: { gap: tokens.spaceMd, paddingVertical: tokens.spaceMd },
   secondary: { color: tokens.colorInkSecondary },
   figures: { fontVariant: ['tabular-nums'] },
