@@ -1,10 +1,11 @@
 import { useNavigate } from 'react-router';
 
 import { CardStep, OnCard, Says } from '../components/SettingsParts.tsx';
+import { CostsTable } from '../routes/app/events/CostsTable.tsx';
+import { CURRENCY } from './budget.ts';
 import { BudgetCard, CardPairs, DashedMark, Figure, GlassTags, InfoLine } from './BudgetParts.tsx';
 import { budgetAt } from './budgetSample.ts';
 import { BUDGET_WORDS } from './budgetWords.ts';
-import { CostsTable } from './CostsTable.tsx';
 import { type SampleEvent } from './events.ts';
 import { PLAN_WORDS as W } from './planWords.ts';
 import { type CostsView, afterOf, rangeOf, tableOf } from './whatItCosts.ts';
@@ -72,7 +73,7 @@ export function WhatItCosts({ event, view }: { event: SampleEvent; view: CostsVi
           <CardPairs pairs={range.pairs} />
         </BudgetCard>
       </div>
-      {view.vendors && <CostsTable table={tableOf(view)} name={event.name} />}
+      {view.vendors && <CostsTable table={tableOf(view)} name={event.name} currency={CURRENCY} />}
       {open}
     </section>
   );
