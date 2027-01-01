@@ -81,6 +81,7 @@ vi.mock('../overviewStages/StageMarks.tsx', () => ({
   useMarkSize: (size: number) => size,
   useStacked: () => device.stacked,
 }));
+vi.mock('./useAttemptSaid.ts', () => ({ useAttemptSaid: () => undefined }));
 vi.mock('./WriteLayer.tsx', () => ({
   LayerBody: ({ children, foot, onSized, onMore }: ComponentProps<typeof LayerBody>) => {
     Object.assign(device, { foot, sized: onSized, more: onMore });
@@ -104,6 +105,7 @@ vi.mock('./WriteParts.tsx', () => ({
   SheetBar: ({ onBack }: { onBack: () => void }) => <button data-testid="back" onClick={onBack} />,
   WideButton: Pressed,
 }));
+vi.mock('./WriteWords.tsx', () => ({ MessageWords: () => null }));
 
 let host: HTMLElement;
 let root: Root;
