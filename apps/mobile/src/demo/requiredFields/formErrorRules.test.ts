@@ -4,6 +4,8 @@ import {
   afterChange,
   afterLeave,
   firstRefused,
+  offsetShowingRefused,
+  refusalStands,
   serverTakesFocus,
   shownCheck,
   type ShownErrors,
@@ -87,5 +89,41 @@ describe('the first refused field', () => {
       missing: ['TYPE'],
       others: ['EMAIL'],
     });
+  });
+});
+
+describe('a server refusal that comes back late', () => {
+  it('stands only for the value that was sent', () => {
+    expect(refusalStands('01632 960000', '01632 960000 ')).toBe(true);
+    expect(refusalStands('01632 960000', '07700 900123')).toBe(false);
+  });
+});
+
+describe('where a refusal scrolls to', () => {
+  const summary = { contentY: 20, height: 70 };
+  const type = { contentY: 230, height: 100, offset: 900, shown: 600, margin: 16 };
+
+  it('shows the summary with the field when pressed from below and both fit', () => {
+    expect(offsetShowingRefused(type, summary)).toBe(4);
+  });
+
+  it('shows the summary with the field when the field is below the sight', () => {
+    const to = offsetShowingRefused({ ...type, contentY: 510, offset: 0 }, summary);
+    expect(to).toBe(15);
+  });
+
+  it('shows the field alone when the two cannot fit', () => {
+    const ends = { ...type, contentY: 1100, offset: 1500 };
+    expect(offsetShowingRefused(ends, summary)).toBe(1084);
+  });
+
+  it('holds the scroll when the whole field already shows, the summary in sight or not', () => {
+    expect(offsetShowingRefused({ ...type, offset: 200 }, summary)).toBeNull();
+    expect(offsetShowingRefused({ ...type, offset: 0 }, summary)).toBeNull();
+  });
+
+  it('shows the box and error of a field taller than the sight, not its label alone', () => {
+    const tall = { ...type, height: 320, shown: 246 };
+    expect(offsetShowingRefused(tall, summary)).toBe(230 + 320 + 16 - 246);
   });
 });

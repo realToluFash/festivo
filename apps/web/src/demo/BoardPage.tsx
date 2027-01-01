@@ -1,3 +1,4 @@
+import i18next from 'i18next';
 import { type ReactNode, useState } from 'react';
 import { Link } from 'react-router';
 
@@ -16,6 +17,8 @@ export function BoardPage({
   back,
   controls,
   tall = false,
+  language,
+  onLanguage,
 }: {
   children: ReactNode;
   /** The header's right end; null leaves it empty. */
@@ -26,11 +29,14 @@ export function BoardPage({
   controls?: ReactNode;
   /** Sits higher and tighter, for the board's tallest page. */
   tall?: boolean;
+  /** The language the page's words are in, on a page that follows the footer's choice. */
+  language?: LegalLang;
+  onLanguage?: (language: LegalLang) => void;
 }) {
-  const [language, setLanguage] = useState('en');
+  const [named, setNamed] = useState('en');
 
   return (
-    <div className="demo-page">
+    <div className="demo-page" lang={language}>
       <header className="demo-page-header">
         <Brand lockup />
         {end != null && <div className="demo-page-new">{end}</div>}
@@ -59,9 +65,13 @@ export function BoardPage({
           {children}
         </section>
       </main>
-      {/* Choosing renames the button only: the demo's words stay English. */}
-      <PageFooter language={language} onChoose={setLanguage} />
-      <div className="demo-way-in">
+      {/* Without `onLanguage`, choosing renames the button only: that page's words stay English. */}
+      <PageFooter
+        language={language ?? named}
+        {...(language != null && { shown: language })}
+        onChoose={(code) => (onLanguage == null ? setNamed(code) : onLanguage(code as LegalLang))}
+      />
+      <div className="demo-way-in" lang="en">
         {controls}
         <Link className="link-button" to="/demo">
           All states in the demo
@@ -107,12 +117,14 @@ export function PageFooter({
   );
 }
 
-export function NewHere() {
+export function NewHere({ language = 'en' }: { language?: LegalLang }) {
+  const t = i18next.getFixedT(language);
+
   return (
     <>
-      <span>New to Soirely?</span>
+      <span>{t('auth.newTo')}</span>
       <Link className="button demo-dense" to="/demo/create-account">
-        Create an account
+        {t('signIn.createAccount')}
       </Link>
     </>
   );
