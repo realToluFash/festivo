@@ -3,12 +3,16 @@ import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
+import { ONE_PANE } from '../phoneWidth.ts';
 import { routes } from '../routes/index.tsx';
 
 const tested = config();
 
 beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
-afterEach(() => __setConfig(tested));
+afterEach(() => {
+  vi.restoreAllMocks();
+  __setConfig(tested);
+});
 
 async function open(state: string): Promise<void> {
   await at(`/demo/automatic-messages?state=${state}`);
@@ -88,7 +92,7 @@ describe('/demo/automatic-messages (sc-3974)', () => {
     expect(screen.queryByText(DRAFT)).toBeNull();
   });
 
-  it('calls the event Draft beside the card until Make live, and Live after it, back in Messages too (sc-190495)', async () => {
+  it('calls the event Draft beside the card until Make live, and Live after it (sc-190495)', async () => {
     const side = () => screen.getByRole('navigation', { name: /Wedding|Ire|Ada/ }).textContent;
     await open('draft');
     expect(side()).toContain('Draft');
@@ -97,6 +101,32 @@ describe('/demo/automatic-messages (sc-3974)', () => {
     expect(side()).toContain('Live');
     expect(side()).not.toContain('Draft');
     expect(screen.queryByTestId('messages-closed')).toBeNull();
+  });
+
+  it.each([
+    ['a draft before Make live', false],
+    ['live after Make live', true],
+  ])('goes back from the card to Messages as %s, in one pane (sc-190495)', async (_as, live) => {
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query) =>
+        ({
+          matches: query === ONE_PANE,
+          media: query,
+          addEventListener() {},
+          removeEventListener() {},
+        }) as never,
+    );
+    const router = await at(`${MESSAGES}/automatic?state=draft`);
+    if (live) fireEvent.click(screen.getByRole('button', { name: 'Make live' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Messages' }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe(MESSAGES));
+    const side = screen.getByRole('navigation', { name: /Wedding|Ire|Ada/ }).textContent;
+    expect(side).toContain(live ? 'Live' : 'Draft');
+    expect(side).not.toContain(live ? 'Draft' : 'Live');
+    expect(screen.getByRole('button', { name: 'New' }).getAttribute('aria-disabled')).toBe(
+      live ? 'false' : 'true',
+    );
   });
 
   it('skips the 7-day reminder when made live 4 days before replies close', async () => {

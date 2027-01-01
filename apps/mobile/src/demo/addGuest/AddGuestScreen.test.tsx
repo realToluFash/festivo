@@ -555,6 +555,21 @@ describe('the fields', () => {
     },
   );
 
+  it('shows guidance that fits on one line as that line, with no mark', () => {
+    const { t } = speechIn('en');
+    Object.assign(shell, { layout: 'phone', room: 10_000 });
+    draw('tip', 'en');
+
+    for (const [tip, words] of [
+      [`${FORM}.greetTip`, t('guestList.greetAsHint')],
+      [`${FORM}.contactsTip`, t('fromContacts.line')],
+      [`${NOTE}Tip`, t('guestNeeds.noteHint')],
+    ] as const) {
+      expect(get(FORM).textContent).toContain(words);
+      expect(find(tip)).toBeNull();
+    }
+  });
+
   it('closes the tip as Greet as takes the cursor', () => {
     draw('tip');
     expect(get(`${FORM}.tip`).dataset.expanded).toBe('true');

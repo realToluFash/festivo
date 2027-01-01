@@ -209,8 +209,10 @@ export function WaysCard({
         </View>
       </Card>
       <View style={styles.hint} testID="demo.addingGuests.form.contactsLine">
-        {line != null && <Helper whole>{line}</Helper>}
-        {guided.tip}
+        <View>
+          {line != null && <Helper whole>{line}</Helper>}
+          {guided.tip}
+        </View>
       </View>
       {refused && (
         <Notice
