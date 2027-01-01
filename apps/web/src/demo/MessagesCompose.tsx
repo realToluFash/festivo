@@ -43,7 +43,6 @@ import {
   many,
   plainOf,
   reachedOfThread,
-  mealLost,
   refusalOf,
   resendOf,
   tokenWord,
@@ -77,7 +76,7 @@ import { PW } from './messagesPreviewWords.ts';
 import { StreamItems } from './MessagesStream.tsx';
 import { FollowHead, LockedTo } from './MessagesThread.tsx';
 import { ToPopover } from './MessagesTo.tsx';
-import { nobodyIn, sameGuests } from './messagesTo.ts';
+import { mealLost, nobodyIn, sameGuests } from './messagesTo.ts';
 import { ChosenChips, LeftOutLine } from './MessagesChoose.tsx';
 import { SmsClock, SmsReach, SmsReachNamed, SmsShuts, SmsWait } from './MessagesSms.tsx';
 import { namedIn } from './cannotText.ts';
