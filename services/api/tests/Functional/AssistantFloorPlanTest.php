@@ -40,6 +40,8 @@ use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Dict;
+use Psl\Encoding\Hex;
+use Psl\Hash;
 use Psl\Iter;
 use Psl\Json;
 use Psl\Str;
@@ -385,7 +387,19 @@ final class AssistantFloorPlanTest extends ApiTestCase
         yield 'an image under 1,000 px on its long edge' => [self::picture(999, 700), 'Too small to read. Send a picture at least 1,000 pixels on its longer side.'];
         yield 'text called a photo' => ['a list of tables', 'This type of file can’t be read. Send a JPEG, PNG, HEIC or PDF.'];
         yield 'an SVG' => ['<svg xmlns="http://www.w3.org/2000/svg" width="2000" height="2000"/>', 'This type of file can’t be read. Send a JPEG, PNG, HEIC or PDF.'];
+        $whole = self::picture(1600, 1000);
+        $png = self::picture(1600, 1000, 'png');
+        $damaged = 'The file may be damaged, so try another copy or take a new photo of the floor plan.';
+        yield 'a JPEG cut off halfway' => [Str\Byte\slice($whole, 0, Str\Byte\length($whole) >> 1), $damaged];
+        yield 'a JPEG header with a noise body' => [Str\Byte\slice($whole, 0, (Str\Byte\search($whole, "\xFF\xDA") ?? 0) + 14) . self::noise(), $damaged];
+        yield 'a PNG cut off halfway' => [Str\Byte\slice($png, 0, Str\Byte\length($png) >> 1), $damaged];
         yield 'a PDF of two pages' => ["%PDF-1.4\n1 0 obj <</Type /Pages>> endobj 2 0 obj <</Type /Page>> endobj 3 0 obj <</Type /Page>> endobj\n", 'The PDF has more than one page. Send the page with the floor plan on it.'];
+    }
+
+    #[Test]
+    public function aWholeJpegWithNoEndMarkerIsStillRead(): void
+    {
+        self::assertNotSame([], $this->proposed(Str\Byte\strip_suffix(self::picture(1600, 1000), "\xFF\xD9"))['parts']);
     }
 
     #[Test]
@@ -502,12 +516,17 @@ final class AssistantFloorPlanTest extends ApiTestCase
         return self::picture(1200, 800);
     }
 
-    private static function picture(int $width, int $height): string
+    private static function picture(int $width, int $height, string $format = 'jpeg'): string
     {
         $image = new Imagick();
-        $image->newImage($width, $height, 'white', 'jpeg');
+        $image->newImage($width, $height, 'white', $format);
 
         return $image->getImageBlob();
+    }
+
+    private static function noise(): string
+    {
+        return Hex\decode(Str\join(Vec\map(Vec\range(1, 2000), static fn (int $at): string => Hash\hash('sc-3996 ' . $at, Hash\Algorithm::Sha256)), ''));
     }
 
     /** @param array{leftOut: list<array{part: mixed, reason: string}>, ...} $answer

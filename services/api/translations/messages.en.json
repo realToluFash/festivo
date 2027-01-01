@@ -506,6 +506,7 @@
     "validation.floor_plan_small": "Too small to read. Send a picture at least 1,000 pixels on its longer side.",
     "validation.floor_plan_heavy": "The floor plan is over 10 MB.",
     "validation.floor_plan_pages": "The PDF has more than one page. Send the page with the floor plan on it.",
+    "validation.floor_plan_unreadable": "The file may be damaged, so try another copy or take a new photo of the floor plan.",
     "validation.floor_plan_missing": "This floor plan is no longer here. Upload it again.",
     "assistant.left_out.schedule.outside": "it starts outside the event’s times",
     "assistant.left_out.schedule.limits": "it breaks the schedule’s limits",

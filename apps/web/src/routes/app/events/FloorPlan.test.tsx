@@ -435,7 +435,8 @@ describe('the file', () => {
 
   it('says why the server would not read it, and uploads it again if it is chosen again', async () => {
     const { chat, sign, propose } = made();
-    const words = 'This type of file can’t be read. Send a JPEG, PNG, HEIC or PDF.';
+    const words =
+      'The file may be damaged, so try another copy or take a new photo of the floor plan.';
     const damaged = picked();
     chat.mockRejectedValueOnce(
       refusal({ violations: [{ propertyPath: 'floorPlan', message: words, code: 'invalid' }] }),

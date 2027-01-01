@@ -479,6 +479,7 @@ permit = [
     "@layer:locale",
     "@layer:pdf",
     "@layer:ai",
+    "App\\Storage\\JpegStream",
     "App\\Storage\\ObjectStore",
     "App\\Storage\\Model\\SignedUpload",
 ]

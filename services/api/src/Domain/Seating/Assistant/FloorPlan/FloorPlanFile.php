@@ -6,6 +6,7 @@ namespace App\Domain\Seating\Assistant\FloorPlan;
 
 use App\AI\Model\Attachment;
 use App\Http\Exception\ApiException;
+use App\Storage\JpegStream;
 use Imagick;
 use ImagickException;
 use Psl\Iter;
@@ -19,6 +20,7 @@ final class FloorPlanFile
     public const string SMALL = 'validation.floor_plan_small';
     public const string HEAVY = 'validation.floor_plan_heavy';
     public const string PAGES = 'validation.floor_plan_pages';
+    public const string UNREADABLE = 'validation.floor_plan_unreadable';
     public const string MISSING = 'validation.floor_plan_missing';
 
     public const int LONG_EDGE_MINIMUM_PX = 1000;
@@ -75,6 +77,11 @@ final class FloorPlanFile
 
             $image->clear();
             $image->readImageBlob($bytes);
+
+            if ('JPEG' === $image->getImageFormat() && !JpegStream::isWhole($bytes, $image)) {
+                throw self::refusedAs(self::UNREADABLE);
+            }
+
             $image->setIteratorIndex(0);
             $image->autoOrient();
 
@@ -91,7 +98,7 @@ final class FloorPlanFile
             $jpeg = $image->getImageBlob();
             $image->clear();
         } catch (ImagickException) {
-            throw self::refusedAs(self::TYPE);
+            throw self::refusedAs(self::UNREADABLE);
         }
 
         return $jpeg;
