@@ -191,6 +191,9 @@ they are where AC fails:
 - **Never invent a field name or a label.** Search the codebase for the real one. If it does
   not exist, that is a question, not a guess.
 
+**A story that touches an app screen in the uplift** (epic 190493) links to that screen's uplift
+story, and waits for it when it needs a screen not built yet: [`docs/design/uplift.md`](../../../docs/design/uplift.md).
+
 ## 4. Where a thing belongs
 
 Half of this job is refusing to answer in the wrong place.

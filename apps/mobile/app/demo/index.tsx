@@ -82,6 +82,7 @@ import { EDIT_PART_BOARDS } from '../../src/demo/editPart/EditPartBoards.ts';
 import { SCAN_CODE_BOARDS } from '../../src/demo/scanCode/ScanCodeBoards.ts';
 import { WAITER_NEXT_BOARDS } from '../../src/demo/serviceNext/ServiceNextBoards.ts';
 import { KITCHEN_STATION_BOARDS } from '../../src/demo/kitchenStation/KitchenStationBoards.ts';
+import { SERVICE_LEAD_BOARDS } from '../../src/demo/serviceLead/ServiceLeadBoards.ts';
 import { NEW_EVENT_BOARDS } from '../../src/demo/newEvent/NewEventBoards.ts';
 import { DATE_PICKER_BOARDS } from '../../src/demo/datePicker/DatePickerBoards.ts';
 import { OVERVIEW_STAGES_BOARDS } from '../../src/demo/overviewStages/OverviewStagesBoards.ts';
@@ -3737,6 +3738,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: '190493 · App presentation uplift · A kitchen station on the day (sc-215995, sc-215997) · phone, tablet portrait and landscape',
     boards: KITCHEN_STATION_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: '190493 · App presentation uplift · The floor lead’s service (sc-215998, sc-215999, sc-216000) · phone, tablet portrait and landscape',
+    boards: SERVICE_LEAD_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,

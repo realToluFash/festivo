@@ -18,14 +18,6 @@ export const ENDED_EVENTS: readonly EventKey[] = ['ireti', 'draft'];
 
 export const INVOICES_ID = 'invoices-and-payments';
 
-/** Settled by l10n, 31 Dec (#222890); sc-222888 adds it to the catalogue. */
-const GUIDANCE: Record<LegalLang, string> = {
-  en: 'Access is restored once payment for the new plan is confirmed. The Enterprise contract invoice is still due.',
-  es: 'Se restablecerá el acceso cuando se confirme el pago del nuevo plan. La factura del contrato Enterprise sigue pendiente.',
-  fr: 'L’accès sera rétabli dès la confirmation du paiement du nouveau forfait. La facture du contrat Enterprise reste à payer.',
-  pt: 'O acesso é reposto assim que o pagamento do novo plano for confirmado. A fatura do contrato Enterprise continua por pagar.',
-};
-
 export function recoveryWords(lang: LegalLang) {
   const t = i18next.getFixedT(lang);
 
@@ -37,16 +29,18 @@ export function recoveryWords(lang: LegalLang) {
     ask: t('readOnly.ask'),
     invoices: t('planAndBilling.taxInvoices.invoices'),
     compare: t('planAndBilling.compare.title'),
-    guidance: GUIDANCE[lang],
+    guidance: t('readOnly.planGuidance'),
   };
 }
 
 export function recoveryPaths(
   sold: boolean,
   lang: LegalLang,
+  stays?: string,
 ): { invoices: string; compare: string | null } {
   const state = sold ? 'invoices-contract-ended' : 'invoices-contract-ended-unsold';
-  const page = `/demo/settings/plan-and-billing?state=${state}${lang === 'en' ? '' : `&lang=${lang}`}`;
+  const query = stays ?? `state=${state}${lang === 'en' ? '' : `&lang=${lang}`}`;
+  const page = `/demo/settings/plan-and-billing?${query}`;
 
   return {
     invoices: `${page}#${INVOICES_ID}`,

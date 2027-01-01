@@ -9,6 +9,7 @@ use App\Domain\Billing\Contract\ContractStanding;
 use App\Domain\Billing\Entitlements;
 use App\Domain\Billing\PlanFeatures;
 use App\Domain\Billing\StatusChangeEffects;
+use App\Domain\Billing\Tax\CountryTable;
 use App\Domain\Organisation\SignInRules\SignInRulesEditor;
 use App\Entity\Membership;
 use App\Entity\Organisation;
@@ -33,6 +34,7 @@ final readonly class OrganisationSerialiser
         private Entitlements $entitlements,
         private PlanFeatures $planFeatures,
         private TermsAcceptanceRepository $termsAcceptanceRepository,
+        private CountryTable $countryTable,
     ) {
     }
 
@@ -100,6 +102,7 @@ final readonly class OrganisationSerialiser
             'withheldUntilLinked' => Vec\map($grants->withheldUntilLinked(), $name),
             // sc-613: the oldest invoice past its due date, which sets the day read-only begins; only billing.read sees the banner, so only they are sent it.
             'overdueInvoice' => $grants->allows(Permission::BillingRead) ? $this->overdueInvoice($organisation) : null,
+            'plansSold' => $grants->allows(Permission::BillingRead) ? $this->plansSold($organisation) : null,
             // sc-609: the deadline for two-factor of everyone, while this member has none.
             'twoFactorDue' => $twoFactorDue,
             'signInRules' => [
@@ -126,6 +129,13 @@ final readonly class OrganisationSerialiser
             'at' => $acceptance->getAcceptedAt()->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z'),
             'effectiveOn' => $acceptance->getEffectiveOn()->format('Y-m-d'),
         ];
+    }
+
+    private function plansSold(Organisation $organisation): bool
+    {
+        $account = $this->subscriptionRepository->findCurrentOf($organisation->getId())->getBillingAccount();
+
+        return $this->countryTable->of($account->getCountryCode())->sold;
     }
 
     /** @return ?array{owed: int, currency: string, dueOn: string, lastDay: string} */

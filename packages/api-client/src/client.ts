@@ -1420,6 +1420,8 @@ export interface Membership extends Organisation {
   signInRules: OrganisationSignInRules;
   /** A contract's oldest invoice past its due date, sent only to billing.read (sc-613): `owed` in the minor unit, `lastDay` the last day before read-only. */
   overdueInvoice?: OverdueInvoice | null;
+  /** Whether Solo and Agency are sold in the billing account's country, sent only to billing.read (sc-222725). */
+  plansSold?: boolean | null;
 }
 
 export interface OverdueInvoice {
@@ -12293,6 +12295,7 @@ function asMembership(raw: unknown): Membership | null {
       changedAt: null,
     },
     overdueInvoice: asOverdueInvoice(candidate.overdueInvoice),
+    plansSold: typeof candidate.plansSold === 'boolean' ? candidate.plansSold : null,
   };
 }
 

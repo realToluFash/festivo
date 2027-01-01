@@ -11378,6 +11378,7 @@
     "contractOverdue_one": "A sua fatura de {{amount}} está {{count, number}} dia em atraso. Depois de {{readOnlyDate}}, {{organisation}} fica só de leitura. Os eventos publicados continuam a funcionar.",
     "contractOverdue_other": "A sua fatura de {{amount}} está {{count, number}} dias em atraso. Depois de {{readOnlyDate}}, {{organisation}} fica só de leitura. Os eventos publicados continuam a funcionar.",
     "contractOverdue_many": "A sua fatura de {{amount}} está {{count, number}} de dias em atraso. Depois de {{readOnlyDate}}, {{organisation}} fica só de leitura. Os eventos publicados continuam a funcionar.",
+    "planGuidance": "O acesso é reposto assim que o pagamento do novo plano for confirmado. A fatura do contrato Enterprise continua por pagar.",
     "update": "Atualizar o método de pagamento",
     "running": "A funcionar normalmente"
   },
