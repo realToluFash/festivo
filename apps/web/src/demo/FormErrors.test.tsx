@@ -85,6 +85,9 @@ describe('Invite somebody, refused while the address is being replaced (sc-19050
     await act(() => vi.advanceTimersByTimeAsync(2000));
 
     expect(email.getAttribute('aria-invalid')).toBe('true');
-    expect(screen.getByText(alreadyMember(PRIYA))).toBeDefined();
+    const line = screen.getByText(alreadyMember(PRIYA)).closest('p');
+    expect(line?.querySelector('svg circle')).toBeNull();
+    expect(line?.querySelector('svg path')).not.toBeNull();
+    expect(email.getAttribute('aria-describedby')).toBe(line?.id);
   });
 });

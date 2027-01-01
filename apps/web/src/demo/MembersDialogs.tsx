@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { type RefObject, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 
 import {
   approvalRoles,
@@ -36,13 +36,13 @@ import {
   Avatar,
   Choices,
   Dialog,
-  Field,
   Head,
   Note,
   RedAction,
   TextAction,
 } from '../components/SettingsParts.tsx';
 import type { Tell } from '../components/SettingsParts.tsx';
+import { Glyph } from '../components/Glyph.tsx';
 import { useProof } from './useProof.ts';
 
 const CHECK_MS = 1200;
@@ -111,17 +111,14 @@ export function InviteDialog({
         }}
       >
         <div
-          className="desk-group-in"
+          className="desk-group-in invite-who"
           onBlur={(event) => {
             if (event.target === field.current) setProblem(inviteProblemOnLeave(email, problem));
           }}
         >
           <Head title="Who to invite" level={3} />
-          <Field
-            label="Email"
+          <InviteEmail
             value={email}
-            inputMode="email"
-            autoComplete="email"
             inputRef={field}
             error={problem ?? refused}
             onChange={(value) => {
@@ -131,17 +128,19 @@ export function InviteDialog({
             }}
           />
         </div>
-        <Choices
-          legend="Role"
-          choices={grantable(viewer).map((name) => ({ name, line: roleMeans(name) }))}
-          picked={role}
-          onPick={(name) => {
-            setRole(name);
-            setProving(
-              name === 'Owner' && !proved ? { password: '', code: '', problem: null } : null,
-            );
-          }}
-        />
+        <div className="invite-roles">
+          <Choices
+            legend="Role"
+            choices={grantable(viewer).map((name) => ({ name, line: roleMeans(name) }))}
+            picked={role}
+            onPick={(name) => {
+              setRole(name);
+              setProving(
+                name === 'Owner' && !proved ? { password: '', code: '', problem: null } : null,
+              );
+            }}
+          />
+        </div>
         <p className="desk-line is-small">{inviteNote(role)}</p>
         {owner && proving != null && (
           <>
@@ -161,6 +160,49 @@ export function InviteDialog({
         />
       )}
     </>
+  );
+}
+
+/** Email as Form errors draws it: a refusal carries the alert triangle before its words (sc-190501). */
+function InviteEmail({
+  value,
+  inputRef,
+  error,
+  onChange,
+}: {
+  value: string;
+  inputRef: RefObject<HTMLInputElement | null>;
+  error: string | null;
+  onChange: (value: string) => void;
+}) {
+  const id = useId();
+
+  return (
+    <div className="desk-field">
+      <label htmlFor={id} className="desk-label">
+        Email
+      </label>
+      <div className={error == null ? 'desk-box' : 'desk-box is-wrong'}>
+        <input
+          ref={inputRef}
+          id={id}
+          type="email"
+          value={value}
+          autoComplete="email"
+          inputMode="email"
+          spellCheck={false}
+          aria-invalid={error != null}
+          aria-describedby={error == null ? undefined : `${id}-error`}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      </div>
+      {error != null && (
+        <p id={`${id}-error`} className="desk-error">
+          <Glyph name="warn" size={15} weight={2.2} />
+          <span>{error}</span>
+        </p>
+      )}
+    </div>
   );
 }
 
