@@ -14,7 +14,8 @@ MAX_TRIES = 2
 UNATTENDED = """
 
 You run unattended, started by sq: nobody answers here. Draw this one story, write its Design
-section, run `sq ux drawn sc-{story}`, and stop. Ask `[pm]` on the story about anything you
+section, send it to Design Review as the skill's section 8 says, run `sq ux drawn sc-{story}`,
+and stop. Ask `[pm]` on the story about anything you
 cannot settle, as the skill says, and draw your proposal meanwhile. If you cannot finish, say
 why in your last message and stop."""
 

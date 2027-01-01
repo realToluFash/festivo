@@ -16,7 +16,7 @@ import {
   overCalendar,
   roomIn,
   weeksIn,
-} from './datePickerRules.ts';
+} from './datePicker.ts';
 
 const NONE = { top: 0, right: 0, bottom: 0, left: 0 };
 const PHONE: Screen = { width: 375, height: 667, tablet: false, insets: { ...NONE, top: 20 } };

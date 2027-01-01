@@ -75,7 +75,7 @@ import { focusPicker } from './CountryPicker.tsx';
 import { discardCoverUpload } from './CoverField.tsx';
 import { useLeaveAsk } from './useLeaveAsk.ts';
 import { usePickerBack } from './usePickerBack.ts';
-import { useZoneTitle } from '../zoneCities.ts';
+import { useDateTitle, useZoneTitle } from '../zoneCities.ts';
 import { ZoneChoices } from './ZoneLists.tsx';
 import { EventCover } from './EventCover.tsx';
 import {
@@ -250,6 +250,7 @@ export function NewEventScreen({
   }, [opening]);
   const { draft, venue, timeZone, currency, hosts } = typed;
   const zoneTitle = useZoneTitle(timeZone);
+  const overDate = useDateTitle(timeZone);
   const enquiry = useFromEnquiry(filled, { busy, currency, organisationId: organisation.id });
   const quietAfter = quietOn?.field ?? null;
   const dirty = isDirty(typed, from) || photo.kind !== 'none';
@@ -617,10 +618,12 @@ export function NewEventScreen({
     }
   }
 
+  const titleOver = (mode: 'date' | 'time', none: string) =>
+    mode === 'date' ? overDate(none) : { title: t('eventForm.timesIn', { zone: timeZone }) };
   const pickStart = (mode: 'date' | 'time') =>
     pick(
       {
-        title: t('eventForm.timesIn', { zone: timeZone }),
+        ...titleOver(mode, t('eventForm.starts')),
         mode,
         field: { date: draft.startDate, time: draft.startTime },
         take: (next) => {
@@ -642,7 +645,7 @@ export function NewEventScreen({
   const pickEnd = (mode: 'date' | 'time') =>
     pick(
       {
-        title: t('eventForm.timesIn', { zone: timeZone }),
+        ...titleOver(mode, t('eventForm.ends')),
         mode,
         field: { date: draft.endDate, time: draft.endTime },
         opensOn: { date: draft.startDate, time: draft.startTime },

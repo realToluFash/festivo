@@ -11,7 +11,7 @@ import {
 import type { ViewInstance } from 'react-native';
 
 import { useReadOut } from '../../components/ReadOut.tsx';
-import { dateTitle } from '../datePicker/dateTitle.ts';
+import { dateTitle } from '../../kit/dateTitle.ts';
 import { useLinkedPress } from '../datePicker/linkOpens.ts';
 import type { Picking } from '../datePicker/MomentPick.tsx';
 import type { Wall } from '../events/startOffsets.ts';
