@@ -3,10 +3,10 @@ import { Platform, StyleSheet, TextInput, View, type TextInputInstance } from 'r
 
 import { codeProps, fieldName } from '../kit/fields.ts';
 import { inputFaced } from '../kit/fonts.ts';
+import { CODE_LENGTH, readCode } from '../state/code.ts';
 import { LOOK } from './look.ts';
 import { Words } from './Parts.tsx';
 
-const LENGTH = 6;
 export const REFUSED_CODE = '306914';
 
 /** The app's own code boxes wear its green, so the guest's six are drawn here over one field. */
@@ -22,9 +22,12 @@ export function CodeEntry({
   onFull: (code: string) => void;
 }) {
   const [focused, setFocused] = useState(false);
+  const [putBack, setPutBack] = useState<string>();
+  const refused = useRef('');
   const field = useRef<TextInputInstance>(null);
 
-  // The field keeps its own text: handed back on each key, Android drops and swaps digits typed fast.
+  // The field keeps its own text unless it holds too much: handed back on each key, Android drops
+  // and swaps digits typed fast.
   useEffect(() => {
     if (value === '') field.current?.clear();
   }, [value]);
@@ -36,13 +39,13 @@ export function CodeEntry({
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
       >
-        {Array.from({ length: LENGTH }, (_, index) => (
+        {Array.from({ length: CODE_LENGTH }, (_, index) => (
           <View
             key={index}
             style={[
               styles.box,
               wrong && styles.wrong,
-              !wrong && focused && index === Math.min(value.length, LENGTH - 1) && styles.at,
+              !wrong && focused && index === Math.min(value.length, CODE_LENGTH - 1) && styles.at,
             ]}
           >
             <Words size={26} weight="semibold" line={1.2} most={1.2}>
@@ -57,18 +60,21 @@ export function CodeEntry({
         {...fieldName(Platform.OS, 'Code, 6 digits', {})}
         accessibilityHint={wrong ? 'That code didn’t work.' : undefined}
         ref={field}
-        defaultValue={value}
+        {...(Platform.OS === 'web' ? { value } : { value: putBack, defaultValue: value })}
         // Room for a pasted code’s spaces and dashes, which are dropped.
-        maxLength={LENGTH * 3}
+        maxLength={CODE_LENGTH * 3}
         autoFocus
         caretHidden
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         onChangeText={(text) => {
-          const digits = text.replaceAll(/\D/gu, '').slice(0, LENGTH);
-          if (digits === value) return;
-          onChange(digits);
-          if (digits.length === LENGTH) onFull(digits);
+          if (wrong) refused.current = value;
+          const { code, over } = readCode(text, refused.current);
+          if (!over) refused.current = '';
+          setPutBack(over ? code : undefined);
+          if (code === value) return;
+          onChange(code);
+          if (code.length === CODE_LENGTH) onFull(code);
         }}
         style={inputFaced(styles.input)}
         testID="guest.code"
