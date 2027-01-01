@@ -5,8 +5,11 @@ import {
   useEffect,
   useEffectEvent,
   useId,
+  useLayoutEffect,
+  useRef,
   useState,
 } from 'react';
+import { useParams } from 'react-router';
 
 import { offButton } from '../offButton.ts';
 import { Glyph } from '../components/Glyph.tsx';
@@ -21,6 +24,7 @@ import {
   type Out,
   type Sched,
   ANSWERS,
+  SAMPLE_EVENT,
   WROTE_AGAIN,
   HELD_TOO_LONG,
   MATCHES,
@@ -132,6 +136,9 @@ import { BellRow, MessagesBell } from './MessagesBell.tsx';
 import { ConversationHeader } from '../routes/app/events/ConversationHeader.tsx';
 import { BubbleBones } from './MessagesBones.tsx';
 import { AskOwner } from './MessagesWaits.tsx';
+import { AnswerNote, UseAnswer } from './MessagesUseAnswer.tsx';
+import { useAnswerPicker } from './useAnswerPicker.ts';
+import { ANSWER_SENDS_MS, isUseAnswerState, draftOfUseAnswer } from './messagesUseAnswer.ts';
 import { newestInView } from '../newestInView.ts';
 
 const SHARERS = [
@@ -722,6 +729,8 @@ function typedOf(state: MessagesState | null, id: GuestId | 'unknown'): string {
   if ((state === 'noticeCost' || state === 'noticeWaits') && id === 'lucia')
     return ANSWERS.lucia ?? '';
 
+  if (isUseAnswerState(state) && id === 'lucia') return draftOfUseAnswer(state);
+
   return '';
 }
 
@@ -759,6 +768,41 @@ function AnswerBox({
   const [closed, setClosed] = useState(kase?.windowClosed === true);
   const stop = useSendingStopped('composer', `answer:${id}`);
   const fail = useFailOnce(state, 'answer');
+  const { id: event = SAMPLE_EVENT } = useParams();
+  const field = useRef<HTMLTextAreaElement>(null);
+  const [landing, setLanding] = useState<{ toEnd: boolean } | null>(null);
+  const use = useAnswerPicker({
+    state,
+    starts: id === 'lucia',
+    own: event === SAMPLE_EVENT,
+    text,
+    onText: setText,
+    onBox: (toEnd) => setLanding({ toEnd }),
+    say,
+  });
+  const [sending, setSending] = useState(state === 'useAnswerSending' && id === 'lucia');
+  const sends = useRef<number | undefined>(undefined);
+
+  useEffect(() => () => window.clearTimeout(sends.current), []);
+
+  useLayoutEffect(() => {
+    const box = field.current;
+
+    if (landing == null || box == null) return;
+    box.focus();
+    if (!landing.toEnd) return;
+    box.setSelectionRange(box.value.length, box.value.length);
+    box.scrollTop = box.scrollHeight;
+  }, [landing]);
+
+  useLayoutEffect(() => {
+    const box = field.current;
+
+    if (box == null || !isUseAnswerState(state)) return;
+    box.setSelectionRange(box.value.length, box.value.length);
+    box.scrollTop = box.scrollHeight;
+  }, [state]);
+
   const [checking, setChecking] = useState<'all' | 'others' | null>(
     kase?.checking === true ? 'all' : null,
   );
@@ -806,12 +850,24 @@ function AnswerBox({
 
   function send(event?: FormEvent): void {
     event?.preventDefault();
-    if (blank) return;
+    if (blank || sending) return;
     if (stop.confirm()) {
       focus(STOPPED_FOCUS);
       return;
     }
     if (fail.fails()) return;
+    if (!isUseAnswerState(state)) {
+      sent();
+      return;
+    }
+    setSending(true);
+    sends.current = window.setTimeout(() => {
+      setSending(false);
+      sent();
+    }, ANSWER_SENDS_MS);
+  }
+
+  function sent(): void {
     const outcome = {
       ...(kase?.noChannel === true ? { untold: true } : {}),
       ...(block == null
@@ -838,6 +894,7 @@ function AnswerBox({
       ),
     );
     setText('');
+    use.typed();
     setClosed(false);
   }
 
@@ -930,8 +987,11 @@ function AnswerBox({
           {failLine('answer', fail.failed)}
         </p>
       )}
+      <AnswerNote picker={use} />
+      {use.offered && whyOff == null && !sending && <UseAnswer picker={use} />}
       <div className="mg-answer-row">
         <textarea
+          ref={field}
           className="mg-answer-field"
           rows={1}
           aria-label={MW.yourAnswer}
@@ -940,19 +1000,23 @@ function AnswerBox({
           aria-describedby={whyOff}
           data-focus="answer"
           disabled={whyOff != null}
+          readOnly={sending}
           value={text}
-          onChange={(event) => setText(event.target.value)}
+          onChange={(event) => {
+            setText(event.target.value);
+            use.typed();
+          }}
           onKeyDown={(event) => {
             if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) send();
           }}
         />
         <button
           type="submit"
-          className={blank ? 'mg-send is-off' : 'mg-send'}
+          className={blank || sending ? 'mg-send is-off' : 'mg-send'}
           aria-label={MW.send}
           aria-keyshortcuts={whyOff == null ? 'Meta+Enter Control+Enter' : undefined}
           aria-describedby={whyOff}
-          {...offButton(blank, { dim: false })}
+          {...offButton(blank || sending, { dim: false })}
         >
           <Glyph name="send" size={20} weight={2.4} />
         </button>

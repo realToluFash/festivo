@@ -1,0 +1,131 @@
+.mg-use-at {
+  position: relative;
+  align-self: flex-start;
+}
+
+.mg .mg-use {
+  min-height: var(--sizeHit);
+  margin: 0;
+  padding: 0;
+  font: 600 15px/1.25 var(--fontFamily);
+  text-align: left;
+}
+
+.mg-use-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spaceXs);
+  margin: 0;
+  color: var(--colorInkSecondary);
+  font: 500 13.5px/1.4 var(--fontFamily);
+  font-variant-numeric: tabular-nums;
+}
+
+.mg-use-note svg,
+.mg-use-failed svg {
+  flex: none;
+  margin-top: var(--spaceHair);
+}
+
+.mg-use-note.is-over,
+.mg-use-failed p {
+  color: var(--colorDangerText);
+}
+
+.mg-use-panel {
+  position: absolute;
+  bottom: calc(100% + var(--spaceXs));
+  left: 0;
+  width: 440px;
+  max-width: calc(100vw - 48px);
+  overflow-y: auto;
+  padding: var(--spaceXs);
+  border-radius: var(--radiusInset);
+  outline: none;
+}
+
+.mg-use-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spaceHair);
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--sizeHit);
+  padding: var(--spaceSm) 10px;
+  border-radius: 10px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.mg-use-row:hover,
+.mg-use-row:focus {
+  background: var(--colorNeutralFill);
+}
+
+.desk .mg-use-row:focus {
+  outline: 2px solid var(--colorAccent);
+  outline-offset: -2px;
+}
+
+.mg-use-question {
+  color: var(--colorInk);
+  font: 600 15px/1.35 var(--fontFamily);
+}
+
+.mg-use-answer {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--colorInkSecondary);
+  font: 500 13.5px/1.4 var(--fontFamily);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.mg-use-loading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  margin: 0;
+  padding: 10px;
+  color: var(--colorInkSecondary);
+  font: 500 14px/1.4 var(--fontFamily);
+}
+
+.mg-use-failed {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 10px;
+}
+
+.mg-use-failed p {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spaceXs);
+  margin: 0;
+  font: 500 14px/1.45 var(--fontFamily);
+}
+
+.desk .mg-use-failed .button:focus {
+  outline: 2px solid var(--colorAccent);
+  outline-offset: 2px;
+}
+
+/* The field's own edge, so a long draft scrolls under it and never meets the focus ring (UA-10). */
+.mg-answer .mg-answer-field {
+  padding-block: 6px;
+  border-block: 6px solid transparent;
+  background-clip: border-box;
+  box-shadow: none;
+  outline: 1.5px solid var(--colorFieldBorder);
+  outline-offset: -1.5px;
+}
+
+.mg-answer .mg-answer-field:focus {
+  box-shadow: none;
+  outline: 2px solid var(--colorAccent);
+  outline-offset: -2px;
+}
