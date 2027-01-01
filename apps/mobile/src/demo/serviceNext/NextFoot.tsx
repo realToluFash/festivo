@@ -88,6 +88,9 @@ export function ServiceTabBar({
   );
 }
 
+/** It stands over the list, which has to be seen and scrolled beside it at the largest text. */
+const MOST = { maxFontSizeMultiplier: 2 };
+
 /** What the last step did, until when it can be taken back, and the way to. */
 export function UndoLine({
   now,
@@ -123,17 +126,17 @@ export function UndoLine({
         accessible
         accessibilityLabel={spoken([done, until, waits && t('service.waitingToSend')])}
       >
-        <Words size={15} weight="semibold">
+        <Words size={15} weight="semibold" {...MOST}>
           {done}
         </Words>
         <View style={styles.undoUntil}>
-          <Words size={13} ink={INK2} figures>
+          <Words size={13} ink={INK2} figures {...MOST}>
             {until}
           </Words>
           {waits && (
             <View style={styles.waits}>
               <Mark name="clock" size={clock} ink={tokens.colorInk} weight={2.2} />
-              <Words size={13} weight="semibold">
+              <Words size={13} weight="semibold" {...MOST}>
                 {t('service.waitingToSend')}
               </Words>
             </View>
@@ -148,7 +151,7 @@ export function UndoLine({
         testID="next.undo"
       >
         <Mark name="undo" size={mark} ink={tokens.colorAccent} weight={2.4} />
-        <Words size={15} line={1.2} weight="semibold" ink={tokens.colorAccent}>
+        <Words size={15} line={1.2} weight="semibold" ink={tokens.colorAccent} {...MOST}>
           {t('service.floor.undo')}
         </Words>
       </Pressable>

@@ -1,5 +1,5 @@
 import { type FloorRead, type NextView, openWork } from '@soirely/domain';
-import { type ReactNode, type RefObject, useState } from 'react';
+import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -39,7 +39,7 @@ import type { NextActs } from './nextActs.ts';
 import { type Now, askKey, floorNow, stillWaiting, viewNow } from './nextNow.ts';
 import type { Reading } from './nextStates.ts';
 import { storyWords } from './nextWords.ts';
-import { PressZone } from './PressZone.tsx';
+import { Allows, PressZone } from './PressZone.tsx';
 import { TrayCard } from './TrayCard.tsx';
 
 /** What the page is made of, one part a card, in the order a phone has them. */
@@ -63,7 +63,11 @@ function partsOf(
   const offer = view.tray == null && !still && view.onSection ? view.offer : null;
   // One somebody else took first stays where it was, to say so.
   const beaten = (floor.requests ?? []).filter((one) => now.beaten.includes(one.id));
-  const open = openWork([...view.requests, ...beaten], view.asks).sort((a, b) =>
+  const asks =
+    !inPlace || now.ask == null || view.asks.some((one) => askKey(one) === now.ask?.key)
+      ? view.asks
+      : [...view.asks, now.ask.opened];
+  const open = openWork([...view.requests, ...beaten], asks).sort((a, b) =>
     a.at.localeCompare(b.at),
   );
   const held = view.waiting.some((one) => one.runOut.length > 0);
@@ -129,6 +133,7 @@ export interface PageProps {
   list: RefObject<ListHandle | null>;
 }
 
+const ALWAYS = () => true;
 const SIDE_LIST = 440;
 const BAR_TOP = 8;
 const ABOVE_TABS = 12;
@@ -150,6 +155,14 @@ export function NextPage({ now, reading, lost, moved, acts, control, list }: Pag
   const floor = floorNow(now);
   const view = viewNow(now);
   const read = reading === 'read';
+  const pressed = useRef({ last: 0, broughtUndo: 0 });
+  const pressesAt = (pageY: number) => {
+    pressed.current.last = pageY;
+  };
+  const step = now.undo?.step ?? 0;
+  useLayoutEffect(() => {
+    pressed.current.broughtUndo = pressed.current.last;
+  }, [step]);
   const has = partsOf(now, floor, view, acts, layout === 'portrait');
   const aside = useStepsAsideForKeys();
   const undoes = read && now.undo != null && !aside;
@@ -206,23 +219,27 @@ export function NextPage({ now, reading, lost, moved, acts, control, list }: Pag
         {children}
       </PressZone>
     );
+  // Only where the press that brought the line was under it can a second one be meant for that.
   const undo = undoes && (
-    <PressZone
-      stands={now.undo?.step ?? 0}
-      strict
-      isNew
-      style={[
-        styles.undo,
-        side ? styles.undoSide : phone ? styles.undoPhone : styles.undoUpright,
-        { bottom: undoAt },
-      ]}
-    >
-      <UndoLine
-        {...{ now, floor }}
-        onUndo={acts.undo}
-        onTall={(tall) => setLine((was) => ({ tall, most: Math.max(was.most, tall) }))}
-      />
-    </PressZone>
+    <Allows.Provider value={ALWAYS}>
+      <PressZone
+        stands={step}
+        strict
+        isNew
+        moved={() => pressed.current.broughtUndo >= above}
+        style={[
+          styles.undo,
+          side ? styles.undoSide : phone ? styles.undoPhone : styles.undoUpright,
+          { bottom: undoAt },
+        ]}
+      >
+        <UndoLine
+          {...{ now, floor }}
+          onUndo={acts.undo}
+          onTall={(tall) => setLine((was) => ({ tall, most: Math.max(was.most, tall) }))}
+        />
+      </PressZone>
+    </Allows.Provider>
   );
   const bar = aside ? null : phone ? (
     <ServiceTabBar
@@ -242,7 +259,11 @@ export function NextPage({ now, reading, lost, moved, acts, control, list }: Pag
     const empty = read && view.onSection && (inHand === false || inHand == null);
 
     return (
-      <PressZone stands={now.moves} style={[styles.page, { paddingTop: insets.top }]}>
+      <PressZone
+        stands={now.moves}
+        onFinger={pressesAt}
+        style={[styles.page, { paddingTop: insets.top }]}
+      >
         <TopLine back={t('myNight.title')} onBack={acts.back} control={control} />
         <View style={styles.panes}>
           <NextList
@@ -312,7 +333,11 @@ export function NextPage({ now, reading, lost, moved, acts, control, list }: Pag
   }
 
   return (
-    <PressZone stands={now.moves} style={[styles.page, { paddingTop: insets.top }]}>
+    <PressZone
+      stands={now.moves}
+      onFinger={pressesAt}
+      style={[styles.page, { paddingTop: insets.top }]}
+    >
       <View style={styles.grow} {...hiddenBehind(phone && ask != null)}>
         <TopLine back={t('myNight.title')} onBack={acts.back} control={control} />
         <NextList

@@ -26,11 +26,13 @@ vi.mock('react-native', () => ({
     children,
     onPointerDown,
     onPointerUp,
+    onTouchStart,
   }: {
     children?: ReactNode;
     onPointerDown?: () => void;
     onPointerUp?: () => void;
-  }) => <div {...{ onPointerDown, onPointerUp }}>{children}</div>,
+    onTouchStart?: () => void;
+  }) => <div {...{ onPointerDown, onPointerUp, onTouchStart }}>{children}</div>,
 }));
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0 }),
@@ -104,7 +106,7 @@ const show = (now: Now) =>
   );
 const part = (name: string) => host.querySelector(`[data-testid="${name}"]`);
 const tap = (name: string, pageY: number) => {
-  for (const type of ['pointerdown', 'pointerup', 'click'])
+  for (const type of ['pointerdown', 'touchstart', 'pointerup', 'click'])
     act(() => {
       const event = new MouseEvent(type, { bubbles: true });
       Object.defineProperty(event, 'pageY', { value: pageY });
@@ -180,6 +182,49 @@ describe('where the Undo line was', () => {
     expect(pressed).toHaveBeenCalledExactlyOnceWith('request');
   });
 });
+
+describe('Undo, just after the step it takes back', () => {
+  const LAYOUTS = ['phone', 'landscape', 'portrait'];
+  /** A plate served by a press at `pageY`, and the line that tells of it. */
+  const serves = (pageY: number) => {
+    const before = { ...asking(), ask: null, undo: null };
+    show(before);
+    vi.advanceTimersByTime(5000);
+    tap('tray', pageY);
+    show({ ...asking(), ask: null, changes: before.changes + 1, moves: before.moves + 1 });
+    pressed.mockClear();
+  };
+
+  it.each(LAYOUTS)('takes a fresh press at once on %s', (layout) => {
+    shell.layout = layout;
+    serves(OVER_IT);
+    tap('undo', UNDER_THE_LINE);
+
+    expect(pressed).toHaveBeenCalledExactlyOnceWith('undo');
+  });
+
+  it.each(LAYOUTS)('is not the second press of two where the line came up on %s', (layout) => {
+    shell.layout = layout;
+    serves(UNDER_THE_LINE);
+    vi.advanceTimersByTime(SETTLE_MS - 1);
+    tap('undo', UNDER_THE_LINE);
+    expect(pressed).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(1);
+    tap('undo', UNDER_THE_LINE);
+    expect(pressed).toHaveBeenCalledExactlyOnceWith('undo');
+  });
+});
+
+it.each(['phone', 'landscape', 'portrait'])(
+  'keeps a question to be closed once the floor lead has chosen for the last guest in it, on %s',
+  (layout) => {
+    shell.layout = layout;
+    show(startOf('last-answer').now);
+
+    expect(part('answer')).not.toBeNull();
+  },
+);
 
 describe('what a guest is getting, once their question has closed', () => {
   const told = startOf('last-answer-late').now.told;
