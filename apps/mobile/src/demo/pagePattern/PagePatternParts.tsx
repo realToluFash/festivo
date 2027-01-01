@@ -217,6 +217,8 @@ export function FactTile({ fact, atLeast }: { fact: Fact; atLeast?: number | und
     >
       <Glyph name={fact.glyph} size={tokens.sizeMark} ink={tokens.colorAccent} />
       <GrownWords
+        // Remounted when the tiles stack: it keeps the narrow room it first wrapped in.
+        key={atLeast == null ? 'stacked' : 'across'}
         size={PROPOSED.typeTileValue.size}
         weight={PROPOSED.typeTileValue.weight}
         wholeLines={PROPOSED.typeTileValue.lineHeight}
@@ -351,10 +353,10 @@ function LabelThenValue({ label, value }: { label: string; value: string }) {
 
   return (
     <View style={styles.pair}>
-      <Text size={CONTROL.size} wholeLines={CONTROL.lineHeight} style={styles.label}>
+      <GrownWords size={CONTROL.size} wholeLines={CONTROL.lineHeight} style={styles.label}>
         {label}
-      </Text>
-      <Text
+      </GrownWords>
+      <GrownWords
         size={CONTROL.size}
         muted
         wholeLines={CONTROL.lineHeight}
@@ -362,7 +364,7 @@ function LabelThenValue({ label, value }: { label: string; value: string }) {
         onLayout={({ nativeEvent }) => setUnder(nativeEvent.layout.y > 0)}
       >
         {value}
-      </Text>
+      </GrownWords>
     </View>
   );
 }
