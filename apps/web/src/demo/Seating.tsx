@@ -108,6 +108,7 @@ import {
 import { SeatingPanel, ShapeTile } from './SeatingPanel.tsx';
 import { PaperPage, PrintPanel } from './SeatingPrint.tsx';
 import { type Box, type Handle, type Look, MiniMap, RoomDrawing } from './SeatingRoom.tsx';
+import { type Pointed, clearanceAt, featureNames, ghostAt, landingIn } from './placingClear.ts';
 import { floatBoxes, useTools } from '../routes/app/events/seatingTools.ts';
 import { ListView, TablesView } from './SeatingViews.tsx';
 import { focusChoice, focusPicked, focusUndo, moveAllOpener, takePlaced } from './seatingFocus.ts';
@@ -597,8 +598,8 @@ function Seating({
   const [focusId, setFocusId] = useState<string | null>(null);
   const keyed = useRef<string | null>(null);
   const [keyboard, setKeyboard] = useState(first.focus?.startsWith('item:') === true);
-  const [placingAt, setPlacingAt] = useState<Point | null>(
-    first.ghost != null && first.placing != null ? [first.ghost.x, first.ghost.y] : null,
+  const [placingAt, setPlacingAt] = useState<Pointed | null>(
+    first.ghost != null && first.placing != null ? { cm: [first.ghost.x, first.ghost.y] } : null,
   );
   const ui$ = useRef(ui);
 
@@ -633,6 +634,7 @@ function Seating({
   const s = ui.camera?.s ?? fit.s;
   const ox = ui.camera == null ? fit.ox : size.w / 2 - ui.camera.cx * s;
   const oy = ui.camera == null ? fit.oy : size.h / 2 - ui.camera.cy * s;
+  const inView = { ox, oy, w: size.w, h: size.h, tools };
   const detail = detailOf(s);
   const set = useCallback(
     (change: (now: Ui) => Ui) => setUi((now) => leftFeature(now, withTidyProposal(change(now)))),
@@ -1336,12 +1338,42 @@ function Seating({
 
   function place(at: Point): void {
     set((now) => {
+      const item = landingIn(now, at, s, inView);
+
+      if (now.placing == null || item == null) return now;
+
+      return logged(
+        now,
+        {
+          ...now,
+          plan: { ...now.plan, items: [...now.plan.items, item] },
+          chosen: [item.id],
+          notice: { tone: 'green', words: addedWords(item) },
+          save: 'saving',
+          placing: now.placing.another ? now.placing : null,
+          bar: now.placing.another ? now.bar : null,
+          ghost: null,
+        },
+        YOU.name,
+      );
+    });
+    setPlacingAt(null);
+  }
+
+  function placeAtCentre(): void {
+    setPlacingAt(null);
+    set((now) => {
       if (now.placing == null || now.plan.room == null) return now;
-      const draft = newItem(now.placing.kind, now.plan.items, at);
-      const [x, y] = nearestFree(draft, now.plan.items, now.plan.room, [
-        snapTo(at[0], now.units, now.snap),
-        snapTo(at[1], now.units, now.snap),
-      ]);
+      const centre: Point = [now.plan.room.w / 2, now.plan.room.l / 2];
+      const draft = newItem(now.placing.kind, now.plan.items, centre);
+      const [x, y] = nearestFree(
+        draft,
+        now.plan.items,
+        now.plan.room,
+        centre,
+        undefined,
+        clearanceAt(s, now.plan, now.plan.room),
+      );
       const item = { ...draft, x, y };
 
       return logged(
@@ -1359,34 +1391,10 @@ function Seating({
         YOU.name,
       );
     });
-    if (!ui.placing?.another) setPlacingAt(null);
-  }
-
-  function placeAtCentre(): void {
-    set((now) => {
-      if (now.placing == null || now.plan.room == null) return now;
-      const centre: Point = [now.plan.room.w / 2, now.plan.room.l / 2];
-      const draft = newItem(now.placing.kind, now.plan.items, centre);
-      const [x, y] = nearestFree(draft, now.plan.items, now.plan.room, centre);
-      const item = { ...draft, x, y };
-
-      return logged(
-        now,
-        {
-          ...now,
-          plan: { ...now.plan, items: [...now.plan.items, item] },
-          chosen: [item.id],
-          notice: { tone: 'green', words: addedWords(item) },
-          save: 'saving',
-          placing: now.placing.another ? now.placing : null,
-          bar: now.placing.another ? now.bar : null,
-        },
-        YOU.name,
-      );
-    });
   }
 
   function startPlacing(kind: Kind): void {
+    setPlacingAt(null);
     set((now) => ({
       ...now,
       menu: false,
@@ -1465,6 +1473,13 @@ function Seating({
     press.current = { kind: 'resize', id, handle, item, moved: false, pointer: event.pointerId };
   }
 
+  function onFloorMove(event: ReactPointerEvent<SVGSVGElement>): void {
+    const box = canvas.current?.getBoundingClientRect();
+
+    if (ui.placing == null || box == null) return;
+    setPlacingAt({ px: [event.clientX - box.left, event.clientY - box.top] });
+  }
+
   function onFloor(event: ReactPointerEvent<SVGSVGElement>): void {
     if (event.button !== 0) return;
     if (ui.placing != null) {
@@ -1521,15 +1536,6 @@ function Seating({
     const move = (event: PointerEvent) => {
       const now = press.current;
 
-      if (ui$.current.placing != null && canvas.current != null) {
-        const at = toCmLive(event.clientX, event.clientY);
-
-        if (at != null)
-          setPlacingAt([
-            snapTo(at[0], ui$.current.units, ui$.current.snap),
-            snapTo(at[1], ui$.current.units, ui$.current.snap),
-          ]);
-      }
       if (now == null || now.pointer !== event.pointerId) return;
       if (now.kind === 'drag') {
         const dx = event.clientX - now.from[0];
@@ -2259,7 +2265,11 @@ function Seating({
     rings: ui.rings,
     presence: ui.presence,
     handles:
-      ui.chosen.length === 1 && !ui.readOnly && ui.chair == null && ui.tab === 'arrange'
+      ui.chosen.length === 1 &&
+      !ui.readOnly &&
+      ui.placing == null &&
+      ui.chair == null &&
+      ui.tab === 'arrange'
         ? (ui.chosen[0] ?? null)
         : null,
     chair: ui.chair,
@@ -2268,15 +2278,24 @@ function Seating({
     label: ui.picked != null ? ui.chairLabel : null,
     notes: ui.readOnly ? undefined : tagsWithNeeds(ui.plan, ui.notes.list, ui.needs, ui.units),
     chairsFor:
-      detail === 'out'
+      detail === 'out' || ui.placing != null
         ? null
         : (ui.chosen[0] ?? ui.chair?.id ?? ui.pop?.table ?? (detail === 'near' ? '' : null)),
   };
   const drawn = ui.ghost != null && ui.placing == null ? [...items, ui.ghost] : items;
-  const placingGhost =
-    ui.placing != null && placingAt != null
-      ? { ...newItem(ui.placing.kind, items, placingAt), id: 'placing' }
-      : null;
+  const placingGhost = useMemo(
+    () => ghostAt(ui, placingAt, s, { ox, oy, w: size.w, h: size.h, tools }),
+    [ui, placingAt, s, ox, oy, size.w, size.h, tools],
+  );
+  const names =
+    room == null
+      ? new Map<string, Point>()
+      : featureNames(
+          ui.plan.features ?? [],
+          placingGhost == null ? drawn : [...drawn, placingGhost],
+          s,
+          room,
+        );
   const atSmallest = s <= SMALLEST_SCALE + 1e-9;
   const atLargest = s >= LARGEST_SCALE - 1e-9;
   const rowDown = ui.rowStep || rowMet;
@@ -2518,13 +2537,15 @@ function Seating({
                 }
                 under={
                   <>
-                    <FeatureLayer s={s} ox={ox} oy={oy} toCm={toCm} />
+                    <FeatureLayer s={s} ox={ox} oy={oy} toCm={toCm} names={names} />
                     <ProposedLayer s={s} ox={ox} oy={oy} />
                   </>
                 }
                 onFloor={onFloor}
+                onFloorMove={onFloorMove}
+                onFloorLeave={() => setPlacingAt(null)}
                 onFloorMouse={(event) => {
-                  if (spaceHeld.current) event.preventDefault();
+                  if (spaceHeld.current || ui.placing != null) event.preventDefault();
                 }}
                 hands={{
                   onItemDown,

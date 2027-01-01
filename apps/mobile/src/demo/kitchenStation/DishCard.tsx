@@ -63,7 +63,12 @@ export function DishCard({ now, line, acts }: Props) {
           <Marks {...{ now, line, dish, acts }} />
         )}
         {now.notes[dish] != null && !isLinked(now, dish) && (
-          <Told note={now.notes[dish]} item={line.name ?? ''} onGotIt={() => acts.putAway(dish)} />
+          <Told
+            note={now.notes[dish]}
+            item={line.name ?? ''}
+            lands={`note.${dish}`}
+            onGotIt={() => acts.putAway(dish)}
+          />
         )}
       </NamedCard>
     </Guarded>
@@ -329,8 +334,19 @@ function TurnedDown({ now, dish, acts }: { now: Now; dish: Dish; acts: StationAc
   );
 }
 
-function Told({ note, item, onGotIt }: { note: Note; item: string; onGotIt: () => void }) {
+function Told({
+  note,
+  item,
+  lands,
+  onGotIt,
+}: {
+  note: Note;
+  item: string;
+  lands: string;
+  onGotIt: () => void;
+}) {
   const speech = useSpeech();
+  const place = useLanding(lands);
   const words = noteLine(speech, note, item);
   const press = usePress();
   useReadOut(words);
@@ -345,6 +361,7 @@ function Told({ note, item, onGotIt }: { note: Note; item: string; onGotIt: () =
           onPress: () => press(onGotIt),
           testID: 'station.note.gotIt',
         }}
+        place={place}
         testID="station.note"
       />
     </ButtonRow>

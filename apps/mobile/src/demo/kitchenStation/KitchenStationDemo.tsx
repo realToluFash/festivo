@@ -240,7 +240,10 @@ function Disher({ state }: { state: StateKey }) {
     },
     undo: (dish) =>
       on(dish, (was) => undo(was, dish), {
-        words: t('service.floor.undone'),
+        words: spoken([
+          t('service.floor.undone'),
+          undo(now, dish).kept.length > now.kept.length && t('service.waitingToSend'),
+        ]),
         lands: [`dish.${dish}`],
       }),
     askRunOut: (dish) => on(dish, (was) => askRunOut(was, dish)),
@@ -321,7 +324,7 @@ function Disher({ state }: { state: StateKey }) {
   const wasTaken = useRef<string | null>(null);
   useEffect(() => {
     if (took != null && took !== wasTaken.current && took === worked)
-      setHeard({ words: null, lands: [`dish.${took}`] });
+      setHeard({ words: null, lands: [`note.${took}`, `dish.${took}`] });
     wasTaken.current = took;
   }, [took, worked]);
 

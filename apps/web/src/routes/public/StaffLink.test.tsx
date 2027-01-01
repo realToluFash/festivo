@@ -566,7 +566,10 @@ describe('A link signed in as its own account (sc-4235)', () => {
     tokens.clear();
     __setSessionState({ status: 'signedIn', session: ANA });
   });
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
 
   it('opens their whole night: where, when, who to ask, the timing and their tables', async () => {
     const asked = routed({
@@ -598,6 +601,8 @@ describe('A link signed in as its own account (sc-4235)', () => {
   });
 
   it('before doors says when the tables open, and names no guest', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-03-06T12:00:00+00:00'));
     routed({
       'POST /api/staff-links/opened': () => answer(YOURS),
       'POST /api/staff-links/night': () =>

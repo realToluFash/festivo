@@ -324,7 +324,6 @@ describe('the plan’s way past (sc-100169)', () => {
     expect(refusal.planWay).toEqual({
       organisationId: 'org_1',
       limit: 'live_events',
-      enterpriseKey: 'limitReached.enterprise.live',
     });
     expect([planStepOf(refusal, true), planStepOf(refusal, false)]).toEqual(['change', 'ask']);
   });
@@ -351,8 +350,14 @@ describe('the plan’s way past (sc-100169)', () => {
     expect([planStepOf(refusal, true), planStepOf(refusal, false)]).toEqual([null, null]);
   });
 
-  it('names Enterprise only on Free', () => {
-    expect(met({ plan: 'enterprise' }).planWay?.enterpriseKey).toBeNull();
+  it('never words people per event as unlimited (sc-223959)', () => {
+    const line = (allowed: number | null) =>
+      limitLiftLine({ limit: 'guests_per_event', lift: { plan: 'solo', allowed } }, t);
+
+    expect(line(10_000)).toBe(
+      'limitReached.lift.guests_per_event.allowed {"plan":"plan.name.solo","count":10000}',
+    );
+    expect(line(null)).toBeNull();
   });
 
   it('words the catalogue recommendation and keeps it off an invitation acceptance', () => {

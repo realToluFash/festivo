@@ -1114,3 +1114,10 @@
     max-width: min(18rem, calc(100cqw - 25rem));
   }
 }
+
+/* From 1023 to 1100 px on the night, the words where Move stood take more room than Move, so a course ends sooner. 25rem is what the other columns need in French and Spanish (sc-224983). */
+@media (1022px < width <= 1100px) {
+  .ro-fit:has(.ro-mark) .ro-course {
+    max-width: min(18rem, calc(100cqw - 25rem));
+  }
+}

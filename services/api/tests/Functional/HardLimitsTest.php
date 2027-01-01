@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Domain\Billing\Catalogue\CatalogueKeeper;
 use App\Domain\Billing\HardLimits;
+use App\Domain\Billing\Model\ChangedBy;
+use App\Domain\Billing\SubscriptionChanger;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\Organisation\Plan\PlanChanger;
 use App\Domain\Organisation\RequestLink\LinkRequester;
@@ -23,6 +26,7 @@ use App\Entity\SeatingPlan;
 use App\Entity\SeatingSection;
 use App\Entity\SeatingTable;
 use App\Entity\User;
+use App\Enum\CataloguePart;
 use App\Enum\ErrorCode;
 use App\Enum\InvitationStatus;
 use App\Enum\MembershipStatus;
@@ -31,6 +35,7 @@ use App\Enum\SectionColour;
 use App\Enum\SeededRole;
 use App\Enum\TableShape;
 use App\Locale\NameNormaliser;
+use App\Repository\SubscriptionRepository;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\ScriptedHardLimits;
 use App\Tests\Traits\InvitesPeople;
@@ -86,13 +91,37 @@ final class HardLimitsTest extends ApiTestCase
         self::assertSame(403, $this->statusCode());
         self::assertSame(ErrorCode::PlanLimitReached->type(), $this->last()['type'] ?? null);
         self::assertSame(['limit' => 'guests_per_event', 'plan' => 'free', 'used' => 98, 'allowed' => 100, 'adding' => 3], $this->members('limit', 'plan', 'used', 'allowed', 'adding'));
-        self::assertSame(['plan' => 'enterprise', 'allowed' => null], $this->last()['lift'] ?? null);
+        self::assertSame(['plan' => 'enterprise', 'allowed' => 10_000], $this->last()['lift'] ?? null);
         self::assertSame('Not added. Your Free plan allows 100 people per event.', $this->last()['detail'] ?? null);
         self::assertSame(98, $this->people($event));
 
         $this->add($event, 'Bisi Okoro', ['Tunde Okoro']);
         self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
         self::assertSame(100, $this->people($event));
+    }
+
+    /** sc-223959: no plan is said to allow more than an event can hold, and a lower allowance keeps its own figure. */
+    #[Test]
+    #[TestWith([500, 500])]
+    #[TestWith([20_000, 10_000])]
+    public function theLiftGivesAPlansOwnPeopleAndNeverMoreThanTheCeiling(int $inCatalogue, int $told): void
+    {
+        $subscription = self::service(SubscriptionRepository::class)->findCurrentOf($this->organisation->getId());
+        $terms = $subscription->getCatalogueVersion()->getTerms();
+        $enterprise = Type\dict(Type\string(), Type\mixed())->coerce($terms['enterprise']);
+        $limits = Type\dict(Type\string(), Type\mixed())->coerce($enterprise['limits']);
+        $limits['guests_per_event'] = ['kind' => 'hard', 'amount' => $inCatalogue];
+        $terms['enterprise'] = [...$enterprise, 'limits' => $limits];
+        $version = self::service(CatalogueKeeper::class)->publish(CataloguePart::Plans, 'Enterprise with a people limit', $terms, 'For this test', 'Ada at Soirely');
+        self::service(SubscriptionChanger::class)->moveToCatalogueVersion([$subscription], $version, ChangedBy::staff('Ada at Soirely', 'For this test'));
+        $event = $this->event();
+        $this->seed($event, 100);
+
+        $this->add($event, 'Bisi Okoro');
+
+        self::assertSame(403, $this->statusCode());
+        self::assertSame(['plan' => 'enterprise', 'allowed' => $told], $this->last()['lift'] ?? null);
+        self::assertSame([['plan' => 'enterprise', 'allowed' => $told]], $this->last()['higherAllowances'] ?? null);
     }
 
     #[Test]
@@ -112,7 +141,7 @@ final class HardLimitsTest extends ApiTestCase
             'organisationId' => $this->organisation->getId()->toRfc4122(),
             'onContract' => false,
             'ceiling' => HardLimits::EVENT_CAPACITY,
-            'higherAllowances' => [['plan' => 'enterprise', 'allowed' => null]],
+            'higherAllowances' => [['plan' => 'enterprise', 'allowed' => 10_000]],
         ], $room);
 
         $this->as('POST', '/api/events/' . $event . '/guests/' . $source, ['guests' => [

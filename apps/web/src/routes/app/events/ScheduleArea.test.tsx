@@ -205,8 +205,14 @@ function heldAnswer() {
   return { answer, release: (response: Response) => release(response) };
 }
 
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-10-28T12:00:00Z'));
+});
+
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 describe('The event’s Schedule (sc-3893)', () => {

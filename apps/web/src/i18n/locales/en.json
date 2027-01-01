@@ -9925,8 +9925,7 @@
       },
       "guests_per_event": {
         "allowed_one": "{{plan}} allows {{count, number}} person per event.",
-        "allowed_other": "{{plan}} allows {{count, number}} people per event.",
-        "unlimited": "{{plan}} has no limit on people per event."
+        "allowed_other": "{{plan}} allows {{count, number}} people per event."
       },
       "team_seats": {
         "allowed_one": "{{plan}} allows {{count, number}} team seat.",
@@ -10019,11 +10018,6 @@
     "askSent_other": "The owners have been sent the link to Compare plans.",
     "askLimited": "Not sent. Try again at {{time}}.",
     "askNotSent": "Not sent. Try again in a moment.",
-    "enterprise": {
-      "live": "Enterprise has no limit on live events.",
-      "people": "Enterprise has no limit on people per event.",
-      "seats": "Enterprise has no limit on team seats."
-    },
     "importOver_one": "Nothing was imported. The file has {{count, number}} person, and this event has room for {{room, number}} more.",
     "importOver_other": "Nothing was imported. The file has {{count, number}} people, and this event has room for {{room, number}} more."
   },
@@ -10300,8 +10294,8 @@
       "seatsOver_other": "You have {{count, number}} team seats; this plan allows {{allowed, number}}. Everyone keeps their seat; you can’t invite anyone until you’re under {{allowed, number}}.",
       "eventsFreed_one": "You have {{count, number}} live event; {{plan}} allows {{allowed, number}}. This plan has no limit.",
       "eventsFreed_other": "You have {{count, number}} live events; {{plan}} allows {{allowed, number}}. This plan has no limit.",
-      "peopleFreed_one": "{{count, number}} of your events has more than {{allowed, number}} people. This plan has no limit, so you can add to it again.",
-      "peopleFreed_other": "{{count, number}} of your events have more than {{allowed, number}} people. This plan has no limit, so you can add to them again.",
+      "peopleFreed_one": "{{count, number}} of your events has more than {{allowed, number}} people. Each event on this plan can have up to {{most, number}} people, including companion places.",
+      "peopleFreed_other": "{{count, number}} of your events have more than {{allowed, number}} people. Each event on this plan can have up to {{most, number}} people, including companion places.",
       "seatsFreed_one": "You use {{count, number}} team seat. {{plan}} allows up to {{allowed, number}}. This plan has no seat limit.",
       "seatsFreed_other": "You use {{count, number}} team seats. {{plan}} allows up to {{allowed, number}}. This plan has no seat limit.",
       "monthly": "Each month includes {{now}}, instead of {{was}}.",

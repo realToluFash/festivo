@@ -40,6 +40,7 @@ import {
   openStation,
   openTimes,
   runOut,
+  undo,
 } from './stationNow.ts';
 import {
   flagAdded,
@@ -223,6 +224,21 @@ const STATES = {
     title: 'After a press',
     what: 'Undo for two minutes, in the card under Run out…',
     now: mark(hot(), 'jollof', 'preparing', 10),
+    ...left,
+    worked: 'jollof',
+  },
+  'undo-offline': {
+    title: 'Undo with no connection',
+    what: 'It waits, as a mark does, and is sent once the connection is back',
+    now: undo(offline(mark(hot(), 'jollof', 'preparing', 10)), 'jollof'),
+    ...left,
+    worked: 'jollof',
+    turns: [ONLINE],
+  },
+  'undo-late': {
+    title: 'Undo, too late',
+    what: 'Pressed with no connection and sent after its two minutes: the dish is as it was marked',
+    now: online(later(undo(offline(mark(hot(), 'jollof', 'preparing', 10)), 'jollof'), '20:24')),
     ...left,
     worked: 'jollof',
   },

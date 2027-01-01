@@ -1,10 +1,10 @@
 import {
+  type Ref,
   type ReactElement,
   type ReactNode,
   act,
   useEffect,
   useImperativeHandle,
-  type Ref,
 } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
 import { vi } from 'vitest';
@@ -104,7 +104,7 @@ interface Notice {
 export const guestPageParts = {
   NoticeCard: ({ title, aloud = title, line, fix, place, testID }: Notice) => (
     <View testID={testID}>
-      <View ref={place} accessibilityLabel={line == null ? aloud : `${aloud}. ${line}`}>
+      <View ref={place} accessible accessibilityLabel={line == null ? aloud : `${aloud}. ${line}`}>
         <Text>{title}</Text>
         {line != null && <Text>{line}</Text>}
       </View>

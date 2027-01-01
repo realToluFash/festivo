@@ -49,6 +49,7 @@ function changed(id: string): Membership {
 const GATED = { withheldUntilTwoFactor: ['budget.read'] } as Partial<Membership>;
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   window.localStorage.clear();
   sessionStorage.clear();
@@ -128,6 +129,8 @@ describe('the notices in [fd] (sc-23252)', () => {
   });
 
   it('keeps the order: due, read-only, two-factor required, rules changed', () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-10-28T12:00:00Z'));
     inside({
       ...changed('org_all_four'),
       ...GATED,
@@ -214,6 +217,8 @@ describe('a Turn on two-factor outside Security (sc-89710)', () => {
   });
 
   it('opens the choice from Turn it on now before the deadline', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-10-28T12:00:00Z'));
     const due = membership({
       id: 'org_due',
       twoFactorDue: {
