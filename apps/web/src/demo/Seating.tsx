@@ -62,9 +62,7 @@ import {
   lengthOf,
   listed,
   many,
-  nearestFree,
   planFitOf,
-  newItem,
   overlap,
   peopleIn,
   splitFirst,
@@ -108,7 +106,7 @@ import {
 import { SeatingPanel, ShapeTile } from './SeatingPanel.tsx';
 import { PaperPage, PrintPanel } from './SeatingPrint.tsx';
 import { type Box, type Handle, type Look, MiniMap, RoomDrawing } from './SeatingRoom.tsx';
-import { type Pointed, clearanceAt, featureNames, ghostAt, landingIn } from './placingClear.ts';
+import { type Pointed, featureNames, ghostAt, landingIn } from './placingClear.ts';
 import { floatBoxes, useTools } from '../routes/app/events/seatingTools.ts';
 import { ListView, TablesView } from './SeatingViews.tsx';
 import { focusChoice, focusPicked, focusUndo, moveAllOpener, takePlaced } from './seatingFocus.ts';
@@ -1360,37 +1358,13 @@ function Seating({
     setPlacingAt(null);
   }
 
+  /** The middle of the plan in view, held to the room when that is past a wall. */
   function placeAtCentre(): void {
-    setPlacingAt(null);
-    set((now) => {
-      if (now.placing == null || now.plan.room == null) return now;
-      const centre: Point = [now.plan.room.w / 2, now.plan.room.l / 2];
-      const draft = newItem(now.placing.kind, now.plan.items, centre);
-      const [x, y] = nearestFree(
-        draft,
-        now.plan.items,
-        now.plan.room,
-        centre,
-        undefined,
-        clearanceAt(s, now.plan, now.plan.room),
-      );
-      const item = { ...draft, x, y };
-
-      return logged(
-        now,
-        {
-          ...now,
-          plan: { ...now.plan, items: [...now.plan.items, item] },
-          chosen: [item.id],
-          notice: { tone: 'green', words: addedWords(item) },
-          save: 'saving',
-          placing: now.placing.another ? now.placing : null,
-          bar: now.placing.another ? now.bar : null,
-          ghost: null,
-        },
-        YOU.name,
-      );
-    });
+    if (room == null) return;
+    place([
+      Math.min(Math.max((size.w / 2 - ox) / s, 0), room.w),
+      Math.min(Math.max((size.h / 2 - oy) / s, 0), room.l),
+    ]);
   }
 
   function startPlacing(kind: Kind): void {
