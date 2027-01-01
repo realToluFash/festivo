@@ -5415,8 +5415,7 @@
       "guests_per_event": {
         "allowed_one": "O plano {{plan}} permite {{count, number}} pessoa por evento.",
         "allowed_other": "O plano {{plan}} permite {{count, number}} pessoas por evento.",
-        "allowed_many": "O plano {{plan}} permite {{count, number}} de pessoas por evento.",
-        "unlimited": "O plano {{plan}} não limita o número de pessoas por evento."
+        "allowed_many": "O plano {{plan}} permite {{count, number}} de pessoas por evento."
       },
       "team_seats": {
         "allowed_one": "O plano {{plan}} permite {{count, number}} lugar de equipa.",

@@ -172,7 +172,7 @@ final readonly class PlanAndBillingController
             // No plan sets more than the ceiling, so an unlimited plan reads the ceiling (sc-3930).
             'peoplePerEvent' => [
                 'largest' => $this->eventRepository->findLargestUnfinishedIn($organisation, $now),
-                'allowed' => $allowed(CatalogueLimit::GuestsPerEvent) ?? HardLimits::EVENT_CAPACITY,
+                'allowed' => HardLimits::peopleAllowed($allowed(CatalogueLimit::GuestsPerEvent)),
                 'plan' => null !== $allowed(CatalogueLimit::GuestsPerEvent),
             ],
             'email' => $metered(UsageKind::Email),
