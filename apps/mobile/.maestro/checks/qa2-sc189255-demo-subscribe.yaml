@@ -1,0 +1,29 @@
+# sc-189255: the Design demo's Calendar Subscribe panel (state subscribe, then subscribeNoApp after Copy link and Open in calendar app), for a side-by-side with the product. Needs ORIENT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/calendar?state=subscribe
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 6000, optional: true }
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil:
+    visible:
+      id: 'calendarFeed.url'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: subscribe
+- openLink: ${METRO_URL}/--/demo/calendar?state=subscribeNoApp
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 6000, optional: true }
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil:
+    visible:
+      id: 'calendarFeed.url'
+    timeout: 20000
+- tapOn:
+    id: 'calendarFeed.copy'
+- tapOn:
+    id: 'calendarFeed.openInApp'
+- extendedWaitUntil:
+    visible: '{{t:calendarFeed.noApp}}'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: no-app

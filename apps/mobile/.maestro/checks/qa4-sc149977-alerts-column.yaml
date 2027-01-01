@@ -1,0 +1,41 @@
+# sc-149977, Android tablet only (the harness's /portrait and /landscape turn nothing on iOS). Fixture: an event in service, with a plan, signed in with service.manage, since Alerts shows to nobody else. Service on ${EV} upright, Plan then List, each from its top to the end of Alerts; then on its side and upright again. Vars: METRO_URL, HELPER_URL, EV.
+appId: host.exp.Exponent
+---
+- runScript: { file: ../batch/helper.js, env: { ASK: '/portrait' } }
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: 'service.tab.service' }, timeout: 60000 }
+- tapOn: { id: 'service.tab.service' }
+- extendedWaitUntil: { visible: { id: 'room.view.going' }, timeout: 30000 }
+- tapOn: { id: 'room.view.plan' }
+- extendedWaitUntil: { visible: { id: 'room.plan' }, timeout: 10000 }
+- takeScreenshot: plan-top
+- scrollUntilVisible: { element: { id: 'room.alerts' }, direction: DOWN }
+- scroll
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'room.alerts' }, timeout: 5000 }
+- takeScreenshot: plan-alerts
+- scrollUntilVisible: { element: { id: 'room.view.list' }, direction: UP }
+- tapOn: { id: 'room.view.list' }
+- extendedWaitUntil: { visible: { id: 'room.sort.wait' }, timeout: 10000 }
+- tapOn: { id: 'room.sort.wait' }
+- extendedWaitUntil: { visible: { id: 'room.list' }, timeout: 10000 }
+- takeScreenshot: list-top
+- scrollUntilVisible: { element: { id: 'room.alerts' }, direction: DOWN }
+- scroll
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'room.alerts' }, timeout: 5000 }
+- takeScreenshot: list-alerts
+- runScript: { file: ../batch/helper.js, env: { ASK: '/landscape' } }
+- waitForAnimationToEnd: { timeout: 5000 }
+- scrollUntilVisible: { element: { id: 'room.sort.wait' }, direction: UP }
+- extendedWaitUntil:
+    { visible: { id: 'room.alerts', rightOf: { id: 'room.list' } }, timeout: 15000 }
+- takeScreenshot: side-list
+- runScript: { file: ../batch/helper.js, env: { ASK: '/portrait' } }
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil: { visible: { id: 'room.list' }, timeout: 10000 }
+- scrollUntilVisible: { element: { id: 'room.sort.wait' }, direction: UP }
+- extendedWaitUntil: { visible: { id: 'room.list' }, timeout: 10000 }
+- extendedWaitUntil:
+    { notVisible: { id: 'room.alerts', rightOf: { id: 'room.list' } }, timeout: 15000 }
+- takeScreenshot: up-again-list

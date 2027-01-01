@@ -1,0 +1,29 @@
+# sc-180559 side-by-side: the app's seating demo in ${ORIENT}, Floor plan > Arrange > Add a section: the form with ${NAME} typed and the keys up, then Return adds it. Vars: METRO_URL, ORIENT, NAME.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd:
+    timeout: 3000
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=plan
+- extendedWaitUntil: { visible: '.*{{t:eventNav.seating}}.*', timeout: 40000 }
+- tapOn: '{{t:seating.arrangeTab}}'
+- repeat:
+    while:
+      notVisible: { id: 'seating\.section\.add' }
+    times: 6
+    commands:
+      - swipe: { start: '50%,90%', end: '50%,65%', duration: 400 }
+- assertVisible: { id: 'seating\.section\.add' }
+- takeScreenshot: demo-sections
+- tapOn: { id: 'seating\.section\.add' }
+- extendedWaitUntil: { visible: { id: 'seating\.section\.name' }, timeout: 10000 }
+- tapOn: { id: 'seating\.section\.name' }
+- inputText: '${NAME}'
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.section\.submit' }
+- takeScreenshot: demo-adding
+- pressKey: Enter
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil: { visible: { id: 'seating\.section\.add' }, timeout: 8000 }
+- takeScreenshot: demo-added

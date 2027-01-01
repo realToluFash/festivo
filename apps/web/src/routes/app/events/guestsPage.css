@@ -1,0 +1,11 @@
+.gp-writing-preview {
+  display: flex;
+  flex-direction: column;
+  padding: var(--spaceMd) 14px;
+  border: 2px dashed var(--colorControlBorder);
+  border-radius: 18px;
+}
+
+.general-switch.gp-writing-fixed {
+  cursor: default;
+}

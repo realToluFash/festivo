@@ -1,0 +1,10 @@
+# sc-154140: with the keys up, drag the step up from the focused field (phone on its side) toward Send code, quickly so iOS reads a scroll. Screenshot: scrolled.
+appId: host.exp.Exponent
+---
+- swipe:
+    start: 15%, 36%
+    end: 15%, 2%
+    duration: 350
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: scrolled
