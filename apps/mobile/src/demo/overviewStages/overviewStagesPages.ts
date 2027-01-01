@@ -1,7 +1,8 @@
 import { calledOff, eventPhase, wallDay } from '@soirely/domain';
 
 import { manageOf } from '../../kit/eventOverview.ts';
-import { TYPE_WORDS, currencyRows } from '../events/EventsSample.ts';
+import { currencyShown } from '../editPart/partLines.ts';
+import { TYPE_WORDS } from '../events/EventsSample.ts';
 import type { PageShown } from '../overviewHome/overviewHomeRules.ts';
 import { sampleOnEvent } from '../people/PeopleSample.ts';
 import { speechIn } from '../replyBy/replyByWords.ts';
@@ -43,7 +44,6 @@ export function pageShownOf(told: Told): PageShown {
   const [dates = '', starts = ''] = whenWords({ ...event, zone }).split(' · ');
   const momentOf = (at: string) => `${dayWords(wallDay(at, zone))}, ${timeWords(at, zone)}`;
   const oneDay = wallDay(event.startsAt, zone) === wallDay(event.endsAt, zone);
-  const [currency] = currencyRows(event.currency);
   const manage = manageOf(event, eventPhase(event, new Date(told.now)), new Date(told.now));
 
   return {
@@ -61,7 +61,7 @@ export function pageShownOf(told: Told): PageShown {
       description: null,
       replyBy: replyByShown(told, locked),
       type: TYPE_WORDS[event.type],
-      currency: currency == null ? null : `${currency.name} (${currency.code})`,
+      currency: currencyShown(speechIn('en'), event.currency) || null,
       hosts: event.hosts,
       team: teamOf(told),
       guests:

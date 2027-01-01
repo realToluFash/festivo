@@ -89,7 +89,6 @@ import {
   editOf,
   hostsRow,
   instantOf,
-  readableSampleOf,
   manageOf,
   needsName,
   scheduleLocked,
@@ -306,7 +305,7 @@ function startEvent(
   if (isHostCardState(state)) return withHostCard(event, state);
   if (state === 'noteWide') return { ...event, arrivalNote: WIDE_NOTE };
 
-  return state === 'photo' ? { ...event, photo: true } : readableSampleOf(event, state);
+  return state === 'photo' ? { ...event, photo: true } : event;
 }
 
 function deleteStart(state: EventDemoState | null): DeleteStart | null {

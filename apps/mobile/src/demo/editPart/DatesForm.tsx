@@ -28,8 +28,6 @@ const ID = 'demo.editPart.dates';
 
 export interface ZoneAsked {
   value: string;
-  /** Searched for already. */
-  typed?: string | undefined;
   start: Wall;
   onPick: (zone: string) => void;
 }
@@ -67,7 +65,7 @@ export function DatesForm({
   show,
   speech,
   left = NOTHING_LEFT,
-  zoneTyped,
+  opensAt,
   replyMoves,
   ended,
   onMoment,
@@ -75,8 +73,8 @@ export function DatesForm({
   among,
 }: FormProps & {
   left?: DatesLeft | undefined;
-  /** The list of zones opens with the form, with this searched for. */
-  zoneTyped?: string | undefined;
+  /** What opens with the form. */
+  opensAt?: 'zone' | 'startTime' | undefined;
   /** Reply by is not before this start, and saving moves it. */
   replyMoves: string | null;
   ended: boolean;
@@ -136,7 +134,8 @@ export function DatesForm({
                 locale,
                 none: t(moment === 'starts' ? 'eventForm.starts' : 'eventForm.ends'),
               })
-            : timesIn(speech, draft.zone),
+            : (timesIn(speech, draft.zone) ??
+              t(moment === 'starts' ? 'eventForm.starts' : 'eventForm.ends')),
         mode,
         field: moment === 'starts' ? starts : ends,
         opensOn: opensOn(mode),
@@ -145,11 +144,10 @@ export function DatesForm({
       from,
     );
   useLinkedPress(() => pick('starts', 'date', startDate));
-  const askZone = (typed?: string) =>
+  const askZone = () =>
     onZone(
       {
         value: draft.zone,
-        typed,
         start: starts,
         onPick: (zone) => {
           const moved = settledIn({ ...draft, zone }, ['starts', 'ends'], locale);
@@ -160,7 +158,8 @@ export function DatesForm({
       zoneBox,
     );
   useEffect(() => {
-    if (zoneTyped != null) askZone(zoneTyped);
+    if (opensAt === 'zone') askZone();
+    if (opensAt === 'startTime') pick('starts', 'time', startTime);
     // Only as the form opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -220,7 +219,7 @@ export function DatesForm({
           ref={zoneBox}
           draft={draft}
           hold={hold}
-          onPress={() => askZone()}
+          onPress={askZone}
           speech={speech}
           testID={ID}
         />
@@ -243,14 +242,15 @@ export function ZoneGroup({
 }) {
   const label = speech.t('eventForm.timeZone');
   const zone = zoneShown(speech, draft);
+  const times = timesIn(speech, draft.zone);
 
   return (
     <Group>
       <LabelRow label={label} speech={speech} />
       <PickBox
         ref={ref}
-        says={`${label}, ${zone}`}
-        shown={zone}
+        says={`${label}, ${zone || speech.t('eventForm.notChosen')}`}
+        shown={zone || null}
         hint={label}
         glyph="down"
         off={hold !== 'none'}
@@ -258,7 +258,7 @@ export function ZoneGroup({
         onPress={onPress}
         testID={`${testID}.zone`}
       />
-      <HelpLine words={timesIn(speech, draft.zone)} testID={`${testID}.timesIn`} />
+      {times != null && <HelpLine words={times} testID={`${testID}.timesIn`} />}
     </Group>
   );
 }

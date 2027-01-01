@@ -739,6 +739,59 @@ describe('a venue in another time zone', () => {
   });
 });
 
+describe('the time zone and currency it names (sc-190508)', () => {
+  const box = (id: string) => at(`zone.${id}`)?.getAttribute('aria-label');
+
+  it('opens the zones on the whole list, with nothing to search it by (DR-190508-02)', () => {
+    draw('new-york-zone');
+
+    expect(at('demo.editPart.zone.search')).toBeNull();
+    expect(at('demo.editPart.zone.of.America/New_York')?.textContent).toContain(
+      'New York (UTC-04:00)',
+    );
+    expect(at('demo.editPart.zone.of.Africa/Lagos')?.textContent).toContain('Lagos (UTC+01:00)');
+  });
+
+  it('follows the start as it changes, before anything is saved', () => {
+    draw('new-york');
+    expect(box('zone')).toBe('Time zone, New York (UTC-04:00)');
+    pick('starts.date', { date: '2027-01-20' });
+
+    expect(box('zone')).toBe('Time zone, New York (UTC-05:00)');
+  });
+
+  it('asks for each where there is none, and names no city', () => {
+    draw('zone-none');
+
+    expect(box('zone')).toBe('Time zone, Not chosen');
+    expect(box('currency')).toBe('Currency, Required, Not chosen');
+    expect(says()).toContain('Choose a currency');
+    expect(says()).not.toContain('Times in');
+  });
+
+  it('shows a zone and a code with no name once each', () => {
+    draw('zone-unlisted');
+
+    expect(box('zone')).toBe('Time zone, Rio Gallegos');
+    expect(box('currency')).toBe('Currency, Required, ZWL (no longer in use)');
+    expect(says()).toContain('When Times in Rio Gallegos');
+  });
+
+  it('goes with the event it creates (DR-190508-04)', () => {
+    draw('lagos');
+    create();
+    goesThrough();
+
+    expect(made()?.event).toMatchObject({
+      name: 'Adaeze & Tunde’s wedding',
+      timeZone: 'Africa/Lagos',
+      currency: 'NGN',
+      startsAt: '2026-11-05T17:00:00.000Z',
+    });
+    expect(visitNow().justMade).toBe(true);
+  });
+});
+
 describe('from an enquiry', () => {
   it('says whose, and has a lead to change or do without', () => {
     draw('enquiry', { opener: 'enquiry' });

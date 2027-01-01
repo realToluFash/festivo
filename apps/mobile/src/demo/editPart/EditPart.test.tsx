@@ -532,9 +532,6 @@ describe('Dates', () => {
   it('takes the zone chosen in the list, over the readings already there', () => {
     draw('dates');
     press('dates.zone');
-    type('zone.search', 'zzz');
-    expect(at('zone.none')?.textContent).toContain('zzz');
-    press('zone.none.clear');
     press('zone.of.Europe/Paris');
     act(() => vi.advanceTimersByTime(50));
     expect(seen.focus).toContain(`${ID}dates.zone`);
@@ -547,13 +544,12 @@ describe('Dates', () => {
     });
   });
 
-  it('keeps the zone search in reach, and in use, over the list it changes', () => {
-    drawState('zone');
-    const field = at('zone.search');
-    expect(field?.closest('main')).toBeNull();
-    type('zone.search', 'par');
+  it('opens the zones on the whole list, with nothing to search it by (DR-190508-02)', () => {
+    drawState('zone-lagos');
 
-    expect(at('zone.search')).toBe(field);
+    expect(at('zone.search')).toBeNull();
+    expect(at('zone.of.Africa/Lagos')?.textContent).toContain('Lagos (UTC+01:00)');
+    expect(at('zone.of.Africa/Lagos')?.textContent).toContain('Nigeria');
     expect(at('zone.of.Europe/Paris')).not.toBeNull();
   });
 

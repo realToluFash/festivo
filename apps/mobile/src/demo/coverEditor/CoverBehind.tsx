@@ -50,7 +50,7 @@ export function Heading({
 }: {
   glyph: KitGlyph;
   title: string;
-  aside?: string;
+  aside?: string | null;
 }) {
   const stacked = useStacked();
 
