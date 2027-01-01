@@ -9,11 +9,14 @@ const AIMED_MS = 700;
 const CLICK_MS = 500;
 
 /** A browser's touch says where it is only among its fingers. */
-function pageYOf(event: (GestureResponderEvent | PointerEvent)['nativeEvent']): number {
-  const { pageY } = event as { pageY?: number };
-  if (pageY != null) return pageY;
+function pageOf(
+  event: (GestureResponderEvent | PointerEvent)['nativeEvent'],
+  way: 'pageX' | 'pageY',
+): number {
+  const own = (event as { pageX?: number; pageY?: number })[way];
+  if (own != null) return own;
 
-  return 'touches' in event ? (event.touches[0]?.pageY ?? 0) : 0;
+  return 'touches' in event ? (event.touches[0]?.[way] ?? 0) : 0;
 }
 
 /** Which review a press is for: the one that stood as the finger came down. A browser clicks a button that was off then. A key or a screen reader has no finger, and presses for what stands. */
@@ -32,7 +35,7 @@ export function usePressedOn(
     isNew?: boolean;
     /** Whether the finger came down where the change was. */
     moved?: (pageY: number) => boolean;
-    onFinger?: (pageY: number) => void;
+    onFinger?: (pageY: number, pageX: number) => void;
   } = {},
 ) {
   const shown = useRef({ stands, since: -Infinity });
@@ -49,10 +52,11 @@ export function usePressedOn(
 
   const down = ({ nativeEvent }: GestureResponderEvent | PointerEvent) => {
     const moved =
-      Date.now() - shown.current.since < (within ?? AIMED_MS) && inMoved(pageYOf(nativeEvent));
+      Date.now() - shown.current.since < (within ?? AIMED_MS) &&
+      inMoved(pageOf(nativeEvent, 'pageY'));
     if (moved && within == null) shown.current.since = Date.now();
     finger.current = { on: moved ? NOTHING : (shown.current.stands ?? NOTHING), up: Infinity };
-    onFinger?.(pageYOf(nativeEvent));
+    onFinger?.(pageOf(nativeEvent, 'pageY'), pageOf(nativeEvent, 'pageX'));
   };
   const up = () => {
     finger.current.up = Date.now();
