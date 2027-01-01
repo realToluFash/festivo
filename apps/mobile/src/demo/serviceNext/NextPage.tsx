@@ -9,6 +9,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { hiddenBehind } from '../layerHooks.ts';
 import { Words } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
+import { useStepsAsideForKeys } from '../underKeys.ts';
 import { useSpeech } from '../writeToGuests/WriteSpeech.tsx';
 import { AskGuests, AskHead, AskInPlace, AskIntro, askedItem } from './AskPage.tsx';
 import {
@@ -149,12 +150,15 @@ export function NextPage({ now, reading, lost, moved, acts, control, list }: Pag
   const view = viewNow(now);
   const read = reading === 'read';
   const has = partsOf(now, floor, view, acts, layout === 'portrait');
-  const undoes = read && now.undo != null;
+  const aside = useStepsAsideForKeys();
+  const undoes = read && now.undo != null && !aside;
 
   const barFoot = Math.max(insets.bottom - BAR_TOP, ABOVE_TABS);
-  const tabs = phone
-    ? tabBarFoot(insets.bottom) + PHONE_TAB_BAR
-    : BAR_TOP + PHONE_TAB_BAR + barFoot;
+  const tabs = aside
+    ? 0
+    : phone
+      ? tabBarFoot(insets.bottom) + PHONE_TAB_BAR
+      : BAR_TOP + PHONE_TAB_BAR + barFoot;
   const undoAt = tabs + ABOVE_TABS;
   const without = tabs + (phone ? ABOVE_LINE : 0);
   const end = undoes ? Math.max(without, undoAt + line.tall + ABOVE_LINE) : without;
@@ -217,7 +221,7 @@ export function NextPage({ now, reading, lost, moved, acts, control, list }: Pag
       />
     </PressZone>
   );
-  const bar = phone ? (
+  const bar = aside ? null : phone ? (
     <ServiceTabBar
       phone
       onTab={acts.elsewhere}

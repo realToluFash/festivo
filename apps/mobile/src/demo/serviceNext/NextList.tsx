@@ -2,6 +2,7 @@ import {
   type ReactNode,
   type Ref,
   createContext,
+  useCallback,
   useContext,
   useImperativeHandle,
   useLayoutEffect,
@@ -22,6 +23,8 @@ import {
   type ViewStyle,
 } from 'react-native';
 
+import { bringIntoView } from '../../components/intoView.ts';
+import { useWindowOrigin } from '../../components/Screen.tsx';
 import { useScreenReaderOn } from '../../components/screenReaderFocus.ts';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { type Sight, sightOf } from './nextEdges.ts';
@@ -61,7 +64,13 @@ interface Moving extends Pick<ReturnType<typeof watched>, 'at' | 'watch'> {
   by: (down: number) => void;
   /** How far down the whole list something in it is, or null before it is there. */
   topOf: (node: ViewInstance | null) => number | null;
+  into: (node: ViewInstance | null, sight: { covered: number; aboveKeys: boolean }) => void;
 }
+
+const Shows = createContext<(node: ViewInstance | null) => void>(() => undefined);
+
+/** Brings a form in a card into view over the keys, under the lines that stay at the edge. */
+export const useShowsOverKeys = () => useContext(Shows);
 
 const List = createContext<Moving | null>(null);
 
@@ -85,6 +94,7 @@ export function NextList({
   const scroll = useRef<ScrollViewInstance>(null);
   const [y] = useState(() => new Animated.Value(from));
   const [moving] = useState(() => watched(from));
+  const origin = useWindowOrigin();
   const list = useMemo<Moving>(
     () => ({
       y,
@@ -101,8 +111,20 @@ export function NextList({
           ? null
           : node.getBoundingClientRect().top - all.getBoundingClientRect().top;
       },
+      into: (node, { covered, aboveKeys }) =>
+        bringIntoView(
+          {
+            ref: scroll,
+            offset: { current: moving.at().offset },
+            origin: { current: origin },
+            topInset: covered,
+          },
+          node,
+          false,
+          { aboveKeys },
+        ),
     }),
-    [y, moving],
+    [y, moving, origin],
   );
   useImperativeHandle(
     ref,
@@ -134,6 +156,7 @@ export function NextList({
         onScroll={onScroll}
         scrollEventThrottle={16}
         keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
         onLayout={({ nativeEvent }) => moving.told({ tall: nativeEvent.layout.height })}
         testID={testID}
       >
@@ -190,6 +213,7 @@ export function KeptCard({
   const list = useContext(List);
   const reader = useScreenReaderOn();
   const own = useRef<ViewInstance>(null);
+  const buttons = useRef<ViewInstance>(null);
   const [card, setCard] = useState({ top: 0, tall: 0 });
   const [lines, setLines] = useState(0);
   const [row, setRow] = useState({ top: 0, tall: 0 });
@@ -224,17 +248,15 @@ export function KeptCard({
         })
       : 0;
   const shows = reader || sight === 'whole';
+  const covered = keeps ? lines + KEPT_GAP : 0;
   // A key goes on to buttons that are not in view: the list brings them there whole.
   const reached = () => {
-    if (list == null || shows) return;
-    const from = card.top + lines + row.top;
-    const { offset, tall } = list.at();
-    list.by(
-      from + row.tall > offset + tall
-        ? from + row.tall + KEPT_GAP - (offset + tall)
-        : card.top - KEPT_GAP - offset,
-    );
+    if (!shows) list?.into(buttons.current, { covered, aboveKeys: false });
   };
+  const showsForm = useCallback(
+    (node: ViewInstance | null) => list?.into(node, { covered, aboveKeys: true }),
+    [list, covered],
+  );
 
   return (
     <View
@@ -259,9 +281,10 @@ export function KeptCard({
         <View style={styles.lines}>{head}</View>
       </Animated.View>
       <View style={styles.rest}>
-        {children}
+        <Shows.Provider value={showsForm}>{children}</Shows.Provider>
         {decisions != null && (
           <View
+            ref={buttons}
             style={!shows && styles.gone}
             collapsable={false}
             pointerEvents={shows ? 'auto' : 'none'}

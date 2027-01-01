@@ -8,9 +8,11 @@ import {
   DECLINE_REASON_MAX,
   PLATES_PER_TRIP,
 } from '@soirely/domain';
-import { type ReactNode, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { StyleSheet, View, type ViewInstance } from 'react-native';
 
+import { SETTLED_MS } from '../../components/intoView.ts';
+import { useKeysUp } from '../../components/keyboardWatch.ts';
 import { askTitle } from '../../kit/askWords.ts';
 import { heldRunOutLine } from '../../kit/runOutWords.ts';
 import { tokens } from '../../theme/tokens.ts';
@@ -20,7 +22,7 @@ import { Chevron, Mark, Words, useMarkSize, useStacked } from '../overviewStages
 import { Pressable } from '../pressedRow.tsx';
 import { Wording } from '../WholeLine.tsx';
 import { useSpeech } from '../writeToGuests/WriteSpeech.tsx';
-import { KeptCard } from './NextList.tsx';
+import { KeptCard, useShowsOverKeys } from './NextList.tsx';
 import {
   Card,
   CardHead,
@@ -716,9 +718,18 @@ function DeclineForm({
   const stacked = useStacked();
   const [came] = useState(declining.reason);
   const label = t('service.floor.requests.reason');
+  const form = useRef<ViewInstance>(null);
+  const shows = useShowsOverKeys();
+  const keys = useKeysUp();
+  useEffect(() => {
+    if (!keys) return;
+    const up = setTimeout(() => shows(form.current), SETTLED_MS);
+
+    return () => clearTimeout(up);
+  }, [keys, shows]);
 
   return (
-    <View style={styles.form}>
+    <View ref={form} collapsable={false} style={styles.form}>
       <View style={styles.field}>
         <Words size={15} weight="semibold">
           {label}
