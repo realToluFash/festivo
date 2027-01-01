@@ -170,7 +170,7 @@ export function OverviewHomeScreen({ state, menu }: { state: OverviewState; menu
               testID: 'demo.overviewHome.edit',
             },
             {
-              glyph: 'link',
+              glyph: 'share',
               label: 'Share',
               onPress: open('menu-share'),
               testID: 'demo.overviewHome.share',
