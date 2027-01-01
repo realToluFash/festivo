@@ -161,15 +161,14 @@ export function ToldNotice({ now, floor }: { now: Now; floor: FloorRead }) {
   const table = tableName(floor, told.table);
 
   return (
-    <View ref={landing} collapsable={false}>
-      <NoticeCard
-        look="ruby"
-        title={speech.t('service.next.requestSeat', { table, seat: told.seat })}
-        aloud={storyWords(speech).seatSaid(table, String(told.seat))}
-        line={gets(speech, told)}
-        testID="next.told"
-      />
-    </View>
+    <NoticeCard
+      look="ruby"
+      title={speech.t('service.next.requestSeat', { table, seat: told.seat })}
+      aloud={storyWords(speech).seatSaid(table, String(told.seat))}
+      line={gets(speech, told)}
+      place={landing}
+      testID="next.told"
+    />
   );
 }
 

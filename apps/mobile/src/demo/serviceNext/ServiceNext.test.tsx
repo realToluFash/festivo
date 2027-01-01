@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { scrollTo } from '../laidOutForTests.tsx';
-import { LAYOUTS, pageForTests } from '../serviceForTests.tsx';
+import { LAYOUTS, on, pageForTests } from '../serviceForTests.tsx';
 import { WEDDING } from './nextEvening.ts';
 import { KEPT_GAP } from './NextList.tsx';
 import type { StateKey } from './nextStates.ts';
@@ -77,3 +77,37 @@ it.each(['phone', 'portrait'] as const)(
     expect(topOf('next.told') - topOf('next.list')).toBeCloseTo(KEPT_GAP);
   },
 );
+
+describe.each(LAYOUTS)('an answer after the floor lead’s choice, %s', (layout) => {
+  const late = (state: StateKey, answer: string) => {
+    draw(<ServiceNextDemo state={state} language="en" />, layout);
+    if (state === 'ask-alone') press('next.demo.turn');
+    wait(1000);
+    Object.assign(on, { said: [], focus: [] });
+    press(answer);
+  };
+
+  it('is heard once, at the refusal, and moves no other guest', () => {
+    draw(<ServiceNextDemo state="ask-alone" language="en" />, layout);
+    const before = topOf('next.asked.remi');
+    end();
+    begin();
+    late('ask-alone', 'next.answer.kunle.curry');
+
+    expect(on).toMatchObject({ said: [], focus: ['Kunle Balogun: now Jollof rice.'] });
+    expect(topOf('next.asked.remi')).toBe(before);
+  });
+
+  it('is told once over Next for the last guest, and opens no other question by itself', () => {
+    late('last-answer-another', 'next.answer.remi.without');
+
+    expect(on.said).toEqual([]);
+    expect(on.focus).toEqual(['Table 11, seat 5. Remi Balogun: now Jollof rice.']);
+    there('next.told');
+    expect(find('next.asked.femi')).toBeNull();
+    wait(1000);
+    press('next.ask');
+    there('next.asked.femi');
+    expect(find('next.told')).toBeNull();
+  });
+});

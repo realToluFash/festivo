@@ -314,6 +314,7 @@ export function NoticeCard({
   alike = false,
   fix = null,
   beside = false,
+  place,
   children,
   testID,
 }: {
@@ -328,6 +329,8 @@ export function NoticeCard({
   fix?: { label: string; onPress: Press; off?: boolean; testID: string } | null;
   /** The button beside the words, or under them where a language leaves them too little room. */
   beside?: boolean;
+  /** Its words, for a screen reader to be sent to. */
+  place?: Ref<ViewInstance>;
   children?: ReactNode;
   testID: string;
 }) {
@@ -383,6 +386,7 @@ export function NoticeCard({
         onLayout={({ nativeEvent }) => setWide(nativeEvent.layout.width)}
       >
         <View
+          ref={place}
           accessible
           accessibilityLabel={said([aloud, line])}
           style={[

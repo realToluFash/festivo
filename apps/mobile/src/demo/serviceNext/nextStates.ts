@@ -235,6 +235,10 @@ const STATES = {
         answer(now, 'kunle', 'curry'),
       ),
     ),
+  'lead-chose-without': () =>
+    gone(
+      play(away('20:16'), askNow, leadChose('kunle', null), (now) => answer(now, 'kunle', 'curry')),
+    ),
   'last-answer': () =>
     gone(
       play(
@@ -254,6 +258,16 @@ const STATES = {
         (now) => answer(now, 'eleven-six', 'curry'),
         leadChose('remi', 'jollof'),
         (now) => answer(now, 'remi', null),
+      ),
+    ),
+  'last-answer-another': () =>
+    gone(
+      play(
+        away('20:16', tonight({ asksTwelve: true })),
+        askNow,
+        (now) => answer(now, 'kunle', 'jollof'),
+        (now) => answer(now, 'eleven-six', 'curry'),
+        leadChose('remi', 'jollof'),
       ),
     ),
   'run-out': () => gone(ranOut('20:16')),
