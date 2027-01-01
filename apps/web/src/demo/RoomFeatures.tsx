@@ -237,6 +237,7 @@ export function FeatureLayer({
   const units = ui.units;
 
   function down(event: ReactPointerEvent<SVGElement>, feature: Feature, mode: Drag['mode']): void {
+    if (ui.placing != null) return;
     event.stopPropagation();
     if (event.button !== 0) return;
     set((now) => (now.rf.chosen === feature.id ? now : chooseFeature(now, feature.id)));

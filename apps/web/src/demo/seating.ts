@@ -1015,7 +1015,15 @@ function ringOf(ring: number): Point[] {
   return tries;
 }
 
-export function nearestFree(item: Item, items: readonly Item[], room: Room, from: Point): Point {
+const toTen = (value: number): number => Math.round(value / 10) * 10;
+
+export function nearestFree(
+  item: Item,
+  items: readonly Item[],
+  room: Room,
+  from: Point,
+  settle: (value: number) => number = toTen,
+): Point {
   const others = items.filter((other) => other.id !== item.id);
   const spaces = others.map((other) => placingBox(other));
   const bodies = others.map((other) => bounds(other));
@@ -1037,8 +1045,8 @@ export function nearestFree(item: Item, items: readonly Item[], room: Room, from
   for (let ring = 0; ring <= last; ring += 1) {
     if (free != null && ring > freeRing + CLEAR_REACH) return free;
     for (const [dx, dy] of ringOf(ring)) {
-      const x = Math.round((from[0] + dx) / 10) * 10;
-      const y = Math.round((from[1] + dy) / 10) * 10;
+      const x = settle(from[0] + dx);
+      const y = settle(from[1] + dy);
       const at = shifted(body, x, y);
 
       if (at.x0 < -0.5 || at.y0 < -0.5 || at.x1 > room.w + 0.5 || at.y1 > room.l + 0.5) continue;
@@ -1573,6 +1581,21 @@ export function newItem(kind: Kind, items: readonly Item[], at: Point): Item {
 
 export function emptyChairs(count: number): Chair[] {
   return Array.from({ length: count }, () => ({ state: 'empty' }));
+}
+
+/** Where a click at a point puts a new item, which is also where its preview shows. */
+export function landing(
+  kind: Kind,
+  plan: { items: readonly Item[]; room: Room },
+  at: Point,
+  units: Units,
+  snap: boolean,
+): Item {
+  const draft = newItem(kind, plan.items, at);
+  const settle = (value: number) => snapTo(value, units, snap);
+  const [x, y] = nearestFree(draft, plan.items, plan.room, [settle(at[0]), settle(at[1])], settle);
+
+  return { ...draft, x, y };
 }
 
 /** sc-4000's squeeze: below 55 cm a chair, never on a cocktail table. */

@@ -1193,6 +1193,8 @@ export function RoomDrawing({
   under = null,
   banner = null,
   onFloor,
+  onFloorMove,
+  onFloorLeave,
   onFloorMouse,
 }: {
   under?: ReactNode;
@@ -1217,6 +1219,8 @@ export function RoomDrawing({
   cover?: Box | null;
   tools?: readonly Box[];
   onFloor?: (event: PointerEvent<SVGSVGElement>) => void;
+  onFloorMove?: (event: PointerEvent<SVGSVGElement>) => void;
+  onFloorLeave?: () => void;
   onFloorMouse?: (event: MouseEvent<SVGSVGElement>) => void;
 }) {
   useFontsArrived();
@@ -1296,6 +1300,8 @@ export function RoomDrawing({
         length: lengthOf(room.l, units),
       })}
       onPointerDown={onFloor}
+      onPointerMove={onFloorMove}
+      onPointerLeave={onFloorLeave}
       onMouseDown={onFloorMouse}
     >
       <rect className="st-floor" x={f(ox)} y={f(oy)} width={f(rw)} height={f(rl)} />

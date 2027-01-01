@@ -62,6 +62,7 @@ import {
   lengthOf,
   listed,
   many,
+  landing,
   nearestFree,
   planFitOf,
   newItem,
@@ -591,8 +592,8 @@ function Seating({
   const [focusId, setFocusId] = useState<string | null>(null);
   const keyed = useRef<string | null>(null);
   const [keyboard, setKeyboard] = useState(first.focus?.startsWith('item:') === true);
-  const [placingAt, setPlacingAt] = useState<Point | null>(
-    first.ghost != null && first.placing != null ? [first.ghost.x, first.ghost.y] : null,
+  const [placingAt, setPlacingAt] = useState<{ cm: Point } | { px: Point } | null>(
+    first.ghost != null && first.placing != null ? { cm: [first.ghost.x, first.ghost.y] } : null,
   );
   const ui$ = useRef(ui);
 
@@ -1324,12 +1325,8 @@ function Seating({
   function place(at: Point): void {
     set((now) => {
       if (now.placing == null || now.plan.room == null) return now;
-      const draft = newItem(now.placing.kind, now.plan.items, at);
-      const [x, y] = nearestFree(draft, now.plan.items, now.plan.room, [
-        snapTo(at[0], now.units, now.snap),
-        snapTo(at[1], now.units, now.snap),
-      ]);
-      const item = { ...draft, x, y };
+      const { items, room } = now.plan;
+      const item = landing(now.placing.kind, { items, room }, at, now.units, now.snap);
 
       return logged(
         now,
@@ -1346,10 +1343,11 @@ function Seating({
         YOU.name,
       );
     });
-    if (!ui.placing?.another) setPlacingAt(null);
+    setPlacingAt(null);
   }
 
   function placeAtCentre(): void {
+    setPlacingAt(null);
     set((now) => {
       if (now.placing == null || now.plan.room == null) return now;
       const centre: Point = [now.plan.room.w / 2, now.plan.room.l / 2];
@@ -1374,6 +1372,7 @@ function Seating({
   }
 
   function startPlacing(kind: Kind): void {
+    setPlacingAt(null);
     set((now) => ({
       ...now,
       menu: false,
@@ -1452,6 +1451,13 @@ function Seating({
     press.current = { kind: 'resize', id, handle, item, moved: false, pointer: event.pointerId };
   }
 
+  function onFloorMove(event: ReactPointerEvent<SVGSVGElement>): void {
+    const box = canvas.current?.getBoundingClientRect();
+
+    if (ui.placing == null || box == null) return;
+    setPlacingAt({ px: [event.clientX - box.left, event.clientY - box.top] });
+  }
+
   function onFloor(event: ReactPointerEvent<SVGSVGElement>): void {
     if (event.button !== 0) return;
     if (ui.placing != null) {
@@ -1508,15 +1514,6 @@ function Seating({
     const move = (event: PointerEvent) => {
       const now = press.current;
 
-      if (ui$.current.placing != null && canvas.current != null) {
-        const at = toCmLive(event.clientX, event.clientY);
-
-        if (at != null)
-          setPlacingAt([
-            snapTo(at[0], ui$.current.units, ui$.current.snap),
-            snapTo(at[1], ui$.current.units, ui$.current.snap),
-          ]);
-      }
       if (now == null || now.pointer !== event.pointerId) return;
       if (now.kind === 'drag') {
         const dx = event.clientX - now.from[0];
@@ -2260,10 +2257,17 @@ function Seating({
         : (ui.chosen[0] ?? ui.chair?.id ?? ui.pop?.table ?? (detail === 'near' ? '' : null)),
   };
   const drawn = ui.ghost != null && ui.placing == null ? [...items, ui.ghost] : items;
-  const placingGhost =
-    ui.placing != null && placingAt != null
-      ? { ...newItem(ui.placing.kind, items, placingAt), id: 'placing' }
-      : null;
+  let placingGhost: Item | null = null;
+
+  if (ui.placing != null && placingAt != null && room != null) {
+    const at: Point =
+      'cm' in placingAt ? placingAt.cm : [(placingAt.px[0] - ox) / s, (placingAt.px[1] - oy) / s];
+
+    placingGhost = {
+      ...landing(ui.placing.kind, { items: ui.plan.items, room }, at, ui.units, ui.snap),
+      id: 'placing',
+    };
+  }
   const zoomUp = !ui.readOnly && (ui.zoomStep || crowded);
   const atSmallest = s <= SMALLEST_SCALE + 1e-9;
   const atLargest = s >= LARGEST_SCALE - 1e-9;
@@ -2497,6 +2501,8 @@ function Seating({
                   </>
                 }
                 onFloor={onFloor}
+                onFloorMove={onFloorMove}
+                onFloorLeave={() => setPlacingAt(null)}
                 onFloorMouse={(event) => {
                   if (spaceHeld.current) event.preventDefault();
                 }}
