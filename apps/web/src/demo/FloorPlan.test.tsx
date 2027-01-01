@@ -100,9 +100,9 @@ describe('the floor-plan action (sc-3996)', () => {
     press('Send the floor plan');
     for (let step = 0; step < 5; step += 1) pass(400);
 
-    expect(within(panel()).getByRole('alert').textContent).toContain(
-      'It needs 13 credits and 4 are left. Nothing was charged.',
-    );
+    const refusal = within(panel()).getByRole('alert').textContent;
+    expect(refusal).toContain('Not enough credits for a floor plan');
+    expect(refusal).toContain('It needs 13 credits and 4 are left. Nothing was charged.');
     expect(panel().textContent).toContain('A draft costs 13 credits · 4 credits left');
     expect(button('Add credits')).toBeTruthy();
     expect(noButton('Try again')).toBeNull();
