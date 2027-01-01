@@ -94,6 +94,7 @@ import {
   checkOf,
   dayWords,
   draftTitle,
+  pendingScheduleOf,
   followsUp,
   bookOf,
   matchesNobody,
@@ -122,6 +123,7 @@ import { unconfirmedShown } from './Unconfirmed.ts';
 import { sendUnsure } from './UnsureSend.ts';
 import { useUnsureSend } from './useUnsureSend.ts';
 import { scheduleWaits } from './UnsureSchedule.ts';
+import { bringIntoView as bringRowIntoView } from '../../components/intoView.ts';
 import { FilterPicker, MatchPicker, TopToast, WhenItGoes } from './MessagesOverlays.tsx';
 import { AudiencePicker } from './AudiencePicker.tsx';
 import { LIST_VIEW, refusalOf as toRefusalOf } from './ToAudience.ts';
@@ -185,6 +187,8 @@ import { AW, type AutoState, type AutoStateName, seed as autoSeed } from './Auto
 const ASK_AFTER_MS = 800;
 
 const MENU_AFTER_MS = 300;
+/** Once the composer over the phone's list has its height. */
+const REVEAL_MS = 50;
 
 const LANDS_AFTER_MS = 4000;
 
@@ -1356,7 +1360,14 @@ export function MessagesScreen({
         ) : phonePage === false ? (
           <View style={styles.fill}>
             {m.open == null && <WindowWide side={0}>{band}</WindowWide>}
-            <PhoneList list={list} onNew={onNew} closed={closed} readOnly={reading} />
+            <PhoneList
+              list={list}
+              onNew={onNew}
+              closed={closed}
+              readOnly={reading}
+              open={m.open}
+              pending={() => refs.current[`row.${pendingScheduleOf(m) ?? ''}`] ?? null}
+            />
           </View>
         ) : (
           phonePage
@@ -1521,25 +1532,51 @@ function PhoneList({
   onNew,
   closed,
   readOnly,
+  open,
+  pending,
 }: {
   list: ReactNode;
   onNew: (picking: boolean) => void;
   closed: string | null;
   readOnly: boolean;
+  open: Open;
+  /** The row of a Schedule not yet confirmed, brought above the composer as the host comes back to the list (sc-219202). */
+  pending: () => ViewInstance | null;
 }) {
   const insets = useSafeAreaInsets();
   const foot = Math.max(insets.bottom - tokens.spaceXxs, tokens.spaceLg);
   const pinned = foot + PHONE_TAB_BAR + tokens.spaceXl;
   const [composer, setComposer] = useState(116);
+  const scroll = useRef<ScrollViewInstance>(null);
+  const offset = useRef(0);
+  const before = useRef<Open>(null);
+  const covered = pinned + composer;
+  const reveal = useEffectEvent(() =>
+    bringRowIntoView(
+      { ref: scroll, offset, origin: { current: 0 }, bottomInset: covered },
+      pending(),
+      false,
+    ),
+  );
+  useEffect(() => {
+    const from = before.current;
+    before.current = open;
+    if (open != null || (from != null && from.kind !== 'draft')) return undefined;
+    const timer = setTimeout(reveal, REVEAL_MS);
+
+    return () => clearTimeout(timer);
+  }, [open]);
 
   return (
     <View style={styles.fill}>
       <ScrollView
+        ref={scroll}
+        onScroll={(event) => {
+          offset.current = event.nativeEvent.contentOffset.y;
+        }}
+        scrollEventThrottle={16}
         style={styles.fill}
-        contentContainerStyle={[
-          styles.phoneList,
-          { paddingBottom: pinned + composer + tokens.space3xl },
-        ]}
+        contentContainerStyle={[styles.phoneList, { paddingBottom: covered + tokens.space3xl }]}
         showsVerticalScrollIndicator={false}
       >
         {list}
@@ -1953,13 +1990,13 @@ function PaneConversation({
   const held = useHeldStream(stream, toEnd, pageView);
   const { draft } = talk.m;
   const notSent = draft?.going === 'refused' || draft?.going === 'offline' ? draft.going : null;
-  const sendWaiting = draft != null && sendWaits(draft) ? 'waiting' : null;
+  const waiting = draft != null && (sendWaits(draft) || scheduleWaits(draft)) ? 'waiting' : null;
   const { subjectRef } = talk;
   const subjectFocused = useCallback(() => subjectRef.current?.isFocused() === true, [subjectRef]);
   const checkPage = useCheckPage(
     page,
     { checking, on: onePage },
-    draft?.unsure != null ? 'unsure' : (notSent ?? sendWaiting),
+    draft?.unsure != null ? 'unsure' : (notSent ?? waiting),
     subjectFocused,
   );
   const { settle: settleHeld } = held;

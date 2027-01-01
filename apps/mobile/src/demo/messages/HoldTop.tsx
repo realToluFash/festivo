@@ -11,6 +11,7 @@ import {
 import { type LayoutChangeEvent, type ScrollViewInstance, StyleSheet, View } from 'react-native';
 
 import { type HeldBox, useMovedOnceMounted } from '../../components/messages/useCheckPage.ts';
+import type { CheckFoot } from './checkFoot.ts';
 import { heldAt } from './heldAt.ts';
 
 /** Set by the phone's conversation and the tablet's pane: where a block that must open whole sits in its stream. */
@@ -20,13 +21,19 @@ export const HoldTop = createContext<((y: number | null) => void) | null>(null);
 export const HoldBox = createContext<((box: HeldBox | null) => void) | null>(null);
 
 /** A block the stream scrolls to from its top, not past it, when it is taller than the screen; `atFoot` shows its end instead, where Send's outcome is (sc-203546). */
-export function Held({ children, atFoot = false }: { children: ReactNode; atFoot?: boolean }) {
+export function Held({
+  children,
+  atFoot = null,
+}: {
+  children: ReactNode;
+  atFoot?: CheckFoot | null;
+}) {
   const hold = useContext(HoldTop);
   const holdBox = useContext(HoldBox);
   const at = useRef<HeldBox | null>(null);
 
   useLayoutEffect(() => {
-    if (atFoot) hold?.(null);
+    if (atFoot != null) hold?.(null);
   }, [atFoot, hold]);
 
   useLayoutEffect(() => {
@@ -42,7 +49,7 @@ export function Held({ children, atFoot = false }: { children: ReactNode; atFoot
       onLayout={(event) => {
         const { y, height } = event.nativeEvent.layout;
         at.current = { top: y, foot: y + height };
-        hold?.(atFoot ? null : y);
+        hold?.(atFoot == null ? y : null);
         holdBox?.(at.current);
       }}
     >

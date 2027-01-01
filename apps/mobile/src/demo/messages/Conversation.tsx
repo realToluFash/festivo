@@ -43,7 +43,6 @@ import {
   ANSWER_SECONDS,
   answeredOf,
   heldAtCheck,
-  sendWaits,
   bubbleHeld,
   channelsWords,
   checkLine,
@@ -114,6 +113,7 @@ import { previewOf, previewOffOf } from './PreviewModel.ts';
 import { RefusedSave } from './RefusedSave.tsx';
 import { STW, caughtWholeLines, refusalOf } from './SoirelyStop.ts';
 import { StopNotice, StopRefusalLine } from './SoirelyStopParts.tsx';
+import { checkFootOf } from './checkFoot.ts';
 import { SW, pausedWaits, sayNobody, scheduledEnd } from './ScheduledSave.ts';
 import { cannotTextNote } from './CannotText.ts';
 import { CTW } from './CannotTextWords.ts';
@@ -1059,14 +1059,7 @@ function ownParts(talk: Talk, followUp: string): Own {
       stream: (
         <>
           {earlier}
-          <Held
-            atFoot={
-              draft.unsure != null ||
-              sendWaits(draft) ||
-              draft.going === 'refused' ||
-              (draft.going === 'offline' && draft.chosen != null)
-            }
-          >
+          <Held atFoot={checkFootOf(draft)}>
             <CheckCard
               draft={draft}
               locale={talk.locale}

@@ -282,8 +282,8 @@ describe('the pane uses it', () => {
 
   it.each([
     'const onePage = checkScrollsWhole(talk.columns, checking, fontScale);',
-    "const sendWaiting = draft != null && sendWaits(draft) ? 'waiting' : null;",
-    "const checkPage = useCheckPage( page, { checking, on: onePage }, draft?.unsure != null ? 'unsure' : (notSent ?? sendWaiting), subjectFocused, );",
+    "const waiting = draft != null && (sendWaits(draft) || scheduleWaits(draft)) ? 'waiting' : null;",
+    "const checkPage = useCheckPage( page, { checking, on: onePage }, draft?.unsure != null ? 'unsure' : (notSent ?? waiting), subjectFocused, );",
     '(onePage ? stream : page).current?.scrollTo({ y: 0, animated: false }); if (!onePage) settleHeld();',
     'onScrollBeginDrag={onePage ? checkPage.keep : undefined} onLayout={checkPage.onLayout} onContentSizeChange={checkPage.onContentSizeChange}',
     'checkPage.onStream(event);',

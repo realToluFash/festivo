@@ -263,6 +263,7 @@ import {
   type ScheduleGoes,
   UNSURE_SCHEDULE_STATES,
   type UnsureScheduleState,
+  chosenShown,
   isUnsureScheduleState,
   scheduleLookTicked,
   scheduleLost,
@@ -3392,6 +3393,11 @@ export function ownThreads(m: Messages): Own[] {
   );
 }
 
+/** The row of a Schedule that Soirely has not confirmed (sc-219202). */
+export function pendingScheduleOf(m: Messages): string | null {
+  return ownThreads(m).find((own) => chosenShown(own.draft) != null)?.id ?? null;
+}
+
 export function sameOpen(m: Messages, id: RowId): boolean {
   const open = m.open;
   if (open == null) return false;
@@ -3988,7 +3994,9 @@ export function draftTitle(draft: Draft, thread: Thread | null = null): string {
   const first = thread?.earlier[0];
   if (first != null) return messageName(first);
 
-  return writing(draft) && draft.at == null ? W.newMessage : messageName(draft);
+  const asking = writing(draft) && draft.at == null && chosenShown(draft) == null;
+
+  return asking ? W.newMessage : messageName(draft);
 }
 
 function wallDate(date: string, locale: string, options: Intl.DateTimeFormatOptions): string {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { sendWithout } from './CheckWaits.ts';
+import { checkFootOf } from './checkFoot.ts';
 import { MESSAGES_BOARDS } from './MessagesBoards.ts';
 import {
   ANSWER_SECONDS,
@@ -8,8 +9,10 @@ import {
   type Draft,
   type Messages,
   draftLine,
+  draftTitle,
   laterRefused,
   ownThreads,
+  pendingScheduleOf,
   reduce,
   reopenedApp,
   startOf,
@@ -174,6 +177,37 @@ describe('a New message whose answer to Schedule is lost (sc-219202)', () => {
       const row = reduce(list, { type: 'openThread', id: 'new-1' });
       expect(draftOf(row)).toMatchObject({ ...KEPT, unsure: { at: SCHEDULE_AT } });
     }
+  });
+
+  it('names the pending message by its subject, apart from another being written', () => {
+    const waiting = reduce(scheduled(opens('scheduleUnsure')), { type: 'when', open: false });
+    expect(draftTitle(draftOf(waiting))).toBe(SUBJECT);
+    expect(pendingScheduleOf(waiting)).toBe(waiting.thread?.id);
+
+    const two = run(
+      opens('scheduleUnsureStill'),
+      { type: 'newMessage', latestWaiting: true },
+      { type: 'subject', text: 'Shuttle times' },
+      { type: 'body', text: 'The last shuttle leaves at 23:30.' },
+      { type: 'back' },
+    );
+    const titles = ownThreads(two).map((own) => draftTitle(own.draft, own.thread));
+    expect(titles.slice(0, 2)).toEqual(['New message', SUBJECT]);
+    const original = reduce(two, { type: 'openThread', id: pendingScheduleOf(two) ?? '' });
+    expect(draftOf(original)).toMatchObject({ ...KEPT, unsure: { at: SCHEDULE_AT } });
+
+    const refused = checked(opens('scheduleUnsureRefused'));
+    expect(pendingScheduleOf(refused)).toBeNull();
+    expect(draftTitle(draftOf(refused))).toBe('New message');
+  });
+
+  it('holds the check at its foot from the press of Schedule to its answer', () => {
+    const waiting = scheduled(opens('scheduleUnsure'));
+    expect(checkFootOf(draftOf(opens('scheduleUnsure')))).toBeNull();
+    expect(checkFootOf(draftOf(waiting))).toBe('waiting');
+    expect(checkFootOf(draftOf(ticks(waiting, ANSWER_SECONDS)))).toBe('unsure');
+    expect(checkFootOf(draftOf(checked(opens('scheduleUnsureRefused'))))).toBe('notSent');
+    expect(checkFootOf(draftOf(scheduled(opens('scheduleOffline'))))).toBe('notSent');
   });
 
   it('leaves New free for another message', () => {
