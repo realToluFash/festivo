@@ -1,0 +1,18 @@
+# sc-154140: on the door code's event step, open the country code, search Nigeria and choose it. Screenshot: country.
+appId: host.exp.Exponent
+---
+- runFlow:
+    when:
+      visible:
+        id: 'redeem.event.country'
+    commands:
+      - tapOn:
+          id: 'redeem.event.country'
+- tapOn: 'Search countries'
+- inputText: 'Nigeria'
+- waitForAnimationToEnd:
+    timeout: 2000
+- tapOn: '\+234 Nigeria'
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: country

@@ -1,0 +1,7 @@
+# sc-164526: demo-recordHouseholdRefused on a tablet on its side (wraps qa7-sc164526-demo-recordHouseholdRefused).
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- waitForAnimationToEnd
+- runFlow: qa7-sc164526-demo-recordHouseholdRefused.yaml
+- setOrientation: PORTRAIT

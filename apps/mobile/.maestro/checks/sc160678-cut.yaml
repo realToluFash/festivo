@@ -1,0 +1,70 @@
+# sc-160678: the stream is cut mid-answer; Try again is refused offline and works once the API is back, then Stop; needs ${EV}, an event whose Guests has the assistant, and the scripted assistant (`!long`, `!slow-primary`).
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- runFlow: _sc160678-fresh.yaml
+- tapOn:
+    id: assistant.input
+- inputText: '!long'
+- tapOn:
+    id: assistant.ask
+- extendedWaitUntil:
+    visible:
+      id: assistant.writing
+    timeout: 8000
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=paused
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=stopped
+- extendedWaitUntil:
+    visible:
+      id: assistant.cutOff
+    timeout: 30000
+- assertVisible:
+    id: assistant.cutOff.tryAgain
+- assertVisible:
+    text: '{{t:assistant.cutOff}}'
+- assertVisible:
+    id: assistant.ask
+- takeScreenshot: cut-text
+- tapOn:
+    id: assistant.cutOff.tryAgain
+- assertVisible:
+    id: assistant.cutOff
+- takeScreenshot: cut-offline-tapped
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=up
+- extendedWaitUntil:
+    visible:
+      id: assistant.cutOff.tryAgain
+      enabled: true
+    timeout: 60000
+- takeScreenshot: cut-online
+- tapOn:
+    id: assistant.cutOff.tryAgain
+- extendedWaitUntil:
+    visible:
+      id: assistant.writing
+    timeout: 15000
+- assertNotVisible:
+    id: assistant.cutOff.tryAgain
+- takeScreenshot: cut-retry-writing
+- tapOn:
+    id: assistant.stop
+- extendedWaitUntil:
+    visible:
+      id: assistant.stopped
+    timeout: 5000
+- assertNotVisible:
+    id: assistant.cutOff.tryAgain
+- takeScreenshot: cut-retry-stopped

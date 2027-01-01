@@ -1,0 +1,35 @@
+# sc-110934: event ${B} opened by a link over floor-service on ${A}; ‹ reads that screen's title (.*Service in English, .*Servicio in es) and goes back to it as left.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${A}/floor
+- extendedWaitUntil:
+    visible:
+      id: 'floor.list'
+    timeout: 30000
+- tapOn:
+    id: service.tab.service
+- waitForAnimationToEnd
+- assertVisible:
+    id: service.tab.service
+    selected: true
+- takeScreenshot: floor-service-under
+- openLink: ${METRO_URL}/--/events/${B}
+- extendedWaitUntil:
+    visible:
+      id: frame.back
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: floor-service-over
+- assertVisible:
+    id: frame.back
+    text: '.*(Service|Servicio)'
+- tapOn:
+    id: frame.back
+- extendedWaitUntil:
+    visible:
+      id: 'service.tab.service'
+      selected: true
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: floor-service-back

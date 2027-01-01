@@ -1,0 +1,13 @@
+# sc-30692: the app demo's changes_due row in Needs you on the Overview, for the side-by-side pair. The demo has no All dates screen for this event. Needs ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?state=changes_due
+- extendedWaitUntil:
+    visible: 'Needs you.*'
+    timeout: 30000
+- scrollUntilVisible:
+    element: 'Give the changes to the kitchen.*'
+    timeout: 20000
+    centerElement: true
+- waitForAnimationToEnd
+- takeScreenshot: overview-phone-changes_due-demo
