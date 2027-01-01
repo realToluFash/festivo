@@ -4,7 +4,7 @@ import { DestinationScreen } from '../../src/demo/pagePattern/DestinationScreen.
 import { destinationOf } from '../../src/demo/pagePattern/pagePatternRules.ts';
 
 export default function DemoPagePatternTo() {
-  const { what } = useLocalSearchParams<{ what?: string }>();
+  const { what, from } = useLocalSearchParams<{ what?: string; from?: string }>();
 
-  return <DestinationScreen to={destinationOf(what)} />;
+  return <DestinationScreen to={destinationOf(what)} from={from} />;
 }

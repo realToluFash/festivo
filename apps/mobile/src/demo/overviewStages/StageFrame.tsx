@@ -18,7 +18,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
+import { Glyph } from '../../components/Glyph.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { useShell } from '../../components/settingsShell.ts';
 import { type Anchor, anchorUnder } from '../../components/Summary.tsx';
@@ -38,6 +38,7 @@ import {
   useKeptAsBandGoes,
 } from '../BandPlace.tsx';
 import { OfflineBandBox } from '../OfflineBandBox.tsx';
+import type { MenuGlyph } from '../pagePattern/MenuMark.tsx';
 import { ActionsMenu } from '../pagePattern/PagePatternParts.tsx';
 import { FootScroll, PhoneFoot, TabFade } from '../phoneFoot.tsx';
 import { Landscape } from '../settings/Frame.tsx';
@@ -423,9 +424,9 @@ export function StageFrame({
   );
 }
 
-const PAGE_ACTION: Record<PageAction, { glyph: GlyphName; label: string }> = {
+const PAGE_ACTION: Record<PageAction, { glyph: MenuGlyph; label: string }> = {
   edit: { glyph: 'edit', label: 'Edit' },
-  share: { glyph: 'link', label: 'Share' },
+  share: { glyph: 'share', label: 'Share' },
   duplicate: { glyph: 'copy', label: 'Duplicate' },
 };
 
