@@ -41,7 +41,6 @@ function known<T>(make: () => T) {
   };
 }
 
-/** Everything in a list that keeps its place or loses it, by name. */
 function desk() {
   const nodes = new Map<string, ViewInstance>();
   const refs = new Map<string, (node: ViewInstance | null) => void>();
@@ -264,7 +263,6 @@ export function useTop(name: string): number | null {
   return top;
 }
 
-/** A part of the list, which may sit lower in its row than the row begins. */
 export function Part({
   name,
   style,
