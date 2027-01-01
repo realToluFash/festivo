@@ -502,7 +502,7 @@
     "seating.proposed_outside": "It would now fall outside the room.",
     "seating.proposed_overlaps_added": "It would now overlap {name}, added to the room since this was proposed.",
     "seating.proposed_overlaps_changed": "It would now overlap {name}, changed since this was proposed.",
-    "validation.floor_plan_type": "This type of file can’t be read. Send a JPEG, PNG, HEIC or PDF.",
+    "validation.floor_plan_type": "This file format cannot be read. Send a JPEG, PNG, HEIC or PDF.",
     "validation.floor_plan_small": "Too small to read. Send a picture at least 1,000 pixels on its longer side.",
     "validation.floor_plan_heavy": "The floor plan is over 10 MB.",
     "validation.floor_plan_pages": "The PDF has more than one page. Send the page with the floor plan on it.",
