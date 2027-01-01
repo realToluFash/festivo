@@ -5146,6 +5146,51 @@ describe('Who else is on the plan (sc-4719)', () => {
     }
   });
 
+  it('keeps a colleague’s pill off the second line of a name broken at the canvas’s edge (sc-224520)', async () => {
+    const resized: ResizeObserverCallback[] = [];
+
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: ResizeObserverCallback) {
+          resized.push(callback);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const { source } = await onPlanWith([ME, PRIYA], OWNER_PERMISSIONS, {
+      'GET /api/events/ev_1/seating-plan': () =>
+        seating({
+          ...withTables(table()),
+          singleSeats: [
+            single({ name: 'By the door', xCm: 180, yCm: 600 }),
+            single({ id: 's2', name: 'Seat 2', xCm: 180, yCm: 1000 }),
+          ],
+        }),
+    });
+
+    act(() => {
+      for (const callback of resized)
+        callback(
+          [{ contentRect: { width: 288, height: 704 } } as ResizeObserverEntry],
+          {} as ResizeObserver,
+        );
+    });
+    source.publish({ userId: 'u_priya', chosen: { kind: 'seat', id: 's2', chair: null } });
+    await waitFor(() =>
+      expect(document.querySelector('[data-seat="s2"] .st-pill rect')).not.toBeNull(),
+    );
+
+    const pill = document.querySelector('[data-seat="s2"] .st-pill rect')!;
+    const [, second] = seatNames('s1');
+
+    expect(second?.textContent).toBe('door');
+    expect(Number(pill.getAttribute('y'))).toBeGreaterThanOrEqual(
+      Number(second!.getAttribute('y')) + 9,
+    );
+  });
+
   it('keeps a colleague’s pill where a column of tools is only empty canvas (sc-146691)', async () => {
     let column = { left: 0, top: 0, width: 0, height: 0 };
     let tool = { left: 0, top: 0, width: 0, height: 0 };
@@ -8749,6 +8794,10 @@ describe('the zoom bar at 40rem and under (sc-91971)', () => {
   });
 });
 
+function seatNames(id: string): SVGTextElement[] {
+  return [...document.querySelectorAll<SVGTextElement>(`[data-seat="${id}"] .st-name`)];
+}
+
 describe('Add to the room beside the zoom bar (sc-224520)', () => {
   beforeAll(standInPointerEvents);
 
@@ -8816,6 +8865,12 @@ describe('Add to the room beside the zoom bar (sc-224520)', () => {
       width = 343;
       drawn.resize();
       await waitFor(() => expect(isUp()).toBe(true));
+
+      fireEvent.click(screen.getByRole('button', { name: 'Add table' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: /^Round table/u }));
+      await screen.findByRole('button', { name: 'Stop placing' });
+      expect(screen.queryByRole('button', { name: 'Add to the room' })).toBeNull();
+      expect(isUp()).toBe(true);
     } finally {
       drawn.restore();
     }
@@ -8841,6 +8896,29 @@ describe('Add to the room beside the zoom bar (sc-224520)', () => {
     } finally {
       drawn.restore();
       await act(() => i18next.changeLanguage('en'));
+    }
+  });
+
+  it('breaks a single seat’s name at the edge of a narrow canvas', async () => {
+    signedIn();
+    const drawn = drawnAt(
+      () => 288,
+      () => 182,
+      98,
+    );
+
+    try {
+      await onSeating({
+        'GET /api/events/ev_1/seating-plan': () =>
+          seating(withRowsAndSeats([], [single({ name: 'By the door', xCm: 180 })])),
+      });
+      await screen.findByRole('button', { name: 'By the door, single seat, Empty' });
+      drawn.resize();
+      await waitFor(() =>
+        expect(seatNames('s1').map((line) => line.textContent)).toEqual(['By the', 'door']),
+      );
+    } finally {
+      drawn.restore();
     }
   });
 
