@@ -86,11 +86,13 @@ function answering(answer: (country: string) => unknown) {
   });
 }
 
-function loadingPrices() {
+const OFFER = pricing('').offer;
+
+function loadingPrices(offer: typeof OFFER | null = OFFER) {
   vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
     const url = new URL(String(input), 'http://api.test');
     if (url.pathname === '/api/pricing/offer') {
-      return Promise.resolve(new Response(JSON.stringify({ offer: pricing('').offer })));
+      return Promise.resolve(new Response(JSON.stringify({ offer })));
     }
 
     return new Promise(() => {});
@@ -1021,15 +1023,24 @@ describe('Pricing (sc-131639)', () => {
     }
   });
 
-  async function loadingThenLoaded<T>(language: string, read: () => T): Promise<[T, T]> {
-    loadingPrices();
+  async function loadingThenLoaded<T>(
+    language: string,
+    read: () => T,
+    offer: typeof OFFER | null = OFFER,
+  ): Promise<[T, T]> {
+    loadingPrices(offer);
     const loading = open([language]);
     await act(async () => {});
+    if (offer != null) {
+      await waitFor(() =>
+        expect(document.querySelector('.pr-plan-loading .pr-offer')).not.toBeNull(),
+      );
+    }
     const whileLoading = read();
     loading.unmount();
     vi.restoreAllMocks();
 
-    answering((country) => fourPlanPricing(country));
+    answering((country) => fourPlanPricing(country, { offer }));
     const loaded = open([language]);
     await screen.findByRole('region', { name: 'Enterprise' });
     const onceLoaded = read();
@@ -1090,6 +1101,115 @@ describe('Pricing (sc-131639)', () => {
     },
   );
 
+  describe('where only the prices say whether they come with tax (sc-219436)', () => {
+    const rooms = () =>
+      [...document.querySelectorAll('.pr-plan')].map((card) =>
+        [...card.querySelectorAll('.pr-form-room')].map((one) => one.textContent ?? ''),
+      );
+    const seen = () =>
+      [...document.querySelectorAll('.pr-form:not(.pr-form-room)')].map(
+        (one) => one.textContent ?? '',
+      );
+
+    it.each([
+      ['en', 'plus sales tax', 'Prices include'],
+      ['es', 'más impuesto sobre las ventas', 'Los precios incluyen'],
+      ['fr', '+ taxe de vente', 'Les prix incluent'],
+      ['pt', 'mais imposto sobre vendas', 'Os preços incluem'],
+    ])(
+      'keeps the same room for both forms, loading and loaded with no rate, in %s',
+      async (lang, plus, included) => {
+        await i18next.changeLanguage(lang);
+        try {
+          for (const offer of [OFFER, null]) {
+            const [loading, loaded] = await loadingThenLoaded(
+              `${lang}-BR`,
+              () => ({
+                rooms: rooms(),
+                seen: seen(),
+                hidden: [...document.querySelectorAll('.pr-form-room')].every(
+                  (one) => one.getAttribute('aria-hidden') === 'true',
+                ),
+                offer: document.querySelector('.pr-form:not(.pr-form-room) .pr-offer') != null,
+              }),
+              offer,
+            );
+
+            expect(loading.rooms.map((one) => one.length)).toEqual([0, 2, 2, 2]);
+            for (const [withTax, before] of loading.rooms.slice(1)) {
+              expect(withTax).toContain(included);
+              expect(withTax).not.toContain(plus);
+              expect(before).toContain(plus);
+              expect(before).not.toContain(included);
+            }
+            expect(loaded.rooms).toEqual(loading.rooms);
+            expect([loading.hidden, loaded.hidden]).toEqual([true, true]);
+            expect([loading.offer, loaded.offer]).toEqual(Array(2).fill(offer != null));
+
+            expect(loading.seen).toHaveLength(3);
+            for (const text of loading.seen) {
+              expect(text).not.toContain(plus);
+              expect(text).not.toContain(included);
+            }
+            expect(loaded.seen).toHaveLength(3);
+            for (const text of loaded.seen) {
+              expect(text).toContain(plus);
+              expect(text).not.toContain(included);
+            }
+          }
+        } finally {
+          await act(async () => {
+            await i18next.changeLanguage('en');
+          });
+        }
+      },
+    );
+
+    it('shows the prices with tax and the tax line in the same room when a rate is supplied', async () => {
+      answering((country) =>
+        fourPlanPricing(country, { tax: { name: 'sales_tax', shown: 'included' } }),
+      );
+      open(['en-BR']);
+      await screen.findByRole('region', { name: 'Enterprise' });
+
+      expect(rooms().map((one) => one.length)).toEqual([0, 2, 2, 2]);
+      for (const text of seen()) {
+        expect(text).toContain('Prices include sales tax.');
+        expect(text).not.toContain('plus sales tax');
+      }
+    });
+
+    it.each(['en-GB', 'en-US', 'en-CA', 'en-CU'])(
+      'keeps no second form in %s, where the page knows before the prices load',
+      async (language) => {
+        expect(await loadingThenLoaded(language, () => rooms().flat())).toEqual([[], []]);
+      },
+    );
+
+    it('keeps no room for prices that are withheld', async () => {
+      answering((country) => {
+        const response = fourPlanPricing(country);
+
+        return {
+          ...response,
+          plans: response.plans.map((one) => ({ ...one, price: null, foundingPrice: null })),
+        };
+      });
+      open(['en-BR']);
+      await screen.findByRole('region', { name: 'Enterprise' });
+
+      expect(rooms().flat()).toEqual([]);
+    });
+  });
+
+  it('holds each limit at the width of Unlimited, loading and loaded (sc-219436)', async () => {
+    const held = await loadingThenLoaded('en-BR', () =>
+      [...document.querySelectorAll<HTMLElement>('.pr-limit dd')].map((one) => one.dataset.room),
+    );
+
+    for (const words of held) expect(words).toEqual(Array(4 * 7).fill('Unlimited'));
+  });
+
   it('shows placeholders while the prices load, and gives up after 10 seconds', async () => {
     vi.useFakeTimers();
     vi.spyOn(globalThis, 'fetch').mockImplementation(
@@ -1137,6 +1257,13 @@ describe('The plans’ buttons (sc-131639)', () => {
     expect(cssRule('.pr-after-price,\n.pr-words-under', PRICING)).toContain('display: block');
     expect(cssRule('.pr-month-words', PRICING)).toContain('flex-basis: 100%');
     expect(cssRule('.pr-feature-room', PRICING)).toContain('display: grid');
+  });
+
+  it('lay both forms of a price in one cell, and hold a limit’s value on one line (sc-219436)', () => {
+    expect(cssRule('.pr-form', PRICING)).toContain('grid-area: 1 / 1');
+    expect(cssRule('.pr-form-room', PRICING)).toContain('visibility: hidden');
+    expect(cssRule('.pr-limit dd', PRICING)).toContain('white-space: nowrap');
+    expect(cssRule('.pr-limit dd::after', PRICING)).toContain('content: attr(data-room)');
   });
 
   it('are the button’s own 44 at a desk, though the sign-in column makes its buttons 40', () => {

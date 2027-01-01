@@ -5,10 +5,11 @@ import {
   type PricedPlan,
   type PublicPricing,
   type PublicPrice,
+  type TaxName,
 } from '@soirely/api-client';
 import { numberFormat } from '@soirely/domain';
 import type { TFunction } from 'i18next';
-import { useEffect, useId, useState } from 'react';
+import { type ReactNode, useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
@@ -33,10 +34,11 @@ import {
   isEnterpriseContract,
   lastStartWords,
   talkHref,
+  taxInDoubt,
   wordsUnder,
 } from './pricing.ts';
 import { EnterpriseOfferBlock } from './EnterpriseOfferBlock.tsx';
-import { Bar, BarWritten, OfferAfter, Written } from './PriceWords.tsx';
+import { Bar, BarWritten, OfferAfter, PriceRoom, Written } from './PriceWords.tsx';
 import { useActiveOffer } from './useActiveOffer.ts';
 import { useRegistrationSource, withRegistrationSource } from '../../registrationSource.ts';
 import './pricing.css';
@@ -345,12 +347,12 @@ function Plan({
     enterprise && pricing.country === 'GB'
       ? { ...pricing, tax: { name: 'vat', shown: 'included' } }
       : pricing;
-  const taxLine =
-    presentation.tax.shown === 'included' &&
-    (offer == null
+  const priced =
+    offer == null
       ? (price?.month ?? price?.year ?? 0) !== 0
       : (price?.month != null && plan.foundingPrice?.month != null) ||
-        (price?.year != null && plan.foundingPrice?.year != null));
+        (price?.year != null && plan.foundingPrice?.year != null);
+  const taxLine = presentation.tax.shown === 'included' && priced;
 
   return (
     <section className={`pr-plan pr-plan-${plan.plan}`} aria-labelledby={id}>
@@ -359,21 +361,25 @@ function Plan({
       </h2>
       {pricing.sold ? (
         <>
-          {offer != null && (
-            <EnterpriseOffer
-              offer={offer}
-              pricing={presentation}
-              standard={price}
-              introductory={plan.foundingPrice}
-            />
-          )}
-          <div className="pr-price">
-            {offer == null && price != null && <PriceLines price={price} pricing={presentation} />}
-            {contract && <p className="pr-contract">{t(`${COMPARE}.soldByContract`)}</p>}
-            {taxLine && (
-              <p className="pr-tax">{t(`${COMPARE}.taxIncluded.${presentation.tax.name}`)}</p>
+          <EitherForm plan={plan.plan} country={pricing.country} offer={offer} held={priced}>
+            {offer != null && (
+              <EnterpriseOffer
+                offer={offer}
+                pricing={presentation}
+                standard={price}
+                introductory={plan.foundingPrice}
+              />
             )}
-          </div>
+            <div className="pr-price">
+              {offer == null && price != null && (
+                <PriceLines price={price} pricing={presentation} />
+              )}
+              {contract && <p className="pr-contract">{t(`${COMPARE}.soldByContract`)}</p>}
+              {taxLine && (
+                <p className="pr-tax">{t(`${COMPARE}.taxIncluded.${presentation.tax.name}`)}</p>
+              )}
+            </div>
+          </EitherForm>
           {contract ? (
             <EnterpriseContact country={country} offer={offer} />
           ) : (
@@ -393,9 +399,11 @@ function Plan({
       )}
       <dl className="pr-rows">
         {LIMITS.map((key) => (
-          <div key={key} className="pr-row">
+          <div key={key} className="pr-row pr-limit">
             <dt>{t(`${COMPARE}.limits.${key}`)}</dt>
-            <dd>{amountWords(plan.limits[key], key, t, locale)}</dd>
+            <dd data-room={t(`${COMPARE}.unlimited`)}>
+              {amountWords(plan.limits[key], key, t, locale)}
+            </dd>
           </div>
         ))}
         {pricing.features.map((feature) => (
@@ -450,22 +458,21 @@ function FeatureValue({ shown }: { shown: 'in' | 'out' | null }) {
   );
 }
 
-/** The plan while the prices load: its own lines, as the chosen country will show them, each as a bar, so nothing moves when the prices come. */
-function LoadingPlan({
+/** A plan's prices and what stands with them, as bars: before tax where plus names one, else with it. */
+function PriceBars({
   plan,
-  country,
-  offer: activeOffer,
-  features,
+  offer,
+  plus,
+  taxLine,
 }: {
   plan: PlanKey;
-  country: string;
   offer: FoundingOffer | null;
-  features: readonly string[];
+  plus?: TaxName | undefined;
+  taxLine?: TaxName | undefined;
 }) {
   const { t } = useTranslation();
   const enterprise = plan === 'enterprise';
   const paid = plan !== 'free';
-  const plus = paid ? TAX_ADDED_IN[country] : undefined;
   const frame =
     plus == null
       ? AMOUNT
@@ -473,7 +480,6 @@ function LoadingPlan({
   const month = t(`${COMPARE}.perMonth`, { price: frame });
   const year = t(`${COMPARE}.orYear`, { price: frame });
 
-  const offer = enterprise ? activeOffer : null;
   const priceBars = (
     <>
       <p className="pr-month">
@@ -498,10 +504,7 @@ function LoadingPlan({
   const date = offer == null ? '' : lastStartWords(offer.lastStart, dateLocale());
 
   return (
-    <div className={`pr-plan pr-plan-${plan} pr-plan-loading`} aria-hidden="true">
-      <p className="pr-plan-name">
-        <Bar text={t(`plan.name.${plan}`)} />
-      </p>
+    <>
       {words != null && (
         <EnterpriseOfferBlock
           heading={<Bar text={words.heading} />}
@@ -530,10 +533,72 @@ function LoadingPlan({
         )}
         {paid && plus == null && (
           <p className="pr-tax">
-            <Bar className="pr-ghost-tax" />
+            {taxLine == null ? (
+              <Bar className="pr-ghost-tax" />
+            ) : (
+              <Bar text={t(`${COMPARE}.taxIncluded.${taxLine}`)} />
+            )}
           </p>
         )}
       </div>
+    </>
+  );
+}
+
+/** Where only the prices say whether they come with tax, both forms keep their room, loading and loaded (sc-219436). */
+function EitherForm({
+  plan,
+  country,
+  offer,
+  held,
+  children,
+}: {
+  plan: PlanKey;
+  country: string;
+  offer: FoundingOffer | null;
+  held: boolean;
+  children: ReactNode;
+}) {
+  const tax = held ? taxInDoubt(country) : null;
+  if (tax == null) return children;
+
+  return (
+    <PriceRoom
+      rooms={[
+        <PriceBars key="with" plan={plan} offer={offer} taxLine={tax} />,
+        <PriceBars key="before" plan={plan} offer={offer} plus={tax} />,
+      ]}
+    >
+      {children}
+    </PriceRoom>
+  );
+}
+
+/** The plan while the prices load: its own lines, as the chosen country will show them, each as a bar, so nothing moves when the prices come. */
+function LoadingPlan({
+  plan,
+  country,
+  offer: activeOffer,
+  features,
+}: {
+  plan: PlanKey;
+  country: string;
+  offer: FoundingOffer | null;
+  features: readonly string[];
+}) {
+  const { t } = useTranslation();
+  const enterprise = plan === 'enterprise';
+  const paid = plan !== 'free';
+  const offer = enterprise ? activeOffer : null;
+
+  return (
+    <div className={`pr-plan pr-plan-${plan} pr-plan-loading`} aria-hidden="true">
+      <p className="pr-plan-name">
+        <Bar text={t(`plan.name.${plan}`)} />
+      </p>
+      <EitherForm plan={plan} country={country} offer={offer} held={paid}>
+        <PriceBars plan={plan} offer={offer} plus={paid ? TAX_ADDED_IN[country] : undefined} />
+      </EitherForm>
       {enterprise ? (
         <div className="pr-talk">
           <span className="pr-bar pr-bar-go" />
@@ -546,11 +611,11 @@ function LoadingPlan({
       )}
       <dl className="pr-rows">
         {LIMITS.map((key) => (
-          <div key={key} className="pr-row">
+          <div key={key} className="pr-row pr-limit">
             <dt>
               <Bar text={t(`${COMPARE}.limits.${key}`)} />
             </dt>
-            <dd>
+            <dd data-room={t(`${COMPARE}.unlimited`)}>
               <Bar className="pr-ghost-limit" />
             </dd>
           </div>
