@@ -9,10 +9,12 @@ import { EVERY_AREA_BOARDS } from '../../src/demo/events/everyAreaAssistant.ts';
 import { DELETE_BOARDS } from '../../src/demo/deleteAccount/deleteAccountModel.ts';
 import { type Href, router } from 'expo-router';
 import { useState } from 'react';
-import { Keyboard, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
 import { SearchField } from '../../src/components/EventsSearch.tsx';
+import { putKeysAway } from '../../src/components/keyboardWatch.ts';
+import { useReadOut } from '../../src/components/ReadOut.tsx';
 import { Text } from '../../src/components/Text.tsx';
 import { findDemos } from '../../src/demo/findDemo.ts';
 import { DemoScreen, NavBar } from '../../src/demo/DemoScreen.tsx';
@@ -4665,9 +4667,12 @@ function leaveDemo(): void {
   else router.replace('/');
 }
 
+const NONE_FOUND = 'No demo has all of those words. Try its name or its story number.';
+
 export default function DemoHome() {
   const [typed, setTyped] = useState('');
   const found = findDemos(PAGES, typed);
+  useReadOut(found.length === 0 ? NONE_FOUND : null, { afterTyping: typed });
 
   return (
     <DemoScreen nav={<NavBar left="close" onLeft={leaveDemo} />}>
@@ -4681,15 +4686,15 @@ export default function DemoHome() {
           off={false}
           width={null}
           onTyped={setTyped}
-          onSearch={() => Keyboard.dismiss()}
+          onSearch={() => putKeysAway()}
           onClear={() => setTyped('')}
           label="Find a demo"
           testID="demo.find"
         />
       </View>
       {found.length === 0 && (
-        <Text size={tokens.typeBody.size} style={styles.secondary} accessibilityLiveRegion="polite">
-          No demo has all of those words. Try its name or its story number.
+        <Text size={tokens.typeBody.size} style={styles.secondary}>
+          {NONE_FOUND}
         </Text>
       )}
       <View style={styles.panel}>
