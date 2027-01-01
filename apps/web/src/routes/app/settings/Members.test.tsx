@@ -1397,6 +1397,124 @@ describe('when somebody else changed their access first (sc-9549)', () => {
   });
 });
 
+describe('the Suspend result and the focus (sc-225951)', () => {
+  const SUSPEND = 'POST /api/orgs/org_1/members/m_bisi/suspend';
+  const SAYS = {
+    en: { open: 'Suspend…', go: 'Suspend', said: /listed under Suspended in Members/ },
+    fr: { open: 'Suspendre…', go: 'Suspendre', said: /figure dans Suspendus, sous Membres/ },
+  };
+  const result = () => document.querySelector<HTMLElement>('.desk-card.is-person .desk-said-lines');
+
+  afterEach(async () => {
+    await act(() => setLanguage('en'));
+  });
+
+  /** Suspends Bisi with the reads after it held, recording what each element that takes focus then says. */
+  async function suspending(language: keyof typeof SAYS = 'en') {
+    await act(() => setLanguage(language));
+    signedIn();
+    let bisi = ACTIVE_BISI;
+    let failing = false;
+    let release = () => {};
+    let held: Promise<void> | null = null;
+    const sent = answering({
+      ...READS,
+      'GET /api/orgs/org_1/members': async () => {
+        await held;
+        return failing ? json({ title: 'Down', status: 500 }, 500) : json(listWith(bisi));
+      },
+      [SUSPEND]: () => {
+        bisi = SUSPENDED_BISI;
+        held = new Promise((resolve) => (release = resolve));
+        return done();
+      },
+    });
+    open();
+    await openPerson('Bisi Adeyemi');
+    fireEvent.click(page().getByRole('button', { name: SAYS[language].open }));
+    const go = within(await screen.findByRole('alertdialog')).getByRole('button', {
+      name: SAYS[language].go,
+    });
+    go.focus();
+    const focused: { on: EventTarget | null; text: string | null; covered: boolean }[] = [];
+    const record = ({ target }: FocusEvent) => {
+      const on = target as HTMLElement;
+      focused.push({ on, text: on.textContent, covered: on.closest('[inert]') != null });
+    };
+    document.addEventListener('focusin', record);
+    fireEvent.click(go);
+    await waitFor(() => expect(sent.at(-1)?.line).toMatch(/^GET .*\/members(\/m_bisi)?$/));
+
+    return {
+      focused,
+      go,
+      sent,
+      release: () => release(),
+      fail: () => (failing = true),
+      stop: () => document.removeEventListener('focusin', record),
+    };
+  }
+
+  it.each(['en', 'fr'] as const)(
+    'moves the focus once, to the whole confirmation, however late the read is (%s)',
+    async (language) => {
+      const { focused, go, release, stop } = await suspending(language);
+      await act(() => new Promise((resolve) => setTimeout(resolve, 150)));
+
+      expect(screen.getByRole('alertdialog')).toBeDefined();
+      expect(document.activeElement).toBe(go);
+      expect(result()?.textContent).toBe('');
+      expect(focused).toEqual([]);
+
+      release();
+      await page().findByText(SAYS[language].said);
+      await waitFor(() => expect(document.activeElement).toBe(result()));
+      stop();
+
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(focused).toHaveLength(1);
+      expect(focused[0]).toMatchObject({ on: result(), covered: false });
+      expect(focused[0]?.text).toMatch(SAYS[language].said);
+    },
+  );
+
+  it('still says it on a Suspended card when the read after it fails', async () => {
+    const { focused, fail, release, stop } = await suspending();
+    fail();
+    release();
+
+    await page().findByText(SAYS.en.said);
+    await waitFor(() => expect(document.activeElement).toBe(result()));
+    stop();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(focused).toHaveLength(1);
+    expect(focused[0]?.text).toMatch(SAYS.en.said);
+    expect(document.querySelectorAll('.desk-glass-tags li')[1]?.textContent).toContain('Suspended');
+    expect(page().getByRole('button', { name: 'Restore access' })).toBeDefined();
+    expect(page().queryByRole('button', { name: 'Suspend…' })).toBeNull();
+  });
+
+  it('says nothing and stays Active when Suspend is cancelled', async () => {
+    signedIn();
+    const sent = answering({
+      ...READS,
+      'GET /api/orgs/org_1/members': () => json(listWith(ACTIVE_BISI)),
+    });
+    open();
+    await openPerson('Bisi Adeyemi');
+    const opener = page().getByRole('button', { name: 'Suspend…' });
+    opener.focus();
+    fireEvent.click(opener);
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: /^Keep/ }),
+    );
+
+    await waitFor(() => expect(document.activeElement).toBe(opener));
+    expect(result()?.textContent).toBe('');
+    expect(sent.some((one) => one.line === SUSPEND)).toBe(false);
+  });
+});
+
 describe('Suspend on somebody another admin has already removed (sc-218041)', () => {
   const SAID = 'This person has already been removed from this organisation.';
   const REFUSED = 'We could not find what you asked for.';

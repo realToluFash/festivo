@@ -55,7 +55,8 @@ import { type OwnerReturn, provingOnReturn, signInOnReturn } from './ownerReturn
 
 /** What the last change on this page came to, said on the person's card (sc-3575). */
 type Outcome =
-  | { kind: 'suspended' }
+  /** `unread`: it went through, but reading the person again did not. */
+  | { kind: 'suspended'; unread: boolean }
   | { kind: 'restored'; role: string }
   | { kind: 'roleChanged'; role: string }
   | { kind: 'handedOver'; handed: Handed }
@@ -69,7 +70,7 @@ type Refusal = { kind: 'line'; text: string };
 /** A member in the list's place (sc-34200): their card, how they got here, and what the viewer may do, by their standing (sc-68). */
 export function MemberPage({
   organisation,
-  member,
+  member: read,
   list,
   roles,
   manages,
@@ -107,6 +108,8 @@ export function MemberPage({
   const [failed, setFailed] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [limited, setLimited] = useState<LimitRefusal | null>(null);
+  const unread = outcome?.kind === 'suspended' && outcome.unread;
+  const member: OrganisationMember = unread ? { ...read, status: 'suspended' } : read;
   const said = useRef<HTMLDivElement>(null);
   const handOver = useHandOver();
   const owns = organisation.role.seededAs === 'owner';
@@ -120,7 +123,7 @@ export function MemberPage({
   const role = roleName(t, member.role);
   const suspension = member.suspension;
   const suspended = member.status === 'suspended';
-  const byHand = suspended && suspension?.reason === 'manual';
+  const byHand = suspended && (unread || suspension?.reason === 'manual');
   const acts = standing === 'manageable' || standing === 'suspendedOnlyOwner';
   const owner = member.role.seededAs === 'owner';
   const named = { name, organisation: organisation.name, domain: suspension?.domain ?? '' };
@@ -157,7 +160,10 @@ export function MemberPage({
   }
 
   useLayoutEffect(() => {
-    if (outcome != null) handOver(() => said.current, { committed: true });
+    if (outcome == null) return;
+    handOver(() => (said.current?.hasChildNodes() === true ? said.current : null), {
+      committed: true,
+    });
   }, [outcome, handOver]);
 
   async function reload(): Promise<void> {
@@ -180,9 +186,10 @@ export function MemberPage({
 
     try {
       await api.suspendMember(organisation.id, member.id);
+      const changed = await reread(member.id).catch(() => null);
       setAsking(null);
-      setOutcome({ kind: 'suspended' });
-      await reload();
+      setOutcome({ kind: 'suspended', unread: changed == null });
+      if (changed != null) onChanged(changed);
     } catch (error) {
       const conflict = error instanceof ApiError && error.status === 409;
       const missing = error instanceof ApiError && error.status === 404;
