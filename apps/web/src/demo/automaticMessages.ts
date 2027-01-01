@@ -56,8 +56,8 @@ export const AUTO_STATE_WHAT: Record<AutoStateName, string> = {
   alreadyGoneRecovery:
     'The day’s Before you come has gone by email; a Try SMS instead text waits for quiet hours: Turn off counts it',
   beforeNobody: 'Nobody coming it can reach: next to nobody, and it turns off at once',
-  draft: 'A draft: both off, one line says why, and publishing switches them on',
-  publishLate: 'Published 4 days before replies close: the 7-day reminder is skipped',
+  draft: 'A draft: both off, one line says when they turn on, and Make live switches them on',
+  publishLate: 'Made live 4 days before replies close: the 7-day reminder is skipped',
   oneOff: 'Reminders to answer switched off',
   noReplyBy: 'No reply-by date: Not sure yet guests are asked 14 days before the event',
   unavailable: 'No reply-by or picks-close date, 9 days to go: Reminders to answer is unavailable',
@@ -164,7 +164,7 @@ export const AW = {
   allMessages: 'All messages',
   allMessagesLine: 'Every message sent for this event, newest first.',
   heading: 'Automatic messages',
-  draft: 'These are off while the event is a draft, and turn on when you publish it.',
+  draft: 'On when the event goes live.',
   footer:
     'Automatic messages follow how each guest was invited. SMS and WhatsApp are used only when enabled for that message. Email can be used as a fallback. See who each message reached in All messages.',
   reminders: 'Reminders to answer',
@@ -1019,7 +1019,7 @@ export function confirmWords(s: AutoState): { title: string; body: string } | nu
   };
 }
 
-/** Publishing the event: both switches turn on, and only dates still ahead are planned. Demo only; the event's own Make live publishes it. */
+/** The event goes live: both switches turn on, and only dates still ahead are planned. Demo only; the event's own Make live does it. */
 export function publish(s: AutoState): AutoState {
   return {
     ...s,
