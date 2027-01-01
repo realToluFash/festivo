@@ -9,10 +9,11 @@ import {
   planIn,
   readAgain,
 } from '../overviewStages/overviewStagesVisit.ts';
+import { leastOnPill } from './cardWash.ts';
 import { cueOf, figuresOf, homeOf, repliesOf } from './eventsHomeRules.ts';
+import { COVERS } from './eventsHomeSample.ts';
 import { STATES, type StateName, startOf } from './eventsHomeStates.ts';
 import { seenOf } from './eventsHomeTold.ts';
-import { noPage } from './eventsHomeWays.ts';
 
 const WEDDING = 'evt-wed-4';
 const DINNER = 'evt-halden-dinner-1';
@@ -40,9 +41,7 @@ const figure = (state: StateName, id: string, key: string) =>
 
 describe('an event opened from its row on Events (sc-204075)', () => {
   it.each(Object.keys(STATES) as StateName[])('is the row’s own booking in %s', (state) => {
-    for (const { event, now, can, seen } of rowsOf(state).filter(
-      (one) => noPage(one.event, one.can) == null,
-    )) {
+    for (const { event, now, seen } of rowsOf(state)) {
       const page = staged(seen.told);
       const { startsAt, endsAt, hosts, status } = page.event;
       expect({ id: page.event.id, name: page.name, startsAt, endsAt, zone: page.zone }).toEqual({
@@ -53,7 +52,7 @@ describe('an event opened from its row on Events (sc-204075)', () => {
       expect(page.venue).toBe(event.venue == null ? null : `${event.venue}, ${event.city}`);
       expect(Date.parse(page.now)).toBe(Math.floor(now.getTime() / 60_000) * 60_000);
 
-      const replies = repliesOf(event, can);
+      const replies = repliesOf(event);
       if (replies?.kind === 'replies') {
         expect(page.guests.coming).toBe(replies.coming);
         expect(page.guests.noReply + page.guests.heldNoReply).toBe(replies.waiting);
@@ -65,7 +64,7 @@ describe('an event opened from its row on Events (sc-204075)', () => {
     'has had guests at every finished event people were coming to in %s',
     (state) => {
       const emptyParties = rowsOf(state)
-        .filter(({ event, can }) => event.phase === 'finished' && noPage(event, can) == null)
+        .filter(({ event, can }) => event.phase === 'finished')
         .filter(({ seen }) => seen.told.guests.coming > 0 && !seen.told.arrived)
         .map(({ event }) => event.name);
 
@@ -97,12 +96,12 @@ describe('an event opened from its row on Events (sc-204075)', () => {
   );
 
   it.each([WEDDING, DINNER])('has the same arrivals and programme as the row: %s', (id) => {
-    const { event, now, can, seen } = rowOf('twoOn', id);
+    const { event, now, seen } = rowOf('twoOn', id);
     const known = now.getTime();
-    const cue = cueOf(event, known, now, can);
+    const cue = cueOf(event, known, now);
     const { run } = seen.told;
 
-    expect(figuresOf(event, known, can)).toEqual({
+    expect(figuresOf(event, known)).toEqual({
       ...{ kind: 'arrivedOf', arrived: seen.told.arrived, coming: seen.told.guests.coming },
     });
     expect([run?.now ?? null, run?.next ?? null]).toEqual([
@@ -133,11 +132,21 @@ describe('an event opened from its row on Events (sc-204075)', () => {
   });
 
   it('is on the event’s own colours, and the wedding on its drawn cover', () => {
-    const { event, seen } = rowOf('upcomingTab', 'evt-ireti-2');
+    const { seen } = rowOf('upcomingTab', 'evt-ireti-2');
 
-    expect(seen.told.colours).toEqual(event.colours);
-    expect(rowOf('upcomingTab', WEDDING).seen.told.colours).toBeUndefined();
+    expect(seen.told.cover).toEqual(['#086B4F', '#0A7558', '#0A7F5E']);
+    expect(rowOf('upcomingTab', WEDDING).seen.told.cover).toBeUndefined();
   });
+
+  it.each(Object.entries(COVERS))(
+    'ends its cover at the row’s %s, where white is read',
+    (own, cover) => {
+      const [deep, , last] = cover;
+
+      expect(last).toBe(own);
+      expect(leastOnPill([deep, last], 0.3, 1)).toBeGreaterThanOrEqual(4.5);
+    },
+  );
 
   it('is up to date once it is read again', () => {
     const { seen } = rowOf('offlineTwo', DINNER);

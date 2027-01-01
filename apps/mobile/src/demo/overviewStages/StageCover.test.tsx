@@ -3,8 +3,7 @@ import { type ReactNode, act } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { StageCover } from './StageCover.tsx';
-import { across } from '../todayHome/homeWash.ts';
+import { StageCover, coverFill } from './StageCover.tsx';
 import { TOLD, staged } from './overviewStagesSample.ts';
 
 const drawn = vi.hoisted(() => ({
@@ -103,13 +102,13 @@ describe('the cover’s dates and time (sc-190512)', () => {
 });
 
 it('the cover is on the event’s own colours, where it has any (sc-204075)', () => {
-  const colours = ['#0A7F5E', '#35B98A'] as const;
+  const own = ['#086B4F', '#0A7558', '#0A7F5E'] as const;
   const cover = (told: typeof TOLD.planning) => {
     act(() => root.render(<StageCover event={staged(told)} layout="phone" />));
 
     return drawn.cover;
   };
 
-  expect(cover(TOLD.planning)).not.toContainEqual(across(colours));
-  expect(cover({ ...TOLD.planning, colours })).toContainEqual(across(colours));
+  expect(cover(TOLD.planning)).not.toContainEqual(coverFill(own));
+  expect(cover({ ...TOLD.planning, cover: own })).toContainEqual(coverFill(own));
 });

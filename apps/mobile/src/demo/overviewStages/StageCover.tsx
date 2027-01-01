@@ -12,12 +12,11 @@ import { Glyph } from '../../components/Glyph.tsx';
 import { TitleCap } from '../../components/Text.tsx';
 import { CappedWholeWords, usePageTitleDrawn } from '../../components/Title.tsx';
 import type { CoverLayout } from '../../components/TodayCover.tsx';
+import { rgbOf } from '../../kit/scrim.ts';
 import { titleSize } from '../../layout/textSize.ts';
 import { useAccessibilitySizes } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { useBandNeeds } from '../BandPlace.tsx';
-import { cardShadeFill } from '../eventsHome/cardWash.ts';
-import { across as washed } from '../todayHome/homeWash.ts';
 import { useLaid } from '../useLaid.ts';
 import { DotKept } from './DotKept.tsx';
 import { useMarkSize, useTextScale, Words } from './StageMarks.tsx';
@@ -97,6 +96,17 @@ export function CoverShapes({
 }
 
 const ON_COVER = tokens.colorInkOnDark;
+
+type Cover = NonNullable<StageSample['cover']>;
+
+export const coverFill = ([deep, middle, own]: Cover) => ({
+  backgroundColor: deep,
+  backgroundImage: `linear-gradient(135deg, ${deep} 0%, ${middle} 55%, ${own} 100%)`,
+});
+
+const coverShadow = ([, middle]: Cover) => ({
+  boxShadow: `0 1px 2px rgba(20,22,28,0.04), 0 10px 20px -16px rgba(${rgbOf(middle).join(',')},0.26)`,
+});
 
 /** The cover says the whole name, however long: nothing is cut. A phone on the day keeps to the name and its status; date, time and venue are a press away, in About this event. */
 export function StageCover({
@@ -190,20 +200,17 @@ export function StageCover({
   );
 
   return (
-    <View style={styles.shadow}>
+    <View style={[styles.shadow, event.cover != null && coverShadow(event.cover)]}>
       <View
         style={[
           styles.cover,
           phone ? (day ? styles.phoneDay : styles.phone) : across ? styles.across : styles.upright,
           !phone && !across && day && styles.uprightDay,
-          event.colours != null && washed(event.colours),
+          event.cover != null && coverFill(event.cover),
         ]}
         testID="demo.overviewStages.cover"
       >
-        <CoverShapes
-          look={across ? 'across' : phone && day ? 'day' : 'tall'}
-          {...(event.colours != null && { shade: cardShadeFill(event.colours) })}
-        />
+        <CoverShapes look={across ? 'across' : phone && day ? 'day' : 'tall'} />
         {across ? (
           <>
             <View

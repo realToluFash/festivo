@@ -14,7 +14,7 @@ import { WEDDING } from '../overviewStages/overviewWay.ts';
 import type { DeadlineKind } from '../todayHome/todayHomeSample.ts';
 import { type ReadKey, type Reads, keptAt, knownUntil, readOf } from './eventsHomeReads.ts';
 import { type Can, type Listed, arrivedBy, runOf } from './eventsHomeRules.ts';
-import { VIOLET } from './eventsHomeSample.ts';
+import { COVERS } from './eventsHomeSample.ts';
 
 const { setup, planning, day, dayMeal, finished } = TOLD;
 const MINUTE = 60_000;
@@ -114,8 +114,8 @@ function datesOf({ due, zone }: Listed): Pick<Told, 'replyBy' | 'picksClose' | '
   };
 }
 
-function runAt(event: Listed, known: number | null, { now, can }: AsListed): Run | null {
-  const run = runOf(event, known, now, can);
+function runAt(event: Listed, known: number | null, { now }: AsListed): Run | null {
+  const run = runOf(event, known, now);
   if (run == null) return null;
 
   return {
@@ -151,12 +151,13 @@ export function seenOf(event: Listed, at: AsListed): Seen & { first: Told } {
   const behind = under && [people, runs].some((key) => readOf(reads, key).kind !== 'fresh');
   const own = (under ? [people, runs] : []).flatMap((key) => keptAt(readOf(reads, key)) ?? []);
   const oldest = own.length > 0 ? Math.min(...own) : keptAt(reads.list);
+  const cover = COVERS[event.colours[0]];
   const first: Told = {
     ...setup,
     ...drawnOf(event, now),
     ...datesOf(event),
     ...liveBy(known(people), known(runs)),
-    ...(event.colours !== VIOLET && { colours: event.colours }),
+    ...(cover != null && { cover }),
     event: bookingOf(event),
     now: new Date(minute).toISOString(),
     reader: can.edit ? { ...MANAGER, creates: can.create } : VIEWER,

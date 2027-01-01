@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { TOLD } from '../overviewStages/overviewStagesSample.ts';
 import { type Listed, homeOf } from './eventsHomeRules.ts';
 import { type StateName, startOf } from './eventsHomeStates.ts';
-import { noPage, overviewWay, repliesWay, stepWay } from './eventsHomeWays.ts';
+import { overviewWay, repliesWay, stepWay } from './eventsHomeWays.ts';
 
 const WEDDING = 'evt-wed-4';
 
@@ -51,17 +51,5 @@ describe('where a row of Events goes', () => {
       `/demo/overview-stages-to?what=menu&event=${TOLD.planning.event.id}`,
     );
     expect(due('picksClose')).toBe(overviewWay(party, 'upcomingTab'));
-  });
-
-  it('has a page for every event but where its reader could not be a member (sc-204075)', () => {
-    const whyNot = (state: StateName, id: string) => noPage(rowOf(state, id), startOf(state).can);
-
-    expect(whyNot('pausedLead', 'evt-ireti-2')).toBeNull();
-    expect(whyNot('pausedViewed', 'evt-ireti-2')).toBeNull();
-    expect(whyNot('pastTab', 'evt-past-reunion')).toBeNull();
-    expect(whyNot('givenOne', WEDDING)).toBeNull();
-    expect(whyNot('memberOnly', WEDDING)).toBe(
-      'Every member who can open Adaeze & Tunde’s wedding can read its guests.',
-    );
   });
 });

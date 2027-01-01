@@ -10,14 +10,7 @@ import type { EventsLink } from './eventsHomeLinks.ts';
 import { EventsHomeScreen } from './EventsHomeScreen.tsx';
 import { type StateName, type Who, startOf } from './eventsHomeStates.ts';
 
-const TOMI: Looking = {
-  name: 'Tomi Adisa',
-  initials: 'TA',
-  email: 'tomi@ire.events',
-  role: 'Member',
-};
-
-const LOOKING: Record<Who, Looking> = { host: lookingAs('owner'), efe: EFE, tomi: TOMI };
+const LOOKING: Record<Who, Looking> = { host: lookingAs('owner'), efe: EFE };
 
 function Shown({ state, language }: { state: StateName; language: Language }) {
   const place = useCurrentPlace();

@@ -131,7 +131,7 @@ export function EventsHomeScreen({
   const { t, locale } = speech;
   const start = startOf(state);
   const { events, list, read } = useAsLeft(holds ? start.events : NONE, state);
-  const { layout, tell } = useShell();
+  const { layout } = useShell();
   const place = useCurrentPlace();
   const insets = useSafeAreaInsets();
   const { fontScale } = useWindowDimensions();
@@ -147,7 +147,7 @@ export function EventsHomeScreen({
     can: start.can,
     resumeFails: start.resumeFails,
   });
-  const goes = useEventsPlaces(phone, tell, list, asListed);
+  const goes = useEventsPlaces(phone, list, asListed);
   const may = place == null ? start.can.create : place.role !== 'Member';
   const can: Can = { ...start.can, create: may, edit: place == null ? start.can.edit : may };
 
@@ -178,7 +178,7 @@ export function EventsHomeScreen({
   const now = useTodayClock(start.at, beforeChange);
   const home = useMemo(() => homeOf(events, now, locale), [events, now, locale]);
   const live = home.upcoming.slice(0, home.on).map(({ id }) => id);
-  const asked = useEventsReads(start, can, live, beforeChange);
+  const asked = useEventsReads(start, live, beforeChange);
   const { reads } = asked;
   useLayoutEffect(() => {
     asListed.current = { now, reads, can, resumeFails: start.resumeFails };
@@ -374,13 +374,13 @@ export function EventsHomeScreen({
   const loaded = load === 'loaded';
   const none = loaded && events.length === 0;
   const listed = loaded && !none;
-  const totals = listed ? totalsOf(home, can) : null;
+  const totals = listed ? totalsOf(home) : null;
   const shown = { now, speech, goes, wide: !phone };
 
   const onPage = (event: Listed, lead: boolean): OnPage => {
     const [run, people] = [readOf(reads, `runs.${event.id}`), readOf(reads, `people.${event.id}`)];
-    const cue = cueOf(event, knownUntil(run, now), now, can);
-    const figures = figuresOf(event, knownUntil(people, now), can);
+    const cue = cueOf(event, knownUntil(run, now), now);
+    const figures = figuresOf(event, knownUntil(people, now));
 
     return {
       cue,
@@ -399,7 +399,7 @@ export function EventsHomeScreen({
     <View onLayout={onFirst(event.id)}>
       <EventsRow
         event={event}
-        on={{ ...REPLIES_ALONE, figures: repliesOf(event, can) }}
+        on={{ ...REPLIES_ALONE, figures: repliesOf(event) }}
         among="tab"
         {...shown}
       />

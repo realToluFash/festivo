@@ -3,7 +3,7 @@ import { firstAndLastDay, formatEventClock } from '@soirely/domain';
 import type { Can } from '../eventsHome/eventsHomeRules.ts';
 import { EFE, FRESH, HOST } from '../eventsHome/eventsHomeStates.ts';
 import { seenOf } from '../eventsHome/eventsHomeTold.ts';
-import { noPage, overviewWay } from '../eventsHome/eventsHomeWays.ts';
+import { overviewWay } from '../eventsHome/eventsHomeWays.ts';
 import { listedAs } from './calendarOpens.ts';
 import type { CalEvent, Diary } from './calendarSample.ts';
 import { shortDay } from './calendarSpeech.ts';
@@ -36,8 +36,6 @@ export function eventWay(event: CalEvent, { diary, now, creates }: PressedOn): W
   const can: Can = creates ? HOST : EFE;
   const listed = listedAs(event, diary, now);
   if (listed == null) return { says: `The demo has no page for ${told(event)}.` };
-  const why = noPage(listed, can);
-  if (why != null) return { says: why };
 
   return {
     href: overviewWay(listed, AS_ON_EVENTS),

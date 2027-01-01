@@ -40,7 +40,9 @@ export function StageLine({
         testID="demo.overviewStages.line"
       >
         <AtFirstLine on={!beside} words={15} mark={TILE}>
-          <View style={[styles.tile, event.colours != null && across(event.colours)]} />
+          <View
+            style={[styles.tile, event.cover != null && across([event.cover[0], event.cover[2]])]}
+          />
         </AtFirstLine>
         <View
           style={styles.words}

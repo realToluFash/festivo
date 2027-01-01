@@ -9,7 +9,7 @@ import { type StateName, startOf } from './eventsHomeStates.ts';
 import type { AsListed } from './eventsHomeTold.ts';
 import { type Goes, useEventsPlaces } from './eventsPlaces.ts';
 
-const page = vi.hoisted(() => ({ went: [] as string[], said: [] as string[] }));
+const page = vi.hoisted(() => ({ went: [] as string[] }));
 
 vi.mock('../useLeftAt.ts', () => ({
   useLeftAt: () => ({
@@ -19,14 +19,13 @@ vi.mock('../useLeftAt.ts', () => ({
   }),
 }));
 
-const tell = (words: string) => page.said.push(words);
 let goes: Goes;
 let root: Root;
 
 function Page({ state }: { state: StateName }) {
   const { at, reads, can } = startOf(state);
   const asListed = useRef<AsListed>({ now: new Date(at), reads, can });
-  const places = useEventsPlaces(true, tell, { state }, asListed);
+  const places = useEventsPlaces(true, { state }, asListed);
   useEffect(() => {
     goes = places;
   });
@@ -45,7 +44,7 @@ const drawn = (state: StateName, id: string): Listed => {
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  Object.assign(page, { went: [], said: [] });
+  Object.assign(page, { went: [] });
   root = createRoot(document.createElement('div'));
 });
 afterEach(() => {
@@ -76,6 +75,5 @@ it('opens a paused event still paused, from its row and from Review pause (EL-03
   goes.step(ireti, { kind: 'paused', acts: true }, 'row');
 
   expect(page.went).toEqual([itsPage, itsPage]);
-  expect(page.said).toEqual([]);
   expect(visitNow().events['evt-ireti-2']?.told.event.status).toBe('paused');
 });

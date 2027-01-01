@@ -272,12 +272,7 @@ vi.mock('./useAsLeft.ts', () => ({
   useAsLeft: (events: unknown, state: string) => ({ events, list: { state }, read: page.read }),
 }));
 vi.mock('./eventsPlaces.ts', () => ({
-  useEventsPlaces: (
-    _phone: boolean,
-    _tell: unknown,
-    _list: unknown,
-    asListed: RefObject<AsListed>,
-  ) => {
+  useEventsPlaces: (_phone: boolean, _list: unknown, asListed: RefObject<AsListed>) => {
     page.asListed = asListed;
 
     return {

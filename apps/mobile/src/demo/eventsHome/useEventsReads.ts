@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { type ReadKey, type Reads, answersOf, landed, lost, readOf } from './eventsHomeReads.ts';
-import type { Can } from './eventsHomeRules.ts';
 import type { Start } from './eventsHomeStates.ts';
 
 const LOADS_MS = 900;
@@ -20,7 +19,6 @@ export interface Asked {
 /** The page's reads. `on` are the events under way, each read again with the list; `beforeChange` is told before an answer is drawn. */
 export function useEventsReads(
   start: Start,
-  can: Can,
   on: readonly string[],
   beforeChange: () => void,
 ): Asked {
@@ -71,7 +69,7 @@ export function useEventsReads(
 
       return false;
     }
-    answersOf(on, can, start.order).forEach(({ key, after }) =>
+    answersOf(on, start.order).forEach(({ key, after }) =>
       once(key, after, () => {
         setReads((was) => landed(was, key));
         if (key === 'list') setPulled(false);

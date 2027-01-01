@@ -68,19 +68,17 @@ export interface Answer {
   after: number;
 }
 
-/** A pull and Try again ask for the list, and for each event under way on the page its programme and its guests' figures, where the reader has them: one request each. */
-export function answersOf(
-  ids: readonly string[],
-  can: { runs: boolean; guests: boolean },
-  order: Order,
-): Answer[] {
+/** A pull and Try again ask for the list, and for each event under way on the page its programme and its guests' figures: one request each. */
+export function answersOf(ids: readonly string[], order: Order): Answer[] {
   const of = (part: 'runs' | 'people', from: number) =>
     ids.map((id, index): Answer => ({
       key: `${part}.${id}`,
       after: order === 'together' ? SOON : from + index * EACH,
     }));
-  const runs = can.runs ? of('runs', order === 'cuesFirst' ? SOON : 4000) : [];
-  const people = can.guests ? of('people', order === 'cuesFirst' ? 4000 : 7000) : [];
 
-  return [{ key: 'list', after: order === 'cuesFirst' ? 7000 : SOON }, ...runs, ...people];
+  return [
+    { key: 'list', after: order === 'cuesFirst' ? 7000 : SOON },
+    ...of('runs', order === 'cuesFirst' ? SOON : 4000),
+    ...of('people', order === 'cuesFirst' ? 4000 : 7000),
+  ];
 }

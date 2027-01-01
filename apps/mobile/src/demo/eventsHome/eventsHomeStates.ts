@@ -31,7 +31,7 @@ export type Held = 'phone' | 'upright' | 'onItsSide';
 /** Where the page stands as a state opens: at its top, with the search field, the tabs or a row at the top of its room, or at its end. */
 export type OpensAt = 'top' | 'field' | 'tabs' | 'end' | { row: string };
 
-export type Who = 'host' | 'efe' | 'tomi';
+export type Who = 'host' | 'efe';
 
 export interface Start {
   at: string;
@@ -58,9 +58,8 @@ export interface Start {
   enquiries: boolean;
 }
 
-export const HOST: Can = { create: true, edit: true, runs: true, guests: true };
-export const EFE: Can = { create: false, edit: false, runs: true, guests: true };
-const TOMI: Can = { create: false, edit: false, runs: false, guests: false };
+export const HOST: Can = { create: true, edit: true };
+export const EFE: Can = { create: false, edit: false };
 
 const anywhere = (spot: OpensAt) => ({ phone: spot, upright: spot, onItsSide: spot }) as const;
 export const FRESH: Reads = { list: { kind: 'fresh' }, runs: {}, people: {} };
@@ -198,7 +197,6 @@ export const STATES = {
   noProgramme: from(day('19:05', '2026-11-14'), OPEN_EVENING_ON),
   lastItem: from(day('17:05', '2026-11-06'), WEDDING_ON),
   programmeNotRead: from(day('18:12'), WEDDING_ON, { reads: { ...FRESH, ...NO_RUNS } }),
-  memberOnly: from(day('18:12'), WEDDING_ON, { who: 'tomi', can: TOMI }),
   twoOn: from(day('19:10'), TWO_ON),
   rowNext: from(day('19:40'), TWO_ON, AT_TABS),
   twoNotRead: from(day('19:10'), TWO_ON, { reads: { ...FRESH, ...NO_RUNS }, ...AT_TABS }),

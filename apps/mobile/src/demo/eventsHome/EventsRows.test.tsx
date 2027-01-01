@@ -139,13 +139,13 @@ function at(state: StateName) {
   };
   const on = (event: Listed, lead: boolean): OnPage => {
     const [runs, people] = [readOf(reads, `runs.${event.id}`), readOf(reads, `people.${event.id}`)];
-    const cue = cueOf(event, knownUntil(runs, now), now, can);
+    const cue = cueOf(event, knownUntil(runs, now), now);
 
     return {
       cue,
       cueOld: cueAsOf(runs, now),
       step: cue == null ? (lead ? stepOf : rowStepOf)(event, now, can) : null,
-      figures: figuresOf(event, knownUntil(people, now), can),
+      figures: figuresOf(event, knownUntil(people, now)),
       countOld: keptAt(people),
     };
   };

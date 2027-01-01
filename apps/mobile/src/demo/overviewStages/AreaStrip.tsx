@@ -41,7 +41,7 @@ export function AreaStrip({
             <Pressable
               key={area}
               onPress={() => onArea(areaOf(area) ?? chosen)}
-              style={[areaTrack.tab, on && styles.stripOn]}
+              style={[areaTrack.tab, styles.tab, on && styles.stripOn]}
               accessibilityRole="tab"
               accessibilityState={{ selected: on }}
               accessibilityLabel={word(area)}
@@ -72,5 +72,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   stripRow: { alignItems: 'center', gap: tokens.spaceHair },
+  tab: { paddingLeft: tokens.spaceLg, paddingRight: 14 },
   stripOn: { backgroundColor: tokens.colorCard, boxShadow: BOARD.shadowChosen },
 });

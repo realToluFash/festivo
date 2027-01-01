@@ -1,13 +1,12 @@
 import { type RefObject, useMemo } from 'react';
 
-import type { Tell } from '../../components/TodayParts.tsx';
 import { NEW_ID } from '../newEvent/newEventSample.ts';
 import { newEventFrom } from '../newEvent/newEventStates.ts';
 import type { Told } from '../overviewStages/overviewStagesSample.ts';
 import { type FromList, openListed, visitNow } from '../overviewStages/overviewStagesVisit.ts';
 import { type LeftAt, useLeftAt } from '../useLeftAt.ts';
 import { type AsListed, seenOf } from './eventsHomeTold.ts';
-import { type Replies, noPage, overviewWay, repliesWay, stepWay } from './eventsHomeWays.ts';
+import { type Replies, overviewWay, repliesWay, stepWay } from './eventsHomeWays.ts';
 import type { Listed, Step } from './eventsHomeRules.ts';
 
 /** Where everything pressed on Events leads. `from` is what was pressed, which has the focus again on the way back. */
@@ -26,20 +25,12 @@ function toldOf(event: Listed, list: FromList, at: AsListed): Told {
   return (made ?? openListed(list, seenOf(event, at))).told;
 }
 
-export function useEventsPlaces(
-  phone: boolean,
-  tell: Tell,
-  list: FromList,
-  at: RefObject<AsListed>,
-): Goes {
+export function useEventsPlaces(phone: boolean, list: FromList, at: RefObject<AsListed>): Goes {
   const { nodes, from, go } = useLeftAt(phone);
 
   return useMemo(() => {
-    const goIn = (event: Listed, pressed: string, way: (told: Told) => string) => {
-      const why = noPage(event, at.current.can);
-      if (why == null) go(way(toldOf(event, list, at.current)), pressed);
-      else tell(why);
-    };
+    const goIn = (event: Listed, pressed: string, way: (told: Told) => string) =>
+      go(way(toldOf(event, list, at.current)), pressed);
     const { state } = list;
 
     return {
@@ -53,5 +44,5 @@ export function useEventsPlaces(
       enquiries: (pressed) => go('/demo/enquiries', pressed),
       create: (pressed) => go(newEventFrom('events'), pressed),
     };
-  }, [tell, nodes, from, go, list, at]);
+  }, [nodes, from, go, list, at]);
 }

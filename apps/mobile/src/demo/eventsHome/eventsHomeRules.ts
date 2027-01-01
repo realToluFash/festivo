@@ -28,8 +28,6 @@ export const PAST_PAGE = 10;
 export interface Can {
   create: boolean;
   edit: boolean;
-  runs: boolean;
-  guests: boolean;
 }
 
 export type Tab = EventsTab;
@@ -100,7 +98,7 @@ export type Step =
 
 type Entry = Milestone & { next: Next; timed: boolean };
 
-function entriesOf(event: ListEvent, can: Can): Entry[] {
+function entriesOf(event: ListEvent): Entry[] {
   const entry = (
     at: string,
     next: Next,
@@ -137,7 +135,7 @@ function entriesOf(event: ListEvent, can: Can): Entry[] {
       ),
     ),
     entry(event.startsAt, { of: 'start' }),
-    ...(can.runs ? items.map(({ planned, title }) => entry(planned, { of: 'item', title })) : []),
+    ...items.map(({ planned, title }) => entry(planned, { of: 'item', title })),
     ...(dayNow(event, new Date(event.startsAt)) == null
       ? []
       : [entry(event.endsAt, { of: 'end' })]),
@@ -149,7 +147,7 @@ export function stepOf(event: Listed, now: Date, can: Can): Step | null {
   if (event.phase === 'paused') return { kind: 'paused', acts: can.edit };
   if (event.phase === 'draft')
     return { kind: 'draft', ended: Date.parse(event.endsAt) <= now.getTime(), acts: can.edit };
-  const entry = nextUp(entriesOf(event, can), now) as Entry | null;
+  const entry = nextUp(entriesOf(event), now) as Entry | null;
   if (entry == null) return null;
 
   return {
@@ -188,15 +186,15 @@ const asKnown = (run: readonly RunItem[], known: number): RunItem[] =>
   }));
 
 /** What the event's run of show has on, as far as its last read `known` tells and by the clock as it is. Null where it has none for today, or none is left. */
-export function runOf(event: Listed, known: number | null, now: Date, can: Can) {
-  if (event.phase !== 'happening_now' || known == null || !can.runs) return null;
+export function runOf(event: Listed, known: number | null, now: Date) {
+  if (event.phase !== 'happening_now' || known == null) return null;
   const run = todayRunOf(asKnown(event.run, known), zonedAt(now, event.zone), event.zone);
 
   return run == null || (run.now == null && run.next == null) ? null : run;
 }
 
-export function cueOf(event: Listed, known: number | null, now: Date, can: Can): Cue | null {
-  const run = runOf(event, known, now, can);
+export function cueOf(event: Listed, known: number | null, now: Date): Cue | null {
+  const run = runOf(event, known, now);
   if (run == null) return null;
 
   return {
@@ -221,8 +219,8 @@ export type Figures =
   | { kind: 'replies'; coming: number; waiting: number };
 
 /** The replies alone, which a chosen tile's rows give for an event under way too: the tile counts them. */
-export function repliesOf({ people, phase }: Listed, can: Can): Figures | null {
-  if (people == null || !can.guests || phase === 'draft' || phase === 'finished') return null;
+export function repliesOf({ people, phase }: Listed): Figures | null {
+  if (people == null || phase === 'draft' || phase === 'finished') return null;
   const { invited, coming, waiting } = people;
 
   return invited > 0 ? { kind: 'replies', coming, waiting } : null;
@@ -232,9 +230,9 @@ export function repliesOf({ people, phase }: Listed, can: Can): Figures | null {
 export const arrivedBy = ({ arrivals }: ListEvent, known: number): number =>
   arrivals.findLast(([at]) => Date.parse(at) <= known)?.[1] ?? 0;
 
-export function figuresOf(event: Listed, known: number | null, can: Can): Figures | null {
+export function figuresOf(event: Listed, known: number | null): Figures | null {
   const { people, phase } = event;
-  if (phase === 'happening_now' && people != null && can.guests) {
+  if (phase === 'happening_now' && people != null) {
     const { coming } = people;
     if (known == null) return null;
     const arrived = arrivedBy(event, known);
@@ -242,7 +240,7 @@ export function figuresOf(event: Listed, known: number | null, can: Can): Figure
     if (arrived > 0) return { kind: 'arrived', arrived };
   }
 
-  return repliesOf(event, can);
+  return repliesOf(event);
 }
 
 export type Tile = 'invited' | 'replied';
@@ -256,9 +254,9 @@ export interface Totals {
 
 const counted = (event: Listed) => (event.people?.invited ?? 0) > 0;
 
-export function totalsOf({ upcoming }: Home, can: Can): Totals | null {
+export function totalsOf({ upcoming }: Home): Totals | null {
   const held = upcoming.filter(counted).flatMap(({ people }) => people ?? []);
-  if (held.length === 0 || !can.guests) return null;
+  if (held.length === 0) return null;
   const sum = (of: 'invited' | 'coming' | 'waiting') =>
     held.reduce((all, people) => all + people[of], 0);
 

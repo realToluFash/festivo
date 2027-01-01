@@ -57,6 +57,15 @@ const AMBER = ['#C2500C', '#E89A3C'] as const;
 const ROSE = ['#A31C55', '#C73A74'] as const;
 const TEAL = ['#0B5F73', '#12809A'] as const;
 
+/** An event's cover ends at its row's own colour and no lighter, so white is read on a chip there under the drawn shade. */
+export const COVERS: Readonly<Record<string, readonly [string, string, string]>> = {
+  [EMERALD[0]]: ['#086B4F', '#0A7558', EMERALD[0]],
+  [AMBER[0]]: ['#A8440A', '#B84C0B', AMBER[0]],
+  [BLUE[0]]: ['#17369A', '#193BA8', BLUE[0]],
+  [ROSE[0]]: ['#8B1848', '#981A4F', ROSE[0]],
+  [TEAL[0]]: ['#095162', '#0A586B', TEAL[0]],
+};
+
 const ASHCOMBE = ['The Ashcombe Rooms', 'London'] as const;
 const CALLOWAY = ['Calloway House', 'London'] as const;
 const MARLOWE = ['Marlowe Hall', 'London'] as const;

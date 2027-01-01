@@ -45,7 +45,6 @@ const alone = (state: ReturnType<typeof stateOf>): Guest => {
 };
 const THREE = [alone('coming'), alone('noReply'), alone('notComing')];
 const SWITCHES: Switches = { guestsWrite: false, muted: [] };
-const CAN = { ...startOf('upcomingTab').can, guests: true };
 
 const making = (
   name: string,
@@ -143,8 +142,8 @@ it('counts the guests of one made live, and opens them at the replies pressed', 
   comesBack();
   const home = homeOf([row!], new Date(NOW), 'en-GB');
   const [live] = home.upcoming;
-  expect(repliesOf(live!, CAN)).toEqual({ kind: 'replies', coming: 1, waiting: 1 });
-  expect(totalsOf(home, CAN)).toEqual({ invited: 3, coming: 1, waiting: 1, replied: 2 });
+  expect(repliesOf(live!)).toEqual({ kind: 'replies', coming: 1, waiting: 1 });
+  expect(totalsOf(home)).toEqual({ invited: 3, coming: 1, waiting: 1, replied: 2 });
   expect(repliesWay(live!, 'coming', 'upcomingTab')).toBe(
     '/demo/guest-list?event=evt-new&filter=coming',
   );

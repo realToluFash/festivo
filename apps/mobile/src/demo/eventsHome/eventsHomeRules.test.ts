@@ -55,9 +55,9 @@ function read(name: StateName, speech = en) {
   const line = (event: Listed, card: boolean) => {
     const run = readOf(reads, `runs.${event.id}`);
     const people = readOf(reads, `people.${event.id}`);
-    const cue = cueOf(event, knownUntil(run, now), now, can);
+    const cue = cueOf(event, knownUntil(run, now), now);
     const step = (card ? stepOf : rowStepOf)(event, now, can);
-    const figures = figuresOf(event, knownUntil(people, now), can);
+    const figures = figuresOf(event, knownUntil(people, now));
     const old = cue == null ? null : cueAsOf(run, now);
     const lines = cue == null ? [] : cueLines(cue, event, now, speech);
     const count =
@@ -93,7 +93,7 @@ function read(name: StateName, speech = en) {
   return {
     summary: summaryWords(home, speech),
     counts: [home.upcoming.length, home.drafts.length, home.past.length],
-    totals: totalsOf(home, can),
+    totals: totalsOf(home),
     names: events.map(({ name: of }) => of),
     tags: events[0] == null ? [] : cardTags(events[0], now, speech).map(({ words }) => words),
     card: events[0] == null ? [] : line(events[0], true),
@@ -201,11 +201,6 @@ describe('the list, as each drawing has it', () => {
         'Sat 7 Nov, 15:00 · in 1 day',
         '112 of 118 arrived',
       ],
-    });
-    expect(read('memberOnly')).toMatchObject({
-      totals: null,
-      card: ['Next up: Adaeze & Tunde’s wedding ends', 'Sat 7 Nov, 15:00 · in 2 days'],
-      rows: [[], ['Next up: Picks close · Tue 10 Nov']],
     });
   });
 

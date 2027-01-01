@@ -87,8 +87,8 @@ export interface Told {
   serviceDemo: RoomStateName | null;
   /** Whether the room the Seating demo draws has a chair for everybody who sits at this minute. */
   seatingDemo: boolean;
-  /** The event's own colours, where they are not the drawn ones. */
-  colours?: readonly [string, string];
+  /** Its cover's own colours, from the deepest, where they are not the drawn ones. */
+  cover?: readonly [string, string, string];
 }
 
 /** What holds an event back from its guests: a pause that can end, or having been called off, which cannot. */

@@ -62,7 +62,6 @@ export const EVENTS_HOME_BOARDS: readonly EventsHomeBoard[] = [
   board('noProgramme', 'Under way with no run of show', 'The Timeline’s own line (board 36)'),
   board('lastItem', 'The last item of the day', 'Now, and nothing after it (board 37)'),
   board('programmeNotRead', 'Its run of show has not been read', 'No line of blame (board 38)'),
-  board('memberOnly', 'For a member without either', 'No cue and no count (board 39)'),
   board('twoOn', 'Two events under way', 'The second is the first row (board 40)'),
   board('rowNext', 'Two under way, and a row’s own next', 'At the tabs (board 41)'),
   board('twoNotRead', 'Two under way, not read', 'Each on its Timeline’s step (board 43)'),
