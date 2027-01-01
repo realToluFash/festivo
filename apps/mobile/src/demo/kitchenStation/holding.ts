@@ -94,6 +94,25 @@ interface Row extends Spot {
   key: string;
 }
 
+/** Where a row is in its card, or, for one of a row's own buttons, in that row. */
+export interface Laid extends Spot {
+  within: string | null;
+}
+
+/** Everything in a card that is pressed as one, in order. A row whose buttons stand one over the other is each of them. */
+export function buttonsOf(rows: Readonly<Record<string, Laid>>): Row[] {
+  const split = new Set(Object.values(rows).map(({ within }) => within));
+
+  return Object.entries(rows)
+    .filter(([key]) => !split.has(key))
+    .map(([key, { top, tall, within }]) => ({
+      key,
+      top: top + (within == null ? 0 : (rows[within]?.top ?? 0)),
+      tall,
+    }))
+    .sort((a, b) => a.top - b.top);
+}
+
 /** How a card's name row stands while the card is scrolled `past` the list's edge. It never lies on part of a button: it gives up its count first, and then goes up with its card. */
 export function nameRow(
   {

@@ -21,7 +21,7 @@ import {
   useStacked,
 } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
-import { FreshLine, TopLine } from '../serviceNext/NextHead.tsx';
+import { BAR_MOST, FreshLine, TopLine } from '../serviceNext/NextHead.tsx';
 import { Card, Hair, INK2, Tag, useLanding } from '../serviceNext/NextKit.tsx';
 import { type ListHandle, NextList } from '../serviceNext/NextList.tsx';
 import { hourOf, spoken } from '../serviceNext/nextWords.ts';
@@ -110,6 +110,7 @@ export function StationPage(props: PageProps) {
               label={t('station.listTitle')}
               glyph="updown"
               tall={40}
+              most={BAR_MOST}
               lands="tool.stations"
               onPress={() => acts.open('stations')}
               testID="station.list"

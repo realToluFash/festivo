@@ -15,6 +15,7 @@ export const LAYOUTS = Object.keys(SCREENS) as Layout[];
 /** What a page drew on, said, and moved a screen reader's focus and a sheet's scroll to. */
 export const on = {
   layout: 'phone' as Layout,
+  larger: false,
   said: [] as string[],
   focus: [] as string[],
   shown: [] as string[],
@@ -69,7 +70,7 @@ export const stageMarks = {
   PillWords: Text,
   Words: Text,
   useMarkSize: (size: number) => size,
-  useStacked: () => false,
+  useStacked: () => on.larger,
   useTextScale: () => 1,
 };
 export const stageToast = {
@@ -150,7 +151,7 @@ export function pageForTests() {
       Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
       vi.useFakeTimers();
       vi.setSystemTime(new Date('2027-01-01T20:00:00Z'));
-      Object.assign(on, { said: [], focus: [], shown: [] });
+      Object.assign(on, { larger: false, said: [], focus: [], shown: [] });
       host = document.createElement('div');
       root = createRoot(host);
     },
