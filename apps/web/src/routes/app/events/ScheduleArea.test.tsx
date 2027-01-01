@@ -3420,6 +3420,36 @@ describe('A course beside Move and a start after midnight from 1023 to 1060 px (
   });
 });
 
+describe('A course beside the night’s status words from 1023 to 1100 px (sc-224983)', () => {
+  const HELD = '.ro-fit:has(.ro-mark) .ro-course';
+  const DINNER = item('it_dinner', 'Dinner', '2030-11-15T20:00:00+00:00', '2030-11-15', {
+    course: { id: 'c_main', name: 'Prato principal: filé ao molho de pimenta com purê e farofa' },
+  });
+  const STARTED = { ...DRINKS, startedAt: '2030-11-15T18:00:00+00:00' };
+  const ENDED = { ...STARTED, endedAt: '2030-11-15T20:00:00+00:00' };
+
+  it('ends the course sooner in that range', () => {
+    expect(cssRule(HELD, mediaBlock('(1022px < width <= 1100px)', SCHEDULE_CSS))).toContain(
+      'max-width: min(18rem, calc(100cqw - 25rem))',
+    );
+  });
+
+  it.each([
+    ['beside a running item', [STARTED, DINNER], 1],
+    ['beside a done item', [ENDED, DINNER], 1],
+    ['on a skipped item', [DRINKS, { ...DINNER, skipped: true }], 1],
+    ['not with nothing started', [DRINKS, DINNER], 0],
+  ])('reaches the course %s', async (_, items, held) => {
+    await onSchedule({
+      'GET /api/events/ev_1/schedule': () => json({ schedule: schedule(items) }),
+    });
+
+    await screen.findByRole('table', { name: 'Main' });
+    expect(document.querySelectorAll('.ro-course')).toHaveLength(1);
+    expect(document.querySelectorAll(HELD)).toHaveLength(held);
+  });
+});
+
 describe('The running day’s trail and switch up to 60rem (sc-220063, sc-223248)', () => {
   it('stands the switch under the trail, at the left edge and its own width', () => {
     const phone = mediaBlock('(width <= 40rem)', SCHEDULE_CSS);
