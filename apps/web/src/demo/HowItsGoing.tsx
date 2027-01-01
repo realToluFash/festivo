@@ -760,7 +760,7 @@ function SectionRow({
               {sec.behind && (
                 <span className="hig-chip">
                   <Glyph paths={BEHIND_GLYPH} size={12} />
-                  Behind
+                  {words.behind}
                 </span>
               )}
             </div>
@@ -804,11 +804,11 @@ function WaiterRow({
       </span>
       <span className="hig-waiter-line">
         {words.waiter(w)}
-        {w.asWell === sec.id && <span className="hig-tag">As well</span>}
+        {w.asWell === sec.id && <span className="hig-tag">{words.asWell}</span>}
         {kind === 'paused' && (
           <span className="hig-chip hig-paused">
             <Glyph paths={PAUSE_GLYPH} size={12} />
-            Paused
+            {words.paused}
           </span>
         )}
       </span>
@@ -816,10 +816,10 @@ function WaiterRow({
         <button
           className="hig-text-button"
           type="button"
-          aria-label={`Pause ${w.name}’s tray for ${w.tray?.table ?? ''}`}
+          aria-label={words.pauseLabel(w.name, w.tray?.table ?? '')}
           onClick={() => act(pause(state, w.name))}
         >
-          Pause the tray
+          {words.pause}
         </button>
       )}
     </li>

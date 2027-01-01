@@ -765,14 +765,16 @@ function SectionRow({
               </Text>
               {(w.asWell === sec.id || kind === 'paused') && (
                 <View style={shared.wrap}>
-                  {w.asWell === sec.id && <Chip word="As well" paths={PATHS.given} />}
-                  {kind === 'paused' && <Chip word="Paused" paths={PATHS.pause} tone="paused" />}
+                  {w.asWell === sec.id && <Chip word={words.asWell} paths={PATHS.given} />}
+                  {kind === 'paused' && (
+                    <Chip word={words.paused} paths={PATHS.pause} tone="paused" />
+                  )}
                 </View>
               )}
               {kind === 'started' && (
                 <TextAction
-                  label="Pause the tray"
-                  accessibilityLabel={`Pause ${w.name}’s tray for ${w.tray?.table ?? ''}`}
+                  label={words.pause}
+                  accessibilityLabel={words.pauseLabel(w.name, w.tray?.table ?? '')}
                   paths={PATHS.pause}
                   onPress={() => apply(pause(s, w.name))}
                   testID={`service.pause.${sec.id}.${w.name}`}

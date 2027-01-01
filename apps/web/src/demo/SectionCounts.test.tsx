@@ -69,4 +69,20 @@ describe('/demo/how-its-going’s section counts (sc-223966)', () => {
     expect(found?.textContent).toContain('Kunle Ajayi · Sans plateau');
     expect(found?.textContent).not.toMatch(/\d+ sur \d+|par personne/u);
   });
+
+  it('marks a late section in the language asked for', async () => {
+    await open('populated', 'fr');
+    expect(screen.getAllByText('En retard').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Behind')).toBeNull();
+  });
+
+  it('pauses a tray in the language asked for', async () => {
+    await open('sectionServed', 'fr');
+    const pause = screen.getByRole('button', {
+      name: 'Mettre en pause le plateau de Funmi Bakare pour Table 9',
+    });
+    expect(pause.textContent).toBe('Mettre en pause');
+    fireEvent.click(pause);
+    expect(screen.getByText('En pause')).toBeTruthy();
+  });
 });

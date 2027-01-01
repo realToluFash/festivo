@@ -36,6 +36,7 @@ describe('the Sections card’s words (sc-223966)', () => {
         w.served(8, 8),
         w.leftEach(0),
         w.waiter({ name: 'Funmi Bakare', tray }),
+        w.pauseLabel('Funmi Bakare', tray.table),
       ];
     });
     expect(said.flat().join(' ')).not.toMatch(/[{}]|undefined/u);

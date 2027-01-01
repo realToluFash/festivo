@@ -26,7 +26,7 @@ export function sectionsLangOf(raw: string | null | undefined): SectionsLang {
 }
 
 export function sectionWords(lang: SectionsLang) {
-  const { going, queue, room, stage } = SERVICE[lang];
+  const { going, queue, room, stage, team } = SERVICE[lang];
   const one = (n: number) => new Intl.PluralRules(lang).select(n) === 'one';
 
   return {
@@ -35,6 +35,10 @@ export function sectionWords(lang: SectionsLang) {
     nobody: going.nobodyOnIt,
     behind: room.behind,
     selected: queue.selected,
+    asWell: team.asWell,
+    paused: going.paused,
+    pause: going.pause,
+    pauseLabel: (name: string, table: string) => fill(going.pauseLabel, { name, table }),
     show: (section: string) => fill(queue.showSection, { section }),
     /** With nobody on it, the chip alone says so. */
     title: (section: string, n: number) =>
