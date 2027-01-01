@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import { type Ref, useState } from 'react';
+import { StyleSheet, View, type ViewInstance, useWindowDimensions } from 'react-native';
 
 import { Glyph } from '../../components/Glyph.tsx';
 import { tokens } from '../../theme/tokens.ts';
@@ -18,10 +18,12 @@ const NAME_LINES = 2;
 export function HomeAlso({
   others,
   speech,
+  rowRef,
   onPress,
 }: {
   others: readonly HomeEvent[];
   speech: Speech;
+  rowRef?: Ref<ViewInstance>;
   onPress: () => void;
 }) {
   const big = useStacked();
@@ -55,6 +57,7 @@ export function HomeAlso({
 
   return (
     <Pressable
+      ref={rowRef}
       onPress={onPress}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
       accessible
