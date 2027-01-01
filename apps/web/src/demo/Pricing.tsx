@@ -49,9 +49,8 @@ import { signInPathFrom } from './previewSignIn.ts';
 import { getStartedPath } from './signUpClosed.ts';
 import '../routes/public/pricing.css';
 import '../routes/public/pricingCountry.css';
-import './pricingNoRate.css';
 import { EnterpriseOfferBlock } from '../routes/public/EnterpriseOfferBlock.tsx';
-import { Bar, BarWritten, OfferAfter, Written } from '../routes/public/PriceWords.tsx';
+import { Bar, BarWritten, OfferAfter, PriceRoom, Written } from '../routes/public/PriceWords.tsx';
 import { AMOUNT, FIGURES, PRICES, wordsUnder } from '../routes/public/pricing.ts';
 
 const COMPARE = 'planAndBilling.compare';
@@ -607,15 +606,14 @@ function EitherForm({
   const form = { plan, lang, dateLocale, offer };
 
   return (
-    <div className="pr-either">
-      <div className="pr-form">{children}</div>
-      <div className="pr-form pr-form-room" aria-hidden="true">
-        <PriceBars {...form} taxLine={tax} />
-      </div>
-      <div className="pr-form pr-form-room" aria-hidden="true">
-        <PriceBars {...form} plus={tax} />
-      </div>
-    </div>
+    <PriceRoom
+      rooms={[
+        <PriceBars key="with" {...form} taxLine={tax} />,
+        <PriceBars key="before" {...form} plus={tax} />,
+      ]}
+    >
+      {children}
+    </PriceRoom>
   );
 }
 

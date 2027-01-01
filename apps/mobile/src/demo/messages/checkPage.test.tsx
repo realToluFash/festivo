@@ -260,6 +260,16 @@ describe("the tablet's check as one page (sc-216731, #8731)", () => {
     layPage(PANE);
     expect(restsAt()).toBe(atTop);
   });
+
+  it('rests at its foot while a Send waits, and stays where the host drags it (sc-224837)', () => {
+    opens();
+    draw(true, 'waiting');
+    expect(restsAt()).toBe(atFoot());
+    layPage(PANE, 40);
+    expect(restsAt()).toBe(atFoot());
+    pane.keep();
+    stays(() => layPage(PANE, 80));
+  });
 });
 
 describe('the pane uses it', () => {
@@ -272,7 +282,8 @@ describe('the pane uses it', () => {
 
   it.each([
     'const onePage = checkScrollsWhole(talk.columns, checking, fontScale);',
-    "const checkPage = useCheckPage( page, { checking, on: onePage }, draft?.unsure != null ? 'unsure' : notSent, subjectFocused, );",
+    "const sendWaiting = draft != null && sendWaits(draft) ? 'waiting' : null;",
+    "const checkPage = useCheckPage( page, { checking, on: onePage }, draft?.unsure != null ? 'unsure' : (notSent ?? sendWaiting), subjectFocused, );",
     '(onePage ? stream : page).current?.scrollTo({ y: 0, animated: false }); if (!onePage) settleHeld();',
     'onScrollBeginDrag={onePage ? checkPage.keep : undefined} onLayout={checkPage.onLayout} onContentSizeChange={checkPage.onContentSizeChange}',
     'checkPage.onStream(event);',

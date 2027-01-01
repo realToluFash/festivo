@@ -1262,3 +1262,7 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
   Se a lista da equipa mudar, confirme que não foi adicionada nenhuma pessoa.
   Se a ligação cair, indique que se pode voltar a clicar em «Adicionar»
   sem alterar nada.
+
+- **Propor uma disposição a partir da planta da sala** (sc-219893). O ficheiro enviado é a
+  «planta da sala». A «proposta» inclui mesas e elementos da sala. «Recuperar» volta a pôr
+  na proposta um elemento retirado. O «débito» ocorre quando chega a proposta.

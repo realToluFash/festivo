@@ -16,12 +16,13 @@ final readonly class Turn
         public ?string $name = null,
         public ?array $args = null,
         public mixed $result = null,
+        public ?Attachment $attachment = null,
     ) {
     }
 
-    public static function user(string $text): self
+    public static function user(string $text, ?Attachment $attachment = null): self
     {
-        return new self(TurnRole::User, text: $text);
+        return new self(TurnRole::User, text: $text, attachment: $attachment);
     }
 
     public static function assistant(string $text): self
