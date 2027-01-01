@@ -75,3 +75,16 @@
   color: var(--colorInkSecondary);
   font: 400 14px/1.4 var(--fontFamily);
 }
+
+/* At 320 CSS px a date beside its time loses its year; .is-time outranks the fixed 160 px in eventPage.css (sc-224172). */
+@media (width <= 40rem) {
+  .ev-copy-when .ev-when-pair {
+    flex-direction: column;
+  }
+
+  .ev-copy-when .ev-when-pair .ev-input,
+  .ev-copy-when .ev-when-pair .ev-input.is-time {
+    flex: none;
+    width: auto;
+  }
+}

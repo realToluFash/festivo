@@ -1116,7 +1116,13 @@ function Messages({
           {inbox.loading ? (
             <ListBones words={MW.loading} />
           ) : notLoaded ? (
-            <NotLoaded focus="list-again" onAgain={() => setNotLoaded(false)} />
+            <NotLoaded
+              focus="list-again"
+              onAgain={() => {
+                setNotLoaded(false);
+                focus('title');
+              }}
+            />
           ) : empty ? (
             <div className="mg-empty">
               <h2>{MW.noneYet}</h2>

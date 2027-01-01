@@ -15,6 +15,9 @@ import {
   waiting,
 } from './RunOutModel.ts';
 
+import type { QueueState } from '../queue/QueueModel.ts';
+import { countsQueue, countsSummary } from './SectionCountsModel.ts';
+
 export type SectionId = 'A' | 'B' | 'C' | 'D' | 'E';
 export type TrayStage = 'Dishing' | 'Checked' | 'On its way';
 export type AlertKind =
@@ -533,6 +536,8 @@ export const SERVICE_STATES = [
   'notStarted',
   'firstCourse',
   'noManage',
+  'sectionServed',
+  'nobodyDue',
   ...RUN_OUT_STATES,
 ] as const;
 
@@ -556,8 +561,19 @@ export const SERVICE_STATE_WHAT: Record<ServiceStateName, string> = {
   firstCourse:
     'The first course under way: no course has finished, so Earlier courses is not drawn',
   noManage: 'Without service.manage: no How it’s going, Service opens on Plan',
+  sectionServed:
+    'Mains (sc-223966): Section A reads 8 of 8 and 0 left each, Section D 0 of 8, Section E has no tables and no counts',
+  nobodyDue:
+    'Dessert (sc-223966): nobody due in Sections A and C, so neither has a count; Section D reads 0 of 8',
   ...RUN_OUT_WHAT,
 };
+
+/** Queue on the page, in the two states its rows open it from (sc-223966). */
+export function queueOf(name: ServiceStateName): QueueState | null {
+  if (name === 'sectionServed') return countsQueue('Mains');
+  if (name === 'nobodyDue') return countsQueue('Dessert');
+  return null;
+}
 
 export function seed(name: ServiceStateName): ServiceState {
   const s = fresh();
@@ -585,6 +601,10 @@ export function seed(name: ServiceStateName): ServiceState {
       return { ...s, summary: { ...s.summary, earlier: [] } };
     case 'noManage':
       return { ...s, manage: false };
+    case 'sectionServed':
+      return { ...s, summary: countsSummary('Mains') };
+    case 'nobodyDue':
+      return { ...s, summary: countsSummary('Dessert') };
     default:
       return runOutState(name);
   }

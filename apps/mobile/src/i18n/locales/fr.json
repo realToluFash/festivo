@@ -5415,8 +5415,7 @@
       "guests_per_event": {
         "allowed_one": "Le forfait {{plan}} permet {{count, number}} personne par événement.",
         "allowed_other": "Le forfait {{plan}} permet {{count, number}} personnes par événement.",
-        "allowed_many": "Le forfait {{plan}} permet {{count, number}} de personnes par événement.",
-        "unlimited": "Le forfait {{plan}} ne limite pas le nombre de personnes par événement."
+        "allowed_many": "Le forfait {{plan}} permet {{count, number}} de personnes par événement."
       },
       "team_seats": {
         "allowed_one": "Le forfait {{plan}} permet {{count, number}} place d’équipe.",

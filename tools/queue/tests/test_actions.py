@@ -1169,6 +1169,13 @@ class Drawing(Base):
         self.assertEqual([d["prompt"] for d in store.drawings(self.db)],
                          ["/soirely-designer second"])
 
+    def test_a_story_the_owner_s_session_draws_is_refused(self):
+        self.fake.add(1, "Needs Design")
+        self.fake.raw[1]["epic_id"] = actions.R.OWNER_DRAWS[0]
+        with self.assertRaisesRegex(actions.Refused, "the owner's design session draws"):
+            actions.to_draw(self.as_("ux"), args(story="sc-1", text="x"))
+        self.assertEqual(store.drawings(self.db), [])
+
     def test_drawn_takes_it_off_the_list(self):
         self.fake.add(1, "Needs Design")
         actions.to_draw(self.as_("ux"), args(story="sc-1", text="x"))

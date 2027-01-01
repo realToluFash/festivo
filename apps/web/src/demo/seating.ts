@@ -633,6 +633,13 @@ export function fitTop(chooseBottom: number | null): number {
   return chooseBottom == null ? FIT_PAD.top : Math.max(FIT_PAD.top, chooseBottom + UNDER_CHOOSE);
 }
 
+/** Where Add to the room's top edge stands above the canvas's foot: its usual place, above the zoom bar, and above the stepped-up zoom bar (sc-224520). */
+export const ROOM_ADD_TOP = { usual: 124, zoomDown: 166, zoomUp: 234 } as const;
+/** Between the room and Add to the room: below 50% an item's words hang under it (sc-224520). */
+export const OVER_ROOM_ADD = { chairs: 12, words: 28 } as const;
+/** How much of the bottom wall may run under Add to the room, so a 24 × 18 m room keeps its chairs at 1280 × 800 (sc-224520). */
+export const WALL_UNDER = 16;
+
 export type Point = readonly [number, number];
 
 export function turn([x, y]: Point, deg: number): Point {
@@ -984,6 +991,8 @@ function preferred([dx, dy]: Point): number {
 const RING_STEP = 10;
 const CLEAR_REACH = Math.ceil((PLACE_CLEAR + SEAT_NAME_ROOM) / RING_STEP);
 const NEAR_CELL = 100;
+/** How far from the pointer, in cm, a new item goes to keep every name clear; past it, the nearest spot that overlaps no item wins. */
+export const NAMES_REACH = 500;
 
 /** The boxes that an own box moved to a point could come within clear of, looked up by the point's cell, so a full room is not searched box by box at every point. */
 function nearOf(
@@ -1036,7 +1045,74 @@ function ringOf(ring: number): Point[] {
   return tries;
 }
 
-export function nearestFree(item: Item, items: readonly Item[], room: Room, from: Point): Point {
+/** An item as the plan draws it, in cm: its outline, the tint round it once chosen, and its name or badge. */
+export interface Drawn {
+  body: Box;
+  chosen: Box;
+  words: readonly Box[];
+}
+
+export type DrawnOf = (item: Item) => Drawn;
+
+/** What a new item keeps clear of, past the items themselves; `mine` is what it would cover. */
+export interface Clearance {
+  drawnOf: DrawnOf;
+  /** Below 50%, where words grow past the gaps between items, only the items themselves are kept clear. */
+  zoomedOut?: boolean;
+  namesKept?: (mine: readonly Box[]) => boolean;
+  /** Whether the host can see it all where it lands, and how far from the pointer that can be. */
+  sight?: { reach: number; sees: (mine: readonly Box[]) => boolean };
+}
+
+/** Whether an item moved to a point and chosen there covers no other item or its words, and has its own words clear and inside the walls. */
+function staysLegible(
+  item: Item,
+  others: readonly Item[],
+  room: Room,
+  clearance: Clearance | undefined,
+): ((x: number, y: number) => boolean) | null {
+  if (clearance == null || clearance.zoomedOut === true) return null;
+  const { drawnOf, namesKept } = clearance;
+  const own = drawnOf({ ...item, x: 0, y: 0 });
+  const theirs = others.map(drawnOf).flatMap(({ body, words }) => [body, ...words]);
+
+  return (x, y) => {
+    const words = own.words.map((box) => shifted(box, x, y));
+    const mine = [shifted(own.chosen, x, y), ...words];
+
+    return (
+      words.every((box) => box.x0 >= 0 && box.y0 >= 0 && box.x1 <= room.w && box.y1 <= room.l) &&
+      mine.every((box) => theirs.every((other) => apart(box, other, 0))) &&
+      (namesKept == null || namesKept(mine))
+    );
+  };
+}
+
+function staysSeen(
+  item: Item,
+  clearance: Clearance | undefined,
+): { last: number; at: (x: number, y: number) => boolean } | null {
+  const sight = clearance?.sight;
+
+  if (clearance == null || sight == null) return null;
+  const { body, words } = clearance.drawnOf({ ...item, x: 0, y: 0 });
+
+  return {
+    last: Math.ceil(sight.reach / RING_STEP),
+    at: (x, y) => sight.sees([body, ...words].map((box) => shifted(box, x, y))),
+  };
+}
+
+const toTen = (value: number): number => Math.round(value / 10) * 10;
+
+export function nearestFree(
+  item: Item,
+  items: readonly Item[],
+  room: Room,
+  from: Point,
+  settle: (value: number) => number = toTen,
+  clearance?: Clearance,
+): Point {
   const others = items.filter((other) => other.id !== item.id);
   const spaces = others.map((other) => placingBox(other));
   const bodies = others.map((other) => bounds(other));
@@ -1048,39 +1124,65 @@ export function nearestFree(item: Item, items: readonly Item[], room: Room, from
   const touching = nearOf(bodies, body, 0);
   const reachX = Math.max(room.w + 0.5 - body.x1 - from[0], from[0] + 0.5 + body.x0);
   const reachY = Math.max(room.l + 0.5 - body.y1 - from[1], from[1] + 0.5 + body.y0);
+  const legible = staysLegible(item, others, room, clearance);
+  const seen = staysSeen(item, clearance);
   const last = Math.min(
     Math.ceil(Math.max(room.w, room.l) / RING_STEP),
     Math.ceil((Math.max(reachX, reachY) + RING_STEP) / RING_STEP),
   );
-  let free: Point | null = null;
-  let freeRing = 0;
 
-  for (let ring = 0; ring <= last; ring += 1) {
-    if (free != null && ring > freeRing + CLEAR_REACH) return free;
-    for (const [dx, dy] of ringOf(ring)) {
-      const x = Math.round((from[0] + dx) / 10) * 10;
-      const y = Math.round((from[1] + dy) / 10) * 10;
-      const at = shifted(body, x, y);
+  type Allowed = (x: number, y: number) => boolean;
 
-      if (at.x0 < -0.5 || at.y0 < -0.5 || at.x1 > room.w + 0.5 || at.y1 > room.l + 0.5) continue;
-      const mine = shifted(space, x, y);
+  function search(rings: number, allowed?: Allowed): Point | null {
+    let free: Point | null = null;
+    let freeRing = 0;
 
-      if (crowding(x, y).every((i) => apart(mine, spaces[i]!, PLACE_CLEAR))) return [x, y];
-      if (free != null) continue;
-      const moved = outlineAt(outline, x, y);
+    for (let ring = 0; ring <= rings; ring += 1) {
+      if (free != null && ring > freeRing + CLEAR_REACH) return free;
+      for (const [dx, dy] of ringOf(ring)) {
+        const x = settle(from[0] + dx);
+        const y = settle(from[1] + dy);
+        const at = shifted(body, x, y);
 
-      if (
-        touching(x, y).every(
-          (i) => apart(at, bodies[i]!, 0) || !outlinesOverlap(moved, outlines[i]!),
-        )
-      ) {
-        free = [x, y];
-        freeRing = ring;
+        if (at.x0 < -0.5 || at.y0 < -0.5 || at.x1 > room.w + 0.5 || at.y1 > room.l + 0.5) continue;
+        if (allowed != null && !allowed(x, y)) continue;
+        const mine = shifted(space, x, y);
+
+        const roomy = crowding(x, y).every((i) => apart(mine, spaces[i]!, PLACE_CLEAR));
+
+        if (roomy) return [x, y];
+        if (free != null) continue;
+        const moved = outlineAt(outline, x, y);
+
+        if (
+          touching(x, y).every(
+            (i) => apart(at, bodies[i]!, 0) || !outlinesOverlap(moved, outlines[i]!),
+          )
+        ) {
+          free = [x, y];
+          freeRing = ring;
+        }
       }
     }
+
+    return free;
   }
 
-  return free ?? within(item, room, from);
+  function named(rings: number, allowed?: Allowed): Point | null {
+    if (legible == null) return search(rings, allowed);
+    const near = (x: number, y: number) =>
+      Math.hypot(x - from[0], y - from[1]) <= NAMES_REACH &&
+      (allowed == null || allowed(x, y)) &&
+      legible(x, y);
+
+    return search(Math.min(rings, NAMES_REACH / RING_STEP), near) ?? search(rings, allowed);
+  }
+
+  return (
+    (seen == null ? null : named(Math.min(last, seen.last), seen.at)) ??
+    named(last) ??
+    within(item, room, from)
+  );
 }
 
 /** As the API's FloorGeometry::inReadingOrder, for Tab, the List, the grid and Renumber: a line holds the items whose centres sit within half the first one's depth of it, so tables a few centimetres out of line don't read in a zigzag. */
@@ -1116,14 +1218,27 @@ export function clampScale(s: number): number {
   return Math.min(LARGEST_SCALE, Math.max(SMALLEST_SCALE, s));
 }
 
-/** The plan's Fit the room, held to the zoom bar's 25% to 400%: a room too large to fit at 25% shows its centre (sc-57678). */
+/** The plan's Fit the room, held to the zoom bar's 25% to 400%: a room too large to fit at 25% shows its centre (sc-57678), unless the floor under the bars still takes it, when its top wall and caption stay clear of the select bar (sc-222875). With Add to the room over the plan, the room stands above it, and one too tall for that starts at the top (sc-224520). */
 export function planFitOf(
   width: number,
   height: number,
   room: Room,
   top: number = FIT_PAD.top,
+  addTop: number | null = null,
 ): { s: number; ox: number; oy: number } {
-  return centred(width, height, room, clampScale(fitOf(width, height, room, top).s), top);
+  if (addTop == null) {
+    const fit = centred(width, height, room, clampScale(fitOf(width, height, room, top).s), top);
+
+    return top + room.l * fit.s <= height ? { ...fit, oy: Math.max(fit.oy, top) } : fit;
+  }
+
+  const line = height - addTop;
+  const tallest = (line + WALL_UNDER - top) / room.l;
+  const s = clampScale(Math.min(fitOf(width, height, room, top).s, tallest));
+  const over = OVER_ROOM_ADD[detailOf(s) === 'out' ? 'words' : 'chairs'];
+  const spare = line - over - top - room.l * s;
+
+  return { ...centred(width, height, room, s, top), oy: top + Math.max(0, spare / 2) };
 }
 
 function centred(width: number, height: number, room: Room, s: number, top: number) {
@@ -1596,6 +1711,28 @@ export function emptyChairs(count: number): Chair[] {
   return Array.from({ length: count }, () => ({ state: 'empty' }));
 }
 
+/** Past the walls a new item has no preview, and a click adds none. */
+export function onRoomFloor([x, y]: Point, room: Room): boolean {
+  return x >= 0 && y >= 0 && x <= room.w && y <= room.l;
+}
+
+/** Where a click at a point puts a new item, which is also where its preview shows. */
+export function landing(
+  kind: Kind,
+  plan: { items: readonly Item[]; room: Room },
+  at: Point,
+  units: Units,
+  snap: boolean,
+  clearance?: Clearance,
+): Item {
+  const draft = newItem(kind, plan.items, at);
+  const settle = (value: number) => snapTo(value, units, snap);
+  const from: Point = [settle(at[0]), settle(at[1])];
+  const [x, y] = nearestFree(draft, plan.items, plan.room, from, settle, clearance);
+
+  return { ...draft, x, y };
+}
+
 /** sc-4000's squeeze: below 55 cm a chair, never on a cocktail table. */
 export function squeezed(item: Item): boolean {
   if (item.kind === 'cocktail' || item.kind === 'row' || item.kind === 'single') return false;
@@ -1824,6 +1961,11 @@ export const SEATING_STATES = [
     group: 'The plan',
   },
   {
+    key: 'planSlim',
+    name: 'A 12 m × 20 m room: the caption under the select bar at 641 to 720 (sc-222875)',
+    group: 'The plan',
+  },
+  {
     key: 'planLongRoom',
     name: 'A long room name under the select bar',
     group: 'The plan',
@@ -2034,6 +2176,11 @@ export const SEATING_STATES = [
     group: 'Choosing many',
   },
   { key: 'presenceOne', name: 'Priya Shah is here', group: 'Who else is here' },
+  {
+    key: 'presenceComesGoes',
+    name: 'Priya Shah joins, then leaves (sc-222875)',
+    group: 'Who else is here',
+  },
   { key: 'presenceChose', name: 'Priya Shah has chosen Table 7', group: 'Who else is here' },
   { key: 'presenceBoth', name: 'You and Priya Shah chose Table 7', group: 'Who else is here' },
   { key: 'presenceSix', name: 'Six people here', group: 'Who else is here' },

@@ -30,7 +30,7 @@ const drawn = vi.hoisted(() => ({
   told: [] as string[],
   routes: [] as { name: string; params?: object }[],
   looking: undefined as unknown,
-  notice: null as string | null,
+  notice: null as { to: string; event?: string | undefined } | null,
 }));
 
 vi.mock('expo-router', async () => {
@@ -61,8 +61,8 @@ vi.mock('../events/Route.tsx', () => ({
 }));
 vi.mock('../events/EventFrame.tsx', () => ({ useFrameWord: () => (key: string) => key }));
 vi.mock('../overviewStages/StageDestination.tsx', () => ({
-  StageDestination: ({ to }: { to: string }) => {
-    drawn.notice = to;
+  StageDestination: (named: { to: string; event?: string }) => {
+    drawn.notice = named;
 
     return null;
   },
@@ -233,7 +233,8 @@ it.each(['day', 'dayLarge', 'finished'] as const)(
   'explains Seating for an event at %s',
   (state) => {
     arrive(state, null);
-    open(eventOf(state));
-    expect([drawn.notice, page.floor]).toEqual(['seating', null]);
+    const event = eventOf(state);
+    open(event);
+    expect([drawn.notice, page.floor]).toEqual([{ to: 'seating', event }, null]);
   },
 );

@@ -119,6 +119,7 @@ async function openOffer(): Promise<HTMLElement> {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   window.localStorage.clear();
 });
@@ -1524,6 +1525,8 @@ describe('more than 15 organisations (sc-30412)', () => {
 
 describe('events from outside in the switcher (sc-68438)', () => {
   it('lists them under the organisations, under way first, and opens the one chosen', () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-10-28T12:00:00Z'));
     const opened = vi.fn();
     const waiting = {
       invitations: [],

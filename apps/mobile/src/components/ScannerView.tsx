@@ -5,7 +5,7 @@ import { CryptoDigestAlgorithm, digestStringAsync } from 'expo-crypto';
 import { Stack } from 'expo-router';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Linking, ScrollView, StyleSheet, View } from 'react-native';
+import { AppState, Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 
@@ -700,7 +700,7 @@ export function ScannerView({
   const [stackedBottom, setStackedBottom] = useState(0);
   const [phoneRoom, setPhoneRoom] = useState(0);
   const sideScrolls = useScrollsIfTall();
-  const [permission, requestPermission] = useCameraPermissions();
+  const [permission, requestPermission, readPermission] = useCameraPermissions();
   const [shownScan, setShownScan] = useState<Shown | null>(null);
   const [undoable, setUndoable] = useState<ReadonlySet<string>>(new Set());
   const [told, setTold] = useState<{ words: string; tap: number } | null>(null);
@@ -715,12 +715,24 @@ export function ScannerView({
     answer: door.unavailable ? undefined : told?.tap,
   });
 
-  const asked = useRef(false);
+  const entered = useRef(false);
+  const [answered, setAnswered] = useState(false);
   useEffect(() => {
-    if (permission?.status !== 'undetermined' || asked.current) return;
-    asked.current = true;
-    void requestPermission();
+    if (permission == null || entered.current) return;
+    entered.current = true;
+    // Android reports an expired "Only this time" as denied, and only asking tells it from a refusal.
+    void (permission.granted ? Promise.resolve(permission) : requestPermission())
+      .catch(() => undefined)
+      .then(() => setAnswered(true));
   }, [permission, requestPermission]);
+
+  useEffect(() => {
+    const listener = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void readPermission().catch(() => undefined);
+    });
+
+    return () => listener.remove();
+  }, [readPermission]);
 
   useEffect(() => {
     if (kind !== 'tabletLandscape') return;
@@ -736,7 +748,7 @@ export function ScannerView({
   }, [eventId, kind]);
 
   const checkIn = door.checkIn;
-  const cameraOff = !door.unavailable && permission?.status === 'denied';
+  const cameraOff = !door.unavailable && answered && permission?.status === 'denied';
   const noList = !door.unavailable && door.restored && checkIn == null && door.offlineSince != null;
   const cameraOpen = permission?.granted === true && checkIn != null;
   const nothingNew = t('checkIn.scan.nothingNew');

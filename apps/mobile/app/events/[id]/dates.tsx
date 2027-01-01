@@ -77,7 +77,11 @@ export default function EventDates() {
         bare,
       }}
     >
-      <Screen edges={bodyEdges(kind)} contentStyle={pushedBody(kind)}>
+      <Screen
+        edges={bodyEdges(kind)}
+        topUnderBand={bare && upright ? 18 : undefined}
+        contentStyle={pushedBody(kind)}
+      >
         {!phone && (
           <PushedBack
             label={t('runView.back')}

@@ -312,7 +312,9 @@ describe('Who’s here for the wedding, as boards 101 to 103 draw it', () => {
     expect(whosViewOf(undefined)).toBe('stations');
     expect(whosViewOf('hours')).toBe('stations');
     expect(source('StageScreen.tsx')).toContain('const view = whosHereView(to, phone, told);');
-    expect(source('StageWhosHere.tsx')).toContain('<StageDestination to="whosHere" />');
+    expect(source('StageWhosHere.tsx')).toContain(
+      '<StageDestination to="whosHere" event={seen.told.event.id} />',
+    );
   });
 
   it('links each state it draws once, as a fresh start with no message', () => {
@@ -437,6 +439,8 @@ describe('Who’s here for the wedding, as boards 101 to 103 draw it', () => {
       expect(page).toContain(`go('${to}')`);
       expect(DESTINATIONS[to].opens).not.toBe('');
     }
-    expect(page).toContain('const go: Go = (to) => router.push(hrefOf(to, null) as Href);');
+    expect(page).toContain(
+      'const go: Go = (to) => router.push(hrefOf(to, null, told.event.id) as Href);',
+    );
   });
 });

@@ -103,7 +103,7 @@ it('uses the first catalogue allowance that covers the whole batch before and af
   const higherAllowances = [
     { plan: 'solo', allowed: 110 },
     { plan: 'agency', allowed: 120 },
-    { plan: 'enterprise', allowed: null },
+    { plan: 'enterprise', allowed: 10_000 },
   ] as const;
   const room = {
     plan: 'free',

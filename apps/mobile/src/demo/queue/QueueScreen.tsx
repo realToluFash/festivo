@@ -59,15 +59,11 @@ function sectionLine(id: SectionId, count: number): string {
   return `${on.length > 0 ? on.join(', ') : 'Nobody on it'} · ${count > 0 ? tablesWord(count) : 'No tables'}`;
 }
 
-function QueueLead({ start }: { start: ReturnType<typeof queueStateOf> }) {
-  const { kind } = useLayout();
-  const insets = useSafeAreaInsets();
-  const [s, setS] = useState<QueueState>(() => seed(start));
+/** A section's queue as it changes: each change is read out, and a move keeps the screen reader on its table. */
+export function useQueue(first: () => QueueState) {
+  const [s, setS] = useState<QueueState>(first);
   const [said, setSaid] = useState(0);
-  const [sheetOpen, setSheetOpen] = useState(true);
   const controls = useRef(new Map<string, ViewInstance>());
-  const sheetOpener = useRef<ViewInstance | null>(null);
-  const phone = kind === 'phone';
 
   function apply(next: QueueState): void {
     setS(next);
@@ -94,6 +90,21 @@ function QueueLead({ start }: { start: ReturnType<typeof queueStateOf> }) {
     };
   }, [said, s.say, s.focus]);
 
+  return { s, setS, apply, controls };
+}
+
+/** A section's name, who is on it and its queue: here, and where How it's going opens one from a section's row. */
+export function QueueTitled({
+  s,
+  apply,
+  phone,
+  controls,
+}: {
+  s: QueueState;
+  apply: (next: QueueState) => void;
+  phone: boolean;
+  controls: RefObject<Map<string, ViewInstance>>;
+}) {
   const panel = <QueuePanel s={s} apply={apply} phone={phone} controls={controls} />;
   const heading = (
     <>
@@ -105,12 +116,23 @@ function QueueLead({ start }: { start: ReturnType<typeof queueStateOf> }) {
       </Text>
     </>
   );
-  const titled = (
+  return (
     <View style={[styles.titled, phone && styles.titledSheet]} testID="queue.titled">
       {heading}
       {panel}
     </View>
   );
+}
+
+function QueueLead({ start }: { start: ReturnType<typeof queueStateOf> }) {
+  const { kind } = useLayout();
+  const insets = useSafeAreaInsets();
+  const { s, setS, apply, controls } = useQueue(() => seed(start));
+  const [sheetOpen, setSheetOpen] = useState(true);
+  const sheetOpener = useRef<ViewInstance | null>(null);
+  const phone = kind === 'phone';
+
+  const titled = <QueueTitled s={s} apply={apply} phone={phone} controls={controls} />;
   const sections = (
     <SectionList
       s={s}

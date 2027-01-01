@@ -5,6 +5,7 @@ import { WheelchairGlyph } from './RoomFeatures.tsx';
 import {
   type Chair,
   type Detail,
+  type DrawnOf,
   type Item,
   type Plan,
   type Point,
@@ -13,10 +14,12 @@ import {
   CHAIR_R,
   chairsTakePointer,
   SW,
+  bounds,
   chairSaid,
   free,
   chairsOf,
   chosenWords,
+  detailOf,
   extent,
   filled,
   initials,
@@ -46,6 +49,7 @@ import {
   roomCaption,
   textWidth,
   useFontsArrived,
+  edgeName,
 } from './seatingText.ts';
 import type { Outline, Rect } from './selection.ts';
 
@@ -101,6 +105,11 @@ const SEC_CLASS: Record<string, string> = {
 /** The name goes inside the table when it fits, else under it (seating_dir_kit's rule). */
 function fits(name: string, width: number): boolean {
   return textWidth(name, '600 12px "Instrument Sans", sans-serif', 6.2) <= width - 3;
+}
+
+/** Where a row's label tab sits from the row's middle, before it turns. */
+function rowTabAt(item: Item): Point {
+  return [(-(item.chairs.length - 1) / 2) * (item.spacing ?? 50) - 52, 0];
 }
 
 function f(value: number): number {
@@ -276,6 +285,7 @@ function ItemDrawing({
   s,
   ox,
   oy,
+  width = Infinity,
   detail,
   look,
   hands,
@@ -288,6 +298,7 @@ function ItemDrawing({
   s: number;
   ox: number;
   oy: number;
+  width?: number;
   detail: Detail;
   look: Look;
   hands: RoomHands;
@@ -315,8 +326,8 @@ function ItemDrawing({
   const proposed = item.chairs.some((chair) => chair.proposed != null);
   const nameClass = (quiet: boolean) =>
     ['st-name', quiet && 'is-quiet', proposed && 'is-proposed'].filter(Boolean).join(' ');
-  const nameEdge = (x: number, y: number, start: boolean) => {
-    const w = textWidth(item.name, '600 12px "Instrument Sans", sans-serif', 6.2) + 12;
+  const nameEdge = (x: number, y: number, start: boolean, wide = nameWide(item.name), rows = 1) => {
+    const w = wide + 12;
 
     return (
       <rect
@@ -325,7 +336,7 @@ function ItemDrawing({
         x={f(start ? x - 6 : x - w / 2)}
         y={f(y - 10)}
         width={f(w)}
-        height="20"
+        height={20 + NAME_LINE * (rows - 1)}
         rx="6"
       />
     );
@@ -388,10 +399,7 @@ function ItemDrawing({
       />,
     );
   else if (item.kind === 'row') {
-    const [sx, sy] = turn(
-      [(-(item.chairs.length - 1) / 2) * (item.spacing ?? 50) - 52, 0],
-      item.rot,
-    );
+    const [sx, sy] = turn(rowTabAt(item), item.rot);
     const tx = cx + sx * s;
     const ty = cy + sy * s;
     const th = Math.max(20, 2 * CHAIR_R * s);
@@ -528,20 +536,23 @@ function ItemDrawing({
 
   if (detail === 'out') {
     const by = nameAt(item, s, oy);
+    const name = outName(item, cx, width);
 
-    if (proposed) words.push(nameEdge(cx, by, false));
-    words.push(
-      <text
-        key="name"
-        className={nameClass(false)}
-        x={f(cx)}
-        y={f(by)}
-        textAnchor="middle"
-        dominantBaseline="central"
-      >
-        {item.name}
-      </text>,
-    );
+    if (proposed) words.push(nameEdge(name.x, by, false, 2 * name.half, name.lines.length));
+    name.lines.forEach((line, index) => {
+      words.push(
+        <text
+          key={`name${index}`}
+          className={proposed ? nameClass(false) : `${nameClass(false)} is-haloed`}
+          x={f(name.x)}
+          y={f(by + NAME_LINE * index)}
+          textAnchor="middle"
+          dominantBaseline="central"
+        >
+          {line}
+        </text>,
+      );
+    });
     if (room == null && item.kind !== 'single') {
       const share = filled(item) / Math.max(1, usable(item));
 
@@ -564,7 +575,7 @@ function ItemDrawing({
             rx="2.5"
           />
           <text
-            className="st-of"
+            className="st-of is-haloed"
             x={f(cx)}
             y={f(by + 25)}
             textAnchor="middle"
@@ -888,6 +899,26 @@ function ringStacks(
   return stacks;
 }
 
+const SPAN_PAST_TAB = 5;
+
+/** Below 50%, where a row's seats aren't drawn, the floor they will take, to scale. Its near end shows past the badge, which stays 24 px wide. */
+function RowSpan({ item, s, ox, oy }: { item: Item; s: number; ox: number; oy: number }) {
+  const [ex, ey] = extent(item);
+  const left = Math.min(-ex * s, rowTabAt(item)[0] * s - 12 - SPAN_PAST_TAB);
+
+  return (
+    <rect
+      className="st-row-span"
+      transform={`translate(${f(ox + item.x * s)} ${f(oy + item.y * s)}) rotate(${item.rot})`}
+      x={f(left)}
+      y={f(-ey * s)}
+      width={f(ex * s - left)}
+      height={f(2 * ey * s)}
+      rx="3"
+    />
+  );
+}
+
 /** Where an item's name, and below 50% its fill bar and count, are written on the plan. */
 function nameBox(
   item: Item,
@@ -895,17 +926,20 @@ function nameBox(
   ox: number,
   oy: number,
   detail: Detail,
-  look: Look,
+  look: Pick<Look, 'picking'>,
+  width = Infinity,
 ): Box | null {
   const cx = ox + item.x * s;
   const cy = oy + item.y * s;
-  const w = textWidth(item.name, NAME_FONT, 6.2);
+  const w = nameWide(item.name);
 
   if (detail === 'out') {
     const by = nameAt(item, s, oy);
     const bar = look.picking !== true && item.kind !== 'single';
+    const { x, half, lines } = outName(item, cx, width);
+    const foot = by + 9 + NAME_LINE * (lines.length - 1);
 
-    return { x0: cx - w / 2, y0: by - 9, x1: cx + w / 2, y1: bar ? by + 33 : by + 9 };
+    return { x0: x - half, y0: by - 9, x1: x + half, y1: bar ? by + 33 : foot };
   }
   if (item.kind === 'single') {
     const x = cx + CHAIR_R * s + 6;
@@ -920,6 +954,45 @@ function nameBox(
   const y = fits(item.name, bodyW) && bodyH >= 15 ? cy : cy + ey * s + 10;
 
   return { x0: cx - w / 2, y0: y - 9, x1: cx + w / 2, y1: y + 9 };
+}
+
+const LIT_REACH = 10;
+
+/** What an item covers at a scale, in cm, so a new one can be put where neither hides the other's words. */
+export function drawnAt(s: number): DrawnOf {
+  return (item) => {
+    const body = bounds(item);
+    const reach = LIT_REACH / s;
+    const name = nameBox(item, s, 0, 0, detailOf(s), {});
+    const words: Box[] = name == null ? [] : [inCm(name, s)];
+
+    if (item.kind === 'row') {
+      const [dx, dy] = turn(rowTabAt(item), item.rot);
+      const half = Math.max(10 / s, CHAIR_R);
+
+      words.push({
+        x0: item.x + dx - 12 / s,
+        y0: item.y + dy - half,
+        x1: item.x + dx + 12 / s,
+        y1: item.y + dy + half,
+      });
+    }
+
+    return {
+      body,
+      chosen: {
+        x0: body.x0 - reach,
+        y0: body.y0 - reach,
+        x1: body.x1 + reach,
+        y1: body.y1 + reach,
+      },
+      words,
+    };
+  };
+}
+
+function inCm(box: Box, s: number): Box {
+  return { x0: box.x0 / s, y0: box.y0 / s, x1: box.x1 / s, y1: box.y1 / s };
 }
 
 /** Places every stack of pills in reading order, each at the first of its six places clear of the canvas's edge, every tool floating over it, every word and every pill placed before it (sc-146691). */
@@ -938,7 +1011,7 @@ function placePills(
   const placed = new Map<string, Anchor[]>();
 
   for (const item of items) {
-    const name = nameBox(item, s, ox, oy, detail, look);
+    const name = nameBox(item, s, ox, oy, detail, look, canvas.x1);
 
     if (name != null) taken.push(name);
   }
@@ -973,6 +1046,17 @@ function footprint(item: Item, s: number, ox: number, oy: number): Box {
 
 function crosses(a: Box, b: Box): boolean {
   return a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+}
+
+const NAME_LINE = 14;
+
+function nameWide(name: string): number {
+  return textWidth(name, NAME_FONT, 6.2);
+}
+
+/** Only a single seat's name moves at the edge: a table's stays over its own bar and count. */
+function outName(item: Item, cx: number, width: number): ReturnType<typeof edgeName> {
+  return edgeName(item.name, cx, item.kind === 'single' ? width : Infinity, nameWide);
 }
 
 function nameAt(item: Item, s: number, oy: number): number {
@@ -1193,6 +1277,8 @@ export function RoomDrawing({
   under = null,
   banner = null,
   onFloor,
+  onFloorMove,
+  onFloorLeave,
   onFloorMouse,
 }: {
   under?: ReactNode;
@@ -1217,6 +1303,8 @@ export function RoomDrawing({
   cover?: Box | null;
   tools?: readonly Box[];
   onFloor?: (event: PointerEvent<SVGSVGElement>) => void;
+  onFloorMove?: (event: PointerEvent<SVGSVGElement>) => void;
+  onFloorLeave?: () => void;
   onFloorMouse?: (event: MouseEvent<SVGSVGElement>) => void;
 }) {
   useFontsArrived();
@@ -1296,6 +1384,8 @@ export function RoomDrawing({
         length: lengthOf(room.l, units),
       })}
       onPointerDown={onFloor}
+      onPointerMove={onFloorMove}
+      onPointerLeave={onFloorLeave}
       onMouseDown={onFloorMouse}
     >
       <rect className="st-floor" x={f(ox)} y={f(oy)} width={f(rw)} height={f(rl)} />
@@ -1328,6 +1418,7 @@ export function RoomDrawing({
           s={s}
           ox={ox}
           oy={oy}
+          width={width}
           detail={detail}
           look={look}
           hands={hands}
@@ -1343,6 +1434,7 @@ export function RoomDrawing({
           s={s}
           ox={ox}
           oy={oy}
+          width={width}
           detail={detail}
           look={look}
           hands={hands}
@@ -1353,12 +1445,16 @@ export function RoomDrawing({
       ))}
       {ghostAt != null && (
         <g className="st-placing" aria-hidden="true">
+          {detail === 'out' && ghostAt.kind === 'row' && (
+            <RowSpan item={ghostAt} s={s} ox={ox} oy={oy} />
+          )}
           <ItemDrawing
             plan={plan}
             item={ghostAt}
             s={s}
             ox={ox}
             oy={oy}
+            width={width}
             detail={detail}
             look={{ ...look, faint: new Set(), focus: null }}
             hands={{}}

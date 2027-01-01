@@ -1407,6 +1407,43 @@ class OpsPullRequests(unittest.TestCase):
         self.assertEqual(kinds(work.developer_items([own], [self.ops()])), ["to-review"])
 
 
+class OwnerDraws(unittest.TestCase):
+    """The epics the owner's own design session draws: nothing on them wakes ux."""
+    UPLIFT = roles.OWNER_DRAWS[0]
+
+    def ux(self, epic, prs=(), **kw):
+        found = work.derive([dict(story(1, **kw), epic_id=epic)], list(prs), last_runs={"ux": 1},
+                            last_sweeps={"ux": 1}, now=2)
+        return [i["kind"] for i in found if "ux" in i["roles"]]
+
+    def demo(self, **kw):
+        return dict(pr(7, 1, **kw), branch="ux/sc-1-x")
+
+    def test_a_story_or_a_comment_there_wakes_ux_for_nothing(self):
+        asked = [comment(1, "[ux] (from pm)\nPlease draw the empty state.")]
+        for state in ("Needs Design", "Design Passed", "In Demo", roles.WAITING):
+            self.assertIn("inbox", self.ux(30, state=state, comments=asked))
+            for epic in roles.OWNER_DRAWS:
+                self.assertEqual(self.ux(epic, state=state, comments=asked), [])
+
+    def test_another_role_still_hears_its_comments_there(self):
+        asked = [comment(1, "[ux] [pm] (from qa)\nWhich is right?")]
+        found = work.derive([dict(story(1, comments=asked), epic_id=self.UPLIFT)], [])
+        self.assertEqual([i["roles"] for i in found if i["kind"] == "inbox"], [["pm"]])
+
+    def test_a_red_demo_there_is_its_own_session_s_and_a_passed_one_still_merges(self):
+        red = [self.demo(checks="red")]
+        self.assertEqual(self.ux(30, red, state=roles.WAITING), ["checks-red"])
+        self.assertEqual(self.ux(self.UPLIFT, red, state=roles.WAITING), [])
+        passed = [self.demo(lead=[verdict("pass", HEAD[:7])])]
+        self.assertEqual(self.ux(self.UPLIFT, passed, state=roles.WAITING), ["merge"])
+
+    def test_a_stranded_demo_there_waits_on_the_owner(self):
+        red = self.demo(checks="red")
+        self.assertEqual(work.waits_on(dict(story(1), epic_id=self.UPLIFT), red)[0], "owner")
+        self.assertEqual(work.waits_on(dict(story(1), epic_id=30), red)[0], "ux")
+
+
 class DemoOnlyStories(unittest.TestCase):
     """A story labelled `demo only` with no pull request off ux/ is built once its demo
     merges: the product manager moves it to Ready For QA, and no developer is handed it."""
