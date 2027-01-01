@@ -54,7 +54,7 @@ import {
 } from './newEvent.ts';
 import { useCoverPick } from './useCoverPick.tsx';
 import { PictureShown, WholePictureFields } from './HostCard.tsx';
-import { HOST_CARD_WORDS as C, pictureOf } from './hostCard.ts';
+import { pictureOf } from './hostCard.ts';
 import { type Filling, currencyHelp } from './enquiryToEvent.ts';
 import { FilledNotice, LeadBlock } from './NewEventFromEnquiry.tsx';
 import { useLeaveAsk } from './useLeaveAsk.ts';
@@ -123,7 +123,7 @@ export function NewEventForm({
   const [tried, setTried] = useState(state === 'refused');
   const [status, setStatus] = useState<Status>(() => statusOf(state));
   const whole = state === 'whole' || state === 'wholeSmall';
-  const cover = useCoverPick(chosen, state === 'photoSendFailed' ? W.uploadFailed : null, whole);
+  const cover = useCoverPick(chosen, state === 'photoSendFailed' ? W.uploadFailed : null);
   const [sending, setSending] = useState(() => state != null && SENDING_STATES.includes(state));
   const [lost, setLost] = useState<string | null>(null);
   const sends = useRef(0);
@@ -231,7 +231,7 @@ export function NewEventForm({
         void navigate(
           opens,
           state === 'photoRefused'
-            ? { state: { noPhoto: N.createdWithout(W.refusedDimensions) } }
+            ? { state: { noPhoto: N.createdWithout(W.refusedType) } }
             : lost != null
               ? { state: { noPhoto: N.createdWithout(lost) } }
               : undefined,
@@ -254,11 +254,11 @@ export function NewEventForm({
     size: { width: number; height: number } | null,
     url: string | null,
   ): void {
-    if (whole) return change({ ...CHOSEN, picture: pictureOf(url, size), guests: false });
+    if (whole) return change({ ...CHOSEN, picture: pictureOf(url, size) });
     if (sentForCopy(file)) return send(state !== 'photoSendLost');
     sends.current += 1;
     setSending(false);
-    change(CHOSEN);
+    change(size == null ? CHOSEN : { ...CHOSEN, picture: pictureOf(url, size) });
   }
 
   function send(lands: boolean): void {
@@ -450,7 +450,7 @@ export function NewEventForm({
               tooLong={tried && coverRefusalOf(typed) != null}
               describeRef={describeRef}
               onChange={cover.pick}
-              onRemove={() => change({ ...NO_PHOTO, picture: null, guests: false })}
+              onRemove={() => change(NO_PHOTO)}
               off={busy}
             />
           </>
@@ -471,7 +471,7 @@ export function NewEventForm({
             words={{
               line: W.coverLine,
               upload: W.upload,
-              accepted: whole ? C.accepted : W.accepted,
+              accepted: W.accepted,
             }}
             refusal={cover.refusal}
             off={busy}

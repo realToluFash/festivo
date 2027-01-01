@@ -25,7 +25,6 @@ const cover = () => screen.getByRole('region', { name: W.coverPhoto });
 const waiting = () => within(cover()).queryByRole('status');
 const ready = () => screen.findByRole('textbox', { name: /Event name/ });
 const later = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
-let small = false;
 
 function choose(file: File) {
   const input = cover().querySelector<HTMLInputElement>('input[type="file"]');
@@ -34,7 +33,6 @@ function choose(file: File) {
 }
 
 beforeEach(() => {
-  small = false;
   __setConfig({ ...tested, environment: 'development' });
   vi.useFakeTimers({ shouldAdvanceTime: true });
   vi.stubGlobal(
@@ -44,8 +42,8 @@ beforeEach(() => {
   vi.stubGlobal(
     'Image',
     class {
-      naturalWidth = small ? 200 : 2400;
-      naturalHeight = small ? 200 : 1350;
+      naturalWidth = 2400;
+      naturalHeight = 1350;
       onload: (() => void) | null = null;
       set src(_: string) {
         queueMicrotask(() => this.onload?.());
@@ -186,15 +184,14 @@ describe('New event with a HEIC still on its way (sc-60915)', () => {
 
     choose(HEIC());
     await within(cover()).findByRole('status');
-    small = true;
-    choose(JPEG());
-    expect(await within(cover()).findByText(W.refusedDimensions)).toBeDefined();
+    choose(new File(['x'], 'notes.txt', { type: 'text/plain' }));
+    expect(await within(cover()).findByText(W.refusedType)).toBeDefined();
     await later(3100);
     await within(cover()).findByRole('slider', { name: W.position });
     fireEvent.click(within(cover()).getByRole('button', { name: W.removePhoto }));
 
     expect(within(cover()).getByRole('button', { name: W.upload })).toBeDefined();
-    expect(within(cover()).queryByText(W.refusedDimensions)).toBeNull();
+    expect(within(cover()).queryByText(W.refusedType)).toBeNull();
   });
 
   it('asks before leaving when the photo on its way is the only change', SLOW, async () => {

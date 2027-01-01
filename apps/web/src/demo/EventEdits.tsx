@@ -849,7 +849,7 @@ function ProductCoverPart({ event, state, onDirty, onClose, onSave }: PartProps)
     state === 'coverUploading' || state === 'coverPhotoUploading'
       ? { uploading: new Promise<CoverUploaded>(() => undefined) }
       : state === 'coverRefused'
-        ? { pickRefused: W.refusedDimensions }
+        ? { pickRefused: W.refusedSize }
         : state === 'coverChangeRefused'
           ? { pickRefused: W.refusedType }
           : state === 'coverSaveRefused'

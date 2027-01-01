@@ -99,7 +99,7 @@ export interface NewTyped {
   photo: boolean;
   position: number;
   described: string;
-  /** sc-203585's states alone: the picture itself, and whether guests can open it whole. */
+  /** sc-203585: the picture itself, and whether guests can open it whole. */
   picture?: CoverPicture | null;
   guests?: boolean;
   start: Wall;
@@ -112,8 +112,9 @@ export interface NewTyped {
 }
 
 /** A photo just chosen, and none: the cover edit's middle and no description either way. */
-export const CHOSEN = { photo: true, position: COVER_MIDDLE, described: '' } as const;
-export const NO_PHOTO = { photo: false, position: COVER_MIDDLE, described: '' } as const;
+const UNPLACED = { position: COVER_MIDDLE, described: '', picture: null, guests: false } as const;
+export const CHOSEN = { photo: true, ...UNPLACED } as const;
+export const NO_PHOTO = { photo: false, ...UNPLACED } as const;
 
 export const ORG_DEFAULTS = { timeZone: 'Europe/London', currency: 'GBP' };
 
