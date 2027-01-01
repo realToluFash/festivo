@@ -142,7 +142,7 @@ export function AutomaticCard({
           strong
           testID={`${id}.${paid}.unsaved`}
         >
-          {unsavedWords(t, paid, setup.switches[paid])}
+          {unsavedWords(t, paid, setup.switches[paid], live.troubles[paid] ?? 'notSaved')}
         </FactLine>
       ))}
       {trouble != null && (
