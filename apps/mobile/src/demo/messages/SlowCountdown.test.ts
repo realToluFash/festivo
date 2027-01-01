@@ -11,6 +11,7 @@ import {
   draftLine,
   ownThreads,
   reduce,
+  reopenedApp,
   startOf,
 } from './MessagesModel.ts';
 import { BODY, SUBJECT } from './MessagesSample.ts';
@@ -21,7 +22,7 @@ import {
   SLOW_OPEN_SECONDS,
   type SlowCountdownState,
 } from './SlowCountdown.ts';
-import { LOOK_SECONDS, UNSURE_SEND_WORDS } from './UnsureSend.ts';
+import { CLOSED_UNREAD, LOOK_SECONDS } from './UnsureSend.ts';
 import { foundSaid } from './UnsureSendSaid.ts';
 
 const run = (m: Messages, ...actions: Action[]) => actions.reduce(reduce, m);
@@ -119,17 +120,21 @@ describe('A countdown Soirely is slow to confirm (sc-224837)', () => {
   });
 
   it('offers Check status on the same message when the outcome could not be read, and then finds it', () => {
-    for (const [state, line] of [
-      ['slowSendUnread', UNSURE_SEND_WORDS.en.status],
-      ['slowCheckUnread', UNSURE_SEND_WORDS.en.still],
-    ] as const) {
+    for (const state of ['slowSendUnread', 'slowCheckUnread'] as const) {
       const m = answered(state);
       expect(draftOf(m), state).toMatchObject({ step: 'check', body: BODY });
-      expect(draftLine(draftOf(m), m.thread), state).toBe(line);
+      expect(draftLine(draftOf(m), m.thread), state).toBe(CLOSED_UNREAD);
       expect(ownThreads(m)).toHaveLength(ownThreads(startOf(state, false)).length);
       expect(draftOf(ticks(reduce(m, { type: 'checkStatus' }), LOOK_SECONDS)).step, state).toBe(
         'sent',
       );
+    }
+  });
+
+  it('still says it is too late to cancel after the app is closed and opened again', () => {
+    for (const state of ['slowSendUnread', 'slowCheckUnread'] as const) {
+      const row = ownThreads(reopenedApp(answered(state)))[0];
+      expect(row?.draft == null ? null : draftLine(row.draft), state).toBe(CLOSED_UNREAD);
     }
   });
 

@@ -240,6 +240,7 @@ import {
   accessGone,
   afterReopen,
   answerLost,
+  closedUnread,
   isUnsureSendState,
   lookTicked,
   lookedUp,
@@ -2309,8 +2310,7 @@ export function tickDraft(draft: Draft): Draft {
     if (left > 0) return { ...draft, answerIn: left };
     if (scheduleWaits(draft)) return scheduleLost(draft);
     if (answering(draft) && draft.loses != null) return answerLost(answered(draft), draft.loses);
-    if (answering(draft) && draft.slow?.finds === 'unread')
-      return answerLost({ ...answered(draft), slow: undefined }, 'sent');
+    if (answering(draft) && draft.slow?.finds === 'unread') return closedUnread(answered(draft));
     const { without: _without, ...going } = answered(draft);
 
     return answering(draft)

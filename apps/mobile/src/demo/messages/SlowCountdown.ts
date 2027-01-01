@@ -43,7 +43,7 @@ export const SLOW_COUNTDOWN_BOARDS: Record<SlowCountdownState, readonly [string,
   ],
   slowSendUnread: [
     'the check, a slow answer to Send, outcome not read',
-    'Press Send to 96 people: after 14 seconds Check status is offered on the same message, and finds it sent',
+    'Press Send to 96 people: after 14 seconds Your message can no longer be cancelled. We could not load its status.; Check status finds it sent',
   ],
   slowCheck: [
     'a slow Check status, still open',
@@ -59,7 +59,7 @@ export const SLOW_COUNTDOWN_BOARDS: Record<SlowCountdownState, readonly [string,
   ],
   slowCheckUnread: [
     'a slow Check status, outcome not read',
-    'Press Check status: after 14 seconds it still cannot tell and offers Check status again, which finds it sent',
+    'Press Check status: after 14 seconds Your message can no longer be cancelled. We could not load its status.; Check status again finds it sent',
   ],
 };
 
