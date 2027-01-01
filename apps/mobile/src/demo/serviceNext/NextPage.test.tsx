@@ -87,6 +87,8 @@ vi.mock('./AskPage.tsx', () => ({
 
 const UNDER_THE_LINE = 790;
 const OVER_IT = 100;
+const LEFT_LIST = 200;
+const RIGHT_PANE = 700;
 let host: HTMLElement;
 let root: Root;
 
@@ -105,11 +107,12 @@ const show = (now: Now) =>
     ),
   );
 const part = (name: string) => host.querySelector(`[data-testid="${name}"]`);
-const tap = (name: string, pageY: number) => {
+const tap = (name: string, pageY: number, pageX = RIGHT_PANE) => {
   for (const type of ['pointerdown', 'touchstart', 'pointerup', 'click'])
     act(() => {
       const event = new MouseEvent(type, { bubbles: true });
       Object.defineProperty(event, 'pageY', { value: pageY });
+      Object.defineProperty(event, 'pageX', { value: pageX });
       part(name)?.dispatchEvent(event);
     });
 };
@@ -185,12 +188,12 @@ describe('where the Undo line was', () => {
 
 describe('Undo, just after the step it takes back', () => {
   const LAYOUTS = ['phone', 'landscape', 'portrait'];
-  /** A plate served by a press at `pageY`, and the line that tells of it. */
-  const serves = (pageY: number) => {
+  /** A plate served by a press there, and the line that tells of it. */
+  const serves = (pageY: number, pageX?: number) => {
     const before = { ...asking(), ask: null, undo: null };
     show(before);
     vi.advanceTimersByTime(5000);
-    tap('tray', pageY);
+    tap('tray', pageY, pageX);
     show({ ...asking(), ask: null, changes: before.changes + 1, moves: before.moves + 1 });
     pressed.mockClear();
   };
@@ -198,6 +201,15 @@ describe('Undo, just after the step it takes back', () => {
   it.each(LAYOUTS)('takes a fresh press at once on %s', (layout) => {
     shell.layout = layout;
     serves(OVER_IT);
+    tap('undo', UNDER_THE_LINE);
+
+    expect(pressed).toHaveBeenCalledExactlyOnceWith('undo');
+  });
+
+  it('takes a fresh press at once after one as low in the list beside it', () => {
+    shell.layout = 'landscape';
+    serves(UNDER_THE_LINE, LEFT_LIST);
+    vi.advanceTimersByTime(SETTLE_MS - 1);
     tap('undo', UNDER_THE_LINE);
 
     expect(pressed).toHaveBeenCalledExactlyOnceWith('undo');
