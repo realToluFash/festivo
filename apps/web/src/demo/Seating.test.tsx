@@ -3073,6 +3073,22 @@ describe('room features (sc-4010)', () => {
     },
   );
 
+  it(
+    'gives focus back to Add to the room on Cancel from the name step (sc-224520)',
+    SLOW,
+    async () => {
+      await seating('rfAreaName');
+      const naming = screen.getByRole('dialog', { name: 'Name the area' });
+
+      fireEvent.click(within(naming).getByRole('button', { name: 'Cancel' }));
+
+      await waitFor(() =>
+        expect(screen.queryByRole('dialog', { name: 'Name the area' })).toBeNull(),
+      );
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Add to the room' }));
+    },
+  );
+
   it('ticks a deleted exit and offers no Undo', SLOW, async () => {
     await seating('rfExitDeleted');
     const bar = screen.getByText('Exit deleted. Access notes updated.').closest('.st-bar');

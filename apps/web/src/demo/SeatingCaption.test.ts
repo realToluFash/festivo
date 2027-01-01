@@ -16,8 +16,8 @@ import {
   planFitOf,
   sampleItems,
 } from './seating.ts';
-import { edgeName } from './seatingText.ts';
-import { roomCaption } from './seatingText.ts';
+import { edgeName, roomCaption } from './seatingText.ts';
+import { cssRule, mediaBlock, stylesheet } from '../test-styles.ts';
 
 const LONG = 'Grand Ballroom, Eko Hotel and Suites, Victoria Island, Lagos';
 const seven = (text: string) => Array.from(text).length * 7;
@@ -150,12 +150,30 @@ describe('The fitted room stands above Add to the room (sc-224520)', () => {
   const hall = { name: 'Main hall', w: 2400, l: 1800 };
   const door = sampleItems().find((item) => item.id === 'door')!;
 
+  it('takes the button’s top from where the CSS stands it, plus its 44 px', () => {
+    const features = stylesheet(import.meta.dirname, 'roomFeatures.css');
+    const narrow = mediaBlock(
+      '(width <= 40rem)',
+      stylesheet(import.meta.dirname, 'deskReflow.css'),
+    );
+    const up = '.today.desk:not(.dp-fit) .st-canvas.is-room-add-up';
+    const px = (name: string, rule: string) =>
+      Number(new RegExp(`(?:^|[;{\\s])${name}: (\\d+)px;`, 'u').exec(rule)?.[1]);
+
+    expect(cssRule('.rf-add-pill', features)).toContain('height: var(--sizeHit);');
+    expect(ROOM_ADD_TOP).toEqual({
+      usual: px('bottom', cssRule('.rf-add', features)) + 44,
+      zoomDown: px('--stRoomAdd', cssRule(up, narrow)) + 44,
+      zoomUp: px('--stRoomAdd', cssRule(`${up}.is-zoom-up`, narrow)) + 44,
+    });
+  });
+
   // Each canvas without the height it gains for the button, as Seating fits it.
   it.each([
-    [1280, 718, 720, 124, ROOM_ADD_TOP.usual],
-    [410, 378, 704, 276, ROOM_ADD_TOP.usual],
-    [375, 343, 704, 276, ROOM_ADD_TOP.zoomDown - 56],
-    [320, 288, 764, 382, ROOM_ADD_TOP.zoomUp - 140],
+    [1280, 718, 720, 124, 124],
+    [410, 378, 704, 276, 124],
+    [375, 343, 704, 276, 110],
+    [320, 288, 764, 382, 94],
   ])(
     'keeps By the door clear of it at %i px, the caption still under the bar',
     (_, w, h, bar, up) => {
