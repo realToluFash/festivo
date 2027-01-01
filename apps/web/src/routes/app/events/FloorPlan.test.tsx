@@ -433,6 +433,33 @@ describe('the file', () => {
     expect(sign).toHaveBeenCalledTimes(1);
   });
 
+  it('says why the server would not read it, and uploads it again if it is chosen again', async () => {
+    const { chat, sign, propose } = made();
+    const words = 'This type of file can’t be read. Send a JPEG, PNG, HEIC or PDF.';
+    const damaged = picked();
+    chat.mockRejectedValueOnce(
+      refusal({ violations: [{ propertyPath: 'floorPlan', message: words, code: 'invalid' }] }),
+    );
+    await open();
+    await choose(damaged);
+    press('Send the floor plan');
+
+    const title = await screen.findByText('This file can’t be read');
+    const alert = title.closest('[role="alert"]') as HTMLElement;
+    expect(within(alert).getByText(`${words} Nothing was charged.`)).toBeTruthy();
+    expect(button('Choose another file')).toBeTruthy();
+    expect(button('Try again')).toBeNull();
+    expect(button('Send the floor plan')).toBeNull();
+    expect(propose).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText('Choose another file', { selector: 'input' }), {
+      target: { files: [damaged.file] },
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Send the floor plan' }));
+    await waitFor(() => expect(chat).toHaveBeenCalledTimes(2));
+    expect(sign).toHaveBeenCalledTimes(2);
+  });
+
   it.each(['the upload', 'the question'])(
     'says %s was refused once another draft took the last credits, with the balance as it is now',
     async (refused) => {
