@@ -8,7 +8,7 @@ import type {
 import { ApiError, readAssistantStream } from '@soirely/api-client';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { api } from '../../../api.ts';
 import { __setSessionState, type Session } from '../../../session.ts';
@@ -418,6 +418,11 @@ describe('asking from Schedule (sc-3995)', () => {
   });
 
   it('shows Questions only with drafting off, and no chips', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-15T12:00:00Z'));
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     spies({ tools: [], drafting: { ...DRAFTING, on: false, backOn: '2027-01-01' } });
     await open();
 
