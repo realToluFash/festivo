@@ -51,6 +51,7 @@ export function BillingAccountCard({
   account,
   locale,
   onCount,
+  onLoading,
   onAlone,
 }: {
   organisationId: string;
@@ -58,6 +59,8 @@ export function BillingAccountCard({
   account: BillingAccount | null;
   locale: string;
   onCount: (count: number) => void;
+  /** Whether the card is still to take its height, which a link to a card below waits for. */
+  onLoading: (loading: boolean) => void;
   /** This organisation, on Free, has just left for an account of its own, so the page's other cards read it again. */
   onAlone: () => void;
 }) {
@@ -107,6 +110,9 @@ export function BillingAccountCard({
   useEffect(() => {
     if (loaded) onCount(count);
   }, [count, loaded, onCount]);
+
+  const loading = card.kind === 'loading';
+  useEffect(() => onLoading(loading), [loading, onLoading]);
 
   const focusLater = (target: { current: HTMLElement | null }) =>
     window.requestAnimationFrame(() => target.current?.focus());
