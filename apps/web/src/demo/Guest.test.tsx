@@ -24,6 +24,7 @@ import { GUEST_TABLE_PAGES } from './guestTable.ts';
 import { WALLET_PAGES } from './wallet.ts';
 import { GUEST_KITCHEN_PAGES } from './guestKitchen.ts';
 import { GUEST_NOTE_PAGES } from './guestNote.ts';
+import { GUEST_DATES_PAGES } from './guestDates.ts';
 import { GUEST_CHANGE_PAGES } from './guestChange.ts';
 import { GUEST_PARTY_PAGES } from './guestCompanions.ts';
 import { GUEST_HOUSEHOLD_PAGES } from './guestHouseholdAnswer.ts';
@@ -105,6 +106,7 @@ describe('the guest’s own page, A · The cover card (sc-31306)', () => {
         ...GUEST_DAY_PAGES,
         ...GUEST_PROGRAMME_PAGES,
         ...GUEST_NOTE_PAGES,
+        ...GUEST_DATES_PAGES,
         ...GUEST_CHANGE_PAGES,
         ...GUEST_TABLE_PAGES,
         ...WALLET_PAGES,
@@ -126,7 +128,9 @@ describe('the guest’s own page, A · The cover card (sc-31306)', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'You are invited' })).toBeDefined();
     expect(screen.getByText(NAME)).toBeDefined();
     expect(screen.getByText('Adaeze & Tunde’s wedding')).toBeDefined();
-    expect(screen.getByText(/^Thu, Nov 5 · 18:00 · The Landmark$/u)).toBeDefined();
+    expect(document.querySelector('.gp-cover-line')?.textContent).toMatch(
+      /^Thu, Nov 5\s–\sSat, Nov 7\s· 18:00\s· The Landmark$/u,
+    );
     expect(screen.getByRole('img', { name: 'Soirely' })).toBeDefined();
     expect(screen.getByRole('button', { name: 'Language: English' })).toBeDefined();
     expect(screen.queryByText('Create an account')).toBeNull();
@@ -1513,7 +1517,9 @@ describe('the page in the guest’s own language (sc-3790)', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Tem um convite' })).toBeDefined();
     expect(screen.getByRole('button', { name: 'Idioma: Português' })).toBeDefined();
     expect(screen.getByRole('button', { name: 'Sim, lá estarei' })).toBeDefined();
-    expect(screen.getByText('quinta-feira, 5 de novembro de 2026')).toBeDefined();
+    expect(document.querySelector('.gp-details .gp-row')?.textContent).toMatch(
+      /^quinta, 05\/11\/2026\s–\ssábado, 07\/11\/2026/u,
+    );
     expect(screen.getByText(NAME)).toBeDefined();
     expect(screen.getByText('Adaeze & Tunde’s wedding')).toBeDefined();
   });

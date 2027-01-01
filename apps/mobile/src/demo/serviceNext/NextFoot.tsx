@@ -92,6 +92,9 @@ export function ServiceTabBar({
   );
 }
 
+/** It stands over the list, which has to be seen and scrolled beside it at the largest text. */
+const MOST = { maxFontSizeMultiplier: 2 };
+
 /** What the last step did, until when it can be taken back, and the way to. */
 /** It stands over the list, which has to be seen and scrolled beside it at the largest text. */
 const MOST = { maxFontSizeMultiplier: 2 };

@@ -242,6 +242,17 @@ describe('Pricing (sc-131639)', () => {
     }
   });
 
+  it('holds each limit at the width of Unlimited, loading and loaded (sc-219436)', async () => {
+    for (const state of ['br-loading', 'br-no-rate']) {
+      await open(`/demo/pricing?state=${state}&browser=fr-BR`, 'Tarifs');
+      const rooms = [...document.querySelectorAll<HTMLElement>('.pr-limit dd')].map(
+        (one) => one.dataset.room,
+      );
+      expect(rooms).toEqual(Array(4 * LIMIT_ORDER.length).fill('Illimité'));
+      cleanup();
+    }
+  });
+
   it('opens on the United States for es-419, in Spanish, with no tax line and the offer', async () => {
     await open('/demo/pricing?state=es-419', 'Precios');
 

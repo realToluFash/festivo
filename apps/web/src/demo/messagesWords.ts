@@ -179,7 +179,6 @@ export const MW = {
   noFollowUpRecipients: 'There is nobody left to send a follow-up to.',
   failed: 'Nothing was sent. There is no connection; your message is still here.',
   tryAgain: 'Try again',
-  loadFailed: 'The messages did not load.',
   automaticRow: 'Automatic · {{name}}',
   legendReached: 'Reached',
   legendBounced: 'Bounced',

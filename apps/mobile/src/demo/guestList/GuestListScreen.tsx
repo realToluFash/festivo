@@ -117,6 +117,8 @@ export interface Within {
   /** Left out, the visit's own list of the event's guests. */
   guests?: readonly Guest[];
   ways: Readonly<Record<string, () => void>>;
+  /** What is said of From contacts on the empty list, where it is not the phone’s own picker. */
+  contactsNote?: string | undefined;
   notices?: ((lands: Lands, shows: Shows, dismissing: Dismissing) => ReactNode) | null;
   language: Language;
   /** Told whether a guest's page has the list's place, which it has not beside it. */
@@ -358,6 +360,7 @@ function ListPage({ within, seen = null, filter = null, covered = false }: PageP
     caps,
     stage,
     empty: guests.length === 0,
+    contactsNote: within.contactsNote,
     pressed,
     // The guest's own page marks the companion; the list beside it does not say it twice.
     inHand: inHand == null || ownPage == null ? inHand : { ...inHand, companion: null },

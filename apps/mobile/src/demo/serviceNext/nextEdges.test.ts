@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { sightOf } from './nextEdges.ts';
+import { linesStay, sightOf } from './nextEdges.ts';
 
 /** A request 217 tall at 500 in a list 600 tall: lines of 82, buttons of 50 from 137. */
 const at = (offset: number, tall = 600) =>
@@ -29,7 +29,32 @@ describe('a request’s two buttons', () => {
     expect(at(562)).toBe('none');
   });
 
+  it('come into view whole under lines too tall to stay over them', () => {
+    const long = (offset: number) =>
+      sightOf({
+        card: { top: 500, tall: 535 },
+        lines: 400,
+        row: { top: 69, tall: 50 },
+        offset,
+        tall: 420,
+        gap: 8,
+      });
+
+    expect(long(500)).toBe('none');
+    expect(long(599)).toBe('whole');
+    expect(long(969)).toBe('whole');
+    expect(long(970)).toBe('none');
+  });
+
   it('are there until the list has been measured', () => {
     expect(at(0, 0)).toBe('whole');
   });
+});
+
+it('keeps the lines at the edge only where the buttons fit under them', () => {
+  const stay = (lines: number) =>
+    linesStay({ lines, row: { top: 0, tall: 50 }, tall: 420, gap: 8 });
+
+  expect(stay(362)).toBe(true);
+  expect(stay(363)).toBe(false);
 });

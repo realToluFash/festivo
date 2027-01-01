@@ -52,6 +52,7 @@ export interface OpenAsk {
   /** Who was still to answer as it opened: a guest the floor lead chose for since keeps their place in it. */
   guests: readonly string[];
   late: Readonly<Record<string, Late>>;
+  opened: NextAsk;
 }
 
 export interface Now {
@@ -542,7 +543,7 @@ export function undo(now: Now): Now {
     gone: now.gone + 1,
     refused: null,
     failed: false,
-    servedAt: null,
+    servedAt: line.done.kind === 'choice' ? now.servedAt : null,
     down: line.done.kind === 'takeToTable' ? null : now.down,
   };
 
@@ -609,6 +610,7 @@ export function openAsk(now: Now, ask: NextAsk): Now {
       item: ask.item.key,
       guests: ask.guests.map((one) => one.guest.id),
       late: {},
+      opened: ask,
     },
   });
 }

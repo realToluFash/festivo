@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
+import { HOST_CARD_WORDS as C } from './hostCard.ts';
 import { EVENT_WORDS as W } from './events.ts';
 
 const tested = config();
@@ -70,6 +71,14 @@ describe('New event’s form at a desk (sc-48607)', () => {
     ]);
     expect((name as HTMLInputElement).value).toBe('');
     expect(screen.getByText('Filled in from Ire Events’s settings.')).toBeDefined();
+    expect(
+      (within(form).getByLabelText(W.currency) as HTMLSelectElement).selectedOptions[0]?.text,
+    ).toBe('British Pound (GBP)');
+    expect(
+      screen.getByText(
+        'JPEG, PNG, WebP or HEIC, up to 15 MB. Photos smaller than 1200 × 675 pixels may look blurry.',
+      ),
+    ).toBeDefined();
     expect(screen.getByRole('button', { name: 'Create event' })).toBeDefined();
   });
 
@@ -188,7 +197,10 @@ describe('New event’s form at a desk (sc-48607)', () => {
       expect(within(cover()).getByRole('button', { name: W.upload })).toBeDefined();
     });
 
-    it('takes a photo that passes, with Remove photo under it', async () => {
+    it.each([
+      ['a large photo', 2400, 1350, false],
+      ['a small one, and says it may look blurry', 1080, 607, true],
+    ])('takes %s, with Remove photo under it', async (_, width, height, blurs) => {
       vi.stubGlobal(
         'URL',
         Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL() {} }),
@@ -196,8 +208,8 @@ describe('New event’s form at a desk (sc-48607)', () => {
       vi.stubGlobal(
         'Image',
         class {
-          naturalWidth = 2400;
-          naturalHeight = 1350;
+          naturalWidth = width;
+          naturalHeight = height;
           onload: (() => void) | null = null;
           set src(_: string) {
             queueMicrotask(() => this.onload?.());
@@ -211,6 +223,7 @@ describe('New event’s form at a desk (sc-48607)', () => {
 
       expect(await within(cover()).findByRole('button', { name: W.removePhoto })).toBeDefined();
       expect(within(cover()).queryByText(W.refusedType)).toBeNull();
+      expect(within(cover()).queryByText(C.blurry) != null).toBe(blurs);
     });
   });
 });

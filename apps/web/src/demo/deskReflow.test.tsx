@@ -244,21 +244,21 @@ describe('every desk page at 400% zoom, 320 CSS px (sc-32279)', () => {
     expect(cssRule(`${DESK} .st-views > .st-seg-one:last-child`, AT_320)).toContain(
       'flex-basis: 100%;',
     );
-    expect(cssRule(`${DESK} .st-print`, AT_320)).toContain('top: 116px;');
+    expect(cssRule(`${DESK} .st-print`, AT_320)).toContain(
+      '--stPrintTop: calc(var(--stUnderTools) - 2px);',
+    );
+    expect(cssRule(`${DESK} .st-canvas`, AT_320)).toContain('--stUnderTools: 118px;');
     expect(
       cssRule(
         `${DESK} :is(.st-float.st-bar:not(.is-floor), .st-under-views, .st-view-wrap)`,
         AT_320,
       ),
-    ).toContain('top: 118px;');
+    ).toContain('top: var(--stUnderTools);');
     expect(cssRule('.st-bar.is-floor', stylesheet(import.meta.dirname, 'seating.css'))).toMatch(
       /top: 50%;\s+left: 50%;\s+align-items: flex-start;\s+width: min\(470px, calc\(100% - 2 \* var\(--spaceLg\)\)\);/u,
     );
     expect(cssRule(`${DESK} .is-row-down .st-top-right`, AT_320)).toContain('top: 118px;');
-    expect(cssRule(`${DESK} .is-row-down .st-print`, AT_320)).toContain('top: 176px;');
-    expect(cssRule(`${DESK} .is-row-down :is(.st-under-views, .st-view-wrap)`, AT_320)).toContain(
-      'top: 178px;',
-    );
+    expect(cssRule(`${DESK} .st-canvas.is-row-down`, AT_320)).toContain('--stUnderTools: 178px;');
     expect(cssRule('.st-seg-one', SHEET)).toBe('');
     expect(cssRule('.st-seg-one', stylesheet(import.meta.dirname, 'seating.css'))).toMatch(
       /height: var\(--sizeHit\);[\s\S]+white-space: nowrap;/u,
@@ -279,11 +279,60 @@ describe('every desk page at 400% zoom, 320 CSS px (sc-32279)', () => {
     );
     expect(cssRule(`${DESK} .is-zoom-up .st-keys`, AT_320)).toContain('bottom: 188px;');
     expect(cssRule(`${DESK} .st-main:not(.is-none) .st-canvas.is-plan`, AT_320)).toContain(
-      'height: 704px;',
+      'height: calc(704px + var(--stToolRow, 0px) + var(--stAddStep, 0px));',
     );
     expect(cssRule('.st-tool', stylesheet(import.meta.dirname, 'seating.css'))).toMatch(
       /height: var\(--sizeHit\);[\s\S]+white-space: nowrap;/u,
     );
+  });
+
+  it('wraps Print under the save line, the select bar and the room following, and holds the save line’s width through an edit (sc-218861)', () => {
+    expect(cssRule(`${DESK} .st-top-right`, AT_320)).toMatch(
+      /flex-wrap: wrap;\s+justify-content: flex-end;\s+row-gap: 8px;/u,
+    );
+    expect(cssRule(`${DESK} .st-canvas.is-row-down.is-tools-wrapped`, AT_320)).toContain(
+      '--stUnderTools: 238px;',
+    );
+    expect(cssRule(`${DESK} .st-canvas.is-tools-wrapped`, AT_320)).toContain('--stToolRow: 60px;');
+    expect(cssRule(`${DESK} .st-save[data-other]::after`, AT_320)).toContain(
+      'content: attr(data-other);',
+    );
+  });
+
+  it('stands Add to the room 12 px above the 98 px zoom bar where the two would meet, the map and the keys above both (sc-218861)', () => {
+    const up = `${DESK} .st-canvas.is-room-add-up`;
+
+    expect(cssRule(up, AT_320)).toMatch(/--stAddStep: 56px;\s+--stRoomAdd: 122px;/u);
+    expect(cssRule(`${up}.is-zoom-up`, AT_320)).toMatch(
+      /--stAddStep: 124px;\s+--stRoomAdd: 190px;/u,
+    );
+    expect(cssRule(`${DESK} .is-room-add-up .rf-add`, AT_320)).toContain(
+      'bottom: var(--stRoomAdd);',
+    );
+    expect(cssRule(`${up} :is(.st-minimap, .st-keys)`, AT_320)).toContain(
+      'bottom: calc(var(--stRoomAdd) + 56px);',
+    );
+  });
+
+  it('keeps Seating’s trail on one line, only the event’s name giving way (sc-218861)', () => {
+    const narrow = mediaBlock('(width <= 40rem)', stylesheet(import.meta.dirname, 'seating.css'));
+
+    expect(cssRule('.st-crumb', narrow)).toContain('flex: 1 0 100%;');
+    expect(narrow).not.toContain('.st-crumb ol');
+  });
+
+  it('stops the event’s name and its item at 44 px, after the base rules that let them shrink (sc-218861)', () => {
+    const seating = stylesheet(import.meta.dirname, 'seating.css');
+    const floor = '.st-crumb .st-crumb-event,\n  .st-crumb-event a';
+    const [before, after] = seating.split(`  ${floor} {`);
+
+    expect(cssRule(floor, mediaBlock('(width <= 40rem)', seating))).toContain(
+      'min-width: var(--sizeHit);',
+    );
+    for (const base of ['.st-crumb .st-crumb-event', '.st-crumb-event a']) {
+      expect(cssRule(base, before)).toContain('min-width: 0;');
+      expect(cssRule(base, after)).toBe('');
+    }
   });
 
   it('lets the open conversation’s header wrap, its name breaking inside its own line (sc-91763)', () => {

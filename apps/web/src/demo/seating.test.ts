@@ -753,7 +753,7 @@ describe('a chair’s marks on a Tables card (sc-139836)', () => {
 });
 
 describe('the guests a deleted or emptied item frees', () => {
-  it('sends each taken chair back to Without a seat on their own, coming, and skips held or empty chairs', () => {
+  it('sends each taken chair back to Without a seat on their own, coming, a held chair’s companion too, and skips empty chairs', () => {
     const table: Item = {
       ...newItem('round', [], [0, 0]),
       chairs: [
@@ -761,12 +761,27 @@ describe('the guests a deleted or emptied item frees', () => {
         { state: 'held', who: 'Musa Bello' },
         { state: 'empty' },
         { state: 'taken', who: 'Kofi Mensah' },
+        { state: 'held' },
       ],
     };
 
     expect(freedFrom([table])).toEqual([
       { id: 'back-Ines Duarte', name: 'Ines Duarte', companions: [], group: null, reply: 'coming' },
+      {
+        id: `back-${table.id}-1`,
+        name: 'Musa Bello',
+        companions: [],
+        group: null,
+        reply: 'coming',
+      },
       { id: 'back-Kofi Mensah', name: 'Kofi Mensah', companions: [], group: null, reply: 'coming' },
+      {
+        id: `back-${table.id}-4`,
+        name: 'Guest of Kofi Mensah',
+        companions: [],
+        group: null,
+        reply: 'coming',
+      },
     ]);
   });
 });

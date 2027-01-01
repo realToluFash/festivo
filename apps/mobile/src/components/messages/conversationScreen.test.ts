@@ -347,6 +347,13 @@ describe('Who it reached on a phone (sc-3966, ux #131070)', () => {
     expect(reached.indexOf('styles.reachedTitle')).toBeLessThan(reached.indexOf('{reachedLine}'));
   });
 
+  it('insets the whole page by a camera or navigation bar at either side, outside its own padding (sc-224949)', () => {
+    expect(reached).toMatch(
+      /open\.kind === 'reached' \? \(\s*<View\s+style=\{\[\s*styles\.fill,\s*phone && \{ marginTop: insets\.top \},\s*phone && sideInsets\('phone', insets\),\s*\]\}\s*>\s*\{shown == null \?/,
+    );
+    expect(reached).toContain('gutter={phone ? tokens.spaceXxl : 0}');
+  });
+
   it('leaves the room under Resend to the tablet’s pane, as the demo does', () => {
     expect(
       messages.match(/bottom=\{phone \? Math\.max\(insets\.bottom, tokens\.spaceLg\) : 0\}/g),

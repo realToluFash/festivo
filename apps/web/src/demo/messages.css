@@ -248,6 +248,10 @@
   font: 500 14.5px/1.45 var(--fontFamily);
 }
 
+.mg-empty .desk-text {
+  align-self: center;
+}
+
 .mg-loading > p {
   padding: var(--spaceXs) 0;
   color: var(--colorInkSecondary);

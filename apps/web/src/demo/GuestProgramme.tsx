@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import { EVENT, type Visit, dayOf, tagOf } from './guest.ts';
+import { EVENT, type Visit, dayOf, readerTag } from './guest.ts';
 import {
   DEMO_CLOCK,
   type GuestItem,
@@ -32,7 +32,7 @@ export function Programme({ visit }: { visit: Visit }) {
   const items = guestProgramme(scheduleOf(visit.programme), live);
   const days = byDay(items);
   const places = showsPlaces(items);
-  const locale = tagOf(visit.lang);
+  const locale = readerTag(visit.lang);
   const words = programmeWords(visit.lang);
 
   return (

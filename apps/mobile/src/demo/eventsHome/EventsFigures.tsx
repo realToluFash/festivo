@@ -37,7 +37,7 @@ export function EventFigures({
 
     return (
       <View
-        style={[styles.arrivals, { paddingLeft: inset }]}
+        style={[styles.arrivals, asOf != null && styles.dated, { paddingLeft: inset }]}
         accessible
         accessibilityLabel={asOf == null ? words : `${words}. ${asOf}.`}
         testID={`demo.eventsHome.arrivals.${event.id}`}
@@ -123,6 +123,7 @@ function Beside({
 
 const styles = StyleSheet.create({
   arrivals: { minHeight: tokens.sizeHit, justifyContent: 'center', gap: 1 },
+  dated: { paddingVertical: 3 },
   replies: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -216,11 +216,13 @@
   display: block;
 }
 
-/* The cap is what Starts (64), Lasts (72), two cell paddings and 5.5rem kept for the title leave a word (sc-63743). */
+/* A table wider than its card scrolls here, so the page and its header stay put (sc-223248). The cap is what Starts (64), Lasts (72), two cell paddings and 5.5rem kept for the title leave a word (sc-63743). */
 .ro-fit {
   --roWordCap: calc(100cqw - 136px - 2 * var(--spaceMd) - 5.5rem);
 
   container-type: inline-size;
+  position: relative;
+  overflow-x: auto;
 }
 
 /* One box per word, so a name never breaks at a hyphen unless the word is wider than the cap (sc-63743). */
@@ -994,6 +996,10 @@
   }
 
   .ro-fit:has(.ro-course):has(.ro-grip) .ro-grip {
+    --deskRing:
+      0 0 0 2px var(--colorAccent),
+      0 0 0 3px color-mix(in srgb, var(--colorAccent) 18%, transparent);
+
     padding-inline: 3px;
   }
 }
@@ -1002,8 +1008,10 @@
   .ro-fit {
     --roGrip: var(--sizeHit);
   }
+}
 
-  /* The switch stands under the trail, as it does on the Run of show, so no word of either breaks (sc-220063). */
+@media (width <= 60rem) {
+  /* Up to 60rem, beside the sidebar too, the switch stands under the trail, as it does on the Run of show, and Assistant and the bell end its line or take the next together, so no word breaks (sc-220063, sc-223248). */
   .ro .ev-crumb-row:has(.nt-switch) {
     flex-wrap: wrap;
     row-gap: var(--spaceMd);
@@ -1097,5 +1105,12 @@
     .ro-table {
       --roWordCap: calc(100cqw - max(72px, var(--roStarts)) - var(--roHandle) - var(--spaceMd));
     }
+  }
+}
+
+/* From 1023 to 1060 px, Move and a weekday before a start leave no room for a full-length course beside the owner, so the course ends sooner. 25rem is what the other columns need in French (sc-224581). */
+@media (1022px < width <= 1060px) {
+  .ro-fit:has(.is-next-day):has(.ro-grip) .ro-course {
+    max-width: min(18rem, calc(100cqw - 25rem));
   }
 }
