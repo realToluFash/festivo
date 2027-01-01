@@ -53,6 +53,10 @@ Read in this order, every time, before writing any markup:
    **Disagreements** and **Accidents**. Both matter — see §3.
 4. **The artboard** for the screen, `<Name>.dc.html` at the project root.
 
+**The app's event screens are being uplifted.** Before building new app UI on one, check
+[`docs/design/uplift.md`](../../../docs/design/uplift.md): it is built on the uplift's version, never the
+older demo's.
+
 ### Reading an artboard
 
 - **The inline styles are the measurements.** Read them. Never eyeball a screenshot, and

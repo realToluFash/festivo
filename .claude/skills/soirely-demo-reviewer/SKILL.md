@@ -139,6 +139,9 @@ Write the flows in `$SQ_RUN_DIR`, with `appId: host.exp.Exponent`. A flow taps, 
 
 If the simulator or Chrome does not answer at all, do not score the demo from pictures. Leave the story where it is, tell `[ops]` on it what failed, and end with `sq demo done <id> --note "not reviewed: <why>"`.
 
+**An app demo on the old version of an app screen is not ready to pass.** The owner set this on
+1 Jan 2027. [`docs/design/uplift.md`](../../../docs/design/uplift.md) says which screens, and the demo each one starts from.
+
 ### Give the verdict
 
 Reply in the designer's thread, then move the story:
