@@ -22,8 +22,8 @@ export function PressZone({
   isNew?: boolean;
   /** The part of the page that changed, by how far down the screen a finger came. */
   moved?: (pageY: number) => boolean;
-  /** Told how far down the screen each finger came, after what it came down on. */
-  onFinger?: (pageY: number) => void;
+  /** Told where on the screen each finger came, after what it came down on. */
+  onFinger?: (pageY: number, pageX: number) => void;
   style?: StyleProp<ViewStyle>;
   children: ReactNode;
 }) {

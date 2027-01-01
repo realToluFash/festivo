@@ -156,9 +156,9 @@ export function NextPage({ event, now, reading, lost, moved, acts, control, list
   const floor = floorNow(now);
   const view = viewNow(now);
   const read = reading === 'read';
-  const pressed = useRef({ last: 0, broughtUndo: 0 });
-  const pressesAt = (pageY: number) => {
-    pressed.current.last = pageY;
+  const pressed = useRef({ last: { y: 0, x: 0 }, broughtUndo: { y: 0, x: 0 } });
+  const pressesAt = (pageY: number, pageX: number) => {
+    pressed.current.last = { y: pageY, x: pageX };
   };
   const step = now.undo?.step ?? 0;
   useLayoutEffect(() => {
@@ -221,13 +221,18 @@ export function NextPage({ event, now, reading, lost, moved, acts, control, list
       </PressZone>
     );
   // Only where the press that brought the line was under it can a second one be meant for that.
+  const underUndo = () => {
+    const { y, x } = pressed.current.broughtUndo;
+
+    return y >= above && (!side || x >= SIDE_LIST);
+  };
   const undo = undoes && (
     <Allows.Provider value={ALWAYS}>
       <PressZone
         stands={step}
         strict
         isNew
-        moved={() => pressed.current.broughtUndo >= above}
+        moved={underUndo}
         style={[
           styles.undo,
           side ? styles.undoSide : phone ? styles.undoPhone : styles.undoUpright,
