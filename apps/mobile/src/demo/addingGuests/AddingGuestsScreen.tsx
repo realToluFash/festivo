@@ -779,6 +779,7 @@ function AddingPage({
       )}
       {picking && !choosesHere && (
         <PickerStandIn
+          gives={start.refused ? 'one' : 'many'}
           onCancel={() => setPicking(false)}
           onDone={() => onPicked(start.refused ? ONE_AT_A_TIME : SIX)}
         />
