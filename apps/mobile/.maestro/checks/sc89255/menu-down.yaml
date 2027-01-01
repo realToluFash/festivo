@@ -1,0 +1,8 @@
+# sc-89255: moves the Menu down about half a screen.
+appId: host.exp.Exponent
+---
+- swipe:
+    start: 50%, 80%
+    end: 50%, 25%
+    duration: 800
+- waitForAnimationToEnd

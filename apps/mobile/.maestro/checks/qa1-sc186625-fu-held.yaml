@@ -1,0 +1,79 @@
+# sc-186625 (qa1): iPhone, Back 6 s after a follow-up Cancel's banner shows; the banner stays on the list only for its kept time (about 4 s), not ten fresh seconds. Write FUTXT as a follow-up in FIRSTTITLE's conversation, Send, Go, Cancel; one tap on Messages back reaches the list with the banner, which is gone within 6 s. EV2 (the event), FIRSTTITLE, FUTXT (the follow-up text), PROXY, LAYOUT.
+appId: host.exp.Exponent
+onFlowComplete:
+  - evalScript: ${http.get(PROXY + '/__qa/mode/reset')}
+---
+- evalScript: ${http.get(PROXY + '/__qa/mode/reset')}
+- openLink: ${METRO_URL}/--/events/${EV2}?area=messages
+- runFlow:
+    when:
+      visible:
+        id: messages.conversation.back
+    commands:
+      - tapOn:
+          id: messages.conversation.back
+      - waitForAnimationToEnd
+- runFlow:
+    when:
+      visible:
+        id: messages.new.back
+    commands:
+      - tapOn:
+          id: messages.new.back
+      - waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '${FIRSTTITLE}.*'
+    timeout: 60000
+- tapOn: '${FIRSTTITLE}.*'
+- extendedWaitUntil:
+    visible:
+      id: messages.conversation.back
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 10000
+- tapOn:
+    id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- eraseText: 200
+- inputText: ${FUTXT}
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 20000
+- tapOn:
+    id: messages.check.go
+- extendedWaitUntil:
+    visible: '.*(?:Sending in|Envío en|Envoi dans|Envio dentro de) [0-9]….*'
+    timeout: 40000
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.countdown.cancel
+- extendedWaitUntil:
+    visible: '{{t:eventMessages.cancelledBack}}'
+    timeout: 15000
+- takeScreenshot: fuh-restored-${LAYOUT}
+- extendedWaitUntil:
+    visible: 'qa1 never shown'
+    timeout: 6000
+    optional: true
+- assertVisible: '{{t:eventMessages.cancelledBack}}'
+- tapOn:
+    id: messages.conversation.back
+- assertVisible:
+    id: 'messages\.(new|mini)'
+- takeScreenshot: fuh-list-after-back-${LAYOUT}
+- assertVisible: '{{t:eventMessages.cancelledBack}}'
+- takeScreenshot: fuh-list-after-back-asserted-${LAYOUT}
+- extendedWaitUntil:
+    notVisible: '{{t:eventMessages.cancelledBack}}'
+    timeout: 6000
+- takeScreenshot: fuh-list-banner-gone-${LAYOUT}

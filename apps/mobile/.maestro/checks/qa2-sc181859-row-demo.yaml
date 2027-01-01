@@ -1,0 +1,258 @@
+# sc-181859 (qa2): the app design demo's Reminders to answer row in each WhatsApp state, scrolled to the WhatsApp switch, for the side-by-side. Needs ${LAYOUT} and ${METRO_URL}; no account.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/automatic-messages?state=live
+- extendedWaitUntil:
+    visible:
+      id: 'auto.row.reminders'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'auto.switch.remindersWhatsApp'
+    centerElement: true
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'auto.switch.remindersWhatsApp'
+    timeout: 10000
+- takeScreenshot: auto-${LAYOUT}-live-demo
+- openLink: ${METRO_URL}/--/demo/automatic-messages?state=remindersWhatsAppOn
+- extendedWaitUntil:
+    visible:
+      id: 'auto.row.reminders'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'auto.switch.remindersWhatsApp'
+    centerElement: true
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'auto.switch.remindersWhatsApp'
+    timeout: 10000
+- takeScreenshot: auto-${LAYOUT}-remindersWhatsAppOn-demo
+- openLink: ${METRO_URL}/--/demo/automatic-messages?state=remindersPaidBoth
+- extendedWaitUntil:
+    visible:
+      id: 'auto.row.reminders'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'auto.switch.remindersWhatsApp'
+    centerElement: true
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'auto.switch.remindersWhatsApp'
+    timeout: 10000
+- takeScreenshot: auto-${LAYOUT}-remindersPaidBoth-demo
+- openLink: ${METRO_URL}/--/demo/automatic-messages?state=remindersPaidBothEs
+- extendedWaitUntil:
+    visible:
+      id: 'auto.row.reminders'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'auto.switch.remindersWhatsApp'
+    centerElement: true
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'auto.switch.remindersWhatsApp'
+    timeout: 10000
+- takeScreenshot: auto-${LAYOUT}-remindersPaidBothEs-demo
+- openLink: ${METRO_URL}/--/demo/automatic-messages?state=remindersPaidBothFr
+- extendedWaitUntil:
+    visible:
+      id: 'auto.row.reminders'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'auto.switch.remindersWhatsApp'
+    centerElement: true
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'auto.switch.remindersWhatsApp'
+    timeout: 10000
+- takeScreenshot: auto-${LAYOUT}-remindersPaidBothFr-demo
+- openLink: ${METRO_URL}/--/demo/automatic-messages?state=remindersPaidBothPt
+- extendedWaitUntil:
+    visible:
+      id: 'auto.row.reminders'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'auto.switch.remindersWhatsApp'
+    centerElement: true
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'auto.switch.remindersWhatsApp'
+    timeout: 10000
+- takeScreenshot: auto-${LAYOUT}-remindersPaidBothPt-demo
+- openLink: ${METRO_URL}/--/demo/automatic-messages?state=remindersWhatsAppLoadingEs
+- extendedWaitUntil:
+    visible:
+      id: 'auto.row.reminders'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'auto.switch.remindersWhatsApp'
+    centerElement: true
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'auto.switch.remindersWhatsApp'
+    timeout: 10000
+- takeScreenshot: auto-${LAYOUT}-remindersWhatsAppLoadingEs-demo
+- openLink: ${METRO_URL}/--/demo/automatic-messages?state=remindersWhatsAppUnavailableEs
+- extendedWaitUntil:
+    visible:
+      id: 'auto.row.reminders'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'auto.switch.remindersWhatsApp'
+    centerElement: true
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'auto.switch.remindersWhatsApp'
+    timeout: 10000
+- takeScreenshot: auto-${LAYOUT}-remindersWhatsAppUnavailableEs-demo
+- openLink: ${METRO_URL}/--/demo/automatic-messages?state=remindersFollowUpEs
+- extendedWaitUntil:
+    visible:
+      id: 'auto.row.reminders'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'auto.switch.remindersWhatsApp'
+    centerElement: true
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'auto.switch.remindersWhatsApp'
+    timeout: 10000
+- takeScreenshot: auto-${LAYOUT}-remindersFollowUpEs-demo
+- openLink: ${METRO_URL}/--/demo/automatic-messages?state=remindersFollowUpViewOnlyEs
+- extendedWaitUntil:
+    visible:
+      id: 'auto.row.reminders'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'auto.switch.remindersWhatsApp'
+    centerElement: true
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'auto.switch.remindersWhatsApp'
+    timeout: 10000
+- takeScreenshot: auto-${LAYOUT}-remindersFollowUpViewOnlyEs-demo
+- openLink: ${METRO_URL}/--/demo/automatic-messages?state=remindersWhatsAppNone
+- extendedWaitUntil:
+    visible:
+      id: 'auto.row.reminders'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'auto.switch.remindersWhatsApp'
+    centerElement: true
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'auto.switch.remindersWhatsApp'
+    timeout: 10000
+- takeScreenshot: auto-${LAYOUT}-remindersWhatsAppNone-demo
+- openLink: ${METRO_URL}/--/demo/automatic-messages?state=remindersWhatsAppLoading
+- extendedWaitUntil:
+    visible:
+      id: 'auto.row.reminders'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'auto.switch.remindersWhatsApp'
+    centerElement: true
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'auto.switch.remindersWhatsApp'
+    timeout: 10000
+- takeScreenshot: auto-${LAYOUT}-remindersWhatsAppLoading-demo
+- openLink: ${METRO_URL}/--/demo/automatic-messages?state=remindersWhatsAppUnavailable
+- extendedWaitUntil:
+    visible:
+      id: 'auto.row.reminders'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'auto.switch.remindersWhatsApp'
+    centerElement: true
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'auto.switch.remindersWhatsApp'
+    timeout: 10000
+- takeScreenshot: auto-${LAYOUT}-remindersWhatsAppUnavailable-demo
+- openLink: ${METRO_URL}/--/demo/automatic-messages?state=remindersWhatsAppUnavailableOn
+- extendedWaitUntil:
+    visible:
+      id: 'auto.row.reminders'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'auto.switch.remindersWhatsApp'
+    centerElement: true
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'auto.switch.remindersWhatsApp'
+    timeout: 10000
+- takeScreenshot: auto-${LAYOUT}-remindersWhatsAppUnavailableOn-demo
+- openLink: ${METRO_URL}/--/demo/automatic-messages?state=remindersFollowUp
+- extendedWaitUntil:
+    visible:
+      id: 'auto.row.reminders'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'auto.switch.remindersWhatsApp'
+    centerElement: true
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'auto.switch.remindersWhatsApp'
+    timeout: 10000
+- takeScreenshot: auto-${LAYOUT}-remindersFollowUp-demo
+- openLink: ${METRO_URL}/--/demo/automatic-messages?state=remindersFollowUpViewOnly
+- extendedWaitUntil:
+    visible:
+      id: 'auto.row.reminders'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'auto.switch.remindersWhatsApp'
+    centerElement: true
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'auto.switch.remindersWhatsApp'
+    timeout: 10000
+- takeScreenshot: auto-${LAYOUT}-remindersFollowUpViewOnly-demo
+- openLink: ${METRO_URL}/--/demo/automatic-messages?state=viewOnly
+- extendedWaitUntil:
+    visible:
+      id: 'auto.row.reminders'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'auto.switch.remindersWhatsApp'
+    centerElement: true
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'auto.switch.remindersWhatsApp'
+    timeout: 10000
+- takeScreenshot: auto-${LAYOUT}-viewOnly-demo

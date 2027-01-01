@@ -1,0 +1,64 @@
+# sc-142320: at the device's text size, Floor's ${TABLE}: its Flagged guests boxes for seats 1 and 2, then Seats from its top, a screen at a time, as a seat at AX5 can be taller than the screen. The table is opened upright, then turned to ${ORIENT}, as the list on its side does not scroll from the screen's middle. Vars: ORIENT (PORTRAIT or LANDSCAPE_LEFT), METRO_URL, EV, TABLE.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: 'service.tab.floor' }, timeout: 40000 }
+- tapOn: { id: 'service.tab.floor' }
+- extendedWaitUntil: { visible: { id: 'floor.list' }, timeout: 20000 }
+- scrollUntilVisible:
+    {
+      element: { id: 'floor.row.${TABLE}' },
+      direction: DOWN,
+      timeout: 20000,
+      centerElement: true,
+      visibilityPercentage: 50,
+    }
+- tapOn: { id: 'floor.row.${TABLE}' }
+- extendedWaitUntil: { visible: { id: 'floor.table' }, timeout: 20000 }
+- setOrientation: ${ORIENT}
+- extendedWaitUntil: { visible: { id: 'floor.table' }, timeout: 20000 }
+- waitForAnimationToEnd
+- takeScreenshot: a-table
+- scrollUntilVisible:
+    {
+      element: { id: 'floor.flagged.1' },
+      direction: UP,
+      timeout: 20000,
+      visibilityPercentage: 100,
+      centerElement: true,
+    }
+- assertVisible: { id: 'floor.flagged.1' }
+- takeScreenshot: b-flagged1
+- scrollUntilVisible:
+    {
+      element: { id: 'floor.flagged.2' },
+      direction: DOWN,
+      timeout: 20000,
+      visibilityPercentage: 100,
+      centerElement: true,
+    }
+- assertVisible: { id: 'floor.flagged.2' }
+- takeScreenshot: c-flagged2
+- scrollUntilVisible:
+    {
+      element: { id: 'floor.seat.1' },
+      direction: DOWN,
+      timeout: 20000,
+      visibilityPercentage: 10,
+      centerElement: false,
+    }
+- assertVisible: { id: 'floor.table' }
+- takeScreenshot: d-seats-0
+- scroll
+- assertVisible: { id: 'floor.table' }
+- takeScreenshot: d-seats-1
+- scroll
+- assertVisible: { id: 'floor.table' }
+- takeScreenshot: d-seats-2
+- scroll
+- assertVisible: { id: 'floor.table' }
+- takeScreenshot: d-seats-3
+- scroll
+- assertVisible: { id: 'floor.table' }
+- takeScreenshot: d-seats-4

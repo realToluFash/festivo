@@ -1,0 +1,30 @@
+# sc-71986: an entry's own screen on a phone: Chose the floor lead.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/data-and-control/audit-log
+- extendedWaitUntil:
+    visible:
+      id: 'audit.filter.type'
+    timeout: 30000
+- tapOn:
+    id: 'audit.filter.type'
+- waitForAnimationToEnd
+- swipe:
+    from:
+      id: 'audit.menu.type'
+    direction: UP
+- tapOn:
+    id: 'audit.menu.type.staff'
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element: '.*Chose the floor lead.*'
+    direction: DOWN
+    timeout: 60000
+    centerElement: true
+- tapOn: '.*Chose the floor lead.*'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'audit.detail.on'
+    timeout: 15000
+- takeScreenshot: entry

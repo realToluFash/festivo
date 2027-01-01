@@ -1,0 +1,46 @@
+# sc-168874 qa8: Who is paying on the tablet, every payer card's footer through current, server error, Try again running, offline on top, back. Needs ${EV}, ${ORIENT}, ${HELPER_URL}.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript: { file: ../batch/helper.js, env: { ASK: /api?to=up } }
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=budget&budget=payers
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil: { visible: { id: 'budget\.send\..*' }, timeout: 30000 }
+- assertNotVisible: '{{t:eventBudget.payers.whenCurrent}}'
+- assertNotVisible: '{{t:eventBudget.payers.needsConnection}}'
+- takeScreenshot: 1-current
+- runScript: { file: ../batch/helper.js, env: { ASK: '/db?to=down' } }
+- pressKey: home
+- launchApp: { stopApp: false }
+- extendedWaitUntil:
+    {
+      visible: '(?:The budget did not update|No se ha podido actualizar el presupuesto|Le budget n’a pas pu être actualisé|Não foi possível atualizar o orçamento)\..*',
+      timeout: 120000,
+    }
+- waitForAnimationToEnd
+- assertVisible: '{{t:eventBudget.payers.whenCurrent}}'
+- assertNotVisible: '{{t:eventBudget.payers.needsConnection}}'
+- assertNotVisible: { id: 'budget\.send\..*' }
+- takeScreenshot: 2-not_updated
+- scroll
+- assertVisible: '{{t:eventBudget.payers.whenCurrent}}'
+- takeScreenshot: 2-not_updated-end
+- runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=paused' } }
+- scrollUntilVisible: { element: { id: 'budget.figures.tryAgain' }, direction: UP, timeout: 10000 }
+- tapOn: { id: 'budget.figures.tryAgain' }
+- assertVisible: '{{t:eventBudget.payers.whenCurrent}}'
+- assertNotVisible: '{{t:eventBudget.payers.needsConnection}}'
+- takeScreenshot: 3-retrying
+- runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=offline' } }
+- extendedWaitUntil: { visible: '{{t:eventBudget.payers.needsConnection}}', timeout: 120000 }
+- assertNotVisible: '{{t:eventBudget.payers.whenCurrent}}'
+- assertVisible: '(?:No connection|Sin conexión|Hors ligne|Sem ligação)\. .*'
+- assertNotVisible: '(?:The budget did not update|No se ha podido actualizar el presupuesto|Le budget n’a pas pu être actualisé|Não foi possível atualizar o orçamento)\..*'
+- takeScreenshot: 4-offline_after_error
+- runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=up' } }
+- runScript: { file: ../batch/helper.js, env: { ASK: '/db?to=up' } }
+- extendedWaitUntil: { visible: { id: 'budget\.send\..*' }, timeout: 180000 }
+- assertNotVisible: '{{t:eventBudget.payers.whenCurrent}}'
+- assertNotVisible: '{{t:eventBudget.payers.needsConnection}}'
+- takeScreenshot: 5-current-again
