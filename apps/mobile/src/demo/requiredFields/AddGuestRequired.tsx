@@ -22,6 +22,7 @@ import {
   afterChange,
   afterLeave,
   firstRefused,
+  refusalStands,
   serverTakesFocus,
   shownCheck,
 } from './formErrorRules.ts';
@@ -141,9 +142,10 @@ export function AddGuestRequired({
   const field = (key: string) => (view: ViewInstance | null) => keep(views.fields, key, view);
   const refOf = <T,>(from: Map<string, T>, key: string) => ({ current: from.get(key) ?? null });
   const bring = (key: string) =>
-    setRefusal({ shown: refOf(views.fields, key), keep: summaryView, settled: () => {} });
+    setRefusal({ shown: refOf(views.fields, key), summary: summaryView, settled: () => {} });
   const focusedKey = () =>
     order.find((key) => views.inputs.get(key) === TextInput.State.currentlyFocusedInput()) ?? null;
+  const mobileNow = useRef(draft.mobile);
   const change = (part: Partial<GuestDraft>, key?: string) => {
     setDraft({ ...draft, ...part });
     setAdded(null);
@@ -173,6 +175,7 @@ export function AddGuestRequired({
         setAdded(draft.fullName.trim());
         return;
       }
+      if (!refusalStands(draft.mobile, mobileNow.current)) return;
       setErrors({ mobile: { kind: 'server', line: MOBILE_REFUSED } });
       setAttempt((now) => now + 1);
       if (!serverTakesFocus(atSend, focusedKey())) return;
@@ -181,6 +184,9 @@ export function AddGuestRequired({
     }, ANSWER_MS);
   };
 
+  useEffect(() => {
+    mobileNow.current = draft.mobile;
+  }, [draft.mobile]);
   useEffect(() => () => clearTimeout(answer.current), []);
 
   return (

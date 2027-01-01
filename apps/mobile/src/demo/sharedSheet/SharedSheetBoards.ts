@@ -72,6 +72,11 @@ export const SHARED_SHEET_BOARDS: readonly SharedSheetBoard[] = [
     href: '/demo/shared-sheet?state=keysType',
   },
   {
+    title: 'Keyboard up, Currency',
+    what: 'Event name holds the caret and a draft; open Currency: the caret moves to its search box and XOF, near the end, shows whole above the keys; type rupee and Indian Rupee is first',
+    href: '/demo/shared-sheet?state=keysCurrency',
+  },
+  {
     title: 'Keyboard down, with a text box',
     what: 'Nothing holds the caret; open Event type, Currency or Group: the keys stay down and no box takes the caret; tap the box and the keys come up',
     href: '/demo/shared-sheet?state=keysDown&picker=type',
