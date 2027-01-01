@@ -74,15 +74,15 @@ describe('a Send that takes only a press begun on the check it shows (sc-224181)
   });
 
   it.each([
-    ['pointer', () => fireEvent.pointerDown, () => fireEvent.pointerUp],
-    ['Space', () => fireEvent.keyDown, () => fireEvent.keyUp],
-  ] as const)('forgets a %s press lifted off the button', (_how, down, up) => {
+    ['pointer', () => fireEvent.pointerDown, () => fireEvent.pointerUp, 1],
+    ['Space', () => fireEvent.keyDown, () => fireEvent.keyUp, 0],
+  ] as const)('forgets a %s press lifted off the button', (_how, down, up, detail) => {
     const { onSend, show, send, changeIt } = card(FIRST);
 
     down()(send, { key: ' ' });
     up()(changeIt, { key: ' ' });
     show(SAME_AGAIN);
-    fireEvent.click(send);
+    fireEvent.click(send, { detail });
 
     expect(onSend).toHaveBeenCalledTimes(1);
   });
@@ -101,7 +101,6 @@ describe('a Send that takes only a press begun on the check it shows (sc-224181)
 
     abandon(send);
     show(null);
-    fireEvent.click(send, { detail: 1 });
     show(SAME_AGAIN);
     expect(onSend).not.toHaveBeenCalled();
 
@@ -120,6 +119,20 @@ describe('a Send that takes only a press begun on the check it shows (sc-224181)
     fireEvent.pointerUp(send);
     fireEvent.click(send, { detail: 1 });
     expect(onSend).toHaveBeenCalledTimes(1);
+  });
+
+  it('holds Space to its check though the mouse is pressed while it is down', () => {
+    const { onSend, show, send } = card(FIRST);
+
+    fireEvent.keyDown(send, { key: ' ' });
+    fireEvent.pointerDown(send);
+    show(SAME_AGAIN);
+    fireEvent.keyUp(send, { key: ' ' });
+    fireEvent.click(send, { detail: 0 });
+    fireEvent.pointerUp(send);
+    fireEvent.click(send, { detail: 1 });
+
+    expect(onSend).not.toHaveBeenCalled();
   });
 
   it('holds a press to its check though another pointer is lifted or cancelled elsewhere', () => {

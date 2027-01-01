@@ -432,7 +432,6 @@ describe.each(['message', 'invitation'] as const)(
           const page = await checked(flow);
           abandon(send());
           tick('SMS');
-          fireEvent.click(send());
           await page.answer(['email', 'sms']);
           heldBack(page);
 
