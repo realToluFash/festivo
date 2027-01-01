@@ -240,7 +240,7 @@ export function MessagesScreen({
   more: boolean;
   onMore: (open: boolean) => void;
   onArea: (area: AreaKey) => void;
-  /** sc-4331: the bell's Guest replies item opens the guest list on Changed since you looked. */
+  /** sc-4331: the bell's Guest replies item opens the guest list on Changed since you looked. On a phone it opens over the bell's list, which ‹ goes back to (sc-190507). */
   onChanged?: () => void;
   start: { fix: boolean; push: boolean; keys: boolean; bell: BellState };
   extra?: ReactNode;
@@ -1206,7 +1206,8 @@ export function MessagesScreen({
         onSettings={() => shell.openSection('notifications')}
         warned={credits?.warned ?? []}
         onItem={(key) => {
-          dispatch({ type: 'bell', open: false });
+          const overList = phone && key === 'replies' && onChanged != null;
+          if (!overList) dispatch({ type: 'bell', open: false });
           if (key.startsWith('credits.')) {
             if (phone) dispatch({ type: 'open', open: null });
           } else if (key === 'missed')
@@ -1301,6 +1302,13 @@ export function MessagesScreen({
         fill={phonePage === false}
         back={phonePage === false ? null : messagesBack}
         badge={badgeFor(m)}
+        covered={
+          m.bell
+            ? () => dispatch({ type: 'bell', open: false })
+            : m.open == null || phonePage !== false
+              ? null
+              : (leave ?? (() => dispatch({ type: 'back' })))
+        }
         onBell={() => dispatch({ type: 'bell', open: true })}
         overlay={
           <>

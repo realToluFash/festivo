@@ -13,6 +13,8 @@ const SCREEN_EN: Record<TopScreen, string> = {
   today: 'Today',
   events: W.events,
   calendar: 'Calendar',
+  notifications: 'Notifications',
+  event: 'Event',
 };
 
 interface Words {

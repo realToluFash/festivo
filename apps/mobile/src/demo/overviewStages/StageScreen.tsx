@@ -66,6 +66,7 @@ import {
   staged,
 } from './overviewStagesSample.ts';
 import { useCovering, useVisitEvent } from './StageCovering.tsx';
+import { useCopying } from './StageCopying.tsx';
 import { useToMessages } from './useEventWays.ts';
 import { wayTo } from './overviewStagesLinks.ts';
 import { BOARD } from './overviewStagesTokens.ts';
@@ -161,6 +162,7 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
   });
   const { openForm, forms, covered, dated, fromTop: datedTop } = useEventForms(told, setTold);
   const toMessages = useToMessages(told);
+  const copying = useCopying(told);
   const { buttonRef, statusRef, spotRef, ...resume } = useResume(id, setTold, setBar);
   const event = useMemo(() => staged(told), [told]);
   const now = useMemo(() => new Date(told.now), [told.now]);
@@ -192,6 +194,7 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
   const open: Open = (to, from = null) => {
     const part = FORMS.find((one) => one === to);
     if (part != null) openForm(part, from);
+    else if (to === 'duplicate') copying.open(from);
     else if (to === 'makeLive') {
       askOpener.current = from;
       live.open();
@@ -278,6 +281,7 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
         onConfirm={live.confirm}
       />
       {covering.panel}
+      {copying.screen}
     </Grown.Provider>
   );
 }

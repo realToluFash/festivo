@@ -110,6 +110,8 @@ export interface About {
   facts: EventFacts;
   ways: Readonly<Record<string, () => void>>;
   leave: () => void;
+  /** Opened as the event's Messages, whose way back is out of the event. */
+  root?: boolean;
   toGuests: () => void;
   onFlow: (flow: Flow) => void;
 }
@@ -442,7 +444,7 @@ function Page({ start, about }: { start: Start; about: About | null }) {
           backWords={who == null ? undefined : { name: t('frame.back'), said: t('frame.back') }}
           alone={who != null}
           over={standing}
-          leave={about?.leave}
+          leave={about?.root === true ? undefined : about?.leave}
           ways={about?.ways}
           offlineAsOf={asOf}
           onRetry={retry.again}

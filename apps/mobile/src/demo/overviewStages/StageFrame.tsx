@@ -58,7 +58,9 @@ import {
   roomKept,
 } from './overviewStagesFit.ts';
 import { type PageAction, type Reader, pageActions } from './overviewStagesRules.ts';
+import { RootBack } from './RootBack.tsx';
 import { useBehind } from './useBehind.ts';
+import { type StageBell, useStageBell } from './useStageBell.tsx';
 import type { StageSample } from './overviewStagesSample.ts';
 import { BOARD } from './overviewStagesTokens.ts';
 import { placeKept } from './placeKept.ts';
@@ -154,6 +156,7 @@ export function StageFrame({
   const at = useRef(0);
   const [spot] = useState(placeKept);
   const behind = useBehind();
+  const { bellRef, onBell, place: bellPlace, covered: bellOver } = useStageBell(event.event.id);
   const [tall, setTall] = useState<{ line: number | null; page: number }>({ line: null, page: 0 });
   const leaves = nameLeaves(useTextScale());
   const named = phone && covered;
@@ -271,7 +274,13 @@ export function StageFrame({
           paddingHorizontal: side,
         }}
       >
-        <TopBar back={!landscape} reader={event.reader} open={open} />
+        <TopBar
+          back={!landscape}
+          reader={event.reader}
+          open={open}
+          bellRef={bellRef}
+          onBell={onBell}
+        />
       </View>
       {layout === 'portrait' && (
         <AreaStrip
@@ -368,6 +377,7 @@ export function StageFrame({
         </>
       )}
       <TitleCap.Provider value={cap}>{bar}</TitleCap.Provider>
+      {bellPlace}
     </View>
   );
   const page = (
@@ -376,29 +386,40 @@ export function StageFrame({
     </PhoneFoot>
   );
 
-  if (phone) return page;
+  const rootBack = <RootBack onBack={bellOver ?? behind.onPress} />;
+
+  if (phone)
+    return (
+      <>
+        {page}
+        {rootBack}
+      </>
+    );
 
   return (
-    <Landscape
-      column={null}
-      uprightTop={
-        landscape ? undefined : <View style={[styles.statusRoom, { height: insets.top }]} />
-      }
-      sidebar={
-        <EventSidebar
-          event={shown}
-          now={now}
-          area="overview"
-          onArea={onArea}
-          badge={null}
-          without={without}
-          loading={loading}
-          behind={behind}
-        />
-      }
-    >
-      {page}
-    </Landscape>
+    <>
+      <Landscape
+        column={null}
+        uprightTop={
+          landscape ? undefined : <View style={[styles.statusRoom, { height: insets.top }]} />
+        }
+        sidebar={
+          <EventSidebar
+            event={shown}
+            now={now}
+            area="overview"
+            onArea={onArea}
+            badge={null}
+            without={without}
+            loading={loading}
+            behind={behind}
+          />
+        }
+      >
+        {page}
+      </Landscape>
+      {rootBack}
+    </>
   );
 }
 
@@ -408,7 +429,17 @@ const PAGE_ACTION: Record<PageAction, { glyph: GlyphName; label: string }> = {
   duplicate: { glyph: 'copy', label: 'Duplicate' },
 };
 
-function TopBar({ back, reader, open }: { back: boolean; reader: Reader; open: Open }) {
+function TopBar({
+  back,
+  reader,
+  open,
+  bellRef,
+  onBell,
+}: {
+  back: boolean;
+  reader: Reader;
+  open: Open;
+} & Pick<StageBell, 'bellRef' | 'onBell'>) {
   const actions = useRef<ViewInstance>(null);
   const [at, setAt] = useState<Anchor | null>(null);
   const { worded, widthOf } = useAssistantWord();
@@ -468,7 +499,8 @@ function TopBar({ back, reader, open }: { back: boolean; reader: Reader; open: O
         </RoundButton>
         <RoundButton
           label="Notifications"
-          onPress={() => open('bell')}
+          onPress={onBell}
+          ref={bellRef}
           testID="demo.overviewStages.bell"
         >
           <Glyph name="bell" size={19} ink={tokens.colorInk} />

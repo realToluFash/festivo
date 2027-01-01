@@ -57,6 +57,7 @@ import { type Shown, rowLine } from './EventsModel.ts';
 import { AREAS, type AreaKey, MORE_AREAS, PHONE_TABS } from './EventsSample.ts';
 import { AREA_WORDS, COMING, W } from './EventsWords.ts';
 import { openedFrom } from '../openedFrom.ts';
+import { RootBack } from '../overviewStages/RootBack.tsx';
 import { SecondaryButton } from '../../components/Buttons.tsx';
 import { RUN_EVENT, RW as RUN_WORDS } from '../runView/runViewModel.ts';
 import { NW, nightWayIn } from '../night/nightModel.ts';
@@ -151,6 +152,7 @@ export const EventBellAt = createContext<{
   onBell?: (() => void) | undefined;
   bellRef?: Ref<ViewInstance> | undefined;
   place: ReactNode;
+  covered?: (() => void) | null;
 } | null>(null);
 
 /** Messages' count, on its tab, its pill and its place in the sidebar, named in words (sc-3976). */
@@ -193,6 +195,7 @@ export function EventFrame({
   behind: given,
   besideBack,
   without,
+  covered = null,
   loading = false,
   onDates = () => router.push(`/demo/all-dates?event=${event.id}` as Href),
   children,
@@ -222,6 +225,8 @@ export function EventFrame({
   besideBack?: BesideBackStatus | undefined;
   /** An area this viewer has no part in, as Budget for Can edit: gone from More, the pills and the sidebar. */
   without?: AreaKey | undefined;
+  /** A page of the area's own stands over the frame: the swipe and Android's Back close that. */
+  covered?: (() => void) | null;
   /** While the event loads its top is already the loaded page's; only its card in the sidebar waits. */
   loading?: boolean;
   children: ReactNode;
@@ -237,6 +242,13 @@ export function EventFrame({
   const bellAt = ownBell ? bellRef : lent?.bellRef;
   const bellPlace = ownBell ? null : lent?.place;
   const phone = shell.layout === 'phone';
+  const onBack =
+    covered ??
+    (ownBell ? null : lent?.covered) ??
+    pushed?.onPress ??
+    (phone ? phoneBack?.onPress : null) ??
+    behind?.onPress ??
+    backToEvents;
   const assistant = useAssistant();
   const frameWord = useFrameWord();
   const frameI18n = useFrameI18n();
@@ -334,6 +346,7 @@ export function EventFrame({
             {overlay}
             {bellPlace}
             {told}
+            <RootBack onBack={onBack} />
           </>
         }
       >
@@ -536,6 +549,7 @@ export function EventFrame({
       {overlay}
       {bellPlace}
       {told}
+      <RootBack onBack={onBack} />
       {assistant != null && form === 'sheet' && !phone && (
         <RunBar open={assistant.open} onReview={() => assistant.setOpen(true)} />
       )}
