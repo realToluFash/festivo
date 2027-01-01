@@ -201,6 +201,10 @@ export function sampleOf(state: AState): Sample {
       return { ...BASE, trialEnds: '2027-01-10', method: null, usage: FREE_USE, balance: 50 };
     case 'trial-13-dec':
       return { ...BASE, trialEnds: DAY_BOUNDARY, method: null, usage: FREE_USE, balance: 50 };
+    case 'invoices-contract-ended':
+      return { ...BASE, ...free, standing: 'read_only' };
+    case 'invoices-contract-ended-unsold':
+      return { ...BASE, ...free, standing: 'read_only', sold: false };
     case 'a-not-sold':
       return { ...BASE, ...free, sold: false };
     case 'a-failed':

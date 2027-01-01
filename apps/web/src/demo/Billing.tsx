@@ -232,6 +232,14 @@ export function Billing() {
   const a = aStateOf(raw);
   const viewer = viewerOf(as);
 
+  if (a === 'invoices-contract-ended')
+    return (
+      <Settings
+        open="billing"
+        billing={{ state: a, lang, change: changeStart('compare', params, currency, taxId) }}
+      />
+    );
+
   if (a != null) return <Settings open="billing" billing={{ state: a, lang }} />;
 
   const change = planChangeOf(billingStateOf(raw));

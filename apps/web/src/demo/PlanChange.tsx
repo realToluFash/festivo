@@ -43,12 +43,17 @@ export function PlanChange({
   locale,
   manages,
   tell,
+  comparing,
+  onPaid,
 }: {
   start: PlanChangeStart;
   lang: Lang;
   locale: string;
   manages: boolean;
   tell: Tell;
+  /** sc-222725: each arrival by `?plans=compare` by its own key, or null on a page opened without it; undefined leaves it to the state. */
+  comparing?: string | null;
+  onPaid?: () => void;
 }) {
   const { currency, buyer, country, clock, copy } = from;
   const w = A_WORDS[lang];
@@ -68,7 +73,10 @@ export function PlanChange({
   const [renewing, setRenewing] = useState(start.renewing);
   const [keepRefused, setKeepRefused] = useState(false);
   const [downgraded, setDowngraded] = useState(start.downgraded);
-  const [compare, setCompare] = useState(start.compare);
+  const [compare, setCompare] = useState(
+    comparing === undefined ? start.compare : comparing != null,
+  );
+  const [arrival, setArrival] = useState(comparing);
   const [ask, setAsk] = useState(start.ask);
   const [to, setTo] = useState<PlanKey>(start.to);
   const [talk, setTalk] = useState(start.talk);
@@ -101,6 +109,10 @@ export function PlanChange({
   const current = onPlan ?? 'free';
   const onName =
     onPlan == null ? w.free : onPlan === 'enterprise' ? w.enterprise : pw.names[onPlan];
+  if (arrival !== comparing) {
+    setArrival(comparing);
+    setCompare(comparing != null);
+  }
   const planWaiting = plan === 'confirming' && planPaidAt != null;
   const pending = scheduled || yearPaidAt != null;
   const planLine = (on: Period = period, until = renews) =>
@@ -232,6 +244,7 @@ export function PlanChange({
     const on = buying?.period ?? 'month';
     const until = on === 'year' ? NEXT_YEAR : NEXT_MONTH;
     setPlan(bought);
+    onPaid?.();
     setPeriod(on);
     setRenews(until);
     setBuying(null);

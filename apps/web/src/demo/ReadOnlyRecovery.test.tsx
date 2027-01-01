@@ -1,0 +1,162 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { RouterProvider, createMemoryRouter } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { __setConfig, config } from '../config.ts';
+import { routes } from '../routes/index.tsx';
+import { kept, recoveryWords } from './readOnlyRecovery.ts';
+
+const tested = config();
+const FIRST_LOAD = { timeout: 15000 };
+const TITLE = 'Ìrè Events is read-only until the payment is made.';
+const GUIDANCE =
+  'Access is restored once payment for the new plan is confirmed. The Enterprise contract invoice is still due.';
+
+async function opened(path: string) {
+  const router = createMemoryRouter(routes, { initialEntries: [`/demo/${path}`] });
+  render(<RouterProvider router={router} />);
+  await screen.findAllByRole('heading', { level: 1 }, FIRST_LOAD);
+
+  return router;
+}
+
+const banner = () => document.querySelector<HTMLElement>('.ro-banner')!;
+const refusal = () => screen.getByRole('dialog', { name: TITLE });
+const nameField = () => screen.getByRole<HTMLInputElement>('textbox', { name: /Event name/ });
+
+describe('read-only after Enterprise ends (sc-222725)', () => {
+  beforeEach(() => {
+    __setConfig({ ...tested, environment: 'development' });
+    Element.prototype.scrollIntoView = () => undefined;
+    kept.forget();
+  });
+  afterEach(() => kept.forget());
+
+  it('offers the invoice and the plans in both prompts, never Update payment method', async () => {
+    await opened('read-only?state=endedCreate');
+
+    for (const prompt of [banner(), refusal()]) {
+      const plans = within(prompt).getByRole('link', { name: 'Compare plans', hidden: true });
+      expect(
+        within(prompt).getByRole('link', { name: 'Invoices and payments', hidden: true }),
+      ).toBeDefined();
+      expect(document.getElementById(plans.getAttribute('aria-describedby')!)?.textContent).toBe(
+        GUIDANCE,
+      );
+      expect(prompt.textContent).not.toContain('Update payment method');
+    }
+  });
+
+  it('offers the invoice alone where plans are not sold', async () => {
+    await opened('read-only?state=endedCreateNotSold');
+
+    for (const prompt of [banner(), refusal()]) {
+      expect(within(prompt).getAllByRole('link', { hidden: true })).toHaveLength(1);
+      expect(prompt.textContent).not.toContain(GUIDANCE);
+    }
+  });
+
+  it.each(['endedCreateRead', 'endedCreateNone'])(
+    'says who to ask in %s, with no link',
+    async (state) => {
+      await opened(`read-only?state=${state}`);
+
+      expect(
+        within(refusal()).getByText('Ask someone who manages billing to make the payment.'),
+      ).toBeDefined();
+      expect(within(refusal()).queryByRole('link')).toBeNull();
+      expect(document.querySelectorAll('.ro-banner a')).toHaveLength(0);
+      expect(document.querySelectorAll('.ro-banner')).toHaveLength(
+        state === 'endedCreateRead' ? 1 : 0,
+      );
+    },
+  );
+
+  it('closes on Back to the form with the values kept and Create event focused', async () => {
+    await opened('read-only?state=endedCreate');
+    fireEvent.click(within(refusal()).getByRole('button', { name: 'Back to the form' }));
+
+    expect(nameField().value).toBe('Adaeze & Tunde’s wedding');
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Create event' })),
+    );
+  });
+
+  it.each(['banner', 'refusal'])(
+    'leaves by the %s without asking, and gives the form back on Back',
+    async (from) => {
+      const router = await opened('read-only?state=endedCreate');
+      fireEvent.click(within(refusal()).getByRole('button', { name: 'Back to the form' }));
+      fireEvent.change(nameField(), { target: { value: 'Ngozi’s 40th' } });
+      if (from === 'refusal') fireEvent.click(screen.getByRole('button', { name: 'Create event' }));
+      const prompt = from === 'banner' ? banner() : refusal();
+      fireEvent.click(within(prompt).getByRole('link', { name: 'Invoices and payments' }));
+
+      const list = await screen.findByRole(
+        'heading',
+        { name: 'Invoices and payments' },
+        FIRST_LOAD,
+      );
+      expect(screen.queryByText('Leave without saving?')).toBeNull();
+      await waitFor(() => expect(document.activeElement).toBe(list));
+
+      await act(() => router.navigate(-1));
+      await waitFor(() => expect(nameField().value).toBe('Ngozi’s 40th'), FIRST_LOAD);
+      expect(screen.getByRole('button', { name: 'Remove photo' })).toBeDefined();
+      expect(screen.queryByRole('dialog')).toBeNull();
+    },
+  );
+
+  it('still asks on every other way out', async () => {
+    const router = await opened('read-only?state=endedRestored');
+    await act(() => router.navigate('/demo/events'));
+
+    expect(await screen.findByText('Leave without saving?')).toBeDefined();
+  });
+
+  it('gives the values back without the photo after a reload', async () => {
+    await opened('read-only?state=endedReloaded');
+
+    expect(nameField().value).toBe('Adaeze & Tunde’s wedding');
+    expect(screen.getByRole('button', { name: 'Upload a photo' })).toBeDefined();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('shows the contract’s Due invoice with Download and no Pay now', async () => {
+    await opened('settings/plan-and-billing?state=invoices-contract-ended');
+    const due = screen.getByText('SOI-2026-0152').closest('tr')!;
+
+    expect(within(due).getByText('Due')).toBeDefined();
+    expect(within(due).getByRole('button', { name: /Download/ })).toBeDefined();
+    expect(within(due).queryByRole('button', { name: /Pay now/ })).toBeNull();
+  });
+
+  it('opens the comparison over Plan and billing each time it is pressed', async () => {
+    await opened('settings/plan-and-billing?state=invoices-contract-ended');
+    for (const _press of [1, 2]) {
+      fireEvent.click(within(banner()).getByRole('link', { name: 'Compare plans' }));
+      const plans = await screen.findByRole('dialog', { name: 'Compare plans' });
+      expect(within(plans).getAllByRole('button', { name: /Buy Solo/ })).not.toHaveLength(0);
+      fireEvent.click(within(plans).getAllByRole('button', { name: 'Close' })[0]!);
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    }
+  });
+
+  it('takes the banner away and lets the save through once a plan is paid', async () => {
+    kept.paid();
+    await opened('read-only?state=endedCreate');
+    expect(document.querySelector('.ro-banner')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Create event' }));
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Creating…' })).toBeDefined();
+  });
+
+  it.each(['en', 'es', 'fr', 'pt'] as const)('has every word in %s', (lang) => {
+    const { title, ...words } = recoveryWords(lang);
+
+    for (const word of [...Object.values(words), title('Ìrè Events')])
+      expect(word).not.toMatch(/^(readOnly|planAndBilling)\.|\{\{/);
+    if (lang !== 'en') expect(words.compare).not.toBe(recoveryWords('en').compare);
+  });
+});

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
 import { Glyph } from '../components/Glyph.tsx';
@@ -12,6 +12,11 @@ import {
 } from '../components/SettingsParts.tsx';
 import { OfflineBox } from './DemoOffline.tsx';
 import { EventsShell } from './EventParts.tsx';
+import { EVENT_WORDS } from './events.ts';
+import { type LegalLang, legalLang } from './legal.ts';
+import { type FormHandle, NewEventForm } from './NewEventForm.tsx';
+import { type Recovery, kept, recoveryWords, typedOf } from './readOnlyRecovery.ts';
+import { RecoveryLinks } from './RecoveryLinks.tsx';
 import {
   type Email,
   ORGANISATION,
@@ -76,6 +81,8 @@ export function ReadOnly() {
           role={state.role}
           page={page}
           opens={state.opens}
+          recovery={state.recovery}
+          lang={legalLang(params.get('lang') ?? '')}
           offline={params.has('offline')}
           tell={tell}
         />
@@ -90,6 +97,8 @@ function ReadOnlyPage({
   role,
   page,
   opens,
+  recovery,
+  lang,
   offline: startOffline,
   tell,
 }: {
@@ -98,13 +107,27 @@ function ReadOnlyPage({
   role: Role;
   page: Page;
   opens: boolean;
+  recovery: Recovery | null;
+  lang: LegalLang;
   offline: boolean;
   tell: Tell;
 }) {
-  const [status, setStatus] = useState(start);
+  const form = recovery != null && page === 'createEvent';
+  const [given] = useState(() => (form ? kept.typed() : null));
+  const [status, setStatus] = useState<Status>(() =>
+    recovery != null && kept.active() ? 'paid' : start,
+  );
+  const handle = useRef<FormHandle>(null);
   const [leaving, setLeaving] = useState(false);
   const [offline, setOffline] = useState(startOffline);
-  const [open, setOpen] = useState<Page | null>(isRefused(page) && refuses(start) ? page : null);
+  const [open, setOpen] = useState<Page | null>(
+    isRefused(page) &&
+      refuses(status) &&
+      given == null &&
+      (recovery == null || recovery.form === 'filled')
+      ? page
+      : null,
+  );
   const [notOpened, setNotOpened] = useState<Where | null>(null);
   const timer = useRef<number | undefined>(undefined);
   const trying = useRef<number | undefined>(undefined);
@@ -117,6 +140,20 @@ function ReadOnlyPage({
     },
     [],
   );
+
+  useEffect(() => {
+    if (form) kept.given();
+  }, [form]);
+
+  const words = recovery == null ? null : recoveryWords(lang);
+  const follow = () => {
+    if (handle.current != null) kept.keep(handle.current.leave());
+  };
+  const linksFor = (look: Where): ReactNode =>
+    recovery != null &&
+    role === 'manage' && (
+      <RecoveryLinks look={look} sold={recovery.sold} lang={lang} onFollow={follow} />
+    );
 
   const update = (where: Where) => {
     if (opens) {
@@ -146,26 +183,42 @@ function ReadOnlyPage({
   };
 
   return (
-    <div className="desk-page">
-      <div className="ev-column ro-page">
+    <div className={form ? 'desk-page ev-page' : 'desk-page'}>
+      <div className={form ? 'ev-wide ro-page' : 'ev-column ro-page'}>
         {offline && <OfflineBox onRetry={() => setOffline(false)} />}
         {banner != null && (
           <BillingBanner
-            words={banner.words}
-            update={banner.update}
+            words={words?.banner ?? banner.words}
+            update={banner.update && recovery == null}
+            recovery={linksFor('banner')}
             leaving={leaving}
             notOpened={notOpened === 'banner'}
             onUpdate={() => update('banner')}
           />
         )}
-        <PageBody
-          name={name}
-          page={page}
-          status={status}
-          leaving={leaving}
-          tell={tell}
-          onWork={work}
-        />
+        {recovery != null && form ? (
+          <>
+            <TitleRow title={EVENT_WORDS.newEvent} compact />
+            <NewEventForm
+              state="whole"
+              gate={{
+                typed: given ?? typedOf(recovery.form),
+                refuses: refuses(status),
+                onRefused: () => setOpen('createEvent'),
+                handle,
+              }}
+            />
+          </>
+        ) : (
+          <PageBody
+            name={name}
+            page={page}
+            status={status}
+            leaving={leaving}
+            tell={tell}
+            onWork={work}
+          />
+        )}
         <div className="lr-demo-only">
           <p>
             In the demo only. Status: <strong>{status}</strong>. Role:{' '}
@@ -190,13 +243,16 @@ function ReadOnlyPage({
         <ReadOnlyRefusal
           refused={page}
           role={role}
+          words={words}
+          recovery={linksFor('refusal')}
           notOpened={notOpened === 'refusal'}
           onUpdate={() => update('refusal')}
           onBack={() => {
             window.clearTimeout(trying.current);
             setNotOpened(null);
             setOpen(null);
-            tell(`${REFUSALS[page].back}: the work is as it was.`);
+            if (form) requestAnimationFrame(() => handle.current?.focusCreate());
+            else tell(`${REFUSALS[page].back}: the work is as it was.`);
           }}
         />
       )}
@@ -236,12 +292,15 @@ export function BillingBanner({
   update,
   leaving,
   notOpened = false,
+  recovery = null,
   onUpdate,
 }: {
   words: string;
   update: boolean;
   leaving: boolean;
   notOpened?: boolean;
+  /** sc-222725's links, in place of Update payment method. */
+  recovery?: ReactNode;
   onUpdate: () => void;
 }) {
   return (
@@ -263,6 +322,7 @@ export function BillingBanner({
             <NotOpened shown={notOpened} />
           </>
         )}
+        {recovery}
       </div>
     </div>
   );
@@ -406,6 +466,8 @@ export function ReadOnlyRefusal({
   refused,
   role,
   safe,
+  words = null,
+  recovery = null,
   notOpened = false,
   onUpdate,
   onBack,
@@ -413,15 +475,19 @@ export function ReadOnlyRefusal({
   refused: Refused;
   role: Role;
   safe?: string | undefined;
+  /** sc-222725's refusal, in the language asked for. */
+  words?: ReturnType<typeof recoveryWords> | null;
+  recovery?: ReactNode;
   notOpened?: boolean;
   onUpdate: () => void;
   onBack: () => void;
 }) {
   const refusal = REFUSALS[refused];
+  const form = refused === 'createEvent';
 
   return (
     <Dialog
-      title={RW.title(ORGANISATION)}
+      title={words?.title(ORGANISATION) ?? RW.title(ORGANISATION)}
       verb={null}
       cancel={false}
       onDismiss={onBack}
@@ -430,9 +496,11 @@ export function ReadOnlyRefusal({
       <div className="lr lr-hard-limit">
         <p className="lr-safe">
           <Glyph name="shield" size={16} weight={2.2} />
-          {safe ?? refusal.safe}
+          {safe ?? (form ? words?.safe : null) ?? refusal.safe}
         </p>
-        {wayPastOf(role, 'web') === 'pay' ? (
+        {wayPastOf(role, 'web') === 'pay' && words != null ? (
+          recovery
+        ) : wayPastOf(role, 'web') === 'pay' ? (
           <div className="ro-way-past">
             <div className="lr-plan">
               <button type="button" className="button button-primary" onClick={onUpdate}>
@@ -442,11 +510,11 @@ export function ReadOnlyRefusal({
             <NotOpened shown={notOpened} boxed />
           </div>
         ) : (
-          <p className="desk-line is-ink">{RW.ask}</p>
+          <p className="desk-line is-ink">{words?.ask ?? RW.ask}</p>
         )}
         <div className="lr-back">
           <button type="button" className="button" onClick={onBack}>
-            <span className="button-label">{refusal.back}</span>
+            <span className="button-label">{(form ? words?.back : null) ?? refusal.back}</span>
           </button>
         </div>
       </div>
