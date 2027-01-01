@@ -1671,6 +1671,15 @@ const OLD_RUN = {
 };
 
 describe('Imports so far (sc-3783)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-10-13T12:00:00Z'));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('is not shown with no runs, and the first step reads as before', async () => {
     onImport({ 'GET /api/events/ev_1/guests/imports': () => json({ runs: [] }) });
     await screen.findByRole('heading', { name: 'Import guests' });
