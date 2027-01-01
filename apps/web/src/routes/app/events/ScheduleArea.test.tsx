@@ -3386,6 +3386,34 @@ describe('Long rows inside the card from 721 to 1022 px (sc-221811)', () => {
   });
 });
 
+describe('A course beside Move and a start after midnight from 1023 to 1060 px (sc-224581)', () => {
+  const HELD = '.ro-fit:has(.is-next-day):has(.ro-grip) .ro-course';
+  const DINNER = item('it_dinner', 'Dinner', '2030-11-15T20:00:00+00:00', '2030-11-15', {
+    course: { id: 'c_main', name: 'Plat principal : filet de bœuf et purée de patates douces' },
+  });
+
+  it('ends the course sooner in that range', () => {
+    expect(cssRule(HELD, mediaBlock('(1022px < width <= 1060px)', SCHEDULE_CSS))).toContain(
+      'max-width: min(18rem, calc(100cqw - 25rem))',
+    );
+  });
+
+  it.each([
+    ['for an editor', [DINNER, LATE], OWNER_PERMISSIONS, 1],
+    ['not for a viewer, who has no Move', [DINNER, LATE], ['events.read', 'run_of_show.read'], 0],
+    ['not with no start after midnight', [DINNER, DRINKS], OWNER_PERMISSIONS, 0],
+  ])('reaches the course %s', async (_, items, permissions, held) => {
+    await onSchedule(
+      { 'GET /api/events/ev_1/schedule': () => json({ schedule: schedule(items) }) },
+      permissions,
+    );
+
+    await screen.findByRole('table', { name: 'Main' });
+    expect(document.querySelectorAll('.ro-course')).toHaveLength(1);
+    expect(document.querySelectorAll(HELD)).toHaveLength(held);
+  });
+});
+
 describe('The running day’s trail and switch up to 60rem (sc-220063, sc-223248)', () => {
   it('stands the switch under the trail, at the left edge and its own width', () => {
     const phone = mediaBlock('(width <= 40rem)', SCHEDULE_CSS);
