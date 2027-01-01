@@ -193,4 +193,71 @@ describe('an outstanding purchase (sc-223490)', () => {
     expect(notice().textContent).toContain(`The first payment for ${SOLO} failed.`);
     expect(screen.getByRole('button', { name: 'Change plan' })).toBeDefined();
   });
+
+  it.each([
+    ['solo-due', '&org=lagos', 'Lagos', 'Free'],
+    ['solo-due', '&org=london', 'London', 'Free'],
+    ['solo-confirmed', '&org=london', 'London', 'Solo'],
+    ['agency-confirmed', '&org=lagos', 'Lagos', 'Agency'],
+  ])(
+    'names the same organisation and plan on this account: %s%s',
+    async (state, org, city, plan) => {
+      await opened(state + org);
+      const row = screen.getByText('This organisation').closest('li');
+
+      expect(row?.textContent).toContain(`Adunni & Daughters Weddings and Celebrations, ${city}`);
+      expect(row?.textContent).toContain(plan);
+      expect(row?.textContent).not.toContain('Enterprise');
+    },
+  );
+
+  it('moves this organisation to the plan on this account only once its payment is confirmed', async () => {
+    await opened('read-only-solo-due&org=london');
+    const row = () => screen.getByText('This organisation').closest('li')?.textContent;
+    press('The Enterprise invoice is paid');
+    press('Reload the page');
+    expect(row()).toContain('Free');
+    press(`Pay now for ${SOLO}`);
+    press('Pay, and it is confirmed');
+
+    expect(row()).toContain('Solo');
+  });
+
+  it.each(['solo-due', 'solo-unavailable', 'read-only-solo-due'])(
+    'opens no comparison for billing.read alone from its link: %s',
+    async (state) => {
+      await opened(`${state}&as=julien&plans=compare`);
+
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(notice().querySelector('button, a')).toBeNull();
+      expect(
+        screen.queryByRole('button', { name: /^(Pay now|Check again|Change plan)/u }),
+      ).toBeNull();
+    },
+  );
+
+  it.each([
+    ['es', 'Personas por evento', '10.000'],
+    ['pt', 'Pessoas por evento', '10\u00a0000'],
+  ])('writes the comparison in the chosen language: %s', async (lang, label, most) => {
+    await opened(`solo-due&plans=compare&lang=${lang}`);
+    const row = within(screen.getByRole('dialog')).getAllByText(label)[0]?.closest('tr');
+
+    expect(row?.textContent?.replace(/\s/gu, '\u00a0')).toContain(most);
+    expect(screen.getByRole('dialog').textContent).not.toContain('People per event');
+  });
+
+  it('says the result once, after the page has settled', async () => {
+    await opened('solo-check-confirmed&plans=compare');
+    const spoken = within(compare()).getByRole('status');
+    pressIn(compare(), 'Check again');
+    await focused('Compare plans');
+    expect(spoken.textContent).toBe('');
+
+    await waitFor(
+      () => expect(spoken.textContent).toBe('Payment confirmed. Ìrè Events is now on Solo.'),
+      { timeout: 3000 },
+    );
+    expect(compare().querySelector('.op-outcome-line')?.getAttribute('aria-hidden')).toBe('true');
+  });
 });
