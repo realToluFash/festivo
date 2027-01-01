@@ -1,4 +1,4 @@
-import { ApiError, type OverdueInvoice } from '@soirely/api-client';
+import { ApiError, type Membership, type OverdueInvoice } from '@soirely/api-client';
 
 import { type EventPhase } from './eventStates.ts';
 import { type Translate } from './eventWords.ts';
@@ -57,6 +57,24 @@ export function readOnlyWayPastOf(
   if (!billingManage) return 'ask';
 
   return platform === 'web' ? 'pay' : 'inApp';
+}
+
+/** The ways out of read-only once an Enterprise contract has ended with its invoice unpaid (sc-222725); `plans` is whether Solo and Agency are sold there. */
+export interface ReadOnlyRecovery {
+  plans: boolean;
+}
+
+/** Null for a failed renewal, which has no `overdueInvoice`, and for a contract still running, which is `invoiced`. */
+export function readOnlyRecoveryOf(
+  organisation: Pick<Membership, 'subscription' | 'overdueInvoice' | 'plansSold'>,
+): ReadOnlyRecovery | null {
+  const { subscription, overdueInvoice, plansSold } = organisation;
+
+  return subscription.status === 'read_only' &&
+    subscription.invoiced !== true &&
+    overdueInvoice != null
+    ? { plans: plansSold === true }
+    : null;
 }
 
 interface Subscription {

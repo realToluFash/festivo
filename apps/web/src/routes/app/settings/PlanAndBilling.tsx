@@ -414,7 +414,12 @@ function BillingDesk({
                 )}
               </section>
 
-              <TaxInvoices organisationId={organisation.id} manages={manages} locale={locale} />
+              <TaxInvoices
+                organisationId={organisation.id}
+                manages={manages}
+                locale={locale}
+                cardsLoading={KEYS.some((card) => cards[card].kind === 'loading')}
+              />
             </>
           )}
         </div>
