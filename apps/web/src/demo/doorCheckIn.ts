@@ -3,7 +3,7 @@ import i18next from 'i18next';
 
 import type { CueLang } from './cueLinks.ts';
 import { BAR, DOOR_EVENT } from './doorCode.ts';
-import type { Reply } from './guests.ts';
+import { placeName, placeNames, type Reply } from './guests.ts';
 import { type Night, nightOf } from './myNight.ts';
 import { HUGO } from './redeem.ts';
 import type { DemoLink } from './settings.ts';
@@ -111,7 +111,6 @@ export const CW = {
   count: (arrived: number, expected: number) => `${arrived} of ${expected} arrived`,
   search: 'Search by name',
   clear: 'Clear search',
-  guestOf: (host: string) => `Guest of ${host}`,
   erased: 'Erased guest',
   undone: 'Arrival undone',
   announced: (name: string, time: string) => `${name} arrived at ${time}.`,
@@ -260,13 +259,9 @@ export function shownName(one: DoorPerson, people: readonly DoorPerson[]): strin
   if (one.name != null) return one.name;
 
   const host = people.find((other) => other.id === one.host);
-  const unnamed = people.filter(
-    (other) => other.host === one.host && other.name == null && !other.erased,
-  );
-  const nth = unnamed.indexOf(one) + 1;
-  const words = CW.guestOf(host?.name ?? '');
+  const companions = people.filter((other) => other.host === one.host);
 
-  return nth > 1 ? `${words} · ${nth}` : words;
+  return placeName(host?.name ?? '', placeNames(companions), companions.indexOf(one));
 }
 
 function folded(text: string): string {
