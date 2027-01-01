@@ -95,6 +95,13 @@ export interface PageProps {
   startAt: string | null;
 }
 
+/** What a change leaves in its place: a step's own card under the title until the next one is asked, and otherwise the chosen section. */
+function workedOn({ keeps, result }: Now, section: QueueBoardSection | null): string | null {
+  if (keeps != null || result != null) return 'head';
+
+  return section == null ? null : `section.${section.id}`;
+}
+
 export function LeadPage(props: PageProps) {
   const { now, reads, reading, view, section, acts, asks, control, list, parts, startAt } = props;
   const { t } = useSpeech();
@@ -162,7 +169,7 @@ export function LeadPage(props: PageProps) {
         >
           <Holds
             ref={parts}
-            worked={view === 'going' && !phone && section != null ? `section.${section.id}` : null}
+            worked={phone || view !== 'going' ? null : workedOn(now, section)}
             startAt={startAt}
             style={styles.column}
           >

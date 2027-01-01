@@ -34,7 +34,7 @@ vi.mock('../writeToGuests/WriteLayer.tsx', async () => (await parts()).writeLaye
 vi.mock('../writeToGuests/WriteParts.tsx', async () => (await parts()).writeParts);
 vi.mock('../automaticMessages/AutomaticParts.tsx', async () => (await parts()).automaticParts);
 
-const { begin, draw, drawn, end, find, there, markup, press, point, rest, wait, wordsOf } =
+const { begin, draw, drawn, end, find, there, markup, press, point, rest, topOf, wait, wordsOf } =
   pageForTests();
 const ANSWER = 1100;
 const READ = 1400;
@@ -71,6 +71,17 @@ describe.each(LAYOUTS)('a step, %s', (layout) => {
     expect(words('lead.result')).toBe('Main course fired at 1 table.');
     expect(saidTimes('fired at 1 table')).toBe(1);
     expect(words('lead.service')).toContain('Every table already fired');
+  });
+
+  it.each(['fire', 'lost-fired'] as const)('leaves its card where it stands after %s', (state) => {
+    show(state, layout);
+    const was = topOf('lead.service');
+    settled('lead.fire.go');
+    wait(ANSWER);
+    expect(find('lead.fireSheet')).toBeNull();
+    expect(topOf('lead.service')).toBe(was);
+    wait(READ);
+    expect(topOf('lead.service')).toBe(was);
   });
 
   it('takes no press in its first half second, so that a second press on the page is not one', () => {
