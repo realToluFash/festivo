@@ -641,7 +641,7 @@ function Details({
           {row(
             'currency',
             <Lead name="wallet" />,
-            `${event.currency} · ${currencyLabel(event.currency, currentLocale())}`,
+            currencyLabel(event.currency, currentLocale()),
             t('eventForm.currency'),
           )}
           <FromEnquiryRow enquiry={fromEnquiry} />

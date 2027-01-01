@@ -1923,6 +1923,13 @@ export const SCHEDULE_PAGES: readonly { name: string; states: readonly DemoLink[
     ]),
   },
   {
+    name: 'At 1023, 1030 and 1040 in French, five rows keep the owner inside the card (sc-224581)',
+    states: (['narrow', 'narrowReadOnly'] as const).map((state) => ({
+      to: scheduleAt(state, 'locale=fr-FR'),
+      name: `${STATES[state]().name}, in fr-FR`,
+    })),
+  },
+  {
     name: 'The day tabs keep their words whole, from 375 to 1440 (sc-64803)',
     states: [
       { to: scheduleAt('populated', 'locale=fr-FR'), name: 'Three days, read in fr-FR' },

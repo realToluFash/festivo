@@ -1013,6 +1013,30 @@ describe('Long rows inside the card from 721 to 1022 px (sc-221811)', () => {
   });
 });
 
+describe('Five French rows inside the card from 1023 to 1060 px (sc-224581)', () => {
+  const HELD = '.ro-fit:has(.is-next-day):has(.ro-grip) .ro-course';
+
+  it(
+    'shortens the course only with Move and a next-day start, and only in that range',
+    SLOW,
+    async () => {
+      expect(cssRule(HELD, mediaBlock('(1022px < width <= 1060px)', SHEET))).toContain(
+        'min(18rem, calc(100cqw - 25rem))',
+      );
+      await open('narrow', '&locale=fr-FR');
+      expect(document.querySelectorAll(HELD)).toHaveLength(1);
+      expect(screen.getByRole('columnheader', { name: 'Responsable' })).toBeDefined();
+      cleanup();
+      await open('narrowReadOnly', '&locale=fr-FR');
+      expect(document.querySelectorAll('.ro-course')).toHaveLength(1);
+      expect(document.querySelectorAll(HELD)).toHaveLength(0);
+      cleanup();
+      await open('card', '&locale=fr-FR');
+      expect(document.querySelectorAll(HELD)).toHaveLength(0);
+    },
+  );
+});
+
 describe('The running day’s trail and switch at 320 px (sc-220063)', () => {
   it.each([
     ['en-GB', 'Events', 'Schedule', 'Run of show'],

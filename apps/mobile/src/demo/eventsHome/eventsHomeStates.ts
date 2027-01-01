@@ -13,9 +13,11 @@ import {
   NO_DRAFTS,
   ONE_DRAFT,
   OPEN_EVENING_ON,
+  PAST_MIDNIGHT,
   PAUSED,
   PAUSED_FIRST,
   PLANNING,
+  SINCE_WEDNESDAY,
   TWO_DRAFTS,
   TWO_ON,
   WEDDING_ON,
@@ -97,6 +99,8 @@ const NEVER: Read = { kind: 'never' };
 
 const WED = 'evt-wed-4';
 const DINNER = 'evt-halden-dinner-1';
+const RETREAT = 'evt-halden-retreat-1';
+const CONFERENCE = 'evt-northfield-autumn-1';
 
 const AT_FIELD = { opensAt: { phone: 'field', upright: 'top', onItsSide: 'top' } } as const;
 const AT_TABS = { opensAt: { phone: 'tabs', upright: 'top', onItsSide: 'top' } } as const;
@@ -230,6 +234,24 @@ export const STATES = {
       runs: { [WED]: kept('23:52') },
       people: { [WED]: kept('23:50') },
     },
+  }),
+  countKeptAtOne: from(day('01:05', '2026-11-06'), PAST_MIDNIGHT, {
+    reads: { ...FRESH, people: { [DINNER]: kept('01:00', '2026-11-06') } },
+    opensAt: anywhere({ row: DINNER }),
+  }),
+  countKeptSinceWednesday: from('2026-10-01T09:05:00+01:00', SINCE_WEDNESDAY, {
+    reads: {
+      list: kept('00:02', '2026-09-30'),
+      runs: {
+        [RETREAT]: kept('00:01', '2026-09-30'),
+        [CONFERENCE]: kept('00:01', '2026-09-30'),
+      },
+      people: {
+        [RETREAT]: kept('00:00', '2026-09-30'),
+        [CONFERENCE]: kept('00:00', '2026-09-30'),
+      },
+    },
+    opensAt: anywhere({ row: CONFERENCE }),
   }),
   countNotRead: from(day('19:10'), TWO_ON, {
     reads: { ...FRESH, people: { [DINNER]: NEVER } },
