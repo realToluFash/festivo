@@ -12,6 +12,7 @@ import {
   rmdirSync,
   writeFileSync,
 } from 'node:fs';
+import { createServer } from 'node:http';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -19,12 +20,11 @@ const USAGE = `node scripts/demo-build.mjs serve main | <pull request> | <commit
 node scripts/demo-build.mjs status | stop
 
 Serves the app's and the web's design demos from one exact commit, in .demo-build/ beside
-the checkout, which stays where it is. Nothing it serves can reach an API.`;
+the checkout, which stays where it is. Neither can reach a real API: each is given a stand-in
+that says nobody is signed in.`;
 
-export const PORTS = { app: 8481, web: 5473 };
+export const PORTS = { app: 8481, web: 5473, standIn: 8482 };
 const KEPT = new Set(['node_modules', '.serve']);
-/** Nothing listens on the discard port, so no demo can touch a stack that is up on this machine. */
-const NO_API = 'http://localhost:9';
 const START_MS = 90_000;
 const BUNDLE_MS = 300_000;
 const STOP_MS = 5_000;
@@ -65,7 +65,32 @@ export function needsPackages(build) {
 }
 
 export function withoutApi(config) {
-  return { ...config, apiBaseUrl: NO_API, mercureUrl: '', google: null, apple: null };
+  return {
+    ...config,
+    apiBaseUrl: `http://localhost:${PORTS.standIn}`,
+    mercureUrl: '',
+    google: null,
+    apple: null,
+  };
+}
+
+/** The app opens no screen, a demo included, until something answers who is signed in. */
+export function standIn() {
+  return createServer((request, answer) => {
+    request.resume();
+    answer.setHeader('Access-Control-Allow-Origin', request.headers.origin ?? '*');
+    answer.setHeader('Access-Control-Allow-Credentials', 'true');
+    answer.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE');
+    answer.setHeader(
+      'Access-Control-Allow-Headers',
+      request.headers['access-control-request-headers'] ?? '*',
+    );
+    if (request.method === 'OPTIONS') return answer.writeHead(204).end();
+    answer.writeHead(401, { 'Content-Type': 'application/problem+json' });
+    return answer.end(
+      JSON.stringify({ title: 'Unauthorized', status: 401, detail: 'The demo has no API.' }),
+    );
+  });
 }
 
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -74,7 +99,7 @@ async function answers(url, ms, what, log) {
   const until = Date.now() + ms;
   while (Date.now() < until) {
     const answer = await fetch(url, { signal: AbortSignal.timeout(2_000) }).catch(() => null);
-    if (answer?.ok) return answer;
+    if (answer && (answer.ok || answer.status === 401)) return answer;
     await wait(500);
   }
   throw new Refused(`${what} did not start; the end of ${log}:\n${tail(log)}`);
@@ -115,10 +140,10 @@ async function free(port) {
   if (taken) throw new Refused(`something this script did not start is on port ${port}`);
 }
 
-function started(build, name, folder, args, env) {
+function started(build, name, folder, [command, ...args], env) {
   const log = join(build, '.serve', `${name}.log`);
   const out = openSync(log, 'w');
-  const child = spawn(join(build, 'node_modules', '.bin', args[0]), args.slice(1), {
+  const child = spawn(command, args, {
     cwd: join(build, folder),
     env: { ...process.env, ...env },
     stdio: ['ignore', out, out],
@@ -162,8 +187,14 @@ export async function serve(root, text) {
   const config = join(build, 'apps/web/public/config.json');
   writeFileSync(config, JSON.stringify(withoutApi(JSON.parse(readFileSync(config, 'utf8')))));
 
+  const bin = (name) => join(build, 'node_modules', '.bin', name);
+  const api = started(build, 'stand-in', '.', [
+    process.execPath,
+    fileURLToPath(import.meta.url),
+    'stand-in',
+  ]);
   const web = started(build, 'web', 'apps/web', [
-    'vite',
+    bin('vite'),
     '--host',
     '127.0.0.1',
     '--port',
@@ -174,17 +205,23 @@ export async function serve(root, text) {
     build,
     'app',
     'apps/mobile',
-    ['expo', 'start', '--go', '--localhost', '--port', String(PORTS.app)],
+    [bin('expo'), 'start', '--go', '--localhost', '--port', String(PORTS.app)],
     {
       CI: '1',
       EXPO_NO_TELEMETRY: '1',
       EXPO_PUBLIC_ENVIRONMENT: 'qa',
-      EXPO_PUBLIC_API_URL: NO_API,
+      EXPO_PUBLIC_API_URL: `http://127.0.0.1:${PORTS.standIn}`,
     },
   );
-  const state = { sha, asked: text, pids: [web.pid, app.pid], since: new Date().toISOString() };
+  const state = {
+    sha,
+    asked: text,
+    pids: [api.pid, web.pid, app.pid],
+    since: new Date().toISOString(),
+  };
   writeFileSync(join(build, '.serve', 'state.json'), JSON.stringify(state));
   await Promise.all([
+    answers(`http://127.0.0.1:${PORTS.standIn}/`, START_MS, 'the stand-in', api.log),
     answers(`http://127.0.0.1:${PORTS.web}/`, START_MS, 'the web demo', web.log),
     answers(`http://127.0.0.1:${PORTS.app}/status`, START_MS, 'the app demo', app.log),
   ]);
@@ -222,6 +259,7 @@ async function main([command, text]) {
     const state = stateOf(build);
     return console.log(state?.pids.every(alive) ? shown(state) : 'Nothing is being served.');
   }
+  if (command === 'stand-in') return standIn().listen(PORTS.standIn, '127.0.0.1');
   console.log(USAGE);
   process.exitCode = command === undefined || command === '--help' ? 0 : 2;
 }

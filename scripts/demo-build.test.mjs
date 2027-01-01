@@ -4,7 +4,15 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { Refused, asked, emptied, needsPackages, stop, withoutApi } from './demo-build.mjs';
+import {
+  Refused,
+  asked,
+  emptied,
+  needsPackages,
+  standIn,
+  stop,
+  withoutApi,
+} from './demo-build.mjs';
 
 describe('demo-build', () => {
   let at;
@@ -48,9 +56,23 @@ describe('demo-build', () => {
     expect(needsPackages(at)).toBe(false);
   });
 
+  it('answers every request as nobody signed in', async () => {
+    const server = standIn().listen(0, '127.0.0.1');
+    await new Promise((done) => server.once('listening', done));
+    const url = `http://127.0.0.1:${server.address().port}/api/auth/refresh`;
+    const refused = await fetch(url, { method: 'POST', body: '{}' });
+    const asked = await fetch(url, { method: 'OPTIONS' });
+    server.close();
+    expect([refused.status, asked.status]).toEqual([401, 204]);
+    expect(await refused.json()).toMatchObject({ status: 401 });
+  });
+
   it('leaves the web client no API to reach', () => {
     const config = withoutApi({ apiBaseUrl: 'http://localhost:8080', environment: 'development' });
-    expect(config).toMatchObject({ apiBaseUrl: 'http://localhost:9', environment: 'development' });
+    expect(config).toMatchObject({
+      apiBaseUrl: 'http://localhost:8482',
+      environment: 'development',
+    });
   });
 
   it('stops nothing when it started nothing', async () => {

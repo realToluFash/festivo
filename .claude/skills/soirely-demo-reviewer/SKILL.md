@@ -106,7 +106,7 @@ This section applies when `sq` starts the run, or when it is invoked as `/soirel
 
 ### Run the build
 
-Your checkout stays on `main`. The build under test is served beside it, from one exact commit, and cannot reach an API:
+Your checkout stays on `main`. The build under test is served beside it, from one exact commit, and cannot reach a real API: a stand-in answers that nobody is signed in:
 
 ```sh
 node scripts/demo-build.mjs serve <pull request>   # its demo is still open
@@ -116,7 +116,7 @@ node scripts/demo-build.mjs stop                   # when you finish
 
 It prints the commit, the web address and the app's. Name that commit in the verdict: the verdict covers it and no other. If the pull request is still open, check `sq demo pr <n>` before you post. When its head has moved, serve it again and replay what the change touches.
 
-**The app.** Use the three simulators `Soirely UX iPhone`, `Soirely UX iPhone SE` and `Soirely UX iPad`, **one booted at a time**. If one is already booted, another session is using it: use one of the other two, and say so if none is free. Run these commands exactly as they stand, each on its own line. Nothing before them, such as a variable or a `cd`, or they run inside the sandbox, where the simulator does not answer:
+**The app.** Your simulators are `Soirely Demo iPhone`, `Soirely Demo iPhone SE` and `Soirely Demo iPad`, **one booted at a time**. They have Expo Go and hold no sign-in. Every other simulator belongs to another session, so leave it as it is, booted or not. Run these commands exactly as they stand, each on its own line. Nothing before them, such as a variable or a `cd`, or they run inside the sandbox, where the simulator does not answer:
 
 ```sh
 xcrun simctl list devices available
@@ -124,10 +124,12 @@ xcrun simctl boot <udid>
 xcrun simctl openurl <udid> "exp://127.0.0.1:8481/--/demo/<route>"
 xcrun simctl ui <udid> content_size extra-extra-extra-large   # then accessibility-extra-extra-extra-large
 xcrun simctl terminate <udid> host.exp.Exponent
-maestro hierarchy --udid=<udid>
+maestro hierarchy --compact   # only while yours is the only device booted: it cannot be told which
 maestro test --udid=<udid> --test-output-dir=<folder in $SQ_RUN_DIR> <flow.yaml>
 xcrun simctl shutdown <udid>
 ```
+
+The first open after a boot can time out: wait ten seconds and open it once more. **Cannot reach Soirely** in place of a demo means the stand-in is down or the simulator holds a sign-in: that is the setup, not a finding.
 
 Write the flows in `$SQ_RUN_DIR`, with `appId: host.exp.Exponent`. A flow taps, types, scrolls, turns the iPad with `setOrientation`, and keeps a picture with `takeScreenshot`. Give `simctl` and `maestro` your simulator's UDID every time, never `booted` or `all`: other sessions use this Mac. Put the text size back to `large` before you shut a simulator down.
 
