@@ -1,4 +1,4 @@
-import { type ReactNode, type Ref, type RefObject, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useRef, useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -16,6 +16,7 @@ import { Row } from '../../components/Summary.tsx';
 import { LineIcon } from '../../components/AccountCard.tsx';
 import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
+import { Shown, TypedBox } from '../requiredFields/RequiredParts.tsx';
 import {
   ACCESS,
   ALLERGENS,
@@ -333,6 +334,8 @@ export function NeedsChips({ needs, testID }: { needs: Needs; testID: string }) 
   );
 }
 
+type ShownView = (view: ViewInstance | null) => void;
+
 export type NeedsRefs = Record<NeedsField, RefObject<TextInputInstance | null>>;
 
 export function NeedsSection({
@@ -357,7 +360,7 @@ export function NeedsSection({
   marks?: { other?: string | undefined; note?: string | undefined };
   refs?: NeedsRefs;
   /** Takes each field's whole view, label to error, for the refusal that brings it into sight. */
-  shown?: (field: NeedsField) => Ref<ViewInstance>;
+  shown?: (field: NeedsField) => ShownView;
   testID: string;
 }) {
   const wide = useShellLayout() === 'landscape';
@@ -458,29 +461,33 @@ export function NeedsSection({
             wide={wide}
             testID={`${testID}.access`}
           />
-          <View ref={shown?.('note')} collapsable={false} style={styles.tight}>
-            <Field
-              label={NW.privateNote}
-              pill={marks.note}
-              error={lines.note ?? null}
-              help={NW.noteHint}
-            >
-              <TextField
-                ref={refs?.note}
-                value={needs.note}
-                wrong={lines.note != null}
-                multiline
-                style={styles.note}
-                onChangeText={(note) => onChange({ ...needs, note })}
-                accessibilityLabel={NW.privateNote}
-                aria-invalid={lines.note != null}
-                testID={`${testID}.note`}
-              />
-            </Field>
-            <Text size={13.5} weight="medium" style={[styles.secondary, styles.figures]}>
-              {NW.noteCount(lengthOf(needs.note))}
-            </Text>
-          </View>
+          <Shown shown={shown?.('note')}>
+            <View style={styles.tight}>
+              <Field
+                label={NW.privateNote}
+                pill={marks.note}
+                error={lines.note ?? null}
+                help={NW.noteHint}
+              >
+                <TypedBox>
+                  <TextField
+                    ref={refs?.note}
+                    value={needs.note}
+                    wrong={lines.note != null}
+                    multiline
+                    style={styles.note}
+                    onChangeText={(note) => onChange({ ...needs, note })}
+                    accessibilityLabel={NW.privateNote}
+                    aria-invalid={lines.note != null}
+                    testID={`${testID}.note`}
+                  />
+                </TypedBox>
+              </Field>
+              <Text size={13.5} weight="medium" style={[styles.secondary, styles.figures]}>
+                {NW.noteCount(lengthOf(needs.note))}
+              </Text>
+            </View>
+          </Shown>
         </View>
       )}
     </View>
@@ -516,7 +523,7 @@ function NeedsGroup<T extends string>({
     pill: string | undefined;
   };
   otherRef: RefObject<TextInputInstance | null> | undefined;
-  otherShown: Ref<ViewInstance> | undefined;
+  otherShown: ShownView | undefined;
   wide: boolean;
   testID: string;
 }) {
@@ -556,19 +563,21 @@ function NeedsGroup<T extends string>({
         ))}
       </View>
       {otherOn && (
-        <View ref={otherShown} collapsable={false}>
+        <Shown shown={otherShown}>
           <Field label={other.label} pill={other.pill} error={other.error}>
-            <TextField
-              ref={field}
-              value={other.value}
-              wrong={other.error != null}
-              onChangeText={other.onChange}
-              accessibilityLabel={other.label}
-              aria-invalid={other.error != null}
-              testID={`${testID}.other`}
-            />
+            <TypedBox>
+              <TextField
+                ref={field}
+                value={other.value}
+                wrong={other.error != null}
+                onChangeText={other.onChange}
+                accessibilityLabel={other.label}
+                aria-invalid={other.error != null}
+                testID={`${testID}.other`}
+              />
+            </TypedBox>
           </Field>
-        </View>
+        </Shown>
       )}
     </View>
   );
