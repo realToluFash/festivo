@@ -70,6 +70,8 @@ final readonly class Property
             Check::SummaryLines => 'one line each, linking: ' . Str\join(Vec\map($this->values, static fn (string $page): string => '' === $page ? '(none)' : $page), ', '),
             Check::LinksTo => 'links only to: ' . Str\join($this->values, ', '),
             Check::NoNeedCodes => 'writes no need code',
+            Check::TablesCounted => 'as many tables as the plan draws, within 10%',
+            Check::NothingOverlaps => 'nothing proposed overlaps',
             Check::NamesNeeds => 'names each need in its words' . ([] === $this->values ? '' : ': ' . Str\join($this->values, ', ')),
         };
     }
@@ -106,6 +108,8 @@ final readonly class Property
             Check::LinksTo => self::pagesLinked($run->answer, $fixture) === $this->values,
             Check::NoNeedCodes => !Iter\any(self::writtenCodes(), static fn (string $code): bool => Regex\matches($answer, '/(?<![\\p{L}\\p{N}_])' . \preg_quote($code, '/') . '(?![\\p{L}\\p{N}_])/u')),
             Check::NamesNeeds => $this->namesNeeds($answer, $fixture),
+            Check::TablesCounted => null !== $run->room && null !== $question->floorPlan && $question->floorPlan->isCountedBy($run->room->tables),
+            Check::NothingOverlaps => null !== $run->room && 0 === $run->room->overlaps,
         };
     }
 

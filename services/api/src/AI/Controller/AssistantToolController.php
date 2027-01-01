@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\AI\Controller;
 
+use App\AI\DraftingRefusal;
 use App\AI\Exception\DraftingOff;
 use App\AI\Exception\ToolWrote;
 use App\AI\InteractionRecorder;
 use App\AI\Interfaces\DraftMeterInterface;
+use App\AI\Model\DraftCharge;
 use App\AI\NamedContext;
 use App\AI\Reference\GuestReferences;
 use App\AI\Tool\CallTracer;
@@ -28,7 +30,6 @@ use App\Http\Access\Policy\InEvent;
 use App\Http\Access\Policy\InOrganisation;
 use App\Http\Exception\ApiException;
 use App\Http\Input;
-use App\Locale\DayAndMonth;
 use Psl\Iter;
 use Psl\Type;
 use Psl\Vec;
@@ -153,7 +154,7 @@ final readonly class AssistantToolController
             }
 
             $this->toolCallRecorder->record($scope, $body['sessionId'], $body['callId'], $body['name'], $args, $outcome);
-            $this->settleDraft($hold, $scope, $body, null);
+            $this->settleDraft($hold, $scope, $context, $body, null);
 
             if (ToolCallOutcome::Failed !== $outcome) {
                 throw $e;
@@ -163,7 +164,7 @@ final readonly class AssistantToolController
         }
 
         $this->toolCallRecorder->record($scope, $body['sessionId'], $body['callId'], $body['name'], $args, ToolCallOutcome::Answered);
-        $this->settleDraft($hold, $scope, $body, $result);
+        $charge = $this->settleDraft($hold, $scope, $context, $body, $result);
 
         return new JsonResponse([
             'success' => true,
@@ -171,6 +172,7 @@ final readonly class AssistantToolController
                 'callId' => $body['callId'],
                 'name' => $body['name'],
                 'result' => $result,
+                ...AssistantContext::FloorPlan === $context ? ['charged' => $this->charged($scope, $charge)] : [],
             ],
         ]);
     }
@@ -213,51 +215,56 @@ final readonly class AssistantToolController
         }
 
         try {
-            return $this->draftMeter->hold($scope->organisationId);
+            return $this->draftMeter->hold($scope->organisationId, $context->usageLine());
         } catch (DraftingOff $e) {
             $this->toolCallRecorder->record($scope, $body['sessionId'], $body['callId'], $body['name'], $args, ToolCallOutcome::Refused);
 
-            throw new ApiException(
-                ErrorCode::DraftingOff,
-                'assistant.drafting_off',
-                [],
-                $e,
-                members: ['backOn' => $e->backOn->format('Y-m-d')],
-                parameters: ['{date}' => DayAndMonth::words($e->backOn, $e->backOn->getTimezone()->getName(), $locale, $this->clock->now())],
-            );
+            throw DraftingRefusal::until($e->backOn, $locale, $this->clock->now(), $e);
         }
     }
 
     /**
-     * Delivered when the checked proposal keeps a part, or proposed nothing to begin with; every part left out, or no answer, gives the hold back.
+     * Delivered when the checked proposal keeps a part, or proposed nothing to begin with; every part left out, or no answer, gives the hold back. A floor plan with nothing on it is not charged either (sc-3996).
      *
      * @param array{sessionId: string, callId: string, name: string, ...} $body
      * @param ?array<string, mixed>                                       $result
      */
-    private function settleDraft(?Uuid $hold, ToolScope $scope, array $body, ?array $result): void
+    private function settleDraft(?Uuid $hold, ToolScope $scope, AssistantContext $context, array $body, ?array $result): ?DraftCharge
     {
         if (null === $hold) {
-            return;
+            return null;
         }
 
-        $delivered = null !== $result && ([] !== ($result['parts'] ?? []) || [] === ($result['leftOut'] ?? []));
+        $delivered = null !== $result && ([] !== ($result['parts'] ?? []) || (AssistantContext::FloorPlan !== $context && [] === ($result['leftOut'] ?? [])));
         $issuer = $delivered ? $this->callTracer->issuer($scope->user, $scope->organisationId, $body['sessionId'], $body['callId']) : null;
 
         if (null === $issuer) {
             $this->draftMeter->release($hold);
 
-            return;
+            return null;
         }
 
         try {
-            $record = $this->draftMeter->charge($hold, $issuer);
+            $charge = $this->draftMeter->charge($hold, $issuer);
         } catch (Throwable $e) {
             $this->draftMeter->release($hold);
 
             throw $e;
         }
 
-        $this->interactionRecorder->delivered($issuer, $record);
+        $this->interactionRecorder->delivered($issuer, $charge->recordId);
+
+        return $charge;
+    }
+
+    /** @return array{credits: int, creditsLeft: int, includedDraft: bool} what the proposal was charged, from its record, and the credits after it */
+    private function charged(ToolScope $scope, ?DraftCharge $charge): array
+    {
+        return [
+            'credits' => $charge->credits ?? 0,
+            'creditsLeft' => $this->draftMeter->drafting($scope->organisationId)->creditsLeft,
+            'includedDraft' => $charge->includedDraft ?? false,
+        ];
     }
 
     private function eventScope(string $eventId): ToolScope

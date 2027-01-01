@@ -105,12 +105,62 @@ final readonly class Report
                 ...Vec\map($run->verdicts, static fn (array $verdict): string => Str\format('| %s | %s |', Str\replace($verdict[0]->label(), '|', '\|'), $verdict[1]->value)),
                 '',
             ]),
-            '| Response | Input | Output | Cache written | Cache read | USD |',
-            '| -------- | ----- | ------ | ------------- | ---------- | --- |',
-            ...Vec\map_with_key($run->responses, fn (int $i, Tokens $tokens): string => Str\format('| %d | %d | %d | %d | %d | %s |', $i + 1, $tokens->input, $tokens->output, $tokens->cacheCreationInput, $tokens->cacheReadInput, self::dollars($this->price?->usd($tokens)))),
+            ...self::room($run),
+            '| Response | Input | Output | Of it thinking | Cache written | Cache read | USD |',
+            '| -------- | ----- | ------ | -------------- | ------------- | ---------- | --- |',
+            ...Vec\map_with_key($run->responses, fn (int $i, Tokens $tokens): string => Str\format('| %d | %d | %d | %d | %d | %d | %s |', $i + 1, $tokens->input, $tokens->output, $tokens->thinking, $tokens->cacheCreationInput, $tokens->cacheReadInput, self::dollars($this->price?->usd($tokens)))),
             '',
             Str\format('Verdict: **%s**. Time to an answer: %s.', $verdict, null === $run->seconds ? 'none' : Str\format('%.1f s', $run->seconds)),
         ];
+    }
+
+    /** @return list<string> what the server proposes from a floor plan */
+    private static function room(QuestionRun $run): array
+    {
+        return null === $run->room ? [] : [
+            Str\format(
+                'Proposed: %d tables, where %d are drawn, and %d features. Overlapping: %d. Left out: %s.',
+                $run->room->tables,
+                $run->question->floorPlan->tables ?? 0,
+                $run->room->features,
+                $run->room->overlaps,
+                [] === $run->room->leftOut ? 'nothing' : Str\join(Vec\map_with_key($run->room->leftOut, static fn (string $reason, int $count): string => $count . ' × `' . $reason . '`'), ', '),
+            ),
+            '',
+        ];
+    }
+
+    /** @return list<string> what each venue's own plan cost, which the price of a floor plan is reset from (sc-3996) */
+    private function floorPlans(): array
+    {
+        $plans = Vec\filter($this->runs, static fn (QuestionRun $run): bool => true === $run->question->floorPlan?->real);
+        $costs = Vec\filter_nulls(Vec\map($plans, fn (QuestionRun $run): ?float => $run->usd($this->price)));
+
+        return [] === $plans || [] === $costs ? [] : [
+            '',
+            '## Cost of each real floor plan',
+            '',
+            '| Plan | Tables drawn | Tables proposed | Overlapping | Input | Output | Of it thinking | Cache written | Cache read | USD |',
+            '| ---- | ------------ | --------------- | ----------- | ----- | ------ | -------------- | ------------- | ---------- | --- |',
+            ...Vec\map($plans, function (QuestionRun $run): string {
+                $tokens = $run->tokens();
+
+                return Str\format('| %s | %d | %s | %s | %d | %d | %d | %d | %d | %s |', $run->question->id, $run->question->floorPlan->tables ?? 0, $run->room->tables ?? 'none', $run->room->overlaps ?? 'none', $tokens->input, $tokens->output, $tokens->thinking, $tokens->cacheCreationInput, $tokens->cacheReadInput, self::dollars($run->usd($this->price)));
+            }),
+            '',
+            Str\format('Median: USD %s. 75th percentile, interpolated between ranks: USD %s.', self::dollars(self::median($costs)), self::dollars(self::percentile($costs, 0.75))),
+        ];
+    }
+
+    /** @param non-empty-list<float> $values */
+    private static function percentile(array $values, float $share): float
+    {
+        $sorted = Vec\sort($values);
+        $rank = $share * (Iter\count($sorted) - 1);
+        $below = (int) Math\floor($rank);
+        $above = Math\minva($below + 1, Iter\count($sorted) - 1);
+
+        return $sorted[$below] + ($rank - $below) * ($sorted[$above] - $sorted[$below]);
     }
 
     /** @return list<string> */
@@ -135,7 +185,7 @@ final readonly class Report
             '',
             '## Tokens',
             '',
-            Str\format('Input: %d. Output: %d. Cache written: %d. Cache read: %d.', $total->input, $total->output, $total->cacheCreationInput, $total->cacheReadInput),
+            Str\format('Input: %d. Output: %d, of it thinking: %d. Cache written: %d. Cache read: %d.', $total->input, $total->output, $total->thinking, $total->cacheCreationInput, $total->cacheReadInput),
             '',
             '## Result',
             '',
@@ -156,6 +206,7 @@ final readonly class Report
                 0 === $right ? 'none right' : self::dollars(null === $usd ? null : $usd / $right),
                 [] === $seconds ? 'none' : Str\format('%.1f s', self::median($seconds)),
             ),
+            ...$this->floorPlans(),
             ...([] === $this->notRun ? [] : [
                 '',
                 '## Not run',

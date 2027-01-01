@@ -52,6 +52,7 @@ import {
   isRoundShape,
   keyStep,
   listFormat,
+  openFloorRows,
   rowExtent,
   shiftWithin,
   snapToGrid,
@@ -61,6 +62,7 @@ import {
   keepAccessRequests,
   withoutAccessRequests,
   placeNames,
+  FLOOR_UNDO_MS,
 } from '@soirely/domain';
 import {
   type KeyboardEvent as ReactKeyboardEvent,
@@ -203,6 +205,8 @@ import { type SavedList, forgetSavedList, listClosed, savedListOf } from './seat
 import { staysOf, undoneWords } from './seatFromListWords.ts';
 import { changedWords, inProposal, readyWords, seatedWords as seatedProposal } from './autoSeat.ts';
 import { AddToRoom, FeatureLayer, FeaturePanel } from './RoomFeatures.tsx';
+import { ProposedRoom } from './ProposedRoom.tsx';
+import { questionField } from './useFloorPlan.ts';
 import { featureName, notASeatWords } from './roomFeatures.ts';
 import {
   COLUMNS_MAX,
@@ -266,6 +270,7 @@ import {
   type SeatingBridge,
   shareBridge,
   sharePlan,
+  shareSystem,
   useAssistantShared,
 } from './assistantShared.ts';
 import '../../../components/SettingsParts.css';
@@ -942,7 +947,7 @@ function Plan({
   const ownSteps = useRef(new Map<string, number>());
   const drag = useRef<Drag | null>(null);
   const dragged = useRef(false);
-  const assistCard = useAssistantShared(event.id).card;
+  const { card: assistCard, floor: floorCard } = useAssistantShared(event.id);
   const assisted = useMemo(
     () => (plan == null ? null : withAssistSeats(plan, assistCard)),
     [plan, assistCard],
@@ -988,6 +993,22 @@ function Plan({
   /** The message whose Undo is saving, kept on screen with focus on its Undo until the answer (sc-109521). */
   const [heldBar, setHeldBar] = useState<StepBar | null>(null);
   const undoing = useRef(false);
+  useEffect(() => {
+    const gone = bar?.gone;
+
+    if (gone == null) return;
+    const out = setTimeout(() => {
+      const held = document.activeElement?.closest('.st-bar') != null;
+
+      setBar((was) => (was === bar ? null : was));
+      if (held) handOver(questionField);
+    }, FLOOR_UNDO_MS);
+
+    return () => {
+      clearTimeout(out);
+      if (!undoing.current) gone();
+    };
+  }, [bar, handOver]);
   /** An act in the List, or Move everyone to… on any view, hands focus to its message's Undo, or to the message when it refuses (sc-108939, sc-109521). */
   const barTakesFocus = useRef(false);
   useLayoutEffect(() => {
@@ -2519,6 +2540,15 @@ function Plan({
         setBar({ tone: 'undo', words, undo: () => undoMoves(moves, after) });
         setHeard(words);
       },
+      added: (words, back, gone) => {
+        setBar({ tone: 'undo', words, undo: back, gone });
+        setHeard(words);
+      },
+      undone: () => {
+        barTakesFocus.current = false;
+        undone();
+      },
+      refuse: refuseStep,
       clear: () => setBar(null),
     };
   });
@@ -2526,12 +2556,16 @@ function Plan({
     shareBridge(event.id, {
       take: (next) => lent.current?.take(next),
       seated: (words, moves, after) => lent.current?.seated(words, moves, after),
+      added: (words, back, gone) => lent.current?.added(words, back, gone),
+      undone: () => lent.current?.undone(),
+      refuse: (words) => lent.current?.refuse(words),
       clear: () => lent.current?.clear(),
     });
 
     return () => shareBridge(event.id, null);
   }, [event.id]);
   useEffect(() => sharePlan(event.id, plan), [event.id, plan]);
+  useEffect(() => shareSystem(event.id, system), [event.id, system]);
   useEffect(() => () => sharePlan(event.id, null), [event.id]);
   const seatedWords = (name: string, others: number, apart: boolean, place: string) =>
     others === 0
@@ -3377,7 +3411,12 @@ function Plan({
         );
     }
     const words = { width: lengths(plan.widthCm), roomLength: lengths(plan.lengthCm) };
-    const banner = empty && !readOnly && placing == null && (bar ?? heldBar) == null;
+    const banner =
+      empty &&
+      !readOnly &&
+      placing == null &&
+      (bar ?? heldBar) == null &&
+      openFloorRows(floorCard).length === 0;
     const bannerTop = banner && plan.features.length > 0;
     const caption = roomCaption(
       plan.roomName,
@@ -3703,6 +3742,7 @@ function Plan({
             onArrange={(placement) => arrange([placement])}
             onRefused={refuseStep}
           />
+          <ProposedRoom card={floorCard} plan={drawn} s={s} ox={ox} oy={oy} />
           <PillsContext value={pills}>
             {ordered.map((item) => {
               const id = item.one.id;
