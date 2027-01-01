@@ -1015,10 +1015,14 @@ const cardItems = (): Item[] => [
 /** The table's own words as the product writes them, so the demo is measured on the real lengths (sc-216033). */
 export function tableWords(locale: string): {
   starts: string;
+  lasts: string;
   item: string;
+  owner: string;
+  role: string;
   fixed: string;
   shown: string;
   move: string;
+  moveOf: (title: string) => string;
   courseTag: (name: string) => string;
   marks: Readonly<Record<Mark, string>>;
 } {
@@ -1026,10 +1030,14 @@ export function tableWords(locale: string): {
 
   return {
     starts: t('schedule.starts'),
+    lasts: t('schedule.lasts'),
     item: t('schedule.item'),
+    owner: t('schedule.owner'),
+    role: t('schedule.role'),
     fixed: t('schedule.fixed'),
     shown: t('schedule.shown'),
     move: t('runMove.move'),
+    moveOf: (title) => t('runMove.moveOf', { title }),
     courseTag: (name) => t('schedule.courseTag', { name }),
     marks: { done: t('runView.done'), running: t('night.now'), skipped: t('night.rowSkipped') },
   };

@@ -977,6 +977,18 @@ describe('Long rows inside the card from 641 to 720 px (sc-220062)', () => {
 });
 
 describe('Long rows inside the card from 721 to 1022 px (sc-221811)', () => {
+  it.each([
+    ['es-ES', 'Duración', 'Responsable', 'Mover Doors open'],
+    ['fr-FR', 'Durée', 'Responsable', 'Déplacer Doors open'],
+    ['pt-BR', 'Duração', 'Responsável', 'Mover Doors open'],
+  ])('heads the columns and names Move in %s', SLOW, async (locale, lasts, owner, move) => {
+    await open('card', `&locale=${locale}`);
+    expect(screen.getByRole('columnheader', { name: lasts })).toBeDefined();
+    expect(screen.getByRole('columnheader', { name: owner })).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: move }));
+    expect(screen.getByRole('dialog')).toBeDefined();
+  });
+
   const RANGE = '@media (720px < width <= 1022px)';
   const wide = mediaBlock('(720px < width <= 1022px)', SHEET.slice(SHEET.lastIndexOf(RANGE)));
 
