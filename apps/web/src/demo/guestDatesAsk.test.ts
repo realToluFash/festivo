@@ -106,26 +106,32 @@ describe('the question about new dates on the guest’s page (sc-219127)', () =>
     );
   });
 
-  it('asks about the days the cover shows, in every state and after a date moves again', () => {
-    const shown = (visit: Visit) => {
-      if (visit.dates == null) throw new Error('no dates on the cover');
-      const { firstDay, lastDay } = firstAndLastDay(visit.dates);
+  it('shows the cover on the days it asks or speaks about, in every state and after a date moves again', () => {
+    const shown = ({ dates }: Visit) => {
+      if (dates == null) throw new Error('no dates on the cover');
+      const { firstDay, lastDay } = firstAndLastDay(dates);
 
       return { first: firstDay, last: lastDay };
     };
-    const asking = (Object.keys(GUEST_DATES_ASK_STATES) as GuestDatesAskState[]).filter(
-      (state) => at(state).datesAsk != null,
+    const states = Object.keys(GUEST_DATES_ASK_STATES) as GuestDatesAskState[];
+    const visits = states.flatMap((state): [string, Visit][] => {
+      const was = at(state);
+
+      return [
+        [state, was],
+        [`${state}, moved`, after(was, failed(was, 'still', 'moved'))],
+        [`${state}, movedUntold`, after(was, failed(was, 'still', 'movedUntold'))],
+      ];
+    });
+    const spoken = visits.filter(
+      ([, { datesAsk, datesNow }]) => (datesAsk?.current ?? datesNow) != null,
     );
 
-    expect(asking).toEqual(expect.arrayContaining(['datesAsked', 'datesLastDay']));
-    for (const state of asking)
-      expect(shown(at(state)), state).toEqual(at(state).datesAsk?.current);
-
-    const was = at('datesLastDay');
-    const moved = after(was, failed(was, 'still', 'moved'));
-    const untold = after(was, failed(was, 'still', 'movedUntold'));
-    expect(shown(moved)).toEqual(moved.datesAsk?.current);
-    expect(shown(untold)).toEqual(untold.datesNow);
+    expect(spoken.map(([name]) => name)).toEqual(
+      expect.arrayContaining(['datesAsked', 'datesLastDay', 'datesConfirmed', 'datesMovedUntold']),
+    );
+    for (const [name, visit] of spoken)
+      expect(shown(visit), name).toEqual(visit.datesAsk?.current ?? visit.datesNow);
   });
 
   it('leaves companions out at none, and numbers them only from two', () => {
