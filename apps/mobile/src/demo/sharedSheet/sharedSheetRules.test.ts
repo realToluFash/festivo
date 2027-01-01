@@ -19,9 +19,13 @@ import {
   pickerOf,
   scrollToChosen,
   searchHeight,
+  sheetCap,
   sheetFocus,
   stateOf,
 } from './sharedSheetRules.ts';
+
+/** iOS's largest text. */
+const LARGEST = 3.571;
 
 describe('shared sheet demo (sc-190499)', () => {
   it('opens each state its board links to, and the first for anything else', () => {
@@ -96,7 +100,15 @@ describe('shared sheet demo (sc-190499)', () => {
 
   it('grows the search box with its words, and keeps 48 at the default size', () => {
     expect(searchHeight(1)).toBe(48);
-    expect(searchHeight(3.12)).toBeGreaterThan(16 * 3.12 * 1.2);
+    expect(searchHeight(1.5)).toBeGreaterThanOrEqual(16 * 1.5 * 1.22);
+    expect(searchHeight(LARGEST)).toBe(58);
+  });
+
+  it('draws nothing in the sheet larger than its title at the accessibility sizes, and caps nothing below them', () => {
+    expect(sheetCap(1)).toBeNull();
+    expect(sheetCap(1.5)).toBeNull();
+    expect(sheetCap(1.786)).toBe(31);
+    expect(sheetCap(LARGEST)).toBe(37);
   });
 
   it('gives the caret to the designated box, else the first enabled one, else nobody', () => {

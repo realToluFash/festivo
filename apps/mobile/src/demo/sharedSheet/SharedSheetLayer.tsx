@@ -26,6 +26,7 @@ import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { useShellLayout } from '../../components/settingsShell.ts';
 import { TextAction } from '../../components/Summary.tsx';
 import { Row } from '../../components/SummaryRows.tsx';
+import { TitleCap } from '../../components/Text.tsx';
 import { Title } from '../../components/Title.tsx';
 import { useSystemBack } from '../../components/useSystemBack.ts';
 import { Glyph } from '../../components/Glyph.tsx';
@@ -34,12 +35,11 @@ import { LAYER_WIDTH, layerSheetFoot } from '../../kit/sheet.ts';
 import { atAccessibilitySizes, titleSize } from '../../layout/textSize.ts';
 import { useWindowDimensions } from '../../layout/useWindowDimensions.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { type PickerKey, docksRight, scrollToChosen } from './sharedSheetRules.ts';
+import { TITLE, type PickerKey, docksRight, scrollToChosen, sheetCap } from './sharedSheetRules.ts';
 
-/** The rows' first line sits this far under the pinned head, clear of the phone's 30 pt corners. */
+/** The rows' first line sits this far under the pinned head, clear of the phone's corners. */
 export const ROWS_TOP = tokens.spaceSm;
 
-const TITLE = 20;
 /** The list's new height and its scroll land a frame or two after the keys' cover is measured. */
 const RESIZED_MS = 50;
 
@@ -170,120 +170,124 @@ export function SharedSheet({
     tops.current[at] = { top, height };
     if (at === now.current.chosen) now.current.place();
   }, []);
+  const tallest = full - insets.top - tokens.spaceSm;
   const foot = layerSheetFoot({ os: Platform.OS, phone, bottomInset: insets.bottom });
 
   return (
-    <View
-      ref={layer}
-      onLayout={(event) => {
-        setFull(event.nativeEvent.layout.height);
-        measure();
-      }}
-      style={[
-        StyleSheet.absoluteFill,
-        docked ? styles.docked : !phone && [styles.centred, { paddingBottom: cover }],
-      ]}
-    >
-      <Pressable
-        style={[StyleSheet.absoluteFill, styles.scrim]}
-        onPress={onClose}
-        accessibilityRole="button"
-        accessibilityLabel={cancel}
-      />
+    <TitleCap.Provider value={sheetCap(fontScale)}>
       <View
-        style={
-          docked
-            ? [
-                styles.layerPanel,
-                { paddingTop: insets.top, paddingRight: insets.right, paddingBottom: cover },
-              ]
-            : phone
-              ? [
-                  styles.layerPhone,
-                  { left: insets.left, right: insets.right, paddingBottom: cover },
-                  large && { maxHeight: full - insets.top - tokens.spaceSm },
-                ]
-              : styles.layerWide
-        }
-        accessibilityViewIsModal
-        onAccessibilityEscape={onClose}
-        testID={`${testID}.${docked ? 'dock' : 'sheet'}`}
+        ref={layer}
+        onLayout={(event) => {
+          setFull(event.nativeEvent.layout.height);
+          measure();
+        }}
+        style={[
+          StyleSheet.absoluteFill,
+          docked ? styles.docked : !phone && [styles.centred, { paddingBottom: cover }],
+        ]}
       >
+        <Pressable
+          style={[StyleSheet.absoluteFill, styles.scrim]}
+          onPress={onClose}
+          accessibilityRole="button"
+          accessibilityLabel={cancel}
+        />
         <View
-          style={[styles.head, large && styles.headLarge, under && styles.headOver]}
-          testID={`${testID}.head`}
+          style={
+            docked
+              ? [
+                  styles.layerPanel,
+                  { paddingTop: insets.top, paddingRight: insets.right, paddingBottom: cover },
+                ]
+              : phone
+                ? [
+                    styles.layerPhone,
+                    { left: insets.left, right: insets.right, paddingBottom: cover },
+                    large && { maxHeight: tallest },
+                    large && (cover > 0 || query !== '') && { height: tallest },
+                  ]
+                : styles.layerWide
+          }
+          accessibilityViewIsModal
+          onAccessibilityEscape={onClose}
+          testID={`${testID}.${docked ? 'dock' : 'sheet'}`}
         >
-          <View style={styles.headRow}>
-            <View
-              ref={head}
-              style={styles.grow}
-              accessible
-              accessibilityRole="header"
-              accessibilityLabel={title}
-            >
-              <Title size={TITLE} accessible={false}>
-                {title}
-              </Title>
+          <View
+            style={[styles.head, large && styles.headLarge, under && styles.headOver]}
+            testID={`${testID}.head`}
+          >
+            <View style={styles.headRow}>
+              <View
+                ref={head}
+                style={styles.grow}
+                accessible
+                accessibilityRole="header"
+                accessibilityLabel={title}
+              >
+                <Title size={TITLE} accessible={false}>
+                  {title}
+                </Title>
+              </View>
+              <TextAction
+                label={cancel}
+                onPress={onClose}
+                maxFontSizeMultiplier={large ? titleSize(TITLE, fontScale) / TITLE : undefined}
+                testID={`${testID}.cancel`}
+              />
             </View>
-            <TextAction
-              label={cancel}
-              onPress={onClose}
-              maxFontSizeMultiplier={large ? titleSize(TITLE, fontScale) / TITLE : undefined}
-              testID={`${testID}.cancel`}
-            />
+            {!large && line}
+            {box}
           </View>
-          {!large && line}
-          {box}
+          <ScrollView
+            ref={scroll}
+            style={[styles.rows, (!placed || waiting) && styles.placing]}
+            contentContainerStyle={[styles.rowsIn, { paddingBottom: foot }]}
+            bounces={false}
+            keyboardShouldPersistTaps="handled"
+            scrollEventThrottle={16}
+            onScrollBeginDrag={() => {
+              moved.current = true;
+            }}
+            onLayout={(event) => {
+              viewport.current = event.nativeEvent.layout.height;
+              setTall(viewport.current);
+              place();
+            }}
+            onContentSizeChange={(_width, height) => {
+              content.current = height;
+              place();
+            }}
+            onScroll={(event) => setUnder(event.nativeEvent.contentOffset.y > 0)}
+            testID={`${testID}.rows`}
+          >
+            {large && query === '' && line}
+            {rows.length === 0 ? (
+              empty
+            ) : (
+              <View
+                accessibilityRole={rows[0]?.mark === 'radio' ? 'radiogroup' : undefined}
+                onLayout={(event) => {
+                  listTop.current = event.nativeEvent.layout.y;
+                  place();
+                }}
+              >
+                {rows.map((row, at) => (
+                  <SheetLine
+                    key={row.key}
+                    at={at}
+                    row={row}
+                    ruled={at > 0 && !row.on && rows[at - 1]?.on !== true}
+                    large={large}
+                    onPress={rowPressed}
+                    onLaid={rowLaid}
+                  />
+                ))}
+              </View>
+            )}
+          </ScrollView>
         </View>
-        <ScrollView
-          ref={scroll}
-          style={[styles.rows, (!placed || waiting) && styles.placing]}
-          contentContainerStyle={[styles.rowsIn, { paddingBottom: foot }]}
-          bounces={false}
-          keyboardShouldPersistTaps="handled"
-          scrollEventThrottle={16}
-          onScrollBeginDrag={() => {
-            moved.current = true;
-          }}
-          onLayout={(event) => {
-            viewport.current = event.nativeEvent.layout.height;
-            setTall(viewport.current);
-            place();
-          }}
-          onContentSizeChange={(_width, height) => {
-            content.current = height;
-            place();
-          }}
-          onScroll={(event) => setUnder(event.nativeEvent.contentOffset.y > 0)}
-          testID={`${testID}.rows`}
-        >
-          {large && query === '' && line}
-          {rows.length === 0 ? (
-            empty
-          ) : (
-            <View
-              accessibilityRole={rows[0]?.mark === 'radio' ? 'radiogroup' : undefined}
-              onLayout={(event) => {
-                listTop.current = event.nativeEvent.layout.y;
-                place();
-              }}
-            >
-              {rows.map((row, at) => (
-                <SheetLine
-                  key={row.key}
-                  at={at}
-                  row={row}
-                  ruled={at > 0 && !row.on && rows[at - 1]?.on !== true}
-                  large={large}
-                  onPress={rowPressed}
-                  onLaid={rowLaid}
-                />
-              ))}
-            </View>
-          )}
-        </ScrollView>
       </View>
-    </View>
+    </TitleCap.Provider>
   );
 }
 
@@ -365,8 +369,8 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 0,
     maxHeight: '88%',
-    borderTopLeftRadius: 30,
-    borderTopRightRadius: 30,
+    borderTopLeftRadius: tokens.radiusSheet,
+    borderTopRightRadius: tokens.radiusSheet,
     backgroundColor: tokens.colorCard,
     overflow: 'hidden',
   },

@@ -30,7 +30,7 @@ import { currencyShown } from '../events/readableLabels.ts';
 import { GW, type GuestGroup, fullGroups, groupOptions, returnPick } from '../guests/GuestNeeds.ts';
 import { GroupField } from '../guests/GuestNeedsParts.tsx';
 import { W as GuestW } from '../guests/GuestsWords.ts';
-import { ZONE_LISTS, pickerRows } from '../zoneRow/zoneRows.ts';
+import { ZONE_LISTS, heldZoneName, pickerRows } from '../zoneRow/zoneRows.ts';
 import { type SheetRow, SharedSheet } from './SharedSheetLayer.tsx';
 import {
   type FormValues,
@@ -148,7 +148,6 @@ export function SharedSheetScreen({
     onBlur: () => setCaret((was) => (was === 'box' ? null : was)),
   };
 
-  const zone = ZONES.find((one) => one.id === values.zone);
   const group = groups.find((one) => one.id === values.group);
   const groupWords = group?.name ?? (values.group?.startsWith('g-') === true ? null : values.group);
 
@@ -194,7 +193,7 @@ export function SharedSheetScreen({
             <SelectBox
               ref={zoneOpener}
               label={W.timeZone}
-              value={zone == null ? values.zone : `${zone.city} · ${zone.country}`}
+              value={heldZoneName(values.zone, ZONES)}
               onPress={() => openSheet('zone')}
               testID="demo.sharedSheet.zone"
             />
@@ -476,6 +475,7 @@ function Sheet({
           returnKeyType="done"
           submitBehavior="submit"
           placeholder={GW.chooseOrType}
+          placeholderTextColor={tokens.colorInkSecondary}
           accessibilityLabel={GW.chooseOrType}
           testID={`${testID}.field`}
           {...boxFocus}

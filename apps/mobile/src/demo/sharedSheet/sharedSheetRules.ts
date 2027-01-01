@@ -1,4 +1,9 @@
-import { CONTROL_TEXT_SIZE, LABEL_LINE } from '../../layout/textSize.ts';
+import {
+  CONTROL_TEXT_SIZE,
+  LABEL_LINE,
+  atAccessibilitySizes,
+  titleSize,
+} from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
 
 export type SheetState =
@@ -133,9 +138,17 @@ export function chosenAt<Key>(keys: readonly Key[], current: Key | null): number
   return at < 0 ? null : at;
 }
 
-/** A search box as tall as the words typed in it at the text size, never under the kit's 48. */
+export const TITLE = 20;
+
+/** The size nothing in the sheet is drawn larger than at the accessibility sizes, its title's own; null below them. */
+export function sheetCap(fontScale: number): number | null {
+  return atAccessibilitySizes(fontScale) ? titleSize(TITLE, fontScale) : null;
+}
+
+/** A search box as tall as the words typed in it are drawn, never under the kit's 48. */
 export function searchHeight(fontScale: number): number {
-  const words = Math.ceil(CONTROL_TEXT_SIZE * fontScale * LABEL_LINE);
+  const drawn = Math.min(CONTROL_TEXT_SIZE * fontScale, sheetCap(fontScale) ?? Infinity);
+  const words = Math.ceil(drawn * LABEL_LINE);
 
   return Math.max(tokens.sizeHitPhonePrimary, words + 2 * tokens.spaceXs);
 }
