@@ -13,6 +13,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Brand } from '../components/Brand.tsx';
 import { SIDE_AREA_GLYPHS } from '../components/eventSideAreas.ts';
 import { Glyph, type GlyphName } from '../components/Glyph.tsx';
+import { OutsideCard } from '../components/OutsideCard.tsx';
 import { Avatar, Chevron, RowWords, type Tell } from '../components/SettingsParts.tsx';
 import { Toast } from '../components/Toast.tsx';
 import {
@@ -85,8 +86,6 @@ const WORDS: Record<OutsideArea, string> = {
 };
 
 const GLYPHS: Record<OutsideArea, GlyphName> = { ...SIDE_AREA_GLYPHS, service: 'flame' };
-
-const PIECES = [1, 2, 3, 4, 5, 6];
 
 const EDGE = 12;
 
@@ -448,23 +447,7 @@ function EventMain({
           <AssistantButton />
         </div>
       )}
-      <section
-        className={`ev-card no-org-card today-cover is-${cover}`}
-        aria-labelledby="no-org-event"
-      >
-        <span className="ev-scrim" aria-hidden="true" />
-        {PIECES.map((piece) => (
-          <span key={piece} className={`desk-piece p${piece}`} aria-hidden="true" />
-        ))}
-        <div className="ev-card-inner">
-          <p className="desk-on-card">{when}</p>
-          <h1 id="no-org-event" className="ev-card-name" tabIndex={-1}>
-            {name}
-          </h1>
-          <p className="desk-on-card">{venue}</p>
-          <p className="desk-on-card">{level}</p>
-        </div>
-      </section>
+      <OutsideCard name={name} cover={cover} when={when} venue={venue} level={level} />
       {rows != null && (
         <ul className="desk-rows has-lead">
           {(
