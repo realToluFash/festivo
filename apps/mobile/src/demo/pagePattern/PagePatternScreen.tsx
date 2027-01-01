@@ -43,6 +43,8 @@ import { PROPOSED } from './pagePatternTokens.ts';
 
 /** From the bar to the page's title. */
 const PAGE_TOP = tokens.spaceSm;
+/** Kept clear under the empty state, so it sits a little above the middle. */
+const EMPTY_LIFT = 2 * tokens.space6xl;
 const MENU_AFTER_MS = 600;
 
 export interface PagePatternStart {
@@ -53,6 +55,11 @@ export interface PagePatternStart {
 
 export function pageSide(tablet: boolean): number {
   return tablet ? tokens.space5xl : tokens.spaceXxl;
+}
+
+/** On an iPad the bar starts nearer the edge than the page under it. */
+export function barSide(tablet: boolean): number {
+  return tablet ? tokens.space3xl : tokens.spaceXxl;
 }
 
 function open(to: Destination, from?: string): () => void {
@@ -108,7 +115,7 @@ export function PatternPage({
         actionsOpen={actionsOpen}
         actionsRef={actionsRef}
         onBell={open('bell', here)}
-        side={side}
+        side={barSide(tablet)}
       />
       <ScrollView
         ref={scroll}
@@ -282,7 +289,8 @@ export function PagePatternScreen({ start }: { start: PagePatternStart }) {
           style={[
             styles.stack,
             state === 'populated' && styles.underFacts,
-            state !== 'populated' && tablet && styles.reading,
+            state === 'sparse' && tablet && styles.reading,
+            state === 'empty' && styles.emptyPage,
           ]}
         >
           <View
@@ -331,11 +339,15 @@ export function PagePatternScreen({ start }: { start: PagePatternStart }) {
             )}
           </View>
           {state === 'empty' ? (
-            <EmptyState
-              sentence="Nothing has been added to this page yet."
-              action="Add the first item"
-              onAction={go('empty-add')}
-            />
+            <View style={styles.middle}>
+              <View style={styles.reading}>
+                <EmptyState
+                  sentence="Nothing has been added to this page yet."
+                  action="Add the first item"
+                  onAction={go('empty-add')}
+                />
+              </View>
+            </View>
           ) : state === 'sparse' ? (
             about
           ) : beside ? (
@@ -357,11 +369,18 @@ export function PagePatternScreen({ start }: { start: PagePatternStart }) {
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: PROPOSED.colorPageGrouped },
-  content: { paddingTop: PAGE_TOP },
+  content: { flexGrow: 1, paddingTop: PAGE_TOP },
   stack: { gap: tokens.space3xl },
   underFacts: { gap: tokens.space4xl },
   head: { gap: tokens.spaceXl },
   reading: { width: '100%', maxWidth: PROPOSED.sizeReadingColumn },
+  emptyPage: { flexGrow: 1, gap: 0 },
+  middle: {
+    flexGrow: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingBottom: EMPTY_LIFT,
+  },
   columns: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.space3xl },
   column: { flex: 1, minWidth: 0 },
 });

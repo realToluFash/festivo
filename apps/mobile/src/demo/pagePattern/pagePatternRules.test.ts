@@ -136,6 +136,26 @@ describe('the shared page pattern', () => {
     expect(part('PagePatternParts.tsx', 'PageGroup')).toContain('<View style={styles.cards}>');
   });
 
+  it('places the empty state, the bar, the group name and the chevron as the board does', () => {
+    const screen = source('PagePatternScreen.tsx');
+    const page = part('PagePatternScreen.tsx', 'PatternPage');
+
+    expect(screen).toMatch(/content: \{ flexGrow: 1,/);
+    expect(screen).toMatch(/emptyPage: \{ flexGrow: 1, gap: 0 \}/);
+    expect(screen).toMatch(
+      /middle: \{\s*flexGrow: 1,\s*alignItems: 'center',\s*justifyContent: 'center',/,
+    );
+    expect(screen).toMatch(
+      /<View style=\{styles\.middle\}>\s*<View style=\{styles\.reading\}>\s*<EmptyState/,
+    );
+    expect(page).toContain('side={barSide(tablet)}');
+    expect(part('PagePatternScreen.tsx', 'barSide')).toContain('tablet ? tokens.space3xl');
+    expect(styleOf('groupName')).toContain('marginLeft: tokens.spaceXxs');
+    expect(part('PagePatternParts.tsx', 'TapRow')).toMatch(
+      /name="chevron"[^>]*ink=\{tokens\.colorInkTertiary\}/,
+    );
+  });
+
   it('says the switch’s setting in a word', () => {
     expect(settingWord(true)).toBe('On');
     expect(settingWord(false)).toBe('Off');

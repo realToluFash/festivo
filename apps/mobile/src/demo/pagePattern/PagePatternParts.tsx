@@ -365,7 +365,7 @@ export function TapRow({
     >
       <Glyph name={glyph} size={tokens.sizeMark} ink={tokens.colorInkSecondary} />
       <LabelThenValue label={label} value={value} />
-      <Glyph name="chevron" size={PROPOSED.sizeChevron} ink={tokens.colorInkSecondary} />
+      <Glyph name="chevron" size={PROPOSED.sizeChevron} ink={tokens.colorInkTertiary} />
     </Pressable>
   );
 }
@@ -639,7 +639,11 @@ const styles = StyleSheet.create({
   },
   group: { gap: tokens.spaceSm },
   cards: { gap: tokens.spaceXl },
-  groupName: { textTransform: 'uppercase', letterSpacing: PROPOSED.trackingGroupName },
+  groupName: {
+    marginLeft: tokens.spaceXxs,
+    textTransform: 'uppercase',
+    letterSpacing: PROPOSED.trackingGroupName,
+  },
   card: {
     padding: tokens.spaceXl,
     gap: tokens.spaceXs,
