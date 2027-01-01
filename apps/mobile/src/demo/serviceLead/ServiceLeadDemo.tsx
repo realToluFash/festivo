@@ -455,11 +455,7 @@ export function FloorLead({ page }: { page: EventPage<Start> }) {
               turn != null && (
                 <Pressable
                   onPress={takeTurn}
-                  style={({ pressed }) => [
-                    styles.control,
-                    phone && styles.controlLow,
-                    pressed && styles.dim,
-                  ]}
+                  style={({ pressed }) => [styles.control, pressed && styles.dim]}
                   hitSlop={8}
                   accessibilityRole="button"
                   accessibilityLabel={`Demo only: ${turn.says}`}
@@ -506,6 +502,5 @@ const styles = StyleSheet.create({
     borderColor: tokens.colorInkTertiary,
     backgroundColor: tokens.colorCard,
   },
-  controlLow: { minHeight: 26 },
   dim: { opacity: 0.4 },
 });
