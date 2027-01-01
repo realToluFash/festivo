@@ -6,6 +6,15 @@
   color: var(--colorInkOnDark);
 }
 
+/* Less of the cover's colour than the organiser's cards, so this card's small white lines read at 4.5:1. */
+.ev-card.outside-card.is-wed {
+  --evScrim: color-mix(in srgb, var(--optionRose) 30%, var(--colorInk));
+}
+
+.ev-card.outside-card.is-draft {
+  --evScrim: color-mix(in srgb, var(--optionAmber) 5%, var(--colorInk));
+}
+
 /* sc-77292's rule: no confetti on a card under 560 px, where it would sit behind the words. */
 @container outside-card (width < 560px) {
   .outside-card > .desk-piece {
