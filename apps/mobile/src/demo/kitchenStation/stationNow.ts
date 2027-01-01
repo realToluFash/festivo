@@ -11,7 +11,7 @@ import {
   NO_SETTINGS,
   sent,
 } from '../../kit/passPrinting.ts';
-import { HOT, PASS } from '../serviceNext/nextEvening.ts';
+import { HOT, PASS, WEDDING } from '../serviceNext/nextEvening.ts';
 import { AT, BISI, type Dish, PASTRY, TARIQ } from './stationEvening.ts';
 
 export type Eta = 5 | 10 | 15 | null;
@@ -53,6 +53,7 @@ export type Moved =
 
 export interface Now {
   at: string;
+  event: string;
   you: string;
   server: readonly ServiceRead[];
   held: readonly ServiceRead[] | null;
@@ -117,14 +118,22 @@ export function settled(now: Now): Now {
 
 export interface Opening {
   at: string;
+  event?: string;
   you?: string;
   stations?: readonly string[];
   server: readonly ServiceRead[];
 }
 
-export const begun = ({ at, you = BISI, stations = [AT.hot], server }: Opening): Now =>
+export const begun = ({
+  at,
+  event = WEDDING,
+  you = BISI,
+  stations = [AT.hot],
+  server,
+}: Opening): Now =>
   settled({
     at,
+    event,
     you,
     server,
     held: null,

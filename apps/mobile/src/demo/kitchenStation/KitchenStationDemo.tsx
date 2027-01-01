@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { BackHandler, StyleSheet, View } from 'react-native';
 
 import { moveThenSay, readOut } from '../../components/ReadOut.tsx';
@@ -8,11 +8,11 @@ import type { StationTray } from '../../kit/kitchenStation.ts';
 import { dueToPrint, printable, sent, switchedOn, tried } from '../../kit/passPrinting.ts';
 import { trayArrivals } from '../../kit/trayArrivals.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { goBack } from '../DemoScreen.tsx';
 import { hiddenBehind } from '../layerHooks.ts';
 import { Words } from '../overviewStages/StageMarks.tsx';
 import { StageToast } from '../overviewStages/StageToast.tsx';
 import { Pressable } from '../pressedRow.tsx';
+import { type EventPage, eventPage } from '../serviceNext/eventPage.ts';
 import { Landing } from '../serviceNext/NextKit.tsx';
 import type { ListHandle } from '../serviceNext/NextList.tsx';
 import { spoken } from '../serviceNext/nextWords.ts';
@@ -44,7 +44,13 @@ import {
 } from './stationNow.ts';
 import { StationPage } from './StationPage.tsx';
 import { PrintingSheet, StationsSheet, TicketsSheet } from './StationSheets.tsx';
-import { type PrintRefusal, type StateKey, startOf, turnAfter } from './stationStates.ts';
+import {
+  type PrintRefusal,
+  type Start,
+  type StateKey,
+  startOf,
+  turnAfter,
+} from './stationStates.ts';
 import { dishLine, dishName } from './stationWords.ts';
 
 /** How long the stand-in for the server takes to answer. */
@@ -55,9 +61,11 @@ const PRINTER = { url: 'ipp://pass-printer', name: 'Pass printer' };
 
 /** A kitchen station on a sample evening, with the rest of the kitchen, the floor lead, the connection and the server standing in. */
 export function KitchenStationDemo({ state, language }: { state: StateKey; language: Language }) {
+  const [page] = useState(() => eventPage(startOf(state)));
+
   return (
     <SpeechProvider language={language}>
-      <Disher state={state} />
+      <Disher page={page} />
     </SpeechProvider>
   );
 }
@@ -70,31 +78,33 @@ interface Heard {
 
 const nothing: Heard = { words: null, lands: [] };
 
-function Disher({ state }: { state: StateKey }) {
+export function Disher({ page }: { page: EventPage<Start> }) {
   useCoverStatusBar('dark', false);
   const speech = useSpeech();
   const { t } = speech;
   const phone = useShellLayout() === 'phone';
-  const [start] = useState(() => startOf(state));
+  const { clock } = page;
+  const [start] = useState(() => ({ ...page.run, now: passes(page.run.now, clock()) }));
   const [run, setRun] = useState(start);
+  useLayoutEffect(
+    () => page.keep({ ...run, sheet: null, startAt: null, worked: null }),
+    [page, run],
+  );
   const [sheet, setSheet] = useState<Sheet | null>(start.sheet);
   const [refusal, setRefusal] = useState<PrintRefusal | null>(null);
   const [worked, setWorked] = useState<Dish | null>(start.worked);
   const [asks, setAsks] = useState(0);
   const [jumps, setJumps] = useState(0);
   const [told, setTold] = useState<string | null>(null);
-  const [heard, setHeard] = useState<Heard>(nothing);
+  const [heard, setHeard] = useState<Heard>(
+    page.arrives ? { words: null, lands: ['title'] } : nothing,
+  );
   const [place] = useState(places);
   const list = useRef<ListHandle>(null);
   const dishes = useRef<HeldHandle>(null);
   const opener = useRef<string | null>(null);
   /** The dish Show update was pressed on: where Got it goes back to. */
   const origin = useRef<Dish | null>(null);
-  const [clock] = useState(() => {
-    const [began, from] = [Date.now(), Date.parse(start.now.at)];
-
-    return () => new Date(from + Date.now() - began).toISOString();
-  });
   const { now, reading } = run;
   const change = (next: (now: Now) => Now) => setRun((was) => ({ ...was, now: next(was.now) }));
   const view = viewOf(now, speech.i18n.t);
@@ -209,7 +219,7 @@ function Disher({ state }: { state: StateKey }) {
   };
 
   const acts: StationActs = {
-    back: goBack,
+    back: page.leave,
     elsewhere: (what) => setTold(`${what} is not part of this demo.`),
     retry: () => {
       setRun({ ...run, reading: 'read' });

@@ -1,6 +1,6 @@
 import { failed, sent } from '../../kit/passPrinting.ts';
 import type { Sheet } from './stationActs.ts';
-import { CHIDI, SADE } from '../serviceNext/nextEvening.ts';
+import { CHIDI, SADE, SUNDAY } from '../serviceNext/nextEvening.ts';
 import {
   AT,
   BISI,
@@ -16,6 +16,7 @@ import {
   SEAT_TWELVE,
   SEVEN,
   SIX,
+  SUNDAY_EVENING,
   TARIQ,
   TEN,
   TWELVE,
@@ -552,3 +553,13 @@ export function startOf(key: StateKey): Start {
 
   return { now, reading, turns, sheet, refuses, startAt, worked };
 }
+
+export const onSunday = (): Start => ({
+  now: begun({ at: at('19:50'), event: SUNDAY, server: kitchen(SUNDAY_EVENING) }),
+  reading: 'read',
+  turns: [],
+  sheet: null,
+  refuses: null,
+  startAt: null,
+  worked: null,
+});

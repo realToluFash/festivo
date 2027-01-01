@@ -1,5 +1,16 @@
 import { HALL, GARDEN, MAIN, at, tableKey } from './leadEvening.ts';
-import { type Now, begun, comeBack, dropOffline, fireOpens, move, pick } from './leadNow.ts';
+import {
+  type Now,
+  answer,
+  begun,
+  comeBack,
+  dropOffline,
+  fireOpens,
+  move,
+  pick,
+  read,
+  sendStep,
+} from './leadNow.ts';
 import {
   allTroubles,
   chidiPaused,
@@ -19,7 +30,7 @@ import {
   twelveWait,
   walePaused,
 } from './leadTurns.ts';
-import { type World, beforeService, boardOf, onMain, roomOf } from './leadWorld.ts';
+import { type World, beforeService, boardOf, onMain, roomOf, sunday } from './leadWorld.ts';
 import { startBuild } from '../../kit/queueBoard.ts';
 
 export type Reading = 'read' | 'opening' | 'failed';
@@ -445,6 +456,23 @@ export function startOf(key: StateKey): Start {
 
   return { now, reading, turns, startAt };
 }
+
+/** The last table's Fire had no answer, and the read has found it fired. */
+export const justFired = (): Start => ({
+  ...startOf('on'),
+  now: {
+    ...read(answer(sendStep(fires({ answers: ['lost'], reads: ['done'] }), 'fire'), AT)),
+    at: at('20:17'),
+  },
+  turns: [],
+});
+
+export const onSunday = (): Start => ({
+  now: before({}, sunday()),
+  reading: 'read',
+  turns: [],
+  startAt: null,
+});
 
 /** What the dashed control does once a state's own turns are through: the connection goes, and comes back. */
 export const turnAfter = (now: Now): Turn =>

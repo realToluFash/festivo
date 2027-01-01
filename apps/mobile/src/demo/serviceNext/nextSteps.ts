@@ -168,6 +168,15 @@ function trayOf(
   at: string,
 ): ServiceTrayRead {
   const plates = platesIn(floor).filter((plate) => turn.plates.includes(plate.id));
+  const passed = floor.courses.flatMap(({ items }) =>
+    items.filter(({ station }) => station?.id === PASS.id).map(({ key }) => key),
+  );
+  const atPass = ({ item }: { item: string }) => passed.includes(item);
+  const marks = plates.flatMap((plate) =>
+    plate.items
+      .filter((item) => !(plate.toFollow ?? []).includes(item.key))
+      .map((item) => ({ plateId: plate.id, item: item.key, mark: null })),
+  );
 
   return {
     id: turn.tray,
@@ -177,16 +186,12 @@ function trayOf(
     plates: turn.plates.filter((id) => plates.some((plate) => plate.id === id)),
     done: false,
     stops: [
-      { id: PASS.id, name: PASS.name, cooks: [], marks: [] },
+      { id: PASS.id, name: PASS.name, cooks: [], marks: marks.filter(atPass) },
       {
         id: HOT.id,
         name: HOT.name,
         cooks: [...HOT.cooks],
-        marks: plates.flatMap((plate) =>
-          plate.items
-            .filter((item) => !(plate.toFollow ?? []).includes(item.key))
-            .map((item) => ({ plateId: plate.id, item: item.key, mark: null })),
-        ),
+        marks: marks.filter((mark) => !atPass(mark)),
       },
     ],
     given: turn.kind === 'gives' ? { at, by: { ...IFEOMA } } : null,

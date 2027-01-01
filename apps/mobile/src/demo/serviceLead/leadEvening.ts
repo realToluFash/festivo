@@ -9,6 +9,8 @@ import {
   IFEOMA,
   MAIN,
   SADE,
+  SUNDAY,
+  WEDDING,
   at,
   request,
   tableKey,
@@ -238,6 +240,27 @@ export function guestsAt(stage: 'before' | 'main'): Guest[] {
   );
 }
 
+const GIVEN = 'Ngozi Dapo Bimpe Chike Ladi Morayo Sola Kemi Tari'.split(' ');
+const FAMILY = 'Danjuma Okoro Lawson Edet Falana Garba Sanni Udo Briggs Amadi'.split(' ');
+const FLAGGED = guestId(9, 2);
+
+export function sundaysGuests(): Guest[] {
+  let count = 0;
+
+  return guestsAt('before').map((guest) => {
+    const nine = guest.table === tableKey(9);
+    const given = GIVEN[(nine ? guest.seat - 1 : count) % GIVEN.length] ?? '';
+    const family = nine ? 'Bello' : (FAMILY[count % FAMILY.length] ?? '');
+    count += 1;
+
+    return {
+      ...guest,
+      name: `${given} ${family}`,
+      flags: { ...guest.flags, allergens: guest.id === FLAGGED ? ['peanuts'] : [] },
+    };
+  });
+}
+
 export interface Tray {
   id: string;
   table: string;
@@ -314,4 +337,4 @@ export const WATER: GuestRequestRead = request('water', {
 
 export const OUT_AT = at('20:05');
 export const SINCE = at('19:48');
-export { CHIDI, DISH, GARDEN, HOT, IFEOMA, MAIN, SADE, at, tableKey };
+export { CHIDI, DISH, GARDEN, HOT, IFEOMA, MAIN, SADE, SUNDAY, WEDDING, at, tableKey };

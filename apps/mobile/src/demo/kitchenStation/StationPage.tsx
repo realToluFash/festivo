@@ -33,7 +33,7 @@ import { FacedTray, partOfTray } from './FacedTray.tsx';
 import { Guarded, type HeldHandle, Holds, Part } from './HeldList.tsx';
 import { KeptRoom } from './KeptRoom.tsx';
 import type { StationActs } from './stationActs.ts';
-import { TARIQ, stationsFor } from './stationEvening.ts';
+import { TARIQ } from './stationEvening.ts';
 import { PickStation, Tools } from './StationSheets.tsx';
 import { Chip, EmptyLine, NothingFired, SectionHead, TintPress, useIPad } from './StationKit.tsx';
 import type { Now } from './stationNow.ts';
@@ -97,7 +97,7 @@ export function StationPage(props: PageProps) {
   const left = <Left {...{ view, now, acts, pairs }} />;
   const heading = !view.pass && <Heading view={view} />;
   const nothing = <NothingFired {...twoSentences(t('station.empty.noCourse'))} />;
-  const pick = reading === 'noStation' && <PickStation you={now.you} onOpen={acts.openStation} />;
+  const pick = reading === 'noStation' && <PickStation now={now} onOpen={acts.openStation} />;
   const top = (
     <TopLine
       back={t(now.you === TARIQ ? 'myNight.title' : 'eventNav.overview')}
@@ -220,7 +220,7 @@ function StationHead({ now, view, reading }: Pick<PageProps, 'now' | 'view' | 'r
   const big = useIPad();
   const picks = reading === 'noStation';
   const read = reading === 'read';
-  const { event } = stationsFor(now.you);
+  const { event } = now;
 
   return (
     <View style={styles.names}>

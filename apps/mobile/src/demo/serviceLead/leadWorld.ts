@@ -41,12 +41,15 @@ import {
   STAFF,
   STARTERS,
   TABLES,
+  SUNDAY,
   TRAYS,
   type Tray,
   WATER,
+  WEDDING,
   at,
   firedAt,
   guestsAt,
+  sundaysGuests,
   tableKey,
 } from './leadEvening.ts';
 
@@ -58,6 +61,7 @@ const MINUTE = 60_000;
 
 /** Everything the service's own server knows; each read is made from it and from nothing else. */
 export interface World {
+  event: string;
   phase: ServicePhase;
   startedAt: string | null;
   endedAt: string | null;
@@ -99,6 +103,7 @@ const queues = (): World['queues'] =>
 
 export function onMain(): World {
   return {
+    event: WEDDING,
     phase: 'on',
     startedAt: at('19:18'),
     endedAt: null,
@@ -138,6 +143,15 @@ export function beforeService(): World {
     trays: [],
     requests: [],
     out: null,
+  };
+}
+
+/** The same rooms on Sunday, with Sunday's guests. */
+export function sunday(): World {
+  return {
+    ...beforeService(),
+    event: SUNDAY,
+    guests: sundaysGuests().map((guest) => ({ ...guest, here: false })),
   };
 }
 

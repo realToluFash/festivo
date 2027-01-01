@@ -121,6 +121,7 @@ function partsOf(
 }
 
 export interface PageProps {
+  event: string | null;
   now: Now;
   reading: Reading;
   /** Somebody else has the tray: said until the next step. */
@@ -141,7 +142,7 @@ const ABOVE_LINE = 8;
 const LIST_END = 16;
 
 /** Next: the tray in hand first, and everything else of the waiter's under it, or beside it on an iPad on its side. */
-export function NextPage({ now, reading, lost, moved, acts, control, list }: PageProps) {
+export function NextPage({ event, now, reading, lost, moved, acts, control, list }: PageProps) {
   const speech = useSpeech();
   const { t } = speech;
   const layout = useShellLayout();
@@ -186,6 +187,7 @@ export function NextPage({ now, reading, lost, moved, acts, control, list }: Pag
   });
   const head = (
     <PageHead
+      event={event}
       title={t('service.next.title')}
       line={!read ? null : floor.yours.length > 0 ? who : (floor.yourName ?? '')}
       now={now}

@@ -5,10 +5,12 @@ import {
   LONG,
   MAIN,
   SADE,
+  SUNDAY,
   WATER,
   at,
   plateOf,
   request,
+  sunday,
   tableKey,
   tonight,
 } from './nextEvening.ts';
@@ -52,6 +54,8 @@ export type World =
 export type Reading = 'read' | 'opening' | 'failed' | 'noAccess';
 
 export interface Start {
+  /** Said over the title, where this is not the only event in reach. */
+  event: string | null;
   now: Now;
   reading: Reading;
   /** Somebody else has the tray: said once, until the next step. */
@@ -362,8 +366,17 @@ export const stateKeyOf = (value: string | undefined): StateKey =>
 export function startOf(key: StateKey): Start {
   const start: Partial<Start> & { now: Now } = STATES[key]();
 
-  return { reading: 'read', lost: null, moved: null, turns: [], ...start };
+  return { event: null, reading: 'read', lost: null, moved: null, turns: [], ...start };
 }
+
+export const onSunday = (): Start => ({
+  event: SUNDAY,
+  now: evening('19:46', sunday()),
+  reading: 'read',
+  lost: null,
+  moved: null,
+  turns: [],
+});
 
 /** What the control offers once a state's own turns are done: what the floor could do to the screen as it is. */
 export function turnAfter({ now, reading }: { now: Now; reading: Reading }): World | null {

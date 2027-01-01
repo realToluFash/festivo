@@ -1,17 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { BackHandler, StyleSheet, View } from 'react-native';
 
 import { moveThenSay, readOut } from '../../components/ReadOut.tsx';
 import { moveFocusBack } from '../../components/screenReaderFocus.ts';
 import { useShellLayout } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { goBack } from '../DemoScreen.tsx';
 import { Words } from '../overviewStages/StageMarks.tsx';
 import { StageToast } from '../overviewStages/StageToast.tsx';
 import { Pressable } from '../pressedRow.tsx';
 import { useCoverStatusBar } from '../Welcome.tsx';
 import { SpeechProvider, useSpeech } from '../writeToGuests/WriteSpeech.tsx';
 import type { Language } from '../writeToGuests/writeWords.ts';
+import { type EventPage, eventPage } from './eventPage.ts';
 import { Landing } from './NextKit.tsx';
 import type { ListHandle } from './NextList.tsx';
 import { NextPage } from './NextPage.tsx';
@@ -51,7 +51,7 @@ import {
   viewNow,
   writeReason,
 } from './nextNow.ts';
-import { type StateKey, type World, startOf, turnAfter, turned } from './nextStates.ts';
+import { type Start, type StateKey, type World, startOf, turnAfter, turned } from './nextStates.ts';
 import { places } from './places.ts';
 import { pausedWords } from './TrayCard.tsx';
 
@@ -69,9 +69,11 @@ const CONTROL: Record<World, string> = {
 
 /** The waiter's Next on a sample evening, with the kitchen, the floor lead, the connection and the server standing in. */
 export function ServiceNextDemo({ state, language }: { state: StateKey; language: Language }) {
+  const [page] = useState(() => eventPage(startOf(state)));
+
   return (
     <SpeechProvider language={language}>
-      <Waiter state={state} />
+      <Waiter page={page} />
     </SpeechProvider>
   );
 }
@@ -83,21 +85,20 @@ interface Heard {
   top: boolean;
 }
 
-function Waiter({ state }: { state: StateKey }) {
+const ARRIVES: Heard = { words: null, lands: 'title', top: false };
+
+export function Waiter({ page }: { page: EventPage<Start> }) {
   useCoverStatusBar('dark', false);
   const speech = useSpeech();
   const layout = useShellLayout();
   const phone = layout === 'phone';
-  const [run, setRun] = useState(() => startOf(state));
+  const { clock } = page;
+  const [run, setRun] = useState(() => ({ ...page.run, now: passes(page.run.now, clock()) }));
+  useLayoutEffect(() => page.keep(run), [page, run]);
   const [told, setTold] = useState<string | null>(null);
-  const [heard, setHeard] = useState<Heard | null>(null);
+  const [heard, setHeard] = useState<Heard | null>(page.arrives ? ARRIVES : null);
   const [place] = useState(places);
   const list = useRef<ListHandle>(null);
-  const [clock] = useState(() => {
-    const [began, from] = [Date.now(), Date.parse(run.now.at)];
-
-    return () => new Date(from + Date.now() - began).toISOString();
-  });
   const { now, reading } = run;
 
   // The minute on the page, and the end of the two minutes a step can be taken back in.
@@ -137,7 +138,7 @@ function Waiter({ state }: { state: StateKey }) {
     });
   };
   const acts: NextActs = {
-    back: goBack,
+    back: page.leave,
     elsewhere: (what) => setTold(`${what} is not part of this demo.`),
     retry: () => {
       setRun({ ...run, reading: 'read' });
@@ -241,6 +242,7 @@ function Waiter({ state }: { state: StateKey }) {
       <View style={styles.whole}>
         <NextPage
           {...{ now, reading, acts, list }}
+          event={run.event}
           lost={run.lost}
           moved={run.moved}
           control={

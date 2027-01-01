@@ -1,17 +1,17 @@
 import { type QueueMove, queueFocusAfter } from '@soirely/domain';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { BackHandler, StyleSheet, View } from 'react-native';
 
 import { moveThenSay, readOut } from '../../components/ReadOut.tsx';
 import { moveFocusBack, screenReaderHolds } from '../../components/screenReaderFocus.ts';
 import { useShellLayout } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { goBack } from '../DemoScreen.tsx';
 import type { HeldHandle } from '../kitchenStation/HeldList.tsx';
 import { hiddenBehind } from '../layerHooks.ts';
 import { Words } from '../overviewStages/StageMarks.tsx';
 import { StageToast } from '../overviewStages/StageToast.tsx';
 import { Pressable } from '../pressedRow.tsx';
+import { type EventPage, eventPage } from '../serviceNext/eventPage.ts';
 import { Landing } from '../serviceNext/NextKit.tsx';
 import type { ListHandle } from '../serviceNext/NextList.tsx';
 import { hourOf } from '../serviceNext/nextWords.ts';
@@ -56,7 +56,7 @@ import {
 } from './leadNow.ts';
 import { LeadPage, type Reads } from './LeadPage.tsx';
 import type { LeadActs } from './leadScreen.ts';
-import { type StateKey, startOf, turnAfter } from './leadStates.ts';
+import { type Start, type StateKey, startOf, turnAfter } from './leadStates.ts';
 import { dishWord } from './leadWords.ts';
 import {
   boardOf,
@@ -72,27 +72,16 @@ import {
 /** How long the stand-in for the server takes to answer, and to be read. */
 const ANSWERS_MS = 1100;
 const READS_MS = 1400;
-const EVENT = 'Adaeze & Tunde’s wedding';
 
 /** The floor lead's service on a sample evening, with the team, the kitchen, the connection and the server standing in. */
 export function ServiceLeadDemo({ state, language }: { state: StateKey; language: Language }) {
+  const [page] = useState(() => eventPage(startOf(state)));
+
   return (
     <SpeechProvider language={language}>
-      <FloorLead state={state} />
+      <FloorLead page={page} />
     </SpeechProvider>
   );
-}
-
-/** The evening's own time, which goes on by itself and can be moved on. */
-function clockFrom(at: string) {
-  let behind = Date.now() - Date.parse(at);
-
-  return {
-    clock: () => new Date(Date.now() - behind).toISOString(),
-    skipTo: (then: string) => {
-      behind = Math.min(behind, Date.now() - Date.parse(then));
-    },
-  };
 }
 
 interface Heard {
@@ -119,21 +108,24 @@ const nameOfOpen = (open: Open | null) =>
     ? ''
     : [open.kind, open.kind === 'runOut' ? JSON.stringify(open.over) : ''].join('.');
 
-function FloorLead({ state }: { state: StateKey }) {
+export function FloorLead({ page }: { page: EventPage<Start> }) {
   useCoverStatusBar('dark', false);
   const speech = useSpeech();
   const { t } = speech;
   const layout = useShellLayout();
   const phone = layout === 'phone';
-  const [start] = useState(() => startOf(state));
+  const { clock, skipTo } = page;
+  const [start] = useState(() => ({ ...page.run, now: passes(page.run.now, clock()) }));
   const [run, setRun] = useState(start);
+  useLayoutEffect(() => page.keep({ ...run, startAt: null }), [page, run]);
   const [told, setTold] = useState<string | null>(null);
-  const [heard, setHeard] = useState<Heard>(nothing);
+  const [heard, setHeard] = useState<Heard>(
+    page.arrives ? { words: null, lands: ['title'] } : nothing,
+  );
   const [place] = useState(places);
   const list = useRef<ListHandle>(null);
   const parts = useRef<HeldHandle>(null);
   const opener = useRef<string>('title');
-  const [{ clock, skipTo }] = useState(() => clockFrom(start.now.at));
   const { now, reading } = run;
   const change = useCallback(
     (next: (now: Now) => Now) => setRun((was) => ({ ...was, now: next(was.now) })),
@@ -196,7 +188,7 @@ function FloorLead({ state }: { state: StateKey }) {
     going: goingOf(world, asOf),
     floor: floorOf(world, asOf),
     board: boardOf(world),
-    event: EVENT,
+    event: world.event,
     manage: world.manage,
   };
   const panel = panelOf(world);
@@ -228,7 +220,7 @@ function FloorLead({ state }: { state: StateKey }) {
   const elsewhere = (what: string) => setTold(`${what} is not part of this demo.`);
 
   const acts: LeadActs = {
-    back: goBack,
+    back: page.leave,
     retry: () => {
       setRun((was) => ({ ...was, reading: 'read' }));
       say(null, 'title');

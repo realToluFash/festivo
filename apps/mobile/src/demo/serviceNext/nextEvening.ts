@@ -16,6 +16,10 @@ export const at = (clock: string) => `2026-11-05T${clock}${clock.length === 5 ? 
 /** When the plantain the whole table waits for is done. */
 export const PLANTAIN_BY = at('20:26');
 
+export const WEDDING = 'Adaeze & Tunde’s wedding';
+/** Another event in the same rooms, which has a Table 9 too. */
+export const SUNDAY = 'Zainab & Femi’s wedding';
+
 export const CHIDI = { id: 'chidi', name: 'Chidi Okeke' } as const;
 export const IFEOMA = { id: 'ifeoma', name: 'Ifeoma Nduka' } as const;
 export const SADE = { id: 'sade', name: 'Sade Bankole' } as const;
@@ -31,6 +35,10 @@ const DISHES = {
   plantain: 'Fried plantain',
   suya: 'Suya wrap',
   curry: 'Coconut curry',
+  egusi: 'Egusi',
+  yam: 'Pounded yam',
+  fish: 'Grilled fish',
+  chips: 'Yam chips',
 } as const;
 export type Dish = keyof typeof DISHES;
 export const DISH = DISHES as Readonly<Record<string, string>>;
@@ -268,6 +276,40 @@ export function tonight({
     platesPerTrip: 3,
     requests: [...requests],
     manage: false,
+  };
+}
+
+const SUNDAY_NINE: readonly Seated[] = [
+  { id: 'ngozi', seat: 1, name: 'Ngozi Bello', dishes: ['egusi', 'yam'] },
+  { id: 'dapo', seat: 2, name: 'Dapo Bello', dishes: ['fish', 'chips'], allergens: ['peanuts'] },
+];
+const AT_THE_PASS: readonly Dish[] = ['yam', 'chips'];
+
+/** Sunday's floor as the waiter first sees it: one table fired, and nothing on a tray. */
+export function sunday(): FloorRead {
+  const floor = tonight({ nine: SUNDAY_NINE, asks: false, requests: [] });
+  const items = (['egusi', 'yam', 'fish', 'chips'] as const).map((key) => {
+    const { id, name } = AT_THE_PASS.includes(key) ? PASS : HOT;
+
+    return {
+      key,
+      name: DISHES[key],
+      state: 'ready' as const,
+      readyIn: null,
+      station: { id, name },
+    };
+  });
+
+  return {
+    ...floor,
+    event: 'evt-sun-8',
+    courses: floor.courses.map((course) => ({
+      ...course,
+      items,
+      tables: course.tables
+        .filter(({ guests }) => guests.length > 0)
+        .map((one) => ({ ...one, firedAt: at('19:40') })),
+    })),
   };
 }
 

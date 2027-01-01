@@ -18,6 +18,7 @@ import type { NextActs } from './nextActs.ts';
 import { gets } from './nextGets.ts';
 import { type Now, keptOnRunOut } from './nextNow.ts';
 import { hourOf, seatOf, spoken, storyWords } from './nextWords.ts';
+import { usePress } from './PressZone.tsx';
 
 /** The words of the page's own bar grow this many times at most, so that it leaves the page its room. */
 export const BAR_MOST = 1.35;
@@ -41,11 +42,12 @@ export function TopLine({
   testID?: string;
 }) {
   const upright = useShellLayout() === 'portrait';
+  const press = usePress();
 
   return (
     <View style={[styles.top, { paddingHorizontal: gutter ?? (upright ? 24 : 20) }]}>
       <Pressable
-        onPress={onBack}
+        onPress={() => press(onBack)}
         style={({ pressed }) => [styles.back, pressed && styles.pressed]}
         accessibilityRole="button"
         accessibilityLabel={back}
@@ -97,6 +99,7 @@ export function FreshLine({
 }
 
 export function PageHead({
+  event = null,
   title,
   line,
   now,
@@ -105,6 +108,7 @@ export function PageHead({
   end,
   titleRef,
 }: {
+  event?: string | null;
   title: string;
   line: string | null;
   now: Now;
@@ -115,6 +119,11 @@ export function PageHead({
 }) {
   return (
     <View style={styles.head}>
+      {event != null && (
+        <Words size={13} weight="semibold" ink={INK2} accessible>
+          {event}
+        </Words>
+      )}
       <View style={styles.titleLine}>
         <View style={styles.grow}>
           <Wording

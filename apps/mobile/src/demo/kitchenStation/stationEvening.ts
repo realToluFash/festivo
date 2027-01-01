@@ -40,6 +40,10 @@ const MENU = {
   },
   rolls: { name: 'Bread rolls', course: MAIN, station: PASS },
   puff: { name: 'Puff-puff', course: MAIN, station: PASTRY },
+  egusi: { name: 'Egusi', course: MAIN, station: HOT },
+  fish: { name: 'Grilled fish', course: MAIN, station: HOT },
+  yam: { name: 'Pounded yam', course: MAIN, station: PASS },
+  chips: { name: 'Yam chips', course: MAIN, station: PASS },
 } as const;
 export type Dish = keyof typeof MENU;
 const DISHES = Object.keys(MENU) as Dish[];
@@ -179,10 +183,16 @@ export interface Tonight {
   laid: readonly Laid[];
   dishes?: Partial<Record<Dish, DishNow>>;
   menu?: readonly Dish[];
+  fired?: string;
 }
 
 /** Every course fired so far, in the menu's order, as the station reads them. */
-export function kitchen({ laid, dishes = {}, menu = USUAL }: Tonight): ServiceRead[] {
+export function kitchen({
+  laid,
+  dishes = {},
+  menu = USUAL,
+  fired = FIRED,
+}: Tonight): ServiceRead[] {
   const now: Partial<Record<Dish, DishNow>> = { plantain: PLANTAIN, suya: SUYA, ...dishes };
   const state = (key: Dish) => now[key]?.state ?? 'ready';
   const used = new Set(laid.flatMap(({ guests }) => guests.flatMap((one) => one.dishes)));
@@ -229,7 +239,7 @@ export function kitchen({ laid, dishes = {}, menu = USUAL }: Tonight): ServiceRe
         kind: 'table',
         name: one.nameless === true ? null : `Table ${one.number}`,
         seats: one.nameless === true ? one.guests.map(({ seat }) => String(seat)) : [],
-        firedAt: FIRED,
+        firedAt: fired,
         guests: one.guests.map((seated) => guestOf(one, seated, state)),
         plates: [],
       })),
@@ -357,6 +367,30 @@ export const NOT_STARTED: readonly Laid[] = [
 ];
 export const ONE_CURRY = noTray(18, 'curry', 1);
 
+/** Sunday's Hot kitchen, two minutes after the waiter started Table 9's tray. */
+export const SUNDAY_EVENING: Tonight = {
+  laid: [
+    {
+      number: 9,
+      guests: [
+        { seat: 1, variant: 'Beef', dishes: ['egusi', 'yam'], marks: { yam: ['on', '19:48'] } },
+        {
+          seat: 2,
+          variant: 'Fish',
+          dishes: ['fish', 'chips'],
+          marks: { chips: ['on', '19:48'] },
+          allergens: ['peanuts'],
+        },
+      ],
+      tray: { waiter: CHIDI, started: '19:48' },
+    },
+    noTray(10, 'egusi', 4),
+    noTray(11, 'fish', 3),
+  ],
+  menu: ['egusi', 'fish', 'yam', 'chips'],
+  fired: at('19:40'),
+};
+
 export const HOT_EVENING: Tonight = { laid: [TWO, TEN, FIVE, WAITING, ...NOT_STARTED] };
 
 export const AT = { pass: PASS.id, hot: HOT.id, pastry: PASTRY.id } as const;
@@ -366,11 +400,11 @@ const PEOPLE: Readonly<Record<string, string | null>> = {
   [PASTRY.id]: null,
 };
 
-export function stationsFor(you: string): KitchenStationsRead {
+export function stationsFor({ you, event }: { you: string; event: string }): KitchenStationsRead {
   const yours = WALK.filter(({ id }) => PEOPLE[id] === you).map(({ id }) => id);
 
   return {
-    event: 'Adaeze & Tunde’s wedding',
+    event,
     you,
     yours: yours[0] ?? null,
     allYours: [...yours],
