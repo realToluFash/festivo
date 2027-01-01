@@ -40,13 +40,14 @@ const { useFocusedFieldInSight } = await import('../../components/focusedFieldIn
 
 const field = { current: null };
 let ticked: string[] = [];
+let leaving: ((() => void) | void)[] = [];
 
 function render(): (code: string) => void {
   hook.at = 0;
   const tick = hooked<string>(ticked.includes('other'), field, (code) => {
     ticked = ticked.includes(code) ? ticked.filter((each) => each !== code) : [...ticked, code];
   });
-  hook.due.splice(0).forEach((run) => run());
+  leaving.push(...hook.due.splice(0).map((run) => run()));
   return tick;
 }
 
@@ -100,6 +101,7 @@ describe('the form’s scroll as Other is ticked with another field focused (D19
     unmount = hook.due.splice(0).map((run) => run());
     Object.assign(hook, { slots: [], at: 0 });
     ticked = [];
+    leaving = [];
     fieldFocused(diet);
     answers.on = 0;
     brought.mockClear();
@@ -138,6 +140,14 @@ describe('the form’s scroll as Other is ticked with another field focused (D19
     tap('other');
     tap('other');
     tap('other');
+    expect(answers.on).toBe(0);
+  });
+
+  it('is let go at once as the form is left', () => {
+    tap('other');
+    expect(answers.on).toBe(1);
+
+    leaving.forEach((leave) => leave?.());
     expect(answers.on).toBe(0);
   });
 

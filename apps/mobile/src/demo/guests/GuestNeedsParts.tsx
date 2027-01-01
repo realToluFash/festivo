@@ -9,7 +9,6 @@ import {
 } from 'react-native';
 
 import { Field, FieldError, TextField } from '../../components/Field.tsx';
-import { focusedField, fieldReshaped } from '../../components/focusedField.ts';
 import { Glyph } from '../../components/Glyph.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { useShell } from '../../components/settingsShell.ts';
@@ -46,6 +45,7 @@ import {
 } from './GuestNeeds.ts';
 import { type GroupNeedsStart, shownProblem } from './GuestNeedsStart.ts';
 import { W } from './GuestsWords.ts';
+import { useFollowTyping } from './useFollowTyping.ts';
 import { useOtherCursor } from './useOtherCursor.ts';
 
 const hidden = { accessibilityElementsHidden: true, importantForAccessibility: 'no' } as const;
@@ -358,13 +358,14 @@ export function NeedsSection({
   const wide = useShell().layout === 'landscape';
   const head = needsHeadLine(needs);
   const recorded = needsChips(needs).length > 0;
-  const groupsTop = useRef<number | null>(null);
-  // At large text the count above rewraps on the first letter and moves the field typed in, whose own onLayout never says so.
-  const followMoved = (top: number) => {
-    const moved = groupsTop.current != null && groupsTop.current !== top;
-    groupsTop.current = top;
-    const typing = Object.values(refs ?? {}).some((field) => field.current?.isFocused());
-    if (moved && typing) fieldReshaped(focusedField());
+  const follow = useFollowTyping();
+  const typeIn = (next: Needs) => {
+    follow.typed();
+    onChange(next);
+  };
+  const tick = (next: Needs) => {
+    follow.ticked();
+    onChange(next);
   };
 
   return (
@@ -400,7 +401,10 @@ export function NeedsSection({
           </Text>
         ))}
       {open && (
-        <View style={styles.groups} onLayout={(event) => followMoved(event.nativeEvent.layout.y)}>
+        <View
+          style={styles.groups}
+          onLayout={(event) => follow.laidOut(event.nativeEvent.layout.y)}
+        >
           <NeedsGroup
             title={NW.allergies}
             hint={NW.allergiesHint}
@@ -409,12 +413,12 @@ export function NeedsSection({
             nameOf={NW.allergen}
             ticked={needs.allergies}
             onTick={(code: Allergen) =>
-              onChange({ ...needs, allergies: toggled(needs.allergies, code) })
+              tick({ ...needs, allergies: toggled(needs.allergies, code) })
             }
             other={{
               label: NW.whichAllergy,
               value: needs.otherAllergy,
-              onChange: (otherAllergy) => onChange({ ...needs, otherAllergy }),
+              onChange: (otherAllergy) => typeIn({ ...needs, otherAllergy }),
               error: lines.otherAllergy ?? null,
             }}
             otherRef={refs?.otherAllergy}
@@ -427,11 +431,11 @@ export function NeedsSection({
             codes={DIETS}
             nameOf={NW.dietName}
             ticked={needs.diet}
-            onTick={(code: Diet) => onChange({ ...needs, diet: toggled(needs.diet, code) })}
+            onTick={(code: Diet) => tick({ ...needs, diet: toggled(needs.diet, code) })}
             other={{
               label: NW.whichDiet,
               value: needs.otherDiet,
-              onChange: (otherDiet) => onChange({ ...needs, otherDiet }),
+              onChange: (otherDiet) => typeIn({ ...needs, otherDiet }),
               error: lines.otherDiet ?? null,
             }}
             otherRef={refs?.otherDiet}
@@ -444,11 +448,11 @@ export function NeedsSection({
             codes={ACCESS}
             nameOf={NW.accessName}
             ticked={needs.access}
-            onTick={(code: Access) => onChange({ ...needs, access: toggled(needs.access, code) })}
+            onTick={(code: Access) => tick({ ...needs, access: toggled(needs.access, code) })}
             other={{
               label: NW.whatElse,
               value: needs.otherAccess,
-              onChange: (otherAccess) => onChange({ ...needs, otherAccess }),
+              onChange: (otherAccess) => typeIn({ ...needs, otherAccess }),
               error: lines.otherAccess ?? null,
             }}
             otherRef={refs?.otherAccess}
@@ -468,7 +472,7 @@ export function NeedsSection({
                 wrong={lines.note != null}
                 multiline
                 style={styles.note}
-                onChangeText={(note) => onChange({ ...needs, note })}
+                onChangeText={(note) => typeIn({ ...needs, note })}
                 accessibilityLabel={NW.privateNote}
                 aria-invalid={lines.note != null}
                 testID={`${testID}.note`}
