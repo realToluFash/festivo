@@ -2,7 +2,7 @@ import { type CalendarMonth, monthOfDay, shiftMonth } from '@soirely/domain';
 import { useRef, useState } from 'react';
 import type { GestureResponderEvent } from 'react-native';
 
-import { type Point, type Size, movedBy, weeksIn } from './datePickerRules.ts';
+import { type Point, type Size, movedBy, weeksIn } from '../../kit/datePicker.ts';
 
 /** The month iOS’s calendar shows, followed by what is chosen and pressed in it: iOS does not say which it is. */
 export function useMonthInView(opensOn: string, locale: string, calendar: Size) {

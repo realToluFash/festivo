@@ -132,6 +132,11 @@ export const TODAY_HOME_BOARDS: readonly TodayHomeBoard[] = [
     'The other event ends with the page open',
     'Its row over Now goes 20 seconds in, and it leaves Your events',
   ),
+  board(
+    'leadEnding',
+    'The event in Now ends with the page open',
+    'The other takes its place 20 seconds in, and the row over Now goes',
+  ),
   board('nextTomorrow', 'What is next is after midnight', 'Its hour is given with its day'),
   inLanguage('late', 'es', 'Running late, in Spanish'),
   inLanguage('late', 'fr', 'Running late, in French'),

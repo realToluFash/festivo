@@ -40,7 +40,7 @@ import { FieldBox, KitMark, Notice } from '../coverEditor/CoverEditorKit.tsx';
 import { FieldHint } from '../FieldHint.tsx';
 import { onEarlierDay } from '../guestList/guestListRules.ts';
 import { HeardAsOne } from '../../components/HeardAsOne.tsx';
-import { Measured } from '../Measured.tsx';
+import { Measured } from '../../components/Measured.tsx';
 import {
   AtFirstLine,
   PillWords,
@@ -86,7 +86,6 @@ import {
   laterTime,
   plannedLines,
   toLine,
-  toOne,
   unbroken,
 } from './writeLines.ts';
 import {
@@ -670,7 +669,7 @@ function ToOne({
         <LinkButton
           ref={changeRef}
           label={t('eventMessages.change')}
-          spoken={`${toOne(t, name)}, ${t('eventMessages.change')}`}
+          spoken={story(t, 'changeOne', { name })}
           onPress={onPress}
           onFocus={onFocus}
           testID="demo.write.to.change"

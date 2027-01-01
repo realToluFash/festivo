@@ -55,7 +55,7 @@ import {
 import { WholeCoverPreview } from './HostCardEdit.tsx';
 import { ORGANISATION, TYPE_WORDS, ZONES, currencyRows } from './EventsSample.ts';
 import { currencyShown, zoneCityOf } from './readableLabels.ts';
-import { dateTitle } from '../datePicker/dateTitle.ts';
+import { dateTitle } from '../../kit/dateTitle.ts';
 import { type Picking, PickerLayer, pick, rememberOpener } from '../datePicker/MomentPick.tsx';
 import { ZoneChoices } from '../zoneRow/ZoneLists.tsx';
 import { heldZoneName, ZONE_LISTS } from '../zoneRow/zoneRows.ts';

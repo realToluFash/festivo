@@ -843,7 +843,7 @@ describe('From contacts and the plan limit (sc-7579, sc-3930)', () => {
     const plan = planRoom(PLAN_SAMPLES.pasted.listed, rows.length + places);
     expect(plan).toEqual({ after: 104, room: -4, over: true });
     expect(liftLine('people', lifterOf('people', 'free', plan?.after ?? 0))).toBe(
-      'Solo has no limit on people per event.',
+      'Solo allows 10,000 people per event.',
     );
   });
 

@@ -560,6 +560,9 @@ class Queue(unittest.TestCase):
     def test_each_state_wakes_its_roles(self):
         for state, woken in (("Backlog", ["bm", "pm"]), ("To Do", ["pm"]),
                              ("Needs Design", ["ux"]), ("Failed Code Review", ["dev2"]),
+                             ("Design Review", ["uxr"]), ("Design Failed", ["ux"]),
+                             ("Design Passed", ["ux"]), ("Demo Review", ["uxr"]),
+                             ("Demo Failed", ["ux"]), ("Demo Passed", []),
                              ("Failed QA", ["dev2"]), ("In Progress", ["dev2"])):
             items = work.queue_items([story(state=state, labels=["dev2"])])
             self.assertEqual(sorted(r for i in items for r in i["roles"]), woken, state)
@@ -1463,7 +1466,7 @@ class DemoOnlyStories(unittest.TestCase):
         items = self.pm_items([failed], [before, after])
         self.assertEqual([(i["roles"], i["pr"]) for i in items], [(["pm"], 41)])
 
-    def test_in_needs_design_the_designer_is_told_to_hand_it_on(self):
+    def test_in_needs_design_the_designer_is_told_to_send_it_to_review(self):
         drawn = self.on("Needs Design", moved_at=self.FAILED)
         before = self.demo(merged_at="2026-10-18T09:00:00Z")
         self.assertEqual(self.pm_items([drawn], [before]), [])
@@ -1471,7 +1474,7 @@ class DemoOnlyStories(unittest.TestCase):
         self.assertEqual(self.pm_items([drawn], [after, self.demo(42, state="open")]), [])
         items = self.pm_items([drawn], [before, after])
         self.assertEqual([(i["roles"], i["pr"]) for i in items], [(["ux"], 41)])
-        self.assertTrue(items[0]["reason"].endswith("move it to Ready For Dev once the demo "
+        self.assertTrue(items[0]["reason"].endswith("send it to Demo Review once the demo "
                                                     "is whole"))
 
     def test_it_is_gone_from_ready_for_qa_on_and_once_archived(self):

@@ -114,6 +114,10 @@ const SAYS: Readonly<Record<StateKey, readonly [title: string, what: string]>> =
     'Channels, not allowed',
     'The API’s own sentence, where a failed save is said (not drawn)',
   ],
+  'not-allowed-and-not-saved': [
+    'Two reasons on one card',
+    'SMS may be tried again; WhatsApp, and both on Before you come, need permission (not drawn)',
+  ],
   'switch-event-state': [
     'A switch the event no longer allows',
     'The API’s own sentence, on the card (not drawn)',
