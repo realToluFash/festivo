@@ -244,7 +244,7 @@ export function ContactCard({
   onFrom,
   under,
   numberHelp,
-}: CardProps & { numberHelp?: string | undefined }) {
+}: CardProps & { numberHelp?: string }) {
   const { t } = useSpeech();
   const { draft, marked } = form;
   const language = useRef<ViewInstance>(null);
@@ -275,7 +275,7 @@ export function ContactCard({
         blockRef={marked.blocks.mobile}
         error={marked.lineOf('mobile')}
         typed={draft.number}
-        help={numberHelp}
+        help={numberHelp ?? null}
         under={under?.('mobile')}
       >
         <NumberFields
