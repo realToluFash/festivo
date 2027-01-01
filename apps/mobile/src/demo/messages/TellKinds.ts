@@ -85,7 +85,7 @@ export interface TellFigures {
   /** Null when only email goes: no cost line. */
   credits: number | null;
   balance: number;
-  /** sc-219127: the texts the date question makes a part longer, and what those parts cost, both already in `credits`. */
+  /** sc-219127: the texts the date question makes use more parts, and the extra credits for that, both already in `credits`. */
   longer?: { texts: number; credits: number };
 }
 

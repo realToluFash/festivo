@@ -351,10 +351,13 @@ describe('sc-4330: tell guests about a change', () => {
     expect(longerWords(sheet('tellAsked'))).toBeNull();
     expect(longerWords(sheet('tellAskedNoTexts'))).toBeNull();
     expect(longerWords(sheet('tellAskedOneLonger'))).toBe(
-      'The question makes 1 text one part longer. That costs 1 extra credit.',
+      'The date question makes 1 text use more parts. The total includes 1 extra credit for this.',
     );
     expect(longerWords(sheet('tellAskedLonger'))).toBe(
-      'The question makes 22 texts one part longer. That costs 22 extra credits.',
+      'The date question makes 22 texts use more parts. The total includes 22 extra credits for this.',
+    );
+    expect(`${say.longerTexts(1)} ${say.longerCredits(2)}`).toBe(
+      'The date question makes 1 text use more parts. The total includes 2 extra credits for this.',
     );
   });
 

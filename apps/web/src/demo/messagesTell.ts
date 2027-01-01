@@ -51,7 +51,7 @@ export interface Figures {
   balance: number;
   held?: number;
   quiet?: { count: number; time: string };
-  /** sc-219127: the texts the date question makes a part longer, and what those parts cost, both already in `credits`. */
+  /** sc-219127: the texts the date question makes use more parts, and the extra credits for that, both already in `credits`. */
   longer?: { texts: number; credits: number };
 }
 

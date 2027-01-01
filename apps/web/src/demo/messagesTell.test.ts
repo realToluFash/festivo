@@ -29,6 +29,7 @@ import {
   guestsAffected,
   heldWords,
   keepSent,
+  longerWords,
   mergeUntold,
   pageEvent,
   pressSend,
@@ -52,6 +53,22 @@ describe('Tell guests, every kind (sc-4330)', () => {
     ]);
     expect(sheet.hints).toContain('The email adds the new address, with Open in maps.');
     expect(titleOf(sheet.figures)).toBe('Tell 130 guests?');
+  });
+
+  it('counts the texts that use more parts apart from their extra credits (sc-219127)', () => {
+    const words = (texts: number, credits: number) =>
+      longerWords({ ...STANDARD, longer: { texts, credits } });
+
+    expect(longerWords(STANDARD)).toBeNull();
+    expect(words(1, 1)).toBe(
+      'The date question makes 1 text use more parts. The total includes 1 extra credit for this.',
+    );
+    expect(words(22, 22)).toBe(
+      'The date question makes 22 texts use more parts. The total includes 22 extra credits for this.',
+    );
+    expect(words(1, 2)).toBe(
+      'The date question makes 1 text use more parts. The total includes 2 extra credits for this.',
+    );
   });
 
   it('gives each kind its own who, figures and title', () => {

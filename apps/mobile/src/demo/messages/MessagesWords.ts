@@ -386,9 +386,9 @@ export const say = {
   textsHeld: (count: number, email: boolean) =>
     `${count === 1 ? '1 text' : `${count} texts`} will wait until you top up.${email ? ' Every email still goes.' : ''}`,
   longerTexts: (count: number) =>
-    `The question makes ${count === 1 ? '1 text' : `${count} texts`} one part longer.`,
+    `The date question makes ${count === 1 ? '1 text' : `${count} texts`} use more parts.`,
   longerCredits: (count: number) =>
-    `That costs ${count === 1 ? '1 extra credit' : `${count} extra credits`}.`,
+    `The total includes ${count === 1 ? '1 extra credit' : `${count} extra credits`} for this.`,
   startMoved: (now: string, was: string) => `The start time is now ${now} (was ${was}).`,
   dateMoved: (now: string, was: string) => `The date is now ${now} (was ${was}).`,
   datesMoved: (now: string, was: string) => `The dates are now ${now} (was ${was}).`,

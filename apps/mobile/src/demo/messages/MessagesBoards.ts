@@ -753,7 +753,7 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   ],
   tellAskedOneLonger: [
     'tell guests, new dates: 1 text longer',
-    'sc-219127: under the total, the question makes 1 text one part longer',
+    'sc-219127: under the total, the date question makes 1 text use more parts',
   ],
   tellAskedLonger: [
     'tell guests, new dates: 22 texts longer',
