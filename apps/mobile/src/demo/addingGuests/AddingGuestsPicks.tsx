@@ -188,8 +188,21 @@ const STAND_IN = [
   [false, 168],
 ] as const;
 
+const PICKER_NOTE = {
+  one: 'Drawn by Android 16 and earlier where access to contacts is refused. Soirely draws none of it. One person at a time, with no permission to ask for. Soirely sees only the person picked.',
+  many: 'Drawn by iOS, and by Android 17 and later. Soirely draws none of it. Many people at once, with no permission to ask for. Soirely sees only the people picked.',
+} as const;
+
 /** A grey place-holder for what iOS and Android draw themselves. Its words are the board's and are not Soirely's, so they stay in English. */
-export function PickerStandIn({ onCancel, onDone }: { onCancel: () => void; onDone: () => void }) {
+export function PickerStandIn({
+  gives,
+  onCancel,
+  onDone,
+}: {
+  gives: 'one' | 'many';
+  onCancel: () => void;
+  onDone: () => void;
+}) {
   const phone = useShellLayout() === 'phone';
   const heading = useArrival(false);
 
@@ -227,7 +240,14 @@ export function PickerStandIn({ onCancel, onDone }: { onCancel: () => void; onDo
         <View style={styles.standInSearch} />
         {STAND_IN.map(([on, width], at) => (
           <View key={at} style={styles.standInRow}>
-            <View style={[styles.standInDot, on && styles.standInDotOn]} />
+            {(gives === 'one' ? at === 0 : on) ? (
+              <View
+                style={[styles.standInDot, styles.standInDotOn]}
+                testID="demo.addingGuests.picker.picked"
+              />
+            ) : (
+              <View style={styles.standInDot} />
+            )}
             <View style={[styles.standInName, { width }]} />
           </View>
         ))}
@@ -236,8 +256,7 @@ export function PickerStandIn({ onCancel, onDone }: { onCancel: () => void; onDo
             The phone’s own picker
           </Words>
           <Words size={15} line={1.45} ink={tokens.colorInkSecondary}>
-            Drawn by iOS, and by Android 17 and later. Soirely draws none of it. Many people at
-            once, with no permission to ask for. Soirely sees only the people picked.
+            {PICKER_NOTE[gives]}
           </Words>
         </View>
       </View>
