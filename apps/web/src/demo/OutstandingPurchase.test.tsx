@@ -189,8 +189,11 @@ describe('an outstanding purchase (sc-223490)', () => {
     await opened('second-tab');
     press('It is confirmed');
     press('Change plan');
+    const body = compare().querySelector('.desk-dialog-body')!;
+    body.scrollTop = 900;
     pressIn(compare(), /^Buy Agency/);
     await focused('Compare plans');
+    expect(body.scrollTop).toBe(0);
 
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
     expect(compare().querySelector('.op-outcome-line')?.textContent).toBe(

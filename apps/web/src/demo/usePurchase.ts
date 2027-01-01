@@ -170,10 +170,9 @@ export function useLanding(
   });
 }
 
+/** The dialog's title is outside the part that scrolls, so the scroll is set there and not on what holds the focus. */
 function toTop(from: HTMLElement) {
-  const dialog = from.closest('.desk-dialog');
-  for (let one: HTMLElement | null = from; one != null; one = one.parentElement) {
-    one.scrollTop = 0;
-    if (one === dialog) return;
-  }
+  const dialog = from.closest<HTMLElement>('.desk-dialog');
+  for (const one of [dialog, dialog?.querySelector<HTMLElement>('.desk-dialog-body')])
+    if (one != null) one.scrollTop = 0;
 }
