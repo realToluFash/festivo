@@ -5,8 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { W } from '../whosHere/WhosHereModel.ts';
 import { WhosHereScreen } from './StageWhosHere.tsx';
-import { type StageState, WORDS } from './overviewStagesRules.ts';
-import { visitNow } from './overviewStagesVisit.ts';
+import { type StageState, WORDS, hrefOf } from './overviewStagesRules.ts';
+import { eventOf, visitNow } from './overviewStagesVisit.ts';
 
 const at = vi.hoisted(() => ({
   fontScale: 3.571,
@@ -16,6 +16,8 @@ const at = vi.hoisted(() => ({
   focusBack: [] as unknown[],
   said: [] as string[],
   scrolledTo: 0,
+  went: [] as string[],
+  stopped: [] as unknown[],
 }));
 
 type Laid = { nativeEvent: object };
@@ -30,7 +32,7 @@ interface Held extends HTMLElement {
 const FRAME = { top: 200, tall: 634 };
 
 vi.mock('expo-router', () => ({
-  router: { push: () => undefined, canGoBack: () => true },
+  router: { push: (href: string) => at.went.push(href), canGoBack: () => true },
   useFocusEffect: () => undefined,
 }));
 vi.mock('expo-device', () => ({
@@ -182,7 +184,13 @@ vi.mock('../../updateRequired.ts', () => ({ useModalOpen: (open: boolean) => ope
 vi.mock('../windowOfItsOwn.ts', () => ({
   useTitleTakesFocus: () => ({ read: undefined, hidden: false }),
 }));
-vi.mock('./StageDestination.tsx', () => ({ StageDestination: () => null }));
+vi.mock('./StageDestination.tsx', () => ({
+  StageDestination: ({ to, event }: { to: string; event?: string }) => {
+    at.stopped.push([to, event]);
+
+    return null;
+  },
+}));
 vi.mock('./StageToast.tsx', () => ({
   StageToast: ({ words }: { words: string }) => <output>{words}</output>,
 }));
@@ -219,6 +227,8 @@ beforeEach(() => {
     focusBack: [],
     said: [],
     scrolledTo: 0,
+    went: [],
+    stopped: [],
   });
   host = document.createElement('div');
   root = createRoot(host);
@@ -227,6 +237,27 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   vi.unstubAllGlobals();
+});
+
+it.each([
+  ['phone', 1, 'addStaff', 'addStaff'],
+  ['tabletLandscape', 1, 'search', 'staffSearch'],
+  ['tabletLandscape', 3.571, 'search', 'staffSearch'],
+] as const)(
+  'names its event to the page a stop opens, on %s at text size %s (EL-12)',
+  (kind, fontScale, button, to) => {
+    Object.assign(at, { kind, tablet: kind !== 'phone', fontScale });
+    open('day');
+    press(`demo.whosHere.${button}`);
+
+    expect(at.went).toEqual([hrefOf(to, null, eventOf('day'))]);
+  },
+);
+
+it('names its event where it has no roster to show', () => {
+  open('dayLarge');
+
+  expect(at.stopped).toContainEqual(['whosHere', eventOf('dayLarge')]);
 });
 
 describe('Who’s here on an iPad from the first accessibility size on (sc-190512)', () => {
