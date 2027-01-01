@@ -158,7 +158,7 @@ describe('room for Settings controls below the Offline band (sc-188919)', () => 
 
     expect(organisation).toMatch(/<FrameTop\b[^>]*\bholdTopControls\s*\/>/);
     expect(organisation).toMatch(
-      /<AppFrame\b[^>]*\banchorOfflineRows=\{anchorsUnderBand\(Platform\.OS, kind, true\)\}/,
+      /<AppFrame\b[^>]*\banchorOfflineRows=\{anchorsUnderBand\(kind, true\)\}/,
     );
   });
 
@@ -167,7 +167,7 @@ describe('room for Settings controls below the Offline band (sc-188919)', () => 
 
     expect(members).toMatch(/<ListAndPage\b[^>]*\bholdOfflineScroll="page"/);
     expect(members).toMatch(
-      /<AppFrame\b[^>]*\banchorOfflineRows=\{anchorsUnderBand\(\s*Platform\.OS,\s*kind,\s*page != null && \(landscape \|\| listBehind\),?\s*\)\}/,
+      /<AppFrame\b[^>]*\banchorOfflineRows=\{anchorsUnderBand\(\s*kind,\s*page != null && \(landscape \|\| listBehind\),?\s*\)\}/,
     );
     expect(readFileSync(join('src', 'components', 'ListAndPage.tsx'), 'utf8')).toMatch(
       /<FrameTop\b[^>]*\bholdTopControls=\{holdsPage && \(kind === 'phone' \|\| backInFrame\)\}\s*\/>/,
@@ -240,11 +240,11 @@ describe('room for Settings controls below the Offline band (sc-188919)', () => 
     },
   );
 
-  it('uses the shared Offline page anchor on opted-in iPhone pages and Android layouts', () => {
+  it('uses the shared Offline page anchor on opted-in pages', () => {
     const summaryPage = readFileSync(join(demoSettings, 'SummaryPage.tsx'), 'utf8');
 
     expect(summaryPage).toMatch(
-      /demoAnchorsUnderBand\(\s*Platform\.OS,\s*kindOf\(shell\.layout\),\s*anchorsBand,?\s*\)/,
+      /anchorsUnderBand\(\s*kindOf\(shell\.layout\),\s*anchorsBand,?\s*\)/,
     );
     expect(summaryPage).toContain(
       'useOfflinePageAnchor(anchored ? scrollInset.inset : undefined, scroll, landscape)',
