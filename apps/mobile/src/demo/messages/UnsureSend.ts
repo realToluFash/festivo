@@ -4,6 +4,7 @@ import fr from '../../i18n/locales/fr.json';
 import pt from '../../i18n/locales/pt.json';
 import { attemptChannels } from './attemptChannels.ts';
 import type { Draft } from './MessagesModel.ts';
+import { LEFT_AFTER_SLOW_CHECK, slowSettled } from './SlowCountdown.ts';
 import type { Language } from './Unconfirmed.ts';
 import { UNSURE_SCHEDULE_WORDS, type UnsureSchedule, scheduleLost } from './UnsureSchedule.ts';
 
@@ -231,7 +232,7 @@ export function afterReopen(draft: Draft): Draft {
 export function lookedUp(draft: Draft): Draft {
   return draft.unsure == null || looking(draft)
     ? draft
-    : { ...draft, unsure: { ...draft.unsure, lookIn: LOOK_SECONDS } };
+    : { ...draft, unsure: { ...draft.unsure, lookIn: draft.slow?.seconds ?? LOOK_SECONDS } };
 }
 
 export function accessGone(draft: Draft): boolean {
@@ -239,13 +240,22 @@ export function accessGone(draft: Draft): boolean {
 }
 
 /** A second of a Check status, then what it found of the original attempt; it never makes another. */
-export function lookTicked(draft: Draft, today: string): Draft {
+export function lookTicked(draft: Draft, today: string, sendingSeconds: number): Draft {
   const { unsure, ...rest } = draft;
   if (unsure?.lookIn == null || unsure.at != null) return draft;
   if (unsure.lookIn > 1) return { ...rest, unsure: { ...unsure, lookIn: unsure.lookIn - 1 } };
   const { without: _without, ...kept } = rest;
   const { lookIn: _lookIn, ...stopped } = unsure;
   const attempt: Draft = { ...kept, channels: attemptChannels(draft), cancelled: false };
+
+  if (draft.slow?.finds === 'unread')
+    return {
+      ...rest,
+      slow: undefined,
+      unsure: { ...stopped, finds: 'sent', tries: unsure.tries + 1 },
+    };
+  if (draft.slow != null)
+    return slowSettled(attempt, { seconds: LEFT_AFTER_SLOW_CHECK, sendingSeconds });
 
   switch (unsure.finds) {
     case 'countdown':

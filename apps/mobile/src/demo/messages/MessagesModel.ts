@@ -249,6 +249,14 @@ import {
   unsureLine,
   unsureSendDraft,
 } from './UnsureSend.ts';
+import {
+  SLOW_COUNTDOWN_STATES,
+  type Slow,
+  type SlowCountdownState,
+  isSlowCountdownState,
+  slowCountdownDraft,
+  slowSettled,
+} from './SlowCountdown.ts';
 import { attemptChannels } from './attemptChannels.ts';
 import {
   type ScheduleGoes,
@@ -406,6 +414,7 @@ export const MESSAGES_STATES = [
   ...FOLLOW_NOBODY_STATES,
   ...RECEIPT_STATES,
   ...UNSURE_SEND_STATES,
+  ...SLOW_COUNTDOWN_STATES,
   ...UNSURE_SCHEDULE_STATES,
   ...SOIRELY_STOP_STATES,
   'checkWaiting',
@@ -555,6 +564,8 @@ export interface Draft {
   /** sc-203546: Soirely's answer to the next Send is lost, and what a Check status then finds. */
   loses?: SendFinds | undefined;
   losesIn?: Language | undefined;
+  /** sc-224837: how long the demo holds the next Send or Check status, and what it then comes to. */
+  slow?: Slow | undefined;
   /** The language of a refusal Check status found; a refusal straight from Send is in English. */
   refusedIn?: Language | undefined;
   /** sc-203546: the app cannot tell whether Soirely accepted this Send; nothing sends it again until it can. */
@@ -1395,6 +1406,16 @@ function unsureSendStart(state: UnsureSendState): Messages {
   return opensReopened(state) ? reopenedApp(atCheck) : atCheck;
 }
 
+/** sc-224837: a New message at its check, or unconfirmed, its countdown slow to be confirmed. */
+function slowCountdownStart(state: SlowCountdownState): Messages {
+  return {
+    ...BASE,
+    open: { kind: 'draft' },
+    thread: NEW_THREAD,
+    draft: slowCountdownDraft(state, sampleDraft('check')),
+  };
+}
+
 /** sc-219202: a New message at its check, its Schedule's answer lost or its phone offline. */
 function unsureScheduleStart(state: UnsureScheduleState): Messages {
   const { draft, when, reopened } = unsureScheduleOpens(
@@ -1693,6 +1714,7 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
   if (isReceiptState(state)) return receiptStart(state);
   if (isUnsureSendState(state)) return unsureSendStart(state);
   if (isUnsureScheduleState(state)) return unsureScheduleStart(state);
+  if (isSlowCountdownState(state)) return slowCountdownStart(state);
   if (state === 'numbersNotLoaded')
     return reduce(
       { ...startOf('write', wide), changeRow: START_ROW, preview: OFFLINE_PREVIEW },
@@ -2275,7 +2297,7 @@ export function tickDraft(draft: Draft): Draft {
   if (looking(draft))
     return draft.unsure?.at != null
       ? scheduleLookTicked(draft, draft.unsure)
-      : lookTicked(draft, DAYS.today);
+      : lookTicked(draft, DAYS.today, SENDING_SECONDS);
   if (draft.unconfirmed != null) {
     if (!holding(draft)) return unconfirmedTicked(draft);
     const left = (draft.answerIn ?? 1) - 1;
@@ -2287,19 +2309,22 @@ export function tickDraft(draft: Draft): Draft {
     if (left > 0) return { ...draft, answerIn: left };
     if (scheduleWaits(draft)) return scheduleLost(draft);
     if (answering(draft) && draft.loses != null) return answerLost(answered(draft), draft.loses);
+    if (answering(draft) && draft.slow?.finds === 'unread')
+      return answerLost({ ...answered(draft), slow: undefined }, 'sent');
     const { without: _without, ...going } = answered(draft);
 
     return answering(draft)
-      ? {
-          ...going,
-          channels: attemptChannels(draft),
-          step: 'countdown',
-          seconds: COUNTDOWN_SECONDS,
-          cancelled: false,
-          at: null,
-          time: NOW,
-          ...(draft.cannotText == null ? {} : { cannotText: closedNow(draft.cannotText) }),
-        }
+      ? slowSettled(
+          {
+            ...going,
+            channels: attemptChannels(draft),
+            cancelled: false,
+            at: null,
+            time: NOW,
+            ...(draft.cannotText == null ? {} : { cannotText: closedNow(draft.cannotText) }),
+          },
+          { seconds: COUNTDOWN_SECONDS, sendingSeconds: SENDING_SECONDS },
+        )
       : { ...answered(draft), step: 'write', cancelled: true };
   }
   if (draft.step === 'countdown') {
@@ -2983,7 +3008,7 @@ export function reduce(m: Messages, action: Action): Messages {
           ? {
               ...draft,
               going: 'waiting',
-              answerIn: ANSWER_SECONDS,
+              answerIn: draft.slow?.seconds ?? ANSWER_SECONDS,
               chosen: undefined,
               without: action.without,
               notCancelled: undefined,

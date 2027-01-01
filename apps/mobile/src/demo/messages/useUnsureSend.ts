@@ -72,4 +72,23 @@ export function useUnsureSend({
     return onChange(before, now);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [unsure != null, looking, tries, message, shown]);
+
+  // sc-224837: a Send answered too late to cancel opens on its way or sent, with no countdown to have said so.
+  const waited = draft?.step === 'check' && draft.going === 'waiting' ? message : null;
+  const waitedFor = useRef(waited);
+  const onAnswered = useEffectEvent((before: string | null) => {
+    if (before == null || before !== message || !shown || draft == null) return undefined;
+    if (draft.step !== 'sending' && draft.step !== 'sent') return undefined;
+    const said = foundSaid(draft, locale);
+
+    return said == null
+      ? undefined
+      : sayThenMove(said, () => moveScreenReaderFocus(headRef.current));
+  });
+  useEffect(() => {
+    const before = waitedFor.current;
+    waitedFor.current = waited;
+
+    return onAnswered(before);
+  }, [waited]);
 }
