@@ -69,9 +69,10 @@ export function CardHead({
 }) {
   const side = useMarkSize(28);
   const mark = useMarkSize(15);
+  const under = useStacked() && end != null && end !== false;
 
-  return (
-    <View style={styles.head}>
+  const line = (
+    <View style={[styles.head, under && styles.headOver]}>
       <View style={[styles.tile, { width: side, height: side }, tileFill(colour)]}>
         <Mark name={glyph} size={mark} ink={tokens.colorInkOnDark} weight={2.2} />
       </View>
@@ -85,8 +86,17 @@ export function CardHead({
       >
         {title}
       </Words>
-      {end}
+      {!under && end}
     </View>
+  );
+
+  return under ? (
+    <View style={styles.headStacked}>
+      {line}
+      <View style={styles.headUnder}>{end}</View>
+    </View>
+  ) : (
+    line
   );
 }
 
@@ -174,9 +184,10 @@ export function FactTile({
   children: ReactNode;
 }) {
   const mark = useMarkSize(13);
+  const stacked = useStacked();
 
   return (
-    <View style={[styles.fact, across && styles.factAcross]}>
+    <View style={[styles.fact, stacked && styles.factStacked, across && styles.factAcross]}>
       <View style={styles.factLabel}>
         <Mark name={glyph} size={mark} ink={INK2} weight={2.4} />
         <Words size={12} weight="semibold" ink={INK2} style={styles.shrink}>
@@ -472,6 +483,9 @@ const styles = StyleSheet.create({
     gap: 8,
     marginBottom: 6,
   },
+  headStacked: { gap: 6, marginBottom: 6 },
+  headOver: { marginBottom: 0 },
+  headUnder: { flexDirection: 'row' },
   tile: { flexShrink: 0, alignItems: 'center', justifyContent: 'center', borderRadius: 9 },
   hair: { height: 1, backgroundColor: BOARD.colorHairline },
   flags: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
@@ -485,6 +499,7 @@ const styles = StyleSheet.create({
   cook: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 6 },
   facts: { flexDirection: 'row', alignItems: 'stretch', gap: 8 },
   factsStacked: { flexDirection: 'column' },
+  factStacked: { flexBasis: 'auto' },
   fact: {
     flexGrow: 1,
     flexShrink: 1,

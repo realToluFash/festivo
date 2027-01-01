@@ -305,10 +305,10 @@ function Place({
   now: Now;
   acts: LeadActs;
 }) {
-  const { t, i18n } = useSpeech();
+  const { t } = useSpeech();
   const stacked = useStacked();
   const name = place.name ?? '';
-  const line = placeLine(i18n.t, place);
+  const line = usePlaceLine(place);
   const tags = tagsOf(t, section, place);
   const next = tags.some(({ kind }) => kind === 'next');
   const bare = line === '' && tags.length === 0;
@@ -362,6 +362,13 @@ function Place({
       {beside && controls}
     </View>
   );
+}
+
+/** The app keeps each of a place's facts on one line, which larger text has no room for. */
+function usePlaceLine(place: QueuePlaceRead): string {
+  const line = placeLine(useSpeech().i18n.t, place);
+
+  return useStacked() ? line.replaceAll('\u00a0', ' ') : line;
 }
 
 /** As the app tags a place, with a tray's waiter by their whole name. */
@@ -515,7 +522,7 @@ function PickPlace({
   const press = usePress();
   const name = place.name ?? '';
   const at = picked.indexOf(place.key);
-  const line = placeLine(i18n.t, place);
+  const line = usePlaceLine(place);
 
   return (
     <Pressable
