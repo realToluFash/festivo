@@ -39,6 +39,7 @@ describe('the words of the form', () => {
           nth: 2,
           name: 'Ada',
           when: 'at 09:32',
+          field: 'Email',
           fields: ['Email'],
         }),
       ))
