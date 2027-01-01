@@ -2112,6 +2112,11 @@
   outline: none;
 }
 
+.mg :is(.mg-title, .am-heading):focus-visible {
+  border-radius: var(--radiusInset);
+  box-shadow: var(--deskRing);
+}
+
 .mg .mg-bubble[tabindex='-1']:focus-visible {
   outline: 2px solid var(--colorAccent);
   outline-offset: 2px;
