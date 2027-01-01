@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 
 import { Field, FieldError, TextField } from '../../components/Field.tsx';
+import { focusedField, fieldReshaped } from '../../components/focusedField.ts';
 import { Glyph } from '../../components/Glyph.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { useShell } from '../../components/settingsShell.ts';
@@ -357,6 +358,14 @@ export function NeedsSection({
   const wide = useShell().layout === 'landscape';
   const head = needsHeadLine(needs);
   const recorded = needsChips(needs).length > 0;
+  const groupsTop = useRef<number | null>(null);
+  // At large text the count above rewraps on the first letter and moves the field typed in, whose own onLayout never says so.
+  const followMoved = (top: number) => {
+    const moved = groupsTop.current != null && groupsTop.current !== top;
+    groupsTop.current = top;
+    const typing = Object.values(refs ?? {}).some((field) => field.current?.isFocused());
+    if (moved && typing) fieldReshaped(focusedField());
+  };
 
   return (
     <View style={styles.needs} testID={testID}>
@@ -391,7 +400,7 @@ export function NeedsSection({
           </Text>
         ))}
       {open && (
-        <View style={styles.groups}>
+        <View style={styles.groups} onLayout={(event) => followMoved(event.nativeEvent.layout.y)}>
           <NeedsGroup
             title={NW.allergies}
             hint={NW.allergiesHint}

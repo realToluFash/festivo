@@ -1,13 +1,29 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ViewInstance } from 'react-native';
 
 const focus = vi.hoisted(() => ({ count: 0 }));
 vi.mock('../../components/Field.tsx', () => ({ focusChecked: () => (focus.count += 1) }));
+
+const brought = vi.hoisted(() => vi.fn());
+const answers = vi.hoisted(() => ({ on: 0 }));
+vi.mock('../../components/Screen.tsx', () => ({ ScreenScroll: {} }));
+vi.mock('../../components/intoView.ts', () => ({ SETTLED_MS: 500, bringIntoView: brought }));
+vi.mock('../../components/keyboardWatch.ts', () => ({
+  keyboardTopNow: () => 600,
+  settledLift: () => ({ lift: () => {}, cancel: () => {} }),
+}));
+vi.mock('react-native', () => ({
+  Platform: { OS: 'ios' },
+  Keyboard: { addListener: () => ({ remove: () => {} }) },
+}));
 
 // Just enough of React for one hook: refs keep their slot, and an effect whose deps changed runs after the render.
 const hook = vi.hoisted(() => ({ slots: [] as unknown[], at: 0, due: [] as (() => void)[] }));
 vi.mock('react', () => {
   const slot = <T>(first: () => T): T => (hook.slots[hook.at++] ??= first()) as T;
   return {
+    useContext: () => ({ answering: (on: boolean) => (answers.on += on ? 1 : -1) }),
+    useCallback: <T>(callback: T) => callback,
     useRef: (value: unknown) => slot(() => ({ current: value })),
     useEffect: (effect: () => void, deps: unknown[]) => {
       const last = slot(() => ({ deps: undefined as unknown[] | undefined }));
@@ -19,6 +35,8 @@ vi.mock('react', () => {
 });
 
 const { useOtherCursor: hooked } = await import('./useOtherCursor.ts');
+const { fieldFocused, fieldReshaped } = await import('../../components/focusedField.ts');
+const { useFocusedFieldInSight } = await import('../../components/focusedFieldInSight.ts');
 
 const field = { current: null };
 let ticked: string[] = [];
@@ -66,5 +84,66 @@ describe('ticking Other puts the cursor in its box (sc-190502)', () => {
 
     tap('other');
     expect(focus.count).toBe(2);
+  });
+});
+
+describe('the form’s scroll as Other is ticked with another field focused (D190502-01)', () => {
+  const diet = { name: 'Which diet?' } as unknown as ViewInstance;
+  const allergy = { name: 'Which allergy?' } as unknown as ViewInstance;
+  let unmount: ((() => void) | void)[] = [];
+  const broughtFields = () => brought.mock.calls.map((call) => call[1]);
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    Object.assign(hook, { slots: [], at: 0, due: [] });
+    useFocusedFieldInSight({ current: null }, { current: 0 }, undefined, () => answers.on > 0);
+    unmount = hook.due.splice(0).map((run) => run());
+    Object.assign(hook, { slots: [], at: 0 });
+    ticked = [];
+    fieldFocused(diet);
+    answers.on = 0;
+    brought.mockClear();
+  });
+
+  afterEach(() => {
+    unmount.forEach((end) => end?.());
+    fieldFocused(null);
+    vi.useRealTimers();
+  });
+
+  it('goes to the new box, never after the old field its opening pushed down', () => {
+    tap('other');
+    fieldReshaped(diet);
+    expect(brought).not.toHaveBeenCalled();
+
+    fieldFocused(allergy);
+    expect(broughtFields()).toEqual([allergy]);
+  });
+
+  it('follows the focused field again once focus has landed', () => {
+    tap('other');
+    fieldFocused(allergy);
+    brought.mockClear();
+
+    fieldReshaped(allergy);
+    expect(broughtFields()).toEqual([allergy]);
+    expect(answers.on).toBe(0);
+  });
+
+  it('is let go when focus never lands, and by an untick', () => {
+    tap('other');
+    vi.advanceTimersByTime(500);
+    expect(answers.on).toBe(0);
+
+    tap('other');
+    tap('other');
+    tap('other');
+    expect(answers.on).toBe(0);
+  });
+
+  it('is not held by an ordinary option', () => {
+    tap('peanuts');
+    fieldReshaped(diet);
+    expect(broughtFields()).toEqual([diet]);
   });
 });
