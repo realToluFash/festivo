@@ -411,7 +411,11 @@ describe('an allergy recorded once the tray is here', () => {
 
 describe('the clock of every state', () => {
   const times = (reads: Now['server']) =>
-    JSON.stringify(reads).match(/\d{4}-\d\d-\d\dT[\d:.]+Z/g) ?? [];
+    JSON.stringify(reads).match(/\d{4}-\d\d-\d\dT[\d:]+\+00:00/g) ?? [];
+
+  it('can be read from what the demo is told', () => {
+    expect(times(readsOf(startOf('left-to-dish').now)).length).toBeGreaterThan(5);
+  });
 
   it.each(STATE_KEYS)('has nothing later than the read that holds it: %s', (key) => {
     const { now, turns } = startOf(key);

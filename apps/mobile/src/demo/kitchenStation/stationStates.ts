@@ -93,6 +93,10 @@ const hot = (more: Partial<Opening> = {}, evening: Tonight = HOT_EVENING) =>
 const pass = (evening: Tonight, clock: string) =>
   begun({ at: at(clock), you: TARIQ, stations: [AT.pass], server: kitchen(evening) });
 const PASS_EVENING: Tonight = { laid: [TWO_STARTS, TEN, WAITING, ...NOT_STARTED] };
+/** As the plantain stood before it was last marked. */
+const EARLIER: Tonight['dishes'] = {
+  plantain: { state: 'preparing', readyIn: 20, changed: '20:12', by: BISI },
+};
 const atPass = () => pass(PASS_EVENING, '20:21');
 const printedTwo = (now: Now): Now => ({
   ...now,
@@ -416,6 +420,7 @@ const STATES = {
       pass(
         {
           laid: [{ ...FOUR, tray: { waiter: SADE, started: '20:17' } }, WAITING, ...NOT_STARTED],
+          dishes: EARLIER,
         },
         '20:17',
       ),
@@ -431,7 +436,7 @@ const STATES = {
   'pass-empty': {
     title: 'The Pass, no tray here',
     what: 'Print tickets has nothing to print',
-    now: pass({ laid: [WAITING, ...NOT_STARTED] }, '20:16'),
+    now: pass({ laid: [WAITING, ...NOT_STARTED], dishes: EARLIER }, '20:16'),
   },
   'print-tickets': {
     title: 'Print tickets',
@@ -457,7 +462,7 @@ const STATES = {
   printing: {
     title: 'Printing, set to print new trays',
     what: 'The roll, and the printer it goes to',
-    now: printsNew(printedTwo(pass(PASS_EVENING, '20:19'))),
+    now: printsNew(printedTwo(atPass())),
     sheet: 'printing',
   },
   'printing-off': {
