@@ -340,11 +340,15 @@ describe('a dish at larger text, under the list’s edge', () => {
     const at = there('station.page');
     const name = there(`${card('plantain')}.name`);
     const seen = new Set<number>();
-    for (let y = 0; y < 2400; y += 9) {
+    scrollTo(at, 0);
+    rest();
+    const edge = topOf('station.page') + KEPT_GAP;
+    const reached = Math.floor(topOf(card('plantain')) - edge);
+    const gone = reached + there(card('plantain')).getBoundingClientRect().height;
+    for (let y = reached; y < gone; y += 9) {
       scrollTo(at, y);
       rest();
       const shown = ETAS.filter((id) => !hidden(id));
-      const edge = topOf('station.page') + KEPT_GAP;
       const foot =
         Math.max(edge, topOf(`${card('plantain')}.name`)) + name.getBoundingClientRect().height;
       if (topOf(card('plantain')) < edge)
