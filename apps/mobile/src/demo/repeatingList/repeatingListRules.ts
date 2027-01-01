@@ -4,7 +4,6 @@ export type ListKind = 'hosts' | 'companions';
 export type ListState = 'empty' | 'one' | 'many' | 'full';
 
 export const HOSTS_MOST = 6;
-export const COMPANIONS_MOST = 10;
 
 export const KINDS: readonly ListKind[] = ['hosts', 'companions'];
 export const STATES: readonly { key: ListState; label: string }[] = [
@@ -78,22 +77,14 @@ export function undone<T extends Keyed>(draft: ListDraft<T>): ListDraft<T> {
   };
 }
 
-const UNNAMED_REMOVED: Record<ListKind, string> = {
-  hosts: 'Host removed.',
-  companions: 'Companion removed.',
-};
-
-export const removedLine = (kind: ListKind, name: string): string =>
-  name.trim() === '' ? UNNAMED_REMOVED[kind] : `${name.trim()} removed.`;
-
-const HOST_REMOVED: Record<Exclude<Language, 'en'>, { named: string; blank: string }> = {
+const HOST_REMOVED: Record<Language, { named: string; blank: string }> = {
+  en: { named: '{{name}} removed.', blank: 'Host removed.' },
   es: { named: 'Se ha quitado a {{name}}.', blank: 'Se ha quitado un anfitrión.' },
   fr: { named: 'Vous avez retiré {{name}}.', blank: 'Vous avez retiré un hôte.' },
   pt: { named: 'Removeu {{name}}.', blank: 'Removeu um anfitrião.' },
 };
 
 export function hostRemovedLine(language: Language, name: string): string {
-  if (language === 'en') return removedLine('hosts', name);
   const { named, blank } = HOST_REMOVED[language];
 
   return name.trim() === '' ? blank : named.replace('{{name}}', () => name.trim());
@@ -181,6 +172,23 @@ export function shiftOf(at: number, from: number, target: number, span: number):
   return 0;
 }
 
+interface Resting {
+  top: number;
+  /** Where the field, the add row and Undo each end, in the page. */
+  feet: readonly [number, ...number[]];
+  offset: number;
+  room: number;
+  margin: number;
+}
+
+/** Where the page goes so a new field is over the keys with as much of what follows it as fits. Null where it may stay. */
+export function offsetForNew({ top, feet, offset, room, margin }: Resting): number | null {
+  const foot = feet.filter((one) => one - top + 2 * margin <= room).at(-1) ?? feet[0];
+  if (foot + margin > offset + room) return foot + margin - room;
+
+  return top - margin < offset ? Math.max(0, top - margin) : null;
+}
+
 export const SWIPE_REVEAL = 96;
 const SWIPE_FLICK = 0.4;
 
@@ -208,15 +216,7 @@ export interface Host extends Keyed {
   name: string;
 }
 
-export interface Companion extends Keyed {
-  name: string;
-  diet: readonly string[];
-  note: string;
-}
-
-export const DIETS: readonly string[] = ['Vegetarian', 'Vegan', 'Halal', 'Kosher', 'Gluten free'];
-
-/** Sample data only: an event's hosts, and a guest with the people they bring. */
+/** Sample data only. */
 export const SAMPLE = {
   eventName: 'Adaeze and Tunde’s wedding',
   hosts: [
@@ -227,24 +227,11 @@ export const SAMPLE = {
     'Mrs Yewande Balogun',
     'Mr Segun Balogun',
   ],
-  guest: 'Nadia Bello',
-  companions: [
-    { name: 'Kunle Bello', diet: ['Vegetarian'], note: '' },
-    { name: 'Zara Bello', diet: [], note: 'Brings her own high chair.' },
-    { name: '', diet: ['Halal'], note: '' },
-    { name: 'Amina Bello', diet: ['Halal'], note: '' },
-    { name: 'Sadiq Bello', diet: [], note: '' },
-    { name: 'Halima Bello', diet: ['Gluten free'], note: '' },
-    { name: 'Musa Bello', diet: [], note: '' },
-    { name: 'Tola Adeniyi', diet: ['Vegan'], note: '' },
-    { name: 'Femi Adeniyi', diet: [], note: '' },
-    { name: '', diet: [], note: '' },
-  ],
 } as const;
 
 const COUNT = { empty: 0, one: 1, many: 3 } as const;
 
-const countOf = (state: ListState, most: number): number =>
+export const countOf = (state: ListState, most: number): number =>
   state === 'full' ? most : COUNT[state];
 
 export function hostsOf(state: ListState): Host[] {
@@ -252,28 +239,3 @@ export function hostsOf(state: ListState): Host[] {
     .slice(0, countOf(state, HOSTS_MOST))
     .map((name, at) => ({ key: at + 1, name }));
 }
-
-export function companionsOf(state: ListState): Companion[] {
-  return SAMPLE.companions
-    .slice(0, countOf(state, COMPANIONS_MOST))
-    .map((one, at) => ({ key: at + 1, name: one.name, diet: [...one.diet], note: one.note }));
-}
-
-export function companionShown(companion: Companion, guest: string, blankNth: number): string {
-  const name = companion.name.trim();
-  if (name !== '') return name;
-
-  return blankNth > 1 ? `${guest}’s guest ${blankNth}` : `${guest}’s guest`;
-}
-
-export function blankNth(companions: readonly Companion[], at: number): number {
-  return companions.slice(0, at + 1).filter((one) => one.name.trim() === '').length;
-}
-
-export function needsLine(companion: Companion): string {
-  const parts = [...companion.diet, ...(companion.note.trim() === '' ? [] : ['Private note'])];
-
-  return parts.length === 0 ? 'None recorded' : parts.join(' · ');
-}
-
-export const placeWords = (at: number, count: number): string => `${at + 1} of ${count}`;

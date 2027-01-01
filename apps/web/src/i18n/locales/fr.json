@@ -4290,7 +4290,6 @@
     "shortLine_one": "Il faut {{needed}} pour proposer une disposition. Il vous reste {{count, number}} crédit. Vous pouvez encore poser des questions.",
     "shortLine_other": "Il faut {{needed}} pour proposer une disposition. Il vous reste {{count, number}} crédits. Vous pouvez encore poser des questions.",
     "shortLine_many": "Il faut {{needed}} pour proposer une disposition. Il vous reste {{count, number}} de crédits. Vous pouvez encore poser des questions.",
-    "out": "Crédits insuffisants",
     "outLine_one": "Le plan de salle n’a pas été lu. Il faut {{needed}} et il vous reste {{count, number}} crédit. Rien n’a été décompté.",
     "outLine_other": "Le plan de salle n’a pas été lu. Il faut {{needed}} et il vous reste {{count, number}} crédits. Rien n’a été décompté.",
     "outLine_many": "Le plan de salle n’a pas été lu. Il faut {{needed}} et il vous reste {{count, number}} de crédits. Rien n’a été décompté.",

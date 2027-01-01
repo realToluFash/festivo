@@ -4290,7 +4290,6 @@
     "shortLine_one": "A proposta requer {{needed}}. Tem {{count, number}} crédito disponível. Pode continuar a fazer perguntas.",
     "shortLine_other": "A proposta requer {{needed}}. Tem {{count, number}} créditos disponíveis. Pode continuar a fazer perguntas.",
     "shortLine_many": "A proposta requer {{needed}}. Tem {{count, number}} de créditos disponíveis. Pode continuar a fazer perguntas.",
-    "out": "Créditos insuficientes",
     "outLine_one": "A planta não foi lida. Para a ler, precisa de {{needed}}. Tem {{count, number}} crédito disponível. Nada foi debitado.",
     "outLine_other": "A planta não foi lida. Para a ler, precisa de {{needed}}. Tem {{count, number}} créditos disponíveis. Nada foi debitado.",
     "outLine_many": "A planta não foi lida. Para a ler, precisa de {{needed}}. Tem {{count, number}} de créditos disponíveis. Nada foi debitado.",
