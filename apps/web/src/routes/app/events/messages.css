@@ -807,6 +807,10 @@
   display: contents;
 }
 
+.mg .mg-title ~ .ap-top {
+  margin-left: 0;
+}
+
 /* Unavailable: its line takes a line of its own under the row, ending under Assistant and the bell. */
 .mg-to-row .ap-button-line {
   flex-basis: 100%;

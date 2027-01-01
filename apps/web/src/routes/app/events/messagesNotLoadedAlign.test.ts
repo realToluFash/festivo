@@ -20,5 +20,10 @@ describe.each(Object.entries(SHEETS))(
       expect(outline).toContain('outline-offset: 4px;');
       expect(cssRule('.mg .mg-title', sheet)).toContain('flex: 0 1 auto;');
     });
+
+    it('keeps New beside Assistant and the bell, at the end of the title row', () => {
+      expect(cssRule('.mg .mg-title', sheet)).toContain('margin: 0 auto 0 0;');
+      expect(cssRule('.mg .mg-title ~ .ap-top', sheet)).toContain('margin-left: 0;');
+    });
   },
 );
