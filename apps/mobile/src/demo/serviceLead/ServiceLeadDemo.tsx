@@ -83,6 +83,18 @@ export function ServiceLeadDemo({ state, language }: { state: StateKey; language
   );
 }
 
+/** The evening's own time, which goes on by itself and can be moved on. */
+function clockFrom(at: string) {
+  let behind = Date.now() - Date.parse(at);
+
+  return {
+    clock: () => new Date(Date.now() - behind).toISOString(),
+    skipTo: (then: string) => {
+      behind = Math.min(behind, Date.now() - Date.parse(then));
+    },
+  };
+}
+
 interface Heard {
   words: string | null;
   /** The first of these that stands there takes a screen reader's focus. */
@@ -121,11 +133,7 @@ function FloorLead({ state }: { state: StateKey }) {
   const list = useRef<ListHandle>(null);
   const parts = useRef<HeldHandle>(null);
   const opener = useRef<string>('title');
-  const [clock] = useState(() => {
-    const [began, from] = [Date.now(), Date.parse(start.now.at)];
-
-    return () => new Date(from + Date.now() - began).toISOString();
-  });
+  const [{ clock, skipTo }] = useState(() => clockFrom(start.now.at));
   const { now, reading } = run;
   const change = useCallback(
     (next: (now: Now) => Now) => setRun((was) => ({ ...was, now: next(was.now) })),
@@ -435,12 +443,10 @@ function FloorLead({ state }: { state: StateKey }) {
   const turn = next ?? (reading === 'read' ? turnAfter(now) : null);
   const takeTurn = () => {
     if (turn == null) return;
-    setRun((was) => ({
-      ...was,
-      now: turn.does({ ...was.now, at: clock() }),
-      turns: rest,
-      reading: turn.reading ?? was.reading,
-    }));
+    const at = clock();
+    const then = turn.does({ ...now, at });
+    skipTo(then.at);
+    setRun({ ...run, now: then, turns: rest, reading: turn.reading ?? reading });
   };
   const untold = useCallback(() => setTold(null), []);
 

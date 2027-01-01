@@ -80,7 +80,7 @@ export const mostServed: Does = (world) => ({
   suggests: { heldUntil: null },
 });
 
-export const prompted: Does = (world) => ({ ...world, prompt: true });
+export const prompted: Does = (world) => ({ ...world, suggests: null, prompt: true });
 
 const AMAKA = {
   id: 'guest.5.1',

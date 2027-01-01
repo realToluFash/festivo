@@ -1,4 +1,4 @@
-import { type ComponentProps, type ReactNode, useState } from 'react';
+import { type ComponentProps, type ReactNode, type RefObject, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -16,7 +16,7 @@ import { Card, Choice, Hair, INK2 } from '../serviceNext/NextKit.tsx';
 import { hourOf, spoken } from '../serviceNext/nextWords.ts';
 import { usePress } from '../serviceNext/PressZone.tsx';
 import { Wording } from '../WholeLine.tsx';
-import { LayerBody, Over } from '../writeToGuests/WriteLayer.tsx';
+import { type BodyHandle, LayerBody, Over } from '../writeToGuests/WriteLayer.tsx';
 import { BarPill, LinkButton } from '../writeToGuests/WriteParts.tsx';
 import { useSpeech } from '../writeToGuests/WriteSpeech.tsx';
 import type { StationActs } from './stationActs.ts';
@@ -71,6 +71,7 @@ export function PanelFrame({
   lined = false,
   onClose,
   form = {},
+  body,
   children,
   testID,
 }: {
@@ -84,6 +85,7 @@ export function PanelFrame({
   lined?: boolean;
   onClose: () => void;
   form?: Frame;
+  body?: RefObject<BodyHandle | null>;
   children: ReactNode;
   testID: string;
 }) {
@@ -117,6 +119,7 @@ export function PanelFrame({
       testID={testID}
     >
       <LayerBody
+        {...(body == null ? {} : { handle: body })}
         foot={foot == null ? edge + 16 : 16}
         hugs={!docked}
         onMore={setMore}

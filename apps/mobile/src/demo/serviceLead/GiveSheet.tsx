@@ -46,7 +46,7 @@ export function GiveSheet({
       })}
       close={t('service.going.cancel')}
       onClose={acts.close}
-      form={{ dialog: UPRIGHT }}
+      form={{ beside: 'dimmed', dialog: UPRIGHT }}
       testID="lead.give"
     >
       {now.failed === 'give' && (

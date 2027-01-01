@@ -1,7 +1,14 @@
-import type { FireScope, ServiceRoom, ServiceRoomTable } from '@soirely/domain';
-import { courseRelation, fireTargets, isFiredAt, stillToFire } from '@soirely/domain';
-import { type ReactNode, Fragment } from 'react';
-import { StyleSheet, View } from 'react-native';
+import {
+  type FireScope,
+  type ServiceRoom,
+  type ServiceRoomTable,
+  courseRelation,
+  fireTargets,
+  isFiredAt,
+  stillToFire,
+} from '@soirely/domain';
+import { type ReactNode, type Ref, Fragment, useEffect, useRef, useState } from 'react';
+import { StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { tokens } from '../../theme/tokens.ts';
 import { StationSheet } from '../kitchenStation/StationSheets.tsx';
@@ -11,6 +18,7 @@ import { Card, Hair, INK2, Strip, useLanding } from '../serviceNext/NextKit.tsx'
 import { hourOf } from '../serviceNext/nextWords.ts';
 import { PressZone } from '../serviceNext/PressZone.tsx';
 import { StepPress } from '../serviceNext/StepPress.tsx';
+import type { BodyHandle } from '../writeToGuests/WriteLayer.tsx';
 import { useSpeech } from '../writeToGuests/WriteSpeech.tsx';
 import { MAIN } from './leadEvening.ts';
 import { OptionRow, SAID_RED } from './LeadKit.tsx';
@@ -39,7 +47,13 @@ export function FireSheet({
   const speech = useSpeech();
   const { t } = speech;
   const story = storyWords(speech);
-  const { course, scope, ticked } = firing;
+  const { course, scope, ticked, error } = firing;
+  const body = useRef<BodyHandle>(null);
+  const tables = useRef<ViewInstance>(null);
+  const [tries, setTries] = useState(0);
+  useEffect(() => {
+    if (error) body.current?.show(tables.current);
+  }, [error, tries]);
   const word = courseWord(speech, course);
   const sent = now.sent != null;
   const online = isOnline(now);
@@ -97,6 +111,7 @@ export function FireSheet({
       onClose={acts.close}
       form={{ beside: 'dimmed', dialog: UPRIGHT }}
       lined
+      body={body}
       foot={
         <PressZone stands={asked} strict isNew style={styles.go}>
           {!online && <Strip look="ruby" glyph="wifiOff" words={t('service.run.offline')} />}
@@ -108,7 +123,10 @@ export function FireSheet({
             }
             state={sent ? 'waits' : online ? 'on' : 'off'}
             lands="fire.go"
-            onPress={acts.fire}
+            onPress={() => {
+              setTries((was) => was + 1);
+              acts.fire();
+            }}
             testID="lead.fire.go"
           />
         </PressZone>
@@ -147,7 +165,7 @@ export function FireSheet({
         </Options>
       </Part>
       {scope.kind === 'section' && <Note words={t('service.run.sectionNote')} />}
-      {scope.kind === 'choose' && <Tables {...{ room, firing, sent, acts }} />}
+      {scope.kind === 'choose' && <Tables {...{ room, firing, sent, acts }} ref={tables} />}
     </StationSheet>
   );
 }
@@ -159,11 +177,13 @@ function Tables({
   room,
   firing: { course, ticked, error },
   sent,
+  ref,
   acts,
 }: {
   room: ServiceRoom;
   firing: Extract<Open, { kind: 'fire' }>;
   sent: boolean;
+  ref: Ref<ViewInstance>;
   acts: LeadActs;
 }) {
   const { t } = useSpeech();
@@ -193,7 +213,12 @@ function Tables({
   }
 
   return (
-    <View style={[styles.tables, error && styles.tablesRefused]} testID="lead.fire.tables">
+    <View
+      ref={ref}
+      collapsable={false}
+      style={[styles.tables, error && styles.tablesRefused]}
+      testID="lead.fire.tables"
+    >
       {error && (
         <Words
           ref={refused}

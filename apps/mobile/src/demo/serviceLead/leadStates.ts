@@ -198,6 +198,7 @@ const STATES = {
     turns: [
       turn('20:38', (now) => ({
         ...now,
+        at: at('20:38'),
         server: { ...now.server, suggests: { heldUntil: null } },
       })),
     ],

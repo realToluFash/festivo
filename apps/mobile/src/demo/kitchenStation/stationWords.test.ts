@@ -26,14 +26,17 @@ const first = (now: Now) =>
 const said = (now: Now) => traySaid(english, front(now), { arrivedFirst: false, note: null });
 
 describe('the words these screens ask for', () => {
-  const asked = [__dirname, join(__dirname, '../serviceNext')]
+  const asked = ['.', '../serviceNext', '../serviceLead']
+    .map((folder) => join(__dirname, folder))
     .flatMap((folder) => readdirSync(folder).map((file) => join(folder, file)))
     .filter((file) => !file.includes('.test.'))
-    .flatMap((file) =>
-      [...readFileSync(file, 'utf8').matchAll(/\bt\(([^,)]+)/g)].flatMap(([, asks]) =>
+    .map((file) => readFileSync(file, 'utf8'))
+    .flatMap((code) => [
+      ...[...code.matchAll(/\bt\(([^,)]+)/g)].flatMap(([, asks]) =>
         [...(asks ?? '').matchAll(/'([\w]+\.[\w.]+)'/g)].map(([, key]) => key ?? ''),
       ),
-    );
+      ...[...code.matchAll(/'(service\.[\w.]+)'/g)].map(([, key]) => key ?? ''),
+    ]);
 
   it.each(LANGUAGES)('are all there, %s', (language) => {
     const { i18n } = speechIn(language);

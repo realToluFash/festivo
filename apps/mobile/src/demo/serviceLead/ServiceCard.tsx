@@ -5,6 +5,7 @@ import { StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { tokens } from '../../theme/tokens.ts';
+import { hiddenBehind } from '../layerHooks.ts';
 import {
   AtFirstLine,
   Mark,
@@ -220,6 +221,7 @@ function KeptLines({
           collapsable={false}
           onLayout={({ nativeEvent }) => setRoom(nativeEvent.layout.height)}
           style={[styles.lines, styles.unseen]}
+          {...hiddenBehind(true)}
         >
           <LinesOf figures={figures} lines={kept} />
         </View>
@@ -360,7 +362,7 @@ function Steps({
           words={t(
             room.phase === 'notStarted' ? 'service.run.offlineBefore' : 'service.run.offline',
           )}
-          testID="lead.offline"
+          testID="lead.steps.offline"
         />
       )}
     </PressZone>
