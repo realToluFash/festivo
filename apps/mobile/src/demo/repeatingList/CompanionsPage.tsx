@@ -2,7 +2,6 @@ import { MOST_COMPANIONS } from '@soirely/domain';
 import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
-import { Text } from '../../components/Text.tsx';
 import { useSystemBack } from '../../components/useSystemBack.ts';
 import { tokens } from '../../theme/tokens.ts';
 import {
@@ -22,6 +21,7 @@ import { Behind } from '../Behind.tsx';
 import { listWords } from '../editPart/partWords.ts';
 import { Chevron, useStacked } from '../overviewStages/StageMarks.tsx';
 import { type Language, speechIn } from '../replyBy/replyByWords.ts';
+import { Wording } from '../WholeLine.tsx';
 import { formStart } from './companionSample.ts';
 import { ListPage } from './ListPage.tsx';
 import { RepeatingList } from './RepeatingList.tsx';
@@ -101,6 +101,7 @@ function Companions({ state }: { state: ListState }) {
             most={MOST_COMPANIONS}
             mostWords={t('guestList.mostCompanions', { most: MOST_COMPANIONS })}
             words={listWords(speechIn(language))}
+            centred
             lastRef={add}
             renderItem={(one, at) => {
               const { shown, named } = wordsAt(at);
@@ -122,9 +123,9 @@ function Companions({ state }: { state: ListState }) {
                   testID={`demo.repeatingList.companion.${at}`}
                 >
                   <View style={styles.name}>
-                    <Text size={17} style={!named && styles.secondary}>
+                    <Wording size={17} ink={named ? tokens.colorInk : tokens.colorInkSecondary}>
                       {shown}
-                    </Text>
+                    </Wording>
                     <NeedChips chips={chips} />
                   </View>
                   {!stacked && <Chevron />}
@@ -157,6 +158,5 @@ const styles = StyleSheet.create({
     gap: tokens.spaceLg,
   },
   name: { flex: 1, minWidth: 0, gap: tokens.spaceXs },
-  secondary: { color: tokens.colorInkSecondary },
   pressed: { opacity: tokens.opacityPressed },
 });

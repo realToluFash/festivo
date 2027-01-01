@@ -86,6 +86,8 @@ export interface RepeatingListProps<T extends Keyed> {
   fieldAt?: number | undefined;
   /** The row whose moves are open from the start. */
   movesFrom?: number | undefined;
+  /** Rows that are words to press, so their marks stand at the middle and not beside a field. */
+  centred?: boolean;
   /** The last row, whether it adds or says the list is full. */
   lastRef?: RefObject<ViewInstance | null>;
   undoRef?: RefObject<ViewInstance | null>;
@@ -122,6 +124,7 @@ export function RepeatingList<T extends Keyed>({
   off = false,
   fieldAt,
   movesFrom,
+  centred = false,
   lastRef,
   undoRef,
   testID,
@@ -183,22 +186,26 @@ export function RepeatingList<T extends Keyed>({
             ]}
           >
             {lead}
-            <Text
+            <Wording
               size={CARD_HEADING}
               weight="bold"
-              accessibilityRole="header"
-              style={(!stacked || lead != null) && styles.grow}
+              accessible
+              heading
+              style={stacked && lead == null ? styles.whole : styles.grow}
             >
               {heading}
-            </Text>
+            </Wording>
             {aside != null && (
-              <Text
+              <Wording
                 size={tokens.typeSmall.size}
                 weight="medium"
-                style={[styles.secondary, styles.figures]}
+                ink={tokens.colorInkSecondary}
+                accessible
+                figures
+                style={stacked && styles.whole}
               >
                 {aside}
-              </Text>
+              </Wording>
             )}
           </View>
         )}
@@ -218,6 +225,7 @@ export function RepeatingList<T extends Keyed>({
                 off={off}
                 words={words}
                 fieldAt={fieldAt}
+                centred={centred}
                 open={openKey === item.key}
                 movesOpen={movesKey === item.key}
                 dragged={drag?.key === item.key}
@@ -382,9 +390,14 @@ function UndoStrip({
   if (!drawn)
     return (
       <View ref={stripRef} style={[styles.undo, stacked && styles.undoStacked]} testID={testID}>
-        <Text size={tokens.typeSmall.size} weight="medium" style={!stacked && styles.grow}>
+        <Wording
+          size={tokens.typeSmall.size}
+          weight="medium"
+          accessible
+          style={stacked ? styles.whole : styles.grow}
+        >
           {line}
-        </Text>
+        </Wording>
         <TextAction
           label={label}
           glyph="undo"
@@ -424,6 +437,7 @@ function ListRow({
   off,
   words,
   fieldAt,
+  centred,
   open,
   movesOpen,
   dragged,
@@ -449,6 +463,7 @@ function ListRow({
   off: boolean;
   words: ListWords;
   fieldAt: number | undefined;
+  centred: boolean;
   open: boolean;
   movesOpen: boolean;
   dragged: boolean;
@@ -531,7 +546,7 @@ function ListRow({
         {...(swipes ? gestures.swipe : {})}
         style={[styles.front, { transform: [{ translateX: across }] }]}
       >
-        <View style={styles.row}>
+        <View style={[styles.row, centred && styles.rowCentred]}>
           {handles && (
             <View
               {...(off ? {} : gestures.handle)}
@@ -717,8 +732,8 @@ const styles = StyleSheet.create({
   headLed: { alignItems: 'center' },
   headStacked: { flexDirection: 'column', alignItems: 'flex-start', gap: tokens.spaceXxs },
   grow: { flex: 1, minWidth: 0 },
+  whole: { alignSelf: 'stretch' },
   secondary: { color: tokens.colorInkSecondary },
-  figures: { fontVariant: ['tabular-nums'] },
   hairline: { height: ROW_GAP, backgroundColor: tokens.colorBorder },
   rowWrap: { overflow: 'hidden', backgroundColor: tokens.colorCard },
   lifted: {
@@ -741,6 +756,7 @@ const styles = StyleSheet.create({
   onDark: { color: tokens.colorInkOnDark },
   front: { backgroundColor: tokens.colorCard, paddingVertical: tokens.spaceSm },
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXxs },
+  rowCentred: { alignItems: 'center' },
   icon: {
     width: tokens.sizeHit,
     height: tokens.sizeHit,
