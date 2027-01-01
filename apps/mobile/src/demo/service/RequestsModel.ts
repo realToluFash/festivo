@@ -662,6 +662,8 @@ export const REQUEST_STATES = [
   'closedFirstUnnamed',
   'takeClosed',
   'takeClosedUnnamed',
+  'takeClosedOlder',
+  'closedFirstOlder',
   'moment',
   'none',
   'offline',
@@ -721,6 +723,14 @@ export const REQUEST_STATE_WHAT: Record<RequestStateName, readonly [string, stri
   takeClosedUnnamed: [
     'I’ll do it · closed first, the closer’s name erased',
     '409: Someone closed it, and when',
+  ],
+  takeClosedOlder: [
+    'I’ll do it · an older notice already showing',
+    'Press I’ll do it on the blind: refused, and the focus lands on the new notice',
+  ],
+  closedFirstOlder: [
+    'Done · an older notice already showing',
+    'Press Done on the blind: refused, and the focus lands on the new notice',
   ],
   moment: ['A moment', 'The floor lead’s, with Done and Decline'],
   none: ['None open', '0 open, Add request stays'],
@@ -854,6 +864,16 @@ export function requestSeed(name: RequestStateName): Demo {
   };
   const own = (owner: string | null) =>
     base.list.map((r) => (r.id === 'chair' ? { ...r, owner } : r));
+  const older = (owner: string | null): Demo => ({
+    ...base,
+    pending: 'closedFirst',
+    list: close(
+      base.list.map((r) => (r.id === 'blind' ? { ...r, owner } : r)),
+      'chair',
+      { outcome: 'Done', by: HOST.name, at: '20:21' },
+    ),
+    notice: { chair: notTakenLine(HOST.name, '20:21') },
+  });
   switch (name) {
     case 'untaken':
     case 'add':
@@ -903,6 +923,10 @@ export function requestSeed(name: RequestStateName): Demo {
       return take({ ...base, pending: 'closedFirst' }, 'chair');
     case 'takeClosedUnnamed':
       return take({ ...base, pending: 'closedFirstUnnamed' }, 'chair');
+    case 'takeClosedOlder':
+      return older(null);
+    case 'closedFirstOlder':
+      return older(ME.name);
     case 'moment':
       return { ...base, viewer: THE_LEAD };
     case 'none':
@@ -967,6 +991,12 @@ export function requestSeed(name: RequestStateName): Demo {
     case 'addQuickLong':
       return quick(EVENT_ASKED_LONG, { ...EMPTY_FORM });
   }
+}
+
+/** The notice on Floor that took the place of request `id`'s card, which the focus lands on and reads; null anywhere else. */
+export function noticeInPlace(d: Demo, id: string): string | null {
+  const closed = d.list.find((r) => r.id === id)?.closed != null;
+  return d.view === 'floor' && closed ? (d.notice[id] ?? null) : null;
 }
 
 function offline(d: Demo): Demo {

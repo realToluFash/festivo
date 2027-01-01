@@ -230,6 +230,8 @@ export interface Tonight {
   requests?: readonly GuestRequestRead[];
   /** Table 12's guests, for a second tray. */
   twelve?: boolean;
+  /** Somebody at Table 12 is asked too. */
+  asksTwelve?: boolean;
   onSection?: boolean;
   /** Kunle waits for the floor lead's choice and is asked nothing. */
   leadChooses?: boolean;
@@ -239,7 +241,8 @@ export function tonight({
   nine = [HALIMA, MUSA, AISHA, TOBI],
   asks = true,
   requests = [WATER],
-  twelve = false,
+  asksTwelve = false,
+  twelve = asksTwelve,
   onSection = true,
   leadChooses = false,
 }: Tonight = {}): FloorRead {
@@ -257,13 +260,17 @@ export function tonight({
           readyIn: PREPARING.includes(key) ? 8 : null,
           station: { id: HOT.id, name: HOT.name },
           ...(key === 'suya' && !leadChooses
-            ? { asks: eleven.map((one) => asked(one.id, one.id === 'remi')) }
+            ? {
+                asks: [...eleven, ...(asksTwelve ? [FEMI] : [])].map((one) =>
+                  asked(one.id, one.id === 'remi'),
+                ),
+              }
             : {}),
         })),
         tables: [
           table(9, nine),
           ...(eleven.length > 0 ? [table(11, eleven)] : []),
-          ...(twelve ? [table(12, TWELVE)] : []),
+          ...(twelve ? [table(12, asksTwelve ? [...TWELVE, FEMI] : TWELVE)] : []),
           table(10, []),
         ],
         trays: [],
@@ -313,6 +320,13 @@ export function sunday(): FloorRead {
   };
 }
 
+const FEMI: Seated = {
+  id: 'femi',
+  seat: 3,
+  name: 'Femi Martins',
+  dishes: ['suya', 'plantain'],
+  waits: true,
+};
 const TWELVE: readonly Seated[] = [
   { id: 'dayo', seat: 1, name: 'Dayo Martins', dishes: ['jollof'] },
   { id: 'ene', seat: 2, name: 'Ene Martins', dishes: ['curry'] },

@@ -66,16 +66,22 @@ export function TopLine({
 /** Whether the floor is as it is on the server, and how much of the waiter's waits on this device. */
 export function FreshLine({
   now,
+  notStarted = false,
   testID = 'next',
 }: {
   now: Pick<Now, 'at' | 'offlineSince'> & { kept: readonly unknown[] };
+  /** No course has been fired, so there is nothing to be up to date with. */
+  notStarted?: boolean;
   testID?: string;
 }) {
   const { t } = useSpeech();
   const dot = useMarkSize(8);
+  const glass = useMarkSize(16);
   const words =
     now.offlineSince == null
-      ? t('service.fresh.connected', { time: hourOf(now.at) })
+      ? t(notStarted ? 'service.fresh.notStarted' : 'service.fresh.connected', {
+          time: hourOf(now.at),
+        })
       : now.kept.length === 0
         ? t('service.fresh.noConnection', { time: hourOf(now.offlineSince) })
         : t('service.fresh.noConnectionWaiting', {
@@ -88,10 +94,20 @@ export function FreshLine({
 
   return (
     <View style={styles.fresh} accessible accessibilityLabel={words} testID={`${testID}.fresh`}>
-      <AtFirstLine on words={14} line={1.4} mark={dot}>
-        <View style={[styles.dot, { width: dot, height: dot, borderRadius: dot / 2 }]} />
+      <AtFirstLine on words={14} line={1.4} mark={notStarted ? glass : dot}>
+        {notStarted ? (
+          <Mark name="hourglass" size={glass} ink={INK2} weight={2.2} />
+        ) : (
+          <View style={[styles.dot, { width: dot, height: dot, borderRadius: dot / 2 }]} />
+        )}
       </AtFirstLine>
-      <Words size={14} line={1.4} ink={INK2} figures style={styles.shrink}>
+      <Words
+        size={14}
+        line={1.4}
+        {...(notStarted ? { weight: 'semibold' } : { ink: INK2 })}
+        figures
+        style={styles.shrink}
+      >
         {words}
       </Words>
     </View>
@@ -163,15 +179,14 @@ export function ToldNotice({ now, floor }: { now: Now; floor: FloorRead }) {
   const table = tableName(floor, told.table);
 
   return (
-    <View ref={landing} collapsable={false}>
-      <NoticeCard
-        look="ruby"
-        title={speech.t('service.next.requestSeat', { table, seat: told.seat })}
-        aloud={storyWords(speech).seatSaid(table, String(told.seat))}
-        line={gets(speech, told)}
-        testID="next.told"
-      />
-    </View>
+    <NoticeCard
+      look="ruby"
+      title={speech.t('service.next.requestSeat', { table, seat: told.seat })}
+      aloud={storyWords(speech).seatSaid(table, String(told.seat))}
+      line={gets(speech, told)}
+      place={landing}
+      testID="next.told"
+    />
   );
 }
 

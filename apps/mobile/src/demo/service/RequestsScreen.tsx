@@ -5,15 +5,17 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PrimaryButton, SecondaryButton } from '../../components/Buttons.tsx';
 import { Field, TextField } from '../../components/Field.tsx';
-import { useReadOut } from '../../components/ReadOut.tsx';
+import { moveOnto, useReadOut } from '../../components/ReadOut.tsx';
 import {
   type ScreenReaderTarget,
+  focusScreenReaderWithFallback,
   moveScreenReaderFocus,
 } from '../../components/screenReaderFocus.ts';
 import { Sheet, SheetScrollView } from '../../components/Sheet.tsx';
 import { Text } from '../../components/Text.tsx';
 import { useLayout } from '../../layout/useLayout.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
+import { SETTLED_MS } from '../../kit/keyboard.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
 import { Kicker } from '../nextTray/TrayInHand.tsx';
@@ -39,6 +41,7 @@ import {
   keep,
   kindLine,
   nextOrder,
+  noticeInPlace,
   offered,
   openDecline,
   openFor,
@@ -60,7 +63,11 @@ export function RequestsRoute() {
   return <Requests key={state} start={state} />;
 }
 
-type Aim = { id: string; to: 'done' | 'decline' | 'reason' | 'notice' } | { id: 'heading' } | null;
+type Aim =
+  | { id: string; to: 'done' | 'decline' | 'reason' | 'notice' }
+  | { id: string; reads: string }
+  | { id: 'heading' }
+  | null;
 
 const VIEW_TAB: Record<Demo['view'], TabId> = { floor: 'floor', next: 'next', alerts: 'service' };
 const TAB_VIEW: Partial<Record<TabId, Demo['view']>> = {
@@ -82,6 +89,15 @@ function Requests({ start }: { start: ReturnType<typeof requestStateOf> }) {
   useReadOut(said === 0 || d.say === '' ? null : d.say, { answer: said });
   useEffect(() => {
     if (aim == null) return;
+    if ('reads' in aim) {
+      const notice = () => targets.current.get(`${aim.id}.notice`) ?? null;
+      const timer = setTimeout(
+        () => moveOnto(aim.reads, () => void focusScreenReaderWithFallback(notice(), notice)),
+        SETTLED_MS,
+      );
+
+      return () => clearTimeout(timer);
+    }
     const node = 'to' in aim ? targets.current.get(`${aim.id}.${aim.to}`) : heading.current;
     moveScreenReaderFocus(node ?? null);
   }, [aim]);
@@ -99,14 +115,25 @@ function Requests({ start }: { start: ReturnType<typeof requestStateOf> }) {
     setAim(then);
   }
 
+  /** The focus reads the notice it lands on, so nothing else says it. */
+  function landOnNotice(next: Demo, r: GuestRequest): boolean {
+    const notice = noticeInPlace(next, r.id);
+    if (notice == null) return false;
+    apply({ ...next, say: '' }, { id: r.id, reads: `${notice} ${r.words}` });
+
+    return true;
+  }
+
   function press(r: GuestRequest, a: Action): void {
     if (a === 'take') {
       const next = take(d, r.id);
+      if (landOnNotice(next, r)) return;
       const closed = next.list.find((q) => q.id === r.id)?.closed != null;
       const to = next.notice[r.id] == null ? 'done' : 'notice';
       apply(next, closed ? { id: 'heading' } : { id: r.id, to });
     } else if (a === 'done') {
       const next = done(d, r.id);
+      if (landOnNotice(next, r)) return;
       apply(next, next.list.find((q) => q.id === r.id)?.closed ? { id: 'heading' } : null);
     } else apply(openDecline(d, r.id), { id: r.id, to: 'reason' });
   }
@@ -332,7 +359,13 @@ function RequestCard({
   const seat = d.table.seats.find((s) => s.n === r.seat);
   if (r.closed != null && notice != null)
     return (
-      <View accessibilityRole="alert" style={styles.warn} testID={`requests.first.${r.id}`}>
+      <View
+        ref={(n) => target('notice', n)}
+        accessible
+        accessibilityRole="alert"
+        style={styles.warn}
+        testID={`requests.first.${r.id}`}
+      >
         <Glyph paths={WARN} ink={tokens.colorAttentionText} side={18} />
         <View style={shared.grow}>
           <Text size={16} weight="semibold">

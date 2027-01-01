@@ -52,6 +52,7 @@ import {
   trayLeaves,
   trayPaused,
 } from './stationWorld.ts';
+import { refusalLine } from './stationWords.ts';
 
 const { t } = speechIn('en').i18n;
 const hot = () => begun({ at: at('20:21'), server: kitchen(HOT_EVENING) });
@@ -237,6 +238,45 @@ describe('with no connection', () => {
     expect(done.box).toEqual([]);
     expect(left(done).jollof?.item).toMatchObject({ state: 'preparing', readyIn: 15 });
     expect(takesMarks(done, 'curry')).toBe(true);
+  });
+
+  it('keeps the Undo of a mark already sent, and sends it once there is one', () => {
+    const now = undo(offline(mark(hot(), 'jollof', 'preparing', 10)), 'jollof');
+
+    expect(now.kept).toHaveLength(1);
+    expect(now.writes).toEqual(['mark.jollof.preparing']);
+    expect(state(now, 'jollof')).toBe('ready');
+    expect(online(now)).toMatchObject({
+      kept: [],
+      box: [],
+      writes: ['mark.jollof.preparing', 'undo.jollof'],
+    });
+    expect(state(online(now), 'jollof')).toBe('ready');
+  });
+
+  it('turns down an Undo sent after its two minutes, and one on a dish somebody else has changed', () => {
+    const now = undo(offline(mark(hot(), 'jollof', 'preparing', 10)), 'jollof');
+    const late = online({ ...now, at: at('20:24') });
+    const changed = online(marksElsewhere(now, 'jollof', 'ready'));
+
+    expect(late.box).toEqual([{ dish: 'jollof', line: { kind: 'undoExpired' } }]);
+    expect(left(late).jollof?.item).toMatchObject({ state: 'preparing', readyIn: 10 });
+    expect(refusalLine(speechIn('en'), late, late.box[0]!)).toBe(
+      'Too late to undo: 2 minutes had passed.',
+    );
+    expect(changed.box).toEqual([
+      { dish: 'jollof', line: { kind: 'itemNow', item: 'jollof', state: 'ready', by: TARIQ } },
+    ]);
+  });
+
+  it('sends an Undo and the mark made after it in the order they were pressed', () => {
+    const undone = undo(offline(mark(hot(), 'jollof', 'preparing', 10)), 'jollof');
+    const again = mark(undone, 'jollof', 'preparing', 5);
+
+    expect(again.kept.map((one) => one.does)).toEqual(['undo', 'mark']);
+    expect(left(online(again)).jollof?.item).toMatchObject({ state: 'preparing', readyIn: 5 });
+    expect(undo(again, 'jollof').kept).toEqual(undone.kept);
+    expect(online({ ...again, at: at('20:24') }).box).toHaveLength(1);
   });
 
   it('runs nothing out, and says why in the dish’s card', () => {

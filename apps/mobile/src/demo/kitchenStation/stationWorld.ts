@@ -1,5 +1,5 @@
-import type { ServiceTray } from '@soirely/api-client';
-import type { ItemMark } from '@soirely/domain';
+import type { ServiceRead, ServiceTray } from '@soirely/api-client';
+import type { ItemMark, TapRefusal } from '@soirely/domain';
 
 import { type Dish, TARIQ, isDish, plateOf, trayOf } from './stationEvening.ts';
 import {
@@ -7,6 +7,7 @@ import {
   type Now,
   type Refused,
   elsewhere,
+  inTime,
   isLinked,
   itemChanged,
   itemOf,
@@ -23,25 +24,37 @@ import {
 export const offline = (now: Now): Now =>
   now.held != null ? now : { ...now, held: now.server, offlineSince: now.at };
 
-/** What was marked meanwhile is sent: a dish somebody else has changed since keeps their mark, and the box says so. */
+/** Why the server turns down what was kept: an Undo past its two minutes, or a dish somebody else has changed since. */
+function refusalOf(now: Now, reads: readonly ServiceRead[], one: Now['kept'][number]) {
+  const item = itemOf(reads, one.dish);
+  const line: TapRefusal | null =
+    one.does === 'undo' && !inTime(one.made, now.at)
+      ? { kind: 'undoExpired' }
+      : item != null && item.state !== one.expected
+        ? { kind: 'itemNow', item: one.dish, state: item.state, by: item.changedBy }
+        : null;
+
+  return line;
+}
+
+/** What was pressed meanwhile is sent, in the order it was pressed. What is turned down leaves the dish as the server has it, and the box says so. */
 export function online(now: Now): Now {
   if (now.held == null) return now;
   let reads = now.server;
   const box: Refused[] = [];
   const turnedDown = new Set<Dish>();
   for (const one of now.kept) {
-    const item = itemOf(reads, one.dish);
-    if (item == null) continue;
-    if (item.state !== one.expected || turnedDown.has(one.dish)) {
-      if (turnedDown.has(one.dish)) continue;
+    if (itemOf(reads, one.dish) == null || turnedDown.has(one.dish)) continue;
+    const line = refusalOf(now, reads, one);
+    if (line != null) {
       turnedDown.add(one.dish);
-      box.push({
-        dish: one.dish,
-        line: { kind: 'itemNow', item: one.dish, state: item.state, by: item.changedBy },
-      });
+      box.push({ dish: one.dish, line });
       continue;
     }
-    reads = itemChanged(one.dish, stated(one.to, one.readyIn, now.at, now.you))(reads);
+    reads = itemChanged(
+      one.dish,
+      one.does === 'undo' ? () => one.made.was : stated(one.to, one.readyIn, now.at, now.you),
+    )(reads);
   }
   const made = Object.fromEntries(
     Object.entries(now.made).filter(([dish]) => !turnedDown.has(dish as Dish)),
@@ -57,7 +70,12 @@ export function online(now: Now): Now {
     notes: {},
     box: [...now.box, ...box],
     choosing: now.choosing != null && turnedDown.has(now.choosing) ? null : now.choosing,
-    writes: [...now.writes, ...now.kept.map((one) => `mark.${one.dish}.${one.to}`)],
+    writes: [
+      ...now.writes,
+      ...now.kept.map((one) =>
+        one.does === 'undo' ? `undo.${one.dish}` : `mark.${one.dish}.${one.to}`,
+      ),
+    ],
   });
 }
 

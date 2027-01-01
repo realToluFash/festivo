@@ -129,6 +129,8 @@ class ScreenReaderFocusModule : Module() {
       Prop("retryId") { view: RetryFocusView, id: String -> view.retryId = id }
       Prop("cardId") { view: RetryFocusView, id: String -> view.cardId = id }
       Prop("rowPrefix") { view: RetryFocusView, prefix: String -> view.rowPrefix = prefix }
+      Prop("topInset") { view: RetryFocusView, inset: Float -> view.topInset = inset }
+      Prop("bottomInset") { view: RetryFocusView, inset: Float -> view.bottomInset = inset }
     }
 
     View(UnofferedFocusView::class) {

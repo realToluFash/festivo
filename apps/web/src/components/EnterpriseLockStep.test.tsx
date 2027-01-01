@@ -103,7 +103,7 @@ const COMPARISON: PlanComparison = {
       listPricePublished: false,
       price: null,
       basePrice: null,
-      limits: { liveEvents: null, peoplePerEvent: null, teamSeats: null, ...AMOUNTS },
+      limits: { liveEvents: null, peoplePerEvent: 10_000, teamSeats: null, ...AMOUNTS },
       features: ['audit_log'],
       changes: {
         eventsOver: null,

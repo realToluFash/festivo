@@ -71,6 +71,15 @@ class Tick(unittest.TestCase):
         self.assertEqual(kwargs["env"]["SOIRELY_WORKER"], "ux-draw")
         self.assertEqual(store.get_meta(self.db, "drawing")["session"], "ab12cd34")
 
+    def test_a_story_the_owner_s_session_draws_is_never_started(self):
+        store.put_story(self.db, {"id": 7, "epic_id": drawing.roles.OWNER_DRAWS[0]})
+        store.add_drawing(self.db, 7, "Cover", "p", NOW - 60)
+        self.tick()
+        self.assertEqual(self.claude.calls, [])
+        store.add_drawing(self.db, 9, "Seats", "p", NOW)
+        self.tick()
+        self.assertEqual(self.claude.calls[0][0][3], "draw sc-9")
+
     def test_the_session_s_settings_name_it_ux_draw_whatever_the_tick_s_environment(self):
         store.add_drawing(self.db, 7, "Calendar", "p", NOW)
         with mock.patch.dict("os.environ", {"SOIRELY_WORKER": "manager"}):

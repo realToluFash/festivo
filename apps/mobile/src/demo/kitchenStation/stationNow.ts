@@ -25,13 +25,10 @@ interface Made {
   at: string;
 }
 
-interface Kept {
-  dish: Dish;
-  to: 'ready' | 'preparing';
-  readyIn: Eta;
-  /** What the dish was as it was marked: another state by then turns the mark down. */
-  expected: ItemState;
-}
+/** Pressed with no connection, and sent once there is one. What the dish is to be by then, or the press is turned down, is `expected`. */
+type Kept = { dish: Dish; expected: ItemState } & (
+  { does: 'mark'; to: 'ready' | 'preparing'; readyIn: Eta } | { does: 'undo'; made: Made }
+);
 
 export interface Refused {
   dish: Dish | null;
@@ -262,17 +259,17 @@ export function mark(now: Now, dish: Dish, to: 'ready' | 'preparing', readyIn: E
 
   return now.held == null
     ? { ...next, writes: [...now.writes, `mark.${dish}.${to}`] }
-    : { ...next, kept: [...now.kept, { dish, to, readyIn, expected: state }] };
+    : { ...next, kept: [...now.kept, { does: 'mark', dish, to, readyIn, expected: state }] };
 }
 
-const open = (made: Made, at: string) =>
+export const inTime = (made: Made, at: string) =>
   Date.parse(at) - Date.parse(made.at) < UNDO_MINUTES * 60_000;
 
 export function undoOf(now: Now, dish: Dish): Made | null {
   const made = now.made[dish];
   const item = itemOf(readsOf(now), dish);
 
-  return made != null && takesMarks(now, dish) && item?.state === made.to && open(made, now.at)
+  return made != null && takesMarks(now, dish) && item?.state === made.to && inTime(made, now.at)
     ? made
     : null;
 }
@@ -284,11 +281,16 @@ export function undo(now: Now, dish: Dish): Now {
     { ...now, made: without(now.made, dish) },
     itemChanged(dish, () => ({ ...made.was })),
   );
+  if (now.held == null) return { ...next, writes: [...now.writes, `undo.${dish}`] };
   const last = now.kept.findLastIndex((one) => one.dish === dish);
 
-  return last < 0
-    ? { ...next, writes: [...now.writes, `undo.${dish}`] }
-    : { ...next, kept: now.kept.filter((_, index) => index !== last) };
+  return {
+    ...next,
+    kept:
+      last < 0
+        ? [...now.kept, { does: 'undo', dish, made, expected: made.to }]
+        : now.kept.filter((_, index) => index !== last),
+  };
 }
 
 export function askRunOut(now: Now, dish: Dish): Now {
@@ -415,13 +417,13 @@ export function openStation(now: Now, id: string): Now {
 }
 
 export function passes(now: Now, at: string): Now {
-  const over = Object.values(now.made).some((made) => !open(made, at));
+  const over = Object.values(now.made).some((made) => !inTime(made, at));
   if (!over && at.slice(0, 16) === now.at.slice(0, 16)) return now;
 
   return {
     ...now,
     at,
-    made: Object.fromEntries(Object.entries(now.made).filter(([, made]) => open(made, at))),
+    made: Object.fromEntries(Object.entries(now.made).filter(([, made]) => inTime(made, at))),
   };
 }
 

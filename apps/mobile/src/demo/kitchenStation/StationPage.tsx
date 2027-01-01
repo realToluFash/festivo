@@ -256,8 +256,8 @@ function StationHead({ now, view, reading }: Pick<PageProps, 'now' | 'view' | 'r
         </Words>
       )}
       {(read || picks) && (
-        <KeptRoom as={now.offlineSince ?? ''} style={styles.freshRoom}>
-          <FreshLine now={now} testID="station" />
+        <KeptRoom style={styles.freshRoom}>
+          <FreshLine now={now} notStarted={view.latest == null} testID="station" />
         </KeptRoom>
       )}
     </View>

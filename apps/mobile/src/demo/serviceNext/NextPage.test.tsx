@@ -51,6 +51,7 @@ vi.mock('./NextList.tsx', () => ({
   NextList: ({ children, testID }: { children: ReactNode; testID: string }) => (
     <section data-testid={testID}>{children}</section>
   ),
+  StaysAtTop: ({ children }: { children: ReactNode }) => children,
 }));
 vi.mock('./NextFoot.tsx', () => ({
   ServiceTabBar: () => null,
@@ -97,7 +98,7 @@ const show = (now: Now) =>
     root.render(
       <NextPage
         {...{ now }}
-        event={null}
+        event=""
         reading="read"
         lost={null}
         moved={null}

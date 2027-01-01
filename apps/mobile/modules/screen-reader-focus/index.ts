@@ -72,6 +72,8 @@ export const RetryFocusView: ComponentType<
     retryId: string;
     cardId: string;
     rowPrefix: string;
+    topInset: number;
+    bottomInset: number;
   }
 > | null =
   Platform.OS === 'android' && screenReaderFocusModule?.hasRetryFocusView === true

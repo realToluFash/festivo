@@ -14,7 +14,8 @@ interface Scrolled {
   onScroll?: ((event: object) => void) | undefined;
 }
 interface DrawnProps extends PropsWithChildren {
-  ref?: Ref<unknown>;
+  ref?: Ref<unknown> | undefined;
+  accessible?: boolean;
   style?: unknown;
   testID?: string;
   onLayout?: (event: object) => void;
@@ -38,6 +39,8 @@ interface DrawnProps extends PropsWithChildren {
 export const device = { width: 393, height: 852, fontScale: 1 };
 const tellers = new Map<HTMLElement, { onLayout: (event: object) => void; told: string }>();
 const scrolls = new Map<Element, Scrolled>();
+const moves = new Map<Element, Value | number>();
+const movedBy = (node: Element) => numberOf(moves.get(node) ?? 0);
 
 const flat = (style: unknown): Style =>
   Array.isArray(style)
@@ -94,10 +97,14 @@ function tallNow(node: HTMLElement): number {
 
 function topNow(node: HTMLElement): number {
   const parent = node.parentElement;
-  if (!isLaid(parent)) return 0;
+  if (!isLaid(parent)) return movedBy(node);
   const [style, own] = [styleOf(parent), styleOf(node)];
   const start =
-    topOf(parent) - (scrolls.get(parent)?.offset ?? 0) + padding(style, 'Top') + num(own.marginTop);
+    topOf(parent) -
+    (scrolls.get(parent)?.offset ?? 0) +
+    padding(style, 'Top') +
+    num(own.marginTop) +
+    movedBy(node);
   if (style.flexDirection === 'row' || own.position === 'absolute') return start;
   const all = inFlow(parent);
 
@@ -138,7 +145,8 @@ export function settle(run: (told: () => void) => void): void {
       tells.push(() => scroll.onScroll?.({ nativeEvent: { contentOffset: { y: offset } } }));
     }
     for (const [node, one] of tellers) {
-      const y = topOf(node) - (isLaid(node.parentElement) ? topOf(node.parentElement) : 0);
+      const within = isLaid(node.parentElement) ? topOf(node.parentElement) : 0;
+      const y = topOf(node) - movedBy(node) - within;
       const layout = { x: 0, y, width: 353, height: tallOf(node) };
       const told = `${y}|${layout.height}`;
       if (one.told === told) continue;
@@ -167,20 +175,25 @@ const attributes = ({ style, ...props }: DrawnProps) => ({
   onTouchEnd: props.onTouchEnd,
 });
 
-function useOwn({ ref, onLayout }: DrawnProps) {
+function useOwn({ ref, onLayout, style }: DrawnProps) {
   const own = useRef<HTMLElement>(null);
   useImperativeHandle(ref, () => own.current, []);
   useLayoutEffect(() => {
     measureAgain();
     const node = own.current;
-    if (node == null || onLayout == null) return;
+    if (node == null) return;
+    const transform = flat(style).transform as { translateY?: Value | number }[] | undefined;
+    moves.set(node, transform?.find((one) => one.translateY != null)?.translateY ?? 0);
+    if (onLayout == null) return;
     tellers.set(node, { onLayout, told: tellers.get(node)?.told ?? '' });
   });
   useLayoutEffect(() => {
     const node = own.current;
 
     return () => {
-      if (node != null) tellers.delete(node);
+      if (node == null) return;
+      tellers.delete(node);
+      moves.delete(node);
     };
   }, []);
 
@@ -244,10 +257,33 @@ export function ScrollView({ ref, contentContainerStyle, children, ...props }: D
   );
 }
 
+const numberOf = (one: Value | number) => (typeof one === 'number' ? one : one.now());
+
+/** Animated's sums, done whenever they are asked for. */
 class Value {
-  setValue() {}
-  interpolate() {
-    return 0;
+  now: () => number;
+  constructor(at: number | (() => number)) {
+    this.now = typeof at === 'number' ? () => at : at;
+  }
+  setValue(at: number) {
+    this.now = () => at;
+    measureAgain();
+  }
+  interpolate({
+    inputRange: [from = 0, to = 1],
+    outputRange: [first, last],
+    extrapolate,
+  }: {
+    inputRange: number[];
+    outputRange: unknown[];
+    extrapolate?: string;
+  }) {
+    return new Value(() => {
+      const part = (this.now() - from) / (to - from);
+      const held = extrapolate === 'clamp' ? Math.min(1, Math.max(0, part)) : part;
+
+      return num(first) + held * (num(last) - num(first));
+    });
   }
   addListener() {
     return '';
@@ -255,25 +291,45 @@ class Value {
   removeListener() {}
   stopAnimation() {}
 }
-const worked = () => new Value();
-const atOnce = () => ({
-  start: (done?: (end: { finished: boolean }) => void) => done?.({ finished: true }),
+const sum =
+  (work: (one: number, other: number) => number) => (one: Value | number, other: Value | number) =>
+    new Value(() => work(numberOf(one), numberOf(other)));
+interface Going {
+  start: (done?: (end: { finished: boolean }) => void) => void;
+  stop: () => void;
+}
+const atOnce = (go: () => void): Going => ({
+  start: (done) => {
+    go();
+    done?.({ finished: true });
+  },
   stop: () => undefined,
 });
+const ends = (value: Value, { toValue }: { toValue: number }) =>
+  atOnce(() => value.setValue(toValue));
+const all = (each: Going[]) => atOnce(() => each.forEach((one) => one.start()));
 export const Animated = {
   Value,
-  subtract: worked,
-  divide: worked,
-  multiply: worked,
+  subtract: sum((one, other) => one - other),
+  divide: sum((one, other) => one / other),
+  multiply: sum((one, other) => one * other),
   View,
   Text,
   ScrollView,
   createAnimatedComponent: <T,>(part: T) => part,
-  event: (_: unknown, { listener }: { listener?: (event: object) => void }) => listener,
-  timing: atOnce,
-  spring: atOnce,
-  parallel: atOnce,
-  sequence: atOnce,
+  event:
+    (
+      [{ nativeEvent }]: [{ nativeEvent: { contentOffset: { y: Value } } }],
+      { listener }: { listener?: (event: object) => void },
+    ) =>
+    (event: { nativeEvent: { contentOffset: { y: number } } }) => {
+      nativeEvent.contentOffset.y.setValue(event.nativeEvent.contentOffset.y);
+      listener?.(event);
+    },
+  timing: ends,
+  spring: ends,
+  parallel: all,
+  sequence: all,
 };
 export const AccessibilityInfo = {
   isReduceMotionEnabled: () => Promise.resolve(true),
