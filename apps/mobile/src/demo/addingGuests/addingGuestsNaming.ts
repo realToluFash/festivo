@@ -90,12 +90,14 @@ function galaGuests(): readonly Guest[] {
 
 type Limits = Omit<EventRoom, 'event' | 'listed'>;
 
+const MOST_ON_ANY_PLAN = 10_000;
+
 const FREE: Limits = {
   plan: 'free',
   allowed: 100,
   raised: null,
-  lift: { plan: 'solo', allowed: null },
-  mostOnAnyPlan: 10_000,
+  lift: { plan: 'solo', allowed: MOST_ON_ANY_PLAN },
+  mostOnAnyPlan: MOST_ON_ANY_PLAN,
   mayChangePlan: false,
 };
 
