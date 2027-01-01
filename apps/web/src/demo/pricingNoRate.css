@@ -20,7 +20,7 @@
   margin: 0;
 }
 
-/* Every limit keeps the width of "Unlimited", loading and loaded: only the response says which rows show it, and the label wraps the same way in what is left (sc-219436). */
+/* Every limit has at least the width of "Unlimited", loading and loaded, so its label wraps the same way (sc-219436). That holds only while no amount wider than the word sits beside a label that can wrap: in French "100 000" is wider than "Illimité", and today only the short emails label has it. An amount that breaks this needs its own width held too. */
 .pr-limit {
   flex-wrap: nowrap;
 }
