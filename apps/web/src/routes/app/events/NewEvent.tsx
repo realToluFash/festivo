@@ -38,6 +38,7 @@ import { useNavigate, useSearchParams } from 'react-router';
 
 import { api } from '../../../api.ts';
 import { type CoverSent, useCoverSending } from '../../../coverPick.ts';
+import { useRecoveryFollowed } from '../../../components/recoveryFollowed.ts';
 import { useReadOnlyRefusal } from '../../../components/useReadOnlyRefusal.tsx';
 import {
   CoverPreview,
@@ -66,6 +67,13 @@ import { useEnquiryDraft } from './useEnquiryDraft.tsx';
 import { EventCrumb } from './EventOverview.tsx';
 import { type Errors, FIELDS, type Field, hostInputId, inputFor } from './eventFieldOrder.ts';
 import { typeChoices } from './eventTypes.ts';
+import {
+  type NewEventTyped,
+  forgetNewEvent,
+  keepNewEvent,
+  newEventOf,
+  readNewEvent,
+} from './newEventKept.ts';
 import { useLeaveGuard } from './useLeaveGuard.tsx';
 import { useStartCarriesEnd } from './useStartCarriesEnd.ts';
 
@@ -160,6 +168,8 @@ const OPENING_MS = 1600;
 function EventForm({ organisation, from }: { organisation: Membership; from: Enquiry | null }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const { userId } = useSession();
+  const keptAs = newEventOf(userId, organisation.id, from?.id ?? null);
   const locale = currentLocale();
   const organisationCurrency = CURRENCY_CODES.includes(organisation.currency)
     ? organisation.currency
@@ -167,59 +177,64 @@ function EventForm({ organisation, from }: { organisation: Membership; from: Enq
   const [filled] = useState(() =>
     from == null ? null : filledFrom(from, organisationCurrency, t),
   );
-  const [draft, setDraft] = useState<EventDraft>({
-    name: filled?.name ?? '',
-    type: filled?.type ?? '',
-    startDate: filled?.date ?? '',
-    startTime: '',
-    endDate: filled?.date ?? '',
-    endTime: '',
-  });
-  const [endChosen, setEndChosen] = useState(false);
-  const [venue, setVenue] = useState<VenueDraft>(() => ({
-    ...venueDraftOf(null),
-    name: filled?.venueName ?? '',
+  const [untouched] = useState<NewEventTyped>(() => ({
+    draft: {
+      name: filled?.name ?? '',
+      type: filled?.type ?? '',
+      startDate: filled?.date ?? '',
+      startTime: '',
+      endDate: filled?.date ?? '',
+      endTime: '',
+    },
+    endChosen: false,
+    venue: { ...venueDraftOf(null), name: filled?.venueName ?? '' },
+    timeZone: organisation.timezone,
+    currency: filled?.currency ?? organisationCurrency,
+    hosts: [{ key: 0, name: filled?.host ?? '' }],
+    lead: filled?.lead == null ? null : { person: filled.lead, chosen: true },
   }));
-  const [timeZone, setTimeZone] = useState(organisation.timezone);
-  const [currency, setCurrency] = useState(filled?.currency ?? organisationCurrency);
-  const [hosts, setHosts] = useState<HostRow[]>([{ key: 0, name: filled?.host ?? '' }]);
-  const [lead, setLead] = useState(filled?.lead?.membershipId ?? null);
+  const [kept] = useState(() => readNewEvent(keptAs));
+  const first = kept?.typed ?? untouched;
+  const [draft, setDraft] = useState<EventDraft>(first.draft);
+  const [endChosen, setEndChosen] = useState(first.endChosen);
+  const [venue, setVenue] = useState<VenueDraft>(first.venue);
+  const [timeZone, setTimeZone] = useState(first.timeZone);
+  const [currency, setCurrency] = useState(first.currency);
+  const [hosts, setHosts] = useState<HostRow[]>(first.hosts);
+  const [lead, setLead] = useState(first.lead);
   const [forbidden, setForbidden] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [hostErrors, setHostErrors] = useState<HostErrors>({});
   const [hostsChecked, setHostsChecked] = useState(false);
   const [chosen, setChosen] = useState<Chosen | null>(null);
-  const [guestsCanOpen, setGuestsCanOpen] = useState(false);
+  const [guestsCanOpen, setGuestsCanOpen] = useState(kept?.photo?.guestsCanOpen ?? false);
   const [coverRefusal, setCoverRefusal] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
-  const [position, setPosition] = useState(COVER_MIDDLE);
-  const [description, setDescription] = useState('');
+  const [position, setPosition] = useState(kept?.photo?.position ?? COVER_MIDDLE);
+  const [description, setDescription] = useState(kept?.photo?.description ?? '');
   const [tooLong, setTooLong] = useState(false);
   const [unsent, setUnsent] = useState(0);
   const [moved, setMoved] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>('editing');
-  const readOnly = useReadOnlyRefusal('createEvent');
+  const readOnly = useReadOnlyRefusal('createEvent', () =>
+    window.requestAnimationFrame(() => createButton.current?.focus()),
+  );
   const focusNext = useRef<(() => void) | null>(null);
+  const createButton = useRef<HTMLButtonElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const uploadButton = useRef<HTMLButtonElement>(null);
   const describe = useRef<HTMLInputElement>(null);
   const preview = useRef<HTMLImageElement>(null);
   const taken = useRef<string | null>(null);
-  const settled = useRef({ position, description, guestsCanOpen });
+  const settled = useRef({ position: COVER_MIDDLE, description: '', guestsCanOpen: false });
+  const onItsWay = useRef<File | null>(null);
   const createdAt = useRef(0);
   const copying = useCoverSending<Copy>();
   const currencies = useMemo(() => currencyChoices('', currency, locale, t), [currency, locale, t]);
   const types = useMemo(() => typeChoices(draft.type, t), [draft.type, t]);
   const busy = status === 'creating' || status === 'created';
-  const typed = JSON.stringify({
-    draft,
-    venue,
-    timeZone,
-    currency,
-    hosts: hosts.map((row) => row.name),
-  });
-  const [blank] = useState(typed);
-  const dirty = typed !== blank || chosen != null || sending;
+  const typed = comparable({ draft, venue, timeZone, currency, hosts });
+  const dirty = typed !== comparable(untouched) || chosen != null || sending;
   const leave = useLeaveGuard({ dirty, busy, body: t('eventForm.leaveBody') });
   const formRef = useRef<HTMLFormElement>(null);
   const confirmed = useRef(false);
@@ -232,13 +247,20 @@ function EventForm({ organisation, from }: { organisation: Membership; from: Enq
     venueName: venue.name,
     timeZone,
   };
-  const [opened] = useState(draftValues);
   const assistant = useEnquiryDraft({
     organisationId: organisation.id,
     enquiryId: from?.id ?? null,
     client: from?.clientName ?? '',
     values: draftValues,
-    before: opened,
+    before: {
+      name: untouched.draft.name,
+      type: untouched.draft.type,
+      host: untouched.hosts[0]?.name ?? '',
+      start: { date: untouched.draft.startDate, time: untouched.draft.startTime },
+      end: { date: untouched.draft.endDate, time: untouched.draft.endTime },
+      venueName: untouched.venue.name,
+      timeZone: untouched.timeZone,
+    },
     labels: {
       name: t('eventForm.name'),
       type: t('eventForm.type'),
@@ -290,6 +312,25 @@ function EventForm({ organisation, from }: { organisation: Membership; from: Enq
       else if (taken.current !== was.sent) discardCoverUpload(organisation.id, was.sent);
     };
   }, [chosen, organisation.id]);
+
+  useRecoveryFollowed(() => {
+    if (busy || !dirty) return;
+    const file = sending ? onItsWay.current : chosen?.file;
+    keepNewEvent(keptAs, {
+      typed: { draft, endChosen, venue, timeZone, currency, hosts, lead },
+      photo:
+        file == null
+          ? null
+          : {
+              file,
+              size: sending || chosen?.sent != null ? null : (chosen?.size ?? null),
+              position,
+              description,
+              guestsCanOpen,
+            },
+    });
+    leave.release();
+  });
 
   const { moveStart, moveEnd } = useStartCarriesEnd({
     draft,
@@ -373,6 +414,11 @@ function EventForm({ organisation, from }: { organisation: Membership; from: Enq
       return;
     }
 
+    await sendPicked(file);
+  }
+
+  async function sendPicked(file: File): Promise<void> {
+    onItsWay.current = file;
     const copy = copying.send(
       sendForCopy(file).then((sent): Copy => ({ file, ...sent })),
       (stale) => discardCoverUpload(organisation.id, stale.sent),
@@ -392,6 +438,27 @@ function EventForm({ organisation, from }: { organisation: Membership; from: Enq
     setCoverRefusal(null);
     setChosen(landed.landed);
   }
+
+  useEffect(() => {
+    if (kept != null) forgetNewEvent();
+    const photo = kept?.photo;
+    if (photo == null) return;
+
+    // After the mount has settled: StrictMode's second pass would revoke the photo, or drop the one on its way.
+    const timer = window.setTimeout(() => {
+      if (photo.size == null) void sendPicked(photo.file);
+      else
+        setChosen({
+          file: photo.file,
+          url: URL.createObjectURL(photo.file),
+          size: photo.size,
+          sent: null,
+        });
+    }, 0);
+
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- given back once, as the form opens
+  }, []);
 
   function stopSending(): void {
     copying.stop();
@@ -509,7 +576,7 @@ function EventForm({ organisation, from }: { organisation: Membership; from: Enq
                 organisation.id,
                 from.id,
                 sent,
-                lead,
+                lead?.chosen === true ? lead.person.membershipId : null,
                 assistant?.callId() ?? null,
               )
             ).event;
@@ -654,10 +721,10 @@ function EventForm({ organisation, from }: { organisation: Membership; from: Enq
         </Proposable>
       </FormBlock>
 
-      {filled?.lead != null && (
+      {first.lead != null && (
         <LeadBlock
           organisationId={organisation.id}
-          proposed={filled.lead}
+          start={first.lead}
           off={busy}
           onLead={setLead}
         />
@@ -919,7 +986,12 @@ function EventForm({ organisation, from }: { organisation: Membership; from: Enq
             <p>{t('eventForm.created')}</p>
           </div>
         )}
-        <button type="submit" className="button button-primary" aria-disabled={busy}>
+        <button
+          ref={createButton}
+          type="submit"
+          className="button button-primary"
+          aria-disabled={busy}
+        >
           {status === 'creating' ? t('eventForm.creating') : t('eventForm.create')}
         </button>
       </div>
@@ -938,6 +1010,23 @@ function EventForm({ organisation, from }: { organisation: Membership; from: Enq
       {readOnly.dialog}
     </form>
   );
+}
+
+/** What counts as typed: a host row's key, where the end came from and the lead do not. */
+function comparable({
+  draft,
+  venue,
+  timeZone,
+  currency,
+  hosts,
+}: Omit<NewEventTyped, 'endChosen' | 'lead'>): string {
+  return JSON.stringify({
+    draft,
+    venue,
+    timeZone,
+    currency,
+    hosts: hosts.map((row) => row.name),
+  });
 }
 
 const PROPOSED_CONTROLS: Record<Exclude<DraftField, 'host'>, string> = {
