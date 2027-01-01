@@ -1,3 +1,5 @@
+import { type InContent, type InScroll, offsetShowingFoot } from '../../kit/keyboard.ts';
+import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import type { Check } from './requiredFieldsRules.ts';
 
 /** sc-190501: why a field shows its inline error, which decides what clears it. */
@@ -51,6 +53,11 @@ export function shownCheck(
   };
 }
 
+/** A server refusal is about the value that was sent, so one changed while the request was out is not marked with it (sc-190501). */
+export function refusalStands(sent: string, now: string): boolean {
+  return sent.trim() === now.trim();
+}
+
 /** A server refusal moves focus to its field unless the host moved it while the request was out (sc-11588). */
 export function serverTakesFocus(focusedAtSend: string | null, focusedNow: string | null): boolean {
   return focusedNow == null || focusedNow === focusedAtSend;
@@ -61,4 +68,20 @@ function without(errors: ShownErrors, key: string): ShownErrors {
   delete rest[key];
 
   return rest;
+}
+
+/** Where a refusal scrolls to, `field.offset` being where the form sat as it was pressed: nowhere when the whole field shows there, to the summary and the field where both fit, else to the field, and to its foot where it is taller than the sight, so its box and error show (sc-190501). */
+export function offsetShowingRefused(field: InScroll, summary: InContent | null): number | null {
+  const alone = offsetShowingFoot(field);
+  if (alone == null || summary == null) return alone;
+  const height = field.contentY + field.height - summary.contentY;
+
+  return height <= field.shown
+    ? offsetShowingFoot({ ...field, contentY: summary.contentY, height })
+    : alone;
+}
+
+/** At accessibility text sizes a footer pinned over the keys leaves no room for the field being typed in, so it goes to the form's end while they are up. */
+export function footInForm(keysUp: boolean, fontScale: number): boolean {
+  return keysUp && atAccessibilitySizes(fontScale);
 }
