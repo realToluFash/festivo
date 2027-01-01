@@ -1213,6 +1213,16 @@ describe('tables, rows and seats (sc-4000, sc-4003)', () => {
     expect(within(panel()).getByText('20')).toBeDefined();
   });
 
+  it('counts a held companion before deleting their table', SLOW, async () => {
+    await seating();
+    press(item(/^Table 7,/u));
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Delete table' }));
+
+    expect(screen.getByRole('alertdialog', { name: 'Delete Table 7?' }).textContent).toContain(
+      '8 guests are seated here. They go back to Without a seat.',
+    );
+  });
+
   it('says Nobody is seated here before deleting an empty table', SLOW, async () => {
     await seating('deleteEmpty');
     expect(screen.getByRole('alertdialog', { name: 'Delete Table 10?' }).textContent).toContain(
@@ -2479,12 +2489,12 @@ describe('the Tables and List views (sc-4013, sc-4016)', () => {
     const line = () => document.querySelector('.st-top .st-summary');
 
     expect(line()?.getAttribute('role')).toBe('status');
-    expect(line()?.textContent).toBe('13 tables · 83 of 95 seated · 36 seats free');
+    expect(line()?.textContent).toBe('13 tables · 84 of 96 seated · 36 seats free');
     const seat10 = screen.getAllByRole('row').find((row) => row.textContent?.startsWith('Seat 10'));
 
     fireEvent.click(within(seat10!).getByRole('button', { name: 'Seat here' }));
     await waitFor(() =>
-      expect(line()?.textContent).toBe('13 tables · 85 of 95 seated · 34 seats free'),
+      expect(line()?.textContent).toBe('13 tables · 86 of 96 seated · 34 seats free'),
     );
 
     await seating('loading');
