@@ -64,6 +64,7 @@ import { stepOpeners } from '../kit/stepOpeners.ts';
 import { useReducedMotion } from '../reducedMotion.ts';
 import { tokens } from '../theme/tokens.ts';
 import { afterMount } from './afterMount.ts';
+import { focusAboveTabs } from './focusAboveTabs.ts';
 import { focusedField, watchCheckedField, watchFocusedField } from './focusedField.ts';
 import { fieldUnderToast, landingToastTop, watchLandingToastTop } from './landingToastTop.ts';
 import {
@@ -1270,6 +1271,7 @@ export function ScrollColumn<Item>({
       if (anchorsRows) rowAnchor.onScrollBeginDrag();
       if (pageInset != null) pageAnchor.onScrollBeginDrag();
     },
+    onFocus: focusAboveTabs({ ...screenScroll, topInset: bandInset, bottomInset: underTabs }),
     style,
     refreshControl,
     keyboardShouldPersistTaps: 'handled' as const,
