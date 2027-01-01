@@ -187,7 +187,7 @@ export function NextPage({ event, now, reading, lost, moved, acts, control, list
   });
   const head = (
     <PageHead
-      event={event}
+      event={reading === 'noAccess' ? null : event}
       title={t('service.next.title')}
       line={!read ? null : floor.yours.length > 0 ? who : (floor.yourName ?? '')}
       now={now}
