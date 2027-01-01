@@ -148,7 +148,7 @@ vi.mock('../OfflineBandBox.tsx', async () => {
     },
   };
 });
-vi.mock('../Measured.tsx', () => ({
+vi.mock('../../components/Measured.tsx', () => ({
   Measured: ({ children }: DrawnChildren) => <div data-testid="measured">{children}</div>,
 }));
 vi.mock('../overviewStages/AreaStrip.tsx', () => ({

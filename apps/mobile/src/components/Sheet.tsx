@@ -83,6 +83,8 @@ type SheetProps = {
   docked?: boolean;
   /** On a tablet, a card as wide as a focused screen's dialog, as the refusals are drawn (sc-3937). */
   wide?: boolean;
+  /** Drawn over the sheet in its window, and as large as that: the sheet waits behind it. */
+  over?: ReactNode;
   testID?: string;
   children: ReactNode;
 };
@@ -160,10 +162,12 @@ function SheetFrame({
   turnFocusHeadingId,
   docked = false,
   wide = false,
+  over,
   testID,
   children,
 }: SheetProps) {
   const close = held ? () => undefined : onClose;
+  const covered = over != null && over !== false;
   // A sheet holding a request that closing would not stop stays open, as for the scrim and the escape; a push or link waits for its answer.
   useOpenSheet(open, onClose, held);
   const back = () => {
@@ -330,7 +334,8 @@ function SheetFrame({
                 : { paddingBottom: padding.frameBottom },
               frame,
             ]}
-            accessibilityViewIsModal
+            accessibilityViewIsModal={!covered}
+            accessibilityElementsHidden={covered}
             importantForAccessibility={unnamed ? 'no-hide-descendants' : 'auto'}
             onAccessibilityEscape={close}
             onLayout={drag.onLayout}
@@ -360,6 +365,7 @@ function SheetFrame({
             {drags && <View style={styles.grabber} pointerEvents="none" />}
           </Animated.View>
         </View>
+        {over}
       </View>
     </Modal>
   );

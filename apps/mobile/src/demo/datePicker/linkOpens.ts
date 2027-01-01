@@ -1,13 +1,6 @@
 import { createContext, useContext, useEffect, useRef } from 'react';
 
-/** What a link opens the calendar on, in place of what its form would. */
-export interface Begins {
-  /** Pressed already. */
-  day?: string;
-  title?: string;
-  /** Scrolled to its end. */
-  atEnd?: true;
-}
+import type { Begins } from '../../components/datePicker/DatePickerCard.tsx';
 
 /** Held for the first calendar of a page that a link opened, and let go as that opens. */
 export interface LinkOpening {

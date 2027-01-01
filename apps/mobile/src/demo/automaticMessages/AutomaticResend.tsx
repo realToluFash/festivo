@@ -20,7 +20,7 @@ import { ScreenScroll } from '../../components/Screen.tsx';
 import { useShellLayout } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { useLayerScroll } from '../layerHooks.ts';
-import { Measured } from '../Measured.tsx';
+import { Measured } from '../../components/Measured.tsx';
 import { Words, useStacked, useTextScale } from '../overviewStages/StageMarks.tsx';
 import { FootScroll } from '../phoneFoot.tsx';
 import { EventLine } from '../writeToGuests/WriteEvent.tsx';

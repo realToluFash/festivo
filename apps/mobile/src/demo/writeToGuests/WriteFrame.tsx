@@ -25,7 +25,7 @@ import { FOOT_FADE } from '../guestList/footFade.ts';
 import { Band } from '../guestList/GuestListFrame.tsx';
 import { ListSpeech } from '../guestList/GuestListSpeech.tsx';
 import { listWords } from '../guestList/guestListWords.ts';
-import { Measured } from '../Measured.tsx';
+import { Measured } from '../../components/Measured.tsx';
 import { AreaStrip } from '../overviewStages/AreaStrip.tsx';
 import { BarWords, Dots, Mark } from '../overviewStages/StageMarks.tsx';
 import { useBehind } from '../overviewStages/useBehind.ts';

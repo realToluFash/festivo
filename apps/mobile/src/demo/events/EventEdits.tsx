@@ -18,7 +18,7 @@ import {
 import i18next from 'i18next';
 import { I18nextProvider, useTranslation } from 'react-i18next';
 
-import { dateTitle } from '../datePicker/dateTitle.ts';
+import { dateTitle } from '../../kit/dateTitle.ts';
 import {
   MomentBox,
   type Picking,
