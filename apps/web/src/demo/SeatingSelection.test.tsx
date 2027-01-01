@@ -5,7 +5,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 import { resetSample } from './events.ts';
-import { CHOOSE_BOTTOM, ROOM, ROOM_ADD_TOP, type Point, fitTop, planFitOf } from './seating.ts';
+import { CHOOSE_BOTTOM, ROOM, type Point, fitTop, planFitOf } from './seating.ts';
+import { ROOM_ADD_TOP } from '../routes/app/events/seatingCamera.ts';
 
 const tested = config();
 const SLOW = { timeout: 20000 };

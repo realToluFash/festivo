@@ -367,6 +367,7 @@ export function SingleSeatDrawing({
   s,
   ox,
   oy,
+  width = Infinity,
   chosen,
   outside,
   preview = false,
@@ -377,6 +378,8 @@ export function SingleSeatDrawing({
   s: number;
   ox: number;
   oy: number;
+  /** The canvas's, for a name that would leave it below 50%. */
+  width?: number;
   chosen: boolean;
   outside: boolean;
   /** Only drawn: no button, no focus stop. */
@@ -432,7 +435,14 @@ export function SingleSeatDrawing({
           {seat.name}
         </text>
       ) : (
-        <OutWords x={cx} y={cy + 40 * s * 0.55 + 12} name={seat.name} taken={0} seats={null} />
+        <OutWords
+          x={cx}
+          y={cy + 40 * s * 0.55 + 12}
+          name={seat.name}
+          taken={0}
+          seats={null}
+          within={width}
+        />
       )}
       {rings.map((ring, step) => (
         <ColleagueOutline

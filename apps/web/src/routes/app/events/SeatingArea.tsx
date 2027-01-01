@@ -156,7 +156,7 @@ import {
 } from './seatingItems.ts';
 import { coversAt, landingOn } from './seatingPlacing.ts';
 import { type Point } from './seatingLanding.ts';
-import { CHOOSE_BOTTOM, fitOf, intoView, useCamera } from './seatingCamera.ts';
+import { CHOOSE_BOTTOM, fitOf, intoView, roomAddAt, useCamera } from './seatingCamera.ts';
 import {
   type TrayFilter,
   peopleIn,
@@ -889,12 +889,15 @@ function Plan({
   const [placeChoose, chooseBottom] = useChooseBottom(save === 'saving' || save === 'retrying');
   const empty =
     plan == null || plan.counts.tables + plan.counts.rows + plan.counts.singleSeats === 0;
+  const [crowded, setCrowded] = useState(false);
+  const [roomAddUp, setRoomAddUp] = useState(false);
   const reserveChooseSpace = !readOnly && !empty;
   const camera = useCamera(
     event.id,
     plan == null ? null : { w: plan.widthCm, l: plan.lengthCm },
     size,
     reserveChooseSpace ? (chooseBottom ?? CHOOSE_BOTTOM) : null,
+    locked ? null : roomAddAt(roomAddUp, crowded),
   );
   const canvasNode = useRef<HTMLDivElement | null>(null);
   const [placeTools, tools] = useTools();
@@ -1097,6 +1100,22 @@ function Plan({
     );
     setToolsWrapped(right != null && right.getBoundingClientRect().height > ONE_TOOL_ROW);
   }, [size.w, save, seatingView, readOnly, plan, t]);
+
+  // `tools` changes when a label's own width does: another language, or its font arriving.
+  useLayoutEffect(() => {
+    const add = canvasNode.current?.querySelector<HTMLElement>('.rf-add')?.getBoundingClientRect();
+    const zoom = canvasNode.current
+      ?.querySelector<HTMLElement>('.st-zoom')
+      ?.getBoundingClientRect();
+
+    if (add == null && placing != null) return;
+    setRoomAddUp(
+      add != null &&
+        zoom != null &&
+        zoom.height > ONE_TOOL_ROW &&
+        add.width + zoom.width + FLOAT_MARGINS > size.w,
+    );
+  }, [size.w, seatingView, placing, locked, plan, tools, t]);
 
   const [cardSection, setCardSection] = useState<string | null>(null);
   const [notesShown, setNotesShown] = useState<'without' | 'notes'>('without');
@@ -3512,6 +3531,7 @@ function Plan({
               ox,
               oy,
               party == null,
+              size.w,
             ) ?? [],
         ),
       ],
@@ -3858,6 +3878,7 @@ function Plan({
                     s={s}
                     ox={ox}
                     oy={oy}
+                    width={size.w}
                     chosen={lit}
                     outside={outlined}
                     onChoose={() =>
@@ -3990,6 +4011,8 @@ function Plan({
             ctx={ctx}
             floor={size.w}
             placing={placing != null}
+            crowded={crowded}
+            onCrowded={setCrowded}
             onRow={addRow}
             onSeat={addSeat}
           />
@@ -4356,7 +4379,7 @@ function Plan({
                   : seatingView !== 'plan' && plan != null
                     ? 'st-canvas is-tables'
                     : 'st-canvas is-plan'
-              }${rowDown ? ' is-row-down' : ''}${toolsWrapped ? ' is-tools-wrapped' : ''}`}
+              }${rowDown ? ' is-row-down' : ''}${toolsWrapped ? ' is-tools-wrapped' : ''}${roomAddUp ? ' is-room-add-up' : ''}`}
               ref={placeCanvasNode}
             >
               {plan != null && (

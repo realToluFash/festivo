@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useShellLayout } from '../../components/settingsShell.ts';
 import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
 import { tokens } from '../../theme/tokens.ts';
-import { hiddenBehind } from '../layerHooks.ts';
+import { Behind } from '../Behind.tsx';
 import { Words } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { useStepsAsideForKeys } from '../underKeys.ts';
@@ -293,7 +293,7 @@ export function NextPage({ event, now, reading, lost, moved, acts, control, list
             </View>
           </NextList>
           <View style={styles.trayPane}>
-            <View style={styles.grow} {...hiddenBehind(ask != null)}>
+            <Behind style={styles.grow} covered={ask != null}>
               <NextList
                 foot={foot}
                 style={[styles.grow, { marginBottom: end }]}
@@ -314,7 +314,7 @@ export function NextPage({ event, now, reading, lost, moved, acts, control, list
                   </>,
                 )}
               </NextList>
-            </View>
+            </Behind>
             {ask != null && (
               <PressZone stands={now.asked} strict isNew style={[styles.over, styles.askPage]}>
                 <NextList
@@ -348,7 +348,7 @@ export function NextPage({ event, now, reading, lost, moved, acts, control, list
       onFinger={pressesAt}
       style={[styles.page, { paddingTop: insets.top }]}
     >
-      <View style={styles.grow} {...hiddenBehind(phone && ask != null)}>
+      <Behind style={styles.grow} covered={phone && ask != null}>
         <TopLine back={t('myNight.title')} onBack={acts.back} control={control} />
         <NextList
           ref={list}
@@ -370,7 +370,7 @@ export function NextPage({ event, now, reading, lost, moved, acts, control, list
             </>,
           )}
         </NextList>
-      </View>
+      </Behind>
       {phone && ask != null && (
         <PressZone
           stands={now.asked}
