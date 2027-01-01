@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { BackHandler, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { moveThenSay, readOut } from '../../components/ReadOut.tsx';
 import { moveFocusBack } from '../../components/screenReaderFocus.ts';
@@ -8,6 +8,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { Words } from '../overviewStages/StageMarks.tsx';
 import { StageToast } from '../overviewStages/StageToast.tsx';
 import { Pressable } from '../pressedRow.tsx';
+import { useLayerBack } from '../useLayerBack.ts';
 import { useCoverStatusBar } from '../Welcome.tsx';
 import { SpeechProvider, useSpeech } from '../writeToGuests/WriteSpeech.tsx';
 import type { Language } from '../writeToGuests/writeWords.ts';
@@ -195,20 +196,7 @@ export function Waiter({ page }: { page: EventPage<Start> }) {
   };
 
   const asking = phone && now.ask != null;
-  const closes = useRef(acts.closeAsk);
-  useEffect(() => {
-    closes.current = acts.closeAsk;
-  });
-  useEffect(() => {
-    if (!asking) return;
-    const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      closes.current();
-
-      return true;
-    });
-
-    return () => back.remove();
-  }, [asking]);
+  useLayerBack(asking, acts.closeAsk);
 
   const [listed, ...rest] = run.turns;
   const world = listed ?? turnAfter(run);

@@ -220,12 +220,14 @@ export function answer(now: Now, at: string): Now {
   };
 }
 
-export const readsNow = (now: Now) => now.sent?.stage === 'checking' && now.reads[0] !== 'held';
+export const readsNow = (now: Now) =>
+  now.sent?.stage === 'checking' && (!isOnline(now) || now.reads[0] !== 'held');
 
-/** The room as it is, read after a lost answer; the step itself is never sent again. */
+/** The room as it is, read after a lost answer, which takes a connection; the step itself is never sent again. */
 export function read(now: Now): Now {
   const { sent } = now;
   if (sent?.stage !== 'checking') return now;
+  if (!isOnline(now)) return { ...now, sent: { ...sent, stage: 'unknown' } };
   const [to = 'done', ...reads] = now.reads;
   if (to === 'held') return now;
   if (to === 'failed') return { ...now, reads, sent: { ...sent, stage: 'unknown' } };
@@ -253,7 +255,9 @@ function found(now: Now, sent: Sent): Result | null {
 
 /** Check again only reads. */
 export const checkAgain = (now: Now): Now =>
-  now.sent?.stage === 'unknown' ? { ...now, sent: { ...now.sent, stage: 'checking' } } : now;
+  isOnline(now) && now.sent?.stage === 'unknown'
+    ? { ...now, sent: { ...now.sent, stage: 'checking' } }
+    : now;
 
 export interface Steps {
   start: boolean;
@@ -290,6 +294,10 @@ export function passes(now: Now, at: string): Now {
 
 export const notYet = (now: Now, at: string): Now =>
   canStep(now) ? withServer(now, holdBack(now.server, at)) : now;
+
+/** Not now, on the run of show's prompt: it does not come back. */
+export const notNow = (now: Now): Now =>
+  canStep(now) ? withServer(now, { ...now.server, prompt: false }) : now;
 
 export function fireSuggested(now: Now): Now {
   const next = nextCourse(roomOf(shownOf(now)));
@@ -399,8 +407,22 @@ export const sortBy = (now: Now, key: RoomSortKey): Now => ({
   sort: pressSort(now.sort, key),
 });
 
-export const dropOffline = (now: Now, at: string): Now =>
-  isOnline(now) ? { ...now, kept: shownOf(now), offlineSince: at } : now;
+const LOST: Readonly<Record<Answer, Answer>> = {
+  done: 'lost',
+  refused: 'lostUndone',
+  lost: 'lost',
+  lostUndone: 'lostUndone',
+  lostPartly: 'lostPartly',
+};
+
+/** The connection goes, and with it the answer to a step that is on its way. */
+export function dropOffline(now: Now, at: string): Now {
+  if (!isOnline(now)) return now;
+  const [to = 'done', ...rest] = now.answers;
+  const answers = now.sent?.stage === 'sent' ? [LOST[to], ...rest] : now.answers;
+
+  return { ...now, answers, kept: shownOf(now), offlineSince: at };
+}
 
 export const comeBack = (now: Now): Now => ({
   ...now,

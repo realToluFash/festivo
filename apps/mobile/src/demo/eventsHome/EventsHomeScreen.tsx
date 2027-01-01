@@ -212,9 +212,10 @@ export function EventsHomeScreen({
   const listOld = holds ? keptAt(reads.list) : null;
   const offline = listOld == null ? null : offlineWords(listOld, now, speech);
   useReadOut(offline);
-  useEffect(() => {
-    if (read.length > 0 && offline != null) asked.take(read);
+  const takeRead = useEffectEvent(() => {
+    if (read.length > 0) asked.take(read);
   });
+  useEffect(() => takeRead(), [read]);
   const tried = useRef(false);
   useEffect(() => {
     if (offline != null || !tried.current) return undefined;

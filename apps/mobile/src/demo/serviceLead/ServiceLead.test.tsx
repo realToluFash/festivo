@@ -6,6 +6,7 @@ import { type Layout, LAYOUTS, on, pageForTests } from '../serviceForTests.tsx';
 import { SETTLE_MS } from '../serviceNext/settle.ts';
 import { ServiceLeadDemo } from './ServiceLeadDemo.tsx';
 import { TABLE_BESIDE } from './TablePanel.tsx';
+import type { Language } from '../writeToGuests/writeWords.ts';
 import type { StateKey } from './leadStates.ts';
 
 const parts = vi.hoisted(() => () => import('../serviceForTests.tsx'));
@@ -20,6 +21,7 @@ vi.mock('../../components/intoView.ts', async () => (await parts()).intoView);
 vi.mock('../../components/Screen.tsx', async () => (await parts()).screen);
 vi.mock('../../components/screenReaderFocus.ts', async () => (await parts()).screenReaderFocus);
 vi.mock('../../components/ReadOut.tsx', async () => (await parts()).readOuts);
+vi.mock('../Behind.tsx', () => import('../behindForTests.tsx'));
 vi.mock('../layerHooks.ts', async () => (await parts()).layerHooks);
 vi.mock('../DemoScreen.tsx', async () => (await parts()).demoScreen);
 vi.mock('../Welcome.tsx', async () => (await parts()).welcome);
@@ -38,8 +40,8 @@ const { begin, draw, drawn, end, find, there, markup, press, point, rest, topOf,
   pageForTests();
 const ANSWER = 1100;
 const READ = 1400;
-const show = (state: StateKey, layout: Layout = 'phone') =>
-  draw(<ServiceLeadDemo state={state} language="en" />, layout);
+const show = (state: StateKey, layout: Layout = 'phone', language: Language = 'en') =>
+  draw(<ServiceLeadDemo state={state} language={language} />, layout);
 const turn = () => press('lead.demo.turn');
 const settled = (id: string) => {
   wait(SETTLE_MS);
@@ -177,6 +179,45 @@ describe.each(LAYOUTS)('no answer, %s', (layout) => {
     expect(find('lead.fireSheet')).not.toBeNull();
   });
 
+  it('lets go of a finger that was down on Check again as the steps came back', () => {
+    lose('lost-read-fails');
+    wait(READ);
+    settled('lead.checkAgain');
+    wait(READ);
+    wait(SETTLE_MS);
+    act(() => {
+      point(there('lead.checkAgain'), 'pointerdown');
+      there('lead.checkAgain').click();
+    });
+    rest();
+    wait(READ);
+    wait(SETTLE_MS + 200);
+    act(() => {
+      point(there('lead.fire'), 'pointerup');
+      there('lead.fire').click();
+    });
+    rest();
+    expect(find('lead.fireSheet')).toBeNull();
+
+    settled('lead.fire');
+    expect(find('lead.fireSheet')).not.toBeNull();
+  });
+
+  it('has Check again off with no connection, and reads once it is back', () => {
+    show('start-lost', layout);
+    settled('lead.start');
+    wait(ANSWER);
+    wait(READ);
+    turn();
+    expect(isOff('lead.checkAgain')).toBe(true);
+    expect(words('lead.steps.offline')).toContain('needs a connection');
+
+    turn();
+    settled('lead.checkAgain');
+    wait(READ);
+    expect(words('lead.service')).toContain('Starters');
+  });
+
   it('keeps the steps off while a read takes long', () => {
     lose('lost-read-waits');
     wait(READ * 4);
@@ -211,6 +252,64 @@ describe.each(LAYOUTS)('no answer, %s', (layout) => {
     press(then);
     expect([find('lead.fireSheet'), find('lead.question')]).toEqual([null, null]);
   });
+});
+
+describe.each(LAYOUTS)('what is suggested, %s', (layout) => {
+  it.each([
+    ['prompt', 'lead.prompt'],
+    ['suggested', 'lead.suggestion'],
+  ] as const)('has both its buttons off with no connection, %s', (state, id) => {
+    show(state, layout);
+    turn();
+    const said = on.said.length;
+    expect([isOff(`${id}.fire`), isOff(`${id}.later`)]).toEqual([true, true]);
+    settled(`${id}.later`);
+    settled(`${id}.fire`);
+    wait(ANSWER);
+    expect(find(id)).not.toBeNull();
+    expect(on.said).toHaveLength(said);
+
+    turn();
+    settled(`${id}.later`);
+    expect(find(id)).toBeNull();
+  });
+});
+
+describe.each(LAYOUTS)(
+  'what has just opened takes no press in its first half second, %s',
+  (layout) => {
+    it('a name a tray can be given to', () => {
+      show('paused', layout);
+      settled('lead.alert.paused.tray.wale.go');
+      press('lead.give.sade');
+      expect(find('lead.give')).not.toBeNull();
+
+      settled('lead.give.sade');
+      expect(find('lead.give')).toBeNull();
+    });
+
+    it('a dish to mark available again', () => {
+      show('on', layout);
+      settled(ids('lead.alert.runOut', '.go')[0] ?? '');
+      press('lead.available');
+      expect(find('lead.runOut')).not.toBeNull();
+
+      settled('lead.available');
+      expect(find('lead.runOut')).toBeNull();
+    });
+  },
+);
+
+it('takes no press in a section’s sheet in its first half second', () => {
+  show('on', 'phone');
+  const order = () => ids('lead.place.');
+  settled('lead.section.garden');
+  const was = order();
+  press('lead.move.forward.table-10');
+  expect(order()).toEqual(was);
+
+  settled('lead.move.forward.table-10');
+  expect(order()[0]).toBe('lead.place.table-10');
 });
 
 describe.each(LAYOUTS)('what Fire is asked, %s', (layout) => {
@@ -278,6 +377,16 @@ describe.each(LAYOUTS)('alerts, %s', (layout) => {
     expect(on.said).toHaveLength(said);
   });
 
+  it.each([
+    ['alert-yours', 'en', 'You’re on it'],
+    ['alert-nameless', 'en', 'Someone is on it'],
+    ['alert-nameless', 'es', 'La atiende alguien'],
+  ] as const)('says who has the request, %s in %s', (state, language, line) => {
+    show(state, layout, language);
+
+    expect(words('lead.alerts').replaceAll("'", '’')).toContain(line);
+  });
+
   it('takes no press for half a second after one clears', () => {
     show('alert-clears', layout);
     wait(SETTLE_MS);
@@ -323,6 +432,19 @@ describe.each(LAYOUTS)('alerts, %s', (layout) => {
     press(alerts().find((id) => id.includes('paused')) ?? '');
     expect(find('lead.give')).not.toBeNull();
   });
+});
+
+it('says an alert that comes while a table is open beside the page', () => {
+  show('request-young', 'landscape');
+  settled('lead.view.plan');
+  settled('lead.table.table-9');
+  expect([find('lead.opened') != null, find('lead.alerts')]).toEqual([true, null]);
+  turn();
+  expect(saidTimes('Nobody on it · open 5 min')).toBe(1);
+
+  settled('lead.opened.close');
+  expect(find('lead.alerts')).not.toBeNull();
+  expect(saidTimes('Nobody on it')).toBe(1);
 });
 
 describe('the chosen section', () => {
@@ -423,7 +545,7 @@ describe.each(LAYOUTS)('a section’s queue, %s', (layout) => {
     expect(laid(there('lead.move.forward.table-11').parentElement)).toMatchObject({
       flexWrap: 'wrap',
     });
-    expect(laid(pair).flexWrap).toBeUndefined();
+    expect(laid(pair)).not.toHaveProperty('flexWrap');
     for (const way of ['up', 'down']) {
       expect(pair.contains(there(`lead.move.${way}.table-11`))).toBe(true);
     }
@@ -448,6 +570,29 @@ it('opens a table the whole height beside the page, and over it on an upright iP
   begin();
   show('table', 'portrait');
   expect(laid(there('lead.opened'))).not.toMatchObject({ flex: 1, width: TABLE_BESIDE });
+});
+
+it('puts away what it said of another demo as something opens', () => {
+  show('on');
+  press('next.tab.floor');
+  expect(find('toast')).not.toBeNull();
+  press('lead.fire');
+
+  expect(find('toast')).toBeNull();
+});
+
+it.each([
+  ['phone', false, 320],
+  ['portrait', false, 320],
+  ['phone', true, 361],
+  ['portrait', true, 520],
+] as const)('asks as wide as its words need, %s, larger %s', (layout, larger, width) => {
+  on.larger = larger;
+  show('dessert', layout);
+  press(find('lead.next') == null ? 'lead.end' : 'lead.next');
+  const box = there('lead.question').firstElementChild as HTMLElement;
+
+  expect(laid(box)).toMatchObject({ width });
 });
 
 describe('every state', () => {

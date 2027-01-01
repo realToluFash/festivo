@@ -60,6 +60,17 @@ function corner(inside: number): Point {
   return [Number(floor.getAttribute('x')) + inside, Number(floor.getAttribute('y')) + inside];
 }
 
+function middle(): Point {
+  return [Number(room().getAttribute('width')) / 2, Number(room().getAttribute('height')) / 2];
+}
+
+function scroll(deltaX: number, deltaY: number): void {
+  const was = corner(0);
+
+  fireEvent.wheel(room(), { deltaX, deltaY });
+  expect(corner(0)).not.toEqual(was);
+}
+
 function press([clientX, clientY]: Point): void {
   fireEvent.pointerDown(room(), { button: 0, pointerId: 1, clientX, clientY });
   fireEvent.pointerUp(window, { button: 0, pointerId: 1, clientX, clientY });
@@ -192,6 +203,51 @@ describe('the placing preview (sc-224200)', () => {
     expect(document.querySelector('[data-item="placing"]')).toBeNull();
     expect(document.querySelector('.st-item.is-faint')).toBeNull();
   });
+
+  it.each(['Add row', 'Add seat'])(
+    'starts Place at the centre from the middle of the plan in view for %s',
+    SLOW,
+    async (add) => {
+      await seating('rfPlan');
+      fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+      scroll(220, 70);
+      fireEvent.click(screen.getByRole('button', { name: add }));
+      const count = tables();
+
+      hover(middle());
+      const shown = shapes(preview());
+
+      expect(shown.length).toBeGreaterThan(0);
+      fireEvent.click(screen.getByRole('button', { name: 'Place at the centre' }));
+      expect(tables()).toBe(count + 1);
+      const after = shapes(room().innerHTML);
+
+      expect(shown.filter((one) => !after.includes(one))).toEqual([]);
+    },
+  );
+
+  it(
+    'starts from the nearest point inside when the middle of the view is past a wall',
+    SLOW,
+    async () => {
+      await seating('rfPlan');
+      scroll(-700, 0);
+      fireEvent.click(screen.getByRole('button', { name: 'Add seat' }));
+      const count = tables();
+
+      hover(middle());
+      expect(preview()).toBeNull();
+      hover([corner(1)[0], middle()[1]]);
+      const shown = shapes(preview());
+
+      expect(shown.length).toBeGreaterThan(0);
+      fireEvent.click(screen.getByRole('button', { name: 'Place at the centre' }));
+      expect(tables()).toBe(count + 1);
+      const after = shapes(room().innerHTML);
+
+      expect(shown.filter((one) => !after.includes(one))).toEqual([]);
+    },
+  );
 
   it(
     'outlines the whole row before the click once its seats are too small to draw',

@@ -95,7 +95,7 @@ export function RunOutPage({
     ));
 
   return (
-    <PressZone stands={changes} strict style={styles.page}>
+    <PressZone stands={changes} strict isNew style={styles.page}>
       <View style={styles.head}>
         <View style={styles.title}>
           <Wording

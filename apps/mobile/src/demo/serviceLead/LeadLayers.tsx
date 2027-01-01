@@ -1,14 +1,15 @@
 import { type QueueBoardSection, type RunOutPanelRead, floorTables } from '@soirely/domain';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useShellLayout } from '../../components/settingsShell.ts';
 import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
+import { Behind } from '../Behind.tsx';
 import { StationSheet } from '../kitchenStation/StationSheets.tsx';
-import { hiddenBehind } from '../layerHooks.ts';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { ServiceTabBar } from '../serviceNext/NextFoot.tsx';
 import { TopLine } from '../serviceNext/NextHead.tsx';
+import { PressZone } from '../serviceNext/PressZone.tsx';
 import { useSpeech } from '../writeToGuests/WriteSpeech.tsx';
 import { FireSheet } from './FireSheet.tsx';
 import { GiveSheet } from './GiveSheet.tsx';
@@ -53,13 +54,15 @@ export function LeadLayers({ now, reads, panel, section, asked, choices, acts }:
     case 'confirm':
       return <StepQuestion {...{ now, room, asked, acts }} step={open.step} />;
     case 'queue':
-      return section == null ? null : <SectionSheet {...{ board, section, now, acts }} />;
+      return section == null ? null : <SectionSheet {...{ board, section, now, asked, acts }} />;
     case 'give': {
       const alert = reads.going.alerts.find(
         (one) => one.kind === 'paused' && one.tray === open.tray,
       );
 
-      return alert?.kind === 'paused' ? <GiveSheet {...{ floor, alert, now, acts }} /> : null;
+      return alert?.kind === 'paused' ? (
+        <GiveSheet {...{ floor, alert, now, asked, acts }} />
+      ) : null;
     }
     case 'table': {
       const table = floorTables(floor).find(({ key }) => key === open.table);
@@ -119,9 +122,9 @@ function RunOutOnPhone({
   const bar = tabBarFoot(insets.bottom);
 
   return (
-    <View
+    <Behind
       style={[StyleSheet.absoluteFill, styles.page, { paddingTop: insets.top }]}
-      {...hiddenBehind(covered)}
+      covered={covered}
       accessibilityViewIsModal={!covered}
       testID="lead.runOut"
     >
@@ -142,7 +145,7 @@ function RunOutOnPhone({
         phone
         style={[styles.tabs, { bottom: bar }]}
       />
-    </View>
+    </Behind>
   );
 }
 
@@ -151,8 +154,12 @@ function SectionSheet({
   board,
   section,
   now,
+  asked,
   acts,
-}: Pick<Reads, 'board'> & { section: QueueBoardSection; now: Now; acts: LeadActs }) {
+}: Pick<Reads, 'board'> &
+  Pick<LayersProps, 'now' | 'asked' | 'acts'> & {
+    section: QueueBoardSection;
+  }) {
   const speech = useSpeech();
 
   return (
@@ -163,8 +170,10 @@ function SectionSheet({
       onClose={acts.close}
       testID="lead.queueSheet"
     >
-      <OnItCard board={board} section={section} />
-      <QueueCard {...{ section, now, acts }} roomy={false} />
+      <PressZone stands={asked} strict isNew style={styles.section}>
+        <OnItCard board={board} section={section} />
+        <QueueCard {...{ section, now, acts }} roomy={false} />
+      </PressZone>
     </StationSheet>
   );
 }
@@ -172,5 +181,6 @@ function SectionSheet({
 const styles = StyleSheet.create({
   page: { backgroundColor: BOARD.colorPage },
   content: { paddingTop: 8, paddingHorizontal: 20 },
+  section: { gap: 10 },
   tabs: { position: 'absolute', left: 18, right: 18 },
 });

@@ -30,12 +30,13 @@ const openOnes =
     requests: world.requests.map((one) => (one.closed == null ? change(one, now) : one)),
   });
 
-export const requestTaken = openOnes((one, now) => ({
-  ...one,
-  takenBy: { name: CHIDI.name, you: false },
-  takenAt: now,
-  canTake: false,
-}));
+const takenBy = (who: NonNullable<GuestRequestRead['takenBy']>) =>
+  openOnes((one, now) => ({ ...one, takenBy: who, takenAt: now, canTake: false }));
+
+export const requestTaken = takenBy({ name: CHIDI.name, you: false });
+export const requestYours = takenBy({ name: IFEOMA.name, you: true });
+/** Whoever has it has had their name erased since. */
+export const requestNameless = takenBy({ name: '', you: false });
 
 export const requestDone = openOnes((one, now) => ({
   ...one,

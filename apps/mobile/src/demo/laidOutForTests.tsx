@@ -33,6 +33,8 @@ interface DrawnProps extends PropsWithChildren {
   onPointerUp?: () => void;
   onTouchStart?: () => void;
   onTouchEnd?: () => void;
+  onFocus?: (event: object) => void;
+  scrollsToTop?: boolean;
 }
 
 /** react-native for a page's test, laid out in a column of boxes as Yoga would, so that what moves and what stays can be asked. A line of words is as tall as its line. */
@@ -173,6 +175,8 @@ const attributes = ({ style, ...props }: DrawnProps) => ({
   onPointerUp: props.onPointerUp,
   onTouchStart: props.onTouchStart,
   onTouchEnd: props.onTouchEnd,
+  onFocus: props.onFocus,
+  'data-to-top': props.scrollsToTop,
 });
 
 function useOwn({ ref, onLayout, style }: DrawnProps) {
@@ -354,4 +358,5 @@ export const StyleSheet = {
   absoluteFill: { position: 'absolute' },
   hairlineWidth: 1,
 };
+export const TextInput = { State: { currentlyFocusedInput: () => null as unknown } };
 export const useWindowDimensions = () => ({ ...device });

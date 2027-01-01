@@ -1,13 +1,13 @@
 import { type QueueMove, queueFocusAfter } from '@soirely/domain';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { BackHandler, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { moveThenSay, readOut } from '../../components/ReadOut.tsx';
 import { moveFocusBack, screenReaderHolds } from '../../components/screenReaderFocus.ts';
 import { useShellLayout } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { Behind } from '../Behind.tsx';
 import type { HeldHandle } from '../kitchenStation/HeldList.tsx';
-import { hiddenBehind } from '../layerHooks.ts';
 import { Words } from '../overviewStages/StageMarks.tsx';
 import { StageToast } from '../overviewStages/StageToast.tsx';
 import { Pressable } from '../pressedRow.tsx';
@@ -16,6 +16,7 @@ import { Landing } from '../serviceNext/NextKit.tsx';
 import type { ListHandle } from '../serviceNext/NextList.tsx';
 import { hourOf } from '../serviceNext/nextWords.ts';
 import { places } from '../serviceNext/places.ts';
+import { useLayerBack } from '../useLayerBack.ts';
 import { useCoverStatusBar } from '../Welcome.tsx';
 import { SpeechProvider, useSpeech } from '../writeToGuests/WriteSpeech.tsx';
 import type { Language } from '../writeToGuests/writeWords.ts';
@@ -39,6 +40,7 @@ import {
   isOnline,
   leaveBuild,
   move,
+  notNow,
   notYet,
   openFire,
   passes,
@@ -118,7 +120,7 @@ export function FloorLead({ page }: { page: EventPage<Start> }) {
   const [start] = useState(() => ({ ...page.run, now: passes(page.run.now, clock()) }));
   const [run, setRun] = useState(start);
   useLayoutEffect(() => page.keep({ ...run, startAt: null }), [page, run]);
-  const [told, setTold] = useState<string | null>(null);
+  const [told, setTold] = useState<{ words: string; opens: number } | null>(null);
   const [heard, setHeard] = useState<Heard>(
     page.arrives ? { words: null, lands: ['title'] } : nothing,
   );
@@ -217,7 +219,8 @@ export function FloorLead({ page }: { page: EventPage<Start> }) {
   };
   const say = (words: string | null, ...lands: string[]) => setHeard({ words, lands });
   const online = isOnline(now);
-  const elsewhere = (what: string) => setTold(`${what} is not part of this demo.`);
+  const tell = (words: string) => setTold({ words, opens });
+  const elsewhere = (what: string) => tell(`${what} is not part of this demo.`);
 
   const acts: LeadActs = {
     back: page.leave,
@@ -245,18 +248,21 @@ export function FloorLead({ page }: { page: EventPage<Start> }) {
       change((was) => sendStep(was, step));
     },
     checkAgain: () => {
+      if (checkAgain(now) === now) return;
       change(checkAgain);
       say(null, ...STEPS);
     },
     fireNow: () => change(fireSuggested),
     notYet: () => {
       const at = clock();
+      if (notYet(now, at) === now) return;
       const until = notYet(now, at).server.suggests?.heldUntil;
       change((was) => notYet(was, at));
       say(until == null ? null : t('service.run.saidHeld', { time: hourOf(until) }), ...STEPS);
     },
     notNow: () => {
-      change((was) => ({ ...was, server: { ...was.server, prompt: false } }));
+      if (notNow(now) === now) return;
+      change(notNow);
       say(t('service.run.saidPromptDismissed'), ...STEPS);
     },
     thresholds: () => change((was) => ({ ...was, thresholds: !was.thresholds })),
@@ -285,7 +291,7 @@ export function FloorLead({ page }: { page: EventPage<Start> }) {
       if (alert.kind === 'paused') return open(from, { kind: 'give', tray: alert.tray });
       if (alert.kind === 'runOut') return open(from, { kind: 'runOut', over: null });
       if (!('table' in alert)) return elsewhere(t('service.room.alerts.team'));
-      if (phone) return setTold(`${nameOfTable(alert.table)} opens on Floor, another demo.`);
+      if (phone) return tell(`${nameOfTable(alert.table)} opens on Floor, another demo.`);
       opener.current = from;
       change((was) => ({
         ...was,
@@ -401,7 +407,7 @@ export function FloorLead({ page }: { page: EventPage<Start> }) {
         );
     },
     table: (key) => open(`table.${key}`, { kind: 'table', table: key }),
-    requests: (key) => setTold(`${nameOfTable(key)}’s requests open on Floor, another demo.`),
+    requests: (key) => tell(`${nameOfTable(key)}’s requests open on Floor, another demo.`),
     close: () => {
       const over = now.open?.kind === 'runOut' ? now.open.over : null;
       change(close);
@@ -415,21 +421,7 @@ export function FloorLead({ page }: { page: EventPage<Start> }) {
     },
   };
 
-  const closes = useRef(acts.close);
-  useEffect(() => {
-    closes.current = acts.close;
-  });
-  const leaves = now.open != null && (covered || now.open.kind === 'table');
-  useEffect(() => {
-    if (!leaves) return;
-    const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      closes.current();
-
-      return true;
-    });
-
-    return () => back.remove();
-  }, [leaves]);
+  useLayerBack(now.open != null && (covered || now.open.kind === 'table'), acts.close);
 
   const [next, ...rest] = run.turns;
   const turn = next ?? (reading === 'read' ? turnAfter(now) : null);
@@ -445,7 +437,7 @@ export function FloorLead({ page }: { page: EventPage<Start> }) {
   return (
     <Landing.Provider value={place.refOf}>
       <View style={styles.whole}>
-        <View style={styles.whole} {...hiddenBehind(covered)}>
+        <Behind style={styles.whole} covered={covered}>
           <LeadPage
             {...{ now, reading, view, section, acts, steps, list, parts }}
             reads={shown}
@@ -473,11 +465,11 @@ export function FloorLead({ page }: { page: EventPage<Start> }) {
               )
             }
           />
-        </View>
+        </Behind>
         <LeadLayers {...{ now, panel, section, acts, choices }} reads={shown} asked={opens} />
-        {told != null && (
+        {told?.opens === opens && (
           <StageToast
-            words={told}
+            words={told.words}
             onUndo={null}
             onClose={untold}
             onHeight={() => undefined}

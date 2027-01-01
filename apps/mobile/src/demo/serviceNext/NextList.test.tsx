@@ -1,14 +1,25 @@
 // @vitest-environment jsdom
 import { act } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { View, device, scrollTo, settle } from '../laidOutForTests.tsx';
+import {
+  Platform,
+  Pressable,
+  TextInput,
+  View,
+  device,
+  scrollTo,
+  settle,
+} from '../laidOutForTests.tsx';
+import { on } from '../serviceForTests.tsx';
 import { GrowsUp, KEPT_GAP, KeptCard, NextList, StaysAtTop } from './NextList.tsx';
 
 const parts = vi.hoisted(() => () => import('../serviceForTests.tsx'));
 vi.mock('react-native', () => import('../laidOutForTests.tsx'));
-vi.mock('../../components/intoView.ts', async () => (await parts()).intoView);
+vi.mock('../../components/settingsShell.ts', async () => (await parts()).settingsShell);
+const brought = vi.hoisted(() => vi.fn());
+vi.mock('../../components/intoView.ts', () => ({ bringIntoView: brought }));
 vi.mock('../../components/Screen.tsx', async () => (await parts()).screen);
 vi.mock('../../components/screenReaderFocus.ts', async () => (await parts()).screenReaderFocus);
 
@@ -116,4 +127,58 @@ it('has a card’s lines and buttons stop under a notice that stays', () => {
   expect(there('card.decisions').getAttribute('aria-hidden')).toBe('false');
   down(250);
   expect(there('card.decisions').getAttribute('aria-hidden')).toBe('true');
+});
+
+const drawButton = () => {
+  act(() =>
+    root.render(
+      <NextList foot={64} testID="list">
+        <Pressable testID="button" />
+      </NextList>,
+    ),
+  );
+
+  return there('button');
+};
+
+it.each(['phone', 'portrait', 'landscape'] as const)(
+  'goes to its top from the system’s bar on a phone alone: %s',
+  (layout) => {
+    on.layout = layout;
+    drawButton();
+    on.layout = 'phone';
+
+    expect(there('list').dataset.toTop).toBe(`${layout === 'phone'}`);
+  },
+);
+
+describe('what a keyboard reaches', () => {
+  afterEach(() => {
+    Platform.OS = 'ios';
+    brought.mockClear();
+  });
+
+  it('is brought clear of the foot on Android', () => {
+    Platform.OS = 'android';
+    const button = drawButton();
+    act(() => button.focus());
+
+    expect(brought.mock.calls.map(([sight, node]) => [sight.bottomInset, node])).toEqual([
+      [64, button],
+    ]);
+  });
+
+  it.each([
+    ['on iOS, which does so itself', 'ios', false],
+    ['a field, which has the keys to stay over', 'android', true],
+  ])('is left alone %s', (_, OS, isField) => {
+    Platform.OS = OS;
+    const button = drawButton();
+    const field = vi.spyOn(TextInput.State, 'currentlyFocusedInput');
+    field.mockReturnValue(isField ? button : null);
+    act(() => button.focus());
+    field.mockRestore();
+
+    expect(brought).not.toHaveBeenCalled();
+  });
 });

@@ -18,6 +18,8 @@ const TITLE: Record<ServiceStateName, string> = {
   notStarted: 'Before service starts',
   firstCourse: 'The first course · nothing earlier',
   noManage: 'Without service.manage',
+  sectionServed: 'A section all served, one with no tables',
+  nobodyDue: 'Nobody due in a section',
   runOutAlert: 'Chicken has run out',
   runOutPanel: 'Run out · the choice panel',
   runOutConfirm: 'Run out · Serve Beef to 4 guests?',

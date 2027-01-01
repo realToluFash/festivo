@@ -296,6 +296,7 @@ function Steps({
             <StepPress
               label={words.checkAgain}
               kind="second"
+              state={isOnline(now) ? 'on' : 'off'}
               wide={short || stacked}
               lands="step"
               onPress={acts.checkAgain}
