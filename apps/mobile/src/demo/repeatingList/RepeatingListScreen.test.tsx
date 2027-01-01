@@ -3,12 +3,14 @@ import { act } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+import { shell } from '../addingGuests/drawnForTests.tsx';
 import type { Language } from '../replyBy/replyByWords.ts';
 import { RepeatingListScreen } from './RepeatingListScreen.tsx';
 import type { ListKind, ListState } from './repeatingListRules.ts';
 
 const drawn = vi.hoisted(() => () => import('../addingGuests/drawnForTests.tsx'));
 const heard = vi.hoisted(() => [] as string[]);
+const readerAt = vi.hoisted(() => [] as (HTMLElement | null)[]);
 const nothing = vi.hoisted(() => () => null);
 const Named = vi.hoisted(
   () =>
@@ -50,7 +52,9 @@ vi.mock('../../components/keyboardWatch.ts', () => ({
   useKeysUp: () => false,
   keyboardTopNow: () => null,
 }));
-vi.mock('../../components/screenReaderFocus.ts', () => ({ moveScreenReaderFocus: () => {} }));
+vi.mock('../../components/screenReaderFocus.ts', () => ({
+  moveScreenReaderFocus: (view: HTMLElement | null) => readerAt.push(view),
+}));
 vi.mock('../../components/settingsShell.ts', async () => (await drawn()).SHELL);
 vi.mock('../../components/SummaryRows.tsx', async () => {
   const { Pressable } = (await drawn()).REACT_NATIVE;
@@ -96,8 +100,10 @@ beforeEach(() => {
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
   heard.length = 0;
+  readerAt.length = 0;
 });
 afterEach(() => {
+  shell.stacked = false;
   act(() => root.unmount());
   host.remove();
 });
@@ -255,4 +261,31 @@ it('ends Undo only when Done takes the tenth place', () => {
   expect(at('companions.undo')).toBeNull();
   expect(at('companions.row.9')?.textContent).toContain('Tomi Dada');
   expect(at('companions.most')).not.toBeNull();
+});
+
+it.each([
+  ['the add row', 'companions.add'],
+  ['a companion’s row', 'companion.0'],
+])('gives a screen reader back to %s when its sheet is cancelled', async (_, opener) => {
+  draw('companions', 'many', 'en');
+  press(opener);
+  readerAt.length = 0;
+  tap(sheet('companion.cancel'));
+  await act(() => new Promise((settled) => setTimeout(settled, 5)));
+  expect(at(opener)).not.toBeNull();
+  expect(readerAt).toEqual([at(opener)]);
+});
+
+it('puts a companion’s needs under the whole row at the largest text, still opening the sheet', () => {
+  draw('companions', 'many', 'en');
+  expect(at('companion.0')?.textContent).toContain('Vegetarian');
+  expect(at('companion.0.chipsUnder')).toBeNull();
+
+  shell.stacked = true;
+  draw('companions', 'many', 'en');
+  expect(at('companion.0')?.textContent).not.toContain('Vegetarian');
+  expect(spoken('companion.0')).toContain('Vegetarian');
+  expect(at('companion.0.chipsUnder')?.textContent).toContain('Vegetarian');
+  press('companion.0.chipsUnder');
+  expect(sheet('companion.name')).not.toBeNull();
 });

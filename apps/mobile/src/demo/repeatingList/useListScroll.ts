@@ -1,5 +1,10 @@
 import { type RefObject, useEffect, useRef } from 'react';
-import { Keyboard, type ScrollViewInstance, type ViewInstance } from 'react-native';
+import {
+  Keyboard,
+  type ScrollViewInstance,
+  type TextInputInstance,
+  type ViewInstance,
+} from 'react-native';
 
 import { SETTLED_MS } from '../../components/intoView.ts';
 import { keyboardTopNow } from '../../components/keyboardWatch.ts';
@@ -13,6 +18,7 @@ interface Span {
 }
 
 type Measured = Pick<ViewInstance, 'measureLayout'>;
+type NewField = Measured & Pick<TextInputInstance, 'isFocused'>;
 
 const spanIn = (content: ViewInstance, view: Measured) =>
   new Promise<Span | null>((found) => {
@@ -58,15 +64,19 @@ export function useListScroll() {
     },
     /** A finger on the page ends it, so what was scrolled to by hand stays. */
     onTouched: () => stop.current(),
-    showNew: (field: Measured, after: readonly RefObject<ViewInstance | null>[]) => {
+    showNew: (field: NewField, after: readonly RefObject<ViewInstance | null>[]) => {
       stop.current();
       const again = () => void bring(field, after);
       let settled = setTimeout(again, SETTLED_MS);
       const keys = Keyboard.addListener('keyboardDidShow', () => {
+        if (!field.isFocused()) return stop.current();
         again();
         // The system's own scroll to the field can land after this one.
         clearTimeout(settled);
-        settled = setTimeout(again, SETTLED_MS);
+        settled = setTimeout(() => {
+          again();
+          stop.current();
+        }, SETTLED_MS);
       });
       stop.current = () => {
         clearTimeout(settled);

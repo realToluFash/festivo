@@ -66,6 +66,8 @@ export interface RepeatingListProps<T extends Keyed> {
   /** What the Undo strip says and a screen reader hears. */
   removedWords: (item: T) => string;
   renderItem: (item: T, at: number) => ReactNode;
+  /** The rest of an item, the row's whole width under it and its marks. */
+  renderUnder?: (item: T, at: number) => ReactNode;
   /** Where a nameless item's removal is not its name after "Remove". */
   removeLabel?: (item: T, at: number) => string;
   addLabel: string;
@@ -110,6 +112,7 @@ export function RepeatingList<T extends Keyed>({
   nameOf,
   removedWords,
   renderItem,
+  renderUnder,
   removeLabel,
   addLabel,
   onAdd,
@@ -230,6 +233,7 @@ export function RepeatingList<T extends Keyed>({
                   onDragging?.(false);
                   if (target !== at) move(at, target);
                 }}
+                under={renderUnder?.(item, at)}
                 testID={`${testID}.row.${at}`}
               >
                 {renderItem(item, at)}
@@ -250,7 +254,13 @@ export function RepeatingList<T extends Keyed>({
               )}
             </View>
           ) : drawn ? (
-            <WideAdd label={addLabel} off={off} onPress={onAdd} testID={`${testID}.add`} />
+            <WideAdd
+              ref={lastRef}
+              label={addLabel}
+              off={off}
+              onPress={onAdd}
+              testID={`${testID}.add`}
+            />
           ) : (
             <View ref={lastRef} collapsable={false} style={styles.addRow}>
               <TextAction
@@ -307,11 +317,13 @@ function ListLine({
 }
 
 function WideAdd({
+  ref,
   label,
   off,
   onPress,
   testID,
 }: {
+  ref: RefObject<ViewInstance | null> | undefined;
   label: string;
   off: boolean;
   onPress: () => void;
@@ -322,6 +334,7 @@ function WideAdd({
 
   return (
     <Pressable
+      ref={ref}
       onPress={onPress}
       disabled={off}
       style={({ pressed }) => [styles.wideAdd, pressed && styles.pressed]}
@@ -425,6 +438,7 @@ function ListRow({
   onDragMove,
   onDragEnd,
   children,
+  under,
   testID,
 }: {
   at: number;
@@ -451,6 +465,7 @@ function ListRow({
   onDragMove: (dy: number) => void;
   onDragEnd: (dy: number) => void;
   children: ReactNode;
+  under: ReactNode;
   testID: string;
 }) {
   const reduced = useReducedMotion();
@@ -556,6 +571,7 @@ function ListRow({
             </Pressable>
           )}
         </View>
+        {under}
         {handles && movesOpen && !off && (
           <View style={styles.moves} testID={`${testID}.moves`}>
             {moves.up && (

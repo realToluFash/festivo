@@ -61,6 +61,10 @@ function Companions({ state }: { state: ListState }) {
   const { onFrom } = useReturns(companion != null);
   useSystemBack(companion != null, form.back);
 
+  const open = ({ key }: CompanionDraft, at: number) => {
+    onFrom(rows.current.get(key) ?? null);
+    form.openCompanion(at);
+  };
   const wordsAt = (at: number) => companionWords(t, draft.fullName, items, at);
   const noted = ({ needs }: CompanionDraft) =>
     [...chipsOf(t, needs).map(({ words }) => words), needs.note.trim()]
@@ -100,6 +104,22 @@ function Companions({ state }: { state: ListState }) {
             fieldAt={0}
             centred
             lastRef={add}
+            renderUnder={(one, at) => {
+              const chips = chipsOf(t, one.needs);
+              if (!stacked || chips.length === 0) return null;
+
+              return (
+                <Pressable
+                  accessible={false}
+                  focusable={false}
+                  onPress={() => open(one, at)}
+                  style={styles.chipsUnder}
+                  testID={`demo.repeatingList.companion.${at}.chipsUnder`}
+                >
+                  <NeedChips chips={chips} />
+                </Pressable>
+              );
+            }}
             renderItem={(one, at) => {
               const { shown, named } = wordsAt(at);
               const chips = chipsOf(t, one.needs);
@@ -110,10 +130,7 @@ function Companions({ state }: { state: ListState }) {
                     if (view == null) rows.current.delete(one.key);
                     else rows.current.set(one.key, view);
                   }}
-                  onPress={() => {
-                    onFrom(rows.current.get(one.key) ?? null);
-                    form.openCompanion(at);
-                  }}
+                  onPress={() => open(one, at)}
                   style={({ pressed }) => [styles.person, pressed && styles.pressed]}
                   accessibilityRole="button"
                   accessibilityLabel={chipsSaid(shown, chips)}
@@ -123,9 +140,9 @@ function Companions({ state }: { state: ListState }) {
                     <Wording size={17} ink={named ? tokens.colorInk : tokens.colorInkSecondary}>
                       {shown}
                     </Wording>
-                    <NeedChips chips={chips} />
+                    {!stacked && <NeedChips chips={chips} />}
                   </View>
-                  {!stacked && <Chevron />}
+                  <Chevron />
                 </Pressable>
               );
             }}
@@ -154,6 +171,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: tokens.spaceLg,
   },
+  chipsUnder: { paddingTop: tokens.spaceXs },
   name: { flex: 1, minWidth: 0, gap: tokens.spaceXs },
   pressed: { opacity: tokens.opacityPressed },
 });
