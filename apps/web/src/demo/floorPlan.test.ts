@@ -8,7 +8,9 @@ import {
   broughtBack,
   canPropose,
   colleagueAdds,
-  costWords,
+  chargedWords,
+  clearWords,
+  creditsCharged,
   discardThings,
   GOOD,
   isOpen,
@@ -46,16 +48,36 @@ describe('the room proposed from a floor plan (sc-3996)', () => {
     expect(summary(rowsOf(ui))).toBe('9 tables, 68 seats and 5 features');
   });
 
-  it('writes the cost with the credits left', () => {
-    expect(costWords(1240)).toBe('A floor plan costs 40 credits · 1,240 credits left');
+  it('takes an included draft first, even at 0 credits', () => {
+    const ui = arrived(floorSeedOf('floorAskNoCredits'), GOOD);
+
+    expect(ui.floor?.allowance).toMatchObject({ included: 0, credits: 0 });
+    expect(ui.floor?.proposal?.charge).toEqual({ draft: true });
   });
 
-  it('charges 40 as the proposal arrives', () => {
+  it('charges 13 credits as the proposal arrives once no included draft is left', () => {
     const ui = arrived(floorSeedOf('floorExactly'), GOOD);
 
-    expect(ui.floor?.credits).toBe(0);
-    expect(ui.floor?.proposal?.charged).toBe(40);
+    expect(ui.floor?.allowance.credits).toBe(0);
+    expect(ui.floor?.proposal?.charge).toEqual(creditsCharged(13, 0));
     expect(ui.floor?.proposal?.leftOut).toEqual(SAMPLE_LEFT_OUT);
+  });
+
+  it('is refused uncharged when another draft took the last included one', () => {
+    const ui = arrived(floorSeedOf('floorLastDraft'), GOOD);
+
+    expect(ui.floor?.step.at).toBe('outOfCredits');
+    expect(ui.floor?.proposal).toBeNull();
+    expect(ui.floor?.allowance).toMatchObject({ included: 0, credits: 4 });
+  });
+
+  it('words what was charged from its own record', () => {
+    expect(chargedWords(creditsCharged(13, 1240))).toBe('Charged 13 credits · 1,240 credits left');
+    expect(chargedWords(creditsCharged(13, 1))).toBe('Charged 13 credits · 1 credit left');
+    expect(chargedWords({ draft: true })).toBe('Used 1 included draft');
+    expect(clearWords({ draft: true })).toBe(
+      'This proposal used 1 included draft. Discarding it won’t return that draft.',
+    );
   });
 
   it('leaves out what the room already holds when the same plan is sent again', () => {
@@ -71,8 +93,8 @@ describe('the room proposed from a floor plan (sc-3996)', () => {
     const again = arrived(all, GOOD);
 
     expect(rowsOf(again)).toEqual([]);
-    expect(again.floor?.proposal?.charged).toBe(0);
-    expect(again.floor?.credits).toBe(all.floor?.credits);
+    expect(again.floor?.proposal?.charge).toEqual(creditsCharged(0, 240));
+    expect(again.floor?.allowance).toEqual(all.floor?.allowance);
   });
 
   it('accepts one table and one feature, leaving the rest proposed', () => {
@@ -238,12 +260,12 @@ describe('Start again (#218499)', () => {
     expect(startedAgain(undoneThings(all)).asking).toEqual({ kind: 'clearProposal' });
   });
 
-  it('keeps what was added and the credits charged', () => {
+  it('keeps what was added and what was charged', () => {
     const some = undoGone(acceptThings(proposed(), ['p1', 'p9']));
     const cleared = proposalCleared(some);
 
     expect(cleared.plan).toBe(some.plan);
-    expect(cleared.floor?.credits).toBe(some.floor?.credits);
+    expect(cleared.floor?.allowance).toBe(some.floor?.allowance);
     expect(cleared.floor?.step).toEqual({ at: 'idle' });
   });
 });

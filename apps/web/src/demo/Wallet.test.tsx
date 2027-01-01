@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
-import { NAMES } from './wallet.ts';
+import { CONTACT, NAMES } from './wallet.ts';
 
 const SLOW = { timeout: 15000 };
 const tested = config();
@@ -100,6 +100,31 @@ describe('the pass faces (sc-9956)', () => {
       expect(pass.querySelector('svg.wl-qr')).not.toBeNull();
     },
   );
+
+  it('puts Soirely’s contact details on Apple’s back as text, with no link', SLOW, async () => {
+    await open('/demo/wallet-pass?face=apple-back&names=long&lang=es', 'navigation');
+
+    const pass = screen.getByRole('region', { name: 'Apple Wallet pass, back' });
+    expect(within(pass).getByText('Soirely Ltd, 128 City Road, London, EC1V 2NX')).toBeTruthy();
+    expect(within(pass).getByText('support@soirely.com')).toBeTruthy();
+    expect(within(pass).getByText(CONTACT.phone)).toBeTruthy();
+    expect(within(pass).queryAllByRole('link')).toHaveLength(0);
+  });
+
+  it('keeps the contact details off every other face', SLOW, async () => {
+    for (const face of ['apple', 'google', 'google-details', 'google-emptied']) {
+      const { unmount } = render(
+        <RouterProvider
+          router={createMemoryRouter(routes, {
+            initialEntries: [`/demo/wallet-pass?face=${face}`],
+          })}
+        />,
+      );
+      const pass = await screen.findByRole('region', { name: /Wallet pass/u });
+      for (const detail of Object.values(CONTACT)) expect(pass.textContent).not.toContain(detail);
+      unmount();
+    }
+  });
 
   it('empties Google’s pass: no names, no code', SLOW, async () => {
     await open('/demo/wallet-pass?face=google-emptied', 'navigation');

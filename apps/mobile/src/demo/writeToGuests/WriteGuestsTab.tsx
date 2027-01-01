@@ -90,6 +90,7 @@ export function GuestsTab({
     caps,
     stage,
     empty: false,
+    contactsNote: undefined,
     pressed,
     inHand: null,
     reminder: reminderCount(view, counts, caps.sending),

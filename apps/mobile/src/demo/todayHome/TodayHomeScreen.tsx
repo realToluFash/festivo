@@ -36,12 +36,12 @@ import { BESIDE, useHomePlaces } from './homePlaces.ts';
 import { HomeSide } from './HomeSide.tsx';
 import { HomeWeek } from './HomeWeek.tsx';
 import { homeSpot, useStaysPut } from './staysPut.ts';
-import { alsoLiveOf, endingBy, needsOf, panelOf, todayAt } from './todayHomeRules.ts';
+import { alsoLiveOf, endingBy, endsAlsoLive, needsOf, panelOf, todayAt } from './todayHomeRules.ts';
 import type { HomeEvent } from './todayHomeSample.ts';
 import { type Language, longDay, speechIn } from './todayHomeSpeech.ts';
 import { STATES, type StateName } from './todayHomeStates.ts';
 import { asOfWords, greetingWords, helloWords } from './todayHomeWords.ts';
-import { useEndedRow } from './useEndedRow.ts';
+import { ALSO, useEndedRow } from './useEndedRow.ts';
 import { useJump } from './useJump.ts';
 import { useTodayClock } from './useTodayClock.ts';
 
@@ -102,13 +102,30 @@ export function TodayHomeScreen({
     scrolls: (key) => !key.startsWith(BESIDE),
     scrollTo,
   });
+  const jump = useJump({ at, smooth: !reduced, scrollTo });
+  /** Your events under the folded line, or as far on as it takes for `event` to stand whole over the fade. */
+  const yoursAt = (event: ViewInstance | null) => {
+    const [frame, card, row] = [under.current, yoursCard.current, event].map(bandOf);
+    if (frame == null || card == null) return null;
+    const from = frame.top + foldedTall.current + PAGE_TOP;
+    const until = frame.bottom - PHONE_FADE - PAGE_TOP;
+    const on = row == null ? 0 : Math.min(row.bottom - until, row.top - from);
+
+    return Math.max(0, at.current + Math.max(card.top - from, on));
+  };
   const leaves = useEndedRow({
     nodes: opens.nodes,
     heading: yoursTitle,
+    settled: jump.settled,
+    bring: () => {
+      jump.go({ to: () => yoursAt(null), lands: () => undefined });
+
+      return jump.settled();
+    },
     words: ({ name }) => speech.story('ended', { event: name }),
   });
   const now = useTodayClock(start.at, beforeChange, (from, to) =>
-    leaves(endingBy(events, from, to)),
+    leaves(endingBy(events, from, to), endsAlsoLive(events, from, to)),
   );
   useLayoutEffect(() => {
     clock.current = now;
@@ -171,17 +188,6 @@ export function TodayHomeScreen({
   }, []);
   const [tall, setTall] = useState(0);
 
-  const jump = useJump({ at, smooth: !reduced, scrollTo });
-  /** Your events under the folded line, or as far on as it takes for `event` to stand whole over the fade. */
-  const yoursAt = (event: ViewInstance | null) => {
-    const [frame, card, row] = [under.current, yoursCard.current, event].map(bandOf);
-    if (frame == null || card == null) return null;
-    const from = frame.top + foldedTall.current + PAGE_TOP;
-    const until = frame.bottom - PHONE_FADE - PAGE_TOP;
-    const on = row == null ? 0 : Math.min(row.bottom - until, row.top - from);
-
-    return Math.max(0, at.current + Math.max(card.top - from, on));
-  };
   const others = phone ? alsoLiveOf(events, now) : NONE;
   const toOthers = () => {
     const [only, more] = others;
@@ -286,7 +292,14 @@ export function TodayHomeScreen({
           >
             <BandFirst band={band} above={PAGE_TOP} side={side} gap={gap} />
             <SwitchedNotice />
-            {others.length > 0 && <HomeAlso others={others} speech={speech} onPress={toOthers} />}
+            {others.length > 0 && (
+              <HomeAlso
+                others={others}
+                speech={speech}
+                rowRef={opens.from(ALSO)}
+                onPress={toOthers}
+              />
+            )}
             <View
               onLayout={({ nativeEvent: { layout: laid } }) => {
                 spot.coverEnds(laid.y + laid.height);

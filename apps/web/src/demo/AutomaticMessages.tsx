@@ -30,6 +30,7 @@ import { useRowMarked } from './creditsWarningState.ts';
 import { MESSAGES_AT } from './messages.ts';
 import { BellRow } from './MessagesBell.tsx';
 import { AutoRowBones } from './MessagesBones.tsx';
+import { NotLoaded } from './MessagesNotLoaded.tsx';
 import '../routes/app/events/automaticMessages.css';
 import './automaticMessages.css';
 
@@ -38,7 +39,10 @@ export function AutomaticMessagesPage() {
   const [params] = useSearchParams();
   const name = autoStateOf(params.get('state'));
 
-  return <Navigate to={`${MESSAGES_AT}/automatic?state=${name}`} replace />;
+  const locale = params.get('locale');
+  const spoken = locale == null ? '' : `&locale=${encodeURIComponent(locale)}`;
+
+  return <Navigate to={`${MESSAGES_AT}/automatic?state=${name}${spoken}`} replace />;
 }
 
 /** The Automatic messages card in Messages' right-hand pane, or on its own screen in the app. Without messages.manage the switches show On or Off and cannot be pressed. */
@@ -139,6 +143,16 @@ function Card({
           {AW.loading}
         </p>
         <AutoRowBones />
+      </section>
+    );
+
+  if (s.notLoaded === true)
+    return (
+      <section className="am-card" aria-labelledby="am-auto">
+        <NotLoaded
+          focus="automatic-again"
+          onAgain={() => act({ ...s, notLoaded: false }, '#am-auto')}
+        />
       </section>
     );
 
