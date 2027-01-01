@@ -66,14 +66,12 @@ export interface Sent {
   targets: readonly string[];
   stage: 'sent' | 'checking' | 'unknown';
   ask: FireAsk | null;
-  /** The evening as it was last read when the step was sent. */
   before: World;
 }
 
 export type Result =
   | ({ kind: 'fired'; course: Course; scope: FireAsk['scope'] } & FireResult)
   | { kind: 'refused'; step: Step; table: string | null }
-  /** Read again after a lost answer: in the card, in the room kept for it. */
   | { kind: 'found'; step: Step; course: Course | null; tables: readonly string[] };
 
 export interface Now {
@@ -213,7 +211,6 @@ function act(world: World, sent: Sent, at: string, only?: readonly string[]) {
 
 const answered = { sent: null, kept: null } as const;
 
-/** The answer to a step, or the moment it is clear that none will come. */
 export function answer(now: Now, at: string): Now {
   const { sent } = now;
   if (sent == null || sent.stage !== 'sent') return now;
