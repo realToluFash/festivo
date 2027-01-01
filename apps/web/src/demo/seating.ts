@@ -111,10 +111,27 @@ export function freedParty(who: string): Party {
 
 export function freedFrom(items: readonly Item[]): Party[] {
   return items.flatMap((item) =>
-    item.chairs.flatMap((chair) =>
-      chair.state === 'taken' && chair.who != null ? [freedParty(chair.who)] : [],
-    ),
+    item.chairs.flatMap((chair, index) => {
+      if (chair.state === 'held') return [freedCompanion(item, index)];
+      return chair.state === 'taken' && chair.who != null ? [freedParty(chair.who)] : [];
+    }),
   );
+}
+
+export function guestBefore(item: Item, index: number): string | null {
+  return (
+    item.chairs
+      .slice(0, index)
+      .reverse()
+      .find((chair) => chair.state === 'taken' && chair.who != null)?.who ?? null
+  );
+}
+
+function freedCompanion(item: Item, index: number): Party {
+  const name = guestBefore(item, index) ?? item.name;
+  const who = item.chairs[index]?.who ?? say(SW.guestOf, { name });
+
+  return { ...freedParty(who), id: `back-${item.id}-${index}` };
 }
 
 export interface Person {
@@ -544,7 +561,11 @@ export function planSummary(
 ): { tables: number; seated: number; coming: number; free: number } {
   const seated = plan.items
     .flatMap((item) => item.chairs)
-    .filter((chair) => chair.state === 'taken' && (chair.reply ?? 'coming') === 'coming').length;
+    .filter(
+      (chair) =>
+        chair.state === 'held' ||
+        (chair.state === 'taken' && (chair.reply ?? 'coming') === 'coming'),
+    ).length;
   const waiting = tray
     .filter((party) => party.reply === 'coming')
     .reduce((sum, party) => sum + peopleIn(party), 0);

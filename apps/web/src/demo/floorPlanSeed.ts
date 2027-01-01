@@ -1,14 +1,16 @@
+import { type Allowance, ALLOWANCE, DRAFT_CREDITS, charged } from './assistantDraft.ts';
 import {
   type Floor,
   type FloorProposal,
   type FloorStep,
   type Refusal,
   ALL_LEFT_OUT,
+  DRAFT_USED,
   GOOD,
-  PRICE,
   SAMPLE_LEFT_OUT,
   acceptThings,
   colleagueAdds,
+  creditsCharged,
   discardThings,
   hallPlan,
   sampleRows,
@@ -18,9 +20,12 @@ import {
 import { type Ui, freshUi } from './seatingSeed.ts';
 
 export const FLOOR_STATES = {
-  floorAsk: 'The floor-plan action with its cost line',
-  floorExactly: 'Exactly 40 credits: offered',
-  floorShort: 'Too few credits: not offered, with Add credits (billing.manage)',
+  floorAsk: 'The floor-plan action: 12 of 100 included drafts left',
+  floorAskNoCredits: 'An included draft left at 0 credits: offered',
+  floorAskCredits: 'No included drafts left: a draft costs 13 credits',
+  floorAskUncapped: 'Unlimited included drafts: no cost line',
+  floorExactly: 'No included drafts, exactly 13 credits: offered',
+  floorShort: 'No included drafts, 12 credits: not offered, with Add credits (billing.manage)',
   floorShortAsk: 'Too few credits, with Ask an owner',
   floorShortAsked: 'Too few credits, the owner sent the link',
   floorNoSize: 'A room with no size yet',
@@ -34,14 +39,17 @@ export const FLOOR_STATES = {
   floorType: 'Refused: a type that can’t be read',
   floorPages: 'Refused: more than one page',
   floorOutOfCredits: 'Refused by the server: out of credits',
-  floorProposed: 'The proposal',
+  floorLastDraft: 'In play: send a file, and another draft has taken the last included one',
+  floorProposed: 'The proposal, which used an included draft',
+  floorProposedCredits: 'The proposal, which used 13 credits',
   floorRenamed: 'A renamed table',
   floorLeftOut: 'Left out, with each reason',
   floorAccepted: 'One feature and one table accepted, with Undo',
   floorDiscarded: 'One discarded',
   floorAcceptAll: 'Then Accept all: no action while Undo is offered',
   floorAgain: 'Every item decided and Undo gone: the action is back',
-  floorStartAgain: 'Start again asks first while an item is undecided',
+  floorStartAgain: 'Start again asks first: an included draft used',
+  floorStartAgainCredits: 'Start again asks first: 13 credits used',
   floorRefused: 'One refused alone: it overlaps a new table',
   floorNameTaken: 'One refused alone: its name was taken since',
   floorPlay: 'In play: a colleague’s Table 12 is already in the way of Table 7',
@@ -55,7 +63,7 @@ export function floorStateOf(raw: string | null): FloorState | null {
   return raw != null && Object.hasOwn(FLOOR_STATES, raw) ? (raw as FloorState) : null;
 }
 
-const CREDITS = 240;
+const none = (credits: number): Allowance => ({ ...ALLOWANCE.credits, credits });
 
 function hallUi(floor: Partial<Floor>): Ui {
   return {
@@ -68,7 +76,7 @@ function hallUi(floor: Partial<Floor>): Ui {
       manage: true,
       canBuy: true,
       asked: false,
-      credits: CREDITS,
+      allowance: ALLOWANCE.included,
       step: { at: 'idle' },
       proposal: null,
       ...floor,
@@ -85,11 +93,26 @@ function proposedUi(more: Partial<FloorProposal> = {}): Ui {
     rows: sampleRows(),
     leftOut: SAMPLE_LEFT_OUT,
     held: hallPlan().items.map((item) => item.id),
-    charged: PRICE,
+    charge: DRAFT_USED,
     ...more,
   };
 
-  return at({ at: 'proposed' }, { proposal, credits: CREDITS - proposal.charged });
+  return at({ at: 'proposed' }, { proposal, allowance: charged(ALLOWANCE.included) });
+}
+
+function byCredits(ui: Ui): Ui {
+  const allowance = charged(ALLOWANCE.credits);
+  const floor = ui.floor;
+
+  if (floor?.proposal == null) return ui;
+  return {
+    ...ui,
+    floor: {
+      ...floor,
+      allowance,
+      proposal: { ...floor.proposal, charge: creditsCharged(DRAFT_CREDITS, allowance.credits) },
+    },
+  };
 }
 
 const scrolled = (ui: Ui, scrollTo: string): Ui =>
@@ -99,14 +122,20 @@ export function floorSeedOf(state: FloorState): Ui {
   switch (state) {
     case 'floorAsk':
       return at({ at: 'idle' });
+    case 'floorAskNoCredits':
+      return at({ at: 'idle' }, { allowance: { ...ALLOWANCE.included, included: 1, credits: 0 } });
+    case 'floorAskCredits':
+      return at({ at: 'idle' }, { allowance: ALLOWANCE.credits });
+    case 'floorAskUncapped':
+      return at({ at: 'idle' }, { allowance: ALLOWANCE.uncapped });
     case 'floorExactly':
-      return at({ at: 'idle' }, { credits: PRICE });
+      return at({ at: 'idle' }, { allowance: none(DRAFT_CREDITS) });
     case 'floorShort':
-      return at({ at: 'idle' }, { credits: PRICE - 1 });
+      return at({ at: 'idle' }, { allowance: none(DRAFT_CREDITS - 1) });
     case 'floorShortAsk':
-      return at({ at: 'idle' }, { credits: PRICE - 1, canBuy: false });
+      return at({ at: 'idle' }, { allowance: none(DRAFT_CREDITS - 1), canBuy: false });
     case 'floorShortAsked':
-      return at({ at: 'idle' }, { credits: PRICE - 1, canBuy: false, asked: true });
+      return at({ at: 'idle' }, { allowance: none(DRAFT_CREDITS - 1), canBuy: false, asked: true });
     case 'floorNoSize':
       return { ...at({ at: 'idle' }), plan: { room: null, items: [], sections: [] }, camera: null };
     case 'floorExplainsOnly':
@@ -128,9 +157,19 @@ export function floorSeedOf(state: FloorState): Ui {
     case 'floorPages':
       return refused('pages');
     case 'floorOutOfCredits':
-      return at({ at: 'outOfCredits', file: GOOD }, { credits: 12 });
+      return at({ at: 'outOfCredits', file: GOOD }, { allowance: none(DRAFT_CREDITS - 1) });
+    case 'floorLastDraft':
+      return at(
+        { at: 'chosen', file: GOOD },
+        {
+          allowance: { ...ALLOWANCE.included, included: 1, credits: 4 },
+          meanwhile: none(4),
+        },
+      );
     case 'floorProposed':
       return proposedUi();
+    case 'floorProposedCredits':
+      return byCredits(proposedUi());
     case 'floorRenamed':
       return scrolled(proposedUi(), 'p5');
     case 'floorLeftOut':
@@ -145,6 +184,8 @@ export function floorSeedOf(state: FloorState): Ui {
       return scrolled(undoGone(acceptThings(discardThings(proposedUi(), 'p5'), null)), 'p3');
     case 'floorStartAgain':
       return startedAgain(undoGone(acceptThings(proposedUi(), ['p1'])));
+    case 'floorStartAgainCredits':
+      return startedAgain(undoGone(acceptThings(byCredits(proposedUi()), ['p1'])));
     case 'floorRefused':
       return scrolled(
         acceptThings(colleagueAdds(proposedUi(), 'Table 12', 1680, 270), ['p4']),
@@ -158,7 +199,18 @@ export function floorSeedOf(state: FloorState): Ui {
     case 'floorPlay':
       return colleagueAdds(proposedUi(), 'Table 12', 1680, 270);
     case 'floorAllLeftOut':
-      return proposedUi({ rows: [], leftOut: ALL_LEFT_OUT, charged: 0 });
+      return at(
+        { at: 'proposed' },
+        {
+          proposal: {
+            file: GOOD,
+            rows: [],
+            leftOut: ALL_LEFT_OUT,
+            held: [],
+            charge: creditsCharged(0, ALLOWANCE.included.credits),
+          },
+        },
+      );
     case 'floorNothing':
       return at({
         at: 'nothingSeen',
