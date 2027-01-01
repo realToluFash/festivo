@@ -1,0 +1,40 @@
+# sc-93 qa3: the stack stopped under a loaded Budget; after a minute, Mark paid tried.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}?area=budget
+- extendedWaitUntil:
+    visible:
+      id: 'budget.card'
+    timeout: 40000
+- waitForAnimationToEnd
+- takeScreenshot: online
+- extendedWaitUntil:
+    visible: '.*(connexion|connection|Figures as of|Chiffres).*'
+    timeout: 75000
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: 'budget.card'
+    timeout: 3000
+- takeScreenshot: after-minute
+- scrollUntilVisible:
+    element:
+      id: 'budget.due.${PAY_ID}'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: 'budget.due.${PAY_ID}'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*'
+    timeout: 3000
+- takeScreenshot: tapped
+- tapOn:
+    id: 'budget.mark.send'
+    optional: true
+- waitForAnimationToEnd: { timeout: 15000 }
+- extendedWaitUntil:
+    visible: '.*'
+    timeout: 3000
+- takeScreenshot: sent

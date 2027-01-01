@@ -1,0 +1,21 @@
+# sc-152062 (qa6): a guest's Reply received row in the account's language. ${EV} is a live event and ${GUEST} a guest whose reply receipt was sent.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- extendedWaitUntil:
+    visible:
+      id: 'guests.row.${GUEST}'
+    timeout: 30000
+- tapOn:
+    id: 'guests.row.${GUEST}'
+- scrollUntilVisible:
+    element:
+      id: 'guest.receipt.*'
+    direction: DOWN
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: 'guest.receipt.*'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: receipt

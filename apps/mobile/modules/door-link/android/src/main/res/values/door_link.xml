@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <bool name="soirely_door_link_before_android_12">true</bool>
+</resources>

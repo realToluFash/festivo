@@ -1,0 +1,12 @@
+# sc-173226 on an Android release build on Single sign-on: presses Android Back and expects Sign-in rules.
+appId: com.soirely.app
+---
+- assertVisible:
+    id: '(sso\.step|sso\.testAgain)'
+- back
+- extendedWaitUntil:
+    visible: 'Where you stand'
+    timeout: 10000
+- assertNotVisible:
+    id: '(sso\.step|sso\.testAgain)'
+- takeScreenshot: back-on-sign-in-rules

@@ -1,0 +1,40 @@
+# sc-107762: the Messages demo's French title row, live, draft and ended, on a tablet at ${ORIENT}. Needs ${METRO_URL}, ${ORIENT} (on a landscape-native tablet such as Soirely_QA2_Tablet, PORTRAIT draws it on its side) and ${TURN} (the harness path `/landscape` or `/portrait`, agreeing with ORIENT).
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: ${TURN}
+- waitForAnimationToEnd:
+    timeout: 5000
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=titleFr
+- extendedWaitUntil:
+    visible:
+      id: 'messages.new'
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: demo-live
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=titleFrDraft
+- extendedWaitUntil:
+    visible:
+      id: 'messages.new'
+    timeout: 30000
+- assertVisible:
+    id: 'messages.new'
+    enabled: false
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: demo-draft
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=titleFrEnded
+- extendedWaitUntil:
+    visible:
+      id: 'messages.new'
+    timeout: 30000
+- assertVisible:
+    id: 'messages.new'
+    enabled: false
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: demo-ended

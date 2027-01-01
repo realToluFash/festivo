@@ -1,0 +1,41 @@
+# sc-3983: on a tablet, Messages and Guests with the assistant closed, then the demo's title states. Needs ${EV}, ${SUF}.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.button
+- takeScreenshot: messages-${SUF}-product
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- extendedWaitUntil:
+    visible:
+      text: 'Ngozi Okafor.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.button
+- takeScreenshot: guests-${SUF}-product
+- openLink: ${METRO_URL}/--/demo/assistant?state=titleMessages${PT}
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 30000
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.button
+- takeScreenshot: messages-${SUF}-demo
+- openLink: ${METRO_URL}/--/demo/assistant?state=titleGuests${PT}
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 30000
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.button
+- takeScreenshot: guests-${SUF}-demo

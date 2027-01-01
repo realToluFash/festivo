@@ -1,0 +1,46 @@
+# sc-188919 (qa4): Events › Drafts scrolled to the list's end (END=yes) or to ROW, Soirely made unreachable with the device connected, the band comes; no scrolling, Soirely back, the band clears on its own with ROW still in view. Frames are read from adb screenrecord outside Maestro. Vars: METRO_URL, HELPER_URL, END, ROW (a title regex, required in both modes; with END=yes, the last draft's title).
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- setOrientation: PORTRAIT
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'events.summary' }, timeout: 120000 }
+- scrollUntilVisible: { element: { id: 'events.tab.drafts' }, direction: DOWN, timeout: 20000 }
+- tapOn: { id: 'events.tab.drafts' }
+- waitForAnimationToEnd
+- runFlow:
+    when: { true: "${END == 'yes'}" }
+    commands:
+      - repeat:
+          times: 6
+          commands:
+            - scroll
+- runFlow:
+    when: { true: "${END != 'yes'}" }
+    commands:
+      - scrollUntilVisible:
+          { element: { text: '${ROW}' }, direction: DOWN, centerElement: true, timeout: 20000 }
+- waitForAnimationToEnd
+- assertVisible: '${ROW}'
+- takeScreenshot: a-before
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=offline
+- extendedWaitUntil: { visible: { id: 'offline.band' }, timeout: 90000 }
+- waitForAnimationToEnd
+- takeScreenshot: b-band
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=up
+- extendedWaitUntil: { notVisible: { id: 'offline.band' }, timeout: 90000 }
+- waitForAnimationToEnd
+- assertVisible: '${ROW}'
+- takeScreenshot: c-cleared

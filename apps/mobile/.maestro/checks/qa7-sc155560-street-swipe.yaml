@@ -1,0 +1,16 @@
+# sc-155560 AC 2: with the list in view, a slow swipe up starting on Hoxton Street scrolls and picks nothing. Run `keys on --se` first.
+appId: host.exp.Exponent
+---
+- runFlow: qa7-sc155560/at-rest.yaml
+- swipe: { start: '187,330', end: '187,110', duration: 2000 }
+- evalScript: ${(function(){var t=Date.now()+800;while(Date.now()<t){}return 0})()}
+- assertVisible: { id: 'eventForm.venue.suggestion.Hoxton Street' }
+- takeScreenshot: before
+- swipe: { from: { id: 'eventForm.venue.suggestion.Hoxton Street' }, direction: UP, duration: 2500 }
+- evalScript: ${(function(){var t=Date.now()+1000;while(Date.now()<t){}return 0})()}
+- assertVisible: { id: 'eventForm.venue.suggestion.Hoxton Market' }
+- assertVisible: { text: 'Hoxton', id: 'eventForm.venue.address' }
+- takeScreenshot: after
+- evalScript: ${(function(){var t=Date.now()+3000;while(Date.now()<t){}return 0})()}
+- assertVisible: { id: 'eventForm.venue.suggestion.Hoxton Market' }
+- takeScreenshot: after-3s
