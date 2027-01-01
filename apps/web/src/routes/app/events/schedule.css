@@ -557,11 +557,13 @@
   display: block;
 }
 
-/* The cap is what Starts (64), Lasts (72), two cell paddings and 5.5rem kept for the title leave a word (sc-63743). */
+/* A table wider than its card scrolls here, so the page and its header stay put (sc-223248). The cap is what Starts (64), Lasts (72), two cell paddings and 5.5rem kept for the title leave a word (sc-63743). */
 .ro-fit {
   --roWordCap: calc(100cqw - 136px - 2 * var(--spaceMd) - 5.5rem);
 
   container-type: inline-size;
+  position: relative;
+  overflow-x: auto;
 }
 
 /* One box per word, so a name never breaks at a hyphen unless the word is wider than the cap (sc-63743). */
@@ -1041,6 +1043,22 @@
   }
 }
 
+@media (width <= 60rem) {
+  /* Up to 60rem, beside the sidebar too, the switch stands under the trail, as it does on the Run of show, and Assistant and the bell end its line or take the next together, so no word breaks (sc-220063, sc-223248). The Run of show is .ro too and keeps its own rules in night.css. */
+  .ro:not(.nt) .ev-crumb-row:has(.nt-switch) {
+    flex-wrap: wrap;
+    row-gap: var(--spaceMd);
+  }
+
+  .ro:not(.nt) .ev-crumb-row:has(.nt-switch) .ev-crumb {
+    flex: 1 0 100%;
+  }
+
+  .ro:not(.nt) .ev-crumb-row .nt-switch {
+    margin-inline-start: 0;
+  }
+}
+
 /* At 40rem and under (WCAG 2.2 1.4.10): one column, one place at a time, the form as its own page. */
 @media (width <= 40rem) {
   .ro.desk-page {
@@ -1049,20 +1067,6 @@
 
   .ro .ev-crumb ol {
     flex-wrap: wrap;
-  }
-
-  /* The switch stands under the trail, as it does on the Run of show, so no word of either breaks (sc-220063). */
-  .ro .ev-crumb-row:has(.nt-switch) {
-    flex-wrap: wrap;
-    row-gap: var(--spaceMd);
-  }
-
-  .ro .ev-crumb-row:has(.nt-switch) .ev-crumb {
-    flex: 1 0 100%;
-  }
-
-  .ro .ev-crumb-row .nt-switch {
-    margin-inline-start: 0;
   }
 
   .ro-top {
@@ -1396,6 +1400,10 @@
   }
 
   .ro-fit:has(.ro-course):has(.ro-grip) .ro-grip {
+    --deskRing:
+      0 0 0 2px var(--colorAccent),
+      0 0 0 3px color-mix(in srgb, var(--colorAccent) 18%, transparent);
+
     padding-inline: 3px;
   }
 }

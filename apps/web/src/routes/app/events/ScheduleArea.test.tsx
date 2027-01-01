@@ -3337,6 +3337,12 @@ describe('Long rows inside the card from 641 to 720 px (sc-220062)', () => {
     expect(cssRule('.ro-table tr.is-lit td:first-child', SCHEDULE_CSS)).toContain('inset 3px 0 0');
   });
 
+  it('keeps Move’s focus ring within the 3px beside it, up to 41rem (sc-223248)', () => {
+    const tight = mediaBlock('(40rem < width <= 41rem)', SCHEDULE_CSS);
+    const ring = cssRule('.ro-fit:has(.ro-course):has(.ro-grip) .ro-grip', tight);
+    expect(ring).toMatch(/--deskRing:\s*0 0 0 2px var\(--colorAccent\),\s*0 0 0 3px /u);
+  });
+
   it('leaves a card with a course and no Move as it was, up to 41rem', () => {
     const tight = mediaBlock('(40rem < width <= 41rem)', SCHEDULE_CSS);
     const cards = tight.match(/\.ro-fit[^\s{]*/gu) ?? [];
@@ -3345,13 +3351,38 @@ describe('Long rows inside the card from 641 to 720 px (sc-220062)', () => {
   });
 });
 
-describe('The running day’s trail and switch at 320 px (sc-220063)', () => {
+describe('The running day’s trail and switch up to 60rem (sc-220063, sc-223248)', () => {
   it('stands the switch under the trail, at the left edge and its own width', () => {
     const phone = mediaBlock('(width <= 40rem)', SCHEDULE_CSS);
-    const row = '.ro .ev-crumb-row:has(.nt-switch)';
+    const beside = mediaBlock('(width <= 60rem)', SCHEDULE_CSS);
+    const row = '.ro:not(.nt) .ev-crumb-row:has(.nt-switch)';
     expect(cssRule('.ro .ev-crumb ol', phone)).toContain('flex-wrap: wrap');
-    expect(cssRule(row, phone)).toContain('flex-wrap: wrap');
-    expect(cssRule(`${row} .ev-crumb`, phone)).toContain('flex: 1 0 100%');
-    expect(cssRule('.ro .ev-crumb-row .nt-switch', phone)).toContain('margin-inline-start: 0');
+    expect(cssRule(row, beside)).toContain('flex-wrap: wrap');
+    expect(cssRule(`${row} .ev-crumb`, beside)).toContain('flex: 1 0 100%');
+    expect(cssRule('.ro:not(.nt) .ev-crumb-row .nt-switch', beside)).toContain(
+      'margin-inline-start: 0',
+    );
+  });
+
+  it('leaves the Run of show’s header, which is .ro too, to its own rules (sc-223248)', () => {
+    const beside = mediaBlock('(width <= 60rem)', SCHEDULE_CSS);
+    const rows = beside.match(/\.ro\S* \.ev-crumb-row/gu) ?? [];
+    expect(rows).toHaveLength(3);
+    for (const row of rows) expect(row).toContain(':not(.nt)');
+  });
+
+  it('scrolls a wide table inside its card, where the keyboard reaches it (sc-223248)', async () => {
+    await onSchedule({
+      'GET /api/events/ev_1/schedule': () => json({ schedule: schedule([DRINKS, PHOTOS]) }),
+    });
+    for (const name of ['Main', 'Garden']) {
+      const table = await screen.findByRole('table', { name });
+      const frame = screen.getByRole('group', { name });
+      expect(frame.tabIndex).toBe(0);
+      expect(table.parentElement).toBe(frame);
+    }
+    const frame = cssRule('.ro-fit', SCHEDULE_CSS);
+    expect(frame).toContain('overflow-x: auto');
+    expect(frame).toContain('position: relative');
   });
 });
