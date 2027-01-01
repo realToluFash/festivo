@@ -1,5 +1,5 @@
 import { type EventsFilters, NO_EVENTS_FILTERS, filtered, searching } from '@soirely/domain';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Keyboard,
   Platform,
@@ -102,6 +102,7 @@ const PHONE_FADE = 112;
 const PAD_FADE = 56;
 const PLACED_AT = tokens.spaceSm;
 const PLACED_WITHIN_MS = 1500;
+const PLACES_EVERY_MS = 250;
 const SEARCH_PAUSE_MS = 300;
 const MORE_MS = 700;
 const MENU_AFTER_MS = 400;
@@ -264,12 +265,12 @@ export function EventsHomeScreen({
           : typeof opensAt === 'object'
             ? goes.nodes.get(`event.${opensAt.row}`)
             : null;
-    const [top, frame] = [
+    const [top, content] = [
       topInWindow(node),
-      topInWindow(scroll.current?.getNativeScrollRef() ?? null),
+      topInWindow(scroll.current?.getInnerViewRef() ?? null),
     ];
 
-    return top == null || frame == null ? null : Math.max(0, top - frame + at.current - PLACED_AT);
+    return top == null || content == null ? null : Math.max(0, top - content - PLACED_AT);
   };
   const bring = () => {
     if (!placing.current || opensAt === 'top') return;
@@ -279,12 +280,18 @@ export function EventsHomeScreen({
     setRoom(to);
     scrollTo(to);
   };
+  const placeAgain = useEffectEvent(bring);
   useEffect(() => {
+    const settles = setInterval(() => placeAgain(), PLACES_EVERY_MS);
     const placed = setTimeout(() => {
       placing.current = false;
+      clearInterval(settles);
     }, PLACED_WITHIN_MS);
 
-    return () => clearTimeout(placed);
+    return () => {
+      clearInterval(settles);
+      clearTimeout(placed);
+    };
   }, []);
 
   const leftAt = useRef<Partial<Record<Tab, number>>>({});

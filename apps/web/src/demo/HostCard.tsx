@@ -216,7 +216,6 @@ export function WholeCoverPart({ event, state, onDirty, onClose, onSave }: PartP
       }, UPLOAD_MS);
     },
     state === 'wholePickRefused' ? W.refusedType : null,
-    true,
   );
 
   const removed = picture == null && saved != null;
@@ -306,7 +305,7 @@ export function WholeCoverPart({ event, state, onDirty, onClose, onSave }: PartP
       </div>
       {picture == null ? (
         <CoverUpload
-          words={{ line: W.coverLine, upload: W.upload, accepted: C.accepted }}
+          words={{ line: W.coverLine, upload: W.upload, accepted: W.accepted }}
           refusal={cover.refusal}
           buttonRef={upload}
           onUpload={cover.pick}

@@ -1,19 +1,9 @@
-import {
-  COVER_TYPES,
-  type CoverRefusal,
-  coverDimensionsRefusal,
-  coverFileRefusal,
-} from '@soirely/domain';
+import { COVER_TYPES, coverFileRefusal } from '@soirely/domain';
 import { useRef, useState } from 'react';
 
 import { EVENT_WORDS as W } from './events.ts';
 
 const COVER_ACCEPT = [...COVER_TYPES, '.heic', '.heif'].join(',');
-const PICK_REFUSED: Record<CoverRefusal, string> = {
-  type: W.refusedType,
-  size: W.refusedSize,
-  dimensions: W.refusedDimensions,
-};
 
 interface Size {
   width: number;
@@ -35,12 +25,10 @@ function sizeOf(file: File): Promise<Size | null> {
   });
 }
 
-/** Upload's file chooser and its check of type, size and dimensions, so every cover picks a photo the same way. */
+/** Upload's file chooser and its check of type and size, so every cover picks a photo the same way; a small one is taken, and only said to look blurry (sc-203585). */
 export function useCoverPick(
   onChosen: (file: File, size: Size | null, url: string | null) => void,
   refused: string | null = null,
-  /** sc-203585: a photo under 1200 × 675 is taken, and only said to look blurry. */
-  takesSmall = false,
 ) {
   const [refusal, setRefusal] = useState<string | null>(refused);
   const file = useRef<HTMLInputElement>(null);
@@ -50,12 +38,12 @@ export function useCoverPick(
     if (file.current != null) file.current.value = '';
     if (one == null) return;
 
-    const size = coverFileRefusal(one) == null ? await sizeOf(one) : null;
-    const refusing = coverFileRefusal(one) ?? (takesSmall ? null : coverDimensionsRefusal(size));
-    if (refusing != null) return setRefusal(PICK_REFUSED[refusing]);
+    const refusing = coverFileRefusal(one);
+    if (refusing != null) return setRefusal(refusing === 'size' ? W.refusedSize : W.refusedType);
 
+    const size = await sizeOf(one);
     setRefusal(null);
-    onChosen(one, size, takesSmall && size != null ? URL.createObjectURL(one) : null);
+    onChosen(one, size, size == null ? null : URL.createObjectURL(one));
   };
 
   const input = (

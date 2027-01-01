@@ -272,6 +272,11 @@ const SHARED: readonly Family[] = [
     part: 'the redeem page (Redeem), whose column and fields the staff link reuses',
   },
   {
+    prefix: 'rf',
+    sheets: [REFLOW, 'roomFeatures.css'],
+    part: 'Add to the room (RoomFeatures) in Seating, which stands above the zoom bar at 320 px',
+  },
+  {
     prefix: 'ro',
     sheets: [REFLOW, NARROW, 'schedule.css', WIDE],
     part: 'the Schedule (Schedule) at both desk widths',

@@ -420,6 +420,58 @@ const rest = [openEvening(), partyInvited, engagement(), birthdayOver, ...PAST];
 export const WEDDING_ON = [weddingOn(), ...rest];
 export const TWO_ON = [weddingOn(), dinner(), ...rest];
 
+/** The dinner runs past midnight, with its guests' figures last read at 01:00. */
+export const PAST_MIDNIGHT = [
+  weddingOn(),
+  dinner({
+    endsAt: at(FRIDAY, '02:00'),
+    run: [...DINNER_RUN, item(FRIDAY, '00:15', 'Last dances', 75, ['00:15', '01:30'])],
+  }),
+  ...rest,
+];
+
+const NORTHFIELD = 'Northfield events team';
+const CLOSING_DAY = '2026-10-01';
+
+const retreat = event(
+  booked('evt-halden-retreat-1', 'Halden Bank leadership retreat', FERNBANK, [
+    '2026-09-28T08:00:00Z',
+    '2026-10-02T15:00:00Z',
+  ]),
+  'corporate',
+  TEAL,
+  [HALDEN],
+  {
+    people: { invited: 48, coming: 44, waiting: 1 },
+    arrivals: [[at('2026-09-28', '09:00'), 43]],
+    run: [item(CLOSING_DAY, '09:00', 'Morning walk', 60)],
+  },
+);
+
+const conference = event(
+  booked('evt-northfield-autumn-1', 'Northfield autumn conference', MARLOWE, [
+    '2026-09-29T08:00:00Z',
+    '2026-10-01T16:00:00Z',
+  ]),
+  'conference',
+  VIOLET,
+  [NORTHFIELD],
+  {
+    people: { invited: 140, coming: 126, waiting: 4 },
+    arrivals: [[at('2026-09-29', '09:00'), 117]],
+    run: [item(CLOSING_DAY, '08:30', 'Closing talks', 120)],
+  },
+);
+
+/** Wednesday 30 September is the longest a day of this year is written in the four languages. */
+export const SINCE_WEDNESDAY = [
+  retreat(),
+  conference(),
+  weddingPlanned,
+  engagement(),
+  ...PAST.filter(({ endsAt }) => endsAt < CLOSING_DAY),
+];
+
 /** Nobody is down as coming to the dinner and nobody is in, so its replies stand. */
 export const NOBODY_COMING = [
   weddingOn(),

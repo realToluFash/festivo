@@ -82,6 +82,21 @@ describe('Plan and billing › Compare plans (sc-3935)', () => {
     ).toBeDefined();
   });
 
+  it.each([
+    ['compare_event_full', '1 of your events has'],
+    ['compare_events_mixed', '2 of your events have'],
+  ])('gives the ceiling on every paid plan at %s (sc-223959)', async (state, events) => {
+    await billing(`?state=${state}`);
+    await screen.findByRole('dialog', { name: 'Compare plans' });
+    for (const plan of ['Solo', 'Agency', 'Enterprise']) {
+      expect(
+        within(box(plan)).getByText(
+          `${events} more than 100 people. Each event on this plan can have up to 10,000 people, including companion places.`,
+        ),
+      ).toBeDefined();
+    }
+  });
+
   it('marks what a plan lacks as Not included, and its unlimited amounts as a word', async () => {
     await billing('?state=compare');
     const dialog = await screen.findByRole('dialog', { name: 'Compare plans' });
