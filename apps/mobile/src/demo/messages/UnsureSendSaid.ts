@@ -14,8 +14,9 @@ export function foundSaid(draft: Draft, locale = 'en-US'): string | null {
   if (draft.step === 'scheduled' && draft.at != null)
     return say.scheduledSaid(dayWords(draft.at.date, locale), draft.at.time);
   if (draft.step === 'countdown') return say.sendingIn(draft.seconds);
-  if (draft.step !== 'sent') return null;
   const result = resultOf(draft);
+  if (draft.step === 'sending') return say.queued(result.count);
+  if (draft.step !== 'sent') return null;
 
   return say.reached(result.reached, result.count);
 }

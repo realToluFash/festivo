@@ -123,6 +123,7 @@ export const W = {
   chooseAgain: 'Guests who need to choose again.',
   ownTable: 'Each guest’s own table is added under your message.',
   sendOffline: 'Not sent. Check your connection and try again.',
+  sendWaiting: 'Waiting for confirmation…',
   sendUnconfirmed:
     'Soirely could not confirm this was sent. Press Send again. Nobody is told twice.',
   sendRefusedRole: 'Nothing was sent. Your role does not include the permission this needs.',
