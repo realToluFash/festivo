@@ -187,6 +187,29 @@ describe('The Automatic messages row (sc-3974)', () => {
     expect(autoRow()).toBeTruthy();
   });
 
+  it('takes focus to the Messages heading when Try again is pressed, and shows the same error if it fails again (sc-223494)', async () => {
+    let list: Answer = () => problem('server_error', 500);
+    const { sent } = at(MESSAGES, { 'GET /api/events/ev_1/messages': (body) => list(body) });
+    const reads = () => sent.filter(({ line }) => line === 'GET /api/events/ev_1/messages').length;
+    const title = () => screen.getByRole('heading', { level: 1, name: 'Messages' });
+
+    (await screen.findByRole('button', { name: 'Try again' })).focus();
+    const before = reads();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(document.activeElement).toBe(title());
+
+    await waitFor(() => expect(reads()).toBe(before + 1));
+    const again = await screen.findByRole('button', { name: 'Try again' });
+    expect(screen.getByRole('alert').textContent).toContain('The messages did not load.');
+
+    list = () => json({ messages: [] });
+    again.focus();
+    fireEvent.click(again);
+    expect(await screen.findByText('No conversations yet')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(document.activeElement).toBe(title());
+  });
+
   it('opens the card in the pane at /messages/automatic, the row lit, keeping the list', async () => {
     const { router } = at(MESSAGES);
 
@@ -238,6 +261,42 @@ describe('The Automatic messages card (sc-3974)', () => {
       screen.queryByText(/These go by email, to every guest with an email address/),
     ).toBeNull();
     expect(screen.queryByText(/Before you come/)).toBeNull();
+  });
+
+  it('keeps focus on Try again while the card still fails, then takes it to its heading once it loads (sc-223494)', async () => {
+    let answer: Answer = () => problem('server_error', 500);
+    const { sent } = at(`${MESSAGES}/automatic`, { [CARD_PATH]: (body) => answer(body) });
+    const reads = () => sent.filter(({ line }) => line === CARD_PATH).length;
+
+    const again = await screen.findByRole('button', { name: 'Try again' });
+    again.focus();
+    const before = reads();
+    fireEvent.click(again);
+    await waitFor(() => expect(reads()).toBe(before + 1));
+    await act(() => new Promise((done) => setTimeout(done, 20)));
+    expect(within(pane()).getByRole('alert').textContent).toContain('The messages did not load.');
+    expect(document.activeElement).toBe(again);
+
+    answer = () => json(card());
+    fireEvent.click(again);
+    expect(await screen.findByRole('switch', { name: 'Reminders to answer' })).toBeTruthy();
+    expect(document.activeElement).toBe(
+      screen.getByRole('heading', { level: 2, name: 'Automatic messages' }),
+    );
+  });
+
+  it('leaves focus where the host moved it while the card loads (sc-223494)', async () => {
+    let answer: Answer = () => problem('server_error', 500);
+    at(`${MESSAGES}/automatic`, { [CARD_PATH]: (body) => answer(body) });
+
+    const again = await screen.findByRole('button', { name: 'Try again' });
+    answer = () => json(card());
+    again.focus();
+    fireEvent.click(again);
+    autoRow().focus();
+    expect(await screen.findByRole('switch', { name: 'Reminders to answer' })).toBeTruthy();
+    await act(() => new Promise((done) => setTimeout(done, 40)));
+    expect(document.activeElement).toBe(autoRow());
   });
 
   it('words the next send to one guest, and to nobody', async () => {
