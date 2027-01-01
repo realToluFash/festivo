@@ -1067,6 +1067,10 @@
     --roHandle: calc(94px + var(--spaceXs) + var(--spaceMd));
   }
 
+  .ro-fit:has(.ro-mark) {
+    --roHandle: 108px;
+  }
+
   .ro-table {
     --roShared: calc(100cqw - var(--roHandle) - var(--roStarts) - 72px);
     --roWordCap: calc(var(--roShared) * 0.55 - var(--spaceMd));
