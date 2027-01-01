@@ -2,11 +2,9 @@ import { type ReactNode, createContext, useContext, useMemo } from 'react';
 import { type StyleProp, View, type ViewStyle } from 'react-native';
 
 import { usePressedOn } from '../automaticMessages/usePressedOn.ts';
+import { SETTLE_MS } from './settle.ts';
 
-/** How long after a change a press there is taken for the rest of the tap that made it. */
-export const SETTLE_MS = 500;
-
-const Allows = createContext<() => boolean>(() => true);
+export const Allows = createContext<() => boolean>(() => true);
 
 /** A part of the page whose controls change under a finger. The rest of a repeated tap does nothing in it; `strict`, neither does a press that began before the change. */
 export function PressZone({

@@ -531,7 +531,6 @@ export function perTrip(now: Now, by: 1 | -1): Now {
   };
 }
 
-/** Takes back the one step, whatever else has happened since. */
 export function undo(now: Now): Now {
   const { undo: line } = now;
   if (line == null) return now;

@@ -3,7 +3,8 @@ import { type ReactNode, act } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { PressZone, SETTLE_MS, usePress } from './PressZone.tsx';
+import { PressZone, usePress } from './PressZone.tsx';
+import { SETTLE_MS } from './settle.ts';
 
 type Finger = (event: { nativeEvent: { pageY: number } }) => void;
 type Touch = (event: { nativeEvent: { touches: { pageY: number }[] } }) => void;
