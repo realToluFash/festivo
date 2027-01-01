@@ -366,7 +366,7 @@ describe('the file', () => {
   it.each([
     [picked({ size: { width: 840, height: 630 } }), 'Too small to read', /long edge is 840 px/],
     [picked({ file: heavier(14_889_780) }), 'Over 10 MB', /This file is 14.3 MB/],
-    [picked({ kind: null, size: null }), 'This type can’t be read', /Use a JPEG/],
+    [picked({ kind: null, size: null }), 'This format cannot be read', /Use a JPEG/],
     [picked({ kind: 'PDF', size: null, pages: 3 }), 'More than one page', /has 3 pages/],
   ])('is refused before sending: %#', async (as, title, line) => {
     const { sign } = made();
@@ -413,7 +413,7 @@ describe('the file', () => {
     await choose();
     press('Send the floor plan');
 
-    expect(await screen.findByText('The floor plan didn’t upload')).toBeTruthy();
+    expect(await screen.findByText('The floor plan did not upload')).toBeTruthy();
     expect(chat).not.toHaveBeenCalled();
     press('Try again');
     await waitFor(() => expect(chat).toHaveBeenCalledTimes(1));
@@ -445,7 +445,7 @@ describe('the file', () => {
     await choose(damaged);
     press('Send the floor plan');
 
-    const title = await screen.findByText('This file can’t be read');
+    const title = await screen.findByText('This file cannot be read');
     const alert = title.closest('[role="alert"]') as HTMLElement;
     expect(within(alert).getByText(`${words} Nothing was charged.`)).toBeTruthy();
     expect(button('Choose another file')).toBeTruthy();
